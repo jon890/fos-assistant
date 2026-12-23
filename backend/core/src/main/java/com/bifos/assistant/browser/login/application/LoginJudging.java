@@ -268,9 +268,9 @@ public class LoginJudging {
     }
 
 
-    /** 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음이 다르면 같은 화면도 다시 판단한다. */
+    /** 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음이나 비서의 로그인 요청 맥락이 다르면 같은 화면도 다시 판단한다. */
     static String printOf(LoginEntry entry, LoginScreenDigest digest) {
-        return JudgeKeys.of(digest, entry.presses, question(entry));
+        return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "");
     }
 
 

@@ -121,6 +121,10 @@ public class ProviderSteps {
             return notEnded(given);
         }
         entry.provider.filled = true;
+        // 낸 값이 바로 원래 사이트로 돌려보내면 따라가는 중에 진행 기록이 새로 잡힌다. 그 전에 제출한 진행을 남겨야 이 흐름의 제출로 센다
+        if (given.submitted()) {
+            entry.progress = given.progress();
+        }
         boolean wasBack = entry.provider.returned != null;
         Judged after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
         // 이번에 원래 사이트로 돌아왔으면 제공자의 제출 진행을 사이트 화면에 옮기지 않는다

@@ -177,6 +177,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             leader.isEmpty()));
         if (leader.isPresent()) {
             follow(user, written, leader.get(), tabId, site);
+            logins.loginRequested(written.publicId(), user.id());
             return REQUESTED;
         }
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)

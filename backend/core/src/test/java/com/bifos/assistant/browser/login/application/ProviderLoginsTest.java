@@ -890,6 +890,37 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("카드로 낸 제공자 로그인이 바로 원래 사이트로 돌아와도 이 흐름에서 제출했다는 기록이 남는다")
+    void immediateReturnKeepsSubmission() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of(), List.of(LABEL)));
+        };
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+
+        Map<?, ?> entries = (Map<?, ?>)ReflectionTestUtils.getField(logins, "entries");
+        assertThat(((LoginEntry)entries.get(KEY)).submittedInFlow()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이미 판단한 카드에 비서의 로그인 요청 맥락이 붙으면 같은 화면도 그 맥락으로 다시 판단한다")
+    void requestedContextJudgesSameScreenAgain() {
+        card();
+        int before = judgeInputs.size();
+
+        logins.loginRequested(KEY, OWNER);
+        card();
+
+        assertThat(judgeInputs).hasSizeGreaterThan(before);
+        assertThat(judgeInputs.getLast()).contains("\"loginRequested\":true");
+    }
+
+
     /** 계정 팝업에 값을 넣자 그 팝업이 원래 사이트의 계정 연결 화면으로 돌아온 진행이다. */
     private void popupReturnedToSite() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));

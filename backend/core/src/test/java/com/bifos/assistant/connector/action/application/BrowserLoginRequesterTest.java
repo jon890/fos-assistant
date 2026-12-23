@@ -518,6 +518,28 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("로그인 주소로 알린 요청이 다른 하위 작업의 카드를 따라가도 그 줄에 로그인 요청 맥락을 남긴다")
+    void loginAtFollowerKeepsRequestedContext() {
+        AgentExecution subtaskRun = mock(AgentExecution.class);
+        when(subtaskRun.userId()).thenReturn(OWNER.id());
+        when(subtaskRun.id()).thenReturn(32L);
+        when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
+        when(subtaskRun.agentId()).thenReturn(3L);
+        when(subtaskRun.subtaskId()).thenReturn(5L);
+        when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
+        ConnectorAction leader = openCard(CONVERSATION, "TAB0");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
+        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+
+        assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        ConnectorAction row = saved.get();
+        assertThat(waits.following(row.publicId())).get().satisfies(following -> assertThat(following.leader()).isEqualTo(leader.publicId()));
+        verify(logins).loginRequested(row.publicId(), OWNER.id());
+    }
+
+
+    @Test
     @DisplayName("열린 로그인 카드가 다른 사이트이거나 다른 대화의 것이면 새 줄을 적는다")
     void openCardOfOtherSiteOrConversationIsNotReused() {
         ConnectorAction otherSite = openCard(CONVERSATION, "TAB0");
