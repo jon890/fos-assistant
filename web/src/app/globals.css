@@ -500,7 +500,8 @@ html[data-keyboard="open"] [data-start-assistant] {
 
 /*
  * 전문 에이전트 젤리의 색과 배지다(agent-avatar 설계 「캐릭터 색과 배지(PR3)」). 부품은 components/agent/agent-avatar.tsx 다.
- * 이름표와 같은 색 토큰으로 젤리 토큰을 덮는다. 깊은 색은 라이트에서 글자 색 쪽으로, 다크에서 배경 쪽으로 섞는다.
+ * 이름표와 같은 색 토큰으로 젤리 토큰을 덮는다. 깊은 색은 라이트에서 글자 색 쪽으로, 다크에서 짙은 갈색 쪽으로 섞는다.
+ * 캐릭터의 색은 테마 팩을 바꿔도 그대로여야 해서 짙은 갈색은 화면 바탕 토큰이 아니라 값으로 적는다.
  */
 .agent-avatar {
   position: relative;
@@ -550,11 +551,7 @@ html[data-keyboard="open"] [data-start-assistant] {
   --jelly-blush: var(--jelly-tint);
 }
 .dark .agent-avatar[class*="jelly-tint-"] {
-  --jelly-deep: color-mix(
-    in oklab,
-    var(--jelly-tint-soft) 62%,
-    var(--background)
-  );
+  --jelly-deep: color-mix(in oklab, var(--jelly-tint-soft) 62%, #1f1a17);
 }
 /* 배지는 소품이 없는 왼쪽 위에 둔다. 글자 크기는 캐릭터 크기에 비례해 20px 에서도 같은 비율이다. */
 .agent-avatar-badge {
