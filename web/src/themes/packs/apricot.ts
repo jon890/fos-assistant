@@ -64,6 +64,10 @@ export const themePack = {
     "card-shadow":
       "0 1px 2px rgba(80, 50, 30, 0.08), 0 6px 18px rgba(80, 50, 30, 0.06)",
     "float-shadow": "0 6px 18px -10px rgba(120, 60, 20, 0.35)",
+    glass: "#ffffff",
+    "glass-opacity": "100%",
+    "glass-filter": "none",
+    "glass-border": "color-mix(in oklab, var(--foreground) 10%, transparent)",
   },
   dark: {
     background: "#1f1a17",
@@ -108,5 +112,9 @@ export const themePack = {
     "card-shadow":
       "0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35)",
     "float-shadow": "0 6px 18px -10px rgba(0, 0, 0, 0.6)",
+    glass: "#2a2420",
+    "glass-opacity": "100%",
+    "glass-filter": "none",
+    "glass-border": "color-mix(in oklab, var(--foreground) 10%, transparent)",
   },
 } satisfies ThemePack;
