@@ -1627,6 +1627,48 @@ const readPage = (
     }
     return { nearby, ancestors };
   };
+  // 바로 옆이 배지나 값뿐이면 상품이 달라도 같다. 옆 글 말고 다른 글이 나오는 가장 가까운 조상과, 같은 꼴이 되풀이되는 카드나 목록 한 줄의 글이다.
+  // 다른 글이 없으면 자리를 구별할 수 없어 null 이다
+  const texts = new Map();
+  const textOf = (el) => {
+    if (!texts.has(el))
+      texts.set(el, (el.innerText || "").replace(/\s+/g, " ").trim());
+    return texts.get(el);
+  };
+  const placeOf = (el, nearby) => {
+    const own = [textOf(el), ...nearby].sort(
+      (one, other) => other.length - one.length,
+    );
+    const further = (area) =>
+      /[\p{L}\p{N}]/u.test(
+        own.reduce((left, text) => left.replace(text, ""), textOf(area)),
+      );
+    let area = el.parentElement;
+    while (area && area !== document.body && !further(area))
+      area = area.parentElement;
+    if (!area || area === document.body) return null;
+    let item = el.parentElement;
+    while (
+      item &&
+      item !== document.body &&
+      !item.matches("li,tr,article,[role=listitem],[role=row]") &&
+      !Array.from(item.parentElement?.children ?? []).some(
+        (other) =>
+          other !== item &&
+          other.tagName === item.tagName &&
+          other.className === item.className &&
+          visible(other),
+      )
+    ) {
+      // 떠 있는 팝업 바깥은 뒤 화면이라 팝업 안의 단추와 묶지 않는다
+      const layer =
+        item.matches(LAYERS) || getComputedStyle(item).position === "fixed";
+      item = layer ? null : item.parentElement;
+    }
+    return [area, item === document.body ? null : item].map((each) =>
+      each ? cut(textOf(each), 1000) : "",
+    );
+  };
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
     if (
@@ -1793,7 +1835,7 @@ const readPage = (
     if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
     // 이름이 같아도 다른 상품의 것일 수 있다. 다른 화면으로 가는 주소가 없는 요소는 둘레 글을 함께 보내 서버가 같은 것인지 본다.
-    // 둘레에 글이 없으면 비워 보내 확인할 수 없음을 알린다
+    // 자리를 구별할 글이 없으면 비워 보내 확인할 수 없음을 알린다
     if (
       label &&
       !reason &&
@@ -1804,14 +1846,9 @@ const readPage = (
         withoutHash(el.href) === withoutHash(location.href))
     ) {
       const around = aroundOf(el);
-      // 바로 옆이 값이나 배지뿐이면 상품이 달라도 같다. 목록의 한 줄이면 그 줄의 글도 넣는다
-      const item = el.closest("li,tr,article,[role=listitem],[role=row]");
-      row.around = around
-        ? JSON.stringify([
-            around.nearby,
-            around.ancestors,
-            clip(item?.innerText),
-          ])
+      const place = placeOf(el, around?.nearby.slice(0, 3) ?? []);
+      row.around = place
+        ? JSON.stringify([around?.nearby, around?.ancestors, place])
         : "";
     }
     const expanded = expanderOf(el, kind, row);

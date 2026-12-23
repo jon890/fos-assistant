@@ -164,19 +164,69 @@ test(
         .filter((row) => row.label === label)
         .map((row) => row.around);
     await open(`<div id="top"></div><ul><li><p>가 상품</p><span><b>특가</b><a>담기</a></span></li>
-      <li><p>나 상품</p><span><b>특가</b><a>담기</a></span></li></ul><section><p>14:15</p><a>인원/좌석 선택</a></section>
+      <li><p>나 상품</p><span><b>특가</b><a>담기</a></span></li></ul><section><h2>상영 시간</h2><p>14:15</p><a>인원/좌석 선택</a></section>
       <a href="/detail">상세</a><a href="#none">맨 위로</a>`);
     const [first, second] = await around("담기");
     const [next] = await around("인원/좌석 선택");
     assert.ok(first && second && next);
     assert.notEqual(first, second);
     assert.deepEqual(await around("상세"), [undefined]);
-    assert.ok((await around("맨 위로"))[0]);
+    // 화면 전체에 바로 놓여 자리를 구별할 글이 없다
+    assert.deepEqual(await around("맨 위로"), [""]);
     await page.evaluate(
       "document.getElementById('top').innerHTML = '<button>광고</button>'; document.querySelector('li').remove()",
     );
     assert.deepEqual(await around("담기"), [second]);
     assert.deepEqual(await around("인원/좌석 선택"), [next]);
+  },
+);
+
+test(
+  "목록 태그가 없는 카드에서도 다른 상품의 같은 이름 단추는 둘레 글이 다르고, 구별할 글이 없으면 비운다",
+  { skip: !executablePath },
+  async (t) => {
+    const { open, read } = await screen(t);
+    const around = async (html: string) => {
+      await open(html);
+      const elements = (await read()).value.elements as {
+        label: string;
+        around?: string;
+      }[];
+      return elements.find((row) => row.label === "선택")?.around;
+    };
+    const cards: [string, (name: string, label: string) => string][] = [
+      [
+        "단추 옆이 배지",
+        (name, label) =>
+          `<div class="card"><p>${name} 상품</p><div class="act"><b>특가</b><button>${label}</button></div></div>`,
+      ],
+      [
+        "배지와 배송 안내가 겹겹이 있음",
+        (name, label) =>
+          `<div class="card"><p>${name} 상품</p><div class="info"><span>무료배송</span><div class="act"><b>특가</b><button>${label}</button></div></div></div>`,
+      ],
+      [
+        "카드 안의 줄도 같은 꼴로 되풀이됨",
+        (name, label) =>
+          `<div class="card"><div class="row">${name} 상품</div><div class="row"><b>특가</b><button>${label}</button></div></div>`,
+      ],
+    ];
+    for (const [name, card] of cards) {
+      const before = await around(card("가", "선택") + card("나", "품절"));
+      const moved = await around(
+        `<button>광고</button>${card("가", "선택")}${card("나", "품절")}`,
+      );
+      const other = await around(
+        `<button>광고</button>${card("가", "품절")}${card("나", "선택")}`,
+      );
+      assert.ok(before, name);
+      assert.equal(moved, before, name);
+      assert.notEqual(other, before, name);
+    }
+    assert.equal(
+      await around("<div><b>특가</b><button>선택</button></div>"),
+      "",
+    );
   },
 );
 
