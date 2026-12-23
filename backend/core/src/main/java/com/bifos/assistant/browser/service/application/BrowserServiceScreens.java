@@ -63,6 +63,11 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     private static final int MAX_DIALOG_MESSAGE = 500;
     /** 닫은 창을 받는 수의 상한이다. 이미지의 {@code dialog-guard.ts} 가 더 적게 보낸다. */
     private static final int MAX_CLOSED_DIALOGS = 10;
+    /** 덮은 요소 위의 단추를 받는 수와 이름 하나의 글자 수 상한이다. 이미지의 {@code page-read.ts} 와 같다. */
+    private static final int MAX_COVER_ELEMENTS = 20;
+    private static final int MAX_COVER_TEXT = 80;
+    private static final Set<String> COVER_KINDS = Set.of("button", "link");
+    private static final Pattern COVER_REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final String JPEG = "image/jpeg";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -302,7 +307,32 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (result.has("openedTabId") && (opened.isEmpty() || opened.equals(tab))) {
             return Optional.empty();
         }
-        return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps), opened.orElse(null), readDialogs(result)));
+        return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps), opened.orElse(null), readDialogs(result),
+            FAILED.equals(stopped) && steps.size() == count + 1 ? readCover(result.path("cover")) : null));
+    }
+
+
+    /** 누르려던 요소를 덮은 요소다. 이 칸을 모르는 앞 이미지이거나 모양이 틀리면 null 이고, 가려진 것을 모르는 실패로 다룬다. */
+    private static Cover readCover(JsonNode cover) {
+        if (!cover.isObject() || !cover.path("role").isString() || !cover.path("name").isString() || !cover.path("elements").isArray()) {
+            return null;
+        }
+        List<CoverElement> elements = new ArrayList<>();
+        for (JsonNode row : cover.path("elements")) {
+            String ref = row.path("ref").asString("");
+            String kind = row.path("kind").asString("");
+            if (elements.size() < MAX_COVER_ELEMENTS && COVER_REF.matcher(ref).matches() && COVER_KINDS.contains(kind)) {
+                elements.add(new CoverElement(ref, kind, coverText(row.path("label"))));
+            }
+        }
+        return new Cover(coverText(cover.path("role")), coverText(cover.path("name")),
+            List.copyOf(elements));
+    }
+
+
+    private static String coverText(JsonNode node) {
+        String text = node.asString("");
+        return text.length() > MAX_COVER_TEXT ? text.substring(0, MAX_COVER_TEXT) : text;
     }
 
 
