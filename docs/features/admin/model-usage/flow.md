@@ -297,7 +297,7 @@ Hermes 가 실제로 쓴 provider 와 모델은 실행 완료 시 결과로 갱�
 provider 를 비운 옛 칸 정의는 profile 의 기본 provider 로 채운다. 그 profile 에 실제 기본 provider 가 없으면 `MODEL_NOT_CONFIGURED` 다. 관리자가 그 칸의 모델을 다시 저장하면 풀린다.
 
 profile 의 기본값은 `ModelOptionsService` 가 들고 있는 목록에서 읽고, 개인 토큰이 있는 profile 은 지금 설정을 읽는다.
-한 번도 읽지 못했고 Hermes 가 답하지 않으면 `HERMES_UNAVAILABLE` 을 남긴다.
+목록을 한 번도 읽지 못했거나 지금 설정을 읽지 못하면 기본 모델이 있는지 알 수 없으므로 `HERMES_UNAVAILABLE` 을 남긴다. `MODEL_NOT_CONFIGURED` 는 읽은 값이 비었을 때만 쓴다.
 
 숨김 저장은 이 경우에도 거절하지 않는다.
 관리자는 그룹 설정에서 칸을 채우거나 숨김을 풀어 해소한다.

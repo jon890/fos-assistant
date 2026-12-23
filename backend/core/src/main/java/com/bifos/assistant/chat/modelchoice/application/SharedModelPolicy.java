@@ -52,6 +52,8 @@ public class SharedModelPolicy {
      *
      * <p>profile 에 실제 기본 모델이 없으면(이름만 있는 제공자를 둔 설정이 그렇다) {@link ModelChoice#defaults()} 이고
      * {@link #requireRunnable} 이 거절한다. 개인 토큰이 있는 profile 은 저장해 둔 목록 대신 지금 설정을 읽는다.
+     *
+     * @throws ApiException {@code HERMES_UNAVAILABLE}. 설정을 읽지 못해 기본 모델이 있는지 모를 때
      */
     ModelChoice profileDefault(Agent agent) {
         ModelChoice found;
@@ -59,7 +61,10 @@ public class SharedModelPolicy {
             found = modelOptions.profileDefaultOf(agent);
         } else {
             ProfileModelDefaults current = profileDefaults.readCurrent(agent.hermesProfile());
-            found = current == null ? ModelChoice.defaults() : ModelChoice.stored(current.provider(), current.model(), null);
+            if (current == null) {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "the profile model defaults are unreadable");
+            }
+            found = ModelChoice.stored(current.provider(), current.model(), null);
         }
         return found.provider() == null || found.model() == null ? ModelChoice.defaults() : found;
     }

@@ -403,6 +403,29 @@ class ModelSelectionTest {
 
 
     @Test
+    @DisplayName("칸이 모두 비고 profile 에 실제 기본 모델도 없으면 제출하지 않고 MODEL_NOT_CONFIGURED 로 실패한 실행 줄을 남긴다")
+    void recordsFailedRunWhenNoModelIsConfigured() {
+        HermesModelCatalog empty = new HermesModelCatalog(null, null, List.of());
+        when(modelClient.readCatalog(anyString(), anyString())).thenReturn(empty);
+        when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(empty);
+        Long conversationId = freshRoom(user).id();
+
+        assertThatThrownBy(() -> chat.send(user, conversationId, "안녕", null))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED);
+
+        assertThat(stub().received()).as("Hermes 에 제출한 수").isEmpty();
+        assertThat(executions.findByUserIdOrderByIdDesc(user.id(), PageRequest.of(0, 10)))
+            .singleElement()
+            .satisfies(failed -> {
+                assertThat(failed.status()).isEqualTo(ExecutionStatus.FAILED);
+                assertThat(failed.errorCode()).isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED.name());
+            });
+    }
+
+
+    @Test
     @DisplayName("profile 의 기본 모델을 숨기면 칸이 모두 빈 실행을 제출하지 않고 MODEL HIDDEN 으로 남기며 숨김을 비우면 다시 돈다")
     void rejectsDefaultRunWhileProfileDefaultModelIsHiddenAndRunsAgainAfterUnhiding() {
         Long conversationId = freshRoom(user).id();

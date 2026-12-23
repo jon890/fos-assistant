@@ -57,7 +57,7 @@ public class ProfileModelDefaultsClient {
     }
 
 
-    /** 실행 허용 여부를 판정할 때는 저장해 둔 값 대신 지금 설정을 읽는다. */
+    /** 실행 허용 여부를 판정할 때는 저장해 둔 값 대신 지금 설정을 읽는다. 읽지 못하면 null 이고, 읽었는데 값이 비었으면 그 칸만 null 이다. */
     public ProfileModelDefaults readCurrent(String profile) {
         if (!HermesProfileName.isValid(profile)) {
             return null;
