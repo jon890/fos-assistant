@@ -122,7 +122,7 @@ class Scenario:
             with self.queries(name, 4):
                 self.api.provider_loading.fresh_copy(self.directory(name) / PLUGIN)
                 time.sleep(2.5)
-            if self.api.provider_loading.registered(self.directory(name), PROVIDER, False) is False:
+            if self.api.provider_loading.registered(self.directory(name), PROVIDER, False, threading.Event()) is False:
                 break
         else:
             raise AssertionError("등록을 잃은 상태를 만들지 못했다")
@@ -189,7 +189,7 @@ class Scenario:
         assert live_run.turns(login) and talk.is_alive()
         for _ in range(2):
             self.api.provider_loading.fresh_copy(self.directory(name) / PLUGIN)
-            assert self.api.provider_loading.registered(self.directory(name), PROVIDER, True) is True
+            assert self.api.provider_loading.registered(self.directory(name), PROVIDER, True, threading.Event()) is True
         assert talk.is_alive(), "바꾸기 전에 대화가 끝났다"
         talk.join()
         assert results[0]["status"] == "completed" and live_run.REPLY in str(results[0]), results
@@ -219,7 +219,7 @@ class Scenario:
         with self.queries(name):
             assert self.save(name)[0] == 200
             self.settled(name)
-        assert self.api.provider_loading.registered(self.directory(name), PROVIDER, False) is True
+        assert self.api.provider_loading.registered(self.directory(name), PROVIDER, False, threading.Event()) is True
         self.answer(name)
 
     def recreated(self, name):

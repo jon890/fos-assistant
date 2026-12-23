@@ -8,8 +8,22 @@ import {
 } from "./constants.ts";
 import { codePoints, truncateCodePoints } from "./errors.ts";
 import { plainHtml } from "./html.ts";
+import type {
+  AttachmentResponse,
+  MessageResource,
+  PartResource,
+} from "./resources.ts";
 
-export function headers(part: any): Record<string, string> {
+/** 메일에서 고른 본문 조각과 첨부 목록이다. */
+interface CollectedParts {
+  plain?: PartResource;
+  html?: PartResource;
+  attachments: { filename: string; mime_type: string; size: number }[];
+}
+
+export function headers(
+  part: PartResource | null | undefined,
+): Record<string, string> {
   const found: Record<string, string> = {};
   for (const header of part?.headers ?? [])
     if (
@@ -99,13 +113,13 @@ export function encodeSubjectHeader(subject: string) {
 }
 
 /** 검색 결과와 메일 읽기가 보이는 머리 값이다. 휴지통 도구도 같은 값으로 받은 제목을 대조한다. */
-export function header(part: any, name: string) {
+export function header(part: PartResource | null | undefined, name: string) {
   return truncateCodePoints(
     decodeHeader(headers(part)[name] ?? ""),
     HEADER_MAX_CHARS,
   );
 }
-function decodeData(part: any, value: unknown, maxBytes = Infinity) {
+function decodeData(part: PartResource, value: unknown, maxBytes = Infinity) {
   if (typeof value !== "string" || !value) return "";
   try {
     const bytes = Uint8Array.fromBase64(
@@ -131,7 +145,7 @@ function decodeData(part: any, value: unknown, maxBytes = Infinity) {
  * `fetch` 는 Gmail `users.messages.attachments.get` 의 응답(`{data, size}`)을 돌려준다.
  */
 export interface BodyPartSource {
-  fetch(messageId: string, attachmentId: string): Promise<any>;
+  fetch(messageId: string, attachmentId: string): Promise<AttachmentResponse>;
   remaining: number;
 }
 
@@ -140,7 +154,7 @@ export interface BodyPartSource {
  * 그때는 상한 안에서 그 조각을 받아 읽는다. 받지 못하면 빈 글이다.
  */
 async function partText(
-  part: any,
+  part: PartResource,
   messageId: unknown,
   source: BodyPartSource | undefined,
 ) {
@@ -166,10 +180,7 @@ async function partText(
     return "";
   }
 }
-function collect(
-  part: any,
-  found: { plain?: any; html?: any; attachments: any[] },
-) {
+function collect(part: PartResource | null | undefined, found: CollectedParts) {
   if (!part || typeof part !== "object") return;
   const mime =
     typeof part.mimeType === "string" ? part.mimeType.toLowerCase() : "";
@@ -187,7 +198,7 @@ function collect(
   else if (mime === "text/plain" && !found.plain) found.plain = part;
   else if (mime === "text/html" && !found.html) found.html = part;
 }
-export function labels(resource: any) {
+export function labels(resource: MessageResource) {
   return Array.isArray(resource?.labelIds)
     ? resource.labelIds.filter(
         (value: unknown): value is string => typeof value === "string",
@@ -199,11 +210,11 @@ export function labels(resource: any) {
  * 그 조각이 없거나 공백뿐이면 HTML 조각(`text/html`)을 글로 바꿔 쓴다.
  */
 export async function message(
-  resource: any,
+  resource: MessageResource,
   limit: number,
   source?: BodyPartSource,
 ) {
-  const found: { plain?: any; html?: any; attachments: any[] } = {
+  const found: CollectedParts = {
     attachments: [],
   };
   collect(resource?.payload, found);
@@ -228,7 +239,7 @@ export async function message(
     attachments: found.attachments,
   };
 }
-export function summary(resource: any) {
+export function summary(resource: MessageResource) {
   return {
     id: resource?.id,
     thread_id: resource?.threadId,
