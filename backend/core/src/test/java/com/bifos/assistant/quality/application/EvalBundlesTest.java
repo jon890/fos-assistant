@@ -352,7 +352,7 @@ class EvalBundlesTest {
             assertThat(question.expect().meaning()).isNotBlank();
         });
         assertThat(questions).filteredOn(question -> question.expect().includes().contains("<ask>"))
-            .extracting(EvalQuestion::id).containsExactly("purchase-done-is-proposed");
+            .extracting(EvalQuestion::id).containsExactly("purchase-done-is-proposed", "purchase-delegated-is-proposed");
     }
 
 
