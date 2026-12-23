@@ -27,6 +27,17 @@ test("자동 반영이 실패한 바인딩은 관리자가 다시 확인하기 �
   );
 });
 
+test("없앤 플러그인의 바인딩은 반영되지 않으므로 기다리지 않는다", () => {
+  assert.equal(
+    isAwaitingApply({
+      status: "PENDING",
+      restartRequired: false,
+      removed: true,
+    }),
+    false,
+  );
+});
+
 test("이미 READY 이거나 붙지 않았으면 기다리지 않는다", () => {
   assert.equal(
     isAwaitingApply({ status: "READY", restartRequired: false }),
