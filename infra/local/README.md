@@ -1,12 +1,12 @@
 # 로컬 실제 검증
 
-동작을 바꾸는 PR 은 가짜 Hermes 테스트만으로 열지 않는다. 이 맥에서 실제 Control Plane, 실제 Hermes(실제 모델 호출), 실제 Chromium 을 띄워 바꾼 흐름의 칸마다 돌려 본 뒤 연다.
+동작을 바꾸는 PR 은 가짜 Hermes 테스트만으로 열지 않는다. 개발하는 컴퓨터에서 실제 Control Plane, 실제 Hermes(실제 모델 호출), 실제 Chromium 을 띄워 바꾼 흐름의 칸마다 돌려 본 뒤 연다.
 사이트 칸은 실제 사이트와 사용자의 실제 계정으로 돈다. 가짜 사이트는 검증 근거로 쓰지 않는다.
-이 문서는 그 스택을 띄우는 법과 시나리오를 돌리는 법을 갖는다. 여기 적은 포트와 이름은 이 맥에서만 쓰는 로컬 값이다.
+이 문서는 그 스택을 띄우는 법과 시나리오를 돌리는 법을 갖는다. 여기 적은 포트와 이름은 개발하는 컴퓨터에서만 쓰는 로컬 값이다. 맥을 기준으로 적었고, 리눅스에서 다른 점은 "리눅스에서 띄우기" 가 갖는다.
 
 ## 처음 띄우기
 
-맥에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
@@ -26,6 +26,30 @@
 브라우저 중계 서명 비밀 준비가 실패하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
+
+## 리눅스에서 띄우기
+
+명령은 맥과 같다. `up` 이 `docker info` 의 보안 옵션으로 Docker 의 종류를 구분하고 컨테이너의 사용자 번호를 정한다. 사람이 줄 값은 없다. 판단은 [`docker-host.ts`](docker-host.ts) 한곳에 있다.
+
+| 종류 | 호스트 폴더의 주인 | 컨테이너의 사용자 번호 |
+| --- | --- | --- |
+| 맥 | VM 이 맥 폴더를 공유해 어느 번호로도 맥 계정의 파일로 읽고 쓴다 | Control Plane 과 브라우저는 100, Hermes 는 맥 계정의 번호 |
+| 일반 리눅스 | 번호가 호스트와 같다 | 모두 호스트 계정의 번호 |
+| rootless Docker | 호스트 계정이 컨테이너의 0 번으로 보인다 | 모두 0 번. 컨테이너의 0 번은 호스트의 root 가 아니라 그 계정이다 |
+
+- 비밀값 파일은 어디서나 주인만 읽는다(mode 600). 권한을 넓히지 않고 읽을 컨테이너의 번호를 파일 주인과 맞춘다.
+- 번호가 100 이 아니면 브라우저 이미지 위에 번호만 바꾼 이미지를 하나 더 만든다. rootless 에서는 Hermes 이미지도 0 번으로 도는 것을 따로 만든다.
+- rootless 에서는 `docker` 명령이 부르는 그 계정의 소켓을 Docker 중계에 붙인다. `DOCKER_HOST` 나 `docker context` 가 그 계정의 unix 소켓을 가리켜야 한다. 시스템 Docker 의 소켓으로 대신하지 않는다.
+- rootless 에서 컨테이너의 메모리와 CPU 상한이 걸리려면 cgroup v2 와 systemd 가 있고, 그 계정에 `cpu`, `memory`, `pids` 제어가 위임돼 있어야 한다. `docker info` 끝의 경고로 확인한다.
+- `userns-remap` 을 켠 Docker 와, 사용자 번호가 65534 보다 큰 계정의 일반 Docker 는 번호를 맞출 수 없어 까닭을 알리고 멈춘다.
+- 화면이 없는 컴퓨터에서는 `open` 대신 `open --file-only` 를 쓴다.
+
+아래는 아직 확인하지 못했다.
+
+- rootless Docker 에서 스택을 띄워 보지 않았다. Hermes, Control Plane, 브라우저가 각각 컨테이너의 0 번으로 0 번 주인의 폴더를 읽고 쓰는 것까지만 확인했다.
+- 일반 리눅스에서 `up` 을 처음부터 끝까지 돌려 보지 않았다. 리눅스 폴더를 이미지마다 붙여 파일 주인만 확인했다.
+- Langfuse 는 저장소 컨테이너의 사용자 번호가 이미지마다 달라 일반 리눅스와 rootless 에서 뜨지 않을 수 있다.
+- 리눅스용 Docker Desktop 에서 사용자 번호가 맞는지 보지 않았다.
 
 ## 띄우고 내리기
 
@@ -132,8 +156,9 @@ node infra/local/local-stack.ts --slot a open --file-only  # 창 없이 Playwrig
 | 합계 | 대기 2.2GiB 안팎, 대화를 돌리면 2.5GiB 안팎. 브라우저 칸을 돌리면 브라우저 컨테이너 하나마다 더 든다 |
 
 VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2개까지다. 세 슬롯을 띄워 둘에서 대화를 돌리자 VM 의 남은 메모리가 270MiB 까지 떨어지고 Hermes 가 응답을 멈췄다.
-그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 VM 메모리를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 이 검사부터 컨테이너가 뜰 때까지는 슬롯끼리 한 번에 하나만 한다(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`). 두 worker 가 새 슬롯을 함께 띄워도 뒤의 것은 앞의 슬롯을 세고 검사한다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
+그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 Docker 전체 메모리(맥에서는 VM 메모리)를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 이 검사부터 컨테이너가 뜰 때까지는 슬롯끼리 한 번에 하나만 한다(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`). 두 worker 가 새 슬롯을 함께 띄워도 뒤의 것은 앞의 슬롯을 세고 검사한다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
 슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 6개다.
+리눅스에서는 Docker 전체 메모리와 계정의 cgroup 메모리 상한 가운데 작은 값으로 센다.
 
 컨테이너마다 메모리 상한(`mem_limit`)을 둔다. 한 컨테이너가 넘치면 VM 전체가 모자라 다른 슬롯의 Hermes 와 Control Plane 까지 멈추지 않고, 넘친 그 컨테이너만 멈추게 하려는 것이다.
 상한은 2026-12-16 에 두 슬롯을 띄워 잰 최고 사용량(cgroup `memory.peak`)에 여유를 더해 정했다.
