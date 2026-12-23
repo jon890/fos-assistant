@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import pathlib
+import shutil
 import sys
 import threading
 import time
@@ -229,8 +230,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
                 await during(reload)
             return await self.finish()
 
-        self.patch(registered=registered, RECHECK_SECONDS=waits, _CHECKS={},
-                   _RUNNING=asyncio.Semaphore(self.loading.MAX_RUNNING))
+        self.patch(registered=registered, RECHECK_SECONDS=waits, _CHECKS={}, _RUNNING=asyncio.Semaphore(1))
         return asyncio.run(main()), asked, len(reloads)
 
     def test_registration_lost_after_the_first_answer_is_recovered(self):
@@ -244,6 +244,35 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         states = [True] + [False, True] * (limit * 3)
         status, _, reloads = self.confirm(states, (0.001,))
         self.assertEqual((status, reloads), ("REGISTERED", limit))
+
+    def test_stop_ends_the_check_and_allows_a_new_one(self):
+        """토큰을 지우면 도는 확인과 차례를 기다리는 확인을 바로 끝내고, 다시 저장하면 새로 확인한다"""
+        self.outcome = True
+
+        async def scenario(start, done, called):
+            start(changed=True)
+            await asyncio.sleep(0)
+            task = self.loading._CHECKS["alice", PROVIDER].task
+            self.loading.stop("alice", PROVIDER)
+            self.loading.stop("bob", PROVIDER)
+            await asyncio.wait([task], timeout=5)
+            self.assertTrue(task.cancelled())
+            self.assertEqual(self.loading._CHECKS, {})
+            done.set()
+            self.assertTrue(start(changed=True))
+            self.assertEqual(await self.finish(), "REGISTERED")
+
+        self.background(scenario)
+
+    def test_deleted_profile_stops_watching(self):
+        """다시 볼 때를 기다리는 동안 profile 이 지워지면 더 묻지 않고, 실패로 남기지 않는다"""
+        async def delete(reload):
+            await asyncio.sleep(0)  # 확인이 시작된다. 첫 확인이 도는 동안에는 하나뿐인 차례를 쥐고 있다
+            while self.loading._RUNNING.locked():
+                await asyncio.sleep(0.001)
+            shutil.rmtree(self.home)
+
+        self.assertEqual(self.confirm([True], (0.1, 0.1), during=delete), ("UNKNOWN", [True], 0))
 
     def test_unchanged_registration_is_not_watched(self):
         """바뀐 것이 없고 등록돼 있으면 한 번만 묻는다"""
