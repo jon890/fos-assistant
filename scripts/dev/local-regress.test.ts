@@ -1414,7 +1414,8 @@ test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나�
         return Response.json([...agents].map((code) => ({ code })));
       if (method === "GET") {
         reads += 1;
-        const status = reads === 1 ? "PENDING" : "READY";
+        if (reads === 1) return new Response(null, { status: 503 });
+        const status = reads === 2 ? "PENDING" : "READY";
         return Response.json({
           connections: ["valuation-ontology", "fake-quotes"].map(
             (connectorId) => ({ connectorId, status }),
@@ -1429,7 +1430,7 @@ test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나�
     },
     async () => undefined,
   );
-  assert.equal(reads, 2, "준비될 때까지 다시 읽어야 한다");
+  assert.equal(reads, 3, "일시 오류와 준비 전에는 다시 읽어야 한다");
   assert.deepEqual(
     [...agents],
     ["primary", "valuation-ontology-agent"],

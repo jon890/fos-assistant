@@ -725,7 +725,8 @@ const BINDING_WAIT_MS = 5 * 60_000;
 /** 두 연결을 모은 담당의 이름과 소개다. 기본 비서가 맡길 곳을 고를 때 읽는다. */
 const ATTACHED_AGENT = {
   name: "투자 담당",
-  description: "금융 워크벤치와 증권 시세로 투자 공부를 도와요",
+  description:
+    "회사 찾기, 가격 반영 확인, 적정 가치 계산, 배운 것 남기기까지 맡아요",
 };
 
 /**
@@ -784,9 +785,17 @@ export async function attachConnectors(
     }
     await send("PATCH", `/agents/${agent}/introduction`, ATTACHED_AGENT);
     for (let waited = 0; ; waited += POLL_MS) {
-      const view = (await (
-        await send("GET", `/agents/${agent}/connections`)
-      ).json()) as {
+      // 컴퓨터가 바쁘면 Hermes 가 늦어 503 이 온다. 읽지 못했으면 준비 전으로 보고 다시 읽는다
+      const response = await request(
+        token(),
+        "GET",
+        `/agents/${agent}/connections`,
+        undefined,
+        { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
+      );
+      const view = (
+        response.ok ? await response.json() : { connections: [] }
+      ) as {
         connections: { connectorId: string; status: string | null }[];
       };
       const waiting = connectors.filter(
