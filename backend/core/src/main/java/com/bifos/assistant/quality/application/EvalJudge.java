@@ -349,18 +349,17 @@ final class EvalJudge {
     }
 
 
-    /** 완료된 Hermes 내장 도구는 원래 이름으로, Control Plane 도구는 서버 접두사를 떼어 판정한다. */
+    /**
+     * 완료된 Hermes 내장 도구는 원래 이름으로, Control Plane 도구는 서버 접두사를 떼어 판정한다. 플러그인 도구는 {@code mcp__<서버>__<도구>} 이름 그대로
+     * 둔다. 접두사를 떼면 이름이 같은 내장 도구나 Control Plane 도구와 섞인다.
+     */
     static Set<String> completedToolNames(Collection<String> toolNames) {
         Set<String> names = new LinkedHashSet<>();
         for (String name : toolNames) {
             if (name == null || name.isBlank()) {
                 continue;
             }
-            if (name.startsWith(TOOL_PREFIX)) {
-                names.add(name.substring(TOOL_PREFIX.length()));
-            } else if (!name.startsWith("mcp__")) {
-                names.add(name);
-            }
+            names.add(toolName(name));
         }
         return names;
     }
