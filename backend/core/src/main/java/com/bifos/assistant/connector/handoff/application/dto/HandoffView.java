@@ -18,16 +18,17 @@ import java.util.UUID;
  * 비서 글(3번)」). 없거나 풀지 못하면 null
  * @param siteName Control Plane 이 낸 넘기기의 사이트 이름. 사이트 연결 인자나 남긴 탭의 지금 주소로 정한다. 플러그인의 넘기기와 정하지 못한 넘기기는 null
  * 이고 웹이 {@code connectorTitle} 을 쓴다(handoff-screen 설계 DECISION6). {@link #SITE_NAME_MAX} 자를 넘으면 앞쪽만 남긴다
+ * @param reopened 만료된 결제 인증 화면 대신 새로 띄운 화면인가. {@code note} 는 확인 안내가 쓰므로 따로 알린다(payment-handoff 스펙 DECISION25)
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
     Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName,
-    String closedReason, UUID replacementId) {
+    String closedReason, UUID replacementId, boolean reopened) {
 
     public HandoffView(UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
         Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName) {
         this(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, null, null);
+            siteName, null, null, false);
     }
 
 
@@ -45,13 +46,20 @@ public record HandoffView(
     /** 탭 번호를 비운 값이다. 웹은 탭 번호 없이 지금 화면을 연다. */
     public HandoffView withoutTab() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, null, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId);
+            siteName, closedReason, replacementId, reopened);
+    }
+
+
+    /** 만료된 결제 인증 화면 대신 새로 띄운 화면이라고 표시한 값이다. */
+    public HandoffView asReopened() {
+        return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
+            siteName, closedReason, replacementId, true);
     }
 
 
     /** 사이트 이름을 채운 값이다. */
     public HandoffView withSiteName(String name) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            name, closedReason, replacementId);
+            name, closedReason, replacementId, reopened);
     }
 }
