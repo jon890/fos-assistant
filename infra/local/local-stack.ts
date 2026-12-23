@@ -1585,9 +1585,44 @@ function removeSlot(): void {
     longRun("compose-down", "docker", composeArgs(["down", "--volumes"]));
   removeBrowsers();
   removeSandboxes();
-  rmSync(DATA_ROOT, { recursive: true, force: true });
+  removeDataRoot(DATA_ROOT);
   rmSync(join(SLOTS_ROOT, ".claims", String(SLOT.index)), { force: true });
   log(`슬롯 ${SLOT.name} 을 지웠다. 번호 ${SLOT.index} 는 다음 슬롯이 쓴다`);
+}
+
+/**
+ * 슬롯의 데이터 자리를 지운다. 리눅스에서는 실행 공간의 셸이 컨테이너의 0 번으로 돌아, 그 셸이 만든 폴더를 호스트 계정이
+ * 지우지 못할 수 있다. 그때만 같은 자리를 붙인 짧은 컨테이너의 0 번으로 안을 비운 뒤 다시 지운다.
+ */
+function removeDataRoot(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+    return;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    if (!["EACCES", "EPERM"].includes(code)) throw error;
+  }
+  log(
+    "호스트 계정이 지우지 못하는 실행 공간 파일이 있어 컨테이너 안에서 지운다",
+  );
+  sh("docker", [
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "-u",
+    "0:0",
+    "-v",
+    `${dir}:/slot`,
+    "--entrypoint",
+    "find",
+    GHOST_SOCKET_IMAGE,
+    "/slot",
+    "-mindepth",
+    "1",
+    "-delete",
+  ]);
+  rmSync(dir, { recursive: true, force: true });
 }
 
 /** 브라우저 컨테이너는 Control Plane 이 만들어 compose 가 모른다. 이 스택의 망에 붙은 것만 고른다 */
