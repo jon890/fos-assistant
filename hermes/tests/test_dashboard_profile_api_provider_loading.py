@@ -101,11 +101,43 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         self.loading._finish_asking(self.home, "new")
         self.assertEqual(self.files(), [])
 
-    def test_question_stopped_before_it_starts_writes_nothing(self):
-        """시작하기 전에 그만둔 물음은 요청 파일을 쓰지 않는다"""
+    def test_question_stopped_before_it_starts_leaves_the_next_one(self):
+        """시작하기 전에 그만둔 물음은 요청 파일을 쓰지 않고, 이미 시작한 새 물음의 파일도 그대로 둔다"""
         stopped = threading.Event()
         stopped.set()
         self.assertIsNone(self.loading.registered(self.home, PROVIDER, True, stopped))
+        self.assertEqual(self.files(), [])
+        request, answer = self.home / self.loading.REQUEST_FILE, self.home / self.loading.ANSWER_FILE
+        self.assertTrue(self.loading._ask(self.home, "new", PROVIDER, True, threading.Event()))
+        answer.write_text(json.dumps({"id": "new", "registered": True}), encoding="utf-8")
+        self.assertIsNone(self.loading.registered(self.home, PROVIDER, True, stopped))
+        self.assertEqual(json.loads(request.read_text())["id"], "new")
+        self.assertEqual(json.loads(answer.read_text())["id"], "new")
+        self.loading._finish_asking(self.home, "new")
+
+    def test_stop_ends_the_waiting_thread(self):
+        """토큰을 지우면 답을 기다리던 스레드가 상한까지 남지 않고 바로 끝난다"""
+        self.patch(ACCEPT_SECONDS=3, _CHECKS={}, _RUNNING=asyncio.Semaphore(self.loading.MAX_RUNNING))
+        started, finished, original = threading.Event(), threading.Event(), self.loading.registered
+
+        def registered(*args):
+            started.set()
+            try:
+                return original(*args)
+            finally:
+                finished.set()
+
+        async def reload():
+            return True
+
+        async def main():
+            self.loading.start("alice", self.home, PROVIDER, True, reload)
+            self.assertTrue(await asyncio.to_thread(started.wait, 5))
+            self.loading.stop("alice", PROVIDER)
+            self.assertTrue(await asyncio.to_thread(finished.wait, 1))
+
+        self.patch(registered=registered)
+        asyncio.run(main())
         self.assertEqual(self.files(), [])
 
     def test_saving_right_after_deleting_is_answered_the_first_time(self):
@@ -115,7 +147,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         asked, original = [], self.loading.registered
 
         def registered(*args):
-            asked.append(threading.current_thread())
+            asked.append(args)
             return original(*args)
 
         async def reload():
