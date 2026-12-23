@@ -46,7 +46,8 @@ class LoginPagesTest {
     private final JudgeDoubles judge = new JudgeDoubles();
     private final LoginScreens elements = mock(LoginScreens.class);
     private final TestClock clock = new TestClock();
-    private final LoginPages pages = new LoginPages(mock(BrowserLoginDriver.class), elements, new LoginJudge(judge.port), clock);
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final LoginPages pages = new LoginPages(driver, elements, new LoginJudge(judge.port), clock);
 
 
     @Test
