@@ -108,7 +108,7 @@ class PageReadScriptTest {
         assertThat(read.target("e2").orElseThrow().expanded()).isNull();
         assertThat(read.target("e3").orElseThrow().expanded()).isNull();
         assertThat(read.modelElements()).noneMatch(row -> row.containsKey("expanded"));
-        assertThat(read.shoppingModelElements()).noneMatch(row -> row.containsKey("expanded"));
+        assertThat(read.modelElements(true, null, Set.of())).noneMatch(row -> row.containsKey("expanded"));
     }
 
 

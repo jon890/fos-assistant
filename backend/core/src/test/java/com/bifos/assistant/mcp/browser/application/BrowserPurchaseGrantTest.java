@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import static org.mockito.ArgumentMatchers.any;
@@ -530,7 +531,7 @@ class BrowserPurchaseGrantTest {
         when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT))));
         when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(scope))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
         assertThat(gate.available(caller, seen)).isTrue();
-        assertThat(read.shoppingModelElements().getFirst()).doesNotContainKeys("human_only", "delegatable");
+        assertThat(read.modelElements(true, null, Set.of()).getFirst()).doesNotContainKeys("human_only", "delegatable");
         assertThat(gate.available(caller, new ScreenRead("T1", read, null, PRODUCT + "4", "1"))).isFalse();
         assertThat(gate.delegated(caller, view, steps, log).refused()).isFalse();
         verify(acts).shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(scope));

@@ -75,16 +75,6 @@ public record PageRead(
     }
 
 
-    public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
-        return modelElements(false, writeName, Set.of());
-    }
-
-
-    public List<Map<String, Object>> shoppingModelElements() {
-        return modelElements(true, null, Set.of());
-    }
-
-
     public boolean hasFieldValues() {
         return elements.stream().anyMatch(row -> row.containsKey("value"));
     }
