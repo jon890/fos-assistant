@@ -142,7 +142,7 @@ Control Plane 이 응답에서 빼고, 화면도 받은 것을 그대로 그리�
 | --- | --- |
 | `CONVERSATION_BUSY` | 글만 보낸 것이면 대기 메시지로 다시 넣는다. 사진이 붙은 글은 끝난 뒤에 다시 보내게 하고 쓴 문장을 입력창에 되돌린다. 답 없는 질문의 다시 시도는 실행이 끝난 뒤 다시 누른다 |
 | `USER_BUSY` | 쓴 문장을 입력창에 되돌리고 대기 메시지로 넣지 않는다. 대기 메시지 turn 이면 대기 줄이 멈춘 채 남는다 |
-| `PROVIDER_BLOCKED`, `PENDING_QUEUE_FULL` | 쓴 문장을 입력창에 되돌린다. `PROVIDER_BLOCKED` 는 다른 모델을 고르게 한다 |
+| `PROVIDER_BLOCKED`, `MODEL_QUOTA_EXHAUSTED`, `PENDING_QUEUE_FULL` | 쓴 문장을 입력창에 되돌린다. `PROVIDER_BLOCKED` 는 다른 모델을 고르게 하고, `MODEL_QUOTA_EXHAUSTED` 는 다른 모델을 고르거나 한도가 풀린 뒤 다시 보내게 한다 |
 | `EXECUTION_NOT_RUNNING` | 알리지 않고 곧 올 끝 사건을 기다린다 |
 | `MESSAGE_NOT_LATEST`, `DELIVERY_NOT_FOUND`, `DELIVERY_NOT_RETRYABLE` | 이력을 다시 읽는다 |
 | `PENDING_MESSAGE_NOT_FOUND` | 입력창에 되돌리지 않고 대기 줄을 다시 읽는다 |

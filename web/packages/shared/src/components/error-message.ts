@@ -23,10 +23,15 @@ const MESSAGES: Record<string, string> = {
   HERMES_RUN_FAILED: "실행을 마치지 못했어요. 잠시 뒤 다시 보내 주세요.",
   PROVIDER_BLOCKED:
     "이 모델은 지금 쓸 수 없어요. 다른 모델을 골라 다시 보내 주세요.",
+  MODEL_QUOTA_EXHAUSTED:
+    "이 모델의 사용 한도가 찼어요. 다른 모델을 고르거나 한도가 풀린 뒤 다시 보내 주세요.",
   // 다시 물어도 답이 비었다. 질문 아래 「다시 시도」 가 같은 질문을 새로 돌린다(answer-quality 스펙 REQ21).
   EMPTY_ANSWER: "답을 만들지 못했어요. 질문 아래 「다시 시도」 를 눌러 주세요.",
   MODEL_HIDDEN:
     "이 모델은 지금 쓸 수 없어요. 입력창의 설정에서 다른 모델을 골라 주세요.",
+  // 공용 단계표가 비어 고를 다른 모델이 없다. 관리자가 채워야 풀린다.
+  MODEL_NOT_CONFIGURED:
+    "쓸 수 있는 모델이 아직 없어요. 관리자가 모델 설정에서 단계를 채우면 쓸 수 있어요.",
   // 범주 이름은 provider 선언이 갖는다. 오류 코드만으로는 어느 범주인지 몰라 이름 없이 쓴다.
   MODEL_CATEGORY_UNAVAILABLE:
     "구독 토큰을 넣거나 입력창에서 다른 범주를 골라 주세요.",

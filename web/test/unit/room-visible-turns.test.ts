@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleTurns } from "../../src/components/chat/visible-turns.ts";
+import { failedDeliveryPlaces } from "../../src/lib/task-card-slots.ts";
 import type { Turn } from "../../src/components/chat/message-types.ts";
 
 function turn(
@@ -62,4 +63,44 @@ test("답 뒤에 끼어든 옮긴 줄과 알림 줄은 묶음을 나누지 않�
       [13, true],
     ],
   );
+});
+
+test("접히거나 숨은 메시지를 가리키는 실패한 결과 전달은 그 앞의 보이는 줄 아래에 두고, 불러오지 않은 메시지면 대화 끝에 둔다", () => {
+  const turns = [...scheduled(), turn(4, "USER", "다음 질문")];
+  const { visible } = visibleTurns(turns, {});
+  const places = failedDeliveryPlaces(
+    [
+      { deliveryId: 1, status: "FAILED", afterMessageId: 3 },
+      { deliveryId: 2, status: "FAILED", afterMessageId: 99 },
+    ],
+    turns,
+    visible,
+  );
+  assert.deepEqual(
+    [...places.byMessage].map(([id, list]) => [
+      id,
+      list.map((delivery) => delivery.deliveryId),
+    ]),
+    [[1, [1]]],
+  );
+  assert.deepEqual(
+    places.tail.map((delivery) => delivery.deliveryId),
+    [2],
+  );
+});
+
+test("다시 생성해 이전 버전으로 숨은 답을 가리키는 실패한 결과 전달은 그 질문 아래에 둔다", () => {
+  const turns = [
+    turn(1, "USER", "맡겨 줘"),
+    turn(2, "ASSISTANT", "맡겼어요"),
+    turn(3, "ASSISTANT", "다시 맡겼어요", { replacesMessageId: 2 }),
+  ];
+  const { visible } = visibleTurns(turns, {});
+  const places = failedDeliveryPlaces(
+    [{ deliveryId: 1, status: "STOPPED", afterMessageId: 2 }],
+    turns,
+    visible,
+  );
+  assert.deepEqual([...places.byMessage.keys()], [1]);
+  assert.deepEqual(places.tail, []);
 });

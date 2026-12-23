@@ -145,11 +145,12 @@ class ModelCategoryResolutionTest {
 
 
     @Test
-    @DisplayName("공용 범주에서 비운 단계를 고른 대화는 지금처럼 요청에 모델을 싣지 않는다")
-    void emptySharedTierSendsNoModel() {
+    @DisplayName("공용 범주에서 비운 단계를 고른 대화는 채운 첫 단계로 돌고 그 단계를 기록한다")
+    void emptySharedTierRunsOnFirstFilledTier() {
         ResolvedModelTier resolved = service.resolve(USER, chosen(null, ModelTier.PRO), agent);
 
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("shared-provider", "shared-fast", "high"));
+        assertThat(resolved.tier()).isNotEqualTo(ModelTier.PRO);
         assertThat(resolved.category()).isNull();
     }
 
