@@ -74,6 +74,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /** 지금 여는 차례의 실행 번호를 기다리는 글을 뺀 줄이다. 그 글은 줄에 남아 번호가 생긴 뒤 판단을 받는다. */
+    public PendingMessages withoutAwaitingRun() {
+        return new PendingMessages(held, items.stream().filter(item -> !item.awaitsRun()).toList());
+    }
+
+
     /** 상한을 세는 글의 수다. 말풍선이 이미 있는 글은 세지 않는다(ADR-20261116 / run-steer). */
     public int countable() {
         return (int)items.stream().filter(item -> !item.carried()).count();

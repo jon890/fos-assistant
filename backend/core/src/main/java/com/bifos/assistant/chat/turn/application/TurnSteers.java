@@ -95,10 +95,10 @@ public class TurnSteers {
 
     /**
      * turn 이 끝났다. 「전달됨」 말풍선을 끝난 방식대로 정리한다. 대화 잠금을 풀기 전에 부른다. 실행 줄을 만들기 전에 끝난 turn 은 끼운 글이 없어 아무것도 하지
-     * 않는다. 정리의 실패가 turn 의 원래 예외를 가리지 않게 예외를 올리지 않는다.
+     * 않는다. 같은 turn 으로 대기 글을 다시 읽어 시도할 수 있으므로, 실행 번호를 기다리는 글은 여기서 풀지 않고 {@link TurnCancellation#close} 가 푼다.
+     * 정리의 실패가 turn 의 원래 예외를 가리지 않게 예외를 올리지 않는다.
      */
     public void turnEnded(TurnHandle handle, Long conversationId) {
-        handle.rootReady.complete(null);
         Long root = handle.steerRoot;
         if (root == null) {
             return;

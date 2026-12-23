@@ -295,6 +295,73 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @Test
+    @DisplayName("요약 중에 그만해를 보내고 다른 대기 글을 취소해도 그만해를 질문에 합치지 않고 판단해 멈춘다")
+    void judgesEarlyMessageAfterQueueRetry() throws InterruptedException {
+        stub().willJudge(STOP);
+        cancelQueuedWhilePreparing("그만해", List.of("숙소도"));
+
+        assertThat(stub().received()).isEmpty();
+        assertThat(stub().judged()).hasSize(1);
+        List<ChatMessage> rows = messages.findByConversationIdOrderByIdAsc(conversation.id());
+        assertThat(rows).extracting(ChatMessage::content).containsExactly("서울 여행", "그만해");
+        assertThat(rows.getLast().steerState()).isEqualTo(SteerState.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("요약 중에 보탠 말은 다른 대기 글을 취소해 묶음을 다시 읽어도 다음 차례에 한 번만 보낸다")
+    void sendsEarlyAdditionOnceAfterQueueRetry() throws InterruptedException {
+        stub().willJudge(NEW);
+        cancelQueuedWhilePreparing("2만원 이하로", List.of("숙소도"));
+
+        assertThat(stub().judged()).hasSize(1);
+        assertThat(stub().received()).hasSize(2);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).filteredOn(message -> message.role() == MessageRole.USER)
+            .extracting(ChatMessage::content).containsExactly("서울 여행", "2만원 이하로");
+    }
+
+
+    @Test
+    @DisplayName("요약 중에 다른 대기 글을 모두 취소하면 보탠 말은 사라지지 않고 다음 질문으로 한 번 보낸다")
+    void keepsEarlyMessageWhenQueueEmpties() throws InterruptedException {
+        cancelQueuedWhilePreparing("2만원 이하로", List.of("서울 여행", "숙소도"));
+
+        assertThat(stub().judged()).as("멈출 앞 질문이 없다").isEmpty();
+        assertThat(stub().received()).hasSize(1);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).filteredOn(message -> message.role() == MessageRole.USER)
+            .extracting(ChatMessage::content).containsExactly("2만원 이하로");
+    }
+
+
+    /** 대기 글 두 개로 연 차례가 요약 중일 때 글을 보내고 {@code cancelled} 를 취소한 뒤, 그 차례와 이어진 차례가 끝날 때까지 기다린다. */
+    private void cancelQueuedWhilePreparing(String early, List<String> cancelled) throws InterruptedException {
+        CountDownLatch preparing = new CountDownLatch(1);
+        openWorks.beforeList(() -> {
+            preparing.countDown();
+            await(release);
+        });
+        pendingRows.change(conversation.id(), queue -> queue.append("서울 여행", Instant.now()).append("숙소도", Instant.now()));
+        List<Long> ids = pendingRows.read(conversation.id()).items().stream()
+            .filter(item -> cancelled.contains(item.content())).map(PendingMessage::id).toList();
+        TurnHandle handle = turns.open(dad.id(), conversation.id());
+        running = Thread.ofVirtual().start(() -> {
+            try {
+                chat.runPendingMessages(dad, conversation.id(), handle, event -> {
+                });
+            } finally {
+                turns.close(handle);
+            }
+        });
+        await(preparing);
+        pending.enqueue(dad, conversation.id(), early, true);
+        pendingRows.change(conversation.id(), queue -> queue.without(ids));
+        finish();
+        awaitJudged();
+        awaitUntil("대기 글 처리", () -> pendingRows.read(conversation.id()).isEmpty() && !turns.markOf(conversation.id()).running());
+    }
+
+
+    @Test
     @DisplayName("제출 전 맡긴 일 중지에 실패하면 글은 다음 차례로 두고 실패 이유도 기록한다")
     void recordsEarlyWorkStopFailure() throws InterruptedException {
         openWorks.use(List.of(new OpenWork("work:12", "운동화 찾기", "RUNNING", List.of())), false);

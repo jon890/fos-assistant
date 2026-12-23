@@ -285,7 +285,8 @@ public class ChatService {
     public void runPendingMessages(
         CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
         for (int attempt = 1;; attempt++) {
-            PendingMessages queue = pendingMessages.read(conversationId);
+            // 이 차례를 준비하는 사이 온 글은 실행 번호가 생긴 뒤 판단한다. 다시 읽을 때 질문에 합치지 않는다
+            PendingMessages queue = pendingMessages.read(conversationId).withoutAwaitingRun();
             // 판단이나 끼우기 답을 기다리는 글이 있으면 그 결과를 받은 쪽이 다음 차례를 다시 연다(mid-turn-message 설계 DECISION7)
             if (!queue.sendable() || queue.blockedBySteering()) {
                 return;

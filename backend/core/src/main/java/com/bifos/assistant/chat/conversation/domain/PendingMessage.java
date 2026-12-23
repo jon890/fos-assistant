@@ -96,4 +96,10 @@ public record PendingMessage(
     public boolean holdsTurn() {
         return steering || judgment != null && judgment.holdsTurn();
     }
+
+
+    /** 지금 여는 차례의 실행 번호를 기다린다. 번호가 생기면 그 차례의 질문을 멈출지 판단하므로 그 질문과 함께 보내지 않는다. */
+    public boolean awaitsRun() {
+        return judgment == PendingJudgment.JUDGING && beforeRun && judgedExecutionId == null;
+    }
 }
