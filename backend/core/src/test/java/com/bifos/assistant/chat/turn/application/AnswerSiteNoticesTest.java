@@ -9,9 +9,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
@@ -36,7 +33,7 @@ class AnswerSiteNoticesTest {
     private final TaskKnowledgeTrail visits = mock(TaskKnowledgeTrail.class);
     private final ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
     private final PurchaseRequests purchases = mock(PurchaseRequests.class);
-    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), purchases);
+    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, purchases);
 
 
     @Test
@@ -55,17 +52,14 @@ class AnswerSiteNoticesTest {
 
 
     @Test
-    @DisplayName("답 끝 안내에 붙이는 사이트 이름은 링크 문법이 들어 있어도 글자로만 표시한다")
-    void escapesSiteNameInAnswer() {
-        var displays = mock(LoginSiteDisplays.class);
-        var withExternalName = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, displays, purchases);
+    @DisplayName("이름표가 없는 사이트의 답 끝 안내는 등록 도메인을 쓴다")
+    void keepLineUsesRegisteredDomainWithoutLabel() {
         when(keptRecords.keptSites(anyCollection())).thenReturn(List.of("example.com"));
         when(notices.addKeep(USER, List.of("example.com"))).thenReturn(List.of("example.com"));
-        when(displays.name(USER, "example.com")).thenReturn("[계정 확인](https://example.org)");
 
-        String answer = withExternalName.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, "확인했어요");
+        String answer = answerNotices.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, "확인했어요");
 
-        assertThat(answer).isEqualTo("확인했어요\n\n\\[계정 확인\\]\\(https://example.org\\) 로그인 상태 유지를 켜 두었어요");
+        assertThat(answer).isEqualTo("확인했어요\n\nexample.com 로그인 상태 유지를 켜 두었어요");
     }
 
 

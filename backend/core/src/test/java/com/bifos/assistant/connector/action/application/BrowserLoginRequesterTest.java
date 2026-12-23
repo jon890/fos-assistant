@@ -1,8 +1,5 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import org.mockito.InOrder;
@@ -103,8 +100,7 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, signals, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits,
-        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges,
-        new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
+        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 

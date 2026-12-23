@@ -119,8 +119,8 @@ class HandoffLoginSignalsTest {
         when(displays.decorate(OWNER.id(), HANDOFF, state)).thenReturn(selected);
         api.reopened(HANDOFF, OWNER.id(), state);
 
-        verify(openings).renotify(eq(open), any(HandoffNotice.class));
-        verify(notices).post(CONVERSATION, "처음 고른 공개 이름 & Co. 사이트가 로그인을 받지 않았어요(잠시 뒤 다시 시도해 주세요). 화면에서 직접 로그인해 주세요");
+        verify(openings).renotify(eq(open), eq(HandoffNotice.of("example.com")));
+        verify(notices).post(CONVERSATION, "example.com 사이트가 로그인을 받지 않았어요(잠시 뒤 다시 시도해 주세요). 화면에서 직접 로그인해 주세요");
     }
 
 

@@ -7,7 +7,6 @@ import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginPages;
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -82,7 +81,6 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     private final LoginWaits waits;
     private final HandoffOpenings openings;
     private final SiteChangeRequests siteChanges;
-    private final LoginSiteDisplays displays;
 
 
     /**
@@ -366,7 +364,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 siteChanges.loggedIn(user, result.site());
             }
             if (connect != null && !connect.then()) {
-                notice(origin, ServiceConnectArgs.connectedNoticeOf(displays.name(user.id(), connect.site())));
+                notice(origin, ServiceConnectArgs.connectedNoticeOf(LoginSites.name(connect.site())));
             }
             relogin.reload(user.id(), tabId);
             return new LoginCardResult(RELOGGED, null);

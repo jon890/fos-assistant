@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>어디서 이름을 정할지는 {@link HandoffSite} 가 정한다. 플러그인의 넘기기는 카탈로그의 플러그인 이름이다. Control Plane 이 낸 넘기기(사이트 연결,
  * 에이전트의 브라우저 로그인, 화면 조작)는 플러그인 번호가 모두 같아 사이트를 구분하지 못하므로, 사이트 연결이 적은 사이트를 먼저 쓰고 없으면 남긴 탭의
- * 지금 주소에서 사이트를 읽는다. 둘 다 없으면 플러그인 이름이다. 사이트 이름은 그 카드가 처음 고른 표시, 카드 호스트, 저장한 로그인 호스트 순서로 정한다.
- * 탭 주소는 CDP 를 부르므로 트랜잭션 밖에서 읽고, 읽은 호스트만 이름 결정에 넘긴다.
+ * 지금 주소에서 사이트를 읽는다. 둘 다 없으면 플러그인 이름이다. {@link #of} 는 화면 목록의 공개 이름이고, {@link #label} 은 알림과 일의 이름에 쓰는 이름표나
+ * 등록 도메인이다. 탭 주소는 CDP 를 부르므로 트랜잭션 밖에서 읽고, 읽은 호스트만 이름 결정에 넘긴다.
  */
 @Component
 @RequiredArgsConstructor
@@ -27,6 +27,19 @@ public class HandoffSiteNames {
     private final HandoffLoginDisplays displays;
 
 
+    /** 사람이 보는 알림, 연결 완료와 그만둠 줄, 일의 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 플러그인은 카탈로그 이름이다. */
+    public String label(ConnectorAction action) {
+        return switch (HandoffSite.of(action)) {
+            case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
+            case HandoffSite.Named named -> LoginSites.name(named.site());
+            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since()).flatMap(LoginSites::urlSite).map(LoginSites::name)
+                .orElseGet(() -> handoffs.titleOf(action));
+            case HandoffSite.Unknown unknown -> handoffs.titleOf(action);
+        };
+    }
+
+
+    /** 화면 목록이 쓰는 공개 이름이다. 확인한 이름이 없으면 이름표나 등록 도메인이다. */
     public String of(ConnectorAction action) {
         return switch (HandoffSite.of(action)) {
             case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
