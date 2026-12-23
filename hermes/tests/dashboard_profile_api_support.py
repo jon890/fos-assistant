@@ -253,6 +253,8 @@ class ProfileApiRouteTest(unittest.TestCase):
 
     def setUp(self):
         set_plugin(self.plugin, "PROFILE_WRITE_LOCK", asyncio.Lock())
+        # gateway 를 살피는 뒤쪽 작업은 요청마다 가짜 gateway 를 불러 다른 검사의 기록에 섞인다. `test_dashboard_profile_api_provider_restart.py` 가 따로 본다.
+        set_plugin(self.plugin, "ensure_watching", lambda lock: None)
         set_plugin(self.plugin, "TEMPLATE_PATH", self.template)
         set_plugin(self.plugin, "JUDGE_TEMPLATE_PATH", self.judge_template)
         set_plugin(self.plugin, "PROFILE_PLUGIN_DIR", self.profile_plugins)

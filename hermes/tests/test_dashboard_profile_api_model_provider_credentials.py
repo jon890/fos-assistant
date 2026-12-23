@@ -337,7 +337,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
             patch.start()
             self.addCleanup(patch.stop)
 
-        def registered(home, provider, changed):
+        def registered(home, provider, changed, stopped):
             asked.append((home, provider, changed))
             return states.pop(0) if len(states) > 1 else states[0]
 
@@ -389,7 +389,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
         self.gateway_answers(None)
 
-        def registered(home, provider, changed):
+        def registered(home, provider, changed, stopped):
             module._delete("alice", self.declaration["id"], self.listed_declaration())
             return False
 
@@ -412,7 +412,7 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
         self.gateway_answers(None)
 
-        def registered(home, provider, changed):
+        def registered(home, provider, changed, stopped):
             module._apply("alice", self.listed_declaration(), OTHER_TOKEN, "r2")
             return False
 

@@ -55,6 +55,7 @@ export function SpecialistStart({
     status: BindingStatus | null;
     restartRequired: boolean;
     applyFailed?: boolean;
+    removed?: boolean;
     skippedSkills?: readonly SkippedSkill[];
   };
   startUseCase: StartUseCase | null;
