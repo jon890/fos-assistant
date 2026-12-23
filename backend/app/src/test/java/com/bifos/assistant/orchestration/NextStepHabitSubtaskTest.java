@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -22,6 +23,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -126,6 +128,28 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
         assertThat(receivedHabit("더한일")).as("더한 하위 작업").containsOnly(!retriedSchedule);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).as("결과 답")
             .allSatisfy(command -> assertThat(command.instructions().contains(HABIT)).isEqualTo(!retriedSchedule));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("사람이 맡긴 두 단계 가운데 첫 단계의 질문에, 예약 지시를 다시 시도한 답이 대신 답하면 그 결과를 받는 뒤 단계까지 습관 문서를 받지 않고, 사람의 답이면 모두 받는다")
+    void dependentsFollowAnsweringTurn(boolean retriedSchedule) {
+        AgentExecution human = origin(false);
+        Long workId = create(human, step(held("고르기")), step("보관하기", 0), step(held("다른일")));
+        eventually(() -> submitted("고르기") && row(workId, 0).currentExecutionId() != null, "첫 단계가 돈다");
+        Long askId = row(workId, 0).currentExecutionId();
+        assertThat(asks.ask(dad.id(), askId, cardQuestion())).isEqualTo(AskOutcome.OPENED);
+        ChatMessage said = messages.save(ChatMessage.fromUser(human.conversationId(), dad.id(), "국민카드로 해 줘", Instant.now().plusSeconds(1)));
+
+        assertThat(answers.reply(dad.id(), human.conversationId(), said.id(), retriedSchedule, workId, askId, List.of(List.of("국민카드")))).isTrue();
+        release("고르기");
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "첫 단계가 답을 받아 끝나고 뒤 단계도 끝난다");
+
+        assertThat(receivedHabit("보관하기")).as("첫 단계의 결과를 받는 뒤 단계").containsOnly(!retriedSchedule);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::unattendedEdit)
+            .as("이어지지 않는 줄은 그대로다").containsExactly(retriedSchedule, retriedSchedule, false);
+        release("다른일");
     }
 
 
