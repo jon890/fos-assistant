@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.plan.application;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.WaitingAskReplies;
@@ -46,7 +47,8 @@ public class McpAskReplyTool {
             return notAllowed();
         }
         try {
-            if (!replies.reply(caller.user().id(), origin.conversationId(), origin.questionMessageId(), caller.fromUnattendedWork(), workId, askId, answers)) {
+            RunOrigin replier = new RunOrigin(caller.fromUnattendedWork(), Boolean.TRUE.equals(origin.viewOnly()));
+            if (!replies.reply(caller.user().id(), origin.conversationId(), origin.questionMessageId(), replier, workId, askId, answers)) {
                 return notAllowed();
             }
         } catch (ApiException ex) {
