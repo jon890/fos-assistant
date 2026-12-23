@@ -142,6 +142,45 @@ test("옵션을 고르기 전에는 추천한 구성을, 추천이 없으면 살
   );
 });
 
+test("비교의 합계를 읽지 못했으면 옵션을 고르기 전에도 그 비교의 옵션 추가 금액을 더하고 예산도 그 금액으로 본다", () => {
+  const choice = parsed({
+    budgetKrw: 20400,
+    comparisons: [compared({ optionIds: ["plain"], expectedTotalKrw: null })],
+  });
+  const offer = offerAt(choice, []);
+  assert.deepEqual(offer.comparison?.optionIds, ["plain"]);
+  assert.equal(offer.totalKrw, 20500);
+  assert.equal(overBudget(choice, offer.totalKrw), true);
+});
+
+test("값이 하나뿐인 옵션의 추가 금액은 비교가 있든 없든 똑같이 더한다", () => {
+  const candidates = [water, { ...single, options: [option("lime", 500)] }];
+  const row = compared({
+    candidateId: "single",
+    optionIds: null,
+    expectedTotalKrw: null,
+  });
+  const choice = parsed({ candidates, comparisons: [row] });
+  assert.equal(offerAt(choice, [], 1, 1).totalKrw, 20500);
+  assert.equal(offerAt(choice, [], 2, 1).totalKrw, 41000);
+});
+
+test("비교에서 뺀 구성은 가장 싸도 후보의 대표 값으로 쓰지 않는다", () => {
+  const excluded = compared({
+    optionIds: ["plain"],
+    expectedTotalKrw: 9000,
+    excludedReason: "낱개 가격이 더 비싸요",
+  });
+  assert.equal(
+    offerAt(parsed({ comparisons: [excluded, compared()] }), []).totalKrw,
+    17000,
+  );
+  assert.equal(
+    offerAt(parsed({ comparisons: [excluded] }), []).comparison,
+    null,
+  );
+});
+
 test("값이 하나뿐인 옵션은 비교에 옵션을 적지 않아도 같은 구성으로 본다", () => {
   const choice = parsed({
     comparisons: [compared({ candidateId: "single", optionIds: null })],

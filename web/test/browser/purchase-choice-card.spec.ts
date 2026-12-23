@@ -1058,6 +1058,29 @@ test("비교한 구성이 여럿이면 가장 싼 구성의 값과 이름을 보
   await expect(row.getByTestId("purchase-choice-total")).toHaveText("19,400원");
 });
 
+test("비교한 구성의 합계를 읽지 못했으면 이름을 보인 그 구성의 추가 금액까지 더하고 예산도 그 금액으로 본다 @both", async ({
+  page,
+}) => {
+  await openWith(page, [
+    offer(
+      benefits({
+        budgetKrw: 19000,
+        comparisons: [
+          { title: mug.title, candidateId: "mug", optionIds: ["black"] },
+        ],
+      }),
+    ),
+  ]);
+  const row = page.getByTestId("purchase-choice-candidate").nth(2);
+  await expect(row.getByTestId("purchase-choice-compared-name")).toHaveText(
+    "검정 기준",
+  );
+  // 단가 15,900원, 배송비 3,000원에 검정의 추가 금액 500원을 더한다.
+  await expect(row.getByTestId("purchase-choice-total")).toHaveText("19,400원");
+  await expect(row).toContainText("예산 19,000원을 넘어요");
+  await expect(row.getByTestId("purchase-choice-pick")).toHaveCount(0);
+});
+
 test("비교에서 뺀 상품은 접힌 목록에만 까닭과 함께 있고 후보의 비교는 그 목록에 없다 @both", async ({
   page,
 }) => {

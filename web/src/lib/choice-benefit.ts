@@ -102,15 +102,22 @@ function representative(
   );
 }
 
-/** 후보의 결제 예상액과 맞는 비교다. 수량이나 옵션이 비교한 때와 다르면 단가로 다시 계산하고 비교를 비운다 */
+/**
+ * 후보의 결제 예상액과 맞는 비교다. 수량이나 옵션이 비교한 때와 다르면 단가로 다시 계산하고 비교를 비운다. 비교의 합계를 읽지 못했으면 화면에
+ * 이름을 보이는 그 비교의 옵션으로 추가 금액을 더한다.
+ */
 export function candidateOffer(
   choice: LastChoice,
   candidate: ChoiceCandidate,
   configuration: ChoiceConfiguration,
 ): CandidateOffer {
   const comparison = comparisonOf(choice, candidate, configuration);
+  const shown = filledOptions(
+    candidate,
+    comparison?.optionIds ?? configuration.optionIds,
+  );
   const extra = candidate.options
-    .filter((option) => configuration.optionIds.includes(option.id))
+    .filter((option) => shown.has(option.id))
     .reduce((sum, option) => sum + (option.extraKrw ?? 0), 0);
   return {
     totalKrw:
