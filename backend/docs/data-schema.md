@@ -474,7 +474,7 @@ Hermes 가 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토큰이다
 **토큰은 어느 profile 이 부르는지만 증명한다. 사용자를 정하지 않는다.** 요청자는 서명한 `_fos_ctx` 로 찾은 origin 실행의 `user_id` 다([ADR-032](adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md)).
 `profile_name` 이 빈 줄은 profile 을 묶기 전에 폐기된 옛 토큰뿐이고 인증에서 거절한다. 바꿔 끼우는 동안 옛 토큰과 새 토큰이 함께 쓰여 `profile_name` 에 유일 제약을 두지 않는다.
 한 번 묶은 profile 은 바꾸지 않는다. 다른 profile 에 쓰려면 새로 발급한다.
-profile 만들기의 결과를 모른 채 끝나면 그 토큰을 폐기하고 `label` 을 `unconfirmed profile create` 로 바꾼다. 같은 이름의 다음 만들기가 이 줄을 보고 남은 profile 을 거두며, 거두면 `label` 을 되돌린다.
+profile 만들기의 결과를 모른 채 끝나거나 만들다 만 profile 을 지우지 못하면 그 토큰을 폐기하고 `label` 을 `unconfirmed profile create` 로 바꾼다. 같은 이름의 다음 만들기가 이 줄을 보고 남은 profile 을 거두며, 거두면 `label` 을 되돌린다.
 
 ## 대화 표
 

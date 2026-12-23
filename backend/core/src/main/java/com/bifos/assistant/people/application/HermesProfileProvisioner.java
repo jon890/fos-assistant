@@ -77,7 +77,7 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
             dashboard.putEnv(profileName, API_KEY_ENV, key);
             keyStore.write(profileName, key);
         } catch (RuntimeException failure) {
-            throw rollback(profileName, failure);
+            throw rollback(profileName, token, failure);
         }
     }
 
@@ -110,11 +110,16 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
      * <p>모두 거뒀으면 거뒀다는 것이 드러나는 오류로 바꾼다. 같은 이름으로 다시 시도할 수 있다는
      * 뜻이기도 하다. 하나라도 거두지 못했으면 원래 오류를 그대로 올리고 거두기 실패는 로그로만
      * 남긴다. 거두기 실패가 원래 원인을 가리면 무엇 때문에 만들지 못했는지 알 수 없게 된다.
+     *
+     * <p>profile 을 지우지 못했으면 기록을 남겨 다음 시도의 {@link #removeAbandoned} 가 거두게 한다.
      */
-    private RuntimeException rollback(String profileName, RuntimeException failure) {
+    private RuntimeException rollback(String profileName, IssuedToken token, RuntimeException failure) {
         boolean tokensRevoked = revokeTokens(profileName);
         boolean keyRemoved = removeKey(profileName);
         boolean profileRemoved = removeProfile(profileName);
+        if (!profileRemoved) {
+            recordAbandoned(profileName, token);
+        }
         if (!tokensRevoked || !keyRemoved || !profileRemoved) {
             return failure;
         }
@@ -156,14 +161,14 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
      */
     private void removeAbandoned(String profileName) {
         if (tokens.hasUnconfirmedCreate(profileName)) {
-            log.info("앞서 결과를 모른 채 끝난 만들기가 있어 남은 profile 을 거둔다 profile={}", profileName);
+            log.info("앞서 끝내지 못한 만들기가 있어 남은 profile 을 거둔다 profile={}", profileName);
             removeUnconfirmed(profileName);
         }
     }
 
 
     /**
-     * 결과를 모르는 만들기가 남긴 profile 을 지우고, 지웠으면 그 기록을 닫는다.
+     * 앞선 만들기가 남긴 profile 을 지우고, 지웠으면 그 기록을 닫는다.
      *
      * <p>기록은 만들기 전에 그 이름이 비어 있던 시도에만 남는다. 그래도 폐기하지 않은 토큰이나 key 파일이 있으면 누가 쓰는 profile 이므로
      * 지우지 않는다. key 파일은 만들기의 마지막에 쓰고, 거둘 때는 profile 을 지운 뒤에야 지운다. 사람이 Hermes 에서 직접 만든 profile 은
@@ -175,6 +180,16 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
         }
         tokens.settleUnconfirmed(profileName);
         return true;
+    }
+
+
+    private void recordAbandoned(String profileName, IssuedToken token) {
+        try {
+            tokens.revokeUnconfirmed(token.token().id());
+        } catch (RuntimeException recordFailure) {
+            log.error("지우지 못한 profile 을 기록하려 했으나 그것도 실패했다. 다음 시도가 거두지 못한다 profile={}",
+                profileName, recordFailure);
+        }
     }
 
 

@@ -486,4 +486,64 @@ class HermesProfileProvisionerTest {
 
         assertThat(dashboard.deletedProfiles()).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("env 를 쓰다 실패하고 profile 도 지우지 못하면, 다음 시도가 남은 profile 을 거두고 만든다")
+    void nextAttemptRemovesProfileLeftByEnvFailure(@TempDir Path dir) {
+        Set<Long> live = trackTokens();
+        dashboard.failOnPutEnv(HermesProfileProvisionerTest::timeout);
+        dashboard.failOnDelete(HermesProfileProvisionerTest::timeout);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE))
+            .extracting(thrown -> ((ApiException)thrown).code())
+            .isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
+        assertThat(live).isEmpty();
+        dashboard.stopFailing();
+
+        provisionerAt(dir).provision(PROFILE);
+
+        assertThat(dashboard.deletedProfiles()).containsExactly(PROFILE);
+        assertThat(live).containsExactly(2L);
+        assertThat(dir.resolve(PROFILE)).exists();
+    }
+
+
+    @Test
+    @DisplayName("끝내지 못한 만들기의 기록이 있어도 살아 있는 토큰이 있으면 쓰이는 profile 이라 지우지 않는다")
+    void keepsRecordedProfileWithLiveToken(@TempDir Path dir) {
+        Set<Long> live = trackTokens();
+        leaveRecordedProfile(dir);
+        live.add(99L);
+
+        assertKeepsProfile(dir);
+    }
+
+
+    @Test
+    @DisplayName("끝내지 못한 만들기의 기록이 있어도 key 파일이 있으면 쓰이는 profile 이라 지우지 않는다")
+    void keepsRecordedProfileWithKeyFile(@TempDir Path dir) {
+        trackTokens();
+        leaveRecordedProfile(dir);
+        keyStoreAt(dir).write(PROFILE, "key-in-use");
+
+        assertKeepsProfile(dir);
+    }
+
+
+    /** 만들기가 시간을 넘기고 지우기도 실패해, 기록과 profile 이 함께 남은 상태로 둔다. */
+    private void leaveRecordedProfile(Path dir) {
+        dashboard.failAfterCreate(HermesProfileProvisionerTest::timeout);
+        dashboard.failOnDelete(HermesProfileProvisionerTest::timeout);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+        dashboard.stopFailing();
+        assertThat(tokens.hasUnconfirmedCreate(PROFILE)).isTrue();
+    }
+
+
+    private void assertKeepsProfile(Path dir) {
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE))
+            .extracting(thrown -> ((ApiException)thrown).code())
+            .isEqualTo(ErrorCode.HERMES_PROFILE_EXISTS);
+        assertThat(dashboard.deletedProfiles()).isEmpty();
+    }
 }

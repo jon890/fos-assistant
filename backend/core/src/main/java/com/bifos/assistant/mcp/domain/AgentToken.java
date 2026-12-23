@@ -23,7 +23,7 @@ import lombok.experimental.Accessors;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Accessors(fluent = true)
 public class AgentToken extends CreatedAtEntity {
-    /** profile 만들기의 결과를 모른 채 폐기한 토큰의 이름표다. 그 이름의 다음 만들기가 이것을 보고 남은 profile 을 거둔다. */
+    /** profile 만들기의 결과를 모르거나 만들다 만 profile 을 지우지 못한 채 폐기한 토큰의 이름표다. 그 이름의 다음 만들기가 이것을 보고 남은 profile 을 거둔다. */
     public static final String UNCONFIRMED_CREATE_LABEL = "unconfirmed profile create";
 
     @Id
