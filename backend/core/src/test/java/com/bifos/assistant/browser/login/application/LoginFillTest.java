@@ -345,10 +345,18 @@ class LoginFillTest {
             return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(CREDENTIALS, digest).orElseThrow(), digest, Instant.now()));
         });
 
+        entry.submitting = true;
+
         assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
 
         assertThat(service.calls).isEmpty();
         verify(judging, never()).again(any(), any(), any(), any());
+        assertThat(entry.refusedReason).as("사람이 낸 값이면 카드에 까닭을 알린다").isEqualTo("site_changed");
+        entry.submitting = false;
+        entry.refusedReason = null;
+        entry.provider.returned = null;
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
+        assertThat(entry.refusedReason).as("서버가 저장한 값을 넣던 때는 알리지 않는다").isNull();
     }
 
 

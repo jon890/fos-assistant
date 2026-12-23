@@ -575,8 +575,9 @@ public class LoginCards {
             return null;
         }
         LoginCardState seen = entry.viewed;
-        if (!entry.finished && !entry.submitting && entry.unpressed != null && seen != null && entry.unpressed.equals(seen.unpressed())) {
-            // 고른 단추를 누르지 못한 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
+        boolean noticed = seen != null && (entry.unpressed != null || entry.refusedReason != null) && sameNotices(entry, seen);
+        if (!entry.finished && !entry.submitting && noticed) {
+            // 고른 단추를 누르지 못했거나 낸 값을 넣지 않은 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
             return seen;
         }
         if (!entry.finished && entry.step == LoginStep.HUMAN && seen != null && seen.step() == LoginStep.HUMAN) {
@@ -592,8 +593,14 @@ public class LoginCards {
         }
         // 칸이나 그림 글자처럼 사람이 넣을 단계는 칸 없이 다시 그리지 않고, 잠금을 쥔 읽기가 마지막으로 돌려준 같은 단계의 카드를 그대로 돌려준다
         LoginCardState viewed = entry.viewed;
-        // 다시 누르거나 화면을 열어 지운 누르지 못한 안내는 앞 카드로 다시 보이지 않는다
-        return viewed != null && viewed.step() == entry.step && Objects.equals(viewed.unpressed(), entry.unpressed) ? viewed : null;
+        // 다시 누르거나 화면을 열어 지운 안내는 앞 카드로 다시 보이지 않는다
+        return viewed != null && viewed.step() == entry.step && sameNotices(entry, viewed) ? viewed : null;
+    }
+
+
+    /** 그 카드의 안내(누르지 못한 단추, 낸 값을 넣지 않은 까닭)가 진행 기록의 지금 안내와 같은가. */
+    private static boolean sameNotices(LoginEntry entry, LoginCardState card) {
+        return Objects.equals(card.unpressed(), entry.unpressed) && Objects.equals(card.refusedReason(), entry.refusedReason);
     }
 
 

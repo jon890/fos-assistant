@@ -254,6 +254,11 @@ final class LoginEntry {
     volatile boolean unfilled;
     /** 사람이 카드에서 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 다음 누르기나 넣기, 원격 화면 열기에 비운다. 없으면 null 이다. */
     volatile String unpressed;
+    /**
+     * 사람이 낸 값을 사이트에 넣지 않은 까닭의 code({@link LoginCardState#SITE_CHANGED})다. 카드 읽기마다 붙이고 다음 제출이나 누르기, 원격 화면
+     * 열기에 비운다. 없으면 null 이다.
+     */
+    volatile String refusedReason;
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
     /** 지금 제출이 다른 사이트를 보이던 카드의 값이라 받지 않았다. 값을 낸 것이 아니므로 카드를 접지 않는다. 요청이 끝나면 비운다. */
@@ -330,6 +335,7 @@ final class LoginEntry {
         dialogOpen = false;
         unfilled = false;
         unpressed = null;
+        refusedReason = null;
         lastFilled = Set.of();
         retryMessage = null;
     }

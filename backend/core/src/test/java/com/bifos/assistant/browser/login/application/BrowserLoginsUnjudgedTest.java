@@ -401,6 +401,12 @@ class BrowserLoginsUnjudgedTest {
         assertThat(filled).isEmpty();
         assertThat(savedValues).isEmpty();
         assertThat(done.notice()).as("새 사이트의 값을 다시 받는다").isEqualTo("reenter");
+        assertThat(done.refusedReason()).as("화면을 연 뒤에는 앞 거절을 알리지 않는다").isNull();
+        LoginCardState again = logins.submit(OWNER, key, STUCK, values().shownOn("shop.example"), ORIGIN);
+        assertThat(savedValues).isEmpty();
+        assertThat(again.notice()).isEqualTo("reenter");
+        assertThat(again.refusedReason()).as("다시 넣어 달라는 칸에 앞 사이트의 값을 내도 까닭을 알린다").isEqualTo("site_changed");
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).refusedReason()).as("카드를 다시 읽어도").isEqualTo("site_changed");
     }
 
 

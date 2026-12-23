@@ -2208,6 +2208,7 @@ class ProviderLoginsTest {
         assertThat(savedSites).isEmpty();
         assertThat(state.site()).isEqualTo("other-login.com");
         assertThat(state.step()).isNotEqualTo(LoginStep.WORKING);
+        assertThat(state.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo("site_changed");
         assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
     }
 
@@ -2280,6 +2281,72 @@ class ProviderLoginsTest {
         LoginCardState state = logins.submit(OWNER, KEY, "STUCK", sent, 41L);
 
         assertRefused(state, sent);
+    }
+
+
+    /** 다른 사이트로 옮겨 간 뒤 앞 사이트 카드의 값을 내 거절된 카드를 만든다. */
+    private void refusedOnOtherSite() {
+        providers.method(OWNER, KEY, "STUCK", movesWhilePressing());
+        assertThat(card().refusedReason()).as("값을 내기 전에는 까닭이 없다").isNull();
+        assertThat(submitShownOn("example.com").refusedReason()).isEqualTo("site_changed");
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 카드를 다시 읽어도, 다른 요청이 처리 중이어도 남고, 새 사이트의 카드에서 다시 내면 사라진다")
+    void refusedReasonStaysUntilNextSubmit() throws Exception {
+        refusedOnOtherSite();
+
+        for (int i = 0; i < 2; i++) {
+            LoginCardState later = card();
+            assertThat(later.refusedReason()).isEqualTo("site_changed");
+            assertThat(later.fields()).containsExactly("username", "password");
+        }
+        LoginCardState locked = viewWhileLocked(LoginStep.UNKNOWN);
+        assertThat(locked.refusedReason()).isEqualTo("site_changed");
+        assertThat(locked.site()).isEqualTo("other-login.com");
+
+        LoginCardState again = submitShownOn("other-login.com");
+
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+        assertThat(again.refusedReason()).isNull();
+        assertThat(card().refusedReason()).as("카드를 다시 읽어도").isNull();
+    }
+
+
+    @Test
+    @DisplayName("다시 낸 값도 앞 사이트를 보이던 카드의 것이면 또 넣지 않고 까닭을 다시 알린다")
+    void refusedReasonIsShownAgain() {
+        refusedOnOtherSite();
+
+        assertThat(submitShownOn("example.com").refusedReason()).isEqualTo("site_changed");
+
+        assertThat(card().refusedReason()).isEqualTo("site_changed");
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 원격 화면을 열면 사라진다")
+    void openedScreenForgetsRefusedReason() throws Exception {
+        refusedOnOtherSite();
+
+        logins.screen(OWNER, KEY, "STUCK");
+
+        assertThat(viewWhileLocked(LoginStep.CREDENTIALS).refusedReason()).isNull();
+        assertThat(card().refusedReason()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 간편 로그인을 고르면 사라진다")
+    void pressedProviderForgetsRefusedReason() {
+        refusedOnOtherSite();
+        refusePress = false;
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        assertThat(choose(LABEL).refusedReason()).isNull();
+        assertThat(card().refusedReason()).isNull();
     }
 
 

@@ -59,6 +59,7 @@ public class ProviderLogins {
             }
             entry.unfilled = false;
             entry.unpressed = null;
+            entry.refusedReason = null;
             List<OfferedProvider> shown = LoginJudging.offered(entry, entry.shown);
             List<LoginMethod.Option> options = shown.stream().map(OfferedProvider::option).toList();
             Optional<OfferedProvider> picked = shown.stream().filter(each -> each.choice().id().equals(choiceId)).findFirst();

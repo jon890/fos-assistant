@@ -142,11 +142,11 @@ public class BrowserLogins {
             entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
             if (entry.finished || entry.tab == null) {
                 return entry.finished ? LoginCards.state(entry, null)
-                    : unpressed(entry, cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(userId, stuckTab), false)));
+                    : refusal(entry, unpressed(entry, cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(userId, stuckTab), false))));
             }
             if (entry.reenter) {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
-                return LoginCards.reenter(entry);
+                return refusal(entry, LoginCards.reenter(entry));
             }
             LoginCardState card = viewTab(entry, userId);
             // 다른 요청이 잠금을 쥔 동안의 읽기가 돌려줄 마지막 카드다
@@ -160,7 +160,7 @@ public class BrowserLogins {
 
     /** 로그인 탭을 판정하고 판단으로 카드를 채운다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     LoginCardState viewTab(LoginEntry entry, Long userId) {
-        return viewTab(entry, userId, false);
+        return refusal(entry, viewTab(entry, userId, false));
     }
 
 
@@ -234,6 +234,22 @@ public class BrowserLogins {
 
 
     /**
+     * 사람이 낸 값을 다른 사이트라 넣지 않은 뒤의 카드면 그 까닭을 단다. 새 사이트의 화면이 어느 단계든 다음 제출이나 누르기, 원격 화면 열기까지 카드 읽기마다
+     * 단다. 로그인이 끝났으면 지운다. 다시 넣어 달라는 카드({@code reenter})는 끝난 단계여도 값을 다시 받으므로 단다.
+     */
+    static LoginCardState refusal(LoginEntry entry, LoginCardState state) {
+        if (entry.refusedReason == null) {
+            return state;
+        }
+        if (entry.finished || state.step() == LoginStep.DONE && !"reenter".equals(state.notice())) {
+            entry.refusedReason = null;
+            return state;
+        }
+        return state.withRefusedReason(entry.refusedReason);
+    }
+
+
+    /**
      * 판단이 끝이라고 본 카드면 받은 값의 저장을 확정하고 기억한 작업 주소로 돌아간다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 작업
      * 탭을 다시 열어 판단을 뒤집지 않는다. 돌아간 뒤 비서의 다음 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
@@ -265,6 +281,7 @@ public class BrowserLogins {
                 log.info("login card submit site={}, step={}, fields={}, shownSite={}", entry.site, entry.step, new TreeSet<>(values.fields()),
                     values.shownSite().isPresent());
                 entry.submitting = true;
+                entry.refusedReason = null;
                 entry.recordHumanActivity(clock.instant());
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
                 entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
@@ -273,10 +290,11 @@ public class BrowserLogins {
                     entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
                     entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
                     int before = entry.presses;
-                    return collapse(entry, before, pressedKind(values), cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get()));
+                    return collapse(entry, before, pressedKind(values),
+                        refusal(entry, cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get())));
                 }
                 int before = entry.presses;
-                return collapse(entry, before, pressedKind(values), submitLocked(entry, userId, stuckTab, values));
+                return collapse(entry, before, pressedKind(values), refusal(entry, submitLocked(entry, userId, stuckTab, values)));
             } finally {
                 entry.oneTime = List.of();
                 entry.submitting = false;
@@ -319,9 +337,12 @@ public class BrowserLogins {
      * 값을 확인했다고 접지 않는다. 요청의 값은 {@link #submit} 이 지운다.
      */
     LoginCardState refuse(LoginEntry entry, Long userId) {
-        log.info("login card submit refused reason=site_changed site={}", LoginCards.shownSite(entry));
+        log.info("login card submit refused reason={} site={}", LoginCardState.SITE_CHANGED, LoginCards.shownSite(entry));
         entry.refused = true;
-        return entry.reenter ? LoginCards.reenter(entry) : viewTab(entry, userId);
+        entry.refusedReason = LoginCardState.SITE_CHANGED;
+        // 다른 요청이 잠금을 쥔 동안의 읽기도 앞 사이트의 카드가 아니라 까닭이 붙은 이 카드를 받는다
+        entry.viewed = entry.reenter ? refusal(entry, LoginCards.reenter(entry)) : viewTab(entry, userId);
+        return entry.viewed;
     }
 
 
@@ -572,6 +593,7 @@ public class BrowserLogins {
             // 넣지 못했다는 안내는 그만 보인다
             entry.unfilled = false;
             entry.unpressed = null;
+            entry.refusedReason = null;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.recordHumanActivity(clock.instant());
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다
