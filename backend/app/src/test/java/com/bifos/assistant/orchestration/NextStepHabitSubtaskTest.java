@@ -17,6 +17,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.application.dto.NewSubtask;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -129,6 +130,29 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("예약 지시를 다시 시도한 답이 다시 하게 한 줄을 시작하지 못해 사람이 맡긴 옛 실행만 남아도, 결과 답은 습관 문서를 받지 않는다")
+    void resultFollowsEditorWhenRedoneSubtaskCannotStart() {
+        Agent other = agents.save(Agent.of("habit-other", "다른 담당", "habit-other", "http://agent-runtime.test/p/other",
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+        AgentExecution human = origin(false);
+        Long workId = create(human, new NewSubtask("첫일 이름", other.id(), "첫일 를 한다", List.of()), step(held("남은일")));
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED && submitted("남은일"), "첫 줄이 끝난다");
+        DelegatedSubtask first = row(workId, 0);
+        WorkStep redo = new WorkStep("고친일", "고친일 이름", other.code(), "고친일 를 한다", List.of(), List.of(row(workId, 1).id()), first.id());
+
+        assertThat(edit(editor(true), redo, workId)).isTrue();
+        jdbc.update("UPDATE agent SET enabled = FALSE WHERE id = ?", other.id());
+        release("남은일");
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains(RESULT_ANSWER)), "맡긴 일의 결과를 전한다");
+
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.FAILED);
+        assertThat(row(workId, 0).currentExecutionId()).as("사람이 맡긴 옛 실행").isEqualTo(first.currentExecutionId());
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).as("결과 답")
+            .allSatisfy(command -> assertThat(command.instructions()).doesNotContain(HABIT));
+    }
+
+
+    @Test
     @DisplayName("예약 작업에서 나온 일에 사람의 답이 하위 작업을 더하거나 다시 하게 해도, 처음 맡긴 쪽이 예약이라 습관 문서를 받지 않는다")
     void humanEditKeepsScheduledOrigin() {
         AgentExecution scheduled = origin(true);
@@ -153,7 +177,7 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
     @DisplayName("예약 지시를 다시 시도한 답이 사람의 하위 작업을 다시 하게 하면 그 줄과 뒤에 이어지는 줄은 습관 문서를 받지 않고, 고치지 않은 줄은 그대로 받는다")
     void redoneSubtasksFollowEditingExecution() {
         AgentExecution human = origin(false);
-        Long workId = create(human, step("첫일"), step("뒷일", 0), step(held("남은일")));
+        Long workId = create(human, step("첫일"), step("뒷일", 0), step(held("남은일")), step("마지막일", 2));
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED && submitted("남은일"), "앞 두 줄이 끝난다");
         assertThat(receivedHabit("뒷일")).containsOnly(true);
         AgentExecution editor = editor(true);
@@ -165,8 +189,10 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
 
         assertThat(receivedHabit("고친일")).as("고친 줄").containsOnly(false);
         assertThat(receivedHabit("뒷일")).as("뒤에 이어지는 줄").containsOnly(false);
-        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::unattendedEdit).containsExactly(true, true, false);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::unattendedEdit).containsExactly(true, true, false, false);
         release("남은일");
+        eventually(() -> submitted("마지막일"), "고치지 않은 줄이 고친 뒤에 시작한다");
+        assertThat(receivedHabit("마지막일")).as("고치지 않은 줄").containsOnly(true);
     }
 
 
