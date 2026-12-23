@@ -105,16 +105,19 @@ class HandoffViewSitesTest {
 
 
     @Test
-    @DisplayName("탭으로 사이트를 정해야 하는 넘기기에 판정 줄이 있으면 그 카드의 이름 순서로 고르고 탭 호스트의 공개 이름은 쓰지 않는다")
-    void usesCardNameWhenActionExists() {
+    @DisplayName("탭으로 채운 siteName은 이름표나 도메인이고, 이름표와 다른 공개 이름은 publicSiteName으로만 나간다")
+    void keepsLabelInSiteNameAndPublishesDifferentName() {
         UUID id = UUID.randomUUID();
         ConnectorAction action = mock(ConnectorAction.class);
         when(actions.findByPublicId(id)).thenReturn(Optional.of(action));
-        when(loginDisplays.name(action, "naver.com", "nid.naver.com")).thenReturn("네이버");
+        when(loginDisplays.name(action, "naver.com", "nid.naver.com")).thenReturn("네이버 로그인");
         when(tabs.urls(7L)).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60), Map.of("T1", "https://nid.naver.com/login"))));
         HandoffView named = new HandoffView(id, ControlPlaneActions.CONNECTOR_ID, "제목", HandoffNeed.LOGIN, "T1", AT, null, null, 3L, null, null, null);
 
-        assertThat(sites.fill(7L, List.of(named))).extracting(HandoffView::siteName).containsExactly("네이버");
+        HandoffView filled = sites.fill(7L, List.of(named)).getFirst();
+
+        assertThat(filled.siteName()).isEqualTo(LoginSites.name("naver.com"));
+        assertThat(filled.publicSiteName()).isEqualTo("네이버 로그인");
         verify(loginDisplays).name(eq(action), eq("naver.com"), eq("nid.naver.com"));
     }
 

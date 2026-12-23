@@ -2,6 +2,8 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -279,10 +281,12 @@ public class ConnectorHandoffs {
             };
             String note = "LOGIN_EXPIRED".equals(reason) ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
             String connector = ServiceConnectArgs.connectorOf(action);
+            String site = ServiceConnectArgs.loginSiteOf(action).orElse(null);
+            String label = site == null ? null : LoginSites.name(site);
+            String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null,
-                ServiceConnectArgs.loginSiteOf(action).map(site -> displays.name(action, site)).orElse(null), reason,
-                action.loginReplacementId(), false);
+                label, reason, action.loginReplacementId(), false, LoginCardState.publishedName(shown, label));
         }).toList();
     }
 
@@ -304,6 +308,9 @@ public class ConnectorHandoffs {
         HandoffSite site = HandoffSite.of(action);
         // Control Plane 이 낸 넘기기의 탭 번호는 웹에 보내지 않는다. 사이트 이름을 탭 주소로 정할 것만 남겨 두고 HandoffViewSites 가 이름을 채운 뒤 비운다
         boolean hideTab = ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId()) && !(site instanceof HandoffSite.Tab);
+        HandoffSite.Named named = site instanceof HandoffSite.Named found ? found : null;
+        String label = named == null ? null : LoginSites.name(named.site());
+        String shown = named == null ? null : displays.name(action, named.site());
         return new HandoffView(
             action.publicId(),
             ServiceConnectArgs.connectorOf(action),
@@ -316,7 +323,7 @@ public class ConnectorHandoffs {
             rootExecutionId,
             note(action),
             guide(action),
-            site instanceof HandoffSite.Named named ? displays.name(action, named.site()) : null);
+            label).withPublishedName(label, shown);
     }
 
 
