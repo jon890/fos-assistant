@@ -356,9 +356,24 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말고 주문 내역부터 보라는 결과다. 기다리는 결제가 없으면 빈 값이다. */
+    public Optional<PurchaseActOutcome> checkingOrders(McpCaller caller) {
+        if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
+            return Optional.empty();
+        }
+        return Optional.of(new PurchaseActOutcome(true, Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message",
+            resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE))));
+    }
+
+
     /** 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. */
     public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
         Order order, Function<String, ScreenRead> after) {
+        // 보낸 결제는 구매 허락을 거둬 아래 대조에서 늘 어긋난다. 새 번호로 다시 누르라고 답하지 않게 먼저 본다
+        var checking = checkingOrders(caller);
+        if (checking.isPresent()) {
+            return checking.get();
+        }
         var screen = view.seen();
         var grant = bound(caller, screen, false).orElse(null);
         var refs = steps.stream().map(PageStep::ref).toList();
@@ -408,7 +423,7 @@ public class BrowserPurchaseGrant {
             }
         }
         // 누른 뒤 뜬 창은 제출이 됐는지 정하지 못한다. 결과 확인은 그대로 하고 창의 글만 더 알린다
-        return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? "checking_orders"
+        return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? McpBrowserActPlan.CHECKING_ORDERS
             : "verification_required", "message",
             dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
                 : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -34,8 +35,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -753,9 +756,37 @@ class BrowserPurchaseGrantTest {
         var view = PageActScreen.seen(clickScreen(booking("e2", "결제하기", "blocked")), List.of());
         for (String ref : List.of("e1", "e2")) {
             assertThat(gate.submit(caller, view, List.of(PageStep.click(ref)), mock(PageActLog.class), order, next -> null).body())
-                .containsEntry("status", "purchase_page_changed");
+                .containsEntry("status", "purchase_page_changed")
+                .containsEntry("message", RESOURCES.text(BrowserToolText.PAGE_CHANGED_MESSAGE));
         }
-        verifyNoInteractions(acts, submissions);
+        verifyNoInteractions(acts);
+        verify(submissions, never()).claim(any(), any(), any());
+        verify(submissions, times(2)).awaitingResult(execution);
+        verifyNoMoreInteractions(submissions);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보내고 결과를 기다리는 동안 다시 제출하면 화면이 그대로든 바뀌었든 새 번호를 권하지 않고 주문 내역부터 확인하게 한다")
+    void resubmitWhileCheckingNeverSuggestsPressingAgain() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var acts = mock(BrowserPageActs.class);
+        var submissions = mock(PurchaseSubmissions.class);
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "카드", "", 16000, 16000, false);
+        var gate = boundGate(execution, acts, submissions, new BrowserToolSites(), order.offerId());
+        var seen = clickScreen(booking("e1", "결제하기", "blocked"));
+        gate.remember(caller, seen);
+
+        for (var now : List.of(seen, clickScreen(booking("e2", "결제하기", "blocked")))) {
+            var again = gate.submit(caller, PageActScreen.seen(now, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
+            assertThat(again.refused()).isTrue();
+            assertThat(again.body()).containsEntry("status", "checking_orders");
+            assertThat(again.body().get("message").toString()).contains("주문 내역을 확인하기 전에는 다시 누르지 않는다").doesNotContain("새 ref 로 조작한다");
+        }
+        verifyNoInteractions(acts);
+        verify(submissions, never()).claim(any(), any(), any());
     }
 
 

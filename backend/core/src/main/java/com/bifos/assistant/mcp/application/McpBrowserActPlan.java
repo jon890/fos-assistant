@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -62,6 +63,10 @@ public class McpBrowserActPlan {
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
+    /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
+    public static final String CHECKING_ORDERS = "checking_orders";
+    /** 화면을 다시 읽고 새 번호로 조작하라고 답하는 거절의 상태다. */
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element");
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, BrowserToolText.BROWSER_STOPPED_MESSAGE,
@@ -335,6 +340,21 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 화면을 다시 읽고 새 번호로 조작하라는 거절에, 보낸 결제의 결과를 기다리는 동안은 결제 단추를 다시 누르지 말라는 말을 더한다. */
+    Map<String, Object> withoutRepay(Map<String, Object> result, BooleanSupplier awaiting) {
+        String text = Boolean.TRUE.equals(result.get("isError")) && result.get("content") instanceof List<?> content && !content.isEmpty()
+            && content.getFirst() instanceof Map<?, ?> first ? String.valueOf(first.get("text")) : "";
+        if (!text.startsWith("{") || !REREAD.contains(String.valueOf(JSON.readValue(text, RESULT_BODY).get("status"))) || !awaiting.getAsBoolean()) {
+            return result;
+        }
+        return rewritten(result, body -> {
+            Map<String, Object> told = new LinkedHashMap<>(body);
+            told.put("message", Objects.toString(body.get("message"), "") + " " + resources.text(BrowserToolText.PURCHASE_CHECKING_NOTICE));
+            return told;
+        });
+    }
+
+
     private static Map<String, Object> rewritten(Map<String, Object> result, UnaryOperator<Map<String, Object>> change) {
         String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
         Map<String, Object> body = JSON.readValue(text, RESULT_BODY);
@@ -526,6 +546,7 @@ public class McpBrowserActPlan {
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
+                case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));

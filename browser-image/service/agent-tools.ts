@@ -461,6 +461,13 @@ export const texts: Readonly<Record<string, string>> = {
     "상품 조작과 사람에게 넘기기를 나눠 요청한다. 먼저 옵션과 수량만 설정하고 화면을 다시 읽은 뒤 사람 몫인 단추 하나만 handoff_required 를 참으로 보내 넘긴다",
   "purchase.refused.next":
     "승인한 상품 화면을 다시 읽고 완료한 단계와 다음 조작을 확인한다",
+  // 보낸 결제의 결과를 기다리는 동안 다시 제출하거나 조작이 거절됐을 때
+  "purchase.checking.message":
+    "결제를 이미 보내고 결과를 확인하는 중이라 누르지 않았다. 주문 내역을 확인하기 전에는 다시 누르지 않는다.",
+  "purchase.checking.next":
+    "결제 단추를 다시 찾지 않고 purchase 없이 주문 내역을 열어 결과를 확인한다",
+  "purchase.checking.notice":
+    "결제를 이미 보내고 결과를 확인하는 중이다. 주문 내역을 확인하기 전에는 새 ref 로도 결제나 주문 단추를 다시 누르지 않는다.",
 
   // 로그인 화면
   "login_screen.message": LOGIN_MESSAGE,

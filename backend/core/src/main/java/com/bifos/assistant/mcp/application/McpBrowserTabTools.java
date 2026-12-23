@@ -477,10 +477,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return paymentHeld.get();
             }
         }
-        if (BrowserScreenTools.RULES.get(name).requiresWrite()) {
-            return refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action));
-        }
-        return afterRetryWait(caller, action);
+        Map<String, Object> result = BrowserScreenTools.RULES.get(name).requiresWrite()
+            ? refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action)) : afterRetryWait(caller, action);
+        return ACT.equals(name) || CLICK.equals(name) ? actPlan.withoutRepay(result, () -> purchase.checkingOrders(caller).isPresent()) : result;
     }
 
 
@@ -512,6 +511,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated, null);
         if (screen == null) {
             return failure;
+        }
+        if (delegated && !purchase.paymentAuthentication(caller, screen) && (order != null || !purchase.available(caller, screen))) {
+            // 보낸 결제의 결과를 기다리는 동안은 화면이 바뀌었어도 새 번호로 다시 누르라고 답하지 않는다. 인증 화면은 아래에서 사람에게 넘긴다
+            var checking = purchase.checkingOrders(caller);
+            if (checking.isPresent()) {
+                return actPlan.purchaseResult(requests, caller, screen.tabId(),
+                    checking.get().with(McpBrowserActPlan.withDialogs(resources, checking.get().body(), screen.dialogs())));
+            }
         }
         if (!screen.dialogs().closed().isEmpty()) {
             // 단계를 고른 비서는 방금 닫은 알림창의 글을 보지 못했다
