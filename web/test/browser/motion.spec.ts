@@ -48,6 +48,14 @@ async function holdChatStream(page: Page): Promise<() => void> {
   return release;
 }
 
+/** 화면을 연 뒤 시작한 CSS 전환의 속성 이름이다. */
+function startedTransitions(page: Page) {
+  return page.evaluate(() => [
+    ...(window as unknown as { startedTransitions: Set<string> })
+      .startedTransitions,
+  ]);
+}
+
 /** `data-leaving` 이 붙은 대화 줄의 주소를 `window.leavingSeen` 에 적어 둔다. 줄은 곧 사라지므로 붙는 순간에 적는다. */
 async function recordLeavingRows(page: Page) {
   await page.addInitScript(() => {
@@ -262,6 +270,43 @@ test("줄인 움직임에서 말풍선은 이동하지 않고 흐려짐만 한�
       name: "fade-in",
       duration: "0.1s",
     });
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("button", { name: "답 복사" })).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test("줄인 움직임에서 첫 메시지를 보내면 입력창 칸의 크기가 바로 바뀐다 @both", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // 짧은 전환은 끝난 뒤 읽으면 놓친다. 시작한 전환의 속성을 모두 적어 둔다.
+  await page.addInitScript(() => {
+    const properties = new Set<string>();
+    (
+      window as unknown as { startedTransitions: Set<string> }
+    ).startedTransitions = properties;
+    document.addEventListener("transitionrun", (event) =>
+      properties.add(event.propertyName),
+    );
+  });
+  const release = await holdChatStream(page);
+  try {
+    await page.goto("/");
+    await send(page, "줄인 움직임 입력창 검사");
+    await expect(page.getByTestId("pending-assistant")).toBeVisible();
+    // 보내기 단추의 색 전환이 시작했으면 같은 그림에서 바뀐 크기의 전환도 시작했을 때다.
+    await expect
+      .poll(() => startedTransitions(page))
+      .toContain("background-color");
+    const moved = (await startedTransitions(page)).filter((property) =>
+      /^(flex|margin|padding|width|height|transform|translate|scale|grid|top|left|right|bottom)/.test(
+        property,
+      ),
+    );
+    expect(moved, "이동하거나 크기가 변하는 전환").toEqual([]);
   } finally {
     release();
   }
