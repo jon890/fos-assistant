@@ -154,3 +154,24 @@ test("답이 오기 전의 기다림 줄은 마지막 줄이 이어 간 앞 답�
   assert.equal(waitingContinues(visible, activity(null)), false);
   assert.equal(waitingContinues(visible, null), false);
 });
+
+test("그리지 않는 카드 이어 가기 글 뒤의 기다림 줄은 앞 답에 붙고, 앞이 답이 아니면 붙지 않는다", () => {
+  const card = {
+    id: 2,
+    role: "USER" as const,
+    content: "마쳤어요",
+    senderName: null,
+    parts: [{ pendingId: 1, length: 4, sentAt: "", card: true }],
+  };
+  const answer = {
+    id: 1,
+    role: "ASSISTANT" as const,
+    content: "로그인해 주세요",
+    senderName: null,
+  };
+  assert.equal(
+    waitingContinues([{ turn: answer }, { turn: card }], null),
+    true,
+  );
+  assert.equal(waitingContinues([{ turn: card }], null), false);
+});

@@ -388,3 +388,15 @@ test("취소 응답보다 user 사건이 먼저 와 행이 이미 화면에 있�
   );
   assert.equal(afterRow, null);
 });
+
+test("읽음 자리는 그리지 않는 카드 이어 가기 글을 건너뛰고 앞의 내 말풍선을 고른다", () => {
+  const card: Turn = {
+    ...turn(2, "USER"),
+    content: "마쳤어요",
+    parts: [{ pendingId: 1, length: 4, sentAt: "", card: true }],
+  };
+  assert.deepEqual(
+    readMarkerTarget([turn(1, "USER"), card], [], { tempStarted: true }),
+    { kind: "turn", id: 1 },
+  );
+});
