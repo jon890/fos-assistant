@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -58,7 +59,7 @@ class SubtaskStartFailureTest {
         WorkViews views = mock(WorkViews.class);
         SubtaskRunner runner = new SubtaskRunner(rows, store, delegations, children, agents, conversations, mock(ChatMessageRepository.class), users, executions,
             mock(SubtaskExecutionRepository.class), mock(ExecutionOutputs.class), mock(ExecutionQuestions.class), mock(SubtaskTexts.class),
-            plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAsks.class), null);
+            plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAsks.class), null, mock(UnattendedOrigins.class));
         DelegatedSubtask row = mock(DelegatedSubtask.class);
         Instant now = Instant.now();
         when(row.id()).thenReturn(1L);

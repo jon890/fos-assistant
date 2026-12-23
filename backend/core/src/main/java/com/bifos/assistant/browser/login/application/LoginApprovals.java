@@ -94,6 +94,7 @@ public class LoginApprovals {
             if (!entry.finished && entry.tab != null && entry.step == LoginStep.REJECTED
                 && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 entry.retriedAt = now;
+                entry.recordHumanActivity(now);
                 int before = entry.presses;
                 if (entry.provider != null) {
                     // 간편 로그인의 계정 탭에서 만난 거부다. 원래 사이트 화면에 계정 사이트의 값을 넣지 않도록 고른 단추부터 다시 한다
@@ -107,6 +108,7 @@ public class LoginApprovals {
                 return LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
+            entry.recordHumanActivity(now);
             Optional<LoginEntry.Pick> resend = entry.resend();
             // 승인 기다림의 다시 요청은 사람이 다시 승인을 기다리는 단계로 돌아가므로 접지 않는다
             int before = entry.presses;
@@ -220,11 +222,12 @@ public class LoginApprovals {
             return logins.judgedEnd(entry, judging.card(entry, tab.tab(), LoginCards.state(entry, null), true));
         }
         log.info("card approval pressed site={}", entry.site);
+        entry.recordHumanActivity(clock.instant());
         if (leaves && origin != null) {
             // 계정 항목과 동의 단추는 누르면 화면이 넘어간다. 넘어가기 전의 같은 화면을 다시 판단한 카드를 열지 않게 누른 자리를 적는다
             entry.humanPressed = new LoginEntry.Pressed(tab.tab(), origin, pick.element().n(), pick.element().label(), System.nanoTime());
         }
-        if (!pick.account().isEmpty() && entry.provider != null) {
+        if (!pick.account().isEmpty() && entry.provider != null && entry.provider.returned == null) {
             // 사람이 고른 계정 항목이다. 로그인이 끝나면 방식과 함께 이 계정을 기억한다(설계 「PR9 동의와 계정 고르기」)
             picks.chosen(entry, pick.account());
         }
@@ -275,7 +278,7 @@ public class LoginApprovals {
     }
 
 
-    /** 진행 기록의 잠금을 3초까지 기다려 잡는다. 카드가 닫힌 기록이면 놓고 거절한다. 잡으면 사람의 마지막 요청 때를 바꾼다. */
+    /** 진행 기록의 잠금을 3초까지 기다려 잡는다. 카드가 닫힌 기록이면 놓고 거절한다. 잡으면 진행 기록의 보존 시각을 갱신한다. */
     private LoginEntry waitLocked(LoginEntry entry) {
         if (!entry.lockSoon()) {
             throw BrowserLogins.busy(entry, "approval_locked");
@@ -289,7 +292,7 @@ public class LoginApprovals {
             entry.lock.unlock();
             throw BrowserLogins.busy(entry, "approval_collapsed");
         }
-        entry.touchedAt = clock.instant();
+        entry.retainedAt = clock.instant();
         return entry;
     }
 }

@@ -47,7 +47,6 @@ final class LoginEntry {
     static final Duration LOCK_WAIT = Duration.ofSeconds(3);
     final ReentrantLock lock = new ReentrantLock();
     final Long userId;
-    final Instant createdAt;
     volatile LoginTab tab;
     /** 로그인 탭과 팝업이 모두 닫혀 잠금을 놓았는가. 정리가 겹쳐도 한 번만 놓는다. */
     boolean tabClosed;
@@ -97,6 +96,8 @@ final class LoginEntry {
     Pressed humanPressed;
     /** 판단을 도는 실행 안에서 부르는가. 다시 로그인이 플러그인 호출이나 MCP 호출 안에서 부를 때 참이고, 카드가 이어받으면 거짓이다. */
     boolean child;
+    /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
+    volatile boolean loginRequested;
     /**
      * 비서가 저장 로그인으로 다시 로그인하는 흐름이면 사람이 「직접 할게요」 로 가져갔는지 묻는다. 참이면 다음 값 넣기와 제출을 하지 않는다. 카드에서 사람이 하는
      * 흐름은 늘 거짓이다(browser-lock 설계 「카드에서 사람이 하는 로그인」).
@@ -118,6 +119,9 @@ final class LoginEntry {
      * 카드로 돌아와 값을 넣거나 단추를 누르면 풀린다.
      */
     volatile boolean screenHeld;
+
+    /** 간편 로그인 복귀로 진행 기록을 새로 잡기 전에 제출한 적이 있는가. */
+    private boolean submittedBeforeReturn;
     /** 구독 스레드가 받은 값과 그 출처를 함께 바꾼다. */
     final AtomicReference<Captured> captured = new AtomicReference<>();
 
@@ -141,8 +145,10 @@ final class LoginEntry {
     boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
-    /** 사람이 카드에서 마지막으로 보낸 요청의 때다. 로그인 탭과 잠금은 이때부터 10분 뒤 닫는다(설계 DECISION25). 점검이 잠금 없이 읽는다. */
-    volatile Instant touchedAt;
+    /** 진행 기록을 만들거나 카드 조작 요청을 받은 때다. 점검이 잠금 없이 읽는다. */
+    volatile Instant retainedAt;
+    /** 사람이 마지막으로 카드에서 조작한 때다. 조회나 자동 로그인만 있었으면 null 이다. */
+    volatile Instant humanActivityAt;
     /** 카드나 원격 화면에서 값을 처음 받은 때다. 받은 값은 이때부터 10분 뒤 지운다. 받은 값이 없으면 null 이다. */
     volatile Instant valuesAt;
     /** 이 로그인 흐름에서 승인 화면을 본 적이 있다. 시간이 지나 로그인 화면으로 돌아온 것을 알아보는 데 쓴다. */
@@ -255,8 +261,14 @@ final class LoginEntry {
 
     LoginEntry(Long userId, Instant createdAt) {
         this.userId = userId;
-        this.createdAt = createdAt;
-        this.touchedAt = createdAt;
+        this.retainedAt = createdAt;
+    }
+
+
+    /** 사람이 카드에서 조작했다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
+    void recordHumanActivity(Instant now) {
+        retainedAt = now;
+        humanActivityAt = now;
     }
 
 
@@ -632,10 +644,12 @@ final class LoginEntry {
      * @param site 감지를 건 화면의 줄(등록 도메인). 모르면 null 이고 저장할 때 로그인 사이트 줄이다
      * @param host 감지를 건 화면의 호스트
      */
-    void capture(LoginValues values, Instant now, String site, String host) {
+    synchronized void capture(LoginValues values, Instant now, String site, String host) {
         try {
             Optional<byte[]> password = values.get("password");
-            if (password.isPresent() && !ended) {
+            if (password.isPresent() && !ended && !finished
+                && (site == null || site.equals(workingSite()))
+                && (host == null || host.equals(working().loginHost()))) {
                 valuesAt = valuesAt == null ? now : valuesAt;
                 keptByScreen = values.keep().orElse(null);
                 if (!Boolean.TRUE.equals(keptByScreen)) {
@@ -684,9 +698,95 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 제공자 계정에서 받은 값을 별도 저장 후보로 분리한다. 원래 사이트에 새 입력을 받기 전에는 제공자 값을 사이트에 저장하지 않는다. 제공자 화면으로 갔다가 다시
+     * 돌아올 수 있어, 계정 사이트가 받은 값만 옮기고 원래 사이트가 받은 값과 앞서 분리한 표시는 그대로 둔다.
+     */
+    synchronized void providerReturned(LoginTab returned, LoginForm.Progress fresh) {
+        boolean again = provider.separated;
+        provider.separated = true;
+        boolean mine = valuesSite == null || valuesSite.equals(provider.accountSite);
+        Captured capturedValues = captured.get();
+        // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다
+        if (capturedValues != null && (capturedValues.site() == null || capturedValues.site().equals(provider.accountSite))
+            && captured.compareAndSet(capturedValues, null)) {
+            if (mine) {
+                LoginCredentials got = capturedValues.values();
+                if (got.username().length > 0) {
+                    username = replace(username, got.username());
+                }
+                usePassword(got.password());
+            }
+            capturedValues.wipe();
+        }
+        if (mine) {
+            boolean typed = submits > 0 || username != null || password != null;
+            provider.accountTyped = again ? provider.accountTyped || username != null || password != null : typed;
+            if (provider.account != null && (username != null || password != null)) {
+                LoginCredentials previous = provider.accountValues;
+                byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
+                byte[] secret = password != null ? password.clone() : previous == null ? new byte[0] : previous.password().clone();
+                Optional.ofNullable(previous).ifPresent(LoginCredentials::wipe);
+                provider.accountValues = new LoginCredentials(name, secret);
+                provider.accountSaveable = !newPassword && name.length > 0 && secret.length > 0;
+            }
+            for (byte[] value : new byte[][] {username, password}) {
+                if (value != null) {
+                    Arrays.fill(value, (byte)0);
+                }
+            }
+            username = null;
+            password = null;
+            passwordFromHeld = false;
+            valuesSite = null;
+            valuesHost = null;
+        }
+        if (savedValuesSite != null && savedValuesSite.equals(provider.accountSite)) {
+            provider.savedAccountValues = true;
+            savedValuesSite = null;
+        } else if (!again) {
+            savedValuesSite = null;
+        }
+        dropHeld();
+        if (Boolean.TRUE.equals(keptByScreen)) {
+            keptSites.add(workingSite());
+        }
+        keptByScreen = null;
+        provider.returned = returned;
+        submittedBeforeReturn = submittedInFlow();
+        progress = fresh;
+        newPassword = false;
+        if (!again) {
+            submits = 0;
+            provider.accountSubmits = 0;
+        } else if (mine) {
+            provider.accountSubmits = submits;
+        }
+        savedFilled = false;
+        requestedAt = -1;
+        requestedLabel = null;
+        savedAs = null;
+        forgetApproval();
+        // 서버가 복귀를 알아챈 것이지 사람이 원격 화면에서 돌아온 것이 아니다. 쥔 표시를 그대로 둔다(login-keep 스펙 REQ4)
+        boolean held = screenHeld;
+        pressed();
+        screenHeld = held;
+    }
+
+
+    /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 복귀 전의 제출도 센다. 유지 켜기와 유지 질문 누르기가 본다. */
+    boolean submittedInFlow() {
+        return submittedBeforeReturn || progress.submitted().isPresent();
+    }
+
+
     void wipe() {
         Optional.ofNullable(providerValues).ifPresent(Captured::wipe);
         providerValues = null;
+        if (provider != null && provider.accountValues != null) {
+            provider.accountValues.wipe();
+            provider.accountValues = null;
+        }
         wipeCurrent();
     }
 
