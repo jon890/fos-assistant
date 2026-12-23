@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
 import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
 import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Set;
@@ -34,6 +35,9 @@ public class SharedModelPolicy {
      */
     public void requireRunnable(Long groupId, Agent agent, ModelChoice choice) {
         if (choice.usesDefaultModel()) {
+            if (runsOwnModel(agent)) {
+                return;
+            }
             throw new ApiException(ErrorCode.MODEL_NOT_CONFIGURED, "no model is configured for a shared run");
         }
         HiddenModels hidden = visibility.hiddenFor(groupId);
@@ -56,6 +60,9 @@ public class SharedModelPolicy {
      * @throws ApiException {@code HERMES_UNAVAILABLE}. 설정을 읽지 못해 기본 모델이 있는지 모를 때
      */
     ModelChoice profileDefault(Agent agent) {
+        if (runsOwnModel(agent)) {
+            return ModelChoice.defaults();
+        }
         ModelChoice found;
         if (availability.tokenReaders(agent).isEmpty()) {
             found = modelOptions.profileDefaultOf(agent);
@@ -67,5 +74,11 @@ public class SharedModelPolicy {
             found = ModelChoice.stored(current.provider(), current.model(), null);
         }
         return found.provider() == null || found.model() == null ? ModelChoice.defaults() : found;
+    }
+
+
+    /** ACP 런타임은 요청한 모델을 받지 않고 런타임 설정의 모델로 돈다. 비워 보내도 Hermes 의 기본 제공자로 가지 않는다. */
+    private static boolean runsOwnModel(Agent agent) {
+        return agent.runtime() == RuntimeKind.ACP;
     }
 }
