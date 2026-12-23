@@ -8,7 +8,7 @@ import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchase
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract.ScopeField;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;

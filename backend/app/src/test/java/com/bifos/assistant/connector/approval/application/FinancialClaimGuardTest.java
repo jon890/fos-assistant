@@ -17,7 +17,7 @@ import com.bifos.assistant.feedback.domain.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.feedback.infra.FeedbackEventRepository;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.time.ZoneId;

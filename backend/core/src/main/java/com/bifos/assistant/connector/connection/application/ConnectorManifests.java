@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.config.RemovedConnectors;
 import java.util.List;
 import java.util.Optional;
