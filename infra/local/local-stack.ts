@@ -512,6 +512,39 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
+/** 가짜 금융 워크벤치의 플러그인 id 다. 실제 플러그인과 같은 id 와 도구 선언을 써야 모델이 같은 도구 이름을 본다. */
+const FAKE_WORKBENCH = "valuation-ontology";
+const FAKE_WORKBENCH_DIR = "fake-workbench-";
+
+/**
+ * 로컬에서만 쓰는 가짜 금융 워크벤치(infra/local/fake-workbench)를 데이터 자리에 두고 폴더 이름을 돌려준다.
+ * 도구 선언은 검사용 사본의 것을 쓰되 로컬 서버가 받지 않는 헤더만 뺀다. 내용이 바뀌면 폴더 이름이 바뀌어 compose 가 Hermes 를 다시 만든다.
+ */
+function installFakeWorkbench(): string {
+  const staging = mkdtempSync(join(tmpdir(), "fos-local-workbench-"));
+  try {
+    cpSync(join(LOCAL_DIR, "fake-workbench"), staging, { recursive: true });
+    const { headers: _headers, ...declared } = JSON.parse(
+      readFileSync(
+        join(ROOT, "hermes/tests/fixtures/valuation-ontology/assistant.json"),
+        "utf-8",
+      ),
+    ) as Record<string, unknown>;
+    writeFileSync(
+      join(staging, "assistant.json"),
+      JSON.stringify({ ...declared, title: "금융 워크벤치(로컬 가짜)" }),
+    );
+    const name = FAKE_WORKBENCH_DIR + treeHash(staging);
+    for (const entry of readdirSync(PATHS.connectors))
+      if (entry.startsWith(FAKE_WORKBENCH_DIR) && entry !== name)
+        rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
+    cpSync(staging, join(PATHS.connectors, name), { recursive: true });
+    return name;
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
 /** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 운영자 값이 필요 없는 플러그인만 목록에 넣는다. */
 function installConnectors(image: string): Record<string, { root: string }> {
   const marker = join(PATHS.connectors, ".image");
@@ -536,8 +569,11 @@ function installConnectors(image: string): Record<string, { root: string }> {
     removeSandboxContainers();
     writeFileSync(marker, image);
   }
-  const roots: Record<string, { root: string }> = {};
+  const roots: Record<string, { root: string }> = {
+    [FAKE_WORKBENCH]: { root: `/data/connectors/${installFakeWorkbench()}` },
+  };
   for (const name of readdirSync(PATHS.connectors)) {
+    if (name.startsWith(FAKE_WORKBENCH_DIR)) continue;
     const declaration = join(PATHS.connectors, name, "assistant.json");
     if (!existsSync(declaration)) continue;
     const parsed = JSON.parse(readFileSync(declaration, "utf-8")) as {

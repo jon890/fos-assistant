@@ -36,6 +36,7 @@ import {
   LocalApiError,
   adminToken,
   call,
+  evaluationToken,
 } from "../../infra/local/api.ts";
 import {
   acquireLockInTurn,
@@ -86,6 +87,8 @@ export type Scenario = {
   disabled: string | null;
   /** 반복마다 `reset-db` 로 비운 뒤 평가 사용자와 profile 을 새로 만들고 곧바로 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 */
   freshProfile: boolean;
+  /** 이 시나리오를 도는 동안만 평가 사용자의 기본 비서에 붙일 플러그인 id 다. 로컬 스택의 가짜 플러그인만 적는다 */
+  connectors: string[];
   /** 사람 계정으로 돌릴 문항. `human` 시나리오가 로컬 묶음을 적었을 때만 있다 */
   questions: HumanQuestion[];
 };
@@ -143,6 +146,7 @@ export function parseScenario(
     bundleId,
     disabled,
     freshProfile: raw.freshProfile === true,
+    connectors: Array.isArray(raw.connectors) ? raw.connectors.map(String) : [],
     questions,
   };
 }
@@ -710,6 +714,77 @@ async function ensureEvaluationUser(
   await waitForMcp();
 }
 
+/** 가짜 금융 워크벤치가 받는 자리표시 토큰이다. 가짜 서버는 값을 보지 않고 실제 서버로 보내지도 않는다. */
+const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
+  "valuation-ontology": { token: `fwb_${"0".repeat(43)}` },
+};
+const BINDING_WAIT_MS = 5 * 60_000;
+
+/**
+ * 평가 사용자의 기본 비서에 로컬 가짜 플러그인을 붙이고, 떼는 함수를 돌려준다.
+ * 화면에서 사용자가 하는 연결과 붙이기 API 를 그대로 부른다. 다른 시나리오에 도구가 남지 않게 끝나면 연결까지 지운다.
+ */
+export async function attachConnectors(
+  token: () => string,
+  connectors: string[],
+  request = call,
+  wait = (ms: number) => new Promise((done) => setTimeout(done, ms)),
+): Promise<() => Promise<void>> {
+  const send = async (method: string, route: string, body?: unknown) => {
+    const response = await request(token(), method, route, body, {
+      timeoutMs: EVALUATION_USER_TIMEOUT_MS,
+    });
+    if (!response.ok)
+      throw new RegressError(`${method} ${route} 실패: HTTP ${response.status}`);
+    return response;
+  };
+  const attached: string[] = [];
+  const detach = async () => {
+    for (const id of attached.splice(0))
+      await send("DELETE", `/connections/${id}`);
+  };
+  if (connectors.length === 0) return detach;
+  for (const id of connectors)
+    if (!Object.hasOwn(FAKE_CONNECTION_VALUES, id))
+      throw new RegressError(`${id}: 로컬 가짜 플러그인만 붙일 수 있다`);
+  const agents = (await (await send("GET", "/agents")).json()) as {
+    code: string;
+    primary: boolean;
+    ownedByMe: boolean;
+  }[];
+  const primary = agents.find((agent) => agent.primary && agent.ownedByMe);
+  if (!primary) throw new RegressError("평가 사용자의 기본 비서가 없다");
+  const route = `/agents/${encodeURIComponent(primary.code)}/connections`;
+  try {
+    for (const id of connectors) {
+      attached.push(id);
+      await send("POST", `/connections/${id}`, {
+        values: FAKE_CONNECTION_VALUES[id],
+      });
+      await send("PUT", `${route}/${id}`);
+    }
+    for (let waited = 0; ; waited += POLL_MS) {
+      const view = (await (await send("GET", route)).json()) as {
+        connections: { connectorId: string; status: string | null }[];
+      };
+      if (
+        connectors.every((id) =>
+          view.connections.some(
+            (item) => item.connectorId === id && item.status === "READY",
+          ),
+        )
+      )
+        return detach;
+      if (waited >= BINDING_WAIT_MS)
+        throw new RegressError("붙인 가짜 플러그인이 준비되지 않았다");
+      await wait(POLL_MS);
+    }
+  } catch (error) {
+    await detach().catch(() => undefined);
+    throw error;
+  }
+}
+
 /** DB 와 Control Plane 이 만든 profile 을 비우고 다시 띄운다. 끝나면 Control Plane 이 답할 때까지 기다린다. */
 async function resetStack(): Promise<void> {
   runStack(["reset-db"]);
@@ -1066,7 +1141,15 @@ async function main(argv: string[]): Promise<number> {
             if (scenario.freshProfile)
               await ensureEvaluationUser(adminToken(), true, values.provider);
             // 차례를 오래 기다려도 만료되지 않게 토큰은 잠금을 잡은 뒤 만든다
-            return runEval(adminToken(), scenario.bundleId!, pin);
+            const detach = await attachConnectors(
+              evaluationToken,
+              scenario.connectors,
+            );
+            try {
+              return await runEval(adminToken(), scenario.bundleId!, pin);
+            } finally {
+              await detach();
+            }
           },
         );
         addEval(cells, scenario.name, view, streak);

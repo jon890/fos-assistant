@@ -19,6 +19,7 @@ import test from "node:test";
 
 import {
   addEval,
+  attachConnectors,
   latestCells,
   loadScenarios,
   mcpState,
@@ -1399,4 +1400,54 @@ test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", as
     "/admin/quality/evaluation-user",
     { timeoutMs: 180_000 },
   ]);
+});
+
+test("시나리오가 적은 가짜 플러그인은 연결하고 붙인 뒤 준비될 때까지 기다리고, 끝나면 연결을 지운다", async () => {
+  const seen: string[] = [];
+  let reads = 0;
+  const detach = await attachConnectors(
+    () => "token",
+    ["valuation-ontology"],
+    async (_token, method, route) => {
+      seen.push(`${method} ${route}`);
+      if (route === "/agents")
+        return Response.json([
+          { code: "other", primary: true, ownedByMe: false },
+          { code: "mine", primary: true, ownedByMe: true },
+        ]);
+      if (method === "GET") {
+        reads += 1;
+        return Response.json({
+          connections: [
+            {
+              connectorId: "valuation-ontology",
+              status: reads === 1 ? "PENDING" : "READY",
+            },
+          ],
+        });
+      }
+      return new Response(null, { status: 204 });
+    },
+    async () => undefined,
+  );
+  assert.deepEqual(seen, [
+    "GET /agents",
+    "POST /connections/valuation-ontology",
+    "PUT /agents/mine/connections/valuation-ontology",
+    "GET /agents/mine/connections",
+    "GET /agents/mine/connections",
+  ]);
+  await detach();
+  assert.equal(seen.at(-1), "DELETE /connections/valuation-ontology");
+});
+
+test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {
+  await assert.rejects(
+    attachConnectors(
+      () => "token",
+      ["tossinvest"],
+      async () => assert.fail("API 를 부르면 안 된다"),
+    ),
+    /로컬 가짜 플러그인만/,
+  );
 });

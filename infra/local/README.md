@@ -362,12 +362,18 @@ node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평�
 | `intervalMinutes` | 반복 사이에 기다리는 분. 실제 사이트를 거듭 열어 계정이 잠기지 않게 한다. 로그인 칸은 1시간에 3번 안에 들게 둔다 |
 | `human` | 사람 단계가 있으면 참. `--with-human` 일 때만 돈다 |
 | `freshProfile` | 참이면 반복마다 `reset-db` 로 DB 와 Control Plane 이 만든 profile 을 비우고, 평가 사용자와 profile 을 새로 만든 직후 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 |
+| `connectors` | 그 시나리오를 도는 동안만 평가 사용자의 기본 비서에 붙일 가짜 플러그인 id. 지금은 [가짜 금융 워크벤치](fake-workbench/server.js)의 `valuation-ontology` 하나다. 끝나면 연결을 지운다. `--reset-db` 와 함께 쓰는 시나리오도 새 평가 사용자를 만든 뒤 붙인다 |
 | `humanSteps` | 사람이 할 단계의 목록. 실행기가 반복마다 보이고 멈춰 기다린다. 사람 계정 시나리오는 문항을 지정하고 차례에는 `text` 만 쓴다 |
 | `paths` | `--changed` 가 확인하는 경로 앞머리. 시나리오를 정의한 묶음 파일과 문항을 가져온 묶음 파일도 확인한다 |
 | `disabled` | 아직 돌릴 수 없는 까닭. 있으면 실행을 건너뛰고 보고서에 남긴다 |
 | `note` | 판정이 아직 보지 못하는 것처럼 사람에게 남길 말. 실행기는 읽지 않는다 |
 
 이미 정의한 문항은 `{"bundle":"plan-preview","question":"booking-asks-missing-date"}` 처럼 가리킨다. `bundle` 을 빼면 같은 파일에서 찾는다. 선택한 문항의 로컬 결과 이름을 유지해야 하면 `id` 와 `tag` 를, 로컬에서만 달라지는 판정 칸은 `expect` 에 덮어쓸 값만 준다. `omitActions` 가 참이면 로컬에서 실행할 때 차례의 화면 동작을 뺀다. 예를 들어 작업 폴더 로컬 시나리오는 파일 작성 도구의 성공을 보고, 운영 문항은 작성한 파일을 내 파일로 가져오는 것까지 확인한다.
+
+### 가짜 금융 워크벤치
+
+`up` 은 실제 워크벤치 대신 [`fake-workbench/`](fake-workbench/server.js) 를 플러그인 목록에 `valuation-ontology` 로 올린다. 도구 이름과 설명은 [검사용 사본](../../hermes/tests/fixtures/valuation-ontology/assistant.json)의 것이고 스킬 둘은 워크벤치 저장소의 글을 옮긴 사본이다. 자료는 모두 지어낸 것이다. 제안은 받았다고만 답하고 저장하지 않으므로 반복끼리 영향을 주지 않는다. 실제 워크벤치에는 연결하지 않는다.
+투자 자료를 읽는 문항은 실제 투자 사이트 대신 [지어낸 공부방 글](fake-study-site/README.md)을 연다.
 
 ## 비서 제안 돌려 보기
 
