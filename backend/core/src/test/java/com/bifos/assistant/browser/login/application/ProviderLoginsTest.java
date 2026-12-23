@@ -64,6 +64,7 @@ import java.util.stream.Stream;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -103,6 +104,8 @@ class ProviderLoginsTest {
     private static final String ACCOUNT_CODE = "https://accounts.momo-id.net/code";
     /** 판단 대역이 사이트 거부로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_REJECTED = "https://accounts.momo-id.net/rejected";
+    /** 새로 연 로그인 탭이 옮겨 가는 다른 등록 도메인의 로그인 화면이다. */
+    private static final String MOVED_LOGIN = "https://sso.other-login.com/login";
     private static final String LOGIN_TAB = "NEW1";
     private static final String POPUP = "POP1";
     private static final String LABEL = "모모로 로그인";
@@ -132,6 +135,9 @@ class ProviderLoginsTest {
     private volatile boolean openFails;
     /** 누르기를 거절한 뒤 로그인 탭이 바뀌는 화면이다. 없으면 그대로다. */
     private volatile Page afterRefuse;
+    /** 단추 누르기 요청을 받은 때 도는 일이다. 누르기를 처리하는 동안 다른 요청을 겹칠 때 쓴다. */
+    private volatile Runnable onPressRequest = () -> {
+    };
     /** 새 로그인 탭이 옮겨 가는 주소다. 없으면 연 주소 그대로다. */
     private volatile String movedLogin;
     /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
@@ -371,6 +377,7 @@ class ProviderLoginsTest {
             }
             case PRESS -> {
                 providerClicks.incrementAndGet();
+                onPressRequest.run();
                 if (refusePress) {
                     if (afterRefuse != null) {
                         pages.put(tab, afterRefuse);
@@ -2176,6 +2183,142 @@ class ProviderLoginsTest {
 
         assertThat(again.method()).isNull();
         assertThat(again.providers()).extracting(LoginCardState.Choice::label).containsExactly("Continue with Zeta");
+    }
+
+
+    /** 처음 카드가 {@code example.com} 을 보인 뒤 간편 로그인을 누르지 못하고, 새로 연 로그인 탭이 다른 사이트로 옮겨 가게 한다. */
+    private String movesWhilePressing() {
+        refusePress = true;
+        movedLogin = MOVED_LOGIN;
+        LoginCardState shown = card();
+        assertThat(shown.site()).isEqualTo("example.com");
+        return idOf(shown, LABEL);
+    }
+
+
+    /** {@code site} 를 보이던 카드에서 아이디와 비밀번호를 낸다. */
+    private LoginCardState submitShownOn(String site) {
+        return logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET).shownOn(site), 41L);
+    }
+
+
+    /** 값을 넣지도 저장하지도 않고 새 사이트의 카드를 돌려줬는지 본다. */
+    private void assertRefused(LoginCardState state, LoginValues sent) {
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).isEmpty();
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.step()).isNotEqualTo(LoginStep.WORKING);
+        assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
+    }
+
+
+    @Test
+    @DisplayName("옮겨 간 새 사이트의 화면을 읽는 중에 앞 사이트 카드의 값을 내면 넣지 않고 지우며 새 사이트의 카드를 돌려준다")
+    void lateSubmitWhileReadingMovedSiteIsRefused() {
+        providers.method(OWNER, KEY, "STUCK", movesWhilePressing());
+        LoginValues sent = values("username", USER, "password", SECRET).shownOn("example.com");
+
+        LoginCardState state = logins.submit(OWNER, KEY, "STUCK", sent, 41L);
+
+        assertRefused(state, sent);
+    }
+
+
+    @Test
+    @DisplayName("새 사이트의 화면을 다 읽은 뒤 앞 사이트 카드의 값을 내면 넣지 않고, 새 사이트의 카드에서 다시 내면 넣는다")
+    void lateSubmitAfterMovedSiteIsJudgedIsRefused() {
+        providers.method(OWNER, KEY, "STUCK", movesWhilePressing());
+        assertThat(card().site()).isEqualTo("other-login.com");
+        LoginValues sent = values("username", USER, "password", SECRET).shownOn("example.com");
+
+        LoginCardState state = logins.submit(OWNER, KEY, "STUCK", sent, 41L);
+
+        assertRefused(state, sent);
+        assertThat(state.fields()).containsExactly("username", "password");
+        submitShownOn("other-login.com");
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 누르기를 처리하는 동안 앞 사이트 카드의 값을 겹쳐 내면 누르기가 끝난 뒤의 사이트로 비교해 넣지 않는다")
+    void submitOverlappingPressIsRefused() throws Exception {
+        String id = movesWhilePressing();
+        CountDownLatch pressing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        onPressRequest = () -> {
+            pressing.countDown();
+            try {
+                assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException ex) {
+                throw new IllegalStateException(ex);
+            }
+        };
+        LoginValues sent = values("username", USER, "password", SECRET).shownOn("example.com");
+
+        CompletableFuture<LoginCardState> press = CompletableFuture.supplyAsync(() -> providers.method(OWNER, KEY, "STUCK", id));
+        assertThat(pressing.await(5, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<LoginCardState> submit = CompletableFuture.supplyAsync(() -> logins.submit(OWNER, KEY, "STUCK", sent, 41L));
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (!logins.entry(OWNER, KEY).orElseThrow().lock.hasQueuedThreads() && System.nanoTime() < until) {
+            Thread.sleep(5);
+        }
+        release.countDown();
+        press.get(5, TimeUnit.SECONDS);
+
+        assertRefused(submit.get(10, TimeUnit.SECONDS), sent);
+    }
+
+
+    @Test
+    @DisplayName("첫 카드에서 바로 낸 값도 새로 연 로그인 탭이 다른 사이트로 옮겨 갔으면 넣지 않는다")
+    void firstSubmitIsRefusedWhenLoginTabMovesToOtherSite() {
+        movedLogin = MOVED_LOGIN;
+        assertThat(card().site()).isEqualTo("example.com");
+        LoginValues sent = values("username", USER, "password", SECRET).shownOn("example.com");
+
+        LoginCardState state = logins.submit(OWNER, KEY, "STUCK", sent, 41L);
+
+        assertRefused(state, sent);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 같은 사이트의 하위 도메인으로 옮겨 가면 카드에서 낸 값을 그대로 넣는다")
+    void submitIsAcceptedOnSubdomainOfShownSite() {
+        movedLogin = "https://id.shop.example.com/signin";
+        card();
+
+        submitShownOn("example.com");
+
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("카드의 사이트를 알리지 않는 앞 버전 웹의 제출은 지금처럼 넣는다")
+    void submitWithoutShownSiteIsAccepted() {
+        card();
+
+        logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 계정 화면에는 계정 사이트를 보이던 카드의 값만 넣고, 원래 사이트를 보이던 카드의 값은 넣지 않는다")
+    void accountScreenTakesOnlyValuesShownOnAccountSite() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        LoginCardState account = choose(LABEL);
+        assertThat(account.provider().site()).isEqualTo("momo-id.net");
+
+        LoginCardState refused = submitShownOn("example.com");
+
+        assertThat(typed).isEmpty();
+        assertThat(refused.provider().site()).isEqualTo("momo-id.net");
+        submitShownOn("momo-id.net");
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
     }
 
 

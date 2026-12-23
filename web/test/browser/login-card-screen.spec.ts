@@ -459,7 +459,11 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   await expect(page.getByTestId("login-card")).toHaveCount(0);
   expect(steps).toEqual(["screen", "screen", "done", "done"]);
   expect(posts).toEqual([
-    { username: "fos-test-user", password: "fos-test-secret-Wb1" },
+    {
+      username: "fos-test-user",
+      password: "fos-test-secret-Wb1",
+      site: "naver.com",
+    },
   ]);
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
