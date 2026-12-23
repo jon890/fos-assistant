@@ -118,7 +118,7 @@ export function pointsLimit(
   return Math.min(choice.orderTotalKrw, terms.balanceKrw, terms.usableKrw);
 }
 
-/** 마지막 카드에서 고르는 값이다. 개정이 바뀌면 버리고 서버 값으로 돌아간다 */
+/** 마지막 카드에서 고른 값이다. 서버의 기본값에 사람이 바꾼 값(`ChangedPick`)을 얹은 결과라, 사람이 바꾼 값은 개정이 올라도 남는다 */
 export type ChoicePick = { pointsKrw: number; cardId: string | null };
 
 /** 포인트를 뺀 카드 청구액이다 */
