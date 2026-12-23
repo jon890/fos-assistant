@@ -106,6 +106,28 @@ test("브라우저 이미지를 빌드하는 번호는 compose 의 값과 같다
   assert.match(compose, new RegExp(`BROWSER_UID: "${BROWSER_BUILD_UID}"`));
 });
 
+test("이 값들이 생기기 전에 띄운 맥 슬롯도 내리고 지울 수 있게 compose 가 맥의 값을 기본으로 쓴다", () => {
+  const compose = readFileSync(
+    new URL("./compose.yml", import.meta.url),
+    "utf-8",
+  );
+  const mac = dockerHost("mac", { uid: 501, gid: 20 }, "");
+  for (const [name, value] of [
+    ["DOCKER_SOCKET", mac.socket],
+    ["BACKEND_USER", userSpec(mac.backend)],
+    ["BROWSER_UID", String(mac.backend.uid)],
+    ["HERMES_UID", "${HOST_UID:-}"],
+    ["HERMES_GID", "${HOST_GID:-}"],
+    ["HERMES_RUN_AS_ROOT", ""],
+    ["BROWSER_BASE_IMAGE", "${BROWSER_IMAGE}"],
+  ]) {
+    const uses = compose.split(`\${${name}`).slice(1);
+    assert.ok(uses.length > 0, `${name} 을 쓰는 곳이 없다`);
+    for (const rest of uses)
+      assert.ok(rest.startsWith(`:-${value}}`), `${name} 의 기본값이 다르다`);
+  }
+});
+
 test("계정의 메모리 상한은 위 단계에 걸린 것까지 보아 가장 작은 값을 쓴다", () => {
   const read = files({
     "/proc/self/cgroup": "0::/user.slice/user-1001.slice/session-3.scope\n",
