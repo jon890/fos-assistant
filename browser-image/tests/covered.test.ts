@@ -254,6 +254,22 @@ test(
           `<div style="height:120px;overflow:auto">${list(1, "보임")}<button style="position:fixed;left:800px;top:500px">고정</button><button style="position:absolute;left:800px;top:600px">띄움</button></div>${POPUP}`,
         );
         assert.deepEqual(await covered(), ["보임 0", "고정", "띄움"]);
+        const box = "height:120px;overflow:auto";
+        const at = "left:800px;top:500px";
+        // 바깥 상자가 자르지 못하는 띄운 상자 안의 단추와, 넘침이 없는 껍데기를 지난 단추는 덮인 것이다
+        for (const inside of [
+          `<div style="${box}"><div style="position:absolute;${at}"><button>안쪽</button></div></div>`,
+          `<span style="overflow:hidden"><button style="position:relative;${at}">안쪽</button></span>`,
+          `<div style="display:contents;overflow:hidden"><button style="position:relative;${at}">안쪽</button></div>`,
+        ]) {
+          await open(`${inside}${POPUP}`);
+          assert.deepEqual(await covered(), ["안쪽"], inside);
+        }
+        // 변형한 상자는 고정한 단추도 자른다
+        await open(
+          `<div style="${box};transform:translateX(0)"><button style="position:fixed;${at}">안쪽</button></div>${POPUP}`,
+        );
+        assert.deepEqual(await covered(), []);
         await open(
           `<div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">머리글</div><main>${MORE}</main>`,
         );

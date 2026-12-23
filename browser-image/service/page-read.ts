@@ -276,16 +276,29 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     let position = getComputedStyle(el).position;
     for (
       let outer = el.parentElement;
-      outer && outer !== document.body && position !== "fixed";
+      outer && outer !== document.body;
       outer = outer.parentElement
     ) {
       const style = getComputedStyle(outer);
-      // 띄운 요소는 자리의 기준이 아닌 상자에 잘리지 않는다
-      if (position === "absolute" && style.position === "static") continue;
+      if (style.display === "contents") continue;
+      const inline = style.display === "inline";
+      const moved =
+        !inline &&
+        [style.transform, style.perspective, style.filter].some(
+          (value) => value !== "none",
+        );
+      // 띄운 요소는 자리의 기준이 아닌 상자에 잘리지 않는다. 변형한 상자는 고정한 요소에도 자리의 기준이다
+      if (
+        !moved &&
+        (position === "fixed" ||
+          (position === "absolute" && style.position === "static"))
+      )
+        continue;
       const view = outer.getBoundingClientRect();
       if (
-        (style.overflowX !== "visible" && (x < view.left || x > view.right)) ||
-        (style.overflowY !== "visible" && (y < view.top || y > view.bottom))
+        !inline &&
+        ((style.overflowX !== "visible" && (x < view.left || x > view.right)) ||
+          (style.overflowY !== "visible" && (y < view.top || y > view.bottom)))
       )
         return true;
       position = style.position;
