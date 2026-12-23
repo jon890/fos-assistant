@@ -3,8 +3,6 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
@@ -33,7 +31,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
@@ -45,7 +42,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * <p>저장은 여기서 하지 않는다. 카드가 지금 연결 등록 API 와 단추 연결을 그대로 부르고, 저장이 끝나면 지금 닫기 API 로 카드를 닫는다. 주인의 대화에
  * 열린 {@code CONNECTION} 넘기기가 아니면 남의 대화와 같은 응답이다.
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class HandoffConnections {
@@ -60,8 +56,6 @@ public class HandoffConnections {
     private final BrowserRelogin relogin;
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
-    private final ReloginNotices reloginNotices;
-    private final ConversationNotices notices;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
     private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
@@ -107,7 +101,6 @@ public class HandoffConnections {
         }
         // 사용자가 누른 단추라 실행 밖이다. 판단 실행은 그 카드를 낸 실행의 자식으로 세지 않는다
         Relogin result = relogin.attempt(user.id(), login.tab(), action.originExecutionId(), false);
-        reloginNotices.lines(result).forEach(line -> post(action, line));
         if (result.done()) {
             try {
                 return register(user, connectorId);
@@ -134,16 +127,6 @@ public class HandoffConnections {
             readyFollowUps.afterReady(user, connectorId);
         }
         return new ConnectionStartView(ConnectionStartView.CONNECTED);
-    }
-
-
-    /** 다시 로그인의 알림 줄을 남긴다. 남기지 못해도 결과는 그대로다. */
-    private void post(ConnectorAction action, String line) {
-        try {
-            notices.post(action.conversationId(), line);
-        } catch (RuntimeException ex) {
-            log.warn("connection relogin notice failed kind={}", ex.getClass().getSimpleName());
-        }
     }
 
 

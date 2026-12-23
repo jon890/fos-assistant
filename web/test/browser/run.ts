@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { resolve } from "node:path";
+import { gradleInvocation } from "../../../scripts/lib/gradle-java.ts";
 
 const args = process.argv.slice(2);
 const cli = [
@@ -36,7 +37,12 @@ const bundle =
   process.env.CONTROL_PLANE_SMOKE_BUNDLE ??
   resolve(backend, "app/build/smoke-bundle");
 if (!process.env.CONTROL_PLANE_SMOKE_BUNDLE) {
-  await run("./gradlew", ["--no-daemon", "--quiet", "smokeBundle"], backend);
+  const gradle = gradleInvocation(resolve(".."), [
+    "--no-daemon",
+    "--quiet",
+    "smokeBundle",
+  ]);
+  await run(gradle.command, gradle.args, backend, gradle.env);
 }
 await run(process.execPath, ["test/browser/web-server.ts", "--build-only"]);
 const results = await Promise.allSettled(
