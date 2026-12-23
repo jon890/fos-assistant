@@ -312,7 +312,7 @@ public class StarterSuggestionService {
                     result,
                     choice,
                     result.providerBlocked() ? ErrorCode.PROVIDER_BLOCKED.name() : statusOf(result));
-                personalFailures.handle(started, agent.id(), result);
+                personalFailures.handle(started, agent.id(), execution.id(), result);
                 lastFailures.put(key, clock.instant());
                 return;
             }
