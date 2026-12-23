@@ -675,7 +675,8 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
     await expect(
       page.getByRole("navigation", { name: "설정 메뉴" }),
     ).toHaveCount(0);
-    for (const hidden of ["USD", "example-model", "effort"]) {
+    // 칸을 고르지 않은 대화는 fixtures 가 채운 첫 칸(Instant)의 모델인 `example-fast` 로 돈다.
+    for (const hidden of ["USD", "example-fast", "effort"]) {
       await expect(page.getByRole("main")).not.toContainText(hidden);
     }
     await expect(page.getByTestId("execution-context-sources")).toHaveCount(0);
