@@ -4,80 +4,112 @@ import { useId, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  defaultReason,
+  discountConsents,
+  rewardOf,
+  type ChangedPick,
+} from "@/lib/choice-benefit";
+import {
   chargeOf,
   pointsLimit,
   won,
   type ChoicePick,
   type LastChoice,
 } from "@/lib/last-choice";
+import { ConsentLines, RewardLines } from "./purchase-choice-benefit";
 
 /**
  * 마지막 카드의 결제 조건이다(스펙 「마지막 선택」). 배송지 이름, 배송비와 할인을 반영한 주문 합계, 포인트 사용액(0원, 일부, 전액),
- * 가린 등록 카드, 카드 청구액을 보인다. 지원하지 않는 항목은 생략한다. 포인트를 전액 쓰면 카드를 고르지 않는다.
+ * 가린 등록 카드, 카드 청구액을 보인다. 지원하지 않는 항목은 생략한다. 포인트를 전액 쓰면 카드를 고르지 않는다. 그 아래에 고른 카드와
+ * 포인트에서 읽은 적립과 체감가를 보인다. 체감가는 포인트를 쓰기 전 주문 합계로 계산하고 결제 금액으로 보내지 않는다.
  */
 export function PurchaseChoiceTerms({
   choice,
   pick,
   disabled,
-  onPick,
+  onChange,
 }: {
   choice: LastChoice;
   pick: ChoicePick;
   disabled: boolean;
-  onPick: (next: ChoicePick) => void;
+  /** 사람이 바꾼 칸만 준다. 카드는 조건을 다시 읽어도 찾을 수 있게 이름으로 준다 */
+  onChange: (changed: ChangedPick) => void;
 }) {
   const terms = choice.conditions;
   if (!terms || choice.orderTotalKrw === undefined) return null;
   const limit = pointsLimit(choice);
   const charge = chargeOf(choice, pick);
   const buying = choice.intent === "BUY";
+  const reason = defaultReason(choice, pick);
+  const reward = rewardOf(choice, pick);
   return (
-    <dl
-      className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs"
-      data-testid="purchase-choice-terms"
-    >
-      {terms.destination ? <Row name="배송지">{terms.destination}</Row> : null}
-      {terms.shippingKrw !== undefined ? (
-        <Row name="배송비">
-          {terms.shippingKrw === 0 ? "무료" : won(terms.shippingKrw)}
+    <>
+      <dl
+        className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs"
+        data-testid="purchase-choice-terms"
+      >
+        {terms.destination ? (
+          <Row name="배송지">{terms.destination}</Row>
+        ) : null}
+        {terms.shippingKrw !== undefined ? (
+          <Row name="배송비">
+            {terms.shippingKrw === 0 ? "무료" : won(terms.shippingKrw)}
+          </Row>
+        ) : null}
+        {terms.discountKrw !== undefined && terms.discountKrw > 0 ? (
+          <Row name="할인">
+            -{won(terms.discountKrw)}
+            <ConsentLines rows={discountConsents(choice)} />
+          </Row>
+        ) : null}
+        <Row name="주문 합계" testId="purchase-choice-order-total">
+          {won(choice.orderTotalKrw)}
         </Row>
-      ) : null}
-      {terms.discountKrw !== undefined && terms.discountKrw > 0 ? (
-        <Row name="할인">-{won(terms.discountKrw)}</Row>
-      ) : null}
-      <Row name="주문 합계" testId="purchase-choice-order-total">
-        {won(choice.orderTotalKrw)}
-      </Row>
-      {buying && terms.pointsSupported ? (
-        <Row name="포인트">
-          <Points
-            limit={limit}
-            known={
-              terms.balanceKrw !== undefined && terms.usableKrw !== undefined
-            }
-            balance={terms.balanceKrw}
-            value={pick.pointsKrw}
-            disabled={disabled}
-            onChange={(pointsKrw) => onPick({ ...pick, pointsKrw })}
-          />
-        </Row>
-      ) : null}
-      {buying && terms.cardsSupported && charge !== 0 ? (
-        <Row name="카드">
-          <Cards
-            cards={terms.cards}
-            value={pick.cardId}
-            disabled={disabled}
-            onChange={(cardId) => onPick({ ...pick, cardId })}
-          />
-        </Row>
-      ) : null}
-      {buying && charge !== null ? (
-        <Row name="카드 청구" testId="purchase-choice-charge">
-          <span className="font-medium">{won(charge)}</span>
-        </Row>
-      ) : null}
-    </dl>
+        {buying && terms.pointsSupported ? (
+          <Row name="포인트">
+            <Points
+              limit={limit}
+              known={
+                terms.balanceKrw !== undefined && terms.usableKrw !== undefined
+              }
+              balance={terms.balanceKrw}
+              value={pick.pointsKrw}
+              disabled={disabled}
+              onChange={(pointsKrw) => onChange({ pointsKrw })}
+            />
+          </Row>
+        ) : null}
+        {buying && terms.cardsSupported && charge !== 0 ? (
+          <Row name="카드">
+            <Cards
+              cards={terms.cards}
+              value={pick.cardId}
+              disabled={disabled}
+              onChange={(cardLabel) => onChange({ cardLabel })}
+            />
+          </Row>
+        ) : null}
+        {buying && reason ? (
+          <dd
+            className="col-start-2 break-words text-primary"
+            data-testid="purchase-choice-default-reason"
+          >
+            {reason}
+          </dd>
+        ) : null}
+        {buying && charge !== null ? (
+          <Row name="카드 청구" testId="purchase-choice-charge">
+            <span className="font-medium">{won(charge)}</span>
+          </Row>
+        ) : null}
+      </dl>
+      <RewardLines
+        totalKrw={choice.orderTotalKrw}
+        rewardKrw={reward?.expectedRewardKrw}
+        conditionalKrw={reward?.conditionalRewardKrw}
+        conditions={reward?.rewardConditions}
+      />
+    </>
   );
 }
 
@@ -180,7 +212,7 @@ function Cards({
   cards: readonly { id: string; label: string }[];
   value: string | null;
   disabled: boolean;
-  onChange: (cardId: string) => void;
+  onChange: (cardLabel: string) => void;
 }) {
   const name = useId();
   if (cards.length === 0)
@@ -198,7 +230,7 @@ function Cards({
             checked={value === card.id}
             disabled={disabled}
             data-testid="purchase-choice-card-option"
-            onChange={() => onChange(card.id)}
+            onChange={() => onChange(card.label)}
           />
           <span>{card.label}</span>
         </label>

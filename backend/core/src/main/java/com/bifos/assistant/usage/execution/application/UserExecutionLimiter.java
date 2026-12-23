@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.deploy.application.port.InterruptibleWork;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.usage.execution.config.UserExecutionProperties;
@@ -102,7 +103,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
             if (conversationId != null) {
                 backgroundConversations.add(conversationId);
             }
-            return new TurnSlot(this, userId, conversationId);
+            return new TurnSlot(() -> releaseTurn(userId, conversationId));
         } finally {
             lock.unlock();
         }
@@ -324,7 +325,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
 
 
     /** {@link TurnSlot#release()} 가 부른다. 0 이 되면 맵에서 지운다. */
-    void releaseTurn(Long userId, Long backgroundConversationId) {
+    private void releaseTurn(Long userId, Long backgroundConversationId) {
         ReentrantLock lock = lockOf(userId);
         lock.lock();
         try {
@@ -435,7 +436,7 @@ public class UserExecutionLimiter implements InterruptibleWork {
     /** 잠금을 쥔 채 부른다. */
     private TurnSlot addTurn(Long userId) {
         turnSlots.merge(userId, 1, Integer::sum);
-        return new TurnSlot(this, userId);
+        return new TurnSlot(() -> releaseTurn(userId, null));
     }
 
 

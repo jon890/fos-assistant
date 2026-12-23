@@ -7,7 +7,6 @@ import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.approval.application.dto.ReloggedResume;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
@@ -24,7 +23,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionCurrent;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionCatalog;
@@ -49,7 +48,6 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -97,6 +95,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final ConnectorExecutionGuard guard;
     private final ConnectorFinancialConflicts conflicts;
     private final ConnectorFinancialGate gate;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final ConnectorApprovalBrowser browsers;
     private final ConnectorActionResultSource results;
@@ -104,10 +103,9 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
     private final ConnectorActionBodies bodies;
+    private final ConnectorActionSignals signals;
     private final NotificationService notifications;
-    private final ConversationNotices conversations;
     private final ChatMessageRepository messages;
-    private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ConnectorWorkLogs workLogs;
@@ -301,7 +299,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private Prepared prepare(UUID actionId) {
         var context = current.readContext(actionId);
         var catalog = current.readCatalog(context);
-        var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
+        var manifest = connectorManifests.find(context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
         require(catalog.guard().equals(guard.read(manifest)));
         ConnectorFinancialProducer.verified(hermes, manifest, context.profile(), context.bindingId(), context.connectionId(),
             context.connectionUpdatedAt());
@@ -384,7 +382,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
                 .map(action -> {
                     action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, action.handoff().tab(), clock.instant()));
                     bodies.noteHandoff(action, note);
-                    new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                    signals.publishAfterCommit(List.of(action));
                     return true;
                 })
                 .orElse(false);
@@ -487,7 +485,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             // 넘기기를 닫아 다음 기동 점검이 같은 결과를 다시 전하지 않게 한다
             actions.closeAndRedeliver(action.id(), now, HandoffOutcome.UNAVAILABLE);
         }
-        new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+        signals.publishAfterCommit(List.of(action));
     }
 
 
