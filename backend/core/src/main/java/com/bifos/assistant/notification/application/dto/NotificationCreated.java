@@ -12,6 +12,8 @@ import java.util.UUID;
  * @param notificationId 알림 줄 번호
  * @param userId 받는 사람
  * @param publicId 알림의 공개 식별자. 푸시를 누르면 여는 주소에 쓴다
+ * @param quietChecked 조용한 시간이 아닌 것을 확인하고 낸 알림인가. 참이면 보내기 직전에 다시 보지 않는다. 확인한 바로 뒤에 조용한 시간이 시작돼도
+ * 미룬 알림의 푸시가 사라지지 않게 한다
  */
 public record NotificationCreated(
     Long notificationId,
@@ -20,7 +22,8 @@ public record NotificationCreated(
     String title,
     String body,
     UUID publicId,
-    Instant createdAt) {
+    Instant createdAt,
+    boolean quietChecked) {
 
     @Override
     public String toString() {
