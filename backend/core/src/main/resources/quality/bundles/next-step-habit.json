@@ -10,7 +10,9 @@
         "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
-        "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java"
+        "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/ChildExecutionRunner.java"
       ]
     }
   },
