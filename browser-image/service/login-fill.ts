@@ -287,6 +287,8 @@ export async function fill(page: LoginPage, values: LoginBytes) {
     op: r.purpose === "payment" ? "markIdentity" : "mark",
   });
   let submitted = false;
+  // 결제 앱 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
+  let pressed = false;
   try {
     for (const field of r.fields) {
       await refresh(page, true);
@@ -329,7 +331,10 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         kept.after = false;
       }
     }
-    if (r.submit) await page.click(page.find(r.submit));
+    if (r.submit)
+      await page.click(page.find(r.submit), undefined, () => {
+        pressed = r.purpose === "payment";
+      });
     else {
       check(!auth);
       const last = page.find(r.fields.at(-1)!);
@@ -353,10 +358,15 @@ export async function fill(page: LoginPage, values: LoginBytes) {
       ...(auth ? { url: document.url } : {}),
       kept,
     };
+  } catch (error) {
+    // 누르는 순간 창이 닫히면 응답을 잃는다. 누르기 전의 거절인 page_changed 와 나누어 결과를 모른다고 답한다
+    if (pressed) throw new ScreenFailure("timeout");
+    throw error;
   } finally {
     values.wipe();
     // 실패하면 같은 격리 공간의 같은 노드만 비운다. 이동한 뒤 같은 번호를 받은 다른 칸은 건드리지 않는다.
     // 제출 뒤에는 사이트의 비동기 제출 처리가 값을 읽을 수 있게 결과 판정이 끝날 때까지 둔다.
-    if (!submitted) await clearDocument(page, context, written).catch(() => {});
+    if (!submitted && !pressed)
+      await clearDocument(page, context, written).catch(() => {});
   }
 }

@@ -1769,6 +1769,69 @@ test(
       },
     );
     await t.test(
+      "요청 단추를 누르는 순간 결제 창이 스스로 닫히면 누르기 전의 거절이 아니라 결과를 모른다고 답한다",
+      async () => {
+        const { snapshot, session: sessionOf } = windows;
+        dedicated = false;
+        try {
+          for (const event of ["mousedown", "mouseup", "click"]) {
+            html.set(
+              "/pay",
+              paymentForm +
+                `<script>document.querySelector("#pay").addEventListener("${event}",()=>{opener.requests=(opener.requests??0)+1;window.close()})</script>`,
+            );
+            await page.goto("https://id.example.test/");
+            const opening = context.waitForEvent("page");
+            await page.evaluate(() => void window.open("/pay", "pay"));
+            const popup = await opening;
+            await popup.waitForLoadState();
+            const popupSession = await context.newCDPSession(popup);
+            const id = (await popupSession.send("Target.getTargetInfo"))
+              .targetInfo.targetId;
+            windows.snapshot = async () => ({
+              tabs: [{ id, url: popup.url() }],
+            });
+            windows.session = async () => ({
+              page: popup,
+              session: popupSession,
+              drop() {},
+            });
+            const refs = await popup
+              .evaluate(pageExpression())
+              .then((result) => result.elements.map((e) => e.ref));
+            const result = await read("work", {
+              tabId: id,
+              refs,
+              authRefs: refs,
+            });
+            const { screen, frameId } = result.frames[0];
+            const by = (name) => screen.elements.find((e) => e.name === name);
+            const response = await call("auth", {
+              ...base,
+              purpose: "payment",
+              tabId: id,
+              documents: result.documents,
+              frameId,
+              submit: screen.elements.find((e) => e.label === "결제 요청"),
+              fields: [
+                { ...by("phone"), kind: "phone" },
+                { ...by("birth"), kind: "birth" },
+              ],
+              values: { phone, birth: samples[3] },
+            });
+            assert.equal(await page.evaluate(() => window.requests), 1, event);
+            assert.ok(
+              response.submitted === true || response.code === "timeout",
+              `${event}: ${JSON.stringify(response)}`,
+            );
+          }
+        } finally {
+          Object.assign(windows, { snapshot, session: sessionOf });
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
       "결제에 필요한 약관으로 적은 체크 칸만 켠 뒤 값을 넣고, 이미 켜진 칸은 그대로 두고 적지 않은 선택 동의는 켜지 않는다",
       async () => {
         dedicated = false;
