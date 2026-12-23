@@ -298,27 +298,38 @@ test("실행 기록에 요청한 effort와 보완된 profile 기본 강도가 �
   page,
 }, testInfo) => {
   test.setTimeout(60_000);
-  // 기본값 실행을 먼저 보낸다. 그룹 기본 칸을 바꾸는 동안 보내면 그 칸의 effort 로 돈다.
-  const byDefault = await page.request.post("/api/chat", {
-    data: {
-      text: `기본 effort 표시 검사 ${testInfo.project.name}`,
-      agentCode: "browser",
-    },
-  });
-  expect(
-    byDefault.ok(),
-    `기본값 보내기가 실패했다: ${byDefault.status()}`,
-  ).toBeTruthy();
-  const byDefaultId = ((await byDefault.json()) as { executionId: number })
-    .executionId;
-
   // 칸을 직접 고르면 관리자 세션의 기본 칸이 남는다. 되돌릴 수 있는 그룹 기본 칸으로 effort 를 정한다.
   const original = await readGroupModelTiers(page);
   const effortTier = original.tiers.find((it) => it.reasoningEffort === "high");
   expect(effortTier, "effort 가 high 인 칸이 없다").toBeTruthy();
+  let byDefaultId: number;
   let withEffortId: number;
-  await saveGroupModelTiers(page, original.tiers, effortTier!.tier);
   try {
+    // 칸을 모두 비우면 profile 의 기본 모델로 돌고 effort 를 보내지 않는다. 채운 칸이 하나라도 있으면 그 칸의 effort 로 돈다.
+    await saveGroupModelTiers(
+      page,
+      original.tiers.map(({ tier }) => ({
+        tier,
+        provider: null,
+        model: null,
+        reasoningEffort: null,
+      })),
+      null,
+    );
+    const byDefault = await page.request.post("/api/chat", {
+      data: {
+        text: `기본 effort 표시 검사 ${testInfo.project.name}`,
+        agentCode: "browser",
+      },
+    });
+    expect(
+      byDefault.ok(),
+      `기본값 보내기가 실패했다: ${byDefault.status()}`,
+    ).toBeTruthy();
+    byDefaultId = ((await byDefault.json()) as { executionId: number })
+      .executionId;
+
+    await saveGroupModelTiers(page, original.tiers, effortTier!.tier);
     const withEffort = await page.request.post("/api/chat", {
       data: {
         text: `effort 표시 검사 ${testInfo.project.name}`,
