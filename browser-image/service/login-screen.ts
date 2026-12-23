@@ -22,11 +22,27 @@ export const loginScreen = (command) => {
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
   return page(command || { op: "digest" });
 
-  // 읽기 식(page-read.ts)의 요소 번호(e<N>)가 가리키는 요소다. 그 번호는 아래 선택자에 맞고 보이는 요소를 편집기 안 조각을 빼고 문서 차례로 센 N 번째다.
-  // 선택자와 보이는 조건은 읽기 식과 같아야 하고, 이미지 테스트가 두 식의 글을 대조한다
+  // 읽기 식(page-read.ts)의 요소 번호(e<N>)가 가리키는 요소다. 그 번호는 아래 선택자에 맞고 보이는 요소를 편집기 안 조각과 누를 수 없는 주소 없는 링크를 빼고 문서 차례로 센 N 번째다.
+  // 선택자와 보이는 조건, 빼는 조건은 읽기 식과 같아야 하고, 이미지 테스트가 두 식의 글을 대조한다
   function refTargets(refs) {
     const REF_SELECTOR =
-      "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+      "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+    // 주소(href) 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
+    // 번호가 어긋나지 않게 읽기 식(page-read.ts)과 같은 글로 두고 서버 테스트가 대조한다
+    const deadAnchor = (el, controls) => {
+      if (!el.matches("a:not([href])") || el.hasAttribute("role")) return false;
+      const name =
+        el.getAttribute("aria-label") ||
+        el.innerText ||
+        el.getAttribute("title") ||
+        el.getAttribute("alt") ||
+        "";
+      return (
+        !name.trim() ||
+        !!el.querySelector(controls) ||
+        (!!el.name && getComputedStyle(el).cursor !== "pointer")
+      );
+    };
     const refVisible = (el) => {
       const closed = el.closest("details:not([open])");
       if (
@@ -56,6 +72,7 @@ export const loginScreen = (command) => {
       )
         continue;
       if (!refVisible(el)) continue;
+      if (deadAnchor(el, REF_SELECTOR)) continue;
       seen += 1;
       if (wanted.has(seen)) found.push({ ref: "e" + seen, el });
       if (seen >= last) break;

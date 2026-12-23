@@ -151,7 +151,23 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     }
     return null;
   };
-  // 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다. 글이 없거나 다른 조작 요소를 감싼 것, 책갈피는 아래에서 뺀다
+  // 주소(href) 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
+  // 번호가 어긋나지 않게 로그인 요약 식(login-screen.ts)과 같은 글로 두고 서버 테스트가 대조한다
+  const deadAnchor = (el, controls) => {
+    if (!el.matches("a:not([href])") || el.hasAttribute("role")) return false;
+    const name =
+      el.getAttribute("aria-label") ||
+      el.innerText ||
+      el.getAttribute("title") ||
+      el.getAttribute("alt") ||
+      "";
+    return (
+      !name.trim() ||
+      !!el.querySelector(controls) ||
+      (!!el.name && getComputedStyle(el).cursor !== "pointer")
+    );
+  };
+  // 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
   const selector =
     "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   const roleOf = (el) => (el.getAttribute("role") || "").toLowerCase();
@@ -1259,14 +1275,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     )
       continue;
     if (!visible(el)) continue;
-    if (
-      el.matches("a:not([href])") &&
-      !el.hasAttribute("role") &&
-      (!labelOf(el, "link") ||
-        el.querySelector(selector) ||
-        (el.name && getComputedStyle(el).cursor !== "pointer"))
-    )
-      continue;
+    if (deadAnchor(el, selector)) continue;
     if (
       seen >= MAX_REF ||
       (!remembered.size && !find && payments + others >= MAX_HUMAN_EXTRA)
