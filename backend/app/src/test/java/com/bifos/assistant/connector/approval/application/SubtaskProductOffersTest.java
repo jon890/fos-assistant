@@ -616,8 +616,24 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(settle(caller, pending, consent, "NOT_RECEIVED")).contains("NOT_RECEIVED");
         jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
         assertThat(offers.retry(user, id).lastChoice().consents()).singleElement().satisfies(row -> assertThat(row.state().name()).isEqualTo("NOT_RECEIVED"));
-        assertThat(settle(caller, pending, consent, "RECEIVED")).contains("RECEIVED");
-        assertThat(onlyCard().lastChoice().consents()).singleElement().satisfies(row -> assertThat(row.state().name()).isEqualTo("RECEIVED"));
+        // 다시 찾기로 이어 가는 새 실행이 새 카드를 만든다.
+        String resumed = sessionIn(subtaskId);
+        jdbc.update("update agent_execution set last_choice = true, purchase_registered = true, question_message_id = ? where hermes_session_id = ?",
+            caller.questionMessageId(), resumed);
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        var searching = owners.resolve(profile, resumed, resumed);
+        assertThat(candidates.receive(searching, cupListing())).contains("사람이 고를 카드");
+        assertThat(consentStates()).containsExactly(List.of("NOT_RECEIVED"), List.of("NOT_RECEIVED"));
+        assertThat(settle(searching, pending, consent, "RECEIVED")).contains("RECEIVED");
+        assertThat(consentStates()).containsExactly(List.of("RECEIVED"), List.of("RECEIVED"));
+    }
+
+
+    /** 이 대화의 카드마다 응답에 남은 동의 기록의 상태다. */
+    private List<List<String>> consentStates() {
+        return offers.list(user, conversationId()).stream()
+            .map(card -> card.lastChoice().consents() == null ? List.<String>of() : card.lastChoice().consents().stream().map(row -> row.state().name()).toList())
+            .toList();
     }
 
 
