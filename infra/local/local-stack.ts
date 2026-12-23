@@ -3,7 +3,7 @@
 // 이 파일은 compose 앞뒤의 준비(비밀값, 원본, 묶음, jar)와 사용자 파일 칸 검사만 한다.
 // 띄우는 법과 필요한 칸은 infra/local/README.md 가 갖는다. 운영 값은 쓰지 않는다.
 //
-//   node infra/local/local-stack.ts up [서비스...] [--no-deps]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다
+//   node infra/local/local-stack.ts up [서비스...] [--no-deps] [--take-over]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다. --take-over 는 다른 워크트리가 띄운 슬롯을 이어받는다
 //   node infra/local/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
 //   node infra/local/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
 //   node infra/local/local-stack.ts open [경로] [--file-only] # 첫 관리자 세션으로 이 슬롯의 화면을 연다
@@ -33,6 +33,7 @@ import {
   readFileSync,
   readlinkSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -1215,6 +1216,72 @@ function projectRunning(project: string): boolean {
   return runningProjects().has(project);
 }
 
+/** 슬롯을 띄운 쪽의 표시다. 슬롯 데이터 자리의 run/owner.json 에 둔다. */
+export type SlotOwner = { worktree: string; branch: string; since: string };
+
+const OWNER_FILE = join(PATHS.run, "owner.json");
+
+/** 표시를 읽는다. 없거나 모양이 다르면 undefined 다. */
+export function readSlotOwner(file: string): SlotOwner | undefined {
+  try {
+    const value = JSON.parse(readFileSync(file, "utf-8")) as Partial<SlotOwner>;
+    return typeof value.worktree === "string" &&
+      typeof value.branch === "string" &&
+      typeof value.since === "string"
+      ? (value as SlotOwner)
+      : undefined;
+  } catch (error) {
+    if (
+      (error as NodeJS.ErrnoException).code === "ENOENT" ||
+      error instanceof SyntaxError
+    )
+      return undefined;
+    throw error;
+  }
+}
+
+/**
+ * 다른 워크트리가 쓰는 슬롯이면 멈추는 까닭을 돌려준다. 컨테이너가 돌고, 적힌 워크트리가 지금과 다르고, 그 폴더가 남아 있을 때만이다.
+ * 지운 워크트리의 표시와 내려간 슬롯은 누구나 다시 쓴다.
+ */
+export function slotOwnerProblem(
+  owner: SlotOwner | undefined,
+  current: { worktree: string; running: boolean; slot: string },
+): string | undefined {
+  if (!owner || !current.running || !existsSync(owner.worktree))
+    return undefined;
+  if (realpathSync(owner.worktree) === realpathSync(current.worktree))
+    return undefined;
+  const since = new Date(owner.since).toLocaleString("sv-SE", {
+    timeZone: "Asia/Seoul",
+  });
+  return (
+    `슬롯 ${current.slot} 은 다른 워크트리가 쓰고 있다. 워크트리: ${owner.worktree}, 브랜치: ${owner.branch}, 띄운 시각: ${since} KST. ` +
+    "덮어쓰지 않으려면 전용 슬롯을 쓴다(node infra/local/local-stack.ts --slot <이름> up). " +
+    "그 작업이 끝난 것을 확인했으면 --take-over 를 주어 이어받는다"
+  );
+}
+
+/** 이 슬롯을 지금 워크트리의 것으로 적는다. 다른 워크트리가 쓰는 중이면 `takeOver` 가 아닌 한 멈춘다. */
+function claimSlot(takeOver: boolean): void {
+  const previous = readSlotOwner(OWNER_FILE);
+  const problem = slotOwnerProblem(previous, {
+    worktree: ROOT,
+    running: projectRunning(SLOT.project),
+    slot: SLOT.name,
+  });
+  if (problem && !takeOver) throw new StackError(problem);
+  const owner: SlotOwner = {
+    worktree: ROOT,
+    branch: sh("git", ["rev-parse", "--abbrev-ref", "HEAD"]),
+    // 같은 워크트리가 다시 up 하면 처음 띄운 시각을 남긴다
+    since:
+      previous?.worktree === ROOT ? previous.since : new Date().toISOString(),
+  };
+  mkdirSync(PATHS.run, { recursive: true });
+  writeFileSync(OWNER_FILE, `${JSON.stringify(owner)}\n`);
+}
+
 function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
   const projects = runningProjects();
@@ -1231,9 +1298,13 @@ function checkSlotMemory(): void {
 export function parseUpArgs(args: string[]): {
   services: string[];
   noDeps: boolean;
+  takeOver?: true;
 } {
-  const services = args.filter((arg) => arg !== "--no-deps");
-  const noDeps = services.length !== args.length;
+  const takeOver = args.includes("--take-over") || undefined;
+  const noDeps = args.includes("--no-deps");
+  const services = args.filter(
+    (arg) => arg !== "--no-deps" && arg !== "--take-over",
+  );
   if (noDeps && services.length === 0)
     throw new StackError("--no-deps 를 쓸 때는 띄울 서비스를 지정한다");
   for (const service of services)
@@ -1241,17 +1312,18 @@ export function parseUpArgs(args: string[]): {
       throw new StackError(
         `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
       );
-  return { services, noDeps };
+  return { services, noDeps, ...(takeOver && { takeOver }) };
 }
 
 async function up(args: string[]): Promise<void> {
-  const { services, noDeps } = parseUpArgs(args);
+  const { services, noDeps, takeOver } = parseUpArgs(args);
   const backendName = `${CONTAINER_PREFIX}backend`;
   const backendBefore = containerStartedAt(backendName);
   let hermesStartedBefore = "";
   let logOffsets = new Map<string, number>();
   let pluginSynced: string[] = [];
   const start = () => {
+    claimSlot(takeOver === true);
     const values = prepare(services);
     if (!tryRun("docker", ["network", "inspect", SANDBOX_NETWORK])) {
       sh("docker", [
@@ -1711,6 +1783,7 @@ function tearDownSlot(downArgs: string[]): void {
 function down(): void {
   stopWatch(routePaths());
   tearDownSlot(["down"]);
+  rmSync(OWNER_FILE, { force: true });
   rmSync(sessionStateFile(PATHS.run), { force: true });
   log(
     `슬롯 ${SLOT.name} 을 내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`,
@@ -1805,9 +1878,13 @@ function removeSandboxContainers(): void {
  * Hermes root 의 Codex 로그인(auth.json)과 root 설정, 사용자 브라우저 저장 로그인은 남긴다.
  * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
  */
-async function resetDb(): Promise<void> {
+async function resetDb(args: string[]): Promise<void> {
+  if (args.some((arg) => arg !== "--take-over"))
+    throw new StackError("사용법: reset-db [--take-over]");
   if (!existsSync(COMPOSE_ENV))
     throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+  // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다
+  claimSlot(args.includes("--take-over"));
   stopWatch(routePaths());
   longRun(
     "reset-stop",
@@ -2151,7 +2228,7 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|open [경로] [--file-only]|reset-db|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down|status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -2200,7 +2277,7 @@ async function main(argv: string[]): Promise<number> {
       down();
       return 0;
     case "reset-db":
-      await resetDb();
+      await resetDb(rest);
       return 0;
     case "status":
       return status();
