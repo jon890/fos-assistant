@@ -80,10 +80,12 @@ class HandoffLoginDisplaysTest {
         var provider = new Provider(PROVIDER, "기존 제공자 이름", "기존 단추");
         LoginCardState account = service.decorate(OWNER, CARD, card(provider));
         assertThat(account.provider().site()).isEqualTo(PROVIDER);
-        assertThat(account.provider().siteName()).isEqualTo("제공자 이름");
+        assertThat(account.provider().siteName()).isEqualTo("기존 제공자 이름");
+        assertThat(account.provider().publicSiteName()).isEqualTo("제공자 이름");
 
         LoginCardState returned = service.decorate(OWNER, CARD, card(null));
-        assertThat(returned.siteName()).isEqualTo("원래 이름");
+        assertThat(returned.siteName()).isEqualTo(SITE);
+        assertThat(returned.publicSiteName()).isEqualTo("원래 이름");
         assertThat(returned.faviconDataUri()).isEqualTo("data:image/png;base64,AA==");
     }
 
@@ -95,7 +97,9 @@ class HandoffLoginDisplaysTest {
         when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("확인한 이름", ICON));
         when(current.name(SITE, "other.example.com")).thenReturn(SITE);
         HandoffLoginDisplays service = service();
-        assertThat(service.decorate(OWNER, CARD, card(null)).siteName()).isEqualTo("확인한 이름");
+        LoginCardState confirmed = service.decorate(OWNER, CARD, card(null));
+        assertThat(confirmed.siteName()).isEqualTo(SITE);
+        assertThat(confirmed.publicSiteName()).isEqualTo("확인한 이름");
 
         when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn("other.example.com");
         var other = service.decorate(OWNER, CARD, card(null));
@@ -117,19 +121,22 @@ class HandoffLoginDisplaysTest {
 
         HandoffLoginDisplays first = service();
         LoginCardState opened = first.decorate(OWNER, CARD, card(null));
-        assertThat(opened.siteName()).isEqualTo("공개 이름");
+        assertThat(opened.siteName()).isEqualTo(SITE);
+        assertThat(opened.publicSiteName()).isEqualTo("공개 이름");
         assertThat(opened.faviconDataUri()).isEqualTo(ICON);
         verify(tabs, never()).url(any(), any(), any());
 
         when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(HOST);
         LoginCardState submitted = first.decorate(OWNER, CARD, card(null));
-        assertThat(submitted.siteName()).isEqualTo("공개 이름");
+        assertThat(submitted.siteName()).isEqualTo(SITE);
+        assertThat(submitted.publicSiteName()).isEqualTo("공개 이름");
         assertThat(submitted.faviconDataUri()).isEqualTo(ICON);
 
         when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(null);
         when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("늦은 이름", "data:image/png;base64,BB=="));
         LoginCardState restarted = service().decorate(OWNER, CARD, card(null));
-        assertThat(restarted.siteName()).isEqualTo("공개 이름");
+        assertThat(restarted.siteName()).isEqualTo(SITE);
+        assertThat(restarted.publicSiteName()).isEqualTo("공개 이름");
         assertThat(restarted.faviconDataUri()).isEqualTo(ICON);
     }
 
@@ -144,7 +151,8 @@ class HandoffLoginDisplaysTest {
 
         LoginCardState shown = service().decorate(OWNER, CARD, card(null));
 
-        assertThat(shown.siteName()).isEqualTo("탭 이름");
+        assertThat(shown.siteName()).isEqualTo(SITE);
+        assertThat(shown.publicSiteName()).isEqualTo("탭 이름");
         assertThat(shown.faviconDataUri()).isEqualTo(ICON);
     }
 
@@ -158,7 +166,8 @@ class HandoffLoginDisplaysTest {
 
         LoginCardState shown = service().decorate(OWNER, CARD, card(null, LoginStep.JUDGING));
 
-        assertThat(shown.siteName()).isEqualTo("이름표");
+        assertThat(shown.siteName()).isEqualTo(SITE);
+        assertThat(shown.publicSiteName()).isEqualTo("이름표");
         assertThat(shown.faviconDataUri()).isNull();
         assertThat(stored.get()).isNull();
         verify(rows, never()).rememberLoginSiteDisplay(any(), any(), any(), any(), any(), any());
@@ -173,7 +182,8 @@ class HandoffLoginDisplaysTest {
 
         LoginCardState shown = service().decorate(OWNER, CARD, card(null, LoginStep.JUDGING));
 
-        assertThat(shown.siteName()).isEqualTo("공개 이름");
+        assertThat(shown.siteName()).isEqualTo(SITE);
+        assertThat(shown.publicSiteName()).isEqualTo("공개 이름");
         assertThat(shown.faviconDataUri()).isEqualTo(ICON);
         assertThat(stored.get()).contains("공개 이름");
     }

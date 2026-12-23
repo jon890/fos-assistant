@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.login.domain.PublicSiteDisplay;
 import com.bifos.assistant.browser.login.domain.SiteDisplayCandidate;
 import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.shared.net.PublicUrlReader;
@@ -116,6 +117,27 @@ class PublicLoginSiteDisplayTest {
         assertThat(png.getWidth()).isEqualTo(64);
         assertThat(png.getHeight()).isEqualTo(64);
         assertThat(requested).containsExactly(ROOT + "/", ROOT + "/broken.ico", ROOT + "/public.png");
+    }
+
+
+    @Test
+    @DisplayName("이름표의 이름을 그 도메인이 아닌 사이트가 쓰면 버리고, 그 도메인과 이름표에 없는 이름은 남긴다")
+    void dropsLabelUsedByAnotherSite() {
+        assertThat(confirm("example.com", "id.example.com", "네이버").name()).isNull();
+        assertThat(confirm("example.com", "id.example.com", "카카오").name()).isNull();
+        assertThat(confirm("example.com", "id.example.com", "Google").name()).isNull();
+        assertThat(confirm("naver.com", "nid.naver.com", "네이버").name()).isEqualTo("네이버");
+        assertThat(confirm("wanted.co.kr", "id.wanted.co.kr", "원티드").name()).isEqualTo("원티드");
+        assertThat(confirm("google.com", "accounts.google.com", "Google").name()).isEqualTo("Google");
+        assertThat(confirm("example.com", "id.example.com", "Example").name()).isEqualTo("Example");
+    }
+
+
+    private PublicSiteDisplay confirm(String site, String host, String name) {
+        String root = "https://" + host + "/";
+        responses.put(root, new PinnedResponse(200, Map.of("content-type", "text/html"),
+            new ByteArrayInputStream(("<head><meta property='og:site_name' content='" + name + "'></head>").getBytes(StandardCharsets.UTF_8))));
+        return displays.confirm(site, host, new SiteDisplayCandidate(name, List.of()), new SocketCancellation());
     }
 
 

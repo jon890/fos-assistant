@@ -199,7 +199,8 @@ public class PublicLoginSiteDisplay {
     private static String matchingName(String publicName, String candidate, String site) {
         String name = cleanName(publicName);
         if (name == null || !Objects.equals(name, cleanName(candidate)) || name.contains("://")
-            || name.chars().anyMatch(character -> MARKUP_DELIMITERS.indexOf(character) >= 0) || includesDifferentHost(name, site)) {
+            || name.chars().anyMatch(character -> MARKUP_DELIMITERS.indexOf(character) >= 0) || includesDifferentHost(name, site)
+            || impersonatesLabel(name, site)) {
             return null;
         }
         int end = name.offsetByCodePoints(0, Math.min(name.codePointCount(0, name.length()), MAX_NAME));
@@ -228,6 +229,12 @@ public class PublicLoginSiteDisplay {
                 Character.CONTROL, Character.UNASSIGNED, Character.SURROGATE, Character.PRIVATE_USE -> false;
             default -> true;
         };
+    }
+
+
+    /** 이름표의 이름을 그 이름의 등록 도메인이나 서비스 도메인이 아닌 곳이 쓰면 버린다. */
+    private static boolean impersonatesLabel(String name, String site) {
+        return LoginSites.siteOfName(name).filter(owner -> !LoginSites.serviceDomains(owner).contains(site)).isPresent();
     }
 
 

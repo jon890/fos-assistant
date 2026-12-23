@@ -4324,6 +4324,10 @@ components:
           description: 카드 색과 글자 아이콘을 찾을 이름표의 등록 도메인이다. 이름표가 없으면 site와 같다. 입력과 저장에 쓰지 않는다
         siteName:
           type: string
+          description: 지금 웹이 그리는 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다.
+        publicSiteName:
+          type: string
+          description: 공개로 확인한 사이트 이름이다. 이름표나 등록 도메인과 같거나, 확인하지 못했거나, 다른 사이트의 이름표를 흉내 냈으면 필드를 생략한다. 지금 웹은 그리지 않는다.
         faviconDataUri:
           type: string
           description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
@@ -4496,6 +4500,10 @@ components:
           type: string
         siteName:
           type: string
+          description: 지금 웹이 그리는 제공자 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다.
+        publicSiteName:
+          type: string
+          description: 공개로 확인한 제공자 이름이다. 이름표나 등록 도메인과 같거나, 확인하지 못했거나, 다른 사이트의 이름표를 흉내 냈으면 필드를 생략한다. 지금 웹은 그리지 않는다.
         faviconDataUri:
           type: string
           description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.

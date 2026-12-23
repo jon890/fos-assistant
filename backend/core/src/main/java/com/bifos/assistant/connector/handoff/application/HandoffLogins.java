@@ -233,14 +233,20 @@ public class HandoffLogins implements LoginCardSignals {
     @Override
     public void reopened(UUID handoffId, Long userId, LoginCardState state) {
         LoginCardState shown = displays.decorate(userId, handoffId, state);
-        String providerName = shown.provider() == null ? null : shown.provider().siteName();
-        String siteName = providerName == null ? shown.siteName() : providerName;
+        String providerName = shown.provider() == null ? null : noticeName(shown.provider().publicSiteName(), shown.provider().siteName());
+        String siteName = providerName == null ? noticeName(shown.publicSiteName(), shown.siteName()) : providerName;
         transactions.executeWithoutResult(status -> actions.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null)
             .ifPresent(found -> {
                 openings.renotify(found, HandoffNotice.of(siteName == null || siteName.isBlank() ? ControlPlaneActions.TITLE : siteName));
                 noticeLine(shown.step(), siteName, shown.siteMessage()).ifPresent(text -> notices.post(found.conversationId(), text));
             }));
+    }
+
+
+    /** 알림에 쓸 이름이다. 확인한 공개 이름이 있으면 그 이름이고, 없으면 지금 웹이 그리는 이름표나 등록 도메인이다. */
+    private static String noticeName(String published, String label) {
+        return published == null || published.isBlank() ? label : published;
     }
 
 
