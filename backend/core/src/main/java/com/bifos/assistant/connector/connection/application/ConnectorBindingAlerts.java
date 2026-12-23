@@ -104,7 +104,7 @@ public class ConnectorBindingAlerts {
     }
 
 
-    /** 저장소 조회와 같은 조건이다. 잠근 뒤 다시 본다. */
+    /** 저장소 조회와 같은 조건을 잠근 뒤 다시 본다. 없앤 플러그인인지는 도는 동안 바뀌지 않아 조회에서만 본다. */
     private static boolean due(ConnectorBinding binding, Instant before) {
         if (binding.status() != BindingStatus.PENDING || binding.adminNotifiedAt() != null) {
             return false;

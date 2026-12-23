@@ -33,7 +33,7 @@ class SpecialistAgentControllerTest {
     private static final String DEMO = "demo-notes";
     private static final String BODY = "{\"name\":\"메모 담당\",\"description\":\"메모를 맡는다\",\"icon\":null,\"color\":\"TEAL\",\"detach\":%s}";
     private static final AgentConnectionView CONNECTION = new AgentConnectionView(DEMO, "메모", ConnectionStatus.READY, true,
-        BindingStatus.PENDING, true, false, 3, List.of("memo-skill"), List.of(new SkippedSkill("memo-shell", List.of("terminal_off"))));
+        BindingStatus.PENDING, true, false, false, 3, List.of("memo-skill"), List.of(new SkippedSkill("memo-shell", List.of("terminal_off"))));
 
     private final SpecialistAgentCreator creator = mock(SpecialistAgentCreator.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
