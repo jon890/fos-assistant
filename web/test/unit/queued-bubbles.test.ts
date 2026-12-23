@@ -22,6 +22,7 @@ import {
   sentBubbles,
   visibleQueued,
   type QueuedItem,
+  isCardOnly,
 } from "../../src/components/chat/queued-bubbles.ts";
 
 function turn(
@@ -31,6 +32,27 @@ function turn(
 ): Turn {
   return { id, role, content: `${role}-${id}`, senderName: null, ...extra };
 }
+
+test("카드 단추가 만든 조각만 있는 행은 그리지 않고, 사람이 쓴 조각이 섞인 행은 남긴다", () => {
+  const part = (length: number, card?: boolean) => ({
+    pendingId: 0,
+    length,
+    sentAt: "2026-12-03T01:00:00Z",
+    ...(card ? { card } : {}),
+  });
+  const row = turn(1, "USER", { content: "로그인", parts: [part(3, true)] });
+  assert.equal(isCardOnly(row), true);
+  const mixed = turn(2, "USER", {
+    content: "창가로\n\n2명",
+    parts: [part(3, true), part(2)],
+  });
+  assert.equal(isCardOnly(mixed), false);
+  assert.deepEqual(
+    sentBubbles(mixed).map((bubble) => Boolean(bubble.card)),
+    [true, false],
+  );
+  assert.equal(isCardOnly(turn(3, "USER")), false);
+});
 
 function pendingMessage(id: number, text = `글${id}`): PendingMessage {
   return { id, text, createdAt: `2026-12-03T00:00:0${id % 10}Z` };

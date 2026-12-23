@@ -10,6 +10,7 @@ import {
   scheduledStartOf,
 } from "../../lib/room.ts";
 import type { Turn } from "./message-types";
+import { isCardOnly } from "./queued-bubbles.ts";
 import { splitByRanges, type PageRange } from "../../lib/message-pages.ts";
 
 /** 아직 저장되지 않고 흐르는 답 줄이다. 저장되기 전의 줄은 임시 문자열 id 를 갖는다 */
@@ -110,17 +111,27 @@ export function visibleTurns(
 /**
  * 이어 간 답(`continuesMessageId`)을 앞 답에 붙일지 정한다. 알림 줄을 건너뛴 바로 앞 줄이 그 앞 답일 때만 붙인다.
  * 사이에 질문이나 다른 답이 끼었거나 앞 답이 다른 판이면 보통 답으로 그린다.
+ *
+ * <p>그리지 않는 카드 이어 가기 글은 질문으로 보지 않는다. 그 뒤의 답은 앞 답에 붙여, 말풍선 없이 답만 둘 따로 서지 않게 한다.
  */
 function markContinued(lines: VisibleTurn[]): VisibleTurn[] {
   let previous: VisibleTurn | undefined;
+  let afterCard = false;
   return lines.map((line) => {
     const before = previous;
-    if (line.turn.role !== "SYSTEM") previous = line;
+    if (isCardOnly(line.turn)) {
+      afterCard = true;
+      return line;
+    }
+    const bridged = afterCard;
+    if (line.turn.role !== "SYSTEM") {
+      previous = line;
+      afterCard = false;
+    }
     const target = line.turn.continuesMessageId;
     return line.turn.role === "ASSISTANT" &&
-      typeof target === "number" &&
       before?.turn.role === "ASSISTANT" &&
-      before.turn.id === target
+      (bridged || (typeof target === "number" && before.turn.id === target))
       ? { ...line, continued: true }
       : line;
   });

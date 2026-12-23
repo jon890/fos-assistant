@@ -115,7 +115,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   await screen.getByRole("button", { name: "다 했어요" }).click();
 
   await expect(page.getByTestId("login-card")).toHaveCount(0);
-  await expect(page.getByTestId("user-message").last()).toContainText(
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     "로그인을 마쳤어요",
   );
   expect(closes).toEqual([{ outcome: "DONE" }]);

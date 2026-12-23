@@ -39,6 +39,35 @@ test("로그인을 마친 뒤 이어 간 답은 앞 답 바로 아래에 이어�
   );
 });
 
+test("그리지 않는 카드 이어 가기 글 뒤의 답은 앞 답에 이어짐으로 놓이고, 사람이 쓴 질문 뒤의 답은 그렇지 않다", () => {
+  const card = turn(3, "USER", "[네이버] 로그인을 마쳤어요.", {
+    parts: [
+      {
+        pendingId: 0,
+        length: "[네이버] 로그인을 마쳤어요.".length,
+        sentAt: "2026-12-03T01:00:00Z",
+        card: true,
+      },
+    ],
+  });
+  const head = [
+    turn(1, "USER", "주문 목록 정리해 줘"),
+    turn(2, "ASSISTANT", "로그인이 필요해요"),
+  ];
+  assert.deepEqual(
+    continuedIds([...head, card, turn(4, "ASSISTANT", "주문 세 건이에요")]),
+    [4],
+  );
+  assert.deepEqual(
+    continuedIds([
+      ...head,
+      turn(3, "USER", "로그인을 마쳤어요."),
+      turn(4, "ASSISTANT", "주문 세 건이에요"),
+    ]),
+    [],
+  );
+});
+
 test("두 답 사이에 알림 줄이 끼어도 이어짐으로 놓인다", () => {
   const notice = {
     kind: "HANDOFF",

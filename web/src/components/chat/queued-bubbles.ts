@@ -177,6 +177,8 @@ export type SentBubble = {
   replyMessageId?: number | null;
   /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다(mid-turn-message 설계 「다음 차례의 질문 행 조각」) */
   line?: SentPartLine | null;
+  /** 카드 단추가 만든 이어 가기 글이라 그리지 않는다 */
+  card?: boolean;
 };
 
 /** 질문 행 조각의 판단 한 줄 값이다. 계약 `SentPart.line` 과 같다 */
@@ -220,10 +222,20 @@ export function sentBubbles(turn: Turn): SentBubble[] {
         ? { replyMessageId: part.replyMessageId }
         : {}),
       ...(part.line != null ? { line: part.line } : {}),
+      ...(part.card ? { card: true } : {}),
     });
     offset += part.length;
   }
   return offset === turn.content.length ? bubbles : whole;
+}
+
+/**
+ * 카드 단추가 만든 이어 가기 글만 담긴 사용자 행이다. 사람이 쓴 말이 아니라 그리지 않는다. 글이 아니라 서버에 남긴 조각의 표시로 알아본다.
+ */
+export function isCardOnly(turn: Turn): boolean {
+  return (
+    turn.role === "USER" && sentBubbles(turn).every((bubble) => bubble.card)
+  );
 }
 
 /** 한 번의 확인 읽기가 넘길 수 있는 페이지 수다. 다시 붙기 전에 쌓인 줄이 이보다 많을 일은 없다 */
