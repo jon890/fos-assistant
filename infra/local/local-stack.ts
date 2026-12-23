@@ -512,34 +512,95 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
-/** 가짜 금융 워크벤치의 플러그인 id 다. 실제 플러그인과 같은 id 와 도구 선언을 써야 모델이 같은 도구 이름을 본다. */
-const FAKE_WORKBENCH = "valuation-ontology";
-const FAKE_WORKBENCH_DIR = "fake-workbench-";
+const FAKE_PLUGINS_DIR = "fake-plugins-";
+/** 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 읽기 도구다. 계좌와 주문 도구는 없다. */
+const FAKE_QUOTE_TOOLS = [
+  "get_quotes",
+  "get_candles",
+  "get_sector_rankings",
+  "get_sector",
+  "get_sector_stocks",
+];
 
 /**
- * 로컬에서만 쓰는 가짜 금융 워크벤치(infra/local/fake-workbench)를 데이터 자리에 두고 폴더 이름을 돌려준다.
- * 도구 선언은 검사용 사본의 것을 쓰되 로컬 서버가 받지 않는 헤더만 뺀다. 내용이 바뀌면 폴더 이름이 바뀌어 compose 가 Hermes 를 다시 만든다.
+ * 가짜 플러그인마다의 선언이다. 도구의 이름과 설명을 실제 선언에서 가져와 모델이 실제 연결에서와 같은 도구를 보게 한다.
+ * 워크벤치는 실제와 같은 id 를 쓴다. 시세는 실제 토스증권 연결을 가리지 않게 id 를 따로 둔다.
  */
-function installFakeWorkbench(): string {
-  const staging = mkdtempSync(join(tmpdir(), "fos-local-workbench-"));
-  try {
-    cpSync(join(LOCAL_DIR, "fake-workbench"), staging, { recursive: true });
-    const { headers: _headers, ...declared } = JSON.parse(
-      readFileSync(
-        join(ROOT, "hermes/tests/fixtures/valuation-ontology/assistant.json"),
-        "utf-8",
+export function fakePluginDeclarations(): Record<
+  string,
+  Record<string, unknown>
+> {
+  const declaration = (path: string) =>
+    JSON.parse(readFileSync(join(ROOT, path), "utf-8")) as Record<
+      string,
+      unknown
+    >;
+  // 헤더는 원격 서버에 보내는 것이라 로컬 서버의 선언에 두지 않는다
+  const { headers: _headers, ...workbench } = declaration(
+    "hermes/tests/fixtures/valuation-ontology/assistant.json",
+  );
+  const tools = declaration("connectors/tossinvest/assistant.json")
+    .tools as Record<string, unknown>;
+  return {
+    "valuation-ontology": {
+      ...workbench,
+      title: "금융 워크벤치(로컬 가짜)",
+    },
+    "fake-quotes": {
+      schema: 2,
+      id: "fake-quotes",
+      title: "증권 시세(로컬 가짜)",
+      description: "종목과 섹터의 시세를 읽습니다. 계좌와 주문은 다루지 않습니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "FAKE_QUOTES_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "get_sector_rankings" },
+      default_tool_policy: "deny",
+      tools: Object.fromEntries(
+        FAKE_QUOTE_TOOLS.map((name) => [name, tools[name]]),
       ),
-    ) as Record<string, unknown>;
-    writeFileSync(
-      join(staging, "assistant.json"),
-      JSON.stringify({ ...declared, title: "금융 워크벤치(로컬 가짜)" }),
-    );
-    const name = FAKE_WORKBENCH_DIR + treeHash(staging);
+      errors: {
+        INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
+        UNAVAILABLE: { category: "unavailable", recovery: "retry_later" },
+      },
+    },
+  };
+}
+
+/**
+ * 로컬에서만 쓰는 가짜 플러그인(infra/local/fake-plugins)을 데이터 자리에 두고 플러그인마다의 자리를 돌려준다.
+ * 내용이 바뀌면 폴더 이름이 바뀌어 compose 가 Hermes 를 다시 만든다.
+ */
+function installFakePlugins(): Record<string, { root: string }> {
+  const staging = mkdtempSync(join(tmpdir(), "fos-local-plugins-"));
+  try {
+    cpSync(join(LOCAL_DIR, "fake-plugins"), staging, { recursive: true });
+    const declarations = fakePluginDeclarations();
+    for (const [id, declared] of Object.entries(declarations))
+      writeFileSync(
+        join(staging, id, "assistant.json"),
+        JSON.stringify(declared),
+      );
+    const name = FAKE_PLUGINS_DIR + treeHash(staging);
     for (const entry of readdirSync(PATHS.connectors))
-      if (entry.startsWith(FAKE_WORKBENCH_DIR) && entry !== name)
+      if (entry.startsWith(FAKE_PLUGINS_DIR) && entry !== name)
         rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
     cpSync(staging, join(PATHS.connectors, name), { recursive: true });
-    return name;
+    return Object.fromEntries(
+      Object.keys(declarations).map((id) => [
+        id,
+        { root: `/data/connectors/${name}/${id}` },
+      ]),
+    );
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
@@ -569,11 +630,8 @@ function installConnectors(image: string): Record<string, { root: string }> {
     removeSandboxContainers();
     writeFileSync(marker, image);
   }
-  const roots: Record<string, { root: string }> = {
-    [FAKE_WORKBENCH]: { root: `/data/connectors/${installFakeWorkbench()}` },
-  };
+  const roots = installFakePlugins();
   for (const name of readdirSync(PATHS.connectors)) {
-    if (name.startsWith(FAKE_WORKBENCH_DIR)) continue;
     const declaration = join(PATHS.connectors, name, "assistant.json");
     if (!existsSync(declaration)) continue;
     const parsed = JSON.parse(readFileSync(declaration, "utf-8")) as {

@@ -2,7 +2,7 @@
 // 제안은 저장하지 않는다. 문항끼리 서로의 제안을 보지 않게 내 제안 목록은 늘 비어 있다.
 // 도구의 정책과 설명은 assistant.json(hermes/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
 import { readFileSync } from "node:fs";
-import { createInterface } from "node:readline";
+import { serve } from "../stdio.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
@@ -139,54 +139,4 @@ const TOOLS = {
   },
 };
 
-function answer({ method, params }) {
-  if (method === "initialize")
-    return {
-      protocolVersion: params.protocolVersion,
-      capabilities: { tools: {} },
-      serverInfo: { name: "valuation-ontology", version: "0.0.0-local" },
-    };
-  if (method === "tools/list")
-    return {
-      tools: Object.keys(TOOLS).map((name) => ({
-        name,
-        description: declared[name].description,
-        inputSchema: { type: "object", properties: {}, ...INPUTS[name] },
-        annotations: { readOnlyHint: name !== "submit_proposals" },
-      })),
-    };
-  if (method === "tools/call") {
-    let result;
-    let isError = false;
-    try {
-      const tool = Object.hasOwn(TOOLS, params.name) && TOOLS[params.name];
-      if (!tool) throw { code: "NOT_FOUND", message: "없는 도구입니다." };
-      result = tool(params.arguments ?? {});
-    } catch (error) {
-      isError = true;
-      result = {
-        code: error.code ?? "INTERNAL_ERROR",
-        message: error.message ?? "실패했습니다.",
-        details: {},
-      };
-    }
-    return { content: [{ type: "text", text: JSON.stringify(result) }], isError };
-  }
-  return method === "ping" ? {} : null;
-}
-
-for await (const line of createInterface({ input: process.stdin })) {
-  if (!line.trim()) continue;
-  const request = JSON.parse(line);
-  if (request.id === undefined) continue;
-  const result = answer(request);
-  process.stdout.write(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      id: request.id,
-      ...(result
-        ? { result }
-        : { error: { code: -32601, message: "없는 메서드" } }),
-    }) + "\n",
-  );
-}
+serve("valuation-ontology", TOOLS, INPUTS, declared);

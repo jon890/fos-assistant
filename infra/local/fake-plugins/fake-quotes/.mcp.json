@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "fake-quotes": {
+      "command": "bun",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server.js"
+      ],
+      "env": {
+        "FAKE_QUOTES_KEY": "${FAKE_QUOTES_KEY}"
+      }
+    }
+  }
+}
