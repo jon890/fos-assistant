@@ -100,7 +100,7 @@ Hermes 는 전용 Unix 소켓으로 [Docker 중계](sandbox-proxy.ts)를 부른�
 
 ## 슬롯
 
-스택 한 벌이 슬롯 하나다. 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯을 다루고, 없으면 기본 슬롯이다. worker 마다 슬롯을 따로 띄우면 Control Plane jar 를 바꾸는 작업이 스택 하나를 줄 서서 쓰지 않는다.
+스택 한 벌이 슬롯 하나다. 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯을 다룬다. worker 마다 슬롯을 따로 띄우면 Control Plane jar 를 바꾸는 작업이 스택 하나를 줄 서서 쓰지 않는다.
 
 ```bash
 node infra/local/local-stack.ts --slot a up
@@ -108,6 +108,18 @@ node scripts/dev/local-regress.ts --slot a --scenario chat-today-date --repeat 3
 node infra/local/local-stack.ts --slot a down
 node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MySQL 볼륨, 데이터 자리, 번호를 지운다
 ```
+
+이름을 주지 않았을 때는 명령을 부른 파일이 어느 체크아웃에 있는지로 정한다.
+
+| 파일이 있는 체크아웃 | 이름이 없을 때 | 기본 슬롯을 쓰는 법 |
+| --- | --- | --- |
+| 메인 체크아웃 | 기본 슬롯을 쓴다 | 이름 없이 부르거나 `--slot default` |
+| git 의 연결된 워크트리 | 요청을 보내기 전에 멈추고 고르는 방법을 알린다 | `--slot default` |
+
+- 환경 변수 `FOS_LOCAL_SLOT` 으로도 같은 이름을 준다. `--slot` 이 먼저다. 이름 자리가 비어 있으면(`--slot ""`) 어느 체크아웃에서나 멈춘다.
+- [`api.ts`](api.ts) 나 [`config.ts`](config.ts) 를 import 하는 스크립트도 같다. `node <스크립트> --slot a` 처럼 부르면 그 슬롯의 주소와 토큰을 쓴다. 전용 슬롯을 검증하던 스크립트가 이름을 빠뜨려 사용자가 쓰는 기본 슬롯에 예약을 만든 뒤로 이렇게 한다.
+- 이 문서에서 `--slot` 이 없는 명령은 메인 체크아웃에서 부르는 꼴이다. 워크트리에서는 `--slot` 을 붙인다.
+- `config.ts` 를 불러오는 테스트는 [`test-slot.ts`](test-slot.ts) 를 맨 앞에 import 한다. 빠뜨리면 워크트리에서 테스트가 멈춘다.
 
 | 칸 | 기본 슬롯 | 다른 슬롯(번호 n) |
 | --- | --- | --- |

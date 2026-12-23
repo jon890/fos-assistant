@@ -7,6 +7,7 @@ import {
   readlinkSync,
   readFileSync,
   readdirSync,
+  renameSync,
   mkdirSync,
   symlinkSync,
   mkdtempSync,
@@ -17,6 +18,7 @@ import { join } from "node:path";
 import { createServer } from "node:net";
 import test from "node:test";
 
+import "../../infra/local/test-slot.ts";
 import {
   addEval,
   latestCells,
@@ -64,6 +66,7 @@ import {
   envText,
   linkSharedCodexAuth,
   ensureMcpReady,
+  logMark,
   fosMcpState,
   syncPolicyPluginProfiles,
   removeStaleGatewaySocket,
@@ -578,12 +581,12 @@ test("밤 실행 예약은 저장소 자리에서 --nightly 로 돌고 도구를
 });
 
 test("기본 슬롯은 슬롯이 생기기 전 이름과 포트 그대로이고, 다른 슬롯은 번호로 포트와 망을 겹치지 않게 받는다", () => {
-  const base = resolveSlot(undefined);
+  const base = resolveSlot("default");
   assert.equal(base.project, "fos-local");
   assert.equal(base.containerPrefix, "fos-local-");
   assert.equal(base.mysqlVolume, "fos-local-mysql");
   assert.equal(base.backendAddress, "10.247.73.10");
-  assert.equal(resolveSlot("default").index, 0);
+  assert.equal(base.index, 0);
   const ports = new Set([base.webPort, base.backendPort]);
   const subnets = new Set([base.subnet]);
   for (let index = 1; index <= MAX_SLOTS; index++) {
@@ -1068,8 +1071,7 @@ test("up 끝의 MCP 확인은 쉬는 profile 이 있으면 Hermes 를 한 번만
     writeFileSync(file, "이전 기록\n");
     return file;
   };
-  const offsetsOf = (file: string) =>
-    new Map([[file, readFileSync(file).length]]);
+  const offsetsOf = (file: string) => new Map([[file, logMark(file)]]);
   const fast = { sleep: async () => {} };
 
   // 쉬다가 다시 띄운 뒤 붙으면 통과하고 재시작은 한 번이다
@@ -1120,6 +1122,20 @@ test("up 끝의 MCP 확인은 쉬는 profile 이 있으면 Hermes 를 한 번만
     }),
     /ua-1 의 Control Plane MCP 연결 기록이 5분 안에 보이지 않았다/,
   );
+
+  // up 도중 profile 을 지우고 다시 만들었으면 새 로그가 앞 로그보다 짧든 길든 처음부터 읽는다
+  for (const rest of ["", "x".repeat(registered.length * 5)]) {
+    file = profile();
+    appendFileSync(file, "x".repeat(registered.length * 3));
+    offsets = offsetsOf(file);
+    renameSync(file, `${file}.old`);
+    writeFileSync(file, registered + rest);
+    await ensureMcpReady(offsets, true, {
+      ...fast,
+      currentOffsets: () => offsetsOf(file),
+      restart: () => assert.fail("새 로그에 기록이 있으면 다시 띄우지 않는다"),
+    });
+  }
 
   // Control Plane 만 다시 만든 up 은 쉬는 기록이 없으면 붙은 것으로 보고 바로 끝난다
   file = profile();

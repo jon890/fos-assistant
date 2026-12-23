@@ -15,7 +15,7 @@
 //   node infra/local/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
 //   node infra/local/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
 //
-// 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 기본 슬롯이다. 슬롯은 README 의 "슬롯" 이 갖는다.
+// 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 메인 체크아웃에서는 기본 슬롯이고, 연결된 워크트리에서는 멈춘다. 슬롯은 README 의 "슬롯" 이 갖는다.
 // 비밀값은 출력하지 않는다. 사용자 파일은 칸이 있는지만 보고, 만든 비밀값은 데이터 자리의 mode 600 파일에 둔다.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -83,6 +83,7 @@ import {
 import { readQualityBundles } from "./quality-bundles.ts";
 import {
   type GradleInvocation,
+  type JavaSearch,
   gradleInvocation,
   JavaNotFoundError,
 } from "../../scripts/lib/gradle-java.ts";
@@ -97,7 +98,6 @@ import {
   catalogMismatch,
   composeEnvText,
   dockerfileHasSdk,
-  fileLength,
   fillSecrets,
   hermesEnvText,
   langfuseEnabled,
@@ -439,9 +439,9 @@ function treeHash(dir: string): string {
 }
 
 /** 저장소의 Java 로 bootJar 를 만드는 호출이다. 그 Java 가 없으면 Gradle 을 부르지 않고 안내하며 멈춘다. */
-function backendJarGradle(): GradleInvocation {
+export function backendJarGradle(search?: JavaSearch): GradleInvocation {
   try {
-    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"]);
+    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"], search);
   } catch (error) {
     if (!(error instanceof JavaNotFoundError)) throw error;
     throw new StackError(error.message);
@@ -1126,6 +1126,29 @@ export function fosMcpState(log: string): "connected" | "down" | "unknown" {
 /** up 끝에 Control Plane MCP 가 붙기를 기다리는 단계마다의 상한이다. Hermes 를 한 번 다시 띄우면 그때부터 다시 재므로 최대 약 10분이다. */
 const MCP_READY_MS = 5 * 60_000;
 
+/** 로그를 어디까지 봤는지다. 같은 경로에 새로 만든 파일을 알아보려고 길이와 함께 파일의 식별자를 둔다. */
+export interface LogMark {
+  length: number;
+  id: string;
+}
+
+export function logMark(file: string): LogMark {
+  const stat = statSync(file, { throwIfNoEntry: false });
+  return stat === undefined
+    ? { length: 0, id: "" }
+    : { length: stat.size, id: `${stat.ino}:${stat.birthtimeMs}` };
+}
+
+/** 표시한 뒤 덧붙은 부분이다. Control Plane 이 profile 을 지우고 다시 만들어 파일이 바뀌었으면 처음부터 읽는다. */
+function readSince(file: string, mark: LogMark): string {
+  if (!existsSync(file)) return "";
+  const now = logMark(file);
+  const same = now.id === mark.id && now.length >= mark.length;
+  return readFileSync(file)
+    .subarray(same ? mark.length : 0)
+    .toString("utf-8");
+}
+
 function restartHermes(): void {
   longRun("restart-hermes", "docker", composeArgs(["restart", "hermes"]));
   longRun(
@@ -1144,11 +1167,11 @@ function restartHermes(): void {
  * Hermes 를 다시 띄우지 않은 up(Control Plane 만 다시 만듦)은 연결이 끊기지 않았으면 기록이 없을 수 있어 unknown 을 붙은 것으로 본다.
  */
 export async function ensureMcpReady(
-  offsets: Map<string, number>,
+  offsets: Map<string, LogMark>,
   hermesStarted: boolean,
   deps: {
     restart: () => void;
-    currentOffsets: () => Map<string, number>;
+    currentOffsets: () => Map<string, LogMark>;
     sleep?: (ms: number) => Promise<void>;
     now?: () => number;
     limitMs?: number;
@@ -1164,10 +1187,8 @@ export async function ensureMcpReady(
   let deadline = now() + limitMs;
   const profileOf = (file: string) => file.split("/").at(-3) ?? file;
   for (;;) {
-    const states = [...since].map(([file, offset]) => {
-      const added = existsSync(file)
-        ? readFileSync(file).subarray(offset).toString("utf-8")
-        : "";
+    const states = [...since].map(([file, mark]) => {
+      const added = readSince(file, mark);
       return { file, state: fosMcpState(added) };
     });
     const down = states.filter((s) => s.state === "down").map((s) => s.file);
@@ -1548,7 +1569,7 @@ function routePaths(): RoutePaths {
   return {
     auth: ownFile ? own : join(CODEX_AUTH_ROOT, "auth.json"),
     hermesHome: PATHS.hermesHome,
-    sourceHome: dataPaths(resolveSlot(undefined).dataRoot).hermesHome,
+    sourceHome: dataPaths(resolveSlot("default").dataRoot).hermesHome,
     run: PATHS.run,
     rest: REST_FILE,
   };
@@ -2241,14 +2262,14 @@ function containerStartedAt(name: string): string {
 }
 
 /** 에이전트 profile 마다 agent.log 의 지금 길이다. 다시 띄운 뒤 덧붙은 부분만 읽는다. */
-function agentLogOffsets(): Map<string, number> {
-  const offsets = new Map<string, number>();
+function agentLogOffsets(): Map<string, LogMark> {
+  const offsets = new Map<string, LogMark>();
   const profilesDir = join(PATHS.hermesHome, "profiles");
   if (!existsSync(profilesDir)) return offsets;
   for (const name of readdirSync(profilesDir)) {
     if (!existsSync(join(profilesDir, name, "plugins/fos-ctx"))) continue;
     const file = join(profilesDir, name, "logs/agent.log");
-    offsets.set(file, fileLength(file));
+    offsets.set(file, logMark(file));
   }
   return offsets;
 }
@@ -2258,7 +2279,7 @@ async function langfuse(args: string[]): Promise<number> {
   // Langfuse compose 는 기본 슬롯의 망과 이름, 포트에 붙는다. 다른 슬롯에서 켜면 기본 슬롯의 Langfuse 와 겹친다
   if (SLOT.index !== 0)
     throw new StackError(
-      "Langfuse 는 기본 슬롯만 쓴다. --slot 없이 langfuse 를 부른다",
+      "Langfuse 는 기본 슬롯만 쓴다. --slot default 로 langfuse 를 부른다",
     );
   const takeOver = args.includes("--take-over");
   const [action] = args.filter((arg) => arg !== "--take-over");
@@ -2300,7 +2321,7 @@ async function langfuse(args: string[]): Promise<number> {
 }
 
 const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
-슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
+슬롯: ${SLOT.name} (없으면 기본 슬롯. 연결된 워크트리에서는 꼭 적고, 기본 슬롯은 default 다. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
 데이터 자리: ${DATA_ROOT} (FOS_LOCAL_STACK_HOME 으로 바꾼다)`;

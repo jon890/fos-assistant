@@ -15,7 +15,7 @@ import types
 import unittest
 from unittest import mock
 
-from plugin_loading import load_plugin
+from plugin_loading import load_plugin, set_plugin
 from dashboard_profile_api_support import REMOTE, REMOTE_URL, remote_connector
 
 
@@ -74,6 +74,8 @@ class ConnectorGateCase(unittest.TestCase):
             (types.SimpleNamespace(provider="fos-profile-api"), None) if request.token == "valid" else (None, None)
         )
         cls.plugin = load_plugin("connector_gate_test", PLUGIN, cls.addClassCleanup)
+        # gateway 를 살피는 뒤쪽 작업의 로그가 다른 검사의 기록에 섞이지 않게 한다.
+        set_plugin(cls.plugin, "ensure_watching", lambda lock: None)
         assert cls.plugin._install_gate()
         cls.gate = staticmethod(seam.token_auth_middleware)
 

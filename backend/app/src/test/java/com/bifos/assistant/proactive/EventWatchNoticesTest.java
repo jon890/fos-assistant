@@ -17,6 +17,7 @@ import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.task.application.EventWatchService;
+import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -51,6 +52,9 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
     @Autowired
     NotificationRepository notifications;
+
+    @Autowired
+    QuietHoursService quietHours;
 
     @Autowired
     HermesRunEventStream eventStream;
@@ -225,7 +229,7 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("알릴 것이 없던 밤의 실행은 아침에 알림 없이 비우고, 실행 중에 사건 감지를 끄면 시간대를 몰라 바로 알린다 (REQ6)")
+    @DisplayName("알릴 것이 없던 밤의 실행은 아침에 알림 없이 비우고, 밤의 실행 중에 사건 감지를 끄면 조용한 시간이 끝날 때 보낼 줄로 남긴다 (REQ6)")
     void emptyMorningBatchAndDisabledWhileRunning() throws InterruptedException {
         clock.set(SEOUL_NIGHT);
         listing("m1");
@@ -249,11 +253,12 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
         wakeOnce();
 
         assertThat(notices()).extracting(row -> row.get("TITLE")).containsExactly("새 메모 1건 중 1건 확인이 필요해요");
+        assertThat(onlyNotice().deferred()).as("밤에는 울리지 않는다").isTrue();
     }
 
 
     @Test
-    @DisplayName("미룬 알림이 있는 채로 07시 전에 끄면 지우기 전에 밤사이 알림 한 건을 낸다 (REQ6)")
+    @DisplayName("미룬 알림이 있는 채로 07시 전에 감지를 끄면 지우기 전에 밤사이 알림 한 건을 07시에 보낼 줄로 옮긴다 (REQ6)")
     void disablingFlushesDeferredNotice() throws InterruptedException {
         clock.set(SEOUL_NIGHT);
         listing("m1");
@@ -265,6 +270,63 @@ class EventWatchNoticesTest extends EventWatchTestSupport {
         service.update(user, agent.code(), CONNECTOR, false, "");
 
         assertThat(notices()).extracting(row -> row.get("TITLE")).containsExactly("밤사이 새 메모 1건 중 1건 확인이 필요해요");
+        assertThat(onlyNotice().deferred()).as("아직 조용한 시간이라 07시를 기다린다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("미룬 새 항목이 있을 때 조용한 시간을 끄면 다음 확인을 기다리지 않고 바로 한 건을 내고, 다음 확인은 다시 내지 않는다")
+    void turningOffQuietHoursReportsDeferredItemsAtOnce() throws InterruptedException {
+        clock.set(SEOUL_NIGHT);
+        listing("m1");
+        stub().willAnswer(command -> answer(eventFinding("m1")));
+        wakeOnce();
+        assertThat(notices()).isEmpty();
+
+        quietHours.change(user, false, "22:00", "07:00");
+        awaitIdle();
+        assertThat(onlyNotice().deferred()).as("바로 낸다").isFalse();
+
+        listing();
+        poller.checkAll();
+        awaitIdle();
+        assertThat(notices()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("끝 시각을 06시로 앞당긴 사람은 06시 50분 확인에서 새 항목 알림을 받고, 낮으로 정한 사람의 묶음 글은 「밤사이」 라고 하지 않는다")
+    void deferredItemsFollowTheUsersHours() throws InterruptedException {
+        quietHours.change(user, true, "22:00", "06:00");
+        clock.set(SEOUL_NIGHT);
+        listing("m1");
+        stub().willAnswer(command -> answer(eventFinding("m1")));
+        wakeOnce();
+        listing();
+        clock.set(SEOUL_BEFORE_DAWN);
+        poller.checkAll();
+        awaitIdle();
+        assertThat(notices()).extracting(row -> row.get("TITLE")).containsExactly("밤사이 새 메모 1건 중 1건 확인이 필요해요");
+
+        // 서울 13시 45분에서 시작한다. 확인 한 번이 15분을 더해 14시에 깨운다
+        quietHours.change(user, true, "13:00", "15:00");
+        clock.set(Instant.parse("2026-11-03T04:45:00Z"));
+        listing("m2");
+        stub().willAnswer(command -> answer(eventFinding("m2")));
+        wakeOnce();
+        assertThat(notices()).hasSize(1);
+        listing();
+        clock.set(Instant.parse("2026-11-03T06:00:00Z"));
+        poller.checkAll();
+        awaitIdle();
+        assertThat(notices()).extracting(row -> row.get("TITLE")).last().isEqualTo("조용한 시간에 새 메모 1건 중 1건 확인이 필요해요");
+    }
+
+
+    private Notification onlyNotice() {
+        List<Notification> rows = notifications.findAll().stream().filter(row -> row.userId().equals(user.id())).toList();
+        assertThat(rows).hasSize(1);
+        return rows.getFirst();
     }
 
 

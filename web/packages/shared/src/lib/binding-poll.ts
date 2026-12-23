@@ -18,14 +18,19 @@ export const BINDING_POLL_LIMIT = 100;
  * 화면이 몇 분 안에 바뀌기를 기다리며 다시 읽을 바인딩인지 본다.
  *
  * <p>재시작 대기는 대화가 없는 틈의 재시작을 기다려 몇 시간 걸릴 수 있어 다시 읽지 않고, 새로 고치거나 다시 들어올 때
- * 보인다. 자동 반영이 실패한 바인딩은 관리자가 다시 확인하기 전에는 바뀌지 않으므로 뺀다.
+ * 보인다. 자동 반영이 실패한 바인딩은 관리자가 다시 확인하기 전에는 바뀌지 않으므로 뺀다. 없앤 플러그인의 바인딩도
+ * 반영되지 않으므로 뺀다.
  */
 export function isAwaitingApply(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
   applyFailed?: boolean;
+  removed?: boolean;
 }): boolean {
   return (
-    view.status === "PENDING" && !view.restartRequired && !view.applyFailed
+    view.status === "PENDING" &&
+    !view.restartRequired &&
+    !view.applyFailed &&
+    !view.removed
   );
 }
