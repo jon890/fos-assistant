@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 39.5.0
+  version: 39.7.0
   description: |
+    39.7.0 은 알림을 기기로 보내지 않는 조용한 시간(켜짐, 시작, 끝)을 사용자마다 읽고 정하는 `/api/v1/push/settings` 의 GET 과 PUT 을 더한다. 켤 때 시작과 끝이 같으면 VALIDATION_FAILED 로 거절한다.
+    39.6.0 은 에이전트의 연결과 연결을 붙인 에이전트 응답에 없앤 플러그인인지 알리는 `removed` 칸을 더한다. 참이면 쓸 수 없고 떼거나 해제할 수만 있다.
     39.5.0 은 배포 뒤 확인이 돌 모델의 범주와 단계를 읽고 정하고 비우는 `/api/v1/admin/quality/check-model` 을 더하고, 확인 응답에 고정한 모델 `model` 과 기능마다 실제로 돈 모델 `servedModels` 를 더했다. 기능 결과의 상태에 건너뜀 `SKIPPED` 를 더했다.
     39.4.0 은 마지막 선택 응답에 후보와 연결한 비교 값, 요청 수량, 카드와 포인트 조합별 적립, 기본값을 고른 까닭, 카드를 비워 둔 표시와 소식 받기 동의 기록을 선택 칸으로 더했다.
     39.3.0 은 오류 code MODEL_QUOTA_EXHAUSTED 를 더한다. 고른 모델의 사용 한도가 차서 실행이 실패했다는 뜻이고 502 로 답한다. 다른 모델로 넘기지 않는다. 오류 code MODEL_NOT_CONFIGURED 를 더한다. 공용 단계표와 profile 에 쓸 모델이 없어 실행을 보내지 않았다는 뜻이고 409 로 답한다.
@@ -696,6 +698,8 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1push~1devices'
   /api/v1/push/devices/current:
     $ref: './platform.yaml#/paths/~1api~1v1~1push~1devices~1current'
+  /api/v1/push/settings:
+    $ref: './platform.yaml#/paths/~1api~1v1~1push~1settings'
   /api/v1/signin/allowed:
     $ref: './platform.yaml#/paths/~1api~1v1~1signin~1allowed'
   /api/v1/signin/completed:

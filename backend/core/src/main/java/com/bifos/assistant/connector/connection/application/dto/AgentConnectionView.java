@@ -14,6 +14,7 @@ import java.util.List;
  * @param status 바인딩의 상태. 붙어 있지 않으면 null
  * @param restartRequired 붙인 뒤 공유 gateway 재시작을 기다린다. 붙어 있지 않으면 거짓
  * @param applyFailed 자동 반영이 실패했다(스펙 DECISION10). 붙어 있지 않으면 거짓
+ * @param removed 없앤 플러그인의 연결이다. 붙어 있어도 쓸 수 없고 떼기만 된다
  * @param toolCount 커넥터가 선언한 도구 수. 붙이면 이만큼의 도구 정의가 모든 turn 에 실린다
  * @param skills 붙이면 그 profile 에 설치할 수 있는 스킬 이름. 플러그인 스킬과 에이전트용 스킬을 합친 카탈로그 값이다
  * @param skippedSkills 마지막으로 성공한 설치가 이 에이전트에 설치하지 못한 에이전트용 스킬과 까닭. 붙어 있지 않으면 빈 목록
@@ -26,6 +27,7 @@ public record AgentConnectionView(
     BindingStatus status,
     boolean restartRequired,
     boolean applyFailed,
+    boolean removed,
     int toolCount,
     List<String> skills,
     List<SkippedSkill> skippedSkills) {

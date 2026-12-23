@@ -134,4 +134,24 @@ class AgentTokenServiceTest {
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }
+
+
+    @Test
+    @DisplayName("만들기 결과를 모른다는 기록은 그 profile 에만 남고, 거뒀다고 적으면 사라지며, 보통 폐기는 기록을 남기지 않는다")
+    void recordsUnconfirmedCreateUntilSettled() {
+        var refused = tokens.issue("hermes-profile", "hermes");
+        assertThat(tokens.hasLiveToken("hermes-profile")).isTrue();
+        tokens.revokeIssued(refused.token().id());
+        assertThat(tokens.hasLiveToken("hermes-profile")).isFalse();
+        assertThat(tokens.hasUnconfirmedCreate("hermes-profile")).as("보통 폐기").isFalse();
+
+        var unknown = tokens.issue("hermes-profile", "hermes");
+        tokens.revokeUnconfirmed(unknown.token().id());
+        assertThat(tokens.hasLiveToken("hermes-profile")).isFalse();
+        assertThat(tokens.hasUnconfirmedCreate("hermes-profile")).isTrue();
+        assertThat(tokens.hasUnconfirmedCreate("other-profile")).as("다른 profile").isFalse();
+
+        tokens.settleUnconfirmed("hermes-profile");
+        assertThat(tokens.hasUnconfirmedCreate("hermes-profile")).as("거둔 뒤").isFalse();
+    }
 }

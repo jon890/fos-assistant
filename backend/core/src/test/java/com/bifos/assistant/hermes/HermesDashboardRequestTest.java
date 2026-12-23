@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesDashboardClient;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +39,7 @@ class HermesDashboardRequestTest {
     private HttpHermesDashboardClient client;
     private int status = 200;
     private String responseBody = "{}";
+    private Duration responseDelay = Duration.ZERO;
 
 
     private record Call(String method, String path, String authorization, String body) {
@@ -53,6 +55,11 @@ class HermesDashboardRequestTest {
                 exchange.getRequestURI().getPath(),
                 exchange.getRequestHeaders().getFirst("Authorization"),
                 new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            try {
+                Thread.sleep(responseDelay);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
             byte[] payload = responseBody.getBytes(StandardCharsets.UTF_8);
             // 대시보드는 JSON 으로 답한다. 이 머리글이 없으면 응답을 읽는 호출만 변환기를 찾지 못한다.
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -246,5 +253,92 @@ class HermesDashboardRequestTest {
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
+    }
+
+
+    @Test
+    @DisplayName("Hermes 가 이미 있는 이름을 400 과 문장으로 거절해도 이미 쓰이는 이름으로 알린다")
+    void readsNameTakenFromBadRequestDetail() {
+        respondWith(400, "{\"detail\":\"A profile named 'kid' already exists. Switch to it or choose a different name.\"}");
+
+        assertThatThrownBy(() -> client.createProfile("kid", "issued-mcp-token"))
+            .isInstanceOf(HermesRequestRejected.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.HERMES_PROFILE_EXISTS);
+    }
+
+
+    @Test
+    @DisplayName("이름 규칙 위반 같은 다른 400 은 만들지 않은 거절이지만 이미 쓰이는 이름은 아니다")
+    void otherBadRequestIsRejectionButNotNameTaken() {
+        respondWith(400, "{\"detail\":\"Invalid profile name\"}");
+
+        assertThatThrownBy(() -> client.createProfile("kid", "issued-mcp-token"))
+            .isInstanceOf(HermesRequestRejected.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
+    }
+
+
+    @Test
+    @DisplayName("만들기가 만들기 한도를 넘기면 거절이 아니라 결과를 모르는 실패로 알린다")
+    void createTimeoutIsNotRejection() {
+        responseDelay = Duration.ofMillis(600);
+
+        assertThatThrownBy(() -> clientWith(Duration.ofMillis(100), Duration.ofMillis(200)).createProfile("kid", "issued-mcp-token"))
+            .isInstanceOf(ApiException.class)
+            .isNotInstanceOf(HermesRequestRejected.class);
+    }
+
+
+    @Test
+    @DisplayName("만들기만 긴 한도를 쓰고 지우기는 원래 한도를 쓴다")
+    void onlyCreateUsesLongerTimeout() {
+        responseDelay = Duration.ofMillis(600);
+        HttpHermesDashboardClient patient = clientWith(Duration.ofMillis(200), Duration.ofSeconds(10));
+
+        patient.createProfile("kid", "issued-mcp-token");
+
+        assertThatThrownBy(() -> patient.deleteProfile("kid"))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
+    }
+
+
+    private HttpHermesDashboardClient clientWith(Duration readTimeout, Duration profileCreateTimeout) {
+        return new HttpHermesDashboardClient(new HermesProperties(
+            "keys",
+            baseUrl(),
+            TOKEN,
+            "https://hermes-listener.example.com",
+            Duration.ofMillis(10),
+            Duration.ofSeconds(1),
+            Duration.ofSeconds(1),
+            readTimeout,
+            null,
+            profileCreateTimeout));
+    }
+
+
+    @Test
+    @DisplayName("profile 목록에서 이름이 정확히 같은 것이 있을 때만 있다고 답한다")
+    void findsProfileByExactName() {
+        respondWith(200, "{\"profiles\":[{\"name\":\"default\",\"path\":\"x\"},{\"name\":\"kid\",\"path\":\"y\"}]}");
+
+        assertThat(client.profileExists("kid")).isTrue();
+        assertThat(client.profileExists("ki")).isFalse();
+        assertThat(calls).allSatisfy(call -> {
+            assertThat(call.method()).isEqualTo("GET");
+            assertThat(call.path()).isEqualTo("/api/profiles");
+            assertThat(call.authorization()).isEqualTo("Bearer " + TOKEN);
+        });
+    }
+
+
+    @Test
+    @DisplayName("profile 목록이 없는 응답은 비어 있는 목록으로 보지 않고 실패로 알린다")
+    void missingProfileListIsFailure() {
+        assertThatThrownBy(() -> client.profileExists("kid")).isInstanceOf(ApiException.class);
     }
 }

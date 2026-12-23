@@ -5,6 +5,12 @@ import type { RegisterTool } from "./tool-registration.ts";
 import { compose } from "./compose.ts";
 import { headers } from "./message.ts";
 
+/** Gmail 에 보내는 메일이다. `threadId` 가 있으면 그 스레드의 답장이 된다. */
+interface MessageRequest {
+  raw: string;
+  threadId?: string;
+}
+
 const mailSchema = {
   to: z.string().default(""),
   subject: z.string().default(""),
@@ -61,7 +67,7 @@ export function registerDraftTool(register: RegisterTool, gmail: Gmail) {
       const context = replyMessageId
         ? await replyContext(replyMessageId, accessToken)
         : undefined;
-      const message: any = { raw: compose(input, context) };
+      const message: MessageRequest = { raw: compose(input, context) };
       if (context?.threadId) message.threadId = context.threadId;
       const value = await gmail.api(
         "/drafts",
@@ -110,7 +116,9 @@ export function registerSendTools(register: RegisterTool, gmail: Gmail) {
       const messageId = id(input.message_id);
       const accessToken = await gmail.token();
       const context = await replyContext(messageId, accessToken);
-      const request: any = { raw: compose({ ...input, bcc: "" }, context) };
+      const request: MessageRequest = {
+        raw: compose({ ...input, bcc: "" }, context),
+      };
       if (context.threadId) request.threadId = context.threadId;
       const value = await gmail.api(
         "/messages/send",

@@ -68,6 +68,7 @@ public class NotificationService {
     private final PlatformTransactionManager transactionManager;
     private final ApplicationEventPublisher events;
     private final NoticeVoices voices;
+    private final QuietHoursService quietHours;
 
 
     /**
@@ -101,32 +102,61 @@ public class NotificationService {
         UUID sourcePublicId) {
         Notification saved = notifications.saveAndFlush(
             Notification.of(userId, kind, title, textFor(userId, body), target).caused(sourcePublicId));
-        announce(saved);
+        announce(saved, false);
         return saved;
     }
 
 
     /**
-     * 그 시각 뒤에 보일 알림을 저장한다. 저장할 때는 목록, 읽지 않은 수, 사건, 웹 푸시, 기본 대화 알림 줄 어디에도 나오지 않는다.
-     * {@link #releaseDue} 가 그 시각이 지난 뒤 한 번 낸다. 시각이 지금 이전이면 {@link #notify} 와 같다. 부르는 쪽의 트랜잭션에 참여한다.
+     * 조용한 시간이 끝난 뒤에 볼 알림을 저장한다. 받는 사람의 조용한 시간이면 미뤄 두고, 아니면 바로 낸다. 미룬 줄은 {@link #releaseDue} 가 낼 때까지
+     * 목록, 읽지 않은 수, 사건, 웹 푸시, 기본 대화 알림 줄 어디에도 나오지 않는다. 부르는 쪽의 트랜잭션에 참여한다.
+     *
+     * <p>아침에 볼 알림(브리핑, 브리핑이 맡긴 일의 질문, 새 항목, 연결 끊김)만 쓴다. 나머지는 {@link #notify} 로 바로 남기고 조용한 시간에는 기기로만
+     * 보내지 않는다(알림 스펙 DECISION26).
+     *
+     * @param sourcePublicId 원인의 공개 식별자. 가리키지 않으면 null
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Notification notifyAt(
-        Long userId, NotificationKind kind, String title, NoticeBody body, NotificationTarget target, Instant deliverAfter) {
-        if (!deliverAfter.isAfter(clock.instant())) {
-            return notify(userId, kind, title, body, target);
+    public Notification notifyAfterQuiet(
+        Long userId,
+        NotificationKind kind,
+        String title,
+        NoticeBody body,
+        NotificationTarget target,
+        UUID sourcePublicId) {
+        Instant now = clock.instant();
+        Instant sendAt = quietHours.endAfter(userId, now);
+        Notification notification = Notification.of(userId, kind, title, textFor(userId, body), target).caused(sourcePublicId);
+        if (sendAt.isAfter(now)) {
+            return notifications.saveAndFlush(notification.deferredUntil(sendAt));
         }
-        return notifications.saveAndFlush(Notification.of(userId, kind, title, textFor(userId, body), target).deferredUntil(deliverAfter));
+        Notification saved = notifications.saveAndFlush(notification);
+        announce(saved, true);
+        return saved;
     }
 
 
     /**
-     * 보낼 시각이 된 미룬 알림을 내고 낸 수를 돌려준다. 한 줄씩 새 트랜잭션에서 내서 한 줄의 실패가 나머지를 막지 않는다.
-     * 낼 때 보통 알림과 같은 사건을 보내므로 웹 푸시와 기본 대화 알림 줄은 이때 생긴다.
+     * 지금 조용한 시간이 아닌 사용자의 미룬 알림을 내고 낸 수를 돌려준다. 미룰 때 적은 시각이 아니라 지금 설정으로 정하므로, 그 사이 끝 시각을 바꾸거나 껐어도
+     * 새 설정을 따른다.
+     *
+     * @param limit 사용자 한 명에게 한 번에 내는 수. 남은 줄은 다음에 낸다
      */
     public int releaseDue(Instant now, int limit) {
+        return notifications.findUserIdsWithDeferred().stream().mapToInt(userId -> releaseDue(userId, now, limit)).sum();
+    }
+
+
+    /**
+     * 그 사용자가 지금 조용한 시간이 아니면 미룬 알림을 낸다. 한 줄씩 새 트랜잭션에서 내서 한 줄의 실패가 나머지를 막지 않는다. 낼 때 보통 알림과 같은 사건을
+     * 보내므로 웹 푸시와 기본 대화 알림 줄은 이때 생긴다. 줄을 잠그고 다시 보므로 동시에 불러도 한 번만 낸다.
+     */
+    public int releaseDue(Long userId, Instant now, int limit) {
+        if (quietHours.quiet(userId, now)) {
+            return 0;
+        }
         int released = 0;
-        for (Long id : notifications.findDueIds(now, PageRequest.ofSize(limit))) {
+        for (Long id : notifications.findDeferredIds(userId, PageRequest.ofSize(limit))) {
             try {
                 if (Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> release(id)))) {
                     released++;
@@ -145,7 +175,12 @@ public class NotificationService {
             return false;
         }
         row.release();
-        announce(notifications.saveAndFlush(row));
+        Notification saved = notifications.saveAndFlush(row);
+        if (!saved.unread()) {
+            // 미룬 사이 원인이 끝났다. 목록에는 읽은 줄로 남기고 알리지 않는다
+            return false;
+        }
+        announce(saved, true);
         return true;
     }
 
@@ -157,11 +192,12 @@ public class NotificationService {
 
 
     /** 저장한(또는 낸) 알림을 사용자에게 알린다. 부르는 쪽의 트랜잭션이 커밋한 뒤에 나간다. */
-    private void announce(Notification saved) {
+    private void announce(Notification saved, boolean quietChecked) {
         afterCommit(saved.userId(), unread -> NotificationEvent.created(saved.publicId(), unread));
         // 웹 푸시는 이 사건을 커밋 뒤에만 받는다. 되돌아간 트랜잭션은 보내지 않는다(ADR-20261120 / web-push).
         events.publishEvent(new NotificationCreated(
-            saved.id(), saved.userId(), saved.kind(), saved.title(), saved.body(), saved.publicId(), saved.createdAt()));
+            saved.id(), saved.userId(), saved.kind(), saved.title(), saved.body(), saved.publicId(), saved.createdAt(),
+            quietChecked));
     }
 
 
