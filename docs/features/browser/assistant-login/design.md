@@ -28,6 +28,37 @@
 지금은 같은 로그인 화면을 비서와 로그인 판단이 따로 읽는다. 로그인 판단이 읽는 `login-screen.ts:14` 의 `visible` 은 상자 크기만 보아 닫힌 탭 안의 단추도 보이는 것으로 준다. 비서가 읽는 `page-read.ts:263` 은 그 자리의 맨 위 요소를 확인한다.
 누르기가 거절되면 `ProviderLogins.method` 는 까닭을 잃고 화면을 다시 판단해 같은 선택지를 돌려준다. 2026-12-23 09:51 과 09:52(KST)에 로컬 롯데시네마에서 네이버 단추가 두 번 거절됐고, 그때마다 판단이 한 번씩 더 돌았다.
 
+### 지금 흐름
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TB
+  A["비서가 일을 하다 로그인 화면을 만난다"]:::web --> B["비서가 멈추고 로그인을 서버에 맡긴다"]:::cp
+  B --> E{"서버: 저장한 로그인이 있는가"}:::rule
+  E -- "없음: 화면을 보기 전에 아이디와 비밀번호 칸부터" --> G["로그인 카드"]:::web
+  E -- "있음" --> C["서버가 로그인 화면을 따로 읽는다"]:::cp
+  C --> D{"로그인만 판단하는 모델 실행"}:::llm
+  D -- "{done: true}" --> K["비서가 원래 일로 돌아간다"]:::web
+  D -- "{done: false, 칸, 단추}: 서버가 할 수 있음" --> F["서버가 넣고 제출하거나 단추를 누른다"]:::cp
+  D -- "{done: false, 칸, 단추}: 사람이 해야 함" --> G
+  G --> H["사용자: 값을 넣거나 방법을 고른다"]:::human
+  H --> F
+  F -- "됨" --> C
+  F -- "누르기가 거절됨: 까닭은 서버 기록에만 남는다" --> C
+  classDef web fill:#dbeafe,stroke:#1d4ed8,color:#111
+  classDef cp fill:#dcfce7,stroke:#15803d,color:#111
+  classDef rule fill:#e0e7ff,stroke:#4338ca,color:#111
+  classDef llm fill:#ffedd5,stroke:#c2410c,color:#111
+  classDef human fill:#f5f5f4,stroke:#44403c,color:#111
+```
+
+누르기가 거절되면 같은 화면을 다시 판단해 같은 카드가 까닭 없이 다시 뜬다.
+
+### 바꿀 흐름
+
 ```mermaid
 ---
 config:
@@ -35,27 +66,34 @@ config:
 ---
 flowchart TB
   A["비서가 일을 하다 로그인 화면을 만난다"]:::web --> B["화면 읽기: 글, 요소, 지금 눌리는지"]:::future
-  B --> C{"비서: 다음에 할 일 하나"}:::llm
-  C -- "{누를 요소, 넣을 글}" --> D{"서버: 결제, 동의, 맨 위 요소"}:::rule
+  B --> C{"대화하던 비서: 다음에 할 일 하나"}:::llm
+  C -- "{누를 요소}" --> D{"서버: 결제, 동의, 맨 위 요소"}:::rule
   C -- "{칸, 값의 종류, 제출 단추}" --> E{"서버: 넣어도 되는 자리, 횟수"}:::rule
   C -- "{창 번호, 확인이나 취소}" --> F{"서버: 결제와 구매 화면"}:::rule
-  C -- "{부탁 종류, 글, 칸}" --> G["부탁 카드를 띄우고 실행을 끝낸다"]:::future
+  C -- "{부탁 종류, 글, 칸}" --> P{"서버: 카드를 볼 사용자가 있는가"}:::rule
   D -- "됨" --> B
   E -- "넣음" --> B
   F -- "답함" --> B
-  D -- "안 됨: 까닭" --> C
-  E -- "안 됨: 까닭" --> C
-  F -- "사람 몫" --> G
-  G --> H["사용자: 값, 승인, 선택"]:::human
-  H --> I["서버가 칸에 넣고 이어 가는 실행을 연다"]:::future
+  D -- "거절: 까닭" --> R{"서버: 같은 화면에서 같은 까닭이 두 번인가"}:::rule
+  E -- "거절: 까닭" --> R
+  F -- "거절: 사람 몫" --> P
+  R -- "아니오: 까닭을 비서에게" --> C
+  R -- "예: 못 한 일과 화면 열기" --> P
+  P -- "있음" --> G["부탁 카드를 띄우고 실행을 끝낸다"]:::future
+  P -- "없음" --> N["그 사이트를 건너뛰고 할 일로 남긴다"]:::future
+  G --> H["사용자: 값, 승인, 첫 동의, 화면에서 직접 하기"]:::human
+  H --> I["서버가 받은 것을 칸에 넣고 이어 가는 실행을 연다"]:::future
   I --> B
   C -- "{로그인됨}" --> J["원래 일을 이어 간다"]:::web
   classDef web fill:#dbeafe,stroke:#1d4ed8,color:#111
+  classDef cp fill:#dcfce7,stroke:#15803d,color:#111
   classDef rule fill:#e0e7ff,stroke:#4338ca,color:#111
   classDef llm fill:#ffedd5,stroke:#c2410c,color:#111
   classDef human fill:#f5f5f4,stroke:#44403c,color:#111
   classDef future fill:#ffffff,stroke:#6b7280,color:#111,stroke-dasharray:4 4
 ```
+
+사이트가 접속을 막았다고 비서가 읽으면 다시 시도하지 않고 부탁 카드로 간다. 저장한 비밀번호를 세 번 넣은 뒤에도 같다. "그만할래요" 를 누르면 그 로그인을 기다리던 일만 멈춘다.
 
 ## 책임과 경계
 
