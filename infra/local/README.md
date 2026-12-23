@@ -6,7 +6,8 @@
 
 ## 처음 띄우기
 
-맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git, PyYAML 이 있는 `python3` 가 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설치 방법을 알리고 멈춘다(`python3 -m pip install --user pyyaml`, 거절하면 `brew install pyyaml` 이나 `sudo apt install python3-yaml`).
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.

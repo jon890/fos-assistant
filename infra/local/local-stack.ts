@@ -1282,6 +1282,18 @@ function claimSlot(takeOver: boolean): void {
   writeFileSync(OWNER_FILE, `${JSON.stringify(owner)}\n`);
 }
 
+/** `hermes/bundle.sh` 가 쓰는 PyYAML 이 없으면 설치 방법을 돌려준다. 원본을 받은 뒤에 멈추지 않게 up 맨 앞에서 본다. */
+export function pyYamlProblem(
+  importable: () => boolean = () => tryRun("python3", ["-c", "import yaml"]),
+): string | undefined {
+  return importable()
+    ? undefined
+    : "python3 에 PyYAML 이 없다. hermes/bundle.sh 가 쓴다. " +
+        "`python3 -m pip install --user pyyaml` 로 설치한다. " +
+        "pip 이 externally-managed-environment 로 거절하면 `brew install pyyaml`(맥)이나 " +
+        "`sudo apt install python3-yaml`(Debian, Ubuntu)을 쓴다";
+}
+
 function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
   const projects = runningProjects();
@@ -1317,6 +1329,8 @@ export function parseUpArgs(args: string[]): {
 
 async function up(args: string[]): Promise<void> {
   const { services, noDeps, takeOver } = parseUpArgs(args);
+  const yaml = pyYamlProblem();
+  if (yaml) throw new StackError(yaml);
   const backendName = `${CONTAINER_PREFIX}backend`;
   const backendBefore = containerStartedAt(backendName);
   let hermesStartedBefore = "";
@@ -1883,6 +1897,8 @@ async function resetDb(args: string[]): Promise<void> {
     throw new StackError("사용법: reset-db [--take-over]");
   if (!existsSync(COMPOSE_ENV))
     throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+  const yaml = pyYamlProblem();
+  if (yaml) throw new StackError(yaml);
   // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다
   claimSlot(args.includes("--take-over"));
   stopWatch(routePaths());

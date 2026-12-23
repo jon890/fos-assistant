@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 
 import {
   parseUpArgs,
+  pyYamlProblem,
   readSlotOwner,
   slotOwnerProblem,
   tearDown,
@@ -88,4 +89,12 @@ test("up 의 --take-over 는 서비스 이름과 섞여도 옵션으로 읽는�
     takeOver: true,
   });
   assert.equal(parseUpArgs([]).takeOver, undefined);
+});
+
+test("PyYAML 이 없으면 설치 방법을 알리고, 있으면 그냥 지나간다", () => {
+  assert.match(pyYamlProblem(() => false) ?? "", /PyYAML.*pip install/);
+  assert.equal(
+    pyYamlProblem(() => true),
+    undefined,
+  );
 });
