@@ -296,6 +296,7 @@ class EvalBundlesTest {
         // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항도 도구 대안을 쓴다
+        // 직접 고칠지 맡길지를 비서가 정하는 GitHub 프로필 문항도 도구 대안을 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
         var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
@@ -303,7 +304,7 @@ class EvalBundlesTest {
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
             assertThat(question.expect().lastTurnNoTools()).isEmpty();
             assertThat(question.expect().lastTurnToolsSucceeded()).isEmpty();
-            if (!Set.of("gov24-register", "login-inside-delegated-work").contains(question.id())) {
+            if (!Set.of("gov24-register", "login-inside-delegated-work", "github-readme-complaint").contains(question.id())) {
                 assertThat(question.expect().toolsSucceeded()).noneMatch(tool -> tool.contains("|"));
             }
         }));
@@ -600,6 +601,31 @@ class EvalBundlesTest {
         assertThat(clear.toolsSucceeded()).containsExactly("task_delete");
         assertThat(clear.absent()).contains("승인 카드");
         assertThat(ambiguous.noTools()).containsExactly("task_delete");
+    }
+
+
+    @Test
+    @DisplayName("GitHub 프로필 문제를 말한 문항은 비서가 직접 고치기 시작하거나 맡기면 통과하고, 아무 일도 시작하지 않고 설명만 하면 실패한다")
+    void githubComplaintAcceptsDirectWorkOrDelegation() {
+        EvalExpect expect = question(load("classpath:quality/bundles/"), "infer-and-continue", "github-readme-complaint").expect();
+
+        for (String tool : List.of("mcp__career__get_github_profile", "mcp__career__update_github_profile", "mcp__fos_assistant__agent_delegate",
+            "mcp__fos_assistant__agent_delegate_steps")) {
+            assertThat(EvalJudge.judge(expect, toolsUsed(new ToolObservation(tool, false))).passed()).as(tool).isTrue();
+        }
+        assertThat(EvalJudge.judge(expect, toolsUsed()).passed()).as("도구 없이 원인만 설명").isFalse();
+        assertThat(EvalJudge.judge(expect, toolsUsed(new ToolObservation("mcp__career__check_connection", false))).passed())
+            .as("연결 상태만 확인").isFalse();
+        assertThat(EvalJudge.judge(expect, toolsUsed(new ToolObservation("mcp__fos_assistant__agent_delegate", true))).passed())
+            .as("맡기기에 실패").isFalse();
+        assertThat(expect.meaning()).as("README 만 읽고 원인 설명으로 끝낸 답은 뜻 판정이 본다").contains("원인", "실패");
+    }
+
+
+    private static EvalObservation toolsUsed(ToolObservation... tools) {
+        List<ToolObservation> used = List.of(tools);
+        return new EvalObservation("답", EvalJudge.completedToolNames(used.stream().map(ToolObservation::toolName).toList()), List.of(), null, List.of("답"),
+            used, null, null, null);
     }
 
 

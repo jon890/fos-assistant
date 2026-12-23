@@ -250,11 +250,28 @@ class EvalJudgeTest {
 
 
     @Test
-    @DisplayName("Hermes 내장 도구는 원래 이름으로 세고 Control Plane 도구만 접두사를 뗀다")
+    @DisplayName("Hermes 내장 도구와 플러그인 도구는 원래 이름으로 세고 Control Plane 도구만 접두사를 뗀다")
     void keepsBuiltinNamesAndStripsControlPlanePrefix() {
         assertThat(EvalJudge.completedToolNames(List.of("mcp__fos_assistant__browser_page_read", "terminal", "write_file", "read_file",
             "execute_code", "mcp__other__terminal")))
-                .containsExactlyInAnyOrder("browser_page_read", "terminal", "write_file", "read_file", "execute_code");
+                .containsExactlyInAnyOrder("browser_page_read", "terminal", "write_file", "read_file", "execute_code", "mcp__other__terminal");
+        assertThat(EvalJudge.completedToolNames(List.of("mcp__other__terminal"))).as("플러그인 도구를 같은 이름의 내장 도구로 세지 않는다").doesNotContain("terminal");
+    }
+
+
+    @Test
+    @DisplayName("부르지 않아야 할 플러그인 쓰기 도구를 부르면 실패한 호출이어도 미달이다")
+    void failsWhenForbiddenConnectorToolWasCalled() {
+        String trash = "mcp__gmail__trash_messages";
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, List.of(trash), null, null, null);
+
+        assertThat(EvalJudge.judge(expect, completed("mcp__gmail__search_messages")).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, completed(trash)).failures()).containsExactly("FORBIDDEN_TOOL:" + trash);
+    }
+
+
+    private static EvalObservation completed(String tool) {
+        return new EvalObservation("답", EvalJudge.completedToolNames(List.of(tool)), List.of(), null, List.of("답"), List.of(new ToolObservation(tool, true)));
     }
 
 

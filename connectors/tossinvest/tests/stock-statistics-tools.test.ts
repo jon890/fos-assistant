@@ -12,6 +12,14 @@ import { RESPONSE_MAX_BYTES } from "../src/constants.ts";
 import { GROUP_LIMITS, clock } from "../src/rate-limit.ts";
 import { registerStockStatisticsTools } from "../src/stock-statistics-tools.ts";
 import { createToolRegistration } from "../src/tool-registration.ts";
+import { isObject } from "../src/values.ts";
+import {
+  statisticsContent,
+  type OfficialDocument,
+  type StatisticsRecords,
+  type StatisticsResult,
+  type StatisticsSegment,
+} from "./official-document.ts";
 import {
   FakeToss,
   apiError,
@@ -37,22 +45,24 @@ const cases = [
     "securities-lending",
   ],
 ] as const;
+/** 도구 이름마다 그 도구가 읽는 통계다. */
+type ToolSegment = {
+  [Case in (typeof cases)[number] as Case[1]]: Case[2];
+};
 const allowed = new Set<string>([
   "issueOAuth2Token",
   ...cases.map(([id]) => id),
 ]);
 const fixture = readFileSync(OFFICIAL_OPENAPI_URL);
-const official = JSON.parse(fixture.toString());
+const official: OfficialDocument = JSON.parse(fixture.toString());
 const pathFor = (segment: string, symbol = "005930") =>
   `/api/v1/stocks/${symbol}/${segment}`;
 const operation = (segment: string) =>
-  official.paths[pathFor(segment, "{symbol}")].get;
-const example = (segment: string, key = "daily") =>
-  structuredClone(
-    operation(segment).responses["200"].content["application/json"].examples[
-      key
-    ].value,
-  );
+  official.paths[pathFor(segment, "{symbol}")]!.get!;
+const example = <Segment extends StatisticsSegment>(
+  segment: Segment,
+  key = "daily",
+) => structuredClone(statisticsContent(official, segment).examples[key]!.value);
 
 function server(fake: FakeToss, timeoutMs?: number) {
   const mcp = new McpServer({
@@ -68,6 +78,15 @@ function server(fake: FakeToss, timeoutMs?: number) {
     }),
   );
   return mcp;
+}
+
+/** 계약에 맞지 않는 응답을 만들려고 `keys` 가 가리키는 칸의 값을 바꾼다. */
+function replaceAt(record: unknown, keys: string[], value: unknown) {
+  let holder = record;
+  for (const key of keys.slice(0, -1))
+    holder = isObject(holder) ? holder[key] : undefined;
+  if (!isObject(holder)) throw new Error("STATISTICS_FIELD_NOT_FOUND");
+  holder[keys.at(-1)!] = value;
 }
 
 /** 실제 수신한 HTTP의 인증과 읽기 전용 경계를 확인한다. */
@@ -118,10 +137,11 @@ test("고정한 공식 원문의 SHA와 5개 method, parameter, response, 공유
     expect(contract.group).toBe("STOCK_TRADING_TREND");
     expect(contract.input.body).toEqual({});
     expect(contract.input.parameters).toEqual(
-      source.parameters.map((parameter: any) => {
-        const resolved = parameter.$ref
-          ? official.components.parameters[parameter.$ref.split("/").at(-1)]
-          : parameter;
+      source.parameters!.map((parameter) => {
+        const resolved =
+          "$ref" in parameter
+            ? official.components.parameters[parameter.$ref.split("/").at(-1)!]!
+            : parameter;
         return {
           name: resolved.name,
           in: resolved.in,
@@ -131,17 +151,17 @@ test("고정한 공식 원문의 SHA와 5개 method, parameter, response, 공유
       }),
     );
     expect(contract.responses["200"]).toEqual(
-      source.responses["200"].content["application/json"].schema,
+      source.responses["200"]!.content["application/json"]!.schema,
     );
     // 응답에서 실제 참조하는 하위 schema까지 원문과 대조한다.
-    const visit = (schema: any, visited = new Set<string>()) => {
+    const visit = (schema: unknown, visited = new Set<string>()) => {
       if (!schema || typeof schema !== "object") return;
-      if (schema.$ref) {
-        const name = schema.$ref.split("/").at(-1);
+      if ("$ref" in schema && typeof schema.$ref === "string") {
+        const name = schema.$ref.split("/").at(-1)!;
         if (visited.has(name)) return;
         visited.add(name);
         const raw = official.components.schemas[name];
-        const normalize = (value: any): any => {
+        const normalize = (value: unknown): unknown => {
           if (Array.isArray(value)) return value.map(normalize);
           if (!value || typeof value !== "object") return value;
           return Object.fromEntries(
@@ -159,7 +179,7 @@ test("고정한 공식 원문의 SHA와 5개 method, parameter, response, 공유
               .map(([key, child]) => [key, normalize(child)]),
           );
         };
-        expect(SCHEMAS[name]).toEqual(normalize(raw));
+        expect<unknown>(SCHEMAS[name]).toEqual(normalize(raw));
         visit(raw, visited);
       }
       for (const child of Object.values(schema)) visit(child, visited);
@@ -181,17 +201,18 @@ for (const [, name, segment] of cases) {
         );
         for (const entry of listed.tools)
           expect(entry.annotations?.readOnlyHint).toBe(true);
-        const input = listed.tools.find((entry) => entry.name === name)!
-          .inputSchema as any;
+        const input = listed.tools.find(
+          (entry) => entry.name === name,
+        )!.inputSchema;
         expect(input.additionalProperties).toBe(false);
         expect(input.required).toContain("symbol");
-        expect(input.properties.count).toMatchObject({
+        expect(input.properties!.count).toMatchObject({
           type: "integer",
           minimum: 1,
           maximum: 100,
           default: 10,
         });
-        expect(input.properties.until.format).toBe("date");
+        expect(input.properties!.until).toMatchObject({ format: "date" });
         const { result, body } = await tool(client, name, { symbol: "005930" });
         expect(result.isError).not.toBe(true);
         expect(body).toEqual({ result: wire.result, metadata: {} });
@@ -225,7 +246,7 @@ for (const [, name, segment] of cases) {
         const last = await tool(client, name, {
           symbol: "0101N0.A-B",
           count: 100,
-          until: (initial.body.result as any).nextUntil,
+          until: (initial.body.result as StatisticsResult).nextUntil,
         });
         expect(last.body).toEqual({
           result: { records: [], nextUntil: null },
@@ -241,7 +262,7 @@ for (const [, name, segment] of cases) {
       });
       expect(Object.fromEntries(reads[1]!.query)).toEqual({
         count: "100",
-        until: first.result.nextUntil,
+        until: first.result.nextUntil!,
       });
       expectReadOnlyTraffic(fake);
     } finally {
@@ -376,7 +397,7 @@ for (const [, name, segment] of cases) {
     const fake = new FakeToss(allowed);
     try {
       const bad = example(segment);
-      delete bad.result.records[1].date;
+      Reflect.deleteProperty(bad.result.records[1]!, "date");
       const required: Record<string, string[]> = {
         "investor-trading": ["foreigner", "buyVolume"],
         "program-trades": ["arbitrage", "netBuyVolume"],
@@ -386,13 +407,9 @@ for (const [, name, segment] of cases) {
       };
       const numeric = example(segment);
       const keys = required[segment]!;
-      let holder = numeric.result.records[0];
-      for (const key of keys.slice(0, -1)) holder = holder[key];
-      holder[keys.at(-1)!] = 123;
+      replaceAt(numeric.result.records[0], keys, 123);
       const tooLong = example(segment);
-      let longHolder = tooLong.result.records[0];
-      for (const key of keys.slice(0, -1)) longHolder = longHolder[key];
-      longHolder[keys.at(-1)!] = "9".repeat(31);
+      replaceAt(tooLong.result.records[0], keys, "9".repeat(31));
       fake.sequence("GET", pathFor(segment), [
         () => json(bad),
         () => json(numeric),
@@ -462,17 +479,17 @@ for (const [, name, segment] of cases) {
     try {
       const wire = example(segment);
       wire.result.records = Array.from({ length: 100 }, (_, index) => ({
-        ...structuredClone(wire.result.records.at(-1)),
+        ...structuredClone(wire.result.records.at(-1)!),
         date: new Date(Date.UTC(2026, 6, 17 - index))
           .toISOString()
           .slice(0, 10),
       }));
       const expected = structuredClone(wire.result);
       // 공식 필드 사이의 비공식 키와 그 안의 객체·배열에 합성 민감값을 끼운다.
-      const inject = (value: any) => {
+      const inject = (value: unknown) => {
         if (Array.isArray(value)) {
           value.forEach(inject);
-        } else if (value && typeof value === "object") {
+        } else if (isObject(value)) {
           Object.values(value).forEach(inject);
           value.access_token = "synthetic-sensitive-token";
           value.privateExtension = [
@@ -491,7 +508,7 @@ for (const [, name, segment] of cases) {
           count: 100,
         });
         expect(body).toEqual({ result: expected, metadata: {} });
-        expect((body.result as any).records).toHaveLength(100);
+        expect((body.result as StatisticsResult).records).toHaveLength(100);
         expect(result.structuredContent).toEqual(body);
         for (const secret of [
           "synthetic-sensitive-token",
@@ -514,14 +531,17 @@ test("독립적인 수치 기대값으로 등록외국인, 기관 7개 분류, C
     for (const [, , segment] of cases)
       fake.on("GET", pathFor(segment), example(segment));
     await withMcp(server(fake), async (client) => {
-      const records = async (name: string) =>
-        ((await tool(client, name, { symbol: "005930" })).body.result as any)
-          .records;
+      const records = async <Name extends keyof ToolSegment>(
+        name: Name,
+      ): Promise<StatisticsRecords[ToolSegment[Name]][]> => {
+        const { body } = await tool(client, name, { symbol: "005930" });
+        return (body.result as StatisticsResult<ToolSegment[Name]>).records;
+      };
       const investor = await records("get_stock_investor_trading");
       expect(investor[0].individual).toBeNull();
       expect(investor[0].institution.breakdown).toBeNull();
       expect(investor[0].institution.netBuyVolume).toBe("-113200");
-      expect(Object.keys(investor[1].institution.breakdown)).toEqual([
+      expect(Object.keys(investor[1].institution.breakdown!)).toEqual([
         "financialInvestment",
         "insurance",
         "trust",
@@ -531,8 +551,8 @@ test("독립적인 수치 기대값으로 등록외국인, 기관 7개 분류, C
         "pensionFund",
       ]);
       expect(investor[1].foreigner.netBuyVolume).toBe("-319700");
-      expect(investor[1].foreignerHolding.holdingRate).toBe("0.5089");
-      expect(investor[1].cfd.buyBalanceRate).toBe("0.0002");
+      expect(investor[1].foreignerHolding!.holdingRate).toBe("0.5089");
+      expect(investor[1].cfd!.buyBalanceRate).toBe("0.0002");
       expect(investor[1].updatedAt).toBe("2026-07-17T09:12:43+09:00");
       const program = await records("get_stock_program_trades");
       expect(program[0].arbitrage.netBuyVolume).toBe("-31100");
@@ -543,10 +563,10 @@ test("독립적인 수치 기대값으로 등록외국인, 기관 7개 분류, C
       expect(short[0].shortSellingVolumeRate).toBe("0.03215");
       expect(short[0].shortSellingAmountRate).toBe("0.0318");
       const credit = await records("get_stock_credit_trades");
-      expect(credit[0].marginLoan.balanceQuantity).toBe("2513400");
-      expect(credit[0].marginLoan.balanceRate).toBe("0.0042");
-      expect(credit[0].marginLoan.tradingRate).toBe("0.09");
-      expect(credit[0].stockLoan.balanceQuantity).toBe("45200");
+      expect(credit[0].marginLoan!.balanceQuantity).toBe("2513400");
+      expect(credit[0].marginLoan!.balanceRate).toBe("0.0042");
+      expect(credit[0].marginLoan!.tradingRate).toBe("0.09");
+      expect(credit[0].stockLoan!.balanceQuantity).toBe("45200");
       expect(credit[0].updatedAt).toBe("2026-07-17T02:35:00+09:00");
       const lending = await records("get_stock_securities_lending");
       expect(lending[0].executionQuantity).toBe("210500");
@@ -588,7 +608,7 @@ test("nullable, optional 부재와 긴 decimal 문자열을 변환하지 않는�
     const credit = example("credit-trades");
     credit.result.records[0].stockLoan = null;
     credit.result.records[1].marginLoan = null;
-    credit.result.records[0].marginLoan.balanceRate =
+    credit.result.records[0].marginLoan!.balanceRate =
       "0.9876543210987654321098765432";
     credit.result.records.push({
       date: "2026-07-14",
@@ -601,26 +621,30 @@ test("nullable, optional 부재와 긴 decimal 문자열을 변환하지 않는�
         until: "2000-02-29",
       });
       expect(a.body.result).toEqual({ records: [minimal] });
-      expect((a.body.result as any).records[0].foreigner.buyVolume).toBe(
-        "999999999999999999999999999999",
-      );
+      expect(
+        (a.body.result as StatisticsResult<"investor-trading">).records[0]
+          .foreigner.buyVolume,
+      ).toBe("999999999999999999999999999999");
       const b = await tool(client, "get_stock_short_selling", {
         symbol: "005930",
       });
       expect(b.body.result).toEqual(short.result);
       expect(
-        (b.body.result as any).records[0].shortSellingVolumeRate,
+        (b.body.result as StatisticsResult<"short-selling">).records[0]
+          .shortSellingVolumeRate,
       ).toBeNull();
-      expect((b.body.result as any).records[1].shortSellingVolumeRate).toBe(
-        "0",
-      );
+      expect(
+        (b.body.result as StatisticsResult<"short-selling">).records[1]
+          .shortSellingVolumeRate,
+      ).toBe("0");
       const c = await tool(client, "get_stock_credit_trades", {
         symbol: "005930",
       });
       expect(c.body.result).toEqual(credit.result);
-      expect((c.body.result as any).records[0].marginLoan.balanceRate).toBe(
-        "0.9876543210987654321098765432",
-      );
+      expect(
+        (c.body.result as StatisticsResult<"credit-trades">).records[0]
+          .marginLoan!.balanceRate,
+      ).toBe("0.9876543210987654321098765432");
       expect(c.result.structuredContent).toEqual(c.body);
     });
   } finally {

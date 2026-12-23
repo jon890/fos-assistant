@@ -13,6 +13,8 @@ export type BarButton = {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** 누른 일을 처리하는 동안 보일 글이다. 있으면 단추를 막고 도는 표시와 이 글을 보이며 화면 낭독기에도 알린다. 글은 카드가 정한다 */
+  busy?: string;
 };
 
 /** 사이트 주소를 정하지 못했을 때 그 자리에 보이는 글이다(handoff-screen 설계 DECISION10). */
@@ -113,21 +115,35 @@ export function ScreenBar({
           </>
         ) : null}
         <div className="ml-auto flex gap-2">
-          <Button size="sm" disabled={left.disabled} onClick={left.onClick}>
-            {left.label}
-          </Button>
-          {right ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={right.disabled}
-              onClick={right.onClick}
-            >
-              {right.label}
-            </Button>
-          ) : null}
+          <ActionButton button={left} />
+          {right ? <ActionButton button={right} variant="outline" /> : null}
         </div>
       </div>
+      {/* 글이 바뀔 때 화면 낭독기가 읽도록 빈 자리를 늘 둔다 */}
+      <p className="sr-only" role="status">
+        {left.busy ?? right?.busy ?? ""}
+      </p>
     </div>
+  );
+}
+
+function ActionButton({
+  button,
+  variant,
+}: {
+  button: BarButton;
+  variant?: "outline";
+}) {
+  return (
+    <Button
+      size="sm"
+      variant={variant}
+      disabled={button.disabled}
+      loading={button.busy !== undefined}
+      loadingText={button.busy}
+      onClick={button.onClick}
+    >
+      {button.label}
+    </Button>
   );
 }

@@ -272,7 +272,7 @@ class ConnectorFinancialProducer {
                 signals.publishAfterCommit(List.of(action));
                 return action;
             }
-            if (action.conversationId() != null && checkNotifications.allows(owner, now)) {
+            if (action.conversationId() != null && checkNotifications.allows(owner)) {
                 String title = ConnectorActionView.titleOf(ConnectorToolPolicies.find(manifest, toolName));
                 conversations.publicIdOf(action.conversationId()).ifPresent(id -> notifications.notify(action.userId(),
                     NotificationKind.APPROVAL_REQUESTED, ConnectorActionSignals.APPROVAL_REQUESTED_TITLE,
