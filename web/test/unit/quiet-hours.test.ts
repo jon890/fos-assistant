@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  briefingQuietNote,
   formatClock,
   hasSameEnds,
   quietHoursSummary,
@@ -65,4 +66,16 @@ test("시작과 끝이 같으면 켤 때만 막고 끌 때와 두 칸이 빌 때
   assert.equal(hasSameEnds({ ...on("22:00", "22:00"), enabled: false }), false);
   assert.equal(hasSameEnds(on("22:00", "07:00")), false);
   assert.equal(hasSameEnds(on("", "")), false);
+});
+
+test("브리핑 안내는 저장된 끝 시각을 보이고 껐거나 읽지 못했으면 나오지 않는다", () => {
+  assert.equal(
+    briefingQuietNote(on("23:00", "08:30")),
+    "조용한 시간에 끝난 브리핑은 대화에 바로 남고, 알림은 오전 8시 30분에 와요.",
+  );
+  assert.equal(
+    briefingQuietNote({ ...on("23:00", "08:30"), enabled: false }),
+    null,
+  );
+  assert.equal(briefingQuietNote(null), null);
 });

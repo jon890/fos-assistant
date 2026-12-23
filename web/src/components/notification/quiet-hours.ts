@@ -44,3 +44,13 @@ export function quietHoursSummary(
     return `${range} 아침 브리핑은 ${formatClock(briefingTime)}에 대화에 남고, 알림은 ${end}에 와요.`;
   return `${range} 아침 브리핑처럼 아침에 볼 것은 끝나는 시각 뒤에 보내요.`;
 }
+
+/**
+ * 「아침 브리핑」 설정에서 브리핑 알림이 늦어지는 때를 알리는 문장이다. 저장된 조용한 시간을 받는다.
+ *
+ * <p>꺼 두었거나 읽지 못했으면(null) 알림이 언제 오는지 틀리게 말하지 않도록 문장을 보이지 않는다.
+ */
+export function briefingQuietNote(quiet: QuietHours | null): string | null {
+  if (!quiet?.enabled) return null;
+  return `조용한 시간에 끝난 브리핑은 대화에 바로 남고, 알림은 ${formatClock(quiet.end)}에 와요.`;
+}
