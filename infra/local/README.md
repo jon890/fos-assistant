@@ -6,7 +6,9 @@
 
 ## 처음 띄우기
 
-맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git, PyYAML 이 있는 `python3` 가 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+저장소의 스크립트는 `.tool-versions` 와 메이저가 같은 JDK 를 찾아(`JAVA_HOME`, mise 와 asdf 설치, PATH, 운영체제의 JDK 자리 순) Gradle 에 `-Dorg.gradle.java.home` 으로 넘긴다. 사용자 전역 Gradle 설정이 다른 Java 를 고정해도 저장소의 Java 로 돌고, 맞는 JDK 가 없으면 Gradle 을 부르지 않고 안내한다. `./gradlew` 를 직접 부를 때는 해당하지 않는다.
+PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설치 방법을 알리고 멈춘다(`python3 -m pip install --user pyyaml`, 거절하면 `brew install pyyaml` 이나 `sudo apt install python3-yaml`).
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
@@ -118,6 +120,8 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane real profile 과 Hermes plugin 묶음은 슬롯을 모른다.
 - 이미지(Hermes, web, 브라우저, 플러그인 묶음)는 모든 슬롯이 함께 쓴다. 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만들고, 다른 슬롯은 docker-proxy 가 브라우저 컨테이너를 만들 때 그 슬롯의 주소를 환경 변수로 넣는다. docker-proxy 는 목록과 개별 조작을 자기 망의 컨테이너로 좁혀 다른 슬롯의 브라우저를 고아로 보고 지우지 않는다.
 - Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯의 web 은 Google 칸에 자리표시자를 받아 뜨고, 화면은 아래 "로그인된 화면 열기" 로 연다. 사람이 Google 로 로그인해야 할 때만 기본 슬롯을 쓴다.
+- `up` 은 슬롯을 띄운 워크트리, 브랜치, 시각을 데이터 자리의 `run/owner.json` 에 적는다. 메인 체크아웃도 워크트리 하나로 본다. 컨테이너가 돌고 있고, 적힌 워크트리가 지금과 다르며 그 폴더가 남아 있으면 누가 쓰는지와 `--slot` 으로 전용 슬롯을 쓰는 법을 알리고 멈춘다. 그 작업이 끝난 것을 확인했을 때만 `up --take-over` 로 이어받는다. `reset-db` 와 `langfuse up|down` 도 DB 를 비우거나 켜짐 표식을 바꾸기 전에 같은 검사를 하고 `--take-over` 를 받는다. `down` 은 표시를 지운다. 같은 워크트리의 `up` 은 그대로 된다. 이 검사가 없는 옛 코드의 `up` 은 막지 못한다.
+- `down` 과 `remove` 는 `web`, `backend`, `hermes` 를 멈춘 뒤 브라우저와 실행 공간 컨테이너를 지우고 compose 를 내린다. 브라우저가 망에 붙은 채 내리면 망이 남아 번호를 다시 쓰는 슬롯과 대역이 겹친다. 그래도 망이 남으면 붙어 있는 컨테이너 이름을 알리고 실패한다.
 - 새 슬롯 번호를 잡을 때 다른 Docker 망이 이미 쓰는 대역의 번호는 건너뛴다. 이미 잡은 번호는 바꾸지 않고, 남은 망도 지우지 않는다.
 - 플러그인 묶음이 바뀐 `up` 은 그 슬롯의 실행 공간 컨테이너를 내린다. 다음에 쓸 때 새 설치본을 붙여 다시 만들어진다. 작업 파일은 남는다.
 - Codex 로그인은 공용 폴더의 한 벌을 모든 슬롯이 함께 쓴다(아래 "모델 계정").

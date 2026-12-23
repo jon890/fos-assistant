@@ -10,13 +10,19 @@ import { delimiter, join, resolve } from "node:path";
 
 export const MAIN_CLASS = "com.bifos.assistant.AssistantApplication";
 
-/** `smokeBundle` 이 만든 폴더의 `classpath.txt` 순서대로 classpath 를 이어 java 명령을 만든다. 순서가 자원의 우선순위다. */
-export function smokeBundleCommand(bundleDir: string): [string, string[]] {
+/**
+ * `smokeBundle` 이 만든 폴더의 `classpath.txt` 순서대로 classpath 를 이어 java 명령을 만든다. 순서가 자원의 우선순위다.
+ * 묶음은 저장소의 Java 로 컴파일되므로 PATH 의 java 대신 `javaHome` 의 java 를 쓴다.
+ */
+export function smokeBundleCommand(
+  bundleDir: string,
+  javaHome: string,
+): [string, string[]] {
   const root = resolve(bundleDir);
   const classpath = readFileSync(join(root, "classpath.txt"), "utf8")
     .split("\n")
     .filter((entry) => entry !== "")
     .map((entry) => join(root, entry))
     .join(delimiter);
-  return ["java", ["-cp", classpath, MAIN_CLASS]];
+  return [join(javaHome, "bin/java"), ["-cp", classpath, MAIN_CLASS]];
 }
