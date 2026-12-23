@@ -186,10 +186,18 @@ public class BrowserLogins {
      * 읽기마다 단다. 끝났거나 선택지와 칸이 없는 다른 단계(승인 기다림, 동의)로 바뀌면 안내를 지운다. 판단 중이거나 화면을 알아보지 못했으면 둔다.
      */
     static LoginCardState unpressed(LoginEntry entry, LoginCardState state) {
+        boolean unread = state.step() == LoginStep.JUDGING || state.step() == LoginStep.UNKNOWN;
+        if (entry.unpressed != null && !entry.finished && unread && state.fields().isEmpty() && entry.offered != null) {
+            // 로그인 탭을 새로 열었으면 멈춘 탭의 판단이 그 탭의 것이 아니다. 새 판단이 끝날 때까지 누르기 전의 칸과 선택지를 둔다
+            return entry.offered.withUnpressed(entry.unpressed);
+        }
+        if (!state.providers().isEmpty()) {
+            entry.offered = state;
+        }
         if (entry.unpressed == null) {
             return state;
         }
-        boolean reading = state.step() == LoginStep.JUDGING || state.step() == LoginStep.UNKNOWN || state.step() == LoginStep.NOT_LOGIN;
+        boolean reading = unread || state.step() == LoginStep.NOT_LOGIN;
         if (entry.finished || state.step() == LoginStep.DONE || (!reading && state.fields().isEmpty() && state.providers().isEmpty())) {
             entry.unpressed = null;
             return state;

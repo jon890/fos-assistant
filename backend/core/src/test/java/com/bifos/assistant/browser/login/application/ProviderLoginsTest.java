@@ -62,7 +62,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,6 +124,8 @@ class ProviderLoginsTest {
     /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
     /** 참이면 브라우저 서비스가 단추 누르기를 거절한다. 닫힌 탭 안의 단추처럼 화면에 보이지 않을 때다. */
     private volatile boolean refusePress;
+    /** 누르기를 거절한 뒤 로그인 탭이 아직 그려지지 않은 화면으로 읽힌다. */
+    private volatile boolean loadingAfterRefuse;
     private volatile Runnable onProviderPress = () -> {
     };
     /** 로그인 칸 양식을 제출하면 도는 화면 변화다. */
@@ -352,6 +356,9 @@ class ProviderLoginsTest {
             case PRESS -> {
                 providerClicks.incrementAndGet();
                 if (refusePress) {
+                    if (loadingAfterRefuse) {
+                        pages.put(tab, page(SITE_LOADING, List.of(), List.of()));
+                    }
                     throw new BrowserLoginLink.Refused("page_changed");
                 }
                 onProviderPress.run();
@@ -787,6 +794,36 @@ class ProviderLoginsTest {
         assertThat(later.unpressed()).isEqualTo("momo-id.net");
         assertThat(later.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(later.providers()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("단추를 누르지 못한 뒤 새 로그인 탭을 아직 읽지 못해도 안내와 함께 누르기 전의 칸과 선택지가 남고, 읽기가 겹쳐도 사라지지 않는다")
+    void refusedPressKeepsChoicesWhileTabLoads() throws Exception {
+        refusePress = true;
+        loadingAfterRefuse = true;
+
+        LoginCardState refused = choose(LABEL);
+
+        for (LoginCardState each : List.of(refused, logins.view(OWNER, KEY, "STUCK", 41L), card(), viewWhileLocked())) {
+            assertThat(each.unpressed()).isEqualTo("momo-id.net");
+            assertThat(each.screen()).isEqualTo(LoginCardState.PRIMARY);
+            assertThat(each.fields()).containsExactly("username", "password");
+            assertThat(each.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
+        }
+    }
+
+
+    /** 다른 읽기가 진행 기록의 잠금을 쥐고 단계를 알 수 없음으로 바꾼 사이의 카드 읽기다. */
+    private LoginCardState viewWhileLocked() throws Exception {
+        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        entry.lock.lock();
+        try {
+            entry.step = LoginStep.UNKNOWN;
+            return CompletableFuture.supplyAsync(() -> logins.view(OWNER, KEY, "STUCK", 41L)).get(5, TimeUnit.SECONDS);
+        } finally {
+            entry.lock.unlock();
+        }
     }
 
 

@@ -562,6 +562,10 @@ public class LoginCards {
             return null;
         }
         LoginCardState seen = entry.viewed;
+        if (!entry.finished && !entry.submitting && entry.unpressed != null && seen != null && entry.unpressed.equals(seen.unpressed())) {
+            // 고른 단추를 누르지 못한 안내와 그 아래 선택지를, 잠금을 쥔 읽기가 도는 사이에도 그대로 보인다
+            return seen;
+        }
         if (!entry.finished && entry.step == LoginStep.HUMAN && seen != null && seen.step() == LoginStep.HUMAN) {
             // 사람 할 일 카드는 판단이 쓴 제목과 물음, 화면 단추를 그대로 돌려준다. 잠금을 쥔 요청이 있는 동안의 읽기가 고정 문구만 남은 카드로 바꾸지 않게 한다
             return seen;
