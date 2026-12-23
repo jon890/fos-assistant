@@ -46,6 +46,12 @@ public interface BrowserLoginRequests {
     String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
 
 
+    /** 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다. */
+    default String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested) {
+        return requestLogin(user, originExecutionId, tabId, guide);
+    }
+
+
     /**
      * 비서가 화면을 보기 전에 알린 로그인 주소를 그 실행의 탭에 연 뒤 부른다(in-chat-login 설계 「PR10 저장한 로그인 먼저」, 스펙 REQ36). 그 사이트에 저장한
      * 로그인이 있으면 쿠키와 상관없이 그것으로 로그인해 보고, 없으면 판단 없이 아이디와 비밀번호 칸만 받는 "판단 전" 카드의 넘기기 줄을 적는다. 같은 실행과

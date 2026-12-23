@@ -94,8 +94,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         if (reloggingInTurn(card)) {
             return false;
         }
-        Optional<Instant> touched = touchedAt(card);
-        return Stream.of(Optional.ofNullable(card.loginActivityAt()), touched, Optional.ofNullable(humanActiveAt))
+        return Stream.of(Optional.ofNullable(card.loginActivityAt()), humanActivityAt(card), Optional.ofNullable(humanActiveAt))
             .flatMap(Optional::stream)
             .anyMatch(at -> at.isAfter(cutoff));
     }
@@ -114,12 +113,12 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     }
 
 
-    private Optional<Instant> touchedAt(ConnectorAction card) {
+    private Optional<Instant> humanActivityAt(ConnectorAction card) {
         if (card.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             SimpleAuths auths = simpleAuths.getIfAvailable();
-            return auths == null ? Optional.empty() : auths.touchedAt(card.userId(), card.publicId());
+            return auths == null ? Optional.empty() : auths.humanActivityAt(card.userId(), card.publicId());
         }
         BrowserLogins found = logins.getIfAvailable();
-        return found == null ? Optional.empty() : found.touchedAt(card.userId(), card.publicId());
+        return found == null ? Optional.empty() : found.humanActivityAt(card.userId(), card.publicId());
     }
 }

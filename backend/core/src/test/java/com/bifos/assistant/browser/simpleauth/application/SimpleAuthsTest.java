@@ -147,10 +147,14 @@ class SimpleAuthsTest {
     @DisplayName("저장값 없이 일부 칸만 받으면 받은 값을 보관하지 않고 모든 칸과 앱을 다시 물어 다음 제출이 빠짐없이 오게 한다")
     void asksEverythingAgainAfterPartialSubmit() {
         SimpleAuthCardState state = submit(values("app", "a1", "name", "가짜이름"));
+        Instant submitted = now;
+        now = now.plusSeconds(2);
 
         assertThat(state.step()).isEqualTo(Step.FORM);
         assertThat(state.apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
         assertThat(state.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("name", "rrn_back", "carrier");
+        assertThat(view().step()).isEqualTo(Step.FORM);
+        assertThat(auths.humanActivityAt(OWNER, key)).contains(submitted);
         verify(driver, never()).open(any(), any());
     }
 
@@ -392,6 +396,20 @@ class SimpleAuthsTest {
         assertThat(view().step()).isEqualTo(Step.EXPIRED);
         verify(screens).clearAndClose(eq(OWNER), any());
         assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("자동으로 간편인증을 요청한 뒤 카드가 승인 상태를 조회해도 사람 활동 시각은 생기지 않는다")
+    void automaticRequestAndPollingDoNotRecordHumanActivity() {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
+        when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
+            values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
+
+        assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isTrue();
+        assertThat(view().step()).isEqualTo(Step.APPROVAL);
+
+        assertThat(auths.humanActivityAt(OWNER, key)).isEmpty();
     }
 
 

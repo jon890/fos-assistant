@@ -159,7 +159,8 @@ class RepositoryQueryMysqlTest {
             MemoryQueries.injectable(1L, 1L, retrieval, null),
             MemoryQueries.injectable(1L, 1L, retrieval, Set.of("core")),
             MemoryQueries.activePersonalTopics(1L, null),
-            MemoryQueries.activePersonalTopics(1L, Set.of("core")));
+            MemoryQueries.activePersonalTopics(1L, Set.of("core")),
+            MemoryQueries.activePersonalTopics(1L, Set.of("core")).and(MemoryQueries.exceptNextStepHabits()));
 
         for (int i = 0; i < specifications.size(); i++) {
             Specification<Memory> specification = specifications.get(i);

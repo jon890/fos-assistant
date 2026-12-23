@@ -313,7 +313,7 @@ class HandoffLoginContinuationTest {
         when(otherClose.getAsBoolean()).thenReturn(true);
         Runnable announce = mock(Runnable.class);
         LoginContinuationRequest other = new LoginContinuationRequest(
-            OWNER, CONVERSATION_ID, 6L, HandoffLoginContinuation.doneText("다른 쇼핑", HandoffNeed.LOGIN), otherClose);
+            OWNER, CONVERSATION_ID, 6L, HandoffNeed.LOGIN.doneFor("다른 쇼핑"), otherClose);
 
         assertThat(continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce)).isTrue();
         assertThat(continuation.resumeWhenIdle(other, announce)).isTrue();
@@ -342,7 +342,7 @@ class HandoffLoginContinuationTest {
         when(otherClose.getAsBoolean()).thenReturn(true);
         Runnable announce = mock(Runnable.class);
         LoginContinuationRequest other = new LoginContinuationRequest(
-            OWNER, CONVERSATION_ID, 6L, HandoffLoginContinuation.doneText("다른 쇼핑", HandoffNeed.LOGIN), otherClose);
+            OWNER, CONVERSATION_ID, 6L, HandoffNeed.LOGIN.doneFor("다른 쇼핑"), otherClose);
         continuation.resumeWhenIdle(login(HandoffNeed.LOGIN), announce);
         continuation.resumeWhenIdle(other, announce);
 
@@ -358,6 +358,6 @@ class HandoffLoginContinuationTest {
 
     private LoginContinuationRequest login(HandoffNeed need) {
         return new LoginContinuationRequest(
-            OWNER, CONVERSATION_ID, ORIGIN_ID, HandoffLoginContinuation.doneText("네이버 쇼핑", need), close);
+            OWNER, CONVERSATION_ID, ORIGIN_ID, need.doneFor("네이버 쇼핑"), close);
     }
 }
