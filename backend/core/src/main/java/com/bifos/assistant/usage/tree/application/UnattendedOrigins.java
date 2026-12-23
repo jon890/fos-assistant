@@ -36,11 +36,12 @@ public class UnattendedOrigins {
     /**
      * 그 질문에 처음 답한 실행의 값이다. 예약 작업의 지시도 사용자 메시지로 저장돼 다시 시도할 수 있다. 예약 turn 은 질문에 연결하지 않으므로, 연결된 실행이 없으면
      * 참이다. 메시지에는 사람이 쓴 질문인지 예약 지시인지 구분하는 값이 없다. 그래서 사람의 질문을 저장한 뒤 실행 줄이 생기기 전에 서버가 끊기면, 그 질문을 다시 시도한
-     * 답은 습관 문서를 받지 않는다.
+     * 답은 습관 문서를 받지 않는다. 질문 번호에는 색인이 없어 사용자와 대화 번호로 함께 좁힌다.
      */
-    public boolean questionFromUnattendedWork(Long questionMessageId) {
+    public boolean questionFromUnattendedWork(Long userId, Long conversationId, Long questionMessageId) {
         return questionMessageId == null
-            || executions.findFirstByQuestionMessageIdOrderByIdAsc(questionMessageId).map(this::judge).orElse(true);
+            || executions.findFirstByUserIdAndConversationIdAndQuestionMessageIdOrderByIdAsc(userId, conversationId, questionMessageId)
+                .map(this::judge).orElse(true);
     }
 
 

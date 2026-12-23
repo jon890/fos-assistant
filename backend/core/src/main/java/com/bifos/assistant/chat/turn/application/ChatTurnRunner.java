@@ -198,7 +198,7 @@ public class ChatTurnRunner {
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
             timing.start(PrepPart.CONTEXT);
             // 문맥 조립과 도구 호출이 같은 값을 보게 한 번만 정해 실행 줄에 함께 적는다
-            boolean fromUnattendedWork = fromUnattendedWork(intent);
+            boolean fromUnattendedWork = fromUnattendedWork(user, conversation, intent);
             AssembledContext context = organizeCollections != null
                 ? contextAssembler.assembleIn(user, MemoryAccess.organize(organizeCollections), null)
                 : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text), fromUnattendedWork);
@@ -362,10 +362,11 @@ public class ChatTurnRunner {
      * 이 turn 이 사람이 시작하지 않은 일에서 나왔는가. 규칙은 {@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」 가
      * 갖는다. 그만둔 뒤의 마무리 답은 어느 일의 것인지 남아 있지 않아 참이다.
      */
-    private boolean fromUnattendedWork(TurnIntent intent) {
+    private boolean fromUnattendedWork(CurrentUser user, Conversation conversation, TurnIntent intent) {
         return switch (intent) {
             case TurnIntent.Fresh ignored -> false;
-            case TurnIntent.RetryQuestion retry -> origins.questionFromUnattendedWork(retry.question() == null ? null : retry.question().id());
+            case TurnIntent.RetryQuestion retry -> origins.questionFromUnattendedWork(user.id(), conversation.id(),
+                retry.question() == null ? null : retry.question().id());
             case TurnIntent.DelegationResults results -> results.fromUnattendedWork();
             case TurnIntent.LoginContinuation continuation -> origins.fromUnattendedWork(continuation.originExecutionId());
             case TurnIntent.Scheduled ignored -> true;
