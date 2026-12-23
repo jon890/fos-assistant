@@ -51,21 +51,39 @@ export function adminToken(): string {
 /** 평가 전용 사용자의 토큰이다. */
 export const evaluationToken = (): string => userToken(EVALUATION_EMAIL);
 
-/** `/api/v1` 아래 경로를 관리자 토큰으로 부른다. 응답 검사는 부르는 쪽이 한다. */
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+export type CallOptions = {
+  /** 응답을 기다리는 상한이다. 주지 않으면 30초다. */
+  timeoutMs?: number;
+  /** 요청을 보낼 Control Plane 주소다. 테스트가 시험용 서버를 넣는다. */
+  baseUrl?: string;
+};
+
+/**
+ * `/api/v1` 아래 경로를 관리자 토큰으로 부른다. 응답 검사는 부르는 쪽이 한다.
+ * 시간이 초과되면 어느 요청인지 알 수 있게 메서드, 경로, 기다린 초만 담은 오류를 낸다. 토큰과 본문, 헤더는 담지 않는다.
+ */
 export async function call(
   token: string,
   method: string,
   route: string,
   body?: unknown,
+  { timeoutMs = DEFAULT_TIMEOUT_MS, baseUrl = BASE_URL }: CallOptions = {},
 ): Promise<Response> {
-  return fetch(`${BASE_URL}/api/v1${route}`, {
+  return fetch(`${baseUrl}/api/v1${route}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(timeoutMs),
+  }).catch((error: unknown) => {
+    if ((error as Error).name !== "TimeoutError") throw error;
+    throw new LocalApiError(
+      `${method} /api/v1${route} 요청이 ${timeoutMs / 1000}초 안에 끝나지 않았다`,
+    );
   });
 }
 
