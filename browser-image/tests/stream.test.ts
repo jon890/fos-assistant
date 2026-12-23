@@ -16,6 +16,7 @@ import { request, StreamCodec, validInput } from "../service/stream-codec.ts";
 import { TabInputs } from "../service/stream-input.ts";
 import { ScreenOutput } from "../service/stream.ts";
 import { createService } from "../service/server.ts";
+import { BlockedTab } from "../service/blocked-tab.ts";
 import type { BrowserWindows } from "../service/windows.ts";
 import type { CdpHttp } from "../service/operations.ts";
 import type { Command } from "../service/stream-cdp.ts";
@@ -261,7 +262,10 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
     key,
     allowed: "127.0.0.1",
     clock: () => Number(sample.request.time),
-    stream: { windows: {} as BrowserWindows, port: 0 },
+    stream: {
+      windows: { blocked: new BlockedTab() } as BrowserWindows,
+      port: 0,
+    },
     cdp: {} as CdpHttp,
     log: { write: (entry) => log.push(entry) },
     rejects: { rejected: () => {} },
@@ -356,6 +360,7 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
     order: new WindowOrder(),
     cdp: { pages: async () => [{ id: "A", url: "about:blank" }] },
     hiddenPages: () => new Set(),
+    blocked: new BlockedTab(),
   } as unknown as BrowserWindows;
   let failures = 0;
   const session = new ScreenSession(
