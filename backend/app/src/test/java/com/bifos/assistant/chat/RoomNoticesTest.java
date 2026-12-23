@@ -55,6 +55,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import com.bifos.assistant.user.domain.AppUser;
@@ -101,6 +102,9 @@ class RoomNoticesTest {
 
     @Autowired
     NotificationRepository notifications;
+
+    @Autowired
+    TestClock clock;
 
     @Autowired
     TransactionTemplate transactions;
@@ -213,18 +217,20 @@ class RoomNoticesTest {
 
 
     @Test
-    @DisplayName("미룬 셸 사용 알림은 보낼 시각 전에는 기본 대화에 줄이 없고, 낸 뒤에 실행 기록으로 가는 줄이 한 번 생긴다")
+    @DisplayName("미룬 셸 사용 알림은 조용한 시간이 끝나기 전에는 기본 대화에 줄이 없고, 낸 뒤에 실행 기록으로 가는 줄이 한 번 생긴다")
     void deferredShellNoticeLineAppearsAfterRelease() throws Exception {
         Conversation room = rooms.findOrCreate(dad);
-        Instant later = Instant.now().plus(Duration.ofHours(8));
+        // 서울 23시다
+        clock.set(Instant.parse("2026-12-01T14:00:00Z"));
 
-        transactions.executeWithoutResult(status -> notificationService.notifyAt(
+        transactions.executeWithoutResult(status -> notificationService.notifyAfterQuiet(
             dad.id(), NotificationKind.SHELL_USED, "셸 명령 3개를 실행했어요", NoticeBody.label("눌러서 실행 기록을 볼 수 있어요"),
-            NotificationTarget.execution(4242L), later));
+            NotificationTarget.execution(4242L), null));
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
-        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).as("보낼 시각 전").isEmpty();
+        assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).as("조용한 시간").isEmpty();
 
-        notificationService.releaseDue(later, 10);
+        // 서울 다음 날 07시다
+        notificationService.releaseDue(dad.id(), Instant.parse("2026-12-01T22:00:00Z"), 10);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
 
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).singleElement().satisfies(line -> {

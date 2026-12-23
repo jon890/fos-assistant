@@ -46,7 +46,6 @@ import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.notification.infra.VapidKeys;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.people.application.HermesProfileProvisioner;
-import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
@@ -134,7 +133,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         ChatService.class,
         ModelTierService.class,
         ModelProviderDeclarations.class,
-        CheckNotificationPolicy.class,
         ContextAssembler.class,
         ConversationEventHub.class,
         ExecutionEventRepository.class,

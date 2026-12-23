@@ -655,7 +655,11 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
     @DisplayName("실제 HTTP는 JWT 없이 정확한 경로에 닿고 위조 ticket은 401, 유효 ticket은 허가만 돌려준다")
     void authorizesOverHttpWithoutUserJwt() throws Exception {
         String ticket = approved();
-        var forged = post("{\"ticket\":\"" + ticket.substring(0, ticket.length() - 2) + "AA\",\"stage\":\"start\"}");
+        // 서명의 첫 글자를 원래와 다른 글자로 바꿔, 발급한 값이 무엇이든 서명이 달라지게 한다
+        int signatureStart = ticket.indexOf('.') + 1;
+        var tampered = new StringBuilder(ticket);
+        tampered.setCharAt(signatureStart, ticket.charAt(signatureStart) == 'A' ? 'B' : 'A');
+        var forged = post("{\"ticket\":\"" + tampered + "\",\"stage\":\"start\"}");
         assertThat(forged.statusCode()).isEqualTo(401);
         assertThat(forged.body()).doesNotContain(ticket, "비밀");
         assertThat(post("{\"ticket\":\"" + ticket + "\",\"stage\":\"start\",\"x\":1}").statusCode()).isEqualTo(400);
