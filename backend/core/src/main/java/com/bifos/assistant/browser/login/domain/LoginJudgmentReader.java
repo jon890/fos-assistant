@@ -123,7 +123,7 @@ public final class LoginJudgmentReader {
             throw new Rejected("login");
         }
         if (!root.path("login").asBoolean()) {
-            return LoginJudgment.notLogin(flow(root, List.of()), screen.shownText(root.path("title")), line(root.path("message")));
+            return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")));
         }
         JudgeStage stage = stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
@@ -151,6 +151,7 @@ public final class LoginJudgmentReader {
                 screen.element(captcha.path("field"), Use.CODE, "captcha.field"), screen.optionalElement(captcha.path("refresh"), Use.PRESS, "captcha.refresh"));
         }
         List<LoginJudgment.Button> buttons = buttons(root.path("buttons"), screen);
+        List<Integer> codeRequests = screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS);
         Integer username = screen.optionalElement(root.path("username"), Use.USERNAME, "username");
         Integer password = screen.optionalElement(root.path("password"), Use.PASSWORD, "password");
         // 입력 전 비활성인 제출 단추는 화면 요약에 없다. 검증한 로그인 칸은 살리고 마지막 칸에서 Enter 로 제출한다.
@@ -159,26 +160,60 @@ public final class LoginJudgmentReader {
             : screen.optionalElement(root.path("submit"), Use.PRESS, "submit");
         return new LoginJudgment(true, stage, username, password, submit,
             cut(providers, MAX_PROVIDERS), screen.optionalElement(root.path("code"), Use.CODE, "code"),
-            screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS), screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
+            codeRequests, screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
             seconds(root.path("remainingSeconds")), flag(root.path("expired"), "expired"), buttons,
             screen.optionalCandidate(root.path("resend"), "resend"), screen.optionalText(root.path("error"), "error"),
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons));
+            flow(root, buttons, stage));
     }
 
 
     /**
      * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 쓰임이
-     * 이어 가기({@code continue})여야 하고, 아니면 비운다.
+     * 이어 가기({@code continue})이거나 {@link #loneCodeRequest} 여야 하고, 아니면 비운다.
      */
-    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons) {
+    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, JudgeStage stage) {
         JsonNode auto = root.path("auto");
-        Integer pressed = auto.isInt() && buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
-            ? auto.asInt() : null;
+        Integer pressed = auto.isInt() && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
+            || (stage == JudgeStage.CODE && loneCodeRequest(root, auto.asInt()))) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
-            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed);
+            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode());
+    }
+
+
+    /**
+     * {@code n} 이 하나뿐인 인증번호 요청인가. 모델이 그 단추를 {@code buttons} 에 적지 않아도 스스로 누르려는 것이다(스펙 REQ29). 문자가 뜻하지 않게 다시
+     * 가지 않도록, 상한으로 자르기 전의 답을 보고 번호는 정수만 읽는다. {@code codeRequests} 가 그 번호 하나이고, {@code resend} 는 비었거나 다른 번호이며,
+     * {@code buttons} 에서 쓰임이 적힌 줄은 모두 다른 번호일 때만이다. 정수가 아닌 꼴의 번호는 그 단추일 수 있어 받지 않는 쪽으로 본다.
+     */
+    private static boolean loneCodeRequest(JsonNode root, int n) {
+        JsonNode requests = root.path("codeRequests");
+        if (!requests.isArray() || requests.size() != 1 || !requests.get(0).isInt() || requests.get(0).asInt() != n) {
+            return false;
+        }
+        JsonNode resend = root.path("resend");
+        if (!empty(resend) && !otherNumber(resend, n)) {
+            return false;
+        }
+        for (JsonNode row : root.path("buttons")) {
+            if (!empty(row.path("use")) && !otherNumber(row.path("n"), n)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    private static boolean empty(JsonNode value) {
+        return value.isNull() || value.isMissingNode();
+    }
+
+
+    /** 정수로 읽은 번호가 {@code n} 이 아닌가. */
+    private static boolean otherNumber(JsonNode value, int n) {
+        return value.isInt() && value.asInt() != n;
     }
 
 

@@ -15,7 +15,6 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Exported;
 import com.bifos.assistant.hermes.application.port.HermesConnectorSecretsClient.Purged;
@@ -65,7 +64,7 @@ public class ConnectorSecretMigration {
     private final ConnectorBindingInstalls installs;
     private final ConnectorRemoteMigration remote;
     private final HermesConnectorSecretsClient dashboard;
-    private final HermesConnectorClient connector;
+    private final ConnectorManifests connectorManifests;
     private final ConnectionOAuth oauth;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -103,7 +102,7 @@ public class ConnectorSecretMigration {
         ConnectorBindingInstalls installs,
         ConnectorRemoteMigration remote,
         HermesConnectorSecretsClient dashboard,
-        HermesConnectorClient connector,
+        ConnectorManifests connectorManifests,
         ConnectionOAuth oauth,
         PlatformTransactionManager transactionManager,
         Clock clock) {
@@ -114,7 +113,7 @@ public class ConnectorSecretMigration {
         this.installs = installs;
         this.remote = remote;
         this.dashboard = dashboard;
-        this.connector = connector;
+        this.connectorManifests = connectorManifests;
         this.oauth = oauth;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
@@ -175,7 +174,7 @@ public class ConnectorSecretMigration {
         }
         final Map<String, ConnectorManifest> manifests;
         try {
-            manifests = ConnectorManifests.read(connector).stream()
+            manifests = connectorManifests.read().stream()
                 .collect(Collectors.toMap(ConnectorManifest::id, Function.identity(), (left, right) -> left));
         } catch (RuntimeException ex) {
             log.warn("연결 값 옮기기: 카탈로그를 읽지 못해 건너뛴다: {}", ex.getClass().getSimpleName());

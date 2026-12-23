@@ -9,6 +9,9 @@
 //   node scripts/dev/local-regress.ts schedule install     # 맥에서 밤마다 사람 없이 도는 칸 전체를 돌린다(launchd)
 //   node scripts/dev/local-regress.ts --slot a ...          # 슬롯 a 의 스택에 돈다. 없으면 기본 슬롯이다
 //
+// 이 명령을 무거운 검사 대기열(orch slot heavy)로 감싸지 않는다. 스택을 다시 띄우는 구간만 스스로 대기열을 거치고,
+// 모델의 답을 기다리는 동안에는 자리를 쥐지 않는다. 대신 평가는 이 머신에서 한 번에 한 건만 돈다(EVAL_LOCK).
+//
 // 결과는 저장소 밖 결과 자리에 실행마다 남기고, 직전 실행과 비교해 새로 실패한 칸을 맨 위에 보인다.
 // 답 본문, 토큰, 개인 정보는 남기지 않는다. 평가 API 가 주는 판정 코드, 실행 오류 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
 import { spawnSync } from "node:child_process";
@@ -27,7 +30,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { CONTAINER_PREFIX, SLOT } from "../../infra/local/config.ts";
+import { CONTAINER_PREFIX, EVAL_LOCK, SLOT } from "../../infra/local/config.ts";
 import {
   BASE_URL,
   LocalApiError,
@@ -35,6 +38,7 @@ import {
   call,
 } from "../../infra/local/api.ts";
 import {
+  acquireLockInTurn,
   ensureModelRoute,
   pinnedModelProblem,
   restedModelProblem,
@@ -462,6 +466,62 @@ export function latestCells(records: RunRecord[]): Cell[] | null {
   return [...latest.values()];
 }
 
+// ---------- 머신 자원 ----------
+
+/**
+ * 평가 한 건을 이 머신에서 혼자 돌린다. 워크트리와 슬롯이 달라도 앞의 평가가 끝나기를 기다린다.
+ * 반복 사이의 쉬는 시간과 사람 단계에는 잡지 않는다. 수십 분을 쥐면 다른 작업의 평가가 모두 멈춘다.
+ * 스택을 다시 띄우는 일도 이 잠금 밖에서 한다. 무거운 검사 대기열이 길면 그동안 다른 평가가 모두 멈춘다.
+ */
+export async function withEvalLock<T>(
+  label: string,
+  work: () => Promise<T>,
+  lock: string = EVAL_LOCK,
+): Promise<T> {
+  const release = await acquireLockInTurn(
+    "평가",
+    lock,
+    () =>
+      `슬롯 ${SLOT.name}, ${label}, ${new Date().toTimeString().slice(0, 5)} 시작, pid ${process.pid}, ${ROOT}`,
+  );
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}
+
+/**
+ * 무거운 구간의 앞에 붙일 명령이다. `orch` 가 없는 머신에서는 비어 있어 대기열 없이 바로 돈다.
+ * 스택 기동은 오래 걸려 짧은 검사와 다른 줄(`--long`)에 선다. 그 옵션을 모르는 옛 `orch` 에는 주지 않는다.
+ */
+export function heavyPrefix(): string[] {
+  const queue = ["slot", "heavy"];
+  const help = spawnSync("orch", [...queue, "--help"], { encoding: "utf-8" });
+  if (help.status !== 0) return [];
+  const lane = help.stdout.includes("--long") ? ["--long"] : [];
+  return ["orch", ...queue, ...lane, "--"];
+}
+
+/** 스택을 다시 띄우는 `local-stack.ts` 명령만 무거운 검사 대기열에서 돌린다. 명령이 끝나면 자리도 반납된다. */
+export function runStack(args: string[]): void {
+  const [command, ...rest] = [
+    ...heavyPrefix(),
+    process.execPath,
+    join(ROOT, "infra/local/local-stack.ts"),
+    // 빠지면 기본 슬롯을 다룬다
+    "--slot",
+    SLOT.name,
+    ...args,
+  ];
+  // 표준 출력에는 보고서만 쓴다. 대기열이 알리는 진행 줄은 표준 오류로 보낸다
+  const { status } = spawnSync(command, rest, {
+    cwd: ROOT,
+    stdio: ["ignore", 2, "inherit"],
+  });
+  if (status !== 0) throw new RegressError(`local-stack ${args[0]} 실패`);
+}
+
 // ---------- Control Plane 호출 ----------
 
 async function runEval(
@@ -609,6 +669,22 @@ async function runHuman(
   return [];
 }
 
+/** 평가 사용자 준비는 요청 하나에서 Hermes profile 을 여러 개 만들어, 맥이 바쁘면 기본 제한 30초를 넘긴다. */
+const EVALUATION_USER_TIMEOUT_MS = 180_000;
+
+export function requestEvaluationUser(
+  token: string,
+  request = call,
+): Promise<Response> {
+  return request(
+    token,
+    "POST",
+    "/admin/quality/evaluation-user",
+    { hermesProfile: EVALUATION_PROFILE },
+    { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
+  );
+}
+
 /**
  * 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다.
  * 있던 profile 은 Control Plane 을 다시 띄운 뒤 MCP 연결이 쉬고 있을 수 있어 다시 붙을 때까지 기다린다.
@@ -621,9 +697,7 @@ async function ensureEvaluationUser(
   fresh = false,
   pinnedProvider?: string,
 ): Promise<void> {
-  const response = await call(token, "POST", "/admin/quality/evaluation-user", {
-    hermesProfile: EVALUATION_PROFILE,
-  });
+  const response = await requestEvaluationUser(token);
   if (response.status !== 200 && response.status !== 409)
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
@@ -638,18 +712,7 @@ async function ensureEvaluationUser(
 
 /** DB 와 Control Plane 이 만든 profile 을 비우고 다시 띄운다. 끝나면 Control Plane 이 답할 때까지 기다린다. */
 async function resetStack(): Promise<void> {
-  const reset = spawnSync(
-    process.execPath,
-    [join(ROOT, "infra/local/local-stack.ts"), "reset-db"],
-    {
-      cwd: ROOT,
-      // `--slot` 으로 고른 슬롯을 자식에게도 넘긴다. 빠지면 기본 슬롯을 비운다
-      env: { ...process.env, FOS_LOCAL_SLOT: SLOT.name },
-      stdio: ["ignore", "ignore", "inherit"],
-    },
-  );
-  if (reset.status !== 0)
-    throw new RegressError("local-stack reset-db 가 실패했다");
+  runStack(["reset-db"]);
   const deadline = Date.now() + 5 * 60_000;
   while (Date.now() < deadline) {
     const health = await fetch(`${BASE_URL}/actuator/health`, {
@@ -758,6 +821,11 @@ function nightlyPath(): string {
       throw new RegressError(`${tool} 을 찾지 못했다. 밤 실행에 필요하다`);
     dirs.push(dirname(found));
   }
+  // 없어도 예약한다. 있으면 밤에 스택을 다시 띄울 때도 무거운 검사 대기열을 거친다
+  const orch = spawnSync("sh", ["-c", "command -v orch"], {
+    encoding: "utf-8",
+  }).stdout.trim();
+  if (orch) dirs.push(dirname(orch));
   dirs.push("/usr/bin", "/bin", "/usr/sbin", "/sbin");
   return [...new Set(dirs)].join(":");
 }
@@ -880,6 +948,12 @@ async function main(argv: string[]): Promise<number> {
       ? { tier: values.tier }
       : {};
 
+  // 감싸면 평가 차례와 모델의 답을 기다리는 내내 무거운 자리를 쥔다
+  if (process.env.HEAVY_SLOT_HELD)
+    throw new RegressError(
+      "orch slot heavy 로 감싸지 않고 부른다. 스택을 다시 띄우는 구간만 스스로 대기열을 거친다",
+    );
+
   const record: RunRecord = {
     startedAt: new Date().toISOString(),
     commit: spawnSync("git", ["rev-parse", "HEAD"], {
@@ -935,20 +1009,7 @@ async function main(argv: string[]): Promise<number> {
   // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다.
   // 도는 Control Plane 이 이미 같은 묶음을 읽었으면 up 을 부르지 않는다. 다른 worker 가 띄운 스택을 이 checkout 의
   // compose 설정으로 다시 만들지 않으려는 것이다
-  if (!bundlesLoaded()) {
-    const up = spawnSync(
-      process.execPath,
-      [
-        join(ROOT, "infra/local/local-stack.ts"),
-        "--slot",
-        SLOT.name,
-        "up",
-        "backend",
-      ],
-      { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] },
-    );
-    if (up.status !== 0) throw new RegressError("local-stack up 이 실패했다");
-  }
+  if (!bundlesLoaded()) runStack(["up", "backend"]);
   // 고정한 모델은 바꾸지 않는다. 쓸 수 없는 provider 로 모든 칸을 실패시키기 전에 멈춘다
   const pinProblem = pinnedModelProblem(values.provider);
   if (pinProblem)
@@ -958,8 +1019,7 @@ async function main(argv: string[]): Promise<number> {
   await ensureModelRoute();
   const restProblem = restedModelProblem();
   if (restProblem) throw new RegressError(restProblem);
-  let token = adminToken();
-  await ensureEvaluationUser(token, false, values.provider);
+  await ensureEvaluationUser(adminToken(), false, values.provider);
 
   const cells = new Map<string, Cell>();
   const prompt = values["with-human"]
@@ -985,7 +1045,7 @@ async function main(argv: string[]): Promise<number> {
         // 사람 계정 칸은 평가 사용자가 아니라 로그인한 관리자 본인 계정으로 보낸다. 본인 데이터는 지우거나 되돌리지 않는다
         unrun.push(
           ...(await runHuman(
-            token,
+            adminToken(),
             scenario,
             round,
             repeat,
@@ -997,18 +1057,19 @@ async function main(argv: string[]): Promise<number> {
         continue;
       }
       try {
-        if (scenario.freshProfile) {
-          // 빈 DB 에서 평가 사용자와 그 profile 을 새로 만들고 기다리지 않고 곧바로 돈다. 새 사용자의 첫 대화와 같은 순서다
-          await resetStack();
-          token = adminToken();
-          await ensureEvaluationUser(token, true, values.provider);
-        }
-        addEval(
-          cells,
-          scenario.name,
-          await runEval(token, scenario.bundleId!, pin),
-          streak,
+        if (scenario.freshProfile) await resetStack();
+        const view = await withEvalLock(
+          `${scenario.name} ${round}/${repeat}`,
+          async () => {
+            // 빈 DB 에서 평가 사용자와 그 profile 을 새로 만들고 기다리지 않고 곧바로 돈다. 새 사용자의 첫 대화와 같은 순서다.
+            // 만든 뒤에 차례를 기다리면 그 순서가 깨지므로 잠금 안에서 만든다
+            if (scenario.freshProfile)
+              await ensureEvaluationUser(adminToken(), true, values.provider);
+            // 차례를 오래 기다려도 만료되지 않게 토큰은 잠금을 잡은 뒤 만든다
+            return runEval(adminToken(), scenario.bundleId!, pin);
+          },
         );
+        addEval(cells, scenario.name, view, streak);
       } catch (error) {
         const key = `${scenario.name}/(실행)`;
         const cell = cells.get(key) ?? emptyCell(scenario.name, "(실행)");

@@ -127,6 +127,10 @@ import {
 } from "./scenarios/eval-run.ts";
 import { pickAppPort } from "./port-guard.ts";
 import { smokeBundleCommand } from "./smoke-bundle.ts";
+import {
+  findJavaHome,
+  gradleInvocation,
+} from "../../scripts/lib/gradle-java.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DEFAULT_APP_PORT = 18_080;
@@ -233,8 +237,14 @@ const SMOKE_BUNDLE_DIR = join(ROOT, "backend", "app", "build", "smoke-bundle");
  */
 async function buildSmokeBundle(logPath: string): Promise<void> {
   const log = createWriteStream(logPath, { flags: "a" });
-  const build = spawn("./gradlew", ["--no-daemon", "--quiet", "smokeBundle"], {
+  const gradle = gradleInvocation(ROOT, [
+    "--no-daemon",
+    "--quiet",
+    "smokeBundle",
+  ]);
+  const build = spawn(gradle.command, gradle.args, {
     cwd: join(ROOT, "backend"),
+    env: gradle.env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   build.stdout?.pipe(log);
@@ -339,7 +349,10 @@ function startControlPlane(
   // 다시 띄울 때 앞 실행의 로그를 지우지 않고 이어 쓴다.
   const log = createWriteStream(logPath, { flags: "a" });
   // smokeRun 과 같은 classpath, 같은 작업 디렉터리로 띄운다. 설정은 모두 아래 환경 변수로 준다.
-  const [command, args] = smokeBundleCommand(SMOKE_BUNDLE_DIR);
+  const [command, args] = smokeBundleCommand(
+    SMOKE_BUNDLE_DIR,
+    findJavaHome(ROOT),
+  );
   const app = spawn(command, args, {
     cwd: join(ROOT, "backend"),
     env: {

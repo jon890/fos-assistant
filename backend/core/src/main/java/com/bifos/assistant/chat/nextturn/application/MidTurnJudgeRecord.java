@@ -15,7 +15,8 @@ import lombok.NoArgsConstructor;
 final class MidTurnJudgeRecord {
 
     /** 멈추려다 멈추지 못해 도는 답에 넣었다. 기록에는 {@code applied: STEER}, {@code failure: STOP_FAILED} 로 적는다. */
-    static final String STOP_FAILED_STEER = "STEER_STOP_FAILED";
+    static final String STOP_FAILED_SUFFIX = "_STOP_FAILED";
+    static final String STOP_FAILED_STEER = "STEER" + STOP_FAILED_SUFFIX;
 
 
     /** 실행 기록 사건의 {@code detail} 이다. 모델이 낸 {@code target}, {@code card} 까지 담는다. */
@@ -62,12 +63,12 @@ final class MidTurnJudgeRecord {
 
 
     private static String appliedName(String applied) {
-        return STOP_FAILED_STEER.equals(applied) ? "STEER" : applied;
+        return applied != null && applied.endsWith(STOP_FAILED_SUFFIX) ? applied.substring(0, applied.length() - STOP_FAILED_SUFFIX.length()) : applied;
     }
 
 
     private static String failureName(MidTurnVerdict verdict, String applied) {
-        if (STOP_FAILED_STEER.equals(applied)) {
+        if (applied != null && applied.endsWith(STOP_FAILED_SUFFIX)) {
             return "STOP_FAILED";
         }
         return verdict == null ? null : verdict.failure();

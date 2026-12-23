@@ -161,6 +161,21 @@ final class LoginEntry {
     final Map<String, Pick> actions = new HashMap<>();
     /** 판단 자리다. 같은 지문은 한 번, 한 번에 하나, 모두 20번까지 판단한다. */
     final JudgeSlot judges = new JudgeSlot();
+    /** 마지막으로 판단을 시작한 화면의 지문이다. 다음 판단에서 화면이 바뀌었는지를 로그에 남길 때만 본다. */
+    volatile String judgedPrint;
+
+
+    /** 뒤에서 마지막으로 시작한 카드 판단이다. 뒤 따라가기가 화면 글이 바뀐 뒤에도 그 결과를 찾을 때 본다. */
+    record StartedJudging(String print, int presses, String tab) {
+    }
+
+
+    StartedJudging started;
+    /** 뒤 따라가기가 이번 누르기에서 이어서 받은 판단 실패의 수와 그 누르기 차례다. */
+    int followFailures;
+    int failurePresses;
+    /** 판단한 뒤 화면이 달라진 채로 끝이라는 답을 받은 탭과 문서다. 같은 문서에서 이어서 한 번 더 끝이면 받는다. */
+    String doneDocument;
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
     JudgeSlot.Result shown;
     /** {@link #shown} 을 읽은 탭이다. */
@@ -173,6 +188,10 @@ final class LoginEntry {
     String movingStuck;
     /** 판단의 스스로 누를 단추를 누른 탭, 문서, 단추다. 같은 문서의 같은 단추는 한 번만 누른다. */
     final Set<String> autoPressed = ConcurrentHashMap.newKeySet();
+    /** 누르기 요청을 보내지 못해 다시 판단하게 한 자동 누르기다. 같은 문서의 같은 단추는 한 번만 다시 한다. */
+    final Set<String> autoMissed = ConcurrentHashMap.newKeySet();
+    /** 자동 누르기를 건너뛴 까닭을 이미 로그에 남긴 것이다. 카드를 읽을 때마다 같은 줄을 남기지 않으려고 둔다. */
+    final Set<String> autoSkipLogged = ConcurrentHashMap.newKeySet();
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
@@ -706,6 +725,8 @@ final class LoginEntry {
      * 돌아올 수 있어, 계정 사이트가 받은 값만 옮기고 원래 사이트가 받은 값과 앞서 분리한 표시는 그대로 둔다.
      */
     synchronized void providerReturned(LoginTab returned, LoginForm.Progress fresh) {
+        // 원래 사이트의 새 화면에는 아직 낸 값이 없다
+        following = false;
         boolean again = provider.separated;
         provider.separated = true;
         boolean mine = valuesSite == null || valuesSite.equals(provider.accountSite);
@@ -774,6 +795,16 @@ final class LoginEntry {
         boolean held = screenHeld;
         pressed();
         screenHeld = held;
+    }
+
+
+    /** 값을 내고 그 결과를 따라가는 중인가. 진행 기록이 바뀌기 전에도 판단에 냈다고 알리려고 둔다. */
+    boolean following;
+
+
+    /** 값을 냈다는 것만 적는다. 진행 기록은 바꾸지 않는다. */
+    void markSubmitted() {
+        submittedBeforeReturn = true;
     }
 
 

@@ -99,6 +99,10 @@ class ProviderLoginsTest {
     /** 판단 대역이 스스로 누를 이어 가기 단추로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_PICK = "https://accounts.momo-id.net/pick";
     private static final String ACCOUNT_LOGIN = "https://accounts.momo-id.net/login";
+    /** 판단 대역이 인증번호 요청 단추를 스스로 누를 단추로 답하는 계정 사이트 화면이다. */
+    private static final String ACCOUNT_CODE = "https://accounts.momo-id.net/code";
+    /** 판단 대역이 사이트 거부로 답하는 계정 사이트 화면이다. */
+    private static final String ACCOUNT_REJECTED = "https://accounts.momo-id.net/rejected";
     private static final String LOGIN_TAB = "NEW1";
     private static final String POPUP = "POP1";
     private static final String LABEL = "모모로 로그인";
@@ -303,6 +307,12 @@ class ProviderLoginsTest {
         }
         if (page.url.equals(SITE_LINK)) {
             return "{\"login\": true, \"stage\": \"human\", \"method\": \"계정 연결\", \"message\": \"사이트 계정 연결을 화면에서 마쳐 주세요\"}";
+        }
+        if (page.url.equals(ACCOUNT_CODE)) {
+            return "{\"login\": true, \"stage\": \"code\", \"code\": 0, \"codeRequests\": [1], \"buttons\": [{\"n\": 1, \"use\": \"continue\"}], \"auto\": 1}";
+        }
+        if (page.url.equals(ACCOUNT_REJECTED)) {
+            return "{\"login\": true, \"stage\": \"rejected\"}";
         }
         if (approval(page)) {
             return "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"remainingSeconds\": 100, \"buttons\": []}";
@@ -935,6 +945,132 @@ class ProviderLoginsTest {
 
         assertThat(judgeInputs).hasSizeGreaterThan(before);
         assertThat(judgeInputs.getLast()).contains("\"loginRequested\":true");
+    }
+
+
+    @Test
+    @DisplayName("거부된 뒤 「다시 해 보기」 로 다시 낸 값이 인증번호 화면에 이르면 인증번호 요청 단추는 한 번만 눌린다")
+    void requestsCodeOnceAfterRetry() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_REJECTED);
+        };
+        LoginCardState rejected = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(rejected.step()).isEqualTo(LoginStep.REJECTED);
+        onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, approvals.retry(OWNER, KEY, "STUCK"));
+        card();
+        onFormSubmit = () -> {
+            pages.put("POP2", page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
+            replaceTarget("POP2", ACCOUNT_CODE);
+        };
+        // 인증번호 요청을 누르면 화면이 같은 모양의 새 문서로 다시 열린다
+        onProviderPress = () -> pages.put("POP2", page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
+        int before = providerClicks.get();
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        card();
+        card();
+
+        assertThat(providerClicks.get() - before).isEqualTo(1);
+    }
+
+
+    /** 계정 팝업의 다음 제출부터 인증번호 화면이 되고, 요청을 누르면 화면이 같은 모양의 새 문서로 다시 열린다. 그 뒤로 눌린 횟수를 센다. */
+    private long requestsAfterNextSubmit(LoginValues next) {
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
+            replaceTarget(POPUP, ACCOUNT_CODE);
+        };
+        onProviderPress = () -> pages.put(POPUP, page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
+        long before = providerPresses();
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", next, 41L));
+        card();
+        card();
+        return providerPresses() - before;
+    }
+
+
+    @Test
+    @DisplayName("같은 계정 창에서 아이디를 내고 비밀번호를 낸 뒤 인증번호 화면이면 인증번호 요청 단추는 한 번만 눌린다")
+    void requestsCodeOnceAfterUsernameThenPassword() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_LOGIN);
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER), 41L));
+        card();
+
+        assertThat(requestsAfterNextSubmit(values("password", SECRET))).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("값이 틀려 다시 낸 뒤 인증번호 화면이면 인증번호 요청 단추는 한 번만 눌린다")
+    void requestsCodeOnceAfterResubmit() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        card();
+
+        assertThat(requestsAfterNextSubmit(values("username", USER, "password", SECRET))).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("계정 팝업에 처음 값을 낸 뒤 따라가며 하는 판단에는 값을 냈다고 알린다")
+    void judgmentAfterAccountSubmitSaysSubmitted() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_REJECTED);
+        };
+        int before = judgeInputs.size();
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(judgeInputs.subList(before, judgeInputs.size())).isNotEmpty()
+            .allMatch(input -> input.contains("\"submitted\":true"));
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 새 계정 창이 열리면 그 창을 연 뒤의 판단에는 값을 내지 않았다고 알린다")
+    void newAccountWindowIsJudgedAsNotSubmitted() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(judgeInputs.getLast()).contains("\"submitted\":false");
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 사이트 주소의 새 창이 일반 로그인 창이 되면 그 뒤의 판단에는 값을 내지 않았다고 알린다")
+    void newSiteWindowIsJudgedAsNotSubmitted() {
+        onProviderPress = () -> {
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, SITE_LOGIN);
+        };
+        choose(LABEL);
+        onFormSubmit = () -> openPopup(POPUP, page(SITE_NEXT, List.of(), List.of("계속")));
+        onProviderPress = () -> {
+            pages.put(POPUP, page(SITE_LINK, List.of(), List.of()));
+            replaceTarget(POPUP, SITE_LINK);
+        };
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(judgeInputs.getLast()).contains("\"submitted\":false");
     }
 
 

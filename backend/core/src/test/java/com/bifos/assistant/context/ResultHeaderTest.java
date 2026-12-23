@@ -1,8 +1,8 @@
 package com.bifos.assistant.context;
 
 import java.time.ZoneId;
-import com.bifos.assistant.context.application.ResultHeader;
-import com.bifos.assistant.context.application.dto.ContextFreshness;
+import com.bifos.assistant.context.domain.ResultHeader;
+import com.bifos.assistant.context.domain.ContextFreshness;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;

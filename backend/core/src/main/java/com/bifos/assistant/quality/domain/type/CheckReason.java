@@ -42,5 +42,19 @@ public enum CheckReason {
      * 평가 비서의 Control Plane MCP 연결이 끊긴 채 돌았다. 에이전트 품질이 아니라 평가 환경의 문제다(docs/features/admin/agent-quality/design.md 의 「평가 환경
      * 오류」).
      */
-    ENVIRONMENT
+    ENVIRONMENT,
+    /** 확인에 정한 구독의 토큰이 평가 사용자에게 없다. 기능을 보내지 않았다. */
+    MODEL_CREDENTIAL_MISSING,
+    /** 확인에 정한 구독의 토큰이 거절됐거나 만료됐다. */
+    MODEL_CREDENTIAL_REJECTED,
+    /** 확인이 도는 모델의 사용 한도가 찼다. 실행의 오류 코드와 같은 이름이다. 다른 모델로 넘어가지 않는다. */
+    MODEL_QUOTA_EXHAUSTED,
+    /** 확인에 정한 모델을 한도와 토큰이 아닌 까닭으로 쓸 수 없다. 범주가 꺼졌거나 선언을 읽지 못했거나 서비스에 연결하지 못했다. */
+    MODEL_UNAVAILABLE,
+    /** 확인에 정한 모델이 아닌 모델로 돈 실행이 있다. */
+    MODEL_MISMATCH,
+    /** 그림 도구가 그림 서비스의 한도에 걸렸다. 그림 기능의 고장과 구분한다. */
+    IMAGE_QUOTA_EXHAUSTED,
+    /** 그림 서비스가 확인에 정한 모델의 provider 가 아니라 그림 기능을 건너뛰었다. 상태는 {@code SKIPPED} 다. */
+    IMAGE_USES_OTHER_PROVIDER
 }
