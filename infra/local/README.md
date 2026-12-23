@@ -296,6 +296,23 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)도 기다리지 않고 곧바로 돈다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다. 그 순서는 `fresh-profile-tools` 시나리오가 지킨다.
 고른 시나리오가 없으면 종료 코드 2 로 끝나고, 돌았는데 판정한 문항이 하나도 없는 시나리오는 실패 칸으로 남긴다.
 
+### 띄우는 구간과 평가 구간
+
+빌드와 스택 기동은 이 머신의 CPU 와 메모리를 크게 쓰고, 평가는 대부분 모델 제공자의 답을 기다린다. 그래서 두 구간을 따로 부른다.
+무거운 검사 대기열(`orch slot heavy`)을 쓰는 머신에서는 띄우는 명령만 감싸고 회귀 실행은 감싸지 않는다. `orch` 가 없으면 같은 명령을 감싸지 않고 부른다.
+
+```bash
+# cwd: 저장소 root
+orch slot heavy -- node infra/local/local-stack.ts --slot a up            # 빌드와 기동. 끝나면 자리를 반납한다
+node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평가. 무거운 자리를 쥐지 않는다
+```
+
+- 회귀 실행이 스택을 다시 띄워야 하면(시나리오 묶음이 바뀐 때의 `up backend`, `--reset-db` 의 `reset-db`) 그 명령만 스스로 대기열을 거친다. `orch` 가 없으면 바로 돈다.
+- 회귀 실행을 `orch slot heavy` 로 감싸면 종료 코드 2 로 멈춘다. 자리를 쥔 채 평가 차례를 기다리면, 차례를 쥔 쪽이 스택을 다시 띄울 자리를 얻지 못해 서로 멈출 수 있다.
+- 평가는 이 머신에서 한 번에 한 건만 돈다. 워크트리와 슬롯이 달라도 앞의 평가가 끝나기를 기다리고, 누가 쥐고 있는지 한 줄로 알린다. 한 건은 시나리오의 반복 한 번이다. `--reset-db` 의 비우기도 그 안에 든다.
+- 반복 사이의 쉬는 시간(`intervalMinutes`)과 사람 계정 칸은 차례를 쥐지 않는다.
+- 잠금은 `~/.local/share/fos-assistant/local-regress-eval.lock` 이다. 잡은 프로세스가 죽었으면 다음 평가가 지우고 잡는다. 죽은 프로세스가 서버에 시작해 둔 평가는 서버에서 끝까지 돈다.
+
 ### 시나리오 설정
 
 기능의 [품질 묶음 파일](../../docs/features/admin/agent-quality/design.md#묶음-파일)에서 문항과 로컬 실행 설정을 함께 관리한다. 로컬에서만 돌릴 문항은 `questions[]` 에 `"local": true` 를 적는다. `localScenarios` 의 키는 `--scenario` 에 주는 이름이며, 값은 다음 설정이다.
