@@ -330,16 +330,16 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     protectKeypad(overlay);
   }
   // 주소가 바뀌지 않는 주문서와 이체 확인 창도 매 조작 직전에 다시 본다.
-  const headingRows = Array.from(
-    document.querySelectorAll(
-      "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label],[role=dialog][aria-label],[role=alertdialog][aria-label],dialog[aria-label]",
-    ),
-  )
-    .filter(visible)
-    .map((el) => ({
-      name: clip(el.getAttribute("aria-label") || el.innerText),
-      el,
-    }));
+  const HEADING =
+    "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label],[role=dialog][aria-label],[role=alertdialog][aria-label],dialog[aria-label]";
+  const headingsOf = (selectors) =>
+    Array.from(document.querySelectorAll(selectors))
+      .filter(visible)
+      .map((el) => ({
+        name: clip(el.getAttribute("aria-label") || el.innerText),
+        el,
+      }));
+  const headingRows = headingsOf(HEADING);
   const headings = headingRows.map((row) => row.name);
   // 확정 단추의 이름에서 앞뒤에 붙은 금액을 뺀다
   const withoutAmount = (name) =>
@@ -358,30 +358,26 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action))
     );
   };
-  // 화면을 옮기지 않고 같은 문서 안에서 움직이는 링크인가. 지금 보는 화면으로 다시 가는 메뉴 링크는 흔해서 # 이 있을 때만 본다
-  const movesInside = (link) =>
-    link.href.includes("#") &&
-    withoutHash(link.href) === withoutHash(location.href);
+  // 이체를 뜻하는 낱말이다. "배송금액" 이나 "어린이체험" 처럼 낱말 가운데의 글자는 이체가 아니라서 낱말의 시작만 보고, 앞에 한글이 붙으면
+  // 이체의 종류를 이르는 말일 때만 본다
+  const TRANSFER_WORD =
+    /(?:(?<![가-힣])|(?<=계좌|즉시|예약|자동|실시간|바로|빠른|간편|해외|국내|타행|당행|급여|최종|\d[만천]?원))(?:이체|송금)|transfer/i;
   // 메뉴 말고 화면에 보이는 이체 신호다. 하나라도 있으면 메뉴 제목도 이체 화면의 신호로 남긴다
   const transferOutside = (area) => {
-    // 제목이 이체 화면이라고 알리면 단추 이름이 "다음" 이나 "승인" 이어도 신호다. 내역이나 안내 화면의 제목은 뺀다.
-    // "어린이체험" 처럼 글자만 겹치는 낱말도 뺀다
-    const titled = Array.from(
-      document.querySelectorAll("h1,h2,h3,h4,h5,h6,[role=heading]"),
-    ).some((el) => {
-      if (area.contains(el) || !visible(el)) return false;
-      const title = clip(el.getAttribute("aria-label") || el.innerText);
-      return (
-        /이체(?![험육크])|송금|transfer/i.test(title) &&
-        !/(?:내역|조회|안내)$/.test(title)
-      );
-    });
+    // 제목이 이체 화면이라고 알리면 단추 이름이 "다음" 이나 "승인" 이어도 신호다. 내역이나 안내 화면의 제목은 뺀다
+    const titled = headingsOf(HEADING + ",h4,h5,h6").some(
+      ({ el, name }) =>
+        !area.contains(el) &&
+        TRANSFER_WORD.test(name) &&
+        !/(?:내역|조회|안내)$/.test(name),
+    );
     if (titled) return true;
     // 주문서의 결제 수단을 고르는 칸이다. "즉시이체" 처럼 돈을 바로 보내는 이름은 넣지 않는다
     const PAY_METHOD = /^(?:(?:실시간)?계좌이체(?:\(.*\))?|무통장입금.*)$/;
     const CHOICE =
       "input[type=radio],input[type=checkbox],[role=radio],[role=checkbox]";
-    // 이체 화면이라면 확정으로 볼 요소와, 이름에 이체 낱말이 든 단추나 칸이다. 다른 화면으로 가는 링크는 이름이 메뉴 항목이면 둔다
+    // 이체 화면이라면 확정으로 볼 요소와, 이름에 이체 낱말이 든 단추나 칸이다. 다른 화면으로 가는 링크는 이름이 메뉴 항목이면 둔다.
+    // 지금 보는 화면을 가리키는 링크는 단추처럼 본다
     const confirming = Array.from(
       document.querySelectorAll(selector + ",[onclick]"),
     ).some((el) => {
@@ -393,35 +389,32 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       ];
       const leaves =
         /^https?:$/.test(el.protocol) &&
-        !movesInside(el) &&
+        withoutHash(el.href) !== withoutHash(location.href) &&
         !el.matches("[onclick],[role=button],[role=tab]");
       const item = area.contains(el)
         ? /^(?:계좌)?(?:이체|송금)(?:하기)?$/
         : /^(?:이체|송금)$/;
-      // 송금 링크가 지금 보는 화면을 가리키면 이 화면이 송금 화면이다
-      const here =
-        leaves && withoutHash(el.href) === withoutHash(location.href);
       const choice = el.matches(CHOICE) || !!el.querySelector(CHOICE);
       return labels.some((label) => {
         const name = label.replace(/\s/g, "");
         if (choice && PAY_METHOD.test(name)) return false;
         return leaves
-          ? confirmsTransfer(name, true) && (here || !item.test(name))
-          : confirmsTransfer(name, true) || /이체|송금|transfer/i.test(label);
+          ? confirmsTransfer(name, true) && !item.test(name)
+          : confirmsTransfer(name, true) || TRANSFER_WORD.test(label);
       });
     });
     if (confirming || /보낼까요|보내시겠/.test(document.body.innerText))
       return true;
     // 제목 목록은 이름 없는 대화 상자, shadow DOM, 끼운 화면 안을 보지 않는다. 그 안의 이체 문구를 찾는다
-    const transferText = /이체|송금|보낼까요|보내시겠|transfer/i;
+    const tellsTransfer = (text) =>
+      TRANSFER_WORD.test(text || "") || /보낼까요|보내시겠/.test(text || "");
     if (
       Array.from(
         document.querySelectorAll(
           "dialog,[role=dialog],[role=alertdialog],[aria-modal=true]",
         ),
       ).some(
-        (el) =>
-          el.getClientRects().length > 0 && transferText.test(el.innerText),
+        (el) => el.getClientRects().length > 0 && tellsTransfer(el.innerText),
       )
     )
       return true;
@@ -435,7 +428,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
               .filter((child) => !child.matches("style,script"))
               .map((child) => child.innerText)
               .join("\n");
-        if (transferText.test(text || "")) return true;
+        if (tellsTransfer(text)) return true;
       }
       for (const el of root.querySelectorAll("*")) {
         if (el.shadowRoot) roots.push(el.shadowRoot);
@@ -482,7 +475,11 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
             ",input,select,textarea,form,[onclick],[role=link],[role=tab],[role=textbox],[contenteditable]",
         ) ||
         Array.from(area.querySelectorAll("a")).some(
-          (link) => !/^https?:$/.test(link.protocol) || movesInside(link),
+          (link) =>
+            !/^https?:$/.test(link.protocol) ||
+            // 지금 보는 화면으로 다시 가는 메뉴 링크는 흔해서 같은 문서 안에서 움직이는 # 링크만 막는다
+            (link.href.includes("#") &&
+              withoutHash(link.href) === withoutHash(location.href)),
         )
       )
         return false;

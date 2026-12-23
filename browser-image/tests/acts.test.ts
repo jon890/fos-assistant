@@ -4031,9 +4031,25 @@ test(
           `메뉴 밖에 ${title} 제목이 있는 화면`,
           `${siteMenu()}<h4>${title}</h4><button>다음</button>`,
         ]),
+        ...[
+          "배송금액",
+          "총 배송금액",
+          "운송금액",
+          "방송금지 목록",
+          "종이체인 만들기",
+          "아이체중계",
+          "어린이체험 상품",
+        ].map((title) => [
+          `메뉴 밖에 이체와 글자만 겹치는 ${title} 제목이 있는 주문 화면`,
+          `${siteMenu()}<h3>${title}</h3><label><input type="radio" name="p">신용카드</label><button>주문 계속</button>`,
+        ]),
+        ...["배송금지 지역 보기", "어린이체험 담기"].map((label) => [
+          `메뉴 밖에 이체와 글자만 겹치는 ${label} 단추가 있는 화면`,
+          `${siteMenu()}<button>${label}</button>`,
+        ]),
         [
-          "메뉴 밖에 이체와 글자만 겹치는 제목이 있는 화면",
-          `${siteMenu()}<h4>어린이체험 상품</h4><button>다음</button>`,
+          "이체와 글자만 겹치는 대화 상자가 있는 화면",
+          `${siteMenu()}<div role="dialog"><p>배송금액이 바뀌었어요</p><button>닫기</button></div>`,
         ],
         ...[
           "계좌이체",
@@ -4185,6 +4201,26 @@ test(
             `${siteMenu()}<div role="heading">송금 정보</div><p>100,000원</p><button>${button}</button>`,
           ],
         ]),
+        ...["h5", "h6", "legend"].map((tag) => [
+          `메뉴 밖의 ${tag} 제목이 송금을 알린다`,
+          `${siteMenu()}<${tag}>송금 정보</${tag}><button>다음</button>`,
+        ]),
+        [
+          "대화 상자의 이름만 송금을 알린다",
+          `${siteMenu()}<div role="dialog" aria-label="송금 정보"><p>100,000원</p><button>다음</button></div>`,
+        ],
+        [
+          "메뉴 밖의 영어 제목이 이체를 알린다",
+          `${siteMenu()}<h4>Transfer money</h4><button>Next</button>`,
+        ],
+        ...["자동이체", "실시간이체", "해외송금"].map((title) => [
+          `메뉴 밖의 붙여 쓴 ${title} 제목이 있다`,
+          `${siteMenu()}<h4>${title} 신청</h4><button>다음</button>`,
+        ]),
+        [
+          "메뉴 밖에 지금 화면으로 가는 이체 실행 링크가 있다",
+          `${siteMenu()}<a href="/history">이체 실행</a>`,
+        ],
         [
           "제목이 aria-label 로만 송금을 알린다",
           `${siteMenu()}<h4 aria-label="송금">단계 2</h4><button>다음</button>`,
