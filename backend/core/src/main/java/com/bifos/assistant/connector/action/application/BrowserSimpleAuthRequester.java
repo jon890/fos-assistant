@@ -134,7 +134,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
     /** 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87). */
     private String remote(CurrentUser user, Long originExecutionId, String tabId, String guide) {
-        String status = logins.requestLogin(user, originExecutionId, tabId, guide);
+        String status = logins.requestLogin(user, originExecutionId, tabId, guide).status();
         return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
     }
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application.port;
 
+import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,13 +42,13 @@ public interface BrowserLoginRequests {
      * <p>{@code guide} 는 비서가 사람에게 무엇을 하면 되는지 쓴 원문이다. 구현이 잘라 넘겨받은 화면의 한 줄로 둔다(docs/features/browser/handoff-screen/
      * design.md 의 「서버의 비서 글(3번)」). 카드 제목과 알림은 바꾸지 않는다. 없으면 null 이다.
      *
-     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED} 가운데 하나
+     * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #SITE_CHANGE_PENDING} 가운데 하나다
      */
-    String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
+    LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
 
 
     /** 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다. */
-    default String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested) {
+    default LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested) {
         return requestLogin(user, originExecutionId, tabId, guide);
     }
 
@@ -58,9 +59,10 @@ public interface BrowserLoginRequests {
      * 사이트면 줄은 하나다. 비서 글은 {@link #requestLogin} 과 같게 둔다.
      *
      * @param site 비서가 준 주소의 등록 도메인
-     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_LOGIN} 가운데 하나
+     * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_LOGIN},
+     * {@link #SITE_CHANGE_PENDING} 가운데 하나다
      */
-    String requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide);
+    LoginCardResult requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide);
 
 
     /** {@link #reloginOnly} 가 저장한 로그인으로 끝내지 못했다. 줄과 카드는 없고 남은 로그인 탭은 닫았다. */
@@ -82,7 +84,7 @@ public interface BrowserLoginRequests {
      *
      * @return 열렸으면 {@link #REQUESTED}, 닫혔으면 {@link #CLOSED}. 줄이 없거나 읽지 못하면 빈 값이다
      */
-    Optional<String> existingAt(CurrentUser user, Long originExecutionId, String site);
+    Optional<LoginCardResult> existingAt(CurrentUser user, Long originExecutionId, String site);
 
 
     /**
@@ -91,7 +93,7 @@ public interface BrowserLoginRequests {
      *
      * @return 열렸으면 {@link #REQUESTED}, 닫혔으면 {@link #CLOSED}. 줄이 없거나 읽지 못하면 빈 값이다
      */
-    Optional<String> existing(CurrentUser user, Long originExecutionId, String tabId);
+    Optional<LoginCardResult> existing(CurrentUser user, Long originExecutionId, String tabId);
 
 
     /**
