@@ -65,8 +65,8 @@ test("답 뒤에 끼어든 옮긴 줄과 알림 줄은 묶음을 나누지 않�
   );
 });
 
-test("접히거나 숨은 메시지를 가리키는 실패한 결과 전달은 그 앞의 보이는 줄 아래에 두고, 불러오지 않은 메시지면 대화 끝에 둔다", () => {
-  const turns = [...scheduled(), turn(4, "USER", "다음 질문")];
+test("접히거나 숨은 메시지를 가리키는 실패한 결과 전달은 그 앞의 보이는 줄 아래에 두고, 불러오지 않은 메시지면 그리지 않는다", () => {
+  const turns = scheduled("SUCCEEDED");
   const { visible } = visibleTurns(turns, {});
   const places = failedDeliveryPlaces(
     [
@@ -83,24 +83,28 @@ test("접히거나 숨은 메시지를 가리키는 실패한 결과 전달은 �
     ]),
     [[1, [1]]],
   );
-  assert.deepEqual(
-    places.tail.map((delivery) => delivery.deliveryId),
-    [2],
-  );
+  assert.deepEqual(places.tail, []);
 });
 
-test("다시 생성해 이전 버전으로 숨은 답을 가리키는 실패한 결과 전달은 그 질문 아래에 둔다", () => {
-  const turns = [
-    turn(1, "USER", "맡겨 줘"),
-    turn(2, "ASSISTANT", "맡겼어요"),
-    turn(3, "ASSISTANT", "다시 맡겼어요", { replacesMessageId: 2 }),
+test("실패한 뒤 사용자 메시지나 비서 답이 생기면 결과 전달 실패를 그리지 않고, 알림 줄만 생기면 그린다", () => {
+  const before = [turn(1, "USER", "맡겨 줘"), turn(2, "ASSISTANT", "맡겼어요")];
+  const failed = [
+    { deliveryId: 1, status: "FAILED" as const, afterMessageId: 2 },
   ];
-  const { visible } = visibleTurns(turns, {});
-  const places = failedDeliveryPlaces(
-    [{ deliveryId: 1, status: "STOPPED", afterMessageId: 2 }],
-    turns,
-    visible,
-  );
-  assert.deepEqual([...places.byMessage.keys()], [1]);
-  assert.deepEqual(places.tail, []);
+  const cases: [Turn, number][] = [
+    [turn(3, "USER", "다음 질문"), 0],
+    [turn(3, "ASSISTANT", "다시 맡겼어요", { replacesMessageId: 2 }), 0],
+    [{ ...turn(0, "USER", "보내는 중"), id: "temp-1" }, 0],
+    [turn(3, "SYSTEM", "예약을 바꿨어요"), 1],
+  ];
+  for (const [later, count] of cases) {
+    const turns = [...before, later];
+    const { visible } = visibleTurns(turns, {});
+    const places = failedDeliveryPlaces(failed, turns, visible);
+    assert.equal(
+      places.byMessage.size + places.tail.length,
+      count,
+      later.content,
+    );
+  }
 });

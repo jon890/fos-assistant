@@ -623,35 +623,78 @@ test("대화를 연 채 결과 답 turn 이 시작 전에 실패하면 알림 �
   await expect(page.getByTestId("system-message")).toHaveCount(0);
 });
 
-for (const [name, after, beforeLaterAnswer] of [
-  ["실패한 자리의 메시지 아래에 남는다", RETRY_ANSWER_ID, true],
-  ["가리키는 메시지를 불러오지 않았으면 대화 끝에 보인다", 90_999_999, false],
-] as [string, number, boolean][]) {
-  test(`답 없이 실패한 결과 전달은 새 대화가 이어지면 ${name} @both`, async ({
-    page,
-  }) => {
-    const conversationId = await createConversation(page, "실패 자리 검사");
-    await routeMessages(page, conversationId, () => [
-      answer(RETRY_ANSWER_ID, "맡겼어요.", RETRY_EXECUTION_ID),
-      answer(RETRY_ANSWER_ID + 10, "이어진 답이에요.", RETRY_EXECUTION_ID + 10),
-    ]);
-    await routeFailedDeliveries(page, conversationId, () => [
-      { deliveryId: DELIVERY_ID, status: "FAILED", afterMessageId: after },
-    ]);
-    await holdEvents(page, conversationId);
-    await page.goto(`/chat/${conversationId}`);
+const OLD_FAILURES = [
+  { deliveryId: DELIVERY_ID, status: "FAILED", afterMessageId: 80_000_001 },
+  {
+    deliveryId: DELIVERY_ID + 1,
+    status: "STOPPED",
+    afterMessageId: 80_000_002,
+  },
+];
 
-    const row = page.getByTestId("failed-delivery");
-    await expect(row.getByTestId("delivery-retry")).toBeEnabled();
-    await expect(row).toHaveCount(1);
-    const later = page.getByText("이어진 답이에요.");
-    await expect(later).toBeVisible();
-    await expect
-      .poll(async () => {
-        const rowBox = await row.boundingBox();
-        const laterBox = await later.boundingBox();
-        return rowBox !== null && laterBox !== null && rowBox.y < laterBox.y;
-      })
-      .toBe(beforeLaterAnswer);
-  });
-}
+test("옛 실패가 있는 대화에 뒤 메시지가 있으면 단추를 보이지 않고, 앞 메시지를 더 불러와도 그대로다 @both", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page, "지난 실패 검사");
+  const older = [
+    answer(80_000_001, "오래전에 맡긴 답이에요.", 80_000_101),
+    answer(80_000_002, "그다음에 맡긴 답이에요.", 80_000_102),
+  ];
+  let loadedOlder = false;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route: Route) => {
+      if (new URL(route.request().url()).searchParams.has("before")) {
+        loadedOlder = true;
+        await route.fulfill({ json: asPage(older, false, true) });
+        return;
+      }
+      const response = await route.fetch();
+      const turns = (await response.json()).messages as Row[];
+      await route.fulfill({ response, json: asPage(turns, true) });
+    },
+  );
+  await routeFailedDeliveries(page, conversationId, () => OLD_FAILURES);
+  await holdEvents(page, conversationId);
+  const tasksServed = page.waitForResponse(
+    `**/api/chat/conversations/${conversationId}/tasks`,
+  );
+  await page.goto(`/chat/${conversationId}`);
+  await (await tasksServed).finished();
+  await expect(page.getByTestId("assistant-message").first()).toBeVisible();
+
+  const retry = page.getByTestId("failed-delivery");
+  await expect
+    .poll(async () => {
+      await page
+        .getByTestId("assistant-message")
+        .first()
+        .scrollIntoViewIfNeeded();
+      return loadedOlder;
+    })
+    .toBe(true);
+  await expect(page.getByText("오래전에 맡긴 답이에요.")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
+
+test("방금 실패한 결과 전달은 마지막 답 아래에 단추를 보인다 @both", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page, "방금 실패 검사");
+  await routeMessages(page, conversationId, () => [
+    answer(RETRY_ANSWER_ID, "맡겼어요.", RETRY_EXECUTION_ID),
+  ]);
+  await routeFailedDeliveries(page, conversationId, () => [
+    {
+      deliveryId: DELIVERY_ID,
+      status: "FAILED",
+      afterMessageId: RETRY_ANSWER_ID,
+    },
+  ]);
+  await holdEvents(page, conversationId);
+  await page.goto(`/chat/${conversationId}`);
+
+  await expect(
+    page.getByTestId("failed-delivery").getByTestId("delivery-retry"),
+  ).toBeEnabled();
+});
