@@ -68,7 +68,8 @@ public class LoginJudging {
 
 
     /**
-     * 판정 식으로 만든 카드({@code formState})를 그 탭의 판단으로 바꾼다.
+     * 판정 식으로 만든 카드({@code formState})를 그 탭의 판단으로 바꾼다. 광고처럼 글이 계속 바뀌는 화면에서도 카드가 서도록, 판단하는 사이 지문이 바뀌었어도 앞서
+     * 시작한 판단의 답을 {@link #applyFollowed} 의 확인을 거쳐 쓴다. 보인 카드가 지금 화면에도 맞으면 그 바뀜만으로 다시 판단하지 않는다.
      *
      * @param tab 판단할 탭. 로그인 탭이 없으면 멈춘 탭이다
      * @param after 넣거나 누른 뒤의 화면인가. 참이면 판정 식이 이미 화면이 그대로이기를 기다렸으니 1초를 다시 기다리지 않고 앞 카드도 돌려주지 않는다
@@ -90,8 +91,16 @@ public class LoginJudging {
         // 앞서 실패한 화면이면 다시 판단한다. 정한 횟수까지 실패했으면 그 실패가 남아 큰 화면 열기다
         entry.judges.retry(print);
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
+        if (found.isEmpty() && !after) {
+            Optional<LoginCardState> earlier = earlier(entry, digest, tab, formState);
+            if (earlier.isPresent()) {
+                return earlier.get();
+            }
+        }
         if (found.isEmpty()) {
-            JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), !after);
+            Instant now = clock.instant();
+            JudgeSlot.Start start = after ? entry.judges.begin(print, now, false)
+                : entry.judges.beginChanging(print, shownFits(entry, digest, tab) ? null : digest.formPrint(), now);
             if (start == JudgeSlot.Start.STARTED) {
                 startJudging(entry, digest, print);
                 entry.started = new LoginEntry.StartedJudging(print, entry.presses, tab);
@@ -107,10 +116,61 @@ public class LoginJudging {
                 && shown.digest().timeOrigin() == digest.timeOrigin()) {
                 return state(entry, tab, shown, formState);
             }
-            return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
-                formState.provider(), null, LoginCardState.SECONDARY);
+            return judgingState(formState);
+        }
+        if (entry.started != null && entry.started.print().equals(print)) {
+            entry.started = null;
         }
         return apply(entry, tab, found.get(), formState);
+    }
+
+
+    /**
+     * 앞서 뒤에서 시작한 판단이 끝났고 그사이 지문이 바뀌었으면, 그 답을 지금 화면에 맞춰 본 카드다. 답은 한 번만 본다. 쓸 답이 없거나 버렸으면 빈 값이고, 부르는
+     * 쪽이 지금 화면의 판단을 이어서 시작한다.
+     */
+    private Optional<LoginCardState> earlier(LoginEntry entry, LoginScreenDigest digest, String tab, LoginCardState formState) {
+        LoginEntry.StartedJudging started = entry.started;
+        if (started == null) {
+            return Optional.empty();
+        }
+        Optional<JudgeSlot.Result> result = entry.judges.result(started.print());
+        if (result.isEmpty()) {
+            return Optional.empty();
+        }
+        entry.started = null;
+        if (started.presses() != entry.presses || !started.tab().equals(tab) || !sameDocument(result.get().digest(), digest)) {
+            return Optional.empty();
+        }
+        JudgeSlot.Result shown = entry.shown;
+        LoginJudgment judgment = result.get().judgment();
+        if (judgment != null && LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.MOVING && shownFits(entry, digest, tab)) {
+            // 넘어가는 중이 길어 큰 화면 열기로 둔 사이 끝난 판단이다. 같은 답이라 기다림을 처음부터 다시 세지 않는다
+            return Optional.empty();
+        }
+        LoginCardState card = applyFollowed(entry, digest, tab, started.print(), result.get(), formState);
+        // 답을 쓰지 않았으면 보이던 카드를 판단 중으로 덮지 않는다
+        return entry.shown == shown ? Optional.empty() : Optional.of(card);
+    }
+
+
+    /**
+     * 카드에 보인 판단이 지금 화면에도 맞는가. 같은 탭의 같은 문서이고 로그인에 쓰는 칸과 판단이 고른 칸, 누를 곳이 그대로일 때다. 참이면 글과 광고만 바뀐 것이라
+     * 판단을 더 부르지 않는다. 넘어가는 중이라는 답은 다시 물어야 하므로 {@link #MOVING_LIMIT} 이 지난 뒤에만, 판단 실패는 정한 횟수를 다 쓴 뒤에만 맞는 것으로 본다.
+     */
+    private boolean shownFits(LoginEntry entry, LoginScreenDigest digest, String tab) {
+        JudgeSlot.Result shown = entry.shown;
+        if (shown == null || !tab.equals(entry.shownTab) || !sameDocument(shown.digest(), digest) || digest.hasNewLoginInput(shown.digest())) {
+            return false;
+        }
+        LoginJudgment judgment = shown.judgment();
+        if (judgment == null) {
+            return entry.followFailures >= JudgeSlot.MAX_FAILURES;
+        }
+        if (LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.MOVING) {
+            return printOf(entry, shown.digest()).equals(entry.movingStuck);
+        }
+        return digest.keepsInputs(shown.digest(), chosenInputs(judgment)) && digest.keepsElements(shown.digest(), chosenTargets(judgment));
     }
 
 
