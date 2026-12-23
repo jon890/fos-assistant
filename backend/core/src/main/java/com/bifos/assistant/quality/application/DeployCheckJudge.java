@@ -7,6 +7,7 @@ import com.bifos.assistant.quality.application.dto.FeatureVerdict;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.quality.domain.type.QualityFeature;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -73,6 +74,9 @@ public class DeployCheckJudge {
             }
             if (turn.errorCode() != null && BUSY_CODES.contains(turn.errorCode())) {
                 return FeatureVerdict.failed(CheckReason.BUSY);
+            }
+            if (ErrorCode.MODEL_QUOTA_EXHAUSTED.name().equals(turn.errorCode())) {
+                return FeatureVerdict.failed(CheckReason.MODEL_QUOTA_EXHAUSTED);
             }
             if (turn.errorCode() != null || (turn.executionStatus() != null && !SUCCEEDED.equals(turn.executionStatus()))) {
                 return FeatureVerdict.failed(CheckReason.RUN_FAILED);

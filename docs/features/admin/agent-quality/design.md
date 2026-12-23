@@ -207,7 +207,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `MODEL_CREDENTIAL_MISSING` | 평가 사용자에게 그 구독의 토큰이 없다 | 시작할 때 |
 | `MODEL_CREDENTIAL_REJECTED` | 토큰이 거절됐거나 만료됐다 | 시작할 때, 실행이 실패했을 때 |
-| `MODEL_QUOTA_EXHAUSTED` | 그 구독의 한도가 찼다 | 실행이 실패했을 때 |
+| `MODEL_QUOTA_EXHAUSTED` | 확인이 도는 모델의 사용 한도가 찼다. 실행의 오류 코드와 같은 이름이고, 모델을 정하지 않은 확인에서도 실행이 이 코드로 실패했으면 쓴다 | 실행이 실패했을 때 |
 | `MODEL_UNAVAILABLE` | 범주가 꺼졌거나 선언이나 설정을 읽지 못했거나, 서비스가 결제, 과부하, 연결 문제로 답하지 못했다 | 시작할 때, 실행이 실패했을 때 |
 | `MODEL_MISMATCH` | 정한 모델이 아닌 모델로 돈 실행이 있다. 규칙을 통과했어도 실패다. 어느 모델이었는지는 `servedModels` 에 있다 | 기능이 끝났을 때 |
 | `IMAGE_QUOTA_EXHAUSTED` | 그림 도구가 그림 서비스의 한도로 실패했다. 모델을 정하지 않은 확인에서도 쓴다 | 기능이 끝났을 때 |

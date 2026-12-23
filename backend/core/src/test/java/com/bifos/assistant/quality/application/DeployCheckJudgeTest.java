@@ -42,6 +42,17 @@ class DeployCheckJudgeTest {
 
 
     @Test
+    @DisplayName("실행이 모델 사용 한도로 실패했으면 RUN_FAILED 가 아니라 MODEL_QUOTA_EXHAUSTED 다")
+    void modelQuotaIsNotAPlainFailure() {
+        TurnObservation quota = new TurnObservation("", "FAILED", "MODEL_QUOTA_EXHAUSTED", List.of(), List.of(), List.of(), false);
+        TurnObservation other = new TurnObservation("", "FAILED", "FAILED", List.of(), List.of(), List.of(), false);
+
+        assertVerdict(judge.judge(QualityFeature.SEARCH, of(quota)), FeatureStatus.FAILED, "MODEL_QUOTA_EXHAUSTED");
+        assertVerdict(judge.judge(QualityFeature.SEARCH, of(other)), FeatureStatus.FAILED, "RUN_FAILED");
+    }
+
+
+    @Test
     @DisplayName("그림 도구가 서비스 한도로 실패했으면 까닭은 IMAGE_QUOTA_EXHAUSTED 이고, 다른 실패면 NO_IMAGE 그대로다")
     void imageQuotaIsNotABrokenFeature() {
         TurnObservation quota = new TurnObservation("못 그렸다", "SUCCEEDED", null,

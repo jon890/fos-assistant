@@ -47,7 +47,7 @@ public enum CheckReason {
     MODEL_CREDENTIAL_MISSING,
     /** 확인에 정한 구독의 토큰이 거절됐거나 만료됐다. */
     MODEL_CREDENTIAL_REJECTED,
-    /** 확인에 정한 구독의 한도가 찼다. 다른 모델로 넘어가지 않는다. */
+    /** 확인이 도는 모델의 사용 한도가 찼다. 실행의 오류 코드와 같은 이름이다. 다른 모델로 넘어가지 않는다. */
     MODEL_QUOTA_EXHAUSTED,
     /** 확인에 정한 모델을 한도와 토큰이 아닌 까닭으로 쓸 수 없다. 범주가 꺼졌거나 선언을 읽지 못했거나 서비스에 연결하지 못했다. */
     MODEL_UNAVAILABLE,
