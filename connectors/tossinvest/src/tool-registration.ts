@@ -1,13 +1,17 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { guard } from "./errors.ts";
 import { z } from "zod";
 import manifest from "../assistant.json";
 
+/** 도구마다 모양이 다른 입력이다. zod 스키마에서 타입을 잇는 것은 남은 일이다. */
+type ToolInput = any;
+
 export type RegisterTool = (
   name: string,
-  schema: any,
-  annotations: any,
-  run: (input: any) => Promise<unknown>,
+  schema: z.ZodRawShape,
+  annotations: ToolAnnotations,
+  run: (input: ToolInput) => Promise<unknown>,
 ) => void;
 
 export function createToolRegistration(server: McpServer) {
@@ -39,12 +43,7 @@ export function createToolRegistration(server: McpServer) {
       "준비한 조건주문 전체 재설정의 원문과 일회성 권한, 현재 원주문을 검증한 뒤 한 번 정정합니다." +
       noReplay,
   };
-  const register: RegisterTool = (
-    name: string,
-    schema: any,
-    annotations: any,
-    run: (input: any) => Promise<unknown>,
-  ) =>
+  const register: RegisterTool = (name, schema, annotations, run) =>
     server.registerTool(
       name,
       {
@@ -54,7 +53,7 @@ export function createToolRegistration(server: McpServer) {
         inputSchema: z.strictObject(schema),
         annotations,
       },
-      (input: any) => guard(name, () => run(input)),
+      (input) => guard(name, () => run(input)),
     );
   return register;
 }
