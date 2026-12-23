@@ -22,6 +22,10 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         self.plugin_root = pathlib.Path(self.tmp.name).resolve() / "provider-plugins"
         self.plugin_root.mkdir()
         self.declaration = json.loads(REPO_DECLARATION.read_text(encoding="utf-8"))
+        self.reader = support.StubModelReader("claude-opus-5-6", "claude-sonnet-5-6")
+        sources = mock.patch.dict(self.module.MODEL_SOURCES, {"claude-code": self.reader})
+        sources.start()
+        self.addCleanup(sources.stop)
 
     def write(self, folder, value):
         path = self.declarations / folder / "provider.json"
@@ -55,19 +59,39 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         self.write("mismatched", other)
         self.write("broken", "{not json")
         odd = copy.deepcopy(self.declaration)
-        odd["id"] = "odd-efforts"
-        odd["models"][0]["efforts"] = [{}]
-        self.write("odd-efforts", odd)
+        odd["id"] = "unknown-source"
+        odd["modelSource"] = "somewhere"
+        self.write("unknown-source", odd)
         missing = copy.deepcopy(self.declaration)
-        missing["id"] = "missing-models"
-        missing["models"] = []
-        self.write("missing-models", missing)
+        missing["id"] = "missing-pattern"
+        del missing["modelIdPattern"]
+        self.write("missing-pattern", missing)
 
         providers = self.providers()
 
         self.assertEqual([value["id"] for value in providers], ["claude-subscription"])
         self.assertEqual(providers[0]["hermesProvider"], self.declaration["hermesProvider"])
-        self.assertEqual(providers[0]["models"], self.declaration["models"])
+
+    def test_lists_the_models_the_installed_claude_code_knows(self):
+        """선언 파일을 고치지 않아도 설치된 Claude Code 의 목록이 바뀌면 모델 후보가 따라 바뀐다"""
+        self.write("claude-subscription", self.declaration)
+        first = self.providers()[0]
+        self.reader.set("claude-sonnet-5-7")
+        second = self.providers()[0]
+
+        self.assertEqual([model["id"] for model in first["models"]], ["claude-opus-5-6", "claude-sonnet-5-6"])
+        self.assertEqual((first["modelsRead"], first["runtimeVersion"]), (True, "2.1.357"))
+        self.assertEqual([model["id"] for model in second["models"]], ["claude-sonnet-5-7"])
+
+    def test_unread_list_keeps_the_declaration(self):
+        """목록을 읽지 못해도 선언은 그대로 내서 이미 정한 단계의 실행이 막히지 않는다"""
+        self.write("claude-subscription", self.declaration)
+        self.reader.set(read=False)
+
+        provider, = self.providers()
+
+        self.assertEqual((provider["models"], provider["modelsRead"], provider["runtimeVersion"]), ([], False, None))
+        self.assertEqual(provider["hermesProvider"], self.declaration["hermesProvider"])
 
     def test_installable_follows_the_operator_plugin_root(self):
         self.write("claude-subscription", self.declaration)
@@ -82,7 +106,7 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
     def test_repository_declaration_is_valid(self):
         self.assertTrue(self.module._valid_declaration(self.declaration))
         broken = copy.deepcopy(self.declaration)
-        broken["models"][0]["efforts"] = ["turbo"]
+        broken["modelIdPattern"] = "("
         self.assertFalse(self.module._valid_declaration(broken))
         broken = copy.deepcopy(self.declaration)
         broken["credential"]["pattern"] = "("
@@ -123,6 +147,14 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         self.assertEqual(kind("Provider said: HTTP 401: ... (isolate_profile_logins) ..."), ("UNAVAILABLE", None))
         self.assertEqual(kind("Provider said: HTTP 401: Claude Code is installed but has no usable login"), ("AUTH", None))
         self.assertIsNone(kind("Native request failed: error_max_turns"))
+        # 없는 모델이다. 뒤의 400 은 플러그인이 재시도를 막은 응답이라 까닭이 아니다
+        self.assertEqual(kind("Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, "
+                              "request_id req_1, upstream said: model: claude-sonnet-9-9): API Error: 400 "
+                              "HERMES_MODEL_ADMISSION_CONSUMED"), ("MODEL_REJECTED", None))
+        self.assertEqual(kind("Native API error: API Error: 400 Claude Code 2.1.352 does not support this model; "
+                              "update to 2.1.354"), ("MODEL_REJECTED", None))
+        self.assertIsNone(kind("Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, "
+                               "upstream said: page not found)"))
 
 
 if __name__ == "__main__":
