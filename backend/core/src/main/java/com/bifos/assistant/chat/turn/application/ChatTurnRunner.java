@@ -482,10 +482,10 @@ public class ChatTurnRunner {
     static List<ContextSourceRef> sourceRefs(AssembledContext context, TurnIntent intent) {
         if (!(intent instanceof TurnIntent.DelegationResults results)
             || results.items().isEmpty()) {
-            return ContextSourceRefs.of(context);
+            return context.sourceRefs();
         }
-        List<ContextSourceRef> refs = new ArrayList<>(ContextSourceRefs.of(context));
-        refs.addAll(ContextSourceRefs.of(results.items()));
+        List<ContextSourceRef> refs = new ArrayList<>(context.sourceRefs());
+        results.items().forEach(item -> refs.add(item.sourceRef()));
         return refs;
     }
 

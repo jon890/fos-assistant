@@ -31,7 +31,6 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -67,7 +66,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     static final ToolPolicyDecision DECISION = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
-    private final NotificationService notifications;
+    private final ConnectorActionSignals signals;
     private final ConversationNotices conversations;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -542,7 +541,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 }
                 // 위 갱신이 줄을 잠갔다. 다시 읽은 줄의 비서 글을 덮으면 커밋 때 함께 적힌다
                 actions.findById(card.id()).ifPresent(locked -> bodies.guideHandoff(locked, guide));
-                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(card));
+                signals.publishAfterCommit(List.of(card));
                 return true;
             }));
         } catch (RuntimeException ex) {

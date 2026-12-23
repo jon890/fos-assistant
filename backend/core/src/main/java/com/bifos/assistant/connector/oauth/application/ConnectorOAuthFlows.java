@@ -25,7 +25,6 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Mode;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -60,7 +59,7 @@ public class ConnectorOAuthFlows {
     private final ConnectorBindingService bindings;
     private final ConnectorConnectionRepository connections;
     private final ConnectorCallLimiter limiter;
-    private final HermesConnectorClient connectors;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorOAuthClient oauth;
     private final ConnectorVerifier verifier;
     private final ConnectorSecretStore secrets;
@@ -107,7 +106,7 @@ public class ConnectorOAuthFlows {
      */
     public String start(CurrentUser user, String connectorId, String redirectUri, Map<String, String> values) {
         return limiter.call(user.id(), () -> {
-            ConnectorManifest manifest = ConnectorManifests.find(connectors, connectorId)
+            ConnectorManifest manifest = connectorManifests.find(connectorId)
                 .filter(found -> found.oauth() != null)
                 .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_FOUND, "no such connector"));
             ConnectorOAuthApp app = apps.app(manifest).filter(found -> signer.available()).orElseThrow(ConnectorOAuthFlows::notConfigured);
@@ -168,7 +167,7 @@ public class ConnectorOAuthFlows {
         final ConnectorManifest manifest;
         final ConnectorOAuthApp app;
         try {
-            manifest = ConnectorManifests.find(connectors, connectorId).filter(found -> found.oauth() != null).orElse(null);
+            manifest = connectorManifests.find(connectorId).filter(found -> found.oauth() != null).orElse(null);
             app = manifest == null ? null : apps.app(manifest).orElse(null);
         } catch (RuntimeException ex) {
             warn("catalog", connectorId, ex);

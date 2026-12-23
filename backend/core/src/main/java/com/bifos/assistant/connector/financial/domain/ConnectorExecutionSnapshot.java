@@ -1,7 +1,6 @@
-package com.bifos.assistant.connector.financial.application;
+package com.bifos.assistant.connector.financial.domain;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -190,7 +189,7 @@ public final class ConnectorExecutionSnapshot {
         String scopeJson,
         TextCipher cipher,
         Instant now,
-        FinancialDigest digest) {
+        ColumnDigest digest) {
         require(action != null && binding != null && action.id() != null && binding.id() != null);
         require((action.risk() == ToolRisk.FINANCIAL || action.risk() == ToolRisk.PURCHASE)
             && action.approvalMode() == ToolApproval.ALWAYS
@@ -245,7 +244,7 @@ public final class ConnectorExecutionSnapshot {
 
     /** 저장된 key 식별자로 읽는 방식을 정하고 원문 해시와 표시 내용을 다시 검증한다. */
     public static ConnectorExecutionSnapshot open(
-        ConnectorAction action, ConnectorActionExecution row, TextCipher cipher, FinancialDigest digest) {
+        ConnectorAction action, ConnectorActionExecution row, TextCipher cipher, ColumnDigest digest) {
         require(action != null && row != null && Objects.equals(action.id(), row.actionId()));
         require(action.bodyErasedAt() == null);
         require(PROTOCOL.equals(row.protocol()));
@@ -266,7 +265,7 @@ public final class ConnectorExecutionSnapshot {
 
     /**
      * 다시 누르기의 새 증거로 실행 인자와 해시를 바꾼 스냅숏이다. 결제 승인에만 쓴다. ticket 발급과 claim 이 같은 기준을 보도록
-     * {@link ConnectorExecutionCurrent#validateLocked} 가 돌려준다(docs/features/connectors/payment-handoff/design.md 의 「다시 누르기와 다시 열기(REQ2, REQ3)」).
+     * {@code ConnectorExecutionCurrent.validateLocked} 가 돌려준다(docs/features/connectors/payment-handoff/design.md 의 「다시 누르기와 다시 열기(REQ2, REQ3)」).
      */
     public ConnectorExecutionSnapshot withPayment(String raw) {
         require(PAYMENT.equals(kind()));
@@ -328,7 +327,7 @@ public final class ConnectorExecutionSnapshot {
 
 
     /** DB 의 request_key 칸과 같은 의도 차단이 쓰는 값이다. 원재료를 keyed hash 한다. */
-    public String storedRequestKey(FinancialDigest digest, Long userId, String connectorId, String tool) {
+    public String storedRequestKey(ColumnDigest digest, Long userId, String connectorId, String tool) {
         return digest.of("request_key", requestKey(userId, connectorId, tool));
     }
 

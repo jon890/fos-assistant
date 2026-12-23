@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
@@ -15,14 +16,12 @@ import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindin
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftJob;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftSnapshot;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftSnapshotRepository;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.connector.contentdraft.application.dto.PreparedContentDraftApproval;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -36,7 +35,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /** 원고 저장 시작을 준비하다 실패한 까닭이 로그에 남는지 본다. 저장 흐름 전체는 통합 검사가 본다. */
@@ -54,8 +52,8 @@ class ContentDraftSaveStartFailureLogTest {
         ContentDraftSaveTicket tickets = mock(ContentDraftSaveTicket.class);
         ContentDraftSaveStart saveStart = new ContentDraftSaveStart(actions, snapshotRows, mock(ContentDraftSnapshots.class),
             mock(ContentDraftBindingAccess.class), mock(ConnectorCatalogCache.class), mutations, mock(ContentDraftJobLocks.class), tickets,
-            mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
-            mock(NotificationService.class), mock(ConversationNotices.class), mock(PlatformTransactionManager.class),
+            mock(ObjectProvider.class), mock(ConnectorActionSignals.class),
+            mock(PlatformTransactionManager.class),
             mock(ConnectorApprovalBrowser.class), mock(ObjectProvider.class), Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"), ZoneOffset.UTC),
             mock(ConnectorWorkLogs.class), mock(StoppedSubtaskActions.class));
         UUID actionId = UUID.randomUUID();
