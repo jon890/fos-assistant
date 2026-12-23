@@ -112,7 +112,7 @@ class McpPaymentIdentityToolTest {
         when(purchase.usesChoice(caller)).thenReturn(false);
         assertThat(call(FILL)).contains("refused");
         verify(identities, never()).check(any(), any(), any());
-        verify(identities, never()).request(any(), any(), any(), any(), any(), any());
+        verify(identities, never()).request(any(), any(), any(), any(), any(), any(), any());
     }
 
 
@@ -121,7 +121,7 @@ class McpPaymentIdentityToolTest {
     void refusesOtherWindow() {
         when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult(null, "승인한 결제가 연 창이 아니다"));
         assertThat(call(FILL)).contains("refused");
-        verify(identities, never()).request(any(), any(), any(), any(), any(), any());
+        verify(identities, never()).request(any(), any(), any(), any(), any(), any(), any());
         verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
     }
 
@@ -129,7 +129,7 @@ class McpPaymentIdentityToolTest {
     @Test
     @DisplayName("요청했으면 앱 승인을 기다리는 넘기기로, 모르거나 사람이 할 칸이 있거나 결제 창인지 확실하지 않으면 화면 넘기기로 넘긴다")
     void handsOverByOutcome() {
-        when(identities.request(any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
+        when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
         assertThat(call(FILL)).contains("approval_requested");
         verify(purchase).handPaymentWindow(caller, "PAY", true);
 
@@ -176,13 +176,28 @@ class McpPaymentIdentityToolTest {
     @Test
     @DisplayName("요청됐는지 모르는데 결제 창이 닫혔으면 닫힌 화면을 넘기지 않고, 다시 요청하지 말고 주문 내역으로 확인하라고 한다")
     void checksOrdersWhenWindowClosedWhilePressing() {
-        when(identities.request(eq(7L), eq(99L), eq("example.com"), eq(new PaymentDocument("PAY", "2")), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(identities.request(eq(7L), eq(99L), eq("example.com"), eq(new PaymentDocument("PAY", "2")), any(), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
         when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"), new PaymentTabResult(null, "결제 창이 아니다"));
 
         assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다", "주문 내역으로 결과를 확인한다");
         verify(purchase).leavePaymentWindow(caller);
         verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
-        verify(identities, times(1)).request(any(), any(), any(), any(), any(), any());
+        verify(identities, times(1)).request(any(), any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("결제 창에 필수 약관이 있어도 사람에게 넘기지 않고 그 체크 칸을 칸과 함께 받는다")
+    void takesRequiredTerms() {
+        assertThat(McpPaymentIdentityTool.callOf(JSON.readTree(FILL.substring(0, FILL.length() - 1) + ",\"agree\":[\"e4\",\"e5\"]}")))
+            .hasValueSatisfying(call -> assertThat(call.agree()).containsExactly("e4", "e5"));
+        for (String wrong : new String[] {"{\"agree\":[\"e4\"]}", "{\"handoff\":true,\"agree\":[\"e4\"]}", FILL.substring(0, FILL.length() - 1) + ",\"agree\":[]}",
+            FILL.substring(0, FILL.length() - 1) + ",\"agree\":[\"이용약관\"]}"}) {
+            assertThat(McpPaymentIdentityTool.callOf(JSON.readTree(wrong))).as(wrong).isEmpty();
+        }
+        when(identities.request(any(), any(), any(), any(), any(), eq(List.of("e4")), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
+        assertThat(call(FILL.substring(0, FILL.length() - 1) + ",\"agree\":[\"e4\"]}")).contains("approval_requested", "약관의 이름");
+        assertThat(McpPaymentIdentityTool.definition().get("description").toString()).contains("agree", "필수 약관").doesNotContain("새로 동의할 약관");
     }
 
 

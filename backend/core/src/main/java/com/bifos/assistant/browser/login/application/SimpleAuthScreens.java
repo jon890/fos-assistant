@@ -234,6 +234,12 @@ public class SimpleAuthScreens {
     }
 
 
+    /** 켜고 끄는 칸인가. */
+    private static boolean toggle(LoginScreenDigest.Element element) {
+        return element.tag().equals("input") ? element.type().equals("checkbox") : element.role().equals("checkbox") || element.role().equals("switch");
+    }
+
+
     /**
      * 인증 창에서 앱을 누르고 칸에 넣은 뒤 요청 단추를 누른다({@code login.auth}). 서비스가 앱을 누른 뒤 새로 그린 화면에서 칸, 선택지와 단추를 서명으로 다시
      * 찾고 넣기 경계를 지날 때만 넣는다. 하나라도 어긋나면 넣은 칸을 비우고 빈 값을 돌려준다. 넣고 누르는 동안 원격 화면의 사람 입력을 버린다. 응답을 잃으면
@@ -312,12 +318,14 @@ public class SimpleAuthScreens {
      *
      * @param document 부른 쪽이 결제 문서로 확인한 문서가 열린 시각. 지금 문서와 다르면 값을 꺼내지 않는다. 그 뒤 문서가 바뀌면 서비스가 누르기 직전까지 거절한다
      * @param request 앱과 여는 항목 없이 칸과 요청 단추만 적은 요소
+     * @param agree 값을 넣기 전에 켤 필수 약관의 체크 칸. 어느 약관이 필수인지는 비서가 화면을 보고 정하고 여기서는 켜고 끄는 칸인지만 본다
      * @param opening 확인을 지난 뒤 넣을 값을 꺼낸다. 여기서 받은 값은 지운다
      */
-    public PaymentIdentityOutcome requestPayment(Long userId, String tab, String document, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening) {
+    public PaymentIdentityOutcome requestPayment(Long userId, String tab, String document, SimpleAuthRequest request, List<String> agree,
+        Supplier<Optional<SimpleAuthValues>> opening) {
         AtomicBoolean sent = new AtomicBoolean();
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab)) {
-            return driver.onService(userId, target -> requestPayment(target, tab, document, request, opening, sent))
+            return driver.onService(userId, target -> requestPayment(target, tab, document, request, agree, opening, sent))
                 .orElseGet(() -> sent.get() ? PaymentIdentityOutcome.UNSURE : PaymentIdentityOutcome.UNREADABLE);
         } catch (RuntimeException ex) {
             log.info("payment identity request failed sent={} kind={}", sent.get(), ex.getClass().getSimpleName());
@@ -326,9 +334,10 @@ public class SimpleAuthScreens {
     }
 
 
-    private PaymentIdentityOutcome requestPayment(Target target, String tab, String document, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening,
-        AtomicBoolean sent) {
+    private PaymentIdentityOutcome requestPayment(Target target, String tab, String document, SimpleAuthRequest request, List<String> agree,
+        Supplier<Optional<SimpleAuthValues>> opening, AtomicBoolean sent) {
         List<String> refs = new ArrayList<>(request.fields().stream().map(SimpleAuthRequest.Field::ref).toList());
+        refs.addAll(agree);
         refs.add(request.submit());
         if (request.fields().isEmpty() || new HashSet<>(refs).size() != refs.size()) {
             return PaymentIdentityOutcome.INVALID;
@@ -352,7 +361,7 @@ public class SimpleAuthScreens {
             found.put(ref, element.get());
         }
         LoginScreenDigest.Element submit = found.get(request.submit());
-        if (!pressable(submit)) {
+        if (!pressable(submit) || agree.stream().map(found::get).anyMatch(element -> !toggle(element))) {
             return PaymentIdentityOutcome.INVALID;
         }
         if (found.values().stream().anyMatch(element -> element.frame() != submit.frame() || element.tag().equals("select"))) {
@@ -378,9 +387,12 @@ public class SimpleAuthScreens {
             }
             // 값을 다 채우면 스스로 요청하는 사이트는 요청이 갔어도 page_changed 로 답할 수 있다. code 로 나누지 않고 보낸 뒤의 실패는 모두 모른다고 본다
             sent.set(true);
-            JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, Map.of("tabId", tab, "purpose", "payment",
-                "site", LoginReads.site(digest.host()), "host", digest.host(), "documents", screen.documents(), "frameId", button.frameId(),
-                "submit", button.request(), "fields", fields, "values", filled));
+            Map<String, Object> body = new HashMap<>(Map.of("tabId", tab, "purpose", "payment", "site", LoginReads.site(digest.host()), "host", digest.host(),
+                "documents", screen.documents(), "frameId", button.frameId(), "submit", button.request(), "fields", fields, "values", filled));
+            if (!agree.isEmpty()) {
+                body.put("agree", agree.stream().map(ref -> screen.pick(found.get(ref).n()).orElseThrow().request()).toList());
+            }
+            JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, body);
             return answer.path("submitted").asBoolean(false) ? PaymentIdentityOutcome.REQUESTED : PaymentIdentityOutcome.UNSURE;
         } finally {
             filled.values().forEach(chars -> Arrays.fill(chars, '\0'));

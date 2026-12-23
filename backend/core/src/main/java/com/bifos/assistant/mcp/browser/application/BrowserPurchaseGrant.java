@@ -83,6 +83,14 @@ public class BrowserPurchaseGrant {
     private final Set<Long> windowsClaimed = new LinkedHashSet<>();
     /** 제출이 새 탭을 열었거나 본인 정보를 준비해 두어, 아직 결제 창을 마쳐야 하는 실행이다. */
     private final Set<Long> windowsToFinish = new LinkedHashSet<>();
+    /** 준비한 본인 정보를 넣을 수 있는 제출을 보낸 뒤의 안내다. */
+    public static final String WINDOW_OPENED = "결제 단추를 눌렀다. 다시 누르지 않는다. browser_page_read 로 지금 화면을 읽는다. 휴대폰 번호나 생년월일을 묻는 결제 창이면 browser_payment_identity 에 "
+        + "칸과 요청 단추, 결제에 꼭 필요한 필수 약관을 적어 부르고, 다른 인증이 있는 결제 창이면 handoff=true 로 부른다. 결제 창이 없으면 주문 내역을 확인하기 전에는 완료로 알리지 않는다.";
+    /** 승인한 제출이 연 결제 창을 읽었을 때의 안내다. */
+    public static final String WINDOW_READ = "승인한 제출이 연 결제 창이다. 휴대폰 번호나 생년월일을 물으면 browser_payment_identity 에 칸과 요청 단추, 결제에 꼭 필요한 필수 약관을 적어 부른다. "
+        + "비밀번호나 인증번호 같은 다른 인증이면 값을 넣지 말고 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘긴다. 결제 단추를 다시 누르지 않는다.";
+    /** 결제를 확정하는 확인 창을 아직 수락할 수 있는 실행이다. 승인한 제출 한 번이 수락 한 번을 준다. */
+    private final Set<Long> confirmable = new LinkedHashSet<>();
 
 
     /**
@@ -221,6 +229,36 @@ public class BrowserPurchaseGrant {
         ledAway.remove(caller.executionId());
         windowsClaimed.remove(caller.executionId());
         windowsToFinish.remove(caller.executionId());
+    }
+
+
+    /** 확인 창에 막힌 지금 탭이 사람이 승인해 맡긴 주문서이거나 그 승인한 제출이 연 결제 창인가. 이런 탭의 창에만 비서가 답한다. */
+    public boolean answersDialog(McpCaller caller, String tab) {
+        return usesChoice(caller) && attended(caller) && (paymentWindowSite(caller, tab).isPresent()
+            || tabs.screenSince(caller.user().id()).filter(since -> preparation.assigned(caller.originExecution(), tab, since)).isPresent());
+    }
+
+
+    /** 결제를 확정하는 확인 창을 수락해도 되는가. 승인한 제출 뒤 결과를 기다리는 동안 한 번만 참이다. */
+    public boolean claimConfirmation(McpCaller caller) {
+        boolean waiting = awaitingPayment(caller);
+        synchronized (this) {
+            return waiting && confirmable.remove(caller.executionId());
+        }
+    }
+
+
+    /** 승인한 결제를 보내고 결과를 기다리는 중인가. */
+    public boolean awaitingPayment(McpCaller caller) {
+        return usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution());
+    }
+
+
+    private synchronized void allowConfirmation(McpCaller caller) {
+        confirmable.add(caller.executionId());
+        if (confirmable.size() > 1024) {
+            confirmable.remove(confirmable.iterator().next());
+        }
     }
 
 
@@ -561,6 +599,12 @@ public class BrowserPurchaseGrant {
                 return new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources, Map.of("status", "purchase_page_changed", "message",
                     "누르기 전에 화면이 바뀌었다. 주문서를 다시 읽고 준비한다."), dialogs));
             }
+            allowConfirmation(caller);
+            if (result.done() != 1 && dialogs.open() != null) {
+                // 누르는 도중 확인 창이 막았다. 제출은 됐을 수 있고, 비서가 그 창에 답할 수 있게 탭을 기억한다
+                paymentOpened(caller, screen.read().site(), result.openedTabId() == null ? grant.tab() : result.openedTabId(),
+                    result.openedTabId() != null);
+            }
             if (result.done() == 1) {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
                 fillable = paymentOpened(caller, screen, grant, result.openedTabId(), tabsBefore);
@@ -582,8 +626,7 @@ public class BrowserPurchaseGrant {
         return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? McpBrowserActPlan.CHECKING_ORDERS
             : "verification_required", "message",
             dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
-                : fillable ? "결제 단추를 눌렀다. 다시 누르지 않는다. browser_page_read 로 지금 화면을 읽는다. 휴대폰 번호나 생년월일을 묻는 결제 창이면 browser_payment_identity 에 "
-                    + "칸과 요청 단추를 적어 부르고, 다른 인증이나 새로 동의할 약관이 있는 결제 창이면 handoff=true 로 부른다. 결제 창이 없으면 주문 내역을 확인하기 전에는 완료로 알리지 않는다."
+                : fillable ? WINDOW_OPENED
                     : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
             dialogs));
     }

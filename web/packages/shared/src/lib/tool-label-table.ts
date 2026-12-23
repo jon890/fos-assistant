@@ -329,6 +329,11 @@ export const LABELS: Record<string, Label> = {
     running: "결제 앱으로 보낼 정보를 준비하고 있어요",
     done: "결제 창을 처리했어요",
   },
+  // 맡긴 구매를 막은 사이트의 확인 창에 답한다(purchase-flow 「사이트의 확인 창」)
+  browser_dialog_answer: {
+    running: "사이트의 확인 창을 처리하고 있어요",
+    done: "사이트의 확인 창을 처리했어요",
+  },
   // 결제 결과 확인에 읽은 주문 내역을 서버에 알린다(payment-handoff 「비서가 부르는 도구」).
   payment_orders_report: {
     running: "주문 내역을 확인하고 있어요",

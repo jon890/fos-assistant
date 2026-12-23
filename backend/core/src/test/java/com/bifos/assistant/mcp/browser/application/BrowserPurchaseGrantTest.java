@@ -955,6 +955,46 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("맡긴 주문서와 승인한 제출이 연 창의 확인 창에만 답하고, 결제를 확정하는 창은 제출 뒤 결과를 기다리는 동안 한 번만 수락한다")
+    void answersDialogsOnlyForApprovedPurchase() {
+        var submissions = mock(PurchaseSubmissions.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        assertThat(gate.answersDialog(caller, "T1")).as("승인하기 전").isFalse();
+        when(preparation.assigned(execution, "T1", Instant.EPOCH)).thenReturn(true);
+        assertThat(gate.answersDialog(caller, "T1")).isTrue();
+        assertThat(gate.answersDialog(caller, "OTHER")).isFalse();
+        assertThat(gate.claimConfirmation(caller)).as("제출 전").isFalse();
+
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+        gate.remember(caller, seen);
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1", null)
+            .with(new PageDialogs(new PageDialog("confirm", "결제하시겠습니까?"), List.of())));
+        var outcome = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
+        assertThat(outcome.body().toString()).contains("결제하시겠습니까?", "browser_dialog_answer");
+        when(preparation.assigned(execution, "T1", Instant.EPOCH)).thenReturn(false);
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+
+        assertThat(gate.answersDialog(caller, "T1")).as("누르는 도중 창이 막은 결제 화면").isTrue();
+        assertThat(gate.claimConfirmation(caller)).isTrue();
+        assertThat(gate.claimConfirmation(caller)).as("두 번째 확정").isFalse();
+    }
+
+
+    @Test
     @DisplayName("본인 정보를 준비한 구매의 제출이 연 결제 창만 그 정보를 넣을 창이고, 넘긴 뒤나 결과를 기다리지 않을 때는 아니다")
     void onlyWindowOpenedByApprovedSubmissionTakesIdentity() {
         var submissions = mock(PurchaseSubmissions.class);

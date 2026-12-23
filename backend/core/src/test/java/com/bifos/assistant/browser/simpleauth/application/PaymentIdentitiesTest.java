@@ -79,16 +79,17 @@ class PaymentIdentitiesTest {
         saved("phone", "010-0000-1234", "birth", "19900101", "name", "가짜이름");
         when(identities.reserveAttempt(eq(USER), eq(SITE), anyInt())).thenReturn(true);
         var given = new ArrayList<String>();
-        when(screens.requestPayment(eq(USER), eq("PAY"), eq("2"), any(), any())).thenAnswer(call -> {
+        when(screens.requestPayment(eq(USER), eq("PAY"), eq("2"), any(), any(), any())).thenAnswer(call -> {
             Supplier<Optional<SimpleAuthValues>> opening = call.getArgument(4);
             var values = opening.get().orElseThrow();
             values.fields().forEach(field -> given.add(field + "=" + new String(values.get(field).orElseThrow(), StandardCharsets.UTF_8)));
             return PaymentIdentityOutcome.REQUESTED;
         });
 
-        var outcome = payment.request(USER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone"), new SimpleAuthRequest.Field("e2", "birth6")), "e3");
+        var outcome = payment.request(USER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone"), new SimpleAuthRequest.Field("e2", "birth6")), List.of("e4"), "e3");
 
         assertThat(outcome).isEqualTo(PaymentIdentityOutcome.REQUESTED);
+        verify(screens).requestPayment(eq(USER), eq("PAY"), any(), eq(List.of("e4")), any());
         assertThat(given).containsExactlyInAnyOrder("phone=01000001234", "birth=900101");
         verify(identities).record(USER, SITE, SavedLoginEvent.USED, null);
         verify(workLogs).finished(5L, WorkLogResult.DONE);
@@ -100,15 +101,15 @@ class PaymentIdentitiesTest {
     void stopsAtLimitAndRejectsDuplicateFields() {
         saved("phone", "01000001234", "birth", "19900101");
         when(identities.reserveAttempt(eq(USER), eq(SITE), anyInt())).thenReturn(false);
-        when(screens.requestPayment(eq(USER), eq("PAY"), eq("2"), any(), any())).thenAnswer(call -> {
+        when(screens.requestPayment(eq(USER), eq("PAY"), eq("2"), any(), any(), any())).thenAnswer(call -> {
             Supplier<Optional<SimpleAuthValues>> opening = call.getArgument(4);
             return opening.get().isEmpty() ? PaymentIdentityOutcome.NO_IDENTITY : PaymentIdentityOutcome.REQUESTED;
         });
 
-        assertThat(payment.request(USER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone")), "e3")).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
+        assertThat(payment.request(USER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone")), List.of("e4"), "e3")).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
         verify(identities).record(USER, SITE, SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
 
-        assertThat(payment.request(USER, RUN, SITE, new PaymentDocument("OTHER", "2"), List.of(new SimpleAuthRequest.Field("e1", "birth6"), new SimpleAuthRequest.Field("e2", "birth8")), "e3"))
+        assertThat(payment.request(USER, RUN, SITE, new PaymentDocument("OTHER", "2"), List.of(new SimpleAuthRequest.Field("e1", "birth6"), new SimpleAuthRequest.Field("e2", "birth8")), List.of("e4"), "e3"))
             .isEqualTo(PaymentIdentityOutcome.INVALID);
         verify(screens, never()).requestPayment(eq(USER), eq("OTHER"), any(), any(), any());
     }

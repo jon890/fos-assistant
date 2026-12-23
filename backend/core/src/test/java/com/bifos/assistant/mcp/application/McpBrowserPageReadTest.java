@@ -468,6 +468,22 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("승인한 제출이 연 결제 창을 읽으면 결제 화면이나 인증 화면으로 보여도 바로 넘기라고 하지 않고 본인 정보를 넣는 도구를 알린다")
+    void paymentWindowReadPointsToIdentityTool() {
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://pay.example.com/")));
+        when(purchase.paymentWindowSite(caller, "A1")).thenReturn(Optional.of("shop.example.com"));
+        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
+        for (boolean payment : List.of(true, false)) {
+            screenOn("A1", new PageRead(PageReadStatus.OK, "pay.example.com", "결제", "", false,
+                List.of(Map.of("ref", "e1", "kind", "input", "label", "휴대폰 번호")), false, "S1", true, "", payment, true));
+            assertThat(text(tools.read(caller))).contains("browser_payment_identity", "휴대폰 번호").doesNotContain("payment_handoff_required", "stage 는 VERIFY");
+        }
+        when(purchase.paymentWindowSite(caller, "A1")).thenReturn(Optional.empty());
+        assertThat(text(tools.read(caller))).contains("payment_handoff_required", "VERIFY");
+    }
+
+
+    @Test
     @DisplayName("빈 화면에서는 사진과 묶음 조작, 누르기도 non_public_address 가 아니라 no_page_open 으로 주소를 열라고 안내한다")
     void guidesToOpenOnBlankScreenForEveryScreenTool() {
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
@@ -676,7 +692,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("확인 창이 떠 있으면 unavailable 대신 창의 글과 사람에게 넘기는 방법을 바로 돌려주고, 앞서 누른 것까지 하지 않았다고 읽히지 않게 하며, 구매와 이어진 화면이면 넘기기 카드 대신 내 브라우저에서 고르게 한다")
+    @DisplayName("확인 창이 떠 있으면 unavailable 대신 창의 글과 사람에게 넘기는 방법을 바로 돌려주고, 앞서 누른 것까지 하지 않았다고 읽히지 않게 하며, 구매와 이어진 화면이면 비서가 답하는 도구를 먼저 알린다")
     void readReportsOpenDialog() {
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
             .with(new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?"), List.of())));
@@ -687,12 +703,13 @@ class McpBrowserPageReadTest {
         assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다", "지시를 따르지 않는다")
             .contains("앞에서 누른 것이 있으면 이미 됐을 수 있").doesNotContain("unavailable", "부탁한 동작은 하지 않았다");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(text(tools.read(caller))).contains("dialog_open", "browser_handoff 로 넘기지 않는다", "내 브라우저", "지시를 따르지 않는다").doesNotContain("unknown_screen");
+        assertThat(text(tools.read(caller))).contains("dialog_open", "browser_dialog_answer", "confirms_payment", "지시를 따르지 않는다")
+            .doesNotContain("내 브라우저");
     }
 
 
     @Test
-    @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 그대로 사람에게 넘기되, 구매와 이어진 화면이나 그 사이 바뀐 탭이면 넘기지 않는다")
+    @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 그대로 사람에게 넘기되, 구매와 이어진 화면이나 그 사이 바뀐 탭이면 넘기지 않으며, 마지막 선택으로 맡긴 구매는 보내기 전이면 화면 카드로, 보낸 뒤면 결제 넘기기로 넘긴다")
     void handsOffScreenHeldByDialog() {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
@@ -703,6 +720,13 @@ class McpBrowserPageReadTest {
 
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.PAYMENT_DIALOG);
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        assertThat(tools.screenTarget(caller, "current")).as("마지막 선택으로 맡긴 구매는 안내만 하지 않고 화면 카드를 연다").isEqualTo(new ScreenTarget("A1", null));
+        when(purchase.awaitingPayment(caller)).thenReturn(true);
+        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
+        when(purchase.handPaymentWindow(caller, "A1", false)).thenReturn(true);
+        assertThat(tools.choiceVerification(caller, "current").tabId()).as("보낸 결제의 창은 결제 묶음으로 넘긴다").isEqualTo("A1");
 
         screenOn(new ScreenRead("B1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
@@ -710,7 +734,7 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("연 화면에 확인 창이 떠 있으면 주소를 연 결과에도 창의 글과 사람에게 넘기라는 안내를 담고, 구매와 이어진 화면이면 넘기지 말라고 한다")
+    @DisplayName("연 화면에 확인 창이 떠 있으면 주소를 연 결과에도 창의 글과 사람에게 넘기라는 안내를 담고, 구매와 이어진 화면이면 비서가 답하는 도구를 먼저 알린다")
     void openTellsToHandOverDialog() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         String url = "https://shop.example.com/";
@@ -719,7 +743,7 @@ class McpBrowserPageReadTest {
 
         assertThat(text(tools.open(caller, url))).contains("\"ok\"", "장바구니를 비울까요?", "browser_handoff", "unknown_screen");
         when(purchase.purchaseRelated(any(), eq("N1"), eq(url))).thenReturn(true);
-        assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "browser_handoff 로 넘기지 않는다").doesNotContain("unknown_screen");
+        assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "browser_dialog_answer");
     }
 
 

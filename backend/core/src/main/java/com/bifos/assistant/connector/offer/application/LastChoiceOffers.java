@@ -375,27 +375,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return Optional.empty();
         }
         return new TransactionTemplate(transactions).execute(status -> {
-            users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
-            var rows = offers.findOfSubtask(caller.subtaskId());
-            if (rows.isEmpty()) {
-                return Optional.empty();
-            }
-            var row = rows.getLast();
-            if (!row.lastChoice() || row.bindingId() != null || row.status() != OfferStatus.CHOSEN) {
+            var row = approved(caller).orElse(null);
+            if (row == null) {
                 return Optional.empty();
             }
             var choice = cards.read(row);
-            if (row.actionId() != null && !choice.reopening() || !"BUY".equals(choice.intent()) || !clock.instant().isBefore(choice.expiresAt())
-                || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
-                return Optional.empty();
-            }
-            var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());
-            require(current(caller, state.task()));
-            if (state.task().purchaseScope() != PurchaseScope.BUY) {
-                return Optional.empty();
-            }
             var previous = choice.tab();
-            if (previous == null && !initial || previous != null && (previous.moving() || !previous.since().equals(since) || !previous.current().equals(tab))) {
+            if (previous == null && !initial || previous != null && !holds(previous, tab, since)) {
                 return Optional.empty();
             }
             var next = new LastChoice.Tab(since, previous == null ? tab : previous.first(), tab, document, false);
@@ -404,6 +390,43 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             return Optional.of(new Bound(row.publicId(), choice.revision(), tab, since, document));
         });
+    }
+
+
+    /** 승인받아 맡긴 주문서가 지금 이 탭인가. 확인 창에 막혀 문서를 읽지 못할 때 쓰므로 문서는 보지 않고 맡김도 바꾸지 않는다. */
+    boolean assigned(AgentExecution caller, String tab, Instant since) {
+        if (caller.subtaskId() == null || !usesChoice(caller)) {
+            return false;
+        }
+        return Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(status -> approved(caller).map(row -> cards.read(row).tab())
+            .filter(kept -> holds(kept, tab, since)).isPresent()));
+    }
+
+
+    private static boolean holds(LastChoice.Tab kept, String tab, Instant since) {
+        return !kept.moving() && kept.since().equals(since) && kept.current().equals(tab);
+    }
+
+
+    /** 사람이 구매를 승인했고 아직 보내지 않은 카드다. 기한이 지났거나 금액 변경의 확인을 기다리면 빈 값이다. 트랜잭션 안에서 부른다. */
+    private Optional<ProductOffer> approved(AgentExecution caller) {
+        users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
+        var rows = offers.findOfSubtask(caller.subtaskId());
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        var row = rows.getLast();
+        if (!row.lastChoice() || row.bindingId() != null || row.status() != OfferStatus.CHOSEN) {
+            return Optional.empty();
+        }
+        var choice = cards.read(row);
+        if (row.actionId() != null && !choice.reopening() || !"BUY".equals(choice.intent()) || !clock.instant().isBefore(choice.expiresAt())
+            || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
+            return Optional.empty();
+        }
+        var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());
+        require(current(caller, state.task()));
+        return state.task().purchaseScope() == PurchaseScope.BUY ? Optional.of(row) : Optional.empty();
     }
 
 

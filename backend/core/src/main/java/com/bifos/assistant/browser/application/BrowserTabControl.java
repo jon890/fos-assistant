@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.DialogAnswer;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -295,6 +296,29 @@ public class BrowserTabControl {
             case BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused -> refused(userId, browser, scope, ownedSites, refused);
             case BrowserScreenLink.Done<BrowserScreenLink.Screen> done -> accepted(userId, browser, scope, ownedSites, done.value());
         };
+    }
+
+
+    /**
+     * 지금 화면을 막은 확인 창에 답한다. 답해도 되는 창인지와 무엇을 고를지는 부르는 쪽이 정한다. 사람이 쥐었거나 지킬 창을 모르면 보내지 않는다.
+     *
+     * @param message 방금 읽은 창의 글. 서비스는 이 글의 창이 지금도 떠 있을 때만 답한다
+     */
+    public DialogAnswer answerDialog(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites, String tab, String message, boolean accept) {
+        requireNotHeld(userId);
+        RunningBrowser browser = running(userId).orElse(null);
+        BrowserScreenLink.Rules rules = browser == null ? null : rules(userId, browser, scope, ownedSites).orElse(null);
+        if (rules == null || rules.excludedTabIds().contains(tab)) {
+            return DialogAnswer.NOT_ANSWERED;
+        }
+        BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+            return switch (service.answer(target, tab, message, accept, rules.closingAlerts())) {
+                case BrowserScreenLink.Done<Void> done -> DialogAnswer.ANSWERED;
+                case BrowserScreenLink.Refused<Void> refused -> "timeout".equals(refused.code()) ? DialogAnswer.UNSURE : DialogAnswer.NOT_ANSWERED;
+                case BrowserScreenLink.Unreachable<Void> unreachable -> DialogAnswer.UNSURE;
+            };
+        }
     }
 
 

@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 간편결제 창에 본인 휴대폰 번호와 생년월일을 넣고 결제 앱으로 요청하는 MCP 도구다(사용자 결정 2026-12-24). 마지막 선택 카드에서 승인한 구매의 제출이 연 창에서만 쓴다. 값은
- * 인자와 결과에 없다. 비밀번호, 인증번호, 앱 승인과 새 약관 동의는 사람이 한다.
+ * 인자와 결과에 없다. 그 창의 필수 약관은 비서가 고른 체크 칸만 켠다. 비밀번호, 인증번호, 앱 승인은 사람이 한다.
  */
 @Slf4j
 @Service
@@ -34,6 +34,8 @@ public class McpPaymentIdentityTool {
     public static final String NAME = "browser_payment_identity";
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final int MAX_FIELDS = 2;
+    /** 브라우저 서비스가 한 번에 켜는 약관 칸의 상한이다. */
+    private static final int MAX_TERMS = 10;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String BY_HUMAN = "제출은 그대로 이어 가고, 결제 창이 열리면 handoff=true 로 이 도구를 불러 사람에게 넘긴다.";
 
@@ -43,20 +45,24 @@ public class McpPaymentIdentityTool {
     private final SimpleAuthRequests requests;
 
 
-    /** 인자를 읽는다. 빈 인자, {@code handoff=true} 만, 칸과 요청 단추를 함께 적은 것 가운데 하나가 아니면 빈 값이다. */
+    /** 인자를 읽는다. 빈 인자, {@code handoff=true} 만, 칸과 요청 단추(필요하면 필수 약관까지)를 함께 적은 것 가운데 하나가 아니면 빈 값이다. */
     public static Optional<PaymentIdentityCall> callOf(JsonNode arguments) {
         if (arguments == null || arguments.isNull() || arguments.isObject() && arguments.isEmpty()) {
-            return Optional.of(new PaymentIdentityCall(List.of(), null, false));
+            return Optional.of(new PaymentIdentityCall(List.of(), List.of(), null, false));
         }
         if (!arguments.isObject()) {
             return Optional.empty();
         }
         if (arguments.has("handoff")) {
             return arguments.size() == 1 && arguments.path("handoff").isBoolean() && arguments.path("handoff").booleanValue()
-                ? Optional.of(new PaymentIdentityCall(List.of(), null, true)) : Optional.empty();
+                ? Optional.of(new PaymentIdentityCall(List.of(), List.of(), null, true)) : Optional.empty();
         }
         JsonNode rows = arguments.path("fields");
-        if (arguments.size() != 2 || !rows.isArray() || rows.isEmpty() || rows.size() > MAX_FIELDS || !ref(arguments.path("submit"))) {
+        JsonNode terms = arguments.path("agree");
+        if (arguments.has("agree") && (!terms.isArray() || terms.isEmpty() || terms.size() > MAX_TERMS || !terms.valueStream().allMatch(McpPaymentIdentityTool::ref))) {
+            return Optional.empty();
+        }
+        if (arguments.size() != (arguments.has("agree") ? 3 : 2) || !rows.isArray() || rows.isEmpty() || rows.size() > MAX_FIELDS || !ref(arguments.path("submit"))) {
             return Optional.empty();
         }
         List<SimpleAuthRequest.Field> fields = new ArrayList<>();
@@ -66,7 +72,7 @@ public class McpPaymentIdentityTool {
             }
             fields.add(new SimpleAuthRequest.Field(row.path("ref").asString(), row.path("kind").asString()));
         }
-        return Optional.of(new PaymentIdentityCall(List.copyOf(fields), arguments.path("submit").asString(), false));
+        return Optional.of(new PaymentIdentityCall(fields, terms.valueStream().map(JsonNode::asString).toList(), arguments.path("submit").asString(), false));
     }
 
 
@@ -130,22 +136,23 @@ public class McpPaymentIdentityTool {
         PaymentIdentityOutcome outcome;
         try {
             outcome = identities.request(caller.user().id(), caller.originExecution().id(), site.get(), new PaymentDocument(tab, window.document()), call.fields(),
-                call.submit());
+                call.agree(), call.submit());
         } catch (RuntimeException ex) {
             log.warn("payment identity failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             outcome = PaymentIdentityOutcome.UNSURE;
         }
         log.info("payment identity executionId={} outcome={}", caller.executionId(), outcome);
+        String agreed = call.agree().isEmpty() ? "" : " agree 로 켠 약관의 이름도 함께 알린다.";
         return switch (outcome) {
             case REQUESTED -> purchase.handPaymentWindow(caller, tab, true)
-                ? told("approval_requested", "결제 앱으로 결제를 요청했다. 휴대폰의 결제 앱에서 승인한 뒤 카드의 단추를 눌러 달라고 알리고 멈춘다. 완료로 알리거나 다시 요청하지 않는다.")
-                : told("checking_orders", "결제 앱으로 결제를 요청했다. 다시 요청하지 않는다. 휴대폰에서 승인해 달라고 알리고 주문 내역으로 결과를 확인한다.");
+                ? told("approval_requested", "결제 앱으로 결제를 요청했다. 휴대폰의 결제 앱에서 승인한 뒤 카드의 단추를 눌러 달라고 알리고 멈춘다. 완료로 알리거나 다시 요청하지 않는다." + agreed)
+                : told("checking_orders", "결제 앱으로 결제를 요청했다. 다시 요청하지 않는다. 휴대폰에서 승인해 달라고 알리고 주문 내역으로 결과를 확인한다." + agreed);
             case UNSURE -> unsure(caller, tab);
             case UNFIT -> handed(caller, tab, "비밀번호나 인증번호처럼 사람이 넣을 칸이 있어 아무 값도 넣지 않았다.");
             case NO_IDENTITY -> handed(caller, tab, "저장한 본인 정보를 쓸 수 없어 아무 값도 넣지 않았다.");
             case INVALID, UNREADABLE -> {
                 purchase.releasePaymentWindow(caller);
-                yield refused("적은 칸이나 요청 단추를 지금 화면에서 확인하지 못해 아무 값도 넣지 않았다. browser_page_read 로 다시 읽고 한 번만 다시 부른다. "
+                yield refused("적은 칸이나 약관의 체크 칸, 요청 단추를 지금 화면에서 확인하지 못해 아무 값도 넣지 않았다. browser_page_read 로 다시 읽고 한 번만 다시 부른다. "
                     + "그래도 안 되면 handoff=true 로 넘긴다.");
             }
         };
@@ -191,13 +198,16 @@ public class McpPaymentIdentityTool {
         return Map.of("name", NAME, "description",
             "마지막 선택 카드에서 승인받은 구매를 간편결제 앱으로 결제할 때 쓴다. 결제를 제출하기 전에 인자 없이 불러 넣을 본인 정보가 있는지 확인한다. ready 면 제출하고, identity_requested 면 "
                 + "카드의 답을 기다린다. 제출로 열린 결제 창이 휴대폰 번호나 생년월일을 물으면 browser_page_read 로 읽은 요소 번호로 fields 와 submit 을 적는다. 서버가 저장한 값을 넣고 요청 단추를 "
-                + "한 번 누르며, 결제 앱의 승인은 사람이 한다. 비밀번호, 인증번호, 카드 번호를 묻거나 새로 동의할 약관이 있으면 값을 넣지 말고 handoff=true 만 적어 사람에게 넘긴다. "
+                + "한 번 누르며, 결제 앱의 승인은 사람이 한다. 같은 창에 이 결제에 꼭 필요한 필수 약관이 있으면 그 체크 칸을 agree 에 적고, 켠 약관 이름을 사용자에게 알린다. 선택 동의, 가입, 구독, 자동 결제 등록, 금액이 늘어나는 동의는 "
+                + "적지 않는다. 비밀번호, 인증번호, 카드 번호를 묻거나 그런 동의 없이는 진행할 수 없으면 값을 넣지 말고 handoff=true 만 적어 사람에게 넘긴다. "
                 + "본인 정보 값을 사용자에게 묻거나 인자에 적지 않는다.",
             "inputSchema", Map.of("type", "object", "additionalProperties", false, "properties", Map.of(
                 "fields", Map.of("type", "array", "minItems", 1, "maxItems", MAX_FIELDS, "description",
                     "결제 창이 묻는 칸을 빠짐없이 적는다. kind 는 phone(휴대폰 번호 전체), birth6(생년월일 여섯 자리), birth8(생년월일 여덟 자리)이다.",
                     "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("ref", "kind"),
                         "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", PaymentIdentities.KINDS)))),
+                "agree", Map.of("type", "array", "minItems", 1, "maxItems", MAX_TERMS, "items", ref, "description",
+                    "결제에 꼭 필요한 필수 약관의 체크 칸 요소 번호. fields, submit 과 함께만 적는다. 필수 약관이 없으면 뺀다."),
                 "submit", Map.of("type", "string", "pattern", REF.pattern(), "description", "결제 앱으로 요청하는 단추의 요소 번호."),
                 "handoff", Map.of("type", "boolean", "description", "결제 창을 사람에게 넘길 때만 true 로 적고 다른 인자는 비운다."))));
     }

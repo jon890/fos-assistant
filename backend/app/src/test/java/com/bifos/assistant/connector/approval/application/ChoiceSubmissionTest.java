@@ -226,8 +226,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(choice.cardId()).as("말한 수단을 미리 골라 둔다").isEqualTo(toss.id());
         offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, toss.id()), ChoiceIntent.BUY);
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs().getLast())
-            .contains("\"card\":\"토스페이\"", "결제 수단은 card 로 고른다", "마지막 단추가 제출이다", "한 번만 누른다")
-            .as("어느 누르기가 결제를 확정하는지 적게 하기 전에는 결제 단추를 제출 없이 누르라고 하지 않는다").doesNotContain("submission 없이");
+            .contains("\"card\":\"토스페이\"", "결제 수단은 card 로 고른다", "submission 없이 purchase=true", "한 번만 누른다")
+            .as("구매를 승인받았으면 그 결제에 꼭 필요한 약관만 켜고 무엇을 켰는지 알린다")
+            .contains("꼭 필요한 필수 약관은 묻지 않고", "선택 동의", "자동 결제 등록", "금액이 늘어나는", "약관 이름").doesNotContain("필수 약관도 대신 동의하지 않는다");
     }
 
 
@@ -790,10 +791,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("승인 후 이미 배정한 브라우저가 꺼지면 새 회차의 주문서로 이전 권한을 옮기지 않는다")
     void refusesSubmissionOnBrowserRestartAfterBinding() {
         choose(0);
+        assertThat(grants.assigned(caller, "tab", now)).as("맡기기 전").isFalse();
         assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
+        assertThat(grants.assigned(caller, "tab", now)).as("확인 창에 막혀도 맡긴 탭").isTrue();
+        assertThat(grants.assigned(caller, "other", now)).isFalse();
         clock.advance(Duration.ofMinutes(11));
         now = clock.instant();
 
+        assertThat(grants.assigned(caller, "tab", now)).isFalse();
         assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
         assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
         assertThat(clicks).hasValue(0);

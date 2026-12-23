@@ -64,13 +64,15 @@ public class PaymentIdentities {
 
 
     /**
-     * 결제 창의 칸을 채우고 요청 단추를 한 번 누른다.
+     * 결제 창의 필수 약관을 켜고 칸을 채운 뒤 요청 단추를 한 번 누른다.
      *
      * @param site 본인 정보를 저장한, 주문한 사이트
      * @param window 승인한 제출로 새로 생긴 결제 문서
      * @param fields 칸마다 요소 번호와 {@link #KINDS} 의 종류
+     * @param agree 비서가 필수라고 본 약관의 체크 칸 요소 번호
      */
-    public PaymentIdentityOutcome request(Long userId, Long executionId, String site, PaymentDocument window, List<SimpleAuthRequest.Field> fields, String submit) {
+    public PaymentIdentityOutcome request(Long userId, Long executionId, String site, PaymentDocument window, List<SimpleAuthRequest.Field> fields, List<String> agree,
+        String submit) {
         List<SimpleAuthRequest.Field> asked = new ArrayList<>();
         fields.forEach(field -> asked.add(new SimpleAuthRequest.Field(field.ref(), PHONE.equals(field.kind()) ? PHONE : "birth")));
         Set<String> kinds = Set.copyOf(fields.stream().map(SimpleAuthRequest.Field::kind).toList());
@@ -80,7 +82,7 @@ public class PaymentIdentities {
         AtomicReference<Long> workLog = new AtomicReference<>();
         PaymentIdentityOutcome outcome = PaymentIdentityOutcome.UNSURE;
         try {
-            outcome = screens.requestPayment(userId, window.tab(), window.document(), new SimpleAuthRequest(List.of(), asked, submit, null),
+            outcome = screens.requestPayment(userId, window.tab(), window.document(), new SimpleAuthRequest(List.of(), asked, submit, null), agree,
                 () -> opened(userId, executionId, site, kinds, workLog));
             return outcome;
         } finally {

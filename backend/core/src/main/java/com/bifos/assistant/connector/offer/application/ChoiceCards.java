@@ -39,7 +39,10 @@ class ChoiceCards {
     private static final String METHOD_LATER = "사람은 결제 수단을 결제 화면에서 정하기로 했다. 결제 화면에 나온 수단을 읽고 이번 요청이나 기억에서 사용자가 정한 수단이 있으면 그것을 고른다. "
         + "없으면 사이트가 미리 골라 둔 수단을 쓰지 말고 " + ASK_METHOD + "submission 의 card 에는 실제로 고른 수단을 적는다. ";
     private static final String PAY_APP = "간편결제 앱으로 결제하면 제출하기 전에 browser_payment_identity 를 인자 없이 불러 본인 정보를 준비한다. "
-        + "제출로 열린 결제 창이 휴대폰 번호나 생년월일을 물으면 그 도구에 칸과 요청 단추를 적어 부르고, 다른 인증이나 새 약관이 있으면 handoff=true 로 넘긴다. ";
+        + "제출로 열린 결제 창이 휴대폰 번호나 생년월일을 물으면 그 도구에 칸과 요청 단추를 적어 부르고, 그 창의 필수 약관은 agree 에 함께 적는다. 다른 인증이 있으면 handoff=true 로 넘긴다. ";
+    /** 결제하려면 어차피 필요한 약관은 구매 승인에 들어 있다(사용자 결정 2026-12-24). 무엇이 필수인지는 모델이 화면을 보고 판단한다. */
+    private static final String TERMS = "이 주문을 결제하는 데 꼭 필요한 필수 약관은 묻지 않고 체크 칸을 켜고 이어 간다. 마케팅과 소식 받기, 혜택을 위한 제3자 제공 같은 선택 동의, "
+        + "새 가입, 구독, 자동 결제 등록, 금액이 늘어나는 동의는 켜지 않는다. 전체 동의에 그런 것이 섞여 있으면 필수 항목만 하나씩 켠다. 켠 약관 이름은 결과에 적어 사용자에게 알린다. ";
     private final TextCipher cipher;
     private final ApplicationEventPublisher events;
 
@@ -202,7 +205,7 @@ class ChoiceCards {
                     + (card.filter(method -> method.lastFour() != null).isPresent() ? "" : PAY_APP)
                     + "결제 수단과 최종 금액이 정해진 화면에서 결제가 나가거나 결제 앱과 인증 화면을 여는 마지막 단추가 제출이다. 어느 쪽인지 분명하지 않으면 제출로 다룬다. "
                     + "제출은 browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
-                    + "제출 뒤 결제 비밀번호, 인증번호, 결제 앱 승인은 사람이 한다. 새로 동의해야 하는 필수 약관도 대신 동의하지 않는다. "
+                    + "제출 뒤 결제 비밀번호, 인증번호, 결제 앱 승인은 사람이 한다. " + TERMS
                     + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 일반 준비 동작으로는 결제를 제출하지 않는다."
                 : "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
         }

@@ -9,6 +9,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentIdentityTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.payment.application.McpPurchaseDialogTool;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.mcp.filespace.application.McpFileSpaceRead;
@@ -87,6 +88,7 @@ public class McpToolCatalog {
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_payment_identity", "Fill the buyer's phone and birth date in an approved payment window."),
+        Map.entry("browser_dialog_answer", "Answer a site's confirm dialog blocking an approved purchase."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."),
@@ -173,7 +175,7 @@ public class McpToolCatalog {
                 "inputSchema",
                 Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
             McpWorkTools.definitions(delegation),
-            AgentExecution.LAST_CHOICE_INTAKE ? List.of(McpPaymentIdentityTool.definition()) : List.<Map<String, Object>>of(),
+            AgentExecution.LAST_CHOICE_INTAKE ? List.of(McpPaymentIdentityTool.definition(), McpPurchaseDialogTool.definition()) : List.<Map<String, Object>>of(),
             AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.<Map<String, Object>>of(),
             List.of(McpReportTool.definition(), McpAskTool.definition(), McpAskReplyTool.definition()),
             List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)),

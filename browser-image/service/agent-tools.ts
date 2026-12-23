@@ -308,7 +308,7 @@ export const texts: Readonly<Record<string, string>> = {
   "dialog_open.next":
     "같은 도구를 되풀이하지 않는다. browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 사람에게 넘기고, open_dialog 의 글과 사용자가 고를 것을 한 문장으로 알린다. 넘기기가 거절되면 사용자에게 「내 브라우저」 화면에서 「직접 할게요」 를 누르고 창에 답해 달라고 한다. 확인과 취소 가운데 무엇이 맞는지 대신 정하지 않는다",
   "dialog_open.purchase.next":
-    "같은 도구를 되풀이하거나 다시 누르지 않는다. 맡긴 구매와 이어진 화면이라 browser_handoff 로 넘기지 않는다. 사용자에게 open_dialog 의 글을 알리고 「내 브라우저」 화면에서 「직접 할게요」 를 누르고 직접 골라 달라고 한다. 확인과 취소 가운데 무엇이 맞는지 대신 정하지 않는다. 답을 받은 뒤 browser_page_read 로 이어 간다",
+    "같은 도구를 되풀이하거나 다시 누르지 않는다. 사람이 구매를 승인해 맡긴 화면이고 open_dialog 의 kind 가 confirm 이면 글을 읽고 browser_dialog_answer 로 답한다. 결제 시간 연장처럼 승인한 구매를 이어 가는 창은 수락하고, 가입, 구독, 금액이 늘어나는 창은 취소한다. 결제나 주문을 확정하는 창이면 confirms_payment 를 true 로 적고, 승인한 제출 뒤에만 수락한다. 답한 뒤 browser_page_read 로 이어 간다. 답할 수 없는 창이면 browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 사람에게 넘기고 창의 글을 알린다",
   "covered.message":
     "팝업이나 배너 같은 다른 요소가 그 단추를 덮고 있어 누르지 못했다. 화면이 바뀐 것이 아니다. 덮은 요소와 그 위에서 누를 수 있는 단추는 covered_by 에 있다.",
   "covered.next":

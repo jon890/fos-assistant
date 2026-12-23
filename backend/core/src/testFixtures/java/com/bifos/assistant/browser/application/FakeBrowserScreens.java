@@ -348,6 +348,13 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     @Override
+    public Reply<Void> answer(Target target, String tabId, String message, boolean accept, Rules rules) {
+        calls.add("screen.dialog:" + tabId + ":" + accept);
+        return unreachable ? new Unreachable<>() : new Done<>(null);
+    }
+
+
+    @Override
     public Reply<Void> stop(Target target, String actId) {
         calls.add("screen.stop");
         stops.add(actId);

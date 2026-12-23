@@ -174,6 +174,18 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
+    public Reply<Void> answer(Target target, String tabId, String message, boolean accept, Rules rules) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("tabId", tabId);
+        body.put("message", message);
+        body.put("accept", accept);
+        judged(body, rules);
+        return reply(ServiceOperation.SCREEN_DIALOG, client.call(
+            ServiceOperation.SCREEN_DIALOG, target.containerId(), target.cdp(), DEADLINE, false, TOOL, json(body)), rules.ownedSites(), result -> Optional.empty());
+    }
+
+
+    @Override
     public Reply<Void> stop(Target target, String actId) {
         byte[] body = json(Map.of("actId", actId));
         return reply(ServiceOperation.SCREEN_STOP, client.call(
@@ -214,7 +226,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             }
             case ServiceReply.Ok ok -> {
                 boolean empty = operation == ServiceOperation.SCREEN_TRIM || operation == ServiceOperation.SCREEN_RECOVER
-                    || operation == ServiceOperation.SCREEN_STOP;
+                    || operation == ServiceOperation.SCREEN_STOP || operation == ServiceOperation.SCREEN_DIALOG;
                 Optional<T> value = empty ? Optional.empty() : read.apply(ok.result());
                 if (!empty && value.isEmpty()) {
                     log.warn("browser service reply has an unexpected shape op={}", operation.operationName());
