@@ -43,6 +43,9 @@ async function readWork(page: LoginPage, url: string) {
   return (await here.read()).result();
 }
 
+// 한 문서를 읽다 이만큼 거듭 실패하면 옮겨 가는 중이 아니라 읽지 못하는 화면이거나 닫힌 탭으로 본다.
+const MAX_SAME_DOCUMENT_FAILURES = 5;
+
 async function navigate(page: LoginPage, url: string, resume = false) {
   const { session, signal } = page;
   const previous = (await session.send("Page.getFrameTree")).frameTree.frame
@@ -66,10 +69,16 @@ async function navigate(page: LoginPage, url: string, resume = false) {
     } else {
       check(result.loaderId && result.loaderId !== previous);
     }
+    let reading = "";
+    let failures = 0;
     for (;;) {
       signal.throwIfAborted();
       try {
         const { frame } = (await session.send("Page.getFrameTree")).frameTree;
+        if (frame.loaderId !== reading) {
+          reading = frame.loaderId;
+          failures = 0;
+        }
         if (frame.loaderId !== previous) {
           check(
             resume || !result.loaderId || frame.loaderId === result.loaderId,
@@ -90,10 +99,11 @@ async function navigate(page: LoginPage, url: string, resume = false) {
         }
       } catch (error) {
         // 작업 화면은 열리자마자 또 옮겨 갈 수 있어, 읽는 사이 문서가 바뀌면 도착한 문서를 다시 읽는다.
-        // 다른 사이트로 옮겨 갔으면 거절하고, 끝없이 옮겨 가면 요청의 시간 상한에서 멈춘다.
+        // 다른 사이트로 옮겨 갔거나 같은 문서에서 거듭 실패하면 거절하고, 끝없이 옮겨 가면 요청의 시간 상한에서 멈춘다.
         signal.throwIfAborted();
         if (
           !resume ||
+          ++failures >= MAX_SAME_DOCUMENT_FAILURES ||
           (error instanceof ScreenFailure && error.code !== "page_changed")
         )
           throw error;

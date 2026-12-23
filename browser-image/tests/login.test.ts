@@ -308,6 +308,7 @@ test("로그인 뒤 같은 사이트의 작업 주소로만 돌아가고 다른 
   const tab = { id: "A", url: login };
   let frame = { id: "F1", url: login, loaderId: "L1" };
   const visited: string[] = [];
+  let unreadable = false;
   const session = {
     send: async (method, args) => {
       switch (method) {
@@ -320,6 +321,7 @@ test("로그인 뒤 같은 사이트의 작업 주소로만 돌아가고 다른 
         case "Page.createIsolatedWorld":
           return { executionContextId: 1 };
         case "Runtime.callFunctionOn":
+          if (unreadable) throw new Error("닫힌 탭");
           return {
             result: {
               value: args.arguments.length
@@ -367,6 +369,11 @@ test("로그인 뒤 같은 사이트의 작업 주소로만 돌아가고 다른 
   assert.deepEqual(visited, []);
   await resume(work);
   assert.deepEqual(visited, [work]);
+
+  // 닫힌 탭처럼 같은 문서를 끝내 읽지 못하면 요청의 시간 상한까지 창을 잡지 않고 거절한다
+  frame = { ...frame, url: login, loaderId: "L1" };
+  unreadable = true;
+  await assert.rejects(resume(work), { message: "page_changed" });
 });
 
 test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하고 일반 창의 자식은 건드리지 않는다", async (t) => {
