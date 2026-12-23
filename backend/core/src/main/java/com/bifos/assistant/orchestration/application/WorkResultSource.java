@@ -21,7 +21,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -237,17 +236,23 @@ public class WorkResultSource implements AutoTurnResultSource {
             }
         }
         return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
-            rows.stream().anyMatch(row -> judge(row, origins::fromUnattendedWork)),
-            rows.stream().anyMatch(row -> judge(row, origins::viewOnly)));
+            rows.stream().anyMatch(row -> fromUnattendedWork(row)),
+            rows.stream().anyMatch(row -> viewOnly(row)));
     }
 
 
     /** 결과를 만든 실행의 값이다. 시작하지 못해 실행이 없는 줄은 맡긴 쪽의 값이다. 다시 하려다 시작하지 못한 줄은 옛 실행이 남아 있어 고친 쪽도 본다. */
-    private static boolean judge(DelegatedSubtask row, Predicate<Long> byExecution) {
+    private boolean fromUnattendedWork(DelegatedSubtask row) {
         if (row.unattendedEdit() || row.currentExecutionId() == null) {
-            return row.startedFromUnattendedWork(byExecution);
+            return row.startedFromUnattendedWork(origins::fromUnattendedWork);
         }
-        return byExecution.test(row.currentExecutionId());
+        return origins.fromUnattendedWork(row.currentExecutionId());
+    }
+
+
+    /** 결과를 만든 실행이 바깥 서비스를 보기만 했는가. 고친 실행의 값은 {@code viewOnlyEdit} 로 따로 본다. */
+    private boolean viewOnly(DelegatedSubtask row) {
+        return row.viewOnlyEdit() || row.currentExecutionId() == null ? row.viewOnly(origins::viewOnly) : origins.viewOnly(row.currentExecutionId());
     }
 
 

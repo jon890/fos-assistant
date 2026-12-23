@@ -150,6 +150,14 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "unattended_edit", nullable = false, updatable = false)
     private boolean unattendedEdit;
 
+    /**
+     * 바깥 서비스를 보기만 하는 실행이 이 줄을 더하거나 다시 하게 했거나, 이 줄의 질문에 대신 답했다. {@link #unattendedEdit} 는 사용자가 단추로 연 살펴보기에서 이어 간 답도 참이라 나눠
+     * 적는다. 한 번 참이면 되돌리지 않는다. {@code DelegatedSubtaskRepository.markViewOnlyEdit} 만 바꾼다.
+     */
+    @ColumnDefault("false")
+    @Column(name = "view_only_edit", nullable = false, updatable = false)
+    private boolean viewOnlyEdit;
+
     /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
     @ColumnDefault("false")
     @Column(name = "continue_dependents", nullable = false, updatable = false)
@@ -292,12 +300,24 @@ public class DelegatedSubtask extends CreatedAtEntity {
      * 이 일이 사람이 시작하지 않은 일에서 나왔는가. 맡긴 실행이 있으면 그 실행의 값이고, 사람이 보낸 스킬 메시지로 맡긴 일은 거짓이다. 질문을 계기로 올라온 일은 처음
      * 맡긴 실행의 값이다. 그 실행은 {@code create_key} 에만 남아 있다. 사람이 시작하지 않은 실행이 이 줄을 더하거나 다시 하게 하거나 질문에 대신 답했으면 처음 맡긴 쪽과 상관없이 참이다.
      *
-     * @param byExecution 실행 번호로 그 실행의 값을 내는 함수. 습관 문서의 출처나 바깥 서비스를 보기만 하는지를 묻는다. 번호를 모르면 null 을 넘긴다
+     * @param byExecution 실행 번호로 그 실행의 값을 내는 함수. 번호를 모르면 null 을 넘기고, 그때는 참을 내야 한다
      */
     public boolean startedFromUnattendedWork(Predicate<Long> byExecution) {
-        if (unattendedEdit) {
-            return true;
-        }
+        return unattendedEdit || startedFrom(byExecution);
+    }
+
+
+    /**
+     * 이 줄의 실행이 바깥 서비스를 보기만 하는가. 처음 맡긴 실행이나 이 줄을 고친 실행이 보기만 하면 참이다.
+     *
+     * @param byExecution 실행 번호로 그 실행이 보기만 하는지를 내는 함수. 번호를 모르면 null 을 넘긴다
+     */
+    public boolean viewOnly(Predicate<Long> byExecution) {
+        return viewOnlyEdit || startedFrom(byExecution);
+    }
+
+
+    private boolean startedFrom(Predicate<Long> byExecution) {
         if (originExecutionId != null) {
             return byExecution.test(originExecutionId);
         }

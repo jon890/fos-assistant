@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.tree.application;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
@@ -34,6 +35,12 @@ public class UnattendedOrigins {
      */
     public boolean viewOnly(Long executionId) {
         return executionId != null && executions.findById(executionId).map(this::judgeViewOnly).orElse(false);
+    }
+
+
+    /** 그 실행이 하위 실행에 물려줄 출처다. */
+    public RunOrigin of(Long executionId) {
+        return new RunOrigin(fromUnattendedWork(executionId), viewOnly(executionId));
     }
 
 

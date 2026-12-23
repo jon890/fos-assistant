@@ -148,7 +148,7 @@ public class SubtaskRunner {
                 }
                 : next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             RunOrigin known = new RunOrigin(
-                subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.startedFromUnattendedWork(origins::viewOnly));
+                subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly));
             handedOff = true;
             if (unparented) {
                 delegations.runs().runUnparented(
