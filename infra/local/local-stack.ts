@@ -1146,9 +1146,11 @@ export async function ensureMcpReady(
   const profileOf = (file: string) => file.split("/").at(-3) ?? file;
   for (;;) {
     const states = [...since].map(([file, offset]) => {
-      const added = existsSync(file)
-        ? readFileSync(file).subarray(offset).toString("utf-8")
-        : "";
+      const content = existsSync(file) ? readFileSync(file) : Buffer.alloc(0);
+      // Control Plane 이 만들다 만 profile 을 지우고 다시 만들면 로그도 새로 시작해 앞서 잰 길이보다 짧다. 그때는 처음부터 읽는다.
+      const added = content
+        .subarray(content.length < offset ? 0 : offset)
+        .toString("utf-8");
       return { file, state: fosMcpState(added) };
     });
     const down = states.filter((s) => s.state === "down").map((s) => s.file);

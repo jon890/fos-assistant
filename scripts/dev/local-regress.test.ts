@@ -1120,6 +1120,18 @@ test("up 끝의 MCP 확인은 쉬는 profile 이 있으면 Hermes 를 한 번만
     /ua-1 의 Control Plane MCP 연결 기록이 5분 안에 보이지 않았다/,
   );
 
+  // up 도중 profile 을 지우고 다시 만들어 로그가 앞서 잰 길이보다 짧아졌으면 새 로그를 처음부터 읽는다
+  file = profile();
+  appendFileSync(file, "x".repeat(registered.length * 3));
+  offsets = offsetsOf(file);
+  writeFileSync(file, registered);
+  await ensureMcpReady(offsets, true, {
+    ...fast,
+    currentOffsets: () => offsetsOf(file),
+    restart: () =>
+      assert.fail("새 로그에 붙은 기록이 있으면 다시 띄우지 않는다"),
+  });
+
   // Control Plane 만 다시 만든 up 은 쉬는 기록이 없으면 붙은 것으로 보고 바로 끝난다
   file = profile();
   await ensureMcpReady(offsetsOf(file), false, {
