@@ -157,6 +157,17 @@ test(
         assert.equal(card.elements[0].value_withheld, true, html);
       }
 
+      // 주소의 퍼센트 글자를 풀 수 없는 그림이 있어도 화면을 읽는다
+      for (const src of ["/%C0%CC.jpg", "/sale-50%.png"]) {
+        await page.setContent(
+          `<p>본문</p><label>검색<input value="검색어"></label><a href="/x"><img src="${src}" style="display:block;width:80px;height:40px"></a>`,
+        );
+        const pictured = await read();
+        assert.ok(pictured.text.includes("본문"));
+        assert.equal(pictured.elements[0].value, "검색어");
+        assert.equal(pictured.login_context.fields.length, 1);
+      }
+
       // 칸의 상한과 화면 합계의 상한에 걸친 연락처는 앞부분도 남기지 않는다
       const contacts = [
         ["010-6182-9374", "010-6182-9"],

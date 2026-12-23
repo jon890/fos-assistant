@@ -1965,6 +1965,16 @@ const readPage = (
     }
   };
   inspect(document, 0);
+  // SPA 에서 주소가 그대로인 채 로그인 창이 바뀔 수 있다. 값과 같은 실행에서 값 없는 로그인 판단 입력도 얻는다.
+  // 요약을 만들지 못하면 빼고 돌려준다. 서버가 값만 가리고 본문과 요소는 그대로 준다
+  const judged = () => {
+    if (!elements.some((row) => Object.hasOwn(row, "value"))) return {};
+    try {
+      return { login_context: { ...loginScreen(null), fields: loginFields } };
+    } catch {
+      return {};
+    }
+  };
   return {
     payment_screen: paymentScreen,
     authentication_required: authentication,
@@ -1979,10 +1989,7 @@ const readPage = (
     text_truncated: raw.length > MAX_TEXT,
     elements,
     elements_truncated: more,
-    // SPA 에서 주소가 그대로인 채 로그인 창이 바뀔 수 있다. 값과 같은 실행에서 값 없는 로그인 판단 입력도 얻는다.
-    ...(elements.some((row) => Object.hasOwn(row, "value"))
-      ? { login_context: { ...loginScreen(null), fields: loginFields } }
-      : {}),
+    ...judged(),
   };
 };
 
