@@ -128,9 +128,18 @@ export function QualityCheckModel() {
     return (
       <LoadFailure message="확인 모델을 불러오지 못했어요" onRetry={reload} />
     );
+  // 읽은 뒤와 같은 높이를 잡아 둔다. 늦게 끝나도 아래의 확인 목록이 밀리지 않는다.
   if (loaded === null)
     return (
-      <p className="text-sm text-muted-foreground">확인 모델을 불러오는 중…</p>
+      <div className="space-y-1">
+        <Label htmlFor="quality-check-model">확인에 쓰는 모델</Label>
+        <NativeSelect id="quality-check-model" className="max-w-md" disabled>
+          <option>불러오는 중…</option>
+        </NativeSelect>
+        <p aria-hidden="true" className="text-sm">
+          &nbsp;
+        </p>
+      </div>
     );
 
   const { model, options } = loaded;
