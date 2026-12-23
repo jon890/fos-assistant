@@ -24,8 +24,9 @@ const email = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/;
 const phone =
   /(?<!\d)(?:\+82[- .]?(?:\(0\))?[- .]?|0)(?:1[016789]|2|[3-6]\d|70)[- .]?\d{3,4}[- .]?\d{4}(?!\d)|(?<!\d)\+\d{1,3}[- .](?:\(?\d{1,4}\)?[- .]){1,3}\d{3,4}(?!\d)/;
 // 접두사로 알아보는 키는 대소문자를 구분하고 실제 길이로 좁힌다. 넓히면 asia-pacific-store 같은 주소가 걸려 내보내기 전체가 멈춘다.
+// sk- 키는 제공자마다 접두사가 달라, 모르는 접두사도 영문과 숫자가 16자 이상 이어지면 막는다.
 const secretKey =
-  /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:github_pat_|gh[pousr]_)\w{20,}|\bsk[-_](?:(?:live|test|proj|ant|svcacct)[-_][\w-]{12,}|[A-Za-z0-9]{20,})|\bxox[baprs]-[\w-]{12,}|\bAIza[\w-]{30,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\beyJ[\w-]+\.[\w-]+\.[\w-]+/;
+  /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:github_pat_|gh[pousr]_)\w{20,}|\bsk[-_](?:(?:live|test|proj|ant|admin|svcacct)[-_][\w-]{12,}|(?:[A-Za-z0-9]+[-_])*[A-Za-z0-9]{16,})|\bxox[baprs]-[\w-]{12,}|\bAIza[\w-]{30,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\beyJ[\w-]+\.[\w-]+\.[\w-]+/;
 const secretAssignment =
   /\bBearer\s+[\w.+/=-]+|\b(?:[\w-]*(?:token|secret|password|passwd|api[_-]?key))\s*[:=]\s*["'`]?[^\s"'`<>]+/i;
 

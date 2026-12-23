@@ -149,6 +149,9 @@ test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주
     ["토큰 또는 비밀값", `ghp_${"x".repeat(36)}`],
     ["토큰 또는 비밀값", `AKIA${"X".repeat(16)}`],
     ["토큰 또는 비밀값", `sk-proj-${"x".repeat(24)}`],
+    ["토큰 또는 비밀값", `sk-${"x".repeat(24)}`],
+    ["토큰 또는 비밀값", `sk-or-v1-${"0a".repeat(16)}`],
+    ["토큰 또는 비밀값", `sk-unknown-${"x".repeat(24)}`],
     ["비공개 운영 정보", "fixture-only-operator"],
   ]) {
     const api = adminHistory({
