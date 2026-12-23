@@ -464,6 +464,21 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("새로 고침이 로그인 화면을 다른 주소로 옮기면 도착한 주소에 돌아가지 못했다고 적는다")
+    void remembersWhereRefreshLanded() {
+        String firstStep = "https://nid.naver.com/nidlogin.login?step=1";
+        worked("https://shopping.example.com/item/1");
+        LoginTab loginTab = open();
+        onNavigate = url -> page(firstStep, "username", "password");
+
+        assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
+
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", firstStep)).isTrue();
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("앞 브라우저 이미지가 기록에 없는 작업 주소를 거절하면 로그인 화면을 새로 고치고 돌아가지 못했다고 적는다")
     void refreshesLoginPageWhenOlderServiceRefuses() {
         historyOnly = true;

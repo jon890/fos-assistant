@@ -17,7 +17,7 @@ public class BrowserWorkPages {
     private static final int MAX_TABS = 500;
 
     private final Map<String, String> pages = tabMap();
-    /** 로그인을 마쳤지만 작업 주소로 돌아가지 못한 탭과, 그때 탭에 남은 로그인 화면의 주소다. {@code pages} 를 잡고만 고친다. */
+    /** 로그인을 마쳤지만 작업 주소로 돌아가지 못한 탭과, 그때 탭에 남은 화면의 주소다. {@code pages} 를 잡고만 고친다. */
     private final Map<String, String> notReturned = tabMap();
 
 
@@ -33,7 +33,7 @@ public class BrowserWorkPages {
     }
 
 
-    /** 로그인을 마쳤지만 그 탭이 작업 주소로 돌아가지 못하고 로그인 화면({@code url})에 남았다. 비서가 그 탭에서 화면을 다시 열면 지운다. */
+    /** 로그인을 마쳤지만 그 탭이 작업 주소로 돌아가지 못하고 다른 화면({@code url})에 남았다. 보통 로그인 화면이다. 비서가 그 탭에서 화면을 다시 열면 지운다. */
     public void notReturned(Long userId, String tab, String url) {
         if (userId == null || tab == null || url == null) {
             return;
@@ -44,7 +44,7 @@ public class BrowserWorkPages {
     }
 
 
-    /** 그 탭의 지금 화면({@code url})이 로그인을 마친 뒤 작업 주소로 돌아가지 못하고 남은 로그인 화면인가. 다른 화면으로 옮겨 갔으면 거짓이다. */
+    /** 그 탭의 지금 화면({@code url})이 로그인을 마친 뒤 작업 주소로 돌아가지 못하고 남은 화면인가. 다른 화면으로 옮겨 갔으면 거짓이다. */
     public boolean leftOnLogin(Long userId, String tab, String url) {
         if (userId == null || tab == null || url == null) {
             return false;
