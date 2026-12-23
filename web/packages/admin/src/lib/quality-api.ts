@@ -264,3 +264,25 @@ export function startScenarioRun(scenario: string): Promise<Response> {
     body: JSON.stringify({ scenario }),
   });
 }
+
+/** 배포 뒤 확인이 돌 범주와 단계다. `unreadable` 이면 저장된 값이 깨져 확인이 실패한다. */
+export type CheckModel = components["schemas"]["CheckModelView"];
+
+export function fetchCheckModel(): Promise<Response> {
+  return fetch("/api/admin/quality/check-model", { cache: "no-store" });
+}
+
+export function chooseCheckModel(
+  category: string,
+  tier: string,
+): Promise<Response> {
+  return fetch("/api/admin/quality/check-model", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ category, tier }),
+  });
+}
+
+export function clearCheckModel(): Promise<Response> {
+  return fetch("/api/admin/quality/check-model", { method: "DELETE" });
+}
