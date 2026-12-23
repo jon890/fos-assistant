@@ -159,6 +159,24 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("http 주소로 다시 연 화면이 같은 로그인 화면이어도 로그인을 마쳤다고 알리지 않고, 작업 주소는 https 주소로 남는다")
+    void clearsLeftOnLoginWhenReopenedOverHttp() {
+        String login = "https://shop.example.com/login";
+        String http = "http://shop.example.com/my";
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.com", "로그인", "", false, List.of(), false, "S1");
+        workPages.visit(7L, "A1", "https://shop.example.com/orders");
+        workPages.notReturned(7L, "A1", login);
+
+        when(tabs.open(eq(7L), any(), eq(http), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new CdpTarget("A1", "", login), PageDialogs.NONE)));
+        tools.open(caller, http);
+        screenOn(new ScreenRead("A1", read, null, login, "1"));
+
+        assertThat(text(tools.read(caller, "A1"))).doesNotContain("login_notice");
+        assertThat(workPages.last(7L, "A1")).contains("https://shop.example.com/orders");
+    }
+
+
+    @Test
     @DisplayName("브라우저를 켤 자리가 없으면 재시도를 먼저 안내하고 상한을 다 쓰면 대화에 알린다")
     void reportsCapacity() {
         when(execution.conversationId()).thenReturn(12L);
