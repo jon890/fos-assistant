@@ -6,11 +6,14 @@ import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.usage.execution.application.LiveRunEvents;
-import com.bifos.assistant.usage.execution.application.TurnSlot;
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageContents;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
+import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.hermes.infra.HermesModelClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
@@ -43,6 +46,10 @@ import org.springframework.core.annotation.MergedAnnotations.SearchStrategy;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.when;
 
 /**
  * 컨텍스트를 함께 쓰는 검사 사이에 남는 것을 정리하고, 검사가 정한 설정을 적용한다.
@@ -84,9 +91,24 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
     public void beforeEach(ExtensionContext context) {
         ApplicationContext applicationContext = SpringExtension.getApplicationContext(context);
         reset(applicationContext);
+        nameProfileDefault(applicationContext);
         List<String> overrides = overridesOf(context.getRequiredTestClass());
         apply(applicationContext, overrides);
         ServerSecretsTestSupport.seed(applicationContext, overrides);
+    }
+
+
+    /**
+     * profile 의 실제 기본 모델을 준다. 단계표를 비운 검사는 이 모델을 적어 보낸다. 기본 모델이 없으면 실행이 제출 전에 거절되므로
+     * 그 동작을 보는 검사만 {@code readCatalog} 를 다시 정한다.
+     */
+    private static void nameProfileDefault(ApplicationContext context) {
+        context.getBeanProvider(HermesModelClient.class).ifAvailable(client -> {
+            HermesModelCatalog catalog = new HermesModelCatalog("example-provider", "example-model",
+                List.of(new HermesModelCatalog.Provider("example-provider", "example-provider", List.of("example-model"), Map.of())));
+            when(client.readCatalog(any(), any())).thenReturn(catalog);
+            when(client.readCatalog(any(), any(), anyBoolean())).thenReturn(catalog);
+        });
     }
 
 
@@ -225,6 +247,12 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         attempt(failures, () -> context.getBeanProvider(ModelProviderDeclarations.class).ifAvailable(declarations -> {
             ReflectionTestUtils.setField(declarations, "known", null);
             ReflectionTestUtils.setField(declarations, "askedAt", null);
+        }));
+        // profile 의 모델 목록은 10분 동안 남는다. 앞 검사가 정한 기본 모델이 다음 검사에 남지 않게 비운다.
+        attempt(failures, () -> context.getBeanProvider(ModelOptionsService.class).ifAvailable(options -> {
+            for (String field : List.of("cache", "refreshes")) {
+                ((Map<?, ?>)ReflectionTestUtils.getField(options, field)).clear();
+            }
         }));
         attempt(failures, () -> context.getBean(CapturingTaskScheduler.class).reset());
         attempt(failures, () -> context.getBean(WakeRetryThreads.class).reset());

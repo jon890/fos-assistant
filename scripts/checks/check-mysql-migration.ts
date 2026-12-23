@@ -15,6 +15,11 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  type GradleInvocation,
+  gradleInvocation,
+  JavaNotFoundError,
+} from "../lib/gradle-java.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const IMAGE = "mysql:8.4";
@@ -67,6 +72,15 @@ function sleep(seconds: number): void {
 }
 
 function main(args: string[]): number {
+  // 저장소의 Java 가 없으면 컨테이너를 띄우기 전에 멈춘다.
+  let call: GradleInvocation;
+  try {
+    call = gradleInvocation(ROOT, ["mysqlMigrationTest", ...args]);
+  } catch (error) {
+    if (!(error instanceof JavaNotFoundError)) throw error;
+    console.error(error.message);
+    return 1;
+  }
   // 표식은 비정상 종료로 정리하지 못해 남은 컨테이너를 머지 뒤 정리(orch cleanup sweep)가 찾는 데 쓴다.
   must(
     "docker",
@@ -125,11 +139,11 @@ function main(args: string[]): number {
     return 1;
   }
 
-  const gradle = spawnSync("./gradlew", ["mysqlMigrationTest", ...args], {
+  const gradle = spawnSync(call.command, call.args, {
     cwd: join(ROOT, "backend"),
     stdio: "inherit",
     env: {
-      ...process.env,
+      ...call.env,
       MIGRATION_MYSQL_URL: `jdbc:mysql://127.0.0.1:${hostPort}/`,
       MIGRATION_MYSQL_USERNAME: "root",
       MIGRATION_MYSQL_PASSWORD: ROOT_PASSWORD,

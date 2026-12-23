@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.nextturn.application;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.chat.turn.application.TurnSteers;
+import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -27,11 +28,11 @@ public class SteerService {
      *
      * @param requested 화면이 입력창에 쓴 글이라고 표시했다. 카드 답과 다른 출처는 표시하지 않는다
      */
-    public Optional<Long> judgeRoot(Conversation conversation, String text, boolean requested) {
+    public Optional<JudgmentTarget> judgeRoot(Conversation conversation, String text, boolean requested) {
         if (!midTurn.enabledFor(conversation.userId()) || !requested || SkillCommand.parse(text).isPresent()) {
             return Optional.empty();
         }
-        return steers.acceptingRoot(conversation.id());
+        return steers.judgmentTarget(conversation.id());
     }
 
 

@@ -14,7 +14,6 @@ import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -45,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ConnectorOAuthTokens {
     private final ConnectorConnectionRepository connections;
-    private final HermesConnectorClient connectors;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorOAuthClient oauth;
     private final ConnectorOAuthApps apps;
     private final ConnectorOAuthAlerts alerts;
@@ -196,7 +195,7 @@ public class ConnectorOAuthTokens {
         final Token token;
         Integer generation = generations.get(connection.id());
         try {
-            manifest = ConnectorManifests.find(connectors, connection.connectorId()).orElse(null);
+            manifest = connectorManifests.find(connection.connectorId()).orElse(null);
             app = manifest == null ? null : apps.app(manifest).orElse(null);
             if (app == null) {
                 // 카탈로그에서 빠졌거나 관리자가 앱 값을 비웠다. 사용자 연결의 탓이 아니라 상태를 두고 이 호출만 실패시킨다.

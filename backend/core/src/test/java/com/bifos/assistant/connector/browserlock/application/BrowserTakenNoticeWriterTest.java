@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
@@ -18,7 +19,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /** 가져간 일의 사람이 쓰는 중 카드를 적지 않는 때를 본다. 규칙은 {@code docs/features/browser/browser-lock/design.md} 의 「가져오기와 멈춤」 이다. */
@@ -28,8 +28,8 @@ class BrowserTakenNoticeWriterTest {
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final ProactiveCheckGuard checkGuard = mock(ProactiveCheckGuard.class);
     private final BrowserTakenNoticeWriter writer = new BrowserTakenNoticeWriter(handoffs, checkGuard,
-        new HandoffOpenings(actions, mock(NotificationService.class), mock(ConversationNotices.class), mock(BrowserHumanHold.class),
-            mock(ApplicationEventPublisher.class)),
+        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), mock(ConversationNotices.class),
+            mock(BrowserHumanHold.class)),
         mock(PlatformTransactionManager.class), Clock.systemUTC());
 
 

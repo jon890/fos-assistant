@@ -172,7 +172,7 @@ class RoomNoticesTest {
 
 
     @Test
-    @DisplayName("연결 알림은 기본 대화에 알림 줄과 연결 화면 갈 곳을 남기고, 승인 요청과 아침 브리핑, 대화로 가는 예약 실패는 줄을 남기지 않는다")
+    @DisplayName("연결 알림은 기본 대화에 알림 줄과 연결 화면 갈 곳을 남기고, 승인 요청과 아침 브리핑, 대화로 가는 예약 실패, 배포 뒤 확인 실패는 줄을 남기지 않는다")
     void notificationLinesFollowKindTable() throws Exception {
         Conversation room = rooms.findOrCreate(dad);
         notify(NotificationKind.CONNECTOR_RECONNECT_REQUIRED, "Gmail 다시 연결이 필요해요", "연결 화면에서 다시 연결해 주세요",
@@ -182,6 +182,8 @@ class RoomNoticesTest {
             new NotificationTarget(NotificationTargetType.CONVERSATION, room.publicId()));
         notify(NotificationKind.TASK_FAILED, "「뉴스」 실행이 실패했어요", "실행 중에 문제가 생겼어요",
             new NotificationTarget(NotificationTargetType.CONVERSATION, room.publicId()));
+        notify(NotificationKind.QUALITY_CHECK_FAILED, "배포 뒤 확인이 실패했어요", "대화",
+            new NotificationTarget(NotificationTargetType.ADMIN_QUALITY, null));
         UUID task = UUID.randomUUID();
         notify(NotificationKind.TASK_FAILED, "「정리」 실행이 실패했어요", "실행 중에 문제가 생겼어요", new NotificationTarget(NotificationTargetType.TASK, task));
 

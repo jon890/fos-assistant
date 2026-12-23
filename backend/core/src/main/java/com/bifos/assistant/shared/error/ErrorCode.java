@@ -131,6 +131,12 @@ public enum ErrorCode {
      */
     PROVIDER_BLOCKED(HttpStatus.BAD_GATEWAY),
     /**
+     * 고른 모델의 사용 한도가 차서 그 실행이 실패했다. 다른 모델로 넘기지 않는다.
+     *
+     * <p>실행 줄에 남는 이름이기도 하다.
+     */
+    MODEL_QUOTA_EXHAUSTED(HttpStatus.BAD_GATEWAY),
+    /**
      * 실행이 성공으로 끝났는데 답 글이 비었고, 한 번 다시 물어도 비었다(answer-quality 스펙 REQ21). 화면은 질문 아래 「다시 시도」 를 보인다.
      *
      * <p>실행 줄에 남는 이름이기도 하다.
@@ -286,6 +292,13 @@ public enum ErrorCode {
      * <p>실행 줄에 남는 이름이기도 하다.
      */
     MODEL_HIDDEN(HttpStatus.CONFLICT),
+    /**
+     * 공용 단계표가 비었거나 옛 칸에 provider 가 없는데 profile 에도 실제 기본 모델이 없어, 보낼 모델을 정하지 못했다. 사용자가 고를 다른 모델이
+     * 없고 관리자가 모델 단계를 채워야 풀린다.
+     *
+     * <p>실행 줄에 남는 이름이기도 하다.
+     */
+    MODEL_NOT_CONFIGURED(HttpStatus.CONFLICT),
     /**
      * 대화가 고른 개인 구독 범주를 토큰이 없어 쓸 수 없다. Hermes 를 부르지 않고 실행을 실패로 남긴다(Claude 구독 스펙 REQ17).
      *

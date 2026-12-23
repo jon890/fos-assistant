@@ -315,7 +315,7 @@ public class ExecutionRecorder {
      * <p>사용자 실행 한도는 백그라운드 실행으로 본다. 사용자 실행 한도에 닿으면 {@code USER_BUSY} 를 던지고 줄을 만들지 않는다. 트랜잭션 밖에서 부른다.
      *
      * @param requested Hermes 에 보낸 provider, 모델, effort
-     * @param modelTier 사용자 기본 칸이나 그룹 기본 칸으로 정했으면 그 칸이고, 모델을 싣지 않았으면 null
+     * @param modelTier 사용자 기본 칸이나 그룹 기본 칸으로 정했으면 실제로 돈 칸이고, 칸이 모두 비어 profile 의 기본 모델로 돌면 null
      */
     public AgentExecution startDetached(CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier) {
         return start(

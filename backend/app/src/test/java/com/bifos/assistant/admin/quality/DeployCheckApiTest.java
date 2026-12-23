@@ -3,6 +3,9 @@ package com.bifos.assistant.admin.quality;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.testsupport.AdminHttpResponseContract;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
@@ -21,6 +24,8 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -33,6 +38,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -60,6 +66,8 @@ class DeployCheckApiTest {
 
     private static final String CHECKS = "/api/v1/admin/quality/checks";
 
+    private static final String CHECK_MODEL = "/api/v1/admin/quality/check-model";
+
     @LocalServerPort
     int port;
 
@@ -83,6 +91,12 @@ class DeployCheckApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ModelSettingStore modelSettings;
+
+    @Autowired
+    GroupSettingStore groupSettings;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -176,6 +190,89 @@ class DeployCheckApiTest {
         assertThat(notifications.findAll()).singleElement()
             .satisfies(sent -> assertThat(sent.body()).contains("도구 찾기 확인은 평가 비서의 Control Plane 연결이 없었어요")
                 .doesNotContain("통과하지 못했어요"));
+    }
+
+
+    @Test
+    @DisplayName("정한 모델과 실제로 돈 모델이 응답에 남고, 한도로 확인하지 못한 기능은 알림에서 규칙 미달과 나눠 적는다")
+    void pinnedModelAndQuotaAreShown() throws Exception {
+        AppUser evaluation = evaluationUser();
+        OpenedDeployCheck opened = runWrites.open(evaluation.id(), QualityRunTrigger.PIPELINE, admin.id());
+        EvalResult.PinnedModel pinned = new EvalResult.PinnedModel("personal-provider", "m1", "low");
+        EvalResult.ServedModel served = new EvalResult.ServedModel("personal-provider", "m1", "low");
+        runWrites.record(opened.runId(), new FeatureResult(
+            QualityFeature.SEARCH, FeatureStatus.FAILED, "MODEL_QUOTA_EXHAUSTED", 10, null, List.of(), pinned, List.of(served)), 1);
+        runWrites.record(opened.runId(),
+            new FeatureResult(QualityFeature.MEMORY_READ, FeatureStatus.FAILED, "FACT_MISSING", 10, null, List.of(), pinned, List.of(served)), 1);
+
+        runWrites.finish(opened.runId());
+
+        JsonNode read = json.readTree(api("GET", CHECKS + "/" + opened.started().check().publicId(), admin).body());
+        assertThat(read.path("model").path("model").asString()).isEqualTo("m1");
+        assertThat(read.path("results").get(0).path("reasonCode").asString()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
+        assertThat(read.path("results").get(0).path("servedModels").get(0).path("provider").asString()).isEqualTo("personal-provider");
+        assertThat(notifications.findAll()).singleElement()
+            .satisfies(sent -> assertThat(sent.body()).contains("기억 읽기 확인이 통과하지 못했어요")
+                .contains("검색과 출처 기능은 모델의 한도나 토큰, 연결 문제로 확인하지 못했어요"));
+    }
+
+
+    @Test
+    @DisplayName("관리자는 확인이 돌 범주와 단계를 정하고 읽고 비운다. 켜지 않은 범주는 400, MEMBER 는 403 이다")
+    void choosesCheckModel() throws Exception {
+        List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
+        tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, "m1", "low"));
+        ModelSetting before = modelSettings.read(1L);
+        modelSettings.update(1L, current -> current.withPersonal("check-model-test", new ModelSetting.PersonalCategory(true, tiers)));
+        try {
+            assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("category").isNull()).isTrue();
+
+            HttpResponse<String> chosen = send("PUT", CHECK_MODEL, admin, "{\"category\":\"check-model-test\",\"tier\":\"MEDIUM\"}");
+            assertThat(chosen.statusCode()).isEqualTo(200);
+            JsonNode read = json.readTree(api("GET", CHECK_MODEL, admin).body());
+            assertThat(read.path("category").asString()).isEqualTo("check-model-test");
+            assertThat(read.path("tier").asString()).isEqualTo("MEDIUM");
+
+            assertThat(send("PUT", CHECK_MODEL, admin, "{\"category\":\"unknown\",\"tier\":\"MEDIUM\"}").statusCode()).isEqualTo(400);
+            assertThat(send("PUT", CHECK_MODEL, member, "{\"category\":\"check-model-test\",\"tier\":\"MEDIUM\"}").statusCode()).isEqualTo(403);
+            assertThat(api("DELETE", CHECK_MODEL, member).statusCode()).isEqualTo(403);
+            assertThat(api("GET", CHECK_MODEL, member).statusCode()).isEqualTo(403);
+            assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("tier").asString()).isEqualTo("MEDIUM");
+
+            assertThat(api("DELETE", CHECK_MODEL, admin).statusCode()).isEqualTo(204);
+            assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("tier").isNull()).isTrue();
+        } finally {
+            modelSettings.update(1L, current -> before);
+            jdbc.update("DELETE FROM group_setting WHERE group_id = 1 AND setting_key = 'DEPLOY_CHECK_MODEL'");
+        }
+    }
+
+
+    @Test
+    @DisplayName("저장된 확인 모델이 깨졌으면 조회가 500 대신 그 사실을 알리고, 비우거나 다시 정하면 고쳐진다")
+    void brokenCheckModelIsVisibleAndFixable() throws Exception {
+        List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
+        tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, "m1", "low"));
+        ModelSetting before = modelSettings.read(1L);
+        modelSettings.update(1L, current -> current.withPersonal("check-model-test", new ModelSetting.PersonalCategory(true, tiers)));
+        try {
+            groupSettings.write(1L, GroupSetting.DEPLOY_CHECK_MODEL, "{\"version\":99}");
+            HttpResponse<String> broken = api("GET", CHECK_MODEL, admin);
+            assertThat(broken.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(broken.body()).path("unreadable").asBoolean()).isTrue();
+
+            assertThat(api("DELETE", CHECK_MODEL, admin).statusCode()).isEqualTo(204);
+            assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("unreadable").asBoolean()).isFalse();
+
+            groupSettings.write(1L, GroupSetting.DEPLOY_CHECK_MODEL, "{\"version\":99}");
+            assertThat(send("PUT", CHECK_MODEL, admin, "{\"category\":\"check-model-test\",\"tier\":\"MEDIUM\"}").statusCode()).isEqualTo(200);
+            JsonNode fixed = json.readTree(api("GET", CHECK_MODEL, admin).body());
+            assertThat(fixed.path("unreadable").asBoolean()).isFalse();
+            assertThat(fixed.path("tier").asString()).isEqualTo("MEDIUM");
+        } finally {
+            modelSettings.update(1L, current -> before);
+            jdbc.update("DELETE FROM group_setting WHERE group_id = 1 AND setting_key = 'DEPLOY_CHECK_MODEL'");
+        }
     }
 
 
@@ -320,9 +417,15 @@ class DeployCheckApiTest {
 
 
     private HttpResponse<String> api(String method, String path, AppUser user) throws Exception {
+        return send(method, path, user, null);
+    }
+
+
+    private HttpResponse<String> send(String method, String path, AppUser user, String body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
             .header("Authorization", "Bearer " + token(user))
-            .method(method, HttpRequest.BodyPublishers.noBody())
+            .header("Content-Type", "application/json")
+            .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
             .build();
         return AdminHttpResponseContract.check(client.send(request, HttpResponse.BodyHandlers.ofString()));
     }

@@ -86,6 +86,9 @@ public record HermesRunResult(
      */
     public static final String PROVIDER_AUTH_FAILED_PREFIX = "⚠️ Provider authentication failed:";
 
+    /** 한도가 풀리기 전인 제공자를 준비하다 실패했을 때 Hermes 가 종료 사건의 {@code error} 에 적는 글이다. */
+    public static final String QUOTA_EXHAUSTED = "quota exhausted (429)";
+
 
     /** 오류 글 없이 만든다. 실패 판정이 필요 없는 자리에서 쓴다. */
     public static HermesRunResult of(
@@ -108,5 +111,15 @@ public record HermesRunResult(
     /** 이 provider 의 계정이 전부 막혀 실패했는가. 그 실행은 {@code PROVIDER_BLOCKED} 로 남는다. */
     public boolean providerBlocked() {
         return !succeeded() && error != null && error.startsWith(PROVIDER_AUTH_FAILED_PREFIX);
+    }
+
+
+    /**
+     * 고른 제공자의 사용 한도가 차서 모델을 부르지 못하고 실패했는가. 그 실행은 {@code MODEL_QUOTA_EXHAUSTED} 로 남는다.
+     *
+     * <p>Hermes 가 스스로 적은 {@code quota exhausted (429)} 만 본다. 상류 제공자가 보낸 글로는 판정하지 않는다.
+     */
+    public boolean quotaExhausted() {
+        return !succeeded() && error != null && error.contains(QUOTA_EXHAUSTED);
     }
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { TossinvestError } from "./errors.ts";
+import { TossinvestError, type UpstreamError } from "./errors.ts";
+import { isObject, type JsonObject } from "./values.ts";
 import { apiErrorCode, type Exchange } from "./transport.ts";
 import { SYMBOL } from "./constants.ts";
 import { operationFor } from "./api-contract.ts";
@@ -336,19 +337,29 @@ const REJECTIONS: Record<string, Record<number, string[]>> = {
     422: ["cancel-restricted", "order-hours-closed"],
   },
 };
-export function financialResult(operationId: string, response: Exchange): any {
-  const data = response.data;
+/** 공식 ErrorResponse.error 모양이 아니면 undefined 다. */
+function officialError(data: unknown): UpstreamError | undefined {
+  if (!isObject(data) || !isObject(data.error)) return undefined;
+  const { requestId, message, code, data: detail } = data.error;
+  if (
+    typeof requestId !== "string" ||
+    typeof message !== "string" ||
+    typeof code !== "string" ||
+    !(detail === undefined || detail === null || isObject(detail))
+  )
+    return undefined;
+  return { code, message, data: detail ?? undefined };
+}
+
+export function financialResult(
+  operationId: string,
+  response: Exchange,
+): JsonObject {
+  const data = isObject(response.data) ? response.data : {};
   if (!response.ok) {
-    const error = data?.error;
-    const schemaMatches =
-      typeof error?.requestId === "string" &&
-      typeof error?.message === "string" &&
-      typeof error?.code === "string" &&
-      (error.data === undefined ||
-        error.data === null ||
-        (typeof error.data === "object" && !Array.isArray(error.data)));
+    const error = officialError(data);
     const rejected =
-      schemaMatches &&
+      error !== undefined &&
       (REJECTIONS[operationId]?.[response.status]?.includes(error.code) ||
         (response.status === 409 &&
           ["modifyOrder", "cancelOrder"].includes(operationId) &&
@@ -360,20 +371,14 @@ export function financialResult(operationId: string, response: Exchange): any {
         ? apiErrorCode(response)
         : REJECTED
       : UNKNOWN;
-    const upstream = schemaMatches
-      ? {
-          code: error.code,
-          message: error.message,
-          data: error.data ?? undefined,
-        }
-      : undefined;
-    throw new TossinvestError(code, undefined, upstream);
+    throw new TossinvestError(code, undefined, error);
   }
+  const orderId = isObject(data.result) ? data.result.orderId : undefined;
   if (
     response.status !== 200 ||
-    typeof data?.result?.orderId !== "string" ||
-    !data.result.orderId ||
-    data.result.orderId.length > 256
+    typeof orderId !== "string" ||
+    !orderId ||
+    orderId.length > 256
   )
     throw new TossinvestError(UNKNOWN);
   return data;
