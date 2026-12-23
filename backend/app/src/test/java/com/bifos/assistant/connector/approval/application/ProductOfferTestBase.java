@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.testsupport.LockWaitQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -232,7 +233,7 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         Long observed = 0L;
         while (System.nanoTime() < deadline) {
-            observed = jdbc.queryForObject(sql, Long.class, holdingSession);
+            observed = LockWaitQuery.count(jdbc, sql, holdingSession);
             if (observed != null && observed >= waiters) {
                 break;
             }
