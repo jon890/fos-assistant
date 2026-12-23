@@ -13,7 +13,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.AccountItems;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
-import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
@@ -40,7 +39,8 @@ import org.springframework.stereotype.Service;
  * <p>카드를 읽을 때 지금 화면의 지문에 판단이 없으면 뒤에서 판단을 시작하고 {@code JUDGING} 을 돌려준다. 같은 문서에서 앞서 보인 판단이 있으면 새 판단이 끝날
  * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
  * 판단의 상태({@link JudgeStatus})로만 고른다. 로그인이 끝났는지도 판단만 정하고, 주소나 입력 칸 수로 다시 판정하지 않는다(docs/features/browser/
- * in-chat-login/flow.md 의 「로그인 고리」). 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+ * in-chat-login/flow.md 의 「로그인 고리」). 뒤 따라가기({@link #cardNow})는 판단한 화면에 적용하는지만 본다. 같은 문서가 아니면 답을 버리고, 끝이라는 답은
+ * 판단한 화면에 없던 입력 칸이 새로 생겼으면 받지 않는다. 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
  */
 @Slf4j
 @Service
@@ -90,6 +90,7 @@ public class LoginJudging {
             JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), !after);
             if (start == JudgeSlot.Start.STARTED) {
                 startJudging(entry, digest, print);
+                entry.started = new LoginEntry.StartedJudging(print, entry.presses, tab);
                 found = entry.judges.result(print);
             } else if (start == JudgeSlot.Start.LIMIT) {
                 return failed(entry, formState);
@@ -110,9 +111,10 @@ public class LoginJudging {
 
 
     /**
-     * 로그인을 낸 뒤의 따라가기가 보는 카드다. 지금 읽은 화면을 {@link #now} 로 판단해 그 결과를 바로 적용한다. 뒤에서 돌린 판단은 다음 읽기의 지문이 같을 때만
-     * 쓰여, 판단하는 동안 글이 바뀌는 화면에서는 끝내 적용되지 않는다. 끝이라는 답은 화면을 다시 읽어 같은 주소의 같은 문서이고 아이디와 비밀번호 칸이 없을 때만
-     * 받는다. 아니면 판단 중으로 두고 다음 읽기가 다시 본다.
+     * 로그인을 낸 뒤의 따라가기가 보는 카드다. 판단은 {@link #card} 처럼 뒤에서 돌려 잠금을 쥔 채 모델을 기다리지 않는다. 대신 앞서 시작한 판단의 결과를
+     * 화면 글이 그사이 바뀌었어도 적용한다. 지문이 같은 결과만 쓰면 판단하는 동안 글이 바뀌는 화면에서는 끝내 적용되지 않는다. 어느 답이든 누르기 차례와 탭이 같고
+     * 지금도 같은 주소의 같은 문서일 때만 적용한다. 아니면 버리고 지금 화면을 다시 판단한다. 입력 칸이 있다는 것만으로 끝을 막지 않고, 판단한 화면에 없던 칸이
+     * 새로 생겼을 때만 막는다.
      */
     LoginCardState cardNow(LoginEntry entry, String tab, LoginCardState formState) {
         if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
@@ -125,30 +127,70 @@ public class LoginJudging {
         if (read.isEmpty()) {
             return formState;
         }
-        Optional<JudgeSlot.Result> found = now(entry, read.get());
-        if (found.isEmpty()) {
-            return entry.judges.limited() ? failed(entry, formState) : judgingState(formState);
+        LoginScreenDigest digest = entry.withDialog(read.get());
+        LoginEntry.StartedJudging started = entry.started;
+        if (started != null && started.presses() == entry.presses && started.tab().equals(tab)) {
+            Optional<JudgeSlot.Result> earlier = entry.judges.result(started.print());
+            if (earlier.isPresent()) {
+                entry.started = null;
+                if (sameDocument(earlier.get().digest(), digest)) {
+                    return applyFollowed(entry, digest, tab, earlier.get(), formState);
+                }
+            } else if (entry.judges.running()) {
+                return judgingState(formState);
+            }
         }
-        LoginJudgment judgment = found.get().judgment();
-        if (judgment != null && LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.DONE
-            && !stillWithoutCredentials(entry, tab, found.get().digest())) {
+        String print = printOf(entry, digest);
+        entry.judges.retry(print);
+        Optional<JudgeSlot.Result> found = entry.judges.result(print);
+        if (found.isEmpty()) {
+            JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), false);
+            if (start == JudgeSlot.Start.LIMIT) {
+                return failed(entry, formState);
+            }
+            if (start == JudgeSlot.Start.STARTED) {
+                startJudging(entry, digest, print);
+                entry.started = new LoginEntry.StartedJudging(print, entry.presses, tab);
+                found = entry.judges.result(print);
+            }
+        }
+        if (found.isEmpty()) {
             return judgingState(formState);
         }
-        return apply(entry, tab, found.get(), formState);
+        entry.started = null;
+        return applyFollowed(entry, digest, tab, found.get(), formState);
     }
 
 
-    /** 판단한 화면과 같은 주소의 같은 문서이고 아이디와 비밀번호 칸이 없는가. 화면을 읽지 못하면 거짓이다. */
-    private boolean stillWithoutCredentials(LoginEntry entry, String tab, LoginScreenDigest judged) {
-        Optional<LoginScreenDigest> digest = elements.digest(entry.userId, tab);
-        Optional<LoginForm> form = driver.inspect(entry.userId, tab);
-        return digest.isPresent() && form.isPresent() && digest.get().url().equals(judged.url()) && digest.get().timeOrigin() == judged.timeOrigin()
-            && form.get().url().equals(judged.url()) && form.get().timeOrigin() == judged.timeOrigin() && form.get().count("username") == 0
-            && form.get().count("password") == 0 && digest.get().elements().stream().noneMatch(LoginScreenDigest.Element::password);
+    /**
+     * 뒤 따라가기가 찾은 판단을 적용한다. 부르는 쪽이 같은 문서인지 이미 봤다. 판단 실패는 같은 누르기에서 {@link JudgeSlot#MAX_FAILURES} 번까지 다시
+     * 판단하고, 끝이라는 답은 판단한 화면에 없던 입력 칸이 새로 생겼으면 받지 않는다.
+     */
+    private LoginCardState applyFollowed(LoginEntry entry, LoginScreenDigest now, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        LoginJudgment judgment = result.judgment();
+        if (entry.failurePresses != entry.presses) {
+            entry.failurePresses = entry.presses;
+            entry.followFailures = 0;
+        }
+        if (judgment == null) {
+            if (++entry.followFailures < JudgeSlot.MAX_FAILURES && !entry.judges.limited()) {
+                return judgingState(formState);
+            }
+        } else {
+            entry.followFailures = 0;
+            if (LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.DONE && now.hasNewInput(result.digest())) {
+                return judgingState(formState);
+            }
+        }
+        return apply(entry, tab, result, formState);
     }
 
 
-    /** 판단 결과를 카드에 보인 판단으로 적고 그 카드를 만든다. */
+    private static boolean sameDocument(LoginScreenDigest judged, LoginScreenDigest now) {
+        return judged.url().equals(now.url()) && judged.timeOrigin() == now.timeOrigin();
+    }
+
+
     private LoginCardState apply(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         entry.shown = result;
         entry.shownTab = tab;

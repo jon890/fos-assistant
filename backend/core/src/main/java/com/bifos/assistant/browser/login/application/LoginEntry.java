@@ -163,6 +163,17 @@ final class LoginEntry {
     final JudgeSlot judges = new JudgeSlot();
     /** 마지막으로 판단을 시작한 화면의 지문이다. 다음 판단에서 화면이 바뀌었는지를 로그에 남길 때만 본다. */
     volatile String judgedPrint;
+
+
+    /** 뒤에서 마지막으로 시작한 카드 판단이다. 뒤 따라가기가 화면 글이 바뀐 뒤에도 그 결과를 찾을 때 본다. */
+    record StartedJudging(String print, int presses, String tab) {
+    }
+
+
+    StartedJudging started;
+    /** 뒤 따라가기가 이번 누르기에서 이어서 받은 판단 실패의 수와 그 누르기 차례다. */
+    int followFailures;
+    int failurePresses;
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
     JudgeSlot.Result shown;
     /** {@link #shown} 을 읽은 탭이다. */
