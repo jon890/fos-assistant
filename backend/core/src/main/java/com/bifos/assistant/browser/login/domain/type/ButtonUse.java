@@ -2,7 +2,7 @@ package com.bifos.assistant.browser.login.domain.type;
 
 /**
  * 판단이 화면의 단추마다 고르는 쓰임이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 카드는 쓰임과 상관없이 화면 글을 보이고, 서버는 금지
- * 쓰임을 빼고 이어 가기만 스스로 누르는 데 쓴다. 판단 답의 글은 소문자 이름이다.
+ * 쓰임을 빼고, 스스로 누르는 것은 이어 가기와 인증번호 화면의 하나뿐인 요청 단추(쓰임이 없는 것)뿐이다. 판단 답의 글은 소문자 이름이다.
  */
 public enum ButtonUse {
     /** 인증 요청을 다시 보낸다. */
