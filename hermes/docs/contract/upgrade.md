@@ -54,6 +54,23 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 ### 버전을 올릴 때 달라지는 계약
 
+#### v0.23.6의 연동 기준
+
+기준을 v0.23.6(commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`)으로 올렸다.
+이 버전은 여러 요청이 같은 순간에 provider plugin 을 읽을 때 등록이 지워지던 문제를 고쳤다. 저장소의 우회 코드는 되돌릴 수 있는 동안 남긴다.
+
+| 대상 | 달라진 것과 적용 |
+| --- | --- |
+| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 옛 이름으로도 동작하며 v0.27.0 전에 바꾼다. 계약 선언은 새 위치를 가리키고, 계약 테스트는 연결 파일을 따라간다 |
+| MCP 로거 | `tools.mcp_tool` 이 `tools.mcp.client` 가 됐다. 표준 출력 로그 정책은 두 이름을 모두 조용히 한다 |
+| 실패 글 | provider plugin 이 등록되지 않은 실행은 `Unknown provider` 로 답한다. 아래 실패 글 표가 갖는다 |
+| 내장 도구 | Feishu 도구 여섯 개와 `feishu_doc`, `feishu_drive` toolset 이 core 에서 빠져 plugin 이 됐다 |
+| 기본 plugin | Hermes 가 `hermes-mobile-app-connector` 를 모든 profile 에 스스로 설치한다. 운영과 로컬 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막는다. 계약 테스트가 이 환경 값이 설치를 거절하는지 본다 |
+| 설정과 DB | 설정 버전이 54에서 56으로, session DB schema 가 33에서 34로 오른다. Hermes 는 내려가기를 지원하지 않으므로 올리기 전에 백업한다. 짧은 대화 하나로는 v0.23.5 로 되돌린 뒤에도 이어 가고 지울 수 있었다 |
+
+PyYAML 6.0.3 과 `mcp` 2.3.0 고정은 v0.23.5 와 같다.
+공유 SSE 표본은 사건 이름과 칸을 v0.23.6 소스와 대조했고 내용은 그대로 쓴다.
+
 #### v0.23.5의 연동 기준
 
 운영 버전에 맞춰 기준을 v0.23.5(commit `a428f5344f777ccafe389c79d5b09384abef1437`)로 올렸다.
