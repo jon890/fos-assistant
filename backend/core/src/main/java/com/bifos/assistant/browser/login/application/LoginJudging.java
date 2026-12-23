@@ -220,7 +220,7 @@ public class LoginJudging {
 
     /**
      * 답이 고른, 누를 요소와 그림 요소의 번호다. 누를 때 다시 찾는 유지 선택({@code keep})과 간편 로그인({@code providers}), 값을 넣기 직전에 다시 찾는 제출
-     * 단추는 뺀다. 다시 보내기는 사람이 누를 때 다시 확인한다.
+     * 단추는 뺀다. 다시 보내기는 {@code resend} 로 고른 번호만 뺀다. 같은 단추를 {@code buttons} 나 {@code codeRequests} 로도 골랐으면 비교한다.
      */
     private static List<Integer> chosenTargets(LoginJudgment judgment) {
         List<Integer> targets = new ArrayList<>(judgment.codeRequests());

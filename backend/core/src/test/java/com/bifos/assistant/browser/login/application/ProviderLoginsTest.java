@@ -980,6 +980,39 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("값을 낸 뒤 새 계정 창이 열리면 그 창을 연 뒤의 판단에는 값을 내지 않았다고 알린다")
+    void newAccountWindowIsJudgedAsNotSubmitted() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(judgeInputs.getLast()).contains("\"submitted\":false");
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 사이트 주소의 새 창이 일반 로그인 창이 되면 그 뒤의 판단에는 값을 내지 않았다고 알린다")
+    void newSiteWindowIsJudgedAsNotSubmitted() {
+        onProviderPress = () -> {
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, SITE_LOGIN);
+        };
+        choose(LABEL);
+        onFormSubmit = () -> openPopup(POPUP, page(SITE_NEXT, List.of(), List.of("계속")));
+        onProviderPress = () -> {
+            pages.put(POPUP, page(SITE_LINK, List.of(), List.of()));
+            replaceTarget(POPUP, SITE_LINK);
+        };
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(judgeInputs.getLast()).contains("\"submitted\":false");
+    }
+
+
     /** 계정 팝업에 값을 넣자 그 팝업이 원래 사이트의 계정 연결 화면으로 돌아온 진행이다. */
     private void popupReturnedToSite() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));

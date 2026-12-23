@@ -884,4 +884,37 @@ class LoginCardFollowTest {
         assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
         assertThat(banner).isEqualTo(2);
     }
+
+
+    @Test
+    @DisplayName("지문은 같은데 입력 칸이 새로 생긴 것으로 보이면 저장한 답을 지우고 다시 판단한다")
+    void newInputWithSamePrintIsJudgedAgain() {
+        // 이름의 숫자만 바뀐 칸은 지문이 같지만 새 입력 칸으로 본다
+        UUID key = collapsedWithJudge(() -> Optional.of(CODE_ANSWER), form(HOME, 3, "code"), () -> screenAt(HOME, 3,
+            new LoginScreenDigest.Element(1, "input", "text", "", "인증번호", "one-time-code", banner == 0 ? "otp1" : "otp2", "", -1, "", false)));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
+        assertThat(banner).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("동의 항목의 글 번호와 같은 번호의 다른 요소가 바뀌어도 동의 답을 버리지 않는다")
+    void consentItemNumbersAreNotComparedAsElements() {
+        UUID key = collapsedWithJudge(
+            () -> Optional.of("{\"login\": true, \"stage\": \"consent\", \"consent\": {\"items\": [1], \"allow\": 2}}"), form(HOME, 3),
+            () -> new LoginScreenDigest(HOME, "동의", 3, List.of(new LoginScreenDigest.Text(0, "본문"), new LoginScreenDigest.Text(1, "이메일 제공")),
+                List.of(new LoginScreenDigest.Element(1, "a", "", "", banner == 0 ? "광고 하나" : "광고 둘"),
+                    new LoginScreenDigest.Element(2, "button", "button", "", "동의하고 계속하기")),
+                List.of()));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.CONSENT);
+        assertThat(banner).as("한 번의 판단을 그대로 쓴다").isEqualTo(1);
+    }
 }
