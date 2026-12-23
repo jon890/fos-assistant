@@ -119,6 +119,8 @@ class Watcher:
         try:
             stat = os.stat(self.path)
         except OSError:
+            if not self.home.is_dir():  # profile 을 지웠다. Hermes 는 이때 on_unload 를 부르지 않는다
+                self.stop()
             return
         stamp = (stat.st_ino, stat.st_mtime_ns)
         if stamp == self.seen:

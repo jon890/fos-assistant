@@ -220,6 +220,16 @@ class Scenario:
         assert self.api.provider_loading.registered(self.directory(name), PROVIDER, False) is True
         self.answer(name)
 
+    def recreated(self, name):
+        """지운 이름으로 profile 을 다시 만들어도 확인이 답을 받는다."""
+        self.create(name)
+        shutil.rmtree(self.directory(name))
+        time.sleep(3)  # 살피던 스레드가 폴더가 없는 것을 보고 끝난다
+        self.create(name)
+        self.accept(name)
+        # Hermes 가 지운 profile 을 정리하는 동안 대화 요청에 503 을 줄 수 있어 등록까지만 본다.
+        assert self.save(name)[0] == 200 and self.status == "REGISTERED", self.status
+
     def late(self, name):
         """저장할 때 fos-ctx 가 아직 듣지 않아도(gateway 가 뜨는 중) 다시 물어 확인을 끝낸다."""
         self.create(name, answering=False)
@@ -288,7 +298,7 @@ def main(root, source, proxy, calls, count, threads, kinds):
     (home / "profiles").mkdir()
     names = [(kind, f"{kind}{index}") for kind in kinds for index in range(count)]
     for kind, name in names:
-        if kind not in ("fresh", "late"):
+        if kind not in ("fresh", "recreated", "late"):
             make_profile(home, name, api, answering=kind != "silent")
     with live_run.gateway(root) as live:
         scenario = Scenario(home, source, api, live, threads, calls)
@@ -310,7 +320,7 @@ def main(root, source, proxy, calls, count, threads, kinds):
 
 if __name__ == "__main__":
     chosen = sys.argv[4].split(",") if len(sys.argv) > 4 else [
-        "install", "update", "lost", "exhausted", "early", "running", "fresh", "late", "silent", "untouched"]
+        "install", "update", "lost", "exhausted", "early", "running", "fresh", "recreated", "late", "silent", "untouched"]
     with tempfile.TemporaryDirectory(prefix="provider-registration-") as tmp, live_run.external_endpoint() as (proxy, calls):
         # 버전 갱신 상황이 원본을 고치므로 사본에서 돈다.
         copied = Path(tmp) / "providers"

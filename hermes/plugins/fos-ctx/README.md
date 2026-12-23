@@ -487,6 +487,7 @@ Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `STDOU
 - `changed` 면 폴더를 바로 다시 훑게 하고, Hermes 가 다시 훑기를 그만두는 3.3초 뒤에도 등록이 남아 있을 때만 참으로 답한다
 - gateway 가 아닌 프로세스는 답하지 않는다. 옛 fos-ctx 면 답이 없고, 묻는 쪽은 "모름" 으로 다룬다
 - 요청이 없을 때는 profile 마다 데몬 스레드 하나가 1초에 한 번 요청 파일의 `stat` 을 부른다. profile 50개에서 CPU 한 개의 약 1% 를 썼다(2026-12-23 실측). 대화 실행의 스레드와 이벤트 루프는 쓰지 않는다
+- profile 폴더가 지워지면 그 스레드는 끝난다. Hermes 는 profile 을 지울 때 plugin 의 정리 함수를 부르지 않는다
 
 Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `PROVIDER_CHECK_*` 가 갖는다.
 

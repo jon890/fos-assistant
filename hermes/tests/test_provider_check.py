@@ -131,6 +131,15 @@ class ProviderCheckTest(unittest.TestCase):
         thread.join(5)
         self.assertFalse(thread.is_alive())
 
+    def test_thread_stops_when_the_profile_is_gone(self):
+        """요청이 없을 때는 계속 살피고, profile 폴더가 지워지면 살피기를 끝낸다"""
+        self.watcher.poll()
+        self.assertFalse(self.watcher.stopped.is_set())
+        self.watcher.home = self.home / "gone"
+        self.watcher.path = str(self.watcher.home / self.check.REQUEST_FILE)
+        self.watcher.poll()
+        self.assertTrue(self.watcher.stopped.is_set())
+
     def test_start_failure_does_not_break_the_plugin(self):
         """살피기를 시작하지 못해도 예외를 내지 않아 도구 검사 등록이 이어진다"""
         with self.assertLogs(self.check.logger, "WARNING"):

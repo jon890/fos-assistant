@@ -154,7 +154,8 @@ def start(profile: str, home: pathlib.Path, provider: str, changed: bool, reload
 async def _run(check: Check, profile: str, home: pathlib.Path, provider: str) -> None:
     async with _RUNNING:
         while True:
-            check.again = False
+            # 차례를 기다리는 동안이나 앞 회차가 도는 동안 겹친 저장이 바꾼 것을 이번 회차가 확인한다.
+            check.changed, check.again = check.changed or check.again, False
             try:
                 state, reloads = await ensure(home, provider, check.changed, check.reload)
             except Exception as error:
@@ -163,7 +164,6 @@ async def _run(check: Check, profile: str, home: pathlib.Path, provider: str) ->
                 state, reloads = False, 0
             if not check.again:
                 break
-            check.changed = True
     check.failed = state is False
     check.status = {True: REGISTERED, None: UNKNOWN, False: FAILED}[state]
     level = logging.ERROR if check.failed else logging.WARNING if reloads else logging.INFO

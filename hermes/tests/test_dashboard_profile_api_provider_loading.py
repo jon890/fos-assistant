@@ -194,6 +194,22 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
 
         self.background(scenario)
 
+    def test_change_while_waiting_for_a_turn_is_kept(self):
+        """차례를 기다리는 확인에 저장이 겹치면 갓 바꾼 것으로 한 번 확인한다"""
+        self.outcome = True
+
+        async def scenario(start, done, called):
+            for index in range(self.loading.MAX_RUNNING):
+                start("agent%d" % index)
+            start()
+            await asyncio.sleep(0.01)
+            start(changed=True)
+            done.set()
+            await self.finish()
+            self.assertEqual([call for call in called if call[0] == "alice"], [("alice", True)])
+
+        self.background(scenario)
+
     def test_failure_is_told_until_it_recovers(self):
         """실패로 끝난 뒤의 맞추기에는 거짓으로 답하며 다시 확인하고, 되살아나거나 토큰이 바뀌면 참으로 답한다"""
         self.outcome = False

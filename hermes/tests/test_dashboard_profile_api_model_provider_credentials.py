@@ -4,10 +4,12 @@
 대역은 실제처럼 `agent.image_input_mode`, 명시한 `auxiliary.vision`, 모델별 `supports_vision` 차례로 본다.
 """
 
+import asyncio
 import json
 import os
 import pathlib
 import sys
+import threading
 import types
 from unittest import mock
 
@@ -364,6 +366,51 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
 
         with mock.patch.object(loading, "registered", registered):
             self.assertEqual(self.put().status_code, 200)
+        self.assertFalse(self.plugin_dir().exists())
+        self.assertNotIn(TOKEN, self.env())
+
+    def test_newer_token_stops_the_older_check(self):
+        """등록을 확인하는 사이 토큰 번호가 바뀌었으면 앞 번호의 확인은 플러그인을 바꾸지 않는다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        self.gateway_answers(None)
+
+        def registered(home, provider, changed):
+            module._apply("alice", self.declaration, OTHER_TOKEN, "r2")
+            return False
+
+        with mock.patch.object(loading, "registered", registered), \
+                mock.patch.object(loading, "fresh_copy") as copied:
+            self.assertEqual(self.put().status_code, 200)
+        copied.assert_not_called()
+        self.assertIn(OTHER_TOKEN, self.env())
+
+    def test_delete_waits_for_the_copy_being_replaced(self):
+        """플러그인을 새 사본으로 바꾸는 도중에 토큰을 지워도, 바꾸기가 끝난 뒤 지워 플러그인이 되살아나지 않는다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        replacing, deleted = threading.Event(), threading.Event()
+        states, replace = [False, True], os.replace
+
+        def slow_replace(source, target):
+            if pathlib.Path(target) == self.plugin_dir():  # 옛 폴더는 치웠고 새 사본은 아직 없는 때다
+                replacing.set()
+                deleted.wait(0.3)
+            return replace(source, target)
+
+        async def scenario():
+            lock = asyncio.Lock()
+            await module._put_and_check("alice", self.declaration, TOKEN, "r1", lock)
+            self.assertTrue(await asyncio.to_thread(replacing.wait, 5))
+            async with lock:
+                await asyncio.to_thread(module._delete, "alice", self.declaration["id"], self.declaration)
+                deleted.set()
+            await loading._CHECKS["alice", self.provider].task
+
+        self.put()
+        with mock.patch.object(loading, "registered", lambda *args: states.pop(0)), \
+                mock.patch.object(loading, "_CHECKS", {}), mock.patch.object(os, "replace", slow_replace):
+            asyncio.run(scenario())
         self.assertFalse(self.plugin_dir().exists())
         self.assertNotIn(TOKEN, self.env())
 
