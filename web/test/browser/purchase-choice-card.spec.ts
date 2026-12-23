@@ -1203,6 +1203,13 @@ test("기억한 카드와 포인트가 골라진 채 열리고 카드나 포인�
     "조건부 적립 150원. 리뷰를 쓰면",
   );
 
+  // 카드는 그대로 두고 포인트만 바꿔도 고른 까닭이 사라진다.
+  await points.fill("1000");
+  await expect(card.getByLabel("합성카드 •••• 1234")).toBeChecked();
+  await expect(reason).toHaveCount(0);
+  await points.fill("2000");
+  await expect(reason).toHaveText(REASON);
+
   await card.getByLabel("다른카드 •••• 5678").check();
   await expect(effective).toHaveText("체감가 18,500원");
   await expect(reason).toHaveCount(0);

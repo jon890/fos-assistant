@@ -311,6 +311,8 @@ test("고른 까닭은 비서가 고른 값 그대로일 때만 보인다", () =
     "기억한 카드로 골랐어요",
   );
   assert.equal(defaultReason(choice, { pointsKrw: 0, cardId: CARD2 }), null);
+  // 카드는 그대로 두고 포인트만 바꿔도 보이지 않는다.
+  assert.equal(defaultReason(choice, { pointsKrw: 1000, cardId: CARD }), null);
 });
 
 test("동의 기록은 상태마다 다른 글로 알리고 형식이 틀린 줄만 버린다", () => {
