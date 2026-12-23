@@ -209,7 +209,7 @@ test(
       await until(async () => (await read()).answer.ok);
       const screen = await live.screen();
       t.after(() => screen.close());
-      const shows = (id: string) => until(async () => screen.seen.tabId === id);
+      const { shows } = screen;
       await shows(opened.id);
       return { tab, current: opened.id, screen, shows };
     };
@@ -231,8 +231,7 @@ test(
         await loaded("주문서");
         const current = (await live.tabs()).find(({ id }) => id !== tab)!.id;
         const screen = await live.screen();
-        const shows = (id: string) =>
-          until(async () => screen.seen.tabId === id);
+        const { shows } = screen;
         try {
           await shows(current);
           await live.inject(tab, `setTimeout(()=>${ways.confirm},0)`);
@@ -243,7 +242,7 @@ test(
 
           assert.equal((await read()).answer.code, "dialog_open");
           await shows(tab);
-          await until(async () => screen.seen.dialog);
+          await screen.asks();
           assert.deepEqual(screen.seen.dialog, {
             kind: "confirm",
             message: PRIVATE,
@@ -281,8 +280,7 @@ test(
           const current = await open("pay");
           await loaded("주문서");
           const screen = await live.screen();
-          const shows = (id: string) =>
-            until(async () => screen.seen.tabId === id);
+          const { shows } = screen;
           await shows(current.id);
           await ask(asking.id);
           await blocked();
@@ -366,7 +364,7 @@ test(
         await blocked();
         await shows(tab);
         for (const message of ["one", "two"]) {
-          await until(async () => screen.seen.dialog?.message === message);
+          await screen.asks(message);
           assert.equal(screen.seen.tabId, tab);
           screen.send({ type: "dialog", action: "accept" });
         }
@@ -394,14 +392,15 @@ test(
         );
         const screen = await live.screen();
         t.after(() => screen.close());
-        const shows = (id: string) =>
-          until(async () => screen.seen.tabId === id);
+        const { shows } = screen;
+        // 화면이 늦게 붙으면 ask 가 쓰는 창 구독을 가져간다. 구독은 하나뿐이다
+        await shows(current.id);
         await ask(first);
         await ask(second.id);
         await blocked();
         for (const id of [first, second.id]) {
           await shows(id);
-          await until(async () => screen.seen.dialog);
+          await screen.asks();
           await settle();
           assert.equal(screen.seen.tabId, id, "답하기 전에는 옮기지 않는다");
           screen.send({ type: "dialog", action: "accept" });
@@ -420,7 +419,7 @@ test(
         await ask(tab);
         await blocked();
         await shows(tab);
-        await until(async () => screen.seen.dialog);
+        await screen.asks();
         screen.send({ type: "dialog", action: "accept" });
         for (let i = 0; i < 30; i++) {
           screen.send({ type: "text", text: "7" });

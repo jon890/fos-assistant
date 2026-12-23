@@ -65,6 +65,7 @@ async function freePort(): Promise<number> {
 export async function until<T>(
   work: () => Promise<T | undefined | false>,
   ms = 10_000,
+  what: string | (() => string) = "기다리는 조건",
 ): Promise<T> {
   const end = performance.now() + ms;
   while (performance.now() < end) {
@@ -72,7 +73,23 @@ export async function until<T>(
     if (value) return value;
     await pause(25);
   }
-  throw new Error("기다리는 조건이 마감까지 오지 않았다");
+  throw new Error(
+    (typeof what === "string" ? what : what()) + "이 마감까지 오지 않았다",
+  );
+}
+
+/** 답이 오지 않는 호출이 묶음의 상한까지 멈추지 않게, 10초가 지나면 무엇을 기다렸는지 적고 실패한다. */
+async function within<T>(work: Promise<T>, what: () => string): Promise<T> {
+  const ended = new AbortController();
+  const late = pause(10_000, undefined, { signal: ended.signal }).then(() => {
+    throw new Error(what() + ": 10초 동안 답이 없다");
+  });
+  late.catch(() => {});
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    ended.abort();
+  }
 }
 
 export class LiveBrowser {
@@ -271,11 +288,28 @@ export class LiveBrowser {
           ? { kind: event.kind, message: event.message }
           : undefined;
     });
-    await once(ws, "open");
+    await within(once(ws, "open"), () => "원격 화면 연결");
     ws.send(sending.seal({ type: "open", deadlineMs: 60_000 }));
     let seq = 0;
+    const state = () =>
+      `지금 보이는 탭 ${seen.tabId}, 창 ${JSON.stringify(seen.dialog)}`;
     return {
       seen,
+      /** 원격 화면이 그 탭을 보여 줄 때까지 기다린다. */
+      shows: (tabId: string) =>
+        until(
+          async () => seen.tabId === tabId,
+          10_000,
+          () => `원격 화면의 탭 전환(${tabId}, ${state()})`,
+        ),
+      /** 보이는 탭에 창이 뜰 때까지 기다린다. */
+      asks: (message?: string) =>
+        until(
+          async () =>
+            seen.dialog && (!message || seen.dialog.message === message),
+          10_000,
+          () => `원격 화면의 창(${message ?? "아무 글"}, ${state()})`,
+        ),
       send: (input: ScreenInput) =>
         ws.send(
           sending.seal({
@@ -289,7 +323,7 @@ export class LiveBrowser {
         if (ws.readyState === WebSocketClient.CLOSED) return;
         const closed = once(ws, "close");
         ws.close();
-        await closed;
+        await within(closed, () => "원격 화면 끊기");
       },
     };
   }
@@ -304,7 +338,8 @@ export class LiveBrowser {
     const ws = new WebSocket(
       `ws://127.0.0.1:${this.cdpPort}/devtools/page/${tabId}`,
     );
-    await once(ws, "open");
+    const what = () => `탭에서 식 실행(${tabId}, ${expression.slice(0, 80)})`;
+    await within(once(ws, "open"), what);
     const answered = once(ws, "message");
     ws.send(
       JSON.stringify({
@@ -313,7 +348,7 @@ export class LiveBrowser {
         params: { expression, userGesture: true },
       }),
     );
-    const [{ data }] = await answered;
+    const [{ data }] = await within(answered, what);
     ws.close();
     return JSON.parse(data).result?.result?.value;
   }
@@ -382,7 +417,11 @@ export class LiveBrowser {
     }) as typeof service.send;
     try {
       this.person(tabId, "watch");
-      const id = await told.promise;
+      const id = await within(
+        told.promise,
+        () =>
+          `창 구독(${tabId}). 창이 뜨지 않았거나 원격 화면이 하나뿐인 구독을 가져갔다`,
+      );
       if (id !== undefined) await work(id);
       this.person(tabId, "forget");
     } finally {
