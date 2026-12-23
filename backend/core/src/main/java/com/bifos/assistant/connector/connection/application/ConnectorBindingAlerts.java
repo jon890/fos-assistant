@@ -11,6 +11,7 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.shared.config.RemovedConnectors;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.application.port.SignInRevocation;
 import com.bifos.assistant.user.domain.AppUser;
@@ -28,6 +29,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>자동으로 끝날 대기(껐다 켜기, 재시작 대기, 반영 예정)에는 바로 알리지 않는다. 실패 표시를 적는 곳이 여럿이라 결과 트랜잭션마다 알리지 않고 이
  * 단계가 반영 예정 확인과 같은 주기에 실패 표시와 대기 시각을 함께 본다. 한 대기에 한 번만 보내도록 {@code admin_notified_at} 을 적는다.
+ *
+ * <p>없앤 플러그인({@link RemovedConnectors})의 바인딩은 알리지 않는다. 선언 목록을 읽지 못했거나 목록에서만 빠진 플러그인은 되돌아올 수
+ * 있어 지금처럼 알린다.
  */
 @Slf4j
 @Component
@@ -63,7 +67,7 @@ public class ConnectorBindingAlerts {
         Instant now = clock.instant();
         Instant before = now.minus(properties.adminAlertAfter());
         int notified = 0;
-        for (DueBinding due : bindings.findAdminAlertDue(before)) {
+        for (DueBinding due : bindings.findAdminAlertDue(before, RemovedConnectors.ids())) {
             try {
                 Boolean sent = transactions.execute(status -> notifyLocked(due, now, before));
                 if (Boolean.TRUE.equals(sent)) {

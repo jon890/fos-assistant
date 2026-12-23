@@ -20,6 +20,12 @@ public final class RemovedConnectors {
     }
 
 
+    /** 없앤 플러그인의 번호 전부다. 비어 있지 않다. */
+    public static Set<String> ids() {
+        return IDS;
+    }
+
+
     private static Set<String> load() {
         try {
             var ids = new ClassPathResource("connector/removed.txt").getContentAsString(StandardCharsets.UTF_8)
