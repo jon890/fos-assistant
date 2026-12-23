@@ -220,46 +220,59 @@ const readPage = (
     }
     return masked + value.slice(previous);
   };
-  const tablePlaces = new WeakMap();
-  // 합친 칸(rowspan, colspan)을 펼쳐 칸마다 차지하는 행과 열을 구한다
-  const placesOf = (table) => {
-    if (!tablePlaces.has(table)) {
-      const places = new Map();
-      let section = null;
-      let filled = [];
-      for (const [y, row] of Array.from(table.rows).entries()) {
-        if (row.parentElement !== section) {
-          section = row.parentElement;
-          filled = [];
-        }
-        let x = 0;
-        for (const cell of row.cells) {
-          while (filled[x] > y) x += 1;
-          const right = x + cell.colSpan;
-          const bottom = y + (cell.rowSpan || Infinity);
-          places.set(cell, { x, right, y, bottom, section });
-          for (; x < right; x += 1) filled[x] = bottom;
-        }
-      }
-      tablePlaces.set(table, places);
-    }
-    return tablePlaces.get(table);
+  const once = (compute) => {
+    const known = new WeakMap();
+    return (key) => {
+      if (!known.has(key)) known.set(key, compute(key));
+      return known.get(key);
+    };
   };
-  const headerRow = (row) =>
-    row.parentElement.tagName === "THEAD" ||
-    (row.querySelector(":scope > th") &&
-      Array.from(row.cells).every(
-        (cell, index) =>
-          cell.tagName === "TH" ||
-          (index === 0 &&
-            !cell.innerText.trim() &&
-            !cell.querySelector("input,textarea,select")),
-      ));
+  // 합친 칸(rowspan, colspan)을 펼쳐 칸마다 차지하는 행과 열을 구한다. 큰 표를 칸마다 다시 훑지 않게 한 번만 구한다
+  const layoutOf = once((table) => {
+    const rows = Array.from(table.rows);
+    const places = new Map();
+    let section = null;
+    let filled = [];
+    for (const [y, row] of rows.entries()) {
+      if (row.parentElement !== section) {
+        section = row.parentElement;
+        filled = [];
+      }
+      let x = 0;
+      for (const cell of row.cells) {
+        while (filled[x] > y) x += 1;
+        const right = x + cell.colSpan;
+        const bottom = y + (cell.rowSpan || Infinity);
+        places.set(cell, { x, right, y, bottom, section });
+        for (; x < right; x += 1) filled[x] = bottom;
+      }
+    }
+    const rowHeaders = Array.from(places).filter(
+      ([cell]) =>
+        cell.tagName === "TH" && !["col", "colgroup"].includes(cell.scope),
+    );
+    return { rows, places, rowHeaders };
+  });
+  const headerText = once((cell) => cell.innerText);
+  const headerRow = once(
+    (row) =>
+      row.parentElement.tagName === "THEAD" ||
+      (row.querySelector(":scope > th") &&
+        Array.from(row.cells).every(
+          (cell, index) =>
+            cell.tagName === "TH" ||
+            (index === 0 &&
+              !cell.innerText.trim() &&
+              !cell.querySelector("input,textarea,select")),
+        )),
+  );
   // 칸의 행 제목과 열 제목이다. 하나만 고르면 "1" 같은 행 번호만 남아 열의 용도가 빠진다
   const tableHeaders = (el) => {
     const cell = el.closest("td,th");
     const table = cell?.closest("table");
-    const at = table && placesOf(table).get(cell);
+    if (!table) return [];
+    const { rows, places, rowHeaders } = layoutOf(table);
+    const at = places.get(cell);
     if (!at) return [];
     const named = (cell.headers || "")
       .split(/\s+/)
@@ -270,20 +283,18 @@ const readPage = (
       );
     if (named.length) return named.map((header) => header.innerText);
     let rowHeader = null;
-    for (const [header, place] of placesOf(table)) {
+    for (const [header, place] of rowHeaders) {
       if (
-        header.tagName === "TH" &&
-        !["col", "colgroup"].includes(header.scope) &&
         place.section === at.section &&
         place.y <= at.y &&
         at.y < place.bottom &&
         place.right <= at.x &&
         (!rowHeader || place.x > rowHeader.x)
       )
-        rowHeader = { x: place.x, text: header.innerText };
+        rowHeader = { x: place.x, text: headerText(header) };
     }
     // 표 머리와, 이 칸 위로 가장 가까운 제목 행의 묶음을 본다
-    const above = Array.from(table.rows).slice(0, at.y);
+    const above = rows.slice(0, at.y);
     const near = new Set();
     for (const row of above.toReversed()) {
       if (headerRow(row)) near.add(row);
@@ -293,10 +304,10 @@ const readPage = (
       .filter((row) => near.has(row) || row.parentElement.tagName === "THEAD")
       .flatMap((row) => Array.from(row.cells))
       .filter((header) => {
-        const place = placesOf(table).get(header);
+        const place = places.get(header);
         return place.x < at.right && at.x < place.right;
       })
-      .map((header) => header.innerText);
+      .map(headerText);
     return [rowHeader?.text, ...columns];
   };
   const fieldContext = (el, row) => {
