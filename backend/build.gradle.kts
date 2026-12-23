@@ -12,7 +12,8 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 
-// Spring Boot Gradle 플러그인이 끌어오는 httpclient5, httpcore5, commons-lang3 를 보안 패치 버전 이상으로 올린다.
+// Spring Boot Gradle 플러그인이 끌어오는 httpclient5, httpcore5, commons-lang3 와
+// OpenAPI Generator 플러그인이 끌어오는 guava, handlebars, Jackson 2 를 보안 패치 버전 이상으로 올린다.
 // 빌드 스크립트 classpath 에만 걸리고 애플리케이션 런타임에는 영향이 없다.
 buildscript {
     dependencies {
@@ -21,6 +22,10 @@ buildscript {
             classpath(libs.httpcore5)
             classpath(libs.httpcore5.h2)
             classpath(libs.commons.lang3)
+            classpath(libs.guava)
+            classpath(libs.handlebars)
+            classpath(libs.jackson2.core)
+            classpath(libs.jackson2.databind)
         }
     }
 }
