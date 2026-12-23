@@ -15,6 +15,9 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
 
+// 단독으로는 2초 안팎에 끝난다. 맥이 바쁠 때 30초를 넘긴 적이 있어 넉넉히 둔다.
+const RUN_TIMEOUT_MS = 180_000;
+
 function runCheck(fail: boolean, failPublicSafe = false) {
   const directory = realpathSync(
     mkdtempSync(join(tmpdir(), "check-local-logs-")),
@@ -66,18 +69,37 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", {
     mode: 0o755,
   });
-  const run = (args = ["--fast"], env: Record<string, string> = {}) =>
-    spawnSync(process.execPath, [join(dev, "check-local.ts"), ...args], {
-      cwd: directory,
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
-        TMPDIR: "temporary logs",
-        ...env,
+  const run = (
+    args = ["--fast"],
+    env: Record<string, string> = {},
+    timeout = RUN_TIMEOUT_MS,
+  ) => {
+    const result = spawnSync(
+      process.execPath,
+      [join(dev, "check-local.ts"), ...args],
+      {
+        cwd: directory,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          TMPDIR: "temporary logs",
+          // 이 테스트가 대기열 안에서 돌아도 바깥에서 부른 것과 같게 한다.
+          HEAVY_SLOT_HELD: "",
+          ...env,
+        },
+        encoding: "utf8",
+        timeout,
       },
-      encoding: "utf8",
-      timeout: 30_000,
-    });
+    );
+    // 제한에 걸린 실행은 종료 코드가 없어 아래 단언이 틀린 것처럼 보인다. 까닭을 먼저 알린다.
+    if (
+      (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT"
+    )
+      throw new Error(
+        `시간 제한: check-local.ts ${args.join(" ")} 가 ${timeout / 1000}초 안에 끝나지 않아 멈췄다. 단언이 틀린 것이 아니다. 맥의 부하를 확인한다.\n${result.stdout}${result.stderr}`,
+      );
+    return result;
+  };
   return { directory, output, run, bin, logs };
 }
 
@@ -327,6 +349,21 @@ test("추적하지 않는 Markdown 만 경고하고 빠른 검사는 계속한�
     assert.equal(withoutNewDocs.status, 0, withoutNewDocs.stderr);
     assert.ok(
       !withoutNewDocs.stdout.includes("알림: 추적하지 않는 Markdown 파일"),
+    );
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("시간 제한에 걸리면 단언 실패가 아니라 제한에 걸렸다고 알린다", () => {
+  const fixture = runCheck(false);
+  try {
+    writeFileSync(join(fixture.bin, "node"), "#!/bin/bash\nexec sleep 5\n", {
+      mode: 0o755,
+    });
+    assert.throws(
+      () => fixture.run(["--fast"], {}, 1_000),
+      /^Error: 시간 제한: .*단언이 틀린 것이 아니다/,
     );
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
