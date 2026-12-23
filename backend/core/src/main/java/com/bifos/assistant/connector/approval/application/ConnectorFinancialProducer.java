@@ -71,7 +71,6 @@ import java.util.function.Consumer;
 import tools.jackson.databind.node.ObjectNode;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -118,11 +117,11 @@ class ConnectorFinancialProducer {
     private final ConnectorActionBodies bodies;
     private final HermesConnectorClient hermes;
     private final LiveProperties<ConnectorPolicyProperties> properties;
+    private final ConnectorActionSignals signals;
     private final NotificationService notifications;
     private final ConversationNotices conversations;
     private final CheckNotificationPolicy checkNotifications;
     private final DecisionFeedbackRecorder feedback;
-    private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final OfferApprovals offers;
@@ -269,7 +268,7 @@ class ConnectorFinancialProducer {
                         FeedbackEventType.APPROVED, FeedbackActor.USER, action.decidedAt()).conversation(action.conversationId())
                         .originExecution(owner.id()).version(action.argsSha256()));
                 }
-                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                signals.publishAfterCommit(List.of(action));
                 return action;
             }
             if (action.conversationId() != null && checkNotifications.allows(owner, now)) {
@@ -279,7 +278,7 @@ class ConnectorFinancialProducer {
                     NoticeBody.label("「" + title + "」"), new NotificationTarget(NotificationTargetType.CONVERSATION, id),
                     action.publicId()));
             }
-            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+            signals.publishAfterCommit(List.of(action));
             feedback.record(FeedbackEntry.of(action.userId(), FeedbackSubjectType.CONNECTOR_ACTION, action.publicId(),
                 FeedbackEventType.SURFACED, FeedbackActor.AGENT, now).conversation(action.conversationId())
                 .originExecution(action.originExecutionId()).version(action.argsSha256()));

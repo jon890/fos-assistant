@@ -37,7 +37,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -66,7 +65,7 @@ class BrowserSimpleAuthRequesterTest {
     private final UUID handoff = UUID.randomUUID();
     private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, conversations,
         Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners,
-        new HandoffOpenings(actions, mock(NotificationService.class), conversations, mock(BrowserHumanHold.class), mock(ApplicationEventPublisher.class)));
+        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations, mock(BrowserHumanHold.class)));
 
 
     @BeforeEach

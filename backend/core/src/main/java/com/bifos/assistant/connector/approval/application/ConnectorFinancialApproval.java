@@ -17,7 +17,6 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import static com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer.require;
 
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionCurrent;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
@@ -41,7 +40,6 @@ import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -76,8 +74,7 @@ class ConnectorFinancialApproval {
     private final HermesConnectorClient hermes;
     private final DecisionFeedbackRecorder feedback;
     private final LiveProperties<DelegationProperties> delegation;
-    private final NotificationService notifications;
-    private final ConversationNotices conversations;
+    private final ConnectorActionSignals signals;
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -94,7 +91,7 @@ class ConnectorFinancialApproval {
                 var locked = actions.findByPublicIdForUpdate(action.publicId()).orElseThrow(ConnectorActionDetails::notFound);
                 require(locked.status() == ActionStatus.PENDING && stoppedSubtasks.stopped(locked));
                 locked.refuse(ConnectorAction.TASK_STOPPED, clock.instant());
-                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(actions.save(locked)));
+                signals.publishAfterCommit(List.of(actions.save(locked)));
                 return Optional.of(ConnectorActionDetails.view(locked, Optional.empty()));
             });
         }
@@ -124,7 +121,7 @@ class ConnectorFinancialApproval {
             if (stoppedSubtasks.stopped(action)) {
                 // 그만둔 하위 작업의 승인이 남았다. 실행하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
                 action.refuse(ConnectorAction.TASK_STOPPED, clock.instant());
-                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(actions.save(action)));
+                signals.publishAfterCommit(List.of(actions.save(action)));
                 return null;
             }
             var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
@@ -233,7 +230,7 @@ class ConnectorFinancialApproval {
                     // 결과 판정이 넘긴 화면이다. 플러그인 알림이 낸 넘기기와 같은 종류와 갈 곳으로 알리고 변경 사건을 낸다. 결제 경로라 보고 있는 대화여도 알린다
                     openings.announce(action, HandoffNotice.of(manifest.title()).evenWhenWatching());
                 } else {
-                    new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                    signals.publishAfterCommit(List.of(action));
                 }
             }
             return action;
