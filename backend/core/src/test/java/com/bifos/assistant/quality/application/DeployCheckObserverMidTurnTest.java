@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
@@ -38,21 +39,20 @@ class DeployCheckObserverMidTurnTest {
 
 
     @Test
-    @DisplayName("turn 루트 아래 에이전트 없는 판단 줄의 INTENT_JUDGED 사건만 읽어 의도와 실패 코드를 내고, 읽지 못한 기록은 판단 실패로 센다")
+    @DisplayName("turn 루트 아래 판단 사건에서 의도와 실패 코드를 읽고, 깨진 기록은 판단 실패로 센다")
     void readsJudgeVerdictsUnderRoots() {
-        AgentExecution root = execution(10L, 3L);
-        AgentExecution delegated = execution(11L, 4L);
-        AgentExecution judged = execution(12L, null);
-        AgentExecution failed = execution(13L, null);
-        AgentExecution broken = execution(14L, null);
+        AgentExecution root = execution(10L);
+        AgentExecution delegated = execution(11L);
+        AgentExecution judged = execution(12L);
+        AgentExecution failed = execution(13L);
+        AgentExecution broken = execution(14L);
         when(roots.findByConversationIdAndParentExecutionIdIsNullOrderByIdAsc(CONVERSATION)).thenReturn(List.of(root));
         when(executions.findByRootExecutionIdIn(anyCollection())).thenReturn(List.of(root, delegated, judged, failed, broken));
         List<ExecutionEvent> found = List.of(
-            event(12L, ExecutionEventType.INTENT_JUDGED, "{\"pendingId\":3,\"intent\":\"stop\",\"failure\":null,\"elapsedMs\":800}"),
-            event(13L, ExecutionEventType.INTENT_JUDGED, "{\"intent\":null,\"failure\":\"PROFILE_NOT_READY\"}"),
-            event(14L, ExecutionEventType.INTENT_JUDGED, "깨진 기록"),
-            event(14L, ExecutionEventType.TOOL_COMPLETED, "{}"));
-        when(events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(12L, 13L, 14L))).thenReturn(found);
+            event("{\"pendingId\":3,\"intent\":\"stop\",\"failure\":null,\"elapsedMs\":800}"),
+            event("{\"intent\":null,\"failure\":\"PROFILE_NOT_READY\"}"),
+            event("깨진 기록"));
+        when(events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(List.of(11L, 12L, 13L, 14L), ExecutionEventType.INTENT_JUDGED)).thenReturn(found);
 
         assertThat(observer.midTurnJudgments(CONVERSATION)).containsExactly(
             new MidTurnJudgment("stop", null), new MidTurnJudgment(null, "PROFILE_NOT_READY"), new MidTurnJudgment(null, "UNREADABLE"));
@@ -60,30 +60,25 @@ class DeployCheckObserverMidTurnTest {
 
 
     @Test
-    @DisplayName("판단 줄이 없으면 사건을 읽지 않고 빈 목록이다")
-    void emptyWithoutJudgeRows() {
-        AgentExecution root = execution(10L, 3L);
-        AgentExecution delegated = execution(11L, 4L);
+    @DisplayName("자식 실행이 없으면 사건을 읽지 않고 빈 목록이다")
+    void emptyWithoutDescendants() {
+        AgentExecution root = execution(10L);
         when(roots.findByConversationIdAndParentExecutionIdIsNullOrderByIdAsc(CONVERSATION)).thenReturn(List.of(root));
-        when(executions.findByRootExecutionIdIn(anyCollection())).thenReturn(List.of(root, delegated));
+        when(executions.findByRootExecutionIdIn(anyCollection())).thenReturn(List.of(root));
 
         assertThat(observer.midTurnJudgments(CONVERSATION)).isEmpty();
+        verifyNoInteractions(events);
     }
 
 
-    private static AgentExecution execution(Long id, Long agentId) {
+    private static AgentExecution execution(Long id) {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(id);
-        when(execution.agentId()).thenReturn(agentId);
         return execution;
     }
 
 
-    private static ExecutionEvent event(Long executionId, ExecutionEventType type, String detail) {
-        ExecutionEvent event = mock(ExecutionEvent.class);
-        when(event.executionId()).thenReturn(executionId);
-        when(event.eventType()).thenReturn(type);
-        when(event.detail()).thenReturn(detail);
-        return event;
+    private static ExecutionEvent event(String detail) {
+        return ExecutionEvent.builder().eventType(ExecutionEventType.INTENT_JUDGED).detail(detail).build();
     }
 }

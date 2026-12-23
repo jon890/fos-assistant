@@ -137,7 +137,7 @@ export async function currentScreen(
         .filter((t) => t.openerId)
         .map((t) => [t.targetId, t.openerId!]),
     );
-    const { currentTabId } = windows.order.snapshot(
+    const { currentTabId, tabs } = windows.order.snapshot(
       pages,
       parents,
       windows.hiddenPages(pages),
@@ -147,14 +147,19 @@ export async function currentScreen(
       await windows.cdp.create(BLANK, signal);
       return null;
     }
-    const tab = targets.get(currentTabId)!;
-    const openerTabIds = windows.order.ancestors(currentTabId);
+    // 다른 탭의 창에 막힌 탭은 그림도 입력도 멈춘다. 그 창에 답할 수 있게 창이 뜬 탭을 보여 준다
+    const found = windows.blocked.asking(currentTabId);
+    const asking = tabs.some(({ id }) => id === found);
+    const tabId = asking ? found! : currentTabId;
+    const tab = targets.get(tabId)!;
+    const openerTabIds = windows.order.ancestors(tabId);
     return {
-      tabId: currentTabId,
+      tabId,
       url: tab.url,
       title: tab.title,
       popup: openerTabIds.length > 0,
       openerTabIds,
+      asking,
     };
   } finally {
     browser.close();

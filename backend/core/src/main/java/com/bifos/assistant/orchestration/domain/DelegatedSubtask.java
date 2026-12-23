@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -41,6 +42,9 @@ import lombok.experimental.Accessors;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Accessors(fluent = true)
 public class DelegatedSubtask extends CreatedAtEntity {
+
+    /** 질문을 계기로 올라온 일의 {@code create_key} 앞머리다. 뒤에 질문을 올린 실행의 번호가 온다. */
+    private static final String ASK_KEY_PREFIX = "ask:";
 
     /** 고친 요청의 키를 남기는 수다. 같은 요청이 다시 오는 것은 그 요청 바로 뒤라 이 정도면 충분하다. */
     public static final int EDIT_KEYS_KEPT = 8;
@@ -137,6 +141,14 @@ public class DelegatedSubtask extends CreatedAtEntity {
     /** 이 줄을 고쳐 다시 하게 한 요청의 키와 순번이다. 최근 것부터 쉼표로 잇고 {@link #EDIT_KEYS_KEPT} 개까지 둔다. 같은 고침 요청이 다시 오면 알아본다. */
     @Column(name = "edit_keys", length = 1024)
     private String editKeys;
+
+    /**
+     * 사람이 시작하지 않은 실행이 열린 일에 이 줄을 더하거나 다시 하게 했거나, 이 줄의 질문에 대신 답했다. {@link #originExecutionId} 는 처음 맡긴 실행만 가리켜 따로 적는다. 한 번 참이면
+     * 되돌리지 않는다. {@code DelegatedSubtaskRepository.markUnattendedEdit} 만 바꾼다.
+     */
+    @ColumnDefault("false")
+    @Column(name = "unattended_edit", nullable = false, updatable = false)
+    private boolean unattendedEdit;
 
     /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
     @ColumnDefault("false")
@@ -262,7 +274,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
     /** 예약 작업이나 아침 브리핑에서 이미 도는 위임을 질문 카드가 있는 일로 올린다. */
     public static DelegatedSubtask promoted(Long userId, Long conversationId, Long agentId, Long executionId,
         String name, String task, String sessionId, Instant startedAt) {
-        DelegatedSubtask subtask = waiting(null, 0, "ask:" + executionId, userId, conversationId, null, null, agentId,
+        DelegatedSubtask subtask = waiting(null, 0, ASK_KEY_PREFIX + executionId, userId, conversationId, null, null, agentId,
             name, task, List.of(), sessionId, null, startedAt);
         subtask.status = SubtaskStatus.RUNNING;
         subtask.currentExecutionId = executionId;
@@ -273,6 +285,36 @@ public class DelegatedSubtask extends CreatedAtEntity {
     /** 사람이 보낸 스킬 메시지나 맡긴 답 없이 질문을 계기로 올라온 일이다. */
     public boolean promoted() {
         return originExecutionId == null && questionMessageId == null;
+    }
+
+
+    /**
+     * 이 일이 사람이 시작하지 않은 일에서 나왔는가. 맡긴 실행이 있으면 그 실행의 값이고, 사람이 보낸 스킬 메시지로 맡긴 일은 거짓이다. 질문을 계기로 올라온 일은 처음
+     * 맡긴 실행의 값이다. 그 실행은 {@code create_key} 에만 남아 있다. 사람이 시작하지 않은 실행이 이 줄을 더하거나 다시 하게 하거나 질문에 대신 답했으면 처음 맡긴 쪽과 상관없이 참이다.
+     *
+     * @param byExecution 실행 번호로 그 실행의 값을 내는 함수. 번호를 모르면 null 을 넘기고, 그때는 참을 내야 한다
+     */
+    public boolean startedFromUnattendedWork(Predicate<Long> byExecution) {
+        if (unattendedEdit) {
+            return true;
+        }
+        if (originExecutionId != null) {
+            return byExecution.test(originExecutionId);
+        }
+        return questionMessageId == null && byExecution.test(askedExecutionId());
+    }
+
+
+    /** 질문을 올려 이 일이 된 실행의 번호다. {@code create_key} 가 그 모양이 아니면 null 이다. */
+    private Long askedExecutionId() {
+        if (createKey == null || !createKey.startsWith(ASK_KEY_PREFIX)) {
+            return null;
+        }
+        try {
+            return Long.valueOf(createKey.substring(ASK_KEY_PREFIX.length()));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
 

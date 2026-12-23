@@ -116,6 +116,9 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         # Hermes 공통 글이다. 실행 파일 없음, 플러그인 없음, 다른 로그인 문제가 모두 이 글이라 원인을 가리지 못한다
         self.assertEqual(kind("⚠️ I couldn't connect to the AI model service, so this message wasn't processed. "
                               "Use /login to sign in again"), ("CONNECT_FAILED", None))
+        # 실행을 시작하는 도중 provider 등록이 사라지면 Hermes 가 구독 provider 의 설정으로 OpenAI 클라이언트를 만들다 실패한다
+        self.assertEqual(kind("OpenAI.__init__() got an unexpected keyword argument 'command'"), ("CONNECT_FAILED", None))
+        self.assertIsNone(kind("tool() got an unexpected keyword argument 'command'"))
         # 로그인 격리 글에도 HTTP 401 이 있다. 토큰이 아직 profile 에 쓰이지 않은 것이라 다시 쓰기로 고치는 쪽이다
         self.assertEqual(kind("Provider said: HTTP 401: ... (isolate_profile_logins) ..."), ("UNAVAILABLE", None))
         self.assertEqual(kind("Provider said: HTTP 401: Claude Code is installed but has no usable login"), ("AUTH", None))

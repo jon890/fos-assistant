@@ -137,19 +137,17 @@ class DeployCheckObserver {
 
 
     /**
-     * 그 대화에서 답 중에 보낸 글의 판단 기록이다. 판단 줄은 그 글을 보낼 때 돌던 turn 루트 아래의 에이전트 없는 실행이고 결과는 {@code INTENT_JUDGED} 사건의
-     * {@code detail} 에 있다(docs/features/chat/mid-turn-message/design.md 의 「판단 기록」). 읽지 못한 사건은 판단 실패로 센다.
+     * 그 대화의 turn 루트 아래에 적힌 {@code INTENT_JUDGED} 사건에서 답 중 글의 판단 결과를 읽는다.
+     * 읽지 못한 사건은 판단 실패로 센다(docs/features/chat/mid-turn-message/design.md 의 「판단 기록」).
      */
     List<MidTurnJudgment> midTurnJudgments(Long conversationId) {
-        List<Long> judgeIds = descendants(roots(conversationId).stream().map(AgentExecution::id).toList()).stream()
-            .filter(execution -> execution.agentId() == null)
+        List<Long> childIds = descendants(roots(conversationId).stream().map(AgentExecution::id).toList()).stream()
             .map(AgentExecution::id)
             .toList();
-        if (judgeIds.isEmpty()) {
+        if (childIds.isEmpty()) {
             return List.of();
         }
-        return events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(judgeIds).stream()
-            .filter(event -> event.eventType() == ExecutionEventType.INTENT_JUDGED)
+        return events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(childIds, ExecutionEventType.INTENT_JUDGED).stream()
             .map(event -> judgment(event.detail()))
             .toList();
     }
