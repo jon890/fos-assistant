@@ -55,6 +55,14 @@ export const REASON_LABELS: Record<string, string> = {
     "도구 이름을 적지 않은 질문에서 Control Plane 도구를 찾아 부르지 않았어요",
   ENVIRONMENT:
     "평가 비서의 Control Plane 연결이 없었어요. 연결 문제(배포 직후라면 Control Plane 회귀일 수 있음)부터 보세요",
+  MODEL_CREDENTIAL_MISSING: "평가 사용자에게 그 구독의 토큰이 없어요",
+  MODEL_CREDENTIAL_REJECTED: "구독 토큰이 거절됐거나 만료됐어요",
+  MODEL_QUOTA_EXHAUSTED: "모델 사용 한도가 찼어요",
+  MODEL_UNAVAILABLE: "정한 모델을 쓸 수 없어요",
+  MODEL_MISMATCH: "정한 모델이 아닌 모델로 돈 실행이 있어요",
+  IMAGE_QUOTA_EXHAUSTED: "그림 서비스의 사용 한도가 찼어요",
+  IMAGE_USES_OTHER_PROVIDER:
+    "정한 모델의 구독으로는 그림을 만들 수 없어 보내지 않았어요",
 };
 
 /** 평가 사용자 준비에서 빠진 것이다. */
