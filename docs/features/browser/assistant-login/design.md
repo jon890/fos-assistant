@@ -486,6 +486,8 @@ PR 5 와 PR 6 은 지우는 양이 많아, 부르는 곳을 옮기는 커밋과 
 | 문서 | 고칠 것 | 때 |
 | --- | --- | --- |
 | [ADR-20261204 / login-model-judgment](../../../adr/archive/ADR-20261204-login-model-judgment.md) | 새 ADR 로 대체하고 보관으로 옮긴다 | 이 설계 PR |
+| [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) | 넣는 탭, 정보 제공 동의, 본인 정보의 단위와 줄 지우기, 시도 상한의 개정 줄 | 이 설계 PR |
+| [로그인 상태 오래 유지하기 스펙](../login-keep/spec.md)과 [설계](../login-keep/design.md) | 비서가 유지 선택을 고르고 동의 낱말 확인을 없앤다는 개정 줄 | 이 설계 PR |
 | [대화 안 로그인 스펙](../in-chat-login/spec.md) | 판단하는 곳, 카드 단계, 저장한 로그인을 먼저 보는 순서를 이 스펙이 바꾼다는 줄 | 이 설계 PR |
 | [서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) | DECISION87, DECISION88, DECISION89 의 개정 줄 | 이 설계 PR |
 | [`docs/code-architecture.md`](../../../code-architecture.md#모델-판단을-구조로-정하는-범위) | 원칙과 어긋나는 지난 결정에서 로그인 ADR 을 뺀다 | 이 설계 PR |
