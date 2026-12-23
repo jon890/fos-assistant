@@ -105,6 +105,8 @@ async def ensure(home: pathlib.Path, provider: str, changed: bool, reload):
     deadline = time.monotonic() + TOTAL_SECONDS
     reloads = 0
     while True:
+        if not home.is_dir():  # 확인하는 사이 profile 을 지웠다
+            return None, reloads
         state = await asyncio.to_thread(registered, home, provider, changed)
         if state is None and changed and time.monotonic() < deadline:
             await asyncio.sleep(ASK_AGAIN_SECONDS)
@@ -158,22 +160,29 @@ def start(profile: str, home: pathlib.Path, provider: str, changed: bool, reload
 async def _confirm(check: Check, home: pathlib.Path, provider: str):
     """등록을 확인하고, 갓 바꿨으면 간격을 두고 다시 봐 그사이 잃은 등록도 고친다. (등록 여부, 다시 읽힌 횟수)를 답한다.
 
-    기다리는 동안에는 다른 profile 이 확인하게 차례를 내준다. 겹친 저장이 무언가를 바꾸면 바로 끝낸다.
+    기다리는 동안에는 다른 profile 이 확인하게 차례를 내준다. 겹친 저장이 무언가를 바꾸거나 토큰이나 profile 이 지워지면 바로 끝낸다.
     """
+    alive = True
+
+    async def reload():
+        nonlocal alive
+        alive = await check.reload()
+        return alive
+
     async with _RUNNING:
         # 차례를 기다리는 동안이나 앞 회차가 도는 동안 겹친 저장이 바꾼 것을 이번 회차가 확인한다.
         check.changed, check.again = check.changed or check.again, False
         check.wake.clear()
-        state, reloads = await ensure(home, provider, check.changed, check.reload)
+        state, reloads = await ensure(home, provider, check.changed, reload)
     waits = list(RECHECK_SECONDS) if state and (check.changed or reloads) else []
-    while waits and state is not False:
+    while waits and state is not False and alive and home.is_dir():
         try:
             await asyncio.wait_for(check.wake.wait(), waits.pop(0))
             break
         except asyncio.TimeoutError:
             pass
         async with _RUNNING:
-            state, more = await ensure(home, provider, False, check.reload)
+            state, more = await ensure(home, provider, False, reload)
         reloads += more
         if more and reloads < MAX_RELOADS:
             waits = list(RECHECK_SECONDS)

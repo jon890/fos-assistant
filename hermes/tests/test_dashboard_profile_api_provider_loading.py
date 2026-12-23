@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import pathlib
+import shutil
 import sys
 import threading
 import time
@@ -211,7 +212,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
 
         self.background(scenario)
 
-    def confirm(self, states, waits, changed=True, during=None):
+    def confirm(self, states, waits, changed=True, during=None, alive=True):
         """갓 바꾼 profile 의 확인을 끝까지 돌린다. (상태, 물은 횟수, 다시 읽힌 횟수)를 준다."""
         states, asked, reloads = list(states), [], []
 
@@ -221,7 +222,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
 
         async def reload():
             reloads.append(1)
-            return True
+            return alive
 
         async def main():
             self.loading.start("alice", self.home, PROVIDER, changed, reload)
@@ -244,6 +245,17 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         states = [True] + [False, True] * (limit * 3)
         status, _, reloads = self.confirm(states, (0.001,))
         self.assertEqual((status, reloads), ("REGISTERED", limit))
+
+    def test_deleted_token_or_profile_stops_watching(self):
+        """다시 볼 때를 기다리는 동안 토큰이나 profile 이 지워지면 더 묻지 않고, 실패로 남기지 않는다"""
+        self.assertEqual(self.confirm([True, False], (0.01, 0.01, 0.01), alive=False),
+                         ("UNKNOWN", [True, False], 1))
+
+        async def delete(reload):
+            await asyncio.sleep(0)
+            shutil.rmtree(self.home)
+
+        self.assertEqual(self.confirm([True], (0.1, 0.1), during=delete), ("UNKNOWN", [True], 0))
 
     def test_unchanged_registration_is_not_watched(self):
         """바뀐 것이 없고 등록돼 있으면 한 번만 묻는다"""
