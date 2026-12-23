@@ -40,7 +40,8 @@ import org.springframework.stereotype.Service;
  * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
  * 판단의 상태({@link JudgeStatus})로만 고른다. 로그인이 끝났는지도 판단만 정하고, 주소나 입력 칸 수로 다시 판정하지 않는다(docs/features/browser/
  * in-chat-login/flow.md 의 「로그인 고리」). 뒤 따라가기({@link #cardNow})는 판단한 화면에 적용하는지만 본다. 같은 문서가 아니면 답을 버리고, 끝이라는 답은
- * 판단한 화면에 없던 입력 칸이 새로 생겼으면 받지 않는다. 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+ * 판단한 화면에 없던 입력 칸이 새로 생겼으면 받지 않고, 끝이 아닌 답은 판단한
+ * 화면의 입력 칸이 남아 있을 때만 받는다({@link #applyFollowed}). 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
  */
 @Slf4j
 @Service
@@ -113,8 +114,7 @@ public class LoginJudging {
     /**
      * 로그인을 낸 뒤의 따라가기가 보는 카드다. 판단은 {@link #card} 처럼 뒤에서 돌려 잠금을 쥔 채 모델을 기다리지 않는다. 대신 앞서 시작한 판단의 결과를
      * 화면 글이 그사이 바뀌었어도 적용한다. 지문이 같은 결과만 쓰면 판단하는 동안 글이 바뀌는 화면에서는 끝내 적용되지 않는다. 어느 답이든 누르기 차례와 탭이 같고
-     * 지금도 같은 주소의 같은 문서일 때만 적용한다. 아니면 버리고 지금 화면을 다시 판단한다. 입력 칸이 있다는 것만으로 끝을 막지 않고, 판단한 화면에 없던 칸이
-     * 새로 생겼을 때만 막는다.
+     * 지금도 같은 주소의 같은 문서일 때만 적용한다. 아니면 버리고 지금 화면을 다시 판단한다. 같은 문서 안의 확인은 {@link #applyFollowed} 가 한다.
      */
     LoginCardState cardNow(LoginEntry entry, String tab, LoginCardState formState) {
         if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
@@ -163,24 +163,40 @@ public class LoginJudging {
 
 
     /**
-     * 뒤 따라가기가 찾은 판단을 적용한다. 부르는 쪽이 같은 문서인지 이미 봤다. 판단 실패는 같은 누르기에서 {@link JudgeSlot#MAX_FAILURES} 번까지 다시
-     * 판단하고, 끝이라는 답은 판단한 화면에 없던 입력 칸이 새로 생겼으면 받지 않는다.
+     * 뒤 따라가기가 찾은 판단을 적용한다. 부르는 쪽이 같은 문서인지 이미 봤다. 같은 문서 안에서도 단계가 넘어갈 수 있어 화면을 더 본다.
+     *
+     * <ul>
+     * <li>판단 실패는 같은 누르기에서 {@link JudgeSlot#MAX_FAILURES} 번까지 다시 판단한다</li>
+     * <li>끝이 아닌 답은 판단한 화면의 입력 칸이 지금도 있을 때만 받는다. 로그인 칸이 사라진 뒤에 온 "틀린 비밀번호" 나 "거부" 는 지난 화면의 답이다</li>
+     * <li>끝이라는 답은 판단한 화면에 없던 입력 칸이 새로 생겼으면 받지 않는다. 그사이 화면이 달라졌으면 다시 판단해 이어서 두 번 끝일 때 받는다</li>
+     * </ul>
      */
     private LoginCardState applyFollowed(LoginEntry entry, LoginScreenDigest now, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
         if (entry.failurePresses != entry.presses) {
             entry.failurePresses = entry.presses;
             entry.followFailures = 0;
+            entry.doneOnChangedScreen = false;
         }
         if (judgment == null) {
             if (++entry.followFailures < JudgeSlot.MAX_FAILURES && !entry.judges.limited()) {
                 return judgingState(formState);
             }
-        } else {
-            entry.followFailures = 0;
-            if (LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.DONE && now.hasNewInput(result.digest())) {
-                return judgingState(formState);
-            }
+            return apply(entry, tab, result, formState);
+        }
+        entry.followFailures = 0;
+        LoginScreenDigest judged = result.digest();
+        boolean doneBefore = entry.doneOnChangedScreen;
+        entry.doneOnChangedScreen = false;
+        if (LoginJudgment.statusOf(judgment, acted(entry)) != JudgeStatus.DONE) {
+            return now.keepsInputs(judged) ? apply(entry, tab, result, formState) : judgingState(formState);
+        }
+        if (now.hasNewInput(judged)) {
+            return judgingState(formState);
+        }
+        if (!doneBefore && !now.fingerprint().equals(judged.fingerprint())) {
+            entry.doneOnChangedScreen = true;
+            return judgingState(formState);
         }
         return apply(entry, tab, result, formState);
     }

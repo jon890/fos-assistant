@@ -164,7 +164,7 @@ public class BrowserLogins {
     }
 
 
-    /** 로그인을 낸 뒤의 뒤 따라가기가 보는 {@link #viewTab} 이다. 지금 화면의 판단을 기다려 바로 적용한다. */
+    /** 로그인을 낸 뒤의 뒤 따라가기가 보는 {@link #viewTab} 이다. 앞서 시작한 판단의 결과를 다음 읽기에서 적용한다. */
     LoginCardState followTab(LoginEntry entry, Long userId) {
         return viewTab(entry, userId, true);
     }

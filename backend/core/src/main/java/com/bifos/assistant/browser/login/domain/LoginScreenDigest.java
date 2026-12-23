@@ -281,6 +281,13 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     }
 
 
+    /** 앞서 본 화면의 입력 칸이 모두 지금도 있는가. 칸을 비교하는 값은 {@link #hasNewInput} 과 같다. */
+    public boolean keepsInputs(LoginScreenDigest before) {
+        Map<String, Long> current = inputs();
+        return before.inputs().entrySet().stream().allMatch(each -> current.getOrDefault(each.getKey(), 0L) >= each.getValue());
+    }
+
+
     private Map<String, Long> inputs() {
         return elements.stream().filter(element -> element.tag().equals("textarea") || (element.tag().equals("input") && TYPED_INPUTS.contains(element.type())))
             .collect(Collectors.groupingBy(element -> element.type() + "|" + element.label().replaceAll("\\d", "") + "|" + element.autocomplete() + "|"

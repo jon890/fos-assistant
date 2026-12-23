@@ -709,4 +709,37 @@ class LoginCardFollowTest {
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.DONE);
         assertThat(savedValues).containsExactly(USER);
     }
+
+
+    private static LoginScreenDigest.Element[] loginFields() {
+        return new LoginScreenDigest.Element[] {new LoginScreenDigest.Element(1, "input", "text", "", "아이디"),
+            new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"), new LoginScreenDigest.Element(3, "button", "submit", "", "로그인")};
+    }
+
+
+    @Test
+    @DisplayName("같은 문서에서 로그인 칸이 사라지고 홈이 나온 뒤 늦게 온 틀린 비밀번호 답은 버리고 홈을 판단해 끝낸다")
+    void wrongVerdictForLeftStepInSameDocumentIsDropped() {
+        UUID key = collapsedWithJudge(() -> Optional.of(banner == 1 ? WRONG_ANSWER : DONE_ANSWER), form(HOME, 3),
+            () -> banner == 0 ? screenAt(HOME, 3, loginFields()) : screenAt(HOME, 3));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.DONE);
+        assertThat(savedValues).containsExactly(USER);
+    }
+
+
+    @Test
+    @DisplayName("끝이라는 답을 기다리는 사이 입력 칸 없는 휴대폰 승인 화면으로 바뀌면 끝내지 않고 저장하지 않는다")
+    void doneThenApprovalScreenDoesNotFinish() {
+        String approval = "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"remainingSeconds\": 100, \"buttons\": []}";
+        UUID key = collapsedWithJudge(() -> Optional.of(banner == 1 ? DONE_ANSWER : approval), form(HOME, 3),
+            () -> new LoginScreenDigest(HOME, "화면", 3, List.of(new LoginScreenDigest.Text(0, banner == 0 ? "본문" : "휴대폰에서 승인해 주세요")), List.of(), List.of()));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(savedValues).isEmpty();
+    }
 }

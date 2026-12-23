@@ -174,6 +174,8 @@ final class LoginEntry {
     /** 뒤 따라가기가 이번 누르기에서 이어서 받은 판단 실패의 수와 그 누르기 차례다. */
     int followFailures;
     int failurePresses;
+    /** 판단한 뒤 화면이 달라진 채로 끝이라는 답을 한 번 받았는가. 이어서 한 번 더 끝이면 받는다. */
+    boolean doneOnChangedScreen;
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
     JudgeSlot.Result shown;
     /** {@link #shown} 을 읽은 탭이다. */
