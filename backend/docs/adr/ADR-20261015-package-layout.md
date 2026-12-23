@@ -88,7 +88,8 @@
 
 나누지 않은 기능(`agent`, `memory`, `attention`, `task` 등)은 루트에 역할 패키지를 둔다.
 `agent` 의 `application.toolset`, `purge`, `admin` 하위 패키지는 없애고 평평하게 만든다. 관리자 쪽은 `admin.agent` 와 `admin.toolset` 으로 간다.
-`hermes` 는 클라이언트의 인터페이스를 `application.port` 에, 구현을 `infra` 에, 값을 `application.dto` 에 둔다.
+`hermes` 는 클라이언트의 인터페이스를 `application.port` 에, 구현을 `infra` 에, 요청과 응답 값을 `application.dto` 에 둔다.
+플러그인 선언과 도구 호출 결과처럼 다른 기능의 `domain` 정책도 읽는 값은 `hermes.domain` 에 둔다.
 
 ### admin
 
