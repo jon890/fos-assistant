@@ -2202,22 +2202,47 @@ function agentLogOffsets(): Map<string, number> {
   return offsets;
 }
 
+/**
+ * Langfuse 켜짐 표식을 바꾼다. 표식은 슬롯의 다음 up 이 읽으므로, `guard` 가 통과한 뒤에만 건드린다.
+ * 멈춘 명령이 표식만 바꿔 두면 슬롯을 쓰는 쪽의 다음 up 이 Langfuse 를 켜거나 끈다.
+ */
+export function markLangfuse(
+  file: string,
+  on: boolean,
+  guard: () => void,
+): void {
+  guard();
+  if (!on) {
+    rmSync(file, { force: true });
+    return;
+  }
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "");
+}
+
 /** `langfuse up|down|status` 다. 켜짐은 표식 파일로 남아 다음 up 에도 이어진다. */
-async function langfuse(action: string | undefined): Promise<number> {
+async function langfuse(args: string[]): Promise<number> {
   // Langfuse compose 는 기본 슬롯의 망과 이름, 포트에 붙는다. 다른 슬롯에서 켜면 기본 슬롯의 Langfuse 와 겹친다
   if (SLOT.index !== 0)
     throw new StackError(
       "Langfuse 는 기본 슬롯만 쓴다. --slot 없이 langfuse 를 부른다",
     );
+  const takeOver = args.includes("--take-over");
+  const [action] = args.filter((arg) => arg !== "--take-over");
+  const upArgs = takeOver ? ["--take-over"] : [];
+  const guard = () => {
+    const yaml = pyYamlProblem();
+    if (yaml) throw new StackError(yaml);
+    claimSlot(takeOver);
+  };
   switch (action) {
     case "up":
-      mkdirSync(LANGFUSE.home, { recursive: true });
-      writeFileSync(LANGFUSE.enabled, "");
-      await up([]);
+      markLangfuse(LANGFUSE.enabled, true, guard);
+      await up(upArgs);
       return 0;
     case "down":
-      rmSync(LANGFUSE.enabled, { force: true });
-      await up([]);
+      markLangfuse(LANGFUSE.enabled, false, guard);
+      await up(upArgs);
       if (existsSync(LANGFUSE.composeEnv))
         longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
       log(`Langfuse 를 껐다. 기록(${LANGFUSE.home})은 남겼다`);
@@ -2244,7 +2269,7 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -2318,7 +2343,7 @@ async function main(argv: string[]): Promise<number> {
       removeSlot();
       return 0;
     case "langfuse":
-      return langfuse(rest[0]);
+      return langfuse(rest);
     case "compose":
       return (
         spawnSync("docker", composeArgs(rest), { stdio: "inherit" }).status ?? 1

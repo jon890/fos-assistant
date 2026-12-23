@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import {
+  markLangfuse,
   parseUpArgs,
   pyYamlProblem,
   readSlotOwner,
@@ -97,4 +98,18 @@ test("PyYAML 이 없으면 설치 방법을 알리고, 있으면 그냥 지나�
     pyYamlProblem(() => true),
     undefined,
   );
+});
+
+test("다른 워크트리의 슬롯이라 멈춘 langfuse up, down 은 켜짐 표식을 바꾸지 않는다", (t) => {
+  const file = join(folder(t), "langfuse", "enabled");
+  const blocked = () => {
+    throw new Error("다른 워크트리");
+  };
+  assert.throws(() => markLangfuse(file, true, blocked), /다른 워크트리/);
+  assert.equal(existsSync(file), false);
+  markLangfuse(file, true, () => {});
+  assert.throws(() => markLangfuse(file, false, blocked), /다른 워크트리/);
+  assert.equal(existsSync(file), true);
+  markLangfuse(file, false, () => {});
+  assert.equal(existsSync(file), false);
 });
