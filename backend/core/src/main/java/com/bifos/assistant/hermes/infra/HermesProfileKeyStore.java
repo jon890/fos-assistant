@@ -80,6 +80,12 @@ public class HermesProfileKeyStore {
     }
 
 
+    /** 그 profile 의 key 파일이 있는지 본다. 만들기를 끝까지 마친 profile 만 key 파일을 갖는다. */
+    public boolean exists(String profileName) {
+        return Files.exists(keyFile(profileName, ErrorCode.VALIDATION_FAILED));
+    }
+
+
     /** 되돌릴 때 쓴다. 파일이 없으면 그냥 지나간다. */
     public void delete(String profileName) {
         Path keyFile = keyFile(profileName, ErrorCode.VALIDATION_FAILED);

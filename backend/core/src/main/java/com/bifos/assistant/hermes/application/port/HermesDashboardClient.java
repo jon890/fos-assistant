@@ -26,7 +26,11 @@ public interface HermesDashboardClient {
      * 사이 첫 대화가 Control Plane 도구 없이 돈다({@code hermes/docs/contract/profile-provisioning.md} 의 「MCP 토큰은 틀보다
      * 먼저 넣는다」).
      *
+     * <p>응답을 받지 못하고 끝나도 Hermes 는 만들기를 마저 끝낼 수 있다. 그래서 만들지 않은 것이 분명한 거절만 따로 알린다.
+     *
      * @param mcpToken 그 profile 에 묶어 발급한 MCP 토큰 원문
+     * @throws HermesRequestRejected Hermes 가 거절해 만들지 않았을 때. 이름이 이미 쓰이면 코드가 {@code HERMES_PROFILE_EXISTS} 다
+     * @throws com.bifos.assistant.shared.error.ApiException 시간 초과, 연결 끊김, 5xx 처럼 만들었는지 모를 때
      */
     void createProfile(String name, String mcpToken);
 
@@ -40,6 +44,8 @@ public interface HermesDashboardClient {
      *
      * <p>만들다 실패해 되돌릴 때와 Control Plane 이 만든 profile 을 거둘 때 부른다. 대시보드에서 이 경로는
      * 그 이름마다 따로 열어야 해서, 여는 일은 Hermes 쪽 plugin 이 맡는다.
+     *
+     * <p>대시보드 plugin 은 만들기와 지우기를 한 번에 하나씩 처리한다. 만들고 있는 profile 을 지우라고 부르면 만들기가 끝난 뒤에 지운다.
      *
      * <p>없는 profile 은 이미 지운 것으로 보고 정상 반환한다. 지우다 실패한 뒤 다시 지울 때 끝까지 가게
      * 하기 위해서다.

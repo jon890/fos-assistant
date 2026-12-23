@@ -2,6 +2,7 @@ package com.bifos.assistant.people.application;
 
 import com.bifos.assistant.agent.application.port.ProfileProvisioning;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.dto.IssuedToken;
@@ -49,16 +50,22 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
      * <p>MCP 토큰은 profile 을 만들기 전에 발급해 만들기 요청에 함께 보낸다. 만들기 요청 안에서 gateway 가 plugin 과 MCP 를
      * 다시 읽어 곧바로 붙는데, 그때 토큰이 없으면 연결이 실패하고 Hermes 가 다시 붙기를 미룬다(2026-12-14 로컬 실측 약 90초).
      * 그 사이 첫 대화는 Control Plane 도구 없이 돈다. 발급은 따로 커밋하므로 붙는 순간 토큰이 유효하다.
+     *
+     * <p>만들기가 실패하면 거절과 결과를 모르는 실패를 구분한다. 거절이면 만든 것이 없으니 방금 발급한 토큰만 폐기한다. 시간 초과나 연결
+     * 끊김이면 Hermes 가 늦게라도 만들 수 있어 그 profile 까지 거둔다. 그때도 거두지 못하면 다음 시도가 시작할 때 거둔다.
      */
     @Override
     public void provision(String profileName) {
+        removeAbandoned(profileName);
         IssuedToken token = tokens.issue(profileName, "profile " + profileName);
         try {
             dashboard.createProfile(profileName, token.rawToken());
-        } catch (RuntimeException failure) {
-            // 만들지 못했으면 그 토큰만 거둔다. 이름이 이미 쓰이는 경우 그 profile 의 토큰은 건드리지 않는다.
+        } catch (HermesRequestRejected refusal) {
+            // 만든 것이 없다. 이름이 이미 쓰이는 경우 그 profile 과 그 profile 의 토큰은 건드리지 않는다.
             revokeIssued(profileName, token);
-            throw failure;
+            throw refusal;
+        } catch (RuntimeException failure) {
+            throw rollbackUnknownCreate(profileName, token, failure);
         }
         try {
             String key = keys.next();
@@ -111,6 +118,56 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
             ErrorCode.HERMES_PROVISION_FAILED,
             "could not provision the Hermes profile; the half-made profile was removed",
             failure);
+    }
+
+
+    /**
+     * 만들었는지 모르는 실패를 되돌린다.
+     *
+     * <p>토큰을 먼저 폐기한 뒤 지운다. Hermes 가 아직 만드는 중이어도 지우기는 만들기가 끝난 다음에 처리되므로 늦게 생긴 profile 도
+     * 지워진다. 지우기 응답까지 늦어 실패로 끝나면 원래 오류를 올리고, 남은 것은 다음 시도의 {@link #removeAbandoned} 가 거둔다.
+     */
+    private RuntimeException rollbackUnknownCreate(String profileName, IssuedToken token, RuntimeException failure) {
+        revokeIssued(profileName, token);
+        boolean removed;
+        try {
+            removed = isAbandoned(profileName) && removeProfile(profileName);
+        } catch (RuntimeException checkFailure) {
+            log.error("만들다 만 profile 인지 확인하지 못해 지우지 않았다 profile={}", profileName, checkFailure);
+            return failure;
+        }
+        if (!removed) {
+            return failure;
+        }
+        return new ApiException(
+            ErrorCode.HERMES_PROVISION_FAILED,
+            "could not confirm the Hermes profile was created; it was removed",
+            failure);
+    }
+
+
+    /**
+     * 앞선 시도가 만들다 남긴 profile 이 있으면 거둔다. 남아 있으면 그 이름으로 다시 만들 수 없다.
+     *
+     * <p>거두지 못해도 만들기를 이어 간다. 이름이 정말 막혀 있으면 Hermes 가 이미 쓰이는 이름이라고 거절한다.
+     */
+    private void removeAbandoned(String profileName) {
+        if (isAbandoned(profileName)) {
+            log.info("앞서 만들다 남긴 profile 이 있으면 거두고 다시 만든다 profile={}", profileName);
+            removeProfile(profileName);
+        }
+    }
+
+
+    /**
+     * Control Plane 이 만들다 만 profile 인지 본다. 누가 쓰는 profile 이면 거짓이어야 한다.
+     *
+     * <p>그 이름으로 발급한 토큰이 모두 폐기됐고 key 파일도 없을 때만 참이다. 쓰이는 profile 은 폐기하지 않은 토큰과 key 파일을 갖는다.
+     * key 파일은 만들기의 마지막에 쓰고, 거둘 때는 profile 을 지운 뒤에야 지운다. 사람이 Hermes 에서 직접 만든 profile 은 여기서 참이어도
+     * 관리 표식이 없어 대시보드 plugin 이 지우기를 거절한다.
+     */
+    private boolean isAbandoned(String profileName) {
+        return tokens.hasOnlyRevokedTokens(profileName) && !keyStore.exists(profileName);
     }
 
 

@@ -134,4 +134,20 @@ class AgentTokenServiceTest {
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }
+
+
+    @Test
+    @DisplayName("발급한 토큰이 모두 폐기됐을 때만 모두 폐기됐다고 답하고, 발급한 적이 없으면 아니라고 답한다")
+    void hasOnlyRevokedTokensOnlyWhenEveryIssuedTokenIsRevoked() {
+        assertThat(tokens.hasOnlyRevokedTokens("hermes-profile")).as("발급한 적이 없다").isFalse();
+        var first = tokens.issue("hermes-profile", "hermes");
+        var second = tokens.issue("hermes-profile", "hermes");
+        tokens.issue("other-profile", "hermes");
+
+        tokens.revokeIssued(first.token().id());
+        assertThat(tokens.hasOnlyRevokedTokens("hermes-profile")).as("하나가 살아 있다").isFalse();
+
+        tokens.revokeIssued(second.token().id());
+        assertThat(tokens.hasOnlyRevokedTokens("hermes-profile")).as("모두 폐기했다").isTrue();
+    }
 }

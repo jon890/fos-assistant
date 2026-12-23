@@ -3,6 +3,7 @@ package com.bifos.assistant.people;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -29,8 +30,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -129,7 +133,7 @@ class HermesProfileProvisionerTest {
     @Test
     @DisplayName("만들지 못하면 방금 발급한 토큰만 폐기한다")
     void revokesOnlyIssuedTokenWhenCreateFails(@TempDir Path dir) {
-        dashboard.failOnCreate(() -> new ApiException(ErrorCode.HERMES_PROFILE_EXISTS, "already taken"));
+        dashboard.failOnCreate(StubHermesDashboardClient::nameTaken);
 
         assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
 
@@ -156,7 +160,7 @@ class HermesProfileProvisionerTest {
     @Test
     @DisplayName("이미 있는 이름이면 만들지 않고 그대로 알린다")
     void reportsExistingNameAsIsWithoutCreating(@TempDir Path dir) {
-        dashboard.failOnCreate(() -> new ApiException(ErrorCode.HERMES_PROFILE_EXISTS, "already taken"));
+        dashboard.failOnCreate(StubHermesDashboardClient::nameTaken);
 
         assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE))
             .isInstanceOf(ApiException.class)
@@ -313,5 +317,130 @@ class HermesProfileProvisionerTest {
             .extracting(thrown -> ((ApiException)thrown).code())
             .isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(dashboard.deletedProfiles()).containsExactly("위로 올라가는 이름");
+    }
+
+
+    /** 발급과 폐기를 기억하는 토큰 대역으로 바꾼다. 돌려주는 집합은 폐기하지 않은 토큰 번호다. */
+    private Set<Long> trackTokens() {
+        AtomicLong issued = new AtomicLong();
+        Set<Long> live = new HashSet<>();
+        when(tokens.issue(anyString(), anyString())).thenAnswer(call -> {
+            long id = issued.incrementAndGet();
+            live.add(id);
+            return new IssuedToken(new AgentTokenView(id, PROFILE, "label", Instant.EPOCH, null, null), RAW_TOKEN);
+        });
+        doAnswer(call -> live.remove(call.<Long>getArgument(0))).when(tokens).revokeIssued(anyLong());
+        doAnswer(call -> {
+            live.clear();
+            return null;
+        }).when(tokens).revokeAllFor(PROFILE);
+        when(tokens.hasOnlyRevokedTokens(PROFILE)).thenAnswer(call -> issued.get() > 0 && live.isEmpty());
+        return live;
+    }
+
+
+    private static ApiException timeout() {
+        return new ApiException(ErrorCode.HERMES_UNAVAILABLE, "read timed out");
+    }
+
+
+    @Test
+    @DisplayName("만들기가 제한 시간을 넘긴 뒤 Hermes 가 늦게 끝내도 profile 과 살아 있는 토큰이 남지 않는다")
+    void removesProfileCreatedAfterTimeout(@TempDir Path dir) {
+        Set<Long> live = trackTokens();
+        dashboard.failAfterCreate(HermesProfileProvisionerTest::timeout);
+
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE))
+            .isInstanceOf(ApiException.class)
+            .extracting(thrown -> ((ApiException)thrown).code())
+            .isEqualTo(ErrorCode.HERMES_PROVISION_FAILED);
+
+        assertThat(dashboard.deletedProfiles()).containsExactly(PROFILE);
+        assertThat(live).isEmpty();
+        assertThat(dir.resolve(PROFILE)).doesNotExist();
+    }
+
+
+    @Test
+    @DisplayName("시간 초과로 되돌린 뒤 같은 이름으로 다시 만들 수 있다")
+    void canCreateAgainAfterTimeout(@TempDir Path dir) {
+        Set<Long> live = trackTokens();
+        dashboard.failAfterCreate(HermesProfileProvisionerTest::timeout);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+
+        dashboard.stopFailing();
+        provisionerAt(dir).provision(PROFILE);
+
+        assertThat(live).hasSize(1);
+        assertThat(keyStoreAt(dir).resolve(PROFILE)).isEqualTo(dashboard.env(PROFILE).get("API_SERVER_KEY"));
+    }
+
+
+    @Test
+    @DisplayName("시간 초과 뒤 지우기도 실패하면 원래 오류가 올라오고, 다음 시도가 남은 profile 을 거두고 만든다")
+    void nextAttemptRemovesProfileLeftByFailedRollback(@TempDir Path dir) {
+        Set<Long> live = trackTokens();
+        ApiException original = timeout();
+        dashboard.failAfterCreate(() -> original);
+        dashboard.failOnDelete(HermesProfileProvisionerTest::timeout);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isSameAs(original);
+        assertThat(dashboard.deletedProfiles()).as("첫 시도는 거두지 못했다").isEmpty();
+        assertThat(live).isEmpty();
+
+        dashboard.stopFailing();
+        provisionerAt(dir).provision(PROFILE);
+
+        assertThat(dashboard.deletedProfiles()).containsExactly(PROFILE);
+        assertThat(live).hasSize(1);
+        assertThat(dir.resolve(PROFILE)).exists();
+    }
+
+
+    @Test
+    @DisplayName("남은 profile 을 다음 시도에서도 거두지 못하면 이름이 이미 쓰인다고 알린다")
+    void reportsNameTakenWhenAbandonedProfileCannotBeRemoved(@TempDir Path dir) {
+        trackTokens();
+        dashboard.failAfterCreate(HermesProfileProvisionerTest::timeout);
+        dashboard.failOnDelete(HermesProfileProvisionerTest::timeout);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE))
+            .isInstanceOf(ApiException.class)
+            .extracting(thrown -> ((ApiException)thrown).code())
+            .isEqualTo(ErrorCode.HERMES_PROFILE_EXISTS);
+    }
+
+
+    @Test
+    @DisplayName("쓰이고 있는 profile 의 이름으로 만들다 거절돼도 시간을 넘겨도 그 profile 과 토큰과 key 파일은 그대로다")
+    void neverRemovesProfileInUse(@TempDir Path dir) {
+        Set<Long> live = trackTokens();
+        provisionerAt(dir).provision(PROFILE);
+        String key = keyStoreAt(dir).resolve(PROFILE);
+
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE))
+            .isInstanceOf(ApiException.class)
+            .extracting(thrown -> ((ApiException)thrown).code())
+            .isEqualTo(ErrorCode.HERMES_PROFILE_EXISTS);
+        dashboard.failOnCreate(HermesProfileProvisionerTest::timeout);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+
+        assertThat(dashboard.deletedProfiles()).isEmpty();
+        assertThat(live).containsExactly(1L);
+        assertThat(keyStoreAt(dir).resolve(PROFILE)).isEqualTo(key);
+    }
+
+
+    @Test
+    @DisplayName("토큰이 모두 폐기됐어도 key 파일이 있으면 만들기를 마친 profile 이라 지우지 않는다")
+    void keepsProfileWithKeyFileEvenIfTokensAreRevoked(@TempDir Path dir) {
+        Set<Long> live = trackTokens();
+        provisionerAt(dir).provision(PROFILE);
+        live.clear();
+
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+
+        assertThat(dashboard.deletedProfiles()).isEmpty();
+        assertThat(dir.resolve(PROFILE)).exists();
     }
 }

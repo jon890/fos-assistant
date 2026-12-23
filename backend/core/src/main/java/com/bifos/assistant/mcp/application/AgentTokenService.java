@@ -94,6 +94,18 @@ public class AgentTokenService {
 
 
     /**
+     * 그 profile 에 토큰을 발급한 적이 있고 그 토큰이 모두 폐기됐는지 본다. 발급한 적이 없으면 거짓이다.
+     *
+     * <p>발급과 폐기가 따로 커밋되므로 읽기도 새 트랜잭션에서 한다. 부르는 쪽 트랜잭션의 스냅샷으로 읽으면 방금 커밋한 폐기가 보이지 않는다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public boolean hasOnlyRevokedTokens(String profileName) {
+        return tokens.existsByProfileName(profileName)
+            && !tokens.existsByProfileNameAndRevokedAtIsNull(profileName);
+    }
+
+
+    /**
      * 토큰 원문을 인증한다.
      *
      * <p>토큰이 있고, 폐기되지 않았고, profile 이 묶였을 때만 통과시키고 사용 시각을 남긴다. profile 이 빈 토큰은
