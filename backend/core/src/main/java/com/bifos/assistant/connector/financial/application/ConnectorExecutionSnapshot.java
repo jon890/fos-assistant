@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.financial.domain.ColumnDigest;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.shared.util.Sha256;
@@ -190,7 +191,7 @@ public final class ConnectorExecutionSnapshot {
         String scopeJson,
         TextCipher cipher,
         Instant now,
-        FinancialDigest digest) {
+        ColumnDigest digest) {
         require(action != null && binding != null && action.id() != null && binding.id() != null);
         require((action.risk() == ToolRisk.FINANCIAL || action.risk() == ToolRisk.PURCHASE)
             && action.approvalMode() == ToolApproval.ALWAYS
@@ -245,7 +246,7 @@ public final class ConnectorExecutionSnapshot {
 
     /** 저장된 key 식별자로 읽는 방식을 정하고 원문 해시와 표시 내용을 다시 검증한다. */
     public static ConnectorExecutionSnapshot open(
-        ConnectorAction action, ConnectorActionExecution row, TextCipher cipher, FinancialDigest digest) {
+        ConnectorAction action, ConnectorActionExecution row, TextCipher cipher, ColumnDigest digest) {
         require(action != null && row != null && Objects.equals(action.id(), row.actionId()));
         require(action.bodyErasedAt() == null);
         require(PROTOCOL.equals(row.protocol()));
@@ -328,7 +329,7 @@ public final class ConnectorExecutionSnapshot {
 
 
     /** DB 의 request_key 칸과 같은 의도 차단이 쓰는 값이다. 원재료를 keyed hash 한다. */
-    public String storedRequestKey(FinancialDigest digest, Long userId, String connectorId, String tool) {
+    public String storedRequestKey(ColumnDigest digest, Long userId, String connectorId, String tool) {
         return digest.of("request_key", requestKey(userId, connectorId, tool));
     }
 

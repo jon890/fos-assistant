@@ -357,7 +357,7 @@ public class TurnCancellation {
         TurnRunRef run;
         synchronized (handle.runs) {
             run = handle.runs.stream()
-                .filter(it -> it.runId.equals(runId))
+                .filter(it -> it.getRunId().equals(runId))
                 .findFirst()
                 .orElse(null);
             if (run == null) {
@@ -383,27 +383,27 @@ public class TurnCancellation {
         if (handle == null || runId == null) {
             return;
         }
-        handle.runs.removeIf(run -> run.runId.equals(runId));
+        handle.runs.removeIf(run -> run.getRunId().equals(runId));
     }
 
 
     public List<TurnRunRef> pendingStops(TurnHandle handle) {
-        return handle.runs.stream().filter(run -> !run.stopSent.get()).toList();
+        return handle.runs.stream().filter(run -> !run.getStopSent().get()).toList();
     }
 
 
     /** 같은 run 에 중지를 두 번 보내지 않고, 실패한 run 은 다음 요청에서 다시 보낸다. */
     public boolean stopRun(TurnRunRef run) {
         synchronized (run) {
-            if (run.stopSent.get()) {
+            if (run.getStopSent().get()) {
                 return true;
             }
             try {
-                runtimes.of(run.target).stop(run.target, run.runId);
-                run.stopSent.set(true);
+                runtimes.of(run.getTarget()).stop(run.getTarget(), run.getRunId());
+                run.getStopSent().set(true);
                 return true;
             } catch (RuntimeException ex) {
-                log.warn("Hermes 실행을 멈추지 못했다 runId={}", run.runId, ex);
+                log.warn("Hermes 실행을 멈추지 못했다 runId={}", run.getRunId(), ex);
                 return false;
             }
         }
@@ -417,7 +417,7 @@ public class TurnCancellation {
 
     /** 일부 run 에 중지가 이미 전달됐으면 이전 실행 상태로 안전하게 되돌릴 수 없다. */
     public boolean hasStoppedRuns(TurnHandle handle) {
-        return handle.runs.stream().anyMatch(run -> run.stopSent.get());
+        return handle.runs.stream().anyMatch(run -> run.getStopSent().get());
     }
 
 
