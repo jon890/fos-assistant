@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
+import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
+import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -16,19 +18,14 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.action.application.ApprovalAcknowledgeSteps;
-import com.bifos.assistant.connector.action.application.BrowserApprovalWake;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -64,7 +61,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
@@ -139,22 +135,10 @@ class ApprovalRetriesTest {
     PlatformTransactionManager transactionManager;
 
     @Autowired
-    ConnectorCatalogCache catalog;
+    ConnectorActionDetails details;
 
     @Autowired
-    ConnectorConnectionRepository connections;
-
-    @Autowired
-    BrowserApprovalWake browserWake;
-
-    @Autowired
-    ApplicationEventPublisher events;
-
-    @Autowired
-    NotificationService notifications;
-
-    @Autowired
-    ConversationNotices notices;
+    ConnectorActionSignals signals;
 
     @Autowired
     ApprovalAcknowledgeSteps steps;
@@ -242,7 +226,7 @@ class ApprovalRetriesTest {
         AgentExecution answer = fixture.root(owner, agent, room, NOW.minusSeconds(600), NOW.minusSeconds(590), ExecutionStatus.SUCCEEDED);
         UUID lost = fixture.action(answer, "drive", "upload", "WRITE", "REJECTED", NOW.minusSeconds(500), null);
         fixture.refuse(lost, ConnectorAction.NOT_EXECUTABLE, null);
-        ApprovalAcknowledgeSteps failing = new ApprovalAcknowledgeSteps(actions, catalog, connections, browserWake, events, notifications, notices,
+        ApprovalAcknowledgeSteps failing = new ApprovalAcknowledgeSteps(actions, details, signals,
             Clock.systemUTC()) {
             @Override
             public ConnectorAction acknowledge(ConnectorAction locked) {

@@ -197,6 +197,9 @@ assistant:
   browser:
     # 기능을 켜는 검사가 이 값을 덮는다. 주소와 경로는 실재하지 않는 시험 값이다
     enabled: false
+    # 로그인 카드 정리가 검사 도중 스스로 돌아, 어제 열린 것으로 만든 로그인 카드를 수명이 지났다고 닫지 않게 한다.
+    # 이 간격을 쓰는 다른 브라우저 정리도 함께 늦춘다. 검사는 그 메서드를 직접 부른다
+    sweep-interval: 1h
     proxy-url: https://browser-proxy.example.test
     image: example/browser:test
     network: example-browser
