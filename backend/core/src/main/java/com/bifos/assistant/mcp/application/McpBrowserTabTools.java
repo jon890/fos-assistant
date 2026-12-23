@@ -59,6 +59,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -373,8 +374,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 body.put("message", resources.text(BrowserToolText.PURCHASE_ACTION_MESSAGE));
             }
         }
-        body.put("elements", root != null ? read.wideModelElements(WriteClickNames::write)
-            : available ? read.shoppingModelElements() : read.modelElements());
+        var readableFields = read.hasFieldValues() ? loginGuard.readableFields(caller, screen) : Set.<String>of();
+        body.put("elements", read.modelElements(available, root == null ? null : WriteClickNames::write, readableFields));
         body.put("elements_truncated", read.elementsTruncated());
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
         return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs())));

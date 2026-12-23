@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -18,6 +19,41 @@ import tools.jackson.databind.node.ObjectNode;
 class PageReadScriptTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+
+    @Test
+    @DisplayName("허용한 글 칸만 공개하고 민감한 형식은 글의 일부만 가린다")
+    void publishesOnlyAllowedFieldValues() {
+        PageRead read = PageReadScript.parseValue(JSON.readTree("""
+            {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
+            {"ref":"e1","kind":"textarea","label":"자기소개","value":"작성한 글","value_truncated":true},
+            {"ref":"e2","kind":"input","label":"보호 칸","value_withheld":true,"value":"숨긴 글","value_truncated":true},
+            {"ref":"e3","kind":"input","label":"기타","value":"2019 2020 2021 견본 4111-1111-1111-1111"},
+            {"ref":"e4","kind":"select","label":"국가 번호","value_withheld":true,"selected":"+82","options":["+82","+1"]}]}
+            """), "example.com", url -> true);
+
+        assertThat(read.modelElements().getFirst()).doesNotContainKeys("value", "value_truncated");
+        var elements = read.modelElements(false, null, Set.of("e1", "e2", "e3", "e4"));
+        assertThat(elements.getFirst()).containsEntry("value", "작성한 글").containsEntry("value_truncated", true);
+        assertThat(elements.get(1)).containsEntry("value_withheld", true).containsEntry("value_present", true)
+            .doesNotContainKeys("value", "value_truncated", "human_only");
+        assertThat(elements.get(2)).containsEntry("value", "2019 2020 2021 견본 [가림]").containsEntry("value_redacted", true);
+        assertThat(elements.get(3)).containsEntry("options", List.of("+82", "+1")).doesNotContainKey("selected");
+    }
+
+
+    @Test
+    @DisplayName("결제와 인증 화면, 판정 표시가 빠진 화면은 일반 칸의 값도 버린다")
+    void withholdsFieldValuesWhenScreenIsUnsafe() {
+        for (String flags : List.of("\"payment_screen\":true,\"authentication_required\":false,",
+            "\"payment_screen\":false,\"authentication_required\":true,", "\"payment_screen\":false,")) {
+            PageRead read = PageReadScript.parseValue(JSON.readTree("""
+                {"url":"https://example.com/",%s"elements":[{"ref":"e1","kind":"input","value":"보호할 글","value_truncated":true}]}
+                """.formatted(flags)), "example.com", url -> true);
+
+            assertThat(read.modelElements(false, null, Set.of("e1")).getFirst()).doesNotContainKeys("value", "value_truncated");
+        }
+    }
 
 
     @Test
@@ -72,7 +108,7 @@ class PageReadScriptTest {
         assertThat(read.target("e2").orElseThrow().expanded()).isNull();
         assertThat(read.target("e3").orElseThrow().expanded()).isNull();
         assertThat(read.modelElements()).noneMatch(row -> row.containsKey("expanded"));
-        assertThat(read.shoppingModelElements()).noneMatch(row -> row.containsKey("expanded"));
+        assertThat(read.modelElements(true, null, Set.of())).noneMatch(row -> row.containsKey("expanded"));
     }
 
 

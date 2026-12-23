@@ -14,6 +14,10 @@ export type PushConfig = components["schemas"]["PushConfigView"];
 /** 내 기기 목록이다. 주소와 키 원문은 오지 않는다 */
 export type PushDeviceList = ContractData<"/api/v1/push/devices", "get">;
 
+/** 내 푸시 설정이다. 지금은 조용한 시간만 있다 */
+export type PushSettingsData = components["schemas"]["PushSettingsView"];
+export type QuietHours = PushSettingsData["quietHours"];
+
 /** 등록 요청 본문이다. `publicKey` 는 구독할 때 쓴 VAPID 공개 키로, 서버가 지금 키와 다르면 409 로 거절한다 */
 export type PushRegistrationBody = {
   endpoint: string;
@@ -51,6 +55,18 @@ export function deleteCurrentPushDevice(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ endpoint }),
     signal,
+  });
+}
+
+export function fetchPushSettings(): Promise<Response> {
+  return fetch("/api/push/settings", { cache: "no-store" });
+}
+
+export function saveQuietHours(quietHours: QuietHours): Promise<Response> {
+  return fetch("/api/push/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ quietHours }),
   });
 }
 
