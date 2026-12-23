@@ -8,7 +8,7 @@ const CONTROL_PLANE_CONNECTOR = "fos-assistant";
 
 /**
  * 닫힌 로그인 카드 자리에 남는 한 줄이다. 어떻게 끝났는지는 서버가 저장한 닫은 까닭이고, 사이트 이름은 서버의 이름표(`LoginSites`)가 준다.
- * 이름을 모르면 이름 없이 쓴다. 열린 카드면 null 이다. 동작은 `docs/features/browser/in-chat-login/flow.md` 의 "끝난 카드의 결과 한 줄" 이 갖는다.
+ * 이름을 모르면 이름 없이 쓴다. 열린 카드와 마친 카드(`DONE`)면 null 이다. 마친 것은 비서가 다음 일을 이어 가는 것으로 안다. 동작은 `docs/features/browser/in-chat-login/flow.md` 의 "끝난 카드의 결과 한 줄" 이 갖는다.
  */
 export function closedLoginText(handoff: Handoff): string | null {
   const name =
@@ -18,8 +18,6 @@ export function closedLoginText(handoff: Handoff): string | null {
       : handoff.connectorTitle);
   const login = name ? `${name} 로그인` : "로그인";
   switch (handoff.closedReason) {
-    case "DONE":
-      return `${login}을 마쳤어요.`;
     case "STOPPED":
       return `${login}을 그만뒀어요.`;
     case "LOGIN_EXPIRED":
