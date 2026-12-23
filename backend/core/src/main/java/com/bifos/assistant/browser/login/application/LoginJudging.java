@@ -188,7 +188,8 @@ public class LoginJudging {
             return judgingState(formState);
         }
         if (LoginJudgment.statusOf(judgment, acted(entry)) != JudgeStatus.DONE) {
-            return now.keepsInputs(judged, chosenInputs(judgment)) ? apply(entry, tab, result, formState) : judgingState(formState);
+            return now.keepsInputs(judged, chosenInputs(judgment)) && now.keepsElements(judged, chosenTargets(judgment))
+                ? apply(entry, tab, result, formState) : judgingState(formState);
         }
         String document = tab + "|" + now.url() + "|" + now.timeOrigin();
         if (!document.equals(doneBefore) && !now.fingerprint().equals(judged.fingerprint())) {
@@ -203,6 +204,29 @@ public class LoginJudging {
     private static List<Integer> chosenInputs(LoginJudgment judgment) {
         return Stream.of(judgment.username(), judgment.password(), judgment.code(), judgment.answer(),
             judgment.captcha() == null ? null : judgment.captcha().field()).filter(Objects::nonNull).toList();
+    }
+
+
+    /**
+     * 답이 고른, 누를 요소와 그림 요소의 번호다. 다시 보내기는 뺀다. 남은 시간이 글에 든 단추는 읽을 때마다 달라 답이 끝내 적용되지 않는다. 제출 단추는 값을
+     * 넣기 직전에 다시 찾는다.
+     */
+    private static List<Integer> chosenTargets(LoginJudgment judgment) {
+        List<Integer> targets = new ArrayList<>(judgment.codeRequests());
+        targets.add(judgment.flow().auto());
+        targets.add(judgment.keep());
+        targets.addAll(judgment.accounts());
+        judgment.buttons().forEach(button -> targets.add(button.n()));
+        judgment.providers().forEach(provider -> targets.add(provider.n()));
+        if (judgment.consent() != null) {
+            targets.add(judgment.consent().allow());
+            targets.addAll(judgment.consent().items());
+        }
+        if (judgment.captcha() != null) {
+            targets.add(judgment.captcha().image());
+            targets.add(judgment.captcha().refresh());
+        }
+        return targets;
     }
 
 
@@ -417,7 +441,8 @@ public class LoginJudging {
      */
     static LoginJudgeAsk ask(LoginEntry entry, JudgeQuestion question) {
         List<String> held = held(entry);
-        boolean submitted = entry.progress.submitted().isPresent();
+        // 계정 탭에 값을 내고 따라가는 동안은 진행 기록을 아직 바꾸지 않았다. 모델에는 냈다고 알린다
+        boolean submitted = entry.progress.submitted().isPresent() || entry.following;
         String provider = entry.provider == null ? null : entry.provider.accountSite;
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)

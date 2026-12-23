@@ -718,6 +718,8 @@ final class LoginEntry {
      * 돌아올 수 있어, 계정 사이트가 받은 값만 옮기고 원래 사이트가 받은 값과 앞서 분리한 표시는 그대로 둔다.
      */
     synchronized void providerReturned(LoginTab returned, LoginForm.Progress fresh) {
+        // 원래 사이트의 새 화면에는 아직 낸 값이 없다
+        following = false;
         boolean again = provider.separated;
         provider.separated = true;
         boolean mine = valuesSite == null || valuesSite.equals(provider.accountSite);
@@ -787,6 +789,10 @@ final class LoginEntry {
         pressed();
         screenHeld = held;
     }
+
+
+    /** 값을 내고 그 결과를 따라가는 중인가. 진행 기록이 바뀌기 전에도 판단에 냈다고 알리려고 둔다. */
+    boolean following;
 
 
     /** 값을 냈다는 것만 적는다. 진행 기록은 바꾸지 않는다. */

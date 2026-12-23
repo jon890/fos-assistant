@@ -962,6 +962,24 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("계정 팝업에 처음 값을 낸 뒤 따라가며 하는 판단에는 값을 냈다고 알린다")
+    void judgmentAfterAccountSubmitSaysSubmitted() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_REJECTED, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_REJECTED);
+        };
+        int before = judgeInputs.size();
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+
+        assertThat(judgeInputs.subList(before, judgeInputs.size())).isNotEmpty()
+            .allMatch(input -> input.contains("\"submitted\":true"));
+    }
+
+
     /** 계정 팝업에 값을 넣자 그 팝업이 원래 사이트의 계정 연결 화면으로 돌아온 진행이다. */
     private void popupReturnedToSite() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));

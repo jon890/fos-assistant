@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -297,6 +298,16 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         }
         Map<String, Long> current = counts(elements.stream().filter(LoginScreenDigest::typedInput).toList());
         return counts(wanted).entrySet().stream().allMatch(each -> current.getOrDefault(each.getKey(), 0L) >= each.getValue());
+    }
+
+
+    /**
+     * 앞서 본 화면의 그 번호 요소가 지금도 같은 번호의 같은 요소인가. 누를 곳과 그림은 요소 번호로 다시 찾으므로, 앞에 요소가 끼어들어 번호가 밀리면 거짓이다.
+     * 앞서 본 화면에 없는 번호는 보지 않는다.
+     */
+    public boolean keepsElements(LoginScreenDigest before, List<Integer> numbers) {
+        return numbers.stream().filter(Objects::nonNull)
+            .allMatch(n -> before.element(n).map(found -> element(n).filter(found::equals).isPresent()).orElse(true));
     }
 
 

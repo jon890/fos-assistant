@@ -833,4 +833,21 @@ class LoginCardFollowTest {
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
         assertThat(savedValues).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("판단하는 동안 단추 앞에 링크가 끼어들면 옛 단추 번호의 답을 버리고 다시 판단한 뒤 카드를 펼친다")
+    void answerWithShiftedPressTargetIsDropped() {
+        LoginScreenDigest.Element field = new LoginScreenDigest.Element(1, "input", "text", "", "인증번호");
+        UUID key = collapsedWithJudge(
+            () -> Optional.of("{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [" + (banner == 1 ? 2 : 3) + "]}"),
+            form(HOME, 3, "code"), () -> banner == 0 ? screenAt(HOME, 3, field, new LoginScreenDigest.Element(2, "button", "button", "", "인증번호 받기"))
+                : screenAt(HOME, 3, field, new LoginScreenDigest.Element(2, "a", "", "", "광고"),
+                    new LoginScreenDigest.Element(3, "button", "button", "", "인증번호 받기")));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(banner).as("바뀐 화면을 다시 판단한다").isEqualTo(2);
+    }
 }
