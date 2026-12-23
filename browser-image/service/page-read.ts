@@ -214,50 +214,84 @@ const readPage = (
     }
     return masked + value.slice(previous);
   };
-  const tableHeader = (el) => {
+  const tablePlaces = new WeakMap();
+  // 합친 칸(rowspan, colspan)을 펼쳐 칸마다 차지하는 행과 열을 구한다
+  const placesOf = (table) => {
+    if (!tablePlaces.has(table)) {
+      const places = new Map();
+      let section = null;
+      let filled = [];
+      for (const [y, row] of Array.from(table.rows).entries()) {
+        if (row.parentElement !== section) {
+          section = row.parentElement;
+          filled = [];
+        }
+        let x = 0;
+        for (const cell of row.cells) {
+          while (filled[x] > y) x += 1;
+          const right = x + cell.colSpan;
+          const bottom = y + (cell.rowSpan || Infinity);
+          places.set(cell, { x, right, y, bottom, section });
+          for (; x < right; x += 1) filled[x] = bottom;
+        }
+      }
+      tablePlaces.set(table, places);
+    }
+    return tablePlaces.get(table);
+  };
+  const headerRow = (row) =>
+    row.parentElement.tagName === "THEAD" ||
+    (row.querySelector(":scope > th") &&
+      Array.from(row.cells).every(
+        (cell, index) =>
+          cell.tagName === "TH" ||
+          (index === 0 &&
+            !cell.innerText.trim() &&
+            !cell.querySelector("input,textarea,select")),
+      ));
+  // 칸의 행 제목과 열 제목이다. 하나만 고르면 "1" 같은 행 번호만 남아 열의 용도가 빠진다
+  const tableHeaders = (el) => {
     const cell = el.closest("td,th");
-    const row = cell?.closest("tr");
-    if (!row) return "";
+    const table = cell?.closest("table");
+    const at = table && placesOf(table).get(cell);
+    if (!at) return [];
     const named = (cell.headers || "")
       .split(/\s+/)
       .map((id) => cell.getRootNode().getElementById?.(id))
       .filter(
         (header) =>
-          header?.tagName === "TH" &&
-          header.closest("table") === row.closest("table"),
+          header?.tagName === "TH" && header.closest("table") === table,
       );
-    if (named.length) return named.map((header) => header.innerText).join(" ");
-    for (
-      let before = cell.previousElementSibling;
-      before;
-      before = before.previousElementSibling
-    ) {
+    if (named.length) return named.map((header) => header.innerText);
+    let rowHeader = null;
+    for (const [header, place] of placesOf(table)) {
       if (
-        before.tagName === "TH" &&
-        !["col", "colgroup"].includes(before.scope)
+        header.tagName === "TH" &&
+        !["col", "colgroup"].includes(header.scope) &&
+        place.section === at.section &&
+        place.y <= at.y &&
+        at.y < place.bottom &&
+        place.right <= at.x &&
+        (!rowHeader || place.x > rowHeader.x)
       )
-        return before.innerText;
+        rowHeader = { x: place.x, text: header.innerText };
     }
-    const column = Array.from(row.cells)
-      .slice(0, cell.cellIndex)
-      .reduce((index, each) => index + each.colSpan, 0);
-    const head = row.closest("table")?.tHead;
-    const headerRow =
-      head?.rows.length === 1 ? head.rows[0] : row.previousElementSibling;
-    if (
-      !headerRow ||
-      !Array.from(headerRow.cells || []).every(
-        (header) => header.tagName === "TH" && header.rowSpan === 1,
-      )
-    )
-      return "";
-    let index = 0;
-    for (const header of headerRow?.cells || []) {
-      index += header.colSpan;
-      if (index > column)
-        return header.tagName === "TH" ? header.innerText : "";
+    // 표 머리와, 이 칸 위로 가장 가까운 제목 행의 묶음을 본다
+    const above = Array.from(table.rows).slice(0, at.y);
+    const near = new Set();
+    for (const row of above.toReversed()) {
+      if (headerRow(row)) near.add(row);
+      else if (near.size) break;
     }
-    return "";
+    const columns = above
+      .filter((row) => near.has(row) || row.parentElement.tagName === "THEAD")
+      .flatMap((row) => Array.from(row.cells))
+      .filter((header) => {
+        const place = placesOf(table).get(header);
+        return place.x < at.right && at.x < place.right;
+      })
+      .map((header) => header.innerText);
+    return [rowHeader?.text, ...columns];
   };
   const fieldContext = (el, row) => {
     const description = el.closest("dd")?.previousElementSibling;
@@ -266,7 +300,7 @@ const readPage = (
       ...(el.getAttribute("aria-labelledby") || "")
         .split(/\s+/)
         .map((id) => el.getRootNode().getElementById?.(id)?.innerText),
-      tableHeader(el),
+      ...tableHeaders(el),
       description?.tagName === "DT" ? description.innerText : "",
       el.closest("fieldset")?.querySelector(":scope > legend")?.innerText,
     ]
@@ -276,7 +310,7 @@ const readPage = (
       ref: row.ref,
       kind: row.kind,
       label: row.label,
-      context: [...new Set(context)].slice(0, 6),
+      context: [...new Set(context)].slice(0, 8),
       type: clip(el.type),
       name: clip(el.name),
       id: clip(el.id),

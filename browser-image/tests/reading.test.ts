@@ -168,6 +168,35 @@ test(
         assert.equal(pictured.login_context.fields.length, 1);
       }
 
+      // 행 제목과 열 제목이 함께 있는 표에서는 둘 다 판단에 넣는다. 합친 칸이 있어도 열이 밀리지 않는다
+      await page.setContent(`
+        <table><thead><tr><th>구분</th><th>이름</th><th>주민번호 앞자리</th></tr></thead><tbody>
+          <tr><th>1</th><td><input name=name1 value=이름값></td><td><input name=front1 value=900101></td></tr>
+          <tr><th>2</th><td><input name=name2 value=이름값></td><td><input name=front2 value=910202></td></tr></tbody></table>
+        <table><tr><th></th><th>관계</th><th>주민번호 앞자리</th></tr>
+          <tr><th rowspan=2>가족</th><td><input name=rel1 value=부></td><td><input name=front3 value=600101></td></tr>
+          <tr><td><input name=rel2 value=모></td><td><input name=front4 value=610202></td></tr></table>
+        <table><thead><tr><th rowspan=2>이름</th><th colspan=2>주민등록번호</th></tr><tr><th>앞</th><th>뒤</th></tr></thead>
+          <tr><td><input name=name5 value=이름값></td><td><input name=front5 value=620303></td><td><input name=back5 value=1234567></td></tr></table>
+      `);
+      const family = await read();
+      const contexts = Object.fromEntries(
+        family.login_context.fields.map((field) => [field.name, field.context]),
+      );
+      assert.deepEqual(contexts, {
+        name1: ["1", "이름"],
+        front1: ["1", "주민번호 앞자리"],
+        name2: ["2", "이름"],
+        front2: ["2", "주민번호 앞자리"],
+        rel1: ["가족", "관계"],
+        front3: ["가족", "주민번호 앞자리"],
+        rel2: ["가족", "관계"],
+        front4: ["가족", "주민번호 앞자리"],
+        name5: ["이름"],
+        front5: ["주민등록번호", "앞"],
+        back5: ["주민등록번호", "뒤"],
+      });
+
       // 칸의 상한과 화면 합계의 상한에 걸친 연락처는 앞부분도 남기지 않는다
       const contacts = [
         ["010-6182-9374", "010-6182-9"],
