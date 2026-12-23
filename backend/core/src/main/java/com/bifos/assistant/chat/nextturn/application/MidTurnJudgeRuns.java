@@ -161,7 +161,7 @@ public class MidTurnJudgeRuns {
             String code = ex instanceof ApiException api ? api.code().name() : "HERMES_ERROR";
             failQuietly(execution, code);
             log.info("mid-turn judge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
-            return MidTurnVerdict.failed("MODEL_HIDDEN".equals(code) ? code : "HERMES_ERROR");
+            return MidTurnVerdict.failed("MODEL_HIDDEN".equals(code) || "MODEL_NOT_CONFIGURED".equals(code) ? code : "HERMES_ERROR");
         } finally {
             if (runId != null) {
                 cleanup.purgeNow(execution, judge);

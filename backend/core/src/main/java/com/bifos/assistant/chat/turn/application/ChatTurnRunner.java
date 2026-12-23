@@ -339,6 +339,9 @@ public class ChatTurnRunner {
                 notices.post(conversation.id(), IMAGE_UNSUPPORTED_NOTICE);
             }
             noticePersonalFailure(conversation, started, pending, result);
+            if (result.quotaExhausted()) {
+                throw new ApiException(ErrorCode.MODEL_QUOTA_EXHAUSTED, "the usage limit of the chosen model is reached");
+            }
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
         } finally {
             // 끝난 방식대로 이 turn 의 steer 말풍선을 정리한다. 잠금을 풀기 전이다(ADR-20261116 / run-steer)
