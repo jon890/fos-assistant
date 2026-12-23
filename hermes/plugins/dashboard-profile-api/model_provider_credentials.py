@@ -29,6 +29,7 @@ from .common import (
     _rejected,
     logger,
 )
+from . import provider_loading
 from .model_providers import DECLARATION_ID_RE, DECLARATION_ROOT, PLUGIN_ROOT_ENV, _load_declarations
 
 CREDENTIAL_PATH = "/api/model-provider-credentials"
@@ -42,6 +43,8 @@ REVISION_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 PROFILE_HOME = "{profileHome}"
 PROVIDER_READS_TOKEN = "PROVIDER_READS_TOKEN"
 IMAGE_NOT_NATIVE = "IMAGE_NOT_NATIVE"
+# 앞선 확인에서 다시 읽게 해도 gateway 가 provider 를 등록하지 못했다. 503 답의 `detail` 이다.
+PROVIDER_NOT_REGISTERED = "PROVIDER_NOT_REGISTERED"
 
 
 def _revision_marker(home: pathlib.Path, provider: str) -> pathlib.Path:
@@ -248,26 +251,27 @@ def _answer(changed: bool, reason=None):
     return JSONResponse({"changed": changed, "refused": reason is not None, "reason": reason}, status_code=200)
 
 
-def _put(profile: str, declaration: dict, value: str, revision: str):
+def _apply(profile: str, declaration: dict, value: str, revision: str):
+    """토큰과 플러그인을 쓴다. (바꿨는지, 쓰지 않았을 때의 답)이다. 썼거나 이미 같으면 뒤 칸은 None 이다."""
     home, rejected = _home(profile)
     if rejected is not None:
-        return rejected
+        return False, rejected
     if home is None:
-        return _rejected("없는 profile 이다", 404)
+        return False, _rejected("없는 profile 이다", 404)
     source = _plugin_source(declaration)
     if source is None:
-        return _rejected("provider 플러그인 원본이 없다", 409)
+        return False, _rejected("provider 플러그인 원본이 없다", 409)
     config_path = home / "config.yaml"
     config = _read_yaml(config_path)
     model = config.get("model")
     if isinstance(model, dict) and model.get("provider") in declaration["tokenReaders"]:
-        return _answer(False, PROVIDER_READS_TOKEN)
+        return False, _answer(False, PROVIDER_READS_TOKEN)
     # 선언에서 빠진 모델의 표시는 앞서 쓴 표식으로 찾아 지운다. 표식을 덮어쓰기 전에 읽는다.
     declared = {entry["id"] for entry in declaration["models"]}
     dropped = [name for name in _marked_models(_marked_declaration(home, declaration["id"])) if name not in declared]
     desired = _configured(_without_models(config, declaration["hermesProvider"], dropped), declaration, home)
     if not _image_native(declaration, desired):
-        return _answer(False, IMAGE_NOT_NATIVE)
+        return False, _answer(False, IMAGE_NOT_NATIVE)
 
     changed = _copy_plugin(source, _plugin_target(home, declaration))
     for directory in _profile_dirs(declaration, home):
@@ -289,6 +293,41 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
         # 표식은 마지막에 쓴다. 표식이 맞으면 앞의 셋도 그 번호의 값이다.
         _atomic_private_write(marker, expected)
         changed = True
+    return changed, None
+
+
+def _put(profile: str, declaration: dict, value: str, revision: str):
+    changed, refused = _apply(profile, declaration, value, revision)
+    return _answer(changed) if refused is None else refused
+
+
+def _reload_plugin(home: pathlib.Path, declaration: dict, revision: str) -> bool:
+    """그 번호의 토큰이 아직 이 profile 의 것이면 플러그인을 새 사본으로 바꾼다. 그사이 지우거나 바꿨으면 그만둔다."""
+    marker, target = _revision_marker(home, declaration["id"]), _plugin_target(home, declaration)
+    if not marker.is_file() or marker.read_bytes() != _marker_value(declaration, revision) or not target.is_dir():
+        return False
+    provider_loading.fresh_copy(target)
+    return True
+
+
+async def _put_and_check(profile: str, declaration: dict, value: str, revision: str, lock):
+    """토큰을 쓰고 바로 답한다. gateway 가 그 provider 를 등록했는지는 뒤에서 확인하고, 실패로 끝났으면 다음 맞추기에 알린다."""
+    import asyncio
+
+    from hermes_cli.profiles import get_profile_dir
+
+    async with lock:
+        changed, refused = await asyncio.to_thread(_apply, profile, declaration, value, revision)
+    if refused is not None:
+        return refused
+    home = get_profile_dir(profile)
+
+    async def reload():
+        async with lock:
+            return await asyncio.to_thread(_reload_plugin, home, declaration, revision)
+
+    if not provider_loading.start(profile, home, declaration["hermesProvider"], changed, reload):
+        return _rejected(PROVIDER_NOT_REGISTERED, 503)
     return _answer(changed)
 
 
@@ -383,9 +422,9 @@ async def _model_provider_credential_request(request, lock):
         if not isinstance(revision, str) or not REVISION_RE.fullmatch(revision):
             return _rejected("revision 이 올바르지 않다")
     try:
+        if method == "PUT":
+            return await _put_and_check(body["profile"], declaration, body["value"], body["revision"], lock)
         async with lock:
-            if method == "PUT":
-                return await asyncio.to_thread(_put, body["profile"], declaration, body["value"], body["revision"])
             return await asyncio.to_thread(_delete, body["profile"], body["provider"], declaration)
     except Exception as error:
         logger.error("dashboard-profile-api: 개인 구독 토큰을 %s 못했다: %s",
