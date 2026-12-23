@@ -1,5 +1,5 @@
 // 로컬 확인용 가짜 금융 워크벤치다. 실제 워크벤치와 증권 계좌에 연결하지 않고 data.json 의 지어낸 자료만 답한다.
-// 제안은 저장하지 않는다. 문항끼리 서로의 제안을 보지 않게 내 제안 목록은 늘 비어 있다.
+// 제안은 저장하지 않는다. 방금 올린 것은 다시 조회하면 보이고, 문항끼리 서로의 제안을 보지 않게 잠시 뒤 목록에서 사라진다.
 // 도구의 정책과 설명은 assistant.json(hermes/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
 import { readFileSync } from "node:fs";
 import { serve } from "../stdio.js";
@@ -107,6 +107,9 @@ function detail(id) {
   };
 }
 
+const LISTED_MS = 40_000;
+let recent = [];
+
 const TOOLS = {
   get_connection: () => ({
     user: { id: "fake-user", displayName: "가상 사용자", role: "EDITOR" },
@@ -130,15 +133,24 @@ const TOOLS = {
   get_neighborhood: ({ id, hops = 1 }) => (find(id), around(id, hops)),
   lookup_security: () => ({ matches: [] }),
   list_my_knowledge: () => page([]),
-  list_my_proposals: () => page([]),
+  list_my_proposals: () => {
+    recent = recent.filter(({ at }) => Date.now() - at < LISTED_MS);
+    return page(recent.map(({ proposal }) => proposal));
+  },
   submit_proposals: ({ proposals }) => {
     if (!Array.isArray(proposals) || proposals.length === 0)
       throw { code: "VALIDATION_FAILED", message: "proposals 가 비었습니다." };
+    const created = proposals.map((proposal) => ({
+      ...proposal,
+      id: crypto.randomUUID(),
+      status: "PENDING",
+    }));
+    recent.push(...created.map((proposal) => ({ at: Date.now(), proposal })));
     return {
-      results: proposals.map((proposal, index) => ({
+      results: created.map((proposal, index) => ({
         index,
         status: "created",
-        proposal: { ...proposal, id: crypto.randomUUID(), status: "PENDING" },
+        proposal,
       })),
     };
   },
