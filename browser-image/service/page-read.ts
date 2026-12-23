@@ -1344,24 +1344,43 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   if (reading) {
     // 보이는 영역의 절반 넘게 덮은 요소 아래의 것만 표시한다. 고정 머리글처럼 좁은 것은 누르기가 화면을 굴려 피한다.
     // 목적지로 바로 가는 링크는 덮여 있어도 열 수 있어 표시하지 않는다
-    const wide = new Map();
-    elements.forEach((row, index) => {
-      if (row.kind !== "button" && (row.kind !== "link" || row.free_click))
-        return;
-      const hit = topAt(nodes[index]);
-      const root = coverOf(nodes[index], hit);
-      if (!root) return;
-      if (!wide.has(root)) {
-        const area = areaOf(hit, root);
-        wide.set(
-          root,
-          (Math.min(area.right, innerWidth) - Math.max(area.left, 0)) * 2 >
+    const known = new Map();
+    const wide = (layer) => {
+      if (!known.has(layer)) {
+        const box = layer.getBoundingClientRect();
+        known.set(
+          layer,
+          (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) * 2 >
             innerWidth &&
-            (Math.min(area.bottom, innerHeight) - Math.max(area.top, 0)) * 2 >
+            (Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) * 2 >
               innerHeight,
         );
       }
-      if (wide.get(root)) row.covered = true;
+      return known.get(layer);
+    };
+    elements.forEach((row, index) => {
+      if (row.kind !== "button" && (row.kind !== "link" || row.free_click))
+        return;
+      const el = nodes[index];
+      const hit = topAt(el);
+      if (!coverOf(el, hit)) return;
+      if (wide(hit)) {
+        row.covered = true;
+        return;
+      }
+      // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다.
+      // 층을 모두 묻는 것은 느려서 맨 위의 요소가 좁을 때만 묻는다
+      const box = el.getBoundingClientRect();
+      for (const layer of document.elementsFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      )) {
+        if (layer.contains(el) || el.contains(layer)) break;
+        if (wide(layer)) {
+          row.covered = true;
+          break;
+        }
+      }
     });
   }
   if (command && command.op !== "read") {

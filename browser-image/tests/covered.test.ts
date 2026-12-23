@@ -279,6 +279,33 @@ test(
     );
 
     await t.test(
+      "전체 배경과 작은 팝업 상자가 나뉘어 있으면 단추가 문서에 어떤 차례로 있어도 둘 다 덮였다고 표시한다",
+      async () => {
+        const dim = `<div style="${DIM}"></div>`;
+        const box = `<div role="dialog" style="${BOX}"><button>닫기</button></div>`;
+        const under = `<button style="position:absolute;left:400px;top:250px">상자 아래</button>`;
+        const beside = `<button style="position:absolute;left:800px;top:600px">배경 아래</button>`;
+        for (const popup of [`<div>${dim}${box}</div>`, `${dim}${box}`])
+          for (const buttons of [under + beside, beside + under]) {
+            await open(`<main>${buttons}</main>${popup}`);
+            assert.deepEqual(
+              (await elements())
+                .filter((each) => each.covered)
+                .map((each) => each.label)
+                .sort(),
+              ["배경 아래", "상자 아래"],
+              popup + buttons,
+            );
+          }
+        // 배경 없이 작은 상자만 떠 있으면 표시하지 않는다. 단추 뒤에 깔린 넓은 요소는 덮은 것이 아니다
+        await open(
+          `<div style="position:absolute;inset:0;background:#eee"></div><main>${under}${beside}</main>${box}`,
+        );
+        assert.ok((await elements()).every((each) => !each.covered));
+      },
+    );
+
+    await t.test(
       "누르기를 받지 않는 단추는 덮인 것이 아니라서 그 단추를 품은 영역의 다른 단추를 닫기 후보로 주지 않는다",
       async () => {
         const others = `<button>목록</button><button>전체 삭제</button>`;
