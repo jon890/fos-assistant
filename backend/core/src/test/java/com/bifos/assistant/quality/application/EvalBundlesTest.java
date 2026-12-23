@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
-import com.bifos.assistant.quality.application.dto.EvalObservation;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.expect.domain.EvalObservation;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;

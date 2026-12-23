@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.application.AnswerQualityJudge.AnswerMeaning;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;

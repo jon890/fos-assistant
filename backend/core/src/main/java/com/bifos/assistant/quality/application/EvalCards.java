@@ -22,7 +22,7 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
-import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.expect.domain.EvalObservation;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;

@@ -46,7 +46,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.env.Environment;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
-import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.expect.domain.EvalObservation;
 import com.bifos.assistant.quality.application.dto.SelfJudgeView;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;

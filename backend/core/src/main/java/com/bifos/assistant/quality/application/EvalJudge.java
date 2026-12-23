@@ -2,9 +2,9 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
-import com.bifos.assistant.quality.application.dto.EvalObservation;
-import com.bifos.assistant.quality.application.dto.MidTurnJudgment;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.expect.domain.EvalObservation;
+import com.bifos.assistant.quality.domain.MidTurnJudgment;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.PassRule;

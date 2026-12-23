@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.application.dto;
+package com.bifos.assistant.quality.domain;
 
 import java.util.List;
 

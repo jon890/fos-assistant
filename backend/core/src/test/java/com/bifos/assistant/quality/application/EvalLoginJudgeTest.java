@@ -2,9 +2,9 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.quality.application.dto.EvalObservation;
-import com.bifos.assistant.quality.application.dto.EvalObservation.LoginObservation;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.expect.domain.EvalObservation;
+import com.bifos.assistant.quality.expect.domain.EvalObservation.LoginObservation;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.SavedLoginExpect;
 import java.util.List;

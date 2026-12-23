@@ -1,5 +1,7 @@
-package com.bifos.assistant.quality.application.dto;
+package com.bifos.assistant.quality.expect.domain;
 
+import com.bifos.assistant.quality.domain.MidTurnJudgment;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import java.util.List;
 import java.util.Set;
