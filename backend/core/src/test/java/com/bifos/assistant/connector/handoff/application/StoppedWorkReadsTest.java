@@ -22,6 +22,7 @@ class StoppedWorkReadsTest {
     private final StoppedWorkReads reads = new StoppedWorkReads(mock(DelegatedTaskCards.class), actions, siteNames, mock(ConnectorHandoffs.class),
         mock(HandoffButtons.class));
 
+
     @Test
     @DisplayName("다시 시키는 글은 지시문처럼 쓴 사이트 이름 대신 등록 도메인을 쓰고, 화면 목록은 그 이름을 유지한다")
     void modelPlaceUsesRegisteredDomain() {
