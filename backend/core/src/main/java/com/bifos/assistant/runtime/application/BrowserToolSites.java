@@ -34,6 +34,8 @@ public class BrowserToolSites {
     private final Map<String, BrowserWaitDetail> kinds = recent();
     /** 중계 도구로 불러도 사이트와 섞이지 않게 서버가 정한 상태를 따로 둔다. */
     private final Map<String, String> decisions = recent();
+    /** 화면 조작을 막은 규칙의 정해 둔 코드다. 사용자 화면의 사이트 이름과 섞지 않고 관리자용 오류 요약에만 쓴다. */
+    private final Map<String, String> rules = recent();
 
 
     private static <T> Map<String, T> recent() {
@@ -56,6 +58,27 @@ public class BrowserToolSites {
     public void recordFollowUpDone(Long executionId, String toolCallId, String status) {
         if (WithheldToolContent.followUpDoneStatus(status)) {
             recordDecision(executionId, toolCallId, status);
+        }
+    }
+
+
+    /** 화면을 막은 규칙과 달라진 칸의 이름만 받는다. 화면 글, 값, 주소는 받지 않는다. */
+    public void recordRule(Long executionId, String toolCallId, String rule) {
+        if (executionId != null && toolCallId != null && !toolCallId.isBlank()) {
+            synchronized (rules) {
+                rules.put(key(executionId, toolCallId), rule);
+            }
+        }
+    }
+
+
+    /** 그 실행의 그 호출을 막은 규칙의 코드다. */
+    public Optional<String> rule(Long executionId, String toolCallId) {
+        if (executionId == null || toolCallId == null) {
+            return Optional.empty();
+        }
+        synchronized (rules) {
+            return Optional.ofNullable(rules.get(key(executionId, toolCallId)));
         }
     }
 

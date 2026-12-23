@@ -402,6 +402,21 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고 구매를 요청받았을 때만 맡는 길을 알리며, 다른 결제 신호가 있으면 넘기기만 알린다")
+    void readOnDueScreenOffersPurchase() {
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
+        List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12",
+            PageRead.DESTINATION, "https://tickets.example.com/next"));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due"));
+        assertThat(text(tools.read(caller))).contains("사용자가 구매를 요청했을 때만", "prepare_offer", "browser_handoff", "조회만 맡았으면").doesNotContain("tickets.example.com/next");
+        assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
+
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due,dialog"));
+        assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain("prepare_offer");
+    }
+
+
+    @Test
     @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
     void clickOnAuthenticationScreenHandsOff() {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
@@ -585,6 +600,24 @@ class McpBrowserPageReadTest {
         assertThat(text(failed)).contains("unavailable").doesNotContain("page read failed");
         assertThat(blocked.get("isError")).isEqualTo(true);
         assertThat(text(blocked)).contains("non_public_address");
+    }
+
+
+    @Test
+    @DisplayName("이름으로 찾아 읽으면 이름이 같은 요소의 번호를 모두 알리고, 없으면 이름에 든 것을, 그것도 없으면 빈 목록을 알린다")
+    void readReportsFoundRefs() {
+        PageRead seats = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "H1"), Map.of("ref", "e250", "kind", "button", "label", "H11"),
+                Map.of("ref", "e270", "kind", "link", "label", "H11")),
+            true, "S1");
+        when(tabs.find(eq(7L), any(), any(), any())).thenReturn(new ScreenRead("A1", seats, null));
+        var json = JsonMapper.builder().build();
+
+        assertThat(json.readTree(text(tools.find(caller, "h11"))).path("found").toString()).isEqualTo("[\"e250\",\"e270\"]");
+        assertThat(json.readTree(text(tools.find(caller, "H"))).path("found").toString()).isEqualTo("[\"e1\",\"e250\",\"e270\"]");
+        assertThat(json.readTree(text(tools.find(caller, "H1."))).path("found").toString()).as("정규식으로 풀지 않는다").isEqualTo("[]");
+        screenOn("A1", seats);
+        assertThat(json.readTree(text(tools.read(caller))).has("found")).isFalse();
     }
 
 

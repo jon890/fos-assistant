@@ -233,7 +233,13 @@ public class BrowserTabControl {
      * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 원인이 {@code CRASHED} 인 {@link CdpFailure} 다
      */
     public ScreenRead read(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(userId, scope, ownedSites, false, null, null, true);
+        return onScreen(userId, scope, ownedSites, false, null, null, true, null);
+    }
+
+
+    /** {@link #read} 와 같고, 요소가 많아 목록에서 빠진 것도 이름이 맞으면 담는다. 그 문서의 뒤이은 읽기와 조작에서도 그 요소가 남는다. */
+    public ScreenRead find(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites, String name) {
+        return onScreen(userId, scope, ownedSites, false, null, null, true, name);
     }
 
 
@@ -242,12 +248,12 @@ public class BrowserTabControl {
      * {@link PageReadStatus#DIALOG_OPEN} 이고 사람이 그 글을 보고 닫는다.
      */
     public ScreenRead readLeavingAlerts(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(userId, scope, ownedSites, false, null, null, false);
+        return onScreen(userId, scope, ownedSites, false, null, null, false, null);
     }
 
 
     public ScreenRead readAssigned(Long userId, BrowserTabScope scope, List<OwnedSite> sites, String tab, Instant since) {
-        return onScreen(userId, scope, sites, false, tab, since, true);
+        return onScreen(userId, scope, sites, false, tab, since, true, null);
     }
 
 
@@ -256,12 +262,12 @@ public class BrowserTabControl {
      * 않는다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
      */
     public ScreenRead screenshot(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(userId, scope, ownedSites, true, null, null, true);
+        return onScreen(userId, scope, ownedSites, true, null, null, true, null);
     }
 
 
     private ScreenRead onScreen(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites, boolean photo, String assignedTab, Instant since,
-        boolean closesAlerts) {
+        boolean closesAlerts, String find) {
         requireNotHeld(userId);
         Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
@@ -269,7 +275,7 @@ public class BrowserTabControl {
         }
         RunningBrowser browser = running.get();
         Optional<BrowserScreenLink.Rules> rules = rules(userId, browser, scope, ownedSites)
-            .map(each -> closesAlerts ? each.closingAlerts() : each);
+            .map(each -> closesAlerts ? each.closingAlerts() : each).map(each -> find == null ? each : each.finding(find));
         if (rules.isEmpty()) {
             // 지킬 창을 알 수 없으면 서비스에 보내지 않고 막는다
             return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
