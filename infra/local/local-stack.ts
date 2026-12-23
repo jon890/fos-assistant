@@ -15,7 +15,7 @@
 //   node infra/local/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
 //   node infra/local/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
 //
-// 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 기본 슬롯이다. 슬롯은 README 의 "슬롯" 이 갖는다.
+// 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 메인 체크아웃에서는 기본 슬롯이고, 연결된 워크트리에서는 멈춘다. 슬롯은 README 의 "슬롯" 이 갖는다.
 // 비밀값은 출력하지 않는다. 사용자 파일은 칸이 있는지만 보고, 만든 비밀값은 데이터 자리의 mode 600 파일에 둔다.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -83,6 +83,7 @@ import {
 import { readQualityBundles } from "./quality-bundles.ts";
 import {
   type GradleInvocation,
+  type JavaSearch,
   gradleInvocation,
   JavaNotFoundError,
 } from "../../scripts/lib/gradle-java.ts";
@@ -438,9 +439,9 @@ function treeHash(dir: string): string {
 }
 
 /** 저장소의 Java 로 bootJar 를 만드는 호출이다. 그 Java 가 없으면 Gradle 을 부르지 않고 안내하며 멈춘다. */
-function backendJarGradle(): GradleInvocation {
+export function backendJarGradle(search?: JavaSearch): GradleInvocation {
   try {
-    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"]);
+    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"], search);
   } catch (error) {
     if (!(error instanceof JavaNotFoundError)) throw error;
     throw new StackError(error.message);
@@ -1672,7 +1673,7 @@ function routePaths(): RoutePaths {
   return {
     auth: ownFile ? own : join(CODEX_AUTH_ROOT, "auth.json"),
     hermesHome: PATHS.hermesHome,
-    sourceHome: dataPaths(resolveSlot(undefined).dataRoot).hermesHome,
+    sourceHome: dataPaths(resolveSlot("default").dataRoot).hermesHome,
     run: PATHS.run,
     rest: REST_FILE,
   };
@@ -2382,7 +2383,7 @@ async function langfuse(args: string[]): Promise<number> {
   // Langfuse compose 는 기본 슬롯의 망과 이름, 포트에 붙는다. 다른 슬롯에서 켜면 기본 슬롯의 Langfuse 와 겹친다
   if (SLOT.index !== 0)
     throw new StackError(
-      "Langfuse 는 기본 슬롯만 쓴다. --slot 없이 langfuse 를 부른다",
+      "Langfuse 는 기본 슬롯만 쓴다. --slot default 로 langfuse 를 부른다",
     );
   const takeOver = args.includes("--take-over");
   const [action] = args.filter((arg) => arg !== "--take-over");
@@ -2424,7 +2425,7 @@ async function langfuse(args: string[]): Promise<number> {
 }
 
 const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
-슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
+슬롯: ${SLOT.name} (없으면 기본 슬롯. 연결된 워크트리에서는 꼭 적고, 기본 슬롯은 default 다. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
 데이터 자리: ${DATA_ROOT} (FOS_LOCAL_STACK_HOME 으로 바꾼다)`;
