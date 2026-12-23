@@ -150,7 +150,8 @@ flowchart TB
 | `blocked_by` | 눌리지 않는 까닭. `covered`(다른 요소가 덮음), `folded`(접힌 상자 안이라 굴려도 보이지 않음), `disabled` |
 | `saved_account` | 저장한 계정의 항목인가. 서버 안에서 대조하고 기준은 "제공자 창의 동의 경계" 가 갖는다 |
 
-- 칸에 값이 있는지는 `jon890/page-read-text-values` 가 더하는 `value_present` 로 알린다. 일반 글 칸의 값(`value`)도 그 브랜치의 규칙을 그대로 쓴다. 로그인 화면에서는 값을 주지 않고 `value_withheld` 를 준다. 새 칸을 따로 만들지 않는다.
+- 칸에 값이 있는지는 `jon890/page-read-text-values` 가 더하는 `value_present` 로 알린다. 일반 글 칸의 값(`value`)도 그 브랜치의 규칙을 그대로 쓴다. 새 칸을 따로 만들지 않는다.
+- 로그인 화면에서는 값을 주지 않고 `value_withheld` 를 준다. PR 2 부터 "로그인 화면을 가리는 기준" 에 맞으면 모델을 부르지 않고 가린다. 로그인 화면만 판단하는 실행을 두지 않기 위해서다. 그 밖의 화면에서 글이 든 일반 글 칸이 있을 때만 그 브랜치의 판정이 "읽어도 되는 칸" 을 고른다. 이 판정은 값을 가리는 데만 쓰고 로그인의 다음 단계를 정하지 않는다.
 - 굴리면 보이는 요소는 `pressable` 이 참이다. 누르기가 지금도 굴려서 보이게 한다. 접힌 상자는 자르는 조상을 굴릴 수 없을 때다. `page-read.ts:272` 의 `clipped` 가 두 경우를 나누지 않으므로 여기서 나눈다.
 - 이름이 빈 링크와 단추는 `login-screen.ts` 의 `caption` 규칙(이웃한 글 하나)으로 채운다. 하나로 정하지 못하면 비워 둔다.
 - 같은 등록 도메인의 끼워진 화면도 읽는다. 지금 로그인 읽기만 하던 일이다. 요소 번호가 화면마다 겹치지 않게 화면 순번을 앞에 붙인다.
@@ -399,10 +400,10 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 
 | PR | 끊는 연결 |
 | --- | --- |
-| 2 | `LoginApprovals`, `BrowserLogins`, `LoginCards`, `LoginEntry`, `LoginJudging`, `BrowserRelogin`, `SavedLoginFill`, `LoginTabCleanup`, `HandoffLogins` 가 제공자 단계를 부른다. 카드의 제공자 단추(`method` 요청)는 남기고, 누르면 카드를 닫고 `HandoffLoginContinuation` 으로 "사용자가 네이버를 골랐다" 를 비서에게 준다. `LoginScreenGuard` 의 거절에 기대던 브리핑의 누르기는 "로그인 화면을 가리는 기준" 으로 바꾸고, 기억한 목록을 여는 것은 PR 4 라 그때까지 로그인 화면의 누르기를 모두 거절한다. `LoginScreenGuard` 의 정적 함수를 쓰는 `McpBrowserLoginNeededTool`, `McpServiceConnectTool`, `McpBrowserClicks`, `McpBrowserActPlan` 도 고친다 |
+| 2 | `LoginApprovals`, `BrowserLogins`, `LoginCards`, `LoginEntry`, `LoginJudging`, `BrowserRelogin`, `SavedLoginFill`, `LoginTabCleanup`, `HandoffLogins` 가 제공자 단계를 부른다. 카드의 제공자 단추(`method` 요청)는 남기고, 누르면 카드를 닫고 `HandoffLoginContinuation` 으로 "사용자가 네이버를 골랐다" 를 비서에게 준다. `LoginScreenGuard` 의 거절에 기대던 브리핑의 누르기는 "로그인 화면을 가리는 기준" 으로 바꾸고, 기억한 목록을 여는 것은 PR 4 라 그때까지 로그인 화면의 누르기를 모두 거절한다. `LoginScreenGuard.readableFields` 를 부르던 화면 읽기는 칸 값 판정을 직접 부른다. `LoginScreenGuard` 의 정적 함수를 쓰는 `McpBrowserLoginNeededTool`, `McpServiceConnectTool`, `McpBrowserClicks`, `McpBrowserActPlan` 도 고친다 |
 | 4 | `BrowserLogins`, `LoginCards`, `SavedLoginFill`, `SavedLogins`, `ReloginGate`, `BrowserLoginRequester`, `HandoffConnections`, `CheckoutDrafts`, `SavedLoginAlerts` 가 다시 로그인을 부른다. 비서가 먼저 저장한 값을 넣으므로 `browser_login_needed` 의 자동 로그인도 뺀다. `SimpleAuths` 가 쓰는 시도 상한 값은 남는 쪽으로 옮긴다. `BriefingBrowserScope`, `ServiceConnects`, `ServiceConnectTabs` 의 `LoginPages` 판단은 없앤다. 브리핑은 "로그인 화면을 가리는 기준" 으로 바꾼다 |
 | 5 | `BrowserLoginDriver` 와 간편인증이 `LoginEntry`, `LoginFill`, `BrowserLogins` 의 작은 함수를 쓴다. 쓰는 쪽으로 옮긴다. `LoginSubmitWatch` 는 `LoginTab` 과 `LoginEntry` 대신 새 카드의 줄과 작업 탭을 받는다. `ConnectorSubtaskResumeListener`, `HandoffButtons`, `HandoffLoginTurns`, `LoginCardExpirySweep`, `ConnectorHandoffs`, `ConnectorBrowserHumanCards`, `ConnectorHandoffController`, `WorkLoopLoginRequests` 는 새 카드의 열기와 닫기를 쓴다 |
-| 6 | `PaymentScreens`, `PurchaseOrderScreens` 가 `LoginScreens` 로 화면 글을 읽는다. 지우기 전에 `page-read.ts` 의 읽기로 바꾸는 PR 을 따로 둔다. 일반 글 칸의 값을 보여도 되는지는 `jon890/page-read-text-values` 가 `LoginJudge` 와 `LoginPages` 로 판정한다. 로그인을 이끄는 판단이 아니므로 지우지 않고, 두 파일을 지우기 전에 화면 읽기 쪽으로 옮긴다. 판단 실행의 포트를 쓰는 `PaymentOrderJudge`, `HandoffButtons`, `HandoffLoginJudgeRuns` 는 옮긴 포트를 쓴다 |
+| 6 | `PaymentScreens`, `PurchaseOrderScreens` 가 `LoginScreens` 로 화면 글을 읽는다. 지우기 전에 `page-read.ts` 의 읽기로 바꾸는 PR 을 따로 둔다. `LoginJudge` 와 `LoginPages` 는 지운다. 다만 `jon890/page-read-text-values` 가 두 파일에 더하는 칸 값 판정(`fieldInput`, `readableFields`)과 그 지시문은 지우기 전에 화면 읽기 쪽으로 옮기고, 지울 화면 요약 대신 `page-read.ts` 의 읽기를 입력으로 쓴다. 이 판정은 `login-judge.txt` 를 쓰지 않는다. 위 표의 줄 수에는 이 부분이 없다. 판단 실행의 포트를 쓰는 `PaymentOrderJudge`, `HandoffButtons`, `HandoffLoginJudgeRuns` 는 옮긴 포트를 쓴다 |
 
 패키지 밖에서 함께 지우는 것이다. 줄 수는 파일 전체이고, 일부만 지우는 파일은 줄 수를 적지 않는다.
 
