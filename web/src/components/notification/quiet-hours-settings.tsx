@@ -101,8 +101,7 @@ function QuietHoursForm({
       </div>
       {sameEnds ? (
         <Notice variant="error" role="alert" id={SAME_ENDS_ERROR_ID}>
-          시작과 끝을 다르게 정해 주세요. 온종일 받지 않으려면 위의 &quot;이
-          기기에서 그만 받기&quot; 를 눌러 주세요.
+          시작과 끝을 다르게 정해 주세요.
         </Notice>
       ) : summary ? (
         <p className="text-sm text-muted-foreground">{summary}</p>

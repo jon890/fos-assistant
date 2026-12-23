@@ -176,9 +176,8 @@ test("시작과 끝이 같으면 까닭을 보이고 저장을 막으며 고치�
   await page.goto("/settings/notifications");
   const quiet = parts(page);
   await quiet.end.fill("22:00");
-  await expect(quiet.alert).toHaveText(
-    '시작과 끝을 다르게 정해 주세요. 온종일 받지 않으려면 위의 "이 기기에서 그만 받기" 를 눌러 주세요.',
-  );
+  // 이 기기를 등록하지 않아 화면에 없는 "그만 받기" 단추를 가리키지 않는다.
+  await expect(quiet.alert).toHaveText("시작과 끝을 다르게 정해 주세요.");
   await expect(quiet.start).toHaveAttribute("aria-invalid", "true");
   await expect(quiet.end).toHaveAttribute("aria-invalid", "true");
   await expect(quiet.save).toBeDisabled();
