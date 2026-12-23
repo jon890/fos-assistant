@@ -24,6 +24,7 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.FakeLoginLink;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
@@ -119,6 +120,8 @@ class ProviderLoginsTest {
     private final Map<String, String> savedPasswords = new HashMap<>();
     private final List<String> savedSites = new ArrayList<>();
     /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
+    /** 참이면 브라우저 서비스가 단추 누르기를 거절한다. 닫힌 탭 안의 단추처럼 화면에 보이지 않을 때다. */
+    private volatile boolean refusePress;
     private volatile Runnable onProviderPress = () -> {
     };
     /** 로그인 칸 양식을 제출하면 도는 화면 변화다. */
@@ -348,6 +351,9 @@ class ProviderLoginsTest {
             }
             case PRESS -> {
                 providerClicks.incrementAndGet();
+                if (refusePress) {
+                    throw new BrowserLoginLink.Refused("page_changed");
+                }
                 onProviderPress.run();
                 yield Map.of("pressed", true);
             }
@@ -759,6 +765,90 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(state.provider()).isNull();
         assertThat(state.tab()).isEqualTo(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("사람이 고른 간편 로그인 단추를 누르지 못하면 그 방식의 이름과 큰 「화면 열기」 를 보이고, 선택지와 칸은 그대로 두며 카드를 다시 읽어도 안내가 남는다")
+    void refusedPressTellsWhichMethod() {
+        refusePress = true;
+
+        LoginCardState refused = choose(LABEL);
+
+        assertThat(service.requests(Action.PRESS)).hasSize(1);
+        assertThat(refused.unpressed()).isEqualTo("momo-id.net");
+        assertThat(refused.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(refused.notice()).as("모르는 notice 를 거절하는 앞 버전의 웹도 카드를 그린다").isNull();
+        assertThat(refused.fields()).containsExactly("username", "password");
+        assertThat(refused.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
+        assertThat(logins.view(OWNER, KEY, "STUCK").unpressed()).as("다시 판단하는 동안").isEqualTo("momo-id.net");
+        LoginCardState later = card();
+        assertThat(later.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(later.unpressed()).isEqualTo("momo-id.net");
+        assertThat(later.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(later.providers()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("누르지 못했다는 안내는 다른 방식을 눌러 넘어가거나, 값을 내거나, 화면을 열면 사라진다")
+    void refusedPressNoticeClears() {
+        refusePress = true;
+        assertThat(choose(LABEL).unpressed()).isEqualTo("momo-id.net");
+        assertThat(choose("Continue with Zeta").unpressed()).as("다른 방식도 누르지 못하면 그 이름으로 바뀐다").isEqualTo("zeta-id.net");
+
+        logins.screen(OWNER, KEY, "STUCK");
+        assertThat(card().unpressed()).as("화면을 연 뒤").isNull();
+
+        assertThat(choose(LABEL).unpressed()).isEqualTo("momo-id.net");
+        logins.submit(OWNER, KEY, "STUCK", values("username", "fos-test-user", "password", "fos-test-secret"));
+        assertThat(logins.entry(OWNER, KEY).orElseThrow().unpressed).as("값을 낸 뒤").isNull();
+    }
+
+
+    @Test
+    @DisplayName("누르지 못한 뒤 다른 방식을 눌러 계정 로그인으로 넘어가면 안내가 사라진다")
+    void otherMethodClearsRefusedNotice() {
+        refusePress = true;
+        assertThat(choose("Continue with Zeta").unpressed()).isEqualTo("zeta-id.net");
+
+        refusePress = false;
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        LoginCardState moved = choose(LABEL);
+
+        assertThat(moved.provider()).isNotNull();
+        assertThat(moved.unpressed()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식을 웹이 저절로 골랐다가 누르지 못하면 안내 없이 선택지만 다시 보이고, 그 뒤 사람이 고른 단추를 누르지 못하면 안내한다")
+    void rememberedMethodRefusedHasNoNotice() {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
+        refusePress = true;
+        LoginCardState remembered = card();
+
+        LoginCardState refused = providers.method(OWNER, KEY, "STUCK", remembered.method().id());
+
+        assertThat(service.requests(Action.PRESS)).hasSize(1);
+        assertThat(refused.unpressed()).isNull();
+        assertThat(card().unpressed()).isNull();
+        assertThat(choose(LABEL).unpressed()).isEqualTo("momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("끊긴 로그인을 서버가 기억한 방식으로 다시 하다 단추를 누르지 못하면 넘겨받은 카드에 누르지 못했다는 안내가 없다")
+    void reloginRefusedHasNoNotice() {
+        remembered(LABEL);
+        refusePress = true;
+
+        Relogin result = relogin.attempt(OWNER, "STUCK", 44L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(service.requests(Action.PRESS)).isNotEmpty();
+        logins.adopt(KEY, OWNER, result);
+        assertThat(card().unpressed()).isNull();
     }
 
 

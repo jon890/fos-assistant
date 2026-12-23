@@ -123,7 +123,7 @@ public class BrowserLogins {
             entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
             if (entry.finished || entry.tab == null) {
                 return entry.finished ? LoginCards.state(entry, null)
-                    : cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(userId, stuckTab), false));
+                    : unpressed(entry, cards.watched(entry, judging.card(entry, stuckTab, cards.fresh(userId, stuckTab), false)));
             }
             if (entry.reenter) {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
@@ -160,7 +160,7 @@ public class BrowserLogins {
         watchWorking(entry, false);
         LoginCardState card = judgedEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
-        return unfilled(entry, card);
+        return unpressed(entry, unfilled(entry, card));
     }
 
 
@@ -178,6 +178,23 @@ public class BrowserLogins {
             return state;
         }
         return state.withNotice(UNFILLED).withScreen(LoginCardState.PRIMARY);
+    }
+
+
+    /**
+     * 사람이 고른 간편 로그인 단추를 누르지 못한 뒤의 카드면 그 방식의 이름을 달고 "화면 열기" 를 큰 단추로 둔다. 다음 누르기나 넣기, 원격 화면 열기까지 카드
+     * 읽기마다 단다. 끝났거나 선택지와 칸이 없는 다른 단계(승인 기다림, 동의)로 바뀌면 안내를 지운다. 판단 중이거나 화면을 알아보지 못했으면 둔다.
+     */
+    static LoginCardState unpressed(LoginEntry entry, LoginCardState state) {
+        if (entry.unpressed == null) {
+            return state;
+        }
+        boolean reading = state.step() == LoginStep.JUDGING || state.step() == LoginStep.UNKNOWN || state.step() == LoginStep.NOT_LOGIN;
+        if (entry.finished || state.step() == LoginStep.DONE || (!reading && state.fields().isEmpty() && state.providers().isEmpty())) {
+            entry.unpressed = null;
+            return state;
+        }
+        return state.withUnpressed(entry.unpressed);
     }
 
 
@@ -473,6 +490,7 @@ public class BrowserLogins {
             log.info("login screen taken by person site={}, step={}", entry.site, entry.step);
             // 넣지 못했다는 안내는 그만 보인다
             entry.unfilled = false;
+            entry.unpressed = null;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.touchedAt = clock.instant();
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다
