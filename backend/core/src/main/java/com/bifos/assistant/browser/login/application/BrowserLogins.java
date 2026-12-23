@@ -297,6 +297,8 @@ public class BrowserLogins {
         }
         if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
             entry.step = LoginStep.UNKNOWN;
+            // 사람이 값을 냈으므로 앞서 단추를 누르지 못한 안내는 탭을 열지 못해도 지운다
+            entry.unpressed = null;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
         }
         return fillAndApply(entry, userId, values);

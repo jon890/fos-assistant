@@ -1267,6 +1267,22 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("로그인 탭을 열지 못해 안내가 남은 카드에서 아이디와 비밀번호를 내면, 탭을 또 열지 못해도 누르지 못했다는 안내가 다시 나오지 않는다")
+    void submitForgetsNoticeEvenWhenTabStaysUnopened() {
+        String chosen = idOf(card(), LABEL);
+        openFails = true;
+        assertThat(providers.method(OWNER, KEY, "STUCK", chosen).unpressed()).isEqualTo("momo-id.net");
+        assertThat(card().unpressed()).isEqualTo("momo-id.net");
+
+        LoginCardState submitted = logins.submit(OWNER, KEY, "STUCK", values("username", "fos-test-user", "password", "fos-test-secret"));
+
+        assertThat(submitted.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(submitted.unpressed()).isNull();
+        assertThat(card().unpressed()).as("카드를 다시 읽어도").isNull();
+    }
+
+
+    @Test
     @DisplayName("기억한 방식을 웹이 저절로 골랐는데 로그인 탭을 열지 못하면 누르지 못했다는 안내가 없다")
     void unopenedTabForRememberedMethodHasNoNotice() {
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
