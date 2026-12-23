@@ -150,6 +150,49 @@ class HandoffLoginDisplaysTest {
 
 
     @Test
+    @DisplayName("판단 중인 첫 카드는 그림이 없고 확인이 진행 중이 아니면 빈 표시를 카드에 고정하지 않는다")
+    void judgingCardWithoutIconDoesNotRemember() {
+        open();
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("이름표", null));
+        when(logins.displayPending(HOST)).thenReturn(false);
+
+        LoginCardState shown = service().decorate(OWNER, CARD, card(null, LoginStep.JUDGING));
+
+        assertThat(shown.siteName()).isEqualTo("이름표");
+        assertThat(shown.faviconDataUri()).isNull();
+        assertThat(stored.get()).isNull();
+        verify(rows, never()).rememberLoginSiteDisplay(any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("판단 중이라도 확인한 그림이 있으면 그 표시를 카드에 남긴다")
+    void judgingCardWithIconRemembers() {
+        open();
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("공개 이름", ICON));
+
+        LoginCardState shown = service().decorate(OWNER, CARD, card(null, LoginStep.JUDGING));
+
+        assertThat(shown.siteName()).isEqualTo("공개 이름");
+        assertThat(shown.faviconDataUri()).isEqualTo(ICON);
+        assertThat(stored.get()).contains("공개 이름");
+    }
+
+
+    @Test
+    @DisplayName("판단 중이고 그림이 없어도 확인이 750ms 안에 끝나지 않으면 그 시점의 표시를 남긴다")
+    void judgingCardRecordsWhenReadStillRunning() {
+        open();
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("이름표", null));
+        when(logins.displayPending(HOST)).thenReturn(true);
+
+        service().decorate(OWNER, CARD, card(null, LoginStep.JUDGING));
+
+        assertThat(stored.get()).contains("이름표");
+    }
+
+
+    @Test
     @DisplayName("카드가 있는 자리의 이름은 첫 표시, 카드 호스트, 저장한 로그인 호스트 순으로 고른다")
     void namePrefersFirstDisplayThenCardHostThenSavedHost() {
         open();
@@ -196,6 +239,11 @@ class HandoffLoginDisplaysTest {
 
 
     private static LoginCardState card(Provider provider) {
-        return new LoginCardState(SITE, SITE, LoginStep.CREDENTIALS, List.of("password"), null, "tab", null, List.of(), provider, null, null);
+        return card(provider, LoginStep.CREDENTIALS);
+    }
+
+
+    private static LoginCardState card(Provider provider, LoginStep step) {
+        return new LoginCardState(SITE, SITE, step, List.of("password"), null, "tab", null, List.of(), provider, null, null);
     }
 }

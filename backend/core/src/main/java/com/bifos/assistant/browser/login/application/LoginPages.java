@@ -146,6 +146,10 @@ public class LoginPages {
                 if (judgment.isPresent()) {
                     verdict = judgment.get().login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
                     judged.put(key, new Remembered(verdict, clock.instant()));
+                    // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
+                    if (digest.https() && LoginSiteScreens.readable(judgment.get())) {
+                        driver.noteJudgedScreen(userId, tab, site, digest.host(), judgment.get());
+                    }
                 }
             }
         } catch (RuntimeException ex) {

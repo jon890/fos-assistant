@@ -280,9 +280,6 @@ public class LoginCards {
         entry.tab = opened.get();
         entry.site = LoginSites.site(entry.tab.loginHost()).orElse(entry.tab.loginHost());
         entry.progress = driver.progress(userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        if (entry.tab.anonymousForm()) {
-            entry.siteDisplayReads.computeIfAbsent(entry.tab.loginHost(), host -> driver.refreshSiteDisplay(userId, entry.tab, entry.site));
-        }
         return true;
     }
 

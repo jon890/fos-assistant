@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState.Provider;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -53,7 +54,7 @@ public class HandoffLoginDisplays {
         String providerSite = provider == null ? null : provider.site();
         var original = new DisplayTarget(state.site(), logins.displayHost(userId, handoffId, state.site(), false));
         DisplayTarget account = providerSite == null ? null : new DisplayTarget(providerSite, logins.displayHost(userId, handoffId, providerSite, true));
-        Snapshot snapshot = choose(userId, handoffId, original, account);
+        Snapshot snapshot = choose(userId, handoffId, original, account, state.step() == LoginStep.JUDGING);
         if (providerSite != null) {
             LoginSiteDisplay shown = visible(snapshot.providers().get(providerSite), snapshot.providerHosts().get(providerSite), account);
             provider = new Provider(providerSite, shown.name(), provider.name(), shown.faviconDataUri());
@@ -98,13 +99,13 @@ public class HandoffLoginDisplays {
     }
 
 
-    private Snapshot choose(Long userId, UUID handoffId, DisplayTarget original, DisplayTarget account) {
+    private Snapshot choose(Long userId, UUID handoffId, DisplayTarget original, DisplayTarget account, boolean judging) {
         var key = new CardKey(userId, handoffId, original.site());
         try {
             return actions.findByPublicId(handoffId)
                 .filter(action -> Objects.equals(action.userId(), userId))
                 .filter(action -> action.handoff() != null && action.handoff().need() == HandoffNeed.LOGIN)
-                .map(action -> choose(action, key, original, account))
+                .map(action -> choose(action, key, original, account, judging))
                 .orElseGet(() -> current(null, original, account));
         } catch (DataAccessException | JacksonException unavailable) {
             return fallback.compute(key, (ignored, cached) -> current(cached, original, account));
@@ -112,7 +113,7 @@ public class HandoffLoginDisplays {
     }
 
 
-    private Snapshot choose(ConnectorAction action, CardKey key, DisplayTarget original, DisplayTarget account) {
+    private Snapshot choose(ConnectorAction action, CardKey key, DisplayTarget original, DisplayTarget account, boolean judging) {
         String stored = action.loginSiteDisplay();
         Snapshot previous = read(stored, original.site());
         if (previous != null && (account == null || previous.providers().containsKey(account.site()))) {
@@ -129,6 +130,11 @@ public class HandoffLoginDisplays {
             logins.awaitSiteDisplay(action.userId(), action.publicId(), account == null ? resolved.host() : account.host());
         }
         Snapshot chosen = current(previous == null ? cached : previous, resolved, account);
+        // 판단이 끝나기 전의 빈 그림은 카드에 고정하지 않는다. 확인이 750ms 안에 안 끝나면 그 시점의 표시를 남긴다.
+        if (account == null && judging && previous == null && cached == null && !logins.displayPending(resolved.host())
+            && (chosen.display() == null || chosen.display().faviconDataUri() == null)) {
+            return chosen;
+        }
         String value = JSON.writeValueAsString(chosen);
         Integer updated;
         try {

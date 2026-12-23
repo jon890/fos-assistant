@@ -228,6 +228,30 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("아이디와 비밀번호 칸이 없어도 로그인 화면으로 본 문서의 공개 표시를 읽기 시작한다")
+    void notesPublicDisplayWithoutInputFields() {
+        siteRow(0, LoginMethod.site());
+        stuckJudged(screen(true, JudgeStage.CREDENTIALS, null, null));
+        when(fill.retrySiteLogin(any(), eq(STUCK), eq(Map.of("reason", "site_login_not_chosen")))).thenReturn(Optional.empty());
+
+        relogin.attempt(OWNER, STUCK, 11L);
+
+        verify(driver).noteJudgedScreen(eq(OWNER), eq(STUCK), eq("naver.com"), eq("nid.naver.com"), any());
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭의 판단이 없으면 공개 표시를 읽지 않는다")
+    void skipsPublicDisplayWhenJudgmentMissing() {
+        stuckJudged(null);
+
+        relogin.attempt(OWNER, STUCK, 11L);
+
+        verify(driver, never()).noteJudgedScreen(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("멈춘 화면에 자체 로그인 칸과 이동 단추가 없으면 다시 판단한 뒤에만 저장한 로그인을 시작한다")
     void retriesMissingSiteLoginBeforeOpeningTab() {
         siteRow(0, LoginMethod.site());

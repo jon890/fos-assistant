@@ -157,10 +157,10 @@ public class BrowserLogins {
         if (entry.finished) {
             return state;
         }
-        observeSiteDisplay(entry, judged.form(), state);
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
         state = judging.card(entry, entry.judgedTab().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
             entry.methodMissing) : state, false);
+        observeSiteDisplay(entry, state);
         // 판단이 간편 로그인을 원래 사이트로 돌려놓았으면 원격 화면의 제출 감지도 그 탭으로 옮긴다
         watchWorking(entry, false);
         LoginCardState card = judgedEnd(entry, state);
@@ -169,25 +169,33 @@ public class BrowserLogins {
     }
 
 
-    private void observeSiteDisplay(LoginEntry entry, LoginForm form, LoginCardState card) {
+    private void observeSiteDisplay(LoginEntry entry, LoginCardState card) {
         LoginTab tab = entry.judgedTab();
-        if (form == null || !form.anonymousForm(tab.loginHost()) || entry.progress.submitted().isPresent() || entry.screenHeld) {
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        if (tab == null || entry.progress.submitted().isPresent() || entry.screenHeld || !LoginSiteScreens.readable(judgment)) {
             return;
         }
         String site = card.provider() == null ? card.site() : card.provider().site();
-        if (site != null && LoginSites.site(tab.loginHost()).filter(site::equals).isPresent()) {
-            entry.siteDisplayReads.computeIfAbsent(tab.loginHost(), host -> driver.refreshSiteDisplay(entry.userId, tab, site));
+        if (site == null || !LoginSites.belongs(tab.loginHost(), site)) {
+            return;
+        }
+        CompletableFuture<?> read = driver.noteJudgedScreen(entry.userId, tab.tab(), site, tab.loginHost(), judgment);
+        if (read != null) {
+            entry.siteDisplayReads.putIfAbsent(tab.loginHost(), read);
         }
     }
 
 
     /** 첫 카드가 이미 예약한 공개 확인만 로그인 잠금 밖에서 잠깐 기다린다. */
     public void awaitSiteDisplay(Long userId, UUID key, String host) {
-        LoginEntry entry = entries.get(key);
-        if (entry == null || host == null || !Objects.equals(entry.userId, userId)) {
+        if (host == null) {
             return;
         }
-        CompletableFuture<?> read = entry.siteDisplayReads.get(host);
+        LoginEntry entry = entries.get(key);
+        CompletableFuture<?> read = entry != null && Objects.equals(entry.userId, userId) ? entry.siteDisplayReads.get(host) : null;
+        if (read == null) {
+            read = driver.judgedDisplay(host);
+        }
         if (read == null) {
             return;
         }
@@ -198,6 +206,13 @@ public class BrowserLogins {
         } catch (ExecutionException | TimeoutException unavailable) {
             // 지금 보관한 표시로 카드를 연다.
         }
+    }
+
+
+    /** 그 호스트의 공개 확인이 아직 끝나지 않았는가. */
+    public boolean displayPending(String host) {
+        CompletableFuture<?> read = driver.judgedDisplay(host);
+        return read != null && !read.isDone();
     }
 
 
