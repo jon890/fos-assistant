@@ -54,5 +54,7 @@ public enum CheckReason {
     /** 확인에 정한 모델이 아닌 모델로 돈 실행이 있다. */
     MODEL_MISMATCH,
     /** 그림 도구가 그림 서비스의 한도에 걸렸다. 그림 기능의 고장과 구분한다. */
-    IMAGE_QUOTA_EXHAUSTED
+    IMAGE_QUOTA_EXHAUSTED,
+    /** 그림 서비스가 확인에 정한 모델의 provider 가 아니라 그림 기능을 건너뛰었다. 상태는 {@code SKIPPED} 다. */
+    IMAGE_USES_OTHER_PROVIDER
 }

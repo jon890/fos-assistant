@@ -80,7 +80,7 @@
 | `status` | `RUNNING`, `PASSED`, `FAILED`. 끝난 줄은 다시 바뀌지 않는다 |
 | `started_at`, `finished_at` | UTC |
 | `item_count`, `model_call_count`, `elapsed_ms` | 문항 수, 모델 호출 수(실행 줄 수), 걸린 시간. 스펙 DECISION8 |
-| `result_json` | 기능별 결과 배열. 항목마다 `feature`, `status`(`PASSED`, `FAILED`, `TIMED_OUT`), `reasonCode`, `elapsedMs`, `conversationPublicId`(실패만, 30일), `executionIds`(그 기능이 돈 루트 실행 번호 목록. 사진 조회의 두 turn, 위임의 자동 turn 을 모두 담는다. 실패만, 30일). `model`(확인을 시작할 때 고정한 모델. 정하지 않았으면 null)과 `servedModels`(고정한 확인에서 그 기능이 실제로 돈 모델)도 담는다. 글은 고정 까닭 코드로만 담고 모델이 쓴 글을 넣지 않는다 |
+| `result_json` | 기능별 결과 배열. 항목마다 `feature`, `status`(`PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`, `elapsedMs`, `conversationPublicId`(실패만, 30일), `executionIds`(그 기능이 돈 루트 실행 번호 목록. 사진 조회의 두 turn, 위임의 자동 turn 을 모두 담는다. 실패만, 30일). `model`(확인을 시작할 때 고정한 모델. 정하지 않았으면 null)과 `servedModels`(고정한 확인에서 그 기능이 실제로 돈 모델)도 담는다. 글은 고정 까닭 코드로만 담고 모델이 쓴 글을 넣지 않는다 |
 | `requested_by_user_id` | 관리자가 시작했으면 그 사용자. 파이프라인도 관리자 토큰으로 부르므로 그 토큰의 사용자다 |
 
 색인은 `(group_id, kind, started_at)` 이다. 줄은 지우지 않는다(스펙 DECISION16). 마이그레이션 번호는 구현 때 `orch queue reserve` 로 받는다.
@@ -211,10 +211,11 @@ sequenceDiagram
 | `MODEL_UNAVAILABLE` | 범주가 꺼졌거나 선언이나 설정을 읽지 못했거나, 서비스가 결제, 과부하, 연결 문제로 답하지 못했다 | 시작할 때, 실행이 실패했을 때 |
 | `MODEL_MISMATCH` | 정한 모델이 아닌 모델로 돈 실행이 있다. 규칙을 통과했어도 실패다. 어느 모델이었는지는 `servedModels` 에 있다 | 기능이 끝났을 때 |
 | `IMAGE_QUOTA_EXHAUSTED` | 그림 도구가 그림 서비스의 한도로 실패했다. 모델을 정하지 않은 확인에서도 쓴다 | 기능이 끝났을 때 |
+| `IMAGE_USES_OTHER_PROVIDER` | 정한 모델이 그림 서비스와 다른 provider 라 그림 기능을 건너뛰었다. 실패가 아니라 `SKIPPED` 다 | 보내기 전 |
 
 실행 줄의 오류 코드는 Hermes 가 스스로 적은 한도(`MODEL_QUOTA_EXHAUSTED`)만 구분하고, 구독 서비스가 알린 한도와 토큰 거절은 일반 실패로 남는다. 그래서 `PersonalRunFailures` 가 범주 없이 구독 provider 로 돈 실행의 실패 글을 선언의 패턴으로 나누고, 나눈 종류만 서버 안 사건(`PinnedRunFailed`)으로 알린다. `PinnedRunFailures` 가 그 종류를 메모리에 두고, 실패한 기능의 실행과 같은 에이전트의 것이면 까닭으로 적는다. provider 의 원문은 사건과 결과에 넣지 않는다. 고정한 실행의 토큰 거절은 토큰 상태를 바꾸지 않는다.
 
-그림은 고른 대화 모델이 아니라 그림 서비스가 만든다. 그래서 확인을 Claude 로 돌려도 그림 서비스의 한도에 걸릴 수 있다. `image_generate` 의 실패 요약이 한도를 말하고 성공한 호출이 없을 때만 `IMAGE_QUOTA_EXHAUSTED` 이고, 그 밖의 실패는 `NO_IMAGE` 그대로다.
+그림은 고른 대화 모델이 아니라 ChatGPT 구독의 그림 서비스가 만든다. 그래서 정한 모델이 ChatGPT 구독이 아니면 그림 문항을 보내지 않고 `SKIPPED` 로 적는다(DECISION16). 확인 전체의 상태는 나머지 기능으로 정하고, 통과한 기능이 하나도 없으면 실패다. 정하지 않은 확인과 ChatGPT 구독으로 정한 확인은 그림 문항을 보낸다. `image_generate` 의 실패 요약이 한도를 말하고 성공한 호출이 없을 때만 `IMAGE_QUOTA_EXHAUSTED` 이고, 그 밖의 실패는 `NO_IMAGE` 그대로다.
 
 위 까닭이 환경 오류보다 먼저다. 실패 알림은 모델이나 그림 서비스를 쓰지 못한 기능을 규칙 미달과 나눠 적는다. `MODEL_MISMATCH` 는 규칙 미달과 함께 적는다.
 
@@ -529,6 +530,7 @@ Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 �
 | DECISION13 | 코디네이터가 평가를 부르는 길 | 관리자 토큰으로 관리자 API 를 부르는 `scripts/dev/run-eval.ts`(`scripts/README.md` 의 폴더 규칙) | 작성자 | 기존 관리자 토큰 경계(DECISION4)를 그대로 쓰고, 기능 완료 증거에 붙일 결과를 한 명령으로 낸다 |
 | DECISION14 | 평가 환경 오류를 아는 방법 | Control Plane 이 profile 마다 받은 `/mcp` 요청 시각을 메모리에 두고, 통과하지 못한 기능과 문항의 시작이나 끝에서 10분 안의 요청이 없었으면 환경 오류로 본다. Control Plane 이 뜬 뒤 4분 안이면 끝의 판정은 4분까지 요청을 기다린다 | 작성자 | Hermes 의 MCP 연결 상태를 읽는 공개 API 가 없다. keepalive 와 재연결이 늘 `/mcp` 로 오므로 추가 호출 없이 판단한다. 실행 사건에 Control Plane 도구가 없는 것으로 보면 모델이 도구를 고르지 않은 품질 실패와 구분하지 못한다. 시작 전 점검 문항은 모델 호출을 더 쓴다. 공유 gateway 가 profile 의 MCP 서버에 실행 전부터 연결하므로 문항 시작의 확인도 쓸 수 있다 |
 | DECISION15 | 배포 뒤 확인의 모델을 두는 곳 | 그룹 설정 한 줄에 범주와 단계만 두고, 확인을 시작할 때 모델로 바꿔 대화마다 고정한다. 고정한 모델과 실제로 돈 모델은 `result_json` 의 기능마다 적는다 | 코디네이터 2026-12-23 | 모델 이름을 코드나 배포 설정에 두면 모델을 올릴 때마다 배포해야 한다. 평가 사용자의 기본 범주를 바꾸는 길은 토큰이 없을 때 공용으로 넘어가고, 묶음 평가의 모델까지 바꾼다 |
+| DECISION16 | Claude 로 도는 확인의 그림 문항 | 보내지 않고 건너뜀으로 적는다. 통과로 세지 않는다 | 코디네이터 2026-12-23 | 그림은 늘 ChatGPT 구독의 한도로 만든다. 보내면 아끼려던 한도를 매일 쓰고, 그 한도가 찬 날은 다른 기능이 멀쩡해도 확인이 실패한다 |
 
 ## 결정 기록 연결
 

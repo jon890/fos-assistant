@@ -104,7 +104,7 @@ public class DeployCheckRuns {
 
 
     /**
-     * 확인을 끝낸다. 기능 하나라도 통과하지 못했으면 {@code FAILED} 이고, 같은 트랜잭션에서 그룹의 관리자마다 알림을 남긴다.
+     * 확인을 끝낸다. 실패한 기능이 있거나 통과한 기능이 하나도 없으면 {@code FAILED} 이고, 같은 트랜잭션에서 그룹의 관리자마다 알림을 남긴다.
      *
      * <p>다음 확인이 통과해도 앞 실패 알림을 읽음으로 바꾸지 않는다. 실패 기록은 사람이 보고 지운다.
      */
@@ -115,9 +115,9 @@ public class DeployCheckRuns {
             return run;
         }
         List<FeatureResult> failed = run.results().stream()
-            .filter(result -> result.status() != FeatureStatus.PASSED)
+            .filter(result -> result.status().failed())
             .toList();
-        boolean passed = failed.isEmpty() && !run.results().isEmpty();
+        boolean passed = failed.isEmpty() && run.results().stream().anyMatch(result -> result.status() == FeatureStatus.PASSED);
         run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
         if (!passed) {
             notifyAdmins(run, failed);
@@ -142,7 +142,7 @@ public class DeployCheckRuns {
                 run.record(new FeatureResult(feature, FeatureStatus.FAILED, CheckReason.INTERRUPTED.name(), 0, null, List.of()), 0);
             }
             run.finish(QualityRunStatus.FAILED, clock.instant());
-            notifyAdmins(run, run.results().stream().filter(result -> result.status() != FeatureStatus.PASSED).toList());
+            notifyAdmins(run, run.results().stream().filter(result -> result.status().failed()).toList());
             log.warn("서버가 다시 떠 끊긴 배포 뒤 확인을 실패로 끝냈다 runId={}", run.id());
         }
     }

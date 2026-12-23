@@ -3638,7 +3638,8 @@ components:
           type: string
         status:
           type: string
-          enum: [PASSED, FAILED, TIMED_OUT]
+          description: SKIPPED 는 보내지 않고 건너뛴 기능이다. 확인 전체의 상태는 나머지 기능으로 정한다
+          enum: [PASSED, FAILED, TIMED_OUT, SKIPPED]
         reasonCode:
           type: string
           nullable: true

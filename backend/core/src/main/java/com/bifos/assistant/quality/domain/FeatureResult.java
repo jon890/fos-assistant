@@ -10,7 +10,7 @@ import java.util.UUID;
 /**
  * {@code quality_run.result_json} 의 기능 하나다. 질문과 답 본문은 담지 않는다.
  *
- * @param reasonCode 통과하지 못한 까닭의 고정 코드. 통과면 null
+ * @param reasonCode 통과하지 못했거나 건너뛴 까닭의 고정 코드. 통과면 null
  * @param conversationPublicId 실패한 기능의 평가 대화. 통과했거나 30일이 지나면 null
  * @param executionIds 그 기능이 돈 루트 실행 번호들. 통과했거나 30일이 지나면 빈 목록
  * @param model 관리자가 정해 고정한 모델. 정하지 않은 확인과 이 칸이 없던 옛 줄이면 null

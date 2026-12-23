@@ -32,6 +32,7 @@ import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration.Failu
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
+import com.bifos.assistant.quality.application.dto.DeployCheckItems;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.checkmodel.application.CheckModelResolver;
@@ -198,7 +199,8 @@ class DeployCheckRunnerTest {
 
         Map<QualityFeature, FeatureResult> results = run();
 
-        verify(pins, times(QualityFeature.values().length - 1)).pin(CONVERSATION, CLAUDE);
+        // 예약 발화는 기본 대화에서 돌고 그림은 건너뛴다.
+        verify(pins, times(QualityFeature.values().length - 2)).pin(CONVERSATION, CLAUDE);
         verify(pins).pin(ROOM, CLAUDE);
         assertThat(pins.find(CONVERSATION)).isEmpty();
         assertThat(pins.find(ROOM)).isEmpty();
@@ -226,13 +228,14 @@ class DeployCheckRunnerTest {
 
 
     @Test
-    @DisplayName("평가 사용자에게 토큰이 없으면 아무 문항도 보내지 않고 모든 기능을 MODEL_CREDENTIAL_MISSING 으로 끝낸다")
+    @DisplayName("평가 사용자에게 토큰이 없으면 아무 문항도 보내지 않고 그림을 뺀 모든 기능을 MODEL_CREDENTIAL_MISSING 으로 끝낸다")
     void missingCredentialSendsNothing() {
         pinnedTo(CheckReason.MODEL_CREDENTIAL_MISSING);
 
         Map<QualityFeature, FeatureResult> results = run();
 
         assertThat(results).hasSize(QualityFeature.values().length);
+        assertThat(results.remove(QualityFeature.IMAGE).status()).isEqualTo(FeatureStatus.SKIPPED);
         assertThat(results.values()).allSatisfy(result -> assertThat(result.reasonCode()).isEqualTo("MODEL_CREDENTIAL_MISSING"));
         verifyNoInteractions(driver, tasks, chat);
     }
@@ -255,7 +258,43 @@ class DeployCheckRunnerTest {
         Map<QualityFeature, FeatureResult> results = run();
 
         assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
-        verify(chat, times(QualityFeature.values().length - 1)).startEmpty(any(), eq(PROFILE));
+        verify(chat, times(QualityFeature.values().length - 2)).startEmpty(any(), eq(PROFILE));
+    }
+
+
+    @Test
+    @DisplayName("ChatGPT 가 아닌 모델로 정한 확인은 그림 문항을 보내지 않고 SKIPPED 와 까닭을 남긴다")
+    void imageIsSkippedOnAnotherProvider() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+
+        FeatureResult image = run().get(QualityFeature.IMAGE);
+
+        assertThat(image.status()).isEqualTo(FeatureStatus.SKIPPED);
+        assertThat(image.reasonCode()).isEqualTo("IMAGE_USES_OTHER_PROVIDER");
+        verify(driver, never()).send(any(), any(), eq(DeployCheckItems.IMAGE_PROMPT), anyList(), any());
+    }
+
+
+    @Test
+    @DisplayName("모델을 정하지 않은 확인은 그림 문항을 보낸다")
+    void imageRunsWithoutChosenModel() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+
+        assertThat(run().get(QualityFeature.IMAGE).reasonCode()).isEqualTo("NO_IMAGE");
+        verify(driver).send(any(), eq(CONVERSATION), eq(DeployCheckItems.IMAGE_PROMPT), anyList(), any());
+    }
+
+
+    @Test
+    @DisplayName("ChatGPT 구독의 모델로 정한 확인은 그림 문항을 보낸다")
+    void imageRunsOnItsOwnProvider() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        when(models.resolve(any(), any())).thenReturn(new CheckModel(ModelChoice.of("openai-codex", "chatgpt-model", "low"), null));
+
+        assertThat(run().get(QualityFeature.IMAGE).status()).isNotEqualTo(FeatureStatus.SKIPPED);
+        verify(driver).send(any(), eq(CONVERSATION), eq(DeployCheckItems.IMAGE_PROMPT), anyList(), any());
     }
 
 

@@ -112,7 +112,7 @@ class DeployCheckRunner {
             CheckModel model = modelOf(evaluation);
             for (QualityFeature feature : QualityFeature.values()) {
                 current = feature;
-                Outcome outcome = model.blocked() == null ? runFeature(feature, evaluation, model) : blocked(feature, model);
+                Outcome outcome = outcomeOf(feature, evaluation, model);
                 runs.record(runId, outcome.result(), outcome.modelCalls());
             }
             current = null;
@@ -149,10 +149,19 @@ class DeployCheckRunner {
     }
 
 
-    /** 정한 모델을 쓸 수 없어 보내지 않은 기능이다. */
-    private static Outcome blocked(QualityFeature feature, CheckModel model) {
-        return new Outcome(new FeatureResult(
-            feature, FeatureStatus.FAILED, model.blocked().name(), 0, null, List.of(), pinnedModel(model), List.of()), 0);
+    private Outcome outcomeOf(QualityFeature feature, CurrentUser evaluation, CheckModel model) {
+        if (feature == QualityFeature.IMAGE && model.skipsImage()) {
+            return notSent(feature, FeatureStatus.SKIPPED, CheckReason.IMAGE_USES_OTHER_PROVIDER, model);
+        }
+        return model.blocked() == null
+            ? runFeature(feature, evaluation, model)
+            : notSent(feature, FeatureStatus.FAILED, model.blocked(), model);
+    }
+
+
+    /** 건너뛰었거나 정한 모델을 쓸 수 없어 보내지 않은 기능이다. */
+    private static Outcome notSent(QualityFeature feature, FeatureStatus status, CheckReason reason, CheckModel model) {
+        return new Outcome(new FeatureResult(feature, status, reason.name(), 0, null, List.of(), pinnedModel(model), List.of()), 0);
     }
 
 

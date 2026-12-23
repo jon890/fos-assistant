@@ -4,7 +4,6 @@ import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.FeatureResult;
 import com.bifos.assistant.quality.domain.type.CheckReason;
-import com.bifos.assistant.quality.domain.type.FeatureStatus;
 import com.bifos.assistant.quality.domain.QualityRun;
 import java.time.Instant;
 import java.util.List;
@@ -58,7 +57,7 @@ public record DeployCheckView(
 
 
     private static boolean onlyEnvironmentErrors(List<FeatureResult> results) {
-        List<FeatureResult> failed = results.stream().filter(result -> result.status() != FeatureStatus.PASSED).toList();
+        List<FeatureResult> failed = results.stream().filter(result -> result.status().failed()).toList();
         return !failed.isEmpty() && failed.stream().allMatch(result -> CheckReason.ENVIRONMENT.name().equals(result.reasonCode()));
     }
 
@@ -66,7 +65,7 @@ public record DeployCheckView(
     /**
      * 기능 하나의 결과다.
      *
-     * @param reasonCode 통과하지 못한 까닭의 고정 코드. 통과면 null
+     * @param reasonCode 통과하지 못했거나 건너뛴 까닭의 고정 코드. 통과면 null
      * @param conversationPublicId 실패한 기능의 평가 대화. 통과했거나 보관 기간이 지나면 null
      * @param executionIds 실패한 기능이 돈 루트 실행 번호들. 통과했거나 보관 기간이 지나면 빈 목록
      * @param servedModels 모델을 고정한 확인에서 그 기능의 실행이 실제로 돈 모델
