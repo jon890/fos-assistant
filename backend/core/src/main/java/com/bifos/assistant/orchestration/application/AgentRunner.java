@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
-import com.bifos.assistant.usage.tree.application.dto.WorkOrigin;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
@@ -123,7 +123,7 @@ public class AgentRunner {
         String instructionAddition,
         DelegationKey delegationKey) {
         return run(user, conversation, agent, task, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
-            instructionAddition, delegationKey, null, false, false, null, new WorkOrigin(parentExecutionId == null, false));
+            instructionAddition, delegationKey, null, false, false, null, new RunOrigin(parentExecutionId == null, false));
     }
 
 
@@ -150,7 +150,7 @@ public class AgentRunner {
         boolean unattended,
         boolean memoryReadOnly,
         Long resumedGrandchildOf,
-        WorkOrigin known) {
+        RunOrigin known) {
         Instant requestReceivedAt = clock.instant();
         RunSession runSession = conversation == null ? session : session.inQualityRunOf(conversation.hermesRootSessionId());
         Optional<ProactiveCheck> check = rootExecutionId == null ? Optional.empty() : proactiveChecks.findByRootExecutionId(rootExecutionId);

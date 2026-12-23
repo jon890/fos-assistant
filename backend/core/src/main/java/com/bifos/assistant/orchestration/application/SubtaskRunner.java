@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
-import com.bifos.assistant.usage.tree.application.dto.WorkOrigin;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -147,7 +147,7 @@ public class SubtaskRunner {
                 ? next -> {
                 }
                 : next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
-            WorkOrigin known = new WorkOrigin(
+            RunOrigin known = new RunOrigin(
                 subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.startedFromUnattendedWork(origins::viewOnly));
             handedOff = true;
             if (unparented) {

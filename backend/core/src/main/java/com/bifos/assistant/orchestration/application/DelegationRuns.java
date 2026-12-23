@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
-import com.bifos.assistant.usage.tree.application.dto.WorkOrigin;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.orchestration.domain.RunningDelegation;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -107,7 +107,7 @@ final class DelegationRuns {
         Handoff handoff) {
         run(user, conversation, origin, agent, task, delegationKey, checkTree, RunSession.fresh(), execution -> {
         }, session -> {
-        }, handoff, WorkOrigin.INHERITED);
+        }, handoff, RunOrigin.INHERITED);
     }
 
 
@@ -131,7 +131,7 @@ final class DelegationRuns {
         Consumer<AgentExecution> onRowCreated,
         Consumer<String> onSession,
         Handoff handoff,
-        WorkOrigin known) {
+        RunOrigin known) {
         Long rootId = origin.treeRootId();
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), task);
         RuntimeException failure = null;
@@ -223,7 +223,7 @@ final class DelegationRuns {
         Consumer<AgentExecution> onRowCreated,
         Handoff handoff) {
         runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onRowCreated, session -> {
-        }, handoff, false, null, new WorkOrigin(unattended, unattended));
+        }, handoff, false, null, new RunOrigin(unattended, unattended));
     }
 
 
@@ -247,7 +247,7 @@ final class DelegationRuns {
         Handoff handoff,
         boolean memoryReadOnly,
         Long resumedGrandchildOf,
-        WorkOrigin known) {
+        RunOrigin known) {
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), task);
         RuntimeException failure = null;
         try {

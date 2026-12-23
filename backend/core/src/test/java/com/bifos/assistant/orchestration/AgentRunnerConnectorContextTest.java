@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration;
 
-import com.bifos.assistant.usage.tree.application.dto.WorkOrigin;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
@@ -323,7 +323,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            new WorkOrigin(unattended, unattended));
+            new RunOrigin(unattended, unattended));
     }
 
 
@@ -476,7 +476,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            new WorkOrigin(false, false));
+            new RunOrigin(false, false));
     }
 
 

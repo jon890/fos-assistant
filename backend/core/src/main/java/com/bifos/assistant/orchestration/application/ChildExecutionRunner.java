@@ -1,6 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
-import com.bifos.assistant.usage.tree.application.dto.WorkOrigin;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
@@ -95,7 +95,7 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
-        return delegate(user, conversation, parent, agent, task, delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled, WorkOrigin.INHERITED).result();
+        return delegate(user, conversation, parent, agent, task, delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled, RunOrigin.INHERITED).result();
     }
 
 
@@ -117,7 +117,7 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled,
-        WorkOrigin known) {
+        RunOrigin known) {
         return runner.run(
             user,
             conversation,
@@ -158,7 +158,7 @@ public class ChildExecutionRunner {
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
         return runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onStarted, onSubmitted,
-            cancelled, false, null, new WorkOrigin(unattended, unattended)).result();
+            cancelled, false, null, new RunOrigin(unattended, unattended)).result();
     }
 
 
@@ -182,7 +182,7 @@ public class ChildExecutionRunner {
         BooleanSupplier cancelled,
         boolean memoryReadOnly,
         Long resumedGrandchildOf,
-        WorkOrigin known) {
+        RunOrigin known) {
         // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 사용자 기본 범주로 돈다(unattended)
         return runner.run(
             user, conversation, agent, task, null, null, session, onStarted, onSubmitted, cancelled, ASK_INSTRUCTION, delegationKey, tier,
