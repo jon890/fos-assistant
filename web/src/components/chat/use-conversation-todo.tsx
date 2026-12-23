@@ -291,7 +291,7 @@ export function useConversationTodo({
       approvals.count +
       handoffs.count +
       changes.count +
-      offers.awaitingCount +
+      offers.list.count +
       elsewhereCount +
       (ask ? 1 : 0),
   };
@@ -403,7 +403,7 @@ export function useConversationTodo({
     cards: tasks.cards,
     followUpsFor: todosFor,
     approvalsFor: approvals.renderForAnswer,
-    offersFor: offers.forAnswer,
+    offersFor: offers.list.forAnswer,
     taskView: slotView,
   });
 
@@ -465,7 +465,7 @@ export function useConversationTodo({
         ),
         ...followUps.loose,
         ...confirms.loose,
-        ...offers.loose,
+        ...offers.list.loose,
         approvals.view,
         tasks.elsewhere.length > 0 ? (
           <ElsewhereSection
@@ -476,7 +476,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.list.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */
