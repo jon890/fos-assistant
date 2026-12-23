@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.expect.domain.ExpectSource.ShownQuestions;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -22,10 +23,7 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
-import com.bifos.assistant.quality.expect.domain.EvalObservation;
-import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.LinkedHashMap;
@@ -97,7 +95,7 @@ class EvalCards {
     /**
      * 답 글 밖에서 사용자에게 물은 말이다. 시작 전 계획의 조건 질문과 맡긴 일의 질문 카드를 나눈다. 프로필 칸 판정은 계획 조건을 세지 않는다.
      */
-    EvalObservation.ShownQuestions shownQuestions(CurrentUser user, Long conversationId) {
+    ShownQuestions shownQuestions(CurrentUser user, Long conversationId) {
         var cards = taskCards.cards(user, conversationId).cards();
         List<String> planQuestions = cards.stream().map(card -> card.plan())
             .filter(plan -> plan != null && plan.state() == State.PLANNED)
@@ -108,7 +106,7 @@ class EvalCards {
             .flatMap(open -> open.card().questions().stream().map(question -> question.text()))
             .filter(Objects::nonNull)
             .toList();
-        return new EvalObservation.ShownQuestions(planQuestions, cardQuestions);
+        return new ShownQuestions(planQuestions, cardQuestions);
     }
 
 
@@ -197,14 +195,8 @@ class EvalCards {
     }
 
 
-    EvalVerdict judge(CurrentUser user, Long conversationId, EvalExpect expect, EvalObservation observation) {
-        long savedTopics = expect.minSavedTopics() == 0 ? 0 : savedTopicCount(user, conversationId);
-        return EvalJudge.judge(expect, observation, savedTopics);
-    }
-
-
     /** 한 문서를 여러 번 고쳐도 평가에서 한 주제로 센다. */
-    private long savedTopicCount(CurrentUser user, Long conversationId) {
+    long savedTopicCount(CurrentUser user, Long conversationId) {
         return captures.capturesOf(user, conversationId).stream()
             .map(CapturedMemory::capture)
             .filter(row -> row.kind() == MemoryCaptureKind.CREATED || row.kind() == MemoryCaptureKind.UPDATED)

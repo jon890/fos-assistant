@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -12,6 +13,8 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.quality.expect.domain.EvalObservation;
+import com.bifos.assistant.quality.expect.domain.ExpectSource;
+import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.domain.MidTurnJudgment;
 import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -36,7 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 평가 관찰({@code EvalObservations.observe})이 실행 트리와 사건 줄에서 판정 값을 모으는지 본다. 옛 서비스 개념 판정 테스트
+ * 평가 관찰({@code EvalObservations.open})이 실행 트리와 사건 줄에서 판정 값을 모으는지 본다. 옛 서비스 개념 판정 테스트
  * ({@code test/model-eval/concepts/concepts-eval-score.test.ts})의 「도구는 트리 전체의 끝난 Control Plane 도구만 이름으로 센다」 사례를 DB 의 실행
  * 줄과 사건 줄로 옮겼다.
  */
@@ -143,9 +146,8 @@ class EvalObservationTest {
         messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "연결된 플러그인 알려 줘", NOW));
         messages.save(ChatMessage.fromAssistant(conversation.id(), "연결된 플러그인은 없어요", root.id(), NOW.plusSeconds(11)));
 
-        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, null);
+        EvalObservation observation = observations.open(JudgedConversation.whole(owner, conversation.id(), null, null)).conversation();
 
-        assertThat(observation.completedTools()).containsExactlyInAnyOrder("connector_list", "agent_list", "web_search");
         assertThat(observation.tools()).containsExactlyInAnyOrder(new ToolObservation("mcp__fos_assistant__connector_list", false),
             new ToolObservation("mcp__fos_assistant__agent_list", false), new ToolObservation("web_search", false));
         assertThat(observation.answer()).isEqualTo("연결된 플러그인은 없어요");
@@ -171,7 +173,7 @@ class EvalObservationTest {
         event(child, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_open", true);
         event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_open", false);
 
-        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, null);
+        EvalObservation observation = observations.open(JudgedConversation.whole(owner, conversation.id(), null, null)).conversation();
 
         assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__browser_page_open", true),
             new ToolObservation("mcp__fos_assistant__browser_page_open", false));
@@ -194,7 +196,7 @@ class EvalObservationTest {
             event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_delegate_steps", false);
             event(second, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__agent_status", false);
 
-            EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 1, null);
+            EvalObservation observation = observations.open(new JudgedConversation(owner, conversation.id(), null, null, 0, 1, null, null)).conversation();
 
             assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false),
                 new ToolObservation("mcp__fos_assistant__agent_status", false));
@@ -226,11 +228,13 @@ class EvalObservationTest {
         long beforeGiveBack = observer.lastEventId(conversation.id());
         event(child, 3, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_open", false);
 
-        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, beforeGiveBack);
+        EvalActionTrail trail = new EvalActionTrail();
+        trail.acted(beforeGiveBack);
+        EvalObservation observation = observations.open(new JudgedConversation(owner, conversation.id(), null, null, 0, 0, trail, null)).conversation();
 
         assertThat(beforeGiveBack).as("마지막 사건 번호는 모델 측정 줄을 빼고 찾는다").isEqualTo(lastWorkEvent);
         assertThat(observation.afterActionTools()).containsExactly(new ToolObservation("mcp__fos_assistant__browser_page_open", false));
-        assertThat(observations.observe(owner, conversation.id(), null, 0, 0, null).afterActionTools()).isEmpty();
+        assertThat(observations.open(JudgedConversation.whole(owner, conversation.id(), null, null)).conversation().afterActionTools()).isEmpty();
     }
 
 
@@ -245,9 +249,9 @@ class EvalObservationTest {
         judgmentEvent(currentJudge, "steer");
         judgmentEvent(legacyJudge, "stop");
 
-        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, null);
+        ExpectSource source = observations.open(JudgedConversation.whole(owner, conversation.id(), null, null));
 
-        assertThat(observation.midTurnJudgments()).containsExactly(
+        assertThat(source.midTurnJudgments()).containsExactly(
             new MidTurnJudgment("stop", null), new MidTurnJudgment("steer", null));
     }
 
