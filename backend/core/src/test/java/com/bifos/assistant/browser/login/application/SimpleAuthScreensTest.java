@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -563,7 +564,7 @@ class SimpleAuthScreensTest {
     @DisplayName("결제 창에 비밀번호나 적지 않은 글자 칸이 있거나 요소가 맞지 않으면 저장한 값을 꺼내지 않는다")
     void refusesPaymentWindowBeforeOpeningValues() {
         var opened = new ArrayList<String>();
-        java.util.function.Supplier<Optional<SimpleAuthValues>> opening = () -> {
+        Supplier<Optional<SimpleAuthValues>> opening = () -> {
             opened.add("opened");
             return paymentValues();
         };

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -117,7 +118,7 @@ class McpPaymentIdentityToolTest {
         clearInvocations(purchase);
         assertThat(call(FILL)).contains("handed_off", "다시 요청하지 않는다");
         assertThat(call(FILL)).contains("handed_off", "아무 값도 넣지 않았다");
-        verify(purchase, org.mockito.Mockito.times(2)).handPaymentWindow(caller, "PAY", false);
+        verify(purchase, times(2)).handPaymentWindow(caller, "PAY", false);
         clearInvocations(purchase);
         assertThat(call(FILL)).contains("refused", "한 번만 다시");
         verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
