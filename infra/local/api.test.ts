@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import "./test-slot.ts";
 import { LocalApiError, call } from "./api.ts";
 
 /** `delayMs` 뒤에 200 으로 답하는 임시 서버를 띄우고 주소를 돌려준다. */

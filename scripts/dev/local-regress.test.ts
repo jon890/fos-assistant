@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { createServer } from "node:net";
 import test from "node:test";
 
+import "../../infra/local/test-slot.ts";
 import {
   addEval,
   latestCells,
@@ -580,12 +581,12 @@ test("밤 실행 예약은 저장소 자리에서 --nightly 로 돌고 도구를
 });
 
 test("기본 슬롯은 슬롯이 생기기 전 이름과 포트 그대로이고, 다른 슬롯은 번호로 포트와 망을 겹치지 않게 받는다", () => {
-  const base = resolveSlot(undefined);
+  const base = resolveSlot("default");
   assert.equal(base.project, "fos-local");
   assert.equal(base.containerPrefix, "fos-local-");
   assert.equal(base.mysqlVolume, "fos-local-mysql");
   assert.equal(base.backendAddress, "10.247.73.10");
-  assert.equal(resolveSlot("default").index, 0);
+  assert.equal(base.index, 0);
   const ports = new Set([base.webPort, base.backendPort]);
   const subnets = new Set([base.subnet]);
   for (let index = 1; index <= MAX_SLOTS; index++) {

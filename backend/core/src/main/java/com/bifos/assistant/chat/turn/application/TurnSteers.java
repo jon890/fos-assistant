@@ -155,6 +155,12 @@ public class TurnSteers {
     }
 
 
+    /** 그 루트 실행의 turn 이 이미 중지를 요청받았다. 아직 닫히지 않은 turn 에서만 참이다. */
+    public boolean stopRequested(Long rootExecutionId) {
+        return turns.isCancelled(rootExecutionId);
+    }
+
+
     /**
      * 그 루트 실행의 turn 이 아직 받기를 닫지 않았으면 {@code open} 을, 끝났거나 닫았으면 {@code ended} 를 돌려 그 값을 준다. {@code open} 은 turn 끝의
      * 정리와 겹치지 않는다. 그 안에서 대기 줄에 적은 표시는 정리가 반드시 본다. {@code open} 안에서 {@link #steer} 를 부르지 않는다.
