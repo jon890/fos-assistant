@@ -21,6 +21,13 @@ memory:
   memory_enabled: false
   user_profile_enabled: false
 mcp_servers: {}
+plugins:
+  # Hermes v0.23.6 부터 새 profile 에 기본으로 받는 plugin 이다. 우리는 쓰지 않고, 여기 적으면 받지 않는다.
+  disabled:
+    - hermes-mobile-app-connector
+    - google
+    - qqbot
+    - weixin
 agent:
   # x_search 는 어느 복합 toolset 에도 없어, 이 profile 범위에 xAI key 가 보이면 Hermes 가 따로 켠다. 판정 profile 이 늘 도구 없이 돌도록 끈다.
   disabled_toolsets: [memory, session_search, skills, context_engine, x_search]

@@ -51,6 +51,15 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(template["mcp_servers"]["fos-assistant"]["url"], MCP_URL)
         self.assertEqual([p.name for p in self.out.rglob("__pycache__")], [])
 
+    def test_templates_turn_off_hermes_default_plugins(self):
+        """에이전트와 판정 profile 틀이 Hermes 의 기본 plugin 을 모두 끈다. 빠지면 새 버전의 Hermes 가 profile 마다 받는다."""
+        defaults = {"hermes-mobile-app-connector", "google", "qqbot", "weixin"}
+        for relative in ("profile-template/config.yaml.template", "judge-profile/config.yaml.template"):
+            with self.subTest(template=relative):
+                plugins = yaml.safe_load((ROOT / relative).read_text(encoding="utf-8"))["plugins"]
+                self.assertEqual(set(), defaults - set(plugins["disabled"]))
+                self.assertEqual(set(), defaults & set(plugins.get("enabled") or []))
+
     def test_bundle_skips_python_caches_in_nested_directories(self):
         """하위 폴더의 소스는 묶고 캐시 폴더와 따로 놓인 pyc 파일은 뺀다."""
         source = self.base / "hermes"
