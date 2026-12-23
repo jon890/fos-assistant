@@ -266,6 +266,78 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @Test
+    @DisplayName("요약 중에 온 글을 판단하는 동안 중지 단추를 누르면 판단 실행은 멈추지 않고 질문을 제출하지 않은 채 취소한다")
+    void buttonDoesNotStopJudgeRunBeforeSubmit() throws InterruptedException {
+        // 판단 실행에 중지를 보내면 그 응답을 질문이 제출되거나 차례가 끝난 뒤에 준다. 그 사이에 제출하던 순서를 고정한다
+        stub().onStop(this::holdJudgeStopUntilTurnMoves);
+        Long root = startTurnJudging("2만원 이하로", NEW);
+
+        chat.stop(dad, root);
+        assertThat(running.join(WAIT_LIMIT)).as("판단을 기다리지 않고 끝난 차례").isTrue();
+
+        assertCancelledBeforeSubmit(root);
+        finish();
+        awaitJudged();
+    }
+
+
+    @Test
+    @DisplayName("판단 실행이 중지를 받지 못하는 상태여도 중지 단추는 성공하고 질문을 제출하지 않는다")
+    void buttonSucceedsWhenJudgeRunCannotStop() throws InterruptedException {
+        stub().onStop(runId -> {
+            holdJudgeStopUntilTurnMoves(runId);
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+        });
+        Long root = startTurnJudging("2만원 이하로", NEW);
+
+        chat.stop(dad, root);
+        assertThat(running.join(WAIT_LIMIT)).as("판단을 기다리지 않고 끝난 차례").isTrue();
+
+        assertCancelledBeforeSubmit(root);
+        finish();
+        awaitJudged();
+    }
+
+
+    /** 요약 중에 글을 보내 판단이 도는 동안 제출을 미루고 있는 차례를 만든다. 판단은 {@link #finish} 까지 끝나지 않는다. */
+    private Long startTurnJudging(String text, String verdict) throws InterruptedException {
+        CountDownLatch preparing = new CountDownLatch(1);
+        CountDownLatch prepared = new CountDownLatch(1);
+        CountDownLatch gate = release;
+        stub().willJudge(verdict);
+        stub().beforeJudgeAwait(() -> await(gate));
+        openWorks.beforeList(() -> {
+            preparing.countDown();
+            await(prepared);
+        });
+        running = Thread.ofVirtual().start(() -> chat.stream(dad, conversation.id(), "질문", null, event -> {
+        }));
+        await(preparing);
+        pending.enqueue(dad, conversation.id(), text, true);
+        prepared.countDown();
+        awaitUntil("판단 실행 번호 저장", () -> executions.findAll().stream()
+            .anyMatch(row -> row.parentExecutionId() != null && row.hermesRunId() != null));
+        return turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
+    }
+
+
+    private void holdJudgeStopUntilTurnMoves(String runId) {
+        if (runId.startsWith("judge-run-")) {
+            awaitUntil("질문 제출이나 차례 종료", () -> !stub().received().isEmpty() || !running.isAlive());
+        }
+    }
+
+
+    private void assertCancelledBeforeSubmit(Long root) {
+        assertThat(stub().received()).as("Hermes 에 제출한 질문").isEmpty();
+        assertThat(stub().stopped()).as("중지를 보낸 실행").isEmpty();
+        var stopped = executions.findById(root).orElseThrow();
+        assertThat(stopped.status()).isEqualTo(ExecutionStatus.CANCELLED);
+        assertThat(stopped.submittedAt()).isNull();
+    }
+
+
+    @Test
     @DisplayName("제출 전에 멈춘 대기 묶음은 새 질문의 지시와 구분해 외부 자료로 감싼다")
     void quotesStoppedBatch() throws InterruptedException {
         CountDownLatch preparing = new CountDownLatch(1);
