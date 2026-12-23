@@ -254,7 +254,7 @@ STDOUT_LOG_QUIET_SOURCES = {
     "cron.suggestions": "cron/suggestions.py",
     "tools.image_generation_tool": "tools/image_generation_tool.py",
     "tools.vision_tools": "tools/vision_tools.py",
-    "tools.mcp_tool_sampling": "tools/mcp_tool_sampling.py",
+    "tools.mcp_tool": "tools/mcp_tool_sampling.py",
     "tools.web_tools": "tools/web_tools.py",
     "tools.web_tools_extract": "tools/web_tools_extract.py",
     "tools.web_result_cache": "tools/web_result_cache.py",
@@ -263,6 +263,10 @@ STDOUT_LOG_QUIET_SOURCES = {
     "hermes_plugins.web": "plugins/web/_common.py",
     "hermes_state": "persistence/sqlite/conversation/_store/search.py",
 }
+# 다음 버전의 로거 이름이라 지금 고정한 소스에는 없다. 버전을 올릴 때 위 목록으로 옮긴다.
+STDOUT_LOG_QUIET_AHEAD = ("tools.mcp.client",)
+# MCP 서버가 사용자에게 입력을 요청하는 글(elicitation)을 찍는 소스, 로거, 문구다. 로거 이름이 바뀌면 그 글이 표준 출력에 나간다.
+STDOUT_LOG_ELICITATION = ("tools/mcp_tool_sampling.py", "tools.mcp_tool", "MCP server '%s' elicitation request:")
 # hook 이름 목록과, 제한 시간 worker 로 옮기지 않고 부르는 스레드에서 도는 hook 의 목록이다.
 # `subagent_stop` 이 worker 로 옮겨지면 끝 소식과 부모 session 의 결과 줄 순서가 바뀔 수 있다. 설계의 「깨우는 때」 를 다시 본다.
 HOOK_NAMES = ("hermes_cli/plugins.py", "VALID_HOOKS")
