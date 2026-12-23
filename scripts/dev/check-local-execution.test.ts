@@ -23,7 +23,8 @@ const inputs = [
 ];
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "fos-local-check-"));
-  const log = join(root, "commands.log");
+  // 저장소의 새 파일로 보이면 검사하는 사이 파일이 바뀐 것이 되어 가벼운 단계가 두 번 돈다.
+  const log = join(root, ".git/commands.log");
   function put(name: string, content: string, executable = false) {
     const target = join(root, name);
     mkdirSync(dirname(target), { recursive: true });
@@ -101,11 +102,13 @@ function fixture() {
   };
 }
 
-test("빠른 검사는 변경이 없으면 purge와 커넥터 설치를 건너뛴다", () => {
+test("빠른 검사는 변경이 없으면 purge와 커넥터 설치를 건너뛰고 가벼운 단계를 한 번만 돈다", () => {
   const f = fixture();
   try {
     const { output, commands } = f.check("--fast");
     assert.ok(output.includes("purge-classification: 변경이 없어 건너뛴다."));
+    assert.ok(!output.includes("검사하는 사이 파일이 바뀌어"));
+    assert.equal(output.match(/^public-safe/gm)?.length, 1);
     assert.ok(
       !commands.some((command) => /^(gradlew test|bun install)/.test(command)),
     );
