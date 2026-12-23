@@ -18,10 +18,10 @@ function oneLine(text: string) {
 }
 
 /**
- * 승인 카드에 보인 대상과 실제 메일이 같은지 확인한다.
+ * 모델이 넘긴 대상과 실제 메일이 같은지 확인한다.
  * `message_ids` 는 쉼표로, `subjects` 는 줄로 나눈 같은 순서의 목록이다. 제목은 검색 결과의 `subject` 와 글자까지 같아야 한다.
  * 제목 안의 줄바꿈과 이어진 공백은 양쪽 모두 공백 하나로 본다. 줄바꿈이 섞인 제목은 한 줄로 적어야 목록 한 칸이 된다.
- * 하나라도 다르면 아무 메일도 바꾸지 않는다. 사람이 카드에서 읽은 제목과 다른 메일이 옮겨지지 않게 하려는 것이다.
+ * 하나라도 다르면 아무 메일도 바꾸지 않는다. 모델이 번호를 잘못 골라 다른 메일이 옮겨지지 않게 하려는 것이다.
  */
 async function confirmedTargets(
   gmail: Gmail,
@@ -55,7 +55,7 @@ async function confirmedTargets(
 }
 
 /**
- * 메일을 휴지통으로 옮기고 되살리는 도구다. 둘 다 부를 때마다 승인받는다(`assistant.json` 의 `grant: false`).
+ * 메일을 휴지통으로 옮기고 되살리는 도구다. 둘 다 승인 카드 없이 실행한다. `assistant.json` 의 `grant: false` 는 작업 기록 종류에 쓰인다.
  * 휴지통 라벨은 이 두 도구만 붙이고 뗀다. 라벨 변경, 필터, 일괄 변경은 `TRASH` 를 계속 거절한다.
  * 영구 삭제와 스팸 처리 도구는 두지 않는다(connectors/gmail/docs/adr/ADR-20261214-gmail-trash-approval.md).
  */

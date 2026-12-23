@@ -1,13 +1,26 @@
 /**
- * 화면을 덮는 동안 뒤를 막는다(`inert`). 덮는 화면 위에 다른 덮는 화면이 열릴 수 있어(응답을 기다린 로그인 화면) 원래 값은 모듈 한 곳이
- * 처음 막을 때만 기억하고, 덮는 화면이 모두 내려갈 때만 되돌린다. 화면마다 기억하면 뒤에 열린 화면이 막힌 값을 원래 값으로 되돌린다.
+ * 화면을 덮는 동안 뒤를 막는다(`inert`). 덮는 화면 위에 다른 덮는 화면이 열릴 수 있고(응답을 기다린 로그인 화면) 어느 쪽이 먼저
+ * 닫힐지 정해지지 않는다. 그래서 덮은 순서를 모듈 한 곳이 갖고, 바뀔 때마다 원래 값으로 되돌린 뒤 남은 화면으로 다시 막는다.
+ * 맨 나중에 덮은 화면만 쓸 수 있다.
  */
 const original = new Map<HTMLElement, boolean>();
-let covering = 0;
+const screens: HTMLElement[] = [];
 
-/** `screen` 과 그 조상의 형제를 모두 막는다. 돌려주는 함수가 막은 것을 푼다. */
+/** `screen` 과 그 조상의 형제를 모두 막는다. 돌려주는 함수가 이 화면의 몫을 푼다. */
 export function coverBehind(screen: HTMLElement): () => void {
-  covering += 1;
+  screens.push(screen);
+  block(screen);
+  return () => {
+    screens.splice(screens.lastIndexOf(screen), 1);
+    original.forEach((inert, element) => {
+      element.inert = inert;
+    });
+    original.clear();
+    screens.forEach(block);
+  };
+}
+
+function block(screen: HTMLElement) {
   let branch = screen;
   while (branch.parentElement) {
     // 먼저 덮은 화면이 막아 둔 자리에 이 화면이 있으면 이 화면은 막지 않는다
@@ -19,12 +32,4 @@ export function coverBehind(screen: HTMLElement): () => void {
     }
     branch = branch.parentElement;
   }
-  return () => {
-    covering -= 1;
-    if (covering > 0) return;
-    original.forEach((inert, element) => {
-      element.inert = inert;
-    });
-    original.clear();
-  };
 }

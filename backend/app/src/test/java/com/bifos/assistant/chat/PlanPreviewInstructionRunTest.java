@@ -19,6 +19,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -106,9 +107,15 @@ class PlanPreviewInstructionRunTest {
 
         chat.send(user, null, "쿠팡에서 두유 한 박스 장바구니에 담아 줘", "plan-team");
 
-        assertThat(stub().received()).singleElement().satisfies(run -> assertThat(run.instructions())
-            .containsSubsequence("# 일을 나눠 맡기기", "# 맡길 수 있는 에이전트", "[plan-shop]")
-            .doesNotContain("맡기지 말고 로그인"));
+        assertThat(stub().received()).singleElement().satisfies(run -> {
+            assertThat(run.instructions())
+                .containsSubsequence("# 일을 나눠 맡기기", "# 맡길 수 있는 에이전트", "[plan-shop]")
+                .doesNotContain("맡기지 말고 로그인");
+            if (AgentExecution.LAST_CHOICE_INTAKE) {
+                assertThat(run.instructions()).containsSubsequence(
+                    "# 맡길 수 있는 에이전트", "purchase_scope 로 먼저 맡긴다", "일 카드에서 사용자에게 로그인을 받고");
+            }
+        });
     }
 
 

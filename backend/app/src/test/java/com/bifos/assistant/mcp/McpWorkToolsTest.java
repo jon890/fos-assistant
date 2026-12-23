@@ -125,8 +125,9 @@ class McpWorkToolsTest {
     @AfterEach
     void releaseHeldRuns() throws Exception {
         release.countDown();
-        // 하위 작업 실행은 가상 스레드에서 돈다. 다음 검사의 준비가 줄을 지우기 전에 끝나야 한다.
-        awaitTrue(() -> executions.findAll().stream().noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null),
+        // 이번 검사가 맡긴 하위 작업이 다음 검사 준비에서 줄을 지우기 전에 끝나야 한다.
+        awaitTrue(() -> executions.findAll().stream()
+            .noneMatch(row -> user.id().equals(row.userId()) && row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null),
             "도는 하위 작업 실행이 끝났다");
     }
 

@@ -11,7 +11,7 @@
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
 3. 공용 모델 계정(Codex, Grok)을 연결한다(아래 "모델 계정"). `up` 을 다시 돌리지 않아도 된다.
-4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면을 쓰려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
+4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면은 `node infra/local/local-stack.ts open` 으로 연다. Google 로 로그인하려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
 5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣고 관리자 "모델" 화면에서 Claude 범주를 켠다.
 
 `up` 은 빈 DB 에서도 실제 모델로 돌 수 있게 아래를 맞춘다. 이미 있는 값은 건드리지 않는다.
@@ -93,7 +93,9 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 
 - 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane real profile 과 Hermes plugin 묶음은 슬롯을 모른다.
 - 이미지(Hermes, web, 브라우저, 플러그인 묶음)는 모든 슬롯이 함께 쓴다. 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만들고, 다른 슬롯은 docker-proxy 가 브라우저 컨테이너를 만들 때 그 슬롯의 주소를 환경 변수로 넣는다. docker-proxy 는 목록과 개별 조작을 자기 망의 컨테이너로 좁혀 다른 슬롯의 브라우저를 고아로 보고 지우지 않는다.
-- Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯은 Google 칸을 비우고 띄우며, 회귀 실행기처럼 로컬 관리자 JWT 로 돈다. 사람이 화면을 봐야 할 때만 기본 슬롯을 쓴다.
+- Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯의 web 은 Google 칸에 자리표시자를 받아 뜨고, 화면은 아래 "로그인된 화면 열기" 로 연다. 사람이 Google 로 로그인해야 할 때만 기본 슬롯을 쓴다.
+- 새 슬롯 번호를 잡을 때 다른 Docker 망이 이미 쓰는 대역의 번호는 건너뛴다. 이미 잡은 번호는 바꾸지 않고, 남은 망도 지우지 않는다.
+- 플러그인 묶음이 바뀐 `up` 은 그 슬롯의 실행 공간 컨테이너를 내린다. 다음에 쓸 때 새 설치본을 붙여 다시 만들어진다. 작업 파일은 남는다.
 - Codex 로그인은 공용 폴더의 한 벌을 모든 슬롯이 함께 쓴다(아래 "모델 계정").
 - 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
 - jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
@@ -104,6 +106,18 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - `up` 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면, 끝에 에이전트 profile 마다 `logs/agent.log` 에서 Control Plane MCP(`fos-assistant`)가 붙을 때까지 기다린다(단계마다 5분, Hermes 를 다시 띄우면 최대 약 10분). Hermes 는 Control Plane 보다 먼저 떠야 해서 처음 연결이 실패하면 다시 연결을 요청받을 때까지 쉬고 스스로 붙지 않는다. 그래서 쉬는 profile 이 보이면 Hermes 를 한 번 다시 띄우고, 그래도 안 붙거나 상한을 넘으면 그 profile 이름과 볼 곳을 알리고 멈춘다. 이 확인 때문에 `up hermes` 처럼 Hermes 만 다시 만드는 up 도 Control Plane 이 떠 있지 않으면 MCP 가 붙지 않아 실패로 끝난다. 그때는 `up` 으로 Control Plane 까지 띄운다. 2026-12-15 에 슬롯 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
+
+### 로그인된 화면 열기
+
+```bash
+node infra/local/local-stack.ts --slot a open /            # 첫 관리자로 로그인한 브라우저 창을 연다. 창을 닫으면 끝난다
+node infra/local/local-stack.ts --slot a open --file-only  # 창 없이 Playwright storageState 파일만 만든다
+```
+
+`ASSISTANT_FIRST_ADMIN_EMAIL` 의 세션 쿠키를 그 슬롯의 비밀값으로 만든다. web 의존성(`pnpm --dir web install --frozen-lockfile`)이 있어야 한다.
+창을 띄우는 `open` 은 Chromium 도 있어야 한다. 없으면 `pnpm --dir web exec playwright install chromium` 으로 받는다.
+파일은 슬롯 데이터 자리의 `run/web-session.json` 이고 소유자만 읽으며 `down` 이 지운다.
+그 슬롯의 `http://localhost:<web 포트>` 만 연다. 운영 주소와 다른 주소는 거절한다.
 
 ### 슬롯 메모리 실측
 
@@ -271,9 +285,13 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 ```
 
 시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 사람이 저장한 로그인이 없다. 회귀는 공용 모델 계정(Codex, 한도에 걸리거나 쉬게 하면 Grok), 그것도 막히면 나눠 받은 Claude 구독(위 "모델 계정")이나 `--provider`, `--model` 로 고정한 모델로 돈다.
-사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
+사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 그 계정의 기본 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 그래서 보낸 글은 기본 대화에 남고, 문항이나 반복마다 새 대화를 만들지 않아 앞의 답이 뒤 문항에도 보인다. 실행기는 시작하기 전에 이것을 알린다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
-밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
+실행이 실패해 통과하지 못한 문항은 `실행 실패(오류 코드)` 로 적고 답이 틀린 횟수와 따로 센다. 통과로도 세지 않고, 새로 실패한 칸에도 넣지 않는다.
+서버가 답을 판정한 문항은 오류 코드가 `FAILED` 나 `PROVIDER_BLOCKED` 일 때만 실행 실패로 세고 판정 코드를 함께 남긴다. 그 밖의 코드면 틀린 답으로 세고 오류 코드를 덧붙인다.
+계정이 모두 막히거나(`PROVIDER_BLOCKED`) `FAILED` 가 연이어 3번 나오면 남은 반복과 시나리오를 돌지 않고, 멈춘 까닭을 보고서와 끝나는 글에 적는다. 구독 한도(HTTP 429)는 `FAILED` 로 와서 다른 실행 실패와 구분하지 못하므로, 멈췄으면 모델 제공자의 한도와 상태를 먼저 확인한다.
+평가 API 는 반복 한 번의 문항을 함께 돌리므로 멈춤은 반복 사이에서 적용한다. 사람 계정 칸은 글 보내기가 실패 코드를 돌려준 경우만 실행 실패로 센다.
+밤 실행에서 새 실패나 실행 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
 밤 실행 예약은 원래 checkout 에서만 한다. 워크트리에서 예약하면 그 워크트리를 지운 뒤 예약이 멈추므로 거절한다. 예약 파일에는 지금 셸에서 찾은 node, docker, java, git 의 PATH 를 넣는다.
 평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)도 기다리지 않고 곧바로 돈다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다. 그 순서는 `fresh-profile-tools` 시나리오가 지킨다.
 고른 시나리오가 없으면 종료 코드 2 로 끝나고, 돌았는데 판정한 문항이 하나도 없는 시나리오는 실패 칸으로 남긴다.

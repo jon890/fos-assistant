@@ -14,6 +14,19 @@ import org.junit.jupiter.api.Test;
 
 class PlaybookFormatTest {
 
+    @Test
+    @DisplayName("마지막 선택 방식에서 새 약관 안내를 고르고 공통 안내만 있으면 그대로 쓴다")
+    void selectsTermsByIntake() {
+        var old = new Playbook.Section("terms", "약관", "main", "직접 결제해 주세요.\n다음 줄");
+        var current = new Playbook.Section("terms-choice", "약관", "main", "승인한 금액으로 결제해요.\n다음 줄");
+        var both = new Playbook("store", "가게", List.of(), null, List.of(old, current));
+        var common = new Playbook("store", "가게", List.of(), null, List.of(old));
+        assertThat(PlaybookFormat.termsNotice(both, false)).contains("직접 결제해 주세요.");
+        assertThat(PlaybookFormat.termsNotice(both, true)).contains("승인한 금액으로 결제해요.");
+        assertThat(PlaybookFormat.termsNotice(common, true)).contains("직접 결제해 주세요.");
+    }
+
+
     private static List<Playbook> examples() {
         return TestPlaybookData.sites().entrySet().stream()
             .map(entry -> PlaybookFormat.parse(entry.getKey(), entry.getValue())).toList();

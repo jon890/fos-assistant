@@ -1,8 +1,9 @@
-## ADR-20261214 / gmail-trash-approval: Gmail 메일은 매번 승인받고 휴지통으로 옮기며 영구 삭제와 스팸 처리는 막는다
+## ADR-20261214 / gmail-trash-approval: Gmail 메일은 승인 카드 없이 휴지통으로 옮기고 영구 삭제와 스팸 처리는 막는다
 
 - **Date**: 2026-12-14
 - **status**: `accepted`
 - **decision-type**: `domain-policy`
+- 개정 2026-12-22(사용자 결정): 휴지통으로 옮기기와 되살리기에 승인 카드를 띄우지 않는다. 휴지통의 메일은 되살릴 수 있고 영구 삭제는 막혀 있기 때문이다. 부탁하면 바로 실행하고 대상 메일의 제목을 답한다. 아래 "결정" 과 "이유" 의 매번 승인과 승인 카드 서술은 이 개정 전의 규칙이다. `grant: false` 선언은 작업 기록 종류에 쓰이므로 그대로 둔다.
 - 대체: [ADR-20261203 / gmail-mail-deletion](archive/ADR-20261203-gmail-mail-deletion.md)
 
 ### 결정
@@ -34,5 +35,5 @@ Gmail MCP 서버는 메일을 휴지통으로 옮기는 `trash_messages` 와 휴
 ### 결과
 
 현재 원본은 [휴지통 도구](../../src/trash-tools.ts), [라벨 검사](../../src/label-tools.ts), [필터와 일괄 변경](../../src/filter-tools.ts) 에 있다.
-[휴지통 테스트](../../tests/trash.test.ts) 가 옮기기와 되살리기, 제목이 다를 때의 거절, 매번 승인 선언, 라벨 도구로 `TRASH` 붙이기의 거절, 영구 삭제 경로가 없음을 확인한다.
+[휴지통 테스트](../../tests/trash.test.ts) 가 옮기기와 되살리기, 제목이 다를 때의 거절, 도구 선언, 라벨 도구로 `TRASH` 붙이기의 거절, 영구 삭제 경로가 없음을 확인한다.
 [계약 테스트](../../tests/contracts.test.ts) 는 서버 소스에 `batchDelete` 와 `messages.trash` endpoint, 메일의 `DELETE` 호출이 없는지 본다.

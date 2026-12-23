@@ -181,10 +181,11 @@ public class ControlPlaneApprovals {
      * 2026-12-15 의 멈춤 조건).
      *
      * @param guide 카드의 넘겨받은 화면 한 줄에 보일 비서 글. 없으면 null
+     * @param reason 사람이 대화 카드에서 확인할 넘기기 까닭. 없으면 null
      */
     @Transactional
     public BrowserTabRequests.ScreenHandoff handOffScreen(CurrentUser user, Long originExecutionId, String tabId, HandoffNeed need, String guide,
-        boolean userAsked) {
+        String reason, boolean userAsked) {
         var origin = executions.findById(originExecutionId)
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null || !origin.userId().equals(user.id())) {
@@ -215,6 +216,9 @@ public class ControlPlaneApprovals {
         if (userAsked) {
             // 새 종류를 만들지 않고 카드의 한 줄로 사용자가 넘기라고 한 것을 알린다. 웹이 이 글로 카드 문구를 고른다(web 의 USER_ASKED_NOTE)
             bodies.noteHandoff(action, USER_ASKED_NOTE);
+        } else if (reason != null) {
+            // 모델의 까닭은 사용자가 넘기라고 요청했다는 서버의 고정 문구와 구별한다.
+            bodies.noteHandoff(action, "진행 실패 사유: " + reason);
         }
         openings.announce(action, HandoffNotice.of(ControlPlaneActions.TITLE));
         return BrowserTabRequests.ScreenHandoff.OPENED;
