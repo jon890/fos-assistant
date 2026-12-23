@@ -253,14 +253,21 @@ export const loginScreen = (command) => {
       (visible(el) ||
         (checkboxInput(el) && !el.disabled && Boolean(labelBox(el))));
     // data:, blob: 주소는 그림 자체라 이름으로 쓰지 않는다(그림을 모델에 보내지 않는다)
-    const fileName = (src) =>
-      ["data:", "blob:"].some((scheme) =>
-        (src || "").toLowerCase().startsWith(scheme),
+    const fileName = (src) => {
+      if (
+        ["data:", "blob:"].some((scheme) =>
+          (src || "").toLowerCase().startsWith(scheme),
+        )
       )
-        ? ""
-        : decodeURIComponent(
-            (src || "").split(/[?#]/)[0].split("/").pop() || "",
-          );
+        return "";
+      const name = (src || "").split(/[?#]/)[0].split("/").pop() || "";
+      try {
+        return decodeURIComponent(name);
+      } catch {
+        // EUC-KR 로 적은 이름이나 "50%.png" 처럼 풀 수 없는 이름은 적힌 그대로 쓴다
+        return name;
+      }
+    };
     // 아이콘만 있는 단추와 이름 문단이 한 쌍인 경우에만 옆 글을 쓴다.
     const caption = (el) => {
       if (

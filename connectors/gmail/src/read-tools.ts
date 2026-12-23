@@ -11,6 +11,7 @@ import {
   ID,
 } from "./constants.ts";
 import { message, summary, type BodyPartSource } from "./message.ts";
+import type { MessageResource } from "./resources.ts";
 
 /** 도구 호출 하나에서 본문 조각을 받는 곳이다. 같은 access token 을 쓰고 횟수 상한을 함께 센다. */
 function bodyPartSource(gmail: Gmail, accessToken: string): BodyPartSource {
@@ -37,7 +38,7 @@ export function registerReadTools(register: RegisterTool, gmail: Gmail) {
     };
   });
   register("list_labels", {}, { readOnlyHint: true }, async () => ({
-    labels: (await gmail.labelList()).map((label: any) => ({
+    labels: (await gmail.labelList()).map((label) => ({
       id: label.id,
       name: label.name,
       type: String(label.type ?? "").toLowerCase(),
@@ -67,9 +68,9 @@ export function registerReadTools(register: RegisterTool, gmail: Gmail) {
         accessToken,
       );
       const ids = (list.messages ?? [])
-        .map((item: any) => item?.id)
+        .map((item) => item?.id)
         .filter(
-          (value: unknown): value is string =>
+          (value): value is string =>
             typeof value === "string" && ID.test(value),
         );
       const metadata = new URLSearchParams([
@@ -147,14 +148,15 @@ export function registerReadTools(register: RegisterTool, gmail: Gmail) {
       );
       const source = bodyPartSource(gmail, accessToken);
       const items = (value.messages ?? []).filter(
-        (item: any) => item && typeof item === "object",
+        (item): item is MessageResource =>
+          item !== null && typeof item === "object",
       );
       return {
         id: value.id,
         messages: await Promise.all(
           items
             .slice(0, THREAD_MAX_MESSAGES)
-            .map((item: any) => message(item, THREAD_BODY_MAX_CHARS, source)),
+            .map((item) => message(item, THREAD_BODY_MAX_CHARS, source)),
         ),
         messages_truncated: items.length > THREAD_MAX_MESSAGES,
         notice:

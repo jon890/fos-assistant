@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { describeError } from "@/components/error-message";
+import { briefingQuietNote } from "@/components/notification/quiet-hours";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,11 @@ import {
   type BriefingSetting,
   type BriefingWebService,
 } from "@/lib/briefing";
+import {
+  fetchPushSettings,
+  type PushSettingsData,
+  type QuietHours,
+} from "@/lib/push";
 
 type ErrorPayload = { code?: string; message?: string };
 
@@ -38,6 +44,17 @@ async function errorOf(response: Response, fallback: string): Promise<string> {
   );
 }
 
+/** 저장된 조용한 시간이다. 안내 문장에만 쓰므로 읽지 못하면 null 로 두고 브리핑 설정은 그대로 보인다. */
+async function readQuietHours(): Promise<QuietHours | null> {
+  try {
+    const response = await fetchPushSettings();
+    if (!response.ok) return null;
+    return ((await response.json()) as PushSettingsData).quietHours;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 설정의 「아침 브리핑」 이다(docs/features/chat/single-chat-ui/spec.md 의 REQ11). 켜짐과 시각을 읽고 저장한다. 서비스 시간대를 따른다.
  * 전체 지침과 서비스마다의 지침은 docs/features/proactive/briefing-personalization/spec.md 의 REQ1, REQ2 이고, 웹 서비스 줄은 REQ5, REQ7 이다.
@@ -46,21 +63,24 @@ export function BriefingSettings() {
   const [setting, setSetting] = useState<BriefingSetting | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [time, setTime] = useState("07:00");
+  const [quietNote, setQuietNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    fetchBriefing()
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(await errorOf(response, "설정을 읽지 못했어요."));
-        }
-        return response.json() as Promise<BriefingSetting>;
-      })
-      .then((loaded) => {
+    const briefing = fetchBriefing().then(async (response) => {
+      if (!response.ok) {
+        throw new Error(await errorOf(response, "설정을 읽지 못했어요."));
+      }
+      return response.json() as Promise<BriefingSetting>;
+    });
+    // 안내 문장이 늦게 끼어들어 저장 단추가 밀리지 않게 둘을 함께 기다린다.
+    Promise.all([briefing, readQuietHours()])
+      .then(([loaded, quiet]) => {
         if (cancelled) return;
+        setQuietNote(briefingQuietNote(quiet));
         setSetting(loaded);
         setEnabled(loaded.enabled);
         setTime(loaded.time);
@@ -153,10 +173,9 @@ export function BriefingSettings() {
               className="w-40"
             />
           </div>
-          <p className="text-sm text-muted-foreground">
-            밤 10시부터 아침 7시 전에 끝난 브리핑은 휴대폰 알림 없이 대화에만
-            남아요.
-          </p>
+          {quietNote ? (
+            <p className="text-sm text-muted-foreground">{quietNote}</p>
+          ) : null}
           {setting.enabled && setting.nextFireAt ? (
             <p className="text-sm text-muted-foreground">
               다음 브리핑: {formatWhen(setting.nextFireAt)}

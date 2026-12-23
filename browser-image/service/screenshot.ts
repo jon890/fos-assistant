@@ -89,9 +89,14 @@ export async function readScreen(
     return result.result.value;
   }
   const value = (await evaluate(
-    purchaseAssigned || find !== undefined
-      ? pageExpression({ op: "read", purchaseAssigned, find })
-      : expression,
+    photo
+      ? expression
+      : pageExpression({
+          op: "read",
+          purchaseAssigned,
+          fieldValues: true,
+          find,
+        }),
   )) as PageValue;
   const documentUrl = value.url;
   if (documentUrl?.startsWith("chrome-error://"))

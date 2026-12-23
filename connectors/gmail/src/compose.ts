@@ -82,8 +82,16 @@ const hasInvisibleSubject = (value: string) => {
       ),
   );
 };
+/** 새 메일과 답장 도구가 함께 받는 칸이다. */
+interface MailInput {
+  to: string;
+  subject: string;
+  body: string;
+  cc: string;
+  bcc: string;
+}
 export const compose = (
-  input: any,
+  input: MailInput,
   reply?: { messageId: string; references: string },
 ) => {
   if (

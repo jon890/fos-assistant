@@ -6,8 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
@@ -24,6 +29,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 에이전트 도구가 쓰는 탭이 로그인 화면인지 정하는지 본다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서의
@@ -54,6 +60,145 @@ class LoginPagesTest {
             assertThat(run.child()).isTrue();
             assertThat(run.input()).contains("\"question\":\"" + JudgeQuestion.FIRST.name().toLowerCase() + "\"", "\"site\":\"naver.com\"");
         });
+    }
+
+
+    @Test
+    @DisplayName("같은 순간에 읽은 요약으로 일반 화면을 확인하고, 로그인 화면이나 판단할 요약이 없는 경우 글 칸의 값을 가린다")
+    void judgesFieldValuesAgainstTheirOwnScreen() {
+        PageRead read = PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+        String url = "https://example.com:8443/form?draft=yes";
+        JsonMapper json = JsonMapper.builder().build();
+        var editing = json.readTree("""
+            {"top":true,"url":"https://example.com:8443/form","timeOrigin":100.5,"title":"편집",
+             "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"소개"},{"ref":"e2","label":"","context":[]}]}
+            """);
+        var login = json.readTree("""
+            {"top":true,"url":"https://example.com:8443/form","timeOrigin":100.5,"title":"로그인",
+             "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"소개"},{"ref":"e2","label":"","context":[]}]}
+            """);
+        judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", editing, PageDialogs.NONE))).containsExactly("e1");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "101", editing, PageDialogs.NONE))).isEmpty();
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5"))).isEmpty();
+
+        judge.answer.set("{\"screen\":\"protected\",\"readable_refs\":[]}");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", login, PageDialogs.NONE))).isEmpty();
+        judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e2\"]}");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T2", read, null, url, "100.5", editing, PageDialogs.NONE))).isEmpty();
+        verifyNoInteractions(elements);
+    }
+
+
+    @Test
+    @DisplayName("주소의 쿼리나 경로에 | 와 {} 가 있어도 같은 문서로 보고 일반 글을 읽고, 경로나 포트가 다르면 가린다")
+    void comparesDocumentAddressesAsWritten() {
+        PageRead read = PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+        judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
+        String raw = """
+            {"top":true,"url":"%s","timeOrigin":100.5,"title":"편집","texts":[],
+             "elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"소개"}]}
+            """;
+        var json = JsonMapper.builder().build();
+        var edit = json.readTree(raw.formatted("https://example.com/edit"));
+        for (String url : List.of("https://example.com/edit?tab=a|b", "https://example.com/edit?q={x}#y|z", "https://example.com/edit#a|b")) {
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", edit, PageDialogs.NONE))).as(url)
+                .containsExactly("e1");
+        }
+        var piped = json.readTree(raw.formatted("https://example.com/a|b"));
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+            new ScreenRead("T1", read, null, "https://example.com/a|b?x=1", "100.5", piped, PageDialogs.NONE))).containsExactly("e1");
+        for (String url : List.of("https://example.com/c|d", "https://example.com:8443/a|b", "https://example.com/")) {
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", piped, PageDialogs.NONE))).as(url)
+                .isEmpty();
+        }
+    }
+
+
+    @Test
+    @DisplayName("큰 화면에서 링크와 화면 글을 줄여도 모든 칸의 판단 정보는 보존한다")
+    void fitsLargeScreenWithoutLosingFieldMetadata() {
+        var links = new ArrayList<LoginScreenDigest.Element>();
+        var texts = new ArrayList<LoginScreenDigest.Text>();
+        for (int index = 0; index < 100; index++) {
+            links.add(new LoginScreenDigest.Element(index, "a", "", "link", "긴 목록 ".repeat(20)));
+            texts.add(new LoginScreenDigest.Text(index, "화면 설명 ".repeat(50)));
+        }
+        links.add(new LoginScreenDigest.Element(200, "input", "text", "", "소개"));
+        var digest = new LoginScreenDigest("https://example.com/", "편집", 100.5, texts, links, List.of());
+        var fields = JsonMapper.builder().build().readTree("""
+            [{"ref":"e1","label":"소개"},{"ref":"e2","label":"전화번호"}]
+            """);
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
+
+        assertThat(input.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
+        assertThat(input).contains("\"ref\":\"e1\"", "\"ref\":\"e2\"", "전화번호", "\"tag\":\"input\"");
+    }
+
+
+    @Test
+    @DisplayName("링크가 많은 큰 화면에서는 링크와 링크 안의 글부터 덜어 칸 위의 제목이 남는다")
+    void keepsHeadingsByDroppingLinksFirst() {
+        var elements = new ArrayList<LoginScreenDigest.Element>();
+        var texts = new ArrayList<LoginScreenDigest.Text>();
+        for (int index = 0; index < 110; index++) {
+            elements.add(new LoginScreenDigest.Element(index, "a", "", "link", "메뉴 " + "긴 이름 ".repeat(15)));
+            texts.add(new LoginScreenDigest.Text(index, "메뉴 " + "긴 이름 ".repeat(15), index));
+        }
+        elements.add(new LoginScreenDigest.Element(200, "input", "text", "", "뒤 7자리"));
+        texts.add(new LoginScreenDigest.Text(110, "이력서 편집", -1));
+        texts.add(new LoginScreenDigest.Text(111, "주민등록번호", -1));
+        var digest = new LoginScreenDigest("https://example.com/", "편집", 100.5, texts, elements, List.of());
+        var fields = JsonMapper.builder().build().readTree("[{\"ref\":\"e1\",\"label\":\"뒤 7자리\"}]");
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
+
+        assertThat(input.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
+        assertThat(input).contains("이력서 편집", "주민등록번호", "\"tag\":\"input\"").doesNotContain("긴 이름");
+    }
+
+
+    @Test
+    @DisplayName("지금 적힌 글자 수는 모델에 보내지 않고, 7자리와 2자녀처럼 글자 수가 아닌 말은 그대로 보낸다")
+    void hidesOnlyCharacterCounts() {
+        var digest = new LoginScreenDigest("https://example.com/", "편집", 100.5, List.of(
+            new LoginScreenDigest.Text(0, "37/500자"), new LoginScreenDigest.Text(1, "현재 41자입니다"), new LoginScreenDigest.Text(2, "1,234 / 2,000"),
+            new LoginScreenDigest.Text(3, "2자녀 이상")), List.of(new LoginScreenDigest.Element(0, "input", "text", "", "뒤 7자리")), List.of());
+        var fields = JsonMapper.builder().build().readTree("[{\"ref\":\"e1\",\"label\":\"앞 6 자리\"}]");
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
+
+        assertThat(input).contains("뒤 7자리", "앞 6 자리", "2자녀 이상", "현재 [글자 수]입니다").doesNotContain("37", "41", "1,234");
+    }
+
+
+    @Test
+    @DisplayName("판단할 칸 정보만으로 상한을 넘으면 모델을 호출하지 않고 뒤의 읽기와 조작 판정을 막지 않는다")
+    void skipsOversizedMetadataWithoutSpendingJudgmentBudget() {
+        var read = PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+        String url = "https://example.com/";
+        var json = JsonMapper.builder().build();
+        String raw = """
+            {"top":true,"url":"https://example.com/","timeOrigin":100.5,"title":"편집","texts":[],
+             "elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"%s"}]}
+            """;
+        var oversized = json.readTree(raw.formatted("가".repeat(LoginJudge.MAX_INPUT)));
+        for (int index = 0; index <= LoginPages.MAX_JUDGES_PER_RUN; index++) {
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", oversized, PageDialogs.NONE))).isEmpty();
+        }
+        assertThat(judge.runs).isEmpty();
+        judge.answer.set("잘못된 답");
+        var invalid = new ScreenRead("T1", read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE);
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, invalid)).isEmpty();
+
+        judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
+        for (int index = 1; index < LoginPages.MAX_JUDGES_PER_RUN; index++) {
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+                new ScreenRead("T" + index, read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE))).containsExactly("e1");
+        }
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+            new ScreenRead("T다음", read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE))).isEmpty();
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "편집")));
+        judge.answer.set("{\"login\": false}");
+        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
     }
 
 

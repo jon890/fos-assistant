@@ -558,12 +558,12 @@ public class BrowserPurchaseGrant {
 
 
         private static String exactOf(Map<String, Object> row) {
-            if (row.containsKey(PageRead.CLICK_KEY) || row.containsKey(PageRead.COVERED)) {
-                row = new LinkedHashMap<>(row);
-                row.remove(PageRead.CLICK_KEY);
-                // 팝업을 닫으면 덮임 표시만 사라진다. 원래 단추를 다른 요소로 보지 않는다
-                row.remove(PageRead.COVERED);
-            }
+            row = new LinkedHashMap<>(row);
+            row.remove(PageRead.CLICK_KEY);
+            // 팝업을 닫으면 덮임 표시만 사라진다. 원래 단추를 다른 요소로 보지 않는다
+            row.remove(PageRead.COVERED);
+            // 칸에 글을 넣으면 값과 그 표시만 달라진다. 같은 칸을 다시 채울 수 있게 다른 요소로 보지 않는다
+            row.keySet().removeAll(PageRead.FIELD_VALUE_KEYS);
             return Sha256.hex(JSON.writeValueAsString(row));
         }
 
