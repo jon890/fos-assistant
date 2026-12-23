@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { createServer as createSecureServer } from "node:https";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -280,16 +282,21 @@ export function control(stores: CouponStores): Server {
   });
 }
 
+/** 구매 후보는 https 주소만 받는다. 브라우저가 믿는 시험용 인증서를 넘겨 https 로 띄운다. */
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const [front, back] = process.argv.slice(2).map(Number);
-  if (!front || !back)
+  const [front, back, key, cert] = process.argv.slice(2);
+  if (!front || !back || !key || !cert)
     throw new Error(
-      "사용법: node synthetic-coupons.ts <화면 포트> <기록 포트>",
+      "사용법: node synthetic-coupons.ts <화면 포트> <기록 포트> <개인 키 파일> <인증서 파일>",
     );
   const stores = new CouponStores();
-  storefront(stores).listen(front);
-  control(stores).listen(back);
+  const pages = storefront(stores);
+  createSecureServer(
+    { key: readFileSync(key), cert: readFileSync(cert) },
+    (request, response) => pages.emit("request", request, response),
+  ).listen(Number(front));
+  control(stores).listen(Number(back));
 }
