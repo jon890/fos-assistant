@@ -290,7 +290,7 @@ public class StarterSuggestionService {
             if (started.model().category() == null) {
                 modelTiers.requireRunnable(user, agent, choice);
             }
-            // 대화가 없는 실행이라 사용자 기본 범주와 칸, 그룹 기본 칸 차례로 돈다. 둘 다 없으면 모델을 싣지 않아 profile 의 값이다.
+            // 대화가 없는 실행이라 사용자 기본 범주와 칸, 그룹 기본 칸 차례로 돈다. 둘 다 없으면 채운 첫 칸이다.
             RunCommand command = new RunCommand(
                 agent.runtimeTarget(),
                 input,
