@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
-import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -44,6 +43,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -106,7 +106,7 @@ class ServiceConnectsTest {
         UUID card = UUID.randomUUID();
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
         when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
-        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true)).thenReturn(new ConnectRequested("site_change_pending", card));
+        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true)).thenReturn(new LoginCardResult("site_change_pending", card));
 
         assertThat(connects.connect(OWNER, 31L, URL, true, true)).containsEntry("status", "site_change_pending")
             .containsEntry("cardId", card.toString()).doesNotContainKey("handoff_id");
@@ -120,7 +120,7 @@ class ServiceConnectsTest {
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
         when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
         when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true))
-            .thenReturn(new ConnectRequested(ServiceConnectRequests.LOGIN_REQUESTED, handoff));
+            .thenReturn(new LoginCardResult(ServiceConnectRequests.LOGIN_REQUESTED, handoff));
 
         Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true);
 

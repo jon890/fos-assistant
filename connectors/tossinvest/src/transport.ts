@@ -1,11 +1,12 @@
 import { RESPONSE_MAX_BYTES } from "./constants.ts";
 import { errorClass, TossinvestError } from "./errors.ts";
+import { isObject } from "./values.ts";
 
 /** HTTP 상태와 JSON 본문이다. 본문이 JSON 이 아니거나 계약과 다르면 `data` 가 undefined 이고 `malformed` 가 그 예외 종류다. */
 export interface Exchange {
   status: number;
   ok: boolean;
-  data: any;
+  data: unknown;
   malformed?: string;
   empty: boolean;
   retryAfterMs: number;
@@ -70,8 +71,10 @@ export const unavailable = (stage: string, reason: string) =>
 export const parseFailureKind = (error: unknown) =>
   error instanceof TossinvestError ? "response_contract" : errorClass(error);
 
-export const bodyCode = (data: any) =>
-  typeof data?.error?.code === "string" ? data.error.code : "";
+export const bodyCode = (data: unknown): string => {
+  const error = isObject(data) ? data.error : undefined;
+  return isObject(error) && typeof error.code === "string" ? error.code : "";
+};
 /** `AbortSignal.timeout` 이 끊은 읽기는 런타임에 따라 TimeoutError 나 AbortError 로 온다. */
 export const isTimeout = (error: unknown) =>
   error instanceof Error &&
@@ -79,7 +82,7 @@ export const isTimeout = (error: unknown) =>
 /** 토큰 발급 실패를 공통 어휘로 옮긴다. 본문 `error` 를 상태보다 먼저 본다. */
 export function tokenErrorCode(exchange: Exchange): string {
   const { status, data } = exchange;
-  if (status === 403 && data?.error === "access_denied")
+  if (status === 403 && isObject(data) && data.error === "access_denied")
     return "TOSSINVEST_IP_NOT_ALLOWED";
   if (status === 400 || status === 401 || status === 403)
     return "TOSSINVEST_UNAUTHORIZED";

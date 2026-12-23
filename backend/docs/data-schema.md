@@ -408,7 +408,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 - `sandbox_check_pending` 은 Control Plane 기동 작업이 local 로 켜졌을 수 있는 셸을 한 번 점검해야 하는 에이전트다. `V20261105074434` 가 그때 있던 에이전트에 한 번 참을 넣었고, 새 에이전트는 거짓으로 만든다. 점검을 끝내면 거짓이다. 참인 에이전트만 실행 공간 정책 밖일 때 셸 계열이 꺼진다. 엔티티 저장은 이 컬럼을 쓰지 않고 `AgentRepository` 의 전용 쿼리만 쓴다([ADR-20261120 / no-local-shell](../../docs/adr/ADR-20261120-no-local-shell.md))
 - 에이전트는 모델을 갖지 않는다. 옛 기본 모델 세 컬럼(`default_model_provider`, `default_model`, `default_reasoning_effort`)은 `V20261031171510` 이 지웠고 값은 옮기지 않았다
 
-**에이전트는 모델을 정하지 않는다.** 모델은 그룹 설정(`group_setting` 의 `MODEL`)의 칸이 정하고, 대화가 고르지 않으면 사용자 기본 칸, 그룹 기본 칸 차례로 돈다. 둘 다 없으면 요청에 모델을 보내지 않아 그 profile 의 값으로 돈다. 막힌 계정을 쉬게 하는 것은 Hermes 가 한다([ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md)).
+**에이전트는 모델을 정하지 않는다.** 모델은 그룹 설정(`group_setting` 의 `MODEL`)의 칸이 정하고, 대화가 고르지 않으면 사용자 기본 칸, 그룹 기본 칸, 채운 첫 칸 차례로 돈다. 칸이 모두 비었으면 그 profile 의 실제 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고 거절한다. 막힌 계정을 쉬게 하는 것은 Hermes 가 한다([ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md)).
 **주인과 공개 범위는 따로다.** 그룹에 공개해도 만든 사람(`owner_user_id`)이 계속 관리하고, `PRIVATE` 에서는 주인이 꼭 있어야 한다. 이 결정 전에 운영에서 등록한 `GROUP` 에이전트는 주인이 비어 있어 `ADMIN` 만 관리한다([ADR-033](adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md)).
 추천 질문은 데이터베이스에 두지 않고 backend 메모리에만 둔다([ADR-036](adr/ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md)).
 
@@ -421,13 +421,15 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯이다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 늘 버전 2 로 쓰고, 버전 1 은 공용 범주 하나로 읽기만 한다.
 
 - 줄이 없는 그룹은 다섯 칸이 모두 비었고 숨김도 없다
-- 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 요청에 모델을 싣지 않아 profile 의 값으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
+- 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 그룹 기본 칸이나 채운 첫 칸으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
 - 숨김 항목의 `model` 이 null 이면 그 provider 전체를 숨긴 것이다
 - 모르는 버전이거나 형식이 깨진 JSON 은 설정이 없는 것으로 보지 않고 오류로 올린다. 없는 것으로 보면 숨김이 풀린 채 실행된다
 - 칸과 숨김을 따로 저장해도 줄 전체를 다시 쓰므로 잠그고 읽는다
 - `updated_at` 은 옮겨 온 줄에서 비어 있다. 바꾼 시각을 모른다
 
 `MEMORY_CONTEXT` 는 그룹의 기억 조립 예산이다. `{"version":1,"summaryMaxChars":4000,"maxChars":10000}` 이고 읽고 쓰는 일은 `MemoryContextSettings` 가 한다. 줄이 없으면 이 기본값이고, 모르는 버전이나 깨진 JSON 은 오류로 올리지 않고 기본값으로 돈다. 그 까닭과 허용 범위는 [기억](../../docs/features/memory/memory/flow.md) 의 "기억 예산 설정" 이 갖는다
+
+`DEPLOY_CHECK_MODEL` 은 배포 뒤 확인이 돌 개인 구독 범주와 단계다. `{"version":1,"category":"<선언 id>","tier":"MEDIUM"}` 이고 읽고 쓰는 일은 `CheckModelSettings` 가 한다. 줄이 없거나 두 칸이 null 이면 공용 단계로 돌고, 읽지 못하는 값이면 공용으로 돌지 않고 확인이 실패한다.
 
 `BROWSER_AGENT_CONTROL` 은 관리자가 그룹 전체의 에이전트 브라우저 조작을 켰는지다. `{"version":1,"enabled":false}` 이고 읽고 쓰는 일은 `BrowserAgentControl` 이 한다. 줄이 없으면 허용이고, 모르는 버전이나 깨진 JSON 은 끈 것으로 본다. 끄려던 값을 잃고 허용하는 쪽으로 틀리지 않게 하려는 것이다
 
@@ -726,6 +728,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`unattended` 는 사람이 없는 실행인지다.** 예약 작업 turn, 먼저 살펴보기 turn, 사람이 없는 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. turn 을 열어 줄을 만든 직후 Hermes 에 보내기 전에 적고 바꾸지 않는다. 엔티티에 칸이 없고 `AgentExecutionRepository` 의 쿼리로만 읽고 쓴다. 다른 흐름의 엔티티 저장이 이 값을 덮지 않게 한다. 도구 판정이 `attended_only` 도구를 거절할 때 트리 루트 줄의 이 값을 본다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md)).
 `CheckTrigger.unattended()` 와 이름이 같지만 뜻이 다르다. 그 값은 단추로 연 살펴보기(`MANUAL`)를 거짓으로 두고, 이 칸은 살펴보기 turn 을 모두 참으로 둔다. 이 칸이 생기기 전의 줄은 거짓이다.
 
+**`from_unattended_work` 는 사람이 시작하지 않은 일에서 나온 실행인지다.** 예약 작업, 먼저 살펴보기, 하루 정리가 참이고, 하위 실행과 이어 가는 답, 결과 답은 앞 실행의 값을 물려받는다. `unattended` 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는 답도 안다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 곳은 `unattended` 와 트리 루트로 정하는 `AgentExecution.startedFromUnattendedWork` 를 쓴다. 이어서 할 일 습관 문서를 받는지에만 쓰고 도구 판정에는 쓰지 않는다([이어서 할 일 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기").
+
 **`login_judge` 는 Control Plane 이 부르는 판단 실행인지다.** 로그인 화면 판단 실행과 답 중 글 판단 실행이 쓰고 칸 이름은 그대로 둔다. 답 중 글 판단 줄은 `agent_id` 는 원래 에이전트 번호이고 `conversation_id` 는 비며 부모와 루트가 그 글을 보낼 때 돌던 turn 의 루트 실행이며, session 은 `mid-turn-judge-` 로 시작하고 원래 에이전트 profile 에서 돈다. 사용자 실행 한도는 판단 표시가 있고 답 중 글 판단 session 인 줄(실행 전 실패와 이전 버전의 에이전트 없는 판단 줄 포함)을 세지 않는다([답 중 글 판단 설계](../../docs/features/chat/mid-turn-message/design.md) 의 "판단 호출"). 로그인 판단은 Control Plane 이 정한 session(`login-judge-` 로 시작)으로 돌며 원래 실행과 루트를 부모와 루트로 기록한 대화 없는 실행이고, 줄을 만든 뒤 Hermes 에 보내기 전에 참으로 적고 바꾸지 않는다. 도는 판단은 일반 실행과 같은 도구 권한을 갖고, 끝난 판단 session 의 도구 호출은 거절한다. **`judge_purged_at` 은 그 판단 실행의 Hermes session 과 기록 파일, 요청 덤프를 지운 때다.** 비어 있는 끝난 판단 줄은 점검이 다시 지운다. 두 칸 모두 실행 엔티티에 칸이 없고 같은 테이블의 읽기 전용 모양 `LoginJudgeMark` 와 `LoginJudgeExecutionRepository` 의 쿼리로만 읽고 쓴다. 뜻과 흐름은 [in-chat-login 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 판단 호출" 과 "실패와 일관성" 이 갖는다.
 
 **`task_outcome` 과 `task_ended_at` 은 사 달라고 맡긴 구매 일 하나의 판정이다.** 그 일의 첫 turn 루트 실행 줄에만 있다. 판정 작업(`quality.taskoutcome` 의 `TaskOutcomeJob`)이 일이 끝나고 하루가 지난 뒤 두 칸이 비어 있을 때만 조건부 UPDATE 로 한 번 적고 엔티티 저장은 덮지 않는다(`insertable = false, updatable = false`).
@@ -856,6 +860,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `work_id` 는 그 일의 첫 줄 `id` 다. 첫 줄은 같은 트랜잭션에서 저장한 직후 적으므로 `(work_id, seq)` 는 유일 제약이 아니라 색인이다. 같은 요청이 다시 오면 `create_key`(요청 키와 순번) 유일 제약으로 먼저 저장된 일을 돌려준다
 - `depends_on` 은 먼저 `SUCCEEDED` 가 되어야 하는 같은 일의 하위 작업 번호 JSON 배열이다
 - `moved_at` 은 카드를 맨 아래로 옮길 기준 시각이다. 지금은 실행이 끝나 사람 손(넘기기, 승인, 질문, 상품 고르기)을 기다리며 `PAUSED` 가 된 마지막 시각이다. `PAUSED` 로 바꾸는 조건부 update 가 `paused_at` 과 함께 적고, 브라우저 차례 대기와 다시 줄 서기는 지우지 않는다. 카드 응답의 `movedAt` 이 이 값으로 사람 차례가 된 카드를 맨 아래로 옮긴다([카드 하나로 따라가기 설계](../../docs/features/agent/work-in-view/design.md) 의 "인터페이스와 데이터")
+- `unattended_edit` 는 사람이 시작하지 않은 실행이 열린 일에 이 줄을 더하거나 다시 하게 했거나, 이 줄이 올린 질문에 대신 답했는지다. 다시 하거나 대신 답하면 그 뒤에 이어지는 줄에도 적는다. `origin_execution_id` 가 처음 맡긴 실행만 가리켜 따로 적는다. 참이면 이 줄의 실행에 `from_unattended_work` 를 참으로 적는다. 기본값은 거짓이고 한 번 참이면 되돌리지 않는다([이어서 할 일 습관 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기")
 - `start_failure_pending` 은 결과를 전할 실행 없이 시작에 실패한 일이면 첫 줄에서만 켠다. 개별 중지한 실행은 전달할 실행으로 세지 않는다. 결과를 처음 가져가는 쪽이 조건부 갱신으로 끈다. 기존 일은 기본값인 거짓을 유지한다. 기다리던 답이 직접 받으면 같은 갱신에서 `start_failure_receiver_id` 에 받은 실행 번호를 남긴다. 기존 일과 자동 전달은 비어 있다.
 - `retry_count` 는 실패하거나 목표를 이루지 못한 시도 뒤에 까닭을 받아 다시 한 횟수다. 다시 줄 세우는 조건부 update(`retry`)가 상한(`assistant.delegation.subtask-max-retries`) 아래일 때만 올리고, 대화로 고쳐 다시 줄 서도 횟수를 유지한다. 규칙은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "실패한 하위 작업 다시 하기" 가 갖는다
 - `continue_dependents` 는 로그인 넘기기의 "그만할래요" 로 그 줄만 그만뒀는가다. 줄을 그만두는 조건부 update 가 상태와 함께 적고, 기본은 거짓이다. 참인 `STOPPED` 줄은 뒤에 이어지는 줄이 끝난 앞 작업으로 보아(`SubtaskStatus.forDependents`), 뒤 줄은 `STOPPED` 로 바뀌지 않고 그 앞 작업의 결과 없이 시작한다. 범위는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 로그인에서 기다리던 작업만 그만두기" 가 갖는다
@@ -1181,7 +1186,7 @@ action을 지우면 실행 내용도 지운다.
 | `last_choice` | 마지막 선택 방식인지 구별한다. 이 카드는 열린 때부터 `checkout_draft`에 개정, 미리 읽기와 사람의 선택을 봉인하고 `choice`에 결제 수단과 배송지를 적지 않는다 |
 | `dedupe_key` | VARCHAR(64) NOT NULL UNIQUE. 같은 도구 호출의 다시 오기를 한 카드로 묶는다. 승인 줄의 `dedupe_key` 와 같은 식이다 |
 | `snapshot`, `snapshot_key_id` | MEDIUMTEXT, BIGINT NOT NULL. 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
-| `checkout_draft`, `checkout_draft_key_id` | 주문서 준비 시각, 실행 트리, 연결 개정, 탭과 문서, 결제 조건과 카드 개정의 암호문과 사용자 key 번호. 기존 카드는 두 칸이 비어 있다. |
+| `checkout_draft`, `checkout_draft_key_id` | 주문서 준비 시각, 실행 트리, 연결 개정, 탭과 문서, 결제 조건과 카드 개정의 암호문과 사용자 key 번호. 기존 카드는 두 칸이 비어 있다. 마지막 선택 카드는 조합별 적립, 기본 카드와 포인트, 판매처 소식 받기 동의 기록(`consents`)도 여기에 봉인한다. 동의 기록은 카드가 닫힌 뒤에도 늦게 온 결과로 고친다 |
 | `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`, `FOLDED`, `RETRIED`. 상태 이름은 `OfferStatus` 가 갖는다. 줄을 잠그고 대개 `OPEN` 에서 한 번 바뀐다. 예외는 둘이다. 하위 작업을 그만두거나 `replaces` 로 다시 할 때의 정리는 그 하위 작업이 띄운 수명이 지난 `OPEN`, `EXPIRED`, 승인 줄이 없는 `CHOSEN` 도 `CANCELLED` 로 적고 남은 준비 권한을 끝낸다. 다시 찾기는 멈춘 하위 작업의 가장 새 카드가 시간 지남(수명이 지난 `OPEN`, `EXPIRED`, 수명이 지난 구매 승인 카드의 `CHOSEN`)일 때만 `RETRIED` 로 적고 남은 준비 권한을 끝낸다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 같은 대화에 새 카드가 생기면 대화 줄을 먼저 잠그고 그 트랜잭션에서 같은 하위 작업(하위 작업이 아니면 하위 작업이 아닌 실행)이 띄운 수명 안의 `OPEN` 만 `FOLDED` 로 적는다. 고르기와 취소는 대화 줄을 쓰기 잠금으로 잠근 뒤에 다시 읽은 상태로 판단한다. 이미 고른 카드와 승인 줄은 바꾸지 않는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다. 적용된 표 주석은 처음 네 값만 적는다. 주석만 고치려고 마이그레이션을 더하지 않는다 |
 | `expires_at` | 만든 때부터 30분. 마지막 선택에서 별도 옵션 단계를 처음 열면 그때부터 30분이며, 조건을 다시 읽어도 늘어나지 않는다 |
 | `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 판매처를 누른 시각(`chosen_at`)을 담은 JSON. 누가 골랐는지(`by`: 사람 `USER`, 고르기를 맡긴 쇼핑 담당 `DELEGATED`, 후보가 하나라 고른 쇼핑 담당 `SINGLE`, 키가 없는 옛 카드는 사람)를 적는다. 다시 찾기를 누르면 누른 시각(`retried_at`)을 더하고, 고르지 않은 카드면 그 키 하나만 있는 JSON 이다. 최종 승인 경로를 고른 카드는 `final_purchase` 를 저장하고, 대화에 사용자 메시지를 남긴 고르기는 그 메시지 번호(`chosen_message_id`)도 저장한다. 하위 작업 카드의 사람 고르기와 쇼핑 담당의 고르기는 메시지 없이 고르므로 메시지 번호가 없다. 주문서 실행을 시작할 때 이 값을 다시 대조한다 |

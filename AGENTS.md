@@ -41,7 +41,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
   제목만 주입한 항목은 Control Plane 이 응답을 고르는 MCP 도구로만 읽는다.
   실행 밖의 서비스에 Memory 문서를 읽는 경로는 두지 않는다.
 - 실행 기록은 실패해도 남긴다.
-- 공용 playbook 은 [작업 지식 관리자 기능](docs/features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)으로만 만들고 고친다. 실측한 요령은 코디네이터가 보드에서 사용자 승인을 받은 뒤 반영한다.
+- 공용 playbook 은 [작업 지식 관리자 기능](docs/features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)으로만 만들고 고친다. 실측한 요령은 코디네이터가 보드에서 사용자 승인을 받은 뒤 반영한다. 실행은 DB 원문을 읽고, `playbook-history/` 사본은 Git 이력에 쓴다.
 
 ## 공개 저장소
 
@@ -86,6 +86,7 @@ JavaScript 와 TypeScript 의 lint 와 포맷 범위, 고치는 명령은 [`web/
 push 전에 `node scripts/dev/check-local.ts --fast` 를 돌린다. 동작을 바꾸면 PR 을 열기 전에 아래 "동작을 바꾸는 개발의 순서" 에 따라 로컬 실제 검증도 마친다.
 화면 PR 의 브라우저 테스트는 아래 규칙대로 로컬에서 돌린다. 그 밖의 무거운 검사는 CI 가 돌린다.
 공개 정보 검사는 추적 파일의 지금 내용만 보므로, 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
+`check-local.ts` 는 가벼운 단계를 먼저 돌리고 나머지만 스스로 맥 공용 대기열에 넣는다. `orch slot heavy` 로 감싸지 않는다.
 어느 단계를 돌리고 무엇을 CI 에 넘기는지는 그 스크립트의 머리말이 갖는다.
 
 ```bash

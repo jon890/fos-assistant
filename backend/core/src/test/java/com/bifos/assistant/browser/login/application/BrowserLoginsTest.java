@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,7 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
@@ -79,7 +81,7 @@ class BrowserLoginsTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     private final LoginKeepRecords keepRecords = mock(LoginKeepRecords.class);
-    private final LoginScreens elements = mock(LoginScreens.class);
+    private final LoginScreens elements = JudgeDoubles.screens();
     private final JudgeDoubles judge = new JudgeDoubles();
     private final AtomicInteger released = new AtomicInteger();
     private final List<String> savedValues = new ArrayList<>();
@@ -732,6 +734,27 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("사람이 원격 화면을 열면 그때부터 로그인 진행 기록을 보존하고, 뒤따른 조회는 사람 활동을 갱신하지 않는다")
+    void openingScreenRetainsLoginWithoutCountingPolls() {
+        UUID key = UUID.randomUUID();
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.empty());
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(6 * 60);
+        Instant opened = now;
+
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(5 * 60);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).tab()).isEqualTo(tab.tab());
+        logins.expire();
+
+        assertThat(logins.humanActivityAt(OWNER, key)).contains(opened);
+        assertThat(released).hasValue(0);
+    }
+
+
+    @Test
     @DisplayName("원격 화면을 열면 새 로그인 탭에 제출 감지를 걸고, 「다 했어요」 뒤 판단이 끝을 보면 받은 값을 저장한 뒤 감지를 멈춘다")
     void screenCapturesSubmitAndSaves() {
         UUID key = UUID.randomUUID();
@@ -1151,7 +1174,7 @@ class BrowserLoginsTest {
         UUID key = settledEntry();
         when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
         });
-        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
         logins.screen(OWNER, key, STUCK, ORIGIN);
         return key;
     }
@@ -1165,7 +1188,7 @@ class BrowserLoginsTest {
         LoginCardState next = judgedNext(key, 5, AUTO_ANSWER);
         LoginCardState approval = judgedNext(key, 6, "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 2}");
 
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
         verify(judge.keepDriver, never()).keep(any(), any(), anyBoolean());
         assertThat(next.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(approval.step()).isEqualTo(LoginStep.HUMAN);
@@ -1181,11 +1204,70 @@ class BrowserLoginsTest {
         LoginCardState unfinished = logins.done(OWNER, key);
 
         assertThat(unfinished.step()).isEqualTo(LoginStep.HUMAN);
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
 
         judgedNext(key, 6, AUTO_ANSWER);
 
-        verify(elements).press(eq(OWNER), eq(tab), any(), eq(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")));
+        verify(elements).attempt(eq(OWNER), eq(tab), any(), eq(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")));
+    }
+
+
+    private static final String REQUEST_ANSWER = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+
+
+    /** 인증번호 칸과 요청 단추가 있는 화면을 두 번씩 읽는다. 마지막으로 본 카드를 돌려준다. */
+    private LoginCardState readCodeScreen(UUID key, double origin, int reads) {
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/code", "인증", origin,
+            List.of(new LoginScreenDigest.Text(0, "인증번호를 받아 주세요")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호"),
+                new LoginScreenDigest.Element(2, "button", "button", "", "인증번호 받기")),
+            List.of())));
+        judge.answer.set(REQUEST_ANSWER);
+        LoginCardState seen = null;
+        for (int i = 0; i < reads; i++) {
+            seen = logins.view(OWNER, key, STUCK, ORIGIN);
+            now = now.plusSeconds(1);
+        }
+        return seen;
+    }
+
+
+    @Test
+    @DisplayName("누르기 직전에 인증번호 요청 단추가 다시 그려져 요청을 보내지 못하면, 새로 판단해 한 번 더 누른다")
+    void codeRequestNotSentIsJudgedAndPressedAgain() {
+        UUID key = settledEntry();
+        doReturn(PressOutcome.NOT_SENT, PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
+
+        readCodeScreen(key, 5, 8);
+
+        verify(elements, times(2)).attempt(anyLong(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("다시 판단해도 요청을 보내지 못하면 더 누르지 않고 요청 단추를 카드에 보인다")
+    void codeRequestNeverSentShowsButton() {
+        UUID key = settledEntry();
+        doReturn(PressOutcome.NOT_SENT).when(elements).attempt(anyLong(), any(), any(), any());
+
+        LoginCardState seen = readCodeScreen(key, 5, 10);
+
+        verify(elements, times(2)).attempt(anyLong(), any(), any(), any());
+        assertThat(seen.step()).isEqualTo(LoginStep.CODE);
+        assertThat(seen.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("인증번호 받기");
+    }
+
+
+    @Test
+    @DisplayName("인증번호 요청을 보냈는데 눌렸는지 모르면, 새 문서가 열려도 저절로 다시 누르지 않고 다시 보내기를 보인다")
+    void codeRequestWithUnknownOutcomeIsNotRepeated() {
+        UUID key = settledEntry();
+        doReturn(PressOutcome.UNKNOWN).when(elements).attempt(anyLong(), any(), any(), any());
+
+        readCodeScreen(key, 5, 6);
+        LoginCardState seen = readCodeScreen(key, 6, 6);
+
+        verify(elements, times(1)).attempt(anyLong(), any(), any(), any());
+        assertThat(seen.codeRequests()).extracting(LoginCardState.CodeRequest::resend).containsExactly(true);
     }
 
 
@@ -1360,7 +1442,7 @@ class BrowserLoginsTest {
                 try {
                     held.countDown();
                     release.await(5, TimeUnit.SECONDS);
-                    entry.touchedAt = now;
+                    entry.retainedAt = now;
                 } finally {
                     entry.lock.unlock();
                 }

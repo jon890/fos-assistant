@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.service.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
@@ -238,6 +240,32 @@ class BrowserServiceScreensTest {
             {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":"열림","dialogs":[1,{"message":"종류가 없다"}]}"""));
         assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
             done -> assertThat(((BrowserScreenLink.Navigated)done.value()).dialogs()).isEqualTo(PageDialogs.NONE));
+    }
+
+
+    @Test
+    @DisplayName("가려져서 누르지 못한 답에서 덮은 요소와 그 위의 단추를 읽고, 이 칸을 모르는 앞 이미지의 답과 모양이 틀린 칸은 가려진 것을 모르는 실패로 읽는다")
+    void readsCover() {
+        ActStep step = new ActStep(BrowserScreenLink.CLICK, new ActTarget("e2", "button", "저장", false, "", null), null, null, null, false, false);
+        Act act = new Act("act-9", "A", "https://screen.example/", "1", List.of(step));
+        service.answerWith("screen.act", "screen.act_covered");
+        assertThat(screens.act(TARGET, act, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Acted)done.value()).cover())
+            .isEqualTo(new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")))));
+
+        String reply = """
+            {"tabId":"A","done":0,"stopped":"failed","steps":[{"beforeUrl":"https://screen.example/","document":"1",
+             "target":{"ref":"e2","kind":"button","label":"저장","human":false,"state":""}}],"cover":%s}""";
+        service.answerResult("screen.act", JSON.readTree(reply.formatted("{\"role\":\"dialog\"}")));
+        assertThat(screens.act(TARGET, act, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Acted)done.value()).cover()).isNull());
+
+        service.answerResult("screen.act", JSON.readTree(reply.formatted("""
+            {"role":"div","name":"%s","elements":[{"ref":"x1","kind":"button","label":"번호가 틀렸다"},{"ref":"e3","kind":"input","label":"칸"},{"ref":"e4","kind":"link","label":"그만 보기"}]}"""
+            .formatted("가".repeat(100)))));
+        assertThat(screens.act(TARGET, act, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Acted)done.value()).cover())
+            .isEqualTo(new Cover("div", "가".repeat(80), List.of(new CoverElement("e4", "link", "그만 보기")))));
+
+        service.answerWith("screen.act", "screen.act_dialog");
+        assertThat(screens.act(TARGET, act, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Acted)done.value()).cover()).isNull());
     }
 
 

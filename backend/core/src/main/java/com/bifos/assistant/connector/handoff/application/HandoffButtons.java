@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed.AfterDone;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
@@ -118,7 +119,7 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.RETRY) {
             return HandoffCloseView.of(retry(action));
         }
-        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.HUMAN_BROWSER) {
+        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need().afterDone() == AfterDone.GIVE_BACK) {
             // 사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기다. 서버가 잠금을 풀고 이 카드를 닫아 이어 간다(browser-lock 설계 DECISION17)
             handovers.giveBack(user.id(), handoffId);
             return HandoffCloseView.of(HandoffCloseResult.RESUMED);
@@ -213,12 +214,12 @@ public class HandoffButtons {
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
-        if (closed == HandoffOutcome.DONE && (need.signIn() || need == HandoffNeed.CONNECTION || screenNote.isPresent())) {
+        if (closed == HandoffOutcome.DONE && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
             String siteReference = siteNames.reference(action);
             String text = screenNote.map(note -> "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note
                 + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
-                .orElseGet(() -> HandoffLoginContinuation.doneText(siteReference, need));
+                .orElseGet(() -> need.doneFor(siteReference));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -396,19 +397,8 @@ public class HandoffButtons {
         if (!connected) {
             return Optional.of(CONNECTION_GONE);
         }
-        return keepsTab(action) && tabs.gone(action.userId(), action.handoff().tab(), action.handoff().at())
+        return action.handoff().tab() != null && action.handoff().need().needsTab() && tabs.gone(action.userId(), action.handoff().tab(), action.handoff().at())
             ? Optional.of(TAB_GONE) : Optional.empty();
-    }
-
-
-    /**
-     * 이어 가려면 남긴 탭이 있어야 하는 넘기기인가. 결제는 사람이 결제한 뒤 탭을 닫아도 주문 확인을 이어 간다. 사람이 마지막 단계를 마친 화면
-     * 조작도 탭을 닫아도 이어 간다. 간편인증은 마친 화면이 새로 연 인증 탭에 남으므로 멈춘 탭이 없어도 이어 간다.
-     */
-    private static boolean keepsTab(ConnectorAction action) {
-        HandoffNeed need = action.handoff().need();
-        return action.handoff().tab() != null && need != HandoffNeed.PAYMENT && need != HandoffNeed.TAB_CHECK && need != HandoffNeed.HUMAN_STEP
-            && need != HandoffNeed.SIMPLE_AUTH;
     }
 
 

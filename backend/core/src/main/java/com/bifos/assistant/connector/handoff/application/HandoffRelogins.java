@@ -3,8 +3,6 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -17,7 +15,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -50,8 +47,6 @@ public class HandoffRelogins {
     private final BrowserRelogin relogin;
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
-    private final ConversationNotices notices;
-    private final ReloginNotices reloginNotices;
     private final HandoffLoginContinuation continuation;
     private final AppUserRepository users;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -220,14 +215,9 @@ public class HandoffRelogins {
                 return false;
             }
             if (result.done()) {
-                return relogged(current.get(), result, sync);
+                return relogged(current.get(), sync);
             }
             handed = true;
-            // 넘어간 시도가 있었으면 그 줄을 남긴 뒤 카드를 띄운다(설계 「PR9 저장한 방식으로 바로 로그인」)
-            reloginNotices.lines(action.userId(), result).forEach(line -> post(action, line));
-            // 다시 로그인이 끝내 사이트 거부나 글 없이 돌아온 화면을 남겼다. 처음 뜨는 카드라 알림은 넘기기를 적을 때의 한 건이고, 까닭은 대화에 줄로
-            // 남긴다(설계 「PR11 자동 로그인의 거부」). 사이트 문구는 카드가 화면을 판단할 때 정해져 여기서는 넣지 않는다
-            HandoffLogins.noticeLine(result.step(), reloginNotices.siteName(action.userId(), result.site()), null).ifPresent(line -> post(action, line));
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
             handoffs.announce(current.get());
@@ -246,17 +236,14 @@ public class HandoffRelogins {
 
 
     /**
-     * 다시 로그인을 마쳤다. 넘기기를 닫고 알림 줄을 남긴다. 뒤에서 끝났으면 대기 메시지 없이 사용자 메시지 없는 이어 가는 turn 을 연다(multi-task-card
+     * 다시 로그인을 마쳤다. 넘기기를 닫는다. 뒤에서 끝났으면 대기 메시지 없이 사용자 메시지 없는 이어 가는 turn 을 연다(multi-task-card
      * 설계 「비서의 먼저 로그인(PR4)」). 카드를 띄운 turn 이 아직 돌면 그 turn 이 닫힐 때 연다. 열지 못하면 넘기기를 닫지 않고 카드와 알림을 내 사람이
      * 「다 했어요」 로 이어 가게 한다.
      */
-    private boolean relogged(ConnectorAction action, Relogin result, boolean sync) {
-        List<String> lines = reloginNotices.lines(action.userId(), result);
+    private boolean relogged(ConnectorAction action, boolean sync) {
         if (!sync && subtaskExecutions.findSubtaskId(action.originExecutionId()) != null) {
             // 하위 작업은 대기 메시지나 이어 가는 turn 없이 넘기기만 닫는다. 닫기 사건을 받은 쪽이 같은 하위 작업을 다시 실행한다(multi-task-card 설계)
-            if (handoffs.close(action, false, HandoffOutcome.DONE)) {
-                lines.forEach(line -> post(action, line));
-            }
+            handoffs.close(action, false, HandoffOutcome.DONE);
             return false;
         }
         if (sync) {
@@ -264,7 +251,6 @@ public class HandoffRelogins {
             if (!handoffs.close(action, false, HandoffOutcome.RELOGGED)) {
                 return false;
             }
-            lines.forEach(line -> post(action, line));
             return true;
         }
         Optional<CurrentUser> owner = owner(action);
@@ -273,13 +259,7 @@ public class HandoffRelogins {
             return false;
         }
         var continuation = new LoginContinuationRequest(owner.get(), action.conversationId(), action.originExecutionId(),
-            RELOGGED_MESSAGE, () -> {
-                boolean closed = handoffs.close(action, false, HandoffOutcome.DONE);
-                if (closed) {
-                    lines.forEach(line -> post(action, line));
-                }
-                return closed;
-            });
+            RELOGGED_MESSAGE, () -> handoffs.close(action, false, HandoffOutcome.DONE));
         try {
             if (!this.continuation.resumeWhenIdle(continuation, () -> handoffs.announce(action))) {
                 return false;
@@ -289,16 +269,6 @@ public class HandoffRelogins {
             handoffs.announce(action);
         }
         return false;
-    }
-
-
-    /** 성공 알림 줄을 남긴다. 남기지 못해도 이미 닫은 넘기기의 결과(relogged)는 바꾸지 않는다. */
-    private void post(ConnectorAction action, String notice) {
-        try {
-            notices.post(action.conversationId(), notice);
-        } catch (RuntimeException ex) {
-            log.warn("handoff relogin notice failed kind={}", ex.getClass().getSimpleName());
-        }
     }
 
 

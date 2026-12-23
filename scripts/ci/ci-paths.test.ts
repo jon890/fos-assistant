@@ -164,6 +164,16 @@ test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 unit 검사 �
   assert.deepEqual(running(["plugin-changes/gmail/search.minor.md"]), []);
 });
 
+test("공용 playbook 이력 사본만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
+  assert.deepEqual(
+    running([
+      "playbook-history/browser/PLAYBOOK.md",
+      "playbook-history/example-org/references/flow.md",
+    ]),
+    [],
+  );
+});
+
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {
   assert.deepEqual(running(["connectors/gmail/README.md"]), ["hermes"]);
   assert.deepEqual(running([".github/CODEOWNERS"]), ["hermes"]);

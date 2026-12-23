@@ -426,7 +426,7 @@ public class MemoryCaptureService {
             && memory.entryType() == MemoryEntryType.MEMORY
             && memory.status() == MemoryStatus.ACCEPTED
             && memory.readable()
-            && access.allows(memory.collection());
+            && access.allows(memory);
     }
 
 

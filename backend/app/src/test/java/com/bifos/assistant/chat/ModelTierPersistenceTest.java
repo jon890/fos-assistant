@@ -138,7 +138,7 @@ class ModelTierPersistenceTest {
 
 
     @Test
-    @DisplayName("관리자가 비어 있는 다섯 칸을 저장하면 목록을 읽지 않고 저장되며 profile 기본값으로 해석한다")
+    @DisplayName("관리자가 비어 있는 다섯 칸을 저장하면 목록을 읽지 않고 저장되며 profile 의 실제 기본 모델로 해석한다")
     void storedEmptyDefinitionsUseProfileDefaults() {
         CurrentUser admin = new CurrentUser(1L, "admin@example.com", "관리자", GROUP_ID, UserRole.ADMIN);
         List<ModelTierOptions.Tier> fallback = Arrays.stream(ModelTier.values())
@@ -149,8 +149,8 @@ class ModelTierPersistenceTest {
         ResolvedModelTier resolved = tiers.resolveTier(admin, ModelTier.INSTANT, AGENT);
         ModelTierOptions options = tiers.optionsFor(admin, AGENT);
 
-        assertThat(resolved.tier()).isEqualTo(ModelTier.INSTANT);
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.tier()).as("비어 있는 칸으로 돌았다고 적지 않는다").isNull();
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("example-provider", "example-model", null));
         assertThat(options.tiers()).as("빈 칸은 고르는 목록에 싣지 않는다").isEmpty();
         assertThat(options.groupDefaultTier()).isEqualTo(ModelTier.MEDIUM);
         assertThat(settings.findById(MODEL_ID)).isPresent();

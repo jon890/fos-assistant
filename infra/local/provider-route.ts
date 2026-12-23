@@ -171,7 +171,7 @@ export type Replaced = {
   effort?: string;
 };
 
-/** 비운 단계다. 비면 Control Plane 이 모델을 보내지 않아 profile 의 기본 모델로 돈다. */
+/** 비운 단계다. 고른 단계가 비면 Control Plane 이 채운 단계의 모델을, 모두 비면 profile 의 실제 기본 모델을 적어 보낸다. */
 const EMPTY: Model = { provider: "", model: "" };
 
 const same = (a: Model, b: Model) =>

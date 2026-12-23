@@ -56,7 +56,7 @@ public class MemoryArchiving {
     @Transactional
     public Optional<Memory> lockedTopic(CurrentUser user, MemoryAccess access, Long id) {
         return memories.findByIdForUpdate(id)
-            .filter(memory -> ownTopic(user, memory) && memory.readable() && access.allows(memory.collection()));
+            .filter(memory -> ownTopic(user, memory) && memory.readable() && access.allows(memory));
     }
 
 

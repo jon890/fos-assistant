@@ -1,15 +1,17 @@
 ## ADR-20261204 / login-model-judgment: 로그인 화면의 판단은 Control Plane 이 부르는 모델이 하며 코드는 넣는 곳과 누르는 단추의 경계만 지킨다
 
 - **Date**: 2026-12-04
-- **status**: `accepted`
+- **status**: `superseded`
+- **대체된 부분**: [ADR-20261223 / assistant-login-loop](../ADR-20261223-assistant-login-loop.md) 가 이 결정을 대체한다.
 - **decision-type**: `architecture`
 - **areas**: `security, browser`
-- **현재 규칙의 원본**: 설계 [`in-chat-login/design.md`](../features/browser/in-chat-login/design.md) 의 "2026-12-04 개정: 판단은 모델, 경계는 코드" 아래 PR8, PR9 절
-- 스펙 [`in-chat-login/spec.md`](../features/browser/in-chat-login/spec.md) 의 DECISION53, DECISION62, DECISION74, DECISION75, DECISION76, DECISION77 과 설계 DECISION31 부터 DECISION36, DECISION40 을 옮긴다. 저장값을 넣는 범위는 [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) 이 갖는다.
-- **개정(2026-12-10)**: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 "Control Plane 이 잠금 아래 연 로그인 탭" 을 바꾼다. 값은 넣기 전에 새 문서로 다시 연 그 일의 화면(과 그 화면이 띄운 계정 로그인 창)에 넣는다. 그 밖의 경계는 그대로다. 아직 구현하지 않았다
-- **개정(2026-12-12)**: 서버가 사람 없이 하는 일에 로그인 탭의 브라우저 확인 창(`alert`) 닫기를 더한다. 사람이 카드에서 누른 일을 서버가 하는 동안(`WORKING`)만 닫고, 창의 글은 판단 재료로 남긴다. `confirm` 과 `prompt` 는 닫지 않는다. 사이트 화면의 단추가 아니라 누르는 단추 목록은 그대로다. 근거는 [`in-chat-login/design.md`](../features/browser/in-chat-login/design.md) 의 설계 DECISION86 이다. 아직 구현하지 않았다
-- **개정(2026-12-13)**: 서버가 사람 없이 누르는 것에 로그인 화면의 로그인 상태 유지 선택, 인증 단계의 기기 기억 선택, 로그인 뒤 유지 질문의 유지 단추를 더한다([로그인 상태 오래 유지하기 스펙](../features/browser/login-keep/spec.md) DECISION13). 무엇이 유지 선택인지는 판단의 새 칸 `keep` 과 단계 `keep_ask` 로 모델이 고른다. 코드는 지금 누르기와 같은 경계(값을 넣는 탭, `https` 최상위, 같은 등록 도메인, 같은 문서, 요소 모양, 맨 위 요소)를 다시 보고, 누르기 직전에 그 요소와 그 `label` 의 글, 유지 질문 단추면 그 단추가 든 대화 상자의 글에서 동의 낱말 목록을 본다. 이 목록은 "코드는 화면 글의 모양 규칙을 두지 않는다" 의 예외이고, 누르기를 막는 쪽으로만 쓰는 안전 경계다. 판단과 단계는 그대로 모델이 정한다. 유지를 누르기 직전부터 켜짐을 다시 읽을 때까지 그 탭에 뜬 브라우저 확인 창은 `alert` 을 닫고 `confirm` 과 `prompt` 를 취소한다. 수락하지 않으므로 사이트가 묻는 것에 동의하지 않는다. 우리 누르기가 띄운 창이라 2026-12-12 개정의 `WORKING` 동안만, `alert` 만이라는 제한의 예외다. 원격 화면을 넘기기 전의 유지 누르기도 같게 다룬다. 창이 뜬 뒤 붙는 원격 화면은 그 창을 받지 못해 사람이 고를 수 없기 때문이다(실제 Chromium 에서 확인). 사람이 원격 화면을 쥔 동안에는 하지 않는다. 근거와 자리는 [`login-keep/design.md`](../features/browser/login-keep/design.md) 의 설계 DECISION1 부터 DECISION3 과 DECISION14 이다
-- **개정(2026-12-18, 사용자 결정)**: 생각과 판단은 모델이 하고 서버는 경로와 안전 경계만 갖는다는 원칙([`docs/code-architecture.md`](../code-architecture.md) 의 "모델 판단을 구조로 정하는 범위")에 따라 카드의 글을 바꾼다. 카드는 모델이 화면에서 읽은 내용(지금 화면이 무엇이고 사람이 무엇을 해야 하는지)을 그대로 보인다. 아래 "카드에 보일 글은 코드가 그 번호의 화면 글에서 꺼낸다" 와 단계마다 고정한 안내 문구는 모델 글이 없을 때의 단계 중립 문구 하나로 줄인다. 반례는 12-18 원티드 로그인 카드다. 모델은 "이미 가입한 계정이 있어요" 화면을 맞게 읽었는데 웹이 고정 휴대폰 승인 문구를 보였다. 값을 넣는 곳과 서버가 사람 없이 누르는 단추의 경계는 그대로다. 아직 구현하지 않았다
+- **현재 규칙의 원본**: 설계 [`in-chat-login/design.md`](../../features/browser/in-chat-login/design.md) 의 "2026-12-04 개정: 판단은 모델, 경계는 코드" 아래 PR8, PR9 절
+- 스펙 [`in-chat-login/spec.md`](../../features/browser/in-chat-login/spec.md) 의 DECISION53, DECISION62, DECISION74, DECISION75, DECISION76, DECISION77 과 설계 DECISION31 부터 DECISION36, DECISION40 을 옮긴다. 저장값을 넣는 범위는 [ADR-20261201 / saved-login](../ADR-20261201-saved-login.md) 이 갖는다.
+- **개정(2026-12-10)**: [ADR-20261210 / browser-single-screen](../ADR-20261210-browser-single-screen.md) 이 "Control Plane 이 잠금 아래 연 로그인 탭" 을 바꾼다. 값은 넣기 전에 새 문서로 다시 연 그 일의 화면(과 그 화면이 띄운 계정 로그인 창)에 넣는다. 그 밖의 경계는 그대로다. 아직 구현하지 않았다
+- **개정(2026-12-12)**: 서버가 사람 없이 하는 일에 로그인 탭의 브라우저 확인 창(`alert`) 닫기를 더한다. 사람이 카드에서 누른 일을 서버가 하는 동안(`WORKING`)만 닫고, 창의 글은 판단 재료로 남긴다. `confirm` 과 `prompt` 는 닫지 않는다. 사이트 화면의 단추가 아니라 누르는 단추 목록은 그대로다. 근거는 [`in-chat-login/design.md`](../../features/browser/in-chat-login/design.md) 의 설계 DECISION86 이다. 아직 구현하지 않았다
+- **개정(2026-12-13)**: 서버가 사람 없이 누르는 것에 로그인 화면의 로그인 상태 유지 선택, 인증 단계의 기기 기억 선택, 로그인 뒤 유지 질문의 유지 단추를 더한다([로그인 상태 오래 유지하기 스펙](../../features/browser/login-keep/spec.md) DECISION13). 무엇이 유지 선택인지는 판단의 새 칸 `keep` 과 단계 `keep_ask` 로 모델이 고른다. 코드는 지금 누르기와 같은 경계(값을 넣는 탭, `https` 최상위, 같은 등록 도메인, 같은 문서, 요소 모양, 맨 위 요소)를 다시 보고, 누르기 직전에 그 요소와 그 `label` 의 글, 유지 질문 단추면 그 단추가 든 대화 상자의 글에서 동의 낱말 목록을 본다. 이 목록은 "코드는 화면 글의 모양 규칙을 두지 않는다" 의 예외이고, 누르기를 막는 쪽으로만 쓰는 안전 경계다. 판단과 단계는 그대로 모델이 정한다. 유지를 누르기 직전부터 켜짐을 다시 읽을 때까지 그 탭에 뜬 브라우저 확인 창은 `alert` 을 닫고 `confirm` 과 `prompt` 를 취소한다. 수락하지 않으므로 사이트가 묻는 것에 동의하지 않는다. 우리 누르기가 띄운 창이라 2026-12-12 개정의 `WORKING` 동안만, `alert` 만이라는 제한의 예외다. 원격 화면을 넘기기 전의 유지 누르기도 같게 다룬다. 창이 뜬 뒤 붙는 원격 화면은 그 창을 받지 못해 사람이 고를 수 없기 때문이다(실제 Chromium 에서 확인). 사람이 원격 화면을 쥔 동안에는 하지 않는다. 근거와 자리는 [`login-keep/design.md`](../../features/browser/login-keep/design.md) 의 설계 DECISION1 부터 DECISION3 과 DECISION14 이다
+- **개정(2026-12-18, 사용자 결정)**: 생각과 판단은 모델이 하고 서버는 경로와 안전 경계만 갖는다는 원칙([`docs/code-architecture.md`](../../code-architecture.md) 의 "모델 판단을 구조로 정하는 범위")에 따라 카드의 글을 바꾼다. 카드는 모델이 화면에서 읽은 내용(지금 화면이 무엇이고 사람이 무엇을 해야 하는지)을 그대로 보인다. 아래 "카드에 보일 글은 코드가 그 번호의 화면 글에서 꺼낸다" 와 단계마다 고정한 안내 문구는 모델 글이 없을 때의 단계 중립 문구 하나로 줄인다. 반례는 12-18 원티드 로그인 카드다. 모델은 "이미 가입한 계정이 있어요" 화면을 맞게 읽었는데 웹이 고정 휴대폰 승인 문구를 보였다. 값을 넣는 곳과 서버가 사람 없이 누르는 단추의 경계는 그대로다. 아직 구현하지 않았다
+- **개정(2026-12-23)**: "코드는 화면 글의 모양 규칙을 두지 않는다" 의 예외를 하나 더 둔다. ADR-20261223 의 설계를 구현해 이 판단을 없애기 전까지의 동작이다. 카드 뒤 따라가기가 그사이 화면이 바뀐 판단 답을 적용할 때, 칸의 이름, id, 라벨을 아이디, 비밀번호, 인증을 뜻하는 낱말 목록으로 본다. 이 목록은 모델의 답을 버리고 다시 판단하는 데만 쓰고, 카드 종류나 누를 곳을 정하지 않는다. 후속으로 `browser-image/service/login-form.ts` 가 정한 칸 종류를 함께 쓰게 합친다
 
 ### 결정
 
@@ -31,8 +33,8 @@
 그때까지 로그인 판단은 칸의 종류와 개수로 단계를 정하는 표, 승인 화면을 낱말과 요소 수로 고르는 규칙, "○○로 로그인" 같은 단추 글 모양 규칙, 계정 로그인 호스트 목록이었다. 사이트가 바뀔 때마다 규칙이 늘었다.
 사용자는 "특정 사이트를 코드로 대응하는 방식은 한계가 너무 크다" 고 정하고, 판단은 모델이 하고 Control Plane 은 안전 경계만 지키라고 했다(스펙 DECISION74, DECISION75).
 카드 흐름 동안 작업하던 비서는 이미 멈춰 화면을 볼 수 없으므로, Control Plane 이 화면이 바뀔 때마다 모델을 따로 부른다(스펙 DECISION77).
-AI 계정은 Hermes 에만 있고([ADR-002](../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)), Hermes 는 실행마다 toolset 을 줄이지 못한다([ADR-20261105 / event-watch](ADR-20261105-event-watch.md)).
-무엇을 할지는 모델이 정하고 Control Plane 은 경계를 갖는다는 원칙은 [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) 와 같다.
+AI 계정은 Hermes 에만 있고([ADR-002](../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)), Hermes 는 실행마다 toolset 을 줄이지 못한다([ADR-20261105 / event-watch](../ADR-20261105-event-watch.md)).
+무엇을 할지는 모델이 정하고 Control Plane 은 경계를 갖는다는 원칙은 [ADR-20261204 / agent-boundary](../ADR-20261204-agent-boundary.md) 와 같다.
 
 ### 대안 기각
 
@@ -59,5 +61,5 @@ AI 계정은 Hermes 에만 있고([ADR-002](../../backend/docs/adr/ADR-002-profi
   - Hermes 의 session 지우기가 남기는 기록 파일과 요청 덤프는 이 저장소의 대시보드 plugin 이 지운다. 지우기가 실패한 동안은 남고 점검이 다시 지운다
   - 비서가 처음 보는 화면을 조작할 때마다 판단 호출이 하나 는다. 한 실행에 상한을 두어 비용을 묶는다
   - 동의를 코드로 막으려고, 처음 쓰는 사이트와 제공자 조합에서는 계정 고르기도 사람에게 묻는다. 로그인 제출이 곧 동의인 제공자 화면(제출 단추 옆에 동의 문구만 둔 곳)은 코드가 구분하지 못해 남는 위험이다
-  - 2026-12-22 개정. [작업별 자동 로그인](../features/browser/in-chat-login/spec.md)을 켜면 다른 작업의 시도가 제공자의 자동 로그인을 막지 않는다. 같은 작업의 첫 만료에만 다시 시도하고 제공자 값은 해당 제공자 화면에만 넣는다.
+  - 2026-12-22 개정. [작업별 자동 로그인](../../features/browser/in-chat-login/spec.md)을 켜면 다른 작업의 시도가 제공자의 자동 로그인을 막지 않는다. 같은 작업의 첫 만료에만 다시 시도하고 제공자 값은 해당 제공자 화면에만 넣는다.
   - 판단의 정확도는 모델에 달렸다. 합성 로그인 화면 묶음과 처음 보는 실제 사이트로 배포 뒤 확인하고 판단 모델 칸을 고친다

@@ -124,27 +124,9 @@
       "count": 4
     }
   },
-  "connectors/tossinvest/scripts/generate-contract.ts": {
-    "typescript/no-explicit-any": {
-      "count": 9
-    }
-  },
-  "connectors/tossinvest/src/account-tools.ts": {
-    "typescript/no-explicit-any": {
-      "count": 8
-    }
-  },
   "connectors/tossinvest/src/api-contract-generated.ts": {
     "typescript/no-empty-object-type": {
       "count": 1
-    },
-    "typescript/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "connectors/tossinvest/src/api-contract.ts": {
-    "typescript/no-explicit-any": {
-      "count": 5
     }
   },
   "connectors/tossinvest/src/briefing-common.ts": {
@@ -152,29 +134,9 @@
       "count": 1
     }
   },
-  "connectors/tossinvest/src/briefing-dividends.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "connectors/tossinvest/src/briefing-orders.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
   "connectors/tossinvest/src/client.ts": {
     "typescript/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "connectors/tossinvest/src/conditional-result.ts": {
-    "typescript/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "connectors/tossinvest/src/execution-guard.ts": {
-    "typescript/no-explicit-any": {
-      "count": 4
+      "count": 2
     }
   },
   "connectors/tossinvest/src/financial-transport.ts": {
@@ -184,27 +146,17 @@
   },
   "connectors/tossinvest/src/official-response.ts": {
     "typescript/no-explicit-any": {
-      "count": 9
-    }
-  },
-  "connectors/tossinvest/src/read-tools.ts": {
-    "typescript/no-explicit-any": {
-      "count": 5
+      "count": 1
     }
   },
   "connectors/tossinvest/src/tool-registration.ts": {
     "typescript/no-explicit-any": {
-      "count": 7
+      "count": 1
     }
   },
   "connectors/tossinvest/src/trading-body.ts": {
     "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "connectors/tossinvest/src/transport.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
+      "count": 1
     }
   },
   "connectors/tossinvest/tests/account-tools.test.ts": {

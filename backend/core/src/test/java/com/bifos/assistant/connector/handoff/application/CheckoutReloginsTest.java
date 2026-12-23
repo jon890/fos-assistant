@@ -6,25 +6,19 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
-import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -65,13 +59,12 @@ class CheckoutReloginsTest {
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
-    private final ConversationNotices notices = mock(ConversationNotices.class);
     private final ConnectorApprovalResume resumes = mock(ConnectorApprovalResume.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
-    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),
+    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts,
         mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
         nonSubtask(), tasks, Clock.systemUTC());
-    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))), resumes, tasks, heldBrowser());
+    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, resumes, tasks, heldBrowser());
     private ConnectorAction action;
 
 
@@ -116,15 +109,13 @@ class CheckoutReloginsTest {
 
 
     @Test
-    @DisplayName("다시 로그인을 마치면 알림 줄을 남긴 뒤 같은 승인으로 이어 가고 미룬 넘기기 알림은 내지 않는다")
+    @DisplayName("다시 로그인을 마치면 같은 승인으로 이어 가고 미룬 넘기기 알림은 내지 않는다")
     void doneResumesSameApproval() throws InterruptedException {
         when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
 
         stop();
 
-        var order = inOrder(notices, resumes);
-        order.verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
-        order.verify(resumes).resumeRelogged(OWNER, ACTION);
+        verify(resumes).resumeRelogged(OWNER, ACTION);
         verify(handoffs, never()).announceCheckout(any(), anyBoolean());
         verify(logins, never()).adopt(any(), any(), any());
         assertThat(relogins.running(ACTION)).isFalse();
@@ -170,7 +161,7 @@ class CheckoutReloginsTest {
             return true;
         });
         when(browser.inTurn(eq(OWNER), eq(ACTION), any())).thenReturn(Optional.empty());
-        CheckoutRelogins inTurn = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))), resumes,
+        CheckoutRelogins inTurn = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, resumes,
             tasks, browser);
         when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
 
@@ -246,7 +237,6 @@ class CheckoutReloginsTest {
         verify(logins).adopt(ACTION, OWNER, settled);
         verify(handoffs).announceCheckout(action, true);
         verify(resumes, never()).resumeRelogged(any(), any());
-        verify(notices, never()).post(anyLong(), anyString());
         assertThat(relogins.running(ACTION)).isFalse();
     }
 

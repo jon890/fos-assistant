@@ -21,7 +21,11 @@ import {
 } from "./fake-hermes/run-routes.ts";
 import { createEventRoutes } from "./fake-hermes/event-routes.ts";
 import { type Server, createServer } from "node:http";
-import { RUN_EVENTS_PATH } from "./fake-hermes/runtime-fixtures.ts";
+import {
+  PROVIDER_AUTH_FAILED,
+  QUOTA_EXHAUSTED,
+  RUN_EVENTS_PATH,
+} from "./fake-hermes/runtime-fixtures.ts";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -138,7 +142,9 @@ export function startFakeHermes(
         modelOptionsCalls: () => state.modelOptionsCalls,
         lastSubmittedRuntime: () => state.lastSubmittedRuntime,
         blockProvider: (provider: string) =>
-          state.blockedProviders.add(provider),
+          state.blockedProviders.set(provider, PROVIDER_AUTH_FAILED),
+        exhaustProvider: (provider: string) =>
+          state.blockedProviders.set(provider, QUOTA_EXHAUSTED),
         clearBlockedProviders: () => state.blockedProviders.clear(),
         busy: () => {
           state.busy = true;

@@ -153,10 +153,11 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         @Param("userId") Long userId, @Param("collection") String collection, @Param("before") Instant before);
 
 
-    /** 그 사용자의 그 collection 에서 그 시각 뒤에 바뀐 받아들인 개인 줄이 있는가. 하루 정리가 그날 다시 볼지 정한다. */
+    /** 그 사용자의 그 collection 에서 그 시각 뒤에 바뀐 받아들인 개인 줄이 있는가. 습관 문서는 뺀다. 하루 정리가 그날 다시 볼지 정한다. */
     @Query("select count(m) > 0 from Memory m where m.ownerUserId = :userId and m.collection = :collection"
         + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
-        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.ACCEPTED and m.updatedAt > :since")
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.ACCEPTED and m.updatedAt > :since"
+        + MemoryQueries.NOT_NEXT_STEP_HABIT)
     boolean existsChangedSince(@Param("userId") Long userId, @Param("collection") String collection, @Param("since") Instant since);
 
 

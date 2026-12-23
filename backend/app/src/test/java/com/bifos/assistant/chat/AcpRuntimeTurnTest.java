@@ -2,6 +2,9 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -14,7 +17,9 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.infra.HermesModelClient;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -67,6 +72,9 @@ class AcpRuntimeTurnTest {
     @Autowired
     StubHermesRunsClient hermes;
 
+    @Autowired
+    HermesModelClient hermesModels;
+
     private CurrentUser dad;
 
 
@@ -108,6 +116,22 @@ class AcpRuntimeTurnTest {
         assertThat(execution.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
         assertThat(execution.model()).isEqualTo("test-runtime-model");
         assertThat(acp.launchedUnits()).containsExactly("user-" + dad.id());
+        assertThat(hermes.received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("단계표가 모두 비고 Hermes profile 에 실제 기본 모델이 없어도 ACP turn 은 거절되지 않고 런타임의 모델로 답한다")
+    void runsWithoutHermesDefaultModel() {
+        HermesModelCatalog empty = new HermesModelCatalog(null, null, List.of());
+        when(hermesModels.readCatalog(any(), any())).thenReturn(empty);
+        when(hermesModels.readCatalog(any(), any(), anyBoolean())).thenReturn(empty);
+        Conversation conversation = chat.openRoom(dad);
+
+        ChatTurn turn = chat.send(dad, conversation.id(), "안녕", null);
+
+        assertThat(turn.assistantText()).isEqualTo("답");
+        assertThat(executions.findById(turn.executionId()).orElseThrow().model()).isEqualTo("test-runtime-model");
         assertThat(hermes.received()).isEmpty();
     }
 

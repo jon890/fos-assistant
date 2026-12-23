@@ -8,6 +8,8 @@ import com.bifos.assistant.admin.quality.application.BrowserGuideReport;
 import com.bifos.assistant.admin.quality.application.dto.BrowserGuideReportView;
 import com.bifos.assistant.admin.quality.application.TaskOutcomeReport;
 import com.bifos.assistant.admin.quality.application.dto.TaskOutcomeReportView;
+import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.CheckModelView;
+import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.ChooseCheckModelRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.EvaluationUserView;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.PrepareEvaluationUserRequest;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.StartEvalRequest;
@@ -28,6 +30,9 @@ import com.bifos.assistant.quality.application.dto.StartedEval;
 import com.bifos.assistant.quality.application.dto.DeployCheckPage;
 import com.bifos.assistant.quality.application.dto.DeployCheckView;
 import com.bifos.assistant.quality.application.dto.StartedDeployCheck;
+import com.bifos.assistant.quality.checkmodel.application.CheckModelSettings;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
@@ -43,9 +48,11 @@ import com.bifos.assistant.quality.application.dto.SelfJudgeView;
 import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.SelfJudgeRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -69,6 +76,7 @@ public class QualityAdminController {
     private final BrowserGuideReport browserGuides;
     private final CurrentUserProvider currentUser;
     private final EvalResponseTimes evalResponseTimes;
+    private final CheckModelSettings checkModels;
 
 
     /** 확인을 시작한다. 새로 시작하면 202, 이미 도는 확인을 돌려주면 200 이다. */
@@ -100,6 +108,33 @@ public class QualityAdminController {
     public ResponseEntity<DeployCheckView> retryCheck(@PathVariable UUID publicId) {
         CurrentUser admin = currentUser.requireAdmin();
         return started(checks.retry(admin, publicId));
+    }
+
+
+    /** 배포 뒤 확인이 돌 범주와 단계다. 정하지 않았으면 두 칸 모두 비어 있고, 저장된 값이 깨졌으면 {@code unreadable} 이 참이다. */
+    @GetMapping("/check-model")
+    public CheckModelView checkModel() {
+        CurrentUser admin = currentUser.requireAdmin();
+        return CheckModelView.of(checkModels.state(admin.groupId()));
+    }
+
+
+    /** 다음에 시작하는 확인부터 쓴다. 도는 확인의 모델은 바뀌지 않는다. */
+    @PutMapping("/check-model")
+    public CheckModelView chooseCheckModel(@Valid @RequestBody ChooseCheckModelRequest request) {
+        CurrentUser admin = currentUser.requireAdmin();
+        CheckModelChoice choice = new CheckModelChoice(request.category(), request.tier());
+        checkModels.choose(admin.groupId(), choice);
+        return CheckModelView.of(new CheckModelState(choice, false));
+    }
+
+
+    /** 정한 값을 비운다. 다음 확인부터 공용 단계로 돈다. */
+    @DeleteMapping("/check-model")
+    public ResponseEntity<Void> clearCheckModel() {
+        CurrentUser admin = currentUser.requireAdmin();
+        checkModels.clear(admin.groupId());
+        return ResponseEntity.noContent().build();
     }
 
 

@@ -24,6 +24,10 @@ import {
   type FakeHermes,
 } from "../../../test/e2e/fake-hermes.ts";
 import {
+  findJavaHome,
+  gradleInvocation,
+} from "../../../scripts/lib/gradle-java.ts";
+import {
   AUTH_SECRET,
   CONTROL_PLANE_BASE_URL,
   CONTROL_PLANE_PORT,
@@ -116,6 +120,7 @@ export type FakeHermesControl = {
   releaseHeldSoul(): Promise<void>;
   /** 그 provider 의 계정이 전부 막힌 것처럼 답하게 한다. */
   blockProvider(provider: string): Promise<void>;
+  exhaustProvider(provider: string): Promise<void>;
   clearBlockedProviders(): Promise<void>;
   /** 동시 실행 한도에 닿아 실행 제출을 429 로 거절하게 한다. */
   busy(): Promise<void>;
@@ -153,6 +158,8 @@ async function fakeHermesControl(): Promise<FakeHermesControl> {
     releaseHeldSoul: () => call("/__test/release-held-soul", "POST"),
     blockProvider: (provider: string) =>
       call(`/__test/block-provider/${provider}`, "POST"),
+    exhaustProvider: (provider: string) =>
+      call(`/__test/exhaust-provider/${provider}`, "POST"),
     clearBlockedProviders: () =>
       call("/__test/clear-blocked-providers", "POST"),
     busy: () => call("/__test/busy", "POST"),
@@ -626,19 +633,26 @@ async function seedBrowserToolsets(hermesBaseUrl: string): Promise<void> {
 
 // CI 는 한 job 에서 만든 smokeBundle 폴더를 CONTROL_PLANE_SMOKE_BUNDLE 로 넘겨 Gradle 없이 띄운다.
 // shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다. 로컬은 그대로 smokeRun 을 부른다.
-function controlPlaneCommand(): [string, string[]] {
+function controlPlaneCommand(): {
+  command: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+} {
   const bundle = process.env.CONTROL_PLANE_SMOKE_BUNDLE;
-  if (!bundle) return ["./gradlew", ["--no-daemon", "--quiet", "smokeRun"]];
+  if (!bundle)
+    return gradleInvocation(ROOT, ["--no-daemon", "--quiet", "smokeRun"]);
   const root = resolve(bundle);
   const classpath = readFileSync(join(root, "classpath.txt"), "utf8")
     .split("\n")
     .filter((entry) => entry !== "")
     .map((entry) => join(root, entry))
     .join(delimiter);
-  return [
-    "java",
-    ["-cp", classpath, "com.bifos.assistant.AssistantApplication"],
-  ];
+  // 묶음은 저장소의 Java 로 컴파일되므로 PATH 의 java 대신 같은 JDK 로 띄운다.
+  return {
+    command: join(findJavaHome(ROOT), "bin/java"),
+    args: ["-cp", classpath, "com.bifos.assistant.AssistantApplication"],
+    env: process.env,
+  };
 }
 
 function startControlPlane(
@@ -651,11 +665,11 @@ function startControlPlane(
   workspaceRoot: string,
 ): ChildProcess {
   const log = createWriteStream(logPath);
-  const [command, args] = controlPlaneCommand();
+  const { command, args, env } = controlPlaneCommand();
   const app = spawn(command, args, {
     cwd: join(ROOT, "backend"),
     env: {
-      ...process.env,
+      ...env,
       DB_URL: "jdbc:h2:mem:browser;MODE=MySQL;DB_CLOSE_DELAY=-1",
       DB_USERNAME: "sa",
       DB_PASSWORD: "",

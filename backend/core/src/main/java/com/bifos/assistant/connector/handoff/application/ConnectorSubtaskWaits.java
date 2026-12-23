@@ -23,9 +23,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -72,20 +70,6 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         + "다시 부른다.";
     /** 넘긴 화면 없이 기다리는 것이다. 승인 카드, 상품 고르기 카드, 사이트 고르기 카드가 든다. */
     private static final String CARD_CHOICE = "카드에서 승인하거나 고르기를 기다려요";
-    private static final String HANDOFF_DONE = "사용자가 넘겨받은 화면의 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
-
-    /** 「다 했어요」 가 보내던 글이다. 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같다. 다시 로그인으로 닫은 로그인 넘기기도 같은 글이다. */
-    private static final Map<HandoffNeed, String> DONE_TEXT = new EnumMap<>(Map.of(
-        HandoffNeed.LOGIN, "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.CAPTCHA, "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.DEVICE_CHECK, "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.BOT_CHECK, "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.UNEXPECTED_PAGE, "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.HUMAN_BROWSER, "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.CONNECTION, "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.HUMAN_STEP, "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.",
-        HandoffNeed.PAYMENT, "결제를 마쳤어요. 주문을 확인해 주세요.",
-        HandoffNeed.TAB_CHECK, "탭을 확인했어요."));
 
     private static final Set<ActionStatus> EXECUTED_STATUSES = Set.of(ActionStatus.SUCCEEDED, ActionStatus.FAILED, ActionStatus.UNKNOWN);
 
@@ -342,7 +326,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             return Optional.of(offerWaits.offerOfHandoff(subtaskId, action.id()).map(ConnectorSubtaskWaits::retryInput).orElse(RETRY));
         }
         if (handoff.outcome() == HandoffOutcome.DONE) {
-            return Optional.of(DONE_TEXT.getOrDefault(handoff.need(), HANDOFF_DONE));
+            return Optional.of(handoff.need().done());
         }
         return handoff.outcome() == HandoffOutcome.UNAVAILABLE ? Optional.of(UNAVAILABLE) : Optional.empty();
     }

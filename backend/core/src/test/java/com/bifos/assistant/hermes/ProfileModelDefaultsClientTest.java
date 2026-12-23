@@ -3,6 +3,7 @@ package com.bifos.assistant.hermes;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
+import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -21,6 +22,8 @@ class ProfileModelDefaultsClientTest {
     private static final String TOKEN = "SYNTHETIC_DASHBOARD_TOKEN";
     private static final String BODY = "SYNTHETIC_DASHBOARD_BODY";
 
+    private volatile int status = 503;
+    private volatile String responseBody = BODY;
     private final AtomicInteger calls = new AtomicInteger();
     private HttpServer server;
     private ProfileModelDefaultsClient client;
@@ -31,8 +34,9 @@ class ProfileModelDefaultsClientTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             calls.incrementAndGet();
-            byte[] body = BODY.getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(503, body.length);
+            byte[] body = responseBody.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, body.length);
             exchange.getResponseBody().write(body);
             exchange.close();
         });
@@ -45,6 +49,16 @@ class ProfileModelDefaultsClientTest {
     @AfterEach
     void stop() {
         server.stop(0);
+    }
+
+
+    @Test
+    @DisplayName("기본 제공자가 이름만 있는 제공자면 제공자와 모델은 없음으로 읽고 설정한 강도는 남긴다")
+    void readsNamedOnlyProviderAsNoDefault() {
+        status = 200;
+        responseBody = "{\"provider\":\"fos-unselected\",\"model\":\"fos-unselected\",\"reasoningEffort\":\"medium\"}";
+
+        assertThat(client.readCurrent("dad")).isEqualTo(new ProfileModelDefaults(null, null, "medium"));
     }
 
 

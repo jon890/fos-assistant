@@ -3,9 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
-import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -29,7 +27,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 의 「PR3 승인한 주문서 채우기」, 스펙 REQ5, DECISION44).
  *
  * <p>기다림 줄과 {@code LOGIN} 넘기기를 커밋한 뒤 넘기기 알림과 자동 turn 을 미룬 채 뒤에서 다시 로그인한다. 그동안 카드는 {@code relogging} 안내를
- * 보인다. 결과가 {@code DONE} 이면 알림 줄을 남기고 {@link ConnectorApprovalResume#resumeRelogged} 로 이어 간다. 그 밖의 결과({@code SETTLED} 포함)는
+ * 보인다. 결과가 {@code DONE} 이면 {@link ConnectorApprovalResume#resumeRelogged} 로 이어 간다. 그 밖의 결과({@code SETTLED} 포함)는
  * 카드가 로그인 탭을 이어받고 미룬 알림과 사건을 내 지금처럼 사람을 기다린다. 금액 재확인과 결제 넘기기는 이어 간 실행의 결과 판정이 지금처럼 한다.
  */
 @Slf4j
@@ -43,8 +41,6 @@ public class CheckoutRelogins {
     private final BrowserRelogin relogin;
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
-    private final ConversationNotices notices;
-    private final ReloginNotices reloginNotices;
     private final ConnectorApprovalResume resumes;
     private final BackgroundTasks tasks;
     private final ConnectorApprovalBrowser approvalBrowser;
@@ -123,7 +119,6 @@ public class CheckoutRelogins {
             }
             if (result.done()) {
                 handed = true;
-                reloginNotices.lines(action.userId(), result).forEach(line -> post(action, line));
                 // 이어 가기는 브라우저 차례를 쥐고 한다. 승인 실행의 차례 안(넘겨받은 일)이면 그대로 이어 가고, 아니면 줄에 서서 차례가 올 때 이어 가며 카드는 다시
                 // 로그인 안내를 그대로 보인다. 사람이 가져갔으면 이어 가기가 KEPT 로 답한다(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
                 Long owner = action.userId();
@@ -142,7 +137,6 @@ public class CheckoutRelogins {
                 return;
             }
             handed = true;
-            reloginNotices.lines(action.userId(), result).forEach(line -> post(action, line));
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
             announce(tracked, current.get(), redeliver);
@@ -235,13 +229,4 @@ public class CheckoutRelogins {
         }
     }
 
-
-    /** 성공 알림 줄을 남긴다. 남기지 못해도 이어 가기는 한다. */
-    private void post(ConnectorAction action, String notice) {
-        try {
-            notices.post(action.conversationId(), notice);
-        } catch (RuntimeException ex) {
-            log.warn("checkout relogin notice failed kind={}", ex.getClass().getSimpleName());
-        }
-    }
 }

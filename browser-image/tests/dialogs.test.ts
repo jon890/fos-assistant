@@ -3,7 +3,13 @@ import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { DialogGuard, MAX_ALERTS } from "../service/dialog-guard.ts";
+import { setTimeout as pause } from "node:timers/promises";
+import type { ActDriver } from "../service/acts.ts";
+import {
+  DialogGuard,
+  guardedDriver,
+  MAX_ALERTS,
+} from "../service/dialog-guard.ts";
 import {
   type Dialog,
   Dialogs,
@@ -12,13 +18,8 @@ import {
 } from "../service/dialogs.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import type { ScreenCdp } from "../service/stream-cdp.ts";
-import {
-  type Answer,
-  LiveBrowser,
-  type Result,
-  SHOP,
-  until,
-} from "./live-browser.ts";
+import { type Answer, type Result, SHOP, until } from "./live-browser.ts";
+import { desk, PRIVATE, RULES } from "./dialog-desk.ts";
 
 test("컨테이너 열쇠가 없거나 올바르지 않으면 시작 프로세스가 확인 창을 구독하지 않는다", () => {
   assert.equal(Dialogs.start(null, 0), undefined);
@@ -311,7 +312,13 @@ test("창이 뜬 순간의 탭 주소와 프레임 주소를 화면 동작에만
 
 test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 세고, 닫지 못했으면 닫았다고 적지 않는다", async () => {
   for (const ok of [true, false]) {
-    const dialog = { id: 7, kind: "alert", message: "점검 안내", urls: [] };
+    const dialog = {
+      id: 7,
+      kind: "alert",
+      message: "점검 안내",
+      urls: [],
+      framed: false,
+    };
     let current: TabDialog | undefined = dialog;
     const listeners = new Set<() => void>();
     const guard = new DialogGuard({
@@ -342,6 +349,78 @@ test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 
     );
     assert.equal(error?.code, ok ? undefined : "dialog_open");
   }
+});
+
+test("동작이 끝나는 순간에 만난 알림창은 닫기의 답을 기다려, 닫은 것만 닫았다고 적고 남은 것은 떠 있다고 적는다", async () => {
+  // 답이 없으면 남은 것으로 적고, 그 사이 사람이 닫았으면 어느 쪽으로도 적지 않는다
+  for (const [how, reply, gone] of [
+    ["닫힘", true, true],
+    ["사람이 보고 있어 거절", false, false],
+    ["사람이 먼저 닫음", false, true],
+    ["답이 없음", undefined, false],
+  ] as const) {
+    let current: TabDialog | undefined;
+    let changed = () => {};
+    const guard = new DialogGuard({
+      current: () => current,
+      moving: () => false,
+      watch: (listener) => {
+        changed = listener;
+        return () => {};
+      },
+      dismiss: async () => {
+        if (reply === undefined) return new Promise(() => {});
+        await pause(20);
+        if (gone) current = undefined;
+        return reply;
+      },
+    });
+    await guard.start("A", () => true, new AbortController().signal);
+    current = {
+      id: 1,
+      kind: "alert",
+      message: "점검 안내",
+      urls: [],
+      framed: false,
+    };
+    changed();
+    assert.deepEqual(guard.report(), {}, how + ": 답이 오기 전");
+    await guard.settle();
+    guard.end();
+    const view = { kind: "alert", message: "점검 안내" };
+    assert.deepEqual(
+      guard.report(),
+      reply ? { dialogs: [view] } : gone ? {} : { dialog: view },
+      how,
+    );
+  }
+});
+
+test("알림창을 닫는 중이면 답이 오기 전이라도 조작이 다음 단계의 화면을 읽지 않는다", async () => {
+  const alert = { id: 1, kind: "alert", message: "", urls: [], framed: false };
+  const open = new Map<string, TabDialog>();
+  let changed = () => {};
+  const guard = new DialogGuard({
+    current: (tab) => open.get(tab),
+    moving: () => false,
+    watch: (listener) => {
+      changed = listener;
+      return () => {};
+    },
+    dismiss: () => new Promise(() => {}),
+  });
+  await guard.start("A", () => true, new AbortController().signal);
+  let reads = 0;
+  const driver = guardedDriver(
+    { read: async () => void reads++ } as unknown as ActDriver,
+    guard,
+  );
+  await driver.read();
+  open.set("A", alert);
+  changed();
+  await assert.rejects(driver.read(), { message: "dialog" });
+  assert.equal(reads, 1);
+  guard.end();
 });
 
 test("다른 탭의 창은 읽기 앞에서 1초 동안 답이 없거나 동작이 실패하려 할 때만 처리하고, 응답을 기다리는 이동 시간은 세지 않는다", async () => {
@@ -485,7 +564,7 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
   const listeners = new Set<() => void>();
   const show = () => {
     const message = `알림 ${++serial}`;
-    current = { id: serial, kind: "alert", message, urls: [] };
+    current = { id: serial, kind: "alert", message, urls: [], framed: false };
     for (const each of [...listeners]) each();
   };
   const dismissed: number[] = [];
@@ -510,7 +589,8 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
       .start("A", () => mine, new AbortController().signal)
       .then(
         () => undefined,
-        (e) => e,
+        // 서비스가 실패 응답을 만드는 길이다
+        (e) => guard.explain(e),
       );
     guard.end();
     return error as ScreenFailure | undefined;
@@ -537,134 +617,25 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
   assert.equal(listeners.size, 0);
 });
 
-const RULES = {
-  ownedSites: [],
-  excludedTabIds: [] as string[],
-  busyRootTabIds: { relay: [], login: [] },
-  closeAlerts: true,
-};
-const PRIVATE = "사이트가 쓴 비공개 글";
-
 test(
-  "실제 Chromium 에서 확인 창이 떠도 비서의 화면 동작이 마감까지 멈추지 않는다",
+  "실제 Chromium 에서 지금 탭에 창이 떠도 비서의 화면 동작이 마감까지 멈추지 않는다",
   { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
   async (t) => {
-    const live = await LiveBrowser.start();
-    t.after(() => live.stop());
-    const ways = {
-      alert: `alert('${PRIVATE}')`,
-      confirm: `window.answer=confirm('${PRIVATE}')`,
-      prompt: `window.answer=prompt('${PRIVATE}','기본값')`,
-    };
-    const button = (name: string, script: string) =>
-      `<button onclick="${script}">${name}</button>`;
-    const say = "document.querySelector('p').textContent=";
-    live.pages.set("/", `<p>기본 화면</p>${button("다음", say + "'눌림'")}`);
-    for (const [kind, script] of Object.entries(ways)) {
-      live.pages.set(
-        "/" + kind,
-        `<p>주문서</p>${button("확인하기", `${script};${say}'지난 뒤'`)}${button("다음", say + "'둘째'")}`,
-      );
-      live.pages.set(
-        "/load-" + kind,
-        `<p>주문서</p><script>${script}</script><p>본문 끝</p>`,
-      );
-    }
-    live.pages.set(
-      "/leave",
-      `<p>작성 중</p>${button("나가기", "location.href='/'")}<script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>`,
-    );
-    const pay = `<p>주문서</p><button onclick="${say}'결제됨'">결제하기</button><input aria-label="카드번호" value="hidden-secret-1">`;
-    live.pages.set("/pay", pay);
-    live.pages.set(
-      "/frame-alert",
-      `<p>주문서</p><iframe></iframe><script>frames[0].${ways.alert}</script>`,
-    );
-    live.pages.set("/pay-alert", `${pay}<script>${ways.alert}</script>`);
-    const timed = async (
-      operation: string,
-      data: object,
-      options?: { deadline?: number; caller?: string },
-    ) => {
-      const start = performance.now();
-      const answer = await live.call(operation, data, options);
-      return { answer, ms: performance.now() - start };
-    };
-    const go = async (
-      path: string,
-      more: object = { excludedTabIds: [], closeAlerts: true },
-      deadline = 8000,
-    ) =>
-      timed(
-        "screen.navigate",
-        { url: SHOP + path, ownedSites: [], ...more },
-        { deadline },
-      );
-    const read = (rules: object = RULES) => timed("screen.read", rules);
-    const act = (
-      seen: Answer,
-      names: string[],
-      more: object = {},
-      effect = "write",
-      deadline = 15_000,
-    ) => {
-      const page = seen.result!.page;
-      return timed(
-        "screen.act",
-        {
-          ...RULES,
-          actId: crypto.randomUUID(),
-          tabId: seen.result!.tabId,
-          documentUrl: page.url,
-          document: page.document,
-          steps: names.map((name) => {
-            const row = page.elements.find((e) => e.label === name);
-            return {
-              action: "click",
-              effect,
-              target: {
-                ref: row.ref,
-                kind: row.kind,
-                label: row.label,
-                human: row.human_only === true,
-                state: "",
-              },
-            };
-          }),
-          ...more,
-        },
-        { deadline },
-      );
-    };
-    const quick = ({ ms }: { ms: number }) =>
-      assert.ok(ms < 3000, `마감보다 먼저 끝나야 한다: ${Math.round(ms)}ms`);
-    const trim = () =>
-      timed(
-        "screen.trim",
-        { maxAttached: 0, guardedTabIds: [], finishing: true },
-        { caller: "system" },
-      );
-    // 앞 시나리오가 남긴 창과 함께 탭을 모두 닫고 새 탭에서 시작한다
-    const fresh = async () => {
-      const before = await live.tabs();
-      const next = await live.create("about:blank");
-      for (const { id } of before) await live.close(id);
-      await until(async () => {
-        const { answer } = await timed("screen.tabs", {});
-        const tabs = answer.result?.tabs;
-        return tabs?.length === 1 && tabs[0].id === next;
-      });
-      return next;
-    };
-    const texts = async () => (await read()).answer.result!.page.text;
-
-    // 새로 연 탭은 주소가 정해지기 전에 읽지 못한다
-    const loaded = (text: string) =>
-      until(async () => (await read()).answer.result?.page.text.includes(text));
-
-    // 문서를 여는 도중에 뜨는 창이라 이동과 읽기 가운데 먼저 만난 쪽이 글을 알린다
-    const told = (...answers: Answer[]) =>
-      answers.flatMap(({ result }) => result?.dialogs ?? []);
+    const {
+      live,
+      ways,
+      button,
+      timed,
+      go,
+      read,
+      act,
+      quick,
+      trim,
+      fresh,
+      texts,
+      loaded,
+      told,
+    } = await desk(t);
 
     await t.test(
       "빈 탭에서 연 화면의 alert 도 닫고 그 글을 결과에 담는다",
@@ -866,6 +837,160 @@ test(
     );
 
     await t.test(
+      "일반 화면에 끼운 플러그인 사이트 안의 주소 없는 프레임이 alert 를 띄우면 닫지 않고 글도 주지 않는다",
+      async () => {
+        live.pages.set(
+          "/srcdoc-alert",
+          `<p>주문서</p><iframe srcdoc="<script>${ways.alert}</script>"></iframe>`,
+        );
+        const show = async (host: string, path: string) => {
+          live.pages.set(
+            "/embed",
+            `<p>일반 화면</p><iframe src="http://${host}/${path}"></iframe>`,
+          );
+          const tab = await fresh();
+          await live.inject(tab, `location.href='${SHOP}embed'`);
+          await live.shown(tab);
+        };
+        for (const path of ["srcdoc-alert", "frame-alert"]) {
+          for (const host of ["owned.example.org", "owned.example.net"]) {
+            await show(host, path);
+            const seen = await read({
+              ...RULES,
+              ownedSites: [{ host, connectorId: "shop" }],
+            });
+            quick(seen);
+            assert.equal(seen.answer.code, "dialog_open", `${host} ${path}`);
+            assert.deepEqual(seen.answer.dialog, {
+              kind: "alert",
+              message: "",
+            });
+            assert.deepEqual(told(seen.answer), []);
+          }
+          // 맡는 플러그인이 없는 사이트를 끼운 같은 화면은 닫고 글을 준다
+          await show("other.example.org", path);
+          const { answer } = await read();
+          assert.equal(answer.ok, true, JSON.stringify(answer));
+          assert.equal(told(answer).length, 1, path);
+        }
+      },
+    );
+
+    await t.test(
+      "alert 를 닫은 뒤 화면이 답하지 않아 마감에 걸려도 닫은 글은 응답에 남는다",
+      async () => {
+        const tab = await fresh();
+        await go("");
+        await live.inject(
+          tab,
+          `setTimeout(()=>{${ways.alert};for(const end=Date.now()+3000;Date.now()<end;);},0)`,
+        );
+        const { answer } = await timed("screen.read", RULES, {
+          deadline: 1500,
+        });
+        assert.equal(answer.code, "timeout");
+        assert.equal(answer.kind, "timeout");
+        assert.equal(answer.tabId, tab);
+        assert.deepEqual(answer.dialogs, [{ kind: "alert", message: PRIVATE }]);
+        await until(async () => (await read()).answer.ok);
+      },
+    );
+
+    await t.test(
+      "알림창을 닫아도 결제 단추와 비밀 칸의 보호는 알림창이 없던 화면과 같다",
+      async () => {
+        for (const purchase of [
+          { purchaseAssigned: false },
+          { purchaseAssigned: true },
+        ]) {
+          const tab = await fresh();
+          const rules = purchase.purchaseAssigned
+            ? { ...RULES, ...purchase, tabId: tab }
+            : RULES;
+          const guards = (answer: Answer) => {
+            assert.equal(answer.ok, true, JSON.stringify(answer));
+            const { payment_screen, authentication_required, elements } =
+              answer.result!.page;
+            return { payment_screen, authentication_required, elements };
+          };
+          await go("pay");
+          const plain = guards((await read(rules)).answer);
+          const { answer: opened } = await go("pay-alert");
+          const { answer: seen } = await read(rules);
+          assert.equal(told(opened, seen).length, 1);
+          assert.deepEqual(guards(seen), plain);
+          assert.ok(!JSON.stringify(seen).includes("hidden-secret-1"));
+          const photo = await timed("screen.screenshot", RULES);
+          assert.equal(photo.answer.code, "secret_visible");
+          if (purchase.purchaseAssigned) continue;
+
+          assert.equal(plain.payment_screen, true);
+          assert.equal(
+            plain.elements.find((e) => e.label === "결제하기").human_only,
+            true,
+          );
+          // 사람 몫이 아니라고 속여도 서비스가 누르지 않는다
+          for (const row of seen.result!.page.elements) row.human_only = false;
+          const { answer } = await act(seen, ["결제하기"]);
+          assert.equal(answer.code, "page_changed", JSON.stringify(answer));
+          assert.doesNotMatch(await texts(), /결제됨/);
+        }
+      },
+    );
+
+    await t.test(
+      "서비스가 다시 떠도 이미 열려 있던 확인 창을 알고 사람이 답한 뒤 이어서 읽는다",
+      async () => {
+        const tab = await fresh();
+        await go("load-confirm");
+        await live.restart();
+        const seen = await until(async () => {
+          const { answer } = await read();
+          return answer.code === "dialog_open" && answer;
+        });
+        assert.deepEqual(seen.dialog, { kind: "confirm", message: PRIVATE });
+        await live.answer(tab, false);
+        await until(async () => (await read()).answer.ok);
+      },
+    );
+
+    await t.test(
+      "창 때문에 멈춘 것은 기록의 종류로 구별되고 창의 글과 주소는 기록에 없다",
+      async () => {
+        const written = await until(async () => {
+          const text = live.actions();
+          return /"code":"dialog_open"/.test(text) && text;
+        });
+        assert.match(written, /"kind":"dialog"/);
+        for (const text of [written, live.output]) {
+          assert.ok(!text.includes(PRIVATE));
+          assert.ok(!text.includes("load-confirm"));
+        }
+      },
+    );
+  },
+);
+
+test(
+  "실제 Chromium 에서 다른 탭의 창은 지금 탭이 막혔을 때만 처리한다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
+  async (t) => {
+    const {
+      live,
+      ways,
+      button,
+      go,
+      read,
+      act,
+      quick,
+      fresh,
+      texts,
+      loaded,
+      told,
+      say,
+    } = await desk(t);
+
+    await t.test(
       "같은 창이 연 같은 사이트의 형제 창에 alert 가 떠도 마감까지 멈추지 않는다",
       async () => {
         const tab = await fresh();
@@ -1050,139 +1175,6 @@ test(
           assert.ok(!JSON.stringify(cut).includes(PRIVATE));
           await loaded("느린 상품");
           await live.shown(tab);
-        }
-      },
-    );
-
-    await t.test(
-      "일반 화면에 끼운 플러그인 사이트 안의 주소 없는 프레임이 alert 를 띄우면 닫지 않고 글도 주지 않는다",
-      async () => {
-        live.pages.set(
-          "/srcdoc-alert",
-          `<p>주문서</p><iframe srcdoc="<script>${ways.alert}</script>"></iframe>`,
-        );
-        const show = async (host: string, path: string) => {
-          live.pages.set(
-            "/embed",
-            `<p>일반 화면</p><iframe src="http://${host}/${path}"></iframe>`,
-          );
-          const tab = await fresh();
-          await live.inject(tab, `location.href='${SHOP}embed'`);
-          await live.shown(tab);
-        };
-        for (const path of ["srcdoc-alert", "frame-alert"]) {
-          for (const host of ["owned.example.org", "owned.example.net"]) {
-            await show(host, path);
-            const seen = await read({
-              ...RULES,
-              ownedSites: [{ host, connectorId: "shop" }],
-            });
-            quick(seen);
-            assert.equal(seen.answer.code, "dialog_open", `${host} ${path}`);
-            assert.deepEqual(seen.answer.dialog, {
-              kind: "alert",
-              message: "",
-            });
-            assert.deepEqual(told(seen.answer), []);
-          }
-          // 맡는 플러그인이 없는 사이트를 끼운 같은 화면은 닫고 글을 준다
-          await show("other.example.org", path);
-          const { answer } = await read();
-          assert.equal(answer.ok, true, JSON.stringify(answer));
-          assert.equal(told(answer).length, 1, path);
-        }
-      },
-    );
-
-    await t.test(
-      "alert 를 닫은 뒤 화면이 답하지 않아 마감에 걸려도 닫은 글은 응답에 남는다",
-      async () => {
-        const tab = await fresh();
-        await go("");
-        await live.inject(
-          tab,
-          `setTimeout(()=>{${ways.alert};for(const end=Date.now()+3000;Date.now()<end;);},0)`,
-        );
-        const { answer } = await timed("screen.read", RULES, {
-          deadline: 1500,
-        });
-        assert.equal(answer.code, "timeout");
-        assert.equal(answer.kind, "timeout");
-        assert.equal(answer.tabId, tab);
-        assert.deepEqual(answer.dialogs, [{ kind: "alert", message: PRIVATE }]);
-        await until(async () => (await read()).answer.ok);
-      },
-    );
-
-    await t.test(
-      "알림창을 닫아도 결제 단추와 비밀 칸의 보호는 알림창이 없던 화면과 같다",
-      async () => {
-        for (const purchase of [
-          { purchaseAssigned: false },
-          { purchaseAssigned: true },
-        ]) {
-          const tab = await fresh();
-          const rules = purchase.purchaseAssigned
-            ? { ...RULES, ...purchase, tabId: tab }
-            : RULES;
-          const guards = (answer: Answer) => {
-            assert.equal(answer.ok, true, JSON.stringify(answer));
-            const { payment_screen, authentication_required, elements } =
-              answer.result!.page;
-            return { payment_screen, authentication_required, elements };
-          };
-          await go("pay");
-          const plain = guards((await read(rules)).answer);
-          const { answer: opened } = await go("pay-alert");
-          const { answer: seen } = await read(rules);
-          assert.equal(told(opened, seen).length, 1);
-          assert.deepEqual(guards(seen), plain);
-          assert.ok(!JSON.stringify(seen).includes("hidden-secret-1"));
-          const photo = await timed("screen.screenshot", RULES);
-          assert.equal(photo.answer.code, "secret_visible");
-          if (purchase.purchaseAssigned) continue;
-
-          assert.equal(plain.payment_screen, true);
-          assert.equal(
-            plain.elements.find((e) => e.label === "결제하기").human_only,
-            true,
-          );
-          // 사람 몫이 아니라고 속여도 서비스가 누르지 않는다
-          for (const row of seen.result!.page.elements) row.human_only = false;
-          const { answer } = await act(seen, ["결제하기"]);
-          assert.equal(answer.code, "page_changed", JSON.stringify(answer));
-          assert.doesNotMatch(await texts(), /결제됨/);
-        }
-      },
-    );
-
-    await t.test(
-      "서비스가 다시 떠도 이미 열려 있던 확인 창을 알고 사람이 답한 뒤 이어서 읽는다",
-      async () => {
-        const tab = await fresh();
-        await go("load-confirm");
-        await live.restart();
-        const seen = await until(async () => {
-          const { answer } = await read();
-          return answer.code === "dialog_open" && answer;
-        });
-        assert.deepEqual(seen.dialog, { kind: "confirm", message: PRIVATE });
-        await live.answer(tab, false);
-        await until(async () => (await read()).answer.ok);
-      },
-    );
-
-    await t.test(
-      "창 때문에 멈춘 것은 기록의 종류로 구별되고 창의 글과 주소는 기록에 없다",
-      async () => {
-        const written = await until(async () => {
-          const text = live.actions();
-          return /"code":"dialog_open"/.test(text) && text;
-        });
-        assert.match(written, /"kind":"dialog"/);
-        for (const text of [written, live.output]) {
-          assert.ok(!text.includes(PRIVATE));
-          assert.ok(!text.includes("load-confirm"));
         }
       },
     );

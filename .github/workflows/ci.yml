@@ -844,7 +844,7 @@ jobs:
       # dashboard-profile-api 가 기대는 Hermes 내부 지점을 계약의 버전 소스에서 확인한다(ADR-088).
       - run: bun scripts/checks/check-hermes-contract.ts
       # 선언과 profile 틀도 hermes 경로 판정에 들어간다. 정기 실행에서는 경로와 상관없이 돈다.
-      - name: Claude 구독 gateway 실측
+      - name: Claude 구독과 이름만 있는 기본 제공자 gateway 실측
         run: |
           set -eu
           source_root="$(mktemp -d)"
@@ -862,13 +862,18 @@ jobs:
           python -m pip install 'uv==0.13.4'
           uv sync --project "$source_root/hermes" --frozen --no-dev --extra sms --python 3.14
           uv pip install --python "$source_root/hermes/.venv/bin/python" 'PyYAML==6.0.3'
-          sudo unshare --net bash -c '
-            set -e
-            ip link set lo up
-            runner="$1"
-            shift
-            exec runuser -u "$runner" -- "$@"
-          ' _ "$(id -un)" "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
+          offline() {
+            sudo unshare --net bash -c '
+              set -e
+              ip link set lo up
+              runner="$1"
+              shift
+              exec runuser -u "$runner" -- "$@"
+            ' _ "$(id -un)" "$@"
+          }
+          offline "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
+          # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.
+          offline "$source_root/hermes/.venv/bin/python" hermes/tests/unselected_provider_live/run.py
 
   quality:
     name: quality

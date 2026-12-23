@@ -7,6 +7,7 @@ import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -173,7 +174,7 @@ class AgentDelegationServiceRaceTest {
         assertThat(holdingResult.failure())
             .as("잠금 안에서 제한 시간이 지난 요청: %s", holdingResult)
             .isEqualTo(DelegationResult.Failure.SUBMIT_TIMEOUT);
-        verify(children, never()).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(children, never()).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
 
         startsWithRow(77L);
         DelegationResult retried = delegations.delegate(user, origin, waiting, WORKER, "같은 키로 다시 부른다");
@@ -210,7 +211,7 @@ class AgentDelegationServiceRaceTest {
         DelegationResult failed = delegations.delegate(user, origin, key("call_start_failed"), WORKER, "시작이 실패한다");
 
         assertThat(failed.failure()).as("시작이 실패한 요청: %s", failed).isEqualTo(DelegationResult.Failure.SUBMIT_FAILED);
-        verify(children, never()).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(children, never()).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
 
         startsWithRow(78L);
         DelegationResult next = delegations.delegate(user, origin, key("call_after_failure"), WORKER, "다음 요청");
@@ -226,7 +227,7 @@ class AgentDelegationServiceRaceTest {
     @DisplayName("사용자 실행 한도는 BUSY 로, 다른 시작 실패는 SUBMIT FAILED 로 답하고 모두 자리를 돌려준다")
     void distinguishesUserBusyFromSubmitFailureAndReturnsSlot() {
         delegations = service(completingTasks());
-        when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
             .thenThrow(new ApiException(ErrorCode.USER_BUSY, "사용자 한도"))
             .thenThrow(new IllegalStateException("실행 줄 저장 실패"));
 
@@ -284,7 +285,7 @@ class AgentDelegationServiceRaceTest {
         when(executions.findByDelegationKey(raced.value()))
             .thenReturn(Optional.empty())
             .thenReturn(Optional.of(saved));
-        when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
             .thenThrow(new DataIntegrityViolationException("같은 delegation_key"));
 
         DelegationResult result = delegations.delegate(user, origin, raced, WORKER, "같은 호출");
@@ -306,7 +307,7 @@ class AgentDelegationServiceRaceTest {
         when(executions.findByDelegationKey(raced.value()))
             .thenReturn(Optional.empty())
             .thenReturn(Optional.of(saved));
-        when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
             .thenThrow(new DataIntegrityViolationException("같은 delegation_key"));
 
         DelegationResult result = delegations.delegate(user, origin, raced, WORKER, "같은 호출");
@@ -355,7 +356,7 @@ class AgentDelegationServiceRaceTest {
         CountDownLatch finish = new CountDownLatch(1);
         AtomicLong nextId = new AtomicLong(100L);
         // 실행이 줄을 만들고 제출한 뒤 finish 까지 돌아, 그동안 자리를 쥔다.
-        when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(children.delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
             .thenAnswer(invocation -> {
                 long id = nextId.incrementAndGet();
                 AgentExecution row = mock(AgentExecution.class);
@@ -420,7 +421,7 @@ class AgentDelegationServiceRaceTest {
             onStarted.accept(row);
             onSubmitted.accept(row, "run-" + executionId);
             return ChildResult.succeeded(executionId, "답");
-        }).when(children).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        }).when(children).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
 

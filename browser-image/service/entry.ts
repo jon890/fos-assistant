@@ -287,7 +287,9 @@ export async function runEntry(
     const timeout = Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS);
     if (timeout <= 0) return stop("failed");
     try {
-      outcome = await driver.click(command, timeout);
+      const pressed = await driver.click(command, timeout);
+      // 여는 항목은 가려진 것을 따로 알리지 않는다
+      outcome = typeof pressed === "string" ? pressed : "failed";
     } catch {
       outcome = "failed";
     }

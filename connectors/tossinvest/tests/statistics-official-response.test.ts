@@ -53,7 +53,7 @@ test.each(statistics)(
 );
 
 test("설명 전용 result는 독립적으로 객체를 통과시키지 않는다", () => {
-  expect(SCHEMAS.ApiResponse.properties.result).toEqual({});
+  expect(SCHEMAS.ApiResponse.properties!.result).toEqual({});
   expect(
     canonical.components.schemas.ApiResponse.properties.result,
   ).not.toHaveProperty("type");

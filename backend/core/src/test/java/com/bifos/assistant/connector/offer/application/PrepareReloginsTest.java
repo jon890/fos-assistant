@@ -3,15 +3,11 @@ package com.bifos.assistant.connector.offer.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -19,8 +15,6 @@ import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -40,9 +34,8 @@ class PrepareReloginsTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
-    private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
-    private final PrepareRelogins relogins = new PrepareRelogins(relogin, logins, alerts, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))), conversations);
+    private final PrepareRelogins relogins = new PrepareRelogins(relogin, logins, alerts);
     private final AgentExecution caller = mock(AgentExecution.class);
 
 
@@ -58,14 +51,13 @@ class PrepareReloginsTest {
 
 
     @Test
-    @DisplayName("시작 단계가 로그인 화면에서 멈추면 사용자에게 묻기 전에 그 탭으로 저장한 로그인을 해 보고, 마친 결과를 대화에 남긴다")
+    @DisplayName("시작 단계가 로그인 화면에서 멈추면 사용자에게 묻기 전에 그 탭으로 저장한 로그인을 해 보고 결과를 돌려준다")
     void triesSavedLoginFirst() {
         Relogin done = new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null);
         when(relogin.attempt(7L, "TAB1", 11L)).thenReturn(done);
 
         assertThat(relogins.attempt(OWNER, caller, true, loginStop()).done()).isTrue();
 
-        verify(conversations).post(eq(40L), anyString());
     }
 
 

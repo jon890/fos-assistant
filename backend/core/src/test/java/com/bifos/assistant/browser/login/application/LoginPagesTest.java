@@ -118,6 +118,22 @@ class LoginPagesTest {
 
 
     @Test
+    @DisplayName("같은 화면도 로그인 카드 요청 맥락이 다르면 별도로 판단해 공개 홈을 로그인 완료로 재사용하지 않는다")
+    void separatesExplicitLoginRequestFromScreenGuard() {
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "회원가입/로그인")));
+        judge.answer.set("{\"login\": false}");
+
+        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"method\": \"로그인 화면 열기\", \"message\": \"로그인 단추를 눌러 주세요\"}");
+        assertThat(pages.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+
+        assertThat(judge.runs).hasSize(2);
+        assertThat(judge.runs.getLast().input()).contains("\"loginRequested\":true");
+    }
+
+
+    @Test
     @DisplayName("판단 실패는 FAILED 이고 기억하지 않아 다음 호출이 다시 판단한다")
     void failureNotRemembered() {
         when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));

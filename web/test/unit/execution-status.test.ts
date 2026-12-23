@@ -157,3 +157,9 @@ test("RUNNING 만 도는 중이다", () => {
     assert.equal(isRunning({ status }), false, status);
   }
 });
+
+test("모델 한도가 차서 실패한 실행은 원인을 한국어로 보여 준다", () => {
+  const status = { status: "FAILED", errorCode: "MODEL_QUOTA_EXHAUSTED" };
+  assert.equal(executionStatusLabel(status, false), "모델 한도 초과");
+  assert.equal(executionStatusVariant(status), "destructive");
+});

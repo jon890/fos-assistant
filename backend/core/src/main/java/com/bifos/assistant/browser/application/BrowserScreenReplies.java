@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActedStep;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import java.util.List;
@@ -139,7 +140,7 @@ final class BrowserScreenReplies {
                     log.warn("browser page click reply did not match the request");
                     yield PageClick.Status.PAGE_CHANGED;
                 }
-                yield acted.stopped() == null ? PageClick.Status.CLICKED
+                yield acted.stopped() == null ? PageClick.Status.CLICKED : acted.cover() != null ? PageClick.Status.COVERED
                     : BrowserScreenLink.TAKEN.equals(acted.stopped()) ? PageClick.Status.TAKEN_OVER : PageClick.Status.PAGE_CHANGED;
             }
         };
@@ -153,6 +154,12 @@ final class BrowserScreenReplies {
             case BrowserScreenLink.Refused<Acted> refused -> refused.dialogs();
             case BrowserScreenLink.Done<Acted> done -> done.value().dialogs();
         };
+    }
+
+
+    /** 누르려던 요소를 덮은 요소다. 가려져서 멈춘 답이 아니면 null 이다. */
+    static Cover cover(Sent sent) {
+        return sent.reply() instanceof BrowserScreenLink.Done<Acted> done ? done.value().cover() : null;
     }
 
 

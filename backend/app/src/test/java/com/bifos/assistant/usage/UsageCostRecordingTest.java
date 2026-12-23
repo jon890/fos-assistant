@@ -158,6 +158,23 @@ class UsageCostRecordingTest {
 
 
     @Test
+    @DisplayName("모델을 부르기 전에 실패한 실행은 앞 실행의 모델과 섞지 않고 요청한 제공자와 모델을 짝으로 남긴다")
+    void recordsRequestedPairWhenNoModelWasCalled() {
+        Agent agent = apiAgent();
+        AgentExecution execution = recorder.start(caller(), conversation.executionConversation(), agent, null, null, 0L);
+        hermes.willReportSessionRuntime(new SessionRuntime("gpt-of-previous-run", null));
+        HermesRunResult notCalled = new HermesRunResult(
+            "failed-run", "session", "failed", "", null, null, "provider not ready", new TokenUsage(0L, null, 0L, 0L), null);
+
+        AgentExecution failed = recorder.fail(
+            execution, agent, TestAgentRuntimes.result(notCalled), ModelChoice.of("chosen-provider", "chosen-model", null), "FAILED");
+
+        assertThat(failed.provider()).isEqualTo("chosen-provider");
+        assertThat(failed.model()).isEqualTo("chosen-model");
+    }
+
+
+    @Test
     @DisplayName("실패 응답에 사용량이 없으면 토큰과 금액을 미확인으로 둔다")
     void leavesMissingFailedUsageUnknown() {
         Agent agent = apiAgent();

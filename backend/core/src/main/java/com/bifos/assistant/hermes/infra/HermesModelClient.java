@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.dto.UnselectedProvider;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
@@ -90,7 +91,11 @@ public class HermesModelClient {
                 }
             }
         }
-        return new HermesModelCatalog(text(response, "provider"), text(response, "model"), List.copyOf(providers));
+        String defaultProvider = text(response, "provider");
+        if (UnselectedProvider.is(defaultProvider)) {
+            return new HermesModelCatalog(null, null, List.copyOf(providers));
+        }
+        return new HermesModelCatalog(defaultProvider, text(response, "model"), List.copyOf(providers));
     }
 
 
@@ -100,6 +105,7 @@ public class HermesModelClient {
         JsonNode authenticated = row.get("authenticated");
         JsonNode modelRows = row.get("models");
         if (slug == null
+            || UnselectedProvider.is(slug)
             || authenticated == null
             || !authenticated.asBoolean(false)
             || modelRows == null

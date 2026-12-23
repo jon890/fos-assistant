@@ -154,6 +154,10 @@ export const FAKE_USAGE = {
 export const PROVIDER_AUTH_FAILED =
   "\u26a0\ufe0f Provider authentication failed: No Codex credentials stored. Run `hermes auth` to authenticate.";
 
+/** 고른 제공자의 사용 한도가 차서 모델을 부르지 못했을 때 종료 사건에 오는 글이다. 실측한 문장의 고정 부분이다. */
+export const QUOTA_EXHAUSTED =
+  "Codex provider quota exhausted (429); retry after 86400s";
+
 export const RUN_PATH = /^\/p\/([a-z0-9-]+)\/v1\/runs$/;
 
 export const RUN_STATUS_PATH =
@@ -234,6 +238,10 @@ export const ENABLED_TOOLSETS_PATH = /^\/p\/([a-z0-9-]+)\/v1\/toolsets$/;
 
 export const TEST_BLOCK_PROVIDER_PATH =
   /^\/__test\/block-provider\/([a-z0-9-]+)$/;
+
+/** 그 provider 의 사용 한도가 찬 것으로 만든다. 푸는 경로는 막기와 같다. */
+export const TEST_EXHAUST_PROVIDER_PATH =
+  /^\/__test\/exhaust-provider\/([a-z0-9-]+)$/;
 
 export const TEST_CLEAR_BLOCKED_PATH = "/__test/clear-blocked-providers";
 

@@ -93,7 +93,7 @@ public class MemoryForgetting {
         if (memory.scope() == MemoryScope.GROUP) {
             return MemoryForgetOutcome.GROUP;
         }
-        if (!access.allows(memory.collection())) {
+        if (!access.allows(memory)) {
             return MemoryForgetOutcome.NOT_READABLE;
         }
         int base = memory.revision();

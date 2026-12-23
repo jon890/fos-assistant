@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -100,6 +101,7 @@ public class ChatTurnRunner {
     private final BackgroundTasks background;
     private final ConversationEventHub hub;
     private final TurnResponseTimes responseTimes;
+    private final UnattendedOrigins origins;
 
 
     /** 대화가 비어 있을 때만 메시지를 저장하고, 같은 차례 잠금을 실행에 넘긴다. */
@@ -195,9 +197,11 @@ public class ChatTurnRunner {
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
             timing.start(PrepPart.CONTEXT);
+            // 문맥 조립과 도구 호출이 같은 값을 보게 한 번만 정해 실행 줄에 함께 적는다
+            boolean fromUnattendedWork = fromUnattendedWork(user, conversation, intent);
             AssembledContext context = organizeCollections != null
                 ? contextAssembler.assembleIn(user, MemoryAccess.organize(organizeCollections), null)
-                : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text));
+                : contextAssembler.assemble(user, routed.agent().id(), questionOf(intent, text), fromUnattendedWork);
             // 질문마다 바뀌는 관련 기억은 지침이 아니라 질문 글 앞에 붙인다. 지침이 대화 내내 같아야 대화 기록이 prompt cache 에 맞는다
             // 셸·파일 도구가 실행 공간에서 돌면 넣을 파일을 /workspace/ 에 만들게 하고, 혼자 쓰는 에이전트에게는 작업 폴더 읽는 법을 알린다(file-space-read REQ8)
             boolean noWorkFolder = organizeCollections != null || intent instanceof TurnIntent.ProactiveCheck turn && !turn.check().readsWorkFolder();
@@ -223,7 +227,8 @@ public class ChatTurnRunner {
                 null,
                 context.instructionsHash(),
                 context.omittedItems(),
-                sourceRefs(context, intent));
+                sourceRefs(context, intent),
+                fromUnattendedWork);
 
             StartedModelExecution<PendingTurn> started;
             try {
@@ -334,6 +339,9 @@ public class ChatTurnRunner {
                 notices.post(conversation.id(), IMAGE_UNSUPPORTED_NOTICE);
             }
             noticePersonalFailure(conversation, started, pending, result);
+            if (result.quotaExhausted()) {
+                throw new ApiException(ErrorCode.MODEL_QUOTA_EXHAUSTED, "the usage limit of the chosen model is reached");
+            }
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
         } finally {
             // 끝난 방식대로 이 turn 의 steer 말풍선을 정리한다. 잠금을 풀기 전이다(ADR-20261116 / run-steer)
@@ -349,7 +357,26 @@ public class ChatTurnRunner {
     /** 개인 구독 범주 실행의 실패면 그 종류의 안내를 대화에 남긴다(Claude 구독 설계 「실패 분류」). */
     private void noticePersonalFailure(
         Conversation conversation, StartedModelExecution<PendingTurn> started, PendingTurn pending, RunResult result) {
-        personalFailures.handle(started, pending.agent().id(), result).ifPresent(text -> notices.post(conversation.id(), text));
+        personalFailures.handle(started, pending.agent().id(), pending.execution().id(), result)
+            .ifPresent(text -> notices.post(conversation.id(), text));
+    }
+
+
+    /**
+     * 이 turn 이 사람이 시작하지 않은 일에서 나왔는가. 규칙은 {@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」 가
+     * 갖는다. 그만둔 뒤의 마무리 답은 어느 일의 것인지 남아 있지 않아 참이다.
+     */
+    private boolean fromUnattendedWork(CurrentUser user, Conversation conversation, TurnIntent intent) {
+        return switch (intent) {
+            case TurnIntent.Fresh ignored -> false;
+            case TurnIntent.RetryQuestion retry -> origins.questionFromUnattendedWork(user.id(), conversation.id(),
+                retry.question() == null ? null : retry.question().id());
+            case TurnIntent.DelegationResults results -> results.fromUnattendedWork();
+            case TurnIntent.LoginContinuation continuation -> origins.fromUnattendedWork(continuation.originExecutionId());
+            case TurnIntent.Scheduled ignored -> true;
+            case TurnIntent.ProactiveCheck ignored -> true;
+            case TurnIntent.StopReply ignored -> true;
+        };
     }
 
 

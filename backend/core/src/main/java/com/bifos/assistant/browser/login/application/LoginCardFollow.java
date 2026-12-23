@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 카드가 접힌({@code WORKING}) 동안 서버가 뒤에서 로그인을 따라간다(docs/features/browser/in-chat-login/design.md 의 「PR11 접힌 줄과 서버 단계」, 설계
- * DECISION71). 1초마다 진행 기록의 잠금을 잡을 수 있을 때만 카드 읽기와 같은 코드({@link BrowserLogins#viewTab})로 판단을 단계로 바꾸고, 끝이면 저장한 뒤
+ * DECISION71). 1초마다 진행 기록의 잠금을 잡을 수 있을 때만 카드 읽기와 같은 코드({@link BrowserLogins#followTab})로 지금 화면의 판단을 단계로 바꾸고, 끝이면 저장한 뒤
  * {@link LoginCardSignals#finished} 를, 사람이 할 단계면 누른 종류를 지우고 {@link LoginCardSignals#reopened} 를 부른다. 웹의 읽기에 기대지 않으므로
  * 사람이 대화를 떠나도 로그인이 이어진다.
  */
@@ -118,7 +118,7 @@ public class LoginCardFollow {
             // 접은 요청이 이번 누르기의 판단으로 만든 카드가 있으면 그대로 쓰고, 판단 중이었으면 카드 읽기와 같은 코드로 다시 본다
             LoginCardState folded = entry.folded;
             entry.folded = null;
-            LoginCardState state = folded != null && folded.step() != LoginStep.JUDGING ? folded : logins.viewTab(entry, userId);
+            LoginCardState state = folded != null && folded.step() != LoginStep.JUDGING ? folded : logins.followTab(entry, userId);
             if (entry.finished || state.step() == LoginStep.DONE) {
                 entry.unfold();
                 return new LoginCardTick(Kind.DONE, LoginCards.state(entry, null));
