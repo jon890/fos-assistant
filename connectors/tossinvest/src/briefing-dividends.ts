@@ -1,3 +1,4 @@
+import type { JsonObject } from "./values.ts";
 import type { Tossinvest } from "./client.ts";
 import { clock } from "./rate-limit.ts";
 import {
@@ -8,6 +9,7 @@ import {
   label,
   optional,
   rows,
+  isObject,
   type Row,
 } from "./briefing-common.ts";
 
@@ -83,7 +85,7 @@ export async function recentDividends(
       limit: PAGE_LIMIT,
     });
     if (cursor !== null) query.set("cursor", cursor);
-    const envelope: any = await optional(
+    const envelope: JsonObject | null = await optional(
       client.request("/api/v1/transactions", { account: true, query }),
       deadline,
     );
@@ -91,7 +93,9 @@ export async function recentDividends(
       if (cursor === null) return null;
       break;
     }
-    const page: any = envelope.result;
+    const page: Row | undefined = isObject(envelope.result)
+      ? envelope.result
+      : undefined;
     found.push(...rows(page?.transactions));
     cursor =
       page?.hasNext === true && typeof page.nextCursor === "string"

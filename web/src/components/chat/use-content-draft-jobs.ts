@@ -1,12 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  readContentDraftJobs,
-  type ContentDraftJob,
-} from "@/lib/content-draft-snapshot";
-
-type Jobs = { conversationId: string; items: ContentDraftJob[] };
+import { readContentDraftJobs } from "@/lib/content-draft-snapshot";
+import { useCardRead } from "./use-card-read";
 
 /**
  * 그 대화의 원고 job 첫 페이지다. 일반 승인 줄 목록은 최근 20개뿐이라 그 밖으로 밀린 원고 결과를 여기서 다시 찾아 흐름의 원고 카드로 그린다.
@@ -16,21 +11,10 @@ export function useContentDraftJobs(
   conversationId: string | null,
   reloadKey: number,
 ) {
-  const [jobs, setJobs] = useState<Jobs | null>(null);
-
-  useEffect(() => {
-    if (conversationId === null) return;
-    let stale = false;
-    void readContentDraftJobs(conversationId, null).then((result) => {
-      if (stale || !result.ok) return;
-      setJobs({ conversationId, items: result.data.items });
-    });
-    return () => {
-      stale = true;
-    };
-  }, [conversationId, reloadKey]);
-
-  return {
-    items: jobs?.conversationId === conversationId ? jobs.items : [],
-  };
+  const { data } = useCardRead({
+    conversationId,
+    refreshKey: reloadKey,
+    read: (id) => readContentDraftJobs(id, null),
+  });
+  return data?.items ?? [];
 }

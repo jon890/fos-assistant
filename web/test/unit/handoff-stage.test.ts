@@ -197,6 +197,14 @@ test("결제 화면을 새로 띄운 넘기기는 그 까닭이 정해 둔 글�
     false,
   );
   assert.equal(paymentReopened({ need: "PAYMENT" }), false);
+  // 다시 누른 인증 화면은 확인 안내가 note 를 써서 따로 온 표시로 안다.
+  const confirm = "인증 뒤에 주문이 확인되면 결제 완료로 표시해요.";
+  assert.equal(
+    paymentReopened({ need: "PAYMENT_AUTH", note: confirm, reopened: true }),
+    true,
+  );
+  assert.equal(paymentReopened({ need: "PAYMENT_AUTH", note: confirm }), false);
+  assert.equal(paymentReopened({ need: "CAPTCHA", reopened: true }), false);
   const line = (changed: boolean) =>
     stageLine({
       need: "PAYMENT",

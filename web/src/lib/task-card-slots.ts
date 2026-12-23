@@ -1,3 +1,4 @@
+import type { DeliveryRef } from "./task-card";
 /**
  * 맡긴 일 카드를 대화 어디에 그릴지 고른다(docs/features/agent/multi-task-card/design.md 의 「카드 응답」, spec.md 의 DECISION31).
  * 맡긴 답이 있는 카드는 그 답 아래, `/` 스킬로 맡긴 일처럼 맡긴 답이 없는 카드는 그 질문 메시지 아래에 붙는다.
@@ -158,4 +159,32 @@ export function movedTaskPlaces<T extends MoveCard>(
       (a.movedAt as string).localeCompare(b.movedAt as string),
     );
   return { byMessage, moved };
+}
+
+/**
+ * 실패한 결과 전달을 그릴 메시지별로 나눈다. 가리키는 메시지를 불러왔지만 접히거나 이전 버전으로 숨었으면 그보다 번호가 작은 가장 가까운
+ * 보이는 줄에 둔다. 불러오지 않았거나 둘 곳이 없으면 `tail` 이다.
+ */
+export function failedDeliveryPlaces(
+  deliveries: readonly DeliveryRef[],
+  turns: readonly { id: number | string }[],
+  visible: readonly { turn: { id: number | string } }[],
+): { byMessage: Map<number, DeliveryRef[]>; tail: DeliveryRef[] } {
+  const loaded = new Set(turns.map((turn) => turn.id));
+  const shown = visible
+    .map(({ turn }) => turn.id)
+    .filter((id): id is number => typeof id === "number");
+  const byMessage = new Map<number, DeliveryRef[]>();
+  const tail: DeliveryRef[] = [];
+  for (const delivery of deliveries) {
+    const target = delivery.afterMessageId;
+    const place =
+      typeof target === "number" && loaded.has(target)
+        ? Math.max(...shown.filter((id) => id <= target))
+        : -Infinity;
+    if (Number.isFinite(place))
+      byMessage.set(place, [...(byMessage.get(place) ?? []), delivery]);
+    else tail.push(delivery);
+  }
+  return { byMessage, tail };
 }
