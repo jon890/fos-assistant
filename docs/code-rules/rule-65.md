@@ -20,7 +20,7 @@ plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖�
 
 [작업 지식](../features/memory/task-knowledge/README.md) 공용 playbook도 데이터 예외다. 새 설치는 기준 스냅샷의 공용 playbook 파일(`V20261215081548__baseline_playbooks.sql`)을 초기값으로 쓰고 실행 도구는 DB를 읽는다. Java 코드에는 사이트 이름을 두지 않는다.
 
-제거한 플러그인의 번호는 이전 카탈로그와 승인, 카드의 재실행을 막는 [리소스](../../backend/core/src/main/resources/connector/removed.txt)에 둔다. 판정 코드는 번호를 읽어 실행만 차단한다.
+제거한 플러그인의 번호는 이전 카탈로그와 승인, 카드의 재실행을 막는 [리소스](../../backend/core/src/main/resources/connector/removed.txt)에 둔다. 코드는 번호를 읽어 실행을 차단하고, 남은 바인딩을 관리자의 반영 확인 목록과 알림에서 뺀다.
 
 ## 이 저장소의 사례
 

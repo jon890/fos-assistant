@@ -183,6 +183,8 @@ function safeBindings(value: unknown) {
       status: bindingStatus(item.status),
       restartRequired: bool(item.restartRequired),
       applyFailed: bool(item.applyFailed),
+      // 옛 Control Plane 은 이 칸을 내지 않는다.
+      removed: item.removed === true,
       skippedSkills: safeSkippedSkills(item.skippedSkills),
     };
   });
@@ -370,6 +372,8 @@ function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
         : bindingStatus(item.status),
     restartRequired: bool(item.restartRequired),
     applyFailed: bool(item.applyFailed),
+    // 옛 Control Plane 과 관리자 응답은 이 칸을 내지 않는다.
+    removed: item.removed === true,
     toolCount: count(item.toolCount),
     skills: list(item.skills).map(text),
     skippedSkills: safeSkippedSkills(item.skippedSkills),

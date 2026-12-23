@@ -23,6 +23,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.RecordingWebPushClient;
 import com.bifos.assistant.testsupport.RecordingWebPushClient.Sent;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -63,6 +64,8 @@ class PushDispatcherTest {
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
     private static final Duration WAIT = Duration.ofSeconds(10);
 
+    private static final Instant NOON = Instant.parse("2026-12-01T03:00:00Z");
+
     @Autowired
     NotificationService notifications;
 
@@ -90,6 +93,9 @@ class PushDispatcherTest {
     @Autowired
     PlatformTransactionManager transactionManager;
 
+    @Autowired
+    TestClock clock;
+
     private final JsonMapper json = JsonMapper.builder().build();
     private final List<Long> createdUsers = new ArrayList<>();
     private final List<Long> createdPeople = new ArrayList<>();
@@ -99,6 +105,8 @@ class PushDispatcherTest {
 
     @BeforeEach
     void setUp() {
+        // 서울 낮 12시다. 실제 시각을 쓰면 밤에 돌 때 조용한 시간에 걸려 푸시가 나가지 않는다
+        clock.set(NOON);
         alice = user("alice");
         bob = user("bob");
     }
@@ -135,13 +143,15 @@ class PushDispatcherTest {
 
 
     @Test
-    @DisplayName("미룬 알림은 보낼 시각 전에는 푸시를 보내지 않고, 시각이 지나 내면 그때 한 번 보낸다")
+    @DisplayName("미룬 알림은 조용한 시간에는 푸시를 보내지 않고, 끝난 뒤 내면 그때 한 번 보낸다")
     void deferredNotificationPushesOnlyAfterRelease() throws Exception {
         devices.register(alice, Browser.create("https://fcm.googleapis.com/fcm/send/deferred-1").registration(keys.publicKeyBase64Url()));
-        Instant later = Instant.now().plus(Duration.ofHours(8));
+        // 서울 23시와 다음 날 07시다
+        clock.set(NOON.plus(Duration.ofHours(11)));
+        Instant later = NOON.plus(Duration.ofHours(19));
 
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> notifications.notifyAt(
-            alice.id(), NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", NoticeBody.label("본문"), null, later));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> notifications.notifyAfterQuiet(
+            alice.id(), NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", NoticeBody.label("본문"), null, null));
         background.awaitIdle(WAIT);
         assertThat(client.sent()).as("보낼 시각 전").isEmpty();
 
