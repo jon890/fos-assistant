@@ -413,7 +413,7 @@ test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목�
   );
 });
 
-test("고른 간편 로그인 단추를 누르지 못하면 화면을 읽는 동안 그 이름의 안내와 큰 「화면 열기」 만 보이고, 다 읽으면 칸과 선택지를 다시 보이며, 다시 읽은 카드에 안내가 없으면 지운다 @both", async ({
+test("고른 간편 로그인 단추를 누르지 못하면 화면을 읽는 동안 그 이름의 안내와 큰 「화면 열기」 만 보이고, 다 읽으면 칸과 선택지를 다시 보이며, 인증번호 단계면 할 일도 함께 알리고, 다시 읽은 카드에 안내가 없으면 지운다 @both", async ({
   page,
 }) => {
   const providers = [
@@ -463,6 +463,12 @@ test("고른 간편 로그인 단추를 누르지 못하면 화면을 읽는 동
   // 카드를 다시 읽어도 안내가 남는다
   await page.waitForResponse(`**/handoffs/${ID}/login`);
   await expect(text).toBeVisible();
+
+  // 다시 읽은 화면이 인증번호 단계여도 안내는 한 번만 보이고, 머리 띠는 지금 할 일을 알린다
+  current = { ...STATE, ...notice, step: "CODE", fields: ["code"] };
+  await expect(card).toContainText("문자로 받은 인증번호를 넣어 주세요");
+  await expect(card.getByText("네이버 단추를 누르지 못했어요")).toHaveCount(1);
+
   current = { ...STATE, providers };
   await expect(text).toHaveCount(0);
   await expect(open).toBeVisible();

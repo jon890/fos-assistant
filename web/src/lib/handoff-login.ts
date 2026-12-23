@@ -409,6 +409,13 @@ export function loginErrorMessage(code: string): string {
   return LOGIN_ERROR_MESSAGES[code] ?? LOGIN_ERROR_MESSAGES.INTERNAL_ERROR;
 }
 
+/** 고른 간편 로그인 단추를 누르지 못했다는 안내다. 머리 띠의 단계 안내를 가리지 않게 칸 위에서만 쓴다. */
+export function unpressedText(state: LoginCardState): string | null {
+  return state.unpressed
+    ? `${state.unpressed} 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.`
+    : null;
+}
+
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
 export function loginCardText(state: LoginCardState): string | null {
   if (state.notice === "relogging")
@@ -417,9 +424,6 @@ export function loginCardText(state: LoginCardState): string | null {
     return "다른 카드에서 로그인을 마치면 이어서 해요.";
   if (state.notice === "reenter")
     return "다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요?";
-  // 고른 간편 로그인 단추를 누르지 못했다. 칸과 선택지는 서버가 로그인 탭을 다시 읽은 뒤에 온다
-  if (state.unpressed)
-    return `${state.unpressed} 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.`;
   // 보낸 값을 사이트 화면에 넣지 못했다. 카드는 접지 않고 넣던 칸을 그대로 둔다
   if (state.notice === "unfilled")
     return "값을 넣지 못했어요. 화면에서 직접 해 주세요.";

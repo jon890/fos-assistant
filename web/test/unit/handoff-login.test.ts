@@ -7,6 +7,7 @@ import {
   pressedWorking,
   rejectedText,
   safeLoginCardState,
+  unpressedText,
   withRo,
   workingText,
   type LoginCardState,
@@ -350,8 +351,14 @@ test("누르지 못한 간편 로그인의 이름은 안내에 넣고, 칸이 �
   const refused = safeLoginCardState({ ...STATE, unpressed: "네이버" });
   assert.ok(refused);
   assert.equal(
-    loginCardText(refused),
+    unpressedText(refused),
     "네이버 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.",
+  );
+  assert.equal(unpressedText(STATE), null);
+  assert.equal(
+    loginCardText({ ...refused, step: "CODE", fields: ["code"] }),
+    "문자로 받은 인증번호를 넣어 주세요.",
+    "누르지 못한 안내가 있어도 단계 안내는 그대로다",
   );
   const { unpressed: _omitted, ...oldServer } = STATE;
   assert.equal(safeLoginCardState(oldServer)?.unpressed, null);
