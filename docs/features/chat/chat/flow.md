@@ -488,8 +488,8 @@ turn 이 바꾸는 칸은 `hermes_session_id` 와 `updated_at` 뿐이므로 그 
 **effort `none` 은 저장할 때만 판정한다**([ADR-060](../../../adr/ADR-060-reasoning-effort-의-지원은-확인한-것만-보이고-모르면-미확인으로-둔다.md)).
 모델을 비웠으면 그 에이전트 profile 의 기본 모델로 판정하므로, `none` 의 저장만 목록 읽기 실패(`HERMES_UNAVAILABLE`)와 쓸 수 없는 에이전트의 오류를 받는다.
 저장한 뒤 지원 값이 바뀌어도 실행은 저장된 `none` 을 그대로 보낸다.
-Hermes 에 보낼 때 비어 있는 모델과 effort 는 `/v1/runs` 에서 빼고, `none` 은 `model_options.reasoning.effort` 에 싣는다.
-정한 모델이 숨긴 모델이면 제출하지 않고 `MODEL_HIDDEN` 으로 실패시킨다. 모델이 비어 있으면 `ModelOptionsService.profileDefaultOf` 로 같은 판정을 한다.
+Hermes 에 보낼 때 모델은 늘 적고 비어 있는 effort 는 `/v1/runs` 에서 빼고, `none` 은 `model_options.reasoning.effort` 에 싣는다.
+정한 모델이 숨긴 모델이면 제출하지 않고 `MODEL_HIDDEN` 으로 실패시킨다. 고르지 않은 실행의 모델은 [모델 선택](../../admin/model-usage/flow.md#고르지-않은-실행의-모델) 의 차례로 채운다.
 
 화면은 모델 고르기 창을 열 때만 목록을 읽으므로, 창을 열기 전 단추는 대화에 적힌 값만 보인다.
 **저장보다 먼저 나간 대화 다시 읽기의 응답은 버린다.** 새 대화에서 고르면 빈 대화를 만들며 목록을 다시 읽는 요청과 저장이 함께 나가, 늦게 온 목록이 저장한 값을 덮을 수 있기 때문이다.
