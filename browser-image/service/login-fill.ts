@@ -129,12 +129,10 @@ function checkLogin(page: LoginPage) {
 
 function checkAuth(page: LoginPage) {
   const { fields, submit, app, consent } = page.request;
-  check(
-    pressable(page.find(app)) &&
-      pressable(page.find(submit!)) &&
-      app.n !== submit!.n,
-  );
+  check(pressable(page.find(submit!)) && app?.n !== submit!.n);
+  if (app) check(pressable(page.find(app)));
   if (consent) check(toggle(page.find(consent)));
+  for (const term of page.request.agree ?? []) check(toggle(page.find(term)));
   const scope = page.target.screen.authFields;
   check(scope);
   for (const n of scope) {
@@ -164,8 +162,18 @@ function checkAuth(page: LoginPage) {
 
 async function refresh(page: LoginPage, rebind = false) {
   const { app, fields, submit } = page.request;
-  if (page.request.purpose === "auth") {
-    await page.verify([app.n, ...fields.map((f) => f.n), submit!.n]);
+  if (page.request.purpose !== "login") {
+    if (rebind && !app) {
+      // 결제 창은 누를 앱이 없어 읽은 화면의 번호로 바로 넣는다. 칸에 넣는 동안 번호가 밀려도 같은 노드만 쓴다
+      await page.verify();
+      for (const picked of [...fields, submit!, ...(page.request.agree ?? [])])
+        page.rebind(picked);
+    }
+    await page.verify([
+      ...(app ? [app.n] : []),
+      ...fields.map((f) => f.n),
+      submit!.n,
+    ]);
     checkAuth(page);
   } else {
     await page.verify();
@@ -180,6 +188,7 @@ async function refresh(page: LoginPage, rebind = false) {
 // 여는 항목과 앱을 누른 뒤 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
 async function prepareAuth(page: LoginPage) {
   const r = page.request;
+  const app = r.app!;
   await page.verify();
   const resolve = (p: Picked) => {
     const matches = page.target.screen.elements.filter(
@@ -213,15 +222,15 @@ async function prepareAuth(page: LoginPage) {
   };
   if (
     r.entry &&
-    !page.target.screen.elements.some((el) => el.signature === r.app.signature)
+    !page.target.screen.elements.some((el) => el.signature === app.signature)
   ) {
     await select(r.entry);
-    await waitFor(() => Object.assign(r.app, resolve(r.app)));
+    await waitFor(() => Object.assign(app, resolve(app)));
   }
-  await select(r.app);
+  await select(app);
   await waitFor(async () => {
     for (const p of [
-      r.app,
+      app,
       ...r.fields,
       r.submit!,
       ...(r.consent ? [r.consent] : []),
@@ -249,10 +258,10 @@ export async function clearDocument(
 
 export async function fill(page: LoginPage, values: LoginBytes) {
   const r = page.request;
-  const auth = r.purpose === "auth";
+  const auth = r.purpose !== "login";
   let kept;
   await page.session.send("Page.bringToFront");
-  if (auth) await prepareAuth(page);
+  if (r.purpose === "auth") await prepareAuth(page);
   else {
     await refresh(page);
     if (r.keep) {
@@ -264,10 +273,17 @@ export async function fill(page: LoginPage, values: LoginBytes) {
       }
     }
   }
+  // 값을 넣기 전에 켠다. 켜지 못했으면 본인 정보를 넣지 않는다. 이미 켜진 칸은 누르지 않는다
+  for (const term of r.agree ?? []) {
+    await refresh(page, true);
+    check((await keep(page, term, false, true)).after);
+  }
   await refresh(page, true);
   const { context, document } = page.target;
   const written: string[] = [];
-  await invoke(page.session, page.top.context, loginScreen, { op: "mark" });
+  // 표시는 남은 로그인 창을 찾아 닫는 데 쓴다. 결제 창은 사람이 이어 쓰므로 표시하지 않는다
+  if (r.purpose !== "payment")
+    await invoke(page.session, page.top.context, loginScreen, { op: "mark" });
   let submitted = false;
   try {
     for (const field of r.fields) {
@@ -280,7 +296,13 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         check(el.options?.includes(option));
         await page.command(el, "choose", { option });
       } else {
-        check((await page.command(el, "focus")).focused);
+        check(
+          (
+            await page.command(el, "focus", {
+              unmarked: r.purpose === "payment",
+            })
+          ).focused,
+        );
         await refresh(page, true);
         el = page.find(field);
         await page.point(el, true);

@@ -453,7 +453,8 @@ export const loginScreen = (command) => {
       if (order.op === "focus") {
         if (!(el instanceof HTMLInputElement) || el.readOnly)
           return { top: window === window.top, ok: false };
-        document.documentElement.setAttribute("data-fos-login", "");
+        if (!order.unmarked)
+          document.documentElement.setAttribute("data-fos-login", "");
         el.focus();
         el.select();
         // 끼워진 화면에서는 이 문서가 초점을 쥐었는지(focused)도 서버가 본다. 다른 화면이 초점을 쥐면 글자가 그 화면으로 가기 때문이다
