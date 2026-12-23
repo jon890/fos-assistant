@@ -1100,7 +1100,11 @@ test(
           ...windows,
           snapshot: async () => ({ tabs: [{ id, url: opened.url() }] }),
           isLogin: () => false,
-          session: async () => ({ page: opened, session: cdp }),
+          session: async () => ({
+            page: opened,
+            session: cdp,
+            drop: async () => {},
+          }),
         });
         const resume = (originalUrl: string) =>
           service.run(
@@ -1136,19 +1140,36 @@ test(
           assert.equal(opened.url(), work);
           assert.equal(await opened.locator("p").innerText(), "예매 내역");
 
+          // 첫 문서에서 읽을 자리를 만든 뒤 화면을 옮겨, 첫 읽기가 언제나 사라진 문서를 가리키게 한다
+          let moved = false;
+          const send = cdp.send.bind(cdp);
+          const moveWhileReading = (url: string) => {
+            moved = false;
+            cdp.send = async (method, params) => {
+              if (method === "Runtime.callFunctionOn" && !moved) {
+                moved = true;
+                await Promise.all([
+                  opened.waitForURL(url),
+                  opened.evaluate((to) => {
+                    setTimeout(() => location.replace(to));
+                  }, url),
+                ]);
+              }
+              return send(method, params);
+            };
+          };
           const next = "https://www.example.test/history/next";
           html.set("/history/next", "<p>옮겨 간 내역</p>");
-          html.set("/history", `<script>location.replace("${next}")</script>`);
           await opened.goto(loginUrl);
+          moveWhileReading(next);
           await resume(work);
           assert.equal(opened.url(), next, "도착하자마자 또 옮겨 가는 화면");
+          assert.equal(moved, true);
 
-          html.set(
-            "/history",
-            '<script>location.replace("https://shop.example.net/")</script>',
-          );
           await opened.goto(loginUrl);
+          moveWhileReading("https://shop.example.net/");
           await assert.rejects(resume(work), { message: "blocked_site" });
+          assert.equal(moved, true);
         } finally {
           await opened.close();
           html.delete("/history");
