@@ -466,6 +466,10 @@ export const texts: Readonly<Record<string, string>> = {
     "결제를 이미 보내고 결과를 확인하는 중이라 누르지 않았다. 주문 내역을 확인하기 전에는 다시 누르지 않는다.",
   "purchase.checking.next":
     "결제 단추를 다시 찾지 않고 purchase 없이 주문 내역을 열어 결과를 확인한다",
+  "purchase.window.message":
+    "결제를 이미 보내 다시 누르지 않았다. 그 제출이 연 결제 창을 아직 마치지 않았다.",
+  "purchase.window.next":
+    "browser_page_read 로 결제 창을 읽는다. 휴대폰 번호나 생년월일을 물으면 browser_payment_identity 에 칸과 요청 단추를 적어 부르고, 그 밖의 인증이면 handoff=true 로 부른다. 결제 단추는 다시 누르지 않는다. 결제 창이 보이지 않을 때만 주문 내역으로 결과를 확인한다",
   "purchase.checking.notice":
     "결제를 이미 보내고 결과를 확인하는 중이다. 주문 내역을 확인하기 전에는 새 ref 로도 결제나 주문 단추를 다시 누르지 않는다.",
 

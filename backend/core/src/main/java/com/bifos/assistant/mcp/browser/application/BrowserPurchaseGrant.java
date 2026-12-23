@@ -34,11 +34,13 @@ import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
@@ -70,6 +72,8 @@ public class BrowserPurchaseGrant {
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
     /** 본인 정보를 준비한 구매와 그 제출이 연 결제 창이다. 실행마다 하나이고 제출 전에는 {@code tab} 이 없다. */
     private final Map<Long, PaymentWindow> paymentWindows = new LinkedHashMap<>();
+    /** 제출이 새 탭을 열었거나 본인 정보를 준비해 두어, 아직 결제 창을 마쳐야 하는 실행이다. */
+    private final Set<Long> windowsToFinish = new LinkedHashSet<>();
 
 
     /**
@@ -112,8 +116,14 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private synchronized boolean paymentOpened(McpCaller caller, String site, String tab) {
+    private synchronized boolean paymentOpened(McpCaller caller, String site, String tab, boolean opened) {
         PaymentWindow prepared = paymentWindows.get(caller.executionId());
+        if (opened || prepared != null) {
+            windowsToFinish.add(caller.executionId());
+            if (windowsToFinish.size() > 1024) {
+                windowsToFinish.remove(windowsToFinish.iterator().next());
+            }
+        }
         paymentWindows.put(caller.executionId(), new PaymentWindow(prepared == null ? LoginSites.site(site).orElse("") : prepared.site(), tab));
         return prepared != null;
     }
@@ -140,6 +150,7 @@ public class BrowserPurchaseGrant {
     public boolean handPaymentWindow(McpCaller caller, String tab, boolean requested) {
         synchronized (this) {
             paymentWindows.remove(caller.executionId());
+            windowsToFinish.remove(caller.executionId());
         }
         return requested ? submissions.handAppApproval(caller.originExecution(), tab) : submissions.handVerification(caller.originExecution(), tab);
     }
@@ -411,13 +422,21 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말고 주문 내역부터 보라는 결과다. 기다리는 결제가 없으면 빈 값이다. */
+    /**
+     * 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말라는 결과다. 그 제출이 연 결제 창을 아직 마치지 않았으면 그 창으로, 아니면 주문 내역으로 이끈다.
+     * 기다리는 결제가 없으면 빈 값이다.
+     */
     public Optional<PurchaseActOutcome> checkingOrders(McpCaller caller) {
         if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
             return Optional.empty();
         }
-        return Optional.of(new PurchaseActOutcome(true, Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message",
-            resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE))));
+        boolean window;
+        synchronized (this) {
+            window = windowsToFinish.contains(caller.executionId());
+        }
+        return Optional.of(new PurchaseActOutcome(true, window
+            ? Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, McpBrowserActPlan.PAYMENT_WINDOW, true, "message", resources.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE))
+            : Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE))));
     }
 
 
@@ -464,7 +483,7 @@ public class BrowserPurchaseGrant {
             }
             if (result.done() == 1) {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
-                fillable = paymentOpened(caller, screen.read().site(), next);
+                fillable = paymentOpened(caller, screen.read().site(), next, result.openedTabId() != null);
                 var read = after.apply(next);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
                 if (!fillable && read != null && next.equals(read.tabId()) && read.read().authenticationRequired()

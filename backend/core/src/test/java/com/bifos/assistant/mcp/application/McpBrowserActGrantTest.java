@@ -256,6 +256,13 @@ class McpBrowserActGrantTest {
         }
         assertThat(tools.submit(caller, steps, ORDER).toString()).as("닫은 알림창의 글도 남긴다")
             .contains("checking_orders", "결제에 실패했습니다").doesNotContain("새 ref 로 조작한다");
+        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders", "payment_window", true,
+            "message", RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)))));
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("T1", READ, null));
+        for (var result : List.of(tools.submit(caller, steps, ORDER), tools.purchase(caller, steps))) {
+            assertThat(result.toString()).as("결제 창을 마칠 차례면 주문 내역을 열라고 하지 않는다")
+                .contains("checking_orders", "browser_payment_identity", "결제 단추는 다시 누르지 않는다").doesNotContain("주문 내역을 열어");
+        }
         verify(purchase, never()).submit(any(), any(), any(), any(), any(), any());
         verify(purchase, never()).delegated(any(), any(), any(), any());
         verifyNoInteractions(acts);

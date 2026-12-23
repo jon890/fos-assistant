@@ -65,6 +65,8 @@ public class McpBrowserActPlan {
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
+    /** 보낸 결제가 연 결제 창을 아직 마치지 않았다는 결과의 칸이다. */
+    public static final String PAYMENT_WINDOW = "payment_window";
     /** 화면을 다시 읽고 새 번호로 조작하라고 답하는 거절의 상태다. */
     private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element");
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
@@ -546,7 +548,8 @@ public class McpBrowserActPlan {
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
-                case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+                case CHECKING_ORDERS -> outcome.body().containsKey(PAYMENT_WINDOW) ? BrowserToolText.PURCHASE_WINDOW_NEXT
+                    : BrowserToolText.PURCHASE_CHECKING_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));

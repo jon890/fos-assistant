@@ -993,11 +993,18 @@ class BrowserPurchaseGrantTest {
         assertThat(outcome.body().get("message").toString()).contains("browser_payment_identity", "다시 누르지 않는다");
         verify(submissions).sent(execution, claim, null);
         assertThat(gate.paymentWindowSite(caller, "PAY")).contains("example.test");
+        for (var again : List.of(gate.checkingOrders(caller).orElseThrow(),
+            gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> auth))) {
+            assertThat(again.body()).as("결제 창을 마치기 전에는 주문 내역으로 보내지 않는다").containsEntry("status", "checking_orders")
+                .containsEntry("payment_window", true).containsEntry("message", RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE));
+        }
+        verify(acts, times(1)).assigned(anyLong(), any(), any(), any(), any(), any());
         assertThat(gate.paymentWindowSite(caller, "OTHER")).isEmpty();
         when(submissions.awaitingResult(execution)).thenReturn(false);
         assertThat(gate.paymentWindowSite(caller, "PAY")).isEmpty();
         when(submissions.awaitingResult(execution)).thenReturn(true);
         assertThat(gate.handPaymentWindow(caller, "PAY", true)).isTrue();
         assertThat(gate.paymentWindowSite(caller, "PAY")).as("넘긴 뒤").isEmpty();
+        assertThat(gate.checkingOrders(caller).orElseThrow().body()).as("넘긴 뒤에는 주문 내역을 본다").doesNotContainKey("payment_window");
     }
 }
