@@ -75,11 +75,17 @@ public class HandoffLogins implements LoginCardSignals {
     private final AppUserRepository users;
     private final TransactionTemplate transactions;
     private final BackgroundTasks tasks;
+    /** 원격 화면의 「다 했어요」 가 도는 자리다. */
+    private final LoginFinishes finishes = new LoginFinishes();
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState view(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = open(user, conversationId, handoffId);
+        if (finishes.running(handoffId)) {
+            // 「다 했어요」 를 처리하는 중이다. 잠금을 겨루지 않고 확인하는 중을 보인다
+            return logins.finishing(user.id(), handoffId);
+        }
         if (relogins.running(handoffId)) {
             // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
             return relogging();
@@ -300,10 +306,24 @@ public class HandoffLogins implements LoginCardSignals {
     }
 
 
-    /** 사람이 원격 화면에서 로그인을 마쳤다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
+    /**
+     * 사람이 원격 화면에서 로그인을 마쳤다. 넘기기마다 한 번만 처리하고, 처리하는 동안 다시 누르면 같은 답을 기다린다. {@link LoginFinishes#WAIT} 안에 끝나지
+     * 않으면 거절하지 않고 확인하는 중({@code WORKING})을 돌려주며, 뒤에 끝을 보면 접힌 카드의 끝처럼 넘기기를 닫아 맡긴 일을 이어 간다. 대화가 주인의 것인지는
+     * 부르는 쪽이 이미 확인했다.
+     */
     public LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId) {
+        return done(user, conversationId, handoffId, LoginFinishes.WAIT);
+    }
+
+
+    LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId, Duration wait) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        return card(user, handoffId, opened, () -> logins.done(user.id(), handoffId));
+        return finishes.join(tasks, handoffId, wait, () -> card(user, handoffId, opened, () -> logins.done(user.id(), handoffId)), state -> {
+            // 값을 다시 넣어 달라는 끝은 사람이 카드에서 저장하거나 그만둬야 닫는다
+            if (state.step() == LoginStep.DONE && !"reenter".equals(state.notice())) {
+                finished(handoffId, user.id());
+            }
+        }).orElseGet(() -> logins.finishing(user.id(), handoffId));
     }
 
 

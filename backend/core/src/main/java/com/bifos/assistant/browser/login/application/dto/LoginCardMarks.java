@@ -20,4 +20,6 @@ public final class LoginCardMarks {
     public static final String CONSENT = "consent";
     public static final String ACCOUNT = "account";
     public static final String REQUEST = "request";
+    /** 원격 화면의 「다 했어요」 를 처리하는 중이다. */
+    public static final String FINISH = "finish";
 }

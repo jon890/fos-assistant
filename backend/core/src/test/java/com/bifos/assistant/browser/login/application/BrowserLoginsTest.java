@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -40,6 +41,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -54,6 +56,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicReference;
@@ -1468,5 +1471,57 @@ class BrowserLoginsTest {
         now = now.plus(BrowserLogins.LIFETIME).plusSeconds(1);
         logins.expire();
         assertThat(logins.view(OWNER, idle, STUCK).tab()).as("마지막 요청부터 10분이 지나 기록이 닫혔다").isEqualTo(STUCK);
+    }
+
+
+    @Test
+    @DisplayName("접힌 카드의 뒤 따라가기가 판단하는 중에 누른 「다 했어요」 는 거절하지 않고 기다렸다가, 따라가기가 끝나면 이어서 판단해 한 번만 저장하고 끝난다")
+    void doneWaitsForTheRunningFollow() throws Exception {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        logins.screen(OWNER, key, STUCK, 41L);
+        onSubmit.get().accept(values("username", USER, "password", SECRET));
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.pressedKind = LoginCardMarks.CREDENTIALS;
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<LoginCardState> done = pool.submit(() -> logins.done(OWNER, key));
+
+            assertThatThrownBy(() -> done.get(300, TimeUnit.MILLISECONDS)).as("따라가는 동안은 거절도 답도 하지 않는다").isInstanceOf(TimeoutException.class);
+            assertThat(savedValues).isEmpty();
+            entry.lock.lock();
+            try {
+                entry.pressedKind = null;
+            } finally {
+                entry.lock.unlock();
+            }
+
+            assertThat(done.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.DONE);
+            assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+            verify(elements).ended(eq(OWNER), any(), any());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+
+    @Test
+    @DisplayName("앞선 판단이 기다리는 상한까지 끝나지 않으면 잠금을 쥐지 않은 채 돌아온다")
+    void settleWaitGivesUpWithoutTheLock() {
+        LoginEntry entry = new LoginEntry(OWNER, now);
+        entry.pressedKind = LoginCardMarks.CREDENTIALS;
+
+        assertThat(entry.lockSettled(Duration.ofMillis(50))).isFalse();
+        assertThat(entry.lock.isLocked()).isFalse();
+
+        entry.finished = true;
+        assertThat(entry.lockSettled(Duration.ofMillis(50))).as("로그인이 끝났으면 접힌 표시를 기다리지 않는다").isTrue();
+        entry.lock.unlock();
     }
 }

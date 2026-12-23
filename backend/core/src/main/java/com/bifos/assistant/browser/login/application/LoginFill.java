@@ -264,7 +264,7 @@ public class LoginFill {
         LoginStep submitted = account ? LoginStep.CREDENTIALS : LoginStep.CODE;
         // 제출 뒤 판정은 값을 넣은 문서의 호스트를 로그인 호스트로 본다. 같은 등록 도메인의 다른 호스트에서 넣었으면 그 호스트에 남은 화면을 끝으로 읽지 않는다
         LoginForm.Progress after = driver.progress(entry.userId, digest.host(), Optional.of(submitted), screen.form().timeOrigin(), picks.fields().keySet());
-        Judged judged = driver.awaitOn(entry.userId, target, tab.tab(), after, screen.form().timeOrigin());
+        Judged judged = driver.awaitOn(entry.userId, target, tab.tab(), after, screen.form().timeOrigin(), () -> answered(target, entry, tab, digest));
         if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == screen.form().timeOrigin()) {
             clearAfterSubmit(target, entry, tab, frameId);
         }
@@ -515,6 +515,15 @@ public class LoginFill {
 
 
     /**
+     * 같은 문서에 칸이 그대로 남았어도 사이트가 제출에 답했는가. 제출 전에 없던 창 글이 떴거나 브라우저 확인 창의 글을 받았으면 참이다. 글의 뜻은 보지 않는다.
+     */
+    private boolean answered(Target target, LoginEntry entry, LoginTab tab, LoginScreenDigest before) {
+        return entry.dialogReceived() || reread(target, entry, tab).map(LoginServiceScreen::digest)
+            .filter(now -> now.textsMissingIn(before).stream().anyMatch(LoginScreenDigest.Text::dialog)).isPresent();
+    }
+
+
+    /**
      * 제출 뒤 같은 문서에 남은 비밀번호 칸을 비운다({@code login.clear}). 결과를 보이며 화면이 바뀌었을 수 있어 지금 화면을 다시 읽어 그 문서 목록으로 보낸다.
      * 실패해도 던지지 않는다.
      */
@@ -523,6 +532,8 @@ public class LoginFill {
             LoginServiceScreen now = read(target, entry, tab);
             service.call(target, BrowserLoginLink.Action.CLEAR, Map.of("tabId", tab.tab(), "purpose", "login", "site", entry.workingSite(), "host",
                 now.digest().host(), "documents", now.documents(), "frameId", frameId));
+            // 비우기를 입력으로 본 사이트가 거절 안내를 지우거나 바꾼다. 판단이 비우기 전 안내를 보게 바뀐 글을 적어 둔다
+            reread(target, entry, tab).ifPresent(cleared -> entry.cleared(now.digest(), cleared.digest()));
         } catch (RuntimeException ex) {
             log.debug("login fill clear failed cause={}", FailureCause.trace(ex));
         }

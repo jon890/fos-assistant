@@ -4350,7 +4350,7 @@ components:
         notice:
           type: string
           nullable: true
-          description: 안내가 없으면 null 이다. `elsewhere` 는 같은 사이트의 다른 로그인 카드가 끝나기를 기다리는 카드다. 칸과 단추 없이 "로그인하는 중이에요" 만 보인다. `unfilled` 는 보낸 값을 사이트 화면에 넣지 못해 카드를 접지 않은 카드다. 칸을 그대로 두고 "값을 넣지 못했어요" 를 보이며 screen 이 primary 다. 다음 제출까지 읽을 때마다 붙는다
+          description: 안내가 없으면 null 이다. `elsewhere` 는 같은 사이트의 다른 로그인 카드가 끝나기를 기다리는 카드다. 칸과 단추 없이 "로그인하는 중이에요" 만 보인다. `unfilled` 는 보낸 값을 사이트 화면에 넣지 못해 카드를 접지 않은 카드다. 칸을 그대로 두고 "값을 넣지 못했어요" 를 보이며 screen 이 primary 다. 다음 제출까지 읽을 때마다 붙는다. `not_accepted` 는 제출했는데 같은 칸으로 돌아왔고 사이트가 까닭을 보이지 않은 카드다. 칸을 두고 "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요" 를 보이며 screen 이 primary 다
         tab:
           type: string
           nullable: true
@@ -4398,12 +4398,12 @@ components:
         working:
           type: string
           nullable: true
-          description: WORKING 일 때 사람이 누른 종류다. 웹이 접힌 줄의 글을 이 값으로 정한다. 그 밖의 단계는 null 이다
-          enum: [credentials, code, answer, provider, consent, account, request, null]
+          description: WORKING 일 때 사람이 누른 종류다. 웹이 접힌 줄의 글을 이 값으로 정한다. finish 는 원격 화면의 "다 했어요" 를 서버가 아직 확인하는 중이고, 끝나면 다시 누르지 않아도 다음 단계가 된다. 그 밖의 단계는 null 이다
+          enum: [credentials, code, answer, provider, consent, account, request, finish, null]
         siteMessage:
           type: string
           nullable: true
-          description: REJECTED 의 사이트 문구, HUMAN 이나 NOT_LOGIN 이면 판단이 쓴 안내나 물음 한 줄, CAPTCHA 면 판단이 화면의 물음을 옮긴 한 줄이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
+          description: REJECTED 의 사이트 문구, 제출한 칸으로 돌아온 CREDENTIALS 나 WRONG 이면 판단이 옮긴 사이트 안내, HUMAN 이나 NOT_LOGIN 이면 판단이 쓴 안내나 물음 한 줄, CAPTCHA 면 판단이 화면의 물음을 옮긴 한 줄이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
         saved:
           type: string
           nullable: true

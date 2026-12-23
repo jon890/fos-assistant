@@ -528,6 +528,7 @@ public class BrowserLogins {
             log.info("login screen taken by person site={}, step={}", entry.site, entry.step);
             // 넣지 못했다는 안내는 그만 보인다
             entry.unfilled = false;
+            entry.forgetCleared();
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.recordHumanActivity(clock.instant());
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다
@@ -610,14 +611,16 @@ public class BrowserLogins {
      * 카드(값 받기, 사람 할 일)를 다시 보이고 받은 값은 저장하지 않는다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이지만 값을
      * 받지 못했고 저장할 수 있으면 {@code reenter} 로 아이디와 비밀번호 칸을 다시 보이게 한다.
      *
-     * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
+     * <p>다른 요청이나 뒤 따라가기가 그 로그인을 판단하는 중이면 거절하지 않고 끝나기를 기다린다. 그사이 로그인이 끝났으면 그 끝을 돌려준다.
+     *
+     * @throws ApiException {@link LoginEntry#SETTLE_WAIT} 을 기다려도 앞선 판단이 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
     public LoginCardState done(Long userId, UUID key) {
         LoginEntry entry = entries.get(key);
         if (entry == null || !Objects.equals(entry.userId, userId) || entry.watch == null) {
             return new LoginCardState("", "", LoginStep.DONE, List.of(), null, null);
         }
-        if (entry.pressedKind != null || !entry.lockSoon()) {
+        if (!entry.lockSettled(LoginEntry.SETTLE_WAIT)) {
             throw busy(entry, "done");
         }
         try {
@@ -652,6 +655,13 @@ public class BrowserLogins {
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /** 「다 했어요」 를 처리하는 동안의 카드다. 잠금 없이 읽고, 진행 기록이 없으면 사이트 이름 없이 돌려준다. */
+    public LoginCardState finishing(Long userId, UUID key) {
+        return entry(userId, key).map(entry -> LoginCards.state(entry, null))
+            .orElseGet(() -> new LoginCardState("", "", LoginStep.UNKNOWN, List.of(), null, null)).asWorking(LoginCardMarks.FINISH);
     }
 
 
@@ -738,6 +748,7 @@ public class BrowserLogins {
             if (!confirmed) {
                 cleanup.close(entry, ALL_FIELDS, driver, steps);
                 if (entry.unsaved) {
+                    judging.ended(entry);
                     // 원격 화면으로 로그인을 마쳤지만 저장할 값이 없어 저장 없이 끝냈다. 끝이니 저장과 상관없이 작업 주소로 돌아간다(flow.md 「로그인 고리」 의 경로 표)
                     cards.reloadStuck(entry.userId, entry.site, entry.tab, true);
                 }
@@ -831,6 +842,7 @@ public class BrowserLogins {
     /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. {@code reloadStuck} 이면 멈춘 탭을 기억한 작업 주소로 돌린다. */
     private void finish(LoginEntry entry, boolean reloadStuck) {
         entry.finished = true;
+        judging.ended(entry);
         // 원격 화면에서 사람이 유지 선택을 켠 채 제출했으면 켠 사이트다. 꺼서 냈거나 켜 둔 선택이 없었으면 세지 않는다
         if (Boolean.TRUE.equals(entry.keptByScreen)) {
             entry.keptSites.add(entry.workingSite());
