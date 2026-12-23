@@ -54,6 +54,35 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 ### 버전을 올릴 때 달라지는 계약
 
+#### v1.0.8의 연동 기준
+
+기준을 v1.0.8(commit `a6a705983d77be85fa50121eb5f7768f4f6c321d`)로 올렸다. 미리 배포한 v1.1.0 은 대상이 아니다.
+
+| 대상 | 달라진 것과 적용 |
+| --- | --- |
+| 소스 위치 | v0.23.6 이 남긴 옛 모듈 파일이 없어졌다. 옛 이름의 import 는 `hermes_agent/compat` 이 프로세스 안에서 새 모듈로 연결한다(v0.27.0 까지). 파일 도구는 `tools/builtin/files/`, MCP 는 `tools/mcp/` 의 여러 파일, 계정 한도는 `agent/credential_pool/` 이다. 계약 선언은 새 위치를 가리킨다 |
+| 승인 판정 | 셸 판정이 `_command_guards` 로 합쳐지고, 설정으로 바꿀 수 없는 차단은 `_floor_verdict` 가 먼저 본다. `approvals.mode: off` 의 결과는 같다. [실행 공간 승인 판정](sandbox.md#execute_code-의-승인-판정) |
+| `browser_exec` | 코드를 호스트에서 돌리는 도구라 같은 승인 판정을 거친다. `browser` toolset 은 열지 않아 영향이 없다 |
+| 원격 저장소 쓰기 | 사람이 시키지 않은 실행의 `main` push 와 PR 머지를, 그 문맥의 승인 모드가 `deny` 면 거절한다. `approvals.mode: off` 는 이 검사에 이르지 않아 지금 실행 공간의 판정은 같다(2026-12-24 판정 함수 실측) |
+| 로그인 잠금 | `auth.json` 이 링크면 가리키는 파일 옆의 `auth.lock` 을 잠근다. 링크 자리의 `auth.lock` 도 같은 파일을 가리키는 링크면 두 버전이 같은 파일을 잠근다. `auth.json` 만 링크한 배치는 두 버전을 함께 띄우지 않는다 |
+| 설정과 DB | 설정 버전이 56에서 60으로, session DB schema 가 34에서 35로 오른다. Hermes 는 내려가기를 지원하지 않으므로 올리기 전에 백업한다 |
+| PyYAML | 6.0.4 다. `mcp` 2.3.0 고정은 같다. 새 코드가 6.0.3 이미지에서 돌면 plugin 의존성 경고만 남는다 |
+
+공유 SSE 표본은 사건 이름과 칸을 v1.0.8 소스와 대조했고 내용은 그대로 쓴다.
+
+##### v1.0.8 의 기본값 변화
+
+아래 값은 지금 동작을 지키려고 적는다. 새 profile 은 profile 틀이 갖는다.
+
+| 바뀐 기본값 | 지키는 값 | 이미 만든 profile |
+| --- | --- | --- |
+| 하위 에이전트의 250단계 제한이 없어졌다 | `delegation.max_iterations: 250` | 관리용 설정에 적는다 |
+| plugin 자동 업데이트가 켜졌다 | `plugins.auto_apply: false` | 관리용 설정에 적는다 |
+| 기본 plugin 을 스스로 설치한다 | 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` | 같은 값이 막는다. 설정은 고치지 않는다 |
+
+- 관리용 설정(`HERMES_MANAGED_DIR` 의 `config.yaml`)은 profile 값보다 우선하고, 한 번 적으면 모든 profile 에 적용된다. v0.23.5, v0.23.6, v1.0.8 이 모두 읽는다(2026-12-24 실측).
+- profile 의 `config.yaml` 에 직접 적은 250 은, `_config_version` 이 57 미만으로 적힌 설정을 이관할 때 지워진다. 틀과 dashboard plugin 의 저장은 이 표기를 붙이지 않아 남는다.
+
 #### v0.23.6의 연동 기준
 
 기준을 v0.23.6(commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`)으로 올렸다.
