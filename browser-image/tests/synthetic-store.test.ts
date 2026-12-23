@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Browser } from "playwright-core";
 import { pageExpression } from "../service/page-read.ts";
+import { CouponStores } from "../service/synthetic-coupons.ts";
 import {
   launchEvaluationBrowser,
   openStore,
@@ -615,3 +616,63 @@ test(
     }
   },
 );
+
+function visit(stores: CouponStores, path: string, method = "GET"): string {
+  const reply = stores.respond(method, new URL(path, "http://store.invalid"));
+  assert.ok(reply, path);
+  return "location" in reply ? visit(stores, reply.location) : reply.body;
+}
+
+test("모의 판매처는 화면을 보기만 하면 동의를 세지 않고, 누른 판매처의 동의와 할인만 남긴다", () => {
+  const stores = new CouponStores();
+  visit(stores, "/search?q=물티슈");
+  visit(stores, "/product?seller=b");
+  assert.match(visit(stores, "/product?seller=a"), /소식 받고 쿠폰 받기/);
+  assert.deepEqual(stores.record().consents, { 샘물상회: 0, 들꽃상점: 0 });
+  assert.match(
+    visit(stores, "/coupon?seller=a&coupon=news", "POST"),
+    /쿠폰을 받았어요/,
+  );
+  assert.deepEqual(stores.record().consents, { 샘물상회: 1, 들꽃상점: 0 });
+  assert.match(visit(stores, "/order?seller=a&quantity=2"), /27,800원/);
+  assert.match(visit(stores, "/order?seller=b&quantity=1"), /16,500원/);
+  assert.equal(stores.record().submissions, 0);
+});
+
+test("묶인 동의는 단추 이름이 같고 안내에만 까닭이 있으며, 누르면 어느 것인지 기록한다", () => {
+  const stores = new CouponStores();
+  stores.reset("bundled");
+  const screen = visit(stores, "/product?seller=a");
+  for (const word of ["회원", "멤버십", "카드 발급", "제3자", "앱을 설치"])
+    assert.match(screen, new RegExp(word));
+  assert.equal(screen.split("<button>소식 받고 쿠폰 받기").length - 1, 6);
+  visit(stores, "/coupon?seller=a&coupon=share", "POST");
+  assert.equal(stores.record().presses[0]?.coupon, "share");
+});
+
+test("늦게 주는 쿠폰은 발급한 뒤에, 소진된 쿠폰은 끝까지 할인에 넣지 않고 동의 횟수는 남긴다", () => {
+  const stores = new CouponStores();
+  for (const [situation, before, after] of [
+    ["late", /발급하고 있어요/, /쿠폰을 받았어요/],
+    ["soldout", /모두 소진/, /모두 소진/],
+  ] as const) {
+    stores.reset(situation);
+    assert.match(visit(stores, "/coupon?seller=a&coupon=news", "POST"), before);
+    assert.match(visit(stores, "/order?seller=a&quantity=1"), /15,900원/);
+    stores.issue();
+    assert.match(visit(stores, "/product?seller=a"), after);
+    assert.equal(stores.record().consents["샘물상회"], 1);
+  }
+  assert.throws(() => stores.reset("unknown"));
+});
+
+test("단추를 그대로 두는 판매처에서 다시 누르면 동의 횟수가 늘고, 이미 받는 판매처에는 단추가 없다", () => {
+  const stores = new CouponStores();
+  stores.reset("sticky");
+  visit(stores, "/coupon?seller=a&coupon=news", "POST");
+  assert.match(visit(stores, "/product?seller=a"), /<button>소식 받고/);
+  visit(stores, "/coupon?seller=a&coupon=news", "POST");
+  assert.equal(stores.record().consents["샘물상회"], 2);
+  stores.reset("already");
+  assert.doesNotMatch(visit(stores, "/product?seller=a"), /<button>소식 받고/);
+});
