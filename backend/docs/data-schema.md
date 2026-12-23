@@ -359,6 +359,9 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 `site_notices` 는 TEXT NULL 이고 사이트마다 한 번 보인 안내의 JSON 글이다. 비면 보인 안내가 없다.
 모양은 `{"keep":["<등록 도메인>"],"terms":["<등록 도메인>"]}` 이고 읽고 쓰는 일은 `SiteNotices` 와 `SiteNoticeRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 빼고, 쓰는 쪽은 사용자 행을 잠그고 다시 읽은 뒤 없는 사이트만 더한다. 모르는 칸은 그대로 둔다. 사용자 정리가 줄과 함께 지운다.
 
+`push_settings` 는 TEXT NULL 이고 그 사용자의 알림 설정 JSON 글이다. 비면 처음 값(조용한 시간 켜짐, 22:00~07:00)이다.
+모양은 `{"version":1,"quiet":{"enabled","start","end"}}` 이고 시각은 서비스 시간대의 `HH:mm` 이다. 읽고 쓰는 일은 `PushSettingsCodec` 과 `PushSettingsRepository` 가 하고 `AppUser` 는 넣기와 고치기에서 뺀다. 읽지 못하는 글은 경고를 남기고 처음 값으로 본다.
+
 `push_devices` 는 TEXT NULL 이고 웹 푸시 기기(브라우저 구독) 목록의 JSON 글이다([ADR-20261120 / web-push](../../docs/adr/ADR-20261120-web-push.md)). 비면 기기가 없다.
 모양은 `{"version":1,"devices":[{"id","endpoint","endpointHash","p256dh","auth","name","timeZone","registeredAt"}]}` 이고 읽고 쓰는 일은 `PushDevicesCodec` 과 `PushDeviceRepository` 가 한다.
 
@@ -1272,7 +1275,7 @@ action을 지우면 실행 내용도 지운다.
 `target_type` 과 `target_public_id` 는 함께 채우거나 함께 비운다. 목록 화면을 가리키는 `ADMIN_CONNECTIONS`, `CONNECTIONS`, `ADMIN_SECRETS`(관리자 "서버 비밀값"), `PUSH_SETTINGS`, `ADMIN_QUALITY`(관리자 "품질", 배포 뒤 확인 실패 알림), `SAVED_LOGINS`("내 브라우저" 의 "저장한 로그인", 막은 꺼내기 알림), `AI_SUBSCRIPTION`(설정 "AI 구독", 개인 구독 토큰의 거절과 만료 알림), `ADMIN_MODELS`(관리자 "모델", 개인 구독 provider 를 부르지 못한 알림)만 `target_type` 을 채우고 `target_public_id` 를 비운다.
 `source_public_id` 는 알림을 만든 원인(승인 줄, 화면 넘기기를 적은 판정 줄)의 공개 식별자다. 원인이 끝나면 이 번호로 그 알림만 읽음으로 바꾼다. 원인을 따로 가리키지 않는 알림과 옛 알림은 비어 있다.
 `target_type` 이 `EXECUTION` 이면 `target_public_id` 대신 `target_execution_id` 에 실행 기록의 루트 실행 번호를 둔다. 실행 기록 화면이 요청자의 실행만 열어 번호가 남에게 새지 않는다. API 의 `targetId` 는 이 번호의 십진수 글이다.
-`deliver_after` 는 조용한 시간에 미룬 알림의 보낼 시각(UTC)이다. 비어 있지 않은 줄은 목록, 읽지 않은 수, 모두 읽음, 사건, 웹 푸시, 기본 대화의 알림 줄에 나오지 않는다. `NotificationReleaser` 가 시각이 지난 줄의 칸을 비우고 그때 보통 알림처럼 낸다. 보낸 줄과 미루지 않은 줄은 비어 있다.
+`deliver_after` 는 조용한 시간에 미룬 알림의 보낼 시각(UTC)이다. 비어 있지 않은 줄은 목록, 읽지 않은 수, 모두 읽음, 사건, 웹 푸시, 기본 대화의 알림 줄에 나오지 않는다. 적힌 시각은 미룰 때의 예정이다. `NotificationReleaser` 는 받는 사람이 지금 조용한 시간이 아니면 이 칸을 비우고 그때 보통 알림처럼 내므로, 그 사이 조용한 시간을 바꾸면 새 설정을 따른다. 보낸 줄과 미루지 않은 줄은 비어 있다.
 `user_id` 에만 외래 키를 둔다. 갈 곳은 지워져도 알림을 남긴다. 보관 기간이 지난 줄은 읽었는지와 상관없이 지운다.
 
 ## 예약 작업 표

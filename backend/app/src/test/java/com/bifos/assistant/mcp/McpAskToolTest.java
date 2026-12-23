@@ -2,8 +2,12 @@ package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.notification.application.QuietHoursService;
+import com.bifos.assistant.notification.application.dto.NotificationCreated;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -26,6 +30,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -59,6 +64,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -72,6 +81,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 저장된다.
  */
 @BackendIntegrationTest
+@RecordApplicationEvents
 class McpAskToolTest {
     private static final String SHARED = "ask-shared";
     private static final String TARGET_CODE = "ask-target";
@@ -79,6 +89,9 @@ class McpAskToolTest {
 
     @LocalServerPort
     int port;
+
+    @Autowired
+    QuietHoursService quietHours;
 
     @Autowired
     AgentTokenService tokens;
@@ -124,6 +137,9 @@ class McpAskToolTest {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -462,6 +478,70 @@ class McpAskToolTest {
             checks.deleteById(deletedCheck.id());
             clock.set(before);
         }
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 맡긴 일의 질문을 미룬 뒤 조용한 시간을 끄면 7시를 기다리지 않고 바로 한 번 알리고, 7시에 다시 알리지 않는다")
+    void turningOffQuietHoursAsksAtOnce() throws Exception {
+        Instant seven = Instant.parse("2026-12-06T22:00:00Z");
+        Instant six = seven.minusSeconds(3600);
+        clock.set(six);
+        Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
+        Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "브리핑", agentId, six));
+        AgentExecution root = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, McpCallSigner.newRoot());
+        ProactiveCheck check = briefingCheck(agentId, root, six);
+        AgentExecution child = backgroundChild(conversation, root);
+        try {
+            assertThat(text(call("ask_user", cardArguments(), targetToken, child.hermesSessionId(), child.hermesSessionId())))
+                .contains("질문을 올렸다");
+            check.succeed(CheckOutcome.FINDINGS, null, 0, 1, six);
+            checks.save(check);
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
+            scheduler.sweepOnce();
+            assertThat(questionNotices()).as("조용한 시간").isZero();
+
+            quietHours.change(new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), false, "22:00", "07:00");
+            awaitTrue(() -> questionNotices() == 1, "끄자마자 질문을 알린다");
+
+            clock.set(seven);
+            scheduler.sweepOnce();
+            assertThat(questionNotices()).as("7시에 다시 알리지 않는다").isEqualTo(1);
+        } finally {
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
+            checks.deleteById(check.id());
+        }
+    }
+
+
+    @Test
+    @DisplayName("조용한 시간이 시작되기 직전에 올라온 질문은, 브리핑이 맡긴 일이면 시작 뒤에도 기기로 보내고 사람이 맡긴 일이면 보내기 직전에 다시 본다")
+    void onlyBriefingQuestionSurvivesQuietHoursStart(ApplicationEvents events) {
+        Instant justBefore = Instant.parse("2026-12-06T12:59:59Z");
+        clock.set(justBefore);
+        Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
+        Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "브리핑", agentId, justBefore));
+        AgentExecution root = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, McpCallSigner.newRoot());
+        ProactiveCheck check = briefingCheck(agentId, root, justBefore);
+        AgentExecution briefing = backgroundChild(conversation, root);
+        AgentExecution ordinary = backgroundChild(conversation, null);
+        try {
+            open(briefing, "브리핑 질문");
+            open(ordinary, "사람 질문");
+
+            assertThat(events.stream(NotificationCreated.class).filter(event -> event.userId().equals(user.id())))
+                .extracting(NotificationCreated::body, NotificationCreated::quietChecked)
+                .containsExactly(tuple("브리핑 질문", true), tuple("사람 질문", false));
+        } finally {
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id IN (?, ?)", briefing.id(), ordinary.id());
+            checks.deleteById(check.id());
+        }
+    }
+
+
+    private void open(AgentExecution execution, String header) {
+        AskContent content = AskContent.of(List.of(new AskContent.Question(header, "어느 카드인가요?", "카드가 둘이에요", false, List.of(), null)));
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> assertThat(asks.open(execution.id(), content)).isTrue());
     }
 
 
