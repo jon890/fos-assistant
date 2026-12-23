@@ -59,7 +59,7 @@ const READY = { ready: true, hermesProfile: "evaluation", missing: [] };
 
 const SHARED_CHECK_MODEL = { category: null, tier: null, unreadable: false };
 
-/** 켠 범주 하나(빈 단계 하나 포함)와 끈 범주 하나다. 고를 수 있는 것은 켠 범주의 모델이 있는 단계뿐이다. */
+/** 켠 범주(빈 단계 하나 포함), 끈 범주, 선언에서 빠진 범주다. 고를 수 있는 것은 켜고 선언된 범주의 모델이 있는 단계뿐이다. */
 const GROUP_MODEL_TIERS = {
   tiers: [],
   groupDefaultTier: null,
@@ -75,6 +75,12 @@ const GROUP_MODEL_TIERS = {
     personalCategory("other", "꺼 둔 구독", false, [
       ["HIGH", "other-example", null],
     ]),
+    {
+      ...personalCategory("gone", "선언에서 빠진 구독", true, [
+        ["HIGH", "gone-example", null],
+      ]),
+      declared: false,
+    },
   ],
 };
 
@@ -1050,7 +1056,7 @@ test("저장된 확인 모델이 깨졌거나 고를 수 없게 됐으면 알리
   saved = { category: "other", tier: "HIGH", unreadable: false };
   await page.reload();
   await expect(box.getByRole("alert")).toContainText(
-    "범주가 꺼졌거나 단계가 비었어요",
+    "쓸 수 없는 범주이거나 단계가 비었어요",
   );
 });
 

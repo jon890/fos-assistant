@@ -35,10 +35,10 @@ const SHARED = "";
 /** 저장된 값이 깨졌거나 지금 고를 수 없는 값일 때 고른 채 보이는 선택 값이다. */
 const UNKNOWN = "unknown";
 
-/** 그룹이 켠 개인 구독 범주에서 모델이 있는 단계만 고를 수 있다. 서버도 같은 조건으로 거절한다. */
+/** 그룹이 켠 개인 구독 범주에서 모델이 있는 단계만 고를 수 있다. 선언에서 빠진 범주는 저장돼도 확인이 늘 실패해 뺀다. */
 function optionsOf(categories: readonly PersonalCategory[]): Option[] {
   return categories
-    .filter((category) => category.enabled)
+    .filter((category) => category.enabled && category.declared)
     .flatMap((category) =>
       category.tiers.flatMap((tier) => {
         const line = tierModelLine(tier);
@@ -196,7 +196,8 @@ export function QualityCheckModel() {
       ) : null}
       {unavailable ? (
         <Notice variant="error" role="alert">
-          지금 고른 값은 범주가 꺼졌거나 단계가 비었어요. 다시 골라 주세요.
+          지금 고른 값은 쓸 수 없는 범주이거나 단계가 비었어요. 다시 골라
+          주세요.
         </Notice>
       ) : null}
       {error ? (
