@@ -109,7 +109,7 @@ public final class ConnectionDtos {
             value.agentCode(), value.agentName(), switch (value.status()) {
                 case PENDING -> BoundAgentStatus.PENDING;
                 case READY -> BoundAgentStatus.READY;
-            }, value.restartRequired(), value.applyFailed(),
+            }, value.restartRequired(), value.applyFailed(), value.removed(),
             value.skippedSkills().stream()
                 .map(skipped -> new SkippedSkillResponse(skipped.name(), skipped.reasons()))
                 .toList());
@@ -261,6 +261,7 @@ public final class ConnectionDtos {
             },
             value.restartRequired(),
             value.applyFailed(),
+            value.removed(),
             value.toolCount(),
             value.skills(),
             value.skippedSkills().stream()
