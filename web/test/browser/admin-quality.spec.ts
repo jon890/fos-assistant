@@ -366,6 +366,36 @@ test("Control Plane 연결이 끊겨 실패한 확인은 「실패」 대신 「
   );
 });
 
+test("건너뛴 기능이 있어도 나머지가 통과한 확인은 「통과」 로 보이고 그 기능은 실패 색이 아닌 「건너뜀」 이다 @both", async ({
+  page,
+}) => {
+  await fakeQuality(page, () => READY, [
+    {
+      ...FAILED_CHECK,
+      status: "PASSED",
+      results: [
+        FAILED_CHECK.results[1],
+        {
+          feature: "IMAGE",
+          status: "SKIPPED",
+          reasonCode: "IMAGE_USES_OTHER_PROVIDER",
+          elapsedMs: 0,
+          conversationPublicId: null,
+          executionIds: [],
+        },
+      ],
+    },
+  ]);
+  await page.goto("/admin/quality");
+
+  const check = page.getByTestId("quality-check");
+  await expect(check.getByText("실패", { exact: true })).toHaveCount(0);
+  await check.locator("summary").click();
+  const image = check.getByTestId("quality-feature").nth(1);
+  await expect(image).toContainText("그림 만들기 · 건너뜀");
+  await expect(image.getByText("건너뜀")).toHaveClass(/text-muted-foreground/);
+});
+
 test("규칙 미달과 환경 오류가 섞인 확인은 「실패(일부 환경 오류)」 로 보여 진짜 실패를 가리지 않는다", async ({
   page,
 }) => {

@@ -1,5 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, rmSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 import {
   actions,
@@ -17,6 +24,7 @@ import {
   type FastTest,
   fastPlan,
 } from "./check-local-select.ts";
+import { gradleInvocation, JavaNotFoundError } from "../lib/gradle-java.ts";
 
 /** 단계 실패. message 는 실패한 단계 이름이다. main 이 마지막 줄 `실패: <단계>` 로 보인다. */
 export class StepFailed extends Error {}
@@ -165,6 +173,24 @@ export function checks(
     (command: string, args: string[], cwd?: string): Action =>
     (out) =>
       run(command, args, cwd ? { cwd } : {}, out);
+  // Gradle 은 저장소의 Java 로 부른다. 찾지 못하면 Gradle 을 부르지 않고 안내를 단계 로그에 남긴다.
+  const gradle =
+    (args: string[]): Action =>
+    (out) => {
+      try {
+        const call = gradleInvocation(ROOT, args);
+        return run(
+          call.command,
+          call.args,
+          { cwd: join(ROOT, "backend"), env: call.env },
+          out,
+        );
+      } catch (error) {
+        if (!(error instanceof JavaNotFoundError)) throw error;
+        writeSync(out, `${error.message}\n`);
+        return 1;
+      }
+    };
   const {
     web,
     warnUntrackedDocs,
@@ -176,16 +202,12 @@ export function checks(
     checkContractFragments,
   } = actions(ROOT);
   const fastTests: Record<FastTest, Action> = {
-    "purge-classification": cmd(
-      "./gradlew",
-      ["test", "--tests", "*PurgeClassificationTest"],
-      join(ROOT, "backend"),
-    ),
-    "eval-bundles": cmd(
-      "./gradlew",
-      [":core:test", "--tests", "*EvalBundlesTest"],
-      join(ROOT, "backend"),
-    ),
+    "purge-classification": gradle([
+      "test",
+      "--tests",
+      "*PurgeClassificationTest",
+    ]),
+    "eval-bundles": gradle([":core:test", "--tests", "*EvalBundlesTest"]),
     "profile-install": checkHermes(
       [HERMES_YAML_REQUIREMENT],
       "-p",
@@ -262,7 +284,7 @@ export function checks(
     cmd(process.execPath, [join(ROOT, path), ...args], ROOT);
   const publicSafe = script("scripts/checks/check-public-safe.ts");
   const quality = script("scripts/checks/quality.ts", "check");
-  const archTest = cmd("./gradlew", ["archTest"], join(ROOT, "backend"));
+  const archTest = gradle(["archTest"]);
 
   const contractFragments = "contract-fragments";
   const migrationVersions = (...args: string[]): Action =>
@@ -348,7 +370,7 @@ export function checks(
         join(ROOT, "connectors/tossinvest"),
       ]),
     );
-    step("backend", cmd("./gradlew", ["test"], join(ROOT, "backend")));
+    step("backend", gradle(["test"]));
     step("mysql-migration", script("scripts/checks/check-mysql-migration.ts"));
     step("web-typecheck", checkWebTypes);
     step("web-test", webTest);
