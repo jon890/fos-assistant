@@ -164,12 +164,13 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
-    @DisplayName("맡은 에이전트가 돌려준 비교표를 옮길 때 칸을 빼지 말라는 규칙을 넣는다")
+    @DisplayName("맡은 에이전트가 돌려준 비교표를 옮길 때 칸과 출처를 빼지 말라는 규칙을 넣는다")
     void keepsColumnsOfDelegatedTables() {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
-        assertThat(instructions.section(DAD, 10L)).contains("비교표를 답에 옮길 때는 칸을 빼지 않는다");
+        assertThat(instructions.section(DAD, 10L))
+            .contains("비교표를 답에 옮길 때는 칸과 칸 머리에 적힌 날짜, 출처를 빼지 않는다", "판단이라고 표시한 칸도 남긴다");
     }
 
 
