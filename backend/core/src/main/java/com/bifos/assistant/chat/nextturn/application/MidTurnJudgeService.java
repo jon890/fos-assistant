@@ -289,7 +289,8 @@ public class MidTurnJudgeService {
                 }
                 // 대기 글 보기가 판단 중에서 나중에로 바뀐 것을 구독 중인 창이 다시 읽게 알린다
                 hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
-                return new Marked("LATER", true);
+                // 누른 단추의 중지가 실패했을 수 있다. 글은 보내지 않는 채로 두고 중지는 다시 요청한다
+                return verdict.action() == Action.STOP_ANSWER ? new Marked(null, false) : new Marked("LATER", true);
             }
             case STOP_ANSWER -> {
                 Long root = item.judgedExecutionId();
@@ -328,7 +329,7 @@ public class MidTurnJudgeService {
             log.warn("답 중 글의 중지 요청이 실패했다 conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
         }
         boolean steering = pendingMessages.change(conversation.id(), queue -> queue.find(item.id())
-            .filter(found -> found.judgment() == PendingJudgment.STOPPING || found.judgment() == PendingJudgment.STOPPING_THEN_SEND)
+            .filter(found -> waitsForStop(found, item.judgedExecutionId()))
             .map(found -> queue.withJudgment(item.id(), null, null, null).withSteering(item.id(), true))
             .orElse(queue)).find(item.id()).map(PendingMessage::steering).orElse(false);
         if (steering) {
@@ -336,6 +337,16 @@ public class MidTurnJudgeService {
             return STOP_FAILED_STEER;
         }
         return "STOP_ANSWER";
+    }
+
+
+    /** 멈추기를 기다리는 글이다. 중지 단추가 먼저 눌려 자동으로 보내지 않게 둔 후속 요청도 그렇다. 그 사이 끼우기 시작한 글은 아니다. */
+    private static boolean waitsForStop(PendingMessage found, Long root) {
+        PendingJudgment judgment = found.judgment();
+        if (judgment == PendingJudgment.STOPPING || judgment == PendingJudgment.STOPPING_THEN_SEND) {
+            return true;
+        }
+        return !found.steering() && root.equals(found.judgedExecutionId()) && (judgment == null || judgment == PendingJudgment.LATER);
     }
 
 

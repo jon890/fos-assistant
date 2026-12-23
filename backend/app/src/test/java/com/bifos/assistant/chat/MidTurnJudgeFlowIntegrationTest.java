@@ -59,6 +59,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
@@ -377,7 +378,7 @@ class MidTurnJudgeFlowIntegrationTest {
         awaitUntil("중지 요청", () -> !turns.markOf(conversation.id()).running() || turns.isCancelled(root));
         if (judgedBeforeClose) {
             release.countDown();
-            awaitJudged();
+            awaitUntil("판단 결과의 표시", () -> onlyPending().judgment() != PendingJudgment.JUDGING);
             assertThat(turns.markOf(conversation.id()).running()).as("아직 닫히지 않은 차례").isTrue();
             closing.countDown();
         } else {
@@ -396,6 +397,53 @@ class MidTurnJudgeFlowIntegrationTest {
         assertThat(stub().received()).hasSize(1);
         assertThat(stub().received().getFirst().input()).contains("앞서 사용자가 보낸 글\n질문").endsWith("그만하고 대신 부산으로");
         assertThat(lastQuestion().content()).isEqualTo("그만하고 대신 부산으로");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("중지 단추의 중지가 실패하면 그만하고 다른 요청 판단이 중지를 다시 요청하고, 그것도 실패하면 그 글을 도는 답에 넣는다")
+    void followUpRetriesStopAfterButtonFails(boolean retrySucceeds) throws InterruptedException {
+        CountDownLatch judging = new CountDownLatch(1);
+        CountDownLatch buttonStopping = new CountDownLatch(1);
+        CountDownLatch marked = new CountDownLatch(1);
+        AtomicInteger stops = new AtomicInteger();
+        stub().willReturn(result(retrySucceeds ? "cancelled" : "run-1", "답"));
+        stub().willJudge(STOP_THEN);
+        stub().beforeJudgeAwait(() -> await(judging));
+        stub().onStop(runId -> {
+            boolean button = stops.incrementAndGet() == 1;
+            if (button) {
+                buttonStopping.countDown();
+                await(marked);
+            }
+            if (button || !retrySucceeds) {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+        });
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "그만하고 대신 부산으로", true);
+        awaitUntil("판단 실행 제출", () -> !stub().judged().isEmpty());
+        Long root = turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
+        Thread button = Thread.ofVirtual().start(() -> assertThatThrownBy(() -> chat.stop(dad, root)).isInstanceOf(ApiException.class));
+        await(buttonStopping);
+        judging.countDown();
+        awaitUntil("판단 결과의 표시", () -> onlyPending().judgment() != PendingJudgment.JUDGING);
+        marked.countDown();
+        awaitJudged();
+        assertThat(button.join(WAIT_LIMIT)).as("중지 단추의 응답").isTrue();
+
+        assertThat(stops).as("단추와 판단이 보낸 중지").hasValue(2);
+        assertThat(stub().received()).as("새로 연 실행이 없다").hasSize(1);
+        if (retrySucceeds) {
+            finish();
+            awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+            assertHeldWithoutSending("그만하고 대신 부산으로");
+            assertThat(stub().steered()).isEmpty();
+        } else {
+            assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("그만하고 대신 부산으로");
+            finish();
+        }
     }
 
 
