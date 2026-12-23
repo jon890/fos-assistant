@@ -32,15 +32,18 @@ export type ModelTier = components["schemas"]["Tier"];
 
 /**
  * 단계를 고르는 곳에 보이는 `<모델> · <강도>` 다. 강도가 비면 모델만이고, 모델이 비면 null 이다.
+ * 서버가 보일 이름을 함께 보내면 그 이름을 쓰고, 없으면 모델 id 를 그대로 보인다.
  * 강도는 저장된 값을 그대로 보인다(ADR-20261119 / tier-model-names).
  */
 export function tierModelLine(
-  tier: Pick<ModelTier, "model" | "reasoningEffort">,
+  tier: Pick<ModelTier, "model" | "reasoningEffort"> &
+    Partial<Pick<ModelTier, "modelLabel">>,
 ): string | null {
   if (tier.model === null) return null;
+  const name = tier.modelLabel ?? tier.model;
   return tier.reasoningEffort === null
-    ? tier.model
-    : `${tier.model} · ${tier.reasoningEffort}`;
+    ? name
+    : `${name} · ${tier.reasoningEffort}`;
 }
 
 /**
@@ -53,7 +56,10 @@ export type ModelCategory = components["schemas"]["Category"];
 /** 고를 수 있는 단계와 범주다. 범주는 공용 범주가 맨 앞이고, `selectedCategory` 가 null 이면 공용 범주에서 돈다 */
 export type ModelTiers = components["schemas"]["ModelTierOptions"];
 
-type RequestResult<T> = { ok: true; data: T } | { ok: false; message: string };
+type RequestResult<T> =
+  | { ok: true; data: T }
+  /** `status` 는 서버가 답한 HTTP 상태다. 답을 받지 못했으면 없다 */
+  | { ok: false; message: string; status?: number };
 
 async function request<T>(
   path: string,
@@ -62,7 +68,11 @@ async function request<T>(
   try {
     const response = await fetch(path, { cache: "no-store", ...init });
     if (!response.ok)
-      return { ok: false, message: await describeFailure(response) };
+      return {
+        ok: false,
+        message: await describeFailure(response),
+        status: response.status,
+      };
     if (response.status === 204) return { ok: true, data: null };
     return { ok: true, data: (await response.json()) as T };
   } catch {
@@ -97,10 +107,17 @@ export async function getModelTiers(
 export type PersonalCategory = components["schemas"]["PersonalCategoryView"];
 export type GroupModelTiers = components["schemas"]["GroupModelTiers"];
 
-/** 저장 본문의 공용 이름과 개인 구독 범주다. 빈 이름은 이름을 지운다 */
+/** 저장 본문의 공용 이름과 개인 구독 범주다. 빈 이름은 이름을 지우고, 보내지 않은 칸은 저장된 값을 그대로 둔다 */
 export type GroupCategoryChanges = {
-  sharedName: string;
-  personal: Record<string, { enabled: boolean; tiers: readonly ModelTier[] }>;
+  sharedName?: string;
+  personal: Record<
+    string,
+    {
+      enabled: boolean;
+      tiers: readonly ModelTier[];
+      addedModels?: readonly string[];
+    }
+  >;
 };
 
 /** 관리자가 고칠 그룹의 단계 정의다. 에이전트 없이 읽고, provider 를 비운 단계는 비운 채 온다. */
