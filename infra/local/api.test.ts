@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { LocalApiError, call } from "./api.ts";
 
-/** `delayMs` 뒤에 200 으로 답하는 시험용 서버를 띄우고 주소를 돌려준다. */
+/** `delayMs` 뒤에 200 으로 답하는 임시 서버를 띄우고 주소를 돌려준다. */
 async function slowServer(t: TestContext, delayMs: number): Promise<string> {
   const server: Server = createServer(async (_request, response) => {
     await sleep(delayMs, undefined, { ref: false });

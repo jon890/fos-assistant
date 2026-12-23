@@ -56,7 +56,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 export type CallOptions = {
   /** 응답을 기다리는 상한이다. 주지 않으면 30초다. */
   timeoutMs?: number;
-  /** 요청을 보낼 Control Plane 주소다. 테스트가 시험용 서버를 넣는다. */
+  /** 요청을 보낼 Control Plane 주소다. 테스트가 임시 서버를 넣는다. */
   baseUrl?: string;
 };
 
