@@ -1117,7 +1117,12 @@ const readPage = (
   ]
     .filter(([, found]) => found)
     .map(([name]) => name);
-  const paymentContext = contextRules.length > 0;
+  // 결제 링크를 메뉴로 볼지는 숨은 고르기 칸까지 센다. 아래에서 잠금을 좁힐 때만 그려진 칸을 본다
+  const paymentContext =
+    contextRules.length > 0 ||
+    paymentControls.some(
+      (el) => !el.closest("nav,[role=navigation],[role=search]"),
+    );
   const historyHeading = headings.some((name) =>
     /^(?:주문|결제|구매|이용|거래|예매|예약)+(?:내역|목록)/.test(
       name.replace(/\s/g, ""),
@@ -1148,34 +1153,129 @@ const readPage = (
   const transferSubmit = submits.some((el) =>
     confirmsTransfer(labelOf(el, kindOf(el)).replace(/\s/g, ""), transferArea),
   );
-  // 단추 자체가 지금 낼 결제라고 알리는 모양이다. 낼 금액이 이름에 있거나, 양식을 제출하거나, 확인 창 안에 있다
-  const submitRules = [
-    ["amount", (el) => /[1-9]/.test(labelOf(el, kindOf(el)))],
-    [
-      "form",
-      (el) => !!el.form && (el.type === "submit" || el.type === "image"),
-    ],
-    [
-      "dialog",
-      (el) =>
-        !!el.closest(
-          "dialog,[role=dialog],[role=alertdialog],[aria-modal=true]",
+  const LAYERS =
+    "dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]";
+  // 글에 보이는 금액마다 0 이 아닌지다. 자리마다 나눠 그린 숫자는 이어서 보고, 단위가 없어도 천 단위 쉼표가 있으면 금액으로 본다
+  const amountsIn = (text) =>
+    Array.from(
+      (text || "")
+        .normalize("NFKC")
+        .matchAll(
+          /(?<![\d,.\s])[\d,.\s]*\d[\d,.\s]*(?=[백천만]*\s*(?:원|KRW|USD|달러))|(?:[₩$€£¥]|KRW|USD)\s*\d[\d,.]*|\d{1,3}(?:,\d{3})+/gi,
         ),
-    ],
-  ]
-    .filter(([, matches]) => submits.some(matches))
-    .map(([name]) => name);
-  // 예매처럼 앞 단계에서 결제 단추를 미리 보여 주는 화면이 있다. 다른 결제 신호가 없으면 그 단추만 사람 몫으로 두고 화면은 잠그지 않는다
-  const paymentSubmit =
-    submits.length > 0 && (paymentContext || submitRules.length > 0);
+      ([amount]) => /[1-9]/.test(amount),
+    );
+  // 끼운 화면과 shadow DOM 까지 화면에 보이는 글이다
+  const shownTexts = () => {
+    const texts = [];
+    const roots = [document];
+    for (let index = 0; index < roots.length; index++) {
+      const root = roots[index];
+      if (root.body) texts.push(root.body.innerText);
+      else for (const child of root.children) texts.push(child.innerText);
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) roots.push(el.shadowRoot);
+        if (!el.matches("iframe,frame") || !visible(el)) continue;
+        try {
+          if (el.contentDocument) roots.push(el.contentDocument);
+        } catch {
+          // 다른 출처의 화면은 읽을 수 없다. 그 안의 요소는 읽기 목록에도 나오지 않는다
+        }
+      }
+    }
+    return texts;
+  };
+  // 결제 단추와 함께 금액을 보이는 가장 가까운 덩어리다. 화면 전체뿐이면 합계 줄이 없는 것으로 본다
+  const totalOf = (el) => {
+    let area = el.parentElement;
+    while (area && !amountsIn(area.innerText).length) area = area.parentElement;
+    return !area || area === document.body || area.contains(document.body)
+      ? null
+      : area;
+  };
+  const submitsForm = (el) =>
+    !!el.form && (el.type === "submit" || el.type === "image");
+  const totals = submits.map(totalOf);
+  // 예매처럼 고르기 전부터 결제 단추를 미리 보여 주는 화면이 있다. 낼 금액이 아직 0원인 것이 보일 때만 결제 단추와 그 둘레를 막고 나머지는
+  // 고르게 한다. 금액이 생기거나 확인 창이 뜨는 것처럼 아래 하나라도 맞으면, 0원인지 확인할 수 없을 때와 같이 화면 전체를 잠근다
+  const dueRules =
+    submits.length === 0
+      ? []
+      : [
+          ...contextRules,
+          ...[
+            [
+              "amount",
+              () => submits.some((el) => /[1-9]/.test(labelOf(el, kindOf(el)))),
+            ],
+            [
+              "form",
+              () =>
+                submits.some((el) => {
+                  const form = el.form || el.closest("form");
+                  return (
+                    !!form &&
+                    [
+                      ...form.elements,
+                      ...form.querySelectorAll("input[type=image]"),
+                    ].some((field) => submitsForm(field) && visible(field))
+                  );
+                }),
+            ],
+            [
+              "dialog",
+              () =>
+                Array.from(document.querySelectorAll(LAYERS)).some(visible) ||
+                submits.some((el) => coverOf(el)),
+            ],
+            ["no_total", () => totals.some((area) => !area)],
+            [
+              "due",
+              () => shownTexts().some((text) => amountsIn(text).includes(true)),
+            ],
+          ]
+            .filter(([, matches]) => matches())
+            .map(([name]) => name),
+        ];
+  const paymentSubmit = dueRules.length > 0;
+  const previewed = submits.length > 0 && !paymentSubmit;
+  // 결제 단추에 연결된 이름표를 눌러도 그 단추가 눌린다
+  const guarded = Array.from(confirmTargets).flatMap((el) => [
+    el,
+    ...(el.labels ?? []),
+  ]);
+  // 화면 위에 뜬 층이다. 확인 창에 역할을 적지 않는 사이트가 많아 자리로 본다. 결제 단추까지 담은 층은 화면 자체로 본다
+  const layered = (el) => {
+    for (
+      let node = el;
+      node && node !== document.body;
+      node = node.parentElement
+    )
+      if (
+        getComputedStyle(node).position === "fixed" &&
+        !submits.some((submit) => node.contains(submit))
+      )
+        return true;
+    return false;
+  };
   // 안쪽 요소를 눌러도 바깥 확정 단추가 함께 눌린다. 보호한 요소 안의 요소도 사람 몫이다
   const confirms = (el) => {
     for (let node = el; node; node = node.parentElement)
       if (confirmTargets.has(node)) return true;
-    // 화면을 잠그지 않을 때는 결제 단추를 감싼 요소도 막는다. 가운데를 누르면 안쪽 결제 단추가 눌린다
+    if (paymentScreen) return false;
+    // 화면을 잠그지 않을 때는 결제 단추를 감싼 요소와 이름표도 막는다. 가운데를 누르면 안쪽 결제 단추가 눌린다
+    if (guarded.some((target) => el.contains(target) || target.contains(el)))
+      return true;
     return (
-      !paymentScreen &&
-      Array.from(confirmTargets).some((target) => el.contains(target))
+      previewed &&
+      (totals.some((area) => area.contains(el)) ||
+        (submitsForm(el) && !searchInput(el.form)) ||
+        // 안을 볼 수 없는 요소는 무엇을 누르는지 알 수 없다
+        [el, ...el.querySelectorAll("*")].some(
+          (node) =>
+            node.shadowRoot || node.matches("iframe,frame,object,embed"),
+        ) ||
+        layered(el))
     );
   };
   const paymentParts =
@@ -1192,7 +1292,7 @@ const readPage = (
   const paymentRule = transferSubmit
     ? "transfer_submit"
     : paymentSubmit
-      ? "payment_submit:" + [...contextRules, ...submitRules].join(",")
+      ? "payment_submit:" + dueRules.join(",")
       : paymentParts.length > 0
         ? "payment_area:" + paymentParts.join(",")
         : "";

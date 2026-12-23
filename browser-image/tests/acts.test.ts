@@ -2657,7 +2657,11 @@ test(
           });
         };
         assert.equal((await write("결제하기")).done, 0);
-        // 다른 결제 신호가 없으면 결제 링크만 막고 나머지는 주소와 관계없이 조작할 수 있다.
+        // 결제 링크가 있으면 일반 주소라도 잠긴다. 링크를 뺀 뒤에는 주소와 관계없이 조작할 수 있다.
+        assert.equal((await write("저장")).done, 0);
+        await page
+          .getByText("결제하기", { exact: true })
+          .evaluate((el) => el.remove());
         for (const label of ["제목", "확인", "글쓰기", "저장"]) {
           assert.equal((await write(label)).done, 1, label);
         }
@@ -3733,7 +3737,11 @@ test(
       assert.equal(page.url(), "https://shop.example.org/history/detail");
 
       for (const markup of [
+        "<button>결제</button>",
+        '<a href="#">결제하기</a>',
+        '<a href="#">결제확정</a>',
         '<a href="#">19,900원 결제</a>',
+        '<a role="button" href="#">결제</a>',
         '<h2>주문/결제</h2><a href="#">결제</a>',
         '<h2>결제 수단</h2><select><option>카드</option></select><a href="#">결제</a>',
         '<select aria-label="결제 수단"><option>카드</option></select><a href="#">결제</a>',
@@ -3753,24 +3761,6 @@ test(
           "locked",
           markup,
         );
-      }
-      // 다른 결제 신호가 없으면 결제 단추만 사람 몫이고 화면은 잠그지 않는다
-      for (const markup of [
-        "<button>결제</button>",
-        '<a href="#">결제하기</a>',
-        '<a href="#">결제확정</a>',
-        '<a role="button" href="#">결제</a>',
-      ]) {
-        await page.setContent(
-          `${markup}<a href="/history/receipt">주문 상세 보기</a>`,
-        );
-        const alone = (await driver.read()) as {
-          payment_screen: boolean;
-          elements: Element[];
-        };
-        assert.equal(alone.payment_screen, false, markup);
-        assert.equal(alone.elements[0].reason, "payment", markup);
-        assert.match(String(alone.elements[1].effect), /^link:/, markup);
       }
       await page.setContent(
         '<h2>결제 비밀번호 입력</h2><input type="password" aria-label="결제 비밀번호">',
@@ -4509,7 +4499,7 @@ test(
       ]) {
         await page.setContent(`${markup}<button>다른 단추</button>`);
         const sheet = (await driver.read()) as Sheet;
-        assert.equal(sheet.payment_screen, false, markup);
+        assert.equal(sheet.payment_screen, true, markup);
         const rows = screenRows(sheet, publicUrl).filter(
           (row) => row.label !== "다른 단추",
         );
@@ -4549,15 +4539,10 @@ test(
         );
       }
 
-      // 메뉴인지 알 수 없어도 다른 결제 신호가 없으면 내역 화면과 같이 링크 하나만 보호한다
+      // 내비게이션도 내역 제목도 없으면 메뉴인지 알 수 없어 잠그고, 내역 제목이 있으면 링크 하나만 보호한다
       const link = '<a href="#">결제</a><a href="/detail">주문 상세 보기</a>';
       await page.setContent(link);
-      const plain = (await driver.read()) as Sheet;
-      assert.equal(plain.payment_screen, false);
-      assert.deepEqual(
-        screenRows(plain, publicUrl).map((row) => row.human),
-        [true, false],
-      );
+      assert.equal(((await driver.read()) as Sheet).payment_screen, true);
       await page.setContent(`<h2>결제 내역</h2>${link}`);
       const history = (await driver.read()) as Sheet;
       assert.equal(history.payment_screen, false);
@@ -4683,6 +4668,10 @@ test(
       assert.equal(await press("성인 늘리기"), 1);
       assert.equal(await press("F12"), 1);
       assert.match(await page.locator("body").innerText(), /합계 16,000원/);
+      // 낼 금액이 생기면 화면 전체를 다시 잠근다
+      const due = await read();
+      assert.equal(due.payment_rule, "payment_submit:due");
+      assert.equal(await press("F11"), 0);
       for (const effect of ["write", "approved", "delegated"])
         assert.equal(await press("결제하기", effect), 0, effect);
       assert.equal(await page.evaluate("window.went ?? 0"), 0);
@@ -4716,20 +4705,42 @@ test(
       for (const [markup, rule] of [
         [
           `<h2>결제 수단</h2>${pay}`,
-          "payment_submit:payment_area,order_signal",
+          "payment_submit:payment_area,order_signal,no_total",
         ],
-        [`<h2>주문 확인</h2>${pay}`, "payment_submit:order_signal"],
+        [`<h2>주문 확인</h2>${pay}`, "payment_submit:order_signal,no_total"],
         [
           `<label><input type="radio" style="display:none">간편결제</label>${pay}`,
-          "payment_submit:choice",
+          "payment_submit:choice,no_total",
         ],
-        [`<input type="password">${pay}`, "payment_submit:secret"],
-        ['<a href="#">16,000원 결제하기</a>', "payment_submit:amount"],
+        [`<input type="password">${pay}`, "payment_submit:secret,no_total"],
+        [
+          '<a href="#">16,000원 결제하기</a>',
+          "payment_submit:amount,no_total,due",
+        ],
         [
           '<form action="/next"><button>결제하기</button></form>',
+          "payment_submit:form,no_total",
+        ],
+        [`<div role="dialog">${pay}</div>`, "payment_submit:dialog,no_total"],
+        // 낼 금액이 0원인지 알 수 없거나, 금액이 있거나, 확인 창이 떠 있다
+        [pay, "payment_submit:no_total"],
+        [`<p>합계 0원</p>${pay}`, "payment_submit:no_total"],
+        ["<a href='#'>0원 결제하기</a>", "payment_submit:no_total"],
+        [`<p>합계 16,000원 ${pay}</p>`, "payment_submit:due"],
+        [`<p>합계 1 6 , 0 0 0 원 ${pay}</p>`, "payment_submit:due"],
+        [`<p>합계 0원 ${pay}</p><p>성인 16,000원</p>`, "payment_submit:due"],
+        [
+          `<p>합계 0원 ${pay}</p><p>정가 ￦１６０００</p>`,
+          "payment_submit:due",
+        ],
+        [
+          `<p>합계 0원 ${pay}</p><div role="alertdialog">예매할까요?<button>확인</button></div>`,
+          "payment_submit:dialog",
+        ],
+        [
+          `<form action="/next">합계 0원 <button type="button">결제하기</button><button>확인</button></form>`,
           "payment_submit:form",
         ],
-        [`<div role="dialog">${pay}</div>`, "payment_submit:dialog"],
         ["<button>10,000원 송금하기</button>", "transfer_submit"],
         [
           '<h2>결제 정보</h2><input autocomplete="cc-number">',
@@ -4744,11 +4755,11 @@ test(
         if (effectOf(sheet.elements, "주문 상세 보기") !== "locked")
           wrong.push(`잠기지 않았다: ${markup}`);
       }
-      // 아직 보이지 않는 결제 단계의 칸과 금액이 0원인 단추는 화면을 잠그지 않는다
+      // 합계가 0원인 것이 보이면 결제 단추와 합계 줄만 막는다. 아직 보이지 않는 결제 단계의 칸은 세지 않는다
       for (const markup of [
-        `<div hidden><h2>결제 수단</h2><input type="radio"><select><option>카드</option></select></div>${pay}`,
-        '<a href="#">0원 결제하기</a>',
-        "<button type='button'>결제하기</button>",
+        `<p>합계 0원 ${pay}</p>`,
+        `<p>총합계 <b>0</b> 원 ${pay}</p>`,
+        `<div hidden><h2>결제 수단</h2><input type="radio"><select><option>카드</option></select>9,000원</div><p>합계 0원 ${pay}</p>`,
       ]) {
         const page = (await read(markup)) as unknown as Booking;
         if (page.payment_screen || page.payment_rule)
@@ -4758,7 +4769,7 @@ test(
       }
       // 결제 단추를 감싼 요소를 눌러도 가운데의 결제 단추가 눌린다
       const wrapped = await read(
-        `<div role="button">이번 예매 ${pay}</div><button>다른 단추</button>`,
+        `<p>합계 0원 <span role="button">이번 예매 ${pay}</span></p><button>다른 단추</button>`,
       );
       assert.deepEqual(
         wrapped.elements.slice(1).map((row) => !!row.human_only),
@@ -4817,7 +4828,7 @@ test(
               head +
                 block +
                 next +
-                '<a href="#">결제하기</a>' +
+                '<p>합계 0원 <a href="#">결제하기</a></p>' +
                 "<button>닫기</button>" +
                 other(60),
             );

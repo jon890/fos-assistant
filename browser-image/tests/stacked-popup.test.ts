@@ -135,7 +135,7 @@ test(
   async (t) => {
     const { open, read, press, page } = await screen(t);
     // 클릭 처리를 속성이 아니라 스크립트로 붙인 것도 같다
-    await open(`<main><h1>좌석 선택</h1><button>좌석</button><a id="pay">결제하기</a></main>
+    await open(`<main><h1>좌석 선택</h1><button>좌석</button><p>합계 0원 <a id="pay">결제하기</a></p></main>
       <script>document.getElementById("pay").addEventListener("click",()=>{window.paid=1})</script>`);
     const seen = await read();
     const [pay] = named(seen.rows, "결제하기");
