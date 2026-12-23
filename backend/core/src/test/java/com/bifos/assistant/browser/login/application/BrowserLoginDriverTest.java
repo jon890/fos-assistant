@@ -159,6 +159,8 @@ class BrowserLoginDriverTest {
     private final BrowserWorkPages workPages = new BrowserWorkPages();
     /** 브라우저 이미지가 서버보다 늦게 배포된 때다. */
     private boolean historyOnly;
+    /** 다음 복귀 요청은 탭을 옮긴 뒤에 거절한다. */
+    private boolean refuseAfterMove;
 
 
     @BeforeEach
@@ -223,6 +225,10 @@ class BrowserLoginDriverTest {
                         yield refuse();
                     }
                     navigate(tab, original);
+                }
+                if (refuseAfterMove) {
+                    refuseAfterMove = false;
+                    yield refuse();
                 }
                 yield served(tab);
             }
@@ -475,6 +481,23 @@ class BrowserLoginDriverTest {
 
         assertThat(workPages.leftOnLogin(OWNER, "STUCK", firstStep)).isTrue();
         assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("작업 주소로 옮긴 뒤에 거절됐어도 탭이 작업 주소에 있으면 돌아간 것으로 보고 로그인 알림을 남기지 않는다")
+    void movedThenRefusedCountsAsReturned() {
+        String workUrl = "https://shopping.naver.com/orders";
+        worked(workUrl);
+        LoginTab loginTab = open();
+        onNavigate = url -> workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
+        refuseAfterMove = true;
+
+        assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
+
+        assertThat(refuseAfterMove).isFalse();
+        assertThat(pages.get("STUCK").url).isEqualTo(workUrl);
+        assertThat(workPages.leftOnLogin(OWNER, "STUCK", workUrl)).isFalse();
     }
 
 
