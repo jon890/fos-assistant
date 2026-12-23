@@ -214,6 +214,7 @@ test("실제 주문 합계를 읽지 못한 카드에서 주문 합계와 청구
   );
   await expect(card.getByTestId("purchase-choice-order-total")).toHaveCount(0);
   await expect(card.getByTestId("purchase-choice-charge")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-total")).toHaveCount(0);
   await expect(card.getByTestId("purchase-choice-commit")).toBeDisabled();
   const sent = await answer(page, "preview", () =>
     offer(choice({ stage: "READING", revision: 4 })),
@@ -1282,9 +1283,11 @@ test("우선 카드가 없어 다음 순서 카드를 골랐으면 그 카드와
   await expect(card.getByTestId("purchase-choice-terms")).toContainText(
     "-5,000원",
   );
-  await expect(card.getByTestId("purchase-choice-included")).toHaveText(
-    "배송비 3,000원 포함",
+  // 위쪽 상품 줄도 후보 때의 18,000원이 아니라 주문서에서 읽은 합계를 보인다.
+  await expect(card.getByTestId("purchase-choice-total")).toHaveText(
+    "18,900원",
   );
+  await expect(card.getByTestId("purchase-choice-included")).toHaveCount(0);
   await expect(card.getByTestId("purchase-choice-effective")).toHaveText(
     "체감가 18,500원",
   );

@@ -148,7 +148,7 @@ function PickAction({
 
 /**
  * 후보 한 개의 이름, 판매처, 결제 예상액과 비교 링크다. `benefit` 이면 확인한 할인과 적립, 체감가를 고르는 단추 가까이에 함께 보인다. 조건을
- * 읽은 뒤에는 주문서에서 읽은 값을 마지막 카드가 보이므로 여기서는 뺀다.
+ * 읽은 뒤에는 후보 때의 금액이 주문서와 어긋날 수 있어 주문서에서 읽은 합계만 보이고, 읽지 못했으면 금액을 두지 않는다.
  */
 function CandidateFacts({
   choice,
@@ -179,8 +179,9 @@ function CandidateFacts({
       : candidate.shippingKrw === 0
         ? "무료배송"
         : `배송비 ${won(candidate.shippingKrw)} 포함`;
-  // 조건을 읽은 뒤에는 주문서에서 읽은 할인과 어긋날 수 있어 후보 때의 할인을 적지 않는다.
-  const discount = benefit ? (comparison?.discountKrw ?? 0) : 0;
+  const discount = comparison?.discountKrw ?? 0;
+  const quantityText =
+    configuration.quantity > 1 ? `${configuration.quantity}개 ` : "";
   const name = comparison && comparedName(candidate, comparison);
   const recommended = choice.recommendation?.candidateId === candidate.id;
   return (
@@ -208,28 +209,38 @@ function CandidateFacts({
       {name && benefit ? (
         <p data-testid="purchase-choice-compared-name">{name} 기준</p>
       ) : null}
-      <p className="flex flex-wrap items-baseline gap-x-2">
-        <span className="sr-only">결제 예상액</span>
-        <span
-          className={cn(
-            "text-foreground",
-            benefit && "text-base font-semibold",
-          )}
-          data-testid="purchase-choice-total"
-        >
-          {configuration.quantity > 1 ? `${configuration.quantity}개 ` : ""}
-          {won(totalKrw)}
-        </span>
-        {benefit && unit && comparison?.expectedTotalKrw !== undefined ? (
-          <span data-testid="purchase-choice-unit">
-            {unit.label}당 {unitPrice(comparison.expectedTotalKrw, unit.count)}
+      {benefit ? (
+        <>
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="sr-only">결제 예상액</span>
+            <span
+              className="text-base font-semibold text-foreground"
+              data-testid="purchase-choice-total"
+            >
+              {quantityText}
+              {won(totalKrw)}
+            </span>
+            {unit && comparison?.expectedTotalKrw !== undefined ? (
+              <span data-testid="purchase-choice-unit">
+                {unit.label}당{" "}
+                {unitPrice(comparison.expectedTotalKrw, unit.count)}
+              </span>
+            ) : null}
+          </p>
+          <p data-testid="purchase-choice-included">
+            {discount > 0 ? `할인 ${won(discount)} 적용, ` : ""}
+            {shipping}
+          </p>
+        </>
+      ) : choice.orderTotalKrw !== undefined ? (
+        <p>
+          <span className="sr-only">주문 합계</span>
+          <span className="text-foreground" data-testid="purchase-choice-total">
+            {quantityText}
+            {won(choice.orderTotalKrw)}
           </span>
-        ) : null}
-      </p>
-      <p data-testid="purchase-choice-included">
-        {discount > 0 ? `할인 ${won(discount)} 적용, ` : ""}
-        {shipping}
-      </p>
+        </p>
+      ) : null}
       {benefit && !unlinkedComparisons(choice) ? (
         <RewardLines
           totalKrw={comparison?.expectedTotalKrw}
