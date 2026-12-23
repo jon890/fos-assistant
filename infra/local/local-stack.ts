@@ -71,6 +71,13 @@ import {
   resolveSlot,
   withoutSlotArgument,
 } from "./config.ts";
+import {
+  BROWSER_BUILD_UID,
+  currentDockerHost,
+  currentSlotMemory,
+  hermesNeedsRootImage,
+  userSpec,
+} from "./docker-host.ts";
 import { readQualityBundles } from "./quality-bundles.ts";
 import {
   LocalApiError,
@@ -693,7 +700,7 @@ export function removeStaleGatewaySocket(
  * 이미지는 docker-proxy 가 쓰는 node 이미지라 따로 받지 않는다.
  */
 function clearGhostGatewaySocket(hermesHome: string): void {
-  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
+  const user = userSpec(currentDockerHost().hermes);
   const result = spawnSync(
     "docker",
     [
@@ -897,6 +904,8 @@ function prepare(services: string[] = []): Record<string, string> {
       !running || services.length === 0 || services.includes("hermes"),
     ),
   );
+  const host = currentDockerHost();
+  const browserBase = `fos-local-browser:${contentHash(["browser-image"])}`;
   const values: Record<string, string> = {
     FOS_LOCAL_PROJECT: SLOT.project,
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
@@ -908,18 +917,27 @@ function prepare(services: string[] = []): Record<string, string> {
     BACKEND_ADDRESS: SLOT.backendAddress,
     CODEX_SHARED_HOME: CODEX_AUTH_ROOT,
     FOS_LOCAL_STACK_HOME: DATA_ROOT,
-    HOST_UID: String(process.getuid?.() ?? 501),
-    HOST_GID: String(process.getgid?.() ?? 20),
+    DOCKER_SOCKET: host.socket,
+    HERMES_UID: String(host.hermes.uid),
+    HERMES_GID: String(host.hermes.gid),
+    HERMES_RUN_AS_ROOT: hermesNeedsRootImage(host) ? "1" : "",
+    BACKEND_USER: userSpec(host.backend),
     WEB_PORT: String(WEB_PORT),
     BACKEND_PORT: String(BACKEND_PORT),
     SOURCE_COMMIT: sourceCommit,
     HERMES_VERSION: pins.version,
     HERMES_TAG: pins.commit.slice(0, 12),
-    HERMES_DOCKERFILE_TAG: createHash("sha256")
-      .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
-      .digest("hex")
-      .slice(0, 8),
-    BROWSER_IMAGE: `fos-local-browser:${contentHash(["browser-image"])}`,
+    HERMES_DOCKERFILE_TAG:
+      createHash("sha256")
+        .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
+        .digest("hex")
+        .slice(0, 8) + (hermesNeedsRootImage(host) ? "-root" : ""),
+    BROWSER_UID: String(host.browserUid),
+    BROWSER_BASE_IMAGE: browserBase,
+    BROWSER_IMAGE:
+      host.browserUid === BROWSER_BUILD_UID
+        ? browserBase
+        : `${browserBase}-u${host.browserUid}`,
     CONNECTORS_TAG: contentHash(["connectors"]),
     WEB_TAG: contentHash(["web", "contracts"]),
     BACKEND_SOURCE_TAG: contentHash([
@@ -943,7 +961,9 @@ function prepare(services: string[] = []): Record<string, string> {
   // 빌드 전용 서비스(브라우저, 플러그인 묶음)는 compose up 이 만들지 않는다. 태그가 없을 때만 만든다
   const buildOnly = [
     ["hermes-base", `fos-local-hermes-base:${values.HERMES_TAG}`],
-    ["browser", values.BROWSER_IMAGE],
+    ["browser", values.BROWSER_BASE_IMAGE],
+    // 번호를 바꿀 필요가 없으면 두 태그가 같아 만들지 않는다
+    ["browser-user", values.BROWSER_IMAGE],
     ["connectors", `fos-local-connectors:${values.CONNECTORS_TAG}`],
     ["sandbox", values.SANDBOX_IMAGE],
   ] as const;
@@ -1086,13 +1106,13 @@ export async function ensureMcpReady(
 /** 슬롯 하나가 대화를 돌릴 때 쓰는 메모리의 실측 상한이다(backend, Hermes, MySQL 합계 2.5GiB 에 여유를 둔다). */
 export const SLOT_MEMORY_BYTES = 3 * 1024 ** 3;
 
-/** Docker VM 메모리로 함께 돌릴 수 있는 슬롯 수다. 기본 슬롯도 하나로 센다. */
-export function slotCapacity(vmMemoryBytes: number): number {
-  return Math.max(1, Math.floor(vmMemoryBytes / SLOT_MEMORY_BYTES));
+/** 이 메모리로 함께 돌릴 수 있는 슬롯 수다. 기본 슬롯도 하나로 센다. */
+export function slotCapacity(memoryBytes: number): number {
+  return Math.max(1, Math.floor(memoryBytes / SLOT_MEMORY_BYTES));
 }
 
 /**
- * 새 슬롯을 띄우면 VM 메모리를 넘는지 본다. 이미 이 슬롯이 떠 있으면 보지 않는다.
+ * 새 슬롯을 띄우면 Docker 가 쓸 수 있는 메모리를 넘는지 본다. 이미 이 슬롯이 떠 있으면 보지 않는다.
  * 7.7GiB VM 에서 세 슬롯을 띄우자 Hermes 가 메모리 부족으로 멈추고 기본 슬롯이 깨졌다(실측).
  */
 function runningProjects(): Set<string> {
@@ -1117,12 +1137,12 @@ function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
   const projects = runningProjects();
   if (projects.has(SLOT.project)) return;
-  const memory = Number(sh("docker", ["info", "--format", "{{.MemTotal}}"]));
-  const capacity = slotCapacity(memory);
+  const memory = currentSlotMemory();
+  const capacity = slotCapacity(memory.bytes);
   if (projects.size + 1 > capacity)
     throw new StackError(
-      `Docker VM 메모리 ${(memory / 1024 ** 3).toFixed(1)}GiB 로는 슬롯을 ${capacity}개까지 함께 돌린다. 지금 ${[...projects].join(", ")} 이 떠 있다. ` +
-        "다른 슬롯을 내리거나 VM 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다",
+      `${memory.source} ${(memory.bytes / 1024 ** 3).toFixed(1)}GiB 로는 슬롯을 ${capacity}개까지 함께 돌린다. 지금 ${[...projects].join(", ")} 이 떠 있다. ` +
+        "다른 슬롯을 내리거나 그 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다",
     );
 }
 
@@ -1369,7 +1389,7 @@ if changed:
 
 /** Hermes 컨테이너 안에서 파일 주인의 계정으로 Python 을 돌린다. 입력은 표준 입력으로만 넘기고, 실패하면 오류의 마지막 줄만 알린다. */
 function hermesPython(what: string, script: string, input: unknown): void {
-  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
+  const user = userSpec(currentDockerHost().hermes);
   const result = spawnSync(
     "docker",
     [
@@ -1708,7 +1728,7 @@ function loginProvider(name: string | undefined): void {
     throw new StackError(
       `login 뒤에는 ${LOCAL_PROVIDERS.flatMap((it) => it.login ?? []).join(", ")} 가운데 하나를 준다`,
     );
-  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
+  const user = userSpec(currentDockerHost().hermes);
   const result = spawnSync(
     "docker",
     [
