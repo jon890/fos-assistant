@@ -637,7 +637,8 @@ function installConnectors(image: string): Record<string, { root: string }> {
     removeSandboxContainers();
     writeFileSync(marker, image);
   }
-  const roots = installFakePlugins();
+  const fakes = installFakePlugins();
+  const roots: Record<string, { root: string }> = {};
   for (const name of readdirSync(PATHS.connectors)) {
     const declaration = join(PATHS.connectors, name, "assistant.json");
     if (!existsSync(declaration)) continue;
@@ -647,7 +648,8 @@ function installConnectors(image: string): Record<string, { root: string }> {
     if ((parsed.operator_env ?? []).length > 0) continue;
     roots[name] = { root: `/data/connectors/${name}` };
   }
-  return roots;
+  // 연결하지 않은 첫 플러그인을 고르는 문항이 전과 같은 플러그인을 보게 가짜를 끝에 둔다
+  return { ...roots, ...fakes };
 }
 
 /** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */

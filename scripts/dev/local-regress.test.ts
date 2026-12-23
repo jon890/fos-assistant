@@ -1402,43 +1402,48 @@ test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", as
   ]);
 });
 
-test("시나리오가 적은 가짜 플러그인은 연결하고 붙인 뒤 준비될 때까지 기다리고, 끝나면 연결을 지운다", async () => {
-  const seen: string[] = [];
+test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나에 모아 붙이고, 끝나면 연결과 그 에이전트만 지운다", async () => {
+  const agents = new Set(["primary"]);
+  const calls: string[] = [];
   let reads = 0;
   const detach = await attachConnectors(
     () => "token",
-    ["valuation-ontology"],
+    ["valuation-ontology", "fake-quotes"],
     async (_token, method, route) => {
-      seen.push(`${method} ${route}`);
-      if (route === "/agents")
-        return Response.json([
-          { code: "other", primary: true, ownedByMe: false },
-          { code: "mine", primary: true, ownedByMe: true },
-        ]);
+      if (method === "GET" && route === "/agents")
+        return Response.json([...agents].map((code) => ({ code })));
       if (method === "GET") {
         reads += 1;
+        const status = reads === 1 ? "PENDING" : "READY";
         return Response.json({
-          connections: [
-            {
-              connectorId: "valuation-ontology",
-              status: reads === 1 ? "PENDING" : "READY",
-            },
-          ],
+          connections: ["valuation-ontology", "fake-quotes"].map(
+            (connectorId) => ({ connectorId, status }),
+          ),
         });
       }
+      calls.push(`${method} ${route}`);
+      const [, kind, id] = route.split("/");
+      if (method === "POST") agents.add(`${id}-agent`);
+      if (method === "DELETE" && kind === "agents") agents.delete(id);
       return new Response(null, { status: 204 });
     },
     async () => undefined,
   );
-  assert.deepEqual(seen, [
-    "GET /agents",
-    "POST /connections/valuation-ontology",
-    "PUT /agents/mine/connections/valuation-ontology",
-    "GET /agents/mine/connections",
-    "GET /agents/mine/connections",
-  ]);
+  assert.equal(reads, 2, "준비될 때까지 다시 읽어야 한다");
+  assert.deepEqual(
+    [...agents],
+    ["primary", "valuation-ontology-agent"],
+    "담당 에이전트 하나만 남아야 한다",
+  );
+  assert.ok(
+    calls.includes(
+      "PUT /agents/valuation-ontology-agent/connections/fake-quotes",
+    ),
+  );
   await detach();
-  assert.equal(seen.at(-1), "DELETE /connections/valuation-ontology");
+  assert.deepEqual([...agents], ["primary"]);
+  assert.ok(calls.includes("DELETE /connections/valuation-ontology"));
+  assert.ok(calls.includes("DELETE /connections/fake-quotes"));
 });
 
 test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {
