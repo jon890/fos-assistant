@@ -17,6 +17,7 @@ class LinkPagePartsTest {
         assertThat(longer).isBetween(shorter, 2 * shorter + 20);
     }
 
+
     @Test
     @DisplayName("BOM 뒤의 사이트 이름과 아이콘을 읽고 다른 속성의 따옴표 안에 숨은 선언은 건너뛴다")
     void readsOnlyHeadDeclarations() {
@@ -28,30 +29,36 @@ class LinkPagePartsTest {
         assertThat(head.icons()).containsExactly("/real.png");
     }
 
+
     private static int scannedCharacters(int length) {
         var text = new CountingText(" " + "x".repeat(length) + " content='이름'");
         assertThat(LinkPageParts.attributes(text, 0, Set.of("content"))).containsEntry("content", "이름");
         return text.reads;
     }
 
+
     private static final class CountingText implements CharSequence {
         private final String text;
         private int reads;
 
+
         private CountingText(String text) {
             this.text = text;
         }
+
 
         @Override
         public int length() {
             return text.length();
         }
 
+
         @Override
         public char charAt(int index) {
             reads++;
             return text.charAt(index);
         }
+
 
         @Override
         public CharSequence subSequence(int start, int end) {
