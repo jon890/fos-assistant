@@ -962,6 +962,50 @@ class ProviderLoginsTest {
     }
 
 
+    /** 계정 팝업의 다음 제출부터 인증번호 화면이 되고, 요청을 누르면 화면이 같은 모양의 새 문서로 다시 열린다. 그 뒤로 눌린 횟수를 센다. */
+    private long requestsAfterNextSubmit(LoginValues next) {
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
+            replaceTarget(POPUP, ACCOUNT_CODE);
+        };
+        onProviderPress = () -> pages.put(POPUP, page(ACCOUNT_CODE, List.of("code"), List.of("인증번호 받기")));
+        long before = providerPresses();
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", next, 41L));
+        card();
+        card();
+        return providerPresses() - before;
+    }
+
+
+    @Test
+    @DisplayName("같은 계정 창에서 아이디를 내고 비밀번호를 낸 뒤 인증번호 화면이면 인증번호 요청 단추는 한 번만 눌린다")
+    void requestsCodeOnceAfterUsernameThenPassword() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+            replaceTarget(POPUP, ACCOUNT_LOGIN);
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER), 41L));
+        card();
+
+        assertThat(requestsAfterNextSubmit(values("password", SECRET))).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("값이 틀려 다시 낸 뒤 인증번호 화면이면 인증번호 요청 단추는 한 번만 눌린다")
+    void requestsCodeOnceAfterResubmit() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        card();
+
+        assertThat(requestsAfterNextSubmit(values("username", USER, "password", SECRET))).isEqualTo(1);
+    }
+
+
     @Test
     @DisplayName("계정 팝업에 처음 값을 낸 뒤 따라가며 하는 판단에는 값을 냈다고 알린다")
     void judgmentAfterAccountSubmitSaysSubmitted() {

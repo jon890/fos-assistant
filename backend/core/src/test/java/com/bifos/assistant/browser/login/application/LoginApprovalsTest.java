@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -324,14 +325,17 @@ class LoginApprovalsTest {
             "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
         doReturn(PressOutcome.UNKNOWN).when(elements).attempt(any(), any(), any(), any());
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 8, "code"), submitted()));
-        screenShows(resendDigest(8), "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], "
+        screenShows(codeDigest(8), "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3], "
             + "\"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
 
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.codeRequests().getFirst().id()));
         now = now.plusSeconds(1);
-        logins.view(OWNER, key, STUCK, ORIGIN);
+        LoginCardState after = logins.view(OWNER, key, STUCK, ORIGIN);
 
-        verify(elements, times(1)).attempt(any(), any(), any(), any());
+        // 사람의 누르기와 서버의 누르기를 어느 길로 했든 합쳐 센다
+        assertThat(mockingDetails(elements).getInvocations()).filteredOn(call -> List.of("press", "attempt").contains(call.getMethod().getName()))
+            .hasSize(1);
+        assertThat(after.codeRequests()).first().satisfies(request -> assertThat(request.resend()).isTrue());
     }
 
 

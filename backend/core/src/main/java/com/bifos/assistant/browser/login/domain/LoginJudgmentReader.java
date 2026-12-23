@@ -123,7 +123,7 @@ public final class LoginJudgmentReader {
             throw new Rejected("login");
         }
         if (!root.path("login").asBoolean()) {
-            return LoginJudgment.notLogin(flow(root, List.of()), screen.shownText(root.path("title")), line(root.path("message")));
+            return LoginJudgment.notLogin(flow(root, List.of(), List.of()), screen.shownText(root.path("title")), line(root.path("message")));
         }
         JudgeStage stage = stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
@@ -151,6 +151,7 @@ public final class LoginJudgmentReader {
                 screen.element(captcha.path("field"), Use.CODE, "captcha.field"), screen.optionalElement(captcha.path("refresh"), Use.PRESS, "captcha.refresh"));
         }
         List<LoginJudgment.Button> buttons = buttons(root.path("buttons"), screen);
+        List<Integer> codeRequests = screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS);
         Integer username = screen.optionalElement(root.path("username"), Use.USERNAME, "username");
         Integer password = screen.optionalElement(root.path("password"), Use.PASSWORD, "password");
         // 입력 전 비활성인 제출 단추는 화면 요약에 없다. 검증한 로그인 칸은 살리고 마지막 칸에서 Enter 로 제출한다.
@@ -159,26 +160,35 @@ public final class LoginJudgmentReader {
             : screen.optionalElement(root.path("submit"), Use.PRESS, "submit");
         return new LoginJudgment(true, stage, username, password, submit,
             cut(providers, MAX_PROVIDERS), screen.optionalElement(root.path("code"), Use.CODE, "code"),
-            screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS), screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
+            codeRequests, screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
             seconds(root.path("remainingSeconds")), flag(root.path("expired"), "expired"), buttons,
             screen.optionalCandidate(root.path("resend"), "resend"), screen.optionalText(root.path("error"), "error"),
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons));
+            flow(root, buttons, codeRequests));
     }
 
 
     /**
      * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 쓰임이
-     * 이어 가기({@code continue})여야 하고, 아니면 비운다.
+     * 이어 가기({@code continue})이거나, 인증번호 요청({@code codeRequests})이어야 하고, 아니면 비운다. 인증번호 요청은 모델이 {@code buttons} 에 적지 않는
+     * 일이 있어 받되, 단추의 쓰임이 적혀 있으면 이어 가기, 다시 보내기, 없음일 때만이다. 누르기 직전 확인은 {@code LoginJudging} 이 따로 한다.
      */
-    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons) {
+    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, List<Integer> codeRequests) {
         JsonNode auto = root.path("auto");
-        Integer pressed = auto.isInt() && buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
-            ? auto.asInt() : null;
+        Integer pressed = auto.isInt() && pressableByAuto(auto.asInt(), buttons, codeRequests) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
             root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode());
+    }
+
+
+    private static boolean pressableByAuto(int n, List<LoginJudgment.Button> buttons, List<Integer> codeRequests) {
+        List<ButtonUse> uses = buttons.stream().filter(button -> button.n() == n).map(LoginJudgment.Button::use).toList();
+        if (uses.contains(ButtonUse.CONTINUE)) {
+            return true;
+        }
+        return codeRequests.contains(n) && uses.stream().allMatch(use -> use == null || use == ButtonUse.RESEND);
     }
 
 

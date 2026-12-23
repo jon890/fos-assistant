@@ -128,6 +128,21 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("인증번호 요청 단추는 buttons 에 적지 않아도 스스로 누를 단추로 받고, 쓰임이 동의나 다른 방법이면 받지 않는다")
+    void autoPressCodeRequestWithoutButton() {
+        String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], \"buttons\": [%s], \"auto\": 3}";
+
+        assertThat(read(answer.formatted("")).orElseThrow().flow().auto()).isEqualTo(3);
+        assertThat(read(answer.formatted("{\"n\": 3, \"use\": \"resend\"}")).orElseThrow().flow().auto()).isEqualTo(3);
+        for (String use : List.of("consent", "secret", "payment", "withdraw", "other_method", "cancel")) {
+            LoginJudgment judged = read(answer.formatted("{\"n\": 3, \"use\": \"" + use + "\"}")).orElseThrow();
+            assertThat(judged.flow().auto()).as(use).isNull();
+            assertThat(judged.flow().autoDropped()).as(use).isTrue();
+        }
+    }
+
+
+    @Test
     @DisplayName("상태는 넘어가는 중이면 MOVING, 끝은 판단의 done 이나 로그인을 마친 단계만 정하고 로그인 화면이 아니라는 답은 끝이 아니다")
     void statusFollowsLoopAnswer() {
         assertThat(LoginJudgment.statusOf(read("{\"login\": false, \"moving\": true, \"done\": true}").orElseThrow(), true))

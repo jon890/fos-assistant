@@ -1023,6 +1023,10 @@ public class LoginJudging {
      * 글자 칸 조건은 동의 화면을 인증번호 화면으로 잘못 본 판단이 허용 단추를 누르지 않게 한다(설계 DECISION39).
      */
     private static String requestBlock(LoginEntry entry, String tab, LoginScreenDigest digest, LoginScreenDigest.Element request) {
+        if (entry.following) {
+            // 낸 값을 따라가는 중이라 제출 횟수가 아직 오르지 않았다. 지금 누르면 옛 횟수로 적혀 다음 판단이 한 번 더 누른다. 횟수가 오른 카드 판단에서 누른다
+            return "following";
+        }
         if (!onWorkingTab(entry, tab)) {
             return "not_working_tab";
         }

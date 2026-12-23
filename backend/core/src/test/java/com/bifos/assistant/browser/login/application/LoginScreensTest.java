@@ -145,6 +145,10 @@ class LoginScreensTest {
         assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.PRESSED);
         service.handler = (action, request) -> Map.of("pressed", false);
         assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
+        service.handler = (action, request) -> {
+            throw new BrowserLoginLink.Refused("page_changed");
+        };
+        assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
     }
 
 
