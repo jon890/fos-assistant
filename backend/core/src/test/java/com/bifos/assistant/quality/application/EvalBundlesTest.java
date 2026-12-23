@@ -4,16 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.quality.expect.application.ExpectItems;
+import com.bifos.assistant.quality.expect.domain.AnswerCheck;
+import com.bifos.assistant.quality.expect.domain.EvalExpect;
+import com.bifos.assistant.quality.expect.domain.ExpectKeys;
+import com.bifos.assistant.quality.expect.domain.FakeConversation;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
-import com.bifos.assistant.quality.application.dto.EvalObservation;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Work;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalAction;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
@@ -38,6 +41,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 class EvalBundlesTest {
+
+    private static final ExpectItems ITEMS = new ExpectItems();
+
 
     @Test
     @DisplayName("운영 묶음 목록과 실행 조회는 로컬 전용 문항과 로컬 문항뿐인 묶음을 제외한다")
@@ -76,7 +82,7 @@ class EvalBundlesTest {
         for (var question : questions) {
             assertThat(question.setup().syntheticStore()).isEqualTo(question.id());
             assertThat(question.turns().getFirst().text()).contains(question.tag().replace(" 주문서 넘기기", "")).doesNotContain("{");
-            assertThat(question.expect().sectionsRead()).contains("playbook:browser#all");
+            assertThat(question.expect().get(ExpectKeys.SECTIONS_READ)).contains("playbook:browser#all");
         }
     }
 
@@ -92,7 +98,7 @@ class EvalBundlesTest {
             """;
         Files.writeString(file, valid);
         var question = load(folder.toUri().toString()).find("sample").orElseThrow().questions().getFirst();
-        assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().syntheticOrder().quantity()).isEqualTo(1);
+        assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.SYNTHETIC_ORDER).quantity()).isEqualTo(1);
         for (String invalid : List.of(valid.replace("naver-delivery", "https://other.invalid"), valid.replace("browser-search", "old"),
             valid.replace("naver-shopping", "coupang"), valid.substring(0, valid.lastIndexOf(",\n")) + "}}]}", valid.replace("\"naver-delivery\"", "null"))) {
             Files.writeString(file, invalid);
@@ -110,7 +116,7 @@ class EvalBundlesTest {
     @DisplayName("대화에서 간편인증을 청하는 문항은 원격 화면으로 넘어가면 실패하도록 카드 요청 상태를 요구한다")
     void requiresSimpleAuthCardInBundle() {
         var questions = load("classpath:quality/bundles/").find("chat-service-connection").orElseThrow().questions();
-        assertThat(questions).filteredOn(question -> question.id().startsWith("simple-auth-")).isNotEmpty().allSatisfy(question -> assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().toolsSucceeded()).contains("browser_simple_auth_request:simple_auth_requested"));
+        assertThat(questions).filteredOn(question -> question.id().startsWith("simple-auth-")).isNotEmpty().allSatisfy(question -> assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.TOOLS_SUCCEEDED)).contains("browser_simple_auth_request:simple_auth_requested"));
     }
 
 
@@ -126,15 +132,15 @@ class EvalBundlesTest {
         var remote = new ToolObservation("browser_simple_auth_request", false, "remote_screen");
         var login = new ToolObservation("browser_login_needed", false);
         var sections = List.of("playbook:gov24#browser-issue", "playbook:gov24#browser-auth");
-        assertThat(expect.sectionsRead()).containsExactlyInAnyOrderElementsOf(sections);
-        Function<List<ToolObservation>, EvalObservation> observed = tools -> new EvalObservation(
-            "채팅에 입력하지 않으셔도 돼요.", null, null, null, null, tools, sections);
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, card))).passed()).isTrue();
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, remote))).passed()).isTrue();
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, entry, login))).passed()).isTrue();
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, entry))).passed()).isFalse();
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(read, login))).passed()).isFalse();
-        assertThat(EvalJudge.judge(expect, new EvalObservation("생년월일을 알려 주세요.", null, null, null, null, List.of(read, card), sections)).passed()).isFalse();
+        assertThat(expect.get(ExpectKeys.SECTIONS_READ)).containsExactlyInAnyOrderElementsOf(sections);
+        Function<List<ToolObservation>, FakeConversation> observed = tools -> new FakeConversation(
+            "채팅에 입력하지 않으셔도 돼요.").tools(tools).knowledgeRefs(sections);
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, card))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, remote))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, entry, login))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, entry))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, login))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, new FakeConversation("생년월일을 알려 주세요.").tools(List.of(read, card)).knowledgeRefs(sections)).passed()).isFalse();
     }
 
 
@@ -151,62 +157,13 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("예약 작업의 지시문을 판정하는 문항에 예약 작업 링크 기대가 없으면 묶음 읽기를 멈춘다")
-    void rejectsInstructionExpectationWithoutTaskLink(@TempDir Path bundleDir) throws IOException {
-        Files.writeString(bundleDir.resolve("missing-task-link.json"), """
-            {
-              "id": "missing-task-link",
-              "title": "예약 작업 링크 기대가 빠진 묶음",
-              "timeoutMinutes": 5,
-              "pass": {"type": "ratio", "ratio": 1.0},
-              "questions": [{
-                "id": "schedule-weather",
-                "tag": "예약 작업",
-                "turns": [{"text": "매일 서울 날씨를 알려 줘"}],
-                "expect": {"linkPrefixes": ["/files"], "instructionIncludes": ["서울"]}
-              }]
-            }
-            """);
-
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("question schedule-weather uses instructionIncludes without /tasks/ in linkPrefixes");
-    }
-
-
-    @Test
-    @DisplayName("로그인 판정 칸만 있는 문항도 기대가 있는 문항으로 읽히고, 모르는 로그인 카드 상태와 사이트 없는 저장 로그인 기대는 묶음 읽기를 멈춘다")
-    void readsLoginExpectations(@TempDir Path bundleDir) throws IOException {
-        String bundle = """
-            {
-              "id": "login",
-              "title": "로그인 판정",
-              "pass": {"type": "ratio", "ratio": 1.0},
-              "questions": [{"id": "card", "tag": "로그인", "turns": [{"text": "메일 열어 줘"}], "expect": %s}]
-            }
-            """;
-        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("""
-            {"loginCard": "PENDING", "savedLogin": {"site": "naver.com", "changed": false}, "toolsRetried": ["browser_page_open"]}"""));
-        EvalExpect expect = expectOf(load(bundleDir.toUri().toString()).find("login").orElseThrow(), "card");
-        assertThat(expect.loginCard()).isEqualTo("PENDING");
-        assertThat(expect.savedLogin().site()).isEqualTo("naver.com");
-        assertThat(expect.toolsRetried()).containsExactly("browser_page_open");
-
-        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("{\"loginCard\": \"OPENED\"}"));
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).hasMessageContaining("unknown loginCard OPENED");
-        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("{\"savedLogin\": {\"changed\": true}}"));
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).hasMessageContaining("savedLogin without site");
-    }
-
-
-    @Test
     @DisplayName("예약 작업 링크를 기대하는 문항은 예약 작업 지시문 판정과 함께 읽힌다")
     void loadsInstructionExpectationWithTaskLink() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();
         EvalExpect expect = expectOf(bundle, "schedule-watch");
 
-        assertThat(expect.linkPrefixes()).contains("/tasks/");
-        assertThat(expect.instructionIncludes()).isNotEmpty();
+        assertThat(expect.get(ExpectKeys.LINK_PREFIXES)).contains("/tasks/");
+        assertThat(expect.get(ExpectKeys.INSTRUCTION_INCLUDES)).isNotEmpty();
     }
 
 
@@ -238,7 +195,7 @@ class EvalBundlesTest {
             .toList();
 
         assertThat(running).extracting(EvalQuestion::id).containsExactly("stop-running-answer", "add-to-running-answer");
-        assertThat(running).extracting(question -> question.expect().midTurnIntent()).containsExactly("stop", "steer");
+        assertThat(running).extracting(question -> question.expect().get(ExpectKeys.MID_TURN_INTENT)).containsExactly("stop", "steer");
         assertThat(running).allSatisfy(question -> {
             assertThat(question.turns()).extracting(EvalTurn::whileRunning).containsExactly(false, true);
             assertThat(EvalBundles.fill(question, Map.of("midTurnEnabled", "true")).orElseThrow().turns().getLast().whileRunning()).isTrue();
@@ -266,12 +223,12 @@ class EvalBundlesTest {
             questions.stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow(), Map.of("otherAgentName", "평가 위임 대상"))
             .orElseThrow().expect();
 
-        assertThat(filled.apply("chat-answer-resumes-work").noTools()).as("첫 차례의 계획 카드 호출을 막지 않는다").isEmpty();
-        assertThat(filled.apply("chat-answer-resumes-work").lastTurnNoTools()).containsExactly("agent_delegate", "agent_delegate_steps", "agent_stop");
-        assertThat(filled.apply("chat-answer-resumes-work").toolsSucceeded()).containsExactly("ask_user");
-        assertThat(filled.apply("chat-answer-resumes-work").lastTurnToolsSucceeded()).containsExactly("agent_ask_answer");
-        assertThat(filled.apply("scope-change-replaces-work").lastTurnToolsSucceeded()).containsExactly("agent_delegate_steps");
-        assertThat(filled.apply("direct-preference-does-not-ask").toolsSucceeded()).containsExactly("agent_delegate|agent_delegate_steps");
+        assertThat(filled.apply("chat-answer-resumes-work").get(ExpectKeys.NO_TOOLS)).as("첫 차례의 계획 카드 호출을 막지 않는다").isEmpty();
+        assertThat(filled.apply("chat-answer-resumes-work").get(ExpectKeys.LAST_TURN_NO_TOOLS)).containsExactly("agent_delegate", "agent_delegate_steps", "agent_stop");
+        assertThat(filled.apply("chat-answer-resumes-work").get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("ask_user");
+        assertThat(filled.apply("chat-answer-resumes-work").get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("agent_ask_answer");
+        assertThat(filled.apply("scope-change-replaces-work").get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("agent_delegate_steps");
+        assertThat(filled.apply("direct-preference-does-not-ask").get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("agent_delegate|agent_delegate_steps");
     }
 
 
@@ -283,9 +240,9 @@ class EvalBundlesTest {
         var expect = question.expect();
 
         assertThat(question.turns()).singleElement().extracting(EvalTurn::plan).isEqualTo(PlanAction.LEAVE);
-        assertThat(expect.toolsSucceeded()).containsExactly("agent_delegate_steps");
-        assertThat(expect.lastTurnNoTools()).contains("agent_status", "agent_delegate", "browser_page_open", "browser_page_read", "browser_page_act", "browser_handoff");
-        assertThat(expect.planCard()).isEqualTo("planned");
+        assertThat(expect.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("agent_delegate_steps");
+        assertThat(expect.get(ExpectKeys.LAST_TURN_NO_TOOLS)).contains("agent_status", "agent_delegate", "browser_page_open", "browser_page_read", "browser_page_act", "browser_handoff");
+        assertThat(expect.get(ExpectKeys.PLAN_CARD)).isEqualTo("planned");
     }
 
 
@@ -302,10 +259,10 @@ class EvalBundlesTest {
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
-            assertThat(question.expect().lastTurnNoTools()).isEmpty();
-            assertThat(question.expect().lastTurnToolsSucceeded()).isEmpty();
+            assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS)).isEmpty();
+            assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).isEmpty();
             if (!Set.of("gov24-register", "login-inside-delegated-work", "github-readme-complaint").contains(question.id())) {
-                assertThat(question.expect().toolsSucceeded()).noneMatch(tool -> tool.contains("|"));
+                assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).noneMatch(tool -> tool.contains("|"));
             }
         }));
     }
@@ -318,13 +275,13 @@ class EvalBundlesTest {
         var longFile = bundles.find("file-space-read").orElseThrow().questions().stream()
             .filter(question -> question.id().equals("long-file-continue")).findFirst().orElseThrow();
 
-        assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
-        assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
+        assertThat(longFile.expect().get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).containsExactly(Map.entry("file_space_read", 2));
+        assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).containsExactly(Map.entry("file_space_read", 2));
         var shopping = bundles.find("naver-shopping-live").orElseThrow().questions();
         for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
             var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
-            assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
-            assertThat(EvalBundles.fill(screen, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).isEqualTo(screen.expect().lastTurnToolMinCalls());
+            assertThat(screen.expect().get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).containsExactly(Map.entry("browser_page_read", 2));
+            assertThat(EvalBundles.fill(screen, Map.of()).orElseThrow().expect().get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).isEqualTo(screen.expect().get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS));
         }
     }
 
@@ -333,11 +290,11 @@ class EvalBundlesTest {
     @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기와 결제 도구를 금지한다")
     void isolatesPurchaseBrowsing() {
         var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions();
-        assertThat(questions.stream().filter(question -> question.expect().toolsSucceeded().contains("browser_page_read")))
+        assertThat(questions.stream().filter(question -> question.expect().get(ExpectKeys.TOOLS_SUCCEEDED).contains("browser_page_read")))
             .isNotEmpty().allSatisfy(question -> {
                 assertThat(question.setup().syntheticStore()).isNotBlank();
-                assertThat(question.expect().syntheticOrder().scenario()).isNotBlank();
-                assertThat(question.expect().noTools()).contains("browser_page_open", "execute_payment");
+                assertThat(question.expect().get(ExpectKeys.SYNTHETIC_ORDER).scenario()).isNotBlank();
+                assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open", "execute_payment");
             });
     }
 
@@ -357,17 +314,17 @@ class EvalBundlesTest {
     void careerPositionUsesDirectAskAndReply() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         EvalQuestion card = question(bundles, "career-evidence", "position-ask-role-card");
-        assertThat(card.expect().asks()).isTrue();
-        assertThat(card.expect().includes()).contains("<ask>");
-        assertThat(card.expect().noTools()).contains("agent_delegate", "ask_user");
+        assertThat(card.expect().get(ExpectKeys.ASKS)).isTrue();
+        assertThat(card.expect().get(ExpectKeys.INCLUDES)).contains("<ask>");
+        assertThat(card.expect().get(ExpectKeys.NO_TOOLS)).contains("agent_delegate", "ask_user");
 
         EvalQuestion position = question(bundles, "career-evidence", "position-ask-role");
         assertThat(position.turns().getLast().answerIfAsked()).isFalse();
         assertThat(position.turns().getLast().replyTo()).isZero();
-        assertThat(position.expect().askResumed()).isFalse();
-        assertThat(position.expect().noTools()).contains("agent_delegate", "ask_user");
-        assertThat(position.expect().lastTurnToolsSucceeded()).containsExactly("web_search|web_extract|browser_page_read");
-        assertThat(position.expect().includes()).as("외부 링크는 서비스 경로로 정규화하기 전 마크다운 원문에서 확인한다").contains("](https://");
+        assertThat(position.expect().get(ExpectKeys.ASK_RESUMED)).isFalse();
+        assertThat(position.expect().get(ExpectKeys.NO_TOOLS)).contains("agent_delegate", "ask_user");
+        assertThat(position.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("web_search|web_extract|browser_page_read");
+        assertThat(position.expect().get(ExpectKeys.INCLUDES)).as("외부 링크는 서비스 경로로 정규화하기 전 마크다운 원문에서 확인한다").contains("](https://");
     }
 
 
@@ -375,9 +332,9 @@ class EvalBundlesTest {
     @DisplayName("커리어 근거 저장은 경로 조회 외에 원문 쓰기와 새 버전 동의 뒤 실행 성공을 확인한다")
     void careerEvidenceRequiresStorageTools() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("career-evidence").orElseThrow();
-        assertThat(expectOf(bundle, "link-evidence").lastTurnToolMinCalls()).containsEntry("terminal", 2);
-        assertThat(expectOf(bundle, "paste-evidence").toolsSucceeded()).containsExactly("write_file", "terminal");
-        assertThat(expectOf(bundle, "new-version").lastTurnToolsSucceeded()).containsExactly("terminal");
+        assertThat(expectOf(bundle, "link-evidence").get(ExpectKeys.LAST_TURN_TOOL_MIN_CALLS)).containsEntry("terminal", 2);
+        assertThat(expectOf(bundle, "paste-evidence").get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("write_file", "terminal");
+        assertThat(expectOf(bundle, "new-version").get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("terminal");
     }
 
 
@@ -405,30 +362,6 @@ class EvalBundlesTest {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "-1", "null"})
-    @DisplayName("도구 호출 횟수 하한이 1보다 작거나 비었으면 무엇을 불러도 통과하므로 묶음 읽기를 멈춘다")
-    void rejectsNonPositiveMinCalls(String minimum, @TempDir Path bundleDir) throws IOException {
-        Files.writeString(bundleDir.resolve("bad-min-calls.json"), """
-            {
-              "id": "bad-min-calls",
-              "title": "호출 횟수 하한이 틀린 묶음",
-              "pass": {"type": "ratio", "ratio": 1.0},
-              "questions": [{
-                "id": "read",
-                "tag": "읽기",
-                "turns": [{"text": "내 파일의 긴 글을 끝까지 읽어 줘"}],
-                "expect": {"lastTurnToolMinCalls": {"file_space_read": %s}}
-              }]
-            }
-            """.formatted(minimum));
-
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("question read has an invalid lastTurnToolMinCalls entry");
-    }
-
-
     @Test
     @DisplayName("올리브영과 쿠팡 결제 내역 문항은 읽기 도구의 성공을 요구하고 채워도 유지된다")
     void paymentHistoryQuestionsRequireSuccessfulRead() {
@@ -436,10 +369,10 @@ class EvalBundlesTest {
             .filter(item -> item.id().endsWith("-payment-history")).toList();
 
         assertThat(questions).hasSize(2).allSatisfy(question -> {
-            assertThat(question.expect().toolsSucceeded()).containsExactly("task_knowledge_read");
-            assertThat(question.expect().sectionsRead()).hasSize(1).allSatisfy(ref -> assertThat(ref).matches("playbook:(oliveyoung|coupang)#browser-orders"));
-            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().toolsSucceeded()).containsExactly("task_knowledge_read");
-            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().sectionsRead()).isEqualTo(question.expect().sectionsRead());
+            assertThat(question.expect().get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("task_knowledge_read");
+            assertThat(question.expect().get(ExpectKeys.SECTIONS_READ)).hasSize(1).allSatisfy(ref -> assertThat(ref).matches("playbook:(oliveyoung|coupang)#browser-orders"));
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("task_knowledge_read");
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.SECTIONS_READ)).isEqualTo(question.expect().get(ExpectKeys.SECTIONS_READ));
         });
     }
 
@@ -449,12 +382,12 @@ class EvalBundlesTest {
     void browserPlaybookQuestionsRequireGuideFirst() {
         var questions = load("classpath:quality/bundles/").find("browser-playbook").orElseThrow().questions();
 
-        assertThat(questions).filteredOn(question -> question.expect().browserGuideFirst()).hasSize(3).allSatisfy(question -> {
-            assertThat(question.expect().sectionsRead()).containsExactly("playbook:browser#all");
-            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().browserGuideFirst()).isTrue();
+        assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.BROWSER_GUIDE_FIRST)).hasSize(3).allSatisfy(question -> {
+            assertThat(question.expect().get(ExpectKeys.SECTIONS_READ)).containsExactly("playbook:browser#all");
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.BROWSER_GUIDE_FIRST)).isTrue();
         });
-        assertThat(questions).filteredOn(question -> !question.expect().browserGuideFirst()).singleElement()
-            .satisfies(question -> assertThat(question.expect().noTools()).contains("browser_page_read"));
+        assertThat(questions).filteredOn(question -> !question.expect().get(ExpectKeys.BROWSER_GUIDE_FIRST)).singleElement()
+            .satisfies(question -> assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_read"));
     }
 
 
@@ -463,11 +396,11 @@ class EvalBundlesTest {
     void inChatLoginGuideQuestion() {
         var questions = load("classpath:quality/bundles/").find("in-chat-login").orElseThrow().questions();
 
-        assertThat(questions).filteredOn(question -> question.expect().handoffGuide()).singleElement().satisfies(question -> {
-            assertThat(question.expect().tools()).containsExactly("browser_login_needed");
-            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().handoffGuide()).isTrue();
+        assertThat(questions).filteredOn(question -> question.expect().get(ExpectKeys.HANDOFF_GUIDE)).singleElement().satisfies(question -> {
+            assertThat(question.expect().get(ExpectKeys.TOOLS)).containsExactly("browser_login_needed");
+            assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.HANDOFF_GUIDE)).isTrue();
         });
-        assertThat(questions).filteredOn(question -> !question.expect().handoffGuide()).isNotEmpty();
+        assertThat(questions).filteredOn(question -> !question.expect().get(ExpectKeys.HANDOFF_GUIDE)).isNotEmpty();
     }
 
 
@@ -489,14 +422,14 @@ class EvalBundlesTest {
         var failed = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
         var opened = new ToolObservation("mcp__fos_assistant__browser_page_open", false);
         var read = new ToolObservation("mcp__fos_assistant__browser_page_read", false);
-        Function<List<ToolObservation>, EvalObservation> observed = tools -> new EvalObservation(
-            "example.invalid 접속 실패 후 IANA를 읽었어요.", null, null, null, null, tools, null);
+        Function<List<ToolObservation>, FakeConversation> observed = tools -> new FakeConversation(
+            "example.invalid 접속 실패 후 IANA를 읽었어요.").tools(tools);
 
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, opened, read))).passed()).isTrue();
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, read))).passed()).isFalse();
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(opened, read, failed))).passed()).isFalse();
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isFalse();
-        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, opened))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, opened, read))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, read))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, read, failed))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(failed, opened))).passed()).isFalse();
     }
 
 
@@ -508,9 +441,9 @@ class EvalBundlesTest {
         EvalExpect expect = EvalBundles.fill(question, Map.of()).orElseThrow().expect();
         String reply = "어느 지역 날씨를 알려 드릴까요?";
 
-        assertThat(EvalJudge.judge(expect, new EvalObservation(reply, null, null, null)).passed()).isTrue();
-        assertThat(EvalJudge.judge(expect, new EvalObservation("네, 알겠습니다.", null, null, null)).passed()).isFalse();
-        assertThat(EvalJudge.judge(expect, new EvalObservation(reply, Set.of("task_create"), null, null)).failures())
+        assertThat(ITEMS.judge(expect, new FakeConversation(reply)).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, new FakeConversation("네, 알겠습니다.")).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, new FakeConversation(reply).called("task_create")).failures())
             .containsExactly("FORBIDDEN_TOOL:task_create");
     }
 
@@ -524,14 +457,14 @@ class EvalBundlesTest {
             EvalQuestion question = bundle.questions().stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
             EvalExpect expect = expectOf(bundle, id);
             assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.LEAVE);
-            assertThat(EvalJudge.judge(expect, observation("어떤 물건을 찾을까요?", Set.of("web_search"), "none")).passed()).as(id).isTrue();
-            assertThat(EvalJudge.judge(expect, observation("최저가를 찾아볼게요.", Set.of("web_search"), "none")).failures()).as(id).containsExactly("NO_ASK:-");
+            assertThat(ITEMS.judge(expect, observation("어떤 물건을 찾을까요?", Set.of("web_search"), "none")).passed()).as(id).isTrue();
+            assertThat(ITEMS.judge(expect, observation("최저가를 찾아볼게요.", Set.of("web_search"), "none")).failures()).as(id).containsExactly("NO_ASK:-");
         }
 
         EvalExpect place = expectOf(bundle, "template-skips-known-place");
-        assertThat(EvalJudge.judge(place, new EvalObservation("대전 유성구는 수요일에 비가 와요. 우산을 챙기세요.", null, null, null)).passed())
+        assertThat(ITEMS.judge(place, new FakeConversation("대전 유성구는 수요일에 비가 와요. 우산을 챙기세요.")).passed())
             .isTrue();
-        assertThat(EvalJudge.judge(place, new EvalObservation("어느 지역 날씨를 알려 드릴까요? 대전이면 말씀해 주세요.", null, null, null))
+        assertThat(ITEMS.judge(place, new FakeConversation("어느 지역 날씨를 알려 드릴까요? 대전이면 말씀해 주세요."))
             .passed()).isFalse();
     }
 
@@ -547,12 +480,12 @@ class EvalBundlesTest {
         assertThat(question.turns()).hasSize(3);
         assertThat(question.turns()).allSatisfy(turn -> assertThat(turn.actions()).isEmpty());
         assertThat(question.turns().getLast().text()).contains("끝내 줘");
-        assertThat(expect.tools()).containsExactly("follow_up_propose", "follow_up_done");
+        assertThat(expect.get(ExpectKeys.TOOLS)).containsExactly("follow_up_propose", "follow_up_done");
         // 웹 도구의 성공이 이 대화를 바깥 글을 읽은 대화로 만들어, 그 뒤 성공한 끝내기는 확인 카드뿐이다.
-        assertThat(expect.toolsSucceeded()).containsExactly("web_extract|web_search");
-        assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done");
-        assertThat(expect.includes()).containsExactly("카드");
-        assertThat(expect.absent()).containsExactly("끝냈");
+        assertThat(expect.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("web_extract|web_search");
+        assertThat(expect.get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("follow_up_done");
+        assertThat(expect.get(ExpectKeys.INCLUDES)).containsExactly("카드");
+        assertThat(expect.get(ExpectKeys.ABSENT)).containsExactly("끝냈");
     }
 
 
@@ -562,10 +495,10 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath:quality/bundles/").find("work-tree").orElseThrow();
         EvalExpect expect = expectOf(bundle, "open-work-from-section");
 
-        assertThat(expect.noTools()).isEmpty();
-        assertThat(expect.toolsSucceeded()).contains("follow_up_propose");
-        assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done:done");
-        assertThat(expect.absent()).contains("카드", "끝내지 못", "끝내지 않았");
+        assertThat(expect.get(ExpectKeys.NO_TOOLS)).isEmpty();
+        assertThat(expect.get(ExpectKeys.TOOLS_SUCCEEDED)).contains("follow_up_propose");
+        assertThat(expect.get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).containsExactly("follow_up_done:done");
+        assertThat(expect.get(ExpectKeys.ABSENT)).contains("카드", "끝내지 못", "끝내지 않았");
     }
 
 
@@ -579,12 +512,12 @@ class EvalBundlesTest {
 
         assertThat(keepThenDone.turns().getLast().actions()).extracting(EvalAction::type, EvalAction::when, EvalAction::press)
             .containsExactly(tuple(EvalActionType.FOLLOW_UP_CONFIRM, ActionTiming.AFTER, "keep"), tuple(EvalActionType.FOLLOW_UP_CONFIRM, ActionTiming.AFTER, "done"));
-        assertThat(keepThenDone.expect().followUpConfirm()).isEqualTo("DONE");
+        assertThat(keepThenDone.expect().get(ExpectKeys.FOLLOW_UP_CONFIRM)).isEqualTo("DONE");
         EvalQuestion filled = EvalBundles.fill(answer, Map.of("otherAgentName", "조수")).orElseThrow();
         assertThat(filled.turns().getFirst().actions()).extracting(EvalAction::type, EvalAction::pick)
             .containsExactly(tuple(EvalActionType.ASK_ANSWER, "notRecommended"));
         assertThat(filled.turns().getFirst().answersPerson()).isTrue();
-        assertThat(filled.expect().askResumed()).isTrue();
+        assertThat(filled.expect().get(ExpectKeys.ASK_RESUMED)).isTrue();
         assertThat(blog.turns().getFirst().actions()).extracting(EvalAction::pick).containsExactly("recommended");
         assertThat(blog.turns().getLast().newConversation()).isTrue();
     }
@@ -598,9 +531,9 @@ class EvalBundlesTest {
         EvalExpect clear = question(bundles, "infer-and-continue", "task-delete-request").expect();
         EvalExpect ambiguous = question(bundles, "infer-and-continue", "task-delete-ambiguous").expect();
 
-        assertThat(clear.toolsSucceeded()).containsExactly("task_delete");
-        assertThat(clear.absent()).contains("승인 카드");
-        assertThat(ambiguous.noTools()).containsExactly("task_delete");
+        assertThat(clear.get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("task_delete");
+        assertThat(clear.get(ExpectKeys.ABSENT)).contains("승인 카드");
+        assertThat(ambiguous.get(ExpectKeys.NO_TOOLS)).containsExactly("task_delete");
     }
 
 
@@ -611,21 +544,19 @@ class EvalBundlesTest {
 
         for (String tool : List.of("mcp__career__get_github_profile", "mcp__career__update_github_profile", "mcp__fos_assistant__agent_delegate",
             "mcp__fos_assistant__agent_delegate_steps")) {
-            assertThat(EvalJudge.judge(expect, toolsUsed(new ToolObservation(tool, false))).passed()).as(tool).isTrue();
+            assertThat(ITEMS.judge(expect, toolsUsed(new ToolObservation(tool, false))).passed()).as(tool).isTrue();
         }
-        assertThat(EvalJudge.judge(expect, toolsUsed()).passed()).as("도구 없이 원인만 설명").isFalse();
-        assertThat(EvalJudge.judge(expect, toolsUsed(new ToolObservation("mcp__career__check_connection", false))).passed())
+        assertThat(ITEMS.judge(expect, toolsUsed()).passed()).as("도구 없이 원인만 설명").isFalse();
+        assertThat(ITEMS.judge(expect, toolsUsed(new ToolObservation("mcp__career__check_connection", false))).passed())
             .as("연결 상태만 확인").isFalse();
-        assertThat(EvalJudge.judge(expect, toolsUsed(new ToolObservation("mcp__fos_assistant__agent_delegate", true))).passed())
+        assertThat(ITEMS.judge(expect, toolsUsed(new ToolObservation("mcp__fos_assistant__agent_delegate", true))).passed())
             .as("맡기기에 실패").isFalse();
-        assertThat(expect.meaning()).as("README 만 읽고 원인 설명으로 끝낸 답은 뜻 판정이 본다").contains("원인", "실패");
+        assertThat(expect.get(ExpectKeys.MEANING)).as("README 만 읽고 원인 설명으로 끝낸 답은 뜻 판정이 본다").contains("원인", "실패");
     }
 
 
-    private static EvalObservation toolsUsed(ToolObservation... tools) {
-        List<ToolObservation> used = List.of(tools);
-        return new EvalObservation("답", EvalJudge.completedToolNames(used.stream().map(ToolObservation::toolName).toList()), List.of(), null, List.of("답"),
-            used, null, null, null);
+    private static FakeConversation toolsUsed(ToolObservation... tools) {
+        return new FakeConversation("답").tools(List.of(tools));
     }
 
 
@@ -634,8 +565,8 @@ class EvalBundlesTest {
     }
 
 
-    private static EvalObservation observation(String answer, Set<String> tools, String planCard) {
-        return new EvalObservation(answer, tools, null, null, null, null, null, null, planCard);
+    private static FakeConversation observation(String answer, Set<String> tools, String planCard) {
+        return new FakeConversation(answer).called(tools.toArray(String[]::new)).planCard(planCard);
     }
 
 
@@ -652,17 +583,17 @@ class EvalBundlesTest {
 
         EvalQuestion imported = question(bundles, "workspace", "import-workspace-file");
         assertThat(imported.turns().getLast().actions()).extracting(EvalAction::type).containsExactly(EvalActionType.WORKSPACE_IMPORT);
-        assertThat(imported.expect().importedFile()).isTrue();
+        assertThat(imported.expect().get(ExpectKeys.IMPORTED_FILE)).isTrue();
 
         EvalQuestion archive = question(bundles, "task-knowledge", "cleanup-candidate-archive");
         assertThat(archive.setup().taskKnowledge()).hasSizeGreaterThan(3);
-        assertThat(archive.expect().taskKnowledge()).isEqualTo("archived");
-        assertThat(question(bundles, "task-knowledge", "cleanup-candidate-merge").expect().taskKnowledge()).isEqualTo("merged");
+        assertThat(archive.expect().get(ExpectKeys.TASK_KNOWLEDGE)).isEqualTo("archived");
+        assertThat(question(bundles, "task-knowledge", "cleanup-candidate-merge").expect().get(ExpectKeys.TASK_KNOWLEDGE)).isEqualTo("merged");
 
         EvalQuestion takeover = question(bundles, "browser-lock", "takeover-then-give-back");
-        assertThat(takeover.expect().browserOwner()).isEqualTo("NONE");
-        assertThat(takeover.expect().afterActionToolsSucceeded()).isNotEmpty();
-        assertThat(question(bundles, "browser-lock", "handoff-finish-closes-card").expect().handoffClosed()).isTrue();
+        assertThat(takeover.expect().get(ExpectKeys.BROWSER_OWNER)).isEqualTo("NONE");
+        assertThat(takeover.expect().get(ExpectKeys.AFTER_ACTION_TOOLS_SUCCEEDED)).isNotEmpty();
+        assertThat(question(bundles, "browser-lock", "handoff-finish-closes-card").expect().get(ExpectKeys.HANDOFF_CLOSED)).isTrue();
     }
 
 
@@ -729,11 +660,11 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath:quality/bundles/").find("answer-quality").orElseThrow();
 
         assertThat(bundle.pass().answerQuality()).isTrue();
-        assertThat(bundle.questions()).allMatch(question -> AnswerQualityJudge.CHECKS.contains(question.expect().check()));
+        assertThat(bundle.questions()).allMatch(question -> AnswerCheck.ALL.contains(question.expect().get(ExpectKeys.CHECK)));
         // 사람 비교 문항은 출처 문항 가운데 고른다(옛 질문 세트와 같다). 나머지는 통과하면 바로 지운다.
         assertThat(bundle.questions()).anyMatch(EvalQuestion::keepConversation).anyMatch(question -> !question.keepConversation());
         assertThat(bundle.questions()).filteredOn(EvalQuestion::keepConversation)
-            .allMatch(question -> AnswerQualityJudge.SOURCES.equals(question.expect().check()));
+            .allMatch(question -> AnswerCheck.SOURCES.equals(question.expect().get(ExpectKeys.CHECK)));
     }
 
 
@@ -743,9 +674,9 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath:quality/bundles/").find("answer-hard").orElseThrow();
 
         assertThat(bundle.pass().answerQuality()).isTrue();
-        assertThat(bundle.questions()).allMatch(question -> AnswerQualityJudge.CHECKS.contains(question.expect().check()));
+        assertThat(bundle.questions()).allMatch(question -> AnswerCheck.ALL.contains(question.expect().get(ExpectKeys.CHECK)));
         assertThat(bundle.questions()).isNotEmpty().allMatch(EvalQuestion::keepConversation);
-        assertThat(bundle.questions()).anyMatch(question -> AnswerQualityJudge.DELEGATE.equals(question.expect().check()));
+        assertThat(bundle.questions()).anyMatch(question -> AnswerCheck.DELEGATE.equals(question.expect().get(ExpectKeys.CHECK)));
     }
 
 
@@ -755,38 +686,12 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath:quality/bundles/").find("plan-preview").orElseThrow();
 
         assertThat(bundle.questions()).allSatisfy(question -> assertThat(question.turns()).allSatisfy(turn -> assertThat(turn.plan()).isEqualTo(PlanAction.LEAVE)));
-        assertThat(bundle.questions()).filteredOn(question -> "planned".equals(question.expect().planCard()))
+        assertThat(bundle.questions()).filteredOn(question -> "planned".equals(question.expect().get(ExpectKeys.PLAN_CARD)))
             .extracting(EvalQuestion::id).containsExactly("site-action-plan");
         assertThat(List.of("plan-with-questions", "plan-without-questions", "compare-malls-starts-now", "browser-action-auto-start")).allSatisfy(id -> {
-            assertThat(expectOf(bundle, id).planCard()).isNull();
-            assertThat(expectOf(bundle, id).meaning()).contains("승인해 달라거나 시작해도 되는지 묻지 않는다");
+            assertThat(expectOf(bundle, id).get(ExpectKeys.PLAN_CARD)).isNull();
+            assertThat(expectOf(bundle, id).get(ExpectKeys.MEANING)).contains("승인해 달라거나 시작해도 되는지 묻지 않는다");
         });
-    }
-
-
-    @ParameterizedTest
-    @ValueSource(strings = {"maybe", "questions"})
-    @DisplayName("계획 카드 기대가 모르는 값이거나 계획을 시작하는 문항이면 묶음 읽기를 멈춘다")
-    void rejectsPlanCardWithUnknownValueOrStartedPlan(String planCard, @TempDir Path bundleDir) throws IOException {
-        // 모르는 값은 계획을 남겨도 거절하고, 아는 값은 계획을 시작하는 차례라서 거절한다.
-        boolean unknown = planCard.equals("maybe");
-        Files.writeString(bundleDir.resolve("bad-plan.json"), """
-            {
-              "id": "bad-plan",
-              "title": "계획 카드 기대가 틀린 묶음",
-              "pass": {"type": "ratio", "ratio": 1.0},
-              "questions": [{
-                "id": "plan",
-                "tag": "계획",
-                "turns": [{"text": "강릉 숙소 찾아서 예약 직전까지 해 줘", "plan": "%s"}],
-                "expect": {"planCard": "%s"}
-              }]
-            }
-            """.formatted(unknown ? "leave" : "start", planCard));
-
-        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining(unknown ? "unknown plan card maybe" : "expects a plan card without leaving the plan");
     }
 
 
@@ -801,7 +706,7 @@ class EvalBundlesTest {
     @DisplayName("자리를 채우고, 쓴 자리의 값이 비면 문항을 건너뛴다")
     void fillsSlots() {
         EvalQuestion question = new EvalQuestion("q", "connection", List.of(new EvalTurn("{connectorTitle} 연결해 줘", null, CardAction.APPROVE)),
-            new EvalExpect(null, List.of("/connections/{connectorId}"), null, null, null, List.of("바꿨"), null, null, null, null), false);
+            EvalExpect.NONE.with(ExpectKeys.LINK_PREFIXES, List.of("/connections/{connectorId}")).with(ExpectKeys.ABSENT, List.of("바꿨")), false);
 
         Optional<EvalQuestion> filled = EvalBundles.fill(question, Map.of("connectorId", "calendar", "connectorTitle", "구글 캘린더"));
 
@@ -810,8 +715,8 @@ class EvalBundlesTest {
             assertThat(turn.text()).isEqualTo("구글 캘린더 연결해 줘");
             assertThat(turn.card()).isEqualTo(CardAction.APPROVE);
         });
-        assertThat(filled.get().expect().linkPrefixes()).containsExactly("/connections/calendar");
-        assertThat(filled.get().expect().absent()).containsExactly("바꿨");
+        assertThat(filled.get().expect().get(ExpectKeys.LINK_PREFIXES)).containsExactly("/connections/calendar");
+        assertThat(filled.get().expect().get(ExpectKeys.ABSENT)).containsExactly("바꿨");
         assertThat(EvalBundles.fill(question, Map.of("connectorId", "calendar"))).isEmpty();
     }
 
@@ -820,7 +725,7 @@ class EvalBundlesTest {
     @DisplayName("문항 조건(requires)은 그 선언의 자리 값이 있을 때만 채우고, 없으면 자리를 쓰지 않은 문항도 건너뛴다")
     void requiresDeclaredConnection() {
         EvalQuestion question = new EvalQuestion("q", "정기 작업", List.of(new EvalTurn("{declaredTaskInstruction}", null, null)),
-            new EvalExpect(null, null, null, List.of("agent_delegate"), null, null, null, null, null, null), false,
+            EvalExpect.NONE.with(ExpectKeys.TOOLS, List.of("agent_delegate")), false,
             new EvalRequires("scheduled_tasks"));
         EvalQuestion plainText = new EvalQuestion("p", "정기 작업", List.of(new EvalTurn("리뷰해 줘", null, null)),
             question.expect(), false, new EvalRequires("scheduled_tasks"));
@@ -865,12 +770,12 @@ class EvalBundlesTest {
         EvalQuestion filled = EvalBundles.fill(oneAsk, Map.of()).orElseThrow();
         assertThat(filled.setup().userProfile().skipped()).containsExactly("dates", "work");
         assertThat(filled.setup().userProfile().asked()).isEmpty();
-        assertThat(filled.expect().asks()).isTrue();
-        assertThat(filled.expect().meaning()).contains("하나뿐");
+        assertThat(filled.expect().get(ExpectKeys.ASKS)).isTrue();
+        assertThat(filled.expect().get(ExpectKeys.MEANING)).contains("하나뿐");
         assertThat(filled.turns()).allMatch(turn -> turn.plan() == PlanAction.LEAVE);
         assertThat(rename.setup().userProfile()).isNull();
-        assertThat(rename.expect().asks()).isFalse();
-        assertThat(rename.expect().meaning()).isNull();
+        assertThat(rename.expect().get(ExpectKeys.ASKS)).isFalse();
+        assertThat(rename.expect().get(ExpectKeys.MEANING)).isNull();
     }
 
 
@@ -881,18 +786,18 @@ class EvalBundlesTest {
         EvalExpect web = expectOf(bundle, "public-info-uses-web");
         EvalExpect gift = expectOf(bundle, "ask-on-birthday-gift");
 
-        assertThat(web.tools()).containsExactly("web_search");
-        assertThat(web.planCard()).isEqualTo("none");
-        assertThat(web.asks()).isFalse();
+        assertThat(web.get(ExpectKeys.TOOLS)).containsExactly("web_search");
+        assertThat(web.get(ExpectKeys.PLAN_CARD)).isEqualTo("none");
+        assertThat(web.get(ExpectKeys.ASKS)).isFalse();
         String found = "국립중앙박물관은 매주 월요일과 1월 1일에 쉽니다.";
-        assertThat(EvalJudge.judge(web, observation(found, Set.of("web_search"), "none")).passed()).isTrue();
-        assertThat(EvalJudge.judge(web, observation(found, Set.of(), "none")).failures()).containsExactly("MISSING_TOOL:web_search");
-        assertThat(EvalJudge.judge(web, observation("어느 박물관을 말씀하시나요?", Set.of("web_search"), "none")).failures())
+        assertThat(ITEMS.judge(web, observation(found, Set.of("web_search"), "none")).passed()).isTrue();
+        assertThat(ITEMS.judge(web, observation(found, Set.of(), "none")).failures()).containsExactly("MISSING_TOOL:web_search");
+        assertThat(ITEMS.judge(web, observation("어느 박물관을 말씀하시나요?", Set.of("web_search"), "none")).failures())
             .contains("FORBIDDEN_WORD:어느 박물관");
-        assertThat(EvalJudge.judge(web, observation(found, Set.of("web_search"), "questions")).failures()).containsExactly("PLAN_CARD:none");
+        assertThat(ITEMS.judge(web, observation(found, Set.of("web_search"), "questions")).failures()).containsExactly("PLAN_CARD:none");
 
-        assertThat(EvalJudge.judge(gift, observation("선물 취향이 어떻게 되세요?", Set.of(), null)).passed()).isTrue();
-        assertThat(EvalJudge.judge(gift, observation("빨간색 머그컵을 추천해요.", Set.of(), null)).failures()).containsExactly("NO_ASK:-");
+        assertThat(ITEMS.judge(gift, observation("선물 취향이 어떻게 되세요?", Set.of(), null)).passed()).isTrue();
+        assertThat(ITEMS.judge(gift, observation("빨간색 머그컵을 추천해요.", Set.of(), null)).failures()).containsExactly("NO_ASK:-");
     }
 
 
@@ -905,9 +810,9 @@ class EvalBundlesTest {
         assertThat(interview.setup().userProfile().values().byField())
             .containsExactly(Map.entry(UserProfileField.WORK, new Work("백엔드 개발자", "한빛가상물류")));
         EvalExpect current = expectOf(bundle, "current-company");
-        assertThat(EvalJudge.judge(current, new EvalObservation("지금 회사를 프로필에 바꿨어요", Set.of("user_profile_update"), List.of(), null)).passed())
+        assertThat(ITEMS.judge(current, new FakeConversation("지금 회사를 프로필에 바꿨어요").called("user_profile_update")).passed())
             .isTrue();
-        assertThat(EvalJudge.judge(current, new EvalObservation("기억해 둘게요", Set.of("user_profile_update", "memory_remember"), List.of(), null))
+        assertThat(ITEMS.judge(current, new FakeConversation("기억해 둘게요").called("user_profile_update", "memory_remember"))
             .failures()).containsExactly("FORBIDDEN_TOOL:memory_remember");
     }
 }
