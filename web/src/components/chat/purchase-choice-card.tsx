@@ -15,7 +15,6 @@ import {
   chargeOf,
   commitBlocked,
   commitLabel,
-  initialPick,
   needsOptionStep,
   selectableOption,
   variantGroups,
@@ -24,6 +23,12 @@ import {
   type ChoicePick,
   type LastChoice,
 } from "@/lib/last-choice";
+import {
+  discountConsents,
+  pickOf,
+  unlinkedComparisons,
+  type ChangedPick,
+} from "@/lib/choice-benefit";
 import { ChatCardFrame } from "./chat-card-frame";
 import {
   CandidateList,
@@ -31,19 +36,21 @@ import {
   ComparisonList,
 } from "./purchase-choice-candidates";
 import { OfferImage, Quantity } from "./product-offer-parts";
+import { ConsentLines } from "./purchase-choice-benefit";
 import { PurchaseChoiceTerms } from "./purchase-choice-terms";
 import { useOfferNow } from "./use-offer-now";
 
 /**
  * 화면에서 고르는 중인 값이다. 카드가 단계 안과 답 아래 사이를 옮겨 다시 그려져도 남게 대화 수준이 카드마다 갖는다(rule-69).
- * 그 개정에만 쓴다. 서버가 개정을 올리면 서버 값으로 돌아간다.
+ * 옵션과 수량은 그 개정에만 쓰고, 서버가 개정을 올리면 서버 값으로 돌아간다. 포인트와 카드는 사람이 바꾼 것만 남긴다.
  */
 export type ChoiceDraft = {
   revision: number;
   /** 옵션 묶음 이름마다 고른 옵션 번호다 */
   options: Record<string, string>;
   quantity: number;
-  pick: ChoicePick;
+  /** 사람이 직접 바꾼 포인트와 카드다. 조건을 다시 읽어 개정이 올라도 남긴다 */
+  changed: ChangedPick;
   /** 후보를 고른 뒤 「다른 후보 보기」 로 목록을 펼쳤다 */
   showCandidates: boolean;
 };
@@ -85,6 +92,8 @@ export function PurchaseChoiceCard({
   onChanged: (next: ProductOffer | null) => void;
 }) {
   const value = currentDraft(choice, draft.value);
+  const pick = pickOf(choice, value.changed);
+  const inDiscount = discountConsents(choice);
   const { send, sending, error } = useChoiceSend(offer, onChanged);
   const now = useOfferNow(offer);
   const expired =
@@ -145,7 +154,7 @@ export function PurchaseChoiceCard({
         update={update}
         preview={preview}
       />
-      {choice.comparisons?.length ? (
+      {choice.comparisons && unlinkedComparisons(choice) ? (
         <ComparisonList rows={choice.comparisons} />
       ) : null}
       {stage === "OPTIONS" && candidate ? (
@@ -165,22 +174,29 @@ export function PurchaseChoiceCard({
       {stage === "READY" && candidate ? (
         <ReadyStep
           choice={choice}
-          pick={value.pick}
+          pick={pick}
           live={live}
           onQuantity={(quantity) =>
             preview(candidate.id, [...choice.optionIds], quantity)
           }
-          onPick={(pick) => update({ pick })}
+          onChange={(changed) =>
+            update({ changed: { ...value.changed, ...changed } })
+          }
           onCommit={() =>
             void send(() =>
               commitProductChoice(
                 offer.offerId,
-                commitBody(choice, candidate.id, value.pick),
+                commitBody(choice, candidate.id, pick),
               ),
             )
           }
         />
       ) : null}
+      <ConsentLines
+        rows={(choice.consents ?? []).filter(
+          (row) => !inDiscount.includes(row),
+        )}
+      />
       <ChosenSummary
         choice={choice}
         stage={stage}
@@ -280,6 +296,11 @@ function CandidateSection({
   const candidate = choice.candidates.find(
     (row) => row.id === choice.candidateId,
   );
+  // 고르는 중인 옵션과 수량이 비교한 때와 다르면 앞 금액과 체감가가 남지 않게 화면의 값을 쓴다.
+  const configuration = {
+    optionIds: Object.values(value.options),
+    quantity: value.quantity,
+  };
   // 맡긴 뒤(CHOSEN)와 인상 확인 중(PRICE)에는 다시 고르는 단추를 두지 않는다. 한 번 눌러 맡긴 구매가 바로 끝나지 않게 한다.
   const reopenable =
     choice.canPreview && live && (stage === "OPTIONS" || stage === "READY");
@@ -287,7 +308,7 @@ function CandidateSection({
     (value.showCandidates && choice.canPreview) ? (
     <CandidateList
       choice={choice}
-      selected={choice.candidateId}
+      configuration={configuration}
       disabled={!live || !choice.canPreview}
       onPick={(row) => {
         update({ showCandidates: false, options: {} });
@@ -296,10 +317,9 @@ function CandidateSection({
     />
   ) : candidate ? (
     <ChosenCandidate
+      choice={choice}
       candidate={candidate}
-      recommendation={choice.recommendation}
-      optionIds={choice.optionIds}
-      quantity={choice.quantity}
+      configuration={configuration}
       onShowOthers={
         reopenable && choice.candidates.length > 1
           ? () => update({ showCandidates: true })
@@ -333,7 +353,7 @@ function currentDraft(choice: LastChoice, stored: ChoiceDraft | null) {
     revision: choice.revision,
     options,
     quantity: choice.quantity,
-    pick: initialPick(choice),
+    changed: stored?.changed ?? {},
     showCandidates: false,
   } satisfies ChoiceDraft;
 }
@@ -362,14 +382,14 @@ function ReadyStep({
   pick,
   live,
   onQuantity,
-  onPick,
+  onChange,
   onCommit,
 }: {
   choice: LastChoice;
   pick: ChoicePick;
   live: boolean;
   onQuantity: (quantity: number) => void;
-  onPick: (pick: ChoicePick) => void;
+  onChange: (changed: ChangedPick) => void;
   onCommit: () => void;
 }) {
   return (
@@ -394,7 +414,7 @@ function ReadyStep({
         choice={choice}
         pick={pick}
         disabled={!live}
-        onPick={onPick}
+        onChange={onChange}
       />
       <CommitButton
         choice={choice}

@@ -3,103 +3,196 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import {
-  candidateTotal,
+  candidateOffer,
+  comparedName,
+  comparedQuantity,
+  effectivePrice,
+  foldedComparisons,
+  overBudget,
+  unlinkedComparisons,
+  type ChoiceConfiguration,
+} from "@/lib/choice-benefit";
+import {
   hasSelectableOptions,
   needsOptionStep,
-  overBudget,
   won,
   type ChoiceCandidate,
   type ChoiceComparison,
   type ChoiceRecommendation,
   type LastChoice,
 } from "@/lib/last-choice";
+import { RewardLines, unitPrice } from "./purchase-choice-benefit";
 import { OfferImage } from "./product-offer-parts";
 
 /** 마지막 선택 카드의 후보 목록과 고른 후보, 비교한 상품이다. `purchase-choice-card.tsx` 가 쓴다 */
 
-/** 후보 목록이다. 배송비를 더한 합계가 예산을 넘거나 바로 살 수 없는 후보는 가격과 링크만 보인다(스펙 REQ3) */
+/** 후보 목록이다. 보이는 합계가 예산을 넘거나 바로 살 수 없는 후보는 가격과 링크만 보인다(스펙 REQ3) */
 export function CandidateList({
   choice,
-  selected,
+  configuration,
   disabled,
   onPick,
 }: {
   choice: LastChoice;
-  selected: string | undefined;
+  /** 화면에서 지금 고른 옵션과 수량이다. 옵션은 고른 후보에만 쓴다 */
+  configuration: ChoiceConfiguration;
   disabled: boolean;
   onPick: (candidate: ChoiceCandidate) => void;
 }) {
+  const { quantity } = configuration;
+  const folded = unlinkedComparisons(choice) ? [] : foldedComparisons(choice);
   return (
-    <ul className="space-y-2" data-testid="purchase-choice-candidates">
-      {choice.candidates.map((row) => {
-        const over = overBudget(choice, row);
-        return (
-          <li
-            key={row.id}
-            data-testid="purchase-choice-candidate"
-            data-selected={row.id === selected || undefined}
-            className={cn(
-              "flex min-w-0 gap-3 rounded-md border border-border p-2",
-              row.id === selected && "border-primary",
-            )}
-          >
-            <OfferImage key={row.imageUrl} url={row.imageUrl ?? null} />
-            <div className="min-w-0 flex-1 space-y-1">
-              <CandidateFacts candidate={row} quantity={choice.quantity} />
-              <Recommendation
-                candidate={row}
-                recommendation={choice.recommendation}
-              />
-              {!row.available ? (
-                <p className="text-xs text-muted-foreground">
-                  여기서는 바로 살 수 없어요. 링크에서 확인해 주세요.
-                </p>
-              ) : !hasSelectableOptions(row) ? (
-                <p className="text-xs text-muted-foreground">
-                  품절이 아니고 추가 금액을 확인한 옵션이 없어요. 링크에서
-                  확인해 주세요.
-                </p>
-              ) : over ? (
-                <p className="text-xs text-muted-foreground">
-                  배송비를 더하면 예산 {won(choice.budgetKrw ?? 0)}을 넘어요.
-                </p>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={needsOptionStep(row) ? "outline" : "default"}
-                  disabled={disabled}
-                  data-testid="purchase-choice-pick"
-                  onClick={() => onPick(row)}
-                >
-                  {needsOptionStep(row) ? "옵션 보기" : "이 상품 고르기"}
-                </Button>
+    <>
+      <ul
+        className="@container space-y-2"
+        data-testid="purchase-choice-candidates"
+      >
+        {choice.candidates.map((row) => {
+          const selected = row.id === choice.candidateId;
+          // 다시 고르면 옵션도 처음부터 고르므로 예산은 고른 옵션이 아니라 후보의 대표 구성으로 본다.
+          const before = candidateOffer(choice, row, {
+            optionIds: [],
+            quantity,
+          });
+          const recommended = choice.recommendation?.candidateId === row.id;
+          return (
+            <li
+              key={row.id}
+              data-testid="purchase-choice-candidate"
+              data-selected={selected || undefined}
+              className={cn(
+                "flex min-w-0 gap-3 rounded-md border border-border p-2.5",
+                (selected || recommended) && "border-primary",
               )}
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+            >
+              <OfferImage key={row.imageUrl} url={row.imageUrl ?? null} />
+              <div className="min-w-0 flex-1 space-y-1.5 @lg:flex @lg:items-start @lg:gap-4 @lg:space-y-0">
+                <div className="min-w-0 flex-1">
+                  <CandidateFacts
+                    choice={choice}
+                    candidate={row}
+                    configuration={
+                      selected
+                        ? configuration
+                        : { ...configuration, optionIds: [] }
+                    }
+                    benefit
+                  />
+                </div>
+                <PickAction
+                  choice={choice}
+                  candidate={row}
+                  over={overBudget(choice, before.totalKrw)}
+                  disabled={disabled}
+                  onPick={() => onPick(row)}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {folded.length > 0 ? (
+        <FoldedComparisons
+          rows={folded}
+          stale={!comparedQuantity(choice, quantity)}
+        />
+      ) : null}
+    </>
   );
 }
 
-/** 후보 한 개의 이름, 판매처, 요청 수량의 합계, 도착 예정, 지난 구매가와 비교 링크다 */
-function CandidateFacts({
+/** 후보를 고르는 단추다. 고를 수 없으면 단추 대신 까닭을 보인다 */
+function PickAction({
+  choice,
   candidate,
-  quantity,
+  over,
+  disabled,
+  onPick,
 }: {
+  choice: LastChoice;
   candidate: ChoiceCandidate;
-  quantity: number;
+  over: boolean;
+  disabled: boolean;
+  onPick: () => void;
 }) {
+  const reason = !candidate.available
+    ? "여기서는 바로 살 수 없어요. 링크에서 확인해 주세요."
+    : !hasSelectableOptions(candidate)
+      ? "품절이 아니고 추가 금액을 확인한 옵션이 없어요. 링크에서 확인해 주세요."
+      : over
+        ? `배송비를 더하면 예산 ${won(choice.budgetKrw ?? 0)}을 넘어요.`
+        : null;
+  if (reason)
+    return (
+      <p className="text-xs text-muted-foreground @lg:max-w-40">{reason}</p>
+    );
+  const options = needsOptionStep(candidate);
+  // 추천이 있으면 추천한 후보의 단추만 채워 눈에 띄게 한다.
+  const filled = choice.recommendation
+    ? choice.recommendation.candidateId === candidate.id
+    : !options;
+  return (
+    <Button
+      type="button"
+      size="sm"
+      className="shrink-0"
+      variant={filled ? "default" : "outline"}
+      disabled={disabled}
+      data-testid="purchase-choice-pick"
+      onClick={onPick}
+    >
+      {options ? "옵션 보기" : "이 상품 고르기"}
+    </Button>
+  );
+}
+
+/**
+ * 후보 한 개의 이름, 판매처, 결제 예상액과 비교 링크다. `benefit` 이면 확인한 할인과 적립, 체감가를 고르는 단추 가까이에 함께 보인다. 조건을
+ * 읽은 뒤에는 주문서에서 읽은 값을 마지막 카드가 보이므로 여기서는 뺀다.
+ */
+function CandidateFacts({
+  choice,
+  candidate,
+  configuration,
+  benefit,
+}: {
+  choice: LastChoice;
+  candidate: ChoiceCandidate;
+  configuration: ChoiceConfiguration;
+  benefit: boolean;
+}) {
+  const { totalKrw, comparison } = candidateOffer(
+    choice,
+    candidate,
+    configuration,
+  );
+  const unit =
+    comparison?.unitCount === undefined
+      ? undefined
+      : {
+          count: comparison.unitCount,
+          label: comparison.unitLabel ?? "단위",
+        };
   const shipping =
     candidate.shippingKrw === undefined
       ? "배송비는 주문서에서 확인돼요"
       : candidate.shippingKrw === 0
         ? "무료배송"
         : `배송비 ${won(candidate.shippingKrw)} 포함`;
+  const discount = comparison?.discountKrw ?? 0;
+  const name = comparison && comparedName(candidate, comparison);
+  const recommended = choice.recommendation?.candidateId === candidate.id;
   return (
-    <div className="min-w-0 space-y-0.5 text-xs text-muted-foreground">
-      <p className="truncate text-sm text-foreground">{candidate.title}</p>
+    <div className="min-w-0 space-y-1 text-xs text-muted-foreground">
+      {recommended ? (
+        <span
+          className="inline-block rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary"
+          data-testid="purchase-choice-recommended"
+        >
+          추천
+        </span>
+      ) : null}
+      <p className="text-sm break-words text-foreground">{candidate.title}</p>
       <p>
         <a
           href={candidate.url}
@@ -109,14 +202,55 @@ function CandidateFacts({
         >
           {candidate.store}
         </a>
-        {" · "}
-        <span data-testid="purchase-choice-total">
-          {quantity > 1 ? `${quantity}개 ` : ""}
-          {won(candidateTotal(candidate, quantity))}
-        </span>{" "}
-        ({shipping})
+        {candidate.arrival ? `, ${candidate.arrival}` : null}
       </p>
-      {candidate.arrival ? <p>{candidate.arrival}</p> : null}
+      {name && benefit ? (
+        <p data-testid="purchase-choice-compared-name">{name} 기준</p>
+      ) : null}
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="sr-only">결제 예상액</span>
+        <span
+          className={cn(
+            "text-foreground",
+            benefit && "text-base font-semibold",
+          )}
+          data-testid="purchase-choice-total"
+        >
+          {configuration.quantity > 1 ? `${configuration.quantity}개 ` : ""}
+          {won(totalKrw)}
+        </span>
+        {benefit && unit && comparison?.expectedTotalKrw !== undefined ? (
+          <span data-testid="purchase-choice-unit">
+            {unit.label}당 {unitPrice(comparison.expectedTotalKrw, unit.count)}
+          </span>
+        ) : null}
+      </p>
+      <p data-testid="purchase-choice-included">
+        {discount > 0 ? `할인 ${won(discount)} 적용, ` : ""}
+        {shipping}
+      </p>
+      {benefit && !unlinkedComparisons(choice) ? (
+        <RewardLines
+          totalKrw={comparison?.expectedTotalKrw}
+          rewardKrw={comparison?.expectedRewardKrw}
+          conditionalKrw={comparison?.conditionalRewardKrw}
+          conditions={comparison?.rewardConditions}
+          unit={unit}
+        />
+      ) : null}
+      {benefit ? (
+        <PlannedCoupon
+          choice={choice}
+          store={candidate.store}
+          couponKrw={comparison?.consentCouponKrw ?? 0}
+        />
+      ) : null}
+      {recommended ? (
+        <Recommendation
+          candidate={candidate}
+          recommendation={choice.recommendation}
+        />
+      ) : null}
       {candidate.lastPriceKrw !== undefined ? (
         <p data-testid="purchase-choice-last">
           지난 구매 {won(candidate.lastPriceKrw)}
@@ -137,6 +271,83 @@ function CandidateFacts({
   );
 }
 
+/** 고르면 받을 예정인 소식 받기 쿠폰이다. 아직 받지 않아 결제 예상액과 체감가에 넣지 않는다. 이미 동의한 판매처에는 보이지 않는다 */
+function PlannedCoupon({
+  choice,
+  store,
+  couponKrw,
+}: {
+  choice: LastChoice;
+  store: string;
+  couponKrw: number;
+}) {
+  if (couponKrw === 0 || choice.consents?.some((row) => row.store === store))
+    return null;
+  return (
+    <p
+      className="rounded-md border border-dashed border-border px-2 py-1"
+      data-testid="purchase-choice-planned-coupon"
+    >
+      고르면 소식 받기 쿠폰 {won(couponKrw)}을 더 받을 예정이에요
+    </p>
+  );
+}
+
+/** 비교에서 뺀 상품과 후보에 붙이지 못한 비교다. 후보를 고르는 데 방해되지 않게 접어 둔다 */
+function FoldedComparisons({
+  rows,
+  stale,
+}: {
+  rows: readonly ChoiceComparison[];
+  /** 비교한 때와 수량이 다르다. 앞 수량의 금액을 보이지 않는다 */
+  stale: boolean;
+}) {
+  const excluded = rows.every((row) => row.excludedReason !== undefined);
+  return (
+    <details
+      className="border-t border-border pt-2 text-xs text-muted-foreground"
+      data-testid="purchase-choice-folded"
+    >
+      <summary className="cursor-pointer">
+        {excluded ? "비교에서 뺀 상품" : "그 밖에 비교한 상품"} {rows.length}개
+      </summary>
+      <ul className="mt-1 list-disc space-y-1 pl-4">
+        {rows.map((row, index) => {
+          const effective = effectivePrice(
+            row.expectedTotalKrw,
+            row.expectedRewardKrw,
+          );
+          const facts = [
+            row.title,
+            row.store,
+            row.configuration,
+            ...(stale
+              ? []
+              : [
+                  row.expectedTotalKrw === undefined
+                    ? "결제 예상액 확인 못 함"
+                    : `결제 예상액 ${won(row.expectedTotalKrw)}`,
+                  effective === undefined
+                    ? undefined
+                    : `체감가 ${won(effective)}`,
+                ]),
+          ].filter((fact) => fact !== undefined);
+          return (
+            <li
+              key={index}
+              className="break-words"
+              data-testid="purchase-choice-folded-row"
+            >
+              {facts.join(", ")}
+              {row.excludedReason ? `. ${row.excludedReason}` : null}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
 /** 비교한 구성마다 실제 확인한 값만 그린다. 단위 가격과 체감가는 확인된 금액으로 계산한다. */
 export function ComparisonList({
   rows,
@@ -153,14 +364,11 @@ export function ComparisonList({
       {rows.map((row, index) => {
         const total = row.expectedTotalKrw;
         const reward = row.expectedRewardKrw;
-        const effective =
-          total !== undefined && reward !== undefined
-            ? Math.max(0, total - reward)
-            : undefined;
+        const effective = effectivePrice(total, reward);
         const unit = row.unitLabel ?? "단위";
         const perUnit = (value: number | undefined) =>
           value !== undefined && row.unitCount !== undefined
-            ? `${value % row.unitCount === 0 ? "" : "약 "}${won(Math.round(value / row.unitCount))}/${unit}`
+            ? `${unitPrice(value, row.unitCount)}/${unit}`
             : "확인 못 함";
         const displayed = (value: number | undefined) =>
           value === undefined ? "확인 못 함" : won(value);
@@ -218,6 +426,7 @@ export function ComparisonList({
   );
 }
 
+/** 비서가 추천한 옵션과 까닭이다 */
 function Recommendation({
   candidate,
   recommendation,
@@ -225,44 +434,37 @@ function Recommendation({
   candidate: ChoiceCandidate;
   recommendation?: ChoiceRecommendation;
 }) {
-  if (recommendation?.candidateId !== candidate.id) return null;
+  if (!recommendation) return null;
   const options = candidate.options.filter((option) =>
     recommendation.optionIds.includes(option.id),
   );
   return (
-    <div
-      className="space-y-0.5 text-xs"
-      data-testid="purchase-choice-recommendation"
-    >
-      <span className="rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary">
-        추천
-      </span>
-      {options.length > 0 ? (
-        <p>{options.map((option) => option.label).join(", ")}</p>
-      ) : null}
-      <p className="text-muted-foreground">{recommendation.reason}</p>
-    </div>
+    <p className="break-words" data-testid="purchase-choice-recommendation">
+      {options.length > 0
+        ? `${options.map((option) => option.label).join(", ")}. `
+        : ""}
+      {recommendation.reason}
+    </p>
   );
 }
 
 /** 고른 후보와 고른 옵션의 사진이다. 다른 후보나 옵션을 다시 고를 수 있으면 그 단추를 둔다 */
 export function ChosenCandidate({
+  choice,
   candidate,
-  recommendation,
-  optionIds,
-  quantity,
+  configuration,
   onShowOthers,
   onRepickOptions,
 }: {
+  choice: LastChoice;
   candidate: ChoiceCandidate;
-  recommendation?: ChoiceRecommendation;
-  optionIds: readonly string[];
-  quantity: number;
+  /** 화면에서 지금 고른 옵션과 수량이다 */
+  configuration: ChoiceConfiguration;
   onShowOthers: (() => void) | null;
   onRepickOptions: (() => void) | null;
 }) {
   const chosen = candidate.options.filter((option) =>
-    optionIds.includes(option.id),
+    choice.optionIds.includes(option.id),
   );
   const photo =
     chosen.find((option) => option.imageUrl)?.imageUrl ??
@@ -274,8 +476,12 @@ export function ChosenCandidate({
     >
       <OfferImage key={photo} url={photo} />
       <div className="min-w-0 flex-1 space-y-1">
-        <CandidateFacts candidate={candidate} quantity={quantity} />
-        <Recommendation candidate={candidate} recommendation={recommendation} />
+        <CandidateFacts
+          choice={choice}
+          candidate={candidate}
+          configuration={configuration}
+          benefit={choice.stage === "OPTIONS" || choice.stage === "READING"}
+        />
         {chosen.length > 0 ? (
           <p className="text-xs" data-testid="purchase-choice-chosen-options">
             {chosen
