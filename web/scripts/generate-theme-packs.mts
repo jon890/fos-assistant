@@ -22,6 +22,7 @@ const HEADER = "테마 팩 파일에서 만든 파일이다. 직접 고치지 �
 /** 팩 이름의 꼴이다. 계정에 저장할 이름이라 서버가 받을 꼴과 같다(ui-redesign 설계 "저장 API"). */
 const NAME = /^[a-z0-9-]{1,32}$/;
 const HEX = /^#[\da-f]{6}$/i;
+const REM = /^\d+(?:\.\d+)?rem$/;
 /** 값 하나로 끝나야 한다. 세미콜론이나 중괄호가 들면 뒤의 선언과 규칙이 깨진다. */
 const PLAIN_VALUE = /^[^;{}]+$/;
 
@@ -62,7 +63,7 @@ function packProblems(pack: ThemePack, fileName: string): string[] {
       : [`이름(${pack.name})이 파일 이름과 다르다`]),
     ...(pack.label ? [] : ["보이는 이름이 없다"]),
     ...(Number.isInteger(pack.order) ? [] : ["순서가 정수가 아니다"]),
-    ...valueProblems("sizes", pack.sizes, patternsOf(PACK_SIZES, PLAIN_VALUE)),
+    ...valueProblems("sizes", pack.sizes, patternsOf(PACK_SIZES, REM)),
     ...valueProblems("light", pack.light, mode),
     ...valueProblems("dark", pack.dark, mode),
   ];

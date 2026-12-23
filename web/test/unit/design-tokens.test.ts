@@ -179,7 +179,24 @@ test("globals.css 가 팩의 값을 직접 선언하지 않는다", async () => 
   assert.deepEqual(left, [], `팩 파일로 옮길 값: ${left.join(", ")}`);
 });
 
-const RADIUS_PATTERN = /rounded-3xl|rounded-\[/g;
+test("@theme inline 의 글자 크기와 모서리가 팩의 크기를 가리킨다", async () => {
+  const theme = block(await readFile(GLOBALS_CSS, "utf-8"), "@theme inline");
+  const missing = PACK_SIZES.flatMap((name) => {
+    const linked = name
+      .replace(/^corner-/, "radius-")
+      .replace(/^text-size-/, "text-");
+    if (linked === name) return [];
+    return theme.includes(`--${linked}: var(--${name});`) ? [] : [linked];
+  });
+  assert.deepEqual(
+    missing,
+    [],
+    `팩의 크기를 읽지 않는 값: ${missing.join(", ")}`,
+  );
+});
+
+/** 크기를 적지 않은 `rounded` 도 팩이 바꾸지 못하는 값이다. */
+const RADIUS_PATTERN = /rounded-3xl|rounded-\[|(?<![\w-])rounded(?=[\s"'`])/g;
 
 test("화면 코드가 토큰 밖의 모서리 값을 쓰지 않는다", async () => {
   const found = await findInSources(RADIUS_PATTERN);

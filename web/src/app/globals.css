@@ -62,14 +62,22 @@
   --color-agent-rose-soft: var(--agent-rose-soft);
   --color-agent-slate: var(--agent-slate);
   --color-agent-slate-soft: var(--agent-slate-soft);
-  /* 대화 답 본문의 글자다. 15px 에 줄 간격 1.75(docs/features/chat/answer-quality/spec.md 의 REQ18). */
-  --text-answer: 0.9375rem;
+  /* 글자 크기는 팩이 정하고, 줄 간격은 Tailwind 의 기본 비율을 그대로 쓴다. */
+  --text-xs: var(--text-size-xs);
+  --text-sm: var(--text-size-sm);
+  --text-base: var(--text-size-base);
+  --text-lg: var(--text-size-lg);
+  --text-xl: var(--text-size-xl);
+  --text-2xl: var(--text-size-2xl);
+  --text-3xl: var(--text-size-3xl);
+  /* 대화 답 본문의 글자다. 줄 간격 1.75(docs/features/chat/answer-quality/spec.md 의 REQ18). */
+  --text-answer: var(--text-size-answer);
   --text-answer--line-height: 1.75;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.875rem;
-  --radius-xl: 1rem;
-  --radius-2xl: 1.125rem;
+  --radius-sm: var(--corner-sm);
+  --radius-md: var(--corner-md);
+  --radius-lg: var(--corner-lg);
+  --radius-xl: var(--corner-xl);
+  --radius-2xl: var(--corner-2xl);
   --radius-full: 9999px;
   --shadow-card: var(--card-shadow);
   --shadow-float: var(--float-shadow);

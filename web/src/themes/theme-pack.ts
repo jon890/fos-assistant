@@ -51,8 +51,28 @@ export const PACK_COLORS = [
 /** 밝기마다 다른 그림자다. `float-shadow` 는 입력창처럼 바탕 위에 떠 있는 상자에 쓴다. */
 export const PACK_SHADOWS = ["card-shadow", "float-shadow"] as const;
 
-/** 두 밝기에서 같은 크기다. */
-export const PACK_SIZES = ["control-height"] as const;
+/**
+ * 두 밝기에서 같은 크기다. 브라우저의 글자 크기 설정을 따르도록 rem 으로 적는다.
+ *
+ * <p>`corner-*` 는 `rounded-*`, `text-size-*` 는 `text-*` 클래스가 읽는다. 글자의 줄 간격은 크기에 곱하는 비율이라
+ * 팩이 갖지 않는다.
+ */
+export const PACK_SIZES = [
+  "control-height",
+  "corner-sm",
+  "corner-md",
+  "corner-lg",
+  "corner-xl",
+  "corner-2xl",
+  "text-size-xs",
+  "text-size-sm",
+  "text-size-answer",
+  "text-size-base",
+  "text-size-lg",
+  "text-size-xl",
+  "text-size-2xl",
+  "text-size-3xl",
+] as const;
 
 export type PackColor = (typeof PACK_COLORS)[number];
 export type PackShadow = (typeof PACK_SHADOWS)[number];
