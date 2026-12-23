@@ -282,8 +282,10 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   const { context, document } = page.target;
   const written: string[] = [];
   // 표시는 남은 로그인 창을 찾아 닫는 데 쓴다. 결제 창은 사람이 이어 쓰므로 표시하지 않는다
-  if (r.purpose !== "payment")
-    await invoke(page.session, page.top.context, loginScreen, { op: "mark" });
+  // 대신 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
+  await invoke(page.session, page.top.context, loginScreen, {
+    op: r.purpose === "payment" ? "markIdentity" : "mark",
+  });
   let submitted = false;
   try {
     for (const field of r.fields) {

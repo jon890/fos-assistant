@@ -27,6 +27,7 @@ import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { validateLogin, MAX_AUTH_APPS } from "../service/login-request.ts";
 import { loginScreen } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
+import { readScreen } from "../service/screenshot.ts";
 
 const key = randomBytes(32);
 const secret = "synthetic-pw-8xY";
@@ -719,6 +720,40 @@ test(
     );
   },
 );
+
+test("결제 창에 넣는 요청은 다른 호스트, 다른 사이트, http 주소와 출처가 다른 끼워진 화면을 거절한다", () => {
+  const picked = (n: number) => ({
+    n,
+    signature: "a".repeat(64),
+    identity: "b".repeat(36),
+  });
+  const request = (url: string, top = "https://id.example.test/") => ({
+    ...base,
+    purpose: "payment",
+    tabId: "A",
+    frameId: "B",
+    documents: [
+      { id: "A", parent: null, loader: "L", url: top, timeOrigin: 1 },
+      { id: "B", parent: "A", loader: "M", url, timeOrigin: 1 },
+    ],
+    fields: [{ ...picked(0), kind: "phone" }],
+    values: { phone },
+    submit: picked(1),
+  });
+  const check = (...args: Parameters<typeof request>) =>
+    validateLogin("login.auth", "login", request(...args));
+  check("https://id.example.test/pay");
+  for (const [name, url] of [
+    ["다른 호스트", "https://pay.example.test/pay"],
+    ["다른 사이트", "https://id.other.test/pay"],
+    ["http", "http://id.example.test/pay"],
+    ["다른 출처", "https://id.example.test:8443/pay"],
+  ])
+    assert.throws(() => check(url), { code: "blocked_site" }, name);
+  assert.throws(() =>
+    check("https://pay.example.test/", "https://pay.example.test/"),
+  );
+});
 
 test(
   "합성 HTTPS 사이트에서 서명한 요청과 결과, 창과 입력 경계를 검사한다",
@@ -1658,6 +1693,52 @@ test(
             ]),
             [1, false],
           );
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "본인 정보를 넣은 결제 창은 칸을 바꾸거나 문서를 다시 써도 값을 읽거나 찍지 못하고, 결과 글은 읽으며 다른 문서로 가면 풀린다",
+      async () => {
+        dedicated = false;
+        const look = (photo: boolean) =>
+          readScreen(
+            page,
+            session,
+            page.url(),
+            { ownedSites: [] },
+            photo,
+            AbortSignal.timeout(5000),
+          );
+        const hidden = async (when: string) => {
+          const seen = JSON.stringify(await look(false));
+          for (const value of [phone, samples[3]])
+            assert.ok(!seen.includes(value), when);
+          await assert.rejects(look(true), { code: "secret_visible" }, when);
+          return seen;
+        };
+        try {
+          const request = await paymentPlan();
+          assert.ok((await look(true)).imageBase64);
+          assert.equal((await call("auth", request)).submitted, true);
+          assert.deepEqual(await inputs(), [phone, samples[3]]);
+          await hidden("넣은 직후");
+          const redrawn = `<input value="${phone}"><input value="${samples[3]}"><textarea>${samples[3]}</textarea><p>승인을 기다립니다</p>`;
+          await page.evaluate((body) => {
+            document.body.innerHTML = body;
+          }, redrawn);
+          assert.match(await hidden("칸을 바꾼 뒤"), /승인을 기다립니다/);
+          await page.evaluate((body) => {
+            document.open();
+            document.write(body);
+            document.close();
+          }, redrawn);
+          assert.match(await hidden("문서를 다시 쓴 뒤"), /승인을 기다립니다/);
+          html.set("/done", "<p>결제 완료</p>");
+          await page.goto("https://id.example.test/done");
+          assert.match(JSON.stringify(await look(false)), /결제 완료/);
+          assert.ok((await look(true)).imageBase64);
         } finally {
           dedicated = true;
         }
