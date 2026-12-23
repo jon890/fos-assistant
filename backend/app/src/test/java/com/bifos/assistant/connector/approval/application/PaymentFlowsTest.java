@@ -187,7 +187,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("두 번째 시도가 누르기 전에 멈춰도 직접 마치라고 하지 않고 결과 모름과 탭 확인으로 닫는다")
+    @DisplayName("두 번째 시도가 누르기 전에 멈춰도 직접 마치라고 하지 않고 결과 모름과 탭 확인으로 닫으며, 그 탭 확인 카드는 새로 띄운 인증 화면이라고 알리지 않는다")
     void unclaimedSecondAttemptIsUnknown() throws Exception {
         var waiting = authenticationHanded();
         reprepareAs(sheet -> sheet);
@@ -201,6 +201,8 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(settled.errorCode()).as("직접 마치세요 안내를 내지 않는다").isNull();
         assertThat(settled.handoff().need()).isEqualTo(HandoffNeed.TAB_CHECK);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(handoffCards.open(user, conversationId())).singleElement()
+            .satisfies(card -> assertThat(card.reopened()).as("탭 확인은 새로 띄운 인증 화면이 아니다").isFalse());
     }
 
 

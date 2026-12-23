@@ -1183,10 +1183,13 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * 다시 눌러 새로 띄운 인증 화면인가. 다시 누르는 중({@code RESUBMITTING}, {@code REOPENING})에 아직 열려 있는 것은 만료된 앞 화면이라 뺀다. 마지막 선택으로 산
+     * 다시 눌러 새로 띄운 인증 화면인가. 결과를 몰라 넘긴 탭 확인은 인증 화면이 아니라 뺀다. 다시 누르는 중({@code RESUBMITTING}, {@code REOPENING})에 아직 열려 있는 것은 만료된 앞 화면이라 뺀다. 마지막 선택으로 산
      * 묶음은 넘기기마다 줄이 달라, 다시 누른 뒤 처음 연 화면만 고른다.
      */
     private boolean reopenedAuthentication(PaymentFlow flow, ConnectorAction row) {
+        if (row.handoff() == null || row.handoff().need() != HandoffNeed.PAYMENT_AUTH) {
+            return false;
+        }
         if (!flow.retried() || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.REOPENING) {
             return false;
         }

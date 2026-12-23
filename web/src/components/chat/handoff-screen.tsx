@@ -35,6 +35,8 @@ const NOOP = () => {};
  */
 export function useHandoffWatches() {
   const watches = useRef(new Map<string, HandoffWatch>());
+  /** 넘기기 번호마다 마지막으로 받은 화면의 주소를 기준으로 삼은 상태다. 펼친 채 새 인증 화면으로 바뀌면 새 주소가 카드 목록보다 먼저 와서, 새 열쇠의 기준으로 쓴다 */
+  const latest = useRef(new Map<string, HandoffWatch>());
   /** 넘긴 화면의 주소가 바뀐 넘기기의 열쇠(`handoffKey`)다. 다시 띄운 인증 화면은 번호가 같고 넘긴 시각만 달라 번호로 구분하지 못한다 */
   const [changedKeys, setChangedKeys] = useState<string[]>([]);
   const setChanged = useCallback((key: string, on: boolean) => {
@@ -59,9 +61,15 @@ export function useHandoffWatches() {
     (handoff: Handoff, view: ScreenView) => {
       const key = handoffKey(handoff);
       const next = watchHandoffScreen(
-        watches.current.get(key) ?? { phase: "waiting" },
+        watches.current.get(key) ??
+          latest.current.get(handoff.handoffId) ?? { phase: "waiting" },
         view,
       );
+      if (!view.attached)
+        latest.current.set(
+          handoff.handoffId,
+          watchHandoffScreen({ phase: "waiting" }, view).state,
+        );
       watches.current.set(key, next.state);
       if (next.changed) setChanged(key, true);
     },
@@ -72,6 +80,7 @@ export function useHandoffWatches() {
     (handoff: Handoff) => {
       const key = handoffKey(handoff);
       watches.current.set(key, { phase: "waiting" });
+      latest.current.delete(handoff.handoffId);
       setChanged(key, false);
     },
     [setChanged],

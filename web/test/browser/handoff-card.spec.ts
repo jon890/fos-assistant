@@ -795,6 +795,8 @@ for (const folds of [true, false])
       // 비서가 결제를 다시 준비하는 동안 같은 화면의 주소가 먼저 바뀐다.
       await show("https://shop.example.com/order");
       await expect(line).toHaveText(/화면이 바뀌었어요/);
+      // 서버는 새 인증 화면을 본 뒤에 넘기기를 적는다. 새 주소가 카드 목록보다 먼저 온다.
+      await show("https://pay.example.com/auth/2");
     }
 
     open = [AUTH_AGAIN];
@@ -808,9 +810,12 @@ for (const folds of [true, false])
     }
     await expect(line).toHaveText(AUTH_REOPENED);
     await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
-    await show("https://pay.example.com/auth/2");
-    await expect(line).toHaveText(AUTH_REOPENED);
+    if (folds) {
+      await show("https://pay.example.com/auth/2");
+      await expect(line).toHaveText(AUTH_REOPENED);
+    }
 
+    // 펼쳐 둔 화면은 새 목록 뒤에 처음 온 주소가 인증을 마친 뒤의 주소여도 바뀐 것으로 안다.
     await show("https://pay.example.com/done");
     await expect(line).toHaveText(
       "화면이 바뀌었어요. 다 마치셨으면 인증을 마쳤어요를 눌러 주세요",
