@@ -212,7 +212,7 @@ sequenceDiagram
 | `MODEL_MISMATCH` | 정한 모델이 아닌 모델로 돈 실행이 있다. 규칙을 통과했어도 실패다. 어느 모델이었는지는 `servedModels` 에 있다 | 기능이 끝났을 때 |
 | `IMAGE_QUOTA_EXHAUSTED` | 그림 도구가 그림 서비스의 한도로 실패했다. 모델을 정하지 않은 확인에서도 쓴다 | 기능이 끝났을 때 |
 
-실행 줄에는 실패했다는 코드만 남아 한도와 토큰 거절을 구분하지 못한다. 그래서 `PersonalRunFailures` 가 범주 없이 구독 provider 로 돈 실행의 실패 글을 선언의 패턴으로 나누고, 나눈 종류만 서버 안 사건(`PinnedRunFailed`)으로 알린다. `PinnedRunFailures` 가 그 종류를 메모리에 두고, 실패한 기능의 실행과 같은 에이전트의 것이면 까닭으로 적는다. provider 의 원문은 사건과 결과에 넣지 않는다. 고정한 실행의 토큰 거절은 토큰 상태를 바꾸지 않는다.
+실행 줄의 오류 코드는 Hermes 가 스스로 적은 한도(`MODEL_QUOTA_EXHAUSTED`)만 구분하고, 구독 서비스가 알린 한도와 토큰 거절은 일반 실패로 남는다. 그래서 `PersonalRunFailures` 가 범주 없이 구독 provider 로 돈 실행의 실패 글을 선언의 패턴으로 나누고, 나눈 종류만 서버 안 사건(`PinnedRunFailed`)으로 알린다. `PinnedRunFailures` 가 그 종류를 메모리에 두고, 실패한 기능의 실행과 같은 에이전트의 것이면 까닭으로 적는다. provider 의 원문은 사건과 결과에 넣지 않는다. 고정한 실행의 토큰 거절은 토큰 상태를 바꾸지 않는다.
 
 그림은 고른 대화 모델이 아니라 그림 서비스가 만든다. 그래서 확인을 Claude 로 돌려도 그림 서비스의 한도에 걸릴 수 있다. `image_generate` 의 실패 요약이 한도를 말하고 성공한 호출이 없을 때만 `IMAGE_QUOTA_EXHAUSTED` 이고, 그 밖의 실패는 `NO_IMAGE` 그대로다.
 

@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 /**
  * 모델을 고정한 실행이 provider 때문에 실패한 마지막 까닭을 에이전트와 provider 마다 하나씩 기억한다.
  *
- * <p>실행 줄에는 실패했다는 코드만 남아 한도와 토큰 거절을 구분하지 못한다. 메모리에만 둔다. 재기동하면 도는 확인은 {@code INTERRUPTED} 로 끝나므로 잃어도
+ * <p>실행 줄의 오류 코드로는 구독 서비스가 알린 한도와 토큰 거절을 구분하지 못한다. 메모리에만 둔다. 재기동하면 도는 확인은 {@code INTERRUPTED} 로 끝나므로 잃어도
  * 된다.
  */
 @Component
