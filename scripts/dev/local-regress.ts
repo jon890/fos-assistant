@@ -493,7 +493,7 @@ export function heavyPrefix(): string[] {
 }
 
 /** 스택을 다시 띄우는 `local-stack.ts` 명령만 무거운 검사 대기열에서 돌린다. 명령이 끝나면 자리도 반납된다. */
-function runStack(args: string[]): void {
+export function runStack(args: string[]): void {
   const [command, ...rest] = [
     ...heavyPrefix(),
     process.execPath,

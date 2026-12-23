@@ -30,6 +30,7 @@ import {
   touches,
   unfinishedScenarios,
   heavyPrefix,
+  runStack,
   withEvalLock,
   type Cell,
 } from "./local-regress.ts";
@@ -1301,6 +1302,28 @@ test("orch 가 있으면 무거운 구간을 대기열로 감싸고, 없는 머�
   writeFileSync(join(bin, "orch"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(bin, "orch"), 0o755);
   assert.deepEqual(heavyPrefix(), ["orch", "slot", "heavy", "--"]);
+});
+
+test("스택을 다시 띄우는 명령은 고른 슬롯을 붙여 대기열로 넘기고, 실패하면 어느 명령인지 알린다", (t) => {
+  const bin = mkdtempSync(join(tmpdir(), "orch-bin-"));
+  const calls = join(bin, "calls");
+  const before = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = before;
+  });
+  // --help 확인에는 성공하고, 감싼 명령은 돌리지 않고 인자만 적은 뒤 실패하는 가짜 orch 다
+  writeFileSync(
+    join(bin, "orch"),
+    `#!/bin/sh\n[ "$3" = "--help" ] && exit 0\necho "$@" > "${calls}"\nexit 3\n`,
+  );
+  chmodSync(join(bin, "orch"), 0o755);
+  process.env.PATH = bin;
+  // 가짜 orch 를 타지 못해도 실제 스택을 바꾸지 않게, 읽기만 하는 명령으로 본다
+  assert.throws(() => runStack(["status"]), /local-stack status 실패/);
+  assert.match(
+    readFileSync(calls, "utf-8"),
+    /^slot heavy -- \S*node\S* \S+infra\/local\/local-stack\.ts --slot default status\n$/,
+  );
 });
 
 test("무거운 검사 자리를 쥔 채 부르면 평가 차례를 기다리지 않고 감싸지 말라고 알리며 멈춘다", async () => {
