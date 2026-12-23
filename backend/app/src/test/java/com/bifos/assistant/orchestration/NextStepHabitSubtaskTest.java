@@ -129,6 +129,27 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("예약 작업에서 나온 일에 사람의 답이 하위 작업을 더하거나 다시 하게 해도, 처음 맡긴 쪽이 예약이라 습관 문서를 받지 않는다")
+    void humanEditKeepsScheduledOrigin() {
+        AgentExecution scheduled = origin(true);
+        Long workId = create(scheduled, step("첫일"), step(held("장부일")));
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED && submitted("장부일"), "첫 줄이 끝나고 다음 줄이 돈다");
+        AgentExecution human = editor(false);
+
+        assertThat(edit(human, workStep("더한일", null, List.of()), workId)).isTrue();
+        assertThat(edit(human, workStep("고친일", row(workId, 0).id(), List.of()), workId)).isTrue();
+        eventually(() -> submitted("더한일") && submitted("고친일"), "더한 줄과 고친 줄이 돈다");
+        release("장부일");
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains(RESULT_ANSWER)), "맡긴 일의 결과를 전한다");
+
+        assertThat(receivedHabit("더한일")).as("더한 하위 작업").containsOnly(false);
+        assertThat(receivedHabit("고친일")).as("다시 하는 하위 작업").containsOnly(false);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).as("결과 답")
+            .allSatisfy(command -> assertThat(command.instructions()).doesNotContain(HABIT));
+    }
+
+
+    @Test
     @DisplayName("예약 지시를 다시 시도한 답이 사람의 하위 작업을 다시 하게 하면 그 줄과 뒤에 이어지는 줄은 습관 문서를 받지 않고, 고치지 않은 줄은 그대로 받는다")
     void redoneSubtasksFollowEditingExecution() {
         AgentExecution human = origin(false);
