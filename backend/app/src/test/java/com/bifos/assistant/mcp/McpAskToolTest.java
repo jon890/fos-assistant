@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.notification.application.QuietHoursService;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -79,6 +81,9 @@ class McpAskToolTest {
 
     @LocalServerPort
     int port;
+
+    @Autowired
+    QuietHoursService quietHours;
 
     @Autowired
     AgentTokenService tokens;
@@ -461,6 +466,39 @@ class McpAskToolTest {
             checks.deleteById(check.id());
             checks.deleteById(deletedCheck.id());
             clock.set(before);
+        }
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 맡긴 일의 질문을 미룬 뒤 조용한 시간을 끄면 7시를 기다리지 않고 바로 한 번 알리고, 7시에 다시 알리지 않는다")
+    void turningOffQuietHoursAsksAtOnce() throws Exception {
+        Instant seven = Instant.parse("2026-12-06T22:00:00Z");
+        Instant six = seven.minusSeconds(3600);
+        clock.set(six);
+        Long agentId = agents.findByCode(TARGET_CODE).orElseThrow().id();
+        Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "브리핑", agentId, six));
+        AgentExecution root = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, McpCallSigner.newRoot());
+        ProactiveCheck check = briefingCheck(agentId, root, six);
+        AgentExecution child = backgroundChild(conversation, root);
+        try {
+            assertThat(text(call("ask_user", cardArguments(), targetToken, child.hermesSessionId(), child.hermesSessionId())))
+                .contains("질문을 올렸다");
+            check.succeed(CheckOutcome.FINDINGS, null, 0, 1, six);
+            checks.save(check);
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
+            scheduler.sweepOnce();
+            assertThat(questionNotices()).as("조용한 시간").isZero();
+
+            quietHours.change(new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), false, "22:00", "07:00");
+            awaitTrue(() -> questionNotices() == 1, "끄자마자 질문을 알린다");
+
+            clock.set(seven);
+            scheduler.sweepOnce();
+            assertThat(questionNotices()).as("7시에 다시 알리지 않는다").isEqualTo(1);
+        } finally {
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", child.id());
+            checks.deleteById(check.id());
         }
     }
 
