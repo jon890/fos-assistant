@@ -101,6 +101,10 @@ public class KnowledgeDocuments {
         if (request.memoryId() == null && (collection == null || !MemoryTopics.topicCollection(collection) || !access.allows(collection))) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
+        // 사람이 시작하지 않은 일은 습관 문서를 새로 쓰지도 못한다. 있는 문서를 고치는 길은 ownDocument 가 막는다
+        if (request.memoryId() == null && !access.allowsKey(request.documentKey())) {
+            return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
+        }
         if (organize == null) {
             limit.lockWrites(user);
             return encrypted(() -> request.memoryId() == null ? create(user, access, collection, request, List.of()) : revise(user, access, request, List.of()));
@@ -199,7 +203,7 @@ public class KnowledgeDocuments {
 
 
     /**
-     * 새 문서를 쓴다. 같은 key 의 받아들인 문서가 있으면 그 번호를 알린다. 같은 key 의 남은 제안은 본문이 같으면 받아들이고, 다르면 지우고 이번 본문으로
+     * 새 문서를 쓴다. 같은 key 의 받아들인 문서가 있으면 그 번호를 알리고, 보관한 문서면 번호는 null 이다. 같은 key 의 남은 제안은 본문이 같으면 받아들이고, 다르면 지우고 이번 본문으로
      * 새로 만든다(설계 DECISION17). 고쳐 받아들이면 되돌릴 때 제안의 본문을 되살릴 길이 없어서다. 거절한 제안은 key 를 비우므로 같은 key 로 걸리지 않는다.
      * 같은 key 의 줄은 번호만 찾고 처음 읽을 때 잠근다(rule-68).
      *
@@ -214,7 +218,7 @@ public class KnowledgeDocuments {
         boolean inherits = merges.holdsKey(user, access, request.replaces(), key);
         Optional<Memory> elsewhere = activeTopicWithKeyElsewhere(user, access, collection, key, request.replaces());
         if (elsewhere.isPresent() && !inherits) {
-            return new KnowledgeResult(Outcome.KEY_EXISTS, access.allows(elsewhere.get().collection()) ? elsewhere.get().id() : null);
+            return new KnowledgeResult(Outcome.KEY_EXISTS, access.allows(elsewhere.get()) ? elsewhere.get().id() : null);
         }
         if (elsewhere.isPresent()) {
             key = MemoryTopicKeys.withTail(key);
@@ -233,7 +237,9 @@ public class KnowledgeDocuments {
         // 같은 collection 의 같은 key 문서는 이번에 합쳐 대신할 때만 key 를 넘겨준다
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED
             && !(request.replaces().contains(sameKey.get().id()) && merges.replaceable(user, access, sameKey.get(), null))) {
-            return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
+            // 보관한 문서의 번호를 주면 모델이 고치는데, 고쳐도 보관 상태라 다음 실행에 보이지 않는다. 번호 없이 알려 다른 key 로 새로 쓰게 한다
+            return new KnowledgeResult(Outcome.KEY_EXISTS,
+                sameKey.get().retrieval() == MemoryRetrieval.ARCHIVE ? null : sameKey.get().id());
         }
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.PROPOSED) {
             // 풀지 못한 제안은 본문을 비교할 수 없고, 지운 뒤 새 문서의 암호화가 막히면 제안만 잃는다. 지우기 전에 멈춘다
@@ -394,7 +400,7 @@ public class KnowledgeDocuments {
             && Objects.equals(memory.ownerUserId(), user.id())
             && memory.entryType() == MemoryEntryType.DOCUMENT
             && MemoryTopics.topicCollection(memory.collection())
-            && access.allows(memory.collection())
+            && access.allows(memory)
             && memory.status() == MemoryStatus.ACCEPTED
             && memory.supersededByMemoryId() == null
             && memory.readable());

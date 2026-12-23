@@ -2,15 +2,18 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
+import com.bifos.assistant.connector.offer.domain.ChoiceConsent;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Listing;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
@@ -65,7 +68,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     @Override
     public String receive(AgentExecution caller, JsonNode input) {
         return accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.optionalNumber(input, "budgetKrw"),
-            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1));
+            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input)));
     }
 
 
@@ -74,13 +77,20 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return new TransactionTemplate(transactions).execute(status -> action.get());
         } catch (ApiException ex) {
             return READ_ONLY;
+        } catch (LastChoice.OrderTotalMismatch ex) {
+            return "할인 전 상품 합계에 배송비를 더하고 할인을 뺀 금액이 실제 주문 합계와 다르다. 주문서를 다시 읽어 네 값을 확인하고 보고한다.";
+        } catch (LastChoice.ComparisonMismatch ex) {
+            return "comparisons 의 candidateId 와 optionIds 는 같은 보고의 candidates 에 넣은 후보와 그 옵션의 id 여야 한다. 후보에 넣지 않은 상품은 두 칸을 비우고 다시 보고한다.";
+        } catch (LastChoice.CardNameMismatch ex) {
+            return "카드의 issuer 는 글자, 공백, `.`, `&`, `-` 만 40자까지, lastFour 는 끝 네 자리 숫자만 받는다. 숫자, 밑줄, 괄호가 든 상품 이름 대신 발급사 이름만 적는다. cards, rewards, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
         } catch (IllegalArgumentException | ArithmeticException ex) {
             return "후보나 조회 결과의 형식을 확인해 주세요.";
         }
     }
 
 
-    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity) {
+    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
+        List<LastChoice.Comparison> comparisons) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
@@ -96,40 +106,113 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
+        if (candidates.stream().anyMatch(candidate -> candidate.available() && !candidate.selectableOptions())) {
+            return "구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
+                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
+        }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
-            task.purchaseScope().name(), budget, quantity, candidates);
+            task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons);
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
             "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));
         var row = offers.saveAndFlush(created);
-        cards.initialize(row, listing);
+        cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
         return waiting(row);
     }
 
 
     private static String waiting(ProductOffer row) {
-        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 직접 선택하거나 주문하지 않는다.";
+        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 비교한 후보의 구성과 금액 및 혜택, 추천과 근거, 카드에서 고를 다음 행동을 짧게 알리고 사람의 선택을 기다린다.";
     }
 
 
+    /** 동의 기록은 조회 결과와 따로 저장한다. 결과가 없거나 거절돼도 이미 한 동의는 남는다. */
     @Override
     public String report(AgentExecution caller, JsonNode input) {
+        if (!input.has("consent")) {
+            return conditions(caller, input);
+        }
+        String noted = consent(caller, input);
+        return input.has("ready") ? noted + " " + conditions(caller, input) : noted;
+    }
+
+
+    private String conditions(AgentExecution caller, JsonNode input) {
         return accept(() -> {
-            var offerId = uuid(input, "offerId");
-            var lookupId = uuid(input, "lookupId");
-            var terms = ChoiceReports.terms(input);
+            var offerId = ChoiceReports.uuid(input, "offerId");
+            var lookupId = ChoiceReports.uuid(input, "lookupId");
+            var read = ChoiceReports.terms(input);
+            var terms = read.terms();
             var state = lock(caller.userId(), offerId, ChoiceReports.number(input, "revision"), OfferStatus.OPEN);
             require(current(caller, state.task()) && state.choice().lookupId() != null && state.choice().lookupId().equals(lookupId));
-            cards.save(state.row(), state.choice().report(state.listing(), lookupId, terms, state.now()));
-            return "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다.";
+            if (terms.ready() && !terms.completeTotal()) {
+                return "실제 주문 합계를 읽어 orderSubtotalKrw (할인 전 상품 합계), shippingKrw, discountKrw, orderTotalKrw (포인트 차감 전 실제 주문 합계)를 다시 보고한다.";
+            }
+            if (terms.ready() && !state.choice().matchesConfiguration(state.listing(), terms.quantity(), terms.options())) {
+                return "주문서에서 확인한 수량과 옵션이 선택과 다르거나 확인되지 않았다. 선택한 구성으로 맞추고 quantity 와 options 를 다시 읽어 보고한다.";
+            }
+            var saved = state.choice().report(state.listing(), lookupId, terms, state.now());
+            cards.save(state.row(), saved);
+            return (terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
+                : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
+                + read.unsaved(saved, "BUY".equals(state.listing().scope()));
         });
     }
 
 
-    private static UUID uuid(JsonNode input, String key) {
-        String value = ChoiceReports.text(input, key);
-        require(value != null && value.length() == 36);
-        return UUID.fromString(value);
+    private String consent(AgentExecution caller, JsonNode input) {
+        try {
+            var report = ChoiceReports.consent(input);
+            var saved = new TransactionTemplate(transactions)
+                .execute(status -> report.consentId() == null ? tryConsent(caller, input, report.coupon()) : settleConsent(caller, input, report));
+            return "동의 기록 consentId=" + saved.id() + ", state=" + saved.state() + ". "
+                + (saved.state() == ConsentState.TRYING ? "누른 뒤 이 번호로 결과를 보고한다." : "이 쿠폰의 동의 단추를 다시 누르지 않는다.");
+        } catch (ApiException | IllegalArgumentException | ArithmeticException ex) {
+            return "지금 조회나 저장한 기록과 맞지 않아 동의 기록을 적지 않았다. 동의 단추를 누르지 않는다.";
+        }
+    }
+
+
+    /** 동의 단추를 누르기 직전이다. 열린 카드의 지금 개정과 조회일 때만 받는다. */
+    private ChoiceConsent tryConsent(AgentExecution caller, JsonNode input, String coupon) {
+        var lookupId = ChoiceReports.uuid(input, "lookupId");
+        var state = lock(caller.userId(), ChoiceReports.uuid(input, "offerId"), ChoiceReports.number(input, "revision"), OfferStatus.OPEN);
+        require(current(caller, state.task()));
+        var next = state.choice().tryConsent(state.listing(), lookupId, coupon);
+        if (next != state.choice()) {
+            cards.save(state.row(), next);
+        }
+        return next.consent(state.listing().candidate(next.selection().candidateId()).store(), coupon).orElseThrow(CheckoutDrafts::unavailable);
+    }
+
+
+    /**
+     * 누른 결과다. 같은 하위 작업의 기록 번호로만 찾아 개정이 지났거나 카드가 닫혔어도 받는다. 다시 고르기는 기록을 새 카드로 옮기므로 그 번호를 가진 카드를
+     * 모두 고친다.
+     */
+    private ChoiceConsent settleConsent(AgentExecution caller, JsonNode input, ChoiceReports.ConsentReport report) {
+        var lookupId = input.hasNonNull("lookupId") ? ChoiceReports.uuid(input, "lookupId") : null;
+        users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
+        var task = ownedTask(caller.userId(), caller.conversationId(), caller.subtaskId());
+        ChoiceConsent saved = null;
+        for (var found : offers.findOfSubtask(task.id())) {
+            if (!found.lastChoice() || !caller.userId().equals(found.userId())) {
+                continue;
+            }
+            var row = offers.findByPublicIdAndUserIdForUpdate(found.publicId(), caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
+            var choice = cards.read(row);
+            var before = choice.consent(report.consentId()).orElse(null);
+            if (before == null) {
+                continue;
+            }
+            saved = before.moved(report.state(), lookupId);
+            if (saved != before) {
+                var after = saved;
+                cards.saveConsents(row, choice.withConsents(choice.consents().stream().map(line -> line == before ? after : line).toList()));
+            }
+        }
+        require(saved != null);
+        return saved;
     }
 
 
@@ -146,8 +229,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                     var next = ProductOffer.forChoice(row.userId(), row.conversationId(), state.task().currentExecutionId(),
                         row.connectorId(), row.bindingId(), Sha256.hex("purchase-reselect:" + id), row.expiresAt());
                     row = offers.saveAndFlush(next);
-                    cards.initialize(row, state.listing());
-                    choice = LastChoice.open(row.expiresAt());
+                    choice = cards.initialize(row, state.listing(), choice.consents());
                 }
                 var preview = choice.preview(state.listing(), selection, state.now());
                 row.choiceDeadline(preview.expiresAt());
@@ -221,11 +303,19 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private DelegatedSubtask lockTask(Long userId, Long conversationId, Long taskId) {
+        var task = ownedTask(userId, conversationId, taskId);
+        require(task.purchaseQuestionId() != null && (task.purchaseScope() == PurchaseScope.PREPARE || task.purchaseScope() == PurchaseScope.BUY)
+            && task.currentExecutionId() != null);
+        return task;
+    }
+
+
+    /** 그만둔 하위 작업도 잠근다. 이미 한 동의의 결과처럼 끝난 뒤에도 남길 기록에만 쓴다. */
+    private DelegatedSubtask ownedTask(Long userId, Long conversationId, Long taskId) {
         require(conversationId != null && taskId != null);
         conversations.findByIdForMessageWrite(conversationId).filter(c -> userId.equals(c.userId()) && c.deletedAt() == null).orElseThrow(CheckoutDrafts::unavailable);
         var task = tasks.lockForPurchase(taskId, userId).orElseThrow(CheckoutDrafts::unavailable);
-        require(conversationId.equals(task.conversationId()) && task.purchaseQuestionId() != null &&
-            (task.purchaseScope() == PurchaseScope.PREPARE || task.purchaseScope() == PurchaseScope.BUY) && task.currentExecutionId() != null);
+        require(conversationId.equals(task.conversationId()));
         return task;
     }
 
@@ -318,6 +408,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var tab = choice.tab();
         require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
+        if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
+            throw new ConfigurationMismatch();
+        }
         var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
         if (compared != choice) {
             cards.save(state.row(), compared);

@@ -1,17 +1,17 @@
 # 로컬 실제 검증
 
-동작을 바꾸는 PR 은 가짜 Hermes 테스트만으로 열지 않는다. 이 맥에서 실제 Control Plane, 실제 Hermes(실제 모델 호출), 실제 Chromium 을 띄워 바꾼 흐름의 칸마다 돌려 본 뒤 연다.
+동작을 바꾸는 PR 은 가짜 Hermes 테스트만으로 열지 않는다. 개발하는 컴퓨터에서 실제 Control Plane, 실제 Hermes(실제 모델 호출), 실제 Chromium 을 띄워 바꾼 흐름의 칸마다 돌려 본 뒤 연다.
 사이트 칸은 실제 사이트와 사용자의 실제 계정으로 돈다. 가짜 사이트는 검증 근거로 쓰지 않는다.
-이 문서는 그 스택을 띄우는 법과 시나리오를 돌리는 법을 갖는다. 여기 적은 포트와 이름은 이 맥에서만 쓰는 로컬 값이다.
+이 문서는 그 스택을 띄우는 법과 시나리오를 돌리는 법을 갖는다. 여기 적은 포트와 이름은 개발하는 컴퓨터에서만 쓰는 로컬 값이다. 맥을 기준으로 적었고, 리눅스에서 다른 점은 "리눅스에서 띄우기" 가 갖는다.
 
 ## 처음 띄우기
 
-맥에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
-3. Codex 계정을 연결한다(아래 "모델 계정"). 연결한 뒤 `up` 을 한 번 더 돌린다.
-4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면을 쓰려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
+3. 공용 모델 계정(Codex, Grok)을 연결한다(아래 "모델 계정"). `up` 을 다시 돌리지 않아도 된다.
+4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면은 `node infra/local/local-stack.ts open` 으로 연다. Google 로 로그인하려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
 5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣고 관리자 "모델" 화면에서 Claude 범주를 켠다.
 
 `up` 은 빈 DB 에서도 실제 모델로 돌 수 있게 아래를 맞춘다. 이미 있는 값은 건드리지 않는다.
@@ -19,13 +19,37 @@
 | 맞추는 것 | 값 |
 | --- | --- |
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
-| 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. Codex 로그인 전이면 채우지 못했다고 알리고, 로그인 뒤 `up` 을 다시 돌리면 채운다 |
+| 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. 쓸 수 있는 공용 계정이 없으면 비워 두고, 로그인하거나 한도가 풀리면 감시가 채운다(아래 "모델 계정") |
 | 브라우저 중계 서명 비밀 | Control Plane 이 뜨면 관리자 API 로 상태를 확인하고 비었을 때만 만든다. 이미 연결한 브라우저가 쓰는 값은 유지한다 |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
 브라우저 중계 서명 비밀 준비가 실패하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
+
+## 리눅스에서 띄우기
+
+명령은 맥과 같다. `up` 이 `docker info` 의 보안 옵션으로 Docker 의 종류를 구분하고 컨테이너의 사용자 번호를 정한다. 사람이 줄 값은 없다. 판단은 [`docker-host.ts`](docker-host.ts) 한곳에 있다.
+
+| 종류 | 호스트 폴더의 주인 | 컨테이너의 사용자 번호 |
+| --- | --- | --- |
+| 맥 | VM 이 맥 폴더를 공유해 어느 번호로도 맥 계정의 파일로 읽고 쓴다 | Control Plane 과 브라우저는 100, Hermes 는 맥 계정의 번호 |
+| 일반 리눅스 | 번호가 호스트와 같다 | 모두 호스트 계정의 번호 |
+| rootless Docker | 호스트 계정이 컨테이너의 0 번으로 보인다 | 모두 0 번. 컨테이너의 0 번은 호스트의 root 가 아니라 그 계정이다 |
+
+- 비밀값 파일은 어디서나 주인만 읽는다(mode 600). 권한을 넓히지 않고 읽을 컨테이너의 번호를 파일 주인과 맞춘다.
+- 번호가 100 이 아니면 브라우저 이미지 위에 번호만 바꾼 이미지를 하나 더 만든다. rootless 에서는 Hermes 이미지도 0 번으로 도는 것을 따로 만든다.
+- rootless 에서는 `docker` 명령이 부르는 그 계정의 소켓을 Docker 중계에 붙인다. `DOCKER_HOST` 나 `docker context` 가 그 계정의 unix 소켓을 가리켜야 한다. 시스템 Docker 의 소켓으로 대신하지 않는다.
+- rootless 에서 컨테이너의 메모리와 CPU 상한이 걸리려면 cgroup v2 와 systemd 가 있고, 그 계정에 `cpu`, `memory`, `pids` 제어가 위임돼 있어야 한다. `docker info` 끝의 경고로 확인한다.
+- `userns-remap` 을 켠 Docker 와, 사용자 번호가 65534 보다 큰 계정의 일반 Docker 는 번호를 맞출 수 없어 까닭을 알리고 멈춘다.
+- 화면이 없는 컴퓨터에서는 `open` 대신 `open --file-only` 를 쓴다.
+
+아래는 아직 확인하지 못했다.
+
+- rootless Docker 에서 스택을 띄워 보지 않았다. Hermes, Control Plane, 브라우저가 각각 컨테이너의 0 번으로 0 번 주인의 폴더를 읽고 쓰는 것까지만 확인했다.
+- 일반 리눅스에서 `up` 을 처음부터 끝까지 돌려 보지 않았다. 리눅스 폴더를 이미지마다 붙여 파일 주인만 확인했다.
+- Langfuse 는 저장소 컨테이너의 사용자 번호가 이미지마다 달라 일반 리눅스와 rootless 에서 뜨지 않을 수 있다.
+- 리눅스용 Docker Desktop 에서 사용자 번호가 맞는지 보지 않았다.
 
 ## 띄우고 내리기
 
@@ -93,7 +117,9 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 
 - 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane real profile 과 Hermes plugin 묶음은 슬롯을 모른다.
 - 이미지(Hermes, web, 브라우저, 플러그인 묶음)는 모든 슬롯이 함께 쓴다. 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만들고, 다른 슬롯은 docker-proxy 가 브라우저 컨테이너를 만들 때 그 슬롯의 주소를 환경 변수로 넣는다. docker-proxy 는 목록과 개별 조작을 자기 망의 컨테이너로 좁혀 다른 슬롯의 브라우저를 고아로 보고 지우지 않는다.
-- Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯은 Google 칸을 비우고 띄우며, 회귀 실행기처럼 로컬 관리자 JWT 로 돈다. 사람이 화면을 봐야 할 때만 기본 슬롯을 쓴다.
+- Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯의 web 은 Google 칸에 자리표시자를 받아 뜨고, 화면은 아래 "로그인된 화면 열기" 로 연다. 사람이 Google 로 로그인해야 할 때만 기본 슬롯을 쓴다.
+- 새 슬롯 번호를 잡을 때 다른 Docker 망이 이미 쓰는 대역의 번호는 건너뛴다. 이미 잡은 번호는 바꾸지 않고, 남은 망도 지우지 않는다.
+- 플러그인 묶음이 바뀐 `up` 은 그 슬롯의 실행 공간 컨테이너를 내린다. 다음에 쓸 때 새 설치본을 붙여 다시 만들어진다. 작업 파일은 남는다.
 - Codex 로그인은 공용 폴더의 한 벌을 모든 슬롯이 함께 쓴다(아래 "모델 계정").
 - 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
 - jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
@@ -104,6 +130,18 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - `up` 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면, 끝에 에이전트 profile 마다 `logs/agent.log` 에서 Control Plane MCP(`fos-assistant`)가 붙을 때까지 기다린다(단계마다 5분, Hermes 를 다시 띄우면 최대 약 10분). Hermes 는 Control Plane 보다 먼저 떠야 해서 처음 연결이 실패하면 다시 연결을 요청받을 때까지 쉬고 스스로 붙지 않는다. 그래서 쉬는 profile 이 보이면 Hermes 를 한 번 다시 띄우고, 그래도 안 붙거나 상한을 넘으면 그 profile 이름과 볼 곳을 알리고 멈춘다. 이 확인 때문에 `up hermes` 처럼 Hermes 만 다시 만드는 up 도 Control Plane 이 떠 있지 않으면 MCP 가 붙지 않아 실패로 끝난다. 그때는 `up` 으로 Control Plane 까지 띄운다. 2026-12-15 에 슬롯 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
+
+### 로그인된 화면 열기
+
+```bash
+node infra/local/local-stack.ts --slot a open /            # 첫 관리자로 로그인한 브라우저 창을 연다. 창을 닫으면 끝난다
+node infra/local/local-stack.ts --slot a open --file-only  # 창 없이 Playwright storageState 파일만 만든다
+```
+
+`ASSISTANT_FIRST_ADMIN_EMAIL` 의 세션 쿠키를 그 슬롯의 비밀값으로 만든다. web 의존성(`pnpm --dir web install --frozen-lockfile`)이 있어야 한다.
+창을 띄우는 `open` 은 Chromium 도 있어야 한다. 없으면 `pnpm --dir web exec playwright install chromium` 으로 받는다.
+파일은 슬롯 데이터 자리의 `run/web-session.json` 이고 소유자만 읽으며 `down` 이 지운다.
+그 슬롯의 `http://localhost:<web 포트>` 만 연다. 운영 주소와 다른 주소는 거절한다.
 
 ### 슬롯 메모리 실측
 
@@ -118,8 +156,9 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 | 합계 | 대기 2.2GiB 안팎, 대화를 돌리면 2.5GiB 안팎. 브라우저 칸을 돌리면 브라우저 컨테이너 하나마다 더 든다 |
 
 VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2개까지다. 세 슬롯을 띄워 둘에서 대화를 돌리자 VM 의 남은 메모리가 270MiB 까지 떨어지고 Hermes 가 응답을 멈췄다.
-그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 VM 메모리를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 이 검사부터 컨테이너가 뜰 때까지는 슬롯끼리 한 번에 하나만 한다(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`). 두 worker 가 새 슬롯을 함께 띄워도 뒤의 것은 앞의 슬롯을 세고 검사한다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
+그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 Docker 전체 메모리(맥에서는 VM 메모리)를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 이 검사부터 컨테이너가 뜰 때까지는 슬롯끼리 한 번에 하나만 한다(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`). 두 worker 가 새 슬롯을 함께 띄워도 뒤의 것은 앞의 슬롯을 세고 검사한다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
 슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 6개다.
+리눅스에서는 Docker 전체 메모리와 계정의 cgroup 메모리 상한 가운데 작은 값으로 센다.
 
 컨테이너마다 메모리 상한(`mem_limit`)을 둔다. 한 컨테이너가 넘치면 VM 전체가 모자라 다른 슬롯의 Hermes 와 Control Plane 까지 멈추지 않고, 넘친 그 컨테이너만 멈추게 하려는 것이다.
 상한은 2026-12-16 에 두 슬롯을 띄워 잰 최고 사용량(cgroup `memory.peak`)에 여유를 더해 정했다.
@@ -178,7 +217,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 
 ## 모델 계정
 
-운영과 같은 길로 넣는다. Hermes 컨테이너 환경에 모델 자격 증명(`ANTHROPIC_*`, `CLAUDE_*`)을 두지 않고, 다른 곳의 로그인 파일을 복사하거나 붙이지 않는다.
+운영과 같은 길로 넣는다. Hermes 컨테이너 환경에 모델 자격 증명(`ANTHROPIC_*`, `CLAUDE_*`)을 두지 않고, 다른 곳의 로그인 파일을 복사하거나 붙이지 않는다. 예외는 아래 "Claude 구독 토큰을 나눠 쓰는 예외" 하나다.
 운영 저장소에만 있는 조정(운영 이미지의 기능 목록, 부팅 패치, 운영 전용 plugin)은 넣지 않았다. 그 차이로 운영과 다르게 도는 것이 보이면 운영 저장소에 확인한다.
 
 - Codex(가족 공용): Hermes root 의 공용 provider `openai-codex` 에 기기 코드로 한 번 로그인한다. 로그인 파일(`auth.json`)과 잠금 파일(`auth.lock`)은 기본 슬롯 Hermes 집 아래 공용 폴더 `codex-auth/` 에 한 벌만 있고, 모든 슬롯 Hermes 집의 같은 이름 파일은 `codex-auth/` 를 가리키는 상대 링크다. 다른 슬롯의 compose 는 그 폴더만 자기 Hermes 집의 같은 자리에 붙인다. 기본 슬롯은 Hermes 집을 통째로 붙이므로 이 마운트가 없는 옛 브랜치의 compose 로 Hermes 를 다시 만들어도 링크가 풀린다. 파일을 복사하면 한쪽이 갱신 토큰을 바꿀 때 다른 쪽이 끊긴다. 링크로 한 파일을 쓰면 Hermes 가 링크를 따라 원래 자리에 저장하고, 같은 `auth.lock` 의 잠금으로 컨테이너끼리 갱신이 줄을 선다(2026-12-15 실측: 한 컨테이너가 잠근 동안 다른 컨테이너는 기다렸다가 잡았고, 저장 뒤에도 링크가 남았다).
@@ -189,7 +228,71 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
   node infra/local/local-stack.ts login codex
   ```
 
-- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 로컬 web 설정의 "AI 구독" 에 넣는다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)).
+- Grok(공용, Codex 한도 때 쓴다): Codex 와 같은 자리에 기기 코드로 한 번 로그인한다. 같은 `auth.json` 에 들어가 모든 슬롯이 함께 쓴다. 맥의 Grok CLI 로그인은 복사하지 않는다.
+
+  ```bash
+  node infra/local/local-stack.ts login grok
+  ```
+
+- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 기본 슬롯 web 설정의 "AI 구독" 에 넣는다. 한 번도 정하지 않은 Claude 범주는 감시가 켠다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)).
+
+### 한도에 걸리거나 쉬게 하면 다른 provider 로 바꾼다
+
+**이 전환은 로컬 슬롯에만 있다.** 운영 제품은 한도에 걸려도 다른 과금 경로로 넘어가지 않는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)). Control Plane 과 Hermes 묶음은 이 전환을 모른다.
+
+`up` 이 슬롯마다 감시 프로세스 하나를 띄운다. 감시는 15초마다 공용 `auth.json` 에서 Hermes 가 적은 한도 기록과 풀리는 시각을 읽는다. 모델을 부르거나 사람에게 묻지 않는다.
+
+| 상황 | 하는 일 |
+| --- | --- |
+| 쓰던 provider 가 한도에 걸림 | 로그인이 있고 한도가 남은 다음 provider 로 바꾼다. 차례와 모델은 [`provider-route.ts`](provider-route.ts) 의 `LOCAL_PROVIDERS` 가 갖는다 |
+| 한도가 풀림 | 바꾸기 전 모델로 되돌린다. 그 사이 사람이 고친 값은 두고, 이 전환이 쓴 값만 되돌린다 |
+| 사람이 쉬게 함 | 한도가 남아 있어도 다음 provider 로 바꾼다(아래 "공용 계정 쉬게 하기") |
+| 쓸 수 있는 provider 가 없음 | 아무것도 바꾸지 않고 어느 `login` 을 돌려야 하는지 알린다 |
+
+| 모델을 부르는 길 | 모델을 정하는 곳 | 전환 |
+| --- | --- | --- |
+| 대화, 로그인 화면과 답 중 글의 판단 실행, 평가 사용자 실행 | 그룹 모델 단계표 | 바꾼다 |
+| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | 바꾼다. 새 profile 은 root 의 값을 물려받는다 |
+| `local-regress.ts --provider` 로 고정한 실행 | 명령 인자 | 바꾸지 않는다. 그 provider 를 쓸 수 없으면 돌기 전에 멈춘다 |
+| Claude 를 고른 대화 | 그 사용자의 구독 | 바꾸지 않는다 |
+
+#### 공용 계정 쉬게 하기
+
+공용 계정의 한도를 다른 용도로 남기려면 그 provider 를 쉬게 한다. 비서 확인을 Codex 없이 Claude 로 돌릴 때 쓴다(사용자 결정 2026-12-22).
+
+```bash
+node infra/local/local-stack.ts rest codex grok    # 둘 다 쉬게 해 Claude 구독으로 돈다
+node infra/local/local-stack.ts rest codex         # Codex 만 쉬게 해 Grok 으로 간다
+node infra/local/local-stack.ts resume codex grok  # 다시 쓴다
+```
+
+- 설정은 모든 슬롯이 함께 읽는다(`~/.local/share/fos-assistant/local-stack-rest.json`). `status` 가 쉬는 provider 와 쉬게 한 시각을 보인다.
+- 떠 있는 슬롯은 감시의 다음 주기에 바뀐다. `rest`, `resume` 은 슬롯마다 언제 바뀌는지 알린다.
+- **감시는 그 슬롯을 `up` 한 체크아웃의 코드로 돈다.** 이 설정이 없던 코드의 감시는 설정을 읽지 않고 Codex 를 계속 쓴다. `rest` 와 `status` 가 알려 주며, 이 설정이 든 체크아웃에서 그 슬롯을 `up` 해야 한다. 옛 체크아웃의 `up` 이나 회귀 실행은 옛 감시를 다시 띄운다.
+- 갈 곳이 없으면(쉬게 했고 Claude 토큰도 없음) 쉬게 한 provider 로 되돌리지 않고 안내를 남긴다. 단계표와 설정은 바꿀 곳이 없어 Codex 그대로라 화면에서 보낸 대화는 Codex 를 부를 수 있다. 그래서 `up` 은 스택을 띄운 뒤 실패로 끝나고 회귀 실행은 돌기 전에 멈춘다. 기본 슬롯 web 의 "AI 구독" 에 토큰을 넣으면 풀린다.
+- 쉬게 함을 단계표와 설정에 맞추지 못했을 때도 `up` 과 회귀 실행이 멈춘다. 까닭은 데이터 자리의 `logs/provider-route.log` 를 본다.
+- **쉬게 해도 Codex 를 부를 수 있는 길이 남는다.** 그룹 공개 에이전트처럼 토큰을 받지 못하는 에이전트는 Claude 로 바꾸지 않으므로, profile 설정의 `model` 절(Codex)로 돈다. Codex 만 쉬게 했고 Grok 이 쓸 수 있으면 Grok 으로 간다. Codex 를 전혀 쓰지 않아야 하는 확인은 비공개 에이전트로 한다.
+- 판정 전용 profile 은 토큰을 받아 Claude 로 돈다. 감시가 돌기 전에 새로 만든 판정 profile 은 다음 주기에 토큰을 받는다.
+
+#### Claude 구독 토큰을 나눠 쓰는 예외
+
+공용 계정이 모두 막히거나 쉬고 있고 사용자가 기본 슬롯에 넣은 Claude 토큰이 있으면, 로컬의 판단 실행과 품질 평가도 그 구독으로 돈다(사용자 결정 2026-12-20). 기본 모델은 Claude 구독 선언의 Sonnet 이다.
+제품은 개인 구독을 본인 대화에만 쓰고 공용 모델에서 뺀다. 그대로 두면 Codex 한도 동안 로컬 실제 검증의 대부분인 판단과 평가가 멈추고, Google 로그인이 안 되는 다른 슬롯에는 토큰을 넣을 화면도 없다. 그래서 이 맥의 로컬 슬롯 안에서만 예외로 한다.
+
+- 감시가 기본 슬롯의 `local-admin` profile 에서 토큰을 읽어, 각 슬롯의 관리자와 평가 사용자에게는 "AI 구독" API 로, 주인이 없는 판정 전용 profile 에는 대시보드 plugin 경로로 넣는다. 평가 사용자는 준비된 뒤에만 넣는다. 먼저 평가용 토큰으로 부르면 기본 비서 없는 사용자가 만들어진다. 갱신 토큰이 없는 값이라 나눠 써도 한쪽이 다른 쪽을 끊지 않는다.
+- 공용 단계에는 개인 구독을 저장할 수 없으므로 단계표를 비우고 Hermes 설정의 기본 모델을 Claude 로 바꾼다. 공용 계정이 풀리거나 `resume` 하면 단계, 강도, 기본 모델을 모두 되돌린다.
+- 토큰을 받지 못한 에이전트는 Claude 로 바꾸지 않는다. 제품이 비공개 에이전트에만 토큰을 넣으므로, 그룹 공개 에이전트는 공용 계정이 풀릴 때까지 한도 오류로 실패한다(쉬게 한 때는 위 "공용 계정 쉬게 하기").
+- 토큰 값은 로그, 명령 인자, 상태 파일에 남기지 않는다. 상태 파일에는 값의 해시만 둔다.
+- 기본 슬롯 web 에서 토큰을 지우면 나눠 넣은 것도 다음 주기에 지운다. 기본 슬롯을 `reset-db` 하면 토큰도 지워지므로 다시 넣는다.
+- worker 의 검증과 평가가 사용자의 Claude 한도를 함께 쓴다.
+
+- 지금 쓰는 provider 와 모델, 한도가 풀리는 시각은 `local-stack.ts status` 가 보인다. 바꿀 때마다 데이터 자리의 `logs/provider-route.log` 에 한 줄을 남긴다.
+- 넘어가거나 되돌릴 모델이 Hermes 의 모델 목록에 없으면 Control Plane 이 단계표 저장을 거절한다. 그때는 단계를 비워 Hermes 설정의 기본 모델로 돌고, 10분마다 다시 저장해 본다.
+- 한도를 처음 만난 실행은 실패한다. Hermes 가 그 실패로 한도를 적기 때문이다. 다음 주기부터 새 실행이 다른 provider 로 돈다.
+- `down`, `reset-db`, `remove` 는 감시를 끝낸다. 맥을 다시 켜 감시가 멈췄으면 `up` 이나 회귀 실행이 다시 띄우고, `status` 는 멈춘 것을 알린다.
+- 검증 기록에는 실행이 실제로 쓴 모델을 적는다. 회귀 보고서의 모델 칸이 그 값이다.
+- Claude 구독의 한도는 미리 알 수 없다. Hermes 가 공용 로그인 파일에 적지 않는다. Claude 까지 한도가 차면 실행이 실패하고, 전환은 Codex 나 Grok 이 풀릴 때 일어난다.
+- Hermes 의 `fallback_providers` 는 쓰지 않는다. 한도가 아닌 실패까지 다른 모델로 넘겨 결함을 가리고, 판정 전용 profile 은 이 칸이 비어야 준비된 것으로 친다.
 
 서비스(네이버, 쿠팡, Gmail 등)는 로컬 web 에서 사람이 직접 로그인하고 연결한다. 저장한 로그인은 그 뒤 사람 없이 쓰인다. 운영자 값(`operator_env`)이 필요한 플러그인은 로컬 목록에 넣지 않는다.
 결제 비밀번호 입력과 최종 결제 승인은 어떤 경우에도 자동으로 하지 않는다.
@@ -206,13 +309,41 @@ node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   
 node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
 
-시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 개인 Claude 구독 토큰과 사람이 저장한 로그인이 없다. 그래서 회귀는 공용 Codex 나 `--provider`, `--model` 로 고정한 모델로 돈다.
-사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
+시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 사람이 저장한 로그인이 없다. 회귀는 공용 모델 계정(Codex, 한도에 걸리거나 쉬게 하면 Grok), 그것도 막히면 나눠 받은 Claude 구독(위 "모델 계정")이나 `--provider`, `--model` 로 고정한 모델로 돈다.
+사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 그 계정의 기본 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 그래서 보낸 글은 기본 대화에 남고, 문항이나 반복마다 새 대화를 만들지 않아 앞의 답이 뒤 문항에도 보인다. 실행기는 시작하기 전에 이것을 알린다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
-밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
-밤 실행 예약은 원래 checkout 에서만 한다. 워크트리에서 예약하면 그 워크트리를 지운 뒤 예약이 멈추므로 거절한다. 예약 파일에는 지금 셸에서 찾은 node, docker, java, git 의 PATH 를 넣는다.
+실행이 실패해 통과하지 못한 문항은 `실행 실패(오류 코드)` 로 적고 답이 틀린 횟수와 따로 센다. 통과로도 세지 않고, 새로 실패한 칸에도 넣지 않는다.
+서버가 답을 판정한 문항은 오류 코드가 `FAILED`, `PROVIDER_BLOCKED`, `MODEL_QUOTA_EXHAUSTED` 일 때만 실행 실패로 세고 판정 코드를 함께 남긴다. 그 밖의 코드면 틀린 답으로 세고 오류 코드를 덧붙인다.
+계정이 모두 막히거나(`PROVIDER_BLOCKED`) 고른 모델의 사용 한도가 차면(`MODEL_QUOTA_EXHAUSTED`) 한 번 만에, `FAILED` 는 연이어 3번 나오면 남은 반복과 시나리오를 돌지 않고, 멈춘 까닭을 보고서와 끝나는 글에 적는다. 한도인 것을 알리지 못하고 `FAILED` 로 오는 실패도 있으므로, 멈췄으면 모델 제공자의 한도와 상태를 먼저 확인한다.
+평가 API 는 반복 한 번의 문항을 함께 돌리므로 멈춤은 반복 사이에서 적용한다. 사람 계정 칸은 글 보내기가 실패 코드를 돌려준 경우만 실행 실패로 센다.
+밤 실행에서 새 실패나 실행 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
+밤 실행 예약은 원래 checkout 에서만 한다. 워크트리에서 예약하면 그 워크트리를 지운 뒤 예약이 멈추므로 거절한다. 예약 파일에는 지금 셸에서 찾은 node, docker, java, git 의 PATH 를 넣는다. `orch` 가 있으면 그 폴더도 넣어, 밤에 스택을 다시 띄울 때 무거운 검사 대기열을 거친다. 그 전에 만든 예약은 `schedule install` 을 다시 해야 적용된다.
 평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)도 기다리지 않고 곧바로 돈다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다. 그 순서는 `fresh-profile-tools` 시나리오가 지킨다.
 고른 시나리오가 없으면 종료 코드 2 로 끝나고, 돌았는데 판정한 문항이 하나도 없는 시나리오는 실패 칸으로 남긴다.
+
+### 띄우는 구간과 평가 구간
+
+빌드와 스택 기동은 이 머신의 CPU 와 메모리를 크게 쓰고, 평가는 대부분 모델 제공자의 답을 기다린다. 그래서 두 구간을 따로 부른다.
+무거운 검사 대기열(`orch slot heavy`)을 쓰는 머신에서는 띄우는 명령만 감싸고 회귀 실행은 감싸지 않는다. `orch` 가 없으면 같은 명령을 감싸지 않고 부른다.
+
+```bash
+# cwd: 저장소 root
+orch slot heavy --long -- node infra/local/local-stack.ts --slot a up     # 빌드와 기동. 끝나면 자리를 반납한다
+node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평가. 무거운 자리를 쥐지 않는다
+```
+
+- 회귀 실행이 스택을 다시 띄워야 하면(시나리오 묶음이 바뀐 때의 `up backend`, `--reset-db` 의 `reset-db`) 그 명령만 스스로 대기열의 오래 걸리는 줄(`--long`)을 거친다. 이 옵션을 모르는 옛 `orch` 면 옵션 없이 부르고, `orch` 가 없으면 바로 돈다.
+- 회귀 실행을 `orch slot heavy` 로 감싸면 종료 코드 2 로 멈춘다. 평가 차례와 모델의 답을 기다리는 내내 자리를 쥐기 때문이다.
+- 평가는 이 머신에서 한 번에 한 건만 돈다. 워크트리와 슬롯이 달라도 온 순서대로 기다리고, 누가 쥐고 있는지 한 줄로 알린다. 한 건은 시나리오의 반복 한 번이다.
+- 스택을 다시 띄우는 구간, 반복 사이의 쉬는 시간(`intervalMinutes`), 사람 계정 칸은 차례를 쥐지 않는다. 그래서 같은 슬롯에서 회귀 실행 둘을 함께 돌리지 않는다. 한쪽의 `up backend` 나 `reset-db` 가 다른 쪽의 평가를 끊는다.
+- 평가 중 이 머신의 부담은 작다. 2026-12-23 에 12코어 맥에서 한 슬롯의 컨테이너를 합해 쟀다. 모델은 외부 제공자의 것이었다. 모델이 이 머신에서 도는 구성은 없다. 그런 구성을 더하면 이 구분을 다시 잰다.
+
+  | 시나리오 | CPU 평균(최대) | 메모리 최대 |
+  | --- | --- | --- |
+  | `chat-today-date` 3번 | 코어 0.7개(1.7개) | 2.6GiB. 대기 중에도 2.5GiB 다 |
+  | `browser-public-page` 3번(브라우저 컨테이너 포함) | 코어 0.7개(2.3개) | 3.7GiB |
+
+- 잠금은 `~/.local/share/fos-assistant/local-regress-eval.lock` 이다. 잡은 프로세스가 죽었으면 다음 평가가 지우고 잡는다. 죽은 프로세스가 서버에 시작해 둔 평가는 서버에서 끝까지 돈다.
 
 ### 시나리오 설정
 
@@ -233,8 +364,6 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 | `note` | 판정이 아직 보지 못하는 것처럼 사람에게 남길 말. 실행기는 읽지 않는다 |
 
 이미 정의한 문항은 `{"bundle":"plan-preview","question":"booking-asks-missing-date"}` 처럼 가리킨다. `bundle` 을 빼면 같은 파일에서 찾는다. 선택한 문항의 로컬 결과 이름을 유지해야 하면 `id` 와 `tag` 를, 로컬에서만 달라지는 판정 칸은 `expect` 에 덮어쓸 값만 준다. `omitActions` 가 참이면 로컬에서 실행할 때 차례의 화면 동작을 뺀다. 예를 들어 작업 폴더 로컬 시나리오는 파일 작성 도구의 성공을 보고, 운영 문항은 작성한 파일을 내 파일로 가져오는 것까지 확인한다.
-
-구매 시나리오는 집맥의 구매 변경이 머지된 뒤 옮긴다. 그때까지 실행기는 `scripts/dev/scenarios/` 의 구매 파일도 읽는다. 남은 구매 문항을 기능 묶음으로 옮기는 변경에서 폴더 읽기도 지운다.
 
 ## 비서 제안 돌려 보기
 

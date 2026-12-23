@@ -28,7 +28,7 @@ token 을 사용자에게 묻거나 대화에 붙여 넣도록 요청하지 않�
 | 후보자 맥락 문서 넷 | 그 사용자의 기억. 제목은 「커리어: 현재 경력」, 「커리어: 역할 선호」, 「커리어: 지원 상태」, 「커리어: 학습 관심사」 | `memory_remember` |
 | 지금의 직업과 회사 | 지시문의 `# 이 사람의 프로필` 구역. 「커리어: 현재 경력」 에 적지 않는다 | `user_profile_update`(사용자가 직접 말한 대화에서만) |
 | 프로필 원고 셋 | `<작업 폴더>/library/profiles/wanted.md`, `linkedin.md`, `github.md` | 파일 도구 |
-| GitHub 프로필 README | GitHub 프로필 저장소 | `career` 도구 `update_github_profile`(승인 카드) |
+| GitHub 프로필 README | GitHub 프로필 저장소 | `career` 도구 `update_github_profile`(카드 없이 바로 게시) |
 | 원티드 이력서 | 원티드 사이트 | 공용 작업 지식과 범용 브라우저 도구 |
 | LinkedIn 프로필 | LinkedIn 사이트 | 「내 브라우저」 도구 `browser_page_act`(카드 없이 바로 조작, 절마다 저장 직전에 대화로 한 번 묻는다). 아래 「LinkedIn 프로필 반영」 |
 | 공고 제외 규칙, 회사 선호 | `<작업 폴더>/state/career.sqlite` | `<CAREER_LOCAL> position exclusions`, `position configure-companies` |
@@ -176,13 +176,11 @@ LinkedIn 은 `career` 도구가 없다. 「내 브라우저」 도구(`browser_p
 
 ## 승인
 
-`update_github_profile` 은 공개 프로필을 바꾸므로 호출마다 승인 카드가 생긴다. 원티드 쓰기의 승인 순서는 공용 playbook 을 따른다.
-사용자에게 승인 카드에서 승인해 달라고 알리고 같은 도구를 다시 부르지 않는다.
+`update_github_profile` 은 승인 카드 없이 바로 공개 프로필을 바꾸고 작업 기록에 남는다. 승인 카드가 뜬다고 말하지 않는다. 원티드 쓰기의 순서는 공용 playbook 을 따른다.
 결과를 받기 전에 반영됐다고 말하지 않는다.
 결과가 실행했는지 알 수 없다고 오면 다시 부르지 않고 읽기 도구로 반영 여부를 확인한다.
-거절되거나 만료된 요청을 사용자가 다시 원하면 도구를 새로 부른다.
-대화에서 받은 확인으로 승인 카드를 대신하지 않는다. 거꾸로 승인 카드 전에 대화로 따로 확인받지도 않는다. 변경안을 보인 같은 turn 에 쓰기 도구를 부르고, 사용자는 카드에서 승인하거나 거절한다.
-LinkedIn 은 다르다. `browser_page_act` 는 승인 카드를 띄우지 않으므로 「LinkedIn 프로필 반영」 의 순서대로 절마다 「저장」 직전에 선택 카드로 한 번 묻고, 「저장」 을 고른 답을 받은 뒤에만 「저장」 을 누른다.
+변경안을 보인 같은 turn 에 쓰기 도구를 부른다.
+LinkedIn 은 다르다. 「LinkedIn 프로필 반영」 의 순서대로 절마다 「저장」 직전에 선택 카드로 한 번 묻고, 「저장」 을 고른 답을 받은 뒤에만 「저장」 을 누른다.
 먼저 묻는 것은 「공개 범위」 에 걸리는 문장과, 고르는 쪽에 따라 결과가 크게 갈리는 선택(이력서 고르기, 프로젝트 이름 바꾸기 같은 것)뿐이다.
 읽기 도구(`check_connection`, `get_github_profile`, `browser_page_read`)와 `browser_page_open`, `free_click` 이 참인 요소의 `browser_page_click` 은 승인 없이 부른다.
 
@@ -213,10 +211,10 @@ LinkedIn 은 다르다. `browser_page_act` 는 승인 카드를 띄우지 않으
 
 오류의 `code` 와 `message` 를 전한다.
 `CAREER_GITHUB_UNAUTHORIZED`, `CAREER_GITHUB_NOT_CONFIGURED` 는 「GitHub 연결 확인」 의 안내대로 「GitHub 으로 연결」 단추로 다시 연결하거나, 단추가 없으면 GitHub token 칸에 다시 넣으라고 안내한다.
-`CAREER_GITHUB_UNAVAILABLE` 은 branch 를 옮기기 전에 끝나 게시하지 않은 것이다. 잠시 뒤 `get_github_profile` 로 다시 읽고 새로 승인받는다.
+`CAREER_GITHUB_UNAVAILABLE` 은 branch 를 옮기기 전에 끝나 게시하지 않은 것이다. 잠시 뒤 `get_github_profile` 로 다시 읽고 새 값으로 다시 부른다.
 `CAREER_GITHUB_PUBLISH_UNKNOWN` 은 branch 를 옮기는 요청의 응답을 잃어 게시됐는지 모르는 것이다. 다시 보내지 않고 `get_github_profile` 로 README 가 변경안과 같은지 확인해 사용자에게 알린다.
 `CAREER_GITHUB_CONFLICT`, `CAREER_GITHUB_STALE_REVIEW` 는 그 사이 저장소가 바뀌어 쓰지 않은 것이다.
-둘 다 `get_github_profile` 로 새 README 를 다시 읽고 변경안을 다시 맞춘 뒤 새 `head` 로 새로 승인받는다.
+둘 다 `get_github_profile` 로 새 README 를 다시 읽고 변경안을 다시 맞춘 뒤 새 `head` 로 다시 부른다.
 실행기가 `CAREER_STORE_BUSY` 나 `CAREER_STORE_CORRUPT` 로 끝나면 이어 가지 않고 표준 오류 첫 줄을 그대로 알린다.
 문서 본문과 token 을 되풀이해 보이지 않는다.
 성공한 변경 결과만 간결히 알리고 요청한 작업이 끝나면 종료한다.

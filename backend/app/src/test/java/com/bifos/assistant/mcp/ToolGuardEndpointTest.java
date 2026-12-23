@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -108,13 +109,7 @@ class ToolGuardEndpointTest {
 
     @BeforeEach
     void setUp() {
-        String ofProfile = "(SELECT id FROM agent WHERE hermes_profile = ?)";
-        jdbc.update("DELETE FROM proactive_check WHERE agent_id IN " + ofProfile, PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE agent_id IN " + ofProfile, PROFILE);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE email = ?", "guard-owner@example.com");
+        clear();
         owner = users.save(AppUser.of("guard-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of(
             "bifos-" + UUID.randomUUID(),
@@ -126,6 +121,19 @@ class ToolGuardEndpointTest {
             AgentVisibility.PRIVATE,
             owner.id()));
         token = tokens.issue(PROFILE, "main").rawToken();
+    }
+
+
+    /** 도는 것으로 남은 하루 정리 줄이 있으면 뒤에 도는 테스트의 하루 정리가 열리지 않는다. */
+    @AfterEach
+    void clear() {
+        String ofProfile = "(SELECT id FROM agent WHERE hermes_profile = ?)";
+        jdbc.update("DELETE FROM proactive_check WHERE agent_id IN " + ofProfile, PROFILE);
+        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+        jdbc.update("DELETE FROM conversation WHERE agent_id IN " + ofProfile, PROFILE);
+        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
+        jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", PROFILE);
+        jdbc.update("DELETE FROM app_user WHERE email = ?", "guard-owner@example.com");
     }
 
 

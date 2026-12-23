@@ -23,7 +23,7 @@ HERMES_COMMIT = "a428f5344f777ccafe389c79d5b09384abef1437"
 HERMES_REPOSITORY = "https://github.com/NousResearch/hermes-agent"
 # Claude 구독 실측이 받는 상류 provider 플러그인 저장소와 그 commit 이다. 배포 묶음의 `provider_plugin_commit` 도 이 값을 낸다.
 PROVIDER_PLUGIN_REPOSITORY = "https://github.com/NousResearch/hermes-official-plugins"
-PROVIDER_PLUGIN_COMMIT = "3324bf63c7ac534128c842f2bfbe1d24f73fa8db"
+PROVIDER_PLUGIN_COMMIT = "f8af18119e300bcc4bc6afaa49058ece21fc52d2"
 
 # plugin 이 import 하는 최상위 이름 중 Hermes 의 것이다. 이 이름으로 시작하는 import 는 모두 아래 표에 있어야 한다.
 HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "plugins", "agent"})
@@ -121,6 +121,18 @@ SYMBOLS = {
     ("agent.image_routing", "_lookup_supports_vision"): Call(positional=3, returns="Optional[bool]"),
 }
 
+# fos-ctx 의 `provider_check.py` 가 gateway 안에서 그 profile 의 provider 등록을 읽고 다시 훑게 하는 지점이다. 파일과 이름마다 부르는 모양이다.
+PROVIDER_CHECK_CALLS = {
+    ("providers/__init__.py", "provider_source"): Call(positional=1, returns="str | None"),
+    ("providers/__init__.py", "get_provider_profile"): Call(positional=1, returns="ProviderProfile | None"),
+    ("providers/__init__.py", "refresh_bound_home"): Call(),
+    ("hermes_cli/plugins_context.py", "PluginContext.on_unload"): Call(positional=1),
+}
+# `provider_source` 가 profile 폴더의 플러그인에서 온 등록에 돌려주는 값이다.
+PROVIDER_CHECK_USER_SOURCE = "user"
+# 다시 훑기를 그만두는 폴더 시각의 나이(나노초)와 다시 보는 주기(초)다. `provider_check.STABLE_SECONDS` 는 둘을 더한 것보다 길어야 한다.
+PROVIDER_CHECK_WINDOW = ("_PLUGIN_DIR_MTIME_TICK_NS", "_PLUGIN_DIR_STAMP_TTL_SECONDS")
+
 # 새 profile 을 아직 받지 않은 gateway 가 `reload-plugins` 를 거절하는 답의 `error` 글이다. 대시보드 plugin 이 이 글을 보고 다시 묻는다
 # (hermes/docs/contract/profile-provisioning.md 「다시 읽기는 gateway 가 그 profile 을 받은 뒤에야 듣는다」). 글이 바뀌면 다시 묻지 않게 된다.
 RELOAD_NOT_SERVED = ("gateway/run_plugin_rewire.py", "reload_plugins_verb", "home is not served by this gateway")
@@ -154,6 +166,17 @@ IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")
 # provider 를 만들지 못한 실패를 원인과 상관없이 바꾸는 공통 안내다. Claude 구독 선언의 `CONNECT_FAILED` 패턴이 이 영어 글을 잡는다.
 # 함수가 이 키를 쓰지 않거나 글이 바뀌면 계약 문서(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)를 다시 확인한다.
 RESOLUTION_FAILURE_COPY = ("gateway/run_turn_runner.py", "_resolution_failure_reply", "gateway.errors.no_credentials")
+# 이름만 있는 기본 제공자(fos-unselected)가 기대는 자리다. 함수나 글이 바뀌면 계약 문서(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저
+# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/unselected_provider_live/run.py 가 실제 gateway 로 본다.
+# 파일마다 있어야 하는 함수와 그 파일에 적혀 있어야 하는 글이다.
+UNSELECTED_PROVIDER = {
+    # 답하기 전 요약이 기본 제공자로 가는 자리와 그것을 거는 메시지 수 설정이다.
+    "gateway/run_turn_hygiene.py": (("_hmwa_hygiene_settings", "_hmwa_hygiene_read_config"), ("hygiene_hard_message_limit",)),
+    # 요약이 실패했을 때 앞 내용을 지키는 설정이다.
+    "agent/agent_init.py": ((), ("abort_on_summary_failure",)),
+    # Control Plane 이 한도 안내를 고르는 글이다(HermesRunResult.QUOTA_EXHAUSTED).
+    "hermes_cli/auth_codex.py": ((), ("quota exhausted (429)",)),
+}
 # Control Plane 이 붙여넣은 글 첨부를 읽은 대화의 출처를 정할 때 기대는 read_file 시작 기록의 모양이다(McpCaptureJudge).
 # 경로 대신 파일 이름만 남기고 줄 범위를 주면 뒤에 ` L1-500` 같은 표시를 붙인다. 모양이 바뀌면 붙여넣은 글의 기억에 바깥 글 표시가 다시 붙는다.
 READ_FILE_PREVIEW = ("agent/display.py", "_preview_read_file", ("_read_file_line_label", "_tail_trunc"))
@@ -590,3 +613,24 @@ MCP_CONNECT_LOGS = (
     ),
 )
 MCP_LAZY_CONNECT_LOG = ("tools/mcp_tool_registration.py", "MCP server '%s' (lazy): registered %d tool(s)")
+
+# 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
+ACCOUNT_STATUS_VALUES = ("agent/credential_pool.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
+ACCOUNT_LIMIT_RECORD = (
+    "agent/credential_pool.py",
+    "_mark_exhausted",
+    {"last_status_at": "time.time()", "last_error_reset_at": "normalized_error.get('reset_at')"},
+)
+ACCOUNT_LIMIT_FIELDS = (
+    "agent/credential_pool.py", "PooledCredential", ("last_status", "last_status_at", "last_error_reset_at"))
+ACCOUNT_POOL_WRITE = (
+    "hermes_cli/auth.py",
+    "write_credential_pool",
+    ("_store_section(auth_store, 'credential_pool')", "pool[provider_id] ="),
+)
+ACCOUNT_RESET_TIME = (
+    "agent/credential_pool_timestamps.py",
+    "_parse_absolute_timestamp",
+    ("agent/credential_pool_errors.py", "_normalize_error_context",
+     "parsed_reset_at = _parse_absolute_timestamp(reset_at)"),
+)

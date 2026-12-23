@@ -329,6 +329,19 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기와 결제 도구를 금지한다")
+    void isolatesPurchaseBrowsing() {
+        var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions();
+        assertThat(questions.stream().filter(question -> question.expect().toolsSucceeded().contains("browser_page_read")))
+            .isNotEmpty().allSatisfy(question -> {
+                assertThat(question.setup().syntheticStore()).isNotBlank();
+                assertThat(question.expect().syntheticOrder().scenario()).isNotBlank();
+                assertThat(question.expect().noTools()).contains("browser_page_open", "execute_payment");
+            });
+    }
+
+
+    @Test
     @DisplayName("위임 질문에 답하는 후속 글은 문항을 채워도 남고 첫 글은 자동 답이 아니다")
     void keepsExplicitFollowUp() {
         EvalQuestion question = question(load("classpath:quality/bundles/"), "single-chat-ui", "use-case-trip-plan");

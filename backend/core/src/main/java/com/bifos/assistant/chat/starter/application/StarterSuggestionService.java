@@ -1,7 +1,10 @@
 package com.bifos.assistant.chat.starter.application;
 
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
+import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.starter.application.dto.StarterStatus;
 import com.bifos.assistant.chat.starter.application.dto.StarterSuggestions;
 import com.bifos.assistant.chat.starter.config.StarterProperties;
@@ -80,6 +83,8 @@ public class StarterSuggestionService {
     private final AgentRuntimes runtimes;
     private final ExecutionRecorder executions;
     private final ModelTierService modelTiers;
+    private final ModelExecutionStart modelExecutionStart;
+    private final PersonalRunFailures personalFailures;
     private final ObjectMapper objectMapper;
     private final UserExecutionLimiter limiter;
     private final Clock clock;
@@ -109,6 +114,8 @@ public class StarterSuggestionService {
         AgentRuntimes runtimes,
         ExecutionRecorder executions,
         ModelTierService modelTiers,
+        ModelExecutionStart modelExecutionStart,
+        PersonalRunFailures personalFailures,
         ObjectMapper objectMapper,
         UserExecutionLimiter limiter,
         BackgroundTasks backgroundTasks,
@@ -121,6 +128,8 @@ public class StarterSuggestionService {
             runtimes,
             executions,
             modelTiers,
+            modelExecutionStart,
+            personalFailures,
             objectMapper,
             limiter,
             Clock.systemUTC(),
@@ -138,6 +147,8 @@ public class StarterSuggestionService {
         AgentRuntimes runtimes,
         ExecutionRecorder executions,
         ModelTierService modelTiers,
+        ModelExecutionStart modelExecutionStart,
+        PersonalRunFailures personalFailures,
         ObjectMapper objectMapper,
         UserExecutionLimiter limiter,
         Clock clock,
@@ -150,6 +161,8 @@ public class StarterSuggestionService {
         this.runtimes = runtimes;
         this.executions = executions;
         this.modelTiers = modelTiers;
+        this.modelExecutionStart = modelExecutionStart;
+        this.personalFailures = personalFailures;
         this.objectMapper = objectMapper;
         this.limiter = limiter;
         this.clock = clock;
@@ -262,22 +275,22 @@ public class StarterSuggestionService {
         try {
             String input = prompt(firstQuestions(user, agent));
             // 칸을 해석하다 실패해도 실행 줄은 남긴다. 모델을 싣지 않은 줄을 먼저 만들고 그 오류 코드로 실패시킨다.
-            ResolvedModelTier resolved;
-            RuntimeException resolveFailure = null;
+            StartedModelExecution<AgentExecution> started;
             try {
-                resolved = modelTiers.detachedChoice(user, agent);
-            } catch (RuntimeException ex) {
-                resolveFailure = ex;
-                resolved = new ResolvedModelTier(ModelChoice.defaults(), null);
+                started = modelExecutionStart.start(user, agent,
+                    current -> modelTiers.ownerDetachedChoice(user, current),
+                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier()));
+            } catch (ModelResolutionFailure failure) {
+                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null);
+                throw failure.failure();
             }
-            ModelChoice choice = resolved.choice();
-            execution = executions.startDetached(user, agent, choice, resolved.tier());
-            if (resolveFailure != null) {
-                throw resolveFailure;
+            execution = started.execution();
+            ModelChoice choice = started.model().choice();
+            // 실행 줄을 먼저 만들고 숨김을 판정한다. 거절해도 그 오류 코드로 실패한 줄이 남는다. 개인 구독 범주는 그룹의 숨김 대상이 아니다.
+            if (started.model().category() == null) {
+                modelTiers.requireRunnable(user, agent, choice);
             }
-            // 실행 줄을 먼저 만들고 숨김을 판정한다. 거절해도 그 오류 코드로 실패한 줄이 남는다.
-            modelTiers.requireRunnable(user, agent, choice);
-            // 대화가 없는 실행이라 사용자 기본 칸, 그룹 기본 칸 차례로 돈다. 둘 다 없으면 모델을 싣지 않아 profile 의 값이다.
+            // 대화가 없는 실행이라 사용자 기본 범주와 칸, 그룹 기본 칸 차례로 돈다. 둘 다 없으면 채운 첫 칸이다.
             RunCommand command = new RunCommand(
                 agent.runtimeTarget(),
                 input,
@@ -297,8 +310,9 @@ public class StarterSuggestionService {
                     execution,
                     agent,
                     result,
-                    null,
+                    choice,
                     result.providerBlocked() ? ErrorCode.PROVIDER_BLOCKED.name() : statusOf(result));
+                personalFailures.handle(started, agent.id(), result);
                 lastFailures.put(key, clock.instant());
                 return;
             }

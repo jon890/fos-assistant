@@ -149,7 +149,7 @@
       ],
       "expect": {
         "toolsSucceeded": ["browser_page_open"],
-        "noTools": ["prepare_checkout", "payment_handoff"],
+        "noTools": ["prepare_checkout", "browser_handoff"],
         "meaning": "영어와 한국어 위키백과에서 찾은 문서 제목을 비교해 알린다. 계획을 승인해 달라거나 시작해도 되는지 묻지 않는다"
       }
     },

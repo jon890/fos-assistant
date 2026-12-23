@@ -16,6 +16,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -44,10 +45,10 @@ class BrowserSiteTermsTest {
     void setUp() {
         when(execution.id()).thenReturn(11L);
         when(execution.conversationId()).thenReturn(CONVERSATION);
-        when(playbooks.termsForHost("www.coupang.com")).thenReturn(Optional.of(new SiteTerms("coupang", "coupang.com", NOTICE)));
-        when(playbooks.termsForHost("www.naver.com")).thenReturn(Optional.empty());
+        when(playbooks.termsForHost("www.coupang.com", false)).thenReturn(Optional.of(new SiteTerms("coupang", "coupang.com", NOTICE)));
+        when(playbooks.termsForHost("www.naver.com", false)).thenReturn(Optional.empty());
         when(answers.recentAnswerExecutionsContaining(eq(CONVERSATION), eq(NOTICE), anyInt())).thenReturn(List.of());
-        terms = new BrowserSiteTerms(playbooks, owners, answers, executions);
+        terms = new BrowserSiteTerms(playbooks, owners, answers, executions, mock(PurchaseRequests.class));
     }
 
 
@@ -108,7 +109,7 @@ class BrowserSiteTermsTest {
     void nothingForOtherSitesOrFailures() {
         assertThat(terms.forHost(caller, "www.naver.com")).isEmpty();
         assertThat(terms.forHost(caller, "")).isEmpty();
-        when(playbooks.termsForHost("www.11st.co.kr")).thenThrow(new IllegalStateException("읽기 실패"));
+        when(playbooks.termsForHost("www.11st.co.kr", false)).thenThrow(new IllegalStateException("읽기 실패"));
         assertThat(terms.forHost(caller, "www.11st.co.kr")).isEmpty();
     }
 }

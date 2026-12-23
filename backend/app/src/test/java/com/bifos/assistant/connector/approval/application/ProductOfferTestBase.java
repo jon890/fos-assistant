@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.testsupport.LockWaitQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -133,7 +134,7 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
 
     @BeforeEach
     void offerCatalog() throws Exception {
-        linkPurchaseQuestion(session);
+        linkPurchaseQuestion(session, false);
         checkout = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
             .get("payload").deepCopy();
@@ -232,7 +233,7 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         Long observed = 0L;
         while (System.nanoTime() < deadline) {
-            observed = jdbc.queryForObject(sql, Long.class, holdingSession);
+            observed = LockWaitQuery.count(jdbc, sql, holdingSession);
             if (observed != null && observed >= waiters) {
                 break;
             }

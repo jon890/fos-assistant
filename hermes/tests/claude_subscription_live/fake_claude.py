@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 
@@ -40,6 +41,8 @@ def main():
             continue
         with (login / "turns.jsonl").open("a") as log:
             log.write(json.dumps(frame["message"]) + "\n")
+    if scenario == "slow":  # 도는 대화 중에 플러그인을 바꾸는 상황이다
+        time.sleep(12)
     if scenario == "reserve":
         emit({"type": "rate_limit_event", "rate_limit_info": {
             "rateLimitType": "seven_day", "overageStatus": "allowed", "resetsAt": RESETS_AT,
@@ -60,6 +63,6 @@ def main():
 
 
 if sys.argv[1:] == ["--version"]:
-    print("2.1.319 (Claude Code)")
+    print("2.1.355 (Claude Code)")
 else:
     main()

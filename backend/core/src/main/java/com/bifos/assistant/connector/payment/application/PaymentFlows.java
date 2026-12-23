@@ -61,6 +61,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -89,8 +90,14 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String EXPIRED_AGAIN = "결제 화면이 다시 만료됐어요.";
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
     static final String REPORT_DONE = "결제 완료로 닫았다. 사용자에게 결제가 끝났다고 알린다.";
+    static final String PAYMENT_CONFIRMED_NOTICE = "결제 완료 내역을 확인했어요. 주문 상세는 확인하지 못했어요.";
+    static final String PAYMENT_CONFIRMED_RESULT = "이번 결제의 결제완료 내역을 확인했다. 결제는 완료됐고 주문 상세만 확인하지 못했다. 다시 결제하거나 구매하지 않는다.";
+    static final String REPORT_PAYMENT_CONFIRMED = PAYMENT_CONFIRMED_RESULT
+        + " agent_report에는 achieved=true, 결제완료 칸은 applied, 주문 상세 칸은 not_yet으로 보고한다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
-    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. 사용자에게 실제 결제 금액을 확인해 달라고 알린다.";
+    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. "
+        + "사용자에게 주문 상태와 실제 결제 금액을 확인해 달라고 알린다.";
+    static final String REPORT_MAYBE_PAID = "제출한 뒤의 내역에 금액이 같거나 금액을 읽지 못한 줄이 있어 이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. 넘긴 화면은 그대로 둔다.";
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다. 결제는 할 일로 옮겼다.";
@@ -409,6 +416,7 @@ public class PaymentFlows implements PaymentFlowHooks {
      * @return 비서가 할 일 하나를 말하는 도구 결과 글
      */
     public String report(Long userId, Long conversationId, Long executionId, UUID lookupId, PaymentOrderReport report) {
+        Instant receivedAt = clock.instant();
         Long subtaskId = executionId == null ? null : subtaskExecutions.findSubtaskId(executionId);
         PaymentFlow.Scope scope = new PaymentFlow.Scope(subtaskId, conversationId);
         PaymentPhase expected = lookupId == null ? PaymentPhase.UNKNOWN : PaymentPhase.LOOKUP;
@@ -463,13 +471,17 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             Instant now = clock.instant();
             PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), report, verdict.result(),
-                verdict.matchedLine(), verdict.matchedOrder());
+                verdict.matchedLine(), verdict.matchedOrder(), receivedAt);
             boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);
             String text = lookupId == null ? searchAgain(locked, result, now) : lookedUp(locked, result, now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
+            }
+            if (verdict.result() == PaymentOrderMatch.Result.NONE && result == PaymentOrderMatch.Result.AMBIGUOUS) {
+                // 서버가 뒤집은 판정이다. 모델이 적은 "없다" 는 이유를 주면 비서가 결제되지 않았다고 전할 수 있다
+                return text + "\n" + REPORT_MAYBE_PAID;
             }
             return result == PaymentOrderMatch.Result.AMBIGUOUS && !verdict.reason().isBlank()
                 ? text + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason()) : text;
@@ -570,6 +582,10 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (result == PaymentOrderMatch.Result.FOUND) {
             close(locked, true, now);
             return REPORT_DONE;
+        }
+        if (result == PaymentOrderMatch.Result.PAYMENT_FOUND) {
+            close(locked, PaymentPhase.PAYMENT_CONFIRMED, now);
+            return REPORT_PAYMENT_CONFIRMED;
         }
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
             return choiceLookedUp(locked, result, now);
@@ -1037,6 +1053,12 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 줄을 남긴다.
      */
     void close(PaymentRoot locked, boolean done, Instant now) {
+        close(locked, done ? PaymentPhase.DONE : PaymentPhase.UNKNOWN, now);
+    }
+
+
+    private void close(PaymentRoot locked, PaymentPhase phase, Instant now) {
+        boolean done = phase != PaymentPhase.UNKNOWN;
         PaymentFlow flow = locked.flow();
         Long rootId = locked.first().id();
         Long userId = locked.first().userId();
@@ -1046,7 +1068,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             openHandoffs(rootId).forEach(row -> handoffs.close(row, false, done ? HandoffOutcome.DONE : HandoffOutcome.UNAVAILABLE));
         }
         ConnectorAction first = actions.findById(rootId).orElseThrow();
-        PaymentFlow closed = flow.withPhase(done ? PaymentPhase.DONE : PaymentPhase.UNKNOWN);
+        PaymentFlow closed = flow.withPhase(phase);
         if (done && flow.followUpId() != null) {
             // 결제가 끝났으니 남은 결제 할 일도 끝냄으로 닫는다. 결과 모름은 사람이 확인하도록 할 일을 남긴다(설계 「할 일이 남은 묶음의 끝」)
             followUps.closeDone(flow.followUpId(), now);
@@ -1056,7 +1078,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null) {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
         } else if (conversationId != null) {
-            notices.post(conversationId, done ? "결제 완료를 확인했어요." : ORDER_UNKNOWN);
+            notices.post(conversationId, phase == PaymentPhase.PAYMENT_CONFIRMED ? PAYMENT_CONFIRMED_NOTICE
+                : done ? "결제 완료를 확인했어요." : ORDER_UNKNOWN);
         }
         log.info("결제 묶음 닫음 userId={} rootId={} done={}", userId, rootId, done);
     }
@@ -1150,6 +1173,39 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> reopenedAuthentications(Collection<ConnectorAction> handoffs) {
+        return handoffs.stream()
+            .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedAuthentication(found.flow(), row)).isPresent())
+            .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    /**
+     * 다시 눌러 새로 띄운 인증 화면인가. 마지막 선택으로 산 묶음은 인증 화면을 {@code PAYMENT} 로 넘긴다. 결과를 몰라 넘긴 탭 확인은 인증 화면이 아니라 뺀다. 다시 누르는 중({@code RESUBMITTING}, {@code REOPENING})에 아직 열려 있는 것은 만료된 앞 화면이라 뺀다. 마지막 선택으로 산
+     * 묶음은 넘기기마다 줄이 달라, 다시 누른 뒤 처음 연 화면만 고른다.
+     */
+    private boolean reopenedAuthentication(PaymentFlow flow, ConnectorAction row) {
+        HandoffNeed authentication = flow.kind() == PaymentKind.LAST_CHOICE ? HandoffNeed.PAYMENT : HandoffNeed.PAYMENT_AUTH;
+        if (row.handoff() == null || row.handoff().need() != authentication) {
+            return false;
+        }
+        if (!flow.retried() || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.REOPENING) {
+            return false;
+        }
+        return switch (flow.kind()) {
+            case AUTH -> Objects.equals(flow.attemptActionId(), row.id());
+            case LAST_CHOICE -> {
+                Instant sentAt = flow.choice().current().sentAt();
+                yield !row.handoff().at().isBefore(sentAt) && actions.findByPaymentRootIdOrderByIdAsc(row.paymentRootId()).stream()
+                    .noneMatch(earlier -> earlier.id() < row.id() && earlier.handoff() != null && !earlier.handoff().at().isBefore(sentAt));
+            }
+            case ORDER_SHEET -> false;
+        };
+    }
+
+
     /** 카드가 볼 묶음의 끝이다. 할 일로 내린 적이 없는 묶음은 PR1 의 카드 상태를 그대로 두도록 빈 값이다. */
     private static Optional<CardOutcome> outcomeOf(PaymentFlow flow) {
         if (flow.phase() == PaymentPhase.DEFERRED) {
@@ -1162,7 +1218,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             return Optional.empty();
         }
         return switch (flow.phase()) {
-            case DONE, TODO_DONE -> Optional.of(CardOutcome.SUCCEEDED);
+            case DONE, PAYMENT_CONFIRMED, TODO_DONE -> Optional.of(CardOutcome.SUCCEEDED);
             case STOPPED -> Optional.of(CardOutcome.STOPPED);
             case UNKNOWN -> Optional.of(CardOutcome.FAILED);
             default -> Optional.empty();

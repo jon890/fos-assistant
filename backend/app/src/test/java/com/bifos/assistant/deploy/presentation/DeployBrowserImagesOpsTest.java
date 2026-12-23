@@ -29,6 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @BackendIntegrationTest
 class DeployBrowserImagesOpsTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final String PATH = "/internal/ops/browser-images";
     private static final String TOKEN = "test-deploy-token";
@@ -120,8 +122,6 @@ class DeployBrowserImagesOpsTest {
         if (authorization != null) {
             builder.header("Authorization", authorization);
         }
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            return InternalResponseContract.check(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
-        }
+        return InternalResponseContract.check(HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
     }
 }

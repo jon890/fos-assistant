@@ -66,6 +66,8 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "web/docs/code-architecture.md",
     "web/AGENTS.md",
     ".github/workflows/architecture-audit-prompt.txt",
+    ".github/workflows/claude-review.yml",
+    ".github/workflows/claude-review-prompt.txt",
     ".github/workflows/pr-size.yml",
     "scripts/pr/pr-size.mjs",
     "scripts/dev/check-local.ts",
@@ -160,6 +162,16 @@ test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
 
 test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
   assert.deepEqual(running(["plugin-changes/gmail/search.minor.md"]), []);
+});
+
+test("공용 playbook 이력 사본만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
+  assert.deepEqual(
+    running([
+      "playbook-history/browser/PLAYBOOK.md",
+      "playbook-history/example-org/references/flow.md",
+    ]),
+    [],
+  );
 });
 
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {

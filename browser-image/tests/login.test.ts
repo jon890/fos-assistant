@@ -12,6 +12,7 @@ import test from "node:test";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { connectBrowser, ScreenCdp } from "../service/stream-cdp.ts";
 import { chromium } from "playwright-core";
+import { safeClose } from "../service/dialogs.ts";
 import { LoginService } from "../service/login-service.ts";
 import { loginWatch } from "../service/login-watch.ts";
 import { createService } from "../service/server.ts";
@@ -179,6 +180,69 @@ function testWindows(t, cdp, connection) {
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return new BrowserWindows(cdp, connection, directory);
 }
+
+test("사이트 표시를 읽는 동안 최상위 문서나 주소가 바뀌면 그 후보를 돌려주지 않는다", async () => {
+  const url = "https://id.example.test/login";
+  const initial = { id: "F1", loaderId: "L1", url };
+  const display = { siteName: "합성 이름", title: "합성 제목", iconUrls: [] };
+  for (const after of [
+    initial,
+    { ...initial, loaderId: "L2" },
+    { ...initial, url: url + "?account=changed" },
+  ]) {
+    let reads = 0;
+    const worlds: string[] = [];
+    const session = {
+      send: async (method, args) => {
+        if (method === "Page.getFrameTree")
+          return {
+            frameTree: {
+              frame: reads++ === 0 ? initial : after,
+              childFrames: [
+                { frame: { id: "F2", parentId: "F1", loaderId: "L3", url } },
+              ],
+            },
+          };
+        if (method === "Page.createIsolatedWorld") {
+          worlds.push(args.frameId);
+          return { executionContextId: 1 };
+        }
+        assert.equal(method, "Runtime.callFunctionOn");
+        assert.deepEqual(args.arguments, [{ value: url }]);
+        return { result: { value: display } };
+      },
+    };
+    const windows = {
+      exclusive: (_, run) => run(),
+      snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
+      isLogin: () => true,
+      session: async () => ({ session }),
+    };
+    const login = new LoginService(windows);
+    const parts = sealedRequest("login.site-display", { ...base, tabId: "T1" });
+    const answer = login.run(
+      "login.site-display",
+      key,
+      parts,
+      new AbortController().signal,
+    );
+    if (after === initial) {
+      const envelope = await answer;
+      assert.deepEqual(
+        openLogin(
+          key,
+          parts,
+          "response",
+          Buffer.from(JSON.stringify(envelope)),
+        ),
+        display,
+      );
+    } else {
+      await assert.rejects(answer, { code: "page_changed" });
+    }
+    assert.deepEqual(worlds, ["F1"]);
+  }
+});
 
 test("로그인과 표지 확인, 임시 탭의 명령이 멈추면 요청 중단 때 세션을 떼고 다음 작업을 실행한다", async (t) => {
   const tab = { id: "A", url: "https://id.example.test/" };
@@ -359,6 +423,70 @@ test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하�
     [...service.watching.keys()],
     ["other:provider", "other:card"],
   );
+});
+
+test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 표시를 남기고, 사람이 답한 뒤의 닫기가 모두 닫는다", async (t) => {
+  for (const asking of ["popup", "login"]) {
+    const pages = new Map([
+      ["login", undefined],
+      ["popup", "login"],
+      ["other", undefined],
+    ]);
+    const targets = Object.assign(new EventEmitter(), {
+      send: async () => ({
+        targetInfos: [...pages].map(([targetId, openerId]) => ({
+          type: "page",
+          targetId,
+          openerId,
+        })),
+      }),
+    });
+    let open = true;
+    const windows = testWindows(
+      t,
+      safeClose(
+        {
+          version: async () => {},
+          create: async (url) => ({ id: "login", url }),
+          pages: async () =>
+            [...pages.keys()].map((id) => ({
+              id,
+              url: "https://id.example.test/",
+            })),
+          close: async (id) => assert.ok(pages.delete(id)),
+        },
+        {
+          current: (id) =>
+            open && id === asking
+              ? { id: 1, kind: "confirm", message: "", urls: [], framed: true }
+              : undefined,
+          moving: () => false,
+          watch: () => () => {},
+          dismiss: async () => false,
+        },
+      ),
+      { get: async () => ({ newBrowserCDPSession: async () => targets }) },
+    );
+    const { signal } = new AbortController();
+    await windows.temporary("dedicated", signal);
+    const service = new LoginService(windows);
+    const close = () =>
+      service.run(
+        "login.close",
+        key,
+        sealedRequest("login.close", { ...base, tabId: "login" }),
+        signal,
+      );
+    for (let again = 0; again < 2; again++) {
+      await assert.rejects(close(), { message: "page_changed" });
+      assert.ok(windows.isLogin(asking), asking);
+      assert.ok(pages.has("login") && pages.has(asking), asking);
+    }
+    open = false;
+    await close();
+    assert.deepEqual([...pages.keys()], ["other"], asking);
+    assert.equal(windows.isLogin("login"), false);
+  }
 });
 
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {
@@ -716,6 +844,92 @@ test(
         username: "account",
         password: secret,
       });
+    await t.test(
+      "로그인 표시 요청은 최상위 머리만 읽고 유효한 HTTPS 아이콘 주소를 세 개까지 센다",
+      async () => {
+        const root = "https://id.example.test";
+        html.set(
+          "/",
+          `<!doctype html><head>
+        <meta property="OG:SITE_NAME" content=" ">
+        <meta name="og:site_name" content=" 공개 이름 ">
+        <title>${"🟦".repeat(260)}</title><base href="/assets/">
+        <link rel="icon" href="data:image/png;base64,AA==">
+        <link rel="icon" href="https://a@id.example.test/private.ico">
+        <link rel="icon" href="${"/" + "x".repeat(2050)}">
+        <link rel="shortcut ICON" href="first.ico">
+        <link rel="icon" href="/assets/first.ico">
+        <link rel="icon" href="second.ico">
+        <link rel="icon" href="third.ico">
+        <link rel="icon" href="fourth.ico">
+        </head><body><iframe src="/inner"></iframe></body>`,
+        );
+        html.set(
+          "/inner",
+          '<meta property="og:site_name" content="하위 이름">',
+        );
+        await page.goto(root);
+        const request = { ...base, tabId };
+        assert.deepEqual(await call("site-display", request), {
+          siteName: "공개 이름",
+          title: "🟦".repeat(256),
+          iconUrls: ["first.ico", "second.ico", "third.ico"].map(
+            (name) => root + "/assets/" + name,
+          ),
+        });
+        assert.equal(
+          (await call("site-display", request, "tool")).code,
+          "invalid_login_request",
+        );
+        assert.equal(
+          (await call("site-display", { ...request, purpose: "work" })).code,
+          "invalid_login_request",
+        );
+        assert.equal(
+          (
+            await call("site-display", {
+              ...request,
+              host: "other.example.test",
+            })
+          ).code,
+          "blocked_site",
+        );
+        assert.ok(!JSON.stringify(log).includes("공개 이름"));
+      },
+    );
+    await t.test(
+      "현재 로그인 주소로 풀리는 아이콘 링크는 쿼리를 후보에 남기지 않는다",
+      async () => {
+        html.set(
+          "/",
+          '<link rel="icon" href="#"><link rel="icon" href="/logo.png">',
+        );
+        await page.goto("https://id.example.test/?state=probe-query");
+        const result = await call("site-display", { ...base, tabId });
+        assert.deepEqual(result.iconUrls, ["https://id.example.test/logo.png"]);
+      },
+    );
+    await t.test(
+      "표시 후보를 읽은 직후 같은 문서의 주소가 바뀌면 후보를 버린다",
+      async (sub) => {
+        html.set("/", "<title>주소 변경 전</title>");
+        await page.goto("https://id.example.test/");
+        const send = session.send.bind(session);
+        sub.mock.method(session, "send", async (method, params) => {
+          const result = await send(method, params);
+          if (
+            method === "Runtime.callFunctionOn" &&
+            params.functionDeclaration.includes("readSiteDisplay")
+          )
+            await page.evaluate(() => history.pushState({}, "", "?changed=1"));
+          return result;
+        });
+        assert.equal(
+          (await call("site-display", { ...base, tabId })).code,
+          "page_changed",
+        );
+      },
+    );
     await t.test(
       "기존 로그인 값을 지우고 영문과 특수문자는 키 사건으로, 한글은 완성된 글로 넣는다",
       async () => {

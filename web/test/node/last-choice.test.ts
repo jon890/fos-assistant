@@ -4,6 +4,7 @@ import {
   candidateTotal,
   commitBlocked,
   commitLabel,
+  hasSelectableOptions,
   initialPick,
   liveStage,
   needsOptionStep,
@@ -14,6 +15,7 @@ import {
   safeConfirmBody,
   safeLastChoice,
   safePreviewBody,
+  selectableOption,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
 import { safeProductOffer } from "../../src/lib/product-offer.ts";
@@ -106,6 +108,55 @@ test("마지막 선택 카드는 계약 칸만 옮기고 모양이 틀리면 버
   );
 });
 
+test("추천은 올바른 후보와 옵션일 때만 읽고 이전 카드도 읽을 수 있다", () => {
+  const recommendation = {
+    candidateId: "c1",
+    optionIds: ["o1"],
+    reason: "가격과 품질을 비교해 추천",
+  };
+  assert.deepEqual(parsed({ recommendation }).recommendation, recommendation);
+  assert.equal(parsed().recommendation, undefined);
+  assert.equal(
+    parsed({ recommendation: { ...recommendation, candidateId: "missing" } })
+      .recommendation,
+    undefined,
+  );
+  assert.equal(
+    parsed({ recommendation: { ...recommendation, optionIds: ["missing"] } })
+      .recommendation,
+    undefined,
+  );
+});
+
+test("비교 목록은 미확인 값과 숫자 형식이 틀린 칸을 비우고 정상적인 카드를 읽는다", () => {
+  const choice = parsed({
+    comparisons: [
+      {
+        title: "탄산수",
+        store: "가게",
+        configuration: "40병",
+        unitCount: 40,
+        unitLabel: "병",
+        expectedTotalKrw: 20900,
+        expectedRewardKrw: "모름",
+        conditionalRewardKrw: 5375,
+      },
+    ],
+  });
+  assert.deepEqual(choice.comparisons, [
+    {
+      title: "탄산수",
+      store: "가게",
+      configuration: "40병",
+      unitCount: 40,
+      unitLabel: "병",
+      expectedTotalKrw: 20900,
+      conditionalRewardKrw: 5375,
+    },
+  ]);
+  assert.equal(parsed().comparisons, undefined);
+});
+
 test("새 형식 카드는 제목만 든 원문과 마지막 선택으로 읽고 이전 판매처 카드는 그대로 읽는다", () => {
   const offer = safeProductOffer({
     offerId: OFFER,
@@ -156,6 +207,21 @@ test("옵션 묶음에 값이 둘 이상일 때만 옵션 단계를 거치고 �
   assert.equal(overBudget(choice, candidate), false);
   assert.equal(overBudget(choice, { ...candidate, shippingKrw: 4200 }), true);
   assert.equal(overBudget(parsed({ budgetKrw: null }), candidate), false);
+});
+
+test("옵션 추가 금액이 확인된 0원과 미확인 값을 구분한다", () => {
+  const candidate = parsed().candidates[0];
+  const unknown = { ...candidate.options[0], extraKrw: undefined };
+  const known = { ...unknown, extraKrw: 0 };
+  assert.equal(selectableOption(unknown), false);
+  assert.equal(selectableOption(known), true);
+  assert.equal(selectableOption({ ...known, soldOut: true }), false);
+  assert.equal(
+    hasSelectableOptions({ ...candidate, options: [unknown] }),
+    false,
+  );
+  assert.equal(hasSelectableOptions({ ...candidate, options: [known] }), true);
+  assert.equal(hasSelectableOptions({ ...candidate, options: [] }), true);
 });
 
 test("포인트 상한은 합계, 잔액, 허용액 가운데 가장 작은 값이고 잔액을 모르면 0원이다", () => {

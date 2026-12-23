@@ -34,6 +34,7 @@ export const OPERATIONS = {
   "login.open": "POST",
   "login.reopen": "POST",
   "login.read": "POST",
+  "login.site-display": "POST",
   "login.picture": "POST",
   "login.press": "POST",
   "login.keep": "POST",
@@ -78,6 +79,7 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "login.open": false,
   "login.reopen": false,
   "login.read": true,
+  "login.site-display": false,
   "login.picture": true,
   "login.press": false,
   "login.keep": false,
@@ -111,6 +113,7 @@ export const ERROR_CODES = {
   site_refused: 403,
   site_refused_screen: 403,
   tab_crashed: 409,
+  dialog_open: 409,
   secret_visible: 409,
   too_large: 413,
 } as const;

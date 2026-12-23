@@ -2,7 +2,7 @@
 
 저장소 쿼리는 실제 MySQL에서도 실행한다.
 
-검사: [MySQL 저장소 쿼리](../../backend/app/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java), [리뷰](../../AGENTS.md)
+검사: [MySQL 저장소 쿼리](../../backend/app/src/test/java/com/bifos/assistant/RepositoryQueryMysqlTest.java), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 

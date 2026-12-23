@@ -13,7 +13,7 @@
     "guide": {
       "howTo": "자기 PC 에서 Claude Code 를 설치하고 claude setup-token 을 돌리면 1년 동안 쓰는 토큰이 나와요. 그 토큰을 여기에 붙여 넣어 주세요.",
       "notices": [
-        "입력창에서 Claude 를 고른 대화가 이 구독 한도를 써요.",
+        "Claude 를 고르면 그 대화와 브리핑, 제안, 하루 정리, 예약 작업이 이 구독 한도를 써요.",
         "Claude 계정 설정에서 초과 사용(extra usage)을 꺼 두세요. 켜 둔 동안에는 한도를 넘긴 요청마다 요금이 붙을 수 있어요."
       ]
     }
@@ -25,19 +25,19 @@
   },
   "models": [
     {"id": "claude-haiku-5-5", "label": "Haiku 5.5", "efforts": ["low", "medium", "high"]},
-    {"id": "claude-sonnet-5-5", "label": "Sonnet 5.5", "efforts": ["low", "medium", "high", "max"]},
-    {"id": "claude-opus-5-5", "label": "Opus 5.5", "efforts": ["low", "medium", "high", "max"]},
+    {"id": "claude-sonnet-5-6", "label": "Sonnet 5.6", "efforts": ["low", "medium", "high", "max"]},
+    {"id": "claude-opus-5-6", "label": "Opus 5.6", "efforts": ["low", "medium", "high", "max"]},
     {"id": "claude-fable-5-2", "label": "Fable 5.2", "efforts": ["low", "medium", "high", "max"]}
   ],
   "pricing": {"provider": "anthropic", "stripSuffixes": ["[1m]"]},
   "tokenReaders": ["anthropic"],
   "failures": [
-    {"kind": "QUOTA", "pattern": "The plan limit resets at (?<resetAt>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z)", "notice": "Claude 구독 한도를 다 썼어요. {resetAt} 뒤에 다시 쓸 수 있어요."},
+    {"kind": "QUOTA", "pattern": "(?:The plan limit resets at |Claude plan limit reached \\(resets at )(?<resetAt>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z)", "notice": "Claude 구독 한도를 다 썼어요. {resetAt} 뒤에 다시 쓸 수 있어요."},
     {"kind": "QUOTA", "pattern": "HTTP 429|Claude plan limit reached|drawing paid extra usage", "notice": "Claude 구독 한도를 다 썼어요. 한도가 다시 채워진 뒤에 써 주세요."},
     {"kind": "BILLING", "pattern": "HTTP 402", "notice": "Claude 결제 상태를 확인해 주세요."},
     {"kind": "UNAVAILABLE", "pattern": "isolate_profile_logins", "notice": "Claude 구독을 지금 쓸 수 없어요."},
-    {"kind": "CONNECT_FAILED", "pattern": "couldn't connect to the AI model service", "notice": "Claude 구독에 연결하지 못했어요. 잠시 뒤 다시 보내 보고, 계속되면 관리자에게 알려 주세요."},
-    {"kind": "AUTH", "pattern": "HTTP 401", "notice": "Claude 구독 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요."},
+    {"kind": "CONNECT_FAILED", "pattern": "couldn't connect to the AI model service|OpenAI\\.__init__\\(\\) got an unexpected keyword argument 'command'", "notice": "Claude 구독에 연결하지 못했어요. 잠시 뒤 다시 보내 보고, 계속되면 관리자에게 알려 주세요."},
+    {"kind": "AUTH", "pattern": "HTTP 401|Claude Code isn't signed in", "notice": "Claude 구독 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요."},
     {"kind": "OVERLOAD", "pattern": "HTTP 529", "notice": "Claude 가 지금 붐벼요. 잠시 뒤 다시 보내 주세요."}
   ]
 }

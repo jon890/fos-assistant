@@ -7,6 +7,7 @@ import { ScreenStage } from "@/components/browser/screen-stage";
 import type { ScreenView } from "@/components/browser/use-screen-stream";
 import {
   handoffActions,
+  handoffKey,
   watchHandoffScreen,
   type Handoff,
   type HandoffAction,
@@ -34,47 +35,59 @@ const NOOP = () => {};
  */
 export function useHandoffWatches() {
   const watches = useRef(new Map<string, HandoffWatch>());
-  /** 넘긴 화면의 주소가 바뀐 넘기기 번호다 */
-  const [changedIds, setChangedIds] = useState<string[]>([]);
-  const setChanged = useCallback((handoffId: string, on: boolean) => {
-    setChangedIds((current) => [
-      ...current.filter((value) => value !== handoffId),
-      ...(on ? [handoffId] : []),
+  /** 넘기기 번호마다 마지막으로 받은 화면의 주소를 기준으로 삼은 상태다. 펼친 채 새 인증 화면으로 바뀌면 새 주소가 카드 목록보다 먼저 와서, 새 열쇠의 기준으로 쓴다 */
+  const latest = useRef(new Map<string, HandoffWatch>());
+  /** 넘긴 화면의 주소가 바뀐 넘기기의 열쇠(`handoffKey`)다. 다시 띄운 인증 화면은 번호가 같고 넘긴 시각만 달라 번호로 구분하지 못한다 */
+  const [changedKeys, setChangedKeys] = useState<string[]>([]);
+  const setChanged = useCallback((key: string, on: boolean) => {
+    setChangedKeys((current) => [
+      ...current.filter((value) => value !== key),
+      ...(on ? [key] : []),
     ]);
   }, []);
   /**
-   * 화면을 한 번 닫은 넘기기 번호다. 새로 띄운 결제 화면의 까닭 글은 사람이 그 화면을 닫을 때까지만 보이고, 다시 열면 원래 한 줄이다
+   * 화면을 한 번 닫은 넘기기의 열쇠다. 새로 띄운 결제 화면의 까닭 글은 사람이 그 화면을 닫을 때까지만 보이고, 다시 열면 원래 한 줄이다
    * (payment-handoff 스펙 DECISION25). 카드가 자리를 옮겨 화면이 다시 만들어지는 것은 닫은 것이 아니라 닫는 동작에서만 켠다.
    */
-  const [foldedIds, setFoldedIds] = useState<string[]>([]);
-  const fold = useCallback((handoffId: string) => {
-    setFoldedIds((current) =>
-      current.includes(handoffId) ? current : [...current, handoffId],
+  const [foldedKeys, setFoldedKeys] = useState<string[]>([]);
+  const fold = useCallback((handoff: Handoff) => {
+    const key = handoffKey(handoff);
+    setFoldedKeys((current) =>
+      current.includes(key) ? current : [...current, key],
     );
   }, []);
   /** 넘긴 화면의 주소가 바뀌었으면 표시를 켠다. 딸린 창이 뜨거나 닫히는 것으로는 켜지 않는다 */
   const onScreen = useCallback(
     (handoff: Handoff, view: ScreenView) => {
+      const key = handoffKey(handoff);
       const next = watchHandoffScreen(
-        watches.current.get(handoff.handoffId) ?? { phase: "waiting" },
+        watches.current.get(key) ??
+          latest.current.get(handoff.handoffId) ?? { phase: "waiting" },
         view,
       );
-      watches.current.set(handoff.handoffId, next.state);
-      if (next.changed) setChanged(handoff.handoffId, true);
+      if (!view.attached)
+        latest.current.set(
+          handoff.handoffId,
+          watchHandoffScreen({ phase: "waiting" }, view).state,
+        );
+      watches.current.set(key, next.state);
+      if (next.changed) setChanged(key, true);
     },
     [setChanged],
   );
   /** 화면을 열거나 「다시 열기」 다. 기준을 비워 그때 받은 첫 화면을 새 기준으로 삼는다(스펙 DECISION31). */
   const reset = useCallback(
     (handoff: Handoff) => {
-      watches.current.set(handoff.handoffId, { phase: "waiting" });
-      setChanged(handoff.handoffId, false);
+      const key = handoffKey(handoff);
+      watches.current.set(key, { phase: "waiting" });
+      latest.current.delete(handoff.handoffId);
+      setChanged(key, false);
     },
     [setChanged],
   );
   return {
-    changed: (handoffId: string) => changedIds.includes(handoffId),
-    folded: (handoffId: string) => foldedIds.includes(handoffId),
+    changed: (handoff: Handoff) => changedKeys.includes(handoffKey(handoff)),
+    folded: (handoff: Handoff) => foldedKeys.includes(handoffKey(handoff)),
     fold,
     onScreen,
     reset,
@@ -82,7 +95,7 @@ export function useHandoffWatches() {
 }
 
 /**
- * 화면 넘기기 카드 자리에 펼치는 넘겨받은 화면이다. 휴대폰과 데스크톱 모두 화면 전체를 덮는다. 도구 줄 없이
+ * 화면 넘기기 카드 자리에 펼치는 넘겨받은 화면이다. 휴대폰은 화면 전체를 덮고 데스크톱은 창 오른쪽에 연다. 도구 줄 없이
  * 그림 아래 얇은 줄에 무엇을 해 달라는지 한 줄과 카드와 같은 두 단추만 둔다. 동작은 `docs/features/browser/handoff-screen/design.md` 와
  * `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  *
@@ -144,9 +157,9 @@ export function HandoffScreen({
   return (
     <ScreenStage
       testId="handoff-screen"
+      id={handoffId}
       label="내 브라우저"
       onClose={onClose}
-      fullscreen
     >
       <BrowserScreen
         key={screenKey}

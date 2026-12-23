@@ -9,7 +9,7 @@ FROM oven/bun:1.4.5-slim AS bun
 
 FROM hermes-base
 # Claude Code 의 버전. provider 플러그인 README 가 모델별 최소 버전을 적는다
-ARG CLAUDE_CODE_VERSION=2.1.336
+ARG CLAUDE_CODE_VERSION=2.1.355
 USER root
 ENV DISABLE_AUTOUPDATER=1
 ENV HERMES_DISABLE_LAZY_INSTALLS=1
@@ -34,3 +34,9 @@ RUN install -d -m 0755 /etc/hermes \
       '      settings:' \
       '        isolate_profile_logins: true' \
       > /etc/hermes/config.yaml
+# rootless Docker 에서는 호스트 계정이 컨테이너의 0 번이라 Hermes 도 0 번으로 돌아야 호스트 폴더를 함께 쓴다.
+# 상류 기동 스크립트는 HERMES_UID 로 0 을 받지 않고 gateway 도 0 번을 거절하므로, local-stack.ts 가 1 을 줄 때만 이미지에 넣는다.
+# 이 0 번은 호스트의 root 가 아니라 rootless Docker 를 띄운 계정이다
+ARG HERMES_RUN_AS_ROOT=
+RUN if [ -n "$HERMES_RUN_AS_ROOT" ]; then usermod -o -u 0 hermes && groupmod -o -g 0 hermes; fi
+ENV HERMES_ALLOW_ROOT_GATEWAY=${HERMES_RUN_AS_ROOT}

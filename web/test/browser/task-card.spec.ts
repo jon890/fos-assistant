@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { taskCardFixture } from "./task-card-fixture.ts";
 import type { TaskCard } from "../../src/lib/task-card.ts";
-import { progressLine } from "./helpers.ts";
+import { progressLine, routeHandoffEvents } from "./helpers.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
@@ -134,9 +134,9 @@ test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, �
   const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("task-card-state")).toHaveText("확인 필요");
   await expect(inline.getByRole("button", { name: "화면 열기" })).toBeVisible();
-  // 맡긴 일 카드 안의 넘기기도 원격 화면을 그 카드 안에서 펼친다(todo-screen design 「카드 자리의 원격 화면(PR2)」).
+  // 맡긴 일 카드 안의 넘기기도 원격 화면을 창 오른쪽(좁으면 전체 화면)에 연다(todo-screen design 「넘기기 원격 화면(PR2)」).
   await inline.getByRole("button", { name: "화면 열기" }).click();
-  await expect(inline.getByTestId("handoff-screen")).toBeVisible();
+  await expect(page.getByTestId("handoff-screen")).toBeVisible();
   // 넘겨받은 화면에는 닫기 단추가 없다. Esc 가 화면만 접는다(handoff-screen 스펙 REQ5).
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
@@ -203,6 +203,54 @@ test("결제를 나중에 하기로 내린 카드는 「나중에 하기로 했�
   await expect(progressLine(page)).toHaveCount(0);
   // 이어 가기는 결제 할 일의 「지금 하기」 가 맡는다. 카드에는 「⋯」 메뉴 하나만 있다.
   await expect(inline.getByRole("button")).toHaveCount(1);
+});
+
+test("비서가 대화에서 직접 넘긴 결제를 할 일로 내리면 결제 카드는 닫히고 그 답 아래에 「나중에 하기로 했어요」 카드 한 장이 남는다 @both", async ({
+  page,
+}) => {
+  /** 맡긴 일이 없는 결제의 카드가 할 일로 내린 뒤 사라지거나 두 장이 되면 깨진다(payment-handoff 스펙 DECISION23). */
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `바로 결제 ${Date.now()}`,
+  );
+  const payment = {
+    ...HANDOFF,
+    need: "PAYMENT",
+    originExecutionId: executionId,
+    finalAmountKrw: null,
+    expectedTotalKrw: null,
+  };
+  // 서버는 비서가 직접 넘긴 화면에도 그 답의 카드를 하나 만든다. 번호는 그 답의 실행 번호다.
+  let deferred = false;
+  await routeTasks(page, conversationId, () => [
+    card(executionId, deferred ? "DEFERRED" : "NEEDS_ACTION", {
+      taskId: executionId,
+      handoffIds: deferred ? [] : [payment.handoffId],
+    }),
+  ]);
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route: Route) => route.fulfill({ json: deferred ? [] : [payment] }),
+  );
+  const events = await routeHandoffEvents(page, conversationId);
+  await page.goto(`/chat/${conversationId}`);
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("handoff-card")).toHaveCount(1);
+  await expect(progressLine(page)).toHaveText("확인할 일 1건");
+
+  deferred = true;
+  await events.bump();
+  await expect(page.getByTestId("handoff-card")).toHaveCount(0);
+  await expect(inline).toHaveCount(1);
+  await expect(inline.getByTestId("task-card-state")).toHaveText(
+    "나중에 하기로 했어요",
+  );
+  await expect(progressLine(page)).toHaveCount(0);
+  await page.reload();
+  await expect(inline).toHaveCount(1);
+  await expect(inline.getByTestId("task-card-state")).toHaveText(
+    "나중에 하기로 했어요",
+  );
 });
 
 test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 일 N건」 에서 따로 세지 않는다", async ({

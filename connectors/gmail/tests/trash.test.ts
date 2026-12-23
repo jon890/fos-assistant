@@ -86,7 +86,7 @@ describe("Gmail 휴지통 도구", () => {
     }
   });
 
-  test("승인 카드의 제목이 실제 메일과 하나라도 다르면 아무 메일도 옮기지 않는다", async () => {
+  test("받은 제목이 실제 메일과 하나라도 다르면 아무 메일도 옮기지 않는다", async () => {
     const { fake, server } = setup();
     onSubject(fake, "m1", "광고: 겨울 할인");
     onSubject(fake, "m2", "가족 여행 예약 확인");
@@ -155,15 +155,16 @@ describe("Gmail 휴지통 도구", () => {
     },
   );
 
-  test("휴지통 도구는 승인 없이 실행되지 않도록 매번 승인으로 선언한다", () => {
+  test("휴지통 도구는 grant 를 닫은 WRITE 로 선언하고 안내에 승인한다고 적지 않는다", () => {
     for (const name of ["trash_messages", "restore_messages"]) {
       const declared = manifest.tools[name];
-      // WRITE 의 승인 하한은 required 이고, grant false 는 「승인하고 묻지 않기」 를 닫는다.
+      // 카드 없이 실행된다(2026-12-22). grant false 는 작업 기록 종류를 SEND 로 남기는 지금 동작을 지킨다.
       expect(declared.risk).toBe("WRITE");
       expect(declared.grant).toBe(false);
       expect(declared.outbound).toBe(false);
       expect(declared.conversation_grant).toBeUndefined();
       expect(declared.approval).toBeUndefined();
+      expect(declared.summary).not.toContain("승인");
     }
   });
 

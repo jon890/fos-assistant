@@ -4,13 +4,20 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import {
+  syncPlaybookHistory,
+  withHistoryExportLock,
+} from "./playbook-history.ts";
 
 const usage = `node scripts/dev/save-playbook.ts --show --site <사이트 key>
 node scripts/dev/save-playbook.ts --proposals --site <사이트 key>
 node scripts/dev/save-playbook.ts --create --site <사이트 key> --dir <원문 폴더>
 node scripts/dev/save-playbook.ts --site <사이트 key> --path <파일 상대 경로> --file <원문> --revision <파일 버전>
 node scripts/dev/save-playbook.ts --proposal <새 사이트 제안 번호> --dir <원문 폴더> --revision <제안 버전>
+node scripts/dev/save-playbook.ts --export
+node scripts/dev/save-playbook.ts --check
 조회는 관리자 API에서 읽어 JSON으로 출력한다. 쓰기는 기본으로 전송 없이 해시만 출력한다. 보드 승인 뒤 --apply <승인한 해시>를 붙인다.
+--export는 playbook-history/ 사본을 갱신한다. --check는 차이를 표시하고 있으면 실패한다.
 전송에 필요한 환경 변수는 FOS_PLAYBOOK_BASE_URL(Control Plane 주소), FOS_PLAYBOOK_TOKEN(관리자 토큰)이다.`;
 
 const files = [
@@ -42,6 +49,8 @@ function options(args: string[]) {
         site: { type: "string" },
         show: { type: "boolean" },
         proposals: { type: "boolean" },
+        export: { type: "boolean" },
+        check: { type: "boolean" },
         create: { type: "boolean" },
         path: { type: "string" },
         file: { type: "string" },
@@ -174,6 +183,36 @@ async function callAdmin(
   return response;
 }
 
+async function getAdminJson(
+  path: string,
+  env: NodeJS.ProcessEnv,
+  send: typeof fetch,
+) {
+  const response = await callAdmin({ method: "GET", path }, env, send);
+  return response.json().catch(() => null);
+}
+
+async function readPlaybookFile(
+  site: string,
+  path: string,
+  env: NodeJS.ProcessEnv,
+  send: typeof fetch,
+) {
+  const entry = await getAdminJson(filePath(site, path), env, send);
+  if (
+    entry?.path !== path ||
+    !Number.isSafeInteger(entry.revision) ||
+    entry.revision < 1 ||
+    typeof entry.content !== "string"
+  )
+    throw new Error("조회 결과의 사이트, 경로와 버전을 확인한다.");
+  return {
+    path,
+    revision: Number(entry.revision),
+    content: String(entry.content),
+  };
+}
+
 async function readCurrent(
   values: ReturnType<typeof options>,
   env: NodeJS.ProcessEnv,
@@ -182,14 +221,11 @@ async function readCurrent(
   const { site, proposals } = values;
   if (!validSite(site) || Object.keys(values).length !== 2)
     throw new Error(usage);
-  async function get(path: string) {
-    const response = await callAdmin({ method: "GET", path }, env, send);
-    return response.json().catch(() => null);
-  }
-  const invalid = new Error("조회 결과의 사이트, 경로와 버전을 확인한다.");
   if (proposals) {
-    const entries = await get(
+    const entries = await getAdminJson(
       `${api}/proposals?${new URLSearchParams({ site })}`,
+      env,
+      send,
     );
     if (
       !Array.isArray(entries) ||
@@ -201,7 +237,7 @@ async function readCurrent(
           typeof entry.content !== "string",
       )
     )
-      throw invalid;
+      throw new Error("조회 결과의 사이트, 경로와 버전을 확인한다.");
     return JSON.stringify(
       entries.map(
         ({ id, revision, site, kind, filePath, section, content }) => ({
@@ -220,26 +256,58 @@ async function readCurrent(
   }
   const current = [];
   for (const path of site === "browser" ? ["PLAYBOOK.md"] : files) {
-    const entry = await get(filePath(site, path));
-    if (
-      entry?.path !== path ||
-      !Number.isSafeInteger(entry.revision) ||
-      entry.revision < 1 ||
-      typeof entry.content !== "string"
-    )
-      throw invalid;
-    current.push({ path, revision: entry.revision, content: entry.content });
+    current.push(await readPlaybookFile(site, path, env, send));
   }
   return JSON.stringify({ site, files: current }, null, 2);
+}
+
+async function readHistoryFiles(env: NodeJS.ProcessEnv, send: typeof fetch) {
+  const invalid = new Error("관리자 API의 사이트 목록 응답이 잘못됐다.");
+  const sites = await getAdminJson(`${api}/playbooks`, env, send);
+  if (!Array.isArray(sites)) throw invalid;
+  const siteKeys = new Set<string>();
+  const contents = new Map<string, string>();
+  for (const entry of sites) {
+    if (
+      typeof entry?.site !== "string" ||
+      !validSite(entry.site) ||
+      siteKeys.has(entry.site) ||
+      !Array.isArray(entry.paths) ||
+      !entry.paths.includes("PLAYBOOK.md") ||
+      new Set(entry.paths).size !== entry.paths.length ||
+      entry.paths.some(
+        (path: unknown) => typeof path !== "string" || !files.includes(path),
+      )
+    )
+      throw invalid;
+    siteKeys.add(entry.site);
+    for (const path of entry.paths) {
+      const file = await readPlaybookFile(entry.site, path, env, send);
+      contents.set(`${entry.site}/${path}`, file.content);
+    }
+  }
+  return contents;
 }
 
 export async function savePlaybook(
   args: string[],
   env: NodeJS.ProcessEnv = process.env,
   send: typeof fetch = fetch,
+  historyDir = join(import.meta.dirname, "../../playbook-history"),
 ) {
   const values = options(args);
   if (values.help) return usage;
+  if (values.export || values.check) {
+    if (Object.keys(values).length !== 1) throw new Error(usage);
+    const sync = async () =>
+      syncPlaybookHistory(
+        historyDir,
+        await readHistoryFiles(env, send),
+        !!values.check,
+        env,
+      );
+    return values.check ? sync() : withHistoryExportLock(historyDir, sync);
+  }
   if (values.show || values.proposals) return readCurrent(values, env, send);
   const change = request(values);
   const digest = createHash("sha256")

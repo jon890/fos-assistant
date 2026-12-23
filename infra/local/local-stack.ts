@@ -6,19 +6,22 @@
 //   node infra/local/local-stack.ts up [서비스...] [--no-deps]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다
 //   node infra/local/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
 //   node infra/local/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
+//   node infra/local/local-stack.ts open [경로] [--file-only] # 첫 관리자 세션으로 이 슬롯의 화면을 연다
 //   node infra/local/local-stack.ts status
 //   node infra/local/local-stack.ts logs <서비스> [--follow]
-//   node infra/local/local-stack.ts login codex     # Hermes root 에 Codex(ChatGPT) 계정을 기기 코드로 연결한다
+//   node infra/local/local-stack.ts login codex|grok # Hermes root 에 공용 모델 계정을 기기 코드로 연결한다
+//   node infra/local/local-stack.ts rest codex|grok... # 모든 슬롯에서 그 공용 계정을 쉬게 한다. resume 으로 푼다
 //   node infra/local/local-stack.ts compose <인자...> # 같은 env 파일로 docker compose 를 그대로 부른다
 //   node infra/local/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
 //   node infra/local/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
 //
 // 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 기본 슬롯이다. 슬롯은 README 의 "슬롯" 이 갖는다.
 // 비밀값은 출력하지 않는다. 사용자 파일은 칸이 있는지만 보고, 만든 비밀값은 데이터 자리의 mode 600 파일에 둔다.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
+  closeSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -26,6 +29,7 @@ import {
   statSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readlinkSync,
   readdirSync,
@@ -48,26 +52,37 @@ import {
   DATA_ROOT,
   LANGFUSE_PORT,
   NETWORK,
+  REST_FILE,
   SERVICES,
   SLOT,
   SLOTS_ROOT,
   USER_ENV_FILE,
   WEB_PORT,
   dataPaths,
+  knownSlots,
   localSandboxPolicy,
   loosePermissions,
   GOOGLE_FIELDS,
   googleOffWarning,
+  googleWebEnv,
   missingFields,
   missingMessage,
   parseEnvFile,
+  resolveSlot,
   withoutSlotArgument,
 } from "./config.ts";
+import {
+  BROWSER_BUILD_UID,
+  DockerHostError,
+  currentDockerHost,
+  currentSlotMemory,
+  hermesNeedsRootImage,
+  userSpec,
+} from "./docker-host.ts";
 import { readQualityBundles } from "./quality-bundles.ts";
 import {
   LocalApiError,
   adminToken,
-  call,
   ensureBrowserGateway,
   restoreSandboxDefaults,
 } from "./api.ts";
@@ -86,6 +101,33 @@ import {
   withLangfuseEnabled,
   withLangfuseInTemplate,
 } from "./langfuse.ts";
+import {
+  LOCAL_PROVIDERS,
+  describeRoute,
+  readRested,
+  restBlocker,
+  restProblem,
+  restSlotReport,
+  setRested,
+  watchReadsRest,
+  readStates,
+  routeStatus,
+  stopWatch,
+  syncRoute,
+  usesSubscription,
+  watchAlive,
+  watchRoute,
+  type ConfigChange,
+  type RouteOptions,
+  type RoutePaths,
+} from "./provider-route.ts";
+import { SUBSCRIPTION } from "./personal-subscription.ts";
+import {
+  openSession,
+  sessionStateFile,
+  sessionTarget,
+  writeSessionState,
+} from "./web-session.ts";
 
 const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(LOCAL_DIR, "../..");
@@ -228,7 +270,7 @@ function readUserEnv(): Map<string, string> {
   if (SLOT.index !== 0) {
     for (const key of Object.keys(GOOGLE_FIELDS)) values!.delete(key);
     log(
-      `슬롯 ${SLOT.name} 은 Google 로그인 없이 돈다. 사람이 화면에 들어가야 하면 기본 슬롯을 쓴다`,
+      `슬롯 ${SLOT.name} 은 Google 로그인 없이 돈다. 화면은 open 명령으로 연다. 사람이 Google 로 로그인해야 하면 기본 슬롯을 쓴다`,
     );
     return values!;
   }
@@ -295,8 +337,7 @@ function writeSecretEnvFiles(
       ...(SLOT.index === 0
         ? {}
         : { AUTH_COOKIE_PREFIX: `authjs-${SLOT.name}` }),
-      AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID") ?? "",
-      AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET") ?? "",
+      ...googleWebEnv(user),
     },
   };
   for (const [name, env] of Object.entries(files))
@@ -471,6 +512,9 @@ function installConnectors(image: string): Record<string, { root: string }> {
       recursive: true,
     });
     rmSync(staging, { recursive: true, force: true });
+    // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
+    // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
+    removeSandboxContainers();
     writeFileSync(marker, image);
   }
   const roots: Record<string, { root: string }> = {};
@@ -533,7 +577,7 @@ function addLangfuseToBundle(target: string): void {
  * 처음 만드는 Hermes root 설정이다. 운영처럼 공용 모델은 Codex(openai-codex)이고 root plugin 은 대시보드 plugin 이다.
  * 기본 모델은 Codex 로그인 뒤 관리자 모델 화면이나 `hermes model` 로 바꾼다.
  */
-const ROOT_MODEL = "model:\n  provider: openai-codex\n  default: gpt-6.2-sol\n";
+const ROOT_MODEL = `model:\n  provider: ${LOCAL_PROVIDERS[0].provider}\n  default: ${LOCAL_PROVIDERS[0].model}\n`;
 const ROOT_CONFIG = `${ROOT_MODEL}fallback_providers: []\nplugins:\n  enabled:\n    - dashboard-profile-api\n`;
 
 /**
@@ -657,7 +701,7 @@ export function removeStaleGatewaySocket(
  * 이미지는 docker-proxy 가 쓰는 node 이미지라 따로 받지 않는다.
  */
 function clearGhostGatewaySocket(hermesHome: string): void {
-  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
+  const user = userSpec(currentDockerHost().hermes);
   const result = spawnSync(
     "docker",
     [
@@ -739,6 +783,18 @@ function alive(pid: number): boolean {
 }
 
 /**
+ * 그 pid 의 프로세스가 `since` 보다 1분 넘게 늦게 시작했으면 참이다. 잠금을 잡은 프로세스가 죽고 그 번호를 다른 프로세스가
+ * 받은 것이다. 시작 시각을 읽지 못하면 거짓이라 잠금을 그대로 둔다. 1분은 시계 보정으로 산 소유자를 죽었다고 보지 않게 둔 여유다.
+ */
+function startedAfter(pid: number, since: number): boolean {
+  const { stdout } = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+    encoding: "utf-8",
+    env: { ...process.env, LC_ALL: "C" },
+  });
+  return Date.parse(stdout ?? "") > since + 60_000;
+}
+
+/**
  * 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 한다. 슬롯 둘이 함께 이미지를 만들자 맥 부하가 100 까지 올라
  * 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다(2026-12-15). 잠금은 폴더 만들기로 잡고 잡은 pid 를 적는다.
  * 잡은 프로세스가 죽었으면 남은 잠금을 지우고 다시 잡는다.
@@ -755,14 +811,15 @@ function lockOwner(owner: string): number | undefined {
 }
 
 /**
- * 잠금이 버려졌는지다. 소유자가 죽었거나, 폴더만 있고 소유자 파일이 30초 넘게 없으면(쓰기 전에 죽었다) 버려진 것이다.
+ * 잠금이 버려졌는지다. 소유자가 죽었거나(그 pid 를 다른 프로세스가 받은 때도 같다), 폴더만 있고 소유자 파일이 30초 넘게 없으면(쓰기 전에 죽었다) 버려진 것이다.
  * 폴더가 없으면 버려진 것이 아니다.
  */
 function lockStale(lock: string, owner: string): boolean {
   const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
   if (since === undefined) return false;
   const pid = lockOwner(owner);
-  return pid === undefined ? Date.now() - since > 30_000 : !alive(pid);
+  if (pid === undefined) return Date.now() - since > 30_000;
+  return !alive(pid) || startedAfter(pid, since);
 }
 
 /**
@@ -802,28 +859,95 @@ export function withBuildLock<T>(
   }
 }
 
-function acquireLock(name: string, lock: string): () => void {
+/** 잠금을 쥔 쪽이 적어 둔 설명이다. 적지 않았거나 그사이 풀렸으면 빈 글이다. */
+function lockHolder(lock: string): string {
+  try {
+    return readFileSync(join(lock, "holder"), "utf-8").trim();
+  } catch {
+    return "";
+  }
+}
+
+/** 잠금을 한 번 잡아 본다. 버려진 잠금은 지우고 다시 잡는다. 다른 프로세스가 쥐고 있으면 거짓이다. */
+function tryLock(lock: string, holder?: () => string): boolean {
   const owner = join(lock, "pid");
   // 처음 쓰는 맥에는 잠금의 상위 폴더가 없다. 상위만 만들고 잠금 폴더는 배타적으로 만든다
   mkdirSync(dirname(lock), { recursive: true });
-  let announced = false;
   for (;;) {
     try {
       mkdirSync(lock);
       writeFileSync(owner, String(process.pid));
-      break;
+      if (holder) writeFileSync(join(lock, "holder"), holder());
+      return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       // 소유자가 확인과 읽기 사이에 잠금을 풀 수 있다. 잠금 폴더가 사라졌으면 바로 다시 잡는다
       if (!existsSync(lock)) continue;
       // 회수 폴더를 다른 프로세스가 잡고 있으면 그쪽이 회수하도록 기다린다
       if (lockStale(lock, owner) && reclaimLock(lock, owner)) continue;
-      if (!announced) {
-        log(`다른 슬롯이 ${name} 을 하는 중이라 기다린다(잠금 ${lock})`);
-        announced = true;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
+      return false;
     }
+  }
+}
+
+/** 기다린다고 알리는 함수다. 거듭 불러도 처음 한 번과, 쥔 쪽이 바뀐 때만 알린다. */
+function waitNotice(name: string, lock: string): () => void {
+  let announced: string | undefined;
+  return () => {
+    const held = lockHolder(lock);
+    if (announced !== undefined && (!held || held === announced)) return;
+    log(
+      `${name} 차례를 기다린다. ${held ? `쥐고 있는 쪽: ${held}` : `잠금: ${lock}`}`,
+    );
+    announced = held;
+  };
+}
+
+const LOCK_POLL_MS = 2_000;
+
+/** 잠금을 잡고, 푸는 함수를 돌려준다. */
+function acquireLock(name: string, lock: string): () => void {
+  const notice = waitNotice(name, lock);
+  while (!tryLock(lock)) {
+    notice();
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
+  }
+  return () => rmSync(lock, { recursive: true, force: true });
+}
+
+/** 줄에서 내 번호표보다 앞에 살아 있는 프로세스가 없으면 참이다. 죽은 프로세스의 번호표는 지운다. */
+function firstInLine(line: string, mine: string): boolean {
+  for (const ticket of readdirSync(line).sort()) {
+    if (ticket === mine) break;
+    const [since, pid] = ticket.split("-").map(Number);
+    if (alive(pid) && !startedAfter(pid, since)) return false;
+    rmSync(join(line, ticket), { force: true });
+  }
+  return true;
+}
+
+/**
+ * 온 순서대로 잠금을 잡고, 푸는 함수를 돌려준다. 풀자마자 다시 잡으려는 프로세스가 먼저 온 쪽을 앞지르지 못한다.
+ * 줄은 `<잠금>.line` 폴더이고 번호표 하나가 `<온 시각>-<pid>` 파일이다. 오래 기다리는 동안 Ctrl+C 와 연결 정리가 되게 비동기로 쉰다.
+ * `holder` 는 잡은 뒤 불러 적는 한 줄이고, 기다리는 쪽이 누가 쥐고 있는지로 보인다.
+ */
+export async function acquireLockInTurn(
+  name: string,
+  lock: string,
+  holder: () => string,
+): Promise<() => void> {
+  const line = `${lock}.line`;
+  mkdirSync(line, { recursive: true });
+  const ticket = `${Date.now()}-${process.pid}`;
+  writeFileSync(join(line, ticket), "");
+  const notice = waitNotice(name, lock);
+  try {
+    while (!firstInLine(line, ticket) || !tryLock(lock, holder)) {
+      notice();
+      await new Promise((done) => setTimeout(done, LOCK_POLL_MS));
+    }
+  } finally {
+    rmSync(join(line, ticket), { force: true });
   }
   return () => rmSync(lock, { recursive: true, force: true });
 }
@@ -832,6 +956,8 @@ function acquireLock(name: string, lock: string): () => void {
 
 /** compose 를 부를 값을 준비한다. 사용자 파일 검사, 비밀값, 원본, 묶음, 이미지 태그다. 없는 빌드 전용 이미지는 여기서 만든다. */
 function prepare(services: string[] = []): Record<string, string> {
+  // 띄울 수 없는 Docker 면 파일을 만들기 전에 멈춘다
+  const host = currentDockerHost();
   const user = readUserEnv();
   const secrets = localSecrets();
   for (const dir of Object.values(PATHS)) mkdirSync(dir, { recursive: true });
@@ -861,6 +987,7 @@ function prepare(services: string[] = []): Record<string, string> {
       !running || services.length === 0 || services.includes("hermes"),
     ),
   );
+  const browserBase = `fos-local-browser:${contentHash(["browser-image"])}`;
   const values: Record<string, string> = {
     FOS_LOCAL_PROJECT: SLOT.project,
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
@@ -872,18 +999,27 @@ function prepare(services: string[] = []): Record<string, string> {
     BACKEND_ADDRESS: SLOT.backendAddress,
     CODEX_SHARED_HOME: CODEX_AUTH_ROOT,
     FOS_LOCAL_STACK_HOME: DATA_ROOT,
-    HOST_UID: String(process.getuid?.() ?? 501),
-    HOST_GID: String(process.getgid?.() ?? 20),
+    DOCKER_SOCKET: host.socket,
+    HERMES_UID: String(host.hermes.uid),
+    HERMES_GID: String(host.hermes.gid),
+    HERMES_RUN_AS_ROOT: hermesNeedsRootImage(host) ? "1" : "",
+    BACKEND_USER: userSpec(host.backend),
     WEB_PORT: String(WEB_PORT),
     BACKEND_PORT: String(BACKEND_PORT),
     SOURCE_COMMIT: sourceCommit,
     HERMES_VERSION: pins.version,
     HERMES_TAG: pins.commit.slice(0, 12),
-    HERMES_DOCKERFILE_TAG: createHash("sha256")
-      .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
-      .digest("hex")
-      .slice(0, 8),
-    BROWSER_IMAGE: `fos-local-browser:${contentHash(["browser-image"])}`,
+    HERMES_DOCKERFILE_TAG:
+      createHash("sha256")
+        .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
+        .digest("hex")
+        .slice(0, 8) + (hermesNeedsRootImage(host) ? "-root" : ""),
+    BROWSER_UID: String(host.browserUid),
+    BROWSER_BASE_IMAGE: browserBase,
+    BROWSER_IMAGE:
+      host.browserUid === BROWSER_BUILD_UID
+        ? browserBase
+        : `${browserBase}-u${host.browserUid}`,
     CONNECTORS_TAG: contentHash(["connectors"]),
     WEB_TAG: contentHash(["web", "contracts"]),
     BACKEND_SOURCE_TAG: contentHash([
@@ -907,7 +1043,9 @@ function prepare(services: string[] = []): Record<string, string> {
   // 빌드 전용 서비스(브라우저, 플러그인 묶음)는 compose up 이 만들지 않는다. 태그가 없을 때만 만든다
   const buildOnly = [
     ["hermes-base", `fos-local-hermes-base:${values.HERMES_TAG}`],
-    ["browser", values.BROWSER_IMAGE],
+    ["browser", values.BROWSER_BASE_IMAGE],
+    // 번호를 바꿀 필요가 없으면 두 태그가 같아 만들지 않는다
+    ["browser-user", values.BROWSER_IMAGE],
     ["connectors", `fos-local-connectors:${values.CONNECTORS_TAG}`],
     ["sandbox", values.SANDBOX_IMAGE],
   ] as const;
@@ -1050,13 +1188,13 @@ export async function ensureMcpReady(
 /** 슬롯 하나가 대화를 돌릴 때 쓰는 메모리의 실측 상한이다(backend, Hermes, MySQL 합계 2.5GiB 에 여유를 둔다). */
 export const SLOT_MEMORY_BYTES = 3 * 1024 ** 3;
 
-/** Docker VM 메모리로 함께 돌릴 수 있는 슬롯 수다. 기본 슬롯도 하나로 센다. */
-export function slotCapacity(vmMemoryBytes: number): number {
-  return Math.max(1, Math.floor(vmMemoryBytes / SLOT_MEMORY_BYTES));
+/** 이 메모리로 함께 돌릴 수 있는 슬롯 수다. 기본 슬롯도 하나로 센다. */
+export function slotCapacity(memoryBytes: number): number {
+  return Math.max(1, Math.floor(memoryBytes / SLOT_MEMORY_BYTES));
 }
 
 /**
- * 새 슬롯을 띄우면 VM 메모리를 넘는지 본다. 이미 이 슬롯이 떠 있으면 보지 않는다.
+ * 새 슬롯을 띄우면 Docker 가 쓸 수 있는 메모리를 넘는지 본다. 이미 이 슬롯이 떠 있으면 보지 않는다.
  * 7.7GiB VM 에서 세 슬롯을 띄우자 Hermes 가 메모리 부족으로 멈추고 기본 슬롯이 깨졌다(실측).
  */
 function runningProjects(): Set<string> {
@@ -1081,12 +1219,12 @@ function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
   const projects = runningProjects();
   if (projects.has(SLOT.project)) return;
-  const memory = Number(sh("docker", ["info", "--format", "{{.MemTotal}}"]));
-  const capacity = slotCapacity(memory);
+  const memory = currentSlotMemory();
+  const capacity = slotCapacity(memory.bytes);
   if (projects.size + 1 > capacity)
     throw new StackError(
-      `Docker VM 메모리 ${(memory / 1024 ** 3).toFixed(1)}GiB 로는 슬롯을 ${capacity}개까지 함께 돌린다. 지금 ${[...projects].join(", ")} 이 떠 있다. ` +
-        "다른 슬롯을 내리거나 VM 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다",
+      `${memory.source} ${(memory.bytes / 1024 ** 3).toFixed(1)}GiB 로는 슬롯을 ${capacity}개까지 함께 돌린다. 지금 ${[...projects].join(", ")} 이 떠 있다. ` +
+        "다른 슬롯을 내리거나 그 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다",
     );
 }
 
@@ -1216,8 +1354,13 @@ async function up(args: string[]): Promise<void> {
     }
   }
   if (services.length === 0 || services.includes("backend"))
-    await prepareModelTiers();
+    await prepareModelRoute();
+  else await ensureModelRoute();
   if (services.length === 0) await restoreExistingSandboxDefaults();
+  // 토큰을 넣을 화면이 떠 있어야 하므로 다 띄운 뒤에 멈춘다
+  const problem = restedModelProblem();
+  if (problem)
+    throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
 }
 
 /** 앞서 실행 공간 없이 켰던 로컬 profile 을 슬롯에서 한 번만 보정한다. */
@@ -1252,86 +1395,262 @@ async function restoreExistingSandboxDefaults(): Promise<void> {
   }
 }
 
-/** 빈 DB 에 채우는 그룹 모델 단계표다. 운영 기본과 같은 Codex 모델 하나를 추론 강도만 달리해 세 칸에 둔다. */
+/** 빈 DB 에 채우는 그룹 모델 단계표다. 로컬 기본 모델 하나를 추론 강도만 달리해 세 칸에 둔다. */
 export const LOCAL_MODEL_TIERS = {
   tiers: [
-    {
-      tier: "INSTANT",
-      provider: "openai-codex",
-      model: "gpt-6.2-sol",
-      reasoningEffort: "low",
-    },
-    {
-      tier: "MEDIUM",
-      provider: "openai-codex",
-      model: "gpt-6.2-sol",
-      reasoningEffort: "medium",
-    },
-    {
-      tier: "HIGH",
-      provider: "openai-codex",
-      model: "gpt-6.2-sol",
-      reasoningEffort: "high",
-    },
+    ...(["INSTANT", "MEDIUM", "HIGH"] as const).map((tier, index) => ({
+      tier,
+      provider: LOCAL_PROVIDERS[0].provider,
+      model: LOCAL_PROVIDERS[0].model,
+      reasoningEffort: ["low", "medium", "high"][index],
+    })),
     { tier: "EXTRA_HIGH" },
     { tier: "PRO" },
   ],
   defaultTier: "MEDIUM",
 };
 
+/** 감시 프로세스를 띄우는 안쪽 명령 이름이다. 사람이 부르지 않는다. */
+const ROUTE_WATCH = "route-watch";
+
+/** 모델 전환이 보는 자리다. 로그인 파일은 공용 폴더의 것이고, 이 슬롯만의 파일을 쓰는 슬롯은 그 파일이다. */
+function routePaths(): RoutePaths {
+  const own = join(PATHS.hermesHome, "auth.json");
+  const ownFile = lstatSync(own, { throwIfNoEntry: false })?.isFile();
+  return {
+    auth: ownFile ? own : join(CODEX_AUTH_ROOT, "auth.json"),
+    hermesHome: PATHS.hermesHome,
+    sourceHome: dataPaths(resolveSlot(undefined).dataRoot).hermesHome,
+    run: PATHS.run,
+    rest: REST_FILE,
+  };
+}
+
+/** Hermes 컨테이너 안에서 대시보드 plugin 의 토큰 경로를 부르는 Python 이다. 본문은 표준 입력, 서비스 토큰은 컨테이너의 환경에서 읽는다. */
+const JUDGE_REQUEST = `
+import json, os, sys, urllib.error, urllib.request
+call = json.load(sys.stdin)
+request = urllib.request.Request(
+    "http://localhost:" + os.environ["HERMES_DASHBOARD_PORT"] + "/api/model-provider-credentials",
+    data=json.dumps(call["body"]).encode(), method=call["method"],
+    headers={"Content-Type": "application/json",
+             "Authorization": "Bearer " + os.environ["HERMES_DASHBOARD_PROFILE_API_SECRET"]})
+try:
+    answer = json.load(urllib.request.urlopen(request, timeout=30))
+except urllib.error.HTTPError as error:
+    sys.exit("HTTP %d" % error.code)
+if answer.get("refused"):
+    sys.exit(str(answer.get("reason")))
+`;
+
 /**
- * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채운다. 운영은 관리자 「모델」 화면에서 채우는 값이다.
- * 비어 있으면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다. 이미 채운 표는 건드리지 않는다.
- * 실패해도 띄우기는 끝난 것으로 두고 고칠 길만 알린다. Codex 로그인 전이면 그룹 모델 목록이 비어 저장이 거절된다.
+ * Hermes 설정 파일들을 컨테이너 안에서 바꾸는 Python 이다. 파일의 권한은 그대로 둔다.
+ * 맥에서 이름을 바꿔 쓰면 컨테이너가 그 파일을 길게는 1초 동안 보지 못한다(2026-12-20 실측). 그 틈에 도는 실행과
+ * 대시보드는 설정이 없는 것으로 본다. 컨테이너 안에서 바꾸면 그 틈이 사실상 없다.
  */
-async function prepareModelTiers(): Promise<void> {
-  const loginHint =
-    "Codex 계정을 연결한 뒤(node infra/local/local-stack.ts login codex) up 을 다시 돌리면 채운다";
+export const CONFIG_WRITE = `
+import json, os, sys
+call = json.load(sys.stdin)
+changed = []
+for name, change in call["files"].items():
+    path = os.path.join(call["root"], name)
+    draft = path + ".route"
+    with open(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as file:
+        file.write(change["to"].encode())
+    os.chmod(draft, os.stat(path).st_mode & 0o777)
+    with open(path, "rb") as file:
+        same = file.read() == change["from"].encode()
+    if same:
+        os.replace(draft, path)
+    else:
+        os.remove(draft)
+        changed.append(name)
+if changed:
+    sys.exit("맞추는 사이 바뀐 설정이 있어 다음 주기에 다시 한다: " + ", ".join(changed))
+`;
+
+/** Hermes 컨테이너 안에서 파일 주인의 계정으로 Python 을 돌린다. 입력은 표준 입력으로만 넘기고, 실패하면 오류의 마지막 줄만 알린다. */
+function hermesPython(what: string, script: string, input: unknown): void {
+  const user = userSpec(currentDockerHost().hermes);
+  const result = spawnSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      "-u",
+      user,
+      `${CONTAINER_PREFIX}hermes`,
+      "/opt/hermes/.venv/bin/python",
+      "-c",
+      script,
+    ],
+    { input: JSON.stringify(input), encoding: "utf-8" },
+  );
+  if (result.status !== 0)
+    throw new StackError(
+      `${what} (${(result.stderr ?? "").trim().split("\n").at(-1)})`,
+    );
+}
+
+/** 모델 전환이 슬롯의 Hermes 에 쓰는 길이다. */
+export const ROUTE_WRITERS = {
+  judge: (method: "PUT" | "DELETE", body: Record<string, string>) =>
+    hermesPython("판정 profile 의 구독 토큰을 맞추지 못했다", JUDGE_REQUEST, {
+      method,
+      body,
+    }),
+  writeConfigs: (files: Record<string, ConfigChange>) =>
+    hermesPython("Hermes 기본 모델을 바꾸지 못했다", CONFIG_WRITE, {
+      root: "/opt/data",
+      files,
+    }),
+};
+
+const ROUTE_OPTIONS: RouteOptions = {
+  defaults: LOCAL_MODEL_TIERS,
+  ...ROUTE_WRITERS,
+};
+
+/**
+ * 모델 전환을 한 번 맞춘다. 멈추는 중인 감시와 up 이 함께 돌면 늦게 쓴 쪽이 원래 모델의 기록을 지운다(2026-12-20 실측).
+ * 그래서 슬롯마다 한 번에 하나만 한다.
+ */
+async function syncModelRoute(
+  paths: RoutePaths,
+  write: (message: string) => void,
+  share = false,
+): Promise<void> {
+  const release = acquireLock(
+    "모델 provider 맞추기",
+    join(paths.run, "provider-route.lock"),
+  );
   try {
-    const token = adminToken();
-    const current = await call(token, "GET", "/admin/model-tiers");
-    if (!current.ok) {
-      log(
-        `그룹 모델 단계표를 읽지 못했다: HTTP ${current.status}. ${loginHint}`,
-      );
-      return;
-    }
-    const view = (await current.json()) as {
-      tiers: { provider: string | null }[];
-      groupDefaultTier: string | null;
-    };
-    if (view.groupDefaultTier !== null || view.tiers.some((t) => t.provider)) {
-      log("그룹 모델 단계표가 이미 있어 그대로 둔다");
-      return;
-    }
-    const saved = await call(
-      token,
-      "PUT",
-      "/chat/model-tiers/group",
-      LOCAL_MODEL_TIERS,
-    );
-    if (saved.status !== 204) {
-      log(
-        `그룹 모델 단계표를 채우지 못했다: HTTP ${saved.status}. ${loginHint}`,
-      );
-      return;
-    }
-    log(
-      "빈 그룹 모델 단계표를 로컬 기본값(openai-codex/gpt-6.2-sol, 기본 칸 Medium)으로 채웠다",
-    );
-  } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    log(`그룹 모델 단계표를 채우지 못했다: ${error.message}. ${loginHint}`);
+    await syncRoute(paths, write, { ...ROUTE_OPTIONS, share });
+  } finally {
+    release();
   }
 }
 
+/** 한도 기록을 보는 감시를 이 명령과 따로 도는 프로세스로 띄운다. 먼저 돌던 감시는 표식이 바뀐 것을 보고 끝난다. */
+function startRouteWatch(): void {
+  const out = openSync(join(PATHS.logs, "provider-route.log"), "a");
+  spawn(
+    process.execPath,
+    [fileURLToPath(import.meta.url), "--slot", SLOT.name, ROUTE_WATCH],
+    // 워크트리를 지워도 도는 프로세스가 그 폴더를 붙잡지 않게 한다
+    { cwd: "/", detached: true, stdio: ["ignore", out, out] },
+  ).unref();
+  closeSync(out);
+}
+
+/** 한 번 맞춘다. 실패하면 까닭만 알린다. 쉬게 함이 맞춰지지 않은 것은 restedModelProblem 이 잡는다. */
+async function trySyncModelRoute(): Promise<void> {
+  try {
+    await syncModelRoute(routePaths(), log);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    log(
+      `모델 단계표를 맞추지 못했다: ${error.message}. 모델 provider: ${describeRoute(readStates(routePaths()))}`,
+    );
+  }
+}
+
+/**
+ * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채우고, 한도에 걸린 provider 를 바꾼 뒤 감시를 띄운다.
+ * 단계표가 비면 Control Plane 이 profile 의 실제 기본 모델만 적어 보내고, 그것도 없으면 실행을 거절한다.
+ * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
+ */
+async function prepareModelRoute(): Promise<void> {
+  stopWatch(routePaths());
+  await trySyncModelRoute();
+  startRouteWatch();
+}
+
+/**
+ * 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다.
+ * 쉬게 한 provider 가 있으면 감시의 다음 주기를 기다리지 않고 지금 맞추고, 그 설정을 모르는 옛 감시는 바꿔 띄운다.
+ */
+export async function ensureModelRoute(): Promise<void> {
+  const paths = routePaths();
+  const resting = Object.keys(readRested(paths.rest)).length > 0;
+  if (!watchAlive(paths) || (resting && !watchReadsRest(paths)))
+    await prepareModelRoute();
+  else if (resting) await trySyncModelRoute();
+}
+
+/** 쉬게 함 때문에 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
+export function restedModelProblem(): string | undefined {
+  return restBlocker(routePaths());
+}
+
+/** 설정 파일은 모든 슬롯이 함께 쓴다. 읽기부터 이름 바꾸기까지 잠가, 겹친 `rest` 가 먼저 저장한 것을 지우지 않게 한다. */
+export function setRestedLocked(
+  file: string,
+  names: string[],
+  on: boolean,
+): ReturnType<typeof setRested> {
+  return withBuildLock(
+    "쉬게 함 저장",
+    () => setRested(file, names, on),
+    `${file}.lock`,
+  );
+}
+
+/** 공용 provider 를 모든 슬롯에서 쉬게 하거나 다시 쓰고, 떠 있는 슬롯마다 언제 바뀌는지 알린다. */
+function restProviders(names: string[], on: boolean): void {
+  let rested: ReturnType<typeof setRested>;
+  try {
+    rested = setRestedLocked(REST_FILE, names, on);
+  } catch (error) {
+    throw new StackError((error as Error).message);
+  }
+  const labels = LOCAL_PROVIDERS.filter(
+    (it) => rested[it.provider] !== undefined,
+  ).map((it) => it.label);
+  log(`쉬는 provider: ${labels.join(", ") || "없음"}`);
+  const running = runningProjects();
+  const slots = knownSlots()
+    .filter((slot) => running.has(slot.project))
+    .map((slot) => ({
+      name: slot.name,
+      paths: { ...routePaths(), run: dataPaths(slot.dataRoot).run },
+    }));
+  for (const line of restSlotReport(slots)) log(line);
+  const problem = restProblem(routePaths());
+  if (problem) log(problem);
+}
+
+/**
+ * 새로 만든 평가 사용자에게 구독 토큰을 바로 넣는다. 감시를 기다리면 첫 평가가 토큰 없이 Claude 로 가서 실패한다.
+ * 평가를 Claude 로 고정했으면 공용 계정이 남아 있어도 넣는다. 공용 기본 모델은 바꾸지 않는다.
+ * 둘 다 아니면 아무것도 하지 않아, 새 profile 이 곧바로 도는지 보는 시나리오를 늦추지 않는다.
+ */
+export async function shareWithEvaluationUser(
+  pinnedProvider?: string,
+): Promise<void> {
+  const pinned = pinnedProvider === SUBSCRIPTION.provider;
+  if (pinned || usesSubscription(readStates(routePaths())))
+    await syncModelRoute(routePaths(), log, pinned);
+}
+
+/** 고정한 모델의 provider 를 지금 쓸 수 없으면 그 까닭을 돌려준다. 이 스택이 모르는 provider 는 판단하지 않는다. */
+export function pinnedModelProblem(
+  provider: string | undefined,
+): string | undefined {
+  const states = readStates(routePaths());
+  const state = provider === undefined ? undefined : states.get(provider);
+  return state && state.kind !== "ready" ? describeRoute(states) : undefined;
+}
+
 function down(): void {
+  stopWatch(routePaths());
   if (existsSync(COMPOSE_ENV))
     longRun("compose-down", "docker", composeArgs(["down"]));
   if (existsSync(LANGFUSE.composeEnv))
     longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
   removeBrowsers();
   removeSandboxes();
+  rmSync(sessionStateFile(PATHS.run), { force: true });
   log(
     `슬롯 ${SLOT.name} 을 내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`,
   );
@@ -1343,13 +1662,49 @@ function removeSlot(): void {
     throw new StackError(
       "기본 슬롯은 remove 로 지우지 않는다. down 이나 reset-db 를 쓴다",
     );
+  stopWatch(routePaths());
   if (existsSync(COMPOSE_ENV))
     longRun("compose-down", "docker", composeArgs(["down", "--volumes"]));
   removeBrowsers();
   removeSandboxes();
-  rmSync(DATA_ROOT, { recursive: true, force: true });
+  removeDataRoot(DATA_ROOT);
   rmSync(join(SLOTS_ROOT, ".claims", String(SLOT.index)), { force: true });
   log(`슬롯 ${SLOT.name} 을 지웠다. 번호 ${SLOT.index} 는 다음 슬롯이 쓴다`);
+}
+
+/**
+ * 슬롯의 데이터 자리를 지운다. 리눅스에서는 실행 공간의 셸이 컨테이너의 0 번으로 돌아, 그 셸이 만든 폴더를 호스트 계정이
+ * 지우지 못할 수 있다. 그때만 같은 자리를 붙인 짧은 컨테이너의 0 번으로 안을 비운 뒤 다시 지운다.
+ */
+function removeDataRoot(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+    return;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "";
+    if (!["EACCES", "EPERM"].includes(code)) throw error;
+  }
+  log(
+    "호스트 계정이 지우지 못하는 실행 공간 파일이 있어 컨테이너 안에서 지운다",
+  );
+  sh("docker", [
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "-u",
+    "0:0",
+    "-v",
+    `${dir}:/slot`,
+    "--entrypoint",
+    "find",
+    GHOST_SOCKET_IMAGE,
+    "/slot",
+    "-mindepth",
+    "1",
+    "-delete",
+  ]);
+  rmSync(dir, { recursive: true, force: true });
 }
 
 /** 브라우저 컨테이너는 Control Plane 이 만들어 compose 가 모른다. 이 스택의 망에 붙은 것만 고른다 */
@@ -1369,6 +1724,13 @@ function removeBrowsers(): void {
 
 /** 실행 공간은 Compose 밖에서 만들므로 슬롯 라벨로 정리한다. */
 function removeSandboxes(): void {
+  removeSandboxContainers();
+  if (tryRun("docker", ["network", "inspect", SANDBOX_NETWORK]))
+    sh("docker", ["network", "rm", SANDBOX_NETWORK]);
+}
+
+/** 이 슬롯의 실행 공간 컨테이너만 지운다. */
+function removeSandboxContainers(): void {
   const containers = sh("docker", [
     "ps",
     "-aq",
@@ -1378,8 +1740,6 @@ function removeSandboxes(): void {
     .split("\n")
     .filter(Boolean);
   if (containers.length > 0) sh("docker", ["rm", "-f", ...containers]);
-  if (tryRun("docker", ["network", "inspect", SANDBOX_NETWORK]))
-    sh("docker", ["network", "rm", SANDBOX_NETWORK]);
 }
 
 /**
@@ -1390,6 +1750,7 @@ function removeSandboxes(): void {
 async function resetDb(): Promise<void> {
   if (!existsSync(COMPOSE_ENV))
     throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+  stopWatch(routePaths());
   longRun(
     "reset-stop",
     "docker",
@@ -1449,6 +1810,11 @@ async function status(): Promise<number> {
     { signal: AbortSignal.timeout(5_000) },
   ).catch(() => null);
   console.log(`Control Plane: ${response?.ok ? "응답함" : "응답 없음"}`);
+  for (const line of routeStatus(routePaths())) console.log(line);
+  if (response?.ok && !watchAlive(routePaths()))
+    console.log(
+      "모델 provider 감시가 돌지 않아 한도에 걸려도 바꾸지 못한다. up 이나 회귀 실행이 다시 띄운다",
+    );
   if (hermesHealth() === "unhealthy")
     console.log(
       "Hermes 가 unhealthy 다. 로그에 control listener unavailable 이 있으면 남은 gateway.sock 때문이다. up hermes 가 Hermes 를 멈추고 소켓을 지운 뒤 다시 띄운다",
@@ -1472,9 +1838,14 @@ function logs(target: string | undefined, follow: boolean): void {
   );
 }
 
-/** 운영과 같이 Codex 계정을 Hermes root 의 공용 provider(openai-codex)로 연결한다. 기기 코드를 사람이 브라우저에서 넣는다. */
-function loginCodex(): void {
-  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
+/** 공용 모델 계정을 Hermes root 에 연결한다. 기기 코드를 사람이 브라우저에서 넣는다. 로그인은 모든 슬롯이 함께 쓴다. */
+function loginProvider(name: string | undefined): void {
+  const target = LOCAL_PROVIDERS.find((it) => it.login && it.login === name);
+  if (!target)
+    throw new StackError(
+      `login 뒤에는 ${LOCAL_PROVIDERS.flatMap((it) => it.login ?? []).join(", ")} 가운데 하나를 준다`,
+    );
+  const user = userSpec(currentDockerHost().hermes);
   const result = spawnSync(
     "docker",
     [
@@ -1488,11 +1859,12 @@ function loginCodex(): void {
       "hermes",
       "auth",
       "add",
-      "openai-codex",
+      target.provider,
     ],
     { stdio: "inherit" },
   );
-  if (result.status !== 0) throw new StackError("Codex 연결이 끝나지 않았다");
+  if (result.status !== 0)
+    throw new StackError(`${target.label} 연결이 끝나지 않았다`);
 }
 
 // ---------- Langfuse ----------
@@ -1721,17 +2093,50 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|open [경로] [--file-only]|reset-db|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down|status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
 데이터 자리: ${DATA_ROOT} (FOS_LOCAL_STACK_HOME 으로 바꾼다)`;
+
+/** 첫 관리자의 로그인 쿠키를 만들어 이 슬롯의 화면을 연다. 쿠키와 비밀값은 출력하지 않는다. */
+async function openWeb(args: string[]): Promise<void> {
+  const fileOnly = args.includes("--file-only");
+  const [input, ...extra] = args.filter((arg) => arg !== "--file-only");
+  if (extra.length > 0 || input?.startsWith("--"))
+    throw new StackError("사용법: open [경로] [--file-only]");
+  let target: string;
+  try {
+    target = sessionTarget(input, WEB_PORT);
+  } catch (error) {
+    throw new StackError((error as Error).message);
+  }
+  const secretFile = join(PATHS.secrets, "auth-secret");
+  const email = readUserEnv().get("ASSISTANT_FIRST_ADMIN_EMAIL")!;
+  if (!existsSync(secretFile))
+    throw new StackError("로컬 스택 비밀값이 없다. up 을 먼저 돌린다");
+  const file = await writeSessionState({
+    runDir: PATHS.run,
+    secret: readFileSync(secretFile, "utf-8").trim(),
+    slot: SLOT,
+    email,
+  });
+  if (fileOnly) {
+    log(`로그인 상태 파일을 만들었다: ${file} (down 이 지운다)`);
+    return;
+  }
+  log(`${target} 을 연다. 브라우저 창을 닫으면 끝난다`);
+  await openSession(file, target);
+}
 
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = withoutSlotArgument(argv);
   switch (command) {
     case "up":
       await up(rest);
+      return 0;
+    case "open":
+      await openWeb(rest);
       return 0;
     case "down":
       down();
@@ -1744,10 +2149,19 @@ async function main(argv: string[]): Promise<number> {
     case "logs":
       logs(rest[0], rest.includes("--follow"));
       return 0;
+    case "rest":
+      restProviders(rest, true);
+      return 0;
+    case "resume":
+      restProviders(rest, false);
+      return 0;
     case "login":
-      if (rest[0] !== "codex")
-        throw new StackError("지금은 login codex 만 있다");
-      loginCodex();
+      loginProvider(rest[0]);
+      return 0;
+    case ROUTE_WATCH:
+      await watchRoute(routePaths(), log, (paths, write) =>
+        syncModelRoute(paths, write),
+      );
       return 0;
     case "remove":
       removeSlot();
@@ -1768,7 +2182,11 @@ export function runLocalStack(): void {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      console.error(error instanceof StackError ? error.message : error);
+      console.error(
+        error instanceof StackError || error instanceof DockerHostError
+          ? error.message
+          : error,
+      );
       process.exit(2);
     },
   );

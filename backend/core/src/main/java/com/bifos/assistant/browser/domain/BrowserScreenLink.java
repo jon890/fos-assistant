@@ -1,8 +1,10 @@
 package com.bifos.assistant.browser.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.net.URI;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -46,16 +48,22 @@ public interface BrowserScreenLink {
      * @param ownedSites 플러그인이 맡는 사이트. 판정 순서대로다
      * @param excludedTabIds 지킬 창. 지금 화면이 이 창이면 읽지 않는다
      * @param busyRootTabIds 조작과 로그인이 지키는 창. 이 창이 연 창은 읽지 않는다
+     * @param closesAlerts 떠 있는 알림창({@code alert})을 닫고 그 글을 받는가. 글을 비서에게 전하는 길에서만 참이다. 거짓이면 사람이 보게 남긴다
      */
     record Rules(List<OwnedSite> ownedSites, Set<String> excludedTabIds,
-        Set<String> busyRootTabIds, String assignedTab) {
+        Set<String> busyRootTabIds, String assignedTab, boolean closesAlerts) {
         public Rules(List<OwnedSite> ownedSites, Set<String> excludedTabIds, Set<String> busyRootTabIds) {
-            this(ownedSites, excludedTabIds, busyRootTabIds, null);
+            this(ownedSites, excludedTabIds, busyRootTabIds, null, false);
         }
 
 
         public Rules assigned(String tab) {
-            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, tab);
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, tab, closesAlerts);
+        }
+
+
+        public Rules closingAlerts() {
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, true);
         }
     }
 
@@ -68,6 +76,37 @@ public interface BrowserScreenLink {
     }
 
     /**
+     * 사이트가 띄운 창 하나다. 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료이고 로그에 남기지 않는다.
+     *
+     * @param kind {@code alert}, {@code confirm}, {@code prompt}, {@code beforeunload} 가운데 하나
+     * @param message 창의 글. 비서가 읽으면 안 되는 탭의 창이거나 글이 없으면 빈 글이다
+     */
+    record PageDialog(String kind, String message) {
+    }
+
+    /**
+     * 동작이 만난 창이다.
+     *
+     * @param open 닫지 않고 남긴 창. 사람이 답해야 화면을 다시 읽고 누를 수 있다. 없으면 null
+     * @param closed 서비스가 확인으로 닫은 {@code alert} 들
+     */
+    record PageDialogs(PageDialog open, List<PageDialog> closed) {
+        public static final PageDialogs NONE = new PageDialogs(null, List.of());
+
+
+        /** 닫은 글만 남긴다. 사람이 이미 화면을 쥐었으면 남은 창은 그 사람이 본다. */
+        public PageDialogs closedOnly() {
+            return new PageDialogs(null, closed);
+        }
+
+
+        /** 이어진 두 동작이 만난 창을 합친다. 앞 동작이 닫은 글을 잃지 않게 한다. */
+        public PageDialogs and(PageDialogs next) {
+            return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList());
+        }
+    }
+
+    /**
      * 읽기나 사진의 결과다. 주소 셋은 동작 직전, 읽은 문서, 동작 직후의 것이다.
      *
      * @param openerTabIds 이 창을 연 창들. 가까운 쪽부터다
@@ -75,11 +114,17 @@ public interface BrowserScreenLink {
      * @param image 사진의 base64. 읽기면 null
      */
     record Screen(String tabId, List<String> openerTabIds, String beforeUrl, String documentUrl, String afterUrl, JsonNode page,
-        String image) {
+        String image, PageDialogs dialogs) {
+        public Screen(String tabId, List<String> openerTabIds, String beforeUrl, String documentUrl, String afterUrl, JsonNode page, String image) {
+            this(tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page, image, PageDialogs.NONE);
+        }
     }
 
     /** 주소로 가기의 결과다. 주소 둘은 떠난 화면과 도착한 최상위 문서의 것이다. */
-    record Navigated(String tabId, String beforeUrl, String arrivedUrl) {
+    record Navigated(String tabId, String beforeUrl, String arrivedUrl, PageDialogs dialogs) {
+        public Navigated(String tabId, String beforeUrl, String arrivedUrl) {
+            this(tabId, beforeUrl, arrivedUrl, PageDialogs.NONE);
+        }
     }
 
     /**
@@ -89,11 +134,13 @@ public interface BrowserScreenLink {
      * @param state 켜고 끄는 요소의 켜짐 상태. {@code true}, {@code false}, 모르면 {@code "unknown"}, 켜고 끄는 요소가 아니면 빈 글이다
      * @param rows 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄(번호, 종류, 이름, 사람 몫 여부). 아니면 null 이다
      * @param clickMatch 일반 단일 클릭의 대상을 다시 찾을 근거다. 다른 조작에는 null 이다
+     * @param expanded 펼치기 요소의 읽은 때 aria-expanded 값({@code "true"}, {@code "false"})이다. 펼치기 요소가 아니면 null 이다
      */
-    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch) {
+    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch,
+        String expanded) {
 
         public ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows) {
-            this(ref, kind, label, human, state, rows, null);
+            this(ref, kind, label, human, state, rows, null, null);
         }
 
 
@@ -142,6 +189,25 @@ public interface BrowserScreenLink {
     record Act(String actId, String tabId, String documentUrl, String document, List<ActStep> steps) {
     }
 
+    /**
+     * 누르려던 요소를 덮은 요소다. 이때 대상은 눌리지 않았다. 역할과 이름은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료이고 로그에 남기지 않는다.
+     *
+     * @param role 덮은 요소의 역할. 없으면 태그 이름이다
+     * @param elements 덮은 요소 위에서 지금 누를 수 있는 단추와 링크. 사람 몫은 없다. 어느 것이 닫기인지는 정하지 않는다
+     */
+    record Cover(String role, String name, List<CoverElement> elements) {
+
+        /** 번호를 뺀 것이다. 이 번호가 비서가 읽은 화면의 번호와 다를 때 쓴다. */
+        public Cover withoutRefs() {
+            return new Cover(role, name, elements.stream().map(each -> new CoverElement(null, each.kind(), each.label())).toList());
+        }
+    }
+
+    /** 덮은 요소 위의 단추나 링크 하나다. 칸의 뜻은 화면 읽기의 요소와 같다. 비서가 읽은 화면에 없던 것이면 {@code ref} 가 null 이다. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CoverElement(String ref, String kind, String label) {
+    }
+
     /** 서비스가 시작한 단계 하나의 직전 주소, 문서가 열린 시각, 그때 본 대상 줄이다. */
     record ActedStep(String beforeUrl, String document, ActTarget target) {
     }
@@ -152,8 +218,20 @@ public interface BrowserScreenLink {
      * @param done 실제로 한 단계 수
      * @param stopped 끝까지 하지 못한 까닭. {@link #CHANGED}, {@link #CLEARED}, {@link #TAKEN}, {@link #FAILED} 가운데 하나이고 다 했으면 null 이다
      * @param steps 시작한 단계마다 한 줄
+     * @param dialogs 조작이 만난 창. 닫지 않은 창이 있고 멈춘 단계의 줄이 있으면 그 단계는 눌렸을 수 있다
+     * @param cover 멈춘 단계의 대상을 덮은 요소. 가려져서 누르지 못했을 때({@link #FAILED})만 있고 아니면 null 이다
      */
-    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId) {
+    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover) {
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId) {
+            this(tabId, done, stopped, steps, openedTabId, PageDialogs.NONE);
+        }
+
+
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs) {
+            this(tabId, done, stopped, steps, openedTabId, dialogs, null);
+        }
+
+
         public Acted(String tabId, int done, String stopped, List<ActedStep> steps) {
             this(tabId, done, stopped, steps, null);
         }
@@ -207,9 +285,13 @@ public interface BrowserScreenLink {
      * @param code 서비스의 원인 code
      * @param kind 브라우저 오류의 종류. {@code CdpFailure.Kind} 의 소문자 이름이거나 빈 글
      * @param connectorId {@code owned_site} 일 때 일치한 플러그인 번호. 없으면 빈 글
-     * @param tabId {@code tab_crashed} 일 때 복구할 탭 번호. 없으면 빈 글
+     * @param tabId {@code tab_crashed} 일 때 복구할 탭 번호이거나 {@code dialogs} 를 본 탭 번호. 없으면 빈 글
+     * @param dialogs 동작이 만난 창. {@code dialog_open} 이면 닫지 않은 창이 있다
      */
-    record Refused<T>(String code, String kind, String connectorId, String tabId) implements Reply<T> {
+    record Refused<T>(String code, String kind, String connectorId, String tabId, PageDialogs dialogs) implements Reply<T> {
+        public Refused(String code, String kind, String connectorId, String tabId) {
+            this(code, kind, connectorId, tabId, PageDialogs.NONE);
+        }
     }
 
     /** 닿지 못했다. 응답이 없거나 서명이나 모양을 확인하지 못했다. */
@@ -237,8 +319,9 @@ public interface BrowserScreenLink {
      * 지금 화면을 그 주소로 보낸다. 살아 있는 창이 없으면 서비스가 빈 화면을 만들어 간다. 닿지 못해도 다시 보내지 않는다.
      *
      * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다
+     * @param excludedTabIds 지킬 창. 떠나는 화면이 이 창이면 거기 뜬 {@code alert} 를 닫지 않는다. 지킬 창을 모르면 null 이고 어느 창도 닫지 않는다
      */
-    Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites);
+    Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, Set<String> excludedTabIds);
 
 
     /**

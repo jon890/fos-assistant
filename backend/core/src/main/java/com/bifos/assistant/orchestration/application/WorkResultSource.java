@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -55,6 +56,10 @@ public class WorkResultSource implements AutoTurnResultSource {
     static final String FAILED_NOTE = " 승인을 거절했거나 기한이 지난 동작은 다시 시도하거나 맡기지 않는다. 그 밖의 실패는 까닭을 보고 직접 다른 방법으로 하거나, 방법을 고친 지시로 새 일을 맡겨 다시 하게 한다. "
         + "같은 지시를 그대로 다시 맡기지 않는다. 이렇게 다시 맡기기는 %d번까지이고, 거절되거나 또 실패하면 못 한 것과 까닭을 사용자에게 말한다.";
 
+    static final String PURCHASE_RESULT_NOTE = " 구매 결과에서는 결제와 주문 상세 조회의 결과를 나누어 전한다. 하위 작업 상태가 실패여도 실제 결제완료 내역을 확인했다면 "
+        + "구매나 결제가 실패했다고 답하지 않는다. 확인한 금액과 결제완료 사실을 먼저 말하고, 주문 상세만 확인하지 못했다면 그 사실과 까닭을 덧붙인다. "
+        + "결제 단추를 누른 뒤 결과 조회가 실패하거나 결제완료 내역을 확인한 구매는 다시 결제하거나 다시 구매하도록 맡기지 않는다.";
+
     /** 이보다 오래전에 마무리한 일은 깨우지 않는다. 훑기가 옛 일을 매번 다시 보지 않는다. Hermes 내장 위임 결과의 기준과 같다. */
     static final Duration HORIZON = Duration.ofHours(24);
 
@@ -67,6 +72,7 @@ public class WorkResultSource implements AutoTurnResultSource {
     private final TransactionTemplate transactions;
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
+    private final UnattendedOrigins origins;
 
 
     @Override
@@ -215,6 +221,9 @@ public class WorkResultSource implements AutoTurnResultSource {
         if (rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED)) {
             input.append(FAILED_NOTE.formatted(properties.current().maxRedelegations()));
         }
+        if (rows.stream().anyMatch(row -> row.purchaseScope() != null)) {
+            input.append(PURCHASE_RESULT_NOTE);
+        }
         for (DelegatedSubtask row : rows) {
             Agent agent = owners.get(row.agentId());
             input.append("\n\n## ").append(texts.name(row))
@@ -226,7 +235,17 @@ public class WorkResultSource implements AutoTurnResultSource {
                 views.failureOf(row, maxChars).ifPresent(cause -> input.append("\n못 한 까닭: ").append(cause));
             }
         }
-        return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted());
+        return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
+            rows.stream().anyMatch(this::fromUnattendedWork));
+    }
+
+
+    /** 결과를 만든 실행의 값이다. 시작하지 못해 실행이 없는 줄은 맡긴 쪽의 값이다. 다시 하려다 시작하지 못한 줄은 옛 실행이 남아 있어 고친 쪽도 본다. */
+    private boolean fromUnattendedWork(DelegatedSubtask row) {
+        if (row.unattendedEdit() || row.currentExecutionId() == null) {
+            return row.startedFromUnattendedWork(origins::fromUnattendedWork);
+        }
+        return origins.fromUnattendedWork(row.currentExecutionId());
     }
 
 

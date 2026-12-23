@@ -1,6 +1,10 @@
 package com.bifos.assistant.subscription.application;
 
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
+import com.bifos.assistant.subscription.domain.type.CredentialState;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.OptionalInt;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -10,11 +14,23 @@ import org.springframework.stereotype.Component;
 class StoredPersonalCredentials implements PersonalCredentials {
 
     private final ProviderCredentialStore store;
+    private final Clock clock;
 
 
     @Override
     public boolean usable(Long userId, String declarationId) {
         return store.read(userId).find(declarationId).map(credential -> credential.state().usable()).orElse(false);
+    }
+
+
+    @Override
+    public boolean rejectedOrExpired(Long userId, String declarationId, OptionalInt lifetimeDays) {
+        Instant now = clock.instant();
+        return store.read(userId)
+            .find(declarationId)
+            .map(credential -> credential.state() == CredentialState.REJECTED
+                || lifetimeDays.isPresent() && !now.isBefore(credential.expiresAt(lifetimeDays.getAsInt())))
+            .orElse(false);
     }
 
 
