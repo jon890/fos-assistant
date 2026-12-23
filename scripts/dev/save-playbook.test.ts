@@ -147,6 +147,8 @@ test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주
     ["전화번호", "010-0000-0000"],
     ["토큰 또는 비밀값", env.FOS_PLAYBOOK_TOKEN],
     ["토큰 또는 비밀값", `ghp_${"x".repeat(36)}`],
+    ["토큰 또는 비밀값", `AKIA${"X".repeat(16)}`],
+    ["토큰 또는 비밀값", `sk-proj-${"x".repeat(24)}`],
     ["비공개 운영 정보", "fixture-only-operator"],
   ]) {
     const api = adminHistory({
@@ -162,6 +164,24 @@ test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주
     );
     assert.ok(!existsSync(join(root, "example-org")));
   }
+});
+
+test("키 접두사와 비슷한 일반 주소와 macOS 폴더 정보 파일 때문에 내보내기가 멈추지 않는다", async (t) => {
+  const root = join(fixture(t).dir, "playbook-history");
+  mkdirSync(join(root, "example-org/references"), { recursive: true });
+  for (const dir of [".", "example-org", "example-org/references"])
+    writeFileSync(join(root, dir, ".DS_Store"), "");
+  const text =
+    "https://example.com/asia-pacific-store\nhttps://example.com/sk-telecom-membership-page\n";
+  const api = adminHistory({ "example-org": { "PLAYBOOK.md": text } });
+  assert.equal(
+    await savePlaybook(["--export"], env, api, root),
+    "추가 example-org/PLAYBOOK.md",
+  );
+  assert.equal(
+    readFileSync(join(root, "example-org/PLAYBOOK.md"), "utf8"),
+    text,
+  );
 });
 
 test("공개 정보 검사 목록을 읽을 수 없으면 사본을 쓰지 않고 멈춘다", async (t) => {
@@ -212,7 +232,7 @@ test("사본 경로를 벗어나는 API 응답과 로컬 심볼릭 링크를 거
       }),
       root,
     ),
-    /일반 파일과 폴더/,
+    /일반 파일과 폴더만 둘 수 있다: example-org\/PLAYBOOK\.md/,
   );
   assert.equal(readFileSync(file, "utf8"), content);
 });

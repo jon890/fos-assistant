@@ -23,8 +23,11 @@ const account =
 const email = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/;
 const phone =
   /(?<!\d)(?:\+82[- .]?(?:\(0\))?[- .]?|0)(?:1[016789]|2|[3-6]\d|70)[- .]?\d{3,4}[- .]?\d{4}(?!\d)|(?<!\d)\+\d{1,3}[- .](?:\(?\d{1,4}\)?[- .]){1,3}\d{3,4}(?!\d)/;
-const secret =
-  /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\bBearer\s+[\w.+/=-]+|\b(?:github_pat_|gh[pousr]_|sk[-_](?:live_|test_|proj-)?|xox[baprs]-|AIza|AKIA|ASIA)[\w-]{12,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+|\b(?:[\w-]*(?:token|secret|password|passwd|api[_-]?key))\s*[:=]\s*["'`]?[^\s"'`<>]+/i;
+// 접두사로 알아보는 키는 대소문자를 구분하고 실제 길이로 좁힌다. 넓히면 asia-pacific-store 같은 주소가 걸려 내보내기 전체가 멈춘다.
+const secretKey =
+  /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:github_pat_|gh[pousr]_)\w{20,}|\bsk[-_](?:(?:live|test|proj|ant|svcacct)[-_][\w-]{12,}|[A-Za-z0-9]{20,})|\bxox[baprs]-[\w-]{12,}|\bAIza[\w-]{30,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\beyJ[\w-]+\.[\w-]+\.[\w-]+/;
+const secretAssignment =
+  /\bBearer\s+[\w.+/=-]+|\b(?:[\w-]*(?:token|secret|password|passwd|api[_-]?key))\s*[:=]\s*["'`]?[^\s"'`<>]+/i;
 
 function denylistOptions(env: NodeJS.ProcessEnv): string[] {
   // 목록이 없으면 값 검사가 빠진 채 공개 사본을 쓰게 되므로 멈춘다.
@@ -52,7 +55,11 @@ function sensitiveKind(
   if (account.test(text)) return "계정";
   if (email.test(text)) return "메일";
   if (phone.test(text)) return "전화번호";
-  if ((token && text.includes(token)) || secret.test(text))
+  if (
+    (token && text.includes(token)) ||
+    secretKey.test(text) ||
+    secretAssignment.test(text)
+  )
     return "토큰 또는 비밀값";
   if (denylist.length) {
     const { status } = spawnSync("grep", ["-E", ...denylist], {
@@ -66,16 +73,23 @@ function sensitiveKind(
 
 function readCopies(root: string) {
   const copies = new Map<string, Buffer>();
-  const unexpected = new Error(
-    "이력 사본 폴더에 예상한 형식의 일반 파일과 폴더만 둘 수 있다.",
-  );
+  const unexpected = (path: string) =>
+    new Error(
+      `이력 사본 폴더에 예상한 형식의 일반 파일과 폴더만 둘 수 있다: ${path}`,
+    );
+  // macOS 가 폴더를 열 때 만드는 .DS_Store 는 Git 이 무시하므로 건너뛴다.
+  const entriesOf = (dir: string) =>
+    readdirSync(dir, { withFileTypes: true }).filter(
+      ({ name }) => name !== ".DS_Store",
+    );
   const rootStat = lstatSync(root, { throwIfNoEntry: false });
   if (!rootStat) return copies;
-  if (!rootStat.isDirectory()) throw unexpected;
-  for (const site of readdirSync(root, { withFileTypes: true })) {
-    if (!site.isDirectory() || !siteName.test(site.name)) throw unexpected;
+  if (!rootStat.isDirectory()) throw unexpected(basename(root));
+  for (const site of entriesOf(root)) {
+    if (!site.isDirectory() || !siteName.test(site.name))
+      throw unexpected(site.name);
     const siteDir = join(root, site.name);
-    for (const entry of readdirSync(siteDir, { withFileTypes: true })) {
+    for (const entry of entriesOf(siteDir)) {
       if (entry.isFile() && entry.name === "PLAYBOOK.md") {
         copies.set(
           `${site.name}/${entry.name}`,
@@ -83,14 +97,15 @@ function readCopies(root: string) {
         );
       } else if (entry.isDirectory() && entry.name === "references") {
         const references = join(siteDir, entry.name);
-        for (const ref of readdirSync(references, { withFileTypes: true })) {
-          if (!ref.isFile() || !referenceName.test(ref.name)) throw unexpected;
+        for (const ref of entriesOf(references)) {
+          if (!ref.isFile() || !referenceName.test(ref.name))
+            throw unexpected(`${site.name}/references/${ref.name}`);
           copies.set(
             `${site.name}/references/${ref.name}`,
             readFileSync(join(references, ref.name)),
           );
         }
-      } else throw unexpected;
+      } else throw unexpected(`${site.name}/${entry.name}`);
     }
   }
   return copies;
