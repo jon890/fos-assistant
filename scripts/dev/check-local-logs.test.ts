@@ -15,6 +15,9 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
 
+// 단독으로는 2초 안팎에 끝난다. 맥이 바쁠 때 30초를 넘긴 적이 있어 넉넉히 둔다.
+const RUN_TIMEOUT_MS = 180_000;
+
 function runCheck(fail: boolean, failPublicSafe = false) {
   const directory = realpathSync(
     mkdtempSync(join(tmpdir(), "check-local-logs-")),
@@ -67,6 +70,8 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   for (const command of ["node", "git", "npm", "pnpm", "bun", "python3"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }
+  // 맥의 실제 대기열에 줄을 서지 않게 orch 가 없는 머신처럼 만든다.
+  writeFileSync(join(bin, "orch"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
   // 비교 기준을 구하지 못하면 경로 조건 단계와 구조 검사도 부른다.
   mkdirSync(join(directory, "backend"), { recursive: true });
   // 비교 기준이 없으면 인자 카탈로그 단계도 돈다. 플러그인 하나와 테스트 폴더를 둔다.
@@ -76,19 +81,38 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", {
     mode: 0o755,
   });
-  const run = (args = ["--fast"], env: Record<string, string> = {}) =>
-    spawnSync(process.execPath, [join(dev, "check-local.ts"), ...args], {
-      cwd: directory,
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
-        TMPDIR: "temporary logs",
-        JAVA_HOME: join(directory, "jdk"),
-        ...env,
+  const run = (
+    args = ["--fast"],
+    env: Record<string, string> = {},
+    timeout = RUN_TIMEOUT_MS,
+  ) => {
+    const result = spawnSync(
+      process.execPath,
+      [join(dev, "check-local.ts"), ...args],
+      {
+        cwd: directory,
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          TMPDIR: "temporary logs",
+          // 이 테스트가 대기열 안에서 돌아도 바깥에서 부른 것과 같게 한다.
+          HEAVY_SLOT_HELD: "",
+          JAVA_HOME: join(directory, "jdk"),
+          ...env,
+        },
+        encoding: "utf8",
+        timeout,
       },
-      encoding: "utf8",
-      timeout: 30_000,
-    });
+    );
+    // 제한에 걸린 실행은 종료 코드가 없어 아래 단언이 틀린 것처럼 보인다. 까닭을 먼저 알린다.
+    if (
+      (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT"
+    )
+      throw new Error(
+        `시간 제한: check-local.ts ${args.join(" ")} 가 ${timeout / 1000}초 안에 끝나지 않아 멈췄다. 단언이 틀린 것이 아니다. 맥의 부하를 확인한다.\n${result.stdout}${result.stderr}`,
+      );
+    return result;
+  };
   return { directory, output, run, bin, logs };
 }
 
@@ -338,6 +362,182 @@ test("추적하지 않는 Markdown 만 경고하고 빠른 검사는 계속한�
     assert.equal(withoutNewDocs.status, 0, withoutNewDocs.stderr);
     assert.ok(
       !withoutNewDocs.stdout.includes("알림: 추적하지 않는 Markdown 파일"),
+    );
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+/** 돈 단계 이름. 결과 줄은 `이름 통과 (N초)` 꼴이다. */
+const stepNames = (stdout: string) =>
+  [...stdout.matchAll(/^([a-z0-9-]+)\s*(?:통과|실패) \(\d+초\)$/gm)].map(
+    (match) => match[1],
+  );
+
+/** 부른 인자를 적고 감싼 명령을 자리를 쥔 채 돌리는 orch 대역을 둔다. before 는 명령을 돌리기 전에 할 셸 명령이다. */
+function putOrch(fixture: ReturnType<typeof runCheck>, before = ":") {
+  const calls = join(fixture.directory, "orch-calls");
+  writeFileSync(
+    join(fixture.bin, "orch"),
+    [
+      "#!/bin/bash",
+      '[ "$3" = --help ] && exit 0',
+      `echo "$@" >> '${calls}'`,
+      before,
+      "shift 3",
+      'HEAVY_SLOT_HELD=1 exec "$@"',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return () =>
+    existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [];
+}
+
+test("가벼운 단계가 실패하면 대기열에 줄을 서지 않는다", () => {
+  for (const failed of ["public-safe", "pr-size"]) {
+    const fixture = runCheck(false, failed === "public-safe");
+    try {
+      const calls = putOrch(fixture);
+      if (failed === "pr-size") {
+        writeFileSync(
+          join(fixture.bin, "node"),
+          '#!/bin/bash\n[ "$1" != scripts/pr/pr-size.mjs ]\n',
+          { mode: 0o755 },
+        );
+      }
+      const result = fixture.run();
+      assert.equal(result.status, 1, result.stderr);
+      assert.equal(
+        result.stderr.trimEnd().split("\n").at(-1),
+        `실패: ${failed}`,
+      );
+      assert.deepEqual(calls(), []);
+      assert.ok(!stepNames(result.stdout).includes("unit"));
+    } finally {
+      rmSync(fixture.directory, { recursive: true, force: true });
+    }
+  }
+});
+
+test("대기열에 넘기든, 이미 자리를 쥐었든, orch 가 없든 같은 단계를 한 번씩 돈다", () => {
+  for (const args of [["--fast"], ["--skip-browser"], []]) {
+    const fixture = runCheck(false);
+    try {
+      for (const name of ["check-mysql-migration", "check-connectors"])
+        writeFileSync(
+          join(fixture.directory, `scripts/checks/${name}.ts`),
+          "process.exit(0);\n",
+        );
+      const plain = fixture.run(args);
+      assert.equal(plain.status, 0, plain.stderr);
+      const steps = stepNames(plain.stdout);
+      assert.ok(steps.includes("public-safe") && steps.includes("unit"));
+      assert.equal(new Set(steps).size, steps.length);
+
+      const calls = putOrch(fixture);
+      const held = fixture.run(args, { HEAVY_SLOT_HELD: "1" });
+      assert.equal(held.status, 0, held.stderr);
+      assert.deepEqual(stepNames(held.stdout), steps);
+      assert.deepEqual(
+        calls(),
+        [],
+        "자리를 쥔 채 부르면 다시 줄을 서지 않는다",
+      );
+
+      const queued = fixture.run(args);
+      assert.equal(queued.status, 0, queued.stderr);
+      assert.deepEqual(stepNames(queued.stdout), steps);
+      assert.equal(calls().length, 1);
+      // 대기열이 명령줄로 전체 검사와 빠른 검사를 나누므로 인자를 바꾸지 않고 넘긴다.
+      assert.ok(
+        calls()[0].endsWith(["check-local.ts", ...args].join(" ")),
+        calls()[0],
+      );
+      const [light, heavy] = queued.stdout.split(
+        "나머지 단계는 대기열에서 돈다.",
+      );
+      assert.ok(stepNames(light).includes("public-safe"));
+      assert.ok(stepNames(heavy).includes("unit"));
+      assert.ok(!stepNames(heavy).includes("public-safe"));
+      assert.deepEqual(readdirSync(fixture.logs), []);
+    } finally {
+      rmSync(fixture.directory, { recursive: true, force: true });
+    }
+  }
+});
+
+test("대기열에서 단계가 실패하면 그 이름을, 대기열 자체가 실패하면 종료 코드를 마지막 줄에 보인다", () => {
+  const fixture = runCheck(true);
+  try {
+    putOrch(fixture);
+    const step = fixture.run();
+    assert.equal(step.status, 1, step.stderr);
+    const lines = step.stderr.trimEnd().split("\n");
+    assert.equal(lines.at(-1), "실패: quality");
+    const log = lines.at(-2)?.match(/^원본 로그: (.+)$/)?.[1];
+    assert.ok(log, step.stderr);
+    assert.equal(readFileSync(log, "utf8"), fixture.output);
+
+    putOrch(fixture, "exit 124");
+    const queue = fixture.run();
+    assert.equal(queue.status, 1, queue.stderr);
+    assert.equal(
+      queue.stderr.trimEnd().split("\n").at(-1),
+      "실패: 대기열(종료 코드 124)",
+    );
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("대기하는 사이 파일이 바뀌면 끝에 공개 정보 검사를 다시 돌려 새 위반을 잡는다", () => {
+  const fixture = runCheck(false);
+  try {
+    // 실제 Git 으로 변경을 본다. 공통 조상은 없으므로 모든 단계가 돈다.
+    rmSync(join(fixture.bin, "git"));
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", fixture.directory, ...args]);
+    writeFileSync(
+      join(fixture.directory, ".gitignore"),
+      "temporary logs/\norch-calls\n",
+    );
+    git("init", "--quiet");
+    git("config", "user.email", "test@example.test");
+    git("config", "user.name", "검사");
+    git("add", ".");
+    git("commit", "--quiet", "-m", "baseline");
+    const target = join(
+      fixture.directory,
+      "scripts/checks/check-public-safe.ts",
+    );
+    putOrch(fixture, `echo 'process.exit(1);' > '${target}'`);
+    const result = fixture.run();
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /알림: 검사하는 사이 파일이 바뀌어/);
+    assert.deepEqual(
+      [...result.stdout.matchAll(/^public-safe\s+(통과|실패)/gm)].map(
+        (match) => match[1],
+      ),
+      ["통과", "실패"],
+    );
+    assert.equal(
+      result.stderr.trimEnd().split("\n").at(-1),
+      "실패: public-safe",
+    );
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("시간 제한에 걸리면 단언 실패가 아니라 제한에 걸렸다고 알린다", () => {
+  const fixture = runCheck(false);
+  try {
+    writeFileSync(join(fixture.bin, "node"), "#!/bin/bash\nexec sleep 5\n", {
+      mode: 0o755,
+    });
+    assert.throws(
+      () => fixture.run(["--fast"], {}, 1_000),
+      /^Error: 시간 제한: .*단언이 틀린 것이 아니다/,
     );
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });

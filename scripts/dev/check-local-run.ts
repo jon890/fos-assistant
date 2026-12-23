@@ -1,20 +1,47 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 import {
   actions,
   type Action,
   capture,
   chain,
+  heavyPrefix,
   HERMES_REQUIREMENTS,
   HERMES_YAML_REQUIREMENT,
   run,
+  treeState,
 } from "./check-local-actions.ts";
-import { type FastTest, fastPlan } from "./check-local-select.ts";
+import {
+  type FastPlan,
+  type FastTest,
+  fastPlan,
+} from "./check-local-select.ts";
 import { gradleInvocation, JavaNotFoundError } from "../lib/gradle-java.ts";
 
 /** 단계 실패. message 는 실패한 단계 이름이다. main 이 마지막 줄 `실패: <단계>` 로 보인다. */
 export class StepFailed extends Error {}
+
+/**
+ * 대기열로 넘긴 실행에 로그 폴더를 알리는 환경 변수다. 이 값이 있으면 무거운 단계만 돌고 다시 줄을 서지 않는다.
+ * 명령줄을 바꾸지 않아 대기열이 전체 검사와 빠른 검사를 나누는 기준이 그대로 맞는다.
+ */
+export const QUEUED_LOG_DIR = "CHECK_LOCAL_QUEUED_LOG_DIR";
+/** 대기열로 넘긴 실행이 실패한 단계 이름을 적는 파일이다. 줄을 세운 쪽이 읽어 마지막 줄에 보인다. */
+export const FAILED_STEP_FILE = "failed-step";
+
+/**
+ * 저장소 Node 테스트의 동시 실행 수. 기본값(CPU 수 - 1)이면 검사 스크립트를 자식 프로세스로 띄우는 테스트들이
+ * 맥의 다른 작업과 겹쳐 제한 시간에 걸린다. CI 는 ci.yml 이 따로 부르므로 이 값을 쓰지 않는다.
+ */
+const UNIT_CONCURRENCY = 4;
 
 /** grep -A3 '^알림:' 과 같게 알림 줄과 그 뒤 세 줄을 낸다. 떨어진 묶음 사이에는 -- 를 둔다. */
 export function noticeLines(log: string): string[] {
@@ -83,6 +110,7 @@ export function checks(
   all: boolean,
   skipBrowser: boolean,
   specs: string[],
+  queued: boolean,
 ): number {
   const seconds = () => Math.floor(Date.now() / 1000);
 
@@ -119,6 +147,25 @@ export function checks(
       console.error(`원본 로그: ${log}`);
     }
     if (allowFailure) return false;
+    throw new StepFailed(name);
+  }
+
+  // 무거운 단계만 도는 실행을 같은 인자로 대기열에 넘긴다. 단계 출력은 그대로 이어서 보인다.
+  function handOff(prefix: string[]): void {
+    const [command, ...rest] = [
+      ...prefix,
+      process.execPath,
+      ...process.argv.slice(1),
+    ];
+    console.log("가벼운 단계를 통과했다. 나머지 단계는 대기열에서 돈다.");
+    const code = run(command, rest, {
+      env: { ...process.env, [QUEUED_LOG_DIR]: logDir },
+    });
+    if (code === 0) return;
+    const failed = join(logDir, FAILED_STEP_FILE);
+    if (!existsSync(failed)) throw new StepFailed(`대기열(종료 코드 ${code})`);
+    const name = readFileSync(failed, "utf8");
+    rmSync(failed);
     throw new StepFailed(name);
   }
 
@@ -208,6 +255,7 @@ export function checks(
           "node",
           [
             "--test",
+            `--test-concurrency=${UNIT_CONCURRENCY}`,
             "test/**/*.test.ts",
             "scripts/**/*.test.ts",
             "infra/local/**/*.test.ts",
@@ -220,7 +268,16 @@ export function checks(
           ["ci", "--omit=dev", "--ignore-scripts"],
           join(ROOT, "browser-image"),
         )(out),
-      () => cmd("node", ["--test", "browser-image/**/*.test.ts"], ROOT)(out),
+      () =>
+        cmd(
+          "node",
+          [
+            "--test",
+            `--test-concurrency=${UNIT_CONCURRENCY}`,
+            "browser-image/**/*.test.ts",
+          ],
+          ROOT,
+        )(out),
     );
   // 저장소의 TypeScript 검사 스크립트는 이 프로세스의 Node 로 부른다.
   const script = (path: string, ...args: string[]): Action =>
@@ -229,38 +286,45 @@ export function checks(
   const quality = script("scripts/checks/quality.ts", "check");
   const archTest = gradle(["archTest"]);
 
-  console.log(`임시 로그(성공 시 삭제, 실패 시 보존): ${logDir}`);
-  if (fast) {
-    warnUntrackedDocs();
+  const contractFragments = "contract-fragments";
+  const migrationVersions = (...args: string[]): Action =>
+    cmd("node", ["scripts/checks/check-migration-versions.mjs", ...args], ROOT);
+
+  function planFast(): FastPlan {
     const files = all ? null : changedSinceBase(ROOT);
     if (!all && files === null)
       console.log("알림: 비교 기준을 구할 수 없어 빠른 검사를 모두 돌린다.");
-    const plan = fastPlan(files, all);
-    if (plan.skipped.length > 0) {
-      console.log("바뀐 경로로 건너뛰는 단계(모두 돌리려면 --fast --all):");
-      for (const reason of plan.skipped) console.log(`  ${reason}`);
-    }
+    return fastPlan(files, all);
+  }
+
+  /** 의존성 설치 없이 몇 초에 끝나는 단계다. 대기열에 서기 전에 돈다. PR 크기 단계가 오류로 끝났으면 false 를 돌려준다. */
+  function light(plan: FastPlan | null): boolean {
     step("public-safe", publicSafe);
-    const prSizePassed = step("pr-size", checkPrSize, true);
+    const prSizePassed = plan ? step("pr-size", checkPrSize, true) : true;
     step("doc-length", docLength);
-    // 품질 단계의 oxlint 와 oxfmt 가 web 의 의존성을 쓰므로 품질만 돌 때도 설치한다.
-    if (plan.web || plan.quality || plan.jsQuality) {
-      if (ensurePnpm() !== 0) throw new StepFailed("pnpm");
-      step("web-install", webInstall);
-    }
     step(
       "migration-versions",
-      cmd(
-        "node",
-        ["scripts/checks/check-migration-versions.mjs", "--check-comments"],
-        ROOT,
-      ),
+      plan ? migrationVersions("--check-comments") : migrationVersions(),
     );
-    step(
-      "plugin-versions",
-      script("scripts/checks/check-plugin-versions.ts", "origin/main"),
-    );
-    for (const name of plan.tests) step(name, fastTests[name]);
+    if (plan) {
+      step(
+        "plugin-versions",
+        script("scripts/checks/check-plugin-versions.ts", "origin/main"),
+      );
+      if (plan.tests.includes(contractFragments))
+        step(contractFragments, fastTests[contractFragments]);
+    }
+    // 품질 단계의 oxlint 와 oxfmt 가 web 의 의존성을 쓰므로 품질만 돌 때도 pnpm 이 있어야 한다.
+    if (!plan || plan.web || plan.quality || plan.jsQuality)
+      if (ensurePnpm() !== 0) throw new StepFailed("pnpm");
+    return prSizePassed;
+  }
+
+  function heavyFast(plan: FastPlan): void {
+    if (plan.web || plan.quality || plan.jsQuality)
+      step("web-install", webInstall);
+    for (const name of plan.tests)
+      if (name !== contractFragments) step(name, fastTests[name]);
     if (plan.web) {
       step("web-typecheck", checkWebTypes);
       step("web-test", webTest);
@@ -281,55 +345,95 @@ export function checks(
           : script("scripts/checks/quality.ts", "check", ...skip),
       );
     }
-    if (!prSizePassed) {
-      console.error(
-        "나머지 빠른 검사를 통과했다. PR 크기 단계가 오류로 실패했다.",
+  }
+
+  function heavyFull(): void {
+    step("web-install", webInstall);
+    if (!skipBrowser)
+      step(
+        "playwright",
+        cmd("pnpm", [
+          "--dir",
+          web,
+          "exec",
+          "playwright",
+          "install",
+          "chromium",
+        ]),
       );
-      throw new StepFailed("pr-size");
-    }
-    console.log("빠른 검사를 모두 통과했다. 나머지는 PR CI 가 확인한다.");
+    step(
+      "tossinvest-install",
+      cmd("bun", [
+        "install",
+        "--frozen-lockfile",
+        "--cwd",
+        join(ROOT, "connectors/tossinvest"),
+      ]),
+    );
+    step("backend", gradle(["test"]));
+    step("mysql-migration", script("scripts/checks/check-mysql-migration.ts"));
+    step("web-typecheck", checkWebTypes);
+    step("web-test", webTest);
+    step("web-build", buildWeb);
+    if (!skipBrowser)
+      step("browser", cmd("pnpm", ["--dir", web, "test:browser", ...specs]));
+    else
+      console.log(
+        "관련 화면 spec 이 없어 브라우저 검사를 생략한다. 전체 검사는 PR CI 가 확인한다.",
+      );
+    step("e2e", cmd("node", ["test/e2e/run.ts"], ROOT));
+    step("unit", unit);
+    step("connectors", script("scripts/checks/check-connectors.ts"));
+    step("hermes", checkHermes(HERMES_REQUIREMENTS));
+    step("quality", quality);
+  }
+
+  if (queued) {
+    // 줄을 서는 사이 바뀐 파일도 보도록 계획을 다시 세운다. 가벼운 단계는 줄을 세운 쪽이 맡는다.
+    if (fast) heavyFast(planFast());
+    else heavyFull();
     return 0;
   }
-  if (specs.length > 0)
+
+  console.log(`임시 로그(성공 시 삭제, 실패 시 보존): ${logDir}`);
+  const before = treeState(ROOT);
+  let plan: FastPlan | null = null;
+  if (fast) {
+    warnUntrackedDocs();
+    plan = planFast();
+    if (plan.skipped.length > 0) {
+      console.log("바뀐 경로로 건너뛰는 단계(모두 돌리려면 --fast --all):");
+      for (const reason of plan.skipped) console.log(`  ${reason}`);
+    }
+  } else if (specs.length > 0)
     console.log(`브라우저 검사는 인자로 준 spec 만 돌린다: ${specs.join(" ")}`);
-  step("doc-length", docLength);
-  if (ensurePnpm() !== 0) throw new StepFailed("pnpm");
-  step("web-install", webInstall);
-  if (!skipBrowser)
-    step(
-      "playwright",
-      cmd("pnpm", ["--dir", web, "exec", "playwright", "install", "chromium"]),
-    );
-  step(
-    "tossinvest-install",
-    cmd("bun", [
-      "install",
-      "--frozen-lockfile",
-      "--cwd",
-      join(ROOT, "connectors/tossinvest"),
-    ]),
-  );
-  step("backend", gradle(["test"]));
-  step(
-    "migration-versions",
-    cmd("node", ["scripts/checks/check-migration-versions.mjs"], ROOT),
-  );
-  step("mysql-migration", script("scripts/checks/check-mysql-migration.ts"));
-  step("web-typecheck", checkWebTypes);
-  step("web-test", webTest);
-  step("web-build", buildWeb);
-  if (!skipBrowser)
-    step("browser", cmd("pnpm", ["--dir", web, "test:browser", ...specs]));
-  else
+
+  let prSizePassed = light(plan);
+  // 이미 자리를 쥔 채 불렸으면(orch slot heavy 로 감싼 호출) 다시 줄을 서지 않는다.
+  const prefix = process.env.HEAVY_SLOT_HELD ? [] : heavyPrefix();
+  if (prefix.length > 0) {
+    if (!prSizePassed) throw new StepFailed("pr-size");
+    handOff(prefix);
+  } else if (plan) heavyFast(plan);
+  else heavyFull();
+
+  const after = treeState(ROOT);
+  if (before === null || after !== before) {
     console.log(
-      "관련 화면 spec 이 없어 브라우저 검사를 생략한다. 전체 검사는 PR CI 가 확인한다.",
+      "알림: 검사하는 사이 파일이 바뀌어 가벼운 단계를 다시 돈다. 무거운 단계의 결과도 낡았을 수 있다.",
     );
-  step("e2e", cmd("node", ["test/e2e/run.ts"], ROOT));
-  step("unit", unit);
-  step("connectors", script("scripts/checks/check-connectors.ts"));
-  step("hermes", checkHermes(HERMES_REQUIREMENTS));
-  step("public-safe", publicSafe);
-  step("quality", quality);
-  console.log("모두 통과했다");
+    prSizePassed = light(fast ? planFast() : null) && prSizePassed;
+  }
+  if (!prSizePassed) {
+    console.error(
+      "나머지 빠른 검사를 통과했다. PR 크기 단계가 오류로 실패했다.",
+    );
+    throw new StepFailed("pr-size");
+  }
+  console.log(
+    fast
+      ? "빠른 검사를 모두 통과했다. 나머지는 PR CI 가 확인한다."
+      : "모두 통과했다",
+  );
   return 0;
 }
