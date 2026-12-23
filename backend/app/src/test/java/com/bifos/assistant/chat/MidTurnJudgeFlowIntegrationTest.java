@@ -67,6 +67,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -363,11 +364,13 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    @DisplayName("제출 전에 중지 단추로 멈춘 뒤 남은 그만하고 다른 요청을 보내면 제출하지 않은 앞 질문의 맥락을 함께 넣는다")
-    void sendingKeptFollowUpCarriesStoppedQuestion(boolean judgedBeforeClose) throws InterruptedException {
+    @CsvSource(delimiter = '|', value = {
+        "false|" + STOP_THEN, "true|" + STOP_THEN,
+        "false|" + StubHermesRunsClient.STEER_VERDICT, "true|" + StubHermesRunsClient.STEER_VERDICT})
+    @DisplayName("제출 전에 중지 단추로 멈춘 뒤 남은 이어지는 글을 보내면 판단이 중지든 보탠 말이든 제출하지 않은 앞 질문의 맥락을 함께 넣는다")
+    void sendingKeptFollowUpCarriesStoppedQuestion(boolean judgedBeforeClose, String verdict) throws InterruptedException {
         CountDownLatch closing = new CountDownLatch(judgedBeforeClose ? 1 : 0);
-        Long root = startTurnJudging("그만하고 대신 부산으로", STOP_THEN, event -> {
+        Long root = startTurnJudging("그만하고 대신 부산으로", verdict, event -> {
             // 실행 번호를 알린 자리에서 붙잡아, 중지 단추와 판단이 차례가 닫히기 전에 끝나게 한다
             if ("started".equals(event.type())) {
                 await(closing);

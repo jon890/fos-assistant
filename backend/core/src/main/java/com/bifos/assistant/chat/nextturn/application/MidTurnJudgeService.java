@@ -242,11 +242,10 @@ public class MidTurnJudgeService {
         if (action == Action.STOP_WORK) {
             return applyWorkStop(conversation, owner, item, verdict);
         }
-        MidTurnVerdict stop = action == Action.STOP_ANSWER ? verdict : null;
         // 표시는 turn 끝의 정리와 겹치지 않게 적는다. 끝났거나 정리한 turn 이면 끝난 turn 의 길로 간다
         Marked marked = steers.whileOpen(conversation.id(), item.judgedExecutionId(),
             () -> markOpen(conversation, item, verdict),
-            () -> new Marked(applyEnded(conversation, owner, item, stop), true));
+            () -> new Marked(applyEnded(conversation, owner, item, verdict), true));
         if (marked.done()) {
             return marked.applied();
         }
@@ -276,10 +275,11 @@ public class MidTurnJudgeService {
         }
         // 중지 단추가 먼저 눌렸다. 멈춘 답에 끼우거나, 이어서 할 요청을 「먼저 보낼 글」 로 두어 새 실행을 열지 않는다. 순수한 중지는 지금 길로 간다
         boolean pureStop = action == Action.STOP_ANSWER && !verdict.followUp();
-        if (!pureStop && steers.stopRequested(item.judgedExecutionId())) {
+        boolean stopRequested = !pureStop && steers.stopRequested(item.judgedExecutionId());
+        if (stopRequested) {
             action = Action.LATER;
         }
-        boolean keepsQuestion = action == Action.LATER && item.beforeRun() && verdict.action() == Action.STOP_ANSWER;
+        boolean keepsQuestion = stopRequested && followsQuestion(item, verdict);
         switch (action) {
             case LATER -> {
                 if (!mark(conversation.id(), item, queue -> keepsQuestion
@@ -340,6 +340,12 @@ public class MidTurnJudgeService {
     }
 
 
+    /** 제출하지 않은 질문에 이어지는 글이다. 같은 글도 「보탠 말」 이나 「그만하고 다른 요청」 으로 판단이 달라져, 별개의 새 요청으로 본 글만 뺀다. */
+    private static boolean followsQuestion(PendingMessage item, MidTurnVerdict verdict) {
+        return item.beforeRun() && verdict.action() != Action.LATER;
+    }
+
+
     /** 멈추기를 기다리는 글이다. 중지 단추가 먼저 눌려 자동으로 보내지 않게 둔 후속 요청도 그렇다. 그 사이 끼우기 시작한 글은 아니다. */
     private static boolean waitsForStop(PendingMessage found, Long root) {
         PendingJudgment judgment = found.judgment();
@@ -381,18 +387,18 @@ public class MidTurnJudgeService {
      * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 이어서 할 요청이 있어도 보통 글로 두어 사용자가 고르게 하고, 아니면 다음 차례로 넘긴다. 제출하지
      * 않은 질문의 후속 요청이면 보낼 때 앞 질문을 붙이도록 그 실행 번호를 남긴다. 순수한 중지는 보내지 않고 「멈췄어요」 나 「이미 답이 끝났어요」 행만 남긴다(스펙 DECISION26).
      *
-     * @param stop 지금 답을 멈추라는 판단이면 그 판단. 아니면 null
+     * @param verdict 이 글의 판단. 맡긴 일을 멈추라는 글이면 null
      */
-    private String applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict stop) {
+    private String applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
         // 줄이 멈췄는지는 대화 줄 잠금 안에서 판단 표시와 함께 다시 읽는다(rule-68)
-        if (stop != null && !stop.followUp()) {
+        if (verdict != null && verdict.action() == Action.STOP_ANSWER && !verdict.followUp()) {
             return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
                 queue -> !sameJudgment(queue, item) ? null : queue.held() ? SteerState.STOPPED : SteerState.ALREADY_DONE)
                 .map(state -> state == SteerState.STOPPED ? "STOP_ANSWER" : "ALREADY_DONE")
                 .orElse(null);
         }
         boolean marked = mark(conversation.id(), item, current -> {
-            if (current.held() && stop != null && item.beforeRun()) {
+            if (current.held() && verdict != null && followsQuestion(item, verdict)) {
                 return current.keepingStoppedQuestion(item.id(), item.judgedExecutionId(), item.directQuestion());
             }
             PendingJudgment next = current.held() ? null : PendingJudgment.CARRY;
