@@ -137,7 +137,7 @@ class SharedInstructionAdminTest {
         String headed = "첫 문단\n\n# 안쪽 제목\n둘째 문단";
         SharedInstructionSection saved = editor.save(admin, KEY, headed + "\n\n", 1);
         assertThat(saved.body()).isEqualTo(headed);
-        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE)).endsWith("# 이 서비스의 기능\n\n" + headed);
+        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE, false)).endsWith("# 이 서비스의 기능\n\n" + headed);
 
         assertCode(() -> editor.save(admin, KEY, "   ", 2), ErrorCode.SHARED_INSTRUCTION_BLANK);
         assertThat(section().body()).isEqualTo(headed);
@@ -179,7 +179,7 @@ class SharedInstructionAdminTest {
         assertThat(restored.body()).isEqualTo("버전 3");
         assertThat(restored.versions().getFirst()).extracting(SharedInstructionVersion::revision, SharedInstructionVersion::restoredFrom)
             .containsExactly(6L, 3L);
-        assertThat(shared.compose(groupId, InstructionScope.CONVERSATION)).contains("# 이 서비스의 기능\n\n버전 3\n\n# 최신 정보와 출처");
+        assertThat(shared.compose(groupId, InstructionScope.CONVERSATION, true)).contains("# 이 서비스의 기능\n\n버전 3\n\n# 최신 정보와 출처");
 
         SharedInstructionSection reverted = editor.restore(secondAdmin, KEY, null, 6);
 
@@ -189,7 +189,7 @@ class SharedInstructionAdminTest {
         SharedInstructionSection listed = editor.list(admin).get(KEY.ordinal());
         assertThat(listed.lastSavedByName()).isEqualTo("관리자 나");
         assertThat(listed.lastSavedAt()).isEqualTo(reverted.versions().getFirst().savedAt());
-        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE)).endsWith("# 이 서비스의 기능\n\n" + reverted.defaultBody());
+        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE, false)).endsWith("# 이 서비스의 기능\n\n" + reverted.defaultBody());
     }
 
 
@@ -252,7 +252,7 @@ class SharedInstructionAdminTest {
         assertThat(changed.baseDefault()).isEqualTo("옛 기본값");
         assertThat(changed.defaultBody()).isNotEqualTo("옛 기본값");
         assertThat(editor.list(admin).get(KEY.ordinal()).baseDefault()).isEqualTo("옛 기본값");
-        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE)).endsWith("# 이 서비스의 기능\n\n고친 글");
+        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE, false)).endsWith("# 이 서비스의 기능\n\n고친 글");
 
         SharedInstructionSection kept = editor.changeDefault(secondAdmin, KEY, DefaultChangeAction.KEEP, 1);
         assertThat(kept.state()).isEqualTo(SharedInstructionState.MODIFIED);
@@ -298,7 +298,7 @@ class SharedInstructionAdminTest {
     void previewsEachScope() {
         for (InstructionScope scope : InstructionScope.values()) {
             String text = editor.preview(admin, scope);
-            assertThat(text).isEqualTo(shared.compose(groupId, scope));
+            assertThat(text).isEqualTo(shared.compose(groupId, scope, scope == InstructionScope.CONVERSATION));
             long sectionCount = editor.list(admin).stream().filter(section -> section.scopes().contains(scope)).count();
             assertThat(HEADING.matcher(text).results().count()).as(scope.name()).isEqualTo(sectionCount);
         }
@@ -337,7 +337,7 @@ class SharedInstructionAdminTest {
         assertCode(() -> editor.save(admin, KEY, "새 글", 0), ErrorCode.SHARED_INSTRUCTION_UNREADABLE);
         assertThat(settings.read(groupId, KEY.settingKey())).contains("{broken");
         assertThat(editor.section(admin, InstructionSectionKey.MEMORY).state()).isEqualTo(SharedInstructionState.DEFAULT);
-        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE)).endsWith(section(otherAdmin).defaultBody());
+        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE, false)).endsWith(section(otherAdmin).defaultBody());
     }
 
 

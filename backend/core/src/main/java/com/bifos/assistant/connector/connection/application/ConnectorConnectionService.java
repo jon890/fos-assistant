@@ -22,7 +22,6 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
 import com.bifos.assistant.hermes.application.dto.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
@@ -65,7 +64,7 @@ public class ConnectorConnectionService {
     private final ConnectorBindingRepository bindings;
     private final AppUserRepository users;
     private final ConnectorBindingService bindingService;
-    private final HermesConnectorClient connector;
+    private final ConnectorManifests connectorManifests;
     private final TransactionTemplate transactions;
     private final ConnectorCallLimiter limiter;
     private final ConnectionApprovals approvals;
@@ -104,7 +103,7 @@ public class ConnectorConnectionService {
         ConnectorBindingRepository bindings,
         AppUserRepository users,
         ConnectorBindingService bindingService,
-        HermesConnectorClient connector,
+        ConnectorManifests connectorManifests,
         PlatformTransactionManager transactionManager,
         ConnectorCallLimiter limiter,
         ConnectionApprovals approvals,
@@ -116,7 +115,7 @@ public class ConnectorConnectionService {
         this.bindings = bindings;
         this.users = users;
         this.bindingService = bindingService;
-        this.connector = connector;
+        this.connectorManifests = connectorManifests;
         this.transactions = new TransactionTemplate(transactionManager);
         this.limiter = limiter;
         this.approvals = approvals;
@@ -135,7 +134,7 @@ public class ConnectorConnectionService {
      */
     @Transactional(readOnly = true)
     public List<ConnectorSummary> catalog(CurrentUser user) {
-        List<ConnectorManifest> manifests = ConnectorManifests.read(connector);
+        List<ConnectorManifest> manifests = connectorManifests.read();
         Map<String, ConnectorConnection> mine = connections.findByUserId(user.id()).stream()
             .collect(Collectors.toMap(ConnectorConnection::connectorId, connection -> connection));
         List<ConnectorSummary> result = new ArrayList<>();
@@ -296,7 +295,7 @@ public class ConnectorConnectionService {
      * 옛 읽기 스냅샷이 가린다. 이 메서드에 {@code @Transactional} 을 붙이지 않는다.
      */
     public ConnectionSnapshot disconnect(CurrentUser user, String connectorId) {
-        Optional<ConnectorManifest> manifest = ConnectorManifests.find(connector, connectorId);
+        Optional<ConnectorManifest> manifest = connectorManifests.find(connectorId);
         long id = requireConnection(user.id(), connectorId, manifest.isPresent()).id();
         return Optional.ofNullable(oauth.underRefreshLock(id, () -> transactions.execute(s -> disconnectLocked(user, connectorId, manifest))))
             .orElseThrow(ConnectorOperationFailure::new);
@@ -345,7 +344,7 @@ public class ConnectorConnectionService {
      */
     public ConnectionSnapshot check(CurrentUser user, String connectorId) {
         return limiter.call(user.id(), () -> {
-            Optional<ConnectorManifest> manifest = ConnectorManifests.find(connector, connectorId);
+            Optional<ConnectorManifest> manifest = connectorManifests.find(connectorId);
             Prepared prepared = transactions.execute(status -> prepare(user, connectorId, manifest.isPresent()));
             if (prepared == null) {
                 throw new ConnectorOperationFailure();
@@ -471,7 +470,7 @@ public class ConnectorConnectionService {
 
 
     private ConnectorManifest requireManifest(String connectorId) {
-        return ConnectorManifests.find(connector, connectorId).orElseThrow(ConnectorErrors::notFound);
+        return connectorManifests.find(connectorId).orElseThrow(ConnectorErrors::notFound);
     }
 
 

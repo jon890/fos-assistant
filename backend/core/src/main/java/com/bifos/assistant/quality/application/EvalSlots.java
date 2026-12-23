@@ -7,7 +7,6 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.HashMap;
 import java.util.List;
@@ -26,7 +25,7 @@ import org.springframework.stereotype.Component;
 public class EvalSlots {
     private final EvaluationUserService evaluationUsers;
     private final ConnectorConnectionService connections;
-    private final HermesConnectorClient connector;
+    private final ConnectorManifests connectorManifests;
     private final MidTurnSwitch midTurn;
 
 
@@ -74,7 +73,7 @@ public class EvalSlots {
         }
         Map<String, ConnectorManifest> manifests;
         try {
-            manifests = ConnectorManifests.read(connector).stream()
+            manifests = connectorManifests.read().stream()
                 .collect(Collectors.toMap(ConnectorManifest::id, Function.identity(), (first, second) -> first));
         } catch (RuntimeException ex) {
             log.warn("평가 문항의 정기 작업 자리 값을 읽지 못했다", ex);

@@ -1,7 +1,9 @@
 package com.bifos.assistant.context.application.dto;
 
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemorySensitivity;
+import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import java.time.Instant;
 import java.util.List;
 
@@ -77,6 +79,28 @@ public record ContextItem(
         return new ContextItem(
             source, ref, scope, ownerUserId, sensitivity, trust, asOf, freshness, bodyMode, conflictsWith, title, body,
             value);
+    }
+
+
+    /**
+     * 실행 기록에 남길 참조다. 선택 근거가 있으면 함께 옮긴다.
+     *
+     * <p>{@code usage} 는 {@code context} 를 쓰지 못해(ADR-20261202 / package-layer-direction) 이름을 문자열로 옮겨 넘긴다. 제목과 본문은 옮기지 않는다(ADR-071).
+     */
+    public ContextSourceRef sourceRef() {
+        if (selection == null) {
+            return new ContextSourceRef(source.name(), ref, bodyMode.name(), freshness.name());
+        }
+        return new ContextSourceRef(
+            source.name(),
+            ref,
+            bodyMode.name(),
+            freshness.name(),
+            selection.selector(),
+            selection.rank(),
+            selection.keywordScore(),
+            selection.semanticScore(),
+            selection.score());
     }
 
 

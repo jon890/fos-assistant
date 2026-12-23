@@ -46,7 +46,7 @@ class HandoffOpeningsTest {
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final HandoffOpenings openings = new HandoffOpenings(actions, notifications, conversations, holds, events);
+    private final HandoffOpenings openings = new HandoffOpenings(actions, new ConnectorActionSignals(events, notifications, conversations), notifications, conversations, holds);
 
 
     @BeforeEach
