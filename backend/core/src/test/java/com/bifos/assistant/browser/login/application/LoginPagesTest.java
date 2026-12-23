@@ -91,6 +91,31 @@ class LoginPagesTest {
 
 
     @Test
+    @DisplayName("주소의 쿼리나 경로에 | 와 {} 가 있어도 같은 문서로 보고 일반 글을 읽고, 경로나 포트가 다르면 가린다")
+    void comparesDocumentAddressesAsWritten() {
+        PageRead read = PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+        judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
+        String raw = """
+            {"top":true,"url":"%s","timeOrigin":100.5,"title":"편집","texts":[],
+             "elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"소개"}]}
+            """;
+        var json = JsonMapper.builder().build();
+        var edit = json.readTree(raw.formatted("https://example.com/edit"));
+        for (String url : List.of("https://example.com/edit?tab=a|b", "https://example.com/edit?q={x}#y|z", "https://example.com/edit#a|b")) {
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", edit, PageDialogs.NONE))).as(url)
+                .containsExactly("e1");
+        }
+        var piped = json.readTree(raw.formatted("https://example.com/a|b"));
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+            new ScreenRead("T1", read, null, "https://example.com/a|b?x=1", "100.5", piped, PageDialogs.NONE))).containsExactly("e1");
+        for (String url : List.of("https://example.com/c|d", "https://example.com:8443/a|b", "https://example.com/")) {
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", piped, PageDialogs.NONE))).as(url)
+                .isEmpty();
+        }
+    }
+
+
+    @Test
     @DisplayName("큰 화면에서 링크와 화면 글을 줄여도 모든 칸의 판단 정보는 보존한다")
     void fitsLargeScreenWithoutLosingFieldMetadata() {
         var links = new ArrayList<LoginScreenDigest.Element>();

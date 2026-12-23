@@ -153,8 +153,9 @@ public class LoginPages {
         }
         try {
             LoginScreenDigest digest = LoginReads.screenValue(screen.loginContext(), true);
+            // 요약의 주소는 쿼리와 # 뒤를 뺀 주소다. Chrome 은 | 와 {} 를 그대로 두어 URI 로 읽을 수 없으므로 글자로 비교한다
             if (digest.timeOrigin() <= 0 || digest.timeOrigin() != Double.parseDouble(screen.documentOpened())
-                || !LoginScreenDigest.pathOnly(digest.url()).equals(LoginScreenDigest.pathOnly(screen.documentUrl())) || digest.elements().isEmpty()) {
+                || !digest.url().equals(screen.documentUrl().split("[?#]", 2)[0]) || digest.elements().isEmpty()) {
                 return Set.of();
             }
             var fields = screen.loginContext().path("fields");
