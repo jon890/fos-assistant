@@ -99,11 +99,18 @@ export function objectParticle(word: string): "를" | "을" {
  */
 export const PAYMENT_REOPENED_NOTE = "결제 화면이 만료돼 새로 띄웠어요";
 
-/** 결제 넘기기의 `note` 가 새로 띄웠다는 글이면 참이다. 다른 넘기기의 `note` 는 한 줄에 쓰지 않는다. */
-export function paymentReopened(handoff: Pick<Handoff, "need" | "note">) {
+/**
+ * 만료된 결제 화면 대신 새로 띄운 넘기기면 참이다. 다시 연 주문서는 `note` 의 글로, 확인 안내가 `note` 를 쓰는 인증 화면은 `reopened` 로 안다.
+ * 다른 넘기기의 `note` 는 한 줄에 쓰지 않는다.
+ */
+export function paymentReopened(
+  handoff: Pick<Handoff, "need" | "note" | "reopened">,
+) {
   if (handoff.need !== "PAYMENT" && handoff.need !== "PAYMENT_AUTH")
     return false;
-  return handoff.note?.trim() === PAYMENT_REOPENED_NOTE;
+  return (
+    handoff.reopened === true || handoff.note?.trim() === PAYMENT_REOPENED_NOTE
+  );
 }
 
 /**

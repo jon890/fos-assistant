@@ -116,6 +116,7 @@ export type FakeHermesControl = {
   releaseHeldSoul(): Promise<void>;
   /** 그 provider 의 계정이 전부 막힌 것처럼 답하게 한다. */
   blockProvider(provider: string): Promise<void>;
+  exhaustProvider(provider: string): Promise<void>;
   clearBlockedProviders(): Promise<void>;
   /** 동시 실행 한도에 닿아 실행 제출을 429 로 거절하게 한다. */
   busy(): Promise<void>;
@@ -153,6 +154,8 @@ async function fakeHermesControl(): Promise<FakeHermesControl> {
     releaseHeldSoul: () => call("/__test/release-held-soul", "POST"),
     blockProvider: (provider: string) =>
       call(`/__test/block-provider/${provider}`, "POST"),
+    exhaustProvider: (provider: string) =>
+      call(`/__test/exhaust-provider/${provider}`, "POST"),
     clearBlockedProviders: () =>
       call("/__test/clear-blocked-providers", "POST"),
     busy: () => call("/__test/busy", "POST"),

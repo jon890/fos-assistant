@@ -17,6 +17,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Optional;
+import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -133,6 +135,14 @@ public class AgentExecution {
     @ColumnDefault("false")
     @Column(name = "unattended", nullable = false, insertable = false, updatable = false)
     private boolean unattended;
+
+    /**
+     * 사람이 시작하지 않은 일에서 나온 실행인가. 시작할 때 앞 실행의 값을 물려받아 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있어, 읽는 곳은
+     * {@link #startedFromUnattendedWork} 를 쓴다.
+     */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "from_unattended_work", updatable = false)
+    private Boolean fromUnattendedWork;
 
     /** 맡긴 실행의 마지막 중간 안내와 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. */
     @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
@@ -288,6 +298,7 @@ public class AgentExecution {
         this.requestReceivedAt = builder.requestReceivedAt;
         this.submittedAt = builder.submittedAt;
         this.firstDeltaAt = builder.firstDeltaAt;
+        this.fromUnattendedWork = builder.fromUnattendedWork;
     }
 
 
@@ -299,6 +310,27 @@ public class AgentExecution {
     /** 실행 트리의 루트 번호다. 루트 자신은 {@code rootExecutionId} 가 비어 자기 번호다. 자식을 열 때와 위임을 물을 때 같은 규칙이다. */
     public Long treeRootId() {
         return rootExecutionId == null ? id : rootExecutionId;
+    }
+
+
+    /**
+     * 사람이 시작하지 않은 일(예약 작업, 먼저 살펴보기, 하루 정리)에서 나온 실행인가. {@link #unattended} 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는
+     * 답도 안다. 적어 둔 값이 없으면 무인 표시와 트리 루트로 정하고, 루트 줄이 없으면 참이다
+     * ({@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」).
+     *
+     * <p>습관 문서를 다루는 범위에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
+     *
+     * @param lookup 실행 번호로 실행을 읽는 함수
+     */
+    public boolean startedFromUnattendedWork(Function<Long, Optional<AgentExecution>> lookup) {
+        if (fromUnattendedWork != null) {
+            return fromUnattendedWork;
+        }
+        if (unattended) {
+            return true;
+        }
+        return rootExecutionId != null && !rootExecutionId.equals(id)
+            && lookup.apply(rootExecutionId).map(root -> root.fromUnattendedWork == null ? root.unattended : root.fromUnattendedWork).orElse(true);
     }
 
 
@@ -486,6 +518,7 @@ public class AgentExecution {
         private Instant requestReceivedAt;
         private Instant submittedAt;
         private Instant firstDeltaAt;
+        private Boolean fromUnattendedWork;
 
 
         public Builder userId(Long userId) {
@@ -661,6 +694,13 @@ public class AgentExecution {
 
         public Builder startedAt(Instant startedAt) {
             this.startedAt = startedAt;
+            return this;
+        }
+
+
+        /** 사람이 시작하지 않은 일에서 나온 실행인가. 모르면 null 이다. */
+        public Builder fromUnattendedWork(Boolean fromUnattendedWork) {
+            this.fromUnattendedWork = fromUnattendedWork;
             return this;
         }
 

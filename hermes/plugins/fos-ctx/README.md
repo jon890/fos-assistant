@@ -473,6 +473,24 @@ Hermes 는 공급자가 캐시 읽기를 보고하지 않아도 0 으로 정규�
 plugin 이 gateway 의 로깅 설정보다 먼저 적재되면 바꿀 handler 가 없다. 그래서 `register` 와 매 `pre_tool_call` 에서 다시 본다. 바꾸기 전까지 표준 출력은 Hermes 기본인 WARNING 이다.
 Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `STDOUT_LOG_*` 가 갖는다.
 
+### provider 등록 확인에 답한다
+
+대시보드 plugin 은 gateway 와 다른 프로세스라, gateway 가 profile 의 provider 플러그인을 등록해 두었는지 보지 못한다. 1.36.0 부터 fos-ctx 가 gateway 안에서 읽어 파일로 답한다. 구현은 `provider_check.py` 이고, 묻는 쪽은 `dashboard-profile-api/provider_loading.py` 다.
+
+| 파일(profile 폴더 바로 아래, 권한 0600) | 쓰는 쪽 | 내용 |
+| --- | --- | --- |
+| `.fos-provider-check.request.json` | 대시보드 plugin | `{id, provider, changed}`. `id` 는 요청마다 새로 만드는 번호, `changed` 는 플러그인이나 설정을 갓 바꿨는가다 |
+| `.fos-provider-check.answer.json` | fos-ctx | `{id, registered}`. 받은 직후에는 `registered` 가 `null` 이고, 판정이 끝나면 참이나 거짓이다 |
+
+- 토큰, 사용자 내용, 경로는 넣지 않는다. 두 파일은 묻는 쪽이 끝날 때 지운다
+- 등록이 비어 있으면 0.5초 뒤에 한 번 더 보고, 두 번 모두 비었을 때만 거짓으로 답한다. 다른 스레드가 읽는 도중에는 잠깐 비기 때문이다
+- `changed` 면 폴더를 바로 다시 훑게 하고, Hermes 가 다시 훑기를 그만두는 3.3초 뒤에도 등록이 남아 있을 때만 참으로 답한다. 보는 동안 등록이 사라졌다 돌아오거나 새 등록으로 바뀌면 앞서 본 것을 버리고 처음부터 다시 본다. Hermes 의 `registry_generation` 은 모든 profile 이 함께 써서 다른 profile 의 저장에도 바뀌므로, 그 profile 의 등록 객체가 바뀌었는지로 본다
+- gateway 가 아닌 프로세스는 답하지 않는다. 옛 fos-ctx 면 답이 없고, 묻는 쪽은 "모름" 으로 다룬다
+- 요청이 없을 때는 profile 마다 데몬 스레드 하나가 1초에 한 번 요청 파일의 `stat` 을 부른다. profile 50개에서 CPU 한 개의 약 1% 를 썼다(2026-12-23 실측). 대화 실행의 스레드와 이벤트 루프는 쓰지 않는다
+- profile 폴더가 지워지면 그 스레드는 끝난다. Hermes 는 profile 을 지울 때 plugin 의 정리 함수를 부르지 않는다
+
+Hermes 를 올릴 때 볼 지점은 `hermes/tests/hermes_contract.py` 의 `PROVIDER_CHECK_*` 가 갖는다.
+
 ## _fos_ctx 와 session 등록
 
 Hermes 의 MCP 도구 호출에 실행을 가리키는 값을 싣는 방법과 그 근거가 된 Hermes 동작을 갖는다.
@@ -544,7 +562,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 | `session_id` | 그 호출의 session |
 | `root_session_id` | `parent_session_id` 사슬의 처음 session |
 | `tool_call_id` | 그 도구 호출의 id. Hermes 의 재시도에도 같다 |
-| `compactions` | 그 session 의 대화가 요약되거나 줄어든 횟수. 0 이상의 정수다. 1.36.0 부터 보낸다 |
+| `compactions` | 그 session 의 대화가 요약되거나 줄어든 횟수. 0 이상의 정수다. 1.37.0 부터 보낸다 |
 | `sig` | 아래 서명의 소문자 16진수 |
 
 서명은 HMAC-SHA256 이다.

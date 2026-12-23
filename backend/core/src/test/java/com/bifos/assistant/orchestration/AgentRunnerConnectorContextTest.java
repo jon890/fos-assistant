@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import java.util.Optional;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
@@ -15,6 +16,7 @@ import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
@@ -108,7 +110,7 @@ class AgentRunnerConnectorContextTest {
 
     @BeforeEach
     void setUp() {
-        when(contextAssembler.assemble(eq(user), any(), any())).thenReturn(new AssembledContext(MEMORY, MEMORY.length()));
+        when(contextAssembler.assemble(eq(user), any(), any(), anyBoolean())).thenReturn(new AssembledContext(MEMORY, MEMORY.length()));
         // 실제 조립을 쓰되 공통 지침은 줄이 없는 그룹의 기본값이다. mock 이라 생성자가 넣는 의존이 비어 있다
         ReflectionTestUtils.setField(contextAssembler, "sharedInstructions", TestContextAssemblers.sharedDefaults());
         ReflectionTestUtils.setField(contextAssembler, "profileInstructions", UserProfileInstructions.none());
@@ -158,7 +160,7 @@ class AgentRunnerConnectorContextTest {
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null),
-            mock(PersonalRunFailures.class), mock(DelegatedAsks.class));
+            mock(PersonalRunFailures.class), mock(DelegatedAsks.class), mock(UnattendedOrigins.class));
     }
 
 
@@ -203,7 +205,7 @@ class AgentRunnerConnectorContextTest {
     void sendsAssembledMemoryForOrdinaryAgent() {
         run(agent(), ADDITION, null);
 
-        verify(contextAssembler).assemble(eq(user), any(), eq("일"));
+        verify(contextAssembler).assemble(eq(user), any(), eq("일"), anyBoolean());
         String instructions = submitted().instructions();
         String turnOnly = "\n\n" + ADDITION + "\n\n" + DATE_LINE;
         assertThat(instructions).contains("GFM", MEMORY, "# 최신 정보와 출처").endsWith(turnOnly);
@@ -215,7 +217,7 @@ class AgentRunnerConnectorContextTest {
     @DisplayName("작업 글과 관련된 기억은 지침이 아니라 [맡은 작업] 표지를 둔 작업 글 앞에 붙여 보내고 글자 수에 센다")
     void sendsTurnMemoryBeforeTaskNotInInstructions() {
         String turnMemory = "[질문과 관련된 기억]\n아래는 관련 기억이다.\n\n- [7] 일정: 화요일은 바쁘다";
-        when(contextAssembler.assemble(eq(user), any(), any()))
+        when(contextAssembler.assemble(eq(user), any(), any(), anyBoolean()))
             .thenReturn(new AssembledContext(MEMORY, MEMORY.length(), List.of(), null, turnMemory));
 
         run(agent(), ADDITION, null);
@@ -250,7 +252,7 @@ class AgentRunnerConnectorContextTest {
         assertThat(submitted().instructions())
             .contains("GFM", MEMORY)
             .doesNotContain("memory_remember", "# 최신 정보와 출처", "오늘은 ");
-        verify(contextAssembler).assemble(eq(user), any(), isNull());
+        verify(contextAssembler).assemble(eq(user), any(), isNull(), anyBoolean());
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.PROACTIVE));
     }
 
@@ -316,7 +318,7 @@ class AgentRunnerConnectorContextTest {
 
         AgentRun run = run(agent, null, key);
 
-        verify(contextAssembler).assemble(eq(user), any(), any());
+        verify(contextAssembler).assemble(eq(user), any(), any(), anyBoolean());
         assertThat(submitted().instructions()).contains("GFM", MEMORY);
         verify(executions).complete(same(started), same(agent), any(), any(), eq(ANSWER));
         assertThat(run.execution()).isSameAs(completed);
@@ -402,7 +404,8 @@ class AgentRunnerConnectorContextTest {
             tier,
             unattended,
             false,
-            null);
+            null,
+            false);
     }
 
 

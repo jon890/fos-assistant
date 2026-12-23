@@ -1,8 +1,10 @@
 import { TossinvestError } from "./errors.ts";
+import { isObject } from "./values.ts";
 
 import {
   OPERATIONS,
   SCHEMAS,
+  type ContractSchema,
   type Operation,
 } from "./api-contract-generated.ts";
 export * from "./api-contract-generated.ts";
@@ -101,7 +103,7 @@ export function parseApiResponse(
   raw: string,
   operation: Operation,
   status: number,
-): any {
+): unknown {
   const sources = new WeakMap<object, Map<string, string>>();
   const data = JSON.parse(
     raw,
@@ -124,15 +126,15 @@ export function parseApiResponse(
     },
   );
   function validate(
-    value: any,
-    schema: any,
+    value: unknown,
+    schema: ContractSchema,
     holder: object,
     key: string,
     owner = "",
-  ): any {
+  ): unknown {
     if (schema.$ref) {
-      const name = schema.$ref.split("/").pop();
-      return validate(value, SCHEMAS[name], holder, key, name);
+      const name = schema.$ref.split("/").pop()!;
+      return validate(value, SCHEMAS[name]!, holder, key, name);
     }
     if (
       value === null &&
@@ -192,7 +194,7 @@ export function parseApiResponse(
     )
       return invalidResponse();
     if (kind === "number" && !Number.isFinite(value)) return invalidResponse();
-    if (kind === "object") {
+    if (isObject(value)) {
       for (const required of schema.required ?? []) {
         // 1.2.24 공식 ETF 예시만 영문명이 없다. 다른 분류·필드와 존재하는 값은 그대로 검증한다.
         if (
@@ -216,11 +218,12 @@ export function parseApiResponse(
           );
       }
     }
-    if (kind === "array" && schema.items)
-      value.forEach((item: any, i: number) => {
-        value[i] = validate(item, schema.items, value, String(i), owner);
+    const { items } = schema;
+    if (Array.isArray(value) && items)
+      value.forEach((item: unknown, i) => {
+        value[i] = validate(item, items, value, String(i), owner);
       });
-    if (kind === "string") {
+    if (typeof value === "string") {
       if (
         schema.maxLength !== undefined &&
         Array.from(value).length > schema.maxLength
@@ -234,7 +237,7 @@ export function parseApiResponse(
     return value;
   }
   // 공통 인증/IP 오류는 개별 operation에 status가 생략돼도 공식 오류 schema로 읽는다.
-  const schema =
+  const schema: ContractSchema | undefined =
     operation.responses[String(status)] ??
     (status >= 400
       ? {

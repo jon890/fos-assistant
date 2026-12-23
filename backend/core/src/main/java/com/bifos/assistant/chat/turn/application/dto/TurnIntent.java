@@ -173,8 +173,10 @@ public sealed interface TurnIntent {
      * @param items 입력에 실은 결과 항목(ADR-071). 실행 기록이 Memory 항목 뒤로 이 참조를 잇는다
      * @param fromUnattended 전하는 위임 결과 가운데 사람이 없는 트리(예약 작업, 먼저 살펴보기)가 낸 것이 있다. 이 turn 도 사람이
      * 없는 실행이 되고, 지시가 {@link #UNATTENDED_RESULTS_INSTRUCTION} 이 된다
+     * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다. 다시 전하는 답도 원래 출처대로 정하고, 이 답이 습관 문서를 받는지에만 쓴다
      */
-    record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly)
+    record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly,
+        boolean fromUnattendedWork)
         implements
             TurnIntent {
         public DelegationResults {
@@ -183,13 +185,13 @@ public sealed interface TurnIntent {
 
 
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended) {
-            this(attempt, retry, items, fromUnattended, false);
+            this(attempt, retry, items, fromUnattended, false, true);
         }
 
 
-        /** 사람이 연 트리의 결과만 전하는 turn 이다. */
+        /** 사람이 연 트리의 결과만 전하는 turn 이다. 결과가 어떤 일에서 나왔는지는 모른다고 본다. */
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items) {
-            this(attempt, retry, items, false, false);
+            this(attempt, retry, items, false, false, true);
         }
     }
 

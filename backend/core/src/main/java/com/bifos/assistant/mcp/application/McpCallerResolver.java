@@ -88,7 +88,7 @@ public class McpCallerResolver {
                 throw reject(toolName, "합성 평가 세션에서 허용하지 않는 호출이다");
             }
         }
-        return new McpCaller(current(user), origin, context);
+        return new McpCaller(current(user), origin, context, origin.startedFromUnattendedWork(executions::findById));
     }
 
 

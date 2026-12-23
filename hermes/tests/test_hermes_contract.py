@@ -319,6 +319,32 @@ class HermesSourceTest(unittest.TestCase):
                   if isinstance(key, ast.Constant) and key.value == "error" and isinstance(value, ast.Constant)}
         self.assertIn(text, errors, "reload-plugins 의 받지 않은 profile 거절 글이 바뀌었다. 대시보드 plugin 의 다시 묻기를 고친다")
 
+    def test_provider_registration_check_points(self):
+        """fos-ctx 가 provider 등록을 읽고 다시 훑는 함수의 모양과, 다시 훑기가 끝나는 시간이 그대로인지 본다."""
+        for (file, name), shape in contract.PROVIDER_CHECK_CALLS.items():
+            with self.subTest(name=name):
+                body, *rest = [self.tree(self.root / file).body, *name.split(".")]
+                if len(rest) == 2:
+                    body = next(node for node in body if isinstance(node, ast.ClassDef) and node.name == rest[0]).body
+                node = next(node for node in body if isinstance(node, ast.FunctionDef) and node.name == rest[-1])
+                self.assertIsNone(_accepts(node, shape, method=len(rest) == 2))
+                if shape.returns is not None:
+                    self.assertEqual(shape.returns, ast.unparse(node.returns))
+        tree = self.tree(self.root / "providers/__init__.py")
+        source = next(node for node in tree.body
+                      if isinstance(node, ast.FunctionDef) and node.name == "provider_source")
+        returned = {node.value.value for node in ast.walk(source)
+                    if isinstance(node, ast.Return) and isinstance(node.value, ast.Constant)}
+        self.assertIn(contract.PROVIDER_CHECK_USER_SOURCE, returned)
+        values = {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
+                  if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                  and node.targets[0].id in contract.PROVIDER_CHECK_WINDOW}
+        tick, ttl = (values[name] for name in contract.PROVIDER_CHECK_WINDOW)
+        check = _parse(PLUGIN_DIR.parent / "fos-ctx" / "provider_check.py")
+        stable = next(ast.literal_eval(node.value) for node in check.body
+                      if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "STABLE_SECONDS")
+        self.assertGreater(stable, tick / 1e9 + ttl, "Hermes 가 다시 훑기를 그만두기 전에 등록됐다고 답한다")
+
     def test_read_file_preview_keeps_file_name_and_line_range(self):
         """read_file 시작 기록이 경로 대신 파일 이름과 줄 범위 표시만 남기는지 기준 버전의 실제 함수로 본다."""
         file, name, helpers = contract.READ_FILE_PREVIEW

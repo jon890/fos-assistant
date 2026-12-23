@@ -90,7 +90,7 @@ public class MemoryMerges {
             && memory.supersededByMemoryId() == null
             && memory.readable()
             && MemoryTopics.personal(memory)
-            && access.allows(memory.collection())
+            && access.allows(memory)
             && !memory.id().equals(newId) && !executionReads.held(memory);
     }
 

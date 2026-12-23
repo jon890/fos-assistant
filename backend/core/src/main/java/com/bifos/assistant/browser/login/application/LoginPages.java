@@ -90,6 +90,19 @@ public class LoginPages {
      * 대상이 기본 요약에 이미 들어 있으면 요약이 같아 같은 화면의 판단을 다시 쓴다(설계 「PR9 비서 도구 거절」).
      */
     public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs) {
+        return screen(userId, originExecutionId, rootExecutionId, tab, httpsOnly, refs, false);
+    }
+
+
+    /** {@link #screen(Long, Long, Long, String, boolean, List)} 와 같고, 비서가 로그인 카드를 요청한 일인지 판단 맥락에 보탠다. */
+    public LoginScreenCheck screenForLoginRequest(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
+        return screen(userId, originExecutionId, rootExecutionId, tab, httpsOnly, List.of(), true);
+    }
+
+
+    /** 화면 조작 대상과 로그인 요청 맥락을 함께 요약에 넣는다. */
+    public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs,
+        boolean loginRequested) {
         Optional<LoginScreenDigest> read;
         try {
             read = elements.digest(userId, tab, refs);
@@ -118,15 +131,16 @@ public class LoginPages {
             // 앞 이미지가 HTTP 읽기를 거절하면 주소만 남긴 요약은 판단에 보내지 않는다
             return LoginScreenCheck.UNREADABLE;
         }
-        ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site);
+        ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
+            loginRequested);
         return new LoginScreenCheck(verdict, digest.url(), digest.https(), site);
     }
 
 
-    private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site) {
+    private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
         Instant now = clock.instant();
         prune(now);
-        String key = userId + "\n" + tab + "\n" + digest.fingerprint();
+        String key = userId + "\n" + tab + "\n" + loginRequested + "\n" + digest.fingerprint();
         Remembered known = judged.get(key);
         if (known != null) {
             return known.verdict();
@@ -141,8 +155,8 @@ public class LoginPages {
             if (!take(rootExecutionId, now)) {
                 verdict = ScreenVerdict.LIMIT;
             } else {
-                Optional<LoginJudgment> judgment = judge.judgeScreen(
-                    new LoginJudgeAsk(userId, originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of()), digest);
+                LoginJudgeAsk ask = new LoginJudgeAsk(userId, originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
+                Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested() : ask, digest);
                 if (judgment.isPresent()) {
                     verdict = judgment.get().login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
                     judged.put(key, new Remembered(verdict, clock.instant()));

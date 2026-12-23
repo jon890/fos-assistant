@@ -314,6 +314,21 @@ class MemoryProfileHoldReadsTest {
 
 
     @Test
+    @DisplayName("이어서 할 일 습관 문서는 깨진 연결이 있어도 하루 정리의 깨진 연결 재료에 없고 출처 없는 고치기도 받지 않는다")
+    void habitIsNotBrokenLinkSource() {
+        // 영역은 그룹이 갖는다. 문서를 만들 때만 그룹 있는 요청자로 부른다
+        CurrentUser member = new CurrentUser(user.id(), user.email(), user.displayName(), 1L, user.role());
+        Memory habit = inTransaction(() -> memories.createDocument(member, "core", "next-step-purchase", "이어서 할 일: 장부 적기",
+            "구매가 끝나면 [[missing-ledger]] 에 적는다"));
+        Memory open = inTransaction(() -> memories.createDocument(member, "core", "ledger", "장부", "장부는 [[missing-shelf]] 에 있다"));
+
+        assertThat(links.brokenIn(user.id(), Set.of("core"))).extracting(link -> link.memoryId()).containsExactly(open.id());
+        assertThat(links.fixable(user.id(), Set.of("core"), habit.id())).isFalse();
+        assertThat(links.fixable(user.id(), Set.of("core"), open.id())).isTrue();
+    }
+
+
+    @Test
     @DisplayName("가림이 하나도 없는 사용자(프로필이 꺼진 사용자)의 기억은 원문 그대로 실행에 간다")
     void unheldUserGetsOriginal() {
         CurrentUser off = newUser();
