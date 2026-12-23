@@ -106,7 +106,10 @@ export function takeApproval(env: Env) {
   return authority;
 }
 type Authority = ReturnType<typeof takeApproval>;
-/** 객체가 아니면 거절한다. `null` 은 앞서처럼 TypeError 로 실패해 진단 코드가 같다. */
+/**
+ * 객체가 아니면 `TOSSINVEST_INVALID_INPUT` 으로 거절한다.
+ * `null` 만 TypeError 로 던진다. 도구는 `TOSSINVEST_UNAVAILABLE` 을 돌려주고 표준 오류에 예외 종류를 담은 진단 줄을 남긴다.
+ */
 function claimFields(value: unknown): JsonObject {
   if (value === null) throw new TypeError("claim fields are null");
   return isObject(value) ? value : reject();

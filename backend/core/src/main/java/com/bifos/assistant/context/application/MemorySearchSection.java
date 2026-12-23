@@ -4,7 +4,7 @@ import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
-import com.bifos.assistant.context.application.dto.ContextFreshness;
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.ContextSelection;
 import com.bifos.assistant.context.application.dto.ContextSource;

@@ -69,6 +69,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private final ConnectorConnectionRepository connections;
     private final AgentRepository agents;
     private final AppUserRepository users;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient connector;
     private final SkillPublisher skills;
     private final ConnectionApprovals approvals;
@@ -98,6 +99,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         ConnectorConnectionRepository connections,
         AgentRepository agents,
         AppUserRepository users,
+        ConnectorManifests connectorManifests,
         HermesConnectorClient connector,
         SkillPublisher skills,
         ConnectionApprovals approvals,
@@ -108,6 +110,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         this.connections = connections;
         this.agents = agents;
         this.users = users;
+        this.connectorManifests = connectorManifests;
         this.connector = connector;
         this.skills = skills;
         this.approvals = approvals;
@@ -125,7 +128,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     @Transactional(readOnly = true)
     public AgentConnectionsView listForAgent(CurrentUser user, String agentCode) {
         Agent agent = requireOwned(user, agentCode, false);
-        Map<String, ConnectorManifest> manifests = ConnectorManifests.read(connector).stream()
+        Map<String, ConnectorManifest> manifests = connectorManifests.read().stream()
             .collect(Collectors.toMap(ConnectorManifest::id, Function.identity()));
         Map<Long, ConnectorBinding> bound = bindings.findByAgentId(agent.id()).stream()
             .collect(Collectors.toMap(binding -> binding.connection().id(), Function.identity()));
@@ -155,7 +158,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
      * 대시보드가 409 {@code sandbox_unavailable} 로 거절하면 실행 공간이 없다는 다른 오류로 옮긴다.
      */
     public AgentConnectionView bind(CurrentUser user, String agentCode, String connectorId) {
-        Optional<ConnectorManifest> manifest = ConnectorManifests.find(connector, connectorId);
+        Optional<ConnectorManifest> manifest = connectorManifests.find(connectorId);
         Agent found = requireOwned(user, agentCode, false);
         String profile = found.hermesProfile();
         Set<String> taken = manifest.filter(declared -> !declared.skills().isEmpty())
@@ -281,7 +284,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             // 주인 없는 에이전트에는 바인딩이 없다. 다른 그룹 관리자에게 그 에이전트가 있는지 드러내지 않게 같은 404 로 답한다.
             throw agentNotFound();
         }
-        Optional<ConnectorManifest> manifest = ConnectorManifests.find(connector, connectorId);
+        Optional<ConnectorManifest> manifest = connectorManifests.find(connectorId);
         Optional<Instant> startedAt = restarts.readStartedAt();
         Confirmed confirmed = attempts.start(
             () -> confirmLocked(admin, agentId, ownerId, connectorId, shownSince, manifest, startedAt));
@@ -478,6 +481,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             binding == null ? null : binding.status(),
             binding != null && binding.restartRequired(),
             binding != null && binding.applyFailedAt() != null,
+            ConnectorManifests.unavailable(connection.connectorId()),
             manifest == null ? 0 : manifest.tools().size(),
             manifest == null ? List.of() : manifest.skills(),
             binding == null ? List.of() : binding.skippedSkills());

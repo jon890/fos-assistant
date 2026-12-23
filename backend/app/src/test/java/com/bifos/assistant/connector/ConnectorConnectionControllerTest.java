@@ -84,7 +84,7 @@ class ConnectorConnectionControllerTest {
     private static final String ICON = "data:image/svg+xml;base64,PHN2Zy8+";
     private static final String LINK = "https://notes.example.test/";
     private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(
-        AGENT, "비서", BindingStatus.PENDING, true, true,
+        AGENT, "비서", BindingStatus.PENDING, true, true, true,
         List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing")))));
 
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
@@ -514,7 +514,7 @@ class ConnectorConnectionControllerTest {
     void adminConfirmUsesAgentPathAndHidesPrefixesAndValues() throws Exception {
         when(bindingService.confirmApplied(ADMIN, AGENT, DEMO, SHOWN))
             .thenReturn(new AgentConnectionView(
-                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, 3, List.of(), List.of()));
+                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 3, List.of(), List.of()));
 
         mvc.perform(post("/api/v1/admin/agents/" + AGENT + "/connections/" + DEMO + "/confirm")
             .contentType(MediaType.APPLICATION_JSON)
