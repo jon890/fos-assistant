@@ -164,6 +164,28 @@ test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주
   }
 });
 
+test("공개 정보 검사 목록을 읽을 수 없으면 사본을 쓰지 않고 멈춘다", async (t) => {
+  const { dir } = fixture(t);
+  const root = join(dir, "playbook-history");
+  const api = adminHistory({ browser: { "PLAYBOOK.md": "# 공통\n" } });
+  for (const settings of [
+    { ...env, PUBLIC_REPO_DENYLIST: join(dir, "missing.txt") },
+    { ...env, PUBLIC_REPO_DENYLIST: undefined },
+  ]) {
+    const home = process.env.HOME;
+    process.env.HOME = dir;
+    try {
+      await assert.rejects(
+        savePlaybook(["--export"], settings, api, root),
+        /검사 목록을 읽을 수 없다/,
+      );
+    } finally {
+      process.env.HOME = home;
+    }
+    assert.ok(!existsSync(root));
+  }
+});
+
 test("사본 경로를 벗어나는 API 응답과 로컬 심볼릭 링크를 거절한다", async (t) => {
   const { dir, file } = fixture(t);
   const root = join(dir, "playbook-history");

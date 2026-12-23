@@ -27,15 +27,16 @@ const secret =
   /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\bBearer\s+[\w.+/=-]+|\b(?:github_pat_|gh[pousr]_|sk[-_](?:live_|test_|proj-)?|xox[baprs]-|AIza|AKIA|ASIA)[\w-]{12,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+|\b(?:[\w-]*(?:token|secret|password|passwd|api[_-]?key))\s*[:=]\s*["'`]?[^\s"'`<>]+/i;
 
 function denylistOptions(env: NodeJS.ProcessEnv): string[] {
-  const file = publicDenylistPath(env);
-  if (!env.PUBLIC_REPO_DENYLIST && !existsSync(file)) return [];
+  // 목록이 없으면 값 검사가 빠진 채 공개 사본을 쓰게 되므로 멈춘다.
   try {
-    return readFileSync(file, "utf8")
+    return readFileSync(publicDenylistPath(env), "utf8")
       .split(/\r?\n/)
       .filter((line) => line.trim() && !line.startsWith("#"))
       .flatMap((pattern) => ["-e", pattern]);
   } catch {
-    throw new Error("공개 정보 검사 목록을 읽을 수 없다.");
+    throw new Error(
+      "공개 정보 검사 목록을 읽을 수 없다. PUBLIC_REPO_DENYLIST 를 확인한다.",
+    );
   }
 }
 
@@ -168,7 +169,9 @@ export async function withHistoryExportLock<T>(
     mkdirSync(lock);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST")
-      throw new Error("사용 중인 이력 사본 내보내기 잠금을 확인한다.");
+      throw new Error(
+        `다른 내보내기가 잠금을 쓰고 있다. 실행 중인 명령이 없으면 저장소 루트의 ${basename(lock)} 폴더를 지운다.`,
+      );
     throw error;
   }
   try {
