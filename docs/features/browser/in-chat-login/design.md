@@ -877,6 +877,7 @@ LinkedIn 처럼 같은 주소에 머무는 사이트의 다시 로그인이 끝 
 - 사이트 이름은 넘기기 줄의 새 컬럼 `connector_action.handoff_site`(등록 도메인)에서 이름표로 만든다. 카드가 사이트를 처음 정할 때 그 줄에 적는다. 새 테이블은 없고, 대화 정리의 `SCRUB` 대상에 든다
 - 2026-12-07 개정: 로그인이 끝나면 요청 카드째 접히는 서비스 연결 스펙 DECISION97 부터 DECISION99 로 대신해, 닫힌 `LOGIN` 넘기기의 목록 API 와 `connector_action.handoff_site` 는 만들지 않는다(코디네이터 판단). 웹은 닫힌 넘기기를 받아 그릴 곳이 없고, 로그인 카드가 열린 동안 브라우저 그림을 그리지 않는 일은 요청 카드(`request-card.tsx`)가 한다. 위 두 줄은 옛 계획으로 남긴다
 - 2026-12-21 개정(사용자 2026-12-17): 닫힌 로그인 카드의 결과 한 줄을 다시 둔다. 목록 API 는 새 탭이 `X-Include-Login-Results: true` 헤더로 요청해 웹 서버가 `includeLoginResults=true` 를 보낼 때만 `DONE` 과 `STOPPED` 를 더하고, 사이트 이름은 카드를 띄울 때 봉인한 인자(`ServiceConnectArgs.loginSiteOf`)에서 읽어 `handoff_site` 컬럼은 만들지 않는다. 요청 카드는 그대로 접히고 줄은 그 위에 따로 남는다. 동작은 [흐름](flow.md) 의 "끝난 카드의 결과 한 줄" 이 갖는다
+- 2026-12-23 개정(사용자 2026-12-23): 마친 로그인(`DONE`)은 줄을 그리지 않는다. 목록 API 는 그대로 `DONE` 을 돌려주고 웹(`closedLoginText`)만 뺀다.
 
 ### PR8 로그인에서 기다리던 작업만 그만두기
 
