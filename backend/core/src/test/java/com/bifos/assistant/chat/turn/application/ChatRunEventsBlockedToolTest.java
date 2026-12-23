@@ -1,7 +1,10 @@
 package com.bifos.assistant.chat.turn.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
@@ -70,13 +73,13 @@ class ChatRunEventsBlockedToolTest {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(17L);
         PendingTurn pending = new PendingTurn(null, null, null, null, execution, new SequenceCounter(), new StringBuilder(), null, null);
-        org.mockito.Mockito.doAnswer(call -> {
+        doAnswer(call -> {
             when(turns.shouldStopBeforeSubmit(17L)).thenReturn(true);
             return null;
         }).when(release).beforeSubmit(null);
 
         assertThat(events.submit(pending)).isNull();
-        org.mockito.Mockito.verify(executions, org.mockito.Mockito.never()).markSubmitted(execution);
+        verify(executions, never()).markSubmitted(execution);
     }
 
 
