@@ -14,4 +14,8 @@ public interface CheckNotificationPolicy {
 
     /** 조용한 시간에 브리핑이 맡긴 일이 물으면 알림을 그 시간이 끝날 때까지 미룬다. */
     boolean deferDelegatedQuestion(AgentExecution origin, Instant now);
+
+
+    /** 그 실행의 질문이 조용한 시간이 끝난 뒤에라도 기기로 가야 하는가. 브리핑이 맡긴 일의 질문만 그렇다. 지금 조용한 시간인지는 보지 않는다. */
+    boolean sendsAfterQuiet(AgentExecution origin);
 }

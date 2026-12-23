@@ -118,7 +118,7 @@ Hermes 는 이 기능에 닿지 않는다.
 | --- | --- | --- |
 | 아래 넷을 뺀 모든 알림 | `NotificationService.notify` | 목록에 바로 남고, `PushDispatcher` 가 보내기 직전에 멈춘다. 나중에 보내지 않는다 |
 | 아침 브리핑 | `notifyAfterQuiet` | 알림 줄을 `deliver_after` 로 미룬다. 낼 때까지 목록에도 없다 |
-| 브리핑이 맡긴 일의 질문 | `DeferredAskNotices` | 질문의 `ask_notified_at` 을 비워 두고 끝난 뒤 한 알림으로 묶는다 |
+| 브리핑이 맡긴 일의 질문 | `DeferredAskNotices` | 질문의 `ask_notified_at` 을 비워 두고 끝난 뒤 한 알림으로 묶는다. 조용한 시간이 아닐 때 올라온 질문은 `notifyAfterQuiet` 로 바로 낸다 |
 | 새 항목 | `EventWatchNotices` | 바인딩 상태의 `deferred` 에 수를 더하고 끝난 뒤 첫 확인에서 한 알림으로 묶는다 |
 | 새 항목 서비스의 연결 끊김 | `EventWatchNotices` | 만들지 않는다. 끝난 뒤에도 실패하면 그때 만든다 |
 
