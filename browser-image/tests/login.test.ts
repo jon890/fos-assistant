@@ -1851,6 +1851,40 @@ test(
       },
     );
     await t.test(
+      "요청 단추를 누른 뒤 응답을 잃으면 결과를 모른다고 답하고, 창이 남았어도 넣은 값을 지우지 않으며 값은 가려진다",
+      async () => {
+        const { session: sessionOf } = windows;
+        dedicated = false;
+        try {
+          const request = await paymentPlan();
+          const losing = new Proxy(session, {
+            get(target, name) {
+              if (name !== "send") {
+                const member = Reflect.get(target, name);
+                return typeof member === "function"
+                  ? member.bind(target)
+                  : member;
+              }
+              return async (method, params) => {
+                const answer = await target.send(method, params);
+                if (params?.type === "mouseReleased")
+                  throw new Error("connection lost");
+                return answer;
+              };
+            },
+          });
+          windows.session = async () => ({ page, session: losing, drop() {} });
+          assert.equal((await call("auth", request)).code, "timeout");
+          assert.equal(await page.evaluate(() => window.sent), 1);
+          assert.deepEqual(await inputs(), [phone, samples[3]]);
+          await hidden("응답을 잃은 뒤");
+        } finally {
+          windows.session = sessionOf;
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
       "결제에 필요한 약관으로 적은 체크 칸만 켠 뒤 값을 넣고, 이미 켜진 칸은 그대로 두고 적지 않은 선택 동의는 켜지 않는다",
       async () => {
         dedicated = false;
