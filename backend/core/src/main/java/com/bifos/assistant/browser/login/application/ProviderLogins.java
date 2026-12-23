@@ -39,7 +39,9 @@ public class ProviderLogins {
 
     /**
      * 고른 번호({@code choiceId})의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 카드에 보인 판단이 고른 제공자 단추나 기억한 방식의
-     * 번호일 때만 그 글의 단추를 누른다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 같은 글의 단추가 없으면 누르지 않고 새 선택지를 돌려준다.
+     * 번호일 때만 그 글의 단추를 누른다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 탭을 열지 못하면 사람이 고른 단추일 때만 누르지 못했다는 안내를
+     * 단다. 사람이 고른 단추를 그 탭에서 찾지 못하거나 누르지 못하면 그 안내를 달고 그 탭을 다시 판단한다. 칸과 선택지는 그 판단이 끝난 뒤에만 다시 보인다.
+     * 지금 판단에 없는 번호면 누르지 않고 안내 없이 카드를 돌려준다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
      * 있으면 {@code BROWSER_HUMAN_HELD}
@@ -55,14 +57,23 @@ public class ProviderLogins {
             if (entry.provider != null) {
                 return LoginCards.state(entry, driver.judge(userId, entry.working(), entry.progress).form());
             }
-            if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
-                entry.step = LoginStep.UNKNOWN;
-                return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
-            }
+            entry.unfilled = false;
+            entry.unpressed = null;
             List<OfferedProvider> shown = LoginJudging.offered(entry, entry.shown);
             List<LoginMethod.Option> options = shown.stream().map(OfferedProvider::option).toList();
-            Optional<LoginMethod.Option> chosen = shown.stream().filter(each -> each.choice().id().equals(choiceId)).findFirst()
-                .map(OfferedProvider::option);
+            Optional<OfferedProvider> picked = shown.stream().filter(each -> each.choice().id().equals(choiceId)).findFirst();
+            if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
+                entry.step = LoginStep.UNKNOWN;
+                LoginCardState unopened = new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
+                if (picked.isEmpty()) {
+                    return unopened;
+                }
+                // 사람이 고른 단추를 누를 탭이 없다. 카드를 다시 읽어도 같은 선택지로 조용히 돌아가지 않게 안내를 남긴다
+                entry.unpressed = picked.get().choice().name();
+                entry.viewed = unopened.withUnpressed(entry.unpressed);
+                return entry.viewed;
+            }
+            Optional<LoginMethod.Option> chosen = picked.map(OfferedProvider::option);
             int before = entry.presses;
             Optional<Judged> pressed = chosen.or(() -> remembered(userId, entry, shown, choiceId))
                 .flatMap(option -> steps.press(entry, option, options, true, chosen.isPresent()));
@@ -71,8 +82,11 @@ public class ProviderLogins {
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
                 return logins.collapse(entry, before, LoginCardMarks.PROVIDER, logins.applied(entry, pressed.get()));
             }
-            // 같은 글의 단추가 없다. 기억한 방식으로 왔어도 이 흐름에서는 선택지를 다시 보인다(스펙 REQ21)
+            // 같은 글의 단추가 없거나 누르지 못했다. 기억한 방식으로 왔어도 이 흐름에서는 선택지를 다시 보인다(스펙 REQ21)
             entry.methodMissing = true;
+            if (picked.isPresent()) {
+                return refused(entry, userId, picked.get().choice().name());
+            }
             Judged judged = driver.judge(userId, entry.tab, entry.progress);
             entry.step = judged.step();
             LoginCardState state = LoginCards.state(entry, judged.form());
@@ -81,6 +95,19 @@ public class ProviderLogins {
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /**
+     * 사람이 고른 단추를 누르지 못한 카드다. 앞 판단은 멈춘 탭이나 누르기 전 화면의 것이라 잊고 지금 로그인 탭을 다시 판단한다. 그 판단이 끝날 때까지 카드는 안내와 큰
+     * "화면 열기", 읽는 중 표시만 보인다.
+     */
+    private LoginCardState refused(LoginEntry entry, Long userId, String name) {
+        entry.shown = null;
+        entry.unpressed = name;
+        entry.viewed = new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.JUDGING, List.of(), null, null).withUnpressed(name);
+        entry.viewed = logins.viewTab(entry, userId);
+        return entry.viewed;
     }
 
 
