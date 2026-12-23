@@ -850,9 +850,10 @@ jobs:
           }
           offline "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
           # 이미지에 넣는 버전의 실제 Claude Code 가 로그인 없이 아는 모양의 모델 목록을 내는지 본다.
-          claude_version="$(sed -n 's/^ARG CLAUDE_CODE_VERSION=//p' infra/local/hermes.Dockerfile)"
-          test -n "$claude_version"
-          npm install --prefix "$source_root/claude" "@anthropic-ai/claude-code@$claude_version"
+          mkdir "$source_root/claude"
+          cp infra/local/claude-code/package.json "$source_root/claude/"
+          npm install --prefix "$source_root/claude" --no-audit --no-fund
+          test -x "$source_root/claude/node_modules/.bin/claude"
           offline env PATH="$source_root/claude/node_modules/.bin:$PATH" "$(command -v python)" \
             hermes/tests/claude_subscription_live/models.py | tee -a "$GITHUB_STEP_SUMMARY"
           # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.

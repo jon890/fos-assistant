@@ -1031,6 +1031,8 @@ function prepare(services: string[] = []): Record<string, string> {
     HERMES_DOCKERFILE_TAG:
       createHash("sha256")
         .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
+        // 이미지에 넣는 Claude Code 의 버전이다. 버전만 바꿔도 이미지를 다시 만든다
+        .update(readFileSync(join(LOCAL_DIR, "claude-code/package.json")))
         .digest("hex")
         .slice(0, 8) + (hermesNeedsRootImage(host) ? "-root" : ""),
     BROWSER_UID: String(host.browserUid),

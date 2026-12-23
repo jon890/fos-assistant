@@ -157,7 +157,7 @@ export const RULES = [
   ],
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
   // hermes job 이 이 파일의 Claude Code 버전을 설치해 모델 목록을 읽어 본다.
-  [/^infra\/local\/hermes\.Dockerfile$/, ["hermes"]],
+  [/^infra\/local\/claude-code\/package\.json$/, ["hermes"]],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
   [/^infra\/local\//, NONE],
   [/^scripts\/(dev|pr)\//, NONE],
