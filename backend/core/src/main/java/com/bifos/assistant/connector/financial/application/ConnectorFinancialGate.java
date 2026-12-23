@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;

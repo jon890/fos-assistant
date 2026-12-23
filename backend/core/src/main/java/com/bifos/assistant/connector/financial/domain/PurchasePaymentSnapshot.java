@@ -1,9 +1,8 @@
-package com.bifos.assistant.connector.financial.application;
+package com.bifos.assistant.connector.financial.domain;
 
-import static com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot.keys;
-import static com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot.require;
+import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.keys;
+import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.require;
 
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import java.util.ArrayList;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -12,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 
 /** 봉인한 승인 원문과 claim 증거의 공통 소비 규칙이다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class PurchasePaymentSnapshot {
+public final class PurchasePaymentSnapshot {
     static final String KIND = "PAYMENT";
     private static final Set<String> FIELDS = Set.of("tab", "document", "checkoutRef", "button", "product", "options", "quantity",
         "currency", "orderTotalKrw", "pointsKrw", "chargeKrw", "cardRef");
@@ -32,7 +31,7 @@ final class PurchasePaymentSnapshot {
     }
 
 
-    static PurchasePaymentEvidence read(JsonNode value) {
+    public static PurchasePaymentEvidence read(JsonNode value) {
         keys(value, FIELDS);
         require(value.path("options").isArray());
         var options = new ArrayList<String>();

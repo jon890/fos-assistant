@@ -1,8 +1,10 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.turn.domain.TurnRunRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.SteerChild;
 import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
+import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -15,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,8 +27,8 @@ import org.springframework.stereotype.Component;
  * turn 하나에서 끼운 사용자 글(steer)의 수명을 갖는다(ADR-20261116 / run-steer). 끼울 수 있는지, 끼우기와 turn 끝 정리를 차례로 돌리는 잠금, run 마다의
  * 결과, 끝난 방식에 따른 정리 판단과 실패한 정리의 재시도가 모두 여기 있다.
  *
- * <p>부르는 쪽은 사건만 알린다. turn 을 돌리는 쪽은 {@link #turnStarted}, {@link #runEnded}, {@link #nextRunStarting}, {@link #turnEnded} 를,
- * 글을 끼우는 쪽은 {@link #steer} 를, 실행 줄만 남은 turn 을 닫는 쪽은 {@link #settleRecovered} 를 부른다. 잠금과 정리 순서는 밖으로 나가지 않는다.
+ * <p>부르는 쪽은 사건만 알린다. turn 을 돌리는 쪽은 {@link #turnStarted}, {@link #awaitEarlyJudgments}, {@link #runEnded},
+ * {@link #nextRunStarting}, {@link #turnEnded} 를, 글을 끼우는 쪽은 {@link #steer} 를, 실행 줄만 남은 turn 을 닫는 쪽은 {@link #settleRecovered} 를 부른다. 잠금과 정리 순서는 밖으로 나가지 않는다.
  * 말풍선 행과 대기 줄의 저장은 {@link TurnSteerLedger} 가 한다. turn 마다의 상태는 {@link TurnHandle} 의 steer 칸에 두고 여기서만 고친다.
  *
  * <p>정리 규칙은 이렇다. 끼우기는 turn 의 첫 run 만 받는다. 같은 turn 에서 run 을 하나 더 열면 그 전에 받기를 닫고, turn 끝의 정리는 첫 run 의 결과만 본다.
@@ -56,6 +59,24 @@ public class TurnSteers {
     public void turnStarted(TurnHandle handle, Long executionId) {
         handle.steerRuns.clear();
         handle.steerRoot = executionId;
+        handle.rootReady.complete(executionId);
+    }
+
+
+    /**
+     * 실행 번호가 생기기 전에 온 글의 판단을 기다린다. 중지 요청이 오면 바로 돌아온다. 화면이 실행 번호를 받아야 중지 단추를 누를 수 있으므로 시작 사건을 낸 뒤,
+     * 제출 전 취소를 확인하기 전에 부른다.
+     */
+    public void awaitEarlyJudgments(TurnHandle handle) {
+        // 번호를 읽고 판단을 등록하는 쪽과 같은 잠금에서 기다릴 글을 확정한다. 저장과 판단은 잠금 밖에서 한다.
+        CompletableFuture<Void> judgments;
+        synchronized (handle.steerLock) {
+            if (handle.earlyJudgments.isEmpty()) {
+                return;
+            }
+            judgments = CompletableFuture.allOf(handle.earlyJudgments.toArray(CompletableFuture[]::new));
+        }
+        CompletableFuture.anyOf(handle.stopRequested, judgments).join();
     }
 
 
@@ -75,7 +96,8 @@ public class TurnSteers {
 
     /**
      * turn 이 끝났다. 「전달됨」 말풍선을 끝난 방식대로 정리한다. 대화 잠금을 풀기 전에 부른다. 실행 줄을 만들기 전에 끝난 turn 은 끼운 글이 없어 아무것도 하지
-     * 않는다. 정리의 실패가 turn 의 원래 예외를 가리지 않게 예외를 올리지 않는다.
+     * 않는다. 같은 turn 으로 대기 글을 다시 읽어 시도할 수 있으므로, 실행 번호를 기다리는 글은 여기서 풀지 않고 {@link TurnCancellation#close} 가 푼다.
+     * 정리의 실패가 turn 의 원래 예외를 가리지 않게 예외를 올리지 않는다.
      */
     public void turnEnded(TurnHandle handle, Long conversationId) {
         Long root = handle.steerRoot;
@@ -107,6 +129,23 @@ public class TurnSteers {
      */
     public Optional<Long> acceptingRoot(Long conversationId) {
         return turns.findByConversation(conversationId).filter(TurnSteers::steerable).map(TurnHandle::getExecutionId);
+    }
+
+
+    /** 전날 요약 중이면 실행 번호를 기다릴 글을 그 turn 에 등록한다. */
+    public Optional<JudgmentTarget> judgmentTarget(Long conversationId) {
+        return turns.findByConversation(conversationId).filter(TurnSteers::judgeable)
+            .map(handle -> {
+                synchronized (handle.steerLock) {
+                    Long root = handle.getExecutionId();
+                    if (root != null) {
+                        return new JudgmentTarget(root, handle.getRootRun() == null, null, null);
+                    }
+                    CompletableFuture<Void> judged = new CompletableFuture<>();
+                    handle.earlyJudgments.add(judged);
+                    return new JudgmentTarget(null, true, handle.rootReady, judged);
+                }
+            });
     }
 
 
@@ -291,12 +330,17 @@ public class TurnSteers {
 
 
     private static boolean steerable(TurnHandle handle) {
+        return judgeable(handle) && handle.getExecutionId() != null && handle.getRootRun() != null;
+    }
+
+
+    private static boolean judgeable(TurnHandle handle) {
         TurnIntent intent = handle.getIntent();
         boolean kind = intent instanceof TurnIntent.Fresh
             || intent instanceof TurnIntent.RetryQuestion
             || intent instanceof TurnIntent.DelegationResults
             || intent instanceof TurnIntent.LoginContinuation;
-        return kind && handle.getRootRun() != null && handle.getExecutionId() != null && !handle.steerClosed;
+        return kind && !handle.steerClosed;
     }
 
 
