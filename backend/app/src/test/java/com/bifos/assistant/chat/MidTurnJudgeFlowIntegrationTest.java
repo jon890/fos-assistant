@@ -23,6 +23,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.SteerLedger;
+import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -59,6 +60,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -359,8 +361,52 @@ class MidTurnJudgeFlowIntegrationTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("제출 전에 중지 단추로 멈춘 뒤 남은 그만하고 다른 요청을 보내면 제출하지 않은 앞 질문의 맥락을 함께 넣는다")
+    void sendingKeptFollowUpCarriesStoppedQuestion(boolean judgedBeforeClose) throws InterruptedException {
+        CountDownLatch closing = new CountDownLatch(judgedBeforeClose ? 1 : 0);
+        Long root = startTurnJudging("그만하고 대신 부산으로", STOP_THEN, event -> {
+            // 실행 번호를 알린 자리에서 붙잡아, 중지 단추와 판단이 차례가 닫히기 전에 끝나게 한다
+            if ("started".equals(event.type())) {
+                await(closing);
+            }
+        });
+        // 단추는 차례가 닫힐 때까지 기다리므로, 차례를 붙잡는 칸에서도 돌아오게 다른 스레드에서 누른다
+        Thread button = Thread.ofVirtual().start(() -> chat.stop(dad, root));
+        awaitUntil("중지 요청", () -> !turns.markOf(conversation.id()).running() || turns.isCancelled(root));
+        if (judgedBeforeClose) {
+            release.countDown();
+            awaitJudged();
+            assertThat(turns.markOf(conversation.id()).running()).as("아직 닫히지 않은 차례").isTrue();
+            closing.countDown();
+        } else {
+            assertThat(running.join(WAIT_LIMIT)).as("판단을 기다리지 않고 끝난 차례").isTrue();
+        }
+        finish();
+        awaitJudged();
+        awaitUntil("차례 종료", () -> !turns.markOf(conversation.id()).running());
+        assertThat(button.join(WAIT_LIMIT)).as("중지 단추의 응답").isTrue();
+        assertHeldWithoutSending("그만하고 대신 부산으로");
+        assertCancelledBeforeSubmit(root);
+
+        pending.release(dad, conversation.id());
+
+        awaitUntil("후속 글 전송", () -> !stub().received().isEmpty() && !turns.markOf(conversation.id()).running());
+        assertThat(stub().received()).hasSize(1);
+        assertThat(stub().received().getFirst().input()).contains("앞서 사용자가 보낸 글\n질문").endsWith("그만하고 대신 부산으로");
+        assertThat(lastQuestion().content()).isEqualTo("그만하고 대신 부산으로");
+    }
+
+
     /** 요약 중에 글을 보내 판단이 도는 동안 제출을 미루고 있는 차례를 만든다. 판단은 {@link #finish} 까지 끝나지 않는다. */
     private Long startTurnJudging(String text, String verdict) throws InterruptedException {
+        return startTurnJudging(text, verdict, event -> {
+        });
+    }
+
+
+    private Long startTurnJudging(String text, String verdict, Consumer<ChatEvent> onEvent) throws InterruptedException {
         CountDownLatch preparing = new CountDownLatch(1);
         CountDownLatch prepared = new CountDownLatch(1);
         CountDownLatch gate = release;
@@ -370,8 +416,7 @@ class MidTurnJudgeFlowIntegrationTest {
             preparing.countDown();
             await(prepared);
         });
-        running = Thread.ofVirtual().start(() -> chat.stream(dad, conversation.id(), "질문", null, event -> {
-        }));
+        running = Thread.ofVirtual().start(() -> chat.stream(dad, conversation.id(), "질문", null, onEvent));
         await(preparing);
         pending.enqueue(dad, conversation.id(), text, true);
         prepared.countDown();

@@ -314,7 +314,7 @@ public class ChatService {
     /** 제출 전에 멈춘 질문은 세션에 없다. 후속 요청에만 참고 자료로 넣고 새 질문으로 다시 저장하지 않는다. */
     private String stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessages queue) {
         return queue.nextBatch().stream()
-            .filter(item -> item.judgment() == PendingJudgment.SEND_FIRST && item.judgedExecutionId() != null)
+            .filter(PendingMessage::followsStoppedQuestion)
             .flatMap(item -> stoppedQuestion(owner, conversationId, item).stream())
             .findFirst().orElse("");
     }

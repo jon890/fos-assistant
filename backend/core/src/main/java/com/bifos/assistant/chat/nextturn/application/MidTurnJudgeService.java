@@ -204,7 +204,8 @@ public class MidTurnJudgeService {
         if (claimed.get() != null) {
             scheduleSweep(conversationId, now);
         }
-        return Optional.ofNullable(claimed.get());
+        return Optional.ofNullable(claimed.get())
+            .map(item -> item.withDirectQuestion(item.beforeRun() && inputs.directQuestion(item.judgedExecutionId())));
     }
 
 
@@ -278,9 +279,12 @@ public class MidTurnJudgeService {
         if (!pureStop && steers.stopRequested(item.judgedExecutionId())) {
             action = Action.LATER;
         }
+        boolean keepsQuestion = action == Action.LATER && item.beforeRun() && verdict.action() == Action.STOP_ANSWER;
         switch (action) {
             case LATER -> {
-                if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
+                if (!mark(conversation.id(), item, queue -> keepsQuestion
+                    ? queue.keepingStoppedQuestion(item.id(), item.judgedExecutionId(), item.directQuestion())
+                    : queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
                     return new Marked(null, true);
                 }
                 // 대기 글 보기가 판단 중에서 나중에로 바뀐 것을 구독 중인 창이 다시 읽게 알린다
@@ -289,9 +293,8 @@ public class MidTurnJudgeService {
             }
             case STOP_ANSWER -> {
                 Long root = item.judgedExecutionId();
-                boolean direct = item.beforeRun() && verdict.followUp() && inputs.directQuestion(root);
                 if (!mark(conversation.id(), item, queue -> verdict.followUp()
-                    ? queue.stoppingThenSend(item.id(), root, clock.instant(), direct)
+                    ? queue.stoppingThenSend(item.id(), root, clock.instant(), item.directQuestion())
                     : queue.withJudgment(item.id(), PendingJudgment.STOPPING, root, clock.instant()))) {
                     return new Marked(null, true);
                 }
@@ -364,8 +367,8 @@ public class MidTurnJudgeService {
 
 
     /**
-     * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 이어서 할 요청이 있어도 보통 글로 두어 사용자가 고르게 하고, 아니면 다음 차례로 넘긴다. 순수한 중지는
-     * 보내지 않고 「멈췄어요」 나 「이미 답이 끝났어요」 행만 남긴다(스펙 DECISION26).
+     * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 이어서 할 요청이 있어도 보통 글로 두어 사용자가 고르게 하고, 아니면 다음 차례로 넘긴다. 제출하지
+     * 않은 질문의 후속 요청이면 보낼 때 앞 질문을 붙이도록 그 실행 번호를 남긴다. 순수한 중지는 보내지 않고 「멈췄어요」 나 「이미 답이 끝났어요」 행만 남긴다(스펙 DECISION26).
      *
      * @param stop 지금 답을 멈추라는 판단이면 그 판단. 아니면 null
      */
@@ -378,6 +381,9 @@ public class MidTurnJudgeService {
                 .orElse(null);
         }
         boolean marked = mark(conversation.id(), item, current -> {
+            if (current.held() && stop != null && item.beforeRun()) {
+                return current.keepingStoppedQuestion(item.id(), item.judgedExecutionId(), item.directQuestion());
+            }
             PendingJudgment next = current.held() ? null : PendingJudgment.CARRY;
             return current.withJudgment(item.id(), next, next == null ? null : item.judgedExecutionId(), null);
         });
