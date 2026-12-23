@@ -142,6 +142,14 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "edit_keys", length = 1024)
     private String editKeys;
 
+    /**
+     * 사람이 시작하지 않은 실행이 열린 일에 이 줄을 더하거나 다시 하게 했다. {@link #originExecutionId} 는 처음 맡긴 실행만 가리켜 따로 적는다. 한 번 참이면
+     * 되돌리지 않는다. {@code DelegatedSubtaskRepository.markUnattendedEdit} 만 바꾼다.
+     */
+    @ColumnDefault("false")
+    @Column(name = "unattended_edit", nullable = false, updatable = false)
+    private boolean unattendedEdit;
+
     /** 로그인 넘기기의 「그만할래요」 로 이 줄만 그만뒀다. 참이면 뒤 줄이 이 줄을 끝난 앞 작업으로 보고 시작한다({@link #statusForDependents()}). */
     @ColumnDefault("false")
     @Column(name = "continue_dependents", nullable = false, updatable = false)
@@ -282,11 +290,14 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
     /**
      * 이 일이 사람이 시작하지 않은 일에서 나왔는가. 맡긴 실행이 있으면 그 실행의 값이고, 사람이 보낸 스킬 메시지로 맡긴 일은 거짓이다. 질문을 계기로 올라온 일은 처음
-     * 맡긴 실행의 값이다. 그 실행은 {@code create_key} 에만 남아 있다.
+     * 맡긴 실행의 값이다. 그 실행은 {@code create_key} 에만 남아 있다. 사람이 시작하지 않은 실행이 이 줄을 더하거나 다시 하게 했으면 처음 맡긴 쪽과 상관없이 참이다.
      *
      * @param byExecution 실행 번호로 그 실행의 값을 내는 함수. 번호를 모르면 null 을 넘기고, 그때는 참을 내야 한다
      */
     public boolean startedFromUnattendedWork(Predicate<Long> byExecution) {
+        if (unattendedEdit) {
+            return true;
+        }
         if (originExecutionId != null) {
             return byExecution.test(originExecutionId);
         }

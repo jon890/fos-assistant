@@ -106,7 +106,7 @@ final class DelegationRuns {
         Handoff handoff) {
         run(user, conversation, origin, agent, task, delegationKey, checkTree, RunSession.fresh(), execution -> {
         }, session -> {
-        }, handoff);
+        }, handoff, false);
     }
 
 
@@ -116,6 +116,7 @@ final class DelegationRuns {
      *
      * @param onSession 실행이 끝나 Hermes 가 알려 준 session 을 받는다. 끝 사건({@code DelegationFinished})보다 먼저 불러, 이어서 다시 실행하는
      * 시도가 바뀐 session 을 읽게 한다. 실행 줄을 만들지 못했으면 부르지 않는다
+     * @param fromUnattendedWork 부모와 상관없이 사람이 시작하지 않은 일에서 나왔는가. 거짓이면 부모의 값을 물려받는다
      */
     void run(
         CurrentUser user,
@@ -128,7 +129,8 @@ final class DelegationRuns {
         RunSession session,
         Consumer<AgentExecution> onRowCreated,
         Consumer<String> onSession,
-        Handoff handoff) {
+        Handoff handoff,
+        boolean fromUnattendedWork) {
         Long rootId = origin.treeRootId();
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), task);
         RuntimeException failure = null;
@@ -168,7 +170,8 @@ final class DelegationRuns {
                     }
                 },
                 () -> handoff.abandoned() || delegation.stopRequested()
-                    || !briefing && !delegation.detachedFromTurn() && rootTurnStopped(rootId));
+                    || !briefing && !delegation.detachedFromTurn() && rootTurnStopped(rootId),
+                fromUnattendedWork);
             acceptSession(onSession, ran);
         } catch (DataIntegrityViolationException ex) {
             failure = ex;

@@ -146,15 +146,17 @@ public class SubtaskRunner {
                 ? next -> {
                 }
                 : next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
+            boolean fromUnattendedWork = subtask.startedFromUnattendedWork(origins::fromUnattendedWork);
             handedOff = true;
             if (unparented) {
                 delegations.runs().runUnparented(
                     user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
                     subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null,
-                    subtask.startedFromUnattendedWork(origins::fromUnattendedWork));
+                    fromUnattendedWork);
             } else {
                 delegations.runs().run(
-                    user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff);
+                    user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff,
+                    fromUnattendedWork);
             }
             if (!handoff.rowCreated()) {
                 afterNoRow(userId, subtaskId, startedAt, handoff.failure());

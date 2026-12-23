@@ -93,7 +93,7 @@ public class ChildExecutionRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
-        return delegate(user, conversation, parent, agent, task, delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled).result();
+        return delegate(user, conversation, parent, agent, task, delegationKey, RunSession.fresh(), onStarted, onSubmitted, cancelled, false).result();
     }
 
 
@@ -101,6 +101,8 @@ public class ChildExecutionRunner {
      * {@link #delegate(CurrentUser, Conversation, AgentExecution, Agent, String, DelegationKey, Consumer, BiConsumer, BooleanSupplier)} 와
      * 같되 정해 둔 session 으로 돈다. 하위 작업이 다시 실행될 때 같은 Hermes session 을 이어 쓴다(docs/features/agent/multi-task-card/design.md
      * 의 DECISION4). 압축으로 Hermes 가 다른 session 을 돌려주면 부르는 쪽이 기억하도록 그 session 을 함께 돌려준다.
+     *
+     * @param fromUnattendedWork 부모와 상관없이 사람이 시작하지 않은 일에서 나왔는가. 거짓이면 부모의 값을 물려받는다
      */
     public AgentRun delegate(
         CurrentUser user,
@@ -112,7 +114,8 @@ public class ChildExecutionRunner {
         RunSession session,
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
-        BooleanSupplier cancelled) {
+        BooleanSupplier cancelled,
+        boolean fromUnattendedWork) {
         return runner.run(
             user,
             conversation,
@@ -125,7 +128,12 @@ public class ChildExecutionRunner {
             onSubmitted,
             cancelled,
             ASK_INSTRUCTION,
-            delegationKey);
+            delegationKey,
+            null,
+            false,
+            false,
+            null,
+            fromUnattendedWork);
     }
 
 

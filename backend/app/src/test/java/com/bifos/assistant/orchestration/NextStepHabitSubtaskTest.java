@@ -11,7 +11,9 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.orchestration.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.dto.AskOutcome;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -20,10 +22,12 @@ import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +53,9 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
 
     @Autowired
     MemoryService memoryService;
+
+    @Autowired
+    WorkDelegations works;
 
     private final CountDownLatch finishDelegations = new CountDownLatch(1);
 
@@ -98,6 +105,73 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
 
         assertThat(stub().received()).hasSizeGreaterThanOrEqualTo(2)
             .allSatisfy(command -> assertThat(command.instructions().contains(HABIT)).as("입력: %s", command.input()).isEqualTo(!scheduled));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("사람이 맡긴 열린 일에 더한 하위 작업은, 예약 지시를 다시 시도한 답이 더했으면 습관 문서를 받지 않고 사람의 답이 더했으면 받는다")
+    void addedSubtaskFollowsEditingExecution(boolean retriedSchedule) {
+        AgentExecution human = origin(false);
+        Long workId = create(human, step(held("장부일")));
+        eventually(() -> submitted("장부일"), "사람이 맡긴 하위 작업이 돈다");
+
+        assertThat(edit(editor(retriedSchedule), workStep("더한일", null, List.of()), workId)).isTrue();
+        eventually(() -> submitted("더한일"), "더한 하위 작업이 돈다");
+        release("장부일");
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains(RESULT_ANSWER)), "맡긴 일의 결과를 전한다");
+
+        assertThat(receivedHabit("장부일")).as("사람이 맡긴 하위 작업").containsOnly(true);
+        assertThat(receivedHabit("더한일")).as("더한 하위 작업").containsOnly(!retriedSchedule);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).as("결과 답")
+            .allSatisfy(command -> assertThat(command.instructions().contains(HABIT)).isEqualTo(!retriedSchedule));
+    }
+
+
+    @Test
+    @DisplayName("예약 지시를 다시 시도한 답이 사람의 하위 작업을 다시 하게 하면 그 줄과 뒤에 이어지는 줄은 습관 문서를 받지 않고, 고치지 않은 줄은 그대로 받는다")
+    void redoneSubtasksFollowEditingExecution() {
+        AgentExecution human = origin(false);
+        Long workId = create(human, step("첫일"), step("뒷일", 0), step(held("남은일")));
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED && submitted("남은일"), "앞 두 줄이 끝난다");
+        assertThat(receivedHabit("뒷일")).containsOnly(true);
+        AgentExecution editor = editor(true);
+        stub().reset();
+        answerByMarks();
+
+        assertThat(edit(editor, workStep("고친일", row(workId, 0).id(), List.of()), workId)).isTrue();
+        eventually(() -> submitted("고친일") && submitted("뒷일"), "고친 줄과 뒤 줄이 다시 돈다");
+
+        assertThat(receivedHabit("고친일")).as("고친 줄").containsOnly(false);
+        assertThat(receivedHabit("뒷일")).as("뒤에 이어지는 줄").containsOnly(false);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::unattendedEdit).containsExactly(true, true, false);
+        release("남은일");
+    }
+
+
+    /** 그 표지의 지시로 보낸 실행마다 습관 문서를 받았는지다. */
+    private List<Boolean> receivedHabit(String mark) {
+        return stub().received().stream()
+            .filter(command -> !command.input().contains(RESULT_ANSWER) && instructionOf(command.input()).contains(mark))
+            .map(command -> command.instructions().contains(HABIT)).toList();
+    }
+
+
+    /** 열린 일을 고칠 답의 실행이다. 예약 지시를 다시 시도한 답은 무인 표시가 없고 사람이 시작하지 않은 일의 표시만 있다. */
+    private AgentExecution editor(boolean retriedSchedule) {
+        AgentExecution editor = originTurn();
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = ? WHERE id = ?", retriedSchedule, editor.id());
+        return executions.findById(editor.id()).orElseThrow();
+    }
+
+
+    private boolean edit(AgentExecution editor, WorkStep step, Long workId) {
+        return works.create(dad, editor, "edit-" + UUID.randomUUID(), List.of(step), workId, null, Map.of()).accepted();
+    }
+
+
+    private static WorkStep workStep(String mark, Long replaces, List<Long> afterSubtasks) {
+        return new WorkStep(mark, mark + " 이름", WORKER, mark + " 를 한다", List.of(), afterSubtasks, replaces);
     }
 
 

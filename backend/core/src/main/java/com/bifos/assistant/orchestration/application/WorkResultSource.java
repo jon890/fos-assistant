@@ -240,10 +240,12 @@ public class WorkResultSource implements AutoTurnResultSource {
     }
 
 
-    /** 결과를 만든 실행의 값이다. 시작하지 못해 실행이 없는 줄은 맡긴 쪽의 값이다. */
+    /** 결과를 만든 실행의 값이다. 시작하지 못해 실행이 없는 줄은 맡긴 쪽의 값이다. 다시 하려다 시작하지 못한 줄은 옛 실행이 남아 있어 고친 쪽도 본다. */
     private boolean fromUnattendedWork(DelegatedSubtask row) {
-        return row.currentExecutionId() != null ? origins.fromUnattendedWork(row.currentExecutionId())
-            : row.startedFromUnattendedWork(origins::fromUnattendedWork);
+        if (row.unattendedEdit() || row.currentExecutionId() == null) {
+            return row.startedFromUnattendedWork(origins::fromUnattendedWork);
+        }
+        return origins.fromUnattendedWork(row.currentExecutionId());
     }
 
 
