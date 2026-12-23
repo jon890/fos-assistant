@@ -105,6 +105,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final int MAX_FIND = 80;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
+    /** 다른 결제 신호 없이 결제 단추와 낼 금액만 보여 잠근 화면의 규칙 코드다. 브라우저 서비스가 정한다. */
+    private static final String DUE_ONLY = "payment_submit:due";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -360,7 +362,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
-        if (read.paymentScreen()) {
+        if (DUE_ONLY.equals(read.paymentRule())) {
+            // 예매는 고르는 화면에 결제 단추와 낼 금액이 함께 있다. 잠금은 같고, 읽은 조건으로 구매를 맡을 수 있음을 함께 알린다
+            body.put("message", "결제 단추와 낼 금액이 함께 보여 이 화면은 누르지 않는다. 읽은 조건과 금액으로 구매를 맡을 수 있으면 prepare_offer 로 사용자의 마지막 선택을 받는다. "
+                + "맡을 수 없으면 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
+        } else if (read.paymentScreen()) {
             body.put("payment_handoff_required", true);
             body.put("message", "결제 화면이다. 더 조작하지 말고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
         }

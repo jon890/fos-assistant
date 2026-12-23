@@ -402,6 +402,21 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고 구매를 맡는 길도 알리며, 다른 결제 신호가 있으면 넘기기만 알린다")
+    void readOnDueScreenOffersPurchase() {
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
+        List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12", PageRead.AROUND, "둘레 글",
+            PageRead.DESTINATION, "https://tickets.example.com/next"));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due"));
+        assertThat(text(tools.read(caller))).contains("prepare_offer", "browser_handoff").doesNotContain("둘레 글", "tickets.example.com/next");
+        assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
+
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due,dialog"));
+        assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain("prepare_offer");
+    }
+
+
+    @Test
     @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
     void clickOnAuthenticationScreenHandsOff() {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
