@@ -310,7 +310,7 @@ class WorkTaskCardsTest {
         var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         var card = loginCard(row, current);
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var replacement = loginCards.findByPublicId(card).orElseThrow().loginReplacementId();
         assertThat(replacement).isNotNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(replacement);
@@ -446,7 +446,7 @@ class WorkTaskCardsTest {
         jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE id = ?", ControlPlaneActions.SERVICE_CONNECT,
             ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), original.id());
 
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(previous.loginReplacementId()).isNotNull();
@@ -463,7 +463,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());

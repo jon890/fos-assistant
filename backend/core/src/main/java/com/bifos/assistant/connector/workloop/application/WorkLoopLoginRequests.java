@@ -42,6 +42,7 @@ import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
 import lombok.RequiredArgsConstructor;
@@ -276,10 +277,10 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
             .filter(page -> site.equals(LoginSites.site(page.host()).orElse(page.host()))).isEmpty()) {
             throw BrowserLogins.busy();
         }
-        String result = plan.connect() == null
+        LoginCardResult result = plan.connect() == null
             ? loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, plan.guide())
             : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide());
-        if (BrowserLoginRequests.CLOSED.equals(result) || BrowserLoginRequests.NO_CONVERSATION.equals(result)) {
+        if (result.is(BrowserLoginRequests.CLOSED) || result.is(BrowserLoginRequests.NO_CONVERSATION)) {
             throw new ApiException(ErrorCode.PLAN_CHANGED, "login request changed");
         }
     }
