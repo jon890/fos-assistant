@@ -57,6 +57,31 @@ class PersonalDataPatternsTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "9001011234568", "2103043123457", "9203042123459", "9502145123457", "2103044123457", "8801234567890", "8801234567891"})
+    @DisplayName("글 칸에서는 붙여 쓴 주민등록번호와 외국인등록번호 모양을 검증 숫자가 틀려도 가린다")
+    void masksResidentShapeInFieldText(String number) {
+        assertThat(PersonalDataPatterns.maskFieldText("2021 " + number + " 뒤")).isEqualTo("2021 [가림] 뒤");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"8801234567893", "8801062267897"})
+    @DisplayName("글 칸에서 880 으로 시작하고 EAN-13 검증 숫자가 맞는 상품 바코드는 그대로 읽는다")
+    void keepsBarcodesInFieldText(String barcode) {
+        assertThat(PersonalDataPatterns.maskFieldText(barcode + " 상품")).isEqualTo(barcode + " 상품");
+    }
+
+
+    @Test
+    @DisplayName("글 칸의 기준은 다른 글의 가림을 바꾸지 않는다. 검증 숫자가 틀린 주문 번호는 남기고, Luhn 이 맞는 연도 넷은 가린다")
+    void keepsOtherMaskingUnchanged() {
+        assertThat(PersonalDataPatterns.mask("주문 번호 9001011234567")).isEqualTo("주문 번호 9001011234567");
+        assertThat(PersonalDataPatterns.mask("2017 2018 2019 2020")).isEqualTo(PersonalDataPatterns.HIDDEN);
+    }
+
+
     @Test
     @DisplayName("걸린 부분만 가리고 나머지 글은 그대로 둔다")
     void masksOnlyMatchedParts() {

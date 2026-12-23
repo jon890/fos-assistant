@@ -60,10 +60,10 @@ public final class PersonalDataPatterns {
 
     /** 개인 식별 값 형식에 걸린 부분만 {@link #HIDDEN} 으로 바꾼다. null 은 null 이다. */
     public static String mask(String text) {
-        String masked = maskFieldText(text);
-        if (masked == null || masked.isEmpty()) {
-            return masked;
+        if (text == null || text.isEmpty()) {
+            return text;
         }
+        String masked = maskCommon(text, PersonalDataPatterns::resident, match -> luhn(digits(match.group())));
         return replace(ACCOUNT, masked, match -> {
             int count = digits(match.group()).length();
             return count >= ACCOUNT_MIN_DIGITS && count <= ACCOUNT_MAX_DIGITS;
@@ -71,14 +71,23 @@ public final class PersonalDataPatterns {
     }
 
 
-    /** 글 칸에서 연락처와 식별 번호를 가린다. 연도 나열도 잡을 수 있는 계좌 형식은 글 칸에 적용하지 않는다. */
+    /**
+     * 화면의 글 칸에서 연락처와 식별 번호를 가린다. 읽은 값이 모델에 그대로 가므로 붙여 쓴 주민등록번호는 검증 숫자가 틀려도 가리고, 상품 바코드와 연도 나열만 남긴다. 연도 나열도 잡을 수 있는 계좌 형식은 적용하지
+     * 않는다. 브라우저의 읽기 식({@code page-read.ts})이 같은 기준을 쓴다.
+     */
     public static String maskFieldText(String text) {
         if (text == null || text.isEmpty()) {
             return text;
         }
+        return maskCommon(text, match -> residentDate(match) && (resident(match) || !barcode(digits(match.group()))),
+            match -> !YEARS.matcher(match.group()).matches() && luhn(digits(match.group())));
+    }
+
+
+    private static String maskCommon(String text, Predicate<MatchResult> resident, Predicate<MatchResult> card) {
         String masked = replace(EMAIL, text, match -> true);
-        masked = replace(RESIDENT, masked, PersonalDataPatterns::resident);
-        masked = replace(CARD, masked, match -> !YEARS.matcher(match.group()).matches() && luhn(digits(match.group())));
+        masked = replace(RESIDENT, masked, resident);
+        masked = replace(CARD, masked, card);
         masked = replace(MOBILE, masked, match -> true);
         return replace(LANDLINE, masked, match -> true);
     }
@@ -90,10 +99,25 @@ public final class PersonalDataPatterns {
     }
 
 
-    private static boolean resident(MatchResult match) {
+    private static boolean residentDate(MatchResult match) {
         int month = Integer.parseInt(match.group(2));
         int day = Integer.parseInt(match.group(3));
-        if (month < 1 || month > MAX_MONTH || day < 1 || day > MAX_DAY) {
+        return month >= 1 && month <= MAX_MONTH && day >= 1 && day <= MAX_DAY;
+    }
+
+
+    /** 한국 상품 바코드(EAN-13)다. 880 으로 시작하고 검증 숫자가 맞는다. */
+    private static boolean barcode(String number) {
+        int sum = 0;
+        for (int i = 0; i < number.length(); i++) {
+            sum += (number.charAt(i) - '0') * (i % 2 == 0 ? 1 : 3);
+        }
+        return number.startsWith("880") && sum % 10 == 0;
+    }
+
+
+    private static boolean resident(MatchResult match) {
+        if (!residentDate(match)) {
             return false;
         }
         if (!match.group(4).isEmpty()) {

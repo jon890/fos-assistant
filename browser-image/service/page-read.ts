@@ -173,7 +173,7 @@ const readPage = (
   // 이메일을 먼저 찾아 번호로 시작하는 주소도 통째로 가린다. 이메일과 전화번호의 식은 PersonalDataPatterns 와 같다.
   const privateText =
     /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,10}\.[A-Za-z]{2,63}|(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?!\d)|(?<!\d)(?:\d{15,16}|\d{4}(?:[- ]\d{4}){3}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)|(?<!\d)(?:\+82[- ]?1[016789]|01[016789])[- ]?\d{3,4}[- ]?\d{4}(?!\d)|(?<![\d-])0(?:2|[3-6][1-5]|70)[- )]\d{3,4}[- ]\d{4}(?![\d-])/g;
-  // 번호 모양이 우연히 겹친 기간과 바코드를 가리지 않게 검증 숫자를 본다. 기준은 PersonalDataPatterns 와 같다.
+  // 번호 모양이 우연히 겹친 기간과 바코드만 그대로 읽는다. 기준은 PersonalDataPatterns.maskFieldText 와 같다.
   const confirmed = (text) => {
     if (text.includes("@")) return true;
     const digits = text.replace(/\D/g, "");
@@ -182,7 +182,13 @@ const readPage = (
         (total, weight, index) => total + weight * Number(digits[index]),
         0,
       );
-      return (11 - (sum % 11)) % 10 === Number(digits[12]);
+      if ((11 - (sum % 11)) % 10 === Number(digits[12])) return true;
+      // 2020년 10월부터 받은 번호는 검증 숫자가 맞지 않는다. 틀려도 가리고, EAN-13 이 맞는 한국 상품 바코드만 남긴다
+      const ean = Array.from(digits).reduce(
+        (total, digit, index) => total + Number(digit) * (index % 2 ? 3 : 1),
+        0,
+      );
+      return !(text.startsWith("880") && ean % 10 === 0);
     }
     if (digits.length < 15) return true;
     // 연도 넷은 카드의 검증 숫자가 맞기도 한다. 카드 번호는 19 나 20 으로 시작하지 않는다
