@@ -21,14 +21,17 @@ public class BrowserWorkPages {
     private final Map<String, String> notReturned = tabMap();
 
 
-    /** 비서가 그 탭에서 이 주소의 화면으로 일했다. {@code https} 공개 웹 주소만 적는다. */
+    /** 비서가 그 탭에서 이 주소의 화면으로 일했다. {@code https} 공개 웹 주소만 적는다. 돌아가지 못했다는 표시는 어느 주소로 일했든 지운다. */
     public void visit(Long userId, String tab, String url) {
-        if (userId == null || tab == null || url == null || !url.regionMatches(true, 0, "https://", 0, 8) || BrowserTabControl.nonPublicAddress(url)) {
+        if (userId == null || tab == null || url == null) {
             return;
         }
+        boolean remembered = url.regionMatches(true, 0, "https://", 0, 8) && !BrowserTabControl.nonPublicAddress(url);
         synchronized (pages) {
-            pages.put(key(userId, tab), url);
             notReturned.remove(key(userId, tab));
+            if (remembered) {
+                pages.put(key(userId, tab), url);
+            }
         }
     }
 
