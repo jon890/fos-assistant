@@ -25,17 +25,21 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -370,6 +374,64 @@ class BrowserLoginsUnjudgedTest {
         assertThat(unopened.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(filled).isEmpty();
         return key;
+    }
+
+
+    /** 진행 기록이 쥔 값이 모두 0 으로 지워졌는가. 실패해도 값이 테스트 출력에 남지 않게 참과 거짓으로만 본다. */
+    private static boolean wiped(List<byte[]> held) {
+        return held.stream().allMatch(value -> Arrays.equals(value, new byte[value.length]));
+    }
+
+
+    @Test
+    @DisplayName("첫 제출에서 로그인 탭을 열지 못했어도 받아 둔 값은 10분까지 두고, 10분이 지나면 진행 기록을 빼면서 메모리에서 지운다")
+    void heldValuesAreWipedAfterLifetimeWithoutTab() {
+        UUID key = firstSubmitWithoutTab("coupang.com");
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        List<byte[]> held = entry.heldToMask();
+        assertThat(held.size()).isEqualTo(2);
+
+        now = now.plusSeconds(10 * 60);
+        logins.expire();
+        assertThat(wiped(held)).as("기한 전에는 지우지 않는다").isFalse();
+        assertThat(entry.holdsCredentials("coupang.com")).isTrue();
+
+        now = now.plusSeconds(1);
+        logins.expire();
+        assertThat(wiped(held)).as("기한이 지나면 지운다").isTrue();
+        assertThat(entry.heldToMask().isEmpty()).isTrue();
+        assertThat(logins.entry(OWNER, key).isPresent()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭을 열지 못한 카드에서 사람이 다시 눌러 진행 기록이 남아도 받아 둔 값은 처음 받은 때부터 10분이 지나면 지운다")
+    void heldValuesAreWipedWhileEntryStays() {
+        UUID key = firstSubmitWithoutTab("coupang.com");
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.empty());
+        List<byte[]> held = logins.entry(OWNER, key).orElseThrow().heldToMask();
+        now = now.plusSeconds(9 * 60);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+
+        now = now.plusSeconds(61);
+        logins.expire();
+
+        assertThat(wiped(held)).isTrue();
+        assertThat(logins.entry(OWNER, key).isPresent()).as("기록은 사람의 마지막 요청부터 10분까지 남는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭을 열지 못한 기록을 다시 로그인이 남긴 탭의 기록으로 바꾸면 앞 기록이 받아 둔 값을 지운다")
+    void heldValuesAreWipedWhenReloginReplacesEntry() {
+        UUID key = firstSubmitWithoutTab("coupang.com");
+        List<byte[]> held = logins.entry(OWNER, key).orElseThrow().heldToMask();
+
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "coupang.com", LoginStep.HUMAN,
+            LoginForm.Progress.FRESH, tab));
+
+        assertThat(wiped(held)).isTrue();
+        assertThat(logins.entry(OWNER, key).orElseThrow().tab).isEqualTo(tab);
     }
 
 

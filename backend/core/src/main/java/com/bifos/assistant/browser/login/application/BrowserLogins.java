@@ -303,7 +303,7 @@ public class BrowserLogins {
             return refuse(entry, userId);
         }
         if (entry.reenter) {
-            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고 저장한다
+            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고, 앞서 다른 화면에 낸 값의 줄과 호스트가 아니라 마친 화면의 것으로 저장한다
             cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
             values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
             values.get("password").ifPresent(entry::usePassword);
@@ -699,13 +699,25 @@ public class BrowserLogins {
     }
 
 
+    /** 뺀 기록이 받아 둔 값을 지운다. 뺀 기록은 {@link #expire} 가 보지 않는다. 그 기록을 쓰던 요청이 있으면 끝난 뒤 지운다. */
+    private static void wipeRemoved(LoginEntry entry) {
+        entry.lock.lock();
+        try {
+            entry.wipe();
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
     /** 다시 로그인이 남긴 로그인 탭을 카드가 이어받는다(설계 「PR3 꺼내기 전 확인」). 받은 값이 없어 저장하지 않고, 기록이 있거나 닫혔으면 탭을 닫는다. */
     public void adopt(UUID key, Long userId, Relogin result) {
         if (result.tab() == null) {
             return;
         }
-        // 카드를 읽기만 하며 만든 빈 기록은 다시 로그인이 남긴 탭의 기록으로 바꾼다
-        Optional.ofNullable(entries.get(key)).filter(found -> found.tab == null && !found.finished).ifPresent(found -> entries.remove(key, found));
+        // 카드를 읽기만 했거나 로그인 탭을 열지 못한 기록은 다시 로그인이 남긴 탭의 기록으로 바꾼다
+        Optional.ofNullable(entries.get(key)).filter(found -> found.tab == null && !found.finished).filter(found -> entries.remove(key, found))
+            .ifPresent(BrowserLogins::wipeRemoved);
         LoginEntry entry = taken(userId, result.tab());
         entry.tab = result.tab();
         entry.site = result.site();
@@ -802,8 +814,10 @@ public class BrowserLogins {
             if ((entry.retainedAt.isBefore(cutoff) || entry.valuesOutlived(cutoff)) && entry.lock.tryLock()) {
                 try {
                     if (entry.retainedAt.isBefore(cutoff) && entry.tab == null && !entry.finished) {
-                        // 카드를 읽기만 하며 만든 빈 기록은 닫힌 표시 없이 뺀다. 뒤늦게 넣어도 새 기록으로 받는다
+                        // 카드를 읽기만 했거나 로그인 탭을 열지 못한 기록은 닫힌 표시 없이 뺀다. 뒤늦게 넣어도 새 기록으로 받는다. 탭을 열지 못한
+                        // 기록은 받아 둔 값을 쥐고 있을 수 있고, 빼고 나면 다시 점검하지 않으므로 여기서 지운다
                         entries.remove(key, entry);
+                        entry.wipe();
                     } else if (entry.retainedAt.isBefore(cutoff)) {
                         end(key, false);
                     } else if (entry.valuesOutlived(cutoff)) {
