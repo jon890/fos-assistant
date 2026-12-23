@@ -21,8 +21,8 @@ const closed = (patch: Partial<Handoff>): Handoff => ({
   ...patch,
 });
 
-test("마침, 그만둠, 시간 지남을 사이트 이름이 든 한 줄로 쓴다", () => {
-  assert.equal(closedLoginText(closed({})), "네이버 로그인을 마쳤어요.");
+test("마친 로그인은 줄을 남기지 않고 그만둠과 시간 지남만 사이트 이름이 든 한 줄로 쓴다", () => {
+  assert.equal(closedLoginText(closed({})), null);
   assert.equal(
     closedLoginText(closed({ closedReason: "STOPPED" })),
     "네이버 로그인을 그만뒀어요.",
@@ -38,16 +38,17 @@ test("사이트 이름이 없으면 플러그인 이름을 쓰고, 비서가 띄
   assert.equal(
     closedLoginText(
       closed({
+        closedReason: "STOPPED",
         siteName: null,
         connectorId: "coupang",
         connectorTitle: "쿠팡",
       }),
     ),
-    "쿠팡 로그인을 마쳤어요.",
+    "쿠팡 로그인을 그만뒀어요.",
   );
   assert.equal(
-    closedLoginText(closed({ siteName: null })),
-    "로그인을 마쳤어요.",
+    closedLoginText(closed({ siteName: null, closedReason: "STOPPED" })),
+    "로그인을 그만뒀어요.",
   );
   assert.equal(
     closedLoginText(closed({ siteName: null, closedReason: "LOGIN_EXPIRED" })),
@@ -55,13 +56,14 @@ test("사이트 이름이 없으면 플러그인 이름을 쓰고, 비서가 띄
   );
 });
 
-test("그 답의 닫힌 로그인만 오래된 것부터 남기고 같은 글은 한 번만 보인다", () => {
+test("그 답의 닫힌 로그인 가운데 마침을 뺀 것을 오래된 것부터 남기고 같은 글은 한 번만 보인다", () => {
   const lines = closedLoginLines(
     [
-      closed({ handoffId: "d", siteName: "카카오" }),
-      closed({ handoffId: "c" }),
-      closed({ handoffId: "b" }),
-      closed({ handoffId: "a", closedReason: "STOPPED" }),
+      closed({ handoffId: "d", siteName: "카카오", closedReason: "STOPPED" }),
+      closed({ handoffId: "done" }),
+      closed({ handoffId: "c", closedReason: "STOPPED" }),
+      closed({ handoffId: "b", closedReason: "STOPPED" }),
+      closed({ handoffId: "a", closedReason: "INVALID" }),
       closed({ handoffId: "other", originExecutionId: 8 }),
     ],
     7,
