@@ -179,7 +179,11 @@ export function createProfileRoutes(state: FakeHermesState) {
         return true;
       }
       if (state.profiles.has(name)) {
-        send(response, 409, { error: "profile already exists" });
+        // 실제 Hermes 는 409 가 아니라 400 과 문장으로 거절한다.
+        send(response, 400, {
+          detail:
+            "A profile named that already exists. Choose a different name.",
+        });
         return true;
       }
       // 실제 plugin 처럼 만들기 본문의 MCP 토큰을 틀보다 먼저 그 profile 의 `.env` 에 쓴다(profile-provisioning 계약)
