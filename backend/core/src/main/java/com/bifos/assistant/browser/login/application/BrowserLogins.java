@@ -172,7 +172,7 @@ public class BrowserLogins {
     private void observeSiteDisplay(LoginEntry entry, LoginCardState card) {
         LoginTab tab = entry.judgedTab();
         LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
-        if (tab == null || entry.progress.submitted().isPresent() || entry.screenHeld || !LoginSiteScreens.readable(judgment)) {
+        if (tab == null || entry.progress.submitted().isPresent() || entry.screenHeld || !LoginPages.readable(judgment)) {
             return;
         }
         String site = card.provider() == null ? card.site() : card.provider().site();

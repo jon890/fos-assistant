@@ -14,22 +14,22 @@ class LoginSiteScreensTest {
     @Test
     @DisplayName("입력 칸이 없어도 로그인 화면으로 본 판단이면 공개 표시를 읽는다")
     void credentialsWithoutFieldsAreReadable() {
-        assertThat(LoginSiteScreens.readable(judgment(JudgeStage.CREDENTIALS, LoginJudgment.Flow.NONE, List.of()))).isTrue();
-        assertThat(LoginSiteScreens.readable(judgment(JudgeStage.CODE, LoginJudgment.Flow.NONE, List.of()))).isTrue();
+        assertThat(LoginPages.readable(judgment(JudgeStage.CREDENTIALS, LoginJudgment.Flow.NONE, List.of()))).isTrue();
+        assertThat(LoginPages.readable(judgment(JudgeStage.CODE, LoginJudgment.Flow.NONE, List.of()))).isTrue();
     }
 
 
     @Test
     @DisplayName("로그인됐거나 계정이 보이거나 화면이 넘어가는 중이면 공개 표시를 읽지 않는다")
     void skipsLoggedInAndAccountScreens() {
-        assertThat(LoginSiteScreens.readable(null)).isFalse();
-        assertThat(LoginSiteScreens.readable(LoginJudgment.notLogin())).isFalse();
-        assertThat(LoginSiteScreens.readable(judgment(JudgeStage.DONE, LoginJudgment.Flow.NONE, List.of()))).isFalse();
-        assertThat(LoginSiteScreens.readable(judgment(JudgeStage.KEEP_ASK, LoginJudgment.Flow.NONE, List.of()))).isFalse();
-        assertThat(LoginSiteScreens.readable(judgment(JudgeStage.ACCOUNT, LoginJudgment.Flow.NONE, List.of()))).isFalse();
-        assertThat(LoginSiteScreens.readable(judgment(JudgeStage.CREDENTIALS, LoginJudgment.Flow.NONE, List.of(1)))).isFalse();
-        assertThat(LoginSiteScreens.readable(judgment(JudgeStage.CREDENTIALS, new LoginJudgment.Flow(false, null, true, null), List.of()))).isFalse();
-        assertThat(LoginSiteScreens.readable(judgment(JudgeStage.CREDENTIALS, new LoginJudgment.Flow(true, null, false, null), List.of()))).isFalse();
+        assertThat(LoginPages.readable(null)).isFalse();
+        assertThat(LoginPages.readable(LoginJudgment.notLogin())).isFalse();
+        assertThat(LoginPages.readable(judgment(JudgeStage.DONE, LoginJudgment.Flow.NONE, List.of()))).isFalse();
+        assertThat(LoginPages.readable(judgment(JudgeStage.KEEP_ASK, LoginJudgment.Flow.NONE, List.of()))).isFalse();
+        assertThat(LoginPages.readable(judgment(JudgeStage.ACCOUNT, LoginJudgment.Flow.NONE, List.of()))).isFalse();
+        assertThat(LoginPages.readable(judgment(JudgeStage.CREDENTIALS, LoginJudgment.Flow.NONE, List.of(1)))).isFalse();
+        assertThat(LoginPages.readable(judgment(JudgeStage.CREDENTIALS, new LoginJudgment.Flow(false, null, true, null), List.of()))).isFalse();
+        assertThat(LoginPages.readable(judgment(JudgeStage.CREDENTIALS, new LoginJudgment.Flow(true, null, false, null), List.of()))).isFalse();
     }
 
 

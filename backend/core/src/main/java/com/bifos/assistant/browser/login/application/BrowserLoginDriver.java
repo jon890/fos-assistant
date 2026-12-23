@@ -230,7 +230,7 @@ public class BrowserLoginDriver {
      * 것이 아니면 빈 값이다. 같은 호스트의 진행 중 확인이 있으면 그 확인을 돌려준다.
      */
     CompletableFuture<?> noteJudgedScreen(Long userId, String tabId, String site, String host, LoginJudgment judgment) {
-        if (userId == null || tabId == null || host == null || host.isBlank() || !LoginSiteScreens.readable(judgment) || !LoginSites.belongs(host, site)) {
+        if (userId == null || tabId == null || host == null || host.isBlank() || !LoginPages.readable(judgment) || !LoginSites.belongs(host, site)) {
             return null;
         }
         CompletableFuture<?> current = judgedDisplays.get(host);

@@ -257,7 +257,7 @@ public class LoginJudging {
 
     /** 그 판단이 로그인 화면으로 본 문서면 공개 표시 읽기를 예약한다. 입력 칸이 없어도 읽는다. */
     private void note(LoginEntry entry, String tab, LoginScreenDigest digest, LoginJudgment judgment) {
-        if (digest == null || !digest.https() || !LoginSiteScreens.readable(judgment)) {
+        if (digest == null || !digest.https() || !LoginPages.readable(judgment)) {
             return;
         }
         String site = entry.site == null || entry.site.isBlank() ? LoginSites.site(digest.host()).orElse(digest.host()) : entry.site;
