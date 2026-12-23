@@ -204,15 +204,15 @@ class ModelSelectionTest {
 
 
     @Test
-    @DisplayName("고르지 않은 대화는 provider 모델 effort 를 모두 빼고 보낸다")
-    void unchosenConversationSendsWithoutProviderModelAndEffort() {
+    @DisplayName("고르지 않은 대화는 profile 의 기본 provider 와 모델을 적어 보내고 effort 는 뺀다")
+    void unchosenConversationNamesProfileDefaultWithoutEffort() {
         stub().willReturn(succeeded("run-1", "sess-1"));
 
         ChatTurn turn = chat.send(user, null, "안녕", AGENT_CODE);
 
         assertThat(stub().received()).singleElement().satisfies(command -> {
-            assertThat(command.provider()).as("provider").isNull();
-            assertThat(command.model()).as("model").isNull();
+            assertThat(command.provider()).as("provider").isEqualTo("example-provider");
+            assertThat(command.model()).as("model").isEqualTo("example-model");
             assertThat(command.reasoningEffort()).as("reasoning effort").isNull();
         });
         assertThat(executions.findById(turn.executionId()).orElseThrow().reasoningEffort())
@@ -259,8 +259,8 @@ class ModelSelectionTest {
 
 
     @Test
-    @DisplayName("기본값으로 보냈고 세션이 답하지 못하면 provider 모델 금액이 비어 있다")
-    void leavesProviderModelAndAmountEmptyWhenDefaultSentAndSessionSilent() {
+    @DisplayName("고르지 않고 보냈고 세션이 답하지 못하면 요청한 profile 기본 모델을 적고, 가격을 모르는 모델이라 금액은 비운다")
+    void recordsRequestedDefaultWithoutAmountWhenSessionIsSilent() {
         stub().willReturn(succeeded("run-1", "sess-1"));
         stub().willReportSessionRuntime(null);
 
@@ -268,8 +268,8 @@ class ModelSelectionTest {
 
         AgentExecution execution = executions.findById(turn.executionId()).orElseThrow();
         assertThat(execution.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
-        assertThat(execution.provider()).as("provider").isNull();
-        assertThat(execution.model()).as("model").isNull();
+        assertThat(execution.provider()).as("provider").isEqualTo("example-provider");
+        assertThat(execution.model()).as("model").isEqualTo("example-model");
         assertThat(execution.estimatedCostMicros()).as("estimated cost").isNull();
     }
 
@@ -403,7 +403,30 @@ class ModelSelectionTest {
 
 
     @Test
-    @DisplayName("profile 의 기본 모델을 숨기면 모델을 싣지 않는 실행을 제출하지 않고 MODEL HIDDEN 으로 남기며 숨김을 비우면 다시 돈다")
+    @DisplayName("칸이 모두 비고 profile 에 실제 기본 모델도 없으면 제출하지 않고 MODEL_NOT_CONFIGURED 로 실패한 실행 줄을 남긴다")
+    void recordsFailedRunWhenNoModelIsConfigured() {
+        HermesModelCatalog empty = new HermesModelCatalog(null, null, List.of());
+        when(modelClient.readCatalog(anyString(), anyString())).thenReturn(empty);
+        when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(empty);
+        Long conversationId = freshRoom(user).id();
+
+        assertThatThrownBy(() -> chat.send(user, conversationId, "안녕", null))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED);
+
+        assertThat(stub().received()).as("Hermes 에 제출한 수").isEmpty();
+        assertThat(executions.findByUserIdOrderByIdDesc(user.id(), PageRequest.of(0, 10)))
+            .singleElement()
+            .satisfies(failed -> {
+                assertThat(failed.status()).isEqualTo(ExecutionStatus.FAILED);
+                assertThat(failed.errorCode()).isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED.name());
+            });
+    }
+
+
+    @Test
+    @DisplayName("profile 의 기본 모델을 숨기면 칸이 모두 빈 실행을 제출하지 않고 MODEL HIDDEN 으로 남기며 숨김을 비우면 다시 돈다")
     void rejectsDefaultRunWhileProfileDefaultModelIsHiddenAndRunsAgainAfterUnhiding() {
         Long conversationId = freshRoom(user).id();
         stub().willReturn(succeeded("run-1", "sess-1"));
@@ -431,8 +454,8 @@ class ModelSelectionTest {
         assertThat(executions.findById(turn.executionId()).orElseThrow().status())
             .isEqualTo(ExecutionStatus.SUCCEEDED);
         assertThat(stub().received()).singleElement().satisfies(command -> {
-            assertThat(command.provider()).as("provider").isNull();
-            assertThat(command.model()).as("model").isNull();
+            assertThat(command.provider()).as("provider").isEqualTo("example-provider");
+            assertThat(command.model()).as("model").isEqualTo("example-model");
         });
     }
 

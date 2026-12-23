@@ -1,5 +1,9 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.ConversationTierChoice;
+
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -167,6 +171,9 @@ class ChatServiceTest {
     ChatMessageRepository messages;
 
     @Autowired
+    ModelSettingStore modelSettings;
+
+    @Autowired
     GroupSettingRepository groupSettings;
 
     @Autowired
@@ -274,6 +281,7 @@ class ChatServiceTest {
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
         deleteRows();
+        ConversationTierChoice.clear(groupSettings, transactions, 1L);
     }
 
 
@@ -340,6 +348,8 @@ class ChatServiceTest {
         Agent agent = agents.findByCode("dad").orElseThrow();
         Conversation first = conversations.save(Conversation.startedForRoom(dad.id(), "첫 대화", agent.id(), Instant.now()));
         Conversation second = conversations.save(Conversation.startedForRoom(dad.id(), "다음 대화", agent.id(), Instant.now()));
+
+        ConversationTierChoice.define(modelSettings, dad.groupId(), ModelTier.HIGH, ModelChoice.of("example-provider", "example-model", null));
 
         chat.chooseModelTier(dad, first.id(), ModelSelectionMode.TIER, ModelTier.HIGH, null);
 
@@ -1110,8 +1120,8 @@ class ChatServiceTest {
 
 
     @Test
-    @DisplayName("기본값으로 보냈고 세션이 답하지 못하면 provider와 모델이 비어 있다")
-    void providerAndModelAreEmptyWhenSentWithDefaultAndSessionCannotAnswer() {
+    @DisplayName("고르지 않고 보냈고 세션이 답하지 못하면 요청한 profile 기본 provider와 모델을 적는다")
+    void recordsRequestedDefaultWhenSessionCannotAnswer() {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
 
@@ -1119,8 +1129,8 @@ class ChatServiceTest {
 
         AgentExecution execution = executions.findById(turn.executionId()).orElseThrow();
         assertThat(execution.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
-        assertThat(execution.model()).as("model").isNull();
-        assertThat(execution.provider()).as("provider").isNull();
+        assertThat(execution.model()).as("model").isEqualTo("example-model");
+        assertThat(execution.provider()).as("provider").isEqualTo("example-provider");
     }
 
 
