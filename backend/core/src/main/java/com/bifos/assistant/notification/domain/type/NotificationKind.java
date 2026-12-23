@@ -34,7 +34,7 @@ public enum NotificationKind {
     PUSH_DEVICES_RESET,
     /** 배포 뒤 확인에서 기능이 하나라도 실패했다. 다음 확인이 통과해도 읽음으로 바꾸지 않는다(docs/features/admin/agent-quality/design.md). */
     QUALITY_CHECK_FAILED,
-    /** 아침 브리핑이 기본 대화에 답을 남겼다. 본문은 모델이 쓴 핵심 한 줄이고 22시부터 07시 전에 끝난 브리핑은 07시에 낸다(알림 스펙 DECISION25). */
+    /** 아침 브리핑이 기본 대화에 답을 남겼다. 본문은 모델이 쓴 핵심 한 줄이고 조용한 시간에 끝난 브리핑은 그 시간이 끝나면 낸다(알림 스펙 DECISION25). */
     MORNING_BRIEFING,
     /** 저장한 로그인을 꺼내려는 것을 막았다. 같은 사이트의 읽지 않은 알림이 있으면 더하지 않는다(in-chat-login 설계 DECISION13). */
     SAVED_LOGIN_BLOCKED,
