@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.dto.PinnedRunFailed;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -53,6 +55,7 @@ class PersonalRunFailuresTest {
         + "Use /login to sign in again, or /model to pick a different model. If it keeps failing, run `hermes doctor` on the host.";
 
     private final PersonalCredentialFailures port = mock(PersonalCredentialFailures.class);
+    private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private PersonalRunFailures failures;
     private StartedModelExecution<Object> started;
 
@@ -63,9 +66,10 @@ class PersonalRunFailuresTest {
         ModelProviderDeclaration declaration = repositoryDeclaration();
         ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
         when(declarations.find(declaration.id())).thenReturn(Optional.of(declaration));
+        when(declarations.byHermesProvider(declaration.hermesProvider())).thenReturn(Optional.of(declaration));
         ObjectProvider<PersonalCredentialFailures> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(port);
-        failures = new PersonalRunFailures(declarations, provider, new ServiceTimeProperties("Asia/Seoul"));
+        failures = new PersonalRunFailures(declarations, provider, new ServiceTimeProperties("Asia/Seoul"), publisher);
         started = new StartedModelExecution<>(
             new ResolvedModelTier(ModelChoice.of(declaration.hermesProvider(), "sonnet", null), ModelTier.MEDIUM, declaration.id()),
             new Object(), "rev-1");
@@ -104,7 +108,7 @@ class PersonalRunFailuresTest {
         when(provider.getIfAvailable()).thenReturn(port);
         when(port.unavailable(anyLong(), anyString())).thenReturn(outcome);
 
-        assertThat(new PersonalRunFailures(declarations, provider, new ServiceTimeProperties("Asia/Seoul"))
+        assertThat(new PersonalRunFailures(declarations, provider, new ServiceTimeProperties("Asia/Seoul"), publisher)
             .handle(started, 7L, failed(ISOLATED))).contains(notice);
     }
 
@@ -126,6 +130,46 @@ class PersonalRunFailuresTest {
 
         verify(port, never()).unavailable(any(), any());
         verify(port, never()).authFailed(any(), any(), any());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+        QUOTA | HTTP 429: too many requests
+        AUTH  | HTTP 401: Invalid bearer token
+        """)
+    @DisplayName("범주 없이 구독 provider 로 돈 실행의 실패는 나눈 종류만 알리고, 안내와 토큰 표시는 하지 않는다")
+    void pinnedRunAnnouncesOnlyTheKind(ModelProviderDeclaration.FailureKind kind, String text) {
+        ModelChoice choice = started.model().choice();
+        StartedModelExecution<Object> pinned = new StartedModelExecution<>(new ResolvedModelTier(choice, null), new Object());
+
+        assertThat(failures.handle(pinned, 7L, failed(text))).isEmpty();
+
+        verify(publisher).publishEvent(new PinnedRunFailed(7L, choice.provider(), kind));
+        verify(port, never()).unavailable(any(), any());
+        verify(port, never()).authFailed(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("범주가 있는 사람의 실행은 전처럼 안내와 토큰 표시만 하고 종류를 알리지 않는다")
+    void categoryRunDoesNotAnnounce() {
+        assertThat(failures.handle(started, 7L, failed("HTTP 401: Invalid bearer token"))).isPresent();
+
+        verify(port).authFailed(7L, started.model().category(), "rev-1");
+        verify(publisher, never()).publishEvent(any(Object.class));
+    }
+
+
+    @Test
+    @DisplayName("선언이 없는 공용 provider 의 실패는 안내도 종류 알림도 하지 않는다")
+    void sharedProviderIsIgnored() {
+        StartedModelExecution<Object> shared = new StartedModelExecution<>(
+            new ResolvedModelTier(ModelChoice.of("openai-codex", "frontier", null), ModelTier.MEDIUM), new Object());
+
+        assertThat(failures.handle(shared, 7L, failed("HTTP 429: too many requests"))).isEmpty();
+
+        verify(publisher, never()).publishEvent(any(Object.class));
     }
 
 

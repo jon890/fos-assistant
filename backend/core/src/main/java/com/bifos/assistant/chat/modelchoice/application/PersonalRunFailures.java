@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.modelchoice.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.PinnedRunFailed;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures.UnavailableOutcome;
@@ -14,12 +15,14 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
  * 개인 구독 범주로 돈 실행의 실패 글을 선언의 패턴으로 나누고, 종류에 따른 동작을 부른 뒤 대화에 보일 안내를 준다(Claude 구독 설계 「실패 분류」).
  *
  * <p>공용 범주 실행과 맞는 패턴이 없는 글은 지금 일반 실패 그대로다. 다시 시도하거나 다른 범주로 돌리지 않는다(스펙 DECISION13).
+ * 범주 없이 개인 구독 provider 로 돈 실행(모델을 고정한 품질 확인)은 안내도 토큰 표시도 하지 않고 나눈 종류만 {@link PinnedRunFailed} 로 알린다.
  * 재설정 시각은 서비스 시간대로 쓴다. 사용자마다의 시간대 칸은 없다.
  */
 @Slf4j
@@ -36,6 +39,7 @@ public class PersonalRunFailures {
     private final ModelProviderDeclarations declarations;
     private final ObjectProvider<PersonalCredentialFailures> failures;
     private final ServiceTimeProperties serviceTime;
+    private final ApplicationEventPublisher publisher;
 
 
     /**
@@ -45,8 +49,12 @@ public class PersonalRunFailures {
      * @return 대화에 남길 안내. 개인 구독 범주가 아니거나 맞는 패턴이 없으면 비어 있다
      */
     public Optional<String> handle(StartedModelExecution<?> started, Long agentId, RunResult result) {
-        String category = started == null ? null : started.model().category();
-        if (category == null || result == null) {
+        if (started == null || result == null) {
+            return Optional.empty();
+        }
+        String category = started.model().category();
+        if (category == null) {
+            announcePinned(started, agentId, result);
             return Optional.empty();
         }
         Optional<ModelProviderDeclaration.FailureMatch> match = declarations.find(category)
@@ -56,6 +64,15 @@ public class PersonalRunFailures {
         }
         UnavailableOutcome outcome = act(match.get().kind(), agentId, category, started.appliedRevision());
         return Optional.of(withoutNotifiedClaim(noticeOf(match.get())) + suffixOf(outcome));
+    }
+
+
+    /** 범주 없이 돈 실행의 provider 에 선언이 있으면 나눈 종류만 알린다. Hermes 의 원문은 넘기지 않는다. */
+    private void announcePinned(StartedModelExecution<?> started, Long agentId, RunResult result) {
+        String provider = started.model().choice().provider();
+        declarations.byHermesProvider(provider)
+            .flatMap(declaration -> declaration.classify(textOf(result)))
+            .ifPresent(match -> publisher.publishEvent(new PinnedRunFailed(agentId, provider, match.kind())));
     }
 
 
