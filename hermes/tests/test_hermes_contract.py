@@ -466,7 +466,7 @@ class HermesSourceTest(unittest.TestCase):
             python_dependencies=manifest["python_dependencies"], path=None))
         self.assertEqual(1, len(warnings))
         self.assertIn("Discovery does not install dependencies", warnings[0][0])
-        self.assertEqual("PyYAML==6.0.3", warnings[0][2])
+        self.assertEqual("PyYAML==6.0.4", warnings[0][2])
 
     def test_lazy_install_opt_out_blocks_default_plugins(self):
         """이미지의 환경 값이 있으면 Hermes 가 설정과 상관없이 기본 plugin 을 받지 않는다."""
@@ -743,7 +743,7 @@ class HermesSourceTest(unittest.TestCase):
             return found
 
         points = contract.UNATTENDED_APPROVAL
-        relative, starter, variable = points["exec_ask"]
+        relative, starter, variable, caller = points["exec_ask"]
         node = function(self.tree(self.root / relative), starter)
         exports = [statement for statement in ast.walk(node) if isinstance(statement, ast.Assign)
                    and any(isinstance(target, ast.Subscript)
@@ -752,10 +752,18 @@ class HermesSourceTest(unittest.TestCase):
                            for target in statement.targets)
                    and isinstance(statement.value, ast.Constant) and statement.value.value == "1"]
         self.assertTrue(exports, "%s 에 os.environ[%r] = \"1\" 할당이 없다. %s" % (starter, variable, revisit))
+        self.assertTrue(calls(function(self.tree(self.root / relative), caller), starter),
+                        "%s 가 %s 를 부르지 않아 ask 표식이 켜지지 않는다. %s" % (caller, starter, revisit))
 
-        relative, deciders, gate, flag = points["ask_first"]
+        relative, deciders, flag = points["ask_first"]
         tree = self.tree(self.root / relative)
-        for decider in deciders:
+        shell_guard = contract.SANDBOX_APPROVAL["guards"][1]
+        self.assertTrue(calls(function(tree, shell_guard), deciders[0][0]),
+                        "%s 가 %s 를 부르지 않는다. %s" % (shell_guard, deciders[0][0], revisit))
+        _, scan, contexts = points["scan"]
+        self.assertTrue(calls(function(tree, scan), contexts),
+                        "%s 가 %s 를 부르지 않는다. %s" % (scan, contexts, revisit))
+        for decider, gate in deciders:
             node = function(tree, decider)
             gated = calls(node, gate)
             self.assertTrue(gated, "%s 가 %s 를 부르지 않는다. %s" % (decider, gate, revisit))
@@ -775,9 +783,10 @@ class HermesSourceTest(unittest.TestCase):
         self.assertTrue([statement for statement in assigns(node, flag) if variable in strings(statement.value)],
                         "%s 가 %s 를 %s 에서 계산하지 않는다. %s" % (presence, flag, variable, revisit))
 
-        _, name, expected = points["callers"]
-        self.assertEqual(expected, callers_of(name),
-                         "%s 를 부르는 함수가 선언과 다르다. 새 호출이 ask 문맥을 먼저 보는지 확인한다. %s" % (name, revisit))
+        for key in ("callers", "scan_callers"):
+            _, name, expected = points[key]
+            self.assertEqual(expected, callers_of(name),
+                             "%s 를 부르는 함수가 선언과 다르다. 새 호출이 ask 문맥을 먼저 보는지 확인한다. %s" % (name, revisit))
 
         relative, guard, first, second = points["execute_code"]
         node = function(self.tree(self.root / relative), guard)
@@ -831,7 +840,8 @@ class HermesSourceTest(unittest.TestCase):
                   "_floor_block": lambda command, **kwargs: None, "_yolo_active": lambda: False,
                   "hardline_scan_incomplete": lambda command: False, "_presence": human_gate,
                   "get_current_session_key": human_gate}
-        selected(relative, (shell_guard, tool_gate, approved, skip_container), guards)
+        helpers = contract.SANDBOX_APPROVAL["guard_helpers"]
+        selected(relative, (shell_guard, tool_gate, approved, skip_container, *helpers), guards)
         batch = SimpleNamespace(consume_prepared_guard=lambda *args: None)
         with patch.dict(sys.modules, {"agent.terminal_approval_batch": batch}):
             for command in ("rm -rf /workspace/tmp", "python -c \"import shutil; shutil.rmtree('/workspace/tmp')\""):
@@ -899,8 +909,9 @@ class HermesSourceTest(unittest.TestCase):
         self.assertIsNone(_accepts(top_function(relative, name), shape))
         relative, name, setting, expected = contract.APPROVAL_GUARD["terminal_backend_key"]
         mappings = [node.value for node in self.tree(self.root / relative).body
-                    if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == name
-                                                           for target in node.targets)]
+                    if isinstance(node, (ast.Assign, ast.AnnAssign))
+                    and any(isinstance(target, ast.Name) and target.id == name
+                            for target in (node.targets if isinstance(node, ast.Assign) else [node.target]))]
         self.assertEqual(1, len(mappings), revisit)
         self.assertIsInstance(mappings[0], ast.Dict, revisit)
         values = [ast.literal_eval(value) for key, value in zip(mappings[0].keys, mappings[0].values)
@@ -929,7 +940,7 @@ class HermesSourceTest(unittest.TestCase):
         for key, (relative, name, shape) in points.items():
             with self.subTest(point=key):
                 self.assertIsNone(_accepts(top_function(relative, name), shape))
-        writer = top_function("tools/file_tools_write_guards.py", "_check_approval_required_write")
+        writer = top_function("tools/builtin/files/guards.py", "_check_approval_required_write")
         for key in ("key", "resolve"):
             self.assertTrue(calls(writer, points[key][1]),
                             "Hermes 의 승인 파일 쓰기 판정이 %s 를 쓰지 않는다. %s" % (points[key][1], revisit))
