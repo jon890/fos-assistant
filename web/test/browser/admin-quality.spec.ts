@@ -57,6 +57,57 @@ const OLD_CHECK = {
 
 const READY = { ready: true, hermesProfile: "evaluation", missing: [] };
 
+const SHARED_CHECK_MODEL = { category: null, tier: null, unreadable: false };
+
+/** 켠 범주(빈 단계 하나 포함), 끈 범주, 선언에서 빠진 범주다. 고를 수 있는 것은 켜고 선언된 범주의 모델이 있는 단계뿐이다. */
+const GROUP_MODEL_TIERS = {
+  tiers: [],
+  groupDefaultTier: null,
+  sharedName: null,
+  nameSource: null,
+  providersRead: true,
+  personal: [
+    personalCategory("claude", "Claude", true, [
+      ["MEDIUM", "claude-example-medium", "medium"],
+      ["HIGH", "claude-example-high", "high"],
+      ["PRO", null, null],
+    ]),
+    personalCategory("other", "꺼 둔 구독", false, [
+      ["HIGH", "other-example", null],
+    ]),
+    {
+      ...personalCategory("gone", "선언에서 빠진 구독", true, [
+        ["HIGH", "gone-example", null],
+      ]),
+      declared: false,
+    },
+  ],
+};
+
+function personalCategory(
+  id: string,
+  categoryName: string,
+  enabled: boolean,
+  tiers: [string, string | null, string | null][],
+) {
+  return {
+    id,
+    categoryName,
+    declared: true,
+    installable: true,
+    enabled,
+    tiers: tiers.map(([tier, model, reasoningEffort]) => ({
+      tier,
+      label: tier,
+      provider: model === null ? null : "anthropic",
+      model,
+      reasoningEffort,
+    })),
+    models: [],
+    tokenReaders: [],
+  };
+}
+
 /** 평가 사용자 상태와 확인 목록을 대역으로 답한다. 함수를 주면 요청마다 그때의 응답을 고른다. */
 async function fakeQuality(
   page: Page,
@@ -86,6 +137,14 @@ async function fakeQuality(
           json: { items: checks, nextCursor: null },
         })
       : route.fallback(),
+  );
+  await page.route("**/api/admin/quality/check-model", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status: 200, json: SHARED_CHECK_MODEL })
+      : route.fallback(),
+  );
+  await page.route("**/api/admin/model-tiers", (route) =>
+    route.fulfill({ status: 200, json: GROUP_MODEL_TIERS }),
   );
 }
 
@@ -886,4 +945,166 @@ test("평가 대화는 보낸 글과 답을 읽기 전용으로 보이고, 지�
 
   await page.goto(`/admin/quality/conversations/${gone}`);
   await expect(page.getByText("대화가 없어요")).toBeVisible();
+});
+
+test("확인 모델 칸은 켠 구독의 모델이 있는 단계만 보이고, 고르면 저장하는 동안 막고, 「공용 모델로」 를 고르면 비운다 @both", async ({
+  page,
+}) => {
+  await fakeQuality(page, () => READY, []);
+  const requests: { method: string; body: unknown }[] = [];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/admin/quality/check-model", async (route) => {
+    const method = route.request().method();
+    if (method === "GET") return route.fallback();
+    requests.push({ method, body: route.request().postDataJSON() });
+    if (method === "DELETE") return route.fulfill({ status: 204 });
+    await held;
+    return route.fulfill({
+      status: 200,
+      json: { category: "claude", tier: "HIGH", unreadable: false },
+    });
+  });
+  await page.goto("/admin/quality");
+
+  const box = page.getByTestId("quality-check-model");
+  const select = box.getByLabel("확인에 쓰는 모델");
+  await expect(select.locator("option")).toHaveText([
+    "공용 모델로",
+    "Claude · Medium · claude-example-medium · medium",
+    "Claude · High · claude-example-high · high",
+  ]);
+  await expect(box).toContainText("지금은 공용 모델로 확인해요.");
+
+  await select.selectOption("claude:HIGH");
+  await expect(select).toBeDisabled();
+  release();
+  await expect(select).toBeEnabled();
+  await expect(box).toContainText(
+    "지금 고른 값: Claude · High · claude-example-high · high",
+  );
+
+  await select.selectOption("");
+  await expect(box).toContainText("지금은 공용 모델로 확인해요.");
+  expect(requests).toEqual([
+    { method: "PUT", body: { category: "claude", tier: "HIGH" } },
+    { method: "DELETE", body: null },
+  ]);
+});
+
+test("확인 모델 저장이 거절되면 고르기를 앞 값으로 되돌리고 까닭을 알리고, 다시 읽는 동안에는 칸을 막는다 @both", async ({
+  page,
+}) => {
+  await fakeQuality(page, () => READY, []);
+  let rejected = false;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // 거절 뒤 다시 읽기를 붙잡아, 그동안 칸이 막혀 있는지 본다.
+  await page.route("**/api/admin/model-tiers", async (route) => {
+    if (rejected) await held;
+    return route.fulfill({ status: 200, json: GROUP_MODEL_TIERS });
+  });
+  await page.route("**/api/admin/quality/check-model", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        status: 200,
+        json: { category: "claude", tier: "MEDIUM", unreadable: false },
+      });
+    }
+    rejected = true;
+    return route.fulfill({
+      status: 400,
+      json: { code: "VALIDATION_FAILED", message: "the tier is empty" },
+    });
+  });
+  await page.goto("/admin/quality");
+
+  const box = page.getByTestId("quality-check-model");
+  const select = box.getByLabel("확인에 쓰는 모델");
+  await expect(select).toHaveValue("claude:MEDIUM");
+  await select.selectOption("claude:HIGH");
+  await expect(box.getByRole("alert")).toContainText(
+    "그룹에서 끈 범주이거나 그 단계에 모델이 없어요",
+  );
+  await expect(select).toHaveValue("claude:MEDIUM");
+  await expect(select).toBeDisabled();
+  release();
+  await expect(select).toBeEnabled();
+  await expect(select).toHaveValue("claude:MEDIUM");
+});
+
+test("저장된 확인 모델이 깨졌거나 고를 수 없게 됐으면 알리고 다시 고르게 한다", async ({
+  page,
+}) => {
+  await fakeQuality(page, () => READY, []);
+  let saved: unknown = { category: null, tier: null, unreadable: true };
+  await page.route("**/api/admin/quality/check-model", (route) =>
+    route.fulfill({ status: 200, json: saved }),
+  );
+  await page.goto("/admin/quality");
+
+  const box = page.getByTestId("quality-check-model");
+  await expect(box.getByRole("alert")).toContainText(
+    "저장된 값을 읽지 못해 확인이 실패해요",
+  );
+  await expect(box.getByLabel("확인에 쓰는 모델")).toHaveValue("unknown");
+
+  saved = { category: "other", tier: "HIGH", unreadable: false };
+  await page.reload();
+  await expect(box.getByRole("alert")).toContainText(
+    "쓸 수 없는 범주이거나 단계가 비었어요",
+  );
+});
+
+test("확인 결과는 모델과 그림 서비스의 까닭 코드를 한국어로, 모르는 코드는 그대로 보이고 실제로 돈 모델을 보인다 @both", async ({
+  page,
+}) => {
+  const reasons = [
+    ["MODEL_CREDENTIAL_MISSING", "평가 사용자에게 그 구독의 토큰이 없어요"],
+    ["MODEL_CREDENTIAL_REJECTED", "구독 토큰이 거절됐거나 만료됐어요"],
+    ["MODEL_QUOTA_EXHAUSTED", "모델 사용 한도가 찼어요"],
+    ["MODEL_UNAVAILABLE", "정한 모델을 쓸 수 없어요"],
+    ["MODEL_MISMATCH", "정한 모델이 아닌 모델로 돈 실행이 있어요"],
+    ["IMAGE_QUOTA_EXHAUSTED", "그림 서비스의 사용 한도가 찼어요"],
+    ["IMAGE_USES_OTHER_PROVIDER", "구독으로는 그림을 만들 수 없어"],
+    ["SOME_NEW_CODE", "SOME_NEW_CODE"],
+  ];
+  await fakeQuality(page, () => READY, [
+    {
+      ...FAILED_CHECK,
+      results: reasons.map(([reasonCode], index) => ({
+        feature: `FEATURE_${index}`,
+        status: "FAILED",
+        reasonCode,
+        elapsedMs: 1_000,
+        conversationPublicId: null,
+        executionIds: [],
+        servedModels:
+          reasonCode === "MODEL_MISMATCH"
+            ? [
+                {
+                  provider: "anthropic",
+                  model: "claude-example-other",
+                  reasoningEffort: "low",
+                },
+              ]
+            : [],
+      })),
+    },
+  ]);
+  await page.goto("/admin/quality");
+
+  const features = page.getByTestId("quality-feature");
+  await expect(features).toHaveCount(reasons.length);
+  for (const [index, [, text]] of reasons.entries()) {
+    await expect(features.nth(index)).toContainText(text);
+  }
+  await expect(features.nth(4)).toContainText(
+    "실제로 돈 모델: claude-example-other · low",
+  );
+  await expect(features.nth(0)).not.toContainText("실제로 돈 모델");
 });
