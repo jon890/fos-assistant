@@ -212,7 +212,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
 
         self.background(scenario)
 
-    def confirm(self, states, waits, changed=True, during=None, alive=True):
+    def confirm(self, states, waits, changed=True, during=None):
         """갓 바꾼 profile 의 확인을 끝까지 돌린다. (상태, 물은 횟수, 다시 읽힌 횟수)를 준다."""
         states, asked, reloads = list(states), [], []
 
@@ -222,7 +222,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
 
         async def reload():
             reloads.append(1)
-            return alive
+            return True
 
         async def main():
             self.loading.start("alice", self.home, PROVIDER, changed, reload)
@@ -246,11 +246,27 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         status, _, reloads = self.confirm(states, (0.001,))
         self.assertEqual((status, reloads), ("REGISTERED", limit))
 
-    def test_deleted_token_or_profile_stops_watching(self):
-        """다시 볼 때를 기다리는 동안 토큰이나 profile 이 지워지면 더 묻지 않고, 실패로 남기지 않는다"""
-        self.assertEqual(self.confirm([True, False], (0.01, 0.01, 0.01), alive=False),
-                         ("UNKNOWN", [True, False], 1))
+    def test_stop_ends_the_check_and_allows_a_new_one(self):
+        """토큰을 지우면 도는 확인과 차례를 기다리는 확인을 바로 끝내고, 다시 저장하면 새로 확인한다"""
+        self.outcome = True
 
+        async def scenario(start, done, called):
+            start(changed=True)
+            await asyncio.sleep(0)
+            task = self.loading._CHECKS["alice", PROVIDER].task
+            self.loading.stop("alice", PROVIDER)
+            self.loading.stop("bob", PROVIDER)
+            await asyncio.wait([task], timeout=5)
+            self.assertTrue(task.cancelled())
+            self.assertEqual(self.loading._CHECKS, {})
+            done.set()
+            self.assertTrue(start(changed=True))
+            self.assertEqual(await self.finish(), "REGISTERED")
+
+        self.background(scenario)
+
+    def test_deleted_profile_stops_watching(self):
+        """다시 볼 때를 기다리는 동안 profile 이 지워지면 더 묻지 않고, 실패로 남기지 않는다"""
         async def delete(reload):
             await asyncio.sleep(0)
             shutil.rmtree(self.home)

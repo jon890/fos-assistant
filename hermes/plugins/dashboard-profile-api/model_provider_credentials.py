@@ -367,6 +367,17 @@ def _delete(profile: str, provider: str, declaration):
     return _answer(changed)
 
 
+async def _delete_and_stop(profile: str, provider: str, declaration, lock):
+    """토큰을 지우고, 뒤에서 돌던 등록 확인을 끝낸다. 잠금 안에서 끝내 플러그인을 바꾸는 중에 끊지 않는다."""
+    import asyncio
+
+    async with lock:
+        answer = await asyncio.to_thread(_delete, profile, provider, declaration)
+        if declaration is not None:
+            provider_loading.stop(profile, declaration["hermesProvider"])
+    return answer
+
+
 def _declaration(provider) -> dict | None:
     if not isinstance(provider, str):
         return None
@@ -424,8 +435,7 @@ async def _model_provider_credential_request(request, lock):
     try:
         if method == "PUT":
             return await _put_and_check(body["profile"], declaration, body["value"], body["revision"], lock)
-        async with lock:
-            return await asyncio.to_thread(_delete, body["profile"], body["provider"], declaration)
+        return await _delete_and_stop(body["profile"], body["provider"], declaration, lock)
     except Exception as error:
         logger.error("dashboard-profile-api: 개인 구독 토큰을 %s 못했다: %s",
                      "쓰지" if method == "PUT" else "지우지", _failure_kind(error))
