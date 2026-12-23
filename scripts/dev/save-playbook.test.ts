@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -9,6 +17,7 @@ import { savePlaybook } from "./save-playbook.ts";
 const env = {
   FOS_PLAYBOOK_BASE_URL: "https://example.invalid/",
   FOS_PLAYBOOK_TOKEN: "test-only",
+  PUBLIC_REPO_DENYLIST: devNull,
 };
 const content = "## 화면 {#flow}\r\n먼저 화면을 읽는다.\r\n";
 
@@ -29,6 +38,236 @@ function fixture(t: TestContext) {
   ];
   return { dir, file, edit };
 }
+
+function adminHistory(
+  sites: Record<string, Record<string, string>>,
+): typeof fetch {
+  return async (url, init) => {
+    const target = new URL(String(url));
+    const endpoint = "/api/v1/admin/task-knowledge/playbooks";
+    assert.equal(init?.method, "GET");
+    assert.equal(init?.body, undefined);
+    if (target.pathname === endpoint) {
+      return Response.json(
+        Object.entries(sites).map(([site, files]) => ({
+          site,
+          paths: Object.keys(files),
+          title: "테스트",
+          common: site === "browser",
+          cleanupCandidates: [],
+        })),
+      );
+    }
+    const site = target.pathname.slice(endpoint.length + 1);
+    const path = target.searchParams.get("path")!;
+    return Response.json({
+      path,
+      revision: 1,
+      content: sites[site][path],
+      revisions: [],
+    });
+  };
+}
+
+test("모든 공용 원문을 그대로 내보내고 사라진 파일과 사이트를 지운 뒤 다시 실행해도 차이가 없다", async (t) => {
+  const { dir } = fixture(t);
+  const root = join(dir, "playbook-history");
+  const sites = {
+    browser: { "PLAYBOOK.md": "# 공통\n" },
+    "example-org": {
+      "PLAYBOOK.md": "# 예시\n",
+      "references/flow.md": content,
+      "references/access.md": "# 접근",
+    },
+  };
+  const api = adminHistory(sites);
+  await assert.rejects(
+    savePlaybook(["--check"], env, api, root),
+    /추가 browser\/PLAYBOOK.md/,
+  );
+  assert.ok(!existsSync(root));
+  await savePlaybook(["--export"], env, api, root);
+  assert.equal(
+    readFileSync(join(root, "example-org/references/flow.md"), "utf8"),
+    content,
+  );
+
+  const updated = adminHistory({
+    "example-org": {
+      "PLAYBOOK.md": "# 바꾼 예시\n",
+      "references/flow.md": content,
+    },
+    "new-site": { "PLAYBOOK.md": "# 새 사이트\n" },
+  });
+  const changes =
+    "삭제 browser/PLAYBOOK.md\n수정 example-org/PLAYBOOK.md\n삭제 example-org/references/access.md\n추가 new-site/PLAYBOOK.md";
+  await assert.rejects(savePlaybook(["--check"], env, updated, root), {
+    message: changes,
+  });
+  assert.ok(existsSync(join(root, "browser/PLAYBOOK.md")));
+  assert.equal(await savePlaybook(["--export"], env, updated, root), changes);
+  assert.ok(!existsSync(join(root, "browser")));
+  assert.ok(!existsSync(join(root, "example-org/references/access.md")));
+  assert.equal(
+    readFileSync(join(root, "example-org/PLAYBOOK.md"), "utf8"),
+    "# 바꾼 예시\n",
+  );
+  assert.equal(
+    readFileSync(join(root, "new-site/PLAYBOOK.md"), "utf8"),
+    "# 새 사이트\n",
+  );
+  for (const mode of ["--export", "--check"]) {
+    assert.equal(
+      await savePlaybook([mode], env, updated, root),
+      "이력 사본과 DB 원문이 같다.",
+    );
+  }
+});
+
+test("공개할 수 없는 정보가 있으면 종류와 파일명만 알려 주고 기존 사본에 손대지 않는다", async (t) => {
+  const { dir } = fixture(t);
+  const root = join(dir, "playbook-history");
+  const denylist = join(dir, "denylist.txt");
+  writeFileSync(denylist, "# 예시\nfixture-only-operator\n");
+  const settings = { ...env, PUBLIC_REPO_DENYLIST: denylist };
+  await savePlaybook(
+    ["--export"],
+    settings,
+    adminHistory({ browser: { "PLAYBOOK.md": "# 공통\n" } }),
+    root,
+  );
+  for (const [kind, value] of [
+    [
+      "운영 주소",
+      `https://${new URL(env.FOS_PLAYBOOK_BASE_URL).hostname}/guide`,
+    ],
+    ["운영 주소", "node.dev.internal"],
+    ["계정", "username: fixture-operator"],
+    ["메일", "fixture@example.org"],
+    ["전화번호", "010-0000-0000"],
+    ["토큰 또는 비밀값", env.FOS_PLAYBOOK_TOKEN],
+    ["토큰 또는 비밀값", `ghp_${"x".repeat(36)}`],
+    ["토큰 또는 비밀값", `AKIA${"X".repeat(16)}`],
+    ["토큰 또는 비밀값", `sk-proj-${"x".repeat(24)}`],
+    ["토큰 또는 비밀값", `sk-${"x".repeat(24)}`],
+    ["토큰 또는 비밀값", `sk-or-v1-${"0a".repeat(16)}`],
+    ["토큰 또는 비밀값", `sk-unknown-${"x".repeat(24)}`],
+    ["비공개 운영 정보", "fixture-only-operator"],
+  ]) {
+    const api = adminHistory({
+      browser: { "PLAYBOOK.md": "# 변경\n" },
+      "example-org": { "PLAYBOOK.md": `# 예시\n${value}\n` },
+    });
+    await assert.rejects(savePlaybook(["--export"], settings, api, root), {
+      message: `example-org/PLAYBOOK.md (${kind})`,
+    });
+    assert.equal(
+      readFileSync(join(root, "browser/PLAYBOOK.md"), "utf8"),
+      "# 공통\n",
+    );
+    assert.ok(!existsSync(join(root, "example-org")));
+  }
+});
+
+test("키 접두사와 비슷한 일반 주소와 macOS 폴더 정보 파일 때문에 내보내기가 멈추지 않는다", async (t) => {
+  const root = join(fixture(t).dir, "playbook-history");
+  mkdirSync(join(root, "example-org/references"), { recursive: true });
+  for (const dir of [".", "example-org", "example-org/references"])
+    writeFileSync(join(root, dir, ".DS_Store"), "");
+  const text =
+    "https://example.com/asia-pacific-store\nhttps://example.com/sk-telecom-membership-page\n";
+  const api = adminHistory({ "example-org": { "PLAYBOOK.md": text } });
+  assert.equal(
+    await savePlaybook(["--export"], env, api, root),
+    "추가 example-org/PLAYBOOK.md",
+  );
+  assert.equal(
+    readFileSync(join(root, "example-org/PLAYBOOK.md"), "utf8"),
+    text,
+  );
+});
+
+test("공개 정보 검사 목록을 읽을 수 없으면 사본을 쓰지 않고 멈춘다", async (t) => {
+  const { dir } = fixture(t);
+  const root = join(dir, "playbook-history");
+  const api = adminHistory({ browser: { "PLAYBOOK.md": "# 공통\n" } });
+  for (const settings of [
+    { ...env, PUBLIC_REPO_DENYLIST: join(dir, "missing.txt") },
+    { ...env, PUBLIC_REPO_DENYLIST: undefined },
+  ]) {
+    const home = process.env.HOME;
+    process.env.HOME = dir;
+    try {
+      await assert.rejects(
+        savePlaybook(["--export"], settings, api, root),
+        /검사 목록을 읽을 수 없다/,
+      );
+    } finally {
+      process.env.HOME = home;
+    }
+    assert.ok(!existsSync(root));
+  }
+});
+
+test("사본 경로를 벗어나는 API 응답과 로컬 심볼릭 링크를 거절한다", async (t) => {
+  const { dir, file } = fixture(t);
+  const root = join(dir, "playbook-history");
+  await assert.rejects(
+    savePlaybook(
+      ["--export"],
+      env,
+      adminHistory({
+        "example-org": { "PLAYBOOK.md": "# 예시", "../file.md": "밖의 파일" },
+      }),
+      root,
+    ),
+    /사이트 목록 응답/,
+  );
+  assert.ok(!existsSync(root));
+  mkdirSync(join(root, "example-org"), { recursive: true });
+  symlinkSync(file, join(root, "example-org/PLAYBOOK.md"));
+  await assert.rejects(
+    savePlaybook(
+      ["--export"],
+      env,
+      adminHistory({
+        "example-org": { "PLAYBOOK.md": "# 예시" },
+      }),
+      root,
+    ),
+    /일반 파일과 폴더만 둘 수 있다: example-org\/PLAYBOOK\.md/,
+  );
+  assert.equal(readFileSync(file, "utf8"), content);
+});
+
+test("내보내기가 진행 중이면 두 번째 명령은 API를 호출하거나 사본에 쓰지 않는다", async (t) => {
+  const root = join(fixture(t).dir, "playbook-history");
+  const api = adminHistory({ browser: { "PLAYBOOK.md": "# 공통" } });
+  const pending = Promise.withResolvers<void>();
+  const first = savePlaybook(
+    ["--export"],
+    env,
+    async (...args) => {
+      await pending.promise;
+      return api(...args);
+    },
+    root,
+  );
+  try {
+    await assert.rejects(
+      savePlaybook(["--export"], env, async () => assert.fail(), root),
+      /잠금/,
+    );
+    assert.ok(!existsSync(root));
+  } finally {
+    pending.resolve();
+    await first;
+  }
+  assert.equal(
+    readFileSync(join(root, "browser/PLAYBOOK.md"), "utf8"),
+    "# 공통",
+  );
+});
 
 test("승인 전에는 요청하지 않고 승인한 원문 전체와 읽은 파일 버전으로 저장한다", async (t) => {
   const { edit } = fixture(t);
