@@ -196,7 +196,8 @@ class PersonalRunFailuresTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', textBlock = """
-        없는 모델 | Native API error: There's an issue with the selected model (claude-sonnet-9-9). It may not exist or you may not have access to it.
+        없는 모델 | HTTP 404: Incomplete upstream response (first upstream attempt: status 404, capture incomplete, native retries denied: 4, upstream said: model: claude-sonnet-9-9): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED (request_id=req_1)
+        Claude Code 가 직접 낸 글 | Native API error: There's an issue with the selected model (claude-sonnet-9-9). It may not exist or you may not have access to it.
         낮은 버전 | Native API error: API Error: 400 Claude Code 2.1.219 does not support this model; version 2.1.255 or newer is required.
         """)
     @DisplayName("거절된 모델은 관리자에게 알려 달라고 안내하고, port 에 모델 이름과 단계를 넘기며, 토큰을 의심하지 않는다")
@@ -205,13 +206,13 @@ class PersonalRunFailuresTest {
         ModelProviderDeclaration declaration = new ModelProviderDeclaration("claude-subscription", "Claude", "Claude 구독", "claude-provider",
             List.of(), List.of(), true, null, null, List.of(new ModelProviderDeclaration.Failure(
                 ModelProviderDeclaration.FailureKind.MODEL_REJECTED,
-                "There's an issue with the selected model|does not support this model", notice)));
+                "first upstream attempt: status 404[^)]*upstream said: model:|There's an issue with the selected model|does not support this model", notice)));
         ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
         when(declarations.find(declaration.id())).thenReturn(Optional.of(declaration));
         @SuppressWarnings("unchecked")
         ObjectProvider<PersonalCredentialFailures> actions = mock(ObjectProvider.class);
         when(actions.getIfAvailable()).thenReturn(port);
-        // 고정 Hermes 와 provider 플러그인에서 잰 글이다(hermes/docs/contract/upgrade.md)
+        // 첫 글은 실제 Claude, 나머지는 가짜 Claude Code 로 잰 글이다(hermes/docs/contract/upgrade.md)
         String output = "Claude Code (subscription) didn't answer after 3 attempts — it looks temporarily unavailable. "
             + "Wait a minute and send /retry, or switch models with /model.\n\nProvider said: " + provider;
 
