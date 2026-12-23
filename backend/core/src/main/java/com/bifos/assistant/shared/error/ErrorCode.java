@@ -131,6 +131,12 @@ public enum ErrorCode {
      */
     PROVIDER_BLOCKED(HttpStatus.BAD_GATEWAY),
     /**
+     * 고른 모델의 사용 한도가 차서 그 실행이 실패했다. 다른 모델로 넘기지 않는다.
+     *
+     * <p>실행 줄에 남는 이름이기도 하다.
+     */
+    MODEL_QUOTA_EXHAUSTED(HttpStatus.BAD_GATEWAY),
+    /**
      * 실행이 성공으로 끝났는데 답 글이 비었고, 한 번 다시 물어도 비었다(answer-quality 스펙 REQ21). 화면은 질문 아래 「다시 시도」 를 보인다.
      *
      * <p>실행 줄에 남는 이름이기도 하다.

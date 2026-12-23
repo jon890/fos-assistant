@@ -23,6 +23,8 @@ const MESSAGES: Record<string, string> = {
   HERMES_RUN_FAILED: "실행을 마치지 못했어요. 잠시 뒤 다시 보내 주세요.",
   PROVIDER_BLOCKED:
     "이 모델은 지금 쓸 수 없어요. 다른 모델을 골라 다시 보내 주세요.",
+  MODEL_QUOTA_EXHAUSTED:
+    "이 모델의 사용 한도가 찼어요. 다른 모델을 고르거나 한도가 풀린 뒤 다시 보내 주세요.",
   // 다시 물어도 답이 비었다. 질문 아래 「다시 시도」 가 같은 질문을 새로 돌린다(answer-quality 스펙 REQ21).
   EMPTY_ANSWER: "답을 만들지 못했어요. 질문 아래 「다시 시도」 를 눌러 주세요.",
   MODEL_HIDDEN:
