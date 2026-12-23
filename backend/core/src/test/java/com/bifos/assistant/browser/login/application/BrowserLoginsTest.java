@@ -712,6 +712,27 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("사람이 원격 화면을 열면 그때부터 로그인 진행 기록을 보존하고, 뒤따른 조회는 사람 활동을 갱신하지 않는다")
+    void openingScreenRetainsLoginWithoutCountingPolls() {
+        UUID key = UUID.randomUUID();
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.empty());
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(6 * 60);
+        Instant opened = now;
+
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(5 * 60);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).tab()).isEqualTo(tab.tab());
+        logins.expire();
+
+        assertThat(logins.humanActivityAt(OWNER, key)).contains(opened);
+        assertThat(released).hasValue(0);
+    }
+
+
+    @Test
     @DisplayName("원격 화면을 열면 새 로그인 탭에 제출 감지를 걸고, 「다 했어요」 뒤 판단이 끝을 보면 받은 값을 저장한 뒤 감지를 멈춘다")
     void screenCapturesSubmitAndSaves() {
         UUID key = UUID.randomUUID();
@@ -1340,7 +1361,7 @@ class BrowserLoginsTest {
                 try {
                     held.countDown();
                     release.await(5, TimeUnit.SECONDS);
-                    entry.touchedAt = now;
+                    entry.retainedAt = now;
                 } finally {
                     entry.lock.unlock();
                 }
