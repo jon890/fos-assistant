@@ -270,6 +270,15 @@ public class McpToolCatalog {
     }
 
 
+    /** 무엇에 동의하는지는 비서가 화면을 읽고 판단한다. 기준은 docs/features/connectors/purchase-flow/spec.md 의 「판매처 소식 받기 쿠폰」 이 갖는다. */
+    private static final String CONSENT_GUIDE = "consent 는 판매처 소식 받기 쿠폰을 받을 때만 쓴다. 이 조회에서 사람이 고른 상품의 판매처가 광고 알림을 받겠다는 동의만으로 쿠폰을 주면, 주문서를 읽기 전에 사용자를 대신해 동의하고 받는다. 따로 묻지 않는다. 소식 받기, 알림 받기, 찜처럼 이름은 판매처마다 다르다. 고르지 않은 판매처에서는 동의하지 않는다. "
+        + "누르기 전에 단추와 둘레의 안내를 끝까지 읽고 무엇에 동의하는지 확인한다. 회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 하나라도 묶여 있거나 무엇에 동의하는지 알 수 없으면 누르지 않고 쿠폰 없이 진행한다. "
+        + "순서를 지킨다. (1) 누르기 직전에 offerId, revision, lookupId 와 consent={coupon: 화면에 적힌 쿠폰 이름 그대로, state: TRYING} 만 보낸다. ready 같은 조건 칸을 함께 보내면 누르기 전에 조회가 끝나므로 넣지 않는다. "
+        + "(2) consentId 와 state=TRYING 을 받았을 때만 단추를 한 번 누른다. 기록하지 못했다는 답이나 다른 state 를 받으면 누르지 않는다. 이미 소식을 받는 중인 화면이면 누르지 않고 state=ALREADY 로 갱신한다. "
+        + "(3) 누른 뒤 화면을 다시 읽고 consent={consentId, state} 만 보낸다. 쿠폰을 받았으면 RECEIVED, 동의는 됐지만 쿠폰을 받지 못했으면 NOT_RECEIVED 다. 처리 중이거나 확실하지 않으면 갱신하지 않고 다시 누르지도 않는다. "
+        + "(4) 주문서에서 할인을 읽고 consent 없이 조건을 보고한다. 쿠폰을 받지 못한 것은 ready=false 의 까닭이 아니다. "
+        + "입력의 consents 는 앞에서 시도한 동의다. 지금 고른 판매처의 것이 아니어도 그 판매처 화면이나 주문서의 할인에서 결과를 확인해 그 consentId 로 갱신한다. 동의가 되지 않은 것이 화면에서 분명할 때만 (1)부터 다시 한다. "
+        + "마지막 답에 동의한 판매처와 쿠폰을 받았는지 알린다. ";
     private static final String REWARD_GUIDE = "주문서에서 읽은 적립은 rewards 에 카드와 포인트 조합마다 한 줄로 넣는다. 미리 골라 둘 조합의 적립은 꼭 읽어 본다. "
         + "그 카드로 결제할 때의 줄은 card 를 넣고 어느 카드로나 받는 적립까지 더한 전체 금액을 적는다. 어느 카드로 결제해도 받는 적립만 읽었으면 card 를 비운다. "
         + "pointsKrw 는 그때 쓴 포인트, expectedRewardKrw 는 받을 수 있다고 확인한 적립, conditionalRewardKrw 와 rewardConditions 는 조건이 남은 적립과 그 조건이다. 읽지 않은 조합은 짐작해 넣지 않는다. ";
@@ -304,12 +313,14 @@ public class McpToolCatalog {
             Map.entry("title", text), Map.entry("store", text), Map.entry("configuration", text), Map.entry("unitCount", number), Map.entry("unitLabel", text),
             Map.entry("expectedTotalKrw", number), Map.entry("expectedRewardKrw", number), Map.entry("conditionalRewardKrw", number),
             Map.entry("rewardConditions", text), Map.entry("excludedReason", text), Map.entry("candidateId", text),
-            Map.entry("optionIds", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text)), Map.entry("discountKrw", number)));
+            Map.entry("optionIds", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text)), Map.entry("discountKrw", number), Map.entry("consentCouponKrw", number)));
         var line = Map.of("type", "string", "maxLength", 200);
         var reward = Map.of("type", "object", "additionalProperties", false, "required", List.of("pointsKrw"), "properties", Map.of("card", card,
             "pointsKrw", number, "expectedRewardKrw", number, "conditionalRewardKrw", number, "rewardConditions", line));
         var preferred = Map.of("type", "object", "additionalProperties", false, "properties",
             Map.of("card", card, "pointsKrw", number, "reason", line, "leaveCardEmpty", flag));
+        var consent = Map.of("type", "object", "additionalProperties", false, "required", List.of("state"), "properties", Map.of("consentId", text, "coupon", line,
+            "state", Map.of("type", "string", "enum", List.of("TRYING", "RECEIVED", "NOT_RECEIVED", "ALREADY"))));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
@@ -323,7 +334,9 @@ public class McpToolCatalog {
                 + "결제 예상액에 반영한 할인은 discountKrw 에 적는다. 후보에 넣은 상품이면 candidateId 에 그 후보 id 를, optionIds 에 비교한 구성의 옵션 id 를 넣어 고르는 자리 옆에 보이게 한다. 후보에 넣지 않은 상품은 두 칸을 비운다. "
                 + "현재 사용자 조건과 결제수단에서 받을 수 있다고 확인한 적립 예상액은 expectedRewardKrw, 사용자에게 적용될지 확인 못 한 조건부 추가 적립(확인한 적립과 중복되지 않는 값)은 conditionalRewardKrw, 적용 조건은 rewardConditions 에 적는다. 적립은 실제 결제 예상액에서 차감하지 않는다. "
                 + "구매 후보 보고 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. 공개 정보만으로 사용자별 적립이나 필수 옵션을 확인하지 못했으면 사이트가 허용하는 로그인 상세에서 실제 금액과 적용 조건을 확인한다. "
-                + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
+                + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. "
+                + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
+                + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
                 + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
@@ -337,9 +350,9 @@ public class McpToolCatalog {
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "
-                + REWARD_GUIDE + PREFERRED_GUIDE,
-                "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId",
-                    "pointsSupported", "cardsSupported", "cards", "ready"),
+                + "조건을 보고할 때는 pointsSupported, cardsSupported, cards, ready 를 꼭 넣는다. "
+                + CONSENT_GUIDE + REWARD_GUIDE + PREFERRED_GUIDE,
+                "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId"),
                     "properties", Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number),
                         Map.entry("lookupId", text), Map.entry("shippingKrw", number),
                         Map.entry("discountKrw", number), Map.entry("orderSubtotalKrw", number), Map.entry("orderTotalKrw", number), Map.entry("destination", text),
@@ -347,7 +360,7 @@ public class McpToolCatalog {
                         Map.entry("pointsSupported", flag), Map.entry("balanceKrw", number),
                         Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
                         Map.entry("cards", Map.of("type", "array", "maxItems", CARDS_MAX, "items", card)),
-                        Map.entry("rewards", Map.of("type", "array", "maxItems", REWARDS_MAX, "items", reward)), Map.entry("preferred", preferred),
+                        Map.entry("rewards", Map.of("type", "array", "maxItems", REWARDS_MAX, "items", reward)), Map.entry("preferred", preferred), Map.entry("consent", consent),
                         Map.entry("ready", flag), Map.entry("failureReason", Map.of("type", "string", "maxLength", 200))),
                     "additionalProperties", false)));
     }
