@@ -301,9 +301,23 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 - 사람 없는 실행(브리핑, 살펴보기, 예약 작업) 모두에 적용한다. 각 실행이 지금 쓸 수 있는 도구를 넓히지 않고, 로그인에 필요한 것만 그 위에 연다. 저절로 로그인한 실행은 그 사이트에서 읽기만 한다.
 - `browser_secret_fill` 은 저장한 비밀번호에만 쓴다. 휴대폰 승인이나 인증번호가 필요했던 사이트에는 값을 넣지 않는다. `SavedLoginHistory.lastNeededHuman` 은 사람이 승인해 성공하면 거짓이 되므로 쓰지 못한다. 서버가 그 카드를 열 때 표시를 남기고, 그런 카드 없이 로그인에 성공하면 지운다. 처음 승인을 요구하는 계정은 미리 알 수 없어 알림이 한 번 갈 수 있다.
 - 사용자가 있을 때 간편 로그인을 마치면, 로그인 화면에 들어온 뒤 제공자 창이 열리기까지 누른 요소를 화면 주소(질의 제외), 요소의 종류, 이름의 해시로 남긴다. 로그인 화면으로 이동시킨 누르기는 넣지 않는다. 사용자가 없을 때는 같은 주소에서 그 목록에 있는 요소만 누를 수 있다. 제공자 창 안에서는 "제공자 창의 동의 경계" 의 셋만 할 수 있다.
-- 지금 브리핑이 쓰는 `browser_page_click` 도 로그인 화면에서는 같은 목록을 본다.
+- 지금 브리핑이 쓰는 `browser_page_click` 도 로그인 화면에서는 같은 목록만 받는다. 로그인 화면인지는 아래 "로그인 화면을 가리는 기준" 이 정한다. 그 밖의 화면에서는 지금 규칙 그대로다.
 - 한 사이트에 누르기는 10번까지다. 글자 넣기, 고르기, 창에 답하기는 받지 않는다. 원래 사이트로 돌아오면 다시 읽기만 한다.
 - 사이트가 단추를 바꿔 목록과 맞지 않으면 할 일로 남긴다. 사용자가 다음에 로그인하면 목록이 새로 생긴다.
+
+로그인 화면을 가리는 기준은 모델 판단 없이 서버가 이미 아는 사실 셋이다. 하나라도 맞으면 로그인 화면이다.
+
+1. 보이는 비밀번호 칸이 있다.
+2. 그 일의 제공자 창이다. 사람 없는 실행에서는 누른 뒤 등록 도메인이 바뀐 화면도 제공자 창으로 둔다.
+3. 화면 주소(질의 제외)가 기억한 목록의 주소와 같다.
+
+| 쓰는 곳 | 지금 | 새 기준 |
+| --- | --- | --- |
+| `browser_page_click` | `LoginScreenGuard` 가 로그인 화면이면 모두 거절한다 | 로그인 화면이면 기억한 목록의 요소만 받는다. 제공자 창에서는 동의 경계도 본다 |
+| `BriefingBrowserScope.onPage` | 서비스 사이트 밖은 판단이 로그인 화면일 때만 받는다. 판단이 실패하면 거절한다 | 기준에 맞으면 받고 아니면 지금처럼 `outside_service` 로 거절한다. 모델을 부르지 않으므로 판단 실패의 답은 없앤다 |
+| `BriefingBrowserScope.read` | 판단이 로그인 화면이 아니라고 할 때만 "로그인 필요" 표시를 끈다 | 서비스 사이트의 화면이 기준에 맞지 않으면 끈다 |
+
+비밀번호 칸 없이 간편 로그인 단추만 있고 전에 로그인한 적도 없는 화면은 로그인 화면으로 알지 못한다. 그런 단추를 눌러도 다른 도메인으로 가면 제공자 창이라 처음 보는 동의는 눌리지 않는다. "로그인 필요" 표시가 잘못 꺼질 수 있지만 다음 브리핑이 읽지 못하면 다시 켠다.
 
 로그인 화면이 아닌 곳의 글쓰기, 신청, 설정 단추는 목록에 없으므로 비서가 화면 글에 속아도 눌리지 않는다.
 
@@ -385,8 +399,8 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 
 | PR | 끊는 연결 |
 | --- | --- |
-| 2 | `LoginApprovals`, `BrowserLogins`, `LoginCards`, `LoginEntry`, `LoginJudging`, `BrowserRelogin`, `SavedLoginFill`, `LoginTabCleanup`, `HandoffLogins` 가 제공자 단계를 부른다. 카드의 제공자 단추(`method` 요청)는 남기고, 누르면 카드를 닫고 `HandoffLoginContinuation` 으로 "사용자가 네이버를 골랐다" 를 비서에게 준다. `LoginScreenGuard` 의 정적 함수를 쓰는 `McpBrowserLoginNeededTool`, `McpServiceConnectTool`, `McpBrowserClicks`, `McpBrowserActPlan` 도 고친다 |
-| 4 | `BrowserLogins`, `LoginCards`, `SavedLoginFill`, `SavedLogins`, `ReloginGate`, `BrowserLoginRequester`, `HandoffConnections`, `CheckoutDrafts`, `SavedLoginAlerts` 가 다시 로그인을 부른다. 비서가 먼저 저장한 값을 넣으므로 `browser_login_needed` 의 자동 로그인도 뺀다. `SimpleAuths` 가 쓰는 시도 상한 값은 남는 쪽으로 옮긴다. `BriefingBrowserScope`, `ServiceConnects`, `ServiceConnectTabs` 의 `LoginPages` 판단은 없앤다. 브리핑이 무엇을 누를 수 있는지는 기억한 목록이 정하므로 로그인 화면인지 따로 묻지 않는다 |
+| 2 | `LoginApprovals`, `BrowserLogins`, `LoginCards`, `LoginEntry`, `LoginJudging`, `BrowserRelogin`, `SavedLoginFill`, `LoginTabCleanup`, `HandoffLogins` 가 제공자 단계를 부른다. 카드의 제공자 단추(`method` 요청)는 남기고, 누르면 카드를 닫고 `HandoffLoginContinuation` 으로 "사용자가 네이버를 골랐다" 를 비서에게 준다. `LoginScreenGuard` 의 거절에 기대던 브리핑의 누르기는 "로그인 화면을 가리는 기준" 으로 바꾸고, 기억한 목록을 여는 것은 PR 4 라 그때까지 로그인 화면의 누르기를 모두 거절한다. `LoginScreenGuard` 의 정적 함수를 쓰는 `McpBrowserLoginNeededTool`, `McpServiceConnectTool`, `McpBrowserClicks`, `McpBrowserActPlan` 도 고친다 |
+| 4 | `BrowserLogins`, `LoginCards`, `SavedLoginFill`, `SavedLogins`, `ReloginGate`, `BrowserLoginRequester`, `HandoffConnections`, `CheckoutDrafts`, `SavedLoginAlerts` 가 다시 로그인을 부른다. 비서가 먼저 저장한 값을 넣으므로 `browser_login_needed` 의 자동 로그인도 뺀다. `SimpleAuths` 가 쓰는 시도 상한 값은 남는 쪽으로 옮긴다. `BriefingBrowserScope`, `ServiceConnects`, `ServiceConnectTabs` 의 `LoginPages` 판단은 없앤다. 브리핑은 "로그인 화면을 가리는 기준" 으로 바꾼다 |
 | 5 | `BrowserLoginDriver` 와 간편인증이 `LoginEntry`, `LoginFill`, `BrowserLogins` 의 작은 함수를 쓴다. 쓰는 쪽으로 옮긴다. `LoginSubmitWatch` 는 `LoginTab` 과 `LoginEntry` 대신 새 카드의 줄과 작업 탭을 받는다. `ConnectorSubtaskResumeListener`, `HandoffButtons`, `HandoffLoginTurns`, `LoginCardExpirySweep`, `ConnectorHandoffs`, `ConnectorBrowserHumanCards`, `ConnectorHandoffController`, `WorkLoopLoginRequests` 는 새 카드의 열기와 닫기를 쓴다 |
 | 6 | `PaymentScreens`, `PurchaseOrderScreens` 가 `LoginScreens` 로 화면 글을 읽는다. 지우기 전에 `page-read.ts` 의 읽기로 바꾸는 PR 을 따로 둔다. 판단 실행의 포트를 쓰는 `PaymentOrderJudge`, `HandoffButtons`, `HandoffLoginJudgeRuns` 는 옮긴 포트를 쓴다 |
 
@@ -411,7 +425,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 | REQ2, REQ3, REQ5, REQ9, REQ10 | 이미지 테스트의 실제 Chromium. 접힌 탭, 덮은 팝업, 이웃 글 이름, 같은 등록 도메인의 끼워진 화면, 가려진 비밀번호와 드러난 비밀번호, 바뀐 노드, 로그인 양식 안의 다른 단추, 창 네 종류. 미리 심은 스크립트와 서비스 워커가 있는 문서는 다시 연 뒤에만 넣고, 접힌 탭 안의 칸이면 넣지 않고 `reopened` 를 주는지 |
 | REQ4, REQ6, REQ13, REQ14 | Control Plane 테스트. 거절 까닭마다 하나, 일마다의 시도 상한(1시간이 지나도, 동의나 휴대폰 승인 카드를 거쳐 이어 간 뒤에도 네 번째 넣기를 거절), 새 카드를 띄운 뒤에도 저절로 여는 횟수가 이어지는 것, 계정 이름이 든 동의 단추, `submit_ref` 와 `keep_ref` 로 경계를 지나려는 요청, 주소로 새로 연 제공자 화면, 동의 화면이 같을 때와 달라졌을 때, 비서가 `signed_in` 으로 거짓 보고해도 동의 기록이 생기지 않는 것 |
 | REQ7, REQ8, REQ12 | 넘기기와 이어 가기의 통합 테스트. 만료와 제출이 겹칠 때, 제출 중에 다시 뜰 때, 대화가 바쁠 때, 제출 중에 그만둘 때, 하위 작업 둘이 같은 사이트에서 각자 부탁할 때. 카드는 웹 브라우저 테스트의 데스크톱과 모바일 폭 |
-| REQ15, REQ16 | 브리핑 도구 테스트(기억하지 않은 단추, 상한, 로그인 뒤 누르기를 거절)와 승인 이어 가기 테스트 |
+| REQ15, REQ16 | 브리핑 도구 테스트(로그인 화면에서 기억하지 않은 단추, 상한, 로그인 뒤 누르기를 거절. 로그인 화면이 아니면 지금 되는 누르기가 그대로 되는 것. 서비스 사이트 밖의 로그인 화면은 읽고 다른 화면은 거절하는 것)와 승인 이어 가기 테스트 |
 | REQ17 | 합성 값으로 모든 방식을 돈 뒤 가짜 Hermes 의 요청, 도구 기록, 로그에서 그 값을 찾는 테스트 하나. PR 2 가 만들고 뒤 PR 이 방식을 더한다 |
 | REQ18 | PR 6 에서 지운 이름이 저장소에 없는지 본다 |
 | REQ1, REQ11 과 흐름 전체 | 실제 사이트. PR 마다의 칸은 "PR 마다 지우는 줄과 확인할 칸" 이 갖는다 |
