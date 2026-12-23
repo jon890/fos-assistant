@@ -61,15 +61,15 @@ test("막힌 탭이 답할 때까지만 창이 뜬 탭을 고르고, 보여 주�
 });
 
 test("원격 화면은 창이 뜬 탭에서 창의 답만 받고, 막힌 탭이 풀리면 다음 조회를 기다리지 않고 돌아와 크기를 적용한다", async (t) => {
-  const sent: [string, string][] = [];
+  const sent: [string, string, object?][] = [];
   t.mock.method(globalThis, "fetch", async () =>
     Response.json({
       webSocketDebuggerUrl: "ws://127.0.0.1:123/devtools/browser/test",
     }),
   );
   t.mock.method(ScreenCdp, "connect", async (url: string) => ({
-    send: async (method: string) => {
-      sent.push([url.at(-1)!, method]);
+    send: async (method: string, params?: object) => {
+      sent.push([url.at(-1)!, method, params]);
       return {
         targetInfos: ["B", "C"].map((targetId) => ({
           type: "page",
@@ -110,7 +110,15 @@ test("원격 화면은 창이 뜬 탭에서 창의 답만 받고, 막힌 탭이 
     return assert.fail(tabId + " 로 바로 옮기지 않았다");
   };
   session.receive({ type: "open", deadlineMs: 10_000 });
-  await attached("C");
+  const start = await attached("C");
+  // 앞서 받은 크기가 있으면 새 탭은 차지 판정을 받을 때까지 그림을 시작하지 않는다. 창이 뜬 탭에서는 그 판정도 늦을 수 있다
+  const old = { type: "resize", width: 500, height: 400 } as const;
+  session.receive({
+    type: "input",
+    generation: start.generation,
+    seq: 0,
+    input: old,
+  });
   const { promise, resolve } = Promise.withResolvers<void>();
   blocked.enter(
     { tabId: "C", askingTabId: "B", tabs: ["B"] },
@@ -125,18 +133,22 @@ test("원격 화면은 창이 뜬 탭에서 창의 답만 받고, 막힌 탭이 
     { type: "navigate", url: "https://example.org/" } as const,
     { type: "resize", width: 800, height: 600 } as const,
   ].entries()) {
-    session.receive({ type: "input", generation, seq, input });
-    assert.deepEqual(events.at(-1), { type: "ack", seq, result: "discarded" });
+    session.receive({ type: "input", generation, seq: seq + 1, input });
+    assert.deepEqual(events.at(-1), {
+      type: "ack",
+      seq: seq + 1,
+      result: "discarded",
+    });
   }
   session.receive({
     type: "input",
     generation,
-    seq: 4,
+    seq: 5,
     input: { type: "dialog", action: "accept" },
   });
   await pause(0);
   // 이 대역에는 창이 없어 답은 실패하지만 버리지는 않는다
-  assert.deepEqual(events.at(-1), { type: "ack", seq: 4, result: "failed" });
+  assert.deepEqual(events.at(-1), { type: "ack", seq: 5, result: "failed" });
   assert.deepEqual(
     sent.filter(([tab, method]) => tab === "B" && !/screencast/i.test(method)),
     [],
@@ -149,11 +161,12 @@ test("원격 화면은 창이 뜬 탭에서 창의 답만 받고, 막힌 탭이 
     claimed: false,
   });
   await pause(0);
-  assert.ok(
-    sent.some(
-      ([tab, method]) =>
-        tab === "C" && method === "Emulation.setDeviceMetricsOverride",
-    ),
+  const sizes = sent.filter(
+    ([, method]) => method === "Emulation.setDeviceMetricsOverride",
+  );
+  assert.deepEqual(
+    sizes.map(([tab, , size]) => [tab, size]),
+    [["C", { width: 800, height: 600, deviceScaleFactor: 1, mobile: false }]],
     "창이 뜬 탭에서 받은 크기를 돌아온 탭에 쓴다",
   );
 });

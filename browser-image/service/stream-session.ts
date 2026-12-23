@@ -68,15 +68,13 @@ export class ScreenSession {
     if (m.seq <= this.lastSeq || this.pending >= STREAM.queue)
       return this.fail();
     this.lastSeq = m.seq;
+    // 창이 뜬 탭을 대신 보여 주는 동안의 크기는 돌아간 탭에 쓰려고 적어만 둔다. 웹은 크기가 다시 바뀔 때만 보낸다
+    if (current && tab.asking && m.input.type === "resize")
+      this.sizes.last = { width: m.input.width, height: m.input.height };
     // 열린 확인 창이 크기 적용을 막을 수 있어 그 창에는 먼저 답할 수 있게 한다.
-    if (!current || (tab.start && m.input.type !== "dialog"))
+    // 창이 뜬 탭을 대신 보여 주는 동안에는 창의 답만 받는다. 지금 탭으로 돌아가기 전에 친 글이 이 탭에 들어가지 않게 한다
+    if (!current || ((tab.start || tab.asking) && m.input.type !== "dialog"))
       return this.emit({ type: "ack", seq: m.seq, result: "discarded" });
-    // 창이 닫힌 뒤 지금 탭으로 돌아가기 전에 친 글이 이 탭에 들어가지 않게 한다. 크기는 돌아간 탭에 쓰려고 적어만 둔다
-    if (tab.asking && m.input.type !== "dialog") {
-      if (m.input.type === "resize")
-        this.sizes.last = { width: m.input.width, height: m.input.height };
-      return this.emit({ type: "ack", seq: m.seq, result: "discarded" });
-    }
     this.pending++;
     void tab.inputs
       .run(m.input)
