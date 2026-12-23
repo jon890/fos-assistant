@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application.dto;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 
 /**
@@ -8,8 +9,14 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
  * @param site 그 탭 주소의 호스트. 탭을 찾지 못했으면 빈 글이다
  * @param dialogs 누르는 동안 만난 창. 글은 사이트가 쓴 것이다
  * @param acted 서비스가 그 단계를 시작했는가. 닫지 않은 창 때문에 멈췄으면 눌렸을 수 있다
+ * @param cover 대상을 덮은 요소. {@link Status#COVERED} 에만 있고 글은 사이트가 쓴 것이다
  */
-public record PageClick(Status status, String site, PageDialogs dialogs, boolean acted) {
+public record PageClick(Status status, String site, PageDialogs dialogs, boolean acted, Cover cover) {
+
+    public PageClick(Status status, String site, PageDialogs dialogs, boolean acted) {
+        this(status, site, dialogs, acted, null);
+    }
+
 
     public PageClick(Status status, String site) {
         this(status, site, PageDialogs.NONE, false);
@@ -27,6 +34,8 @@ public record PageClick(Status status, String site, PageDialogs dialogs, boolean
         OWNED_SITE,
         /** 읽는 사이 다른 페이지로 갔거나 누르기 직전 요소가 달라졌다. */
         PAGE_CHANGED,
+        /** 팝업 같은 다른 요소가 그 요소를 덮어 누르지 못했다. */
+        COVERED,
         /** 그 탭이 접속하지 못한 주소의 Chrome 오류 화면이다({@code PageReadStatus#PAGE_UNREACHABLE}). */
         PAGE_UNREACHABLE,
         /** 그 번호의 요소가 지금 화면에 없다. */
