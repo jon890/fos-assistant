@@ -358,17 +358,20 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action))
     );
   };
-  // 이체를 뜻하는 낱말이다. "배송금액" 이나 "어린이체험" 처럼 낱말 가운데의 글자는 이체가 아니라서 낱말의 시작만 보고, 앞에 한글이 붙으면
-  // 이체의 종류를 이르는 말일 때만 본다
-  const TRANSFER_WORD =
-    /(?:(?<![가-힣])|(?<=계좌|즉시|예약|자동|실시간|바로|빠른|간편|해외|국내|타행|당행|급여|최종|\d[만천]?원))(?:이체|송금)|transfer/i;
+  // 이체와 글자만 겹치는 말이다. 여기 없는 말은 이체로 보고 잠근다. "당발송금" 이나 "환전송금" 은 실제 송금이라 "발송금" 과 "전송금" 은
+  // 낱말의 시작일 때만 빼고, "이체인증" 과 "이체중계좌" 는 실제 이체라 빼지 않는다
+  const NOT_TRANSFER =
+    /(?<![선후])배송금|(?<![가-힣])(?:총|생|재)?[운방발전수]송금|(?:어린이|아이|놀이)체험|(?:어린이|아이)체육|종이체인(?![증출])|아이체중계(?!좌)/g;
+  // 이체를 뜻하는 낱말이 있는가. 글자만 겹치는 말을 뺀 나머지에서 찾는다
+  const mentionsTransfer = (text) =>
+    /이체|송금|transfer/i.test((text || "").replace(NOT_TRANSFER, " "));
   // 메뉴 말고 화면에 보이는 이체 신호다. 하나라도 있으면 메뉴 제목도 이체 화면의 신호로 남긴다
   const transferOutside = (area) => {
     // 제목이 이체 화면이라고 알리면 단추 이름이 "다음" 이나 "승인" 이어도 신호다. 내역이나 안내 화면의 제목은 뺀다
     const titled = headingsOf(HEADING + ",h4,h5,h6").some(
       ({ el, name }) =>
         !area.contains(el) &&
-        TRANSFER_WORD.test(name) &&
+        mentionsTransfer(name) &&
         !/(?:내역|조회|안내)$/.test(name),
     );
     if (titled) return true;
@@ -400,14 +403,14 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         if (choice && PAY_METHOD.test(name)) return false;
         return leaves
           ? confirmsTransfer(name, true) && !item.test(name)
-          : confirmsTransfer(name, true) || TRANSFER_WORD.test(label);
+          : confirmsTransfer(name, true) || mentionsTransfer(label);
       });
     });
     if (confirming || /보낼까요|보내시겠/.test(document.body.innerText))
       return true;
     // 제목 목록은 이름 없는 대화 상자, shadow DOM, 끼운 화면 안을 보지 않는다. 그 안의 이체 문구를 찾는다
     const tellsTransfer = (text) =>
-      TRANSFER_WORD.test(text || "") || /보낼까요|보내시겠/.test(text || "");
+      mentionsTransfer(text) || /보낼까요|보내시겠/.test(text || "");
     if (
       Array.from(
         document.querySelectorAll(

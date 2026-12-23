@@ -4063,6 +4063,11 @@ test(
           "종이체인 만들기",
           "아이체중계",
           "어린이체험 상품",
+          "어린이체육 교실",
+          "발송금지 품목",
+          "재발송금지 품목",
+          "전송금지 파일",
+          "수송금액",
         ].map((title) => [
           `메뉴 밖에 이체와 글자만 겹치는 ${title} 제목이 있는 주문 화면`,
           `${siteMenu()}<h3>${title}</h3><label><input type="radio" name="p">신용카드</label><button>주문 계속</button>`,
@@ -4241,6 +4246,36 @@ test(
           `메뉴 밖의 붙여 쓴 ${title} 제목이 있다`,
           `${siteMenu()}<h4>${title} 신청</h4><button>다음</button>`,
         ]),
+        // 앞에 처음 보는 말이 붙어도 이체로 본다. 글자만 겹치는 말과 함께 있어도 같다
+        ...[
+          "국제송금",
+          "일괄이체",
+          "대량이체",
+          "연락처송금",
+          "지연이체",
+          "당발송금",
+          "타발송금",
+          "환전송금",
+          "충전송금",
+          "지방송금",
+          "선배송금",
+          "CMS이체",
+          "이체중계좌",
+          "아이체중계좌",
+          "종이체인증",
+          "배송금액과 국제송금",
+        ].flatMap((word) =>
+          [
+            `<h2>${word}</h2><button>다음</button>`,
+            `<button>${word} 진행</button>`,
+            `<div role="dialog"><p>${word}</p><button>다음</button></div>`,
+            `<div><template shadowrootmode="open"><p>${word}</p><button>다음</button></template></div>`,
+            `<div><iframe srcdoc="<p>${word}</p><button>다음</button>"></iframe></div>`,
+          ].map((screen) => [
+            `메뉴 밖에 이체 낱말이 있다: ${screen}`,
+            `${siteMenu()}${screen}`,
+          ]),
+        ),
         [
           "메뉴 밖에 지금 화면으로 가는 이체 실행 링크가 있다",
           `${siteMenu()}<a href="/history">이체 실행</a>`,
