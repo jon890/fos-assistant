@@ -10,6 +10,8 @@ type S = components["schemas"];
 export type LastChoice = S["LastChoiceView"];
 export type ChoiceCandidate = S["OfferCandidate"];
 export type ChoiceVariant = S["OfferVariant"];
+export type ChoiceRecommendation = S["OfferRecommendation"];
+export type ChoiceComparison = S["OfferComparison"];
 export type ChoiceStage = S["ChoiceStage"];
 export type ChoiceIntent = S["ChoiceIntent"];
 
@@ -72,6 +74,17 @@ export function variantGroups(candidate: ChoiceCandidate) {
 /** 묶음마다 값이 둘 이상이면 옵션 단계에서 사람이 사진을 보고 고른다. 하나뿐이거나 없으면 후보 카드에서 바로 조건을 읽는다(스펙 REQ11) */
 export function needsOptionStep(candidate: ChoiceCandidate): boolean {
   return variantGroups(candidate).some((group) => group.values.length > 1);
+}
+
+export function selectableOption(option: ChoiceVariant): boolean {
+  return !option.soldOut && option.extraKrw !== undefined;
+}
+
+/** 옵션 묶음마다 추가 금액을 확인한 값이 있어야 가격을 계산할 수 있다. */
+export function hasSelectableOptions(candidate: ChoiceCandidate): boolean {
+  return variantGroups(candidate).every((group) =>
+    group.values.some(selectableOption),
+  );
 }
 
 /** 요청한 수량만큼 산 값에 배송비를 더한 후보의 합계다. 옵션 추가 금액은 옵션을 고른 뒤 조건 읽기로 정한다. 배송비를 모르면 상품 값만이다 */
@@ -156,7 +169,8 @@ export function commitBlocked(
 function blockedReason(choice: LastChoice): string | null {
   if (choice.stage !== "READY") return null;
   const terms = choice.conditions;
-  if (!terms?.ready) return "결제 조건을 다 읽지 못했어요.";
+  if (!terms?.ready)
+    return terms?.failureReason ?? "결제 조건을 다 읽지 못했어요.";
   if (
     choice.budgetKrw !== undefined &&
     choice.orderTotalKrw !== undefined &&
@@ -265,12 +279,17 @@ export function safeLastChoice(value: unknown): LastChoice {
   const optionIds = list(item.optionIds, VARIANTS_MAX).map((id) =>
     need(text(id, 200) ? (id as string) : null),
   );
+  const candidates = list(item.candidates, CANDIDATES_MAX).map(safeCandidate);
+  const recommendation = safeRecommendation(item.recommendation, candidates);
+  const comparisons = safeComparisons(item.comparisons);
   return {
     stage: item.stage as ChoiceStage,
     revision: item.revision as number,
     expiresAt,
     intent: item.intent as ChoiceIntent,
-    candidates: list(item.candidates, CANDIDATES_MAX).map(safeCandidate),
+    candidates,
+    ...(recommendation ? { recommendation } : {}),
+    ...(comparisons.length ? { comparisons } : {}),
     quantity: item.quantity as number,
     ...num("budgetKrw", item.budgetKrw),
     ...str("candidateId", item.candidateId, line(200)),
@@ -290,6 +309,66 @@ export function safeLastChoice(value: unknown): LastChoice {
     canCancel: item.canCancel as boolean,
     canRetry: item.canRetry as boolean,
   };
+}
+
+/** 추천은 표시용이다. 이전 카드에 없거나 후보와 맞지 않으면 추천 표시만 생략한다. */
+function safeRecommendation(
+  value: unknown,
+  candidates: ChoiceCandidate[],
+): ChoiceRecommendation | null {
+  const item = object(value);
+  if (
+    !item ||
+    !text(item.reason, 200) ||
+    !Array.isArray(item.optionIds) ||
+    item.optionIds.length > VARIANTS_MAX ||
+    new Set(item.optionIds).size !== item.optionIds.length
+  )
+    return null;
+  const candidate = candidates.find((row) => row.id === item.candidateId);
+  if (
+    !candidate ||
+    !item.optionIds.every((id) =>
+      candidate.options.some((option) => option.id === id),
+    )
+  )
+    return null;
+  return {
+    candidateId: candidate.id,
+    optionIds: item.optionIds as string[],
+    reason: item.reason as string,
+  };
+}
+
+/** 비교 값은 표시용이다. 읽지 못했거나 형식이 틀린 칸은 비워 둔다. */
+function safeComparisons(value: unknown): ChoiceComparison[] {
+  if (!Array.isArray(value) || value.length > CANDIDATES_MAX) return [];
+  return value.flatMap((row) => {
+    const item = object(row);
+    if (!item || !text(item.title, 200)) return [];
+    return [
+      {
+        title: item.title as string,
+        ...soft("store", item.store, line(200)),
+        ...soft("configuration", item.configuration, line(200)),
+        ...(Number.isSafeInteger(item.unitCount) && Number(item.unitCount) > 0
+          ? { unitCount: item.unitCount as number }
+          : {}),
+        ...soft("unitLabel", item.unitLabel, line(200)),
+        ...(amount(item.expectedTotalKrw)
+          ? { expectedTotalKrw: item.expectedTotalKrw as number }
+          : {}),
+        ...(amount(item.expectedRewardKrw)
+          ? { expectedRewardKrw: item.expectedRewardKrw as number }
+          : {}),
+        ...(amount(item.conditionalRewardKrw)
+          ? { conditionalRewardKrw: item.conditionalRewardKrw as number }
+          : {}),
+        ...soft("rewardConditions", item.rewardConditions, line(200)),
+        ...soft("excludedReason", item.excludedReason, line(200)),
+      },
+    ];
+  });
 }
 
 function safeCandidate(value: unknown): ChoiceCandidate {
@@ -329,10 +408,12 @@ function safeConditions(value: unknown): S["ChoiceConditions"] {
   const item = need(object(value));
   for (const flag of ["pointsSupported", "cardsSupported", "ready"] as const)
     if (typeof item[flag] !== "boolean") throw new Error();
-  if (!amount(item.shippingKrw) || !amount(item.discountKrw)) throw new Error();
+  if (item.ready && (!amount(item.shippingKrw) || !amount(item.discountKrw)))
+    throw new Error();
   return {
-    shippingKrw: item.shippingKrw as number,
-    discountKrw: item.discountKrw as number,
+    ...num("shippingKrw", item.shippingKrw),
+    ...num("discountKrw", item.discountKrw),
+    ...soft("failureReason", item.failureReason, line(200)),
     ...soft("destination", item.destination, line(TEXT_MAX)),
     pointsSupported: item.pointsSupported as boolean,
     ...num("balanceKrw", item.balanceKrw),

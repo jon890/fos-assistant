@@ -14,6 +14,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
@@ -36,7 +37,8 @@ class PurchaseOriginsTest {
     private final DelegatedSubtaskRepository tasks = mock(DelegatedSubtaskRepository.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private final WorkPlans plans = mock(WorkPlans.class);
-    private final PurchaseOrigins origins = new PurchaseOrigins(executions, users, agents, conversations, messages, tasks, checks, plans);
+    private final PurchaseRequests requests = mock(PurchaseRequests.class);
+    private final PurchaseOrigins origins = new PurchaseOrigins(executions, users, agents, conversations, messages, tasks, checks, plans, requests);
     private final AppUser user = mock(AppUser.class);
     private AgentExecution root;
 
@@ -127,7 +129,10 @@ class PurchaseOriginsTest {
         when(plans.read(task)).thenReturn(Optional.of(draft.withPurchasePreparation().withStart(null, null, true)));
         assertThat(origins.startedPlan(6L)).isTrue();
         when(plans.read(task)).thenReturn(Optional.of(draft.withPurchasePreparation().withStart(null, null, false)));
-        assertThat(origins.startedPlan(6L)).as("서버가 바로 시작한 구매 계획도 주문서까지 준비한다").isTrue();
+        assertThat(origins.startedPlan(6L)).as("서버가 바로 시작한 이전 방식의 구매 계획도 주문서까지 준비한다").isTrue();
+        when(requests.usesChoice(child)).thenReturn(true);
+        assertThat(origins.startedPlan(6L)).as("마지막 선택으로 접수한 구매에는 이전 계획의 권한을 주지 않는다").isFalse();
+        when(requests.usesChoice(child)).thenReturn(false);
         when(plans.read(task)).thenReturn(Optional.of(new WorkPlan(WorkPlan.VERSION, List.of(), List.of(), List.of(), false, null, false, null, null, null)));
         assertThat(origins.startedPlan(6L)).as("기존 데이터의 시작 요청은 사람이 눌러 생겼다").isTrue();
         when(task.currentExecutionId()).thenReturn(8L);

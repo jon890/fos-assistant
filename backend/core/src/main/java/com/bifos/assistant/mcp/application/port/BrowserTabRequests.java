@@ -13,9 +13,10 @@ public interface BrowserTabRequests {
      *
      * @param needWire 넘기기 종류의 소문자 이름({@code bot_check}, {@code captcha}, {@code device_check}, {@code unexpected_page})
      * @param guide 사람이 그 화면에서 할 일 한 문장. 없으면 null
+     * @param reason 화면을 넘기는 까닭. 없으면 null
      * @param userAsked 사용자가 넘기라고 했다. 횟수 상한을 세지 않고 카드가 "말씀하신 대로" 로 알린다
      */
-    ScreenHandoff handOffScreen(CurrentUser user, Long originExecutionId, String tabId, String needWire, String guide, boolean userAsked);
+    ScreenHandoff handOffScreen(CurrentUser user, Long originExecutionId, String tabId, String needWire, String guide, String reason, boolean userAsked);
 
 
     /** 그 사용자의 그 탭에 열린 넘기기 카드가 있는가. 종류와 넘긴 쪽을 가리지 않는다. */

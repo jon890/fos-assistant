@@ -37,7 +37,7 @@ class McpPaymentCallsTest {
 
 
     @Test
-    @DisplayName("합성 평가에서는 현재 주문서만 격리 탭에 넘기고 다른 탭과 인증 넘기기를 거절하며 실제 결제 도구를 호출하지 않는다")
+    @DisplayName("격리 평가는 결제 유형의 현재 주문서만 넘기고 수동 인증과 다른 탭은 거절한다")
     void isolatesCurrentOrderHandoff() {
         var tools = mock(McpPaymentTools.class);
         var synthetic = mock(SyntheticBrowser.class);
@@ -56,6 +56,9 @@ class McpPaymentCallsTest {
         assertThat(calls.handoff(caller, id, args)).containsEntry("result", observed);
         assertThat(calls.handoff(caller, id, args.put("tab", "other"))).containsKey("error");
         assertThat(calls.handoff(caller, id, args.put("tab", "current").put("stage", "VERIFY"))).containsKey("error");
+        assertThat(calls.handoff(caller, id, args.put("stage", "ORDER_SHEET").put("type", "human_check"))).containsKey("error");
+        args.remove("type");
+        assertThat(calls.handoff(caller, id, args)).containsKey("error");
         verify(synthetic).invoke(caller, List.of(), true);
         verifyNoMoreInteractions(synthetic);
         verifyNoInteractions(tools);
@@ -72,7 +75,7 @@ class McpPaymentCallsTest {
         var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext("root", "session", "one"));
         var json = JsonMapper.builder().build();
         var id = json.valueToTree(1);
-        when(tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요")).thenReturn(Map.of("isError", false));
+        when(tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요", null)).thenReturn(Map.of("isError", false));
 
         var accepted = calls.handoff(caller, id, json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", " 사람 확인을 풀어 주세요 "));
         var withStage = calls.handoff(caller, id, json.createObjectNode().put("type", "captcha").put("tab", "current").put("stage", "VERIFY"));
@@ -80,7 +83,7 @@ class McpPaymentCallsTest {
         var old = calls.oldHandoff(id);
 
         assertThat(accepted).doesNotContainKey("error");
-        verify(tools).screen(caller, "human_check", "current", "사람 확인을 풀어 주세요");
+        verify(tools).screen(caller, "human_check", "current", "사람 확인을 풀어 주세요", null);
         assertThat(withStage).containsKey("error");
         assertThat(unknown).containsKey("error");
         assertThat(old.toString()).contains("browser_handoff", "renamed");
