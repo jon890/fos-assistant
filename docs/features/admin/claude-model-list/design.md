@@ -52,17 +52,27 @@
 
 추가하는 이름은 선언의 `modelIdPattern` 으로 확인한다. Claude 의 값은 `^claude-[a-z0-9]+(-[a-z0-9]+)*$` 다. 서비스 이름을 Control Plane 코드에 적지 않으려고 선언에 둔다.
 길이는 지금의 모델 이름 상한을 따르고, 범주 하나에 20개까지 받는다.
+선언에 이 값이 없으면 추가를 거절한다. 선언에 넣는 작업은 PR2 가 맡으므로 직접 추가는 PR2 를 배포한 뒤부터 된다.
+
+추가한 이름이 하나라도 있으면 범주를 빼지 않는다. 지금은 범주를 끄고 단계를 모두 비우면 범주를 설정에서 빼는데, 그대로 두면 추가한 이름도 함께 사라진다.
 
 ### 사진 지원 표시
 
 지금은 선언의 모든 모델에 표시한다. 목록이 자동으로 바뀌고 직접 추가도 생기므로, Control Plane 이 토큰을 쓰는 요청에 단계가 쓰는 모델 id 를 `models` 로 함께 보낸다.
-plugin 은 받은 id 와 자동 목록을 합쳐 표시한다. 관리자가 단계를 저장하면 `ProviderCredentialReflector` 의 맞추기를 바로 한 번 돌린다. 기다리면 최대 10분 동안 새 모델에 사진을 보낼 수 없다.
+plugin 은 받은 id 와 자동 목록을 합쳐 표시한다. 직접 추가한 모델은 PR2 를 배포한 뒤부터 사진 지원이 표시된다.
+
+지금 plugin 은 모르는 칸이 든 토큰 요청을 거절한다. 그래서 `models` 는 받는 plugin 을 먼저 배포한 뒤에 보낸다.
+
+- PR2 가 `models` 를 선택 칸으로 받고, 같은 배포에서 선언에 `modelsRead` 를 넣는다.
+- 보내는 코드는 PR1 에 있다. 선언에 `modelsRead` 가 있을 때만 `models` 를 보내므로, PR2 를 배포하기 전에는 지금과 같은 네 칸만 보낸다. plugin 을 되돌려도 같다.
+
+ 관리자가 단계를 저장하면 `ProviderCredentialReflector` 의 맞추기를 바로 한 번 돌린다. 기다리면 최대 10분 동안 새 모델에 사진을 보낼 수 없다.
 
 ### 모델 거절
 
 - 실패 종류 `MODEL_REJECTED` 를 추가한다. 대화에는 선언의 안내 글을 보이고, 관리자에게 모델 이름과 단계를 알린다. 같은 모델의 알림은 하루 한 번만 보낸다.
-- 없는 모델(404)과 Claude Code 버전이 낮은 경우(400 `does not support this model`)를 이 종류로 나눈다. Hermes 를 거친 실제 글은 아직 측정하지 않았다. PR1 에서 고정 Hermes 로 측정한 뒤 패턴을 적는다.
-- 자동으로 다시 시도하거나 다른 모델로 넘기지 않는다.
+- 없는 모델(404)과 Claude Code 버전이 낮은 경우(400)를 이 종류로 나눈다. 고정 Hermes 와 가짜 Claude Code 로 측정하니 둘 다 `Provider said: Native API error: ` 뒤에 Claude Code 의 글이 그대로 왔다. PR2 가 선언에 넣을 패턴은 `There's an issue with the selected model|does not support this model` 이다.
+- Control Plane 은 다시 시도하거나 다른 모델로 넘기지 않는다. Hermes 는 스스로 같은 모델로 세 번까지 시도한 뒤 실패로 끝낸다.
 
 ### 옛 이름 변환
 
@@ -71,8 +81,9 @@ plugin 은 받은 id 와 자동 목록을 합쳐 표시한다. 관리자가 단�
 
 ### 표시 이름
 
-선언의 `modelNamePrefix`(`claude-`)를 떼고 첫 낱말의 첫 글자를 대문자로 쓴 뒤 숫자를 점으로 연결한다. 끝의 여덟 자리 날짜는 뺀다.
+PR2 가 선언에 넣는 `modelNamePrefix`(`claude-`)를 떼고 첫 낱말의 첫 글자를 대문자로 쓴 뒤 숫자를 점으로 연결한다. 끝의 여덟 자리 날짜는 뺀다.
 `claude-sonnet-5-6` 은 "Sonnet 5.6", `claude-haiku-4-5-20251001` 은 "Haiku 4.5" 다. 이 모양이 아니면 id 를 그대로 쓴다.
+선언에 이 값이 없는 동안에는 선언에 적힌 이름을 쓰고, 목록에 없는 모델은 id 를 쓴다.
 Claude Code 의 `displayName` 은 로그인하지 않으면 "Sonnet" 처럼 버전이 빠지고, 목록에서 사라진 모델에는 없어서 쓰지 않는다.
 
 ### 버전 올림 PR
@@ -88,7 +99,7 @@ Claude Code 의 `displayName` 은 로그인하지 않으면 "Sonnet" 처럼 버�
 
 | 칸 | 바뀌는 것 | 까닭 |
 | --- | --- | --- |
-| `personal.<선언 id>.addedModels` | 추가한 모델 id 의 목록. 없으면 빈 목록으로 읽는다 | 단계에서 빼도 후보로 남아야 한다 |
+| `personal.<선언 id>.addedModels` | 추가한 모델 id 의 목록. 없으면 빈 목록으로 읽는다. 비어 있지 않으면 범주를 빼지 않는다 | 단계에서 빼거나 범주를 꺼도 후보로 남아야 한다 |
 | `personal.<선언 id>.tiers[].reasoningEffort` | 모델이 있어도 null 일 수 있다 | 강도를 받지 않는 모델이 있다 |
 
 JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 무시하고 읽고, 그 서버에서 저장하면 추가한 이름은 사라지지만 단계의 값은 남는다. PR1 의 테스트가 이 두 모양을 옛 형식의 해석으로 읽어 확인한다.
@@ -104,9 +115,9 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 | `chat.yaml` 의 `PersonalCategoryRequest` | `addedModels` 를 추가한다. 없으면 저장된 값을 그대로 둔다 |
 | `common.yaml` 의 `Tier` | `modelLabel`(nullable)을 추가한다 |
 | 대시보드 `GET /api/model-providers` | `models` 의 모양은 그대로 두고 `modelsRead`, `runtimeVersion`, `modelIdPattern`, `modelNamePrefix` 를 추가한다 |
-| 대시보드 `PUT /api/model-provider-credentials` | 선택 칸 `models` 를 추가한다 |
+| 대시보드 `PUT /api/model-provider-credentials` | 선택 칸 `models` 를 추가한다. 받는 plugin 을 먼저 배포한다(위 "사진 지원 표시") |
 
-지금 Control Plane 은 `models` 나 `efforts` 가 빈 선언을 받지 않는다(`HttpHermesModelProviderClient`). 모르는 실패 종류가 든 선언도 읽지 못한다. 그래서 새 값을 받는 Control Plane 을 먼저 배포하고 plugin 을 나중에 바꾼다([rule-66](../../../code-rules/rule-66.md)).
+지금 Control Plane 은 `models` 나 `efforts` 가 빈 선언을 받지 않는다(`HttpHermesModelProviderClient`). 모르는 실패 종류는 그 항목만 버린다. 그래서 선언의 새 값은 받는 Control Plane 을 먼저 배포하고 plugin 을 나중에 바꾼다([rule-66](../../../code-rules/rule-66.md)). 토큰 요청의 `models` 만 순서가 반대다.
 
 ## 실패 처리
 
@@ -125,7 +136,8 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 | --- | --- |
 | 목록 읽기 | 녹화한 답으로 단위 테스트를 한다. 빈 답, 시간 초과, 모르는 강도, 강도 없는 모델, 중복 id 를 본다 |
 | 실제 CLI | CI 가 고정 버전을 로그인 없이 실행한다(REQ9) |
-| 저장과 되돌리기 | `ModelSettingStore`, `GroupModelSettingService` 테스트. 직접 추가, 쓰는 이름의 삭제 거절, 강도 없음, 목록에 없는 값 유지, 마이그레이션 전후를 본다 |
+| 저장과 되돌리기 | `ModelSettingStore`, `GroupModelSettingService` 테스트. 직접 추가, 쓰는 이름의 삭제 거절, 강도 없음, 목록에 없는 값 유지, 마이그레이션 전후를 본다. 꺼진 빈 범주에 이름만 추가하고 다시 읽어 남는지도 본다 |
+| 토큰 요청의 `models` | 선언에 `modelsRead` 가 없으면 네 칸만, 있으면 단계의 모델도 보내는지 Control Plane 테스트로 본다. PR2 는 `models` 가 있는 요청과 없는 요청을 모두 받는지 본다 |
 | 모델 거절 | `hermes/tests/claude_subscription_live/run.py` 의 가짜 CLI 에 404 와 400 을 추가해 안내 종류를 본다 |
 | 화면 | 관리자 모델 화면과 모델 단추의 브라우저 테스트를 데스크톱과 모바일에서 돌린다 |
 | 로컬 실제 검증 | 바꿀 흐름의 칸마다 로컬 스택에서 돌린다. Claude Code 2.1.352 와 2.1.355 를 바꿔 끼워 REQ1 과 REQ7 을, 없는 모델 이름으로 REQ3 을 본다. LLM 이 판단하는 칸이 없어 세 번 반복하는 조건은 해당하지 않는다 |
@@ -134,12 +146,12 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 
 | 순서 | PR | 담는 것 | 앞서 필요한 것 |
 | --- | --- | --- | --- |
-| 1 | backend | 계약, 직접 추가, 빈 강도와 빈 목록 받기, 표시 이름, 모델 거절 종류, 옛 이름 변환 제거와 마이그레이션 | 없음(흐름은 2026-12-23 에 승인받았다) |
-| 2 | hermes | Claude Code 에서 목록 읽기, 선언의 `models` 제거, 사진 지원 표시의 대상 변경, 실패 패턴, CI 의 실제 CLI 확인. 선언에서 Sonnet 을 찾는 `infra/local/personal-subscription.ts` 도 새 목록을 읽게 고친다 | PR1 배포, 운영 이미지 조건 확인 |
-| 3 | web | 직접 추가와 삭제, 목록 상태 안내, "강도 없음", 표시 이름 | PR1 배포 |
+| 1 | backend | 계약, 직접 추가, 빈 강도와 빈 목록 받기, 표시 이름, 모델 거절 종류, 옛 이름 변환 제거와 마이그레이션. 토큰 요청에 `models` 를 보내는 코드(선언에 `modelsRead` 가 있을 때만) | 없음(흐름은 2026-12-23 에 승인받았다) |
+| 2 | hermes | Claude Code 에서 목록 읽기, 선언의 `models` 제거, 선언에 `modelIdPattern` 과 `modelNamePrefix` 추가, 토큰 요청의 `models` 받기와 사진 지원 표시의 대상 변경, 실패 패턴, CI 의 실제 CLI 확인. 선언에서 Sonnet 을 찾는 `infra/local/personal-subscription.ts` 도 새 목록을 읽게 고친다 | PR1 배포, 운영 이미지 조건 확인 |
+| 3 | web | 직접 추가와 삭제, 목록 상태 안내, "강도 없음", 표시 이름 | PR1 과 PR2 배포. 이름 형식과 표시 이름, 사진 지원이 PR2 의 선언과 plugin 에서 온다 |
 | 4 | infra | 버전 파일 이동과 Dependabot 설정 | PR2 의 CI 확인 |
 
-PR2 와 PR3 은 서로 기다리지 않는다. 운영 저장소의 자동 PR 은 PR4 와 같은 때에 그 저장소에서 연다.
+배포 순서는 PR1, PR2, PR3 이다. PR3 의 구현은 PR1 의 계약으로 먼저 시작해도 된다. 운영 저장소의 자동 PR 은 PR4 와 같은 때에 그 저장소에서 연다.
 PR1 은 `위험:마이그레이션` 과 `위험:Hermes연동`, PR2 는 `위험:Hermes연동`, PR4 는 `위험:배포설정` 라벨 대상이다.
 
 ## 기술 결정
