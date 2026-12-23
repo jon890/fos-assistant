@@ -279,10 +279,55 @@ class McpBrowserActGrantTest {
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
         when(purchase.clickRef(eq(caller), any(), eq("e1"))).thenReturn(Optional.empty());
 
-        for (var result : List.of(tools.act(caller, steps, false), tools.click(caller, "e1"))) {
+        for (var result : List.of(tools.act(caller, steps, false, false, false), tools.click(caller, "e1"))) {
             assertThat(result.toString()).contains("page_changed", "새 ref 로도 결제나 주문 단추를 다시 누르지 않는다");
         }
         verifyNoInteractions(acts);
+    }
+
+
+    @Test
+    @DisplayName("결제 결과를 기다리는 동안 구매 조작이 아닌 누르기도 결제를 확정하는지 적게 하고, 확정하거나 적지 않은 누르기는 누르지도 사람에게 넘기지도 않는다")
+    void plainPressWhileCheckingDeclaresConfirmation() {
+        delegatable();
+        awaitingPayment();
+
+        for (boolean handoff : List.of(false, true)) {
+            assertThat(tools.act(caller, steps, handoff, handoff, null).toString()).contains("confirms_payment_required", "confirms_payment 를 더해", "모르면 true");
+            assertThat(tools.act(caller, steps, handoff, handoff, true).toString()).contains("checking_orders", "주문 내역을 열어 결과를 확인한다");
+        }
+        verifyNoInteractions(acts, requests);
+
+        when(acts.act(eq(7L), any(PageActScreen.class), any(), eq(steps), eq(false), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+        assertThat(tools.act(caller, steps, false, false, false).get("isError")).as("주문내역 더보기나 닫기").isEqualTo(false);
+    }
+
+
+    @Test
+    @DisplayName("결제 결과를 기다리는 동안에도 이동만 하는 링크와 글자 넣기는 결제를 확정하는지 적지 않아도 된다")
+    void navigationWhileCheckingStaysTheSame() {
+        delegatable();
+        awaitingPayment();
+        when(acts.act(eq(7L), any(PageActScreen.class), any(), any(), eq(false), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+        screenOn("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문 내역", "", false,
+            List.of(Map.of("ref", "e1", "kind", "link", "label", "주문 내역", "free_click", true), Map.of("ref", "e2", "kind", "input", "label", "주문 검색")), false, "S1"));
+
+        assertThat(tools.act(caller, steps, false).get("isError")).isEqualTo(false);
+        assertThat(tools.act(caller, List.of(PageStep.type("e2", "컵")), false).get("isError")).isEqualTo(false);
+    }
+
+
+    @Test
+    @DisplayName("기다리는 결제가 없으면 적지 않은 누르기는 그대로 하고, 구매 조작이 아닌데 결제를 확정한다고 적은 누르기는 하지 않는다")
+    void plainPressWithoutPendingPayment() {
+        delegatable();
+        when(acts.act(eq(7L), any(PageActScreen.class), any(), eq(steps), eq(false), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+
+        assertThat(tools.act(caller, steps, false, false, true).toString()).contains("submission_required", "handoff_reason=payment");
+        verifyNoInteractions(acts);
+        for (Boolean confirms : new Boolean[] {null, false}) {
+            assertThat(tools.act(caller, steps, false, false, confirms).get("isError")).isEqualTo(false);
+        }
     }
 
 

@@ -446,7 +446,7 @@ class McpBrowserTabToolsTest {
                 var properties = (ObjectNode)actual.path("inputSchema").path("properties");
                 assertThat(properties.remove("submission").path("required").valueStream().map(JsonNode::asString))
                     .contains("offerId", "revision", "chargeKrw");
-                assertThat(properties.remove("confirms_payment").path("description").asString()).contains("purchase=true 면 늘 적는다", "모르면 true");
+                assertThat(properties.remove("confirms_payment").path("description").asString()).contains("purchase=true 거나 결제를 보낸 뒤", "모르면 true");
                 String description = base.path("description").asString();
                 assertThat(actual.path("description").asString()).startsWith(description).contains("맡긴 구매의 제출");
                 actual.put("description", description);

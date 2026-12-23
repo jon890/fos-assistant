@@ -59,7 +59,7 @@ class McpBrowserTabCallsTest {
 
 
     @Test
-    @DisplayName("결제를 확정하는지는 맡긴 구매의 누르기에만 적고, 적은 값과 빠진 것을 그대로 도구에 넘긴다")
+    @DisplayName("결제를 확정하는지 적은 값과 빠진 것을 구매 조작과 일반 조작 모두 그대로 도구에 넘기고, 참과 거짓이 아니면 거절한다")
     void passesConfirmation() {
         var json = JsonMapper.builder().build();
         var real = mock(McpBrowserTabTools.class);
@@ -67,7 +67,7 @@ class McpBrowserTabCallsTest {
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
         var steps = "{\"steps\":[{\"action\":\"click\",\"ref\":\"e1\"}]";
-        for (String wrong : List.of(",\"confirms_payment\":false}", ",\"purchase\":false,\"confirms_payment\":true}", ",\"purchase\":true,\"confirms_payment\":\"true\"}")) {
+        for (String wrong : List.of(",\"confirms_payment\":1}", ",\"purchase\":true,\"confirms_payment\":\"true\"}")) {
             assertThat(calls.act(caller, json.valueToTree(1), json.readTree(steps + wrong)).toString()).as(wrong).contains("error");
         }
         verifyNoInteractions(real);
@@ -75,6 +75,10 @@ class McpBrowserTabCallsTest {
         verify(real).purchase(caller, List.of(PageStep.click("e1")), null);
         calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"purchase\":true,\"confirms_payment\":false}"));
         verify(real).purchase(caller, List.of(PageStep.click("e1")), false);
+        calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"confirms_payment\":true}"));
+        verify(real).act(caller, List.of(PageStep.click("e1")), false, false, true);
+        calls.act(caller, json.valueToTree(1), json.readTree(steps + ",\"handoff_required\":true,\"handoff_reason\":\"payment\"}"));
+        verify(real).act(caller, List.of(PageStep.click("e1")), true, true, null);
     }
 
 

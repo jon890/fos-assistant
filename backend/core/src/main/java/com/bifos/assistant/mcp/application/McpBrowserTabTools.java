@@ -528,13 +528,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff) {
-        return act(caller, steps, handoff, false);
+        return act(caller, steps, handoff, false, null);
     }
 
 
-    /** @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다 */
-    public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff, boolean paymentHandoff) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handoff, paymentHandoff, false, null, null)));
+    /**
+     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
+     * @param confirms 이 누르기로 결제나 주문이 확정되는지 모델이 적은 값. 보낸 결제의 결과를 기다리는 동안만 꼭 적는다. 적지 않았으면 null 이다
+     */
+    public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff, boolean paymentHandoff, Boolean confirms) {
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handoff, paymentHandoff, false, null, confirms)));
     }
 
 
@@ -578,6 +581,29 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 "다른 단계는 빼고 확정하는 클릭 하나만 다시 보낸다."));
         }
         return Optional.empty();
+    }
+
+
+    /**
+     * 구매 조작이 아닌 누르기가 결제나 주문을 확정하는지 본다. 보낸 결제의 결과를 기다리는 동안은 사이트의 주문 단추를 서버가 알아보지 못할 수 있어 모델이 적게 하고,
+     * 확정한다고 적으면 누르지도 넘기지도 않는다. 기다리는 결제가 없으면 적지 않은 누르기를 그대로 둔다.
+     *
+     * @param presses 이동만 하는 링크가 아닌 것을 누르거나 넘기는가
+     * @param checking 결과를 기다리는 중이면 그 안내다. 필요할 때만 찾는다
+     */
+    public static Optional<Map<String, Object>> pressRefusal(boolean presses, Boolean confirms, boolean handoff, Supplier<Optional<Map<String, Object>>> checking) {
+        if (!presses || Boolean.FALSE.equals(confirms)) {
+            return Optional.empty();
+        }
+        var waiting = checking.get();
+        if (confirms == null) {
+            return waiting.map(ignored -> confirmationRefused("confirms_payment_required",
+                "결제를 이미 보내고 결과를 기다리는 중이라 confirms_payment 가 빠진 누르기는 하지 않는다. 아무것도 하지 않았다.",
+                "같은 steps 에 confirms_payment 를 더해 다시 부른다. " + CONFIRMS_RULE));
+        }
+        return waiting.isPresent() || handoff ? waiting : Optional.of(confirmationRefused("submission_required",
+            "결제나 주문을 확정하는 누르기는 purchase=true 와 submission 이 있어야 한다. 아무것도 하지 않았다.",
+            "맡긴 구매면 purchase=true, confirms_payment=true 와 submission 으로 제출한다. 맡긴 구매가 아니면 handoff_required=true, handoff_reason=payment 로 넘긴다. 확정하지 않는 단추면 false 로 적는다."));
     }
 
 
@@ -650,6 +676,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (checking.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, screen.tabId(),
                     checking.get().with(McpBrowserActPlan.withDialogs(resources, checking.get().body(), screen.dialogs())));
+            }
+        }
+        if (!delegated && !purchase.paymentAuthentication(caller, screen)) {
+            ScreenRead shown = screen;
+            boolean presses = requested.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
+                && !shown.read().element(step.ref()).filter(element -> Boolean.TRUE.equals(element.get("free_click"))).isPresent());
+            var refused = pressRefusal(presses, confirms, handoff || paymentHandoff, () -> purchase.checkingOrders(caller).map(checking -> actPlan.purchaseResult(requests, caller, shown.tabId(), checking.with(McpBrowserActPlan.withDialogs(resources, checking.body(), shown.dialogs())))));
+            if (refused.isPresent()) {
+                return refused.get();
             }
         }
         if (!screen.dialogs().closed().isEmpty()) {

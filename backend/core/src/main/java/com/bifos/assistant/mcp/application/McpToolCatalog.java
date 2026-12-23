@@ -379,7 +379,7 @@ public class McpToolCatalog {
         ((Map<?, ?>)schema.get("properties")).forEach((key, value) -> properties.put(key.toString(), value));
         properties.put("submission", Map.of("type", "object", "additionalProperties", false, "properties", order,
             "required", List.of("offerId", "revision", "product", "store", "options", "matchedOptions", "quantity", "pointsKrw", "orderTotalKrw", "chargeKrw")));
-        properties.put(McpBrowserTabTools.CONFIRMS_PAYMENT, Map.of("type", "boolean", "description", "purchase=true 면 늘 적는다. " + McpBrowserTabTools.CONFIRMS_RULE));
+        properties.put(McpBrowserTabTools.CONFIRMS_PAYMENT, Map.of("type", "boolean", "description", "purchase=true 거나 결제를 보낸 뒤 결과를 기다리는 동안의 누르기에 늘 적는다. " + McpBrowserTabTools.CONFIRMS_RULE));
         schema.put("properties", properties);
         var next = new LinkedHashMap<>(tool);
         next.put("inputSchema", schema);

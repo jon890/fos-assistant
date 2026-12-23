@@ -210,7 +210,7 @@ public class McpBrowserTabCalls {
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
         if (steps.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
             || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
-            || confirms != null && (!confirms.isBoolean() || !purchasing)
+            || confirms != null && !confirms.isBoolean()
             || arguments.size() != 1 + (confirms == null ? 0 : 1) + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
                 + (submission == null ? 0 : 1)) {
             return invalidParams(id, INVALID_ARGUMENTS);
@@ -239,7 +239,7 @@ public class McpBrowserTabCalls {
         if (purchasing && !isolated(caller)) {
             return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get(), confirming));
         }
-        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment));
+        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment, confirming));
     }
 
 
