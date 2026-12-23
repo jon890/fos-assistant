@@ -224,6 +224,10 @@ class DeployCheckObserver {
             && (line.status() != SubtaskStatus.PLANNED || line.startRequestedAt() != null))) {
             return false;
         }
+        // 실행을 만들기 전에 실패한 일은 실행 줄이 없어 아래 조건에 보이지 않는다. 그 까닭을 전하는 자동 turn 이 아직 남았다
+        if (lines.stream().anyMatch(line -> line.startFailurePending() && line.workStoppedAt() == null)) {
+            return false;
+        }
         if (delegated.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)) {
             return false;
         }

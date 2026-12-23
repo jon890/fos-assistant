@@ -131,7 +131,7 @@ sequenceDiagram
 **기능마다 10분 마감(스펙 DECISION19).** `ChatService.stream` 은 끝날 때까지 막히고, 그 안의 `TurnCancellation.cancel` 은 표시만 바꿔 Hermes run 을 멈추지 않는다. 그래서 아래 순서로 한다.
 
 1. 문항은 별도 작업(`BackgroundTasks`)에서 `send` 로 보낸다. 실행기 스레드는 그 기능의 끝남 조건을 1초 남짓 간격으로 본다.
-2. 끝남 조건은 기능마다 다르다. 보통은 `send` 가 돌아온 것이다. 위임은 `send` 가 돌아오고, 자식 실행이 끝났고, 대화에 전할 결과(루트가 바로 맡긴 자식의 `SUCCEEDED`·`FAILED`)에 모두 전했다는 표시가 있고, 도는 전달 묶음(`ChatService.deliveryStates` 의 `DELIVERING`)이 없고, 대화에 도는 turn(`TurnCancellation.markOf`)이 없을 때다(`DeployCheckObserver.delegationSettled`).
+2. 끝남 조건은 기능마다 다르다. 보통은 `send` 가 돌아온 것이다. 위임은 `send` 가 돌아오고, 자식 실행이 끝났고, 대화에 전할 결과(루트가 바로 맡긴 자식의 `SUCCEEDED`·`FAILED`)에 모두 전했다는 표시가 있고, 실행을 만들기 전에 실패해 아직 까닭을 전하지 않은 일이 없고, 도는 전달 묶음(`ChatService.deliveryStates` 의 `DELIVERING`)이 없고, 대화에 도는 turn(`TurnCancellation.markOf`)이 없을 때다(`DeployCheckObserver.delegationSettled`).
    결과는 두 길로 전해진다. 상한 안에 끝난 맡김은 `agent_delegate` 의 도구 응답이 전하고 전했다는 표시만 남긴다. 묶음도 자동 답도 없다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 상한을 넘긴 맡김은 자동 답의 묶음이 전한다. 묶음이 끝나기만 기다리면 앞의 길에서 마감까지 돈다.
    판정의 「전해짐」 도 같다. 묶음이 `DELIVERED` 이거나, 성공한 자식에 전했다는 표시가 있고 그 자식이 어느 묶음에도 들지 않았으면(도구 응답으로 전함) 전해진 것이다.
 3. 10분이 지나면 도는 turn 의 실행 번호를 `TurnCancellation.markOf(conversationId)` 로 읽어 `ChatService.stop` 을 부르고, 도는 위임 자식은 `AgentDelegationService` 의 중지로 멈춘다. 그 기능을 `TIMED_OUT` 으로 적는다.
@@ -261,7 +261,7 @@ Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못
 | `USER_BUSY`, `CONVERSATION_BUSY` | 평가 사용자의 일반 API 나 웹 화면에서 시작한 실행과도 겹칠 수 있다. 실행 시작이 거절되면 그 기능을 `FAILED`, 까닭 `BUSY` 로 적는다 |
 | Hermes 연결 실패, 시간 초과, 실행 실패 | 그 기능 `FAILED`, 까닭은 실행 줄의 오류 종류를 고정 코드로 옮긴다 |
 | 정리 실패 | 결과는 바꾸지 않고 경고 로그를 남긴다. 실패한 기능의 대화는 하루 정리 작업이 30일 뒤 다시 지운다. 통과한 기능의 대화와 확인 중 생긴 기억은 결과에 번호가 없어 다시 지우지 않는다. 평가 전용 사용자에게만 남는다 |
-| 재기동으로 끊긴 기능 | 대화 번호 없이 `INTERRUPTED` 로 적어 그 대화는 정리되지 않는다. 예약 작업 발화 도중이면 서버가 뜰 때 남은 작업을 보관 처리한다(`DeployCheckCleaner.archiveLeftTasks`). 그 처리보다 발화기가 먼저 돌면 한 번 발화할 수 있고, 고정이 메모리에만 있어 그 발화는 평가 사용자의 기본 단계로 돈다. 둘 다 평가 전용 사용자에게만 남는다 |
+| 재기동으로 끊긴 기능 | 대화 번호 없이 `INTERRUPTED` 로 적어 그 대화는 정리되지 않는다. 예약 작업 발화 도중이면 서버가 뜰 때 남은 작업을 보관 처리한다(`DeployCheckCleaner.archiveLeftTasks`). 발화기는 그 뒤에 돌아(`TaskRunRecovery`) 남은 작업이 발화하지 않는다. 보관 처리가 예외로 실패했을 때만 한 번 발화할 수 있고, 고정이 메모리에만 있어 그 발화는 평가 사용자의 기본 단계로 돈다. 둘 다 평가 전용 사용자에게만 남는다 |
 | 서버 재기동 | 「확인 하나는 서버 하나에서 돈다」 대로 `INTERRUPTED` |
 | `SKIPPED` 가 저장된 뒤 이전 버전으로 되돌림 | 이전 버전은 이 상태를 몰라 확인 기록 목록과 그 확인의 조회를 읽지 못할 수 있다. 되돌릴 때는 확인의 모델을 비우고, 이미 저장된 줄은 다시 올린 뒤 읽는다 |
 | 배포 순서 | 마이그레이션(칸과 표)과 코드가 한 PR 이다. 파이프라인 요청은 이 PR 이 배포되고 평가 사용자를 준비한 뒤에 켠다 |

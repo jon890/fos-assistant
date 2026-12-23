@@ -5,6 +5,7 @@ import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -245,7 +246,8 @@ class StarterSuggestionServiceTest {
 
         assertThat(stub().received()).singleElement().satisfies(command -> assertThat(command.provider()).isEqualTo("personal-provider"));
         verify(tiers, never()).requireRunnable(any(), any(), any());
-        verify(failures).handle(any(), any(), any(), any());
+        Long executionId = executionRows.findAll().getFirst().id();
+        verify(failures).handle(any(), eq(family.id()), eq(executionId), any());
     }
 
 

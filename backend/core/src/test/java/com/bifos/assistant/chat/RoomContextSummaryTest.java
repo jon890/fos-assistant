@@ -73,7 +73,10 @@ class RoomContextSummaryTest {
         when(conversation.hermesSessionId()).thenReturn("session");
         when(executionRows.findFirstRootStartedAt(7L, "root")).thenReturn(NOW.minus(Duration.ofDays(1)));
         when(agent.runtimeTarget()).thenReturn(mock(RuntimeTarget.class));
-        when(executions.startDetached(any(), any(), any(), any())).thenReturn(mock(AgentExecution.class));
+        when(agent.id()).thenReturn(5L);
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(91L);
+        when(executions.startDetached(any(), any(), any(), any())).thenReturn(execution);
         when(tiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(
             ModelChoice.of("personal-provider", "personal-model", "medium"), ModelTier.MEDIUM, "personal-sub"));
         when(starts.start(eq(USER), eq(agent), any(), any())).thenAnswer(call -> {
@@ -93,7 +96,7 @@ class RoomContextSummaryTest {
         room.rollIfNewDay(USER, agent, conversation, notice -> {
         });
 
-        verify(failures).handle(any(), any(), any(), eq(failed));
+        verify(failures).handle(any(), eq(5L), eq(91L), eq(failed));
         verifyNoInteractions(sessions);
     }
 }
