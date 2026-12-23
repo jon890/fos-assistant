@@ -6,7 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { BrowserConnection } from "../service/connection.ts";
-import { cdpHttp, DeadlineExceeded } from "../service/operations.ts";
+import type { OpenDialogs, TabDialog } from "../service/dialogs.ts";
+import { safeClose } from "../service/dialogs.ts";
+import {
+  type CdpPage,
+  cdpHttp,
+  DeadlineExceeded,
+  trimStartup,
+} from "../service/operations.ts";
 import { BrowserWindows, WindowOrder } from "../service/windows.ts";
 
 test("원격 화면의 탭 목록은 브라우저에 붙지 못한 동안 재연결을 기다리지 않고 시간 초과를 돌려준다", async (t) => {
@@ -159,7 +166,7 @@ function fakeWindows(current: string | null = "parent", errorText = "") {
     }),
     cdp: {
       pages: async () => pages,
-      close: async (id: string) => {
+      close: async (id: string): Promise<void | false> => {
         calls.push("close " + id);
       },
     },
@@ -167,6 +174,7 @@ function fakeWindows(current: string | null = "parent", errorText = "") {
   return {
     calls,
     pages,
+    state,
     service: new ScreenService(state as unknown as BrowserWindows),
   };
 }
@@ -241,6 +249,20 @@ test("닫은 창이 목록에 잠시 남아도 마지막 창 하나를 남긴다
     { closed: 1 },
   );
   assert.deepEqual(calls, ["close child"]);
+});
+
+test("닫기 직전에 프레임의 창이 떠 닫지 않고 남긴 창은 닫은 수에 넣지 않는다", async () => {
+  const { service, state, pages } = fakeWindows();
+  state.cdp.close = async () => false;
+  assert.deepEqual(
+    await service.run(
+      "screen.close",
+      { tabIds: ["child"], urlHashes: { child: hash(pages[1].url) } },
+      "tool",
+      new AbortController().signal,
+    ),
+    { closed: 0 },
+  );
 });
 
 test("닫기는 지금 있는 창 가운데 요청한 번호만 닫고 임시 탭과 없는 번호는 건너뛴다", async () => {
@@ -393,4 +415,49 @@ test("로그인 창의 자손은 다섯 단계까지 보호하고 예전 중계 
       }
     }
   }
+});
+
+test("프레임이 띄운 창이 남은 탭은 켠 직후 정리와 임시 탭 닫기도 남기고 닫은 수에 넣지 않으며, 창이 없어지면 닫는다", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "fos-framed-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const open = new Map<string, TabDialog>();
+  const ask = (id: string, kind: string, framed: boolean) =>
+    open.set(id, { id: 1, kind, message: "", urls: [], framed });
+  let pages: CdpPage[] = ["blank", "alert", "top", "leave"].map((id) => ({
+    id,
+    url: id === "blank" ? "about:blank" : "https://example.org/",
+  }));
+  const cdp = safeClose(
+    {
+      version: async () => {},
+      pages: async () => pages,
+      create: async (url) => {
+        pages.push({ id: "temp", url });
+        return pages.at(-1)!;
+      },
+      close: async (id) => {
+        pages = pages.filter((page) => page.id !== id);
+      },
+    },
+    { current: (id) => open.get(id) } as OpenDialogs,
+  );
+  const { signal } = new AbortController();
+  ask("alert", "alert", true);
+  ask("top", "confirm", false);
+  ask("leave", "beforeunload", true);
+  assert.deepEqual(await trimStartup(cdp, signal, 0), { closed: 2 });
+  assert.deepEqual(
+    pages.map(({ id }) => id),
+    ["blank", "alert"],
+  );
+
+  const windows = new BrowserWindows(cdp, new BrowserConnection(0), directory);
+  await windows.temporary("dedicated", signal);
+  ask("temp", "confirm", true);
+  assert.equal(await windows.closeTemporary("temp"), false);
+  assert.ok(windows.isLogin("temp"), "다음 닫기가 로그인 창으로 알아본다");
+  assert.ok(pages.some(({ id }) => id === "temp"));
+  open.delete("temp");
+  assert.equal(await windows.closeTemporary("temp"), true);
+  assert.ok(!pages.some(({ id }) => id === "temp"));
 });

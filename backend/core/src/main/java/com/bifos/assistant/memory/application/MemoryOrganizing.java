@@ -94,14 +94,14 @@ public class MemoryOrganizing {
     }
 
 
-    /** 그 collection 에 쓰는 중인 개인 맥락 주제 문서가 있는가. 날짜에 따라 끝나는 일이 있어 이런 collection 은 날마다 정리한다(설계 「자동 보관(PR3)」). */
+    /** 그 collection 에 쓰는 중인 개인 맥락 주제 문서가 있는가. 날짜에 따라 끝나는 일이 있어 이런 collection 은 날마다 정리한다(설계 「자동 보관(PR3)」). 정리가 보지 못하는 습관 문서는 세지 않는다. */
     @Transactional(readOnly = true)
     public boolean hasActiveTopics(Long userId, String collection) {
-        return memories.exists(MemoryQueries.activePersonalTopics(userId, Set.of(collection)));
+        return memories.exists(MemoryQueries.activePersonalTopics(userId, Set.of(collection)).and(MemoryQueries.exceptNextStepHabits()));
     }
 
 
-    /** 그 collection 에서 그 시각 뒤에 바뀐 받아들인 문서가 있는가. */
+    /** 그 collection 에서 그 시각 뒤에 바뀐 받아들인 문서가 있는가. 정리가 보지 못하는 습관 문서는 세지 않는다. */
     @Transactional(readOnly = true)
     public boolean changedSince(Long userId, String collection, Instant since) {
         return memories.existsChangedSince(userId, collection, since);

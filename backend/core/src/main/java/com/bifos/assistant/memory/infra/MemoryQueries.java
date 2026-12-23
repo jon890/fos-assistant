@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.infra;
 
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
@@ -115,6 +116,15 @@ public final class MemoryQueries {
     }
 
 
+    /** 이어서 할 일 습관 문서가 아닌 줄이다. 하루 정리가 볼 것이 있는지 정할 때 쓴다. */
+    public static Specification<Memory> exceptNextStepHabits() {
+        return (root, query, builder) -> builder.or(
+            builder.isNull(root.get("documentKey")),
+            builder.notLike(root.get("documentKey"), MemoryTopics.NEXT_STEP_KEY_PREFIX + "%"));
+    }
+
+
+    static final String NOT_NEXT_STEP_HABIT = " and (m.documentKey is null or m.documentKey not like '" + MemoryTopics.NEXT_STEP_KEY_PREFIX + "%')";
     static final String NOT_TASK_KNOWLEDGE = " and m.collection <> '" + MemoryCollection.TASK_KNOWLEDGE + "'";
 
 

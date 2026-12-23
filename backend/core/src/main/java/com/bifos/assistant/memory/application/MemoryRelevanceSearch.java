@@ -50,7 +50,7 @@ class MemoryRelevanceSearch {
         }
         List<MemorySearchCandidate> found = candidates.candidatesFor(
             user.id(), access.groupScope(user.groupId()), access.unrestricted() ? null : access.collections(),
-            memories -> executionReads.forExecution(memories, access.personalOnly()));
+            memories -> executionReads.forExecution(memories.stream().filter(access::allows).toList(), access.personalOnly()));
         RelevanceResult result = relevance.score(
             stripped,
             queryVector,

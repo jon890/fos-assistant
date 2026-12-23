@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.plan.application;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
@@ -57,6 +58,7 @@ public class WorkPlanDrafts {
     private final AgentService agents;
     private final WorkPlans plans;
     private final SentTextAttachments sentTexts;
+    private final UnattendedOrigins origins;
 
 
     /**
@@ -175,6 +177,10 @@ public class WorkPlanDrafts {
             subtasks.replan(workId, now);
             if (news.size() > keep) {
                 ids.addAll(insertExtra(user, rows.getFirst(), createKey, news, keep, ids, workTitle, now, json));
+            }
+            if (origins.fromUnattendedWork(origin.id())) {
+                // 단계 목록을 통째로 바꾸므로 남는 줄도 고친 실행의 지시다
+                subtasks.markUnattendedEdit(ids);
             }
             for (int seq = 0; seq < keep; seq++) {
                 DelegatedSubtask row = subtasks.findById(ids.get(seq)).orElseThrow();

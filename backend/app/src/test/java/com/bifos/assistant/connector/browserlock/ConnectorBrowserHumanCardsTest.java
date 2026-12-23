@@ -5,6 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserHumanCards;
@@ -22,11 +27,14 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -44,6 +52,12 @@ class ConnectorBrowserHumanCardsTest {
 
     @Autowired
     ConnectorBrowserHumanCards cards;
+
+    @Autowired
+    BrowserLogins logins;
+
+    @Autowired
+    SimpleAuths auths;
 
     @Autowired
     AppUserRepository users;
@@ -112,15 +126,46 @@ class ConnectorBrowserHumanCardsTest {
     }
 
 
-    @Test
-    @DisplayName("로그인 카드는 띄운 뒤 10분 안만 사람 차지이고, 그 뒤에도 원격 화면 입력이 10분 안에 있었으면 사람 차지다")
-    void loginCardHoldsForTenMinutes() {
-        card("LOGIN", NOW.minus(Duration.ofMinutes(5)), null);
+    @ParameterizedTest
+    @ValueSource(strings = {"LOGIN", "SIMPLE_AUTH"})
+    @DisplayName("로그인과 간편인증 카드는 띄운 뒤 10분 동안, 그 뒤에는 최근 원격 화면 입력이 있을 때 사람 차지다")
+    void signInCardHoldsForTenMinutes(String need) {
+        card(need, NOW.minus(Duration.ofMinutes(5)), null);
         assertThat(cards.holding(owner.id(), STARTED, null)).isTrue();
 
         clock.set(NOW.plus(Duration.ofMinutes(6)));
         assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
         assertThat(cards.holding(owner.id(), STARTED, NOW.plus(Duration.ofMinutes(4)))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("서버에 진행 기록이 없는 오래된 로그인 카드를 조회해도 브라우저 차례를 막지 않는다")
+    void viewingOldLoginDoesNotHold() {
+        UUID key = card("LOGIN", NOW.minus(Duration.ofMinutes(11)), null);
+
+        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+        logins.view(owner.id(), key, null, origin.id());
+
+        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("오래된 간편인증 카드를 조회하거나 자동 요청이 진행 기록을 만들어도 브라우저 차례를 막지 않는다")
+    void viewingOrAutomaticallyRequestingOldSimpleAuthDoesNotHold() {
+        UUID key = card("SIMPLE_AUTH", NOW.minus(Duration.ofMinutes(11)), null);
+        SimpleAuthPlan plan = new SimpleAuthPlan("example.com", List.of(new SimpleAuthPlan.Target("app", "인증 앱")), List.of(),
+            new SimpleAuthPlan.Target("submit", "인증 요청"), null);
+
+        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+        auths.view(owner.id(), key, "example.com", plan);
+
+        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+        assertThat(auths.submit(owner.id(), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
+            .isEqualTo(Step.FORM);
+
+        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
     }
 
 

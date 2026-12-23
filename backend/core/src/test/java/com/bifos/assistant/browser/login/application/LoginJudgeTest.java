@@ -76,6 +76,19 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("로그인 요청과 자체 로그인 저장값이 함께 있으면 자체 로그인 칸을 여는 단추 지침이 먼저라고 알린다")
+    void savedSiteLoginWinsOverHumanStep() {
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of())
+            .withLoginRequested().withSavedSiteLogin(true);
+
+        judge(null).judge(ask, SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"loginRequested\":true", "\"savedSiteLogin\":true");
+        assertThat(runs.getFirst().instructions()).contains("`human` 으로 두지 않고 아래 `savedSiteLogin` 지침을 먼저 따른다");
+    }
+
+
+    @Test
     @DisplayName("기억한 간편 로그인 글이 있으면 판단 맥락에 넣는다")
     void rememberedLabelInContext() {
         LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, "카카오로 로그인", List.of());
@@ -83,6 +96,19 @@ class LoginJudgeTest {
         judge(null).judge(ask, SCREEN);
 
         assertThat(runs.getFirst().input()).contains("\"rememberedProvider\":\"카카오로 로그인\"");
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드 요청 맥락은 화면 판단에 전달하고 공개 첫 화면을 로그인 완료로 보지 않게 한다")
+    void loginRequestContext() {
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of()).withLoginRequested();
+
+        judge("{\"login\": true, \"stage\": \"human\", \"method\": \"로그인 화면 열기\", \"message\": \"로그인 버튼을 눌러 주세요\"}")
+            .judge(ask, SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"loginRequested\":true");
+        assertThat(runs.getFirst().instructions()).contains("공개 첫 화면이나 로그인 진입 단추가 있는 화면은 이미 로그인된 근거가 아니다");
     }
 
 
@@ -96,6 +122,22 @@ class LoginJudgeTest {
 
         assertThat(runs.getFirst().input()).contains("\"blockedBefore\":{").contains("\"reason\":\"focus_failed_tag\"").contains("\"field\":\"password\"");
         assertThat(runs.getLast().input()).doesNotContain("blockedBefore");
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인 복귀 판단은 완료 근거가 있는 명시적 끝 답을 보존하고 로그인 전 공개 화면은 판단 실패로 둔다")
+    void providerReturnRequiresExplicitStage() {
+        LoginJudgeAsk returned = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", "other-id.net",
+            LoginStep.CREDENTIALS, false, null, List.of(), null, true);
+
+        assertThat(judge("{\"login\": false, \"done\": true}").judge(returned, SCREEN))
+            .hasValueSatisfying(judgment -> assertThat(judgment.flow().done()).isTrue());
+        assertThat(judge("{\"login\": false}").judge(returned, SCREEN)).isEmpty();
+        assertThat(judge("{\"login\": true, \"stage\": \"done\"}").judge(returned, SCREEN)).map(LoginJudgment::stage).contains(JudgeStage.DONE);
+        assertThat(runs.getFirst().input()).contains("\"providerReturned\":true");
+        assertThat(judge("{\"login\": false}").judge(ask(11L, List.of()), SCREEN)).contains(LoginJudgment.notLogin());
+        assertThat(runs.getLast().input()).doesNotContain("providerReturned");
     }
 
 
