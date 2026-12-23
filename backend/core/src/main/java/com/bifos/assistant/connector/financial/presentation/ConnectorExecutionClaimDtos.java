@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.financial.presentation;
 
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimResult;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

@@ -20,7 +20,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.hermes.application.dto.CallResult;

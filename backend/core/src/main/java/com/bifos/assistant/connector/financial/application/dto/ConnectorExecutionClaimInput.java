@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.financial.application.dto;
 
+import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Map;
 

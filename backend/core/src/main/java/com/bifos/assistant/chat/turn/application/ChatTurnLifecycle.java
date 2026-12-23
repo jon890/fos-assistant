@@ -28,9 +28,7 @@ import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
-import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.application.dto.RunResult;
-import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -270,18 +268,10 @@ class ChatTurnLifecycle {
         String answer;
         synchronized (pending) {
             chatRunEvents.append(pending, ExecutionEventType.RUN_CANCELLED, null);
-            // Hermes 가 취소로 끝낸 run 의 output 은 답이 아니다. 시작 전에 멈추면 Hermes 가 중지 안내 글을 output 에 담는다.
-            // ACP 는 모은 답 조각을 취소 결과의 output 으로 주므로 그대로 쓴다.
-            // 멈춘 자리까지의 답은 스트림 조각만 갖는다(ADR-021). 조각이 없으면 답 메시지를 남기지 않아 [다시 시도] 가 된다.
-            boolean cancelledRun = result != null
-                && result.outcome() == RunOutcome.CANCELLED
-                && pending.command().target().kind() == RuntimeKind.HERMES;
-            answer = !cancelledRun
-                && result != null
-                && result.output() != null
-                && !result.output().isBlank()
-                    ? result.output()
-                    : pending.streamed().toString();
+            // 결과에 쓸 답이 없으면 멈춘 자리까지의 스트림 조각을 쓴다(ADR-021).
+            // 조각도 없으면 답 메시지를 남기지 않아 [다시 시도] 가 된다.
+            String stopped = result == null ? null : result.stoppedAnswer(pending.command().target().kind());
+            answer = stopped == null ? pending.streamed().toString() : stopped;
         }
         if (pending.intent() instanceof TurnIntent.ProactiveCheck proactive) {
             // 검사하지 않은 답이 대화에 남지 않게 그때까지의 답 대신 멈춤 알림 줄만 남긴다.

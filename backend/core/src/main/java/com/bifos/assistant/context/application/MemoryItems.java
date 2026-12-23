@@ -1,7 +1,7 @@
 package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
-import com.bifos.assistant.context.application.dto.ContextFreshness;
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.ContextTrust;

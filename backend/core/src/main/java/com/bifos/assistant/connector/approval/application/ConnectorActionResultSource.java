@@ -9,12 +9,12 @@ import com.bifos.assistant.connector.action.application.dto.ConnectorActionResul
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
-import com.bifos.assistant.context.application.dto.ContextFreshness;
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.ContextTrust;
-import com.bifos.assistant.context.application.ResultHeader;
+import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;

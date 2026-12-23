@@ -1,19 +1,14 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.util.UUID;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,16 +33,12 @@ public class ApprovalAcknowledgeSteps {
 
     public ApprovalAcknowledgeSteps(
         ConnectorActionRepository actions,
-        ConnectorCatalogCache catalog,
-        ConnectorConnectionRepository connections,
-        BrowserApprovalWake browserWake,
-        ApplicationEventPublisher events,
-        NotificationService notifications,
-        ConversationNotices conversations,
+        ConnectorActionDetails details,
+        ConnectorActionSignals signals,
         Clock clock) {
         this.actions = actions;
-        this.details = new ConnectorActionDetails(actions, catalog, clock, connections, browserWake);
-        this.signals = new ConnectorActionSignals(events, notifications, conversations);
+        this.details = details;
+        this.signals = signals;
         this.clock = clock;
     }
 

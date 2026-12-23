@@ -1,8 +1,9 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.turn.domain.TurnRunRef;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.runtime.application.dto.RunResult;
-import com.bifos.assistant.usage.execution.application.TurnSlot;
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import java.io.Closeable;
 import java.time.Instant;
 import java.util.List;

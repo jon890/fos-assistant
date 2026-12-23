@@ -7,10 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
+import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
-import com.bifos.assistant.connector.action.application.BrowserApprovalWake;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
@@ -22,13 +22,11 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorConversationGrantRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorToolGrantRepository;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -42,7 +40,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -67,10 +64,10 @@ class ConnectorActionEvaluationSpendTest {
     void setUp() {
         service = new ConnectorActionService(actions, mock(ConnectorActionExecutionRepository.class), mock(ConnectorToolGrantRepository.class),
             mock(ConnectorConversationGrantRepository.class), mock(ConversationRepository.class), mock(AgentRepository.class),
-            mock(ConnectorConnectionRepository.class), mock(ConnectorBindingRepository.class), users, mock(ConnectorCatalogCache.class),
-            mock(HermesConnectorClient.class), mock(LiveProperties.class), mock(ApplicationEventPublisher.class), mock(NotificationService.class),
-            mock(ConversationNotices.class), mock(DecisionFeedbackRecorder.class), mock(ConnectorActionBodies.class), financialApproval,
-            mock(ControlPlaneApprovals.class), approvalBrowser, mock(BrowserApprovalWake.class), mock(PlatformTransactionManager.class),
+            mock(ConnectorConnectionRepository.class), mock(ConnectorBindingRepository.class), users,
+            mock(HermesConnectorClient.class), mock(LiveProperties.class), mock(ConnectorActionDetails.class), mock(ConnectorActionSignals.class),
+            mock(DecisionFeedbackRecorder.class), mock(ConnectorActionBodies.class), financialApproval,
+            mock(ControlPlaneApprovals.class), approvalBrowser, mock(PlatformTransactionManager.class),
             Clock.systemUTC(), mock(ConnectorWorkLogs.class), mock(StoppedSubtaskActions.class), mock(OfferApprovals.class),
             mock(PurchasePaymentExecutions.class));
         AppUser evaluation = AppUser.of(EVALUATION.email(), "평가 사용자", 1L, UserRole.MEMBER);
