@@ -146,6 +146,16 @@ public class ProductOffer extends CreatedAtEntity {
     }
 
 
+    /** 이미 한 소식 받기 동의의 결과는 닫힌 마지막 선택 카드에도 남긴다. 부르는 쪽은 동의 기록 말고 다른 값을 바꾸지 않는다. */
+    public void sealChoiceConsents(String sealed, Long keyId) {
+        if (!lastChoice) {
+            throw new IllegalStateException("not a last choice offer");
+        }
+        this.sealedCheckoutDraft = sealed;
+        this.checkoutDraftKeyId = keyId;
+    }
+
+
     /** 후보 다음에 별도 옵션 단계를 처음 펼칠 때만 새 기한을 쓴다. */
     public void choiceDeadline(Instant deadline) {
         requireOpen();
