@@ -123,7 +123,7 @@ public final class LoginJudgmentReader {
             throw new Rejected("login");
         }
         if (!root.path("login").asBoolean()) {
-            return LoginJudgment.notLogin(flow(root, List.of(), List.of()), screen.shownText(root.path("title")), line(root.path("message")));
+            return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")));
         }
         JudgeStage stage = stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
@@ -166,29 +166,44 @@ public final class LoginJudgmentReader {
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons, codeRequests));
+            flow(root, buttons, stage));
     }
 
 
     /**
      * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 쓰임이
-     * 이어 가기({@code continue})이거나, 인증번호 요청({@code codeRequests})이어야 하고, 아니면 비운다. 인증번호 요청은 모델이 {@code buttons} 에 적지 않는
-     * 일이 있어 받되, 단추의 쓰임이 적혀 있으면 이어 가기, 다시 보내기, 없음일 때만이다. 누르기 직전 확인은 {@code LoginJudging} 이 따로 한다.
+     * 이어 가기({@code continue})이거나 {@link #loneCodeRequest} 여야 하고, 아니면 비운다.
      */
-    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, List<Integer> codeRequests) {
+    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, JudgeStage stage) {
         JsonNode auto = root.path("auto");
-        Integer pressed = auto.isInt() && pressableByAuto(auto.asInt(), buttons, codeRequests) ? auto.asInt() : null;
+        Integer pressed = auto.isInt() && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
+            || (stage == JudgeStage.CODE && loneCodeRequest(root, auto.asInt()))) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
             root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode());
     }
 
 
-    private static boolean pressableByAuto(int n, List<LoginJudgment.Button> buttons, List<Integer> codeRequests) {
-        List<ButtonUse> uses = buttons.stream().filter(button -> button.n() == n).map(LoginJudgment.Button::use).toList();
-        if (uses.contains(ButtonUse.CONTINUE)) {
-            return true;
+    /**
+     * {@code n} 이 하나뿐인 인증번호 요청인가. 모델이 그 단추를 {@code buttons} 에 적지 않아도 스스로 누르려는 것이다(스펙 REQ29, DECISION39). 상한으로 자르기
+     * 전의 답으로 본다. {@code codeRequests} 가 그 번호 하나이고, {@code resend} 가 아니며, {@code buttons} 에 없거나 쓰임이 null 일 때만이다. 다시 보내기와
+     * 모르는 쓰임은 받지 않는다.
+     */
+    private static boolean loneCodeRequest(JsonNode root, int n) {
+        JsonNode requests = root.path("codeRequests");
+        if (!requests.isArray() || requests.size() != 1 || !requests.get(0).isInt() || requests.get(0).asInt() != n || refersTo(root.path("resend"), n)) {
+            return false;
         }
-        return codeRequests.contains(n) && uses.stream().allMatch(use -> use == null || use == ButtonUse.RESEND);
+        for (JsonNode row : root.path("buttons")) {
+            if (refersTo(row.path("n"), n) && !row.path("use").isNull() && !row.path("use").isMissingNode()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    private static boolean refersTo(JsonNode value, int n) {
+        return (value.isInt() && value.asInt() == n) || (value.isString() && value.asString().strip().equals(String.valueOf(n)));
     }
 
 

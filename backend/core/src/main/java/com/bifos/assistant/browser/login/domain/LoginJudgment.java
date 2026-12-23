@@ -130,8 +130,9 @@ public record LoginJudgment(
      * @param moving 화면이 아직 넘어가는 중인가. 참이면 서버가 1초 뒤 다시 본다
      * @param service 이 화면이 원래 사이트의 것인가 간편 로그인 제공자의 것인가. 모르면 null 이다
      * @param done 원래 사이트에 로그인됐는가
-     * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 쓰임이 이어 가기({@code continue})인 것이다. 없으면 null 이다
-     * @param autoDropped 판단은 번호를 골랐지만 이어 가기 단추가 아니어서 버렸는가. 로그의 까닭을 나누는 데만 쓴다
+     * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 쓰임이 이어 가기({@code continue})이거나, 인증번호 화면에서
+     * 하나뿐인 요청 단추({@code buttons} 에 없거나 쓰임이 null)다. 없으면 null 이다
+     * @param autoDropped 판단은 번호를 골랐지만 위 조건이 아니어서 버렸는가. 로그의 까닭을 나누는 데만 쓴다
      */
     public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped) {
         public Flow(boolean moving, Service service, boolean done, Integer auto) {
