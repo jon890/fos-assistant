@@ -151,8 +151,9 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     }
     return null;
   };
+  // 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다. 글이 없거나 다른 조작 요소를 감싼 것, 책갈피는 아래에서 뺀다
   const selector =
-    "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+    "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   const roleOf = (el) => (el.getAttribute("role") || "").toLowerCase();
   // 켜고 끄는 요소다. 누르면 상태가 뒤집히므로 늘 쓰기다
   const toggleOf = (el, kind) =>
@@ -631,7 +632,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       name,
     );
   });
-  const submitSelector = keySelector + ",a[href],a[onclick]";
+  const submitSelector = keySelector + ",a";
   // 상품 그림 목록처럼 이름 없는 단추가 한 줄뿐인 덩어리는 키패드에서 뺀다. 확실하지 않으면 빼지 않는다.
   // 여기서 보는 신호는 예외를 거둘 때만 쓰고 authentication_required 의 기준은 넓히지 않는다
   const MAX_LINE_KEYS = 200;
@@ -870,7 +871,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
             !el.hasAttribute("aria-expanded"))) ||
         actsLikeButton(el) ||
         (el.tagName === "A" &&
-          (el.protocol === "javascript:" ||
+          (!el.hasAttribute("href") ||
+            el.protocol === "javascript:" ||
             el.getAttribute("href")?.trim() === "#" ||
             el.hasAttribute("onclick"))))
     );
@@ -1203,7 +1205,9 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   const remembered = new Set(
     ordinary && reading ? globalThis.fosClickNames : [],
   );
-  if (ordinary && command?.clickKey) remembered.add(command.label);
+  // 서비스가 이름이 같은 요소를 여럿 보고 보낸 조작은 그 이름을 상한 뒤에서도 찾아야 수가 맞는다
+  if (ordinary && (command?.clickKey || command?.seen?.same > 1))
+    remembered.add(command.label);
   const sides = ["previousElementSibling", "nextElementSibling"];
   const beside = (node, side) => {
     let sibling = node[side];
@@ -1255,6 +1259,14 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     )
       continue;
     if (!visible(el)) continue;
+    if (
+      el.matches("a:not([href])") &&
+      !el.hasAttribute("role") &&
+      (!labelOf(el, "link") ||
+        el.querySelector(selector) ||
+        (el.name && getComputedStyle(el).cursor !== "pointer"))
+    )
+      continue;
     if (
       seen >= MAX_REF ||
       (!remembered.size && !find && payments + others >= MAX_HUMAN_EXTRA)
@@ -1312,6 +1324,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       !purchase &&
       (kind === "button" || kind === "link") &&
       floats.length < MAX_FLOATING &&
+      !repeated({ kind, label }) &&
       floating(el);
     const retain =
       past && !sought && groupName && !reason && !purchase && !afloat;
@@ -1517,8 +1530,9 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   // 이름이 같은 후보는 한꺼번에 담는다. 일부만 남으면 다른 단추를 유일한 후보로 오인한다.
   const replaceable = ordinaryRows.filter((index) => {
     const { kind, label } = elements[index];
-    // 상한 안에 이미 있는 팝업 단추를 상한 뒤의 팝업 단추에 내주지 않는다
-    if (floats.length && floating(nodes[index])) return false;
+    // 상한 안에 이미 있는 팝업 단추를 상한 뒤의 팝업 단추에 내주지 않는다. 팝업 안의 좌석처럼 되풀이되는 묶음은 자리를 낸다
+    if (floats.length && !repeated(elements[index]) && floating(nodes[index]))
+      return false;
     if (matchOf(label) >= 0) return false;
     return (
       kind !== "button" ||
