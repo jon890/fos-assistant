@@ -28,6 +28,7 @@ import { validateLogin, MAX_AUTH_APPS } from "../service/login-request.ts";
 import { loginScreen } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
+import { readScreen } from "../service/screenshot.ts";
 
 const key = randomBytes(32);
 const secret = "synthetic-pw-8xY";
@@ -477,6 +478,7 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
               : undefined,
           moving: () => false,
           watch: () => () => {},
+          reply: async () => false,
           dismiss: async () => false,
         },
       ),
@@ -733,6 +735,40 @@ test(
     );
   },
 );
+
+test("결제 창에 넣는 요청은 다른 호스트, 다른 사이트, http 주소와 출처가 다른 끼워진 화면을 거절한다", () => {
+  const picked = (n: number) => ({
+    n,
+    signature: "a".repeat(64),
+    identity: "b".repeat(36),
+  });
+  const request = (url: string, top = "https://id.example.test/") => ({
+    ...base,
+    purpose: "payment",
+    tabId: "A",
+    frameId: "B",
+    documents: [
+      { id: "A", parent: null, loader: "L", url: top, timeOrigin: 1 },
+      { id: "B", parent: "A", loader: "M", url, timeOrigin: 1 },
+    ],
+    fields: [{ ...picked(0), kind: "phone" }],
+    values: { phone },
+    submit: picked(1),
+  });
+  const check = (...args: Parameters<typeof request>) =>
+    validateLogin("login.auth", "login", request(...args));
+  check("https://id.example.test/pay");
+  for (const [name, url] of [
+    ["다른 호스트", "https://pay.example.test/pay"],
+    ["다른 사이트", "https://id.other.test/pay"],
+    ["http", "http://id.example.test/pay"],
+    ["다른 출처", "https://id.example.test:8443/pay"],
+  ])
+    assert.throws(() => check(url), { code: "blocked_site" }, name);
+  assert.throws(() =>
+    check("https://pay.example.test/", "https://pay.example.test/"),
+  );
+});
 
 test(
   "합성 HTTPS 사이트에서 서명한 요청과 결과, 창과 입력 경계를 검사한다",
@@ -1744,6 +1780,295 @@ test(
           (await call("picture", { ...args, target })).code,
           "page_changed",
         );
+      },
+    );
+    const paymentForm = `<form onsubmit="event.preventDefault();window.sent=(window.sent??0)+1">
+      <input name="phone" type="tel" value="010"><input name="birth" inputmode="numeric" oninput="document.querySelector('#hint').hidden=false">
+      <button type="button" id="hint" hidden>도움말</button><button id="pay">결제 요청</button>
+    </form>`;
+    const paymentPlan = async (body = paymentForm) => {
+      html.set("/", body);
+      await page.goto("https://id.example.test/");
+      const refs = await page
+        .evaluate(pageExpression())
+        .then((result) => result.elements.map((e) => e.ref));
+      const result = await read("work", { refs, authRefs: refs });
+      const { screen, frameId } = result.frames[0];
+      const by = (id) => screen.elements.find((e) => e.name === id);
+      return {
+        ...base,
+        purpose: "payment",
+        tabId,
+        documents: result.documents,
+        frameId,
+        submit: screen.elements.find((e) => e.label === "결제 요청"),
+        fields: [
+          { ...by("phone"), kind: "phone" },
+          { ...by("birth"), kind: "birth" },
+        ],
+        values: { phone, birth: samples[3] },
+      };
+    };
+    const inputs = () =>
+      page
+        .locator("input")
+        .evaluateAll((list: HTMLInputElement[]) => list.map((el) => el.value));
+    await t.test(
+      "승인한 결제 창의 휴대폰 번호와 생년월일을 넣고 요청 단추를 한 번 누르며 로그인 창 표시는 남기지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          const response = await call("auth", await paymentPlan());
+          assert.equal(response.submitted, true, response.code);
+          assert.deepEqual(await inputs(), [phone, samples[3]]);
+          assert.deepEqual(
+            await page.evaluate(() => [
+              window.sent,
+              document.documentElement.hasAttribute("data-fos-login"),
+            ]),
+            [1, false],
+          );
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    const look = (photo: boolean) =>
+      readScreen(
+        page,
+        session,
+        page.url(),
+        { ownedSites: [] },
+        photo,
+        AbortSignal.timeout(5000),
+      );
+    const hidden = async (when: string) => {
+      const seen = JSON.stringify(await look(false));
+      for (const value of [phone, samples[3]])
+        assert.ok(!seen.includes(value), when);
+      await assert.rejects(look(true), { code: "secret_visible" }, when);
+      return seen;
+    };
+    await t.test(
+      "본인 정보를 넣은 결제 창은 칸을 바꾸거나 문서를 다시 써도 값을 읽거나 찍지 못하고, 결과 글은 읽으며 다른 문서로 가면 풀린다",
+      async () => {
+        dedicated = false;
+        try {
+          const request = await paymentPlan();
+          assert.ok((await look(true)).imageBase64);
+          assert.equal((await call("auth", request)).submitted, true);
+          assert.deepEqual(await inputs(), [phone, samples[3]]);
+          await hidden("넣은 직후");
+          const redrawn = `<input value="${phone}"><input value="${samples[3]}"><textarea>${samples[3]}</textarea><p>승인을 기다립니다</p>`;
+          await page.evaluate((body) => {
+            document.body.innerHTML = body;
+          }, redrawn);
+          assert.match(await hidden("칸을 바꾼 뒤"), /승인을 기다립니다/);
+          await page.evaluate((body) => {
+            document.open();
+            document.write(body);
+            document.close();
+          }, redrawn);
+          assert.match(await hidden("문서를 다시 쓴 뒤"), /승인을 기다립니다/);
+          html.set("/done", "<p>결제 완료</p>");
+          await page.goto("https://id.example.test/done");
+          assert.match(JSON.stringify(await look(false)), /결제 완료/);
+          assert.ok((await look(true)).imageBase64);
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "본인 정보를 넣은 결제 창은 사이트가 성능 기록을 지워도 가려지고, 다른 문서로 갔다가 뒤로 와도 넣은 값이 칸에 되살아나지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          assert.equal(
+            (await call("auth", await paymentPlan())).submitted,
+            true,
+          );
+          await page.evaluate(() => performance.clearMarks());
+          await hidden("성능 기록을 지운 뒤");
+          html.set("/done", "<p>결제 실패</p>");
+          await page.goto("https://id.example.test/done");
+          await page.goBack();
+          const restored = await inputs();
+          assert.equal(restored.length, 2);
+          const seen = JSON.stringify([restored, await look(false)]);
+          for (const value of [phone, samples[3]])
+            assert.ok(!seen.includes(value));
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "요청 단추를 누르는 순간 결제 창이 스스로 닫히면 누르기 전의 거절이 아니라 결과를 모른다고 답한다",
+      async () => {
+        const { snapshot, session: sessionOf } = windows;
+        dedicated = false;
+        try {
+          for (const event of ["mousedown", "mouseup", "click"]) {
+            html.set(
+              "/pay",
+              paymentForm +
+                `<script>document.querySelector("#pay").addEventListener("${event}",()=>{opener.requests=(opener.requests??0)+1;window.close()})</script>`,
+            );
+            await page.goto("https://id.example.test/");
+            const opening = context.waitForEvent("page");
+            await page.evaluate(() => void window.open("/pay", "pay"));
+            const popup = await opening;
+            await popup.waitForLoadState();
+            const popupSession = await context.newCDPSession(popup);
+            const id = (await popupSession.send("Target.getTargetInfo"))
+              .targetInfo.targetId;
+            windows.snapshot = async () => ({
+              tabs: [{ id, url: popup.url() }],
+            });
+            windows.session = async () => ({
+              page: popup,
+              session: popupSession,
+              drop() {},
+            });
+            const refs = await popup
+              .evaluate(pageExpression())
+              .then((result) => result.elements.map((e) => e.ref));
+            const result = await read("work", {
+              tabId: id,
+              refs,
+              authRefs: refs,
+            });
+            const { screen, frameId } = result.frames[0];
+            const by = (name) => screen.elements.find((e) => e.name === name);
+            const response = await call("auth", {
+              ...base,
+              purpose: "payment",
+              tabId: id,
+              documents: result.documents,
+              frameId,
+              submit: screen.elements.find((e) => e.label === "결제 요청"),
+              fields: [
+                { ...by("phone"), kind: "phone" },
+                { ...by("birth"), kind: "birth" },
+              ],
+              values: { phone, birth: samples[3] },
+            });
+            assert.equal(await page.evaluate(() => window.requests), 1, event);
+            assert.ok(
+              response.submitted === true || response.code === "timeout",
+              `${event}: ${JSON.stringify(response)}`,
+            );
+          }
+        } finally {
+          Object.assign(windows, { snapshot, session: sessionOf });
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "결제에 필요한 약관으로 적은 체크 칸만 켠 뒤 값을 넣고, 이미 켜진 칸은 그대로 두고 적지 않은 선택 동의는 켜지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          const request = await paymentPlan(
+            paymentForm.replace(
+              '<button id="pay">',
+              '<input type="checkbox" name="need"><input type="checkbox" name="done" checked><input type="checkbox" name="ads"><button id="pay">',
+            ),
+          );
+          const { screen } = (await read("work", {})).frames[0];
+          const term = (name) =>
+            screen.elements.find((e) => e.name === name) ?? {};
+          const terms = () =>
+            page
+              .locator("[type=checkbox]")
+              .evaluateAll((list: HTMLInputElement[]) =>
+                list.map((el) => el.checked),
+              );
+          for (const agree of [
+            [],
+            [request.submit],
+            [request.fields[0]],
+            [term("need"), term("need")],
+          ])
+            assert.equal(
+              (await call("auth", { ...request, agree })).code,
+              "invalid_login_request",
+            );
+          assert.deepEqual(await terms(), [false, true, false]);
+          const response = await call("auth", {
+            ...request,
+            agree: [term("need"), term("done")],
+          });
+          assert.equal(response.submitted, true, response.code);
+          assert.deepEqual(await terms(), [true, true, false]);
+          assert.deepEqual((await inputs()).slice(0, 2), [phone, samples[3]]);
+          assert.equal(await page.evaluate(() => window.sent), 1);
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "결제 창에 비밀번호나 인증번호처럼 적지 않은 칸이 있으면 아무 값도 넣지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          for (const extra of [
+            '<input type="password">',
+            '<input autocomplete="one-time-code">',
+          ]) {
+            const request = await paymentPlan(
+              paymentForm.replace("</form>", extra + "</form>"),
+            );
+            assert.equal((await call("auth", request)).code, "page_changed");
+            assert.ok(await page.evaluate(() => !window.sent));
+            assert.ok(!(await inputs()).includes(phone));
+          }
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "결제 창 요청은 비밀번호 칸, 다른 종류의 값, 약관 동의, 전용 로그인 창, 바뀐 문서를 거절한다",
+      async () => {
+        dedicated = false;
+        try {
+          const request = await paymentPlan();
+          for (const wrong of [
+            { app: request.submit },
+            { entry: request.submit },
+            { consent: request.submit, approved: true },
+            { fields: [], values: {} },
+            {
+              fields: [{ ...request.fields[0], kind: "name" }],
+              values: { name: samples[2] },
+            },
+          ])
+            assert.equal(
+              (await call("auth", { ...request, ...wrong })).code,
+              "invalid_login_request",
+            );
+          assert.equal(
+            (await call("fill", request)).code,
+            "invalid_login_request",
+          );
+          dedicated = true;
+          assert.equal((await call("auth", request)).code, "page_changed");
+          dedicated = false;
+          await page.reload();
+          assert.equal((await call("auth", request)).code, "page_changed");
+          const secretField = await paymentPlan(
+            paymentForm.replace('type="tel"', 'type="password"'),
+          );
+          assert.equal((await call("auth", secretField)).code, "page_changed");
+          assert.ok(await page.evaluate(() => !window.sent));
+          assert.ok(!(await inputs()).includes(samples[3]));
+        } finally {
+          dedicated = true;
+        }
       },
     );
     await t.test(

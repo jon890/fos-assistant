@@ -246,7 +246,10 @@ public class BrowserLogins {
     }
 
 
-    /** 받은 값을 칸에 넣고 제출한 뒤 다음 단계를 돌려주고 값을 지운다. 처음이면 새 로그인 탭을 연다. 겹치거나 사람이 쥐고 있으면 {@link ApiException} 이다. */
+    /**
+     * 받은 값을 칸에 넣고 제출한 뒤 다음 단계를 돌려주고 값을 지운다. 처음이면 새 로그인 탭을 연다. 값을 받은 카드의 사이트({@link LoginValues#shownSite()})가
+     * 지금 로그인 탭의 사이트와 다르면 넣지 않고 지금 사이트의 카드를 돌려준다. 겹치거나 사람이 쥐고 있으면 {@link ApiException} 이다.
+     */
     public LoginCardState submit(Long userId, UUID key, String stuckTab, LoginValues values) {
         return submit(userId, key, stuckTab, values, null);
     }
@@ -259,7 +262,8 @@ public class BrowserLogins {
             LoginEntry entry = lockedLoginEntry(userId, key);
             try {
                 // 카드 제출이 서버에 닿았는지 로그로 알 수 있게 칸 이름만 남긴다. 값은 남기지 않는다
-                log.info("login card submit site={}, step={}, fields={}", entry.site, entry.step, new TreeSet<>(values.fields()));
+                log.info("login card submit site={}, step={}, fields={}, shownSite={}", entry.site, entry.step, new TreeSet<>(values.fields()),
+                    values.shownSite().isPresent());
                 entry.submitting = true;
                 entry.recordHumanActivity(clock.instant());
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
@@ -276,6 +280,7 @@ public class BrowserLogins {
             } finally {
                 entry.oneTime = List.of();
                 entry.submitting = false;
+                entry.refused = false;
                 entry.lock.unlock();
             }
         } finally {
@@ -288,20 +293,35 @@ public class BrowserLogins {
         if (entry.finished) {
             return LoginCards.state(entry, null);
         }
-        if (entry.reenter) {
-            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고 저장한다
-            values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
-            values.get("password").ifPresent(entry::usePassword);
-            finish(entry);
-            return LoginCards.state(entry, null);
-        }
-        if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
+        if (entry.tab == null && !entry.reenter && !cards.openTab(entry, userId, stuckTab)) {
             entry.step = LoginStep.UNKNOWN;
             // 사람이 값을 냈으므로 앞서 단추를 누르지 못한 안내는 탭을 열지 못해도 지운다
             entry.unpressed = null;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
         }
+        if (values.shownSite().filter(shown -> LoginCards.elsewhere(entry, shown)).isPresent()) {
+            return refuse(entry, userId);
+        }
+        if (entry.reenter) {
+            // 원격 화면으로 끝난 로그인의 값을 다시 받았다. 사이트에 넣지 않고 저장한다
+            cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
+            values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
+            values.get("password").ifPresent(entry::usePassword);
+            finish(entry);
+            return LoginCards.state(entry, null);
+        }
         return fillAndApply(entry, userId, values);
+    }
+
+
+    /**
+     * 값을 받은 카드가 보이던 사이트가 지금 로그인 탭의 사이트가 아니다. 넣거나 저장하지 않고 지금 사이트의 카드를 보인다. 카드를 읽다 서버가 이어 가기 단추를 눌러도
+     * 값을 확인했다고 접지 않는다. 요청의 값은 {@link #submit} 이 지운다.
+     */
+    LoginCardState refuse(LoginEntry entry, Long userId) {
+        log.info("login card submit refused reason=site_changed site={}", LoginCards.shownSite(entry));
+        entry.refused = true;
+        return entry.reenter ? LoginCards.reenter(entry) : viewTab(entry, userId);
     }
 
 
@@ -465,11 +485,11 @@ public class BrowserLogins {
     /**
      * 누르기 요청이 끝난 카드다. 이 요청에서 값을 넣거나 눌러 누르기 차례가 올랐고 로그인이 끝나지 않았으면 기록에 누른 종류를 적고 {@code WORKING} 으로
      * 접는다(설계 「PR11 접힌 줄과 서버 단계」). 부르는 쪽이 뒤 따라가기를 시작한다. 값을 넣지 못하고 끝났거나 접지 않는 누르기({@code kind} 가 null)면 받은
-     * 상태 그대로이고 확인 창 받기를 멈춘다. 누르기 차례가 올랐어도 받은 값을 사이트에 넣지 못했으면({@link LoginEntry#unfilled}) 접지 않는다. 진행 기록의
-     * 잠금을 쥔 쪽이 부른다.
+     * 상태 그대로이고 확인 창 받기를 멈춘다. 누르기 차례가 올랐어도 받은 값을 사이트에 넣지 못했거나({@link LoginEntry#unfilled}) 받지
+     * 않았으면({@link LoginEntry#refused}) 접지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
     LoginCardState collapse(LoginEntry entry, int before, String kind, LoginCardState state) {
-        if (kind == null || entry.finished || entry.ended || entry.presses == before || entry.unfilled || state.step() == LoginStep.DONE) {
+        if (kind == null || entry.finished || entry.ended || entry.presses == before || entry.unfilled || entry.refused || state.step() == LoginStep.DONE) {
             entry.stopDialogs();
             return state;
         }
