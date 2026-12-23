@@ -316,16 +316,18 @@ export const loginScreen = (command) => {
         .slice(0, 80)
         .trim();
     };
-    // 결제 창의 칸은 넣기 전에 autocomplete 를 끈다. 우리가 바꾼 것을 사이트가 바꾼 칸으로 보지 않게 원래 값으로 비교한다
+    // 결제 창의 칸은 넣기 전에 autocomplete 를 끈다. 지금 값이 우리가 넣은 off 일 때만 원래 값으로 비교한다.
+    // 그 뒤 사이트가 다른 값으로 바꿨으면 그 값으로 비교해 바뀐 칸으로 본다
     const autocompletes = (globalThis.__fosAutocompletes ??= new WeakMap());
+    const autocomplete = (el) => {
+      const now = el.getAttribute("autocomplete") || "";
+      return now === "off" ? (autocompletes.get(el) ?? now) : now;
+    };
     const attrs = (el) => ({
       type: (el.getAttribute("type") || "").toLowerCase(),
       name: (el.getAttribute("name") || "").slice(0, 40),
       id: (el.id || "").slice(0, 40),
-      autocomplete: (
-        autocompletes.get(el) ??
-        (el.getAttribute("autocomplete") || "")
-      ).slice(0, 40),
+      autocomplete: autocomplete(el).slice(0, 40),
     });
     const host = (href) => {
       try {

@@ -1832,6 +1832,25 @@ test(
       },
     );
     await t.test(
+      "넣으려고 누른 칸을 사이트가 카드 번호 칸으로 바꾸면 바뀐 칸으로 보고 본인 정보를 넣지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          const request = await paymentPlan(
+            paymentForm.replace(
+              '<input name="phone"',
+              `<input onfocus="this.autocomplete='cc-number'" name="phone"`,
+            ),
+          );
+          assert.equal((await call("auth", request)).code, "page_changed");
+          assert.ok(!(await inputs()).includes(phone));
+          assert.ok(await page.evaluate(() => !window.sent));
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
       "결제에 필요한 약관으로 적은 체크 칸만 켠 뒤 값을 넣고, 이미 켜진 칸은 그대로 두고 적지 않은 선택 동의는 켜지 않는다",
       async () => {
         dedicated = false;
