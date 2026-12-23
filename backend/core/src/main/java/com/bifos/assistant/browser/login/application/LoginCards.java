@@ -166,7 +166,7 @@ public class LoginCards {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
         }
-        if (!Objects.equals(entry.site, shownSite)) {
+        if (elsewhere(entry, shownSite) || values.shownSite().filter(shown -> elsewhere(entry, shown)).isPresent()) {
             // 로그인 주소가 다른 등록 도메인의 로그인 화면(외부 SSO 등)으로 옮겨 갔다. 카드에 보인 사이트로 받은 값을 그 도메인에 넣거나 저장하지 않고
             // 지우며, 새 사이트의 카드를 보인다
             entry.dropHeld();
@@ -637,13 +637,32 @@ public class LoginCards {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
         List<String> fields = form == null ? List.of() : form.cardFields(step);
         String tab = entry.tab == null || entry.finished ? null : entry.judgedTab().tab();
-        ProviderStage stage = entry.provider;
-        // 원래 사이트로 돌아온 뒤의 카드는 원래 사이트의 남은 단계라 계정 사이트 머리줄을 달지 않는다
-        LoginCardState.Provider provider = stage == null || stage.account == null || stage.returned != null || entry.finished
-            || stage.accountSite.equals(entry.site) ? null
-                : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
         return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
-            provider, null);
+            provider(entry), null);
+    }
+
+
+    /** 카드에 보일 간편 로그인의 계정 사이트다. 원래 사이트로 돌아온 뒤의 카드는 원래 사이트의 남은 단계라 계정 사이트 머리줄을 달지 않는다. 없으면 null 이다. */
+    private static LoginCardState.Provider provider(LoginEntry entry) {
+        ProviderStage stage = entry.provider;
+        return stage == null || stage.account == null || stage.returned != null || entry.finished || stage.accountSite.equals(entry.site) ? null
+            : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
+    }
+
+
+    /** 지금 카드가 값을 받는다고 보이는 사이트(등록 도메인)다. 간편 로그인의 계정 화면이면 계정 사이트, 아니면 로그인 탭의 사이트다. */
+    static String shownSite(LoginEntry entry) {
+        LoginCardState.Provider provider = provider(entry);
+        return provider == null ? entry.site : provider.site();
+    }
+
+
+    /**
+     * 값을 받은 카드가 보이던 사이트가 지금 카드의 사이트와 다른가. 등록 도메인끼리 비교하므로 같은 사이트의 하위 도메인으로 옮겨 간 것은 다르지 않다. 로그인 탭을
+     * 연 뒤에 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    static boolean elsewhere(LoginEntry entry, String shown) {
+        return !LoginSites.key(shownSite(entry)).equals(LoginSites.key(shown));
     }
 
 
