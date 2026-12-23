@@ -1,6 +1,7 @@
 package com.bifos.assistant.runtime.application.dto;
 
 import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 
 /**
  * 끝난 실행 하나의 결과다.
@@ -65,6 +66,20 @@ public record RunResult(
     /** 성공했는데 답 글이 비었거나 공백뿐인가. */
     public boolean succeededWithoutAnswer() {
         return succeeded() && (output == null || output.isBlank());
+    }
+
+
+    /**
+     * 중지한 대화 turn 에서 답으로 쓸 글이다. 없으면 null 이다.
+     *
+     * <p>Hermes 가 취소로 끝낸 run 의 {@code output} 은 답이 아니다. 시작 전에 멈추면 Hermes 가 중지 안내 글을 담는다.
+     * ACP 는 모은 답 조각을 취소 결과의 {@code output} 으로 주므로 그대로 쓴다.
+     *
+     * @param kind 이 실행이 돈 런타임
+     */
+    public String stoppedAnswer(RuntimeKind kind) {
+        boolean notice = outcome == RunOutcome.CANCELLED && kind == RuntimeKind.HERMES;
+        return notice || output == null || output.isBlank() ? null : output;
     }
 
 

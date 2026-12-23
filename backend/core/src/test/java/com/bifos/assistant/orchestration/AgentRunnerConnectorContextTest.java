@@ -115,6 +115,7 @@ class AgentRunnerConnectorContextTest {
         ReflectionTestUtils.setField(contextAssembler, "sharedInstructions", TestContextAssemblers.sharedDefaults());
         ReflectionTestUtils.setField(contextAssembler, "profileInstructions", UserProfileInstructions.none());
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean())).thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(completed.id()).thenReturn(3L);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
@@ -229,7 +230,7 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
-    @DisplayName("살펴보기 트리의 자식은 질문 없이 Memory 를 읽고 기억을 남기는 지침은 받지 않는다")
+    @DisplayName("살펴보기 트리의 자식은 질문 없이 Memory 를 읽고 기억을 남기는 지침과 이어서 할 일 절은 받지 않는다")
     void excludesRememberInstructionsFromProactiveChild() {
         when(proactiveChecks.existsByRootExecutionId(10L)).thenReturn(true);
 
@@ -251,14 +252,14 @@ class AgentRunnerConnectorContextTest {
 
         assertThat(submitted().instructions())
             .contains("GFM", MEMORY)
-            .doesNotContain("memory_remember", "# 최신 정보와 출처", "오늘은 ");
+            .doesNotContain("memory_remember", "# 이어서 할 일\n", "# 최신 정보와 출처", "오늘은 ");
         verify(contextAssembler).assemble(eq(user), any(), isNull(), anyBoolean());
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.PROACTIVE));
     }
 
 
     @Test
-    @DisplayName("예약 작업 트리의 자식은 기억 지침만 받고 최신 정보와 출처 절과 날짜 줄은 받지 않는다")
+    @DisplayName("예약 작업 트리의 자식은 기억 지침만 받고 이어서 할 일 절과 최신 정보와 출처 절과 날짜 줄은 받지 않는다")
     void excludesSearchInstructionsFromScheduledChild() {
         when(executionRepository.countUnattendedIn(List.of(10L))).thenReturn(1L);
 
@@ -280,13 +281,13 @@ class AgentRunnerConnectorContextTest {
 
         assertThat(submitted().instructions())
             .contains("GFM", "memory_remember")
-            .doesNotContain("# 최신 정보와 출처", "오늘은 ");
+            .doesNotContain("# 이어서 할 일\n", "# 최신 정보와 출처", "오늘은 ");
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.SCHEDULED));
     }
 
 
     @Test
-    @DisplayName("대화 트리의 자식은 덧붙인 지시가 없어도 최신 정보와 출처 절과 날짜 줄을 받는다")
+    @DisplayName("대화 트리의 자식은 덧붙인 지시가 없어도 최신 정보와 출처 절과 날짜 줄을 받고, 이어서 할 일 절은 받지 않는다")
     void addsSearchInstructionsAndDateToConversationChild() {
         runner.run(
             user,
@@ -304,7 +305,7 @@ class AgentRunnerConnectorContextTest {
             null,
             null);
 
-        assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").endsWith("\n\n" + DATE_LINE);
+        assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").doesNotContain("# 이어서 할 일\n").endsWith("\n\n" + DATE_LINE);
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.CONVERSATION));
     }
 
