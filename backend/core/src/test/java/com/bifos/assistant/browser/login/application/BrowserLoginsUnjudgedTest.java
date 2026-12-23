@@ -28,6 +28,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
@@ -60,6 +61,7 @@ class BrowserLoginsUnjudgedTest {
     private static final String USER = "fos-test-user";
     private static final String SECRET = "fos-test-secret-Zx9";
     private static final String LOGIN = "https://login.coupang.com/login/login.pang";
+    private static final String CREDENTIALS_ANSWER = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
@@ -359,6 +361,131 @@ class BrowserLoginsUnjudgedTest {
     }
 
 
+    /** 기본 칸 카드의 첫 제출에서 로그인 탭을 열지 못하고, 그다음부터는 {@code coupang.com} 의 로그인 탭이 열린다. */
+    private UUID firstSubmitWithoutTab(String shownSite) {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, shownSite);
+        when(driver.open(OWNER, STUCK)).thenReturn(Optional.empty(), Optional.of(tab));
+        LoginCardState unopened = logins.submit(OWNER, key, STUCK, values().shownOn(shownSite), ORIGIN);
+        assertThat(unopened.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(filled).isEmpty();
+        return key;
+    }
+
+
+    /** 사람이 원격 화면에서 로그인을 마치고 "다 했어요" 를 눌렀다. 제출 감지는 값을 받지 못했다. */
+    private LoginCardState finishOnScreen(UUID key) {
+        when(watcher.watch(eq(OWNER), any(), any())).thenReturn(() -> {
+        });
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.coupang.com/"), LoginForm.Progress.FRESH));
+        loginTabShows("마이쿠팡");
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        return logins.done(OWNER, key);
+    }
+
+
+    @Test
+    @DisplayName("첫 제출에서 로그인 탭을 열지 못한 뒤 다른 사이트의 탭이 열려 두 번째 제출이 거절되면, 원격 화면으로 로그인을 마쳐도 앞 사이트에서 받은 값을 새 사이트에 저장하지 않는다")
+    void heldValuesAreNotSavedToOtherSiteAfterRefusedSubmit() {
+        UUID key = firstSubmitWithoutTab("shop.example");
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"),
+            LoginForm.Progress.FRESH));
+        LoginCardState refused = logins.submit(OWNER, key, STUCK, values().shownOn("shop.example"), ORIGIN);
+        assertThat(refused.site()).isEqualTo("coupang.com");
+
+        LoginCardState done = finishOnScreen(key);
+
+        assertThat(filled).isEmpty();
+        assertThat(savedValues).isEmpty();
+        assertThat(done.notice()).as("새 사이트의 값을 다시 받는다").isEqualTo("reenter");
+    }
+
+
+    @Test
+    @DisplayName("첫 제출에서 로그인 탭을 열지 못한 뒤 곧바로 화면 열기로 다른 사이트의 탭이 열리면, 로그인을 마쳐도 앞 사이트에서 받은 값을 새 사이트에 저장하지 않는다")
+    void heldValuesAreNotSavedToOtherSiteOpenedOnScreen() {
+        UUID key = firstSubmitWithoutTab("shop.example");
+
+        LoginCardState done = finishOnScreen(key);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("첫 제출에서 로그인 탭을 열지 못했어도 같은 사이트의 탭이 열려 원격 화면으로 로그인을 마치면 받은 값을 확인 안 됨으로 저장한다")
+    void heldValuesAreSavedToSameSiteAfterTabOpensLater() {
+        UUID key = firstSubmitWithoutTab("coupang.com");
+
+        LoginCardState done = finishOnScreen(key);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @Test
+    @DisplayName("첫 제출에서 로그인 탭을 열지 못했어도 같은 사이트의 카드에서 비밀번호만 다시 내면 앞서 받은 아이디와 함께 저장한다")
+    void heldUsernameJoinsPasswordOfSameSite() {
+        UUID key = firstSubmitWithoutTab("coupang.com");
+        Map<String, byte[]> typed = new HashMap<>();
+        typed.put("password", "typed-pw".getBytes(StandardCharsets.UTF_8));
+
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(typed).shownOn("coupang.com"), ORIGIN));
+
+        assertThat(savedValues).containsExactly(USER + "/typed-pw");
+    }
+
+
+    @Test
+    @DisplayName("첫 제출이 알린 사이트가 로그인 탭의 사이트와 다르면 기본 칸 카드의 사이트가 같아도 값을 넣거나 저장하지 않는다")
+    void firstSubmitChecksSiteSentWithValues() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"),
+            LoginForm.Progress.FRESH));
+
+        LoginCardState state = logins.submit(OWNER, key, STUCK, values().shownOn("shop.example"), ORIGIN);
+
+        assertThat(filled).isEmpty();
+        assertThat(state.site()).isEqualTo("coupang.com");
+        assertThat(state.step()).isNotEqualTo(LoginStep.WORKING);
+        finishOnScreen(key);
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트의 카드에서 낸 값을 거절하는 사이 서버가 이어 가기 단추를 스스로 눌러도 로그인 정보를 확인했다는 줄로 접지 않는다")
+    void refusedSubmitDoesNotFoldAfterAutoPress() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "shop.example");
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "안내", 1,
+            List.of(new LoginScreenDigest.Text(0, "로그인 알림을 받으시겠어요")),
+            List.of(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")), List.of())));
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
+        when(elements.attempt(any(), any(), any(), any())).thenReturn(PressOutcome.PRESSED);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form(LOGIN), LoginForm.Progress.FRESH));
+        logins.submit(OWNER, key, STUCK, values().shownOn("shop.example"), ORIGIN);
+        verify(elements, never()).attempt(any(), any(), any(), any());
+        now = now.plusSeconds(1);
+
+        LoginCardState refused = logins.submit(OWNER, key, STUCK, values().shownOn("shop.example"), ORIGIN);
+
+        verify(elements).attempt(any(), any(), any(), any());
+        assertThat(refused.step()).isNotEqualTo(LoginStep.WORKING);
+        assertThat(refused.working()).isNull();
+        assertThat(filled).isEmpty();
+    }
+
+
     @Test
     @DisplayName("판단이 실패하면 값을 넣지 않고 큰 화면 단추의 UNKNOWN 이다")
     void judgeFailureIsUnknown() {
@@ -502,7 +629,7 @@ class BrowserLoginsUnjudgedTest {
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
-        byte[] held = entry.heldPassword;
+        byte[] held = entry.heldToMask().getLast();
 
         assertThat(judge.runs.getFirst().input()).doesNotContain(USER).doesNotContain(SECRET).contains(LoginScreenDigest.MASK);
         assertThat(state.toString()).doesNotContain(SECRET).doesNotContain(USER);
@@ -511,7 +638,7 @@ class BrowserLoginsUnjudgedTest {
         logins.end(key, false);
 
         assertThat(held).containsOnly((byte)0);
-        assertThat(entry.heldPassword).isNull();
+        assertThat(entry.heldToMask()).isEmpty();
         assertThat(savedValues).as("DECISION121 의 확인 안 됨 저장 한 번뿐이고 카드를 닫을 때 다시 저장하지 않는다").hasSize(1);
         assertThat(savedStatuses).containsExactly(SavedLoginStatus.UNVERIFIED);
     }
