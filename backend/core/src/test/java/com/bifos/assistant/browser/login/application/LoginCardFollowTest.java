@@ -850,4 +850,38 @@ class LoginCardFollowTest {
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
         assertThat(banner).as("바뀐 화면을 다시 판단한다").isEqualTo(2);
     }
+
+
+    @Test
+    @DisplayName("남은 시간이 읽을 때마다 줄어드는 단추를 답이 골라도 그 답을 적용해 인증번호 카드를 펼친다")
+    void countdownButtonDoesNotBlockCode() {
+        LoginScreenDigest.Element field = new LoginScreenDigest.Element(1, "input", "text", "", "인증번호");
+        int[] left = {59};
+        UUID key = collapsedWithJudge(() -> Optional.of("{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}"),
+            form(HOME, 3, "code"),
+            () -> screenAt(HOME, 3, field, new LoginScreenDigest.Element(2, "button", "button", "", "다시 받기 (02:" + left[0]-- + ")")));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
+        assertThat(banner).as("한 번의 판단을 그대로 쓴다").isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("지문은 같고 단추 번호만 밀린 화면은 저장된 답을 버리고 다시 판단해 카드를 펼친다")
+    void shiftedNumberWithSamePrintIsJudgedAgain() {
+        LoginScreenDigest.Element field = new LoginScreenDigest.Element(1, "input", "text", "", "인증번호");
+        UUID key = collapsedWithJudge(
+            () -> Optional.of("{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [" + (banner == 1 ? 2 : 3) + "]}"),
+            form(HOME, 3, "code"),
+            () -> screenAt(HOME, 3, field, new LoginScreenDigest.Element(banner == 0 ? 2 : 3, "button", "button", "", "인증번호 받기")));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
+        assertThat(banner).isEqualTo(2);
+    }
 }

@@ -303,11 +303,18 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     /**
      * 앞서 본 화면의 그 번호 요소가 지금도 같은 번호의 같은 요소인가. 누를 곳과 그림은 요소 번호로 다시 찾으므로, 앞에 요소가 끼어들어 번호가 밀리면 거짓이다.
-     * 앞서 본 화면에 없는 번호는 보지 않는다.
+     * "다시 받기 (02:59)" 처럼 매초 바뀌는 글로 흔들리지 않게 글의 숫자는 빼고 비교한다. 앞서 본 화면에 없는 번호는 보지 않는다.
      */
     public boolean keepsElements(LoginScreenDigest before, List<Integer> numbers) {
         return numbers.stream().filter(Objects::nonNull)
-            .allMatch(n -> before.element(n).map(found -> element(n).filter(found::equals).isPresent()).orElse(true));
+            .allMatch(n -> before.element(n).map(found -> element(n).map(LoginScreenDigest::undigited).filter(undigited(found)::equals).isPresent())
+                .orElse(true));
+    }
+
+
+    private static Element undigited(Element element) {
+        return new Element(element.n(), element.tag(), element.type(), element.role(), element.label().replaceAll("\\d", ""), element.autocomplete(),
+            element.name(), element.id(), element.form(), element.href().replaceAll("\\d", ""), element.disabled(), element.frame());
     }
 
 

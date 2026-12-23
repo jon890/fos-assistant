@@ -447,6 +447,8 @@ public class ProviderSteps {
         if (stage.account != null) {
             stage.account.release().close();
         }
+        // 새로 연 계정 창에는 아직 낸 값이 없다
+        entry.following = false;
         stage.account = new LoginTab(found.tab(), host, hold, url);
         stage.accountSite = site(url);
         stage.accountStep = true;
@@ -461,6 +463,7 @@ public class ProviderSteps {
     /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 둔다. 그 팝업의 일반 로그인이고 방식은 기록하지 않는다. */
     private void sameSite(LoginEntry entry, LoginTab popup) {
         ProviderStage stage = entry.provider;
+        entry.following = false;
         stage.account = popup;
         stage.accountSite = entry.site;
         stage.sameSite = true;

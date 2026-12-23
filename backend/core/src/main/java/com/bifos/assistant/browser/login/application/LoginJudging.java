@@ -135,7 +135,7 @@ public class LoginJudging {
             if (earlier.isPresent()) {
                 entry.started = null;
                 if (sameDocument(earlier.get().digest(), digest)) {
-                    return applyFollowed(entry, digest, tab, earlier.get(), formState);
+                    return applyFollowed(entry, digest, tab, started.print(), earlier.get(), formState);
                 }
             } else if (entry.judges.running()) {
                 return judgingState(formState);
@@ -159,7 +159,7 @@ public class LoginJudging {
             return judgingState(formState);
         }
         entry.started = null;
-        return applyFollowed(entry, digest, tab, found.get(), formState);
+        return applyFollowed(entry, digest, tab, print, found.get(), formState);
     }
 
 
@@ -167,7 +167,8 @@ public class LoginJudging {
      * 뒤 따라가기가 찾은 판단을 적용한다. 부르는 쪽이 같은 탭과 누르기 차례의 같은 문서인지 이미 봤다. 같은 문서 안에서도 단계가 넘어갈 수 있어 어떤 답을 언제
      * 버리는지는 docs/features/browser/in-chat-login/design.md 의 「PR11 접힌 줄과 서버 단계」 표가 갖는다.
      */
-    private LoginCardState applyFollowed(LoginEntry entry, LoginScreenDigest now, String tab, JudgeSlot.Result result, LoginCardState formState) {
+    private LoginCardState applyFollowed(LoginEntry entry, LoginScreenDigest now, String tab, String print, JudgeSlot.Result result,
+        LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
         if (entry.failurePresses != entry.presses) {
             entry.failurePresses = entry.presses;
@@ -185,11 +186,11 @@ public class LoginJudging {
         String doneBefore = entry.doneDocument;
         entry.doneDocument = null;
         if (now.hasNewLoginInput(judged)) {
-            return judgingState(formState);
+            return discard(entry, print, formState);
         }
         if (LoginJudgment.statusOf(judgment, acted(entry)) != JudgeStatus.DONE) {
             return now.keepsInputs(judged, chosenInputs(judgment)) && now.keepsElements(judged, chosenTargets(judgment))
-                ? apply(entry, tab, result, formState) : judgingState(formState);
+                ? apply(entry, tab, result, formState) : discard(entry, print, formState);
         }
         String document = tab + "|" + now.url() + "|" + now.timeOrigin();
         if (!document.equals(doneBefore) && !now.fingerprint().equals(judged.fingerprint())) {
@@ -197,6 +198,16 @@ public class LoginJudging {
             return judgingState(formState);
         }
         return apply(entry, tab, result, formState);
+    }
+
+
+    /**
+     * 답을 버리고 지금 화면을 다시 판단하게 한다. 지문은 숫자와 요소 번호를 빼므로 화면이 달라도 같을 수 있어, 저장한 답을 지우지 않으면 같은 답을 꺼내 또
+     * 버린다.
+     */
+    private LoginCardState discard(LoginEntry entry, String print, LoginCardState formState) {
+        entry.judges.forget(print);
+        return judgingState(formState);
     }
 
 
@@ -208,19 +219,16 @@ public class LoginJudging {
 
 
     /**
-     * 답이 고른, 누를 요소와 그림 요소의 번호다. 다시 보내기는 뺀다. 남은 시간이 글에 든 단추는 읽을 때마다 달라 답이 끝내 적용되지 않는다. 제출 단추는 값을
-     * 넣기 직전에 다시 찾는다.
+     * 답이 고른, 누를 요소와 그림 요소의 번호다. 누를 때 다시 찾는 유지 선택({@code keep})과 간편 로그인({@code providers}), 값을 넣기 직전에 다시 찾는 제출
+     * 단추는 뺀다. 다시 보내기는 사람이 누를 때 다시 확인한다.
      */
     private static List<Integer> chosenTargets(LoginJudgment judgment) {
         List<Integer> targets = new ArrayList<>(judgment.codeRequests());
         targets.add(judgment.flow().auto());
-        targets.add(judgment.keep());
         targets.addAll(judgment.accounts());
         judgment.buttons().forEach(button -> targets.add(button.n()));
-        judgment.providers().forEach(provider -> targets.add(provider.n()));
         if (judgment.consent() != null) {
             targets.add(judgment.consent().allow());
-            targets.addAll(judgment.consent().items());
         }
         if (judgment.captcha() != null) {
             targets.add(judgment.captcha().image());
