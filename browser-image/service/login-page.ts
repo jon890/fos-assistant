@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { loginForm } from "./login-form.ts";
 import { loginScreen } from "./login-screen.ts";
@@ -184,6 +185,13 @@ const readFunction =
   loginScreen.toString() +
   ")}";
 
+const sameDocument = (now: DocumentId, was?: DocumentId) =>
+  now.id === was?.id &&
+  now.parent === was.parent &&
+  now.loader === was.loader &&
+  now.url === was.url &&
+  now.timeOrigin === was.timeOrigin;
+
 export class LoginPage {
   readonly session: CDPSession;
   readonly signal: AbortSignal;
@@ -357,23 +365,47 @@ export class LoginPage {
     this.docs = docs;
     return this;
   }
+  // 광고가 문서를 바꾸는 순간에 걸리면 읽지 못한다. 문서를 빼지 않고 전부 다시 읽으며, 끝내 읽지 못하면 거절한다.
+  private async readAgain(anchors?: number[]) {
+    for (let left = this.request.purpose === "login" ? 5 : 0; ; left--) {
+      try {
+        return await this.read(anchors);
+      } catch (error) {
+        const changed =
+          !(error instanceof ScreenFailure) || error.code === "page_changed";
+        if (!left || !changed || this.signal.aborted) throw error;
+        await pause(50, undefined, { signal: this.signal });
+      }
+    }
+  }
   async verify(anchors?: number[]) {
-    await this.read(anchors);
+    await this.readAgain(anchors);
     const expected = this.request.documents;
-    check(
-      !this.truncated &&
+    check(!this.truncated);
+    if (this.request.purpose === "login") {
+      // 광고처럼 대상과 상관없는 하위 문서는 바뀌어도 된다. 대상 문서부터 최상위까지는 읽었을 때 그대로여야 한다.
+      let current: DocumentId | undefined = this.target.document;
+      for (;;) {
+        check(
+          sameDocument(
+            current,
+            expected.find((e) => e.id === current!.id),
+          ),
+        );
+        if (!current.parent) break;
+        const { parent }: DocumentId = current;
+        current = this.docs.find((d) => d.document.id === parent)?.document;
+        check(current);
+      }
+      check(current.id === expected[0].id);
+    } else {
+      check(
         this.docs.length === expected.length &&
-        this.docs.every(({ document: d }, i) => {
-          const e = expected[i];
-          return (
-            d.id === e.id &&
-            d.parent === e.parent &&
-            d.loader === e.loader &&
-            d.url === e.url &&
-            d.timeOrigin === e.timeOrigin
-          );
-        }),
-    );
+          this.docs.every(({ document }, i) =>
+            sameDocument(document, expected[i]),
+          ),
+      );
+    }
     return this;
   }
   async siteDisplay() {
