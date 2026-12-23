@@ -260,6 +260,22 @@ class EvalJudgeTest {
 
 
     @Test
+    @DisplayName("부르지 않아야 할 플러그인 쓰기 도구를 부르면 실패한 호출이어도 미달이다")
+    void failsWhenForbiddenConnectorToolWasCalled() {
+        String trash = "mcp__gmail__trash_messages";
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, List.of(trash), null, null, null);
+
+        assertThat(EvalJudge.judge(expect, completed("mcp__gmail__search_messages")).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, completed(trash)).failures()).containsExactly("FORBIDDEN_TOOL:" + trash);
+    }
+
+
+    private static EvalObservation completed(String tool) {
+        return new EvalObservation("답", EvalJudge.completedToolNames(List.of(tool)), List.of(), null, List.of("답"), List.of(new ToolObservation(tool, true)));
+    }
+
+
+    @Test
     @DisplayName("링크는 똑같음, 앞부분 맞음, 없어야 할 앞부분을 나눠 본다")
     void linkExpectations() {
         EvalExpect exact = expect(List.of("/connections"), null, null, null, null, null);
