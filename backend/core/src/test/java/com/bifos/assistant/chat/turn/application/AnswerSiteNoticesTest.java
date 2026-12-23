@@ -64,7 +64,7 @@ class AnswerSiteNoticesTest {
 
         String answer = withExternalName.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, "확인했어요");
 
-        assertThat(answer).isEqualTo("확인했어요\n\n\\[계정 확인\\]\\(https\\:\\/\\/example\\.org\\) 로그인 상태 유지를 켜 두었어요");
+        assertThat(answer).isEqualTo("확인했어요\n\n\\[계정 확인\\]\\(https://example.org\\) 로그인 상태 유지를 켜 두었어요");
     }
 
 

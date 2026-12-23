@@ -82,8 +82,9 @@ class PublicLoginSiteDisplayTest {
     @ParameterizedTest(name = "{index}번째 공개 이름")
     @ValueSource(strings = {"서비스 [안내]", "다른 (https://other.example.org) 사이트", "서비스 ＜안내＞", " ㅤ⠀ ",
         "공개 이름 naver.com 로그인", "naver.com. 로그인", "naver.com/login", "kakao.com", "네이버.한국:443/로그인",
-        "외부 ｎａｖｅｒ．ｃｏｍ 로그인", "naver\u2024com 로그인", "naver\ufe52com:443"})
-    @DisplayName("두 곳에서 읽은 값이 같아도 마크다운이나 보이지 않는 글자, 다른 도메인을 포함하면 버린다")
+        "외부 ｎａｖｅｒ．ｃｏｍ 로그인", "naver\u2024com 로그인", "naver\ufe52com:443",
+        "naver\ufe0f.com", "naver\u034f.com", "naver.\u0307com", "naver.\u2800com", "naver. com", "naver\u00b7com", "naver\ua4f8com"})
+    @DisplayName("두 곳에서 읽은 값이 같아도 마크다운이나 보이지 않는 글자, 점 모양을 바꾼 다른 도메인을 포함하면 버린다")
     void rejectsUnsafeName(String name) {
         add("/", 200, Map.of("content-type", "text/html"), "<head><meta property='og:site_name' content='" + name + "'></head>");
 

@@ -44,7 +44,10 @@ public class PublicLoginSiteDisplay {
     private static final Duration BACKOFF = Duration.ofMinutes(10);
     private static final Pattern SPACE = Pattern.compile("[\\p{Z}\\s]+");
     private static final Pattern CONTROLS = Pattern.compile("[\\p{Cc}\\p{Cf}]");
-    private static final Pattern HOST_LIKE = Pattern.compile("(?<![\\p{L}\\p{N}-])[\\p{L}\\p{N}-]++(?:[.。．｡][\\p{L}\\p{N}-]++)++");
+    /** 정규화한 뒤에도 남는 점과 점처럼 보이는 글자다. 다른 도메인을 흉내 낸 이름을 찾을 때만 점으로 본다. */
+    private static final String DOT_SHAPES = ".\u3002\u00b7\u02d9\u0660\u06f0\u0701\u0702\u16eb\u2022\u2027\u2219\u22c5\u2e31\u2e33\u30fb\ua4f8\ua78f";
+    private static final Pattern DOTS = Pattern.compile(" *+[" + DOT_SHAPES + "][ " + DOT_SHAPES + "]*+");
+    private static final Pattern HOST_LIKE = Pattern.compile("(?<![\\p{L}\\p{N}-])[\\p{L}\\p{N}-]++(?:\\.[\\p{L}\\p{N}-]++)++");
     private static final String MARKUP_DELIMITERS = "[]()<>";
     private static final Map<String, String> DOCUMENT_HEADERS = Map.of("Accept", "text/html", "Accept-Encoding", "identity");
     private static final Map<String, String> IMAGE_HEADERS = Map.of("Accept", "image/png,image/jpeg,image/x-icon", "Accept-Encoding", "identity");
@@ -210,7 +213,8 @@ public class PublicLoginSiteDisplay {
         }
         String normalized = Normalizer.normalize(raw, Normalizer.Form.NFKC);
         String name = CONTROLS.matcher(SPACE.matcher(normalized).replaceAll(" ")).replaceAll("").strip();
-        return name.codePoints().anyMatch(PublicLoginSiteDisplay::visible) ? name : null;
+        // 보이지 않는 글자나 결합 문자가 하나라도 남으면 다른 이름처럼 보일 수 있어 통째로 버린다
+        return !name.isEmpty() && name.codePoints().allMatch(codePoint -> codePoint == ' ' || visible(codePoint)) ? name : null;
     }
 
 
@@ -221,14 +225,14 @@ public class PublicLoginSiteDisplay {
         }
         return switch (Character.getType(codePoint)) {
             case Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK, Character.FORMAT,
-                Character.CONTROL, Character.UNASSIGNED, Character.SURROGATE -> false;
+                Character.CONTROL, Character.UNASSIGNED, Character.SURROGATE, Character.PRIVATE_USE -> false;
             default -> true;
         };
     }
 
 
     private static boolean includesDifferentHost(String name, String site) {
-        var matches = HOST_LIKE.matcher(name);
+        var matches = HOST_LIKE.matcher(DOTS.matcher(name).replaceAll("."));
         while (matches.find()) {
             if (isDifferentHost(matches.group(), site)) {
                 return true;
