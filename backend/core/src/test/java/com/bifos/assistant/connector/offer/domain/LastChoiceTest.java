@@ -240,7 +240,7 @@ class LastChoiceTest {
 
 
     @Test
-    @DisplayName("카드를 비워 두라는 표시가 카드보다 먼저이고, 포인트로 전액을 내면 카드를 비운다")
+    @DisplayName("카드를 비워 두라는 표시가 카드보다 먼저이고, 포인트로 전액을 내면 카드와 카드를 고른 까닭을 비운다")
     void leavesCardEmpty() {
         var undecided = reported(LISTING, with(null, new LastChoice.Preferred(CARD.id(), 0L, "기억이 서로 달라요", true)));
         assertThat(undecided.selection().cardId()).isNull();
@@ -248,9 +248,10 @@ class LastChoiceTest {
 
         var reading = LastChoice.open(NOW.plusSeconds(1800)).preview(LISTING, item(0, null), NOW);
         var all = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"), null, null,
-            new LastChoice.Preferred(CARD.id(), 18900L, null, false));
+            new LastChoice.Preferred(CARD.id(), 18900L, "늘 쓰는 카드예요", false));
         var paid = reading.report(LISTING, reading.lookupId(), all, NOW);
         assertThat(paid.selection()).isEqualTo(item(18900, null));
+        assertThat(paid.terms().preferred()).isEqualTo(new LastChoice.Preferred(null, 18900L, null, false));
         assertThat(paid.choose(LISTING, paid.selection(), "BUY", NOW).price()).isEqualTo(new Price(18900, 0));
     }
 

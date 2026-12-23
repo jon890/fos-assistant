@@ -407,11 +407,84 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         report.putObject("preferred").put("pointsKrw", 0).set("card", familyCard("1234"));
         var named = report.deepCopy();
         ((ObjectNode)named.path("cards").get(0)).put("issuer", "가족 36 카드");
-        assertThat(candidates.report(caller, named)).contains("issuer", "빼지 말고");
+        assertThat(candidates.report(caller, named)).contains("issuer", "글자, 공백", "빼지 말고");
         assertThat(onlyCard().lastChoice().conditions()).isNull();
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         assertThat(onlyCard().lastChoice().cardId()).isNotNull();
         assertThat(onlyCard().lastChoice().conditions().rewards()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("비교의 후보 칸을 빈 값으로 보내면 연결하지 않은 비교로 받아 카드를 만든다")
+    void blankComparisonLinkMeansNone() {
+        var listing = (ObjectNode)cupListing();
+        var rows = listing.putArray("comparisons");
+        rows.addObject().put("title", "머그").put("candidateId", "").put("optionIds", "").put("discountKrw", "").put("consentCouponKrw", "");
+        rows.addObject().put("title", "잔").putArray("optionIds");
+        assertThat(candidates.receive(withChoice("BUY"), listing)).contains("사람이 고를 카드");
+        assertThat(onlyCard().lastChoice().comparisons()).hasSize(2).allSatisfy(row -> {
+            assertThat(row.candidateId()).isNull();
+            assertThat(row.optionIds()).isNull();
+            assertThat(row.discountKrw()).isNull();
+        });
+    }
+
+
+    @Test
+    @DisplayName("적립과 기본값의 빈 칸은 없는 것으로 받아 적립과 기본 카드가 남고, 버린 값이 있다고 답하지 않는다")
+    void blankRewardAndDefaultFieldsMeanNone() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        report.putArray("rewards").addObject().put("card", "").put("pointsKrw", 0).put("expectedRewardKrw", 180).put("conditionalRewardKrw", "")
+            .put("rewardConditions", "");
+        report.putObject("preferred").put("pointsKrw", "").put("reason", "").put("leaveCardEmpty", "").set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에").doesNotContain("저장하지 않은 값");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.cardId()).isNotNull();
+        assertThat(choice.conditions().rewards()).singleElement().satisfies(row -> {
+            assertThat(row.expectedRewardKrw()).isEqualTo(180);
+            assertThat(row.rewardConditions()).isNull();
+        });
+    }
+
+
+    @Test
+    @DisplayName("적립 줄이나 기본값을 버리면 어느 값을 까닭과 함께 버렸는지 비서에게 답한다")
+    void answersWhatWasDropped() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        var rows = report.putArray("rewards");
+        rows.addObject().put("pointsKrw", "").put("expectedRewardKrw", 100);
+        rows.addObject().put("pointsKrw", 0).put("expectedRewardKrw", 180);
+        rows.addObject().put("pointsKrw", 0).put("expectedRewardKrw", 200);
+        report.putObject("preferred").put("pointsKrw", 18901).put("reason", "늘 쓰는 카드예요").set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 1번째 줄", "rewards 3번째 줄", "preferred.pointsKrw", "preferred.reason")
+            .doesNotContain("rewards 2번째 줄", "preferred.card");
+        assertThat(onlyCard().lastChoice().cardId()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("주문서 준비만 맡긴 일은 기본값을 적용하지 않고 그 사실을 답한다")
+    void answersWhatPreparationDrops() {
+        var caller = withChoice("PREPARE");
+        var report = preview(openChoice(caller), 1);
+        report.putObject("preferred").put("pointsKrw", 0).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "주문서 준비만");
+    }
+
+
+    @Test
+    @DisplayName("합계를 읽지 못한 조회는 적립과 기본값을 저장하지 않고 그 사실을 답한다")
+    void answersWhatUnreadTotalDrops() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        report.remove("orderTotalKrw");
+        report.put("ready", false).put("failureReason", "합계를 읽지 못했어요");
+        report.putArray("rewards").addObject().put("pointsKrw", 0).put("expectedRewardKrw", 180);
+        report.putObject("preferred").put("pointsKrw", 0).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 전체", "preferred 전체");
     }
 
 

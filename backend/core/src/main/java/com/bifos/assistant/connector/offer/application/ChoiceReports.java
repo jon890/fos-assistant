@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Card;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Comparison;
@@ -69,15 +70,72 @@ final class ChoiceReports {
                 row.hasNonNull("unitCount") ? Math.toIntExact(number(row, "unitCount")) : null, text(row, "unitLabel"),
                 optionalNumber(row, "expectedTotalKrw"), optionalNumber(row, "expectedRewardKrw"), optionalNumber(row, "conditionalRewardKrw"),
                 text(row, "rewardConditions"), text(row, "excludedReason"),
-                text(row, "candidateId"), row.hasNonNull("optionIds") ? strings(row, "optionIds") : null, optionalNumber(row, "discountKrw"),
-                optionalNumber(row, "consentCouponKrw")));
+                givenText(row, "candidateId"), comparedOptions(row), givenNumber(row, "discountKrw"), givenNumber(row, "consentCouponKrw")));
         }
         require(!rows.isEmpty());
         return rows;
     }
 
 
-    static Terms terms(JsonNode report) {
+    /** 후보에 넣지 않은 상품의 빈 옵션 목록은 연결하지 않은 비교다. 후보를 가리키면 빈 목록은 옵션 없는 구성이다. */
+    private static List<String> comparedOptions(JsonNode row) {
+        boolean unlinked = !given(row, "candidateId") && row.path("optionIds").isArray() && row.path("optionIds").isEmpty();
+        return unlinked || !given(row, "optionIds") ? null : strings(row, "optionIds");
+    }
+
+
+    /**
+     * 읽은 조건과 읽다가 버린 값이다. 조회는 한 번만 받으므로 비서가 버린 값을 다시 보낼 수 없다. 모두 표시한 것으로 알지 않게 답에 적는다.
+     *
+     * @param rewardLines {@code terms} 의 적립마다 보고에서 몇 번째 줄인지
+     */
+    record ReadTerms(Terms terms, List<Integer> rewardLines, List<String> dropped) {
+        /** 저장한 카드와 비교해 버린 값을 모두 적은 문장이다. 버린 것이 없으면 빈 문자열이다. */
+        String unsaved(LastChoice saved, boolean buying) {
+            List<String> parts = new ArrayList<>(dropped);
+            if (saved.price() == null) {
+                if (!terms.rewards().isEmpty()) {
+                    parts.add("rewards 전체(주문 합계나 구성을 확인하지 못했다)");
+                }
+            } else {
+                for (int i = 0; i < terms.rewards().size(); i++) {
+                    if (!saved.terms().rewards().contains(terms.rewards().get(i))) {
+                        parts.add("rewards " + rewardLines.get(i) + "번째 줄(포인트 한도나 주문 합계를 넘거나 앞 줄과 같은 조합이다)");
+                    }
+                }
+            }
+            if (terms.preferred() != null) {
+                parts.addAll(unsavedDefault(saved, buying));
+            }
+            return parts.isEmpty() ? "" : " 저장하지 않은 값: " + String.join(", ", parts) + ". 이 값은 카드에 보이지 않으므로 표시했다고 말하지 않는다.";
+        }
+
+
+        private List<String> unsavedDefault(LastChoice saved, boolean buying) {
+            if (!buying) {
+                return List.of("preferred 전체(주문서 준비만 맡긴 일에는 기본값을 적용하지 않는다)");
+            }
+            if (saved.price() == null) {
+                return List.of("preferred 전체(주문 합계나 구성을 확인하지 못했다)");
+            }
+            List<String> parts = new ArrayList<>();
+            var sent = terms.preferred();
+            var kept = saved.terms().preferred();
+            if (sent.pointsKrw() != null && kept.pointsKrw() == null) {
+                parts.add("preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘는다)");
+            }
+            if (sent.cardId() != null && kept.cardId() == null) {
+                parts.add("preferred.card(포인트로 전액을 내어 카드가 필요 없다)");
+            }
+            if (sent.reason() != null && kept.reason() == null) {
+                parts.add("preferred.reason(버린 값의 까닭이다)");
+            }
+            return parts;
+        }
+    }
+
+
+    static ReadTerms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
             "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent");
         List<Card> cards = new ArrayList<>();
@@ -88,26 +146,36 @@ final class ChoiceReports {
         List<String> options = report.hasNonNull("options") ? strings(report, "options") : null;
         JsonNode failure = report.path("failureReason");
         String failureReason = failure.isString() && failure.asString().isBlank() ? null : text(report, "failureReason");
-        return new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
+        List<String> dropped = new ArrayList<>();
+        List<Integer> lines = new ArrayList<>();
+        var rewards = rewards(report, cards, lines, dropped);
+        var terms = new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
             optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
             report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, failureReason,
-            rewards(report.path("rewards"), cards), preferred(report.path("preferred"), cards));
+            rewards, preferred(report, cards, dropped));
+        return new ReadTerms(terms, lines, dropped);
     }
 
 
     /** 적립은 표시용이다. 모양이 틀렸거나 보고한 카드에 없는 줄만 버리고 조회는 그대로 받는다. 한도와 합계는 {@code LastChoice} 가 본다. */
-    private static List<Reward> rewards(JsonNode source, List<Card> cards) {
+    private static List<Reward> rewards(JsonNode report, List<Card> cards, List<Integer> lines, List<String> dropped) {
         List<Reward> rows = new ArrayList<>();
-        for (JsonNode row : source.isArray() ? source : List.<JsonNode>of()) {
+        JsonNode source = report.path("rewards");
+        if (given(report, "rewards") && !source.isArray()) {
+            dropped.add("rewards 전체(목록이 아니다)");
+        }
+        for (int i = 0; source.isArray() && i < source.size(); i++) {
+            JsonNode row = source.get(i);
             try {
                 fields(row, "card", "pointsKrw", "expectedRewardKrw", "conditionalRewardKrw", "rewardConditions");
-                UUID card = row.hasNonNull("card") ? listed(row.get("card"), cards) : null;
-                require(rows.size() < REWARDS_MAX && (card != null || !row.hasNonNull("card")));
-                rows.add(new Reward(card, number(row, "pointsKrw"), optionalNumber(row, "expectedRewardKrw"), optionalNumber(row, "conditionalRewardKrw"),
-                    text(row, "rewardConditions")));
+                UUID card = given(row, "card") ? listed(row.get("card"), cards) : null;
+                require(rows.size() < REWARDS_MAX && (card != null || !given(row, "card")));
+                rows.add(new Reward(card, number(row, "pointsKrw"), givenNumber(row, "expectedRewardKrw"), givenNumber(row, "conditionalRewardKrw"),
+                    givenText(row, "rewardConditions")));
+                lines.add(i + 1);
             } catch (IllegalArgumentException ex) {
-                // 이 줄의 적립만 확인하지 못한 것으로 둔다.
+                dropped.add("rewards " + (i + 1) + "번째 줄(칸의 모양이 틀렸거나 cards 에 없는 카드이거나 줄이 너무 많다)");
             }
         }
         return rows;
@@ -115,18 +183,35 @@ final class ChoiceReports {
 
 
     /** 맞지 않는 값만 버린다. 보낸 카드가 목록에 없으면 다른 카드를 대신 고르지 않게 비워 두고, 그 카드를 고른 까닭도 버린다. */
-    private static Preferred preferred(JsonNode source, List<Card> cards) {
+    private static Preferred preferred(JsonNode report, List<Card> cards, List<String> dropped) {
+        JsonNode source = report.path("preferred");
         if (!source.isObject()) {
+            if (given(report, "preferred")) {
+                dropped.add("preferred 전체(객체가 아니다)");
+            }
             return null;
         }
-        UUID card = source.hasNonNull("card") ? listed(source.get("card"), cards) : null;
-        boolean unlisted = card == null && source.hasNonNull("card");
+        if (!Set.of("card", "pointsKrw", "reason", "leaveCardEmpty").containsAll(source.propertyNames())) {
+            dropped.add("preferred 의 모르는 칸");
+        }
+        UUID card = given(source, "card") ? listed(source.get("card"), cards) : null;
+        boolean unlisted = card == null && given(source, "card");
+        // 읽지 못한 표시는 다른 카드를 대신 고르지 않게 비워 두는 쪽으로 읽는다.
+        boolean empty = given(source, "leaveCardEmpty") && source.get("leaveCardEmpty").asBoolean(true);
+        if (unlisted) {
+            dropped.add("preferred.card(cards 에 없는 카드라 비워 두었다)");
+        } else if (card != null && empty) {
+            dropped.add("preferred.card(leaveCardEmpty 가 참이라 비워 두었다)");
+        }
         JsonNode points = source.path("pointsKrw");
         // 정수가 아닌 포인트는 음수로 넘겨 한도 검사에서 그 값만 비우게 한다.
-        Long pointsKrw = !source.hasNonNull("pointsKrw") ? null : points.isIntegralNumber() && points.canConvertToLong() ? Long.valueOf(points.longValue()) : Long.valueOf(-1);
-        String reason = source.path("reason").isString() ? source.get("reason").stringValue() : "";
+        Long pointsKrw = !given(source, "pointsKrw") ? null : points.isIntegralNumber() && points.canConvertToLong() ? Long.valueOf(points.longValue()) : Long.valueOf(-1);
+        String reason = given(source, "reason") && source.get("reason").isString() ? source.get("reason").stringValue() : "";
         boolean shown = !unlisted && !reason.isBlank() && reason.length() <= 200 && reason.chars().noneMatch(Character::isISOControl);
-        return new Preferred(card, pointsKrw, shown ? reason : null, unlisted || source.path("leaveCardEmpty").asBoolean(false));
+        if (given(source, "reason") && !shown) {
+            dropped.add("preferred.reason(버린 카드의 까닭이거나 한 줄 200자를 넘는다)");
+        }
+        return new Preferred(card, pointsKrw, shown ? reason : null, unlisted || empty);
     }
 
 
@@ -147,8 +232,8 @@ final class ChoiceReports {
         JsonNode body = report.path("consent");
         fields(body, "consentId", "coupon", "state");
         var state = ConsentState.valueOf(body.path("state").asString(""));
-        String id = text(body, "consentId");
-        String coupon = text(body, "coupon");
+        String id = givenText(body, "consentId");
+        String coupon = givenText(body, "coupon");
         require(id == null ? coupon != null && state == ConsentState.TRYING : coupon == null && state != ConsentState.TRYING);
         return new ConsentReport(id == null ? null : uuid(body, "consentId"), coupon, state);
     }
@@ -168,6 +253,22 @@ final class ChoiceReports {
             values.add(value.asString());
         }
         return values;
+    }
+
+
+    /** 선택 칸에 값이 있는지 본다. 모델은 비우라는 칸을 빈 문자열로 보내기도 해서 없는 것으로 읽는다. */
+    private static boolean given(JsonNode body, String key) {
+        return body.hasNonNull(key) && !(body.get(key).isString() && body.get(key).stringValue().isBlank());
+    }
+
+
+    private static String givenText(JsonNode body, String key) {
+        return given(body, key) ? text(body, key) : null;
+    }
+
+
+    private static Long givenNumber(JsonNode body, String key) {
+        return given(body, key) ? number(body, key) : null;
     }
 
 

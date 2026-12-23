@@ -146,7 +146,9 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 text(candidateId);
             }
             if (optionIds != null) {
-                require(candidateId != null);
+                if (candidateId == null) {
+                    throw new ComparisonMismatch();
+                }
                 optionIds = List.copyOf(optionIds);
             }
             require((discountKrw == null || discountKrw >= 0) && (consentCouponKrw == null || consentCouponKrw >= 0));
@@ -341,8 +343,13 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                     && (row.expectedRewardKrw() == null || row.expectedRewardKrw() <= total))
                     .forEach(row -> kept.putIfAbsent(Arrays.asList(row.cardId(), row.pointsKrw()), row));
             }
+            return with(List.copyOf(kept.values()), total == null || !buying ? null : checkedDefault(total));
+        }
+
+
+        private Terms with(List<Reward> rows, Preferred chosen) {
             return new Terms(shippingKrw, discountKrw, destination, pointsSupported, balanceKrw, usableKrw, cardsSupported, cards, ready, orderSubtotalKrw,
-                orderTotalKrw, quantity, options, failureReason, List.copyOf(kept.values()), total == null || !buying ? null : checkedDefault(total));
+                orderTotalKrw, quantity, options, failureReason, rows, chosen);
         }
 
 
@@ -426,8 +433,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         Preferred preferred = checked.preferred();
         long points = preferred != null && preferred.pointsKrw() != null ? preferred.pointsKrw()
             : selection.pointsKrw() <= checked.limit(total) ? selection.pointsKrw() : 0;
-        // 기본값은 카드를 미리 채울 뿐이다. intent 는 사람이 마지막 단추를 누를 때만 생긴다. 포인트로 전액을 내면 카드가 필요 없다.
-        UUID cardId = preferred == null || points == total ? null : preferred.cardId();
+        // 포인트로 전액을 내면 카드가 필요 없다. 비운 카드를 고른 까닭도 화면의 값과 어긋나므로 함께 버린다.
+        if (preferred != null && preferred.cardId() != null && points == total) {
+            checked = checked.with(checked.rewards(), new Preferred(null, preferred.pointsKrw(), null, false));
+        }
+        // 기본값은 카드를 미리 채울 뿐이다. intent 는 사람이 마지막 단추를 누를 때만 생긴다.
+        UUID cardId = checked.preferred() == null ? null : checked.preferred().cardId();
         Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), points, cardId);
         return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, new Price(total, total - points), null, null, null, tab, false, consents);
     }
