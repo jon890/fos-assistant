@@ -303,11 +303,11 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 
 ```bash
 # cwd: 저장소 root
-orch slot heavy -- node infra/local/local-stack.ts --slot a up            # 빌드와 기동. 끝나면 자리를 반납한다
+orch slot heavy --long -- node infra/local/local-stack.ts --slot a up     # 빌드와 기동. 끝나면 자리를 반납한다
 node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평가. 무거운 자리를 쥐지 않는다
 ```
 
-- 회귀 실행이 스택을 다시 띄워야 하면(시나리오 묶음이 바뀐 때의 `up backend`, `--reset-db` 의 `reset-db`) 그 명령만 스스로 대기열을 거친다. `orch` 가 없으면 바로 돈다.
+- 회귀 실행이 스택을 다시 띄워야 하면(시나리오 묶음이 바뀐 때의 `up backend`, `--reset-db` 의 `reset-db`) 그 명령만 스스로 대기열의 오래 걸리는 줄(`--long`)을 거친다. 이 옵션을 모르는 옛 `orch` 면 옵션 없이 부르고, `orch` 가 없으면 바로 돈다.
 - 회귀 실행을 `orch slot heavy` 로 감싸면 종료 코드 2 로 멈춘다. 평가 차례와 모델의 답을 기다리는 내내 자리를 쥐기 때문이다.
 - 평가는 이 머신에서 한 번에 한 건만 돈다. 워크트리와 슬롯이 달라도 앞의 평가가 끝나기를 기다리고, 누가 쥐고 있는지 한 줄로 알린다. 한 건은 시나리오의 반복 한 번이다.
 - 스택을 다시 띄우는 구간, 반복 사이의 쉬는 시간(`intervalMinutes`), 사람 계정 칸은 차례를 쥐지 않는다. 그래서 같은 슬롯에서 회귀 실행 둘을 함께 돌리지 않는다. 한쪽의 `up backend` 나 `reset-db` 가 다른 쪽의 평가를 끊는다.

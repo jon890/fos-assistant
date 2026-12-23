@@ -485,11 +485,16 @@ export async function withEvalLock<T>(
   }
 }
 
-/** 무거운 구간의 앞에 붙일 명령이다. `orch` 가 없는 머신에서는 비어 있어 대기열 없이 바로 돈다. */
+/**
+ * 무거운 구간의 앞에 붙일 명령이다. `orch` 가 없는 머신에서는 비어 있어 대기열 없이 바로 돈다.
+ * 스택 기동은 오래 걸려 짧은 검사와 다른 줄(`--long`)에 선다. 그 옵션을 모르는 옛 `orch` 에는 주지 않는다.
+ */
 export function heavyPrefix(): string[] {
   const queue = ["slot", "heavy"];
-  const found = spawnSync("orch", [...queue, "--help"], { stdio: "ignore" });
-  return found.status === 0 ? ["orch", ...queue, "--"] : [];
+  const help = spawnSync("orch", [...queue, "--help"], { encoding: "utf-8" });
+  if (help.status !== 0) return [];
+  const lane = help.stdout.includes("--long") ? ["--long"] : [];
+  return ["orch", ...queue, ...lane, "--"];
 }
 
 /** 스택을 다시 띄우는 `local-stack.ts` 명령만 무거운 검사 대기열에서 돌린다. 명령이 끝나면 자리도 반납된다. */

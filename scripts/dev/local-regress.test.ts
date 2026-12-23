@@ -1291,7 +1291,7 @@ test("죽은 소유자의 pid 를 나중에 뜬 다른 프로세스가 받았으
   assert.equal(await withEvalLock("다음", async () => 7, lock), 7);
 });
 
-test("orch 가 있으면 무거운 구간을 대기열로 감싸고, 없는 머신에서는 바로 돌린다", (t) => {
+test("orch 가 있으면 무거운 구간을 대기열로 감싸고 오래 걸리는 줄은 아는 버전에만 주며, 없는 머신에서는 바로 돌린다", (t) => {
   const bin = mkdtempSync(join(tmpdir(), "orch-bin-"));
   const before = process.env.PATH;
   t.after(() => {
@@ -1302,6 +1302,8 @@ test("orch 가 있으면 무거운 구간을 대기열로 감싸고, 없는 머�
   writeFileSync(join(bin, "orch"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(bin, "orch"), 0o755);
   assert.deepEqual(heavyPrefix(), ["orch", "slot", "heavy", "--"]);
+  writeFileSync(join(bin, "orch"), '#!/bin/sh\necho "[--long] -- <명령>"\n');
+  assert.deepEqual(heavyPrefix(), ["orch", "slot", "heavy", "--long", "--"]);
 });
 
 test("스택을 다시 띄우는 명령은 고른 슬롯을 붙여 대기열로 넘기고, 실패하면 어느 명령인지 알린다", (t) => {
