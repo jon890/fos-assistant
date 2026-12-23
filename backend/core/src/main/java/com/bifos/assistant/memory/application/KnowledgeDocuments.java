@@ -101,6 +101,10 @@ public class KnowledgeDocuments {
         if (request.memoryId() == null && (collection == null || !MemoryTopics.topicCollection(collection) || !access.allows(collection))) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
+        // 사람이 시작하지 않은 일은 습관 문서를 새로 쓰지도 못한다. 있는 문서를 고치는 길은 ownDocument 가 막는다
+        if (request.memoryId() == null && !access.allowsKey(request.documentKey())) {
+            return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
+        }
         if (organize == null) {
             limit.lockWrites(user);
             return encrypted(() -> request.memoryId() == null ? create(user, access, collection, request, List.of()) : revise(user, access, request, List.of()));
@@ -214,7 +218,7 @@ public class KnowledgeDocuments {
         boolean inherits = merges.holdsKey(user, access, request.replaces(), key);
         Optional<Memory> elsewhere = activeTopicWithKeyElsewhere(user, access, collection, key, request.replaces());
         if (elsewhere.isPresent() && !inherits) {
-            return new KnowledgeResult(Outcome.KEY_EXISTS, access.allows(elsewhere.get().collection()) ? elsewhere.get().id() : null);
+            return new KnowledgeResult(Outcome.KEY_EXISTS, access.allows(elsewhere.get()) ? elsewhere.get().id() : null);
         }
         if (elsewhere.isPresent()) {
             key = MemoryTopicKeys.withTail(key);
@@ -396,7 +400,7 @@ public class KnowledgeDocuments {
             && Objects.equals(memory.ownerUserId(), user.id())
             && memory.entryType() == MemoryEntryType.DOCUMENT
             && MemoryTopics.topicCollection(memory.collection())
-            && access.allows(memory.collection())
+            && access.allows(memory)
             && memory.status() == MemoryStatus.ACCEPTED
             && memory.supersededByMemoryId() == null
             && memory.readable());
