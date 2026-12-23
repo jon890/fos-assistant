@@ -1,5 +1,7 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.hermes.infra.HermesRunOutcomes;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.infra.HttpHermesRunsClient;
@@ -26,6 +28,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -80,17 +84,16 @@ class HermesRunRequestTest {
     }
 
 
-    @Test
-    @DisplayName("provider 와 모델이 모두 비면 세 키를 싣지 않는다")
-    void sendsNoThreeKeysWhenProviderAndModelAreBothBlank() {
-        String runId = client.submit(command(null, null, null));
-
-        JsonNode body = submittedBody();
-        assertThat(runId).isEqualTo("run-1");
-        assertThat(body.has("provider")).isFalse();
-        assertThat(body.has("model")).isFalse();
-        assertThat(body.has("model_options")).isFalse();
-        assertThat(body.path("input").asString()).isEqualTo("안녕");
+    @ParameterizedTest
+    @CsvSource(value = {"null, null", "'', ' '", "fos-unselected, fos-unselected"}, nullValues = "null")
+    @DisplayName("제공자와 모델을 비웠거나 이름만 있는 기본 제공자를 적은 실행은 Hermes 에 보내지 않고 거절한다")
+    void refusesRunsWithoutARealProvider(String provider, String model) {
+        assertThatThrownBy(() -> client.submit(command(provider, model, null)))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.VALIDATION_FAILED);
+        assertThat(receivedBody.get()).isNull();
+        verifyNoInteractions(keyStore);
     }
 
 
@@ -99,7 +102,7 @@ class HermesRunRequestTest {
     void sendsListInputWithTextLabelAndImageWhenImagesGiven() {
         String dataUrl = "data:image/jpeg;base64,AAAA";
         client.submit(new HermesRunCommand(
-            "dad", baseUrl, "안녕", null, null, null, null, null, List.of(new RunImage("1번째 사진", dataUrl))));
+            "dad", baseUrl, "안녕", null, null, "openai-codex", "example-model", null, List.of(new RunImage("1번째 사진", dataUrl))));
 
         JsonNode input = submittedBody().path("input");
         assertThat(input.isArray()).as("input: %s", input).isTrue();
@@ -227,6 +230,22 @@ class HermesRunRequestTest {
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.VALIDATION_FAILED);
         verifyNoInteractions(keyStore);
+    }
+
+
+    @Test
+    @DisplayName("한도가 차서 모델을 부르지 못한 실패는 한도 초과로 옮기고, 상류 제공자가 보낸 한도 글은 보통 실패로 둔다")
+    void mapsExhaustedQuotaToItsOwnFailure() {
+        String quota = "Codex provider quota exhausted (429); retry after 86388s. Credentials are still valid.";
+
+        RunResult exhausted = HermesRunOutcomes.toRunResult(new HermesRunResult("r", "s", "failed", "", null, null, quota, null));
+        RunResult upstream = HermesRunOutcomes.toRunResult(new HermesRunResult("r", "s", "failed", "", null, null, "HTTP 429: quota", null));
+
+        assertThat(exhausted.quotaExhausted()).isTrue();
+        assertThat(exhausted.statusLabel()).isEqualTo("model_quota_exhausted");
+        assertThat(exhausted.providerBlocked()).isFalse();
+        assertThat(upstream.quotaExhausted()).isFalse();
+        assertThat(upstream.statusLabel()).isEqualTo("failed");
     }
 
 

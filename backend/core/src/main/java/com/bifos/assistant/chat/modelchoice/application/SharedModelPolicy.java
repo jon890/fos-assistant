@@ -26,31 +26,40 @@ public class SharedModelPolicy {
     private final ProfileModelDefaultsClient profileDefaults;
 
 
+    /**
+     * 공용 실행으로 보내도 되는 값인지 본다.
+     *
+     * @throws ApiException {@code MODEL_HIDDEN}. 보낼 모델을 정하지 못했거나, 그룹이 숨긴 모델이거나, 개인 토큰을 읽는 provider 일 때
+     */
     public void requireRunnable(Long groupId, Agent agent, ModelChoice choice) {
+        if (choice.usesDefaultModel()) {
+            throw new ApiException(ErrorCode.MODEL_HIDDEN, "no model is configured for a shared run");
+        }
         HiddenModels hidden = visibility.hiddenFor(groupId);
         Set<String> tokenReaders = availability.tokenReaders(agent);
         if (hidden.isEmpty() && tokenReaders.isEmpty()) {
             return;
         }
-        boolean profileDefault = choice.usesDefaultModel();
-        ModelChoice effective = profileDefault ? profileDefault(agent, tokenReaders) : choice;
-        boolean hiddenModel = profileDefault
-            ? hidden.hidesProfileDefault(effective.provider(), effective.model())
-            : hidden.hides(effective.provider(), effective.model());
-        if (hiddenModel || effective.provider() != null && tokenReaders.contains(effective.provider())) {
+        if (hidden.hides(choice.provider(), choice.model()) || tokenReaders.contains(choice.provider())) {
             throw new ApiException(ErrorCode.MODEL_HIDDEN, "the selected model cannot be used for a shared run");
         }
     }
 
 
-    private ModelChoice profileDefault(Agent agent, Set<String> tokenReaders) {
-        if (tokenReaders.isEmpty()) {
-            return modelOptions.profileDefaultOf(agent);
+    /**
+     * 단계표가 모두 빈 그룹의 공용 실행이 보낼 profile 의 기본 모델이다. effort 는 비워 profile 의 설정값으로 돈다.
+     *
+     * <p>profile 에 실제 기본 모델이 없으면(이름만 있는 제공자를 둔 설정이 그렇다) {@link ModelChoice#defaults()} 이고
+     * {@link #requireRunnable} 이 거절한다. 개인 토큰이 있는 profile 은 저장해 둔 목록 대신 지금 설정을 읽는다.
+     */
+    ModelChoice profileDefault(Agent agent) {
+        ModelChoice found;
+        if (availability.tokenReaders(agent).isEmpty()) {
+            found = modelOptions.profileDefaultOf(agent);
+        } else {
+            ProfileModelDefaults current = profileDefaults.readCurrent(agent.hermesProfile());
+            found = current == null ? ModelChoice.defaults() : ModelChoice.stored(current.provider(), current.model(), null);
         }
-        ProfileModelDefaults current = profileDefaults.readCurrent(agent.hermesProfile());
-        if (current == null || current.provider() == null) {
-            throw new ApiException(ErrorCode.MODEL_HIDDEN, "the current profile provider could not be checked for a shared run");
-        }
-        return ModelChoice.stored(current.provider(), current.model(), current.reasoningEffort());
+        return found.provider() == null || found.model() == null ? ModelChoice.defaults() : found;
     }
 }

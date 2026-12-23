@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.dto.UnselectedProvider;
 import com.bifos.assistant.hermes.application.dto.HermesProfileName;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
@@ -69,8 +70,10 @@ public class ProfileModelDefaultsClient {
                 .retrieve()
                 .body(JsonNode.class);
             if (row != null && row.isObject() && row.has("reasoningEffort")) {
+                String provider = text(row, "provider");
+                boolean unselected = UnselectedProvider.is(provider);
                 defaults = new ProfileModelDefaults(
-                    text(row, "provider"), text(row, "model"), text(row, "reasoningEffort"));
+                    unselected ? null : provider, unselected ? null : text(row, "model"), text(row, "reasoningEffort"));
             }
         } catch (RuntimeException ex) {
             // 기본값 조회 실패는 답이나 실제 모델 기록을 실패시키지 않는다. 실패도 캐시하므로 보관 시간마다 한 번만 남는다.

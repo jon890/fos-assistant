@@ -53,21 +53,24 @@ class ModelTierServiceTest {
 
     private static final CurrentUser ADMIN = new CurrentUser(1L, "admin@example.com", "관리자", 10L, UserRole.ADMIN);
 
+    /** 칸이 모두 비었을 때 적어 보내는 profile 의 실제 기본 모델이다. */
+    private static final ModelChoice PROFILE_DEFAULT = ModelChoice.of("example-provider", "example-model", null);
+
 
     @Test
-    @DisplayName("선택 없는 대화는 사용자와 그룹 기본 칸이 모두 없으면 요청에 모델을 싣지 않는다")
-    void inheritedConversationWithoutAnyDefaultTierSendsNoModel() {
+    @DisplayName("선택 없는 대화는 칸이 모두 비었으면 profile 의 실제 기본 모델을 적어 보낸다")
+    void inheritedConversationNamesProfileDefaultWhenEveryTierIsEmpty() {
         FakeModelSettingStore store = new FakeModelSettingStore();
         AppUserRepository users = mock(AppUserRepository.class);
         ModelOptionsService options = mock(ModelOptionsService.class);
         ModelTierService service = service(store, users, options, nothingHidden(), mock(GroupModelCatalogService.class));
         when(users.findById(1L)).thenReturn(Optional.empty());
+        when(options.profileDefaultOf(any())).thenReturn(PROFILE_DEFAULT);
 
         ResolvedModelTier resolved = service.resolve(MEMBER, mock(Conversation.class), mock(Agent.class));
 
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.choice()).isEqualTo(PROFILE_DEFAULT);
         assertThat(resolved.tier()).isNull();
-        verifyNoInteractions(options);
     }
 
 
@@ -458,7 +461,7 @@ class ModelTierServiceTest {
 
 
     @Test
-    @DisplayName("고른 칸이 비어 있으면 칸 기록을 남기고 요청에 모델을 싣지 않는다")
+    @DisplayName("칸이 모두 비었는데 한 칸을 고르면 profile 의 실제 기본 모델을 적어 보낸다")
     void emptyTierMappingFallsBackToProfileDefault() {
         ModelOptionsService options = mock(ModelOptionsService.class);
         ModelTierService service = service(
@@ -468,11 +471,12 @@ class ModelTierServiceTest {
             nothingHidden(),
             mock(GroupModelCatalogService.class));
 
+        when(options.profileDefaultOf(any())).thenReturn(PROFILE_DEFAULT);
+
         ResolvedModelTier resolved = service.resolveTier(MEMBER, ModelTier.INSTANT, mock(Agent.class));
 
-        assertThat(resolved.tier()).isEqualTo(ModelTier.INSTANT);
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
-        verifyNoInteractions(options);
+        assertThat(resolved.tier()).isNull();
+        assertThat(resolved.choice()).isEqualTo(PROFILE_DEFAULT);
     }
 
 
@@ -694,29 +698,29 @@ class ModelTierServiceTest {
 
 
     @Test
-    @DisplayName("선택 없는 대화는 그룹 기본 칸이 비어 있으면 칸 기록을 남기고 모델을 싣지 않는다")
-    void inheritedConversationWithEmptyGroupDefaultTierSendsNoModel() {
+    @DisplayName("선택 없는 대화는 그룹 기본 칸이 비어 있으면 채운 첫 칸으로 돌고 그 칸을 기록한다")
+    void inheritedConversationWithEmptyGroupDefaultTierRunsOnFirstFilledTier() {
         TierFixtures fixtures = tierFixtures();
-        fixtures.store().tiers(fallbackStops()).defaultTier(ModelTier.HIGH);
+        fixtures.store().tiers(new ModelSetting.Stop(ModelTier.MEDIUM, "openai-codex", "example-balanced", "medium")).defaultTier(ModelTier.HIGH);
         when(fixtures.users().findById(1L)).thenReturn(Optional.empty());
 
         ResolvedModelTier resolved = fixtures.service().resolve(fixtures.user(), mock(Conversation.class), fixtures.agent());
 
-        assertThat(resolved.tier()).isEqualTo(ModelTier.HIGH);
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.tier()).isEqualTo(ModelTier.MEDIUM);
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-balanced", "medium"));
     }
 
 
     @Test
-    @DisplayName("mapping이 빈 칸은 칸 기록을 남기고 모델을 싣지 않는다")
-    void emptyTierMappingSendsNoModel() {
+    @DisplayName("빈 칸을 고르면 채운 첫 칸으로 돌고 그 칸을 기록한다")
+    void emptyTierMappingRunsOnFirstFilledTier() {
         TierFixtures fixtures = tierFixtures();
-        fixtures.store().tiers(fallbackStops());
+        fixtures.store().tiers(new ModelSetting.Stop(ModelTier.MEDIUM, "openai-codex", "example-balanced", "medium"));
 
         ResolvedModelTier resolved = fixtures.service().resolveTier(fixtures.user(), ModelTier.HIGH, fixtures.agent());
 
-        assertThat(resolved.tier()).isEqualTo(ModelTier.HIGH);
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.tier()).isEqualTo(ModelTier.MEDIUM);
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-balanced", "medium"));
     }
 
 
@@ -766,14 +770,15 @@ class ModelTierServiceTest {
 
 
     @Test
-    @DisplayName("숨김이 없으면 모델을 싣지 않는 해석은 목록을 읽지 않고 통과한다")
-    void resolvesDefaultWithoutReadingCatalogWhenNothingIsHidden() {
+    @DisplayName("숨김이 없고 칸이 모두 비었어도 profile 의 기본 모델을 적어 보낸다")
+    void namesProfileDefaultWhenNothingIsHidden() {
         HiddenFixtures fixtures = hiddenFixtures(HiddenModels.none());
+
+        when(fixtures.options().profileDefaultOf(fixtures.agent())).thenReturn(PROFILE_DEFAULT);
 
         ResolvedModelTier resolved = fixtures.service().resolve(fixtures.user(), mock(Conversation.class), fixtures.agent());
 
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
-        verifyNoInteractions(fixtures.options());
+        assertThat(resolved.choice()).isEqualTo(PROFILE_DEFAULT);
     }
 
 
@@ -806,7 +811,7 @@ class ModelTierServiceTest {
 
 
     @Test
-    @DisplayName("숨김이 있어도 profile 의 기본 모델이 숨기지 않은 모델이면 세 값을 비운 채 통과한다")
+    @DisplayName("숨김이 있어도 profile 의 기본 모델이 숨기지 않은 모델이면 그 모델을 적어 보낸다")
     void passesDefaultRunWhenProfileDefaultModelIsNotHidden() {
         HiddenFixtures fixtures = hiddenFixtures(hiding("example-provider", "example-other"));
         when(fixtures.options().profileDefaultOf(fixtures.agent()))
@@ -814,7 +819,7 @@ class ModelTierServiceTest {
 
         ResolvedModelTier resolved = fixtures.service().resolve(fixtures.user(), mock(Conversation.class), fixtures.agent());
 
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.choice()).isEqualTo(PROFILE_DEFAULT);
     }
 
 
@@ -833,36 +838,30 @@ class ModelTierServiceTest {
 
 
     @Test
-    @DisplayName("Hermes 가 profile 의 기본 모델을 주지 않으면 판정할 값이 없어 통과한다")
-    void passesDefaultRunWhenHermesGivesNoDefaultModel() {
-        HiddenFixtures fixtures = hiddenFixtures(hiding("example-provider", null));
+    @DisplayName("칸이 모두 비었고 profile 에 실제 기본 모델이 없으면 모델을 비워 보내지 않고 거절한다")
+    void rejectsDefaultRunWhenHermesGivesNoDefaultModel() {
+        HiddenFixtures fixtures = hiddenFixtures(HiddenModels.none());
         when(fixtures.options().profileDefaultOf(fixtures.agent()))
             .thenReturn(ModelChoice.stored("example-provider", null, null));
 
-        ResolvedModelTier resolved = fixtures.service().resolve(fixtures.user(), mock(Conversation.class), fixtures.agent());
-
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThatThrownBy(() -> fixtures.service().resolve(fixtures.user(), mock(Conversation.class), fixtures.agent()))
+            .isInstanceOf(ApiException.class)
+            .extracting(error -> ((ApiException)error).code())
+            .isEqualTo(ErrorCode.MODEL_HIDDEN);
     }
 
 
     @Test
-    @DisplayName("Hermes 가 기본 provider 만 주지 않으면 모델 이름으로 판정하고 provider 전체 숨김은 견주지 않는다")
-    void judgesByModelNameWhenHermesGivesNoDefaultProvider() {
-        HiddenFixtures sameModel = hiddenFixtures(hiding("example-provider", "example-model"));
-        when(sameModel.options().profileDefaultOf(sameModel.agent()))
-            .thenReturn(ModelChoice.stored(null, "example-model", null));
-        HiddenFixtures wholeProvider = hiddenFixtures(hiding("example-provider", null));
-        when(wholeProvider.options().profileDefaultOf(wholeProvider.agent()))
+    @DisplayName("칸이 모두 비었고 profile 에 기본 provider 가 없으면 모델 이름이 있어도 거절한다")
+    void rejectsDefaultRunWhenHermesGivesNoDefaultProvider() {
+        HiddenFixtures fixtures = hiddenFixtures(HiddenModels.none());
+        when(fixtures.options().profileDefaultOf(fixtures.agent()))
             .thenReturn(ModelChoice.stored(null, "example-model", null));
 
-        assertThatThrownBy(() -> sameModel.service().resolve(sameModel.user(), mock(Conversation.class), sameModel.agent()))
+        assertThatThrownBy(() -> fixtures.service().resolve(fixtures.user(), mock(Conversation.class), fixtures.agent()))
             .isInstanceOf(ApiException.class)
             .extracting(error -> ((ApiException)error).code())
             .isEqualTo(ErrorCode.MODEL_HIDDEN);
-        assertThat(wholeProvider.service()
-            .resolve(wholeProvider.user(), mock(Conversation.class), wholeProvider.agent())
-            .choice())
-                .isEqualTo(ModelChoice.defaults());
     }
 
 
@@ -911,30 +910,29 @@ class ModelTierServiceTest {
 
 
     @Test
-    @DisplayName("대화 없는 실행은 사용자와 그룹 기본 칸이 모두 없으면 요청에 모델을 싣지 않는다")
-    void detachedChoiceSendsNoModelWithoutAnyDefaultTier() {
+    @DisplayName("대화 없는 실행은 사용자와 그룹 기본 칸이 모두 없으면 채운 첫 칸으로 돈다")
+    void detachedChoiceRunsOnFirstFilledTierWithoutAnyDefaultTier() {
         TierFixtures fixtures = tierFixtures();
         when(fixtures.users().findById(1L)).thenReturn(Optional.empty());
 
         ResolvedModelTier resolved = fixtures.service().detachedChoice(fixtures.user(), fixtures.agent());
 
-        assertThat(resolved.tier()).isNull();
-        assertThat(resolved.choice().usesDefaultModel()).isTrue();
-        assertThat(resolved.choice().reasoningEffort()).isNull();
+        assertThat(resolved.tier()).isEqualTo(ModelTier.INSTANT);
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-fast", "low"));
     }
 
 
     @Test
-    @DisplayName("대화 없는 실행은 고른 칸이 비어 있으면 칸 기록을 남기고 모델을 싣지 않는다")
-    void detachedChoiceSendsNoModelWhenDefaultTierIsEmpty() {
+    @DisplayName("대화 없는 실행은 기본 칸이 비어 있으면 채운 첫 칸으로 돌고 그 칸을 기록한다")
+    void detachedChoiceRunsOnFirstFilledTierWhenDefaultTierIsEmpty() {
         TierFixtures fixtures = tierFixtures();
-        fixtures.store().tiers(fallbackStops()).defaultTier(ModelTier.HIGH);
+        fixtures.store().tiers(new ModelSetting.Stop(ModelTier.MEDIUM, "openai-codex", "example-balanced", "medium")).defaultTier(ModelTier.HIGH);
         when(fixtures.users().findById(1L)).thenReturn(Optional.empty());
 
         ResolvedModelTier resolved = fixtures.service().detachedChoice(fixtures.user(), fixtures.agent());
 
-        assertThat(resolved.tier()).isEqualTo(ModelTier.HIGH);
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.tier()).isEqualTo(ModelTier.MEDIUM);
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("openai-codex", "example-balanced", "medium"));
     }
 
 
