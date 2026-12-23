@@ -116,7 +116,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         self.loading._finish_asking(self.home, "new")
 
     def test_stop_ends_the_waiting_thread(self):
-        """토큰을 지우면 답을 기다리던 스레드가 상한까지 남지 않고 바로 끝난다"""
+        """토큰을 지우면 저장 뒤의 확인이든 gateway 가 다시 떠서 하는 확인이든 기다리던 스레드가 바로 끝난다"""
         self.patch(ACCEPT_SECONDS=3, _CHECKS={}, _RUNNING=asyncio.Semaphore(self.loading.MAX_RUNNING))
         started, finished, original = threading.Event(), threading.Event(), self.loading.registered
 
@@ -130,18 +130,22 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         async def reload():
             return True
 
-        async def main():
-            self.loading.start("alice", self.home, PROVIDER, True, reload)
+        async def main(restarted):
+            self.loading.start("alice", self.home, PROVIDER, not restarted, reload, restarted=restarted)
             self.assertTrue(await asyncio.to_thread(started.wait, 5))
             self.loading.stop("alice", PROVIDER)
             self.assertTrue(await asyncio.to_thread(finished.wait, 1))
 
         self.patch(registered=registered)
-        asyncio.run(main())
-        self.assertEqual(self.files(), [])
+        for restarted in (False, True):
+            with self.subTest(restarted=restarted):
+                started.clear()
+                finished.clear()
+                asyncio.run(main(restarted))
+                self.assertEqual(self.files(), [])
 
     def test_saving_right_after_deleting_is_answered_the_first_time(self):
-        """토큰을 지우고 바로 다시 저장하면 지운 확인의 스레드가 멈추고, 새 확인은 첫 물음에 답을 받는다"""
+        """토큰을 지우고 바로 다시 저장하면 지운 확인이 어느 쪽이든 멈추고, 새 확인은 첫 물음에 답을 받는다"""
         self.patch(ACCEPT_SECONDS=0.5, ANSWER_SECONDS=5, _CHECKS={}, _RUNNING=asyncio.Semaphore(self.loading.MAX_RUNNING))
         request = self.home / self.loading.REQUEST_FILE
         asked, original = [], self.loading.registered
@@ -170,8 +174,8 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
             staged.write_text(json.dumps({"id": number, "registered": value}))
             os.replace(staged, self.home / self.loading.ANSWER_FILE)
 
-        async def main():
-            self.loading.start("alice", self.home, PROVIDER, True, reload)
+        async def main(restarted):
+            self.loading.start("alice", self.home, PROVIDER, not restarted, reload, restarted=restarted)
             first = await written()
             self.loading.stop("alice", PROVIDER)
             self.loading.start("alice", self.home, PROVIDER, True, reload)
@@ -183,9 +187,12 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
             self.assertEqual(await self.finish(), "REGISTERED")
 
         self.patch(registered=registered)
-        asyncio.run(main())
-        self.assertEqual(len(asked), 2)
-        self.assertEqual(self.files(), [])
+        for restarted in (False, True):  # 지운 확인이 저장 뒤의 것일 때와 gateway 가 다시 떠서 한 것일 때다
+            with self.subTest(restarted=restarted):
+                asked.clear()
+                asyncio.run(main(restarted))
+                self.assertEqual(len(asked), 2)
+                self.assertEqual(self.files(), [])
 
     def ensure(self, states, reload=True, changed=False):
         """(결과, 다시 읽힌 횟수, 물을 때마다 넘긴 changed)를 준다."""
