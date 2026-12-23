@@ -364,8 +364,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("site", read.site());
         if (DUE_ONLY.equals(read.paymentRule())) {
             // 예매는 고르는 화면에 결제 단추와 낼 금액이 함께 있다. 잠금은 같고, 읽은 조건으로 구매를 맡을 수 있음을 함께 알린다
-            body.put("message", "결제 단추와 낼 금액이 함께 보여 이 화면은 누르지 않는다. 읽은 조건과 금액으로 구매를 맡을 수 있으면 prepare_offer 로 사용자의 마지막 선택을 받는다. "
-                + "맡을 수 없으면 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
+            body.put("message", "결제 단추와 낼 금액이 함께 보여 이 화면은 누르지 않는다. 사용자가 구매를 요청했을 때만 읽은 조건과 금액으로 prepare_offer 를 불러 마지막 선택을 받는다. "
+                + "그렇게 구매를 맡을 수 없으면 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다. 조회만 맡았으면 읽은 내용으로 답한다.");
         } else if (read.paymentScreen()) {
             body.put("payment_handoff_required", true);
             body.put("message", "결제 화면이다. 더 조작하지 말고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
