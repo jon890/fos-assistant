@@ -1,4 +1,9 @@
-import { expect, setAgentVisibility, setSession, test } from "./fixtures.ts";
+import {
+  expect,
+  setAgentVisibility,
+  setSession,
+  test as base,
+} from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type {
   BrowserContext,
@@ -7,7 +12,32 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 import { isolatedUser } from "./helpers.ts";
 
-const AGENT_CODE = "browser";
+const ADMIN = { email: TEST_EMAIL, name: "브라우저 테스트" };
+const AGENT_NAME = "도구 검사 비서";
+
+/**
+ * 도구와 공개 범위를 바꿀 관리자의 에이전트다. 다른 spec 이 함께 쓰는 에이전트의 도구를 끄면 첨부 메뉴처럼 도구에 따라 달라지는
+ * 화면이 바뀌므로, 테스트마다 새로 만들고 테스트가 실패해도 지운다.
+ */
+const test = base.extend<{ agentCode: string }>({
+  agentCode: async ({ context, page }, use) => {
+    const created = await page.request.post("/api/agents", {
+      data: { name: AGENT_NAME },
+    });
+    expect(created.status()).toBe(201);
+    const { code } = (await created.json()) as { code: string };
+    try {
+      await disableConfigurableTools(page, code);
+      await use(code);
+    } finally {
+      await setSession(context, ADMIN);
+      const removed = await page.request.delete(`/api/agents/${code}`);
+      expect(removed.status(), `만든 에이전트 ${code} 를 지우지 못했다`).toBe(
+        204,
+      );
+    }
+  },
+});
 
 function toolsSection(page: Page) {
   return page.getByRole("region", { name: "도구" });
@@ -41,7 +71,7 @@ async function ownedAgent(
   ).toBeTruthy();
   await setSession(context, owner);
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
+  await setSession(context, ADMIN);
   const listed = (await (
     await page.request.get("/api/admin/agents")
   ).json()) as {
@@ -53,7 +83,7 @@ async function ownedAgent(
   return { code: (found as { code: string }).code, owner };
 }
 
-async function makePrivate(page: Page, code = AGENT_CODE) {
+async function makePrivate(page: Page, code: string) {
   const response = await page.request.patch(`/api/admin/agents/${code}`, {
     data: { enabled: true, visibility: "PRIVATE" },
   });
@@ -63,7 +93,7 @@ async function makePrivate(page: Page, code = AGENT_CODE) {
     );
 }
 
-async function disableConfigurableTools(page: Page, code = AGENT_CODE) {
+async function disableConfigurableTools(page: Page, code: string) {
   const response = await page.request.put(`/api/admin/agents/${code}/tools`, {
     data: { enabled: [] },
   });
@@ -115,46 +145,43 @@ test("주인이 web 도구와 명령 실행 도구를 확인 창 없이 켜고, 
       ),
     ).toBeVisible();
   } finally {
-    await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
+    await setSession(context, ADMIN);
     await disableConfigurableTools(page, code);
   }
 });
 
-test("관리자가 브라우저 도구를 켤 때 확인 창을 거친다", async ({ page }) => {
-  await makePrivate(page);
-  await disableConfigurableTools(page);
-  try {
-    await page.goto(`/agents/${AGENT_CODE}`);
-    const browser = toolRow(page, "브라우저");
-    await expect(browser.getByRole("switch")).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-    await browser.getByRole("switch").click();
+test("관리자가 브라우저 도구를 켤 때 확인 창을 거친다", async ({
+  page,
+  agentCode,
+}) => {
+  await page.goto(`/agents/${agentCode}`);
+  const browser = toolRow(page, "브라우저");
+  await expect(browser.getByRole("switch")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  await browser.getByRole("switch").click();
 
-    const dialog = page.getByRole("alertdialog", {
-      name: "브라우저 도구 켜기",
-    });
-    await expect(dialog).toBeVisible();
-    await expect(
-      dialog.getByText("이 도구는 웹 브라우저를 조작할 수 있어요.", {
-        exact: false,
-      }),
-    ).toBeVisible();
-    await dialog.getByRole("button", { name: "켜기" }).click();
-    await expect(browser.getByRole("switch")).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+  const dialog = page.getByRole("alertdialog", {
+    name: "브라우저 도구 켜기",
+  });
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByText("이 도구는 웹 브라우저를 조작할 수 있어요.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "켜기" }).click();
+  await expect(browser.getByRole("switch")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
 
-    await browser.getByRole("switch").click();
-    await expect(browser.getByRole("switch")).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-  } finally {
-    await disableConfigurableTools(page);
-  }
+  await browser.getByRole("switch").click();
+  await expect(browser.getByRole("switch")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
 });
 
 test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 경로로 고친다 @both", async ({
@@ -186,70 +213,57 @@ test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 �
 test("그룹 공개 에이전트를 읽는 사용자는 성격만 보고 도구 절은 보지 못한다 @both", async ({
   context,
   page,
+  agentCode,
 }) => {
   await setSession(context, {
     email: "member@example.com",
     name: "가족 사용자",
   });
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-  await makePrivate(page);
-  await disableConfigurableTools(page);
-  await setAgentVisibility(AGENT_CODE, "GROUP");
+  await setSession(context, ADMIN);
+  await setAgentVisibility(agentCode, "GROUP");
   await setSession(context, {
     email: "member@example.com",
     name: "가족 사용자",
   });
-  try {
-    await page.goto(`/agents/${AGENT_CODE}`);
-    await expect(
-      page.getByRole("textbox", { name: "브라우저 비서 성격" }),
-    ).toBeVisible();
-    await expect(toolsSection(page)).toHaveCount(0);
-  } finally {
-    await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-    await makePrivate(page);
-    await disableConfigurableTools(page);
-  }
+  await page.goto(`/agents/${agentCode}`);
+  await expect(
+    page.getByRole("textbox", { name: `${AGENT_NAME} 성격` }),
+  ).toBeVisible();
+  await expect(toolsSection(page)).toHaveCount(0);
 });
 
 test("그룹 공개 에이전트에서는 셸 계열은 켤 수 있고 브라우저와 컴퓨터 조작은 누를 수 없다 @both", async ({
   page,
+  agentCode,
 }) => {
-  await makePrivate(page);
-  await disableConfigurableTools(page);
-  await setAgentVisibility(AGENT_CODE, "GROUP");
-  try {
-    await page.goto(`/agents/${AGENT_CODE}`);
-    // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돈다.
-    for (const label of ["명령 실행", "파일", "코드 실행"]) {
-      const row = toolRow(page, label);
-      await expect(row.getByRole("switch")).toBeEnabled();
-      await expect(
-        row.getByText("그룹 공개 에이전트에는 켤 수 없어요"),
-      ).toHaveCount(0);
-    }
-    for (const label of ["브라우저", "컴퓨터 조작"]) {
-      const row = toolRow(page, label);
-      await expect(row.getByRole("switch")).toHaveAttribute(
-        "aria-checked",
-        "false",
-      );
-      await expect(row.getByRole("switch")).toBeDisabled();
-      await expect(
-        row.getByText("그룹 공개 에이전트에는 켤 수 없어요"),
-      ).toBeVisible();
-    }
-  } finally {
-    await makePrivate(page);
+  await setAgentVisibility(agentCode, "GROUP");
+  await page.goto(`/agents/${agentCode}`);
+  // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돈다.
+  for (const label of ["명령 실행", "파일", "코드 실행"]) {
+    const row = toolRow(page, label);
+    await expect(row.getByRole("switch")).toBeEnabled();
+    await expect(
+      row.getByText("그룹 공개 에이전트에는 켤 수 없어요"),
+    ).toHaveCount(0);
+  }
+  for (const label of ["브라우저", "컴퓨터 조작"]) {
+    const row = toolRow(page, label);
+    await expect(row.getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await expect(row.getByRole("switch")).toBeDisabled();
+    await expect(
+      row.getByText("그룹 공개 에이전트에는 켤 수 없어요"),
+    ).toBeVisible();
   }
 });
 
 test("저장 뒤 도구가 빠지면 다시 읽은 상태와 안내를 보인다", async ({
   page,
+  agentCode,
 }) => {
-  await makePrivate(page);
-  await disableConfigurableTools(page);
   const refreshed = {
     toolsets: [
       {
@@ -276,7 +290,7 @@ test("저장 뒤 도구가 빠지면 다시 읽은 상태와 안내를 보인다
     skillsEnabled: false,
   };
   let failed = false;
-  await page.route(`**/api/agents/${AGENT_CODE}/tools`, async (route) => {
+  await page.route(`**/api/agents/${agentCode}/tools`, async (route) => {
     if (route.request().method() === "PUT") {
       failed = true;
       return route.fulfill({
@@ -299,7 +313,7 @@ test("저장 뒤 도구가 빠지면 다시 읽은 상태와 안내를 보인다
     return route.continue();
   });
 
-  await page.goto(`/agents/${AGENT_CODE}`);
+  await page.goto(`/agents/${agentCode}`);
   const web = toolRow(page, "웹 검색");
   await web.getByRole("switch").click();
   await expect(web.getByRole("switch")).toHaveAttribute(
@@ -317,19 +331,20 @@ test("저장 뒤 도구가 빠지면 다시 읽은 상태와 안내를 보인다
   ).toHaveCount(0);
 });
 
-test("저장하는 동안 누른 도구에만 저장 중 표시를 한다", async ({ page }) => {
-  await makePrivate(page);
-  await disableConfigurableTools(page);
+test("저장하는 동안 누른 도구에만 저장 중 표시를 한다", async ({
+  page,
+  agentCode,
+}) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(`**/api/agents/${AGENT_CODE}/tools`, async (route) => {
+  await page.route(`**/api/agents/${agentCode}/tools`, async (route) => {
     if (route.request().method() === "PUT") await held;
     await route.continue();
   });
 
-  await page.goto(`/agents/${AGENT_CODE}`);
+  await page.goto(`/agents/${agentCode}`);
   const web = toolRow(page, "웹 검색");
   await web.getByRole("switch").click();
   try {
@@ -344,43 +359,36 @@ test("저장하는 동안 누른 도구에만 저장 중 표시를 한다", asyn
   await expect(web.getByRole("switch")).toHaveAttribute("aria-checked", "true");
 });
 
-test("스위치를 Space 로 켜고 끈다 @both", async ({ page }) => {
-  await makePrivate(page);
-  await disableConfigurableTools(page);
-  try {
-    await page.goto(`/agents/${AGENT_CODE}`);
-    const web = toolRow(page, "웹 검색").getByRole("switch", {
-      name: "웹 검색 도구",
-    });
-    await expect(web).toHaveAttribute("aria-checked", "false");
-    await web.focus();
-    await expect(web).toBeFocused();
-    await page.keyboard.press("Space");
-    await expect(web).toHaveAttribute("aria-checked", "true");
-    // 저장이 끝나 잠금이 풀린 뒤에 다시 누른다.
-    await expect(web).toBeEnabled();
-    await web.focus();
-    await page.keyboard.press("Space");
-    await expect(web).toHaveAttribute("aria-checked", "false");
-    await expect(web).toBeEnabled();
+test("스위치를 Space 로 켜고 끈다 @both", async ({ page, agentCode }) => {
+  await page.goto(`/agents/${agentCode}`);
+  const web = toolRow(page, "웹 검색").getByRole("switch", {
+    name: "웹 검색 도구",
+  });
+  await expect(web).toHaveAttribute("aria-checked", "false");
+  await web.focus();
+  await expect(web).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(web).toHaveAttribute("aria-checked", "true");
+  // 저장이 끝나 잠금이 풀린 뒤에 다시 누른다.
+  await expect(web).toBeEnabled();
+  await web.focus();
+  await page.keyboard.press("Space");
+  await expect(web).toHaveAttribute("aria-checked", "false");
+  await expect(web).toBeEnabled();
 
-    // 그룹 공개 에이전트에서는 브라우저 스위치가 잠긴다. 잠긴 스위치는 눌러도 바뀌지 않고 확인 창도 뜨지 않는다.
-    await setAgentVisibility(AGENT_CODE, "GROUP");
-    await page.reload();
-    const browser = toolRow(page, "브라우저").getByRole("switch");
-    await expect(browser).toBeDisabled();
-    await expect(browser).toHaveAttribute("aria-checked", "false");
-    await browser.click({ force: true });
-    await browser.dispatchEvent("click");
-    await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    await expect(browser).toHaveAttribute("aria-checked", "false");
-    await page.reload();
-    await expect(toolRow(page, "브라우저").getByRole("switch")).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-  } finally {
-    await makePrivate(page);
-    await disableConfigurableTools(page);
-  }
+  // 그룹 공개 에이전트에서는 브라우저 스위치가 잠긴다. 잠긴 스위치는 눌러도 바뀌지 않고 확인 창도 뜨지 않는다.
+  await setAgentVisibility(agentCode, "GROUP");
+  await page.reload();
+  const browser = toolRow(page, "브라우저").getByRole("switch");
+  await expect(browser).toBeDisabled();
+  await expect(browser).toHaveAttribute("aria-checked", "false");
+  await browser.click({ force: true });
+  await browser.dispatchEvent("click");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(browser).toHaveAttribute("aria-checked", "false");
+  await page.reload();
+  await expect(toolRow(page, "브라우저").getByRole("switch")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
 });
