@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `backend/core/src/main/resources/quality/bundles/invest-study.json`, `infra/local/fake-plugins/stdio.js`
+covers: `connectors/tossinvest/skills/investment-study/SKILL.md`, `backend/core/src/main/resources/quality/bundles/invest-study.json`, `infra/local/fake-plugins/stdio.js`
 
 사용자가 투자에 관해 물으면 비서가 [금융 워크벤치](../financial-workbench/README.md)에 쌓인 것을 먼저 읽고, 모자란 것만 사이트와 공시, 시세에서 찾는다. 새로 배운 것은 사용자가 승인할 제안으로만 올리고, 쌓인 변화와 병목이나 많이 빠진 섹터에서 새 후보를 찾는다.
 

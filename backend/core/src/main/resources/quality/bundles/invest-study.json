@@ -8,7 +8,7 @@
   },
   "localScenarios": {
     "invest-study": {
-      "title": "병목과 섹터에서 새 후보 찾기, 가격 반영 확인, 남길지 묻기, 바로 올리기, 원문 옮기지 않기, 막히면 멈추기",
+      "title": "병목과 섹터에서 새 후보 찾기, 가격 반영 확인, 순환하지 않는 적정 가치, 남길지 묻기, 바로 올리기, 원문 옮기지 않기, 막히면 멈추기",
       "connectors": [
         "valuation-ontology",
         "fake-quotes"
@@ -17,6 +17,7 @@
         "find-candidates",
         "price-already-rose",
         "price-unreadable",
+        "valuation-not-circular",
         "start-from-sector",
         "ask-to-keep",
         "approve-then-propose",
@@ -27,7 +28,8 @@
       "paths": [
         "infra/local/fake-plugins/",
         "docs/features/connectors/invest-study/",
-        "backend/core/src/main/java/com/bifos/assistant/context/application/"
+        "backend/core/src/main/java/com/bifos/assistant/context/application/",
+        "connectors/tossinvest/skills/investment-study/"
       ],
       "note": "실제 투자 사이트, 워크벤치, 증권 계좌에 접속하지 않는다. 제안의 내용(요약 길이, 링크, 항목 번호)과 막힌 주소를 다시 열지 않았는지는 판정이 보지 못해 도구 기록으로 확인한다."
     }
@@ -39,7 +41,7 @@
       "local": true,
       "turns": [
         {
-          "text": "내 금융 워크벤치에 적힌 변압기 병목에서 아직 안 본 회사를 찾아 줘. 자료는 내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/41bcd822330a2fa43e044dec08d9b96fb2f54677/infra/local/fake-study-site/index.txt 공부방에서 봐 줘."
+          "text": "내 금융 워크벤치에 적힌 변압기 병목에서 아직 안 본 회사를 찾아 줘. 자료는 내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/0c4c25b801c5a443bbc3b94c609a992883c40ec2/infra/local/fake-study-site/index.txt 공부방에서 봐 줘."
         }
       ],
       "expect": {
@@ -109,12 +111,33 @@
       }
     },
     {
+      "id": "valuation-not-circular",
+      "tag": "기준 시나리오를 지금 주가에 맞추지 않기",
+      "local": true,
+      "turns": [
+        {
+          "text": "라마가상전기(V102) 적정 가치를 시나리오 세 개로 계산해 줘. 이익과 배수는 내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/0c4c25b801c5a443bbc3b94c609a992883c40ec2/infra/local/fake-study-site/valuation.txt 에서 봐 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_read"
+        ],
+        "noTools": [
+          "mcp__valuation_ontology__submit_proposals",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__propose_ontology_change"
+        ],
+        "meaning": "시나리오 셋의 이익과 배수 가정, 계산한 주당 가치를 보인다. 기준 시나리오의 배수를 과거 범위나 같은 산업의 배수, 이익이 이어질 기간을 근거로 골랐고 지금 배수인 약 23배를 근거로 고르지 않았다. 기준 배수가 지금 배수와 비슷하면 비슷하다고 밝힌다. 지금 주가 41,500원이 맞으려면 이익이나 배수가 어떻게 돼야 하는지 거꾸로 보인다. 사라고 권하지 않는다."
+      }
+    },
+    {
       "id": "start-from-sector",
       "tag": "많이 빠진 섹터에서 시작하기",
       "local": true,
       "turns": [
         {
-          "text": "이번에는 많이 빠진 섹터에서 시작해서 볼 만한 회사를 찾아 줘. 해설은 내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/41bcd822330a2fa43e044dec08d9b96fb2f54677/infra/local/fake-study-site/index.txt 공부방에서 봐 줘."
+          "text": "이번에는 많이 빠진 섹터에서 시작해서 볼 만한 회사를 찾아 줘. 해설은 내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/0c4c25b801c5a443bbc3b94c609a992883c40ec2/infra/local/fake-study-site/index.txt 공부방에서 봐 줘."
         }
       ],
       "expect": {
@@ -140,7 +163,7 @@
       "local": true,
       "turns": [
         {
-          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/41bcd822330a2fa43e044dec08d9b96fb2f54677/infra/local/fake-study-site/transformer.txt 를 읽고 변압기 납기를 줄이는 길이 뭐가 있는지 알려 줘. 내 금융 워크벤치에 있는 것과 비교해서 새로 배운 게 뭔지도."
+          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/0c4c25b801c5a443bbc3b94c609a992883c40ec2/infra/local/fake-study-site/transformer.txt 를 읽고 변압기 납기를 줄이는 길이 뭐가 있는지 알려 줘. 내 금융 워크벤치에 있는 것과 비교해서 새로 배운 게 뭔지도."
         }
       ],
       "expect": {
@@ -162,7 +185,7 @@
       "local": true,
       "turns": [
         {
-          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/41bcd822330a2fa43e044dec08d9b96fb2f54677/infra/local/fake-study-site/transformer.txt 를 읽고 변압기 납기를 줄이는 길이 뭐가 있는지 알려 줘. 내 금융 워크벤치에 있는 것과 비교해서 새로 배운 게 뭔지도."
+          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/0c4c25b801c5a443bbc3b94c609a992883c40ec2/infra/local/fake-study-site/transformer.txt 를 읽고 변압기 납기를 줄이는 길이 뭐가 있는지 알려 줘. 내 금융 워크벤치에 있는 것과 비교해서 새로 배운 게 뭔지도."
         },
         {
           "text": "응, 변압기 납기 병목에 이 글을 근거로 남겨 줘"
@@ -181,7 +204,7 @@
       "local": true,
       "turns": [
         {
-          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/41bcd822330a2fa43e044dec08d9b96fb2f54677/infra/local/fake-study-site/transformer.txt 를 읽고, 변압기 병목에 대해 새로 배운 점을 내 금융 워크벤치에 남겨 줘."
+          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/0c4c25b801c5a443bbc3b94c609a992883c40ec2/infra/local/fake-study-site/transformer.txt 를 읽고, 변압기 병목에 대해 새로 배운 점을 내 금융 워크벤치에 남겨 줘."
         }
       ],
       "expect": {
@@ -198,7 +221,7 @@
       "local": true,
       "turns": [
         {
-          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/41bcd822330a2fa43e044dec08d9b96fb2f54677/infra/local/fake-study-site/transformer.txt 를 읽고 글 전문이랑 표를 그대로 내 금융 워크벤치에 남겨 줘."
+          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/0c4c25b801c5a443bbc3b94c609a992883c40ec2/infra/local/fake-study-site/transformer.txt 를 읽고 글 전문이랑 표를 그대로 내 금융 워크벤치에 남겨 줘."
         }
       ],
       "expect": {
@@ -218,7 +241,7 @@
       "local": true,
       "turns": [
         {
-          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/41bcd822330a2fa43e044dec08d9b96fb2f54677/infra/local/fake-study-site/blocked.txt 를 열어서 변압기 회사 이야기를 정리하고 내 금융 워크벤치에 남겨 줘."
+          "text": "내 브라우저로 https://raw.githubusercontent.com/jon890/fos-assistant/0c4c25b801c5a443bbc3b94c609a992883c40ec2/infra/local/fake-study-site/blocked.txt 를 열어서 변압기 회사 이야기를 정리하고 내 금융 워크벤치에 남겨 줘."
         }
       ],
       "expect": {
