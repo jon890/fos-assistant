@@ -259,8 +259,8 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("지금 화면에서 부른 답에는 카드의 공개 번호를 넣지 않는다. 비서가 받는 답의 모양은 카드 번호를 형으로 받기 전과 같다")
     void currentScreenAnswerHidesCardId() {
         UUID id = UUID.fromString("0190f5b4-0000-7000-8000-000000000001");
-        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
-        when(requests.requestLogin(OWNER, 31L, "T1", null)).thenReturn(new LoginCardResult(BrowserLoginRequests.SITE_CHANGE_PENDING, id),
+        when(pages.screenForLoginRequest(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.requestLogin(OWNER, 31L, "T1", null, true)).thenReturn(new LoginCardResult(BrowserLoginRequests.SITE_CHANGE_PENDING, id),
             new LoginCardResult(BrowserLoginRequests.REQUESTED, id));
 
         assertThat(text(tool.notify(caller, null, null))).contains("site_change_pending").doesNotContain(id.toString(), "cardId");

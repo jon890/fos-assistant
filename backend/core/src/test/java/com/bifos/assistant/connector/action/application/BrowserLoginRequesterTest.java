@@ -155,7 +155,7 @@ class BrowserLoginRequesterTest {
         when(relogin.attemptRequested(OWNER.id(), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
 
-        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null, true)).isEqualTo(BrowserLoginRequests.RELOGGED);
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null, true).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
         verify(relogin).attemptRequested(OWNER.id(), "TAB1", ORIGIN);
     }
@@ -533,7 +533,7 @@ class BrowserLoginRequesterTest {
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
         when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
 
-        assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         ConnectorAction row = saved.get();
         assertThat(waits.following(row.publicId())).get().satisfies(following -> assertThat(following.leader()).isEqualTo(leader.publicId()));
