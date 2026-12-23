@@ -248,8 +248,11 @@ export class LoginService {
       try {
         for (const watch of this.watching.values())
           if (belongs(watch.tab)) watch.stop();
-        for (const popup of popups.reverse()) await w.closeTemporary(popup.id);
-        if (tab) await w.closeTemporary(tab.id);
+        let left = false;
+        for (const popup of popups.reverse())
+          if (!(await w.closeTemporary(popup.id))) left = true;
+        // 팝업을 남겼으면 로그인 창도 남긴다. 먼저 닫으면 남은 팝업이 어느 로그인의 것인지 잃어 다시 닫지 못한다
+        if (tab && !left) await w.closeTemporary(tab.id);
       } finally {
         await stop();
       }

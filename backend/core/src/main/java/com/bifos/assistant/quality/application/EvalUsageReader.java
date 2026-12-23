@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -56,6 +57,10 @@ class EvalUsageReader {
         String currency = null;
         Set<ServedModel> served = new LinkedHashSet<>();
         Set<String> errors = new LinkedHashSet<>();
+        Set<Long> midTurnJudges = found.stream()
+            .filter(event -> event.eventType() == ExecutionEventType.INTENT_JUDGED)
+            .map(ExecutionEvent::executionId)
+            .collect(Collectors.toSet());
         for (AgentExecution execution : executions) {
             input += execution.inputTokens() == null ? 0 : execution.inputTokens();
             output += execution.outputTokens() == null ? 0 : execution.outputTokens();
@@ -64,8 +69,9 @@ class EvalUsageReader {
                 cost = (cost == null ? 0 : cost) + micros;
                 currency = currency == null ? execution.costCurrency() : currency;
             }
-            // 에이전트 없는 실행(답 중 글 판단처럼 대화 없이 정한 단계로 도는 판정)은 고정 모델과 상관없이 돌아 실제로 돈 모델에 넣지 않는다
-            if (execution.agentId() != null && (execution.provider() != null || execution.model() != null)) {
+            // 답 중 글 판단은 고정 모델과 상관없이 판단 단계로 돌아 실제로 돈 모델에 넣지 않는다. 에이전트 번호가 없는 이전 판단 줄도 뺀다
+            boolean judge = execution.agentId() == null || midTurnJudges.contains(execution.id());
+            if (!judge && (execution.provider() != null || execution.model() != null)) {
                 served.add(new ServedModel(execution.provider(), execution.model(), execution.reasoningEffort()));
             }
             if (execution.status() == ExecutionStatus.FAILED && execution.errorCode() != null) {

@@ -14,12 +14,21 @@ import com.bifos.assistant.context.application.dto.ContextItem;
  * @param item 그 결과의 문맥 항목(ADR-071). 제목과 본문은 비어 있다. 비어 있으면 그 결과의 참조를 실행에 남기지 않는다
  * @param unattended 결과가 사람이 없는 실행(예약 작업 turn)에서 나왔다. 참이면 그 결과를 전하는 자동 turn 도 사람이 없는 실행이다
  * @param noticeStatus 결과 도착 줄에 그릴 상태({@code SUCCEEDED}, {@code FAILED}). 비면 글만 그린다(ADR-20261117 / native-delegation-wake)
+ * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 결과다. {@code unattended} 와 달리 질문을 올려 따로 돈 일과 로그인 뒤 이어 간 일도 안다. 이 결과를
+ * 전하는 답이 습관 문서를 받는지에만 쓴다. 밝히지 않으면 참이다
  */
 public record AutoTurnResult(
-    String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus, boolean memoryReadOnly) {
+    String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus, boolean memoryReadOnly,
+    boolean fromUnattendedWork) {
 
     public AutoTurnResult(String key, String notice, String input, ContextItem item, boolean unattended, String noticeStatus) {
-        this(key, notice, input, item, unattended, noticeStatus, false);
+        this(key, notice, input, item, unattended, noticeStatus, false, true);
+    }
+
+
+    /** 사람이 시작하지 않은 일에서 나왔는지를 적은 새 값을 낸다. */
+    public AutoTurnResult withOrigin(boolean fromUnattended) {
+        return new AutoTurnResult(key, notice, input, item, unattended, noticeStatus, memoryReadOnly, fromUnattended);
     }
 
 
@@ -44,6 +53,7 @@ public record AutoTurnResult(
             + ", item=" + (item == null ? "null" : item.source() + ":" + item.ref())
             + ", unattended=" + unattended
             + ", noticeStatus=" + noticeStatus
+            + ", fromUnattendedWork=" + fromUnattendedWork
             + "]";
     }
 }

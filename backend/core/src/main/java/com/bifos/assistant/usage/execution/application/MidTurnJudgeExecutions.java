@@ -59,6 +59,7 @@ public class MidTurnJudgeExecutions {
                 .reasoningEffort(requested == null ? null : requested.reasoningEffort())
                 .modelTier(tier == null ? null : tier.name())
                 .contextChars(0L)
+                .fromUnattendedWork(executions.findById(rootExecutionId).map(root -> root.startedFromUnattendedWork(executions::findById)).orElse(true))
                 .status(ExecutionStatus.RUNNING)
                 .build());
             judges.markJudge(saved.id());

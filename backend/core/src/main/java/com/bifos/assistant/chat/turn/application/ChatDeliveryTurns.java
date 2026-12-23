@@ -124,7 +124,8 @@ class ChatDeliveryTurns {
             owner,
             routed,
             delivery.input(),
-            new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras), delivery.memoryReadOnly()),
+            new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras), delivery.memoryReadOnly(),
+                delivery.fromUnattendedWork()),
             handle,
             onEvent));
     }
@@ -200,7 +201,7 @@ class ChatDeliveryTurns {
                 user,
                 routed,
                 delivery.input(),
-                new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly()),
+                new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly(), delivery.fromUnattendedWork()),
                 handle,
                 onEvent);
         } finally {

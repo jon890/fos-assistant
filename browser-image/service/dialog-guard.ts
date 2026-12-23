@@ -5,6 +5,7 @@
 
 import { setTimeout as pause } from "node:timers/promises";
 import type { ActDriver } from "./acts.ts";
+import type { Blocked } from "./blocked-tab.ts";
 import type { Dialog, OpenDialogs, TabDialog } from "./dialogs.ts";
 import { ScreenFailure } from "./sites.ts";
 
@@ -16,6 +17,8 @@ const SILENT_MS = 1000;
 /** 답한 탭에 다시 물어볼 때까지와, 읽기를 시작하기 전에 답이 없는지 다시 볼 때까지의 시간이다. */
 const ASK_AGAIN_MS = 500;
 const LOOK_AGAIN_MS = 100;
+/** 응답하기 전에 알림창 닫기의 답을 기다리는 상한이다. 답은 몇 ms 안에 온다. */
+const SETTLE_MS = 300;
 
 /** 고른 탭과 렌더러를 함께 쓸 수 있는 다른 탭들이다. 정말 함께 쓰는지는 주소나 연 관계로 알 수 없다. */
 export interface OtherTabs {
@@ -27,6 +30,8 @@ export interface OtherTabs {
    * judge 는 답이 없으면 막힌 것으로 보고, answer 는 답이나 마감까지 기다린다.
    */
   wait?: "judge" | "answer";
+  /** 막히면 원격 화면이 창이 뜬 탭을 보여 줘도 되는가. 지금 탭을 다루는 동작만 그렇다. */
+  leads?: boolean;
 }
 
 /** 결과에 담는 창이다. 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다. */
@@ -37,8 +42,16 @@ const view = ({ kind, message }: Dialog): DialogView => ({ kind, message });
 export class DialogGuard {
   /** 이 동작이 닫은 alert 다. */
   readonly closed: Dialog[] = [];
+  /** 닫으라고 보내고 답을 기다리는 alert 다. 닫혔다는 답이 온 뒤에만 closed 로 옮긴다. */
+  private readonly closing = new Map<
+    number,
+    { tabId: string; dialog: Dialog }
+  >();
+  private readonly dismissing = new Set<Promise<void>>();
   /** 닫지 않고 남긴 창이다. 있으면 이 동작은 끝난다. */
   left?: Dialog;
+  /** 남긴 창이 뜬 탭이다. */
+  private leftTabId?: string;
   private tabId?: string;
   private others?: OtherTabs;
   private mine: (tabId: string, dialog: TabDialog) => boolean = () => false;
@@ -103,6 +116,7 @@ export class DialogGuard {
   }
 
   private waits(): boolean {
+    if (this.closing.size) return true;
     if (this.dialogs.current(this.tabId!)) return true;
     return !!this.others?.wait && !this.answered && this.elsewhere().length > 0;
   }
@@ -164,33 +178,70 @@ export class DialogGuard {
       ...elsewhere.filter(([, { id }]) => this.blocking.has(id)),
     ]) {
       // 서비스가 창 목록을 다시 받으면 같은 창이 새 객체로 온다. 번호로 비교한다
-      if (this.left || this.closed.some((each) => each.id === dialog.id))
+      if (
+        this.left ||
+        this.closing.has(dialog.id) ||
+        this.closed.some((each) => each.id === dialog.id)
+      )
         continue;
       if (!this.mine(id, dialog)) {
-        this.leave({ ...dialog, message: "" });
+        this.leave(id, { ...dialog, message: "" });
         continue;
       }
-      if (dialog.kind !== "alert" || this.closed.length >= MAX_ALERTS) {
-        this.leave(dialog);
+      if (
+        dialog.kind !== "alert" ||
+        this.closed.length + this.closing.size >= MAX_ALERTS
+      ) {
+        this.leave(id, dialog);
         continue;
       }
-      this.closed.push(dialog);
-      void this.dialogs.dismiss(id, dialog).then((ok) => {
+      this.closing.set(dialog.id, { tabId: id, dialog });
+      const done = this.dialogs.dismiss(id, dialog).then((ok) => {
+        this.closing.delete(dialog.id);
+        this.dismissing.delete(done);
         // 사람이 보고 있는 탭이면 시작 프로세스가 거절한다. 그 사이 사람이 닫았으면 이미 없다
-        if (ok || this.dialogs.current(id)?.id !== dialog.id) return;
-        this.closed.splice(
-          this.closed.findIndex((each) => each.id === dialog.id),
-          1,
-        );
-        this.leave(dialog);
+        if (ok) this.closed.push(dialog);
+        else this.leaveIfOpen(id, dialog);
+        this.wake();
       });
+      this.dismissing.add(done);
     }
     this.wake();
   }
 
-  private leave(dialog: Dialog) {
+  /** 지금 탭이 다른 탭의 창에 막혀 끝났으면 그 탭들이다. */
+  get blocked(): Blocked | undefined {
+    if (!this.others?.leads || !this.leftTabId || this.leftTabId === this.tabId)
+      return;
+    return {
+      tabId: this.tabId!,
+      askingTabId: this.leftTabId,
+      tabs: this.others.tabs,
+    };
+  }
+
+  /** 비서가 닫았거나 닫는 중인 alert 가 있는가. */
+  get touched(): boolean {
+    return this.closed.length + this.closing.size > 0;
+  }
+
+  /** 닫는 중인 alert 의 답을 기다린다. 결과를 적기 전에 부른다. 답이 오지 않으면 남은 창으로 적는다. */
+  async settle(): Promise<void> {
+    if (!this.closing.size) return;
+    await Promise.race([Promise.all(this.dismissing), pause(SETTLE_MS)]);
+    for (const { tabId, dialog } of this.closing.values())
+      this.leaveIfOpen(tabId, dialog);
+  }
+
+  private leaveIfOpen(tabId: string, dialog: Dialog) {
+    if (this.dialogs.current(tabId)?.id === dialog.id)
+      this.leave(tabId, dialog);
+  }
+
+  private leave(tabId: string, dialog: Dialog) {
     if (this.left) return;
     this.left = dialog;
+    this.leftTabId = tabId;
     this.failed.reject(this.failure());
     this.stopped.abort();
   }
@@ -220,8 +271,9 @@ export class DialogGuard {
   }
 
   /** 닫은 alert 와 남긴 창은 실패에도 담는다. 닫은 글을 잃으면 비서가 까닭을 알 수 없다. */
-  explain(error: unknown): unknown {
+  async explain(error: unknown): Promise<unknown> {
     this.judge();
+    await this.settle();
     // 시작한 단계가 있을 수 있는 실패를 아무것도 하지 않은 dialog_open 으로 바꾸지 않는다
     if (!(error instanceof ScreenFailure)) return error;
     if (this.left) return this.failure();
@@ -249,7 +301,7 @@ export function guardedDriver(
 ): ActDriver {
   return {
     read: async () => {
-      if (dialogs.closed.length) throw new Error("dialog");
+      if (dialogs.touched) throw new Error("dialog");
       return dialogs.race(driver.read());
     },
     click: (...args) => dialogs.race(driver.click(...args)),
