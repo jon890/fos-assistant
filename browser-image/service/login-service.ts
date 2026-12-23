@@ -5,6 +5,7 @@ import { ScreenFailure } from "./sites.ts";
 import { invalid, openLogin, sealLogin } from "./login-codec.ts";
 import {
   LoginBytes,
+  allowed,
   type LoginRequest,
   validateLogin,
 } from "./login-request.ts";
@@ -33,6 +34,15 @@ async function withSession<T>(
   }
 }
 
+// 작업 탭이 도착한 화면을 읽는다. 로그인과 작업 화면은 같은 등록 도메인의 다른 호스트일 수 있어 도착한 호스트로 읽는다.
+// 다른 사이트나 공개 https 가 아닌 화면은 allowed 가 blocked_site 로 거절한다.
+async function readWork(page: LoginPage, url: string) {
+  const request = { ...page.request, host: allowed(url, page.request) };
+  const { session, signal, keeping, drop } = page;
+  const here = new LoginPage(session, signal, request, keeping, drop);
+  return (await here.read()).result();
+}
+
 async function navigate(page: LoginPage, url: string, resume = false) {
   const { session, signal } = page;
   const previous = (await session.send("Page.getFrameTree")).frameTree.frame
@@ -58,25 +68,38 @@ async function navigate(page: LoginPage, url: string, resume = false) {
     }
     for (;;) {
       signal.throwIfAborted();
-      const { frame } = (await session.send("Page.getFrameTree")).frameTree;
-      if (frame.loaderId !== previous) {
-        check(!result.loaderId || frame.loaderId === result.loaderId);
-        const { executionContextId } = await session.send(
-          "Page.createIsolatedWorld",
-          { frameId: frame.id, worldName: "fos-login" },
-        );
-        if (
-          await invoke(
+      try {
+        const { frame } = (await session.send("Page.getFrameTree")).frameTree;
+        if (frame.loaderId !== previous) {
+          check(
+            resume || !result.loaderId || frame.loaderId === result.loaderId,
+          );
+          const { executionContextId } = await session.send(
+            "Page.createIsolatedWorld",
+            { frameId: frame.id, worldName: "fos-login" },
+          );
+          const ready = await invoke(
             session,
             executionContextId,
             () => document.readyState !== "loading",
-          )
+          );
+          if (ready)
+            return resume
+              ? await readWork(page, frame.url)
+              : (await page.read()).result();
+        }
+      } catch (error) {
+        // 작업 화면은 열리자마자 또 옮겨 갈 수 있어, 읽는 사이 문서가 바뀌면 도착한 문서를 다시 읽는다.
+        // 다른 사이트로 옮겨 갔으면 거절하고, 끝없이 옮겨 가면 요청의 시간 상한에서 멈춘다.
+        signal.throwIfAborted();
+        if (
+          !resume ||
+          (error instanceof ScreenFailure && error.code !== "page_changed")
         )
-          break;
+          throw error;
       }
       await new Promise((resolve) => setTimeout(resolve, 30));
     }
-    return (await page.read()).result();
   } finally {
     await session
       .send("Network.setCacheDisabled", { cacheDisabled: false })
@@ -254,19 +277,9 @@ export class LoginService {
           return navigate(page, r.url);
         case "login.resume": {
           check(!dedicated);
-          if (tab.url !== r.url) return (await page.read()).result();
-          const { entries, currentIndex } = await session.send(
-            "Page.getNavigationHistory",
-          );
-          // 리다이렉트는 한 기록에 최종 주소와 처음 탐색한 주소를 남긴다.
-          const current = entries[currentIndex];
-          check(
-            entries
-              .slice(0, currentIndex + 1)
-              .some((e) => e.url === r.originalUrl) ||
-              (current?.url === r.url &&
-                current.userTypedURL === r.originalUrl),
-          );
+          if (tab.url !== r.url) return readWork(page, tab.url);
+          // originalUrl 은 Control Plane 이 기억해 봉인한 작업 주소이고, 같은 사이트의 공개 https 인지는
+          // validateLogin 이 봤다. 사이트가 location.replace 로 옮기면 탐색 기록에 남지 않아 기록은 보지 않는다.
           return navigate(page, r.originalUrl, true);
         }
         case "login.read":

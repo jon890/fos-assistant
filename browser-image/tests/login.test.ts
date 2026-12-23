@@ -26,6 +26,7 @@ import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { validateLogin, MAX_AUTH_APPS } from "../service/login-request.ts";
 import { loginScreen } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
+import { ScreenFailure } from "../service/sites.ts";
 
 const key = randomBytes(32);
 const secret = "synthetic-pw-8xY";
@@ -160,11 +161,15 @@ test("제출 감지의 사건은 그림 연결과 다른 열쇠로 봉인하고 
   assert.throws(() => reader.open(bytes));
 });
 
-function sealedRequest(op: string, request: object) {
+function sealedRequest(
+  op: string,
+  request: object,
+  caller = op === "cookies.clear" ? "system" : "login",
+) {
   const parts = {
     method: "POST",
     path: "/v1/" + op,
-    caller: op === "cookies.clear" ? "system" : "login",
+    caller,
     time: "1",
     nonce: "test",
     deadline: "1",
@@ -296,7 +301,7 @@ test("로그인과 표지 확인, 임시 탭의 명령이 멈추면 요청 중�
   }
 });
 
-test("리다이렉트로 로그인 주소만 방문 기록에 남아도 현재 기록의 최초 탐색 주소로 돌아간다", async () => {
+test("로그인 뒤 같은 사이트의 작업 주소로만 돌아가고 다른 사이트나 공개되지 않은 주소, 비서 도구의 요청은 옮기지 않고 거절한다", async () => {
   const work = "https://id.example.test/work";
   const login = "https://id.example.test/login";
   const tab = { id: "A", url: login };
@@ -305,11 +310,6 @@ test("리다이렉트로 로그인 주소만 방문 기록에 남아도 현재 �
   const session = {
     send: async (method, args) => {
       switch (method) {
-        case "Page.getNavigationHistory":
-          return {
-            currentIndex: 0,
-            entries: [{ url: login, userTypedURL: work }],
-          };
         case "Page.getFrameTree":
           return { frameTree: { frame } };
         case "Page.navigate":
@@ -338,23 +338,31 @@ test("리다이렉트로 로그인 주소만 방문 기록에 남아도 현재 �
     session: async () => ({ session }),
   };
   const service = new LoginService(windows);
-  const resume = (originalUrl: string) =>
+  const resume = (originalUrl: string, caller?: string) =>
     service.run(
       "login.resume",
       key,
-      sealedRequest("login.resume", {
-        ...base,
-        purpose: "work",
-        tabId: tab.id,
-        url: login,
-        originalUrl,
-      }),
+      sealedRequest(
+        "login.resume",
+        {
+          ...base,
+          purpose: "work",
+          tabId: tab.id,
+          url: login,
+          originalUrl,
+        },
+        caller,
+      ),
       new AbortController().signal,
     );
 
-  await assert.rejects(resume("https://id.example.test/unvisited"), {
-    message: "page_changed",
-  });
+  for (const outside of [
+    "https://other.example.net/work",
+    "http://id.example.test/work",
+    "https://127.0.0.1/work",
+  ])
+    await assert.rejects(resume(outside), ScreenFailure, outside);
+  await assert.rejects(resume(work, "tool"), ScreenFailure);
   assert.deepEqual(visited, []);
   await resume(work);
   assert.deepEqual(visited, [work]);
@@ -1000,6 +1008,105 @@ test(
           assert.notEqual(result.documents[0].timeOrigin, before);
         } finally {
           dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "작업 화면이 기록을 바꿔치기하며 로그인 화면으로 옮겨도 로그인 뒤 작업 주소로 돌아간다",
+      async () => {
+        const work = "https://www.example.test/history";
+        const loginUrl = "https://id.example.test/login";
+        html.set(
+          "/history",
+          `<script>location.replace("${loginUrl}")</script>`,
+        );
+        html.set("/login", form);
+        const opened = await context.newPage();
+        const cdp = await context.newCDPSession(opened);
+        const id = (await cdp.send("Target.getTargetInfo")).targetInfo.targetId;
+        const service = new LoginService({
+          ...windows,
+          snapshot: async () => ({ tabs: [{ id, url: opened.url() }] }),
+          isLogin: () => false,
+          session: async () => ({ page: opened, session: cdp }),
+        });
+        const resume = (originalUrl: string) =>
+          service.run(
+            "login.resume",
+            key,
+            sealedRequest("login.resume", {
+              ...base,
+              tabId: id,
+              purpose: "work",
+              url: loginUrl,
+              originalUrl,
+            }),
+            AbortSignal.timeout(7000),
+          );
+        try {
+          await cdp.send("Page.navigate", { url: work });
+          await opened.waitForURL(loginUrl);
+          await opened.waitForLoadState();
+          const { entries } = await cdp.send("Page.getNavigationHistory");
+          assert.ok(
+            entries.every((e) => e.url !== work && e.userTypedURL !== work),
+            "작업 주소가 기록에 남아 있으면 이 조건을 재현하지 못한다",
+          );
+          html.set("/history", "<p>예매 내역</p>");
+          for (const outside of [
+            "https://shop.example.net/history",
+            "http://www.example.test/history",
+            "https://127.0.0.1/history",
+          ])
+            await assert.rejects(resume(outside), ScreenFailure, outside);
+          assert.equal(opened.url(), loginUrl);
+          await resume(work);
+          assert.equal(opened.url(), work);
+          assert.equal(await opened.locator("p").innerText(), "예매 내역");
+
+          const next = "https://www.example.test/history/next";
+          html.set("/history/next", "<p>옮겨 간 내역</p>");
+          html.set("/history", `<script>location.replace("${next}")</script>`);
+          await opened.goto(loginUrl);
+          await resume(work);
+          assert.equal(opened.url(), next, "도착하자마자 또 옮겨 가는 화면");
+
+          html.set(
+            "/history",
+            '<script>location.replace("https://shop.example.net/")</script>',
+          );
+          await opened.goto(loginUrl);
+          await assert.rejects(resume(work), { message: "blocked_site" });
+        } finally {
+          await opened.close();
+          html.delete("/history");
+          html.delete("/history/next");
+          html.delete("/login");
+        }
+      },
+    );
+    await t.test(
+      "작업 화면과 로그인 화면의 호스트가 달라도 같은 등록 도메인이면 복귀를 성공으로 답한다",
+      async () => {
+        const work = "https://www.example.test/profile";
+        const url = "https://id.example.test/login";
+        html.set("/login", form);
+        await page.goto(work);
+        await page.goto(url);
+        dedicated = false;
+        try {
+          const result = await call("resume", {
+            ...base,
+            tabId,
+            purpose: "work",
+            url,
+            originalUrl: work,
+          });
+          assert.equal(result.documents?.[0].url, work, result.code);
+          assert.equal(page.url(), work);
+        } finally {
+          dedicated = true;
+          html.delete("/login");
         }
       },
     );
