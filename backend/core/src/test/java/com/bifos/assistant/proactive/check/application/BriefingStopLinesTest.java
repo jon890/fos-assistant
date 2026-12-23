@@ -43,7 +43,7 @@ class BriefingStopLinesTest {
 
     @Test
     @DisplayName("뒤에 쓴 멈춘 일은 그 자리에 두고 빠뜨린 일은 끝에 채운다")
-    void movesAndFillsStopLines() {
+    void keepsStopLinePlaceAndFillsMissingAtEnd() {
         String answer = String.join("\n",
             "좋은 아침이에요.",
             "<result title=\"오늘\">",
@@ -105,7 +105,7 @@ class BriefingStopLinesTest {
 
     @Test
     @DisplayName("멈춘 일의 값 칸을 지워 그 줄을 두고 앞의 영수증에는 섞지 않는다")
-    void skipsReceiptAndRemovesEmptiedBlock() {
+    void keepsStopLineWithoutValueAndSkipsReceipt() {
         String answer = String.join("\n",
             "이번 달 지출이에요.",
             "<result title=\"지출\" total=\"3,000원\">",
@@ -127,7 +127,7 @@ class BriefingStopLinesTest {
 
     @Test
     @DisplayName("목록이 가득 차면 기존 소식을 모두 두고 바로 뒤 새 목록에 멈춘 일을 넣는다")
-    void capsItems() {
+    void putsStopLinesInNewBlockWhenListIsFull() {
         String items = IntStream.rangeClosed(1, 50).mapToObj(index -> "<item>소식 " + index + "</item>")
             .collect(Collectors.joining("\n"));
         String answer = "<result title=\"소식\">\n" + items + "\n</result>";

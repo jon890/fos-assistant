@@ -69,7 +69,7 @@ class BriefingWebLinesTest {
 
     @Test
     @DisplayName("로그인 안내의 위치와 설명이 남고 이어 하기 번호는 멈춘 일 다음부터다")
-    void loginLineFollowsStopLines() {
+    void loginLineKeepsPlaceAndIsNumberedAfterStops() {
         String answer = """
             좋은 아침이에요.
             <result title="오늘">
@@ -93,7 +93,7 @@ class BriefingWebLinesTest {
 
     @Test
     @DisplayName("web 속성만 달린 로그인 서비스 소식은 읽은 것으로 표시하지 않고 끝에 로그인 안내를 채운다")
-    void loginLineLeadsBlockWithoutStops() {
+    void fillsLoginLineAtEndWhenModelWroteOnlyWebAttribute() {
         String answer = """
             <result title="오늘">
             <item emoji="☀️">맑음</item>
