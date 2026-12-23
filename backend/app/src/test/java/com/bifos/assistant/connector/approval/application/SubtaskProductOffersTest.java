@@ -432,6 +432,32 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("후보와 비교의 선택 칸이 빈 글이면 없는 값으로 받아 카드를 만들고, 필수 칸이 빈 글이면 만들지 않는다")
+    void blankOptionalCandidateFieldsMeanNone() {
+        var caller = withChoice("BUY");
+        for (String required : List.of("title", "store")) {
+            var broken = (ObjectNode)cupListing();
+            ((ObjectNode)broken.path("candidates").get(0)).put(required, "");
+            assertThat(candidates.receive(caller, broken)).contains("형식을 확인");
+        }
+        var listing = (ObjectNode)cupListing();
+        listing.put("budgetKrw", "");
+        var cup = (ObjectNode)listing.path("candidates").get(0);
+        List.of("imageUrl", "compareUrl", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt").forEach(key -> cup.put(key, ""));
+        var row = listing.putArray("comparisons").addObject().put("title", "머그");
+        List.of("store", "configuration", "unitCount", "unitLabel", "expectedTotalKrw", "expectedRewardKrw", "conditionalRewardKrw", "rewardConditions",
+            "excludedReason").forEach(key -> row.put(key, ""));
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        assertThat(onlyCard().lastChoice().comparisons()).singleElement().satisfies(saved -> {
+            assertThat(saved.store()).isNull();
+            assertThat(saved.rewardConditions()).isNull();
+            assertThat(saved.excludedReason()).isNull();
+            assertThat(saved.expectedTotalKrw()).isNull();
+        });
+    }
+
+
+    @Test
     @DisplayName("적립과 기본값의 빈 칸은 없는 것으로 받아 적립과 기본 카드가 남고, 버린 값이 있다고 답하지 않는다")
     void blankRewardAndDefaultFieldsMeanNone() {
         var caller = withChoice("BUY");
