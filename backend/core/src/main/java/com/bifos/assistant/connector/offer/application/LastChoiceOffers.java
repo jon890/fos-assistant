@@ -81,6 +81,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return "할인 전 상품 합계에 배송비를 더하고 할인을 뺀 금액이 실제 주문 합계와 다르다. 주문서를 다시 읽어 네 값을 확인하고 보고한다.";
         } catch (LastChoice.ComparisonMismatch ex) {
             return "comparisons 의 candidateId 와 optionIds 는 같은 보고의 candidates 에 넣은 후보와 그 옵션의 id 여야 한다. 후보에 넣지 않은 상품은 두 칸을 비우고 다시 보고한다.";
+        } catch (LastChoice.CardNameMismatch ex) {
+            return "카드의 issuer 는 숫자와 밑줄이 없는 발급사 이름만, lastFour 는 끝 네 자리 숫자만 받는다. cards, rewards, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
         } catch (IllegalArgumentException | ArithmeticException ex) {
             return "후보나 조회 결과의 형식을 확인해 주세요.";
         }

@@ -247,7 +247,10 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /** 카드 번호를 받지 않는다. 화면에서 읽은 발급사와 끝자리만 그 조회의 임의 번호에 연결한다. */
     public record Card(UUID id, String issuer, String lastFour) {
         public Card {
-            require(id != null && issuer != null && issuer.matches("[\\p{L} .&-]{1,40}") && lastFour != null && lastFour.matches("[0-9]{4}"));
+            require(id != null);
+            if (issuer == null || !issuer.matches("[\\p{L} .&-]{1,40}") || lastFour == null || !lastFour.matches("[0-9]{4}")) {
+                throw new CardNameMismatch();
+            }
         }
 
 
@@ -374,6 +377,10 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 비교가 같은 보고에 없는 후보나 옵션을 가리킨다. */
     public static final class ComparisonMismatch extends IllegalArgumentException {
+    }
+
+    /** 카드 이름에 숫자나 허용하지 않는 기호가 있거나 끝 네 자리가 네 숫자가 아니다. 카드 번호가 이름에 섞여 저장되지 않게 막는다. */
+    public static final class CardNameMismatch extends IllegalArgumentException {
     }
 
 

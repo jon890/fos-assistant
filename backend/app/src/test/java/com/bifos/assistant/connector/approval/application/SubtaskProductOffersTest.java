@@ -397,6 +397,24 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("카드 이름에 숫자가 섞이면 저장하지 않되 카드 이름만 고치라고 알려, 고쳐 보낸 보고의 적립과 기본 카드가 남는다")
+    void namesTheCardFieldToFix() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = preview(id, 1);
+        report.putArray("rewards").addObject().put("pointsKrw", 0).put("expectedRewardKrw", 180);
+        report.putObject("preferred").put("pointsKrw", 0).set("card", familyCard("1234"));
+        var named = report.deepCopy();
+        ((ObjectNode)named.path("cards").get(0)).put("issuer", "가족 36 카드");
+        assertThat(candidates.report(caller, named)).contains("issuer", "빼지 말고");
+        assertThat(onlyCard().lastChoice().conditions()).isNull();
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        assertThat(onlyCard().lastChoice().cardId()).isNotNull();
+        assertThat(onlyCard().lastChoice().conditions().rewards()).hasSize(1);
+    }
+
+
     private static ObjectNode familyCard(String lastFour) {
         return JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", lastFour);
     }
