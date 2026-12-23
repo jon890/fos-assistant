@@ -1,11 +1,15 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState.Provider;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import java.time.Clock;
@@ -37,6 +41,7 @@ public class HandoffLoginDisplays {
     private final TransactionTemplate transactions;
     private final BrowserLogins logins;
     private final Clock clock;
+    private final BrowserLeftTabs tabs;
     private final Map<CardKey, Snapshot> fallback = new ConcurrentHashMap<>();
 
 
@@ -58,11 +63,38 @@ public class HandoffLoginDisplays {
     }
 
 
+    /**
+     * 카드가 있는 자리의 사이트 이름이다. 첫 표시, 카드 호스트, 그 사용자의 저장한 로그인 호스트 순으로 고른다. 트랜잭션 안에서 부르므로 탭 주소는 읽지 않는다.
+     */
+    public String name(ConnectorAction action, String site) {
+        return name(action, site, null);
+    }
+
+
+    /**
+     * {@link #name(ConnectorAction, String)} 와 같다. {@code tabHost} 는 트랜잭션 밖에서 이미 읽은 멈춘 탭의 호스트다. 없으면 전용 탭과 인자만 본다.
+     */
+    public String name(ConnectorAction action, String site, String tabHost) {
+        if (site == null || site.isBlank() || action == null) {
+            return site;
+        }
+        String cardHost = cardHost(action, site, tabHost);
+        String first = firstName(action, site, cardHost);
+        if (first != null) {
+            return first;
+        }
+        if (cardHost != null) {
+            return displays.name(site, cardHost);
+        }
+        return displays.name(action.userId(), site);
+    }
+
+
     private LoginSiteDisplay visible(LoginSiteDisplay stored, String storedHost, DisplayTarget current) {
-        if (stored != null && storedHost != null && storedHost.equals(current.host())) {
+        if (stored != null && (storedHost == null || current.host() == null || storedHost.equals(current.host()))) {
             return stored;
         }
-        return new LoginSiteDisplay(displays.name(current.site()), null);
+        return new LoginSiteDisplay(displays.name(current.site(), current.host()), null);
     }
 
 
@@ -87,15 +119,16 @@ public class HandoffLoginDisplays {
             fallback.remove(key);
             return previous;
         }
+        DisplayTarget resolved = previous == null ? withScreenHost(action, original) : original;
         if (action.handoff().closedAt() != null || action.bodyErasedAt() != null) {
             fallback.remove(key);
-            return current(previous, original, account);
+            return current(previous, resolved, account);
         }
         Snapshot cached = fallback.get(key);
         if (cached == null && (previous == null || account != null)) {
-            logins.awaitSiteDisplay(action.userId(), action.publicId(), account == null ? original.host() : account.host());
+            logins.awaitSiteDisplay(action.userId(), action.publicId(), account == null ? resolved.host() : account.host());
         }
-        Snapshot chosen = current(previous == null ? cached : previous, original, account);
+        Snapshot chosen = current(previous == null ? cached : previous, resolved, account);
         String value = JSON.writeValueAsString(chosen);
         Integer updated;
         try {
@@ -131,6 +164,67 @@ public class HandoffLoginDisplays {
         }
         return new Snapshot(original.site(), previous == null ? displays.forSite(original.site(), original.host()) : previous.display(), providers,
             previous == null ? clock.instant() : previous.selectedAt(), previous == null ? original.host() : previous.host(), providerHosts);
+    }
+
+
+    /** 첫 표시를 고를 때의 호스트다. 전용 탭은 이미 들어 있다. 없으면 인자의 로그인 호스트, 그다음 멈춘 탭 주소다. 멈춘 탭은 이 때 한 번만 읽는다. */
+    private DisplayTarget withScreenHost(ConnectorAction action, DisplayTarget target) {
+        if (target.host() != null) {
+            return target;
+        }
+        String fromArgs = ServiceConnectArgs.loginHostOf(action).filter(host -> sameSite(target.site(), host)).orElse(null);
+        if (fromArgs != null) {
+            return new DisplayTarget(target.site(), fromArgs);
+        }
+        String fromTab = stuckHost(action, target.site());
+        return fromTab == null ? target : new DisplayTarget(target.site(), fromTab);
+    }
+
+
+    private String cardHost(ConnectorAction action, String site, String tabHost) {
+        String dedicated = logins.displayHost(action.userId(), action.publicId(), site, false);
+        if (sameSite(site, dedicated)) {
+            return dedicated;
+        }
+        String fromArgs = ServiceConnectArgs.loginHostOf(action).filter(host -> sameSite(site, host)).orElse(null);
+        if (fromArgs != null) {
+            return fromArgs;
+        }
+        return sameSite(site, tabHost) ? tabHost : null;
+    }
+
+
+    private String stuckHost(ConnectorAction action, String site) {
+        var handoff = action.handoff();
+        if (handoff == null || handoff.tab() == null) {
+            return null;
+        }
+        try {
+            return tabs.url(action.userId(), handoff.tab(), handoff.at()).map(WebHosts::host).filter(host -> sameSite(site, host)).orElse(null);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+
+    private String firstName(ConnectorAction action, String site, String currentHost) {
+        try {
+            Snapshot snapshot = read(action.loginSiteDisplay(), site);
+            if (snapshot == null || snapshot.display() == null || snapshot.display().name() == null) {
+                return null;
+            }
+            if (snapshot.host() != null && currentHost != null && !snapshot.host().equals(currentHost)) {
+                return null;
+            }
+            return snapshot.display().name();
+        } catch (JacksonException unavailable) {
+            return null;
+        }
+    }
+
+
+    private static boolean sameSite(String site, String host) {
+        return LoginSites.site(host).filter(site::equals).isPresent();
     }
 
 

@@ -44,7 +44,7 @@ public class SavedLoginWorkLogs {
     public Long opening(Long userId, Long executionId, String site) {
         WorkLogContext context = contexts.of(userId, executionId);
         return writer.record(new WorkLogEntry(context, WorkLogKind.SECRET, site,
-            displays.name(site) + " 의 저장한 로그인을 꺼냈다", KEY_PREFIX + UUID.randomUUID(), null)).id();
+            displays.name(userId, site) + " 의 저장한 로그인을 꺼냈다", KEY_PREFIX + UUID.randomUUID(), null)).id();
     }
 
 

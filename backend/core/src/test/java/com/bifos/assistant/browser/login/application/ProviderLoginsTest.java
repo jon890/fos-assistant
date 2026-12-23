@@ -43,6 +43,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -205,7 +206,8 @@ class ProviderLoginsTest {
         providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved,
-                new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))), Clock.systemUTC());
+                new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),
+            Clock.systemUTC());
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), Clock.systemUTC());
         when(saved.anyReady(OWNER)).thenReturn(true);
         when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {

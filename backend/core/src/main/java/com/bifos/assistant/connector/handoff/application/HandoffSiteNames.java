@@ -2,8 +2,8 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.HandoffSite;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>어디서 이름을 정할지는 {@link HandoffSite} 가 정한다. 플러그인의 넘기기는 카탈로그의 플러그인 이름이다. Control Plane 이 낸 넘기기(사이트 연결,
  * 에이전트의 브라우저 로그인, 화면 조작)는 플러그인 번호가 모두 같아 사이트를 구분하지 못하므로, 사이트 연결이 적은 사이트를 먼저 쓰고 없으면 남긴 탭의
- * 지금 주소에서 사이트를 읽는다. 둘 다 없으면 플러그인 이름이다. 탭 주소는 CDP 를 부르므로 트랜잭션 밖에서 부른다.
+ * 지금 주소에서 사이트를 읽는다. 둘 다 없으면 플러그인 이름이다. 사이트 이름은 그 카드가 처음 고른 표시, 카드 호스트, 저장한 로그인 호스트 순서로 정한다.
+ * 탭 주소는 CDP 를 부르므로 트랜잭션 밖에서 읽고, 읽은 호스트만 이름 결정에 넘긴다.
  */
 @Component
 @RequiredArgsConstructor
@@ -23,20 +24,27 @@ public class HandoffSiteNames {
 
     private final ConnectorHandoffs handoffs;
     private final BrowserLeftTabs tabs;
-    private final LoginSiteDisplays displays;
+    private final HandoffLoginDisplays displays;
 
 
     public String of(ConnectorAction action) {
         return switch (HandoffSite.of(action)) {
             case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
-            case HandoffSite.Named named -> action.handoff() == null || action.handoff().tab() == null ? displays.name(named.site())
-                : tabs.url(action.userId(), action.handoff().tab(), action.handoff().at()).map(WebHosts::host)
-                    .map(host -> displays.name(named.site(), host)).orElseGet(() -> displays.name(named.site()));
+            case HandoffSite.Named named -> named(action, named.site());
             case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since())
-                .flatMap(url -> LoginSites.urlSite(url).map(site -> displays.name(site, WebHosts.host(url))))
+                .flatMap(url -> LoginSites.urlSite(url).map(site -> displays.name(action, site, WebHosts.host(url))))
                 .orElseGet(() -> handoffs.titleOf(action));
             case HandoffSite.Unknown unknown -> handoffs.titleOf(action);
         };
+    }
+
+
+    private String named(ConnectorAction action, String site) {
+        if (action.handoff() == null || action.handoff().tab() == null) {
+            return displays.name(action, site);
+        }
+        String host = tabs.url(action.userId(), action.handoff().tab(), action.handoff().at()).map(WebHosts::host).orElse(null);
+        return displays.name(action, site, host);
     }
 
 

@@ -297,7 +297,7 @@ class SavedLoginControllerTest {
         signIn(owner);
         MockMvc mvc = mvc(new SavedLogins(
             new SavedLoginProperties(false, false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, loginHold, cookies, browserService, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))));
+            browsers, loginHold, cookies, browserService, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))));
 
         mvc.perform(get("/api/v1/browser/saved-logins"))
             .andExpect(status().isOk())
@@ -573,7 +573,8 @@ class SavedLoginControllerTest {
 
 
     private SavedIdentities identities(SavedLogins service) {
-        return new SavedIdentities(service, cipher, repository, clock, new TransactionTemplate(transactions), workLogs);
+        return new SavedIdentities(service, cipher, repository, clock, new TransactionTemplate(transactions), workLogs,
+            new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
     }
 
 

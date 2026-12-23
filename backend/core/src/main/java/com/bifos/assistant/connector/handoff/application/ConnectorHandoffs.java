@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
@@ -91,7 +91,7 @@ public class ConnectorHandoffs {
     private final PurchasePaymentExecutions payments;
     private final ProactiveCheckGuard checkGuard;
     private final HandoffOpenings openings;
-    private final LoginSiteDisplays displays;
+    private final HandoffLoginDisplays displays;
 
 
     /**
@@ -267,7 +267,7 @@ public class ConnectorHandoffs {
             String connector = ServiceConnectArgs.connectorOf(action);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null,
-                ServiceConnectArgs.loginSiteOf(action).map(displays::name).orElse(null), reason,
+                ServiceConnectArgs.loginSiteOf(action).map(site -> displays.name(action, site)).orElse(null), reason,
                 action.loginReplacementId());
         }).toList();
     }
@@ -302,7 +302,7 @@ public class ConnectorHandoffs {
             rootExecutionId,
             note(action),
             guide(action),
-            site instanceof HandoffSite.Named named ? displays.name(named.site()) : null);
+            site instanceof HandoffSite.Named named ? displays.name(action, named.site()) : null);
     }
 
 

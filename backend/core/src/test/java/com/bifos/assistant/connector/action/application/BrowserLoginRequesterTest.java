@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import org.mockito.InOrder;
@@ -98,7 +99,7 @@ class BrowserLoginRequesterTest {
     /** 따라가기 기록은 실제로 남아야 하므로 진짜 객체를 감싸 부른 것만 본다. */
     private final LoginWaits waits = spy(new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))),
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),
         new HandoffOpenings(actions, notifications, conversations, mock(BrowserHumanHold.class), events), siteChanges);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
@@ -705,6 +706,34 @@ class BrowserLoginRequesterTest {
         verify(relogin, never()).attempt(anyLong(), anyString(), any());
         verify(relogin, never()).attemptAtLoginUrl(anyLong(), anyString(), any());
         verify(pages, never()).screen(anyLong(), anyLong(), any(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("사이트 변경이 켜져 있으면 줄을 적기 전에 같은 등록 도메인의 로그인 화면 호스트를 인자 끝에 넣는다")
+    void writesLoginHostWhenScreenMatchesSite() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(relogin.worthTrying(OWNER.id(), "naver.com")).thenReturn(false);
+        when(pages.read(OWNER.id(), "TAB1")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/nidlogin.login", "nid.naver.com")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).withLoginHost("nid.naver.com").json());
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면의 등록 도메인이 카드 사이트와 다르면 인자 끝에 호스트를 넣지 않는다")
+    void omitsLoginHostWhenScreenSiteDiffers() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(relogin.worthTrying(OWNER.id(), "naver.com")).thenReturn(false);
+        when(pages.read(OWNER.id(), "TAB1")).thenReturn(Optional.of(new LoginPage("https://accounts.google.com/", "accounts.google.com")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+
+        requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).json());
     }
 
 

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
@@ -35,7 +36,7 @@ class AnswerSiteNoticesTest {
     private final TaskKnowledgeTrail visits = mock(TaskKnowledgeTrail.class);
     private final ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
     private final PurchaseRequests purchases = mock(PurchaseRequests.class);
-    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)), purchases);
+    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), purchases);
 
 
     @Test
@@ -60,7 +61,7 @@ class AnswerSiteNoticesTest {
         var withExternalName = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, displays, purchases);
         when(keptRecords.keptSites(anyCollection())).thenReturn(List.of("example.com"));
         when(notices.addKeep(USER, List.of("example.com"))).thenReturn(List.of("example.com"));
-        when(displays.name("example.com")).thenReturn("[계정 확인](https://example.org)");
+        when(displays.name(USER, "example.com")).thenReturn("[계정 확인](https://example.org)");
 
         String answer = withExternalName.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, "확인했어요");
 

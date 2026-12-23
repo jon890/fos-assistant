@@ -5,8 +5,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
@@ -15,6 +18,8 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState.Provider
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import java.time.Clock;
@@ -37,11 +42,14 @@ class HandoffLoginDisplaysTest {
     private static final String PROVIDER = "example.org";
     private static final String HOST = "id.example.com";
     private static final String PROVIDER_HOST = "id.example.org";
+    private static final String ICON = "data:image/png;base64,AA==";
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final ConnectorActionRepository rows = mock(ConnectorActionRepository.class);
     private final LoginSiteDisplays current = mock(LoginSiteDisplays.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
+    private final BrowserLeftTabs tabs = mock(BrowserLeftTabs.class);
     private final AtomicReference<String> stored = new AtomicReference<>();
+    private ConnectorAction action;
 
 
     @Test
@@ -84,8 +92,8 @@ class HandoffLoginDisplaysTest {
     @DisplayName("등록 도메인이 같아도 확인한 로그인 호스트를 벗어나면 저장된 이름과 그림을 보이지 않는다")
     void hidesSnapshotOnAnotherHost() {
         open();
-        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("확인한 이름", "data:image/png;base64,AA=="));
-        when(current.name(SITE)).thenReturn(SITE);
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("확인한 이름", ICON));
+        when(current.name(SITE, "other.example.com")).thenReturn(SITE);
         HandoffLoginDisplays service = service();
         assertThat(service.decorate(OWNER, CARD, card(null)).siteName()).isEqualTo("확인한 이름");
 
@@ -96,10 +104,77 @@ class HandoffLoginDisplaysTest {
     }
 
 
+    @Test
+    @DisplayName("전용 탭이 없는 첫 카드는 인자의 로그인 호스트로 공개 이름과 그림을 보이고, 같은 호스트로 제출한 뒤와 재시작 뒤에도 그 표시를 유지한다")
+    void firstCardWithoutDedicatedTabKeepsArgHostDisplay() {
+        open();
+        when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(null);
+        when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
+        when(action.toolName()).thenReturn(ControlPlaneActions.BROWSER_LOGIN);
+        when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN));
+        when(action.argsJson()).thenReturn(new ServiceConnectArgs(SITE, true).withLoginHost(HOST).json());
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("공개 이름", ICON));
+
+        HandoffLoginDisplays first = service();
+        LoginCardState opened = first.decorate(OWNER, CARD, card(null));
+        assertThat(opened.siteName()).isEqualTo("공개 이름");
+        assertThat(opened.faviconDataUri()).isEqualTo(ICON);
+        verify(tabs, never()).url(any(), any(), any());
+
+        when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(HOST);
+        LoginCardState submitted = first.decorate(OWNER, CARD, card(null));
+        assertThat(submitted.siteName()).isEqualTo("공개 이름");
+        assertThat(submitted.faviconDataUri()).isEqualTo(ICON);
+
+        when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(null);
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("늦은 이름", "data:image/png;base64,BB=="));
+        LoginCardState restarted = service().decorate(OWNER, CARD, card(null));
+        assertThat(restarted.siteName()).isEqualTo("공개 이름");
+        assertThat(restarted.faviconDataUri()).isEqualTo(ICON);
+    }
+
+
+    @Test
+    @DisplayName("전용 탭과 인자 호스트가 없으면 첫 표시는 멈춘 탭 주소에서 고른 공개 이름과 그림을 쓴다")
+    void firstCardUsesStuckTabWhenScreenHostMissing() {
+        open();
+        when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(null);
+        when(tabs.url(OWNER, "tab", OPENED)).thenReturn(Optional.of("https://id.example.com/login"));
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("탭 이름", ICON));
+
+        LoginCardState shown = service().decorate(OWNER, CARD, card(null));
+
+        assertThat(shown.siteName()).isEqualTo("탭 이름");
+        assertThat(shown.faviconDataUri()).isEqualTo(ICON);
+    }
+
+
+    @Test
+    @DisplayName("카드가 있는 자리의 이름은 첫 표시, 카드 호스트, 저장한 로그인 호스트 순으로 고른다")
+    void namePrefersFirstDisplayThenCardHostThenSavedHost() {
+        open();
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("첫 이름", ICON));
+        when(current.name(SITE, HOST)).thenReturn("호스트 이름");
+        when(current.name(OWNER, SITE)).thenReturn("저장 이름");
+        service().decorate(OWNER, CARD, card(null));
+
+        assertThat(service().name(action, SITE)).isEqualTo("첫 이름");
+
+        when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn("shop.example.com");
+        when(current.name(SITE, "shop.example.com")).thenReturn("다른 호스트");
+        assertThat(service().name(action, SITE)).isEqualTo("다른 호스트");
+
+        when(action.loginSiteDisplay()).thenReturn(null);
+        when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(null);
+        assertThat(service().name(action, SITE)).isEqualTo("저장 이름");
+        assertThat(service().name(action, SITE, HOST)).isEqualTo("호스트 이름");
+    }
+
+
     private void open() {
         when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(HOST);
         when(logins.displayHost(OWNER, CARD, PROVIDER, true)).thenReturn(PROVIDER_HOST);
-        ConnectorAction action = mock(ConnectorAction.class);
+        action = mock(ConnectorAction.class);
         when(action.id()).thenReturn(ROW);
         when(action.userId()).thenReturn(OWNER);
         when(action.publicId()).thenReturn(CARD);
@@ -116,7 +191,7 @@ class HandoffLoginDisplaysTest {
 
 
     private HandoffLoginDisplays service() {
-        return new HandoffLoginDisplays(rows, current, transactions, logins, Clock.systemUTC());
+        return new HandoffLoginDisplays(rows, current, transactions, logins, Clock.systemUTC(), tabs);
     }
 
 

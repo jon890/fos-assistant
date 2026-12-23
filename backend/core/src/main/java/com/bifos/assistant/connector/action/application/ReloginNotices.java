@@ -23,18 +23,18 @@ public class ReloginNotices {
      * 시도 차례대로 남길 알림 줄이다. 다음 방식으로 넘어간 시도마다 한 줄, 끝났으면 끝 한 줄이다. 끝나지 않고 카드로 간 결과도 넘어간 시도의 줄은 남긴다.
      * 사이트 자체 아이디로 끝났으면 지금 글("저장한 로그인으로 ○○에 다시 로그인했어요.")이고, 제공자로 끝났으면 "○○ 계정으로 △△에 로그인했어요." 다.
      */
-    public List<String> lines(Relogin result) {
-        return lines(result, false);
+    public List<String> lines(Long userId, Relogin result) {
+        return lines(userId, result, false);
     }
 
 
     /**
-     * {@link #lines(Relogin)} 와 같고, {@code first} 면 사이트 자체 아이디로 끝난 줄을 "저장한 로그인으로 ○○에 로그인했어요." 로 쓴다. 비서가 로그인 주소로
-     * 알려 끊기기 전에 로그인한 때다(in-chat-login 설계 「PR10 저장한 로그인 먼저」).
+     * {@link #lines(Long, Relogin)} 와 같고, {@code first} 면 사이트 자체 아이디로 끝난 줄을 "저장한 로그인으로 ○○에 로그인했어요." 로 쓴다. 비서가 로그인
+     * 주소로 알려 끊기기 전에 로그인한 때다(in-chat-login 설계 「PR10 저장한 로그인 먼저」).
      */
-    public List<String> lines(Relogin result, boolean first) {
+    public List<String> lines(Long userId, Relogin result, boolean first) {
         String host = result.tab() != null ? result.tab().loginHost() : result.progress() != null ? result.progress().loginHost() : null;
-        String siteName = displays.name(result.site(), host);
+        String siteName = host == null ? displays.name(userId, result.site()) : displays.name(result.site(), host);
         List<ReloginTry> tries = result.tries();
         List<String> lines = new ArrayList<>();
         for (int i = 0; i + 1 < tries.size(); i++) {
@@ -52,9 +52,9 @@ public class ReloginNotices {
     }
 
 
-    /** 대화에 남기는 로그인 알림의 공용 사이트 이름이다. */
-    public String siteName(String site) {
-        return displays.name(site);
+    /** 대화에 남기는 로그인 알림의 공용 사이트 이름이다. 그 사용자의 저장한 로그인 호스트로 고른다. */
+    public String siteName(Long userId, String site) {
+        return displays.name(userId, site);
     }
 
 

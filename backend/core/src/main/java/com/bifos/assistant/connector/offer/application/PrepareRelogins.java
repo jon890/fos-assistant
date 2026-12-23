@@ -47,7 +47,7 @@ class PrepareRelogins {
             return Relogin.skipped("");
         }
         Relogin tried = relogin.attempt(user.id(), tab, caller.id());
-        notices.lines(tried).forEach(line -> post(caller, line));
+        notices.lines(user.id(), tried).forEach(line -> post(caller, line));
         return tried;
     }
 

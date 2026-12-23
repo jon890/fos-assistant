@@ -2,7 +2,9 @@ package com.bifos.assistant.connector.handoff.presentation;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.ArgumentMatchers.any;
@@ -130,7 +132,9 @@ class WorkResponseContractTest {
         when(conversation.id()).thenReturn(10L);
         when(access.requireOwn(any(CurrentUser.class), any(UUID.class))).thenReturn(conversation);
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class), new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
+            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class),
+                new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
+                mock(ConnectorActionRepository.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
                 currentUser, Clock.systemUTC(), loginDisplays()),
             new WorkSubtaskController(reads, access, currentUser),
             new DelegatedAskController(answers, access, currentUser),

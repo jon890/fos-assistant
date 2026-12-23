@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("바로 로그인의 알림 줄")
 class ReloginNoticesTest {
 
-    private final ReloginNotices notices = new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
+    private final ReloginNotices notices = new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
 
 
     private static Relogin result(boolean done, ReloginTry... tries) {
@@ -34,11 +35,11 @@ class ReloginNoticesTest {
     @Test
     @DisplayName("사이트 자체 아이디로 끝나면 지금 글 그대로이고, 제공자로 끝나면 그 제공자 계정으로 로그인했다는 줄이다")
     void doneLines() {
-        assertThat(notices.lines(result(true, ReloginTry.siteValues(ReloginTry.Result.DONE))))
+        assertThat(notices.lines(7L, result(true, ReloginTry.siteValues(ReloginTry.Result.DONE))))
             .containsExactly("저장한 로그인으로 LinkedIn에 다시 로그인했어요.");
-        assertThat(notices.lines(result(true, new ReloginTry("google.com", "Google", ReloginTry.Result.DONE))))
+        assertThat(notices.lines(7L, result(true, new ReloginTry("google.com", "Google", ReloginTry.Result.DONE))))
             .containsExactly("Google 계정으로 LinkedIn에 로그인했어요.");
-        assertThat(notices.lines(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null)))
+        assertThat(notices.lines(7L, new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null)))
             .containsExactly("저장한 로그인으로 네이버에 다시 로그인했어요.");
     }
 
@@ -49,7 +50,7 @@ class ReloginNoticesTest {
         Relogin done = result(true, new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT),
             new ReloginTry("kakao.com", "카카오", ReloginTry.Result.NEXT), ReloginTry.siteValues(ReloginTry.Result.DONE));
 
-        assertThat(notices.lines(done)).containsExactly(
+        assertThat(notices.lines(7L, done)).containsExactly(
             "Google로 로그인하지 못해 카카오로 다시 해 볼게요.",
             "카카오로 로그인하지 못해 LinkedIn 아이디로 다시 해 볼게요.",
             "저장한 로그인으로 LinkedIn에 다시 로그인했어요.");
@@ -62,8 +63,8 @@ class ReloginNoticesTest {
         Relogin stopped = result(false, new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT),
             new ReloginTry("kakao.com", "카카오", ReloginTry.Result.STOP));
 
-        assertThat(notices.lines(stopped)).containsExactly("Google로 로그인하지 못해 카카오로 다시 해 볼게요.");
-        assertThat(notices.lines(result(false, new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT)))).isEmpty();
+        assertThat(notices.lines(7L, stopped)).containsExactly("Google로 로그인하지 못해 카카오로 다시 해 볼게요.");
+        assertThat(notices.lines(7L, result(false, new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT)))).isEmpty();
     }
 
 

@@ -87,7 +87,7 @@ public class AnswerSiteNotices {
         }
         List<String> lines = new ArrayList<>();
         for (String site : notices.addKeep(userId, sites)) {
-            lines.add(PlainMarkdown.escape(displays.name(site)) + KEEP_LINE);
+            lines.add(PlainMarkdown.escape(displays.name(userId, site)) + KEEP_LINE);
         }
         return lines;
     }

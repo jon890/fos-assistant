@@ -123,7 +123,7 @@ public class CheckoutRelogins {
             }
             if (result.done()) {
                 handed = true;
-                reloginNotices.lines(result).forEach(line -> post(action, line));
+                reloginNotices.lines(action.userId(), result).forEach(line -> post(action, line));
                 // 이어 가기는 브라우저 차례를 쥐고 한다. 승인 실행의 차례 안(넘겨받은 일)이면 그대로 이어 가고, 아니면 줄에 서서 차례가 올 때 이어 가며 카드는 다시
                 // 로그인 안내를 그대로 보인다. 사람이 가져갔으면 이어 가기가 KEPT 로 답한다(docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
                 Long owner = action.userId();
@@ -142,7 +142,7 @@ public class CheckoutRelogins {
                 return;
             }
             handed = true;
-            reloginNotices.lines(result).forEach(line -> post(action, line));
+            reloginNotices.lines(action.userId(), result).forEach(line -> post(action, line));
             logins.adopt(key, action.userId(), result);
             alerts.blocked(action.userId(), result);
             announce(tracked, current.get(), redeliver);

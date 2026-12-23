@@ -5,7 +5,10 @@ import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +21,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>채울 넘기기는 {@code HandoffSite.Tab} 인 것, 곧 Control Plane 이 낸 넘기기 가운데 사이트 연결 인자의 사이트가 없고 남긴 탭이 있는 것이다. 응답에서는
  * 플러그인 번호가 Control Plane 의 것이고 이름이 비었고 탭이 있는 것으로 알아본다. 플러그인 대상 연결은 {@code connectorId} 가 그 플러그인이라 빠진다. 한
- * 응답에 탭 목록은 한 번만 읽는다. 브라우저가 꺼졌거나 읽지 못하면 이름은 null 그대로이고 응답을 막지 않는다. {@link ConnectorHandoffs} 를 모른다.
+ * 응답에 탭 목록은 한 번만 읽는다. 판정 줄이 있으면 그 카드의 이름 순서로 채우고, 없으면 탭 호스트의 공개 이름을 쓴다. 브라우저가 꺼졌거나 읽지 못하면
+ * 이름은 null 그대로이고 응답을 막지 않는다. {@link ConnectorHandoffs} 를 모른다.
  *
  * <p>이름을 채운 뒤 Control Plane 이 낸 넘기기의 {@code tab} 을 비운다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/
  * design.md 의 「원격 화면」 의 넘기기의 탭 칸). 플러그인이 남긴 넘기기의 탭 번호는 그 플러그인을 옮기는 PR 이 없앤다.
@@ -29,6 +33,8 @@ public class HandoffViewSites {
 
     private final BrowserLeftTabs tabs;
     private final LoginSiteDisplays displays;
+    private final HandoffLoginDisplays loginDisplays;
+    private final ConnectorActionRepository actions;
 
 
     public List<HandoffView> fill(Long userId, List<HandoffView> views) {
@@ -46,8 +52,18 @@ public class HandoffViewSites {
         }
         return views.stream().map(view -> needsTab(view)
             ? view.withSiteName(urls.get().url(view.tab(), view.createdAt())
-                .flatMap(url -> LoginSites.urlSite(url).map(site -> displays.name(site, WebHosts.host(url)))).orElse(null))
+                .flatMap(url -> LoginSites.urlSite(url).map(site -> shownName(view, site, WebHosts.host(url)))).orElse(null))
             : view).toList();
+    }
+
+
+    /** 판정 줄이 있으면 카드 이름 순서다. 없거나 읽지 못하면 탭 호스트의 공개 이름이다. */
+    private String shownName(HandoffView view, String site, String host) {
+        Optional<ConnectorAction> row = actions.findByPublicId(view.handoffId());
+        if (row == null || row.isEmpty()) {
+            return displays.name(site, host);
+        }
+        return loginDisplays.name(row.get(), site, host);
     }
 
 

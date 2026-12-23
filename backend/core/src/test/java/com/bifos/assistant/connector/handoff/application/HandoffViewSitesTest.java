@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.handoff.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -10,7 +11,11 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -30,7 +35,10 @@ class HandoffViewSitesTest {
 
     private static final Instant AT = Instant.parse("2026-12-10T01:00:00Z");
     private final BrowserLeftTabs tabs = mock(BrowserLeftTabs.class);
-    private final HandoffViewSites sites = new HandoffViewSites(tabs, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
+    private final LoginSiteDisplays displays = new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class));
+    private final HandoffLoginDisplays loginDisplays = mock(HandoffLoginDisplays.class);
+    private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
+    private final HandoffViewSites sites = new HandoffViewSites(tabs, displays, loginDisplays, actions);
 
 
     private static HandoffView view(String connectorId, String tab, Instant at, String siteName) {
@@ -93,6 +101,21 @@ class HandoffViewSitesTest {
         sites.fill(7L, List.of(view("naver-shopping", "T1", AT, null), view(ControlPlaneActions.CONNECTOR_ID, null, AT, null)));
 
         verify(tabs, never()).urls(anyLong());
+    }
+
+
+    @Test
+    @DisplayName("탭으로 사이트를 정해야 하는 넘기기에 판정 줄이 있으면 그 카드의 이름 순서로 고르고 탭 호스트의 공개 이름은 쓰지 않는다")
+    void usesCardNameWhenActionExists() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction action = mock(ConnectorAction.class);
+        when(actions.findByPublicId(id)).thenReturn(Optional.of(action));
+        when(loginDisplays.name(action, "naver.com", "nid.naver.com")).thenReturn("네이버");
+        when(tabs.urls(7L)).thenReturn(Optional.of(new LeftTabUrls(AT.minusSeconds(60), Map.of("T1", "https://nid.naver.com/login"))));
+        HandoffView named = new HandoffView(id, ControlPlaneActions.CONNECTOR_ID, "제목", HandoffNeed.LOGIN, "T1", AT, null, null, 3L, null, null, null);
+
+        assertThat(sites.fill(7L, List.of(named))).extracting(HandoffView::siteName).containsExactly("네이버");
+        verify(loginDisplays).name(eq(action), eq("naver.com"), eq("nid.naver.com"));
     }
 
 

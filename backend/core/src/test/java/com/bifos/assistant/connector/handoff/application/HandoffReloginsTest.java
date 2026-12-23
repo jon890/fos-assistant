@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import java.util.List;
 import org.mockito.InOrder;
@@ -77,7 +78,7 @@ class HandoffReloginsTest {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
-    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))), continuation, users,
+    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))), continuation, users,
         subtaskExecutions, tasks, Clock.systemUTC());
     private ConnectorAction action;
 

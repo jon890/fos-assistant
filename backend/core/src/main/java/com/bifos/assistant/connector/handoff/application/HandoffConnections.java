@@ -107,7 +107,7 @@ public class HandoffConnections {
         }
         // 사용자가 누른 단추라 실행 밖이다. 판단 실행은 그 카드를 낸 실행의 자식으로 세지 않는다
         Relogin result = relogin.attempt(user.id(), login.tab(), action.originExecutionId(), false);
-        reloginNotices.lines(result).forEach(line -> post(action, line));
+        reloginNotices.lines(user.id(), result).forEach(line -> post(action, line));
         if (result.done()) {
             try {
                 return register(user, connectorId);

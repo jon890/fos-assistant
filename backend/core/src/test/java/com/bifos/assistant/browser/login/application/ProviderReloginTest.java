@@ -29,6 +29,7 @@ import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +56,7 @@ class ProviderReloginTest {
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final SavedLogins saved = mock(SavedLogins.class);
     private final ProviderRelogin relogin = new ProviderRelogin(driver, steps, logins, fill, saved,
-        new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
+        new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
     private final AtomicInteger started = new AtomicInteger();
     private final LoginTab loginTab = new LoginTab("LOGIN", "www.linkedin.com", () -> {
     });
