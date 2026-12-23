@@ -23,15 +23,15 @@ class ProviderCheckTest(unittest.TestCase):
         self.home = pathlib.Path(directory.name)
         self.watcher = self.check.Watcher(self.home)
         self.reads = []
-        self.states = [True]
+        self.states = ["a"]
         self.gateway = True
         for name, value in {"SETTLE_SECONDS": 0.001, "STABLE_SECONDS": 0.004, "_is_gateway": lambda: self.gateway,
-                            "_registered": self.registered}.items():
+                            "_registration": self.registration}.items():
             patch = mock.patch.object(self.check, name, value)
             patch.start()
             self.addCleanup(patch.stop)
 
-    def registered(self, home, provider, rescan=False):
+    def registration(self, home, provider, rescan=False):
         self.assertEqual((home, provider), (self.home, PROVIDER))
         self.reads.append(rescan)
         return self.states.pop(0) if len(self.states) > 1 else self.states[0]
@@ -56,19 +56,36 @@ class ProviderCheckTest(unittest.TestCase):
 
     def test_momentary_gap_is_not_lost(self):
         """다른 스레드가 읽는 도중이라 잠깐 빈 등록은 잃은 것으로 답하지 않는다"""
-        self.states = [False, True]
+        self.states = [None, "a"]
         self.ask()
         self.watcher.poll()
         self.assertIs(self.answer()["registered"], True)
 
     def test_registration_lost_after_a_change_is_reported(self):
         """갓 바꾼 플러그인이 등록됐다가 곧 지워지면 잃었다고 답한다"""
-        self.states = [True, True, False, False]
+        self.states = ["a", "a", None, None]
         with mock.patch.object(self.check, "STABLE_SECONDS", 5):
             self.ask(changed=True)
             self.watcher.poll()
         self.assertIs(self.answer()["registered"], False)
         self.assertEqual(self.reads, [True, False, False, False])
+
+    def test_registration_replaced_while_watching_starts_over(self):
+        """보는 동안 등록이 지워졌다 다시 생기거나 새 등록으로 바뀌면, 앞서 본 시간을 버리고 처음부터 다시 본다"""
+        for change in (["b"], [None, "b"]):
+            with self.subTest(change=change):
+                clock = [0.0]
+                self.reads, self.states = [], ["a", "a", *change, "b"]
+                self.watcher.seen = None
+                with mock.patch.object(self.check, "STABLE_SECONDS", 3), \
+                        mock.patch.object(self.check, "time", mock.Mock(monotonic=lambda: clock[0])), \
+                        mock.patch.object(self.watcher.stopped, "wait",
+                                          lambda seconds: clock.__setitem__(0, clock[0] + 1)):
+                    self.ask(changed=True)
+                    self.watcher.poll()
+                self.assertIs(self.answer()["registered"], True)
+                # 처음 등록을 본 뒤 3초가 아니라, 마지막으로 바뀐 때부터 3초를 더 본다.
+                self.assertEqual(clock[0], 1 + len(change) + 3)
 
     def test_same_request_is_answered_once(self):
         """남아 있는 요청 파일에 되풀이해 답하지 않고, 새 번호의 요청에는 다시 답한다"""
@@ -101,7 +118,7 @@ class ProviderCheckTest(unittest.TestCase):
             (self.home / self.check.REQUEST_FILE).unlink()
             return True
 
-        with mock.patch.object(self.check, "_registered", give_up):
+        with mock.patch.object(self.check, "_registration", give_up):
             self.watcher.poll()
         self.assertIsNone(self.answer()["registered"])
 

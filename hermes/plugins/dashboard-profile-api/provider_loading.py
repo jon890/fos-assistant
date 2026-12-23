@@ -19,7 +19,7 @@ import shutil
 import tempfile
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from .common import _atomic_private_write, _failure_kind, logger
@@ -30,13 +30,15 @@ REQUEST_FILE = ".fos-provider-check.request.json"
 ANSWER_FILE = ".fos-provider-check.answer.json"
 # 받았다는 표시를 기다리는 시간과, 받은 뒤 판정을 기다리는 시간이다.
 ACCEPT_SECONDS = 2.5
-ANSWER_SECONDS = 6.0
+ANSWER_SECONDS = 10.0
 POLL_SECONDS = 0.1
 # 갓 바꿨는데 답이 없으면 이만큼 쉬고 다시 묻는다. gateway 가 뜨는 중이면 fos-ctx 가 아직 듣지 않는다.
 ASK_AGAIN_SECONDS = 1.0
 # 다시 읽히기를 되풀이하는 상한이다. 시간이 지나면 새로 바꾸지 않는다.
 TOTAL_SECONDS = 60.0
 MAX_RELOADS = 30
+# 갓 바꾼 뒤 등록된 것을 봐도 이 간격으로 다시 본다. 컴퓨터가 바쁘면 먼저 시작한 조회가 몇 초 뒤에야 빈 결과를 반영해 등록을 지운다.
+RECHECK_SECONDS = (5.0, 10.0, 20.0)
 # 동시에 확인하는 profile 수다. 나머지는 차례를 기다린다.
 MAX_RUNNING = 4
 
@@ -126,6 +128,7 @@ class Check:
     reload: object
     failed: bool = False
     again: bool = False
+    wake: asyncio.Event = field(default_factory=asyncio.Event)
     task: Optional[asyncio.Task] = None
 
 
@@ -145,25 +148,48 @@ def start(profile: str, home: pathlib.Path, provider: str, changed: bool, reload
     if found is not None and found.status == CHECKING and not found.task.done():
         if changed:
             found.again, found.reload, found.failed = True, reload, False
+            found.wake.set()
         return not failed
     check = _CHECKS[key] = Check(CHECKING, changed, reload, failed=failed)
     check.task = asyncio.get_running_loop().create_task(_run(check, profile, home, provider))
     return not failed
 
 
-async def _run(check: Check, profile: str, home: pathlib.Path, provider: str) -> None:
+async def _confirm(check: Check, home: pathlib.Path, provider: str):
+    """등록을 확인하고, 갓 바꿨으면 간격을 두고 다시 봐 그사이 잃은 등록도 고친다. (등록 여부, 다시 읽힌 횟수)를 답한다.
+
+    기다리는 동안에는 다른 profile 이 확인하게 차례를 내준다. 겹친 저장이 무언가를 바꾸면 바로 끝낸다.
+    """
     async with _RUNNING:
-        while True:
-            # 차례를 기다리는 동안이나 앞 회차가 도는 동안 겹친 저장이 바꾼 것을 이번 회차가 확인한다.
-            check.changed, check.again = check.changed or check.again, False
-            try:
-                state, reloads = await ensure(home, provider, check.changed, check.reload)
-            except Exception as error:
-                logger.error("dashboard-profile-api: provider 등록을 확인하지 못했다: profile=%s %s",
-                             profile, _failure_kind(error))
-                state, reloads = False, 0
-            if not check.again:
-                break
+        # 차례를 기다리는 동안이나 앞 회차가 도는 동안 겹친 저장이 바꾼 것을 이번 회차가 확인한다.
+        check.changed, check.again = check.changed or check.again, False
+        check.wake.clear()
+        state, reloads = await ensure(home, provider, check.changed, check.reload)
+    waits = list(RECHECK_SECONDS) if state and (check.changed or reloads) else []
+    while waits and state is not False:
+        try:
+            await asyncio.wait_for(check.wake.wait(), waits.pop(0))
+            break
+        except asyncio.TimeoutError:
+            pass
+        async with _RUNNING:
+            state, more = await ensure(home, provider, False, check.reload)
+        reloads += more
+        if more and reloads < MAX_RELOADS:
+            waits = list(RECHECK_SECONDS)
+    return state, reloads
+
+
+async def _run(check: Check, profile: str, home: pathlib.Path, provider: str) -> None:
+    while True:
+        try:
+            state, reloads = await _confirm(check, home, provider)
+        except Exception as error:
+            logger.error("dashboard-profile-api: provider 등록을 확인하지 못했다: profile=%s %s",
+                         profile, _failure_kind(error))
+            state, reloads = False, 0
+        if not check.again:
+            break
     check.failed = state is False
     check.status = {True: REGISTERED, None: UNKNOWN, False: FAILED}[state]
     level = logging.ERROR if check.failed else logging.WARNING if reloads else logging.INFO

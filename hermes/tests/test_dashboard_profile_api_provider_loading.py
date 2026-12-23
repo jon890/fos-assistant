@@ -20,7 +20,8 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         self.loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
         self.home = self.root / "owner"
         self.pid = 1234
-        self.patch(_gateway_pid=lambda: self.pid, ACCEPT_SECONDS=0.3, ANSWER_SECONDS=0.6, POLL_SECONDS=0.005)
+        self.patch(_gateway_pid=lambda: self.pid, ACCEPT_SECONDS=0.3, ANSWER_SECONDS=0.6, POLL_SECONDS=0.005,
+                   RECHECK_SECONDS=())
 
     def patch(self, **values):
         for name, value in values.items():
@@ -209,6 +210,49 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
             self.assertEqual([call for call in called if call[0] == "alice"], [("alice", True)])
 
         self.background(scenario)
+
+    def confirm(self, states, waits, changed=True, during=None):
+        """갓 바꾼 profile 의 확인을 끝까지 돌린다. (상태, 물은 횟수, 다시 읽힌 횟수)를 준다."""
+        states, asked, reloads = list(states), [], []
+
+        def registered(home, provider, changed):
+            asked.append(changed)
+            return states.pop(0) if len(states) > 1 else states[0]
+
+        async def reload():
+            reloads.append(1)
+            return True
+
+        async def main():
+            self.loading.start("alice", self.home, PROVIDER, changed, reload)
+            if during:
+                await during(reload)
+            return await self.finish()
+
+        self.patch(registered=registered, RECHECK_SECONDS=waits, _CHECKS={},
+                   _RUNNING=asyncio.Semaphore(self.loading.MAX_RUNNING))
+        return asyncio.run(main()), asked, len(reloads)
+
+    def test_registration_lost_after_the_first_answer_is_recovered(self):
+        """등록된 것을 본 뒤 늦게 끝난 조회가 등록을 지워도, 간격을 두고 다시 봐 되살린 뒤에 등록됨으로 적는다"""
+        self.assertEqual(self.confirm([True, False, True], (0.01, 0.01)),
+                         ("REGISTERED", [True, False, True, False, False], 1))
+
+    def test_unchanged_registration_is_not_watched(self):
+        """바뀐 것이 없고 등록돼 있으면 한 번만 묻는다"""
+        self.assertEqual(self.confirm([True], (0.01, 0.01), changed=False), ("REGISTERED", [False], 0))
+
+    def test_save_while_watching_starts_over(self):
+        """다시 볼 때를 기다리는 동안 저장이 겹치면 기다리지 않고 처음부터 확인한다"""
+        async def save(reload):
+            await asyncio.sleep(0.1)
+            self.assertEqual(self.loading._CHECKS["alice", PROVIDER].status, "CHECKING")
+            self.patch(RECHECK_SECONDS=())
+            self.loading.start("alice", self.home, PROVIDER, True, reload)
+
+        started = time.monotonic()
+        self.assertEqual(self.confirm([True], (30,), during=save), ("REGISTERED", [True, True], 0))
+        self.assertLess(time.monotonic() - started, 5)
 
     def test_failure_is_told_until_it_recovers(self):
         """실패로 끝난 뒤의 맞추기에는 거짓으로 답하며 다시 확인하고, 되살아나거나 토큰이 바뀌면 참으로 답한다"""

@@ -303,7 +303,8 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
                 await check.task
             return response
 
-        for target, name, value in ((module, "_put_and_check", finished), (loading, "_CHECKS", {})):
+        for target, name, value in ((module, "_put_and_check", finished), (loading, "_CHECKS", {}),
+                                    (loading, "RECHECK_SECONDS", ())):
             patch = mock.patch.object(target, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -409,7 +410,8 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
 
         self.put()
         with mock.patch.object(loading, "registered", lambda *args: states.pop(0)), \
-                mock.patch.object(loading, "_CHECKS", {}), mock.patch.object(os, "replace", slow_replace):
+                mock.patch.object(loading, "_CHECKS", {}), mock.patch.object(loading, "RECHECK_SECONDS", ()), \
+                mock.patch.object(os, "replace", slow_replace):
             asyncio.run(scenario())
         self.assertFalse(self.plugin_dir().exists())
         self.assertNotIn(TOKEN, self.env())

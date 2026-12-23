@@ -42,16 +42,16 @@ def _is_gateway() -> bool:
     return get_running_pid(Path(get_default_hermes_root()) / "gateway.pid", cleanup_stale=False) == os.getpid()
 
 
-def _registered(home: Path, provider: str, rescan: bool = False) -> bool:
-    """그 profile 의 플러그인 폴더에서 온 등록이 지금 있는가다. `rescan` 이면 Hermes 의 재검사 주기를 기다리지 않고 폴더를 다시 읽힌다."""
+def _registration(home: Path, provider: str, rescan: bool = False):
+    """그 profile 의 플러그인 폴더에서 온 등록이다. 없으면 None 이고, 다시 등록되면 다른 객체다. `rescan` 이면 Hermes 의 재검사 주기를 기다리지 않고 폴더를 다시 읽힌다."""
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-    from providers import provider_source, refresh_bound_home
+    from providers import get_provider_profile, provider_source, refresh_bound_home
 
     token = set_hermes_home_override(str(home))
     try:
         if rescan:
             refresh_bound_home()
-        return provider_source(provider) == "user"
+        return get_provider_profile(provider) if provider_source(provider) == "user" else None
     finally:
         reset_hermes_home_override(token)
 
@@ -104,15 +104,19 @@ class Watcher:
                 logger.warning("fos-ctx: provider 등록 확인에 답하지 못했다: %s", type(error).__name__)
 
     def _settled(self, provider: str, changed: bool) -> bool:
+        """등록이 자리를 잡았는가다. 보는 동안 등록이 바뀌었으면 앞서 본 것을 버리고 처음부터 다시 본다."""
+        found = _registration(self.home, provider, rescan=changed)
         stable_at = time.monotonic() + (STABLE_SECONDS if changed else 0.0)
-        registered = _registered(self.home, provider, rescan=changed)
-        while not registered or time.monotonic() < stable_at:
-            if self.stopped.wait(SETTLE_SECONDS):
+        while found is None or time.monotonic() < stable_at:
+            # 대시보드가 기다리기를 그만뒀으면 답할 곳이 없다.
+            if self.stopped.wait(SETTLE_SECONDS) or not os.path.exists(self.path):
                 break
-            before, registered = registered, _registered(self.home, provider)
-            if not before and not registered:
+            before, found = found, _registration(self.home, provider)
+            if before is None and found is None:
                 return False
-        return registered
+            if changed and found is not before:
+                stable_at = time.monotonic() + STABLE_SECONDS
+        return found is not None
 
     def poll(self) -> None:
         """새 요청이 있고 이 프로세스가 gateway 면 답한다."""

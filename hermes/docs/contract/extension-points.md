@@ -120,6 +120,7 @@ v0.23.5 의 실제 gateway 로 확인했다(2026-12-23).
 - `GET /api/model/options` 의 `authenticated` 는 등록을 잃어도 참이고, `source` 와 `is_user_defined` 는 정상일 때도 잃은 것처럼 나온다. 등록 여부는 gateway 안에서 `providers.provider_source` 로만 볼 수 있었다
 - 다시 읽히려면 `plugins/model-providers/` 폴더와 플러그인 파일의 시각이 둘 다 바뀌어야 한다. 폴더째 새 시각의 사본으로 바꾸면 된다. `shutil.copytree` 의 기본값은 파일 시각을 보존해 다시 읽히지 않는다
 - 바꾸는 동안에도 조회가 겹치면 다시 잃을 수 있다. Hermes 는 폴더 시각이 2초 넘게 묵을 때까지 1초마다 다시 훑으므로, 그 뒤에도 등록이 남아 있는지 봐야 한다
+- 폴더 시각이 묵은 뒤에도 잃을 수 있다. 컴퓨터가 바쁘면 먼저 시작한 조회가 몇 초 뒤에 끝나면서 빈 결과를 반영한다. 등록된 것을 본 뒤에도 간격을 두고 다시 봐야 한다
 - 실행 중인 대화는 `<root>/runtime/provider-plugins` 의 고정 사본에서 코드를 읽어, 등록이 남아 있으면 폴더를 바꿔도 끝까지 답했다. 모델을 여러 번 부르는 대화 도중 등록이 사라지면 다음 호출이 실패할 수 있다
 - 실행을 시작하는 도중 등록이 사라지면 공통 연결 실패 글 대신 `OpenAI.__init__() got an unexpected keyword argument 'command'` 로 끝나기도 한다. 다른 모델이 답하지는 않는다
 

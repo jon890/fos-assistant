@@ -244,6 +244,63 @@ class Scenario:
             self.settled(name)
         self.answer(name)
 
+    def overtaken(self, name):
+        """새 조회가 등록하고 확인까지 받은 뒤, 먼저 시작한 옛 조회의 빈 결과가 도착해 등록을 지워도 다시 봐 되살린다.
+
+        순서를 정하려고 gateway 대신 이 프로세스가 같은 Hermes 코드로 읽고 fos-ctx 로 답한다.
+        """
+        import providers
+        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        sys.path.insert(0, str(HERMES / "plugins/fos-ctx"))
+        import provider_check
+        directory, load = self.directory(name), providers._import_user_module
+        reading, emptied, release = threading.Event(), threading.Event(), threading.Event()
+        seen = []
+
+        def ordered(*args, **kwargs):
+            if threading.current_thread().name == "old-query":
+                result = load(*args, **kwargs)  # 모듈이 이미 있어 빈 결과다
+                emptied.set()
+                release.wait(30)
+                return result
+            result = load(*args, **kwargs)
+            if not emptied.is_set():
+                reading.set()
+                emptied.wait(30)
+            return result
+
+        def old_query():
+            token = set_hermes_home_override(str(directory))
+            try:
+                reading.wait(30)
+                providers.refresh_bound_home()
+            finally:
+                reset_hermes_home_override(token)
+
+        def late_result():
+            old = threading.Thread(target=old_query, name="old-query")
+            old.start()
+            assert emptied.wait(30), "옛 조회가 끼어들지 못했다"
+            time.sleep(provider_check.STABLE_SECONDS + 1.5)  # 첫 확인이 등록됨을 본 뒤다
+            seen.append(provider_check._registration(directory, PROVIDER) is not None)
+            release.set()
+            old.join(30)
+            seen.append(provider_check._registration(directory, PROVIDER) is not None)
+
+        original, provider_check._is_gateway = provider_check._is_gateway, lambda: True
+        watcher = provider_check.Watcher(directory)
+        providers.list_providers()
+        providers._import_user_module = ordered
+        watcher.start()
+        try:
+            assert self.save(name, meanwhile=late_result)[0] == 200
+            assert seen == [True, False], f"옛 결과가 도착하기 전과 뒤의 등록 {seen}"
+            assert self.status == "REGISTERED", self.status
+            assert provider_check._registration(directory, PROVIDER) is not None
+        finally:
+            providers._import_user_module, provider_check._is_gateway = load, original
+            watcher.stop()
+
     def silent(self, name):
         """fos-ctx 가 없는 profile 은 모르는 것으로 보고 저장만 한다. 플러그인을 바꾸지 않는다."""
         copied, loading = [], self.api.provider_loading
@@ -299,7 +356,7 @@ def main(root, source, proxy, calls, count, threads, kinds):
     names = [(kind, f"{kind}{index}") for kind in kinds for index in range(count)]
     for kind, name in names:
         if kind not in ("fresh", "recreated", "late"):
-            make_profile(home, name, api, answering=kind != "silent")
+            make_profile(home, name, api, answering=kind not in ("silent", "overtaken"))
     with live_run.gateway(root) as live:
         scenario = Scenario(home, source, api, live, threads, calls)
         passed, failures = {}, []
@@ -320,7 +377,7 @@ def main(root, source, proxy, calls, count, threads, kinds):
 
 if __name__ == "__main__":
     chosen = sys.argv[4].split(",") if len(sys.argv) > 4 else [
-        "install", "update", "lost", "exhausted", "early", "running", "fresh", "recreated", "late", "silent", "untouched"]
+        "install", "update", "lost", "exhausted", "early", "running", "fresh", "recreated", "late", "overtaken", "silent", "untouched"]
     with tempfile.TemporaryDirectory(prefix="provider-registration-") as tmp, live_run.external_endpoint() as (proxy, calls):
         # 버전 갱신 상황이 원본을 고치므로 사본에서 돈다.
         copied = Path(tmp) / "providers"

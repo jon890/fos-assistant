@@ -124,6 +124,7 @@ SYMBOLS = {
 # fos-ctx 의 `provider_check.py` 가 gateway 안에서 그 profile 의 provider 등록을 읽고 다시 훑게 하는 지점이다. 파일과 이름마다 부르는 모양이다.
 PROVIDER_CHECK_CALLS = {
     ("providers/__init__.py", "provider_source"): Call(positional=1, returns="str | None"),
+    ("providers/__init__.py", "get_provider_profile"): Call(positional=1, returns="ProviderProfile | None"),
     ("providers/__init__.py", "refresh_bound_home"): Call(),
     ("hermes_cli/plugins_context.py", "PluginContext.on_unload"): Call(positional=1),
 }
