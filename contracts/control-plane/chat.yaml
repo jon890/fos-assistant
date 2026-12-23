@@ -5470,6 +5470,9 @@ components:
         note:
           type: string
           nullable: true
+        reopened:
+          type: boolean
+          description: 만료된 결제 인증 화면 대신 새로 띄운 화면인지다. 확인 안내가 note 를 쓰는 인증 넘기기에서도 새로 띄운 까닭을 알리는 데 쓴다. 다시 연 주문서는 note 의 글로 알린다. 없으면 거짓으로 본다
         guide:
           type: string
           nullable: true
