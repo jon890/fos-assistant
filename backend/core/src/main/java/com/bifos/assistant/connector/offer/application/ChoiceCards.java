@@ -1,13 +1,19 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.offer.domain.ChoiceConsent;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Listing;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
+import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.shared.contract.common.ChoiceConditions;
+import com.bifos.assistant.shared.contract.common.ChoiceConsentState;
+import com.bifos.assistant.shared.contract.common.ChoiceConsentView;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoicePriceChange;
+import com.bifos.assistant.shared.contract.common.ChoiceReward;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.LastChoiceView;
 import com.bifos.assistant.shared.contract.common.OfferCandidate;
@@ -31,10 +37,13 @@ class ChoiceCards {
     private final ApplicationEventPublisher events;
 
 
-    void initialize(ProductOffer row, Listing listing) {
+    /** @param consents 같은 하위 작업의 앞 카드에서 한 소식 받기 동의. 카드를 새로 만들어도 지우지 않는다 */
+    LastChoice initialize(ProductOffer row, Listing listing, List<ChoiceConsent> consents) {
         var snapshot = cipher.seal(row.userId(), ProductOffers.aad(row), JSON.writeValueAsString(listing)).orElseThrow(CheckoutDrafts::unavailable);
         row.seal(snapshot.content(), snapshot.keyId());
-        save(row, LastChoice.open(row.expiresAt()));
+        var choice = LastChoice.open(row.expiresAt()).withConsents(consents);
+        save(row, choice);
+        return choice;
     }
 
 
@@ -55,9 +64,22 @@ class ChoiceCards {
 
 
     void save(ProductOffer row, LastChoice choice) {
-        var sealed = cipher.seal(row.userId(), CheckoutDrafts.aad(row), JSON.writeValueAsString(choice)).orElseThrow(CheckoutDrafts::unavailable);
+        var sealed = seal(row, choice);
         row.sealCheckoutDraft(sealed.content(), sealed.keyId());
         ProductOfferIntakeService.publishAfterCommit(events, row);
+    }
+
+
+    /** 닫힌 카드에도 쓴다. 동의 기록만 바꾼 선택을 받는다. */
+    void saveConsents(ProductOffer row, LastChoice choice) {
+        var sealed = seal(row, choice);
+        row.sealChoiceConsents(sealed.content(), sealed.keyId());
+        ProductOfferIntakeService.publishAfterCommit(events, row);
+    }
+
+
+    private SealedText seal(ProductOffer row, LastChoice choice) {
+        return cipher.seal(row.userId(), CheckoutDrafts.aad(row), JSON.writeValueAsString(choice)).orElseThrow(CheckoutDrafts::unavailable);
     }
 
 
@@ -78,11 +100,30 @@ class ChoiceCards {
             listing.comparisons().isEmpty() ? null : listing.comparisons().stream().map(comparison -> JSON.convertValue(comparison, OfferComparison.class)).toList(),
             selected == null ? listing.quantity() : selected.quantity(), listing.budgetKrw(), selected == null ? null : selected.candidateId(),
             selected == null ? List.of() : selected.optionIds(), open && choice.lookupId() != null,
-            terms == null ? null : new ChoiceConditions(terms.shippingKrw(), terms.discountKrw(), terms.destination(), terms.pointsSupported(),
-                terms.balanceKrw(), terms.usableKrw(), terms.cardsSupported(), terms.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(), terms.ready() && price != null, terms.failureReason()),
+            terms == null ? null : conditions(terms, price != null),
             selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), price == null ? null : price.chargeKrw(),
             change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
-            open || row.awaitingCheckout() && now.isBefore(row.expiresAt()) && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null);
+            open || row.awaitingCheckout() && now.isBefore(row.expiresAt()) && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null,
+            listing.quantity(), consents(choice));
+    }
+
+
+    /** 금액을 숨기는 카드에는 그 합계로 확인한 적립과 기본값도 보내지 않는다. */
+    private static ChoiceConditions conditions(LastChoice.Terms terms, boolean priced) {
+        var preferred = priced ? terms.preferred() : null;
+        return new ChoiceConditions(terms.shippingKrw(), terms.discountKrw(), terms.destination(), terms.pointsSupported(), terms.balanceKrw(), terms.usableKrw(),
+            terms.cardsSupported(), terms.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(), terms.ready() && priced,
+            terms.failureReason(),
+            !priced || terms.rewards().isEmpty() ? null : terms.rewards().stream().map(reward -> JSON.convertValue(reward, ChoiceReward.class)).toList(),
+            preferred == null ? null : preferred.reason(), preferred == null || !preferred.leaveCardEmpty() ? null : true);
+    }
+
+
+    /** 이미 소식을 받던 판매처는 새로 동의한 것이 아니라 보내지 않는다. */
+    private static List<ChoiceConsentView> consents(LastChoice choice) {
+        var shown = choice.consents().stream().filter(consent -> consent.state() != ConsentState.ALREADY)
+            .map(consent -> new ChoiceConsentView(consent.id(), consent.store(), consent.coupon(), ChoiceConsentState.valueOf(consent.state().name()))).toList();
+        return shown.isEmpty() ? null : shown;
     }
 
 
@@ -131,8 +172,15 @@ class ChoiceCards {
         String instruction;
         if (choice.lookupId() != null) {
             data.put("lookupId", choice.lookupId().toString());
+            var unsettled = choice.consents().stream().filter(consent -> consent.state().unsettled()).toList();
+            if (!unsettled.isEmpty()) {
+                var consents = data.putArray("consents");
+                unsettled.forEach(consent -> consents.addObject().put("consentId", consent.id().toString()).put("store", consent.store())
+                    .put("coupon", consent.coupon()).put("state", consent.state().name()));
+            }
             instruction = "결제나 포인트 사용 없이 이 구성의 조건만 읽고 purchase_preview_report로 보고한다. 실제 주문 수량을 읽고, 확인한 옵션을 받은 options 이름에 대응시켜 보고한다. "
-                + "선택과 일치하는지 확인하고 맞지 않으면 바로잡아 다시 읽는다. 실제 할인 전 상품 합계와 포인트 차감 전 주문 합계를 모두 읽어 후보 가격에서 할인 금액을 두 번 빼지 않는다. 읽지 못한 금액은 비우고 ready=false와 failureReason으로 보고한다.";
+                + "선택과 일치하는지 확인하고 맞지 않으면 바로잡아 다시 읽는다. 실제 할인 전 상품 합계와 포인트 차감 전 주문 합계를 모두 읽어 후보 가격에서 할인 금액을 두 번 빼지 않는다. 읽지 못한 금액은 비우고 ready=false와 failureReason으로 보고한다."
+                + ("BUY".equals(listing.scope()) ? " 보고하기 전에 이번 요청과 기억에서 결제 카드 순서와 포인트 선호를 찾아 도구 설명대로 preferred를 정하고, 읽은 적립은 rewards로 보낸다. 카드나 포인트를 대화로 묻지 않는다." : "");
         } else {
             data.put("intent", choice.intent()).put("orderTotalKrw", choice.price().orderTotalKrw()).put("chargeKrw", choice.price().chargeKrw());
             choice.terms().cards().stream().filter(card -> card.id().equals(item.cardId())).findFirst().ifPresent(card -> data.put("card", card.label()));
