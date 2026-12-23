@@ -1282,7 +1282,7 @@ test(
       },
     );
     await t.test(
-      "광고 iframe 이 바뀌는 순간이라 읽지 못하면 전부 다시 읽어 넣고, 계속 읽지 못하면 넣지 않는다",
+      "광고 iframe 이 바뀌는 순간이라 읽지 못하면 전부 다시 읽어 화면을 주고 값을 넣으며, 계속 읽지 못하면 거절한다",
       async () => {
         const send = session.send;
         try {
@@ -1296,6 +1296,9 @@ test(
               left-- > 0
                 ? Promise.reject(new Error("No frame for given id found"))
                 : send.call(session, method, params);
+            const again = await read();
+            assert.equal(again.documents?.length, misses === 2 ? 4 : undefined);
+            left = misses;
             const filled = await call("fill", request);
             session.send = send;
             if (misses === 2) {

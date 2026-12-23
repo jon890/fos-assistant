@@ -258,7 +258,20 @@ export class LoginPage {
       });
     }
   }
+  // 광고가 문서를 바꾸는 순간에 걸리면 읽지 못한다. 문서를 빼지 않고 전부 다시 읽으며, 끝내 읽지 못하면 거절한다.
   async read(anchors?: number[], httpRead = false) {
+    for (let left = this.request.purpose === "auth" ? 0 : 5; ; left--) {
+      try {
+        return await this.readOnce(anchors, httpRead);
+      } catch (error) {
+        const changed =
+          !(error instanceof ScreenFailure) || error.code === "page_changed";
+        if (!left || !changed || this.signal.aborted) throw error;
+        await pause(50, undefined, { signal: this.signal });
+      }
+    }
+  }
+  private async readOnce(anchors?: number[], httpRead = false) {
     this.signal.throwIfAborted();
     this.truncated = false;
     const r = this.request;
@@ -365,21 +378,8 @@ export class LoginPage {
     this.docs = docs;
     return this;
   }
-  // 광고가 문서를 바꾸는 순간에 걸리면 읽지 못한다. 문서를 빼지 않고 전부 다시 읽으며, 끝내 읽지 못하면 거절한다.
-  private async readAgain(anchors?: number[]) {
-    for (let left = this.request.purpose === "login" ? 5 : 0; ; left--) {
-      try {
-        return await this.read(anchors);
-      } catch (error) {
-        const changed =
-          !(error instanceof ScreenFailure) || error.code === "page_changed";
-        if (!left || !changed || this.signal.aborted) throw error;
-        await pause(50, undefined, { signal: this.signal });
-      }
-    }
-  }
   async verify(anchors?: number[]) {
-    await this.readAgain(anchors);
+    await this.read(anchors);
     const expected = this.request.documents;
     check(!this.truncated);
     if (this.request.purpose === "login") {
