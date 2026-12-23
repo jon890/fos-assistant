@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -77,6 +78,15 @@ final class JudgeDoubles {
             }
         });
         return cipher;
+    }
+
+
+    /** 화면 대역이다. 누르기는 {@code press} 대역의 답을 따르고, 거짓이면 요청을 보내지 못한 것이다. */
+    static LoginScreens screens() {
+        LoginScreens screens = mock(LoginScreens.class);
+        when(screens.attempt(any(), any(), any(), any())).thenAnswer(call -> screens.press(call.getArgument(0), call.getArgument(1), call.getArgument(2),
+            call.getArgument(3)) ? PressOutcome.PRESSED : PressOutcome.NOT_SENT);
+        return screens;
     }
 
 

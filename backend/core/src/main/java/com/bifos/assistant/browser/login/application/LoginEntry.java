@@ -188,6 +188,10 @@ final class LoginEntry {
     String movingStuck;
     /** 판단의 스스로 누를 단추를 누른 탭, 문서, 단추다. 같은 문서의 같은 단추는 한 번만 누른다. */
     final Set<String> autoPressed = ConcurrentHashMap.newKeySet();
+    /** 누르기 요청을 보내지 못해 다시 판단하게 한 자동 누르기다. 같은 문서의 같은 단추는 한 번만 다시 한다. */
+    final Set<String> autoMissed = ConcurrentHashMap.newKeySet();
+    /** 자동 누르기를 건너뛴 까닭을 이미 로그에 남긴 것이다. 카드를 읽을 때마다 같은 줄을 남기지 않으려고 둔다. */
+    final Set<String> autoSkipLogged = ConcurrentHashMap.newKeySet();
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */

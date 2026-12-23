@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.util.List;
 import java.util.Map;
@@ -89,15 +90,29 @@ public class LoginScreens {
      * 누르지 않고 거짓이다. 서비스가 보이고 가리지 않은 같은 요소만 누르고, 끼워진 화면 요소는 그 화면 위치를 더한 좌표를 누른다.
      */
     public boolean press(Long userId, LoginTab tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+        return attempt(userId, tab, doc, element) == PressOutcome.PRESSED;
+    }
+
+
+    /**
+     * {@link #press} 와 같고, 누르지 못했을 때 누르기 요청을 보냈는지까지 알린다. 브라우저 서비스는 클릭 도중의 오류도 누르기 전 거절과 같은 코드로 돌려줘,
+     * 요청을 보낸 뒤의 실패는 눌렸는지 모르는 것으로 본다.
+     */
+    public PressOutcome attempt(Long userId, LoginTab tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
         if (!loginHold.guarded(userId).contains(tab.tab())) {
-            return false;
+            return PressOutcome.NOT_SENT;
         }
+        boolean[] sent = {false};
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
             return driver.onService(userId, target -> {
                 LoginServiceScreen screen = screen(userId, target, tab.tab());
                 boolean same = screen.digest().element(element.n()).filter(element::equals).flatMap(screen.digest()::docOf).filter(doc::equals).isPresent();
-                return same && click(target, tab.tab(), screen, element);
-            }).orElse(false);
+                if (!same || screen.pick(element.n()).isEmpty()) {
+                    return PressOutcome.NOT_SENT;
+                }
+                sent[0] = true;
+                return click(target, tab.tab(), screen, element) ? PressOutcome.PRESSED : PressOutcome.UNKNOWN;
+            }).orElse(sent[0] ? PressOutcome.UNKNOWN : PressOutcome.NOT_SENT);
         }
     }
 
