@@ -14,6 +14,9 @@ export type HostKind = "mac" | "linux" | "rootless";
 
 type Ids = { uid: number; gid: number };
 
+/** 이 Docker 로는 스택을 띄울 수 없는 까닭이다. 부르는 쪽이 문장만 보이고 멈춘다. */
+export class DockerHostError extends Error {}
+
 export type DockerHost = {
   kind: HostKind;
   /** Hermes 가 도는 번호다. `docker exec` 와 소켓 청소도 이 번호로 한다. */
@@ -46,7 +49,7 @@ export function hostKind(
   );
   if (names.includes("rootless")) return "rootless";
   if (names.includes("userns"))
-    throw new Error(
+    throw new DockerHostError(
       "userns-remap 을 켠 Docker 는 컨테이너의 어느 번호도 이 계정과 맞지 않아 로컬 스택을 띄울 수 없다. rootless Docker 나 userns-remap 을 끈 Docker 를 쓴다",
     );
   return "linux";
@@ -70,7 +73,7 @@ export function dockerHost(
       };
     case "linux":
       if (account.uid > HERMES_MAX_UID)
-        throw new Error(
+        throw new DockerHostError(
           `이 계정의 사용자 번호 ${account.uid} 로는 Hermes 를 띄울 수 없다. 번호가 ${HERMES_MAX_UID} 이하인 계정이나 rootless Docker 를 쓴다`,
         );
       return {
@@ -84,7 +87,7 @@ export function dockerHost(
       // 같은 컴퓨터에 시스템 Docker 도 있으면 /var/run/docker.sock 은 그쪽 것이다. 이 계정의 소켓을 붙여야 한다
       const socket = endpoint.match(/^unix:\/\/(\/.+)$/)?.[1];
       if (!socket)
-        throw new Error(
+        throw new DockerHostError(
           `rootless Docker 의 소켓 자리를 알 수 없다(${endpoint || "주소 없음"}). DOCKER_HOST 나 docker context 를 이 계정의 unix 소켓으로 맞춘다`,
         );
       const root = { uid: 0, gid: 0 };
@@ -111,7 +114,7 @@ type DockerInfo = { SecurityOptions?: string[] | null; MemTotal?: number };
 function docker(args: string[]): string {
   const result = spawnSync("docker", args, { encoding: "utf-8" });
   if (result.status !== 0)
-    throw new Error(
+    throw new DockerHostError(
       `docker ${args[0]} 실패 (exit ${result.status}). Docker 가 떠 있는지 본다\n${(result.stderr ?? "").trim()}`,
     );
   return result.stdout.trim();
@@ -192,7 +195,8 @@ export function slotMemory(
 
 export function currentSlotMemory(): MemoryLimit {
   const total = dockerInfo().MemTotal ?? 0;
-  if (total <= 0) throw new Error("docker info 에서 전체 메모리를 읽지 못했다");
+  if (total <= 0)
+    throw new DockerHostError("docker info 에서 전체 메모리를 읽지 못했다");
   const uid = process.getuid?.();
   return slotMemory(
     total,

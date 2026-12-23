@@ -73,6 +73,7 @@ import {
 } from "./config.ts";
 import {
   BROWSER_BUILD_UID,
+  DockerHostError,
   currentDockerHost,
   currentSlotMemory,
   hermesNeedsRootImage,
@@ -875,6 +876,8 @@ function acquireLock(name: string, lock: string): () => void {
 
 /** compose 를 부를 값을 준비한다. 사용자 파일 검사, 비밀값, 원본, 묶음, 이미지 태그다. 없는 빌드 전용 이미지는 여기서 만든다. */
 function prepare(services: string[] = []): Record<string, string> {
+  // 띄울 수 없는 Docker 면 파일을 만들기 전에 멈춘다
+  const host = currentDockerHost();
   const user = readUserEnv();
   const secrets = localSecrets();
   for (const dir of Object.values(PATHS)) mkdirSync(dir, { recursive: true });
@@ -904,7 +907,6 @@ function prepare(services: string[] = []): Record<string, string> {
       !running || services.length === 0 || services.includes("hermes"),
     ),
   );
-  const host = currentDockerHost();
   const browserBase = `fos-local-browser:${contentHash(["browser-image"])}`;
   const values: Record<string, string> = {
     FOS_LOCAL_PROJECT: SLOT.project,
@@ -2100,7 +2102,11 @@ export function runLocalStack(): void {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      console.error(error instanceof StackError ? error.message : error);
+      console.error(
+        error instanceof StackError || error instanceof DockerHostError
+          ? error.message
+          : error,
+      );
       process.exit(2);
     },
   );
