@@ -2,21 +2,26 @@ package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.application.QuietHoursService;
+import com.bifos.assistant.notification.application.dto.QuietHoursChanged;
 import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
-import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 조용한 시간에 브리핑이 올린 열린 질문을 사용자마다 한 알림으로 묶는다. */
@@ -24,18 +29,29 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class DeferredAskNotices {
 
-    private final CheckNotificationPolicy policy;
+    private final QuietHoursService quietHours;
     private final UserExecutionLimiter limiter;
     private final TransactionTemplate transactions;
     private final DelegatedAskRepository asks;
     private final ConversationRepository conversations;
     private final NotificationService notifications;
+    private final BackgroundTasks background;
+    private final Clock clock;
 
 
+    /** 조용한 시간을 바꾸거나 껐으면 훑기를 기다리지 않고 다시 본다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onQuietHoursChanged(QuietHoursChanged event) {
+        background.start("quiet-hours-asks-" + event.userId(), () -> send(event.userId(), clock.instant()));
+    }
+
+
+    /** 그 사용자의 조용한 시간이 아니면 미룬 질문을 한 알림으로 낸다. 질문마다 알린 시각을 조건부로 적어 동시에 불러도 한 번만 낸다. */
     void send(Long userId, Instant now) {
-        if (!policy.briefingPushAllowed(userId, now)) {
+        if (quietHours.quiet(userId, now)) {
             return;
         }
+        String when = quietHours.of(userId).overnight() ? "밤사이" : "조용한 시간에";
         Instant notifiedAt = now.truncatedTo(ChronoUnit.MICROS);
         limiter.underUserLock(userId, () -> transactions.execute(status -> {
             List<Long> pending = asks.pendingNotices(userId);
@@ -46,8 +62,8 @@ class DeferredAskNotices {
             conversations.findByIdAndUserIdAndDeletedAtIsNull(first.getConversationId(), userId).ifPresent(conversation -> {
                 long claimed = pending.stream().filter(id -> asks.markNotified(id, notifiedAt) == 1).count();
                 if (claimed > 0) {
-                    notifications.notifyOnce(userId, NotificationKind.DELEGATED_QUESTION, "맡긴 일에 답이 필요해요",
-                        NoticeBody.sentence("밤사이 맡긴 일이 물어볼 게 " + claimed + "건 있어요", "밤사이 맡긴 일이 물어볼 게 " + claimed + "건 있어"),
+                    notifications.notifyAfterQuiet(userId, NotificationKind.DELEGATED_QUESTION, "맡긴 일에 답이 필요해요",
+                        NoticeBody.sentence(when + " 맡긴 일이 물어볼 게 " + claimed + "건 있어요", when + " 맡긴 일이 물어볼 게 " + claimed + "건 있어"),
                         new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
                         sourceOf(userId, notifiedAt));
                 }

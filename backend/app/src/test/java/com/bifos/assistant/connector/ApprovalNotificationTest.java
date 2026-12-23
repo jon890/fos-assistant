@@ -1,10 +1,8 @@
 package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,7 +51,6 @@ import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.notification.infra.NotificationRepository;
-import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -171,9 +168,6 @@ class ApprovalNotificationTest {
     @Autowired
     HermesConnectorClient connector;
 
-    @Autowired
-    CheckNotificationPolicy checkNotifications;
-
     private final List<NotificationEvent> received = new CopyOnWriteArrayList<>();
     private Runnable subscription = () -> {
     };
@@ -186,7 +180,6 @@ class ApprovalNotificationTest {
 
     @BeforeEach
     void setUp() {
-        doReturn(true).when(checkNotifications).allows(any(), any());
         deleteRows();
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(DECLARING));
