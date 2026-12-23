@@ -164,6 +164,16 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
+    @DisplayName("맡은 에이전트가 돌려준 비교표를 옮길 때 칸을 빼지 말라는 규칙을 넣는다")
+    void keepsColumnsOfDelegatedTables() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L)).contains("비교표를 답에 옮길 때는 칸을 빼지 않는다");
+    }
+
+
+    @Test
     @DisplayName("맡길 곳은 상한까지만 넣는다")
     void capsTargets() {
         List<Agent> many = IntStream.rangeClosed(1, DelegationTargetsInstructions.MAX_TARGETS + 5)
