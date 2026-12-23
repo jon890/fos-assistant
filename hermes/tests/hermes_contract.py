@@ -513,6 +513,12 @@ APPROVAL_WRITE_POINTS = {
 # 본문만 있으면 `mode` 없이도 V4A 패치다. fos-ctx 의 승인 guard 는 그 인자의 머리줄 경로를 검사하므로,
 # 인자 이름이나 판정이 바뀌면 비밀값 경로와 승인 경로 검사가 빠진다.
 PATCH_SHAPE = ("tools/builtin/files/v4a.py", "PatchShape", "patch_shape", "patch")
+# profile 틀이 적는 두 기본값을 Hermes 가 그대로 읽는 지점이다(hermes/docs/contract/upgrade.md 의 "v1.0.8 의 기본값 변화").
+# 셋째 칸은 저장된 250 을 지우는 설정 이관 단계다. version 표기가 없는 설정에는 `LEGACY_KEY_STEPS` 의 단계만 돈다.
+# 이 단계가 그 목록에 들어가면 우리 profile 의 값이 이관에서 사라진다.
+DELEGATION_LIMIT = (("agent/subagents/config.py", "_get_max_iterations", "_load_config().get('max_iterations')"),
+                    "hermes_cli/config_migrations.py", 57)
+PLUGIN_AUTO_APPLY = ("hermes_cli/plugins_cadence.py", "auto_apply_enabled", "'plugins', 'auto_apply'")
 # 플러그인 의존성 경고가 클래스 메서드 밖에서 부르는 모듈 함수다.
 PLUGIN_DEPENDENCY_HELPERS = ("missing_python_dependencies", "unsatisfied_python_requirements", "_declared_requirements")
 

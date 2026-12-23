@@ -468,6 +468,22 @@ class HermesSourceTest(unittest.TestCase):
         self.assertIn("Discovery does not install dependencies", warnings[0][0])
         self.assertEqual("PyYAML==6.0.4", warnings[0][2])
 
+    def test_profile_template_defaults_are_still_read(self):
+        """틀에 적은 단계 제한과 plugin 자동 업데이트 끄기를 Hermes 가 읽고, 설정 이관이 그 값을 지우지 않는다."""
+        def body(path, name):
+            return ast.unparse(next(node for node in ast.walk(self.tree(self.root / path))
+                                    if isinstance(node, ast.FunctionDef) and node.name == name))
+
+        (path, name, expression), migrations, step = contract.DELEGATION_LIMIT
+        self.assertIn(expression, body(path, name), "단계 제한을 다른 값에서 읽는다")
+        steps = next(node.value for node in self.tree(self.root / migrations).body
+                     if isinstance(node, ast.Assign)
+                     and any(getattr(target, "id", None) == "LEGACY_KEY_STEPS" for target in node.targets))
+        numbers = {value.value for value in ast.walk(steps) if isinstance(value, ast.Constant)}
+        self.assertNotIn(step, numbers, "표기 없는 설정의 단계 제한도 이관이 지운다")
+        path, name, expression = contract.PLUGIN_AUTO_APPLY
+        self.assertIn(expression, body(path, name), "plugin 자동 업데이트를 끄는 칸이 바뀌었다")
+
     def test_lazy_install_opt_out_blocks_default_plugins(self):
         """이미지의 환경 값이 있으면 Hermes 가 설정과 상관없이 기본 plugin 을 받지 않는다."""
         file, name, variable, denied = contract.DEFAULT_PLUGIN_FETCH_OPT_OUT

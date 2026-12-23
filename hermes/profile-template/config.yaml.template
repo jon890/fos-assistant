@@ -126,7 +126,16 @@ mcp_servers:
 # fos-ctx 는 Control Plane MCP 호출마다 위 token 으로 서명한다. 그 파일도 이 profile 의 plugins/
 # 아래에 있어야 한다. dashboard plugin 이 그곳에 복사하고, 직접 만든 profile 은 운영 저장소의 등록
 # 스크립트가 복사한다.
+# 아래 두 값은 Hermes 의 기본값이 바뀌어도 지금 동작을 지키려고 적는다.
+# 이미 만든 profile 에는 이 틀이 다시 적용되지 않으므로 운영은 관리용 설정에 같은 값을 둔다
+# (hermes/docs/contract/upgrade.md 의 "v1.0.8 의 기본값 변화").
+delegation:
+  # v1.0.8 부터 값이 없으면 하위 에이전트의 단계 제한이 없다. 그 전 기본값을 그대로 둔다.
+  max_iterations: 250
+
 plugins:
+  # v1.0.4 부터 기본값이 켬이다. plugin 은 배포 묶음이 정한 버전만 쓴다.
+  auto_apply: false
   enabled:
     - fos-ctx
   disabled: []
