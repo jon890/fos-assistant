@@ -7,6 +7,7 @@
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
 | [에이전트의 내 브라우저 조작](agent-browser/README.md) | 구현됨 | [스펙](agent-browser/spec.md), [설계](agent-browser/design.md) |
+| [비서가 이어서 하는 로그인](assistant-login/README.md) | 설계까지 | [스펙](assistant-login/spec.md), [설계](assistant-login/design.md) |
 | [실행 중 브라우저 함께 보기와 이어 가기](browser-cowork/README.md) | 일부 구현 | [스펙](browser-cowork/spec.md), [설계](browser-cowork/design.md) |
 | [브라우저 잠금: 비서와 사람 가운데 한쪽만 조작](browser-lock/README.md) | 구현됨 | [스펙](browser-lock/spec.md), [설계](browser-lock/design.md) |
 | [일마다 브라우저](browser-per-subtask/README.md) | 설계까지 | [스펙](browser-per-subtask/spec.md), [설계](browser-per-subtask/design.md) |

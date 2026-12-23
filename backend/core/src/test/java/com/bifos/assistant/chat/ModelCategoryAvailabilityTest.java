@@ -165,11 +165,12 @@ class ModelCategoryAvailabilityTest {
         when(defaults.readCurrent(privateWithToken.hermesProfile())).thenReturn(new ProfileModelDefaults("anthropic", "claude-direct", null));
         assertThat(availability.judge(OWNER, privateWithToken, setting(false, true), PERSONAL)).isEqualTo(CategoryUse.NOT_OFFERED);
 
-        for (ModelChoice choice : List.of(direct, ModelChoice.defaults())) {
-            assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), privateWithToken, choice))
-                .isInstanceOf(ApiException.class)
-                .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_HIDDEN));
-        }
+        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), privateWithToken, direct))
+            .isInstanceOf(ApiException.class)
+            .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_HIDDEN));
+        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), privateWithToken, ModelChoice.defaults()))
+            .isInstanceOf(ApiException.class)
+            .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED));
         shared.requireRunnable(OWNER.groupId(), privateWithToken, ModelChoice.of("openai-codex", "gpt", null));
         shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 2L), direct);
         shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.GROUP, 1L), direct);

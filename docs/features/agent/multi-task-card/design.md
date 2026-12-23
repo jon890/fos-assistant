@@ -303,7 +303,7 @@ stateDiagram-v2
 | 전달 묶음 | 지금처럼 `result_delivery` 한 줄을 만들고 `work_id` 를 적는다. 항목은 `("WORK", <일 번호>)` 하나다. 다시 전달은 일의 줄에서 같은 입력을 다시 만든다. 결과 실행을 `DELEGATION` 항목으로 두면 다시 전달이 위임 결과 입력으로 읽는다. 같은 트랜잭션에서 그 일의 모든 실행 줄에 전했다고 적는다 |
 | 다시 전달 | 결과 답이 실패하거나 중지되면 묶음이 `FAILED`, `STOPPED` 로 남고 지금 다시 전달 API 로 다시 받는다(스펙 DECISION19). 단추는 알림 줄이 아니라 카드에 둔다. PR1 의 마지막 단계가 단추를 카드에 두어 PR2 전에도 다시 받을 수 있다 |
 
-`chat` 이 위임 실행 줄을 직접 읽는 지금 길(`findConversationsWithUndeliveredResults`, `ChatDeliveryInput`)은 `subtask_id` 가 빈 줄만 본다. 먼저 살펴보기 트리와 예약 작업의 위임은 일이 아니어서 이 길로 전하지만, 스펙 DECISION17, DECISION24 대로 위임 결과의 알림 줄("결과가 도착했어요")과 결과 도착 줄은 이 길에서도 만들지 않는다(DECISION16). 그 묶음의 다시 전달 단추는 알림 줄 대신 결과 답 아래(`last_attempt_execution_id`)에, 실행 없이 실패한 묶음은 대화 끝에 그린다. Hermes 내장 위임의 결과는 맡긴 일 카드가 없는 결과라 지금 그대로다.
+`chat` 이 위임 실행 줄을 직접 읽는 지금 길(`findConversationsWithUndeliveredResults`, `ChatDeliveryInput`)은 `subtask_id` 가 빈 줄만 본다. 먼저 살펴보기 트리와 예약 작업의 위임은 일이 아니어서 이 길로 전하지만, 스펙 DECISION17, DECISION24 대로 위임 결과의 알림 줄("결과가 도착했어요")과 결과 도착 줄은 이 길에서도 만들지 않는다(DECISION16). 그 묶음의 다시 전달 단추는 알림 줄 대신 결과 답 아래(`last_attempt_execution_id`)에, 실행 없이 실패한 묶음은 [에이전트 스킬](../agent-skill/flow.md) 의 "결과 다시 전달" 이 정한 자리에 그린다. Hermes 내장 위임의 결과는 맡긴 일 카드가 없는 결과라 지금 그대로다.
 
 ### 카드 응답
 

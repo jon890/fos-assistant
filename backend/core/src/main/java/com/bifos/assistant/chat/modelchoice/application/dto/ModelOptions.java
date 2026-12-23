@@ -8,8 +8,8 @@ import java.util.List;
 /**
  * 한 에이전트의 profile 로 대화가 고를 수 있는 모델이다.
  *
- * @param defaultProvider 요청에 모델을 싣지 않을 때 도는 provider 다. profile 의 값이고, Hermes 가 주지 않으면 null
- * @param defaultModel 요청에 모델을 싣지 않을 때 도는 모델. profile 의 값이다
+ * @param defaultProvider 칸이 모두 비었을 때 적어 보내는 provider 다. profile 의 실제 기본값이고, 없으면 null
+ * @param defaultModel 칸이 모두 비었을 때 적어 보내는 모델. profile 의 실제 기본값이다
  * @param defaultAvailable 기본 모델이 {@code providers} 에 있는가. 숨겼거나 목록에서 빠졌으면 거짓이다.
  * 기본 모델을 모르면 참으로 본다
  * @param providers 고를 수 있는 provider. 기본 provider 가 있으면 맨 앞이고, 나머지는 Hermes 가 준 차례다.

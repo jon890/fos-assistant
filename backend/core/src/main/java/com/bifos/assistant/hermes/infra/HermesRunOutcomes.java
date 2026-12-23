@@ -25,7 +25,7 @@ public final class HermesRunOutcomes {
             result.runId(),
             result.sessionId(),
             outcomeOf(result),
-            result.status(),
+            result.quotaExhausted() ? RunResult.QUOTA_EXHAUSTED : result.status(),
             result.output(),
             result.model(),
             result.provider(),
@@ -34,7 +34,7 @@ public final class HermesRunOutcomes {
             result.runtime(),
             result.pendingSteer(),
             result.pendingSteerKnown(),
-            result.providerBlocked());
+            result.providerBlocked() && !result.quotaExhausted());
     }
 
 
