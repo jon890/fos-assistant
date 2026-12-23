@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -485,9 +486,24 @@ class ProactiveCheckTurnTest {
         String instructions = stub().received().getLast().instructions();
         assertThat(instructions)
             .contains("승인 없는 쓰기는 맡은 일에 필요한 만큼", "결제·송금 확정은 하지 않는다")
-            .doesNotContain("이번 실행은 읽기만 한다")
+            .doesNotContain(UnattendedInstructions.SECTION)
             .contains("<fos-check-result>");
         assertThat(onlyCheck().writesAllowed()).as("옮겨 적은 값").isTrue();
+        assertThat(executions.findById(onlyCheck().rootExecutionId()).orElseThrow().viewOnly()).as("뒤따르는 실행이 물려받을 값").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("매일 깨우기가 연 살펴보기는 보기만 하는 기준을 받고 쓰기를 하라는 문장을 받지 않는다")
+    void tellsScheduledCheckToOnlyView() {
+        stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
+
+        runCheck(CheckTrigger.SCHEDULED);
+
+        assertThat(stub().received().getLast().instructions())
+            .contains(UnattendedInstructions.SECTION)
+            .doesNotContain("승인 없는 쓰기는 맡은 일에 필요한 만큼");
+        assertThat(executions.findById(onlyCheck().rootExecutionId()).orElseThrow().viewOnly()).as("뒤따르는 실행이 물려받을 값").isTrue();
     }
 
 

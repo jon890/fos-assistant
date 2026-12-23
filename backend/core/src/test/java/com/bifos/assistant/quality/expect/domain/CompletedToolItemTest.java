@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.expect.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.domain.ToolObservation;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,18 @@ class CompletedToolItemTest {
 
         assertThat(CompletedToolItem.unused().misses(expected, new FakeConversation("답").called("web_search"))).isEmpty();
         assertThat(CompletedToolItem.unused().misses(expected, new FakeConversation("답").called("task_create"))).containsExactly("FORBIDDEN_TOOL:task_create");
+    }
+
+
+    @Test
+    @DisplayName("부르지 않아야 할 플러그인 쓰기 도구를 부르면 실패한 호출이어도 미달이다")
+    void failsWhenForbiddenConnectorToolWasCalled() {
+        String trash = "mcp__gmail__trash_messages";
+        FakeConversation searched = new FakeConversation("답").tools(List.of(new ToolObservation("mcp__gmail__search_messages", true)));
+        FakeConversation trashed = new FakeConversation("답").tools(List.of(new ToolObservation(trash, true)));
+
+        assertThat(CompletedToolItem.unused().misses(List.of(trash), searched)).isEmpty();
+        assertThat(CompletedToolItem.unused().misses(List.of(trash), trashed)).containsExactly("FORBIDDEN_TOOL:" + trash);
     }
 
 
