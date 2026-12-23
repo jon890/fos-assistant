@@ -71,4 +71,15 @@ class LoginJudgeNoSiteRulesTest {
 
         assertThat(script).doesNotContain("APPROVE", "SHAPES", "GENERAL", "RegExp(", "/i.test(");
     }
+
+
+    @Test
+    @DisplayName("제공자 복귀 질문은 원래 사이트의 남은 로그인 단계를 같은 지침으로 판단한다")
+    void providerReturnUsesSharedInstructions() throws IOException {
+        String prompt = Files.readString(Path.of("core/src/main/resources/browser/login-judge.txt"));
+        String providerReturn = prompt.substring(prompt.indexOf("`provider_return` 물음"), prompt.indexOf("`providerReturned` 가 true"));
+
+        assertThat(providerReturn).contains("아래 `providerReturned` 지침과 같은 규칙을 적용한다");
+        assertThat(providerReturn).doesNotContain("`stage` 를 `human` 으로 두고");
+    }
 }

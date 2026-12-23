@@ -359,6 +359,26 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("사람이 만든 계획을 예약 지시를 다시 시도한 답이 고치면 남은 단계와 더한 단계가 모두 사람이 시작하지 않은 일이 된다")
+    void unattendedEditMarksWholePlan() {
+        AgentExecution origin = originTurn();
+        Long workId = save(origin, "human-plan", draft(null, List.of(step("a", "[U1]", List.of())), List.of())).workId();
+        List<PlanStep> two = List.of(step("a", "[U1]", List.of()), step("b", "[U2]", List.of("a")));
+
+        assertThat(save(originTurn(), "human-edit", draft(workId, two, List.of())).accepted()).isTrue();
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::unattendedEdit).containsExactly(false, false);
+
+        AgentExecution retried = originTurn();
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", retried.id());
+        List<PlanStep> three = List.of(two.getFirst(), two.getLast(), step("c", "[U3]", List.of("b")));
+        assertThat(save(retried, "retried-edit", draft(workId, three, List.of())).accepted()).isTrue();
+
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::unattendedEdit).containsExactly(true, true, true);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(store::name).containsExactly("[U1] 이름", "[U2] 이름", "[U3] 이름");
+    }
+
+
     private WorkCreated save(AgentExecution origin, String key, PlanDraft draft) {
         return drafts.save(dad, origin, key, draft);
     }

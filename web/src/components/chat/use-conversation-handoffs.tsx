@@ -145,13 +145,14 @@ export function useConversationHandoffs({
     (handoff: Handoff) => {
       if (inChatHandoff(handoff.need)) return;
       if (screen !== handoff.handoffId) resetWatch(handoff);
-      if (screen !== null) foldWatch(screen);
+      const opened = loaded?.handoffs.find((item) => item.handoffId === screen);
+      if (opened) foldWatch(opened);
       setScreen((current) =>
         current === handoff.handoffId ? null : handoff.handoffId,
       );
       stopFollowing(conversationId);
     },
-    [conversationId, foldWatch, resetWatch, screen],
+    [conversationId, foldWatch, loaded, resetWatch, screen],
   );
 
   /**
@@ -159,8 +160,9 @@ export function useConversationHandoffs({
    * 다른 패널이나 화면이 자리를 가져가 접힐 때는 초점이 그쪽에 있으므로 옮기지 않는다.
    */
   const closeScreen = useCallback(
-    (handoffId: string) => {
-      foldWatch(handoffId);
+    (handoff: Handoff) => {
+      const { handoffId } = handoff;
+      foldWatch(handoff);
       setScreen((current) => (current === handoffId ? null : current));
       window.requestAnimationFrame(() => {
         if (document.activeElement !== document.body) return;
@@ -326,16 +328,15 @@ export function useConversationHandoffs({
   const screenFor = (handoff: Handoff): ReactNode => {
     if (handoff.handoffId !== screen || inChatHandoff(handoff.need))
       return null;
-    const id = handoff.handoffId;
     return (
       <HandoffScreen
         handoff={handoff}
         conversationId={conversationId}
-        changed={watches.changed(id)}
-        folded={watches.folded(id)}
+        changed={watches.changed(handoff)}
+        folded={watches.folded(handoff)}
         onScreen={(view) => watches.onScreen(handoff, view)}
         onReset={() => watches.reset(handoff)}
-        onClose={() => closeScreen(id)}
+        onClose={() => closeScreen(handoff)}
         onDone={(action) => done(handoff, action)}
         onGivenBack={givenBack}
       />

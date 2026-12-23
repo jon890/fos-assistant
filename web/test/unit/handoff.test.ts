@@ -47,6 +47,12 @@ test("카드에 보일 한 줄은 글이면 받고 빈 글이나 글이 아니�
   assert.equal(safeHandoff(stuck)?.note, "구매하기 단추를 찾지 못했어요");
   assert.equal(safeHandoff({ ...stuck, note: "  " })?.note, undefined);
   assert.equal(safeHandoff({ ...stuck, note: 3 })?.note, undefined);
+  // 만료돼 새로 띄운 인증 화면 표시는 참일 때만 남고 확인 안내를 바꾸지 않는다.
+  const again = safeHandoff({ ...stuck, reopened: true });
+  assert.equal(again?.reopened, true);
+  assert.equal(again?.note, stuck.note);
+  for (const reopened of [false, "true", undefined])
+    assert.equal(safeHandoff({ ...stuck, reopened })?.reopened, undefined);
 });
 
 test("비서 글과 서버가 정한 사이트 이름은 글이면 받고, 비었거나 글이 아니면 null 이며, 칸이 없는 옛 응답에는 넣지 않는다", () => {

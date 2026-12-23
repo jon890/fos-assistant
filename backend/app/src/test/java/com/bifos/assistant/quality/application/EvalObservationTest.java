@@ -12,10 +12,12 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.application.dto.MidTurnJudgment;
 import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
@@ -66,6 +68,9 @@ class EvalObservationTest {
 
     @Autowired
     ExecutionEventRepository events;
+
+    @Autowired
+    LoginJudgeExecutions judges;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -226,6 +231,51 @@ class EvalObservationTest {
         assertThat(beforeGiveBack).as("마지막 사건 번호는 모델 측정 줄을 빼고 찾는다").isEqualTo(lastWorkEvent);
         assertThat(observation.afterActionTools()).containsExactly(new ToolObservation("mcp__fos_assistant__browser_page_open", false));
         assertThat(observations.observe(owner, conversation.id(), null, 0, 0, null).afterActionTools()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("답 중 글 판단은 에이전트 번호가 있거나 없는 기록을 모두 읽고 대화 답과 다른 판단은 제외한다")
+    void collectsOnlyMidTurnJudgments() {
+        AgentExecution legacyJudge = judgmentChild(null);
+        AgentExecution currentJudge = judgmentChild(assistant.id());
+        AgentExecution loginJudge = judgmentChild(assistant.id());
+        event(root, 1, ExecutionEventType.TOOL_COMPLETED, "web_search", false);
+        event(loginJudge, 1, ExecutionEventType.RUN_COMPLETED, null, null);
+        judgmentEvent(currentJudge, "steer");
+        judgmentEvent(legacyJudge, "stop");
+
+        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, null);
+
+        assertThat(observation.midTurnJudgments()).containsExactly(
+            new MidTurnJudgment("stop", null), new MidTurnJudgment("steer", null));
+    }
+
+
+    private AgentExecution judgmentChild(Long agentId) {
+        AgentExecution execution = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .agentId(agentId)
+            .parentExecutionId(root.id())
+            .rootExecutionId(root.id())
+            .profileName(assistant.hermesProfile())
+            .costMode(CostMode.API)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(NOW.plusSeconds(2))
+            .build());
+        judges.markJudge(execution.id());
+        return execution;
+    }
+
+
+    private void judgmentEvent(AgentExecution execution, String intent) {
+        events.save(ExecutionEvent.builder()
+            .executionId(execution.id())
+            .sequence(0)
+            .eventType(ExecutionEventType.INTENT_JUDGED)
+            .detail("{\"intent\":\"%s\"}".formatted(intent))
+            .occurredAt(NOW)
+            .build());
     }
 
 

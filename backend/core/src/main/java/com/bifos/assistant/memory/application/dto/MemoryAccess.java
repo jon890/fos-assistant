@@ -1,5 +1,7 @@
 package com.bifos.assistant.memory.application.dto;
 
+import com.bifos.assistant.memory.domain.MemoryTopics;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import java.util.Set;
 
 /**
@@ -10,25 +12,21 @@ import java.util.Set;
  * @param unrestricted 참이면 collection 을 거르지 않는다. 사용자가 자기 Memory 목록을 볼 때만 쓴다
  * @param collections 받는 collection 의 key
  * @param personalOnly 참이면 그룹 기억을 받지 않는다. 하루 정리 실행만 쓴다
+ * @param nextStepHabits 이어서 할 일 습관 문서를 받는가. 사람이 시작하지 않은 일의 실행은 받지 않는다
  */
-public record MemoryAccess(boolean unrestricted, Set<String> collections, boolean personalOnly) {
+public record MemoryAccess(boolean unrestricted, Set<String> collections, boolean personalOnly, boolean nextStepHabits) {
 
     public MemoryAccess {
         collections = Set.copyOf(collections);
     }
 
 
-    public MemoryAccess(boolean unrestricted, Set<String> collections) {
-        this(unrestricted, collections, false);
-    }
-
-
     /**
      * 하루 정리 실행의 범위다. 그 실행의 collection 집합의 요청자 개인 기억만 받는다. 전체 실행은 기본 비서가 받는 개인 영역 전부, 그 밖의 실행은 영역 하나다
-     * (ADR-20261214 / memory-organize-all-areas). 비어 있으면 아무것도 받지 않는다.
+     * (ADR-20261214 / memory-organize-all-areas). 비어 있으면 아무것도 받지 않는다. 습관 문서는 늘 받지 않는다.
      */
     public static MemoryAccess organize(Set<String> collections) {
-        return new MemoryAccess(false, collections, true);
+        return new MemoryAccess(false, collections, true, false);
     }
 
 
@@ -40,18 +38,27 @@ public record MemoryAccess(boolean unrestricted, Set<String> collections, boolea
 
     /** 아무것도 받지 않는다. 커넥터 에이전트와 에이전트를 알 수 없는 실행이 이것이다. */
     public static MemoryAccess none() {
-        return new MemoryAccess(false, Set.of());
+        return new MemoryAccess(false, Set.of(), false, true);
     }
 
 
     /** 사용자 본인이 화면에서 보는 범위다. 에이전트의 실행에는 쓰지 않는다. */
     public static MemoryAccess owner() {
-        return new MemoryAccess(true, Set.of());
+        return new MemoryAccess(true, Set.of(), false, true);
     }
 
 
     public static MemoryAccess of(Set<String> collections) {
-        return new MemoryAccess(false, collections);
+        return new MemoryAccess(false, collections, false, true);
+    }
+
+
+    /**
+     * 사람이 시작하지 않은 일이면 습관 문서를 뺀 범위를, 아니면 이 범위를 그대로 낸다({@code docs/features/proactive/next-step-habit/design.md} 의
+     * 「사람이 없는 실행에서 습관 문서 빼기」).
+     */
+    public MemoryAccess startedBy(boolean fromUnattendedWork) {
+        return fromUnattendedWork ? new MemoryAccess(unrestricted, collections, personalOnly, false) : this;
     }
 
 
@@ -63,5 +70,17 @@ public record MemoryAccess(boolean unrestricted, Set<String> collections, boolea
 
     public boolean allows(String collection) {
         return unrestricted || collections.contains(collection);
+    }
+
+
+    /** 문서 하나를 받는가. collection 과 습관 문서인지를 함께 본다. 이미 있는 문서를 볼 때는 {@link #allows(String)} 대신 이것을 쓴다. */
+    public boolean allows(Memory memory) {
+        return allows(memory.collection()) && allowsKey(memory.documentKey());
+    }
+
+
+    /** 그 key 의 문서를 받거나 새로 쓸 수 있는가. key 가 없으면 참이다. */
+    public boolean allowsKey(String documentKey) {
+        return nextStepHabits || !MemoryTopics.nextStepHabit(documentKey);
     }
 }

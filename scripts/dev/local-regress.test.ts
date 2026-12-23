@@ -460,9 +460,17 @@ test("서버가 답을 판정한 문항은 판정 코드를 남기고, 한도일
     failures: ["MISSING_SOURCE"],
   });
   addEval(cells, "chat", {
-    items: [judged("q1", "FAILED"), judged("q2", "CANCELLED")],
+    items: [
+      judged("q1", "FAILED"),
+      judged("q2", "CANCELLED"),
+      judged("q3", "MODEL_QUOTA_EXHAUSTED"),
+    ],
   });
-  const [limit, other] = [...cells.values()];
+  const [limit, other, quota] = [...cells.values()];
+  assert.deepEqual(
+    [quota.errored, quota.failures],
+    [1, ["실행 실패(MODEL_QUOTA_EXHAUSTED), 판정 MISSING_SOURCE"]],
+  );
   assert.deepEqual(
     [limit.errored, limit.failures],
     [1, ["실행 실패(FAILED), 판정 MISSING_SOURCE"]],
@@ -473,15 +481,12 @@ test("서버가 답을 판정한 문항은 판정 코드를 남기고, 한도일
   );
 });
 
-test("제공자 계정이 모두 막히면 한 번만에, FAILED 는 연이어 세 번에 남은 반복을 멈춘다", () => {
-  const blocked = newStreak();
-  addEval(
-    new Map(),
-    "chat",
-    { items: [erroredItem("q1", "PROVIDER_BLOCKED")] },
-    blocked,
-  );
-  assert.match(blocked.stop!, /PROVIDER_BLOCKED/);
+test("제공자 계정이 모두 막히거나 모델 한도가 차면 한 번 만에, FAILED 는 연이어 세 번에 남은 반복을 멈춘다", () => {
+  for (const code of ["PROVIDER_BLOCKED", "MODEL_QUOTA_EXHAUSTED"]) {
+    const blocked = newStreak();
+    addEval(new Map(), "chat", { items: [erroredItem("q1", code)] }, blocked);
+    assert.match(blocked.stop ?? "", new RegExp(code));
+  }
 
   const runtime = newStreak();
   addEval(

@@ -332,6 +332,12 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int requeueAsNew(@Param("id") Long id, @Param("now") Instant now);
 
 
+    /** 사람이 시작하지 않은 실행이 더하거나 다시 하게 하거나 질문에 대신 답한 줄에 적는다. 되돌리는 길은 없다(docs/features/proactive/next-step-habit/design.md). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update DelegatedSubtask s set s.unattendedEdit = true where s.id in :ids")
+    int markUnattendedEdit(@Param("ids") Collection<Long> ids);
+
+
     /**
      * 맡은 에이전트의 보고를 적는다. 부른 실행이 그 줄의 지금 실행이고 줄이 돌고 있을 때만 바뀐다. 손자와 끝난 실행의 호출은 0줄이다
      * (docs/features/agent/multi-task-card/spec.md 의 DECISION55).

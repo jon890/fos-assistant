@@ -293,10 +293,12 @@ test("대화 끝의 다시 전달 묶음은 번호와 상태가 있는 것만 �
       { deliveryId: 12, status: "FAILED" },
       { deliveryId: "x", status: "FAILED" },
       { status: "STOPPED" },
+      { deliveryId: 13, status: "STOPPED", afterMessageId: 40 },
     ],
   });
   assert.deepEqual(read.failedDeliveries, [
     { deliveryId: 12, status: "FAILED" },
+    { deliveryId: 13, status: "STOPPED", afterMessageId: 40 },
   ]);
 });
 

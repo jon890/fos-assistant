@@ -141,7 +141,8 @@ class UnattendedPersonalTurnTest {
             new ModelProviderDeclaration.Credential("^x$", 365, 30, "만드는 방법", List.of("안내")));
         doReturn(Optional.of(declaration)).when(declarations).find(CATEGORY);
         doReturn(Optional.of(List.of(declaration))).when(declarations).current();
-        HermesModelCatalog catalog = new HermesModelCatalog(PROVIDER, MODEL,
+        // profile 의 기본 모델은 공용 provider 다. 개인 구독으로 두면 공용으로 돌아간 실행인지 구분할 수 없다.
+        HermesModelCatalog catalog = new HermesModelCatalog("shared-provider", "shared-model",
             List.of(new HermesModelCatalog.Provider(PROVIDER, "개인 구독", List.of(MODEL), Map.of())));
         when(modelClient.readCatalog(anyString(), anyString())).thenReturn(catalog);
         when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(catalog);
@@ -190,7 +191,7 @@ class UnattendedPersonalTurnTest {
 
 
     @Test
-    @DisplayName("넣은 지 수명이 지난 토큰의 예약 turn 은 개인 구독 provider 로 제출되지 않는다")
+    @DisplayName("넣은 지 수명이 지난 토큰의 예약 turn 은 개인 구독 provider 가 아니라 공용 기본 모델로 제출된다")
     void scheduledTurnWithExpiredTokenIsNotSentToPersonalProvider() {
         credentialStore.put(member.id(), ProviderCredential.saved(
             CATEGORY, 1L, "sealed", "sk-a", Instant.now(clock).minus(Duration.ofDays(366)), "r2"));
@@ -199,7 +200,8 @@ class UnattendedPersonalTurnTest {
         chat.runScheduledTurn(member, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
         });
 
-        assertThat(stub().received()).first().extracting(HermesRunCommand::provider).isNotEqualTo(PROVIDER);
+        assertThat(stub().received()).first().extracting(HermesRunCommand::provider, HermesRunCommand::model)
+            .containsExactly("shared-provider", "shared-model");
     }
 
 

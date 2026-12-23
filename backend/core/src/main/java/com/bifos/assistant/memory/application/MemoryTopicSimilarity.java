@@ -82,7 +82,7 @@ public class MemoryTopicSimilarity {
         List<Memory> candidates = executionReads.forExecution(memories.findAll(
             MemoryQueries.activePersonalTopics(user.id(), access.unrestricted() ? null : access.collections()), Sort.by("id"))
             .stream()
-            .filter(Memory::readable)
+            .filter(memory -> memory.readable() && access.allows(memory))
             .filter(memory -> MemoryTopics.nextStepHabit(memory.documentKey()) == MemoryTopics.nextStepHabit(documentKey))
             .toList(), access.personalOnly());
         if (candidates.isEmpty() || candidates.stream().anyMatch(memory -> memory.title().equals(title) && memory.content().equals(content))) {
