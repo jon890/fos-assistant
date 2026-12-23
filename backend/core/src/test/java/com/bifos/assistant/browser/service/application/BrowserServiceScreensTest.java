@@ -1,5 +1,9 @@
 package com.bifos.assistant.browser.service.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActTarget;
@@ -213,9 +217,77 @@ class BrowserServiceScreensTest {
 
 
     @Test
+    @DisplayName("확인 창이 떠 있다는 거절과 닫은 알림창, 누르다 뜬 창의 종류와 글을 읽고, 모양이 틀린 창은 버린다")
+    void readsDialogs() {
+        PageDialogs confirm = new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?"), List.of());
+        service.answerWith("screen.read", "dialog_open");
+        assertThat(screens.read(TARGET, RULES)).isEqualTo(new Refused<>("dialog_open", "", "", "A", confirm));
+
+        service.answerWith("screen.read", "screen.read_alert");
+        assertThat(screens.read(TARGET, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Screen)done.value()).dialogs())
+            .isEqualTo(new PageDialogs(null, List.of(new PageDialog("alert", "주문 중 오류가 발생하였습니다.")))));
+
+        ActStep step = new ActStep(BrowserScreenLink.CLICK, new ActTarget("e2", "button", "저장", false, "", null), null, null, null, false, false);
+        service.answerWith("screen.act", "screen.act_dialog");
+        assertThat(screens.act(TARGET, new Act("act-9", "A", "https://screen.example/", "1", List.of(step)), RULES)).isInstanceOfSatisfying(Done.class, done -> {
+            Acted acted = (Acted)done.value();
+            assertThat(acted.done()).isZero();
+            assertThat(acted.steps()).as("누르기를 시작했다").hasSize(1);
+            assertThat(acted.dialogs().open()).isEqualTo(new PageDialog("confirm", "저장할까요?"));
+        });
+
+        service.answerResult("screen.navigate", JSON.readTree("""
+            {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":"열림","dialogs":[1,{"message":"종류가 없다"}]}"""));
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
+            done -> assertThat(((BrowserScreenLink.Navigated)done.value()).dialogs()).isEqualTo(PageDialogs.NONE));
+    }
+
+
+    @Test
+    @DisplayName("가려져서 누르지 못한 답에서 덮은 요소와 그 위의 단추를 읽고, 이 칸을 모르는 앞 이미지의 답과 모양이 틀린 칸은 가려진 것을 모르는 실패로 읽는다")
+    void readsCover() {
+        ActStep step = new ActStep(BrowserScreenLink.CLICK, new ActTarget("e2", "button", "저장", false, "", null), null, null, null, false, false);
+        Act act = new Act("act-9", "A", "https://screen.example/", "1", List.of(step));
+        service.answerWith("screen.act", "screen.act_covered");
+        assertThat(screens.act(TARGET, act, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Acted)done.value()).cover())
+            .isEqualTo(new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")))));
+
+        String reply = """
+            {"tabId":"A","done":0,"stopped":"failed","steps":[{"beforeUrl":"https://screen.example/","document":"1",
+             "target":{"ref":"e2","kind":"button","label":"저장","human":false,"state":""}}],"cover":%s}""";
+        service.answerResult("screen.act", JSON.readTree(reply.formatted("{\"role\":\"dialog\"}")));
+        assertThat(screens.act(TARGET, act, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Acted)done.value()).cover()).isNull());
+
+        service.answerResult("screen.act", JSON.readTree(reply.formatted("""
+            {"role":"div","name":"%s","elements":[{"ref":"x1","kind":"button","label":"번호가 틀렸다"},{"ref":"e3","kind":"input","label":"칸"},{"ref":"e4","kind":"link","label":"그만 보기"}]}"""
+            .formatted("가".repeat(100)))));
+        assertThat(screens.act(TARGET, act, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Acted)done.value()).cover())
+            .isEqualTo(new Cover("div", "가".repeat(80), List.of(new CoverElement("e4", "link", "그만 보기")))));
+
+        service.answerWith("screen.act", "screen.act_dialog");
+        assertThat(screens.act(TARGET, act, RULES)).isInstanceOfSatisfying(Done.class, done -> assertThat(((Acted)done.value()).cover()).isNull());
+    }
+
+
+    @Test
+    @DisplayName("알림창을 닫아 달라는 표시는 글을 비서에게 전하는 요청에만 보낸다")
+    void asksToCloseAlertsOnlyWhenTheTextIsDelivered() {
+        screens.read(TARGET, RULES);
+        screens.read(TARGET, RULES.closingAlerts());
+        screens.read(TARGET, RULES.closingAlerts().assigned("A"));
+        screens.navigate(TARGET, "https://screen.example/", OWNED, null);
+        screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of("K1"));
+
+        assertThat(service.bodies()).extracting(body -> body.path("closeAlerts").asBoolean(false)).containsExactly(false, true, true, false, true);
+        assertThat(service.bodies().get(3).has("excludedTabIds")).isFalse();
+        assertThat(service.bodies().get(4).path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
+    }
+
+
+    @Test
     @DisplayName("주소로 가기는 주소와 맡는 사이트, 빈 중계 탭 목록을 보내 간 창과 도착 주소를 받고, 닿지 못해도 다시 보내지 않는다")
     void navigateSendsOnceAndIsNotResent() {
-        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED))
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of()))
             .isEqualTo(new Done<>(new Navigated("A", "about:blank", "https://screen.example/")));
         JsonNode body = service.bodies().getFirst();
         assertThat(body.path("url").asString()).isEqualTo("https://screen.example/");
@@ -225,7 +297,7 @@ class BrowserServiceScreensTest {
 
         sent.clear();
         unreachable = Integer.MAX_VALUE;
-        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED)).isInstanceOf(Unreachable.class);
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOf(Unreachable.class);
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.navigate");
     }
 

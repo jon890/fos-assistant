@@ -47,7 +47,6 @@ final class LoginEntry {
     static final Duration LOCK_WAIT = Duration.ofSeconds(3);
     final ReentrantLock lock = new ReentrantLock();
     final Long userId;
-    final Instant createdAt;
     volatile LoginTab tab;
     /** 로그인 탭과 팝업이 모두 닫혀 잠금을 놓았는가. 정리가 겹쳐도 한 번만 놓는다. */
     boolean tabClosed;
@@ -141,8 +140,10 @@ final class LoginEntry {
     boolean screenWithoutFields;
     /** 원격 화면을 저장 없이 마쳤다. 카드 닫기가 승인 완료 저장을 하지 않는다. */
     boolean unsaved;
-    /** 사람이 카드에서 마지막으로 보낸 요청의 때다. 로그인 탭과 잠금은 이때부터 10분 뒤 닫는다(설계 DECISION25). 점검이 잠금 없이 읽는다. */
-    volatile Instant touchedAt;
+    /** 진행 기록을 만들거나 카드 조작 요청을 받은 때다. 점검이 잠금 없이 읽는다. */
+    volatile Instant retainedAt;
+    /** 사람이 마지막으로 카드에서 조작한 때다. 조회나 자동 로그인만 있었으면 null 이다. */
+    volatile Instant humanActivityAt;
     /** 카드나 원격 화면에서 값을 처음 받은 때다. 받은 값은 이때부터 10분 뒤 지운다. 받은 값이 없으면 null 이다. */
     volatile Instant valuesAt;
     /** 이 로그인 흐름에서 승인 화면을 본 적이 있다. 시간이 지나 로그인 화면으로 돌아온 것을 알아보는 데 쓴다. */
@@ -255,8 +256,14 @@ final class LoginEntry {
 
     LoginEntry(Long userId, Instant createdAt) {
         this.userId = userId;
-        this.createdAt = createdAt;
-        this.touchedAt = createdAt;
+        this.retainedAt = createdAt;
+    }
+
+
+    /** 사람이 카드에서 조작했다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
+    void recordHumanActivity(Instant now) {
+        retainedAt = now;
+        humanActivityAt = now;
     }
 
 

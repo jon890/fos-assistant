@@ -75,6 +75,8 @@ export const EXCEPTIONS: Record<string, string> = {
     "구현 전인 계획서가 이 파일의 환경 변수 표를 고친다. 그 계획이 끝나면 README 와 설정 파일 주석으로 옮긴다",
   "docs/glossary.md":
     "에이전트가 매번 읽는 AGENTS.md 를 짧게 두려고 용어 표만 분리했다",
+  "docs/code-review.md":
+    "리뷰할 때만 읽는 기준이라 AGENTS.md 에서 분리했다. Claude 리뷰 workflow 가 이 경로를 읽는다",
 };
 
 /** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. 스킬 묶음 사본은 참고 파일까지 스킬이 읽는다. */

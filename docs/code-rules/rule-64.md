@@ -2,7 +2,7 @@
 
 새 Hermes 내부 의존은 같은 변경에 계약 테스트로 선언한다.
 
-검사: [Hermes 계약](../../hermes/tests/hermes_contract.py), [리뷰](../../AGENTS.md)
+검사: [Hermes 계약](../../hermes/tests/hermes_contract.py), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 

@@ -168,6 +168,9 @@ final class PageReadScript {
             if (row.path("delegatable").asBoolean(false) && (href.isEmpty() || allowed.test(href))) {
                 element.put("delegatable", true);
             }
+            if (row.path(PageRead.COVERED).asBoolean(false)) {
+                element.put(PageRead.COVERED, true);
+            }
             states(row, kind, element, options);
             // 읽기 식이 펼치기 요소로 본 것에만 온다. 서비스가 번호가 밀린 그 요소를 다시 찾을 때 읽은 때와 같은지 본다
             String expanded = row.path(PageRead.EXPANDED).asString("");

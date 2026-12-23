@@ -2,6 +2,8 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Card;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Comparison;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Recommendation;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Terms;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
 import java.util.ArrayList;
@@ -22,7 +24,7 @@ final class ChoiceReports {
 
 
     static List<Candidate> candidates(JsonNode source) {
-        fields(source, "candidates", "budgetKrw", "quantity");
+        fields(source, "candidates", "budgetKrw", "quantity", "recommendation", "comparisons");
         List<Candidate> candidates = new ArrayList<>();
         for (JsonNode candidate : array(source, "candidates", CANDIDATES_MAX)) {
             fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
@@ -40,16 +42,61 @@ final class ChoiceReports {
     }
 
 
+    static Recommendation recommendation(JsonNode source) {
+        if (!source.hasNonNull("recommendation")) {
+            return null;
+        }
+        var body = source.get("recommendation");
+        fields(body, "candidateId", "optionIds", "reason");
+        List<String> options = new ArrayList<>();
+        for (JsonNode option : array(body, "optionIds", OPTIONS_MAX)) {
+            require(option.isString());
+            options.add(option.asString());
+        }
+        return new Recommendation(text(body, "candidateId"), options, text(body, "reason"));
+    }
+
+
+    static List<Comparison> comparisons(JsonNode source) {
+        if (!source.hasNonNull("comparisons")) {
+            return List.of();
+        }
+        List<Comparison> rows = new ArrayList<>();
+        for (JsonNode row : array(source, "comparisons", CANDIDATES_MAX)) {
+            fields(row, "title", "store", "configuration", "unitCount", "unitLabel", "expectedTotalKrw", "expectedRewardKrw",
+                "conditionalRewardKrw", "rewardConditions", "excludedReason");
+            rows.add(new Comparison(text(row, "title"), text(row, "store"), text(row, "configuration"),
+                row.hasNonNull("unitCount") ? Math.toIntExact(number(row, "unitCount")) : null, text(row, "unitLabel"),
+                optionalNumber(row, "expectedTotalKrw"), optionalNumber(row, "expectedRewardKrw"), optionalNumber(row, "conditionalRewardKrw"),
+                text(row, "rewardConditions"), text(row, "excludedReason")));
+        }
+        require(!rows.isEmpty());
+        return rows;
+    }
+
+
     static Terms terms(JsonNode report) {
-        fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
-            "cardsSupported", "cards", "ready");
+        fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
+            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason");
         List<Card> cards = new ArrayList<>();
         for (JsonNode card : array(report, "cards", CARDS_MAX)) {
             fields(card, "issuer", "lastFour");
             cards.add(new Card(UUID.randomUUID(), text(card, "issuer"), text(card, "lastFour")));
         }
-        return new Terms(number(report, "shippingKrw"), number(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
-            optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"));
+        List<String> options = null;
+        if (report.hasNonNull("options")) {
+            options = new ArrayList<>();
+            for (JsonNode value : array(report, "options", OPTIONS_MAX)) {
+                require(value.isString());
+                options.add(value.asString());
+            }
+        }
+        JsonNode failure = report.path("failureReason");
+        String failureReason = failure.isString() && failure.asString().isBlank() ? null : text(report, "failureReason");
+        return new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
+            optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
+            optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
+            report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, failureReason);
     }
 
 

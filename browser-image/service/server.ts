@@ -16,9 +16,11 @@ import { Socket } from "node:net";
 import { parseArgs } from "node:util";
 import { SyntheticSessions } from "./synthetic-store.ts";
 import { BrowserConnection } from "./connection.ts";
+import { openDialogs, safeClose } from "./dialogs.ts";
 import { BrowserWindows } from "./windows.ts";
 import { ScreenService } from "./screen-service.ts";
 import { ScreenFailure, siteHost } from "./sites.ts";
+import type { DialogGuard } from "./dialog-guard.ts";
 import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
 import { LoginService } from "./login-service.ts";
@@ -149,6 +151,7 @@ async function run(
   response: ServerResponse,
 ): Promise<Outcome> {
   const controller = new AbortController();
+  let dialogs: DialogGuard | undefined;
   const disconnect = () => controller.abort();
   response.once("close", disconnect);
   const timer = setTimeout(() => controller.abort(), deadlineMs);
@@ -195,6 +198,7 @@ async function run(
               controller.signal,
               inspected,
               deadlineMs,
+              (guard) => (dialogs = guard),
             )
           : operation === "ready"
             ? ready(
@@ -205,7 +209,12 @@ async function run(
               )
             : trimStartup(options.cdp, controller.signal, options.trimGapMs);
     const result = await Promise.race([work, deadline]);
-    return { status: 200, body: { ok: true, result } };
+    return {
+      status: 200,
+      body: { ok: true, result },
+      // 누르다 창 때문에 멈춘 것도 성공 응답이다. 글 없이 종류만 기록한다
+      kind: "dialog" in result ? "dialog" : undefined,
+    };
   } catch (error) {
     if (error instanceof ScreenFailure) {
       const result = failure(error.code);
@@ -213,12 +222,15 @@ async function run(
       return result;
     }
     if (error instanceof DeadlineExceeded || controller.signal.aborted) {
-      return failure(
+      const result = failure(
         "timeout",
         operation === "ready" || operation === "startup.trim"
           ? undefined
           : "timeout",
       );
+      await dialogs?.settle();
+      Object.assign(result.body, dialogs?.detail());
+      return result;
     }
     if (error instanceof ChromiumUnreachable)
       return failure("chromium_unreachable", error.kind);
@@ -451,12 +463,13 @@ async function main(): Promise<void> {
   if (key === null) console.error("browser service started without key");
   const log = new ActionLog(values.profile);
   log.prune();
-  const cdp = cdpHttp(cdpPort);
+  const dialogs = openDialogs();
+  const cdp = safeClose(cdpHttp(cdpPort), dialogs);
   const connection = new BrowserConnection(cdpPort);
   // 열쇠를 받은 서비스만 요청을 기다리지 않고 붙는다. 열쇠 없이 뜬 서비스는 아무 요청도 받지 않으므로 Chromium 에 붙지 않는다
   if (key !== null) connection.keep();
   const windows = new BrowserWindows(cdp, connection);
-  const screen = new ScreenService(windows);
+  const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
   const server = createService({
     evaluations,
