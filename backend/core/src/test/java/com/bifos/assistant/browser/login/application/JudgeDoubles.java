@@ -81,11 +81,10 @@ final class JudgeDoubles {
     }
 
 
-    /** 화면 대역이다. 누르기는 {@code press} 대역의 답을 따르고, 거짓이면 요청을 보내지 못한 것이다. */
+    /** 화면 대역이다. 따로 정하지 않은 누르기는 요청을 보내지 못한 것이다. */
     static LoginScreens screens() {
         LoginScreens screens = mock(LoginScreens.class);
-        when(screens.attempt(any(), any(), any(), any())).thenAnswer(call -> screens.press(call.getArgument(0), call.getArgument(1), call.getArgument(2),
-            call.getArgument(3)) ? PressOutcome.PRESSED : PressOutcome.NOT_SENT);
+        when(screens.attempt(any(), any(), any(), any())).thenReturn(PressOutcome.NOT_SENT);
         return screens;
     }
 

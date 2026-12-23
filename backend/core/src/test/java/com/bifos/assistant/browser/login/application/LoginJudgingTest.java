@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -26,6 +27,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.testsupport.TestClock;
 import java.nio.charset.StandardCharsets;
@@ -302,7 +304,7 @@ class LoginJudgingTest {
     void pressesAutoCodeRequestOnce() {
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
-        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
         LoginJudging judging = judging(elements,
             "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
         LoginEntry entry = entry(true);
@@ -310,7 +312,7 @@ class LoginJudgingTest {
         assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.JUDGING);
         LoginCardState card = judging.card(entry, "T1", form(), true);
 
-        verify(elements, times(1)).press(eq(7L), any(), eq(new LoginScreenDigest.Doc(null, 5.0)), argThat(element -> element.n() == 2));
+        verify(elements, times(1)).attempt(eq(7L), any(), eq(new LoginScreenDigest.Doc(null, 5.0)), argThat(element -> element.n() == 2));
         assertThat(card.step()).isEqualTo(LoginStep.CODE);
         assertThat(card.fields()).containsExactly("code");
         assertThat(card.codeRequests()).singleElement().satisfies(request -> {
@@ -329,7 +331,7 @@ class LoginJudgingTest {
 
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}").card(entry(true), "T1", form(), true);
 
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
         assertThat(card.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isFalse());
     }
 
@@ -339,7 +341,7 @@ class LoginJudgingTest {
     void codeRequestIsPressedOncePerSubmit() {
         String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
         LoginJudging judging = judging(elements, answer);
         LoginEntry entry = entry(true);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
@@ -347,13 +349,13 @@ class LoginJudgingTest {
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true, "https://login.example.com/verify2", 9)));
         LoginCardState next = judging.card(entry, "T1", form(), true);
 
-        verify(elements, times(1)).press(anyLong(), any(), any(), any());
+        verify(elements, times(1)).attempt(anyLong(), any(), any(), any());
         assertThat(next.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isTrue());
 
         LoginScreens before = JudgeDoubles.screens();
         when(before.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
         judging(before, answer).card(entry(false), "T1", form(), true);
-        verify(before, never()).press(anyLong(), any(), any(), any());
+        verify(before, never()).attempt(anyLong(), any(), any(), any());
     }
 
 
@@ -369,7 +371,7 @@ class LoginJudgingTest {
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
             judging(elements, answer).card(entry, "T1", form(), true);
-            verify(elements, never()).press(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(anyLong(), any(), any(), any());
         }
         LoginScreenDigest.Element disabled = new LoginScreenDigest.Element(2, "button", "", "", "계속", "", "", "", -1, "", true, 0);
         LoginScreenDigest.Element away = new LoginScreenDigest.Element(2, "a", "", "", "계속", "", "", "", -1, "ads.other.net", false, 0);
@@ -378,7 +380,7 @@ class LoginJudgingTest {
             when(elements.digest(7L, "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/next", "확인", 5, List.of(),
                 List.of(element), List.of())));
             judging(elements, answer).card(entry(true), "T1", form(), true);
-            verify(elements, never()).press(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(anyLong(), any(), any(), any());
         }
     }
 
@@ -399,7 +401,7 @@ class LoginJudgingTest {
                 judging(elements, "{\"login\": true, " + stage + ", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}")
                     .card(entry(true), "T1", form(), true);
 
-                verify(elements, never()).press(anyLong(), any(), any(), any());
+                verify(elements, never()).attempt(anyLong(), any(), any(), any());
             }
         }
     }
@@ -413,14 +415,14 @@ class LoginJudgingTest {
             when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(new LoginScreenDigest("https://accounts.idp-example.com/choose", "확인", 9,
                 List.of(new LoginScreenDigest.Text(0, "김철수", 2), new LoginScreenDigest.Text(1, line, 2)),
                 List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of())));
-            when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+            doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
             List<String> inputs = new ArrayList<>();
 
             rememberingJudging(elements, inputs, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
                 + "\"accounts\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}").card(providerEntry(), "ACC1", form(), true);
 
             assertThat(inputs).singleElement().satisfies(input -> assertThat(input).as("전에 고른 계정과 맞는 단추다").contains("\"rememberedAccount\":2"));
-            verify(elements, times(line.contains("동의") ? 0 : 1)).press(anyLong(), any(), any(), any());
+            verify(elements, times(line.contains("동의") ? 0 : 1)).attempt(anyLong(), any(), any(), any());
         }
     }
 
@@ -435,7 +437,7 @@ class LoginJudgingTest {
         LoginCardState card = rememberingJudging(elements, new ArrayList<>(), "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
             + "\"accounts\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}").card(providerEntry(), "ACC1", form(), true);
         assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
     }
 
 
@@ -465,7 +467,7 @@ class LoginJudgingTest {
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://www.wanted.co.kr/welcome", "확인", 5, List.of(),
             List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of())));
-        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
         LoginEntry returned = providerEntry();
         returned.site = "wanted.jobs";
         returned.provider.returned = returned.tab;
@@ -473,7 +475,7 @@ class LoginJudgingTest {
         judging(elements, "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2, \"service\": \"site\"}")
             .card(returned, "T1", form(), true);
 
-        verify(elements).press(eq(7L), any(), any(), argThat(element -> element.n() == 2));
+        verify(elements).attempt(eq(7L), any(), any(), argThat(element -> element.n() == 2));
     }
 
 
@@ -492,16 +494,16 @@ class LoginJudgingTest {
 
             judging(elements, human + service + "}").card(entry, "ACC1", form(), true);
 
-            verify(elements, never()).press(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(anyLong(), any(), any(), any());
         }
 
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(site));
-        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
         LoginEntry returned = providerEntry();
         returned.provider.returned = returned.tab;
         judging(elements, human + "\"site\"}").card(returned, "T1", form(), true);
-        verify(elements).press(eq(7L), any(), any(), argThat(element -> element.n() == 2));
+        verify(elements).attempt(eq(7L), any(), any(), argThat(element -> element.n() == 2));
     }
 
 
@@ -526,10 +528,10 @@ class LoginJudgingTest {
             entry.valuesSite = submitted;
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
-            when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+            doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
             judging(elements, "{\"login\":true,\"stage\":\"code\",\"code\":1,\"codeRequests\":[2],"
                 + "\"buttons\":[{\"n\":2,\"use\":\"continue\"}],\"auto\":2}").card(entry, "T1", form(), true);
-            verify(elements, times(submitted.equals(entry.site) ? 1 : 0)).press(anyLong(), any(), any(), any());
+            verify(elements, times(submitted.equals(entry.site) ? 1 : 0)).attempt(anyLong(), any(), any(), any());
         }
     }
 
@@ -542,12 +544,12 @@ class LoginJudgingTest {
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(7L, "T1")).thenReturn(Optional.of(digest));
             judging(elements, answer).card(entry(true), "T1", form(), true);
-            verify(elements, never()).press(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(anyLong(), any(), any(), any());
         }
 
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
-        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
         LoginEntry entry = entry(true);
         judging(elements, answer).card(entry, "T1", form(), true);
         assertThat(entry.requestedAt).as("요청으로 세어 같은 제출에서 다시 누르지 않는다").isEqualTo(entry.submits);
@@ -565,7 +567,7 @@ class LoginJudgingTest {
                 "T1", form(), true);
 
         assertThat(card.step()).isEqualTo(LoginStep.ACCOUNT);
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
     }
 
 
@@ -593,7 +595,7 @@ class LoginJudgingTest {
 
             assertThat(judging(elements, answer).card(entry(true), "T1", form(), true).step()).isIn(LoginStep.CONSENT, LoginStep.ACCOUNT);
 
-            verify(elements, never()).press(anyLong(), any(), any(), any());
+            verify(elements, never()).attempt(anyLong(), any(), any(), any());
         }
     }
 
@@ -777,7 +779,7 @@ class LoginJudgingTest {
 
         LoginCardState card = judging.card(entry, "T1", form(), true);
 
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
         assertThat(card.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("문자로 받기", "메일로 받기");
         assertThat(card.codeRequests()).noneMatch(LoginCardState.CodeRequest::resend);
         assertThat(entry.actions).hasSize(2);
@@ -985,7 +987,7 @@ class LoginJudgingTest {
         assertThat(card.accounts()).extracting(LoginCardState.Account::texts).containsExactly(List.of("홍길동", "a@example.com"), List.of("김철수"));
         assertThat(card.consent().items()).containsExactly("이름과 이메일을 공유합니다");
         assertThat(card.consent().allow()).isNull();
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
     }
 
 
@@ -1028,7 +1030,7 @@ class LoginJudgingTest {
             List.of(new LoginScreenDigest.Text(0, "홍길동", 1), new LoginScreenDigest.Text(1, "a@example.com", 1), new LoginScreenDigest.Text(2, "김철수", 2)),
             List.of(new LoginScreenDigest.Element(1, "div", "", "link", "홍길동"), new LoginScreenDigest.Element(2, "div", "", "link", "김철수")), List.of());
         when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(digest));
-        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
         List<String> inputs = new ArrayList<>();
         LoginJudging judging = rememberingJudging(elements, inputs, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
             + "\"accounts\": [1, 2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
@@ -1041,7 +1043,7 @@ class LoginJudgingTest {
 
         assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
         assertThat(inputs).singleElement().satisfies(input -> assertThat(input).contains("\"rememberedAccount\":2"));
-        verify(elements).press(eq(7L), eq(stage.account), any(), eq(new LoginScreenDigest.Element(2, "div", "", "link", "김철수")));
+        verify(elements).attempt(eq(7L), eq(stage.account), any(), eq(new LoginScreenDigest.Element(2, "div", "", "link", "김철수")));
         assertThat(entry.shown).isNull();
         assertThat(entry.presses).as("서버가 누른 뒤의 화면은 오른 누르기 차례의 키로 새로 판단한다").isEqualTo(1);
         assertThat(stage.chosenAccount).isEqualTo(rememberedAccount());
