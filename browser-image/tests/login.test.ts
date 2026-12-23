@@ -251,7 +251,8 @@ test("판단이 본 작업 탭의 공개 표시도 최상위 머리만 읽는다
     send: async (method: string) => {
       if (method === "Page.getFrameTree")
         return { frameTree: { frame: { id: "F1", loaderId: "L1", url } } };
-      if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: 1 };
       return { result: { value: display } };
     },
   };
@@ -290,12 +291,7 @@ test("판단이 본 작업 탭의 공개 표시도 최상위 머리만 읽는다
     purpose: "login",
   });
   await assert.rejects(
-    login.run(
-      "login.site-display",
-      key,
-      asLogin,
-      new AbortController().signal,
-    ),
+    login.run("login.site-display", key, asLogin, new AbortController().signal),
     { code: "page_changed" },
   );
 });
