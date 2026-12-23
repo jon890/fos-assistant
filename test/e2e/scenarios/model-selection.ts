@@ -143,7 +143,9 @@ export const modelSelectionScenario: Scenario = {
       `그룹 모델 목록을 다시 불렀는데 Hermes 가 ${callsAfter - callsBefore}번 더 불렸다`,
     );
 
-    step("고르지 않은 대화는 provider 와 모델을 빼고 보낸다");
+    step(
+      "고르지 않은 대화는 profile 의 기본 provider 와 모델을 적어 보내고 effort 는 뺀다",
+    );
     const plain = expectStatus(
       await call(context, "/chat/messages", {
         method: "POST",
@@ -155,10 +157,10 @@ export const modelSelectionScenario: Scenario = {
     ).json<Turn>();
     const sentPlain = context.hermes.lastSubmittedRuntime();
     expect(
-      sentPlain.provider === undefined &&
-        sentPlain.model === undefined &&
+      sentPlain.provider === PROFILE_DEFAULT.provider &&
+        sentPlain.model === PROFILE_DEFAULT.model &&
         sentPlain.reasoningEffort === undefined,
-      `기본값 대화의 요청에 모델이 실렸다: ${JSON.stringify(sentPlain)}`,
+      `기본값 대화가 profile 의 기본 모델을 적어 보내지 않았다: ${JSON.stringify(sentPlain)}`,
     );
 
     step("기본값 대화의 실행은 세션이 답한 profile 기본값을 적는다");
@@ -215,7 +217,7 @@ export const modelSelectionScenario: Scenario = {
     );
 
     step(
-      "사용자와 그룹 기본 칸이 없으면 모델을 싣지 않고 그룹 기본 칸을 정하면 선택 없는 대화가 그 칸으로 돈다",
+      "사용자와 그룹 기본 칸이 없으면 채운 첫 칸으로 돌고 그룹 기본 칸을 정하면 선택 없는 대화가 그 칸으로 돈다",
     );
     const inheritedConversationId = await emptyConversation(context);
     expectStatus(
@@ -232,10 +234,10 @@ export const modelSelectionScenario: Scenario = {
     );
     const noDefault = context.hermes.lastSubmittedRuntime();
     expect(
-      noDefault.provider === undefined &&
-        noDefault.model === undefined &&
-        noDefault.reasoningEffort === undefined,
-      `기본 칸이 없는데 모델이 실렸다: ${JSON.stringify(noDefault)}`,
+      noDefault.provider === "openai-codex" &&
+        noDefault.model === "example-fast" &&
+        noDefault.reasoningEffort === "low",
+      `기본 칸이 없는데 채운 첫 칸으로 돌지 않았다: ${JSON.stringify(noDefault)}`,
     );
     expectStatus(
       await call(context, "/chat/model-tiers/group", {
@@ -297,7 +299,7 @@ export const modelSelectionScenario: Scenario = {
     }
 
     step(
-      "profile 의 기본 모델을 숨기면 모델을 싣지 않는 실행도 제출하지 않고 MODEL_HIDDEN 으로 거절한다",
+      "기본 칸이 없는 대화가 돌 첫 칸의 모델을 숨기면 다음 칸으로 넘기지 않고 제출 전에 MODEL_HIDDEN 으로 거절한다",
     );
     expectStatus(
       await call(context, "/admin/model-hidden", {
@@ -307,29 +309,29 @@ export const modelSelectionScenario: Scenario = {
           entries: [
             {
               provider: PROFILE_DEFAULT.provider,
-              model: PROFILE_DEFAULT.model,
+              model: "example-fast",
             },
           ],
         },
       }),
       204,
-      "profile 기본 모델 숨김 저장",
+      "첫 칸 모델 숨김 저장",
     );
     try {
       const submitsBefore = context.hermes.submitCount();
-      // 사용자와 그룹 기본 칸이 모두 없는 새 대화는 모델을 싣지 않고 profile 의 기본 모델로 돈다.
+      // 사용자와 그룹 기본 칸이 모두 없는 새 대화는 채운 첫 칸(INSTANT)으로 돈다.
       const hiddenDefaultRun = await call(context, "/chat/messages", {
         method: "POST",
         token: context.tokens.dad,
         body: {
           conversationId: await emptyConversation(context),
-          text: "숨긴 profile 기본 모델 검사",
+          text: "숨긴 첫 칸 모델 검사",
         },
       });
       expect(
         hiddenDefaultRun.status === 409 &&
           hiddenDefaultRun.json<{ code?: string }>().code === "MODEL_HIDDEN",
-        `profile 기본 모델을 숨겼는데 MODEL_HIDDEN 으로 거절하지 않았다: ${hiddenDefaultRun.status}`,
+        `첫 칸의 모델을 숨겼는데 MODEL_HIDDEN 으로 거절하지 않았다: ${hiddenDefaultRun.status}`,
       );
       const hiddenDefaultExecution = (await executionsOf(context))[0];
       expect(
@@ -349,7 +351,7 @@ export const modelSelectionScenario: Scenario = {
           body: { entries: [] },
         }),
         204,
-        "profile 기본 모델 숨김 비우기",
+        "첫 칸 모델 숨김 비우기",
       );
     }
 
@@ -669,8 +671,35 @@ export const modelSelectionScenario: Scenario = {
       context.hermes.clearBlockedProviders();
     }
 
+    step(
+      "고른 칸의 사용 한도가 차면 넘기지 않고 MODEL_QUOTA_EXHAUSTED 로 실패하고 고른 모델을 실행 기록에 남긴다",
+    );
+    context.hermes.exhaustProvider(PROFILE_DEFAULT.provider);
+    try {
+      const exhausted = await call(context, "/chat/messages", {
+        method: "POST",
+        token: context.tokens.dad,
+        body: { conversationId: tierConversationId, text: "한도 검사" },
+      });
+      const body = exhausted.json<{ code?: string }>();
+      expect(
+        exhausted.status === 502 && body.code === "MODEL_QUOTA_EXHAUSTED",
+        `한도가 찼는데 MODEL_QUOTA_EXHAUSTED 로 실패하지 않았다: ${exhausted.status} ${JSON.stringify(body)}`,
+      );
+      const latest = (await executionsOf(context))[0];
+      expect(
+        latest?.status === "FAILED" &&
+          latest?.errorCode === "MODEL_QUOTA_EXHAUSTED" &&
+          latest?.provider === PROFILE_DEFAULT.provider &&
+          latest?.model === "example-deep",
+        `한도로 실패한 실행이 고른 모델로 남지 않았다: ${JSON.stringify(latest)}`,
+      );
+    } finally {
+      context.hermes.clearBlockedProviders();
+    }
+
     // 칸을 고르면 dad 의 기본 칸이 HIGH 로 남고, 그 사용자 기본 칸을 비우는 경로는 없다. 칸 정의를 비워 뒤에 도는
-    // 시나리오가 이 시나리오의 칸 모델로 돌지 않게 한다. 빈 칸은 요청에 모델을 싣지 않아 profile 의 기본값으로 돈다.
+    // 시나리오가 이 시나리오의 칸 모델로 돌지 않게 한다. 칸이 모두 비면 profile 의 기본 모델로 돈다.
     expectStatus(
       await call(context, "/chat/model-tiers/group", {
         method: "PUT",

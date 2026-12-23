@@ -120,6 +120,28 @@ class HermesModelCatalogTest {
 
 
     @Test
+    @DisplayName("기본 제공자가 이름만 있는 제공자면 기본값이 없는 것으로 읽고 고를 수 있는 목록에서도 뺀다")
+    void readsNamedOnlyProviderAsNoDefault() {
+        responseBody = """
+                {
+                  "provider": "fos-unselected",
+                  "model": "fos-unselected",
+                  "providers": [
+                    {"slug": "openai-codex", "authenticated": true, "models": ["example-model"]},
+                    {"slug": "fos-unselected", "authenticated": true, "models": ["fos-unselected"]}
+                  ]
+                }
+                """;
+
+        HermesModelCatalog catalog = client.readCatalog(baseUrl(), "dad");
+
+        assertThat(catalog.defaultProvider()).isNull();
+        assertThat(catalog.defaultModel()).isNull();
+        assertThat(catalog.providers()).extracting(HermesModelCatalog.Provider::slug).containsExactly("openai-codex");
+    }
+
+
+    @Test
     @DisplayName("기본값과 인증된 provider 의 모델을 읽고 설정하지 않은 provider 는 뺀다")
     void readsDefaultAndAuthenticatedProviderModelsAndDropsUnconfigured() {
         HermesModelCatalog catalog = client.readCatalog(baseUrl(), "dad");

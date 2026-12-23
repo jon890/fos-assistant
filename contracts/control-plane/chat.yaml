@@ -3685,6 +3685,11 @@ components:
           format: int64
         status:
           $ref: '#/components/schemas/DeliveryStatus'
+        afterMessageId:
+          type: integer
+          format: int64
+          nullable: true
+          description: failedDeliveries 에서만 쓴다. 실패하거나 멈춘 시각에 그 대화의 마지막이던 메시지 번호다. 그 전 메시지가 없으면 null 이다
     DeliveryStatus:
       type: string
       description: 결과 전달 묶음의 상태다. DELIVERING 전달 중, DELIVERED 부모 turn 이 답을 남김, FAILED 부모 turn 실패, STOPPED 사용자가 부모 turn 을 중지
@@ -5468,6 +5473,9 @@ components:
         note:
           type: string
           nullable: true
+        reopened:
+          type: boolean
+          description: 만료된 결제 인증 화면 대신 새로 띄운 화면인지다. 확인 안내가 note 를 쓰는 인증 넘기기에서도 새로 띄운 까닭을 알리는 데 쓴다. 다시 연 주문서는 note 의 글로 알린다. 없으면 거짓으로 본다
         guide:
           type: string
           nullable: true

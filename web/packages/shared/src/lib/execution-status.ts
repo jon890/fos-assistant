@@ -66,6 +66,7 @@ export function executionStatusLabel(
   if (isRunning(execution)) return "실행 중";
   if (isInterruptedByRestart(execution.errorCode)) return "중간에 중단됨";
   if (execution.errorCode === "PROVIDER_BLOCKED") return "모델을 쓸 수 없음";
+  if (execution.errorCode === "MODEL_QUOTA_EXHAUSTED") return "모델 한도 초과";
   if (execution.errorCode === "EMPTY_ANSWER") return "답을 만들지 못함";
   if (execution.errorCode === "NO_MODEL_AVAILABLE")
     return "사용할 수 있는 모델 없음";

@@ -176,7 +176,7 @@ provider 해석이 실패하면 이전 provider 가 남고 모델만 요청 값�
 그 상태에서 오는 404 는 provider 가 아니라 모델을 찾지 못한 것이다.
 
 **둘 다 보내지 않으면 그 profile 의 기본값으로 돈다.** 기본값은 `config.yaml` 의 `model.provider` 와 `model.default` 다.
-Control Plane 은 사용자가 대화에서 모델을 고르지 않았으면 두 칸을 모두 빼고 보낸다.
+Control Plane 은 두 칸을 늘 채워 보낸다. 비운 실행은 `HttpHermesRunsClient` 가 제출 전에 거절한다. 까닭은 아래 "기본 제공자가 먼저 준비된다" 에 있다.
 
 **reasoning effort 는 `model_options` 로 그 실행에만 준다.**
 본문의 `model_options: {"reasoning": {"effort": "<값>"}}` 을 받는다. 옛 형식 `model_options.reasoning_effort` 도 받는다.
@@ -198,6 +198,34 @@ Control Plane 은 사용자가 대화에서 모델을 고르지 않았으면 두
 근거는 [v0.21.3 `gateway/platforms/api_server.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/gateway/platforms/api_server.py) 의 `_request_reasoning_config`, `_request_agent_overrides` 와
 [v0.21.3 `gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/gateway/platforms/api_server_runs.py) 가 그것을 넘기는 자리다. v0.21.5 에서도 같다.
 
+### 기본 제공자가 먼저 준비된다
+
+v0.23.5 의 소스와, 외부망을 끊은 컨테이너의 실측으로 확인했다.
+
+**Hermes 는 요청의 `provider` 보다 설정의 기본 제공자를 먼저 준비한다.** `gateway/run_turn_runner.py` 의 `_run_sync_scoped` 가 `_resolve_session_agent_runtime`(기본 제공자)을 부른 뒤 `prepare_api_runtime`(요청 제공자)을 부른다.
+기본 제공자의 한도가 찼거나 토큰이 없으면 앞 단계에서 끝난다. 다른 제공자를 고른 실행도 모델을 부르지 못하고 실패한다.
+요청 제공자를 준비하지 못하면 실패로 끝나고 다른 제공자로 넘어가지 않는다.
+
+이 순서를 plugin 으로 바꿀 길은 없다. 실행 API 의 요청은 모델 준비 전에 `pre_gateway_dispatch` 를 부르지 않고, `PATCH /api/sessions` 는 모델을 받지 않는다.
+그래서 기본 제공자 자리에 준비가 실패하지 않는 이름만 있는 제공자 `fos-unselected` 를 둔다. 값은 `hermes/profile-template/config.yaml.template` 이 갖는다.
+
+| 설정 | 까닭 |
+| --- | --- |
+| `model.provider`, `model.default` 가 `fos-unselected` | 준비가 실패하지 않아 요청 제공자까지 간다 |
+| `providers.fos-unselected.base_url` 이 듣는 곳 없는 주소 | 요청이 잘못 나가도 다른 모델이 답하지 않는다. 제공자를 비운 실행은 실패로 끝나지 않고 다시 시도하기만 하므로 Control Plane 이 먼저 거절한다 |
+| `providers.fos-unselected.models.fos-unselected.context_length` 가 100000000 | Hermes 는 답하기 전에 대화가 **기본 모델** 문맥의 85% 를 넘으면 **기본 제공자** 로 요약을 부른다(`gateway/run_turn_hygiene.py`). 이름만 있는 제공자로 가면 요약이 실패하는데도 앞 내용이 줄어든다. 도달할 수 없는 값으로 막는다. `model.context_length` 에 적은 값은 읽히지 않는다 |
+| `compression.hygiene_hard_message_limit` 가 100000000 | 같은 요약을 메시지 수로도 건다 |
+| `compression.abort_on_summary_failure` 가 `true` | 고른 모델의 요약이 실패하면 앞 내용을 버리고 성공하는 대신 실행을 실패로 남긴다. 대화는 줄지 않고 다음 메시지에서 다시 요약한다 |
+
+대화의 요약은 고른 모델이 자기 문맥 한도에 맞춰 한다. 512K 보다 작은 모델은 75%, 그 이상은 50% 에서 시작한다(`_effective_threshold_percent`).
+실제 Claude(문맥 200,000 토큰인 Haiku 4.5)로 확인했다. 여러 번 말한 대화는 150,000 토큰에서 미리 요약했다. 약 219,000 토큰을 한 번에 보내 거절당한 실행은 3번 모두 요약한 뒤 답했고 앞에서 말한 사실을 기억했다.
+요약할 앞부분이 없을 만큼 메시지 하나가 크면 실패로 남는다.
+
+그 밖의 보조 호출은 기본 제공자를 쓰지 않는다. 제목 만들기와 하위 위임은 고른 제공자로 갔고(실측), 웹 본문 읽기는 모델을 부르지 않는다(`tools/web_tools_truncate.py`, 소스 확인).
+사진도 고른 제공자로 갔다. Claude 의 사진 지원 판정은 기본 제공자를 바꿔도 같았고, ChatGPT 와 Grok 은 외부망이 없어 판정을 확인하지 못했다.
+
+`hermes/tests/unselected_provider_live/run.py` 가 실제 gateway 로 이 절을 확인한다. 이름만 있는 제공자로 나간 모델 요청이 하나라도 있으면 실패한다.
+
 ### 조회 응답의 `model` 은 실제로 돈 모델이 아니다
 
 아래는 v0.21.0 과 v0.21.3 의 계약이다.
@@ -216,6 +244,7 @@ fallback 으로 넘어간 뒤의 모델까지 그쪽에 들어 있다.
 
 그래서 Control Plane 은 실행의 `runtime` 에 provider 와 모델이 둘 다 있으면 그 짝을 실행 기록에 적는다.
 둘 중 하나라도 없으면 세션 조회, 실행의 `runtime`, 대화가 고른 값 순서로 먼저 있는 것을 칸마다 따로 채운다.
+모델을 부르기 전에 실패하거나 취소된 실행(토큰이 없거나 0)은 요청한 짝을 그대로 적는다. 세션에는 앞 실행의 모델이 남아 있어 칸마다 채우면 요청한 제공자와 앞 실행의 모델이 섞인다.
 
 `POST /api/sessions/{id}/chat` 은 응답에 `runtime` 을 담아 요청한 것과 실제로 돈 것을
 한 응답에서 대조할 수 있다. v0.21.3 까지는 그 블록이 `/v1/runs` 에 없었다. v0.21.5 는 위 "v0.21.5 에서 달라진 두 가지" 처럼 실행 조회에도 싣는다.
@@ -306,15 +335,16 @@ HTTP 상태로는 판정하지 못한다. 제출은 늘 202 이고 조회는 늘
 | 상황 | 무엇이 오나 |
 | --- | --- |
 | 그 provider 의 계정이 전부 막힘 | `status` 가 `failed`, `error` 가 `⚠️ Provider authentication failed:` 로 시작 |
+| 그 provider 의 사용 한도가 차서 모델을 부르지 못함 | `status` 가 `failed` 이고 조회의 `error` 는 비어 있다. 종료 사건 `run.failed` 의 `error` 에 `quota exhausted (429)` 가 든다. ChatGPT 구독에서 확인했다. Control Plane 은 이 글을 `MODEL_QUOTA_EXHAUSTED` 로 남긴다 |
 | 모델 이름이 그 provider 에 없음 | `HTTP 404` 로 시작하는 상류 본문 |
 | 잔액 부족 | `HTTP 402` 로 시작하는 상류 본문 |
 
-**첫 줄의 접두사만 판정 근거로 쓴다.** Hermes 가 붙이는 고정 문자열이고 한 경로만 탄다.
+**앞 두 줄의 글만 판정 근거로 쓴다.** Hermes 가 스스로 적는 고정 문자열이다.
 나머지는 상류 provider 가 보낸 것이라 문구가 바뀔 수 있다.
 
 **한 provider 안에서 계정을 돌려 쓰는 것은 Hermes 가 한다.**
 `hermes auth` 가 provider 마다 credential 을 여럿 두고 막힌 것과 남은 시간을 기억한다.
-그래서 위 접두사가 오는 시점은 **그 provider 의 계정이 전부 막혔을 때**다.
+그래서 위 글이 오는 시점은 **그 provider 의 계정이 전부 막혔을 때**다.
 Control Plane 은 그 위층만 맡는다. credential 을 다루는 코드를 우리가 갖지 않는다.
 
 소진 상태를 HTTP 로 읽는 경로는 없다. `hermes auth list` 는 정확히 알지만 CLI 뿐이다.
