@@ -58,6 +58,9 @@ public class RoomNotices {
         NotificationKind.EVENT_CHECK_REPORTED,
         NotificationKind.MORNING_BRIEFING);
 
+    /** 사람이 대화에서 할 일이 없어 줄을 적지 않는 알림 종류다. 배포 뒤 확인과 시나리오 확인의 실패는 관리자 품질 화면과 웹 푸시가 알린다. */
+    private static final Set<NotificationKind> NOT_FOR_ROOM = Set.of(NotificationKind.QUALITY_CHECK_FAILED);
+
     /** 같은 알림 줄을 찾을 때 보는 최근 알림 줄의 수다. */
     private static final int RECENT_LINES = 50;
 
@@ -140,7 +143,7 @@ public class RoomNotices {
 
     private boolean needsLine(Notification notification) {
         NotificationKind kind = notification.kind();
-        if (SHOWN_IN_ROOM.contains(kind)) {
+        if (SHOWN_IN_ROOM.contains(kind) || NOT_FOR_ROOM.contains(kind)) {
             return false;
         }
         boolean toConversation = notification.targetType() == NotificationTargetType.CONVERSATION;

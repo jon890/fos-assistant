@@ -6,8 +6,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -16,9 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import java.util.List;
-import org.mockito.InOrder;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
-import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -26,7 +22,6 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -70,12 +65,11 @@ class HandoffReloginsTest {
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
-    private final ConversationNotices notices = mock(ConversationNotices.class);
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
-    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(), continuation, users,
+    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, continuation, users,
         subtaskExecutions, tasks, Clock.systemUTC());
     private ConnectorAction action;
 
@@ -103,14 +97,13 @@ class HandoffReloginsTest {
 
 
     @Test
-    @DisplayName("상한 안에 다시 로그인을 마치면 넘기기를 RELOGGED 로 닫고 알림 줄을 남기며 카드와 알림은 내지 않는다")
+    @DisplayName("상한 안에 다시 로그인을 마치면 넘기기를 RELOGGED 로 닫고 카드와 알림은 내지 않는다")
     void reloggedInTime() {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
 
         assertThat(relogins.run(action, true, Instant.now())).isTrue();
 
         verify(handoffs).close(action, false, HandoffOutcome.RELOGGED);
-        verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
         verify(handoffs, never()).announce(any());
         verify(handoffs, never()).changed(any());
         verify(continuation, never()).resumeWhenIdle(any(), any());
@@ -120,12 +113,11 @@ class HandoffReloginsTest {
 
 
     @Test
-    @DisplayName("저장한 제공자로 바로 로그인하면 그 제공자 계정으로 로그인했다는 줄을, 넘어간 뒤 카드로 가면 넘어간 줄을 남긴 뒤 카드를 띄운다")
-    void directLoginNotices() {
+    @DisplayName("저장한 제공자로 바로 로그인하면 카드 없이 이어 가고, 다른 방식도 실패하면 카드를 띄운다")
+    void directLoginWithoutNotice() {
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null,
             List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.DONE))));
         assertThat(relogins.run(action, true, Instant.now())).isTrue();
-        verify(notices).post(CONVERSATION, "Google 계정으로 네이버에 로그인했어요.");
 
         Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null, null,
             List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), ReloginTry.siteValues(ReloginTry.Result.STOP)));
@@ -133,15 +125,13 @@ class HandoffReloginsTest {
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
         relogins.run(action, true, Instant.now());
 
-        InOrder order = inOrder(notices, handoffs);
-        order.verify(notices).post(CONVERSATION, "Google로 로그인하지 못해 네이버 아이디로 다시 해 볼게요.");
-        order.verify(handoffs).announce(action);
+        verify(handoffs).announce(action);
     }
 
 
     @Test
-    @DisplayName("다시 로그인이 끝내 사이트 거부 화면을 남기면 그 까닭의 알림 줄을 남긴 뒤 카드가 로그인 탭을 이어받는다")
-    void rejectedLeavesNoticeLine() {
+    @DisplayName("다시 로그인이 끝내 사이트 거부 화면을 남기면 카드가 로그인 탭을 이어받는다")
+    void rejectedHandsTabToCard() {
         LoginTab tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
         });
         LoginForm.Progress progress = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("password"), false);
@@ -150,9 +140,7 @@ class HandoffReloginsTest {
 
         assertThat(relogins.run(action, true, Instant.now())).isFalse();
 
-        InOrder order = inOrder(notices, logins);
-        order.verify(notices).post(CONVERSATION, "네이버 사이트가 로그인을 받지 않았어요. 화면에서 직접 로그인해 주세요");
-        order.verify(logins).adopt(HANDOFF, OWNER, rejected);
+        verify(logins).adopt(HANDOFF, OWNER, rejected);
         verify(handoffs).announce(action);
     }
 
@@ -171,13 +159,12 @@ class HandoffReloginsTest {
         verify(logins).adopt(HANDOFF, OWNER, settled);
         verify(handoffs).announce(action);
         verify(handoffs, never()).close(any(), anyBoolean(), any());
-        verify(notices, never()).post(anyLong(), anyString());
         assertThat(relogins.cardShown(action)).as("카드가 떠 있어 fos-ctx 에 login_card 로 답한다").isTrue();
     }
 
 
     @Test
-    @DisplayName("상한을 넘기면 카드를 relogging 으로 띄우고, 뒤에서 마치면 대기 메시지 없이 카드가 있던 답을 잇는 이어 가는 turn 을 열며 그때 넘기기를 DONE 으로 닫고 알림 줄을 남긴다")
+    @DisplayName("상한을 넘기면 카드를 relogging 으로 띄우고, 뒤에서 마치면 대기 메시지 없이 카드가 있던 답을 잇는 이어 가는 turn 을 열며 그때 넘기기를 DONE 으로 닫는다")
     void overLimitContinuesWithoutUserMessage() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenAnswer(ignored -> {
@@ -201,7 +188,6 @@ class HandoffReloginsTest {
         release.countDown();
         tasks.awaitIdle(Duration.ofSeconds(5));
         verify(handoffs).close(action, false, HandoffOutcome.DONE);
-        verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
         assertThat(opened.get().conversationId()).isEqualTo(CONVERSATION);
         assertThat(opened.get().originExecutionId()).as("카드를 띄운 turn 의 답을 잇는다").isEqualTo(11L);
         assertThat(opened.get().text()).isEqualTo(HandoffRelogins.RELOGGED_MESSAGE).startsWith("[다시 로그인]");
@@ -211,7 +197,7 @@ class HandoffReloginsTest {
 
 
     @Test
-    @DisplayName("하위 작업 실행의 넘기기를 뒤에서 다시 로그인하면 대기 메시지와 서버 이어 가기 없이 DONE 으로 닫고 알림 줄만 남긴다")
+    @DisplayName("하위 작업 실행의 넘기기를 뒤에서 다시 로그인하면 대기 메시지와 서버 이어 가기 없이 DONE 으로 닫는다")
     void subtaskReloggedLaterClosesWithoutPendingMessage() throws Exception {
         when(subtaskExecutions.findSubtaskId(11L)).thenReturn(5L);
         CountDownLatch release = new CountDownLatch(1);
@@ -225,7 +211,6 @@ class HandoffReloginsTest {
         tasks.awaitIdle(Duration.ofSeconds(5));
 
         verify(handoffs).close(action, false, HandoffOutcome.DONE);
-        verify(notices).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
         verify(continuation, never()).resumeWhenIdle(any(), any());
         verify(continuation, never()).resume(any());
     }
@@ -307,7 +292,6 @@ class HandoffReloginsTest {
 
         verify(handoffs, never()).close(any(), anyBoolean(), any());
         verify(handoffs).announce(action);
-        verify(notices, never()).post(anyLong(), anyString());
     }
 
 
@@ -328,15 +312,4 @@ class HandoffReloginsTest {
         verify(handoffs).announce(action);
     }
 
-
-    @Test
-    @DisplayName("성공 알림 줄을 남기지 못해도 넘기기를 닫았으면 relogged 로 답한다")
-    void noticeFailureKeepsRelogged() {
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
-        doThrow(new IllegalStateException("db")).when(notices).post(anyLong(), anyString());
-
-        assertThat(relogins.run(action, true, Instant.now())).isTrue();
-
-        verify(handoffs).close(action, false, HandoffOutcome.RELOGGED);
-    }
 }

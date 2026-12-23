@@ -13,6 +13,13 @@
 // public-safe 출력에는 비공개 값이 있을 수 있어 성공·실패 모두 화면에 보인 뒤 로그를 지운다.
 // 조사 뒤 로그 정리: rm -r -- "<출력한 원본 로그의 상위 폴더>". 자동으로 만료하지 않는다.
 //
+// 몇 초에 끝나는 가벼운 단계를 먼저 돌리고, 모두 통과했을 때만 나머지를 맥 공용 무거운 검사 대기열(orch slot heavy)에 넘긴다.
+//   스스로 줄을 서므로 이 명령을 대기열로 감싸지 않는다. 감싸서 불러도 다시 줄을 서지 않고 모든 단계를 그 자리에서 돈다.
+//   orch 가 없는 머신과 CI 에서는 줄을 서지 않고 모든 단계를 차례로 돈다. 어느 쪽이든 도는 단계는 같다.
+//   PR 크기 단계가 오류로 실패하면 대기열에 넘기지 않고 멈춘다. 줄을 서지 않는 실행은 위처럼 나머지 검사를 계속한다.
+//   검사하는 사이 파일이나 커밋이 바뀌면 공개 정보 검사를 포함한 가벼운 단계를 끝에 다시 돈다.
+//   대기열 자체가 실패하면 마지막 줄이 `실패: 대기열(종료 코드 N)` 이다.
+//
 // 사용법: node scripts/dev/check-local.ts [--fast [--all] | --skip-browser] [브라우저 spec ...]
 // --fast 는 PR 을 열기 전에 쓴다. 몇 분 안에 끝나는 단계만 돈다.
 //   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/, 브라우저 이미지의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
@@ -45,11 +52,16 @@
 // 종료 코드: 0 모두 통과, 1 어느 단계가 실패, 2 사용법이나 Node 버전 오류.
 // 단계의 명령은 PATH 에서 찾는다(node, pnpm, bun, git, python3). 저장소의 TypeScript 검사 스크립트만 이 프로세스의 Node 로 부른다.
 // pnpm 이 없으면 web-install 전에 멈춘다. Homebrew mise 2026.12.2 미만은 Sigstore 신뢰 루트 서버의 TLS 1.3 에 접속하지 못해 서명 확인이 실패하고, pnpm 버전을 낮춰도 깨끗한 설치는 같이 실패한다.
-import { mkdtempSync, rmSync, rmdirSync } from "node:fs";
+import { mkdtempSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { capture, run } from "./check-local-actions.ts";
-import { checks, StepFailed } from "./check-local-run.ts";
+import {
+  checks,
+  FAILED_STEP_FILE,
+  QUEUED_LOG_DIR,
+  StepFailed,
+} from "./check-local-run.ts";
 export { noticeLines, tail } from "./check-local-run.ts";
 
 // 저장소 root 는 이 파일의 두 단계 위다. 셸의 `cd "$(dirname "$0")/../.." && pwd` 처럼 링크를 풀지 않은 경로를 쓴다.
@@ -103,11 +115,25 @@ function main(argv: string[]): number {
     return 2;
   }
 
+  // 대기열로 넘겨받은 실행이다. 로그 폴더를 지우는 일과 마지막 줄은 줄을 세운 쪽이 맡는다.
+  const queuedLogDir = process.env[QUEUED_LOG_DIR];
+  if (queuedLogDir) {
+    // 단위 테스트가 부르는 check-local.ts 까지 물려받아 가벼운 단계를 건너뛰지 않게 지운다.
+    delete process.env[QUEUED_LOG_DIR];
+    try {
+      return checks(ROOT, queuedLogDir, fast, all, skipBrowser, args, true);
+    } catch (error) {
+      if (!(error instanceof StepFailed)) throw error;
+      writeFileSync(join(queuedLogDir, FAILED_STEP_FILE), error.message);
+      return 1;
+    }
+  }
+
   const tmpRoot = resolve(process.env.TMPDIR || "/tmp");
   const logDir = mkdtempSync(join(tmpRoot, "fos-assistant-check."));
   let status = 1;
   try {
-    status = checks(ROOT, logDir, fast, all, skipBrowser, args);
+    status = checks(ROOT, logDir, fast, all, skipBrowser, args, false);
   } catch (error) {
     if (!(error instanceof StepFailed)) throw error;
     status = 1;
