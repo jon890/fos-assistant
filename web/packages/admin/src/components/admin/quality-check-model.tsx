@@ -98,6 +98,7 @@ async function save(option: Option | null): Promise<CheckModel | string> {
  * 배포 뒤 확인이 돌 모델을 고르는 칸이다(docs/features/admin/agent-quality/design.md 의 「배포 뒤 확인의 모델」).
  *
  * <p>저장하는 동안 고른 값을 먼저 보이고 칸을 막는다. 실패하면 앞 값으로 되돌리고 까닭을 알린 뒤 목록을 다시 읽는다.
+ * 다시 읽기가 끝날 때까지 칸을 막아, 늦게 온 응답이 그 뒤에 고른 값을 덮지 않게 한다.
  */
 export function QualityCheckModel() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -147,7 +148,9 @@ export function QualityCheckModel() {
     );
     if (typeof result === "string") {
       setError(result);
-      reload();
+      setDraft(selected);
+      const next = await read();
+      if (next !== null) setLoaded(next);
     } else {
       setLoaded((value) =>
         value === null ? value : { ...value, model: result },

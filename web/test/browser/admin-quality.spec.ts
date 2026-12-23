@@ -988,21 +988,33 @@ test("확인 모델 칸은 켠 구독의 모델이 있는 단계만 보이고, �
   ]);
 });
 
-test("확인 모델 저장이 거절되면 고르기를 앞 값으로 되돌리고 까닭을 알린다 @both", async ({
+test("확인 모델 저장이 거절되면 고르기를 앞 값으로 되돌리고 까닭을 알리고, 다시 읽는 동안에는 칸을 막는다 @both", async ({
   page,
 }) => {
   await fakeQuality(page, () => READY, []);
-  await page.route("**/api/admin/quality/check-model", (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({
-          status: 200,
-          json: { category: "claude", tier: "MEDIUM", unreadable: false },
-        })
-      : route.fulfill({
-          status: 400,
-          json: { code: "VALIDATION_FAILED", message: "the tier is empty" },
-        }),
-  );
+  let rejected = false;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // 거절 뒤 다시 읽기를 붙잡아, 그동안 칸이 막혀 있는지 본다.
+  await page.route("**/api/admin/model-tiers", async (route) => {
+    if (rejected) await held;
+    return route.fulfill({ status: 200, json: GROUP_MODEL_TIERS });
+  });
+  await page.route("**/api/admin/quality/check-model", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({
+        status: 200,
+        json: { category: "claude", tier: "MEDIUM", unreadable: false },
+      });
+    }
+    rejected = true;
+    return route.fulfill({
+      status: 400,
+      json: { code: "VALIDATION_FAILED", message: "the tier is empty" },
+    });
+  });
   await page.goto("/admin/quality");
 
   const box = page.getByTestId("quality-check-model");
@@ -1013,7 +1025,10 @@ test("확인 모델 저장이 거절되면 고르기를 앞 값으로 되돌리�
     "그룹에서 끈 범주이거나 그 단계에 모델이 없어요",
   );
   await expect(select).toHaveValue("claude:MEDIUM");
+  await expect(select).toBeDisabled();
+  release();
   await expect(select).toBeEnabled();
+  await expect(select).toHaveValue("claude:MEDIUM");
 });
 
 test("저장된 확인 모델이 깨졌거나 고를 수 없게 됐으면 알리고 다시 고르게 한다", async ({
