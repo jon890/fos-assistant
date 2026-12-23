@@ -61,6 +61,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -1169,6 +1170,39 @@ public class PaymentFlows implements PaymentFlowHooks {
             peek(rootId).ifPresent(found -> outcomeOf(found.flow()).ifPresent(outcome -> out.put(rootId, outcome)));
         }
         return out;
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> reopenedAuthentications(Collection<ConnectorAction> handoffs) {
+        return handoffs.stream()
+            .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedAuthentication(found.flow(), row)).isPresent())
+            .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    /**
+     * 다시 눌러 새로 띄운 인증 화면인가. 마지막 선택으로 산 묶음은 인증 화면을 {@code PAYMENT} 로 넘긴다. 결과를 몰라 넘긴 탭 확인은 인증 화면이 아니라 뺀다. 다시 누르는 중({@code RESUBMITTING}, {@code REOPENING})에 아직 열려 있는 것은 만료된 앞 화면이라 뺀다. 마지막 선택으로 산
+     * 묶음은 넘기기마다 줄이 달라, 다시 누른 뒤 처음 연 화면만 고른다.
+     */
+    private boolean reopenedAuthentication(PaymentFlow flow, ConnectorAction row) {
+        HandoffNeed authentication = flow.kind() == PaymentKind.LAST_CHOICE ? HandoffNeed.PAYMENT : HandoffNeed.PAYMENT_AUTH;
+        if (row.handoff() == null || row.handoff().need() != authentication) {
+            return false;
+        }
+        if (!flow.retried() || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.REOPENING) {
+            return false;
+        }
+        return switch (flow.kind()) {
+            case AUTH -> Objects.equals(flow.attemptActionId(), row.id());
+            case LAST_CHOICE -> {
+                Instant sentAt = flow.choice().current().sentAt();
+                yield !row.handoff().at().isBefore(sentAt) && actions.findByPaymentRootIdOrderByIdAsc(row.paymentRootId()).stream()
+                    .noneMatch(earlier -> earlier.id() < row.id() && earlier.handoff() != null && !earlier.handoff().at().isBefore(sentAt));
+            }
+            case ORDER_SHEET -> false;
+        };
     }
 
 

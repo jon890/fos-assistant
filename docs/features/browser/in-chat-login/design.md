@@ -95,7 +95,7 @@ PR6 과 PR7 도 이 경계를 그대로 쓴다.
 - 로그인 방식은 `SavedLogins` 가 저장 줄과 함께 갖는다.
 - 플러그인과 fos-ctx, 모델이 받는 것은 바뀌지 않는다.
 
-PR8 과 PR9 는 판단을 모델로 옮기고 경계는 지금 자리에 둔다([ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md)).
+PR8 과 PR9 는 판단을 모델로 옮기고 경계는 지금 자리에 둔다([ADR-20261204 / login-model-judgment](../../../adr/archive/ADR-20261204-login-model-judgment.md)).
 
 | 모듈 | 더하는 것 |
 | --- | --- |
@@ -673,7 +673,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 
 ### 2026-12-04 개정: 판단은 모델, 경계는 코드
 
-스펙 DECISION63 부터 DECISION90 이다. **로그인 화면인지, 어떤 방법이 있는지, 지금 어느 단계인지, 끝났는지는 Control Plane 이 부르는 모델이 화면 요약을 읽고 정한다. 코드는 넣는 곳과 누르는 단추의 경계만 본다**([ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md)).
+스펙 DECISION63 부터 DECISION90 이다. **로그인 화면인지, 어떤 방법이 있는지, 지금 어느 단계인지, 끝났는지는 Control Plane 이 부르는 모델이 화면 요약을 읽고 정한다. 코드는 넣는 곳과 누르는 단추의 경계만 본다**([ADR-20261204 / login-model-judgment](../../../adr/archive/ADR-20261204-login-model-judgment.md)).
 지금 코드에서 무엇을 바꾸고 무엇을 남기는지는 아래와 같다.
 
 | 지금 코드 | PR8, PR9 뒤 |
@@ -1128,7 +1128,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 
 | 고칠 곳 | 고칠 내용 | PR |
 | --- | --- | --- |
-| [ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md) | 새 ADR. 로그인 판단을 모델로 옮기고 Control Plane 은 경계만 지킨다 | 이 설계 PR |
+| [ADR-20261204 / login-model-judgment](../../../adr/archive/ADR-20261204-login-model-judgment.md) | 새 ADR. 로그인 판단을 모델로 옮기고 Control Plane 은 경계만 지킨다 | 이 설계 PR |
 | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" | 등록 도메인 범위, 같은 등록 도메인의 끼워진 화면, 저장한 제공자로 묻지 않는 로그인과 다시 시도 상한 | 이 설계 PR 에 개정 줄, 구현은 PR9 |
 | [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR5 브라우저 카드" | 로그인 넘기기를 낸 답에는 브라우저 카드를 그리지 않는다 | PR8 개정(2026-12-05): 서비스 연결 스펙 DECISION97 부터 DECISION99 로, 로그인 카드는 요청 카드 자리에서 그림 대신 보이고 끝나면 한 줄로 남지 않고 요청 카드째 접힌다 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `connector_action.handoff_site`(2026-12-07 개정으로 하지 않는다, DECISION42), 실행 줄의 판단 실행 표시와 지우기를 마친 때 컬럼, `login_method` 의 `site` 와 `account`, `delegated_subtask.keep_dependents`(2026-12-07 개정으로 `continue_dependents`) | PR8, PR9 |
@@ -1627,7 +1627,7 @@ PR8 은 배포 뒤 사람 계정 확인에서 LinkedIn(칸과 "Apple로 로그�
 | DECISION83 | 휴대폰 입력창의 자리(PR11) | 카드와 같은 입력 상태를 쓰는 화면 고정 덮개. 지금 원격 화면 덮개의 `data-card-screen` 과 키보드 높이 값을 쓰고, 뒤로 가기는 기록 한 칸으로 받는다 | 작성자 | 덮개가 화면을 다 덮으면 비서 얼굴, 확인할 일, 메시지 입력창을 따로 숨기지 않아도 된다. 같은 입력 상태라 닫아도 글자가 남는다(스펙 DECISION114). 하단 메뉴 숨김과 키보드 맞춤은 원격 화면이 이미 쓰는 길이다 |
 | DECISION84 | 입력창의 폭 기준(PR11) | 1024px 그대로 | 작성자 | 스펙 DECISION114 이 확인을 넘겼다. 하단 메뉴와 휴대폰 머리 줄은 768px 에서 바뀌지만, 입력창은 화면 전체를 덮으므로 768px 부터 1023px 사이에서도 대화 화면을 가린다. 원격 화면의 기준과 같다 |
 | DECISION85 | PR11 의 나눔과 옛 웹(PR11) | backend PR 다음 web PR. backend PR 이 웹의 단계 타입과 응답 검사, 새 단계를 지금 모양으로 그리는 작은 연결을 함께 담는다 | 작성자 | 층 기준(루트 `AGENTS.md`)을 따른다. 옛 웹은 모르는 단계를 받으면 카드를 그리지 못한다(PR8 의 배포 순서와 같은 까닭) |
-| DECISION86 | 서버가 확인 창(alert)을 닫는 것과 경계(PR11) | 누르는 단추 목록에 넣지 않고, 로그인 탭의 `WORKING` 동안 `alert` 종류만 닫는 경계 예외로 둔다. [ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md) 에 개정 줄을 더한다 | 작성자 | 그 ADR 은 서버가 사람 없이 누르는 것을 닫힌 목록으로 둔다. `alert` 은 사이트 화면의 단추가 아니고 답이 하나라 사람의 선택을 대신하지 않지만, 서버가 사이트에 하는 새 동작이라 경계 문서에 남긴다. 사람이 원격 화면을 연 뒤에는 닫지 않는다 개정(2026-12-13, [로그인 상태 오래 유지하기](../login-keep/design.md) 설계 DECISION14): 서버가 유지를 누른 직후 뜬 창(카드, 다시 로그인, 제공자 화면, "다 했어요" 뒤, 원격 화면을 넘기기 전)은 이 결정의 예외로 `confirm` 과 `prompt` 도 취소하고 글을 적지 않는다. 원격 화면을 넘기기 전의 창도 취소하는 것은 창이 뜬 뒤 붙는 원격 화면이 그 창을 받지 못하기 때문이다 |
+| DECISION86 | 서버가 확인 창(alert)을 닫는 것과 경계(PR11) | 누르는 단추 목록에 넣지 않고, 로그인 탭의 `WORKING` 동안 `alert` 종류만 닫는 경계 예외로 둔다. [ADR-20261204 / login-model-judgment](../../../adr/archive/ADR-20261204-login-model-judgment.md) 에 개정 줄을 더한다 | 작성자 | 그 ADR 은 서버가 사람 없이 누르는 것을 닫힌 목록으로 둔다. `alert` 은 사이트 화면의 단추가 아니고 답이 하나라 사람의 선택을 대신하지 않지만, 서버가 사이트에 하는 새 동작이라 경계 문서에 남긴다. 사람이 원격 화면을 연 뒤에는 닫지 않는다 개정(2026-12-13, [로그인 상태 오래 유지하기](../login-keep/design.md) 설계 DECISION14): 서버가 유지를 누른 직후 뜬 창(카드, 다시 로그인, 제공자 화면, "다 했어요" 뒤, 원격 화면을 넘기기 전)은 이 결정의 예외로 `confirm` 과 `prompt` 도 취소하고 글을 적지 않는다. 원격 화면을 넘기기 전의 창도 취소하는 것은 창이 뜬 뒤 붙는 원격 화면이 그 창을 받지 못하기 때문이다 |
 | DECISION87 | 공개 확인과 헤드 추출 | 브라우저는 로그인 탭의 후보만 읽는다. Control Plane이 공개 HTML에서 후보를 직접 다시 읽고, 새로 만든 PNG의 상한을 검사한 뒤 저장한다 | 작성자 | 사용자별 브라우저 컨테이너가 익명 비교 값도 만들면 두 값을 독립적으로 대조할 수 없다. 익명 요청과 대조는 Control Plane의 공개 연결 정책 안에서 한다. 형식과 크기 검사는 브라우저가 반환한 그림이 받은 원본과 시각적으로 같은지 보증하지 않는다. 사용자별 브라우저 서비스가 침해되면 조건에 맞는 다른 그림을 돌려줄 수 있다. 사용자가 하위 도메인 전체를 관리하는 서비스에서는 호스트 대조를 통과해도 그 사용자가 표시를 정할 수 있다. 카드에는 이름과 함께 등록 도메인이 보인다. PNG와 JPEG를 Control Plane에서 직접 풀고 ICO만 별도로 처리하는 대안은 그림 형식별 디코딩과 배포 경로를 새로 관리해야 한다. 이 설계는 브라우저에서 일관되게 다시 만들고 서버에서 검사하는 방식을 쓴다. 2026-12-22 개정(코디네이터 결정): 사용자별 브라우저 서비스는 로그인 탭의 후보를 읽는다. Control Plane이 익명으로 받은 정지 PNG와 JPEG, ICO 안의 PNG 프레임을 판독하고 메모리에서 PNG로 바꾼다. 비트맵만 든 ICO는 다음 후보로 넘어간다. 그림 변환에 브라우저 문맥이나 창을 열 필요가 없고 브라우저가 돌려준 그림을 공용으로 저장하지 않는다 |
 | DECISION88 | 공개 자료와 개인 제목의 저장 | 공용 표에는 최신 공개 값을 두고 열린 넘기기는 처음 고른 공개 표시를 유지한다. 개인 제목은 소유자 저장 로그인 줄에 암호화해 둔다 | 작성자 | 공개 자료는 사용자나 그룹과 수명이 다르다. 개인 제목은 기존 사용자 삭제와 사이트 로그인 끊기에 따라 지운다 |
 | DECISION89 | 표시 실패와 이미지 배포 순서 | 자료 읽기는 제한 시간 안에서 한 번만 한다. 브라우저 이미지와 공용 표시 서버를 먼저 배포한다. 그 뒤 웹과 개인 제목 서버를 각각 배포할 수 있다. 이전 호출 경로는 기존 표시를 사용한다 | 작성자 | 표시 자료를 놓쳐도 입력, 승인, 로그인과 원래 작업의 진행을 늦추지 않는다 |
@@ -1643,10 +1643,10 @@ PR8 은 배포 뒤 사람 계정 확인에서 LinkedIn(칸과 "Apple로 로그�
 | 설계 DECISION1~DECISION4, DECISION6, DECISION7, DECISION11~DECISION19, DECISION21, DECISION22 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |
 | 설계 DECISION27 과 스펙 DECISION58 | architecture | PR7a 에서 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 개정 줄을 더한다. 사람이 고른 간편 로그인 단추로 로그인 탭이 연 팝업과 새 탭에도 넣는다는 것이다 | 이 문서의 "PR7 고른 단추와 새 탭, 팝업" |
 | 설계 DECISION23~DECISION26, DECISION28~DECISION30 과 스펙 DECISION50~DECISION57, DECISION59~DECISION62 | architecture | 필요 없음. 로그인 카드와 운전기, 저장 줄 안의 배치와 값이다. 화면 글을 읽는 범위는 설계 DECISION3 의 개정 줄과 DECISION23 이 갖는다 | 이 문서의 "PR6 승인 화면 읽기" 부터 "PR6, PR7 나눔과 순서" |
-| 설계 DECISION31 부터 DECISION36, DECISION40 과 스펙 DECISION53, DECISION62, DECISION74, DECISION75, DECISION76, DECISION77 | architecture | 새 [ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md) 를 이 설계 PR 에서 쓴다. 로그인 판단을 화면 글 규칙에서 Control Plane 이 부르는 모델로 옮기고 Control Plane 에는 넣는 곳과 누르는 단추의 경계만 남기는 결정이다. [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 은 보관과 넣는 곳의 결정이라 개정 줄로 섞지 않는다 | 이 문서의 "2026-12-04 개정" 아래 PR8 절 |
+| 설계 DECISION31 부터 DECISION36, DECISION40 과 스펙 DECISION53, DECISION62, DECISION74, DECISION75, DECISION76, DECISION77 | architecture | 새 [ADR-20261204 / login-model-judgment](../../../adr/archive/ADR-20261204-login-model-judgment.md) 를 이 설계 PR 에서 쓴다. 로그인 판단을 화면 글 규칙에서 Control Plane 이 부르는 모델로 옮기고 Control Plane 에는 넣는 곳과 누르는 단추의 경계만 남기는 결정이다. [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 은 보관과 넣는 곳의 결정이라 개정 줄로 섞지 않는다 | 이 문서의 "2026-12-04 개정" 아래 PR8 절 |
 | 설계 DECISION45, DECISION46 과 스펙 DECISION70, DECISION73, DECISION78, DECISION79, DECISION82, DECISION88 | architecture, domain-policy | 이 설계 PR 에서 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 개정 줄을 더한다. 넣는 범위를 줄의 등록 도메인과 같은 등록 도메인의 끼워진 화면으로 넓히고, 저장한 제공자로 묻지 않고 로그인하며 허용된 다른 방식으로 한 번씩 시도하는 것이다 | 이 문서의 PR9 절 |
 | 설계 DECISION37 부터 DECISION39, DECISION41 부터 DECISION44, DECISION47 부터 DECISION49, DECISION53 부터 DECISION65 | architecture | 필요 없음. 위 두 결정 안의 배치와 값이다 | 이 문서의 PR8, PR9 절 |
 | 설계 DECISION66 부터 DECISION69 와 스펙 DECISION100 부터 DECISION103 | domain-policy | 스펙 PR 에서 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 에 꺼내는 때의 개정 줄을 더한다. 설계 결정은 필요 없음. 그 개정 안의 도구 인자와 카드 상태다 | 이 문서의 "PR10 저장한 로그인 먼저" |
-| 설계 DECISION86 | architecture | 이 설계 PR 에서 [ADR-20261204 / login-model-judgment](../../../adr/ADR-20261204-login-model-judgment.md) 에 개정 줄을 더한다. 서버가 로그인 탭의 확인 창(alert)을 닫는 경계 예외다 | 이 문서의 "PR11 사이트 거부의 판단" |
+| 설계 DECISION86 | architecture | 이 설계 PR 에서 [ADR-20261204 / login-model-judgment](../../../adr/archive/ADR-20261204-login-model-judgment.md) 에 개정 줄을 더한다. 서버가 로그인 탭의 확인 창(alert)을 닫는 경계 예외다 | 이 문서의 "PR11 사이트 거부의 판단" |
 | 설계 DECISION71 부터 DECISION85 와 스펙 DECISION104 부터 DECISION121 | architecture | 필요 없음. 로그인 카드와 진행 기록, 저장 줄 안의 단계와 값이고, 판단은 모델과 경계는 코드라는 원칙과 넣는 곳의 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 을 바꾸지 않는다 | 이 문서의 "PR11 제출하면 접고 뒤에서 로그인하기" |
 | 설계 DECISION87부터 DECISION90과 스펙 DECISION40, DECISION96, DECISION123부터 DECISION126 | architecture | 필요 없음. 공개 HTTP 연결은 [링크 사진 읽기 ADR](../../../adr/ADR-20261120-link-image-source.md)의 연결 정책을 재사용한다. 로그인 탭은 이미 Control Plane이 해당 카드에 연결해 등록 도메인을 확인한 문서다. 확인한 로그인 호스트의 공개 루트와 그 문서가 선언한 그림만 읽는다. 문서의 넘겨주기는 같은 호스트에서 제한된 횟수만 따른다. 사용자 제목은 기존 [저장한 로그인 ADR](../../../adr/ADR-20261201-saved-login.md)의 사용자 데이터 암호화 경계 안에서 보관한다 | 이 문서의 로그인 카드의 사이트 표시와 [데이터 스키마](../../../../backend/docs/data-schema.md) |
