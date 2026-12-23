@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.offer.application.dto;
 
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalView;
 import com.bifos.assistant.shared.contract.common.PurchaseCardChoice;

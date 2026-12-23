@@ -12,7 +12,7 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.application.TurnSlot;
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.config.UserExecutionProperties;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -56,6 +56,22 @@ class TurnCancellationTest {
         assertThat(turns.cancel(handle)).isTrue();
 
         assertThat(handle.cancelled().get()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("글로 제출 전 중지를 기다리는 동안 단추의 대기가 끝나도 취소와 대기 결과를 유지한다")
+    void keepsEarlyStopWhenButtonTimesOut() {
+        TurnHandle handle = turns.open(1L, 2L);
+        turns.rekey(handle, 3L);
+        turns.cancel(handle);
+        CompletableFuture<Boolean> submission = turns.cancelUntilSubmission(handle);
+
+        turns.resume(handle, false);
+
+        assertThat(turns.shouldStopBeforeSubmit(3L)).isTrue();
+        turns.close(handle);
+        assertThat(submission).isCompletedWithValue(true);
     }
 
 

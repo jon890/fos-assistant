@@ -9,7 +9,6 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -22,7 +21,6 @@ import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOu
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneApprovalRequest;
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -42,7 +40,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -82,9 +79,7 @@ public class ControlPlaneApprovals {
     private final AppUserRepository users;
     private final ObjectProvider<ControlPlaneActionRunner> runners;
     private final LiveProperties<ConnectorPolicyProperties> policy;
-    private final ApplicationEventPublisher events;
-    private final NotificationService notifications;
-    private final ConversationNotices conversations;
+    private final ConnectorActionSignals signals;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final BrowserApprovalWake wake;
@@ -131,7 +126,6 @@ public class ControlPlaneApprovals {
         action.awaitApproval(now.plus(policy.current().approvalTtl()));
         actions.saveAndFlush(action);
         bodies.sealArgs(action, argsJson);
-        var signals = new ConnectorActionSignals(events, notifications, conversations);
         if (action.conversationId() != null) {
             signals.notifyRequested(action, ControlPlaneActions.policy(toolName).orElseThrow().title());
         }
@@ -286,7 +280,7 @@ public class ControlPlaneApprovals {
             // 그만둔 하위 작업의 승인이 남았다. 실행하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
             action.refuse(ConnectorAction.TASK_STOPPED, now);
             ConnectorAction saved = actions.save(action);
-            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(saved));
+            signals.publishAfterCommit(List.of(saved));
             return new Begun(ConnectorActionDetails.view(saved, Optional.empty()), null, null, null);
         }
         action.beginExecution(now);
@@ -337,7 +331,7 @@ public class ControlPlaneApprovals {
         if (outcome.handoffTab() != null) {
             handOff(action, outcome.handoffTab(), now);
         } else {
-            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+            signals.publishAfterCommit(List.of(action));
         }
         return ConnectorActionDetails.view(action, Optional.empty());
     }

@@ -61,6 +61,13 @@ class MidTurnJudgeInput {
     }
 
 
+    /** 카드에서 만든 글과 여러 출처가 섞일 수 있는 대기 묶음은 사용자가 직접 쓴 질문으로 보지 않는다. */
+    boolean directQuestion(Long rootExecutionId) {
+        TurnIntent intent = turns.find(rootExecutionId).map(TurnHandle::getIntent).orElse(null);
+        return intent instanceof TurnIntent.Fresh fresh && fresh.savedQuestionId() == null && fresh.pendingIds().isEmpty();
+    }
+
+
     /** 도는 답이 무엇을 하는 중인지다. 사람이 보낸 질문과 다시 시도는 그 질문 글이다. */
     private String request(Long rootExecutionId) {
         TurnIntent intent = turns.find(rootExecutionId).map(TurnHandle::getIntent).orElse(null);
