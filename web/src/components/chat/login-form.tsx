@@ -73,6 +73,9 @@ export function LoginForm({
     options.length === 0 &&
     codeRequests.length === 0 &&
     !remembered;
+  // 넣거나 누르지 못한 카드는 칸과 선택지를 두고도 원격 화면을 크게 권한다
+  const wideScreen =
+    cannot || state?.notice === "unfilled" || Boolean(state?.unpressed);
   return (
     <form
       className="space-y-3"
@@ -155,7 +158,7 @@ export function LoginForm({
         </Button>
       ) : null}
       <MainButtons
-        cannot={cannot}
+        cannot={wideScreen}
         finish={
           (settled && !(approval && expired)) || state?.step === "NOT_LOGIN"
         }
@@ -176,7 +179,7 @@ export function LoginForm({
         </div>
       ) : null}
       <FormFoot
-        cannot={cannot}
+        cannot={wideScreen}
         reenter={reenter}
         stopLabel={stopLabel}
         onFinished={onFinished}

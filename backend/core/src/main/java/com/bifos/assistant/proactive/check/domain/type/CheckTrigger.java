@@ -80,6 +80,15 @@ public enum CheckTrigger {
     }
 
 
+    /**
+     * 바깥 서비스를 보기만 하는 실행인가(ADR-20261203 / unattended-tools 의 2026-12-23 개정). 사용자가 단추를 눌러 바로 보는 실행과 도구를 받지 않는 프로필 처음
+     * 나누기는 그 기준을 받지 않는다.
+     */
+    public boolean viewOnly() {
+        return unattended() && this != PROFILE_SEED;
+    }
+
+
     /** 알릴 것이 없으면 대화와 보고를 남기지 않는 실행인가. 사람이 부르지 않은 실행이 모두 그렇다. */
     public boolean silentWhenEmpty() {
         return unattended();
