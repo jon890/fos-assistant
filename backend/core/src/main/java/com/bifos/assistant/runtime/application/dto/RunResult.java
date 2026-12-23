@@ -39,6 +39,9 @@ public record RunResult(
     /** 사진을 받지 못하는 런타임에 사진이 든 실행을 보내 실패한 실행의 {@code statusLabel} 이다. */
     public static final String IMAGE_UNSUPPORTED = "image_unsupported";
 
+    /** 고른 제공자의 사용 한도가 차서 실패한 실행의 {@code statusLabel} 이다. 다른 모델로 넘기지 않는다. */
+    public static final String QUOTA_EXHAUSTED = "model_quota_exhausted";
+
     /** 세션을 잃지 않는 런타임의 결과다. */
     public RunResult(String runId, String sessionId, RunOutcome outcome, String statusLabel, String output, String model,
         String provider, String error, TokenUsage usage, SessionRuntime runtime, String pendingSteer,
@@ -50,6 +53,12 @@ public record RunResult(
 
     public boolean succeeded() {
         return outcome == RunOutcome.SUCCEEDED;
+    }
+
+
+    /** 고른 제공자의 사용 한도가 차서 실패했는가. */
+    public boolean quotaExhausted() {
+        return QUOTA_EXHAUSTED.equals(statusLabel);
     }
 
 

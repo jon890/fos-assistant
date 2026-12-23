@@ -268,9 +268,9 @@ public class LoginJudging {
     }
 
 
-    /** 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음이 다르면 같은 화면도 다시 판단한다. */
+    /** 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음이나 비서의 로그인 요청 맥락이 다르면 같은 화면도 다시 판단한다. */
     static String printOf(LoginEntry entry, LoginScreenDigest digest) {
-        return JudgeKeys.of(digest, entry.presses, question(entry));
+        return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "");
     }
 
 
@@ -302,7 +302,9 @@ public class LoginJudging {
         boolean submitted = entry.progress.submitted().isPresent();
         String provider = entry.provider == null ? null : entry.provider.accountSite;
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
-            held).withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
+            held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
+                .withLoginRequested(entry.loginRequested)
+                .withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
     }
 
 
@@ -315,6 +317,10 @@ public class LoginJudging {
         if (entry.providerValues != null) {
             values.add(entry.providerValues.values().username());
             values.add(entry.providerValues.values().password());
+        }
+        if (entry.provider != null && entry.provider.accountValues != null) {
+            values.add(entry.provider.accountValues.username());
+            values.add(entry.provider.accountValues.password());
         }
         values.add(entry.savedUsername);
         values.add(entry.heldUsername);
@@ -361,7 +367,7 @@ public class LoginJudging {
             entry.actions.clear();
             return judgingState(formState);
         }
-        if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && ProviderSteps.seen(entry, tab, result)) {
+        if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && ProviderSteps.seen(entry, tab, result, driver)) {
             // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
             return judgingState(formState);
         }
@@ -433,7 +439,7 @@ public class LoginJudging {
      */
     KeepPress keep(LoginEntry entry, String tab, JudgeSlot.Result result) {
         // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
-        if (entry.progress.submitted().isEmpty() || entry.screenHeld) {
+        if (!entry.submittedInFlow() || entry.screenHeld) {
             return KeepPress.NONE;
         }
         return press(entry, tab, result, false);
@@ -622,7 +628,7 @@ public class LoginJudging {
         if (status == JudgeStatus.MOVING || (status == JudgeStatus.DONE && !keepAsk)) {
             return Optional.empty();
         }
-        if (keepAsk && (!auto.equals(judgment.keep()) || (!afterScreen && entry.progress.submitted().isEmpty()))) {
+        if (keepAsk && (!auto.equals(judgment.keep()) || (!afterScreen && !entry.submittedInFlow()))) {
             return Optional.empty();
         }
         LoginScreenDigest digest = result.digest();

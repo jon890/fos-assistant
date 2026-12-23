@@ -20,6 +20,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResult;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
+import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
@@ -37,9 +38,11 @@ import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -91,6 +94,7 @@ public class ConnectorHandoffs {
     private final PurchasePaymentExecutions payments;
     private final ProactiveCheckGuard checkGuard;
     private final HandoffOpenings openings;
+    private final ObjectProvider<PaymentFlowHooks> paymentFlows;
 
 
     /**
@@ -240,9 +244,19 @@ public class ConnectorHandoffs {
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
         Map<Long, Long> roots = actionRoots.ofExecutions(open.stream().map(ConnectorAction::originExecutionId).toList());
-        return open.stream()
-            .map(action -> view(action, roots.getOrDefault(action.originExecutionId(), action.originExecutionId())))
-            .toList();
+        Set<Long> reopened = reopenedPayments(open);
+        return open.stream().map(action -> {
+            HandoffView view = view(action, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()));
+            return reopened.contains(action.id()) ? view.asReopened() : view;
+        }).toList();
+    }
+
+
+    /** 만료된 인증 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
+    private Set<Long> reopenedPayments(List<ConnectorAction> open) {
+        List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
+        PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
+        return hooks == null ? Set.of() : hooks.reopenedAuthentications(paying);
     }
 
 
@@ -267,7 +281,7 @@ public class ConnectorHandoffs {
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null,
                 ServiceConnectArgs.loginSiteOf(action).map(LoginSites::name).orElse(null), reason,
-                action.loginReplacementId());
+                action.loginReplacementId(), false);
         }).toList();
     }
 

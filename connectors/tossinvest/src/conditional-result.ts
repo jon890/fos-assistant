@@ -1,5 +1,6 @@
 import { operationFor, type Operation } from "./api-contract.ts";
 import { TossinvestError } from "./errors.ts";
+import { isObject, type JsonObject } from "./values.ts";
 import { apiErrorCode, type Exchange } from "./transport.ts";
 import { reject, REJECTED, UNKNOWN } from "./trading-body.ts";
 
@@ -60,29 +61,23 @@ export function conditionalOperation(method: string, path: string): Operation {
 }
 
 /** 공식 ErrorResponse.error 의 requestId/message/code 문자열과 선택 data 의 object/null 계약이다. */
-function errorEnvelope(data: any): string | null {
+function errorEnvelope(data: unknown): string | null {
   return officialError(data)?.code ?? null;
 }
 
 function officialError(
-  data: any,
+  data: unknown,
 ): { code: string; message: string; data?: object } | null {
-  const error = data?.error;
+  if (!isObject(data) || !isObject(data.error)) return null;
+  const { requestId, message, code, data: detail } = data.error;
   if (
-    data === null ||
-    typeof data !== "object" ||
-    Array.isArray(data) ||
-    typeof error?.requestId !== "string" ||
-    typeof error?.message !== "string" ||
-    typeof error?.code !== "string" ||
-    !(
-      error.data === undefined ||
-      error.data === null ||
-      (typeof error.data === "object" && !Array.isArray(error.data))
-    )
+    typeof requestId !== "string" ||
+    typeof message !== "string" ||
+    typeof code !== "string" ||
+    !(detail === undefined || detail === null || isObject(detail))
   )
     return null;
-  return { code: error.code, message: error.message, data: error.data };
+  return { code, message, data: detail ?? undefined };
 }
 
 export function conditionalRejected(
@@ -109,7 +104,7 @@ export function conditionalRejected(
 export function conditionalResult(
   operationId: string,
   response: Exchange,
-): any {
+): JsonObject {
   if (!response.ok) {
     // 확인된 거절만 FAILED 다. 인증과 권한 거절은 다시 연결하라는 코드로, 나머지는 거절 코드로 돌려준다.
     // 공식 오류 형식이면 토스의 code 와 설명을 결과 모름에도 함께 전한다(spec DECISION30). 모양과 길이는 Control Plane 이 다시 본다.
@@ -132,7 +127,7 @@ export function conditionalResult(
         ? {
             code: error.code,
             message: error.message,
-            data: error.data ?? undefined,
+            data: error.data,
           }
         : undefined,
     );
@@ -141,7 +136,8 @@ export function conditionalResult(
     if (response.status === 204 && response.empty) return {};
     throw new TossinvestError(UNKNOWN);
   }
-  const id = response.data?.result?.conditionalOrderId;
+  const data = isObject(response.data) ? response.data : {};
+  const id = isObject(data.result) ? data.result.conditionalOrderId : undefined;
   if (
     response.status !== 200 ||
     typeof id !== "string" ||
@@ -149,5 +145,5 @@ export function conditionalResult(
     id.length > 256
   )
     throw new TossinvestError(UNKNOWN);
-  return response.data;
+  return data;
 }

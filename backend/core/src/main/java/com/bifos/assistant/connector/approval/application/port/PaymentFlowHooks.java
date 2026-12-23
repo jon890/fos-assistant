@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 승인, 주문서, 넘기기가 결제 묶음 전이를 부르는 포트다. 상태 전이 메서드는 사용자와 결제 묶음을 잠근 트랜잭션 안에서 부른다. 읽기 전용
@@ -67,6 +68,16 @@ public interface PaymentFlowHooks {
      * @return 묶음 첫 줄 번호마다의 카드 상태. 따를 것이 없는 묶음은 빠진다
      */
     Map<Long, CardOutcome> cardOutcomes(Collection<Long> rootIds);
+
+
+    /**
+     * 열린 결제 넘기기 가운데 만료된 인증 화면 대신 결제 단추를 다시 눌러 새로 띄운 것이다. 넘겨받은 화면이 새로 띄운 까닭을 보일 때 읽는다(스펙 DECISION25).
+     * 다시 연 주문서는 넘기기의 {@code note} 가 알리므로 넣지 않는다. 잠그지 않고 읽는다.
+     *
+     * @param handoffs 결제 묶음에 든 열린 넘기기 줄
+     * @return 새로 띄운 넘기기의 줄 번호
+     */
+    Set<Long> reopenedAuthentications(Collection<ConnectorAction> handoffs);
 
 
     /**

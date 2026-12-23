@@ -290,21 +290,21 @@ class StarterSuggestionServiceTest {
 
 
     @Test
-    @DisplayName("사용자와 그룹 기본 칸이 없으면 Hermes 에 세 값을 보내지 않고 실행 줄의 세 값은 null 이며 출처는 UNKNOWN 이다")
-    void sendsNothingAndRecordsUnknownSourceWhenNoDefaultTierIsSet() {
+    @DisplayName("칸이 모두 비었으면 profile 의 기본 provider 와 모델을 적어 보내고 실행 줄에 남기며 effort 는 비운다")
+    void namesProfileDefaultWhenEveryTierIsEmpty() {
         answerWith(json(FOUR));
 
         service.read(DAD, "starter-family");
         executor.awaitAll();
 
         assertThat(stub().received()).singleElement().satisfies(command -> {
-            assertThat(command.provider()).isNull();
-            assertThat(command.model()).isNull();
+            assertThat(command.provider()).isEqualTo("example-provider");
+            assertThat(command.model()).isEqualTo("example-model");
             assertThat(command.reasoningEffort()).isNull();
         });
         assertThat(executionRows.findAll()).singleElement().satisfies(row -> {
-            assertThat(row.provider()).isNull();
-            assertThat(row.model()).isNull();
+            assertThat(row.provider()).isEqualTo("example-provider");
+            assertThat(row.model()).isEqualTo("example-model");
             assertThat(row.reasoningEffort()).isNull();
             assertThat(row.reasoningEffortSource()).isEqualTo(ReasoningEffortSource.UNKNOWN);
         });

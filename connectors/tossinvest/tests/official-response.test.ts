@@ -77,7 +77,7 @@ test("기본형 하나를 감싼 allOf 는 값을 그대로 두고, 객체를 �
     canonical.paths["/api/v1/transactions"].get.responses["200"].content[
       "application/json"
     ].examples.trades.value.result.transactions[0];
-  expect(SCHEMAS.Transaction.properties.currency.allOf).toHaveLength(1);
+  expect(SCHEMAS.Transaction.properties!.currency!.allOf).toHaveLength(1);
   expect(
     officialFields(
       { ...transaction, token: "synthetic-sensitive" },

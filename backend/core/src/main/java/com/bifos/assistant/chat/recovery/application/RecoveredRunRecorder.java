@@ -267,7 +267,7 @@ public class RecoveredRunRecorder {
         }
         String code = errorCodeOf(result);
         AgentExecution saved = executions.fail(row, agent, result, requested, code);
-        ChatEvent notice = conversation == null ? null : failureNotice(result.providerBlocked());
+        ChatEvent notice = conversation == null ? null : failureNotice(result);
         return new Written(saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_FAILED, code, null, notice);
     }
 
@@ -291,7 +291,7 @@ public class RecoveredRunRecorder {
     private Written failLocked(AgentExecution row, String errorCode) {
         RecoveredRunKind kind = kindOf(row);
         boolean turnRoot = kind == RecoveredRunKind.CHAT_TURN;
-        ChatEvent notice = turnRoot && liveConversation(row) != null ? failureNotice(false) : null;
+        ChatEvent notice = turnRoot && liveConversation(row) != null ? runFailed() : null;
         return new Written(
             executions.fail(row, errorCode), kind, ExecutionEventType.RUN_FAILED, errorCode, null, notice);
     }
@@ -380,10 +380,18 @@ public class RecoveredRunRecorder {
 
 
     /** 보통 turn 이 실패했을 때 화면에 내는 오류와 같은 코드와 글이다. */
-    private static ChatEvent failureNotice(boolean providerBlocked) {
-        return providerBlocked
+    private static ChatEvent failureNotice(RunResult result) {
+        if (result.quotaExhausted()) {
+            return ChatEvent.error(ErrorCode.MODEL_QUOTA_EXHAUSTED.name(), "the usage limit of the chosen model is reached");
+        }
+        return result.providerBlocked()
             ? ChatEvent.error(ErrorCode.PROVIDER_BLOCKED.name(), "every account of the chosen provider is blocked")
-            : ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), "the agent run did not complete");
+            : runFailed();
+    }
+
+
+    private static ChatEvent runFailed() {
+        return ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), "the agent run did not complete");
     }
 
 
