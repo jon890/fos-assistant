@@ -1463,3 +1463,45 @@ test("비서가 동의한 판매처는 할인 아래와 카드에 상태대로 �
   await page.reload();
   await expect(lines).toHaveText(texts);
 });
+
+test("화면에서 기한이 지났는데 서버가 아직 기한 지남을 주지 않아도 동의한 판매처 줄은 한 번 보인다 @both", async ({
+  page,
+}) => {
+  const start = new Date("2026-12-16T03:00:00Z");
+  await page.clock.install({ time: start });
+  const consents = [
+    {
+      id: "2b3c4d5e-0000-4000-8000-0000000000d1",
+      store: "가게A",
+      coupon: "1,000원 쿠폰",
+      state: "RECEIVED",
+    },
+  ];
+  const text = "가게A 소식 받기에 동의하고 쿠폰을 받았어요 (1,000원 쿠폰)";
+  // 대역 서버는 기한이 지난 뒤 다시 읽어도 계속 READY 를 준다.
+  const state = await openWith(page, [
+    offer(
+      defaults(
+        { discountKrw: 1000 },
+        {
+          consents,
+          expiresAt: new Date(start.getTime() + 60_000).toISOString(),
+        },
+      ),
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  const lines = card.getByTestId("purchase-choice-consent");
+  await expect(
+    card
+      .getByTestId("purchase-choice-terms")
+      .getByTestId("purchase-choice-consent"),
+  ).toHaveText([text]);
+  await expect(lines).toHaveText([text]);
+  const reads = state.reads;
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => state.reads).toBeGreaterThan(reads);
+  await expect(card).toContainText("시간이 지났어요");
+  await expect(card.getByTestId("purchase-choice-terms")).toHaveCount(0);
+  await expect(lines).toHaveText([text]);
+});

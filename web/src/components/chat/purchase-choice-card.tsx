@@ -93,13 +93,14 @@ export function PurchaseChoiceCard({
 }) {
   const value = currentDraft(choice, draft.value);
   const pick = pickOf(choice, value.changed);
-  const inDiscount = discountConsents(choice);
   const { send, sending, error } = useChoiceSend(offer, onChanged);
   const now = useOfferNow(offer);
   const expired =
     choice.stage === "EXPIRED" ||
     (choice.stage !== "CLOSED" && Date.parse(choice.expiresAt) <= now);
   const stage = expired ? "EXPIRED" : choice.stage;
+  // 화면 시각으로 만료되면 결제 조건을 그리지 않으므로 할인 아래에 두던 동의도 카드 아래에 보인다.
+  const inDiscount = stage === "READY" ? discountConsents(choice) : [];
   const live = !expired && !sending;
   useExpiryReload(expired && choice.stage !== "EXPIRED", onChanged);
   const candidate = choice.candidates.find(
