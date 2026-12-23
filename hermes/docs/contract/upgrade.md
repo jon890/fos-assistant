@@ -142,7 +142,7 @@ Control Plane은 `id:`, `seq`와 `replay.truncated`를 무시하고 기존 사�
 `events.sse` 에는 누락 안내가 없고, 파서가 안내를 건너뛰는지는 `unknown.sse` 가 본다.
 녹화한 운영 본문은 사용하지 않는다.
 
-dashboard plugin의 `python_dependencies`는 `PyYAML==6.0.3`을 선언한다.
+dashboard plugin의 `python_dependencies`는 `PyYAML==6.0.4`를 선언한다.
 upstream manifest reader는 이 칸을 검증하고 loader는 누락을 경고하지만, discovery에서 설치하지 않는다.
 따라서 운영 이미지 갱신 단계에서 plugin을 읽기 전에 이 의존성을 준비해야 한다.
 PyYAML이 없으면 plugin 진입점이 필요한 패키지와 버전을 오류로 남기고 적재를 중단한다.
