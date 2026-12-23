@@ -112,6 +112,40 @@ class LoginPagesTest {
 
 
     @Test
+    @DisplayName("링크가 많은 큰 화면에서는 링크와 링크 안의 글부터 덜어 칸 위의 제목이 남는다")
+    void keepsHeadingsByDroppingLinksFirst() {
+        var elements = new ArrayList<LoginScreenDigest.Element>();
+        var texts = new ArrayList<LoginScreenDigest.Text>();
+        for (int index = 0; index < 110; index++) {
+            elements.add(new LoginScreenDigest.Element(index, "a", "", "link", "메뉴 " + "긴 이름 ".repeat(15)));
+            texts.add(new LoginScreenDigest.Text(index, "메뉴 " + "긴 이름 ".repeat(15), index));
+        }
+        elements.add(new LoginScreenDigest.Element(200, "input", "text", "", "뒤 7자리"));
+        texts.add(new LoginScreenDigest.Text(110, "이력서 편집", -1));
+        texts.add(new LoginScreenDigest.Text(111, "주민등록번호", -1));
+        var digest = new LoginScreenDigest("https://example.com/", "편집", 100.5, texts, elements, List.of());
+        var fields = JsonMapper.builder().build().readTree("[{\"ref\":\"e1\",\"label\":\"뒤 7자리\"}]");
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
+
+        assertThat(input.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
+        assertThat(input).contains("이력서 편집", "주민등록번호", "\"tag\":\"input\"").doesNotContain("긴 이름");
+    }
+
+
+    @Test
+    @DisplayName("지금 적힌 글자 수는 모델에 보내지 않고, 7자리와 2자녀처럼 글자 수가 아닌 말은 그대로 보낸다")
+    void hidesOnlyCharacterCounts() {
+        var digest = new LoginScreenDigest("https://example.com/", "편집", 100.5, List.of(
+            new LoginScreenDigest.Text(0, "37/500자"), new LoginScreenDigest.Text(1, "현재 41자입니다"), new LoginScreenDigest.Text(2, "1,234 / 2,000"),
+            new LoginScreenDigest.Text(3, "2자녀 이상")), List.of(new LoginScreenDigest.Element(0, "input", "text", "", "뒤 7자리")), List.of());
+        var fields = JsonMapper.builder().build().readTree("[{\"ref\":\"e1\",\"label\":\"앞 6 자리\"}]");
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
+
+        assertThat(input).contains("뒤 7자리", "앞 6 자리", "2자녀 이상", "현재 [글자 수]입니다").doesNotContain("37", "41", "1,234");
+    }
+
+
+    @Test
     @DisplayName("판단할 칸 정보만으로 상한을 넘으면 모델을 호출하지 않고 뒤의 읽기와 조작 판정을 막지 않는다")
     void skipsOversizedMetadataWithoutSpendingJudgmentBudget() {
         var read = PageRead.failed(PageReadStatus.UNKNOWN_TAB);
