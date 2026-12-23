@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.bifos.assistant.notification.application.PushDeviceService;
+import com.bifos.assistant.notification.application.QuietHoursService;
+import com.bifos.assistant.notification.domain.QuietHours;
 import com.bifos.assistant.notification.infra.VapidKeys;
 import com.bifos.assistant.notification.presentation.PushController;
 import com.bifos.assistant.people.domain.AllowedPerson;
@@ -28,6 +30,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -47,6 +51,9 @@ class PushControllerTest {
 
     @Autowired
     PushDeviceService devices;
+
+    @Autowired
+    QuietHoursService quietHours;
 
     @Autowired
     VapidKeys keys;
@@ -70,7 +77,7 @@ class PushControllerTest {
         userId = users.save(AppUser.of(email, "푸시", 1L, UserRole.MEMBER)).id();
         personId = people.save(AllowedPerson.of(email, "푸시", "push-" + UUID.randomUUID())).id();
         when(currentUser.require()).thenReturn(new CurrentUser(userId, email, "푸시", 1L, UserRole.MEMBER));
-        mvc = MockMvcBuilders.standaloneSetup(new PushController(currentUser, devices))
+        mvc = MockMvcBuilders.standaloneSetup(new PushController(currentUser, devices, quietHours))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("platform"))
             .build();
@@ -139,6 +146,56 @@ class PushControllerTest {
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("PUSH_NOT_CONFIGURED");
+    }
+
+
+    @Test
+    @DisplayName("알림 설정은 정하지 않았으면 켜짐과 22:00~07:00 을 주고, 바꾸면 바꾼 값을 저장해 다시 읽어도 같다. 다른 사용자의 설정은 그대로다")
+    void quietHoursSettings() throws Exception {
+        assertQuiet(body(mvc.perform(get("/api/v1/push/settings")).andReturn().getResponse(), 200), true, "22:00", "07:00");
+
+        assertQuiet(body(changeQuiet("true", "13:30", "15:00"), 200), true, "13:30", "15:00");
+        assertQuiet(body(mvc.perform(get("/api/v1/push/settings")).andReturn().getResponse(), 200), true, "13:30", "15:00");
+
+        Long other = users.save(AppUser.of("push-" + UUID.randomUUID() + "@example.com", "다른 사람", 1L, UserRole.MEMBER)).id();
+        try {
+            assertThat(quietHours.of(other)).isEqualTo(QuietHours.DEFAULT);
+        } finally {
+            users.deleteById(other);
+        }
+    }
+
+
+    @Test
+    @DisplayName("켜면서 시작과 끝을 같게 두면 거절하고 저장한 값을 지키며, 꺼 두면 같은 시각도 저장한다")
+    void equalQuietHoursOnlyWhenOff() throws Exception {
+        assertThat(changeQuiet("true", "09:00", "09:00").getStatus()).isEqualTo(400);
+        assertThat(quietHours.of(userId)).as("거절한 값은 저장하지 않는다").isEqualTo(QuietHours.DEFAULT);
+
+        assertQuiet(body(changeQuiet("false", "09:00", "09:00"), 200), false, "09:00", "09:00");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"true, 24:00, 07:00", "true, 9:00, 07:00", "true, 22:00:00, 07:00", "true, 22:00, ''", "null, 22:00, 07:00"})
+    @DisplayName("시각이 HH:mm 이 아니거나 켜짐이 비면 400 으로 거절하고 저장하지 않는다")
+    void invalidQuietHours(String enabled, String start, String end) throws Exception {
+        assertThat(changeQuiet(enabled, start, end).getStatus()).isEqualTo(400);
+        assertThat(quietHours.of(userId)).isEqualTo(QuietHours.DEFAULT);
+    }
+
+
+    private MockHttpServletResponse changeQuiet(String enabled, String start, String end) throws Exception {
+        String request = "{\"quietHours\":{\"enabled\":%s,\"start\":\"%s\",\"end\":\"%s\"}}".formatted(enabled, start, end);
+        return mvc.perform(put("/api/v1/push/settings").contentType(MediaType.APPLICATION_JSON).content(request)).andReturn().getResponse();
+    }
+
+
+    private static void assertQuiet(JsonNode settings, boolean enabled, String start, String end) {
+        JsonNode quiet = settings.path("quietHours");
+        assertThat(quiet.path("enabled").asBoolean()).isEqualTo(enabled);
+        assertThat(quiet.path("start").asString()).isEqualTo(start);
+        assertThat(quiet.path("end").asString()).isEqualTo(end);
     }
 
 

@@ -691,6 +691,8 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1push~1devices'
   /api/v1/push/devices/current:
     $ref: './platform.yaml#/paths/~1api~1v1~1push~1devices~1current'
+  /api/v1/push/settings:
+    $ref: './platform.yaml#/paths/~1api~1v1~1push~1settings'
   /api/v1/signin/allowed:
     $ref: './platform.yaml#/paths/~1api~1v1~1signin~1allowed'
   /api/v1/signin/completed:
