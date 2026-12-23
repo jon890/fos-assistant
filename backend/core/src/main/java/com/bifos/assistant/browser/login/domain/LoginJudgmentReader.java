@@ -178,7 +178,7 @@ public final class LoginJudgmentReader {
         Integer pressed = auto.isInt() && buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
             ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
-            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed);
+            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode());
     }
 
 

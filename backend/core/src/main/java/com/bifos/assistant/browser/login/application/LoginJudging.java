@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
@@ -523,7 +524,7 @@ public class LoginJudging {
             // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
             return judgingState(formState);
         }
-        if (tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(false)) {
+        if (tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(AutoPressResult.NONE) != AutoPressResult.NONE) {
             // 앞서 사람에게 보인 단추 번호가 남지 않게 한다. 바뀐 화면은 오른 누르기 차례로 새로 판단한다
             entry.actions.clear();
             return judgingState(formState);
@@ -605,7 +606,7 @@ public class LoginJudging {
     void autoAfterScreen(LoginEntry entry) {
         LoginTab tab = entry.judgedTab();
         try {
-            if (nowOn(entry, tab.tab()).filter(result -> autoPress(entry, tab, result, true)).isPresent()) {
+            if (nowOn(entry, tab.tab()).map(result -> autoPress(entry, tab, result, true)).filter(pressed -> pressed != AutoPressResult.NONE).isPresent()) {
                 driver.settle(entry.userId, tab.tab());
             }
         } catch (RuntimeException ex) {
@@ -717,7 +718,8 @@ public class LoginJudging {
 
     /**
      * 판단이 고른 스스로 누를 단추({@code auto})를 그 탭에서 누른다. 서버가 사람 없이 누르는 화면 단추는 이 길 하나다(docs/features/browser/in-chat-login/flow.md 의
-     * 「로그인 고리」). 무엇을 누를지는 판단이 정하고, 여기서는 아래 경계만 본다. 눌렀거나 계정 화면이 바뀌어 다시 판단해야 하면 참이다. 던지지 않는다.
+     * 「로그인 고리」). 무엇을 누를지는 판단이 정하고, 여기서는 아래 경계만 본다. 결과는 {@link AutoPressResult} 다. 누르기 요청을 보내지 못한 것이 분명하면
+     * 같은 문서의 같은 단추를 한 번만 다시 판단해 누르고, 눌렸는지 모르면 누른 것으로 세어 다시 누르지 않는다(인증번호 요청은 요청한 것으로 적는다). 던지지 않는다.
      *
      * <ul>
      * <li>쓰임이 이어 가기다(판단 읽기가 본다). 동의 안내가 함께 있는 화면은 누르는 것이 동의일 수 있어 누르지 않는다</li>
@@ -732,32 +734,32 @@ public class LoginJudging {
      * <li>인증번호 화면이면 {@link #requestBlock} 에 걸리지 않는다. 문자가 거듭 가지 않게 한다</li>
      * </ul>
      */
-    boolean autoPress(LoginEntry entry, LoginTab tab, JudgeSlot.Result result) {
+    AutoPressResult autoPress(LoginEntry entry, LoginTab tab, JudgeSlot.Result result) {
         if (entry.screenHeld) {
             if (result.judgment() != null && result.judgment().flow().auto() != null) {
                 skipped(entry, tab, result, "screen_held");
             }
-            return false;
+            return AutoPressResult.NONE;
         }
         return autoPress(entry, tab, result, false);
     }
 
 
     /** @param afterScreen 사람이 「다 했어요」 로 원격 화면을 막 돌려준 뒤인가 */
-    private boolean autoPress(LoginEntry entry, LoginTab tab, JudgeSlot.Result result, boolean afterScreen) {
+    private AutoPressResult autoPress(LoginEntry entry, LoginTab tab, JudgeSlot.Result result, boolean afterScreen) {
         Optional<LoginScreenDigest.Element> chosen = autoButton(entry, tab, result, afterScreen);
         if (chosen.isEmpty()) {
-            return false;
+            return AutoPressResult.NONE;
         }
         if (!entry.autoPressed.add(autoKey(tab, result))) {
             skipped(entry, tab, result, "already");
-            return false;
+            return AutoPressResult.NONE;
         }
         LoginJudgment judgment = result.judgment();
         PressOutcome outcome;
         try {
             if (judgment.stage() == JudgeStage.KEEP_ASK) {
-                return pressKeepAsk(entry, tab, result) && logPressed(entry, judgment);
+                return pressKeepAsk(entry, tab, result) ? logPressed(entry, judgment) : AutoPressResult.NONE;
             }
             outcome = pressAuto(entry, tab, judgment, result.digest(), chosen.get());
         } catch (RuntimeException ex) {
@@ -767,16 +769,17 @@ public class LoginJudging {
         if (outcome != PressOutcome.PRESSED && judgment.stage() == JudgeStage.ACCOUNT) {
             // 판단 뒤 계정 글이나 문서가 바뀌었다. 같은 문서의 같은 단추는 다시 누르지 않고 새 판단만 받는다.
             entry.judges.again(printOf(entry, result.digest()));
-            return true;
+            return AutoPressResult.REJUDGE;
         }
         if (outcome == PressOutcome.NOT_SENT) {
-            skipped(entry, tab, result, "press_not_sent");
-            if (!entry.autoMissed.add(autoKey(tab, result))) {
-                return false;
+            boolean first = entry.autoMissed.add(autoKey(tab, result));
+            skipped(entry, tab, result, first ? "press_not_sent" : "press_not_sent_again");
+            if (!first) {
+                return AutoPressResult.NONE;
             }
             // 눌리지 않은 것이 분명하다. 누르기 차례가 올라 지금 화면을 새로 판단하므로, 그 판단이 고르면 한 번 더 누른다
             entry.autoPressed.remove(autoKey(tab, result));
-            return true;
+            return AutoPressResult.REJUDGE;
         }
         if (codeRequest(judgment)) {
             // 눌렸는지 모르는 때도 요청한 것으로 적는다. 문자가 두 번 가지 않게 하고, 카드는 "다시 보내기" 를 사람이 누르게 보인다
@@ -785,15 +788,15 @@ public class LoginJudging {
         }
         if (outcome == PressOutcome.UNKNOWN) {
             skipped(entry, tab, result, "press_unknown");
-            return false;
+            return AutoPressResult.NONE;
         }
         return logPressed(entry, judgment);
     }
 
 
-    private static boolean logPressed(LoginEntry entry, LoginJudgment judgment) {
+    private static AutoPressResult logPressed(LoginEntry entry, LoginJudgment judgment) {
         log.info("login auto pressed site={} stage={}", entry.site, judgment.stage());
-        return true;
+        return AutoPressResult.PRESSED;
     }
 
 
@@ -814,7 +817,10 @@ public class LoginJudging {
         }
         Integer auto = judgment.flow().auto();
         if (auto == null) {
-            if (judgment.stage() == JudgeStage.CODE) {
+            if (judgment.flow().autoDropped()) {
+                // 모델은 번호를 골랐지만 이어 가기 단추가 아니어서 판단 읽기가 버렸다
+                skipped(entry, tab, result, "dropped");
+            } else if (judgment.stage() == JudgeStage.CODE) {
                 skipped(entry, tab, result, "none");
             }
             return Optional.empty();

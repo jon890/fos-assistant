@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -27,6 +28,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -71,7 +73,7 @@ class LoginApprovalsTest {
     private static final String ACCOUNT = "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-    private final LoginScreens elements = mock(LoginScreens.class);
+    private final LoginScreens elements = JudgeDoubles.screens();
     private final JudgeDoubles judge = new JudgeDoubles();
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final SavedLogins saved = mock(SavedLogins.class);
@@ -311,6 +313,25 @@ class LoginApprovalsTest {
         assertThat(state.approval().actions()).extracting(LoginApproval.Action::label).containsExactly(OTHER.label());
         assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.HUMAN);
         verify(elements, never()).press(anyLong(), any(), any(), eq(RESEND));
+    }
+
+
+    @Test
+    @DisplayName("사람이 누른 인증번호 요청이 눌렸는지 모르면 새 판단이 같은 단추를 골라도 서버가 다시 누르지 않는다")
+    void unknownHumanCodeRequestIsNotRepeated() {
+        UUID key = UUID.randomUUID();
+        LoginCardState card = submittedTo(key, LoginStep.CODE, "https://nid.naver.com/2fa", codeDigest(6),
+            "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
+        doReturn(PressOutcome.UNKNOWN).when(elements).attempt(any(), any(), any(), any());
+        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 8, "code"), submitted()));
+        screenShows(resendDigest(8), "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], "
+            + "\"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
+
+        CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.codeRequests().getFirst().id()));
+        now = now.plusSeconds(1);
+        logins.view(OWNER, key, STUCK, ORIGIN);
+
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
     }
 
 

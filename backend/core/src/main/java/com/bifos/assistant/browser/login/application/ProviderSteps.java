@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -314,7 +315,7 @@ public class ProviderSteps {
                     return filled.get();
                 }
             }
-            if (judging.autoPress(entry, tab, shown.get())) {
+            if (judging.autoPress(entry, tab, shown.get()) != AutoPressResult.NONE) {
                 pressedSince = System.nanoTime();
                 sleep(timing.poll());
                 continue;

@@ -131,8 +131,14 @@ public record LoginJudgment(
      * @param service 이 화면이 원래 사이트의 것인가 간편 로그인 제공자의 것인가. 모르면 null 이다
      * @param done 원래 사이트에 로그인됐는가
      * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 쓰임이 이어 가기({@code continue})인 것이다. 없으면 null 이다
+     * @param autoDropped 판단은 번호를 골랐지만 이어 가기 단추가 아니어서 버렸는가. 로그의 까닭을 나누는 데만 쓴다
      */
-    public record Flow(boolean moving, Service service, boolean done, Integer auto) {
+    public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped) {
+        public Flow(boolean moving, Service service, boolean done, Integer auto) {
+            this(moving, service, done, auto, false);
+        }
+
+
         public static final Flow NONE = new Flow(false, null, false, null);
     }
 
