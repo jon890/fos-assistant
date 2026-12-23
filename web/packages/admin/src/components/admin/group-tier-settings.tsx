@@ -253,9 +253,9 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     );
   });
 
-  function changeCategories(next: CategoryDraft) {
+  function changeCategories(update: (current: CategoryDraft) => CategoryDraft) {
     setSaved(false);
-    setCategories(next);
+    setCategories(update);
   }
 
   function updateDraft(tierCode: ModelTierCode, patch: TierPatch) {
