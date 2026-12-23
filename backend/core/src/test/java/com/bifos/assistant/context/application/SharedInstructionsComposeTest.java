@@ -74,12 +74,37 @@ class SharedInstructionsComposeTest {
     void sectionsPerScope() {
         List<String> all = List.of(
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능",
-            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "작업 마무리");
+            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "이어서 할 일", "작업 마무리");
 
         assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION))).isEqualTo(all);
         assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED)))
-            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기").contains(t)).toList());
+            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "이어서 할 일").contains(t)).toList());
         assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE))).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
+    }
+
+
+    @Test
+    @DisplayName("이어서 할 일 절은 범위와 상관없이 사람이 시작한 일의 답이라고 할 때만 정해진 자리에 들고, 나머지 절은 그대로다")
+    void nextStepHabitSectionFollowsCaller() {
+        for (InstructionScope scope : InstructionScope.values()) {
+            List<String> without = headings(shared.compose(GROUP, scope, false));
+            List<String> with = headings(shared.compose(GROUP, scope, true));
+
+            assertThat(without).doesNotContain("이어서 할 일");
+            assertThat(with).contains("이어서 할 일").filteredOn(title -> !"이어서 할 일".equals(title)).isEqualTo(without);
+        }
+        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).containsSubsequence("개인 지식", "이어서 할 일", "작업 마무리");
+        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, true))).endsWith("이 서비스의 기능", "이어서 할 일");
+    }
+
+
+    @Test
+    @DisplayName("이어서 할 일 절은 되돌리기 어려운 행동은 늘 묻게 하고, 서버가 보는 key 앞머리와 넣지 않을 값을 정한다")
+    void nextStepHabitSectionKeepsBoundaries() {
+        assertThat(MemoryInstructions.NEXT_STEP_HABIT)
+            .contains("next-step-", "결제, 송금, 주문, 삭제, 다른 사람에게 보내기, 공개 게시, 구독 해지", "묻지 말라고 했어도 매번", "주문번호, 배송지, 카드 번호")
+            .doesNotContain("쿠팡", "네이버");
+        assertThat(InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).qualityBundles()).containsExactly("next-step-habit");
     }
 
 

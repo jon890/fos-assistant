@@ -45,8 +45,21 @@ public class SharedInstructions {
      * @param groupId 요청자의 그룹. null 이면 줄을 읽지 않고 모든 절이 기본값이다
      */
     public String compose(Long groupId, InstructionScope scope) {
+        return compose(groupId, scope, InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope));
+    }
+
+
+    /**
+     * 「이어서 할 일」 절을 넣을지 부르는 쪽이 정하는 조립이다. 나머지 절은 범위대로 넣는다.
+     *
+     * <p>그 절은 범위만으로 정할 수 없다. 사람이 맡긴 일이 질문을 올리면 그 결과 답은 {@code PROACTIVE} 범위로 돌고, 예약 작업에서 이어진 로그인 뒤 답은
+     * {@code CONVERSATION} 범위로 돈다({@code docs/features/proactive/next-step-habit/design.md} 의 「맡긴 일의 결과 답」).
+     *
+     * @param nextStepHabit 사람이 시작한 일의 대화 답이나 결과 답인가
+     */
+    public String compose(Long groupId, InstructionScope scope, boolean nextStepHabit) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
-        return compose(groupId, rows, scope);
+        return compose(groupId, rows, scope, nextStepHabit);
     }
 
 
@@ -56,9 +69,14 @@ public class SharedInstructions {
      * @param rows 설정 종류에서 줄 값으로의 표. 고친 절의 줄만 있다
      */
     String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
+        return compose(groupId, rows, scope, InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope));
+    }
+
+
+    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean nextStepHabit) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
-            if (section.appliesTo(scope)) {
+            if (section.key() == InstructionSectionKey.NEXT_STEP_HABIT ? nextStepHabit : section.appliesTo(scope)) {
                 String body = currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
                     body += "\n" + BROWSER_GUIDE + "\n공용 playbook: " + playbooks.all().stream()

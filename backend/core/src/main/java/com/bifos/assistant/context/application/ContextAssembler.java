@@ -136,12 +136,24 @@ public class ContextAssembler implements OmittedMemories {
      * 모든 에이전트 실행에 요청자 그룹의 공통 지침({@link SharedInstructions})을 넣고 그 뒤에 요청자의 프로필 구역({@link UserProfileInstructions})과 이 실행의 기억 글을 붙인다. 절마다 넣는 실행은 절 목록이
      * 정한다. 대화 실행은 검색과 출처 절과 확인 절을, {@code memory_remember} 를 받는 실행은 기억 절을 더 받는다(ADR-20261204 / memory-auto-save).
      *
+     * <p>맡긴 하위 실행과 먼저 살펴보기가 쓴다. 「이어서 할 일」 절은 넣지 않는다.
+     *
      * @param user 실행을 요청한 사용자. 그 그룹이 고친 절이 기본값 대신 들어간다
      * @param scope 실행을 여는 쪽이 정한 범위다. 먼저 살펴보기는 기억 지침도 받지 않는다
      */
     public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope) {
+        return withResponseInstructions(context, user, scope, false);
+    }
+
+
+    /**
+     * 대화 답이 쓰는 조립이다.
+     *
+     * @param nextStepHabit 「이어서 할 일」 절을 넣는가. 사람이 시작한 일의 대화 답과 결과 답이면 범위와 상관없이 참이다
+     */
+    public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope, boolean nextStepHabit) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        String instructions = sharedInstructions.compose(user.groupId(), scope) + profileInstructions.sectionFor(user.id(), scope);
+        String instructions = sharedInstructions.compose(user.groupId(), scope, nextStepHabit) + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();
         }
