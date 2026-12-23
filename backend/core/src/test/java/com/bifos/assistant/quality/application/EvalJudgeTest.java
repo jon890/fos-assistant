@@ -250,11 +250,12 @@ class EvalJudgeTest {
 
 
     @Test
-    @DisplayName("Hermes 내장 도구는 원래 이름으로 세고 Control Plane 도구만 접두사를 떼며, 플러그인 도구는 같은 이름의 내장 도구와 섞이지 않게 전체 이름으로 센다")
+    @DisplayName("Hermes 내장 도구와 플러그인 도구는 원래 이름으로 세고 Control Plane 도구만 접두사를 뗀다")
     void keepsBuiltinNamesAndStripsControlPlanePrefix() {
         assertThat(EvalJudge.completedToolNames(List.of("mcp__fos_assistant__browser_page_read", "terminal", "write_file", "read_file",
             "execute_code", "mcp__other__terminal")))
                 .containsExactlyInAnyOrder("browser_page_read", "terminal", "write_file", "read_file", "execute_code", "mcp__other__terminal");
+        assertThat(EvalJudge.completedToolNames(List.of("mcp__other__terminal"))).as("플러그인 도구를 같은 이름의 내장 도구로 세지 않는다").doesNotContain("terminal");
     }
 
 
