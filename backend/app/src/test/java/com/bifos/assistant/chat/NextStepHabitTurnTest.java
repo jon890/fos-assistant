@@ -3,7 +3,11 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -13,12 +17,16 @@ import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -55,7 +63,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 대화 turn 의 지시문에 이어서 할 일 습관 문서가 드는지를 turn 종류마다 본다(docs/features/proactive/next-step-habit/design.md 의 「사람이 시작한 일인지 판정하기」).
+ * 대화 turn 의 지시문에 이어서 할 일 습관 문서와 「이어서 할 일」 절이 드는지를 turn 종류마다 본다(docs/features/proactive/next-step-habit/design.md 의 「사람이 시작한 일인지 판정하기」).
  * 실행 줄에 적힌 값도 함께 본다. 모든 값은 합성이다.
  */
 @BackendIntegrationTest
@@ -65,6 +73,7 @@ class NextStepHabitTurnTest {
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
     private static final String HABIT = "이어서 할 일: 장부 적기";
     private static final String OTHER = "장부를 두는 곳";
+    private static final String SECTION = "# 이어서 할 일\n\n";
 
     @Autowired
     MemoryService memoryService;
@@ -187,6 +196,26 @@ class NextStepHabitTurnTest {
 
 
     @Test
+    @DisplayName("비서가 먼저 살펴보는 실행은 이어서 할 일 절과 습관 문서를 받지 않고, 다른 기억은 그대로 받는다")
+    void proactiveCheckHidesSectionAndHabit() {
+        CheckTurn check = mock(CheckTurn.class);
+        when(check.instructions()).thenReturn("살펴보기 지시");
+        when(check.input()).thenReturn("새로 알릴 것이 있는지 살펴봐 줘");
+        when(check.notifyStart()).thenReturn(true);
+        when(check.startNotice()).thenReturn("살펴보기를 시작했어요");
+        when(check.memoryCollections()).thenReturn(null);
+        when(check.answer(any(), any())).thenReturn(new CheckAnswer("새로 알릴 것이 없어요", true, false));
+        stub().willReturn(result("run", "completed", "새로 알릴 것이 없다"));
+
+        chat.runProactiveCheck(dad, conversation.id(), null, check, event -> {
+        });
+
+        assertHabit(false);
+        assertThat(lastInstructions()).contains(OTHER);
+    }
+
+
+    @Test
     @DisplayName("예약 작업에서 시작한 로그인 뒤 이어 가는 답은 두 번 이어 가도 습관 문서를 받지 않고, 사람 대화에서 시작했으면 두 번 다 받는다")
     void loginContinuationKeepsOrigin() {
         stub().willReturn(result("run", "completed", "로그인해 주세요"));
@@ -226,6 +255,34 @@ class NextStepHabitTurnTest {
         deliverTwice(delegated(root, false));
 
         assertHabits(true, true);
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 일이 중간에 질문을 올렸어도 그 결과를 전하는 답과 다시 전하는 답은 이어서 할 일 절을 받고, 예약 작업이라는 설명과 이어서 할 일을 진행하라는 문장을 받지 않는다")
+    void promotedHumanWorkResultGetsSection() {
+        promotedTwice(false);
+
+        List<HermesRunCommand> sent = stub().received();
+        assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
+        assertThat(sent).allSatisfy(command -> assertThat(command.instructions())
+            .contains(SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE)
+            .doesNotContain(TurnIntent.OWN_RESULT_RULE, "이어서 할 일이 있으면 진행한다")
+            .as("기억을 쓰지 못하는 답이라 기억 절은 없다").doesNotContain("# 기억\n\n"));
+        assertThat(sent.getLast().instructions()).contains("이 결과 때문에 일을 새로 맡기거나 같은 도구를 다시 부르지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 맡긴 일이 중간에 질문을 올렸으면 그 결과를 전하는 답과 다시 전하는 답은 이어서 할 일 절을 받지 않고 그 일의 결과만 전하라는 지시를 받는다")
+    void promotedScheduledWorkResultHidesSection() {
+        promotedTwice(true);
+
+        List<HermesRunCommand> sent = stub().received();
+        assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
+        assertThat(sent).allSatisfy(command -> assertThat(command.instructions())
+            .contains(TurnIntent.OWN_RESULT_RULE)
+            .doesNotContain(SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE));
     }
 
 
@@ -280,6 +337,80 @@ class NextStepHabitTurnTest {
     }
 
 
+    @Test
+    @DisplayName("예약 작업에서 시작한 로그인 뒤 이어 가는 답은 두 번 이어 가도 바깥 서비스를 보기만 하고, 사람 대화에서 시작했으면 기준을 받지 않는다")
+    void loginContinuationKeepsViewOnly() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+
+        Long scheduled = scheduledTurn();
+        assertViewOnly(true);
+        Long next = continueAfterLogin(scheduled);
+        assertViewOnly(true);
+        continueAfterLogin(next);
+        assertViewOnly(true);
+
+        Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
+        continueAfterLogin(human);
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 단추로 연 살펴보기의 로그인 뒤 이어 가는 답은 무인 표시가 있어도 보기만 하는 기준을 받지 않는다")
+    void manualCheckContinuationIsNotViewOnly() {
+        stub().willReturn(result("run", "completed", "이어서 확인했다"));
+        AgentExecution manual = executions.save(execution(chief).fromUnattendedWork(true).viewOnly(false).build());
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", manual.id());
+
+        Long next = continueAfterLogin(manual.id());
+        assertViewOnly(false);
+        continueAfterLogin(next);
+        assertViewOnly(false);
+    }
+
+
+    @Test
+    @DisplayName("보기만 하는 값이 비어 있는 옛 예약 작업에서 이어 가는 답도 보기만 한다")
+    void continuationOfOldScheduledRunIsViewOnly() {
+        stub().willReturn(result("run", "completed", "이어서 확인했다"));
+        AgentExecution old = executions.save(execution(chief).build());
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", old.id());
+
+        continueAfterLogin(old.id());
+
+        assertViewOnly(true);
+    }
+
+
+    @Test
+    @DisplayName("이어 간 예약 작업이 맡긴 일의 결과를 전하는 답은 보기만 하고, 사용자가 단추로 다시 전하면 기준을 받지 않는다")
+    void delegationResultKeepsViewOnlyUntilUserRetries() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+        AgentExecution continued = executions.findById(continueAfterLogin(scheduledTurn())).orElseThrow();
+        stub().reset();
+        AgentExecution child = execution(worker)
+            .parentExecutionId(continued.id())
+            .rootExecutionId(continued.treeRootId())
+            .delegationKey(UUID.randomUUID().toString())
+            .fromUnattendedWork(true)
+            .viewOnly(true)
+            .build();
+        child.recordOutput("조사 결과");
+
+        deliverTwice(executions.save(child));
+
+        assertThat(stub().received()).extracting(command -> command.instructions().contains(UnattendedInstructions.SECTION))
+            .as("첫 전달과 다시 전달").containsExactly(true, false);
+    }
+
+
+    /** 마지막으로 보낸 지시문에 보기만 하는 기준이 드는지와, 그 실행 줄에 적힌 값이 같은지 본다. */
+    private void assertViewOnly(boolean expected) {
+        assertThat(lastInstructions().contains(UnattendedInstructions.SECTION)).as("지시문에 보기만 하는 기준이 드는지").isEqualTo(expected);
+        assertThat(latest().viewOnly()).as("실행 줄에 적힌 값").isEqualTo(expected);
+    }
+
+
     private Long scheduledTurn() {
         return chat.runScheduledTurn(dad, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
         }).executionId();
@@ -313,6 +444,14 @@ class NextStepHabitTurnTest {
     }
 
 
+    /** 질문을 올려 따로 돈 일의 결과를 실패로 끝내고 한 번 다시 전한다. 기억을 읽기만 하는 답이 된다. */
+    private void promotedTwice(boolean fromUnattendedWork) {
+        testResults.offer(conversation.id(),
+            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork, false));
+        deliverTwice(delegated(root, fromUnattendedWork));
+    }
+
+
     private void nativeTwice(AgentExecution origin) {
         Instant stoppedAt = Instant.now().minusSeconds(60);
         NativeResultFixtures.binding(
@@ -325,6 +464,7 @@ class NextStepHabitTurnTest {
         List<HermesRunCommand> sent = stub().received();
         assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
         assertThat(sent).extracting(command -> command.instructions().contains(HABIT)).containsExactly(first, retried);
+        assertThat(sent).as("이어서 할 일 절").extracting(command -> command.instructions().contains(SECTION)).containsExactly(first, retried);
         assertThat(sent).allSatisfy(command -> assertThat(command.instructions()).contains(OTHER));
         assertThat(latest().startedFromUnattendedWork(executions::findById)).isEqualTo(!retried);
     }
@@ -333,6 +473,7 @@ class NextStepHabitTurnTest {
     /** 마지막으로 보낸 지시문에 습관 문서가 드는지와, 그 실행 줄에 적힌 값이 같은 판정인지 본다. */
     private void assertHabit(boolean seen) {
         assertThat(lastInstructions().contains(HABIT)).as("지시문에 습관 문서가 드는지").isEqualTo(seen);
+        assertThat(lastInstructions().contains(SECTION)).as("지시문에 이어서 할 일 절이 드는지").isEqualTo(seen);
         assertThat(latest().startedFromUnattendedWork(id -> Optional.empty())).as("실행 줄에 적힌 값").isEqualTo(!seen);
     }
 

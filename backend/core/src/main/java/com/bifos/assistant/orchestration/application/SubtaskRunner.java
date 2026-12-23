@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
@@ -146,17 +147,18 @@ public class SubtaskRunner {
                 ? next -> {
                 }
                 : next -> store.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
-            boolean fromUnattendedWork = subtask.startedFromUnattendedWork(origins::fromUnattendedWork);
+            RunOrigin known = new RunOrigin(
+                subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly));
             handedOff = true;
             if (unparented) {
                 delegations.runs().runUnparented(
                     user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
                     subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null,
-                    fromUnattendedWork);
+                    known);
             } else {
                 delegations.runs().run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff,
-                    fromUnattendedWork);
+                    known);
             }
             if (!handoff.rowCreated()) {
                 afterNoRow(userId, subtaskId, startedAt, handoff.failure());

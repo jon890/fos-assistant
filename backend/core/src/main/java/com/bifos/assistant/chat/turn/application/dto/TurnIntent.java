@@ -43,7 +43,11 @@ public sealed interface TurnIntent {
         + "앞 답의 표, 금액과 그 근거, 일정, 추천, 출처 목록을 이 결과로 고쳐 다시 넣는다. "
         + "「추가로 확인한」, 「앞서 제안한」 처럼 앞 답을 가리키는 말로 시작하지 않는다. ";
 
-    String DELEGATION_RESULTS_INSTRUCTION = "맡긴 일의 결과가 도착했다. 결과를 사용자에게 정리해 전하고, 이어서 할 일이 있으면 진행한다. "
+    /**
+     * 사람이 시작한 일의 결과를 전하는 자동 turn 의 지시다. 「이어서 할 일」 이라고 쓰지 않는다. 개인 지식의 습관을 묻지 않고 실행하라는 뜻으로 읽힌다
+     * ({@code docs/features/proactive/next-step-habit/design.md} 의 「맡긴 일의 결과 답」).
+     */
+    String DELEGATION_RESULTS_INSTRUCTION = "맡긴 일의 결과가 도착했다. 결과를 사용자에게 정리해 전하고, 맡은 요청에 남은 단계가 있으면 진행한다. "
         + "아직 끝나지 않은 맡긴 일은 기다리지 말고 답을 마친다. "
         + FULL_ANSWER_RULE
         + RESULT_HANDLING_RULES;
@@ -66,7 +70,7 @@ public sealed interface TurnIntent {
     /**
      * 사용자가 결과를 다시 전달할 때의 지시다(ADR-075).
      *
-     * <p>자동 turn 의 「이어서 할 일이 있으면 진행한다」 를 주지 않는다. 첫 시도가 시간 초과로 끝났으면 원격 run 이 이미
+     * <p>자동 turn 의 「맡은 요청에 남은 단계가 있으면 진행한다」 를 주지 않는다. 첫 시도가 시간 초과로 끝났으면 원격 run 이 이미
      * 이어서 일을 맡겼을 수 있어, 같은 일을 다시 맡기지 않게 한다.
      */
     String DELIVERY_RETRY_INSTRUCTION = "앞서 정리하지 못한 맡긴 일의 결과를 다시 전한다. 결과를 사용자에게 정리해 전하고 답을 마친다. "
@@ -83,7 +87,6 @@ public sealed interface TurnIntent {
         + "80자 안으로 결과만 쓰고 인사, 한 일의 과정, 실행한 명령, 비밀값은 넣지 않는다. 이 줄은 대화에 보이지 않는다. [SILENT] 로 답할 때는 쓰지 않는다.";
 
     String SCHEDULED_INSTRUCTION = "예약 작업으로 연 turn 이다. 이 작업의 시각과 주기는 이미 등록되어 있으니 같은 작업을 다시 만들지 않는다. "
-        + "사용자는 지금 화면에 없을 수 있다. 사용자의 승인이 필요한 도구는 승인 요청을 남기고 답을 마친다. "
         + "답에는 이 작업이 시킨 일의 결과만 쓴다. 이 대화의 앞 답(아침 브리핑 같은 것)을 다시 쓰거나 이 결과와 합치지 않는다. "
         + NOTICE_LINE_RULE;
 
@@ -178,10 +181,13 @@ public sealed interface TurnIntent {
      * @param items 입력에 실은 결과 항목(ADR-071). 실행 기록이 Memory 항목 뒤로 이 참조를 잇는다
      * @param fromUnattended 전하는 위임 결과 가운데 사람이 없는 트리(예약 작업, 먼저 살펴보기)가 낸 것이 있다. 이 turn 도 사람이
      * 없는 실행이 되고, 지시가 {@link #UNATTENDED_RESULTS_INSTRUCTION} 이 된다
-     * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다. 다시 전하는 답도 원래 출처대로 정하고, 이 답이 습관 문서를 받는지에만 쓴다
+     * @param memoryReadOnly 전하는 결과 가운데 질문을 올려 따로 돈 일의 것이 있다. 이 답은 기억을 읽기만 한다
+     * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다. 다시 전하는 답도 원래 출처대로 정하고, 이 답이 습관 문서와
+     * 「이어서 할 일」 절을 받는지, 질문을 올린 일의 결과 답이 예약 작업의 지시를 받는지에만 쓴다
+     * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다. 이 답도 보기만 한다. 사용자가 단추로 다시 전하면 거짓이다
      */
     record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly,
-        boolean fromUnattendedWork)
+        boolean fromUnattendedWork, boolean viewOnly)
         implements
             TurnIntent {
         public DelegationResults {
@@ -190,13 +196,13 @@ public sealed interface TurnIntent {
 
 
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended) {
-            this(attempt, retry, items, fromUnattended, false, true);
+            this(attempt, retry, items, fromUnattended, false, true, false);
         }
 
 
         /** 사람이 연 트리의 결과만 전하는 turn 이다. 결과가 어떤 일에서 나왔는지는 모른다고 본다. */
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items) {
-            this(attempt, retry, items, false, false, true);
+            this(attempt, retry, items, false, false, true, false);
         }
     }
 
@@ -296,11 +302,13 @@ public sealed interface TurnIntent {
 
     static String instructionFor(TurnIntent intent) {
         if (intent instanceof DelegationResults results) {
+            // 사람이 시작한 일은 질문을 올려 따로 돌았어도 예약 작업이 맡긴 일이라고 설명하지 않는다
+            boolean ownResult = results.memoryReadOnly() && results.fromUnattendedWork();
             if (results.retry()) {
-                return results.memoryReadOnly() ? DELIVERY_RETRY_INSTRUCTION.replace(FULL_ANSWER_RULE, OWN_RESULT_RULE)
+                return ownResult ? DELIVERY_RETRY_INSTRUCTION.replace(FULL_ANSWER_RULE, OWN_RESULT_RULE)
                     : DELIVERY_RETRY_INSTRUCTION;
             }
-            return results.fromUnattended() || results.memoryReadOnly() ? UNATTENDED_RESULTS_INSTRUCTION : DELEGATION_RESULTS_INSTRUCTION;
+            return results.fromUnattended() || ownResult ? UNATTENDED_RESULTS_INSTRUCTION : DELEGATION_RESULTS_INSTRUCTION;
         }
         if (intent instanceof Scheduled) {
             return SCHEDULED_INSTRUCTION;

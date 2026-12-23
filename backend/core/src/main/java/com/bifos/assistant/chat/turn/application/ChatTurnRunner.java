@@ -38,6 +38,7 @@ import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.PlanPreviewInstructions;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -216,7 +217,7 @@ public class ChatTurnRunner {
             String input = workFolder.preamble(conversation, user.id(), routed.agent(), noWorkFolder) + questionInput(context, lead, agentInput.text());
             // 먼저 살펴보기는 memory_remember 를 받지 않으므로 기억 지침도 싣지 않는다(ADR-080, ADR-20261204 / memory-auto-save)
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
-            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent));
+            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork);
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
@@ -227,6 +228,8 @@ public class ChatTurnRunner {
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
+            boolean viewOnly = viewOnly(intent);
+            context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
             timing.stop(PrepPart.CONTEXT);
@@ -236,7 +239,8 @@ public class ChatTurnRunner {
                 context.instructionsHash(),
                 context.omittedItems(),
                 sourceRefs(context, intent),
-                fromUnattendedWork);
+                fromUnattendedWork,
+                viewOnly);
 
             StartedModelExecution<PendingTurn> started;
             try {
@@ -387,6 +391,23 @@ public class ChatTurnRunner {
             case TurnIntent.Scheduled ignored -> true;
             case TurnIntent.ProactiveCheck ignored -> true;
             case TurnIntent.StopReply ignored -> true;
+        };
+    }
+
+
+    /**
+     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시를 사용자가 다시 시도로 열면 그 자리에서 보는 실행이라 거짓이다. 로그인 뒤 이어 가는 답과
+     * 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
+     */
+    private boolean viewOnly(TurnIntent intent) {
+        return switch (intent) {
+            case TurnIntent.Fresh ignored -> false;
+            case TurnIntent.RetryQuestion ignored -> false;
+            case TurnIntent.StopReply ignored -> false;
+            case TurnIntent.DelegationResults results -> results.viewOnly();
+            case TurnIntent.LoginContinuation continuation -> origins.viewOnly(continuation.originExecutionId());
+            case TurnIntent.Scheduled ignored -> true;
+            case TurnIntent.ProactiveCheck proactive -> proactive.check().viewOnly();
         };
     }
 

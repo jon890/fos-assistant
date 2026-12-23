@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.testsupport.ConversationTierChoice;
 
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -693,7 +694,7 @@ class ChatServiceTest {
 
 
     @Test
-    @DisplayName("예약 작업 turn 은 최신 정보와 출처 절과 날짜 줄, 단계가 붙은 부탁의 안내를 받지 않는다")
+    @DisplayName("예약 작업 turn 은 보기만 하는 기준을 받고, 최신 정보와 출처 절과 날짜 줄, 단계가 붙은 부탁의 안내는 받지 않는다")
     void excludesSearchInstructionsAndDateFromScheduledTurn() {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
@@ -702,8 +703,10 @@ class ChatServiceTest {
         chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업", "오늘 원달러 환율이 얼마야?", null, event -> {
         });
 
+        assertThat(stub().received().getFirst().instructions()).as("같은 대화에서 사용자가 보낸 turn")
+            .doesNotContain(UnattendedInstructions.SECTION);
         assertThat(stub().received().getLast().instructions())
-            .contains("GFM", "memory_remember", TurnIntent.SCHEDULED_INSTRUCTION)
+            .contains("GFM", "memory_remember", TurnIntent.SCHEDULED_INSTRUCTION, UnattendedInstructions.SECTION)
             .doesNotContain("# 최신 정보와 출처", "오늘은 ", TaskStepsGuide.GUIDE);
     }
 

@@ -252,7 +252,8 @@ public class RecoveredRunRecorder {
                 return new Written(
                     saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_CANCELLED, null, null, null);
             }
-            Long messageId = saveAnswer(saved, result.output());
+            // 보통의 중지와 같은 규칙이다. 앞 프로세스가 모은 스트림 조각은 남아 있지 않아 대신 쓸 글이 없다.
+            Long messageId = saveAnswer(saved, result.stoppedAnswer(row.runtime()));
             String sessionId = sessionOf(row, conversation, result);
             if (sessionId != null) {
                 conversationWriter.touchSession(conversation.id(), sessionId, clock.instant());
