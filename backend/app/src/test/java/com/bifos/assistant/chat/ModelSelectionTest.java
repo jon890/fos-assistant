@@ -259,8 +259,8 @@ class ModelSelectionTest {
 
 
     @Test
-    @DisplayName("기본값으로 보냈고 세션이 답하지 못하면 provider 모델 금액이 비어 있다")
-    void leavesProviderModelAndAmountEmptyWhenDefaultSentAndSessionSilent() {
+    @DisplayName("고르지 않고 보냈고 세션이 답하지 못하면 요청한 profile 기본 모델을 적고, 가격을 모르는 모델이라 금액은 비운다")
+    void recordsRequestedDefaultWithoutAmountWhenSessionIsSilent() {
         stub().willReturn(succeeded("run-1", "sess-1"));
         stub().willReportSessionRuntime(null);
 
@@ -268,8 +268,8 @@ class ModelSelectionTest {
 
         AgentExecution execution = executions.findById(turn.executionId()).orElseThrow();
         assertThat(execution.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
-        assertThat(execution.provider()).as("provider").isNull();
-        assertThat(execution.model()).as("model").isNull();
+        assertThat(execution.provider()).as("provider").isEqualTo("example-provider");
+        assertThat(execution.model()).as("model").isEqualTo("example-model");
         assertThat(execution.estimatedCostMicros()).as("estimated cost").isNull();
     }
 

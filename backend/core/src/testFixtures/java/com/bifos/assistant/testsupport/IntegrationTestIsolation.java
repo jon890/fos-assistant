@@ -104,7 +104,8 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
      */
     private static void nameProfileDefault(ApplicationContext context) {
         context.getBeanProvider(HermesModelClient.class).ifAvailable(client -> {
-            HermesModelCatalog catalog = new HermesModelCatalog("example-provider", "example-model", List.of());
+            HermesModelCatalog catalog = new HermesModelCatalog("example-provider", "example-model",
+                List.of(new HermesModelCatalog.Provider("example-provider", "example-provider", List.of("example-model"), Map.of())));
             when(client.readCatalog(any(), any())).thenReturn(catalog);
             when(client.readCatalog(any(), any(), anyBoolean())).thenReturn(catalog);
         });
