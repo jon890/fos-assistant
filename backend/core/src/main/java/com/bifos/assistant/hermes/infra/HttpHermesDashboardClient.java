@@ -2,10 +2,13 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.dto.HermesProfileName;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.dto.SoulDocument;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -16,6 +19,9 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Hermes 대시보드를 HTTP 로 부른다.
@@ -27,25 +33,68 @@ import org.springframework.web.client.RestClientResponseException;
 @Slf4j
 public class HttpHermesDashboardClient implements HermesDashboardClient {
 
+    /** 이름이 이미 쓰일 때 Hermes 가 400 응답의 {@code detail} 에 넣는 문장의 일부다. */
+    private static final String NAME_TAKEN_DETAIL = "already exists";
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     private final RestClient restClient;
+    /** 만들기만 응답 한도가 길다. */
+    private final RestClient createClient;
     private final String baseUrl;
     private final String token;
 
 
     public HttpHermesDashboardClient(HermesProperties properties) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(properties.connectTimeout());
-        factory.setReadTimeout(properties.readTimeout());
-        this.restClient = RestClient.builder().requestFactory(factory).build();
+        this.restClient = restClient(properties.connectTimeout(), properties.readTimeout());
+        this.createClient = restClient(properties.connectTimeout(), properties.profileCreateTimeout());
         this.baseUrl = stripTrailingSlash(properties.dashboardBaseUrl());
         this.token = properties.dashboardToken();
+    }
+
+
+    private static RestClient restClient(Duration connectTimeout, Duration readTimeout) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(connectTimeout);
+        factory.setReadTimeout(readTimeout);
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
+
+    /** {@code GET /api/profiles} 의 응답에서 이름만 읽는다. */
+    private record ProfileList(List<ProfileName> profiles) {
+    }
+
+    private record ProfileName(String name) {
+    }
+
+
+    @Override
+    public boolean profileExists(String name) {
+        try {
+            ProfileList list = restClient
+                .get()
+                .uri(baseUrl + "/api/profiles")
+                .header("Authorization", "Bearer " + token)
+                .accept(MediaType.APPLICATION_JSON)
+                .retrieve()
+                .body(ProfileList.class);
+            if (list == null || list.profiles() == null) {
+                // 읽지 못한 목록을 비었다고 보면 있는 profile 을 없다고 판단한다.
+                throw new RestClientException("the dashboard returned no profile list");
+            }
+            return list.profiles().stream().anyMatch(profile -> name.equals(profile.name()));
+        } catch (RestClientException ex) {
+            log.warn("Hermes profile 목록을 읽지 못했다 profile={}", name, ex);
+            throw HermesCallFailure.of(ex, "could not read the Hermes profiles");
+        }
     }
 
 
     @Override
     public void createProfile(String name, String mcpToken) {
         try {
-            restClient
+            createClient
                 .post()
                 .uri(baseUrl + "/api/profiles")
                 .header("Authorization", "Bearer " + token)
@@ -55,12 +104,12 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientException ex) {
-            if (isConflict(ex)) {
-                throw new ApiException(
-                    ErrorCode.HERMES_PROFILE_EXISTS, "this Hermes profile name is already taken", ex);
+            if (ex instanceof RestClientResponseException response && isNameTaken(response)) {
+                throw new HermesRequestRejected(
+                    ErrorCode.HERMES_PROFILE_EXISTS, "this Hermes profile name is already taken", response);
             }
             log.warn("Hermes profile 을 만들지 못했다 profile={}", name, ex);
-            throw HermesCallFailure.of(ex, "could not create the Hermes profile");
+            throw HermesCallFailure.ofDistinguishingRejection(ex, "could not create the Hermes profile");
         }
     }
 
@@ -167,13 +216,24 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
     /**
      * 그 이름이 이미 쓰이고 있다는 응답인지 본다.
      *
-     * <p>대시보드가 이 경우에 무엇을 돌려주는지는 운영 서버에서 확인하지 못했다. 409 만 이 뜻으로 읽고
-     * 나머지는 Hermes 에 닿지 못한 것과 같이 다룬다. 다른 상태 코드가 오면 만들기가 실패했다는 것은
-     * 그대로 드러나고, 이미 있다는 것만 덜 정확하게 보인다.
+     * <p>Hermes 는 이 경우에 409 가 아니라 400 을 주고 {@code detail} 에 까닭을 문장으로 적는다. 이름 규칙 위반도 400 이라 문장으로
+     * 구분한다. 문장이 바뀌면 다른 거절과 같은 오류로 보일 뿐이고, 만들지 않았다는 판정은 상태 코드로 하므로 달라지지 않는다.
      */
-    private static boolean isConflict(RestClientException ex) {
-        return ex instanceof RestClientResponseException response
-            && response.getStatusCode().value() == HttpStatus.CONFLICT.value();
+    private static boolean isNameTaken(RestClientResponseException response) {
+        int status = response.getStatusCode().value();
+        if (status == HttpStatus.CONFLICT.value()) {
+            return true;
+        }
+        if (status != HttpStatus.BAD_REQUEST.value()) {
+            return false;
+        }
+        try {
+            JsonNode body = JSON.readTree(response.getResponseBodyAsString());
+            JsonNode detail = body == null ? null : body.get("detail");
+            return detail != null && detail.isTextual() && detail.asText().contains(NAME_TAKEN_DETAIL);
+        } catch (JacksonException ex) {
+            return false;
+        }
     }
 
 
