@@ -45,6 +45,8 @@ import {
   signResponse,
   sameSignature,
 } from "../service/protocol.ts";
+import { DialogGuard } from "../service/dialog-guard.ts";
+import type { ScreenService } from "../service/screen-service.ts";
 import {
   HEALTH_PATH,
   type ServiceOptions,
@@ -471,6 +473,39 @@ test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주�
     ],
   );
   assert.ok(!JSON.stringify(service.entries).includes("probe-private"));
+});
+
+test("마감에 걸린 순간 닫는 중이던 알림창은 닫혔다는 답을 기다려 응답에 담는다", async (t) => {
+  const dialog = {
+    id: 1,
+    kind: "alert",
+    message: "점검 안내",
+    urls: [],
+    framed: false,
+  };
+  const screen = {
+    run: (...args: Parameters<ScreenService["run"]>) => {
+      const guard = new DialogGuard({
+        current: () => dialog,
+        moving: () => false,
+        watch: () => () => {},
+        dismiss: () =>
+          new Promise((done) =>
+            args[3].addEventListener("abort", () =>
+              setTimeout(() => done(true), 100),
+            ),
+          ),
+      });
+      args[6]!(guard);
+      void guard.start("A", () => true, args[3]).catch(() => {});
+      return new Promise(() => {});
+    },
+  } as unknown as ScreenService;
+  const { call } = await startService(t, { screen });
+  const { body } = await call("screen.read", { body: "{}", deadline: "300" });
+  assert.equal(body.code, "timeout");
+  assert.deepEqual(body.dialogs, [{ kind: "alert", message: "점검 안내" }]);
+  assert.equal(body.dialog, undefined);
 });
 
 test("startup.trim 은 빈 화면 하나를 남기고 복원된 탭을 닫으며, 빈 화면이 없으면 만든다(세 번 본다)", async (t) => {
