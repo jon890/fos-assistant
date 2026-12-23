@@ -287,7 +287,7 @@ export const texts: Readonly<Record<string, string>> = {
     "지금 그 화면에 접근할 수 없다. 다른 작업이 사용 중일 수 있다.",
   "non_public_address.message": "공개 웹이 아닌 주소라 열지 않았어요.",
   "page_changed.message":
-    "읽는 사이 화면이 바뀌었다. 읽은 것을 버렸다. 다시 읽어도 같은 요소의 조작이 계속 거절되면 반복하지 않고 화면에서 확인한 다른 요소나 공개 링크로 이동할 방법을 찾는다. 확인하지 못한 정보는 그대로 알린다.",
+    "화면이 바뀌어 앞서 읽은 내용과 ref 를 더 쓸 수 없다. 화면을 다시 읽고 새 ref 로 조작한다. 다시 읽어도 같은 요소의 조작이 계속 거절되면 반복하지 않고 화면에서 확인한 다른 요소나 공개 링크로 이동할 방법을 찾는다. 확인하지 못한 정보는 그대로 알린다.",
   "page_unreachable.message": "그 주소에 접속하지 못했다.",
   "page_unreachable.next":
     "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 새 화면을 읽는다",
