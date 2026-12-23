@@ -288,6 +288,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
 | 결제 | `Billing or credits exhausted: HTTP 402: ...` |
 | 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...`. 플러그인이 로그인 없음만 알리면 `Claude Code isn't signed in ...` |
+| 없는 모델(404), Claude Code 버전이 낮아 못 쓰는 모델(400) | Hermes 가 스스로 세 번 시도하고 약 10초에서 17초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: Native API error: <Claude Code 의 글>`. Claude Code 의 글은 `There's an issue with the selected model (<모델>). ...` 와 `API Error: 400 Claude Code <버전> does not support this model; ...` 다. HTTP 번호는 오지 않는다. 2026-12-24 에 쟀고 `run.py` 에는 아직 없다 |
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
 | CLI 없음, profile 에 플러그인 없음 | `I couldn't connect to the AI model service, so this message wasn't processed. ...` 둘이 같은 글이다 |
