@@ -868,40 +868,86 @@ function lockHolder(lock: string): string {
   }
 }
 
-/** 잠금을 잡고, 푸는 함수를 돌려준다. `holder` 는 잡은 뒤 불러 적는 한 줄이고, 기다리는 쪽이 누가 쥐고 있는지로 보인다. */
-export function acquireLock(
-  name: string,
-  lock: string,
-  holder?: () => string,
-): () => void {
+/** 잠금을 한 번 잡아 본다. 버려진 잠금은 지우고 다시 잡는다. 다른 프로세스가 쥐고 있으면 거짓이다. */
+function tryLock(lock: string, holder?: () => string): boolean {
   const owner = join(lock, "pid");
   // 처음 쓰는 맥에는 잠금의 상위 폴더가 없다. 상위만 만들고 잠금 폴더는 배타적으로 만든다
   mkdirSync(dirname(lock), { recursive: true });
-  let announced: string | undefined;
   for (;;) {
     try {
       mkdirSync(lock);
       writeFileSync(owner, String(process.pid));
       if (holder) writeFileSync(join(lock, "holder"), holder());
-      break;
+      return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       // 소유자가 확인과 읽기 사이에 잠금을 풀 수 있다. 잠금 폴더가 사라졌으면 바로 다시 잡는다
       if (!existsSync(lock)) continue;
       // 회수 폴더를 다른 프로세스가 잡고 있으면 그쪽이 회수하도록 기다린다
       if (lockStale(lock, owner) && reclaimLock(lock, owner)) continue;
-      // 쥔 쪽이 바뀌면 다시 알린다
-      const held = lockHolder(lock);
-      if (announced === undefined || (held && held !== announced)) {
-        log(
-          held
-            ? `${name} 차례를 기다린다. 쥐고 있는 쪽: ${held}`
-            : `다른 슬롯이 ${name} 을 하는 중이라 기다린다(잠금 ${lock})`,
-        );
-        announced = held;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
+      return false;
     }
+  }
+}
+
+/** 기다린다고 알리는 함수다. 거듭 불러도 처음 한 번과, 쥔 쪽이 바뀐 때만 알린다. */
+function waitNotice(name: string, lock: string): () => void {
+  let announced: string | undefined;
+  return () => {
+    const held = lockHolder(lock);
+    if (announced !== undefined && (!held || held === announced)) return;
+    log(
+      `${name} 차례를 기다린다. ${held ? `쥐고 있는 쪽: ${held}` : `잠금: ${lock}`}`,
+    );
+    announced = held;
+  };
+}
+
+const LOCK_POLL_MS = 2_000;
+
+/** 잠금을 잡고, 푸는 함수를 돌려준다. */
+function acquireLock(name: string, lock: string): () => void {
+  const notice = waitNotice(name, lock);
+  while (!tryLock(lock)) {
+    notice();
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
+  }
+  return () => rmSync(lock, { recursive: true, force: true });
+}
+
+/** 줄에서 내 번호표보다 앞에 살아 있는 프로세스가 없으면 참이다. 죽은 프로세스의 번호표는 지운다. */
+function firstInLine(line: string, mine: string): boolean {
+  for (const ticket of readdirSync(line).sort()) {
+    if (ticket === mine) break;
+    const [since, pid] = ticket.split("-").map(Number);
+    if (alive(pid) && !startedAfter(pid, since)) return false;
+    rmSync(join(line, ticket), { force: true });
+  }
+  return true;
+}
+
+/**
+ * 온 순서대로 잠금을 잡고, 푸는 함수를 돌려준다. 풀자마자 다시 잡으려는 프로세스가 먼저 온 쪽을 앞지르지 못한다.
+ * 줄은 `<잠금>.line` 폴더이고 번호표 하나가 `<온 시각>-<pid>` 파일이다. 오래 기다리는 동안 Ctrl+C 와 연결 정리가 되게 비동기로 쉰다.
+ * `holder` 는 잡은 뒤 불러 적는 한 줄이고, 기다리는 쪽이 누가 쥐고 있는지로 보인다.
+ */
+export async function acquireLockInTurn(
+  name: string,
+  lock: string,
+  holder: () => string,
+): Promise<() => void> {
+  const line = `${lock}.line`;
+  mkdirSync(line, { recursive: true });
+  const ticket = `${Date.now()}-${process.pid}`;
+  writeFileSync(join(line, ticket), "");
+  const notice = waitNotice(name, lock);
+  try {
+    while (!firstInLine(line, ticket) || !tryLock(lock, holder)) {
+      notice();
+      await new Promise((done) => setTimeout(done, LOCK_POLL_MS));
+    }
+  } finally {
+    rmSync(join(line, ticket), { force: true });
   }
   return () => rmSync(lock, { recursive: true, force: true });
 }

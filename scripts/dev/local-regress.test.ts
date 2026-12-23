@@ -6,6 +6,7 @@ import {
   lstatSync,
   readlinkSync,
   readFileSync,
+  readdirSync,
   mkdirSync,
   symlinkSync,
   mkdtempSync,
@@ -1253,6 +1254,47 @@ test("평가 두 건은 겹치지 않고, 뒤의 것은 누가 쥐고 있는지 
   assert.equal(await second.closed, 0, second.output());
   assert.ok(second.output().includes("뒤 시작"));
   assert.ok(!existsSync(lock));
+});
+
+test("앞 실행이 반복을 이어 돌아도 먼저 기다리던 실행이 반복 사이에 차례를 얻는다", async () => {
+  const { lock, run } = await evalLockInChild();
+  const first = run(
+    "앞 1/2",
+    `console.log("앞 1 시작"); await new Promise((done) => process.stdin.once("data", done)); process.stdin.destroy(); }, ${JSON.stringify(lock)});
+     await withEvalLock("앞 2/2", async () => { console.log("앞 2 시작 " + Date.now());`,
+  );
+  await first.printed("앞 1 시작");
+  const second = run("뒤 1/1", `console.log("뒤 시작 " + Date.now());`);
+  await second.printed("평가 차례를 기다린다");
+  first.child.stdin.write("끝\n");
+  assert.equal(await first.closed, 0, first.output());
+  assert.equal(await second.closed, 0, second.output());
+  const at = (output: string, label: string) =>
+    Number(output.match(new RegExp(`${label} 시작 (\\d+)`))![1]);
+  assert.ok(
+    at(second.output(), "뒤") < at(first.output(), "앞 2"),
+    "앞 실행의 두 번째 반복이 기다리던 실행을 앞질렀다",
+  );
+});
+
+test("차례를 기다리다 죽은 프로세스의 번호표는 뒤의 평가를 막지 않고, 기다리는 동안 이벤트 루프가 돈다", async () => {
+  const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
+  mkdirSync(`${lock}.line`);
+  writeFileSync(join(`${lock}.line`, "1000000000000-4194000"), "");
+  let ticks = 0;
+  const timer = setInterval(() => (ticks += 1), 20);
+  await withEvalLock(
+    "앞",
+    async () => {
+      setTimeout(() => rmSync(lock, { recursive: true, force: true }), 500);
+      const before = ticks;
+      assert.equal(await withEvalLock("뒤", async () => 7, lock), 7);
+      assert.ok(ticks > before + 5, "기다리는 동안 타이머가 돌지 않았다");
+    },
+    lock,
+  );
+  clearInterval(timer);
+  assert.deepEqual(readdirSync(`${lock}.line`), []);
 });
 
 test("평가를 돌리던 프로세스가 강제로 죽어도 다음 평가가 잠금을 회수하고 돈다", async () => {

@@ -38,7 +38,7 @@ import {
   call,
 } from "../../infra/local/api.ts";
 import {
-  acquireLock,
+  acquireLockInTurn,
   ensureModelRoute,
   pinnedModelProblem,
   restedModelProblem,
@@ -478,7 +478,7 @@ export async function withEvalLock<T>(
   work: () => Promise<T>,
   lock: string = EVAL_LOCK,
 ): Promise<T> {
-  const release = acquireLock(
+  const release = await acquireLockInTurn(
     "평가",
     lock,
     () =>
