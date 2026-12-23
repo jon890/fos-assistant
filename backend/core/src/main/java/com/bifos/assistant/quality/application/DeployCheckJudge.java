@@ -29,6 +29,11 @@ public class DeployCheckJudge {
 
     static final String IMAGE_KIND = "IMAGE";
 
+    static final String IMAGE_GENERATE = "image_generate";
+
+    /** 그림 도구가 서비스 한도로 실패했다는 도구 상태다. */
+    static final String QUOTA_EXHAUSTED = "QUOTA_EXHAUSTED";
+
     /** 실행 줄과 발화 줄이 성공으로 끝난 상태 이름이다. */
     static final String SUCCEEDED = "SUCCEEDED";
 
@@ -113,7 +118,11 @@ public class DeployCheckJudge {
 
 
     private static FeatureVerdict image(TurnObservation turn) {
-        return turn.artifactKinds().contains(IMAGE_KIND) ? FeatureVerdict.passed() : FeatureVerdict.failed(CheckReason.NO_IMAGE);
+        if (turn.artifactKinds().contains(IMAGE_KIND)) {
+            return FeatureVerdict.passed();
+        }
+        boolean quota = !completed(turn, IMAGE_GENERATE) && turn.tools().stream().anyMatch(tool -> QUOTA_EXHAUSTED.equals(tool.status()));
+        return FeatureVerdict.failed(quota ? CheckReason.IMAGE_QUOTA_EXHAUSTED : CheckReason.NO_IMAGE);
     }
 
 

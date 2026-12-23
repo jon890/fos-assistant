@@ -42,6 +42,24 @@ class DeployCheckJudgeTest {
 
 
     @Test
+    @DisplayName("그림 도구가 서비스 한도로 실패했으면 까닭은 IMAGE_QUOTA_EXHAUSTED 이고, 다른 실패면 NO_IMAGE 그대로다")
+    void imageQuotaIsNotABrokenFeature() {
+        TurnObservation quota = new TurnObservation("못 그렸다", "SUCCEEDED", null,
+            List.of(new ToolObservation("image_generate", true, "QUOTA_EXHAUSTED")), List.of(), List.of(), false);
+        TurnObservation broken = new TurnObservation("못 그렸다", "SUCCEEDED", null,
+            List.of(new ToolObservation("image_generate", true)), List.of(), List.of(), false);
+        TurnObservation lost = new TurnObservation("그렸다", "SUCCEEDED", null,
+            List.of(new ToolObservation("image_generate", true, "QUOTA_EXHAUSTED"), new ToolObservation("image_generate", false)),
+            List.of(), List.of(), false);
+
+        assertVerdict(judge.judge(QualityFeature.IMAGE, of(quota)), FeatureStatus.FAILED, "IMAGE_QUOTA_EXHAUSTED");
+        assertVerdict(judge.judge(QualityFeature.IMAGE, of(broken)), FeatureStatus.FAILED, "NO_IMAGE");
+        // 한도 뒤 다시 그려 도구는 성공했는데 결과물이 없으면 우리 쪽 고장이다
+        assertVerdict(judge.judge(QualityFeature.IMAGE, of(lost)), FeatureStatus.FAILED, "NO_IMAGE");
+    }
+
+
+    @Test
     @DisplayName("검색은 web_search 가 끝나고 답에 바깥 링크가 있어야 통과다. 링크를 어디에 두었는지는 보지 않는다")
     void search() {
         String answer = "답이다([기관](https://example.org/a)).";

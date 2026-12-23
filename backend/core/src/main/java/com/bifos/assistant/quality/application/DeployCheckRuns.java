@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -50,6 +51,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeployCheckRuns {
 
     static final String FAILED_TITLE = "배포 뒤 확인이 실패했어요";
+
+    /** 모델이나 그림 서비스를 쓰지 못해 기능을 확인하지 못한 까닭이다. */
+    private static final Set<String> MODEL_ACCESS = Stream.of(CheckReason.MODEL_CREDENTIAL_MISSING, CheckReason.MODEL_CREDENTIAL_REJECTED,
+        CheckReason.MODEL_QUOTA_EXHAUSTED, CheckReason.MODEL_UNAVAILABLE, CheckReason.IMAGE_QUOTA_EXHAUSTED)
+        .map(Enum::name)
+        .collect(Collectors.toUnmodifiableSet());
 
     private final QualityRunRepository runs;
     private final AppUserRepository users;
@@ -155,11 +162,13 @@ public class DeployCheckRuns {
 
 
     /**
-     * 실패한 기능을 규칙 미달과 환경 오류로 나눠 적는다. 환경 오류는 평가 비서의 Control Plane 연결이 없었다는 사실만 말하고 품질 문제가 아니라고 단정하지 않는다.
+     * 실패한 기능을 규칙 미달, 모델을 쓰지 못한 것, 환경 오류로 나눠 적는다. 환경 오류는 평가 비서의 Control Plane 연결이 없었다는 사실만 말하고 품질 문제가 아니라고 단정하지 않는다.
      * 배포가 {@code /mcp} 인증을 깬 회귀도 같은 모습이기 때문이다.
      */
     static NoticeBody failedBody(List<FeatureResult> failed) {
+        List<FeatureResult> blocked = failed.stream().filter(DeployCheckRuns::modelAccess).toList();
         Map<Boolean, List<FeatureResult>> split = failed.stream()
+            .filter(result -> !modelAccess(result))
             .collect(Collectors.partitioningBy(result -> CheckReason.ENVIRONMENT.name().equals(result.reasonCode())));
         List<String> polite = new ArrayList<>();
         List<String> casual = new ArrayList<>();
@@ -167,12 +176,21 @@ public class DeployCheckRuns {
             polite.add(labels(split.get(false)) + " 확인이 통과하지 못했어요.");
             casual.add(labels(split.get(false)) + " 확인이 통과하지 못했어.");
         }
+        if (!blocked.isEmpty()) {
+            polite.add(labels(blocked) + " 기능은 모델의 한도나 토큰, 연결 문제로 확인하지 못했어요.");
+            casual.add(labels(blocked) + " 기능은 모델의 한도나 토큰, 연결 문제로 확인하지 못했어.");
+        }
         if (!split.get(true).isEmpty()) {
             String environment = labels(split.get(true)) + " 확인은 평가 비서의 Control Plane 연결이 없었";
             polite.add(environment + "어요. 연결 문제(배포 직후라면 Control Plane 회귀일 수 있음)부터 보세요.");
             casual.add(environment + "어. 연결 문제(배포 직후라면 Control Plane 회귀일 수 있음)부터 봐.");
         }
         return NoticeBody.sentence(String.join(" ", polite), String.join(" ", casual));
+    }
+
+
+    private static boolean modelAccess(FeatureResult result) {
+        return result.reasonCode() != null && MODEL_ACCESS.contains(result.reasonCode());
     }
 
 

@@ -16,25 +16,39 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
+import com.bifos.assistant.chat.modelchoice.application.dto.PinnedRunFailed;
 import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration.FailureKind;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
+import com.bifos.assistant.quality.checkmodel.application.CheckModelResolver;
+import com.bifos.assistant.quality.checkmodel.application.PinnedRunFailures;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModel;
 import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.FeatureResult;
+import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.quality.domain.type.FeatureStatus;
 import com.bifos.assistant.quality.domain.type.QualityFeature;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskService;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -58,7 +72,9 @@ class DeployCheckRunnerTest {
 
     private static final Long RUN = 1L;
     private static final Long CONVERSATION = 41L;
+    private static final Long ROOM = 78L;
     private static final String PROFILE = "evaluation-profile";
+    private static final ModelChoice CLAUDE = ModelChoice.of("claude-provider", "claude-model", "low");
 
     private final DeployCheckRuns runs = mock(DeployCheckRuns.class);
     private final DeployCheckObserver observer = mock(DeployCheckObserver.class);
@@ -69,6 +85,9 @@ class DeployCheckRunnerTest {
     private final ControlPlaneConnection connection = mock(ControlPlaneConnection.class);
     private final DeployCheckCleaner cleaner = mock(DeployCheckCleaner.class);
     private final TaskService tasks = mock(TaskService.class);
+    private final CheckModelResolver models = mock(CheckModelResolver.class);
+    private final EvaluationModelPins pins = spy(new EvaluationModelPins());
+    private final PinnedRunFailures modelFailures = new PinnedRunFailures(Clock.systemUTC());
     private DeployCheckRunner runner;
 
 
@@ -77,13 +96,14 @@ class DeployCheckRunnerTest {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null, Duration.ofMinutes(30));
         runner = new DeployCheckRunner(new ServiceTimeProperties("Asia/Seoul"), runs, new DeployCheckJudge(), observer, cleaner, evaluationUsers, users, chat,
-            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, mock(BackgroundTasks.class),
+            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, models, pins, modelFailures, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);
         when(primary.code()).thenReturn(PROFILE);
         when(primary.hermesProfile()).thenReturn(PROFILE);
         when(evaluationUsers.primaryAgent(any())).thenReturn(Optional.of(primary));
+        when(models.resolve(any(), eq(primary))).thenReturn(CheckModel.shared());
         Conversation conversation = mock(Conversation.class);
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
@@ -148,6 +168,107 @@ class DeployCheckRunnerTest {
         assertThat(results.get(QualityFeature.TASK_FIRE).status()).isEqualTo(FeatureStatus.PASSED);
         verify(cleaner, never()).dropConversation(any(), eq(roomId));
         verify(observer, never()).roots(roomId);
+    }
+
+
+    @Test
+    @DisplayName("모델을 정하지 않은 확인은 대화를 고정하지 않고 기본 대화를 미리 열지 않으며 결과의 모델 칸이 비어 있다")
+    void unchosenModelRunsAsBefore() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.MEMORY_READ).status()).isEqualTo(FeatureStatus.PASSED);
+        assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("NO_SEARCH");
+        assertThat(results.values()).allSatisfy(result -> {
+            assertThat(result.model()).isNull();
+            assertThat(result.servedModels()).isEmpty();
+        });
+        verify(pins, never()).pin(any(), any());
+        verify(chat, never()).openRoom(any());
+    }
+
+
+    @Test
+    @DisplayName("모델을 정하면 기능마다 연 대화와 예약이 발화하는 기본 대화를 그 모델로 고정하고, 확인이 끝나면 모두 푼다")
+    void chosenModelIsPinnedForEveryFeature() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        servedBy(new ServedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        verify(pins, times(QualityFeature.values().length - 1)).pin(CONVERSATION, CLAUDE);
+        verify(pins).pin(ROOM, CLAUDE);
+        assertThat(pins.find(CONVERSATION)).isEmpty();
+        assertThat(pins.find(ROOM)).isEmpty();
+        FeatureResult memory = results.get(QualityFeature.MEMORY_READ);
+        assertThat(memory.status()).isEqualTo(FeatureStatus.PASSED);
+        assertThat(memory.model()).isEqualTo(new PinnedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
+        assertThat(memory.servedModels()).containsExactly(new ServedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
+    }
+
+
+    @Test
+    @DisplayName("정한 모델이 아닌 모델로 돈 실행이 있으면 규칙을 통과했어도 MODEL_MISMATCH 이고 실제로 돈 모델이 결과에 남는다")
+    void otherModelIsVisible() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        ServedModel other = new ServedModel("openai-codex", "frontier", null);
+        servedBy(other);
+
+        FeatureResult memory = run().get(QualityFeature.MEMORY_READ);
+
+        assertThat(memory.status()).isEqualTo(FeatureStatus.FAILED);
+        assertThat(memory.reasonCode()).isEqualTo("MODEL_MISMATCH");
+        assertThat(memory.servedModels()).containsExactly(other);
+    }
+
+
+    @Test
+    @DisplayName("평가 사용자에게 토큰이 없으면 아무 문항도 보내지 않고 모든 기능을 MODEL_CREDENTIAL_MISSING 으로 끝낸다")
+    void missingCredentialSendsNothing() {
+        pinnedTo(CheckReason.MODEL_CREDENTIAL_MISSING);
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results).hasSize(QualityFeature.values().length);
+        assertThat(results.values()).allSatisfy(result -> assertThat(result.reasonCode()).isEqualTo("MODEL_CREDENTIAL_MISSING"));
+        verifyNoInteractions(driver, tasks, chat);
+    }
+
+
+    @Test
+    @DisplayName("구독 한도로 실패한 기능은 연결이 끊겼어도 MODEL_QUOTA_EXHAUSTED 로 남고 다른 모델로 다시 보내지 않는다")
+    void quotaFailureKeepsItsReason() {
+        when(connection.atEnd(PROFILE)).thenReturn(false);
+        pinnedTo(null);
+        AgentExecution root = mock(AgentExecution.class);
+        when(root.id()).thenReturn(5L);
+        when(root.agentId()).thenReturn(9L);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenAnswer(call -> {
+            modelFailures.remember(new PinnedRunFailed(9L, CLAUDE.provider(), FailureKind.QUOTA));
+            return TurnOutcome.DONE;
+        });
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
+        verify(chat, times(QualityFeature.values().length - 1)).startEmpty(any(), eq(PROFILE));
+    }
+
+
+    private void pinnedTo(CheckReason blocked) {
+        when(models.resolve(any(), any())).thenReturn(new CheckModel(CLAUDE, blocked));
+        Conversation room = mock(Conversation.class);
+        when(room.id()).thenReturn(ROOM);
+        when(chat.openRoom(any())).thenReturn(room);
+    }
+
+
+    private void servedBy(ServedModel model) {
+        when(observer.servedModels(any())).thenReturn(List.of(model));
     }
 
 

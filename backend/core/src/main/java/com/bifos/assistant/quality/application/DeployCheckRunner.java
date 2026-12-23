@@ -7,11 +7,17 @@ import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.FeatureVerdict;
+import com.bifos.assistant.quality.checkmodel.application.CheckModelResolver;
+import com.bifos.assistant.quality.checkmodel.application.PinnedRunFailures;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModel;
 import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
+import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.FeatureResult;
 import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.quality.domain.type.FeatureStatus;
@@ -42,6 +48,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ByteArrayResource;
@@ -57,6 +64,8 @@ import org.springframework.stereotype.Component;
  * <p>{@code send} 는 끝날 때까지 막히고, turn 취소 표시는 Hermes run 을 멈추지 않는다. 그래서 문항은 별도 작업에서 보내고 이
  * 스레드는 끝남 조건을 {@code poll-interval} 마다 본다. 기능 마감이 지나면 도는 turn 과 위임 자식을 멈추고 {@code TIMED_OUT} 으로
  * 적는다. 대화에 도는 turn 이 없어진 뒤 다음 기능으로 간다.
+ *
+ * <p>관리자가 모델을 정했으면 확인을 시작할 때 한 번 읽어 기능이 도는 대화마다 고정한다. 그 모델을 쓸 수 없으면 공용 모델로 넘기지 않고 까닭을 적는다.
  */
 @Slf4j
 @Component
@@ -80,6 +89,9 @@ class DeployCheckRunner {
     private final TurnCancellation turns;
     private final TurnDriver driver;
     private final ControlPlaneConnection connection;
+    private final CheckModelResolver models;
+    private final EvaluationModelPins pins;
+    private final PinnedRunFailures modelFailures;
     private final BackgroundTasks background;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
@@ -97,9 +109,10 @@ class DeployCheckRunner {
         QualityFeature current = QualityFeature.values()[0];
         try {
             evaluation = EvaluationUserService.asCurrentUser(users.findById(evaluationUserId).orElseThrow());
+            CheckModel model = modelOf(evaluation);
             for (QualityFeature feature : QualityFeature.values()) {
                 current = feature;
-                Outcome outcome = runFeature(feature, evaluation);
+                Outcome outcome = model.blocked() == null ? runFeature(feature, evaluation, model) : blocked(feature, model);
                 runs.record(runId, outcome.result(), outcome.modelCalls());
             }
             current = null;
@@ -130,11 +143,50 @@ class DeployCheckRunner {
     }
 
 
+    /** 평가 비서가 없으면 모델과 상관없이 기능마다 실패하므로 정한 값을 읽지 않는다. */
+    private CheckModel modelOf(CurrentUser evaluation) {
+        return evaluationUsers.primaryAgent(evaluation).map(primary -> models.resolve(evaluation, primary)).orElseGet(CheckModel::shared);
+    }
+
+
+    /** 정한 모델을 쓸 수 없어 보내지 않은 기능이다. */
+    private static Outcome blocked(QualityFeature feature, CheckModel model) {
+        return new Outcome(new FeatureResult(
+            feature, FeatureStatus.FAILED, model.blocked().name(), 0, null, List.of(), pinnedModel(model), List.of()), 0);
+    }
+
+
+    private static PinnedModel pinnedModel(CheckModel model) {
+        return model.pinned()
+            ? new PinnedModel(model.choice().provider(), model.choice().model(), model.choice().reasoningEffort())
+            : null;
+    }
+
+
+    /** 기능 하나를 돌리고, 기능이 돈 대화의 모델 고정을 푼다. */
+    private Outcome runFeature(QualityFeature feature, CurrentUser evaluation, CheckModel model) {
+        Attempt attempt = new Attempt(model);
+        try {
+            return runFeature(feature, evaluation, attempt);
+        } finally {
+            pins.release(attempt.pinnedConversationId);
+        }
+    }
+
+
+    private void pin(Attempt attempt, Long conversationId) {
+        if (attempt.model.pinned()) {
+            attempt.pinnedConversationId = conversationId;
+            pins.pin(conversationId, attempt.model.choice());
+        }
+    }
+
+
     /** 기능 하나를 돌리고 판정한다. 통과면 만든 것을 바로 지우고, 아니면 대화와 실행 번호를 결과에 남긴다. */
-    private Outcome runFeature(QualityFeature feature, CurrentUser evaluation) {
+    private Outcome runFeature(QualityFeature feature, CurrentUser evaluation, Attempt attempt) {
         long startedNanos = System.nanoTime();
-        Instant deadline = clock.instant().plus(properties.current().featureTimeout());
-        Attempt attempt = new Attempt();
+        Instant startedAt = clock.instant();
+        Instant deadline = startedAt.plus(properties.current().featureTimeout());
         // 평가 비서가 없으면 Hermes 를 부르지 않고 실패하므로 연결을 보지 않는다.
         Optional<String> profile = evaluationUsers.primaryAgent(evaluation).map(Agent::hermesProfile);
         boolean connectedAtStart = profile.map(connection::atStart).orElse(true);
@@ -150,7 +202,13 @@ class DeployCheckRunner {
             log.warn("배포 뒤 확인의 기능이 예외로 끝났다 feature={}", feature, ex);
             verdict = FeatureVerdict.failed(CheckReason.RUN_FAILED);
         }
-        if (verdict.status() != FeatureStatus.PASSED && profile.isPresent() && !(connectedAtStart && connection.atEnd(profile.get()))) {
+        // 통과한 대화는 아래에서 지우므로 실제로 돈 모델을 먼저 읽는다.
+        List<AgentExecution> tree = attempt.model.pinned() ? executionsOf(attempt) : List.of();
+        List<ServedModel> served = observer.servedModels(tree);
+        Optional<CheckReason> modelReason = modelReason(attempt.model, verdict, tree, served, startedAt);
+        if (modelReason.isPresent()) {
+            verdict = FeatureVerdict.failed(modelReason.get());
+        } else if (verdict.status() != FeatureStatus.PASSED && profile.isPresent() && !(connectedAtStart && connection.atEnd(profile.get()))) {
             // 도구를 받지 못한 채 돈 실패는 기능의 회귀가 아니다. 까닭을 환경 오류로 바꿔 품질 실패와 섞이지 않게 한다.
             log.warn("평가 비서의 Control Plane MCP 연결이 끊긴 채 기능이 실패했다 feature={}", feature);
             verdict = FeatureVerdict.failed(CheckReason.ENVIRONMENT);
@@ -179,9 +237,39 @@ class DeployCheckRunner {
             cleaner.dropConversation(evaluation, attempt.conversationId);
         }
         FeatureResult result = passed
-            ? new FeatureResult(feature, verdict.status(), null, elapsedMs, null, List.of())
-            : new FeatureResult(feature, verdict.status(), verdict.reasonCode(), elapsedMs, attempt.conversationPublicId, executionIds);
+            ? new FeatureResult(feature, verdict.status(), null, elapsedMs, null, List.of(), pinnedModel(attempt.model), served)
+            : new FeatureResult(feature, verdict.status(), verdict.reasonCode(), elapsedMs, attempt.conversationPublicId, executionIds,
+                pinnedModel(attempt.model), served);
         return new Outcome(result, modelCalls);
+    }
+
+
+    /** 그 기능이 돈 실행 전부(루트와 자손)다. 기본 대화에서는 이번 발화의 것만 센다. */
+    private List<AgentExecution> executionsOf(Attempt attempt) {
+        if (attempt.conversationId == null) {
+            return List.of();
+        }
+        List<AgentExecution> roots = observer.roots(attempt.conversationId).stream()
+            .filter(root -> !attempt.room || root.id().equals(attempt.rootExecutionId))
+            .toList();
+        return Stream.concat(roots.stream(), observer.descendants(roots.stream().map(AgentExecution::id).toList()).stream()).toList();
+    }
+
+
+    /**
+     * 고정한 모델 때문에 바꿔 적을 까닭이다. 다른 모델로 돈 실행이 있으면 판정과 상관없이 그것이고, 실패했으면 provider 가 준 까닭(한도, 토큰 거절)이다.
+     */
+    private Optional<CheckReason> modelReason(
+        CheckModel model, FeatureVerdict verdict, List<AgentExecution> tree, List<ServedModel> served, Instant startedAt) {
+        if (!model.pinned()) {
+            return Optional.empty();
+        }
+        if (EvalUsageReader.mismatched(pinnedModel(model), served)) {
+            return Optional.of(CheckReason.MODEL_MISMATCH);
+        }
+        return verdict.status() == FeatureStatus.FAILED
+            ? modelFailures.reasonSince(tree.stream().map(AgentExecution::agentId).toList(), model.choice().provider(), startedAt)
+            : Optional.empty();
     }
 
 
@@ -190,7 +278,11 @@ class DeployCheckRunner {
     }
 
     /** 기능 하나가 도는 동안 모으는 값이다. 예외로 끝나도 만든 대화를 결과에 남기려고 밖에 둔다. */
+    @RequiredArgsConstructor
     private static final class Attempt {
+        private final CheckModel model;
+        /** 이 기능이 도는 동안 모델을 고정한 대화다. 예약 기능은 평가 사용자의 기본 대화다. */
+        private Long pinnedConversationId;
         private Long conversationId;
         private UUID conversationPublicId;
         private boolean busy;
@@ -210,6 +302,7 @@ class DeployCheckRunner {
         Conversation conversation = chat.startEmpty(evaluation, primary.code());
         attempt.conversationId = conversation.id();
         attempt.conversationPublicId = conversation.publicId();
+        pin(attempt, conversation.id());
         switch (feature) {
             case SEARCH -> send(evaluation, attempt, DeployCheckItems.SEARCH_PROMPT, List.of(), deadline);
             case DELEGATION -> delegate(evaluation, attempt, deadline);
@@ -270,6 +363,10 @@ class DeployCheckRunner {
     private CheckObservation fireTask(CurrentUser evaluation, Instant deadline, Attempt attempt) {
         Agent primary = evaluationUsers.primaryAgent(evaluation)
             .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
+        if (attempt.model.pinned()) {
+            // 발화는 기본 대화에서 돈다. 발화기가 대화를 고르기 전에 고정해야 하므로 먼저 연다.
+            pin(attempt, chat.openRoom(evaluation).id());
+        }
         // ONCE 는 지금보다 뒤여야 한다. 분 단위로 자른 뒤 2분을 더해 늘 1분 넘게 뒤가 되게 한다.
         LocalDateTime fireAt = LocalDateTime.now(clock.withZone(serviceTime.zone())).truncatedTo(ChronoUnit.MINUTES).plusMinutes(2);
         TaskDetail created = tasks.create(evaluation, new TaskInput(
