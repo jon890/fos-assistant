@@ -162,6 +162,14 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     }
 
 
+    @AfterEach
+    void forgetSubtasks() {
+        // 하위 작업에 묶인 채 도는 실행이 남으면 뒤에 도는 하위 작업 테스트의 정리가 끝나지 않는다
+        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
+        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
+    }
+
+
     @Test
     @DisplayName("주문서 준비는 상품과 예상 합계를 담은 PURCHASE 승인 카드를 만들고 승인 전에는 실행하지 않는다")
     void preparesPurchaseCard() {

@@ -82,7 +82,7 @@ class ChatTurnLifecycle {
     /**
      * 대화가 고른 값으로 명령과 실행 줄을 만든다. 사용자 메시지는 이미 저장돼 있다.
      *
-     * <p>고르지 않은 provider, 모델, effort 는 null 그대로 실어 profile 의 기본값으로 돌게 둔다.
+     * <p>provider 와 모델은 앞에서 이미 정한 값이다. 고르지 않은 effort 만 null 로 보내 profile 의 설정값으로 돌게 둔다.
      *
      * <p>보낼 session 을 명령보다 먼저 정한다. 실행 줄에는 그 대화의 루트 session 을 적는다. 압축 교체 뒤에는
      * 보내는 session 과 적는 session 이 다르다(ADR-031).

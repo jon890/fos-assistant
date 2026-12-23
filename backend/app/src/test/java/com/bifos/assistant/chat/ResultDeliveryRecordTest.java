@@ -5,6 +5,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -252,7 +253,7 @@ class ResultDeliveryRecordTest {
         doThrow(new IllegalStateException("문맥을 조립하지 못했다"))
             .doCallRealMethod()
             .when(contextAssembler)
-            .assemble(any(), any(), any());
+            .assemble(any(), any(), any(), anyBoolean());
         AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
 
         finished(done);
@@ -333,7 +334,7 @@ class ResultDeliveryRecordTest {
     void refusesReadOnlyTurnWhenAttachingExecutionFails() {
         doReturn(false).doCallRealMethod().when(recorder).attachExecution(any(), any());
         AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
-        testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true));
+        testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true, true));
 
         finished(done);
         awaitIdle(conversation.id());

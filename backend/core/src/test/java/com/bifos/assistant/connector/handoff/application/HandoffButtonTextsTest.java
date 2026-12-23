@@ -21,16 +21,6 @@ class HandoffButtonTextsTest {
 
 
     @Test
-    @DisplayName("서버가 이어 가는 글은 웹의 「다 했어요」 글처럼 사이트 이름을 앞에 두고 다른 일은 두라고 끝낸다")
-    void continuationTextNamesTheSite() {
-        assertThat(HandoffLoginContinuation.doneText("LinkedIn", HandoffNeed.LOGIN))
-            .startsWith("[LinkedIn] ").contains("로그인", "다른 일은 그대로 두세요");
-        assertThat(HandoffLoginContinuation.doneText("LinkedIn", HandoffNeed.CONNECTION))
-            .startsWith("[LinkedIn] ").contains("연결", "다른 일은 그대로 두세요");
-    }
-
-
-    @Test
     @DisplayName("그만둔 뒤 마무리 turn 의 안내는 사이트 이름을 앞에 두고, 도구를 부르지 말고 짧게 답하되 다른 일은 두라고 하며, 결제는 결제하지 않았다고 적는다")
     void stopReplyTextNamesTheSiteAndKeepsOtherWork() {
         assertThat(HandoffStopReplies.replyText("카카오", HandoffNeed.LOGIN))

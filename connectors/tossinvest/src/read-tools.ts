@@ -2,7 +2,13 @@ import { z } from "zod";
 import { NAME_MAX_CHARS, QUOTE_SYMBOLS_MAX, SYMBOL } from "./constants.ts";
 import { envelopeMetadata } from "./api-contract.ts";
 import { TossinvestError } from "./errors.ts";
-import { decimalValue, serviceValue, truncateCodePoints } from "./values.ts";
+import {
+  decimalValue,
+  isObject,
+  serviceValue,
+  truncateCodePoints,
+  type JsonObject,
+} from "./values.ts";
 import type { Tossinvest } from "./client.ts";
 import type { RegisterTool } from "./tool-registration.ts";
 
@@ -14,7 +20,14 @@ const ACCOUNT_TYPE_LABELS: Record<string, string> = {
   RESHORING_INVESTMENT: "국내복귀투자",
 };
 
-const rows = (value: any): any[] => value.result;
+/** `result` 가 객체 배열이 아니면 도구를 실패시킨다. */
+const rows = ({ result }: JsonObject): JsonObject[] => {
+  if (!Array.isArray(result) || !result.every(isObject))
+    throw new TossinvestError("TOSSINVEST_UNAVAILABLE", {
+      stage: "response_schema",
+    });
+  return result;
+};
 
 /** 쉼표로 나누고 공백을 뗀 뒤 비지 않은 것만 남긴다. 개수와 형식이 틀리면 요청 없이 거절한다. */
 export function parseSymbols(value: string): string[] {
@@ -35,14 +48,20 @@ export function registerReadTools(register: RegisterTool, client: Tossinvest) {
   // 확인 도구이자 선택지 도구다. 계좌가 아직 없으므로 계좌 헤더를 보내지 않는다.
   register("list_accounts", {}, { readOnlyHint: true }, async () => {
     const envelope = await client.request("/api/v1/accounts");
-    const safe = rows(envelope).map((row: any) => ({
-      ...row,
-      accountNo: `****${row.accountNo.replace(/\D/g, "").slice(-4)}`,
-    }));
+    const safe: JsonObject[] = rows(envelope).map((row) => {
+      if (typeof row.accountNo !== "string")
+        throw new TossinvestError("TOSSINVEST_UNAVAILABLE", {
+          stage: "response_schema",
+        });
+      return {
+        ...row,
+        accountNo: `****${row.accountNo.replace(/\D/g, "").slice(-4)}`,
+      };
+    });
     return {
       result: safe,
       metadata: envelopeMetadata(envelope),
-      accounts: safe.map((row: any) => {
+      accounts: safe.map((row) => {
         const type = serviceValue(row.accountType);
         const known =
           typeof type === "string" ? ACCOUNT_TYPE_LABELS[type] : undefined;
@@ -77,9 +96,12 @@ export function registerReadTools(register: RegisterTool, client: Tossinvest) {
           prices: envelopeMetadata(prices),
           stocks: envelopeMetadata(stocks),
         },
-        quotes: rows(prices).map((row: any) => ({
+        quotes: rows(prices).map((row) => ({
           symbol: serviceValue(row.symbol),
-          name: names.get(row.symbol) ?? null,
+          name:
+            (typeof row.symbol === "string"
+              ? names.get(row.symbol)
+              : undefined) ?? null,
           last_price: decimalValue(row.lastPrice),
           currency: serviceValue(row.currency),
           timestamp: serviceValue(row.timestamp),

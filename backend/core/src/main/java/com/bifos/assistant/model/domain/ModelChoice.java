@@ -7,16 +7,16 @@ import java.util.List;
 /**
  * 대화에서 고른 provider, 모델, reasoning effort 다.
  *
- * <p>provider 와 모델은 함께 채우거나 함께 비운다. Hermes 는 둘을 함께 받아야 하기 때문이다. 셋 다 비면
- * 그 profile 의 기본값으로 돈다. 고른 모델이 Hermes 목록에 있는지는 여기서 보지 않는다. 나중에 목록에서
+ * <p>provider 와 모델은 함께 채우거나 함께 비운다. Hermes 는 둘을 함께 받아야 하기 때문이다. 둘 다 비면
+ * 아직 모델을 정하지 않은 것이고, 그대로는 Hermes 에 보내지 못한다. 고른 모델이 Hermes 목록에 있는지는 여기서 보지 않는다. 나중에 목록에서
  * 빠져도 대화에 적힌 값을 그대로 보낸다.
  *
  * <p>만드는 길이 둘이다. 요청으로 들어온 값은 {@link #of} 로 만들어 검증하고, 대화에 이미 저장된 값은
  * {@link #stored} 로 검증 없이 읽는다. 검증 규칙이 나중에 바뀌어도 이미 저장된 대화의 목록 조회와 보내기가
  * 깨지지 않게 하려는 것이다. 두 길 모두 앞뒤 공백을 떼고 빈 값을 null 로 바꾼다.
  *
- * @param provider Hermes 가 아는 provider 이름. 기본 모델이면 null
- * @param model 그 provider 의 모델 이름. 기본 모델이면 null
+ * @param provider Hermes 가 아는 provider 이름. 정하지 않았으면 null
+ * @param model 그 provider 의 모델 이름. 정하지 않았으면 null
  * @param reasoningEffort {@link #ACCEPTED_EFFORTS} 중 하나. 미지정이면 null 이고 {@code none}(reasoning 끄기)과 다르다
  */
 public record ModelChoice(String provider, String model, String reasoningEffort) {
@@ -82,13 +82,13 @@ public record ModelChoice(String provider, String model, String reasoningEffort)
     }
 
 
-    /** 아무것도 고르지 않은 상태다. 그 profile 의 기본 모델과 기본 effort 로 돈다. */
+    /** 아무것도 고르지 않은 상태다. 실행하려면 모델을 정해야 한다. */
     public static ModelChoice defaults() {
         return new ModelChoice(null, null, null);
     }
 
 
-    /** 모델을 고르지 않아 그 profile 의 기본 모델로 도는가. */
+    /** 모델을 정하지 않았는가. */
     public boolean usesDefaultModel() {
         return model == null;
     }
