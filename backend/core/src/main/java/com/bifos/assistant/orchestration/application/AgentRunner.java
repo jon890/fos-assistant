@@ -9,7 +9,6 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.orchestration.application.dto.AgentRun;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.turn.application.ContextSourceRefs;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
@@ -162,7 +161,7 @@ public class AgentRunner {
             null,
             context.instructionsHash(),
             context.omittedItems(),
-            ContextSourceRefs.of(context),
+            context.sourceRefs(),
             fromUnattendedWork);
         StartedModelExecution<ChildStart> started;
         try {

@@ -68,6 +68,28 @@ class TurnSteersTest {
 
 
     @Test
+    @DisplayName("요약 중 받은 글의 판단을 기다려도 중지 단추를 누르면 제출 대기를 바로 푼다")
+    void buttonReleasesEarlyJudgmentWait() throws Exception {
+        TurnHandle handle = turns.open(USER, CONVERSATION);
+        turns.markIntent(handle, new TurnIntent.Fresh());
+        var target = steers.judgmentTarget(CONVERSATION).orElseThrow();
+        turns.rekey(handle, ROOT);
+        steers.turnStarted(handle, ROOT);
+        assertThat(target.rootReady()).isCompletedWithValue(ROOT);
+        Thread waiting = Thread.ofVirtual().start(() -> steers.awaitEarlyJudgments(handle));
+        try {
+            assertThat(waiting.join(Duration.ofMillis(100))).isFalse();
+            turns.cancel(handle);
+            assertThat(waiting.join(Duration.ofSeconds(5))).isTrue();
+            assertThat(turns.shouldStopBeforeSubmit(ROOT)).isTrue();
+        } finally {
+            target.judged().complete(null);
+            turns.close(handle);
+        }
+    }
+
+
+    @Test
     @DisplayName("run 하나가 돌아온 글 없이 끝나면 끼운 글은 받은 것으로 두고 완료로 정리한다")
     void singleRunCompletesWithoutReturnedText() {
         TurnHandle handle = runningTurn();

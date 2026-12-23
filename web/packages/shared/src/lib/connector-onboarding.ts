@@ -67,15 +67,21 @@ export function connectedNotice(input: {
   };
 }
 
+/** 없앤 플러그인의 연결에 보이는 안내다. 연결 목록의 카드와 같은 문구다. */
+export const CONNECTOR_REMOVED_MESSAGE = "지금은 쓸 수 없어요.";
+
 /**
  * 붙인 직후 언제 쓸 수 있는지를 화면 말로 바꾼다. 반영은 모두 자동이고 관리자를 기다린다고 말하지 않는다.
+ * 없앤 플러그인은 반영되지 않으므로 다른 조건보다 먼저 쓸 수 없다고 알린다.
  * 자동 반영이 실패했으면 그 사실을 알리고, 재시작 대기는 대화가 없는 틈을 기다려 조금 걸린다고 알린다.
  */
 export function boundReadiness(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
   applyFailed: boolean;
+  removed?: boolean;
 }): string {
+  if (view.removed) return CONNECTOR_REMOVED_MESSAGE;
   if (view.applyFailed) return "반영하지 못했어요. 관리자에게 알렸어요.";
   if (view.restartRequired)
     return "자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요.";
@@ -99,9 +105,15 @@ export function startReady(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
   applyFailed?: boolean;
+  removed?: boolean;
   skippedSkills?: readonly SkippedSkill[];
 }): boolean {
-  if (view.status !== "READY" || view.restartRequired || view.applyFailed)
+  if (
+    view.status !== "READY" ||
+    view.restartRequired ||
+    view.applyFailed ||
+    view.removed
+  )
     return false;
   return !(view.skippedSkills ?? []).some((skipped) =>
     skipped.reasons.some((reason) => SANDBOX_REASONS.includes(reason)),

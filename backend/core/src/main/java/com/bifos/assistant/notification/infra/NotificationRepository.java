@@ -52,9 +52,14 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     long countByUserIdAndReadAtIsNullAndDeliverAfterIsNull(Long userId);
 
 
-    /** 보낼 시각이 {@code now} 까지 온 미룬 알림의 번호를 오래된 것부터 읽는다. */
-    @Query("select n.id from Notification n where n.deliverAfter is not null and n.deliverAfter <= :now order by n.deliverAfter, n.id")
-    List<Long> findDueIds(@Param("now") Instant now, Pageable pageable);
+    /** 미룬 알림이 있는 사용자의 번호를 읽는다. */
+    @Query("select distinct n.userId from Notification n where n.deliverAfter is not null order by n.userId")
+    List<Long> findUserIdsWithDeferred();
+
+
+    /** 그 사용자의 미룬 알림의 번호를 오래된 것부터 읽는다. */
+    @Query("select n.id from Notification n where n.userId = :userId and n.deliverAfter is not null order by n.id")
+    List<Long> findDeferredIds(@Param("userId") Long userId, Pageable pageable);
 
 
     /** 그 사용자에게 그 원인의 그 종류 알림이 읽었는지와 상관없이 이미 있는가. */

@@ -15,7 +15,6 @@ import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
@@ -39,7 +38,6 @@ import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
@@ -131,8 +129,7 @@ public class ConnectorPolicyService {
         ConnectorCatalogCache catalog,
         LiveProperties<ConnectorPolicyProperties> properties,
         ApplicationEventPublisher events,
-        NotificationService notifications,
-        ConversationNotices conversations,
+        ConnectorActionSignals signals,
         ProactiveCheckGuard checkGuard,
         CheckNotificationPolicy checkNotifications,
         DecisionFeedbackRecorder feedback,
@@ -150,8 +147,7 @@ public class ConnectorPolicyService {
             catalog,
             properties,
             events,
-            notifications,
-            conversations,
+            signals,
             checkGuard,
             checkNotifications,
             feedback,
@@ -173,8 +169,7 @@ public class ConnectorPolicyService {
         ConnectorCatalogCache catalog,
         LiveProperties<ConnectorPolicyProperties> properties,
         ApplicationEventPublisher events,
-        NotificationService notifications,
-        ConversationNotices conversations,
+        ConnectorActionSignals signals,
         ProactiveCheckGuard checkGuard,
         CheckNotificationPolicy checkNotifications,
         DecisionFeedbackRecorder feedback,
@@ -192,7 +187,7 @@ public class ConnectorPolicyService {
         this.catalog = catalog;
         this.properties = properties;
         this.events = events;
-        this.signals = new ConnectorActionSignals(events, notifications, conversations);
+        this.signals = signals;
         this.checkGuard = checkGuard;
         this.checkNotifications = checkNotifications;
         this.feedback = feedback;
@@ -361,7 +356,7 @@ public class ConnectorPolicyService {
                     ? approvalRows.storePending(action, argsJson, declared, now)
                     : approvalRows.storeDecided(action, origin, declared, argsJson);
                 // 알림은 승인 줄과 한 트랜잭션이다. 알림 저장이 실패하면 승인 줄도 남지 않는다(ADR-070).
-                if (needsApproval && stored.conversationId() != null && checkNotifications.allows(origin, now)) {
+                if (needsApproval && stored.conversationId() != null && checkNotifications.allows(origin)) {
                     signals.notifyRequested(stored, ConnectorActionView.titleOf(declared));
                 }
                 return stored;
