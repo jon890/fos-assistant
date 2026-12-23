@@ -573,21 +573,37 @@ class ProviderCredentialReflectorTest {
     @DisplayName("저장이 profile 에 쓰는 도중 토큰을 지우면 마지막에 한 지우기가 남아 모든 사본과 항목이 사라진다")
     void removalDuringSaveWins() throws Exception {
         Map<String, String> copies = profileCopies();
-        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch writingFirst = new CountDownLatch(1);
+        CountDownLatch secondWritten = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch firstDeleted = new CountDownLatch(1);
+        CountDownLatch secondDeleted = new CountDownLatch(1);
         saveToken(owner);
-        String revision = store.read(owner).find(PROVIDER).orElseThrow().revision();
         doAnswer(call -> {
-            writing.countDown();
-            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            if (first.hermesProfile().equals(call.getArgument(0))) {
+                writingFirst.countDown();
+                assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            }
             copies.put(call.getArgument(0), call.getArgument(3));
+            if (second.hermesProfile().equals(call.getArgument(0))) {
+                secondWritten.countDown();
+            }
             return WRITTEN;
-        }).when(profiles).putCredential(first.hermesProfile(), PROVIDER, TOKEN, revision);
+        }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
+        doAnswer(call -> {
+            copies.remove(call.<String>getArgument(0));
+            countDown(call.getArgument(0), firstDeleted, secondDeleted);
+            return null;
+        }).when(profiles).deleteCredential(anyString(), anyString());
 
         Thread save = backgroundTasks.start("test-save", () -> reflector.reflectOwner(owner));
-        assertThat(writing.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(writingFirst.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(secondWritten.await(10, TimeUnit.SECONDS)).isTrue();
         store.markRemoving(owner, PROVIDER);
         Thread removal = backgroundTasks.start("test-remove", () -> reflector.reflectOwner(owner));
+        // 지우기가 둘째까지 왔어도, 첫째는 앞선 쓰기가 끝날 때까지 기다린다.
+        assertThat(secondDeleted.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(firstDeleted.await(300, TimeUnit.MILLISECONDS)).isFalse();
         release.countDown();
         save.join();
         removal.join();
@@ -601,24 +617,41 @@ class ProviderCredentialReflectorTest {
     @DisplayName("지우기가 profile 사본을 지우는 도중 새 토큰을 저장하면 마지막에 저장한 토큰이 남는다")
     void saveDuringRemovalWins() throws Exception {
         Map<String, String> copies = profileCopies();
-        CountDownLatch deleting = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
         saveToken(owner);
         reflector.reflectOwner(owner);
         assertThat(copies).containsOnlyKeys(first.hermesProfile(), second.hermesProfile());
+        CountDownLatch deletingFirst = new CountDownLatch(1);
+        CountDownLatch secondDeleted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch firstWritten = new CountDownLatch(1);
+        CountDownLatch secondWritten = new CountDownLatch(1);
         doAnswer(call -> {
-            deleting.countDown();
-            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            if (first.hermesProfile().equals(call.getArgument(0))) {
+                deletingFirst.countDown();
+                assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            }
             copies.remove(call.<String>getArgument(0));
+            if (second.hermesProfile().equals(call.getArgument(0))) {
+                secondDeleted.countDown();
+            }
             return null;
-        }).when(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
+        }).when(profiles).deleteCredential(anyString(), anyString());
+        doAnswer(call -> {
+            copies.put(call.getArgument(0), call.getArgument(3));
+            countDown(call.getArgument(0), firstWritten, secondWritten);
+            return WRITTEN;
+        }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
 
         store.markRemoving(owner, PROVIDER);
         Thread removal = backgroundTasks.start("test-remove", () -> reflector.reflectOwner(owner));
-        assertThat(deleting.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(deletingFirst.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(secondDeleted.await(10, TimeUnit.SECONDS)).isTrue();
         saveToken(owner);
         String latest = store.read(owner).find(PROVIDER).orElseThrow().revision();
         Thread save = backgroundTasks.start("test-save", () -> reflector.reflectOwner(owner));
+        // 저장이 둘째까지 왔어도, 첫째는 앞선 지우기가 끝날 때까지 기다린다.
+        assertThat(secondWritten.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(firstWritten.await(300, TimeUnit.MILLISECONDS)).isFalse();
         release.countDown();
         removal.join();
         save.join();
@@ -627,6 +660,15 @@ class ProviderCredentialReflectorTest {
         assertThat(current.state()).isEqualTo(CredentialState.ACTIVE);
         assertThat(current.revision()).isEqualTo(latest);
         assertThat(copies).containsOnly(Map.entry(first.hermesProfile(), latest), Map.entry(second.hermesProfile(), latest));
+    }
+
+
+    private void countDown(String profile, CountDownLatch forFirst, CountDownLatch forSecond) {
+        if (first.hermesProfile().equals(profile)) {
+            forFirst.countDown();
+        } else if (second.hermesProfile().equals(profile)) {
+            forSecond.countDown();
+        }
     }
 
 
