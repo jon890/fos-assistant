@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
