@@ -42,11 +42,15 @@ public class SharedInstructions {
      *
      * <p>읽지 못한 줄은 그 절만 기본값으로 조립하고 경고를 남긴다. 실행을 멈추면 그 그룹의 모든 대화가 멈추고, 보호 문장은 기본값에 있다(설계 DECISION4).
      *
+     * <p>「이어서 할 일」 절은 범위만으로 정할 수 없어 부르는 쪽이 정한다. 사람이 맡긴 일이 질문을 올리면 그 결과 답은 {@code PROACTIVE} 범위로 돌고, 예약 작업에서
+     * 이어진 로그인 뒤 답은 {@code CONVERSATION} 범위로 돈다({@code docs/features/proactive/next-step-habit/design.md} 의 「맡긴 일의 결과 답」).
+     *
      * @param groupId 요청자의 그룹. null 이면 줄을 읽지 않고 모든 절이 기본값이다
+     * @param nextStepHabit 사람이 시작한 일의 대화 답이나 결과 답인가
      */
-    public String compose(Long groupId, InstructionScope scope) {
+    public String compose(Long groupId, InstructionScope scope, boolean nextStepHabit) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
-        return compose(groupId, rows, scope);
+        return compose(groupId, rows, scope, nextStepHabit);
     }
 
 
@@ -56,9 +60,14 @@ public class SharedInstructions {
      * @param rows 설정 종류에서 줄 값으로의 표. 고친 절의 줄만 있다
      */
     String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
+        return compose(groupId, rows, scope, InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope));
+    }
+
+
+    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean nextStepHabit) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
-            if (section.appliesTo(scope)) {
+            if (section.key() == InstructionSectionKey.NEXT_STEP_HABIT ? nextStepHabit : section.appliesTo(scope)) {
                 String body = currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
                     body += "\n" + BROWSER_GUIDE + "\n공용 playbook: " + playbooks.all().stream()

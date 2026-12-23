@@ -18,7 +18,8 @@ import java.util.function.Function;
  * @param originExecution 이 호출의 session 을 낳은 FOS 실행. 끝난 실행일 수 있지만 그 실행이나 루트 실행이 {@code CANCELLED} 인 것은 아니다
  * @param context 서명을 확인한 {@code _fos_ctx}
  * @param organizeCollections 하루 정리 트리의 호출이면 그 실행의 collection 집합이다. 범위를 모르면 빈 집합이라 쓰기를 모두 거절한다. 아니면 null 이다
- * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 실행의 호출인가. 기억 도구가 습관 문서를 받는지만 정한다
+ * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 실행의 호출인가. 기억 도구가 습관 문서를 다루는지와, 할 일 도구의 결과 글에 습관을
+ * 남길지 보라는 문장을 붙이는지를 정한다
  */
 public record McpCaller(CurrentUser user, AgentExecution originExecution, McpCallContext context, Set<String> organizeCollections,
     boolean fromUnattendedWork) {

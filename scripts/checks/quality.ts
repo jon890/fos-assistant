@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gradleInvocation, JavaNotFoundError } from "../lib/gradle-java.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const BACKEND = join(ROOT, "backend");
@@ -31,10 +32,12 @@ function run(
   args: string[],
   cwd = ROOT,
   output?: string,
+  env = process.env,
 ): number {
   const fd = output === undefined ? undefined : openSync(output, "w");
   const result = spawnSync(command, args, {
     cwd,
+    env,
     stdio: ["inherit", fd ?? "inherit", "inherit"],
   });
   if (fd !== undefined) closeSync(fd);
@@ -43,6 +46,18 @@ function run(
     return 127;
   }
   return result.status ?? 1;
+}
+
+/** backend 에서 저장소의 Java 로 Gradle 을 돌린다. 그 Java 가 없으면 Gradle 을 부르지 않고 1 을 돌려준다. */
+function gradle(args: string[]): number {
+  try {
+    const call = gradleInvocation(ROOT, args);
+    return run(call.command, call.args, BACKEND, undefined, call.env);
+  } catch (error) {
+    if (!(error instanceof JavaNotFoundError)) throw error;
+    console.error(error.message);
+    return 1;
+  }
 }
 
 // 단계의 종료 코드를 알린다.
@@ -63,7 +78,7 @@ function runCheck(skipBackend = false): number {
   // --continue: 앞 검사가 실패해도 나머지를 돌려 한 번에 모든 위반을 본다.
   const backend = skipBackend
     ? SKIPPED
-    : run("./gradlew", ["qualityCheck", "--continue"], BACKEND);
+    : gradle(["qualityCheck", "--continue"]);
   // 옛 보고서를 읽어 이미 고친 위반을 보이지 않도록 지우고 시작한다.
   const lintReport = join(WEB, "build/oxlint-report.json");
   rmSync(lintReport, { force: true });
@@ -94,18 +109,14 @@ function runCheck(skipBackend = false): number {
 
 // fix: 앞 단계가 실패해도 다음 단계로 가고, 끝에 check 로 남은 위반을 본다.
 function runFix(): number {
-  const rewrite = run("./gradlew", ["rewriteChanged"], BACKEND);
+  const rewrite = gradle(["rewriteChanged"]);
   // archTest 는 고친 위반을 기준에서 빼기만 한다. 새 위반은 그대로 실패한다.
-  const spotless = run(
-    "./gradlew",
-    [
-      "spotlessApply",
-      "archTest",
-      "--rerun",
-      "-Parchunit.freeze.store.default.allowStoreUpdate=true",
-    ],
-    BACKEND,
-  );
+  const spotless = gradle([
+    "spotlessApply",
+    "archTest",
+    "--rerun",
+    "-Parchunit.freeze.store.default.allowStoreUpdate=true",
+  ]);
   const lintFix = run("pnpm", [
     "--dir",
     WEB,

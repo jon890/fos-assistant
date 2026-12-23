@@ -21,5 +21,5 @@ import org.springframework.validation.annotation.Validated;
 public record MidTurnProperties(
     @DefaultValue("false") boolean enabled,
     @DefaultValue("INSTANT") ModelTier judgeTier,
-    @DefaultValue("10s") Duration judgeTimeout) {
+    @DefaultValue("18s") Duration judgeTimeout) {
 }

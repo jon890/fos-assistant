@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ApprovalCard } from "@/components/chat/approval-card";
 import { ApprovalGroup } from "@/components/chat/approval-group";
 import { grouped } from "@/components/chat/approval-grouping";
 import { ContentDraftSaveCard } from "@/components/chat/content-draft-save-card";
 import { Notice } from "@/components/ui/notice";
+import { placeCards, type CardList } from "@/lib/card-list";
 import {
   bulkApprovable,
   readConnectorActions,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/connector-action";
 import { useBulkApproval } from "@/components/chat/approval-bulk";
 import { awaitingAcknowledge } from "@/components/chat/unknown-acknowledge";
+import { useCardRead } from "@/components/chat/use-card-read";
 import { useContentDraftJobs } from "@/components/chat/use-content-draft-jobs";
 import {
   UnexecutedApprovalCard,
@@ -30,20 +32,13 @@ const SHOWN = ["PENDING", "EXECUTING", "UNKNOWN", "WAITING"];
 const NONE: ReadonlySet<string> = new Set();
 const NO_ANSWERS: ReadonlySet<number> = new Set();
 
-/** `ok` 는 이 대화의 읽기에 한 번이라도 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
-type Loaded = {
-  conversationId: string;
-  actions: ConnectorAction[];
-  ok: boolean;
-};
-
 /**
  * 그 대화의 승인 카드를 읽고 대화 흐름에 그릴 영역을 만든다. 동작은 `docs/features/connectors/connector-policy/flow.md` 의 「화면」 이 갖는다.
  *
  * <p>상태(읽은 줄, 펼친 묶음, 「모두 승인」 진행, 닫은 카드, 원고 저장)는 대화 화면이 이 훅으로 든다. 카드가 다시 그려져도 「모두 승인」 이 끝까지 돌고 펼친 묶음이 남는다. 같은 도구로 기다리는 줄이 여럿이면 `ApprovalGroup` 한 묶음으로 보인다.
- * <p>승인 카드는 늘 대화 흐름에 보인다(사용자 2026-12-03). `attached` 의 줄은 맡긴 일 카드 안에 `renderAttached` 로, 그 줄을 띄운 답(`rootExecutionId`)이 `shownAnswers` 에 있으면 그 답 아래에 `renderForAnswer` 로, 나머지는 대화 맨 아래 `view` 로 그린다.
+ * <p>승인 카드는 늘 대화 흐름에 보인다(사용자 2026-12-03). `attached` 의 줄은 맡긴 일 카드 안에 `renderAttached` 로, 나머지는 `list` 로 그린다. 그 줄을 띄운 답(`rootExecutionId`)이 `shownAnswers` 에 있으면 그 답 아래, 아니면 대화 맨 아래다.
  * 처음 본 때부터 끝나 있던 원고 저장은 대화에 다시 쌓지 않는다. 끝난 저장은 「할 일」 화면의 완료한 일이 보인다(todo-screen spec DECISION1).
- * <p>대화나 `refreshKey` 가 바뀌면 다시 읽는다. 그릴 것이 없으면 `view` 가 null 이고, `executing` 은 실행 중인 줄의 플러그인이다. 읽지 못해도 대화를 막지 않게 앞 목록을 둔다.
+ * <p>대화나 `refreshKey` 가 바뀌면 다시 읽는다. `executing` 은 실행 중인 줄의 플러그인이다. 읽지 못해도 대화를 막지 않게 앞 목록을 둔다.
  */
 export function useApprovalList({
   conversationId,
@@ -63,21 +58,19 @@ export function useApprovalList({
   /** 실행하지 못한 승인의 「다시 시도」 다. 없으면 그 카드에 「닫기」 만 둔다 */
   retry?: ApprovalRetry | null;
 }): {
-  /** 답에도 맡긴 일 카드에도 붙지 않은 줄이다. 대화 맨 아래에 그린다 */
-  view: ReactNode;
-  count: number;
-  ready: boolean;
+  /** 맡긴 일 카드에 붙지 않은 줄의 자리와 셈이다 */
+  list: CardList;
   executing: string[];
   /** 보이는 승인 줄 전부다. 브라우저 카드와 상태 줄이 답마다 기다림을 정할 때 읽는다 */
   actions: ConnectorAction[];
   renderAttached: (actionId: string) => ReactNode;
-  renderForAnswer: (executionId: number | null | undefined) => ReactNode;
-  /** 대화 흐름에 그린 줄이 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
-  version: string;
 } {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  /** 이미 처리된 요청을 만난 카드가 다시 읽기를 청한 횟수다 */
-  const [reloads, setReloads] = useState(0);
+  const { data, ready, revision, reload, update } = useCardRead({
+    conversationId,
+    refreshKey,
+    read: readConnectorActions,
+  });
+  const loaded = data ?? [];
   /** 사용자가 닫은 카드다. 서버 상태를 바꾸지 않으므로 새로 고치면 다시 보인다 */
   const [dismissed, setDismissed] = useState<string[]>([]);
   /** 펼친 묶음의 key 다. 묶음이 다시 그려지거나 한 장이 됐다가 다시 묶여도 펼친 상태가 남는다 */
@@ -86,63 +79,40 @@ export function useApprovalList({
   const [sending, setSending] = useState<string[]>([]);
   /** 이 화면에서 끝나지 않은 상태로 본 원고 줄이다. 그 줄은 끝나도 결과를 보이게 펼쳐 둔다 */
   const [live, setLive] = useState<string[]>([]);
-  const jobs = useContentDraftJobs(conversationId, refreshKey + reloads);
-  const bulk = useBulkApproval(replace, () => setReloads((count) => count + 1));
-  useEffect(() => {
-    if (conversationId === null) return;
-    let stale = false;
-    void readConnectorActions(conversationId).then((result) => {
-      if (stale) return;
-      // 한 번 못 읽었다고 떠 있던 카드를 치우지 않는다. 같은 대화의 앞선 목록을 그대로 둔다.
-      setLoaded((current) =>
-        result.ok
-          ? { conversationId, actions: result.data, ok: true }
-          : current?.conversationId === conversationId
-            ? current
-            : { conversationId, actions: [], ok: false },
-      );
-    });
-    return () => {
-      stale = true;
-    };
-  }, [conversationId, refreshKey, reloads]);
+  const jobs = useContentDraftJobs(conversationId, refreshKey + revision);
+  const bulk = useBulkApproval(replace, reload);
 
   function replace(next: ConnectorAction) {
     onChanged?.();
-    setLoaded(
-      (current) =>
-        current && {
-          ...current,
-          // 승인과 거절 응답은 대화를 몰라 요청한 에이전트와 그 줄을 띄운 루트를 내지 않는다. 앞 값을 지켜 카드가 답 아래 자리에 남는다.
-          actions: current.actions.map((action) =>
-            action.actionId === next.actionId
-              ? {
-                  ...next,
-                  requestedBy: next.requestedBy ?? action.requestedBy,
-                  rootExecutionId:
-                    next.rootExecutionId ?? action.rootExecutionId,
-                }
-              : action,
-          ),
-        },
+    update((current) =>
+      // 승인과 거절 응답은 대화를 몰라 요청한 에이전트와 그 줄을 띄운 루트를 내지 않는다. 앞 값을 지켜 카드가 답 아래 자리에 남는다.
+      current.map((action) =>
+        action.actionId === next.actionId
+          ? {
+              ...next,
+              requestedBy: next.requestedBy ?? action.requestedBy,
+              rootExecutionId: next.rootExecutionId ?? action.rootExecutionId,
+            }
+          : action,
+      ),
     );
   }
 
   function changed(next: ConnectorAction | null) {
     bulk.clearError();
     if (next) replace(next);
-    else setReloads((count) => count + 1);
+    else reload();
     if (!next) onChanged?.();
   }
 
   // 진행 중으로 본 원고 줄을 그리는 동안 더한다. 받은 목록에서 바로 정해지는 값이라 effect 를 거치지 않는다.
   const running = [
-    ...(loaded?.actions ?? []).flatMap((action) =>
+    ...loaded.flatMap((action) =>
       action.contentDraft && !isContentDraftTerminal(action.contentDraft.status)
         ? [action.actionId]
         : [],
     ),
-    ...jobs.items.flatMap((job) =>
+    ...jobs.flatMap((job) =>
       isContentDraftTerminal(job.status) ? [] : [job.actionId],
     ),
   ];
@@ -174,23 +144,18 @@ export function useApprovalList({
     );
   }
 
-  // 앞선 대화에서 읽은 줄을 다른 대화에 그리지 않는다.
-  const all =
-    loaded !== null && loaded.conversationId === conversationId
-      ? loaded.actions.filter(
-          (action) =>
-            // 주인이 확인한 결과를 모르는 일반 줄은 끝난 줄처럼 그리지 않는다. 원고 줄은 끝난 저장으로 남는다.
-            !(action.acknowledgedAt && !action.contentDraft) &&
-            (SHOWN.includes(action.status) ||
-              action.contentDraft ||
-              // 시스템이 실행하지 못한 승인은 확인할 때까지 흐름에 남는다(work-tree 스펙 DECISION17).
-              awaitingUnexecuted(action) ||
-              // 그만둔 맡긴 일 카드는 거절된 승인을 그 카드 안에 남긴다(single-chat-ui spec REQ9).
-              (action.status === "REJECTED" &&
-                attached.has(action.actionId))) &&
-            !dismissed.includes(action.actionId),
-        )
-      : [];
+  const all = loaded.filter(
+    (action) =>
+      // 주인이 확인한 결과를 모르는 일반 줄은 끝난 줄처럼 그리지 않는다. 원고 줄은 끝난 저장으로 남는다.
+      !(action.acknowledgedAt && !action.contentDraft) &&
+      (SHOWN.includes(action.status) ||
+        action.contentDraft ||
+        // 시스템이 실행하지 못한 승인은 확인할 때까지 흐름에 남는다(work-tree 스펙 DECISION17).
+        awaitingUnexecuted(action) ||
+        // 그만둔 맡긴 일 카드는 거절된 승인을 그 카드 안에 남긴다(single-chat-ui spec REQ9).
+        (action.status === "REJECTED" && attached.has(action.actionId))) &&
+      !dismissed.includes(action.actionId),
+  );
   const actions = all.filter((action) => !attached.has(action.actionId));
   /** 맡긴 일 카드 안에 그 줄 하나를 그린다. 보일 줄이 아니면 null 이다. */
   const renderAttached = (actionId: string): ReactNode => {
@@ -218,11 +183,9 @@ export function useApprovalList({
   // 승인 줄 목록에 없는 원고 job 만 카드로 더한다. 같은 actionId 는 한 장만 그린다.
   const seen = new Set([
     ...dismissed,
-    ...(loaded?.conversationId === conversationId
-      ? loaded.actions.map((action) => action.actionId)
-      : []),
+    ...loaded.map((action) => action.actionId),
   ]);
-  const jobOnly = jobs.items.filter(
+  const jobOnly = jobs.filter(
     (job) => !seen.has(job.actionId) && (seen.add(job.actionId), true),
   );
   const finishedJobs = jobOnly.filter((job) =>
@@ -233,28 +196,16 @@ export function useApprovalList({
     (action) => !finishedActions.includes(action),
   );
   const flowJobs = jobOnly.filter((job) => !finishedJobs.includes(job));
-  const answerOf = (action: ConnectorAction) =>
-    typeof action.rootExecutionId === "number" &&
-    shownAnswers.has(action.rootExecutionId)
-      ? action.rootExecutionId
-      : null;
-  const looseActions = flowActions.filter(
-    (action) => answerOf(action) === null,
-  );
-  const ready =
-    loaded !== null && loaded.conversationId === conversationId && loaded.ok;
-  // 위 막대 한 줄의 셈은 바꾸지 않는다(work-tree 설계 「대화의 승인 카드」). 실행하지 못한 카드는 세지 않는다.
-  const count =
-    flowActions.filter((action) => !awaitingUnexecuted(action)).length +
-    flowJobs.length;
+  const placed = placeCards(flowActions, shownAnswers, {
+    answerOf: (action) => action.rootExecutionId,
+    // 위 막대 한 줄의 셈은 바꾸지 않는다(work-tree 설계 「대화의 승인 카드」). 실행하지 못한 카드는 세지 않는다.
+    needs: (action) => !awaitingUnexecuted(action),
+    versionOf: (action, answer) =>
+      `${action.actionId}:${action.status}:${answer}`,
+  });
   const executing = all.flatMap((a) =>
     a.status === "EXECUTING" && !a.contentDraft ? [a.connectorId] : [],
   );
-  const version = flowActions
-    .map((action) => `${action.actionId}:${action.status}:${answerOf(action)}`)
-    .concat(flowJobs.map((job) => `${job.actionId}:${job.status}`))
-    .join(",");
-
   /** 줄을 묶음으로 그린다. 묶음 key 앞에 그린 자리를 붙여 다른 답 아래의 같은 도구 묶음과 펼침, 「모두 승인」 이 섞이지 않게 한다. */
   const cards = (place: string, rows: ConnectorAction[]) =>
     grouped(rows).map(({ key: groupKey, actions: group }) => {
@@ -311,19 +262,15 @@ export function useApprovalList({
   // 「모두 승인」 의 오류는 그 묶음이 있는 자리에 보인다. 묶음이 사라졌으면 맨 아래에 보인다.
   const errorPlace = bulk.errorKey?.split(":")[0] ?? null;
   const errorAnswer =
-    errorPlace !== null &&
-    flowActions.some((action) => String(answerOf(action)) === errorPlace)
+    errorPlace !== null && placed.under(Number(errorPlace)).length > 0
       ? errorPlace
       : null;
 
-  /** 그 답이 띄운 줄을 답 아래에 그린다. 없으면 null 이다. */
-  const renderForAnswer = (executionId: number | null | undefined) => {
-    if (typeof executionId !== "number") return null;
-    const mine = flowActions.filter(
-      (action) => answerOf(action) === executionId,
-    );
-    if (mine.length === 0) return null;
-    return (
+  /** 그 답이 띄운 줄을 답 아래에 한 영역으로 그린다. */
+  const forAnswer = (executionId: number | null | undefined) => {
+    const mine = placed.under(executionId);
+    if (mine.length === 0) return [];
+    return [
       <div
         key="answer-approvals"
         data-testid="answer-approvals"
@@ -334,29 +281,29 @@ export function useApprovalList({
       >
         {errorAnswer === String(executionId) ? bulkError : null}
         {cards(String(executionId), mine)}
-      </div>
-    );
+      </div>,
+    ];
   };
 
   const looseError = bulkError !== null && errorAnswer === null;
-  const view =
+  const loose =
     conversationId === null ||
-    (looseActions.length === 0 &&
-      flowJobs.length === 0 &&
-      !looseError) ? null : (
-      <div
-        key="approval-list"
-        data-testid="approval-list"
-        data-approvals-in-flow="true"
-        role="region"
-        aria-label="승인을 기다리는 동작"
-        className="flex flex-col gap-3"
-      >
-        {looseError ? bulkError : null}
-        {cards("loose", looseActions)}
-        {flowJobs.map((job) => draftJobCard(job))}
-      </div>
-    );
+    (placed.loose.length === 0 && flowJobs.length === 0 && !looseError)
+      ? []
+      : [
+          <div
+            key="approval-list"
+            data-testid="approval-list"
+            data-approvals-in-flow="true"
+            role="region"
+            aria-label="승인을 기다리는 동작"
+            className="flex flex-col gap-3"
+          >
+            {looseError ? bulkError : null}
+            {cards("loose", placed.loose)}
+            {flowJobs.map((job) => draftJobCard(job))}
+          </div>,
+        ];
 
   function draftJobCard(job: (typeof jobOnly)[number]) {
     return (
@@ -375,13 +322,18 @@ export function useApprovalList({
   }
 
   return {
-    view,
-    count,
-    ready,
+    list: {
+      forAnswer,
+      loose,
+      count: placed.count + flowJobs.length,
+      version: [
+        placed.version,
+        ...flowJobs.map((job) => `${job.actionId}:${job.status}`),
+      ].join(","),
+      ready,
+    },
     executing,
     actions: all,
     renderAttached,
-    renderForAnswer,
-    version,
   };
 }

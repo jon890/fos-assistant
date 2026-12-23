@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.financial.application;
 
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
+import com.bifos.assistant.connector.financial.domain.ColumnDigest;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,7 +29,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class FinancialDigest {
+public class FinancialDigest implements ColumnDigest {
     public static final String PREFIX = "k1";
     private static final int MIN_KEY_BYTES = 32;
     private final LiveProperties<ConnectorFinancialProperties> properties;
@@ -42,6 +43,7 @@ public class FinancialDigest {
 
 
     /** 칸 이름을 목적으로 넣어 같은 원문도 칸마다 다른 값이 되게 한다. */
+    @Override
     public String of(String purpose, String value) {
         Loaded current = load();
         if (current.key() == null || purpose == null || value == null) {

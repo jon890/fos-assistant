@@ -3,7 +3,7 @@
 // 이 파일은 compose 앞뒤의 준비(비밀값, 원본, 묶음, jar)와 사용자 파일 칸 검사만 한다.
 // 띄우는 법과 필요한 칸은 infra/local/README.md 가 갖는다. 운영 값은 쓰지 않는다.
 //
-//   node infra/local/local-stack.ts up [서비스...] [--no-deps]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다
+//   node infra/local/local-stack.ts up [서비스...] [--no-deps] [--take-over]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다. --take-over 는 다른 워크트리가 띄운 슬롯을 이어받는다
 //   node infra/local/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
 //   node infra/local/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
 //   node infra/local/local-stack.ts open [경로] [--file-only] # 첫 관리자 세션으로 이 슬롯의 화면을 연다
@@ -33,6 +33,7 @@ import {
   readFileSync,
   readlinkSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -80,6 +81,11 @@ import {
   userSpec,
 } from "./docker-host.ts";
 import { readQualityBundles } from "./quality-bundles.ts";
+import {
+  type GradleInvocation,
+  gradleInvocation,
+  JavaNotFoundError,
+} from "../../scripts/lib/gradle-java.ts";
 import {
   LocalApiError,
   adminToken,
@@ -180,6 +186,7 @@ function longRun(
   command: string,
   args: string[],
   cwd = ROOT,
+  env = process.env,
 ): void {
   mkdirSync(PATHS.logs, { recursive: true });
   const logFile = join(PATHS.logs, `${name}.log`);
@@ -187,7 +194,7 @@ function longRun(
   const result = spawnSync(
     "sh",
     ["-c", `exec "$0" "$@" > "${logFile}" 2>&1`, command, ...args],
-    { cwd, stdio: "inherit" },
+    { cwd, env, stdio: "inherit" },
   );
   if (result.status !== 0) {
     const tail = readFileSync(logFile, "utf-8")
@@ -431,6 +438,16 @@ function treeHash(dir: string): string {
   return hash.digest("hex").slice(0, 16);
 }
 
+/** 저장소의 Java 로 bootJar 를 만드는 호출이다. 그 Java 가 없으면 Gradle 을 부르지 않고 안내하며 멈춘다. */
+function backendJarGradle(): GradleInvocation {
+  try {
+    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"]);
+  } catch (error) {
+    if (!(error instanceof JavaNotFoundError)) throw error;
+    throw new StackError(error.message);
+  }
+}
+
 /**
  * Control Plane 실행 묶음(bootJar)을 원본 내용 값의 이름으로 데이터 자리에 둔다. 그 이름이 이미 있으면 빌드하지 않는다.
  * 도는 JVM 이 연 jar 를 덮어쓰면 클래스를 읽지 못해 요청이 멈춘다(실측). 그래서 새 이름으로 두고 컨테이너를 바꾼다.
@@ -438,12 +455,14 @@ function treeHash(dir: string): string {
 function buildBackendJar(sourceTag: string): void {
   const target = join(PATHS.backend, `app-${sourceTag}.jar`);
   if (existsSync(target)) return;
+  const gradle = backendJarGradle();
   withBuildLock("build-backend", () =>
     longRun(
       "build-backend",
-      "./gradlew",
-      ["--quiet", ":app:bootJar"],
+      gradle.command,
+      gradle.args,
       join(ROOT, "backend"),
+      gradle.env,
     ),
   );
   const libs = join(ROOT, "backend/app/build/libs");
@@ -783,6 +802,18 @@ function alive(pid: number): boolean {
 }
 
 /**
+ * 그 pid 의 프로세스가 `since` 보다 1분 넘게 늦게 시작했으면 참이다. 잠금을 잡은 프로세스가 죽고 그 번호를 다른 프로세스가
+ * 받은 것이다. 시작 시각을 읽지 못하면 거짓이라 잠금을 그대로 둔다. 1분은 시계 보정으로 산 소유자를 죽었다고 보지 않게 둔 여유다.
+ */
+function startedAfter(pid: number, since: number): boolean {
+  const { stdout } = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+    encoding: "utf-8",
+    env: { ...process.env, LC_ALL: "C" },
+  });
+  return Date.parse(stdout ?? "") > since + 60_000;
+}
+
+/**
  * 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 한다. 슬롯 둘이 함께 이미지를 만들자 맥 부하가 100 까지 올라
  * 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다(2026-12-15). 잠금은 폴더 만들기로 잡고 잡은 pid 를 적는다.
  * 잡은 프로세스가 죽었으면 남은 잠금을 지우고 다시 잡는다.
@@ -799,14 +830,15 @@ function lockOwner(owner: string): number | undefined {
 }
 
 /**
- * 잠금이 버려졌는지다. 소유자가 죽었거나, 폴더만 있고 소유자 파일이 30초 넘게 없으면(쓰기 전에 죽었다) 버려진 것이다.
+ * 잠금이 버려졌는지다. 소유자가 죽었거나(그 pid 를 다른 프로세스가 받은 때도 같다), 폴더만 있고 소유자 파일이 30초 넘게 없으면(쓰기 전에 죽었다) 버려진 것이다.
  * 폴더가 없으면 버려진 것이 아니다.
  */
 function lockStale(lock: string, owner: string): boolean {
   const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
   if (since === undefined) return false;
   const pid = lockOwner(owner);
-  return pid === undefined ? Date.now() - since > 30_000 : !alive(pid);
+  if (pid === undefined) return Date.now() - since > 30_000;
+  return !alive(pid) || startedAfter(pid, since);
 }
 
 /**
@@ -846,28 +878,95 @@ export function withBuildLock<T>(
   }
 }
 
-function acquireLock(name: string, lock: string): () => void {
+/** 잠금을 쥔 쪽이 적어 둔 설명이다. 적지 않았거나 그사이 풀렸으면 빈 글이다. */
+function lockHolder(lock: string): string {
+  try {
+    return readFileSync(join(lock, "holder"), "utf-8").trim();
+  } catch {
+    return "";
+  }
+}
+
+/** 잠금을 한 번 잡아 본다. 버려진 잠금은 지우고 다시 잡는다. 다른 프로세스가 쥐고 있으면 거짓이다. */
+function tryLock(lock: string, holder?: () => string): boolean {
   const owner = join(lock, "pid");
   // 처음 쓰는 맥에는 잠금의 상위 폴더가 없다. 상위만 만들고 잠금 폴더는 배타적으로 만든다
   mkdirSync(dirname(lock), { recursive: true });
-  let announced = false;
   for (;;) {
     try {
       mkdirSync(lock);
       writeFileSync(owner, String(process.pid));
-      break;
+      if (holder) writeFileSync(join(lock, "holder"), holder());
+      return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       // 소유자가 확인과 읽기 사이에 잠금을 풀 수 있다. 잠금 폴더가 사라졌으면 바로 다시 잡는다
       if (!existsSync(lock)) continue;
       // 회수 폴더를 다른 프로세스가 잡고 있으면 그쪽이 회수하도록 기다린다
       if (lockStale(lock, owner) && reclaimLock(lock, owner)) continue;
-      if (!announced) {
-        log(`다른 슬롯이 ${name} 을 하는 중이라 기다린다(잠금 ${lock})`);
-        announced = true;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
+      return false;
     }
+  }
+}
+
+/** 기다린다고 알리는 함수다. 거듭 불러도 처음 한 번과, 쥔 쪽이 바뀐 때만 알린다. */
+function waitNotice(name: string, lock: string): () => void {
+  let announced: string | undefined;
+  return () => {
+    const held = lockHolder(lock);
+    if (announced !== undefined && (!held || held === announced)) return;
+    log(
+      `${name} 차례를 기다린다. ${held ? `쥐고 있는 쪽: ${held}` : `잠금: ${lock}`}`,
+    );
+    announced = held;
+  };
+}
+
+const LOCK_POLL_MS = 2_000;
+
+/** 잠금을 잡고, 푸는 함수를 돌려준다. */
+function acquireLock(name: string, lock: string): () => void {
+  const notice = waitNotice(name, lock);
+  while (!tryLock(lock)) {
+    notice();
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
+  }
+  return () => rmSync(lock, { recursive: true, force: true });
+}
+
+/** 줄에서 내 번호표보다 앞에 살아 있는 프로세스가 없으면 참이다. 죽은 프로세스의 번호표는 지운다. */
+function firstInLine(line: string, mine: string): boolean {
+  for (const ticket of readdirSync(line).sort()) {
+    if (ticket === mine) break;
+    const [since, pid] = ticket.split("-").map(Number);
+    if (alive(pid) && !startedAfter(pid, since)) return false;
+    rmSync(join(line, ticket), { force: true });
+  }
+  return true;
+}
+
+/**
+ * 온 순서대로 잠금을 잡고, 푸는 함수를 돌려준다. 풀자마자 다시 잡으려는 프로세스가 먼저 온 쪽을 앞지르지 못한다.
+ * 줄은 `<잠금>.line` 폴더이고 번호표 하나가 `<온 시각>-<pid>` 파일이다. 오래 기다리는 동안 Ctrl+C 와 연결 정리가 되게 비동기로 쉰다.
+ * `holder` 는 잡은 뒤 불러 적는 한 줄이고, 기다리는 쪽이 누가 쥐고 있는지로 보인다.
+ */
+export async function acquireLockInTurn(
+  name: string,
+  lock: string,
+  holder: () => string,
+): Promise<() => void> {
+  const line = `${lock}.line`;
+  mkdirSync(line, { recursive: true });
+  const ticket = `${Date.now()}-${process.pid}`;
+  writeFileSync(join(line, ticket), "");
+  const notice = waitNotice(name, lock);
+  try {
+    while (!firstInLine(line, ticket) || !tryLock(lock, holder)) {
+      notice();
+      await new Promise((done) => setTimeout(done, LOCK_POLL_MS));
+    }
+  } finally {
+    rmSync(join(line, ticket), { force: true });
   }
   return () => rmSync(lock, { recursive: true, force: true });
 }
@@ -1135,6 +1234,103 @@ function projectRunning(project: string): boolean {
   return runningProjects().has(project);
 }
 
+/** 슬롯을 띄운 쪽의 표시다. 슬롯 데이터 자리의 run/owner.json 에 둔다. */
+export type SlotOwner = { worktree: string; branch: string; since: string };
+
+const OWNER_FILE = join(PATHS.run, "owner.json");
+
+/** 표시를 읽는다. 없거나 모양이 다르면 undefined 다. */
+export function readSlotOwner(file: string): SlotOwner | undefined {
+  try {
+    const value = JSON.parse(readFileSync(file, "utf-8")) as Partial<SlotOwner>;
+    return typeof value.worktree === "string" &&
+      typeof value.branch === "string" &&
+      typeof value.since === "string"
+      ? (value as SlotOwner)
+      : undefined;
+  } catch (error) {
+    if (
+      (error as NodeJS.ErrnoException).code === "ENOENT" ||
+      error instanceof SyntaxError
+    )
+      return undefined;
+    throw error;
+  }
+}
+
+/**
+ * 다른 워크트리가 쓰는 슬롯이면 멈추는 까닭을 돌려준다. 컨테이너가 돌고, 적힌 워크트리가 지금과 다르고, 그 폴더가 남아 있을 때만이다.
+ * 지운 워크트리의 표시와 내려간 슬롯은 누구나 다시 쓴다.
+ */
+export function slotOwnerProblem(
+  owner: SlotOwner | undefined,
+  current: { worktree: string; running: boolean; slot: string },
+): string | undefined {
+  if (!owner || !current.running || !existsSync(owner.worktree))
+    return undefined;
+  if (realpathSync(owner.worktree) === realpathSync(current.worktree))
+    return undefined;
+  const since = new Date(owner.since).toLocaleString("sv-SE", {
+    timeZone: "Asia/Seoul",
+  });
+  return (
+    `슬롯 ${current.slot} 은 다른 워크트리가 쓰고 있다. 워크트리: ${owner.worktree}, 브랜치: ${owner.branch}, 띄운 시각: ${since} KST. ` +
+    "덮어쓰지 않으려면 전용 슬롯을 쓴다(node infra/local/local-stack.ts --slot <이름> up). " +
+    "그 작업이 끝난 것을 확인했으면 --take-over 를 주어 이어받는다"
+  );
+}
+
+/** 이 슬롯을 지금 워크트리의 것으로 적는다. 다른 워크트리가 쓰는 중이면 `takeOver` 가 아닌 한 멈춘다. */
+function claimSlot(takeOver: boolean): void {
+  const previous = readSlotOwner(OWNER_FILE);
+  const problem = slotOwnerProblem(previous, {
+    worktree: ROOT,
+    running: projectRunning(SLOT.project),
+    slot: SLOT.name,
+  });
+  if (problem && !takeOver) throw new StackError(problem);
+  const owner: SlotOwner = {
+    worktree: ROOT,
+    branch: sh("git", ["rev-parse", "--abbrev-ref", "HEAD"]),
+    // 같은 워크트리가 다시 up 하면 처음 띄운 시각을 남긴다
+    since:
+      previous?.worktree === ROOT ? previous.since : new Date().toISOString(),
+  };
+  mkdirSync(PATHS.run, { recursive: true });
+  writeFileSync(OWNER_FILE, `${JSON.stringify(owner)}\n`);
+}
+
+/**
+ * 소유 검사를 통과한 뒤에만 `work` 를 돌린다. 슬롯 상태를 바꾸는 일은 모두 `work` 에 둔다.
+ * 아직 뜨지 않은 슬롯은 검사와 `work` 를 시작 잠금 안에서 돈다. 다른 워크트리가 첫 빌드를 하는 동안에는 컨테이너가 없어,
+ * 잠금 밖에서 검사하면 통과해 버리고 그쪽의 표시를 덮어쓴다.
+ */
+export function startClaimed(steps: {
+  running: boolean;
+  locked: (run: () => void) => void;
+  claim: () => void;
+  work: () => void;
+}): void {
+  const run = () => {
+    steps.claim();
+    steps.work();
+  };
+  if (steps.running) run();
+  else steps.locked(run);
+}
+
+/** `hermes/bundle.sh` 가 쓰는 PyYAML 이 없으면 설치 방법을 돌려준다. 원본을 받은 뒤에 멈추지 않게 up 맨 앞에서 본다. */
+export function pyYamlProblem(
+  importable: () => boolean = () => tryRun("python3", ["-c", "import yaml"]),
+): string | undefined {
+  return importable()
+    ? undefined
+    : "python3 에 PyYAML 이 없다. hermes/bundle.sh 가 쓴다. " +
+        "`python3 -m pip install --user pyyaml` 로 설치한다. " +
+        "pip 이 externally-managed-environment 로 거절하면 `brew install pyyaml`(맥)이나 " +
+        "`sudo apt install python3-yaml`(Debian, Ubuntu)을 쓴다";
+}
+
 function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
   const projects = runningProjects();
@@ -1151,9 +1347,13 @@ function checkSlotMemory(): void {
 export function parseUpArgs(args: string[]): {
   services: string[];
   noDeps: boolean;
+  takeOver?: true;
 } {
-  const services = args.filter((arg) => arg !== "--no-deps");
-  const noDeps = services.length !== args.length;
+  const takeOver = args.includes("--take-over") || undefined;
+  const noDeps = args.includes("--no-deps");
+  const services = args.filter(
+    (arg) => arg !== "--no-deps" && arg !== "--take-over",
+  );
   if (noDeps && services.length === 0)
     throw new StackError("--no-deps 를 쓸 때는 띄울 서비스를 지정한다");
   for (const service of services)
@@ -1161,17 +1361,21 @@ export function parseUpArgs(args: string[]): {
       throw new StackError(
         `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
       );
-  return { services, noDeps };
+  return { services, noDeps, ...(takeOver && { takeOver }) };
 }
 
-async function up(args: string[]): Promise<void> {
-  const { services, noDeps } = parseUpArgs(args);
+/** `beforePrepare` 는 소유 검사를 통과한 뒤, 준비를 시작하기 전에 슬롯 상태를 바꾸는 자리다. */
+async function up(args: string[], beforePrepare?: () => void): Promise<void> {
+  const { services, noDeps, takeOver } = parseUpArgs(args);
+  const yaml = pyYamlProblem();
+  if (yaml) throw new StackError(yaml);
   const backendName = `${CONTAINER_PREFIX}backend`;
   const backendBefore = containerStartedAt(backendName);
   let hermesStartedBefore = "";
   let logOffsets = new Map<string, number>();
   let pluginSynced: string[] = [];
   const start = () => {
+    beforePrepare?.();
     const values = prepare(services);
     if (!tryRun("docker", ["network", "inspect", SANDBOX_NETWORK])) {
       sh("docker", [
@@ -1228,16 +1432,20 @@ async function up(args: string[]): Promise<void> {
   };
   // 아직 뜨지 않은 슬롯은 메모리 검사부터 compose up 까지 슬롯끼리 한 번에 하나만 한다.
   // 두 worker 가 새 슬롯을 함께 띄우면 둘 다 떠 있는 슬롯을 하나로 세어 검사를 통과한다
-  if (projectRunning(SLOT.project)) start();
-  else
-    withBuildLock(
-      "slot-start",
-      () => {
-        checkSlotMemory();
-        start();
-      },
-      SLOT_START_LOCK,
-    );
+  startClaimed({
+    running: projectRunning(SLOT.project),
+    locked: (run) =>
+      withBuildLock(
+        "slot-start",
+        () => {
+          checkSlotMemory();
+          run();
+        },
+        SLOT_START_LOCK,
+      ),
+    claim: () => claimSlot(takeOver === true),
+    work: start,
+  });
   log(
     `슬롯 ${SLOT.name} 이 떴다. web: http://localhost:${WEB_PORT}, Control Plane: http://127.0.0.1:${BACKEND_PORT}`,
   );
@@ -1477,7 +1685,7 @@ async function trySyncModelRoute(): Promise<void> {
 
 /**
  * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채우고, 한도에 걸린 provider 를 바꾼 뒤 감시를 띄운다.
- * 단계표가 비면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다.
+ * 단계표가 비면 Control Plane 이 profile 의 실제 기본 모델만 적어 보내고, 그것도 없으면 실행을 거절한다.
  * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
  */
 async function prepareModelRoute(): Promise<void> {
@@ -1562,14 +1770,76 @@ export function pinnedModelProblem(
   return state && state.kind !== "ready" ? describeRoute(states) : undefined;
 }
 
+/** 슬롯을 내리는 걸음이다. 테스트가 순서를 보려고 주입한다. */
+export type TearDownSteps = {
+  stopCreators: () => void;
+  removeBrowsers: () => void;
+  removeSandboxes: () => void;
+  composeDown: () => void;
+  /** 내린 뒤에도 남은 슬롯의 망에 붙은 컨테이너 이름이다. 망이 없으면 undefined 다. */
+  leftoverNetwork: () => string[] | undefined;
+};
+
+/**
+ * compose 밖에서 만든 브라우저와 실행 공간을 먼저 지우고 compose 를 내린다. 브라우저 컨테이너가 망에 붙어 있으면
+ * compose down 이 망을 지우지 못하고 성공으로 끝나, 번호를 다시 쓰는 슬롯의 망 대역이 겹친다.
+ * 지우는 사이 Control Plane 과 Hermes 가 다시 만들지 않게 그 둘을 먼저 멈춘다. 끝에 망이 남았으면 실패한다.
+ */
+export function tearDown(network: string, steps: TearDownSteps): void {
+  steps.stopCreators();
+  steps.removeBrowsers();
+  steps.removeSandboxes();
+  steps.composeDown();
+  const left = steps.leftoverNetwork();
+  if (left)
+    throw new StackError(
+      `Docker 망 ${network} 이 남았다. 붙어 있는 컨테이너: ${left.join(", ") || "없음"}. ` +
+        `그 컨테이너를 지우고 docker network rm ${network} 를 돌린 뒤 다시 실행한다`,
+    );
+}
+
+/** 망이 남았으면 붙어 있는 컨테이너 이름을, 없으면 undefined 를 돌려준다. */
+function leftoverNetwork(): string[] | undefined {
+  if (!tryRun("docker", ["network", "inspect", NETWORK])) return undefined;
+  return sh("docker", [
+    "ps",
+    "-a",
+    "--filter",
+    `network=${NETWORK}`,
+    "--format",
+    "{{.Names}}",
+  ])
+    .split("\n")
+    .filter(Boolean);
+}
+
+function tearDownSlot(downArgs: string[]): void {
+  tearDown(NETWORK, {
+    stopCreators: () => {
+      if (existsSync(COMPOSE_ENV))
+        longRun(
+          "compose-stop",
+          "docker",
+          composeArgs(["stop", "web", "backend", "hermes"]),
+        );
+      // Langfuse 화면 컨테이너도 기본 슬롯의 망에 붙으므로 망을 지우기 전에 내린다
+      if (existsSync(LANGFUSE.composeEnv))
+        longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
+    },
+    removeBrowsers,
+    removeSandboxes,
+    composeDown: () => {
+      if (existsSync(COMPOSE_ENV))
+        longRun("compose-down", "docker", composeArgs(downArgs));
+    },
+    leftoverNetwork,
+  });
+}
+
 function down(): void {
   stopWatch(routePaths());
-  if (existsSync(COMPOSE_ENV))
-    longRun("compose-down", "docker", composeArgs(["down"]));
-  if (existsSync(LANGFUSE.composeEnv))
-    longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
-  removeBrowsers();
-  removeSandboxes();
+  tearDownSlot(["down"]);
+  rmSync(OWNER_FILE, { force: true });
   rmSync(sessionStateFile(PATHS.run), { force: true });
   log(
     `슬롯 ${SLOT.name} 을 내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`,
@@ -1583,10 +1853,7 @@ function removeSlot(): void {
       "기본 슬롯은 remove 로 지우지 않는다. down 이나 reset-db 를 쓴다",
     );
   stopWatch(routePaths());
-  if (existsSync(COMPOSE_ENV))
-    longRun("compose-down", "docker", composeArgs(["down", "--volumes"]));
-  removeBrowsers();
-  removeSandboxes();
+  tearDownSlot(["down", "--volumes"]);
   removeDataRoot(DATA_ROOT);
   rmSync(join(SLOTS_ROOT, ".claims", String(SLOT.index)), { force: true });
   log(`슬롯 ${SLOT.name} 을 지웠다. 번호 ${SLOT.index} 는 다음 슬롯이 쓴다`);
@@ -1662,14 +1929,8 @@ function removeSandboxContainers(): void {
   if (containers.length > 0) sh("docker", ["rm", "-f", ...containers]);
 }
 
-/**
- * Control Plane DB 와 Control Plane 이 만든 Hermes profile, profile 키만 비우고 다시 띄운다.
- * Hermes root 의 Codex 로그인(auth.json)과 root 설정, 사용자 브라우저 저장 로그인은 남긴다.
- * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
- */
-async function resetDb(): Promise<void> {
-  if (!existsSync(COMPOSE_ENV))
-    throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+/** Control Plane DB 와 그것이 만든 profile, profile 키를 비운다. 소유 검사 뒤에만 부른다. */
+function emptyDb(): void {
   stopWatch(routePaths());
   longRun(
     "reset-stop",
@@ -1696,6 +1957,27 @@ async function resetDb(): Promise<void> {
   log(
     `DB 를 비우고 Control Plane 이 만든 profile ${removed.length}개(${removed.join(", ") || "없음"})와 profile 키를 지웠다. Codex 로그인은 남겼다`,
   );
+}
+
+/**
+ * Control Plane DB 와 Control Plane 이 만든 Hermes profile, profile 키만 비우고 다시 띄운다.
+ * Hermes root 의 Codex 로그인(auth.json)과 root 설정, 사용자 브라우저 저장 로그인은 남긴다.
+ * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
+ */
+async function resetDb(args: string[]): Promise<void> {
+  if (args.some((arg) => arg !== "--take-over"))
+    throw new StackError("사용법: reset-db [--take-over]");
+  if (!existsSync(COMPOSE_ENV))
+    throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+  const yaml = pyYamlProblem();
+  if (yaml) throw new StackError(yaml);
+  // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다
+  startClaimed({
+    running: projectRunning(SLOT.project),
+    locked: (run) => withBuildLock("slot-start", run, SLOT_START_LOCK),
+    claim: () => claimSlot(args.includes("--take-over")),
+    work: emptyDb,
+  });
   await up([]);
 }
 
@@ -1972,21 +2254,25 @@ function agentLogOffsets(): Map<string, number> {
 }
 
 /** `langfuse up|down|status` 다. 켜짐은 표식 파일로 남아 다음 up 에도 이어진다. */
-async function langfuse(action: string | undefined): Promise<number> {
+async function langfuse(args: string[]): Promise<number> {
   // Langfuse compose 는 기본 슬롯의 망과 이름, 포트에 붙는다. 다른 슬롯에서 켜면 기본 슬롯의 Langfuse 와 겹친다
   if (SLOT.index !== 0)
     throw new StackError(
       "Langfuse 는 기본 슬롯만 쓴다. --slot 없이 langfuse 를 부른다",
     );
+  const takeOver = args.includes("--take-over");
+  const [action] = args.filter((arg) => arg !== "--take-over");
+  const upArgs = takeOver ? ["--take-over"] : [];
+  // 켜짐 표식은 슬롯의 다음 up 이 읽는다. 멈춘 명령이 바꿔 두지 않게 up 의 소유 검사 뒤에 바꾼다
   switch (action) {
     case "up":
-      mkdirSync(LANGFUSE.home, { recursive: true });
-      writeFileSync(LANGFUSE.enabled, "");
-      await up([]);
+      await up(upArgs, () => {
+        mkdirSync(LANGFUSE.home, { recursive: true });
+        writeFileSync(LANGFUSE.enabled, "");
+      });
       return 0;
     case "down":
-      rmSync(LANGFUSE.enabled, { force: true });
-      await up([]);
+      await up(upArgs, () => rmSync(LANGFUSE.enabled, { force: true }));
       if (existsSync(LANGFUSE.composeEnv))
         longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
       log(`Langfuse 를 껐다. 기록(${LANGFUSE.home})은 남겼다`);
@@ -2013,7 +2299,7 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|open [경로] [--file-only]|reset-db|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps] [--take-over]|down|open [경로] [--file-only]|reset-db [--take-over]|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down [--take-over]|langfuse status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -2062,7 +2348,7 @@ async function main(argv: string[]): Promise<number> {
       down();
       return 0;
     case "reset-db":
-      await resetDb();
+      await resetDb(rest);
       return 0;
     case "status":
       return status();
@@ -2087,7 +2373,7 @@ async function main(argv: string[]): Promise<number> {
       removeSlot();
       return 0;
     case "langfuse":
-      return langfuse(rest[0]);
+      return langfuse(rest);
     case "compose":
       return (
         spawnSync("docker", composeArgs(rest), { stdio: "inherit" }).status ?? 1

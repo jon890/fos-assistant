@@ -4,6 +4,9 @@ import { type IncomingMessage, type ServerResponse } from "node:http";
 import {
   TEST_BLOCK_PROVIDER_PATH,
   TEST_CLEAR_BLOCKED_PATH,
+  TEST_EXHAUST_PROVIDER_PATH,
+  PROVIDER_AUTH_FAILED,
+  QUOTA_EXHAUSTED,
   TEST_BUSY_PATH,
   TEST_CLEAR_BUSY_PATH,
   TEST_READINESS_OUTAGE_PATH,
@@ -74,7 +77,13 @@ export function createControlRoutes(
 
     const blockMatch = TEST_BLOCK_PROVIDER_PATH.exec(path);
     if (request.method === "POST" && blockMatch) {
-      state.blockedProviders.add(blockMatch[1]!);
+      state.blockedProviders.set(blockMatch[1]!, PROVIDER_AUTH_FAILED);
+      return send(response, 204, null);
+    }
+
+    const exhaustMatch = TEST_EXHAUST_PROVIDER_PATH.exec(path);
+    if (request.method === "POST" && exhaustMatch) {
+      state.blockedProviders.set(exhaustMatch[1]!, QUOTA_EXHAUSTED);
       return send(response, 204, null);
     }
 

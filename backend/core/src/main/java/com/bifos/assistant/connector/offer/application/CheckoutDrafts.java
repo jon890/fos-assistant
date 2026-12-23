@@ -23,7 +23,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
@@ -73,6 +73,7 @@ public class CheckoutDrafts {
     private final ConnectorActionRepository actions;
     private final AppUserRepository users;
     private final ConnectorApprovalBrowser browsers;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final ConnectorExecutionGuard guards;
     private final PurchasePaymentExecutions payments;
@@ -465,7 +466,7 @@ public class CheckoutDrafts {
 
 
     private Optional<Tools> declaredTools(String connectorId) {
-        return ConnectorManifests.find(hermes, connectorId).flatMap(manifest -> {
+        return connectorManifests.find(connectorId).flatMap(manifest -> {
             String prepare = CheckoutSheetReader.text(manifest.executionGuard(), "purchase_prepare_tool");
             if (prepare == null) {
                 return Optional.empty();

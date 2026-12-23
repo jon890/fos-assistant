@@ -1,5 +1,7 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.testsupport.ConversationTierChoice;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -12,6 +14,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.user.infra.GroupSettingRepository;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -81,7 +86,7 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.testsupport.TestClock;
-import com.bifos.assistant.usage.execution.application.TurnSlot;
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -144,6 +149,12 @@ class TaskRunStarterTest {
     /** 시작 단계가 대화를 만드는 사이에 다른 트랜잭션을 끼워 넣는다. 끼우지 않은 검사에서는 실제 메서드가 그대로 돈다. */
     @Autowired
     ChatService chat;
+
+    @Autowired
+    ModelSettingStore modelSettings;
+
+    @Autowired
+    GroupSettingRepository groupSettings;
 
     @Autowired
     PlatformTransactionManager transactionManager;
@@ -248,6 +259,7 @@ class TaskRunStarterTest {
         heldSlots.clear();
         awaitNoRunning();
         cleanTasks();
+        ConversationTierChoice.clear(groupSettings, new TransactionTemplate(transactionManager), 1L);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> createdUsers.forEach(notifications::deleteAllOfUser));
         createdUsers.clear();
     }
@@ -1140,6 +1152,8 @@ class TaskRunStarterTest {
         Task task = tasks.findById(fixture.task().id()).orElseThrow();
         task.chooseModelTier(tier);
         tasks.save(task);
+        // 빈 단계는 채운 단계로 돌아서, 고른 단계를 채워야 그 단계로 돈다.
+        ConversationTierChoice.define(modelSettings, 1L, tier, ModelChoice.of("example-provider", "example-model", null));
     }
 
 

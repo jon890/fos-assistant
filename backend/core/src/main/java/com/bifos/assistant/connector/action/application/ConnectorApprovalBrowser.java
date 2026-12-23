@@ -118,9 +118,11 @@ public class ConnectorApprovalBrowser {
 
     /** {@link #inTurn} 과 같고, 줄에 섰으면 지금 승인 줄에 기다리는 모양을 붙여 낸다. 승인 단추의 응답이다. */
     public ConnectorActionView approveInTurn(CurrentUser user, UUID actionId, Supplier<ConnectorActionView> run) {
-        return inTurn(user.id(), actionId, run).orElseGet(() -> new ConnectorActionDetails(actions, catalog, clock)
-            .view(actions.findByPublicId(actionId).orElseThrow(ConnectorActionDetails::notFound))
-            .withBrowserQueue(queue(user.id(), actionId).orElse(null)));
+        return inTurn(user.id(), actionId, run).orElseGet(() -> {
+            ConnectorAction action = actions.findByPublicId(actionId).orElseThrow(ConnectorActionDetails::notFound);
+            return ConnectorActionDetails.view(action, ConnectorActionDetails.readManifest(catalog, action.connectorId()))
+                .withBrowserQueue(queue(user.id(), actionId).orElse(null));
+        });
     }
 
 

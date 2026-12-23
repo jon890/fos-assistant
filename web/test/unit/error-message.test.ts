@@ -21,6 +21,7 @@ test("일반 사용자에게는 서버 원문 대신 할 일을 알리는 해요
     "FOLLOW_UP_STATE_CONFLICT",
     "AGENT_SANDBOX_UNAVAILABLE",
     "AGENT_SKILL_REQUESTS_SECRETS",
+    "MODEL_NOT_CONFIGURED",
   ];
   const raw = "server raw message";
   for (const code of codes) {
@@ -31,6 +32,12 @@ test("일반 사용자에게는 서버 원문 대신 할 일을 알리는 해요
   }
   assert.match(describeError("ACCESS_REVOKED", raw), /관리자/);
   assert.match(describeError("USER_BUSY", raw), /다시 보내/);
+});
+
+test("채운 모델 단계가 없으면 다른 모델을 고르라고 하지 않고 관리자가 채워야 한다고 알린다", () => {
+  const text = describeError("MODEL_NOT_CONFIGURED", "x");
+  assert.match(text, /관리자가 모델 설정에서 단계를 채우면/);
+  assert.doesNotMatch(text, /다른 모델/);
 });
 
 test("관리 화면에는 profile과 연결 실패 원인을 구분해 알린다", () => {

@@ -10,8 +10,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 로그인 판단에 보이는 화면 요약이다(docs/features/browser/in-chat-login/design.md 의 「PR8 화면 요약」). 입력 칸의 값은 없다. 판단 답의 번호는 이
@@ -31,6 +34,10 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     /** 넣은 값과 글자가 같은 부분을 바꾸는 글이다. */
     public static final String MASK = "[입력한 값]";
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
+    private static final Set<String> TYPED_INPUTS = Set.of("", "text", "email", "tel", "number", "password");
+    private static final Set<String> LOGIN_TYPES = Set.of("password", "number", "tel");
+    private static final Pattern LOGIN_AUTOCOMPLETE = Pattern.compile("username|one-time-code|current-password|new-password", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LOGIN_WORDS = Pattern.compile("otp|code|passw|userid|username|login|인증|비밀번호|아이디", Pattern.CASE_INSENSITIVE);
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
     /** 끼워진 화면 요소의 번호에 더하는 단위다. 판단 답은 번호만 고르므로 번호가 요약 전체에서 하나여야 한다. {@code n / FRAME_STEP} 이 화면 번호다. */
     public static final int FRAME_STEP = 1_000_000;
@@ -266,6 +273,67 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     /** 서명이 같은 요소 번호다. 없으면 빈 값이다. 서명에 차례가 들어 있어 둘 이상 맞지 않는다. */
     public Optional<Integer> bySignature(String signature) {
         return signatures().entrySet().stream().filter(entry -> entry.getValue().equals(signature)).map(Map.Entry::getKey).findFirst();
+    }
+
+
+    /**
+     * 앞서 본 화면에 없던 로그인에 쓰는 칸이 있는가. 로그인에 쓰는 칸은 {@link #loginInput} 이 정하고, 검색창과 뉴스레터 칸은 세지 않는다.
+     */
+    public boolean hasNewLoginInput(LoginScreenDigest before) {
+        Map<String, Long> earlier = counts(before.elements.stream().filter(LoginScreenDigest::loginInput).toList());
+        return counts(elements.stream().filter(LoginScreenDigest::loginInput).toList()).entrySet().stream()
+            .anyMatch(each -> each.getValue() > earlier.getOrDefault(each.getKey(), 0L));
+    }
+
+
+    /**
+     * 앞서 본 화면에서 고른 칸이 지금도 있는가. 고른 칸이 없으면 앞서 본 화면의 로그인에 쓰는 칸을 본다. 앞서 본 화면에 그런 칸이 없으면 참이다.
+     *
+     * @param chosen 앞서 본 화면의 요소 번호다. 입력 칸이 아닌 번호는 뺀다
+     */
+    public boolean keepsInputs(LoginScreenDigest before, List<Integer> chosen) {
+        List<Element> wanted = before.elements.stream().filter(element -> typedInput(element) && chosen.contains(element.n())).toList();
+        if (wanted.isEmpty()) {
+            wanted = before.elements.stream().filter(LoginScreenDigest::loginInput).toList();
+        }
+        Map<String, Long> current = counts(elements.stream().filter(LoginScreenDigest::typedInput).toList());
+        return counts(wanted).entrySet().stream().allMatch(each -> current.getOrDefault(each.getKey(), 0L) >= each.getValue());
+    }
+
+
+    /**
+     * 앞서 본 화면의 그 번호 요소가 지금도 같은 번호의 같은 요소인가. 누를 곳과 그림은 요소 번호로 다시 찾으므로, 앞에 요소가 끼어들어 번호가 밀리면 거짓이다.
+     * "다시 받기 (02:59)" 처럼 매초 바뀌는 글로 흔들리지 않게 글의 숫자는 빼고 비교한다. 앞서 본 화면에 없는 번호는 보지 않는다.
+     */
+    public boolean keepsElements(LoginScreenDigest before, List<Integer> numbers) {
+        return numbers.stream().filter(Objects::nonNull)
+            .allMatch(n -> before.element(n).map(found -> element(n).map(LoginScreenDigest::undigited).filter(undigited(found)::equals).isPresent())
+                .orElse(true));
+    }
+
+
+    private static Element undigited(Element element) {
+        return new Element(element.n(), element.tag(), element.type(), element.role(), element.label().replaceAll("\\d", ""), element.autocomplete(),
+            element.name(), element.id(), element.form(), element.href().replaceAll("\\d", ""), element.disabled(), element.frame());
+    }
+
+
+    private static boolean typedInput(Element element) {
+        return element.tag().equals("textarea") || (element.tag().equals("input") && TYPED_INPUTS.contains(element.type()));
+    }
+
+
+    private static boolean loginInput(Element element) {
+        return typedInput(element) && (LOGIN_TYPES.contains(element.type()) || LOGIN_AUTOCOMPLETE.matcher(element.autocomplete()).find()
+            || LOGIN_WORDS.matcher(element.name() + " " + element.id() + " " + element.label()).find());
+    }
+
+
+    /** 안내 글이 바뀌어도 같은 칸이도록 이름, id, 라벨(숫자 제외) 차례로 먼저 있는 것으로 칸을 구분한다. */
+    private static Map<String, Long> counts(List<Element> inputs) {
+        return inputs.stream().collect(Collectors.groupingBy(element -> element.type() + "|" + element.frame() + "|" + (!element.name().isEmpty()
+            ? "name:" + element.name()
+            : !element.id().isEmpty() ? "id:" + element.id() : "label:" + element.label().replaceAll("\\d", "")), Collectors.counting()));
     }
 
 
