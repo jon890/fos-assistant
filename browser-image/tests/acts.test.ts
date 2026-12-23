@@ -1670,7 +1670,7 @@ test(
 test(
   "격리 Chromium에서 같은 번호면 주변 글이 바뀌어도 누르고 번호가 밀리면 주변 글로 다시 찾는다",
   { skip: !process.env.TEST_CHROMIUM },
-  async () => {
+  async (t) => {
     const { chromium, selectors } = await import("playwright-core");
     const engine = "fosrebind";
     await selectors.register(
@@ -1752,6 +1752,30 @@ test(
         );
       assert.equal((await run(driver, act)).done, 1);
       assert.equal(await button.getAttribute("data-open"), "yes");
+
+      await t.test(
+        "클릭 직전 같은 이름의 단추가 늘어나면 누르지 않는다",
+        async () => {
+          await button.evaluate((node) => node.removeAttribute("data-open"));
+          driver.click = async (command, timeout) => {
+            // 서비스가 읽은 화면을 대조하고 실제 클릭을 맡기는 시점에 바꾼다.
+            await page.locator("main").evaluate((node) => {
+              node.insertAdjacentHTML("beforeend", "<button>펼치기</button>");
+            });
+            return click(command, Math.min(timeout, 2_000));
+          };
+
+          const result = await run(driver, act);
+
+          assert.equal(
+            await page.getByRole("button", { name: "펼치기" }).count(),
+            3,
+          );
+          assert.equal(await button.getAttribute("data-open"), null);
+          assert.equal(result.done, 0);
+          assert.equal(result.stopped, "changed");
+        },
+      );
     } finally {
       await browser.close();
     }
