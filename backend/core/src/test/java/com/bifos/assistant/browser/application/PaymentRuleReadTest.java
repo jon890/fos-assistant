@@ -2,11 +2,12 @@ package com.bifos.assistant.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.application.dto.PageRead;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 결제 화면으로 본 규칙의 코드만 옮기는지 본다. */
+/** 결제 화면으로 본 규칙의 코드와, 번호가 밀린 요소를 확인할 근거를 옮기는지 본다. */
 class PaymentRuleReadTest {
 
     @Test
@@ -16,6 +17,23 @@ class PaymentRuleReadTest {
         assertThat(rule(",\"payment_rule\":\"transfer_submit\"")).isEqualTo("transfer_submit");
         assertThat(rule(",\"payment_rule\":\"16,000원 결제하기\"")).isEmpty();
         assertThat(rule("")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 화면으로 가는 링크는 목적지를, 그 밖의 요소는 둘레 글을 확인할 근거로 남기고 모델에는 주지 않는다")
+    void keepsEvidenceForMovedElements() {
+        String page = """
+            {"result":{"value":{"url":"https://tickets.example.test/","document":"1","title":"","text":"","elements":[
+            {"ref":"e1","kind":"link","label":"상세","href":"https://tickets.example.test/detail"},
+            {"ref":"e2","kind":"link","label":"담기","href":"https://tickets.example.test/#none","around":"가 상품"},
+            {"ref":"e3","kind":"button","label":"담기","around":""}]}}}""";
+        PageRead read = PageReadScript.parse(JsonMapper.builder().build().readTree(page), "tickets.example.test");
+
+        assertThat(read.elements().get(0)).containsEntry(PageRead.DESTINATION, "https://tickets.example.test/detail").doesNotContainKey(PageRead.AROUND);
+        assertThat(read.elements().get(1)).containsEntry(PageRead.AROUND, "가 상품").doesNotContainKey(PageRead.DESTINATION);
+        assertThat(read.elements().get(2)).doesNotContainKeys(PageRead.AROUND, PageRead.DESTINATION);
+        assertThat(read.modelElements()).allSatisfy(row -> assertThat(row).doesNotContainKeys(PageRead.AROUND, PageRead.DESTINATION));
     }
 
 

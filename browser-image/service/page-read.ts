@@ -1550,6 +1550,66 @@ const readPage = (
     );
   const repeated = (row) =>
     (alike.get(shapeOf(row.kind, row.label)) ?? 0) > MAX_ALIKE;
+  const aroundOf = (el) => {
+    // 바로 앞뒤의 글과 부모의 직접 텍스트만 쓴다. 상품 목록이나 페이지 본문의 갱신은 대상과 묶지 않는다.
+    const neighbor = (node) =>
+      clip(
+        node?.nodeType === Node.TEXT_NODE
+          ? node.textContent
+          : node?.nodeType === Node.ELEMENT_NODE && visible(node)
+            ? node.innerText
+            : "",
+      );
+    const parentText = Array.from(el.parentElement?.childNodes ?? [])
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent)
+      .join(" ");
+    const nearby = [
+      clip(parentText),
+      neighbor(el.previousSibling),
+      neighbor(el.nextSibling),
+    ];
+    // 펼침 단추 옆의 입력칸은 값 대신 이름표만 본다.
+    if (!nearby.some(Boolean)) {
+      for (const side of sides) {
+        const field = beside(el, side);
+        if (!field?.matches("input,select,textarea")) continue;
+        const fieldKind = kindOf(field);
+        if (fieldKind === "button") continue;
+        const name = labelOf(field, fieldKind);
+        if (name && !reasonOf(field, fieldKind, name))
+          nearby.push(["field", side, name]);
+      }
+    }
+    if (!nearby.some(Boolean))
+      nearby.push(neighbor(el.parentElement?.previousElementSibling));
+    if (!nearby.some(Boolean)) return null;
+    // 본문과 화면 하단에 같은 이름·주변 글의 단추가 반복될 수 있다. 동작을 담은 영역의 구조로 구별한다.
+    const ancestors = [];
+    for (
+      let parent = el.parentElement;
+      parent && ancestors.length < 5;
+      parent = parent.parentElement
+    ) {
+      ancestors.push([
+        parent.tagName.toLowerCase(),
+        clip(parent.id),
+        clip(roleOf(parent)),
+        clip(
+          Array.from(parent.classList)
+            .filter(
+              (name) =>
+                !/(^|[-_])(active|inactive|visible|hidden|open|closed|selected|disabled|focused|expanded|collapsed|hover|loading)([-_]|$)/i.test(
+                  name,
+                ),
+            )
+            .sort()
+            .join(" "),
+        ),
+      ]);
+    }
+    return { nearby, ancestors };
+  };
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
     if (
@@ -1715,6 +1775,28 @@ const readPage = (
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
+    // 이름이 같아도 다른 상품의 것일 수 있다. 다른 화면으로 가는 주소가 없는 요소는 둘레 글을 함께 보내 서버가 같은 것인지 본다.
+    // 둘레에 글이 없으면 비워 보내 확인할 수 없음을 알린다
+    if (
+      label &&
+      !reason &&
+      !paymentScreen &&
+      !authentication &&
+      (kind !== "link" ||
+        !/^https?:$/.test(el.protocol) ||
+        withoutHash(el.href) === withoutHash(location.href))
+    ) {
+      const around = aroundOf(el);
+      // 바로 옆이 값이나 배지뿐이면 상품이 달라도 같다. 목록의 한 줄이면 그 줄의 글도 넣는다
+      const item = el.closest("li,tr,article,[role=listitem],[role=row]");
+      row.around = around
+        ? JSON.stringify([
+            around.nearby,
+            around.ancestors,
+            clip(item?.innerText),
+          ])
+        : "";
+    }
     const expanded = expanderOf(el, kind, row);
     if (expanded !== null) row.expanded = expanded;
     if (
@@ -1730,69 +1812,14 @@ const readPage = (
       !authentication &&
       !paymentScreen
     ) {
-      // 바로 앞뒤의 글과 부모의 직접 텍스트만 쓴다. 상품 목록이나 페이지 본문의 갱신은 대상과 묶지 않는다.
-      const neighbor = (node) =>
-        clip(
-          node?.nodeType === Node.TEXT_NODE
-            ? node.textContent
-            : node?.nodeType === Node.ELEMENT_NODE && visible(node)
-              ? node.innerText
-              : "",
-        );
-      const parentText = Array.from(el.parentElement?.childNodes ?? [])
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
-        .map((node) => node.textContent)
-        .join(" ");
-      const nearby = [
-        clip(parentText),
-        neighbor(el.previousSibling),
-        neighbor(el.nextSibling),
-      ];
-      // 펼침 단추 옆의 입력칸은 값 대신 이름표만 본다.
-      if (!nearby.some(Boolean)) {
-        for (const side of sides) {
-          const field = beside(el, side);
-          if (!field?.matches("input,select,textarea")) continue;
-          const fieldKind = kindOf(field);
-          if (fieldKind === "button") continue;
-          const name = labelOf(field, fieldKind);
-          if (name && !reasonOf(field, fieldKind, name))
-            nearby.push(["field", side, name]);
-        }
-      }
-      if (!nearby.some(Boolean))
-        nearby.push(neighbor(el.parentElement?.previousElementSibling));
-      if (nearby.some(Boolean)) {
-        // 본문과 화면 하단에 같은 이름·주변 글의 단추가 반복될 수 있다. 동작을 담은 영역의 구조로 구별한다.
-        const ancestors = [];
-        for (
-          let parent = el.parentElement;
-          parent && ancestors.length < 5;
-          parent = parent.parentElement
-        ) {
-          ancestors.push([
-            parent.tagName.toLowerCase(),
-            clip(parent.id),
-            clip(roleOf(parent)),
-            clip(
-              Array.from(parent.classList)
-                .filter(
-                  (name) =>
-                    !/(^|[-_])(active|inactive|visible|hidden|open|closed|selected|disabled|focused|expanded|collapsed|hover|loading)([-_]|$)/i.test(
-                      name,
-                    ),
-                )
-                .sort()
-                .join(" "),
-            ),
-          ]);
-        }
+      const around = aroundOf(el);
+      if (around) {
         row.click_key = JSON.stringify([
           clip(roleOf(el)) || kind,
           el.tagName.toLowerCase(),
           el.type ?? "",
-          nearby,
-          ancestors,
+          around.nearby,
+          around.ancestors,
           row.effect,
         ]);
       }

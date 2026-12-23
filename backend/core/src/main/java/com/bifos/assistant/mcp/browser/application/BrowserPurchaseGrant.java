@@ -445,8 +445,8 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 읽은 기록의 단일 클릭을 현재 화면의 번호로 옮긴다. 결제와 인증 화면에서는 엄격한 대조를 쓴다. 맡긴 구매 화면과 링크는 식별 근거(click_key)가 없어,
-     * 읽은 때와 지금 모두 하나뿐인 이름으로 찾는다. 결제 제출({@link #submit})은 이 길을 쓰지 않고 읽은 때 그대로인 단추만 누른다.
+     * 읽은 기록의 단일 클릭을 현재 화면의 번호로 옮긴다. 결제와 인증 화면에서는 엄격한 대조를 쓴다. 맡긴 구매 화면과 링크는 읽은
+     * 때와 지금 모두 하나뿐인 이름이고 목적지나 둘레 글까지 같을 때만 찾는다. 결제 제출({@link #submit})은 이 길을 쓰지 않고 읽은 때 그대로인 단추만 누른다.
      */
     public synchronized Optional<ObservedClick> clickRef(McpCaller caller, ScreenRead screen, String ref) {
         Observation seen = reads.get(caller.executionId());
@@ -459,15 +459,16 @@ public class BrowserPurchaseGrant {
             if (!guarded && (seen.bound() != null || target.link())) {
                 var same = read.elements().stream().filter(row -> target.shown().equals(ObservedElement.shownOf(row.get("kind"), row.get("label")))).toList();
                 long before = seen.elements().values().stream().filter(each -> target.shown().equals(each.shown())).count();
-                // 링크는 목적지까지 같아 같은 이름이 늘어도 그대로 누른다. 단추는 이름이 늘면 어느 쪽인지 알 수 없다
-                if (exact && (target.link() || same.size() <= before)) {
+                // 목적지가 같은 링크는 같은 이름이 늘어도 그대로 누른다. 목적지가 없는 요소는 이름의 수가 달라지면 어느 쪽인지 알 수 없다
+                if (exact && (same.size() == before || target.sameDestination(read.element(ref).orElseThrow()))) {
                     return Optional.of(new ObservedClick(ref, false));
                 }
-                if (before == 1 && same.size() == 1 && target.sameTarget(same.getFirst())) {
+                if (before == 1 && same.size() == 1 && target.sameTarget(same.getFirst()) && target.samePlace(same.getFirst())) {
                     String current = same.getFirst().get("ref").toString();
                     return Optional.of(new ObservedClick(current, !current.equals(ref)));
                 }
-                changed = same.isEmpty() ? "kind,label" : same.size() > 1 || before > 1 ? "name_count" : elementChange(target, same.getFirst());
+                changed = same.isEmpty() ? "kind,label" : same.size() > 1 || before > 1 ? "name_count"
+                    : target.sameTarget(same.getFirst()) ? "place" : elementChange(target, same.getFirst());
             } else if (guarded || target.clickKey() == null) {
                 if (exact) {
                     return Optional.of(new ObservedClick(ref, false));
@@ -532,7 +533,8 @@ public class BrowserPurchaseGrant {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
-    private record ObservedElement(String exact, String name, String clickKey, String shown, boolean link, int[] marks) {
+    private record ObservedElement(String exact, String name, String clickKey, String shown, boolean link, String destination, String around,
+        int[] marks) {
 
 
         /** 어느 칸이 달라졌는지 알리는 이름이다. 요소 번호({@code ref})는 찾은 자리라 비교하지 않는다. */
@@ -543,7 +545,7 @@ public class BrowserPurchaseGrant {
 
         private static ObservedElement of(Map<String, Object> row) {
             return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")),
-                "link".equals(row.get("kind")), marksOf(row));
+                "link".equals(row.get("kind")), hashOf(row, PageRead.DESTINATION), hashOf(row, PageRead.AROUND), marksOf(row));
         }
 
 
@@ -557,9 +559,22 @@ public class BrowserPurchaseGrant {
         }
 
 
+        private boolean sameDestination(Map<String, Object> row) {
+            return destination != null && destination.equals(hashOf(row, PageRead.DESTINATION));
+        }
+
+
+        /** 같은 이름의 다른 상품이 아닌가. 목적지도 둘레 글도 없으면 확인할 수 없어 다르다고 본다. */
+        private boolean samePlace(Map<String, Object> row) {
+            return sameDestination(row) || destination == null && around != null && around.equals(hashOf(row, PageRead.AROUND));
+        }
+
+
         private static String exactOf(Map<String, Object> row) {
             row = new LinkedHashMap<>(row);
             row.remove(PageRead.CLICK_KEY);
+            // 둘레 글은 고른 수량이나 남은 시간처럼 자주 바뀐다. 번호를 옮길 때만 본다
+            row.remove(PageRead.AROUND);
             // 팝업을 닫으면 덮임 표시만 사라진다. 원래 단추를 다른 요소로 보지 않는다
             row.remove(PageRead.COVERED);
             // 칸에 글을 넣으면 값과 그 표시만 달라진다. 같은 칸을 다시 채울 수 있게 다른 요소로 보지 않는다
@@ -579,7 +594,12 @@ public class BrowserPurchaseGrant {
 
 
         private static String clickKeyOf(Map<String, Object> row) {
-            return row.get(PageRead.CLICK_KEY) instanceof String key ? Sha256.hex(key) : null;
+            return hashOf(row, PageRead.CLICK_KEY);
+        }
+
+
+        private static String hashOf(Map<String, Object> row, String field) {
+            return row.get(field) instanceof String text ? Sha256.hex(text) : null;
         }
 
 

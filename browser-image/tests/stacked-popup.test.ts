@@ -155,6 +155,32 @@ test(
 );
 
 test(
+  "주소 없는 링크의 둘레 글은 번호가 밀려도 같고 다른 상품이면 다르며, 다른 화면으로 가는 링크에는 보내지 않는다",
+  { skip: !executablePath },
+  async (t) => {
+    const { open, read, page } = await screen(t);
+    const around = async (label: string) =>
+      ((await read()).value.elements as { label: string; around?: string }[])
+        .filter((row) => row.label === label)
+        .map((row) => row.around);
+    await open(`<div id="top"></div><ul><li><p>가 상품</p><span><b>특가</b><a>담기</a></span></li>
+      <li><p>나 상품</p><span><b>특가</b><a>담기</a></span></li></ul><section><p>14:15</p><a>인원/좌석 선택</a></section>
+      <a href="/detail">상세</a><a href="#none">맨 위로</a>`);
+    const [first, second] = await around("담기");
+    const [next] = await around("인원/좌석 선택");
+    assert.ok(first && second && next);
+    assert.notEqual(first, second);
+    assert.deepEqual(await around("상세"), [undefined]);
+    assert.ok((await around("맨 위로"))[0]);
+    await page.evaluate(
+      "document.getElementById('top').innerHTML = '<button>광고</button>'; document.querySelector('li').remove()",
+    );
+    assert.deepEqual(await around("담기"), [second]);
+    assert.deepEqual(await around("인원/좌석 선택"), [next]);
+  },
+);
+
+test(
   "글이 없거나 다른 단추를 감싼 주소 없는 링크와 책갈피는 요소로 세지 않는다",
   { skip: !executablePath },
   async (t) => {

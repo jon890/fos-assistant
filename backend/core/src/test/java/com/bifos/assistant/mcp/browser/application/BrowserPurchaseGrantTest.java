@@ -764,6 +764,56 @@ class BrowserPurchaseGrantTest {
     }
 
 
+    @Test
+    @DisplayName("목적지가 없는 링크는 앞에 같은 이름이 하나 늘면 번호가 같아도 누르지 않고, 목적지가 같은 링크는 그대로 누른다")
+    void refusesInsertedLinkWithoutDestination() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        var bound = boundGate(caller.originExecution(), mock(BrowserPageActs.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
+        for (var gate : List.of(judge, bound)) {
+            gate.remember(caller, clickScreen(place("e1", "link", "담기", "blocked", "가 상품")));
+            assertThat(gate.clickRef(caller, clickScreen(place("e1", "link", "담기", "blocked", "나 상품"),
+                place("e2", "link", "담기", "blocked", "가 상품")), "e1")).isEmpty();
+
+            Map<String, Object> first = destination("e1", "https://shop.example.test/one");
+            gate.remember(caller, clickScreen(first));
+            assertThat(gate.clickRef(caller, clickScreen(first, destination("e2", "https://shop.example.test/two")), "e1"))
+                .contains(new ObservedClick("e1", false));
+            assertThat(gate.clickRef(caller, clickScreen(destination("e2", "https://shop.example.test/two")), "e1")).isEmpty();
+            assertThat(gate.clickRef(caller, clickScreen(destination("e2", "https://shop.example.test/one")), "e1"))
+                .contains(new ObservedClick("e2", true));
+        }
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매 탭에서 읽은 상품이 사라지고 다른 상품의 같은 이름 단추 하나만 남으면 목록이 잘렸든 아니든 누르지 않는다")
+    void refusesOtherProductWithSameName() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var rules = new BrowserToolSites();
+        when(execution.id()).thenReturn(31L);
+        var gate = boundGate(execution, mock(BrowserPageActs.class), mock(PurchaseSubmissions.class), rules);
+        for (boolean truncated : List.of(false, true)) {
+            gate.remember(caller, clickScreen(truncated, place("e149", "button", "선택", "blocked", "가 상품")));
+            assertThat(gate.clickRef(caller, clickScreen(truncated, place("e148", "button", "선택", "blocked", "나 상품")), "e149")).isEmpty();
+            assertThat(rules.rule(31L, "call")).contains("click_observation:place");
+            assertThat(gate.clickRef(caller, clickScreen(truncated, place("e148", "button", "선택", "blocked", "가 상품")), "e149"))
+                .contains(new ObservedClick("e148", true));
+            // 둘레 글이 없으면 같은 상품인지 확인할 수 없다
+            gate.remember(caller, clickScreen(truncated, Map.of("ref", "e149", "kind", "button", "label", "선택")));
+            assertThat(gate.clickRef(caller, clickScreen(truncated, Map.of("ref", "e148", "kind", "button", "label", "선택")), "e149")).isEmpty();
+        }
+        // 앞 상품이 사라져 뒤 상품이 같은 번호로 당겨졌다
+        gate.remember(caller, clickScreen(place("e1", "button", "선택", "blocked", "가 상품"), place("e2", "button", "선택", "blocked", "나 상품")));
+        assertThat(gate.clickRef(caller, clickScreen(place("e1", "button", "선택", "blocked", "나 상품")), "e1")).isEmpty();
+    }
+
+
+    private static Map<String, Object> destination(String ref, String address) {
+        return Map.of("ref", ref, "kind", "link", "label", "상품 보기", "effect", "blocked", PageRead.DESTINATION, address);
+    }
+
+
     private static BrowserPurchaseGrant boundGate(AgentExecution execution, BrowserPageActs acts, PurchaseSubmissions submissions, BrowserToolSites rules) {
         return boundGate(execution, acts, submissions, rules, UUID.randomUUID());
     }
@@ -783,7 +833,12 @@ class BrowserPurchaseGrantTest {
 
 
     private static Map<String, Object> booking(String ref, String label, String effect) {
-        return Map.of("ref", ref, "kind", "link", "label", label, "effect", effect, "delegatable", true);
+        return place(ref, "link", label, effect, "상영 시간");
+    }
+
+
+    private static Map<String, Object> place(String ref, String kind, String label, String effect, String around) {
+        return Map.of("ref", ref, "kind", kind, "label", label, "effect", effect, "delegatable", true, PageRead.AROUND, around);
     }
 
 
@@ -807,8 +862,14 @@ class BrowserPurchaseGrantTest {
 
     @SafeVarargs
     private static ScreenRead clickScreen(Map<String, Object>... buttons) {
+        return clickScreen(false, buttons);
+    }
+
+
+    @SafeVarargs
+    private static ScreenRead clickScreen(boolean truncated, Map<String, Object>... buttons) {
         return new ScreenRead("T1", new PageRead(PageReadStatus.OK, READ.site(), "", "", false,
-            List.of(buttons), false, "S1"), null);
+            List.of(buttons), truncated, "S1"), null);
     }
 
 
