@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { ATTENTION_CHANGED_EVENT } from "@/lib/follow-up-api";
+import { cardList, type CardList } from "@/lib/card-list";
 import { readRoomFollowUps, type RoomFollowUp } from "@/lib/follow-up-api";
 import { useReportOpenFollowUps } from "@/components/shell/todo-dot";
 import { FollowUpCard } from "./follow-up-card";
+import { useCardRead } from "./use-card-read";
 
-type Loaded = { conversationId: string; rows: RoomFollowUp[] };
+const REREAD_ON = ["attention"] as const;
 
 /** 기한이 이른 것부터, 기한이 없는 것은 뒤에 둔다. 같으면 서버 순서(만든 순)다. */
 function dueOrder(a: RoomFollowUp, b: RoomFollowUp): number {
@@ -21,10 +21,9 @@ function dueOrder(a: RoomFollowUp, b: RoomFollowUp): number {
  * 기본 대화의 할 일과 제안을 읽어 답 아래 카드와 대화 맨 아래 제안 카드를 만든다. 자리는 `docs/features/chat/chat-flow-only/README.md` 가 갖는다.
  *
  * <p>답 아래에는 그 답이 낸 줄을 그린다. 그 답이 지금 보이지 않는(다시 생성으로 숨은 버전, 아직 받지 않은 앞 기록, 답이 없는 turn) 제안은 대화
- * 맨 아래에 그린다(chat-flow-only spec REQ4). 챙기는 할 일의 목록은 메인 내비게이션의 「할 일」 화면이 갖고, 그 답이 보이면 답 아래에도 상태가 보인다.
- * 읽을 때마다 열린 할 일 수를 「할 일」 곳의 점에 알린다. 할 일
- * 제안은 turn 도중 저장되고 사건이 없으므로 `refreshKey`(답이 끝난 것이 올린다)와 할 일을 바꾼 사건(`ATTENTION_CHANGED_EVENT`)에
- * 다시 읽는다. 기본 대화가 아니면 읽지 않고 아무것도 그리지 않는다.
+ * 맨 아래에 그린다(chat-flow-only spec REQ4). 챙기는 할 일은 앞 기록에 쌓인 것이라 메인 내비게이션의 「할 일」 화면이 갖고, 그 답이 보이면 답 아래에도
+ * 상태가 보인다. 읽을 때마다 열린 할 일 수를 「할 일」 곳의 점에 알린다. 할 일 제안은 turn 도중 저장되고 사건이 없으므로 `refreshKey`(답이 끝난
+ * 것이 올린다)와 할 일을 바꾼 사건(`ATTENTION_CHANGED_EVENT`)에 다시 읽는다. 기본 대화가 아니면 읽지 않고 아무것도 그리지 않는다.
  */
 export function useRoomFollowUps({
   conversationId,
@@ -36,69 +35,28 @@ export function useRoomFollowUps({
   room: boolean;
   refreshKey: string;
   shownAnswers: ReadonlySet<number>;
-}) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [changes, setChanges] = useState(0);
+}): CardList {
   // 기본 대화는 변경 사건마다 목록을 다시 읽어 알리므로, 여는 동안 점이 따로 읽지 않는다.
   const reportOpen = useReportOpenFollowUps(room && conversationId !== null);
-
-  useEffect(() => {
-    const bump = () => setChanges((count) => count + 1);
-    window.addEventListener(ATTENTION_CHANGED_EVENT, bump);
-    return () => window.removeEventListener(ATTENTION_CHANGED_EVENT, bump);
-  }, []);
-
-  useEffect(() => {
-    if (!room || conversationId === null) return;
-    let stale = false;
-    void readRoomFollowUps(conversationId).then((result) => {
-      if (stale || !result.ok) return;
-      const rows = result.data ?? [];
-      setLoaded({ conversationId, rows });
-      // 기본 대화는 사용자의 모든 열린 할 일을 받는다. 대화 중 비서가 바로 만든 할 일이 메인 내비게이션의 점에 여기서 잡힌다(todo-screen 설계 「메인 내비게이션과 점(PR1)」).
-      reportOpen(rows.filter((row) => row.followUp.status === "OPEN").length);
-    });
-    return () => {
-      stale = true;
-    };
-  }, [room, conversationId, refreshKey, changes, reportOpen]);
-
-  const rows =
-    room && loaded !== null && loaded.conversationId === conversationId
-      ? loaded.rows
-      : [];
-  const shownUnder = (row: RoomFollowUp) =>
-    row.answerExecutionId !== null && shownAnswers.has(row.answerExecutionId);
-
-  /** 그 답 아래에 그릴 할 일 카드다. */
-  const forAnswer = (executionId: number | null | undefined): ReactNode[] =>
-    rows
-      .filter(
-        (row) =>
-          typeof executionId === "number" &&
-          row.answerExecutionId === executionId &&
-          shownAnswers.has(executionId),
-      )
-      .map((row) => (
-        <FollowUpCard key={row.followUp.id} followUp={row.followUp} />
-      ));
-
-  /** 낸 답이 화면에 없는 제안이다. 대화 맨 아래에 그린다. 챙기는 할 일은 앞 기록에 쌓인 것이라 「할 일」 화면에만 둔다 */
-  const loose = rows
-    .filter((row) => row.followUp.status === "PROPOSED" && !shownUnder(row))
-    .sort(dueOrder)
-    .map((row) => (
+  const { data } = useCardRead({
+    conversationId: room ? conversationId : null,
+    refreshKey,
+    read: readRoomFollowUps,
+    rereadOn: REREAD_ON,
+    // 기본 대화는 사용자의 모든 열린 할 일을 받는다. 대화 중 비서가 바로 만든 할 일이 메인 내비게이션의 점에 여기서 잡힌다(todo-screen 설계 「메인 내비게이션과 점(PR1)」).
+    onRead: (rows) =>
+      reportOpen(
+        (rows ?? []).filter((row) => row.followUp.status === "OPEN").length,
+      ),
+  });
+  return cardList(data ?? [], shownAnswers, {
+    answerOf: (row) => row.answerExecutionId,
+    looseWhen: (row) => row.followUp.status === "PROPOSED",
+    looseOrder: dueOrder,
+    versionOf: (row) =>
+      `${row.followUp.id}:${row.followUp.status}:${row.answerExecutionId}`,
+    render: (row) => (
       <FollowUpCard key={row.followUp.id} followUp={row.followUp} />
-    ));
-
-  return {
-    forAnswer,
-    loose,
-    version: rows
-      .map(
-        (row) =>
-          `${row.followUp.id}:${row.followUp.status}:${row.answerExecutionId}`,
-      )
-      .join(","),
-  };
+    ),
+  });
 }
