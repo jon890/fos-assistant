@@ -40,8 +40,8 @@ class EvalUsageReaderTest {
 
 
     @Test
-    @DisplayName("에이전트 없는 판단 실행(답 중 글 판단)은 토큰과 금액에는 더하되 실제로 돈 모델에는 넣지 않아 고정 모델 불일치로 만들지 않는다")
-    void judgeRunIsNotServedModel() {
+    @DisplayName("에이전트 번호가 없는 이전 답 중 글 판단은 토큰과 금액에는 더하되 실제로 돈 모델에는 넣지 않아 고정 모델 불일치로 만들지 않는다")
+    void legacyJudgeRunIsNotServedModel() {
         AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 0L);
         AgentExecution judge = execution("openai-codex", "judge-model", ExecutionStatus.SUCCEEDED, null, 20L, 2L, null, 0L);
         when(judge.agentId()).thenReturn(null);
@@ -51,6 +51,33 @@ class EvalUsageReaderTest {
         assertThat(usage.inputTokens()).isEqualTo(120);
         assertThat(usage.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
         assertThat(EvalUsageReader.mismatched(new PinnedModel("openrouter", "vendor/model:free", null), usage)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("에이전트 번호가 있는 답 중 글 판단은 실제로 돈 모델에서 빼고, 다른 모델로 돈 일반 자식 실행은 고정 모델 불일치로 남긴다")
+    void judgedRunWithAgentIsNotServedModel() {
+        PinnedModel pinned = new PinnedModel("openrouter", "vendor/model:free", null);
+        AgentExecution root = execution("openrouter", "vendor/model:free", ExecutionStatus.SUCCEEDED, null, 100L, 10L, null, 0L);
+        when(root.id()).thenReturn(10L);
+        AgentExecution judge = execution("openai-codex", "judge-model", ExecutionStatus.SUCCEEDED, null, 20L, 2L, null, 0L);
+        when(judge.id()).thenReturn(11L);
+        AgentExecution delegated = execution("openai-codex", "other-model", ExecutionStatus.SUCCEEDED, null, 5L, 1L, null, 0L);
+        when(delegated.id()).thenReturn(12L);
+        ExecutionEvent judged = event(ExecutionEventType.INTENT_JUDGED);
+        when(judged.executionId()).thenReturn(11L);
+        ExecutionEvent tool = event(ExecutionEventType.TOOL_COMPLETED);
+        when(tool.executionId()).thenReturn(12L);
+
+        ItemUsage judgedOnly = EvalUsageReader.count(List.of(root, judge), List.of(judged));
+        ItemUsage withDelegated = EvalUsageReader.count(List.of(root, judge, delegated), List.of(judged, tool));
+
+        assertThat(judgedOnly.inputTokens()).isEqualTo(120);
+        assertThat(judgedOnly.served()).containsExactly(new ServedModel("openrouter", "vendor/model:free", null));
+        assertThat(EvalUsageReader.mismatched(pinned, judgedOnly)).isFalse();
+        assertThat(withDelegated.served()).containsExactly(
+            new ServedModel("openrouter", "vendor/model:free", null), new ServedModel("openai-codex", "other-model", null));
+        assertThat(EvalUsageReader.mismatched(pinned, withDelegated)).isTrue();
     }
 
 
