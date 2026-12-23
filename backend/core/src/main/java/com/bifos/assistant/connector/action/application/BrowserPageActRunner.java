@@ -113,6 +113,10 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
                 + "마지막 단추는 직접 눌러 주세요" + alerts, tab);
             case SCREEN_CHANGED, PAGE_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요" + alerts,
                 "screen_changed");
+            case COVERED -> result.done() == 0
+                ? ControlPlaneActionOutcome.failed("팝업 같은 것이 단추를 덮고 있어 아무것도 하지 않았어요. 덮은 것을 닫은 뒤 다시 부탁해 주세요" + alerts, "covered")
+                : ControlPlaneActionOutcome.done("조작 " + result.done() + "개를 한 뒤 팝업 같은 것이 다음 단추를 덮어 남은 " + (total - result.done())
+                    + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요" + alerts);
             case STOPPED -> ControlPlaneActionOutcome.done("조작 " + result.done() + "개를 한 뒤 화면이 바뀌어 남은 " + (total - result.done())
                 + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요" + alerts);
             case EDITOR_CLEARED -> ControlPlaneActionOutcome.failed("조작 " + result.done() + "개를 한 뒤 문단을 나눠 넣는 사이 칸의 글이 비어 남은 글을 넣지 않았어요. "

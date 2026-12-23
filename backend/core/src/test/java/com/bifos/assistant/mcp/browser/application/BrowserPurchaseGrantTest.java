@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -18,6 +20,7 @@ import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -279,6 +282,88 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("덮은 요소의 단추 번호는 비서가 마지막으로 읽은 화면에서도 같은 단추일 때만 주고, 읽은 뒤에 뜬 팝업이면 번호를 빼서 옛 화면의 다른 단추를 누르지 않게 한다")
+    void coverRefsFollowLastRead() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), mock(PurchasePreparationGrants.class), mock(BrowserTabControl.class),
+            mock(BrowserPageActs.class), RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        var cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e1", "button", "닫기"), new CoverElement("e2", "link", "자세히 보기")));
+        assertThat(gate.shown(caller, cover)).as("읽은 화면이 없다").isEqualTo(cover.withoutRefs());
+
+        gate.remember(caller, new ScreenRead("T1", new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "닫기"), Map.of("ref", "e2", "kind", "link", "label", "자세히 보기")), false, "S1"), null, PRODUCT, "1"));
+        assertThat(gate.shown(caller, cover)).isEqualTo(cover);
+
+        gate.remember(caller, new ScreenRead("T1", new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "닫기"), Map.of("ref", "e2", "kind", "button", "label", "더보기")), false, "S1"), null, PRODUCT, "1"));
+        assertThat(gate.shown(caller, cover)).as("하나라도 다른 단추를 가리키면 모두 뺀다").isEqualTo(cover.withoutRefs());
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 단추를 팝업이 덮었으면 덮은 요소를 알리고, 닫은 뒤 덮임 표시만 사라진 원래 단추는 같은 요소로 본다")
+    void delegatedStepUnderCover() {
+        var preparation = mock(PurchasePreparationGrants.class);
+        var acts = mock(BrowserPageActs.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), acts, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(preparation.startedPlan(caller.executionId())).thenReturn(true);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("ref", "e1");
+        row.put("kind", "button");
+        row.put("label", "담기");
+        row.put("delegatable", true);
+        Map<String, Object> hiddenRow = new LinkedHashMap<>(row);
+        hiddenRow.put("covered", true);
+        var hidden = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(hiddenRow), false, "S1");
+        var shown = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(row), false, "S1");
+        var view = PageActScreen.seen(new ScreenRead("T1", hidden, null, PRODUCT, "1"), List.of());
+        gate.remember(caller, view.seen());
+        assertThat(gate.stale(caller, new ScreenRead("T1", shown, null, PRODUCT, "1"), List.of("e1"))).isFalse();
+
+        var cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")));
+        when(acts.shop(eq(7L), eq(view), anyString(), any(), any(), eq(null))).thenReturn(PageActResult.covered(0, "T1", null, cover));
+
+        var outcome = gate.delegated(caller, view, List.of(PageStep.click("e1")), mock(PageActLog.class));
+
+        assertThat(outcome.refused()).isTrue();
+        assertThat(outcome.body()).as("읽은 뒤에 뜬 팝업이라 번호를 주지 않는다")
+            .containsEntry("status", "covered").containsEntry("covered_by", cover.withoutRefs()).containsKey("covered_by_notice");
+    }
+
+
+    @Test
+    @DisplayName("앞 단계가 새 창을 연 뒤 다음 단추가 덮였으면 구매 허락이 새 창을 따라가고, 덮인 창의 단추 번호는 주지 않는다")
+    void coveredAfterOpeningTabMovesGrant() {
+        var preparation = mock(PurchasePreparationGrants.class);
+        var acts = mock(BrowserPageActs.class);
+        var caller = clickCaller(mock(AgentExecution.class));
+        var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), acts, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(preparation.startedPlan(caller.executionId())).thenReturn(true);
+        var read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(
+            Map.of("ref", "e1", "kind", "button", "label", "담기", "delegatable", true),
+            Map.of("ref", "e2", "kind", "button", "label", "주문서", "delegatable", true),
+            Map.of("ref", "e7", "kind", "button", "label", "닫기")), false, "S1");
+        var view = PageActScreen.seen(new ScreenRead("T1", read, null, PRODUCT, "1"), List.of());
+        gate.remember(caller, view.seen());
+        var cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")));
+        when(acts.shop(eq(7L), eq(view), anyString(), any(), any(), eq(null))).thenReturn(PageActResult.covered(1, "T1", "CHILD", cover));
+
+        var outcome = gate.delegated(caller, view, List.of(PageStep.click("e1"), PageStep.click("e2")), mock(PageActLog.class));
+
+        assertThat(outcome.nextTab()).isEqualTo("CHILD");
+        assertThat(outcome.body()).containsEntry("status", "covered").containsEntry("done", 1).containsEntry("covered_by", cover.withoutRefs());
+        assertThat(gate.available(caller, new ScreenRead("CHILD", read, null, "https://orders.example.test/new", "2"))).isTrue();
+        assertThat(gate.available(caller, view.seen())).as("옛 창에는 허락이 남지 않는다").isFalse();
+    }
+
+
+    @Test
     @DisplayName("맡긴 구매를 하다 확인 창이 뜨면 다시 누르지 말고 사람이 고르게 하라는 결과이고, 두 번 읽는 동안 닫은 알림창의 글도 잃지 않는다")
     void purchaseCarriesDialogs() {
         var tabs = mock(BrowserTabControl.class);
@@ -345,6 +430,38 @@ class BrowserPurchaseGrantTest {
         when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 0, "T1").with(confirm));
         var taken = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
         assertThat(taken.body().get("message").toString()).as("이미 사람이 쥐었다").doesNotContain("직접 할게요");
+    }
+
+
+    @Test
+    @DisplayName("주문 제출 단추가 덮여 한 단계도 못 했다는 답이어도 보내지 않은 것으로 적지 않고 주문 내역부터 확인하게 한다")
+    void coveredSubmitCountsAsSent() {
+        var submissions = mock(PurchaseSubmissions.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions);
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+        gate.remember(caller, seen);
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any()))
+            .thenReturn(PageActResult.covered(0, "T1", null, new Cover("dialog", "쿠폰 안내", List.of())));
+
+        var outcome = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
+
+        assertThat(outcome.body()).containsEntry("status", "checking_orders");
+        verify(submissions).sent(execution, claim, null);
+        verify(submissions, never()).notSent(any(), any());
     }
 
 

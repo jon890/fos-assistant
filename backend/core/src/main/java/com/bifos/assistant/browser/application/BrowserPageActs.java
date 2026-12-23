@@ -421,10 +421,16 @@ public class BrowserPageActs {
                     && (!acted.steps().isEmpty() || acted.done() > 0 || BrowserScreenLink.FAILED.equals(acted.stopped()))
                     || acted.dialogs().open() != null && !acted.steps().isEmpty());
                 for (int i = 0; i < lines.size(); i++) {
-                    boolean halted = i == count && verified >= acted.steps().size()
+                    // 가려져서 멈춘 단계는 대상이 눌리지 않은 것이 확실하다
+                    boolean halted = i == count && verified >= acted.steps().size() && acted.cover() == null
                         && (BrowserScreenLink.CLEARED.equals(acted.stopped()) || BrowserScreenLink.FAILED.equals(acted.stopped()));
                     boolean unknown = halted || uncertain && i == 0;
                     settle(lines.get(i), i < count ? WorkLogResult.DONE : unknown ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
+                }
+                if (acted.cover() != null && verified >= acted.steps().size() && !sent.taken()) {
+                    log.info("browser page act covered done={} elements={}", count, acted.cover().elements().size());
+                    // 한 단계도 하지 못했으면 새 창은 이 조작이 연 것이 아니다. 앞 조작이 늦게 연 광고 창으로 구매 허락이 옮겨 가지 않게 한다
+                    yield PageActResult.covered(count, tabId, count > 0 ? acted.openedTabId() : null, acted.cover());
                 }
                 if (uncertain) {
                     boolean taken = sent.taken() || BrowserScreenLink.TAKEN.equals(acted.stopped());
@@ -598,7 +604,8 @@ public class BrowserPageActs {
             browsers.touch(userId);
             BrowserScreenLink.PageDialogs dialogs = BrowserScreenReplies.dialogs(sent);
             return new PageClick(status, site, dialogs, dialogs.open() != null
-                && sent.reply() instanceof BrowserScreenLink.Done<Acted> done && !done.value().steps().isEmpty());
+                && sent.reply() instanceof BrowserScreenLink.Done<Acted> done && !done.value().steps().isEmpty(),
+                status == PageClick.Status.COVERED ? BrowserScreenReplies.cover(sent) : null);
         }
     }
 
