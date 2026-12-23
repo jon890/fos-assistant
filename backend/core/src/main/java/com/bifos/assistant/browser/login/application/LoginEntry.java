@@ -774,6 +774,12 @@ final class LoginEntry {
     }
 
 
+    /** 값을 냈다는 것만 적는다. 진행 기록은 바꾸지 않는다. */
+    void markSubmitted() {
+        submittedBeforeReturn = true;
+    }
+
+
     /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 복귀 전의 제출도 센다. 유지 켜기와 유지 질문 누르기가 본다. */
     boolean submittedInFlow() {
         return submittedBeforeReturn || progress.submitted().isPresent();

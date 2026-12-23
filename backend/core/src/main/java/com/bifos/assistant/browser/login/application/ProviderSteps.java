@@ -121,9 +121,10 @@ public class ProviderSteps {
             return notEnded(given);
         }
         entry.provider.filled = true;
-        // 낸 값이 바로 원래 사이트로 돌려보내면 따라가는 중에 진행 기록이 새로 잡힌다. 그 전에 제출한 진행을 남겨야 이 흐름의 제출로 센다
+        // 낸 값이 바로 원래 사이트로 돌려보내면 따라가는 중에 진행 기록이 새로 잡힌다. 그 전에 냈다고 적어야 이 흐름의 제출로 센다
+        // 진행 자체는 앞당겨 적지 않는다. 적으면 따라가는 동안 인증번호를 청해도 되는 화면으로 읽혀 한 번 더 요청한다
         if (given.submitted()) {
-            entry.progress = given.progress();
+            entry.markSubmitted();
         }
         boolean wasBack = entry.provider.returned != null;
         Judged after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);

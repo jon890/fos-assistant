@@ -132,6 +132,9 @@ class ProviderLoginsTest {
     private volatile boolean noTabs;
     /** 판단 자리의 시계다. 처음 본 화면은 1초 그대로여야 판단하므로 검사가 옮긴다. */
     private final TestClock judgeClock = new TestClock();
+    /** 판단이 돌 때 진행 기록을 들여다보는 일이다. */
+    private volatile Runnable onJudge = () -> {
+    };
     /** 판단 실행이 받은 입력이다. */
     private final List<String> judgeInputs = new ArrayList<>();
     /** 계정 사이트 승인 화면의 안내 글이다. */
@@ -190,6 +193,7 @@ class ProviderLoginsTest {
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
+            onJudge.run();
             return Optional.ofNullable(judgeAnswer(judged));
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
@@ -918,6 +922,25 @@ class ProviderLoginsTest {
 
         assertThat(judgeInputs).hasSizeGreaterThan(before);
         assertThat(judgeInputs.getLast()).contains("\"loginRequested\":true");
+    }
+
+
+    @Test
+    @DisplayName("다시 해 보기가 인증번호를 두 번 요청하지 않게, 값을 낸 직후의 따라가기는 제출한 진행을 앞당겨 적지 않는다")
+    void trackingAfterFillKeepsPreviousProgress() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of(), List.of(LABEL)));
+        };
+        Map<?, ?> entries = (Map<?, ?>)ReflectionTestUtils.getField(logins, "entries");
+        List<Boolean> submittedWhileTracking = new ArrayList<>();
+        onJudge = () -> submittedWhileTracking.add(((LoginEntry)entries.get(KEY)).progress.submitted().isPresent());
+
+        logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET));
+
+        assertThat(submittedWhileTracking).isNotEmpty().containsOnly(false);
     }
 
 
