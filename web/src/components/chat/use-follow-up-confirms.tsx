@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { cardList, type CardList } from "@/lib/card-list";
 import {
-  ATTENTION_CHANGED_EVENT,
   readFollowUpConfirms,
   type FollowUpConfirm,
 } from "@/lib/follow-up-api";
 import { FollowUpConfirmCard } from "./follow-up-confirm-card";
+import { useCardRead } from "./use-card-read";
 
-type Loaded = { conversationId: string; cards: FollowUpConfirm[] };
+const REREAD_ON = ["attention"] as const;
 
 const keyOf = (card: FollowUpConfirm) =>
   `${card.answerExecutionId}:${card.followUpId}`;
@@ -30,58 +30,18 @@ export function useFollowUpConfirms({
   conversationId: string | null;
   refreshKey: string;
   shownAnswers: ReadonlySet<number>;
-}) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [changes, setChanges] = useState(0);
-
-  useEffect(() => {
-    const bump = () => setChanges((count) => count + 1);
-    window.addEventListener(ATTENTION_CHANGED_EVENT, bump);
-    return () => window.removeEventListener(ATTENTION_CHANGED_EVENT, bump);
-  }, []);
-
-  useEffect(() => {
-    if (conversationId === null) return;
-    let stale = false;
-    void readFollowUpConfirms(conversationId).then((result) => {
-      if (stale || !result.ok) return;
-      setLoaded({ conversationId, cards: result.data ?? [] });
-    });
-    return () => {
-      stale = true;
-    };
-  }, [conversationId, refreshKey, changes]);
-
-  const cards =
-    loaded !== null && loaded.conversationId === conversationId
-      ? loaded.cards
-      : [];
-  const view = (card: FollowUpConfirm) => (
-    <FollowUpConfirmCard key={keyOf(card)} card={card} />
-  );
-
-  /** 그 답 아래에 그릴 확인 카드다. */
-  const forAnswer = (executionId: number | null | undefined): ReactNode[] =>
-    typeof executionId === "number" && shownAnswers.has(executionId)
-      ? cards.filter((card) => card.answerExecutionId === executionId).map(view)
-      : [];
-
-  /** 낸 답이 화면에 없는 물음 카드다. 대화 맨 아래에 만든 순으로 그린다 */
-  const loose = cards
-    .filter(
-      (card) =>
-        card.state === "ASK" && !shownAnswers.has(card.answerExecutionId),
-    )
-    .map(view);
-
-  return {
-    forAnswer,
-    loose,
-    version: cards
-      .map(
-        (card) =>
-          `${keyOf(card)}:${card.state}:${card.title ?? ""}:${card.dueAt ?? ""}`,
-      )
-      .join(","),
-  };
+}): CardList {
+  const { data } = useCardRead({
+    conversationId,
+    refreshKey,
+    read: readFollowUpConfirms,
+    rereadOn: REREAD_ON,
+  });
+  return cardList(data ?? [], shownAnswers, {
+    answerOf: (card) => card.answerExecutionId,
+    looseWhen: (card) => card.state === "ASK",
+    versionOf: (card) =>
+      `${keyOf(card)}:${card.state}:${card.title ?? ""}:${card.dueAt ?? ""}`,
+    render: (card) => <FollowUpConfirmCard key={keyOf(card)} card={card} />,
+  });
 }

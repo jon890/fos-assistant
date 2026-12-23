@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useRouter } from "next/navigation";
+import { joinCardLists } from "@/lib/card-list";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
@@ -48,6 +49,7 @@ import { lineOfferSets, useProductOffers } from "./use-product-offers";
 import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
   drawnLooseCards,
+  failedDeliveryPlaces,
   movedTaskPlaces,
   questionTaskCards,
   shownAnchors,
@@ -173,10 +175,6 @@ export function useConversationTodo({
     refreshKey: `${refreshKey}:${taskRefresh}`,
     shownAnswers: todoAnswers,
   });
-  const todosFor = (executionId: number | null | undefined) => [
-    ...followUps.forAnswer(executionId),
-    ...confirms.forAnswer(executionId),
-  ];
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const places = useMemo(
     // 시간이 지난 카드도 끝나지 않은 일이라 답이 화면에 없으면 맨 아래에 그린다. 셈에는 들지 않는다.
@@ -195,6 +193,16 @@ export function useConversationTodo({
     [tasks.cards, turns, selectedVersions, sending, liveExecutionId],
   );
   const freshMoves = useFreshMoves(moves.moved, tasks.ready);
+  // 답 없이 실패한 결과 전달은 실패한 때의 마지막 메시지 아래에 둔다. 그 메시지가 화면에 없으면 대화 끝이다.
+  const failed = useMemo(
+    () =>
+      failedDeliveryPlaces(
+        tasks.failedDeliveries,
+        turns,
+        visibleTurns(turns, selectedVersions).visible,
+      ),
+    [tasks.failedDeliveries, turns, selectedVersions],
+  );
   const flowTasks = useMemo(
     () => [
       ...places.flow,
@@ -255,6 +263,27 @@ export function useConversationTodo({
     shownAnswers,
     writable: conversation?.writable !== false,
   });
+  // 대화에 놓는 카드 목록이다. 종류를 더하면 그 훅을 부르고 놓을 자리의 묶음에 넣는다. 답 아래와 맨 아래의 자리, 셈, 알림 진입의 준비,
+  // 변경 표시는 묶음에서 나온다. 맡긴 일 카드는 답과 질문, 옮긴 메시지를 함께 보아 묶음에 넣지 않는다.
+  /** 답 안 요청 카드 자리에 그리는 것이다 */
+  const requests = joinCardLists([
+    changes,
+    {
+      forAnswer: (id) => [
+        ...handoffs.loginCardsFor(id),
+        ...handoffs.othersFor(id),
+      ],
+      loose: [...handoffs.looseLogins, ...handoffs.looseOthers],
+      count: handoffs.count,
+      version: `${handoffs.loginVersion}|${handoffs.othersVersion}`,
+      ready: handoffs.ready,
+    },
+  ]);
+  /** 답 바로 아래, 맡긴 일 카드보다 먼저 그리는 것이다. 상품 고르기 카드는 그 카드가 연 승인 카드보다 먼저 그린다 */
+  const offered = joinCardLists([offers.list, approvals.list]);
+  /** 맡긴 일 카드 뒤와 결과 메시지 아래에 그리는 할 일이다 */
+  const todos = joinCardLists([followUps, confirms]);
+  const lists = joinCardLists([requests, offered, todos]);
   const browserCards = useBrowserCards({
     conversationId,
     turns,
@@ -287,13 +316,7 @@ export function useConversationTodo({
     needing: activeTasks.flatMap((card) =>
       Array<string>(cardNeedsCount(card)).fill(taskCardKey(card)),
     ),
-    loose:
-      approvals.count +
-      handoffs.count +
-      changes.count +
-      offers.awaitingCount +
-      elsewhereCount +
-      (ask ? 1 : 0),
+    loose: lists.count + elsewhereCount + (ask ? 1 : 0),
   };
   const line = progressLine(counts);
   const navigation = taskCardNavigation({
@@ -350,7 +373,7 @@ export function useConversationTodo({
   const seekFlowTodo = useFlowTodoSeek(
     conversationId,
     !messagesLoading,
-    `${turns.length}:${changes.version}:${approvals.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
+    `${turns.length}:${lists.version}:${tasks.cards.length}:${tasks.elsewhere.length}`,
   );
   // 넘기기 알림 진입은 원격 화면을 펼친 채 메시지와 카드가 그려진 뒤 그 넘기기 카드로 간다(todo-screen spec REQ8).
   const { entrySeek, clearEntrySeek } = handoffs;
@@ -362,7 +385,7 @@ export function useConversationTodo({
   useFlowEntry({
     conversationId,
     // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.
-    ready: approvals.ready && tasks.ready && handoffs.ready,
+    ready: lists.ready && tasks.ready,
     onEntry: seekFlowTodo,
   });
 
@@ -401,9 +424,8 @@ export function useConversationTodo({
   /** 그 답 아래에 그릴 맡긴 일 카드다. */
   const tasksFor = answerTaskSlots({
     cards: tasks.cards,
-    followUpsFor: todosFor,
-    approvalsFor: approvals.renderForAnswer,
-    offersFor: offers.forAnswer,
+    offered,
+    todos,
     taskView: slotView,
   });
 
@@ -436,37 +458,32 @@ export function useConversationTodo({
         .join(","),
       renderMovedTasks: (messageId: number | string) =>
         typeof messageId === "number"
-          ? (moves.byMessage.get(messageId) ?? []).map(movedView)
+          ? [
+              ...failedDeliveryRows(
+                failed.byMessage.get(messageId) ?? [],
+                onRetryDelivery,
+                deliveryRetrying,
+              ),
+              ...(moves.byMessage.get(messageId) ?? []).map(movedView),
+            ]
           : [],
       // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
       renderLogins: (executionId: number | null | undefined) =>
         browserCards.cardFor(
           executionId,
-          (id) => [
-            ...changes.forAnswer(id),
-            ...handoffs.loginCardsFor(id),
-            ...handoffs.othersFor(id),
-          ],
+          requests.forAnswer,
           handoffs.closedFor,
         ),
       // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
-        ...changes.loose,
-        ...handoffs.looseLogins,
-        ...handoffs.looseOthers,
+        ...requests.loose,
         // 진행 중 카드는 맡긴 답이 화면에 없어도 대화 끝에 따로 그리지 않고 진행 띠가 알린다(work-in-view spec DECISION18).
         ...drawnLooseCards(places.loose)
           .filter((card) => !moves.moved.has(card))
           .map(taskView),
-        ...failedDeliveryRows(
-          tasks.failedDeliveries,
-          onRetryDelivery,
-          deliveryRetrying,
-        ),
-        ...followUps.loose,
-        ...confirms.loose,
-        ...offers.loose,
-        approvals.view,
+        ...failedDeliveryRows(failed.tail, onRetryDelivery, deliveryRetrying),
+        ...todos.loose,
+        ...offered.loose,
         tasks.elsewhere.length > 0 ? (
           <ElsewhereSection
             key="elsewhere"
@@ -476,7 +493,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${lists.version}|${browserCards.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */
@@ -490,7 +507,7 @@ export function useConversationTodo({
       />
     ),
     /** 결과 메시지 아래에 그릴 할 일 카드다 */
-    resultTodos: todosFor,
+    resultTodos: todos.forAnswer,
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,

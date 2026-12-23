@@ -168,11 +168,18 @@ public class ExecutionCompletionRecorder {
      *
      * <p>v0.21.5 실행 조회의 {@code runtime} 에 둘 다 있으면 그 짝을 통째로 쓴다. 출처가 다른 두 값을 한 짝으로
      * 적으면 금액도 틀린 짝으로 계산된다. 없으면 세션 조회, {@code runtime}, 대화가 고른 값 순서로 칸마다 채운다.
+     *
+     * <p>모델을 부르기 전에 끝난 실행은 고른 짝을 그대로 쓴다. 세션에는 앞 실행의 모델이 남아 있어, 칸마다 채우면 고른 제공자와 앞 실행의
+     * 모델이 한 줄에 섞인다.
      */
     private SessionRuntime served(AgentExecution execution, Agent agent, RunResult result, ModelChoice requested) {
         SessionRuntime runtime = result.runtime();
         if (runtime != null && !isBlank(runtime.provider()) && !isBlank(runtime.model())) {
             return runtime;
+        }
+        if (!result.succeeded() && usedNoTokens(result.usage())
+            && requested != null && !isBlank(requested.provider()) && !isBlank(requested.model())) {
+            return new SessionRuntime(requested.model(), requested.provider());
         }
         SessionRuntime actual = readActualRuntime(execution, agent, result);
         String provider = firstNonBlank(
@@ -183,6 +190,17 @@ public class ExecutionCompletionRecorder {
             actual == null ? null : actual.model(),
             firstNonBlank(runtime == null ? null : runtime.model(), requested == null ? null : requested.model()));
         return new SessionRuntime(model, provider);
+    }
+
+
+    /** 모델을 부르지 못하고 끝났는가. Hermes 는 부르지 않은 실행의 토큰을 비우거나 0 으로 준다. */
+    private static boolean usedNoTokens(TokenUsage usage) {
+        return usage == null || isZero(usage.inputTokens()) && isZero(usage.outputTokens()) && isZero(usage.totalTokens());
+    }
+
+
+    private static boolean isZero(Long tokens) {
+        return tokens == null || tokens == 0;
     }
 
 
