@@ -775,6 +775,18 @@ function alive(pid: number): boolean {
 }
 
 /**
+ * 그 pid 의 프로세스가 `since` 보다 1분 넘게 늦게 시작했으면 참이다. 잠금을 잡은 프로세스가 죽고 그 번호를 다른 프로세스가
+ * 받은 것이다. 시작 시각을 읽지 못하면 거짓이라 잠금을 그대로 둔다. 1분은 시계 보정으로 산 소유자를 죽었다고 보지 않게 둔 여유다.
+ */
+function startedAfter(pid: number, since: number): boolean {
+  const { stdout } = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+    encoding: "utf-8",
+    env: { ...process.env, LC_ALL: "C" },
+  });
+  return Date.parse(stdout ?? "") > since + 60_000;
+}
+
+/**
  * 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 한다. 슬롯 둘이 함께 이미지를 만들자 맥 부하가 100 까지 올라
  * 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다(2026-12-15). 잠금은 폴더 만들기로 잡고 잡은 pid 를 적는다.
  * 잡은 프로세스가 죽었으면 남은 잠금을 지우고 다시 잡는다.
@@ -791,14 +803,15 @@ function lockOwner(owner: string): number | undefined {
 }
 
 /**
- * 잠금이 버려졌는지다. 소유자가 죽었거나, 폴더만 있고 소유자 파일이 30초 넘게 없으면(쓰기 전에 죽었다) 버려진 것이다.
+ * 잠금이 버려졌는지다. 소유자가 죽었거나(그 pid 를 다른 프로세스가 받은 때도 같다), 폴더만 있고 소유자 파일이 30초 넘게 없으면(쓰기 전에 죽었다) 버려진 것이다.
  * 폴더가 없으면 버려진 것이 아니다.
  */
 function lockStale(lock: string, owner: string): boolean {
   const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
   if (since === undefined) return false;
   const pid = lockOwner(owner);
-  return pid === undefined ? Date.now() - since > 30_000 : !alive(pid);
+  if (pid === undefined) return Date.now() - since > 30_000;
+  return !alive(pid) || startedAfter(pid, since);
 }
 
 /**
@@ -838,15 +851,30 @@ export function withBuildLock<T>(
   }
 }
 
-function acquireLock(name: string, lock: string): () => void {
+/** 잠금을 쥔 쪽이 적어 둔 설명이다. 적지 않았거나 그사이 풀렸으면 빈 글이다. */
+function lockHolder(lock: string): string {
+  try {
+    return readFileSync(join(lock, "holder"), "utf-8").trim();
+  } catch {
+    return "";
+  }
+}
+
+/** 잠금을 잡고, 푸는 함수를 돌려준다. `holder` 는 잡은 뒤 불러 적는 한 줄이고, 기다리는 쪽이 누가 쥐고 있는지로 보인다. */
+export function acquireLock(
+  name: string,
+  lock: string,
+  holder?: () => string,
+): () => void {
   const owner = join(lock, "pid");
   // 처음 쓰는 맥에는 잠금의 상위 폴더가 없다. 상위만 만들고 잠금 폴더는 배타적으로 만든다
   mkdirSync(dirname(lock), { recursive: true });
-  let announced = false;
+  let announced: string | undefined;
   for (;;) {
     try {
       mkdirSync(lock);
       writeFileSync(owner, String(process.pid));
+      if (holder) writeFileSync(join(lock, "holder"), holder());
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -854,9 +882,15 @@ function acquireLock(name: string, lock: string): () => void {
       if (!existsSync(lock)) continue;
       // 회수 폴더를 다른 프로세스가 잡고 있으면 그쪽이 회수하도록 기다린다
       if (lockStale(lock, owner) && reclaimLock(lock, owner)) continue;
-      if (!announced) {
-        log(`다른 슬롯이 ${name} 을 하는 중이라 기다린다(잠금 ${lock})`);
-        announced = true;
+      // 쥔 쪽이 바뀌면 다시 알린다
+      const held = lockHolder(lock);
+      if (announced === undefined || (held && held !== announced)) {
+        log(
+          held
+            ? `${name} 차례를 기다린다. 쥐고 있는 쪽: ${held}`
+            : `다른 슬롯이 ${name} 을 하는 중이라 기다린다(잠금 ${lock})`,
+        );
+        announced = held;
       }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
     }

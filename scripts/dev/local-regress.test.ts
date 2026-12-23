@@ -29,6 +29,8 @@ import {
   resultDirName,
   touches,
   unfinishedScenarios,
+  heavyPrefix,
+  withEvalLock,
   type Cell,
 } from "./local-regress.ts";
 import {
@@ -1195,4 +1197,120 @@ test("profile 의 fos-ctx 파일이 링크면 내용이 같아도 덮어쓴다",
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+/** 잠금 폴더를 만들고, 다른 프로세스에서 평가 잠금을 잡고 `body` 를 돌리는 함수를 함께 돌려준다. */
+async function evalLockInChild() {
+  const { spawn } = await import("node:child_process");
+  const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
+  const script = new URL("./local-regress.ts", import.meta.url).href;
+  const run = (label: string, body: string) => {
+    const child = spawn(process.execPath, [
+      "--input-type=module",
+      "-e",
+      `const { withEvalLock } = await import(${JSON.stringify(script)});
+       await withEvalLock(${JSON.stringify(label)}, async () => { ${body} }, ${JSON.stringify(lock)});`,
+    ]);
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    const closed = new Promise<number | null>((done) =>
+      child.on("close", (code) => done(code)),
+    );
+    const printed = async (text: string) => {
+      while (!output.includes(text)) {
+        assert.equal(child.exitCode, null, `먼저 끝났다: ${output}`);
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    };
+    return { child, closed, printed, output: () => output };
+  };
+  return { lock, run };
+}
+
+test("평가 두 건은 겹치지 않고, 뒤의 것은 누가 쥐고 있는지 한 줄로 알린 뒤 앞의 것이 끝나면 돈다", async () => {
+  const { lock, run } = await evalLockInChild();
+  const first = run(
+    "앞 시나리오 1/3",
+    `console.log("앞 시작"); await new Promise((done) => process.stdin.once("data", done)); process.stdin.destroy();`,
+  );
+  await first.printed("앞 시작");
+  const second = run("뒤 시나리오 1/1", `console.log("뒤 시작");`);
+  await second.printed("평가 차례를 기다린다");
+  assert.match(
+    second.output(),
+    new RegExp(`쥐고 있는 쪽: .*앞 시나리오 1/3.*pid ${first.child.pid}`),
+  );
+  assert.ok(!second.output().includes("뒤 시작"), second.output());
+  first.child.stdin.write("끝\n");
+  assert.equal(await first.closed, 0, first.output());
+  assert.equal(await second.closed, 0, second.output());
+  assert.ok(second.output().includes("뒤 시작"));
+  assert.ok(!existsSync(lock));
+});
+
+test("평가를 돌리던 프로세스가 강제로 죽어도 다음 평가가 잠금을 회수하고 돈다", async () => {
+  const { lock, run } = await evalLockInChild();
+  const killed = run(
+    "죽을 시나리오",
+    `console.log("시작"); await new Promise((done) => setTimeout(done, 600_000));`,
+  );
+  await killed.printed("시작");
+  killed.child.kill("SIGKILL");
+  await killed.closed;
+  assert.ok(existsSync(lock), "강제로 죽으면 잠금 폴더가 남는다");
+  assert.equal(await withEvalLock("다음", async () => 7, lock), 7);
+  assert.ok(!existsSync(lock));
+});
+
+test("평가가 실패로 끝나도 잠금이 풀리고 실패는 그대로 전해진다", async () => {
+  const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
+  await assert.rejects(
+    withEvalLock(
+      "실패",
+      async () => {
+        assert.ok(existsSync(lock));
+        throw new Error("평가를 시작하지 못했다");
+      },
+      lock,
+    ),
+    /평가를 시작하지 못했다/,
+  );
+  assert.ok(!existsSync(lock));
+});
+
+test("죽은 소유자의 pid 를 나중에 뜬 다른 프로세스가 받았으면 버려진 잠금으로 보고 회수한다", async () => {
+  const { utimesSync } = await import("node:fs");
+  const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
+  mkdirSync(lock);
+  // 지금 살아 있는 이 테스트 프로세스의 pid 를, 이 프로세스가 뜨기 전에 만든 잠금에 적는다
+  writeFileSync(join(lock, "pid"), String(process.pid));
+  const old = new Date(Date.now() - 24 * 60 * 60_000);
+  utimesSync(lock, old, old);
+  assert.equal(await withEvalLock("다음", async () => 7, lock), 7);
+});
+
+test("orch 가 있으면 무거운 구간을 대기열로 감싸고, 없는 머신에서는 바로 돌린다", (t) => {
+  const bin = mkdtempSync(join(tmpdir(), "orch-bin-"));
+  const before = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = before;
+  });
+  process.env.PATH = bin;
+  assert.deepEqual(heavyPrefix(), []);
+  writeFileSync(join(bin, "orch"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(bin, "orch"), 0o755);
+  assert.deepEqual(heavyPrefix(), ["orch", "slot", "heavy", "--"]);
+});
+
+test("무거운 검사 자리를 쥔 채 부르면 평가 차례를 기다리지 않고 감싸지 말라고 알리며 멈춘다", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const run = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("./local-regress.ts", import.meta.url))],
+    { encoding: "utf-8", env: { ...process.env, HEAVY_SLOT_HELD: "1" } },
+  );
+  assert.equal(run.status, 2, run.stderr);
+  assert.match(run.stderr, /orch slot heavy 로 감싸지 않고 부른다/);
 });
