@@ -146,8 +146,9 @@ public class LoginJudge {
         }
         long ms = (System.nanoTime() - started) / 1_000_000;
         if (failure == null) {
-            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, dropped={}, screen={}, ms={}", ask.site(), ask.question(),
-                judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), dropped, shown.shape(), ms);
+            log.info("로그인 판단: site={}, question={}, stage={}, done={}, moving={}, fields={}, dropped={}, screen={}, ms={}", ask.site(), ask.question(),
+                judged.map(LoginJudge::stageName).orElse(""), judged.map(judgment -> String.valueOf(judgment.flow().done())).orElse(""),
+                judged.map(judgment -> String.valueOf(judgment.flow().moving())).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), dropped, shown.shape(), ms);
             judged.ifPresent(judgment -> basis(judgment, shown, ask.held()).ifPresent(basis -> log.info("로그인 판단 근거: site={}, stage={}, {}", ask.site(),
                 stageName(judgment), basis)));
         } else {

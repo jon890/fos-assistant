@@ -10,7 +10,9 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -27,6 +29,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -71,7 +74,7 @@ class LoginApprovalsTest {
     private static final String ACCOUNT = "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-    private final LoginScreens elements = mock(LoginScreens.class);
+    private final LoginScreens elements = JudgeDoubles.screens();
     private final JudgeDoubles judge = new JudgeDoubles();
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final SavedLogins saved = mock(SavedLogins.class);
@@ -202,17 +205,17 @@ class LoginApprovalsTest {
         assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(card.consent().items()).containsExactly("이름", "이메일 주소");
         assertThat(card.consent().allow()).isNotBlank();
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
 
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 7), ALLOW)).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 7), ALLOW);
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/consent", 7), submitted()));
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef"));
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
 
         screenShows(approvalDigest(10, OTHER), approvalAnswer(OTHER));
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.consent().allow()));
 
-        verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 7), ALLOW);
+        verify(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 7), ALLOW);
     }
 
 
@@ -230,14 +233,14 @@ class LoginApprovalsTest {
         assertThat(card.consent()).isNull();
         assertThat(card.accounts()).extracting(LoginCardState.Account::texts)
             .containsExactly(List.of("홍길동", "a@example.com"), List.of("홍길동", "b@example.com"));
-        verify(elements, never()).press(anyLong(), any(), any(), any());
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT)).thenReturn(true);
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT);
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/choose", 8), submitted()));
 
         screenShows(approvalDigest(10, OTHER), approvalAnswer(OTHER));
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.accounts().get(1).id()));
 
-        verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT);
+        verify(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT);
         assertThat(entry.provider.chosenAccount).hasSize(2).isEqualTo(JudgeDoubles.accountPicks().macs(OWNER, List.of("홍길동", "b@example.com")).orElseThrow())
             .doesNotContain("b@example.com");
         assertThat(entry.provider.method(false).account()).isEqualTo(entry.provider.chosenAccount);
@@ -251,7 +254,7 @@ class LoginApprovalsTest {
     void pressesShownButton() {
         UUID key = UUID.randomUUID();
         String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER)).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/approve", 5, "code"), submitted()));
         screenShows(new LoginScreenDigest("https://nid.naver.com/approve", "", 5, List.of(), List.of(new LoginScreenDigest.Element(1, "input", "number", "",
@@ -266,7 +269,7 @@ class LoginApprovalsTest {
         assertThat(state.step()).isEqualTo(LoginStep.CODE);
         assertThat(state.fields()).containsExactly("code");
         assertThat(state.approval()).isNull();
-        verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER);
+        verify(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER);
     }
 
 
@@ -275,7 +278,7 @@ class LoginApprovalsTest {
     void pressToLoginFormShowsFields() {
         UUID key = UUID.randomUUID();
         String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER)).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 6, "username", "password"), submitted()));
         screenShows(loginDigest(6), CREDENTIALS);
@@ -310,7 +313,29 @@ class LoginApprovalsTest {
 
         assertThat(state.approval().actions()).extracting(LoginApproval.Action::label).containsExactly(OTHER.label());
         assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.HUMAN);
-        verify(elements, never()).press(anyLong(), any(), any(), eq(RESEND));
+        verify(elements, never()).attempt(anyLong(), any(), any(), eq(RESEND));
+    }
+
+
+    @Test
+    @DisplayName("사람이 누른 인증번호 요청이 눌렸는지 모르면 새 판단이 같은 단추를 골라도 서버가 다시 누르지 않는다")
+    void unknownHumanCodeRequestIsNotRepeated() {
+        UUID key = UUID.randomUUID();
+        LoginCardState card = submittedTo(key, LoginStep.CODE, "https://nid.naver.com/2fa", codeDigest(6),
+            "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
+        doReturn(PressOutcome.UNKNOWN).when(elements).attempt(any(), any(), any(), any());
+        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 8, "code"), submitted()));
+        screenShows(codeDigest(8), "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3], "
+            + "\"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
+
+        CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.codeRequests().getFirst().id()));
+        now = now.plusSeconds(1);
+        LoginCardState after = logins.view(OWNER, key, STUCK, ORIGIN);
+
+        // 사람의 누르기와 서버의 누르기를 합쳐 센다
+        assertThat(mockingDetails(elements).getInvocations()).filteredOn(call -> call.getMethod().getName().equals("attempt"))
+            .hasSize(1);
+        assertThat(after.codeRequests()).first().satisfies(request -> assertThat(request.resend()).isTrue());
     }
 
 
@@ -330,7 +355,7 @@ class LoginApprovalsTest {
         CardFollows.unfold(logins, OWNER, code, logins.submit(OWNER, code, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2}))));
         assertThat(CardFollows.unfold(logins, OWNER, code, approvals.action(OWNER, code, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.CODE);
 
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
     }
 
 
@@ -339,7 +364,7 @@ class LoginApprovalsTest {
     void returnsFreshStateWhenPressRefused() {
         UUID key = UUID.randomUUID();
         String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER)).thenReturn(false);
+        doReturn(PressOutcome.NOT_SENT).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER);
         screenShows(approvalDigest(9, RESEND), approvalAnswer(RESEND));
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
@@ -357,18 +382,18 @@ class LoginApprovalsTest {
         String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
         LoginScreenDigest.Element shifted = new LoginScreenDigest.Element(4, "button", "button", "", "다른 방법으로 인증");
         assertThat(approvalDigest(5, shifted).fingerprint()).isEqualTo(approvalDigest(5, OTHER).fingerprint());
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER)).thenReturn(false);
+        doReturn(PressOutcome.NOT_SENT).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER);
         screenShows(approvalDigest(5, shifted), approvalAnswer(shifted));
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), shifted)).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), shifted);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, state.approval().actions().getFirst().id()));
 
         // 처음 화면, 누르지 못한 뒤, 누른 뒤의 화면을 한 번씩 판단한다
         assertThat(judge.runs).hasSize(3);
-        verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), shifted);
+        verify(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), shifted);
     }
 
 
@@ -377,7 +402,7 @@ class LoginApprovalsTest {
     void retryPressesResend() {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER, RESEND));
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND)).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
 
@@ -385,7 +410,7 @@ class LoginApprovalsTest {
         now = now.plusSeconds(9);
         approvals.retry(OWNER, key, STUCK);
 
-        verify(elements, times(1)).press(anyLong(), any(), any(), any());
+        verify(elements, times(1)).attempt(anyLong(), any(), any(), any());
         verify(driver, never()).reopen(anyLong(), any());
         verify(fill, never()).card(any(), any(), any());
     }
@@ -398,7 +423,7 @@ class LoginApprovalsTest {
         settled(key, approvalDigest(5, RESEND), approvalAnswer(RESEND));
         now = now.plusSeconds(400);
         assertThat(logins.view(OWNER, key, STUCK, ORIGIN).approval().remaining()).isZero();
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND)).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
 
@@ -486,7 +511,7 @@ class LoginApprovalsTest {
     void retryExtendsTabLifetime() {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER, RESEND));
-        when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND)).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND);
         when(driver.settle(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
 
@@ -539,16 +564,16 @@ class LoginApprovalsTest {
         String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}";
         LoginCardState card = submittedTo(key, LoginStep.CODE, "https://nid.naver.com/2fa", codeDigest(6), answer);
         assertThat(card.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("문자로 받기", "메일로 받기");
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
         String mail = card.codeRequests().get(1).id();
-        when(elements.press(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 6.0)), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 6.0)), any());
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 6, "code"), submitted()));
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, mail));
 
         assertThat(state.step()).isEqualTo(LoginStep.CODE);
-        verify(elements).press(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 6.0)), argThat(element -> element.label().equals("메일로 받기")));
-        verify(elements, never()).press(anyLong(), any(), any(), argThat(element -> element.label().equals("문자로 받기")));
+        verify(elements).attempt(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 6.0)), argThat(element -> element.label().equals("메일로 받기")));
+        verify(elements, never()).attempt(anyLong(), any(), any(), argThat(element -> element.label().equals("문자로 받기")));
     }
 
 
@@ -566,7 +591,7 @@ class LoginApprovalsTest {
         UUID key = UUID.randomUUID();
         LoginCardState card = submittedTo(key, LoginStep.CODE, "https://nid.naver.com/2fa", codeDigest(6),
             "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
-        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(anyLong(), any(), any(), any());
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 8, "code"), submitted()));
         screenShows(resendDigest(8), "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}");
 
@@ -576,8 +601,8 @@ class LoginApprovalsTest {
 
         assertThat(after.step()).isEqualTo(LoginStep.CODE);
         assertThat(after.codeRequests()).extracting(LoginCardState.CodeRequest::label).containsExactly("다시 받기");
-        verify(elements).press(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 6.0)), argThat(element -> element.label().equals("문자로 받기")));
-        verify(elements, never()).press(anyLong(), any(), any(), argThat(element -> element.label().equals("다시 받기")));
+        verify(elements).attempt(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 6.0)), argThat(element -> element.label().equals("문자로 받기")));
+        verify(elements, never()).attempt(anyLong(), any(), any(), argThat(element -> element.label().equals("다시 받기")));
     }
 
 
@@ -591,14 +616,14 @@ class LoginApprovalsTest {
         LoginCardState card = submittedTo(key, LoginStep.UNKNOWN, "https://nid.naver.com/captcha", captchaDigest(7), answer);
         assertThat(card.step()).isEqualTo(LoginStep.CAPTCHA);
         assertThat(card.fields()).containsExactly("captcha");
-        when(elements.press(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 7.0)), any())).thenReturn(true);
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 7.0)), any());
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form("https://nid.naver.com/captcha", 7, "code"), submitted()));
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.captcha().refresh()));
 
         assertThat(state.step()).isEqualTo(LoginStep.CAPTCHA);
         assertThat(state.captcha().image()).isEqualTo("data:image/png;base64,BBBB");
-        verify(elements).press(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 7.0)), argThat(element -> element.label().equals("다른 그림")));
+        verify(elements).attempt(eq(OWNER), eq(tab), eq(new LoginScreenDigest.Doc(null, 7.0)), argThat(element -> element.label().equals("다른 그림")));
     }
 
 
@@ -610,6 +635,6 @@ class LoginApprovalsTest {
             "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
 
         assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.CODE);
-        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(elements, never()).attempt(anyLong(), any(), any(), any());
     }
 }
