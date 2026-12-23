@@ -413,7 +413,7 @@ test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목�
   );
 });
 
-test("고른 간편 로그인 단추를 누르지 못하면 그 이름의 안내와 큰 「화면 열기」 를 보이고 칸과 선택지는 남기며, 다시 읽은 카드에 안내가 없으면 지운다 @both", async ({
+test("고른 간편 로그인 단추를 누르지 못하면 화면을 읽는 동안 그 이름의 안내와 큰 「화면 열기」 만 보이고, 다 읽으면 칸과 선택지를 다시 보이며, 다시 읽은 카드에 안내가 없으면 지운다 @both", async ({
   page,
 }) => {
   const providers = [
@@ -421,15 +421,11 @@ test("고른 간편 로그인 단추를 누르지 못하면 그 이름의 안내
     { id: "fedcba9876543210", name: "카카오", label: "카카오로 로그인" },
   ];
   const { card } = await cardWithLogin(page, { ...STATE, providers }, []);
-  const refused = {
-    ...STATE,
-    providers,
-    unpressed: "네이버",
-    screen: "primary",
-  };
-  let current: object = refused;
+  const notice = { unpressed: "네이버", screen: "primary" };
+  const reading = { ...STATE, ...notice, step: "JUDGING", fields: [] };
+  let current: object = reading;
   await page.route(`**/handoffs/${ID}/login/method`, (route) =>
-    route.fulfill({ json: refused }),
+    route.fulfill({ json: reading }),
   );
   await page.route(`**/handoffs/${ID}/login`, (route) =>
     route.fulfill({ json: current }),
@@ -442,7 +438,16 @@ test("고른 간편 로그인 단추를 누르지 못하면 그 이름의 안내
     "네이버 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.",
   );
   await expect(text).toHaveAttribute("role", "alert");
+  await expect(card.getByTestId("login-card-judging")).toBeVisible();
+  await expect(card.getByLabel("아이디")).toHaveCount(0);
+  await expect(card.getByTestId("login-card-options")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면 열기" })).toHaveCount(1);
+
+  // 지금 로그인 탭을 다 읽으면 안내를 둔 채 칸과 선택지를 다시 보인다
+  current = { ...STATE, ...notice, providers };
   await expect(card.getByLabel("아이디")).toBeVisible();
+  await expect(card.getByTestId("login-card-judging")).toHaveCount(0);
+  await expect(text).toBeVisible();
   await expect(
     card.getByTestId("login-card-options").getByRole("button"),
   ).toHaveCount(2);

@@ -122,11 +122,13 @@ class ProviderLoginsTest {
     private final Map<String, String> savedPasswords = new HashMap<>();
     private final List<String> savedSites = new ArrayList<>();
     private final List<String> savedUsernames = new ArrayList<>();
-    /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
     /** 참이면 브라우저 서비스가 단추 누르기를 거절한다. 닫힌 탭 안의 단추처럼 화면에 보이지 않을 때다. */
     private volatile boolean refusePress;
-    /** 누르기를 거절한 뒤 로그인 탭이 아직 그려지지 않은 화면으로 읽힌다. */
-    private volatile boolean loadingAfterRefuse;
+    /** 누르기를 거절한 뒤 로그인 탭이 바뀌는 화면이다. 없으면 그대로다. */
+    private volatile Page afterRefuse;
+    /** 새 로그인 탭이 옮겨 가는 주소다. 없으면 연 주소 그대로다. */
+    private volatile String movedLogin;
+    /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
     private volatile Runnable onProviderPress = () -> {
     };
     /** 로그인 칸 양식을 제출하면 도는 화면 변화다. */
@@ -350,7 +352,7 @@ class ProviderLoginsTest {
             case REOPEN -> {
                 Page now = pages.get(tab);
                 Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
-                String url = String.valueOf(request.get("url"));
+                String url = movedLogin != null ? movedLogin : String.valueOf(request.get("url"));
                 pages.put(tab, new Page(url, origins.incrementAndGet(), from.kinds, from.providers));
                 replaceTarget(tab, url);
                 yield served(tab, true);
@@ -358,8 +360,8 @@ class ProviderLoginsTest {
             case PRESS -> {
                 providerClicks.incrementAndGet();
                 if (refusePress) {
-                    if (loadingAfterRefuse) {
-                        pages.put(tab, page(SITE_LOADING, List.of(), List.of()));
+                    if (afterRefuse != null) {
+                        pages.put(tab, afterRefuse);
                     }
                     throw new BrowserLoginLink.Refused("page_changed");
                 }
@@ -1006,51 +1008,131 @@ class ProviderLoginsTest {
     }
 
 
+    /** 새 로그인 탭의 판단이 끝나기 전의 누르지 못한 카드다. 안내와 큰 "화면 열기" 만 있고 칸과 선택지가 없다. */
+    private static void assertOnlyNotice(LoginCardState state, String name) {
+        assertThat(state.unpressed()).isEqualTo(name);
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.providers()).isEmpty();
+        assertThat(state.method()).isNull();
+    }
+
+
     @Test
-    @DisplayName("사람이 고른 간편 로그인 단추를 누르지 못하면 그 방식의 이름과 큰 「화면 열기」 를 보이고, 선택지와 칸은 그대로 두며 카드를 다시 읽어도 안내가 남는다")
+    @DisplayName("사람이 고른 간편 로그인 단추를 누르지 못하면 지금 로그인 탭을 읽는 동안 그 방식의 이름과 큰 「화면 열기」 만 보이고, 다 읽으면 안내와 함께 칸과 선택지를 다시 보인다")
     void refusedPressTellsWhichMethod() {
         refusePress = true;
 
         LoginCardState refused = choose(LABEL);
 
         assertThat(service.requests(Action.PRESS)).hasSize(1);
-        assertThat(refused.unpressed()).isEqualTo("momo-id.net");
-        assertThat(refused.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(refused.step()).isEqualTo(LoginStep.JUDGING);
+        assertOnlyNotice(refused, "momo-id.net");
         assertThat(refused.notice()).as("모르는 notice 를 거절하는 앞 버전의 웹도 카드를 그린다").isNull();
-        assertThat(refused.fields()).containsExactly("username", "password");
-        assertThat(refused.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
-        assertThat(logins.view(OWNER, KEY, "STUCK").unpressed()).as("다시 판단하는 동안").isEqualTo("momo-id.net");
         LoginCardState later = card();
         assertThat(later.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(later.unpressed()).isEqualTo("momo-id.net");
         assertThat(later.screen()).isEqualTo(LoginCardState.PRIMARY);
-        assertThat(later.providers()).hasSize(2);
+        assertThat(later.fields()).containsExactly("username", "password");
+        assertThat(later.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
     }
 
 
     @Test
-    @DisplayName("단추를 누르지 못한 뒤 새 로그인 탭을 아직 읽지 못해도 안내와 함께 누르기 전의 칸과 선택지가 남고, 읽기가 겹쳐도 사라지지 않는다")
-    void refusedPressKeepsChoicesWhileTabLoads() throws Exception {
+    @DisplayName("단추를 누르지 못한 뒤 새 로그인 탭이 넘어가는 중이면 앞 카드의 칸과 선택지를 보이지 않고, 앞 선택지의 번호를 눌러도 누르지 못했다고 하지 않으며, 다 읽은 뒤 고른 다른 선택지는 실제로 누른다")
+    void refusedPressShowsChoicesOnlyFromLoginTab() throws Exception {
+        String zeta = idOf(card(), "Continue with Zeta");
         refusePress = true;
-        loadingAfterRefuse = true;
+        afterRefuse = page(SITE_LOADING, List.of(), List.of());
 
-        LoginCardState refused = choose(LABEL);
+        assertOnlyNotice(choose(LABEL), "momo-id.net");
+        assertOnlyNotice(logins.view(OWNER, KEY, "STUCK", 41L), "momo-id.net");
+        assertOnlyNotice(card(), "momo-id.net");
+        assertOnlyNotice(viewWhileLocked(LoginStep.UNKNOWN), "momo-id.net");
 
-        for (LoginCardState each : List.of(refused, logins.view(OWNER, KEY, "STUCK", 41L), card(), viewWhileLocked())) {
-            assertThat(each.unpressed()).isEqualTo("momo-id.net");
-            assertThat(each.screen()).isEqualTo(LoginCardState.PRIMARY);
-            assertThat(each.fields()).containsExactly("username", "password");
-            assertThat(each.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
-        }
+        LoginCardState early = providers.method(OWNER, KEY, "STUCK", zeta);
+        assertThat(service.requests(Action.PRESS)).as("지금 판단에 없는 선택지는 누르지 않는다").hasSize(1);
+        assertThat(early.unpressed()).as("누르지 않았으면 누르지 못했다고 하지 않는다").isNull();
+
+        refusePress = false;
+        pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL, "Continue with Zeta")));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        LoginCardState moved = choose("Continue with Zeta");
+
+        assertThat(service.requests(Action.PRESS)).as("둘째 선택은 실제 누르기로 이어진다").hasSize(2);
+        assertThat(moved.provider()).isNotNull();
+        assertThat(moved.unpressed()).isNull();
     }
 
 
-    /** 다른 읽기가 진행 기록의 잠금을 쥐고 단계를 알 수 없음으로 바꾼 사이의 카드 읽기다. */
-    private LoginCardState viewWhileLocked() throws Exception {
+    @Test
+    @DisplayName("단추를 누르지 못한 뒤 새 로그인 탭의 판단이 끝까지 실패하면 칸 없이 안내와 큰 「화면 열기」 가 남아 사람이 이어 갈 수 있다")
+    void refusedPressKeepsScreenButtonWhenJudgingFails() {
+        refusePress = true;
+        afterRefuse = page(SITE_BROKEN, List.of("username"), List.of());
+        choose(LABEL);
+
+        LoginCardState last = null;
+        for (int i = 0; i < 6; i++) {
+            last = card();
+            assertOnlyNotice(last, "momo-id.net");
+        }
+
+        assertThat(last.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
+    }
+
+
+    @Test
+    @DisplayName("새 로그인 탭이 다른 도메인으로 옮겨 간 뒤 단추를 누르지 못하면 앞 사이트의 칸을 보이지 않고, 다 읽은 뒤에는 옮겨 간 사이트의 칸을 보인다")
+    void refusedPressOnMovedSiteHidesFormerFields() {
+        refusePress = true;
+        movedLogin = "https://sso.other-login.com/login";
+        assertThat(card().site()).isEqualTo("example.com");
+
+        LoginCardState refused = choose(LABEL);
+
+        assertThat(refused.site()).isEqualTo("other-login.com");
+        assertOnlyNotice(refused, "momo-id.net");
+        LoginCardState later = card();
+        assertThat(later.site()).isEqualTo("other-login.com");
+        assertThat(later.fields()).containsExactly("username", "password");
+    }
+
+
+    @Test
+    @DisplayName("화면을 다시 판단해 번호가 바뀐 직후 앞 번호로 누르면 누르지 않고, 누르지 못했다는 안내도 없다")
+    void formerChoiceIdHasNoNotice() {
+        refusePress = true;
+        choose(LABEL);
+        assertThat(card().unpressed()).isEqualTo("momo-id.net");
+
+        LoginCardState state = providers.method(OWNER, KEY, "STUCK", "deadbeef");
+
+        assertThat(service.requests(Action.PRESS)).hasSize(1);
+        assertThat(state.unpressed()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("안내가 붙은 카드에서 원격 화면을 연 직후 다른 요청이 처리 중이어도 카드 읽기가 앞 안내를 돌려주지 않는다")
+    void openedScreenForgetsNoticeWhileLocked() throws Exception {
+        refusePress = true;
+        choose(LABEL);
+        assertThat(card().unpressed()).isEqualTo("momo-id.net");
+
+        logins.screen(OWNER, KEY, "STUCK");
+
+        assertThat(viewWhileLocked(LoginStep.CREDENTIALS).unpressed()).isNull();
+    }
+
+
+    /** 다른 요청이 진행 기록의 잠금을 쥐고 단계를 {@code step} 으로 둔 사이의 카드 읽기다. */
+    private LoginCardState viewWhileLocked(LoginStep step) throws Exception {
         LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
         entry.lock.lock();
         try {
-            entry.step = LoginStep.UNKNOWN;
+            entry.step = step;
             return CompletableFuture.supplyAsync(() -> logins.view(OWNER, KEY, "STUCK", 41L)).get(5, TimeUnit.SECONDS);
         } finally {
             entry.lock.unlock();
