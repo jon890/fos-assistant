@@ -34,6 +34,14 @@ const FEATURE_STATUS: Record<QualityFeatureResult["status"], string> = {
   PASSED: "통과",
   FAILED: "실패",
   TIMED_OUT: "시간 초과",
+  SKIPPED: "건너뜀",
+};
+
+const FEATURE_TONE: Record<QualityFeatureResult["status"], string> = {
+  PASSED: "text-success",
+  FAILED: "text-destructive",
+  TIMED_OUT: "text-destructive",
+  SKIPPED: "text-muted-foreground",
 };
 
 const TRIGGER: Record<QualityCheck["trigger"], string> = {
@@ -43,7 +51,6 @@ const TRIGGER: Record<QualityCheck["trigger"], string> = {
 
 /** 기능 하나의 결과 줄이다. 실패한 기능은 남겨 둔 평가 대화의 실행 트리로 잇는다. 30일이 지나 비워진 줄은 링크가 없다. */
 function FeatureLine({ result }: { result: QualityFeatureResult }) {
-  const passed = result.status === "PASSED";
   return (
     <li
       data-testid="quality-feature"
@@ -53,7 +60,7 @@ function FeatureLine({ result }: { result: QualityFeatureResult }) {
         <span className="font-medium">
           {FEATURE_LABELS[result.feature] ?? result.feature}
         </span>
-        <span className={passed ? "text-success" : "text-destructive"}>
+        <span className={FEATURE_TONE[result.status]}>
           {` · ${FEATURE_STATUS[result.status]}`}
         </span>
         {result.reasonCode ? (
