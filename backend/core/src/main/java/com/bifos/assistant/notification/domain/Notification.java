@@ -138,8 +138,8 @@ public class Notification extends CreatedAtEntity {
     private Long targetExecutionId;
 
     /**
-     * 미룬 알림의 보낼 시각이다. 비어 있지 않으면 이 시각이 지나 보내기 전까지 목록, 읽지 않은 수, 웹 푸시, 기본 대화 알림 줄에 나오지 않는다.
-     * 보내면 비운다. {@code DATETIME(6)} 칸에 맞춰 마이크로초까지만 둔다.
+     * 미룬 알림의 보낼 시각이다. 비어 있지 않으면 보내기 전까지 목록, 읽지 않은 수, 웹 푸시, 기본 대화 알림 줄에 나오지 않는다. 미룰 때의 조용한 시간이 끝나는
+     * 시각이고, 실제로 보내는 때는 그때의 설정으로 정한다. 보내면 비운다. {@code DATETIME(6)} 칸에 맞춰 마이크로초까지만 둔다.
      */
     @Column(name = "deliver_after")
     private Instant deliverAfter;

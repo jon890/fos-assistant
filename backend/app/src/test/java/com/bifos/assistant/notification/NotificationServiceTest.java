@@ -8,6 +8,7 @@ import com.bifos.assistant.notification.application.dto.NotificationEvent;
 import com.bifos.assistant.notification.application.NotificationEventHub;
 import com.bifos.assistant.notification.application.dto.NotificationPage;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.notification.domain.NoticeVoice;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.NotificationTarget;
@@ -54,12 +55,19 @@ class NotificationServiceTest {
     private static final long ALICE = 970_001L;
     private static final long BOB = 970_002L;
     private static final Instant BASE = Instant.parse("2026-10-01T00:00:00Z");
+    /** 서울 23시다. 정하지 않은 사람의 조용한 시간이다. */
+    private static final Instant NIGHT = Instant.parse("2026-10-01T14:00:00Z");
+    /** 서울 다음 날 07시다. */
+    private static final Instant MORNING = Instant.parse("2026-10-01T22:00:00Z");
 
     @Autowired
     NotificationService service;
 
     @Autowired
     TestClock contextClock;
+
+    @Autowired
+    QuietHoursService quietHours;
 
     @Autowired
     NotificationRepository notifications;
@@ -98,9 +106,9 @@ class NotificationServiceTest {
     @Test
     @DisplayName("실행 기록으로 찾는 읽기는 미룬 줄까지 돌려주고, 지우기는 그 사용자의 그 실행 줄만 지운다")
     void readsAndDeletesNoticesOfExecution() {
-        Instant due = Instant.now().plusSeconds(3600);
+        contextClock.set(NIGHT);
         transactions.executeWithoutResult(status -> {
-            service.notifyAt(ALICE, NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(77L), due);
+            service.notifyAfterQuiet(ALICE, NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(77L), null);
             service.notify(ALICE, NotificationKind.SHELL_USED, "셸 명령 3개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(78L));
             service.notify(BOB, NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(77L));
         });
@@ -123,11 +131,12 @@ class NotificationServiceTest {
 
 
     @Test
-    @DisplayName("미룬 알림은 보낼 시각까지 목록과 읽지 않은 수와 사건에 나오지 않고, 낸 뒤에 한 번 나온다")
+    @DisplayName("미룬 알림은 조용한 시간이 끝날 때까지 목록과 읽지 않은 수와 사건에 나오지 않고, 낸 뒤에 한 번 나온다")
     void deferredNotificationAppearsOnlyAfterRelease() {
-        Instant due = Instant.now().plusSeconds(3600);
-        Notification saved = transactions.execute(status -> service.notifyAt(
-            ALICE, NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(77L), due));
+        contextClock.set(NIGHT);
+        Notification saved = transactions.execute(status -> service.notifyAfterQuiet(
+            ALICE, NotificationKind.SHELL_USED, "셸 명령 2개를 실행했어요", NoticeBody.label("본문"), NotificationTarget.execution(77L), null));
+        assertThat(saved.deliverAfter()).as("보낼 시각").isEqualTo(MORNING);
 
         assertThat(aliceEvents).as("저장할 때 사건").isEmpty();
         assertThat(service.unreadCount(ALICE)).isZero();
@@ -136,8 +145,8 @@ class NotificationServiceTest {
         assertThat(notifications.findById(saved.id()).orElseThrow().readAt()).as("미룬 줄은 모두 읽음에 들지 않는다").isNull();
 
         aliceEvents.clear();
-        assertThat(service.releaseDue(due.minusSeconds(1), 10)).isZero();
-        assertThat(service.releaseDue(due, 10)).isEqualTo(1);
+        assertThat(service.releaseDue(MORNING.minusSeconds(1), 10)).isZero();
+        assertThat(service.releaseDue(MORNING, 10)).isEqualTo(1);
 
         assertThat(aliceEvents).containsExactly(NotificationEvent.created(saved.publicId(), 1));
         NotificationPage page = service.page(new CurrentUser(ALICE, "a@example.com", "a", 1L, UserRole.MEMBER), null, 10);
@@ -145,7 +154,7 @@ class NotificationServiceTest {
             assertThat(item.targetType()).isEqualTo(NotificationTargetType.EXECUTION);
             assertThat(item.targetExecutionId()).isEqualTo(77L);
         });
-        assertThat(service.releaseDue(due.plusSeconds(1), 10)).as("두 번 내지 않는다").isZero();
+        assertThat(service.releaseDue(MORNING.plusSeconds(1), 10)).as("두 번 내지 않는다").isZero();
     }
 
 
@@ -307,7 +316,7 @@ class NotificationServiceTest {
         // Linux 의 시스템 시계는 나노초까지 주지만 칸은 DATETIME(6) 이다. 그 시계를 고정해 macOS 에서도 재현한다.
         Instant nanos = Instant.parse("2026-10-01T00:00:00.123456789Z");
         contextClock.set(nanos);
-        NotificationService nanoService = new NotificationService(notifications, hub, Clock.fixed(nanos, ZoneOffset.UTC), transactionManager, events, userId -> NoticeVoice.DEFAULT);
+        NotificationService nanoService = new NotificationService(notifications, hub, Clock.fixed(nanos, ZoneOffset.UTC), transactionManager, events, userId -> NoticeVoice.DEFAULT, quietHours);
         Instant micros = Instant.parse("2026-10-01T00:00:00.123456Z");
 
         Notification created = transactions.execute(
