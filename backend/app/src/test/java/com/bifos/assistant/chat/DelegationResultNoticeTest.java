@@ -254,7 +254,8 @@ class DelegationResultNoticeTest {
         ResultDelivery delivery = onlyDelivery();
         assertThat(delivery.status()).isEqualTo(DeliveryStatus.FAILED);
         assertThat(cards.cards(dad, conversation.id()).failedDeliveries())
-            .containsExactly(new DeliveryRef(delivery.id(), "FAILED"));
+            .as("실패 전 메시지가 없으면 자리를 비워 대화 끝에 둔다")
+            .containsExactly(new DeliveryRef(delivery.id(), "FAILED", null));
         AgentExecution failedTurn = executions.findById(delivery.lastAttemptExecutionId()).orElseThrow();
         assertThat(ownConversations.startedByUser(conversation.id(), failedTurn.id(), failedTurn.startedAt()))
             .as("결과 답 turn 의 실패는 사람이 보낸 turn 의 실패로 세지 않는다")
@@ -272,6 +273,35 @@ class DelegationResultNoticeTest {
         assertThat(views.getFirst().delivery()).as("다시 전달 알림 줄의 묶음").isEqualTo(new DeliveryView(delivery.id(), "DELIVERED"));
         assertThat(views.getLast().delivery()).as("한 묶음은 한 자리에만 붙는다").isNull();
         assertThat(cards.cards(dad, conversation.id()).failedDeliveries()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결과 답 turn 이 실패한 자리는 그때의 마지막 메시지라서, 대화가 이어져도 그 메시지 아래에 남고 다시 전달이 또 실패하면 새 알림 줄로 옮긴다")
+    void failedResultAnswerStaysWhereItFailed() {
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "조사해 줘", Instant.now().minusSeconds(50)));
+        ChatMessage delegatedAnswer = messages.save(
+            ChatMessage.fromAssistant(conversation.id(), "조사원에게 맡겼어요", root.id(), Instant.now().minusSeconds(40)));
+        stub().willReturn(result("auto", "failed", null));
+        finished(delegated());
+        awaitIdle(conversation.id());
+        ResultDelivery delivery = onlyDelivery();
+
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "오늘 날씨는?", Instant.now().plusSeconds(10)));
+
+        assertThat(cards.cards(dad, conversation.id()).failedDeliveries())
+            .containsExactly(new DeliveryRef(delivery.id(), "FAILED", delegatedAnswer.id()));
+
+        stub().willReturn(result("retry", "failed", null));
+        try {
+            chat.retryDelivery(dad, conversation.id(), delivery.id(), event -> {
+            });
+        } catch (ApiException ex) {
+            // 다시 전달 turn 의 실패는 그 turn 의 예외로 올라온다.
+        }
+
+        assertThat(cards.cards(dad, conversation.id()).failedDeliveries()).isEmpty();
+        assertThat(historyViews().getLast().delivery()).isEqualTo(new DeliveryView(delivery.id(), "FAILED"));
     }
 
 

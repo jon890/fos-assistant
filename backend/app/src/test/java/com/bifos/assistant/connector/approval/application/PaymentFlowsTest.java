@@ -20,6 +20,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentHandoffGuards;
@@ -61,6 +62,8 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
     @Autowired
     PaymentFlows flows;
+    @Autowired
+    ConnectorHandoffs handoffCards;
     @Autowired
     PaymentFlowCodec codec;
     @Autowired
@@ -184,7 +187,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("두 번째 시도가 누르기 전에 멈춰도 직접 마치라고 하지 않고 결과 모름과 탭 확인으로 닫는다")
+    @DisplayName("두 번째 시도가 누르기 전에 멈춰도 직접 마치라고 하지 않고 결과 모름과 탭 확인으로 닫으며, 그 탭 확인 카드는 새로 띄운 인증 화면이라고 알리지 않는다")
     void unclaimedSecondAttemptIsUnknown() throws Exception {
         var waiting = authenticationHanded();
         reprepareAs(sheet -> sheet);
@@ -198,11 +201,13 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(settled.errorCode()).as("직접 마치세요 안내를 내지 않는다").isNull();
         assertThat(settled.handoff().need()).isEqualTo(HandoffNeed.TAB_CHECK);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(handoffCards.open(user, conversationId())).singleElement()
+            .satisfies(card -> assertThat(card.reopened()).as("탭 확인은 새로 띄운 인증 화면이 아니다").isFalse());
     }
 
 
     @Test
-    @DisplayName("다시 누른 결제가 다시 본인 확인을 요구하면 새 30분을 받고 묶음은 다시 넘김 상태다")
+    @DisplayName("다시 누른 결제가 다시 본인 확인을 요구하면 새 30분을 받고 묶음은 다시 넘김 상태이며, 카드는 확인 안내를 그대로 둔 채 만료돼 새로 띄운 화면이라고 알린다")
     void secondAuthenticationGetsFreshThirtyMinutes() throws Exception {
         var waiting = authenticationHanded();
         Instant later = now.plus(Duration.ofMinutes(10));
@@ -213,7 +218,20 @@ class PaymentFlowsTest extends ProductOfferTestBase {
             return CallResult.success(JSON.readTree("{\"status\":\"AUTH_REQUIRED\"}"));
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
 
+        var firstCard = handoffCards.open(user, conversationId()).getFirst();
+        assertThat(firstCard.reopened()).as("처음 띄운 인증 화면이다").isFalse();
+
         openExpiredAndFindNothing(waiting);
+
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
+            assertThat(card.handoffId()).isEqualTo(waiting.publicId());
+            assertThat(card.reopened()).as("만료돼 새로 띄운 화면이라고 알린다").isTrue();
+            assertThat(card.note()).as("이미 있는 확인 안내는 그대로 둔다").isEqualTo(firstCard.note()).isEqualTo("인증 뒤에 주문이 확인되면 결제 완료로 표시해요.");
+        });
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(handoffCards.open(user, conversationId())).as("새 화면을 연 뒤에도 까닭을 보인다").singleElement()
+            .satisfies(card -> assertThat(card.reopened()).isTrue());
 
         var again = reload(waiting);
         assertThat(again.status()).isEqualTo(ActionStatus.WAITING);
