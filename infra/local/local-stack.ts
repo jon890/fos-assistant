@@ -759,19 +759,57 @@ function hermesRunning(): boolean {
   return result.status === 0 && result.stdout.trim() === "true";
 }
 
-/** 이 슬롯 Hermes 컨테이너의 상태 검사 결과(healthy, unhealthy, starting)다. 컨테이너가 없거나 검사가 없으면 빈 값이다. */
+/** 이 슬롯 Hermes 컨테이너의 지금 상태(healthy, unhealthy, starting)다. 컨테이너가 없거나 검사가 없으면 빈 값이다. */
 function hermesHealth(): string {
+  const name = `${CONTAINER_PREFIX}hermes`;
   const result = spawnSync(
     "docker",
     [
       "inspect",
       "-f",
-      "{{if .State.Health}}{{.State.Health.Status}}{{end}}",
-      `${CONTAINER_PREFIX}hermes`,
+      '{{if .State.Health}}{{.State.Health.Status}}{{"\\n"}}{{json .Config.Healthcheck.Test}}{{end}}',
+      name,
     ],
     { encoding: "utf-8" },
   );
-  return result.status === 0 ? result.stdout.trim() : "";
+  const [saved = "", test] =
+    result.status === 0 ? result.stdout.trim().split("\n") : [];
+  if (!test) return saved;
+  const command = (JSON.parse(test) as string[]).slice(1);
+  return currentHealth(
+    saved,
+    () =>
+      spawnSync("docker", ["exec", name, ...command], {
+        stdio: "ignore",
+        timeout: 10_000,
+      }).status === 0,
+    () =>
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        PROBE_GAP_MS,
+      ),
+  );
+}
+
+const PROBE_GAP_MS = 5_000;
+
+/**
+ * 정상이 된 뒤의 상태 검사는 60초마다 돌아, 저장된 healthy 는 이미 고장 난 Hermes 의 것일 수 있다.
+ * 그래서 healthy 면 같은 검사를 지금 한 번 돌린다. 잠깐 답하지 못한 것과 구분하려고 세 번 이어서 실패할 때만 unhealthy 로 본다.
+ */
+export function currentHealth(
+  saved: string,
+  probe: () => boolean,
+  pause: () => void,
+): string {
+  if (saved !== "healthy" || probe()) return saved;
+  for (let retry = 0; retry < 2; retry++) {
+    pause();
+    if (probe()) return saved;
+  }
+  return "unhealthy";
 }
 
 /**
