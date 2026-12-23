@@ -347,6 +347,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | --- | --- | --- | --- |
 | `screen.navigate` | `{ url, ownedSites }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
 | `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
+| `screen.dialog` | `{ tabId, message, accept, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId }`. 지금 화면을 막은 `confirm` 에 답한다. 글이 `message` 와 다르거나 창이 없으면 `page_changed` 로 거절한다. 답해도 되는 창인지는 Control Plane 이 [구매 흐름의 설계](../../connectors/purchase-flow/design.md#주문서-작성과-제출)로 정한다. 이 동작이 없는 이미지로도 브라우저는 켜진다 | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
 | `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
@@ -717,6 +718,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 - `login.site-display` 는 `caller=login` 으로 봉인한 `tabId`, `purpose`(`login` 또는 `auth`), 등록 도메인 `site`, 기대 호스트 `host` 를 받는다. 격리된 실행 공간의 최상위 머리에서 읽고 읽기 전후 프레임, 로더, 주소가 모두 같을 때만 결과를 준다. 호스트 경계를 벗어나면 `blocked_site`, 읽는 동안 문서나 주소가 바뀌면 `page_changed` 다. `siteName`과 `title`은 각각 최대 256개 유니코드 코드 포인트 또는 null이다. 제어 문자와 방향 바꿈 문자는 제거하지 않으며 Control Plane이 처리한다. `iconUrls`는 머리의 `rel=icon` 중 문서 순서의 절대 HTTPS 주소를 중복 없이 최대 세 개 보낸다. 주소 길이는 각각 최대 2,048자이며, 조각을 뺀 현재 문서 주소와 같은 후보는 건너뛴다. 이미지 연결과 변환은 [로그인 카드 사이트 표시 설계](../in-chat-login/design.md#로그인-카드의-사이트-표시)에 따라 Control Plane이 맡는다.
 - 값을 넣을 때는 같은 탭, 용도와 사이트 조건에 읽은 `documents`(문서 번호, 부모, 주소, 문서 시각, 로더 번호)와 대상 `frameId` 를 붙인다. `fields` 각 항목에는 `kind` 와 읽은 요소의 `n`, `signature`, `identity` 를 담는다. 선택 칸이면 `options` 도 보낸다. `values` 는 종류별 문자열이고 `submit` 은 같은 방식으로 지정한 요소다. `login.fill` 은 `mode`(`basic` 또는 `judged`)와 앞 단계 제출 여부 `submitted` 를 받는다. 제출 단추를 쓰지 않으면 `submit` 에 명시적으로 null 을 준다.
 - `login.auth` 는 `app` 을 누른 뒤 다시 그려진 화면에서 서명이 하나만 맞는 칸을 찾는다. 통신사 등 새 칸이 계획에 없으면 값을 넣지 않는다. 같은 종류는 한 번만 받는다. 휴대폰 앞자리 선택 칸 `phone_prefix` 와 나머지 칸 `phone` 이 있으면 `phone` 값 11자리를 앞 세 자리와 뒤 여덟 자리로 나눈다. 개인정보 동의 선택은 사람이 승인한 경우에만 `consent` 와 `approved: true` 로 지정한다. 앱에서의 최종 승인은 사람이 한다.
+- `login.auth` 의 `purpose` 가 `payment` 이면 승인한 구매의 제출이 연 결제 창에 넣는다. 전용 로그인 창이 아닌 탭만 받고, 칸 종류는 `phone` 과 `birth` 만 받는다. `app`, `entry`, `consent`, `options` 를 주면 거절한다. 비밀번호 칸이나 계획에 없는 글자 칸이 있으면 값을 넣지 않는다. `agree` 로 준 필수 약관의 체크 칸은 값을 넣기 전에 켜고, 켜지지 않으면 넣지 않는다. 로그인 창 표시를 남기지 않아 남은 로그인 창을 닫을 때 결제 창이 함께 닫히지 않는다.
 - `login.open` 은 원래 탭과 주소 `url`, 난수 `opening` 을 받는다. 응답을 잃으면 같은 `opening` 으로 `login.tabs` 에서 찾는다. `login.watch` 연결의 첫 메시지는 `type=open`, `tabId`, `subscription`, `mode`(`human`, `card`, `provider`), `deadlineMs` 와 사람 제출을 받을 때의 `host` 다. 요청과 결과 봉인 견본은 [login.json](../../../../browser-image/tests/fixtures/service/login.json)에 있다.
 
 #### 종료, 호환과 배포
