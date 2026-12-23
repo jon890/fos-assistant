@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check } from "lucide-react";
+import { cardList, type CardList } from "@/lib/card-list";
 import { withParticle } from "@/lib/korean-particle";
 import {
   chooseSite,
@@ -12,84 +13,59 @@ import {
 import { optionClass } from "./ask-option";
 import { AskCardFooter } from "./ask-card-parts";
 import { useDeadlineClock } from "./use-ask-expired";
+import { useCardRead } from "./use-card-read";
 
-type List = { conversationId: string; cards: SiteChange[] };
+const REREAD_ON = ["visible"] as const;
 
+/** 대화의 사이트 변경 카드다. 답 아래에는 모든 상태를, 띄운 답이 화면에 없으면 열린 카드만 대화 맨 아래에 그린다. */
 export function useSiteChanges(
   conversationId: string | null,
   refreshKey: number,
   shown: ReadonlySet<number>,
-) {
-  const [loaded, setLoaded] = useState<List | null>(null);
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!conversationId) return;
-    let stale = false;
-    void readSiteChanges(conversationId).then((result) => {
-      if (!stale && result.ok)
-        setLoaded({ conversationId, cards: result.data });
-    });
-    return () => {
-      stale = true;
-    };
-  }, [conversationId, refreshKey, revision]);
-
-  useEffect(() => {
-    if (!conversationId) return;
-    const refresh = () => {
-      if (document.visibilityState === "visible") setRevision((n) => n + 1);
-    };
-    document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
-  }, [conversationId]);
-
-  const rows = loaded?.conversationId === conversationId ? loaded.cards : [];
-  const cards = useCardDeadlines(rows);
+): CardList & { revision: number } {
+  const { data, revision, reload, update } = useCardRead({
+    conversationId,
+    refreshKey,
+    read: readSiteChanges,
+    rereadOn: REREAD_ON,
+  });
+  const cards = useCardDeadlines(data ?? []);
 
   function changed(next: SiteChange) {
-    setLoaded((current) =>
-      current?.conversationId === conversationId
-        ? {
-            conversationId,
-            cards: current.cards.map((card) =>
-              card.cardId === next.cardId ? next : card,
-            ),
-          }
-        : current,
+    update((current) =>
+      current.map((card) => (card.cardId === next.cardId ? next : card)),
     );
     // 새 선택 카드나 로그인 카드가 생겼을 수 있어 같은 대화의 목록도 갱신한다.
-    setRevision((n) => n + 1);
+    reload();
   }
-  const render = (card: SiteChange) =>
-    conversationId && (
-      <SiteChangeCard
-        key={card.cardId}
-        conversationId={conversationId}
-        card={card}
-        replacement={
-          card.state === "SUPERSEDED" &&
-          cards.some(
-            (next) =>
-              next.cardId === card.replacementId &&
-              (shown.has(next.originExecutionId) || next.state === "OPEN"),
-          )
-            ? card.replacementId
-            : null
-        }
-        changed={changed}
-      />
-    );
-  const open = cards.filter((card) => card.state === "OPEN");
-  return {
-    count: open.length,
-    revision,
-    version: cards.map((card) => `${card.cardId}:${card.state}`).join(","),
-    forAnswer: (id: number) =>
-      cards.filter((card) => card.originExecutionId === id).map(render),
-    loose: open
-      .filter((card) => !shown.has(card.originExecutionId))
-      .map(render),
-  };
+  const list = cardList(cards, shown, {
+    answerOf: (card) => card.originExecutionId,
+    underHidden: true,
+    looseWhen: (card) => card.state === "OPEN",
+    needs: (card) => card.state === "OPEN",
+    versionOf: (card) => `${card.cardId}:${card.state}`,
+    render: (card) =>
+      conversationId && (
+        <SiteChangeCard
+          key={card.cardId}
+          conversationId={conversationId}
+          card={card}
+          replacement={
+            card.state === "SUPERSEDED" &&
+            cards.some(
+              (next) =>
+                next.cardId === card.replacementId &&
+                (shown.has(next.originExecutionId) || next.state === "OPEN"),
+            )
+              ? card.replacementId
+              : null
+          }
+          changed={changed}
+        />
+      ),
+  });
+  /** `revision` 이 바뀌면 이 카드가 띄운 로그인 카드도 다시 읽는다 */
+  return { ...list, revision };
 }
 
 /** 열린 카드 중 가장 이른 기한에 한 번만 깨워 카드와 위 막대의 셈을 함께 바꾼다. */
