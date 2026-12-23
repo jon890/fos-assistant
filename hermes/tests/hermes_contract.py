@@ -501,6 +501,10 @@ APPROVAL_WRITE_POINTS = {
     "v4a": ("tools/file_tools.py", "_collect_v4a_header_paths", Call(positional=1)),
     "resolve": ("tools/file_tools_write_guards.py", "_resolved_or_raw", Call(positional=2)),
 }
+# Hermes 가 `patch` 호출의 편집 종류를 인자 모양으로 정하는 소스, 종류를 담은 클래스, 함수, V4A 본문을 받는 인자 이름이다.
+# 본문만 있으면 `mode` 없이도 V4A 패치다. fos-ctx 의 승인 guard 는 그 인자의 머리줄 경로를 검사하므로,
+# 인자 이름이나 판정이 바뀌면 비밀값 경로와 승인 경로 검사가 빠진다.
+PATCH_SHAPE = ("tools/patch_parser.py", "PatchShape", "patch_shape", "patch")
 # 플러그인 의존성 경고가 클래스 메서드 밖에서 부르는 모듈 함수다.
 PLUGIN_DEPENDENCY_HELPERS = ("missing_python_dependencies", "_missing", "_declared_requirements")
 

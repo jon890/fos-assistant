@@ -15,6 +15,7 @@ node scripts/checks/check-hermes-contract.ts v2026.10.1
 """
 
 import ast
+import enum
 import json
 import os
 import pathlib
@@ -481,6 +482,22 @@ class HermesSourceTest(unittest.TestCase):
             self.assertEqual(denied, namespace[name](pathlib.Path("unused")))
         dockerfile = pathlib.Path(__file__).resolve().parents[2] / "infra/local/hermes.Dockerfile"
         self.assertIn("ENV %s=1\n" % variable, dockerfile.read_text(encoding="utf-8"))
+
+    def test_patch_body_alone_is_applied_as_v4a(self):
+        """`patch` 본문만 보낸 호출을 Hermes 가 `mode` 없이 V4A 패치로 적용한다. guard 는 그 인자를 검사해야 한다."""
+        file, shapes, name, body = contract.PATCH_SHAPE
+        nodes = [node for node in self.tree(self.root / file).body if getattr(node, "name", None) in (shapes, name)]
+        self.assertEqual([shapes, name], [node.name for node in nodes])
+        nodes[1].returns = None
+        for arg in nodes[1].args.args:
+            arg.annotation = None
+        namespace = {"Enum": enum.Enum}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), file, "exec"), namespace)
+        v4a = namespace[shapes].V4A
+        patch_body = "*** Begin Patch\n*** Add File: a\n+x\n*** End Patch"
+        for args in ({body: patch_body}, {body: patch_body, "mode": "replace"}):
+            with self.subTest(args=sorted(args)):
+                self.assertEqual(v4a, namespace[name](args))
 
     def module_path(self, module, depth=0):
         """모듈의 소스 파일이다. 옮긴 모듈의 옛 자리에 Hermes 가 남긴 연결 파일이면 옮긴 곳을 따라간다."""

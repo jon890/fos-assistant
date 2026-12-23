@@ -64,7 +64,9 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 | 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 옛 이름으로도 동작하며 v0.27.0 전에 바꾼다. 계약 선언은 새 위치를 가리키고, 계약 테스트는 연결 파일을 따라간다 |
 | MCP 로거 | `tools.mcp_tool` 이 `tools.mcp.client` 가 됐다. 표준 출력 로그 정책은 두 이름을 모두 조용히 한다 |
 | 실패 글 | provider plugin 이 등록되지 않은 실행은 `Unknown provider` 로 답한다. 아래 실패 글 표가 갖는다 |
-| 내장 도구 | Feishu 도구 여섯 개와 `feishu_doc`, `feishu_drive` toolset 이 core 에서 빠져 plugin 이 됐다 |
+| 내장 도구 | `feishu_doc`, `feishu_drive` toolset 이 core 에서 빠져 plugin 이 됐다 |
+| `execute_code` 승인 | `/v1/runs` 실행은 `approvals.unattended_mode` 를 보지 않고 승인을 요청한다. profile 에 `approvals.mode: off` 가 있으면 두 버전 모두 바로 승인된다. [실행 공간 승인 판정](sandbox.md#execute_code-의-승인-판정) |
+| `patch` 도구 | `mode` 가 인자에서 빠지고 인자 모양으로 편집 종류를 정한다. 본문만 있으면 V4A 패치다. fos-ctx 의 승인 guard 는 `mode` 를 보지 않고 본문의 경로를 검사하며, 계약 테스트가 이 판정을 본다 |
 | 기본 plugin | Hermes 가 `hermes-mobile-app-connector` 를 모든 profile 에 스스로 설치한다. 운영과 로컬 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막는다. 계약 테스트가 이 환경 값이 설치를 거절하는지 본다 |
 | 설정과 DB | 설정 버전이 54에서 56으로, session DB schema 가 33에서 34로 오른다. Hermes 는 내려가기를 지원하지 않으므로 올리기 전에 백업한다. 짧은 대화 하나로는 v0.23.5 로 되돌린 뒤에도 이어 가고 지울 수 있었다 |
 
@@ -294,7 +296,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | 보조 provider 를 명시한 작업만 기본 모델로 넘어간다 | `_try_main_agent_model_fallback` |
 | 사진 보조 호출은 실행 provider 로 만들지 못하면 다른 provider 를 찾는다. 그래서 토큰 쓰기와 실행 전에 사진 판정 둘을 부른다 | `_vision_auto_route`, `agent/vision_message_prep.py` 의 `_prepare_messages_for_non_vision_model` |
 | profile `.env` 의 토큰은 Anthropic 직접 호출이 읽는다. 그래서 토큰을 읽을 수 있는 profile 의 공용 실행에서 그 provider 를 막는다 | `agent/anthropic_credentials.py` 의 `resolve_anthropic_token` |
-| 위임 설정이 비면 하위 에이전트는 부모의 provider 와 모델을 이어받는다 | `tools/delegate_tool_config.py` 의 `_resolve_delegation_credentials` |
+| 위임 설정이 비면 하위 에이전트는 부모의 provider 와 모델을 이어받는다 | `agent/subagents/config.py` 의 `_resolve_delegation_credentials` |
 
 **provider 플러그인의 실패가 실행 결과에 오는 모양.** 실패한 실행의 글은 `GET /v1/runs/{id}` 의 `output` 에 오고 `error` 는 비어 있다. 고정 provider 플러그인과 가짜 Claude Code CLI 로 잰 글이다. Control Plane 은 선언(`hermes/model-providers/<id>/provider.json`)의 `failures` 패턴으로 이 글을 나눈다.
 
