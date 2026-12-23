@@ -1147,7 +1147,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       node.getAttribute("title") || "",
     ]);
   const CONTROLS =
-    "a[href],button,label,summary,input,select,textarea,form,[role=button],[role=link]";
+    "a,button,label,summary,input,select,textarea,form,[role=button],[role=link]";
   const expanderOf = (el, kind, row) => {
     const value = el.getAttribute("aria-expanded");
     if (value !== "true" && value !== "false") return null;
