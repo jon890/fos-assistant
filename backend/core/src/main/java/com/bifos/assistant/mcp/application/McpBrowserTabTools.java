@@ -32,6 +32,7 @@ import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.browser.domain.WriteClickNames;
+import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -102,6 +103,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final int MAX_PURPOSE = 200;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
+    /** 이보다 긴 읽기 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다. 기준은 {@code McpFileSpaceRead} 의 결과 상한과 같다. */
+    private static final int DELIVERED_MAX = 48_000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -122,6 +125,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final McpBrowserActPlan actPlan;
     private final BrowserSiteTerms siteTerms;
     private final BrowserWorkPages workPages;
+    private final BrowserReadNotices readNotices;
 
 
     /**
@@ -376,8 +380,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("elements", root != null ? read.wideModelElements(WriteClickNames::write)
             : available ? read.shoppingModelElements() : read.modelElements());
         body.put("elements_truncated", read.elementsTruncated());
-        body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
-        return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs())));
+        boolean received = readNotices.received(caller);
+        body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
+        String result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
+        if (!received && JSON.writeValueAsString(result).length() <= DELIVERED_MAX) {
+            readNotices.gave(caller);
+        }
+        return McpToolService.success(result);
     }
 
 

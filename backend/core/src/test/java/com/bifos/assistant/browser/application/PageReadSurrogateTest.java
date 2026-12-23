@@ -29,6 +29,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -123,7 +124,7 @@ class PageReadSurrogateTest {
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
             new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(EarlierLoginCards.class), mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
-            new BrowserWorkPages());
+            new BrowserWorkPages(), new BrowserReadNotices());
     }
 
 
