@@ -81,6 +81,8 @@ async function loadControlPlane(
     Headers,
     URLSearchParams,
     JSON,
+    // 새 context 는 자기 `Date` 를 갖는다. 바꾼 시계가 `control-plane.ts` 에도 미치게 넘긴다.
+    Date: globalThis.Date,
   });
   return module.exports as ControlPlane;
 }
@@ -172,8 +174,8 @@ test("공용 작업 지식 저장이 충돌하면 계약 경로로 요청하고 
 
 test("사용자 토큰과 로그인 판정 토큰은 발급 도중 초가 넘어가도 유효 시간이 120초다", async (t) => {
   const { calls } = stubFetch(t, async () => Response.json({ allowed: true }));
-  const controlPlane = await loadControlPlane(ENV);
   crossSecondOnEveryRead(t);
+  const controlPlane = await loadControlPlane(ENV);
 
   const userToken = await controlPlane.mintToken("user@example.com", "사용자");
   await controlPlane.isSignInAllowed("user@example.com");
