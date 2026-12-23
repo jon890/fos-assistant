@@ -55,7 +55,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class MidTurnJudgeRuns {
 
-    static final String SESSION_PREFIX = "mid-turn-judge-";
     static final String INSTRUCTIONS_RESOURCE = "/chat/mid-turn-judge.txt";
 
     private final LiveProperties<MidTurnProperties> properties;
@@ -123,7 +122,7 @@ public class MidTurnJudgeRuns {
         } catch (RuntimeException ex) {
             failure = ex instanceof ApiException api ? api.code().name() : "MODEL_CHOICE_FAILED";
         }
-        String session = failure == null ? SESSION_PREFIX + UUID.randomUUID() : null;
+        String session = failure == null ? MidTurnJudgeExecutions.SESSION_PREFIX + UUID.randomUUID() : null;
         AgentExecution execution = judgeExecutions.start(user, agent, resolved.choice(), resolved.tier(), session, origin.id());
         return new PreparedJudge(agent, execution, resolved, failure);
     }
