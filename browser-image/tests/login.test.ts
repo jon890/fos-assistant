@@ -1698,26 +1698,26 @@ test(
         }
       },
     );
+    const look = (photo: boolean) =>
+      readScreen(
+        page,
+        session,
+        page.url(),
+        { ownedSites: [] },
+        photo,
+        AbortSignal.timeout(5000),
+      );
+    const hidden = async (when: string) => {
+      const seen = JSON.stringify(await look(false));
+      for (const value of [phone, samples[3]])
+        assert.ok(!seen.includes(value), when);
+      await assert.rejects(look(true), { code: "secret_visible" }, when);
+      return seen;
+    };
     await t.test(
       "본인 정보를 넣은 결제 창은 칸을 바꾸거나 문서를 다시 써도 값을 읽거나 찍지 못하고, 결과 글은 읽으며 다른 문서로 가면 풀린다",
       async () => {
         dedicated = false;
-        const look = (photo: boolean) =>
-          readScreen(
-            page,
-            session,
-            page.url(),
-            { ownedSites: [] },
-            photo,
-            AbortSignal.timeout(5000),
-          );
-        const hidden = async (when: string) => {
-          const seen = JSON.stringify(await look(false));
-          for (const value of [phone, samples[3]])
-            assert.ok(!seen.includes(value), when);
-          await assert.rejects(look(true), { code: "secret_visible" }, when);
-          return seen;
-        };
         try {
           const request = await paymentPlan();
           assert.ok((await look(true)).imageBase64);
@@ -1739,6 +1739,30 @@ test(
           await page.goto("https://id.example.test/done");
           assert.match(JSON.stringify(await look(false)), /결제 완료/);
           assert.ok((await look(true)).imageBase64);
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "본인 정보를 넣은 결제 창은 사이트가 성능 기록을 지워도 가려지고, 다른 문서로 갔다가 뒤로 와도 넣은 값이 칸에 되살아나지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          assert.equal(
+            (await call("auth", await paymentPlan())).submitted,
+            true,
+          );
+          await page.evaluate(() => performance.clearMarks());
+          await hidden("성능 기록을 지운 뒤");
+          html.set("/done", "<p>결제 실패</p>");
+          await page.goto("https://id.example.test/done");
+          await page.goBack();
+          const restored = await inputs();
+          assert.equal(restored.length, 2);
+          const seen = JSON.stringify([restored, await look(false)]);
+          for (const value of [phone, samples[3]])
+            assert.ok(!seen.includes(value));
         } finally {
           dedicated = true;
         }

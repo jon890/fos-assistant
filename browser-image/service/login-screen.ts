@@ -299,11 +299,16 @@ export const loginScreen = (command) => {
         .slice(0, 80)
         .trim();
     };
+    // 결제 창의 칸은 넣기 전에 autocomplete 를 끈다. 우리가 바꾼 것을 사이트가 바꾼 칸으로 보지 않게 원래 값으로 비교한다
+    const autocompletes = (globalThis.__fosAutocompletes ??= new WeakMap());
     const attrs = (el) => ({
       type: (el.getAttribute("type") || "").toLowerCase(),
       name: (el.getAttribute("name") || "").slice(0, 40),
       id: (el.id || "").slice(0, 40),
-      autocomplete: (el.getAttribute("autocomplete") || "").slice(0, 40),
+      autocomplete: (
+        autocompletes.get(el) ??
+        (el.getAttribute("autocomplete") || "")
+      ).slice(0, 40),
     });
     const host = (href) => {
       try {
@@ -460,8 +465,12 @@ export const loginScreen = (command) => {
       if (order.op === "focus") {
         if (!(el instanceof HTMLInputElement) || el.readOnly)
           return { top: window === window.top, ok: false };
-        if (!order.unmarked)
-          document.documentElement.setAttribute("data-fos-login", "");
+        if (order.unmarked) {
+          // 끄지 않으면 다른 문서로 갔다가 뒤로 올 때 Chromium 이 표시 없는 새 문서의 칸에 값을 되살린다
+          if (!autocompletes.has(el))
+            autocompletes.set(el, el.getAttribute("autocomplete") || "");
+          el.setAttribute("autocomplete", "off");
+        } else document.documentElement.setAttribute("data-fos-login", "");
         el.focus();
         el.select();
         // 끼워진 화면에서는 이 문서가 초점을 쥐었는지(focused)도 서버가 본다. 다른 화면이 초점을 쥐면 글자가 그 화면으로 가기 때문이다
