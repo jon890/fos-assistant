@@ -2,14 +2,12 @@ package com.bifos.assistant.subscription;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -218,19 +216,11 @@ class ProviderCredentialReflectorTest {
         tiers.set(1, new ModelSetting.Stop(ModelTier.MEDIUM, null, "model-b", "low"));
         tiers.set(2, new ModelSetting.Stop(ModelTier.HIGH, null, "model-a", "high"));
         ModelSetting before = modelSettings.read(1L);
-        List<Runnable> started = new ArrayList<>();
-        BackgroundTasks captured = mock(BackgroundTasks.class);
-        when(captured.start(anyString(), any())).thenAnswer(call -> {
-            started.add(call.getArgument(1));
-            return null;
-        });
-        ProviderCredentialReflector listening = new ProviderCredentialReflector(store, credentialRows, declarations, profiles, agents,
-            executions, modelOptions, cipher, locks, captured, new SubscriptionProperties(false), users, modelSettings);
         try {
             modelSettings.update(1L, current -> current.withPersonal(PROVIDER, new ModelSetting.PersonalCategory(true, tiers)));
 
-            listening.onPersonalModelsChanged(new PersonalModelsChanged(1L));
-            started.forEach(Runnable::run);
+            reflector.onPersonalModelsChanged(new PersonalModelsChanged(1L));
+            ((TrackingBackgroundTasks)backgroundTasks).awaitIdle(Duration.ofSeconds(10));
 
             verify(profiles).putCredential(first.hermesProfile(), PROVIDER, TOKEN, revision, List.of("model-a", "model-b"));
             verify(profiles, never()).putCredential(anyString(), anyString(), anyString(), anyString());
