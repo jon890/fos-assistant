@@ -12,6 +12,8 @@ import yaml
 
 import hermes_contract as contract
 
+SOURCE_ENV = "HERMES_SOURCE"
+REQUIRED_ENV = "HERMES_CONTRACT_REQUIRED"
 HERMES = pathlib.Path(__file__).resolve().parents[1]
 UNSELECTED_JAVA = HERMES.parent / ("backend/core/src/main/java/com/bifos/assistant/hermes/application/dto/UnselectedProvider.java")
 
@@ -42,12 +44,18 @@ class UnselectedProviderTemplateTest(unittest.TestCase):
         self.assertIs(_template("profile-template")["compression"]["abort_on_summary_failure"], True)
 
 
-@unittest.skipUnless(os.environ.get("HERMES_SOURCE"), "HERMES_SOURCE가 없어 실제 소스 계약 검사를 건너뛴다")
+@unittest.skipUnless(os.environ.get(SOURCE_ENV) or os.environ.get(REQUIRED_ENV), "HERMES_SOURCE 가 없어 실제 소스 계약 검사를 건너뛴다")
 class UnselectedProviderContractTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not os.environ.get(SOURCE_ENV):
+            raise AssertionError("HERMES_CONTRACT_REQUIRED 인데 HERMES_SOURCE 가 없다")
+        cls.root = pathlib.Path(os.environ[SOURCE_ENV])
+
     def test_hermes_still_has_the_places_we_rely_on(self):
         """고정 Hermes 에 답하기 전 요약 함수, 요약 설정 이름, 한도 실패 글이 그대로 있다."""
         for relative, (functions, texts) in contract.UNSELECTED_PROVIDER.items():
-            source = (pathlib.Path(os.environ["HERMES_SOURCE"]) / relative).read_text(encoding="utf-8")
+            source = (self.root / relative).read_text(encoding="utf-8")
             defined = {node.name for node in ast.walk(ast.parse(source))
                        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
             for name in functions:
