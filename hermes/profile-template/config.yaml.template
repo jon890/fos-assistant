@@ -133,12 +133,12 @@ delegation:
   # v1.0.8 부터 값이 없으면 하위 에이전트의 단계 제한이 없다. 그 전 기본값을 그대로 둔다.
   max_iterations: 250
 
+# auto_apply 는 v1.0.4 부터 기본값이 켬이다. plugin 은 배포 묶음이 정한 버전만 쓴다.
 plugins:
-  # v1.0.4 부터 기본값이 켬이다. plugin 은 배포 묶음이 정한 버전만 쓴다.
-  auto_apply: false
   enabled:
     - fos-ctx
   disabled: []
+  auto_apply: false
   entries:
     fos-ctx:
       allow_tool_override: false
