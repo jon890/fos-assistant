@@ -4,6 +4,7 @@
 
 고침: 2026-12-11 기술 설계가 PR3 의 "fos-ctx 안전 목록 변경" 을 바꿨다. fos-ctx 는 Control Plane MCP 도구를 묻지 않으므로, 브리핑 트리의 브라우저 도구와 작업 지식 쓰기는 Control Plane MCP 입구에서 열고 막는다. fos-ctx 와 Hermes 는 바꾸지 않는다([설계](design.md) DECISION2). 같은 날 독립 verify 뒤 사용자가 넓힌 누르기에서 쓰기 이름 단추를 빼고, 사건 살펴보기와 맡긴 실행의 브라우저 도구도 PR3 에서 코드로 막기로 정했다(설계 DECISION7, DECISION13)
 
+고침: 2026-12-23 사용자 결정으로 화면에서 보는 일인지는 비서가 판단한다. 쓰기 이름과 요소의 종류로 누르기를 막는 것(DECISION31)과 서비스 밖 화면을 로그인 판정으로 가리는 것(DECISION35)을 [비서가 이어서 하는 로그인 설계](../../browser/assistant-login/design.md) 의 "사용자가 없을 때" 가 바꾼다. 아직 구현하지 않았다
 
 ## 목표
 

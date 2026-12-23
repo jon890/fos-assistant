@@ -502,6 +502,9 @@ PR 5 와 PR 6 은 지우는 양이 많아, 부르는 곳을 옮기는 커밋과 
 | [로그인 상태 오래 유지하기 스펙](../login-keep/spec.md)과 [설계](../login-keep/design.md) | 비서가 유지 선택을 고르고 동의 낱말 확인을 없앤다는 개정 줄 | 이 설계 PR |
 | [대화 안 로그인 스펙](../in-chat-login/spec.md) | 판단하는 곳, 카드 단계, 저장한 로그인을 먼저 보는 순서를 이 스펙이 바꾼다는 줄 | 이 설계 PR |
 | [서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) | DECISION87, DECISION88, DECISION89 의 개정 줄 | 이 설계 PR |
+| [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) | 보기만 하는 기준으로 바뀔 예정이라는 개정 줄. 플러그인 쓰기까지 바꾸는 일은 따로 한다 | 이 설계 PR |
+| [아침 브리핑 맞춤 지침 스펙](../../proactive/briefing-personalization/spec.md)과 [설계](../../proactive/briefing-personalization/design.md) | 누르기와 로그인 화면을 서버가 가리지 않는다는 개정 줄 | 이 설계 PR |
+| [`docs/code-review.md`](../../../code-review.md) | 비서의 판단을 대신하는 서버 규칙을 요구하지 않는다는 줄 | 이 설계 PR |
 | [`docs/code-architecture.md`](../../../code-architecture.md#모델-판단을-구조로-정하는-범위) | 원칙과 어긋나는 지난 결정에서 로그인 ADR 을 뺀다 | 이 설계 PR |
 | [브라우저 서비스 설계](../browser-service/design.md#사이트가-띄운-창) | 창에 답하는 규칙 | PR 3 |
 | 대화 안 로그인의 `flow.md`, [연결과 로그인 흐름](../../../flows/login-auth.md) | 옮긴 만큼 | 각 PR |
