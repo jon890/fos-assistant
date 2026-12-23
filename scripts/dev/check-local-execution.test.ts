@@ -23,7 +23,8 @@ const inputs = [
 ];
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "fos-local-check-"));
-  const log = join(root, "commands.log");
+  // 저장소의 새 파일로 보이면 검사하는 사이 파일이 바뀐 것이 되어 가벼운 단계가 두 번 돈다.
+  const log = join(root, ".git/commands.log");
   function put(name: string, content: string, executable = false) {
     const target = join(root, name);
     mkdirSync(dirname(target), { recursive: true });
@@ -71,6 +72,8 @@ function fixture() {
   const stub = `#!${process.execPath}\nconst fs=require('node:fs'),p=require('node:path');\nfs.appendFileSync(process.env.COMMAND_LOG,p.basename(process.argv[1])+' '+process.argv.slice(2).join(' ')+'\\n');\nif(p.basename(process.argv[1])==='node'&&process.argv.includes('-p'))console.log('24.0.0');\n`;
   for (const name of ["node", "npm", "pnpm", "bun", "python3", "gradlew"])
     put(name === "gradlew" ? "backend/gradlew" : `bin/${name}`, stub, true);
+  // 맥의 실제 대기열에 줄을 서지 않게 orch 가 없는 머신처럼 만든다.
+  put("bin/orch", "#!/bin/sh\nexit 1\n", true);
   function check(...args: string[]) {
     rmSync(log, { force: true });
     const result = spawnSync(
@@ -99,11 +102,13 @@ function fixture() {
   };
 }
 
-test("빠른 검사는 변경이 없으면 purge와 커넥터 설치를 건너뛴다", () => {
+test("빠른 검사는 변경이 없으면 purge와 커넥터 설치를 건너뛰고 가벼운 단계를 한 번만 돈다", () => {
   const f = fixture();
   try {
     const { output, commands } = f.check("--fast");
     assert.ok(output.includes("purge-classification: 변경이 없어 건너뛴다."));
+    assert.ok(!output.includes("검사하는 사이 파일이 바뀌어"));
+    assert.equal(output.match(/^public-safe/gm)?.length, 1);
     assert.ok(
       !commands.some((command) => /^(gradlew test|bun install)/.test(command)),
     );

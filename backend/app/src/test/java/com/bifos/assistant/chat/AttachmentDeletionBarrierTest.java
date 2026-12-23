@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.testsupport.LockWaitQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -327,7 +328,7 @@ public class AttachmentDeletionBarrierTest {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         boolean observed = false;
         while (System.nanoTime() < deadline) {
-            if (jdbc.queryForObject(sql, Long.class, holdingSession) > 0) {
+            if (LockWaitQuery.count(jdbc, sql, holdingSession) > 0) {
                 observed = true;
                 break;
             }
