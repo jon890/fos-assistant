@@ -124,6 +124,8 @@ class ProviderLoginsTest {
     private final List<String> savedUsernames = new ArrayList<>();
     /** 참이면 브라우저 서비스가 단추 누르기를 거절한다. 닫힌 탭 안의 단추처럼 화면에 보이지 않을 때다. */
     private volatile boolean refusePress;
+    /** 참이면 브라우저 서비스가 새 로그인 탭을 열지 못한다. */
+    private volatile boolean openFails;
     /** 누르기를 거절한 뒤 로그인 탭이 바뀌는 화면이다. 없으면 그대로다. */
     private volatile Page afterRefuse;
     /** 새 로그인 탭이 옮겨 가는 주소다. 없으면 연 주소 그대로다. */
@@ -348,7 +350,7 @@ class ProviderLoginsTest {
         String tab = String.valueOf(request.get("tabId"));
         return switch (action) {
             case READ -> served(tab, request.containsKey("site"));
-            case OPEN -> Map.of("tabId", cdp.create(CDP, "about:blank").id());
+            case OPEN -> openFails ? null : Map.of("tabId", cdp.create(CDP, "about:blank").id());
             case REOPEN -> {
                 Page now = pages.get(tab);
                 Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
@@ -1097,6 +1099,46 @@ class ProviderLoginsTest {
         LoginCardState later = card();
         assertThat(later.site()).isEqualTo("other-login.com");
         assertThat(later.fields()).containsExactly("username", "password");
+    }
+
+
+    @Test
+    @DisplayName("고른 간편 로그인을 누를 로그인 탭을 열지 못해도 그 방식의 안내와 큰 「화면 열기」 가 보이고, 카드를 다시 읽어도 남으며, 다시 골라 탭이 열리면 실제로 누르고 안내가 사라진다")
+    void unopenedTabTellsWhichMethod() throws Exception {
+        String chosen = idOf(card(), LABEL);
+        openFails = true;
+
+        LoginCardState refused = providers.method(OWNER, KEY, "STUCK", chosen);
+
+        assertThat(service.requests(Action.PRESS)).isEmpty();
+        assertThat(refused.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertOnlyNotice(refused, "momo-id.net");
+        assertThat(viewWhileLocked(LoginStep.UNKNOWN).unpressed()).as("다른 요청이 처리 중인 사이의 읽기").isEqualTo("momo-id.net");
+        for (int i = 0; i < 2; i++) {
+            LoginCardState later = card();
+            assertThat(later.unpressed()).isEqualTo("momo-id.net");
+            assertThat(later.screen()).isEqualTo(LoginCardState.PRIMARY);
+        }
+
+        openFails = false;
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        LoginCardState moved = choose(LABEL);
+
+        assertThat(service.requests(Action.PRESS)).hasSize(1);
+        assertThat(moved.provider()).isNotNull();
+        assertThat(moved.unpressed()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("기억한 방식을 웹이 저절로 골랐는데 로그인 탭을 열지 못하면 누르지 못했다는 안내가 없다")
+    void unopenedTabForRememberedMethodHasNoNotice() {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
+        String remembered = card().method().id();
+        openFails = true;
+
+        assertThat(providers.method(OWNER, KEY, "STUCK", remembered).unpressed()).isNull();
+        assertThat(card().unpressed()).isNull();
     }
 
 

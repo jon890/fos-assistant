@@ -39,9 +39,9 @@ public class ProviderLogins {
 
     /**
      * 고른 번호({@code choiceId})의 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간 단계를 돌려준다. 카드에 보인 판단이 고른 제공자 단추나 기억한 방식의
-     * 번호일 때만 그 글의 단추를 누른다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 사람이 고른 단추를 그 탭에서 찾지 못하거나 누르지 못하면
-     * 누르지 못했다는 안내를 달고 그 탭을 다시 판단한다. 칸과 선택지는 그 판단이 끝난 뒤에만 다시 보인다. 지금 판단에 없는 번호면 누르지 않고 안내 없이 카드를
-     * 돌려준다.
+     * 번호일 때만 그 글의 단추를 누른다. 로그인 탭이 없으면 로그인 잠금을 잡고 새로 연다. 탭을 열지 못하면 사람이 고른 단추일 때만 누르지 못했다는 안내를
+     * 단다. 사람이 고른 단추를 그 탭에서 찾지 못하거나 누르지 못하면 그 안내를 달고 그 탭을 다시 판단한다. 칸과 선택지는 그 판단이 끝난 뒤에만 다시 보인다.
+     * 지금 판단에 없는 번호면 누르지 않고 안내 없이 카드를 돌려준다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}, 카드가 닫혔으면 {@code CONVERSATION_NOT_FOUND}, 사람이 쥐고
      * 있으면 {@code BROWSER_HUMAN_HELD}
@@ -59,13 +59,20 @@ public class ProviderLogins {
             }
             entry.unfilled = false;
             entry.unpressed = null;
-            if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
-                entry.step = LoginStep.UNKNOWN;
-                return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
-            }
             List<OfferedProvider> shown = LoginJudging.offered(entry, entry.shown);
             List<LoginMethod.Option> options = shown.stream().map(OfferedProvider::option).toList();
             Optional<OfferedProvider> picked = shown.stream().filter(each -> each.choice().id().equals(choiceId)).findFirst();
+            if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
+                entry.step = LoginStep.UNKNOWN;
+                LoginCardState unopened = new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
+                if (picked.isEmpty()) {
+                    return unopened;
+                }
+                // 사람이 고른 단추를 누를 탭이 없다. 카드를 다시 읽어도 같은 선택지로 조용히 돌아가지 않게 안내를 남긴다
+                entry.unpressed = picked.get().choice().name();
+                entry.viewed = unopened.withUnpressed(entry.unpressed);
+                return entry.viewed;
+            }
             Optional<LoginMethod.Option> chosen = picked.map(OfferedProvider::option);
             int before = entry.presses;
             Optional<Judged> pressed = chosen.or(() -> remembered(userId, entry, shown, choiceId))
