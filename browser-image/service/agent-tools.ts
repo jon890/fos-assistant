@@ -42,17 +42,25 @@ const PURCHASE_ACTION =
   "마지막 선택 방식으로 구매를 승인받은 주문은 카드의 조건과 주문서를 대조한 뒤 화면 조작 도구의 제출 계약을 따른다. " +
   "주문서 준비만 맡겼으면 제출하지 않는다. ";
 
+// 아래 세 문장은 안내문에도 있지만, 안내를 받기 전에도 알아야 해서 도구 설명에 남긴다
+const MONEY_HANDOFF =
+  "그 밖에 누르는 순간 돈이 나가는 단추이거나 돈이 나가는지 불분명하면 browser_page_act 의 마지막 단계에 두고 handoff_required 를 true, handoff_reason 을 payment 로 보낸다. ";
+const HANDOFF_CARD =
+  "넘기기 카드는 사용자가 그 단추를 직접 누르게 하는 것이고 승인 카드가 아니다. ";
+const WRITE_RESULT =
+  "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. ";
+
 /** 돈이 나가는 단추를 넘기는 방법, 로그인과 사람 확인, 쓰기 결과의 확인이다. 화면을 처음 읽은 결과의 안내가 갖는다. */
 const PERSON_ACTION =
-  "그 밖에 누르는 순간 돈이 나가는 단추이거나 돈이 나가는지 불분명하면 browser_page_act 의 마지막 단계에 두고 handoff_required 를 true, handoff_reason 을 payment 로 보낸다. " +
+  MONEY_HANDOFF +
   "주문 내역, 배송 조회처럼 보기만 하는 링크는 그대로 누른다. " +
   "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. " +
   "추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로 넘긴다. " +
   "사람 확인, 그림 글자, 본인 인증처럼 스스로 진행할 수 없는 화면이면 글로 안내하거나 다른 길을 권하지 말고 browser_handoff 로 지금 화면을 넘긴다. " +
   "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
-  "넘기기 카드는 사용자가 그 단추를 직접 누르게 하는 것이고 승인 카드가 아니다. " +
+  HANDOFF_CARD +
   "누르기 전에 사용자의 확인을 받아야 하면 대화로 묻고, 답을 받은 뒤 직접 누른다. " +
-  "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. " +
+  WRITE_RESULT +
   "확인하지 못했으면 그렇게 알린다.";
 
 const SENSITIVE_ACTION = PURCHASE_ACTION + PERSON_ACTION;
@@ -131,6 +139,9 @@ export const tools: readonly AgentTool[] = [
       "요소가 많으면 elements_truncated 가 참이고 뒤쪽 요소는 사람 몫 요소와 구매 단추, 화면 위에 뜬 팝업의 단추만 남는다. " +
       "covered 가 참인 요소는 지금 팝업 같은 다른 요소에 덮여 누를 수 없다. 누르려면 덮은 것을 먼저 닫는다. " +
       "새 구매 요청은 agent_delegate_steps 로 구매 계획 카드를 만든다. 결제 단추는 누르지 않는다. " +
+      MONEY_HANDOFF +
+      HANDOFF_CARD +
+      WRITE_RESULT +
       "구매, 결제, 로그인, 쓰기를 다루는 방법은 이 실행에서 처음 읽은 결과의 notice 를 따른다.",
     inputSchema: {
       type: "object",
@@ -204,7 +215,7 @@ export const tools: readonly AgentTool[] = [
       "쓰기를 마치면 browser_page_read 나 조회로 결과를 확인한다. 확인한 사실과 함께 한 번만 알린다. 확인할 수 없으면 그렇게 알린다. " +
       "text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, " +
       "한 줄 입력 칸에는 넣지 않는다. 체크 칸과 스위치는 지금 checked 가 원하는 상태와 다를 때만 누른다. " +
-      PURCHASE_ACTION.trimEnd(),
+      PURCHASE_ACTION + HANDOFF_CARD.trimEnd(),
     inputSchema: {
       type: "object",
       additionalProperties: false,
