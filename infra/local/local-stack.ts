@@ -83,6 +83,7 @@ import {
 import { readQualityBundles } from "./quality-bundles.ts";
 import {
   type GradleInvocation,
+  type JavaSearch,
   gradleInvocation,
   JavaNotFoundError,
 } from "../../scripts/lib/gradle-java.ts";
@@ -438,9 +439,9 @@ function treeHash(dir: string): string {
 }
 
 /** 저장소의 Java 로 bootJar 를 만드는 호출이다. 그 Java 가 없으면 Gradle 을 부르지 않고 안내하며 멈춘다. */
-function backendJarGradle(): GradleInvocation {
+export function backendJarGradle(search?: JavaSearch): GradleInvocation {
   try {
-    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"]);
+    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"], search);
   } catch (error) {
     if (!(error instanceof JavaNotFoundError)) throw error;
     throw new StackError(error.message);

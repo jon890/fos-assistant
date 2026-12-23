@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import {
   parseUpArgs,
+  backendJarGradle,
   pyYamlProblem,
   readSlotOwner,
   slotOwnerProblem,
@@ -126,4 +133,32 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
     /다른 워크트리/,
   );
   assert.deepEqual(calls, []);
+});
+
+test("Control Plane jar 는 셸과 사용자 Gradle 설정이 다른 Java 를 가리켜도 저장소가 정한 Java 로 만들고, 없으면 부르기 전에 멈춘다", (t) => {
+  const dir = folder(t);
+  const jdk = (name: string, version: string) => {
+    const home = join(dir, "system", name);
+    mkdirSync(join(home, "bin"), { recursive: true });
+    writeFileSync(join(home, "bin/javac"), "");
+    writeFileSync(join(home, "release"), `JAVA_VERSION="${version}"\n`);
+    return home;
+  };
+  const tools = readFileSync(
+    join(import.meta.dirname, "../../.tool-versions"),
+    "utf-8",
+  );
+  const major = /^java \D*(\d+)/m.exec(tools)?.[1];
+  assert.ok(major);
+  const search = {
+    env: { PATH: "", JAVA_HOME: jdk("other", "8.0.1") },
+    homeDir: join(dir, "home"),
+    systemDirs: [join(dir, "system")],
+  };
+  assert.throws(() => backendJarGradle(search), /JDK 를 찾지 못했다/);
+  const wanted = jdk("wanted", `${major}.0.1`);
+  const gradle = backendJarGradle(search);
+  // 명령 줄의 값만 사용자 전역 설정의 org.gradle.java.home 을 이긴다
+  assert.equal(gradle.args[0], `-Dorg.gradle.java.home=${wanted}`);
+  assert.equal(gradle.env.JAVA_HOME, wanted);
 });
