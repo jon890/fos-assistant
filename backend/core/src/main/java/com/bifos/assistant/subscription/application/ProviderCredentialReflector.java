@@ -23,6 +23,7 @@ import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -31,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +61,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class ProviderCredentialReflector implements AgentProfileCredentials {
 
+    /**
+     * 토큰을 넣거나 지운 요청들이 한꺼번에 맞추는 에이전트 수의 상한이다. 요청이 겹쳐도 합쳐서 이 수를 넘지 않는다.
+     *
+     * <p>시간은 대부분 쓴 뒤 모델 목록을 다시 읽는 데 든다. 상한을 두지 않으면 에이전트가 많은 사용자의 저장 하나가 gateway 에 목록 조회를 한꺼번에 보낸다.
+     */
+    static final int OWNER_REFLECT_SLOTS = 4;
+
     private final ProviderCredentialStore store;
     private final ProviderCredentialRepository credentialRows;
     private final ModelProviderDeclarations declarations;
@@ -78,6 +87,8 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
      * 비어 있다가 첫 맞추기에서 채운다.
      */
     private final Map<Long, Map<String, String>> applied = new ConcurrentHashMap<>();
+
+    private final Semaphore ownerReflects = new Semaphore(OWNER_REFLECT_SLOTS, true);
 
 
     @Override
@@ -262,18 +273,46 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     }
 
 
-    /** 그 사용자가 주인인 에이전트를 모두 맞춘다. 토큰을 넣거나 지운 직후에 부른다. 예외를 내지 않는다. */
+    /**
+     * 그 사용자가 주인인 에이전트를 모두 맞추고 끝나기를 기다린다. 토큰을 넣거나 지운 직후에 부른다.
+     *
+     * <p>서로 다른 에이전트는 {@link #OWNER_REFLECT_SLOTS} 까지 함께 맞춘다. 같은 에이전트는 {@link AgentCredentialLocks} 의 잠금으로 차례를 지킨다.
+     * 겹친 저장과 지우기는 저마다 잠금 안에서 지금 항목을 다시 읽으므로, 어느 쪽이 나중에 돌아도 마지막에 커밋한 상태를 보낸다.
+     */
     public void reflectOwner(Long userId) {
         Optional<List<ModelProviderDeclaration>> current = declarations.current();
         if (current.isEmpty()) {
             return;
         }
-        Map<Long, Map<String, Result>> outcomes = new HashMap<>();
+        Map<Long, Map<String, Result>> outcomes = new ConcurrentHashMap<>();
         Map<String, ModelProviderDeclaration> providers = providers(current.get(), List.of(userId));
+        List<Thread> workers = new ArrayList<>();
         for (Agent agent : agents.findByOwnerUserIdAndDeletedAtIsNullOrderByIdAsc(userId)) {
-            reflect(agent.id(), providers, outcomes);
+            workers.add(backgroundTasks.start("subscription-credential-reflect-" + agent.id(), () -> reflectInSlot(agent.id(), providers, outcomes)));
+        }
+        try {
+            for (Thread worker : workers) {
+                worker.join();
+            }
+        } catch (InterruptedException ex) {
+            // 띄운 일은 끝까지 돈다. 「지우는 중」 항목의 마무리는 다음 맞추기가 한다.
+            Thread.currentThread().interrupt();
+            return;
         }
         finishRemovals(userId, outcomes);
+    }
+
+
+    private void reflectInSlot(Long agentId, Map<String, ModelProviderDeclaration> providers, Map<Long, Map<String, Result>> outcomes) {
+        ownerReflects.acquireUninterruptibly();
+        try {
+            reflect(agentId, providers, outcomes);
+        } catch (RuntimeException ex) {
+            // 결과를 남기지 않으므로 「지우는 중」 항목은 마무리되지 않고 다음 맞추기가 다시 한다.
+            log.warn("개인 구독 토큰을 profile 에 맞추지 못했다 agent={} kind={}", agentId, ex.getClass().getSimpleName());
+        } finally {
+            ownerReflects.release();
+        }
     }
 
 

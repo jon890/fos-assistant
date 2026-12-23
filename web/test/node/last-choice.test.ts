@@ -8,7 +8,6 @@ import {
   initialPick,
   liveStage,
   needsOptionStep,
-  overBudget,
   personStage,
   pointsLimit,
   safeCommitBody,
@@ -16,8 +15,10 @@ import {
   safeLastChoice,
   safePreviewBody,
   selectableOption,
+  type ChoiceCandidate,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
+import { candidateOffer, overBudget } from "../../src/lib/choice-benefit.ts";
 import { safeProductOffer } from "../../src/lib/product-offer.ts";
 import { offerLive } from "../../src/lib/offer-state.ts";
 
@@ -82,6 +83,16 @@ function view(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+/** 옵션을 고르기 전 후보의 합계가 예산을 넘는가 */
+const over = (choice: LastChoice, candidate: ChoiceCandidate) =>
+  overBudget(
+    choice,
+    candidateOffer(choice, candidate, {
+      optionIds: [],
+      quantity: choice.quantity,
+    }).totalKrw,
+  );
 
 const parsed = (overrides: Record<string, unknown> = {}) =>
   safeLastChoice(view(overrides));
@@ -204,9 +215,9 @@ test("옵션 묶음에 값이 둘 이상일 때만 옵션 단계를 거치고 �
     needsOptionStep({ ...candidate, options: [candidate.options[0]] }),
     false,
   );
-  assert.equal(overBudget(choice, candidate), false);
-  assert.equal(overBudget(choice, { ...candidate, shippingKrw: 4200 }), true);
-  assert.equal(overBudget(parsed({ budgetKrw: null }), candidate), false);
+  assert.equal(over(choice, candidate), false);
+  assert.equal(over(choice, { ...candidate, shippingKrw: 4200 }), true);
+  assert.equal(over(parsed({ budgetKrw: null }), candidate), false);
 });
 
 test("옵션 추가 금액이 확인된 0원과 미확인 값을 구분한다", () => {
@@ -342,9 +353,9 @@ test("후보 합계와 예산 판단은 요청한 수량을 곱한 뒤 배송비
   const choice = parsed({ quantity: 2, budgetKrw: 30000 });
   const candidate = choice.candidates[0];
   assert.equal(candidateTotal(candidate, 2), 15900 * 2 + 3000);
-  assert.equal(overBudget(choice, candidate), true);
+  assert.equal(over(choice, candidate), true);
   assert.equal(
-    overBudget(parsed({ quantity: 1, budgetKrw: 30000 }), candidate),
+    over(parsed({ quantity: 1, budgetKrw: 30000 }), candidate),
     false,
   );
 });
