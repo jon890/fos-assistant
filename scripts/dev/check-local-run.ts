@@ -43,6 +43,12 @@ export const FAILED_STEP_FILE = "failed-step";
  */
 const UNIT_CONCURRENCY = 4;
 
+/**
+ * 어느 단계까지 돌지 정한다. light 는 가벼운 단계만, fast 는 바뀐 경로에 맞는 빠른 검사까지, full 은 전체 검사다.
+ * light 는 의존성을 설치하지 않고 대기열에 서지 않는다.
+ */
+export type Mode = "light" | "fast" | "full";
+
 /** grep -A3 '^알림:' 과 같게 알림 줄과 그 뒤 세 줄을 낸다. 떨어진 묶음 사이에는 -- 를 둔다. */
 export function noticeLines(log: string): string[] {
   const lines = log.split("\n");
@@ -106,7 +112,7 @@ function changedSinceBase(ROOT: string): string[] | null {
 export function checks(
   ROOT: string,
   logDir: string,
-  fast: boolean,
+  mode: Mode,
   all: boolean,
   skipBrowser: boolean,
   specs: string[],
@@ -314,6 +320,8 @@ export function checks(
       if (plan.tests.includes(contractFragments))
         step(contractFragments, fastTests[contractFragments]);
     }
+    // 뒤에 무거운 단계가 없으면 pnpm 을 쓰지 않는다.
+    if (mode === "light") return prSizePassed;
     // 품질 단계의 oxlint 와 oxfmt 가 web 의 의존성을 쓰므로 품질만 돌 때도 pnpm 이 있어야 한다.
     if (!plan || plan.web || plan.quality || plan.jsQuality)
       if (ensurePnpm() !== 0) throw new StepFailed("pnpm");
@@ -330,7 +338,7 @@ export function checks(
       step("web-test", webTest);
     }
     step("unit", unit);
-    // 구조 규칙은 Gradle 의 test 가 돌리고 qualityCheck 에는 없다. --fast 는 test 를 돌리지 않으므로 따로 부른다.
+    // 구조 규칙은 Gradle 의 test 가 돌리고 qualityCheck 에는 없다. 빠른 검사는 test 를 돌리지 않으므로 따로 부른다.
     if (plan.gradle) step("arch-test", archTest);
     if (!plan.quality && plan.jsQuality) {
       step("lint", cmd("pnpm", ["--dir", web, "lint"]));
@@ -390,7 +398,7 @@ export function checks(
 
   if (queued) {
     // 줄을 서는 사이 바뀐 파일도 보도록 계획을 다시 세운다. 가벼운 단계는 줄을 세운 쪽이 맡는다.
-    if (fast) heavyFast(planFast());
+    if (mode === "fast") heavyFast(planFast());
     else heavyFull();
     return 0;
   }
@@ -398,42 +406,44 @@ export function checks(
   console.log(`임시 로그(성공 시 삭제, 실패 시 보존): ${logDir}`);
   const before = treeState(ROOT);
   let plan: FastPlan | null = null;
-  if (fast) {
+  if (mode !== "full") {
     warnUntrackedDocs();
     plan = planFast();
-    if (plan.skipped.length > 0) {
-      console.log("바뀐 경로로 건너뛰는 단계(모두 돌리려면 --fast --all):");
+    if (mode === "fast" && plan.skipped.length > 0) {
+      console.log("바뀐 경로로 건너뛰는 단계(모두 돌리려면 --no-ci --all):");
       for (const reason of plan.skipped) console.log(`  ${reason}`);
     }
   } else if (specs.length > 0)
     console.log(`브라우저 검사는 인자로 준 spec 만 돌린다: ${specs.join(" ")}`);
 
   let prSizePassed = light(plan);
-  // 이미 자리를 쥔 채 불렸으면(orch slot heavy 로 감싼 호출) 다시 줄을 서지 않는다.
-  const prefix = process.env.HEAVY_SLOT_HELD ? [] : heavyPrefix();
-  if (prefix.length > 0) {
-    if (!prSizePassed) throw new StepFailed("pr-size");
-    handOff(prefix);
-  } else if (plan) heavyFast(plan);
-  else heavyFull();
+  if (mode !== "light") {
+    // 이미 자리를 쥔 채 불렸으면(orch slot heavy 로 감싼 호출) 다시 줄을 서지 않는다.
+    const prefix = process.env.HEAVY_SLOT_HELD ? [] : heavyPrefix();
+    if (prefix.length > 0) {
+      if (!prSizePassed) throw new StepFailed("pr-size");
+      handOff(prefix);
+    } else if (plan) heavyFast(plan);
+    else heavyFull();
+  }
 
   const after = treeState(ROOT);
   if (before === null || after !== before) {
     console.log(
-      "알림: 검사하는 사이 파일이 바뀌어 가벼운 단계를 다시 돈다. 무거운 단계의 결과도 낡았을 수 있다.",
+      `알림: 검사하는 사이 파일이 바뀌어 가벼운 단계를 다시 돈다.${mode === "light" ? "" : " 무거운 단계의 결과도 낡았을 수 있다."}`,
     );
-    prSizePassed = light(fast ? planFast() : null) && prSizePassed;
+    prSizePassed = light(mode === "full" ? null : planFast()) && prSizePassed;
   }
   if (!prSizePassed) {
-    console.error(
-      "나머지 빠른 검사를 통과했다. PR 크기 단계가 오류로 실패했다.",
-    );
+    console.error("나머지 검사를 통과했다. PR 크기 단계가 오류로 실패했다.");
     throw new StepFailed("pr-size");
   }
   console.log(
-    fast
-      ? "빠른 검사를 모두 통과했다. 나머지는 PR CI 가 확인한다."
-      : "모두 통과했다",
+    {
+      light: "가벼운 검사를 통과했다. 나머지는 push 뒤 PR CI 가 확인한다.",
+      fast: "빠른 검사를 모두 통과했다. 나머지는 PR CI 가 확인한다.",
+      full: "모두 통과했다",
+    }[mode],
   );
   return 0;
 }

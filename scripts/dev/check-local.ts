@@ -13,25 +13,29 @@
 // public-safe 출력에는 비공개 값이 있을 수 있어 성공·실패 모두 화면에 보인 뒤 로그를 지운다.
 // 조사 뒤 로그 정리: rm -r -- "<출력한 원본 로그의 상위 폴더>". 자동으로 만료하지 않는다.
 //
-// 몇 초에 끝나는 가벼운 단계를 먼저 돌리고, 모두 통과했을 때만 나머지를 맥 공용 무거운 검사 대기열(orch slot heavy)에 넘긴다.
+// --fast 는 몇 초에 끝나는 가벼운 단계만 돌고 끝난다. 대기열에 서지 않고, 나머지는 push 뒤 PR CI 가 확인한다.
+// 그 밖의 실행은 가벼운 단계를 먼저 돌리고, 모두 통과했을 때만 나머지를 맥 공용 무거운 검사 대기열(orch slot heavy)에 넘긴다.
 //   스스로 줄을 서므로 이 명령을 대기열로 감싸지 않는다. 감싸서 불러도 다시 줄을 서지 않고 모든 단계를 그 자리에서 돈다.
 //   orch 가 없는 머신과 CI 에서는 줄을 서지 않고 모든 단계를 차례로 돈다. 어느 쪽이든 도는 단계는 같다.
 //   PR 크기 단계가 오류로 실패하면 대기열에 넘기지 않고 멈춘다. 줄을 서지 않는 실행은 위처럼 나머지 검사를 계속한다.
 //   검사하는 사이 파일이나 커밋이 바뀌면 공개 정보 검사를 포함한 가벼운 단계를 끝에 다시 돈다.
 //   대기열 자체가 실패하면 마지막 줄이 `실패: 대기열(종료 코드 N)` 이다.
 //
-// 사용법: node scripts/dev/check-local.ts [--fast [--all] | --skip-browser] [브라우저 spec ...]
-// --fast 는 PR 을 열기 전에 쓴다. 몇 분 안에 끝나는 단계만 돈다.
-//   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/, 브라우저 이미지의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
+// 사용법: node scripts/dev/check-local.ts [--fast | --no-ci [--all] | --skip-browser] [브라우저 spec ...]
+// --fast 는 push 전에 쓴다. 의존성을 설치하지 않는 가벼운 단계만 돈다.
+//   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 플러그인 버전 조각 검사다. contracts/ 아래가 바뀌면 계약 변경 조각 검사도 돈다.
+//   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
+//   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
+//   타입, 테스트, 구조 규칙, lint, 포맷은 돌지 않는다. push 한 뒤 Draft PR 의 CI 가 확인한다.
+// --no-ci 는 CI 가 돌지 못할 때 push 전에 쓴다. 가벼운 단계 다음에 아래 단계를 더 돈다. 바쁜 맥에서는 수십 분이 걸린다.
+//   웹 typecheck, 웹 node 테스트, 루트 test/ 와 scripts/, 브라우저 이미지의 단위 테스트, 구조 규칙(archTest), 품질(코드 규칙, 포맷) 검사다.
 //   바뀐 파일을 CI 의 경로 판정(scripts/ci/ci-paths.mjs 의 classify)으로 나눠, CI 가 돌리지 않을 단계는 건너뛰고 그 까닭을 출력한다.
 //     CI 의 web job 이 돌지 않을 변경이면 web-typecheck, web-test 와 품질의 web 포맷 검사를 건너뛴다. 품질의 lint(oxlint)는 저장소 전체를 늘 본다.
 //     CI 의 backend 와 quality job 이 함께 돌지 않을 변경이면 archTest 와 품질의 Gradle 검사(Checkstyle, Spotless)를 건너뛴다.
 //     CI 의 quality job 이 돌지 않을 변경이면 품질 단계 전체를 건너뛴다. 그래도 검사 대상이 바뀌었으면 lint 와 포맷은 따로 돈다.
 //     공개 정보, PR 크기, 문서 길이 알림, 단위 테스트는 늘 돈다.
-//   --all 을 함께 주면 바뀐 경로와 상관없이 빠른 검사를 모두 돈다.
+//   --all 을 함께 주면 바뀐 경로와 상관없이 빠른 검사를 모두 돈다. 전부터 쓰던 --fast --all 도 이 실행과 같다.
 //   추적하지 않는 Markdown 파일이 있으면 경고하고 계속한다. 일부 문서 검사는 추적 파일만 보므로 stage 한 뒤 다시 확인한다.
-//   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
-//   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 //   SQL·Java 마이그레이션이나 purge fixture 가 바뀌면 PurgeClassificationTest 만 추가로 돌린다.
 //   평가 묶음이 바뀌면 EvalBundlesTest, profile 설치 코드나 fos-ctx 가 바뀌면 Hermes 설치 대조 테스트를 추가로 돌린다.
 //   connectors/ 아래가 바뀌면 플러그인 계약 테스트를 돌린다.
@@ -44,9 +48,9 @@
 //   비교 기준이 없으면 모든 단계를 돌린다. 바뀐 파일이 없으면 특정 경로에 한정된 테스트만 건너뛴다.
 //   나머지 backend 테스트, MySQL, 웹 빌드, 커넥터, Hermes 는 PR CI 가 확인한다.
 //   브라우저 shard 와 e2e 는 PR CI 도 「검사:전체」 라벨이 있을 때만 돌고, 6시간마다 도는 main 정기 실행이 확인한다.
-//   금융 대역을 실행하지 않는 --fast 에서는 tossinvest 의존성을 설치하지 않는다.
+//   금융 대역을 실행하지 않는 --fast 와 --no-ci 에서는 tossinvest 의존성을 설치하지 않는다.
 // 인자는 브라우저 검사에만 넘긴다. 인자가 없으면 브라우저 검사 전체를 돌린다.
-// 화면을 고쳤는데 --fast 를 쓰지 않을 때는 고친 화면과 그 컴포넌트를 쓰는 화면의 spec 을 준다.
+// 화면을 고쳤는데 --fast 나 --no-ci 를 쓰지 않을 때는 고친 화면과 그 컴포넌트를 쓰는 화면의 spec 을 준다.
 // CI 가 돌지 못하면 머지 전에 인자 없이 전체를 돌린다.
 //
 // 종료 코드: 0 모두 통과, 1 어느 단계가 실패, 2 사용법이나 Node 버전 오류.
@@ -59,6 +63,7 @@ import { capture, run } from "./check-local-actions.ts";
 import {
   checks,
   FAILED_STEP_FILE,
+  type Mode,
   QUEUED_LOG_DIR,
   StepFailed,
 } from "./check-local-run.ts";
@@ -72,14 +77,14 @@ const ROOT = resolve(
 
 function main(argv: string[]): number {
   const args = [...argv];
-  let fast = false;
+  let mode: Mode = "full";
   let all = false;
   let skipBrowser = false;
-  if (args[0] === "--fast") {
-    fast = true;
+  if (args[0] === "--fast" || args[0] === "--no-ci") {
+    mode = args.shift() === "--fast" ? "light" : "fast";
     skipBrowser = true;
-    args.shift();
     if (args[0] === "--all") {
+      mode = "fast";
       all = true;
       args.shift();
     }
@@ -89,13 +94,13 @@ function main(argv: string[]): number {
   }
   if (args[0]?.startsWith("--")) {
     console.error(
-      `옵션은 --fast [--all] 나 --skip-browser 중 하나만 맨 앞에 준다: ${args[0]}`,
+      `옵션은 --fast, --no-ci [--all], --skip-browser 중 하나만 맨 앞에 준다: ${args[0]}`,
     );
     return 2;
   }
   if (skipBrowser && args.length > 0) {
     console.error(
-      "--fast 나 --skip-browser 와 브라우저 spec 을 함께 줄 수 없다.",
+      "--fast, --no-ci, --skip-browser 와 브라우저 spec 을 함께 줄 수 없다.",
     );
     return 2;
   }
@@ -121,7 +126,7 @@ function main(argv: string[]): number {
     // 단위 테스트가 부르는 check-local.ts 까지 물려받아 가벼운 단계를 건너뛰지 않게 지운다.
     delete process.env[QUEUED_LOG_DIR];
     try {
-      return checks(ROOT, queuedLogDir, fast, all, skipBrowser, args, true);
+      return checks(ROOT, queuedLogDir, mode, all, skipBrowser, args, true);
     } catch (error) {
       if (!(error instanceof StepFailed)) throw error;
       writeFileSync(join(queuedLogDir, FAILED_STEP_FILE), error.message);
@@ -133,7 +138,7 @@ function main(argv: string[]): number {
   const logDir = mkdtempSync(join(tmpRoot, "fos-assistant-check."));
   let status = 1;
   try {
-    status = checks(ROOT, logDir, fast, all, skipBrowser, args, false);
+    status = checks(ROOT, logDir, mode, all, skipBrowser, args, false);
   } catch (error) {
     if (!(error instanceof StepFailed)) throw error;
     status = 1;
