@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { ID, STATE, cardWithLogin } from "./login-card-fixture.ts";
 import { fakeScreen } from "./fake-screen.ts";
@@ -533,3 +534,99 @@ for (const { name, moved, site } of [
         { username: "fos-test-user", password: "fos-test-secret-Wb2", site },
       ]);
   });
+
+/** 서버가 화면의 주소를 한 번 읽지 못해 칸은 있고 사이트가 빈 글인 카드다. */
+const UNKNOWN_SITE = { ...STATE, site: "", siteName: "" };
+
+/** 카드에 아이디와 비밀번호를 넣고, 뒤이어 읽는 카드를 바꾸는 함수를 준다. */
+async function typedCard(page: Page, first: object) {
+  const { card, posts } = await cardWithLogin(page, first, []);
+  let current: object = first;
+  let reads = 0;
+  await page.route(`**/handoffs/${ID}/login`, (route) => {
+    if (route.request().method() === "POST") return route.fallback();
+    reads += 1;
+    return route.fulfill({ json: current });
+  });
+  const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
+  const inputs = narrow ? await openSheet(page, card, "아이디") : card;
+  await inputs.getByLabel("아이디").fill("fos-test-user");
+  const password = inputs.getByLabel("비밀번호", { exact: true });
+  await password.fill("fos-test-secret-Wb1");
+  const show = async (next: object) => {
+    current = next;
+    const before = reads;
+    await expect.poll(() => reads).toBeGreaterThan(before + 1);
+  };
+  return { card, posts, password, show };
+}
+
+test("같은 사이트의 카드 사이에 사이트를 모르는 카드가 끼어도 넣던 비밀번호를 남긴다 @both", async ({
+  page,
+}) => {
+  const { card, show } = await typedCard(page, STATE);
+  const kept = card.getByLabel("비밀번호", { exact: true });
+
+  await show(UNKNOWN_SITE);
+  await expect(kept).toHaveValue("fos-test-secret-Wb1");
+  await show(STATE);
+  await expect(kept).toHaveValue("fos-test-secret-Wb1");
+});
+
+test("사이트를 모르는 카드를 거쳐 다른 사이트의 카드로 바뀌면 앞 사이트에서 넣던 비밀번호를 비운다 @both", async ({
+  page,
+}) => {
+  const { card, posts, show } = await typedCard(page, STATE);
+
+  await show(UNKNOWN_SITE);
+  await show({
+    ...STATE,
+    site: "other-login.com",
+    siteName: "other-login.com",
+  });
+
+  await expect(card.getByLabel("비밀번호", { exact: true })).toHaveValue("");
+  await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+  expect(posts).toEqual([]);
+});
+
+test("사이트를 모르는 카드가 보이는 동안 보내면 값을 넣던 카드의 사이트를 함께 보내 서버가 비교하게 한다 @both", async ({
+  page,
+}) => {
+  const { posts, password, show } = await typedCard(page, STATE);
+
+  await show(UNKNOWN_SITE);
+  await password.press("Enter");
+
+  await expect
+    .poll(() => posts)
+    .toEqual([
+      {
+        username: "fos-test-user",
+        password: "fos-test-secret-Wb1",
+        site: STATE.site,
+      },
+    ]);
+});
+
+test("처음부터 사이트를 모르는 카드면 값을 보내지 않고, 사이트를 알게 되면 넣던 값을 그 사이트와 함께 보낸다 @both", async ({
+  page,
+}) => {
+  const { posts, password, show } = await typedCard(page, UNKNOWN_SITE);
+
+  await password.press("Enter");
+  await show(UNKNOWN_SITE);
+  expect(posts).toEqual([]);
+
+  await show(STATE);
+  await password.press("Enter");
+  await expect
+    .poll(() => posts)
+    .toEqual([
+      {
+        username: "fos-test-user",
+        password: "fos-test-secret-Wb1",
+        site: STATE.site,
+      },
+    ]);
+});
