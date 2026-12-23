@@ -578,6 +578,10 @@ public class LoginCards {
             return null;
         }
         LoginCardState seen = entry.viewed;
+        if (!entry.finished && !entry.submitting && entry.unpressed != null && seen != null && entry.unpressed.equals(seen.unpressed())) {
+            // 고른 단추를 누르지 못한 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
+            return seen;
+        }
         if (!entry.finished && entry.step == LoginStep.HUMAN && seen != null && seen.step() == LoginStep.HUMAN) {
             // 사람 할 일 카드는 판단이 쓴 제목과 물음, 화면 단추를 그대로 돌려준다. 잠금을 쥔 요청이 있는 동안의 읽기가 고정 문구만 남은 카드로 바꾸지 않게 한다
             return seen;
@@ -591,7 +595,8 @@ public class LoginCards {
         }
         // 칸이나 그림 글자처럼 사람이 넣을 단계는 칸 없이 다시 그리지 않고, 잠금을 쥔 읽기가 마지막으로 돌려준 같은 단계의 카드를 그대로 돌려준다
         LoginCardState viewed = entry.viewed;
-        return viewed != null && viewed.step() == entry.step ? viewed : null;
+        // 다시 누르거나 화면을 열어 지운 누르지 못한 안내는 앞 카드로 다시 보이지 않는다
+        return viewed != null && viewed.step() == entry.step && Objects.equals(viewed.unpressed(), entry.unpressed) ? viewed : null;
     }
 
 

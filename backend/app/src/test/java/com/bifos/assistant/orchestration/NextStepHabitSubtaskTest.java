@@ -2,6 +2,8 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.context.domain.UnattendedInstructions;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -142,7 +144,7 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
         assertThat(asks.ask(dad.id(), askId, cardQuestion())).isEqualTo(AskOutcome.OPENED);
         ChatMessage said = messages.save(ChatMessage.fromUser(human.conversationId(), dad.id(), "국민카드로 해 줘", Instant.now().plusSeconds(1)));
 
-        assertThat(answers.reply(dad.id(), human.conversationId(), said.id(), retriedSchedule, workId, askId, List.of(List.of("국민카드")))).isTrue();
+        assertThat(answers.reply(dad.id(), human.conversationId(), said.id(), new RunOrigin(retriedSchedule, false), workId, askId, List.of(List.of("국민카드")))).isTrue();
         release("고르기");
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "첫 단계가 답을 받아 끝나고 뒤 단계도 끝난다");
 
@@ -214,9 +216,43 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
         assertThat(receivedHabit("고친일")).as("고친 줄").containsOnly(false);
         assertThat(receivedHabit("뒷일")).as("뒤에 이어지는 줄").containsOnly(false);
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::unattendedEdit).containsExactly(true, true, false, false);
+        assertThat(receivedViewOnly("고친일")).as("사용자가 보는 답이 고친 줄은 보기만 하는 기준을 받지 않는다").containsOnly(false);
         release("남은일");
         eventually(() -> submitted("마지막일"), "고치지 않은 줄이 고친 뒤에 시작한다");
         assertThat(receivedHabit("마지막일")).as("고치지 않은 줄").containsOnly(true);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("보기만 하는 답이 사람의 하위 작업을 다시 하게 하면 그 줄과 뒤 줄, 결과 답이 보기만 하고, 단추로 연 살펴보기에서 이어 간 답이 고치면 모두 기준을 받지 않는다")
+    void redoneSubtasksFollowViewOnlyEditor(boolean viewOnly) {
+        AgentExecution human = origin(false);
+        Long workId = create(human, step("첫일"), step("뒷일", 0), step(held("남은일")));
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED && submitted("남은일"), "앞 두 줄이 끝난다");
+        AgentExecution editor = editor(true);
+        jdbc.update("UPDATE agent_execution SET view_only = ? WHERE id = ?", viewOnly, editor.id());
+        stub().reset();
+        answerByMarks();
+
+        assertThat(edit(editor, workStep("고친일", row(workId, 0).id(), List.of()), workId)).isTrue();
+        eventually(() -> submitted("고친일") && submitted("뒷일"), "고친 줄과 뒤 줄이 다시 돈다");
+        release("남은일");
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains(RESULT_ANSWER)), "맡긴 일의 결과를 전한다");
+
+        assertThat(receivedViewOnly("고친일")).as("고친 줄").containsOnly(viewOnly);
+        assertThat(receivedViewOnly("뒷일")).as("뒤에 이어지는 줄").containsOnly(viewOnly);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::viewOnlyEdit).containsExactly(viewOnly, viewOnly, false);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).as("결과 답")
+            .allSatisfy(command -> assertThat(command.instructions().contains(UnattendedInstructions.SECTION)).isEqualTo(viewOnly));
+    }
+
+
+    /** 그 표지의 지시로 보낸 실행마다 보기만 하는 기준을 받았는지다. */
+    private List<Boolean> receivedViewOnly(String mark) {
+        return stub().received().stream()
+            .filter(command -> !command.input().contains(RESULT_ANSWER) && instructionOf(command.input()).contains(mark))
+            .map(command -> command.instructions().contains(UnattendedInstructions.SECTION)).toList();
     }
 
 

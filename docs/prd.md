@@ -116,7 +116,7 @@
 | 지금 | 기본 비서의 브라우저 쇼핑 | [기본 비서가 맡는 쇼핑 주문](features/connectors/shopping-order-by-model/README.md) |
 | 지금 | 답변 품질: 최신 정보 검색과 출처, 조사 진행 표시, 품질 평가 | [답변 품질](features/chat/answer-quality/README.md) |
 | 다음 | 실행 중 브라우저 함께 보기와 넘겨받기, 멈춘 단계부터 이어 가기의 남은 PR | [브라우저 함께 보기](features/browser/browser-cowork/README.md) |
-| 나중 | 조용한 시간 설정 화면, 웹 푸시의 알림 묶음별 끄기, 기기 이름 고치기와 지우기 | [먼저 알리기](features/proactive/attention/README.md) |
+| 나중 | 웹 푸시의 알림 묶음별 끄기, 기기 이름 고치기와 지우기 | [먼저 알리기](features/proactive/attention/README.md) |
 | 나중 | 예약 작업의 실패 다시 하기와 일시 정지 같은 다음 단계 | [예약 작업](features/proactive/schedule/README.md) |
 
 ## 범위 밖
@@ -184,6 +184,6 @@
 - `connector_action` 줄의 보관 기한과 정리. 지금은 도구 호출마다 남긴 줄을 지우지 않는다
 - 붙여 넣기로 연결한 플러그인에 다시 인증이 필요하다는 알림. 연결 상태에 재인증 상태가 없고, 토큰이 거절된 것을 연결 상태로 옮기는 지점도 없다. 그 상태를 정한 뒤 알림 종류를 더한다([`docs/features/proactive/attention/README.md`](features/proactive/attention/README.md))
 - 예약 작업의 실패 다시 하기와 일시 정지, 도구 미리 허락, 작업 제안. 목록과 넣지 않기로 한 것은 [`docs/features/proactive/schedule/README.md`](features/proactive/schedule/README.md) 의 「다음 단계」 가 갖는다
-- 조용한 시간 설정 화면, 웹 푸시의 알림 묶음별 끄기, 기기 이름 고치기와 지우기. 조용한 시간은 서버에 있고 처음 값(22:00~07:00)으로 돈다([`docs/features/proactive/attention/flow.md`](features/proactive/attention/flow.md) 의 "웹 푸시")
+- 웹 푸시의 알림 묶음별 끄기, 기기 이름 고치기와 지우기([`docs/features/proactive/attention/flow.md`](features/proactive/attention/flow.md) 의 "웹 푸시")
 - 먼저 살펴보기의 목표별 변화 판정. 외부 변화를 Control Plane 이 알지 못해 `NO_CHANGE` 로 모델을 건너뛰지 않는다. 남은 것은 [ADR-080](adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 의 「다음 단계」 가 갖는다
 - 플러그인 plugin 이 일반 에이전트용 `proactive-check` 스킬을 선언하는 manifest 칸. 지금은 그 스킬을 에이전트에 따로 둔다

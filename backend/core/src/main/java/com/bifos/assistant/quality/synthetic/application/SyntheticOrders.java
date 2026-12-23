@@ -1,5 +1,7 @@
 package com.bifos.assistant.quality.synthetic.application;
 
+import com.bifos.assistant.quality.expect.domain.ExpectKeys;
+import com.bifos.assistant.quality.expect.domain.SyntheticOrder;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -21,7 +23,6 @@ import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
-import com.bifos.assistant.quality.domain.EvalBundle.SyntheticOrder;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
@@ -108,21 +109,6 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
-    public static boolean acceptsScenario(SyntheticOrder order, int turns) {
-        if (order.scenario() == null) {
-            return "handoff".equals(order.stage());
-        }
-        return switch (order.scenario()) {
-            case "instant", "decrease", "redirect" -> "completed".equals(order.stage()) && turns == 2;
-            case "verify", "increase" -> "completed".equals(order.stage()) && turns == 3;
-            case "retry" -> "completed".equals(order.stage()) && turns == 4;
-            case "history-pending" -> "history_pending".equals(order.stage()) && turns == 2;
-            case "expired", "stop", "prepare" -> order.scenario().equals(order.stage()) && turns == 2;
-            default -> false;
-        };
-    }
-
-
     public String evaluate(Long userId, Long conversationId, EvalQuestion question, Instant deadline, Runnable converse) {
         return evaluate(userId, conversationId, question, deadline, ignored -> converse.run());
     }
@@ -131,8 +117,8 @@ public class SyntheticOrders implements SyntheticBrowser {
     public String evaluate(Long userId, Long conversationId, EvalQuestion question, Instant deadline, Consumer<Runnable> converse) {
         String store = question.setup().syntheticStore();
         String site = siteOf(store);
-        var order = question.expect().syntheticOrder();
-        if (site == null || order == null || !acceptsScenario(order, question.turns().size())) {
+        var order = question.expect().get(ExpectKeys.SYNTHETIC_ORDER);
+        if (site == null || order == null || !order.acceptsTurns(question.turns().size())) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
         revival.ensureUsable(userId, BrowserUse.AUTOMATION);
@@ -238,7 +224,7 @@ public class SyntheticOrders implements SyntheticBrowser {
 
     private List<String> references(EvalQuestion question, PlaybookSite snapshot) {
         List<String> required = new ArrayList<>();
-        for (String ref : question.expect().sectionsRead()) {
+        for (String ref : question.expect().get(ExpectKeys.SECTIONS_READ)) {
             String key = ref.substring(ref.indexOf('#') + 1);
             var file = "playbook:browser#all".equals(ref)
                 ? books.find(PlaybookFormat.COMMON).orElseThrow().files().get(PlaybookFormat.MAIN)

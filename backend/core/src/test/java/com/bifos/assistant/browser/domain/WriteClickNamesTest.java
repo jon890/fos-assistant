@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,7 +52,7 @@ class WriteClickNamesTest {
             Map.of("ref", "e2", "kind", "button", "label", "일정 삭제", PageRead.CLICK_KIND, "undecided"),
             Map.of("ref", "e3", "kind", "button", "label", "검색")), false, "doc");
 
-        List<Map<String, Object>> wide = read.wideModelElements(WriteClickNames::write);
+        List<Map<String, Object>> wide = read.modelElements(false, WriteClickNames::write, Set.of());
 
         assertThat(wide.get(0)).containsEntry("free_click", true).doesNotContainKey(PageRead.CLICK_KIND);
         assertThat(wide.get(1)).doesNotContainKey("free_click").doesNotContainKey(PageRead.CLICK_KIND);
