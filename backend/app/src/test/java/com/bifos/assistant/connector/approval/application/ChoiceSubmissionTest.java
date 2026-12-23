@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
@@ -94,6 +95,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentFlowCodec codec;
     @Autowired
     PaymentFlows flows;
+    @Autowired
+    ConnectorHandoffs handoffCards;
     @Autowired
     PaymentContinuations continuations;
     @Autowired
@@ -378,6 +381,31 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(verify.handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
         assertThat(verify.handoff().tab()).isEqualTo("GRAND");
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("인증이 만료돼 다시 누른 뒤 늦게 뜬 인증 화면은 추가 인증 안내를 그대로 둔 채 새로 띄운 화면이라고 알리고, 그 인증을 마친 뒤 또 뜬 인증은 새로 띄운 화면이 아니다")
+    void lateVerificationAfterRetryIsReopened() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.reopened()).isFalse());
+        empty(expired());
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(click(order("컵", 0, 18900, true), false)).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+
+        assertThat(submissions.handVerification(caller, "LATE")).isTrue();
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
+            assertThat(card.reopened()).isTrue();
+            assertThat(card.note()).isEqualTo("추가 인증은 직접 진행해 주세요.");
+        });
+
+        flows.finished(handoff(), true);
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(screens).judge(any(), any(), any(), any(), any());
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.reopened()).isFalse());
     }
 
 

@@ -6,8 +6,7 @@ import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import java.util.concurrent.atomic.AtomicReference;
@@ -90,7 +89,7 @@ public class ConnectorFinancialIntake {
     private final ProactiveCheckGuard checks;
     private final ProductOfferIntake offers;
     private final ConnectorBindingRepository bindings;
-    private final HermesConnectorClient hermes;
+    private final ConnectorManifests connectorManifests;
     private final PlatformTransactionManager transactionManager;
 
 
@@ -268,7 +267,7 @@ public class ConnectorFinancialIntake {
                 .filter(found -> found.agent().id().equals(caller.agentId()))
                 .map(found -> new Target(found.connection().connectorId(), found.mcpServer(), found.agent().hermesProfile()))
                 .orElseThrow());
-            var manifest = ConnectorManifests.find(hermes, binding.connectorId()).orElseThrow();
+            var manifest = connectorManifests.find(binding.connectorId()).orElseThrow();
             var contract = guard.read(manifest);
             String tool = contract.operations().keySet().stream()
                 .filter(name -> ConnectorExecutionSnapshot.CHECKOUT.equals(contract.kind(name)))

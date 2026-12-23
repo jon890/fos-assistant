@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
@@ -8,12 +9,12 @@ import com.bifos.assistant.connector.action.application.dto.ConnectorActionResul
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
-import com.bifos.assistant.context.application.dto.ContextFreshness;
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.ContextTrust;
-import com.bifos.assistant.context.application.ResultHeader;
+import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
 import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
@@ -25,7 +26,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -88,6 +91,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
     private final Clock clock;
     private final ContextProperties contextProperties;
     private final ServiceTimeProperties serviceTime;
+    private final UnattendedOrigins origins;
 
 
     @Override
@@ -103,10 +107,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
         // 하위 작업 실행의 승인 결과는 비서의 자동 turn 이 아니라 그 하위 작업의 다시 실행이 받는다(multi-task-card 설계 「멈춤과 조용한 이어 가기」)
         Set<UUID> inSubtasks = undelivered.isEmpty() ? Set.of()
             : Set.copyOf(rows.findPublicIdsInSubtasks(undelivered.stream().map(ConnectorActionResult::actionId).toList()));
-        return undelivered.stream()
-            .filter(result -> !inSubtasks.contains(result.actionId()))
-            .map(result -> autoTurnResult(result, now))
-            .toList();
+        return autoTurnResults(conversationId, undelivered.stream().filter(result -> !inSubtasks.contains(result.actionId())).toList(), now);
     }
 
 
@@ -129,9 +130,21 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             .map(ConnectorActionResultSource::actionIdOf)
             .flatMap(Optional::stream)
             .toList();
-        Instant now = clock.instant();
-        return actions.resultsFor(conversationId, userId, actionIds).stream()
-            .map(result -> autoTurnResult(result, now))
+        return autoTurnResults(conversationId, actions.resultsFor(conversationId, userId, actionIds), clock.instant());
+    }
+
+
+    /** 결과마다 그 승인을 요청한 실행이 사람이 시작하지 않은 일에서 나왔는지를 함께 적는다. 승인 줄을 찾지 못하면 그렇다고 본다. */
+    private List<AutoTurnResult> autoTurnResults(Long conversationId, List<ConnectorActionResult> results, Instant now) {
+        if (results.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Long> requestedBy = new HashMap<>();
+        rows.findByConversationIdAndUserIdAndPublicIdIn(
+            conversationId, results.getFirst().userId(), results.stream().map(ConnectorActionResult::actionId).toList())
+            .forEach(action -> requestedBy.put(action.publicId(), action.originExecutionId()));
+        return results.stream()
+            .map(result -> autoTurnResult(result, now).withOrigin(origins.fromUnattendedWork(requestedBy.get(result.actionId()))))
             .toList();
     }
 

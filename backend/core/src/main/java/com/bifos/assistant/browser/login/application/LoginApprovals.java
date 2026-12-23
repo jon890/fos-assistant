@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
@@ -94,6 +95,7 @@ public class LoginApprovals {
             if (!entry.finished && entry.tab != null && entry.step == LoginStep.REJECTED
                 && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 entry.retriedAt = now;
+                entry.recordHumanActivity(now);
                 int before = entry.presses;
                 if (entry.provider != null) {
                     // 간편 로그인의 계정 탭에서 만난 거부다. 원래 사이트 화면에 계정 사이트의 값을 넣지 않도록 고른 단추부터 다시 한다
@@ -107,6 +109,7 @@ public class LoginApprovals {
                 return LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
+            entry.recordHumanActivity(now);
             Optional<LoginEntry.Pick> resend = entry.resend();
             // 승인 기다림의 다시 요청은 사람이 다시 승인을 기다리는 단계로 돌아가므로 접지 않는다
             int before = entry.presses;
@@ -212,26 +215,29 @@ public class LoginApprovals {
         boolean leaves = entry.step == LoginStep.ACCOUNT || entry.step == LoginStep.CONSENT;
         entry.humanPressed = null;
         logins.pressing(entry);
-        if (!elements.press(entry.userId, tab, pick.doc(), pick.element())) {
-            log.info("card approval press skipped site={}", entry.site);
+        PressOutcome outcome = elements.attempt(entry.userId, tab, pick.doc(), pick.element());
+        if (outcome != PressOutcome.NOT_SENT && entry.step == LoginStep.CODE) {
+            // 사람이 고른 인증번호 요청이다. 눌렸는지 모를 때도 요청한 것으로 적어, 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지
+            // 않는다(스펙 DECISION54). 문자가 두 번 가지 않게 한다
+            entry.requestedAt = entry.submits;
+            entry.requestedLabel = pick.element().label();
+        }
+        if (outcome != PressOutcome.PRESSED) {
+            log.info("card approval press skipped site={} reason={}", entry.site, outcome == PressOutcome.UNKNOWN ? "press_unknown" : "press_not_sent");
             // 화면이 바뀌어 누르지 않았다. 숨은 요소가 끼어 번호만 밀리면 지문이 같아 옛 번호의 판단이 다시 나오므로, 그 판단을 지우고 1초를 기다리지 않고 지금 화면을 바로 판단한다
             forgetShown(entry);
             // 휴대폰 승인으로 로그인 탭이 사이트로 넘어간 뒤 남은 단추를 누른 경우다. 판단이 끝을 보면 끝이다
             return logins.judgedEnd(entry, judging.card(entry, tab.tab(), LoginCards.state(entry, null), true));
         }
         log.info("card approval pressed site={}", entry.site);
+        entry.recordHumanActivity(clock.instant());
         if (leaves && origin != null) {
             // 계정 항목과 동의 단추는 누르면 화면이 넘어간다. 넘어가기 전의 같은 화면을 다시 판단한 카드를 열지 않게 누른 자리를 적는다
             entry.humanPressed = new LoginEntry.Pressed(tab.tab(), origin, pick.element().n(), pick.element().label(), System.nanoTime());
         }
-        if (!pick.account().isEmpty() && entry.provider != null) {
+        if (!pick.account().isEmpty() && entry.provider != null && entry.provider.returned == null) {
             // 사람이 고른 계정 항목이다. 로그인이 끝나면 방식과 함께 이 계정을 기억한다(설계 「PR9 동의와 계정 고르기」)
             picks.chosen(entry, pick.account());
-        }
-        if (entry.step == LoginStep.CODE) {
-            // 사람이 고른 인증번호 요청이다. 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지 않는다(스펙 DECISION54)
-            entry.requestedAt = entry.submits;
-            entry.requestedLabel = pick.element().label();
         }
         // 다시 보내기처럼 같은 문서의 남은 시간만 바뀌면 지문이 같아 앞 판단의 시계를 쓰게 된다. 누른 화면의 판단을 지워 바뀐 화면을 다시 판단한다
         forgetShown(entry);
@@ -275,7 +281,7 @@ public class LoginApprovals {
     }
 
 
-    /** 진행 기록의 잠금을 3초까지 기다려 잡는다. 카드가 닫힌 기록이면 놓고 거절한다. 잡으면 사람의 마지막 요청 때를 바꾼다. */
+    /** 진행 기록의 잠금을 3초까지 기다려 잡는다. 카드가 닫힌 기록이면 놓고 거절한다. 잡으면 진행 기록의 보존 시각을 갱신한다. */
     private LoginEntry waitLocked(LoginEntry entry) {
         if (!entry.lockSoon()) {
             throw BrowserLogins.busy(entry, "approval_locked");
@@ -289,7 +295,7 @@ public class LoginApprovals {
             entry.lock.unlock();
             throw BrowserLogins.busy(entry, "approval_collapsed");
         }
-        entry.touchedAt = clock.instant();
+        entry.retainedAt = clock.instant();
         return entry;
     }
 }

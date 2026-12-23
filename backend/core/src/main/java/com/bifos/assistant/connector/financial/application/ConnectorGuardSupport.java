@@ -4,7 +4,6 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.error.ApiException;
@@ -24,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ConnectorGuardSupport {
     private final ConnectorBindingRepository bindings;
     private final UserAccessPolicy access;
-    private final HermesConnectorClient hermes;
+    private final ConnectorManifests connectorManifests;
     private final HermesProperties properties;
     private final ConnectorExecutionGuard guard;
     private final PlatformTransactionManager transactionManager;
@@ -51,7 +50,7 @@ public class ConnectorGuardSupport {
             require(Objects.equals(connectionId, before.connectionId())
                 && revision.equals(before.connectionUpdatedAt())
                 && profile.equals(before.profile()) && connectorId.equals(before.connectorId()));
-            var manifest = ConnectorManifests.find(hermes, before.connectorId()).orElseThrow(ConnectorGuardSupport::rejected);
+            var manifest = connectorManifests.find(before.connectorId()).orElseThrow(ConnectorGuardSupport::rejected);
             require(manifest.schema() == 2 && before.mcpServer().equals(manifest.mcpServer())
                 && protocol.equals(guard.read(manifest).protocol())
                 && manifestSha256.equals(manifest.executionGuardManifestSha256()));

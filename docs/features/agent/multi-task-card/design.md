@@ -250,7 +250,7 @@ stateDiagram-v2
 
 | 끝난 것 | 입력 |
 | --- | --- |
-| "다 했어요" 나 로그인 끝으로 닫은 넘기기 | 웹이 보내던 정해 둔 글(`HandoffButtons`, `HandoffLoginContinuation` 의 글)과 같은 글 |
+| "다 했어요" 나 로그인 끝으로 닫은 넘기기 | 종류마다 정해 둔 마침 글(`HandoffNeed.done()`). 웹이 보내던 글과 같다 |
 | 저장한 로그인으로 다시 로그인 | 로그인 끝 글과 같은 글. 뒤에서 마친 다시 로그인은 지금처럼 `DONE` 으로 닫혀 사람의 로그인 끝과 구분하지 않는다 |
 | 넘기기가 닫힌 `WAITING` 승인 | "멈춘 승인한 작업을 이어 간다. `approval_resume` 도구를 한 번 부른다" |
 | 승인한 실행의 결과(`SUCCEEDED`, `FAILED`, 확인한 `UNKNOWN`) | 지금 자동 turn 이 받던 글과 같은 글(`ConnectorActionResultSource` 의 글 만들기를 함께 쓴다). 실패와 모르는 결과는 "같은 동작을 새 승인으로 바로 다시 시도하지 않는다. 결과를 모르면 먼저 결과를 확인한다. 다른 방법이나 다시 할지를 사람이 정해야 하면 ask_user 로 묻는다" 를 붙인다. 다시 하면 그때도 새 승인 카드를 거친다(DECISION6 을 실패에도 쓰고, [맡은 에이전트의 질문 카드 스펙](../delegated-ask/spec.md) DECISION17 이 묻는 길을 더했다) |
@@ -303,7 +303,7 @@ stateDiagram-v2
 | 전달 묶음 | 지금처럼 `result_delivery` 한 줄을 만들고 `work_id` 를 적는다. 항목은 `("WORK", <일 번호>)` 하나다. 다시 전달은 일의 줄에서 같은 입력을 다시 만든다. 결과 실행을 `DELEGATION` 항목으로 두면 다시 전달이 위임 결과 입력으로 읽는다. 같은 트랜잭션에서 그 일의 모든 실행 줄에 전했다고 적는다 |
 | 다시 전달 | 결과 답이 실패하거나 중지되면 묶음이 `FAILED`, `STOPPED` 로 남고 지금 다시 전달 API 로 다시 받는다(스펙 DECISION19). 단추는 알림 줄이 아니라 카드에 둔다. PR1 의 마지막 단계가 단추를 카드에 두어 PR2 전에도 다시 받을 수 있다 |
 
-`chat` 이 위임 실행 줄을 직접 읽는 지금 길(`findConversationsWithUndeliveredResults`, `ChatDeliveryInput`)은 `subtask_id` 가 빈 줄만 본다. 먼저 살펴보기 트리와 예약 작업의 위임은 일이 아니어서 이 길로 전하지만, 스펙 DECISION17, DECISION24 대로 위임 결과의 알림 줄("결과가 도착했어요")과 결과 도착 줄은 이 길에서도 만들지 않는다(DECISION16). 그 묶음의 다시 전달 단추는 알림 줄 대신 결과 답 아래(`last_attempt_execution_id`)에, 실행 없이 실패한 묶음은 대화 끝에 그린다. Hermes 내장 위임의 결과는 맡긴 일 카드가 없는 결과라 지금 그대로다.
+`chat` 이 위임 실행 줄을 직접 읽는 지금 길(`findConversationsWithUndeliveredResults`, `ChatDeliveryInput`)은 `subtask_id` 가 빈 줄만 본다. 먼저 살펴보기 트리와 예약 작업의 위임은 일이 아니어서 이 길로 전하지만, 스펙 DECISION17, DECISION24 대로 위임 결과의 알림 줄("결과가 도착했어요")과 결과 도착 줄은 이 길에서도 만들지 않는다(DECISION16). 그 묶음의 다시 전달 단추는 알림 줄 대신 결과 답 아래(`last_attempt_execution_id`)에, 실행 없이 실패한 묶음은 [에이전트 스킬](../agent-skill/flow.md) 의 "결과 다시 전달" 이 정한 자리에 그린다. Hermes 내장 위임의 결과는 맡긴 일 카드가 없는 결과라 지금 그대로다.
 
 ### 카드 응답
 
@@ -444,7 +444,7 @@ stateDiagram-v2
 | 저장한 로그인으로 다시 로그인(`HandoffRelogins`) | 대기 메시지 `RELOGGED_MESSAGE` 를 대화에 넣는다 | 넣지 않고 같은 이어 가는 turn 을 연다. "저장한 로그인으로 다시 로그인했어요" 알림 줄은 지금처럼 남는다 |
 | "그만할래요" | 그만두는 글을 비서에게 보낸다 | 바꾸지 않는다. 사람이 그만둔다고 말한 것이라 대화에 남는다 |
 
-이어 가는 turn 은 지금 읽기 전용 대화의 길(`ChatService.runContinuation`)을 넓혀, 정해 둔 글(`HandoffLoginContinuation.doneText`)을 Hermes 입력으로만 보내고 사용자 메시지로 저장하지 않는다. 같은 대화 잠금과 같은 Hermes session 을 쓴다. 그 turn 의 답 메시지는 로그인 카드가 있던 답의 이어짐으로 표시해, 웹이 두 답을 사이에 사용자 메시지 없이 한 답으로 이어 그린다. 표시는 메시지 줄의 칸 `chat_message.continues_message_id`(그 넘기기를 낸 실행의 답 메시지 번호)다. 웹은 메시지 응답만 보고 그리고, 실행 줄에 종류 칸을 더하지 않으려고 이렇게 정했다. 웹은 알림 줄을 건너뛴 바로 앞 줄이 그 앞 답일 때만 붙여 그린다(`visible-turns.ts`). 흐르는 동안에도 같은 모양이게 이어 가는 turn 의 `started` 사건이 같은 번호(`continuesMessageId`)를 보내고, 웹은 기다림 줄과 흐르는 답에 그 번호를 붙인다. 이어 가는 turn 의 실행은 원래 turn 의 질문(`question_message_id`)을 이어받아, 그 turn 이 남긴 기억에 사람 없는 실행의 출처 표시(`UNATTENDED`)가 붙지 않는다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 이 turn 이 일을 만들면 `origin_execution_id` 가 이 turn 의 실행이라 카드는 이어진 답 아래에 붙는다.
+이어 가는 turn 은 지금 읽기 전용 대화의 길(`ChatService.runContinuation`)을 넓혀, 정해 둔 글(`HandoffNeed.doneFor`)을 Hermes 입력으로만 보내고 사용자 메시지로 저장하지 않는다. 같은 대화 잠금과 같은 Hermes session 을 쓴다. 그 turn 의 답 메시지는 로그인 카드가 있던 답의 이어짐으로 표시해, 웹이 두 답을 사이에 사용자 메시지 없이 한 답으로 이어 그린다. 표시는 메시지 줄의 칸 `chat_message.continues_message_id`(그 넘기기를 낸 실행의 답 메시지 번호)다. 웹은 메시지 응답만 보고 그리고, 실행 줄에 종류 칸을 더하지 않으려고 이렇게 정했다. 웹은 알림 줄을 건너뛴 바로 앞 줄이 그 앞 답일 때만 붙여 그린다(`visible-turns.ts`). 흐르는 동안에도 같은 모양이게 이어 가는 turn 의 `started` 사건이 같은 번호(`continuesMessageId`)를 보내고, 웹은 기다림 줄과 흐르는 답에 그 번호를 붙인다. 이어 가는 turn 의 실행은 원래 turn 의 질문(`question_message_id`)을 이어받아, 그 turn 이 남긴 기억에 사람 없는 실행의 출처 표시(`UNATTENDED`)가 붙지 않는다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 이 turn 이 일을 만들면 `origin_execution_id` 가 이 turn 의 실행이라 카드는 이어진 답 아래에 붙는다.
 
 이어 가는 turn 을 열 수 없으면(대화 잠금이 다른 turn 에 있음, 배포 중) 지금 읽기 전용 대화처럼 카드를 남기고 거절 답을 준다. 이어 가는 turn 이 실패하면 지금처럼 "로그인 뒤 작업을 이어 가지 못했어요" 알림 줄을 남긴다. 저장한 로그인으로 다시 로그인이 뒤에서 끝났는데 그 대화의 turn 이 돌고 있거나 배포 중이면 넘기기를 열어 둔 채 미뤄 둔다. 같은 대화에서 다른 사이트의 카드가 함께 미뤄질 수 있어 대화마다 미룬 순서대로 둔다. turn 이 닫히거나 받지 않기가 풀리면 다음 turn 을 정하는 `NextTurnDispatcher` 가 포트 `HeldContinuations` 로 미룬 것 하나를 대기 메시지보다 먼저 열고, 남은 것은 그 turn 이 닫힌 뒤 차례마다 하나씩 연다. 그 사이 사람이 카드를 닫았으면 건너뛴다. 서버가 다시 뜨면 미룬 것은 사라지고 카드가 남는다.
 

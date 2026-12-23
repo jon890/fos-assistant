@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
-// 계약 테스트 파일. 차례로 돌리고 처음 실패에서 멈춘다.
-const CONTRACT_TESTS = [
+// 계약 테스트 파일. 차례로 돌리고 처음 실패에서 멈춘다. HERMES_SOURCE 를 읽는 파일이 빠지면 test/repo/hermes-contract-tests.test.ts 가 실패한다.
+export const CONTRACT_TESTS = [
   "test_hermes_contract.py",
   "test_hermes_runs_stream_contract.py",
   // 사건 실행의 도구 판정이 기대는 내장 도구 목록과 코드 실행 안의 session 전달 지점이다(ADR-20261105 / event-watch).
@@ -40,6 +40,8 @@ const CONTRACT_TESTS = [
   "test_mcp_park_log_contract.py",
   // 로컬 검증 스택이 공용 모델 계정의 한도를 로그인 파일에서 읽으며 기대는 상태 값과 시각 형식이다(infra/local/provider-route.ts 의 providerStates).
   "test_account_limit_contract.py",
+  // 이름만 있는 기본 제공자가 기대는 답하기 전 요약 함수와 요약 설정 이름, 한도 실패 글이다(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저 준비된다」).
+  "test_unselected_provider.py",
 ];
 
 class Exit extends Error {

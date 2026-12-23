@@ -94,7 +94,8 @@ public class DelegatedTaskCards implements DelegationSubtaskStates {
         cards.addAll(read.works().cards());
         cards.replaceAll(card -> placed(conversationId, card));
         List<DeliveryRef> failed = deliveryReads.unattachedRetryable(conversationId).stream()
-            .map(state -> new DeliveryRef(state.deliveryId(), state.status().name()))
+            .map(state -> new DeliveryRef(state.deliveryId(), state.status().name(),
+                placeMessages.lastAt(conversationId, state.updatedAt()).orElse(null)))
             .toList();
         return new TaskCardsView(cards, earlier(read.built().recheckAt(), read.works().recheckAt()), List.of(), failed);
     }

@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -280,7 +281,7 @@ public class SavedLoginFill {
      */
     private Optional<JudgeSlot.Result> afterSubmit(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
         Optional<JudgeSlot.Result> now = shown;
-        for (int i = 0; i < MAX_AUTO && now.isPresent() && judging.autoPress(entry, tab, now.get()); i++) {
+        for (int i = 0; i < MAX_AUTO && now.isPresent() && judging.autoPress(entry, tab, now.get()) != AutoPressResult.NONE; i++) {
             driver.settle(entry.userId, tab.tab());
             now = judgeNow(entry, tab.tab());
         }
@@ -305,7 +306,7 @@ public class SavedLoginFill {
                 break;
             }
             boolean chosen = opensSiteLogin(entry, judgment);
-            if (chosen && judging.autoPress(entry, tab, shown.get())) {
+            if (chosen && judging.autoPress(entry, tab, shown.get()) == AutoPressResult.PRESSED) {
                 driver.settle(entry.userId, tab.tab());
                 return judgeNow(entry, tab.tab());
             }
@@ -487,6 +488,9 @@ public class SavedLoginFill {
     static void confirmed(LoginEntry entry, SavedLoginReason reason, Judged last) {
         if (reason == null && last.step() == LoginStep.DONE) {
             entry.savedValuesSite = null;
+            if (entry.provider != null && entry.provider.returned != null) {
+                entry.provider.savedAccountValues = false;
+            }
         }
     }
 

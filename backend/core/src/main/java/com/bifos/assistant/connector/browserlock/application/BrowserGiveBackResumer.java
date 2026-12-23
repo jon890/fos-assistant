@@ -50,23 +50,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserGiveBackResumer {
 
-    /** 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같은 「다 했어요」 글이다. 서버가 넣으므로 같은 글을 갖는다. */
-    private static final Map<HandoffNeed, String> DONE = Map.ofEntries(
-        Map.entry(HandoffNeed.LOGIN, "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.SIMPLE_AUTH, "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.CAPTCHA, "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.DEVICE_CHECK, "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.BOT_CHECK, "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.UNEXPECTED_PAGE, "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.HUMAN_BROWSER, "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.CONNECTION, "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.PAYMENT, "결제를 마쳤어요. 주문을 확인해 주세요."),
-        Map.entry(HandoffNeed.PAYMENT_AUTH, "결제 인증을 마쳤어요. 주문을 확인해 주세요."),
-        Map.entry(HandoffNeed.TAB_CHECK, "탭을 확인했어요."),
-        Map.entry(HandoffNeed.HUMAN_STEP, "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요."));
-    /** 웹 {@code HANDOFF_OTHERS_KEPT} 와 같은 끝 말이다. 대화에 멈춘 일이 여럿이어도 그 사이트의 일만 이어 가게 한다. */
-    private static final String OTHERS_KEPT = "다른 일은 그대로 두세요.";
-
     private final ConnectorHandoffRepository handoffs;
     private final ConnectorBrowserHumanCards humanCards;
     private final HandoffButtons buttons;
@@ -180,7 +163,7 @@ public class BrowserGiveBackResumer {
         key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
         HandoffCloseView closed = buttons.closeForGiveBack(user, card);
         if (closed.result() == HandoffCloseResult.CONTINUE) {
-            String text = doneText(closed.siteName(), card.handoff().need())
+            String text = card.handoff().need().doneFor(closed.siteName())
                 + turns.resumeNote(user.id(), card.handoff().at()).map(note -> " " + note).orElse("");
             sends.add(() -> send(user, card, text));
             return new Resumed(closed, key);
@@ -216,13 +199,6 @@ public class BrowserGiveBackResumer {
         } catch (RuntimeException ex) {
             log.warn("browser give back next turn failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
         }
-    }
-
-
-    /** 그 카드의 「다 했어요」 글이다. 웹 {@code handoffDoneText} 와 같은 모양이다. */
-    static String doneText(String site, HandoffNeed need) {
-        String done = DONE.getOrDefault(need, DONE.get(HandoffNeed.HUMAN_BROWSER));
-        return site == null || site.isBlank() ? done + " " + OTHERS_KEPT : "[" + site + "] " + done + " " + OTHERS_KEPT;
     }
 
 

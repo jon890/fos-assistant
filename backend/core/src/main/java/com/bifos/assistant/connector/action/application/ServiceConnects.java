@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
-import com.bifos.assistant.connector.action.application.dto.ConnectRequested;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.domain.WebHosts;
@@ -19,11 +18,11 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -41,7 +40,6 @@ import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -67,9 +65,8 @@ class ServiceConnects implements ServiceConnectRequests {
     private final ConnectorSiteOwners owners;
     private final ServiceConnectTabs connectTabs;
     private final BrowserLoginRequester requester;
+    private final ConnectorActionSignals signals;
     private final ConversationNotices conversations;
-    private final NotificationService notifications;
-    private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final HandoffOpenings openings;
@@ -209,7 +206,7 @@ class ServiceConnects implements ServiceConnectRequests {
                 actions.replaceArgsHash(locked.id(), Sha256.hex(next.json()));
             }
             actions.touchHandoff(locked.id(), clock.instant());
-            new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(locked));
+            signals.publishAfterCommit(List.of(locked));
             return locked;
         });
         if (action == null) {
@@ -244,10 +241,10 @@ class ServiceConnects implements ServiceConnectRequests {
         } else if (!check.https()) {
             body = status(INVALID_URL);
         } else {
-            ConnectRequested requested = requester.requestConnect(user, origin, tab, site, then);
+            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then);
             body = status(requested.status());
             if (requested.cardId() != null) {
-                body.put(BrowserLoginRequests.SITE_CHANGE_PENDING.equals(requested.status()) ? "cardId" : "handoff_id", requested.cardId().toString());
+                body.put(requested.is(BrowserLoginRequests.SITE_CHANGE_PENDING) ? "cardId" : "handoff_id", requested.cardId().toString());
             }
             body.put("then", then);
         }

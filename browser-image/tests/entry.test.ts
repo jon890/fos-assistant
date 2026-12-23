@@ -591,6 +591,8 @@ async function windowsWith(ids: string[]) {
       infos.map((info) => ({ id: info.targetId, url: URL_NOW })),
     close: async (id: string) => {
       if (id === "stuck") throw new Error("close failed");
+      // 프레임의 창이 떠 있어 남긴 창이다
+      if (id === "framed") return false;
       closed.push(id);
     },
   } as unknown as CdpHttp;
@@ -623,6 +625,7 @@ test("그 창이 누른 뒤 연 새 창과 그 새 창이 연 창은 닫고, 감
   open("LONE");
   open("WORKER", "A", "service_worker");
   open("stuck", "A");
+  open("framed", "A");
   assert.equal(await off(), 2);
   assert.deepEqual(closed, ["P1", "P2"]);
   // 끈 뒤에 열린 창은 닫지 않는다

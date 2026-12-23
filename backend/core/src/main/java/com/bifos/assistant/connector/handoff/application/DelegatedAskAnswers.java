@@ -46,13 +46,19 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
      * {@code VALIDATION_FAILED}, 그 하위 작업이 끝났으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
     public DelegatedAskView answer(Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen) {
+        return answer(userId, conversationId, workId, askId, chosen, false);
+    }
+
+
+    private DelegatedAskView answer(
+        Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen, boolean fromUnattendedWork) {
         DelegatedAskRow ask = find(userId, conversationId, workId, askId);
         AskContent content = asks.content(ask).orElseThrow(DelegatedAskAnswers::notFound);
         String problem = content.answerProblem(chosen);
         if (problem != null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, problem);
         }
-        asks.answer(userId, ask, content.answered(chosen));
+        asks.answer(userId, ask, content.answered(chosen), fromUnattendedWork);
         scheduler.requestResume(userId, ask.getSubtaskId());
         return new DelegatedAskView(ask.getExecutionId(), ask.getSubtaskId(), ask.getAgentId(), content.questions(), AskState.ANSWERED,
             null, chosen, ask.getAskedAt());
@@ -60,7 +66,7 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
 
 
     @Override
-    public boolean reply(Long userId, Long conversationId, Long questionMessageId, Long workId, Long askId, List<List<String>> answers) {
+    public boolean reply(Long userId, Long conversationId, Long questionMessageId, boolean fromUnattendedWork, Long workId, Long askId, List<List<String>> answers) {
         Instant askedAt = find(userId, conversationId, workId, askId).getAskedAt();
         boolean saidAfterAsk = messages.findById(questionMessageId)
             .filter(message -> message.role() == MessageRole.USER && Objects.equals(message.senderUserId(), userId)
@@ -69,7 +75,7 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
         if (!saidAfterAsk) {
             return false;
         }
-        answer(userId, conversationId, workId, askId, answers);
+        answer(userId, conversationId, workId, askId, answers, fromUnattendedWork);
         return true;
     }
 

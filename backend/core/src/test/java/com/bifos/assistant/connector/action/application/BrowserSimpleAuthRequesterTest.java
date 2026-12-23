@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -36,7 +37,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -65,7 +65,7 @@ class BrowserSimpleAuthRequesterTest {
     private final UUID handoff = UUID.randomUUID();
     private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, conversations,
         Clock.systemUTC(), transactions, mock(ConnectorActionBodies.class), screens, auths, logins, owners,
-        new HandoffOpenings(actions, mock(NotificationService.class), conversations, mock(BrowserHumanHold.class), mock(ApplicationEventPublisher.class)));
+        new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations, mock(BrowserHumanHold.class)));
 
 
     @BeforeEach
@@ -115,7 +115,7 @@ class BrowserSimpleAuthRequesterTest {
     @Test
     @DisplayName("로그인 방식 고르기 화면에서 서버가 여는 항목을 대신 눌러 열지 못했으면 원격 화면의 로그인 카드로 넘겨 사람이 간편인증을 고르게 한다")
     void handsEntryOverToRemoteScreen() {
-        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(BrowserLoginRequests.REQUESTED);
+        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         assertThat(requester.openEntry(USER, 99L, TAB, "안내")).isEqualTo(SimpleAuthRequests.REMOTE);
 
@@ -155,7 +155,7 @@ class BrowserSimpleAuthRequesterTest {
     @DisplayName("화면에 카드가 받지 못하는 칸이 있으면 줄을 적지 않고 원격 화면의 로그인 카드로 넘긴다")
     void handsOverToRemoteScreen() {
         when(screens.judge(7L, TAB, REQUEST)).thenReturn(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, "example.com", "unexpected_password"));
-        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(BrowserLoginRequests.REQUESTED);
+        when(logins.requestLogin(USER, 99L, TAB, "안내")).thenReturn(LoginCardResult.of(BrowserLoginRequests.REQUESTED));
 
         var result = requester.request(USER, 99L, TAB, REQUEST, "안내");
         assertThat(result.status()).isEqualTo(SimpleAuthRequests.REMOTE);

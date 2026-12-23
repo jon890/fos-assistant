@@ -113,6 +113,9 @@ public class LoginJudge {
             Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input));
             Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
             judged = reading.map(LoginJudgmentReader.Reading::judgment);
+            if (ask.providerReturned()) {
+                judged = judged.filter(judgment -> judgment.login() || judgment.flow().done());
+            }
             // 화면과 맞지 않아 뺀 후보 칸의 이름만 남긴다
             dropped = reading.map(found -> String.join("+", found.dropped())).orElse("");
             if (judged.isEmpty()) {
@@ -126,8 +129,9 @@ public class LoginJudge {
         }
         long ms = (System.nanoTime() - started) / 1_000_000;
         if (failure == null) {
-            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, dropped={}, screen={}, ms={}", ask.site(), ask.question(),
-                judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), dropped, shown.shape(), ms);
+            log.info("로그인 판단: site={}, question={}, stage={}, done={}, moving={}, fields={}, dropped={}, screen={}, ms={}", ask.site(), ask.question(),
+                judged.map(LoginJudge::stageName).orElse(""), judged.map(judgment -> String.valueOf(judgment.flow().done())).orElse(""),
+                judged.map(judgment -> String.valueOf(judgment.flow().moving())).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), dropped, shown.shape(), ms);
             judged.ifPresent(judgment -> basis(judgment, shown, ask.held()).ifPresent(basis -> log.info("로그인 판단 근거: site={}, stage={}, {}", ask.site(),
                 stageName(judgment), basis)));
         } else {
@@ -148,6 +152,12 @@ public class LoginJudge {
         context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
         context.put("site", ask.site());
         context.put("providerSite", ask.providerSite());
+        if (ask.providerReturned()) {
+            context.put("providerReturned", true);
+        }
+        if (ask.loginRequested()) {
+            context.put("loginRequested", true);
+        }
         context.put("previousStep", ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT));
         context.put("submitted", ask.submitted());
         if (ask.blocked() != null) {

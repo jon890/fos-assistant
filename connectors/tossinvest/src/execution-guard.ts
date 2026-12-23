@@ -4,6 +4,7 @@ import { bounded } from "./transport.ts";
 import { clock } from "./rate-limit.ts";
 import type { Env } from "./runtime.ts";
 import { validAccountSeq } from "./constants.ts";
+import { isObject, type JsonObject } from "./values.ts";
 import { reject, type Args } from "./trading-body.ts";
 
 export const sha256 = (raw: string) =>
@@ -14,7 +15,7 @@ export function strictJson(
   raw: string,
   limit = 16384,
   integersOnly = false,
-): any {
+): unknown {
   if (!raw.isWellFormed() || Buffer.byteLength(raw) > limit) reject();
   let position = 0;
   const whitespace = () => {
@@ -33,7 +34,7 @@ export function strictJson(
     }
     return reject();
   };
-  const visit = (depth: number): any => {
+  const visit = (depth: number): unknown => {
     if (depth > 5) reject();
     whitespace();
     const char = raw[position];
@@ -43,8 +44,8 @@ export function strictJson(
       const object = char === "{";
       const end = object ? "}" : "]";
       const keys = new Set<string>();
-      const pairs: Array<[string, any]> = [];
-      const values: any[] = [];
+      const pairs: Array<[string, unknown]> = [];
+      const values: unknown[] = [];
       whitespace();
       if (raw[position] !== end) {
         while (true) {
@@ -105,6 +106,11 @@ export function takeApproval(env: Env) {
   return authority;
 }
 type Authority = ReturnType<typeof takeApproval>;
+/** 객체가 아니면 거절한다. `null` 은 앞서처럼 TypeError 로 실패해 진단 코드가 같다. */
+function claimFields(value: unknown): JsonObject {
+  if (value === null) throw new TypeError("claim fields are null");
+  return isObject(value) ? value : reject();
+}
 const canonicalUuid = (value: unknown) =>
   typeof value === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -150,10 +156,12 @@ export async function claimApproval(
     Buffer.from(signature, "base64url").toString("base64url") !== signature
   )
     reject();
-  const payload = strictJson(
-    new TextDecoder("utf-8", { fatal: true }).decode(payloadBytes),
-    3072,
-    true,
+  const payload = claimFields(
+    strictJson(
+      new TextDecoder("utf-8", { fatal: true }).decode(payloadBytes),
+      3072,
+      true,
+    ),
   );
   const digest = sha256(raw);
   const scope = { account_seq: account };
@@ -200,10 +208,12 @@ export async function claimApproval(
   if (response.status !== 200) reject();
   const bytes = await bounded(response);
   if (bytes.length > 4096) reject();
-  const result = strictJson(
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-    4096,
-    true,
+  const result = claimFields(
+    strictJson(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      4096,
+      true,
+    ),
   );
   if (
     !isDeepStrictEqual(Object.keys(result).sort(), [

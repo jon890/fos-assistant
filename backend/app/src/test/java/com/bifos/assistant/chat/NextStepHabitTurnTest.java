@@ -1,0 +1,495 @@
+package com.bifos.assistant.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
+import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
+import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.port.CheckTurn;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.DelegationWakeEnabled;
+import com.bifos.assistant.testsupport.NativeResultFixtures;
+import com.bifos.assistant.testsupport.TestAutoTurnResultSource;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 대화 turn 의 지시문에 이어서 할 일 습관 문서와 「이어서 할 일」 절이 드는지를 turn 종류마다 본다(docs/features/proactive/next-step-habit/design.md 의 「사람이 시작한 일인지 판정하기」).
+ * 실행 줄에 적힌 값도 함께 본다. 모든 값은 합성이다.
+ */
+@BackendIntegrationTest
+@DelegationWakeEnabled
+class NextStepHabitTurnTest {
+
+    private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
+    private static final String HABIT = "이어서 할 일: 장부 적기";
+    private static final String OTHER = "장부를 두는 곳";
+    private static final String SECTION = "# 이어서 할 일\n\n";
+
+    @Autowired
+    MemoryService memoryService;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    ChatService chat;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    ApplicationEventPublisher publisher;
+
+    @Autowired
+    TestAutoTurnResultSource testResults;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    ChatAttachmentRepository attachmentRows;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionEventRepository executionEvents;
+
+    @Autowired
+    MemoryRepository memories;
+
+    @Autowired
+    ResultDeliveryRepository deliveries;
+
+    @Autowired
+    HermesRunsClient hermes;
+
+    private CurrentUser dad;
+    private Agent chief;
+    private Agent worker;
+    private Conversation conversation;
+    private AgentExecution root;
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        awaitAllIdle();
+        stub().reset();
+        testResults.reset();
+        jdbc.update("DELETE FROM hermes_session_binding");
+        deliveries.deleteAll();
+        executionEvents.deleteAll();
+        executions.deleteAll();
+        attachmentRows.deleteAll();
+        messages.deleteAll();
+        agents.deleteAll();
+        memories.deleteAll();
+        users.deleteAll();
+
+        AppUser user = users.save(AppUser.of("dad@example.com", "dad", 1L, UserRole.MEMBER));
+        dad = currentUser(user);
+        chief = primaries.make(user, agents.save(agent("dad", "비서", user.id())));
+        worker = agents.save(agent("worker", "조사원", user.id()));
+        conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
+        root = executions.save(AgentExecution.builder()
+            .userId(dad.id())
+            .conversationId(conversation.id())
+            .agentId(chief.id())
+            .profileName("dad")
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .fromUnattendedWork(false)
+            .startedAt(Instant.now())
+            .build());
+        memoryService.createDocument(dad, "core", "next-step-purchase", HABIT, "구매가 끝나면 장부에 적을지 제안한다");
+        memoryService.createDocument(dad, "core", "ledger", OTHER, "장부는 책상 위 파일이다");
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        stub().releaseSubmits();
+        awaitAllIdle();
+        testResults.reset();
+    }
+
+
+    @Test
+    @DisplayName("사람이 보낸 메시지의 답에는 습관 문서가 들고, 예약 작업의 답에는 습관 문서만 빠진다")
+    void humanTurnSeesHabitAndScheduledTurnDoesNot() {
+        stub().willReturn(result("run", "completed", "답"));
+
+        chat.send(dad, conversation.id(), "오늘 할 일을 알려 줘", "dad");
+        assertHabit(true);
+
+        scheduledTurn();
+        assertHabit(false);
+        assertThat(lastInstructions()).as("다른 문서는 그대로 든다").contains(OTHER);
+    }
+
+
+    @Test
+    @DisplayName("비서가 먼저 살펴보는 실행은 이어서 할 일 절과 습관 문서를 받지 않고, 다른 기억은 그대로 받는다")
+    void proactiveCheckHidesSectionAndHabit() {
+        CheckTurn check = mock(CheckTurn.class);
+        when(check.instructions()).thenReturn("살펴보기 지시");
+        when(check.input()).thenReturn("새로 알릴 것이 있는지 살펴봐 줘");
+        when(check.notifyStart()).thenReturn(true);
+        when(check.startNotice()).thenReturn("살펴보기를 시작했어요");
+        when(check.memoryCollections()).thenReturn(null);
+        when(check.answer(any(), any())).thenReturn(new CheckAnswer("새로 알릴 것이 없어요", true, false));
+        stub().willReturn(result("run", "completed", "새로 알릴 것이 없다"));
+
+        chat.runProactiveCheck(dad, conversation.id(), null, check, event -> {
+        });
+
+        assertHabit(false);
+        assertThat(lastInstructions()).contains(OTHER);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에서 시작한 로그인 뒤 이어 가는 답은 두 번 이어 가도 습관 문서를 받지 않고, 사람 대화에서 시작했으면 두 번 다 받는다")
+    void loginContinuationKeepsOrigin() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+
+        Long scheduled = scheduledTurn();
+        Long next = continueAfterLogin(scheduled);
+        assertHabit(false);
+        continueAfterLogin(next);
+        assertHabit(false);
+
+        Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
+        next = continueAfterLogin(human);
+        assertHabit(true);
+        continueAfterLogin(next);
+        assertHabit(true);
+    }
+
+
+    @Test
+    @DisplayName("답을 받지 못한 질문을 다시 시도하면 사람의 질문은 습관 문서를 받고, 예약 작업의 지시는 받지 않는다")
+    void retryKeepsOrigin() {
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(() -> chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad")).isInstanceOf(ApiException.class);
+        retry();
+        assertHabit(true);
+
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(this::scheduledTurn).isInstanceOf(ApiException.class);
+        retry();
+        assertHabit(false);
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 일의 결과를 전하는 답은 처음에도 다시 전할 때도 습관 문서를 받는다")
+    void humanDelegationResultSeesHabit() {
+        deliverTwice(delegated(root, false));
+
+        assertHabits(true, true);
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 일이 중간에 질문을 올렸어도 그 결과를 전하는 답과 다시 전하는 답은 이어서 할 일 절을 받고, 예약 작업이라는 설명과 이어서 할 일을 진행하라는 문장을 받지 않는다")
+    void promotedHumanWorkResultGetsSection() {
+        promotedTwice(false);
+
+        List<HermesRunCommand> sent = stub().received();
+        assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
+        assertThat(sent).allSatisfy(command -> assertThat(command.instructions())
+            .contains(SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE)
+            .doesNotContain(TurnIntent.OWN_RESULT_RULE, "이어서 할 일이 있으면 진행한다")
+            .as("기억을 쓰지 못하는 답이라 기억 절은 없다").doesNotContain("# 기억\n\n"));
+        assertThat(sent.getLast().instructions()).contains("이 결과 때문에 일을 새로 맡기거나 같은 도구를 다시 부르지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 맡긴 일이 중간에 질문을 올렸으면 그 결과를 전하는 답과 다시 전하는 답은 이어서 할 일 절을 받지 않고 그 일의 결과만 전하라는 지시를 받는다")
+    void promotedScheduledWorkResultHidesSection() {
+        promotedTwice(true);
+
+        List<HermesRunCommand> sent = stub().received();
+        assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
+        assertThat(sent).allSatisfy(command -> assertThat(command.instructions())
+            .contains(TurnIntent.OWN_RESULT_RULE)
+            .doesNotContain(SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE));
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 맡긴 일의 결과를 전하는 답은 처음에도 다시 전할 때도 습관 문서를 받지 않는다")
+    void scheduledDelegationResultHidesHabit() {
+        deliverTwice(delegated(root, true));
+
+        assertHabits(false, false);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업 결과를 다시 전한 뒤 첫 시도가 맡긴 하위 실행의 결과를 전하는 답도 습관 문서를 받지 않는다")
+    void childOfFirstAttemptKeepsOrigin() {
+        deliverTwice(delegated(root, true));
+        AgentExecution firstAttempt = executions.findAll().stream()
+            .filter(execution -> execution.status() == ExecutionStatus.FAILED).findFirst().orElseThrow();
+
+        AgentExecution child = delegated(firstAttempt, null);
+        assertThat(child.startedFromUnattendedWork(executions::findById)).as("맡긴 실행의 값").isTrue();
+        publisher.publishEvent(new DelegationFinished(conversation.id(), child.id()));
+        awaitIdle(conversation.id());
+
+        assertThat(stub().received()).hasSize(3);
+        assertHabit(false);
+    }
+
+
+    @Test
+    @DisplayName("Hermes 하위 작업의 결과는 맡긴 실행이 사람 대화면 습관 문서를 받고, 예약 작업이면 처음에도 다시 전할 때도 받지 않는다")
+    void nativeResultKeepsOrigin() {
+        nativeTwice(root);
+        assertHabits(true, true);
+
+        deliveries.deleteAll();
+        jdbc.update("DELETE FROM hermes_session_binding");
+        stub().reset();
+        AgentExecution scheduled = executions.save(execution(chief).fromUnattendedWork(true).build());
+        nativeTwice(scheduled);
+        assertHabits(false, false);
+    }
+
+
+    @Test
+    @DisplayName("사람이 맡긴 결과와 예약 작업이 맡긴 결과를 한 답이 함께 전하면 습관 문서를 받지 않는다")
+    void mixedResultsHideHabit() {
+        delegated(root, false);
+        deliverTwice(delegated(root, true));
+
+        assertHabits(false, false);
+    }
+
+
+    private Long scheduledTurn() {
+        return chat.runScheduledTurn(dad, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
+        }).executionId();
+    }
+
+
+    private Long continueAfterLogin(Long originExecutionId) {
+        chat.runContinuation(dad, conversation.id(), null, "로그인을 마쳤어요. 이어 가세요", originExecutionId, event -> {
+        });
+        return latest().id();
+    }
+
+
+    private void retry() {
+        stub().willReturn(result("run", "completed", "다시 쓴 답"));
+        chat.retryQuestion(dad, conversation.id(), event -> {
+        });
+    }
+
+
+    /** 첫 전달을 실패로 끝내고 한 번 다시 전한다. */
+    private void deliverTwice(AgentExecution done) {
+        stub().willReturn(result("auto", "failed", null));
+        publisher.publishEvent(new DelegationFinished(conversation.id(), done.id()));
+        awaitIdle(conversation.id());
+        ResultDelivery delivery = onlyDelivery();
+        assertThat(delivery.status()).as("첫 시도가 실패한 묶음").isEqualTo(DeliveryStatus.FAILED);
+        stub().willReturn(result("retry", "completed", "다시 정리한 답"));
+        chat.retryDelivery(dad, conversation.id(), delivery.id(), event -> {
+        });
+    }
+
+
+    /** 질문을 올려 따로 돈 일의 결과를 실패로 끝내고 한 번 다시 전한다. 기억을 읽기만 하는 답이 된다. */
+    private void promotedTwice(boolean fromUnattendedWork) {
+        testResults.offer(conversation.id(),
+            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork));
+        deliverTwice(delegated(root, fromUnattendedWork));
+    }
+
+
+    private void nativeTwice(AgentExecution origin) {
+        Instant stoppedAt = Instant.now().minusSeconds(60);
+        NativeResultFixtures.binding(
+            jdbc, origin.profileName(), dad.id(), origin.id(), true, stoppedAt.minusSeconds(60), stoppedAt, "SUCCEEDED", "찾은 결과", "자료 찾기");
+        deliverTwice(origin);
+    }
+
+
+    private void assertHabits(boolean first, boolean retried) {
+        List<HermesRunCommand> sent = stub().received();
+        assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
+        assertThat(sent).extracting(command -> command.instructions().contains(HABIT)).containsExactly(first, retried);
+        assertThat(sent).as("이어서 할 일 절").extracting(command -> command.instructions().contains(SECTION)).containsExactly(first, retried);
+        assertThat(sent).allSatisfy(command -> assertThat(command.instructions()).contains(OTHER));
+        assertThat(latest().startedFromUnattendedWork(executions::findById)).isEqualTo(!retried);
+    }
+
+
+    /** 마지막으로 보낸 지시문에 습관 문서가 드는지와, 그 실행 줄에 적힌 값이 같은 판정인지 본다. */
+    private void assertHabit(boolean seen) {
+        assertThat(lastInstructions().contains(HABIT)).as("지시문에 습관 문서가 드는지").isEqualTo(seen);
+        assertThat(lastInstructions().contains(SECTION)).as("지시문에 이어서 할 일 절이 드는지").isEqualTo(seen);
+        assertThat(latest().startedFromUnattendedWork(id -> Optional.empty())).as("실행 줄에 적힌 값").isEqualTo(!seen);
+    }
+
+
+    private String lastInstructions() {
+        return stub().received().getLast().instructions();
+    }
+
+
+    private AgentExecution latest() {
+        return executions.findByUserIdOrderByIdDesc(dad.id(), PageRequest.of(0, 1)).getFirst();
+    }
+
+
+    /** {@code origin} 이 맡겨 끝난 위임 실행이다. {@code fromUnattendedWork} 가 null 이면 값이 빈 옛 실행이다. */
+    private AgentExecution delegated(AgentExecution origin, Boolean fromUnattendedWork) {
+        AgentExecution execution = execution(worker)
+            .parentExecutionId(origin.id())
+            .rootExecutionId(origin.treeRootId())
+            .delegationKey(UUID.randomUUID().toString())
+            .fromUnattendedWork(fromUnattendedWork)
+            .build();
+        execution.recordOutput("조사 결과");
+        return executions.save(execution);
+    }
+
+
+    private AgentExecution.Builder execution(Agent agent) {
+        return AgentExecution.builder()
+            .userId(dad.id())
+            .conversationId(conversation.id())
+            .agentId(agent.id())
+            .profileName(agent.hermesProfile())
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(Instant.now().minusSeconds(300));
+    }
+
+
+    private ResultDelivery onlyDelivery() {
+        List<ResultDelivery> rows = deliveries.findAll();
+        assertThat(rows).as("전달 묶음").hasSize(1);
+        return rows.getFirst();
+    }
+
+
+    private static CurrentUser currentUser(AppUser user) {
+        return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+    }
+
+
+    private static Agent agent(String code, String name, Long ownerId) {
+        return Agent.of(
+            code,
+            name,
+            code,
+            "http://agent-runtime.test/p/" + code,
+            CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD,
+            AgentVisibility.PRIVATE,
+            ownerId);
+    }
+
+
+    private static HermesRunResult result(String runId, String status, String output) {
+        return HermesRunResult.of(runId, "session", status, output, "model", "provider", TokenUsage.empty());
+    }
+
+
+    private void awaitAllIdle() {
+        conversations.findAll().forEach(it -> awaitIdle(it.id()));
+    }
+
+
+    private void awaitIdle(Long conversationId) {
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (turns.markOf(conversationId).running()) {
+            if (System.nanoTime() > deadline) {
+                fail("대화 %d 의 turn 이 %s 안에 끝나지 않았다", conversationId, WAIT_LIMIT);
+            }
+            pause();
+        }
+    }
+
+
+    private static void pause() {
+        try {
+            Thread.sleep(10);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            fail("기다리는 중에 끊겼다");
+        }
+    }
+}

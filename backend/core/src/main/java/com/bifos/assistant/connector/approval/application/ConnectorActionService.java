@@ -8,15 +8,12 @@ import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.connector.action.application.BrowserApprovalWake;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
@@ -38,7 +35,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorConversationGrantRepo
 import com.bifos.assistant.connector.action.infra.ConnectorToolGrantRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -53,7 +49,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -98,18 +93,15 @@ public class ConnectorActionService implements ConnectionApprovals {
         ConnectorConnectionRepository connections,
         ConnectorBindingRepository bindings,
         AppUserRepository users,
-        ConnectorCatalogCache catalog,
         HermesConnectorClient connector,
         LiveProperties<DelegationProperties> delegation,
-        ApplicationEventPublisher events,
-        NotificationService notifications,
-        ConversationNotices conversations,
+        ConnectorActionDetails details,
+        ConnectorActionSignals signals,
         DecisionFeedbackRecorder feedback,
         ConnectorActionBodies bodies,
         ConnectorFinancialApproval financialApproval,
         ControlPlaneApprovals controlPlane,
         ConnectorApprovalBrowser approvalBrowser,
-        BrowserApprovalWake browserWake,
         PlatformTransactionManager transactionManager,
         Clock clock,
         ConnectorWorkLogs workLogs,
@@ -123,8 +115,8 @@ public class ConnectorActionService implements ConnectionApprovals {
         this.controlPlane = controlPlane;
         this.spendGuard = new EvaluationSpendGuard(users);
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
-        this.details = new ConnectorActionDetails(actions, catalog, clock, connections, browserWake);
-        this.signals = new ConnectorActionSignals(events, notifications, conversations);
+        this.details = details;
+        this.signals = signals;
         this.approval = new ConnectorActionApproval(
             actions,
             grants,

@@ -1,9 +1,10 @@
 package com.bifos.assistant.context.application;
 
+import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
 import com.bifos.assistant.context.application.dto.ContextBundle;
-import com.bifos.assistant.context.application.dto.ContextFreshness;
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.ContextSelection;
 import com.bifos.assistant.context.application.dto.ContextSource;
@@ -74,6 +75,7 @@ public class ContextAssembler implements OmittedMemories {
             무엇을 얼마나 찾을지, 어떤 출처를 볼지는 질문과 틀렸을 때의 피해를 보고 정한다. 검색 결과의 요약만으로 모자라면 web_extract 로 페이지를 읽는다.
             검색해 확인한 사실에는 web_search 와 web_extract 가 돌려준 주소로 출처 링크를 단다. 주소를 지어내지 않고, 적은 이름과 링크가 같은 곳을 가리키는지 확인한다.
             최종 답은 그 답만 읽어도 되게 한 메시지로 합쳐 쓴다.
+            도구를 부르는 사이에 쓴 글은 실행이 끝나면 화면과 대화에서 사라진다. 사용자가 남겨 달라고 한 원문이나 목록은 최종 답에 그대로 넣고, 사이에 쓴 글을 위에 남겼다고 가리키지 않는다.
 
             ## 도구 쓰는 법
 
@@ -135,12 +137,24 @@ public class ContextAssembler implements OmittedMemories {
      * 모든 에이전트 실행에 요청자 그룹의 공통 지침({@link SharedInstructions})을 넣고 그 뒤에 요청자의 프로필 구역({@link UserProfileInstructions})과 이 실행의 기억 글을 붙인다. 절마다 넣는 실행은 절 목록이
      * 정한다. 대화 실행은 검색과 출처 절과 확인 절을, {@code memory_remember} 를 받는 실행은 기억 절을 더 받는다(ADR-20261204 / memory-auto-save).
      *
+     * <p>맡긴 하위 실행과 먼저 살펴보기가 쓴다. 「이어서 할 일」 절은 넣지 않는다.
+     *
      * @param user 실행을 요청한 사용자. 그 그룹이 고친 절이 기본값 대신 들어간다
      * @param scope 실행을 여는 쪽이 정한 범위다. 먼저 살펴보기는 기억 지침도 받지 않는다
      */
     public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope) {
+        return withResponseInstructions(context, user, scope, false);
+    }
+
+
+    /**
+     * 대화 답이 쓰는 조립이다.
+     *
+     * @param nextStepHabit 「이어서 할 일」 절을 넣는가. 사람이 시작한 일의 대화 답과 결과 답이면 범위와 상관없이 참이다
+     */
+    public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope, boolean nextStepHabit) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        String instructions = sharedInstructions.compose(user.groupId(), scope) + profileInstructions.sectionFor(user.id(), scope);
+        String instructions = sharedInstructions.compose(user.groupId(), scope, nextStepHabit) + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();
         }
@@ -172,7 +186,17 @@ public class ContextAssembler implements OmittedMemories {
      * @param question 사용자가 보낸 turn 의 글이나 위임받은 실행의 작업 글
      */
     public AssembledContext assemble(CurrentUser user, Long agentId, String question) {
-        return assembleIn(user, memories.accessOf(agentId), question);
+        return assemble(user, agentId, question, false);
+    }
+
+
+    /**
+     * 실행을 여는 쪽이 쓰는 조립이다. 사람이 시작하지 않은 일의 실행이면 이어서 할 일 습관 문서를 요약, 색인, 질문 관련 구역에서 모두 뺀다.
+     *
+     * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 실행인가. 실행 줄에도 같은 값을 적는다
+     */
+    public AssembledContext assemble(CurrentUser user, Long agentId, String question, boolean fromUnattendedWork) {
+        return assembleIn(user, memories.accessOf(agentId).startedBy(fromUnattendedWork), question);
     }
 
 

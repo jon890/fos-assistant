@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -121,8 +122,22 @@ public class ProviderSteps {
             return notEnded(given);
         }
         entry.provider.filled = true;
-        Judged after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
-        return new Judged(after.step(), after.form(), given.progress(), given.submitted());
+        // 낸 값이 바로 원래 사이트로 돌려보내면 따라가는 중에 진행 기록이 새로 잡힌다. 그 전에 냈다고 적어야 이 흐름의 제출로 센다
+        // 진행 자체는 앞당겨 적지 않는다. 적으면 따라가는 동안 인증번호를 청해도 되는 화면으로 읽혀 한 번 더 요청한다
+        if (given.submitted()) {
+            entry.markSubmitted();
+        }
+        boolean wasBack = entry.provider.returned != null;
+        entry.following = given.submitted();
+        Judged after;
+        try {
+            after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
+        } finally {
+            entry.following = false;
+        }
+        // 이번에 원래 사이트로 돌아왔으면 제공자의 제출 진행을 사이트 화면에 옮기지 않는다
+        boolean returnedNow = !wasBack && entry.provider != null && entry.provider.returned != null;
+        return new Judged(after.step(), after.form(), returnedNow ? entry.progress : given.progress(), given.submitted());
     }
 
 
@@ -277,7 +292,7 @@ public class ProviderSteps {
                 // 계정 단계 없이 사이트 도메인에 남은 팝업이다. 간편 로그인이 아니라 그 탭의 일반 로그인으로 본다
                 sameSite(entry, tab);
             }
-            if (seen(entry, tab.tab(), shown.get())) {
+            if (seen(entry, tab.tab(), shown.get(), driver)) {
                 continue;
             }
             if (awaitsPressed(entry, tab, shown.get(), status, pressedSince)) {
@@ -300,7 +315,7 @@ public class ProviderSteps {
                     return filled.get();
                 }
             }
-            if (judging.autoPress(entry, tab, shown.get())) {
+            if (judging.autoPress(entry, tab, shown.get()) != AutoPressResult.NONE) {
                 pressedSince = System.nanoTime();
                 sleep(timing.poll());
                 continue;
@@ -338,7 +353,7 @@ public class ProviderSteps {
      * 도메인이고({@link LoginSites#serviceSite}), 돌아온 탭이 그 서비스 안의 다른 호스트로 옮겨 가면 줄과 호스트를 따라 바꾼다. 판단이 계정 사이트
      * 주소의 화면을 원래 사이트라고 잘못 답하면 돌아온 것으로 보지 않는다. 그 밖의 주소면 줄은 원래 사이트로 남아 값 넣기의 경계가 다른 사이트로 거절한다.
      */
-    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result) {
+    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result, BrowserLoginDriver driver) {
         ProviderStage stage = entry.provider;
         LoginJudgment judgment = result.judgment();
         if (stage == null || stage.sameSite || judgment == null) {
@@ -368,9 +383,18 @@ public class ProviderSteps {
             entry.refreshWatch.run();
         }
         if (first) {
+            if (driver != null) {
+                entry.providerReturned(stage.returned, driver.progress(entry.userId, stage.returned.loginHost(), Optional.empty(), 0, Set.of()));
+            }
             log.info("provider login returned to site site={} row={}", entry.site, stage.returnedSite);
         }
         return first;
+    }
+
+
+    /** 판단 흐름의 단위 검사가 복귀 탭만 확인할 때 쓰는 호출이다. */
+    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        return seen(entry, tab, result, null);
     }
 
 
@@ -424,6 +448,8 @@ public class ProviderSteps {
         if (stage.account != null) {
             stage.account.release().close();
         }
+        // 새로 연 계정 창에는 아직 낸 값이 없다
+        entry.following = false;
         stage.account = new LoginTab(found.tab(), host, hold, url);
         stage.accountSite = site(url);
         stage.accountStep = true;
@@ -438,6 +464,7 @@ public class ProviderSteps {
     /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 둔다. 그 팝업의 일반 로그인이고 방식은 기록하지 않는다. */
     private void sameSite(LoginEntry entry, LoginTab popup) {
         ProviderStage stage = entry.provider;
+        entry.following = false;
         stage.account = popup;
         stage.accountSite = entry.site;
         stage.sameSite = true;

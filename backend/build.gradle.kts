@@ -192,6 +192,11 @@ subprojects {
         extendsFrom(configurations.named("annotationProcessor").get())
     }
 
+    // BOM 의 버전을 프로젝트 속성으로 덮는다. imports 안의 bomProperty 로 주면 app 모듈에 옛 버전이 그대로 남았다
+    // (2026-12-22 dependencyInsight 로 확인).
+    extra["tomcat.version"] = catalog.versions.tomcat.get()
+    extra["jackson-2-bom.version"] = catalog.versions.jackson2.get()
+
     configure<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension> {
         imports {
             mavenBom("org.springframework.boot:spring-boot-dependencies:${catalog.versions.spring.boot.get()}")
@@ -621,7 +626,7 @@ project(":core") {
         "BrowserQueueStateView", "AgentLabelView", "DraftActionStatusView", "ContentDraftActionSummary",
         "FinancialActionSummary", "Normalization", "CheckoutActionSummary", "Option",
         "PreparedActionDisplay", "Row", "Notice", "OfferView",
-        "LastChoiceView", "OfferCandidate", "OfferRecommendation", "OfferComparison", "OfferVariant", "ChoiceConditions", "ChoicePriceChange", "ChoiceStage", "ChoiceIntent",
+        "LastChoiceView", "OfferCandidate", "OfferRecommendation", "OfferComparison", "OfferVariant", "ChoiceConditions", "ChoiceReward", "ChoiceConsentView", "ChoiceConsentState", "ChoicePriceChange", "ChoiceStage", "ChoiceIntent",
         "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",

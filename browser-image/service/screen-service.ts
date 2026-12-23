@@ -20,8 +20,10 @@ import {
 } from "./acts.ts";
 import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
 import { DialogGuard, guardedDriver, type OtherTabs } from "./dialog-guard.ts";
-import type { OpenDialogs } from "./dialogs.ts";
+import { crashesOnClose, leftOpen, type OpenDialogs } from "./dialogs.ts";
 
+/** 창 정리가 확인 창 때문에 남기는 탭의 상한이다. 창을 거듭 띄우는 사이트가 탭을 끝없이 쌓지 못하게 한다. */
+export const MAX_LEFT = 3;
 /** 닫기 요청 하나가 받는 창 번호의 상한이다. */
 const MAX_CLOSE = 50;
 /** 렌더러의 답을 기다리는 동작이다. 답이 없어도 마감에 줄을 풀어 창 목록과 창 정리가 멈추지 않게 한다. */
@@ -184,13 +186,21 @@ export class ScreenService {
         const result = await Promise.race([work, expired.promise]);
         // 누르기는 제 상한에 걸려도 실패를 결과로 돌려준다
         if (result.stopped === "failed") dialogs.judge();
+        await dialogs.settle();
         return { ...result, ...dialogs.report() };
       } catch (error) {
-        throw dialogs.explain(error);
+        throw await dialogs.explain(error);
       } finally {
         clearTimeout(judging);
         signal.removeEventListener("abort", abort);
         dialogs.end();
+        const { blocked } = dialogs;
+        if (blocked)
+          this.windows.blocked.enter(
+            blocked,
+            (tabId) => !!this.dialogs.current(tabId),
+            (ended) => this.windows.connection.answered(blocked.tabId, ended),
+          );
       }
     });
   }
@@ -260,6 +270,8 @@ export class ScreenService {
           tabs: family,
           answered: (ended) => windows.connection.answered(tabId, ended),
           wait,
+          // 카드 미리보기만 지금 탭이 아닌 탭도 찍는다
+          leads: op !== "screen.frame",
         },
       );
     };
@@ -278,17 +290,33 @@ export class ScreenService {
         const protectedIds = new Set(strings(body.guardedTabIds));
         const order = windows.order.order;
         const limit = body.finishing ? 1 : Number(body.maxAttached) + 1;
-        let remaining = order.length;
-        for (const candidate of order) {
-          if (remaining <= limit) break;
+        const closable = order.filter(
+          (each) =>
+            each !== id &&
+            !protectedIds.has(each) &&
+            (body.finishing || each !== order[0]),
+        );
+        // 확인 창 때문에 남기는 탭은 따로 세어 보통 탭의 자리를 빼앗지 않게 한다
+        const left = closable.filter((each) =>
+          leftOpen(this.dialogs.current(each)),
+        );
+        let excess = left.length - MAX_LEFT;
+        for (const candidate of left) {
+          if (excess <= 0) break;
           if (
-            candidate === id ||
-            protectedIds.has(candidate) ||
-            (!body.finishing && candidate === order[0])
+            crashesOnClose(this.dialogs.current(candidate)) ||
+            // 사람이 원격 화면에서 답하려는 탭이다
+            (id && candidate === windows.blocked.asking(id))
           )
             continue;
-          await windows.cdp.close(candidate, signal);
-          remaining--;
+          if ((await windows.cdp.close(candidate, signal)) !== false) excess--;
+        }
+        let remaining = order.length - left.length;
+        for (const candidate of closable) {
+          if (remaining <= limit) break;
+          if (left.includes(candidate)) continue;
+          if ((await windows.cdp.close(candidate, signal)) !== false)
+            remaining--;
         }
         return {};
       }
@@ -340,11 +368,11 @@ export class ScreenService {
           if (
             !tab ||
             windows.isLogin(id) ||
+            leftOpen(this.dialogs.current(id)) ||
             hashes[id] !== createHash("sha256").update(tab.url).digest("hex")
           )
             continue;
-          await windows.cdp.close(id, signal);
-          closed.add(id);
+          if ((await windows.cdp.close(id, signal)) !== false) closed.add(id);
         }
         return { closed: closed.size };
       }

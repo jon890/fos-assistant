@@ -231,7 +231,7 @@ public class RoomContext {
                 executions.fail(
                     execution, agent, result, choice,
                     result.succeeded() ? SUMMARY_FAILED : statusOf(result));
-                personalFailures.handle(started, agent.id(), result);
+                personalFailures.handle(started, agent.id(), execution.id(), result);
                 log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={} status={}", conversation.id(), result.statusLabel());
                 return Optional.empty();
             }
