@@ -28,7 +28,7 @@ public class BrowserLoginSiteDisplay {
     @Column(name = "name_host", length = 253)
     private String nameHost;
 
-    @Column(name = "name_read_at", columnDefinition = "DATETIME(6)")
+    @Column(name = "name_read_at")
     private Instant nameReadAt;
 
     @Column(name = "icon_png", length = 24576)
@@ -37,6 +37,6 @@ public class BrowserLoginSiteDisplay {
     @Column(name = "icon_host", length = 253)
     private String iconHost;
 
-    @Column(name = "icon_read_at", columnDefinition = "DATETIME(6)")
+    @Column(name = "icon_read_at")
     private Instant iconReadAt;
 }
