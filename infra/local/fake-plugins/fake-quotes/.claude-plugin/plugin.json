@@ -1,4 +1,5 @@
 {
   "name": "fake-quotes",
-  "description": "로컬 확인용 가짜 시세"
+  "description": "로컬 확인용 가짜 시세",
+  "skills": "./skills"
 }

@@ -590,6 +590,12 @@ function installFakePlugins(): Record<string, { root: string }> {
         join(staging, id, "assistant.json"),
         JSON.stringify(declared),
       );
+    // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
+    cpSync(
+      join(ROOT, "connectors/tossinvest/skills/investment-study"),
+      join(staging, "fake-quotes/skills/investment-study"),
+      { recursive: true },
+    );
     const name = FAKE_PLUGINS_DIR + treeHash(staging);
     for (const entry of readdirSync(PATHS.connectors))
       if (entry.startsWith(FAKE_PLUGINS_DIR) && entry !== name)
