@@ -349,9 +349,11 @@ function startControlPlane(
   // 다시 띄울 때 앞 실행의 로그를 지우지 않고 이어 쓴다.
   const log = createWriteStream(logPath, { flags: "a" });
   // smokeRun 과 같은 classpath, 같은 작업 디렉터리로 띄운다. 설정은 모두 아래 환경 변수로 준다.
-  const [, args] = smokeBundleCommand(SMOKE_BUNDLE_DIR);
-  // 묶음은 저장소의 Java 로 컴파일되므로 PATH 의 java 대신 같은 JDK 로 띄운다.
-  const app = spawn(join(findJavaHome(ROOT), "bin/java"), args, {
+  const [command, args] = smokeBundleCommand(
+    SMOKE_BUNDLE_DIR,
+    findJavaHome(ROOT),
+  );
+  const app = spawn(command, args, {
     cwd: join(ROOT, "backend"),
     env: {
       ...process.env,
