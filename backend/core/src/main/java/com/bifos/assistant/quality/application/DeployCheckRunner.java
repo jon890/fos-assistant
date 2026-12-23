@@ -72,6 +72,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DeployCheckRunner {
 
+    /** 판정이 정한 까닭 가운데 Control Plane 연결이 끊겼어도 환경 오류로 덮지 않는 것이다. */
+    private static final Set<String> QUOTA_REASONS = Set.of(CheckReason.MODEL_QUOTA_EXHAUSTED.name(), CheckReason.IMAGE_QUOTA_EXHAUSTED.name());
     /** 예약 작업 발화가 끝난 상태다. */
     private static final Set<TaskRunStatus> TASK_RUN_ENDED = Set.of(
         TaskRunStatus.SUCCEEDED, TaskRunStatus.FAILED, TaskRunStatus.CANCELLED, TaskRunStatus.SKIPPED);
@@ -220,7 +222,8 @@ class DeployCheckRunner {
         Optional<CheckReason> modelReason = modelReason(attempt.model, verdict, tree, served);
         if (modelReason.isPresent()) {
             verdict = FeatureVerdict.failed(modelReason.get());
-        } else if (verdict.status() != FeatureStatus.PASSED && profile.isPresent() && !(connectedAtStart && connection.atEnd(profile.get()))) {
+        } else if (verdict.status() != FeatureStatus.PASSED && (verdict.reasonCode() == null || !QUOTA_REASONS.contains(verdict.reasonCode()))
+            && profile.isPresent() && !(connectedAtStart && connection.atEnd(profile.get()))) {
             // 도구를 받지 못한 채 돈 실패는 기능의 회귀가 아니다. 까닭을 환경 오류로 바꿔 품질 실패와 섞이지 않게 한다.
             log.warn("평가 비서의 Control Plane MCP 연결이 끊긴 채 기능이 실패했다 feature={}", feature);
             verdict = FeatureVerdict.failed(CheckReason.ENVIRONMENT);

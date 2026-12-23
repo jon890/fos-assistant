@@ -34,6 +34,7 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.DeployCheckItems;
+import com.bifos.assistant.quality.application.dto.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.checkmodel.application.CheckModelResolver;
@@ -264,6 +265,36 @@ class DeployCheckRunnerTest {
 
         assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
         verify(chat, times(QualityFeature.values().length - 2)).startEmpty(any(), eq(PROFILE));
+    }
+
+
+    @ParameterizedTest(name = "모델 고정 {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("실행의 오류 코드가 한도면 연결이 끊겼어도 ENVIRONMENT 로 덮지 않고 MODEL_QUOTA_EXHAUSTED 로 남긴다")
+    void quotaErrorCodeSurvivesDisconnection(boolean pinned) {
+        when(connection.atEnd(PROFILE)).thenReturn(false);
+        if (pinned) {
+            pinnedTo(null);
+        }
+        TurnObservation turn = new TurnObservation("", "FAILED", "MODEL_QUOTA_EXHAUSTED", List.of(), List.of(), List.of(), false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
+
+        assertThat(run().get(QualityFeature.SEARCH).reasonCode()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
+    }
+
+
+    @Test
+    @DisplayName("그림 서비스의 한도는 연결이 끊겼어도 IMAGE_QUOTA_EXHAUSTED 로 남고 한도가 아닌 실패는 ENVIRONMENT 다")
+    void imageQuotaSurvivesDisconnection() {
+        when(connection.atEnd(PROFILE)).thenReturn(false);
+        TurnObservation turn = new TurnObservation("못 그렸다", "SUCCEEDED", null,
+            List.of(new ToolObservation("image_generate", true, "QUOTA_EXHAUSTED")), List.of(), List.of(), false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.IMAGE).reasonCode()).isEqualTo("IMAGE_QUOTA_EXHAUSTED");
+        assertThat(results.get(QualityFeature.SEARCH).reasonCode()).isEqualTo("ENVIRONMENT");
     }
 
 
