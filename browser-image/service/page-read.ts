@@ -896,16 +896,26 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       name.replace(/\s/g, ""),
     ),
   );
-  const paymentContext =
-    paymentArea ||
-    orderSignal ||
-    transferArea ||
-    hasSecret ||
-    authenticationSignal ||
-    keypad.size > 0 ||
-    paymentControls.some(
-      (el) => !el.closest("nav,[role=navigation],[role=search]"),
-    );
+  // 고르기 칸 자체는 숨기고 꾸민 글만 보이는 사이트가 있어 감싼 요소가 그려졌는지 본다. 아직 열지 않은 단계의 칸은 세지 않는다
+  const choiceShown = paymentControls.some(
+    (el) =>
+      !el.closest("nav,[role=navigation],[role=search]") &&
+      (visible(el) ||
+        el.parentElement?.checkVisibility({ visibilityProperty: true })),
+  );
+  // 주문서나 결제 화면이라는 신호의 이름이다. 이름은 막은 까닭을 알릴 때도 쓴다
+  const contextRules = [
+    ["payment_area", paymentArea],
+    ["order_signal", orderSignal],
+    ["transfer_area", transferArea],
+    ["secret", hasSecret],
+    ["authentication", authenticationSignal],
+    ["keypad", keypad.size > 0],
+    ["choice", choiceShown],
+  ]
+    .filter(([, found]) => found)
+    .map(([name]) => name);
+  const paymentContext = contextRules.length > 0;
   const historyHeading = headings.some((name) =>
     /^(?:주문|결제|구매|이용|거래|예매|예약)+(?:내역|목록)/.test(
       name.replace(/\s/g, ""),
@@ -930,20 +940,61 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           (el.matches(submitSelector) || actsLikeButton(el))),
     ),
   );
-  const paymentSubmit = Array.from(confirmTargets).some(
+  const submits = Array.from(confirmTargets).filter(
     (el) => submitLike(el) && !transferMenu(el) && !paymentMenu(el),
   );
+  const transferSubmit = submits.some((el) =>
+    confirmsTransfer(labelOf(el, kindOf(el)).replace(/\s/g, ""), transferArea),
+  );
+  // 단추 자체가 지금 낼 결제라고 알리는 모양이다. 낼 금액이 이름에 있거나, 양식을 제출하거나, 확인 창 안에 있다
+  const submitRules = [
+    ["amount", (el) => /[1-9]/.test(labelOf(el, kindOf(el)))],
+    [
+      "form",
+      (el) => !!el.form && (el.type === "submit" || el.type === "image"),
+    ],
+    [
+      "dialog",
+      (el) =>
+        !!el.closest(
+          "dialog,[role=dialog],[role=alertdialog],[aria-modal=true]",
+        ),
+    ],
+  ]
+    .filter(([, matches]) => submits.some(matches))
+    .map(([name]) => name);
+  // 예매처럼 앞 단계에서 결제 단추를 미리 보여 주는 화면이 있다. 다른 결제 신호가 없으면 그 단추만 사람 몫으로 두고 화면은 잠그지 않는다
+  const paymentSubmit =
+    submits.length > 0 && (paymentContext || submitRules.length > 0);
   // 안쪽 요소를 눌러도 바깥 확정 단추가 함께 눌린다. 보호한 요소 안의 요소도 사람 몫이다
   const confirms = (el) => {
     for (let node = el; node; node = node.parentElement)
       if (confirmTargets.has(node)) return true;
-    return false;
+    // 화면을 잠그지 않을 때는 결제 단추를 감싼 요소도 막는다. 가운데를 누르면 안쪽 결제 단추가 눌린다
+    return (
+      !paymentScreen &&
+      Array.from(confirmTargets).some((target) => el.contains(target))
+    );
   };
-  const paymentScreen =
-    paymentSubmit ||
-    (!purchaseAssigned &&
-      paymentArea &&
-      (hasSecret || keypad.size > 0 || paymentControls.some(visible)));
+  const paymentParts =
+    !purchaseAssigned && paymentArea
+      ? [
+          ["secret", hasSecret],
+          ["keypad", keypad.size > 0],
+          ["choice", paymentControls.some(visible)],
+        ]
+          .filter(([, found]) => found)
+          .map(([name]) => name)
+      : [];
+  // 어느 규칙이 화면을 잠갔는지 정해 둔 코드로만 알린다. 화면 글과 값은 넣지 않는다
+  const paymentRule = transferSubmit
+    ? "transfer_submit"
+    : paymentSubmit
+      ? "payment_submit:" + [...contextRules, ...submitRules].join(",")
+      : paymentParts.length > 0
+        ? "payment_area:" + paymentParts.join(",")
+        : "";
+  const paymentScreen = paymentRule !== "";
   const locked = paymentScreen || !readableAddress(location.href);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
@@ -1787,6 +1838,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   inspect(document, 0);
   return {
     payment_screen: paymentScreen,
+    ...(paymentRule ? { payment_rule: paymentRule } : {}),
     authentication_required: authentication,
     secret_filled: secretFilled,
     frames,

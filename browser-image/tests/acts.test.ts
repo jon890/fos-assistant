@@ -2656,11 +2656,7 @@ test(
           });
         };
         assert.equal((await write("결제하기")).done, 0);
-        // 결제 링크가 있으면 일반 주소라도 잠긴다. 링크를 뺀 뒤에는 주소와 관계없이 조작할 수 있다.
-        assert.equal((await write("저장")).done, 0);
-        await page
-          .getByText("결제하기", { exact: true })
-          .evaluate((el) => el.remove());
+        // 다른 결제 신호가 없으면 결제 링크만 막고 나머지는 주소와 관계없이 조작할 수 있다.
         for (const label of ["제목", "확인", "글쓰기", "저장"]) {
           assert.equal((await write(label)).done, 1, label);
         }
@@ -3736,11 +3732,7 @@ test(
       assert.equal(page.url(), "https://shop.example.org/history/detail");
 
       for (const markup of [
-        "<button>결제</button>",
-        '<a href="#">결제하기</a>',
-        '<a href="#">결제확정</a>',
         '<a href="#">19,900원 결제</a>',
-        '<a role="button" href="#">결제</a>',
         '<h2>주문/결제</h2><a href="#">결제</a>',
         '<h2>결제 수단</h2><select><option>카드</option></select><a href="#">결제</a>',
         '<select aria-label="결제 수단"><option>카드</option></select><a href="#">결제</a>',
@@ -3760,6 +3752,24 @@ test(
           "locked",
           markup,
         );
+      }
+      // 다른 결제 신호가 없으면 결제 단추만 사람 몫이고 화면은 잠그지 않는다
+      for (const markup of [
+        "<button>결제</button>",
+        '<a href="#">결제하기</a>',
+        '<a href="#">결제확정</a>',
+        '<a role="button" href="#">결제</a>',
+      ]) {
+        await page.setContent(
+          `${markup}<a href="/history/receipt">주문 상세 보기</a>`,
+        );
+        const alone = (await driver.read()) as {
+          payment_screen: boolean;
+          elements: Element[];
+        };
+        assert.equal(alone.payment_screen, false, markup);
+        assert.equal(alone.elements[0].reason, "payment", markup);
+        assert.match(String(alone.elements[1].effect), /^link:/, markup);
       }
       await page.setContent(
         '<h2>결제 비밀번호 입력</h2><input type="password" aria-label="결제 비밀번호">',
@@ -4498,7 +4508,7 @@ test(
       ]) {
         await page.setContent(`${markup}<button>다른 단추</button>`);
         const sheet = (await driver.read()) as Sheet;
-        assert.equal(sheet.payment_screen, true, markup);
+        assert.equal(sheet.payment_screen, false, markup);
         const rows = screenRows(sheet, publicUrl).filter(
           (row) => row.label !== "다른 단추",
         );
@@ -4538,10 +4548,15 @@ test(
         );
       }
 
-      // 내비게이션도 내역 제목도 없으면 메뉴인지 알 수 없어 잠그고, 내역 제목이 있으면 링크 하나만 보호한다
+      // 메뉴인지 알 수 없어도 다른 결제 신호가 없으면 내역 화면과 같이 링크 하나만 보호한다
       const link = '<a href="#">결제</a><a href="/detail">주문 상세 보기</a>';
       await page.setContent(link);
-      assert.equal(((await driver.read()) as Sheet).payment_screen, true);
+      const plain = (await driver.read()) as Sheet;
+      assert.equal(plain.payment_screen, false);
+      assert.deepEqual(
+        screenRows(plain, publicUrl).map((row) => row.human),
+        [true, false],
+      );
       await page.setContent(`<h2>결제 내역</h2>${link}`);
       const history = (await driver.read()) as Sheet;
       assert.equal(history.payment_screen, false);
@@ -4563,5 +4578,187 @@ test(
     } finally {
       await browser.close();
     }
+  },
+);
+
+/** 단계 표시와 회차, 좌석, 결제로 넘어가는 링크를 한 화면에 둔 예매 화면이다. 결제 단계의 칸은 마지막에만 보인다. */
+const bookingPage = `<ol><li>상영시간</li><li>인원/좌석</li><li>결제</li></ol>
+  <div id="time"><a href="#" onclick="step('seat')">14:15</a><a href="#" onclick="step('seat')">인원/좌석 선택</a></div>
+  <div id="seat" hidden><p>성인 <b id="count">0</b>명</p><button type="button" onclick="add()">성인 늘리기</button>
+    <a href="#" onclick="pick(this)">F11</a><a href="#" onclick="pick(this)">F12</a></div>
+  <div id="pay" hidden><h2>결제 수단</h2><label><input type="radio" name="method">카드</label>
+    <label><input type="checkbox">결제 동의</label><button type="button" onclick="window.paid=1">결제하기</button></div>
+  <footer>합계 <b id="total">0원</b> <a id="next" href="#" onclick="window.went=1;step('pay')">결제하기</a></footer>
+  <script>
+    const at = (id) => document.getElementById(id);
+    function step(name) {
+      for (const id of ["time", "seat", "pay"]) at(id).hidden = id !== name;
+      at("next").hidden = name === "pay";
+    }
+    function add() { at("count").textContent = "1"; }
+    function pick(seat) { seat.setAttribute("aria-label", seat.textContent + " 선택됨"); at("total").textContent = "16,000원"; }
+  </script>`;
+
+type Booking = {
+  url: string;
+  document: string;
+  payment_screen: boolean;
+  payment_rule?: string;
+  elements: Element[];
+};
+
+async function withBookingPage(
+  check: (
+    page: import("playwright-core").Page,
+    read: (purchaseAssigned?: boolean) => Promise<Booking>,
+    press: (label: string, effect?: string) => Promise<number>,
+  ) => Promise<void>,
+) {
+  const { chromium, selectors } = await import("playwright-core");
+  const engine = "fosbooking" + Math.random().toString(36).slice(2);
+  await selectors.register(
+    engine,
+    { content: selectorEngine() },
+    { contentScript: true },
+  );
+  const browser = await chromium.launch({
+    executablePath: process.env.TEST_CHROMIUM,
+  });
+  try {
+    const context = await browser.newContext({ offline: true });
+    await context.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: "<!doctype html><title>예매</title>" + bookingPage,
+      }),
+    );
+    const page = await context.newPage();
+    const driver = playwrightDriver(
+      page,
+      await context.newCDPSession(page),
+      engine,
+    );
+    await page.goto("https://tickets.example.org/booking");
+    const read = async (purchaseAssigned = false) =>
+      (await page.evaluate(
+        pageExpression({ op: "read", purchaseAssigned }),
+      )) as Booking;
+    await check(page, read, async (label, effect = "write") => {
+      const seen = (await driver.read()) as Booking;
+      const row = screenRows(seen, publicUrl).find(
+        (each) => each.label === label,
+      )!;
+      assert.ok(row, label);
+      return (
+        await run(driver, {
+          ...request([{ action: "click", target: targetRow(row), effect }]),
+          document: seen.document,
+          documentUrl: seen.url,
+        })
+      ).done;
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+test(
+  "예매 화면에 결제로 넘어가는 단추가 미리 보여도 회차와 인원, 좌석을 고르고 그 단추 하나만 누르지 못한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    await withBookingPage(async (page, read, press) => {
+      const time = await read();
+      assert.equal(time.payment_screen, false, time.payment_rule);
+      // 구매를 맡긴 읽기와 맡기지 않은 읽기가 같은 단추를 다르게 적으면 서버가 화면이 바뀌었다고 거절한다
+      const named = (seen: Booking) =>
+        seen.elements.find((row) => row.label === "인원/좌석 선택");
+      assert.deepEqual(named(time), named(await read(true)));
+      assert.equal(await press("인원/좌석 선택"), 1);
+      const seat = await read();
+      assert.equal(seat.payment_screen, false, seat.payment_rule);
+      const pay = seat.elements.find((row) => row.label === "결제하기")!;
+      assert.equal(pay.human_only, true);
+      assert.equal(pay.reason, "payment");
+      assert.equal(await press("성인 늘리기"), 1);
+      assert.equal(await press("F12"), 1);
+      assert.match(await page.locator("body").innerText(), /합계 16,000원/);
+      for (const effect of ["write", "approved", "delegated"])
+        assert.equal(await press("결제하기", effect), 0, effect);
+      assert.equal(await page.evaluate("window.went ?? 0"), 0);
+    });
+  },
+);
+
+test(
+  "예매의 결제 수단 화면으로 넘어가면 구매를 맡기지 않은 비서는 동의 칸과 제출 단추를 모두 누르지 못한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    await withBookingPage(async (page, read, press) => {
+      await page.evaluate("step('pay')");
+      const sheet = await read();
+      assert.equal(sheet.payment_screen, true);
+      assert.ok(sheet.elements.every((row) => row.effect === "locked"));
+      for (const label of ["결제 동의", "결제하기"])
+        assert.equal(await press(label), 0, label);
+      assert.equal(await page.evaluate("window.paid ?? 0"), 0);
+    });
+  },
+);
+
+test(
+  "결제 단추와 함께 주문서 신호가 하나라도 보이면 화면 전체를 잠그고 어느 규칙인지 정해 둔 코드로 알린다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    await withHistoryPage(async (read) => {
+      const pay = '<a href="#">결제하기</a>';
+      const wrong: string[] = [];
+      for (const [markup, rule] of [
+        [`<h2>결제 수단</h2>${pay}`, "payment_submit:payment_area,order_signal"],
+        [`<h2>주문 확인</h2>${pay}`, "payment_submit:order_signal"],
+        [
+          `<label><input type="radio" style="display:none">간편결제</label>${pay}`,
+          "payment_submit:choice",
+        ],
+        [`<input type="password">${pay}`, "payment_submit:secret"],
+        ['<a href="#">16,000원 결제하기</a>', "payment_submit:amount"],
+        [
+          '<form action="/next"><button>결제하기</button></form>',
+          "payment_submit:form",
+        ],
+        [`<div role="dialog">${pay}</div>`, "payment_submit:dialog"],
+        ["<button>10,000원 송금하기</button>", "transfer_submit"],
+        [
+          '<h2>결제 정보</h2><input autocomplete="cc-number">',
+          "payment_area:secret,choice",
+        ],
+      ]) {
+        const sheet = (await read(markup)) as unknown as Booking;
+        if (!sheet.payment_screen || sheet.payment_rule !== rule)
+          wrong.push(`${markup}: ${sheet.payment_screen} ${sheet.payment_rule}`);
+        if (effectOf(sheet.elements, "주문 상세 보기") !== "locked")
+          wrong.push(`잠기지 않았다: ${markup}`);
+      }
+      // 아직 보이지 않는 결제 단계의 칸과 금액이 0원인 단추는 화면을 잠그지 않는다
+      for (const markup of [
+        `<div hidden><h2>결제 수단</h2><input type="radio"><select><option>카드</option></select></div>${pay}`,
+        '<a href="#">0원 결제하기</a>',
+        "<button type='button'>결제하기</button>",
+      ]) {
+        const page = (await read(markup)) as unknown as Booking;
+        if (page.payment_screen || page.payment_rule)
+          wrong.push(`잠겼다: ${markup} ${page.payment_rule}`);
+        if (page.elements.at(-1)?.reason !== "payment")
+          wrong.push(`결제 단추가 열렸다: ${markup}`);
+      }
+      // 결제 단추를 감싼 요소를 눌러도 가운데의 결제 단추가 눌린다
+      const wrapped = await read(
+        `<div role="button">이번 예매 ${pay}</div><button>다른 단추</button>`,
+      );
+      assert.deepEqual(
+        wrapped.elements.slice(1).map((row) => !!row.human_only),
+        [true, true, false],
+      );
+      assert.deepEqual(wrong, []);
+    });
   },
 );
