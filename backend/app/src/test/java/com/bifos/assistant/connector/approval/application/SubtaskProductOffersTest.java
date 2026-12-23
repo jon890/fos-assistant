@@ -14,7 +14,7 @@ import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;

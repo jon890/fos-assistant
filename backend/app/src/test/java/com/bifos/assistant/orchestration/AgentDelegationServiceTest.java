@@ -12,7 +12,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
-import com.bifos.assistant.chat.turn.application.TurnRunRef;
+import com.bifos.assistant.chat.turn.domain.TurnRunRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;

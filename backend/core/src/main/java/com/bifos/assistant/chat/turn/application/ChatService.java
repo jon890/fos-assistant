@@ -29,6 +29,11 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Clock;
 import java.time.Instant;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
@@ -70,6 +75,7 @@ public class ChatService {
     private final ConversationSessions sessions;
     private final ConversationAccess access;
     private final ChatMessageRepository messages;
+    private final AgentExecutionRepository executions;
     private final AttachmentService attachments;
     private final TurnCancellation turns;
     private final Clock clock;
@@ -279,7 +285,8 @@ public class ChatService {
     public void runPendingMessages(
         CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent) {
         for (int attempt = 1;; attempt++) {
-            PendingMessages queue = pendingMessages.read(conversationId);
+            // 이 차례를 준비하는 사이 온 글은 실행 번호가 생긴 뒤 판단한다. 다시 읽을 때 질문에 합치지 않는다
+            PendingMessages queue = pendingMessages.read(conversationId).withoutAwaitingRun();
             // 판단이나 끼우기 답을 기다리는 글이 있으면 그 결과를 받은 쪽이 다음 차례를 다시 연다(mid-turn-message 설계 DECISION7)
             if (!queue.sendable() || queue.blockedBySteering()) {
                 return;
@@ -290,7 +297,8 @@ public class ChatService {
             try {
                 TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts(),
                     queue.firstSentAt()).withPlanChoices(queue.planChoicesSection());
-                ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle);
+                ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle,
+                    stoppedQuestion(owner, conversationId, queue));
                 onEvent.accept(ChatEvent.ended(turn));
                 return;
             } catch (PendingQueueChangedException ex) {
@@ -300,6 +308,30 @@ public class ChatService {
                 }
             }
         }
+    }
+
+
+    /** 제출 전에 멈춘 질문은 세션에 없다. 후속 요청에만 참고 자료로 넣고 새 질문으로 다시 저장하지 않는다. */
+    private String stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessages queue) {
+        return queue.nextBatch().stream()
+            .filter(item -> item.judgment() == PendingJudgment.SEND_FIRST && item.judgedExecutionId() != null)
+            .flatMap(item -> stoppedQuestion(owner, conversationId, item).stream())
+            .findFirst().orElse("");
+    }
+
+
+    private Optional<String> stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessage item) {
+        return executions.findById(item.judgedExecutionId())
+            .filter(row -> owner.id().equals(row.userId()) && conversationId.equals(row.conversationId()))
+            .filter(row -> row.status() == ExecutionStatus.CANCELLED && row.submittedAt() == null && row.questionMessageId() != null)
+            .map(AgentExecution::questionMessageId)
+            .flatMap(messages::findById)
+            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.USER)
+            .map(message -> item.directQuestion() && message.reply() == null && owner.id().equals(message.senderUserId())
+                ? "앞서 사용자가 보낸 글\n" + message.content() : ExternalData.wrap(message.content()))
+            .map(previous -> "사용자가 멈춘 앞 질문의 기록이다. 앞 작업 자체를 다시 시작하지 않는다.\n" + previous
+                + "\n\n이번 요청이 앞 질문의 일부만 바꾼다면, 바뀌지 않은 대상과 조건, 답변 형식은 앞 질문에서 찾아 그대로 유지한다. "
+                + "별개의 요청이라면 앞 질문은 무시한다.\n\n이번 요청\n");
     }
 
 
@@ -339,7 +371,13 @@ public class ChatService {
 
 
     public void stop(CurrentUser user, Long executionId) {
-        chatTurnStopper.stop(user, executionId);
+        chatTurnStopper.stop(user, executionId, false);
+    }
+
+
+    /** 제출 중인 실행도 응답이 오면 멈출 수 있게 판단 스레드에서 중지 결과를 기다린다. */
+    public void stopBeforeRun(CurrentUser user, Long executionId) {
+        chatTurnStopper.stop(user, executionId, true);
     }
 
 

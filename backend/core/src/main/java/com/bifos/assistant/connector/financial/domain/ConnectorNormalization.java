@@ -1,9 +1,9 @@
-package com.bifos.assistant.connector.financial.application;
+package com.bifos.assistant.connector.financial.domain;
 
-import static com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot.equal;
-import static com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot.keys;
-import static com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot.require;
-import static com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot.text;
+import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.equal;
+import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.keys;
+import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.require;
+import static com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot.text;
 
 import java.math.BigDecimal;
 import java.util.Map;

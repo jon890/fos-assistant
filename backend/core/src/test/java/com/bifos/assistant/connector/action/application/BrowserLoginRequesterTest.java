@@ -97,9 +97,10 @@ class BrowserLoginRequesterTest {
     private final SiteChangeRequests siteChanges = mock(SiteChangeRequests.class);
     /** 따라가기 기록은 실제로 남아야 하므로 진짜 객체를 감싸 부른 것만 본다. */
     private final LoginWaits waits = spy(new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
-    private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
+    private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
+    private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, signals, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits,
-        new HandoffOpenings(actions, notifications, conversations, mock(BrowserHumanHold.class), events), siteChanges);
+        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
 

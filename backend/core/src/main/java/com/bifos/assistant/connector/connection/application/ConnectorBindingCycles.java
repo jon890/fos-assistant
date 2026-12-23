@@ -10,7 +10,6 @@ import com.bifos.assistant.connector.connection.domain.DueBinding;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import java.time.Clock;
 import java.time.Instant;
@@ -49,7 +48,7 @@ public class ConnectorBindingCycles {
     private final ConnectorBindingRepository bindings;
     private final ConnectorInstallAttempts attempts;
     private final AgentRepository agents;
-    private final HermesConnectorClient connector;
+    private final ConnectorManifests connectorManifests;
     private final UserExecutionLimiter limiter;
     /** Spring Boot 가 transaction manager 로 만든 기본 설정이다. 바인딩마다 트랜잭션을 따로 연다. */
     private final TransactionTemplate transactions;
@@ -191,7 +190,7 @@ public class ConnectorBindingCycles {
     /** 카탈로그 HTTP 는 잠금을 잡기 전에 실행한다. 실패는 바인딩마다 실패 표시로 적는다. */
     private List<ConnectorManifest> readCatalog() {
         try {
-            return ConnectorManifests.read(connector);
+            return connectorManifests.read();
         } catch (RuntimeException ex) {
             ConnectorBindingInstalls.warn("catalog", "catalog", ex);
             return null;
