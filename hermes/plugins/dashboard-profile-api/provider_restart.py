@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from typing import Optional
 
 from . import provider_loading
@@ -56,10 +57,13 @@ def _check(profile, home, declaration, revision, lock) -> None:
 
 
 async def _watch(lock) -> None:
+    """gateway 프로세스도 이 plugin 을 읽고 요청을 받는다. 거기서도 돌면 둘이 같은 요청 파일을 덮어쓰고 플러그인을 함께 바꾸므로, 그때는 끝낸다."""
     seen, told = None, None
     while True:
         try:
             instance = await asyncio.to_thread(_gateway_instance)
+            if instance is not None and instance[0] == os.getpid():
+                return
             if instance is not None and instance != seen:
                 for marked in await asyncio.to_thread(_marked_profiles):
                     _check(*marked, lock)
@@ -73,8 +77,8 @@ async def _watch(lock) -> None:
 
 
 def ensure_watching(lock) -> None:
-    """살피는 일이 돌고 있지 않으면 시작한다. plugin 을 읽을 때는 이벤트 루프가 없어 첫 요청이 부른다. 컨테이너의 생존 확인도 요청이다."""
+    """이 이벤트 루프에서 살피기를 한 번만 시작한다. plugin 을 읽을 때는 이벤트 루프가 없어 첫 요청이 부른다. 컨테이너의 생존 확인도 요청이다."""
     global _WATCH
     loop = asyncio.get_running_loop()
-    if _WATCH is None or _WATCH.done() or _WATCH.get_loop() is not loop:
+    if _WATCH is None or _WATCH.get_loop() is not loop:
         _WATCH = loop.create_task(_watch(lock))

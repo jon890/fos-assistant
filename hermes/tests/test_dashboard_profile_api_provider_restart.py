@@ -256,6 +256,19 @@ class ProviderRestartTest(support.ProfileApiRouteTest):
             self.watch(scenario)
         self.assertEqual(len([line for line in logs.output if "다시 떴는지" in line]), 1)
 
+    def test_gateway_process_does_not_watch(self):
+        """gateway 프로세스가 읽은 plugin 은 살피지 않고, 요청이 또 와도 다시 시작하지 않는다"""
+        self.instance = (os.getpid(), 1)
+
+        async def scenario():
+            await self.restart._WATCH
+            ended = self.restart._WATCH
+            self.ensure_watching(asyncio.Lock())
+            self.assertIs(self.restart._WATCH, ended)
+
+        self.watch(scenario)
+        self.assertEqual(self.asked, [])
+
     def test_first_request_starts_watching(self):
         """대시보드가 받은 첫 요청이 살피기를 시작한다. 토큰 없는 생존 확인 요청도 된다"""
         started = []
