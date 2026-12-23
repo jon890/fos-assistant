@@ -46,6 +46,7 @@ public class ConnectorBindingApplier {
     private final ConnectorBindingService service;
     private final ConnectorBindingRepository bindings;
     private final AgentRepository agents;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient connector;
     /** Spring Boot 가 transaction manager 로 만든 기본 설정이다. 바인딩마다 트랜잭션을 따로 연다. */
     private final TransactionTemplate transactions;
@@ -160,7 +161,7 @@ public class ConnectorBindingApplier {
     /** 카탈로그 HTTP는 사용자와 에이전트 잠금을 잡기 전에 실행한다. 실패는 대상별 시작 트랜잭션에서 PENDING으로 적는다. */
     private List<ConnectorManifest> readCatalog() {
         try {
-            return ConnectorManifests.read(connector);
+            return connectorManifests.read();
         } catch (RuntimeException ex) {
             ConnectorBindingInstalls.warn("catalog", "catalog", ex);
             return null;

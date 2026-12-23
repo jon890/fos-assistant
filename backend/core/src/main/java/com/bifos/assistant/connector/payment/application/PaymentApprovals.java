@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.payment.application;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;

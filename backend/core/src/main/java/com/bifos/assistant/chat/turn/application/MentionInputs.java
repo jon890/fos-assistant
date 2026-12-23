@@ -8,7 +8,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
-import com.bifos.assistant.context.application.ResultHeader;
+import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;

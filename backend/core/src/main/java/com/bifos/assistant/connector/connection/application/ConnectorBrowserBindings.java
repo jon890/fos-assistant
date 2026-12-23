@@ -6,7 +6,6 @@ import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +33,7 @@ import org.springframework.stereotype.Service;
 public class ConnectorBrowserBindings {
 
     private final ConnectorBindingRepository bindings;
-    private final HermesConnectorClient connector;
+    private final ConnectorManifests connectorManifests;
     private final ConnectorInstallAttempts attempts;
     private final Clock clock;
 
@@ -122,7 +121,7 @@ public class ConnectorBrowserBindings {
 
     private Optional<Map<String, ConnectorManifest>> browserManifests() {
         try {
-            return Optional.of(ConnectorManifests.read(connector).stream().filter(ConnectorManifest::ownerBrowser)
+            return Optional.of(connectorManifests.read().stream().filter(ConnectorManifest::ownerBrowser)
                 .collect(Collectors.toMap(ConnectorManifest::id, Function.identity())));
         } catch (RuntimeException ex) {
             log.warn("browser bindings: catalog unavailable exception={}", ex.getClass().getName());

@@ -1,6 +1,5 @@
-package com.bifos.assistant.context.application;
+package com.bifos.assistant.context.domain;
 
-import com.bifos.assistant.context.application.dto.ContextFreshness;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
