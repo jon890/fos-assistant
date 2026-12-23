@@ -388,7 +388,7 @@ export function useConversationHandoffs({
       )}
     </div>
   );
-  // 카드가 접히는 동안에는 결과 줄을 함께 보이지 않는다. 다 접히면 그 자리에 한 줄이 남는다
+  // 카드가 접히는 동안에는 결과 줄을 함께 보이지 않는다. 다 접히면 마치지 못한 로그인만 그 자리에 한 줄이 남는다
   const closed = (current?.handoffs ?? []).filter(
     (item) => item.closedReason && !leavingNow.has(item.handoffId),
   );
