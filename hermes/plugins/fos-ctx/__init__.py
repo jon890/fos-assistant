@@ -251,6 +251,7 @@ from .run_trace import (
     trace_url,
 )
 
+from .provider_check import watch as watch_provider_checks
 from .attachment_inspect import TOOL as INSPECT_TOOL, SCHEMA as INSPECT_SCHEMA, handle as inspect_attachment
 from .product_page import (TOOL as PRODUCT_PAGE_TOOL, TOOLSET as PRODUCT_PAGE_TOOLSET, SCHEMA as PRODUCT_PAGE_SCHEMA,
                            handle as read_product_page)
@@ -258,6 +259,7 @@ from .product_page import (TOOL as PRODUCT_PAGE_TOOL, TOOLSET as PRODUCT_PAGE_TO
 
 def register(ctx):
     ensure_stdout_log_policy()
+    watch_provider_checks(ctx)
     ctx.register_tool(name=INSPECT_TOOL, toolset="fos-attachments", schema=INSPECT_SCHEMA,
                       handler=inspect_attachment)
     ctx.register_tool(name=PRODUCT_PAGE_TOOL, toolset=PRODUCT_PAGE_TOOLSET, schema=PRODUCT_PAGE_SCHEMA,

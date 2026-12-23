@@ -207,7 +207,7 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
         if (answered) {
             assertThat(subtaskRuns(running).getLast().input()).contains("결제 카드: 현대카드");
         } else {
-            assertThatThrownBy(() -> asks.answer(dad.id(), snapshot, CARD.answered(List.of(List.of("현대카드")))))
+            assertThatThrownBy(() -> asks.answer(dad.id(), snapshot, CARD.answered(List.of(List.of("현대카드"))), false))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ASK_CLOSED));
             assertThat(asks.stateOf(askId)).contains(AskState.CLOSED);
         }

@@ -128,6 +128,9 @@ public class LoginJudge {
             Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input));
             Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
             judged = reading.map(LoginJudgmentReader.Reading::judgment);
+            if (ask.providerReturned()) {
+                judged = judged.filter(judgment -> judgment.login() || judgment.flow().done());
+            }
             // 화면과 맞지 않아 뺀 후보 칸의 이름만 남긴다
             dropped = reading.map(found -> String.join("+", found.dropped())).orElse("");
             if (judged.isEmpty()) {
@@ -238,6 +241,12 @@ public class LoginJudge {
         context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
         context.put("site", ask.site());
         context.put("providerSite", ask.providerSite());
+        if (ask.providerReturned()) {
+            context.put("providerReturned", true);
+        }
+        if (ask.loginRequested()) {
+            context.put("loginRequested", true);
+        }
         context.put("previousStep", ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT));
         context.put("submitted", ask.submitted());
         if (ask.blocked() != null) {

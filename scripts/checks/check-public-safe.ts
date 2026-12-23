@@ -63,10 +63,15 @@ function grep(pattern: string): string | null {
   return result.status === 0 ? result.stdout.replace(/\n+$/, "") : null;
 }
 
+export function publicDenylistPath(env: NodeJS.ProcessEnv) {
+  return (
+    env.PUBLIC_REPO_DENYLIST ||
+    `${homedir()}/personal/fos-home-infra/config/public-repo-denylist.txt`
+  );
+}
+
 function main(): number {
-  const denylist =
-    process.env.PUBLIC_REPO_DENYLIST ||
-    `${homedir()}/personal/fos-home-infra/config/public-repo-denylist.txt`;
+  const denylist = publicDenylistPath(process.env);
   let found = false;
   const report = (hits: string, reason: string) => {
     console.log(`[${reason}]`);

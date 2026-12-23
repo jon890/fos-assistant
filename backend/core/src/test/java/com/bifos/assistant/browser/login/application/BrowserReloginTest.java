@@ -29,6 +29,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
@@ -200,6 +201,17 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("사람 없는 실행의 다시 로그인도 비서가 로그인이 필요하다고 본 맥락으로 판단한다")
+    void unattendedKeepsLoginRequest() {
+        fillReturns(LoginStep.DONE);
+
+        relogin.attemptUnattended(OWNER, STUCK, 11L);
+
+        assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST).loginRequested()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("사람이 기다리는 실행의 다시 로그인은 사람 단계에서 멈춘 기록이 있어도 해 본다")
     void attendedIgnoresHumanStepHistory() {
         when(saved.lastNeededHuman(OWNER, "naver.com")).thenReturn(true);
@@ -316,6 +328,8 @@ class BrowserReloginTest {
 
         assertThat(result.reason()).isEqualTo(SavedLoginReason.JUDGED_NOT_LOGIN);
         assertThat(judgedEntries).hasSize(1);
+        assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST).loginRequested())
+            .as("명시한 로그인 요청 맥락을 저장 로그인 판단에도 전한다").isTrue();
         verify(saved, never()).record(anyLong(), anyString(), any(), any());
         verify(driver, never()).open(anyLong(), anyString());
         verify(fill, never()).fillAll(any(), any());
@@ -323,9 +337,14 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("PR10: 비서가 알린 로그인 주소 화면이 로그인 화면이면 한 번의 판단으로 저장한 값을 넣는다")
+    @DisplayName("PR10: 비서가 알린 로그인 주소에서 새 로그인 탭으로 요청 맥락을 이어 저장한 값을 넣는다")
     void loginUrlLoginScreenUsesSavedValues() {
-        when(fill.fillAll(any(), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), LoginForm.Progress.FRESH));
+        when(fill.fillAll(any(), any())).thenAnswer(call -> {
+            LoginEntry entry = call.getArgument(0);
+            assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST).loginRequested())
+                .as("새 로그인 탭에서도 비서가 요청한 로그인이라는 맥락을 보낸다").isTrue();
+            return new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), LoginForm.Progress.FRESH);
+        });
 
         Relogin result = relogin.attemptAtLoginUrl(OWNER, STUCK, 12L);
 
