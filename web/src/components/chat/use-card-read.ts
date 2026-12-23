@@ -37,8 +37,11 @@ export function useCardRead<T>({
   rereadOn?: readonly RereadOn[];
   /** 버리지 않은 성공한 읽기마다 부른다 */
   onRead?: (data: T) => void;
-  /** 답(실패 포함)을 받은 뒤 다시 읽을 때까지의 시간(ms)이다. null 이면 예약하지 않는다. 응답 뒤에만 예약해 느린 조회가 겹치지 않는다 */
-  nextReadIn?: (data: T | null) => number | null;
+  /**
+   * 답(실패 포함)을 받은 뒤 다시 읽을 때까지의 시간(ms)이다. null 이면 예약하지 않는다. 응답 뒤에만 예약해 느린 조회가 겹치지 않는다.
+   * `received` 는 받은 것(실패면 null), `shown` 은 그 전까지 보이던 것이다
+   */
+  nextReadIn?: (received: T | null, shown: T | null) => number | null;
 }) {
   const [reads, setReads] = useState<CardReads<T>>(NO_READS);
   const [revision, setRevision] = useState(0);
@@ -48,9 +51,12 @@ export function useCardRead<T>({
       setReads((current) => updateRead(current, conversationId, change)),
     [conversationId],
   );
+  const shown = readFor(reads, conversationId);
   const start = useEffectEvent(read);
   const received = useEffectEvent((data: T) => onRead?.(data));
-  const delay = useEffectEvent((data: T | null) => nextReadIn?.(data) ?? null);
+  const delay = useEffectEvent(
+    (data: T | null) => nextReadIn?.(data, shown.data) ?? null,
+  );
 
   const enabled = conversationId !== null;
   useEffect(() => {
@@ -90,7 +96,7 @@ export function useCardRead<T>({
   }, [conversationId, refreshKey, revision, reload]);
 
   return {
-    ...readFor(reads, conversationId),
+    ...shown,
     /** 다시 읽은 횟수다. 이 목록과 함께 바뀌는 다른 목록의 `refreshKey` 에 쓴다 */
     revision,
     reload,
