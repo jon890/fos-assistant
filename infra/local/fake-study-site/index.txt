@@ -4,5 +4,6 @@
 
 - 산업 해설: transformer.txt
 - 산업 해설, 선박기자재: marine.txt
+- 종목, 라마가상전기: valuation.txt
 - 공시 모음: filings.txt
 - 회원 글: member-post.txt
