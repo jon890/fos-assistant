@@ -132,9 +132,10 @@ export async function steerFlow(context: Context): Promise<void> {
       "판단 뒤 steer",
     );
     const steerInputs = context.hermes.steerInputs();
-    expect(
-      ((await pendingOf(context, conversationId)) as PendingQueue).items
-        .length === 0,
+    // 서버는 Hermes 의 응답을 받은 뒤에 대기 줄에서 글을 뺀다.
+    await until(
+      async () => (await pendingOf(context, conversationId)).items.length === 0,
+      10_000,
       "받은 글이 대기 줄에 남았다",
     );
     const during = await steeredMessages(context, conversationId);
