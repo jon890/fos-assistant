@@ -382,9 +382,10 @@ public class DelegatedAsks implements WaitingAsksSource {
      * 답을 적고 알림을 읽음으로 바꾼다. 그만두기와 같은 사용자 잠금의 트랜잭션에서 하위 작업 상태를 본 뒤 적으므로, 그만둔 뒤에는 답이 적히지 않는다. 두 창에서
      * 함께 답해도 조건부 갱신으로 하나만 적힌다(rule-68). 잠금을 놓기 전에 커밋한다.
      *
+     * @param fromUnattendedWork 답을 넘긴 실행이 사람이 시작하지 않은 일에서 나왔는가. 참이면 이어 갈 하위 작업 줄에 함께 적는다. 사람이 카드에서 답하면 거짓이다
      * @throws ApiException 그 하위 작업이 끝났거나 고쳐 다시 줄 섰으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
-    public void answer(Long userId, DelegatedAskRow row, AskContent answered) {
+    public void answer(Long userId, DelegatedAskRow row, AskContent answered, boolean fromUnattendedWork) {
         limiter.underUserLock(userId, () -> transactions.execute(status -> {
             // 호출자가 질문을 읽고 잠금을 얻는 사이에 실패하거나 이미 답했을 수 있다.
             DelegatedAskRow current = find(row.getSubtaskId(), row.getExecutionId())
@@ -402,6 +403,9 @@ public class DelegatedAsks implements WaitingAsksSource {
                 throw new ApiException(ErrorCode.ASK_CLOSED, "this question has ended");
             }
             deferredNotices.resolve(userId, current);
+            if (fromUnattendedWork) {
+                subtasks.markUnattendedEdit(List.of(subtask.id()));
+            }
             return null;
         }));
     }

@@ -46,7 +46,7 @@ public class McpAskReplyTool {
             return notAllowed();
         }
         try {
-            if (!replies.reply(caller.user().id(), origin.conversationId(), origin.questionMessageId(), workId, askId, answers)) {
+            if (!replies.reply(caller.user().id(), origin.conversationId(), origin.questionMessageId(), caller.fromUnattendedWork(), workId, askId, answers)) {
                 return notAllowed();
             }
         } catch (ApiException ex) {

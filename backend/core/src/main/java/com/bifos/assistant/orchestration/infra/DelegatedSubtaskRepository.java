@@ -332,7 +332,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int requeueAsNew(@Param("id") Long id, @Param("now") Instant now);
 
 
-    /** 사람이 시작하지 않은 실행이 더하거나 다시 하게 한 줄에 적는다. 되돌리는 길은 없다(docs/features/proactive/next-step-habit/design.md). */
+    /** 사람이 시작하지 않은 실행이 더하거나 다시 하게 하거나 질문에 대신 답한 줄에 적는다. 되돌리는 길은 없다(docs/features/proactive/next-step-habit/design.md). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update DelegatedSubtask s set s.unattendedEdit = true where s.id in :ids")
     int markUnattendedEdit(@Param("ids") Collection<Long> ids);
