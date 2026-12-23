@@ -309,7 +309,7 @@ class ChatRegenerateTest {
         });
 
         assertThat(stub().received()).hasSize(2);
-        assertThat(stub().received().getFirst().model()).as("고르기 전 보내기의 모델").isNull();
+        assertThat(stub().received().getFirst().model()).as("고르기 전에는 profile 의 기본 모델").isEqualTo("example-model-small");
         assertThat(stub().received().getLast()).satisfies(command -> {
             assertThat(command.provider()).isEqualTo("nvidia");
             assertThat(command.model()).isEqualTo("example-model-small");

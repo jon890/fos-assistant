@@ -229,10 +229,16 @@ export type RunRecord = {
 /** 연이은 실행 실패를 세고, 남은 반복을 멈춰야 하면 그 까닭을 갖는다. */
 export type FailureStreak = { count: number; stop: string | null };
 
-/** `FAILED` 가 이만큼 연이어 나오면 멈춘다. 구독 한도(429)도 `FAILED` 로 와서 다른 실패와 구분하지 못한다. */
+/** `FAILED` 가 이만큼 연이어 나오면 멈춘다. 한도인 것을 알리지 못하고 `FAILED` 로 오는 실패도 있다. */
 const STOP_STREAK = 3;
 
 export const newStreak = (): FailureStreak => ({ count: 0, stop: null });
+
+/** 다시 돌려도 같은 까닭으로 실패하는 제공자 쪽 오류 코드와 그 뜻이다. 한 번만 나와도 남은 반복을 멈춘다. */
+const PROVIDER_STOPS: Record<string, string> = {
+  PROVIDER_BLOCKED: "모델 제공자의 계정이 모두 막혀",
+  MODEL_QUOTA_EXHAUSTED: "고른 모델의 사용 한도가 차서",
+};
 
 /** 문항 한 번의 실행 오류 코드를 연이은 실패에 더한다. `errored` 가 거짓이면 연이음이 끊긴다. */
 function trackFailure(
@@ -244,8 +250,9 @@ function trackFailure(
     ["FAILED", "RUN_FAILED", "HERMES_RUN_FAILED"].includes(code),
   );
   streak.count = errored && failed ? streak.count + 1 : 0;
-  if (codes.includes("PROVIDER_BLOCKED"))
-    streak.stop ??= "모델 제공자의 계정이 모두 막혀(PROVIDER_BLOCKED) 멈췄다";
+  const providerStop = codes.find((code) => code in PROVIDER_STOPS);
+  if (providerStop)
+    streak.stop ??= `${PROVIDER_STOPS[providerStop]}(${providerStop}) 멈췄다`;
   else if (streak.count >= STOP_STREAK)
     streak.stop ??=
       "실행이 연이어 실패해 멈췄다. 모델 제공자의 한도와 상태를 먼저 확인한다";
@@ -312,8 +319,7 @@ export function addEval(
     const errored =
       item.status !== "PASSED" &&
       codes.length > 0 &&
-      (!judged ||
-        codes.some((c) => c === "FAILED" || c === "PROVIDER_BLOCKED"));
+      (!judged || codes.some((c) => c === "FAILED" || c in PROVIDER_STOPS));
     trackFailure(streak, codes, errored);
     if (item.status === "PASSED") cell.passed += 1;
     else if (errored) {
@@ -493,7 +499,7 @@ const HUMAN_TURN_TIMEOUT_MS = 10 * 60_000;
 
 /** 대화 보내기 응답에서 실행이 실패했다고 알려 주는 오류 코드다. */
 const RUN_ERROR_CODES = new Set([
-  "PROVIDER_BLOCKED",
+  ...Object.keys(PROVIDER_STOPS),
   "HERMES_RUN_FAILED",
   "HERMES_RUN_TIMEOUT",
   "HERMES_BUSY",

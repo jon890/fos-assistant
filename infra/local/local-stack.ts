@@ -1477,7 +1477,7 @@ async function trySyncModelRoute(): Promise<void> {
 
 /**
  * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채우고, 한도에 걸린 provider 를 바꾼 뒤 감시를 띄운다.
- * 단계표가 비면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다.
+ * 단계표가 비면 Control Plane 이 profile 의 실제 기본 모델만 적어 보내고, 그것도 없으면 실행을 거절한다.
  * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
  */
 async function prepareModelRoute(): Promise<void> {

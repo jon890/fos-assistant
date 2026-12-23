@@ -492,13 +492,26 @@ test("막힌 모델을 고른 대화는 넘기지 않고 실패한다 @both", as
       expect(((await response.json()) as { code: string }).code).toBe(
         "PROVIDER_BLOCKED",
       );
+
+      // 한도가 찬 모델은 까닭을 알리고, 다른 모델로 넘기지 않는다.
+      await hermes.exhaustProvider(blockedProvider);
+      await page.goto(`/chat/${conversationId}`);
+      await page
+        .getByRole("textbox", { name: "메시지" })
+        .fill("한도 화면 검사");
+      await page.getByRole("button", { name: "보내기" }).click();
+      await expect(page.getByTestId("turn-error")).toContainText(
+        "이 모델의 사용 한도가 찼어요. 다른 모델을 고르거나 한도가 풀린 뒤 다시 보내 주세요.",
+        { timeout: 30_000 },
+      );
+      await expect(page.getByTestId("assistant-message")).toHaveCount(0);
     } finally {
       await hermes.clearBlockedProviders();
     }
 
     await page.goto(`/chat/${conversationId}`);
     await expect(page.getByTestId("user-message").last()).toContainText(
-      "막힘 화면 검사",
+      "한도 화면 검사",
     );
     await expect(page.getByTestId("provider-switched")).toHaveCount(0);
   } finally {
