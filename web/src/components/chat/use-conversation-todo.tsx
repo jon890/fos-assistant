@@ -362,7 +362,7 @@ export function useConversationTodo({
   const seekFlowTodo = useFlowTodoSeek(
     conversationId,
     !messagesLoading,
-    `${turns.length}:${changes.version}:${approvals.list.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
+    `${turns.length}:${lists.version}:${tasks.cards.length}:${tasks.elsewhere.length}`,
   );
   // 넘기기 알림 진입은 원격 화면을 펼친 채 메시지와 카드가 그려진 뒤 그 넘기기 카드로 간다(todo-screen spec REQ8).
   const { entrySeek, clearEntrySeek } = handoffs;
