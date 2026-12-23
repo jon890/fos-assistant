@@ -717,7 +717,7 @@ async function ensureEvaluationUser(
 /** 가짜 플러그인이 받는 자리표시 값이다. 가짜 서버는 값을 보지 않고 실제 서버로 보내지도 않는다. */
 const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
   "valuation-ontology": { token: `fwb_${"0".repeat(43)}` },
-  "fake-quotes": { key: "placeholder" },
+  "gasang-securities": { key: "placeholder" },
 };
 /** 붙인 연결은 Control Plane 이 반영 지연(기본 150초) 뒤에 스스로 확인해 준비됨으로 바꾼다. */
 const BINDING_WAIT_MS = 5 * 60_000;

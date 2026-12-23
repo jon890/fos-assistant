@@ -1408,7 +1408,7 @@ test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나�
   let reads = 0;
   const detach = await attachConnectors(
     () => "token",
-    ["valuation-ontology", "fake-quotes"],
+    ["valuation-ontology", "gasang-securities"],
     async (_token, method, route) => {
       if (method === "GET" && route === "/agents")
         return Response.json([...agents].map((code) => ({ code })));
@@ -1417,7 +1417,7 @@ test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나�
         if (reads === 1) return new Response(null, { status: 503 });
         const status = reads === 2 ? "PENDING" : "READY";
         return Response.json({
-          connections: ["valuation-ontology", "fake-quotes"].map(
+          connections: ["valuation-ontology", "gasang-securities"].map(
             (connectorId) => ({ connectorId, status }),
           ),
         });
@@ -1438,13 +1438,13 @@ test("시나리오가 적은 가짜 플러그인은 담당 에이전트 하나�
   );
   assert.ok(
     calls.includes(
-      "PUT /agents/valuation-ontology-agent/connections/fake-quotes",
+      "PUT /agents/valuation-ontology-agent/connections/gasang-securities",
     ),
   );
   await detach();
   assert.deepEqual([...agents], ["primary"]);
   assert.ok(calls.includes("DELETE /connections/valuation-ontology"));
-  assert.ok(calls.includes("DELETE /connections/fake-quotes"));
+  assert.ok(calls.includes("DELETE /connections/gasang-securities"));
 });
 
 test("로컬 가짜가 없는 플러그인은 실제 계정에 붙지 않게 부르기 전에 거절한다", async () => {

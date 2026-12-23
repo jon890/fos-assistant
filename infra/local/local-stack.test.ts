@@ -131,7 +131,7 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
 
 test("가짜 플러그인은 계좌와 주문 도구 없이 읽기만 하는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
   const declarations = fakePluginDeclarations();
-  const quotes = declarations["fake-quotes"].tools as Record<
+  const quotes = declarations["gasang-securities"].tools as Record<
     string,
     { risk: string; description: string }
   >;

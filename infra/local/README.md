@@ -375,7 +375,7 @@ node scripts/dev/local-regress.ts --slot a --scenario chat-today-date     # 평�
 `up` 은 [`fake-plugins/`](fake-plugins/stdio.js) 의 가짜 플러그인을 플러그인 목록에 올린다. 자료는 모두 지어낸 것이고 실제 서비스에 연결하지 않는다. 도구 이름과 설명은 실제 선언에서 가져온다.
 
 - `valuation-ontology`: 금융 워크벤치 자리다. 스킬 둘은 워크벤치 저장소의 글을 옮긴 사본이다. 제안은 저장하지 않고 방금 올린 것만 잠깐 목록에 보이므로 반복끼리 영향을 주지 않는다.
-- `fake-quotes`: 종목과 섹터의 시세 자리다. 계좌와 주문 도구는 없다. 종목 하나는 시세 읽기가 늘 실패해, 읽지 못했을 때의 답을 볼 수 있다.
+- `gasang-securities`: 종목과 섹터의 시세 자리다. 계좌와 주문 도구는 없다. 종목 하나는 시세 읽기가 늘 실패해, 읽지 못했을 때의 답을 볼 수 있다.
 
 투자 자료를 읽는 문항은 실제 투자 사이트 대신 [지어낸 공부방 글](fake-study-site/README.md)을 연다.
 

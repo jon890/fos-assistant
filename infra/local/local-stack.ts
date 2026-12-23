@@ -546,10 +546,11 @@ export function fakePluginDeclarations(): Record<
       ...workbench,
       title: "금융 워크벤치(로컬 가짜)",
     },
-    "fake-quotes": {
+    // 모델에게 보이는 이름에 "가짜" 를 넣지 않는다. 시세의 출처를 서비스 이름으로 적는지 보려는 것이다
+    "gasang-securities": {
       schema: 2,
-      id: "fake-quotes",
-      title: "증권 시세(로컬 가짜)",
+      id: "gasang-securities",
+      title: "가상증권 시세",
       description:
         "종목과 섹터의 시세를 읽습니다. 계좌와 주문은 다루지 않습니다.",
       link: "https://github.com/jon890/fos-assistant",
@@ -557,7 +558,7 @@ export function fakePluginDeclarations(): Record<
       fields: [
         {
           key: "key",
-          env: "FAKE_QUOTES_KEY",
+          env: "GASANG_SECURITIES_KEY",
           label: "자리표시 값",
           description: "가짜 서버는 값을 보지 않습니다.",
           secret: true,
@@ -594,7 +595,7 @@ function installFakePlugins(): Record<string, { root: string }> {
     // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
     cpSync(
       join(ROOT, "connectors/tossinvest/skills/investment-study"),
-      join(staging, "fake-quotes/skills/investment-study"),
+      join(staging, "gasang-securities/skills/investment-study"),
       { recursive: true },
     );
     const name = FAKE_PLUGINS_DIR + treeHash(staging);

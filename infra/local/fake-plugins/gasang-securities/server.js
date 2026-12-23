@@ -82,7 +82,7 @@ function candles({ close, change3mo }) {
 }
 
 serve(
-  "fake-quotes",
+  "gasang-securities",
   {
     get_quotes: ({ symbols }) => ({
       quotes: symbols.split(",").map((symbol) => {
