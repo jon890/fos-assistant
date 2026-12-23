@@ -495,7 +495,11 @@ export function LoginScreen({
             kind={kind}
             tools
             notice={error ? <Notice variant="error">{error}</Notice> : null}
-            left={{ label: left.label, onClick: onDone, disabled: busy }}
+            left={{
+              label: left.label,
+              onClick: onDone,
+              busy: busy ? "로그인을 확인하고 있어요" : undefined,
+            }}
             right={{ label: right.label, onClick: onClose }}
           />
         )}
