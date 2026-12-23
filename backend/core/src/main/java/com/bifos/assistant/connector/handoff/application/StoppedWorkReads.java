@@ -89,14 +89,14 @@ public class StoppedWorkReads {
                 case SIMPLE_AUTH -> siteNames.of(action) + " 간편인증";
                 case CONNECTION -> siteNames.of(action) + " 연결";
                 case CAPTCHA -> "보안 확인";
-                case DEVICE_CHECK -> "기기 인증";
+                case DEVICE_CHECK -> "본인 인증";
                 case BOT_CHECK -> "사람 확인";
                 case UNEXPECTED_PAGE -> "화면 확인";
                 case HUMAN_BROWSER -> "직접 쓰는 중";
                 case PAYMENT -> "결제";
                 case PAYMENT_AUTH -> "결제 인증";
                 case TAB_CHECK -> "탭 확인";
-                case HUMAN_STEP -> "마지막 단계";
+                case HUMAN_STEP -> "마지막 단추";
             };
         }
         String title = handoffs.titleOf(action);

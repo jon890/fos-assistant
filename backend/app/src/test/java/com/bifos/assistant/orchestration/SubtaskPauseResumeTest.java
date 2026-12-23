@@ -175,6 +175,24 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("맡긴 일의 간편인증 카드를 다 했어요로 닫으면 지금 화면을 다시 읽고 이어 가라는 간편인증 글로 같은 하위 작업을 다시 실행한다")
+    void simpleAuthResumesWithItsOwnText() {
+        AgentExecution origin = originTurn();
+        String mark = held("간편인증작업");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "SIMPLE_AUTH", null, null);
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "간편인증을 기다리며 멈춘다");
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "같은 하위 작업이 다시 실행해 끝난다");
+        assertThat(subtaskRuns(running).get(1).input()).isEqualTo("간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.");
+    }
+
+
+    @Test
     @DisplayName("승인을 기다리며 멈춘 하위 작업은 승인이 실행되면 그 결과로 이어 가고, 그 결과는 비서의 자동 turn 원천에 없다")
     void approvalResultResumesWithoutAutoTurn() {
         AgentExecution origin = originTurn();
