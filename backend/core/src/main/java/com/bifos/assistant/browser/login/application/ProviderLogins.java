@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,7 +47,8 @@ public class ProviderLogins {
     public LoginCardState method(Long userId, UUID key, String stuckTab, String choiceId) {
         LoginEntry entry = logins.lockedLoginEntry(userId, key);
         try {
-            entry.touchedAt = clock.instant();
+            Instant now = clock.instant();
+            entry.retainedAt = now;
             if (entry.finished) {
                 return LoginCards.state(entry, null);
             }
@@ -65,6 +67,7 @@ public class ProviderLogins {
             Optional<Judged> pressed = chosen.or(() -> remembered(userId, entry, shown, choiceId))
                 .flatMap(option -> steps.press(entry, option, options, true, chosen.isPresent()));
             if (pressed.isPresent()) {
+                entry.recordHumanActivity(now);
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
                 return logins.collapse(entry, before, LoginCardMarks.PROVIDER, logins.applied(entry, pressed.get()));
             }

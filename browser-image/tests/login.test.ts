@@ -12,6 +12,7 @@ import test from "node:test";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { connectBrowser, ScreenCdp } from "../service/stream-cdp.ts";
 import { chromium } from "playwright-core";
+import { safeClose } from "../service/dialogs.ts";
 import { LoginService } from "../service/login-service.ts";
 import { loginWatch } from "../service/login-watch.ts";
 import { createService } from "../service/server.ts";
@@ -422,6 +423,70 @@ test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하�
     [...service.watching.keys()],
     ["other:provider", "other:card"],
   );
+});
+
+test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 표시를 남기고, 사람이 답한 뒤의 닫기가 모두 닫는다", async (t) => {
+  for (const asking of ["popup", "login"]) {
+    const pages = new Map([
+      ["login", undefined],
+      ["popup", "login"],
+      ["other", undefined],
+    ]);
+    const targets = Object.assign(new EventEmitter(), {
+      send: async () => ({
+        targetInfos: [...pages].map(([targetId, openerId]) => ({
+          type: "page",
+          targetId,
+          openerId,
+        })),
+      }),
+    });
+    let open = true;
+    const windows = testWindows(
+      t,
+      safeClose(
+        {
+          version: async () => {},
+          create: async (url) => ({ id: "login", url }),
+          pages: async () =>
+            [...pages.keys()].map((id) => ({
+              id,
+              url: "https://id.example.test/",
+            })),
+          close: async (id) => assert.ok(pages.delete(id)),
+        },
+        {
+          current: (id) =>
+            open && id === asking
+              ? { id: 1, kind: "confirm", message: "", urls: [], framed: true }
+              : undefined,
+          moving: () => false,
+          watch: () => () => {},
+          dismiss: async () => false,
+        },
+      ),
+      { get: async () => ({ newBrowserCDPSession: async () => targets }) },
+    );
+    const { signal } = new AbortController();
+    await windows.temporary("dedicated", signal);
+    const service = new LoginService(windows);
+    const close = () =>
+      service.run(
+        "login.close",
+        key,
+        sealedRequest("login.close", { ...base, tabId: "login" }),
+        signal,
+      );
+    for (let again = 0; again < 2; again++) {
+      await assert.rejects(close(), { message: "page_changed" });
+      assert.ok(windows.isLogin(asking), asking);
+      assert.ok(pages.has("login") && pages.has(asking), asking);
+    }
+    open = false;
+    await close();
+    assert.deepEqual([...pages.keys()], ["other"], asking);
+    assert.equal(windows.isLogin("login"), false);
+  }
 });
 
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {
