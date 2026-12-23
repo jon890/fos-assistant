@@ -120,7 +120,7 @@ export type TaskCard = {
 export type DeliveryRef = {
   deliveryId: number;
   status: string;
-  /** 대화 끝 묶음(`failedDeliveries`)에서 단추를 그릴 메시지 번호다. 없으면 대화 끝이다 */
+  /** `failedDeliveries` 에서 단추를 그릴 메시지 번호다. 없으면 대화 끝이다 */
   afterMessageId?: number | null;
 };
 
@@ -324,7 +324,7 @@ export function safeTaskCards(value: unknown): TaskCards {
   };
 }
 
-/** 대화 끝의 다시 전달 묶음을 읽는다. 서버는 `DeliveryRef(deliveryId, status)` 로 준다 */
+/** 답 없이 실패한 다시 전달 묶음을 읽는다. 서버는 `DeliveryRef(deliveryId, status, afterMessageId)` 로 준다 */
 export function safeFailedDeliveries(value: unknown): DeliveryRef[] {
   return keepValidRows(
     Array.isArray(value) ? value : [],

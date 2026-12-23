@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>주인 확인은 부르는 쪽이 마친 대화 번호로 부른다.
  *
  * <p>다시 전달 단추의 자리는 묶음마다 하나다. 마지막 시도에 알림 줄이 있으면 그 줄, 없고 마지막 시도 실행의 결과 답이 있으면 그 답, 둘 다
- * 없으면 대화 끝이다. 일의 결과 답 묶음({@code work_id} 가 있다)은 세 자리 모두에서 빼고 일 카드가 갖는다(docs/features/agent/multi-task-card/design.md
+ * 없으면 실패한 때의 마지막 메시지 아래, 그 메시지도 없으면 대화 끝이다. 일의 결과 답 묶음({@code work_id} 가 있다)은 세 자리 모두에서 빼고 일 카드가 갖는다(docs/features/agent/multi-task-card/design.md
  * 의 「일 하나의 결과 답」).
  */
 @Service
@@ -49,7 +49,7 @@ public class ResultDeliveryReads {
 
     /**
      * 알림 줄도 결과 답도 없어 단추를 그릴 자리가 없는 {@code FAILED}, {@code STOPPED} 묶음이다. 결과 답 turn 이 실패하면 답 메시지가
-     * 저장되지 않아 이리로 온다. 카드 응답이 대화 끝에 다시 전달 단추로 그린다. 번호순이고 일 묶음은 뺀다.
+     * 저장되지 않아 이리로 온다. 카드 응답이 실패한 자리와 함께 내고 화면이 다시 전달 단추로 그린다. 번호순이고 일 묶음은 뺀다.
      */
     @Transactional(readOnly = true)
     public List<UnattachedDelivery> unattachedRetryable(Long conversationId) {

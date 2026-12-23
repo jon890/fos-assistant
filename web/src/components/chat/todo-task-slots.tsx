@@ -52,23 +52,6 @@ export function answerTaskSlots({
   };
 }
 
-/** 실패한 결과 전달을 그릴 메시지별로 나눈다. 가리키는 메시지가 지금 그려지지 않으면 `tail` 이다. */
-export function failedDeliveryPlaces(
-  deliveries: readonly DeliveryRef[],
-  visible: readonly { turn: { id: number | string } }[],
-): { byMessage: Map<number, DeliveryRef[]>; tail: DeliveryRef[] } {
-  const shown = new Set(visible.map(({ turn }) => turn.id));
-  const byMessage = new Map<number, DeliveryRef[]>();
-  const tail: DeliveryRef[] = [];
-  for (const delivery of deliveries) {
-    const target = delivery.afterMessageId;
-    if (typeof target === "number" && shown.has(target))
-      byMessage.set(target, [...(byMessage.get(target) ?? []), delivery]);
-    else tail.push(delivery);
-  }
-  return { byMessage, tail };
-}
-
 /**
  * 알림 줄도 결과 답도 없는 실패하거나 멈춘 결과 전달의 「결과 다시 전달」 이다. 결과 답 turn 이 실패하면 답이 남지 않아 따로 그린다
  * (docs/features/agent/agent-skill/flow.md 의 「결과 다시 전달」).

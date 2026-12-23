@@ -45,13 +45,10 @@ import { useRoomFollowUps } from "./use-room-follow-ups";
 import { useFollowUpConfirms } from "./use-follow-up-confirms";
 import { withResultRoots } from "./result-todos";
 import { lineOfferSets, useProductOffers } from "./use-product-offers";
-import {
-  answerTaskSlots,
-  failedDeliveryPlaces,
-  failedDeliveryRows,
-} from "./todo-task-slots";
+import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
   drawnLooseCards,
+  failedDeliveryPlaces,
   movedTaskPlaces,
   questionTaskCards,
   shownAnchors,
@@ -204,6 +201,7 @@ export function useConversationTodo({
     () =>
       failedDeliveryPlaces(
         tasks.failedDeliveries,
+        turns,
         visibleTurns(turns, selectedVersions).visible,
       ),
     [tasks.failedDeliveries, turns, selectedVersions],
