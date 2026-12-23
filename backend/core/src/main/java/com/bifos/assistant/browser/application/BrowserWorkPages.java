@@ -16,12 +16,9 @@ public class BrowserWorkPages {
     /** 기억하는 탭의 상한이다. 넘으면 가장 오래 쓰지 않은 탭부터 잊는다. */
     private static final int MAX_TABS = 500;
 
-    private final Map<String, String> pages = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-            return size() > MAX_TABS;
-        }
-    };
+    private final Map<String, String> pages = tabMap();
+    /** 로그인을 마쳤지만 작업 주소로 돌아가지 못한 탭과, 그때 탭에 남은 로그인 화면의 주소다. {@code pages} 를 잡고만 고친다. */
+    private final Map<String, String> notReturned = tabMap();
 
 
     /** 비서가 그 탭에서 이 주소의 화면으로 일했다. {@code https} 공개 웹 주소만 적는다. */
@@ -31,6 +28,29 @@ public class BrowserWorkPages {
         }
         synchronized (pages) {
             pages.put(key(userId, tab), url);
+            notReturned.remove(key(userId, tab));
+        }
+    }
+
+
+    /** 로그인을 마쳤지만 그 탭이 작업 주소로 돌아가지 못하고 로그인 화면({@code url})에 남았다. 비서가 그 탭에서 화면을 다시 열면 지운다. */
+    public void notReturned(Long userId, String tab, String url) {
+        if (userId == null || tab == null || url == null) {
+            return;
+        }
+        synchronized (pages) {
+            notReturned.put(key(userId, tab), url);
+        }
+    }
+
+
+    /** 그 탭의 지금 화면({@code url})이 로그인을 마친 뒤 작업 주소로 돌아가지 못하고 남은 로그인 화면인가. 다른 화면으로 옮겨 갔으면 거짓이다. */
+    public boolean leftOnLogin(Long userId, String tab, String url) {
+        if (userId == null || tab == null || url == null) {
+            return false;
+        }
+        synchronized (pages) {
+            return url.equals(notReturned.get(key(userId, tab)));
         }
     }
 
@@ -53,7 +73,18 @@ public class BrowserWorkPages {
         }
         synchronized (pages) {
             pages.remove(key(userId, tab));
+            notReturned.remove(key(userId, tab));
         }
+    }
+
+
+    private static Map<String, String> tabMap() {
+        return new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                return size() > MAX_TABS;
+            }
+        };
     }
 
 
