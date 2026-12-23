@@ -121,6 +121,18 @@ SYMBOLS = {
     ("agent.image_routing", "_lookup_supports_vision"): Call(positional=3, returns="Optional[bool]"),
 }
 
+# fos-ctx 의 `provider_check.py` 가 gateway 안에서 그 profile 의 provider 등록을 읽고 다시 훑게 하는 지점이다. 파일과 이름마다 부르는 모양이다.
+PROVIDER_CHECK_CALLS = {
+    ("providers/__init__.py", "provider_source"): Call(positional=1, returns="str | None"),
+    ("providers/__init__.py", "get_provider_profile"): Call(positional=1, returns="ProviderProfile | None"),
+    ("providers/__init__.py", "refresh_bound_home"): Call(),
+    ("hermes_cli/plugins_context.py", "PluginContext.on_unload"): Call(positional=1),
+}
+# `provider_source` 가 profile 폴더의 플러그인에서 온 등록에 돌려주는 값이다.
+PROVIDER_CHECK_USER_SOURCE = "user"
+# 다시 훑기를 그만두는 폴더 시각의 나이(나노초)와 다시 보는 주기(초)다. `provider_check.STABLE_SECONDS` 는 둘을 더한 것보다 길어야 한다.
+PROVIDER_CHECK_WINDOW = ("_PLUGIN_DIR_MTIME_TICK_NS", "_PLUGIN_DIR_STAMP_TTL_SECONDS")
+
 # 새 profile 을 아직 받지 않은 gateway 가 `reload-plugins` 를 거절하는 답의 `error` 글이다. 대시보드 plugin 이 이 글을 보고 다시 묻는다
 # (hermes/docs/contract/profile-provisioning.md 「다시 읽기는 gateway 가 그 profile 을 받은 뒤에야 듣는다」). 글이 바뀌면 다시 묻지 않게 된다.
 RELOAD_NOT_SERVED = ("gateway/run_plugin_rewire.py", "reload_plugins_verb", "home is not served by this gateway")
