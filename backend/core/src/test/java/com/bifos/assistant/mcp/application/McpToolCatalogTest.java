@@ -251,6 +251,17 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("조건 보고 도구는 적립과 기본값을 받고, 아직 열지 않은 동의 칸은 보이지 않는다")
+    @SuppressWarnings("unchecked")
+    void previewReportTakesRewardsAndDefaults() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        var properties = (Map<String, Object>)schema(catalog(settings).tools(), PurchaseCandidates.REPORT).get("properties");
+        assertThat(properties).containsKeys("rewards", "preferred").doesNotContainKey("consent");
+    }
+
+
+    @Test
     @DisplayName("계획 카드 설정이 꺼지면 맡기기 도구 정의가 지금과 같고, 켜지면 preview 와 질문 칸이 생기며 단계의 agent_code 가 필수가 아니다")
     @SuppressWarnings("unchecked")
     void addsPlanArgumentsOnlyWhenPlanPreviewIsOn() {
