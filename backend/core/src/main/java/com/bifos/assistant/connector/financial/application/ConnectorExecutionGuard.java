@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.financial.application;
 
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionExecutionGuards;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionGuardContract;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;

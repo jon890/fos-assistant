@@ -4,7 +4,7 @@ import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;

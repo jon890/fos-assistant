@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;

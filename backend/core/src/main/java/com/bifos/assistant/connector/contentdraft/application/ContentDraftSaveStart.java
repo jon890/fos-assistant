@@ -7,7 +7,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.contentdraft.application.port.ContentDraftJobStarter;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;

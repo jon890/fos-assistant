@@ -1,8 +1,5 @@
-package com.bifos.assistant.connector.connection.application;
+package com.bifos.assistant.connector.connection.domain;
 
-import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
-import com.bifos.assistant.connector.connection.domain.HermesToolName;
-import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorField;

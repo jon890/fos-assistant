@@ -5,14 +5,14 @@ import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
-import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.confirmedTool;
-import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.ownServerTool;
-import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.servesTool;
+import static com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies.confirmedTool;
+import static com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies.ownServerTool;
+import static com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies.servesTool;
 
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
