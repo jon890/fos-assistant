@@ -121,6 +121,7 @@ class ProviderLoginsTest {
     private final List<String> typed = new ArrayList<>();
     private final Map<String, String> savedPasswords = new HashMap<>();
     private final List<String> savedSites = new ArrayList<>();
+    private final List<String> savedUsernames = new ArrayList<>();
     /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
     /** 참이면 브라우저 서비스가 단추 누르기를 거절한다. 닫힌 탭 안의 단추처럼 화면에 보이지 않을 때다. */
     private volatile boolean refusePress;
@@ -223,6 +224,7 @@ class ProviderLoginsTest {
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
             LoginCredentials credentials = call.getArgument(3);
+            savedUsernames.add(call.getArgument(1) + ":" + new String(credentials.username(), StandardCharsets.UTF_8));
             savedPasswords.put(call.getArgument(1), new String(credentials.password(), StandardCharsets.UTF_8));
             credentials.wipe();
             return SaveOutcome.SAVED;
@@ -582,6 +584,204 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("제공자 아이디와 비밀번호를 다른 화면에서 받으면 복귀 뒤에도 둘 다 제공자 사이트에 저장한다")
+    void providerCredentialsAcrossScreensAreSavedTogether() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+        LoginCardState password = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER)));
+        assertThat(password.fields()).containsExactly("password");
+
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("password", SECRET)));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("제공자 팝업이 원래 사이트의 로그인 화면으로 이동하면 돌아온 호스트에 사이트 자격 증명을 저장한다")
+    void providerPopupReturningToSiteKeepsSiteHost() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        Consumer<LoginValues> providerCapture = captured;
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, SITE_LOGIN);
+        };
+        LoginCardState returned = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        assertThat(returned.tab()).isEqualTo(POPUP);
+        assertThat(returned.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        verify(watcher, times(2)).watch(eq(OWNER), any(), any());
+        captured.accept(values("username", "site-user", "password", "site-secret"));
+        providerCapture.accept(values("username", "late-provider-user", "password", "late-provider-secret"));
+
+        pages.put(POPUP, page(SITE_HOME, List.of(), List.of()));
+        replaceTarget(POPUP, SITE_HOME);
+        LoginCardState done = logins.done(OWNER, KEY);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+        assertThat(savedUsernames).containsExactly("momo-id.net:fos-test-user", "example.com:site-user");
+    }
+
+
+    @Test
+    @DisplayName("계정 팝업이 닫혀도 원래 사이트에 간편 로그인 단추만 남으면 완료하지 않고 원래 사이트 카드로 이어 간다")
+    void accountReturnWithoutSiteLogin() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of(), List.of(LABEL)));
+        };
+        LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+
+        assertThat(pending.step()).isNotEqualTo(LoginStep.DONE);
+        assertThat(pending.tab()).isEqualTo(LOGIN_TAB);
+        assertThat(pending.provider()).isNull();
+        assertThat(judgeInputs).anyMatch(input -> input.contains("\"providerReturned\":true"));
+        assertThat(pending.screen()).isEqualTo(LoginCardState.SECONDARY);
+        assertThat(savedSites).isEmpty();
+        verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+        assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+    }
+
+
+    @Test
+    @DisplayName("원래 사이트에 입력할 칸이 남으면 그 사이트의 칸으로 이어 가고 계정과 사이트의 저장값을 섞지 않는다")
+    void accountReturnNeedsSiteCredentials() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+
+        assertThat(pending.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(pending.tab()).isEqualTo(LOGIN_TAB);
+        assertThat(pending.provider()).isNull();
+        assertThat(pending.fields()).containsExactly("username", "password");
+        assertThat(savedSites).isEmpty();
+        verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+
+        onFormSubmit = this::loginTabReturns;
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", "site-user", "password", "site-secret")));
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET, LOGIN_TAB + ":site-user", LOGIN_TAB + ":site-secret");
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("사이트에서 비밀번호만 남으면 제공자 아이디를 원래 사이트 값에 섞지 않는다")
+    void sitePasswordOnlyDoesNotReuseProviderUsername() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("password"), List.of()));
+        };
+        LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        assertThat(pending.fields()).containsExactly("password");
+
+        onFormSubmit = this::loginTabReturns;
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("password", "site-secret")));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+        verify(saved, never()).save(eq(OWNER), eq("example.com"), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("제공자에서 돌아온 뒤 원래 사이트 자격 증명을 원격 화면에서 제출하면 두 사이트에 각자 저장한다")
+    void remoteSiteCredentialsAfterProviderReturn() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
+
+        captured.accept(values("username", "site-user", "password", "site-secret"));
+        loginTabReturns();
+
+        LoginCardState done = logins.done(OWNER, KEY);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 사이트 값을 낸 뒤 '로그인을 마쳤어요' 를 눌러도 원래 사이트에 저장한다")
+    void cardFinishKeepsRemoteSiteCredentials() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        logins.screen(OWNER, KEY, "STUCK");
+        captured.accept(values("username", "site-user", "password", "site-secret"));
+        loginTabReturns();
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+
+        finish.confirmApproval(OWNER, KEY, null, null);
+
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면의 사이트 값이 사이트의 다른 호스트로 옮겨 간 뒤 거둬져도 원래 사이트에 저장한다")
+    void remoteSiteCredentialsSurviveHostMove() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        logins.screen(OWNER, KEY, "STUCK");
+        captured.accept(values("username", "site-user", "password", "site-secret"));
+
+        // 사이트가 같은 서비스의 다른 호스트로 옮겨 가면 카드 읽기가 감지를 다시 걸며 받아 둔 값을 거둔다
+        String otp = "https://otp.shop.example.com/verify";
+        pages.put(LOGIN_TAB, page(otp, List.of("code"), List.of()));
+        replaceTarget(LOGIN_TAB, otp);
+        logins.view(OWNER, KEY, "STUCK", 1L);
+        loginTabReturns();
+        LoginCardState done = logins.done(OWNER, KEY);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
     @DisplayName("제공자 저장값만 있으면 카드에 사이트 칸과 제공자 선택지를 보이고, 사용자가 고른 뒤 저장값을 써서 사이트의 방식으로 기억한다")
     void savedAccountValuesFillOnlyTheirHost() {
         when(saved.available()).thenReturn(true);
@@ -700,6 +900,37 @@ class ProviderLoginsTest {
 
         // 판정 식은 끝을 정하지 않는다. 빈 팝업이 닫힌 뒤 로그인 탭의 사이트 화면을 판단이 로그인을 마쳤다고 본다
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
+    }
+
+
+    @Test
+    @DisplayName("카드로 낸 제공자 로그인이 바로 원래 사이트로 돌아와도 이 흐름에서 제출했다는 기록이 남는다")
+    void immediateReturnKeepsSubmission() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of(), List.of(LABEL)));
+        };
+
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+
+        Map<?, ?> entries = (Map<?, ?>)ReflectionTestUtils.getField(logins, "entries");
+        assertThat(((LoginEntry)entries.get(KEY)).submittedInFlow()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이미 판단한 카드에 비서의 로그인 요청 맥락이 붙으면 같은 화면도 그 맥락으로 다시 판단한다")
+    void requestedContextJudgesSameScreenAgain() {
+        card();
+        int before = judgeInputs.size();
+
+        logins.loginRequested(KEY, OWNER);
+        card();
+
+        assertThat(judgeInputs).hasSizeGreaterThan(before);
+        assertThat(judgeInputs.getLast()).contains("\"loginRequested\":true");
     }
 
 

@@ -96,6 +96,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
      */
     @Override
     public String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+        return requestLogin(user, originExecutionId, tabId, guide, false);
+    }
+
+
+    @Override
+    public String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested) {
         var origin = executions.findById(originExecutionId)
             .filter(execution -> user.id().equals(execution.userId()))
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
@@ -107,11 +113,11 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (connecting.isPresent()) {
             // 사이트 연결이 연 탭에서 비서가 로그인 화면으로 옮겼다. 연결 카드로 적고 연결의 then 을 이어받는다(chat-service-connection 설계 「PR2 연결 도구」 의 3)
             String status = request(user, origin, tabId, connectKey(user, origin, connecting.get().site()), ControlPlaneActions.SERVICE_CONNECT,
-                new ServiceConnectArgs(connecting.get().site(), connecting.get().then()), cleaned).status();
+                new ServiceConnectArgs(connecting.get().site(), connecting.get().then()), cleaned, loginRequested).status();
             // 다시 로그인하려던 새 탭에 로그인 칸이 없어 탭만 새로 고쳤다. 브라우저 도구는 그 탭을 다시 읽는다
             return ServiceConnectRequests.NOT_LOGIN_PAGE.equals(status) ? REFRESHED : status;
         }
-        return request(user, origin, tabId, loginKey(user.id(), originExecutionId, tabId), ControlPlaneActions.BROWSER_LOGIN, null, cleaned).status();
+        return request(user, origin, tabId, loginKey(user.id(), originExecutionId, tabId), ControlPlaneActions.BROWSER_LOGIN, null, cleaned, loginRequested).status();
     }
 
 
@@ -150,7 +156,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             boolean untried = result.outcome() == ReloginOutcome.SKIPPED && result.tries().isEmpty() && result.tab() == null;
             if (!untried || relogin.siteSaved(user.id(), site)) {
-                return settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result, true).status();
+                return markRequested(user, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result, true)).status();
             }
             // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
@@ -158,9 +164,11 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (open.isPresent() && siteChanges.enabled()) {
             var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
             logins.unjudged(next.publicId(), user.id(), site);
+            logins.loginRequested(next.publicId(), user.id());
             return REQUESTED;
         }
         if (open.isPresent() && touch(open.get(), cleaned)) {
+            logins.loginRequested(open.get().publicId(), user.id());
             waitOn(user, tabId, site, open.get().handoff().tab());
             return REQUESTED;
         }
@@ -169,10 +177,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             leader.isEmpty()));
         if (leader.isPresent()) {
             follow(user, written, leader.get(), tabId, site);
+            logins.loginRequested(written.publicId(), user.id());
             return REQUESTED;
         }
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
         logins.unjudged(written.publicId(), user.id(), site);
+        logins.loginRequested(written.publicId(), user.id());
         return REQUESTED;
     }
 
@@ -299,7 +309,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     @Override
     public String resumeConnect(CurrentUser user, AgentExecution origin, String tabId, ServiceConnectArgs connect, String guide) {
-        return request(user, origin, tabId, connectKey(user, origin, connect.site()), ControlPlaneActions.SERVICE_CONNECT, connect, guide).status();
+        return request(user, origin, tabId, connectKey(user, origin, connect.site()), ControlPlaneActions.SERVICE_CONNECT, connect, guide, true).status();
     }
 
 
@@ -311,6 +321,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
         String guide) {
+        return request(user, origin, tabId, dedupeKey, toolName, connect, guide, false);
+    }
+
+
+    private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
+        String guide, boolean loginRequested) {
         Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
         if (existing.isPresent()) {
             ActionHandoff handoff = existing.get().handoff();
@@ -323,8 +339,18 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 return new ConnectRequested(SITE_CHANGE_PENDING, choice.get());
             }
         }
-        Relogin result = relogin.attempt(user.id(), tabId, origin.id());
-        return settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result, false);
+        Relogin result = loginRequested ? relogin.attemptRequested(user.id(), tabId, origin.id()) : relogin.attempt(user.id(), tabId, origin.id());
+        ConnectRequested requested = settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result, false);
+        return loginRequested ? markRequested(user, requested) : requested;
+    }
+
+
+    /** 카드가 남았으면 그 카드도 비서가 로그인을 요청한 맥락으로 판단하게 한다. */
+    private ConnectRequested markRequested(CurrentUser user, ConnectRequested requested) {
+        if (REQUESTED.equals(requested.status()) && requested.cardId() != null) {
+            logins.loginRequested(requested.cardId(), user.id());
+        }
+        return requested;
     }
 
 

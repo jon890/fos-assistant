@@ -261,7 +261,7 @@ public class McpBrowserLoginNeededTool {
         }
         pages.settle(caller.user().id(), tab.get());
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
-        LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
         log.info("browser login account check site={} verdict={}", site, screen.verdict());
         if (!site.equals(screen.site())) {
             // 계정 화면이 다른 등록 도메인으로 옮겨 갔다. 그 화면으로 이 사이트의 로그인 여부를 말하지 않고 로그인 주소로 간다
@@ -294,7 +294,7 @@ public class McpBrowserLoginNeededTool {
      * 없으므로 넘기기 줄과 카드를 만들지 않는다. 저장한 로그인으로만 다시 해 보고, 안 되면 그 서비스의 결과를 「로그인 필요」 로 둔다. 로그인 줄은 답 고치기가 넣는다.
      */
     private Map<String, Object> unattended(McpCaller caller, BrowserScopeRoot root, String tabId) {
-        LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
@@ -371,7 +371,7 @@ public class McpBrowserLoginNeededTool {
             return McpToolService.jsonFailure(Map.of("status", "page_changed", "message", "화면이 바뀌어 로그인 카드를 띄우지 않았다."),
                 ToolFailureText.alternative("page_changed", "browser_page_read 로 지금 화면을 확인하고 다시 부른다"));
         }
-        LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
@@ -387,7 +387,7 @@ public class McpBrowserLoginNeededTool {
 
     private String request(McpCaller caller, String tabId, String message) {
         try {
-            return requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message);
+            return requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message, true);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;

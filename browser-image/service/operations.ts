@@ -30,7 +30,8 @@ export interface CdpHttp {
   version(signal: AbortSignal): Promise<void>;
   pages(signal: AbortSignal): Promise<CdpPage[]>;
   create(url: string, signal: AbortSignal): Promise<CdpPage>;
-  close(id: string, signal: AbortSignal): Promise<void>;
+  /** false 면 사이트의 창이 떠 있어 닫지 않고 남겼다(dialogs.ts 의 safeClose). */
+  close(id: string, signal: AbortSignal): Promise<void | false>;
 }
 
 const TARGET_ID = /^[A-Za-z0-9]+$/;
@@ -186,8 +187,7 @@ export async function trimStartup(
       (await cdp.create(BLANK, signal)).id;
     for (const page of pages) {
       if (page.id === keep) continue;
-      await cdp.close(page.id, signal);
-      closed++;
+      if ((await cdp.close(page.id, signal)) !== false) closed++;
     }
   }
   return { closed };

@@ -80,7 +80,7 @@
 | `usage.execution` | 실행 기록, 실행 사건, 실행 질문 연결, 사용자 실행 한도 |
 | `usage.responsetime` | 대화 실행의 응답 시간 기록, 종류별 순번과 묶음 집계 |
 | `usage.subagent` | native 하위 에이전트 사용량의 재조회와 원장 |
-| `usage.tree` | 실행 트리와 루트 실행 목록 |
+| `usage.tree` | 실행 트리와 루트 실행 목록, 앞 실행에서 물려받는 값 |
 | `usage.summary` | 월 합계와 축별 집계 |
 | `skill.usage` | 스킬 호출 이력과 집계 |
 | `skill.library` | 올린 스킬의 읽기와 쓰기, 버전 디렉터리, Hermes 에 게시 |
