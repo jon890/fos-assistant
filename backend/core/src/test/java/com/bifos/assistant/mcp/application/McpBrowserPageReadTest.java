@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.application;
 
 import static org.mockito.Mockito.doReturn;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
-import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -404,25 +403,41 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고 구매를 요청받았을 때만 맡는 길을 알리며, 다른 결제 신호가 있으면 넘기기만 알린다")
-    void readOnDueScreenOffersPurchase() {
+    @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고, 마지막 선택 흐름이 아니면 구매를 요청받았을 때만 넘기라고 알린다")
+    void readOnDueScreenHandsOffOnlyWhenAsked() {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
         List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12",
             PageRead.DESTINATION, "https://tickets.example.com/next"));
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due"));
-        assertThat(message(tools.read(caller))).as("마지막 선택 흐름이 아니면 결제 화면 넘기기만 안내한다")
-            .contains("사용자가 구매를 요청했을 때만", "browser_handoff", "조회만 맡았으면")
-            .doesNotContain(PurchaseCandidates.OFFER, "prepare_offer");
+        assertThat(message(tools.read(caller))).contains("사용자가 구매를 요청했을 때만", "browser_handoff", "조회만 맡았으면");
         assertThat(text(tools.read(caller))).doesNotContain("tickets.example.com/next");
-        when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        assertThat(message(tools.read(caller))).as("마지막 선택 흐름은 브라우저 후보로 카드를 띄운다. 결제 화면 넘기기는 거절되므로 권하지 않는다")
-            .contains("사용자가 구매를 요청했을 때만", PurchaseCandidates.OFFER, "조회만 맡았으면")
-            .doesNotContain("prepare_offer", "browser_handoff");
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due,dialog"));
-        assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain(PurchaseCandidates.OFFER);
+        assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain("조회만 맡았으면");
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택 흐름의 잠긴 화면은 카드를 만들기 전, 카드에서 고른 뒤 조건을 읽을 때, 대화를 맡은 실행에서 모두 도구 이름 없이 맡은 지시를 이어 가라고 한다")
+    void readOnDueScreenLeavesNextToolToInstruction() {
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due"));
+
+        when(execution.subtaskId()).thenReturn(5L);
+        String beforeCard = message(tools.read(caller));
+        when(purchase.attended(caller)).thenReturn(true);
+        when(purchase.choiceTab(caller)).thenReturn(true);
+        String readingTerms = message(tools.read(caller));
+        when(execution.subtaskId()).thenReturn(null);
+        when(purchase.choiceTab(caller)).thenReturn(false);
+        String conversation = message(tools.read(caller));
+
+        assertThat(List.of(beforeCard, readingTerms, conversation)).allSatisfy(told -> assertThat(told)
+            .contains("누르지 않는다", "실패가 아니다", "맡은 지시의 다음 구매 단계를 이어 간다", "조회만 맡았으면")
+            .as("도구 이름을 권하지 않는다").doesNotContainPattern("[a-z]+_[a-z]+"));
+        assertThat(List.of(readingTerms, conversation)).containsOnly(beforeCard);
     }
 
 
@@ -435,7 +450,7 @@ class McpBrowserPageReadTest {
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due"));
 
         assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
-            .doesNotContain(PurchaseCandidates.OFFER, "마지막 선택을 받는다", "browser_handoff");
+            .doesNotContain("다음 구매 단계", "browser_handoff");
     }
 
 
