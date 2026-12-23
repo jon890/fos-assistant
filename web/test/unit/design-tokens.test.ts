@@ -223,6 +223,14 @@ test("웹 패키지에 토큰 밖의 모서리 값이 있으면 경로와 줄을
   );
 });
 
+test("화면 코드가 팩의 그림자만 쓴다", async () => {
+  // `shadow-card` 는 바탕에 놓인 카드, `shadow-float` 는 내용 위에 뜨는 메뉴와 창이다.
+  const found = await findInSources(
+    /(?<![\w-])shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner)|-\[[^\]]*\])?(?=[\s"'`])/g,
+  );
+  assert.deepEqual(found, [], `팩 밖의 그림자: ${found.join(", ")}`);
+});
+
 test("화면 코드가 움직임의 길이를 숫자로 적지 않는다", async () => {
   const found = await findInSources(/duration-(?:100|150|200|300)\b/g);
   assert.deepEqual(found, [], `토큰 밖의 움직임 길이: ${found.join(", ")}`);
