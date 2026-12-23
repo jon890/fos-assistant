@@ -814,6 +814,18 @@ html[data-keyboard="open"] [data-start-assistant] {
 
 /* 줄인 움직임 설정에서는 이동과 크기 변화를 하지 않고 짧은 흐려짐만 남긴다. 부품마다 따로 챙기지 않는다. */
 @media (prefers-reduced-motion: reduce) {
+  /*
+   * 전환을 정하지 않은 요소는 전환하지 않는다. transition-property 의 기본값이 all 이라, 아래에서 길이만 주면
+   * 원래 바로 바뀌던 높이와 여백까지 움직인다. 전환을 정한 부품은 그 속성을 그대로 쓴다.
+   */
+  @layer base {
+    *,
+    ::before,
+    ::after {
+      transition-property: none;
+    }
+  }
+
   *,
   ::before,
   ::after {
