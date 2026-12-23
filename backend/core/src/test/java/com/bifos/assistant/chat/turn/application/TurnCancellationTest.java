@@ -60,6 +60,22 @@ class TurnCancellationTest {
 
 
     @Test
+    @DisplayName("글로 제출 전 중지를 기다리는 동안 단추의 대기가 끝나도 취소와 대기 결과를 유지한다")
+    void keepsEarlyStopWhenButtonTimesOut() {
+        TurnHandle handle = turns.open(1L, 2L);
+        turns.rekey(handle, 3L);
+        turns.cancel(handle);
+        CompletableFuture<Boolean> submission = turns.cancelUntilSubmission(handle);
+
+        turns.resume(handle, false);
+
+        assertThat(turns.shouldStopBeforeSubmit(3L)).isTrue();
+        turns.close(handle);
+        assertThat(submission).isCompletedWithValue(true);
+    }
+
+
+    @Test
     @DisplayName("중지 뒤에 붙은 스트림도 유예 시간이 지나면 닫는다")
     void closesStreamAttachedAfterStopOnceGracePeriodPasses() throws InterruptedException {
         TurnHandle handle = turns.open(1L, 2L);

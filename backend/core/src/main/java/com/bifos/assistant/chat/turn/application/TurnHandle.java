@@ -7,6 +7,7 @@ import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import java.io.Closeable;
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
@@ -27,6 +28,9 @@ public final class TurnHandle {
     final List<TurnRunRef> runs = new CopyOnWriteArrayList<>();
     volatile Long executionId;
     volatile Closeable stream;
+    /** 제출 전 글로 요청한 중지는 단추의 응답 대기가 끝나도 풀지 않는다. handle 잠금 안에서만 읽고 쓴다. */
+    @Getter(AccessLevel.NONE)
+    boolean stopUntilSubmission;
     volatile CompletableFuture<Boolean> firstStop = new CompletableFuture<>();
     volatile CompletableFuture<Void> streamGraceExpired = new CompletableFuture<>();
     volatile ScheduledFuture<?> closeTask;
@@ -46,6 +50,13 @@ public final class TurnHandle {
     /** 끼운 글을 묶는 루트 실행이다. 실행 줄을 만들기 전과 turn 끝의 정리 뒤에는 null 이다. */
     @Getter(AccessLevel.NONE)
     volatile Long steerRoot;
+    /** 실행 번호가 붙기 전에 글을 받은 경우에만 제출을 판단 뒤로 미룬다. */
+    @Getter(AccessLevel.NONE)
+    final CompletableFuture<Long> rootReady = new CompletableFuture<>();
+    @Getter(AccessLevel.NONE)
+    final List<CompletableFuture<Void>> earlyJudgments = new ArrayList<>();
+    @Getter(AccessLevel.NONE)
+    final CompletableFuture<Void> stopRequested = new CompletableFuture<>();
     /** 이 turn 에서 끝난 run 의 결과다. 끝난 차례대로다. */
     @Getter(AccessLevel.NONE)
     final List<RunResult> steerRuns = new CopyOnWriteArrayList<>();

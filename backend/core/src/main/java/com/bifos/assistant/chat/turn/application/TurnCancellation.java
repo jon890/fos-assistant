@@ -253,6 +253,7 @@ public class TurnCancellation {
         }
         // 실행 번호가 붙기 전에 중지한 turn 은 새 run 없이 끝날 수 있다. 이 경우 중지 요청은
         // 성공으로 끝난 것이며, 이미 끝난 turn 과 구분해야 한다.
+        handle.rootReady.complete(null);
         handle.firstStop.complete(handle.cancelled.get() && !handle.finished.get());
         if (removed) {
             notifyClosed(new TurnClosed(handle.conversationId, handle.stopped.get()));
@@ -292,7 +293,20 @@ public class TurnCancellation {
 
 
     public boolean cancel(TurnHandle handle) {
-        return handle.cancelled.compareAndSet(false, true);
+        boolean first = handle.cancelled.compareAndSet(false, true);
+        // 단추와 글 어느 쪽으로 멈춰도 판단이 끝나기 전에 제출 대기를 풀어 취소를 확인한다.
+        handle.stopRequested.complete(null);
+        return first;
+    }
+
+
+    /** 제출과 중지 요청이 엇갈려도 같은 중지 결과를 기다린다. 대기는 잠금 밖에서 한다. */
+    CompletableFuture<Boolean> cancelUntilSubmission(TurnHandle handle) {
+        synchronized (handle) {
+            handle.stopUntilSubmission = true;
+            cancel(handle);
+            return handle.firstStop;
+        }
     }
 
 
@@ -308,7 +322,18 @@ public class TurnCancellation {
 
 
     /** Hermes 에 중지 요청을 보내지 못하면 turn 을 원래 실행 상태로 되돌린다. */
-    public void resume(TurnHandle handle) {
+    void resume(TurnHandle handle, boolean fromSubmissionWait) {
+        synchronized (handle) {
+            if (handle.stopUntilSubmission && !fromSubmissionWait) {
+                return;
+            }
+            handle.stopUntilSubmission = false;
+            resetStop(handle);
+        }
+    }
+
+
+    private void resetStop(TurnHandle handle) {
         if (!handle.cancelled.compareAndSet(true, false)) {
             return;
         }
