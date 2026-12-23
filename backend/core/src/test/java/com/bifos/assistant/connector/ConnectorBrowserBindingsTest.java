@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.application.ConnectorBrowserBindings;
 import com.bifos.assistant.connector.connection.application.ConnectorInstallAttempts;
 import com.bifos.assistant.connector.connection.application.dto.BrowserBindingReinstall;
@@ -36,7 +37,7 @@ class ConnectorBrowserBindingsTest {
         when(bindings.findIdsByConnectorIdIn(anyCollection())).thenThrow(new IllegalStateException("db down"));
         ConnectorInstallAttempts attempts = mock(ConnectorInstallAttempts.class);
         when(attempts.start(any())).thenAnswer(invocation -> ((Supplier<?>)invocation.getArgument(0)).get());
-        ConnectorBrowserBindings service = new ConnectorBrowserBindings(bindings, connector, attempts, Clock.systemUTC());
+        ConnectorBrowserBindings service = new ConnectorBrowserBindings(bindings, new ConnectorManifests(connector), attempts, Clock.systemUTC());
 
         assertThat(service.reinstallAll()).isEqualTo(new BrowserBindingReinstall(0, 0, 0, true));
         assertThat(service.count()).isEmpty();

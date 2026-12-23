@@ -1,8 +1,13 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 39.0.0
+  version: 39.5.0
   description: |
+    39.5.0 은 배포 뒤 확인이 돌 모델의 범주와 단계를 읽고 정하고 비우는 `/api/v1/admin/quality/check-model` 을 더하고, 확인 응답에 고정한 모델 `model` 과 기능마다 실제로 돈 모델 `servedModels` 를 더했다. 기능 결과의 상태에 건너뜀 `SKIPPED` 를 더했다.
+    39.4.0 은 마지막 선택 응답에 후보와 연결한 비교 값, 요청 수량, 카드와 포인트 조합별 적립, 기본값을 고른 까닭, 카드를 비워 둔 표시와 소식 받기 동의 기록을 선택 칸으로 더했다.
+    39.3.0 은 오류 code MODEL_QUOTA_EXHAUSTED 를 더한다. 고른 모델의 사용 한도가 차서 실행이 실패했다는 뜻이고 502 로 답한다. 다른 모델로 넘기지 않는다. 오류 code MODEL_NOT_CONFIGURED 를 더한다. 공용 단계표와 profile 에 쓸 모델이 없어 실행을 보내지 않았다는 뜻이고 409 로 답한다.
+    39.2.0 은 카드 응답의 `failedDeliveries` 항목에 다시 전달 단추를 그릴 메시지 번호 `afterMessageId` 를 더합니다.
+    39.1.0 은 넘기기 카드에 만료된 결제 인증 화면 대신 새로 띄운 화면인지 알리는 선택 칸 `reopened` 를 더했다. 기존 확인 안내 `note` 는 그대로 온다.
     39.0.0 은 구매 후보 카드의 마지막 선택 상태에 비서가 추천한 후보와 옵션, 추천 이유를 선택 필드로 더했다. 비교한 상품과 구성의 실제 확인한 결제 예상액, 적립 조건도 선택 필드로 전달한다. 미리 읽은 결제 조건에서 미확인 배송비와 할인은 생략할 수 있고 확인 실패 이유를 전달한다.
     38.1.0 은 로그인 카드에 표시용 등록 도메인 `markSite`를 선택 칸으로 더했다. 옛 서버 응답이면 웹은 `site`를 쓴다.
     38.0.0 은 대화의 다시 생성 경로는 답을 받지 못한 마지막 질문의 다시 시도만 받으며 이미 답이 있으면 MESSAGE_NOT_LATEST 를 낸다.
@@ -563,6 +568,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-schedule'
   /api/v1/admin/quality/checks:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1checks'
+  /api/v1/admin/quality/check-model:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1check-model'
   /api/v1/admin/quality/checks/{publicId}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1checks~1{publicId}'
   /api/v1/admin/quality/checks/{publicId}/retry:

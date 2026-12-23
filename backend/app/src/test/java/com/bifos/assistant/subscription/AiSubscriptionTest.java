@@ -242,6 +242,23 @@ class AiSubscriptionTest {
 
 
     @Test
+    @DisplayName("평가 전용 사용자도 같은 경로로 토큰을 넣고 지우며 원문은 응답과 로그에 없다")
+    void evaluationUserSavesAndDeletes(CapturedOutput output) throws Exception {
+        transactions.executeWithoutResult(status -> users.markEvaluation(userId, CLOCK.instant()));
+
+        MockHttpServletResponse saved = save(TOKEN);
+
+        assertThat(saved.getStatus()).isEqualTo(200);
+        assertThat(saved.getContentAsString(StandardCharsets.UTF_8)).doesNotContain(TOKEN.substring(4));
+        assertThat(output.getAll()).doesNotContain(TOKEN.substring(4));
+        assertThat(personalCredentials.usable(userId, PROVIDER)).isTrue();
+        assertThat(mvc.perform(delete("/api/v1/ai-subscriptions/" + PROVIDER)).andReturn().getResponse().getStatus()).isEqualTo(204);
+        assertThat(personalCredentials.usable(userId, PROVIDER)).isFalse();
+        assertThat(storedJson()).isNull();
+    }
+
+
+    @Test
     @DisplayName("선언이 사라져도 남은 토큰은 이름 없이 지우기만 되는 줄로 보인다")
     void keepsRowWhenDeclarationIsGone() throws Exception {
         assertThat(save(TOKEN).getStatus()).isEqualTo(200);

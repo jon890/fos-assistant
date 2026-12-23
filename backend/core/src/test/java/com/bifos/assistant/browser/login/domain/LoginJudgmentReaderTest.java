@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -124,6 +125,43 @@ class LoginJudgmentReaderTest {
         assertThat(forbidden.flow().auto()).as("결제 단추는 스스로 누르지 않는다").isNull();
         assertThat(outside.flow().auto()).as("고른 단추에 없는 번호는 누르지 않는다").isNull();
         assertThat(allowed.pressable()).extracting(LoginJudgment.Button::n).as("결제와 동의 단추는 카드에 올리지 않는다").containsExactly(3);
+    }
+
+
+    @Test
+    @DisplayName("하나뿐인 인증번호 요청은 buttons 에 없거나 쓰임이 null 이면 스스로 누를 단추로 받는다")
+    void autoPressLoneCodeRequest() {
+        String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], %s\"auto\": 3}";
+
+        assertThat(read(answer.formatted("")).orElseThrow().flow().auto()).isEqualTo(3);
+        assertThat(read(answer.formatted("\"buttons\": [], ")).orElseThrow().flow().auto()).isEqualTo(3);
+        assertThat(read(answer.formatted("\"buttons\": [{\"n\": 3, \"use\": null}], ")).orElseThrow().flow().auto()).isEqualTo(3);
+        assertThat(read(answer.formatted("\"resend\": 4, \"buttons\": [{\"n\": 4, \"use\": \"resend\"}], ")).orElseThrow().flow().auto()).isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("다시 보내기, 여러 요청 방법, 금지하거나 모르는 쓰임, 인증번호 단계가 아닌 화면의 요청 단추는 스스로 누르지 않는다")
+    void autoPressRefusesOtherCodeRequests() {
+        String code = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], %s\"auto\": 3}";
+        List<String> refused = new ArrayList<>();
+        for (String use : List.of("resend", "consent", "secret", "payment", "withdraw", "other_method", "cancel", "unknown_use")) {
+            refused.add(code.formatted("\"buttons\": [{\"n\": 3, \"use\": \"" + use + "\"}], "));
+        }
+        for (String number : List.of("3", "3.0", "[3]", "\"3\"")) {
+            refused.add(code.formatted("\"resend\": " + number + ", "));
+            refused.add(code.formatted("\"buttons\": [{\"n\": " + number + ", \"use\": \"resend\"}], "));
+        }
+        refused.add(code.formatted("\"buttons\": [{\"n\": 1, \"use\": null}, {\"n\": 4, \"use\": null}, {\"n\": 5, \"use\": null}, "
+            + "{\"n\": 7, \"use\": null}, {\"n\": 3, \"use\": \"payment\"}], "));
+        refused.add("{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3, 4], \"auto\": 3}");
+        refused.add("{\"login\": true, \"stage\": \"credentials\", \"codeRequests\": [3], \"auto\": 3}");
+
+        for (String answer : refused) {
+            LoginJudgment judged = read(answer).orElseThrow();
+            assertThat(judged.flow().auto()).as(answer).isNull();
+            assertThat(judged.flow().autoDropped()).as(answer).isTrue();
+        }
     }
 
 

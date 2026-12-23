@@ -1,6 +1,7 @@
 package com.bifos.assistant.context.application.dto;
 
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import java.util.List;
 
 /**
@@ -62,6 +63,12 @@ public record AssembledContext(
             return input;
         }
         return input == null || input.isEmpty() ? turnMemory : turnMemory + TURN_MEMORY_SEPARATOR + input;
+    }
+
+
+    /** 묶음에 넣은 순서 그대로 옮긴, 실행 기록에 남길 참조다. 묶음이 비면 빈 목록이다. 대화 turn 과 {@code orchestration} 의 실행이 함께 쓴다. */
+    public List<ContextSourceRef> sourceRefs() {
+        return bundle.items().stream().map(ContextItem::sourceRef).toList();
     }
 
 

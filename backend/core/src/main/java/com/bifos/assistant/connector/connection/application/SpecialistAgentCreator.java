@@ -18,7 +18,6 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -57,7 +56,7 @@ public class SpecialistAgentCreator {
     private final ConnectorBindingService bindingService;
     private final ConnectorConnectionRepository connections;
     private final ConnectorBindingRepository bindings;
-    private final HermesConnectorClient connector;
+    private final ConnectorManifests connectorManifests;
     private final TransactionTemplate transactions;
     /** 사용자와 플러그인마다 저절로 만들기를 한 줄로 세운다. Control Plane 한 대 전제다. */
     private final ConcurrentMap<String, ReentrantLock> autoLocks = new ConcurrentHashMap<>();
@@ -83,7 +82,7 @@ public class SpecialistAgentCreator {
             if (!unbound) {
                 return AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND);
             }
-            ConnectorManifest manifest = ConnectorManifests.find(connector, connectorId).orElseThrow(ConnectorErrors::notFound);
+            ConnectorManifest manifest = connectorManifests.find(connectorId).orElseThrow(ConnectorErrors::notFound);
             String name = SpecialistIntroductions.name(manifest.title());
             SpecialistAgent made = create(user, connectorId, SpecialistIntroductions.introduction(name, manifest.title()), false);
             return AutoSpecialistResult.attached(made.agentCode(), made.agentName());
@@ -134,7 +133,7 @@ public class SpecialistAgentCreator {
      * @param detach 그 연결이 지금 붙은 다른 에이전트에서 모두 뗀다
      */
     public SpecialistAgent create(CurrentUser user, String connectorId, AgentIntroduction introduction, boolean detach) {
-        ConnectorManifest manifest = ConnectorManifests.find(connector, connectorId).orElseThrow(ConnectorErrors::notFound);
+        ConnectorManifest manifest = connectorManifests.find(connectorId).orElseThrow(ConnectorErrors::notFound);
         List<BoundAgentSummary> others = boundAgents(user, connectorId);
         if (manifest.singleBinding() && !others.isEmpty() && !detach) {
             throw new ApiException(ErrorCode.CONNECTOR_SINGLE_BINDING, "this connection is attached to another agent");

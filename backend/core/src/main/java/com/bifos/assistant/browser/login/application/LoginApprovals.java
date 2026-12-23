@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
@@ -214,8 +215,15 @@ public class LoginApprovals {
         boolean leaves = entry.step == LoginStep.ACCOUNT || entry.step == LoginStep.CONSENT;
         entry.humanPressed = null;
         logins.pressing(entry);
-        if (!elements.press(entry.userId, tab, pick.doc(), pick.element())) {
-            log.info("card approval press skipped site={}", entry.site);
+        PressOutcome outcome = elements.attempt(entry.userId, tab, pick.doc(), pick.element());
+        if (outcome != PressOutcome.NOT_SENT && entry.step == LoginStep.CODE) {
+            // 사람이 고른 인증번호 요청이다. 눌렸는지 모를 때도 요청한 것으로 적어, 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지
+            // 않는다(스펙 DECISION54). 문자가 두 번 가지 않게 한다
+            entry.requestedAt = entry.submits;
+            entry.requestedLabel = pick.element().label();
+        }
+        if (outcome != PressOutcome.PRESSED) {
+            log.info("card approval press skipped site={} reason={}", entry.site, outcome == PressOutcome.UNKNOWN ? "press_unknown" : "press_not_sent");
             // 화면이 바뀌어 누르지 않았다. 숨은 요소가 끼어 번호만 밀리면 지문이 같아 옛 번호의 판단이 다시 나오므로, 그 판단을 지우고 1초를 기다리지 않고 지금 화면을 바로 판단한다
             forgetShown(entry);
             // 휴대폰 승인으로 로그인 탭이 사이트로 넘어간 뒤 남은 단추를 누른 경우다. 판단이 끝을 보면 끝이다
@@ -230,11 +238,6 @@ public class LoginApprovals {
         if (!pick.account().isEmpty() && entry.provider != null && entry.provider.returned == null) {
             // 사람이 고른 계정 항목이다. 로그인이 끝나면 방식과 함께 이 계정을 기억한다(설계 「PR9 동의와 계정 고르기」)
             picks.chosen(entry, pick.account());
-        }
-        if (entry.step == LoginStep.CODE) {
-            // 사람이 고른 인증번호 요청이다. 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지 않는다(스펙 DECISION54)
-            entry.requestedAt = entry.submits;
-            entry.requestedLabel = pick.element().label();
         }
         // 다시 보내기처럼 같은 문서의 남은 시간만 바뀌면 지문이 같아 앞 판단의 시계를 쓰게 된다. 누른 화면의 판단을 지워 바뀐 화면을 다시 판단한다
         forgetShown(entry);

@@ -103,7 +103,7 @@ assistant:
     mid-turn:
       enabled: ${ASSISTANT_CHAT_MID_TURN_ENABLED:false}
       judge-tier: INSTANT
-      judge-timeout: 10s
+      judge-timeout: 18s
     # timeout 은 Hermes 의 steer 응답을 기다리는 상한이다. 넘으면 받았는지 모르는 글로 보고 멈춘 대기 줄에 둔다
     steer:
       timeout: 5s
