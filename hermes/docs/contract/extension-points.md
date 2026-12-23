@@ -109,7 +109,20 @@ Hermes 주석에 따르면 복사하면 갱신 토큰이 둘로 갈라지고 한
 - profile 마다 `fallback_providers` 를 비워 둔다. 한 사람의 요청이 다른 모델로 넘어가지 않는다.
 - Control Plane 은 대화를 시작할 때 사용자가 쓸 수 있는 에이전트에서 profile 이름을 꺼낸다.
   이어지는 요청은 에이전트나 profile 을 바꾸지 못한다.
-- 개인 구독 범주는 이 공유의 예외다. 사용자가 넣은 토큰을 그 사용자의 비공개 에이전트 profile `.env` 에만 쓰고, 대시보드 plugin 이 provider 플러그인을 그 profile 의 `plugins/model-providers/<이름>/` 에 복사한다. v0.23.5 는 profile 마다 이 자리를 짧은 주기로 다시 훑어 provider 플러그인을 적재하므로(`providers/__init__.py` 의 `_scan_home_layer`) gateway 를 다시 띄우지 않는다. 그 플러그인의 설정은 profile `config.yaml` 의 `plugins.entries.<provider 이름>.settings` 에서 매 호출 읽힌다. 쓰기 전에 그 설정으로 Hermes 의 두 사진 판정(`agent/image_routing.py` 의 `decide_image_input_mode`, `_lookup_supports_vision`)을 불러 사진이 다른 provider 로 가지 않는지 본다. 경로와 칸은 [대시보드 plugin README](../../plugins/dashboard-profile-api/README.md) 와 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 "토큰 반영" 절이 갖는다.
+- 개인 구독 범주는 이 공유의 예외다. 사용자가 넣은 토큰을 그 사용자의 비공개 에이전트 profile `.env` 에만 쓰고, 대시보드 plugin 이 provider 플러그인을 그 profile 의 `plugins/model-providers/<이름>/` 에 복사한다. v0.23.5 는 profile 마다 이 자리를 짧은 주기로 다시 훑어 provider 플러그인을 적재하므로(`providers/__init__.py` 의 `_scan_home_layer`) gateway 를 다시 띄우지 않는다. 다만 조회가 겹치면 등록을 잃을 수 있다(아래 "겹친 조회가 provider 등록을 지운다"). 그 플러그인의 설정은 profile `config.yaml` 의 `plugins.entries.<provider 이름>.settings` 에서 매 호출 읽힌다. 쓰기 전에 그 설정으로 Hermes 의 두 사진 판정(`agent/image_routing.py` 의 `decide_image_input_mode`, `_lookup_supports_vision`)을 불러 사진이 다른 provider 로 가지 않는지 본다. 경로와 칸은 [대시보드 plugin README](../../plugins/dashboard-profile-api/README.md) 와 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 "토큰 반영" 절이 갖는다.
+
+### 겹친 조회가 provider 등록을 지운다
+
+v0.23.5 의 실제 gateway 로 확인했다(2026-12-23).
+
+- `providers/plugin_reload.py` 의 `import_into_layer` 에는 잠금이 없다. 스레드 둘이 같은 플러그인을 처음, 또는 바뀐 뒤 처음 읽으면 늦은 쪽은 모듈이 이미 있는 것만 보고 빈 결과를 만든다. 그 빈 결과가 나중에 반영되면 앞선 등록을 지운다
+- 지운 뒤에도 "이 파일들은 읽었다" 는 지문이 남아 다시 읽지 않는다. 그 profile 의 실행은 `Unknown provider` 로 실패한다
+- `GET /api/model/options` 의 `authenticated` 는 등록을 잃어도 참이고, `source` 와 `is_user_defined` 는 정상일 때도 잃은 것처럼 나온다. 등록 여부는 gateway 안에서 `providers.provider_source` 로만 볼 수 있었다
+- 다시 읽히려면 `plugins/model-providers/` 폴더와 플러그인 파일의 시각이 둘 다 바뀌어야 한다. 폴더째 새 시각의 사본으로 바꾸면 된다. `shutil.copytree` 의 기본값은 파일 시각을 보존해 다시 읽히지 않는다
+- 바꾸는 동안에도 조회가 겹치면 다시 잃을 수 있다. Hermes 는 폴더 시각이 2초 넘게 묵을 때까지 1초마다 다시 훑으므로, 그 뒤에도 등록이 남아 있는지 봐야 한다
+- 실행 중인 대화는 `<root>/runtime/provider-plugins` 의 고정 사본에서 코드를 읽어, 폴더를 바꿔도 끝까지 답했다
+
+대시보드 plugin 과 fos-ctx 가 이 확인과 다시 읽히기를 맡는다([fos-ctx README](../../plugins/fos-ctx/README.md) 의 "provider 등록 확인에 답한다"). `hermes/tests/claude_subscription_live/registration.py` 가 실제 gateway 로 다시 재는 검사다. Hermes 가 이 겹침을 고치면 확인을 없앨 수 있다.
 
 ### API server
 

@@ -1,0 +1,321 @@
+"""토큰 저장과 모델 목록 조회가 겹쳐도 첫 대화가 되는지 고정 Hermes 의 실제 gateway 로 확인한다.
+
+인자는 고정 provider 플러그인 저장소 경로와 상황마다 반복할 횟수(기본 3), 겹치는 조회 스레드 수(기본 2)다.
+가짜 Claude CLI 와 합성 토큰만 쓴다. 횟수 뒤의 결과 줄에 상황마다 걸린 시간의 최대값을 낸다.
+"""
+
+import asyncio
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+import yaml
+
+import run as live_run
+from run import DECLARATION, HERMES, MODEL, PROVIDER
+
+PLUGIN = Path("plugins/model-providers") / DECLARATION["plugin"]
+SHARED = {"model": {"provider": "openrouter", "default": "fixture/public-model"}, "fallback_providers": [],
+          "platform_toolsets": {"api_server": ["no_mcp"]}, "model_catalog": {"enabled": False},
+          "auxiliary": {"title_generation": {"enabled": False}}}
+
+
+class Queries:
+    """모델 목록을 쉬지 않고 조회하는 스레드 묶음이다."""
+
+    def __init__(self, live, name, threads):
+        self.url, self.key, self.stop = f"{live[0]}/p/{name}/api/model/options", live[1], threading.Event()
+        self.threads = [threading.Thread(target=self.loop) for _ in range(threads)]
+
+    def loop(self):
+        while not self.stop.is_set():
+            try:
+                live_run.request(self.url, self.key)
+            except OSError:
+                pass
+
+    def __enter__(self):
+        for thread in self.threads:
+            thread.start()
+
+    def __exit__(self, *_):
+        self.stop.set()
+        for thread in self.threads:
+            thread.join()
+
+
+class Scenario:
+    def __init__(self, home, source, api, live, threads, calls):
+        self.calls, self.retried, self.early_failed = calls, [], 0
+        self.home, self.source, self.api, self.live, self.threads = home, source, api, live, threads
+        self.took, self.saved, self.status = {}, 0.0, None
+
+    def directory(self, name):
+        return self.home / "profiles" / name
+
+    def save(self, name, revision="r1", scenario="normal", meanwhile=None):
+        """제품의 토큰 저장 경로 그대로 저장하고, 뒤에서 도는 확인까지 기다린다. (상태 코드, 답)을 준다."""
+        async def call():
+            started = time.monotonic()
+            response = await self.api._put_and_check(name, DECLARATION, "sk-ant-oat01-" + "f" * 32, revision, asyncio.Lock())
+            self.saved = max(self.saved, time.monotonic() - started)
+            login = self.directory(name) / "claude-subscription-login"
+            (login / "scenario").write_text(scenario)
+            if meanwhile:
+                await asyncio.to_thread(meanwhile)
+            check = self.api.provider_loading._CHECKS[name, PROVIDER]
+            await check.task
+            self.status = check.status
+            return response
+
+        started = time.monotonic()
+        response = asyncio.run(call())
+        self.took[name.rstrip("0123456789")] = max(self.took.get(name.rstrip("0123456789"), 0),
+                                                 time.monotonic() - started)
+        left = [path.name for path in self.directory(name).glob(".fos-provider-check*")]
+        assert not left, left
+        return response.status_code, json.loads(response.body)
+
+    def queries(self, name, threads=None):
+        return Queries(self.live, name, threads or self.threads)
+
+    def answer(self, name):
+        result = live_run.run(self.live, name)
+        assert result["status"] == "completed" and live_run.REPLY in str(result), (name, result)
+
+    def warm(self, name):
+        live_run.request(f"{self.live[0]}/p/{name}/api/model/options", self.live[1])
+
+    def install(self, name):
+        """처음 저장하는 동안 조회가 겹친다."""
+        self.warm(name)
+        with self.queries(name):
+            assert self.save(name)[0] == 200
+            self.settled(name)
+        self.answer(name)
+
+    def update(self, name):
+        """잘 되던 profile 의 플러그인 버전이 바뀌는 동안 조회가 겹친다."""
+        self.warm(name)
+        assert self.save(name)[0] == 200
+        self.answer(name)
+        code = self.source / DECLARATION["plugin"] / "__init__.py"
+        code.write_text(code.read_text() + f"\n# {uuid.uuid4().hex}\n")
+        with self.queries(name):
+            assert self.save(name) == (200, {"changed": True, "refused": False, "reason": None})
+            self.settled(name)
+        self.answer(name)
+
+    def lose(self, name):
+        """토큰을 저장한 뒤 등록을 잃은 상태를 만든다."""
+        self.warm(name)
+        assert self.save(name)[0] == 200
+        for _ in range(30):
+            with self.queries(name, 4):
+                self.api.provider_loading.fresh_copy(self.directory(name) / PLUGIN)
+                time.sleep(2.5)
+            if self.api.provider_loading.registered(self.directory(name), PROVIDER, False) is False:
+                break
+        else:
+            raise AssertionError("등록을 잃은 상태를 만들지 못했다")
+
+    def exhausted(self, name):
+        """상한을 다 쓰면 실패로 남고, 다음 맞추기가 503 으로 답하며 살린 뒤에는 성공으로 답한다."""
+        self.lose(name)
+        loading = self.api.provider_loading
+        limit, loading.TOTAL_SECONDS = loading.TOTAL_SECONDS, 0
+        try:
+            assert self.save(name)[0] == 200 and self.status == "FAILED", self.status
+        finally:
+            loading.TOTAL_SECONDS = limit
+        assert self.save(name)[0] == 503 and self.status == "REGISTERED", self.status
+        assert self.save(name)[0] == 200
+        self.answer(name)
+
+    def lost(self, name):
+        """이미 등록을 잃은 profile 의 대화는 다른 모델로 넘어가지 않고 실패하며, 다음 맞추기가 고친다. 멀쩡하면 바꾸지 않는다."""
+        self.lose(name)
+        time.sleep(3)  # 앞선 목록 조회의 외부 접속이 끝나기를 기다린다
+        before = len(self.calls)
+        failed = live_run.run(self.live, name)
+        assert self.calls[before:] == [], self.calls[before:]
+        assert live_run.failure_kind(failed)[0] == "CONNECT_FAILED", failed
+        assert self.save(name)[0] == 200 and self.status == "REGISTERED", self.status
+        self.answer(name)
+        before = os.stat(self.directory(name) / PLUGIN).st_ino
+        assert self.save(name) == (200, {"changed": False, "refused": False, "reason": None})
+        assert os.stat(self.directory(name) / PLUGIN).st_ino == before
+
+    def settled(self, name):
+        """등록됐어야 한다. 상한 안에 못 살렸으면 실패로 남아야 하고, 다음 맞추기가 503 으로 답하며 다시 확인해 살려야 한다."""
+        if self.status != "FAILED":
+            assert self.status == "REGISTERED", self.status
+            return
+        self.retried.append(name)
+        assert self.save(name)[0] == 503
+        assert self.status == "REGISTERED", f"다음 맞추기에서도 {self.status}"
+
+    def early(self, name):
+        """저장 직후 확인이 끝나기 전에 보낸 대화는 Claude 가 답하거나 연결 실패로 끝난다."""
+        self.warm(name)
+        results = []
+        with self.queries(name):
+            self.save(name, meanwhile=lambda: results.append(live_run.run(self.live, name)))
+            self.settled(name)
+        completed = results[0]["status"] == "completed" and live_run.REPLY in str(results[0])
+        assert completed or live_run.failure_kind(results[0])[0] == "CONNECT_FAILED", results
+        self.early_failed += not completed
+        self.answer(name)
+
+    def running(self, name):
+        """대화가 도는 동안 플러그인을 새 사본으로 바꿔도 그 대화는 끝까지 답한다."""
+        self.warm(name)
+        assert self.save(name, scenario="slow")[0] == 200
+        results = []
+        talk = threading.Thread(target=lambda: results.append(live_run.run(self.live, name)))
+        talk.start()
+        login = self.directory(name) / "claude-subscription-login"
+        deadline = time.monotonic() + 20
+        while not live_run.turns(login) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert live_run.turns(login) and talk.is_alive()
+        for _ in range(2):
+            self.api.provider_loading.fresh_copy(self.directory(name) / PLUGIN)
+            assert self.api.provider_loading.registered(self.directory(name), PROVIDER, True) is True
+        assert talk.is_alive(), "바꾸기 전에 대화가 끝났다"
+        talk.join()
+        assert results[0]["status"] == "completed" and live_run.REPLY in str(results[0]), results
+
+    def create(self, name, answering=True):
+        """gateway 가 뜬 뒤 profile 을 만들고 gateway 가 받을 때까지 기다린다."""
+        make_profile(self.home, name, self.api, answering)
+        directory = self.directory(name)
+        # gateway 가 뜰 때 다른 profile 에 쓴 것과 같은 임시 인증 값이다.
+        profile_env = {"API_SERVER_KEY": self.live[1]}
+        with (directory / ".env").open("a") as env:
+            env.writelines(f"{variable}={value}\n" for variable, value in profile_env.items())
+        self.accept(name)
+
+    def accept(self, name):
+        """gateway 가 이 profile 의 plugin 을 다시 읽을 때까지 제품처럼 다시 묻는다."""
+        from gateway.control_socket import reload_gateway_plugins
+        deadline = time.monotonic() + 40
+        while not (reload_gateway_plugins(self.home, profile_home=self.directory(name)) or {}).get("reloaded"):
+            assert time.monotonic() < deadline, "gateway 가 새 profile 을 받지 않았다"
+            time.sleep(1)
+
+    def fresh(self, name):
+        """gateway 가 뜬 뒤 만든 profile 도 토큰을 저장한 뒤 첫 대화가 된다. plugin 을 다시 읽혀도 답한다."""
+        self.create(name)
+        self.accept(name)
+        with self.queries(name):
+            assert self.save(name)[0] == 200
+            self.settled(name)
+        assert self.api.provider_loading.registered(self.directory(name), PROVIDER, False) is True
+        self.answer(name)
+
+    def late(self, name):
+        """저장할 때 fos-ctx 가 아직 듣지 않아도(gateway 가 뜨는 중) 다시 물어 확인을 끝낸다."""
+        self.create(name, answering=False)
+
+        def listen():
+            time.sleep(6)  # 받았다는 표시를 기다리는 시간보다 길다
+            add_fos_ctx(self.directory(name))
+            self.accept(name)
+
+        with self.queries(name):
+            assert self.save(name, meanwhile=listen)[0] == 200
+            self.settled(name)
+        self.answer(name)
+
+    def silent(self, name):
+        """fos-ctx 가 없는 profile 은 모르는 것으로 보고 저장만 한다. 플러그인을 바꾸지 않는다."""
+        copied, loading = [], self.api.provider_loading
+        original, limit = loading.fresh_copy, loading.TOTAL_SECONDS
+        loading.fresh_copy, loading.TOTAL_SECONDS = copied.append, 5
+        try:
+            assert self.save(name)[0] == 200 and self.status == "UNKNOWN", self.status
+        finally:
+            loading.fresh_copy, loading.TOTAL_SECONDS = original, limit
+        assert not copied
+
+    def untouched(self, name):
+        """토큰 없는 profile 에는 provider 도 플러그인도 생기지 않는다."""
+        rows = live_run.request(f"{self.live[0]}/p/{name}/api/model/options", self.live[1])["providers"]
+        assert not [row for row in rows if row["slug"] == PROVIDER and row["authenticated"]], rows
+        assert not (self.directory(name) / PLUGIN).exists()
+        assert live_run.run(self.live, name)["status"] == "failed"
+
+
+def make_profile(home, name, api, answering=True):
+    directory = home / "profiles" / name
+    directory.mkdir()
+    live_run.prepare_catalog_cache(directory)
+    (directory / api.MANAGED_MARKER).touch()
+    live_run.write_config(directory, dict(SHARED))
+    if answering:
+        add_fos_ctx(directory)
+
+
+def add_fos_ctx(directory):
+    shutil.copytree(HERMES / "plugins/fos-ctx", directory / "plugins/fos-ctx",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    config = yaml.safe_load((directory / "config.yaml").read_text())
+    config.setdefault("plugins", {}).setdefault("enabled", []).append("fos-ctx")
+    live_run.write_config(directory, config)
+
+
+def main(root, source, proxy, calls, count, threads, kinds):
+    home, cli = root / ".hermes", root / "claude"
+    home.mkdir()
+    cli.write_text(f"#!{sys.executable}\n" + Path(__file__).with_name("fake_claude.py").read_text())
+    cli.chmod(0o700)
+    path_value = f"{root}{os.pathsep}{os.defpath}"
+    os.environ.clear()
+    os.environ.update(HOME=str(root), HERMES_HOME=str(home), PATH=path_value, TMPDIR=str(root),
+                      CLAUDE_SUBSCRIPTION_DIRECTSDK_COMMAND=str(cli),
+                      FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT=str(source), HTTP_PROXY=proxy, HTTPS_PROXY=proxy,
+                      ALL_PROXY=proxy, NO_PROXY="127.0.0.1,localhost")
+    live_run.write_config(home, SHARED)
+    live_run.prepare_catalog_cache(home)
+    api = live_run.credentials()
+    (home / "profiles").mkdir()
+    names = [(kind, f"{kind}{index}") for kind in kinds for index in range(count)]
+    for kind, name in names:
+        if kind not in ("fresh", "late"):
+            make_profile(home, name, api, answering=kind != "silent")
+    with live_run.gateway(root) as live:
+        scenario = Scenario(home, source, api, live, threads, calls)
+        passed, failures = {}, []
+        for kind, name in names:
+            try:
+                getattr(scenario, kind)(name)
+                passed[kind] = passed.get(kind, 0) + 1
+            except AssertionError as error:
+                failures.append(f"{name}: {str(error)[-600:]}")
+        for kind in kinds:
+            print(f"{kind}: {passed.get(kind, 0)}/{count} 통과, 확인까지 최대 {scenario.took.get(kind, 0):.1f}초")
+        print(f"저장 응답 최대 {scenario.saved:.2f}초, 다음 맞추기에서 살아난 profile {scenario.retried}, "
+              f"확인 전 대화의 연결 실패 {scenario.early_failed}번")
+        logs = (root / "gateway.log").read_text()
+        assert "sk-ant-oat01-" not in logs, "gateway 로그에 토큰 형식이 있다"
+        assert not failures, "\n".join(failures)
+
+
+if __name__ == "__main__":
+    chosen = sys.argv[4].split(",") if len(sys.argv) > 4 else [
+        "install", "update", "lost", "exhausted", "early", "running", "fresh", "late", "silent", "untouched"]
+    with tempfile.TemporaryDirectory(prefix="provider-registration-") as tmp, live_run.external_endpoint() as (proxy, calls):
+        # 버전 갱신 상황이 원본을 고치므로 사본에서 돈다.
+        copied = Path(tmp) / "providers"
+        copied.mkdir()
+        shutil.copytree(Path(sys.argv[1]).resolve() / DECLARATION["plugin"], copied / DECLARATION["plugin"])
+        main(Path(tmp), copied, proxy, calls, int(sys.argv[2]) if len(sys.argv) > 2 else 3,
+             int(sys.argv[3]) if len(sys.argv) > 3 else 2, chosen)
+    print("provider 등록 실측 통과")

@@ -284,6 +284,97 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertNotIn("providers", self.profile_config())
         self.assertFalse(list(self.home.glob(".fos-model-provider-*")))
 
+    def gateway_answers(self, *states):
+        """gateway 의 등록 확인이 차례로 이 값을 답하게 하고, 뒤에서 도는 확인이 끝난 뒤에 응답을 받게 한다.
+
+        물은 profile 폴더와 changed 를 담는 목록을 준다.
+        """
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        states, asked = list(states), []
+        original = module._put_and_check
+
+        async def finished(profile, *args):
+            response = await original(profile, *args)
+            check = loading._CHECKS.get((profile, self.provider))
+            if check is not None:
+                await check.task
+            return response
+
+        for target, name, value in ((module, "_put_and_check", finished), (loading, "_CHECKS", {})):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+        def registered(home, provider, changed):
+            asked.append((home, provider, changed))
+            return states.pop(0) if len(states) > 1 else states[0]
+
+        patch = mock.patch.object(loading, "registered", registered)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return asked
+
+    def test_lost_registration_is_reloaded_with_a_new_copy(self):
+        """gateway 가 플러그인 등록을 잃었으면 토큰과 번호가 그대로여도 뒤에서 새 사본으로 바꾼다"""
+        self.put()
+        before = self.plugin_dir().stat().st_ino
+        asked = self.gateway_answers(False, True)
+
+        self.assertEqual(self.put().status_code, 200)
+
+        self.assertNotEqual(self.plugin_dir().stat().st_ino, before)
+        self.assertEqual(asked, [(self.home, self.provider, False), (self.home, self.provider, True)])
+
+    def test_registered_plugin_is_not_replaced(self):
+        """gateway 가 provider 를 알고 있거나 답이 없으면 플러그인 폴더를 바꾸지 않는다"""
+        self.put()
+        before = self.plugin_dir().stat().st_ino
+        for state in (True, None):
+            with self.subTest(state=state):
+                self.gateway_answers(state)
+                self.assertEqual(self.put().body["changed"], False)
+                self.assertEqual(self.plugin_dir().stat().st_ino, before)
+
+    def test_unrecovered_registration_is_an_error_without_the_token(self):
+        """끝내 등록하지 못하면 다음 맞추기에 성공이 아니라 구분되는 503 으로 답하고, 답과 로그에 토큰이 없다"""
+        self.gateway_answers(False)
+        with self.assertLogs("profile_api_route_test", level="ERROR") as logs:
+            import logging
+            logging.disable(logging.NOTSET)
+            try:
+                self.assertEqual(self.put().status_code, 200)
+                response = self.put()
+            finally:
+                logging.disable(logging.CRITICAL)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("PROVIDER_NOT_REGISTERED", json.dumps(response.body))
+        self.assertIn("profile=alice", "\n".join(logs.output))
+        self.assertNotIn(TOKEN, json.dumps(response.body) + "\n".join(logs.output))
+
+    def test_deleted_token_is_not_revived_while_checking(self):
+        """등록을 확인하는 사이 토큰을 지웠으면 지운 플러그인을 되살리지 않는다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        self.gateway_answers(None)
+
+        def registered(home, provider, changed):
+            module._delete("alice", self.declaration["id"], self.declaration)
+            return False
+
+        with mock.patch.object(loading, "registered", registered):
+            self.assertEqual(self.put().status_code, 200)
+        self.assertFalse(self.plugin_dir().exists())
+        self.assertNotIn(TOKEN, self.env())
+
+    def test_refused_or_deleted_profile_is_not_checked(self):
+        """토큰을 쓰지 않은 profile 과 지운 profile 은 gateway 에 묻지 않는다"""
+        asked = self.gateway_answers(False)
+        self.set_config(agent={"image_input_mode": "text"})
+        self.assertEqual(self.put().body["reason"], "IMAGE_NOT_NATIVE")
+        self.delete()
+        self.assertEqual(asked, [])
+
     def test_token_never_appears_in_answers_or_logs(self):
         with self.assertLogs("profile_api_route_test", level="DEBUG") as logs:
             import logging

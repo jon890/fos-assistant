@@ -40,7 +40,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `GET PUT /api/profiles/<이름>/soul` | 그 profile 의 SOUL.md 를 읽고 쓴다 | `PUT` 은 `{content}` | 200 | |
 | `GET /api/profiles/<이름>/model-defaults` | 그 profile 설정의 `provider`, `model`, `reasoningEffort` 세 값만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model, reasoningEffort}`. 없는 값은 `null`. 설정 전체와 비밀값은 반환하지 않는다. [모델 단계와 실행 기록](../../../docs/features/admin/model-usage/flow.md) 의 "profile 기본 강도" 를 따른다 | 400 이름 형식. 404 없는 profile. 503 설정을 읽지 못함 |
 | `GET /api/model-providers` | Control Plane 이 개인 구독 범주의 provider 선언을 읽는다. 30초마다 다시 읽는다 | 없음 | 200 `{providers: [{...선언, installable}]}`. 선언은 묶음의 `model-providers/<id>/provider.json` 가운데 모양이 맞고 폴더 이름과 `id` 가 같은 것이다. 칸은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 「provider 선언」 이 갖는다. `installable` 은 대시보드 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`(절대 경로) 아래에 선언의 `plugin` 폴더가 있는가다 | 401 토큰 |
-| `PUT /api/model-provider-credentials` | 관리 표식이 있는 profile 에 개인 구독 토큰을 쓴다. 선언의 provider 플러그인 폴더를 원본(`FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`)에서 profile 의 `plugins/model-providers/<plugin>/` 로 복사하고, `config.yaml` 에 선언의 `pluginSettings`(`plugins.entries.<hermesProvider>.settings`, 값 안의 `{profileHome}` 은 그 profile 디렉터리)와 선언 모델마다 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 를, `.env` 에 `credential.env` 줄을, 마지막에 표식 파일 `.fos-model-provider-<선언 id>.json` 을 쓴다. 표식에는 비밀이 아닌 `revision` 과, 선언이 묶음에서 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸(`hermesProvider`, `plugin`, `credential.env`, `pluginSettings`, 모델 id)만 둔다. 플러그인 폴더, 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 pluginSettings 가 들어 있어 그 값만 달라도 다시 쓴다 | `{profile, provider, value, revision}`. `provider` 는 선언 id, `value` 는 선언 정규식에 맞는 한 줄 | 200 `{changed, refused, reason}`. profile 의 `model.provider` 가 선언 `tokenReaders` 에 있으면 `PROVIDER_READS_TOKEN`, 쓸 설정으로 부른 Hermes 의 두 사진 판정(`decide_image_input_mode`, `_lookup_supports_vision`)이 어느 모델에서든 원본 전달이 아니면 `IMAGE_NOT_NATIVE` 로 거절하고 아무것도 쓰지 않는다. 값은 답과 로그에 남기지 않는다 | 400 형식, 401 토큰이나 관리 표식, 404 profile 이나 선언, 409 플러그인 원본 없음 |
+| `PUT /api/model-provider-credentials` | 관리 표식이 있는 profile 에 개인 구독 토큰을 쓴다. 선언의 provider 플러그인 폴더를 원본(`FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`)에서 profile 의 `plugins/model-providers/<plugin>/` 로 복사하고, `config.yaml` 에 선언의 `pluginSettings`(`plugins.entries.<hermesProvider>.settings`, 값 안의 `{profileHome}` 은 그 profile 디렉터리)와 선언 모델마다 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 를, `.env` 에 `credential.env` 줄을, 마지막에 표식 파일 `.fos-model-provider-<선언 id>.json` 을 쓴다. 표식에는 비밀이 아닌 `revision` 과, 선언이 묶음에서 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸(`hermesProvider`, `plugin`, `credential.env`, `pluginSettings`, 모델 id)만 둔다. 플러그인 폴더, 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 pluginSettings 가 들어 있어 그 값만 달라도 다시 쓴다 | `{profile, provider, value, revision}`. `provider` 는 선언 id, `value` 는 선언 정규식에 맞는 한 줄 | 200 `{changed, refused, reason}`. profile 의 `model.provider` 가 선언 `tokenReaders` 에 있으면 `PROVIDER_READS_TOKEN`, 쓸 설정으로 부른 Hermes 의 두 사진 판정(`decide_image_input_mode`, `_lookup_supports_vision`)이 어느 모델에서든 원본 전달이 아니면 `IMAGE_NOT_NATIVE` 로 거절하고 아무것도 쓰지 않는다. 값은 답과 로그에 남기지 않는다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "provider 등록 확인") | 400 형식, 401 토큰이나 관리 표식, 404 profile 이나 선언, 409 플러그인 원본 없음, 503 `PROVIDER_NOT_REGISTERED` |
 | `DELETE /api/model-provider-credentials` | 위 쓰기가 남긴 env 줄, 설정 key, 플러그인 폴더, `{profileHome}` 아래 폴더, 표식을 지운다. 다른 key 는 남긴다. 선언에서 빠진 모델의 `supports_vision` 도 표식에 남은 id 로 찾아 지우고, 쓰기도 같이 지운다. 선언이 묶음에서 사라졌으면 표식에 남긴 선언 칸으로 지운다 | `{profile, provider}` | 200 `{changed, refused: false, reason: null}`. 없는 profile, 관리 표식이 없는 profile, 선언도 표식도 없는 provider, 이미 지운 것도 아무것도 지우지 않고 성공이다 | 400, 401 토큰 |
 | `POST /api/model-provider-credentials/image-check` | 현재 profile 설정으로 Hermes 의 입력 모드와 모델의 사진 지원을 각각 판정한다 | `{profile, provider, model}`. provider 와 모델은 실행에 보낼 값이다 | 200 `{mode, supportsVision}`. `supportsVision` 은 참, 거짓 또는 `null`(모름)이다 | 400 형식, 401 토큰, 404 없는 profile, 500 판정 실패 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model}`. 아래 「자식 session 의 provider」 가 칸을 갖는다 | 400 이름이나 session 번호 형식. 404 없는 profile, 없는 session, 자식이 아닌 session. 503 저장소를 읽지 못함 |
@@ -50,6 +50,18 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 표의 「그 profile」 은 있고 `default` 가 아닌 이름이다.
 기본 profile 은 400 이고 없는 profile 은 404 다. `model-defaults` 와 자식 session 의 provider 경로는 기본 profile 도 받는다.
 본문과 query 에 profile 이 둘 다 있으면 같아야 한다.
+
+### provider 등록 확인
+
+gateway 는 조회가 겹치면 갓 복사한 provider 플러그인의 등록을 잃을 수 있다([Hermes 계약](../../docs/contract/extension-points.md) 의 "겹친 조회가 provider 등록을 지운다"). `provider_loading.py` 가 토큰 쓰기 요청마다 바로 답한 뒤, 뒤에서 gateway 안의 fos-ctx 에게 파일로 묻는다. 파일의 칸은 [fos-ctx README](../fos-ctx/README.md) 의 "provider 등록 확인에 답한다" 가 갖는다.
+
+- 등록돼 있거나 답이 없으면 플러그인을 바꾸지 않는다. 멀쩡한 플러그인을 바꾸면 오히려 등록을 잃을 수 있다
+- 잃었으면 플러그인 폴더를 새 시각의 사본으로 바꾸고 다시 묻는다. 최대 30번이고, 60초가 지나면 새로 바꾸지 않는다
+- 상태는 `CHECKING`(확인 중), `REGISTERED`(등록됨), `UNKNOWN`(답 없음), `FAILED`(끝내 등록되지 않음)로 구분해 메모리에 두고 로그에 남긴다. 로그에는 profile 이름과 상태, 다시 읽힌 횟수만 있다
+- `FAILED` 로 끝났으면 오류 로그를 남기고, 바뀐 것 없이 온 다음 쓰기 요청에 `503` `PROVIDER_NOT_REGISTERED` 로 답하면서 다시 확인한다. 되살아나면 그다음부터 성공으로 답한다
+- profile 마다 확인은 하나만 돈다. 확인 중에 요청이 겹치면 새로 만들지 않고, 그사이 토큰이나 플러그인이 바뀌었으면 끝난 뒤 한 번 더 확인한다. 동시에 확인하는 profile 은 넷까지다
+- 대시보드가 다시 뜨면 상태가 비어 다음 맞추기가 처음부터 확인한다. gateway 가 다시 뜨는 동안에는 답이 없다. 토큰이나 플러그인을 갓 바꿨으면 60초까지 다시 묻고, 그래도 답이 없으면 `UNKNOWN` 으로 끝낸 뒤 그다음 맞추기가 다시 확인한다
+- 확인하는 동안 profile 쓰기 잠금을 쥐지 않는다. 바꾸기 직전에 잠금 안에서 표식을 다시 보고, 그사이 토큰이 지워지거나 바뀌었으면 그만둔다
 
 ### 자식 session 의 provider
 

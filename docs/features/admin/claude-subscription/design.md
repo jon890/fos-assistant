@@ -108,12 +108,23 @@ flowchart LR
 | 경로 | 하는 일 |
 | --- | --- |
 | `GET /api/model-providers` | 선언 목록과 선언마다 `installable`(고정 원본에 그 플러그인 폴더가 있는가)을 낸다. Control Plane 은 30초마다 다시 읽고, 읽지 못하면 마지막으로 읽은 목록을 쓴다 |
-| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision}`. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
+| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision}`. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "등록 확인"). 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
 | `POST /api/model-provider-credentials/image-check` | 본문 `{profile, provider, model}`. 그 profile 의 지금 설정으로 Hermes 의 두 사진 판정을 불러 `{mode, supportsVision}` 을 답한다. `mode` 는 `native` 나 `text`, `supportsVision` 은 참, 거짓, 모름이다. 아래 「사진 입력」 의 실행 전 확인이 쓴다 |
 | `DELETE /api/model-provider-credentials` | 본문 `{profile, provider}`. 토큰 줄, provider 플러그인 설정과 폴더를 지운다. 없으면 성공으로 답한다 |
 
 지금의 `PUT /api/env` 허용 key 는 넓히지 않는다. 그 경로로 쓴 값은 지울 곳이 없다는 까닭이 그대로이기 때문이다(`env.py` 의 `_check_env_update`).
 플러그인을 profile 에 복사한 뒤 gateway 는 그 profile 의 플러그인 폴더를 짧은 주기로 다시 훑고, 모르는 provider 이름을 만나면 바로 다시 훑어 찾는다(v0.23.2 `providers/__init__.py` 의 `_home_layer`). gateway 를 다시 띄우지 않는다. 대시보드 plugin 은 gateway 와 다른 프로세스라 그쪽에서 다시 훑기를 불러도 gateway 에는 효과가 없으므로 부르지 않는다.
+
+**등록 확인(2026-12-23 추가).** 다시 훑기만으로는 부족하다. 모델 목록 조회 둘이 겹쳐 같은 플러그인을 읽으면 Hermes 가 등록을 잃고, 파일이 바뀌거나 다시 뜰 때까지 다시 읽지 않는다([Hermes 계약](../../../../hermes/docs/contract/extension-points.md) 의 "겹친 조회가 provider 등록을 지운다"). 그래서 대시보드 plugin 은 `PUT` 에 바로 답한 뒤, 뒤에서 gateway 안의 fos-ctx 에게 등록 여부를 묻는다. 저장 요청 하나가 그 사용자의 에이전트를 차례로 돌아서, 답하기 전에 확인하면 에이전트마다 5초 넘게 저장이 길어진다.
+
+| fos-ctx 의 답 | 대시보드 plugin 이 하는 것 |
+| --- | --- |
+| 등록됨 | 플러그인을 바꾸지 않는다 |
+| 답 없음(gateway 가 꺼짐, 옛 fos-ctx) | 바꾸지 않는다. 토큰이나 플러그인을 갓 바꿨으면 60초까지 다시 묻는다. 그래도 답이 없으면 모름으로 남기고 다음 맞추기가 다시 확인한다 |
+| 등록을 잃음 | 플러그인 폴더를 새 시각의 사본으로 바꾸고 다시 묻는다. 최대 30번, 60초까지만 되풀이한다 |
+| 끝내 등록되지 않음 | 실패로 남기고 오류 로그를 쓴다. 다음 맞추기의 `PUT` 에 `503`(`PROVIDER_NOT_REGISTERED`)으로 답하면서 다시 확인한다 |
+
+이미 등록을 잃은 profile 도 다음 10분 맞추기에서 고쳐진다. 저장 직후 확인이 끝나기 전에 보낸 대화는 `CONNECT_FAILED` 로 실패할 수 있고, 다른 모델로 넘어가지 않는다. 토큰 없는 profile 에는 플러그인을 두지 않고 묻지도 않는다. 도는 대화는 Hermes 가 따로 떠 둔 사본의 코드를 쓰므로 폴더를 바꿔도 끊기지 않는다.
 
 ### 모델 설정 JSON
 
