@@ -81,6 +81,11 @@ import {
 } from "./docker-host.ts";
 import { readQualityBundles } from "./quality-bundles.ts";
 import {
+  type GradleInvocation,
+  gradleInvocation,
+  JavaNotFoundError,
+} from "../../scripts/lib/gradle-java.ts";
+import {
   LocalApiError,
   adminToken,
   ensureBrowserGateway,
@@ -180,6 +185,7 @@ function longRun(
   command: string,
   args: string[],
   cwd = ROOT,
+  env = process.env,
 ): void {
   mkdirSync(PATHS.logs, { recursive: true });
   const logFile = join(PATHS.logs, `${name}.log`);
@@ -187,7 +193,7 @@ function longRun(
   const result = spawnSync(
     "sh",
     ["-c", `exec "$0" "$@" > "${logFile}" 2>&1`, command, ...args],
-    { cwd, stdio: "inherit" },
+    { cwd, env, stdio: "inherit" },
   );
   if (result.status !== 0) {
     const tail = readFileSync(logFile, "utf-8")
@@ -431,6 +437,16 @@ function treeHash(dir: string): string {
   return hash.digest("hex").slice(0, 16);
 }
 
+/** 저장소의 Java 로 bootJar 를 만드는 호출이다. 그 Java 가 없으면 Gradle 을 부르지 않고 안내하며 멈춘다. */
+function backendJarGradle(): GradleInvocation {
+  try {
+    return gradleInvocation(ROOT, ["--quiet", ":app:bootJar"]);
+  } catch (error) {
+    if (!(error instanceof JavaNotFoundError)) throw error;
+    throw new StackError(error.message);
+  }
+}
+
 /**
  * Control Plane 실행 묶음(bootJar)을 원본 내용 값의 이름으로 데이터 자리에 둔다. 그 이름이 이미 있으면 빌드하지 않는다.
  * 도는 JVM 이 연 jar 를 덮어쓰면 클래스를 읽지 못해 요청이 멈춘다(실측). 그래서 새 이름으로 두고 컨테이너를 바꾼다.
@@ -438,12 +454,14 @@ function treeHash(dir: string): string {
 function buildBackendJar(sourceTag: string): void {
   const target = join(PATHS.backend, `app-${sourceTag}.jar`);
   if (existsSync(target)) return;
+  const gradle = backendJarGradle();
   withBuildLock("build-backend", () =>
     longRun(
       "build-backend",
-      "./gradlew",
-      ["--quiet", ":app:bootJar"],
+      gradle.command,
+      gradle.args,
       join(ROOT, "backend"),
+      gradle.env,
     ),
   );
   const libs = join(ROOT, "backend/app/build/libs");

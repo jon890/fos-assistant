@@ -563,6 +563,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-schedule'
   /api/v1/admin/quality/checks:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1checks'
+  /api/v1/admin/quality/check-model:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1check-model'
   /api/v1/admin/quality/checks/{publicId}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1checks~1{publicId}'
   /api/v1/admin/quality/checks/{publicId}/retry:
