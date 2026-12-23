@@ -228,7 +228,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 
 판단이 실패하면 막는 쪽으로 실패한다(`login_check_failed`).
 
-2026-12-23 개정: 아래 "넓힌 누르기" 의 요소 종류와 쓰기 이름 목록(DECISION7), 위 "로그인 화면" 의 로그인 판단은 [비서가 이어서 하는 로그인 설계](../../browser/assistant-login/design.md) 의 PR 4 가 지운다. 보는 일인지는 비서가 판단한다. 아직 구현하지 않았다.
+2026-12-23 개정: 아래 "넓힌 누르기" 의 요소 종류와 쓰기 이름 목록(DECISION7), 위 "로그인 화면" 의 로그인 판단과 이어 하기의 사이트 제한(스펙 DECISION34, DECISION35)은 [비서가 이어서 하는 로그인 설계](../../browser/assistant-login/design.md) 의 PR 4 가 지운다. 보는 일인지는 비서가 판단한다. 아직 구현하지 않았다.
 
 **넓힌 누르기.** 지금 쓰기 판정([원티드, LinkedIn 프로필 반영 설계](../../browser/profile-browser-sync/design.md) 의 "두 번째 PR 쓰기 판정과 승인 없는 동작")에서 아래만 범위 안의 카드 없는 누르기로 받는다(스펙 DECISION31).
 
