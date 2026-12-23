@@ -578,7 +578,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get());
             }
-            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff), actLog, view);
+            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff), actLog, view,
+                cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
         } catch (RuntimeException ex) {

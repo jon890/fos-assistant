@@ -11,7 +11,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { HEADERS, authKey, signRequest } from "../service/protocol.ts";
+import WebSocketClient from "ws";
+import {
+  HEADERS,
+  type ScreenEvent,
+  type ScreenInput,
+  STREAM_PATH,
+  authKey,
+  signRequest,
+} from "../service/protocol.ts";
+import { StreamCodec } from "../service/stream-codec.ts";
 import { Dialogs } from "../service/dialogs.ts";
 
 /** 합성 화면의 이름이다. Chromium 이 이 이름을 이 프로세스의 HTTP 서버로 연다. */
@@ -56,6 +65,7 @@ async function freePort(): Promise<number> {
 export async function until<T>(
   work: () => Promise<T | undefined | false>,
   ms = 10_000,
+  what: string | (() => string) = "기다리는 조건",
 ): Promise<T> {
   const end = performance.now() + ms;
   while (performance.now() < end) {
@@ -63,7 +73,23 @@ export async function until<T>(
     if (value) return value;
     await pause(25);
   }
-  throw new Error("기다리는 조건이 마감까지 오지 않았다");
+  throw new Error(
+    (typeof what === "string" ? what : what()) + "이 마감까지 오지 않았다",
+  );
+}
+
+/** 답이 오지 않는 호출이 묶음의 상한까지 멈추지 않게, 10초가 지나면 무엇을 기다렸는지 적고 실패한다. */
+async function within<T>(work: Promise<T>, what: () => string): Promise<T> {
+  const ended = new AbortController();
+  const late = pause(10_000, undefined, { signal: ended.signal }).then(() => {
+    throw new Error(what() + ": 10초 동안 답이 없다");
+  });
+  late.catch(() => {});
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    ended.abort();
+  }
 }
 
 export class LiveBrowser {
@@ -193,38 +219,127 @@ export class LiveBrowser {
   ): Promise<Answer> {
     const method = data === undefined ? "GET" : "POST";
     const body = data === undefined ? "" : JSON.stringify(data);
-    const parts = {
-      method,
-      path: "/v1/" + operation,
-      caller,
-      time: String(Date.now()),
-      deadline: String(deadline),
-      nonce: randomBytes(12).toString("base64url"),
-      body,
-    };
-    const response = await fetch(`http://127.0.0.1:${this.port}${parts.path}`, {
+    const path = "/v1/" + operation;
+    const response = await fetch(`http://127.0.0.1:${this.port}${path}`, {
       method,
       body: data === undefined ? undefined : body,
+      headers: this.sign({ method, path, caller, deadline, body }).headers,
+    });
+    return (await response.json()) as Answer;
+  }
+
+  private sign(request: {
+    method: string;
+    path: string;
+    caller: string;
+    deadline: number;
+    body: string;
+  }) {
+    const parts = {
+      ...request,
+      time: String(Date.now()),
+      deadline: String(request.deadline),
+      nonce: randomBytes(12).toString("base64url"),
+    };
+    return {
+      nonce: parts.nonce,
       headers: {
         [HEADERS.time]: parts.time,
         [HEADERS.deadline]: parts.deadline,
         [HEADERS.nonce]: parts.nonce,
-        [HEADERS.caller]: caller,
+        [HEADERS.caller]: parts.caller,
         [HEADERS.signature]: signRequest(
           authKey(Buffer.from(this.key, "base64")),
           parts,
         ),
       },
+    };
+  }
+
+  /** 원격 화면을 연다. 지금 보이는 탭과 창을 알려 주고, 사람의 입력을 그 화면으로 보낸다. */
+  async screen() {
+    const { nonce, headers } = this.sign({
+      method: "GET",
+      path: STREAM_PATH,
+      caller: "screen",
+      deadline: 5000,
+      body: "",
     });
-    return (await response.json()) as Answer;
+    const key = Buffer.from(this.key, "base64");
+    const sending = new StreamCodec(key, nonce, "request");
+    const receiving = new StreamCodec(key, nonce, "response");
+    const ws = new WebSocketClient(
+      `ws://127.0.0.1:${this.port}${STREAM_PATH}`,
+      { headers },
+    );
+    const seen = {
+      tabId: "",
+      generation: 0,
+      dialog: undefined as { kind?: string; message?: string } | undefined,
+    };
+    ws.on("message", (bytes: Buffer) => {
+      const event = receiving.open(bytes) as ScreenEvent;
+      if (event.type === "attached") {
+        seen.tabId = event.tabId;
+        seen.generation = event.generation;
+        seen.dialog = undefined;
+      } else if (event.type === "dialog")
+        seen.dialog = event.open
+          ? { kind: event.kind, message: event.message }
+          : undefined;
+    });
+    await within(once(ws, "open"), () => "원격 화면 연결");
+    ws.send(sending.seal({ type: "open", deadlineMs: 60_000 }));
+    let seq = 0;
+    const state = () =>
+      `지금 보이는 탭 ${seen.tabId}, 창 ${JSON.stringify(seen.dialog)}`;
+    return {
+      seen,
+      /** 원격 화면이 그 탭을 보여 줄 때까지 기다린다. */
+      shows: (tabId: string) =>
+        until(
+          async () => seen.tabId === tabId,
+          10_000,
+          () => `원격 화면의 탭 전환(${tabId}, ${state()})`,
+        ),
+      /** 보이는 탭에 창이 뜰 때까지 기다린다. */
+      asks: (message?: string) =>
+        until(
+          async () =>
+            seen.dialog && (!message || seen.dialog.message === message),
+          10_000,
+          () => `원격 화면의 창(${message ?? "아무 글"}, ${state()})`,
+        ),
+      send: (input: ScreenInput) =>
+        ws.send(
+          sending.seal({
+            type: "input",
+            generation: seen.generation,
+            seq: seq++,
+            input,
+          }),
+        ),
+      close: async () => {
+        if (ws.readyState === WebSocketClient.CLOSED) return;
+        const closed = once(ws, "close");
+        ws.close();
+        await within(closed, () => "원격 화면 끊기");
+      },
+    };
   }
 
   /** 서비스를 거치지 않고 창에 스크립트를 넣는다. 사이트가 스스로 창을 띄우는 상황을 만들 때 쓴다. */
   async inject(tabId: string, expression: string): Promise<void> {
+    await this.evaluate(tabId, expression);
+  }
+
+  /** 창에서 식을 실행한 값이다. */
+  async evaluate(tabId: string, expression: string): Promise<unknown> {
     const ws = new WebSocket(
       `ws://127.0.0.1:${this.cdpPort}/devtools/page/${tabId}`,
     );
-    await once(ws, "open");
+    const what = () => `탭에서 식 실행(${tabId}, ${expression.slice(0, 80)})`;
+    await within(once(ws, "open"), what);
     const answered = once(ws, "message");
     ws.send(
       JSON.stringify({
@@ -233,8 +348,9 @@ export class LiveBrowser {
         params: { expression, userGesture: true },
       }),
     );
-    await answered;
+    const [{ data }] = await within(answered, what);
     ws.close();
+    return JSON.parse(data).result?.result?.value;
   }
 
   async tabs(): Promise<{ id: string; url: string }[]> {
@@ -255,7 +371,7 @@ export class LiveBrowser {
     return ((await response.json()) as { id: string }).id;
   }
 
-  /** 탭을 닫는다. 끼운 프레임이 띄운 창이 남은 탭을 닫으면 이미지의 Chromium 이 통째로 죽어(2026-12-22 실측) 창에 먼저 답한다. */
+  /** 탭을 닫는다. 끼운 프레임이 띄운 창이 남은 탭을 닫으면 이미지의 Chromium 이 통째로 죽어(2026-12-22 실측) 창에 먼저 답한다. 서비스는 그런 탭을 닫지 않고 남긴다. */
   async close(tabId: string): Promise<void> {
     await this.asPerson(tabId, (id) => this.reply(tabId, id, false), false);
     await fetch(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);
@@ -301,7 +417,11 @@ export class LiveBrowser {
     }) as typeof service.send;
     try {
       this.person(tabId, "watch");
-      const id = await told.promise;
+      const id = await within(
+        told.promise,
+        () =>
+          `창 구독(${tabId}). 창이 뜨지 않았거나 원격 화면이 하나뿐인 구독을 가져갔다`,
+      );
       if (id !== undefined) await work(id);
       this.person(tabId, "forget");
     } finally {

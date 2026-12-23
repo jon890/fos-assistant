@@ -1,23 +1,36 @@
 package com.bifos.assistant.browser.application.dto;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 
 /**
- * 화면 묶음 조작의 결과와 한 단계 수다. 화면 글, 요소 이름, 넣은 글은 담지 않는다.
+ * 화면 묶음 조작의 결과와 한 단계 수다. 만난 창과 덮은 요소 말고는 화면 글, 요소 이름, 넣은 글을 담지 않는다.
  *
  * @param done 끝낸 단계 수
  * @param tabId 조작이 본 창의 번호. 화면을 읽지 못하고 끝났으면 null 이다
  * @param dialogs 조작하는 동안 만난 창. 글은 사이트가 쓴 것이다
+ * @param cover 대상을 덮은 요소. {@link PageActStatus#COVERED} 에만 있고 글은 사이트가 쓴 것이다
  */
-public record PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs) {
+public record PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs, Cover cover) {
 
     public PageActResult(PageActStatus status, int done, String tabId, String openedTabId) {
         this(status, done, tabId, openedTabId, PageDialogs.NONE);
     }
 
 
+    public PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs) {
+        this(status, done, tabId, openedTabId, dialogs, null);
+    }
+
+
+    /** @param openedTabId 덮이기 전 단계가 연 창. 맡긴 구매의 허락이 그 창을 따라간다 */
+    public static PageActResult covered(int done, String tabId, String openedTabId, Cover cover) {
+        return new PageActResult(PageActStatus.COVERED, done, tabId, openedTabId, PageDialogs.NONE, cover);
+    }
+
+
     public PageActResult with(PageDialogs met) {
-        return new PageActResult(status, done, tabId, openedTabId, met);
+        return new PageActResult(status, done, tabId, openedTabId, met, cover);
     }
 
 
