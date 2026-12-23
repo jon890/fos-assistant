@@ -4,6 +4,7 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.application.dto.RelevanceScore;
 import com.bifos.assistant.memory.application.dto.SimilarTopic;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.infra.MemoryQueries;
@@ -65,10 +66,14 @@ public class MemoryTopicSimilarity {
      * 새 글과 관련 있다고 나온 문서를 점수 순으로 낸다. 그 실행이 받는 collection 이 없으면 빈 목록이다. 제목과 본문이 똑같은 문서가 있으면 빈 목록이다. 그
      * 저장은 같은 글로 알아보고 「이미 기억하고 있다」 로 답하므로 돌려보내지 않는다.
      *
+     * <p>이어서 할 일 습관 문서(key 가 {@code next-step-})와 다른 글은 낱말이 같아도 쓰임이 달라 서로 후보가 되지 않는다. 새 글이 습관 문서면 습관
+     * 문서하고만, 아니면 습관 문서가 아닌 것하고만 비교한다.
+     *
+     * @param documentKey 새 글의 key. 기억처럼 key 를 받지 않는 글은 null 이다
      * @param queryVector {@link #queryOf} 의 질의 벡터. 트랜잭션 밖에서 만든다. 비어 있으면 키워드 점수만 쓴다
      */
     public List<SimilarTopic> similarTo(
-        CurrentUser user, MemoryAccess access, String title, String summary, String content, Optional<float[]> queryVector) {
+        CurrentUser user, MemoryAccess access, String documentKey, String title, String summary, String content, Optional<float[]> queryVector) {
         String query = queryOf(title, summary, content);
         if (access.isEmpty() || query.isBlank()) {
             return List.of();
@@ -78,6 +83,7 @@ public class MemoryTopicSimilarity {
             MemoryQueries.activePersonalTopics(user.id(), access.unrestricted() ? null : access.collections()), Sort.by("id"))
             .stream()
             .filter(Memory::readable)
+            .filter(memory -> MemoryTopics.nextStepHabit(memory.documentKey()) == MemoryTopics.nextStepHabit(documentKey))
             .toList(), access.personalOnly());
         if (candidates.isEmpty() || candidates.stream().anyMatch(memory -> memory.title().equals(title) && memory.content().equals(content))) {
             return List.of();

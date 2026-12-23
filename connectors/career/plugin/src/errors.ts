@@ -24,7 +24,7 @@ const messages = {
   CAREER_GITHUB_CONFLICT:
     "그 사이 프로필 저장소에 다른 커밋이 올라왔습니다. 다시 읽은 뒤 갱신해 주세요.",
   CAREER_GITHUB_STALE_REVIEW:
-    "검토한 뒤 프로필 저장소의 기본 branch 나 최신 커밋이 바뀌어 아무것도 쓰지 않았습니다. GitHub 프로필을 다시 읽고 변경안을 맞춘 뒤 새로 승인받아 주세요.",
+    "검토한 뒤 프로필 저장소의 기본 branch 나 최신 커밋이 바뀌어 아무것도 쓰지 않았습니다. GitHub 프로필을 다시 읽고 변경안을 맞춘 뒤 새 head 로 다시 불러 주세요.",
   CAREER_GITHUB_PUBLISH_UNKNOWN:
     "GitHub 프로필이 갱신됐는지 확인하지 못했습니다. 다시 보내지 말고 GitHub 프로필을 다시 읽어 반영됐는지 확인해 주세요.",
   CAREER_GITHUB_UNAVAILABLE:

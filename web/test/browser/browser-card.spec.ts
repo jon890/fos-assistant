@@ -581,6 +581,8 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
   await page.keyboard.press("Escape");
   await expect(screen).toHaveCount(0);
   expect(calls).toEqual([]);
+  // 접으면 초점은 화면을 연 그림 단추로 돌아간다
+  await expect(card.getByTestId("browser-card-frame")).toBeFocused();
 
   // 다시 열어 가져가면 「직접 하는 중이에요」 와 「돌려주기」 로 바뀌고 휴대폰은 그림 단추가 보인다
   await card.getByTestId("browser-card-frame").click();

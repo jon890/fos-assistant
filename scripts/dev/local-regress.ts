@@ -10,7 +10,7 @@
 //   node scripts/dev/local-regress.ts --slot a ...          # 슬롯 a 의 스택에 돈다. 없으면 기본 슬롯이다
 //
 // 결과는 저장소 밖 결과 자리에 실행마다 남기고, 직전 실행과 비교해 새로 실패한 칸을 맨 위에 보인다.
-// 답 본문, 토큰, 개인 정보는 남기지 않는다. 평가 API 가 주는 판정 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
+// 답 본문, 토큰, 개인 정보는 남기지 않는다. 평가 API 가 주는 판정 코드, 실행 오류 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -206,6 +206,8 @@ export type Cell = {
   question: string;
   runs: number;
   passed: number;
+  /** 실행이 실패해 답을 판정하지 않은 횟수다. `runs` 에는 들고 `passed` 에는 들지 않는다. 전 기록에는 없다 */
+  errored?: number;
   failures: string[];
   elapsedMs: number;
   executions: number;
@@ -220,7 +222,40 @@ export type RunRecord = {
   commit: string;
   cells: Cell[];
   skipped: { scenario: string; reason: string }[];
+  /** 실행 실패 때문에 남은 반복을 멈췄을 때만 있다 */
+  stopped?: { reason: string; unfinished: string[] };
 };
+
+/** 연이은 실행 실패를 세고, 남은 반복을 멈춰야 하면 그 까닭을 갖는다. */
+export type FailureStreak = { count: number; stop: string | null };
+
+/** `FAILED` 가 이만큼 연이어 나오면 멈춘다. 구독 한도(429)도 `FAILED` 로 와서 다른 실패와 구분하지 못한다. */
+const STOP_STREAK = 3;
+
+export const newStreak = (): FailureStreak => ({ count: 0, stop: null });
+
+/** 문항 한 번의 실행 오류 코드를 연이은 실패에 더한다. `errored` 가 거짓이면 연이음이 끊긴다. */
+function trackFailure(
+  streak: FailureStreak,
+  codes: string[],
+  errored: boolean,
+): void {
+  const failed = codes.some((code) =>
+    ["FAILED", "RUN_FAILED", "HERMES_RUN_FAILED"].includes(code),
+  );
+  streak.count = errored && failed ? streak.count + 1 : 0;
+  if (codes.includes("PROVIDER_BLOCKED"))
+    streak.stop ??= "모델 제공자의 계정이 모두 막혀(PROVIDER_BLOCKED) 멈췄다";
+  else if (streak.count >= STOP_STREAK)
+    streak.stop ??=
+      "실행이 연이어 실패해 멈췄다. 모델 제공자의 한도와 상태를 먼저 확인한다";
+}
+
+/** 답이 틀린 횟수다. 실행이 실패한 횟수는 넣지 않는다. */
+const wrongCount = (cell: Cell) =>
+  cell.runs - cell.passed - (cell.errored ?? 0);
+
+const executionFailure = (codes: string[]) => `실행 실패(${codes.join(", ")})`;
 
 /** 판정 결과 없이 실패를 적을 칸이다. `failure` 를 주면 한 번 돈 실패 칸이다. */
 function emptyCell(scenario: string, question: string, failure?: string): Cell {
@@ -247,6 +282,7 @@ export function addEval(
   cells: Map<string, Cell>,
   scenario: string,
   view: Pick<EvalView, "items">,
+  streak: FailureStreak = newStreak(),
 ): void {
   for (const item of view.items) {
     if (item.status === "SKIPPED") continue;
@@ -265,13 +301,38 @@ export function addEval(
       models: [],
     };
     cell.runs += 1;
+    const codes = [...(item.usage?.errorCodes ?? [])];
+    // 실행 오류 코드 없이 끝난 실패도 서버의 판정 까닭이 실행 실패면 답이 틀린 것이 아니다
+    if (codes.length === 0 && ["RUN_FAILED", "BUSY"].includes(item.reasonCode!))
+      codes.push(item.reasonCode!);
+    // 서버가 답을 판정한 문항(자식 실행만 실패)은 한도일 수 있는 코드일 때만 실행 실패다. 그 밖은 답이 틀린 것이다
+    const judged =
+      item.failures.length > 0 &&
+      !["RUN_FAILED", "BUSY"].includes(item.reasonCode!);
+    const errored =
+      item.status !== "PASSED" &&
+      codes.length > 0 &&
+      (!judged ||
+        codes.some((c) => c === "FAILED" || c === "PROVIDER_BLOCKED"));
+    trackFailure(streak, codes, errored);
     if (item.status === "PASSED") cell.passed += 1;
-    else
+    else if (errored) {
+      cell.errored = (cell.errored ?? 0) + 1;
       cell.failures.push(
+        [
+          executionFailure(codes),
+          ...(judged ? [`판정 ${item.failures.join(", ")}`] : []),
+        ].join(", "),
+      );
+    } else {
+      const reason =
         item.failures.length > 0
           ? item.failures.join(", ")
-          : (item.reasonCode ?? item.status),
+          : (item.reasonCode ?? item.status);
+      cell.failures.push(
+        codes.length > 0 ? `${reason}, 실행 오류(${codes.join(", ")})` : reason,
       );
+    }
     cell.elapsedMs += item.elapsedMs;
     const usage: ItemUsage | null | undefined = item.usage;
     if (usage) {
@@ -298,7 +359,10 @@ export function newFailures(current: Cell[], previous: Cell[] | null): Cell[] {
   return current.filter((cell) => {
     const old = before.get(cellKey(cell));
     return (
-      cell.passed < cell.runs && old !== undefined && old.passed === old.runs
+      wrongCount(cell) > 0 &&
+      old !== undefined &&
+      wrongCount(old) === 0 &&
+      old.passed > 0
     );
   });
 }
@@ -310,6 +374,20 @@ export function render(record: RunRecord, fresh: Cell[]): string {
     `commit ${record.commit.slice(0, 12)}`,
     "",
   ];
+  if (record.stopped) {
+    lines.push("## 중간에 멈췄다", "", record.stopped.reason, "");
+    for (const left of record.stopped.unfinished) lines.push(`- ${left}`);
+    lines.push("");
+  }
+  const errored = record.cells.filter((cell) => cell.errored);
+  if (errored.length > 0) {
+    lines.push("## 실행이 실패해 반복을 채우지 못한 칸", "");
+    for (const cell of errored)
+      lines.push(
+        `- ${cellKey(cell)}: 실행 실패 ${cell.errored}번. 판정한 ${cell.runs - cell.errored!}번 중 ${cell.passed}번 통과`,
+      );
+    lines.push("");
+  }
   lines.push(
     fresh.length > 0
       ? `## 새로 실패한 칸 ${fresh.length}개`
@@ -324,12 +402,12 @@ export function render(record: RunRecord, fresh: Cell[]): string {
     "",
     "## 칸마다 결과와 비용",
     "",
-    "| 칸 | 통과 | 실패 내용 | 모델 | 모델 호출 | 도구 호출 | 입력 토큰 | 출력 토큰 | 걸린 시간(초) |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| 칸 | 통과 | 실행 실패 | 실패 내용 | 모델 | 모델 호출 | 도구 호출 | 입력 토큰 | 출력 토큰 | 걸린 시간(초) |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   );
   for (const cell of record.cells)
     lines.push(
-      `| ${cellKey(cell)} | ${cell.passed}/${cell.runs} | ${cell.failures.join(" / ") || "-"} | ${cell.models.join(", ") || "-"} | ${cell.executions} | ${cell.toolCalls} | ${cell.inputTokens} | ${cell.outputTokens} | ${Math.round(cell.elapsedMs / 1000)} |`,
+      `| ${cellKey(cell)} | ${cell.passed}/${cell.runs} | ${cell.errored ?? 0} | ${cell.failures.join(" / ") || "-"} | ${cell.models.join(", ") || "-"} | ${cell.executions} | ${cell.toolCalls} | ${cell.inputTokens} | ${cell.outputTokens} | ${Math.round(cell.elapsedMs / 1000)} |`,
     );
   const total = record.cells.reduce(
     (sum, cell) => ({
@@ -370,7 +448,11 @@ export function latestCells(records: RunRecord[]): Cell[] | null {
   if (records.length === 0) return null;
   const latest = new Map<string, Cell>();
   for (const record of records)
-    for (const cell of record.cells) latest.set(cellKey(cell), cell);
+    for (const cell of record.cells) {
+      // 판정한 답이 하나도 없는 결과는 품질을 말해 주지 않아 앞 기준을 남긴다
+      if (cell.errored && cell.passed === 0 && wrongCount(cell) === 0) continue;
+      latest.set(cellKey(cell), cell);
+    }
   return [...latest.values()];
 }
 
@@ -409,9 +491,28 @@ async function runEval(
 /** 사람 계정 실행기의 대화 한 차례 상한이다. 서버의 사람 기다림 실행 한도(5분)보다 넉넉히 둔다. */
 const HUMAN_TURN_TIMEOUT_MS = 10 * 60_000;
 
+/** 대화 보내기 응답에서 실행이 실패했다고 알려 주는 오류 코드다. */
+const RUN_ERROR_CODES = new Set([
+  "PROVIDER_BLOCKED",
+  "HERMES_RUN_FAILED",
+  "HERMES_RUN_TIMEOUT",
+  "HERMES_BUSY",
+  "HERMES_UNAVAILABLE",
+]);
+
+class ExecutionFailed extends Error {
+  code: string;
+  constructor(code: string) {
+    super(code);
+    this.code = code;
+  }
+}
+
 /**
- * 사람 계정 칸 하나를 돈다. 문항마다 관리자 본인 계정으로 새 대화에 차례 글을 보내고, 사람 단계(로그인 값, 2차 인증, 결제 비밀번호)는
+ * 사람 계정 칸 하나를 돈다. 관리자 본인 계정으로 차례 글을 보내고, 사람 단계(로그인 값, 2차 인증, 결제 비밀번호)는
  * 멈춰서 사람이 로컬 web 에서 마치기를 기다린 뒤 본인 대화 판정 API 로 판정한다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다.
+ * 문항의 첫 글은 대화 번호 없이 보내므로 서버가 그 계정의 기본 대화로 보낸다. 새 대화를 만들지 않아
+ * 앞 문항과 앞 반복의 글과 답이 뒤 문항에도 보인다.
  */
 async function runHuman(
   token: string,
@@ -420,12 +521,23 @@ async function runHuman(
   repeat: number,
   prompt: ReturnType<typeof createInterface>,
   cells: Map<string, Cell>,
-): Promise<void> {
+  streak: FailureStreak,
+): Promise<string[]> {
   console.error(
     `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
   );
+  console.error(
+    "이 확인이 보내는 글은 로그인한 계정의 기본 대화에 남고, 앞 문항의 답이 뒤 문항에도 보인다. 원하지 않으면 Ctrl+C 로 멈춘다.",
+  );
   await prompt.question("시작 전에 할 단계를 마쳤으면 Enter 를 누른다: ");
-  for (const question of scenario.questions) {
+  for (const [index, question] of scenario.questions.entries()) {
+    if (streak.stop)
+      return scenario.questions
+        .slice(index)
+        .map(
+          (left) =>
+            `${scenario.name}/${left.id}: ${round}번째 반복을 못 돌았다`,
+        );
     const key = `${scenario.name}/${question.id}`;
     const cell = cells.get(key) ?? emptyCell(scenario.name, question.id);
     const since = new Date().toISOString();
@@ -446,8 +558,14 @@ async function runHuman(
           }),
           signal: AbortSignal.timeout(HUMAN_TURN_TIMEOUT_MS),
         });
-        if (!response.ok)
+        if (!response.ok) {
+          const { code } = (await response.json().catch(() => ({}))) as {
+            code?: string;
+          };
+          if (code && RUN_ERROR_CODES.has(code))
+            throw new ExecutionFailed(code);
           throw new RegressError(`글을 보내지 못했다: HTTP ${response.status}`);
+        }
         conversationId = ((await response.json()) as { conversationId: string })
           .conversationId;
       }
@@ -469,14 +587,20 @@ async function runHuman(
         passed: boolean;
         failures: string[];
       };
+      trackFailure(streak, [], false);
       if (verdict.passed) cell.passed += 1;
       else cell.failures.push(verdict.failures.join(", ") || "RULES");
     } catch (error) {
-      cell.failures.push((error as Error).message.split("\n")[0]);
+      if (error instanceof ExecutionFailed) {
+        trackFailure(streak, [error.code], true);
+        cell.errored = (cell.errored ?? 0) + 1;
+        cell.failures.push(executionFailure([error.code]));
+      } else cell.failures.push((error as Error).message.split("\n")[0]);
     }
     cell.elapsedMs += Date.now() - started;
     cells.set(key, cell);
   }
+  return [];
 }
 
 /**
@@ -835,9 +959,12 @@ async function main(argv: string[]): Promise<number> {
   const prompt = values["with-human"]
     ? createInterface({ input: process.stdin, output: process.stderr })
     : null;
+  const streak = newStreak();
+  const rounds = new Map<string, number>();
+  const unrun: string[] = [];
   for (const scenario of chosen) {
     const repeat = repeatOverride ?? scenario.repeat;
-    for (let round = 1; round <= repeat; round++) {
+    for (let round = 1; round <= repeat && !streak.stop; round++) {
       if (round > 1 && scenario.intervalMinutes > 0) {
         console.error(
           `[${scenario.name}] 실제 사이트를 거듭 열지 않게 ${scenario.intervalMinutes}분 기다린다`,
@@ -847,9 +974,20 @@ async function main(argv: string[]): Promise<number> {
         );
       }
       console.error(`[${scenario.name} ${round}/${repeat}] 도는 중`);
+      rounds.set(scenario.name, round);
       if (scenario.human && prompt) {
         // 사람 계정 칸은 평가 사용자가 아니라 로그인한 관리자 본인 계정으로 보낸다. 본인 데이터는 지우거나 되돌리지 않는다
-        await runHuman(token, scenario, round, repeat, prompt, cells);
+        unrun.push(
+          ...(await runHuman(
+            token,
+            scenario,
+            round,
+            repeat,
+            prompt,
+            cells,
+            streak,
+          )),
+        );
         continue;
       }
       try {
@@ -863,6 +1001,7 @@ async function main(argv: string[]): Promise<number> {
           cells,
           scenario.name,
           await runEval(token, scenario.bundleId!, pin),
+          streak,
         );
       } catch (error) {
         const key = `${scenario.name}/(실행)`;
@@ -874,9 +1013,20 @@ async function main(argv: string[]): Promise<number> {
     }
   }
   prompt?.close();
+  if (streak.stop)
+    record.stopped = {
+      reason: streak.stop,
+      unfinished: [
+        ...unrun,
+        ...unfinishedScenarios(chosen, rounds, repeatOverride),
+      ],
+    };
   // 돌았는데 판정한 칸이 하나도 없는 시나리오는 실패로 센다. 모든 문항이 건너뜀이면 아무것도 확인하지 못한 것이다
   for (const scenario of chosen)
-    if (![...cells.values()].some((cell) => cell.scenario === scenario.name))
+    if (
+      rounds.has(scenario.name) &&
+      ![...cells.values()].some((cell) => cell.scenario === scenario.name)
+    )
       cells.set(
         `${scenario.name}/(칸 없음)`,
         emptyCell(
@@ -898,7 +1048,13 @@ async function main(argv: string[]): Promise<number> {
   writeFileSync(join(dir, "report.md"), text);
   console.log(text);
   console.error(`결과: ${join(dir, "report.md")}`);
-  if (values.nightly && fresh.length > 0) {
+  const errored = record.cells.filter((cell) => cell.errored).length;
+  if (errored > 0)
+    console.error(
+      `실행이 실패한 칸이 ${errored}개다. 답이 틀린 것으로 세지 않았다`,
+    );
+  if (record.stopped) console.error(record.stopped.reason);
+  if (values.nightly && (fresh.length > 0 || errored > 0 || record.stopped)) {
     const alerts = alertDir();
     mkdirSync(alerts, { recursive: true });
     writeFileSync(
@@ -906,7 +1062,23 @@ async function main(argv: string[]): Promise<number> {
       text,
     );
   }
-  return record.cells.every((cell) => cell.passed === cell.runs) ? 0 : 1;
+  return !record.stopped &&
+    record.cells.every((cell) => cell.passed === cell.runs)
+    ? 0
+    : 1;
+}
+
+/** 반복을 다 시작하지 못한 시나리오와 시작한 횟수다. */
+export function unfinishedScenarios(
+  chosen: Pick<Scenario, "name" | "repeat">[],
+  rounds: Map<string, number>,
+  repeatOverride: number | null,
+): string[] {
+  return chosen.flatMap((scenario) => {
+    const repeat = repeatOverride ?? scenario.repeat;
+    const done = rounds.get(scenario.name) ?? 0;
+    return done < repeat ? [`${scenario.name}: 반복 ${done}/${repeat}`] : [];
+  });
 }
 
 /** 밤 실행이 돌지 못했으면 그 까닭을 알림 자리에 남긴다. 아무 기록 없이 멈추면 코디네이터가 모른다. */

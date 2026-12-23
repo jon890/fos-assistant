@@ -60,6 +60,6 @@ def main():
 
 
 if sys.argv[1:] == ["--version"]:
-    print("2.1.319 (Claude Code)")
+    print("2.1.355 (Claude Code)")
 else:
     main()

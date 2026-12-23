@@ -85,6 +85,28 @@ function cardPlace(page: Page, title: string) {
   return page.locator("[data-flow-todo]").filter({ hasText: title });
 }
 
+test("예상 밖 화면의 카드는 열기 전에도 멈춘 까닭과 다음 행동을 보여 준다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const conversationId = await createConversation(page);
+  await routeHandoffs(page, conversationId, () => [
+    {
+      ...HANDOFF,
+      need: "UNEXPECTED_PAGE",
+      note: "옵션 창이 닫혀 묶음 선택을 확인하지 못했어요.",
+      guide: "묶음 선택을 확인해 주세요.",
+    },
+  ]);
+  await page.goto(`/chat/${conversationId}`);
+  await expect(page.getByTestId("handoff-card")).toContainText(
+    "묶음 선택을 확인해 주세요.",
+  );
+  await expect(page.getByTestId("handoff-note")).toContainText(
+    "옵션 창이 닫혀 묶음 선택을 확인하지 못했어요.",
+  );
+});
+
 test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전체 화면으로, 데스크톱은 창 오른쪽에 펼치며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면을 닫고 정해 둔 글을 보낸다 @both", async ({
   page,
 }, testInfo) => {

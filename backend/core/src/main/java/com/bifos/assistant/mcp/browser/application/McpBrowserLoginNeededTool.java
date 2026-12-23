@@ -425,7 +425,7 @@ public class McpBrowserLoginNeededTool {
         switch (status) {
             case BrowserLoginRequests.RELOGGED -> {
                 body.put("status", "relogged");
-                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다." + relogged);
+                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다. 원래 작업 화면이 아니면 앞서 실제 확인한 공개 작업 주소를 browser_page_open 으로 다시 열고 읽는다." + relogged);
             }
             case BrowserLoginRequests.REFRESHED -> {
                 body.put("status", "refreshed");

@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.maintenance.application;
 
 import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.memory.config.MemoryMaintenanceProperties;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
@@ -60,7 +61,11 @@ public class MemoryMaintenanceJob {
      */
     public Map<String, Integer> runFor(Instant now, Collection<Long> ownerUserIds) {
         // 가림이 있는 기억은 보지 않는다. 실행에서 빠진 기억이 쓰이지 않은 것으로 세어져 보관되지 않게 한다(user-profile 설계 「가린 글로 읽기」)
-        List<Memory> active = executionReads.withoutHeld(memories.findAll(MemoryQueries.activePersonalTopicsOf(ownerUserIds, null), Sort.by("id")));
+        // 이어서 할 일 습관 문서는 규칙에서 뺀다. 오래 안 쓰여도 멈춤 기록이 남아야 하고, 요약만 다른 문서를 사본으로 볼 수 있다(next-step-habit 설계)
+        List<Memory> active = executionReads.withoutHeld(memories.findAll(MemoryQueries.activePersonalTopicsOf(ownerUserIds, null), Sort.by("id")))
+            .stream()
+            .filter(memory -> !MemoryTopics.nextStepHabit(memory.documentKey()))
+            .toList();
         Instant idleSince = now.minus(Duration.ofDays(properties.archiveIdleDays()));
         Map<String, Integer> applied = new LinkedHashMap<>();
         applied.put(MemoryMaintenanceRules.ARCHIVE, 0);
