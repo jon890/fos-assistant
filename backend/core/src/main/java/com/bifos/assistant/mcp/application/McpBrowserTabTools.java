@@ -85,6 +85,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpBrowserTabTools implements BrowserClickReplies {
+    /** 맡긴 구매의 누르기가 결제나 주문을 확정하는지 모델이 적는 인자다. */
+    public static final String CONFIRMS_PAYMENT = "confirms_payment";
+    static final String CONFIRMS_RULE = "이 누르기로 결제나 주문이 확정되면 true, 다음 화면으로 가거나 고르기만 하면 false, 모르면 true.";
     public static final String OPEN = BrowserScreenTools.OPEN;
     public static final String READ = BrowserScreenTools.READ;
     public static final String ACT = BrowserScreenTools.ACT;
@@ -531,18 +534,55 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다 */
     public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff, boolean paymentHandoff) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handoff, paymentHandoff, false, null)));
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handoff, paymentHandoff, false, null, null)));
     }
 
 
-    /** 주문 준비라고 명시한 요청이다. 인자는 권한을 만들지 않으며 서버가 실행과 탭을 대조한다. */
-    public Map<String, Object> purchase(McpCaller caller, List<PageStep> steps) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, null)));
+    /**
+     * 주문 준비라고 명시한 요청이다. 인자는 권한을 만들지 않으며 서버가 실행과 탭을 대조한다.
+     *
+     * @param confirms 이 누르기로 결제나 주문이 확정되는지 모델이 적은 값. 적지 않았으면 null 이다
+     */
+    public Map<String, Object> purchase(McpCaller caller, List<PageStep> steps, Boolean confirms) {
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, null, confirms)));
     }
 
 
-    public Map<String, Object> submit(McpCaller caller, List<PageStep> steps, Order order) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, order)));
+    public Map<String, Object> submit(McpCaller caller, List<PageStep> steps, Order order, Boolean confirms) {
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, order, confirms)));
+    }
+
+
+    /**
+     * 마지막 선택으로 맡긴 구매의 누르기가 결제나 주문을 확정하는지에 맞게 왔는지 본다. 어느 누르기가 확정하는지는 모델이 화면을 보고 정하고, 서버는 확정한다고 적은
+     * 누르기를 승인한 제출이나 그 제출 뒤의 확인 한 번으로만 받는다. 이전 방식의 구매는 보지 않는다.
+     */
+    public Optional<Map<String, Object>> confirmationRefusal(McpCaller caller, List<PageStep> steps, Boolean confirms, boolean submitting) {
+        if (!purchase.usesChoice(caller)) {
+            return Optional.empty();
+        }
+        if (confirms == null) {
+            return Optional.of(confirmationRefused("confirms_payment_required", "purchase=true 에 confirms_payment 가 빠져 아무것도 하지 않았다.",
+                "같은 steps 에 confirms_payment 를 더해 다시 부른다. " + CONFIRMS_RULE));
+        }
+        if (!confirms) {
+            return submitting ? Optional.of(confirmationRefused("confirms_payment_mismatch", "submission 이 있는데 confirms_payment 가 false 라 아무것도 하지 않았다.",
+                "결제나 주문을 확정하는 누르기면 confirms_payment=true 로, 아니면 submission 을 빼고 다시 부른다.")) : Optional.empty();
+        }
+        if (!submitting && !purchase.awaitingPayment(caller)) {
+            return Optional.of(confirmationRefused("submission_required", "결제나 주문을 확정하는 누르기는 submission 이 있어야 한다. 아무것도 하지 않았다.",
+                "주문서를 browser_page_read 로 다시 읽고 마지막 선택과 비교한 뒤 클릭 하나와 confirms_payment=true, submission 으로 제출한다. 앞 단계를 같이 보냈으면 그 단계만 먼저 한다."));
+        }
+        if (steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK) {
+            return Optional.of(confirmationRefused("confirm_alone", "결제나 주문을 확정하는 누르기는 클릭 하나로만 받는다. 아무것도 하지 않았다.",
+                "다른 단계는 빼고 확정하는 클릭 하나만 다시 보낸다."));
+        }
+        return Optional.empty();
+    }
+
+
+    private static Map<String, Object> confirmationRefused(String status, String message, String next) {
+        return McpToolService.jsonFailure(Map.of("status", status, "message", message), ToolFailureText.alternative(status, next));
     }
 
 
@@ -554,7 +594,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
-        return runTool(caller, ACT, () -> ready(caller).orElseGet(() -> actPage(caller, tabId, steps, handoff, false, false, null)));
+        return runTool(caller, ACT, () -> ready(caller).orElseGet(() -> actPage(caller, tabId, steps, handoff, false, false, null, null)));
     }
 
 
@@ -590,7 +630,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
-        boolean delegated, Order order) {
+        boolean delegated, Order order, Boolean confirms) {
         Map<String, Object> failure = new LinkedHashMap<>();
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
@@ -600,7 +640,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (screen == null) {
             return failure;
         }
-        if (delegated && !purchase.paymentAuthentication(caller, screen) && (order != null || !purchase.available(caller, screen))) {
+        boolean paying = delegated && purchase.usesChoice(caller) && !purchase.paymentAuthentication(caller, screen);
+        // 승인한 제출 뒤 페이지 안에서 결제를 한 번 더 묻는 확인이다. 제출하면 맡긴 주문서가 닫히므로 그 제출이 연 화면에서만 따로 받는다
+        boolean confirming = paying && order == null && Boolean.TRUE.equals(confirms) && purchase.awaitingPayment(caller)
+            && purchase.paymentWindowSite(caller, screen.tabId()).isPresent();
+        if (delegated && !confirming && !purchase.paymentAuthentication(caller, screen) && (order != null || !purchase.available(caller, screen))) {
             // 보낸 결제의 결과를 기다리는 동안은 화면이 바뀌었어도 새 번호로 다시 누르라고 답하지 않는다. 인증 화면은 아래에서 사람에게 넘긴다
             var checking = purchase.checkingOrders(caller);
             if (checking.isPresent()) {
@@ -612,21 +656,32 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 단계를 고른 비서는 방금 닫은 알림창의 글을 보지 못했다
             return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, screen.dialogs());
         }
-        // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 서비스에 가는 요청은 읽기 한 번과 조작 한 번이다
-        PageActScreen view = PageActScreen.seen(screen, sites.get());
-        String tabId = screen.tabId();
-        PageRead read = screen.read();
-        if (delegated && order == null && purchase.usesChoice(caller) && !purchase.paymentAuthentication(caller, screen)
-            && !purchase.available(caller, screen)) {
+        if (paying && order == null && !confirming && !purchase.available(caller, screen)) {
             return McpToolService.jsonFailure(Map.of("status", "purchase_page_changed",
                 "message", "구매 허락이 있는 화면이 아니다. 조건을 미리 읽는 단계에서는 purchase 없이 결제와 주문 확정이 없는 조작만 한다."),
                 ToolFailureText.alternative("purchase_page_changed", "현재 화면을 다시 읽는다. purchase_available 이 참인 경우만 purchase 를 사용한다. "
                     + "조건 조회에서 purchase 를 반복하거나 사람에게 대신 주문서를 열게 하지 않는다."));
         }
+        if (paying) {
+            Optional<Map<String, Object>> refused = confirmationRefusal(caller, requested, confirms, order != null);
+            if (refused.isPresent()) {
+                return refused.get();
+            }
+        }
+        if (confirming) {
+            screen = purchase.confirmationRead(caller, screen, sites.get(), McpBrowserActPlan.refs(requested));
+            if (screen.read().status() != PageReadStatus.OK) {
+                return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, screen.dialogs());
+            }
+        }
+        // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 서비스에 가는 요청은 읽기 한 번과 조작 한 번이다
+        PageActScreen view = PageActScreen.seen(screen, sites.get());
+        String tabId = screen.tabId();
+        PageRead read = screen.read();
         List<PageStep> steps;
         boolean rebound;
         boolean choiceTab = purchase.choiceTab(caller);
-        if (!handoff && !paymentHandoff && (!delegated || choiceTab) && order == null && !read.paymentScreen() && !read.authenticationRequired()
+        if (!confirming && !handoff && !paymentHandoff && (!delegated || choiceTab) && order == null && !read.paymentScreen() && !read.authenticationRequired()
             && requested.size() == 1 && requested.getFirst().action() == PageStep.Action.CLICK
             && (choiceTab || !purchase.restrictFreeClick(caller, tabId, screen.documentUrl()))) {
             var click = purchase.clickRef(caller, screen, requested.getFirst().ref());
@@ -636,7 +691,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             steps = List.of(PageStep.click(click.get().ref()));
             rebound = click.get().rebound();
         } else {
-            if (purchase.stale(caller, screen, McpBrowserActPlan.refs(requested))) {
+            if (!confirming && purchase.stale(caller, screen, McpBrowserActPlan.refs(requested))) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
             }
             steps = requested;
@@ -666,6 +721,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
                     next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>()));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
+            }
+            if (confirming) {
+                return actPlan.purchaseResult(requests, caller, tabId, purchase.confirm(caller, view, steps, actLog));
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
             Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, rebound, actLog);

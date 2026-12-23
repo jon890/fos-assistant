@@ -995,6 +995,64 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("페이지 안의 결제 확인은 승인한 제출이 연 화면에서만 누르고, 누르지 못했으면 다시 누를 수 있으며, 브라우저 확인 창의 수락과 합쳐 한 번만 한다")
+    void confirmsOnPageOnceAfterSubmission() {
+        var submissions = mock(PurchaseSubmissions.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "컵", "가게", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
+        // 일반 읽기는 결제 화면의 요소에 맡길 수 있다는 표시를 붙이지 않고, 구매용 읽기만 붙인다
+        var plain = confirmScreen("T1", Map.of("ref", "e1", "kind", "button", "label", "확인", "effect", "locked"));
+        var assigned = confirmScreen("T1", Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true));
+        var click = List.of(PageStep.click("e1"));
+        when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(assigned);
+        gate.remember(caller, assigned);
+        assertThat(gate.confirmationRead(caller, assigned, List.of(), List.of("e1")).read().status()).as("제출 전").isNotEqualTo(PageReadStatus.OK);
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        gate.submit(caller, PageActScreen.seen(assigned, List.of()), click, mock(PageActLog.class), order, next -> null);
+        when(preparation.bind(any(), any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+
+        assertThat(gate.submit(caller, PageActScreen.seen(assigned, List.of()), click, mock(PageActLog.class), order, next -> null))
+            .as("제출 조건을 또 붙이면 누르지 않고 빼는 방법을 알린다").isEqualTo(BrowserPurchaseGrant.checking(RESOURCES, false, true))
+            .satisfies(told -> assertThat(told.body().toString()).contains("submission 없이", "누르지 않았다"));
+        verify(acts, times(1)).assigned(anyLong(), any(), any(), any(), any(), any());
+        gate.remember(caller, plain);
+        assertThat(gate.confirmationRead(caller, confirmScreen("OTHER", Map.of("ref", "e1", "kind", "button", "label", "확인")), List.of(), List.of("e1")).read()
+            .status()).as("다른 탭").isNotEqualTo(PageReadStatus.OK);
+        assertThat(gate.confirmationRead(caller, confirmScreen("T1", Map.of("ref", "e1", "kind", "button", "label", "취소")), List.of(), List.of("e1")).read()
+            .status()).as("비서가 읽은 뒤 바뀐 단추").isNotEqualTo(PageReadStatus.OK);
+        var screen = gate.confirmationRead(caller, plain, List.of(), List.of("e1"));
+        assertThat(screen.read().status()).isEqualTo(PageReadStatus.OK);
+        var view = PageActScreen.seen(screen, List.of());
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(gate.confirm(caller, view, click, mock(PageActLog.class)).refused()).as("누르기 전에 멈춤").isTrue();
+        assertThat(gate.confirm(caller, view, click, mock(PageActLog.class)).refused()).isFalse();
+        assertThat(gate.confirm(caller, view, click, mock(PageActLog.class)).body()).as("한 번을 썼으면 확인을 더 권하지 않는다")
+            .isEqualTo(BrowserPurchaseGrant.checking(RESOURCES, false, false).body());
+        assertThat(gate.claimConfirmation(caller)).as("브라우저 확인 창도 더 수락하지 않는다").isFalse();
+        verify(acts, times(3)).assigned(anyLong(), any(), any(), any(), any(), any());
+    }
+
+
+    private static ScreenRead confirmScreen(String tab, Map<String, Object> button) {
+        return new ScreenRead(tab, new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(button), false, "S1", true, "", true, false),
+            null, PRODUCT, "1");
+    }
+
+
+    @Test
     @DisplayName("본인 정보를 준비한 구매의 제출이 연 결제 창만 그 정보를 넣을 창이고, 넘긴 뒤나 결과를 기다리지 않을 때는 아니다")
     void onlyWindowOpenedByApprovedSubmissionTakesIdentity() {
         var submissions = mock(PurchaseSubmissions.class);
@@ -1038,7 +1096,8 @@ class BrowserPurchaseGrantTest {
         for (var again : List.of(gate.checkingOrders(caller).orElseThrow(),
             gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> auth))) {
             assertThat(again.body()).as("결제 창을 마치기 전에는 주문 내역으로 보내지 않는다").containsEntry("status", "checking_orders")
-                .containsEntry("payment_window", true).containsEntry("message", RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE));
+                .containsEntry("payment_window", true).hasEntrySatisfying("message", told -> assertThat(told.toString())
+                    .startsWith(RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)).contains("submission 없이"));
         }
         verify(acts, times(1)).assigned(anyLong(), any(), any(), any(), any(), any());
         assertThat(gate.submittedTab(caller, "PAY")).isTrue();

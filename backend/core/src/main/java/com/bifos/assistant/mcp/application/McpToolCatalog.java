@@ -379,11 +379,12 @@ public class McpToolCatalog {
         ((Map<?, ?>)schema.get("properties")).forEach((key, value) -> properties.put(key.toString(), value));
         properties.put("submission", Map.of("type", "object", "additionalProperties", false, "properties", order,
             "required", List.of("offerId", "revision", "product", "store", "options", "matchedOptions", "quantity", "pointsKrw", "orderTotalKrw", "chargeKrw")));
+        properties.put(McpBrowserTabTools.CONFIRMS_PAYMENT, Map.of("type", "boolean", "description", "purchase=true 면 늘 적는다. " + McpBrowserTabTools.CONFIRMS_RULE));
         schema.put("properties", properties);
         var next = new LinkedHashMap<>(tool);
         next.put("inputSchema", schema);
         next.put("description", tool.get("description") + " "
-            + "맡긴 구매의 제출은 purchase=true와 클릭 하나, 방금 읽은 submission으로만 한다. "
+            + "purchase=true 면 confirms_payment 를 늘 적는다. 맡긴 구매의 제출은 purchase=true, confirms_payment=true와 클릭 하나, 방금 읽은 submission으로만 한다. "
             + "마지막 선택과 주문서를 비교하고 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. 상품명은 product, 카드 표시는 card다. "
             + "quantity는 실제 주문 수량, options는 화면에서 확인한 표기, matchedOptions는 확인한 실제 옵션을 받은 options 이름에 대응시킨 목록으로 보낸다. "
             + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 인증 화면을 직접 조작하지 않는다.");

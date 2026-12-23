@@ -446,6 +446,7 @@ class McpBrowserTabToolsTest {
                 var properties = (ObjectNode)actual.path("inputSchema").path("properties");
                 assertThat(properties.remove("submission").path("required").valueStream().map(JsonNode::asString))
                     .contains("offerId", "revision", "chargeKrw");
+                assertThat(properties.remove("confirms_payment").path("description").asString()).contains("purchase=true 면 늘 적는다", "모르면 true");
                 String description = base.path("description").asString();
                 assertThat(actual.path("description").asString()).startsWith(description).contains("맡긴 구매의 제출");
                 actual.put("description", description);
@@ -1168,7 +1169,7 @@ class McpBrowserTabToolsTest {
             .replace("\"elements\":", "\"authentication_required\":true,\"elements\":");
 
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("identity_handoff_required", "type 은 identity");
-        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
+        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true).put("confirms_payment", false))))
             .contains("identity_handoff_required", "type 은 identity");
         assertThat(service.acts).isEmpty();
     }

@@ -74,7 +74,7 @@ public class McpPurchaseDialogTool {
         }
         if (call.accept() && call.confirmsPayment() && !purchase.claimConfirmation(caller)) {
             return refused("결제를 확정하는 창은 승인한 제출 뒤에 한 번만 수락할 수 있다. 답하지 않았다. 아직 제출하지 않았으면 이 창을 취소하고 주문서를 다시 읽은 뒤 "
-                + "browser_page_act 에 purchase=true 와 submission 으로 제출한다. 이미 수락했으면 다시 수락하지 말고 넘긴다. " + TO_HUMAN);
+                + "browser_page_act 에 purchase=true, confirms_payment=true 와 submission 으로 제출한다. 이미 수락했으면 다시 수락하지 말고 넘긴다. " + TO_HUMAN);
         }
         DialogAnswer result = tabs.answerDialog(caller.user().id(), caller.browserTabScope(), sites, screen.tabId(), dialog.message(), call.accept());
         log.info("purchase dialog answered executionId={} accept={} confirmsPayment={} result={}", caller.executionId(), call.accept(), call.confirmsPayment(), result);

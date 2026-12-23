@@ -204,11 +204,14 @@ public class McpBrowserTabCalls {
         JsonNode handoff = arguments.get("handoff_required");
         JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
+        JsonNode confirms = arguments.get(McpBrowserTabTools.CONFIRMS_PAYMENT);
         JsonNode submission = arguments.get("submission");
+        boolean purchasing = purchase != null && purchase.isBoolean() && purchase.booleanValue();
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
         if (steps.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
             || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
-            || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
+            || confirms != null && (!confirms.isBoolean() || !purchasing)
+            || arguments.size() != 1 + (confirms == null ? 0 : 1) + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
                 + (submission == null ? 0 : 1)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
@@ -218,16 +221,23 @@ public class McpBrowserTabCalls {
         }
         // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
         boolean payment = reason != null && "payment".equals(reason.asString());
+        Boolean confirming = confirms == null ? null : confirms.booleanValue();
+        if (purchasing && !stop && isolated(caller)) {
+            Optional<Map<String, Object>> refused = tools.confirmationRefusal(caller, steps.get(), confirming, submission != null);
+            if (refused.isPresent()) {
+                return response(id, refused.get());
+            }
+        }
         if (submission != null) {
-            if (stop || purchase == null || !purchase.asBoolean()) {
+            if (stop || !purchasing) {
                 return invalidParams(id, INVALID_ARGUMENTS);
             }
             return order(submission, steps.get()).map(observed -> response(id, isolated(caller)
-                ? synthetic.submit(caller, steps.get().getFirst(), observed) : tools.submit(caller, steps.get(), observed)))
+                ? synthetic.submit(caller, steps.get().getFirst(), observed) : tools.submit(caller, steps.get(), observed, confirming)))
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
         }
-        if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
-            return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get()));
+        if (purchasing && !isolated(caller)) {
+            return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get(), confirming));
         }
         return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment));
     }
