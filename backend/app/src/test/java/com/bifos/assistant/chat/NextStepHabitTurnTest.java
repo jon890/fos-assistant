@@ -3,6 +3,9 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -20,7 +23,9 @@ import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.port.CheckTurn;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -186,6 +191,26 @@ class NextStepHabitTurnTest {
         scheduledTurn();
         assertHabit(false);
         assertThat(lastInstructions()).as("다른 문서는 그대로 든다").contains(OTHER);
+    }
+
+
+    @Test
+    @DisplayName("비서가 먼저 살펴보는 실행은 이어서 할 일 절과 습관 문서를 받지 않고, 다른 기억은 그대로 받는다")
+    void proactiveCheckHidesSectionAndHabit() {
+        CheckTurn check = mock(CheckTurn.class);
+        when(check.instructions()).thenReturn("살펴보기 지시");
+        when(check.input()).thenReturn("새로 알릴 것이 있는지 살펴봐 줘");
+        when(check.notifyStart()).thenReturn(true);
+        when(check.startNotice()).thenReturn("살펴보기를 시작했어요");
+        when(check.memoryCollections()).thenReturn(null);
+        when(check.answer(any(), any())).thenReturn(new CheckAnswer("새로 알릴 것이 없어요", true, false));
+        stub().willReturn(result("run", "completed", "새로 알릴 것이 없다"));
+
+        chat.runProactiveCheck(dad, conversation.id(), null, check, event -> {
+        });
+
+        assertHabit(false);
+        assertThat(lastInstructions()).contains(OTHER);
     }
 
 
