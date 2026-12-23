@@ -50,7 +50,7 @@ class ProviderRestartTest(support.ProfileApiRouteTest):
         marker = self.credentials._revision_marker(self.root / name, "demo")
         marker.write_bytes(self.credentials._marker_value(DECLARATION, "r1"))
 
-    def registered(self, home, provider, changed):
+    def registered(self, home, provider, changed, stopped):
         """gateway 대역이다. 파일이 새것으로 바뀌면 잃은 등록이 돌아오고, `losses` 에 남은 만큼 다시 잃는다."""
         self.asked.append((home.name, provider, changed))
         if home.name in self.silent:
@@ -104,9 +104,9 @@ class ProviderRestartTest(support.ProfileApiRouteTest):
         """플러그인을 처음 읽는 동안 비어 보였을 뿐이면 다시 물어 등록된 것을 보고, 플러그인을 바꾸지 않는다"""
         original = self.loading.registered
 
-        def loading(home, provider, changed):
+        def loading(home, provider, changed, stopped):
             first = home.name not in {call[0] for call in self.asked}
-            return original(home, provider, changed) and not first
+            return original(home, provider, changed, stopped) and not first
 
         self.patch(self.loading, registered=loading)
 
@@ -219,10 +219,10 @@ class ProviderRestartTest(support.ProfileApiRouteTest):
         self.lost.add("alice")
         original = self.loading.registered
 
-        def replaced(home, provider, changed):
+        def replaced(home, provider, changed, stopped):
             marker = self.credentials._revision_marker(home, "demo")
             marker.write_bytes(self.credentials._marker_value(DECLARATION, "r2"))
-            return original(home, provider, changed)
+            return original(home, provider, changed, stopped)
 
         self.patch(self.loading, registered=replaced)
 

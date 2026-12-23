@@ -412,3 +412,64 @@ test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목�
     /underline/,
   );
 });
+
+test("고른 간편 로그인 단추를 누르지 못하면 화면을 읽는 동안 그 이름의 안내와 큰 「화면 열기」 만 보이고, 다 읽으면 칸과 선택지를 다시 보이며, 인증번호 단계면 할 일도 함께 알리고, 다시 읽은 카드에 안내가 없으면 지운다 @both", async ({
+  page,
+}) => {
+  const providers = [
+    { id: MOMO, name: "네이버", label: "네이버로 로그인" },
+    { id: "fedcba9876543210", name: "카카오", label: "카카오로 로그인" },
+  ];
+  const { card } = await cardWithLogin(page, { ...STATE, providers }, []);
+  const notice = { unpressed: "네이버", screen: "primary" };
+  const reading = { ...STATE, ...notice, step: "JUDGING", fields: [] };
+  let current: object = reading;
+  await page.route(`**/handoffs/${ID}/login/method`, (route) =>
+    route.fulfill({ json: reading }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({ json: current }),
+  );
+
+  await card.getByRole("button", { name: "네이버로 계속" }).click();
+
+  const text = card.getByTestId("login-card-text");
+  await expect(text).toHaveText(
+    "네이버 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.",
+  );
+  await expect(text).toHaveAttribute("role", "alert");
+  await expect(card.getByTestId("login-card-judging")).toBeVisible();
+  await expect(card.getByLabel("아이디")).toHaveCount(0);
+  await expect(card.getByTestId("login-card-options")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면 열기" })).toHaveCount(1);
+
+  // 지금 로그인 탭을 다 읽으면 안내를 둔 채 칸과 선택지를 다시 보인다
+  current = { ...STATE, ...notice, providers };
+  await expect(card.getByLabel("아이디")).toBeVisible();
+  await expect(card.getByTestId("login-card-judging")).toHaveCount(0);
+  await expect(text).toBeVisible();
+  await expect(
+    card.getByTestId("login-card-options").getByRole("button"),
+  ).toHaveCount(2);
+  const open = card.getByRole("button", { name: "화면 열기" });
+  await expect(open).toHaveCount(1);
+  // 작은 글 단추가 아니라 카드 폭을 채우는 큰 단추다
+  const wide = await open.boundingBox();
+  const option = await card
+    .getByRole("button", { name: "카카오로 계속" })
+    .boundingBox();
+  expect(wide?.width).toBe(option?.width);
+
+  // 카드를 다시 읽어도 안내가 남는다
+  await page.waitForResponse(`**/handoffs/${ID}/login`);
+  await expect(text).toBeVisible();
+
+  // 다시 읽은 화면이 인증번호 단계여도 안내는 한 번만 보이고, 머리 띠는 지금 할 일을 알린다
+  current = { ...STATE, ...notice, step: "CODE", fields: ["code"] };
+  await expect(card).toContainText("문자로 받은 인증번호를 넣어 주세요");
+  await expect(card.getByText("네이버 단추를 누르지 못했어요")).toHaveCount(1);
+
+  current = { ...STATE, providers };
+  await expect(text).toHaveCount(0);
+  await expect(open).toBeVisible();
+});

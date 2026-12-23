@@ -21,6 +21,11 @@ import {
 } from "../src/api-contract.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import {
+  resultRows,
+  successContent,
+  type OfficialDocument,
+} from "./official-document.ts";
+import {
   FakeToss,
   emptyHoldings,
   credentials,
@@ -36,28 +41,28 @@ const buildBundle = (outdir: string) =>
 useSkippedWaits();
 
 const raw = readFileSync(OFFICIAL_OPENAPI_URL);
-export const canonical = JSON.parse(raw.toString());
+export const canonical: OfficialDocument = JSON.parse(raw.toString());
 
 test("현재 35개 READ operation의 공식 성공 예시 84개를 그대로 읽는다", () => {
   const reads = new Set(readOperationIds);
   let count = 0;
-  for (const methods of Object.values(canonical.paths) as any[]) {
+  for (const methods of Object.values(canonical.paths)) {
     const upstream = methods.get;
     if (!upstream || !reads.has(upstream.operationId)) continue;
     const operation = OPERATIONS.find(
       (item) => item.id === upstream.operationId,
     )!;
-    const content = upstream.responses["200"].content["application/json"];
+    const content = upstream.responses["200"]!.content["application/json"]!;
     const examples = content.examples
-      ? Object.values(content.examples).map((example: any) => example.value)
-      : [content.example];
+      ? Object.values(content.examples).map((example) => example.value)
+      : [content.example!];
     for (const example of examples) {
       // Account.accountSeq의 MCP 출력 계약만 문자열로 바뀐다. 공식 입력 예시는 수정하지 않는다.
       const expected =
         operation.id === "getAccounts"
           ? {
               ...example,
-              result: example.result.map((row: any) => ({
+              result: resultRows(example).map((row) => ({
                 ...row,
                 accountSeq: String(row.accountSeq),
               })),
@@ -74,12 +79,11 @@ test("현재 35개 READ operation의 공식 성공 예시 84개를 그대로 읽
 
 test("ETF 영문명 누락 호환은 해당 분류와 필드에만 적용한다", () => {
   const operation = OPERATIONS.find((item) => item.id === "getStocks")!;
-  const example =
-    canonical.paths[operation.path].get.responses["200"].content[
-      "application/json"
-    ].examples.etf.value;
-  expect(example.result[0].securityType).toBe("ETF");
-  expect(Object.hasOwn(example.result[0], "englishName")).toBe(false);
+  const example = successContent(canonical, operation.path).examples!.etf!
+    .value;
+  const [etf] = resultRows(example);
+  expect(etf!.securityType).toBe("ETF");
+  expect(Object.hasOwn(etf!, "englishName")).toBe(false);
   expect(parseApiResponse(JSON.stringify(example), operation, 200)).toEqual(
     example,
   );
@@ -91,16 +95,16 @@ test("ETF 영문명 누락 호환은 해당 분류와 필드에만 적용한다"
     { securityType: "UNKNOWN" },
   ]) {
     const invalid = structuredClone(example);
-    Object.assign(invalid.result[0], change);
+    Object.assign(resultRows(invalid)[0]!, change);
     expect(() =>
       parseApiResponse(JSON.stringify(invalid), operation, 200),
     ).toThrow();
   }
-  for (const field of canonical.components.schemas.StockInfo.required.filter(
-    (field: string) => field !== "englishName",
+  for (const field of canonical.components.schemas.StockInfo!.required!.filter(
+    (field) => field !== "englishName",
   )) {
     const invalid = structuredClone(example);
-    delete invalid.result[0][field];
+    delete resultRows(invalid)[0]![field];
     expect(() =>
       parseApiResponse(JSON.stringify(invalid), operation, 200),
     ).toThrow();
@@ -108,27 +112,21 @@ test("ETF 영문명 누락 호환은 해당 분류와 필드에만 적용한다"
 });
 
 test("공식 ETF와 일반 종목 예시를 실제 SDK get_quotes로 보존한다", async () => {
-  const stocks =
-    canonical.paths["/api/v1/stocks"].get.responses["200"].content[
-      "application/json"
-    ].examples;
-  const prices =
-    canonical.paths["/api/v1/prices"].get.responses["200"].content[
-      "application/json"
-    ].examples;
-  for (const example of Object.values(stocks) as any[]) {
+  const stocks = successContent(canonical, "/api/v1/stocks").examples!;
+  const prices = successContent(canonical, "/api/v1/prices").examples!;
+  for (const example of Object.values(stocks)) {
     const fake = new FakeToss(
       new Set(["issueOAuth2Token", "getStocks", "getPrices"]),
     );
-    const price = (Object.values(prices)[0] as any).value;
+    const price = Object.values(prices)[0]!.value;
     fake.on("GET", "/api/v1/stocks", example.value);
     fake.on("GET", "/api/v1/prices", price);
     try {
       await withMcp(
         createTossinvestServer({ apiBase: fake.url, env: credentials }),
         async (client) => {
-          const symbols = example.value.result
-            .map((row: any) => row.symbol)
+          const symbols = resultRows(example.value)
+            .map((row) => row.symbol)
             .join(",");
           const { result, body } = await tool(client, "get_quotes", {
             symbols,
@@ -152,16 +150,15 @@ test("공식 ETF와 일반 종목 예시를 실제 SDK get_quotes로 보존한�
 test("공식 43 operation의 method/path/group과 SHA-256이 일치하고 미구현을 구분한다", () => {
   expect(canonical.info.version).toBe(OFFICIAL_OPENAPI_VERSION);
   expect(createHash("sha256").update(raw).digest("hex")).toBe(CONTRACT_SHA256);
-  const expected = Object.entries(canonical.paths).flatMap(
-    ([path, methods]: [string, any]) =>
-      Object.entries(methods)
-        .filter(([, op]: any) => op.operationId)
-        .map(([method, op]: any) => ({
-          id: op.operationId,
-          method: method.toUpperCase(),
-          path,
-          group: /Rate Limits Group[^`]*`([^`]+)/.exec(op.description)![1],
-        })),
+  const expected = Object.entries(canonical.paths).flatMap(([path, methods]) =>
+    Object.entries(methods)
+      .filter(([, op]) => op.operationId)
+      .map(([method, op]) => ({
+        id: op.operationId,
+        method: method.toUpperCase(),
+        path,
+        group: /Rate Limits Group[^`]*`([^`]+)/.exec(op.description)![1],
+      })),
   );
   expect(
     OPERATIONS.map(({ id, method, path, group }) => ({
@@ -225,8 +222,7 @@ test("production SDK의 34개 도구가 36 operation에 도달하고 GET body는
     fake.on(
       "GET",
       endpoint,
-      canonical.paths[endpoint].get.responses["200"].content["application/json"]
-        .examples[example!].value,
+      successContent(canonical, endpoint!).examples![example!]!.value,
     );
   }
   for (const path of [
@@ -237,11 +233,8 @@ test("production SDK의 34개 도구가 36 operation에 도달하고 GET body는
     fake.on(
       "GET",
       `/api/v1/${path}`,
-      Object.values(
-        canonical.paths[`/api/v1/${path}`].get.responses["200"].content[
-          "application/json"
-        ].examples as Record<string, { value: unknown }>,
-      )[0]!.value,
+      Object.values(successContent(canonical, `/api/v1/${path}`).examples!)[0]!
+        .value,
     );
   const additionalPaths: string[] = [];
   for (const call of readUnionCases.slice(16)) {
@@ -250,18 +243,16 @@ test("production SDK의 34개 도구가 36 operation에 도달하고 GET body는
       const path = operation.path.replace(/\{(\w+)\}/g, (_, key) =>
         encodeURIComponent(String(call.args[key])),
       );
-      const content =
-        canonical.paths[operation.path].get.responses["200"].content[
-          "application/json"
-        ];
+      const content = successContent(canonical, operation.path);
       fake.on(
         "GET",
         path,
-        content.example ?? (Object.values(content.examples)[0] as any).value,
+        content.example ?? Object.values(content.examples!)[0]!.value,
       );
       if (
-        !canonical.paths[operation.path].get.parameters?.some(
-          (parameter: any) =>
+        !canonical.paths[operation.path]!.get!.parameters?.some(
+          (parameter) =>
+            "$ref" in parameter &&
             parameter.$ref === "#/components/parameters/AccountSeq",
         )
       )
@@ -420,9 +411,7 @@ test("빌드한 production stdio bundle의 계좌·시세 도구가 실제 HTTP 
     fake.on(
       "GET",
       call.path,
-      canonical.paths[call.path].get.responses["200"].content[
-        "application/json"
-      ].examples[call.example].value,
+      successContent(canonical, call.path).examples![call.example]!.value,
     );
   try {
     await buildBundle(directory);
@@ -487,9 +476,8 @@ test("빌드한 production stdio bundle의 계좌·시세 도구가 실제 HTTP 
       expect(response.result.isError).toBeUndefined();
       expect(response.result.structuredContent).toEqual(response.body);
       expect(response.body.result).toEqual(
-        canonical.paths[call.path].get.responses["200"].content[
-          "application/json"
-        ].examples[call.example].value.result,
+        successContent(canonical, call.path).examples![call.example]!.value
+          .result,
       );
       const received = fake.seen("GET", call.path);
       expect(received).toHaveLength(1);
