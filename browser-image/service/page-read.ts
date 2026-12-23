@@ -1176,6 +1176,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   const MAX_RETAINED = 6;
   // 요소 수 상한 뒤에서 남길 떠 있는 단추의 수다
   const MAX_FLOATING = 10;
+  // 이름의 숫자와 자리 글자만 다른 단추가 이보다 많으면 되풀이 묶음으로 본다. 좌석, 날짜, 회차가 해당한다
+  const MAX_ALIKE = 30;
+  // 되풀이 묶음의 자리를 내어 상한 뒤에서 담는, 묶음 밖 단추와 링크의 수다
+  const MAX_SPARE = 30;
+  // 묶음이 목록 끝에 조금만 걸쳤을 때도 묶음 밖 단추에 남기는 자리다
+  const MIN_SPARE = 10;
+  const MAX_SPARE_SEEN = 300;
   const floats = [];
   // 가려져 누르지 못했을 때 알리는, 덮은 요소 위의 단추 수다
   const MAX_COVERING = 20;
@@ -1213,6 +1220,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   const incomplete = new Set();
   const ordinaryRows = [];
   const groups = new Map();
+  const alike = new Map();
+  const spares = [];
+  // 상한 뒤에서 되풀이 묶음을 지났는가와, 그 뒤로 모은 수다
+  let passed = false;
+  let gathered = 0;
+  // "12" 와 "7", "H11" 과 "A3" 을 같은 꼴로 센다. 이름의 뜻은 보지 않는다
+  const shapeOf = (kind, label) =>
+    kind +
+    " " +
+    label.replace(
+      /(?<![A-Za-z\d])[A-Za-z]?\d+|(?<![A-Za-z])[A-Za-z](?![A-Za-z])/g,
+      "0",
+    );
+  const repeated = (row) =>
+    (alike.get(shapeOf(row.kind, row.label)) ?? 0) > MAX_ALIKE;
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
     if (
@@ -1239,6 +1261,10 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (past && kind !== "button" && kind !== "link" && !fields.has(el))
       continue;
     const label = labelOf(el, kind);
+    if (kind === "button" || kind === "link") {
+      const shape = shapeOf(kind, label);
+      alike.set(shape, (alike.get(shape) ?? 0) + 1);
+    }
     // 결제 화면의 확정 단추와 보호하는 메뉴에 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞춘다
     const reason = keypad.has(el)
       ? "secret"
@@ -1258,13 +1284,27 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       floats.length < MAX_FLOATING &&
       floating(el);
     const retain = past && groupName && !reason && !purchase && !afloat;
+    // 되풀이 묶음인지는 끝까지 세어야 안다. 묶음 하나가 자리를 다 쓰지 않게 넉넉히 모은 뒤 고른다
+    const spare =
+      past &&
+      !retain &&
+      !afloat &&
+      !reason &&
+      !purchase &&
+      !repeated({ kind, label }) &&
+      gathered < MAX_SPARE + MAX_ALIKE &&
+      spares.length < MAX_SPARE_SEEN;
+    if (past && repeated({ kind, label })) {
+      passed = true;
+      gathered = 0;
+    }
     if (retain) {
       if (!groups.has(groupName)) groups.set(groupName, []);
       if (groups.get(groupName).length >= MAX_RETAINED)
         incomplete.add(groupName);
       if (incomplete.has(groupName)) continue;
     }
-    if (past && !retain && !afloat) {
+    if (past && !retain && !afloat && !spare) {
       // 구매를 맡긴 탭이 긴 목록 뒤의 구매하기, 바로구매를 누를 수 있게 결제 단추 몫에서 자리를 나눠 쓴다
       if (!reason && !purchase) continue;
       const paymentCandidate = purchase || reason === "payment";
@@ -1423,6 +1463,11 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       floats.push({ row, el });
       continue;
     }
+    if (spare) {
+      spares.push({ row, el, passed });
+      gathered++;
+      continue;
+    }
     if (retain) {
       if (candidate && !row.click_key) incomplete.add(groupName);
       groups.get(groupName).push({ row, el });
@@ -1438,13 +1483,28 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const { kind, label } = elements[index];
     // 상한 안에 이미 있는 팝업 단추를 상한 뒤의 팝업 단추에 내주지 않는다
     if (floats.length && floating(nodes[index])) return false;
-    return kind !== "button" || !remembered.has(label) || incomplete.has(label);
+    return (
+      kind !== "button" ||
+      !remembered.has(label) ||
+      incomplete.has(label) ||
+      repeated(elements[index])
+    );
   });
+  // 되풀이 묶음이 있으면 그 뒤쪽부터 자리를 낸다
+  const crowd = replaceable.filter((index) => repeated(elements[index]));
+  const removable = [
+    ...replaceable.filter((index) => !repeated(elements[index])),
+    ...crowd,
+  ];
   const retained = [];
+  const paired = new Set(fields.values());
   // 먼저 보였던 메뉴가 한도를 다 쓰기 전에 입력칸과 그 단추부터 담는다.
-  for (const name of new Set([...fields.values(), ...groups.keys()])) {
+  for (const name of new Set([...paired, ...groups.keys()])) {
     const group = groups.get(name);
     if (!group) continue;
+    // 되풀이 묶음의 단추가 앞에서 본 이름이라는 까닭으로 묶음 밖 단추의 자리를 쓰지 않게 한다
+    if (!paired.has(name) && group.some(({ row }) => repeated(row)))
+      incomplete.add(name);
     if (
       retained.length + group.length >
       Math.min(MAX_RETAINED, replaceable.length)
@@ -1455,16 +1515,44 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   retained.push(
     ...floats.slice(0, Math.max(0, replaceable.length - retained.length)),
   );
+  // 묶음도 절반은 남긴다. 되풀이 묶음이 없으면 상한 뒤의 일반 단추에 자리를 내지 않는다
+  if (crowd.length || passed) {
+    const room = Math.max(
+      Math.floor(crowd.length / 2) - retained.length,
+      Math.min(MIN_SPARE, replaceable.length - retained.length),
+      0,
+    );
+    // 묶음 바로 뒤의 단추가 그 묶음에서 고른 것을 이어 가는 단추인 일이 많아 먼저 담는다
+    const outside = spares.filter(({ row }) => !repeated(row));
+    retained.push(
+      ...[
+        ...outside.filter((each) => each.passed),
+        ...outside.filter((each) => !each.passed),
+      ].slice(0, Math.min(MAX_SPARE, room)),
+    );
+  }
   // 사람 몫과 구매 준비 요소를 그대로 두고 일반 목록의 뒤쪽부터 자리를 낸다.
   retained.sort(
     (a, b) => Number(a.row.ref.slice(1)) - Number(b.row.ref.slice(1)),
   );
-  for (const { row, el } of retained) {
-    const index = replaceable.pop();
-    elements.splice(index, 1);
-    nodes.splice(index, 1);
-    elements.splice(MAX_ELEMENTS - 1, 0, row);
-    nodes.splice(MAX_ELEMENTS - 1, 0, el);
+  if (retained.length) {
+    const removed = new Set(removable.slice(-retained.length));
+    for (const index of removed) {
+      const row = elements[index];
+      // 같은 이름의 단추 일부를 뺐으면 남은 것을 유일한 후보로 보지 않게 한다
+      if (row.kind === "button" && remembered.has(row.label))
+        incomplete.add(row.label);
+    }
+    const listed = elements.map((row, index) => ({ row, el: nodes[index] }));
+    const next = [
+      ...listed
+        .slice(0, MAX_ELEMENTS)
+        .filter((_, index) => !removed.has(index)),
+      ...retained,
+      ...listed.slice(MAX_ELEMENTS),
+    ];
+    elements.splice(0, elements.length, ...next.map(({ row }) => row));
+    nodes.splice(0, nodes.length, ...next.map(({ el }) => el));
   }
   if (reading) {
     // 대조할 수 없어 키를 빼더라도 다음 읽기에서 같은 이름의 범위 밖 후보를 계속 센다.
