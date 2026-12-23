@@ -116,6 +116,30 @@ test(
         limits.MAX_FIELD_VALUES,
       );
 
+      // 칸의 상한과 화면 합계의 상한에 걸친 연락처는 앞부분도 남기지 않는다
+      const contacts = [
+        ["010-6182-9374", "010-6182-9"],
+        ["probe.user@example.invalid", "probe.user@"],
+      ];
+      for (const [contact, front] of contacts) {
+        const lead = "가".repeat(limits.MAX_FIELD_VALUE - front.length - 1);
+        const total = limits.MAX_FIELD_VALUES - limits.MAX_FIELD_VALUE;
+        await page.setContent(`
+          <label>경력<textarea>${lead} ${contact} 뒤</textarea></label>
+          <label>소개<textarea>${"나".repeat(total - 100)}</textarea></label>
+          <label>메모<textarea>${"다".repeat(99 - front.length)} ${contact} 뒤</textarea></label>
+        `);
+        const [field, , last] = (await read()).elements;
+        assert.equal(field.value, `${lead} [가림] 뒤`);
+        assert.equal(field.value_redacted, true);
+        assert.ok(last.value.includes(" [가림]"));
+        assert.equal(last.value_redacted, true);
+        for (const row of [field, last]) {
+          assert.ok(!row.value.includes(front));
+          assert.ok(!/\d|@/.test(row.value));
+        }
+      }
+
       const secrets = [
         ["<input type=password>", "probe-password"],
         ["<input autocomplete=one-time-code>", "787878"],

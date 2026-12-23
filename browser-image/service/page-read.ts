@@ -169,17 +169,18 @@ const readPage = (
     /(?:^|\s)(?:username|email|tel(?:-[a-z]+)?)(?=\s|$)/i.test(
       el.autocomplete || "",
     );
-  // 번호와 닮은 부분만 자르기 전에 가린다. 생년월일 모양과 카드의 자릿수 묶음을 확인한다.
-  const privateNumber =
-    /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?!\d)|(?<!\d)(?:\d{15,16}|\d{4}(?:[- ]\d{4}){3}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)/g;
-  const maskNumbers = (value) => {
+  // 연락처와 번호 모양은 자르기 전에 가린다. 자른 뒤에는 앞부분만 남아 서버의 PersonalDataPatterns 가 찾지 못한다.
+  // 이메일을 먼저 찾아 번호로 시작하는 주소도 통째로 가린다. 이메일과 전화번호의 식은 PersonalDataPatterns 와 같다.
+  const privateText =
+    /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,10}\.[A-Za-z]{2,63}|(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?!\d)|(?<!\d)(?:\d{15,16}|\d{4}(?:[- ]\d{4}){3}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)|(?<!\d)(?:\+82[- ]?1[016789]|01[016789])[- ]?\d{3,4}[- ]?\d{4}(?!\d)|(?<![\d-])0(?:2|[3-6][1-5]|70)[- )]\d{3,4}[- ]\d{4}(?![\d-])/g;
+  const maskPrivate = (value) => {
     // 판정할 때만 전각 숫자를 바꾼다. 가림에 걸리지 않은 글은 그대로 읽는다.
     const scan = value.replace(/[０-９－　]/g, (char) =>
       char.normalize("NFKC"),
     );
     let previous = 0;
     let masked = "";
-    for (const match of scan.matchAll(privateNumber)) {
+    for (const match of scan.matchAll(privateText)) {
       masked += value.slice(previous, match.index) + "[가림]";
       previous = match.index + match[0].length;
     }
@@ -1874,7 +1875,7 @@ const readPage = (
         if (!value) {
           row.value_empty = true;
         } else {
-          const masked = maskNumbers(value);
+          const masked = maskPrivate(value);
           row.value = cut(masked, Math.min(limits.MAX_FIELD_VALUE, remaining));
           remaining -= row.value.length;
           if (masked !== value) row.value_redacted = true;
