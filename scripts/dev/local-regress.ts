@@ -807,6 +807,11 @@ function nightlyPath(): string {
       throw new RegressError(`${tool} 을 찾지 못했다. 밤 실행에 필요하다`);
     dirs.push(dirname(found));
   }
+  // 없어도 예약한다. 있으면 밤에 스택을 다시 띄울 때도 무거운 검사 대기열을 거친다
+  const orch = spawnSync("sh", ["-c", "command -v orch"], {
+    encoding: "utf-8",
+  }).stdout.trim();
+  if (orch) dirs.push(dirname(orch));
   dirs.push("/usr/bin", "/bin", "/usr/sbin", "/sbin");
   return [...new Set(dirs)].join(":");
 }
