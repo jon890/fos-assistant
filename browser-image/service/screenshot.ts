@@ -69,6 +69,7 @@ export async function readScreen(
   signal: AbortSignal,
   purchaseAssigned = false,
   frame?: { width: number; quality: number },
+  find?: string,
 ) {
   allowSite(beforeUrl, rules);
   const { frameTree } = await session.send("Page.getFrameTree");
@@ -88,8 +89,8 @@ export async function readScreen(
     return result.result.value;
   }
   const value = (await evaluate(
-    purchaseAssigned
-      ? pageExpression({ op: "read", purchaseAssigned })
+    purchaseAssigned || find !== undefined
+      ? pageExpression({ op: "read", purchaseAssigned, find })
       : expression,
   )) as PageValue;
   const documentUrl = value.url;

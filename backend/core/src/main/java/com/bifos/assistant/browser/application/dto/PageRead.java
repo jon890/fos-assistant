@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -138,6 +139,24 @@ public record PageRead(
                 ? "payment".equals(row.get("reason"))
                 : paymentScreen))
             .isPresent();
+    }
+
+
+    /** 이름이 같은 요소의 번호들이다. 하나도 없으면 그 글이 이름에 든 요소의 번호들이다. 대소문자와 이어진 공백은 가리지 않는다. */
+    public List<String> refsNamed(String name) {
+        String wanted = plain(name);
+        List<String> same = refs(label -> label.equals(wanted));
+        return same.isEmpty() ? refs(label -> label.contains(wanted)) : same;
+    }
+
+
+    private List<String> refs(Predicate<String> named) {
+        return elements.stream().filter(each -> named.test(plain(String.valueOf(each.get("label"))))).map(each -> String.valueOf(each.get("ref"))).toList();
+    }
+
+
+    private static String plain(String name) {
+        return name.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
 

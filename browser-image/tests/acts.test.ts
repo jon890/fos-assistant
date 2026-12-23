@@ -22,6 +22,7 @@ import {
 } from "../service/page-read.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
+import { readScreen } from "../service/screenshot.ts";
 import { allowSite } from "../service/sites.ts";
 import {
   locate,
@@ -4883,6 +4884,119 @@ test(
           assert.equal(listed.at(-1)?.ref, "e150");
         },
       );
+    });
+  },
+);
+
+test(
+  "목록에서 잘린 좌석을 이름으로 찾아 누르고, 찾은 결제 단추와 비밀 칸은 여전히 다루지 못한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async (t) => {
+    await withBookingPage(async (page, _read, press) => {
+      const session = await page.context().newCDPSession(page);
+      const read = async (find?: string, assigned = false) =>
+        (
+          await readScreen(
+            page,
+            session,
+            page.url(),
+            { ownedSites: [], pluginTabs: [] } as never,
+            false,
+            new AbortController().signal,
+            assigned,
+            undefined,
+            find,
+          )
+        ).page as unknown as Booking;
+      const labelled = (seen: Booking, label: string) =>
+        seen.elements.filter((row) => row.label === label);
+      const seat = (name: string) =>
+        `<button type="button" onclick="window.seat=this.textContent">${name}</button>`;
+      const seats = Array.from({ length: 289 }, (_, n) =>
+        seat(String.fromCharCode(65 + Math.floor(n / 17)) + ((n % 17) + 1)),
+      ).join("");
+      const head = Array.from(
+        { length: 100 },
+        (_, n) => `<a href="#">${String.fromCharCode(0xb098 + n)} 안내</a>`,
+      ).join("");
+      const show = async (tail: string) => {
+        await page.goto("https://tickets.example.org/booking");
+        await page.locator("body").evaluate((node, html) => {
+          node.innerHTML = html;
+        }, tail);
+      };
+
+      await t.test("좌석 289개에서 H11 을 찾아 누른다", async () => {
+        await show(head + seats);
+        assert.equal(labelled(await read(), "H11").length, 0);
+        const found = await read("h11");
+        assert.equal(labelled(found, "H11").length, 1);
+        assert.equal(found.elements.length, 150);
+        // 서버가 누르기 전에 찾는 이름 없이 다시 읽어도 같은 번호로 남는다
+        assert.deepEqual(
+          labelled(await read(), "H11").map((row) => row.ref),
+          labelled(found, "H11").map((row) => row.ref),
+        );
+        assert.equal(labelled(await read(undefined, true), "H11").length, 1);
+        assert.equal(await press("H11"), 1);
+        assert.equal(await page.evaluate("window.seat"), "H11");
+        // 다른 이름을 찾으면 앞에서 찾은 것은 놓는다
+        const next = await read("J3");
+        assert.equal(labelled(next, "J3").length, 1);
+        assert.equal(labelled(next, "H11").length, 0);
+        assert.equal(await press("J3"), 1);
+        assert.equal(await page.evaluate("window.seat"), "J3");
+      });
+      await t.test("이름이 같은 좌석은 모두 돌려준다", async () => {
+        await show(
+          head +
+            Array.from({ length: 289 }, (_, n) =>
+              seat(`${(n % 17) + 1}번`),
+            ).join(""),
+        );
+        assert.equal(labelled(await read("7번"), "7번").length, 17);
+      });
+      await t.test("찾는 이름을 정규식으로 풀지 않는다", async () => {
+        await show(head + seats + seat("별.*표"));
+        const plain = (await read()).elements.map((row) => row.ref);
+        assert.deepEqual(
+          (await read("H1[0-9]")).elements.map((row) => row.ref),
+          plain,
+        );
+        assert.equal(labelled(await read(".*"), "별.*표").length, 1);
+      });
+      await t.test("찾은 결제 단추와 비밀 칸은 사람 몫이다", async () => {
+        await show(
+          head +
+            seats +
+            '<a href="#" onclick="window.paid=1">결제하기</a><input type="password" aria-label="비밀번호">',
+        );
+        const pay = labelled(await read("결제하기"), "결제하기");
+        assert.deepEqual(
+          pay.map((row) => [row.human_only, row.reason]),
+          [[true, "payment"]],
+        );
+        for (const effect of ["write", "approved", "delegated"])
+          assert.equal(await press("결제하기", effect), 0, effect);
+        assert.equal(await page.evaluate("window.paid ?? 0"), 0);
+        const secret = labelled(await read("비밀번호"), "비밀번호");
+        assert.deepEqual(
+          secret.map((row) => [row.human_only, row.reason]),
+          [[true, "secret"]],
+        );
+      });
+      await t.test("결제 화면은 찾아도 잠긴 채다", async () => {
+        await show(
+          `<h2>결제 수단</h2><label><input type="radio" name="m">카드</label>${head}${seats}<button type="button" onclick="window.paid=1">결제하기</button>`,
+        );
+        const sheet = await read("결제하기");
+        assert.equal(sheet.payment_screen, true);
+        assert.equal(labelled(sheet, "결제하기")[0].reason, "payment");
+        assert.equal(labelled(await read("H11"), "H11")[0].effect, "locked");
+        assert.equal(await press("H11"), 0);
+        assert.equal(await press("결제하기"), 0);
+        assert.equal(await page.evaluate("window.paid ?? 0"), 0);
+      });
     });
   },
 );

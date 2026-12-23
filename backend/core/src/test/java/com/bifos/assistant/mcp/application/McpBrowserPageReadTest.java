@@ -573,6 +573,24 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("이름으로 찾아 읽으면 이름이 같은 요소의 번호를 모두 알리고, 없으면 이름에 든 것을, 그것도 없으면 빈 목록을 알린다")
+    void readReportsFoundRefs() {
+        PageRead seats = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "H1"), Map.of("ref", "e250", "kind", "button", "label", "H11"),
+                Map.of("ref", "e270", "kind", "link", "label", "H11")),
+            true, "S1");
+        when(tabs.find(eq(7L), any(), any(), any())).thenReturn(new ScreenRead("A1", seats, null));
+        var json = JsonMapper.builder().build();
+
+        assertThat(json.readTree(text(tools.find(caller, "h11"))).path("found").toString()).isEqualTo("[\"e250\",\"e270\"]");
+        assertThat(json.readTree(text(tools.find(caller, "H"))).path("found").toString()).isEqualTo("[\"e1\",\"e250\",\"e270\"]");
+        assertThat(json.readTree(text(tools.find(caller, "H1."))).path("found").toString()).as("정규식으로 풀지 않는다").isEqualTo("[]");
+        screenOn("A1", seats);
+        assertThat(json.readTree(text(tools.read(caller))).has("found")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("사이트가 띄운 알림창을 서버가 닫았으면 읽기 결과에 그 글과 믿지 않는 자료라는 안내를 담고, 창이 없었으면 담지 않는다")
     void readCarriesClosedAlerts() {
         PageRead order = new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1");

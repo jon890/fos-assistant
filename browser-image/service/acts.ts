@@ -608,6 +608,8 @@ export function playwrightDriver(
   remaining: () => number = () => STEP_TIMEOUT_MS,
   signal?: AbortSignal,
 ): ActDriver {
+  // 비서가 읽을 때 찾은 이름이다. 선택자 엔진은 읽기와 다른 공간에서 돌아 읽기가 돌려준 값을 넘긴다
+  let find = "";
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string) {
     const { frameTree } = await session.send("Page.getFrameTree");
@@ -630,7 +632,7 @@ export function playwrightDriver(
     intent: "click" | "focus",
     work: (selector: string) => Promise<void>,
   ): Promise<Outcome> {
-    const element = { ...command, purchaseAssigned, intent };
+    const element = { ...command, purchaseAssigned, intent, find };
     const selector = elementSelector(engine, element);
     const started = Date.now();
     try {
@@ -668,12 +670,15 @@ export function playwrightDriver(
     }
   }
   return {
-    read: () =>
-      evaluate(
+    read: async () => {
+      const value = await evaluate(
         pageExpression(
           purchaseAssigned ? { op: "read", purchaseAssigned } : null,
         ),
-      ),
+      );
+      find = typeof value.find === "string" ? value.find : "";
+      return value;
+    },
     click: (command, timeout) =>
       settle(command, "click", (selector) =>
         page.locator(selector).click({ timeout, signal }),
@@ -684,7 +689,7 @@ export function playwrightDriver(
       ),
     insert: (text) => page.keyboard.insertText(text),
     command: (command) =>
-      evaluate(pageExpression({ ...command, purchaseAssigned })),
+      evaluate(pageExpression({ ...command, purchaseAssigned, find })),
     goto: async (url, timeout) =>
       void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
   };

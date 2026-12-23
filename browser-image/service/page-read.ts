@@ -1189,6 +1189,17 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   // 같은 문서의 격리 공간에 직전 읽기의 단추 이름만 둔다. 선택자 엔진은 별도 공간이라 명령에서 받는다.
   const reading = !command || command.op === "read";
   const ordinary = !purchaseAssigned && !paymentScreen && !authentication;
+  // 비서가 찾는 이름이다. 뒤의 읽기와 조작에서도 같은 요소가 목록에 남게 문서마다 기억한다. 글자 그대로 비교만 한다
+  const find = clip(command?.find ?? globalThis.fosFind);
+  if (reading) globalThis.fosFind = find;
+  const MAX_FOUND = 30;
+  const foundRows = [[], []];
+  // 이름이 꼭 같으면 0, 이름에 들어 있으면 1 이다
+  const matchOf = (label) => {
+    if (!find) return -1;
+    const [name, wanted] = [label.toLowerCase(), find.toLowerCase()];
+    return name === wanted ? 0 : name.includes(wanted) ? 1 : -1;
+  };
   const remembered = new Set(
     ordinary && reading ? globalThis.fosClickNames : [],
   );
@@ -1246,7 +1257,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (!visible(el)) continue;
     if (
       seen >= MAX_REF ||
-      (!remembered.size && payments + others >= MAX_HUMAN_EXTRA)
+      (!remembered.size && !find && payments + others >= MAX_HUMAN_EXTRA)
     ) {
       more = true;
       if (seen >= MAX_REF)
@@ -1258,7 +1269,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const past = seen > MAX_ELEMENTS;
     // 상한 뒤에는 단추와 링크, 짝을 찾은 입력칸만 본다.
     if (past) more = true;
-    if (past && kind !== "button" && kind !== "link" && !fields.has(el))
+    if (
+      past &&
+      kind !== "button" &&
+      kind !== "link" &&
+      !fields.has(el) &&
+      !find
+    )
       continue;
     const label = labelOf(el, kind);
     if (kind === "button" || kind === "link") {
@@ -1270,6 +1287,18 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       ? "secret"
       : reasonOf(el, kind, label) || (confirms(el) ? "payment" : null);
     const candidate = kind === "button" && remembered.has(label);
+    const match = past ? matchOf(label) : -1;
+    const sought = match >= 0 && foundRows[match].length < MAX_FOUND;
+    // 다 담지 못한 같은 이름을 유일한 후보로 보지 않게 한다
+    if (match >= 0 && !sought) incomplete.add(label);
+    if (
+      past &&
+      !sought &&
+      kind !== "button" &&
+      kind !== "link" &&
+      !fields.has(el)
+    )
+      continue;
     const purchase =
       !reason &&
       !paymentScreen &&
@@ -1278,15 +1307,18 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const groupName = candidate ? label : fields.get(el);
     const afloat =
       past &&
+      !sought &&
       !reason &&
       !purchase &&
       (kind === "button" || kind === "link") &&
       floats.length < MAX_FLOATING &&
       floating(el);
-    const retain = past && groupName && !reason && !purchase && !afloat;
+    const retain =
+      past && !sought && groupName && !reason && !purchase && !afloat;
     // 되풀이 묶음인지는 끝까지 세어야 안다. 묶음 하나가 자리를 다 쓰지 않게 넉넉히 모은 뒤 고른다
     const spare =
       past &&
+      !sought &&
       !retain &&
       !afloat &&
       !reason &&
@@ -1304,7 +1336,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         incomplete.add(groupName);
       if (incomplete.has(groupName)) continue;
     }
-    if (past && !retain && !afloat && !spare) {
+    if (past && !sought && !retain && !afloat && !spare) {
       // 구매를 맡긴 탭이 긴 목록 뒤의 구매하기, 바로구매를 누를 수 있게 결제 단추 몫에서 자리를 나눠 쓴다
       if (!reason && !purchase) continue;
       const paymentCandidate = purchase || reason === "payment";
@@ -1459,6 +1491,10 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         ]);
       }
     }
+    if (sought) {
+      foundRows[match].push({ row, el });
+      continue;
+    }
     if (afloat) {
       floats.push({ row, el });
       continue;
@@ -1483,6 +1519,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const { kind, label } = elements[index];
     // 상한 안에 이미 있는 팝업 단추를 상한 뒤의 팝업 단추에 내주지 않는다
     if (floats.length && floating(nodes[index])) return false;
+    if (matchOf(label) >= 0) return false;
     return (
       kind !== "button" ||
       !remembered.has(label) ||
@@ -1496,6 +1533,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     ...replaceable.filter((index) => !repeated(elements[index])),
     ...crowd,
   ];
+  // 찾은 요소를 먼저 담는다. 사람 몫과 결제, 비밀 칸의 표시는 다른 요소와 같다
+  const sought = foundRows
+    .flat()
+    .slice(0, Math.min(MAX_FOUND, replaceable.length));
+  for (const { row } of foundRows.flat().slice(sought.length))
+    incomplete.add(row.label);
+  const free = replaceable.length - sought.length;
   const retained = [];
   const paired = new Set(fields.values());
   // 먼저 보였던 메뉴가 한도를 다 쓰기 전에 입력칸과 그 단추부터 담는다.
@@ -1505,21 +1549,16 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     // 되풀이 묶음의 단추가 앞에서 본 이름이라는 까닭으로 묶음 밖 단추의 자리를 쓰지 않게 한다
     if (!paired.has(name) && group.some(({ row }) => repeated(row)))
       incomplete.add(name);
-    if (
-      retained.length + group.length >
-      Math.min(MAX_RETAINED, replaceable.length)
-    )
+    if (retained.length + group.length > Math.min(MAX_RETAINED, free))
       incomplete.add(name);
     if (!incomplete.has(name)) retained.push(...group);
   }
-  retained.push(
-    ...floats.slice(0, Math.max(0, replaceable.length - retained.length)),
-  );
+  retained.push(...floats.slice(0, Math.max(0, free - retained.length)));
   // 묶음도 절반은 남긴다. 되풀이 묶음이 없으면 상한 뒤의 일반 단추에 자리를 내지 않는다
   if (crowd.length || passed) {
     const room = Math.max(
-      Math.floor(crowd.length / 2) - retained.length,
-      Math.min(MIN_SPARE, replaceable.length - retained.length),
+      Math.floor(crowd.length / 2) - retained.length - sought.length,
+      Math.min(MIN_SPARE, free - retained.length),
       0,
     );
     // 묶음 바로 뒤의 단추가 그 묶음에서 고른 것을 이어 가는 단추인 일이 많아 먼저 담는다
@@ -1531,6 +1570,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       ].slice(0, Math.min(MAX_SPARE, room)),
     );
   }
+  retained.push(...sought);
   // 사람 몫과 구매 준비 요소를 그대로 두고 일반 목록의 뒤쪽부터 자리를 낸다.
   retained.sort(
     (a, b) => Number(a.row.ref.slice(1)) - Number(b.row.ref.slice(1)),
@@ -1939,6 +1979,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     text_truncated: raw.length > MAX_TEXT,
     elements,
     elements_truncated: more,
+    ...(find ? { find } : {}),
   };
 };
 

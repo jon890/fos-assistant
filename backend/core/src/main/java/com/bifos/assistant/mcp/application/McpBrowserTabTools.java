@@ -100,6 +100,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final String PURPOSE = "purpose";
     /** {@link #PURPOSE} 의 글자 수 상한이다. 저장은 가린 뒤 더 짧게 자른다. */
     public static final int MAX_PURPOSE = 200;
+    /** 읽을 때 찾을 요소 이름의 글자 수 상한이다. 화면의 요소 이름 상한과 같다. */
+    public static final int MAX_FIND = 80;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -157,7 +159,18 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** 지금 화면의 보이는 글과 누를 수 있는 요소를 읽는다. 화면을 바꾸지 않고 카드를 띄우지 않는다. */
     public Map<String, Object> read(McpCaller caller) {
-        return runTool(caller, READ, () -> scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, null, root))));
+        return read(caller, null, null);
+    }
+
+
+    /** @param find 요소가 많아 목록에서 빠진 것도 담을 이름. 찾지 않으면 null 이다 */
+    public Map<String, Object> find(McpCaller caller, String find) {
+        return read(caller, null, find);
+    }
+
+
+    private Map<String, Object> read(McpCaller caller, String tabId, String find) {
+        return runTool(caller, READ, () -> scoped(caller, true, root -> onScreen(caller, () -> readPage(caller, tabId, root, find))));
     }
 
 
@@ -313,7 +326,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     public Map<String, Object> read(McpCaller caller, String tabId) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
-        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root)));
+        return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root, null)));
     }
 
 
@@ -336,9 +349,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root) {
+    private Map<String, Object> readPage(McpCaller caller, String tabId, BrowserScopeRoot root, String find) {
         Map<String, Object> failure = new LinkedHashMap<>();
-        ScreenRead screen = readPage(caller, tabId, failure, false, root);
+        ScreenRead screen = readPage(caller, tabId, failure, false, root, find);
         if (screen == null) {
             return failure;
         }
@@ -376,6 +389,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("elements", root != null ? read.wideModelElements(WriteClickNames::write)
             : available ? read.shoppingModelElements() : read.modelElements());
         body.put("elements_truncated", read.elementsTruncated());
+        if (find != null) {
+            body.put("found", read.refsNamed(find));
+        }
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
         return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs())));
     }
@@ -395,7 +411,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     private Map<String, Object> screenshotPage(McpCaller caller, String tabId, BrowserScopeRoot root) {
         Map<String, Object> failure = new LinkedHashMap<>();
-        ScreenRead screen = readPage(caller, tabId, failure, true, root);
+        ScreenRead screen = readPage(caller, tabId, failure, true, root, null);
         if (screen == null) {
             return failure;
         }
@@ -486,7 +502,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return ownedSites.listUnavailable();
         }
-        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated);
+        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated, null);
         if (screen == null) {
             return failure;
         }
@@ -601,19 +617,20 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      *
      * @param expectedTab 읽으려던 탭 번호. 지금 화면이 그 탭이 아니면 화면이 바뀐 것으로 본다. 지금 화면을 그대로 읽으면 null 이다
      */
-    private ScreenRead readPage(McpCaller caller, String expectedTab, Map<String, Object> failure, boolean screenshot, BrowserScopeRoot root) {
+    private ScreenRead readPage(McpCaller caller, String expectedTab, Map<String, Object> failure, boolean screenshot, BrowserScopeRoot root,
+        String find) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
             failure.putAll(ownedSites.listUnavailable());
             return null;
         }
-        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root, !screenshot && root == null && expectedTab == null);
+        return readPage(caller, sites.get(), expectedTab, failure, screenshot, root, !screenshot && root == null && expectedTab == null, find);
     }
 
 
     private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
         BrowserScopeRoot root) {
-        return readPage(caller, sites, expectedTab, failure, screenshot, root, false);
+        return readPage(caller, sites, expectedTab, failure, screenshot, root, false, null);
     }
 
 
@@ -660,10 +677,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
-        BrowserScopeRoot root, boolean assigned) {
+        BrowserScopeRoot root, boolean assigned, String find) {
         BrowserTabScope scope = caller.browserTabScope();
         return accept(caller, sites, expectedTab, failure, screenshot, root, () -> {
-            ScreenRead screen = screenshot ? tabs.screenshot(caller.user().id(), scope, sites) : tabs.read(caller.user().id(), scope, sites);
+            ScreenRead screen = screenshot ? tabs.screenshot(caller.user().id(), scope, sites)
+                : find == null ? tabs.read(caller.user().id(), scope, sites) : tabs.find(caller.user().id(), scope, sites, find);
             return assigned ? assignedRead(caller, screen, sites) : screen;
         });
     }
