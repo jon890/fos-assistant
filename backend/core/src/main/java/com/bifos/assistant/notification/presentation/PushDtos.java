@@ -2,6 +2,9 @@ package com.bifos.assistant.notification.presentation;
 
 import com.bifos.assistant.notification.application.dto.PushRegistration;
 import com.bifos.assistant.notification.domain.PushDevice;
+import com.bifos.assistant.notification.domain.QuietHours;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -31,6 +34,27 @@ public final class PushDtos {
         public static PushDeviceView from(PushDevice device) {
             return new PushDeviceView(device.id(), device.name(), device.registeredAt(), device.endpointHash());
         }
+    }
+
+    /** 내 알림 설정이다. */
+    public record PushSettingsView(QuietHoursView quietHours) {
+
+        public static PushSettingsView from(QuietHours quietHours) {
+            return new PushSettingsView(
+                new QuietHoursView(quietHours.enabled(), quietHours.start().toString(), quietHours.end().toString()));
+        }
+    }
+
+    /** 조용한 시간이다. 두 시각은 서비스 시간대의 {@code HH:mm} 이다. */
+    public record QuietHoursView(boolean enabled, String start, String end) {
+    }
+
+    /** 알림 설정 바꾸기 요청이다. */
+    public record ChangePushSettingsRequest(@NotNull @Valid QuietHoursRequest quietHours) {
+    }
+
+    /** 조용한 시간 바꾸기 요청이다. 두 시각의 형식과 순서는 서비스가 본다. */
+    public record QuietHoursRequest(@NotNull Boolean enabled, @NotNull String start, @NotNull String end) {
     }
 
     /** 브라우저 구독의 두 키다. */

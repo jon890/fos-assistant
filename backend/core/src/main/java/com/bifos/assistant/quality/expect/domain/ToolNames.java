@@ -20,12 +20,15 @@ final class ToolNames {
     }
 
 
-    /** 끝난 도구의 이름이다. Hermes 내장 도구는 원래 이름, Control Plane 도구는 서버 접두사를 뗀 이름이고 플러그인 도구는 세지 않는다. */
+    /**
+     * 끝난 도구의 이름이다. Hermes 내장 도구는 원래 이름, Control Plane 도구는 서버 접두사를 뗀 이름이다. 플러그인 도구는 {@code mcp__<서버>__<도구>} 이름
+     * 그대로 둔다. 접두사를 떼면 이름이 같은 내장 도구나 Control Plane 도구와 섞인다.
+     */
     static Set<String> completed(List<ToolObservation> tools) {
         Set<String> names = new LinkedHashSet<>();
         for (ToolObservation tool : tools) {
             String name = of(tool.toolName());
-            if (name != null && !name.isBlank() && !name.startsWith("mcp__")) {
+            if (name != null && !name.isBlank()) {
                 names.add(name);
             }
         }

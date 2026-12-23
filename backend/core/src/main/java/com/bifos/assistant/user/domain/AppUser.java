@@ -62,6 +62,11 @@ public class AppUser extends AuditedEntity {
     @Column(name = "push_devices", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String pushDevices;
 
+    // 조용한 시간을 담은 알림 설정 JSON 이다(docs/features/proactive/attention/design.md 「저장」). 웹 푸시 기기와 같은 까닭으로 넣기와 고치기에서 빼고
+    // getter 를 두지 않는다. 읽기와 쓰기는 PushSettingsRepository 의 전용 쿼리로만 한다.
+    @Column(name = "push_settings", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private String pushSettings;
+
     // 사이트마다 한 번 보인 안내 JSON 이다(docs/features/browser/login-keep/design.md 「사이트마다 한 번의 기록」). 웹 푸시 기기와 같은 까닭으로 넣기와
     // 고치기에서 빼고 getter 를 두지 않는다. 읽기와 쓰기는 SiteNoticeRepository 의 전용 쿼리로만 한다.
     @Column(name = "site_notices", columnDefinition = "TEXT", insertable = false, updatable = false)
