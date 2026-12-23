@@ -743,6 +743,85 @@ test("결제 화면을 새로 띄운 넘기기는 한 줄이 「결제 화면이
   await expect(bar.getByTestId("screen-bar-guide-label")).toBeVisible();
 });
 
+const AUTH_NOTE = "인증 뒤에 주문이 확인되면 결제 완료로 표시해요.";
+const AUTH_REOPENED = "결제 화면이 만료돼 새로 띄웠어요";
+/** 승인한 결제의 인증 넘기기다. 다시 눌러 생긴 두 번째 화면도 같은 번호를 쓰고 넘긴 시각만 다르다. */
+const AUTH = {
+  ...HANDOFF,
+  need: "PAYMENT_AUTH",
+  note: AUTH_NOTE,
+  finalAmountKrw: null,
+  expectedTotalKrw: null,
+};
+const AUTH_AGAIN = {
+  ...AUTH,
+  createdAt: "2026-11-10T00:10:00Z",
+  reopened: true,
+};
+
+for (const folds of [true, false])
+  test(`만료된 인증 화면을 ${folds ? "접어 둔" : "펼쳐 둔"} 사이 두 번째 인증 화면이 뜨면 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 이고 카드의 확인 안내는 그대로다 @both`, async ({
+    page,
+  }, testInfo) => {
+    /** 두 번째 인증 화면이 앞 화면의 닫음이나 주소 바뀜 표시를 물려받거나, 확인 안내를 덮으면 깨진다(payment-handoff 스펙 DECISION25). */
+    await narrowToPhone(page, testInfo.project.name);
+    const fake = await fakeScreen(page);
+    const conversationId = await createConversation(page);
+    let open: unknown[] = [AUTH];
+    await routeHandoffs(page, conversationId, () => open);
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/handoffs/*/view`,
+      (route: Route) => route.fulfill({ status: 204 }),
+    );
+    const events = await routeHandoffEvents(page, conversationId);
+    await page.goto(`/chat/${conversationId}`);
+    const card = page.getByTestId("handoff-card");
+    const opener = card.getByRole("button", { name: "화면 열기" });
+    const screen = page.getByTestId("handoff-screen");
+    const line = screen.getByTestId("screen-bar-line");
+    const show = (url: string) =>
+      fake.push([
+        ["frame", { data: FRAME, width: 400, height: 600 }],
+        ["screen", view(url)],
+      ]);
+
+    await opener.click();
+    await show("https://pay.example.com/auth/1");
+    await expect(line).toHaveText("네이버 쇼핑에서 결제 인증을 마쳐 주세요");
+    if (folds) {
+      await page.keyboard.press("Escape");
+      await expect(screen).toHaveCount(0);
+    } else {
+      // 비서가 결제를 다시 준비하는 동안 같은 화면의 주소가 먼저 바뀐다.
+      await show("https://shop.example.com/order");
+      await expect(line).toHaveText(/화면이 바뀌었어요/);
+    }
+
+    open = [AUTH_AGAIN];
+    await events.bump();
+    if (folds) {
+      await expect(async () => {
+        // 새 목록을 읽기 전에 펼쳤으면 접고 다시 펼친다.
+        if ((await screen.count()) === 0) await opener.click();
+        await expect(line).toHaveText(AUTH_REOPENED, { timeout: 1_000 });
+      }).toPass();
+    }
+    await expect(line).toHaveText(AUTH_REOPENED);
+    await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+    await show("https://pay.example.com/auth/2");
+    await expect(line).toHaveText(AUTH_REOPENED);
+
+    await show("https://pay.example.com/done");
+    await expect(line).toHaveText(
+      "화면이 바뀌었어요. 다 마치셨으면 인증을 마쳤어요를 눌러 주세요",
+    );
+    await page.keyboard.press("Escape");
+    await expect(screen).toHaveCount(0);
+    await opener.click();
+    await show("https://pay.example.com/auth/2");
+    await expect(line).toHaveText("네이버 쇼핑에서 결제 인증을 마쳐 주세요");
+  });
+
 test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번에 하나만 펼치며, 새 답과 다른 넘기기의 판정은 넘어오지 않고, 넘기기가 닫히면 화면도 접힌다 @both", async ({
   page,
 }, testInfo) => {

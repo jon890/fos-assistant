@@ -7,6 +7,7 @@ import { ScreenStage } from "@/components/browser/screen-stage";
 import type { ScreenView } from "@/components/browser/use-screen-stream";
 import {
   handoffActions,
+  handoffKey,
   watchHandoffScreen,
   type Handoff,
   type HandoffAction,
@@ -34,47 +35,50 @@ const NOOP = () => {};
  */
 export function useHandoffWatches() {
   const watches = useRef(new Map<string, HandoffWatch>());
-  /** 넘긴 화면의 주소가 바뀐 넘기기 번호다 */
-  const [changedIds, setChangedIds] = useState<string[]>([]);
-  const setChanged = useCallback((handoffId: string, on: boolean) => {
-    setChangedIds((current) => [
-      ...current.filter((value) => value !== handoffId),
-      ...(on ? [handoffId] : []),
+  /** 넘긴 화면의 주소가 바뀐 넘기기의 열쇠(`handoffKey`)다. 다시 띄운 인증 화면은 번호가 같고 넘긴 시각만 달라 번호로 구분하지 못한다 */
+  const [changedKeys, setChangedKeys] = useState<string[]>([]);
+  const setChanged = useCallback((key: string, on: boolean) => {
+    setChangedKeys((current) => [
+      ...current.filter((value) => value !== key),
+      ...(on ? [key] : []),
     ]);
   }, []);
   /**
-   * 화면을 한 번 닫은 넘기기 번호다. 새로 띄운 결제 화면의 까닭 글은 사람이 그 화면을 닫을 때까지만 보이고, 다시 열면 원래 한 줄이다
+   * 화면을 한 번 닫은 넘기기의 열쇠다. 새로 띄운 결제 화면의 까닭 글은 사람이 그 화면을 닫을 때까지만 보이고, 다시 열면 원래 한 줄이다
    * (payment-handoff 스펙 DECISION25). 카드가 자리를 옮겨 화면이 다시 만들어지는 것은 닫은 것이 아니라 닫는 동작에서만 켠다.
    */
-  const [foldedIds, setFoldedIds] = useState<string[]>([]);
-  const fold = useCallback((handoffId: string) => {
-    setFoldedIds((current) =>
-      current.includes(handoffId) ? current : [...current, handoffId],
+  const [foldedKeys, setFoldedKeys] = useState<string[]>([]);
+  const fold = useCallback((handoff: Handoff) => {
+    const key = handoffKey(handoff);
+    setFoldedKeys((current) =>
+      current.includes(key) ? current : [...current, key],
     );
   }, []);
   /** 넘긴 화면의 주소가 바뀌었으면 표시를 켠다. 딸린 창이 뜨거나 닫히는 것으로는 켜지 않는다 */
   const onScreen = useCallback(
     (handoff: Handoff, view: ScreenView) => {
+      const key = handoffKey(handoff);
       const next = watchHandoffScreen(
-        watches.current.get(handoff.handoffId) ?? { phase: "waiting" },
+        watches.current.get(key) ?? { phase: "waiting" },
         view,
       );
-      watches.current.set(handoff.handoffId, next.state);
-      if (next.changed) setChanged(handoff.handoffId, true);
+      watches.current.set(key, next.state);
+      if (next.changed) setChanged(key, true);
     },
     [setChanged],
   );
   /** 화면을 열거나 「다시 열기」 다. 기준을 비워 그때 받은 첫 화면을 새 기준으로 삼는다(스펙 DECISION31). */
   const reset = useCallback(
     (handoff: Handoff) => {
-      watches.current.set(handoff.handoffId, { phase: "waiting" });
-      setChanged(handoff.handoffId, false);
+      const key = handoffKey(handoff);
+      watches.current.set(key, { phase: "waiting" });
+      setChanged(key, false);
     },
     [setChanged],
   );
   return {
-    changed: (handoffId: string) => changedIds.includes(handoffId),
-    folded: (handoffId: string) => foldedIds.includes(handoffId),
+    changed: (handoff: Handoff) => changedKeys.includes(handoffKey(handoff)),
+    folded: (handoff: Handoff) => foldedKeys.includes(handoffKey(handoff)),
     fold,
     onScreen,
     reset,
