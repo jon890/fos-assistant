@@ -209,7 +209,7 @@ public class BrowserLogins {
                 // 카드 제출이 서버에 닿았는지 로그로 알 수 있게 칸 이름만 남긴다. 값은 남기지 않는다
                 log.info("login card submit site={}, step={}, fields={}", entry.site, entry.step, new TreeSet<>(values.fields()));
                 entry.submitting = true;
-                entry.touchedAt = clock.instant();
+                entry.recordHumanActivity(clock.instant());
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
                 entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
                 Optional<String> shown = entry.tab == null && !entry.finished && !entry.reenter ? cards.takeUnjudged(key, userId) : Optional.empty();
@@ -474,7 +474,7 @@ public class BrowserLogins {
             // 넣지 못했다는 안내는 그만 보인다
             entry.unfilled = false;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
-            entry.touchedAt = clock.instant();
+            entry.recordHumanActivity(clock.instant());
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다
             cards.takeUnjudged(key, userId);
             cards.noteScreen(entry, userId, stuckTab);
@@ -693,18 +693,18 @@ public class BrowserLogins {
     }
 
 
-    /** 마지막 카드 요청부터 {@link #LIFETIME} 이 지난 기록을 닫고 받은 지 그만큼 지난 값을 지운다(설계 DECISION25). 브라우저 점검 간격으로 돈다. */
+    /** 진행 기록의 보존 시각부터 {@link #LIFETIME} 이 지난 기록을 닫고 받은 지 그만큼 지난 값을 지운다(설계 DECISION25). */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
         Instant cutoff = clock.instant().minus(LIFETIME);
         entries.forEach((key, entry) -> {
             // 요청이 잠금을 쥔 동안 수명을 바꿀 수 있어 잠금을 잡고 다시 본다. 잡지 못하면 다음 점검에서 본다(rule-68)
-            if ((entry.touchedAt.isBefore(cutoff) || entry.valuesOutlived(cutoff)) && entry.lock.tryLock()) {
+            if ((entry.retainedAt.isBefore(cutoff) || entry.valuesOutlived(cutoff)) && entry.lock.tryLock()) {
                 try {
-                    if (entry.touchedAt.isBefore(cutoff) && entry.tab == null && !entry.finished) {
+                    if (entry.retainedAt.isBefore(cutoff) && entry.tab == null && !entry.finished) {
                         // 카드를 읽기만 하며 만든 빈 기록은 닫힌 표시 없이 뺀다. 뒤늦게 넣어도 새 기록으로 받는다
                         entries.remove(key, entry);
-                    } else if (entry.touchedAt.isBefore(cutoff)) {
+                    } else if (entry.retainedAt.isBefore(cutoff)) {
                         end(key, false);
                     } else if (entry.valuesOutlived(cutoff)) {
                         entry.wipe();
@@ -752,9 +752,9 @@ public class BrowserLogins {
     }
 
 
-    /** 사람이 그 카드에서 마지막으로 요청을 보낸 시각이다. 기록이 없으면 빈 값이다. 로그인 카드가 사람 차지인 10분을 센다(browser-lock 설계). */
-    public Optional<Instant> touchedAt(Long userId, UUID key) {
-        return entry(userId, key).map(entry -> entry.touchedAt);
+    /** 사람이 그 카드를 마지막으로 조작한 시각이다. 로그인 카드가 사람 차지인 10분을 센다(browser-lock 설계). */
+    public Optional<Instant> humanActivityAt(Long userId, UUID key) {
+        return entry(userId, key).map(entry -> entry.humanActivityAt);
     }
 
 
