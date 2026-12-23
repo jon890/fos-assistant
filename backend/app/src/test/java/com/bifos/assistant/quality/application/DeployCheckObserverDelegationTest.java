@@ -15,6 +15,10 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
+import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -71,6 +75,12 @@ class DeployCheckObserverDelegationTest {
     AgentExecutionRepository executions;
 
     @Autowired
+    Subtasks store;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private CurrentUser owner;
@@ -109,6 +119,7 @@ class DeployCheckObserverDelegationTest {
     @AfterEach
     void tearDown() {
         jdbc.update("DELETE FROM result_delivery WHERE conversation_id = ?", conversation.id());
+        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id = ?", conversation.id());
         jdbc.update("DELETE FROM agent_execution WHERE root_execution_id = ?", root.id());
         jdbc.update("DELETE FROM agent_execution WHERE id = ?", root.id());
         jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
@@ -181,6 +192,41 @@ class DeployCheckObserverDelegationTest {
 
         assertThat(observer.delegationSettled(conversation.id())).isTrue();
         assertThat(observer.observe(owner, conversation.id(), false).delivered()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("실행을 만들기 전에 실패한 일은 그 까닭을 전할 때까지 끝나지 않았고, 전하면 끝난 것으로 본다")
+    void waitsForUndeliveredStartFailure() {
+        Long work = failedBeforeRun();
+
+        assertThat(observer.delegationSettled(conversation.id())).as("까닭을 전하는 자동 답이 남았다").isFalse();
+
+        store.locked(owner.id(), now -> subtasks.claimStartFailure(work, null));
+
+        assertThat(observer.delegationSettled(conversation.id())).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("실행을 만들기 전에 실패한 일이라도 그만둔 일이면 전할 답이 없어 끝난 것으로 본다")
+    void stoppedStartFailureIsSettled() {
+        Long work = failedBeforeRun();
+        store.locked(owner.id(), now -> subtasks.markWorkStopped(work, now));
+
+        assertThat(observer.delegationSettled(conversation.id())).isTrue();
+    }
+
+
+    private Long failedBeforeRun() {
+        return store.locked(owner.id(), now -> {
+            Long id = store.insertRows(null, 0, owner.id(), conversation.id(), root.id(), null, UUID.randomUUID().toString(),
+                List.of(new NewSubtask("시작 실패", assistant.id(), "확인한다", List.of())), null, now, null).getFirst().id();
+            subtasks.start(id, now);
+            subtasks.end(id, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, now, now);
+            subtasks.markWorkFinished(id, now, true);
+            return id;
+        });
     }
 
 
