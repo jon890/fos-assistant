@@ -63,6 +63,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -299,6 +301,62 @@ class MidTurnJudgeFlowIntegrationTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {NEW, STOP_THEN, StubHermesRunsClient.STEER_VERDICT})
+    @DisplayName("제출 전에 중지 단추로 멈춘 뒤 판단이 늦게 끝나면 그 글을 보내지 않고 멈춘 줄에 남긴다")
+    void lateJudgmentAfterButtonKeepsText(String verdict) throws InterruptedException {
+        Long root = startTurnJudging("늦게 판단한 글", verdict);
+        chat.stop(dad, root);
+        assertThat(running.join(WAIT_LIMIT)).as("판단을 기다리지 않고 끝난 차례").isTrue();
+        finish();
+        awaitJudged();
+
+        assertHeldWithoutSending("늦게 판단한 글");
+        assertCancelledBeforeSubmit(root);
+    }
+
+
+    @Test
+    @DisplayName("제출 전에 중지 단추로 멈춘 뒤 그만해 판단이 늦게 끝나면 멈췄어요 행만 남기고 보내지 않는다")
+    void latePureStopAfterButtonLeavesRowOnly() throws InterruptedException {
+        Long root = startTurnJudging("그만해", STOP);
+        chat.stop(dad, root);
+        assertThat(running.join(WAIT_LIMIT)).as("판단을 기다리지 않고 끝난 차례").isTrue();
+        finish();
+        awaitJudged();
+
+        assertCancelledBeforeSubmit(root);
+        assertThat(pendingRows.read(conversation.id()).items()).isEmpty();
+        ChatMessage row = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
+        assertThat(row.content()).isEqualTo("그만해");
+        assertThat(row.steerState()).isEqualTo(SteerState.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("중지 단추를 누른 답이 닫히기 전에 그만하고 다른 요청 판단이 끝나도 그 글로 새 실행을 열지 않는다")
+    void lateStopThenSendWhileTurnClosesKeepsText() throws InterruptedException {
+        CountDownLatch judging = new CountDownLatch(1);
+        stub().willReturn(result("cancelled", null));
+        stub().willJudge(STOP_THEN);
+        stub().beforeJudgeAwait(() -> await(judging));
+        startRunningTurn();
+        pending.enqueue(dad, conversation.id(), "그만하고 대신 부산으로", true);
+        awaitUntil("판단 실행 제출", () -> !stub().judged().isEmpty());
+
+        chat.stop(dad, turns.findByConversation(conversation.id()).orElseThrow().getExecutionId());
+        judging.countDown();
+        awaitJudged();
+        assertThat(turns.markOf(conversation.id()).running()).as("아직 닫히지 않은 차례").isTrue();
+        finish();
+
+        awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
+        assertHeldWithoutSending("그만하고 대신 부산으로");
+        assertThat(stub().received()).as("멈춘 질문 하나만 제출했다").hasSize(1);
+        assertThat(stub().stopped()).containsExactly("cancelled");
+    }
+
+
     /** 요약 중에 글을 보내 판단이 도는 동안 제출을 미루고 있는 차례를 만든다. 판단은 {@link #finish} 까지 끝나지 않는다. */
     private Long startTurnJudging(String text, String verdict) throws InterruptedException {
         CountDownLatch preparing = new CountDownLatch(1);
@@ -334,6 +392,15 @@ class MidTurnJudgeFlowIntegrationTest {
         var stopped = executions.findById(root).orElseThrow();
         assertThat(stopped.status()).isEqualTo(ExecutionStatus.CANCELLED);
         assertThat(stopped.submittedAt()).isNull();
+    }
+
+
+    /** 그 글이 멈춘 줄에 남고, 남은 글로 다음 차례가 열리지 않는다. */
+    private void assertHeldWithoutSending(String text) {
+        assertThat(pendingRows.read(conversation.id()).held()).isTrue();
+        assertThat(onlyPending().content()).isEqualTo(text);
+        assertThat(pendingRows.read(conversation.id()).sendable()).as("자동으로 보낼 글").isFalse();
+        assertThat(turns.markOf(conversation.id()).running()).isFalse();
     }
 
 

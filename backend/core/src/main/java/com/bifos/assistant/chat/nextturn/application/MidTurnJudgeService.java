@@ -273,6 +273,10 @@ public class MidTurnJudgeService {
                 action = Action.LATER;
             }
         }
+        // 중지 단추가 먼저 눌렸다. 이어서 할 요청을 「먼저 보낼 글」 로 두면 멈춘 차례 뒤에 새 실행이 열린다
+        if (action == Action.STOP_ANSWER && verdict.followUp() && steers.stopRequested(item.judgedExecutionId())) {
+            action = Action.LATER;
+        }
         switch (action) {
             case LATER -> {
                 if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
@@ -359,8 +363,8 @@ public class MidTurnJudgeService {
 
 
     /**
-     * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 보통 글로 두고, 아니면 다음 차례로 넘긴다. 순수한 중지는 보내지 않고 「멈췄어요」 나 「이미 답이
-     * 끝났어요」 행만 남긴다(스펙 DECISION26).
+     * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 이어서 할 요청이 있어도 보통 글로 두어 사용자가 고르게 하고, 아니면 다음 차례로 넘긴다. 순수한 중지는
+     * 보내지 않고 「멈췄어요」 나 「이미 답이 끝났어요」 행만 남긴다(스펙 DECISION26).
      *
      * @param stop 지금 답을 멈추라는 판단이면 그 판단. 아니면 null
      */
@@ -373,9 +377,7 @@ public class MidTurnJudgeService {
                 .orElse(null);
         }
         boolean marked = mark(conversation.id(), item, current -> {
-            PendingJudgment next = stop != null
-                ? (current.held() ? PendingJudgment.SEND_FIRST : PendingJudgment.CARRY)
-                : (current.held() ? null : PendingJudgment.CARRY);
+            PendingJudgment next = current.held() ? null : PendingJudgment.CARRY;
             return current.withJudgment(item.id(), next, next == null ? null : item.judgedExecutionId(), null);
         });
         if (marked) {
