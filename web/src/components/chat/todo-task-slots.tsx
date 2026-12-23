@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import type { DeliveryRef, TaskCard } from "@/lib/task-card";
 import { DeliveryRetry } from "./delivery-retry";
 
-type ForAnswer = (executionId: number | null | undefined) => ReactNode;
 type ListForAnswer = (executionId: number | null | undefined) => ReactNode[];
 
 /**
@@ -21,7 +20,7 @@ export function answerTaskSlots({
 }: {
   cards: readonly TaskCard[];
   followUpsFor: ListForAnswer;
-  approvalsFor: ForAnswer;
+  approvalsFor: ListForAnswer;
   offersFor: ListForAnswer;
   taskView: (card: TaskCard) => ReactNode;
 }) {
@@ -36,7 +35,7 @@ export function answerTaskSlots({
     if (
       mine.length === 0 &&
       followUpCards.length === 0 &&
-      answerApprovals === null &&
+      answerApprovals.length === 0 &&
       answerOffers.length === 0
     )
       return null;
@@ -45,7 +44,7 @@ export function answerTaskSlots({
       // 상품 고르기 카드는 그 카드가 연 승인 카드보다 먼저 그린다.
       ...answerOffers,
       // 맡긴 일 카드에 붙지 않은 그 답의 승인 카드다. 답 바로 아래, 맡긴 일 카드보다 먼저 그린다.
-      answerApprovals,
+      ...answerApprovals,
       ...mine.map(taskView),
       ...followUpCards,
     ];

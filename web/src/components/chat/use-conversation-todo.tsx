@@ -288,7 +288,7 @@ export function useConversationTodo({
       Array<string>(cardNeedsCount(card)).fill(taskCardKey(card)),
     ),
     loose:
-      approvals.count +
+      approvals.list.count +
       handoffs.count +
       changes.count +
       offers.list.count +
@@ -350,7 +350,7 @@ export function useConversationTodo({
   const seekFlowTodo = useFlowTodoSeek(
     conversationId,
     !messagesLoading,
-    `${turns.length}:${changes.version}:${approvals.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
+    `${turns.length}:${changes.version}:${approvals.list.version}:${tasks.cards.length}:${handoffs.othersVersion}:${tasks.elsewhere.length}`,
   );
   // 넘기기 알림 진입은 원격 화면을 펼친 채 메시지와 카드가 그려진 뒤 그 넘기기 카드로 간다(todo-screen spec REQ8).
   const { entrySeek, clearEntrySeek } = handoffs;
@@ -362,7 +362,7 @@ export function useConversationTodo({
   useFlowEntry({
     conversationId,
     // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.
-    ready: approvals.ready && tasks.ready && handoffs.ready,
+    ready: approvals.list.ready === true && tasks.ready && handoffs.ready,
     onEntry: seekFlowTodo,
   });
 
@@ -402,7 +402,7 @@ export function useConversationTodo({
   const tasksFor = answerTaskSlots({
     cards: tasks.cards,
     followUpsFor: todosFor,
-    approvalsFor: approvals.renderForAnswer,
+    approvalsFor: approvals.list.forAnswer,
     offersFor: offers.list.forAnswer,
     taskView: slotView,
   });
@@ -466,7 +466,7 @@ export function useConversationTodo({
         ...followUps.loose,
         ...confirms.loose,
         ...offers.list.loose,
-        approvals.view,
+        ...approvals.list.loose,
         tasks.elsewhere.length > 0 ? (
           <ElsewhereSection
             key="elsewhere"
@@ -476,7 +476,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.list.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.list.version}|${offers.list.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */
