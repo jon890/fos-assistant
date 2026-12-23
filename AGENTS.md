@@ -129,7 +129,7 @@ pnpm --dir web test:browser chat.spec.ts
 
 ## 머지는 PR 로 한다
 
-PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. 리팩터링은 이동만 하는 커밋과 동작을 바꾸는 커밋을 나눈다. Ready 로 여는 순서, 독립 verify 대상, 리뷰 반영은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md#결정) 4~6절이 갖는다.
+PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. 리팩터링은 이동만 하는 커밋과 동작을 바꾸는 커밋을 나눈다. Draft 로 열어 Ready 로 바꾸는 순서, 독립 verify 대상, 리뷰 반영은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md#결정) 4~6절이 갖는다.
 
 ## Code Review Rules
 
