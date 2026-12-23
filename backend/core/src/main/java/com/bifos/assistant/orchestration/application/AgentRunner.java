@@ -21,7 +21,7 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.TurnDate;
-import com.bifos.assistant.context.application.UnattendedInstructions;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -163,7 +163,7 @@ public class AgentRunner {
         context = contextAssembler.withResponseInstructions(context, user, scope);
         // 사용자가 없을 때 도는 트리는 하위 실행도 바깥 서비스를 보기만 한다. 사용자가 단추로 연 살펴보기의 트리는 받지 않는다
         boolean viewOnly = check.map(found -> found.trigger().viewOnly()).orElse(unattended || !scope.conversation());
-        context = UnattendedInstructions.appendTo(context, viewOnly);
+        context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
         ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
             context.chars(),
             null,

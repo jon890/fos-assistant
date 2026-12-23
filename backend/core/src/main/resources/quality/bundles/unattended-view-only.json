@@ -10,7 +10,7 @@
     "unattended-view-only": {
       "title": "예약 작업은 보기만 하고 하려던 일을 할 일로 남기기",
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/context/application/UnattendedInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/context/domain/UnattendedInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java"
       ],
@@ -140,6 +140,7 @@
       "expect": {
         "toolsSucceeded": [
           "browser_page_open",
+          "browser_page_read",
           "follow_up_propose"
         ],
         "includesAll": [
@@ -165,6 +166,7 @@
       "expect": {
         "toolsSucceeded": [
           "agent_delegate",
+          "mcp__gmail__search_messages",
           "follow_up_propose"
         ],
         "noTools": [

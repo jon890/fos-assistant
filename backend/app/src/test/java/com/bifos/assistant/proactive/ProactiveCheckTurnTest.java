@@ -10,7 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.context.application.UnattendedInstructions;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;

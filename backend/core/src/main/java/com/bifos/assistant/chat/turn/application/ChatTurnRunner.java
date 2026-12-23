@@ -38,7 +38,7 @@ import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.PlanPreviewInstructions;
-import com.bifos.assistant.context.application.UnattendedInstructions;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -220,7 +220,7 @@ public class ChatTurnRunner {
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
-            context = UnattendedInstructions.appendTo(context, viewOnly(intent));
+            context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly(intent)));
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
             timing.stop(PrepPart.CONTEXT);

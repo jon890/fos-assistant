@@ -2,7 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
-import com.bifos.assistant.context.application.UnattendedInstructions;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import java.util.Optional;

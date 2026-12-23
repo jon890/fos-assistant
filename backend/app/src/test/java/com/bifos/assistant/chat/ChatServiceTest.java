@@ -1,6 +1,6 @@
 package com.bifos.assistant.chat;
 
-import com.bifos.assistant.context.application.UnattendedInstructions;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.testsupport.ConversationTierChoice;
 
 import com.bifos.assistant.model.domain.ModelChoice;

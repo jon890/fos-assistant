@@ -1,6 +1,5 @@
-package com.bifos.assistant.context.application;
+package com.bifos.assistant.context.domain;
 
-import com.bifos.assistant.context.application.dto.AssembledContext;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -31,11 +30,10 @@ public final class UnattendedInstructions {
      *
      * @param viewOnly 바깥 서비스를 보기만 하는 실행인가. 실행을 여는 쪽이 정한다
      */
-    public static AssembledContext appendTo(AssembledContext context, boolean viewOnly) {
+    public static String appendTo(String instructions, boolean viewOnly) {
         if (!viewOnly) {
-            return context;
+            return instructions;
         }
-        String base = context.instructions();
-        return context.withInstructions(base == null || base.isBlank() ? SECTION : base + ContextBudgetWriter.SEPARATOR + SECTION);
+        return instructions == null || instructions.isBlank() ? SECTION : instructions + "\n\n" + SECTION;
     }
 }

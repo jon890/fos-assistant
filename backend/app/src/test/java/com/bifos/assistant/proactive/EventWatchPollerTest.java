@@ -1,6 +1,6 @@
 package com.bifos.assistant.proactive;
 
-import com.bifos.assistant.context.application.UnattendedInstructions;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.task.application.EventWatchPoller;
