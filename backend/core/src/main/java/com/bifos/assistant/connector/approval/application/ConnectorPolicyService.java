@@ -6,7 +6,6 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.confirmedTool;
-import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.internalTool;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.ownServerTool;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.servesTool;
 
@@ -18,6 +17,7 @@ import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
+import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -474,6 +474,21 @@ public class ConnectorPolicyService {
     static ConnectorPolicyAnswer blockedWithoutRecord(String reason) {
         log.warn("커넥터 도구 호출을 줄 없이 막았다 reason={}", reason);
         return new ConnectorPolicyAnswer(false, CONTEXT_MESSAGE.text(), null);
+    }
+
+
+    /** 시스템만 부르는 도구를 모델이 직접 불렀을 때의 거절이다. 구매 준비 도구면 상품 고르기 카드로 안내한다. */
+    private static Optional<ConnectorPolicyAnswer> internalTool(ConnectorManifest manifest, String hermesTool) {
+        var guard = manifest.executionGuard();
+        boolean offerPreparation = guard != null && guard.path("offer_tool").isString() && guard.path("prepare_tool").isString()
+            && HermesToolName.of(manifest.mcpServer(), guard.path("prepare_tool").stringValue()).equals(hermesTool);
+        if (offerPreparation) {
+            return Optional.of(ConnectorPolicyAnswer.blocked(ToolFailureText.alternative(
+                "이 도구는 시스템만 부를 수 있다.", "구매를 시작하려면 상품 고르기 카드를 띄운다").text(), null));
+        }
+        boolean internal = manifest.tools().stream().anyMatch(tool -> tool.controlPlaneOnly()
+            && HermesToolName.of(manifest.mcpServer(), tool.name()).equals(hermesTool));
+        return internal ? Optional.of(ConnectorPolicyAnswer.blocked(ToolFailureText.askUser("이 도구는 시스템만 부를 수 있다.").text(), null)) : Optional.empty();
     }
 
 

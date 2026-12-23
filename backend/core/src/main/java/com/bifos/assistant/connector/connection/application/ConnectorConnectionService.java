@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
@@ -146,7 +147,7 @@ public class ConnectorConnectionService {
                 manifest.description(),
                 manifest.appearance(),
                 manifest.fields().stream().map(ConnectorFieldSummary::from).toList(),
-                ConnectorToolPolicies.summaries(manifest),
+                ConnectorToolSummary.listOf(manifest),
                 connection == null ? ConnectionStatus.DISCONNECTED : connection.status(),
                 true,
                 connection == null ? List.of() : bindingService.boundAgents(connection),

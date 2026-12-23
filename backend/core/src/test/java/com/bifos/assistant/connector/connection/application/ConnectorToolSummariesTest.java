@@ -32,7 +32,7 @@ class ConnectorToolSummariesTest {
              "kinds": {"create_conditional": "CONDITIONAL"}}
             """);
 
-        List<ConnectorToolSummary> summaries = ConnectorToolPolicies.summaries(manifest(guard));
+        List<ConnectorToolSummary> summaries = ConnectorToolSummary.listOf(manifest(guard));
 
         assertThat(summaries).filteredOn(ConnectorToolSummary::guarded).extracting(ConnectorToolSummary::name)
             .containsExactlyInAnyOrder("create_order", "cancel_order", "create_conditional");
@@ -42,8 +42,8 @@ class ConnectorToolSummariesTest {
     @Test
     @DisplayName("금융 보호 선언이 없거나 모양이 틀리면 어떤 도구도 표시하지 않는다")
     void marksNothingWithoutGuard() {
-        assertThat(ConnectorToolPolicies.summaries(manifest(null))).noneMatch(ConnectorToolSummary::guarded);
-        assertThat(ConnectorToolPolicies.summaries(manifest(JSON.readTree("""
+        assertThat(ConnectorToolSummary.listOf(manifest(null))).noneMatch(ConnectorToolSummary::guarded);
+        assertThat(ConnectorToolSummary.listOf(manifest(JSON.readTree("""
             {"operations": {"create_order": "CREATE"}}
             """)))).noneMatch(ConnectorToolSummary::guarded);
     }
