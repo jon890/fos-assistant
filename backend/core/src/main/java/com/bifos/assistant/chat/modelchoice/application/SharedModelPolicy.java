@@ -29,11 +29,12 @@ public class SharedModelPolicy {
     /**
      * 공용 실행으로 보내도 되는 값인지 본다.
      *
-     * @throws ApiException {@code MODEL_HIDDEN}. 보낼 모델을 정하지 못했거나, 그룹이 숨긴 모델이거나, 개인 토큰을 읽는 provider 일 때
+     * @throws ApiException 보낼 모델을 정하지 못했으면 {@code MODEL_NOT_CONFIGURED}, 그룹이 숨긴 모델이거나 개인 토큰을 읽는 provider 면
+     * {@code MODEL_HIDDEN}
      */
     public void requireRunnable(Long groupId, Agent agent, ModelChoice choice) {
         if (choice.usesDefaultModel()) {
-            throw new ApiException(ErrorCode.MODEL_HIDDEN, "no model is configured for a shared run");
+            throw new ApiException(ErrorCode.MODEL_NOT_CONFIGURED, "no model is configured for a shared run");
         }
         HiddenModels hidden = visibility.hiddenFor(groupId);
         Set<String> tokenReaders = availability.tokenReaders(agent);

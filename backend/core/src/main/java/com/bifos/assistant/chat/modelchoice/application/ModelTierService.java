@@ -210,7 +210,8 @@ public class ModelTierService {
      *
      * <p>개인 구독 범주를 쓸 수 없을 때는 설계 「범주를 쓸 수 있는 조건」 의 표대로 한다. 대화가 고른 범주의 토큰이 없으면
      * {@code MODEL_CATEGORY_UNAVAILABLE}, 선언을 한 번도 읽지 못했으면 {@code MODEL_PROVIDER_UNREADABLE} 이고, 그 밖은 공용 범주로
-     * 돈다. 공용 범주에서 정한 모델이 그룹이 숨긴 것이면 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절한다.
+     * 돈다. 공용 범주에서 정한 모델이 그룹이 숨긴 것이면 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절하고, 보낼 모델을
+     * 정하지 못했으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolve(CurrentUser user, Conversation conversation, Agent agent) {
@@ -344,7 +345,7 @@ public class ModelTierService {
 
 
     /**
-     * 보내려는 값이 그룹이 숨긴 모델이면 {@code MODEL_HIDDEN} 으로 거절한다.
+     * 보내려는 값이 그룹이 숨긴 모델이면 {@code MODEL_HIDDEN}, 보낼 모델을 정하지 못했으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다.
      *
      * <p>실행 줄을 먼저 만든 뒤 판정하는 실행이 쓴다. 판정하는 값과 실행 줄에 적고 보내는 값이 같은 것이어야
      * 하므로 값을 인자로 받는다.

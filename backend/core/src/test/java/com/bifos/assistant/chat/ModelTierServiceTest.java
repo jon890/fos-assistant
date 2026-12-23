@@ -847,7 +847,7 @@ class ModelTierServiceTest {
         assertThatThrownBy(() -> fixtures.service().resolve(fixtures.user(), mock(Conversation.class), fixtures.agent()))
             .isInstanceOf(ApiException.class)
             .extracting(error -> ((ApiException)error).code())
-            .isEqualTo(ErrorCode.MODEL_HIDDEN);
+            .isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED);
     }
 
 
@@ -861,7 +861,7 @@ class ModelTierServiceTest {
         assertThatThrownBy(() -> fixtures.service().resolve(fixtures.user(), mock(Conversation.class), fixtures.agent()))
             .isInstanceOf(ApiException.class)
             .extracting(error -> ((ApiException)error).code())
-            .isEqualTo(ErrorCode.MODEL_HIDDEN);
+            .isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED);
     }
 
 

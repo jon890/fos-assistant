@@ -293,6 +293,13 @@ public enum ErrorCode {
      */
     MODEL_HIDDEN(HttpStatus.CONFLICT),
     /**
+     * 공용 단계표가 비었거나 옛 칸에 provider 가 없는데 profile 에도 실제 기본 모델이 없어, 보낼 모델을 정하지 못했다. 사용자가 고를 다른 모델이
+     * 없고 관리자가 모델 단계를 채워야 풀린다.
+     *
+     * <p>실행 줄에 남는 이름이기도 하다.
+     */
+    MODEL_NOT_CONFIGURED(HttpStatus.CONFLICT),
+    /**
      * 대화가 고른 개인 구독 범주를 토큰이 없어 쓸 수 없다. Hermes 를 부르지 않고 실행을 실패로 남긴다(Claude 구독 스펙 REQ17).
      *
      * <p>실행 줄에 남는 이름이기도 하다.

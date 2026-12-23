@@ -24,7 +24,7 @@ flowchart TD
   listed{그 profile 목록에 있나}:::cp
   reread[30초에 한 번 다시 읽고, 그래도 없으면 경고만 남긴다]:::cp
   copy[실행 줄에 단계, provider, 모델, effort 를 복사한다]:::cp
-  run[정한 모델과 effort 로 실행한다. 칸이 비었으면 profile 기본값이다]:::hermes
+  run[정한 모델과 effort 로 실행한다]:::hermes
   finish[실제로 돈 provider, 모델, 토큰, 금액, 네 시각을 적는다]:::cp
   child[하위 에이전트 session 마다 재조회 작업 줄을 만든다]:::cp
   ledger[끝난 자식의 토큰과 provider 를 원장 줄에 적는다]:::cp
@@ -134,7 +134,7 @@ flowchart TD
 
 | 무엇 | 어떻게 되나 |
 | --- | --- |
-| 관리자가 칸을 하나도 채우지 않았다 | 모델 단추를 그리지 않는다. 공용 실행은 profile 의 실제 기본 모델을 적어 보내고, 그것도 없으면 `MODEL_HIDDEN` 으로 실패한다 |
+| 관리자가 칸을 하나도 채우지 않았다 | 모델 단추를 그리지 않는다. 공용 실행은 profile 의 실제 기본 모델을 적어 보내고, 그것도 없으면 `MODEL_NOT_CONFIGURED` 로 실패하고 관리자가 단계를 채워야 한다고 안내한다 |
 | 관리자가 비운 칸이 있다 | 목록에 보이지 않는다. 이관 전에 그 칸을 고른 대화는 공용 범주의 기본 칸으로 돈다. 그룹 기본 칸이 채워져 있으면 그것이고, 아니면 채운 첫 칸이다 |
 | 대화를 `CUSTOM` 이나 `DEFAULT` 로 저장하려 한다 | `VALIDATION_FAILED` 로 거절한다. provider, 모델, effort 를 대화에 저장하던 경로는 지웠고, 그 주소로 온 요청은 `ROUTE_NOT_FOUND`(404)다 |
 | 칸을 고른다 | 대화의 칸과 사용자 기본 칸을 같은 트랜잭션에서 바꾼다. 다음 새 대화의 처음 위치가 된다 |
@@ -291,10 +291,10 @@ Hermes 가 실제로 쓴 provider 와 모델은 실행 완료 시 결과로 갱�
 | 1 | 사용자 기본 칸, 그룹 기본 칸 가운데 채워진 것 |
 | 2 | 채운 첫 칸 |
 | 3 | 칸이 모두 비었으면 profile 의 실제 기본 모델 |
-| 4 | 그것도 없으면 Hermes 에 제출하지 않고 `FAILED` 실행 기록과 `MODEL_HIDDEN` 을 남긴다 |
+| 4 | 그것도 없으면 Hermes 에 제출하지 않고 `FAILED` 실행 기록과 `MODEL_NOT_CONFIGURED` 를 남긴다 |
 
 **숨김은 이렇게 정한 모델에도 적용한다.** 숨긴 모델이면 다음 차례로 가지 않고 `MODEL_HIDDEN` 이다.
-provider 를 비운 옛 칸 정의는 profile 의 기본 provider 로 채운다. 그 profile 에 실제 기본 provider 가 없으면 `MODEL_HIDDEN` 이다. 관리자가 그 칸의 모델을 다시 저장하면 풀린다.
+provider 를 비운 옛 칸 정의는 profile 의 기본 provider 로 채운다. 그 profile 에 실제 기본 provider 가 없으면 `MODEL_NOT_CONFIGURED` 다. 관리자가 그 칸의 모델을 다시 저장하면 풀린다.
 
 profile 의 기본값은 `ModelOptionsService` 가 들고 있는 목록에서 읽고, 개인 토큰이 있는 profile 은 지금 설정을 읽는다.
 한 번도 읽지 못했고 Hermes 가 답하지 않으면 `HERMES_UNAVAILABLE` 을 남긴다.

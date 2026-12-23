@@ -111,7 +111,7 @@ class ModelTierFallbackIntegrationTest {
         profileDefault(new HermesModelCatalog(null, null, List.of()));
 
         assertThatThrownBy(() -> tiers.resolve(USER, choosing(ModelTier.HIGH), AGENT))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MODEL_HIDDEN));
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED));
     }
 
 
@@ -151,7 +151,7 @@ class ModelTierFallbackIntegrationTest {
             .map(tier -> new ModelSetting.Stop(tier, null, "model-old", null)).toList(), null);
 
         assertThatThrownBy(() -> tiers.resolve(USER, choosing(ModelTier.HIGH), AGENT))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MODEL_HIDDEN));
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED));
     }
 
 
