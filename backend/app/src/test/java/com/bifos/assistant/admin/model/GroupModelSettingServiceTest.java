@@ -1,27 +1,31 @@
 package com.bifos.assistant.admin.model;
 
-import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
-import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
-import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
-import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.chat.FakeModelSettingStore;
-import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
 import com.bifos.assistant.admin.model.application.GroupModelSettingService;
+import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
+import com.bifos.assistant.chat.FakeModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
+import com.bifos.assistant.chat.modelchoice.application.GroupModelCatalogService;
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
+import com.bifos.assistant.chat.modelchoice.application.ModelCategoryChoices;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
+import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSource;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
-import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderClient;
@@ -39,10 +43,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 관리자가 공용 범주 이름과 개인 구독 범주 단계표를 읽고 저장하는 규칙을 본다(Claude 구독 스펙 REQ1, REQ16). */
@@ -55,6 +63,7 @@ class GroupModelSettingServiceTest {
     private final FakeModelSettingStore store = new FakeModelSettingStore();
     private final GroupModelCatalogService catalog = mock(GroupModelCatalogService.class);
     private final DeclarationAnswer answer = new DeclarationAnswer();
+    private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private GroupModelSettingService service;
 
 
@@ -65,7 +74,7 @@ class GroupModelSettingServiceTest {
         ModelTierService tiers = new ModelTierService(
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), visibility, catalog,
             mock(ModelCategoryAvailability.class), new ModelCategoryChoices(mock(ModelCategoryAvailability.class)), Clock.systemUTC(), mock(SharedModelPolicy.class), new EvaluationModelPins());
-        service = new GroupModelSettingService(store, tiers, new ModelProviderDeclarations(answer, new TestClock()));
+        service = new GroupModelSettingService(store, tiers, new ModelProviderDeclarations(answer, new TestClock()), publisher);
         when(catalog.catalogFor(10L)).thenReturn(new GroupModelCatalog(
             List.of(
                 new HermesModelCatalog.Provider("openai-codex", "ChatGPT", List.of("fast"), Map.of()),
@@ -234,6 +243,157 @@ class GroupModelSettingServiceTest {
         assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, new PersonalCategoryInput(true, emptyTiers()))),
             ErrorCode.VALIDATION_FAILED);
         assertCode(() -> service.save(ADMIN, shared(), null, "x".repeat(65), null), ErrorCode.VALIDATION_FAILED);
+    }
+
+
+    @Test
+    @DisplayName("목록에 없는 모델을 이름으로 추가하면 직접 추가로 보이고, 강도 없이도 단계에 저장되며, 옛 버전 이름이 새 이름으로 바뀌지 않는다")
+    void addsModelByName() {
+        answer.list = List.of(catalogDeclaration());
+
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-opus-5-5", null, List.of("claude-opus-5-5"))));
+
+        GroupModelTiers.PersonalCategoryView view = service.read(ADMIN).personal().getFirst();
+        assertThat(view.models()).extracting(GroupModelTiers.Model::id, GroupModelTiers.Model::label, GroupModelTiers.Model::source)
+            .containsExactly(
+                tuple("claude-sonnet-5-6", "Sonnet 5.6", ModelSource.LISTED),
+                tuple("claude-haiku-4-5-20251001", "Haiku 4.5", ModelSource.LISTED),
+                tuple("claude-opus-5-5", "Opus 5.5", ModelSource.ADDED));
+        assertThat(view.models().getLast().efforts()).isEqualTo(ModelChoice.REASONING_EFFORTS);
+        assertThat(view.tiers().getFirst()).isEqualTo(
+            new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, "claude-opus-5-5", "Opus 5.5", null));
+        assertThat(view.addedModels()).containsExactly("claude-opus-5-5");
+        assertThat(view.modelsRead()).isTrue();
+        assertThat(view.runtimeVersion()).isEqualTo("2.1.355");
+        verify(publisher).publishEvent(new PersonalModelsChanged(10L));
+    }
+
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"gpt-5", "claude opus", "Claude-Opus-5-5", "claude-", ""})
+    @DisplayName("형식이 틀린 이름은 추가되지 않는다")
+    void rejectsMalformedName(String name) {
+        answer.list = List.of(catalogDeclaration());
+
+        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of(name)))),
+            ErrorCode.VALIDATION_FAILED);
+        assertThat(store.saves()).isZero();
+        verifyNoInteractions(publisher);
+    }
+
+
+    @Test
+    @DisplayName("길이나 개수 상한을 넘는 이름과, 이름 규칙을 모르는 옛 선언에 추가하는 이름은 거절한다")
+    void rejectsTooManyOrTooLongNames() {
+        answer.list = List.of(catalogDeclaration());
+        List<String> many = IntStream.range(0, 21).mapToObj(number -> "claude-x-" + number).toList();
+        String tooLong = "claude-" + "x".repeat(ModelChoice.MODEL_MAX_LENGTH);
+        for (List<String> names : List.of(many, List.of(tooLong))) {
+            assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", names))),
+                ErrorCode.VALIDATION_FAILED);
+        }
+
+        answer.list = List.of(declaration(true));
+        refresh();
+        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("haiku", "low", List.of("claude-opus-5-5")))),
+            ErrorCode.VALIDATION_FAILED);
+    }
+
+
+    @Test
+    @DisplayName("단계가 쓰는 추가 이름은 지울 수 없고, 단계에서 빼면 후보로 남았다가 지울 수 있다")
+    void removesOnlyUnusedNames() {
+        answer.list = List.of(catalogDeclaration());
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-opus-5-5", "high", List.of("claude-opus-5-5"))));
+
+        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-opus-5-5", "high", List.of()))),
+            ErrorCode.VALIDATION_FAILED);
+
+        // 추가한 이름 칸을 모르는 옛 화면이 단계만 바꾼다
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", null)));
+        assertThat(service.read(ADMIN).personal().getFirst().addedModels()).containsExactly("claude-opus-5-5");
+
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of())));
+        assertThat(service.read(ADMIN).personal().getFirst().addedModels()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("추가한 이름이 나중에 목록에 나타나면 후보는 목록의 것 한 줄만 보이고, 단계가 쓰고 있어도 추가 이름을 지울 수 있다")
+    void showsOneRowWhenListed() {
+        answer.list = List.of(catalogDeclaration());
+        store.setting(ModelSetting.empty().withPersonal(
+            CLAUDE, new ModelSetting.PersonalCategory(true, stops("claude-sonnet-5-6", "low"), List.of("claude-sonnet-5-6"))));
+
+        assertThat(service.read(ADMIN).personal().getFirst().models())
+            .filteredOn(model -> model.id().equals("claude-sonnet-5-6"))
+            .extracting(GroupModelTiers.Model::source).containsExactly(ModelSource.LISTED);
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of())));
+        assertThat(store.current().personal().get(CLAUDE).addedModels()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("강도를 받지 않는 모델은 강도를 비워야 저장되고, 강도를 받는 모델은 비우면 거절한다")
+    void savesModelWithoutEffort() {
+        answer.list = List.of(catalogDeclaration());
+        String haiku = "claude-haiku-4-5-20251001";
+
+        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude(haiku, "low", null))), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", null, null))),
+            ErrorCode.VALIDATION_FAILED);
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude(haiku, null, null)));
+
+        assertThat(store.current().personal().get(CLAUDE).tiers().getFirst())
+            .isEqualTo(new ModelSetting.Stop(ModelTier.INSTANT, null, haiku, null));
+    }
+
+
+    @Test
+    @DisplayName("쓰던 모델이 목록에서 사라지거나 목록을 읽지 못해도 다른 값을 저장할 때 그 모델이 그대로 남는다")
+    void keepsModelMissingFromList() {
+        answer.list = List.of(new ModelProviderDeclaration(CLAUDE, "Claude", "Claude 구독", "claude-subscription", List.of(), List.of(), true,
+            null, null, List.of(), new ModelProviderDeclaration.ModelCatalog(false, null, "^claude-[a-z0-9]+(-[a-z0-9]+)*$", "claude-")));
+        store.setting(ModelSetting.empty().withPersonal(
+            CLAUDE, new ModelSetting.PersonalCategory(true, stops("claude-sonnet-5-6", "high"))));
+
+        service.save(ADMIN, shared(), null, "공용", Map.of(CLAUDE, claude("claude-sonnet-5-6", "high", List.of("claude-opus-9-9"))));
+
+        GroupModelTiers.PersonalCategoryView view = service.read(ADMIN).personal().getFirst();
+        assertThat(view.tiers().getFirst().model()).isEqualTo("claude-sonnet-5-6");
+        assertThat(view.tiers().getFirst().modelLabel()).isEqualTo("Sonnet 5.6");
+        assertThat(view.modelsRead()).isFalse();
+        assertThat(view.models()).extracting(GroupModelTiers.Model::id).containsExactly("claude-opus-9-9");
+    }
+
+
+    @Test
+    @DisplayName("범주를 끄고 칸을 비워도 추가한 이름이 있으면 남고, 이름까지 비우면 범주가 없어진다")
+    void keepsAddedNamesWhenTurnedOff() {
+        answer.list = List.of(catalogDeclaration());
+        service.save(ADMIN, shared(), null, null,
+            Map.of(CLAUDE, new PersonalCategoryInput(false, emptyTiers(), List.of("claude-opus-5-5"))));
+        assertThat(store.current().personal().get(CLAUDE).addedModels()).containsExactly("claude-opus-5-5");
+
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, new PersonalCategoryInput(false, emptyTiers(), List.of())));
+        assertThat(store.current().personal()).isEmpty();
+    }
+
+
+    private static ModelProviderDeclaration catalogDeclaration() {
+        return new ModelProviderDeclaration(CLAUDE, "Claude", "Claude 구독", "claude-subscription",
+            List.of(
+                new ModelProviderDeclaration.Model("claude-sonnet-5-6", "Sonnet", List.of("low", "high")),
+                new ModelProviderDeclaration.Model("claude-haiku-4-5-20251001", "Haiku", List.of())),
+            List.of(), true, null, null, List.of(),
+            new ModelProviderDeclaration.ModelCatalog(true, "2.1.355", "^claude-[a-z0-9]+(-[a-z0-9]+)*$", "claude-"));
+    }
+
+
+    private static PersonalCategoryInput claude(String instantModel, String effort, List<String> added) {
+        List<ModelTierOptions.Tier> tiers = emptyTiers();
+        tiers.set(0, new ModelTierOptions.Tier(ModelTier.INSTANT, null, null, instantModel, effort));
+        return new PersonalCategoryInput(true, tiers, added);
     }
 
 

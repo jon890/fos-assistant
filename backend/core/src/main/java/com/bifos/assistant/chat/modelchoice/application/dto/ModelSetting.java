@@ -44,12 +44,19 @@ public record ModelSetting(
      * 개인 구독 범주 하나다.
      *
      * @param enabled 관리자가 켰는가
-     * @param tiers 칸 다섯. provider 는 비어 있다
+     * @param tiers 칸 다섯. provider 는 비어 있다. 모델이 있어도 강도는 null 일 수 있다
+     * @param addedModels 관리자가 추가한 모델 이름. 단계에서 빼도 후보로 남는다
      */
-    public record PersonalCategory(boolean enabled, List<Stop> tiers) {
+    public record PersonalCategory(boolean enabled, List<Stop> tiers, List<String> addedModels) {
 
         public PersonalCategory {
             tiers = List.copyOf(tiers);
+            addedModels = List.copyOf(addedModels);
+        }
+
+
+        public PersonalCategory(boolean enabled, List<Stop> tiers) {
+            this(enabled, tiers, List.of());
         }
 
 
