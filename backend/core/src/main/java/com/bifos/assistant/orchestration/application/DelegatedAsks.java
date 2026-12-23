@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -473,9 +474,15 @@ public class DelegatedAsks implements WaitingAsksSource {
         }
         conversations.findById(execution.conversationId()).ifPresent(conversation -> {
             String title = agents.findById(execution.agentId()).map(Agent::name).orElse("맡은 에이전트");
-            notifications.notifyOnce(execution.userId(), NotificationKind.DELEGATED_QUESTION, title,
-                NoticeBody.model(content.questions().getFirst().title()), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId()),
-                DeferredAskNotices.individualSource(execution.id()));
+            NoticeBody body = NoticeBody.model(content.questions().getFirst().title());
+            NotificationTarget target = new NotificationTarget(NotificationTargetType.CONVERSATION, conversation.publicId());
+            UUID source = DeferredAskNotices.individualSource(execution.id());
+            if (notificationPolicy.sendsAfterQuiet(execution)) {
+                // 저장한 바로 뒤에 조용한 시간이 시작돼도 이 질문의 푸시는 사라지지 않는다
+                notifications.notifyAfterQuiet(execution.userId(), NotificationKind.DELEGATED_QUESTION, title, body, target, source);
+            } else {
+                notifications.notifyOnce(execution.userId(), NotificationKind.DELEGATED_QUESTION, title, body, target, source);
+            }
             asks.markNotified(execution.id(), now);
         });
     }

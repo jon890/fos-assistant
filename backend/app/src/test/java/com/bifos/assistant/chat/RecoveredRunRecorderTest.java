@@ -30,6 +30,7 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -295,9 +296,9 @@ class RecoveredRunRecorderTest {
 
 
     @Test
-    @DisplayName("취소로 끝난 대화 turn 은 멈춘 자리까지의 답을 남기고 stopped 를 낸다")
+    @DisplayName("취소 결과에 답 조각을 주는 런타임(ACP)의 대화 turn 은 멈춘 자리까지의 답을 남기고 stopped 를 낸다")
     void cancelledChatTurnKeepsPartialAnswerAndPublishesStopped() {
-        AgentExecution row = chatTurn(conversation, chief);
+        AgentExecution row = chatTurn(conversation, chief, RuntimeKind.ACP);
 
         boolean written = recorder.settle(row.id(), TestAgentRuntimes.result(result("cancelled", "일부 답")));
 
@@ -310,6 +311,26 @@ class RecoveredRunRecorderTest {
         assertThat(received)
             .extracting(ChatEvent::type, ChatEvent::messageId, ChatEvent::executionId)
             .containsExactly(tuple("stopped", history.getFirst().id(), row.id()));
+    }
+
+
+    @Test
+    @DisplayName("취소로 끝난 Hermes run 의 output 에 중지 안내 글이 와도 답으로 저장하지 않고 stopped 만 낸다")
+    void cancelledHermesOutputIsNotSavedAsAnswer() {
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "질문", Instant.now()));
+        AgentExecution row = chatTurn(conversation, chief);
+
+        boolean written = recorder.settle(
+            row.id(),
+            TestAgentRuntimes.result(result("cancelled", "Stopped before this turn started. Your message was not processed.")));
+
+        assertThat(written).isTrue();
+        assertThat(executions.findById(row.id()).orElseThrow().status()).isEqualTo(ExecutionStatus.CANCELLED);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .as("질문만 남아 [다시 시도] 할 수 있다")
+            .extracting(ChatMessage::role, ChatMessage::content)
+            .containsExactly(tuple(MessageRole.USER, "질문"));
+        assertThat(received).extracting(ChatEvent::type, ChatEvent::messageId).containsExactly(tuple("stopped", null));
     }
 
 
@@ -362,7 +383,8 @@ class RecoveredRunRecorderTest {
         Path stopped = folder.resolve("stopped.html");
         Files.writeString(stopped, "<!doctype html><p>멈춤</p>");
         Files.setLastModifiedTime(stopped, FileTime.from(Instant.now().plusSeconds(1)));
-        recorder.settle(chatTurn(conversation, chief).id(), TestAgentRuntimes.result(result("cancelled", "일부 답")));
+        recorder.settle(
+            chatTurn(conversation, chief, RuntimeKind.ACP).id(), TestAgentRuntimes.result(result("cancelled", "일부 답")));
         backgroundTasks.awaitIdle(Duration.ofSeconds(20));
 
         List<ChatMessage> answers = messages.findByConversationIdOrderByIdAsc(conversation.id());
@@ -540,10 +562,16 @@ class RecoveredRunRecorderTest {
 
     /** 이전 프로세스가 돌리던 대화 turn 의 루트 줄이다. 실행은 1분 전에 시작했다. */
     private AgentExecution chatTurn(Conversation owner, Agent agent) {
+        return chatTurn(owner, agent, RuntimeKind.HERMES);
+    }
+
+
+    private AgentExecution chatTurn(Conversation owner, Agent agent, RuntimeKind runtime) {
         return executions.save(AgentExecution.builder()
             .userId(dad.id())
             .conversationId(owner.id())
             .agentId(agent.id())
+            .runtime(runtime)
             .profileName(agent.hermesProfile())
             .hermesRunId("run-" + UUID.randomUUID())
             .costMode(CostMode.SUBSCRIPTION)

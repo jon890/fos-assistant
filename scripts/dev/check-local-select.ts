@@ -1,4 +1,4 @@
-// check-local.ts --fast 가 바뀐 파일 목록으로 어느 단계를 돌릴지 고른다. 단계를 실제로 돌리는 일은 check-local.ts 가 한다.
+// check-local.ts --no-ci 가 바뀐 파일 목록으로 어느 단계를 돌릴지 고른다. 단계를 실제로 돌리는 일은 check-local.ts 가 한다.
 import { classify, needsJsQuality } from "../ci/ci-paths.mjs";
 
 /**
@@ -28,7 +28,7 @@ export type FastTest = keyof typeof FAST_TEST_PATHS;
 const matches = (input: string | RegExp, file: string) =>
   typeof input === "string" ? file.startsWith(input) : input.test(file);
 
-/** --fast 가 바뀐 경로로 정한 단계별 실행 여부와, 건너뛴 단계의 까닭. */
+/** --no-ci 가 바뀐 경로로 정한 단계별 실행 여부와, 건너뛴 단계의 까닭. */
 export type FastPlan = {
   web: boolean;
   gradle: boolean;
