@@ -37,10 +37,12 @@ export function PurchaseChoiceTerms({
       data-testid="purchase-choice-terms"
     >
       {terms.destination ? <Row name="배송지">{terms.destination}</Row> : null}
-      <Row name="배송비">
-        {terms.shippingKrw === 0 ? "무료" : won(terms.shippingKrw)}
-      </Row>
-      {terms.discountKrw > 0 ? (
+      {terms.shippingKrw !== undefined ? (
+        <Row name="배송비">
+          {terms.shippingKrw === 0 ? "무료" : won(terms.shippingKrw)}
+        </Row>
+      ) : null}
+      {terms.discountKrw !== undefined && terms.discountKrw > 0 ? (
         <Row name="할인">-{won(terms.discountKrw)}</Row>
       ) : null}
       <Row name="주문 합계" testId="purchase-choice-order-total">

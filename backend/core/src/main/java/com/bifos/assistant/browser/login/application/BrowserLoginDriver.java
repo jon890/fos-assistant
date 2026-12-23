@@ -487,8 +487,13 @@ public class BrowserLoginDriver {
             if (!https(url) || BrowserTabControl.nonPublicAddress(url)) {
                 return false;
             }
-            resume(target, tab.stuckTab(), tab.startUrl(), url);
-            return true;
+            try {
+                resume(target, tab.stuckTab(), tab.startUrl(), url);
+                return true;
+            } catch (BrowserLoginLink.Refused refused) {
+                log.warn("login work page resume refused code={}", refused.code());
+                return false;
+            }
         }).orElse(false);
     }
 

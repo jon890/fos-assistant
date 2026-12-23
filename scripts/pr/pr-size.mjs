@@ -14,7 +14,8 @@ export const MAX_LINES = 3000;
 // 타입이나 라우트 하나 같은 작은 연결은 이 값 아래에 든다.
 export const LAYER_MIX_LINES = 300;
 
-export function excluded(file) {
+// 도구가 만들어 사람이 읽지 않는 파일이다. PR 리뷰도 이 목록을 건너뛴다.
+export function generated(file) {
   return (
     /(^|\/)(pnpm-lock\.yaml|bun\.lockb?|package-lock\.json|yarn\.lock|npm-shrinkwrap\.json|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|Gemfile\.lock)$/.test(
       file,
@@ -22,7 +23,14 @@ export function excluded(file) {
     /(^|\/)(dist|build|\.next|coverage|__snapshots__|[^/]+-snapshots)\//.test(
       file,
     ) ||
-    /\.(snap|min\.js|bundle\.js|js\.map|css\.map)$/.test(file) ||
+    /\.(snap|min\.js|bundle\.js|js\.map|css\.map)$/.test(file)
+  );
+}
+
+// 기준 파일은 규모에서만 뺀다. 위반을 새로 넣었는지는 리뷰가 봐야 한다.
+export function excluded(file) {
+  return (
+    generated(file) ||
     /(^|\/)config\/archunit\/store\//.test(file) ||
     [
       "backend/config/checkstyle/baseline.xml",

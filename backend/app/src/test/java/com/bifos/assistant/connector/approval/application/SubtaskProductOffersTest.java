@@ -49,6 +49,9 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
@@ -120,6 +123,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     PurchaseCandidates candidates;
     @Autowired
     LastChoiceOffers lastChoices;
+    @Autowired
+    McpWorkTools workTools;
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
 
 
@@ -463,8 +468,10 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
         var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
         var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
-            .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0).put("destination", "집")
+            .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
+            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집").put("quantity", 1)
             .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true);
+        report.putArray("options");
         report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         return report;
     }
@@ -472,7 +479,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     @BeforeEach
     void offerCatalog() throws Exception {
-        linkPurchaseQuestion(session);
+        linkPurchaseQuestion(session, false);
         offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
             .get("payload").deepCopy();
         ObjectNode first = (ObjectNode)offer.get("sellers").get(0);
@@ -540,6 +547,18 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         TaskCardView card = workCard();
         assertThat(card.state()).isEqualTo(TaskCardState.TIMED_OUT);
         assertThat(card.subtasks().getFirst().state()).isEqualTo(SubtaskLineState.TIMED_OUT);
+
+        String answerSession = "new-request-" + UUID.randomUUID();
+        var base = owners.resolve(profile, session, session);
+        var answer = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(base.agentId()).profileName(profile)
+            .conversationId(base.conversationId()).hermesSessionId(answerSession).costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        var actor = new McpCaller(user, answer, new McpCallContext(answerSession, answerSession, "status"));
+        var status = JSON.valueToTree(workTools.workStatus(actor, subtaskId));
+        var line = JSON.readTree(status.path("content").get(0).path("text").asString()).path("subtasks").get(0);
+        assertThat(line.path("status").asString()).isEqualTo("TIMED_OUT");
+        assertThat(line.path("note").asString()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
+        assertThat(line.has("waiting_for")).isFalse();
     }
 
 
@@ -1109,7 +1128,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     private void linkParentQuestion(Long execution) {
         Long question = jdbc.queryForObject("select question_message_id from agent_execution where hermes_session_id = ?", Long.class, session);
-        jdbc.update("update agent_execution set subtask_id = ?, question_message_id = ? where id = ?", subtaskId, question, execution);
+        jdbc.update("update agent_execution set subtask_id = ?, question_message_id = ?, last_choice = false where id = ?", subtaskId, question, execution);
     }
 
 
@@ -1246,7 +1265,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .startedAt(clock.instant()).build());
         jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where hermes_session_id = ?", otherSubtaskId,
             "delegation-" + other, other);
-        linkPurchaseQuestion(other);
+        linkPurchaseQuestion(other, false);
         attachExecution(otherSubtaskId, other);
         return other;
     }

@@ -23,7 +23,7 @@ HERMES_COMMIT = "a428f5344f777ccafe389c79d5b09384abef1437"
 HERMES_REPOSITORY = "https://github.com/NousResearch/hermes-agent"
 # Claude 구독 실측이 받는 상류 provider 플러그인 저장소와 그 commit 이다. 배포 묶음의 `provider_plugin_commit` 도 이 값을 낸다.
 PROVIDER_PLUGIN_REPOSITORY = "https://github.com/NousResearch/hermes-official-plugins"
-PROVIDER_PLUGIN_COMMIT = "3324bf63c7ac534128c842f2bfbe1d24f73fa8db"
+PROVIDER_PLUGIN_COMMIT = "f8af18119e300bcc4bc6afaa49058ece21fc52d2"
 
 # plugin 이 import 하는 최상위 이름 중 Hermes 의 것이다. 이 이름으로 시작하는 import 는 모두 아래 표에 있어야 한다.
 HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "plugins", "agent"})
@@ -590,3 +590,24 @@ MCP_CONNECT_LOGS = (
     ),
 )
 MCP_LAZY_CONNECT_LOG = ("tools/mcp_tool_registration.py", "MCP server '%s' (lazy): registered %d tool(s)")
+
+# 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
+ACCOUNT_STATUS_VALUES = ("agent/credential_pool.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
+ACCOUNT_LIMIT_RECORD = (
+    "agent/credential_pool.py",
+    "_mark_exhausted",
+    {"last_status_at": "time.time()", "last_error_reset_at": "normalized_error.get('reset_at')"},
+)
+ACCOUNT_LIMIT_FIELDS = (
+    "agent/credential_pool.py", "PooledCredential", ("last_status", "last_status_at", "last_error_reset_at"))
+ACCOUNT_POOL_WRITE = (
+    "hermes_cli/auth.py",
+    "write_credential_pool",
+    ("_store_section(auth_store, 'credential_pool')", "pool[provider_id] ="),
+)
+ACCOUNT_RESET_TIME = (
+    "agent/credential_pool_timestamps.py",
+    "_parse_absolute_timestamp",
+    ("agent/credential_pool_errors.py", "_normalize_error_context",
+     "parsed_reset_at = _parse_absolute_timestamp(reset_at)"),
+)

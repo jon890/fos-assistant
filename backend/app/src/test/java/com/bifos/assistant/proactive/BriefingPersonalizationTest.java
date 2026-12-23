@@ -290,6 +290,36 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
     }
 
 
+    @Test
+    @DisplayName("브리핑 선언이 없는 서비스에 적은 지침도 기본 비서의 브리핑 지시에 들어간다")
+    void guideOfServiceWithoutBriefingDeclarationReachesInstructions() throws InterruptedException {
+        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
+        bind(primary);
+        briefings.updateConnectorInstruction(user, CONNECTOR, "이 서비스는 빼 줘");
+        stub().willAnswer(command -> answer(BRIEFING));
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(briefingCommand().instructions()).contains("[메모]\n이 서비스는 빼 줘");
+    }
+
+
+    @Test
+    @DisplayName("브리핑 선언이 없는 서비스의 지침도 그 서비스가 붙은 에이전트에 맡긴 글 뒤에 붙는다")
+    void guideOfServiceWithoutBriefingDeclarationReachesDelegate() throws Exception {
+        briefings.updateConnectorInstruction(user, CONNECTOR, "업무 메모만 말해 줘");
+        AgentExecution origin = briefingTurn();
+
+        DelegationResult guided = delegate(origin, agent, "메모를 읽어 줘");
+        awaitIdle();
+
+        assertThat(guided.accepted()).isTrue();
+        assertThat(stub().received().stream().map(HermesRunCommand::input))
+            .anySatisfy(input -> assertThat(input).startsWith("메모를 읽어 줘").contains("[메모]\n업무 메모만 말해 줘"));
+    }
+
+
     private MockMvc mvc(CurrentUserProvider currentUser) {
         return MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings))
             .setControllerAdvice(new GlobalExceptionHandler())

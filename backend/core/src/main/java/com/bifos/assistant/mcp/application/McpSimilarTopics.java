@@ -46,7 +46,8 @@ public class McpSimilarTopics {
     /**
      * 새 문서를 만들기 전에 부른다. 비슷한 문서가 새로 걸렸으면 돌려보낼 도구 결과를 내고, 아니면 비어 있다. 비밀값이 든 글은 저장 쪽이 거절하므로 보지 않는다.
      */
-    public Optional<Map<String, Object>> refuse(McpCaller caller, MemoryAccess access, String title, String summary, String content) {
+    public Optional<Map<String, Object>> refuse(
+        McpCaller caller, MemoryAccess access, String documentKey, String title, String summary, String content) {
         if (MemorySecrets.present(title, content, summary)) {
             return Optional.empty();
         }
@@ -56,7 +57,7 @@ public class McpSimilarTopics {
         }
         String query = MemoryTopicSimilarity.queryOf(title, summary, content);
         // 질의 벡터는 트랜잭션 밖에서 만든다. 늦거나 실패하면 키워드 점수만 쓴다
-        List<SimilarTopic> found = similarity.similarTo(caller.user(), access, title, summary, content, queryEmbedder.embed(query));
+        List<SimilarTopic> found = similarity.similarTo(caller.user(), access, documentKey, title, summary, content, queryEmbedder.embed(query));
         Long originId = caller.originExecution().id();
         Set<Long> shown = found.isEmpty() ? Set.of() : memoryRefs.similarShown(originId);
         List<SimilarTopic> fresh = found.stream().filter(topic -> !shown.contains(topic.id())).limit(SHOWN_MAX).toList();

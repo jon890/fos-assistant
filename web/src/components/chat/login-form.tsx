@@ -255,7 +255,12 @@ function MainButtons({
   return (
     <>
       {cannot ? (
-        <Button type="button" className={BRAND_BUTTON} onClick={onScreen}>
+        <Button
+          type="button"
+          data-screen-open=""
+          className={BRAND_BUTTON}
+          onClick={onScreen}
+        >
           화면 열기
         </Button>
       ) : null}
@@ -303,7 +308,9 @@ function FormFoot({
             {cannot ? (
               <span />
             ) : (
-              <FootLink onClick={onScreen}>화면 열기</FootLink>
+              <FootLink data-screen-open="" onClick={onScreen}>
+                화면 열기
+              </FootLink>
             )}
             <FootLink onClick={onStop}>{stopLabel}</FootLink>
           </>

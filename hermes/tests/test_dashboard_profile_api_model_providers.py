@@ -107,6 +107,10 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
 
         self.assertEqual(kind("Claude plan limit reached: ... The plan limit resets at 2100-01-01T00:00:00Z. To continue"),
                          ("QUOTA", "2100-01-01T00:00:00Z"))
+        # 플러그인 0.5.4 부터는 재설정 시각이 괄호 안에 온다
+        self.assertEqual(kind("Claude plan limit reached (resets at 2100-01-01T00:00:00Z): ... was not sent."),
+                         ("QUOTA", "2100-01-01T00:00:00Z"))
+        self.assertEqual(kind("Claude Code isn't signed in where Hermes runs it. Sign in with `claude`"), ("AUTH", None))
         self.assertEqual(kind("Provider said: HTTP 529: Native API error: Overloaded"), ("OVERLOAD", None))
         self.assertEqual(kind("Billing or credits exhausted: HTTP 402: Native API error: low"), ("BILLING", None))
         # Hermes 공통 글이다. 실행 파일 없음, 플러그인 없음, 다른 로그인 문제가 모두 이 글이라 원인을 가리지 못한다

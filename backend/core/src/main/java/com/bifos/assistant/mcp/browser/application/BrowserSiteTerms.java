@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
@@ -59,6 +60,7 @@ public class BrowserSiteTerms {
     private final SessionOwnerResolver owners;
     private final AnswerTexts answers;
     private final AgentExecutionRepository executions;
+    private final PurchaseRequests purchases;
     private final Set<String> given = new LinkedHashSet<>();
 
 
@@ -77,7 +79,7 @@ public class BrowserSiteTerms {
         if (host == null || host.isBlank()) {
             return Optional.empty();
         }
-        Optional<SiteTerms> found = playbooks.termsForHost(host);
+        Optional<SiteTerms> found = playbooks.termsForHost(host, purchases.usesChoice(caller.originExecution()));
         if (found.isEmpty() || !firstInExecution(caller.executionId(), found.get().site())) {
             return Optional.empty();
         }

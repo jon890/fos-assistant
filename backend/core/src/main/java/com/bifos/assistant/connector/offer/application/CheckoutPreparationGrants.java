@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
+import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Instant;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -30,6 +31,14 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
     private final PurchaseOrigins origins;
     private final ConnectorApprovalBrowser browsers;
     private final LastChoiceOffers choices;
+    /** 구매가 쓰던 탭의 기억은 프로세스 안에만 있다. 이 시각보다 앞선 구매의 탭은 알 수 없다. */
+    private Instant startedAt;
+
+
+    @PostConstruct
+    void started() {
+        startedAt = clock.instant();
+    }
 
 
     @Override
@@ -65,6 +74,18 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
     @Override
     public boolean startedPlan(Long executionId) {
         return origins.startedPlan(executionId);
+    }
+
+
+    @Override
+    public boolean registered(AgentExecution caller) {
+        return origins.registered(caller);
+    }
+
+
+    @Override
+    public boolean afterPurchase(AgentExecution caller, Instant browserSince) {
+        return origins.received(caller) || origins.workedBetween(caller, browserSince == null ? Instant.EPOCH : browserSince, startedAt);
     }
 
 

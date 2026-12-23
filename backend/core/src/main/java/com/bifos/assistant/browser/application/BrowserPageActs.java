@@ -69,7 +69,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class BrowserPageActs {
 
     /** 서비스가 아무것도 하지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 밖의 실패는 단계가 됐는지 모른다. */
-    private static final Set<String> NOTHING_DONE = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed");
+    private static final Set<String> NOTHING_DONE = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
+        "dialog_open");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserTabControl tabs;
@@ -178,13 +179,19 @@ public class BrowserPageActs {
                     case UNKNOWN_TAB -> PageActStatus.UNKNOWN_TAB;
                     case NON_PUBLIC_ADDRESS -> PageActStatus.NON_PUBLIC_ADDRESS;
                     default -> PageActStatus.SCREEN_CHANGED;
-                }, 0, tabId);
+                }, 0, tabId).with(seen.dialogs());
+            }
+            if (!seen.dialogs().closed().isEmpty()) {
+                // 이 단계를 고른 비서나 승인한 사람은 방금 닫은 알림창의 글을 보지 못했다
+                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId).with(seen.dialogs());
             }
             if (view.tabId() != null && !view.tabId().equals(tabId)) {
-                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+                return notSent("tab", tabId);
             }
             // 판정 목록은 창을 쥐기 전에 만든다. 쥔 뒤에는 이 조작의 창도 보호 대상에 들어간다
-            Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, purchaseScope, view.ownedSites());
+            // 결제 확정은 결과의 글을 비서에게 전하지 않으므로 알림창을 닫지 않고 사람이 보게 남긴다
+            Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, purchaseScope, view.ownedSites())
+                .map(each -> approved.authority() == Authority.PAYMENT_CONFIRM ? each : each.closingAlerts());
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), tabId)) {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
             }
@@ -196,11 +203,11 @@ public class BrowserPageActs {
                     return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
                 }
                 if (!page.get().url().equals(expectedUrl)) {
-                    return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+                    return notSent("url", tabId);
                 }
             }
             if (since != null && !since.equals(browser.browser().screenSince())) {
-                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+                return notSent("screen_since", tabId);
             }
             PageActResult result = run(userId, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites(),
                 expectedUrl == null && purchaseScope == null);
@@ -217,7 +224,7 @@ public class BrowserPageActs {
         List<PageStep> steps = approved.steps();
         // 넘기기만 하는 카드도 같은 판정으로 승인 때 화면인지 본다
         if (!read.screen(steps.stream().map(PageStep::ref).toList()).equals(approved.screen())) {
-            return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+            return notSent("fingerprint", tabId);
         }
         Predicate<String> checkout = approved.authority() == Authority.SHOPPING ? url -> false : checkoutGuard();
         List<ActStep> sendable = sendable(read, approved, ordinary).stream()
@@ -226,7 +233,7 @@ public class BrowserPageActs {
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
         if (sending.isEmpty() && !steps.isEmpty()) {
-            return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+            return notSent(sendable.isEmpty() ? "no_sendable_step" : "too_large", tabId);
         }
         PageActResult result = sending.isEmpty() ? new PageActResult(PageActStatus.DONE, 0, tabId)
             : send(userId, browser, seen, rules, sending, approved.actLog(), ownedSites);
@@ -234,13 +241,20 @@ public class BrowserPageActs {
             return result;
         }
         if (owners.human(userId)) {
-            return new PageActResult(PageActStatus.TAKEN_OVER, result.done(), tabId);
+            return new PageActResult(PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
         }
         if (sending.size() < steps.size()) {
             // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
-            return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId());
+            return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId()).with(result.dialogs());
         }
-        return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId) : result;
+        return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId).with(result.dialogs()) : result;
+    }
+
+
+    /** 조작 요청을 보내기 전에 화면이 달라졌다고 끝낸다. 어느 대조에서 걸렸는지만 남긴다. */
+    private static PageActResult notSent(String stage, String tabId) {
+        log.info("browser page act not sent stage={}", stage);
+        return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
     }
 
 
@@ -380,7 +394,7 @@ public class BrowserPageActs {
             settle(lines, 0, sent.reply() instanceof BrowserScreenLink.Refused<Acted> ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
             return new PageActResult(PageActStatus.TAKEN_OVER, 0, tabId);
         }
-        return switch (sent.reply()) {
+        PageActResult result = switch (sent.reply()) {
             case BrowserScreenLink.Unreachable<Acted> unreachable -> {
                 settle(lines, 0, WorkLogResult.UNKNOWN);
                 throw new IllegalStateException("page act failed");
@@ -390,7 +404,7 @@ public class BrowserPageActs {
                 yield new PageActResult(switch (refused.code()) {
                     case "page_changed" -> steps.size() == 1 && steps.getFirst().target().clickMatch() != null
                         ? PageActStatus.PAGE_CHANGED : PageActStatus.SCREEN_CHANGED;
-                    case "owned_site", "page_unreachable" -> PageActStatus.SCREEN_CHANGED;
+                    case "owned_site", "page_unreachable", "dialog_open" -> PageActStatus.SCREEN_CHANGED;
                     case "tab_in_use" -> PageActStatus.UNKNOWN_TAB;
                     case "blocked_site" -> PageActStatus.NON_PUBLIC_ADDRESS;
                     default -> throw BrowserScreenReplies.actFailure(refused);
@@ -402,8 +416,10 @@ public class BrowserPageActs {
                 // 확인을 지난 단계까지만 한 것으로 센다. 그 뒤는 서비스가 했다고 답했어도 실패로 남긴다
                 int count = Math.min(acted.done(), verified);
                 // 구매 탭에서는 동작 직전 기록이 하나라도 있으면 클릭 실패와 응답 불일치를 미전송으로 단정할 수 없다.
-                boolean uncertain = rules.assignedTab() != null && count == 0
-                    && (!acted.steps().isEmpty() || acted.done() > 0 || BrowserScreenLink.FAILED.equals(acted.stopped()));
+                // 누르다 확인 창이 떴으면 어느 탭이든 그 누르기가 창을 띄웠을 수 있다.
+                boolean uncertain = count == 0 && (rules.assignedTab() != null
+                    && (!acted.steps().isEmpty() || acted.done() > 0 || BrowserScreenLink.FAILED.equals(acted.stopped()))
+                    || acted.dialogs().open() != null && !acted.steps().isEmpty());
                 for (int i = 0; i < lines.size(); i++) {
                     boolean halted = i == count && verified >= acted.steps().size()
                         && (BrowserScreenLink.CLEARED.equals(acted.stopped()) || BrowserScreenLink.FAILED.equals(acted.stopped()));
@@ -424,14 +440,15 @@ public class BrowserPageActs {
                 if (acted.stopped() == null) {
                     yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId());
                 }
-                if (count > 0 && !BrowserScreenLink.CLEARED.equals(acted.stopped())) {
-                    // 앞 단계가 페이지를 옮겨 다음 단계의 대상을 찾지 못했다. 한 것까지 알리고 남은 단계를 멈춘다
+                // 첫 단계부터 못 한 것도 남긴다. 앞 단계가 있으면 페이지가 옮겨져 다음 대상을 찾지 못한 것일 수 있다
+                if (!BrowserScreenLink.CLEARED.equals(acted.stopped())) {
                     log.warn("browser page act stopped after step done={} stopped={}", count, acted.stopped());
                 }
                 yield new PageActResult(BrowserScreenLink.CLEARED.equals(acted.stopped()) ? PageActStatus.EDITOR_CLEARED
                     : count == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, count, tabId, acted.openedTabId());
             }
         };
+        return result.with(BrowserScreenReplies.dialogs(sent));
     }
 
 
@@ -513,7 +530,10 @@ public class BrowserPageActs {
                     case NON_PUBLIC_ADDRESS -> PageClick.Status.NON_PUBLIC_ADDRESS;
                     case PAGE_UNREACHABLE -> PageClick.Status.PAGE_UNREACHABLE;
                     default -> PageClick.Status.PAGE_CHANGED;
-                }, "");
+                }, "", seen.dialogs(), false);
+            }
+            if (!seen.dialogs().closed().isEmpty()) {
+                return new PageClick(PageClick.Status.PAGE_CHANGED, "", seen.dialogs(), false);
             }
             if (view.tabId() != null && !view.tabId().equals(seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, "");
@@ -562,7 +582,7 @@ public class BrowserPageActs {
             } else {
                 step = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, true, false);
             }
-            Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, null, view.ownedSites());
+            Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, null, view.ownedSites()).map(BrowserScreenLink.Rules::closingAlerts);
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
@@ -576,7 +596,9 @@ public class BrowserPageActs {
                 status = PageClick.Status.TAKEN_OVER;
             }
             browsers.touch(userId);
-            return new PageClick(status, site);
+            BrowserScreenLink.PageDialogs dialogs = BrowserScreenReplies.dialogs(sent);
+            return new PageClick(status, site, dialogs, dialogs.open() != null
+                && sent.reply() instanceof BrowserScreenLink.Done<Acted> done && !done.value().steps().isEmpty());
         }
     }
 

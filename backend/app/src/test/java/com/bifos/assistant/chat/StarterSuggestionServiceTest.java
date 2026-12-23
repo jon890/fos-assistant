@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
@@ -18,7 +20,9 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.starter.config.StarterProperties;
 import com.bifos.assistant.chat.starter.application.dto.StarterStatus;
@@ -118,6 +122,12 @@ class StarterSuggestionServiceTest {
     ModelTierService modelTiers;
 
     @Autowired
+    ModelExecutionStart modelExecutionStart;
+
+    @Autowired
+    PersonalRunFailures personalFailures;
+
+    @Autowired
     HermesRunsClient hermes;
 
     @Autowired
@@ -159,7 +169,7 @@ class StarterSuggestionServiceTest {
             TestAgentRuntimes.hermes(hermes),
             executions,
             modelTiers,
-            objectMapper,
+            modelExecutionStart, personalFailures, objectMapper,
             limiter,
             clock,
             executor,
@@ -207,10 +217,43 @@ class StarterSuggestionServiceTest {
 
 
     @Test
+    @DisplayName("사용자 기본이 개인 구독 범주면 그 provider 로 추천을 만들고 공용 숨김 판정은 건너뛰며, 실패하면 개인 구독 실패 처리를 부른다")
+    void runsInPersonalCategoryAndHandlesItsFailure() {
+        ModelTierService tiers = mock(ModelTierService.class);
+        when(tiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(
+            ModelChoice.of("personal-provider", "personal-model", "medium"), ModelTier.MEDIUM, "personal-sub"));
+        PersonalRunFailures failures = mock(PersonalRunFailures.class);
+        service = new StarterSuggestionService(
+            properties,
+            agentService,
+            conversations,
+            messages,
+            TestAgentRuntimes.hermes(hermes),
+            executions,
+            tiers,
+            modelExecutionStart, failures, objectMapper,
+            limiter,
+            clock,
+            executor,
+            DeployIntakeTestSupport.receiving());
+        stub().willReturn(new HermesRunResult(
+            "starter-run", "starter-session", "failed", "", "personal-model", "personal-provider", "limit reached",
+            new TokenUsage(1L, 0L, 1L, 2L), new SessionRuntime("personal-model", "personal-provider")));
+
+        service.read(DAD, "starter-family");
+        executor.awaitAll();
+
+        assertThat(stub().received()).singleElement().satisfies(command -> assertThat(command.provider()).isEqualTo("personal-provider"));
+        verify(tiers, never()).requireRunnable(any(), any(), any());
+        verify(failures).handle(any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("사용자나 그룹 기본 칸이 정한 값을 Hermes 에 보내고 실행 줄에 칸과 세 값이 적히며 출처는 REQUESTED 다")
     void recordsTierValuesOnRunRowWithRequestedSource() {
         ModelTierService tiers = mock(ModelTierService.class);
-        when(tiers.detachedChoice(any(), any()))
+        when(tiers.ownerDetachedChoice(any(), any()))
             .thenReturn(new ResolvedModelTier(
                 ModelChoice.of("example-provider", "example-tier-model", "medium"), ModelTier.MEDIUM));
         service = new StarterSuggestionService(
@@ -221,7 +264,7 @@ class StarterSuggestionServiceTest {
             TestAgentRuntimes.hermes(hermes),
             executions,
             tiers,
-            objectMapper,
+            modelExecutionStart, personalFailures, objectMapper,
             limiter,
             clock,
             executor,
@@ -273,7 +316,7 @@ class StarterSuggestionServiceTest {
     @DisplayName("숨김 판정이 거절하면 Hermes 에 제출하지 않고 실행 줄이 FAILED 와 MODEL HIDDEN 으로 남는다")
     void leavesFailedRunRowWithoutSubmittingWhenHiddenCheckRejects() {
         ModelTierService rejecting = mock(ModelTierService.class);
-        when(rejecting.detachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(rejecting.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         doThrow(new ApiException(ErrorCode.MODEL_HIDDEN, "hidden"))
             .when(rejecting)
             .requireRunnable(any(), any(), any());
@@ -285,7 +328,7 @@ class StarterSuggestionServiceTest {
             TestAgentRuntimes.hermes(hermes),
             executions,
             rejecting,
-            objectMapper,
+            modelExecutionStart, personalFailures, objectMapper,
             limiter,
             clock,
             executor,
@@ -310,7 +353,7 @@ class StarterSuggestionServiceTest {
     @DisplayName("칸을 해석하다 목록을 읽지 못해 실패해도 Hermes 에 제출하지 않고 실행 줄이 FAILED 와 그 오류 코드로 남는다")
     void leavesFailedRunRowWhenResolvingTierFails() {
         ModelTierService failing = mock(ModelTierService.class);
-        when(failing.detachedChoice(any(), any()))
+        when(failing.ownerDetachedChoice(any(), any()))
             .thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
         service = new StarterSuggestionService(
             properties,
@@ -320,7 +363,7 @@ class StarterSuggestionServiceTest {
             TestAgentRuntimes.hermes(hermes),
             executions,
             failing,
-            objectMapper,
+            modelExecutionStart, personalFailures, objectMapper,
             limiter,
             clock,
             executor,
@@ -451,7 +494,7 @@ class StarterSuggestionServiceTest {
             TestAgentRuntimes.hermes(hermes),
             failingRecorder,
             modelTiers,
-            objectMapper,
+            modelExecutionStart, personalFailures, objectMapper,
             limiter,
             clock,
             executor,

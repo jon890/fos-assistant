@@ -399,13 +399,14 @@ test("폐지한 번호는 까닭을 적고 지금 쓰는 번호와 겹치지 않
   );
 });
 
-test("루트와 모듈 지침의 규칙 표는 넘긴 번호를 가리키지 않는다", () => {
+test("지침과 리뷰 기준의 규칙 표는 넘긴 번호를 가리키지 않는다", () => {
   const index = readSource(`${DIRECTORY}/INDEX.md`)!;
   const active = new Set(
     rowsOf(tableOf(index, RULE_HEADER) ?? []).map((row) => row.number),
   );
   for (const file of [
     "AGENTS.md",
+    "docs/code-review.md",
     "backend/AGENTS.md",
     "web/AGENTS.md",
     "hermes/AGENTS.md",
