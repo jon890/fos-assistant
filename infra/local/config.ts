@@ -238,10 +238,9 @@ function claimedIndexes(claims: string, name: string): number[] {
   return found.sort((a, b) => a - b);
 }
 
-/** 슬롯 이름을 슬롯 값으로 바꾼다. 이름이 없거나 default 면 기본 슬롯이다. */
-export function resolveSlot(name: string | undefined): Slot {
-  if (name === undefined || name === "" || name === "default")
-    return slotValues("default", 0);
+/** 슬롯 이름을 슬롯 값으로 바꾼다. default 가 기본 슬롯이다. */
+export function resolveSlot(name: string): Slot {
+  if (name === "default") return slotValues("default", 0);
   if (!SLOT_NAME.test(name))
     throw new Error(
       `슬롯 이름 ${JSON.stringify(name)} 은 소문자로 시작하는 소문자, 숫자, - 20자 이하여야 한다`,
@@ -249,10 +248,13 @@ export function resolveSlot(name: string | undefined): Slot {
   return slotValues(name, claimSlotIndex(name, SLOTS_ROOT, dockerSubnets));
 }
 
-/** 명령줄의 `--slot <이름>` 또는 `--slot=<이름>` 값이다. 없으면 환경 변수 FOS_LOCAL_SLOT 이다. */
+/**
+ * 명령줄의 `--slot <이름>` 또는 `--slot=<이름>` 값이다. 없으면 환경 변수 FOS_LOCAL_SLOT 이다.
+ * `--slot` 만 있고 이름이 없으면 빈 글자다. 아예 주지 않은 것과 구분한다.
+ */
 export function slotArgument(argv: string[]): string | undefined {
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--slot") return argv[i + 1];
+    if (argv[i] === "--slot") return argv[i + 1] ?? "";
     if (argv[i].startsWith("--slot=")) return argv[i].slice("--slot=".length);
   }
   return process.env.FOS_LOCAL_SLOT;
@@ -268,11 +270,50 @@ export function withoutSlotArgument(argv: string[]): string[] {
   return rest;
 }
 
+/** 이 파일이 든 체크아웃의 root 다. git 이 없을 때 메인 체크아웃 root 대신 쓴다. */
+export const SOURCE_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
+
+/** git 의 연결된 워크트리면 참이다. 메인 체크아웃의 `.git` 은 폴더이고 연결된 워크트리의 `.git` 은 파일이다. */
+function isLinkedWorktree(root: string): boolean {
+  return (
+    statSync(join(root, ".git"), { throwIfNoEntry: false })?.isFile() ?? false
+  );
+}
+
+/**
+ * 받은 값에서 쓸 슬롯 이름을 정한다. 이름이 없으면 메인 체크아웃만 기본 슬롯을 쓴다.
+ * 연결된 워크트리에는 전용 슬롯을 쓰는 worker 가 있다. 이름을 빠뜨린 검증 스크립트가 사용자가 쓰는 기본 슬롯에
+ * 요청을 보내 예약을 만든 일이 있어, 거기서는 기본 슬롯도 이름을 적어야 쓴다.
+ */
+function chosenSlotName(given: string | undefined, root: string): string {
+  if (given?.trim() === "")
+    throw new Error(
+      "슬롯 이름이 비어 있다. --slot 이나 FOS_LOCAL_SLOT 에 이름을 준다. 기본 슬롯은 default 다",
+    );
+  if (given !== undefined) return given;
+  if (isLinkedWorktree(root))
+    throw new Error(
+      [
+        `연결된 워크트리(${root})에서는 어느 슬롯을 쓸지 적어야 한다. 사용자가 쓰는 기본 슬롯을 실수로 건드리지 않으려는 것이다.`,
+        "  전용 슬롯: 명령이나 스크립트 뒤에 --slot <이름> 을 붙인다",
+        "  기본 슬롯: 꼭 기본 슬롯이어야 할 때만 --slot default 를 붙인다",
+        "  인자를 받지 않는 스크립트는 환경 변수 FOS_LOCAL_SLOT 으로 같은 이름을 준다",
+      ].join("\n"),
+    );
+  return "default";
+}
+
 /**
  * 이 프로세스가 다루는 슬롯이다. local-stack.ts 와 local-regress.ts 가 같은 `--slot` 을 받아 같은 스택을 본다.
  * 명령 인자에서 바로 읽어 두 입구와 그 사이의 자식 프로세스가 같은 값을 쓰게 한다.
+ * 불러올 때 정하므로 api.ts 만 import 한 스크립트도 슬롯을 정하지 못하면 요청을 보내기 전에 멈춘다.
  */
-export const SLOT = resolveSlot(slotArgument(process.argv.slice(2)));
+export const SLOT = resolveSlot(
+  chosenSlotName(slotArgument(process.argv.slice(2)), SOURCE_ROOT),
+);
 export const CONTAINER_PREFIX = SLOT.containerPrefix;
 export const NETWORK = SLOT.network;
 
@@ -284,12 +325,6 @@ export const BACKEND_PORT = SLOT.backendPort;
  * 메인 체크아웃의 root 다. 워크트리에서 불러도 같은 자리다(git common dir 의 부모).
  * git 이 없거나 저장소 밖이면 이 파일 기준의 저장소 root 를 쓴다.
  */
-/** 이 파일이 든 체크아웃의 root 다. git 이 없을 때 메인 체크아웃 root 대신 쓴다. */
-export const SOURCE_ROOT = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../..",
-);
-
 function mainCheckoutRoot(): string {
   const here = SOURCE_ROOT;
   const common = spawnSync(
