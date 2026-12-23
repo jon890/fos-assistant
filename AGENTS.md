@@ -83,10 +83,15 @@ Hermes 의 동작 계약은 [Hermes 계약 목록](hermes/docs/contract/INDEX.md
 
 JavaScript 와 TypeScript 의 lint 와 포맷 범위, 고치는 명령은 [`web/AGENTS.md`](web/AGENTS.md) 가 갖는다.
 
-push 전에 `node scripts/dev/check-local.ts --fast` 를 돌린다. 동작을 바꾸면 PR 을 열기 전에 아래 "동작을 바꾸는 개발의 순서" 에 따라 로컬 실제 검증도 마친다.
-화면 PR 의 브라우저 테스트는 아래 규칙대로 로컬에서 돌린다. 그 밖의 무거운 검사는 CI 가 돌린다.
+가벼운 검사, push, Draft PR, CI 통과, Ready 순서로 올린다.
+
+1. 개발하면서 고친 모듈의 대상 테스트를 돌린다. 동작을 바꾸면 PR 을 열기 전에 아래 "동작을 바꾸는 개발의 순서" 에 따라 로컬 실제 검증도 마친다. 화면 PR 의 브라우저 테스트는 아래 규칙대로 로컬에서 돌린다.
+2. push 전에 `node scripts/dev/check-local.ts --fast` 를 돌린다. 공개 정보 검사를 포함한 가벼운 단계만 돈다.
+3. push 하고 Draft PR 을 연다. 타입, 단위 테스트, 구조 규칙, lint, 포맷은 CI 가 확인한다. 실패하면 고쳐 다시 push 한다.
+4. CI 를 통과하고 필요한 독립 verify 를 마치면 Ready 로 바꾼다.
+
 공개 정보 검사는 추적 파일의 지금 내용만 보므로, 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
-`check-local.ts` 는 가벼운 단계를 먼저 돌리고 나머지만 스스로 맥 공용 대기열에 넣는다. `orch slot heavy` 로 감싸지 않는다.
+CI 가 돌지 못할 때는 `--fast` 대신 `--no-ci` 로 CI 가 맡던 빠른 검사까지 로컬에서 돌린다. 가벼운 단계 뒤의 나머지를 스스로 맥 공용 대기열에 넣으므로 `orch slot heavy` 로 감싸지 않는다.
 어느 단계를 돌리고 무엇을 CI 에 넘기는지는 그 스크립트의 머리말이 갖는다.
 
 ```bash
