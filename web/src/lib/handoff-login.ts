@@ -75,6 +75,8 @@ export type LoginCardState = {
   step: LoginStep;
   fields: LoginField[];
   notice: LoginNotice | null;
+  /** 사람이 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 없으면 `null` 이다. 옛 웹이 모르는 `notice` 를 받지 않게 따로 온다. */
+  unpressed: string | null;
   /** 서버가 늘 비워 보낸다. 웹은 이 값을 쓰지 않고 모양만 본다. */
   tab: string | null;
   /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
@@ -361,6 +363,10 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     step: row.step as LoginStep,
     fields: fields as LoginField[],
     notice: notice as LoginNotice | null,
+    // 안내만 바꾸는 칸이라 모양이 달라도 카드를 버리지 않고 안내 없이 그린다
+    unpressed: isText(row.unpressed, LOGIN_OPTION_LENGTH)
+      ? row.unpressed
+      : null,
     tab: tab as string | null,
     approval,
     provider,
@@ -411,6 +417,9 @@ export function loginCardText(state: LoginCardState): string | null {
     return "다른 카드에서 로그인을 마치면 이어서 해요.";
   if (state.notice === "reenter")
     return "다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요?";
+  // 고른 간편 로그인 단추를 누르지 못했다. 다른 선택지와 칸은 그대로 둔다
+  if (state.unpressed)
+    return `${state.unpressed} 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.`;
   // 보낸 값을 사이트 화면에 넣지 못했다. 카드는 접지 않고 넣던 칸을 그대로 둔다
   if (state.notice === "unfilled")
     return "값을 넣지 못했어요. 화면에서 직접 해 주세요.";

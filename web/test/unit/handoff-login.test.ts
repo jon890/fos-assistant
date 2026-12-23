@@ -18,6 +18,7 @@ const STATE: LoginCardState = {
   step: "CREDENTIALS",
   fields: ["username", "password"],
   notice: null,
+  unpressed: null,
   tab: "ABC123",
   approval: null,
   providers: [],
@@ -343,6 +344,22 @@ test("누르는 칸으로 접힌 줄의 종류를 정하고, 간편 로그인은
     rejectedText("coupang.com", "데이터 요청에 실패 하였습니다"),
     "coupang.com 사이트가 로그인을 받지 않았어요: 데이터 요청에 실패 하였습니다",
   );
+});
+
+test("누르지 못한 간편 로그인의 이름은 안내에 넣고, 칸이 없거나 모양이 달라도 카드는 안내 없이 그린다", () => {
+  const refused = safeLoginCardState({ ...STATE, unpressed: "네이버" });
+  assert.ok(refused);
+  assert.equal(
+    loginCardText(refused),
+    "네이버 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.",
+  );
+  const { unpressed: _omitted, ...oldServer } = STATE;
+  assert.equal(safeLoginCardState(oldServer)?.unpressed, null);
+  for (const broken of [1, "", "가".repeat(41)])
+    assert.equal(
+      safeLoginCardState({ ...STATE, unpressed: broken })?.unpressed,
+      null,
+    );
 });
 
 test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
