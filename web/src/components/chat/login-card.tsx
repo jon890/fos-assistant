@@ -40,6 +40,7 @@ import {
   LoginBand,
   LoginCollapsed,
   LoginLine,
+  focusScreenOpen,
 } from "./login-card-parts";
 import { LoginForm, type FormText } from "./login-form";
 import { LoginRefused } from "./login-refused";
@@ -104,7 +105,10 @@ export function LoginCard({
     WAITING_STEPS.includes(state?.step ?? "UNKNOWN") ||
     state?.step === "WORKING";
   if (waiting && !expanded) setExpanded(true);
-  const close = () => onScreenChange(false);
+  const close = () => {
+    onScreenChange(false);
+    focusScreenOpen(card.current);
+  };
 
   useEffect(() => {
     if (jump) card.current?.scrollIntoView({ block: "nearest" });
@@ -202,7 +206,9 @@ export function LoginCard({
           sub={loginCardText(state)}
         />
         <div className="flex items-center justify-between gap-2">
-          <FootLink onClick={login.openScreen}>화면 열기</FootLink>
+          <FootLink data-screen-open="" onClick={login.openScreen}>
+            화면 열기
+          </FootLink>
           <FootLink onClick={stopCard}>{stop.label}</FootLink>
         </div>
       </ChatCardFrame>
@@ -260,6 +266,7 @@ export function LoginCard({
         )}
         {screenOpen ? (
           <LoginScreen
+            handoffId={handoff.handoffId}
             screenKey={screenKey}
             conversationId={conversationId}
             line={head.title}
@@ -428,11 +435,12 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
 }
 
 /**
- * 카드 안에서 연 넘겨받은 화면이다. 휴대폰(1024px 미만)은 화면 전체를 덮고 데스크톱은 카드 안에 펼친다. 얇은 줄의 한 줄은 카드 머리의
+ * 카드 안에서 연 넘겨받은 화면이다. 휴대폰(1024px 미만)은 화면 전체를 덮고 데스크톱은 창 오른쪽에 연다. 얇은 줄의 한 줄은 카드 머리의
  * 제목이고, 「다 했어요」 는 사람이 로그인을 마쳤다는 카드의 완료다. 「그만할래요」 는 서버를 부르지 않고 화면만 접어 카드의 칸과 단계로
  * 돌아간다. 로그인 포기는 카드에 남은 단추가 맡는다(handoff-screen 스펙 REQ4, DECISION35, 설계 「진입점마다 단추」).
  */
 export function LoginScreen({
+  handoffId,
   screenKey,
   conversationId,
   line,
@@ -445,6 +453,7 @@ export function LoginScreen({
   onReopen,
   onDone,
 }: {
+  handoffId: string;
   /**
    * 「다시 열기」 마다 바뀐다. 원격 화면만 새로 만들고 껍데기는 그대로 둔다. 껍데기를 새로 만들면 옛 껍데기가 이력 칸을 빼는 뒤로 가기를
    * 새 껍데기가 받아 화면이 접힌다
@@ -468,9 +477,9 @@ export function LoginScreen({
   return (
     <ScreenStage
       testId="login-card-screen"
+      id={handoffId}
       label={line}
       onClose={onClose}
-      fullscreen
     >
       <BrowserScreen
         key={screenKey}

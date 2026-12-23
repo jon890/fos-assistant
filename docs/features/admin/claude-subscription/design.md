@@ -13,7 +13,7 @@
 | REQ14 | 단계 목록 응답(`GET /api/v1/chat/model-tiers`)에 그 대화에서 쓸 수 있는 범주 목록과 범주마다의 단계를 더한다. 고르기 경로(`PUT /conversations/{id}/model-tier`)가 범주를 받고, 범주를 바꾸면 그 자리에서 이어 쓸 단계를 정해 대화와 사용자 기본에 한 트랜잭션으로 저장한다. 「아래 범주 고르기」 |
 | REQ5 | `ModelTierService` 의 해석이 단계 대신 (범주, 단계) 짝을 정하고 그 범주의 단계표로 provider 와 모델을 만든다. 공용 범주는 지금 코드 경로 그대로이고, 개인 구독 범주만 빈 단계를 그 범주의 기본 단계로 바꾼다 |
 | REQ17 | 범주를 쓸 수 있는지는 「범주를 쓸 수 있는 조건」 표 하나로 정하고, 목록과 실행이 같은 판정을 부른다. 토큰을 지운 대화는 Hermes 를 부르기 전에 실행 줄을 실패로 남긴다. 관리자가 끈 범주는 해석에서 그룹 기본 범주로 바꾸고 저장된 값은 건드리지 않는다 |
-| REQ18 | 실행 종류별 범주는 아래 표와 같다. 위임은 부모 실행의 범주와 단계를, 로그인 판단과 답 중 글 판단은 원래 실행의 provider 에 해당하는 범주와 판단 단계를 쓴다. 그 에이전트에서 범주를 쓸 수 없거나 판단 칸이 비면 공용으로 간다. `ModelTierService.judgeChoice` 가 판단 모델 해석을 맡는다 |
+| REQ18 | 실행 종류별 범주는 "실행 종류별 범주" 의 표와 같다. `ModelTierService` 가 해석을 맡는다. 사람 없는 실행은 `resolveAutomatic`(추천 질문은 `ownerDetachedChoice`), 맡긴 실행은 `resolveDelegated`, 판단은 `judgeChoice`, 채점은 `detachedChoice` 다 |
 | REQ19 | provider 선언이 provider 플러그인 설정(초과 사용 알림 notify, 여유 비율 95)을 갖고, 대시보드 plugin 이 토큰을 쓸 때 그 profile 의 provider 플러그인 설정으로 쓴다. notify 는 사용량 조회 실패와 여유 비율로 요청을 거절하지 않는다. 여유 비율 값은 선언에 남기지만 적용되지 않는다. 고정 Hermes 와 고정 provider 플러그인, 가짜 Claude Code CLI 로 도는 실측 검사가 지킨다 |
 | REQ20 | v0.23.2 의 보조 호출 넘김은 profile 의 기본 provider 가 정해져 있고 `fallback_providers` 와 보조 호출의 `fallback_chain` 이 비어 있으면 다른 provider 를 찾지 않는다. 지금 profile 틀이 이 조건이다. 틀의 그 값을 계약 검사로 고정하고, 토큰을 읽을 수 있는 profile 의 공용 실행에서 Anthropic 직접 호출을 막고, 실측 검사로 확인한다. 「보조 호출과 하위 에이전트」 |
 | REQ2 | 설정에 "AI 구독" 화면을 더한다. 저장 경로가 선언의 형식 정규식만 검사한다. 관리자가 켜지 않았고 남은 토큰도 없으면 목록이 비고 설정 줄을 그리지 않으며, 넣기는 `SUBSCRIPTION_NOT_OFFERED` 로 거절한다. 끈 동안 토큰이 남았으면 지우기만 받는다. 화면 안내 문구는 선언의 `credential.guide` 가 갖는다 |
@@ -29,12 +29,7 @@
 | REQ13 | 사용자 정리에 참여자를 하나 더한다. PR3 의 참여자는 칸만 비우고 PR4 가 profile 사본 지우기를 더한다. 지우기 전에 그 사용자의 토큰을 쓴 profile 모두에서 토큰 줄과 플러그인을 지운다. 사용자 줄이 지워지며 JSON 칸도 함께 사라지고, 데이터 key 를 지우므로 남은 백업의 암호문도 풀리지 않는다 |
 | REQ15 | 운영 파일럿이다. 이 설계는 확인할 항목만 「검증 전략」 에 둔다 |
 
-| 실행 종류 | 범주 |
-| --- | --- |
-| 사용자가 보낸 turn, 다시 만들기, 사람이 연 트리의 결과 turn | 대화의 범주 |
-| 위임 실행 | 부모 실행의 범주, 사용할 수 없으면 공용 |
-| 로그인 판단, 답 중 글 판단 | 원래 실행의 범주에서 판단 단계, 사용할 수 없거나 칸이 비면 공용 |
-| 예약 작업, 아침 브리핑, 먼저 살펴보기, 대화 밖 요약, 추천 질문, 품질 평가 | 공용(평가가 모델을 고정하면 그 모델) |
+실행 종류마다 어느 범주로 도는지는 아래 "실행 종류별 범주" 가 갖는다.
 
 ## 책임과 경계
 
@@ -113,12 +108,28 @@ flowchart LR
 | 경로 | 하는 일 |
 | --- | --- |
 | `GET /api/model-providers` | 선언 목록과 선언마다 `installable`(고정 원본에 그 플러그인 폴더가 있는가)을 낸다. Control Plane 은 30초마다 다시 읽고, 읽지 못하면 마지막으로 읽은 목록을 쓴다 |
-| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision}`. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
+| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision}`. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "등록 확인"). 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
 | `POST /api/model-provider-credentials/image-check` | 본문 `{profile, provider, model}`. 그 profile 의 지금 설정으로 Hermes 의 두 사진 판정을 불러 `{mode, supportsVision}` 을 답한다. `mode` 는 `native` 나 `text`, `supportsVision` 은 참, 거짓, 모름이다. 아래 「사진 입력」 의 실행 전 확인이 쓴다 |
 | `DELETE /api/model-provider-credentials` | 본문 `{profile, provider}`. 토큰 줄, provider 플러그인 설정과 폴더를 지운다. 없으면 성공으로 답한다 |
 
 지금의 `PUT /api/env` 허용 key 는 넓히지 않는다. 그 경로로 쓴 값은 지울 곳이 없다는 까닭이 그대로이기 때문이다(`env.py` 의 `_check_env_update`).
 플러그인을 profile 에 복사한 뒤 gateway 는 그 profile 의 플러그인 폴더를 짧은 주기로 다시 훑고, 모르는 provider 이름을 만나면 바로 다시 훑어 찾는다(v0.23.2 `providers/__init__.py` 의 `_home_layer`). gateway 를 다시 띄우지 않는다. 대시보드 plugin 은 gateway 와 다른 프로세스라 그쪽에서 다시 훑기를 불러도 gateway 에는 효과가 없으므로 부르지 않는다.
+
+**등록 확인(2026-12-23 추가).** 다시 훑기만으로는 부족하다. 모델 목록 조회 둘이 겹쳐 같은 플러그인을 읽으면 Hermes 가 등록을 잃고, 파일이 바뀌거나 다시 뜰 때까지 다시 읽지 않는다([Hermes 계약](../../../../hermes/docs/contract/extension-points.md) 의 "겹친 조회가 provider 등록을 지운다"). 그래서 대시보드 plugin 은 `PUT` 에 바로 답한 뒤, 뒤에서 gateway 안의 fos-ctx 에게 등록 여부를 묻는다. 저장 요청 하나가 그 사용자의 에이전트를 차례로 돌아서, 답하기 전에 확인하면 에이전트마다 5초 넘게 저장이 길어진다.
+
+| fos-ctx 의 답 | 대시보드 plugin 이 하는 것 |
+| --- | --- |
+| 등록됨 | 플러그인을 바꾸지 않는다. 갓 바꿨으면 5초, 10초, 20초 간격으로 다시 보고, 그사이 사라졌으면 아래처럼 되살린다 |
+| 답 없음(gateway 가 꺼짐, 옛 fos-ctx) | 바꾸지 않는다. 토큰이나 플러그인을 갓 바꿨으면 60초까지 다시 묻는다. 그래도 답이 없으면 모름으로 남기고 다음 맞추기가 다시 확인한다 |
+| 등록을 잃음 | 플러그인 폴더를 새 시각의 사본으로 바꾸고 다시 묻는다. 확인 한 번마다 최대 30번, 60초까지만 되풀이한다. 다시 볼 때 되살리면 다시 보기를 처음부터 시작하므로 전체는 더 길어질 수 있다. 되살린 횟수의 합이 30번에 이르면 새로 시작하지 않는다. 매번 마지막 다시 보기에서 잃는 최대 경우에는 기다리는 시간만 약 17분(1,050초)이고, 확인하는 시간은 따로 든다 |
+| 끝내 등록되지 않음 | 실패로 남기고 오류 로그를 쓴다. 다음 맞추기의 `PUT` 에 `503`(`PROVIDER_NOT_REGISTERED`)으로 답하면서 다시 확인한다 |
+
+토큰 없는 profile 에는 플러그인을 두지 않고 묻지도 않는다. 이 확인으로도 막지 못하는 실패는 아래와 같다. 어느 경우든 다른 모델로 넘어가지 않는다.
+
+- 저장 직후 확인이 끝나기 전에 보낸 대화는 `CONNECT_FAILED` 로 실패할 수 있다
+- 먼저 시작한 조회가 늦게 끝나면 이미 확인한 등록도 지울 수 있다. 등록이 사라지는 것은 Hermes 안에서 일어나 막지 못하고, 다시 볼 때 되살린다. 다시 볼 때까지 최대 20초쯤은 대화가 실패할 수 있고, 마지막 재확인 뒤에 잃으면 다음 10분 맞추기가 고친다
+- 확인이 상한을 다 쓰고 실패로 끝나면 다음 맞추기가 다시 확인할 때까지 최대 10분 동안 Claude 를 쓰지 못할 수 있다. 이미 등록을 잃은 profile 도 다음 맞추기에서 고쳐진다
+- 도는 대화는 Hermes 가 따로 떠 둔 사본의 코드를 쓰므로, 등록이 남아 있으면 폴더를 바꿔도 끊기지 않는다. 모델을 여러 번 부르는 대화 도중에 등록이 사라지면 다음 호출이 실패할 수 있다
 
 ### 모델 설정 JSON
 
@@ -142,7 +153,7 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 | `conversation.model_category` | VARCHAR(64) NULL | 비면 공용 범주. 아니면 선언 id |
 | `app_user.model_default_category` | VARCHAR(64) NULL | 같다 |
 
-빈 값을 공용 범주로 읽어 지금의 모든 줄이 바뀌지 않는다(REQ1). 이 두 컬럼은 `model_tier`, `model_default_tier` 와 같은 전용 `UPDATE` 로 짝을 맞춰 바꾼다. 예약 작업(`task`)과 실행 기록(`agent_execution`)에는 범주 컬럼을 더하지 않는다. 예약 작업은 공용 범주로만 돌고(스펙 DECISION28), 실행 기록은 실제 provider 로 범주를 알 수 있다.
+빈 값을 공용 범주로 읽어 지금의 모든 줄이 바뀌지 않는다(REQ1). 이 두 컬럼은 `model_tier`, `model_default_tier` 와 같은 전용 `UPDATE` 로 짝을 맞춰 바꾼다. 예약 작업(`task`)과 실행 기록(`agent_execution`)에는 범주 컬럼을 더하지 않는다. 예약 작업은 주인의 기본 범주로 돌고(스펙 DECISION28), 실행 기록은 실제 provider 로 범주를 알 수 있다.
 
 ### 범주를 쓸 수 있는 조건
 
@@ -166,6 +177,18 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 | 에이전트가 공개로 바뀌었거나 주인이 바뀌었다 | 공용. 목록에도 Claude 가 없고 공용이 고른 상태로 보인다(스펙 REQ11 인수 조건). 저장된 값은 그대로다 | 공용 |
 | 위임 받은 에이전트가 공개이거나 남의 것이다 | 공용 범주로 해석한다(REQ18) | 해당 없음 |
 | profile 목록에 아직 인증됨이 아니다 | 그대로 Hermes 로 보낸다. 실행 직전에 확인하지 않는다는 스펙 DECISION15 를 따른다. 실패는 아래 「실패 분류」 로 간다 | 공용. 새 대화 목록에 아직 보이지 않는 범주로 시작하지 않는다 |
+
+### 실행 종류별 범주
+
+| 실행 | 범주와 단계 |
+| --- | --- |
+| 사용자가 보낸 turn, 다시 만들기, 사람이 연 트리의 결과 turn | 대화의 범주와 단계 |
+| 아침 브리핑, 먼저 살펴보기, 비서 제안, 하루 정리, 기억 처음 채우기와 나누기, 예약 작업, 사람 없는 트리의 결과 turn, 대화방 요약, 추천 질문 | 그 사용자의 기본 범주와 단계. 예약 작업의 단계가 있으면 그 단계 |
+| 맡긴 실행 | 부모 실행의 범주와 단계 |
+| 로그인 판단, 답 중 글 판단 | 원래 실행의 범주와 판단 단계 |
+| 품질 평가 | 공용. 모델을 고정했으면 그 모델 |
+
+사람 없는 실행은 기본 범주가 비었으면 지금처럼 공용으로 돈다. 시작할 때 그 범주를 쓸 수 없거나(위 표의 조건, 인증됨 아님 포함) 토큰이 거절됨이거나 만료(넣은 날로부터 선언의 `lifetimeDays` 가 지남)됐거나 단계 칸이 비어도 실패하지 않고 공용으로 돈다. 이 실행들은 본인 에이전트(기본 비서, 또는 주인이 요청자인 에이전트)에서 돌아 다른 가족의 토큰을 쓰지 않는다.
 
 ### 범주 고르기
 
@@ -236,7 +259,7 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 | `AUTH` | 아래 「인증 실패를 거절로 보는 조건」 을 모두 채울 때만 항목을 `REJECTED` 로 두고 알림 하나를 남긴다. 채우지 못하면 거절로 보지 않는다. 이 처리는 `DELETE` 를 보내지 않는다. 자격을 잃은 profile 의 토큰은 「`RUNNING` 실행 줄 없음」 을 잠금 안에서 확인하는 맞추기 주기만 지운다. 어느 쪽이든 이번 실행은 실패이고 대화에 안내가 보인다 |
 | `BILLING`, `OVERLOAD` | 대화에 안내 |
 | `UNAVAILABLE` | provider 플러그인이 profile 에 토큰이 없다며 거절한 글(로그인 격리)이다. 설치나 토큰 반영 문제임이 확실한 신호라서 이것에만 다시 쓰기와 관리자 알림을 연결한다. 에이전트 잠금 안에서 자격을 다시 읽고, 자격이 있으면 그 profile 에 `PUT` 을 먼저 한 번 보낸다. 자격이 없으면 보내지 않고 관리자에게도 알리지 않는다. `changed` 가 참이면 토큰이나 플러그인이 빠졌던 것이라 알리지 않고, 대화 안내에 다시 보내 달라는 문장을 붙인다. 거짓이거나 쓰지 못했으면 `ADMIN` 에게 알림 하나. 같은 선언의 알림이 읽지 않은 채 있으면 더하지 않는다. 그 그룹 관리자에게 읽지 않은 알림이 있을 때만 대화 안내에 "관리자에게 알렸어요" 를 붙인다(2026-12-04 개정) |
-| `CONNECT_FAILED` | Hermes 공통 `no_credentials` 글이다. 실행 파일 없음, 플러그인 없음, 그 밖의 로그인 문제가 모두 같은 글이라 원인을 가리지 못한다(고정 Hermes `gateway/run_turn_runner.py` 의 `_resolution_failure_reply`). 다시 쓰거나 알리지 않고 대화에 안내만 한다. 빠진 플러그인과 토큰은 맞추기 주기가 다시 쓴다(2026-12-04 개정) |
+| `CONNECT_FAILED` | Hermes 공통 `no_credentials` 글이거나, 실행을 시작하는 도중 provider 등록이 사라졌을 때 나는 `OpenAI.__init__() got an unexpected keyword argument 'command'` 다. 뒤의 글은 위 "등록 확인" 이 되살린다. 공통 글은 실행 파일 없음, 플러그인 없음, 그 밖의 로그인 문제가 모두 같은 글이라 원인을 가리지 못한다(고정 Hermes `gateway/run_turn_runner.py` 의 `_resolution_failure_reply`). 다시 쓰거나 알리지 않고 대화에 안내만 한다. 빠진 플러그인과 토큰은 맞추기 주기가 다시 쓴다(2026-12-04 개정) |
 
 **인증 실패를 거절로 보는 조건.** 실행이 실제로 쓴 토큰이 지금 사용자가 넣어 둔 토큰과 같은 버전일 때만 거절로 본다.
 
@@ -262,7 +285,7 @@ v0.23.2 소스를 읽어 확인한 것이다. 스펙 「Hermes 와 플러그인�
 | 보조 provider 를 명시한 작업만 기본 모델로 넘어간다 | `_try_main_agent_model_fallback` |
 | 이미지 보조 호출(vision)은 실행 provider 로 만들지 못하면 위 확인 없이 OpenRouter, Nous, DeepInfra 차례로 찾는다 | `_vision_auto_route` |
 
-지금 profile 틀은 `model.provider` 를 늘 채우고 `fallback_providers: []` 이며 `auxiliary` 와 `delegation` 의 provider 칸이 없다(`hermes/profile-template/config.yaml.template`).
+지금 profile 틀은 `model.provider` 를 늘 채우고(모델을 부르지 않는 이름만 있는 제공자여도 정해진 것으로 본다) `fallback_providers: []` 이며 `auxiliary` 와 `delegation` 의 provider 칸이 없다(`hermes/profile-template/config.yaml.template`).
 그래서 Claude 실행의 보조 호출은 Claude provider 로만 돌거나 실패하고, 공용 범주 실행의 보조 호출은 공용 provider 로만 돌거나 실패한다. 하위 에이전트는 위임 설정이 비어 부모 provider 를 이어받는다.
 **사진 입력.** Hermes 는 사진이 붙은 실행에서 두 번 판정한다. 둘 가운데 하나라도 원본 전달이 아니면 보조 vision 호출로 사진을 글로 바꾼다. 그 보조 호출은 위 표의 마지막 줄대로 다른 provider 를 찾는다. vision 도구를 꺼도 이 길은 남는다.
 
@@ -289,7 +312,7 @@ v0.23.2 소스를 읽어 확인한 것이다. 스펙 「Hermes 와 플러그인�
 
 | 자리 | 막는 것 |
 | --- | --- |
-| 실행 해석 | 공용 범주로 해석한 provider(모델을 넣지 않는 실행은 profile 기본 provider)가 어느 선언의 `tokenReaders` 에 있고, 그 profile 이 사용자 토큰을 읽을 수 있으면 실행 줄을 실패로 남긴다. 오류 코드는 지금 숨김과 같은 `MODEL_HIDDEN` 이다. 「읽을 수 있다」 는 에이전트가 비공개이고 주인에게 그 선언의 항목이 상태와 상관없이 있다는 뜻이다. 관리자가 범주를 꺼도 토큰 사본이 남으므로 켜짐과 상관없이 본다. 항목이 없는 profile 은 지금처럼 그룹 자격증명으로 돈다 |
+| 실행 해석 | 공용 범주로 해석한 provider가 어느 선언의 `tokenReaders` 에 있고, 그 profile 이 사용자 토큰을 읽을 수 있으면 실행 줄을 실패로 남긴다. 오류 코드는 지금 숨김과 같은 `MODEL_HIDDEN` 이다. 「읽을 수 있다」 는 에이전트가 비공개이고 주인에게 그 선언의 항목이 상태와 상관없이 있다는 뜻이다. 관리자가 범주를 꺼도 토큰 사본이 남으므로 켜짐과 상관없이 본다. 항목이 없는 profile 은 지금처럼 그룹 자격증명으로 돈다 |
 | 관리자 화면 | 공용 목록과 저장은 지금 그대로라 구독과 상관없이 Anthropic 직접 호출 모델도 고르고 저장할 수 있다. 개인 구독 범주가 켜진 동안 공용 단계가 그 provider 를 가리키면 화면이 그 단계 옆에 「토큰을 넣은 사용자의 비공개 에이전트에서는 이 단계가 돌지 않아요」 를 보인다. 막지는 않는다 |
 | 토큰 쓰기 | 대시보드 plugin 이 `PUT` 을 받으면 그 profile 의 `model.provider` 가 선언의 `tokenReaders` 에 있을 때 `refused`(`PROVIDER_READS_TOKEN`)로 답한다. plugin 은 스스로 지우지 않는다. Control Plane 은 그 profile 을 경고로 남기고, 이미 쓴 토큰이 있을 수 있으므로 맞추기 주기의 규칙대로(에이전트 잠금 안에서 `RUNNING` 실행 줄이 없을 때) `DELETE` 를 보낸다. 그 에이전트는 「범주를 쓸 수 있는 조건」 의 마지막 줄(인증됨)을 채우지 못해 Claude 범주가 보이지 않는다 |
 
@@ -330,7 +353,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | REQ1 | backend: v1 JSON 그룹의 단계 목록 응답과 실행 요청 값이 바뀌기 전과 같음(비운 단계, 칸 정의 없음, provider 를 비운 옛 정의). 선언 조회가 404 일 때 켜기 저장 거절. 선언은 배포됐지만 개인 구독을 켜지 않았고 토큰 항목이 없는 그룹에서, 그룹 자격증명으로 쓰던 Anthropic 직접 호출 모델이 관리자의 공용 모델 후보에 있고, 그 모델을 공용 단계로 저장한 뒤 다시 읽으면 같은 값이며, 그 단계의 실행 요청이 그 provider 와 모델로 감. 브라우저 테스트: 켜지 않은 설치에서 입력창, 설정, 에이전트 상세에 Claude 가 없음. 같은 설치의 관리자 화면에서 Anthropic 직접 호출 모델을 골라 저장하고 다시 열어도 남음 |
 | REQ16 | backend: v1 읽기 뒤의 이름 출처, 관리자가 아닌 요청 거절, 선언에 없는 모델 거절. 브라우저 테스트: 이름 바꾸기와 Claude 단계표 저장 |
 | REQ14 | backend: 범주 바꾸기 저장 규칙 표의 다섯 줄, 옛 본문이 범주를 지우지 않음. 브라우저 테스트: 스펙 인수 조건의 화면 흐름 |
-| REQ5, REQ17, REQ18 | backend: 가짜 Hermes 가 받은 요청의 provider 와 모델. 「범주를 쓸 수 있는 조건」 과 실행 해석 표의 줄마다 하나. 토큰을 지운 대화는 Hermes 요청이 0 번이고 실행 줄이 실패. Claude 를 고른 기본 대화에서 단계 없는 예약 작업, 아침 브리핑, 살펴보기 turn 이 공용 모델로 가는 것 |
+| REQ5, REQ17, REQ18 | backend: 가짜 Hermes 가 받은 요청의 provider 와 모델. 「범주를 쓸 수 있는 조건」 과 실행 해석 표의 줄마다 하나. 토큰을 지운 대화는 Hermes 요청이 0 번이고 실행 줄이 실패. 사람 없는 실행이 기본 범주, 기본 범주 없음, 토큰 없음에 따라 고르는 모델과, 다른 사용자의 실행이 이 사용자의 토큰 범주로 가지 않는 것 |
 | REQ2, REQ3 | backend: 형식 거절, KEK 없음 거절, 데이터베이스와 로그, 응답에 원문이 없음(합성 토큰으로 전체 표 문자열 검색). 브라우저 테스트: 화면 안내 |
 | REQ4, REQ11, REQ12 | hermes: 새 plugin 경로의 쓰기, 같은 값이면 쓰지 않음, 지우기, 관리 표식 없는 profile 거절. backend: 반영 차례, 사용자 경로와 관리자 경로의 공개 전환과 주인 변경의 거절과 지우기, 공개 전환과 겹친 저장이 공개 profile 에 쓰지 않음, 맞추기 주기가 자격 없는 profile 에 `DELETE` 를 보냄 |
 | REQ6, REQ19, REQ20 | 실측 항목은 위 "보조 호출과 하위 에이전트" 의 사진 입력과 공용 실행 두 단락이 더한다. **실측 검사.** 고정 Hermes 와 고정 provider 플러그인을 받아 가짜 Claude Code CLI(사용량 답과 한도 사건, 402, 401, 529 를 정해 돌려주는 실행 파일)와 가짜 외부 endpoint 를 두고 실제 gateway 를 띄운다. 스펙 인수 조건을 그대로 본다. CI 에서는 `hermes/`, 선언, 틀이 바뀐 PR 과 하루 4번 도는 정기 실행에서 돈다. 가짜 Hermes 검사로 대신하지 않는다. 하위 에이전트는 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 위임 경로 함수를 직접 부르고, 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 공용 provider 의 보조 호출만 직접 일으킨다. 과부하도 같은 까닭으로 실측에 넣지 않는다(2026-12-04 개정, PR5) |
@@ -349,7 +372,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | 바뀌는 규칙 | 고칠 파일 | PR |
 | --- | --- | --- |
 | 모델 선택(범주와 단계, 쓸 수 없는 대화, 대화 없는 실행) | [`model-usage.md`](../model-usage/flow.md) 의 "모델 선택", [`chat.md`](../../chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값"(범주 칸) | PR1, PR2 |
-| 예약 작업의 모델 단계 | [`schedule.md`](../../proactive/schedule/README.md) 의 모델 단계 줄에 「공용 범주로 돈다」 | PR2 |
+| 예약 작업의 모델 단계 | [예약 작업 흐름](../../proactive/schedule/flow.md) 의 모델 범주 서술에 "주인의 기본 범주로 돈다" | PR2 |
 | 서버 비밀값 스펙의 구독 로그인 규칙 | [`secret-store/spec.md`](../../platform/secret-store/spec.md) 의 그 결정 줄에 개정 줄, [`code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」 에 사용자 구독 토큰 줄 | PR3 |
 | AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 "대체된 부분" 줄(이 PR), [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md#우리가-더하는-것) 의 "우리가 더하는 것" | 이 PR, PR4 |
 | Hermes 하위 에이전트와 보조 호출 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) 에 "보조 호출과 하위 에이전트의 provider" 절. 위 표의 사실과 실측 결과 | PR5 |
@@ -397,7 +420,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | DECISION12 | 결정 기록 | 새 ADR [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) 을 만들고 ADR-002 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 에 대체된 부분 줄을 단다 | 작성자 | 그룹이 AI 계정을 함께 쓴다는 결정과 그룹에 단계표 하나라는 결정의 예외다. 되돌리면 데이터와 Hermes 계약을 함께 바꿔야 한다 |
 | DECISION13 | 토큰 모듈의 자리 | 새 최상위 패키지 `subscription` 을 `people` 과 `connector` 사이에 둔다. 선언 캐시는 `model.provider` 에 둔다 | 작성자 | 토큰 반영이 `agent`, `usage`, `chat`, `notification` 을 부르므로 그보다 위여야 한다(`TopLevelPackageOrder`). 아래층이 부를 일은 port 로 뒤집는 지금 방식(`AgentConnectorBindings`)을 따른다. 독립 검토(2026-12-01)의 지적이다 |
 | DECISION14 | 자격 없는 profile 의 토큰 | 맞추기 주기가 그룹의 에이전트마다 있어야 할 상태를 정해 `PUT` 이나 `DELETE` 를 보내고, 보내기 직전에 에이전트별 잠금 안에서 자격을 다시 읽는다 | 작성자 | 공개 전환과 겹친 저장, 관리자 경로의 주인 변경처럼 이벤트 하나를 놓쳐도 다음 주기가 지운다. 독립 검토(2026-12-01)의 지적이다 |
-| DECISION15 | 실행 종류별 범주 | 로그인 판단과 답 중 글 판단은 원래 실행의 범주에 정한 판단 단계로, 사용할 수 없거나 판단 칸이 비면 공용으로 돈다. 예약 작업, 아침 브리핑, 추천 질문, 모델 고정이 없는 평가는 공용 범주로 돈다 | 사용자 2026-12-20 개정 | 사용자 결정으로 대화의 판단도 사용자가 택한 범주를 따른다. 대화 없는 자동 실행의 변경은 후속 작업이다 |
+| DECISION15 | 실행 종류별 범주 | 사람 없는 실행은 그 사용자의 기본 범주로, 로그인 판단과 답 중 글 판단은 원래 실행의 범주에 정한 판단 단계로 돈다. 쓸 수 없거나 단계 칸이 비면 공용이다. 모델 고정이 없는 평가는 공용이다. "실행 종류별 범주" | 사용자 2026-12-20 개정 | 토큰을 넣고 범주를 고른 사용자의 실행은 사람이 없어도 같은 범주를 써야 한다 |
 | DECISION16 | 사용자 기본에서 온 범주를 쓸 수 없을 때 | 공용으로 시작한다. 대화에 저장된 범주만 실패시킨다 | 작성자 | 스펙 REQ17 의 「사용자 기본 범주를 그 대화에서 쓸 수 없으면 그룹 기본 범주로 시작한다」. 사용자가 그 대화에서 고른 적이 없으므로 말없이 바꾸는 것이 아니다 |
 | DECISION17 | 공용 실행이 사용자 토큰으로 가는 길 | 공용 범주의 실행 해석과 토큰 쓰기 두 곳에서 Anthropic 직접 호출 provider 를 막는다. 막는 범위는 DECISION21 이 정한다 | 작성자 | 독립 verify(2026-12-01)의 지적이다. 목록에서 빼는 것만으로는 이미 저장된 단계와 profile 기본값이 남는다 |
 | DECISION18 | 사진 입력의 보조 vision 호출 | 선언에는 사진을 받는 모델만 두고, 토큰 쓰기가 profile 설정의 모델별 `supports_vision` 을 참으로 쓴다. Hermes core 는 고치지 않는다. 모델별 설정만으로는 보조 호출을 다 막지 못하므로 막는 판정은 DECISION22 가 정한다 | 작성자 | 독립 verify(2026-12-01)의 지적이다. 앞서는 칸(강제 입력 모드, 명시한 보조 vision, `model.supports_vision`)이 있다는 것은 세 번째와 네 번째 검증이 찾았다 |

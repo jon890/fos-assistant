@@ -178,6 +178,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OfferCandidate'
+        recommendation:
+          $ref: '#/components/schemas/OfferRecommendation'
+        comparisons:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/OfferComparison'
         quantity:
           type: integer
           format: int32
@@ -218,6 +225,54 @@ components:
           type: boolean
         canRetry:
           type: boolean
+    OfferRecommendation:
+      type: object
+      description: 비서가 비교해 추천한 후보와 옵션 및 이유다. 구매 선택이나 승인을 뜻하지 않는다.
+      required: [candidateId, optionIds, reason]
+      properties:
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+    OfferComparison:
+      type: object
+      description: 비서가 실제로 확인한 비교 상품과 구성 및 예상 결제 조건이다. 읽지 못한 값은 생략한다.
+      required: [title]
+      properties:
+        title:
+          type: string
+        store:
+          type: string
+        configuration:
+          type: string
+        unitCount:
+          type: integer
+          format: int32
+          minimum: 1
+        unitLabel:
+          type: string
+        expectedTotalKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        expectedRewardKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        conditionalRewardKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        rewardConditions:
+          type: string
+        excludedReason:
+          type: string
     OfferCandidate:
       type: object
       required: [id, title, store, url, priceKrw, available, options]
@@ -272,7 +327,8 @@ components:
           type: boolean
     ChoiceConditions:
       type: object
-      required: [shippingKrw, discountKrw, pointsSupported, cardsSupported, cards, ready]
+      description: 읽지 못한 금액은 생략하며, 결제 조건을 모두 확인한 경우에만 ready가 참이다.
+      required: [pointsSupported, cardsSupported, cards, ready]
       properties:
         shippingKrw:
           type: integer
@@ -298,6 +354,9 @@ components:
             $ref: '#/components/schemas/PurchaseCardChoice'
         ready:
           type: boolean
+        failureReason:
+          type: string
+          maxLength: 200
     ChoicePriceChange:
       type: object
       required: [previousTotalKrw, previousChargeKrw, orderTotalKrw, chargeKrw]
@@ -1406,6 +1465,7 @@ components:
       - REMOTE_RUN_LOST
       - HERMES_BUSY
       - PROVIDER_BLOCKED
+      - MODEL_QUOTA_EXHAUSTED
       - EMPTY_ANSWER
       - ORCHESTRATION_STEP_FAILED
       - PERSONA_STALE
@@ -1447,6 +1507,7 @@ components:
       - ATTACHMENT_INSPECTION_FAILED
       - ATTACHMENT_INSPECTION_LIMIT
       - MODEL_HIDDEN
+      - MODEL_NOT_CONFIGURED
       - MODEL_CATEGORY_UNAVAILABLE
       - MODEL_PROVIDER_UNREADABLE
       - SUBSCRIPTION_NOT_OFFERED

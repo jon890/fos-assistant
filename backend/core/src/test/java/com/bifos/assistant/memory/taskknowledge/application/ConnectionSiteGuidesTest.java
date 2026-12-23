@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 class ConnectionSiteGuidesTest {
 
     private final ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
-    private final ConnectionSiteGuides guides = new ConnectionSiteGuides(playbooks);
+    private final ConnectionSiteGuides guides = new ConnectionSiteGuides(playbooks, () -> false);
 
 
     @Test

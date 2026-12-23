@@ -195,8 +195,8 @@ class MemoryProfileHoldReadsTest {
     @Test
     @DisplayName("비슷한 주제 검사의 후보에 칸 조각이 없고 통째로 빠지는 기억도 후보가 아니다")
     void similarityUsesMaskedText() {
-        List<SimilarTopic> byName = inTransaction(() -> similarity.similarTo(user, CORE, "호칭", null, "나를 지수라고 불러", Optional.empty()));
-        List<SimilarTopic> byCat = inTransaction(() -> similarity.similarTo(user, CORE, "고양이", null, "고양이 두 마리를 키운다", Optional.empty()));
+        List<SimilarTopic> byName = inTransaction(() -> similarity.similarTo(user, CORE, null, "호칭", null, "나를 지수라고 불러", Optional.empty()));
+        List<SimilarTopic> byCat = inTransaction(() -> similarity.similarTo(user, CORE, null, "고양이", null, "고양이 두 마리를 키운다", Optional.empty()));
 
         assertThat(byName).extracting(SimilarTopic::id).doesNotContain(always.id(), mixed.id(), whole.id(), stale.id(), unsplit.id());
         assertThat(byCat).extracting(SimilarTopic::id).contains(mixed.id()).doesNotContain(stale.id(), unsplit.id());
@@ -310,6 +310,21 @@ class MemoryProfileHoldReadsTest {
         assertThat(links.brokenIn(user.id(), Set.of("core"))).extracting(link -> link.memoryId()).containsExactly(made[1].id());
         assertThat(links.fixable(user.id(), Set.of("core"), made[0].id())).isFalse();
         assertThat(links.fixable(user.id(), Set.of("core"), made[1].id())).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이어서 할 일 습관 문서는 깨진 연결이 있어도 하루 정리의 깨진 연결 재료에 없고 출처 없는 고치기도 받지 않는다")
+    void habitIsNotBrokenLinkSource() {
+        // 영역은 그룹이 갖는다. 문서를 만들 때만 그룹 있는 요청자로 부른다
+        CurrentUser member = new CurrentUser(user.id(), user.email(), user.displayName(), 1L, user.role());
+        Memory habit = inTransaction(() -> memories.createDocument(member, "core", "next-step-purchase", "이어서 할 일: 장부 적기",
+            "구매가 끝나면 [[missing-ledger]] 에 적는다"));
+        Memory open = inTransaction(() -> memories.createDocument(member, "core", "ledger", "장부", "장부는 [[missing-shelf]] 에 있다"));
+
+        assertThat(links.brokenIn(user.id(), Set.of("core"))).extracting(link -> link.memoryId()).containsExactly(open.id());
+        assertThat(links.fixable(user.id(), Set.of("core"), habit.id())).isFalse();
+        assertThat(links.fixable(user.id(), Set.of("core"), open.id())).isTrue();
     }
 
 

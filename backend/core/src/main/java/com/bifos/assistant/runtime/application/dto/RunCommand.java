@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * 실행 하나를 런타임에 보내는 데 필요한 것이다.
  *
- * <p>{@code provider} 와 {@code model} 은 둘을 함께 채우거나 함께 비운다. 비우면 런타임의 기본값으로 돈다. 어긋난 조합을
+ * <p>{@code provider} 와 {@code model} 은 둘을 함께 채우거나 함께 비운다. 비우면 Hermes 구현은 보내지 않고 거절하고, ACP 구현은 둘을 쓰지 않는다. 어긋난 조합을
  * 어떻게 다루는지는 구현이 정한다.
  *
  * @param target 이 turn 이 도는 곳

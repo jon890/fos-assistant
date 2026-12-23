@@ -11,4 +11,9 @@ public record PurchaseActOutcome(boolean refused, Map<String, Object> body, Stri
     public PurchaseActOutcome(boolean refused, Map<String, Object> body) {
         this(refused, body, null);
     }
+
+
+    public PurchaseActOutcome with(Map<String, Object> next) {
+        return new PurchaseActOutcome(refused, next, nextTab);
+    }
 }

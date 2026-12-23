@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +44,8 @@ class BrowserPageActRunnerTest {
         "plan", "[{\"ref\":\"e1\",\"action\":\"type\",\"text\":\"홍길동\"},{\"ref\":\"e2\",\"action\":\"click\"}]",
         "steps", "1. 「이름」 에 「홍길동」 넣기");
 
+    private static final PageDialogs CONFIRM = new PageDialogs(new PageDialog("confirm", "신청할까요?"), List.of());
+
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserPageActs acts = mock(BrowserPageActs.class);
     private final ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
@@ -68,6 +73,78 @@ class BrowserPageActRunnerTest {
         assertThat(outcome.succeeded()).isTrue();
         assertThat(outcome.handoffTab()).isEqualTo("T1");
         assertThat(outcome.message()).contains("2개").doesNotContain("홍길동", "이름");
+    }
+
+
+    @Test
+    @DisplayName("승인한 조작에서 팝업이 단추를 덮었으면 덮였다고 알리고, 사이트가 쓴 팝업의 이름은 결과 글에 넣지 않는다")
+    void reportsCover() {
+        Cover cover = new Cover("dialog", "오늘의 광고", List.of());
+        when(acts.actApproved(anyLong(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
+            .thenReturn(PageActResult.covered(0, "T1", null, cover)).thenReturn(PageActResult.covered(1, "T1", null, cover));
+
+        ControlPlaneActionOutcome none = runner.run(USER, ARGS);
+        assertThat(none.succeeded()).isFalse();
+        assertThat(none.errorCode()).isEqualTo("covered");
+        assertThat(none.message()).contains("덮고 있어 아무것도 하지 않았어요").doesNotContain("오늘의 광고");
+
+        ControlPlaneActionOutcome some = runner.run(USER, ARGS);
+        assertThat(some.succeeded()).isTrue();
+        assertThat(some.message()).contains("조작 1개를 한 뒤", "남은 1개는 멈췄어요").doesNotContain("오늘의 광고");
+    }
+
+
+    @Test
+    @DisplayName("승인한 조작에서 사이트가 띄운 창의 글은 결과 글에 넣지 않는다. 알림창은 닫았다고만 적고, 아무것도 하기 전에 확인 창이 떠 있었으면 답한 뒤 다시 부탁하라고 알린다")
+    void reportsDialogs() {
+        when(acts.actApproved(anyLong(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 2).with(new PageDialogs(null, List.of(new PageDialog("alert", "신청되었습니다")))))
+            .thenReturn(new PageActResult(PageActStatus.HANDED_OFF, 2).with(new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))))
+            .thenReturn(new PageActResult(PageActStatus.SCREEN_CHANGED, 0).with(CONFIRM));
+
+        ControlPlaneActionOutcome done = runner.run(USER, ARGS);
+        assertThat(done.succeeded()).isTrue();
+        assertThat(done.message()).contains("2개를 했어요", "알림창은 닫았어요").doesNotContain("신청되었습니다");
+
+        assertThat(runner.run(USER, ARGS).message()).as("마지막 단추를 넘길 때도 닫았다고 알린다")
+            .contains("마지막 단추는 직접", "알림창은 닫았어요").doesNotContain("가격이 바뀌었습니다");
+
+        ControlPlaneActionOutcome stopped = runner.run(USER, ARGS);
+        assertThat(stopped.succeeded()).isFalse();
+        assertThat(stopped.errorCode()).isEqualTo("dialog_open");
+        assertThat(stopped.message()).contains("하지 않았어요", "직접 답한 뒤 다시 부탁해").doesNotContain("신청할까요");
+    }
+
+
+    @Test
+    @DisplayName("승인한 조작을 시작한 뒤 확인 창이 뜨면 한 단계 수와 마지막 누르기가 됐을 수 있다는 것을 적고, 다시 부탁하라는 말 대신 창에 답하고 화면에서 결과를 확인하라고 한다")
+    void startedActUnderDialogAsksToCheckResult() {
+        when(acts.actApproved(anyLong(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
+            .thenReturn(new PageActResult(PageActStatus.STOPPED, 1).with(CONFIRM))
+            .thenReturn(new PageActResult(PageActStatus.STOPPED, 0).with(CONFIRM))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 2).with(CONFIRM));
+
+        for (String count : List.of("조작 2개 가운데 1개", "조작 2개 가운데 0개", "조작 2개를 했")) {
+            ControlPlaneActionOutcome outcome = runner.run(USER, ARGS);
+
+            assertThat(outcome.succeeded()).as("시작한 조작은 하지 않은 실패로 적지 않는다").isTrue();
+            assertThat(outcome.message()).contains(count, "됐을 수 있", "직접 답한 뒤 화면에서 결과를")
+                .doesNotContain("다시 부탁해 주세요", "신청할까요");
+        }
+    }
+
+
+    @Test
+    @DisplayName("사람이 「직접 할게요」 로 가져간 조작은 확인 창이 떠 있어도 taken_over 로 끝나 비서가 이어 가지 않는다")
+    void takenOverWinsOverDialog() {
+        when(acts.actApproved(anyLong(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
+            .thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 1).with(CONFIRM));
+
+        ControlPlaneActionOutcome outcome = runner.run(USER, ARGS);
+
+        assertThat(outcome.succeeded()).isFalse();
+        assertThat(outcome.errorCode()).isEqualTo("taken_over");
+        assertThat(outcome.message()).contains("1개까지");
     }
 
 

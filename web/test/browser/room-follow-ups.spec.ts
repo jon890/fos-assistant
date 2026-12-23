@@ -468,7 +468,10 @@ test("살펴보기 로그인 카드는 기본 대화에 보이고 완료와 그�
   await cards.first().getByRole("button", { name: "로그인하기" }).click();
   await cards.first().getByRole("button", { name: "화면 열기" }).click();
   await expect.poll(async () => (await fake.opens()).length).toBeGreaterThan(0);
-  await cards.first().getByRole("button", { name: "다 했어요" }).click();
+  await page
+    .getByTestId("login-card-screen")
+    .getByRole("button", { name: "다 했어요" })
+    .click();
   await expect(cards).toHaveCount(1);
   await cards.first().getByRole("button", { name: "그만할래요" }).click();
   await expect(cards).toHaveCount(0);

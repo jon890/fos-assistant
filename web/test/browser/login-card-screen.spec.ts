@@ -73,13 +73,13 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   await expect(page).not.toHaveURL(/handoff=/);
   await card.getByRole("button", { name: "화면 열기" }).click();
 
-  const screen = card.getByTestId("login-card-screen");
+  const screen = page.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
-  // 카드의 「화면 열기」 를 누른 화면이 창의 대부분을 차지해야 한다(데스크톱과 휴대폰 폭 모두).
+  // 카드의 「화면 열기」 를 누른 화면은 창 폭의 절반 넘게, 높이의 대부분을 차지해야 한다(휴대폰은 전체, 데스크톱은 오른쪽).
   const viewport = page.viewportSize()!;
   const stageBox = (await screen.boundingBox())!;
-  expect(stageBox.width).toBeGreaterThanOrEqual(viewport.width * 0.9);
+  expect(stageBox.width).toBeGreaterThan(viewport.width / 2);
   expect(stageBox.height).toBeGreaterThanOrEqual(viewport.height * 0.9);
   const initialScreen = [
     ["frame", { data: FRAME, width: 400, height: 600 }],
@@ -170,7 +170,7 @@ test("비서 글이 있는 로그인 넘기기의 넘겨받은 화면은 한 줄
   await expect(card).toContainText("로그인이 필요해요");
   await expect(card).not.toContainText(GUIDE);
   await card.getByRole("button", { name: "화면 열기" }).click();
-  const screen = card.getByTestId("login-card-screen");
+  const screen = page.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
 
@@ -269,7 +269,7 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
   await expect(direct).toBeVisible();
   // 큰 단추 하나만 있고 맨 아래 작은 글 단추는 없다
   await expect(direct).toHaveCount(1);
-  await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
+  await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
   expect(await fake.opens()).toHaveLength(0);
   // 카드로 할 수 없는 화면이라 카드 폭을 채우는 기본 단추다
   const [directWidth, formWidth] = await Promise.all([
@@ -281,7 +281,7 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
   expect(directWidth).toBe(formWidth);
   await direct.click();
 
-  await expect(card.getByTestId("login-card-screen")).toBeVisible();
+  await expect(page.getByTestId("login-card-screen")).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
@@ -291,7 +291,7 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
     ],
   ]);
   await expect(
-    card.getByRole("img", { name: "내 브라우저 화면" }),
+    page.getByRole("img", { name: "내 브라우저 화면" }),
   ).toBeVisible();
   expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
 });
@@ -307,7 +307,7 @@ test("원격 화면이 열려 있는 동안은 상태를 다시 읽지 않아, �
     [],
   );
   await card.getByRole("button", { name: "화면 열기" }).click();
-  const screen = card.getByTestId("login-card-screen");
+  const screen = page.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
   // 사람이 원격 화면에서 로그인을 마쳐 서버 상태가 DONE 이 됐다
@@ -340,7 +340,7 @@ test("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않�
     });
   });
   await card.getByRole("button", { name: "화면 열기" }).click();
-  const screen = card.getByTestId("login-card-screen");
+  const screen = page.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
 
@@ -353,7 +353,8 @@ test("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않�
   await expect(screen).toHaveCount(0);
   await expect(card.getByLabel("아이디")).toBeVisible();
   await expect(card.getByLabel("비밀번호")).toBeVisible();
-  await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+  // 접으면 초점은 다시 그려진 「화면 열기」 로 돌아간다
+  await expect(card.getByRole("button", { name: "화면 열기" })).toBeFocused();
   expect(closes).toEqual([]);
   expect(dones).toEqual([]);
 
@@ -414,7 +415,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   });
 
   await card.getByRole("button", { name: "화면 열기" }).click();
-  const screen = card.getByTestId("login-card-screen");
+  const screen = page.getByTestId("login-card-screen");
   await expect(card).toContainText(
     "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.",
   );
@@ -430,7 +431,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
     ],
   ]);
   await expect(
-    card.getByRole("img", { name: "내 브라우저 화면" }),
+    page.getByRole("img", { name: "내 브라우저 화면" }),
   ).toBeVisible();
   expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
   await screen.getByRole("button", { name: "다 했어요" }).click();
@@ -482,7 +483,7 @@ test("원격 화면에서 「다 했어요」 를 눌렀는데 아직 아이디�
   );
 
   await card.getByRole("button", { name: "화면 열기" }).click();
-  const screen = card.getByTestId("login-card-screen");
+  const screen = page.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
   await fake.push([

@@ -2,7 +2,9 @@ package com.bifos.assistant.memory.userprofile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -54,6 +56,7 @@ class UserProfileSeedingTest {
 
     private static final String NAME_QUOTE = "지수라고 불러 줘.";
     private static final String FOOD = "매운 건 못 먹어";
+    private static final String HABIT_TITLE = "이어서 할 일: 장부 적기";
 
     @Autowired
     UserProfileSeeding seeding;
@@ -78,6 +81,9 @@ class UserProfileSeedingTest {
 
     @Autowired
     MemoryExecutionReads executionReads;
+
+    @Autowired
+    ContextAssembler assembler;
 
     @Autowired
     AppUserRepository users;
@@ -389,6 +395,74 @@ class UserProfileSeedingTest {
         assertThat(holds.holdOf(reload(gone))).as("가린 칸이 남지 않으면 가림을 지운다").isEmpty();
         assertThat(holds.holdOf(reload(resolved))).isEmpty();
         assertThat(reload(resolved).content()).isEqualTo(FOOD + "!");
+    }
+
+
+    @Test
+    @DisplayName("이어서 할 일 습관 문서는 처음 나누기의 묶음에 들지 않고, 결과가 그 문서를 가리키거나 세 번 실패해도 가리지 않아 사람이 시작한 실행의 문맥에 그대로 보인다")
+    void seedNeverReadsNorHoldsHabit() {
+        Memory habit = habit();
+        Memory other = memoryService.create(user, MemoryScope.USER, "음식", FOOD, false);
+        assertThat(humanInstructions()).as("나누기 전").contains(HABIT_TITLE);
+
+        SeedBatch batch = seeding.next(user.id()).orElseThrow();
+        assertThat(batch.entries()).extracting(SeedBatch.Entry::memoryId).containsExactly(other.id());
+
+        // 고른 뒤 적을 때도 막는다. 습관 문서를 담은 묶음을 만들어 검사에 세 번 실패시킨다
+        SeedBatch forged = new SeedBatch(user.id(), false,
+            List.of(new SeedBatch.Entry(habit.id(), habit.revision(), habit.title(), habit.summary(), habit.content(), List.of("name"))), null, null);
+        for (int i = 0; i < UserProfileSeeding.TRIES_MAX; i++) {
+            seeding.receive(forged, block(habit, "{\"field\":\"name\",\"text\":\"본문에 없는 구절\"}", "{\"name\":\"지수\"}"));
+        }
+        seeding.receive(forged, block(habit, "{\"field\":\"name\",\"text\":\"" + NAME_QUOTE + "\"}", "{\"name\":\"지수\"}", "장부", "장부"));
+        assertThat(holds.holdOf(reload(habit))).isEmpty();
+        assertThat(progress().seed().retry()).isEmpty();
+
+        seeding.receive(seeding.next(user.id()).orElseThrow(), "<profile-seed>[]</profile-seed>");
+        assertThat(seeding.next(user.id())).isEmpty();
+        assertThat(profiles.active(user.id())).isTrue();
+        assertThat(humanInstructions()).as("나누기를 끝낸 뒤").contains(HABIT_TITLE);
+    }
+
+
+    @Test
+    @DisplayName("기억이 이어서 할 일 습관 문서뿐이면 나눌 기억이 없는 사용자처럼 모델 없이 끝난다")
+    void onlyHabitFinishesWithoutModel() {
+        habit();
+
+        assertThat(seeding.next(user.id())).isEmpty();
+        assertThat(profiles.active(user.id())).isTrue();
+        assertThat(humanInstructions()).contains(HABIT_TITLE);
+    }
+
+
+    @Test
+    @DisplayName("다시 나누기도 이어서 할 일 습관 문서를 묶음에 넣지 않고 그 문서의 가림을 새로 적지 않는다")
+    void resplitSkipsHabit() {
+        done();
+        storeProfile(UserProfile.empty().with(UserProfileField.NAME, new Slot("지수", SlotState.PENDING, List.of(), null)));
+        Memory habit = habit();
+        // 가림이 있을 수 없는 문서다. 다시 나누기의 대상 고르기만 보려고 낡은 가림을 직접 넣는다
+        MemoryProfileHold stale = MemoryProfileHold.unsplitAt(habit.revision() - 1);
+        holds.write(habit, stale);
+
+        assertThat(seeding.next(user.id())).isEmpty();
+
+        SeedBatch forged = new SeedBatch(user.id(), true,
+            List.of(new SeedBatch.Entry(habit.id(), habit.revision(), habit.title(), habit.summary(), habit.content(), List.of("name"))), null, null);
+        seeding.receive(forged, block(habit, "{\"field\":\"name\",\"text\":\"" + NAME_QUOTE + "\"}", "{}", "장부", "장부"));
+        assertThat(holds.holdOf(reload(habit)).orElseThrow().revision()).isEqualTo(stale.revision());
+    }
+
+
+    private Memory habit() {
+        return memoryService.createDocument(user, "core", "next-step-purchase", HABIT_TITLE, "구매 뒤 장부 적기를 제안하지 않는다. " + NAME_QUOTE);
+    }
+
+
+    /** 사람이 시작한 실행이 받는 지시문이다. */
+    private String humanInstructions() {
+        return assembler.assembleIn(user, MemoryAccess.owner().startedBy(false), null).instructions();
     }
 
 

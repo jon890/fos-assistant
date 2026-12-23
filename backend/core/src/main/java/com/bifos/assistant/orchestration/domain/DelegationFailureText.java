@@ -18,6 +18,7 @@ public final class DelegationFailureText {
         ErrorCode.HERMES_RUN_FAILED.name(), "에이전트 실행 서버가 실행을 끝내지 못했다",
         ErrorCode.HERMES_BUSY.name(), "에이전트 실행 서버가 바빠 시작하지 못했다",
         ErrorCode.PROVIDER_BLOCKED.name(), "고른 모델의 제공자가 요청을 받지 않았다",
+        ErrorCode.MODEL_QUOTA_EXHAUSTED.name(), "고른 모델의 사용 한도가 찼다",
         "FAILED", "맡은 에이전트의 실행이 답을 내지 못하고 오류로 끝났다",
         "UNKNOWN", "까닭을 알 수 없는 오류로 끝났다");
 

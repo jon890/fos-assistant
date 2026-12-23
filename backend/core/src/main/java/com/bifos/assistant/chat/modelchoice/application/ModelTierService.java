@@ -23,6 +23,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,20 +34,22 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>칸은 ChatGPT 의 Thinking 슬라이더 다섯 칸이다(ADR-20261101 / model-setting). 칸 정의는 그룹 설정 줄
  * ({@link ModelSettingStore})에서 읽는다. 에이전트는 모델을 갖지 않으므로 모든 에이전트가 같은 칸을 따른다. 고르지 않은
- * 대화는 사용자 기본 칸, 그룹 기본 칸 차례로 정하고, 둘 다 없거나 고른 칸이 비었으면 요청에 모델을 싣지 않아 Hermes
- * profile 의 값으로 돈다. 대화 없이 도는 실행({@link #detachedChoice})도 같은 차례다.
+ * 대화는 사용자 기본 칸, 그룹 기본 칸 차례로 정하고, 둘 다 없거나 고른 칸이 비었으면 개인 구독 범주와 같은 기본 단계
+ * ({@link ModelCategoryChoices#defaultTierOf})로 돈다. 칸이 모두 비었으면 profile 의 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고
+ * 거절한다. 모델을 비운 채로는 보내지 않는다. 대화 없이 도는 실행({@link #detachedChoice})도 같은 차례다. 이 차례는 고르지 않은 실행의
+ * 기본값일 뿐이고, 실패한 실행을 다른 단계나 provider 로 넘기지 않는다.
  *
  * <p>실행할 때는 단계가 가리키는 모델이 Hermes 목록에 없다는 이유만으로 막지 않는다. Hermes 가 돌려준 목록이
  * 대체 목록일 수 있고(최근 모델이 빠진다), 정말 못 쓰는 모델이면 Hermes 가 그 실행을 거절해 실행 기록에 남는다.
  * 목록에 없으면 캐시를 건너뛰고 한 번 다시 읽어 보고, 그래도 없으면 경고만 남기고 그 값으로 보낸다. 단계를 고르는
  * 입력 검증({@link #resolveTier})은 다시 읽은 뒤에도 없으면 거절한다.
  *
- * <p>실행 직전의 숨김 판정은 profile 의 기본 모델까지 본다. 요청에 모델을 싣지 않는 실행도 그 모델이 그룹이
- * 숨긴 것이면 거절한다.
+ * <p>실행 직전의 숨김 판정은 이렇게 채운 모델에도 적용한다.
  *
- * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})은 대화의 범주를 읽는다. 자동
- * turn({@link #resolveAutomatic})과 대화 없는 실행({@link #detachedChoice})은 공용 범주다. 맡긴 실행({@link #resolveDelegated})은
- * 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다. 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다.
+ * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})은 대화의 범주를 읽는다. 사람 없는
+ * 실행({@link #resolveAutomatic}, {@link #ownerDetachedChoice})은 그 사용자의 기본 범주를 읽고, 기본 범주가 없거나 쓸 수 없으면 공용
+ * 범주다(2026-12-20 사용자 결정). 맡긴 실행({@link #resolveDelegated})은 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다.
+ * 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다. 품질 평가의 채점({@link #detachedChoice})은 공용 범주다.
  *
  * <p>평가가 모델을 고정한 대화({@link EvaluationModelPins})는 실행 종류와 상관없이 그 모델로 돈다.
  */
@@ -207,7 +210,8 @@ public class ModelTierService {
      *
      * <p>개인 구독 범주를 쓸 수 없을 때는 설계 「범주를 쓸 수 있는 조건」 의 표대로 한다. 대화가 고른 범주의 토큰이 없으면
      * {@code MODEL_CATEGORY_UNAVAILABLE}, 선언을 한 번도 읽지 못했으면 {@code MODEL_PROVIDER_UNREADABLE} 이고, 그 밖은 공용 범주로
-     * 돈다. 공용 범주에서 정한 모델이 그룹이 숨긴 것이면 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절한다.
+     * 돈다. 공용 범주에서 정한 모델이 그룹이 숨긴 것이면 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절하고, 보낼 모델을
+     * 정하지 못했으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolve(CurrentUser user, Conversation conversation, Agent agent) {
@@ -237,12 +241,26 @@ public class ModelTierService {
 
 
     /**
-     * 자동 turn(예약 작업, 아침 브리핑, 먼저 살펴보기)과 대화 밖 요약이 돌 값이다. 범주는 늘 공용이다(Claude 구독 스펙 DECISION28).
-     * 단계가 있으면 이번 turn 만 그 단계로 돌고 대화의 선택은 바꾸지 않는다(single-chat-ui 설계 DECISION27). 없으면 대화의 단계,
-     * 사용자 기본 단계, 그룹 기본 단계 차례다.
+     * 사람 없는 실행(예약 작업, 아침 브리핑, 먼저 살펴보기, 하루 정리, 비서 제안)과 대화 밖 요약이 돌 값이다. 그 사용자의 기본 범주와
+     * 단계로 돌고 대화의 선택은 읽지 않는다. 기본 범주가 없거나 지금 쓸 수 없으면 {@link #resolveShared} 다(Claude 구독 스펙 DECISION28).
+     * 예약 작업의 단계({@code tier})가 있으면 그 단계를 쓰고 대화의 선택은 바꾸지 않는다(single-chat-ui 설계 DECISION27).
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveAutomatic(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
+        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        if (pinned != null) {
+            return pinned;
+        }
+        return ownDefault(user, agent, tier).orElseGet(() -> resolveShared(user, conversation, agent, tier));
+    }
+
+
+    /**
+     * 공용 범주로 돌 값이다. 부모가 공용 범주로 돈 맡긴 실행도 이 값을 쓴다. 단계는 {@code tier}, 대화의 단계, 사용자 기본 단계, 그룹 기본
+     * 단계 차례다.
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier resolveShared(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
         ResolvedModelTier pinned = pinned(user, conversation, agent);
         if (pinned != null) {
             return pinned;
@@ -253,7 +271,7 @@ public class ModelTierService {
 
     /**
      * 맡긴 실행이 돌 값이다. 부모의 범주와 단계를 따르고 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다(스펙 REQ18). 공용
-     * 범주의 단계는 {@link #resolveAutomatic} 과 같다. {@code parent} 가 null 이면 대화에 저장된 값, 없으면 사용자 기본을 따른다.
+     * 범주의 단계는 {@link #resolveShared} 와 같다. {@code parent} 가 null 이면 대화에 저장된 값, 없으면 사용자 기본을 따른다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveDelegated(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice parent) {
@@ -271,7 +289,7 @@ public class ModelTierService {
                 return personal(setting, inherited);
             }
         }
-        return resolveAutomatic(user, conversation, agent, null);
+        return resolveShared(user, conversation, agent, null);
     }
 
 
@@ -291,19 +309,25 @@ public class ModelTierService {
 
 
     /**
-     * 대화 없이 도는 실행(추천 질문)이 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없으면 요청에
-     * 모델을 싣지 않는다.
+     * 대화 없이 사용자 한 사람의 일을 하는 실행(추천 질문)이 보낼 값이다. 그 사용자의 기본 범주를 쓸 수 있으면 그 범주이고, 아니면
+     * {@link #detachedChoice} 다.
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier ownerDetachedChoice(CurrentUser user, Agent agent) {
+        return ownDefault(user, agent, null).orElseGet(() -> detachedChoice(user, agent));
+    }
+
+
+    /**
+     * 대화 없이 도는 공용 범주 실행(품질 평가 채점)이 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없거나 그 칸이 비었으면
+     * 채운 칸으로 돈다.
      *
      * <p>숨김은 판정하지 않는다. 실행 줄을 먼저 만든 뒤 {@link #requireRunnable(CurrentUser, Agent, ModelChoice)} 로
      * 판정해야 거절해도 그 오류 코드로 실패한 줄이 남는다. 숨긴 모델을 가리키는 칸이면 그 값을 그대로 돌려준다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier detachedChoice(CurrentUser user, Agent agent) {
-        ModelTier selected = defaultTierOf(user);
-        if (selected == null) {
-            return new ResolvedModelTier(ModelChoice.defaults(), null);
-        }
-        return resolveTier(user, selected, agent, false, true);
+        return resolveTier(user, defaultTierOf(user), agent, false, true);
     }
 
 
@@ -321,7 +345,7 @@ public class ModelTierService {
 
 
     /**
-     * 보내려는 값이 그룹이 숨긴 모델이면 {@code MODEL_HIDDEN} 으로 거절한다.
+     * 보내려는 값이 그룹이 숨긴 모델이면 {@code MODEL_HIDDEN}, 보낼 모델을 정하지 못했으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다.
      *
      * <p>실행 줄을 먼저 만든 뒤 판정하는 실행이 쓴다. 판정하는 값과 실행 줄에 적고 보내는 값이 같은 것이어야
      * 하므로 값을 인자로 받는다.
@@ -343,13 +367,31 @@ public class ModelTierService {
     }
 
 
-    /** 공용 범주의 단계로 돌 값이다. 단계가 없으면 요청에 모델을 싣지 않는다. 숨긴 모델이면 거절한다. */
+    /** 공용 범주의 단계로 돌 값이다. 단계가 없거나 그 칸이 비었으면 채운 칸으로 돈다. 숨긴 모델이거나 채울 값이 없으면 거절한다. */
     private ResolvedModelTier shared(CurrentUser user, Agent agent, ModelTier tier) {
-        ResolvedModelTier resolved = tier == null
-            ? new ResolvedModelTier(ModelChoice.defaults(), null)
-            : resolveTier(user, tier, agent, false, false);
+        ResolvedModelTier resolved = resolveTier(user, tier, agent, false, false);
         sharedPolicy.requireRunnable(user.groupId(), agent, resolved.choice());
         return resolved;
+    }
+
+
+    /**
+     * 사용자 기본 범주로 돌 값이다. 판단 실행과 같이 그 범주를 지금 쓸 수 있고 단계 칸이 채워져 있을 때만 준다. 기본 범주가 없거나
+     * 토큰이 거절됐거나 만료됐으면(다시 넣기 전까지 늘 실패한다) 비어 있다. 단계는 {@code tier}, 사용자 기본 단계, 그룹 기본 단계 차례다.
+     */
+    private Optional<ResolvedModelTier> ownDefault(CurrentUser user, Agent agent, ModelTier tier) {
+        CategoryChoice own = userDefaultOf(user);
+        if (own.category() == null) {
+            return Optional.empty();
+        }
+        ModelSetting setting = settings.read(user.groupId());
+        ModelTier selected = tier != null ? tier : withGroupDefault(user, own).tier();
+        if (availability.judge(user, agent, setting, own.category()) != CategoryUse.USABLE
+            || availability.rejectedOrExpired(user, own.category())
+            || selected != null && setting.personal().get(own.category()).tiers().get(selected.ordinal()).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(personal(setting, new CategoryChoice(own.category(), selected)));
     }
 
 
@@ -393,37 +435,49 @@ public class ModelTierService {
 
 
     /**
-     * 단계를 고르는 입력을 검증하며 실제 요청 값을 만든다. mapping 이 빈 단계는 요청에 모델을 싣지 않아 profile 의 값으로 돈다.
+     * 단계를 고르는 입력을 검증하며 실제 요청 값을 만든다. mapping 이 빈 단계는 채운 단계의 값으로 돈다.
      *
      * <p>단계가 가리키는 모델이 목록에 없으면 목록을 다시 읽고, 그래도 없으면 {@code VALIDATION_FAILED} 이다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveTier(CurrentUser user, ModelTier tier, Agent agent) {
+        if (tier == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "unknown model tier");
+        }
         return resolveTier(user, tier, agent, true, false);
     }
 
 
     /**
+     * @param selected 고른 칸. null 이거나 비었으면 채운 기본 칸으로 돈다. 돌려주는 단계는 실제로 돌 칸이다
      * @param strict 참이면 다시 읽은 뒤에도 목록에 없는 모델을 거절한다. 거짓이면(실행) 경고만 남기고 보낸다
      * @param deferHidden 참이면 숨긴 모델을 거절하지 않고 그 값을 돌려준다. 호출한 쪽이 실행 줄을 만든 뒤 판정한다
      */
     private ResolvedModelTier resolveTier(
-        CurrentUser user, ModelTier tier, Agent agent, boolean strict, boolean deferHidden) {
+        CurrentUser user, ModelTier selected, Agent agent, boolean strict, boolean deferHidden) {
+        ModelSetting setting = settings.read(user.groupId());
+        ModelTier tier = selected != null && !setting.stop(selected).isEmpty()
+            ? selected
+            : ModelCategoryChoices.defaultTierOf(setting.tiers(), setting.defaultTier());
         if (tier == null) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "unknown model tier");
-        }
-        ModelSetting.Stop definition = settings.read(user.groupId()).stop(tier);
-        if (definition.isEmpty()) {
-            ModelChoice fallback = ModelChoice.defaults();
+            ModelChoice fallback = sharedPolicy.profileDefault(agent);
             if (!deferHidden) {
                 sharedPolicy.requireRunnable(user.groupId(), agent, fallback);
             }
-            return new ResolvedModelTier(fallback, tier);
+            return new ResolvedModelTier(fallback, null);
         }
+        ModelSetting.Stop definition = setting.stop(tier);
         ModelOptions options = modelOptions.optionsForAgent(user.groupId(), agent);
         String provider = definition.provider();
         if (provider == null) {
             provider = options.defaultProvider();
+        }
+        if (provider == null) {
+            // provider 를 비운 옛 정의다. profile 에도 기본 provider 가 없으면 어디로 보낼지 정할 수 없어 다른 칸으로 넘기지 않고 거절한다
+            if (!deferHidden) {
+                sharedPolicy.requireRunnable(user.groupId(), agent, ModelChoice.defaults());
+            }
+            return new ResolvedModelTier(ModelChoice.defaults(), tier);
         }
         ModelChoice choice = ModelChoice.of(provider, definition.model(), definition.reasoningEffort());
         if (deferHidden) {

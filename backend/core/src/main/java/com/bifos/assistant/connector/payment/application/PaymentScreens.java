@@ -184,7 +184,7 @@ public class PaymentScreens {
             return Optional.empty();
         }
         try {
-            ScreenRead seen = screens.read(userId, scope, List.of());
+            ScreenRead seen = screens.readLeavingAlerts(userId, scope, List.of());
             return seen.read().status() == PageReadStatus.OK && tab.equals(seen.tabId()) && seen.connectorId() == null
                 ? Optional.of(seen.read()) : Optional.empty();
         } catch (RuntimeException ex) {

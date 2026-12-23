@@ -51,11 +51,16 @@ export const RULES = [
   [/^(docs|tasks|\.claude)\//, NONE],
   // 플러그인 바뀐 점 조각은 언제나 도는 unit job 의 플러그인 버전 조각 검사만 읽는다.
   [/^plugin-changes\//, NONE],
+  // 공용 playbook 이력 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
+  [/^playbook-history\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
-  [/^\.github\/workflows\/(claude-architecture-audit|pr-size)\.yml$/, NONE],
+  [
+    /^\.github\/workflows\/(claude-architecture-audit|claude-review|pr-size)\.yml$/,
+    NONE,
+  ],
   [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],

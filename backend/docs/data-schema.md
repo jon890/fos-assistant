@@ -407,7 +407,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 - `sandbox_check_pending` 은 Control Plane 기동 작업이 local 로 켜졌을 수 있는 셸을 한 번 점검해야 하는 에이전트다. `V20261105074434` 가 그때 있던 에이전트에 한 번 참을 넣었고, 새 에이전트는 거짓으로 만든다. 점검을 끝내면 거짓이다. 참인 에이전트만 실행 공간 정책 밖일 때 셸 계열이 꺼진다. 엔티티 저장은 이 컬럼을 쓰지 않고 `AgentRepository` 의 전용 쿼리만 쓴다([ADR-20261120 / no-local-shell](../../docs/adr/ADR-20261120-no-local-shell.md))
 - 에이전트는 모델을 갖지 않는다. 옛 기본 모델 세 컬럼(`default_model_provider`, `default_model`, `default_reasoning_effort`)은 `V20261031171510` 이 지웠고 값은 옮기지 않았다
 
-**에이전트는 모델을 정하지 않는다.** 모델은 그룹 설정(`group_setting` 의 `MODEL`)의 칸이 정하고, 대화가 고르지 않으면 사용자 기본 칸, 그룹 기본 칸 차례로 돈다. 둘 다 없으면 요청에 모델을 보내지 않아 그 profile 의 값으로 돈다. 막힌 계정을 쉬게 하는 것은 Hermes 가 한다([ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md)).
+**에이전트는 모델을 정하지 않는다.** 모델은 그룹 설정(`group_setting` 의 `MODEL`)의 칸이 정하고, 대화가 고르지 않으면 사용자 기본 칸, 그룹 기본 칸, 채운 첫 칸 차례로 돈다. 칸이 모두 비었으면 그 profile 의 실제 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고 거절한다. 막힌 계정을 쉬게 하는 것은 Hermes 가 한다([ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md)).
 **주인과 공개 범위는 따로다.** 그룹에 공개해도 만든 사람(`owner_user_id`)이 계속 관리하고, `PRIVATE` 에서는 주인이 꼭 있어야 한다. 이 결정 전에 운영에서 등록한 `GROUP` 에이전트는 주인이 비어 있어 `ADMIN` 만 관리한다([ADR-033](adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md)).
 추천 질문은 데이터베이스에 두지 않고 backend 메모리에만 둔다([ADR-036](adr/ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md)).
 
@@ -420,7 +420,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯이다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 늘 버전 2 로 쓰고, 버전 1 은 공용 범주 하나로 읽기만 한다.
 
 - 줄이 없는 그룹은 다섯 칸이 모두 비었고 숨김도 없다
-- 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 요청에 모델을 싣지 않아 profile 의 값으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
+- 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 그룹 기본 칸이나 채운 첫 칸으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
 - 숨김 항목의 `model` 이 null 이면 그 provider 전체를 숨긴 것이다
 - 모르는 버전이거나 형식이 깨진 JSON 은 설정이 없는 것으로 보지 않고 오류로 올린다. 없는 것으로 보면 숨김이 풀린 채 실행된다
 - 칸과 숨김을 따로 저장해도 줄 전체를 다시 쓰므로 잠그고 읽는다
@@ -725,6 +725,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 **`unattended` 는 사람이 없는 실행인지다.** 예약 작업 turn, 먼저 살펴보기 turn, 사람이 없는 트리가 맡긴 일의 결과를 전하는 turn 이 참이다. turn 을 열어 줄을 만든 직후 Hermes 에 보내기 전에 적고 바꾸지 않는다. 엔티티에 칸이 없고 `AgentExecutionRepository` 의 쿼리로만 읽고 쓴다. 다른 흐름의 엔티티 저장이 이 값을 덮지 않게 한다. 도구 판정이 `attended_only` 도구를 거절할 때 트리 루트 줄의 이 값을 본다([ADR-20261110 / naver-shopping-connector](../../docs/adr/ADR-20261110-naver-shopping-connector.md)).
 `CheckTrigger.unattended()` 와 이름이 같지만 뜻이 다르다. 그 값은 단추로 연 살펴보기(`MANUAL`)를 거짓으로 두고, 이 칸은 살펴보기 turn 을 모두 참으로 둔다. 이 칸이 생기기 전의 줄은 거짓이다.
 
+**`from_unattended_work` 는 사람이 시작하지 않은 일에서 나온 실행인지다.** 예약 작업, 먼저 살펴보기, 하루 정리가 참이고, 하위 실행과 이어 가는 답, 결과 답은 앞 실행의 값을 물려받는다. `unattended` 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는 답도 안다. 실행 줄을 저장할 때 한 번 적고 바꾸지 않는다(`updatable = false`). 이 칸이 생기기 전의 줄은 비어 있고, 읽는 곳은 `unattended` 와 트리 루트로 정하는 `AgentExecution.startedFromUnattendedWork` 를 쓴다. 이어서 할 일 습관 문서를 받는지에만 쓰고 도구 판정에는 쓰지 않는다([이어서 할 일 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기").
+
 **`login_judge` 는 Control Plane 이 부르는 판단 실행인지다.** 로그인 화면 판단 실행과 답 중 글 판단 실행이 쓰고 칸 이름은 그대로 둔다. 답 중 글 판단 줄은 `agent_id` 는 원래 에이전트 번호이고 `conversation_id` 는 비며 부모와 루트가 그 글을 보낼 때 돌던 turn 의 루트 실행이며, session 은 `mid-turn-judge-` 로 시작하고 원래 에이전트 profile 에서 돈다. 사용자 실행 한도는 판단 표시가 있고 답 중 글 판단 session 인 줄(실행 전 실패와 이전 버전의 에이전트 없는 판단 줄 포함)을 세지 않는다([답 중 글 판단 설계](../../docs/features/chat/mid-turn-message/design.md) 의 "판단 호출"). 로그인 판단은 Control Plane 이 정한 session(`login-judge-` 로 시작)으로 돌며 원래 실행과 루트를 부모와 루트로 기록한 대화 없는 실행이고, 줄을 만든 뒤 Hermes 에 보내기 전에 참으로 적고 바꾸지 않는다. 도는 판단은 일반 실행과 같은 도구 권한을 갖고, 끝난 판단 session 의 도구 호출은 거절한다. **`judge_purged_at` 은 그 판단 실행의 Hermes session 과 기록 파일, 요청 덤프를 지운 때다.** 비어 있는 끝난 판단 줄은 점검이 다시 지운다. 두 칸 모두 실행 엔티티에 칸이 없고 같은 테이블의 읽기 전용 모양 `LoginJudgeMark` 와 `LoginJudgeExecutionRepository` 의 쿼리로만 읽고 쓴다. 뜻과 흐름은 [in-chat-login 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 판단 호출" 과 "실패와 일관성" 이 갖는다.
 
 **`task_outcome` 과 `task_ended_at` 은 사 달라고 맡긴 구매 일 하나의 판정이다.** 그 일의 첫 turn 루트 실행 줄에만 있다. 판정 작업(`quality.taskoutcome` 의 `TaskOutcomeJob`)이 일이 끝나고 하루가 지난 뒤 두 칸이 비어 있을 때만 조건부 UPDATE 로 한 번 적고 엔티티 저장은 덮지 않는다(`insertable = false, updatable = false`).
@@ -855,6 +857,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `work_id` 는 그 일의 첫 줄 `id` 다. 첫 줄은 같은 트랜잭션에서 저장한 직후 적으므로 `(work_id, seq)` 는 유일 제약이 아니라 색인이다. 같은 요청이 다시 오면 `create_key`(요청 키와 순번) 유일 제약으로 먼저 저장된 일을 돌려준다
 - `depends_on` 은 먼저 `SUCCEEDED` 가 되어야 하는 같은 일의 하위 작업 번호 JSON 배열이다
 - `moved_at` 은 카드를 맨 아래로 옮길 기준 시각이다. 지금은 실행이 끝나 사람 손(넘기기, 승인, 질문, 상품 고르기)을 기다리며 `PAUSED` 가 된 마지막 시각이다. `PAUSED` 로 바꾸는 조건부 update 가 `paused_at` 과 함께 적고, 브라우저 차례 대기와 다시 줄 서기는 지우지 않는다. 카드 응답의 `movedAt` 이 이 값으로 사람 차례가 된 카드를 맨 아래로 옮긴다([카드 하나로 따라가기 설계](../../docs/features/agent/work-in-view/design.md) 의 "인터페이스와 데이터")
+- `unattended_edit` 는 사람이 시작하지 않은 실행이 열린 일에 이 줄을 더하거나 다시 하게 했거나, 이 줄이 올린 질문에 대신 답했는지다. 다시 하거나 대신 답하면 그 뒤에 이어지는 줄에도 적는다. `origin_execution_id` 가 처음 맡긴 실행만 가리켜 따로 적는다. 참이면 이 줄의 실행에 `from_unattended_work` 를 참으로 적는다. 기본값은 거짓이고 한 번 참이면 되돌리지 않는다([이어서 할 일 습관 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기")
 - `start_failure_pending` 은 결과를 전할 실행 없이 시작에 실패한 일이면 첫 줄에서만 켠다. 개별 중지한 실행은 전달할 실행으로 세지 않는다. 결과를 처음 가져가는 쪽이 조건부 갱신으로 끈다. 기존 일은 기본값인 거짓을 유지한다. 기다리던 답이 직접 받으면 같은 갱신에서 `start_failure_receiver_id` 에 받은 실행 번호를 남긴다. 기존 일과 자동 전달은 비어 있다.
 - `retry_count` 는 실패하거나 목표를 이루지 못한 시도 뒤에 까닭을 받아 다시 한 횟수다. 다시 줄 세우는 조건부 update(`retry`)가 상한(`assistant.delegation.subtask-max-retries`) 아래일 때만 올리고, 대화로 고쳐 다시 줄 서도 횟수를 유지한다. 규칙은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "실패한 하위 작업 다시 하기" 가 갖는다
 - `continue_dependents` 는 로그인 넘기기의 "그만할래요" 로 그 줄만 그만뒀는가다. 줄을 그만두는 조건부 update 가 상태와 함께 적고, 기본은 거짓이다. 참인 `STOPPED` 줄은 뒤에 이어지는 줄이 끝난 앞 작업으로 보아(`SubtaskStatus.forDependents`), 뒤 줄은 `STOPPED` 로 바뀌지 않고 그 앞 작업의 결과 없이 시작한다. 범위는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR8 로그인에서 기다리던 작업만 그만두기" 가 갖는다
@@ -1209,7 +1212,7 @@ action을 지우면 실행 내용도 지운다.
 `user_browser` 와 수명이 달라 브라우저를 지워도 남는다. `user_id` 에 외래 키를 두어 사용자 줄이 지워지면 함께 지워진다.
 `username_sealed`, `password_sealed` 는 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `browser_saved_login:<id>:column:<칸>:user:<user_id>` 다. 줄 번호가 AAD 에 들어가 값 없이 줄을 넣은 뒤 같은 트랜잭션에서 채운다. 두 칸과 `content_key_id` 가 비고 `login_method` 도 비면 사용자가 지운 줄이다.
 `content_key_id` 는 `user_data_key.id` 이지만 다른 암호문 칸과 같이 외래 키를 두지 않는다.
-`kind` 는 줄의 종류다. `LOGIN` 은 아이디와 비밀번호나 로그인 방식의 줄이고, `SIMPLE_AUTH` 는 간편인증 본인 정보의 줄이다. 같은 사이트에 두 종류의 줄이 함께 있을 수 있고 스위치와 지우기, 기록, 시도 상한은 줄마다 따로다.
+`kind` 는 줄의 종류다. `LOGIN` 은 아이디와 비밀번호나 로그인 방식의 줄이고, `SIMPLE_AUTH` 는 간편인증 본인 정보의 줄이다. 같은 사이트에 두 종류의 줄이 함께 있을 수 있고 스위치와 지우기, 기록, 전환 전의 시도 상한은 줄마다 따로다.
 `identity_sealed` 는 `SIMPLE_AUTH` 줄의 본인 정보 JSON(`app`, `name`, `birth`, `gender_digit`, `rrn_back`, `phone`, `carrier` 가운데 받은 칸만)을 같은 key 로 감싼 암호문이고 AAD 의 칸 이름은 `identity_sealed` 다. 그 줄의 아이디와 비밀번호 칸은 비어 있다. 목록 응답은 이름, 휴대폰 뒤 네 자리, 앱 이름만 풀고 나머지 칸은 화면에 넣기 직전에만 푼다. 보호 수준은 [서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장" 이 갖는다.
 `login_host` 는 저장할 때의 로그인 화면 호스트이고 저장한 값은 이 호스트에만 넣는다.
 `status` 는 저장한 값의 상태다. `READY` 는 그 값으로 로그인이 끝난 값이고, `UNVERIFIED` 는 그 값으로 로그인한 적이 없어 확인 안 됨인 값이다(받은 값을 사이트에 넣지 않고 저장했거나 사이트가 로그인을 받지 않은 때). 둘 다 다시 로그인에 쓰고, `UNVERIFIED` 는 그 값으로 다시 로그인이 끝나면 `READY` 가 된다. `RECHECK` 는 비밀번호가 틀렸다는 화면이 나와 쓰지 않는 값이다. 값 제약이 없는 `VARCHAR(16)` 이라 값을 더할 때 마이그레이션이 없다. 판정과 흐름은 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR11 확인 안 됨 저장" 이 갖는다.
@@ -1217,7 +1220,7 @@ action을 지우면 실행 내용도 지운다.
 `cookie_clear_pending` 은 저장한 로그인 값을 지운 뒤 브라우저의 쿠키 삭제를 마칠 때까지 남기는 표시다. 값과 방식을 비우는 트랜잭션에서 켜고 쿠키를 지운 뒤 끈다. 지우기에 실패하면 표시를 남기고 켜진 브라우저는 끈다. 파티션 키를 나타낼 수 없는 쿠키는 건너뛰고, 그 쿠키만으로 표시를 켜 두지 않는다.
 `login_method` 는 그 사이트의 로그인 방식 JSON 이다. 간편 로그인이면 `{"kind": "PROVIDER", "label", "name", "site", "options": [{"name", "label", "site"}]}`, 사이트 자체 아이디면 `{"kind": "SITE"}` 이고, 비면 방식을 모른다. `site` 는 판단이 그 단추에 정한 제공자의 등록 도메인이고, 다시 로그인은 단추 글이 바뀌어도 `site` 가 같은 단추를 누른다. `site` 가 없는 옛 기록은 같은 글의 단추를 찾고, 간편 로그인을 다시 마치면 `site` 가 채워진다. JSON 칸이라 마이그레이션 없이 더했다. 간편 로그인으로 들어온 사이트는 값 칸이 빈 채 이 칸만 있는 줄이고, 그 줄의 `login_host` 는 방식을 기록할 때의 사이트 로그인 호스트다. 스위치가 꺼진 줄은 이 칸을 쓰지도 새로 기록하지도 않는다. 간편 로그인이면 `account` 에 그 제공자의 계정 고르기에서 고른 계정 항목 안 글 덩어리마다의 HMAC 목록(주인 데이터 key 의 쓰임별 key, 원문 없음)을 둘 수 있고, 목록 API 는 이 칸을 내보내지 않는다. 판정과 흐름은 같은 설계의 "PR7 로그인 방식 저장" 이 갖는다. `account` 는 같은 설계의 "PR9 동의와 계정 고르기" 가 갖는다.
 간편 로그인 방식의 `picked: true` 는 사용자가 그 사이트에서 제공자를 고른 것으로 확인했다는 표시다. 표시가 빠진 옛 방식은 목록에 남고, 다시 로그인할 때는 카드에서 사용자가 고른다. 기존 JSON 칸의 선택 값이라 마이그레이션은 없다.
-`history` 는 `{"days": [...], "attempts": [...]}` 이다. `days` 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶어 하루의 항목 수가 종류와 까닭의 쌍 수를 넘지 않는다. 시간으로 자르지 않는다. 꺼내기마다의 줄은 `work_log` 가 갖는다. `attempts` 는 최근 1시간의 다시 로그인 시도 시각이다. 값, 아이디, 대화와 실행 번호는 넣지 않는다.
+`history` 는 `{"days": [...], "attempts": [...]}` 이다. `days` 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶어 하루의 항목 수가 종류와 까닭의 쌍 수를 넘지 않는다. 시간으로 자르지 않는다. 꺼내기마다의 줄은 `work_log` 가 갖는다. `attempts` 는 기존 시간당 제한에 쓰는 최근 1시간의 다시 로그인 시각이다. [일마다 브라우저](../../docs/features/browser/browser-per-subtask/design.md)를 켠 뒤에는 이 배열을 쓰지 않고 재로그인 진행 상태를 원래 작업에 기록한다. 값, 아이디, 대화와 실행 번호는 넣지 않는다.
 갱신은 같은 트랜잭션에서 새로 읽은 줄로 하고 `version` 으로 조건을 건다. 어긋나면 새 트랜잭션에서 한 번 더 한다.
 
 ## 작업 기록 표
@@ -1305,7 +1308,7 @@ action을 지우면 실행 내용도 지운다.
 
 - `owner_user_id` 는 그 발화 때의 작업 주인이다. 하루 발화 수를 조인 없이 세려고 따로 둔다
 - `reason` 은 `SUCCEEDED` 면 비어 있거나, 답이 `[SILENT]` 뿐이면 `NOTHING_TO_REPORT` 다
-- 아침 브리핑의 `SKIPPED` 는 맡길 연결이 없으면 `NO_CONNECTIONS`, 기본 비서 profile 에 판정 plugin 이 없으면 `BLOCKED` 다
+- 아침 브리핑의 `SKIPPED` 는 읽을 연결(맡길 곳, 기본 비서의 켜진 연결)과 줄, 멈춘 일, 웹 서비스가 모두 없으면 `NO_CONNECTIONS`, 기본 비서 profile 에 판정 plugin 이 없으면 `BLOCKED` 다
 - `execution_id` 는 turn 이 끝난 모양을 받았을 때만 찬다
 - `proactive_check_id` 는 `CHECK` 발화가 연 점검 줄이다. 저장과 발화 연결을 한 트랜잭션으로 끝낸다
 - 외래 키는 `task_id`에 둔다. 작업은 지워도 행이 남으므로 참조를 유지한다

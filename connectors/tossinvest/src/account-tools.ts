@@ -3,6 +3,8 @@ import { NAME_MAX_CHARS, ORDERS_MAX, SYMBOL } from "./constants.ts";
 import { TossinvestError } from "./errors.ts";
 import {
   decimalValue as decimal,
+  isObject,
+  type JsonObject,
   serviceValue as value,
   truncateCodePoints,
 } from "./values.ts";
@@ -14,18 +16,21 @@ const CURRENCIES = new Set(["KRW", "USD"]);
 const ORDER_STATUSES = new Set(["OPEN", "CLOSED"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-const isObject = (value: unknown): value is Record<string, any> =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
-
 /** 합계 금액 `{krw, usd}` 를 옮긴다. `usd` 는 API 가 null 로 줄 수 있다. */
 const money = (raw: unknown) =>
   isObject(raw) ? { krw: decimal(raw.krw), usd: decimal(raw.usd) } : null;
 
-const objects = (raw: unknown): Record<string, any>[] =>
-  raw as Record<string, any>[];
+/** 객체 배열이 아니면 도구를 실패시킨다. 빈 목록으로 바꾸면 조회 실패가 없음으로 보인다. */
+const objects = (raw: unknown): JsonObject[] => {
+  if (!Array.isArray(raw) || !raw.every(isObject))
+    throw new TossinvestError("TOSSINVEST_UNAVAILABLE", {
+      stage: "response_schema",
+    });
+  return raw;
+};
 
-const result = (data: any): Record<string, any> =>
-  isObject(data?.result) ? data.result : {};
+const result = (data: JsonObject): JsonObject =>
+  isObject(data.result) ? data.result : {};
 
 /** 빈 글은 주지 않은 것으로 본다. 모델이 선택 인자에 빈 글을 넣는 일이 있다. */
 const optional = (raw: string | undefined) => {
@@ -103,7 +108,7 @@ export function orderQuery(input: OrderInput): URLSearchParams {
 }
 
 /** API 의 주문 하나를 결과 항목으로 옮긴다. */
-export function orderRow(row: Record<string, any>) {
+export function orderRow(row: JsonObject) {
   const execution = isObject(row.execution) ? row.execution : {};
   return {
     order_id: row.orderId,
@@ -129,7 +134,7 @@ export function orderRow(row: Record<string, any>) {
 }
 
 /** 합계다. 금액은 `{krw, usd}` 이고 공제 전 값과 비용 공제 후 값을 함께 싣는다. */
-function holdingsTotal(data: Record<string, any>) {
+function holdingsTotal(data: JsonObject) {
   const marketValue = isObject(data.marketValue) ? data.marketValue : {};
   const profitLoss = isObject(data.profitLoss) ? data.profitLoss : {};
   const daily = isObject(data.dailyProfitLoss) ? data.dailyProfitLoss : {};
@@ -147,7 +152,7 @@ function holdingsTotal(data: Record<string, any>) {
 }
 
 /** 종목 하나다. 금액은 그 종목의 거래 통화 기준 글 하나다. */
-function holdingsItem(row: Record<string, any>) {
+function holdingsItem(row: JsonObject) {
   const marketValue = isObject(row.marketValue) ? row.marketValue : {};
   const profitLoss = isObject(row.profitLoss) ? row.profitLoss : {};
   const daily = isObject(row.dailyProfitLoss) ? row.dailyProfitLoss : {};
@@ -216,7 +221,7 @@ export function registerAccountTools(
       return {
         result: envelope.result,
         metadata: envelopeMetadata(envelope),
-        sellable_quantity: decimal(envelope.result.sellableQuantity),
+        sellable_quantity: decimal(result(envelope).sellableQuantity),
       };
     },
   );

@@ -289,6 +289,28 @@ class McpAskToolTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("사람의 일에 올라온 질문에, 예약 지시를 다시 시도한 답이 대신 답하면 이어 가는 실행은 사람이 시작하지 않은 일이 되고, 사람의 답이 넘기면 사람의 일로 남는다")
+    void resumedWorkFollowsAnsweringTurn(boolean retriedSchedule) throws Exception {
+        Line line = runningLine();
+        text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+        String root = laterTurn(line);
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = ? WHERE hermes_session_id = ?", retriedSchedule, root);
+
+        assertThat(text(call("agent_ask_answer", replyArguments(line, "현대카드"), sharedToken, root, root))).contains("답을 넘겼다");
+        release.countDown();
+        awaitTrue(() -> subtasks.findAll().getFirst().status() == SubtaskStatus.SUCCEEDED, "답을 받아 이어 가고 끝난다");
+
+        DelegatedSubtask resumed = subtasks.findAll().getFirst();
+        assertThat(resumed.currentExecutionId()).as("답을 받아 새로 시작한 실행").isNotEqualTo(line.executionId());
+        assertThat(executions.findById(resumed.currentExecutionId()).orElseThrow().startedFromUnattendedWork(executions::findById))
+            .as("이어 가는 실행").isEqualTo(retriedSchedule);
+        assertThat(executions.findById(line.executionId()).orElseThrow().startedFromUnattendedWork(executions::findById))
+            .as("질문을 올린 실행").isFalse();
+    }
+
+
     @Test
     @DisplayName("일을 맡긴 바로 그 turn 은 사용자가 아직 답하지 않은 질문에 추측한 값을 넣지 못하고, 질문은 그대로 기다린다")
     void refusesAnswerFromTheTurnThatDelegated() throws Exception {
@@ -428,7 +450,7 @@ class McpAskToolTest {
             assertThat(subtasks.findAll()).filteredOn(row -> conversation.id().equals(row.conversationId()))
                 .hasSize(3).allSatisfy(row -> assertThat(row.status()).isEqualTo(SubtaskStatus.PAUSED));
             assertThat(asks.find(secondSubtaskId, second.id()).orElseThrow().getNotifiedAt()).isEqualTo(seven);
-            asks.answer(user.id(), beforeNotice, asks.content(beforeNotice).orElseThrow().answered(List.of(List.of("국민카드"))));
+            asks.answer(user.id(), beforeNotice, asks.content(beforeNotice).orElseThrow().answered(List.of(List.of("국민카드"))), false);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'DELEGATED_QUESTION' AND read_at IS NULL",
                 Long.class, user.id())).as("둘째 질문에 답하면 묶은 알림만 읽음이 된다").isEqualTo(1);
         } finally {

@@ -23,6 +23,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactWriteRequest;
 import com.bifos.assistant.chat.artifact.application.ArtifactWriteService;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.port.EmbeddingUnavailableException;
@@ -112,6 +113,7 @@ class McpToolServiceTest {
     @BeforeEach
     void captureLogs() {
         when(parent.id()).thenReturn(42L);
+        when(memories.accessOf(any())).thenReturn(MemoryAccess.none());
         caller = new McpCaller(user, parent, new McpCallContext("fos-root", "fos-root", "call_1"));
         logs = new ListAppender<>();
         logs.start();

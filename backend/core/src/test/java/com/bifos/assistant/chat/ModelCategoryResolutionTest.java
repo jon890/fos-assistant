@@ -10,6 +10,10 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.modelchoice.application.SharedModelPolicy;
 import com.bifos.assistant.agent.domain.Agent;
+import org.springframework.beans.factory.ObjectProvider;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
@@ -141,11 +145,12 @@ class ModelCategoryResolutionTest {
 
 
     @Test
-    @DisplayName("공용 범주에서 비운 단계를 고른 대화는 지금처럼 요청에 모델을 싣지 않는다")
-    void emptySharedTierSendsNoModel() {
+    @DisplayName("공용 범주에서 비운 단계를 고른 대화는 채운 첫 단계로 돌고 그 단계를 기록한다")
+    void emptySharedTierRunsOnFirstFilledTier() {
         ResolvedModelTier resolved = service.resolve(USER, chosen(null, ModelTier.PRO), agent);
 
-        assertThat(resolved.choice()).isEqualTo(ModelChoice.defaults());
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of("shared-provider", "shared-fast", "high"));
+        assertThat(resolved.tier()).isNotEqualTo(ModelTier.PRO);
         assertThat(resolved.category()).isNull();
     }
 
@@ -233,7 +238,7 @@ class ModelCategoryResolutionTest {
 
 
     @Test
-    @DisplayName("자동 turn 은 대화가 개인 구독 범주를 골랐어도 공용 범주로 돈다")
+    @DisplayName("사용자 기본 범주가 없으면 대화가 개인 구독 범주를 골랐어도 자동 turn 은 공용 범주로 돈다")
     void automaticTurnsUseShared() {
         use(CategoryUse.USABLE);
         Conversation conversation = chosen(PERSONAL, ModelTier.INSTANT);
@@ -331,7 +336,7 @@ class ModelCategoryResolutionTest {
 
 
     @Test
-    @DisplayName("사용자가 보낸 turn 만 대화의 범주를 읽고 예약 작업과 살펴보기, 사람이 없는 트리의 결과 turn 은 공용 범주다")
+    @DisplayName("사용자가 보낸 turn 만 대화의 범주를 읽고 예약 작업과 살펴보기, 사람이 없는 트리의 결과 turn 은 읽지 않는다")
     void onlyUserTurnsFollowConversationCategory() {
         assertThat(TurnIntent.followsConversationModel(new TurnIntent.Fresh())).isTrue();
         assertThat(TurnIntent.followsConversationModel(new TurnIntent.DelegationResults(null, false, List.of(), false))).isTrue();
@@ -373,6 +378,122 @@ class ModelCategoryResolutionTest {
             .isEqualTo(new CategoryChoice(PERSONAL, ModelTier.PRO));
         assertThatThrownBy(() -> choices.choose(USER, agent, store.current(), chosen(PERSONAL, ModelTier.MEDIUM), null, false, null, ModelTier.HIGH))
             .isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("사람 없는 실행(자동 turn, 추천 질문)은 사용자 기본 범주가 있으면 대화 선택과 상관없이 그 범주의 기본 단계로 돈다")
+    void unattendedRunsUseUserDefaultCategory() {
+        use(CategoryUse.USABLE);
+        userDefault(PERSONAL, ModelTier.PRO);
+
+        ResolvedModelTier automatic = service.resolveAutomatic(USER, chosen(null, ModelTier.INSTANT), agent, null);
+        ResolvedModelTier detached = service.ownerDetachedChoice(USER, agent);
+
+        assertThat(automatic.category()).isEqualTo(PERSONAL);
+        assertThat(automatic.choice()).isEqualTo(ModelChoice.of(PERSONAL_PROVIDER, "personal-top", "high"));
+        assertThat(detached).isEqualTo(automatic);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업에 정한 단계가 있으면 사용자 기본 범주의 그 단계로 돌고, 그 칸이 비었으면 공용 범주의 그 단계로 돈다")
+    void scheduledTierAppliesInsideUserCategory() {
+        use(CategoryUse.USABLE);
+        userDefault(PERSONAL, ModelTier.PRO);
+
+        assertThat(service.resolveAutomatic(USER, null, agent, ModelTier.MEDIUM).choice().model()).isEqualTo("personal-mid");
+        ResolvedModelTier emptyStop = service.resolveAutomatic(USER, null, agent, ModelTier.HIGH);
+        assertThat(emptyStop.category()).isNull();
+        assertThat(emptyStop.choice().model()).isEqualTo("shared-deep");
+    }
+
+
+    @Test
+    @DisplayName("사용자 기본 범주가 없으면 토큰이 있어도 사람 없는 실행은 공용 범주로 돈다")
+    void unattendedRunsWithoutDefaultCategoryStayShared() {
+        use(CategoryUse.USABLE);
+        userDefault(null, ModelTier.HIGH);
+
+        assertThat(service.resolveAutomatic(USER, null, agent, null).choice().model()).isEqualTo("shared-deep");
+        assertThat(service.ownerDetachedChoice(USER, agent).category()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("기본 범주의 토큰이 없거나, 인증되지 않았거나, 그 에이전트에서 쓸 수 없거나, 선언을 못 읽으면 사람 없는 실행은 실패하지 않고 공용으로 돈다")
+    void unattendedRunsFallBackWhenCategoryUnusable() {
+        userDefault(PERSONAL, ModelTier.INSTANT);
+        for (CategoryUse use : List.of(CategoryUse.NO_CREDENTIAL, CategoryUse.NOT_AUTHENTICATED, CategoryUse.NOT_OFFERED,
+            CategoryUse.UNREADABLE)) {
+            use(use);
+
+            assertThat(service.resolveAutomatic(USER, null, agent, null).choice().model()).as("%s", use).isEqualTo("shared-fast");
+            assertThat(service.ownerDetachedChoice(USER, agent).category()).as("%s", use).isNull();
+        }
+    }
+
+
+    @Test
+    @DisplayName("기본 범주의 토큰이 거절됐으면 사람 없는 실행은 실패를 되풀이하지 않고 공용으로 돈다")
+    void rejectedTokenFallsBackToShared() {
+        use(CategoryUse.USABLE);
+        userDefault(PERSONAL, ModelTier.PRO);
+        when(availability.rejectedOrExpired(any(), eq(PERSONAL))).thenReturn(true);
+
+        assertThat(service.resolveAutomatic(USER, null, agent, null).category()).isNull();
+        assertThat(service.ownerDetachedChoice(USER, agent).category()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("공용 범주로 돈 부모가 맡긴 실행은 사용자 기본 범주가 있어도 공용으로 남고, 채점 실행도 공용이다")
+    void sharedParentAndEvaluationStayShared() {
+        use(CategoryUse.USABLE);
+        userDefault(PERSONAL, ModelTier.INSTANT);
+
+        assertThat(service.resolveShared(USER, chosen(null, ModelTier.HIGH), agent, null).category()).isNull();
+        assertThat(service.detachedChoice(USER, agent).category()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다른 가족의 사람 없는 실행은 토큰을 넣은 사용자의 에이전트에서도 자기 에이전트에서도 그 토큰의 범주로 돌지 않는다")
+    void otherMembersRunsNeverUseThisUsersToken() {
+        CurrentUser other = new CurrentUser(2L, "other@example.com", "다른 가족", 10L, UserRole.MEMBER);
+        ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
+        when(declarations.current()).thenReturn(Optional.of(List.of(declaration())));
+        when(declarations.find(PERSONAL)).thenReturn(Optional.of(declaration()));
+        PersonalCredentials credentials = mock(PersonalCredentials.class);
+        when(credentials.usable(USER.id(), PERSONAL)).thenReturn(true);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PersonalCredentials> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(credentials);
+        when(options.unfilteredForAgent(any())).thenReturn(new ModelOptions("shared-provider", "shared-fast",
+            List.of(new HermesModelCatalog.Provider(PERSONAL_PROVIDER, "구독", List.of("personal-mid"), Map.of())), List.of()));
+        ModelVisibilityService visibility = mock(ModelVisibilityService.class);
+        when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
+        ModelCategoryAvailability real = new ModelCategoryAvailability(declarations, options, provider);
+        ModelTierService judged = new ModelTierService(store, users, options, visibility, mock(GroupModelCatalogService.class), real,
+            new ModelCategoryChoices(real), Clock.systemUTC(), new SharedModelPolicy(visibility, options, real, mock(ProfileModelDefaultsClient.class)),
+            pins);
+        AppUser stored = mock(AppUser.class);
+        when(stored.modelDefaultCategory()).thenReturn(PERSONAL);
+        when(users.findById(any())).thenReturn(Optional.of(stored));
+        Agent mine = privateAgentOf(USER);
+        Agent theirs = privateAgentOf(other);
+
+        assertThat(judged.resolveAutomatic(USER, null, mine, null).category()).isEqualTo(PERSONAL);
+        assertThat(judged.resolveAutomatic(other, null, mine, null).category()).isNull();
+        assertThat(judged.resolveAutomatic(other, null, theirs, null).category()).isNull();
+    }
+
+
+    private static Agent privateAgentOf(CurrentUser owner) {
+        Agent owned = mock(Agent.class);
+        when(owned.visibility()).thenReturn(AgentVisibility.PRIVATE);
+        when(owned.ownerUserId()).thenReturn(owner.id());
+        return owned;
     }
 
 

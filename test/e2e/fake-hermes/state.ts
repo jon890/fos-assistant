@@ -69,7 +69,8 @@ export function createFakeHermesState(
   const hostEnv = new Map<string, Record<string, string>>();
   /** profile 이름과 전역으로 끈 스킬 이름들이다. */
   const disabledSkills = new Map<string, Set<string>>();
-  const blockedProviders = new Set<string>();
+  /** 막힌 provider 와 그 실행이 실패하며 남기는 오류 글이다. */
+  const blockedProviders = new Map<string, string>();
   /** 입력 글과 그 입력의 대본이다. */
   const scripts = new Map<string, DemoScript>();
   const busy = false;
@@ -420,6 +421,8 @@ export type FakeHermes = {
     reasoningEffort?: string;
   };
   blockProvider(provider: string): void;
+  /** 그 provider 의 사용 한도가 찬 상태로 만든다. */
+  exhaustProvider(provider: string): void;
   clearBlockedProviders(): void;
   /** 실행 제출을 429 로 거절하게 한다. 공유 gateway 가 한도에 닿은 상태를 흉내 낸다. */
   busy(): void;

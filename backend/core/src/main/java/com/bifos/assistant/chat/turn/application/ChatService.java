@@ -53,8 +53,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>라우팅은 여기에서만 정한다. 대화의 에이전트가 profile을 고르고, 대화가 시작된 뒤 요청 본문은
  * 그 profile을 바꾸지 못한다.
  *
- * <p>쓸 모델과 effort 는 대화가 고른 값이다. 고르지 않았으면 모델을 빼고 보내 profile 의 기본값으로
- * 돈다. 그 provider 의 계정이 전부 막혀도 다른 모델로 넘기지 않고 {@code PROVIDER_BLOCKED} 로 실패한다.
+ * <p>쓸 모델과 effort 는 대화가 고른 값이다. 고르지 않았거나 고른 칸이 비었으면 채운 칸이나 profile 의 실제 기본 모델로 정해
+ * 적어 보낸다({@code ModelTierService}). 그 provider 의 계정이 전부 막혀도 다른 모델로 넘기지 않고 {@code PROVIDER_BLOCKED} 로, 사용 한도가 찼으면
+ * {@code MODEL_QUOTA_EXHAUSTED} 로 실패한다.
  * 한 provider 안에서 계정을 돌려 쓰는 것은 Hermes 가 이미 하므로 여기서 하지 않는다.
  *
  * <p>자동 turn 은 알림 줄 저장, 전했다는 표시, 자동 turn 수 증가, 전달 묶음과 첫 시도 저장을 한 트랜잭션에 적는다. 그

@@ -487,6 +487,9 @@ public class SavedLoginFill {
     static void confirmed(LoginEntry entry, SavedLoginReason reason, Judged last) {
         if (reason == null && last.step() == LoginStep.DONE) {
             entry.savedValuesSite = null;
+            if (entry.provider != null && entry.provider.returned != null) {
+                entry.provider.savedAccountValues = false;
+            }
         }
     }
 

@@ -43,6 +43,7 @@ export function LoginRefused({
         type="button"
         className={BRAND_BUTTON}
         disabled={busy}
+        data-screen-open=""
         onClick={onScreen}
       >
         화면에서 직접 로그인할게요

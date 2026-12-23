@@ -6,6 +6,7 @@ import {
   lstatSync,
   readlinkSync,
   readFileSync,
+  readdirSync,
   mkdirSync,
   symlinkSync,
   mkdtempSync,
@@ -22,11 +23,16 @@ import {
   loadScenarios,
   mcpState,
   newFailures,
+  newStreak,
   parseScenario,
   plist,
   render,
   resultDirName,
   touches,
+  unfinishedScenarios,
+  heavyPrefix,
+  runStack,
+  withEvalLock,
   type Cell,
 } from "./local-regress.ts";
 import {
@@ -269,7 +275,7 @@ test("freshProfile 은 참일 때만 켜지고 없으면 꺼져 반복마다 DB 
   );
 });
 
-test("기능 묶음과 남은 구매 파일의 시나리오를 읽고 실행할 묶음을 찾을 수 있다", () => {
+test("기능 묶음의 시나리오를 모두 읽고 실행할 묶음을 찾을 수 있다", () => {
   const scenarios = loadScenarios();
   const { files } = readQualityBundles();
   assert.ok(
@@ -375,9 +381,162 @@ test("반복한 평가를 칸마다 더하고 직전에 모두 통과한 칸이 
   );
   assert.ok(
     text.includes(
-      "| chat/q1 | 1/2 | MISSING_DATE | openai-codex/gpt-x | 4 | 2 | 200 | 40 | 4 |",
+      "| chat/q1 | 1/2 | 0 | MISSING_DATE | openai-codex/gpt-x | 4 | 2 | 200 | 40 | 4 |",
     ),
   );
+});
+
+/** 마지막 실행이 실패해 서버가 답을 판정하지 않은 문항 결과를 만든다. */
+function erroredItem(question: string, ...errorCodes: string[]) {
+  const base = item(question, "FAILED");
+  return {
+    ...base,
+    reasonCode: "RUN_FAILED",
+    usage: { ...base.usage!, errorCodes },
+  };
+}
+
+test("실행이 실패한 칸은 답이 틀린 칸과 따로 세고 새 실패와 다음 기준에 넣지 않는다", () => {
+  const cells = new Map<string, Cell>();
+  addEval(cells, "chat", {
+    items: [
+      erroredItem("q1", "FAILED"),
+      item("q2", "FAILED", ["MISSING_DATE"]),
+    ],
+  });
+  const [broken, wrong] = [...cells.values()];
+  assert.deepEqual(
+    [broken.passed, broken.runs, broken.errored, broken.failures],
+    [0, 1, 1, ["실행 실패(FAILED)"]],
+  );
+  assert.deepEqual(
+    [wrong.errored, wrong.failures],
+    [undefined, ["MISSING_DATE"]],
+  );
+  const before = [cell("q1", 3), cell("q2", 3)].map((old) => ({
+    ...old,
+    scenario: "chat",
+  }));
+  assert.deepEqual(
+    newFailures([broken, wrong], before).map((c) => c.question),
+    ["q2"],
+  );
+  const record = { startedAt: "t", commit: "c", skipped: [] };
+  assert.deepEqual(
+    latestCells([
+      { ...record, cells: before },
+      { ...record, cells: [broken] },
+    ]),
+    before,
+  );
+  const text = render({ ...record, cells: [broken, wrong] }, []);
+  assert.ok(text.includes("- chat/q1: 실행 실패 1번. 판정한 0번 중 0번 통과"));
+  assert.ok(!text.includes("- chat/q2: 실행 실패"));
+});
+
+test("통과와 실행 실패가 섞인 결과는 다음 비교 기준이 되어 뒤의 회귀를 새 실패로 잡는다", () => {
+  const record = { startedAt: "t", commit: "c", skipped: [] };
+  const mixed = { ...cell("a", 2), errored: 1 };
+  const latest = latestCells([
+    { ...record, cells: [cell("a", 0)] },
+    { ...record, cells: [mixed] },
+  ]);
+  assert.deepEqual(latest, [mixed]);
+  assert.equal(newFailures([cell("a", 0)], latest).length, 1);
+});
+
+test("실행 오류 코드 없이 서버가 실행 실패라고 한 문항도 실행 실패로 센다", () => {
+  const cells = new Map<string, Cell>();
+  addEval(cells, "chat", {
+    items: [{ ...item("q1", "FAILED"), reasonCode: "RUN_FAILED" }],
+  });
+  assert.deepEqual([...cells.values()][0].failures, ["실행 실패(RUN_FAILED)"]);
+});
+
+test("서버가 답을 판정한 문항은 판정 코드를 남기고, 한도일 수 없는 오류 코드면 틀린 답으로 센다", () => {
+  const cells = new Map<string, Cell>();
+  const judged = (question: string, code: string) => ({
+    ...erroredItem(question, code),
+    reasonCode: "RULES",
+    failures: ["MISSING_SOURCE"],
+  });
+  addEval(cells, "chat", {
+    items: [
+      judged("q1", "FAILED"),
+      judged("q2", "CANCELLED"),
+      judged("q3", "MODEL_QUOTA_EXHAUSTED"),
+    ],
+  });
+  const [limit, other, quota] = [...cells.values()];
+  assert.deepEqual(
+    [quota.errored, quota.failures],
+    [1, ["실행 실패(MODEL_QUOTA_EXHAUSTED), 판정 MISSING_SOURCE"]],
+  );
+  assert.deepEqual(
+    [limit.errored, limit.failures],
+    [1, ["실행 실패(FAILED), 판정 MISSING_SOURCE"]],
+  );
+  assert.deepEqual(
+    [other.errored, other.failures],
+    [undefined, ["MISSING_SOURCE, 실행 오류(CANCELLED)"]],
+  );
+});
+
+test("제공자 계정이 모두 막히거나 모델 한도가 차면 한 번 만에, FAILED 는 연이어 세 번에 남은 반복을 멈춘다", () => {
+  for (const code of ["PROVIDER_BLOCKED", "MODEL_QUOTA_EXHAUSTED"]) {
+    const blocked = newStreak();
+    addEval(new Map(), "chat", { items: [erroredItem("q1", code)] }, blocked);
+    assert.match(blocked.stop ?? "", new RegExp(code));
+  }
+
+  const runtime = newStreak();
+  addEval(
+    new Map(),
+    "chat",
+    {
+      items: ["q1", "q2", "q3"].map((q) => erroredItem(q, "HERMES_RUN_FAILED")),
+    },
+    runtime,
+  );
+  assert.match(runtime.stop!, /연이어 실패해 멈췄다/);
+
+  const streak = newStreak();
+  const run = (...items: ReturnType<typeof item>[]) =>
+    addEval(new Map(), "chat", { items }, streak);
+  run(erroredItem("q1", "FAILED"), erroredItem("q2", "FAILED"));
+  run(item("q1", "FAILED", ["MISSING_DATE"]));
+  run(erroredItem("q1", "FAILED"), erroredItem("q2", "FAILED"));
+  assert.equal(streak.stop, null);
+  run(erroredItem("q3", "FAILED"));
+  assert.match(streak.stop!, /연이어 실패해 멈췄다/);
+});
+
+test("멈춘 실행은 반복을 다 시작하지 못한 시나리오를 보고서 위에 보인다", () => {
+  const unfinished = unfinishedScenarios(
+    [
+      { name: "done", repeat: 1 },
+      { name: "half", repeat: 3 },
+      { name: "never", repeat: 3 },
+    ],
+    new Map([
+      ["done", 1],
+      ["half", 1],
+    ]),
+    null,
+  );
+  assert.deepEqual(unfinished, ["half: 반복 1/3", "never: 반복 0/3"]);
+  const text = render(
+    {
+      startedAt: "t",
+      commit: "c",
+      cells: [],
+      skipped: [],
+      stopped: { reason: "멈춘 까닭", unfinished },
+    },
+    [],
+  );
+  assert.ok(text.indexOf("멈춘 까닭") < text.indexOf("새로 실패한 칸"));
+  assert.ok(text.includes("- never: 반복 0/3"));
 });
 
 test("새 실패는 칸마다 가장 최근 결과와 비교해, 일부만 돈 최근 실행이 다른 칸의 기준을 가리지 않는다", () => {
@@ -1045,4 +1204,185 @@ test("profile 의 fos-ctx 파일이 링크면 내용이 같아도 덮어쓴다",
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+/** 잠금 폴더를 만들고, 다른 프로세스에서 평가 잠금을 잡고 `body` 를 돌리는 함수를 함께 돌려준다. */
+async function evalLockInChild() {
+  const { spawn } = await import("node:child_process");
+  const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
+  const script = new URL("./local-regress.ts", import.meta.url).href;
+  const run = (label: string, body: string) => {
+    const child = spawn(process.execPath, [
+      "--input-type=module",
+      "-e",
+      `const { withEvalLock } = await import(${JSON.stringify(script)});
+       await withEvalLock(${JSON.stringify(label)}, async () => { ${body} }, ${JSON.stringify(lock)});`,
+    ]);
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    const closed = new Promise<number | null>((done) =>
+      child.on("close", (code) => done(code)),
+    );
+    const printed = async (text: string) => {
+      while (!output.includes(text)) {
+        assert.equal(child.exitCode, null, `먼저 끝났다: ${output}`);
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    };
+    return { child, closed, printed, output: () => output };
+  };
+  return { lock, run };
+}
+
+test("평가 두 건은 겹치지 않고, 뒤의 것은 누가 쥐고 있는지 한 줄로 알린 뒤 앞의 것이 끝나면 돈다", async () => {
+  const { lock, run } = await evalLockInChild();
+  const first = run(
+    "앞 시나리오 1/3",
+    `console.log("앞 시작"); await new Promise((done) => process.stdin.once("data", done)); process.stdin.destroy();`,
+  );
+  await first.printed("앞 시작");
+  const second = run("뒤 시나리오 1/1", `console.log("뒤 시작");`);
+  await second.printed("평가 차례를 기다린다");
+  assert.match(
+    second.output(),
+    new RegExp(`쥐고 있는 쪽: .*앞 시나리오 1/3.*pid ${first.child.pid}`),
+  );
+  assert.ok(!second.output().includes("뒤 시작"), second.output());
+  first.child.stdin.write("끝\n");
+  assert.equal(await first.closed, 0, first.output());
+  assert.equal(await second.closed, 0, second.output());
+  assert.ok(second.output().includes("뒤 시작"));
+  assert.ok(!existsSync(lock));
+});
+
+test("앞 실행이 반복을 이어 돌아도 먼저 기다리던 실행이 반복 사이에 차례를 얻는다", async () => {
+  const { lock, run } = await evalLockInChild();
+  const first = run(
+    "앞 1/2",
+    `console.log("앞 1 시작"); await new Promise((done) => process.stdin.once("data", done)); process.stdin.destroy(); }, ${JSON.stringify(lock)});
+     await withEvalLock("앞 2/2", async () => { console.log("앞 2 시작 " + Date.now());`,
+  );
+  await first.printed("앞 1 시작");
+  const second = run("뒤 1/1", `console.log("뒤 시작 " + Date.now());`);
+  await second.printed("평가 차례를 기다린다");
+  first.child.stdin.write("끝\n");
+  assert.equal(await first.closed, 0, first.output());
+  assert.equal(await second.closed, 0, second.output());
+  const at = (output: string, label: string) =>
+    Number(output.match(new RegExp(`${label} 시작 (\\d+)`))![1]);
+  assert.ok(
+    at(second.output(), "뒤") < at(first.output(), "앞 2"),
+    "앞 실행의 두 번째 반복이 기다리던 실행을 앞질렀다",
+  );
+});
+
+test("차례를 기다리다 죽은 프로세스의 번호표는 뒤의 평가를 막지 않고, 기다리는 동안 이벤트 루프가 돈다", async () => {
+  const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
+  mkdirSync(`${lock}.line`);
+  writeFileSync(join(`${lock}.line`, "1000000000000-4194000"), "");
+  let ticks = 0;
+  const timer = setInterval(() => (ticks += 1), 20);
+  await withEvalLock(
+    "앞",
+    async () => {
+      setTimeout(() => rmSync(lock, { recursive: true, force: true }), 500);
+      const before = ticks;
+      assert.equal(await withEvalLock("뒤", async () => 7, lock), 7);
+      assert.ok(ticks > before + 5, "기다리는 동안 타이머가 돌지 않았다");
+    },
+    lock,
+  );
+  clearInterval(timer);
+  assert.deepEqual(readdirSync(`${lock}.line`), []);
+});
+
+test("평가를 돌리던 프로세스가 강제로 죽어도 다음 평가가 잠금을 회수하고 돈다", async () => {
+  const { lock, run } = await evalLockInChild();
+  const killed = run(
+    "죽을 시나리오",
+    `console.log("시작"); await new Promise((done) => setTimeout(done, 600_000));`,
+  );
+  await killed.printed("시작");
+  killed.child.kill("SIGKILL");
+  await killed.closed;
+  assert.ok(existsSync(lock), "강제로 죽으면 잠금 폴더가 남는다");
+  assert.equal(await withEvalLock("다음", async () => 7, lock), 7);
+  assert.ok(!existsSync(lock));
+});
+
+test("평가가 실패로 끝나도 잠금이 풀리고 실패는 그대로 전해진다", async () => {
+  const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
+  await assert.rejects(
+    withEvalLock(
+      "실패",
+      async () => {
+        assert.ok(existsSync(lock));
+        throw new Error("평가를 시작하지 못했다");
+      },
+      lock,
+    ),
+    /평가를 시작하지 못했다/,
+  );
+  assert.ok(!existsSync(lock));
+});
+
+test("죽은 소유자의 pid 를 나중에 뜬 다른 프로세스가 받았으면 버려진 잠금으로 보고 회수한다", async () => {
+  const { utimesSync } = await import("node:fs");
+  const lock = join(mkdtempSync(join(tmpdir(), "eval-lock-")), "eval.lock");
+  mkdirSync(lock);
+  // 지금 살아 있는 이 테스트 프로세스의 pid 를, 이 프로세스가 뜨기 전에 만든 잠금에 적는다
+  writeFileSync(join(lock, "pid"), String(process.pid));
+  const old = new Date(Date.now() - 24 * 60 * 60_000);
+  utimesSync(lock, old, old);
+  assert.equal(await withEvalLock("다음", async () => 7, lock), 7);
+});
+
+test("orch 가 있으면 무거운 구간을 대기열로 감싸고 오래 걸리는 줄은 아는 버전에만 주며, 없는 머신에서는 바로 돌린다", (t) => {
+  const bin = mkdtempSync(join(tmpdir(), "orch-bin-"));
+  const before = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = before;
+  });
+  process.env.PATH = bin;
+  assert.deepEqual(heavyPrefix(), []);
+  writeFileSync(join(bin, "orch"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(bin, "orch"), 0o755);
+  assert.deepEqual(heavyPrefix(), ["orch", "slot", "heavy", "--"]);
+  writeFileSync(join(bin, "orch"), '#!/bin/sh\necho "[--long] -- <명령>"\n');
+  assert.deepEqual(heavyPrefix(), ["orch", "slot", "heavy", "--long", "--"]);
+});
+
+test("스택을 다시 띄우는 명령은 고른 슬롯을 붙여 대기열로 넘기고, 실패하면 어느 명령인지 알린다", (t) => {
+  const bin = mkdtempSync(join(tmpdir(), "orch-bin-"));
+  const calls = join(bin, "calls");
+  const before = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = before;
+  });
+  // --help 확인에는 성공하고, 감싼 명령은 돌리지 않고 인자만 적은 뒤 실패하는 가짜 orch 다
+  writeFileSync(
+    join(bin, "orch"),
+    `#!/bin/sh\n[ "$3" = "--help" ] && exit 0\necho "$@" > "${calls}"\nexit 3\n`,
+  );
+  chmodSync(join(bin, "orch"), 0o755);
+  process.env.PATH = bin;
+  // 가짜 orch 를 타지 못해도 실제 스택을 바꾸지 않게, 읽기만 하는 명령으로 본다
+  assert.throws(() => runStack(["status"]), /local-stack status 실패/);
+  assert.match(
+    readFileSync(calls, "utf-8"),
+    /^slot heavy -- \S*node\S* \S+infra\/local\/local-stack\.ts --slot default status\n$/,
+  );
+});
+
+test("무거운 검사 자리를 쥔 채 부르면 평가 차례를 기다리지 않고 감싸지 말라고 알리며 멈춘다", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const run = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("./local-regress.ts", import.meta.url))],
+    { encoding: "utf-8", env: { ...process.env, HEAVY_SLOT_HELD: "1" } },
+  );
+  assert.equal(run.status, 2, run.stderr);
+  assert.match(run.stderr, /orch slot heavy 로 감싸지 않고 부른다/);
 });

@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -60,6 +61,8 @@ public class McpBrowserLoginNeededTool {
      * 상태로 열어 이미 로그인됐는지 본다(in-chat-login 설계 「로그인 알림 앞의 계정 화면 확인」).
      */
     public static final String ACCOUNT = "account";
+    /** 다시 불러도 풀리지 않는 까닭으로 카드를 띄우지 못했다. 비서에게는 로그인이 필요하다고만 알린다. */
+    private static final String REFUSED = "refused";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
@@ -172,7 +175,7 @@ public class McpBrowserLoginNeededTool {
         }
         String host = WebHosts.host(url);
         String site = LoginSites.site(host).orElse(host);
-        Optional<String> existing = requests.existingAt(caller.user(), caller.originExecution().id(), site);
+        Optional<LoginCardResult> existing = requests.existingAt(caller.user(), caller.originExecution().id(), site);
         if (existing.isPresent()) {
             return answer(existing.get(), site);
         }
@@ -199,13 +202,12 @@ public class McpBrowserLoginNeededTool {
         if (briefingRoot != null) {
             return unattended(caller, briefingRoot, tab.get());
         }
-        String status = requestAt(caller, tab.get(), site, message);
-
-        if (BrowserLoginRequests.NOT_LOGIN.equals(status)) {
+        Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message);
+        if (card.filter(result -> result.is(BrowserLoginRequests.NOT_LOGIN)).isPresent()) {
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "site", site, "message",
                 "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
         }
-        return status.isEmpty() ? cardRetry(caller) : answer(status, site, ONCE);
+        return card.map(result -> answer(result, site, ONCE)).orElseGet(() -> cardRetry(caller));
     }
 
 
@@ -261,7 +263,7 @@ public class McpBrowserLoginNeededTool {
         }
         pages.settle(caller.user().id(), tab.get());
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
-        LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
         log.info("browser login account check site={} verdict={}", site, screen.verdict());
         if (!site.equals(screen.site())) {
             // 계정 화면이 다른 등록 도메인으로 옮겨 갔다. 그 화면으로 이 사이트의 로그인 여부를 말하지 않고 로그인 주소로 간다
@@ -276,16 +278,15 @@ public class McpBrowserLoginNeededTool {
             return Optional.empty();
         }
         // 계정 화면이 로그인 화면으로 옮겨 갔다. 로그인 주소를 다시 열지 않고 그 화면에서 저장한 로그인부터 확인한다
-        String status = requestAt(caller, tab.get(), site, message);
-
-        if (status.isEmpty()) {
+        Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message);
+        if (card.isEmpty()) {
             return Optional.of(cardRetry(caller));
         }
-        if (BrowserLoginRequests.NOT_LOGIN.equals(status)) {
+        if (card.get().is(BrowserLoginRequests.NOT_LOGIN)) {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", ALREADY_LOGGED_IN, "site", site, "message",
                 "이미 로그인돼 카드를 띄우지 않았다. browser_page_read 로 지금 화면을 읽고 맡은 일을 이어 간다." + ONCE))));
         }
-        return Optional.of(answer(status, site, ONCE));
+        return Optional.of(answer(card.get(), site, ONCE));
     }
 
 
@@ -294,7 +295,7 @@ public class McpBrowserLoginNeededTool {
      * 없으므로 넘기기 줄과 카드를 만들지 않는다. 저장한 로그인으로만 다시 해 보고, 안 되면 그 서비스의 결과를 「로그인 필요」 로 둔다. 로그인 줄은 답 고치기가 넣는다.
      */
     private Map<String, Object> unattended(McpCaller caller, BrowserScopeRoot root, String tabId) {
-        LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
@@ -304,7 +305,7 @@ public class McpBrowserLoginNeededTool {
         }
         String status = requests.reloginOnly(caller.user(), caller.originExecution().id(), tabId);
         if (BrowserLoginRequests.RELOGGED.equals(status) || BrowserLoginRequests.REFRESHED.equals(status)) {
-            return answer(status, screen.site());
+            return answer(LoginCardResult.of(status), screen.site());
         }
         scope.loginRequired(root);
         Map<String, Object> body = new LinkedHashMap<>();
@@ -338,28 +339,29 @@ public class McpBrowserLoginNeededTool {
     }
 
 
-    private String requestAt(McpCaller caller, String tabId, String site, String message) {
+    /** 카드를 청한다. 잠깐의 실패라 다시 부를 수 있으면 빈 값이고, 거절이면 {@link #REFUSED} 다. */
+    private Optional<LoginCardResult> requestAt(McpCaller caller, String tabId, String site, String message) {
         try {
-            return requests.requestLoginAt(caller.user(), caller.originExecution().id(), tabId, site, message);
+            return Optional.of(requests.requestLoginAt(caller.user(), caller.originExecution().id(), tabId, site, message));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
             if (!McpToolService.temporaryFailure(ex)) {
-                return "refused";
+                return Optional.of(LoginCardResult.of(REFUSED));
             }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
-            return "";
+            return Optional.empty();
         } catch (RuntimeException ex) {
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return "";
+            return Optional.empty();
         }
     }
 
 
     private Map<String, Object> notifyListed(McpCaller caller, String tabId, String message) {
         // 이미 띄운 카드가 지키는 탭은 목록에 없으므로 목록보다 먼저 같은 실행과 탭의 줄을 본다
-        Optional<String> existing = requests.existing(caller.user(), caller.originExecution().id(), tabId);
+        Optional<LoginCardResult> existing = requests.existing(caller.user(), caller.originExecution().id(), tabId);
         if (existing.isPresent()) {
             return answer(existing.get(), "");
         }
@@ -371,7 +373,7 @@ public class McpBrowserLoginNeededTool {
             return McpToolService.jsonFailure(Map.of("status", "page_changed", "message", "화면이 바뀌어 로그인 카드를 띄우지 않았다."),
                 ToolFailureText.alternative("page_changed", "browser_page_read 로 지금 화면을 확인하고 다시 부른다"));
         }
-        LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
+        LoginScreenCheck screen = pages.screenForLoginRequest(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, true);
         if (!screen.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), screen.site());
         }
@@ -379,27 +381,27 @@ public class McpBrowserLoginNeededTool {
         if (notLogin.isPresent()) {
             return notLogin.get();
         }
-        String status = request(caller, tabId, message);
-
-        return status.isEmpty() ? cardRetry(caller) : answer(status, screen.site());
+        // 지금 화면에서 부른 답에는 사이트 변경 카드의 번호를 넣지 않는다. 비서가 받는 답의 모양을 지킨다
+        return request(caller, tabId, message).map(card -> answer(LoginCardResult.of(card.status()), screen.site())).orElseGet(() -> cardRetry(caller));
     }
 
 
-    private String request(McpCaller caller, String tabId, String message) {
+    /** {@link #requestAt} 과 같고 지금 화면에 청한다. */
+    private Optional<LoginCardResult> request(McpCaller caller, String tabId, String message) {
         try {
-            return requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message);
+            return Optional.of(requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message, true));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
             if (!McpToolService.temporaryFailure(ex)) {
-                return "refused";
+                return Optional.of(LoginCardResult.of(REFUSED));
             }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
-            return "";
+            return Optional.empty();
         } catch (RuntimeException ex) {
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return "";
+            return Optional.empty();
         }
     }
 
@@ -410,22 +412,21 @@ public class McpBrowserLoginNeededTool {
     }
 
 
-    private static Map<String, Object> answer(String status, String site) {
-        return answer(status, site, "");
+    private static Map<String, Object> answer(LoginCardResult card, String site) {
+        return answer(card, site, "");
     }
 
 
     /** @param relogged 다시 로그인했을 때 덧붙이는 글 */
-    private static Map<String, Object> answer(String status, String site, String relogged) {
+    private static Map<String, Object> answer(LoginCardResult card, String site, String relogged) {
         Map<String, Object> body = new LinkedHashMap<>();
-        if (status.startsWith(BrowserLoginRequests.SITE_CHANGE_PENDING + ":")) {
-            body.put("cardId", status.substring(BrowserLoginRequests.SITE_CHANGE_PENDING.length() + 1));
-            status = BrowserLoginRequests.SITE_CHANGE_PENDING;
+        if (card.is(BrowserLoginRequests.SITE_CHANGE_PENDING) && card.cardId() != null) {
+            body.put("cardId", card.cardId().toString());
         }
-        switch (status) {
+        switch (card.status()) {
             case BrowserLoginRequests.RELOGGED -> {
                 body.put("status", "relogged");
-                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다." + relogged);
+                body.put("message", "저장한 로그인으로 다시 로그인했다. 지금 화면을 browser_page_read 로 다시 읽고 이어 간다. 원래 작업 화면이 아니면 앞서 실제 확인한 공개 작업 주소를 browser_page_open 으로 다시 열고 읽는다." + relogged);
             }
             case BrowserLoginRequests.REFRESHED -> {
                 body.put("status", "refreshed");
@@ -440,8 +441,8 @@ public class McpBrowserLoginNeededTool {
                 body.put("message", "다른 사이트에서 멈춘 일을 어떻게 할지 고르는 카드가 열렸다. 카드에서 선택하기 전에는 새 로그인을 다시 요청하지 않는다.");
             }
             default -> {
-                String why = BrowserLoginRequests.CLOSED.equals(status) ? "이 실행에서 띄운 로그인 카드가 이미 닫혔다"
-                    : BrowserLoginRequests.NO_CONVERSATION.equals(status) ? "카드를 보일 대화가 없는 실행이다" : "로그인 카드를 띄우지 못했다";
+                String why = card.is(BrowserLoginRequests.CLOSED) ? "이 실행에서 띄운 로그인 카드가 이미 닫혔다"
+                    : card.is(BrowserLoginRequests.NO_CONVERSATION) ? "카드를 보일 대화가 없는 실행이다" : "로그인 카드를 띄우지 못했다";
                 return failure(LOGIN_REQUIRED, why + ". " + ASK_USER);
             }
         }
