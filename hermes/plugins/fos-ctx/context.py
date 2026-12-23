@@ -4,6 +4,8 @@ import hashlib
 import hmac
 import logging
 import sqlite3
+import threading
+from collections import OrderedDict
 
 
 logger = logging.getLogger(__package__)
@@ -134,6 +136,27 @@ def top_level_session(session_id: str) -> bool | None:
         con.close()
 
 
+# session 마다 대화가 요약되거나 줄어든 횟수다. gateway 를 다시 시작하면 0 부터 세지만, 그때는 돌던 실행도 끝나 서버가 옛 횟수와 비교하지 않는다.
+MAX_COMPACTED_SESSIONS = 10_000
+_compactions: OrderedDict[str, int] = OrderedDict()
+_compactions_lock = threading.Lock()
+
+
+def post_compaction(session_id="", **_):
+    """모델이 볼 대화가 바뀐 횟수를 센다. 요약뿐 아니라 옛 도구 결과를 비운 것도 온다. 대화 내용은 받지 않는다."""
+    if not session_id:
+        return
+    with _compactions_lock:
+        _compactions[session_id] = _compactions.pop(session_id, 0) + 1
+        while len(_compactions) > MAX_COMPACTED_SESSIONS:
+            _compactions.popitem(last=False)
+
+
+def compactions(session_id: str) -> int:
+    with _compactions_lock:
+        return _compactions.get(session_id, 0)
+
+
 def build_context(tool: str, session_id: str, tool_call_id: str):
     """서명한 `_fos_ctx` 를 만든다. 재료가 하나라도 없으면 None 이다."""
     if not session_id or not tool_call_id:
@@ -153,5 +176,7 @@ def build_context(tool: str, session_id: str, tool_call_id: str):
         "session_id": session_id,
         "root_session_id": root,
         "tool_call_id": tool_call_id,
+        # 서명에 들지 않는다. 서버는 안내문을 줄일지에만 쓴다.
+        "compactions": compactions(session_id),
         "sig": sign(signing_key(token), tool, root, session_id, tool_call_id),
     }

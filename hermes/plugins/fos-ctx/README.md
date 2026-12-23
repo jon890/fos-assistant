@@ -544,6 +544,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 | `session_id` | 그 호출의 session |
 | `root_session_id` | `parent_session_id` 사슬의 처음 session |
 | `tool_call_id` | 그 도구 호출의 id. Hermes 의 재시도에도 같다 |
+| `compactions` | 그 session 의 대화가 요약되거나 줄어든 횟수. 0 이상의 정수다. 1.36.0 부터 보낸다 |
 | `sig` | 아래 서명의 소문자 16진수 |
 
 서명은 HMAC-SHA256 이다.
@@ -557,6 +558,8 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 - `v` 는 JSON 숫자 `1` 이다. 문자열 `"1"` 은 거절한다
 - `sig` 는 소문자 16진수 64자만 받는다. 대문자가 섞이면 거절한다
 - 서명할 글에 도구 인자는 넣지 않는다
+- `compactions` 도 서명할 글에 넣지 않는다. 이전 서버가 서명을 그대로 확인하게 하려는 것이다. 서버는 화면 읽기의 안내문을 줄일지에만 쓰고 권한 판정에 쓰지 않는다. 값이 없거나 틀리면 안내문을 온전히 보낸다
+- 횟수는 Hermes 의 `post_compaction` hook 이 부를 때마다 센다. `compression.in_place: true` 에서는 요약해도 session 이 바뀌지 않아 session 번호로는 알 수 없다
 
 서명을 맞춰 보는 값이다. Python `hmac` 으로 계산했고 구현과 무관한 기대값이다. 토큰은 가짜 값이다.
 
@@ -628,7 +631,7 @@ v0.21.5(`v2026.9.24`, commit `f97608f178d1ffeca59860195ab7da295f7c8e5f`)의 소�
 | `subagent_start` hook 은 자식을 만드는 `_build_children` 안에서 부모 스레드가 부른다. 인자는 `parent_session_id`, `parent_turn_id`, `parent_subagent_id`, `child_session_id`, `child_subagent_id`, `child_role`, `child_goal` 이다 | [`tools/delegate_tool.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/delegate_tool.py) 의 `_build_child_agent` 끝. `_build_children` 이 자식마다 부른다 |
 | 그 hook 은 제한 시간 목록에 없어 끝날 때까지 기다린다. 자식은 `_build_children` 이 모든 자식을 만든 뒤에야 `_run_batch` 로 돌기 시작한다 | [`hermes_cli/plugins_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins_dispatch.py) 의 `_HOOK_TIMEOUT_BOUNDED_HOOKS`, `delegate_task` 의 호출 순서 |
 | hook 이 예외를 던져도 Hermes 는 삼키고 자식을 그대로 돌린다 | 같은 자리의 `_quiet("subagent_start hook invocation failed")` |
-| 압축 교체에는 plugin hook 이 없다 | [`hermes_cli/plugins.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins.py) 의 `VALID_HOOKS` |
+| v0.23.5 는 요약, 옛 도구 결과 비우기, 공급자가 한 압축이 끝날 때마다 `post_compaction` hook 을 부른다. `session_id` 는 지금 대화를 가진 session 이다 | [`agent/compaction_events.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/compaction_events.py) 의 `fire_post_compaction` |
 
 Control Plane 은 `/v1/runs` 에 `session_id` 만 보낸다. 그래서 **모델이 부른 하위 에이전트는 부모 FOS 실행이 끝난 뒤에도 돈다.**
 부모 실행의 `RUNNING` 으로 요청자를 찾으면 그 뒤의 호출은 거절되거나 같은 대화의 다음 turn 에 붙는다.
