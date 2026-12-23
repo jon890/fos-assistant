@@ -58,7 +58,7 @@ import org.springframework.stereotype.Service;
  * 부르는 쪽이 한다. 경계를 지키는 규칙은 {@link ChildExecutionRunner} 가 갖는다.
  *
  * <p>모델과 effort 는 대화의 단계 또는 직접 선택과 사용자·그룹 기본값을 해석한 값을 쓴다. 자식 에이전트가 달라도 같은 대화의 실행은 모두 같은 선택을
- * 따른다. 고르지 않았으면 모델을 빼고 보내 그 에이전트 profile 의 기본값으로 돈다.
+ * 따른다. 채운 칸이 없으면 그 에이전트 profile 의 실제 기본 모델을 적어 보낸다.
  *
  * <p>Memory 는 실행마다 {@link ContextAssembler} 로 다시 조립한다. 부모에게 넣은 문자열을 복사하면
  * 그 사이에 바뀐 권한이 반영되지 않는다. 커넥터 에이전트의 실행에는 Memory 문맥을 주지 않는다(ADR-045).

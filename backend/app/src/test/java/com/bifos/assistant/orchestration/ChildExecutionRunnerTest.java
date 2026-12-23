@@ -124,7 +124,7 @@ class ChildExecutionRunnerTest {
     @Autowired
     GroupSettingRepository groupSettings;
 
-    /** 칸 모델을 찾는 목록이다. 목록에 없어도 실행은 그 값으로 보내므로 빈 목록만 준다. */
+    /** 칸 모델을 찾는 목록이다. 목록에 없어도 실행은 그 값으로 보내므로 고를 모델은 비우고 profile 의 기본 모델만 준다. */
     @Autowired
     HermesModelClient modelClient;
 
@@ -155,7 +155,7 @@ class ChildExecutionRunnerTest {
         memoryRepository.deleteAll();
         MY_AGENTS.forEach(code -> agents.findByCode(code).ifPresent(agents::delete));
         MY_EMAILS.forEach(email -> users.findByEmail(email).ifPresent(users::delete));
-        HermesModelCatalog empty = new HermesModelCatalog(null, null, List.of());
+        HermesModelCatalog empty = new HermesModelCatalog("example-provider", "example-model", List.of());
         when(modelClient.readCatalog(anyString(), anyString())).thenReturn(empty);
         when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(empty);
     }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.application.dto.UnselectedProvider;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.application.dto.RunImage;
@@ -301,15 +302,14 @@ public class HttpHermesRunsClient implements HermesRunsClient {
 
 
     /**
-     * {@code provider} 와 {@code model} 이 함께 채워졌거나 함께 비었는지 본다.
+     * {@code provider} 와 {@code model} 이 모두 있고 실제 제공자인지 본다. 모든 실행이 지나는 한 곳이다.
      *
-     * <p>둘 다 비면 Hermes 가 profile 의 기본값으로 돈다. 하나만 채우면 Hermes 가 config 의 모델
-     * 문자열을 그대로 써서 엉뚱한 모델로 시도하고 알아보기 어려운 오류를 낸다. 그래서 요청을 보내기
-     * 전에 세운다.
+     * <p>하나만 채우면 Hermes 가 config 의 모델 문자열을 그대로 써서 엉뚱한 모델로 시도한다. 둘 다 비우면 profile 의 기본 제공자로 가는데,
+     * 그 자리는 모델을 부르지 않는 {@link UnselectedProvider} 라 실행이 끝나지 않고 다시 시도하기만 한다. 그래서 보내기 전에 거절한다.
      */
     private static void requireProviderAndModel(HermesRunCommand command) {
-        if (isBlank(command.provider()) != isBlank(command.model())) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "a run needs both a provider and a model, or neither");
+        if (isBlank(command.provider()) || isBlank(command.model()) || UnselectedProvider.is(command.provider())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "a run needs both a provider and a model");
         }
     }
 
@@ -342,10 +342,8 @@ public class HttpHermesRunsClient implements HermesRunsClient {
     private JsonNode submitRequest(HermesRunCommand command, String apiKey) {
         Map<String, Object> body = new HashMap<>();
         body.put("input", input(command));
-        if (!isBlank(command.provider()) && !isBlank(command.model())) {
-            body.put("provider", command.provider());
-            body.put("model", command.model());
-        }
+        body.put("provider", command.provider());
+        body.put("model", command.model());
         if (!isBlank(command.reasoningEffort())) {
             body.put("model_options", Map.of("reasoning", Map.of("effort", command.reasoningEffort())));
         }

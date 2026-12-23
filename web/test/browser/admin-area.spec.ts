@@ -390,7 +390,8 @@ test("관리자 영역의 사용량에는 금액과 모든 탭이 있고 실행 
       .locator("dl > div")
       .filter({ has: page.getByText(label, { exact: true }) })
       .locator("dd");
-  await expect(valueOf("모델")).toHaveText("ChatGPT 구독 · example-model");
+  // 칸을 고르지 않은 대화는 fixtures 가 채운 첫 칸(Instant)의 모델로 돈다.
+  await expect(valueOf("모델")).toHaveText("ChatGPT 구독 · example-fast");
   await expect(valueOf("입력 토큰")).toHaveText(
     String(FAKE_USAGE.input_tokens),
   );

@@ -1,3 +1,4 @@
+import type { JsonObject } from "./values.ts";
 import type { Tossinvest } from "./client.ts";
 import { clock } from "./rate-limit.ts";
 import { dividendLine, type DividendEntry } from "./briefing-dividends.ts";
@@ -46,12 +47,14 @@ export async function recentOrders(
         query,
       });
       // 첫 쪽은 실패하면 도구가 실패한다. 다음 쪽은 예산 마감에 끊고 이미 모은 주문으로 넘어간다.
-      const envelope: any =
+      const envelope: JsonObject | null =
         cursor === null
           ? await request
           : await optional(request, started + BRIEFING_BUDGET.optional);
       if (envelope === null) break;
-      const page: any = envelope.result;
+      const page: Row | undefined = isObject(envelope.result)
+        ? envelope.result
+        : undefined;
       found.push(...rows(page?.orders));
       cursor =
         page?.hasNext === true && typeof page.nextCursor === "string"
