@@ -28,6 +28,7 @@ import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -292,24 +294,20 @@ class LoginCardFollowTest {
 
 
     @Test
-    @DisplayName("따라가기는 바뀐 화면의 판단이 끝나기 전에는 펼치지 않고 계속 보다가, 판단이 끝나면 그 단계로 펼친다")
-    void waitsWhileJudging() {
+    @DisplayName("따라가기는 화면이 1초 그대로이기를 기다리지 않고 지금 화면을 판단해 그 단계로 펼치며, 펼치기 전의 카드 읽기는 접힌 줄이다")
+    void judgesCurrentScreenWithoutWaiting() {
         UUID key = collapsedOnCode();
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         entry.judgeOrigin = ORIGIN;
-        // 접은 요청이 판단을 시작하지 못한 것과 같다. 따라가기는 1초 그대로인 화면을 본 뒤에 판단한다
         entry.folded = null;
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 7, "code"), submitted(LoginStep.CREDENTIALS)));
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(codeScreen(7)));
         judge.answer.set(CODE_ANSWER);
 
-        LoginCardTick waiting = follow.tick(OWNER, key);
         LoginStep viewed = logins.view(OWNER, key, STUCK).step();
-        now = now.plusSeconds(1);
         LoginCardTick reopened = follow.tick(OWNER, key);
 
-        assertThat(waiting.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
-        assertThat(viewed).as("판단 중에도 카드 읽기는 접힌 줄이다").isEqualTo(LoginStep.WORKING);
+        assertThat(viewed).as("따라가기가 펼치기 전의 카드 읽기는 접힌 줄이다").isEqualTo(LoginStep.WORKING);
         assertThat(reopened.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
         assertThat(reopened.state().step()).isEqualTo(LoginStep.CODE);
     }
@@ -445,4 +443,159 @@ class LoginCardFollowTest {
 
         assertThat(logins.entry(OWNER, key).orElseThrow().unfilled).isFalse();
     }
+
+
+    private static final String HOME = "https://www.naver.com/";
+
+    /** 판단을 뒤에서 돌리는 일이다. 실제처럼 부른 읽기가 끝난 뒤에 돈다. */
+    private final List<Runnable> later = new ArrayList<>();
+    /** 판단이 돌 때마다 올라가는 화면 글의 차례다. 판단하는 동안 배너 글이 바뀌는 화면이다. */
+    private int banner;
+
+
+    /** 끼워진 화면 다섯이 있고 판단하는 동안 글이 바뀌는 로그인 뒤 화면이다. */
+    private LoginScreenDigest churning(List<LoginScreenDigest.Element> elements) {
+        String text = "광고 " + "가".repeat(banner + 1);
+        List<LoginScreenDigest.Inner> ads = IntStream.range(0, 5)
+            .mapToObj(i -> new LoginScreenDigest.Inner(i + 1, "ad" + i, "https://ad.example.net/" + i, 10 + banner)).toList();
+        return new LoginScreenDigest(HOME, "홈", 3, List.of(new LoginScreenDigest.Text(0, text)), elements, List.of(), ads);
+    }
+
+
+    /** 뒤에서 도는 판단을 미루는 일 처리기로 다시 만들고, 아이디와 비밀번호를 낸 접힌 카드를 둔다. */
+    private UUID collapsedOnChurningScreen(String answer, LoginForm after, List<LoginScreenDigest.Element> found) {
+        BackgroundTasks deferred = new BackgroundTasks() {
+            @Override
+            public Thread start(String name, Runnable task) {
+                later.add(task);
+                return Thread.currentThread();
+            }
+
+
+            @Override
+            public Thread unstarted(String name, Runnable task) {
+                return Thread.ofVirtual().unstarted(task);
+            }
+        };
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(call -> now);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+            banner++;
+            return Optional.of(answer);
+        }), cards, deferred, JudgeDoubles.accountPicks(), driver, clock);
+        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, mock(LoginKeepRecords.class), cards,
+            BrowserLoginsTest.passthroughSteps(), clock);
+        follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
+        UUID key = UUID.randomUUID();
+        LoginValues entered = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+            .thenReturn(new Judged(LoginStep.UNKNOWN, after, submitted(LoginStep.CREDENTIALS), true));
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, after, submitted(LoginStep.CREDENTIALS)));
+        when(driver.inspect(OWNER, "LOGIN1")).thenReturn(Optional.of(after));
+        when(elements.digest(OWNER, "LOGIN1")).thenAnswer(call -> Optional.of(churning(found)));
+        assertThat(logins.submit(OWNER, key, STUCK, entered, ORIGIN).step()).isEqualTo(LoginStep.WORKING);
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.judgeOrigin = ORIGIN;
+        entry.folded = null;
+        return key;
+    }
+
+
+    /** 1초 간격의 따라가기를 몇 번 돈다. 미뤄 둔 판단은 읽기 사이에 돈다. 마지막으로 본 것을 돌려준다. */
+    private LoginCardTick followSeconds(UUID key, int seconds) {
+        LoginCardTick seen = null;
+        for (int i = 0; i < seconds; i++) {
+            seen = follow.tick(OWNER, key);
+            if (seen.kind() != LoginCardTick.Kind.WAIT) {
+                return seen;
+            }
+            now = now.plusSeconds(2);
+            List<Runnable> due = List.copyOf(later);
+            later.clear();
+            due.forEach(Runnable::run);
+        }
+        return seen;
+    }
+
+
+    @Test
+    @DisplayName("판단하는 동안 글이 계속 바뀌는 화면(끼워진 화면 5개)에서도 따라가기가 끝이라는 판단을 적용해 저장하고 끝낸다")
+    void churningScreenFinishes() {
+        UUID key = collapsedOnChurningScreen("{\"login\": false, \"done\": true}", form(HOME, 3), List.of());
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.DONE);
+        assertThat(savedValues).containsExactly(USER);
+    }
+
+
+    @Test
+    @DisplayName("글이 바뀌는 틀린 비밀번호 화면은 끝내지 않고 다시 넣는 카드로 펼치며 저장하지 않는다")
+    void churningWrongPasswordDoesNotFinish() {
+        UUID key = collapsedOnChurningScreen("{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"password\": 2, \"submit\": 3}",
+            form(HOME, 3, "username", "password"), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"),
+                new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"), new LoginScreenDigest.Element(3, "button", "submit", "", "로그인")));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.WRONG);
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("글이 바뀌는 추가 인증 화면은 끝내지 않고 인증번호 카드로 펼치며 저장하지 않는다")
+    void churningCodeScreenDoesNotFinish() {
+        UUID key = collapsedOnChurningScreen(CODE_ANSWER, form(HOME, 3, "code"),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호")));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단이 아직 넘어가는 중이라고 답하는 화면은 끝내지 않고 저장하지 않는다")
+    void churningMovingScreenDoesNotFinish() {
+        UUID key = collapsedOnChurningScreen("{\"login\": false, \"moving\": true}", form(HOME, 3), List.of());
+
+        LoginCardTick seen = followSeconds(key, 4);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("끝이라는 판단 뒤 다시 읽은 화면에 비밀번호 칸이 있으면 끝내지 않고 저장하지 않는다")
+    void doneWithPasswordFieldDoesNotFinish() {
+        UUID key = collapsedOnChurningScreen("{\"login\": false, \"done\": true}", form(HOME, 3, "password"),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")));
+
+        LoginCardTick seen = followSeconds(key, 4);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
+        assertThat(savedValues).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("끝이라는 판단 뒤 다시 읽으니 문서가 바뀌었으면 끝내지 않고 저장하지 않는다")
+    void doneOnReplacedDocumentDoesNotFinish() {
+        UUID key = collapsedOnChurningScreen("{\"login\": false, \"done\": true}", form(HOME, 3), List.of());
+        when(driver.inspect(OWNER, "LOGIN1")).thenReturn(Optional.of(form(HOME, 4)));
+
+        LoginCardTick seen = followSeconds(key, 4);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
+        assertThat(savedValues).isEmpty();
+    }
+
 }

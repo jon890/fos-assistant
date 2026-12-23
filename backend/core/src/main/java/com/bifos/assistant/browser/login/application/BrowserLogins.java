@@ -160,6 +160,17 @@ public class BrowserLogins {
 
     /** 로그인 탭을 판정하고 판단으로 카드를 채운다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     LoginCardState viewTab(LoginEntry entry, Long userId) {
+        return viewTab(entry, userId, false);
+    }
+
+
+    /** 로그인을 낸 뒤의 뒤 따라가기가 보는 {@link #viewTab} 이다. 지금 화면의 판단을 기다려 바로 적용한다. */
+    LoginCardState followTab(LoginEntry entry, Long userId) {
+        return viewTab(entry, userId, true);
+    }
+
+
+    private LoginCardState viewTab(LoginEntry entry, Long userId, boolean judgeNow) {
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 사람이 원격 화면에서 답을 고른다
             entry.step = LoginStep.UNKNOWN;
@@ -173,8 +184,9 @@ public class BrowserLogins {
             return state;
         }
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
-        state = judging.card(entry, entry.judgedTab().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
-            entry.methodMissing) : state, false);
+        LoginCardState formState = offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(), entry.methodMissing) : state;
+        String judgedTab = entry.judgedTab().tab();
+        state = judgeNow ? judging.cardNow(entry, judgedTab, formState) : judging.card(entry, judgedTab, formState, false);
         // 판단이 간편 로그인을 원래 사이트로 돌려놓았으면 원격 화면의 제출 감지도 그 탭으로 옮긴다
         watchWorking(entry, false);
         LoginCardState card = judgedEnd(entry, state);

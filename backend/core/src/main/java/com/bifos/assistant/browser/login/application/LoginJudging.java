@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.AccountItems;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
@@ -104,11 +105,56 @@ public class LoginJudging {
             return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
                 formState.provider(), null, LoginCardState.SECONDARY);
         }
-        entry.shown = found.get();
+        return apply(entry, tab, found.get(), formState);
+    }
+
+
+    /**
+     * 로그인을 낸 뒤의 따라가기가 보는 카드다. 지금 읽은 화면을 {@link #now} 로 판단해 그 결과를 바로 적용한다. 뒤에서 돌린 판단은 다음 읽기의 지문이 같을 때만
+     * 쓰여, 판단하는 동안 글이 바뀌는 화면에서는 끝내 적용되지 않는다. 끝이라는 답은 화면을 다시 읽어 같은 주소의 같은 문서이고 아이디와 비밀번호 칸이 없을 때만
+     * 받는다. 아니면 판단 중으로 두고 다음 읽기가 다시 본다.
+     */
+    LoginCardState cardNow(LoginEntry entry, String tab, LoginCardState formState) {
+        if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
+            return formState;
+        }
+        if (entry.dialogOpen) {
+            return unknown(entry, formState);
+        }
+        Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
+        if (read.isEmpty()) {
+            return formState;
+        }
+        Optional<JudgeSlot.Result> found = now(entry, read.get());
+        if (found.isEmpty()) {
+            return entry.judges.limited() ? failed(entry, formState) : judgingState(formState);
+        }
+        LoginJudgment judgment = found.get().judgment();
+        if (judgment != null && LoginJudgment.statusOf(judgment, acted(entry)) == JudgeStatus.DONE
+            && !stillWithoutCredentials(entry, tab, found.get().digest())) {
+            return judgingState(formState);
+        }
+        return apply(entry, tab, found.get(), formState);
+    }
+
+
+    /** 판단한 화면과 같은 주소의 같은 문서이고 아이디와 비밀번호 칸이 없는가. 화면을 읽지 못하면 거짓이다. */
+    private boolean stillWithoutCredentials(LoginEntry entry, String tab, LoginScreenDigest judged) {
+        Optional<LoginScreenDigest> digest = elements.digest(entry.userId, tab);
+        Optional<LoginForm> form = driver.inspect(entry.userId, tab);
+        return digest.isPresent() && form.isPresent() && digest.get().url().equals(judged.url()) && digest.get().timeOrigin() == judged.timeOrigin()
+            && form.get().url().equals(judged.url()) && form.get().timeOrigin() == judged.timeOrigin() && form.get().count("username") == 0
+            && form.get().count("password") == 0 && digest.get().elements().stream().noneMatch(LoginScreenDigest.Element::password);
+    }
+
+
+    /** 판단 결과를 카드에 보인 판단으로 적고 그 카드를 만든다. */
+    private LoginCardState apply(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        entry.shown = result;
         entry.shownTab = tab;
         // 사람이 풀어야 하는 화면이면 같은 탭에 새 카드가 설 때 아이디 칸 대신 이 화면을 먼저 알린다(사용자 결정 2026-12-16)
-        cards.judged(entry.userId, tab, found.get().judgment());
-        return state(entry, tab, found.get(), formState);
+        cards.judged(entry.userId, tab, result.judgment());
+        return state(entry, tab, result, formState);
     }
 
 
@@ -235,7 +281,7 @@ public class LoginJudging {
         JudgeSlot slot = entry.judges;
         try {
             LoginJudgeAsk ask = ask(entry, digest);
-            tasks.start("login-judge", () -> {
+                tasks.start("login-judge", () -> {
                 Optional<LoginJudgment> judged = Optional.empty();
                 try {
                     judged = judge.judge(ask, digest);
