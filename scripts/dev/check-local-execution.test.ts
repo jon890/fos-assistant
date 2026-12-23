@@ -71,6 +71,8 @@ function fixture() {
   const stub = `#!${process.execPath}\nconst fs=require('node:fs'),p=require('node:path');\nfs.appendFileSync(process.env.COMMAND_LOG,p.basename(process.argv[1])+' '+process.argv.slice(2).join(' ')+'\\n');\nif(p.basename(process.argv[1])==='node'&&process.argv.includes('-p'))console.log('24.0.0');\n`;
   for (const name of ["node", "npm", "pnpm", "bun", "python3", "gradlew"])
     put(name === "gradlew" ? "backend/gradlew" : `bin/${name}`, stub, true);
+  // 맥의 실제 대기열에 줄을 서지 않게 orch 가 없는 머신처럼 만든다.
+  put("bin/orch", "#!/bin/sh\nexit 1\n", true);
   function check(...args: string[]) {
     rmSync(log, { force: true });
     const result = spawnSync(
