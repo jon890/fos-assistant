@@ -1642,14 +1642,75 @@ export function pinnedModelProblem(
   return state && state.kind !== "ready" ? describeRoute(states) : undefined;
 }
 
+/** 슬롯을 내리는 걸음이다. 테스트가 순서를 보려고 주입한다. */
+export type TearDownSteps = {
+  stopCreators: () => void;
+  removeBrowsers: () => void;
+  removeSandboxes: () => void;
+  composeDown: () => void;
+  /** 내린 뒤에도 남은 슬롯의 망에 붙은 컨테이너 이름이다. 망이 없으면 undefined 다. */
+  leftoverNetwork: () => string[] | undefined;
+};
+
+/**
+ * compose 밖에서 만든 브라우저와 실행 공간을 먼저 지우고 compose 를 내린다. 브라우저 컨테이너가 망에 붙어 있으면
+ * compose down 이 망을 지우지 못하고 성공으로 끝나, 번호를 다시 쓰는 슬롯의 망 대역이 겹친다.
+ * 지우는 사이 Control Plane 과 Hermes 가 다시 만들지 않게 그 둘을 먼저 멈춘다. 끝에 망이 남았으면 실패한다.
+ */
+export function tearDown(network: string, steps: TearDownSteps): void {
+  steps.stopCreators();
+  steps.removeBrowsers();
+  steps.removeSandboxes();
+  steps.composeDown();
+  const left = steps.leftoverNetwork();
+  if (left)
+    throw new StackError(
+      `Docker 망 ${network} 이 남았다. 붙어 있는 컨테이너: ${left.join(", ") || "없음"}. ` +
+        `그 컨테이너를 지우고 docker network rm ${network} 를 돌린 뒤 다시 실행한다`,
+    );
+}
+
+/** 망이 남았으면 붙어 있는 컨테이너 이름을, 없으면 undefined 를 돌려준다. */
+function leftoverNetwork(): string[] | undefined {
+  if (!tryRun("docker", ["network", "inspect", NETWORK])) return undefined;
+  return sh("docker", [
+    "ps",
+    "-a",
+    "--filter",
+    `network=${NETWORK}`,
+    "--format",
+    "{{.Names}}",
+  ])
+    .split("\n")
+    .filter(Boolean);
+}
+
+function tearDownSlot(downArgs: string[]): void {
+  tearDown(NETWORK, {
+    stopCreators: () => {
+      if (existsSync(COMPOSE_ENV))
+        longRun(
+          "compose-stop",
+          "docker",
+          composeArgs(["stop", "web", "backend", "hermes"]),
+        );
+      // Langfuse 화면 컨테이너도 기본 슬롯의 망에 붙으므로 망을 지우기 전에 내린다
+      if (existsSync(LANGFUSE.composeEnv))
+        longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
+    },
+    removeBrowsers,
+    removeSandboxes,
+    composeDown: () => {
+      if (existsSync(COMPOSE_ENV))
+        longRun("compose-down", "docker", composeArgs(downArgs));
+    },
+    leftoverNetwork,
+  });
+}
+
 function down(): void {
   stopWatch(routePaths());
-  if (existsSync(COMPOSE_ENV))
-    longRun("compose-down", "docker", composeArgs(["down"]));
-  if (existsSync(LANGFUSE.composeEnv))
-    longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
-  removeBrowsers();
-  removeSandboxes();
+  tearDownSlot(["down"]);
   rmSync(sessionStateFile(PATHS.run), { force: true });
   log(
     `슬롯 ${SLOT.name} 을 내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`,
@@ -1663,10 +1724,7 @@ function removeSlot(): void {
       "기본 슬롯은 remove 로 지우지 않는다. down 이나 reset-db 를 쓴다",
     );
   stopWatch(routePaths());
-  if (existsSync(COMPOSE_ENV))
-    longRun("compose-down", "docker", composeArgs(["down", "--volumes"]));
-  removeBrowsers();
-  removeSandboxes();
+  tearDownSlot(["down", "--volumes"]);
   removeDataRoot(DATA_ROOT);
   rmSync(join(SLOTS_ROOT, ".claims", String(SLOT.index)), { force: true });
   log(`슬롯 ${SLOT.name} 을 지웠다. 번호 ${SLOT.index} 는 다음 슬롯이 쓴다`);
