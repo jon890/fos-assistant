@@ -128,6 +128,19 @@ class McpPaymentIdentityToolTest {
 
 
     @Test
+    @DisplayName("요청됐는지 모르는데 결제 창이 닫혔으면 닫힌 화면을 넘기지 않고, 다시 요청하지 말고 주문 내역으로 확인하라고 한다")
+    void checksOrdersWhenWindowClosedWhilePressing() {
+        when(identities.request(eq(7L), eq(99L), eq("example.com"), eq("PAY"), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null), new PaymentTabResult(null, "결제 창이 아니다"));
+
+        assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다", "주문 내역으로 결과를 확인한다");
+        verify(purchase).leavePaymentWindow(caller);
+        verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
+        verify(identities, times(1)).request(any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("본인 정보 값, 모르는 칸 종류, 칸과 넘기기를 함께 적은 인자는 받지 않는다")
     void rejectsValuesAndUnknownKinds() {
         for (String wrong : new String[] {

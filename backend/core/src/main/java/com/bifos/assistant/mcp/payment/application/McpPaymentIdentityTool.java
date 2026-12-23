@@ -135,12 +135,23 @@ public class McpPaymentIdentityTool {
             case REQUESTED -> purchase.handPaymentWindow(caller, tab, true)
                 ? told("approval_requested", "결제 앱으로 결제를 요청했다. 휴대폰의 결제 앱에서 승인한 뒤 카드의 단추를 눌러 달라고 알리고 멈춘다. 완료로 알리거나 다시 요청하지 않는다.")
                 : told("checking_orders", "결제 앱으로 결제를 요청했다. 다시 요청하지 않는다. 휴대폰에서 승인해 달라고 알리고 주문 내역으로 결과를 확인한다.");
-            case UNSURE -> handed(caller, tab, "결제 앱으로 요청됐는지 확인하지 못했다. 다시 요청하지 않는다.");
+            case UNSURE -> unsure(caller, tab);
             case UNFIT -> handed(caller, tab, "비밀번호나 인증번호처럼 사람이 넣을 칸이 있어 아무 값도 넣지 않았다.");
             case NO_IDENTITY -> handed(caller, tab, "저장한 본인 정보를 쓸 수 없어 아무 값도 넣지 않았다.");
             case INVALID, UNREADABLE -> refused("적은 칸이나 요청 단추를 지금 화면에서 확인하지 못해 아무 값도 넣지 않았다. browser_page_read 로 다시 읽고 한 번만 다시 부른다. "
                 + "그래도 안 되면 handoff=true 로 넘긴다.");
         };
+    }
+
+
+    /** 요청 단추를 눌렀을 수 있다. 누르는 순간 창이 닫혔으면 사람에게 넘길 화면이 없으므로 다시 요청하지 않고 주문 내역으로 확인하게 한다. */
+    private Map<String, Object> unsure(McpCaller caller, String tab) {
+        if (tab.equals(browser.choicePaymentWindow(caller).tabId())) {
+            return handed(caller, tab, "결제 앱으로 요청됐는지 확인하지 못했다. 다시 요청하지 않는다.");
+        }
+        purchase.leavePaymentWindow(caller);
+        return told("checking_orders", "결제 앱으로 요청됐는지 확인하지 못했고 결제 창도 더 볼 수 없다. 다시 요청하거나 결제 단추를 누르지 않는다. 휴대폰의 결제 앱에 승인 요청이 왔는지 봐 달라고 "
+            + "알리고 주문 내역으로 결과를 확인한다.");
     }
 
 

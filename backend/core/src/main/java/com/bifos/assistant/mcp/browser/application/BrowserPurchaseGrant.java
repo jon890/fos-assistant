@@ -142,16 +142,20 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 이 실행은 그 결제 창에 본인 정보를 다시 넣지 못하고, 결과는 주문 내역으로 확인한다. */
+    public synchronized void leavePaymentWindow(McpCaller caller) {
+        paymentWindows.remove(caller.executionId());
+        windowsToFinish.remove(caller.executionId());
+    }
+
+
     /**
      * 결제 창을 같은 결제 묶음의 넘기기로 사람에게 넘긴다. 넘기고 나면 이 실행은 그 창에 본인 정보를 다시 넣지 못한다.
      *
      * @param requested 결제 앱으로 요청까지 했는가
      */
     public boolean handPaymentWindow(McpCaller caller, String tab, boolean requested) {
-        synchronized (this) {
-            paymentWindows.remove(caller.executionId());
-            windowsToFinish.remove(caller.executionId());
-        }
+        leavePaymentWindow(caller);
         return requested ? submissions.handAppApproval(caller.originExecution(), tab) : submissions.handVerification(caller.originExecution(), tab);
     }
 
