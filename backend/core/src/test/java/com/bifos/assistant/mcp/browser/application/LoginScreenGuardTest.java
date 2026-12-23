@@ -10,10 +10,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
@@ -64,6 +68,17 @@ class LoginScreenGuardTest {
 
         assertThat(text(refused)).contains("login_screen", "browser_login_needed");
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드를 기다리는 탭은 글 칸의 값 읽기를 판단에 보내지 않는다")
+    void withholdsFieldsWhileWaitingForLogin() {
+        when(requests.waiting(7L, "T1")).thenReturn(true);
+        var screen = new ScreenRead("T1", PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
+
+        assertThat(guard.readableFields(caller, screen)).isEmpty();
+        verifyNoInteractions(pages);
     }
 
 

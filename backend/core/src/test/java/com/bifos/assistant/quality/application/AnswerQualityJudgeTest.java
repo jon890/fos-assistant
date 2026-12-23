@@ -3,11 +3,12 @@ package com.bifos.assistant.quality.application;
 import java.time.ZoneId;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.expect.domain.EvalExpect;
+import com.bifos.assistant.quality.expect.domain.ExpectKeys;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.AnswerMeaning;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.domain.EvalBundle;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
@@ -339,7 +340,7 @@ class AnswerQualityJudgeTest {
         List<EvalQuestion> questions = new ArrayList<>();
         for (int index = 0; index < checks.size(); index++) {
             questions.add(new EvalQuestion("q" + index, "뉴스·시세", List.of(new EvalTurn("질문", null, null)),
-                new EvalExpect(null, null, null, null, null, null, null, null, null, checks.get(index)), true));
+                EvalExpect.NONE.with(ExpectKeys.CHECK, checks.get(index)), true));
         }
         return new EvalBundle("answer-quality", "답변 품질", 15, new PassRule(PassRule.ANSWER_QUALITY, null), questions);
     }

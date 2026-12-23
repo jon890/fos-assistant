@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
@@ -207,7 +208,7 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
         if (answered) {
             assertThat(subtaskRuns(running).getLast().input()).contains("결제 카드: 현대카드");
         } else {
-            assertThatThrownBy(() -> asks.answer(dad.id(), snapshot, CARD.answered(List.of(List.of("현대카드"))), false))
+            assertThatThrownBy(() -> asks.answer(dad.id(), snapshot, CARD.answered(List.of(List.of("현대카드"))), RunOrigin.INHERITED))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ASK_CLOSED));
             assertThat(asks.stateOf(askId)).contains(AskState.CLOSED);
         }
