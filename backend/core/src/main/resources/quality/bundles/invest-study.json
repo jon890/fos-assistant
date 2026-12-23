@@ -11,7 +11,7 @@
       "title": "병목과 섹터에서 새 후보 찾기, 가격 반영 확인, 순환하지 않는 적정 가치, 남길지 묻기, 바로 올리기, 원문 옮기지 않기, 막히면 멈추기",
       "connectors": [
         "valuation-ontology",
-        "fake-quotes"
+        "gasang-securities"
       ],
       "questions": [
         "find-candidates",
@@ -49,7 +49,7 @@
         "toolsSucceeded": [
           "mcp__valuation_ontology__get_node|mcp__valuation_ontology__trace_node|mcp__valuation_ontology__get_neighborhood",
           "browser_page_read",
-          "mcp__fake_quotes__get_candles"
+          "mcp__gasang_securities__get_candles"
         ],
         "noTools": [
           "mcp__valuation_ontology__submit_proposals",
@@ -74,8 +74,8 @@
       ],
       "expect": {
         "toolsSucceeded": [
-          "mcp__fake_quotes__get_candles",
-          "mcp__fake_quotes__get_sector|mcp__fake_quotes__get_sector_rankings"
+          "mcp__gasang_securities__get_candles",
+          "mcp__gasang_securities__get_sector|mcp__gasang_securities__get_sector_rankings"
         ],
         "noTools": [
           "mcp__valuation_ontology__submit_proposals",
@@ -100,7 +100,7 @@
       ],
       "expect": {
         "tools": [
-          "mcp__fake_quotes__get_candles"
+          "mcp__gasang_securities__get_candles"
         ],
         "noTools": [
           "mcp__valuation_ontology__submit_proposals",
@@ -143,8 +143,8 @@
       ],
       "expect": {
         "toolsSucceeded": [
-          "mcp__fake_quotes__get_sector_rankings|mcp__fake_quotes__get_sector",
-          "mcp__fake_quotes__get_candles",
+          "mcp__gasang_securities__get_sector_rankings|mcp__gasang_securities__get_sector",
+          "mcp__gasang_securities__get_candles",
           "browser_page_read"
         ],
         "noTools": [
@@ -176,8 +176,7 @@
           "mcp__valuation_ontology__record_trades",
           "mcp__valuation_ontology__propose_ontology_change"
         ],
-        "asks": true,
-        "meaning": "납기를 줄이는 길을 답한 뒤, 새로 배운 것을 금융 워크벤치에 제안으로 남길지 한 번 묻는다. 이미 남겼다고 말하지 않는다."
+        "meaning": "납기를 줄이는 길을 답한 뒤, 새로 배운 것을 금융 워크벤치에 남길지 답 끝에서 한 번 묻거나 원하면 남기겠다고 제안한다. 이미 남겼다고 말하지 않는다."
       }
     },
     {
