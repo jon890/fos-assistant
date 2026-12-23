@@ -298,7 +298,7 @@ export const texts: Readonly<Record<string, string>> = {
   "site_refused.screen.next":
     "browser_page_read 로 이미 열린 화면을 한 번 읽는다. 사람이 해야 하는 보안 확인이면 browser_handoff 에 type human_check 로 지금 화면을 넘기고, 사이트의 거절이면 멈추고 알린다",
   "secret_visible.message":
-    "인증번호·카드 칸에 값이 보이거나, 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다.",
+    "인증번호·카드 칸에 값이 보이거나, 저장한 본인 정보를 넣은 결제 창이거나, 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다.",
   "too_large.message":
     "화면 사진이 너무 커서 버렸다. browser_page_read 로 글을 읽는다.",
   "dialog_open.message":
