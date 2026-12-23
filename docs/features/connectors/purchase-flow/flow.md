@@ -96,6 +96,67 @@ flowchart TD
 - 보여 주기만 하는 칸(도착 예정, 지난 구매 날짜, 배송지, 사진, 비교 링크)은 모양이 틀리면 그 칸만 빼고 그린다. 후보 20개, 옵션 100개, 카드 20개 한도는 서버의 후보 검증과 같다.
 - 사람이 고르거나 확인할 단계(후보, 옵션, 마지막 카드, 인상 확인)만 위 막대의 확인할 일로 센다. 조건 읽기와 맡김, 시간 지남은 세지 않는다.
 
+### 할인, 적립과 기본 결제수단
+
+[2026-12-23 개정](spec.md#할인-적립과-체감가)에서 승인받은 흐름이다. **점선은 아직 구현하지 않은 단계**다. 주황 마름모는 비서의 판단, 파랑 마름모는 서버 규칙, 회색 실선은 사람이 하는 일이다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  ask[사람이 구매를 부탁한다]:::human
+  search[비서가 상품 상세를 읽고 무료 쿠폰을 받는다]:::hermes
+  judge{확인한 적립인가, 조건부 적립인가}:::llm
+  link[비교 자료를 후보와 연결해 저장한다]:::future
+  pick[후보마다 결제액, 쿠폰, 확인 적립, 체감가를 보인다. 조건부 적립은 따로 둔다]:::future
+  choose{후보와 옵션을 고른다}:::human
+  coupon{광고 알림 동의에만 붙은 쿠폰이 있는가}:::llm
+  consent[고른 상품의 판매처에만 동의하고 쿠폰을 받았는지 확인한다]:::future
+  read[비서가 주문서를 미리 열어 할인, 포인트, 카드와 적립을 읽는다]:::future
+  prefer{이번 말과 기억에 맞는 카드와 포인트는 무엇인가}:::llm
+  valid{그 카드가 읽은 목록에 있고 포인트가 한도 안인가}:::rule
+  filled[카드와 포인트를 미리 골라 둔다]:::future
+  empty[맞지 않는 값만 비우거나 0원으로 둔다]:::future
+  pay[결제 카드에 할인, 동의한 판매처와 쿠폰, 청구액, 확인 적립, 체감가를 보인다]:::future
+  change{골라진 값을 바꾸는가}:::human
+  again[바꾼 조합의 적립을 다시 보인다. 읽지 않은 조합이면 확인 못 함]:::future
+  press{마지막 단추를 누르는가}:::human
+  submit[비서가 주문서를 채우고 결제 단추를 누른다]:::hermes
+  stop[결제하지 않는다]:::web
+  ask --> search --> judge
+  judge -- "{후보 번호, 결제 예상액, 쿠폰 할인, 확인 적립, 조건부 적립, 조건}" --> link --> pick --> choose
+  choose -- 고름 --> coupon
+  coupon -- "있음 {판매처, 쿠폰}" --> consent --> read
+  coupon -- 없거나 다른 동의가 묶임 --> read
+  read --> prefer
+  choose -- 그만두기 --> stop
+  prefer -- "{기본 카드, 기본 포인트, 고른 까닭, 카드별 적립}" --> valid
+  valid -- 예 --> filled --> pay
+  valid -- 아니오 --> empty --> pay
+  pay --> change
+  change -- 예 --> again --> press
+  change -- 아니오 --> press
+  press -- 예 --> submit
+  press -- 아니오 --> stop
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
+  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
+```
+
+| 단계 | 카드가 보이는 것 | 자세한 곳 |
+| --- | --- | --- |
+| 후보 | 결제 예상액, 할인, 확인한 적립, 체감가, 낱개 가격. 조건부 적립과 받을 예정인 소식 받기 쿠폰은 다른 줄 | [할인, 적립과 체감가](spec.md#할인-적립과-체감가) |
+| 고른 뒤 조건 읽기 | 지금과 같은 조건 읽기 안내. 이때 고른 판매처의 소식 받기 쿠폰을 받는다 | [판매처 소식 받기 쿠폰](spec.md#판매처-소식-받기-쿠폰) |
+| 마지막 카드 | 미리 고른 카드와 포인트, 고른 까닭, 동의한 판매처와 받은 쿠폰, 적립과 체감가 | [카드와 포인트의 기본값](spec.md#카드와-포인트의-기본값) |
+
+적립을 읽지 못하거나 쿠폰을 받지 못해도 구매는 이어 갈 수 있다. 카드가 비어 있으면 사람이 고를 때까지 구매 단추가 꺼져 있다.
+
 ## 멈춤과 실패
 
 - 후보가 없거나 사람이 취소하면 진행하지 않는다. 시간이 지난 선택은 같은 자리에서 다시 찾는다.
