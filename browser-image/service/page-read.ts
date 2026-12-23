@@ -173,6 +173,28 @@ const readPage = (
   // 이메일을 먼저 찾아 번호로 시작하는 주소도 통째로 가린다. 이메일과 전화번호의 식은 PersonalDataPatterns 와 같다.
   const privateText =
     /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,10}\.[A-Za-z]{2,63}|(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?!\d)|(?<!\d)(?:\d{15,16}|\d{4}(?:[- ]\d{4}){3}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)|(?<!\d)(?:\+82[- ]?1[016789]|01[016789])[- ]?\d{3,4}[- ]?\d{4}(?!\d)|(?<![\d-])0(?:2|[3-6][1-5]|70)[- )]\d{3,4}[- ]\d{4}(?![\d-])/g;
+  // 번호 모양이 우연히 겹친 기간과 바코드를 가리지 않게 검증 숫자를 본다. 기준은 PersonalDataPatterns 와 같다.
+  const confirmed = (text) => {
+    if (text.includes("@")) return true;
+    const digits = text.replace(/\D/g, "");
+    if (/^\d{13}$/.test(text)) {
+      const sum = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5].reduce(
+        (total, weight, index) => total + weight * Number(digits[index]),
+        0,
+      );
+      return (11 - (sum % 11)) % 10 === Number(digits[12]);
+    }
+    if (digits.length < 15) return true;
+    // 연도 넷은 카드의 검증 숫자가 맞기도 한다. 카드 번호는 19 나 20 으로 시작하지 않는다
+    if (/^(?:19|20)\d\d(?:[- ](?:19|20)\d\d){3}$/.test(text)) return false;
+    const sum = Array.from(digits)
+      .reverse()
+      .reduce((total, digit, index) => {
+        const value = Number(digit) * (index % 2 ? 2 : 1);
+        return total + (value > 9 ? value - 9 : value);
+      }, 0);
+    return sum % 10 === 0;
+  };
   const maskPrivate = (value) => {
     // 판정할 때만 전각 숫자를 바꾼다. 가림에 걸리지 않은 글은 그대로 읽는다.
     const scan = value.replace(/[０-９－　]/g, (char) =>
@@ -180,7 +202,13 @@ const readPage = (
     );
     let previous = 0;
     let masked = "";
-    for (const match of scan.matchAll(privateText)) {
+    privateText.lastIndex = 0;
+    for (let match; (match = privateText.exec(scan));) {
+      if (!confirmed(match[0])) {
+        // 연도 뒤에 붙은 카드 번호처럼 겹친 자리에서 시작하는 번호를 놓치지 않는다
+        privateText.lastIndex = match.index + 1;
+        continue;
+      }
       masked += value.slice(previous, match.index) + "[가림]";
       previous = match.index + match[0].length;
     }

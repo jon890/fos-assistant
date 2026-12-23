@@ -48,6 +48,16 @@ class PersonalDataPatternsTest {
 
 
     @Test
+    @DisplayName("연도 네 개를 늘어놓은 글은 Luhn 이 우연히 맞아도 글 칸에서 카드 번호로 가리지 않고, 진짜 카드 번호는 가린다")
+    void keepsYearLists() {
+        for (String years : new String[] {"2017 2018 2019 2020", "2017-2018 2019-2020", "2019-2020 2021-2022"}) {
+            assertThat(PersonalDataPatterns.maskFieldText(years)).isEqualTo(years);
+        }
+        assertThat(PersonalDataPatterns.maskFieldText("4111 1111 1111 1111")).isEqualTo(PersonalDataPatterns.HIDDEN);
+    }
+
+
+    @Test
     @DisplayName("걸린 부분만 가리고 나머지 글은 그대로 둔다")
     void masksOnlyMatchedParts() {
         assertThat(PersonalDataPatterns.mask("dad.kim@example.com 에 12,800원 영수증을 보냈어요"))

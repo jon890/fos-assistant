@@ -42,6 +42,9 @@ public final class PersonalDataPatterns {
      */
     private static final Pattern ACCOUNT = Pattern.compile("(?<![\\d-])\\d{2,6}([- ])\\d{2,7}(?:\\1\\d{2,7}){1,2}(?![\\d-])");
 
+    /** 연도 넷을 늘어놓은 모양이다. 카드의 검증 숫자가 우연히 맞기도 하는데, 카드 번호는 19 나 20 으로 시작하지 않는다. */
+    private static final Pattern YEARS = Pattern.compile("(?:19|20)\\d{2}(?:[- ](?:19|20)\\d{2}){3}");
+
     private static final int[] RESIDENT_WEIGHTS = {2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5};
     private static final int ACCOUNT_MIN_DIGITS = 10;
     private static final int ACCOUNT_MAX_DIGITS = 14;
@@ -75,7 +78,7 @@ public final class PersonalDataPatterns {
         }
         String masked = replace(EMAIL, text, match -> true);
         masked = replace(RESIDENT, masked, PersonalDataPatterns::resident);
-        masked = replace(CARD, masked, match -> luhn(digits(match.group())));
+        masked = replace(CARD, masked, match -> !YEARS.matcher(match.group()).matches() && luhn(digits(match.group())));
         masked = replace(MOBILE, masked, match -> true);
         return replace(LANDLINE, masked, match -> true);
     }

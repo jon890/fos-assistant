@@ -116,6 +116,47 @@ test(
         limits.MAX_FIELD_VALUES,
       );
 
+      // 이력서의 기간과 바코드는 번호와 닮아도 그대로 읽어, 읽은 글을 고쳐 다시 넣어도 원문을 덮지 않는다
+      const periods =
+        "2019-2020 2021-2022 근무\n2019 2020 2021 2022 성과\n2017 2018 2019 2020 수상\n8801234567891 8801062267893 상품";
+      await page.setContent("<label>경력<textarea></textarea></label>");
+      await page.getByLabel("경력").fill(periods);
+      const [career] = (await read()).elements;
+      assert.equal(career.value, periods);
+      assert.equal(career.value_redacted, undefined);
+      await page.getByLabel("경력").fill(career.value + "\n추가한 줄");
+      assert.equal(
+        await page.getByLabel("경력").inputValue(),
+        periods + "\n추가한 줄",
+      );
+      // 검증 숫자가 맞는 번호는 연도 뒤에 붙어 있어도 가린다
+      for (const [text, shown] of [
+        ["2019 4111 1111 1111 1111 뒤", "2019 [가림] 뒤"],
+        ["카드 5555555555554444 뒤", "카드 [가림] 뒤"],
+        ["3782-822463-10005", "[가림]"],
+        ["9001011234568 뒤", "[가림] 뒤"],
+        ["900101-1234567 뒤", "[가림] 뒤"],
+      ]) {
+        await page.getByLabel("경력").fill(text!);
+        assert.equal((await read()).elements[0].value, shown);
+      }
+
+      // 연도 넷을 카드 번호로 보지 않는 것은 글 안에서만이다. 카드번호 칸이나 결제 화면이면 같은 값도 주지 않는다
+      for (const [html, purchase] of [
+        ['<label>번호<input autocomplete="cc-number"></label>', false],
+        ["<label>카드번호<input></label>", false],
+        [
+          "<h1>주문서</h1><label>메모<input></label><button>결제하기</button>",
+          true,
+        ],
+      ] as const) {
+        await page.setContent(html);
+        await page.locator("input").fill("2017 2018 2019 2020");
+        const card = await read(purchase);
+        assert.ok(!JSON.stringify(card).includes("2017"), html);
+        assert.equal(card.elements[0].value_withheld, true, html);
+      }
+
       // 칸의 상한과 화면 합계의 상한에 걸친 연락처는 앞부분도 남기지 않는다
       const contacts = [
         ["010-6182-9374", "010-6182-9"],
