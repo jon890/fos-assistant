@@ -55,8 +55,10 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -428,13 +430,14 @@ class MidTurnJudgeFlowIntegrationTest {
         pending.enqueue(dad, conversation.id(), "그만하고 대신 부산으로", true);
         awaitUntil("판단 실행 제출", () -> !stub().judged().isEmpty());
         Long root = turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
-        Thread button = Thread.ofVirtual().start(() -> assertThatThrownBy(() -> chat.stop(dad, root)).isInstanceOf(ApiException.class));
+        // 다른 스레드의 단언 실패는 테스트로 전해지지 않아, 던진 예외를 받아 두고 여기서 단언한다
+        CompletableFuture<Void> button = CompletableFuture.runAsync(() -> chat.stop(dad, root), Thread::startVirtualThread);
         await(buttonStopping);
         judging.countDown();
         awaitUntil("판단 결과의 표시", () -> onlyPending().judgment() != PendingJudgment.JUDGING);
         marked.countDown();
         awaitJudged();
-        assertThat(button.join(WAIT_LIMIT)).as("중지 단추의 응답").isTrue();
+        awaitUntil("중지 단추의 응답", button::isDone);
 
         assertThat(stops).as("단추와 판단이 보낸 중지").hasValue(2);
         assertThat(stub().received()).as("새로 연 실행이 없다").hasSize(1);
@@ -444,6 +447,9 @@ class MidTurnJudgeFlowIntegrationTest {
             assertHeldWithoutSending("그만하고 대신 부산으로");
             assertThat(stub().steered()).isEmpty();
         } else {
+            // 다시 요청한 중지가 성공하면 단추도 성공으로 답할 수 있어, 둘 다 실패한 칸에서만 본다
+            assertThat(button).as("중지 단추의 응답").failsWithin(WAIT_LIMIT).withThrowableOfType(ExecutionException.class)
+                .withCauseInstanceOf(ApiException.class);
             assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("그만하고 대신 부산으로");
             finish();
         }
