@@ -428,6 +428,8 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `MEMORY_CONTEXT` 는 그룹의 기억 조립 예산이다. `{"version":1,"summaryMaxChars":4000,"maxChars":10000}` 이고 읽고 쓰는 일은 `MemoryContextSettings` 가 한다. 줄이 없으면 이 기본값이고, 모르는 버전이나 깨진 JSON 은 오류로 올리지 않고 기본값으로 돈다. 그 까닭과 허용 범위는 [기억](../../docs/features/memory/memory/flow.md) 의 "기억 예산 설정" 이 갖는다
 
+`DEPLOY_CHECK_MODEL` 은 배포 뒤 확인이 돌 개인 구독 범주와 단계다. `{"version":1,"category":"<선언 id>","tier":"MEDIUM"}` 이고 읽고 쓰는 일은 `CheckModelSettings` 가 한다. 줄이 없거나 두 칸이 null 이면 공용 단계로 돌고, 읽지 못하는 값이면 공용으로 돌지 않고 확인이 실패한다.
+
 `BROWSER_AGENT_CONTROL` 은 관리자가 그룹 전체의 에이전트 브라우저 조작을 켰는지다. `{"version":1,"enabled":false}` 이고 읽고 쓰는 일은 `BrowserAgentControl` 이 한다. 줄이 없으면 허용이고, 모르는 버전이나 깨진 JSON 은 끈 것으로 본다. 끄려던 값을 잃고 허용하는 쪽으로 틀리지 않게 하려는 것이다
 
 `BROWSER_BLOCKED_SITES` 는 관리자가 그룹에 더하던 "내 브라우저" 의 막는 사이트였다. 설정과 그 줄을 지웠고 새 마이그레이션 하나가 남은 줄을 지운다. 2026-12-09 사용자 재확인: 기존 차단 목록은 전환 없이 지운다. 되돌려도 옛 목록은 되살아나지 않는다([서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기))
@@ -1184,7 +1186,7 @@ action을 지우면 실행 내용도 지운다.
 | `last_choice` | 마지막 선택 방식인지 구별한다. 이 카드는 열린 때부터 `checkout_draft`에 개정, 미리 읽기와 사람의 선택을 봉인하고 `choice`에 결제 수단과 배송지를 적지 않는다 |
 | `dedupe_key` | VARCHAR(64) NOT NULL UNIQUE. 같은 도구 호출의 다시 오기를 한 카드로 묶는다. 승인 줄의 `dedupe_key` 와 같은 식이다 |
 | `snapshot`, `snapshot_key_id` | MEDIUMTEXT, BIGINT NOT NULL. 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
-| `checkout_draft`, `checkout_draft_key_id` | 주문서 준비 시각, 실행 트리, 연결 개정, 탭과 문서, 결제 조건과 카드 개정의 암호문과 사용자 key 번호. 기존 카드는 두 칸이 비어 있다. |
+| `checkout_draft`, `checkout_draft_key_id` | 주문서 준비 시각, 실행 트리, 연결 개정, 탭과 문서, 결제 조건과 카드 개정의 암호문과 사용자 key 번호. 기존 카드는 두 칸이 비어 있다. 마지막 선택 카드는 조합별 적립, 기본 카드와 포인트, 판매처 소식 받기 동의 기록(`consents`)도 여기에 봉인한다. 동의 기록은 카드가 닫힌 뒤에도 늦게 온 결과로 고친다 |
 | `status` | `OPEN`, `CHOSEN`, `CANCELLED`, `EXPIRED`, `FOLDED`, `RETRIED`. 상태 이름은 `OfferStatus` 가 갖는다. 줄을 잠그고 대개 `OPEN` 에서 한 번 바뀐다. 예외는 둘이다. 하위 작업을 그만두거나 `replaces` 로 다시 할 때의 정리는 그 하위 작업이 띄운 수명이 지난 `OPEN`, `EXPIRED`, 승인 줄이 없는 `CHOSEN` 도 `CANCELLED` 로 적고 남은 준비 권한을 끝낸다. 다시 찾기는 멈춘 하위 작업의 가장 새 카드가 시간 지남(수명이 지난 `OPEN`, `EXPIRED`, 수명이 지난 구매 승인 카드의 `CHOSEN`)일 때만 `RETRIED` 로 적고 남은 준비 권한을 끝낸다. 수명이 지난 `OPEN` 은 읽을 때 `EXPIRED` 로 보이고, 고르기가 오면 `EXPIRED` 로 적는다. 같은 대화에 새 카드가 생기면 대화 줄을 먼저 잠그고 그 트랜잭션에서 같은 하위 작업(하위 작업이 아니면 하위 작업이 아닌 실행)이 띄운 수명 안의 `OPEN` 만 `FOLDED` 로 적는다. 고르기와 취소는 대화 줄을 쓰기 잠금으로 잠근 뒤에 다시 읽은 상태로 판단한다. 이미 고른 카드와 승인 줄은 바꾸지 않는다. 준비가 승인 카드를 열지 못하면 `CHOSEN` 을 `OPEN` 으로 되돌린다. 적용된 표 주석은 처음 네 값만 적는다. 주석만 고치려고 마이그레이션을 더하지 않는다 |
 | `expires_at` | 만든 때부터 30분. 마지막 선택에서 별도 옵션 단계를 처음 열면 그때부터 30분이며, 조건을 다시 읽어도 늘어나지 않는다 |
 | `choice` | VARCHAR(4096) NULL. 고른 판매처 번호와 이름, 주소, 옵션 글, 수량, 서버가 원문으로 다시 계산한 예상 합계(`total_krw`), 판매처를 누른 시각(`chosen_at`)을 담은 JSON. 누가 골랐는지(`by`: 사람 `USER`, 고르기를 맡긴 쇼핑 담당 `DELEGATED`, 후보가 하나라 고른 쇼핑 담당 `SINGLE`, 키가 없는 옛 카드는 사람)를 적는다. 다시 찾기를 누르면 누른 시각(`retried_at`)을 더하고, 고르지 않은 카드면 그 키 하나만 있는 JSON 이다. 최종 승인 경로를 고른 카드는 `final_purchase` 를 저장하고, 대화에 사용자 메시지를 남긴 고르기는 그 메시지 번호(`chosen_message_id`)도 저장한다. 하위 작업 카드의 사람 고르기와 쇼핑 담당의 고르기는 메시지 없이 고르므로 메시지 번호가 없다. 주문서 실행을 시작할 때 이 값을 다시 대조한다 |

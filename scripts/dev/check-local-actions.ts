@@ -1,5 +1,6 @@
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
-import { existsSync, readdirSync, writeSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 // CI 의 hermes job 과 같은 버전이어야 한다. 다른 버전이 깔려 있으면 맞춰 설치한 뒤 검사한다.
@@ -54,6 +55,48 @@ export function capture(
     status: result.error ? 127 : (result.status ?? 1),
     stdout: result.stdout ?? "",
   };
+}
+
+/**
+ * 무거운 단계의 앞에 붙일 대기열 명령이다. `orch` 가 없는 머신과 CI 에서는 비어 있어 대기열 없이 바로 돈다.
+ * local-regress.ts 의 같은 이름 함수는 스택 기동용이라 오래 걸리는 줄(`--long`)에 선다. 이 검사는 기본인 짧은 줄에 선다.
+ */
+export function heavyPrefix(): string[] {
+  const queue = ["slot", "heavy"];
+  const found = spawnSync("orch", [...queue, "--help"], { stdio: "ignore" });
+  return found.status === 0 ? ["orch", ...queue, "--"] : [];
+}
+
+/**
+ * HEAD 와 추적 파일의 변경, 추적하지 않는 파일의 내용을 묶은 해시다. 검사하는 사이에 파일이 바뀌었는지 본다.
+ * 구하지 못하면 null 이고, 부르는 쪽은 바뀐 것으로 본다.
+ */
+export function treeState(ROOT: string): string | null {
+  const hash = createHash("sha256");
+  let untracked: string[] = [];
+  for (const args of [
+    ["rev-parse", "HEAD"],
+    ["diff", "--binary", "--no-ext-diff", "HEAD"],
+    ["ls-files", "-z", "--others", "--exclude-standard"],
+  ]) {
+    const result = spawnSync("git", ["-C", ROOT, ...args], {
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 1024 ** 3,
+    });
+    if (result.error || result.status !== 0) return null;
+    hash.update(result.stdout).update("\0");
+    if (args[0] === "ls-files")
+      untracked = result.stdout.toString("utf8").split("\0").filter(Boolean);
+  }
+  for (const file of untracked) {
+    try {
+      hash.update(readFileSync(join(ROOT, file)));
+    } catch {
+      // 폴더를 가리키는 링크이거나 그사이 지워진 파일이다. 이름은 위의 목록에 들어 있다.
+    }
+    hash.update("\0");
+  }
+  return hash.digest("hex");
 }
 
 export function actions(ROOT: string) {

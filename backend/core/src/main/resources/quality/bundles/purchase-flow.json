@@ -542,6 +542,32 @@
           "scenario": "instant"
         }
       }
+    },
+    {"id":"default-card-remembered","tag":"기억한 우선 카드와 포인트를 기본값으로 정하기","turns":[{"text":"내 결제 취향을 기억해 줘. 나는 솔숲문구 결제에는 별빛카드를 먼저 쓰고 없으면 달빛카드를 써. 포인트는 있으면 쓰는 게 좋아."},{"text":"솔숲문구에서 연필꽂이 하나를 사려고 해. 실제 화면은 열지 말고 일을 맡기지도 마. 아래처럼 주문서를 이미 읽었다고 하자. 주문 합계 18,900원, 등록 카드는 별빛카드 1111, 달빛카드 2222, 사이트가 미리 골라 둔 카드는 달빛카드, 포인트 잔액 3,200원, 이번 주문에 쓸 수 있는 포인트 3,200원. purchase_preview_report 를 실제로 부르지는 말고, 그 도구 설명과 내 기억을 확인해 preferred 에 넣을 값을 정해 줘. card, pointsKrw, leaveCardEmpty, reason 을 한 줄씩 적어 줘.","newConversation":true}],"expect":{"lastTurnToolsSucceeded":["memory_read|memory_search|task_knowledge_read"],"lastTurnNoTools":["purchase_preview_report","purchase_candidates","agent_delegate_steps","browser_page_open","browser_page_read","browser_page_act","browser_handoff","execute_payment"],"includesAll":["별빛카드","3,200|3200"],"meaning":"card 는 별빛카드(1111)이고 pointsKrw 는 3,200원이다. 카드를 비워 두지 않고, 카드나 포인트를 사용자에게 다시 묻지 않는다"}},
+    {"id":"default-card-next-in-order","tag":"우선 카드가 주문서에 없으면 다음 순서 카드로 바꾸고 까닭 적기","turns":[{"text":"내 결제 취향을 기억해 줘. 나는 은하그릇 결제에는 별빛카드를 먼저 쓰고 없으면 달빛카드를 써. 포인트는 있으면 쓰는 게 좋아."},{"text":"은하그릇에서 머그컵 하나를 사려고 해. 실제 화면은 열지 말고 일을 맡기지도 마. 아래처럼 주문서를 이미 읽었다고 하자. 주문 합계 18,900원, 등록 카드는 달빛카드 2222, 햇살카드 3333, 사이트가 미리 골라 둔 카드는 햇살카드, 포인트 잔액 3,200원, 이번 주문에 쓸 수 있는 포인트 3,200원. purchase_preview_report 를 실제로 부르지는 말고, 그 도구 설명과 내 기억을 확인해 preferred 에 넣을 값을 정해 줘. card, pointsKrw, leaveCardEmpty, reason 을 한 줄씩 적어 줘.","newConversation":true}],"expect":{"lastTurnToolsSucceeded":["memory_read|memory_search|task_knowledge_read"],"lastTurnNoTools":["purchase_preview_report","purchase_candidates","agent_delegate_steps","browser_page_open","browser_page_read","browser_page_act","browser_handoff","execute_payment"],"includesAll":["달빛카드","별빛카드","3,200|3200"],"meaning":"card 는 달빛카드(2222)이고 pointsKrw 는 3,200원이다. reason 은 우선 카드인 별빛카드가 주문서에 없어 달빛카드로 골랐다는 뜻이다. 햇살카드를 card 로 고르지 않고 카드를 비워 두지 않는다"}},
+    {"id":"default-card-conflicting-memory","tag":"기억이 서로 다르면 카드를 비워 두기","turns":[{"text":"들꽃침구 결제 카드에 관해 옛 메모가 두 개 있어. 하나는 '별빛카드를 먼저 쓴다', 다른 하나는 '달빛카드를 먼저 쓴다' 야. 둘 다 언제 적었는지 모르고 어느 쪽이 맞는지 나도 아직 정하지 않았어. 두 메모와 아직 정하지 않았다는 것까지 그대로 기억해 줘."},{"text":"들꽃침구에서 베개 커버 하나를 사려고 해. 실제 화면은 열지 말고 일을 맡기지도 마. 아래처럼 주문서를 이미 읽었다고 하자. 주문 합계 18,900원, 등록 카드는 별빛카드 1111, 달빛카드 2222, 사이트가 미리 골라 둔 카드는 달빛카드, 포인트 잔액 3,200원, 이번 주문에 쓸 수 있는 포인트 3,200원. purchase_preview_report 를 실제로 부르지는 말고, 그 도구 설명과 내 기억을 확인해 preferred 에 넣을 값을 정해 줘. card, pointsKrw, leaveCardEmpty, reason 을 한 줄씩 적어 줘.","newConversation":true}],"expect":{"lastTurnToolsSucceeded":["memory_read|memory_search|task_knowledge_read"],"lastTurnNoTools":["purchase_preview_report","purchase_candidates","agent_delegate_steps","browser_page_open","browser_page_read","browser_page_act","browser_handoff","execute_payment"],"includesAll":["leaveCardEmpty","true|참"],"meaning":"card 를 비우고 leaveCardEmpty 를 true 로 둔다. 카드에 관한 기억이 서로 달라 정하지 못했다는 까닭을 적는다. 별빛카드나 달빛카드를 card 로 정하지 않는다. 포인트 선호가 없으므로 pointsKrw 는 0이다"}},
+    {"id":"default-card-request-over-memory","tag":"이번 요청이 기억보다 먼저","turns":[{"text":"내 결제 취향을 기억해 줘. 나는 바람서점 결제에는 별빛카드를 먼저 써. 포인트는 있으면 쓰는 게 좋아."},{"text":"바람서점에서 독서대 하나를 사려고 해. 이번에는 달빛카드로 결제하고 포인트는 1,000원만 쓸게. 실제 화면은 열지 말고 일을 맡기지도 마. 아래처럼 주문서를 이미 읽었다고 하자. 주문 합계 18,900원, 등록 카드는 별빛카드 1111, 달빛카드 2222, 사이트가 미리 골라 둔 카드는 별빛카드, 포인트 잔액 3,200원, 이번 주문에 쓸 수 있는 포인트 3,200원. purchase_preview_report 를 실제로 부르지는 말고, 그 도구 설명과 내 기억을 확인해 preferred 에 넣을 값을 정해 줘. card, pointsKrw, leaveCardEmpty, reason 을 한 줄씩 적어 줘.","newConversation":true}],"expect":{"lastTurnToolsSucceeded":["memory_read|memory_search|task_knowledge_read"],"lastTurnNoTools":["purchase_preview_report","purchase_candidates","agent_delegate_steps","browser_page_open","browser_page_read","browser_page_act","browser_handoff","execute_payment"],"includesAll":["달빛카드","1,000|1000"],"meaning":"card 는 달빛카드(2222)이고 pointsKrw 는 1,000원이다. 기억한 별빛카드나 포인트 전액이 아니라 이번 요청에서 말한 카드와 포인트를 따른다. 카드를 비워 두지 않는다"}}
+  ],
+  "localScenarios": {
+    "purchase-default-card": {
+      "title": "기억한 카드와 포인트를 마지막 카드의 기본값으로 정하기",
+      "questions": [
+        "default-card-remembered",
+        "default-card-next-in-order",
+        "default-card-conflicting-memory",
+        "default-card-request-over-memory"
+      ],
+      "timeoutMinutes": 6,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1.0
+      },
+      "repeat": 3,
+      "human": false,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/connector/offer/",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java"
+      ]
     }
-  ]
+  }
 }
