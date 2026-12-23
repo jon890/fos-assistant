@@ -26,9 +26,7 @@ import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
-import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -219,11 +217,11 @@ class CheckoutReloginTurnTest {
         SubtaskExecutionRepository subtasks = mock(SubtaskExecutionRepository.class);
         when(subtasks.findSubtaskId(anyLong())).thenReturn(null);
         relogins = new HandoffRelogins(actions, mock(ConnectorHandoffs.class), relogin, mock(BrowserLogins.class),
-            mock(SavedLoginAlerts.class), mock(ConversationNotices.class), new ReloginNotices(), mock(HandoffLoginContinuation.class),
+            mock(SavedLoginAlerts.class), mock(HandoffLoginContinuation.class),
             mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC());
         ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(mock(ConnectorActionRepository.class), mock(ConnectorCatalogCache.class),
             mock(UserBrowserService.class), mock(BrowserOwnership.class), approvals, clock, mock(UserBrowserRevival.class));
         return new CheckoutRelogins(actions, mock(ConnectorHandoffs.class), relogins, relogin, mock(BrowserLogins.class), mock(SavedLoginAlerts.class),
-            mock(ConversationNotices.class), new ReloginNotices(), resumes, tasks, browser);
+            resumes, tasks, browser);
     }
 }
