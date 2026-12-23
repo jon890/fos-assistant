@@ -28,6 +28,12 @@ export const CHOICE_STAGES = [
 ] as const satisfies readonly ChoiceStage[];
 const INTENTS = ["PREPARE", "BUY"] as const satisfies readonly ChoiceIntent[];
 
+const CONSENT_STATES = [
+  "TRYING",
+  "RECEIVED",
+  "NOT_RECEIVED",
+] as const satisfies readonly S["ChoiceConsentState"][];
+
 /** 사람이 고르거나 확인할 차례인 단계다. 확인할 일로 센다. 시간이 지난 단계는 세지 않는다(스펙 REQ15) */
 const PERSON_STAGES: readonly ChoiceStage[] = [
   "CANDIDATES",
@@ -95,17 +101,6 @@ export function candidateTotal(
   return candidate.priceKrw * quantity + (candidate.shippingKrw ?? 0);
 }
 
-/** 배송비를 더해 예산을 넘는 후보다. 고를 수 없다(스펙 REQ3) */
-export function overBudget(
-  choice: Pick<LastChoice, "budgetKrw" | "quantity">,
-  candidate: ChoiceCandidate,
-): boolean {
-  return (
-    choice.budgetKrw !== undefined &&
-    candidateTotal(candidate, choice.quantity) > choice.budgetKrw
-  );
-}
-
 /**
  * 이번 구성에서 쓸 수 있는 포인트 상한이다. 잔액이나 허용액을 읽지 못했으면 0 이다. 서버의 `Terms.limit` 와 같은 식이다
  */
@@ -123,7 +118,7 @@ export function pointsLimit(
   return Math.min(choice.orderTotalKrw, terms.balanceKrw, terms.usableKrw);
 }
 
-/** 마지막 카드에서 고르는 값이다. 개정이 바뀌면 버리고 서버 값으로 돌아간다 */
+/** 마지막 카드에서 고른 값이다. 서버의 기본값에 사람이 바꾼 값(`ChangedPick`)을 얹은 결과라, 사람이 바꾼 값은 개정이 올라도 남는다 */
 export type ChoicePick = { pointsKrw: number; cardId: string | null };
 
 /** 포인트를 뺀 카드 청구액이다 */
@@ -186,12 +181,19 @@ function blockedReason(choice: LastChoice): string | null {
   return null;
 }
 
-/** 서버가 준 처음 값이다. 고른 카드가 없고 확인한 카드가 하나뿐이면 그 카드를 고른다 */
+/**
+ * 서버가 준 처음 값이다. 고른 카드가 없고 확인한 카드가 하나뿐이면 그 카드를 고른다. 비서가 쓸 카드를 정하지 못해 비워 두라고 했으면
+ * (`leaveCardEmpty`) 하나뿐이어도 고르지 않는다(스펙 「카드와 포인트의 기본값」).
+ */
 export function initialPick(choice: LastChoice): ChoicePick {
   const cards = choice.conditions?.cards ?? [];
   return {
     pointsKrw: Math.min(choice.pointsKrw, pointsLimit(choice)),
-    cardId: choice.cardId ?? (cards.length === 1 ? cards[0].id : null),
+    cardId:
+      choice.cardId ??
+      (cards.length === 1 && !choice.conditions?.leaveCardEmpty
+        ? cards[0].id
+        : null),
   };
 }
 
@@ -281,7 +283,8 @@ export function safeLastChoice(value: unknown): LastChoice {
   );
   const candidates = list(item.candidates, CANDIDATES_MAX).map(safeCandidate);
   const recommendation = safeRecommendation(item.recommendation, candidates);
-  const comparisons = safeComparisons(item.comparisons);
+  const comparisons = safeComparisons(item.comparisons, candidates);
+  const consents = safeConsents(item.consents);
   return {
     stage: item.stage as ChoiceStage,
     revision: item.revision as number,
@@ -308,6 +311,10 @@ export function safeLastChoice(value: unknown): LastChoice {
     canConfirmPrice: item.canConfirmPrice as boolean,
     canCancel: item.canCancel as boolean,
     canRetry: item.canRetry as boolean,
+    ...(quantity(item.requestedQuantity)
+      ? { requestedQuantity: item.requestedQuantity as number }
+      : {}),
+    ...(consents.length ? { consents } : {}),
   };
 }
 
@@ -341,7 +348,10 @@ function safeRecommendation(
 }
 
 /** 비교 값은 표시용이다. 읽지 못했거나 형식이 틀린 칸은 비워 둔다. */
-function safeComparisons(value: unknown): ChoiceComparison[] {
+function safeComparisons(
+  value: unknown,
+  candidates: ChoiceCandidate[],
+): ChoiceComparison[] {
   if (!Array.isArray(value) || value.length > CANDIDATES_MAX) return [];
   return value.flatMap((row) => {
     const item = object(row);
@@ -366,6 +376,75 @@ function safeComparisons(value: unknown): ChoiceComparison[] {
           : {}),
         ...soft("rewardConditions", item.rewardConditions, line(200)),
         ...soft("excludedReason", item.excludedReason, line(200)),
+        ...softAmount("discountKrw", item.discountKrw),
+        ...softAmount("consentCouponKrw", item.consentCouponKrw),
+        ...comparedCandidate(item, candidates),
+      },
+    ];
+  });
+}
+
+/** 비교가 가리키는 후보와 옵션이다. 이 카드에 없는 후보나 옵션이면 후보와 연결하지 않은 비교로 둔다. */
+function comparedCandidate(
+  item: Record<string, unknown>,
+  candidates: ChoiceCandidate[],
+): Pick<ChoiceComparison, "candidateId" | "optionIds"> {
+  const candidate = candidates.find((row) => row.id === item.candidateId);
+  if (!candidate) return {};
+  if (item.optionIds == null) return { candidateId: candidate.id };
+  const known =
+    Array.isArray(item.optionIds) &&
+    item.optionIds.every((id) =>
+      candidate.options.some((option) => option.id === id),
+    );
+  return known
+    ? { candidateId: candidate.id, optionIds: item.optionIds as string[] }
+    : {};
+}
+
+/** 소식 받기 동의 기록이다. 형식이 틀린 줄만 버린다. */
+function safeConsents(value: unknown): S["ChoiceConsentView"][] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row) => {
+    const item = object(row);
+    return item &&
+      uuid(item.id) &&
+      text(item.store, 200) &&
+      text(item.coupon, 200) &&
+      CONSENT_STATES.includes(item.state as S["ChoiceConsentState"])
+      ? [
+          {
+            id: item.id as string,
+            store: item.store as string,
+            coupon: item.coupon as string,
+            state: item.state as S["ChoiceConsentState"],
+          },
+        ]
+      : [];
+  });
+}
+
+/** 카드와 포인트 조합마다 읽은 적립이다. 목록에 없는 카드의 줄은 어느 카드로나 받는 적립으로 바꾸지 않고 버린다. */
+function safeRewards(
+  value: unknown,
+  cards: S["ChoiceConditions"]["cards"],
+): S["ChoiceReward"][] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row) => {
+    const item = object(row);
+    if (
+      !item ||
+      !amount(item.pointsKrw) ||
+      (item.cardId != null && !cards.some((card) => card.id === item.cardId))
+    )
+      return [];
+    return [
+      {
+        ...(item.cardId == null ? {} : { cardId: item.cardId as string }),
+        pointsKrw: item.pointsKrw as number,
+        ...softAmount("expectedRewardKrw", item.expectedRewardKrw),
+        ...softAmount("conditionalRewardKrw", item.conditionalRewardKrw),
+        ...soft("rewardConditions", item.rewardConditions, line(200)),
       },
     ];
   });
@@ -410,6 +489,14 @@ function safeConditions(value: unknown): S["ChoiceConditions"] {
     if (typeof item[flag] !== "boolean") throw new Error();
   if (item.ready && (!amount(item.shippingKrw) || !amount(item.discountKrw)))
     throw new Error();
+  const cards = list(item.cards, CARDS_MAX).map((card) => {
+    const row = need(object(card));
+    return {
+      id: need(uuid(row.id) ? (row.id as string) : null),
+      label: need(text(row.label, 100) ? (row.label as string) : null),
+    };
+  });
+  const rewards = safeRewards(item.rewards, cards);
   return {
     ...num("shippingKrw", item.shippingKrw),
     ...num("discountKrw", item.discountKrw),
@@ -419,14 +506,11 @@ function safeConditions(value: unknown): S["ChoiceConditions"] {
     ...num("balanceKrw", item.balanceKrw),
     ...num("usableKrw", item.usableKrw),
     cardsSupported: item.cardsSupported as boolean,
-    cards: list(item.cards, CARDS_MAX).map((card) => {
-      const row = need(object(card));
-      return {
-        id: need(uuid(row.id) ? (row.id as string) : null),
-        label: need(text(row.label, 100) ? (row.label as string) : null),
-      };
-    }),
+    cards,
     ready: item.ready as boolean,
+    ...(rewards.length ? { rewards } : {}),
+    ...soft("defaultReason", item.defaultReason, line(200)),
+    ...(item.leaveCardEmpty === true ? { leaveCardEmpty: true } : {}),
   };
 }
 
@@ -479,6 +563,12 @@ const soft = <K extends string>(
   value != null && check(value)
     ? ({ [key]: value } as Partial<Record<K, string>>)
     : {};
+
+const softAmount = <K extends string>(
+  key: K,
+  value: unknown,
+): Partial<Record<K, number>> =>
+  amount(value) ? ({ [key]: value } as Partial<Record<K, number>>) : {};
 
 function need<T>(value: T | null): T {
   if (value === null) throw new Error();
