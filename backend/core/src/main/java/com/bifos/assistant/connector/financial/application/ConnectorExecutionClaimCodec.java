@@ -1,8 +1,9 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.connector.financial.domain.PurchasePaymentSnapshot;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionTicketPayload;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.ByteBuffer;

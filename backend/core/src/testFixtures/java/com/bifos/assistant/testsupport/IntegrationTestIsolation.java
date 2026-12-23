@@ -6,7 +6,7 @@ import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.usage.execution.application.LiveRunEvents;
-import com.bifos.assistant.usage.execution.application.TurnSlot;
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageContents;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;

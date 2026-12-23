@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.turn.application;
+package com.bifos.assistant.chat.turn.domain;
 
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import java.util.concurrent.atomic.AtomicBoolean;

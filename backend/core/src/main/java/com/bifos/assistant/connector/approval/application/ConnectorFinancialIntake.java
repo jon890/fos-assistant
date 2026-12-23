@@ -6,7 +6,7 @@ import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;

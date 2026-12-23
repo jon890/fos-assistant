@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;

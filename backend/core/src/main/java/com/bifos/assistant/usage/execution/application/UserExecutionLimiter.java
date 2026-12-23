@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.deploy.application.port.InterruptibleWork;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.usage.execution.config.UserExecutionProperties;

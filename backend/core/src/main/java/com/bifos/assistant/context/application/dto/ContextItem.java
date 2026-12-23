@@ -1,5 +1,6 @@
 package com.bifos.assistant.context.application.dto;
 
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemorySensitivity;
 import java.time.Instant;

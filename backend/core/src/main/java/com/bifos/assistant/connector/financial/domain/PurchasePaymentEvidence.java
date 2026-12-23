@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.financial.application.dto;
+package com.bifos.assistant.connector.financial.domain;
 
 import java.util.List;
 

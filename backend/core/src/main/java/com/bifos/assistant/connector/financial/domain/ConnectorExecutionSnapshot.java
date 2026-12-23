@@ -1,14 +1,12 @@
-package com.bifos.assistant.connector.financial.application;
+package com.bifos.assistant.connector.financial.domain;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.financial.domain.ColumnDigest;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.shared.util.Sha256;
@@ -267,7 +265,7 @@ public final class ConnectorExecutionSnapshot {
 
     /**
      * 다시 누르기의 새 증거로 실행 인자와 해시를 바꾼 스냅숏이다. 결제 승인에만 쓴다. ticket 발급과 claim 이 같은 기준을 보도록
-     * {@link ConnectorExecutionCurrent#validateLocked} 가 돌려준다(docs/features/connectors/payment-handoff/design.md 의 「다시 누르기와 다시 열기(REQ2, REQ3)」).
+     * {@code ConnectorExecutionCurrent.validateLocked} 가 돌려준다(docs/features/connectors/payment-handoff/design.md 의 「다시 누르기와 다시 열기(REQ2, REQ3)」).
      */
     public ConnectorExecutionSnapshot withPayment(String raw) {
         require(PAYMENT.equals(kind()));

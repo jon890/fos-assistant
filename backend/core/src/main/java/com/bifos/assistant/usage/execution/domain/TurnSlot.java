@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.execution.application;
+package com.bifos.assistant.usage.execution.domain;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 

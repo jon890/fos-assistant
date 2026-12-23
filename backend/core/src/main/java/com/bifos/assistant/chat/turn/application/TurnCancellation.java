@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.turn.domain.TurnRunRef;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.chat.turn.application.dto.TurnClosed;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
@@ -8,7 +9,7 @@ import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.application.TurnSlot;
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import jakarta.annotation.PreDestroy;
 import java.io.Closeable;
