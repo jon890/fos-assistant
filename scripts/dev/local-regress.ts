@@ -465,7 +465,7 @@ export function latestCells(records: RunRecord[]): Cell[] | null {
 /**
  * 평가 한 건을 이 머신에서 혼자 돌린다. 워크트리와 슬롯이 달라도 앞의 평가가 끝나기를 기다린다.
  * 반복 사이의 쉬는 시간과 사람 단계에는 잡지 않는다. 수십 분을 쥐면 다른 작업의 평가가 모두 멈춘다.
- * 이 잠금을 쥔 채 무거운 자리를 기다릴 수 있다. 거꾸로 무거운 자리를 쥔 채 이 잠금을 기다리면 서로 멈추므로 `main` 이 막는다.
+ * 스택을 다시 띄우는 일도 이 잠금 밖에서 한다. 무거운 검사 대기열이 길면 그동안 다른 평가가 모두 멈춘다.
  */
 export async function withEvalLock<T>(
   label: string,
@@ -918,7 +918,7 @@ async function main(argv: string[]): Promise<number> {
       ? { tier: values.tier }
       : {};
 
-  // 감싼 채 평가 차례를 기다리면, 차례를 쥔 쪽이 스택을 다시 띄울 자리를 얻지 못해 서로 멈출 수 있다
+  // 감싸면 평가 차례와 모델의 답을 기다리는 내내 무거운 자리를 쥔다
   if (process.env.HEAVY_SLOT_HELD)
     throw new RegressError(
       "orch slot heavy 로 감싸지 않고 부른다. 스택을 다시 띄우는 구간만 스스로 대기열을 거친다",
@@ -979,11 +979,7 @@ async function main(argv: string[]): Promise<number> {
   // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다.
   // 도는 Control Plane 이 이미 같은 묶음을 읽었으면 up 을 부르지 않는다. 다른 worker 가 띄운 스택을 이 checkout 의
   // compose 설정으로 다시 만들지 않으려는 것이다
-  // 같은 슬롯에서 도는 다른 평가의 Control Plane 을 도중에 바꾸지 않게 평가 잠금 안에서 띄운다
-  if (!bundlesLoaded())
-    await withEvalLock("시나리오 묶음 반영", async () =>
-      runStack(["up", "backend"]),
-    );
+  if (!bundlesLoaded()) runStack(["up", "backend"]);
   // 고정한 모델은 바꾸지 않는다. 쓸 수 없는 provider 로 모든 칸을 실패시키기 전에 멈춘다
   const pinProblem = pinnedModelProblem(values.provider);
   if (pinProblem)
@@ -1031,15 +1027,14 @@ async function main(argv: string[]): Promise<number> {
         continue;
       }
       try {
+        if (scenario.freshProfile) await resetStack();
         const view = await withEvalLock(
           `${scenario.name} ${round}/${repeat}`,
           async () => {
-            if (scenario.freshProfile) {
-              // 빈 DB 에서 평가 사용자와 그 profile 을 새로 만들고 기다리지 않고 곧바로 돈다. 새 사용자의 첫 대화와 같은 순서다.
-              // 비운 뒤에 차례를 기다리면 그 순서가 깨지므로 잠금 안에서 비운다
-              await resetStack();
+            // 빈 DB 에서 평가 사용자와 그 profile 을 새로 만들고 기다리지 않고 곧바로 돈다. 새 사용자의 첫 대화와 같은 순서다.
+            // 만든 뒤에 차례를 기다리면 그 순서가 깨지므로 잠금 안에서 만든다
+            if (scenario.freshProfile)
               await ensureEvaluationUser(adminToken(), true, values.provider);
-            }
             // 차례를 오래 기다려도 만료되지 않게 토큰은 잠금을 잡은 뒤 만든다
             return runEval(adminToken(), scenario.bundleId!, pin);
           },
