@@ -161,7 +161,12 @@ const readPage = (
   const textField = (el) =>
     el.tagName === "TEXTAREA" ||
     (el.tagName === "INPUT" && ["text", "search", "url"].includes(el.type));
+  // 서버가 저장한 본인 정보를 넣은 결제 창이다(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다
+  const identityFilled =
+    document.documentElement.hasAttribute("data-fos-identity") ||
+    performance.getEntriesByName("data-fos-identity").length > 0;
   const protectedValue = (el, row) =>
+    identityFilled ||
     row.reason === "secret" ||
     ["password", "email", "tel"].includes(el.type) ||
     ["email", "tel"].includes(el.inputMode) ||
@@ -2309,7 +2314,8 @@ const readPage = (
     "color",
   ];
   const frames = [];
-  let secretFilled = false;
+  // 본인 정보를 넣은 결제 창은 칸이 글로 바뀌어도 값이 보일 수 있어 그 문서를 벗어날 때까지 찍지 않는다
+  let secretFilled = identityFilled;
   let framesTruncated = false;
   const inspect = (root, depth) => {
     for (const el of root.querySelectorAll("*")) {

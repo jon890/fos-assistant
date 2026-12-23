@@ -476,8 +476,7 @@ public class LoginJudging {
             values.add(entry.provider.accountValues.password());
         }
         values.add(entry.savedUsername);
-        values.add(entry.heldUsername);
-        values.add(entry.heldPassword);
+        values.addAll(entry.heldToMask());
         for (byte[] value : values) {
             if (value != null && value.length > 0) {
                 held.add(new String(value, StandardCharsets.UTF_8));

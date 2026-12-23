@@ -223,6 +223,41 @@ test(
     const settle = () => pause(2600);
 
     await t.test(
+      "지금 탭을 연 탭의 confirm 에 막혔으면 지금 탭을 가리킨 답이 그 창에 가고, 서로 열지 않은 탭의 창에는 가지 않는다",
+      async () => {
+        const tab = await fresh();
+        await go("");
+        await live.inject(tab, "window.open('/pay','_blank')");
+        await loaded("주문서");
+        const current = (await live.tabs()).find(({ id }) => id !== tab)!.id;
+        await ask(tab);
+        await blocked();
+        const reply = () =>
+          timed("screen.dialog", {
+            tabId: current,
+            message: PRIVATE,
+            accept: true,
+            ...RULES,
+          });
+        assert.equal((await reply()).answer.ok, true);
+        assert.equal((await read()).answer.result?.tabId, current);
+        assert.equal(await live.evaluate(tab, "window.answer"), true);
+        const alone = await fresh();
+        await go("");
+        await ask(alone);
+        const other = await live.create(SHOP);
+        await until(async () => (await read()).answer.result?.tabId === other);
+        const refused = await timed("screen.dialog", {
+          tabId: other,
+          message: PRIVATE,
+          accept: true,
+          ...RULES,
+        });
+        assert.equal(refused.answer.code, "page_changed");
+      },
+    );
+
+    await t.test(
       "다른 탭의 confirm 에 막힌 뒤에만 원격 화면이 그 탭을 보여 주고, 사람이 답하면 지금 탭으로 돌아온다",
       async () => {
         const tab = await fresh();
