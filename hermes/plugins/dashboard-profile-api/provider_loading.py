@@ -134,13 +134,17 @@ async def ensure(home: pathlib.Path, provider: str, changed: bool, reload, loadi
 
 @dataclass
 class Check:
-    """profile 하나의 확인이다. `failed` 는 마지막으로 끝난 확인이 실패였는가, `restarted` 는 gateway 가 새로 떠서 하는 확인인가다."""
+    """profile 하나의 확인이다. `failed` 는 마지막으로 끝난 확인이 실패였는가, `restarted` 는 gateway 가 새로 떠서 하는 확인인가다.
+
+    `listening_by` 는 마지막으로 새로 뜬 gateway 가 답하기를 기다리는 시각이다.
+    """
 
     status: str
     changed: bool
     reload: object
     failed: bool = False
     restarted: bool = False
+    listening_by: float = 0.0
     again: bool = False
     wake: asyncio.Event = field(default_factory=asyncio.Event)
     task: Optional[asyncio.Task] = None
@@ -159,14 +163,17 @@ def start(profile: str, home: pathlib.Path, provider: str, changed: bool, reload
     key = (profile, provider)
     found = _CHECKS.get(key)
     failed = found is not None and found.failed and not changed
+    listening_by = time.monotonic() + RESTART_SECONDS
     if found is not None and found.status == CHECKING and not found.task.done():
         if changed or restarted:
             found.again, found.reload = True, reload
             found.changed, found.restarted = found.changed or changed, found.restarted or restarted
             found.failed = found.failed and not changed
+            if restarted:
+                found.listening_by = listening_by
             found.wake.set()
         return not failed
-    check = _CHECKS[key] = Check(CHECKING, changed, reload, failed=failed, restarted=restarted)
+    check = _CHECKS[key] = Check(CHECKING, changed, reload, failed=failed, restarted=restarted, listening_by=listening_by)
     check.task = asyncio.get_running_loop().create_task(_run(check, profile, home, provider))
     return not failed
 
@@ -187,14 +194,13 @@ async def _confirm(check: Check, home: pathlib.Path, provider: str):
     gateway 가 새로 떴을 뿐이면 플러그인은 그대로이므로 갓 바꾼 것으로 묻지 않는다. 답이 없으면 듣기 시작할 때까지 다시 묻는다.
     기다리는 동안에는 다른 profile 이 확인하게 차례를 내준다. 겹친 저장이 무언가를 바꾸거나 profile 이 지워지면 끝낸다.
     """
-    listening_by = time.monotonic() + RESTART_SECONDS
     while True:
         async with _RUNNING:
             # 차례를 기다리는 동안이나 앞 회차가 도는 동안 겹친 저장이 바꾼 것을 이번 회차가 확인한다.
             check.again = False
             check.wake.clear()
             state, reloads = await ensure(home, provider, check.changed, check.reload, check.restarted)
-        if state is not None or reloads or not check.restarted or time.monotonic() >= listening_by or not home.is_dir():
+        if state is not None or reloads or not check.restarted or time.monotonic() >= check.listening_by or not home.is_dir():
             break
         await asyncio.sleep(RESTART_ASK_SECONDS)
     waits = list(RECHECK_SECONDS) if state and (check.changed or check.restarted or reloads) else []

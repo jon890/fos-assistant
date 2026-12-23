@@ -275,6 +275,35 @@ class ProviderRestartTest(support.ProfileApiRouteTest):
 
         self.watch(scenario)
 
+    def test_restart_while_waiting_gets_its_own_time(self):
+        """답을 기다리는 동안 gateway 가 또 뜨면 새 gateway 를 기다리는 시간을 처음부터 다시 센다"""
+        now = [0.0]
+        self.patch(self.loading, time=mock.Mock(monotonic=lambda: now[0]))
+        self.silent.add("alice")
+        self.lost.add("alice")
+
+        async def asked_more():
+            count = len(self.asked)
+            while len([call for call in self.asked[count:] if call[0] == "alice"]) < 3:
+                await asyncio.sleep(0.005)
+
+        async def scenario():
+            while ("alice", PROVIDER, False) not in self.asked:
+                await asyncio.sleep(0.005)
+            check = self.loading._CHECKS["alice", PROVIDER]
+            first = check.reload
+            now[0] = self.loading.RESTART_SECONDS - 1
+            self.instance = (200, 2)
+            while check.reload is first:
+                await asyncio.sleep(0.005)
+            now[0] = self.loading.RESTART_SECONDS + 1
+            await asked_more()
+            self.silent.clear()
+            self.assertEqual(await self.settled("alice"), ["REGISTERED"])
+            self.assertEqual(self.lost, set())
+
+        self.watch(scenario)
+
     def test_gateway_process_does_not_watch(self):
         """gateway 프로세스가 읽은 plugin 은 살피지 않고, 요청이 또 와도 다시 시작하지 않는다"""
         self.instance = (os.getpid(), 1)
