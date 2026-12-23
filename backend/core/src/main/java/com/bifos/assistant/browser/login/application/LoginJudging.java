@@ -192,6 +192,7 @@ public class LoginJudging {
         }
         Optional<LoginJudgment> judged = Optional.empty();
         LoginJudgeAsk ask = ask(entry, digest);
+        logScreen(entry, ask, print);
         try {
             judged = judge.judge(ask, digest);
         } finally {
@@ -281,7 +282,8 @@ public class LoginJudging {
         JudgeSlot slot = entry.judges;
         try {
             LoginJudgeAsk ask = ask(entry, digest);
-                tasks.start("login-judge", () -> {
+            logScreen(entry, ask, print);
+            tasks.start("login-judge", () -> {
                 Optional<LoginJudgment> judged = Optional.empty();
                 try {
                     judged = judge.judge(ask, digest);
@@ -293,6 +295,14 @@ public class LoginJudging {
             log.warn("로그인 판단을 띄우지 못했다: cause={}", FailureCause.trace(ex));
             slot.end(print, new JudgeSlot.Result(null, digest, clock.instant()));
         }
+    }
+
+
+    /** 판단을 시작하는 화면이 앞서 판단한 화면과 다른지만 남긴다. 화면 글과 주소와 입력값은 남기지 않는다. */
+    private static void logScreen(LoginEntry entry, LoginJudgeAsk ask, String print) {
+        String before = entry.judgedPrint;
+        entry.judgedPrint = print;
+        log.info("로그인 판단 화면: site={}, question={}, changed={}", ask.site(), ask.question(), before == null ? "first" : !before.equals(print));
     }
 
 

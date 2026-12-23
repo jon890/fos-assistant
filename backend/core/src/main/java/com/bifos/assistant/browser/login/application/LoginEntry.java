@@ -161,6 +161,8 @@ final class LoginEntry {
     final Map<String, Pick> actions = new HashMap<>();
     /** 판단 자리다. 같은 지문은 한 번, 한 번에 하나, 모두 20번까지 판단한다. */
     final JudgeSlot judges = new JudgeSlot();
+    /** 마지막으로 판단을 시작한 화면의 지문이다. 다음 판단에서 화면이 바뀌었는지를 로그에 남길 때만 본다. */
+    volatile String judgedPrint;
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
     JudgeSlot.Result shown;
     /** {@link #shown} 을 읽은 탭이다. */
