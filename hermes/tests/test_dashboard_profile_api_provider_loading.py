@@ -60,7 +60,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
     def test_reads_the_answer_and_cleans_up(self):
         """받았다는 표시 뒤의 판정을 읽고 요청과 답 파일을 지운다. 요청에는 번호와 provider 이름만 있다"""
         seen = self.respond({"registered": None}, {"registered": False})
-        self.assertIs(self.loading.registered(self.home, PROVIDER, True), False)
+        self.assertIs(self.loading.registered(self.home, PROVIDER, True, threading.Event()), False)
         self.assertEqual(self.files(), [])
         request, mode = seen[0]
         self.assertEqual(set(request), {"id", "provider", "changed"})
@@ -69,23 +69,97 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
     def test_stale_answer_is_not_read(self):
         """앞선 요청의 답은 번호가 달라 새 답으로 읽지 않는다"""
         self.respond({"id": "0" * 32, "registered": False})
-        self.assertIsNone(self.loading.registered(self.home, PROVIDER, False))
+        self.assertIsNone(self.loading.registered(self.home, PROVIDER, False, threading.Event()))
         self.assertEqual(self.files(), [])
 
     def test_unknown_when_gateway_is_off_or_silent(self):
         """gateway 가 꺼졌거나 옛 fos-ctx 라 답이 없으면 모르는 것으로 본다"""
-        self.assertIsNone(self.loading.registered(self.home, PROVIDER, False))
+        self.assertIsNone(self.loading.registered(self.home, PROVIDER, False, threading.Event()))
         self.assertEqual(self.files(), [])
         self.pid = None
         started = time.monotonic()
-        self.assertIsNone(self.loading.registered(self.home, PROVIDER, False))
+        self.assertIsNone(self.loading.registered(self.home, PROVIDER, False, threading.Event()))
         self.assertLess(time.monotonic() - started, 0.2)
+
+    def test_stopped_question_leaves_the_files_of_the_next_one(self):
+        """그만둔 물음은 바로 끝나고, 그사이 시작한 새 물음의 요청과 답 파일을 지우지 않는다"""
+        self.patch(ACCEPT_SECONDS=30)
+        request, answer = self.home / self.loading.REQUEST_FILE, self.home / self.loading.ANSWER_FILE
+        old, results = threading.Event(), []
+        thread = threading.Thread(target=lambda: results.append(self.loading.registered(self.home, PROVIDER, True, old)))
+        thread.start()
+        deadline = time.monotonic() + 5
+        while not request.exists() and time.monotonic() < deadline:
+            time.sleep(0.002)
+        self.assertTrue(self.loading._ask(self.home, "new", PROVIDER, True, threading.Event()))
+        answer.write_text(json.dumps({"id": "new", "registered": True}), encoding="utf-8")
+        old.set()
+        thread.join(5)
+        self.assertEqual(results, [None])
+        self.assertEqual(json.loads(request.read_text())["id"], "new")
+        self.assertEqual(json.loads(answer.read_text())["id"], "new")
+        self.loading._finish_asking(self.home, "new")
+        self.assertEqual(self.files(), [])
+
+    def test_question_stopped_before_it_starts_writes_nothing(self):
+        """시작하기 전에 그만둔 물음은 요청 파일을 쓰지 않는다"""
+        stopped = threading.Event()
+        stopped.set()
+        self.assertIsNone(self.loading.registered(self.home, PROVIDER, True, stopped))
+        self.assertEqual(self.files(), [])
+
+    def test_saving_right_after_deleting_is_answered_the_first_time(self):
+        """토큰을 지우고 바로 다시 저장하면 지운 확인의 스레드가 멈추고, 새 확인은 첫 물음에 답을 받는다"""
+        self.patch(ACCEPT_SECONDS=0.5, ANSWER_SECONDS=5, _CHECKS={}, _RUNNING=asyncio.Semaphore(self.loading.MAX_RUNNING))
+        request = self.home / self.loading.REQUEST_FILE
+        asked, original = [], self.loading.registered
+
+        def registered(*args):
+            asked.append(threading.current_thread())
+            return original(*args)
+
+        async def reload():
+            return True
+
+        async def written(different=None):
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                try:
+                    number = json.loads(request.read_text())["id"]
+                    if number != different:
+                        return number
+                except (OSError, ValueError):
+                    pass
+                await asyncio.sleep(0.002)
+            self.fail("요청 파일이 쓰이지 않았다")
+
+        def answer(number, value):
+            staged = self.home / "staged-answer"
+            staged.write_text(json.dumps({"id": number, "registered": value}))
+            os.replace(staged, self.home / self.loading.ANSWER_FILE)
+
+        async def main():
+            self.loading.start("alice", self.home, PROVIDER, True, reload)
+            first = await written()
+            self.loading.stop("alice", PROVIDER)
+            self.loading.start("alice", self.home, PROVIDER, True, reload)
+            second = await written(first)
+            answer(second, None)  # 받았다는 표시다. 새 물음은 이제 판정을 오래 기다린다
+            await asyncio.sleep(0.7)  # 고치기 전에는 이 사이에 지운 확인의 0.5초가 끝나며 새 요청을 지웠다
+            self.assertEqual(json.loads(request.read_text())["id"], second)
+            answer(second, True)
+            self.assertEqual(await self.finish(), "REGISTERED")
+
+        self.patch(registered=registered)
+        asyncio.run(main())
+        self.assertEqual(len(asked), 2)
+        self.assertEqual(self.files(), [])
 
     def ensure(self, states, reload=True, changed=False):
         """(결과, 다시 읽힌 횟수, 물을 때마다 넘긴 changed)를 준다."""
         asked, states = [], list(states)
 
-        def registered(home, provider, changed):
+        def registered(home, provider, changed, stopped):
             asked.append(changed)
             return states.pop(0) if len(states) > 1 else states[0]
 
@@ -216,7 +290,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         """갓 바꾼 profile 의 확인을 끝까지 돌린다. (상태, 물은 횟수, 다시 읽힌 횟수)를 준다."""
         states, asked, reloads = list(states), [], []
 
-        def registered(home, provider, changed):
+        def registered(home, provider, changed, stopped):
             asked.append(changed)
             return states.pop(0) if len(states) > 1 else states[0]
 

@@ -4,7 +4,7 @@ Hermes 는 한 플러그인을 처음 읽는 조회 둘이 겹치면 등록을 �
 (hermes/docs/contract/extension-points.md). 모델 목록에는 드러나지 않아 gateway 안의 fos-ctx 에게 파일로 묻는다.
 답이 없으면(gateway 가 꺼짐, 옛 fos-ctx) 모르는 것으로 보고 건드리지 않는다. 멀쩡한 플러그인을 바꾸면 오히려 등록을 잃을 수 있다.
 
-확인은 몇 초가 걸리고 저장 요청 하나가 에이전트를 차례로 돌므로, 저장은 바로 답하고 확인은 뒤에서 한다. 상태는 이 프로세스의
+확인은 몇 초가 걸리고 저장 요청은 에이전트를 모두 맞춘 뒤에 끝나므로, 저장은 바로 답하고 확인은 뒤에서 한다. 상태는 이 프로세스의
 메모리에만 둔다. 대시보드가 다시 뜨면 비어 있어 다음 맞추기가 처음부터 확인한다.
 """
 
@@ -17,6 +17,7 @@ import os
 import pathlib
 import shutil
 import tempfile
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -42,6 +43,10 @@ RECHECK_SECONDS = (5.0, 10.0, 20.0)
 # 동시에 확인하는 profile 수다. 나머지는 차례를 기다린다.
 MAX_RUNNING = 4
 
+# profile 디렉터리마다 지금 요청 파일을 가진 물음의 번호다. 요청 파일을 쓰고 두 파일을 지우는 일은 이 잠금 안에서만 한다.
+_ASKING: dict = {}
+_ASKING_LOCK = threading.Lock()
+
 CHECKING, REGISTERED, UNKNOWN, FAILED = "CHECKING", "REGISTERED", "UNKNOWN", "FAILED"
 
 
@@ -52,8 +57,29 @@ def _unlink(path: pathlib.Path) -> None:
         pass
 
 
-def registered(home: pathlib.Path, provider: str, changed: bool):
-    """gateway 가 그 provider 를 등록해 두었는가다. 답을 얻지 못하면 None 이다."""
+def _ask(home: pathlib.Path, number: str, provider: str, changed: bool, stopped: threading.Event) -> bool:
+    """요청 파일을 쓰고 이 번호를 주인으로 적는다. 이미 그만둔 물음이면 쓰지 않고 거짓을 답한다."""
+    with _ASKING_LOCK:
+        if stopped.is_set():
+            return False
+        _ASKING[home] = number
+        _unlink(home / ANSWER_FILE)
+        _atomic_private_write(home / REQUEST_FILE,
+                              json.dumps({"id": number, "provider": provider, "changed": changed}).encode())
+        return True
+
+
+def _finish_asking(home: pathlib.Path, number: str) -> None:
+    """이 번호가 아직 주인일 때만 두 파일을 지운다. 그사이 새 물음이 시작했으면 그 파일이라 건드리지 않는다."""
+    with _ASKING_LOCK:
+        if _ASKING.get(home) == number:
+            del _ASKING[home]
+            _unlink(home / REQUEST_FILE)
+            _unlink(home / ANSWER_FILE)
+
+
+def registered(home: pathlib.Path, provider: str, changed: bool, stopped: threading.Event):
+    """gateway 가 그 provider 를 등록해 두었는가다. 답을 얻지 못했거나 `stopped` 가 켜져 그만두면 None 이다."""
     try:
         if _gateway_pid() is None:
             return None
@@ -61,13 +87,12 @@ def registered(home: pathlib.Path, provider: str, changed: bool):
         logger.warning("dashboard-profile-api: gateway 가 떠 있는지 읽지 못했다: %s", _failure_kind(error))
         return None
     number = uuid.uuid4().hex
-    request, answer = home / REQUEST_FILE, home / ANSWER_FILE
+    answer = home / ANSWER_FILE
     try:
-        _unlink(answer)
-        _atomic_private_write(request, json.dumps({"id": number, "provider": provider, "changed": changed}).encode())
+        if not _ask(home, number, provider, changed, stopped):
+            return None
         deadline, accepted = time.monotonic() + ACCEPT_SECONDS, False
-        while time.monotonic() < deadline:
-            time.sleep(POLL_SECONDS)
+        while time.monotonic() < deadline and not stopped.wait(POLL_SECONDS):
             try:
                 value = json.loads(answer.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -80,8 +105,16 @@ def registered(home: pathlib.Path, provider: str, changed: bool):
                 deadline, accepted = time.monotonic() + ANSWER_SECONDS, True
         return None
     finally:
-        _unlink(request)
-        _unlink(answer)
+        _finish_asking(home, number)
+
+
+async def _registered(home: pathlib.Path, provider: str, changed: bool):
+    """`registered` 를 스레드에서 돌린다. 확인을 취소해도 스레드는 저절로 멈추지 않으므로 그만두라고 알린다."""
+    stopped = threading.Event()
+    try:
+        return await asyncio.to_thread(registered, home, provider, changed, stopped)
+    finally:
+        stopped.set()
 
 
 def fresh_copy(target: pathlib.Path) -> None:
@@ -107,7 +140,7 @@ async def ensure(home: pathlib.Path, provider: str, changed: bool, reload):
     while True:
         if not home.is_dir():  # 확인하는 사이 profile 을 지웠다
             return None, reloads
-        state = await asyncio.to_thread(registered, home, provider, changed)
+        state = await _registered(home, provider, changed)
         if state is None and changed and time.monotonic() < deadline:
             await asyncio.sleep(ASK_AGAIN_SECONDS)
             continue
