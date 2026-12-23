@@ -293,6 +293,7 @@ class McpBrowserActGrantTest {
     @Test
     @DisplayName("마지막 선택으로 맡은 구매 탭의 단일 조작은 다시 찾은 번호로 확인하고, 구매 조작에는 비서가 읽은 번호를 그대로 넘긴다")
     void choiceTabFindsCurrentRef() {
+        delegatable();
         screenOn("T1", new PageRead(PageReadStatus.OK, "tickets.example.test", "", "", false,
             List.of(Map.of("ref", "e3", "kind", "link", "label", "인원/좌석 선택", "delegatable", true)), false, "S1"));
         when(purchase.restrictFreeClick(eq(caller), eq("T1"), any())).thenReturn(true);
