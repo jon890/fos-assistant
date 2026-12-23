@@ -190,8 +190,6 @@ final class PageReadScript {
             }
             if (!href.isEmpty() && allowed.test(href) && !sameDocument(href, value.path("url").asString(""))) {
                 element.put(PageRead.DESTINATION, href);
-            } else if (row.path(PageRead.AROUND).asString("").length() <= 8192 && !row.path(PageRead.AROUND).asString("").isEmpty()) {
-                element.put(PageRead.AROUND, row.path(PageRead.AROUND).asString(""));
             }
             String clickKey = row.path(PageRead.CLICK_KEY).asString("");
             if ("button".equals(kind) && !clickKey.isEmpty() && clickKey.length() <= 8192) {

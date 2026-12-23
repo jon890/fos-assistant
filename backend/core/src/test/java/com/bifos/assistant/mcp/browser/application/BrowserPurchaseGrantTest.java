@@ -680,7 +680,7 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("맡긴 구매 탭의 준비 단계는 번호와 읽기 방식이 달라져도 하나뿐인 같은 단추를 찾아 누르고, 이름이 바뀌거나 둘이 되면 거절한다")
+    @DisplayName("맡긴 구매 탭의 준비 단계는 읽기 방식이 달라져도 번호가 그대로인 단추를 누르고, 번호가 밀리면 다시 읽은 새 번호로만 누른다")
     void findsSameControlInBoundPurchaseTab() {
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
@@ -696,13 +696,19 @@ class BrowserPurchaseGrantTest {
         plain.remove("delegatable");
         assertThat(gate.clickRef(caller, clickScreen(plain), "e1")).contains(new ObservedClick("e1", false));
         var moved = clickScreen(booking("e1", "광고", "blocked"), booking("e4", "인원/좌석 선택", "blocked"));
-        assertThat(gate.clickRef(caller, moved, "e1")).contains(new ObservedClick("e4", true));
+        assertThat(gate.clickRef(caller, moved, "e1")).isEmpty();
+        assertThat(rules.rule(31L, "call")).contains("click_observation:ref");
 
         when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
         var view = PageActScreen.seen(moved, List.of());
-        assertThat(gate.delegated(caller, view, List.of(PageStep.click("e1")), mock(PageActLog.class)).refused()).isFalse();
+        assertThat(gate.delegated(caller, view, List.of(PageStep.click("e1")), mock(PageActLog.class)).body())
+            .containsEntry("status", "purchase_page_changed").hasEntrySatisfying("message", text -> assertThat(text.toString()).contains("다시 읽고 새 ref 로"));
+        verifyNoInteractions(acts);
+        gate.remember(caller, moved);
+        assertThat(gate.delegated(caller, view, List.of(PageStep.click("e4")), mock(PageActLog.class)).refused()).isFalse();
         verify(acts).assigned(eq(7L), eq(view), any(), eq(List.of(PageStep.click("e4"))), any(), any());
 
+        gate.remember(caller, clickScreen(booking("e1", "인원/좌석 선택", "blocked")));
         assertThat(gate.clickRef(caller, clickScreen(booking("e1", "결제하기", "blocked")), "e1")).as("다른 결제 단추로 바뀜").isEmpty();
         assertThat(rules.rule(31L, "call")).contains("click_observation:kind,label");
         assertThat(gate.clickRef(caller, clickScreen(booking("e3", "인원/좌석 선택", "blocked"), booking("e4", "인원/좌석 선택", "blocked")), "e1"))
@@ -754,13 +760,16 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("구매를 맡기기 전에도 제자리 링크의 번호가 밀리면 하나뿐인 같은 링크를 찾는다")
-    void findsSameLinkBeforePurchase() {
+    @DisplayName("구매를 맡기기 전에도 제자리 링크의 번호가 밀리면 누르지 않고, 다시 읽은 새 번호로는 누른다")
+    void rereadsMovedLinkBeforePurchase() {
         var caller = clickCaller(mock(AgentExecution.class));
         judge.remember(caller, clickScreen(booking("e1", "인원/좌석 선택", "blocked")));
 
-        assertThat(judge.clickRef(caller, clickScreen(booking("e3", "인원/좌석 선택", "blocked")), "e1")).contains(new ObservedClick("e3", true));
+        var moved = clickScreen(booking("e3", "인원/좌석 선택", "blocked"));
+        assertThat(judge.clickRef(caller, moved, "e1")).isEmpty();
         assertThat(judge.clickRef(caller, clickScreen(booking("e1", "결제하기", "blocked")), "e1")).isEmpty();
+        judge.remember(caller, moved);
+        assertThat(judge.clickRef(caller, moved, "e3")).contains(new ObservedClick("e3", false));
     }
 
 
@@ -770,9 +779,9 @@ class BrowserPurchaseGrantTest {
         var caller = clickCaller(mock(AgentExecution.class));
         var bound = boundGate(caller.originExecution(), mock(BrowserPageActs.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         for (var gate : List.of(judge, bound)) {
-            gate.remember(caller, clickScreen(place("e1", "link", "담기", "blocked", "가 상품")));
-            assertThat(gate.clickRef(caller, clickScreen(place("e1", "link", "담기", "blocked", "나 상품"),
-                place("e2", "link", "담기", "blocked", "가 상품")), "e1")).isEmpty();
+            gate.remember(caller, clickScreen(place("e1", "link", "담기", "blocked")));
+            assertThat(gate.clickRef(caller, clickScreen(place("e1", "link", "담기", "blocked"),
+                place("e2", "link", "담기", "blocked")), "e1")).isEmpty();
 
             Map<String, Object> first = destination("e1", "https://shop.example.test/one");
             gate.remember(caller, clickScreen(first));
@@ -794,18 +803,36 @@ class BrowserPurchaseGrantTest {
         when(execution.id()).thenReturn(31L);
         var gate = boundGate(execution, mock(BrowserPageActs.class), mock(PurchaseSubmissions.class), rules);
         for (boolean truncated : List.of(false, true)) {
-            gate.remember(caller, clickScreen(truncated, place("e149", "button", "선택", "blocked", "가 상품")));
-            assertThat(gate.clickRef(caller, clickScreen(truncated, place("e148", "button", "선택", "blocked", "나 상품")), "e149")).isEmpty();
-            assertThat(rules.rule(31L, "call")).contains("click_observation:place");
-            assertThat(gate.clickRef(caller, clickScreen(truncated, place("e148", "button", "선택", "blocked", "가 상품")), "e149"))
-                .contains(new ObservedClick("e148", true));
-            // 둘레 글이 없으면 같은 상품인지 확인할 수 없다
-            gate.remember(caller, clickScreen(truncated, Map.of("ref", "e149", "kind", "button", "label", "선택")));
-            assertThat(gate.clickRef(caller, clickScreen(truncated, Map.of("ref", "e148", "kind", "button", "label", "선택")), "e149")).isEmpty();
+            gate.remember(caller, clickScreen(truncated, place("e149", "button", "선택", "blocked")));
+            assertThat(gate.clickRef(caller, clickScreen(truncated, place("e148", "button", "선택", "blocked")), "e149")).isEmpty();
+            assertThat(rules.rule(31L, "call")).contains("click_observation:ref");
         }
+        // 앞 버전 이미지는 다른 상품에도 똑같을 수 있는 둘레 글을 보낸다
+        Map<String, Object> old = new LinkedHashMap<>(place("e1", "button", "선택", "blocked"));
+        old.put("around", "특가 무료배송");
+        gate.remember(caller, clickScreen(old));
+        Map<String, Object> other = new LinkedHashMap<>(old);
+        other.put("ref", "e3");
+        assertThat(gate.clickRef(caller, clickScreen(other), "e1")).isEmpty();
         // 앞 상품이 사라져 뒤 상품이 같은 번호로 당겨졌다
-        gate.remember(caller, clickScreen(place("e1", "button", "선택", "blocked", "가 상품"), place("e2", "button", "선택", "blocked", "나 상품")));
-        assertThat(gate.clickRef(caller, clickScreen(place("e1", "button", "선택", "blocked", "나 상품")), "e1")).isEmpty();
+        gate.remember(caller, clickScreen(place("e1", "button", "선택", "blocked"), place("e2", "button", "선택", "blocked")));
+        assertThat(gate.clickRef(caller, clickScreen(place("e1", "button", "선택", "blocked")), "e1")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("목적지가 있던 링크의 목적지가 없어지거나 새로 생기면 번호와 이름이 같아도 누르지 않는다")
+    void refusesChangedDestinationAtSameRef() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        Map<String, Object> with = destination("e1", "https://shop.example.test/one");
+        Map<String, Object> without = new LinkedHashMap<>(with);
+        without.remove(PageRead.DESTINATION);
+        // 효과가 달라 읽은 때 그대로가 아닌 화면이다
+        without.put("effect", "locked");
+        judge.remember(caller, clickScreen(with));
+        assertThat(judge.clickRef(caller, clickScreen(without), "e1")).isEmpty();
+        judge.remember(caller, clickScreen(without));
+        assertThat(judge.clickRef(caller, clickScreen(with), "e1")).isEmpty();
     }
 
 
@@ -833,12 +860,12 @@ class BrowserPurchaseGrantTest {
 
 
     private static Map<String, Object> booking(String ref, String label, String effect) {
-        return place(ref, "link", label, effect, "상영 시간");
+        return place(ref, "link", label, effect);
     }
 
 
-    private static Map<String, Object> place(String ref, String kind, String label, String effect, String around) {
-        return Map.of("ref", ref, "kind", kind, "label", label, "effect", effect, "delegatable", true, PageRead.AROUND, around);
+    private static Map<String, Object> place(String ref, String kind, String label, String effect) {
+        return Map.of("ref", ref, "kind", kind, "label", label, "effect", effect, "delegatable", true);
     }
 
 

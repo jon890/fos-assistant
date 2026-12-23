@@ -21,7 +21,7 @@ class PaymentRuleReadTest {
 
 
     @Test
-    @DisplayName("다른 화면으로 가는 링크는 목적지를, 그 밖의 요소는 둘레 글을 확인할 근거로 남기고 모델에는 주지 않는다")
+    @DisplayName("다른 화면으로 가는 링크만 목적지를 확인할 근거로 남기고 모델에는 주지 않으며, 앞 버전 이미지가 보낸 둘레 글은 버린다")
     void keepsEvidenceForMovedElements() {
         String page = """
             {"result":{"value":{"url":"https://tickets.example.test/","document":"1","title":"","text":"","elements":[
@@ -30,10 +30,9 @@ class PaymentRuleReadTest {
             {"ref":"e3","kind":"button","label":"담기","around":""}]}}}""";
         PageRead read = PageReadScript.parse(JsonMapper.builder().build().readTree(page), "tickets.example.test");
 
-        assertThat(read.elements().get(0)).containsEntry(PageRead.DESTINATION, "https://tickets.example.test/detail").doesNotContainKey(PageRead.AROUND);
-        assertThat(read.elements().get(1)).containsEntry(PageRead.AROUND, "가 상품").doesNotContainKey(PageRead.DESTINATION);
-        assertThat(read.elements().get(2)).doesNotContainKeys(PageRead.AROUND, PageRead.DESTINATION);
-        assertThat(read.modelElements()).allSatisfy(row -> assertThat(row).doesNotContainKeys(PageRead.AROUND, PageRead.DESTINATION));
+        assertThat(read.elements().get(0)).containsEntry(PageRead.DESTINATION, "https://tickets.example.test/detail");
+        assertThat(read.elements().subList(1, 3)).allSatisfy(row -> assertThat(row).doesNotContainKeys("around", PageRead.DESTINATION));
+        assertThat(read.modelElements()).allSatisfy(row -> assertThat(row).doesNotContainKey(PageRead.DESTINATION));
     }
 
 

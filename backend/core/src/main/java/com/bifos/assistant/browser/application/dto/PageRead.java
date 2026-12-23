@@ -44,8 +44,6 @@ public record PageRead(
     public static final String CLICK_KEY = "click_key";
     /** 다른 화면으로 가는 링크의 주소다. 번호가 밀린 링크가 읽은 때와 같은 것인지만 보고 옮기기에는 쓰지 않는다. 모델에는 주지 않는다. */
     public static final String DESTINATION = "destination";
-    /** 목적지가 없는 요소의 둘레 글이다. 번호가 밀린 요소가 읽은 때와 같은 것인지만 본다. 모델에는 주지 않는다. */
-    public static final String AROUND = "around";
     /** 입력 칸의 지금 값과 그 표시다. 글을 넣기만 해도 달라져 같은 요소인지 볼 때는 뺀다. */
     public static final Set<String> FIELD_VALUE_KEYS = Set.of("value", "value_truncated", "value_redacted", "value_empty", "value_withheld",
         "value_present");
@@ -120,7 +118,6 @@ public record PageRead(
             copy.remove(CLICK_KIND);
             copy.remove(CLICK_KEY);
             copy.remove(DESTINATION);
-            copy.remove(AROUND);
             copy.remove(EXPANDED);
             if (!allowedFields.contains(copy.get("ref")) && copy.remove("value") != null) {
                 copy.remove("value_truncated");

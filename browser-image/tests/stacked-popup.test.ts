@@ -154,81 +154,74 @@ test(
   },
 );
 
-test(
-  "주소 없는 링크의 둘레 글은 번호가 밀려도 같고 다른 상품이면 다르며, 다른 화면으로 가는 링크에는 보내지 않는다",
-  { skip: !executablePath },
-  async (t) => {
-    const { open, read, page } = await screen(t);
-    const around = async (label: string) =>
-      ((await read()).value.elements as { label: string; around?: string }[])
-        .filter((row) => row.label === label)
-        .map((row) => row.around);
-    await open(`<div id="top"></div><ul><li><p>가 상품</p><span><b>특가</b><a>담기</a></span></li>
-      <li><p>나 상품</p><span><b>특가</b><a>담기</a></span></li></ul><section><h2>상영 시간</h2><p>14:15</p><a>인원/좌석 선택</a></section>
-      <a href="/detail">상세</a><a href="#none">맨 위로</a>`);
-    const [first, second] = await around("담기");
-    const [next] = await around("인원/좌석 선택");
-    assert.ok(first && second && next);
-    assert.notEqual(first, second);
-    assert.deepEqual(await around("상세"), [undefined]);
-    // 화면 전체에 바로 놓여 자리를 구별할 글이 없다
-    assert.deepEqual(await around("맨 위로"), [""]);
-    await page.evaluate(
-      "document.getElementById('top').innerHTML = '<button>광고</button>'; document.querySelector('li').remove()",
-    );
-    assert.deepEqual(await around("담기"), [second]);
-    assert.deepEqual(await around("인원/좌석 선택"), [next]);
-  },
-);
+const action = (label: string, name = label) =>
+  `<b>특가</b><b>무료배송</b><a onclick="window.hit='${name}'">${label}</a>`;
+type Card = (name: string, label: string) => string;
+const cards: [string, Card][] = [
+  [
+    "카드 안의 줄이 되풀이됨",
+    (name, label) =>
+      `<div class="card"><div class="row">${name} 상품</div><div class="row">${action(label, name)}</div></div>`,
+  ],
+  [
+    "배송 안내와 단추 줄이 되풀이됨",
+    (name, label) =>
+      `<div class="card"><p>${name} 상품</p><div class="info"><div class="row">무료배송</div><div class="row">${action(label, name)}</div></div></div>`,
+  ],
+  [
+    "상품 이름이 단추",
+    (name, label) =>
+      `<div class="card"><div class="row"><button>${name} 상품</button></div><div class="row">${action(label, name)}</div></div>`,
+  ],
+  [
+    "품절이면 카드의 class 가 바뀜",
+    (name, label) =>
+      `<div class="card ${label === "품절" ? "soldout" : ""}"><p>${name} 상품</p><div>${action(label, name)}</div></div>`,
+  ],
+  [
+    "이름은 dt, 단추는 dd",
+    (name, label) => `<dt>${name} 상품</dt><dd>${action(label, name)}</dd>`,
+  ],
+  [
+    "이름과 단추 줄이 나란함",
+    (name, label) => `<h3>${name} 상품</h3><div>${action(label, name)}</div>`,
+  ],
+];
+const time = `<section><p>14:15</p>${"<a onclick=\"window.hit='좌석'\">인원/좌석 선택</a>"}</section>`;
+const popup = `<div style="${box(8, 150)}"><h2>7관 14:15</h2><p>잔여 128석</p><a onclick="window.hit='좌석'">인원/좌석 선택</a></div>`;
+const ad = "<button>광고</button>";
 
-test(
-  "목록 태그가 없는 카드에서도 다른 상품의 같은 이름 단추는 둘레 글이 다르고, 구별할 글이 없으면 비운다",
-  { skip: !executablePath },
-  async (t) => {
-    const { open, read } = await screen(t);
-    const around = async (html: string) => {
-      await open(html);
-      const elements = (await read()).value.elements as {
-        label: string;
-        around?: string;
-      }[];
-      return elements.find((row) => row.label === "선택")?.around;
-    };
-    const cards: [string, (name: string, label: string) => string][] = [
-      [
-        "단추 옆이 배지",
-        (name, label) =>
-          `<div class="card"><p>${name} 상품</p><div class="act"><b>특가</b><button>${label}</button></div></div>`,
-      ],
-      [
-        "배지와 배송 안내가 겹겹이 있음",
-        (name, label) =>
-          `<div class="card"><p>${name} 상품</p><div class="info"><span>무료배송</span><div class="act"><b>특가</b><button>${label}</button></div></div></div>`,
-      ],
-      [
-        "카드 안의 줄도 같은 꼴로 되풀이됨",
-        (name, label) =>
-          `<div class="card"><div class="row">${name} 상품</div><div class="row"><b>특가</b><button>${label}</button></div></div>`,
-      ],
-    ];
-    for (const [name, card] of cards) {
-      const before = await around(card("가", "선택") + card("나", "품절"));
-      const moved = await around(
-        `<button>광고</button>${card("가", "선택")}${card("나", "품절")}`,
-      );
-      const other = await around(
-        `<button>광고</button>${card("가", "품절")}${card("나", "선택")}`,
-      );
-      assert.ok(before, name);
-      assert.equal(moved, before, name);
-      assert.notEqual(other, before, name);
-    }
-    assert.equal(
-      await around("<div><b>특가</b><button>선택</button></div>"),
-      "",
-    );
-  },
-);
+for (const [name, before, after, label, hit] of [
+  ...cards.map(([name, card]) => [
+    name,
+    card("가", "선택") + card("나", "품절"),
+    ad + card("가", "품절") + card("나", "선택"),
+    "선택",
+    "나",
+  ]),
+  ["단추 옆에 회차 시각만 있음", time, ad + time, "인원/좌석 선택", "좌석"],
+  ["회차 팝업 뒤의 화면이 바뀜", popup, ad + popup, "인원/좌석 선택", "좌석"],
+])
+  test(
+    `번호가 밀리면 누르지 않고, 다시 읽은 새 번호로는 누른다: ${name}`,
+    { skip: !executablePath },
+    async (t) => {
+      const { open, read, press, page } = await screen(t);
+      await open(`<div id="all">${before}</div>`);
+      const old = await read();
+      const [seen] = named(old.rows, label);
+      await page.evaluate((html) => {
+        document.getElementById("all")!.innerHTML = html;
+      }, after);
+      await assert.rejects(press(old, seen), /page_changed/);
+      assert.equal(await page.evaluate("window.hit ?? ''"), "");
+      const now = await read();
+      const [moved] = named(now.rows, label);
+      assert.notEqual(moved.ref, seen.ref);
+      assert.equal((await press(now, moved)).done, 1);
+      assert.equal(await page.evaluate("window.hit"), hit);
+    },
+  );
 
 test(
   "글이 없거나 다른 단추를 감싼 주소 없는 링크와 책갈피는 요소로 세지 않는다",

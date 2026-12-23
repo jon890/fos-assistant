@@ -405,10 +405,10 @@ class McpBrowserPageReadTest {
     @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고 구매를 요청받았을 때만 맡는 길을 알리며, 다른 결제 신호가 있으면 넘기기만 알린다")
     void readOnDueScreenOffersPurchase() {
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
-        List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12", PageRead.AROUND, "둘레 글",
+        List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12",
             PageRead.DESTINATION, "https://tickets.example.com/next"));
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due"));
-        assertThat(text(tools.read(caller))).contains("사용자가 구매를 요청했을 때만", "prepare_offer", "browser_handoff", "조회만 맡았으면").doesNotContain("둘레 글", "tickets.example.com/next");
+        assertThat(text(tools.read(caller))).contains("사용자가 구매를 요청했을 때만", "prepare_offer", "browser_handoff", "조회만 맡았으면").doesNotContain("tickets.example.com/next");
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due,dialog"));
