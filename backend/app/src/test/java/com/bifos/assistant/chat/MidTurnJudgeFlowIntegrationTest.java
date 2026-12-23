@@ -46,6 +46,7 @@ import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -220,6 +221,47 @@ class MidTurnJudgeFlowIntegrationTest {
         assertThat(stub().received()).hasSize(1);
         assertThat(stub().received().getFirst().input()).contains("앞서 사용자가 보낸 글\n서울 가족 여행 일정").endsWith("그만하고 대신 부산으로");
         assertThat(lastQuestion().content()).isEqualTo("그만하고 대신 부산으로");
+    }
+
+
+    @Test
+    @DisplayName("요약 중에 온 글을 판단하는 동안에도 화면이 실행 번호를 받아 중지 단추로 제출 전에 멈춘다")
+    void buttonStopsWhileJudgingEarlyMessage() throws InterruptedException {
+        CountDownLatch preparing = new CountDownLatch(1);
+        CountDownLatch prepared = new CountDownLatch(1);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch gate = release;
+        List<String> events = new CopyOnWriteArrayList<>();
+        stub().willJudge(NEW);
+        stub().beforeJudgeAwait(() -> await(gate));
+        openWorks.beforeList(() -> {
+            preparing.countDown();
+            await(prepared);
+        });
+        running = Thread.ofVirtual().start(() -> chat.stream(dad, conversation.id(), "질문", null, event -> {
+            events.add(event.type());
+            if ("started".equals(event.type())) {
+                started.countDown();
+            }
+        }));
+        await(preparing);
+        pending.enqueue(dad, conversation.id(), "2만원 이하로", true);
+        prepared.countDown();
+
+        assertThat(started.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).as("판단을 마치기 전의 시작 사건").isTrue();
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.JUDGING);
+        Long root = turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
+        chat.stop(dad, root);
+        assertThat(running.join(WAIT_LIMIT)).as("판단을 기다리지 않고 끝난 차례").isTrue();
+
+        assertThat(stub().received()).isEmpty();
+        assertThat(events).as("시작 뒤에 멈춤을 한 번 알린다").containsSubsequence("started", "stopped").containsOnlyOnce("stopped")
+            .doesNotContain("done", "error");
+        var stopped = executions.findById(root).orElseThrow();
+        assertThat(stopped.status()).isEqualTo(ExecutionStatus.CANCELLED);
+        assertThat(stopped.submittedAt()).isNull();
+        finish();
+        awaitJudged();
     }
 
 

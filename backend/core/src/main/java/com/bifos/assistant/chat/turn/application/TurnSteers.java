@@ -26,8 +26,8 @@ import org.springframework.stereotype.Component;
  * turn 하나에서 끼운 사용자 글(steer)의 수명을 갖는다(ADR-20261116 / run-steer). 끼울 수 있는지, 끼우기와 turn 끝 정리를 차례로 돌리는 잠금, run 마다의
  * 결과, 끝난 방식에 따른 정리 판단과 실패한 정리의 재시도가 모두 여기 있다.
  *
- * <p>부르는 쪽은 사건만 알린다. turn 을 돌리는 쪽은 {@link #turnStarted}, {@link #runEnded}, {@link #nextRunStarting}, {@link #turnEnded} 를,
- * 글을 끼우는 쪽은 {@link #steer} 를, 실행 줄만 남은 turn 을 닫는 쪽은 {@link #settleRecovered} 를 부른다. 잠금과 정리 순서는 밖으로 나가지 않는다.
+ * <p>부르는 쪽은 사건만 알린다. turn 을 돌리는 쪽은 {@link #turnStarted}, {@link #awaitEarlyJudgments}, {@link #runEnded},
+ * {@link #nextRunStarting}, {@link #turnEnded} 를, 글을 끼우는 쪽은 {@link #steer} 를, 실행 줄만 남은 turn 을 닫는 쪽은 {@link #settleRecovered} 를 부른다. 잠금과 정리 순서는 밖으로 나가지 않는다.
  * 말풍선 행과 대기 줄의 저장은 {@link TurnSteerLedger} 가 한다. turn 마다의 상태는 {@link TurnHandle} 의 steer 칸에 두고 여기서만 고친다.
  *
  * <p>정리 규칙은 이렇다. 끼우기는 turn 의 첫 run 만 받는다. 같은 turn 에서 run 을 하나 더 열면 그 전에 받기를 닫고, turn 끝의 정리는 첫 run 의 결과만 본다.
@@ -58,6 +58,15 @@ public class TurnSteers {
     public void turnStarted(TurnHandle handle, Long executionId) {
         handle.steerRuns.clear();
         handle.steerRoot = executionId;
+        handle.rootReady.complete(executionId);
+    }
+
+
+    /**
+     * 실행 번호가 생기기 전에 온 글의 판단을 기다린다. 중지 요청이 오면 바로 돌아온다. 화면이 실행 번호를 받아야 중지 단추를 누를 수 있으므로 시작 사건을 낸 뒤,
+     * 제출 전 취소를 확인하기 전에 부른다.
+     */
+    public void awaitEarlyJudgments(TurnHandle handle) {
         // 번호를 읽고 판단을 등록하는 쪽과 같은 잠금에서 기다릴 글을 확정한다. 저장과 판단은 잠금 밖에서 한다.
         CompletableFuture<Void> judgments;
         synchronized (handle.steerLock) {
@@ -66,7 +75,6 @@ public class TurnSteers {
             }
             judgments = CompletableFuture.allOf(handle.earlyJudgments.toArray(CompletableFuture[]::new));
         }
-        handle.rootReady.complete(executionId);
         CompletableFuture.anyOf(handle.stopRequested, judgments).join();
     }
 

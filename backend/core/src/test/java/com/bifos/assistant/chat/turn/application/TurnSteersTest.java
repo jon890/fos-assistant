@@ -74,12 +74,13 @@ class TurnSteersTest {
         turns.markIntent(handle, new TurnIntent.Fresh());
         var target = steers.judgmentTarget(CONVERSATION).orElseThrow();
         turns.rekey(handle, ROOT);
-        Thread started = Thread.ofVirtual().start(() -> steers.turnStarted(handle, ROOT));
+        steers.turnStarted(handle, ROOT);
+        assertThat(target.rootReady()).isCompletedWithValue(ROOT);
+        Thread waiting = Thread.ofVirtual().start(() -> steers.awaitEarlyJudgments(handle));
         try {
-            assertThat(target.rootReady().get(5, TimeUnit.SECONDS)).isEqualTo(ROOT);
-            assertThat(started.isAlive()).isTrue();
+            assertThat(waiting.join(Duration.ofMillis(100))).isFalse();
             turns.cancel(handle);
-            assertThat(started.join(Duration.ofSeconds(5))).isTrue();
+            assertThat(waiting.join(Duration.ofSeconds(5))).isTrue();
             assertThat(turns.shouldStopBeforeSubmit(ROOT)).isTrue();
         } finally {
             target.judged().complete(null);
