@@ -35,7 +35,7 @@ export function RewardLines({
     conditionalKrw === undefined
       ? conditions && `조건부 적립: ${conditions}`
       : conditionalKrw > 0 &&
-        `조건부 적립 ${won(conditionalKrw)}${conditions ? ` (${conditions})` : ""}`;
+        `조건부 적립 ${won(conditionalKrw)}${conditions ? `. ${conditions}` : ""}`;
   return (
     <>
       {rewardKrw === undefined ? (

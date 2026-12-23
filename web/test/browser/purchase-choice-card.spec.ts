@@ -998,7 +998,7 @@ test("후보마다 고르는 단추 가까이에 결제 예상액, 할인, 확�
     "적립 500원",
   );
   await expect(first.getByTestId("purchase-choice-conditional")).toHaveText(
-    "조건부 적립 300원 (리뷰를 쓰면)",
+    "조건부 적립 300원. 리뷰를 쓰면",
   );
   await expect(first.getByTestId("purchase-choice-planned-coupon")).toHaveText(
     "고르면 소식 받기 쿠폰 700원을 더 받을 예정이에요",
@@ -1023,7 +1023,7 @@ test("할인이 없으면 할인을 적지 않고, 조건부 적립만 읽었으
   await expect(second.getByTestId("purchase-choice-reward")).toHaveCount(0);
   await expect(second.getByTestId("purchase-choice-effective")).toHaveCount(0);
   await expect(second.getByTestId("purchase-choice-conditional")).toHaveText(
-    "조건부 적립 200원 (합성카드로 결제하면)",
+    "조건부 적립 200원. 합성카드로 결제하면",
   );
 });
 
@@ -1177,7 +1177,7 @@ test("기억한 카드와 포인트가 골라진 채 열리고 카드나 포인�
   // 체감가는 포인트를 쓰기 전 합계 18,900원에서 확인한 적립만 뺀다.
   await expect(effective).toHaveText("체감가 18,000원");
   await expect(card.getByTestId("purchase-choice-conditional")).toHaveText(
-    "조건부 적립 150원 (리뷰를 쓰면)",
+    "조건부 적립 150원. 리뷰를 쓰면",
   );
 
   await card.getByLabel("다른카드 •••• 5678").check();
@@ -1230,8 +1230,16 @@ test("우선 카드가 없어 다음 순서 카드를 골랐으면 그 카드와
   await openWith(page, [
     offer(
       defaults(
-        { cards: [conditions.cards[1]], defaultReason: why },
-        { cardId: CARD_B },
+        {
+          cards: [conditions.cards[1]],
+          defaultReason: why,
+          discountKrw: 5000,
+        },
+        {
+          cardId: CARD_B,
+          requestedQuantity: 1,
+          comparisons: benefits().comparisons,
+        },
       ),
     ),
   ]);
@@ -1239,6 +1247,13 @@ test("우선 카드가 없어 다음 순서 카드를 골랐으면 그 카드와
   await expect(card.getByLabel("다른카드 •••• 5678")).toBeChecked();
   await expect(card.getByTestId("purchase-choice-default-reason")).toHaveText(
     why,
+  );
+  // 주문서에서 읽은 할인만 보이고 후보 때의 할인은 함께 두지 않는다.
+  await expect(card.getByTestId("purchase-choice-terms")).toContainText(
+    "-5,000원",
+  );
+  await expect(card.getByTestId("purchase-choice-included")).toHaveText(
+    "배송비 3,000원 포함",
   );
   await expect(card.getByTestId("purchase-choice-effective")).toHaveText(
     "체감가 18,500원",

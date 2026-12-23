@@ -179,7 +179,8 @@ function CandidateFacts({
       : candidate.shippingKrw === 0
         ? "무료배송"
         : `배송비 ${won(candidate.shippingKrw)} 포함`;
-  const discount = comparison?.discountKrw ?? 0;
+  // 조건을 읽은 뒤에는 주문서에서 읽은 할인과 어긋날 수 있어 후보 때의 할인을 적지 않는다.
+  const discount = benefit ? (comparison?.discountKrw ?? 0) : 0;
   const name = comparison && comparedName(candidate, comparison);
   const recommended = choice.recommendation?.candidateId === candidate.id;
   return (
