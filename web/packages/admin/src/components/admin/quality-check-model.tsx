@@ -128,7 +128,7 @@ export function QualityCheckModel() {
     return (
       <LoadFailure message="확인 모델을 불러오지 못했어요" onRetry={reload} />
     );
-  // 읽은 뒤와 같은 높이를 잡아 둔다. 늦게 끝나도 아래의 확인 목록이 밀리지 않는다.
+  // 읽은 뒤의 높이(설명 줄은 좁은 폭에서 두 줄)를 잡아 아래의 확인 목록이 덜 밀리게 한다. 경고가 뜨는 경우는 그만큼 밀린다.
   if (loaded === null)
     return (
       <div className="space-y-1">
@@ -136,7 +136,7 @@ export function QualityCheckModel() {
         <NativeSelect id="quality-check-model" className="max-w-md" disabled>
           <option>불러오는 중…</option>
         </NativeSelect>
-        <p aria-hidden="true" className="text-sm">
+        <p aria-hidden="true" className="min-h-10 text-sm sm:min-h-5">
           &nbsp;
         </p>
       </div>
@@ -190,7 +190,7 @@ export function QualityCheckModel() {
           </option>
         ))}
       </NativeSelect>
-      <p className="text-sm break-all text-muted-foreground">
+      <p className="min-h-10 text-sm break-all text-muted-foreground sm:min-h-5">
         {current === null
           ? model.category === null && !model.unreadable
             ? "지금은 공용 모델로 확인해요."
