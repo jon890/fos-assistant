@@ -34,8 +34,11 @@ def _marked_profiles() -> list:
     """토큰을 쓴 표식과 플러그인 폴더가 있는 (profile, 폴더, 선언, 번호)다. 읽지 못한 표식은 건너뛰고 Control Plane 의 맞추기에 맡긴다."""
     from hermes_cli.profiles import get_profile_dir
 
+    names = _profile_names()
+    if names is None:  # 빈 목록으로 보면 이번에 뜬 gateway 를 확인하지 않고 넘어간다
+        raise OSError("profile 목록을 읽지 못했다")
     found = []
-    for name in sorted(_profile_names() or ()):
+    for name in sorted(names):
         home = get_profile_dir(name)
         for marker in sorted(home.glob(MARKER_PREFIX + "*" + MARKER_SUFFIX)):
             declaration = _marked_declaration(home, marker.name[len(MARKER_PREFIX):-len(MARKER_SUFFIX)])

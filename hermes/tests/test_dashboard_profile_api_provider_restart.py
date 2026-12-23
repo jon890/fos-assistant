@@ -256,6 +256,25 @@ class ProviderRestartTest(support.ProfileApiRouteTest):
             self.watch(scenario)
         self.assertEqual(len([line for line in logs.output if "다시 떴는지" in line]), 1)
 
+    def test_unreadable_profile_list_is_read_again(self):
+        """gateway 가 뜬 직후 profile 목록을 읽지 못해도 다음에 다시 읽어 확인한다"""
+        names, failures = self.restart._profile_names, []
+
+        def unreadable():
+            if len(failures) < 2:
+                failures.append(1)
+                return None
+            return names()
+
+        self.patch(self.restart, _profile_names=unreadable)
+        self.lost.add("alice")
+
+        async def scenario():
+            self.assertEqual(await self.settled("alice", "bob"), ["REGISTERED"] * 2)
+            self.assertEqual(self.lost, set())
+
+        self.watch(scenario)
+
     def test_gateway_process_does_not_watch(self):
         """gateway 프로세스가 읽은 plugin 은 살피지 않고, 요청이 또 와도 다시 시작하지 않는다"""
         self.instance = (os.getpid(), 1)
