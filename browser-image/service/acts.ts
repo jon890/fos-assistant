@@ -14,6 +14,7 @@ import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import {
   locate,
   locateClick,
+  locateExpander,
   parseTarget,
   screenRows,
   type ScreenRow,
@@ -31,6 +32,33 @@ export const STEP_TIMEOUT_MS = 10_000;
 /** 남은 마감이 이보다 짧으면 단계를 시작하지 않는다. 응답을 서명해 돌려줄 시간을 남긴다. */
 export const STEP_MARGIN_MS = 300;
 const ACTIONS = ["click", "type", "select", "goto"] as const;
+
+/**
+ * 요소를 다루지 못한 까닭의 종류다. Playwright 오류 글에는 화면의 HTML 이 들어 있어서 글은 남기지 않고 이 가운데 하나만 남긴다.
+ */
+export function failureCause(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  if (covered(message)) return "covered";
+  if (/outside of the viewport/.test(message)) return "outside_viewport";
+  if (/element is not visible/.test(message)) return "not_visible";
+  if (/element is not stable/.test(message)) return "unstable";
+  if (/element is not enabled/.test(message)) return "disabled";
+  if (/not attached|was detached/.test(message)) return "detached";
+  if (error instanceof Error && error.name === "TimeoutError") return "timeout";
+  return "error";
+}
+
+/**
+ * 마지막 시도가 다른 요소에 가려 대상을 누르지 못하고 끝났는가. 누르기를 시작한 뒤 끝을 보지 못한 시도가 있으면 눌렸을 수 있어 아니라고 본다.
+ * 열린 dialog 아래의 요소는 Playwright 가 가림 대신 inert 로 알린다.
+ */
+function covered(message: string): boolean {
+  const blocked = Math.max(
+    message.lastIndexOf("intercepts pointer events"),
+    message.lastIndexOf("element is inert"),
+  );
+  return blocked > message.lastIndexOf("performing click action");
+}
 
 export interface ActStep {
   action: (typeof ACTIONS)[number];
@@ -56,11 +84,24 @@ export interface ActRequest {
 
 /** 끝까지 하지 못한 까닭이다. */
 export type Stopped = "changed" | "cleared" | "taken" | "failed";
-type Outcome = "ok" | Exclude<Stopped, "taken">;
+/** 덮은 요소와, 읽기 식이 그 위에서 누를 수 있다고 본 요소의 원값이다. 글은 사이트가 쓴 것이다. */
+export interface Covering {
+  role: string;
+  name: string;
+  elements: unknown[];
+}
+/** 다른 요소에 가려 누르지 못했으면 낱말 대신 덮은 요소를 준다. 이때 대상은 눌리지 않았다. */
+export type Outcome = "ok" | Exclude<Stopped, "taken"> | { covering: Covering };
 
 export interface ActResult {
   done: number;
   stopped?: Stopped;
+  /** stopped 가 failed 이고 다른 요소에 가려 누르지 못했을 때만 있다. 어느 단추가 닫기인지는 받는 쪽이 고른다. */
+  cover?: {
+    role: string;
+    name: string;
+    elements: Pick<TargetRow, "ref" | "kind" | "label">[];
+  };
   steps: { beforeUrl: string; document: string; target: TargetRow }[];
 }
 
@@ -75,6 +116,8 @@ export interface ElementCommand {
   payment?: { url: string; human: boolean };
   clickKey?: string;
   requireClickKey?: boolean;
+  /** 번호가 밀린 펼치기 요소를 다시 집을 차례와 펼침 값이다. */
+  expander?: { ordinal: number; expanded: "true" | "false" };
   url?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
   seen: { document: string; state: TargetState; same: number };
@@ -195,7 +238,10 @@ async function perform(
   rules: SiteRules,
   timeout: number,
   payment?: ElementCommand["payment"],
-  click?: Pick<ElementCommand, "clickKey" | "requireClickKey" | "url">,
+  click?: Pick<
+    ElementCommand,
+    "clickKey" | "requireClickKey" | "url" | "expander"
+  >,
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -300,12 +346,18 @@ export async function runAct(
     }
   };
   const result: ActResult = { done: 0, steps: [] };
-  const stop = (stopped: Stopped): ActResult => ({ ...result, stopped });
+  // 끝까지 하지 못하면 어느 단계의 어디서 멈췄는지만 남긴다. 화면 글, 주소, 값은 남기지 않는다
+  const stop = (stopped: Stopped, stage: string): ActResult => {
+    console.error(
+      `브라우저 조작 멈춤 step=${result.done} stage=${stage} kind=${stopped}`,
+    );
+    return { ...result, stopped };
+  };
   for (const [index, step] of request.steps.entries()) {
-    if (taken()) return stop("taken");
-    if (opened()) return stop("changed");
+    if (taken()) return stop("taken", "taken");
+    if (opened()) return stop("changed", "opened");
     const timeout = Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS);
-    if (timeout <= 0) return stop("failed");
+    if (timeout <= 0) return stop("failed", "deadline");
     let value: { url?: unknown; document?: unknown };
     try {
       value = await driver.read();
@@ -313,9 +365,9 @@ export async function runAct(
       // 앞 단계가 페이지를 옮기는 중이면 읽지 못한다
       if (index === 0) {
         if (step.target.clickMatch) changedClick("read");
-        throw new ScreenFailure("page_changed");
+        refusedChanged("read");
       }
-      return stop("changed");
+      return stop("changed", "read");
     }
     const url = isString(value?.url) ? value.url : "";
     if (index === 0 && url.startsWith("chrome-error://"))
@@ -326,36 +378,49 @@ export async function runAct(
     ) {
       if (step.target.clickMatch)
         changedClick(url !== request.documentUrl ? "url" : "document");
-      throw new ScreenFailure("page_changed");
+      refusedChanged(url !== request.documentUrl ? "url" : "document");
     }
     // 첫 단계 뒤에는 같은 문서인지만 본다. 앞 단계가 문서는 두고 주소만 바꾸는 사이트(pushState, # 조각)가 있다.
     // 주소가 바뀌었으면 사이트 판정을 다시 하고, 응답의 직전 주소에는 실제로 본 주소를 넣는다
-    if (value.document !== request.document) return stop("changed");
+    if (value.document !== request.document) return stop("changed", "document");
     if (index > 0 && url !== request.documentUrl) {
       try {
         allowSite(url, rules);
       } catch {
-        return stop("changed");
+        return stop("changed", "site");
       }
     }
     const rows = screenRows(value, publicUrl);
     const match = step.target.clickMatch;
+    // 펼치기 요소 하나를 누르기만 하는 조작은 화면의 다른 곳이 바뀌어도 그 요소를 다시 찾는다. 묶음, 입력, 고르기, 이동에는 쓰지 않는다
+    let expander: ReturnType<typeof locateExpander> = null;
     if (index === 0) {
       allowSite(url, rules);
       // 승인 지문과 같은 엄격한 비교다. 모든 단계의 대상이 그대로여야 첫 단계를 시작한다
       if (
         !match &&
         !request.steps.every((each) => unchanged(rows, each.target))
-      )
-        throw new ScreenFailure("page_changed");
+      ) {
+        if (
+          request.steps.length === 1 &&
+          step.action === "click" &&
+          !step.allowHuman &&
+          !step.effect?.startsWith("payment-")
+        )
+          expander = locateExpander(rows, step.target);
+        if (!expander) refusedChanged(mismatch(rows, request.steps));
+        console.error("브라우저 조작 대상 다시 찾기 step=0 kind=expander");
+      }
     }
     const click = match && locateClick(rows, step.target, match);
     if (typeof click === "string") changedClick(click);
     const row = click
       ? click.row
-      : index === 0
-        ? unchanged(rows, step.target)
-        : locate(rows, step.target);
+      : expander
+        ? expander.row
+        : index === 0
+          ? unchanged(rows, step.target)
+          : locate(rows, step.target);
     // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
     // 확정은 결제 화면 안에서 판단이 고른 단추다. 사람 몫이면 결제 확정류만 받고 비밀 칸과 키패드는 받지 않는다
     const delegated = step.effect === "delegated";
@@ -381,7 +446,7 @@ export async function runAct(
         !(step.wide && step.action === "click" && row.wide))
     ) {
       if (match) changedClick("human_only,free_click");
-      return stop("changed");
+      return stop("changed", row ? "human_only,free_click" : "target");
     }
     result.steps.push({
       beforeUrl: url,
@@ -413,7 +478,7 @@ export async function runAct(
         url !== request.documentUrl ||
         typeof self?.effect !== "string"
       )
-        return stop("changed");
+        return stop("changed", "payment_click");
     } else if (delegated) {
       if (
         !self?.delegatable ||
@@ -422,7 +487,7 @@ export async function runAct(
         step.action === "goto" ||
         url !== request.documentUrl
       )
-        return stop("changed");
+        return stop("changed", "delegated");
     } else if (step.effect !== undefined || self?.effect !== undefined) {
       if (
         !step.effect ||
@@ -431,7 +496,7 @@ export async function runAct(
         !validEffect(step, self?.effect)
       ) {
         if (match) changedClick("effect");
-        return stop("changed");
+        return stop("changed", "effect");
       }
     }
     const same = raw.filter(
@@ -448,25 +513,65 @@ export async function runAct(
         payment ? { url, human: row.human } : undefined,
         click && match
           ? { clickKey: match.key, requireClickKey: click.requireClickKey, url }
-          : undefined,
+          : expander
+            ? {
+                expander: {
+                  ordinal: expander.ordinal,
+                  expanded: step.target.expanded!,
+                },
+                url,
+              }
+            : undefined,
       );
     } catch {
       outcome = "failed";
     }
+    if (typeof outcome === "object") {
+      const { role, name, elements } = outcome.covering;
+      return {
+        ...stop("failed", "covered"),
+        cover: {
+          role,
+          name,
+          // 사람 몫과 목적지를 열 수 없는 링크는 다른 요소와 같은 판정으로 뺀다
+          elements: screenRows({ elements }, publicUrl)
+            .filter((each) => !each.human)
+            .map(({ ref, kind, label }) => ({ ref, kind, label })),
+        },
+      };
+    }
     if (outcome !== "ok") {
       if (match && outcome === "changed")
-        console.info(
+        console.error(
           "브라우저 화면 비교 거절 stage=click_locator fields=target",
         );
-      return stop(outcome);
+      return stop(outcome, "perform");
     }
     result.done++;
   }
   return result;
 }
 
+function refusedChanged(fields: string): never {
+  console.error(`브라우저 화면 비교 거절 stage=first_step fields=${fields}`);
+  throw new ScreenFailure("page_changed");
+}
+
+/** 첫 단계 전 대조가 어디서 어긋났는지 고정 낱말로만 알린다. */
+function mismatch(rows: ScreenRow[], steps: ActStep[]): string {
+  const step = steps.find((each) => !unchanged(rows, each.target));
+  if (!step) return "none";
+  const row = rows.find((each) => each.ref === step.target.ref);
+  if (!row) return "ref";
+  if (row.kind !== step.target.kind || row.label !== step.target.label)
+    return "kind,label";
+  if (row.human !== step.target.human || row.state !== step.target.state)
+    return "human_only,state";
+  return "same_name_rows";
+}
+
 function changedClick(fields: string): never {
-  console.info(`브라우저 화면 비교 거절 stage=click_service fields=${fields}`);
+  console.error(`브라우저 화면 비교 거절 stage=click_service fields=${fields}`);
   throw new ScreenFailure("page_changed");
 }
 
@@ -500,6 +605,8 @@ export function playwrightDriver(
   session: CDPSession,
   engine: string,
   purchaseAssigned = false,
+  remaining: () => number = () => STEP_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): ActDriver {
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string) {
@@ -519,19 +626,45 @@ export function playwrightDriver(
   }
   // 상한 안에 다루지 못했을 때 요소가 사라진 것인지 가려졌거나 멈춘 것인지 나눈다
   async function settle(
-    selector: string,
-    work: () => Promise<void>,
+    command: ElementCommand,
+    intent: "click" | "focus",
+    work: (selector: string) => Promise<void>,
   ): Promise<Outcome> {
+    const element = { ...command, purchaseAssigned, intent };
+    const selector = elementSelector(engine, element);
+    const started = Date.now();
     try {
-      await work();
+      await work(selector);
       return "ok";
-    } catch {
-      return (await page
-        .locator(selector)
-        .count()
-        .catch(() => 1)) === 0
-        ? "changed"
-        : "failed";
+    } catch (error) {
+      const ms = Date.now() - started;
+      const outcome =
+        (await page
+          .locator(selector)
+          .count()
+          .catch(() => 1)) === 0
+          ? "changed"
+          : "failed";
+      const cause = failureCause(error);
+      // 결제 묶음의 누르기는 결과를 비서에게 전하지 않아 덮은 요소를 묻지 않는다
+      const op =
+        intent === "click" && cause === "covered" && !command.payment
+          ? "cover"
+          : "locate";
+      // 선택자 엔진이 요소를 돌려주지 않았다면 어느 대조에서 걸렸는지, 가려졌다면 무엇이 덮었는지 한 번 더 묻는다. 남은 마감이 있을 때만 묻는다
+      const found =
+        remaining() > STEP_MARGIN_MS && !signal?.aborted
+          ? await evaluate(pageExpression({ ...element, op })).catch(() => ({
+              why: "unread",
+            }))
+          : { ok: true };
+      const why = found.ok ? "" : String(found.why);
+      console.error(
+        `브라우저 요소 조작 실패 intent=${intent} cause=${cause}${why ? ` why=${why}` : ""} ms=${ms}`,
+      );
+      return outcome === "failed" && found.cover
+        ? { covering: found.cover }
+        : outcome;
     }
   }
   return {
@@ -541,28 +674,18 @@ export function playwrightDriver(
           purchaseAssigned ? { op: "read", purchaseAssigned } : null,
         ),
       ),
-    click: (command, timeout) => {
-      const selector = elementSelector(engine, {
-        ...command,
-        purchaseAssigned,
-        intent: "click",
-      });
-      return settle(selector, () => page.locator(selector).click({ timeout }));
-    },
-    focus: (command, timeout) => {
-      const selector = elementSelector(engine, {
-        ...command,
-        purchaseAssigned,
-        intent: "focus",
-      });
-      return settle(selector, () =>
-        page.locator(selector).selectText({ timeout }),
-      );
-    },
+    click: (command, timeout) =>
+      settle(command, "click", (selector) =>
+        page.locator(selector).click({ timeout, signal }),
+      ),
+    focus: (command, timeout) =>
+      settle(command, "focus", (selector) =>
+        page.locator(selector).selectText({ timeout, signal }),
+      ),
     insert: (text) => page.keyboard.insertText(text),
     command: (command) =>
       evaluate(pageExpression({ ...command, purchaseAssigned })),
     goto: async (url, timeout) =>
-      void (await page.goto(url, { waitUntil: "commit", timeout })),
+      void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
   };
 }

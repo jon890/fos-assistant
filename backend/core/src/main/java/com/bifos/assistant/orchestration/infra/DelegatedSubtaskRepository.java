@@ -37,6 +37,23 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     Optional<DelegatedSubtask> lockForPurchase(@Param("id") Long id, @Param("userId") Long userId);
 
 
+    /** 그 실행이 결과를 받아 간 하위 작업이다. */
+    @Query("""
+        select s from DelegatedSubtask s where exists (
+            select 1 from AgentExecution e where e.subtaskId = s.id and e.resultReceivedByExecutionId = :receiverId)
+        """)
+    List<DelegatedSubtask> findReceivedBy(@Param("receiverId") Long receiverId);
+
+
+    /** 그 대화에서 그 사이에 마지막으로 바뀐 하위 작업이다. */
+    @Query("""
+        select s from DelegatedSubtask s where s.userId = :userId and s.conversationId = :conversationId
+        and s.updatedAt >= :from and s.updatedAt < :until
+        """)
+    List<DelegatedSubtask> findUpdatedBetween(@Param("userId") Long userId, @Param("conversationId") Long conversationId,
+        @Param("from") Instant from, @Param("until") Instant until);
+
+
     Optional<DelegatedSubtask> findByCreateKey(String createKey);
 
 
@@ -313,6 +330,12 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             where s.id = :id and s.status <> 'STOPPED'
             """)
     int requeueAsNew(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 사람이 시작하지 않은 실행이 더하거나 다시 하게 하거나 질문에 대신 답한 줄에 적는다. 되돌리는 길은 없다(docs/features/proactive/next-step-habit/design.md). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update DelegatedSubtask s set s.unattendedEdit = true where s.id in :ids")
+    int markUnattendedEdit(@Param("ids") Collection<Long> ids);
 
 
     /**

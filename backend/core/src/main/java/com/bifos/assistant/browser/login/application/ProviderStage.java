@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +31,15 @@ final class ProviderStage {
     LoginTab account;
     /** 계정 로그인 탭의 사이트(등록 도메인)다. */
     String accountSite;
+    /** 계정 단계에서 원래 사이트로 돌아왔을 때 저장할 값이다. */
+    LoginCredentials accountValues;
+    boolean accountTyped;
+    boolean accountSaveable;
+    boolean savedAccountValues;
+    /** 원래 사이트로 돌아오며 제공자 값을 한 번 분리했는가. 두 번째 복귀는 앞 표시를 덮지 않는다. */
+    boolean separated;
+    /** 제공자 계정에서 마지막으로 제출한 진행 횟수다. 이후 원래 사이트에서 새 입력을 받았는지 구분한다. */
+    int accountSubmits;
     /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 삼았다. 간편 로그인이 아니라 그 팝업의 일반 로그인이다. */
     boolean sameSite;
     /** 닫을 때 로그인 탭이 연 늦은 팝업을 찾지 못했다(연 탭 읽기 실패). 그동안 잠금과 다시 닫기를 쥔다. */

@@ -150,6 +150,18 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("화면에서 로그인 필요를 확인한 요청은 그 맥락을 저장 로그인 판단에 전달한다")
+    void requestedLoginKeepsJudgeContext() {
+        when(relogin.attemptRequested(OWNER.id(), "TAB1", ORIGIN))
+            .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null, true)).isEqualTo(BrowserLoginRequests.RELOGGED);
+
+        verify(relogin).attemptRequested(OWNER.id(), "TAB1", ORIGIN);
+    }
+
+
+    @Test
     @DisplayName("저장한 제공자로 바로 로그인하거나 다른 방식으로 넘어가도 알림 줄을 남기지 않는다")
     void directLoginWithoutNotice() {
         Relogin direct = new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null,
@@ -224,7 +236,7 @@ class BrowserLoginRequesterTest {
         when(siteChanges.enabled()).thenReturn(true);
         when(siteChanges.offer(OWNER, origin, "naver.com", "TAB1", null, connect))
             .thenReturn(Optional.of(UUID.randomUUID()), Optional.empty());
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
+        when(relogin.attemptRequested(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status())
             .isEqualTo(BrowserLoginRequests.SITE_CHANGE_PENDING);
@@ -500,6 +512,28 @@ class BrowserLoginRequesterTest {
         verify(notifications, never()).notify(anyLong(), any(), any(), any(), any(), any());
         verify(waits).waitOn(OWNER.id(), "naver.com", "TAB1");
         verify(actions, never()).touchHandoff(anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 주소로 알린 요청이 다른 하위 작업의 카드를 따라가도 그 줄에 로그인 요청 맥락을 남긴다")
+    void loginAtFollowerKeepsRequestedContext() {
+        AgentExecution subtaskRun = mock(AgentExecution.class);
+        when(subtaskRun.userId()).thenReturn(OWNER.id());
+        when(subtaskRun.id()).thenReturn(32L);
+        when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
+        when(subtaskRun.agentId()).thenReturn(3L);
+        when(subtaskRun.subtaskId()).thenReturn(5L);
+        when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
+        ConnectorAction leader = openCard(CONVERSATION, "TAB0");
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
+        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+
+        assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null)).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        ConnectorAction row = saved.get();
+        assertThat(waits.following(row.publicId())).get().satisfies(following -> assertThat(following.leader()).isEqualTo(leader.publicId()));
+        verify(logins).loginRequested(row.publicId(), OWNER.id());
     }
 
 
@@ -811,4 +845,14 @@ class BrowserLoginRequesterTest {
         verify(actions, never()).saveAndFlush(any());
         verify(relogin, never()).worthTrying(anyLong(), anyString());
     }
+
+
+    @Test
+    @DisplayName("로그인 주소로 알린 요청이 판단 전 카드를 적으면 그 카드도 로그인 요청 맥락으로 판단하게 한다")
+    void unjudgedCardKeepsLoginRequest() {
+        requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null);
+
+        verify(logins).loginRequested(any(), eq(OWNER.id()));
+    }
+
 }

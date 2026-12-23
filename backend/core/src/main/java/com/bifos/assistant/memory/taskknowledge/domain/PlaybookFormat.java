@@ -37,6 +37,8 @@ public final class PlaybookFormat {
      * ({@code docs/features/browser/login-keep/design.md} 의 「약관 안내」).
      */
     public static final String TERMS = "terms";
+    /** 마지막 선택 방식으로 접수한 실행에 쓰는 안내 절이다. */
+    public static final String CHOICE_TERMS = "terms-choice";
     /**
      * 연결 화면에 보일 「할 수 있는 일」 요약의 절 key 다. 비서가 읽는 작업 지식에서는 뺀다
      * ({@code docs/features/connectors/connection-guide/design.md} 의 「작업 지식의 요약 절」).
@@ -83,9 +85,14 @@ public final class PlaybookFormat {
     }
 
 
-    /** {@code terms} 절의 비어 있지 않은 첫 줄이다. 대화의 약관 안내와 연결 화면의 알아 둘 점이 같은 글을 쓴다. 절이 없으면 빈 값이다. */
-    public static Optional<String> termsNotice(Playbook playbook) {
-        return playbook.sections().stream().filter(section -> TERMS.equals(section.key())).findFirst()
+    /** 접수 방식에 맞는 약관 안내의 첫 줄이다. 새 절이 없는 사이트는 공통 안내를 쓴다. */
+    public static Optional<String> termsNotice(Playbook playbook, boolean lastChoice) {
+        return lastChoice ? notice(playbook, CHOICE_TERMS).or(() -> notice(playbook, TERMS)) : notice(playbook, TERMS);
+    }
+
+
+    private static Optional<String> notice(Playbook playbook, String key) {
+        return playbook.sections().stream().filter(section -> key.equals(section.key())).findFirst()
             .flatMap(section -> section.body().lines().map(String::strip).filter(line -> !line.isEmpty()).findFirst());
     }
 

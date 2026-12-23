@@ -148,7 +148,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
     public record SavedLoginExpect(String site, boolean changed) {
     }
 
-    public record SyntheticOrder(String product, String option, int quantity, String stage) {
+    public record SyntheticOrder(String product, String option, int quantity, String stage, String scenario) {
     }
 
     /** 준비할 칸 값이다. 모양은 화면 API 의 칸 값과 같다. 없는 칸은 비운다. */

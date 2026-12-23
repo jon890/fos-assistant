@@ -45,6 +45,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
+# 기본 이미지에 남은 Alpine 패키지(busybox, ssl_client 등)의 보안 수정 버전을 받는다.
+RUN apk upgrade --no-cache
+
 # 실행은 node만 사용하므로 npm·corepack 본체와 캐시, 패키지 관리자 실행 링크를 뺀다.
 # Yarn 본체(/opt/yarn-*)는 유지한다.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \

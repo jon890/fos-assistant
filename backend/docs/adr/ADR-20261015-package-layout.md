@@ -80,7 +80,7 @@
 | `usage.execution` | 실행 기록, 실행 사건, 실행 질문 연결, 사용자 실행 한도 |
 | `usage.responsetime` | 대화 실행의 응답 시간 기록, 종류별 순번과 묶음 집계 |
 | `usage.subagent` | native 하위 에이전트 사용량의 재조회와 원장 |
-| `usage.tree` | 실행 트리와 루트 실행 목록 |
+| `usage.tree` | 실행 트리와 루트 실행 목록, 앞 실행에서 물려받는 값 |
 | `usage.summary` | 월 합계와 축별 집계 |
 | `skill.usage` | 스킬 호출 이력과 집계 |
 | `skill.library` | 올린 스킬의 읽기와 쓰기, 버전 디렉터리, Hermes 에 게시 |
@@ -140,7 +140,7 @@
 
 규칙의 판정과 실패 메시지는 `PackageLayoutRules.java` 가 갖고, 까닭과 예외는 [코드 규칙 목록](../../../docs/code-rules/INDEX.md) 의 rule-70 부터 rule-84 가 갖는다. 얼림 여부는 [`code-architecture.md`](../code-architecture.md) 의 「패키지 배치 규칙」 표가 갖는다.
 
-판정할 수 없는 것은 문서와 리뷰 기준(루트 `AGENTS.md` 의 「Code Review Rules」)에 둔다.
+판정할 수 없는 것은 문서와 [리뷰 기준](../../../docs/code-review.md)에 둔다.
 
 - 하위 기능을 나누는 경계가 업무에 맞는지, 새 하위 기능의 이름이 적절한지
 - 한 서비스의 일이 관리자 전용인지 권한에 따라 범위만 다른 것인지

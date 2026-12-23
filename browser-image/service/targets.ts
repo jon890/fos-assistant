@@ -28,6 +28,8 @@ export type NameRow = [string, string, string, boolean];
 export interface Target extends TargetRow {
   rows?: NameRow[];
   clickMatch?: { key: string; names: number };
+  /** 읽은 때의 aria-expanded 값이다. 읽기 식이 펼치기 요소로 본 대상에만 온다. */
+  expanded?: "true" | "false";
 }
 
 /** 지금 화면의 요소 하나다. 대상 줄에 서비스가 단계를 해도 되는지 볼 칸을 더했다. */
@@ -41,6 +43,7 @@ export interface ScreenRow extends TargetRow {
   /** 링크의 지금 목적지다. 링크가 아니면 빈 글이다. */
   href: string;
   clickKey?: string;
+  expanded?: "true" | "false";
 }
 
 /** Control Plane 의 PageReadScript.clip 과 같다. 서로게이트 쌍을 자르지 않고 짝 없는 서로게이트는 U+FFFD 로 바꾼다. */
@@ -105,6 +108,9 @@ export function screenRows(
       reason,
       href,
       ...(typeof row.click_key === "string" ? { clickKey: row.click_key } : {}),
+      ...(row.expanded === "true" || row.expanded === "false"
+        ? { expanded: row.expanded }
+        : {}),
       free:
         !human &&
         row.free_click === true &&
@@ -178,6 +184,29 @@ export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
     : null;
 }
 
+/**
+ * 펼치기 요소의 단일 누르기에서만 쓴다. 화면의 다른 곳이 바뀌어 번호가 밀려도, 종류와 이름이 같은 요소의 수가 그대로면 그 가운데 읽은
+ * 때와 같은 차례의 요소를 고른다. 그 요소의 펼침 값, 사람 몫 여부, 켜짐 상태도 같아야 한다.
+ */
+export function locateExpander(
+  now: ScreenRow[],
+  target: Target,
+): { row: ScreenRow; ordinal: number } | null {
+  if (target.expanded === undefined || target.human) return null;
+  const before = target.rows?.filter(
+    ([, kind, label]) => kind === target.kind && label === target.label,
+  );
+  const ordinal = before ? before.findIndex(([ref]) => ref === target.ref) : 0;
+  const names = now.filter((each) => sameName(each, target));
+  if (ordinal < 0 || names.length !== (before?.length ?? 1)) return null;
+  const row = names[ordinal];
+  return !row.human &&
+    row.state === target.state &&
+    row.expanded === target.expanded
+    ? { row, ordinal }
+    : null;
+}
+
 /** 일반 클릭은 기존 번호를 먼저 대조한다. 번호가 밀렸으면 주변 글까지 일치하는 단추 하나를 찾는다. */
 export function locateClick(
   now: ScreenRow[],
@@ -222,6 +251,10 @@ export function parseTarget(input: unknown): Target | null {
     human: target.human,
     state,
   };
+  if (target.expanded !== undefined) {
+    if (target.expanded !== "true" && target.expanded !== "false") return null;
+    parsed.expanded = target.expanded;
+  }
   if (target.clickMatch !== undefined) {
     const match = target.clickMatch as Partial<
       NonNullable<Target["clickMatch"]>

@@ -16,14 +16,26 @@ export const BASE_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 
 export class LocalApiError extends Error {}
 
-/** 로컬 스택이 만든 JWT 비밀값으로 첫 관리자 토큰을 만든다. web 이 Control Plane 에 보내는 것과 같은 모양이다. */
-export function adminToken(): string {
+/** 평가 전용 사용자의 주소다. 제품의 DeployCheckItems.EMAIL 과 같다. */
+const EVALUATION_EMAIL = "evaluation@quality.invalid";
+
+/** 로컬 스택이 만든 JWT 비밀값으로 그 사용자의 토큰을 만든다. web 이 Control Plane 에 보내는 것과 같은 모양이다. */
+function userToken(email: string): string {
   const secretFile = join(DATA_ROOT, "secrets/jwt-secret");
   if (!existsSync(secretFile))
     throw new LocalApiError(
       "로컬 스택 비밀값이 없다. local-stack up 을 먼저 돌린다",
     );
   const secret = readFileSync(secretFile, "utf-8").trim();
+  const encode = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const body = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: email, name: email, iat: now, exp: now + 6 * 3600 })}`;
+  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
+}
+
+/** 첫 관리자의 토큰이다. */
+export function adminToken(): string {
   const email = existsSync(USER_ENV_FILE)
     ? parseEnvFile(readFileSync(USER_ENV_FILE, "utf-8")).get(
         "ASSISTANT_FIRST_ADMIN_EMAIL",
@@ -33,12 +45,11 @@ export function adminToken(): string {
     throw new LocalApiError(
       `${USER_ENV_FILE} 의 ASSISTANT_FIRST_ADMIN_EMAIL 이 없다. local-stack up 을 먼저 돌린다`,
     );
-  const encode = (value: object) =>
-    Buffer.from(JSON.stringify(value)).toString("base64url");
-  const now = Math.floor(Date.now() / 1000);
-  const body = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: email, name: email, iat: now, exp: now + 6 * 3600 })}`;
-  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
+  return userToken(email);
 }
+
+/** 평가 전용 사용자의 토큰이다. */
+export const evaluationToken = (): string => userToken(EVALUATION_EMAIL);
 
 /** `/api/v1` 아래 경로를 관리자 토큰으로 부른다. 응답 검사는 부르는 쪽이 한다. */
 export async function call(

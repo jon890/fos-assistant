@@ -10,10 +10,15 @@ import {
   signResponse,
 } from "/usr/local/lib/browser-service/protocol.ts";
 import { limits } from "/usr/local/lib/browser-service/read-values.ts";
+import {
+  openLogin,
+  sealLogin,
+} from "/usr/local/lib/browser-service/login-codec.ts";
 
 const port = Number(process.env.PROBE_PORT);
 const addr = process.env.PROBE_ADDRESS;
-const key = authKey(Buffer.from(process.env.PROBE_KEY, "base64"));
+const containerKey = Buffer.from(process.env.PROBE_KEY, "base64");
+const key = authKey(containerKey);
 const internalCdp = "http://127.0.0.1:" + (port + 1);
 const service = "http://" + addr + ":" + (port + 2);
 // blockedSites 는 앞 단계의 Control Plane 이 아직 보내는 칸이다. 서비스가 읽지 않고 받는지 함께 본다(REQ13).
@@ -27,7 +32,7 @@ const rules = {
 const site = process.env.PROBE_SITE;
 async function call(op, data, caller = "tool", deadline = 5000) {
   const method = data === undefined ? "GET" : "POST";
-  const body = data === undefined ? "" : JSON.stringify(data);
+  const sealed = op.startsWith("login.");
   const parts = {
     method,
     path: "/v1/" + op,
@@ -35,8 +40,12 @@ async function call(op, data, caller = "tool", deadline = 5000) {
     time: String(Date.now()),
     deadline: String(deadline),
     nonce: randomBytes(12).toString("base64url"),
-    body,
+    body: "",
   };
+  if (data !== undefined)
+    parts.body = JSON.stringify(
+      sealed ? sealLogin(containerKey, parts, "request", data) : data,
+    );
   const headers = Object.fromEntries(
     ["time", "deadline", "nonce", "caller"].map((name) => [
       HEADERS[name],
@@ -46,7 +55,7 @@ async function call(op, data, caller = "tool", deadline = 5000) {
   headers[HEADERS.signature] = signRequest(key, parts);
   const response = await fetch(service + parts.path, {
     method,
-    body: data === undefined ? undefined : body,
+    body: data === undefined ? undefined : parts.body,
     headers,
     signal: AbortSignal.timeout(deadline + 2000),
   });
@@ -55,7 +64,17 @@ async function call(op, data, caller = "tool", deadline = 5000) {
     response.headers.get(HEADERS.signature),
     signResponse(key, parts.nonce, response.status, text),
   );
-  return JSON.parse(text);
+  const envelope = JSON.parse(text);
+  if (sealed && envelope.ok) {
+    assert.doesNotMatch(text, /probe-display-(?:name|title)/);
+    envelope.result = openLogin(
+      containerKey,
+      parts,
+      "response",
+      Buffer.from(JSON.stringify(envelope.result)),
+    );
+  }
+  return envelope;
 }
 
 /** 같은 동작을 times 번 부른 시간의 중앙값(ms)이다. */

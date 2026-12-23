@@ -75,6 +75,8 @@ export const EXCEPTIONS: Record<string, string> = {
     "구현 전인 계획서가 이 파일의 환경 변수 표를 고친다. 그 계획이 끝나면 README 와 설정 파일 주석으로 옮긴다",
   "docs/glossary.md":
     "에이전트가 매번 읽는 AGENTS.md 를 짧게 두려고 용어 표만 분리했다",
+  "docs/code-review.md":
+    "리뷰할 때만 읽는 기준이라 AGENTS.md 에서 분리했다. Claude 리뷰 workflow 가 이 경로를 읽는다",
 };
 
 /** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. 스킬 묶음 사본은 참고 파일까지 스킬이 읽는다. */
@@ -95,6 +97,8 @@ const OUTSIDE_DOCS = [
   /^contracts\/changes\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   // 플러그인 바뀐 점 조각은 플러그인 버전 PR 이 읽고 지우는 입력이다(connectors/README.md 의 「버전과 바뀐 점」).
   /^plugin-changes\/[a-z0-9-]+\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
+  // DB에서 내보낸 원문은 Git 이력에 남긴다(ADR-20261214 / playbook-admin-managed).
+  /^playbook-history\/[a-z0-9][a-z0-9-]{0,63}\/(?:PLAYBOOK\.md|references\/[a-z0-9][a-z0-9-]*\.md)$/,
   /^tasks\//,
   // 저장소 로컬 스킬은 SKILL.md 가 단계마다 references 의 파일을 읽게 한다.
   /^\.claude\/skills\/[a-z0-9-]+\/references\/[^/]+\.md$/,
@@ -259,6 +263,19 @@ test("플러그인 바뀐 점 조각은 등급이 붙은 이름만 plugin-change
   ]) {
     assert.notEqual(problemOf(file), undefined, file);
   }
+});
+
+test("공용 playbook 이력 사본은 사이트별 원문과 참고 파일의 자리만 허용한다", () => {
+  assert.equal(problemOf("playbook-history/browser/PLAYBOOK.md"), undefined);
+  assert.equal(
+    problemOf("playbook-history/example-org/references/access.md"),
+    undefined,
+  );
+  assert.notEqual(problemOf("playbook-history/PLAYBOOK.md"), undefined);
+  assert.notEqual(
+    problemOf("backend/playbook-history/browser/PLAYBOOK.md"),
+    undefined,
+  );
 });
 
 test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 흐름, 스펙, 설계, 계획 파일만 허용한다", () => {

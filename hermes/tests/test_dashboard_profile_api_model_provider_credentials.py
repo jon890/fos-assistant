@@ -4,10 +4,12 @@
 대역은 실제처럼 `agent.image_input_mode`, 명시한 `auxiliary.vision`, 모델별 `supports_vision` 차례로 본다.
 """
 
+import asyncio
 import json
 import os
 import pathlib
 import sys
+import threading
 import types
 from unittest import mock
 
@@ -227,6 +229,44 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertEqual(self.delete().body["changed"], False)
         self.assertEqual(self.delete(profile="nobody").body["changed"], False)
 
+    def redeclare_first_model(self, new_id):
+        """선언의 첫 모델 id 를 바꾸고 끝나면 되돌린다. 바꾸기 전 id 를 답한다."""
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        path = module.DECLARATION_ROOT / self.declaration["id"] / "provider.json"
+        original = path.read_text(encoding="utf-8")
+        self.addCleanup(path.write_text, original, encoding="utf-8")
+        declared = json.loads(original)
+        old_id = declared["models"][0]["id"]
+        declared["models"][0]["id"] = new_id
+        path.write_text(json.dumps(declared), encoding="utf-8")
+        return old_id
+
+    def test_put_drops_models_that_left_the_declaration(self):
+        """선언에서 빠진 모델의 사진 지원 표시는 다음 쓰기가 지우고, 사람이 더한 key 는 남는다"""
+        self.put()
+        old_id = self.redeclare_first_model("claude-next-1")
+        kept_id = self.declaration["models"][1]["id"]
+        config = self.profile_config()
+        config["providers"][self.provider]["models"][old_id]["context_length"] = 1000
+        self.set_config(providers=config["providers"])
+
+        self.assertTrue(self.put().body["changed"])
+
+        models = self.profile_config()["providers"][self.provider]["models"]
+        self.assertEqual(models[old_id], {"context_length": 1000})
+        self.assertEqual(models["claude-next-1"], {"supports_vision": True})
+        self.assertEqual(models[kept_id], {"supports_vision": True})
+        self.assertFalse(self.put().body["changed"])
+
+    def test_delete_drops_models_that_left_the_declaration(self):
+        """선언의 모델이 바뀐 뒤 지워도 앞서 쓴 모델 항목이 설정에 남지 않는다"""
+        self.put()
+        self.redeclare_first_model("claude-next-1")
+
+        self.assertTrue(self.delete().body["changed"])
+
+        self.assertNotIn("providers", self.profile_config())
+
     def test_delete_works_after_the_declaration_is_gone(self):
         self.put()
         module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
@@ -245,6 +285,152 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertFalse(self.plugin_dir().exists())
         self.assertNotIn("providers", self.profile_config())
         self.assertFalse(list(self.home.glob(".fos-model-provider-*")))
+
+    def gateway_answers(self, *states):
+        """gateway 의 등록 확인이 차례로 이 값을 답하게 하고, 뒤에서 도는 확인이 끝난 뒤에 응답을 받게 한다.
+
+        물은 profile 폴더와 changed 를 담는 목록을 준다.
+        """
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        states, asked = list(states), []
+        original = module._put_and_check
+
+        async def finished(profile, *args):
+            response = await original(profile, *args)
+            check = loading._CHECKS.get((profile, self.provider))
+            if check is not None:
+                await check.task
+            return response
+
+        for target, name, value in ((module, "_put_and_check", finished), (loading, "_CHECKS", {}),
+                                    (loading, "RECHECK_SECONDS", ())):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+        def registered(home, provider, changed):
+            asked.append((home, provider, changed))
+            return states.pop(0) if len(states) > 1 else states[0]
+
+        patch = mock.patch.object(loading, "registered", registered)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return asked
+
+    def test_lost_registration_is_reloaded_with_a_new_copy(self):
+        """gateway 가 플러그인 등록을 잃었으면 토큰과 번호가 그대로여도 뒤에서 새 사본으로 바꾼다"""
+        self.put()
+        before = self.plugin_dir().stat().st_ino
+        asked = self.gateway_answers(False, True)
+
+        self.assertEqual(self.put().status_code, 200)
+
+        self.assertNotEqual(self.plugin_dir().stat().st_ino, before)
+        self.assertEqual(asked, [(self.home, self.provider, False), (self.home, self.provider, True)])
+
+    def test_registered_plugin_is_not_replaced(self):
+        """gateway 가 provider 를 알고 있거나 답이 없으면 플러그인 폴더를 바꾸지 않는다"""
+        self.put()
+        before = self.plugin_dir().stat().st_ino
+        for state in (True, None):
+            with self.subTest(state=state):
+                self.gateway_answers(state)
+                self.assertEqual(self.put().body["changed"], False)
+                self.assertEqual(self.plugin_dir().stat().st_ino, before)
+
+    def test_unrecovered_registration_is_an_error_without_the_token(self):
+        """끝내 등록하지 못하면 다음 맞추기에 성공이 아니라 구분되는 503 으로 답하고, 답과 로그에 토큰이 없다"""
+        self.gateway_answers(False)
+        with self.assertLogs("profile_api_route_test", level="ERROR") as logs:
+            import logging
+            logging.disable(logging.NOTSET)
+            try:
+                self.assertEqual(self.put().status_code, 200)
+                response = self.put()
+            finally:
+                logging.disable(logging.CRITICAL)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("PROVIDER_NOT_REGISTERED", json.dumps(response.body))
+        self.assertIn("profile=alice", "\n".join(logs.output))
+        self.assertNotIn(TOKEN, json.dumps(response.body) + "\n".join(logs.output))
+
+    def test_deleted_token_is_not_revived_while_checking(self):
+        """등록을 확인하는 사이 토큰을 지웠으면 지운 플러그인을 되살리지 않는다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        self.gateway_answers(None)
+
+        def registered(home, provider, changed):
+            module._delete("alice", self.declaration["id"], self.declaration)
+            return False
+
+        with mock.patch.object(loading, "registered", registered):
+            self.assertEqual(self.put().status_code, 200)
+        self.assertFalse(self.plugin_dir().exists())
+        self.assertNotIn(TOKEN, self.env())
+
+    def test_delete_request_stops_the_check(self):
+        """토큰을 지우는 요청은 그 profile 의 등록 확인만 끝낸다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        self.put()
+        with mock.patch.object(loading, "stop") as stop:
+            self.assertTrue(self.delete().body["changed"])
+        stop.assert_called_once_with("alice", self.provider)
+
+    def test_newer_token_stops_the_older_check(self):
+        """등록을 확인하는 사이 토큰 번호가 바뀌었으면 앞 번호의 확인은 플러그인을 바꾸지 않는다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        self.gateway_answers(None)
+
+        def registered(home, provider, changed):
+            module._apply("alice", self.declaration, OTHER_TOKEN, "r2")
+            return False
+
+        with mock.patch.object(loading, "registered", registered), \
+                mock.patch.object(loading, "fresh_copy") as copied:
+            self.assertEqual(self.put().status_code, 200)
+        copied.assert_not_called()
+        self.assertIn(OTHER_TOKEN, self.env())
+
+    def test_delete_waits_for_the_copy_being_replaced(self):
+        """플러그인을 새 사본으로 바꾸는 도중에 토큰을 지워도, 바꾸기가 끝난 뒤 지워 플러그인이 되살아나지 않는다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        replacing, deleted = threading.Event(), threading.Event()
+        states, replace = [False, True], os.replace
+
+        def slow_replace(source, target):
+            if pathlib.Path(target) == self.plugin_dir():  # 옛 폴더는 치웠고 새 사본은 아직 없는 때다
+                replacing.set()
+                deleted.wait(0.3)
+            return replace(source, target)
+
+        async def scenario():
+            lock = asyncio.Lock()
+            await module._put_and_check("alice", self.declaration, TOKEN, "r1", lock)
+            self.assertTrue(await asyncio.to_thread(replacing.wait, 5))
+            async with lock:
+                await asyncio.to_thread(module._delete, "alice", self.declaration["id"], self.declaration)
+                deleted.set()
+            await loading._CHECKS["alice", self.provider].task
+
+        self.put()
+        with mock.patch.object(loading, "registered", lambda *args: states.pop(0)), \
+                mock.patch.object(loading, "_CHECKS", {}), mock.patch.object(loading, "RECHECK_SECONDS", ()), \
+                mock.patch.object(os, "replace", slow_replace):
+            asyncio.run(scenario())
+        self.assertFalse(self.plugin_dir().exists())
+        self.assertNotIn(TOKEN, self.env())
+
+    def test_refused_or_deleted_profile_is_not_checked(self):
+        """토큰을 쓰지 않은 profile 과 지운 profile 은 gateway 에 묻지 않는다"""
+        asked = self.gateway_answers(False)
+        self.set_config(agent={"image_input_mode": "text"})
+        self.assertEqual(self.put().body["reason"], "IMAGE_NOT_NATIVE")
+        self.delete()
+        self.assertEqual(asked, [])
 
     def test_token_never_appears_in_answers_or_logs(self):
         with self.assertLogs("profile_api_route_test", level="DEBUG") as logs:

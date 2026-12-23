@@ -3,27 +3,76 @@ import { setTimeout as pause } from "node:timers/promises";
 import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
 import { parseKey, STREAM } from "./protocol.ts";
 import { clip } from "./targets.ts";
+import type { CdpHttp } from "./operations.ts";
 
-type Dialog = { id: number; kind: string; message: string };
-type OpenDialog = { view: Dialog; defaultPrompt?: string };
+export type Dialog = { id: number; kind: string; message: string };
+/**
+ * 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다.
+ * framed 는 탭의 맨 위 문서가 아니라 끼운 프레임이 띄웠는가다.
+ */
+export type TabDialog = Dialog & { urls: string[]; framed: boolean };
+type OpenDialog = {
+  view: Dialog;
+  urls: string[];
+  framed: boolean;
+  defaultPrompt?: string;
+};
+type Frame = { parentId?: string; url: string };
+type FrameTree = { frame: Frame & { id: string }; childFrames?: FrameTree[] };
 type Selection = { tabId: string; watch: string };
 type Request = Selection &
   (
     | { type: "watch" | "forget" }
     | { type: "answer"; id: number; accept: boolean }
   );
+// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받고 alert 만 닫을 수 있다.
+type ToolRequest =
+  | { type: "sync" }
+  | { type: "dismiss"; tabId: string; id: number };
 type Notice = Selection &
   (
     | { type: "dialog"; dialog?: Dialog }
     | { type: "answered"; id: number; ok: boolean }
   );
+type ToolNotice =
+  | { type: "open"; tabId: string; dialog?: TabDialog }
+  | { type: "moving"; tabId: string; moving: boolean }
+  | { type: "dismissed"; id: number; ok: boolean };
+
+/** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
+const MOVING_MS = 10_000;
+
+const addressed = (url: unknown): url is string =>
+  typeof url === "string" && url !== "" && !url.startsWith("about:");
+
+/**
+ * 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소다.
+ * 주소 없는 프레임(about:blank, about:srcdoc)은 부모로 올라가며 주소가 있는 첫 프레임의 것으로 본다.
+ * 찾지 못하면 비운다. 어느 사이트의 창인지 모르므로 닫지 않는다.
+ */
+function openedAt(
+  frames: Map<string, Frame>,
+  top: string | undefined,
+  { url, frameId }: Record<string, unknown>,
+): string[] {
+  let owner = url;
+  let frame = frames.get(String(frameId));
+  while (!addressed(owner) && frame) {
+    owner = frame.url;
+    frame = frame.parentId ? frames.get(frame.parentId) : undefined;
+  }
+  if (!addressed(owner)) return [];
+  return [...new Set([top, owner].filter(addressed))];
+}
 
 // Chromium 은 확인 창이 열릴 때 붙어 있던 연결에서만 답을 받는다.
-// 시작 프로세스가 그 연결을 유지하고, 다시 뜬 서비스에는 고른 탭의 열린 창만 보낸다.
+// 시작 프로세스가 그 연결을 유지하고, 다시 뜬 서비스가 요청하면 지금 열린 창을 보낸다.
 export class Dialogs {
   private pages = new Map<string, ScreenCdp>();
   private open = new Map<string, OpenDialog>();
+  private moving = new Map<string, number>();
   private selected?: Selection;
+  private synced = false;
   private child?: ChildProcess;
   private serial = 0;
   private life = new AbortController();
@@ -37,6 +86,7 @@ export class Dialogs {
     this.life.abort();
     this.pages.clear();
     this.open.clear();
+    this.moving.clear();
     this.selected = undefined;
     this.child = undefined;
   }
@@ -72,8 +122,15 @@ export class Dialogs {
           await pause(STREAM.pollMs, undefined, { signal });
           if (lost) break;
           for (const tab of (await browser.send("Target.getTargets"))
-            .targetInfos)
-            if (tab.type === "page") attach(tab.targetId);
+            .targetInfos) {
+            if (tab.type !== "page") continue;
+            attach(tab.targetId);
+            // 응답은 왔는데 다른 창에 막힌 렌더러가 문서를 넘겨받지 못하면 주소가 빈다. 서버를 기다리는 이동이 아니다.
+            // 앞 문서와 같은 렌더러면 주소도 그대로라, 오래 끝나지 않는 이동도 더는 기다리는 것으로 보지 않는다
+            const since = this.moving.get(tab.targetId) ?? Infinity;
+            if (!tab.url || performance.now() - since > MOVING_MS)
+              this.move(tab.targetId, false);
+          }
         }
       } catch {
         if (!signal.aborted) await pause(250, undefined, { signal });
@@ -88,13 +145,48 @@ export class Dialogs {
       return;
     }
     this.pages.set(tabId, page);
+    // 창을 띄운 프레임이 어느 사이트 안에 있는지 부모로 올라가며 찾는 데 쓴다
+    const frames = new Map<string, Frame>();
+    let top: string | undefined;
     page.lost = () => {
       this.pages.delete(tabId);
+      this.move(tabId, false);
       if (this.open.delete(tabId)) this.publish(tabId);
     };
     page.event = (method, params) => {
+      if (method === "Page.frameNavigated") {
+        const frame = params.frame as Frame & { id: string };
+        if (!frame.parentId) {
+          frames.clear();
+          top = frame.url;
+          this.move(tabId, false);
+        }
+        frames.set(frame.id, frame);
+        return;
+      }
+      // 탭의 맨 위 프레임 번호는 탭 번호와 같다
+      if (method === "Page.frameStartedNavigating") {
+        if (
+          params.frameId === tabId &&
+          !/sameDocument/i.test(String(params.navigationType))
+        )
+          this.move(tabId, true);
+        return;
+      }
+      if (method === "Page.frameStoppedLoading") {
+        // 내려받기나 끊긴 요청은 문서를 바꾸지 않고 끝난다
+        if (params.frameId === tabId) this.move(tabId, false);
+        return;
+      }
+      if (method === "Page.frameDetached") {
+        // 다른 프로세스로 옮겨 간 프레임도 여기로 온다. 그 안의 주소는 이 연결이 모른다
+        frames.delete(String(params.frameId));
+        return;
+      }
       if (method === "Page.javascriptDialogOpening") {
         this.open.set(tabId, {
+          urls: openedAt(frames, top, params),
+          framed: params.frameId !== tabId,
           view: {
             id: ++this.serial,
             kind: String(params.type),
@@ -111,27 +203,69 @@ export class Dialogs {
       else return;
       this.publish(tabId);
     };
-    void page.send("Page.enable").catch(() => {
-      page.lost();
-      page.close();
-    });
+    void page
+      .send("Page.enable")
+      .then(() => page.send("Page.getFrameTree"))
+      .then(
+        // 답이 오는 사이에 이동했으면 사건으로 받은 주소가 더 새것이다
+        (tree) => {
+          top ??= tree?.frameTree?.frame.url;
+          const add = (node?: FrameTree) => {
+            if (!node) return;
+            if (!frames.has(node.frame.id))
+              frames.set(node.frame.id, node.frame);
+            node.childFrames?.forEach(add);
+          };
+          add(tree?.frameTree);
+        },
+        () => {
+          page.lost();
+          page.close();
+        },
+      );
+  }
+  private move(tabId: string, moving: boolean) {
+    if (this.moving.has(tabId) === moving) return;
+    if (moving) this.moving.set(tabId, performance.now());
+    else this.moving.delete(tabId);
+    if (this.synced) this.send({ type: "moving", tabId, moving });
   }
   private publish(tabId: string) {
+    const open = this.open.get(tabId);
+    if (this.synced)
+      this.send({
+        type: "open",
+        tabId,
+        dialog: open && {
+          ...open.view,
+          urls: open.urls,
+          framed: open.framed,
+        },
+      });
     if (this.selected?.tabId === tabId)
       this.send({
         ...this.selected,
         type: "dialog",
-        dialog: this.open.get(tabId)?.view,
+        dialog: open?.view,
       });
   }
-  private send(message: Notice) {
+  private send(message: Notice | ToolNotice) {
     if (this.child?.connected) this.child.send(message, () => {});
   }
   bind(child: ChildProcess) {
     this.child = child;
     this.selected = undefined;
-    child.on("message", (m: Request) => {
+    this.synced = false;
+    child.on("message", (m: Request | ToolRequest) => {
       if (child !== this.child) return;
+      if (m.type === "sync") {
+        this.synced = true;
+        for (const tabId of this.open.keys()) this.publish(tabId);
+        for (const tabId of this.moving.keys())
+          this.send({ type: "moving", tabId, moving: true });
+        return;
+      }
+      if (m.type === "dismiss") return this.dismiss(m.tabId, m.id);
       const { tabId, watch } = m;
       if (m.type === "watch") {
         this.selected = { tabId, watch };
@@ -165,6 +299,103 @@ export class Dialogs {
         );
     });
   }
+  // 답이 하나뿐인 alert 만 닫는다. 사람이 원격 화면으로 보는 탭의 창은 사람이 닫는다.
+  private dismiss(tabId: string, id: number) {
+    const child = this.child;
+    const reply = (ok: boolean) => {
+      if (child === this.child) this.send({ type: "dismissed", id, ok });
+    };
+    const page = this.pages.get(tabId);
+    const view = this.open.get(tabId)?.view;
+    if (
+      !page ||
+      view?.id !== id ||
+      view.kind !== "alert" ||
+      this.selected?.tabId === tabId
+    )
+      return reply(false);
+    void page.send("Page.handleJavaScriptDialog", { accept: true }).then(
+      () => reply(true),
+      () => reply(false),
+    );
+  }
+}
+
+/** 화면 동작이 보는, 탭마다 열린 창이다. */
+export interface OpenDialogs {
+  current(tabId: string): TabDialog | undefined;
+  /** 탭이 새 문서를 요청하고 서버의 응답을 기다리는가. 그동안은 창이 없어도 렌더러가 답하지 않는다. */
+  moving(tabId: string): boolean;
+  /** 창이 열리거나 닫힐 때마다, 이동을 시작하거나 끝낼 때마다 부른다. 돌려준 함수가 구독을 끝낸다. */
+  watch(changed: () => void): () => void;
+  /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
+  dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
+}
+
+/**
+ * 이 창이 남은 탭을 닫으면 Chromium 이 통째로 죽는가.
+ * 끼운 프레임이 띄운 창은 탭과 함께 닫힐 때 이미 없어진 프레임을 찾다 죽는다(Chromium 156, 2026-12-22 실측). beforeunload 는 죽지 않는다.
+ */
+export const crashesOnClose = (dialog?: TabDialog) =>
+  dialog?.framed === true && dialog.kind !== "beforeunload";
+
+/**
+ * 창 정리가 닫지 않고 남길 창인가. 죽는 창에 더해 고르는 답이 있는 창도 남긴다.
+ * 서로 연 탭은 렌더러를 함께 써서, 탭을 닫으면 사이트가 취소를 받은 것으로 이어서 돈다. 렌더러를 함께 쓰는지는 미리 알 수 없다.
+ */
+export const leftOpen = (dialog?: TabDialog) =>
+  crashesOnClose(dialog) ||
+  dialog?.kind === "confirm" ||
+  dialog?.kind === "prompt";
+
+/** 닫으면 Chromium 이 죽는 탭은 닫지 않고 false 를 준다. 탭을 닫는 모든 동작이 이것을 거친다. */
+export function safeClose(cdp: CdpHttp, dialogs: OpenDialogs): CdpHttp {
+  return {
+    ...cdp,
+    close: async (id, signal) =>
+      crashesOnClose(dialogs.current(id)) ? false : cdp.close(id, signal),
+  };
+}
+
+/** 시작 프로세스가 지켜보는 창을 받는다. 시작 프로세스 없이 뜬 서비스에서는 늘 비어 있다. */
+export function openDialogs(): OpenDialogs {
+  const open = new Map<string, TabDialog>();
+  const moving = new Set<string>();
+  const listeners = new Set<() => void>();
+  const waiting = new Map<number, (ok: boolean) => void>();
+  const send = (m: ToolRequest) => {
+    if (process.connected) process.send?.(m, () => {});
+  };
+  if (process.connected) {
+    process.on("message", (m: Notice | ToolNotice) => {
+      if (m.type === "dismissed") {
+        waiting.get(m.id)?.(m.ok);
+        waiting.delete(m.id);
+      } else if (m.type === "open" || m.type === "moving") {
+        if (m.type === "moving") {
+          if (m.moving) moving.add(m.tabId);
+          else moving.delete(m.tabId);
+        } else if (m.dialog) open.set(m.tabId, m.dialog);
+        else open.delete(m.tabId);
+        for (const changed of [...listeners]) changed();
+      }
+    });
+    send({ type: "sync" });
+  }
+  return {
+    current: (tabId) => open.get(tabId),
+    moving: (tabId) => moving.has(tabId),
+    watch(changed) {
+      listeners.add(changed);
+      return () => void listeners.delete(changed);
+    },
+    dismiss(tabId, { id }) {
+      const job = Promise.withResolvers<boolean>();
+      waiting.set(id, job.resolve);
+      send({ type: "dismiss", tabId, id });
+      return job.promise;
+    },
+  };
 }
 
 // 새 세션의 세대 번호는 다시 1부터 시작하므로 구독 번호는 프로세스 안에서 따로 매긴다.

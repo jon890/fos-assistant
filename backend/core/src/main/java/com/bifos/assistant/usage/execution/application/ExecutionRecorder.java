@@ -289,6 +289,7 @@ public class ExecutionRecorder {
                 .contextOmittedItems(context.contextOmittedItems())
                 .runtimeFingerprint(context.runtimeFingerprint())
                 .instructionsHash(context.instructionsHash())
+                .fromUnattendedWork(context.fromUnattendedWork())
                 .status(ExecutionStatus.RUNNING)
                 .build())));
         contextSources.write(execution.id(), context.sources());
@@ -323,7 +324,7 @@ public class ExecutionRecorder {
             agent,
             null,
             null,
-            ExecutionContextSnapshot.ofChars(0L),
+            detachedContext(),
             requested,
             null,
             null,
@@ -339,8 +340,14 @@ public class ExecutionRecorder {
      */
     public AgentExecution startDetached(
         CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission) {
-        return record(user, null, agent, null, null, ExecutionContextSnapshot.ofChars(0L), requested, null, hermesSessionId, null, modelTier, null,
+        return record(user, null, agent, null, null, detachedContext(), requested, null, hermesSessionId, null, modelTier, null,
             effortSource(requested), null, admission);
+    }
+
+
+    /** 대화 없이 도는 실행의 상태다. 사람이 시작한 일이 아니라고 적는다. */
+    private static ExecutionContextSnapshot detachedContext() {
+        return ExecutionContextSnapshot.ofChars(0L).withOrigin(true);
     }
 
 
@@ -348,7 +355,8 @@ public class ExecutionRecorder {
     public AgentExecution startJudgment(
         CurrentUser user, Agent agent, ModelChoice requested, ModelTier tier, String session, ExecutionAdmission admission, AgentExecution origin) {
         return limiter.underUserLock(user.id(), () -> recordAdmitted(
-            user, null, agent, origin.id(), origin.treeRootId(), ExecutionContextSnapshot.ofChars(0L), requested, null, session,
+            user, null, agent, origin.id(), origin.treeRootId(),
+            ExecutionContextSnapshot.ofChars(0L).withOrigin(origin.startedFromUnattendedWork(executions::findById)), requested, null, session,
             null, tier, null, effortSource(requested), null, admission));
     }
 

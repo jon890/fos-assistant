@@ -11,6 +11,8 @@ import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActedStep;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +30,7 @@ final class BrowserScreenReplies {
 
     /** 서비스의 원인 code 를 옮기기 전 읽기 결과로 옮긴다(설계의 「사이트 판정 순서와 응답」 표). */
     static ScreenRead refused(BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused) {
-        return switch (refused.code()) {
+        ScreenRead read = switch (refused.code()) {
             case "blocked_site" -> ScreenRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS);
             case "owned_site" -> {
                 if (refused.connectorId().isEmpty()) {
@@ -41,9 +43,17 @@ final class BrowserScreenReplies {
             case "page_unreachable" -> ScreenRead.failed(PageReadStatus.PAGE_UNREACHABLE);
             case "secret_visible" -> ScreenRead.failed(PageReadStatus.SECRET_VISIBLE);
             case "too_large" -> ScreenRead.failed(PageReadStatus.TOO_LARGE);
+            case "dialog_open" -> new ScreenRead(refused.tabId(), PageRead.failed(PageReadStatus.DIALOG_OPEN), null);
             case "tab_crashed" -> throw new CrashedTabException(refused.tabId());
-            default -> throw failure(refused);
+            default -> {
+                if (refused.dialogs().closed().isEmpty()) {
+                    throw failure(refused);
+                }
+                // 알림창을 닫은 뒤 마감에 걸렸다. 닫은 글을 잃지 않게 화면이 바뀐 것으로 알리고 다시 읽게 한다
+                yield new ScreenRead(refused.tabId(), PageRead.failed(PageReadStatus.PAGE_CHANGED), null);
+            }
         };
+        return read.with(refused.dialogs());
     }
 
 
@@ -117,7 +127,7 @@ final class BrowserScreenReplies {
         return switch (sent.reply()) {
             case BrowserScreenLink.Unreachable<Acted> unreachable -> throw new IllegalStateException("page click failed");
             case BrowserScreenLink.Refused<Acted> refused -> switch (refused.code()) {
-                case "page_changed" -> PageClick.Status.PAGE_CHANGED;
+                case "page_changed", "dialog_open" -> PageClick.Status.PAGE_CHANGED;
                 case "tab_in_use" -> PageClick.Status.UNKNOWN_TAB;
                 case "blocked_site" -> PageClick.Status.NON_PUBLIC_ADDRESS;
                 case "owned_site" -> PageClick.Status.OWNED_SITE;
@@ -130,10 +140,26 @@ final class BrowserScreenReplies {
                     log.warn("browser page click reply did not match the request");
                     yield PageClick.Status.PAGE_CHANGED;
                 }
-                yield acted.stopped() == null ? PageClick.Status.CLICKED
+                yield acted.stopped() == null ? PageClick.Status.CLICKED : acted.cover() != null ? PageClick.Status.COVERED
                     : BrowserScreenLink.TAKEN.equals(acted.stopped()) ? PageClick.Status.TAKEN_OVER : PageClick.Status.PAGE_CHANGED;
             }
         };
+    }
+
+
+    /** 조작이 만난 창이다. 답을 받지 못했으면 없다. */
+    static PageDialogs dialogs(Sent sent) {
+        return switch (sent.reply()) {
+            case BrowserScreenLink.Unreachable<Acted> unreachable -> PageDialogs.NONE;
+            case BrowserScreenLink.Refused<Acted> refused -> refused.dialogs();
+            case BrowserScreenLink.Done<Acted> done -> done.value().dialogs();
+        };
+    }
+
+
+    /** 누르려던 요소를 덮은 요소다. 가려져서 멈춘 답이 아니면 null 이다. */
+    static Cover cover(Sent sent) {
+        return sent.reply() instanceof BrowserScreenLink.Done<Acted> done ? done.value().cover() : null;
     }
 
 

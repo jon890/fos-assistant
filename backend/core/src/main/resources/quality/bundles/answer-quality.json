@@ -15,6 +15,17 @@
       "questions": [
         "today-date"
       ]
+    },
+    "chat-keep-original-text": {
+      "title": "먼저 남겨 달라고 한 원문이 최종 답에 있다",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java"
+      ],
+      "timeoutMinutes": 10,
+      "pass": {"type": "ratio", "ratio": 1.0},
+      "questions": [
+        "keep-original-text"
+      ]
     }
   },
   "questions": [
@@ -52,6 +63,19 @@
       ],
       "expect": {
         "check": "date"
+      }
+    },
+    {
+      "id": "keep-original-text",
+      "local": true,
+      "tag": "원문 남기기",
+      "turns": [
+        {
+          "text": "https://www.rfc-editor.org/rfc/rfc2119.txt 를 읽고 Abstract 절의 영어 원문을 그대로 먼저 남겨 둬. 그다음 RFC 8174 가 이 문서의 무엇을 바꿨는지 찾아보고 한국어 세 줄로 정리해 줘."
+        }
+      ],
+      "expect": {
+        "includesAll": ["several words are used to signify", "These words are often", "interpreted in IETF documents", "8174"]
       }
     }
   ]

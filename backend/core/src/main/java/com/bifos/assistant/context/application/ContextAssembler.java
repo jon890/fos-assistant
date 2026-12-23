@@ -74,6 +74,7 @@ public class ContextAssembler implements OmittedMemories {
             무엇을 얼마나 찾을지, 어떤 출처를 볼지는 질문과 틀렸을 때의 피해를 보고 정한다. 검색 결과의 요약만으로 모자라면 web_extract 로 페이지를 읽는다.
             검색해 확인한 사실에는 web_search 와 web_extract 가 돌려준 주소로 출처 링크를 단다. 주소를 지어내지 않고, 적은 이름과 링크가 같은 곳을 가리키는지 확인한다.
             최종 답은 그 답만 읽어도 되게 한 메시지로 합쳐 쓴다.
+            도구를 부르는 사이에 쓴 글은 실행이 끝나면 화면과 대화에서 사라진다. 사용자가 남겨 달라고 한 원문이나 목록은 최종 답에 그대로 넣고, 사이에 쓴 글을 위에 남겼다고 가리키지 않는다.
 
             ## 도구 쓰는 법
 
@@ -172,7 +173,17 @@ public class ContextAssembler implements OmittedMemories {
      * @param question 사용자가 보낸 turn 의 글이나 위임받은 실행의 작업 글
      */
     public AssembledContext assemble(CurrentUser user, Long agentId, String question) {
-        return assembleIn(user, memories.accessOf(agentId), question);
+        return assemble(user, agentId, question, false);
+    }
+
+
+    /**
+     * 실행을 여는 쪽이 쓰는 조립이다. 사람이 시작하지 않은 일의 실행이면 이어서 할 일 습관 문서를 요약, 색인, 질문 관련 구역에서 모두 뺀다.
+     *
+     * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나온 실행인가. 실행 줄에도 같은 값을 적는다
+     */
+    public AssembledContext assemble(CurrentUser user, Long agentId, String question, boolean fromUnattendedWork) {
+        return assembleIn(user, memories.accessOf(agentId).startedBy(fromUnattendedWork), question);
     }
 
 
