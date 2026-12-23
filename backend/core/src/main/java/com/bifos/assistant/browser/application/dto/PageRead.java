@@ -39,6 +39,9 @@ public record PageRead(
     public static final String CLICK_KIND = "click_kind";
     /** 일반 클릭의 역할과 주변 글, 동작 근거다. 서버에서만 같은 대상을 대조한다. */
     public static final String CLICK_KEY = "click_key";
+    /** 입력 칸의 지금 값과 그 표시다. 글을 넣기만 해도 달라져 같은 요소인지 볼 때는 뺀다. */
+    public static final Set<String> FIELD_VALUE_KEYS = Set.of("value", "value_truncated", "value_redacted", "value_empty", "value_withheld",
+        "value_present");
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
     /** 읽은 때 팝업 같은 넓은 요소가 덮고 있던 단추의 칸이다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */

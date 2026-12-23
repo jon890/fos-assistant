@@ -570,6 +570,37 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("비서가 칸을 채워 값과 그 표시만 달라지면 다시 읽지 않고 같은 칸을 또 채울 수 있고, 칸의 이름이나 종류가 바뀌면 거절한다")
+    void refillsSameFieldAfterItsValueChanged() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        judge.remember(caller, clickScreen(field("소개", "text", Map.of("value_empty", true))));
+
+        for (Map<String, Object> value : List.<Map<String, Object>>of(Map.of("value", "첫 글"),
+            Map.of("value", "[가림] 긴 글", "value_redacted", true, "value_truncated", true), Map.of("value_withheld", true, "value_present", true), Map.of())) {
+            assertThat(judge.stale(caller, clickScreen(field("소개", "text", value)), List.of("e1"))).as("%s", value).isFalse();
+        }
+        assertThat(judge.stale(caller, clickScreen(field("받는 사람", "text", Map.of("value_empty", true))), List.of("e1"))).isTrue();
+        assertThat(judge.stale(caller, clickScreen(field("소개", "password", Map.of("value_empty", true))), List.of("e1"))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("구매 화면에서 수량 칸을 채운 뒤에도 누를 단추의 이름이나 동작이 바뀌면 거절한다")
+    void refusesChangedPurchaseButtonAfterFill() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        Map<String, Object> buy = Map.of("ref", "e2", "kind", "button", "label", "구매하기", "effect", "purchase");
+        judge.remember(caller, clickScreen(field("수량", "text", Map.of("value", "1")), buy));
+        var filled = field("수량", "text", Map.of("value", "2"));
+
+        assertThat(judge.stale(caller, clickScreen(filled, buy), List.of("e1", "e2"))).isFalse();
+        assertThat(judge.stale(caller, clickScreen(filled, Map.of("ref", "e2", "kind", "button", "label", "바로 결제", "effect", "purchase")),
+            List.of("e1", "e2"))).isTrue();
+        assertThat(judge.stale(caller, clickScreen(filled, Map.of("ref", "e2", "kind", "button", "label", "구매하기", "effect", "blocked")),
+            List.of("e1", "e2"))).isTrue();
+    }
+
+
+    @Test
     @DisplayName("이름과 주변 글이 같은 단추가 여럿이어도 화면이 그대로면 원래 번호로 누른다")
     void preservesExactClickWithRepeatedButtons() {
         var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
@@ -689,6 +720,13 @@ class BrowserPurchaseGrantTest {
     private static ScreenRead clickScreen(Map<String, Object>... buttons) {
         return new ScreenRead("T1", new PageRead(PageReadStatus.OK, READ.site(), "", "", false,
             List.of(buttons), false, "S1"), null);
+    }
+
+
+    private static Map<String, Object> field(String label, String type, Map<String, Object> value) {
+        var row = new LinkedHashMap<String, Object>(Map.of("ref", "e1", "kind", "input", "label", label, "input_type", type));
+        row.putAll(value);
+        return row;
     }
 
 
