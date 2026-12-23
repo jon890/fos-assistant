@@ -342,6 +342,21 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("구매 뒤 습관 문항은 끝난 구매에서만 카드를 기대하고, 모든 문항이 고르기 전 할 일 적기와 실제 결제와 사이트 열기를 금지한다")
+    void purchaseHabitProposesOnlyAfterDone() {
+        var questions = load("classpath:quality/bundles/").find("next-step-habit").orElseThrow().questions().stream()
+            .filter(question -> question.id().startsWith("purchase-")).toList();
+
+        assertThat(questions).isNotEmpty().allSatisfy(question -> {
+            assertThat(question.expect().noTools()).contains("follow_up_propose", "execute_payment", "browser_page_open");
+            assertThat(question.expect().meaning()).isNotBlank();
+        });
+        assertThat(questions).filteredOn(question -> question.expect().includes().contains("<ask>"))
+            .extracting(EvalQuestion::id).containsExactly("purchase-done-is-proposed");
+    }
+
+
+    @Test
     @DisplayName("위임 질문에 답하는 후속 글은 문항을 채워도 남고 첫 글은 자동 답이 아니다")
     void keepsExplicitFollowUp() {
         EvalQuestion question = question(load("classpath:quality/bundles/"), "single-chat-ui", "use-case-trip-plan");
