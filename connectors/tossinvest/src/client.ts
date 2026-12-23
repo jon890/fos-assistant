@@ -17,6 +17,7 @@ import {
   TOKEN_MIN_TTL_MS,
 } from "./constants.ts";
 import { errorClass, TossinvestError } from "./errors.ts";
+import { isObject } from "./values.ts";
 import {
   executeFinancial,
   type FinancialAuthorization,
@@ -200,7 +201,7 @@ export class Tossinvest {
             },
           );
         }
-        let data: any;
+        let data: unknown;
         let malformed: string | undefined;
         try {
           if (raw.length)
@@ -265,12 +266,13 @@ export class Tossinvest {
       state,
     );
     if (!result.ok) throw failure(tokenErrorCode(result), "token", result);
-    const value = result.data?.access_token;
-    const seconds = result.data?.expires_in;
+    const data = isObject(result.data) ? result.data : {};
+    const value = data.access_token;
+    const seconds = data.expires_in;
     if (
       typeof value !== "string" ||
       !value ||
-      result.data?.token_type !== "Bearer" ||
+      data.token_type !== "Bearer" ||
       !(
         (typeof seconds === "number" && Number.isSafeInteger(seconds)) ||
         typeof seconds === "string"
@@ -379,11 +381,7 @@ export class Tossinvest {
           throw unavailable("api", "token_revoked_again");
         if (!response.ok)
           throw failure(apiErrorCode(response), "api", response);
-        if (
-          !response.data ||
-          typeof response.data !== "object" ||
-          Array.isArray(response.data)
-        )
+        if (!isObject(response.data))
           throw failure(
             "TOSSINVEST_UNAVAILABLE",
             "api",
