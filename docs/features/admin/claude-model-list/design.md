@@ -134,7 +134,7 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 
 | 순서 | PR | 담는 것 | 앞서 필요한 것 |
 | --- | --- | --- | --- |
-| 1 | backend | 계약, 직접 추가, 빈 강도와 빈 목록 받기, 표시 이름, 모델 거절 종류, 옛 이름 변환 제거와 마이그레이션 | 사용자의 흐름 승인 |
+| 1 | backend | 계약, 직접 추가, 빈 강도와 빈 목록 받기, 표시 이름, 모델 거절 종류, 옛 이름 변환 제거와 마이그레이션 | 없음(흐름은 2026-12-23 에 승인받았다) |
 | 2 | hermes | Claude Code 에서 목록 읽기, 선언의 `models` 제거, 사진 지원 표시의 대상 변경, 실패 패턴, CI 의 실제 CLI 확인. 선언에서 Sonnet 을 찾는 `infra/local/personal-subscription.ts` 도 새 목록을 읽게 고친다 | PR1 배포, 운영 이미지 조건 확인 |
 | 3 | web | 직접 추가와 삭제, 목록 상태 안내, "강도 없음", 표시 이름 | PR1 배포 |
 | 4 | infra | 버전 파일 이동과 Dependabot 설정 | PR2 의 CI 확인 |
@@ -151,4 +151,4 @@ PR1 은 `위험:마이그레이션` 과 `위험:Hermes연동`, PR2 는 `위험:H
 | DECISION3 | 추가한 이름을 기존 JSON 에 둔다 | 새 테이블은 그룹 설정 한 줄에 딸린 짧은 목록에 비해 크다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)도 따른다 |
 | DECISION4 | 배포 묶음의 `release.json` 에 Claude Code 버전을 넣지 않는다 | 넣고 비교하면 두 저장소의 버전이 같아질 때까지 배포가 멈춘다. 버전이 달라도 목록은 설치된 것을 따라간다 |
 
-구현할 때 [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 의 표시 규칙과 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md) 의 버전 절을 함께 고친다.
+표시 규칙은 [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 의 2026-12-23 개정이 갖는다. 구현할 때 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md) 의 버전 절을 고친다.
