@@ -71,6 +71,7 @@ class ConnectorFinancialApproval {
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final DecisionFeedbackRecorder feedback;
     private final LiveProperties<DelegationProperties> delegation;
@@ -109,7 +110,7 @@ class ConnectorFinancialApproval {
         }
         ConnectorExecutionReadContext context = current.readContext(actionId);
         var catalog = current.readCatalog(context);
-        var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
+        var manifest = connectorManifests.find(context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
         require(catalog.guard().equals(guard.read(manifest)));
         ConnectorFinancialProducer.verified(hermes, manifest, context.profile(), context.bindingId(), context.connectionId(),
             context.connectionUpdatedAt());

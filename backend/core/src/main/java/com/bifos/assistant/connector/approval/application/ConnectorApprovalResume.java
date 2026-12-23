@@ -95,6 +95,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private final ConnectorExecutionGuard guard;
     private final ConnectorFinancialConflicts conflicts;
     private final ConnectorFinancialGate gate;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final ConnectorApprovalBrowser browsers;
     private final ConnectorActionResultSource results;
@@ -298,7 +299,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     private Prepared prepare(UUID actionId) {
         var context = current.readContext(actionId);
         var catalog = current.readCatalog(context);
-        var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
+        var manifest = connectorManifests.find(context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
         require(catalog.guard().equals(guard.read(manifest)));
         ConnectorFinancialProducer.verified(hermes, manifest, context.profile(), context.bindingId(), context.connectionId(),
             context.connectionUpdatedAt());

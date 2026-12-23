@@ -115,6 +115,7 @@ class ConnectorFinancialProducer {
     private final FinancialDigest digest;
     private final TextCipher cipher;
     private final ConnectorActionBodies bodies;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final LiveProperties<ConnectorPolicyProperties> properties;
     private final ConnectorActionSignals signals;
@@ -326,7 +327,7 @@ class ConnectorFinancialProducer {
 
 
     private ConnectorManifest manifest(String connector) {
-        return ConnectorManifests.find(hermes, connector).orElseThrow(() -> new FinancialPrepareRejected(FinancialPrepareStage.MANIFEST));
+        return connectorManifests.find(connector).orElseThrow(() -> new FinancialPrepareRejected(FinancialPrepareStage.MANIFEST));
     }
 
 

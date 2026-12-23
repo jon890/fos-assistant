@@ -16,6 +16,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -1295,7 +1296,7 @@ class ConnectorConnectionServiceTest {
             bindings,
             users,
             bindingService,
-            connector,
+            new ConnectorManifests(connector),
             transactionManager,
             new ConnectorCallLimiter(
                 new ConnectorProperties(maxConcurrentCalls, callsPerMinute),

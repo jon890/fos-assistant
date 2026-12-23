@@ -18,7 +18,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.error.ApiException;
@@ -51,7 +50,7 @@ public class ConnectorExecutionCurrent {
     private final UserAccessPolicy access;
     private final ProactiveCheckGuard proactive;
     private final TextCipher cipher;
-    private final HermesConnectorClient hermes;
+    private final ConnectorManifests connectorManifests;
     private final ConnectorExecutionGuard guard;
     private final PlatformTransactionManager transactionManager;
 
@@ -75,7 +74,7 @@ public class ConnectorExecutionCurrent {
     public ConnectorExecutionCatalog readCatalog(ConnectorExecutionReadContext context) {
         requireNoTransaction();
         try {
-            var manifest = ConnectorManifests.find(hermes, context.connectorId())
+            var manifest = connectorManifests.find(context.connectorId())
                 .orElseThrow(ConnectorExecutionCurrent::rejected);
             var policies = new LinkedHashMap<String, ToolPolicy>();
             manifest.tools()

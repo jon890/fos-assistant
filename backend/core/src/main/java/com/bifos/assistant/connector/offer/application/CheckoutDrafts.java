@@ -73,6 +73,7 @@ public class CheckoutDrafts {
     private final ConnectorActionRepository actions;
     private final AppUserRepository users;
     private final ConnectorApprovalBrowser browsers;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final ConnectorExecutionGuard guards;
     private final PurchasePaymentExecutions payments;
@@ -465,7 +466,7 @@ public class CheckoutDrafts {
 
 
     private Optional<Tools> declaredTools(String connectorId) {
-        return ConnectorManifests.find(hermes, connectorId).flatMap(manifest -> {
+        return connectorManifests.find(connectorId).flatMap(manifest -> {
             String prepare = CheckoutSheetReader.text(manifest.executionGuard(), "purchase_prepare_tool");
             if (prepare == null) {
                 return Optional.empty();

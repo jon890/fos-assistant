@@ -13,7 +13,6 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -42,7 +41,7 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
     private final ConnectorActionExecutionRepository contents;
     private final TextCipher cipher;
     private final FinancialDigest digest;
-    private final HermesConnectorClient hermes;
+    private final ConnectorManifests connectorManifests;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final UserBrowserRepository browsers;
@@ -65,7 +64,7 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
             if (approved == null || approved.isEmpty()) {
                 return Optional.empty();
             }
-            var manifest = ConnectorManifests.find(hermes, approved.get().connectorId());
+            var manifest = connectorManifests.find(approved.get().connectorId());
             return manifest.flatMap(ConnectorPurchaseNavigation::read)
                 .map(navigation -> new Grant(approved.get().url(), approved.get().labels(), approved.get().quantity(),
                     navigation.checkoutPages(), navigation.avoidLabels()));

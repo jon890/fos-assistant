@@ -81,6 +81,7 @@ public class PurchasePaymentExecutions {
     private final AppUserRepository users;
     private final ConnectorExecutionCurrent current;
     private final ConnectorExecutionTicket tickets;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final ConnectorActionSignals signals;
     private final NotificationService notifications;
@@ -371,7 +372,7 @@ public class PurchasePaymentExecutions {
     private CallResult readReceipt(UUID actionId, PurchasePaymentEvidence evidence, Instant since) {
         try {
             var context = current.readContext(actionId);
-            var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow();
+            var manifest = connectorManifests.find(context.connectorId()).orElseThrow();
             String prepare = manifest.executionGuard().path("purchase_prepare_tool").stringValue();
             var args = JSON.createObjectNode().put("v", 1).put("stage", "CONFIRM").put("tab", evidence.tab()).put("document", evidence.document()).put("checkoutRef", evidence.checkoutRef())
                 .put("product", evidence.product()).put("chargeKrw", evidence.chargeKrw()).put("sinceMs", since.toEpochMilli());
