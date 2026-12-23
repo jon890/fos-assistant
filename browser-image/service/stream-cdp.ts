@@ -148,8 +148,9 @@ export async function currentScreen(
       return null;
     }
     // 다른 탭의 창에 막힌 탭은 그림도 입력도 멈춘다. 그 창에 답할 수 있게 창이 뜬 탭을 보여 준다
-    const asking = windows.asking?.(currentTabId);
-    const tabId = tabs.some(({ id }) => id === asking) ? asking! : currentTabId;
+    const found = windows.blocked.asking(currentTabId);
+    const asking = tabs.some(({ id }) => id === found);
+    const tabId = asking ? found! : currentTabId;
     const tab = targets.get(tabId)!;
     const openerTabIds = windows.order.ancestors(tabId);
     return {
@@ -158,6 +159,7 @@ export async function currentScreen(
       title: tab.title,
       popup: openerTabIds.length > 0,
       openerTabIds,
+      asking,
     };
   } finally {
     browser.close();

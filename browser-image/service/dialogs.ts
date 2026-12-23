@@ -336,7 +336,7 @@ export interface OpenDialogs {
  * 이 창이 남은 탭을 닫으면 Chromium 이 통째로 죽는가.
  * 끼운 프레임이 띄운 창은 탭과 함께 닫힐 때 이미 없어진 프레임을 찾다 죽는다(Chromium 156, 2026-12-22 실측). beforeunload 는 죽지 않는다.
  */
-const crashesOnClose = (dialog?: TabDialog) =>
+export const crashesOnClose = (dialog?: TabDialog) =>
   dialog?.framed === true && dialog.kind !== "beforeunload";
 
 /**

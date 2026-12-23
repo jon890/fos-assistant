@@ -15,6 +15,7 @@ import WebSocketClient from "ws";
 import {
   HEADERS,
   type ScreenEvent,
+  type ScreenInput,
   STREAM_PATH,
   authKey,
   signRequest,
@@ -238,7 +239,7 @@ export class LiveBrowser {
     };
   }
 
-  /** 원격 화면을 연다. 지금 보이는 탭과 창을 알려 주고, 사람의 답을 그 화면으로 보낸다. */
+  /** 원격 화면을 연다. 지금 보이는 탭과 창을 알려 주고, 사람의 입력을 그 화면으로 보낸다. */
   async screen() {
     const { nonce, headers } = this.sign({
       method: "GET",
@@ -275,16 +276,17 @@ export class LiveBrowser {
     let seq = 0;
     return {
       seen,
-      answer: (action: "accept" | "dismiss") =>
+      send: (input: ScreenInput) =>
         ws.send(
           sending.seal({
             type: "input",
             generation: seen.generation,
             seq: seq++,
-            input: { type: "dialog", action },
+            input,
           }),
         ),
       close: async () => {
+        if (ws.readyState === WebSocketClient.CLOSED) return;
         const closed = once(ws, "close");
         ws.close();
         await closed;

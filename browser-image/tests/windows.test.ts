@@ -166,7 +166,7 @@ function fakeWindows(current: string | null = "parent", errorText = "") {
     }),
     cdp: {
       pages: async () => pages,
-      close: async (id: string) => {
+      close: async (id: string): Promise<void | false> => {
         calls.push("close " + id);
       },
     },
@@ -174,6 +174,7 @@ function fakeWindows(current: string | null = "parent", errorText = "") {
   return {
     calls,
     pages,
+    state,
     service: new ScreenService(state as unknown as BrowserWindows),
   };
 }
@@ -248,6 +249,20 @@ test("닫은 창이 목록에 잠시 남아도 마지막 창 하나를 남긴다
     { closed: 1 },
   );
   assert.deepEqual(calls, ["close child"]);
+});
+
+test("닫기 직전에 프레임의 창이 떠 닫지 않고 남긴 창은 닫은 수에 넣지 않는다", async () => {
+  const { service, state, pages } = fakeWindows();
+  state.cdp.close = async () => false;
+  assert.deepEqual(
+    await service.run(
+      "screen.close",
+      { tabIds: ["child"], urlHashes: { child: hash(pages[1].url) } },
+      "tool",
+      new AbortController().signal,
+    ),
+    { closed: 0 },
+  );
 });
 
 test("닫기는 지금 있는 창 가운데 요청한 번호만 닫고 임시 탭과 없는 번호는 건너뛴다", async () => {
@@ -439,9 +454,10 @@ test("프레임이 띄운 창이 남은 탭은 켠 직후 정리와 임시 탭 �
   const windows = new BrowserWindows(cdp, new BrowserConnection(0), directory);
   await windows.temporary("dedicated", signal);
   ask("temp", "confirm", true);
-  await windows.closeTemporary("temp");
+  assert.equal(await windows.closeTemporary("temp"), false);
+  assert.ok(windows.isLogin("temp"), "다음 닫기가 로그인 창으로 알아본다");
   assert.ok(pages.some(({ id }) => id === "temp"));
   open.delete("temp");
-  await windows.closeTemporary("temp");
+  assert.equal(await windows.closeTemporary("temp"), true);
   assert.ok(!pages.some(({ id }) => id === "temp"));
 });

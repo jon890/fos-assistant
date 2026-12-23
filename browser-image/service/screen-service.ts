@@ -19,14 +19,11 @@ import {
   untilExpired,
 } from "./acts.ts";
 import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
-import {
-  type Blocked,
-  DialogGuard,
-  guardedDriver,
-  type OtherTabs,
-} from "./dialog-guard.ts";
-import { leftOpen, type OpenDialogs } from "./dialogs.ts";
+import { DialogGuard, guardedDriver, type OtherTabs } from "./dialog-guard.ts";
+import { crashesOnClose, leftOpen, type OpenDialogs } from "./dialogs.ts";
 
+/** 창 정리가 확인 창 때문에 남기는 탭의 상한이다. 창을 거듭 띄우는 사이트가 탭을 끝없이 쌓지 못하게 한다. */
+export const MAX_LEFT = 3;
 /** 닫기 요청 하나가 받는 창 번호의 상한이다. */
 const MAX_CLOSE = 50;
 /** 렌더러의 답을 기다리는 동작이다. 답이 없어도 마감에 줄을 풀어 창 목록과 창 정리가 멈추지 않게 한다. */
@@ -128,8 +125,6 @@ export class ScreenService {
   private windows: BrowserWindows;
   private clock: () => number;
   private dialogs: OpenDialogs;
-  /** 마지막으로 다른 탭의 창에 막힌 탭이다. 렌더러를 쓰는 동작이 멈추지 않고 끝나면 비운다. */
-  private blocked?: Blocked;
   /** 멈춤을 받은 조작 번호와 잊는 시각이다. 조작보다 멈춤이 먼저 닿아도 그 조작을 시작하지 않게 마감 상한 동안 기억한다. */
   private stops = new Map<string, number>();
   constructor(
@@ -140,13 +135,6 @@ export class ScreenService {
     this.windows = windows;
     this.clock = clock;
     this.dialogs = dialogs;
-    windows.asking = (tabId) => {
-      const { blocked } = this;
-      return blocked?.tabId === tabId &&
-        dialogs.current(blocked.askingTabId)?.id === blocked.dialogId
-        ? blocked.askingTabId
-        : undefined;
-    };
   }
 
   /**
@@ -199,15 +187,20 @@ export class ScreenService {
         // 누르기는 제 상한에 걸려도 실패를 결과로 돌려준다
         if (result.stopped === "failed") dialogs.judge();
         await dialogs.settle();
-        if (RENDERER.has(op) && !result.stopped) this.blocked = undefined;
         return { ...result, ...dialogs.report() };
       } catch (error) {
         throw await dialogs.explain(error);
       } finally {
         clearTimeout(judging);
         signal.removeEventListener("abort", abort);
-        this.blocked = dialogs.blocked ?? this.blocked;
         dialogs.end();
+        const { blocked } = dialogs;
+        if (blocked)
+          this.windows.blocked.enter(
+            blocked,
+            (tabId) => !!this.dialogs.current(tabId),
+            (ended) => this.windows.connection.answered(blocked.tabId, ended),
+          );
       }
     });
   }
@@ -277,6 +270,8 @@ export class ScreenService {
           tabs: family,
           answered: (ended) => windows.connection.answered(tabId, ended),
           wait,
+          // 카드 미리보기만 지금 탭이 아닌 탭도 찍는다
+          leads: op !== "screen.frame",
         },
       );
     };
@@ -295,16 +290,31 @@ export class ScreenService {
         const protectedIds = new Set(strings(body.guardedTabIds));
         const order = windows.order.order;
         const limit = body.finishing ? 1 : Number(body.maxAttached) + 1;
-        let remaining = order.length;
-        for (const candidate of order) {
-          if (remaining <= limit) break;
+        const closable = order.filter(
+          (each) =>
+            each !== id &&
+            !protectedIds.has(each) &&
+            (body.finishing || each !== order[0]),
+        );
+        // 확인 창 때문에 남기는 탭은 따로 세어 보통 탭의 자리를 빼앗지 않게 한다
+        const left = closable.filter((each) =>
+          leftOpen(this.dialogs.current(each)),
+        );
+        let excess = left.length - MAX_LEFT;
+        for (const candidate of left) {
+          if (excess <= 0) break;
           if (
-            candidate === id ||
-            protectedIds.has(candidate) ||
-            leftOpen(this.dialogs.current(candidate)) ||
-            (!body.finishing && candidate === order[0])
+            crashesOnClose(this.dialogs.current(candidate)) ||
+            // 사람이 원격 화면에서 답하려는 탭이다
+            (id && candidate === windows.blocked.asking(id))
           )
             continue;
+          if ((await windows.cdp.close(candidate, signal)) !== false) excess--;
+        }
+        let remaining = order.length - left.length;
+        for (const candidate of closable) {
+          if (remaining <= limit) break;
+          if (left.includes(candidate)) continue;
           if ((await windows.cdp.close(candidate, signal)) !== false)
             remaining--;
         }

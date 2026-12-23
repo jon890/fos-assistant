@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { DialogGuard, MAX_ALERTS } from "../service/dialog-guard.ts";
+import type { ActDriver } from "../service/acts.ts";
+import {
+  DialogGuard,
+  guardedDriver,
+  MAX_ALERTS,
+} from "../service/dialog-guard.ts";
 import {
   type Dialog,
   Dialogs,
@@ -14,13 +18,8 @@ import {
 } from "../service/dialogs.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import type { ScreenCdp } from "../service/stream-cdp.ts";
-import {
-  type Answer,
-  LiveBrowser,
-  type Result,
-  SHOP,
-  until,
-} from "./live-browser.ts";
+import { type Answer, type Result, SHOP, until } from "./live-browser.ts";
+import { desk, PRIVATE, RULES } from "./dialog-desk.ts";
 
 test("컨테이너 열쇠가 없거나 올바르지 않으면 시작 프로세스가 확인 창을 구독하지 않는다", () => {
   assert.equal(Dialogs.start(null, 0), undefined);
@@ -397,6 +396,33 @@ test("동작이 끝나는 순간에 만난 알림창은 닫기의 답을 기다�
   }
 });
 
+test("알림창을 닫는 중이면 답이 오기 전이라도 조작이 다음 단계의 화면을 읽지 않는다", async () => {
+  const alert = { id: 1, kind: "alert", message: "", urls: [], framed: false };
+  const open = new Map<string, TabDialog>();
+  let changed = () => {};
+  const guard = new DialogGuard({
+    current: (tab) => open.get(tab),
+    moving: () => false,
+    watch: (listener) => {
+      changed = listener;
+      return () => {};
+    },
+    dismiss: () => new Promise(() => {}),
+  });
+  await guard.start("A", () => true, new AbortController().signal);
+  let reads = 0;
+  const driver = guardedDriver(
+    { read: async () => void reads++ } as unknown as ActDriver,
+    guard,
+  );
+  await driver.read();
+  open.set("A", alert);
+  changed();
+  await assert.rejects(driver.read(), { message: "dialog" });
+  assert.equal(reads, 1);
+  guard.end();
+});
+
 test("다른 탭의 창은 읽기 앞에서 1초 동안 답이 없거나 동작이 실패하려 할 때만 처리하고, 응답을 기다리는 이동 시간은 세지 않는다", async () => {
   const make = (wait?: "judge" | "answer") => {
     const open = new Map<string, TabDialog>();
@@ -591,134 +617,25 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
   assert.equal(listeners.size, 0);
 });
 
-const RULES = {
-  ownedSites: [],
-  excludedTabIds: [] as string[],
-  busyRootTabIds: { relay: [], login: [] },
-  closeAlerts: true,
-};
-const PRIVATE = "사이트가 쓴 비공개 글";
-
 test(
-  "실제 Chromium 에서 확인 창이 떠도 비서의 화면 동작이 마감까지 멈추지 않는다",
+  "실제 Chromium 에서 지금 탭에 창이 떠도 비서의 화면 동작이 마감까지 멈추지 않는다",
   { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
   async (t) => {
-    const live = await LiveBrowser.start();
-    t.after(() => live.stop());
-    const ways = {
-      alert: `alert('${PRIVATE}')`,
-      confirm: `window.answer=confirm('${PRIVATE}')`,
-      prompt: `window.answer=prompt('${PRIVATE}','기본값')`,
-    };
-    const button = (name: string, script: string) =>
-      `<button onclick="${script}">${name}</button>`;
-    const say = "document.querySelector('p').textContent=";
-    live.pages.set("/", `<p>기본 화면</p>${button("다음", say + "'눌림'")}`);
-    for (const [kind, script] of Object.entries(ways)) {
-      live.pages.set(
-        "/" + kind,
-        `<p>주문서</p>${button("확인하기", `${script};${say}'지난 뒤'`)}${button("다음", say + "'둘째'")}`,
-      );
-      live.pages.set(
-        "/load-" + kind,
-        `<p>주문서</p><script>${script}</script><p>본문 끝</p>`,
-      );
-    }
-    live.pages.set(
-      "/leave",
-      `<p>작성 중</p>${button("나가기", "location.href='/'")}<script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>`,
-    );
-    const pay = `<p>주문서</p><button onclick="${say}'결제됨'">결제하기</button><input aria-label="카드번호" value="hidden-secret-1">`;
-    live.pages.set("/pay", pay);
-    live.pages.set(
-      "/frame-alert",
-      `<p>주문서</p><iframe></iframe><script>frames[0].${ways.alert}</script>`,
-    );
-    live.pages.set("/pay-alert", `${pay}<script>${ways.alert}</script>`);
-    const timed = async (
-      operation: string,
-      data: object,
-      options?: { deadline?: number; caller?: string },
-    ) => {
-      const start = performance.now();
-      const answer = await live.call(operation, data, options);
-      return { answer, ms: performance.now() - start };
-    };
-    const go = async (
-      path: string,
-      more: object = { excludedTabIds: [], closeAlerts: true },
-      deadline = 8000,
-    ) =>
-      timed(
-        "screen.navigate",
-        { url: SHOP + path, ownedSites: [], ...more },
-        { deadline },
-      );
-    const read = (rules: object = RULES) => timed("screen.read", rules);
-    const act = (
-      seen: Answer,
-      names: string[],
-      more: object = {},
-      effect = "write",
-      deadline = 15_000,
-    ) => {
-      const page = seen.result!.page;
-      return timed(
-        "screen.act",
-        {
-          ...RULES,
-          actId: crypto.randomUUID(),
-          tabId: seen.result!.tabId,
-          documentUrl: page.url,
-          document: page.document,
-          steps: names.map((name) => {
-            const row = page.elements.find((e) => e.label === name);
-            return {
-              action: "click",
-              effect,
-              target: {
-                ref: row.ref,
-                kind: row.kind,
-                label: row.label,
-                human: row.human_only === true,
-                state: "",
-              },
-            };
-          }),
-          ...more,
-        },
-        { deadline },
-      );
-    };
-    const quick = ({ ms }: { ms: number }) =>
-      assert.ok(ms < 3000, `마감보다 먼저 끝나야 한다: ${Math.round(ms)}ms`);
-    const trim = () =>
-      timed(
-        "screen.trim",
-        { maxAttached: 0, guardedTabIds: [], finishing: true },
-        { caller: "system" },
-      );
-    // 앞 시나리오가 남긴 창과 함께 탭을 모두 닫고 새 탭에서 시작한다
-    const fresh = async () => {
-      const before = await live.tabs();
-      const next = await live.create("about:blank");
-      for (const { id } of before) await live.close(id);
-      await until(async () => {
-        const { answer } = await timed("screen.tabs", {});
-        const tabs = answer.result?.tabs;
-        return tabs?.length === 1 && tabs[0].id === next;
-      });
-      return next;
-    };
-    const texts = async () => (await read()).answer.result!.page.text;
-
-    // 새로 연 탭은 주소가 정해지기 전에 읽지 못한다
-    const loaded = (text: string) =>
-      until(async () => (await read()).answer.result?.page.text.includes(text));
-
-    // 문서를 여는 도중에 뜨는 창이라 이동과 읽기 가운데 먼저 만난 쪽이 글을 알린다
-    const told = (...answers: Answer[]) =>
-      answers.flatMap(({ result }) => result?.dialogs ?? []);
+    const {
+      live,
+      ways,
+      button,
+      timed,
+      go,
+      read,
+      act,
+      quick,
+      trim,
+      fresh,
+      texts,
+      loaded,
+      told,
+    } = await desk(t);
 
     await t.test(
       "빈 탭에서 연 화면의 alert 도 닫고 그 글을 결과에 담는다",
@@ -840,92 +757,6 @@ test(
       },
     );
 
-    // 끼운 프레임이 띄운 창이 남은 탭을 닫으면 Chromium 156 이 통째로 죽는다(2026-12-22 실측)
-    for (const [name, frame] of [
-      ["주소 없는", "<iframe></iframe>"],
-      ["같은 사이트의", `<iframe src="/inner"></iframe>`],
-      ["다른 사이트의", `<iframe src="http://a.example.net/inner"></iframe>`],
-    ])
-      await t.test(
-        `${name} 프레임이 창을 띄운 탭은 정리와 닫기가 남기고 브라우저가 죽지 않으며, 사람이 답한 뒤에는 정리한다`,
-        async () => {
-          for (const kind of ["alert", "confirm", "prompt"] as const) {
-            const tab = await fresh();
-            const ask = name === "주소 없는" ? "frames[0]." + kind : kind;
-            const later = `<script>setTimeout(()=>${ask}('${PRIVATE}'),300)</script>`;
-            live.pages.set("/inner", later);
-            live.pages.set(
-              "/framed",
-              frame + (name === "주소 없는" ? later : ""),
-            );
-            await go("framed");
-            await live.shown(tab);
-            const other = await live.create(SHOP);
-            await until(async () => (await live.tabs()).length === 2);
-            const trimmed = await trim();
-            quick(trimmed);
-            assert.equal(trimmed.answer.ok, true, kind);
-            const { url } = (await live.tabs()).find(({ id }) => id === tab)!;
-            const closed = await timed("screen.close", {
-              tabIds: [tab],
-              urlHashes: {
-                [tab]: createHash("sha256").update(url).digest("hex"),
-              },
-            });
-            assert.deepEqual(closed.answer.result, { closed: 0 }, kind);
-            await pause(200);
-            const ids = (await live.tabs()).map(({ id }) => id);
-            assert.deepEqual(ids.toSorted(), [tab, other].toSorted(), kind);
-            await live.answer(tab, false);
-            await until(async () => {
-              await trim();
-              return (await live.tabs()).length === 1;
-            });
-          }
-        },
-      );
-
-    await t.test(
-      "창 정리는 confirm 과 prompt 가 뜬 탭을 남겨 사이트에 취소를 보내지 않고, alert 가 뜬 탭은 닫는다",
-      async () => {
-        for (const kind of ["confirm", "prompt", "alert"] as const) {
-          const tab = await fresh();
-          await go("");
-          // 서로 연 탭은 렌더러를 함께 써서, 창이 뜬 탭을 닫으면 창 다음 줄이 취소를 받은 것으로 이어서 돈다
-          await live.inject(tab, "window.child=window.open('/pay')");
-          const child = await until(async () =>
-            (await live.tabs()).find(({ url }) => url.endsWith("/pay")),
-          );
-          await loaded("주문서");
-          await live.inject(
-            child.id,
-            `setTimeout(()=>{opener.answer=String(${kind}('${PRIVATE}'))},0)`,
-          );
-          await live.shown(child.id);
-          const other = await live.create("http://b.example.net/");
-          await until(async () => (await live.tabs()).length === 3);
-          const trimmed = await timed(
-            "screen.trim",
-            { maxAttached: 0, guardedTabIds: [tab], finishing: true },
-            { caller: "system" },
-          );
-          quick(trimmed);
-          assert.equal(trimmed.answer.ok, true, kind);
-          await pause(200);
-          const ids = (await live.tabs()).map(({ id }) => id);
-          const left = kind === "alert" ? [tab, other] : [tab, other, child.id];
-          assert.deepEqual(ids.toSorted(), left.toSorted(), kind);
-          if (kind === "alert") continue;
-          await live.answer(child.id, true);
-          assert.equal(
-            await live.evaluate(tab, "window.answer"),
-            kind === "confirm" ? "true" : "",
-            "사람의 답만 사이트에 간다",
-          );
-        }
-      },
-    );
-
     await t.test(
       "사람이 원격 화면으로 보는 동안에는 alert 도 닫지 않는다",
       async () => {
@@ -1001,238 +832,6 @@ test(
           await fresh();
           const { answer: opened } = await go(path);
           assert.equal(told(opened, (await read()).answer).length, 1, path);
-        }
-      },
-    );
-
-    await t.test(
-      "같은 창이 연 같은 사이트의 형제 창에 alert 가 떠도 마감까지 멈추지 않는다",
-      async () => {
-        const tab = await fresh();
-        await go("");
-        // 열리는 중인 탭은 주소가 비어 마감 직전에야 창을 처리한다. 다 열린 것을 보고 창을 띄운다
-        for (const [count, opening, text] of [
-          [2, "window.a=open('/pay')", "주문서"],
-          [3, "window.b=open('/')", "기본 화면"],
-        ] as const) {
-          await live.inject(tab, opening);
-          await until(async () => (await live.tabs()).length === count);
-          await loaded(text);
-        }
-        await live.inject(
-          tab,
-          `setTimeout(()=>window.a.eval(\`${ways.alert}\`),0)`,
-        );
-        const asking = (await live.tabs()).find(({ url }) =>
-          url.endsWith("/pay"),
-        );
-        await live.shown(asking!.id);
-        const seen = await read();
-        quick(seen);
-        assert.equal(seen.answer.ok, true, JSON.stringify(seen.answer));
-        assert.equal(told(seen.answer).length, 1);
-      },
-    );
-
-    for (const [who, other] of [
-      ["부모", false],
-      ["형제", true],
-    ] as const)
-      for (const [how, feature] of [
-        ["noopener", ",'_blank','noopener'"],
-        ["opener", ",'_blank'"],
-      ] as const)
-        await t.test(
-          how === "opener"
-            ? `${how} 로 연 탭은 ${who} 탭의 confirm 에 함께 멈추므로 마감 전에 창이 떠 있다고 알린다`
-            : `${how} 로 연 탭은 ${who} 탭에 창이 떠 있어도 그대로 읽고 그 창을 닫지도 알리지도 않는다`,
-          async () => {
-            const tab = await fresh();
-            await go("");
-            let asking = tab;
-            for (let count = 2; count <= (other ? 3 : 2); count++) {
-              const before = (await live.tabs()).map(({ id }) => id);
-              await live.inject(tab, `window.open('/pay'${feature})`);
-              const opened = await until(async () =>
-                (await live.tabs()).find(
-                  ({ id, url }) => !before.includes(id) && url.endsWith("/pay"),
-                ),
-              );
-              if (other && count === 2) asking = opened.id;
-            }
-            await loaded("주문서");
-            const kinds = how === "opener" ? ["confirm"] : ["confirm", "alert"];
-            for (const kind of kinds as ("confirm" | "alert")[]) {
-              await live.inject(asking, `setTimeout(()=>${ways[kind]},0)`);
-              // 창이 실제로 뜬 뒤에 읽는다. 사람이 보는 구독으로 확인한다
-              await live.shown(asking);
-              for (const seen of [await read(), await read()]) {
-                quick(seen);
-                if (how === "opener") {
-                  assert.equal(seen.answer.code, "dialog_open");
-                  assert.deepEqual(seen.answer.dialog, {
-                    kind,
-                    message: PRIVATE,
-                  });
-                } else {
-                  assert.equal(
-                    seen.answer.ok,
-                    true,
-                    JSON.stringify(seen.answer),
-                  );
-                  assert.ok(!JSON.stringify(seen.answer).includes(PRIVATE));
-                  assert.equal(seen.answer.result!.dialog, undefined);
-                  assert.equal(seen.answer.result!.dialogs, undefined);
-                }
-              }
-              // 창이 남아 있어야 답할 수 있다
-              await live.answer(asking, true);
-            }
-          },
-        );
-
-    await t.test(
-      "다른 탭의 confirm 에 막힌 뒤에만 원격 화면이 그 탭을 보여 주고, 사람이 답하면 지금 탭으로 돌아온다",
-      async () => {
-        const tab = await fresh();
-        await go("");
-        await live.inject(tab, "window.open('/pay','_blank')");
-        await loaded("주문서");
-        const current = (await live.tabs()).find(({ id }) => id !== tab)!.id;
-        const screen = await live.screen();
-        const shows = (id: string) =>
-          until(async () => screen.seen.tabId === id);
-        try {
-          await shows(current);
-          await live.inject(tab, `setTimeout(()=>${ways.confirm},0)`);
-          await live.shown(tab);
-          // 원격 화면이 지금 탭을 다시 고르는 2초를 넘겨 본다
-          await new Promise((done) => setTimeout(done, 2500));
-          assert.equal(screen.seen.tabId, current, "막히기 전에는 그대로다");
-
-          assert.equal((await read()).answer.code, "dialog_open");
-          await shows(tab);
-          await until(async () => screen.seen.dialog);
-          assert.deepEqual(screen.seen.dialog, {
-            kind: "confirm",
-            message: PRIVATE,
-          });
-          const { answer } = await timed("screen.tabs", {});
-          assert.equal(
-            (answer.result as unknown as { currentTabId: string }).currentTabId,
-            current,
-            "비서가 다루는 탭은 바뀌지 않는다",
-          );
-
-          screen.answer("accept");
-          await shows(current);
-          assert.equal(await live.evaluate(tab, "window.answer"), true);
-          assert.equal((await read()).answer.result?.tabId, current);
-        } finally {
-          await screen.close();
-        }
-      },
-    );
-
-    await t.test(
-      "창이 떠 있는 부모와 다른 사이트라 읽히던 탭이 부모의 사이트로 이동해 멈추면 시간 초과 대신 그 창을 알린다",
-      async () => {
-        const tab = await fresh();
-        live.pages.set("/link", `<p>안내</p><a href="${SHOP}">가기</a>`);
-        await go("");
-        await live.inject(tab, "window.open('http://a.example.net/link')");
-        await loaded("안내");
-        await live.inject(tab, `setTimeout(()=>${ways.confirm},0)`);
-        await live.shown(tab);
-        const { answer: seen } = await read();
-        assert.equal(seen.ok, true, JSON.stringify(seen));
-        const dialog = { kind: "confirm", message: PRIVATE };
-        // 멀쩡한 이동을 끊지 않으려고 마감 직전에 판단한다
-        const { answer: moved } = await act(seen, ["가기"], {}, "write", 5000);
-        assert.equal(moved.result?.stopped, "failed", JSON.stringify(moved));
-        assert.deepEqual(moved.result?.dialog, dialog);
-        const after = await read();
-        assert.equal(after.answer.code, "dialog_open");
-        assert.deepEqual(after.answer.dialog, dialog);
-      },
-    );
-
-    await t.test(
-      "창이 뜬 부모와 함께 멈춘 탭에서 주소를 열면 마감 직전에 confirm 은 알리고 alert 는 닫는다",
-      async () => {
-        for (const kind of ["confirm", "alert"] as const) {
-          const tab = await fresh();
-          await go("");
-          await live.inject(tab, "window.open('/pay')");
-          await loaded("주문서");
-          await live.inject(tab, `setTimeout(()=>${ways[kind]},0)`);
-          await live.shown(tab);
-          const { answer } = await go("", undefined, 2500);
-          const seen = { kind, message: PRIVATE };
-          if (kind === "confirm") {
-            assert.equal(answer.code, "dialog_open", JSON.stringify(answer));
-            assert.deepEqual(answer.dialog, seen);
-          } else {
-            const closed = answer.ok ? answer.result!.dialogs : answer.dialogs;
-            assert.deepEqual(closed, [seen], JSON.stringify(answer));
-            assert.equal((await read()).answer.ok, true);
-          }
-        }
-      },
-    );
-
-    await t.test(
-      "관계없는 탭에 창이 떠 있어도 느린 주소 열기와 느린 링크, 오래 바쁜 단추, 이동 중인 탭 읽기는 창이 없을 때처럼 끝난다",
-      async () => {
-        live.delays.set("/slow", 2000);
-        live.pages.set("/slow", "<p>느린 상품</p>");
-        const busy = `for(const end=Date.now()+1500;Date.now()<end;);${say}'담김'`;
-        live.pages.set(
-          "/item",
-          `<p>상품</p><a href="/slow">느린 링크</a>${button("담기", busy.replaceAll("<", "&lt;"))}`,
-        );
-        for (const kind of ["confirm", "alert"] as const) {
-          const tab = await fresh();
-          await go("");
-          await live.inject(tab, "window.open('/item','_blank','noopener')");
-          await loaded("상품");
-          await live.inject(tab, `setTimeout(()=>${ways[kind]},0)`);
-          await live.shown(tab);
-          const plain = ({ answer }: { answer: Answer }) => {
-            assert.equal(answer.ok, true, JSON.stringify(answer));
-            assert.equal(answer.result!.dialog, undefined);
-            assert.equal(answer.result!.dialogs, undefined);
-            return answer;
-          };
-
-          const pressed = plain(await act(plain(await read()), ["담기"]));
-          assert.equal(pressed.result!.done, 1);
-          assert.match(await texts(), /담김/);
-          const linked = plain(await act(plain(await read()), ["느린 링크"]));
-          assert.equal(linked.result!.done, 1);
-          await loaded("느린 상품");
-          plain(await go("item"));
-          plain(await go("slow"));
-          assert.match(await texts(), /느린 상품/);
-
-          // 서버의 응답을 기다리는 동안 읽기를 시작한다
-          plain(await go("item"));
-          const child = (await live.tabs()).find(({ id }) => id !== tab)!.id;
-          await live.inject(child, "setTimeout(()=>location.href='/slow',0)");
-          await new Promise((done) => setTimeout(done, 300));
-          const { answer: early } = await read();
-          assert.equal(early.code, "page_changed", "창이 없을 때와 같다");
-          assert.ok(!JSON.stringify(early).includes(PRIVATE));
-          assert.match(plain(await read()).result!.page.text, /느린 상품/);
-
-          // 마감까지 서버가 답하지 않은 것은 창 때문이 아니다
-          plain(await go("item"));
-          const { answer: cut } = await go("slow", undefined, 1900);
-          assert.equal(cut.ok, false);
-          assert.notEqual(cut.code, "dialog_open");
-          assert.ok(!JSON.stringify(cut).includes(PRIVATE));
-          await loaded("느린 상품");
-          await live.shown(tab);
         }
       },
     );
@@ -1366,6 +965,216 @@ test(
         for (const text of [written, live.output]) {
           assert.ok(!text.includes(PRIVATE));
           assert.ok(!text.includes("load-confirm"));
+        }
+      },
+    );
+  },
+);
+
+test(
+  "실제 Chromium 에서 다른 탭의 창은 지금 탭이 막혔을 때만 처리한다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
+  async (t) => {
+    const {
+      live,
+      ways,
+      button,
+      go,
+      read,
+      act,
+      quick,
+      fresh,
+      texts,
+      loaded,
+      told,
+      say,
+    } = await desk(t);
+
+    await t.test(
+      "같은 창이 연 같은 사이트의 형제 창에 alert 가 떠도 마감까지 멈추지 않는다",
+      async () => {
+        const tab = await fresh();
+        await go("");
+        // 열리는 중인 탭은 주소가 비어 마감 직전에야 창을 처리한다. 다 열린 것을 보고 창을 띄운다
+        for (const [count, opening, text] of [
+          [2, "window.a=open('/pay')", "주문서"],
+          [3, "window.b=open('/')", "기본 화면"],
+        ] as const) {
+          await live.inject(tab, opening);
+          await until(async () => (await live.tabs()).length === count);
+          await loaded(text);
+        }
+        await live.inject(
+          tab,
+          `setTimeout(()=>window.a.eval(\`${ways.alert}\`),0)`,
+        );
+        const asking = (await live.tabs()).find(({ url }) =>
+          url.endsWith("/pay"),
+        );
+        await live.shown(asking!.id);
+        const seen = await read();
+        quick(seen);
+        assert.equal(seen.answer.ok, true, JSON.stringify(seen.answer));
+        assert.equal(told(seen.answer).length, 1);
+      },
+    );
+
+    for (const [who, other] of [
+      ["부모", false],
+      ["형제", true],
+    ] as const)
+      for (const [how, feature] of [
+        ["noopener", ",'_blank','noopener'"],
+        ["opener", ",'_blank'"],
+      ] as const)
+        await t.test(
+          how === "opener"
+            ? `${how} 로 연 탭은 ${who} 탭의 confirm 에 함께 멈추므로 마감 전에 창이 떠 있다고 알린다`
+            : `${how} 로 연 탭은 ${who} 탭에 창이 떠 있어도 그대로 읽고 그 창을 닫지도 알리지도 않는다`,
+          async () => {
+            const tab = await fresh();
+            await go("");
+            let asking = tab;
+            for (let count = 2; count <= (other ? 3 : 2); count++) {
+              const before = (await live.tabs()).map(({ id }) => id);
+              await live.inject(tab, `window.open('/pay'${feature})`);
+              const opened = await until(async () =>
+                (await live.tabs()).find(
+                  ({ id, url }) => !before.includes(id) && url.endsWith("/pay"),
+                ),
+              );
+              if (other && count === 2) asking = opened.id;
+            }
+            await loaded("주문서");
+            const kinds = how === "opener" ? ["confirm"] : ["confirm", "alert"];
+            for (const kind of kinds as ("confirm" | "alert")[]) {
+              await live.inject(asking, `setTimeout(()=>${ways[kind]},0)`);
+              // 창이 실제로 뜬 뒤에 읽는다. 사람이 보는 구독으로 확인한다
+              await live.shown(asking);
+              for (const seen of [await read(), await read()]) {
+                quick(seen);
+                if (how === "opener") {
+                  assert.equal(seen.answer.code, "dialog_open");
+                  assert.deepEqual(seen.answer.dialog, {
+                    kind,
+                    message: PRIVATE,
+                  });
+                } else {
+                  assert.equal(
+                    seen.answer.ok,
+                    true,
+                    JSON.stringify(seen.answer),
+                  );
+                  assert.ok(!JSON.stringify(seen.answer).includes(PRIVATE));
+                  assert.equal(seen.answer.result!.dialog, undefined);
+                  assert.equal(seen.answer.result!.dialogs, undefined);
+                }
+              }
+              // 창이 남아 있어야 답할 수 있다
+              await live.answer(asking, true);
+            }
+          },
+        );
+
+    await t.test(
+      "창이 떠 있는 부모와 다른 사이트라 읽히던 탭이 부모의 사이트로 이동해 멈추면 시간 초과 대신 그 창을 알린다",
+      async () => {
+        const tab = await fresh();
+        live.pages.set("/link", `<p>안내</p><a href="${SHOP}">가기</a>`);
+        await go("");
+        await live.inject(tab, "window.open('http://a.example.net/link')");
+        await loaded("안내");
+        await live.inject(tab, `setTimeout(()=>${ways.confirm},0)`);
+        await live.shown(tab);
+        const { answer: seen } = await read();
+        assert.equal(seen.ok, true, JSON.stringify(seen));
+        const dialog = { kind: "confirm", message: PRIVATE };
+        // 멀쩡한 이동을 끊지 않으려고 마감 직전에 판단한다
+        const { answer: moved } = await act(seen, ["가기"], {}, "write", 5000);
+        assert.equal(moved.result?.stopped, "failed", JSON.stringify(moved));
+        assert.deepEqual(moved.result?.dialog, dialog);
+        const after = await read();
+        assert.equal(after.answer.code, "dialog_open");
+        assert.deepEqual(after.answer.dialog, dialog);
+      },
+    );
+
+    await t.test(
+      "창이 뜬 부모와 함께 멈춘 탭에서 주소를 열면 마감 직전에 confirm 은 알리고 alert 는 닫는다",
+      async () => {
+        for (const kind of ["confirm", "alert"] as const) {
+          const tab = await fresh();
+          await go("");
+          await live.inject(tab, "window.open('/pay')");
+          await loaded("주문서");
+          await live.inject(tab, `setTimeout(()=>${ways[kind]},0)`);
+          await live.shown(tab);
+          const { answer } = await go("", undefined, 2500);
+          const seen = { kind, message: PRIVATE };
+          if (kind === "confirm") {
+            assert.equal(answer.code, "dialog_open", JSON.stringify(answer));
+            assert.deepEqual(answer.dialog, seen);
+          } else {
+            const closed = answer.ok ? answer.result!.dialogs : answer.dialogs;
+            assert.deepEqual(closed, [seen], JSON.stringify(answer));
+            assert.equal((await read()).answer.ok, true);
+          }
+        }
+      },
+    );
+
+    await t.test(
+      "관계없는 탭에 창이 떠 있어도 느린 주소 열기와 느린 링크, 오래 바쁜 단추, 이동 중인 탭 읽기는 창이 없을 때처럼 끝난다",
+      async () => {
+        live.delays.set("/slow", 2000);
+        live.pages.set("/slow", "<p>느린 상품</p>");
+        const busy = `for(const end=Date.now()+1500;Date.now()<end;);${say}'담김'`;
+        live.pages.set(
+          "/item",
+          `<p>상품</p><a href="/slow">느린 링크</a>${button("담기", busy.replaceAll("<", "&lt;"))}`,
+        );
+        for (const kind of ["confirm", "alert"] as const) {
+          const tab = await fresh();
+          await go("");
+          await live.inject(tab, "window.open('/item','_blank','noopener')");
+          await loaded("상품");
+          await live.inject(tab, `setTimeout(()=>${ways[kind]},0)`);
+          await live.shown(tab);
+          const plain = ({ answer }: { answer: Answer }) => {
+            assert.equal(answer.ok, true, JSON.stringify(answer));
+            assert.equal(answer.result!.dialog, undefined);
+            assert.equal(answer.result!.dialogs, undefined);
+            return answer;
+          };
+
+          const pressed = plain(await act(plain(await read()), ["담기"]));
+          assert.equal(pressed.result!.done, 1);
+          assert.match(await texts(), /담김/);
+          const linked = plain(await act(plain(await read()), ["느린 링크"]));
+          assert.equal(linked.result!.done, 1);
+          await loaded("느린 상품");
+          plain(await go("item"));
+          plain(await go("slow"));
+          assert.match(await texts(), /느린 상품/);
+
+          // 서버의 응답을 기다리는 동안 읽기를 시작한다
+          plain(await go("item"));
+          const child = (await live.tabs()).find(({ id }) => id !== tab)!.id;
+          await live.inject(child, "setTimeout(()=>location.href='/slow',0)");
+          await new Promise((done) => setTimeout(done, 300));
+          const { answer: early } = await read();
+          assert.equal(early.code, "page_changed", "창이 없을 때와 같다");
+          assert.ok(!JSON.stringify(early).includes(PRIVATE));
+          assert.match(plain(await read()).result!.page.text, /느린 상품/);
+
+          // 마감까지 서버가 답하지 않은 것은 창 때문이 아니다
+          plain(await go("item"));
+          const { answer: cut } = await go("slow", undefined, 1900);
+          assert.equal(cut.ok, false);
+          assert.notEqual(cut.code, "dialog_open");
+          assert.ok(!JSON.stringify(cut).includes(PRIVATE));
+          await loaded("느린 상품");
+          await live.shown(tab);
         }
       },
     );

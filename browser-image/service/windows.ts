@@ -9,6 +9,7 @@ import {
   type CdpPage,
   DeadlineExceeded,
 } from "./operations.ts";
+import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
 
 export class WindowOrder {
@@ -74,8 +75,7 @@ export class BrowserWindows {
   private browser?: Browser;
   private targets?: CDPSession;
   readonly crashed = new Set<string>();
-  /** 이 탭이 다른 탭의 창에 막혀 있으면 그 창이 뜬 탭이다. 원격 화면만 쓰고, 비서가 다루는 지금 탭은 바꾸지 않는다. */
-  asking?: (tabId: string) => string | undefined;
+  readonly blocked = new BlockedTab();
 
   constructor(
     cdp: CdpHttp,
@@ -145,18 +145,25 @@ export class BrowserWindows {
     return tab;
   }
 
-  async closeTemporary(id: string) {
+  /** 끼운 프레임의 창이 떠 있어 닫지 않고 남겼으면 false 다. */
+  async closeTemporary(id: string): Promise<boolean> {
     for (const entry of this.entries)
       if (entry.id === id) this.stale.add(entry);
     const signal = AbortSignal.timeout(2000);
-    // 남긴 창은 stale 로 두어, 사람이 답한 뒤의 snapshot 이 닫는다
-    if ((await this.cdp.close(id, signal)) === false) return;
+    if ((await this.cdp.close(id, signal)) === false) {
+      // 문서를 받던 탭은 사람이 답한 뒤의 snapshot 이 닫는다. 로그인 창은 장부에 남겨 다음 login.close 가 닫게 한다
+      for (const entry of this.entries)
+        if (entry.id === id && entry.kind === "dedicated")
+          this.stale.delete(entry);
+      return false;
+    }
     while ((await this.cdp.pages(signal)).some((p) => p.id === id))
       await new Promise((resolve) => setTimeout(resolve, 20));
     for (const entry of this.entries)
       if (entry.id === id) this.stale.delete(entry);
     this.entries = this.entries.filter((entry) => entry.id !== id);
     this.save();
+    return true;
   }
 
   hiddenPages(pages: CdpPage[]) {

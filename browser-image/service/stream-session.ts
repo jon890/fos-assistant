@@ -18,6 +18,8 @@ export class ScreenSession {
     inputs: TabInputs;
     dialogs: ReturnType<typeof watchDialogs>;
     start?: () => void;
+    /** 막힌 지금 탭 대신 보여 주는, 창이 뜬 탭인가. 창의 답만 받는다. */
+    asking: boolean;
   };
   private sizes: { last?: { width: number; height: number } } = {};
   private timer?: NodeJS.Timeout;
@@ -26,6 +28,7 @@ export class ScreenSession {
   private retries = 0;
   private pending = 0;
   private lastSeq = -1;
+  private readonly unwatch: () => void;
 
   constructor(
     port: number,
@@ -37,6 +40,8 @@ export class ScreenSession {
     this.windows = windows;
     this.emit = emit;
     this.fail = fail;
+    // 막히거나 풀리면 다음 조회를 기다리지 않고 보여 줄 탭을 다시 고른다
+    this.unwatch = windows.blocked.watch(() => this.refresh());
   }
   receive(m: Exclude<ScreenRequest, { type: "close" | "nextFrame" }>) {
     if (m.type === "tabs" || m.type === "open") {
@@ -66,6 +71,12 @@ export class ScreenSession {
     // 열린 확인 창이 크기 적용을 막을 수 있어 그 창에는 먼저 답할 수 있게 한다.
     if (!current || (tab.start && m.input.type !== "dialog"))
       return this.emit({ type: "ack", seq: m.seq, result: "discarded" });
+    // 창이 닫힌 뒤 지금 탭으로 돌아가기 전에 친 글이 이 탭에 들어가지 않게 한다. 크기는 돌아간 탭에 쓰려고 적어만 둔다
+    if (tab.asking && m.input.type !== "dialog") {
+      if (m.input.type === "resize")
+        this.sizes.last = { width: m.input.width, height: m.input.height };
+      return this.emit({ type: "ack", seq: m.seq, result: "discarded" });
+    }
     this.pending++;
     void tab.inputs
       .run(m.input)
@@ -78,6 +89,7 @@ export class ScreenSession {
   close() {
     if (this.life.signal.aborted) return;
     clearTimeout(this.timer);
+    this.unwatch();
     this.detach();
     this.life.abort();
   }
@@ -119,14 +131,16 @@ export class ScreenSession {
       this.life.signal,
       AbortSignal.timeout(4000),
     ]);
-    const info = await currentScreen(this.port, this.windows, signal);
+    const screen = await currentScreen(this.port, this.windows, signal);
     if (this.life.signal.aborted || this.revision !== revision) return;
-    if (!info) {
+    if (!screen) {
       this.detach();
       this.again = true;
       return;
     }
+    const { asking, ...info } = screen;
     if (this.tab?.id === info.tabId) {
+      this.tab.asking = asking;
       this.emit({ type: "screen", generation: this.generation, ...info });
       return;
     }
@@ -204,6 +218,7 @@ export class ScreenSession {
       inputs,
       cdp,
       dialogs,
+      asking,
       start: restore ? start : undefined,
     };
     this.emit({ type: "attached", generation, ...info });

@@ -5,6 +5,7 @@
 
 import { setTimeout as pause } from "node:timers/promises";
 import type { ActDriver } from "./acts.ts";
+import type { Blocked } from "./blocked-tab.ts";
 import type { Dialog, OpenDialogs, TabDialog } from "./dialogs.ts";
 import { ScreenFailure } from "./sites.ts";
 
@@ -29,13 +30,8 @@ export interface OtherTabs {
    * judge 는 답이 없으면 막힌 것으로 보고, answer 는 답이나 마감까지 기다린다.
    */
   wait?: "judge" | "answer";
-}
-
-/** 다른 탭(askingTabId)의 창에 막힌 탭이다. */
-export interface Blocked {
-  tabId: string;
-  askingTabId: string;
-  dialogId: number;
+  /** 막히면 원격 화면이 창이 뜬 탭을 보여 줘도 되는가. 지금 탭을 다루는 동작만 그렇다. */
+  leads?: boolean;
 }
 
 /** 결과에 담는 창이다. 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다. */
@@ -213,13 +209,14 @@ export class DialogGuard {
     this.wake();
   }
 
-  /** 고른 탭이 다른 탭의 창에 막혀 끝났으면 그 둘이다. */
+  /** 지금 탭이 다른 탭의 창에 막혀 끝났으면 그 탭들이다. */
   get blocked(): Blocked | undefined {
-    if (!this.left || !this.tabId || this.leftTabId === this.tabId) return;
+    if (!this.others?.leads || !this.leftTabId || this.leftTabId === this.tabId)
+      return;
     return {
-      tabId: this.tabId,
-      askingTabId: this.leftTabId!,
-      dialogId: this.left.id,
+      tabId: this.tabId!,
+      askingTabId: this.leftTabId,
+      tabs: this.others.tabs,
     };
   }
 
