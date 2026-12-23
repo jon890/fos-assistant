@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -22,6 +23,11 @@ import {
   describeRoute,
   providerStates,
   readModelSection,
+  readRested,
+  restBlocker,
+  restProblem,
+  restSlotReport,
+  setRested,
   readRoute,
   routeModel,
   routeStatus,
@@ -144,6 +150,7 @@ function slot(t: TestContext, profiles: string[]) {
     hermesHome: join(dir, "home"),
     sourceHome: join(dir, "source"),
     run: join(dir, "run"),
+    rest: join(dir, "shared", "rest.json"),
   };
   mkdirSync(paths.run);
   const config = (name: string) =>
@@ -168,6 +175,8 @@ function slot(t: TestContext, profiles: string[]) {
       string | null
     >,
     subscriptionPuts: 0,
+    /** 요청을 보낸 계정들이다. */
+    callers: new Set<string>(),
     /** 참이면 토큰을 넣은 뒤 응답하지 않는다. */
     loseAnswer: false,
     /** Hermes 모델 목록에 없는 모델이다. 이 모델이 든 단계표는 400 으로 거절한다. */
@@ -203,6 +212,7 @@ function slot(t: TestContext, profiles: string[]) {
     route: string,
     body?: unknown,
   ) => {
+    server.callers.add(who);
     if (route.startsWith("/ai-subscriptions")) {
       if (!(who in server.subscriptions))
         return new Response(null, { status: 401 });
@@ -226,6 +236,10 @@ function slot(t: TestContext, profiles: string[]) {
       if (server.loseAnswer) throw new Error("응답 없음");
       return Response.json({});
     }
+    if (route === "/admin/quality/evaluation-user")
+      return Response.json({
+        missing: "evaluation" in server.subscriptions ? [] : ["USER"],
+      });
     if (method === "GET") {
       const answer = Response.json(server.table);
       server.onRead?.();
@@ -497,6 +511,10 @@ test("기본 슬롯에서는 사용자가 넣은 관리자 토큰을 건드리�
   delete s.server.subscriptions.evaluation;
   await s.sync();
   assert.equal(s.server.subscriptionPuts, 0);
+  assert.ok(
+    !s.server.callers.has("evaluation"),
+    "없는 평가 사용자의 토큰으로 부르면 기본 비서 없는 사용자가 생긴다",
+  );
   s.server.subscriptions.evaluation = null;
   await s.sync();
   assert.deepEqual(s.server.subscriptions, { admin: null, evaluation: TOKEN });
@@ -683,4 +701,168 @@ test("Control Plane 이 오래 답하지 않으면 감시가 스스로 끝난다
   );
   assert.match(logs.at(-1) ?? "", /감시를 끝낸다/);
   assert.equal(watchAlive(paths), false);
+});
+
+const rest = (s: ReturnType<typeof slot>, ...names: string[]) =>
+  setRested(s.paths.rest, names, true);
+const resume = (s: ReturnType<typeof slot>, ...names: string[]) =>
+  setRested(s.paths.rest, names, false);
+
+test("Codex 만 쉬게 하면 한도가 남아도 Grok 으로 가고, 풀면 Codex 로 되돌아온다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  const original = s.text("root");
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex");
+  await s.sync();
+  assert.deepEqual(s.tierModels(), tiersOf(SECOND));
+  assert.equal(readModelSection(s.text("root"))?.provider, SECOND.provider);
+  const lines = routeStatus(s.paths).join("\n");
+  assert.match(lines, /Codex 쉬게 함/);
+  assert.match(lines, /쉬는 provider: Codex\..*resume codex/);
+  resume(s, "codex");
+  await s.sync();
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  assert.equal(s.text("root"), original);
+});
+
+test("Codex 와 Grok 을 함께 쉬게 하면 Claude 구독으로 돌고, 처음 띄운 빈 단계표도 채우지 않는다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  s.source(TOKEN);
+  s.auth(pool([{}], [{}]));
+  rest(s, "codex", "grok");
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), []);
+  assert.equal(
+    readModelSection(s.text("local-admin"))?.provider,
+    SUBSCRIPTION.provider,
+  );
+  assert.equal(restProblem(s.paths), undefined);
+});
+
+test("다 쉬게 했는데 Claude 토큰이 없으면 Codex 가 남은 채라 up 과 회귀를 멈출 안내를 내고, 토큰을 넣으면 풀린다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex", "grok");
+  await s.sync(LOCAL_MODEL_TIERS);
+  // 바꿀 곳이 없어 단계표와 설정은 Codex 그대로다
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  assert.equal(readModelSection(s.text("root"))?.provider, FIRST.provider);
+  assert.match(
+    restProblem(s.paths) ?? "",
+    /쓸 수 있는 모델 계정이 없다.*"AI 구독" 에 Claude 구독 토큰.*resume codex grok/,
+  );
+  s.source(TOKEN);
+  assert.equal(restProblem(s.paths), undefined);
+});
+
+test("쉬게 함 때문이 아니면 계정이 모두 막혀도 up 과 회귀를 멈추지 않는다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([limited(inAnHour())], []));
+  assert.equal(restBlocker(s.paths), undefined);
+  // 로그인한 적 없는 Grok 을 쉬게 해도 풀어서 쓸 수 있는 계정이 생기지 않는다
+  rest(s, "grok");
+  assert.equal(restProblem(s.paths), undefined);
+});
+
+test("쉬게 한 뒤 단계표를 저장하지 못했으면 up 과 회귀를 멈추고, 맞추면 풀린다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex");
+  s.server.putStatus = 503;
+  await assert.rejects(s.sync(), /HTTP 503/);
+  assert.match(restBlocker(s.paths) ?? "", /아직 맞추지 못해/);
+  s.server.putStatus = 204;
+  await s.sync();
+  assert.equal(restBlocker(s.paths), undefined);
+});
+
+test("쉬는 동안 사람이 고친 모델은 풀어도 그대로 둔다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex");
+  await s.sync();
+  const edited = withModelSection(s.text("local-admin"), {
+    provider: SECOND.provider,
+    model: "human-choice",
+  });
+  s.addProfile("local-admin", edited);
+  resume(s, "codex");
+  await s.sync();
+  assert.equal(s.text("local-admin"), edited);
+});
+
+test("rest 는 공용 계정 이름만 받고, 잘못된 이름이 섞이면 아무것도 바꾸지 않는다", (t) => {
+  const s = slot(t, []);
+  assert.throws(() => rest(s, "codex", "claude"), /claude 은 쉬게 할 수 없다/);
+  assert.throws(() => rest(s), /하나 이상/);
+  assert.deepEqual(readRested(s.paths.rest), {});
+  rest(s, "grok");
+  resume(s, "codex");
+  assert.deepEqual(Object.keys(readRested(s.paths.rest)), [SECOND.provider]);
+});
+
+test("rest 뒤 슬롯마다 다음 주기에 바뀌는지, 옛 감시인지, 감시가 멈췄는지 알린다", async (t) => {
+  const { paths } = slot(t, []);
+  const report = () => restSlotReport([{ name: "a", paths }])[0];
+  assert.match(report(), /감시가 멈춰/);
+  // 옛 코드의 감시는 pid 표식만 남긴다
+  writeFileSync(join(paths.run, "provider-route.pid"), "1");
+  assert.match(report(), /옛 코드/);
+  setRested(paths.rest, ["codex"], true);
+  assert.match(routeStatus(paths).join("\n"), /옛 코드/);
+  let during = "";
+  await watchRoute(
+    paths,
+    () => {},
+    async () => {
+      during = report();
+    },
+    async () => stopWatch(paths),
+  );
+  assert.match(during, /다음 주기/);
+});
+
+test("다른 슬롯이 쉬게 함을 저장하는 동안에는 기다렸다가 쓰고, 앞서 저장한 것을 지우지 않는다", async (t) => {
+  const { paths } = slot(t, []);
+  const lock = `${paths.rest}.lock`;
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(join(lock, "pid"), String(process.pid));
+  const stack = join(import.meta.dirname, "local-stack.ts");
+  const child = spawn(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `const { setRestedLocked } = await import(${JSON.stringify(stack)});
+     setRestedLocked(${JSON.stringify(paths.rest)}, ["grok"], true);`,
+  ]);
+  t.after(() => child.kill());
+  // 기다린다는 줄이 나온 뒤에 잠금을 쥔 쪽이 먼저 저장한다
+  await once(child.stderr, "data");
+  setRested(paths.rest, ["codex"], true);
+  rmSync(lock, { recursive: true });
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0);
+  assert.deepEqual(
+    Object.keys(readRested(paths.rest)).sort(),
+    [FIRST.provider, SECOND.provider].sort(),
+  );
+});
+
+test("resume 을 맞추다 중간에 실패한 뒤 다시 rest 하면, 옛 기록이 있어도 up 과 회귀를 멈춘다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex");
+  await s.sync();
+  resume(s, "codex");
+  s.server.putStatus = 503;
+  await assert.rejects(s.sync(), /HTTP 503/);
+  rest(s, "codex");
+  assert.match(restBlocker(s.paths) ?? "", /아직 맞추지 못해/);
+  s.server.putStatus = 204;
+  await s.sync();
+  assert.equal(restBlocker(s.paths), undefined);
 });

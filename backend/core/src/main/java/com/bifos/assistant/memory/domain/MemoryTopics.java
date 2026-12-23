@@ -17,10 +17,22 @@ public final class MemoryTopics {
     /** 기억 항목 key 의 접두다. 기억 항목은 {@code memory-<번호>} 를 받는다. */
     public static final String KEY_PREFIX = "memory-";
 
+    /**
+     * 이어서 할 일 습관 문서의 key 접두다. 뜻은 {@code docs/features/proactive/next-step-habit/design.md} 의 「습관 문서의 형식」 이 갖는다. 서버는 앞머리만
+     * 보고 문서에 적힌 상태는 읽지 않는다.
+     */
+    public static final String NEXT_STEP_KEY_PREFIX = "next-step-";
+
 
     /** 기억 몫의 key 인가. 지식 문서와 문서 API 가 새 key 로 받지 않는다. */
     public static boolean reservedKey(String documentKey) {
         return documentKey != null && documentKey.startsWith(KEY_PREFIX);
+    }
+
+
+    /** 이어서 할 일 습관 문서의 key 인가. 문서가 아니면(key 가 없으면) 거짓이다. */
+    public static boolean nextStepHabit(String documentKey) {
+        return documentKey != null && documentKey.startsWith(NEXT_STEP_KEY_PREFIX);
     }
 
 

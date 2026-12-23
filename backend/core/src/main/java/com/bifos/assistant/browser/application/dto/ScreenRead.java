@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application.dto;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -11,11 +12,18 @@ import tools.jackson.databind.JsonNode;
  * @param documentUrl 읽은 문서의 주소. 뒤따르는 조작이 같은 문서인지 서비스에 알릴 때만 쓰고 비서 도구에 내보내지 않는다. 읽지 못했으면 빈 글이다
  * @param documentOpened 읽은 문서가 열린 시각. 읽기 식이 준 글 그대로다. 읽지 못했으면 빈 글이다
  * @param loginContext 입력값과 동시에 읽은 값 없는 로그인 판단용 화면. 비서 도구에 내보내지 않는다
+ * @param dialogs 읽는 동안 만난 창. 글은 사이트가 쓴 것이다
  */
-public record ScreenRead(String tabId, PageRead read, String connectorId, String documentUrl, String documentOpened, JsonNode loginContext) {
+public record ScreenRead(String tabId, PageRead read, String connectorId, String documentUrl, String documentOpened, JsonNode loginContext,
+    PageDialogs dialogs) {
 
     public ScreenRead(String tabId, PageRead read, String connectorId, String documentUrl, String documentOpened) {
-        this(tabId, read, connectorId, documentUrl, documentOpened, null);
+        this(tabId, read, connectorId, documentUrl, documentOpened, null, PageDialogs.NONE);
+    }
+
+
+    public ScreenRead with(PageDialogs met) {
+        return new ScreenRead(tabId, read, connectorId, documentUrl, documentOpened, loginContext, met);
     }
 
 

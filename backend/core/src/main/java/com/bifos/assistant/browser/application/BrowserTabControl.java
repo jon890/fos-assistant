@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
@@ -13,6 +14,7 @@ import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -139,12 +142,6 @@ public class BrowserTabControl {
     }
 
 
-    /** {@link #navigate(Long, String, boolean, List)} 와 같고 플러그인이 맡는 사이트를 보지 않는다. 플러그인 사이트의 로그인 화면을 여는 연결 흐름이 쓴다. */
-    public Optional<CdpTarget> navigate(Long userId, String url, boolean start) {
-        return navigate(userId, url, start, List.of());
-    }
-
-
     /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 가져갔다 돌려주면 새로 적힌다. */
     public Optional<Instant> screenSince(Long userId) {
         return running(userId).map(browser -> browser.browser().screenSince());
@@ -176,18 +173,32 @@ public class BrowserTabControl {
      * (docs/features/browser/browser-service/design.md 의 「3단계 바꾸는 동작」). 살아 있는 창이 없으면 서비스가 빈 화면을 만들어 간다. 도착 주소의 판정은 부르는
      * 쪽이 한다.
      *
-     * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다
+     * <p>플러그인이 맡는 사이트를 보지 않는다. 플러그인 사이트의 로그인 화면을 여는 연결 흐름이 쓴다.
+     *
      * @return 간 창의 번호와 도착 주소. 꺼져 있고 켜지 않았으면 빈 값이다
      * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니다
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}, 로그인 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      * @throws IllegalStateException 서비스에 닿지 못했거나 그 주소에 접속하지 못했다. 닿지 못해도 다시 보내지 않는다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
      */
-    public Optional<CdpTarget> navigate(Long userId, String url, boolean start, List<OwnedSite> ownedSites) {
-        return withScreenAccess(userId, () -> navigateCurrent(userId, url, start, ownedSites));
+    public Optional<CdpTarget> navigate(Long userId, String url, boolean start) {
+        return withScreenAccess(userId, () -> navigateCurrent(userId, url, start, List.of(), null).map(PageOpened::tab));
     }
 
 
-    private Optional<CdpTarget> navigateCurrent(Long userId, String url, boolean start, List<OwnedSite> ownedSites) {
+    /**
+     * 비서 도구의 열기다. {@link #navigate(Long, String, boolean)} 와 같고, 떠나는 화면에 뜬 알림창을 서비스가 닫게 해 그 글도 돌려준다. 사람에게 넘겼거나 다른 일이
+     * 쥔 화면의 창은 닫지 않는다.
+     *
+     * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다
+     */
+    public Optional<PageOpened> open(Long userId, BrowserTabScope scope, String url, boolean start, List<OwnedSite> ownedSites) {
+        return withScreenAccess(userId, () -> navigateCurrent(userId, url, start, ownedSites,
+            browser -> rules(userId, browser, scope, ownedSites).map(BrowserScreenLink.Rules::excludedTabIds).orElse(null)));
+    }
+
+
+    private Optional<PageOpened> navigateCurrent(Long userId, String url, boolean start, List<OwnedSite> ownedSites,
+        Function<RunningBrowser, Set<String>> excluded) {
         requireWebAddress(url);
         requireNotHeld(userId);
         if (start) {
@@ -197,15 +208,15 @@ public class BrowserTabControl {
             BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-                reply = service.navigate(target, url, List.copyOf(ownedSites));
+                reply = service.navigate(target, url, List.copyOf(ownedSites), excluded == null ? null : excluded.apply(browser));
             }
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
-                    ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId());
+                    ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId(), refused.dialogs());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
                     browsers.touch(userId);
-                    yield new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl());
+                    yield new PageOpened(new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
                 }
             };
         });
@@ -222,12 +233,21 @@ public class BrowserTabControl {
      * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 원인이 {@code CRASHED} 인 {@link CdpFailure} 다
      */
     public ScreenRead read(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(userId, scope, ownedSites, false, null, null);
+        return onScreen(userId, scope, ownedSites, false, null, null, true);
+    }
+
+
+    /**
+     * {@link #read} 와 같고 떠 있는 알림창을 닫지 않는다. 그 글을 비서에게 전하지 않는 서버의 확인과 사람에게 넘기기 전 확인이 쓴다. 창이 떠 있으면
+     * {@link PageReadStatus#DIALOG_OPEN} 이고 사람이 그 글을 보고 닫는다.
+     */
+    public ScreenRead readLeavingAlerts(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+        return onScreen(userId, scope, ownedSites, false, null, null, false);
     }
 
 
     public ScreenRead readAssigned(Long userId, BrowserTabScope scope, List<OwnedSite> sites, String tab, Instant since) {
-        return onScreen(userId, scope, sites, false, tab, since);
+        return onScreen(userId, scope, sites, false, tab, since, true);
     }
 
 
@@ -236,18 +256,20 @@ public class BrowserTabControl {
      * 않는다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
      */
     public ScreenRead screenshot(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(userId, scope, ownedSites, true, null, null);
+        return onScreen(userId, scope, ownedSites, true, null, null, true);
     }
 
 
-    private ScreenRead onScreen(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites, boolean photo, String assignedTab, Instant since) {
+    private ScreenRead onScreen(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites, boolean photo, String assignedTab, Instant since,
+        boolean closesAlerts) {
         requireNotHeld(userId);
         Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
             return ScreenRead.failed(PageReadStatus.BROWSER_STOPPED);
         }
         RunningBrowser browser = running.get();
-        Optional<BrowserScreenLink.Rules> rules = rules(userId, browser, scope, ownedSites);
+        Optional<BrowserScreenLink.Rules> rules = rules(userId, browser, scope, ownedSites)
+            .map(each -> closesAlerts ? each.closingAlerts() : each);
         if (rules.isEmpty()) {
             // 지킬 창을 알 수 없으면 서비스에 보내지 않고 막는다
             return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
@@ -264,9 +286,21 @@ public class BrowserTabControl {
         requireNotHeld(userId);
         return switch (reply) {
             case BrowserScreenLink.Unreachable<BrowserScreenLink.Screen> unreachable -> throw new IllegalStateException("browser service unreachable");
-            case BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused -> BrowserScreenReplies.refused(refused);
+            case BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused -> refused(userId, browser, scope, ownedSites, refused);
             case BrowserScreenLink.Done<BrowserScreenLink.Screen> done -> accepted(userId, browser, scope, ownedSites, done.value());
         };
+    }
+
+
+    /** 실패에 붙은 창의 글도 화면 글이다. 읽는 사이 지킬 창이 됐으면 버린다. */
+    private ScreenRead refused(Long userId, RunningBrowser browser, BrowserTabScope scope, List<OwnedSite> ownedSites,
+        BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused) {
+        ScreenRead read = BrowserScreenReplies.refused(refused);
+        if (PageDialogs.NONE.equals(read.dialogs())) {
+            return read;
+        }
+        boolean allowed = rules(userId, browser, scope, ownedSites).filter(latest -> !latest.excludedTabIds().contains(refused.tabId())).isPresent();
+        return allowed ? read : ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
     }
 
 
@@ -281,8 +315,9 @@ public class BrowserTabControl {
         browsers.touch(userId);
         JsonNode page = screen.page();
         // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
-        return page == null || read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
-            : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"));
+        return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
+            : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
+                : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs());
     }
 
 

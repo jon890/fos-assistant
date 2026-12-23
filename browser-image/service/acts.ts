@@ -38,7 +38,7 @@ const ACTIONS = ["click", "type", "select", "goto"] as const;
  */
 export function failureCause(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
-  if (/intercepts pointer events/.test(message)) return "covered";
+  if (covered(message)) return "covered";
   if (/outside of the viewport/.test(message)) return "outside_viewport";
   if (/element is not visible/.test(message)) return "not_visible";
   if (/element is not stable/.test(message)) return "unstable";
@@ -46,6 +46,18 @@ export function failureCause(error: unknown): string {
   if (/not attached|was detached/.test(message)) return "detached";
   if (error instanceof Error && error.name === "TimeoutError") return "timeout";
   return "error";
+}
+
+/**
+ * 마지막 시도가 다른 요소에 가려 대상을 누르지 못하고 끝났는가. 누르기를 시작한 뒤 끝을 보지 못한 시도가 있으면 눌렸을 수 있어 아니라고 본다.
+ * 열린 dialog 아래의 요소는 Playwright 가 가림 대신 inert 로 알린다.
+ */
+function covered(message: string): boolean {
+  const blocked = Math.max(
+    message.lastIndexOf("intercepts pointer events"),
+    message.lastIndexOf("element is inert"),
+  );
+  return blocked > message.lastIndexOf("performing click action");
 }
 
 export interface ActStep {
@@ -72,11 +84,24 @@ export interface ActRequest {
 
 /** 끝까지 하지 못한 까닭이다. */
 export type Stopped = "changed" | "cleared" | "taken" | "failed";
-type Outcome = "ok" | Exclude<Stopped, "taken">;
+/** 덮은 요소와, 읽기 식이 그 위에서 누를 수 있다고 본 요소의 원값이다. 글은 사이트가 쓴 것이다. */
+export interface Covering {
+  role: string;
+  name: string;
+  elements: unknown[];
+}
+/** 다른 요소에 가려 누르지 못했으면 낱말 대신 덮은 요소를 준다. 이때 대상은 눌리지 않았다. */
+export type Outcome = "ok" | Exclude<Stopped, "taken"> | { covering: Covering };
 
 export interface ActResult {
   done: number;
   stopped?: Stopped;
+  /** stopped 가 failed 이고 다른 요소에 가려 누르지 못했을 때만 있다. 어느 단추가 닫기인지는 받는 쪽이 고른다. */
+  cover?: {
+    role: string;
+    name: string;
+    elements: Pick<TargetRow, "ref" | "kind" | "label">[];
+  };
   steps: { beforeUrl: string; document: string; target: TargetRow }[];
 }
 
@@ -501,6 +526,20 @@ export async function runAct(
     } catch {
       outcome = "failed";
     }
+    if (typeof outcome === "object") {
+      const { role, name, elements } = outcome.covering;
+      return {
+        ...stop("failed", "covered"),
+        cover: {
+          role,
+          name,
+          // 사람 몫과 목적지를 열 수 없는 링크는 다른 요소와 같은 판정으로 뺀다
+          elements: screenRows({ elements }, publicUrl)
+            .filter((each) => !each.human)
+            .map(({ ref, kind, label }) => ({ ref, kind, label })),
+        },
+      };
+    }
     if (outcome !== "ok") {
       if (match && outcome === "changed")
         console.error(
@@ -567,6 +606,7 @@ export function playwrightDriver(
   engine: string,
   purchaseAssigned = false,
   remaining: () => number = () => STEP_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): ActDriver {
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string) {
@@ -605,17 +645,26 @@ export function playwrightDriver(
           .catch(() => 1)) === 0
           ? "changed"
           : "failed";
-      // 선택자 엔진이 요소를 돌려주지 않았다면 어느 대조에서 걸렸는지 한 번 더 묻는다. 남은 마감이 있을 때만 묻는다
-      const why =
-        remaining() > STEP_MARGIN_MS
-          ? await evaluate(pageExpression({ ...element, op: "locate" }))
-              .then((found) => (found.ok ? "" : String(found.why)))
-              .catch(() => "unread")
-          : "";
+      const cause = failureCause(error);
+      // 결제 묶음의 누르기는 결과를 비서에게 전하지 않아 덮은 요소를 묻지 않는다
+      const op =
+        intent === "click" && cause === "covered" && !command.payment
+          ? "cover"
+          : "locate";
+      // 선택자 엔진이 요소를 돌려주지 않았다면 어느 대조에서 걸렸는지, 가려졌다면 무엇이 덮었는지 한 번 더 묻는다. 남은 마감이 있을 때만 묻는다
+      const found =
+        remaining() > STEP_MARGIN_MS && !signal?.aborted
+          ? await evaluate(pageExpression({ ...element, op })).catch(() => ({
+              why: "unread",
+            }))
+          : { ok: true };
+      const why = found.ok ? "" : String(found.why);
       console.error(
-        `브라우저 요소 조작 실패 intent=${intent} cause=${failureCause(error)}${why ? ` why=${why}` : ""} ms=${ms}`,
+        `브라우저 요소 조작 실패 intent=${intent} cause=${cause}${why ? ` why=${why}` : ""} ms=${ms}`,
       );
-      return outcome;
+      return outcome === "failed" && found.cover
+        ? { covering: found.cover }
+        : outcome;
     }
   }
   return {
@@ -627,16 +676,16 @@ export function playwrightDriver(
       ),
     click: (command, timeout) =>
       settle(command, "click", (selector) =>
-        page.locator(selector).click({ timeout }),
+        page.locator(selector).click({ timeout, signal }),
       ),
     focus: (command, timeout) =>
       settle(command, "focus", (selector) =>
-        page.locator(selector).selectText({ timeout }),
+        page.locator(selector).selectText({ timeout, signal }),
       ),
     insert: (text) => page.keyboard.insertText(text),
     command: (command) =>
       evaluate(pageExpression({ ...command, purchaseAssigned })),
     goto: async (url, timeout) =>
-      void (await page.goto(url, { waitUntil: "commit", timeout })),
+      void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
   };
 }

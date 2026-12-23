@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
@@ -77,14 +78,14 @@ class LoginPagesTest {
              "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"소개"},{"ref":"e2","label":"","context":[]}]}
             """);
         judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", editing))).containsExactly("e1");
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "101", editing))).isEmpty();
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", editing, PageDialogs.NONE))).containsExactly("e1");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "101", editing, PageDialogs.NONE))).isEmpty();
         assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5"))).isEmpty();
 
         judge.answer.set("{\"screen\":\"protected\",\"readable_refs\":[]}");
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", login))).isEmpty();
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", login, PageDialogs.NONE))).isEmpty();
         judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e2\"]}");
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T2", read, null, url, "100.5", editing))).isEmpty();
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T2", read, null, url, "100.5", editing, PageDialogs.NONE))).isEmpty();
         verifyNoInteractions(elements);
     }
 
@@ -122,20 +123,20 @@ class LoginPagesTest {
             """;
         var oversized = json.readTree(raw.formatted("가".repeat(LoginJudge.MAX_INPUT)));
         for (int index = 0; index <= LoginPages.MAX_JUDGES_PER_RUN; index++) {
-            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", oversized))).isEmpty();
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", oversized, PageDialogs.NONE))).isEmpty();
         }
         assertThat(judge.runs).isEmpty();
         judge.answer.set("잘못된 답");
-        var invalid = new ScreenRead("T1", read, null, url, "100.5", json.readTree(raw.formatted("소개")));
+        var invalid = new ScreenRead("T1", read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE);
         assertThat(pages.readableFields(USER, ORIGIN, ROOT, invalid)).isEmpty();
 
         judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
         for (int index = 1; index < LoginPages.MAX_JUDGES_PER_RUN; index++) {
             assertThat(pages.readableFields(USER, ORIGIN, ROOT,
-                new ScreenRead("T" + index, read, null, url, "100.5", json.readTree(raw.formatted("소개"))))).containsExactly("e1");
+                new ScreenRead("T" + index, read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE))).containsExactly("e1");
         }
         assertThat(pages.readableFields(USER, ORIGIN, ROOT,
-            new ScreenRead("T다음", read, null, url, "100.5", json.readTree(raw.formatted("소개"))))).isEmpty();
+            new ScreenRead("T다음", read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE))).isEmpty();
         when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "편집")));
         judge.answer.set("{\"login\": false}");
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);

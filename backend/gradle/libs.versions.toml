@@ -16,6 +16,10 @@ eclipse-jdt = "4.35"
 # 7.40.0 과 7.41.0 은 Maven Central 에 없는 rewrite-bom 8.91.0 을 가리켜 받지 못한다
 openrewrite-plugin = "7.39.0"
 openrewrite-recipe-bom = "3.37.0"
+# 아래 둘은 Spring Boot BOM 이 정한 버전에 알려진 취약점이 있어 올린 값이다. BOM 이 같거나 새로운 버전을 정하면 지운다.
+tomcat = "11.0.29"
+# jjwt 와 openapi-request-validator 등이 쓰는 Jackson 2(com.fasterxml)다. Spring 이 쓰는 Jackson 3 은 BOM 을 따른다
+jackson2 = "2.22.3"
 # 아래는 빌드 도구가 끌어오는 전이 의존성의 보안 패치 하한이다. 그 도구가 고친 버전을 끌어오면 지운다.
 # guava 는 Checkstyle 과 OpenRewrite 가, 나머지는 Spring Boot Gradle 플러그인(빌드 스크립트 classpath)이 끌어온다.
 # guava 는 Control Plane 도 로그인 사이트의 등록 도메인 계산에 쓴다.

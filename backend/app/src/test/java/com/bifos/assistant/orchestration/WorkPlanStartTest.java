@@ -126,6 +126,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     @DisplayName("배포 전에 저장한 구매 표시 없는 계획도 사람이 시작하면 기존 구매 준비를 이어 간다")
     void startsSavedLegacyPlanWithPurchasePreparation() throws Exception {
         AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", origin.id());
         String mark = held("[LEGACY-PLAN]");
         Long id = draft(origin, null, mark, false, false);
         var before = row(id, 0);
@@ -143,6 +144,52 @@ class WorkPlanStartTest extends SubtaskTestSupport {
             assertThat(plan.purchasePreparation()).isNull();
         });
         assertThat(purchases.startedPlan(started.currentExecutionId())).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이전 방식으로 저장한 구매 계획도 자동 시작해 주문서 준비 권한을 받는다")
+    void allowsLegacyPurchasePreparationForAutomaticallyStartedLegacyPlan() {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", origin.id());
+        String work = held("[AUTOMATIC-LEGACY-PURCHASE]");
+        Long id = purchasePlan(origin, work);
+
+        try {
+            assertThat(starts.automatic(dad, origin.conversationId(), id, row(id, 0).createKey()).queued()).isTrue();
+            eventually(() -> submitted(work), "자동으로 시작한 하위 작업이 실행된다");
+            var started = row(id, 0);
+            assertThat(plans.read(started)).hasValueSatisfying(plan -> {
+                assertThat(plan.startedByHuman()).isFalse();
+                assertThat(plan.purchasePreparation()).isTrue();
+            });
+            assertThat(purchases.startedPlan(started.currentExecutionId())).isTrue();
+        } finally {
+            release(work);
+        }
+    }
+
+
+    @Test
+    @DisplayName("새 구매 방식에서 자동으로 시작한 구매 계획에는 이전 방식의 주문서 준비 권한이 생기지 않는다")
+    void deniesLegacyPurchasePreparationAfterAutomaticStart() {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", origin.id());
+        String work = held("[AUTOMATIC-PURCHASE]");
+        Long id = purchasePlan(origin, work);
+
+        try {
+            assertThat(starts.automatic(dad, origin.conversationId(), id, row(id, 0).createKey()).queued()).isTrue();
+            eventually(() -> submitted(work), "자동으로 시작한 하위 작업이 실행된다");
+            var started = row(id, 0);
+            assertThat(plans.read(started)).hasValueSatisfying(plan -> {
+                assertThat(plan.startedByHuman()).isFalse();
+                assertThat(plan.purchasePreparation()).isTrue();
+            });
+            assertThat(purchases.startedPlan(started.currentExecutionId())).isFalse();
+        } finally {
+            release(work);
+        }
     }
 
 
@@ -546,6 +593,19 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         var denied = start(origin, id, plannedAt, Map.of("budget", "20만 원"));
         assertThat(denied.getStatus()).isEqualTo(404);
         assertThat(row(id, 0).startRequestedAt()).isNull();
+    }
+
+
+    private Long purchasePlan(AgentExecution origin, String work) {
+        var draft = new PlanDraft(List.of(new PlanStep("a", "주문서 준비", "주문서 준비", WORKER, work, List.of())),
+            List.of(), List.of(), false, null, "구매 계획");
+        var saved = drafts.save(dad, origin, UUID.randomUUID().toString(), draft);
+        assertThat(saved.accepted()).as("%s", saved).isTrue();
+        var first = row(saved.workId(), 0);
+        var plan = plans.read(first).orElseThrow().withPurchasePreparation();
+        texts.replacePlan(first, json.writeValueAsString(plan));
+        subtasks.saveAndFlush(first);
+        return saved.workId();
     }
 
 

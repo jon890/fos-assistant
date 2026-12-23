@@ -2,7 +2,7 @@
 
 단순한 생성자 주입은 RequiredArgsConstructor를 쓴다.
 
-검사: [requiredArgsConstructor](../../backend/config/checkstyle/checkstyle.xml), [리뷰](../../AGENTS.md)
+검사: [requiredArgsConstructor](../../backend/config/checkstyle/checkstyle.xml), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 

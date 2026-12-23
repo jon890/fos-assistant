@@ -174,6 +174,9 @@ final class PageReadScript {
             if (row.path("delegatable").asBoolean(false) && (href.isEmpty() || allowed.test(href))) {
                 element.put("delegatable", true);
             }
+            if (row.path(PageRead.COVERED).asBoolean(false)) {
+                element.put(PageRead.COVERED, true);
+            }
             states(row, kind, element, options);
             if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind)) {
                 remainingValues -= fieldValue(row, kind, element, allowValues, remainingValues);

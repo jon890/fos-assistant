@@ -41,6 +41,8 @@ public record PageRead(
     public static final String CLICK_KEY = "click_key";
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
+    /** 읽은 때 팝업 같은 넓은 요소가 덮고 있던 단추의 칸이다. 모델에게만 알리고 같은 요소인지 대조하는 데는 쓰지 않는다. */
+    public static final String COVERED = "covered";
 
     public PageRead {
         elements = List.copyOf(elements);
