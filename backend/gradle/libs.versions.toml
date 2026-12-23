@@ -1,5 +1,5 @@
 [versions]
-spring-boot = "4.0.9"
+spring-boot = "4.0.10"
 spring-dependency-management = "1.1.7"
 mysql-connector = "9.7.0"
 h2 = "2.4.240"
@@ -18,12 +18,15 @@ openrewrite-plugin = "7.39.0"
 openrewrite-recipe-bom = "3.37.0"
 # 아래 둘은 Spring Boot BOM 이 정한 버전에 알려진 취약점이 있어 올린 값이다. BOM 이 같거나 새로운 버전을 정하면 지운다.
 tomcat = "11.0.29"
-# jjwt 와 openapi-request-validator 등이 쓰는 Jackson 2(com.fasterxml)다. Spring 이 쓰는 Jackson 3 은 BOM 을 따른다
+# jjwt 와 openapi-request-validator 등이 쓰는 Jackson 2(com.fasterxml)다. Spring 이 쓰는 Jackson 3 은 BOM 을 따른다.
+# OpenAPI Generator 플러그인(빌드 스크립트 classpath)이 끌어오는 Jackson 2 도 이 버전 이상으로 올린다.
 jackson2 = "2.22.3"
 # 아래는 빌드 도구가 끌어오는 전이 의존성의 보안 패치 하한이다. 그 도구가 고친 버전을 끌어오면 지운다.
-# guava 는 Checkstyle 과 OpenRewrite 가, 나머지는 Spring Boot Gradle 플러그인(빌드 스크립트 classpath)이 끌어온다.
+# guava 는 Checkstyle 과 OpenRewrite, OpenAPI Generator 플러그인이, handlebars 는 OpenAPI Generator 플러그인이 끌어온다.
+# 나머지는 Spring Boot Gradle 플러그인이 끌어온다. 두 플러그인은 빌드 스크립트 classpath 에 있다.
 # guava 는 Control Plane 도 로그인 사이트의 등록 도메인 계산에 쓴다.
 guava = "33.7.2-jre"
+handlebars = "4.5.2"
 httpclient5 = "5.6.5"
 httpcore5 = "5.4.4"
 # 런타임은 Spring Boot BOM 이 같은 버전으로 맞춘다
@@ -65,6 +68,9 @@ openrewrite-static-analysis = { module = "org.openrewrite.recipe:rewrite-static-
 openrewrite-migrate-java = { module = "org.openrewrite.recipe:rewrite-migrate-java" }
 
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
+handlebars = { module = "com.github.jknack:handlebars", version.ref = "handlebars" }
+jackson2-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson2" }
+jackson2-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson2" }
 httpclient5 = { module = "org.apache.httpcomponents.client5:httpclient5", version.ref = "httpclient5" }
 httpcore5 = { module = "org.apache.httpcomponents.core5:httpcore5", version.ref = "httpcore5" }
 httpcore5-h2 = { module = "org.apache.httpcomponents.core5:httpcore5-h2", version.ref = "httpcore5" }
