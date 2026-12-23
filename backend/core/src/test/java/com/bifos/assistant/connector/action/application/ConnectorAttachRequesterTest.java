@@ -61,7 +61,7 @@ class ConnectorAttachRequesterTest {
     @DisplayName("바로 쓸 수 있으면 ready 로 알리고, 만들면서 셸을 켰을 때만 켠 도구를 함께 알린다")
     void reportsReadyAndShellOnlyWhenEnabled() {
         AgentConnectionView view = new AgentConnectionView(
-            "notes", "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, 1, List.of(), List.of());
+            "notes", "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 1, List.of(), List.of());
         for (boolean shell : List.of(true, false)) {
             when(creator.createOnce(eq(DAD), eq("notes"), any()))
                 .thenReturn(Optional.of(new SpecialistAgent("made", "검사용 메모 담당", view, List.of(), shell)));
