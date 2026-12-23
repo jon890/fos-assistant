@@ -273,8 +273,9 @@ public class MidTurnJudgeService {
                 action = Action.LATER;
             }
         }
-        // 중지 단추가 먼저 눌렸다. 이어서 할 요청을 「먼저 보낼 글」 로 두면 멈춘 차례 뒤에 새 실행이 열린다
-        if (action == Action.STOP_ANSWER && verdict.followUp() && steers.stopRequested(item.judgedExecutionId())) {
+        // 중지 단추가 먼저 눌렸다. 멈춘 답에 끼우거나, 이어서 할 요청을 「먼저 보낼 글」 로 두어 새 실행을 열지 않는다. 순수한 중지는 지금 길로 간다
+        boolean pureStop = action == Action.STOP_ANSWER && !verdict.followUp();
+        if (!pureStop && steers.stopRequested(item.judgedExecutionId())) {
             action = Action.LATER;
         }
         switch (action) {

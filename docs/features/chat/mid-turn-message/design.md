@@ -221,7 +221,7 @@ flowchart TD
 
 | 판단 | 답이 아직 돈다 | 답이 끝났다 |
 | --- | --- | --- |
-| 방향 바꾸기, 애매, 판단 실패 | `steering` 을 세우고 `SteerService.steer` | 넘기기 |
+| 방향 바꾸기, 애매, 판단 실패 | `steering` 을 세우고 `SteerService.steer`. 그 답이 이미 중지를 요청받았으면 끼우지 않고 `LATER` | 넘기기 |
 | 새 요청 | `LATER` | 넘기기 |
 | 지금 답 중지, 순수 | `STOPPING`, 중지 | 줄이 멈췄으면 `STOPPED` 행, 아니면 `ALREADY_DONE` 행. 행은 그 turn 안(`steer_execution_id` 가 `judgedExecutionId`)이다. 대기 줄에서 뺀다 |
 | 지금 답 중지, 이어서 할 요청 | `STOPPING_THEN_SEND`, 중지. 그 답이 이미 중지를 요청받았으면 `LATER` | 넘기기 |

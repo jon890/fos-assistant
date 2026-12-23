@@ -333,15 +333,16 @@ class MidTurnJudgeFlowIntegrationTest {
     }
 
 
-    @Test
-    @DisplayName("중지 단추를 누른 답이 닫히기 전에 그만하고 다른 요청 판단이 끝나도 그 글로 새 실행을 열지 않는다")
-    void lateStopThenSendWhileTurnClosesKeepsText() throws InterruptedException {
+    @ParameterizedTest
+    @ValueSource(strings = {NEW, STOP_THEN, StubHermesRunsClient.STEER_VERDICT, "판단 형식이 아닌 답"})
+    @DisplayName("중지 단추를 누른 답이 닫히기 전에 판단이 끝나도 그 글을 끼우거나 새 실행을 열지 않고 멈춘 줄에 남긴다")
+    void lateJudgmentWhileTurnClosesKeepsText(String verdict) throws InterruptedException {
         CountDownLatch judging = new CountDownLatch(1);
         stub().willReturn(result("cancelled", null));
-        stub().willJudge(STOP_THEN);
+        stub().willJudge(verdict);
         stub().beforeJudgeAwait(() -> await(judging));
         startRunningTurn();
-        pending.enqueue(dad, conversation.id(), "그만하고 대신 부산으로", true);
+        pending.enqueue(dad, conversation.id(), "늦게 판단한 글", true);
         awaitUntil("판단 실행 제출", () -> !stub().judged().isEmpty());
 
         chat.stop(dad, turns.findByConversation(conversation.id()).orElseThrow().getExecutionId());
@@ -351,8 +352,9 @@ class MidTurnJudgeFlowIntegrationTest {
         finish();
 
         awaitUntil("turn 종료", () -> !turns.markOf(conversation.id()).running());
-        assertHeldWithoutSending("그만하고 대신 부산으로");
+        assertHeldWithoutSending("늦게 판단한 글");
         assertThat(stub().received()).as("멈춘 질문 하나만 제출했다").hasSize(1);
+        assertThat(stub().steered()).as("멈춘 답에 끼운 글").isEmpty();
         assertThat(stub().stopped()).containsExactly("cancelled");
     }
 
