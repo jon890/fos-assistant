@@ -113,7 +113,7 @@ Control Plane은 **사람이 연 대화에서 맡긴 구매와 탭, 비밀 입�
 | --- | --- | --- |
 | 후보 보고의 `comparisons` | `candidateId`, `optionIds`, `discountKrw`(받은 것이 확인된 할인), `consentCouponKrw`(고르면 받을 예정인 소식 받기 쿠폰) | 후보와 옵션이 같은 보고에 있는지, 금액이 0 이상인지. `candidateId`가 없으면 후보와 연결하지 않은 비교로 둔다. 보고에 없는 후보나 옵션을 가리키면 카드를 만들지 않고 고칠 칸을 알린다 |
 | 조건 조회의 보고 | `rewards` 목록. 줄마다 `card`(없으면 어느 카드로 결제해도 받는 적립), `pointsKrw`, `expectedRewardKrw`, `conditionalRewardKrw`, `rewardConditions` | 카드가 같은 보고의 카드 목록에 있는지, 포인트가 한도 안인지, 확인한 적립이 주문 합계를 넘지 않는지. 맞지 않는 줄과 겹치는 조합의 뒤 줄만 버리고 조회는 완료로 받는다 |
-| 조건 조회의 보고 | `preferred`. `card`, `pointsKrw`, `reason`(200자까지), `leaveCardEmpty` | 카드가 목록에 있는지, 포인트가 `Terms.limit` 안인지. 맞지 않는 값만 버리고 조회는 완료로 받는다. 버린 값이 있으면 `reason`도 화면의 값과 어긋나므로 함께 버린다. `card`와 `leaveCardEmpty`가 함께 오면 카드를 비워 둔다 |
+| 조건 조회의 보고 | `preferred`. `card`, `pointsKrw`, `reason`(200자까지), `leaveCardEmpty` | 카드가 목록에 있는지, 포인트가 `Terms.limit` 안인지. 맞지 않는 값만 버리고 조회는 완료로 받는다. 버린 값이 있으면 `reason`도 화면의 값과 어긋나므로 함께 버린다. `card`와 `leaveCardEmpty`가 함께 오면 카드를 비워 두고, 이때 `reason`은 비운 까닭이므로 남긴다 |
 | 조건 조회 도구의 동의 기록 | `consent` 하나. 처음에는 `coupon`, 갱신할 때는 `consentId`, 그리고 `state`(`TRYING`, `RECEIVED`, `NOT_RECEIVED`, `ALREADY`) | 아래 동의 기록의 순서. 무엇에 동의했는지는 판단하지 않는다 |
 
 - 이 표에서 더한 선택 칸은 빈 문자열을 없는 값으로 읽는다. `candidateId`가 없으면 빈 `optionIds`도 없는 값이다. 조건 조회의 보고는 한 번만 받으므로 적립이나 기본값을 버리면 무엇을 왜 버렸는지 비서에게 준 답에 적는다.
