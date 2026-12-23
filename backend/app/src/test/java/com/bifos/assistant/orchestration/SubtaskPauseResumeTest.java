@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
@@ -39,7 +40,7 @@ import org.springframework.context.ApplicationEventPublisher;
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=1"})
 class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
-    private static final String LOGIN_DONE = "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+    private static final String LOGIN_DONE = HandoffNeed.LOGIN.done();
 
     @Autowired
     SubtaskWaits waits;
@@ -188,7 +189,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "같은 하위 작업이 다시 실행해 끝난다");
-        assertThat(subtaskRuns(running).get(1).input()).isEqualTo("간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.");
+        assertThat(subtaskRuns(running).get(1).input()).isEqualTo(HandoffNeed.SIMPLE_AUTH.done()).contains("지금 화면을 다시 읽고");
     }
 
 

@@ -9,7 +9,6 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffSiteNames;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -22,7 +21,6 @@ import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,19 +42,6 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
     static final String CHECK = "먼저 살펴보기";
     static final String PAYMENT = "결제";
     static final String AGENT = "에이전트";
-
-    /** 부탁 카드의 단계 이름이다. 띠가 「쿠팡 로그인」 처럼 사이트 이름 뒤에 붙인다. */
-    private static final Map<HandoffNeed, String> STEPS = Map.ofEntries(
-        Map.entry(HandoffNeed.LOGIN, "로그인"),
-        Map.entry(HandoffNeed.SIMPLE_AUTH, "간편인증"),
-        Map.entry(HandoffNeed.CAPTCHA, "보안 확인"),
-        Map.entry(HandoffNeed.DEVICE_CHECK, "본인 인증"),
-        Map.entry(HandoffNeed.BOT_CHECK, "사람 확인"),
-        Map.entry(HandoffNeed.UNEXPECTED_PAGE, "화면 확인"),
-        Map.entry(HandoffNeed.PAYMENT, "결제"),
-        Map.entry(HandoffNeed.PAYMENT_AUTH, "결제 인증"),
-        Map.entry(HandoffNeed.TAB_CHECK, "탭 확인"),
-        Map.entry(HandoffNeed.HUMAN_STEP, "마지막 단추"));
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts subtaskTexts;
@@ -105,9 +90,7 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
             return Optional.empty();
         }
         ConnectorAction latest = cards.getFirst();
-        String step = STEPS.getOrDefault(latest.handoff().need(), "");
-        String site = siteNames.of(latest);
-        String label = step.isEmpty() ? site : site + " " + step;
+        String label = siteNames.of(latest) + " " + latest.handoff().need().label();
         UUID conversationId = openable(userId, latest.conversationId()).orElse(null);
         return Optional.of(new BrowserHandedWork(new BrowserWork(label, conversationId, latest.publicId()), cards.size() - 1));
     }

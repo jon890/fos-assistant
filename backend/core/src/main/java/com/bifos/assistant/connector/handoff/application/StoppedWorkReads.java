@@ -84,20 +84,7 @@ public class StoppedWorkReads {
         HandoffNeed need = action.handoff() == null ? null : action.handoff().need();
         // 승인 줄이 아닌 넘기기는 닫힌 뒤에도 넘기기 자리다. [이어 하기] 를 다시 누르면 앞에서 닫은 넘기기의 자리를 읽는다
         if (need != null && (action.handoff().closedAt() == null || action.status() == null)) {
-            return switch (need) {
-                case LOGIN -> siteNames.of(action) + " 로그인";
-                case SIMPLE_AUTH -> siteNames.of(action) + " 간편인증";
-                case CONNECTION -> siteNames.of(action) + " 연결";
-                case CAPTCHA -> "보안 확인";
-                case DEVICE_CHECK -> "본인 인증";
-                case BOT_CHECK -> "사람 확인";
-                case UNEXPECTED_PAGE -> "화면 확인";
-                case HUMAN_BROWSER -> "직접 쓰는 중";
-                case PAYMENT -> "결제";
-                case PAYMENT_AUTH -> "결제 인증";
-                case TAB_CHECK -> "탭 확인";
-                case HUMAN_STEP -> "마지막 단추";
-            };
+            return need.placeNamesSite() ? siteNames.of(action) + " " + need.label() : need.label();
         }
         String title = handoffs.titleOf(action);
         return action.status() == ActionStatus.UNKNOWN ? title + " 결과 확인" : title + " 승인";
