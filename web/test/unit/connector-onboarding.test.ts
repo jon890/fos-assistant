@@ -4,6 +4,7 @@ import type {
   AutoSpecialist,
   BoundAgent,
 } from "../../packages/shared/src/lib/connection.ts";
+import { bindingStateLabel } from "../../packages/shared/src/lib/connection.ts";
 import {
   NO_SHELL_MESSAGE,
   boundReadiness,
@@ -165,6 +166,20 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
     }),
     "반영하지 못했어요. 관리자에게 알렸어요.",
   );
+});
+
+test("없앤 플러그인은 반영에 실패했거나 붙어 있어도 쓸 수 없다고만 알린다", () => {
+  for (const view of [
+    { status: "PENDING" as const, restartRequired: true, applyFailed: true },
+    { status: "READY" as const, restartRequired: false, applyFailed: false },
+  ]) {
+    assert.equal(
+      boundReadiness({ ...view, removed: true }),
+      "지금은 쓸 수 없어요.",
+    );
+    assert.equal(bindingStateLabel({ ...view, removed: true }), "쓸 수 없음");
+    assert.equal(startReady({ ...view, removed: true }), false);
+  }
 });
 
 test("시작 단추는 바로 쓸 수 있고 실행 공간 까닭으로 빠진 스킬이 없을 때만 누를 수 있다", () => {

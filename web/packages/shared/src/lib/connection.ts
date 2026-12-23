@@ -33,6 +33,8 @@ export type BoundAgent = {
   status: BindingStatus;
   restartRequired: boolean;
   applyFailed: boolean;
+  /** 없앤 플러그인의 연결이다. 옛 Control Plane 은 내지 않고 거짓으로 읽는다. */
+  removed?: boolean;
   /** 이 에이전트에 설치하지 못한 에이전트용 스킬이다. 옛 Control Plane 은 내지 않고 빈 목록으로 읽는다. */
   skippedSkills?: SkippedSkill[];
 };
@@ -289,13 +291,15 @@ export function connectionStatusLabel(status: ConnectionStatus): string {
 
 /**
  * 붙인 바인딩의 상태 배지 글이다. 자동 반영이 실패한 줄만 「반영 실패」 이고, 재시작 대기를 포함해 반영 중인 줄은
- * 「붙이는 중」 이다. 반영 중의 자세한 안내는 `boundReadiness` 가 맡는다.
+ * 「붙이는 중」 이다. 없앤 플러그인은 반영 상태와 상관없이 「쓸 수 없음」 이다. 반영 중의 자세한 안내는 `boundReadiness` 가 맡는다.
  */
 export function bindingStateLabel(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
   applyFailed?: boolean;
+  removed?: boolean;
 }): string {
+  if (view.removed) return "쓸 수 없음";
   if (view.status === "READY" && !view.restartRequired) return "붙음";
   return view.applyFailed ? "반영 실패" : "붙이는 중";
 }
