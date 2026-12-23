@@ -115,6 +115,45 @@ flowchart TD
 
 "외부 서비스 연결" 화면의 저장한 로그인 줄에서 "끊기" 를 누르면 로그인 도메인과 같은 서비스로 등록된 도메인에 속한 쿠키가 비서 브라우저에서 지워진다. 브라우저가 꺼져 있으면 다음에 켤 때 사용하기 전에 지운다. 사용자가 브라우저를 쥐었거나 해당 사이트의 로그인 카드가 진행 중이면 저장값과 쿠키를 그대로 두고 잠시 뒤 다시 시도하라고 안내한다. 쿠키를 지우지 못하면 대기 표시를 남기고 켜진 브라우저는 끈다. 중계와 에이전트 도구는 쿠키를 지운 뒤에만 브라우저를 연다. 화면을 다시 열어도 그 사이트를 다시 지울 수 있다. 파티션 키를 나타낼 수 없는 쿠키는 건너뛰고, 그 쿠키 때문에 브라우저 기동을 막지는 않는다.
 
+## 간편인증
+
+지금은 비서가 간편인증 화면의 칸과 단추를 적어 카드를 청한다. 처음 쓰는 사이트면 사람이 카드에서 인증 앱을 고르고 본인 정보를 넣는다. 저장한 사이트면 서버가 저장한 값으로 요청까지 하고 카드는 승인만 기다린다. 동의 칸이 있거나 화면을 다시 만들지 못하면 원격 화면으로 넘긴다.
+
+바뀔 예정. 아래 흐름은 2026-12-22 사용자 결정이고 아직 구현하지 않았다. 구조는 [설계](design.md)의 "PR9 본인 정보 한 벌과 인증 요청" 이 갖는다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  read["화면 읽기: 글, 요소, 저장된 종류와 인증 앱 이름"]:::future
+  judge{"비서: 간편인증 화면인가, 다음에 할 일 하나"}:::llm
+  press["서버: 인증 앱이나 필수 동의를 누르고 실제 이름을 적는다"]:::future
+  guard{"서버: 사람이 연 대화, 공개 https, 결제 화면 아님, 횟수"}:::rule
+  fill["서버: 저장한 값을 칸에 넣고 요청 단추를 누른다"]:::future
+  record["서버: 넣은 종류와 동의를 대화 한 줄과 프로필 기록에 남긴다"]:::future
+  ask["부탁 카드: 빠진 칸이나 인증 앱만 받는다"]:::future
+  give["사람: 빠진 값을 넣는다"]:::human
+  approve["사람: 휴대폰에서 승인한다"]:::human
+  todo["할 일로 남긴다"]:::future
+  work["비서가 맡긴 일을 이어 간다"]:::future
+
+  read --> judge
+  judge -- "{누를 요소, 표시}" --> press --> read
+  judge -- "{칸, 값의 종류, 요청 단추}" --> guard
+  judge -- "{부탁할 칸}" --> ask --> give --> guard
+  judge -- "{로그인됨}" --> work
+  judge -- "{간편인증이 아님}" --> work
+  guard -- "넣어도 됨" --> fill --> record --> approve --> read
+  guard -- "안 됨: 까닭" --> judge
+  guard -- "사람이 없는 실행" --> todo
+  classDef rule fill:#e0e7ff,stroke:#4338ca,color:#111
+  classDef llm fill:#ffedd5,stroke:#c2410c,color:#111
+  classDef human fill:#f5f5f4,stroke:#44403c,color:#111
+  classDef future fill:#ffffff,stroke:#6b7280,color:#111,stroke-dasharray:4 4
+```
+
 ## 브라우저 카드
 
 비서가 「내 브라우저」 도구(`browser_tabs`, `browser_page_read`, `browser_page_screenshot`, `browser_tab_open`, `browser_tab_close`, `browser_page_act`, `browser_page_click`)나 브라우저를 쓰는 플러그인 도구(카탈로그 `ownerBrowser`)를 한 번이라도 쓴 답에는 답 안에 브라우저 카드가 낀다. 카드의 머리는 다룬 사이트나 서비스 이름과 상태 한 줄이다.
