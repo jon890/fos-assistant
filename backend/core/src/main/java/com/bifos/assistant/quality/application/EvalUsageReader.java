@@ -102,10 +102,12 @@ class EvalUsageReader {
 
     /** 고정한 모델과 다른 provider 나 모델로 돈 실행이 있는가. 고정하지 않았거나 센 값이 없으면 거짓이다. */
     static boolean mismatched(PinnedModel pinned, ItemUsage usage) {
-        if (pinned == null || usage == null) {
-            return false;
-        }
-        return usage.served().stream()
+        return pinned != null && usage != null && mismatched(pinned, usage.served());
+    }
+
+
+    static boolean mismatched(PinnedModel pinned, List<ServedModel> served) {
+        return served.stream()
             .anyMatch(model -> !Objects.equals(model.provider(), pinned.provider()) || !Objects.equals(model.model(), pinned.model()));
     }
 }

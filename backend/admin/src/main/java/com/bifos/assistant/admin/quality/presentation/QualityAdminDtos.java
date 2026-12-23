@@ -2,8 +2,12 @@ package com.bifos.assistant.admin.quality.presentation;
 
 import com.bifos.assistant.quality.application.dto.EvalModelPin;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
@@ -34,6 +38,24 @@ public final class QualityAdminDtos {
         static EvaluationUserView of(EvaluationUserStatus status) {
             return new EvaluationUserView(status.ready(), status.hermesProfile(), status.missing());
         }
+    }
+
+    /**
+     * 배포 뒤 확인이 돌 범주와 단계다. 정하지 않았으면 두 칸 모두 null 이고 공용 단계로 돈다.
+     *
+     * @param category 개인 구독 선언의 id
+     * @param unreadable 저장된 값이 깨져 읽지 못한다. 다시 정하거나 비우면 고쳐진다
+     */
+    public record CheckModelView(String category, ModelTier tier, boolean unreadable) {
+
+        static CheckModelView of(CheckModelState state) {
+            CheckModelChoice choice = state.choice();
+            return new CheckModelView(choice == null ? null : choice.category(), choice == null ? null : choice.tier(), state.unreadable());
+        }
+    }
+
+    /** 배포 뒤 확인이 돌 범주와 단계를 정하는 요청이다. 그룹이 켠 범주의 채운 단계여야 한다. */
+    public record ChooseCheckModelRequest(@NotBlank @Size(max = 64) String category, @NotNull ModelTier tier) {
     }
 
     /**
