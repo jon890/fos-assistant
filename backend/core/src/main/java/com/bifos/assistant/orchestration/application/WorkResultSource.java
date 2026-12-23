@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -236,16 +237,17 @@ public class WorkResultSource implements AutoTurnResultSource {
             }
         }
         return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
-            rows.stream().anyMatch(this::fromUnattendedWork));
+            rows.stream().anyMatch(row -> judge(row, origins::fromUnattendedWork)),
+            rows.stream().anyMatch(row -> judge(row, origins::viewOnly)));
     }
 
 
     /** 결과를 만든 실행의 값이다. 시작하지 못해 실행이 없는 줄은 맡긴 쪽의 값이다. 다시 하려다 시작하지 못한 줄은 옛 실행이 남아 있어 고친 쪽도 본다. */
-    private boolean fromUnattendedWork(DelegatedSubtask row) {
+    private static boolean judge(DelegatedSubtask row, Predicate<Long> byExecution) {
         if (row.unattendedEdit() || row.currentExecutionId() == null) {
-            return row.startedFromUnattendedWork(origins::fromUnattendedWork);
+            return row.startedFromUnattendedWork(byExecution);
         }
-        return origins.fromUnattendedWork(row.currentExecutionId());
+        return byExecution.test(row.currentExecutionId());
     }
 
 

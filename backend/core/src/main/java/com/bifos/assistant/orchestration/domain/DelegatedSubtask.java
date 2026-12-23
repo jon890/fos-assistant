@@ -292,7 +292,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
      * 이 일이 사람이 시작하지 않은 일에서 나왔는가. 맡긴 실행이 있으면 그 실행의 값이고, 사람이 보낸 스킬 메시지로 맡긴 일은 거짓이다. 질문을 계기로 올라온 일은 처음
      * 맡긴 실행의 값이다. 그 실행은 {@code create_key} 에만 남아 있다. 사람이 시작하지 않은 실행이 이 줄을 더하거나 다시 하게 하거나 질문에 대신 답했으면 처음 맡긴 쪽과 상관없이 참이다.
      *
-     * @param byExecution 실행 번호로 그 실행의 값을 내는 함수. 번호를 모르면 null 을 넘기고, 그때는 참을 내야 한다
+     * @param byExecution 실행 번호로 그 실행의 값을 내는 함수. 습관 문서의 출처나 바깥 서비스를 보기만 하는지를 묻는다. 번호를 모르면 null 을 넘긴다
      */
     public boolean startedFromUnattendedWork(Predicate<Long> byExecution) {
         if (unattendedEdit) {

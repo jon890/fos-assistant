@@ -489,6 +489,7 @@ class ProactiveCheckTurnTest {
             .doesNotContain(UnattendedInstructions.SECTION)
             .contains("<fos-check-result>");
         assertThat(onlyCheck().writesAllowed()).as("옮겨 적은 값").isTrue();
+        assertThat(executions.findById(onlyCheck().rootExecutionId()).orElseThrow().viewOnly()).as("뒤따르는 실행이 물려받을 값").isFalse();
     }
 
 
@@ -502,6 +503,7 @@ class ProactiveCheckTurnTest {
         assertThat(stub().received().getLast().instructions())
             .contains(UnattendedInstructions.SECTION)
             .doesNotContain("승인 없는 쓰기는 맡은 일에 필요한 만큼");
+        assertThat(executions.findById(onlyCheck().rootExecutionId()).orElseThrow().viewOnly()).as("뒤따르는 실행이 물려받을 값").isTrue();
     }
 
 

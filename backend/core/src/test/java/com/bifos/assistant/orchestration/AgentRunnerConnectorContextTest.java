@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.usage.tree.application.dto.WorkOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
@@ -106,6 +107,7 @@ class AgentRunnerConnectorContextTest {
     private static final String DATE_LINE = "오늘은 2026년 10월 1일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH;
     private static final Instant REQUEST_RECEIVED_AT = Instant.parse("2026-10-01T00:00:00Z");
     private final CurrentUser user = new CurrentUser(1L, "runner@example.com", "가", 1L, UserRole.MEMBER);
+    private final UnattendedOrigins origins = mock(UnattendedOrigins.class);
     private final AgentExecution started = mock(AgentExecution.class);
     private final AgentExecution completed = mock(AgentExecution.class);
     private AgentRunner runner;
@@ -163,7 +165,7 @@ class AgentRunnerConnectorContextTest {
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null),
-            mock(PersonalRunFailures.class), mock(DelegatedAsks.class), mock(UnattendedOrigins.class));
+            mock(PersonalRunFailures.class), mock(DelegatedAsks.class), origins);
     }
 
 
@@ -235,6 +237,7 @@ class AgentRunnerConnectorContextTest {
     @DisplayName("살펴보기 트리의 자식은 질문 없이 Memory 를 읽고 기억을 남기는 지침은 받지 않는다")
     void excludesRememberInstructionsFromProactiveChild() {
         when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)));
+        when(origins.viewOnly(10L)).thenReturn(true);
 
         runner.run(
             user,
@@ -269,6 +272,7 @@ class AgentRunnerConnectorContextTest {
         runChildOf(10L, false);
 
         assertThat(submitted().instructions()).doesNotContain(UnattendedInstructions.SECTION);
+        assertThat(recordedSnapshot().viewOnly()).as("실행 줄에 적을 값").isFalse();
     }
 
 
@@ -278,6 +282,18 @@ class AgentRunnerConnectorContextTest {
         runChildOf(null, true);
 
         assertThat(submitted().instructions()).contains(UnattendedInstructions.SECTION);
+    }
+
+
+    @Test
+    @DisplayName("보기만 하는 실행이 맡긴 하위 실행은 트리에 무인 표시가 없어도 같은 기준을 받고 실행 줄에 적는다")
+    void childInheritsViewOnlyFromParent() {
+        when(origins.viewOnly(10L)).thenReturn(true);
+
+        runChildOf(10L, false);
+
+        assertThat(submitted().instructions()).contains(UnattendedInstructions.SECTION);
+        assertThat(recordedSnapshot().viewOnly()).as("실행 줄에 적을 값").isTrue();
     }
 
 
@@ -306,7 +322,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            unattended);
+            new WorkOrigin(unattended, unattended));
     }
 
 
@@ -314,6 +330,7 @@ class AgentRunnerConnectorContextTest {
     @DisplayName("예약 작업 트리의 자식은 기억 지침만 받고 최신 정보와 출처 절과 날짜 줄은 받지 않는다")
     void excludesSearchInstructionsFromScheduledChild() {
         when(executionRepository.countUnattendedIn(List.of(10L))).thenReturn(1L);
+        when(origins.viewOnly(10L)).thenReturn(true);
 
         runner.run(
             user,
@@ -458,7 +475,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            false);
+            new WorkOrigin(false, false));
     }
 
 

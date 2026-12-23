@@ -220,7 +220,8 @@ public class ChatTurnRunner {
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
                 context = delegationTargets.appendTo(context, user, routed.agent().id(), proactive.check().delegateCodes());
             }
-            context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly(intent)));
+            boolean viewOnly = viewOnly(intent);
+            context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
             // 사용자마다 다른 비서 이름은 공통 지시와 맡길 곳 뒤에 둔다. 모든 사용자에게 같은 앞부분이 바뀌지 않는다(agent-avatar spec REQ3)
             context = assistantName.appendTo(context, user, routed.agent());
             timing.stop(PrepPart.CONTEXT);
@@ -230,7 +231,8 @@ public class ChatTurnRunner {
                 context.instructionsHash(),
                 context.omittedItems(),
                 sourceRefs(context, intent),
-                fromUnattendedWork);
+                fromUnattendedWork,
+                viewOnly);
 
             StartedModelExecution<PendingTurn> started;
             try {
@@ -382,16 +384,16 @@ public class ChatTurnRunner {
 
 
     /**
-     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시를 사용자가 다시 시도로 열면 그 자리에서 보는 실행이라 거짓이다. 예약 작업이 카드로 물은 뒤 따로 돈
-     * 일의 결과({@code memoryReadOnly})와, 예약 작업이 띄운 로그인 뒤 이어 가는 turn 은 그 일의 기준을 그대로 따른다.
+     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 turn 인가. 예약 작업의 지시를 사용자가 다시 시도로 열면 그 자리에서 보는 실행이라 거짓이다. 로그인 뒤 이어 가는 답과
+     * 맡긴 일의 결과를 전하는 답은 처음 연 실행의 값을 물려받는다. 정한 값은 실행 줄에 적어 그 뒤의 실행이 읽는다.
      */
     private boolean viewOnly(TurnIntent intent) {
         return switch (intent) {
             case TurnIntent.Fresh ignored -> false;
             case TurnIntent.RetryQuestion ignored -> false;
             case TurnIntent.StopReply ignored -> false;
-            case TurnIntent.DelegationResults results -> results.fromUnattended() || results.memoryReadOnly();
-            case TurnIntent.LoginContinuation continuation -> origins.unattendedTree(continuation.originExecutionId());
+            case TurnIntent.DelegationResults results -> results.viewOnly();
+            case TurnIntent.LoginContinuation continuation -> origins.viewOnly(continuation.originExecutionId());
             case TurnIntent.Scheduled ignored -> true;
             case TurnIntent.ProactiveCheck proactive -> proactive.check().viewOnly();
         };

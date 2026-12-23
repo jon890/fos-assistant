@@ -19,7 +19,7 @@
 
 #### 보기만 하는 기준
 
-- 대상은 예약 작업, 매일 깨우기, 사건 실행, 아침 브리핑, 비서 제안과 기억 정리, 그리고 이 실행들이 맡긴 하위 실행이다. 사용자가 단추를 눌러 바로 보는 살펴보기와 대화는 대상이 아니다.
+- 대상은 예약 작업, 매일 깨우기, 사건 실행, 아침 브리핑, 비서 제안과 기억 정리, 그리고 이 실행들이 맡긴 하위 실행이다. 사용자가 단추를 눌러 바로 보는 살펴보기와 대화는 대상이 아니다. 로그인 뒤 이어 가는 답과 맡긴 일의 결과를 전하는 답은 처음 연 실행의 기준을 물려받는다. 그 값은 실행 줄의 `view_only` 에 적는다.
 - 기준의 글은 `UnattendedInstructions` 한 곳에 두고, 대화 turn 과 맡긴 실행이 지시문을 만드는 두 자리에서 붙인다. 실행마다의 지시에는 되풀이하지 않는다.
 - 보는 일인지는 모델이 판단한다. 서버는 도구 이름이나 화면으로 다시 판단하지 않고, 이 기준 때문에 새로 막는 호출도 없다. 아래의 도구 경계와 결제, 비밀값, 권한, 승인, 시간과 횟수 상한은 그대로다.
 - 앱 안에 남기는 것(답, 할 일, 알림, 기억, 결과 파일)은 그대로 한다. 비서 제안은 할 일 대신 카드에, 아침 브리핑은 결과 항목에 남긴다.
@@ -64,4 +64,4 @@
 
 ### 확인 방법
 
-`ProactiveCheckReadinessTest` 의 시작 판정, `EventToolGuardTest` 의 순서, 사건 트리와 브리핑 트리의 플러그인 쓰기 거절 통합 테스트. 기준을 받는 실행과 받지 않는 실행은 `ChatServiceTest`, `ProactiveCheckTurnTest`, `AgentRunnerConnectorContextTest` 가, 실제 모델의 동작은 품질 묶음 `unattended-view-only` 가 본다.
+`ProactiveCheckReadinessTest` 의 시작 판정, `EventToolGuardTest` 의 순서, 사건 트리와 브리핑 트리의 플러그인 쓰기 거절 통합 테스트. 기준을 받는 실행과 받지 않는 실행은 `ChatServiceTest`, `ProactiveCheckTurnTest`, `AgentRunnerConnectorContextTest` 가, 이어 가는 답과 결과 답이 물려받는 것은 `NextStepHabitTurnTest` 가, 실제 모델의 동작은 품질 묶음 `unattended-view-only` 가 본다.

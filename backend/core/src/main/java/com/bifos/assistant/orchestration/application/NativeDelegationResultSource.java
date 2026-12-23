@@ -179,7 +179,8 @@ public class NativeDelegationResultSource implements AutoTurnResultSource, Conve
             input(row, status, goal, body, now),
             null,
             unattended,
-            status.name()).withOrigin(unattendedOrigins.fromUnattendedWork(row.originExecutionId()));
+            status.name()).withOrigin(
+                unattendedOrigins.fromUnattendedWork(row.originExecutionId()), unattendedOrigins.viewOnly(row.originExecutionId()));
     }
 
 

@@ -29,13 +29,17 @@ public class UnattendedOrigins {
 
 
     /**
-     * 그 실행의 트리 루트가 사람이 없는 실행(예약 작업, 먼저 살펴보기)으로 적혔는가. 로그인 뒤 이어 가는 turn 이 바깥 서비스를 보기만 할지 정할 때 쓴다. 줄을 찾지 못하면
-     * 사람과의 대화로 본다. 참으로 보면 사용자가 대화에서 시킨 쓰기까지 하지 않게 된다.
+     * 그 실행이 바깥 서비스를 보기만 하는 실행인가. 로그인 뒤 이어 가는 답, 하위 실행, 결과를 전하는 답이 앞 실행의 이 값을 물려받는다. 값을 적기 전의 실행은 트리 루트의
+     * 무인 표시로 정한다. 실행을 찾지 못하면 사람과의 대화로 본다. 참으로 보면 사용자가 대화에서 시킨 쓰기까지 하지 않게 된다.
      */
-    public boolean unattendedTree(Long executionId) {
-        return executionId != null && executions.findById(executionId)
-            .filter(execution -> executions.countUnattendedIn(List.of(execution.treeRootId())) > 0)
-            .isPresent();
+    public boolean viewOnly(Long executionId) {
+        return executionId != null && executions.findById(executionId).map(this::judgeViewOnly).orElse(false);
+    }
+
+
+    /** 하나라도 바깥 서비스를 보기만 하는 실행인가. 비어 있으면 거짓이다. */
+    public boolean anyViewOnly(Collection<AgentExecution> found) {
+        return found.stream().anyMatch(this::judgeViewOnly);
     }
 
 
@@ -54,6 +58,12 @@ public class UnattendedOrigins {
         return questionMessageId == null
             || executions.findFirstByUserIdAndConversationIdAndQuestionMessageIdOrderByIdAsc(userId, conversationId, questionMessageId)
                 .map(this::judge).orElse(true);
+    }
+
+
+    private boolean judgeViewOnly(AgentExecution execution) {
+        return execution.viewOnly() != null ? execution.viewOnly()
+            : executions.countUnattendedIn(List.of(execution.treeRootId())) > 0;
     }
 
 
