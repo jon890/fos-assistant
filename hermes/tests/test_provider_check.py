@@ -122,6 +122,20 @@ class ProviderCheckTest(unittest.TestCase):
             self.watcher.poll()
         self.assertIsNone(self.answer()["registered"])
 
+    def test_watching_stops_when_the_request_is_gone(self):
+        """등록이 자리 잡는지 보는 도중 요청이 사라지면 더 보지 않고 답도 남기지 않는다"""
+        def give_up(home, provider, rescan=False):
+            self.reads.append(rescan)
+            (self.home / self.check.REQUEST_FILE).unlink(missing_ok=True)
+            return "a"
+
+        with mock.patch.object(self.check, "_registration", give_up), \
+                mock.patch.object(self.check, "STABLE_SECONDS", 0.2):
+            self.ask(changed=True)
+            self.watcher.poll()
+        self.assertEqual(self.reads, [True])
+        self.assertIsNone(self.answer()["registered"])
+
     def test_bad_requests_are_ignored(self):
         """모양이 다른 요청에는 답하지 않는다"""
         for values in ({"number": "../x"}, {"provider": "../x"}, {"changed": "yes"}):

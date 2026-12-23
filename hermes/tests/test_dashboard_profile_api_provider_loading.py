@@ -238,6 +238,13 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         self.assertEqual(self.confirm([True, False, True], (0.01, 0.01)),
                          ("REGISTERED", [True, False, True, False, False], 1))
 
+    def test_registration_lost_every_time_stops_watching(self):
+        """되살릴 때마다 다시 잃어도 되살린 횟수의 합이 상한에 이르면 다시 보기를 새로 시작하지 않는다"""
+        limit = self.loading.MAX_RELOADS
+        states = [True] + [False, True] * (limit * 3)
+        status, _, reloads = self.confirm(states, (0.001,))
+        self.assertEqual((status, reloads), ("REGISTERED", limit))
+
     def test_unchanged_registration_is_not_watched(self):
         """바뀐 것이 없고 등록돼 있으면 한 번만 묻는다"""
         self.assertEqual(self.confirm([True], (0.01, 0.01), changed=False), ("REGISTERED", [False], 0))
