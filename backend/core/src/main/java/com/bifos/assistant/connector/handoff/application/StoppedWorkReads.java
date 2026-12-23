@@ -72,8 +72,8 @@ public class StoppedWorkReads {
 
 
     /**
-     * 그 판정 줄의 멈춘 자리 글이다. 화면 목록이 쓴다. 로그인과 연결 넘기기는 사이트나 서비스 이름을 붙이고, 그 밖의 넘기기는 단계 이름, 승인은 플러그인
-     * 이름을 붙인다. 넘기기가 닫힌 승인 줄은 승인 자리다. 줄이 없으면 비어 있다.
+     * 그 판정 줄의 멈춘 자리 글이다. 브리핑 화면, 모델 입력, 이어 하기 기록이 쓴다. 로그인과 연결 넘기기는 이름표나 등록 도메인을 붙이고, 그 밖의 넘기기는
+     * 단계 이름, 승인은 플러그인 이름을 붙인다. 넘기기가 닫힌 승인 줄은 승인 자리다. 줄이 없으면 비어 있다.
      */
     public Optional<String> place(UUID publicId) {
         return actions.findByPublicId(publicId).map(action -> place(action, false));
@@ -81,7 +81,7 @@ public class StoppedWorkReads {
 
 
     /**
-     * 모델에게 다시 시키는 글의 멈춘 자리다. 화면 목록의 {@link #place} 와 달리 사이트는 등록 도메인으로만 가리킨다. 줄이 없으면 비어 있다.
+     * 모델에게 다시 시키는 글의 멈춘 자리다. {@link #place} 가 이름표를 쓸 때와 달리 사이트는 등록 도메인으로만 가리킨다. 줄이 없으면 비어 있다.
      */
     public Optional<String> modelPlace(UUID publicId) {
         return actions.findByPublicId(publicId).map(action -> place(action, true));
@@ -92,7 +92,7 @@ public class StoppedWorkReads {
         HandoffNeed need = action.handoff() == null ? null : action.handoff().need();
         // 승인 줄이 아닌 넘기기는 닫힌 뒤에도 넘기기 자리다. [이어 하기] 를 다시 누르면 앞에서 닫은 넘기기의 자리를 읽는다
         if (need != null && (action.handoff().closedAt() == null || action.status() == null)) {
-            String site = model ? siteNames.reference(action) : siteNames.of(action);
+            String site = model ? siteNames.reference(action) : siteNames.label(action);
             return need.placeNamesSite() ? site + " " + need.label() : need.label();
         }
         String title = handoffs.titleOf(action);

@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>어디서 이름을 정할지는 {@link HandoffSite} 가 정한다. 플러그인의 넘기기는 카탈로그의 플러그인 이름이다. Control Plane 이 낸 넘기기(사이트 연결,
  * 에이전트의 브라우저 로그인, 화면 조작)는 플러그인 번호가 모두 같아 사이트를 구분하지 못하므로, 사이트 연결이 적은 사이트를 먼저 쓰고 없으면 남긴 탭의
- * 지금 주소에서 사이트를 읽는다. 둘 다 없으면 플러그인 이름이다. {@link #of} 는 화면 목록의 공개 이름이고, {@link #label} 은 알림과 일의 이름에 쓰는 이름표나
+ * 지금 주소에서 사이트를 읽는다. 둘 다 없으면 플러그인 이름이다. {@link #of} 는 확인한 공개 이름이고, {@link #label} 은 알림, 일의 이름, 브리핑의 멈춘 일 줄에 쓰는 이름표나
  * 등록 도메인이다. 탭 주소는 CDP 를 부르므로 트랜잭션 밖에서 읽고, 읽은 호스트만 이름 결정에 넘긴다.
  */
 @Component
@@ -39,7 +39,7 @@ public class HandoffSiteNames {
     }
 
 
-    /** 화면 목록이 쓰는 공개 이름이다. 확인한 이름이 없으면 이름표나 등록 도메인이다. */
+    /** 확인한 공개 이름이다. 확인한 이름이 없으면 이름표나 등록 도메인이다. 브리핑의 멈춘 일 줄은 이 이름을 쓰지 않는다. */
     public String of(ConnectorAction action) {
         return switch (HandoffSite.of(action)) {
             case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());

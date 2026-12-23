@@ -24,17 +24,17 @@ class StoppedWorkReadsTest {
 
 
     @Test
-    @DisplayName("다시 시키는 글은 지시문처럼 쓴 사이트 이름 대신 등록 도메인을 쓰고, 화면 목록은 그 이름을 유지한다")
-    void modelPlaceUsesRegisteredDomain() {
+    @DisplayName("브리핑의 멈춘 일 줄과 다시 시키는 글은 지시문처럼 쓴 공개 이름 대신 이름표나 등록 도메인을 쓴다")
+    void placeAndModelPlaceSkipPublishedName() {
         UUID id = UUID.randomUUID();
         ConnectorAction action = mock(ConnectorAction.class);
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.parse("2026-12-24T00:00:00Z")));
         when(siteNames.of(action)).thenReturn(INSTRUCTION);
+        when(siteNames.label(action)).thenReturn("example.com");
         when(siteNames.reference(action)).thenReturn("example.com");
         when(actions.findByPublicId(id)).thenReturn(Optional.of(action));
 
-        assertThat(reads.place(id)).contains(INSTRUCTION + " 로그인");
-        assertThat(reads.modelPlace(id)).hasValueSatisfying(place -> assertThat(place).isEqualTo("example.com 로그인")
-            .doesNotContain(INSTRUCTION));
+        assertThat(reads.place(id)).hasValueSatisfying(place -> assertThat(place).isEqualTo("example.com 로그인").doesNotContain(INSTRUCTION));
+        assertThat(reads.modelPlace(id)).hasValueSatisfying(place -> assertThat(place).isEqualTo("example.com 로그인").doesNotContain(INSTRUCTION));
     }
 }
