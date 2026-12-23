@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -582,21 +583,27 @@ class SimpleAuthScreensTest {
 
 
     @Test
-    @DisplayName("결제 창에 보낸 뒤 실패하면 요청됐는지 모른다고 알리고, 값이 없으면 보내지 않는다")
+    @DisplayName("결제 창에 보낸 뒤 실패하면 page_changed 를 비롯해 어느 code 여도 요청됐는지 모른다고 알리고, 값이 없으면 보내지 않는다")
     void paymentFailureAfterSendingIsUnsure() {
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
         var sends = new ArrayList<String>();
+        var code = new AtomicReference<String>();
         service.handler = (action, request) -> {
             if (action != BrowserLoginLink.Action.AUTH) {
                 return answer(action, request);
             }
             sends.add("sent");
-            throw new BrowserLoginLink.Refused("timeout");
+            throw new BrowserLoginLink.Refused(code.get());
         };
 
         assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
         assertThat(sends).isEmpty();
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.UNSURE);
-        assertThat(sends).hasSize(1);
+        for (String refused : List.of("timeout", "page_changed", "invalid_login_request")) {
+            sends.clear();
+            code.set(refused);
+            assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), SimpleAuthScreensTest::paymentValues)).as(refused)
+                .isEqualTo(PaymentIdentityOutcome.UNSURE);
+            assertThat(sends).as(refused).hasSize(1);
+        }
     }
 }

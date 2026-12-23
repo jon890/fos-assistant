@@ -372,6 +372,7 @@ public class SimpleAuthScreens {
                 fields.add(each);
                 filled.put(field.kind(), LoginFill.chars(values.get().get(field.kind()).orElseThrow()));
             }
+            // 값을 다 채우면 스스로 요청하는 사이트는 요청이 갔어도 page_changed 로 답할 수 있다. code 로 나누지 않고 보낸 뒤의 실패는 모두 모른다고 본다
             sent.set(true);
             JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, Map.of("tabId", tab, "purpose", "payment",
                 "site", LoginReads.site(digest.host()), "host", digest.host(), "documents", screen.documents(), "frameId", button.frameId(),
