@@ -1670,7 +1670,7 @@ test(
 test(
   "격리 Chromium에서 같은 번호면 주변 글이 바뀌어도 누르고 번호가 밀리면 주변 글로 다시 찾는다",
   { skip: !process.env.TEST_CHROMIUM },
-  async () => {
+  async (t) => {
     const { chromium, selectors } = await import("playwright-core");
     const engine = "fosrebind";
     await selectors.register(
@@ -1752,6 +1752,116 @@ test(
         );
       assert.equal((await run(driver, act)).done, 1);
       assert.equal(await button.getAttribute("data-open"), "yes");
+
+      await t.test(
+        "클릭 직전 같은 이름의 단추가 늘어나면 누르지 않는다",
+        async () => {
+          await button.evaluate((node) => node.removeAttribute("data-open"));
+          driver.click = async (command, timeout) => {
+            // 서비스가 읽은 화면을 대조하고 실제 클릭을 맡기는 시점에 바꾼다.
+            await page.locator("main").evaluate((node) => {
+              node.insertAdjacentHTML("beforeend", "<button>펼치기</button>");
+            });
+            return click(command, Math.min(timeout, 2_000));
+          };
+
+          const result = await run(driver, act);
+
+          assert.equal(
+            await page.getByRole("button", { name: "펼치기" }).count(),
+            3,
+          );
+          assert.equal(await button.getAttribute("data-open"), null);
+          assert.equal(result.done, 0);
+          assert.equal(result.stopped, "changed");
+        },
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "같은 이름과 주변 글의 구매 단추가 두 영역에 있고 무관한 시계 문구가 바뀌어도 읽은 영역의 단추만 누른다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosrebindregions";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<main><button id="clock">할인 종료 10초</button>
+          <section class="product"><div><div>상품 선택 <button onclick="this.dataset.open='yes'">구매하기</button></div></div></section>
+          <section class="sticky"><div><div>상품 선택 <button onclick="this.dataset.open='yes'">구매하기</button></div></div></section></main>`,
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto(URL_NOW);
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      const before = (await driver.read()) as {
+        document: string;
+        elements: {
+          ref: string;
+          kind: string;
+          label: string;
+          click_key: string;
+        }[];
+      };
+      const buttons = before.elements.filter((row) => row.label === "구매하기");
+      assert.equal(buttons.length, 2);
+      assert.ok(buttons[0].click_key);
+      assert.notEqual(buttons[0].click_key, buttons[1].click_key);
+      const chosen = buttons[0];
+      const request = parseAct({
+        documentUrl: URL_NOW,
+        document: before.document,
+        steps: [
+          {
+            action: "click",
+            target: target(chosen.ref, chosen.kind, chosen.label, {
+              clickMatch: { key: chosen.click_key, names: 2 },
+              rows: before.elements.map(({ ref, kind, label }) => [
+                ref,
+                kind,
+                label,
+                false,
+              ]),
+            }),
+            effect: "write",
+          },
+        ],
+      });
+      assert.ok(request);
+      await page.locator("#clock").evaluate((node) => {
+        node.textContent = "할인 종료 9초";
+      });
+      await page.locator(".product").evaluate((node) => {
+        node.classList.add("active");
+      });
+      assert.equal((await run(driver, request)).done, 1);
+      assert.equal(
+        await page.locator(".product button").getAttribute("data-open"),
+        "yes",
+      );
+      assert.equal(
+        await page.locator(".sticky button").getAttribute("data-open"),
+        null,
+      );
     } finally {
       await browser.close();
     }
@@ -3285,6 +3395,79 @@ test(
         ["인증 제목", `<h2>결제 비밀번호 입력</h2>${line(keys(14))}`, true],
         ["결제 제목", `<h2>결제 수단</h2>${line(keys(14))}`, true],
         ["이체 제목", `<h2>계좌 이체</h2>${line(keys(14))}`, true],
+        ...[
+          "<p>비밀번호를</p><p>입력해 주세요</p>",
+          "<p>비밀번호 6자리를</p><p>눌러 주세요</p>",
+          "<p>핀번호를 입력하세요</p>",
+          "<p>핀번호 6자리를 입력하세요</p>",
+          "<p>비밀번호 6자리</p>",
+          "<p>PIN 번호 6자리</p>",
+          "<div>인증번호</div>",
+          '<div role="textbox" aria-label="결제 비밀번호">&nbsp;</div>',
+        ].map((guide): [string, string, boolean] => [
+          `키와 떨어진 안내 ${guide}`,
+          `<div>${guide}</div><section><div><div>${line(keys(12))}</div></div></section>`,
+          true,
+        ]),
+        [
+          "상품 글의 비밀번호, 인증번호 낱말",
+          `<p>비밀번호 설정이 되는 도어록 특가</p><p>인증번호 문자 발송 서비스 상품</p>${line(keys(14))}`,
+          false,
+        ],
+        ...[
+          "<p>비밀번호 찾기</p><p>회원가입</p><p>검색어를 입력하세요</p>",
+          "<p>아이디/비밀번호 찾기</p><p>쿠폰 번호 입력</p>",
+          "<p>앱 다운로드</p><p>카드사 승인 안내</p>",
+          "<p>여행용 비밀번호 3자리 자물쇠 특가</p>",
+        ].map((text): [string, string, boolean] => [
+          `막지 않는 상품 글 ${text}`,
+          `${text}${line(keys(14))}`,
+          false,
+        ]),
+        [
+          "떨어진 곳의 작은 찜 단추 190개",
+          `${line(keys(14))}${'<div><div><div><button style="width:24px;height:24px"></button></div></div></div>'.repeat(190)}`,
+          false,
+        ],
+        ["한 묶음의 단추가 너무 많음", line(keys(201)), true],
+        [
+          "키 옆의 핀번호 낱말",
+          `<div><span>핀번호 확인</span>${line(keys(12))}</div>`,
+          true,
+        ],
+        [
+          "키 둘레의 암호화 키패드 글",
+          `<section><span>암호화 키패드</span>${line(keys(12))}</section>`,
+          true,
+        ],
+        [
+          "암호화 키패드 안내",
+          `<p>보안 암호화 키패드가 적용되었습니다</p>${line(keys(12))}`,
+          true,
+        ],
+        ...[
+          "키패드 0",
+          "버튼 1",
+          "숫자키 1",
+          "1 입력",
+          "btn 1",
+          "num_1",
+          "key-1",
+          "No.1",
+          "1.png",
+        ].map((name): [string, string, boolean] => [
+          `숫자 이름 ${name}`,
+          line(keys(12).map(() => key("", `<img alt="${name}">`))),
+          true,
+        ]),
+        ...[
+          ["36px 화면 네 개", 4, 36, 44],
+          ["낮은 화면 한 개", 1, 200, 18],
+        ].map(([name, count, width, height]): [string, string, boolean] => [
+          String(name),
+          `${`<iframe src="https://other.example.org/t" style="width:${width}px;height:${height}px;border:0"></iframe>`.repeat(Number(count))}${line(keys(12))}`,
+          true,
+        ]),
         [
           "한 겹 더 감싼 10개짜리 네 줄",
           `<div>${Array.from(
@@ -3411,6 +3594,20 @@ test(
         // 결제 제목만 있는 화면은 결제 화면 판정이 따로 있어 인증 여부는 키패드 표시를 따른다
         assert.equal(read.authentication_required, keypad, name);
       }
+      // 구매를 맡긴 탭에 결제 단추가 있으면 한 줄 키도 키패드로 본다
+      for (const [button, keypad] of [
+        ["<button>결제하기</button>", true],
+        ["<button>₩18,900 결제하기</button>", true],
+        ["<button>결제 완료하기</button>", true],
+        ['<a href="https://shop.example.org/pay">결제하기</a>', false],
+        ["<button>구매하기</button>", false],
+      ] as const) {
+        await page.setContent("<!doctype html>" + line(keys(12)) + button);
+        const read = (await page.evaluate(
+          pageExpression({ op: "read", purchaseAssigned: true }),
+        )) as { authentication_required: boolean };
+        assert.equal(read.authentication_required, keypad, button);
+      }
       // 비밀 칸 바로 옆의 한 줄 키 묶음은 조작하지 못하게 잠근다
       await page.setContent(
         `<!doctype html><div><form><input type="password"></form></div>${line(keys(14))}`,
@@ -3466,6 +3663,340 @@ test(
           link,
         );
       }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "결제 내역의 메뉴 링크는 결제 확정을 막되 주문 상세 이동은 허용하고 주문서와 인증 화면은 보호한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      const engine = "foshistorylinks";
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<h1>합성 주문 내역</h1>",
+        }),
+      );
+      const page = await context.newPage();
+      const session = await context.newCDPSession(page);
+      const driver = playwrightDriver(page, session, engine);
+      await page.goto("https://shop.example.org/history");
+      await page.setContent(`<nav><a href="#">결제</a><a href="/history">결제 현재 페이지</a>
+        <a href="#">송금</a></nav><button>예약·주문</button>
+        <a href="/history/detail">주문 상세 보기</a>`);
+      const history = (await driver.read()) as {
+        url: string;
+        document: string;
+        payment_screen: boolean;
+        elements: Element[];
+      };
+      assert.equal(history.payment_screen, false);
+      const rows = screenRows(history, publicUrl);
+      const menu = rows.find((row) => row.label === "결제")!;
+      assert.equal(menu.human, true);
+      assert.equal(menu.reason, "payment");
+      assert.equal(rows.find((row) => row.label === "송금")?.human, true);
+      for (const effect of ["approved", "payment-confirm"]) {
+        const refused = await run(driver, {
+          ...request([{ action: "click", target: targetRow(menu), effect }]),
+          document: history.document,
+          documentUrl: history.url,
+        });
+        assert.equal(refused.done, 0, effect);
+      }
+      const detail = rows.find((row) => row.label === "주문 상세 보기")!;
+      const effect = history.elements.find(
+        (row) => row.ref === detail.ref,
+      )?.effect;
+      assert.ok(detail.free);
+      assert.match(String(effect), /^link:/);
+      const opened = await run(driver, {
+        ...request([
+          {
+            action: "goto",
+            target: targetRow(detail),
+            href: detail.href,
+            free: true,
+            effect,
+          },
+        ]),
+        document: history.document,
+        documentUrl: history.url,
+      });
+      assert.equal(opened.done, 1);
+      assert.equal(page.url(), "https://shop.example.org/history/detail");
+
+      for (const markup of [
+        "<button>결제</button>",
+        '<a href="#">결제하기</a>',
+        '<a href="#">결제확정</a>',
+        '<a href="#">19,900원 결제</a>',
+        '<a role="button" href="#">결제</a>',
+        '<h2>주문/결제</h2><a href="#">결제</a>',
+        '<h2>결제 수단</h2><select><option>카드</option></select><a href="#">결제</a>',
+        '<select aria-label="결제 수단"><option>카드</option></select><a href="#">결제</a>',
+        '<input autocomplete="cc-number"><a href="#">결제</a>',
+        '<h2>결제 비밀번호 입력</h2><a href="#">결제</a>',
+      ]) {
+        await page.setContent(
+          `${markup}<a href="/history/detail">주문 상세 보기</a>`,
+        );
+        const sheet = (await driver.read()) as {
+          payment_screen: boolean;
+          elements: Element[];
+        };
+        assert.equal(sheet.payment_screen, true, markup);
+        assert.equal(
+          sheet.elements.find((row) => row.label === "주문 상세 보기")?.effect,
+          "locked",
+          markup,
+        );
+      }
+      await page.setContent(
+        '<h2>결제 비밀번호 입력</h2><input type="password" aria-label="결제 비밀번호">',
+      );
+      const authentication = (await driver.read()) as {
+        authentication_required: boolean;
+        elements: Element[];
+      };
+      assert.equal(authentication.authentication_required, true);
+      assert.equal(
+        authentication.elements.find((row) => row.label === "결제 비밀번호")
+          ?.human_only,
+        true,
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "사이트 메뉴의 송금 분류 제목은 이체 화면으로 보지 않아 주문 상세를 열 수 있고, 이체 화면의 송금 제목은 그대로 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<h1>합성 내역</h1>",
+        }),
+      );
+      await page.goto("https://shop.example.org/history");
+      const read = async (markup: string) => {
+        await page.setContent(markup);
+        return (await page.evaluate(pageExpression())) as {
+          payment_screen: boolean;
+          elements: { effect: string; label: string }[];
+        };
+      };
+      const detail = '<a href="/history/detail">주문 상세 보기</a>';
+      const header =
+        '<header><h1><a href="/history?all=1">결제</a></h1></header>';
+      const menu = (transfer: string, extra = "") =>
+        `<div><div><h3>쇼핑</h3><ul><li><a href="/shop">쇼핑 홈</a></li></ul></div>
+          <div>${transfer}</div>
+          <div><h3>카드</h3><ul><li><a href="/card">카드 안내</a></li></ul></div>${extra}</div>`;
+      const category =
+        '<h3>송금</h3><ul><li><a href="/send">송금</a></li></ul>';
+
+      const banner = '<div><iframe title="광고"></iframe></div>';
+      const history = await read(header + detail + menu(category, banner));
+      assert.equal(history.payment_screen, false);
+      assert.match(
+        String(
+          history.elements.find((row) => row.label === "주문 상세 보기")
+            ?.effect,
+        ),
+        /^link:/,
+      );
+
+      for (const [name, markup] of [
+        ["제목 하나뿐인 송금 화면", `<div>${category}</div>`],
+        [
+          "목록이 없는 송금 제목",
+          menu('<h3>송금</h3><a href="/send">송금</a>'),
+        ],
+        ["금액 칸이 있는 덩어리", menu(category, '<input aria-label="금액">')],
+        [
+          "제목이 든 칸에 끼운 화면",
+          menu(category + '<iframe title="송금"></iframe>'),
+        ],
+        ["단추가 있는 덩어리", menu(category, "<button>다음</button>")],
+        ["확인 링크가 있는 덩어리", menu(category, '<a href="/ok">확인</a>')],
+        [
+          "스크립트로 움직이는 링크",
+          menu('<h3>송금</h3><ul><li><a href="#">송금</a></li></ul>'),
+        ],
+        [
+          "대화 상자 안의 메뉴",
+          `<div role="dialog" aria-label="안내">${menu(category)}</div>`,
+        ],
+        ["이체 확인 제목", menu(category) + "<h2>송금 확인</h2>"],
+        [
+          "메뉴 옆에 송금 양식이 있는 화면",
+          menu(category) +
+            '<section><h2>송금</h2><input aria-label="금액"><button>보내기</button></section>',
+        ],
+        [
+          "메뉴 옆에 받는 사람을 묻는 화면",
+          menu(category) +
+            "<section><h2>홍길동님께 보낼까요?</h2><button>확인</button></section>",
+        ],
+        [
+          "role=button 만 있는 덩어리",
+          menu(category, '<div role="button">다음</div>'),
+        ],
+        [
+          "onclick 만 있는 덩어리",
+          menu(category, '<span onclick="return false">다음</span>'),
+        ],
+        [
+          "onclick 이 붙은 링크",
+          menu(category, '<a href="/next" onclick="return false">다음</a>'),
+        ],
+        [
+          "다른 칸의 iframe 안에 있는 이체 화면",
+          menu(
+            category,
+            '<div><iframe srcdoc="<h2>송금 확인</h2><button>확인</button>"></iframe></div>',
+          ),
+        ],
+        [
+          "메뉴 밖의 shadow DOM 안에 있는 이체 화면",
+          menu(category) +
+            '<div><template shadowrootmode="open"><h2>송금 확인</h2><button>확인</button></template></div>',
+        ],
+      ]) {
+        const sheet = await read(header + detail + markup);
+        assert.equal(sheet.payment_screen, true, name);
+        assert.equal(
+          sheet.elements.find((row) => row.label === "주문 상세 보기")?.effect,
+          "locked",
+          name,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "결제 링크 안팎을 단추처럼 꾸민 요소는 사람 몫으로 두고, 주문서 신호가 하나라도 있으면 메뉴로 보지 않고 화면을 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      const engine = "fospaywrapped";
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<h1>합성 화면</h1>",
+        }),
+      );
+      const page = await context.newPage();
+      const session = await context.newCDPSession(page);
+      const driver = playwrightDriver(page, session, engine);
+      await page.goto("https://shop.example.org/page");
+      type Sheet = {
+        url: string;
+        document: string;
+        payment_screen: boolean;
+        elements: Element[];
+      };
+      const pay = "document.title='paid'";
+      // 결제 표시가 바깥 링크에만 있던 모양이다. 안쪽을 눌러도 바깥 링크의 결제가 실행된다
+      for (const markup of [
+        `<a href="#" onclick="${pay}"><span role="link" tabindex="0">결제</span></a>`,
+        `<a href="#" onclick="${pay}"><span role="tab" tabindex="0">결제</span></a>`,
+        `<nav><a href="#" onclick="${pay}"><span role="link" tabindex="0">결제</span></a></nav>`,
+        `<nav><a href="#" aria-label="결제" onclick="${pay}"><span role="tab" tabindex="0">19,900원</span></a></nav>`,
+        `<span role="link" tabindex="0" onclick="${pay}">결제</span>`,
+        `<span role="tab" tabindex="0" onclick="${pay}">결제</span>`,
+      ]) {
+        await page.setContent(`${markup}<button>다른 단추</button>`);
+        const sheet = (await driver.read()) as Sheet;
+        assert.equal(sheet.payment_screen, true, markup);
+        const rows = screenRows(sheet, publicUrl).filter(
+          (row) => row.label !== "다른 단추",
+        );
+        assert.ok(rows.length > 0, markup);
+        for (const row of rows) {
+          assert.equal(row.human, true, `${markup} ${row.ref}`);
+          const refused = await run(driver, {
+            ...request([
+              { action: "click", target: targetRow(row), effect: "approved" },
+            ]),
+            document: sheet.document,
+            documentUrl: sheet.url,
+          });
+          assert.equal(refused.done, 0, markup);
+        }
+        assert.notEqual(await page.title(), "paid", markup);
+      }
+
+      // 내비게이션 안의 결제 링크라도 주문서 신호가 있으면 화면 전체를 잠근다
+      const menu = '<nav><a href="#">결제</a></nav>';
+      for (const markup of [
+        "<h2>주문하기</h2>",
+        "<h2>배송지 및 결제수단</h2>",
+        "<h2>주문 확인</h2>",
+        '<label><input type="radio" name="pay">무통장입금</label>',
+        '<input type="radio" name="pay" style="display:none"><b>간편결제</b>',
+        '<input type="radio" name="pay" style="width:0;height:0;margin:0;appearance:none"><b>머니</b>',
+        "<select><option>문 앞에 놓아 주세요</option></select>",
+      ]) {
+        await page.setContent(`${menu}${markup}<button>다음</button>`);
+        const sheet = (await driver.read()) as Sheet;
+        assert.equal(sheet.payment_screen, true, markup);
+        assert.equal(
+          sheet.elements.find((row) => row.label === "다음")?.effect,
+          "locked",
+          markup,
+        );
+      }
+
+      // 내비게이션도 내역 제목도 없으면 메뉴인지 알 수 없어 잠그고, 내역 제목이 있으면 링크 하나만 보호한다
+      const link = '<a href="#">결제</a><a href="/detail">주문 상세 보기</a>';
+      await page.setContent(link);
+      assert.equal(((await driver.read()) as Sheet).payment_screen, true);
+      await page.setContent(`<h2>결제 내역</h2>${link}`);
+      const history = (await driver.read()) as Sheet;
+      assert.equal(history.payment_screen, false);
+      assert.equal(
+        screenRows(history, publicUrl).find((row) => row.label === "결제")
+          ?.human,
+        true,
+      );
+      // 도움말의 탭 묶음에 있는 "결제" 와 "이체" 탭은 확정 단추가 아니다
+      await page.setContent(
+        '<div role="tablist"><span role="tab" tabindex="0">결제</span><span role="tab" tabindex="0">이체</span></div>',
+      );
+      const tabs = (await driver.read()) as Sheet;
+      assert.equal(tabs.payment_screen, false);
+      assert.deepEqual(
+        screenRows(tabs, publicUrl).map((row) => row.human),
+        [false, false],
+      );
     } finally {
       await browser.close();
     }

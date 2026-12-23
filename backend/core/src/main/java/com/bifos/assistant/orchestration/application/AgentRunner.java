@@ -296,7 +296,7 @@ public class AgentRunner {
 
 
     /**
-     * 맡긴 실행의 범주와 단계를 정한다(Claude 구독 스펙 REQ18). 예약 작업이 연 실행은 공용 범주다. 부모가 있으면 부모 실행이 쓴
+     * 맡긴 실행의 범주와 단계를 정한다(Claude 구독 스펙 REQ18). 예약 작업이 연 실행은 사용자 기본 범주다. 부모가 있으면 부모 실행이 쓴
      * provider 로 부모의 범주를 찾아 따르고, 부모가 공용 범주였으면 범주가 생기기 전처럼 대화의 단계로 돈다. 부모가 없는 사람의 맡김은
      * 대화의 범주를 따른다. 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다.
      */
@@ -311,7 +311,7 @@ public class AgentRunner {
         AgentExecution parent = executionRepository.findById(parentExecutionId).orElse(null);
         String category = parent == null ? null : categories.categoryOfProvider(parent.provider()).orElse(null);
         if (category == null) {
-            return modelTiers.resolveAutomatic(user, conversation, agent, null);
+            return modelTiers.resolveShared(user, conversation, agent, null);
         }
         return modelTiers.resolveDelegated(user, conversation, agent, new CategoryChoice(category, tierOf(parent.modelTier())));
     }

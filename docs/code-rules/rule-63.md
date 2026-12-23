@@ -2,7 +2,7 @@
 
 Hermes core를 고치기 전에 plugin·profile·API 경계를 쓴다.
 
-검사: [리뷰](../../AGENTS.md)
+검사: [리뷰](../../docs/code-review.md)
 
 ## 까닭
 

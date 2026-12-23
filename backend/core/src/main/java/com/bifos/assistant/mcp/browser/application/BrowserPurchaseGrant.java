@@ -1,8 +1,11 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
 import tools.jackson.databind.json.JsonMapper;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.shared.util.Sha256;
@@ -57,6 +60,8 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
+    /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
+    private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
 
 
     /**
@@ -103,9 +108,9 @@ public class BrowserPurchaseGrant {
         var grant = bound.get();
         var next = tabs.readAssigned(caller.user().id(), caller.browserTabScope(), sites, grant.tab(), grant.since());
         if (!grant.tab().equals(next.tabId()) || !grant.document().equals(next.read().document())) {
-            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(screen.dialogs().and(next.dialogs()));
         }
-        return next;
+        return next.with(screen.dialogs().and(next.dialogs()));
     }
 
 
@@ -118,19 +123,65 @@ public class BrowserPurchaseGrant {
 
     /** 마지막으로 모델에 보여 준 화면만 기억하고 본문과 입력값은 남기지 않는다. */
     public void remember(McpCaller caller, ScreenRead screen) {
+        visited(caller, screen.tabId(), screen.read().site());
         remember(caller, screen, bound(caller, screen, false).orElse(null));
+    }
+
+
+    private record PurchaseTab(Long user, String site) {
+    }
+
+
+    /** 구매로 등록한 일이 쓴 탭을 기억하고, 구매와 무관한 실행이 그 탭에서 다른 사이트로 옮겼으면 잊는다. */
+    public void visited(McpCaller caller, String tabId, String site) {
+        boolean registered = preparation.registered(caller.originExecution());
+        synchronized (this) {
+            if (registered) {
+                purchaseTabs.remove(tabId);
+                purchaseTabs.put(tabId, new PurchaseTab(caller.user().id(), site));
+                if (purchaseTabs.size() > 1024) {
+                    purchaseTabs.remove(purchaseTabs.keySet().iterator().next());
+                }
+                return;
+            }
+            PurchaseTab kept = purchaseTabs.get(tabId);
+            if (kept == null || !kept.user().equals(caller.user().id()) || site == null || site.isBlank() || site.equals(kept.site())) {
+                return;
+            }
+            if (kept.site() == null) {
+                // 창에 막혀 사이트를 몰랐던 구매 탭이다. 처음 읽은 사이트를 그 구매의 것으로 본다
+                purchaseTabs.put(tabId, new PurchaseTab(kept.user(), site));
+            } else {
+                purchaseTabs.remove(tabId);
+            }
+        }
     }
 
 
     private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
         PageRead read = screen.read();
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
+            read.paymentScreen() || read.authenticationRequired(),
             read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
         if (reads.size() > 1024) {
             Long expired = reads.keySet().iterator().next();
             reads.remove(expired);
             assigned.remove(expired);
         }
+    }
+
+
+    /**
+     * 덮은 요소를 비서에게 줄 모양으로 바꾼다. 도구는 번호를 비서가 마지막으로 읽은 화면의 것으로 해석한다. 그 화면을 읽은 뒤 뜬 팝업은 번호가 밀려 같은 번호가 다른
+     * 단추를 가리키므로, 하나라도 다르면 번호를 모두 빼고 화면을 다시 읽게 한다.
+     */
+    public synchronized Cover shown(McpCaller caller, Cover cover) {
+        Observation seen = reads.get(caller.executionId());
+        boolean same = seen != null && cover.elements().stream().allMatch(each -> {
+            ObservedElement saved = seen.elements().get(each.ref());
+            return saved != null && saved.shown().equals(ObservedElement.shownOf(each.kind(), each.label()));
+        });
+        return same ? cover : cover.withoutRefs();
     }
 
 
@@ -251,14 +302,17 @@ public class BrowserPurchaseGrant {
         }
         var scope = bound.plugin() && bound.tab().equals(bound.grantTab()) ? caller.browserTabScope() : null;
         PageActResult result = acts.shop(caller.user().id(), view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, log, scope);
-        if (result.done() > 0 && (result.status() == PageActStatus.DONE || result.status() == PageActStatus.STOPPED)) {
+        if (result.done() > 0
+            && (result.status() == PageActStatus.DONE || result.status() == PageActStatus.STOPPED || result.status() == PageActStatus.COVERED)) {
             String next = result.openedTabId() == null ? bound.tab() : result.openedTabId();
             synchronized (this) {
                 assigned.replace(caller.executionId(), bound, bound.move(next));
             }
-            return new PurchaseActOutcome(result.status() != PageActStatus.DONE, outcome(result).orElseThrow().body(), next);
+            // 단계를 다 했어도 늦게 뜬 확인 창에 막혔으면 멈춘 결과다. 성공으로 답하면 다시 누르지 말라는 안내가 빠진다
+            var outcome = outcome(caller, result).orElseThrow();
+            return new PurchaseActOutcome(outcome.refused(), outcome.body(), next);
         }
-        return outcome(result).orElseThrow();
+        return outcome(caller, result).orElseThrow();
     }
 
 
@@ -275,8 +329,8 @@ public class BrowserPurchaseGrant {
         var result = acts.assigned(caller.user().id(), view, read.screen(refs), steps, log, grant.since());
         String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
         preparation.moved(caller.originExecution(), grant, next);
-        var outcome = outcome(result).orElseThrow();
-        return new PurchaseActOutcome(outcome.refused(), outcome.body(), result.done() > 0 ? next : null);
+        var outcome = outcome(caller, result).orElseThrow();
+        return new PurchaseActOutcome(outcome.refused(), outcome.body(), result.done() > 0 && result.status() != PageActStatus.TAKEN_OVER ? next : null);
     }
 
 
@@ -291,21 +345,34 @@ public class BrowserPurchaseGrant {
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
         }
-        var claim = submissions.claim(caller.originExecution(), grant, order);
+        Optional<PurchaseSubmissions.Claim> claim;
+        try {
+            claim = submissions.claim(caller.originExecution(), grant, order);
+        } catch (PurchaseSubmissions.ConfigurationMismatch ex) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
+                "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
+        }
         if (claim.isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));
         }
         String verify = null;
+        PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
         try {
             var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
+            dialogs = result.toldDialogs();
             if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
                 notSent = true;
-                return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed", "message", "누르기 전에 화면이 바뀌었다. 주문서를 다시 읽고 준비한다."));
+                if (dialogs.open() != null) {
+                    return outcome(caller, result).orElseThrow();
+                }
+                return new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources, Map.of("status", "purchase_page_changed", "message",
+                    "누르기 전에 화면이 바뀌었다. 주문서를 다시 읽고 준비한다."), dialogs));
             }
             if (result.done() == 1) {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
                 var read = after.apply(next);
+                dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
                 if (read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
                     && tabs.screenSince(caller.user().id()).filter(grant.since()::equals).isPresent()) {
                     verify = next;
@@ -318,8 +385,12 @@ public class BrowserPurchaseGrant {
                 submissions.sent(caller.originExecution(), claim.get(), verify);
             }
         }
-        return new PurchaseActOutcome(false, Map.of("status", verify == null ? "checking_orders" : "verification_required",
-            "message", verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."));
+        // 누른 뒤 뜬 창은 제출이 됐는지 정하지 못한다. 결과 확인은 그대로 하고 창의 글만 더 알린다
+        return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? "checking_orders"
+            : "verification_required", "message",
+            dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
+                : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
+            dialogs));
     }
 
 
@@ -392,21 +463,23 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private record Observation(Long user, String tab, String document, Bound bound, Map<String, ObservedElement> elements) {
+    private record Observation(Long user, String tab, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements) {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
-    private record ObservedElement(String exact, String name, String clickKey) {
+    private record ObservedElement(String exact, String name, String clickKey, String shown) {
 
         private static ObservedElement of(Map<String, Object> row) {
-            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row));
+            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")));
         }
 
 
         private static String exactOf(Map<String, Object> row) {
-            if (row.containsKey(PageRead.CLICK_KEY)) {
+            if (row.containsKey(PageRead.CLICK_KEY) || row.containsKey(PageRead.COVERED)) {
                 row = new LinkedHashMap<>(row);
                 row.remove(PageRead.CLICK_KEY);
+                // 팝업을 닫으면 덮임 표시만 사라진다. 원래 단추를 다른 요소로 보지 않는다
+                row.remove(PageRead.COVERED);
             }
             return Sha256.hex(JSON.writeValueAsString(row));
         }
@@ -414,6 +487,11 @@ public class BrowserPurchaseGrant {
 
         private static String nameOf(Map<String, Object> row) {
             return "button".equals(row.get("kind")) ? Sha256.hex(String.valueOf(row.get("label"))) : null;
+        }
+
+
+        private static String shownOf(Object kind, Object label) {
+            return Sha256.hex(kind + "\n" + label);
         }
 
 
@@ -488,22 +566,36 @@ public class BrowserPurchaseGrant {
         PageActResult result = grant.get().preparation()
             ? acts.prepareCheckout(userId, view, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
             : acts.act(userId, view, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
-        return outcome(result);
+        return outcome(caller, result);
     }
 
 
-    private Optional<PurchaseActOutcome> outcome(PageActResult result) {
+    private Optional<PurchaseActOutcome> outcome(McpCaller caller, PageActResult result) {
         Map<String, Object> body = new LinkedHashMap<>();
+        if (result.stoppedByDialog()) {
+            body.put("status", "dialog_open");
+            body.put("done", result.done());
+            body.put("grant", "purchase");
+            body.put("message", resources.text(result.status() == PageActStatus.SCREEN_CHANGED
+                ? BrowserToolText.DIALOG_OPEN_MESSAGE : BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE));
+            return Optional.of(new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources, body, result.dialogs())));
+        }
         body.put("status", result.status().name().toLowerCase(Locale.ROOT));
         body.put("done", result.done());
         body.put("grant", "purchase");
+        if (result.status() == PageActStatus.COVERED) {
+            // 새 창이 열렸으면 다음 조작은 그 창에서 한다. 덮인 창의 번호를 주지 않는다
+            Cover cover = result.openedTabId() == null ? shown(caller, result.cover()) : result.cover().withoutRefs();
+            return Optional.of(new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources,
+                McpBrowserActPlan.withCover(resources, body, cover), result.toldDialogs())));
+        }
         boolean refused = result.status() != PageActStatus.DONE && result.status() != PageActStatus.HANDED_OFF;
         body.put("message", switch (result.status()) {
             case NOT_LOGGED -> resources.text(BrowserToolText.PURCHASE_NOT_LOGGED_MESSAGE);
             case DONE, HANDED_OFF -> resources.text(BrowserToolText.PURCHASE_DONE_MESSAGE);
             default -> resources.text(BrowserToolText.PURCHASE_FAILED_MESSAGE);
         });
-        return Optional.of(new PurchaseActOutcome(refused, body));
+        return Optional.of(new PurchaseActOutcome(refused, McpBrowserActPlan.withDialogs(resources, body, result.toldDialogs())));
     }
 
 
@@ -513,6 +605,33 @@ public class BrowserPurchaseGrant {
         return boundTab(caller) || grants.find(userId, caller.browserTabScope(), tabId).isPresent()
             || preparation.active(userId) && preparation.find(userId, caller.originExecution().conversationId(),
                 caller.originExecution().treeRootId(), tabId, url).isPresent();
+    }
+
+
+    /**
+     * 확인 창이 떠 있어 읽지 못하는 화면이 구매나 결제와 이어져 있는가. 읽지 못하니 화면의 모양이 아니라 그 실행의 구매 상태와 마지막으로 읽은 화면으로 본다.
+     * 결제 경계라 이 실행이 구매를 맡았거나 그 결과를 받았으면 어느 탭이든 그렇다고 본다. 마지막 선택 방식인지는 구매가 아닌 질문에도 참이라 보지 않는다.
+     */
+    public boolean purchaseRelated(McpCaller caller, String tabId, String url) {
+        synchronized (this) {
+            Observation seen = reads.get(caller.executionId());
+            if (assigned.containsKey(caller.executionId()) || seen != null && seen.payment() && seen.tab().equals(tabId)) {
+                return true;
+            }
+            PurchaseTab kept = purchaseTabs.get(tabId);
+            if (kept != null && kept.user().equals(caller.user().id())) {
+                return true;
+            }
+        }
+        if (preparation.registered(caller.originExecution())) {
+            // 구매가 새로 연 탭은 읽기 전에 창에 막힐 수 있어 여기서도 기억한다
+            visited(caller, tabId, null);
+            return true;
+        }
+        // 창에서 멈춘 구매 맡김은 새 실행으로 이어진다. 앞 실행이 맡은 탭을 모르므로 구매 계획의 하위 작업인지도 본다
+        return restrictFreeClick(caller, tabId, url)
+            || caller.originExecution().subtaskId() != null && preparation.startedPlan(caller.executionId())
+            || preparation.afterPurchase(caller.originExecution(), tabs.screenSince(caller.user().id()).orElse(null));
     }
 
 

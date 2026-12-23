@@ -195,8 +195,8 @@ class MemoryProfileHoldReadsTest {
     @Test
     @DisplayName("비슷한 주제 검사의 후보에 칸 조각이 없고 통째로 빠지는 기억도 후보가 아니다")
     void similarityUsesMaskedText() {
-        List<SimilarTopic> byName = inTransaction(() -> similarity.similarTo(user, CORE, "호칭", null, "나를 지수라고 불러", Optional.empty()));
-        List<SimilarTopic> byCat = inTransaction(() -> similarity.similarTo(user, CORE, "고양이", null, "고양이 두 마리를 키운다", Optional.empty()));
+        List<SimilarTopic> byName = inTransaction(() -> similarity.similarTo(user, CORE, null, "호칭", null, "나를 지수라고 불러", Optional.empty()));
+        List<SimilarTopic> byCat = inTransaction(() -> similarity.similarTo(user, CORE, null, "고양이", null, "고양이 두 마리를 키운다", Optional.empty()));
 
         assertThat(byName).extracting(SimilarTopic::id).doesNotContain(always.id(), mixed.id(), whole.id(), stale.id(), unsplit.id());
         assertThat(byCat).extracting(SimilarTopic::id).contains(mixed.id()).doesNotContain(stale.id(), unsplit.id());

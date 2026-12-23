@@ -212,10 +212,11 @@ public class McpBrowserTabCalls {
         // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
         boolean payment = reason != null && "payment".equals(reason.asString());
         if (submission != null) {
-            if (stop || purchase == null || !purchase.asBoolean() || isolated(caller)) {
+            if (stop || purchase == null || !purchase.asBoolean()) {
                 return invalidParams(id, INVALID_ARGUMENTS);
             }
-            return order(submission, steps.get()).map(observed -> response(id, tools.submit(caller, steps.get(), observed)))
+            return order(submission, steps.get()).map(observed -> response(id, isolated(caller)
+                ? synthetic.submit(caller, steps.get().getFirst(), observed) : tools.submit(caller, steps.get(), observed)))
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
         }
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
@@ -227,9 +228,9 @@ public class McpBrowserTabCalls {
 
     static Optional<Order> order(JsonNode raw, List<PageStep> steps) {
         if (steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK || !raw.isObject()
-            || !Set.of("offerId", "revision", "product", "store", "options", "quantity", "pointsKrw", "card", "destination", "orderTotalKrw",
+            || !Set.of("offerId", "revision", "product", "store", "options", "matchedOptions", "quantity", "pointsKrw", "card", "destination", "orderTotalKrw",
                 "chargeKrw", "humanConfirms").containsAll(raw.propertyNames())
-            || !raw.path("options").isArray()
+            || !raw.path("options").isArray() || !raw.path("matchedOptions").isArray()
             || raw.has("humanConfirms") && !raw.path("humanConfirms").isBoolean()) {
             return Optional.empty();
         }
@@ -238,8 +239,12 @@ public class McpBrowserTabCalls {
             for (var option : raw.path("options")) {
                 options.add(label(option));
             }
+            List<String> matchedOptions = new ArrayList<>();
+            for (var option : raw.path("matchedOptions")) {
+                matchedOptions.add(label(option));
+            }
             return Optional.of(new Order(UUID.fromString(label(raw.path("offerId"))), number(raw, "revision"), label(raw.path("product")),
-                label(raw.path("store")), options, Math.toIntExact(number(raw, "quantity")), number(raw, "pointsKrw"),
+                label(raw.path("store")), options, matchedOptions, Math.toIntExact(number(raw, "quantity")), number(raw, "pointsKrw"),
                 raw.has("card") ? label(raw.get("card")) : null, raw.has("destination") ? label(raw.get("destination")) : null,
                 number(raw, "orderTotalKrw"), number(raw, "chargeKrw"), raw.has("humanConfirms") ? raw.path("humanConfirms").booleanValue() : null));
         } catch (IllegalArgumentException | ArithmeticException ex) {

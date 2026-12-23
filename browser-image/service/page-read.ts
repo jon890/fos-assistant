@@ -259,6 +259,94 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         return true;
       });
   }
+  // 그 요소의 가운데를 누르면 실제로 눌리는 요소다. 가운데가 보이는 영역 밖이면 null 이다
+  const topAt = (el) => {
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    return x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
+      ? null
+      : document.elementFromPoint(x, y);
+  };
+  // 넘침을 자르는 상자 밖으로 밀려 가운데가 보이지 않는가. 그 자리에는 상자 밖의 다른 요소가 있을 뿐 덮인 것이 아니고, 누르기가 굴려서 보이게 한다
+  const clipped = (el) => {
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    let position = getComputedStyle(el).position;
+    for (
+      let outer = el.parentElement;
+      outer && outer !== document.body;
+      outer = outer.parentElement
+    ) {
+      const style = getComputedStyle(outer);
+      if (style.display === "contents") continue;
+      const inline = style.display === "inline";
+      const moved =
+        !inline &&
+        [style.transform, style.perspective, style.filter].some(
+          (value) => value !== "none",
+        );
+      // 띄운 요소는 자리의 기준이 아닌 상자에 잘리지 않는다. 변형한 상자는 고정한 요소에도 자리의 기준이다
+      if (
+        !moved &&
+        (position === "fixed" ||
+          (position === "absolute" && style.position === "static"))
+      )
+        continue;
+      const view = outer.getBoundingClientRect();
+      if (
+        !inline &&
+        ((style.overflowX !== "visible" && (x < view.left || x > view.right)) ||
+          (style.overflowY !== "visible" && (y < view.top || y > view.bottom)))
+      )
+        return true;
+      position = style.position;
+    }
+    return false;
+  };
+  // 요소를 덮은 요소다. 대상을 품지 않는 가장 바깥 조상까지 올라가 팝업 하나를 통째로 잡는다. 덮이지 않았으면 null 이다.
+  // 눌린 요소가 대상을 품은 조상이면 대상이 누르기를 받지 않을 뿐이거나 조상의 꾸밈이 덮은 것이라 닫을 팝업이 없다
+  const coverOf = (el, hit = topAt(el)) => {
+    if (
+      !hit ||
+      el.contains(hit) ||
+      hit.contains(el) ||
+      hit.closest("label")?.control === el ||
+      clipped(el)
+    )
+      return null;
+    let root = hit;
+    while (root.parentElement && !root.parentElement.contains(el))
+      root = root.parentElement;
+    return root;
+  };
+  // 덮은 요소가 차지하는 자리다. 크기가 없는 껍데기 안에 고정된 팝업이 있어 눌린 요소부터 바깥까지 합친다
+  const areaOf = (hit, root) => {
+    const area = { left: Infinity, top: Infinity, right: 0, bottom: 0 };
+    for (let node = hit; node; node = node.parentElement) {
+      const box = node.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) {
+        area.left = Math.min(area.left, box.left);
+        area.top = Math.min(area.top, box.top);
+        area.right = Math.max(area.right, box.right);
+        area.bottom = Math.max(area.bottom, box.bottom);
+      }
+      if (node === root) break;
+    }
+    return area;
+  };
+  // 화면 위에 떠서 지금 바로 누를 수 있는 요소인가. 문서 끝에 붙인 팝업의 단추를 요소 수 상한 뒤에서도 남길 때 본다
+  const floating = (el) => {
+    if (!el.contains(topAt(el))) return false;
+    for (let node = el; node; node = node.parentElement)
+      if (
+        getComputedStyle(node).position === "fixed" ||
+        node.matches("dialog[open]")
+      )
+        return true;
+    return false;
+  };
   let optionCount = 0;
   const elements = [];
   const nodes = [];
@@ -330,14 +418,82 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     protectKeypad(overlay);
   }
   // 주소가 바뀌지 않는 주문서와 이체 확인 창도 매 조작 직전에 다시 본다.
-  const headings = Array.from(
+  const headingRows = Array.from(
     document.querySelectorAll(
       "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label],[role=dialog][aria-label],[role=alertdialog][aria-label],dialog[aria-label]",
     ),
   )
     .filter(visible)
-    .map((el) => clip(el.getAttribute("aria-label") || el.innerText));
-  const transferArea = headings.some((heading) => {
+    .map((el) => ({
+      name: clip(el.getAttribute("aria-label") || el.innerText),
+      el,
+    }));
+  const headings = headingRows.map((row) => row.name);
+  // 제목 목록은 shadow DOM 과 끼운 화면 안을 보지 않는다. 그 안에 이체 문구가 있으면 메뉴 제목도 이체 화면의 신호로 남긴다
+  const transferInside = () => {
+    const roots = [document];
+    for (let index = 0; index < roots.length; index++) {
+      const root = roots[index];
+      if (index > 0) {
+        const text = root.body
+          ? root.body.innerText
+          : Array.from(root.children)
+              .filter((child) => !child.matches("style,script"))
+              .map((child) => child.innerText)
+              .join("\n");
+        if (/이체|송금|보낼까요|보내시겠|transfer/i.test(text || ""))
+          return true;
+      }
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) roots.push(el.shadowRoot);
+        if (!el.matches("iframe,frame")) continue;
+        try {
+          if (el.contentDocument) roots.push(el.contentDocument);
+        } catch {
+          // 다른 출처의 화면은 읽을 수 없다. 그 안의 요소는 읽기 목록에도 나오지 않는다
+        }
+      }
+    }
+    return false;
+  };
+  // 사이트 메뉴의 분류 제목이다. 바로 아래가 링크 목록이고, 제목이 셋 이상 모인 덩어리에 웹 주소로 가는 링크만 있으며 입력 칸과 단추,
+  // 확정 이름의 링크가 없어야 한다. 하나라도 어긋나면 이체 화면의 제목으로 본다
+  const siteMenuHeading = ({ el, name }) => {
+    if (!/^(?:이체|송금)$/.test(name.replace(/\s/g, ""))) return false;
+    if (el.closest("form,dialog,[role=dialog],[role=alertdialog]"))
+      return false;
+    const list = el.nextElementSibling;
+    if (!list?.matches("ul,ol") || !list.querySelector("a[href]")) return false;
+    // 메뉴의 다른 칸에 있는 광고는 두고, 제목이 든 칸 안의 끼운 화면만 이체 화면의 일부로 본다
+    if (el.parentElement?.querySelector("iframe")) return false;
+    for (
+      let area = el.parentElement;
+      area && area !== document.body;
+      area = area.parentElement
+    ) {
+      if (
+        area.querySelector(
+          keySelector +
+            ",input,select,textarea,form,[onclick],[role=link],[role=tab],[role=textbox],[contenteditable]",
+        ) ||
+        Array.from(area.querySelectorAll("a")).some(
+          (link) =>
+            !/^https?:$/.test(link.protocol) ||
+            /^\s*(?:#|$)/.test(link.getAttribute("href") || "") ||
+            /^(?:보내기|확인|확인하기|예|confirm)$/i.test(
+              labelOf(link, kindOf(link)).replace(/\s/g, ""),
+            ),
+        )
+      )
+        return false;
+      if (area.querySelectorAll("h1,h2,h3").length >= 3)
+        return !transferInside();
+    }
+    return false;
+  };
+  const transferArea = headingRows.some((row) => {
+    if (siteMenuHeading(row)) return false;
+    const heading = row.name;
     const name = heading.replace(/\s/g, "").replace(/\?$/, "");
     if (
       /^(?:최종)?(?:계좌)?(?:이체|송금)(?:하기|확인|확정|내용확인|정보확인|금액확인)?$/.test(
@@ -384,8 +540,10 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       name,
     );
   });
+  const submitSelector = keySelector + ",a[href],a[onclick]";
   // 상품 그림 목록처럼 이름 없는 단추가 한 줄뿐인 덩어리는 키패드에서 뺀다. 확실하지 않으면 빼지 않는다.
   // 여기서 보는 신호는 예외를 거둘 때만 쓰고 authentication_required 의 기준은 넓히지 않는다
+  const MAX_LINE_KEYS = 200;
   const exemptLineKeys = () => {
     // 짧은 이름에 숫자가 있으면 숫자 키로 본다. 상품 이름처럼 긴 글의 숫자는 보지 않는다
     const numbered = (key) =>
@@ -462,16 +620,46 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     };
     const lines = [];
     for (const group of keyGroups.values()) {
+      // 자리 비교는 묶음 크기의 제곱으로 늘어난다. 큰 묶음은 보지 않고 막는다
+      if (group.length > MAX_LINE_KEYS) continue;
       const line = lineOf(group);
       if (line) lines.push({ group, ...line });
     }
     if (!lines.length) return;
+    // 구매를 맡긴 탭에 결제 단추가 보이면 그 화면의 키는 결제 인증일 수 있다. 다른 주소로 가는 링크는 단추가 아니다
+    const amount = "(?:[₩￦]?[\\d,.]+(?:원|KRW)?)?";
+    const payName = new RegExp(
+      `^${amount}(?:결제하기|결제완료하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)${amount}$`,
+      "i",
+    );
+    if (
+      purchaseAssigned &&
+      Array.from(document.querySelectorAll(submitSelector)).some(
+        (el) =>
+          visible(el) &&
+          !(
+            el.tagName === "A" &&
+            /^https?:$/.test(el.protocol) &&
+            withoutHash(el.href) !== withoutHash(location.href)
+          ) &&
+          payName.test(labelOf(el, kindOf(el)).replace(/\s/g, "")),
+      )
+    )
+      return;
     // 화면 글 전체에서는 비밀번호나 인증번호를 넣으라는 안내만 본다. 결제라는 낱말만으로는 막지 않는다
     const GUIDE =
-      /(?:결제|간편|거래|계좌|이체|보안|금융)\s*(?:비밀\s*번호|암호)|(?:비밀\s*번호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code).{0,20}(?:입력|눌러|눌러서)|enter.{0,20}(?:\bPIN\b|password|passcode)|(?:앱|간편\s*인증).{0,16}승인/i;
+      /(?:결제|간편|거래|계좌|이체|보안|금융)\s*(?:비밀\s*번호|암호)|(?:비밀\s*번호|핀\s*번호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code).{0,20}(?:입력|눌러)|enter.{0,20}(?:\bPIN\b|password|passcode)|(?:앱|간편\s*인증).{0,16}승인/i;
+    // 안내가 줄에서 끊긴 것이다. 두 낱말 사이에 조사와 자리 수만 있을 때만 잇는다
+    const WRAPPED =
+      /(?:비밀\s*번호|핀\s*번호|인증\s*(?:번호|코드)|\bPIN(?:\s*번호)?)(?:를|을|은|는)?(?:\s*\d{1,2}\s*자리(?:를|을)?)?[ \t]*\n\s*(?:입력|눌러)/i;
+    // 자리 수 안내는 그 줄에 다른 낱말이 없을 때만 본다
+    const DIGITS_LINE =
+      /^[ \t]*(?:비밀\s*번호|핀\s*번호|PIN(?:\s*번호)?)[ \t]*\d{1,2}[ \t]*자리[ \t]*$/im;
+    // 안내 낱말만 따로 한 줄에 있는 것이다. 문장 속의 낱말은 보지 않는다
+    const TITLE_LINE = /^\s*(?:인증\s*번호|인증\s*코드|핀\s*번호)\s*[:*]?\s*$/m;
     // 키 바로 둘레의 짧은 글에서는 낱말만 있어도 막는다
     const NEAR =
-      /비밀\s*번호|암호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code/i;
+      /비밀\s*번호|핀\s*번호|암호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code/i;
     const nameOf = (el) =>
       [
         el.getAttribute("aria-label"),
@@ -500,6 +688,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           return;
         if (el.matches("dialog,[role=dialog],[role=alertdialog]"))
           texts.push(nameOf(el));
+        if (el.matches("[role=textbox]") && NEAR.test(nameOf(el))) return;
         if ((tag === "iframe" || tag === "frame") && visible(el)) {
           const outer = frame || el.getBoundingClientRect();
           let inner = null;
@@ -512,8 +701,26 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           else foreign.push(outer);
         }
       }
-      if (texts.some((text) => GUIDE.test(text || ""))) return;
+      if (
+        texts.some((text) =>
+          [GUIDE, WRAPPED, DIGITS_LINE, TITLE_LINE].some((pattern) =>
+            pattern.test(text || ""),
+          ),
+        )
+      )
+        return;
     }
+    const near = new Map();
+    const guides = (node) => {
+      if (!near.has(node)) {
+        const text = node.innerText || "";
+        near.set(
+          node,
+          NEAR.test(nameOf(node) + " " + (text.length <= 200 ? text : "")),
+        );
+      }
+      return near.get(node);
+    };
     for (const { group, main, area } of lines) {
       // 안을 볼 수 없는 다른 출처의 화면이 키 근처에 있으면 빼지 않는다
       const framed = foreign.some(
@@ -528,11 +735,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           let node = key, depth = 0;
           node && node !== document.body && depth < 6;
           node = node.parentElement, depth++
-        ) {
-          const text = node.innerText || "";
-          if (NEAR.test(nameOf(node) + " " + (text.length <= 200 ? text : "")))
-            return true;
-        }
+        )
+          if (guides(node)) return true;
         return false;
       });
       if (!framed && !guided) for (const key of group) keypad.delete(key);
@@ -540,7 +744,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   };
   if (!hasSecret && !authenticationSignal && !paymentArea && !transferArea)
     exemptLineKeys();
-  const submitSelector = keySelector + ",a[href],a[onclick]";
+  // 단추나 링크가 아닌데 링크나 탭으로 꾸민 요소다. 탭 묶음 안의 탭은 화면 전환이라 onclick 이 있을 때만 보고, 다른 주소로 가는 링크
+  // 안의 장식은 그 링크의 이동으로 본다
+  const roleSelector = "[role=link],[role=tab]";
+  const actsLikeButton = (el) => {
+    if (!el.matches(roleSelector) || el.matches(submitSelector)) return false;
+    if (el.hasAttribute("onclick")) return true;
+    if (roleOf(el) === "tab" && el.closest("[role=tablist]")) return false;
+    const outer = el.parentElement?.closest("a[href]");
+    return !(
+      outer &&
+      !outer.hasAttribute("onclick") &&
+      /^https?:$/.test(outer.protocol) &&
+      withoutHash(outer.href) !== withoutHash(location.href)
+    );
+  };
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
     if (!visible(el)) return false;
@@ -566,6 +784,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         (el.form && el.type === "submit") ||
         (el.matches(keySelector) &&
           (action !== name || !el.hasAttribute("aria-expanded"))) ||
+        actsLikeButton(el) ||
         (el.tagName === "A" &&
           (el.protocol === "javascript:" ||
             el.getAttribute("href")?.trim() === "#" ||
@@ -578,21 +797,69 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     /^(?:계좌)?(?:이체|송금)(?:하기)?$/.test(
       labelOf(el, kindOf(el)).replace(/\s/g, ""),
     );
-  const paymentSubmit = Array.from(
-    document.querySelectorAll(submitSelector),
-  ).some((el) => submitLike(el) && !transferMenu(el));
-  const transferAction = (el) => submitLike(el) || transferMenu(el);
+  const paymentControls = Array.from(
+    document.querySelectorAll(
+      "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
+    ),
+  );
+  const orderHeading = headings.some((name) =>
+    /^주문\/결제/.test(name.replace(/\s/g, "")),
+  );
+  // 주문서일 수 있는 신호다. 하나라도 있으면 결제 링크를 메뉴로 보지 않는다. 결제수단 이름은 사이트마다 달라 고르기 칸은 이름과 보이는지를
+  // 따지지 않고 센다
+  const orderSignal = [document.title, ...headings].some((name) =>
+    /주문\/?결제(?!내역|목록|조회)|(?:주문|구매|결제)(?:하기|확인|진행)(?!내역)|주문서|주문(?:정보|상품|고객|자)|배송(?:지|정보|요청|방법)|결제(?:수단|방법|정보|금액)|최종결제|checkout|payment(?:method|details|option)|placeorder/i.test(
+      name.replace(/\s/g, ""),
+    ),
+  );
+  const paymentContext =
+    paymentArea ||
+    orderSignal ||
+    transferArea ||
+    hasSecret ||
+    authenticationSignal ||
+    keypad.size > 0 ||
+    paymentControls.some(
+      (el) => !el.closest("nav,[role=navigation],[role=search]"),
+    );
+  const historyHeading = headings.some((name) =>
+    /^(?:주문|결제|구매|이용|거래|예매|예약)+(?:내역|목록)/.test(
+      name.replace(/\s/g, ""),
+    ),
+  );
+  // 메뉴로 확실히 보이는 결제 링크는 그 링크 하나만 사람 몫으로 보호한다. 내비게이션 안이거나 내역 화면이고, 안에 따로 누를 요소가 없어야
+  // 한다. 확실하지 않으면 화면 전체를 잠근다
+  const paymentMenu = (el) =>
+    !paymentContext &&
+    el.tagName === "A" &&
+    !el.matches(keySelector) &&
+    (historyHeading || !!el.closest("nav,[role=navigation]")) &&
+    !el.querySelector(selector + ",[onclick],[tabindex]") &&
+    labelOf(el, kindOf(el)).replace(/\s/g, "") === "결제";
+  const confirmTargets = new Set(
+    Array.from(
+      document.querySelectorAll(submitSelector + "," + roleSelector),
+    ).filter(
+      (el) =>
+        submitLike(el) ||
+        (transferMenu(el) &&
+          (el.matches(submitSelector) || actsLikeButton(el))),
+    ),
+  );
+  const paymentSubmit = Array.from(confirmTargets).some(
+    (el) => submitLike(el) && !transferMenu(el) && !paymentMenu(el),
+  );
+  // 안쪽 요소를 눌러도 바깥 확정 단추가 함께 눌린다. 보호한 요소 안의 요소도 사람 몫이다
+  const confirms = (el) => {
+    for (let node = el; node; node = node.parentElement)
+      if (confirmTargets.has(node)) return true;
+    return false;
+  };
   const paymentScreen =
     paymentSubmit ||
     (!purchaseAssigned &&
       paymentArea &&
-      (hasSecret ||
-        keypad.size > 0 ||
-        Array.from(
-          document.querySelectorAll(
-            "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
-          ),
-        ).some(visible)));
+      (hasSecret || keypad.size > 0 || paymentControls.some(visible)));
   const locked = paymentScreen || !readableAddress(location.href);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
@@ -685,8 +952,98 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     ]);
     return proof.length > 2048 ? "blocked" : type + ":" + proof;
   };
+  // 선택 목록을 여닫기만 하는 펼치기 요소인가. 맞으면 지금 aria-expanded 값이다. 이 값이 붙은 요소만 서비스가 번호가 밀린 뒤에도
+  // 이름이 같은 요소 가운데 몇 번째인지로 다시 찾는다. 아래 조건을 모두 갖춘 것만 완화한다. 속성은 사이트가 마음대로 붙이므로 이름,
+  // 둘러싼 구조, 화면도 함께 본다
+  const IRREVERSIBLE =
+    /삭제|제거|해지|탈퇴|취소|담기|신청|제출|전송|보내기|환불|반품|예약|승인|동의|등록|발송|로그아웃|delete|remove|cancel|submit|send|confirm|order|unsubscribe|log\s*out/i;
+  // 구매를 맡긴 탭에서는 paymentScreen 이 주문서와 결제 화면을 치지 않으므로, 맡긴 여부와 상관없이 다시 본다
+  // 펼침 후보가 있는 화면에서 처음 한 번만 계산한다
+  let ordering;
+  const orderScreen = () =>
+    (ordering ??=
+      paymentScreen ||
+      paymentArea ||
+      transferArea ||
+      orderHeading ||
+      Array.from(document.querySelectorAll(submitSelector)).some(
+        (el) =>
+          visible(el) &&
+          /(?:결제하기|결제확정|주문확정|주문제출|주문하기|paynow|placeorder|confirmpayment)$|^결제$/i.test(
+            labelOf(el, kindOf(el))
+              .replace(/\s/g, "")
+              .replace(
+                /(?:총|합계)?(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/gi,
+                "",
+              ),
+          ),
+      ));
+  // 보이는 글 말고도 사람과 보조 기술이 읽는 이름을 모두 모은다. 이어 붙이면 경계에서 없던 낱말이 생겨 하나씩 둔다
+  const namesOf = (el) =>
+    [
+      el,
+      ...el.querySelectorAll("[alt],[aria-label],[title],svg title"),
+      ...(el.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => id && document.getElementById(id))
+        .filter(Boolean),
+    ].flatMap((node) => [
+      node.textContent || "",
+      node.getAttribute("alt") || "",
+      node.getAttribute("aria-label") || "",
+      node.getAttribute("title") || "",
+    ]);
+  const CONTROLS =
+    "a[href],button,label,summary,input,select,textarea,form,[role=button],[role=link]";
+  const expanderOf = (el, kind, row) => {
+    const value = el.getAttribute("aria-expanded");
+    if (value !== "true" && value !== "false") return null;
+    if (el.getAttribute("aria-haspopup") !== "listbox") return null;
+    if ((kind !== "button" && kind !== "link") || !row.label) return null;
+    if (orderScreen() || authentication) return null;
+    if (
+      row.disabled ||
+      row.toggle ||
+      el.getAttribute("aria-disabled") === "true" ||
+      el.hasAttribute("aria-pressed") ||
+      ["option", "tab"].includes(roleOf(el)) ||
+      protectedTarget(el)
+    )
+      return null;
+    // 폼 안이거나 다른 조작 요소와 겹쳐 있으면 누르기가 제출이나 이동이 될 수 있다
+    if (
+      el.form ||
+      el.parentElement?.closest(CONTROLS) ||
+      el.querySelector(CONTROLS)
+    )
+      return null;
+    if (
+      [row.label, ...namesOf(el)]
+        .flatMap((name) => [name, name.replace(/\s/g, "")])
+        .some(
+          (name) =>
+            reserved.test(name) ||
+            PURCHASE_HINT.test(name) ||
+            IRREVERSIBLE.test(name),
+        )
+    )
+      return null;
+    if (
+      el.tagName === "A" &&
+      el.hasAttribute("href") &&
+      (!/^https?:$/.test(el.protocol || "") ||
+        withoutHash(el.href) !== withoutHash(location.href))
+    )
+      return null;
+    return value;
+  };
   // 기본 목록을 보존하면서 입력칸과 단추 세 쌍까지 다시 보여 준다.
   const MAX_RETAINED = 6;
+  // 요소 수 상한 뒤에서 남길 떠 있는 단추의 수다
+  const MAX_FLOATING = 10;
+  const floats = [];
+  // 가려져 누르지 못했을 때 알리는, 덮은 요소 위의 단추 수다
+  const MAX_COVERING = 20;
   // 같은 문서의 격리 공간에 직전 읽기의 단추 이름만 둔다. 선택자 엔진은 별도 공간이라 명령에서 받는다.
   const reading = !command || command.op === "read";
   const ordinary = !purchaseAssigned && !paymentScreen && !authentication;
@@ -747,16 +1104,10 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (past && kind !== "button" && kind !== "link" && !fields.has(el))
       continue;
     const label = labelOf(el, kind);
-    // 결제 화면의 확정 단추에만 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞추려고 그대로 둔다
+    // 결제 화면의 확정 단추와 보호하는 메뉴에 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞춘다
     const reason = keypad.has(el)
       ? "secret"
-      : reasonOf(el, kind, label) ||
-        ((paymentScreen || transferMenu(el)) &&
-        (kind === "button" || kind === "link") &&
-        el.matches(submitSelector) &&
-        transferAction(el)
-          ? "payment"
-          : null);
+      : reasonOf(el, kind, label) || (confirms(el) ? "payment" : null);
     const candidate = kind === "button" && remembered.has(label);
     const purchase =
       !reason &&
@@ -764,14 +1115,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       (kind === "button" || kind === "link") &&
       PURCHASE_HINT.test(label);
     const groupName = candidate ? label : fields.get(el);
-    const retain = past && groupName && !reason && !purchase;
+    const afloat =
+      past &&
+      !reason &&
+      !purchase &&
+      (kind === "button" || kind === "link") &&
+      floats.length < MAX_FLOATING &&
+      floating(el);
+    const retain = past && groupName && !reason && !purchase && !afloat;
     if (retain) {
       if (!groups.has(groupName)) groups.set(groupName, []);
       if (groups.get(groupName).length >= MAX_RETAINED)
         incomplete.add(groupName);
       if (incomplete.has(groupName)) continue;
     }
-    if (past && !retain) {
+    if (past && !retain && !afloat) {
       // 구매를 맡긴 탭이 긴 목록 뒤의 구매하기, 바로구매를 누를 수 있게 결제 단추 몫에서 자리를 나눠 쓴다
       if (!reason && !purchase) continue;
       const paymentCandidate = purchase || reason === "payment";
@@ -844,6 +1202,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
+    const expanded = expanderOf(el, kind, row);
+    if (expanded !== null) row.expanded = expanded;
     if (
       kind === "button" &&
       label &&
@@ -890,14 +1250,43 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       if (!nearby.some(Boolean))
         nearby.push(neighbor(el.parentElement?.previousElementSibling));
       if (nearby.some(Boolean)) {
+        // 본문과 화면 하단에 같은 이름·주변 글의 단추가 반복될 수 있다. 동작을 담은 영역의 구조로 구별한다.
+        const ancestors = [];
+        for (
+          let parent = el.parentElement;
+          parent && ancestors.length < 5;
+          parent = parent.parentElement
+        ) {
+          ancestors.push([
+            parent.tagName.toLowerCase(),
+            clip(parent.id),
+            clip(roleOf(parent)),
+            clip(
+              Array.from(parent.classList)
+                .filter(
+                  (name) =>
+                    !/(^|[-_])(active|inactive|visible|hidden|open|closed|selected|disabled|focused|expanded|collapsed|hover|loading)([-_]|$)/i.test(
+                      name,
+                    ),
+                )
+                .sort()
+                .join(" "),
+            ),
+          ]);
+        }
         row.click_key = JSON.stringify([
           clip(roleOf(el)) || kind,
           el.tagName.toLowerCase(),
           el.type ?? "",
           nearby,
+          ancestors,
           row.effect,
         ]);
       }
+    }
+    if (afloat) {
+      floats.push({ row, el });
+      continue;
     }
     if (retain) {
       if (candidate && !row.click_key) incomplete.add(groupName);
@@ -912,6 +1301,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   // 이름이 같은 후보는 한꺼번에 담는다. 일부만 남으면 다른 단추를 유일한 후보로 오인한다.
   const replaceable = ordinaryRows.filter((index) => {
     const { kind, label } = elements[index];
+    // 상한 안에 이미 있는 팝업 단추를 상한 뒤의 팝업 단추에 내주지 않는다
+    if (floats.length && floating(nodes[index])) return false;
     return kind !== "button" || !remembered.has(label) || incomplete.has(label);
   });
   const retained = [];
@@ -926,6 +1317,9 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       incomplete.add(name);
     if (!incomplete.has(name)) retained.push(...group);
   }
+  retained.push(
+    ...floats.slice(0, Math.max(0, replaceable.length - retained.length)),
+  );
   // 사람 몫과 구매 준비 요소를 그대로 두고 일반 목록의 뒤쪽부터 자리를 낸다.
   retained.sort(
     (a, b) => Number(a.row.ref.slice(1)) - Number(b.row.ref.slice(1)),
@@ -947,6 +1341,48 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (row.kind === "button" && incomplete.has(row.label))
       delete row.click_key;
   }
+  if (reading) {
+    // 보이는 영역의 절반 넘게 덮은 요소 아래의 것만 표시한다. 고정 머리글처럼 좁은 것은 누르기가 화면을 굴려 피한다.
+    // 목적지로 바로 가는 링크는 덮여 있어도 열 수 있어 표시하지 않는다
+    const known = new Map();
+    const wide = (layer) => {
+      if (!known.has(layer)) {
+        const box = layer.getBoundingClientRect();
+        known.set(
+          layer,
+          (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) * 2 >
+            innerWidth &&
+            (Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) * 2 >
+              innerHeight,
+        );
+      }
+      return known.get(layer);
+    };
+    elements.forEach((row, index) => {
+      if (row.kind !== "button" && (row.kind !== "link" || row.free_click))
+        return;
+      const el = nodes[index];
+      const hit = topAt(el);
+      if (!coverOf(el, hit)) return;
+      if (wide(hit)) {
+        row.covered = true;
+        return;
+      }
+      // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다.
+      // 층을 모두 묻는 것은 느려서 맨 위의 요소가 좁을 때만 묻는다
+      const box = el.getBoundingClientRect();
+      for (const layer of document.elementsFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      )) {
+        if (layer.contains(el) || el.contains(layer)) break;
+        if (wide(layer)) {
+          row.covered = true;
+          break;
+        }
+      }
+    });
+  }
   if (command && command.op !== "read") {
     let index = elements.findIndex((row) => row.ref === command.ref);
     const sameName = (row) =>
@@ -962,9 +1398,18 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         .filter(({ row }) => matchesClick(row));
       index = matches.length === 1 ? matches[0].i : -1;
     }
+    // 펼치기 요소는 읽는 사이 번호가 밀려도 이름이 같은 요소 가운데 같은 차례의 것을 다룬다. 수와 펼침 값은 아래에서 다시 본다
+    if (command.expander) {
+      const matches = elements
+        .map((each, i) => ({ each, i }))
+        .filter(({ each }) => sameName(each));
+      index = matches[command.expander.ordinal]?.i ?? -1;
+    }
     const row = elements[index];
     const el = nodes[index];
-    const intent = command.op === "locate" ? command.intent : command.op;
+    const intent = ["locate", "cover"].includes(command.op)
+      ? command.intent
+      : command.op;
     // 서비스의 조작은 방금 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수(seen)를 함께 보낸다. 기다리는 사이 문서가
     // 바뀌어 번호와 이름이 같은 다른 요소가 생겨도 그 요소를 다루지 않는다
     const seen = command.seen;
@@ -1003,6 +1448,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (
       !row ||
       moved ||
+      (command.expander && row.expanded !== command.expander.expanded) ||
       (command.url !== undefined &&
         (command.url !== location.href || paymentScreen || authentication)) ||
       (requireClickKey &&
@@ -1027,7 +1473,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         (row.readonly || (row.kind === "editor" && !el.isContentEditable))) ||
       (intent === "paragraph" && row.kind !== "editor")
     ) {
-      return { ok: false, url: location.href };
+      // why 는 서비스 로그에만 쓰는 고정 낱말이다. 화면 글을 넣지 않는다
+      const why = !row
+        ? "missing"
+        : moved
+          ? "moved"
+          : row.kind !== command.kind || row.label !== command.label
+            ? "name"
+            : requireClickKey && row.click_key !== command.clickKey
+              ? "click_key"
+              : row.human_only
+                ? "human_only"
+                : row.disabled
+                  ? "disabled"
+                  : "rule";
+      return { ok: false, url: location.href, why };
     }
     if (command.op === "safe") {
       if (!command.effect || command.effect !== row.effect)
@@ -1057,6 +1517,81 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       return { ok: false };
     }
     if (command.op === "locate") return { ok: true, el, url: location.href };
+    if (command.op === "cover") {
+      // 가려져 누르지 못한 뒤에만 묻는다. 무엇이 덮었는지와 그 위에서 지금 누를 수 있는 단추를 돌려준다. 어느 것이 닫기인지는 정하지 않는다
+      el.scrollIntoView({
+        block: "center",
+        inline: "center",
+        behavior: "instant",
+      });
+      const hit = topAt(el);
+      const root = coverOf(el, hit);
+      if (!root) return { ok: true, cover: null };
+      const area = areaOf(hit, root);
+      // 팝업 안에서 굴려야 보이는 단추인가
+      const scrolled = (node) => {
+        const box = node.getBoundingClientRect();
+        const y = box.top + box.height / 2;
+        for (
+          let outer = node.parentElement;
+          outer && root.contains(outer);
+          outer = outer.parentElement
+        ) {
+          const view = outer.getBoundingClientRect();
+          if (
+            /auto|scroll/.test(getComputedStyle(outer).overflowY) &&
+            (y < view.top || y > view.bottom)
+          )
+            return true;
+        }
+        return false;
+      };
+      const pressable = (row, node) => {
+        if (
+          (row.kind !== "button" && row.kind !== "link") ||
+          node === el ||
+          row.human_only ||
+          row.disabled ||
+          node.getAttribute("aria-disabled") === "true" ||
+          row.effect === "locked"
+        )
+          return false;
+        const inside = root.contains(node);
+        const top = topAt(node);
+        if (!top || !node.contains(top)) return inside && scrolled(node);
+        const box = node.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        // 어두운 배경과 팝업 상자가 형제로 나뉜 화면이 있어, 덮은 자리 위에 떠 있는 단추도 함께 본다
+        return (
+          inside ||
+          (x >= area.left &&
+            x <= area.right &&
+            y >= area.top &&
+            y <= area.bottom)
+        );
+      };
+      const labelled = (root.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => id && document.getElementById(id)?.innerText)
+        .filter(Boolean)
+        .join(" ");
+      return {
+        ok: true,
+        cover: {
+          role: cut(roleOf(root) || root.tagName.toLowerCase(), 20),
+          name: clip(
+            root.getAttribute("aria-label") ||
+              labelled ||
+              root.getAttribute("title") ||
+              root.innerText,
+          ),
+          elements: elements
+            .filter((row, i) => pressable(row, nodes[i]))
+            .slice(0, MAX_COVERING),
+        },
+      };
+    }
     if (command.op === "paragraph") {
       // 편집기에 문단 나눔 하나를 넣는다. 키 사건 없이 문단 나눔 입력 사건(insertParagraph)만 가므로 Enter 로 보내는 편집기도 보내지 않는다.
       // 앞 조각이 편집기에 남아 있지 않으면(보내기로 다룬 편집기가 글을 비웠다) 나누지 않는다

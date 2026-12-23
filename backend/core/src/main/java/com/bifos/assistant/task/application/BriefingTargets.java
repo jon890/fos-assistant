@@ -60,8 +60,8 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>기본 비서가 없다: {@code AGENT_UNAVAILABLE}
  * <li>기본 비서의 profile 에 판정 plugin 이 없거나 읽지 못했다, 또는 살펴보기를 설정으로 껐다: {@code BLOCKED}. 위험한 도구를 막을 수 없다
- * <li>판정 plugin 을 확인했고 맡길 곳, 플러그인 줄, 멈춘 일, 켜진 웹 서비스가 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를 남기지 않는다. 멈춘 일을
- * 짚는 설정을 껐으면 맡길 곳과 켜진 연결, 켜진 웹 서비스가 없을 때 바로 건너뛴다
+ * <li>판정 plugin 을 확인했고 맡길 곳, 기본 비서에 붙은 켜진 연결, 플러그인 줄, 멈춘 일, 켜진 웹 서비스가 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를
+ * 남기지 않는다. 멈춘 일을 짚는 설정을 껐으면 맡길 곳과 켜진 연결, 켜진 웹 서비스가 없을 때 바로 건너뛴다
  * </ul>
  *
  * <p>켜진 웹 서비스는 발화 때 한 번 읽어 넣는다. 웹 서비스만 있어도 브리핑을 연다(briefing-personalization 스펙 DECISION18). 에이전트의 브라우저 사용이 꺼져
@@ -138,7 +138,9 @@ class BriefingTargets implements BriefingDelegateGuides {
             BriefingContext context = gathered.withUserGuides(briefing.map(BriefingSchedules::userGuide).orElse(null), gathered.userGuides())
                 .withWeb(browser.allowed() ? web : List.of(), browser.allowed() ? List.of() : web, webOffNote(browser));
             List<Stop> stops = settings.enabled() && news.isEmpty() ? stops(owner, settings) : List.of();
-            if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty() && web.isEmpty()) {
+            // 기본 비서에 켜진 연결이 있으면 줄이 없어도 비서가 그 도구로 직접 읽으므로 연다
+            if (delegates.isEmpty() && !enabledAgentIds.contains(primary.get().id()) && context.lines().isEmpty()
+                && stops.isEmpty() && web.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
                 return false;
             }
@@ -161,7 +163,7 @@ class BriefingTargets implements BriefingDelegateGuides {
 
     /**
      * 브리핑이 맡길 에이전트에 붙은 켜진 서비스의 사용자 지침을 지금 설정에서 읽는다(briefing-personalization 스펙 DECISION21). 입력의 서비스 지침 구역과
-     * 같은 조건이다. 끈 서비스, 카탈로그에 없거나 브리핑 선언이 없는 서비스, 지침 칸을 풀지 못한 날은 넣지 않는다.
+     * 같은 조건이다. 끈 서비스, 카탈로그에 없는 서비스, 지침 칸을 풀지 못한 날은 넣지 않는다. 브리핑 선언이 없는 서비스도 지침은 넣는다.
      */
     @Override
     public List<UserGuide> of(Long ownerUserId, Long agentId) {
@@ -174,8 +176,7 @@ class BriefingTargets implements BriefingDelegateGuides {
         return connections.targets(ownerUserId).stream()
             .filter(binding -> binding.connection().briefingEnabled() && binding.agentIds().contains(agentId))
             .map(BoundConnection::connection)
-            .filter(connection -> guides.containsKey(connection.connectorId()) && catalog.containsKey(connection.connectorId())
-                && catalog.get(connection.connectorId()).briefing() != null)
+            .filter(connection -> guides.containsKey(connection.connectorId()) && catalog.containsKey(connection.connectorId()))
             .map(connection -> new UserGuide(catalog.get(connection.connectorId()).title(), guides.get(connection.connectorId())))
             .toList();
     }
@@ -255,20 +256,26 @@ class BriefingTargets implements BriefingDelegateGuides {
                 excluded.add(manifest == null ? connection.connectorId() : manifest.title());
                 continue;
             }
-            if (manifest == null || manifest.briefing() == null) {
+            if (manifest == null) {
                 continue;
             }
-            List<String> codes = delegates.stream().filter(delegate -> binding.agentIds().contains(delegate.id()))
-                .map(Delegate::code).toList();
-            if (codes.isEmpty() && !binding.agentIds().contains(primaryId)) {
+            boolean onPrimary = binding.agentIds().contains(primaryId);
+            // 기본 비서에도 붙은 서비스는 비서가 직접 읽는다. code 를 비워 줄과 안내 제목이 「기본 비서가 직접 읽는다」 가 되게 한다
+            List<String> codes = onPrimary ? List.of() : delegates.stream()
+                .filter(delegate -> binding.agentIds().contains(delegate.id())).map(Delegate::code).toList();
+            if (codes.isEmpty() && !onPrimary) {
+                continue;
+            }
+            // 끈 서비스의 지침은 위에서 빠진다. 지침 글은 남아 다시 켜면 들어간다(스펙 DECISION11).
+            // 브리핑 선언이 없는 서비스도 비서가 직접 읽으므로 지침은 선언 검사보다 먼저 모은다
+            if (userGuides.containsKey(connection.connectorId())) {
+                written.add(new UserGuide(manifest.title(), userGuides.get(connection.connectorId())));
+            }
+            if (manifest.briefing() == null) {
                 continue;
             }
             if (manifest.briefing().instruction() != null) {
                 guides.add(new Guide(manifest.title(), codes, manifest.briefing().instruction()));
-            }
-            // 끈 서비스의 지침은 위에서 빠진다. 지침 글은 남아 다시 켜면 들어간다(스펙 DECISION11)
-            if (userGuides.containsKey(connection.connectorId())) {
-                written.add(new UserGuide(manifest.title(), userGuides.get(connection.connectorId())));
             }
             if (manifest.briefing().tool() != null) {
                 List<Line> result = lines(connection, manifest);

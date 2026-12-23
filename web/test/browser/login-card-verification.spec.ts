@@ -35,7 +35,7 @@ test("5분 뒤 작업 탭이 아직 열리지 않았으면 승인 카드를 두�
 
   await page.clock.runFor(5 * 60_000 + 2_000);
 
-  await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
+  await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
   const done = card.getByRole("button", { name: "로그인을 마쳤어요" });
   await done.click();
   await expect(card).toContainText(

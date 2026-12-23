@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +23,14 @@ public interface BrowserClickReplies {
 
     /** 화면을 읽지 못한 까닭의 결과다. */
     Map<String, Object> readFailure(PageReadStatus read);
+
+
+    /** 화면을 읽지 못한 까닭과 그동안 만난 창의 결과다. */
+    Map<String, Object> readFailure(PageReadStatus read, PageDialogs dialogs);
+
+
+    /** 확인 창이 떠 있어 하지 못했거나 누르다 멈춘 결과다. */
+    Map<String, Object> dialogOpen(PageDialogs dialogs, boolean acted);
 
 
     /** 아직 아무 주소도 열지 않은 빈 화면이면 주소를 열라는 결과다. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Monitor } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -33,6 +33,9 @@ const DEFAULT_RATIO = 16 / 9;
  */
 const frameRatios = new Map<number, number>();
 
+/** 카드가 자리를 옮겨 다시 만들어져도 열린 원격 화면이 같은 그리기에 다시 보이게 마지막 카드 상태를 둔다(rule-69). */
+const cardTabs = new Map<number, BrowserCardTab>();
+
 /**
  * 답 안의 브라우저 카드다. 그 답의 실행이 다루는 지금 화면의 그림과 상태 한 줄을 보인다. 동작은
  * `docs/features/connectors/chat-service-connection/design.md` 의 「PR5 브라우저 카드」 와
@@ -40,7 +43,7 @@ const frameRatios = new Map<number, number>();
  *
  * <p>그림은 카드가 화면에 보이고 끝나지 않았을 때만 2초마다 받는다. 끝나면 그림을 버린다. 그림 자리는 카드 폭을 꽉 채우고 높이는 받은
  * 그림(브라우저 화면)의 비율로 잡는다. 그림을 받기 전에는 16:9 이고, 한 번 받은 비율은 그림이 없어져도 지킨다.
- * 누르면 지금 화면을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다. 그 답이 본 화면이 다른 작업으로 바뀌었으면(`changed`)
+ * 누르면 지금 화면을 원격 화면으로 창 오른쪽(좁은 화면은 전체 화면)에 열고, 그림 자리는 남긴다. 그 답이 본 화면이 다른 작업으로 바뀌었으면(`changed`)
  * 그림 대신 바뀌었다는 글을 보이고 열지 않는다. 끝난 카드는 감싼 요청 카드(`RequestCard`)가 접는 동안만 그려지고,
  * 그동안 상태 글 없이 빈 그림 자리만 남긴다(chat-service-connection spec DECISION99).
  */
@@ -72,13 +75,22 @@ export function BrowserCard({
 }) {
   const card = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
-  const [tab, setTab] = useState<BrowserCardTab | null>(null);
+  const [tab, setTab] = useState<BrowserCardTab | null>(
+    () => cardTabs.get(executionId) ?? null,
+  );
   const [frame, setFrame] = useState<string | null>(null);
   const [screenKey, setScreenKey] = useState(0);
   const [ratio, setRatio] = useState(
     () => frameRatios.get(executionId) ?? DEFAULT_RATIO,
   );
   const done = state === "done";
+  const keepTab = useCallback(
+    (next: BrowserCardTab) => {
+      cardTabs.set(executionId, next);
+      setTab(next);
+    },
+    [executionId],
+  );
 
   useEffect(() => {
     const element = card.current;
@@ -94,12 +106,12 @@ export function BrowserCard({
   useEffect(() => {
     let stale = false;
     void readBrowserCard(conversationId, executionId).then((result) => {
-      if (!stale && result.ok) setTab(result.data);
+      if (!stale && result.ok) keepTab(result.data);
     });
     return () => {
       stale = true;
     };
-  }, [conversationId, executionId, state]);
+  }, [conversationId, executionId, state, keepTab]);
 
   // 끝나지 않은 동안은 그림과 함께 카드 상태도 다시 읽는다. 실행 중에 첫 기록이 늦거나 화면이 다른 작업으로 바뀐 것을 따라간다.
   useEffect(() => {
@@ -113,7 +125,7 @@ export function BrowserCard({
     };
     const pull = () => {
       void readBrowserCard(conversationId, executionId).then((result) => {
-        if (!stale && result.ok) setTab(result.data);
+        if (!stale && result.ok) keepTab(result.data);
       });
       void readBrowserFrame(conversationId, executionId).then((blob) => {
         if (!stale) show(blob ? URL.createObjectURL(blob) : null);
@@ -127,7 +139,7 @@ export function BrowserCard({
       window.clearInterval(timer);
       show(null);
     };
-  }, [visible, done, conversationId, executionId]);
+  }, [visible, done, conversationId, executionId, keepTab]);
 
   const title = name ?? tab?.site ?? "내 브라우저";
   const close = () => onScreenChange(false);
@@ -148,12 +160,48 @@ export function BrowserCard({
           </span>
         }
       >
+        <button
+          type="button"
+          data-testid="browser-card-frame"
+          disabled={!canOpen}
+          aria-label={`${title} 화면 크게 보기`}
+          onClick={() => onScreenChange(true)}
+          // 비율은 받은 그림(브라우저 화면)마다 다른 이어지는 수라 클래스로 만들 수 없다
+          style={{ aspectRatio: ratio }}
+          className="flex w-full items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
+        >
+          {changed ? (
+            <span
+              data-testid="browser-card-changed"
+              className="px-3 text-center text-sm text-muted-foreground"
+            >
+              화면이 다른 작업으로 바뀌었어요
+            </span>
+          ) : frame && !done ? (
+            // eslint-disable-next-line @next/next/no-img-element -- 저장하지 않는 blob 그림이라 이미지 최적화를 거치지 않는다
+            <img
+              data-testid="browser-card-image"
+              src={frame}
+              alt=""
+              onLoad={(event) => {
+                const { naturalWidth, naturalHeight } = event.currentTarget;
+                if (naturalWidth <= 0 || naturalHeight <= 0) return;
+                const next = naturalWidth / naturalHeight;
+                frameRatios.set(executionId, next);
+                setRatio(next);
+              }}
+              className="size-full object-cover object-top"
+            />
+          ) : (
+            <Monitor aria-hidden className="size-6 text-muted-foreground" />
+          )}
+        </button>
         {screenOpen && canOpen ? (
           <ScreenStage
             testId="browser-card-screen"
+            id={String(executionId)}
             label={`${title} 화면`}
             onClose={close}
-            fullscreen
           >
             <BrowserScreen
               key={screenKey}
@@ -165,44 +213,7 @@ export function BrowserCard({
               bar={(ctx) => <ViewBar ctx={ctx} onClose={close} />}
             />
           </ScreenStage>
-        ) : (
-          <button
-            type="button"
-            data-testid="browser-card-frame"
-            disabled={!canOpen}
-            aria-label={`${title} 화면 크게 보기`}
-            onClick={() => onScreenChange(true)}
-            // 비율은 받은 그림(브라우저 화면)마다 다른 이어지는 수라 클래스로 만들 수 없다
-            style={{ aspectRatio: ratio }}
-            className="flex w-full items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
-          >
-            {changed ? (
-              <span
-                data-testid="browser-card-changed"
-                className="px-3 text-center text-sm text-muted-foreground"
-              >
-                화면이 다른 작업으로 바뀌었어요
-              </span>
-            ) : frame && !done ? (
-              // eslint-disable-next-line @next/next/no-img-element -- 저장하지 않는 blob 그림이라 이미지 최적화를 거치지 않는다
-              <img
-                data-testid="browser-card-image"
-                src={frame}
-                alt=""
-                onLoad={(event) => {
-                  const { naturalWidth, naturalHeight } = event.currentTarget;
-                  if (naturalWidth <= 0 || naturalHeight <= 0) return;
-                  const next = naturalWidth / naturalHeight;
-                  frameRatios.set(executionId, next);
-                  setRatio(next);
-                }}
-                className="size-full object-cover object-top"
-              />
-            ) : (
-              <Monitor aria-hidden className="size-6 text-muted-foreground" />
-            )}
-          </button>
-        )}
+        ) : null}
       </ChatCardFrame>
     </div>
   );
