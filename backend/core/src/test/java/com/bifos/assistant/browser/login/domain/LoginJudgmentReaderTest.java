@@ -136,6 +136,7 @@ class LoginJudgmentReaderTest {
         assertThat(read(answer.formatted("")).orElseThrow().flow().auto()).isEqualTo(3);
         assertThat(read(answer.formatted("\"buttons\": [], ")).orElseThrow().flow().auto()).isEqualTo(3);
         assertThat(read(answer.formatted("\"buttons\": [{\"n\": 3, \"use\": null}], ")).orElseThrow().flow().auto()).isEqualTo(3);
+        assertThat(read(answer.formatted("\"resend\": 4, \"buttons\": [{\"n\": 4, \"use\": \"resend\"}], ")).orElseThrow().flow().auto()).isEqualTo(3);
     }
 
 
@@ -147,7 +148,10 @@ class LoginJudgmentReaderTest {
         for (String use : List.of("resend", "consent", "secret", "payment", "withdraw", "other_method", "cancel", "unknown_use")) {
             refused.add(code.formatted("\"buttons\": [{\"n\": 3, \"use\": \"" + use + "\"}], "));
         }
-        refused.add(code.formatted("\"resend\": 3, "));
+        for (String number : List.of("3", "3.0", "[3]", "\"3\"")) {
+            refused.add(code.formatted("\"resend\": " + number + ", "));
+            refused.add(code.formatted("\"buttons\": [{\"n\": " + number + ", \"use\": \"resend\"}], "));
+        }
         refused.add(code.formatted("\"buttons\": [{\"n\": 1, \"use\": null}, {\"n\": 4, \"use\": null}, {\"n\": 5, \"use\": null}, "
             + "{\"n\": 7, \"use\": null}, {\"n\": 3, \"use\": \"payment\"}], "));
         refused.add("{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3, 4], \"auto\": 3}");

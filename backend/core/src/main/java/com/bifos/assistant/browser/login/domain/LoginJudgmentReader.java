@@ -184,17 +184,21 @@ public final class LoginJudgmentReader {
 
 
     /**
-     * {@code n} 이 하나뿐인 인증번호 요청인가. 모델이 그 단추를 {@code buttons} 에 적지 않아도 스스로 누르려는 것이다(스펙 REQ29, DECISION39). 상한으로 자르기
-     * 전의 답으로 본다. {@code codeRequests} 가 그 번호 하나이고, {@code resend} 가 아니며, {@code buttons} 에 없거나 쓰임이 null 일 때만이다. 다시 보내기와
-     * 모르는 쓰임은 받지 않는다.
+     * {@code n} 이 하나뿐인 인증번호 요청인가. 모델이 그 단추를 {@code buttons} 에 적지 않아도 스스로 누르려는 것이다(스펙 REQ29). 문자가 뜻하지 않게 다시
+     * 가지 않도록, 상한으로 자르기 전의 답을 보고 번호는 정수만 읽는다. {@code codeRequests} 가 그 번호 하나이고, {@code resend} 는 비었거나 다른 번호이며,
+     * {@code buttons} 에서 쓰임이 적힌 줄은 모두 다른 번호일 때만이다. 정수가 아닌 꼴의 번호는 그 단추일 수 있어 받지 않는 쪽으로 본다.
      */
     private static boolean loneCodeRequest(JsonNode root, int n) {
         JsonNode requests = root.path("codeRequests");
-        if (!requests.isArray() || requests.size() != 1 || !requests.get(0).isInt() || requests.get(0).asInt() != n || refersTo(root.path("resend"), n)) {
+        if (!requests.isArray() || requests.size() != 1 || !requests.get(0).isInt() || requests.get(0).asInt() != n) {
+            return false;
+        }
+        JsonNode resend = root.path("resend");
+        if (!empty(resend) && !otherNumber(resend, n)) {
             return false;
         }
         for (JsonNode row : root.path("buttons")) {
-            if (refersTo(row.path("n"), n) && !row.path("use").isNull() && !row.path("use").isMissingNode()) {
+            if (!empty(row.path("use")) && !otherNumber(row.path("n"), n)) {
                 return false;
             }
         }
@@ -202,8 +206,14 @@ public final class LoginJudgmentReader {
     }
 
 
-    private static boolean refersTo(JsonNode value, int n) {
-        return (value.isInt() && value.asInt() == n) || (value.isString() && value.asString().strip().equals(String.valueOf(n)));
+    private static boolean empty(JsonNode value) {
+        return value.isNull() || value.isMissingNode();
+    }
+
+
+    /** 정수로 읽은 번호가 {@code n} 이 아닌가. */
+    private static boolean otherNumber(JsonNode value, int n) {
+        return value.isInt() && value.asInt() != n;
     }
 
 
