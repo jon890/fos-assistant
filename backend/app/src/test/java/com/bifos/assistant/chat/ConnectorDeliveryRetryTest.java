@@ -344,6 +344,25 @@ class ConnectorDeliveryRetryTest {
     }
 
 
+    @Test
+    @DisplayName("승인한 동작의 결과는 그 승인을 요청한 실행이 사람이 시작한 일에서 나왔는지를 따르고, 그 실행을 찾지 못하면 사람이 시작하지 않은 것으로 본다")
+    void resultFollowsOriginOfRequestingExecution() {
+        String action = insertAction(dad.id(), "SUCCEEDED", "{\"saved\":true}").toString();
+
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = FALSE WHERE id = ?", root.id());
+        assertThat(resultSource.resultsFor(conversation.id(), dad.id(), List.of(action))).singleElement()
+            .extracting(AutoTurnResult::fromUnattendedWork).isEqualTo(false);
+
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", root.id());
+        assertThat(resultSource.resultsFor(conversation.id(), dad.id(), List.of(action))).singleElement()
+            .extracting(AutoTurnResult::fromUnattendedWork).isEqualTo(true);
+
+        jdbc.update("UPDATE connector_action SET origin_execution_id = ?", root.id() + 1_000_000L);
+        assertThat(resultSource.resultsFor(conversation.id(), dad.id(), List.of(action))).singleElement()
+            .extracting(AutoTurnResult::fromUnattendedWork).as("요청한 실행이 없는 줄").isEqualTo(true);
+    }
+
+
     /** 승인 줄을 하나 만들고 실제 승인 경로로 승인한다. 대역 커넥터가 실행에 답한다. */
     private UUID approved() {
         UUID actionId = insertAction(dad.id(), "PENDING", null);

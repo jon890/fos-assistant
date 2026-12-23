@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import java.util.Arrays;
@@ -92,6 +93,7 @@ public class AgentRunner {
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
     private final DelegatedAsks delegatedAsks;
+    private final UnattendedOrigins origins;
 
 
     /**
@@ -118,13 +120,15 @@ public class AgentRunner {
         String instructionAddition,
         DelegationKey delegationKey) {
         return run(user, conversation, agent, task, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
-            instructionAddition, delegationKey, null, false, false, null);
+            instructionAddition, delegationKey, null, false, false, null, parentExecutionId == null);
     }
 
 
     /**
      * {@code tier} 가 있으면 대화의 모델 선택 대신 그 단계로 돈다. 대화의 선택은 바꾸지 않는다. 예약 작업이 「/에이전트 · 스킬」 로 맡긴
      * 실행이 작업의 모델 단계를 쓰게 한다(single-chat-ui 설계 DECISION27).
+     *
+     * @param knownUnattendedWork 부르는 쪽이 사람이 시작하지 않은 일로 아는가. 부모가 있으면 부모의 값과 함께 보고 하나라도 참이면 참이다
      */
     public AgentRun run(
         CurrentUser user,
@@ -142,12 +146,14 @@ public class AgentRunner {
         ModelTier tier,
         boolean unattended,
         boolean memoryReadOnly,
-        Long resumedGrandchildOf) {
+        Long resumedGrandchildOf,
+        boolean knownUnattendedWork) {
         Instant requestReceivedAt = clock.instant();
         RunSession runSession = conversation == null ? session : session.inQualityRunOf(conversation.hermesRootSessionId());
         boolean proactiveTree = rootExecutionId != null && proactiveChecks.existsByRootExecutionId(rootExecutionId);
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
-        AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : task);
+        boolean fromUnattendedWork = knownUnattendedWork || parentExecutionId != null && origins.fromUnattendedWork(parentExecutionId);
+        AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : task, fromUnattendedWork);
         boolean promotedTree = parentExecutionId != null && delegatedAsks.memoryReadOnly(parentExecutionId, rootExecutionId);
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree || memoryReadOnly || promotedTree);
         context = contextAssembler.withResponseInstructions(context, user, scope);
@@ -156,7 +162,8 @@ public class AgentRunner {
             null,
             context.instructionsHash(),
             context.omittedItems(),
-            ContextSourceRefs.of(context));
+            ContextSourceRefs.of(context),
+            fromUnattendedWork);
         StartedModelExecution<ChildStart> started;
         try {
             started = modelExecutionStart.start(user, agent,

@@ -210,7 +210,7 @@ public class MemoryService {
         return MemoryQueries.notTaskKnowledge(memory) && memory.status() == MemoryStatus.ACCEPTED
             && memory.retrieval() == MemoryRetrieval.SEARCH
             && memory.entryType() != MemoryEntryType.SOURCE
-            && access.allows(memory.collection())
+            && access.allows(memory)
             && !(access.personalOnly() && memory.scope() == MemoryScope.GROUP)
             && memory.supersededByMemoryId() == null;
     }
@@ -380,7 +380,7 @@ public class MemoryService {
                 access.groupScope(user.groupId()),
                 retrieval,
                 access.unrestricted() ? null : access.collections()),
-            BY_ID).stream().filter(Memory::readable).toList(), access.personalOnly());
+            BY_ID).stream().filter(memory -> memory.readable() && access.allows(memory)).toList(), access.personalOnly());
     }
 
 
