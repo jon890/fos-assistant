@@ -8,6 +8,7 @@ import com.bifos.assistant.hermes.application.dto.SoulDocument;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -57,6 +58,36 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
         factory.setConnectTimeout(connectTimeout);
         factory.setReadTimeout(readTimeout);
         return RestClient.builder().requestFactory(factory).build();
+    }
+
+
+    /** {@code GET /api/profiles} 의 응답에서 이름만 읽는다. */
+    private record ProfileList(List<ProfileName> profiles) {
+    }
+
+    private record ProfileName(String name) {
+    }
+
+
+    @Override
+    public boolean profileExists(String name) {
+        try {
+            ProfileList list = restClient
+                .get()
+                .uri(baseUrl + "/api/profiles")
+                .header("Authorization", "Bearer " + token)
+                .accept(MediaType.APPLICATION_JSON)
+                .retrieve()
+                .body(ProfileList.class);
+            if (list == null || list.profiles() == null) {
+                // 읽지 못한 목록을 비었다고 보면 있는 profile 을 없다고 판단한다.
+                throw new RestClientException("the dashboard returned no profile list");
+            }
+            return list.profiles().stream().anyMatch(profile -> name.equals(profile.name()));
+        } catch (RestClientException ex) {
+            log.warn("Hermes profile 목록을 읽지 못했다 profile={}", name, ex);
+            throw HermesCallFailure.of(ex, "could not read the Hermes profiles");
+        }
     }
 
 

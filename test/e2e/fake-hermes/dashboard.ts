@@ -167,6 +167,13 @@ export function createProfileRoutes(state: FakeHermesState) {
       return true;
     }
 
+    if (request.method === "GET" && path === PROFILES_PATH) {
+      send(response, 200, {
+        profiles: [...state.profiles.keys()].map((name) => ({ name })),
+      });
+      return true;
+    }
+
     if (request.method === "POST" && path === PROFILES_PATH) {
       const body = JSON.parse((await readBody(request)) || "{}") as {
         name?: string;

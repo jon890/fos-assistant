@@ -137,17 +137,21 @@ class AgentTokenServiceTest {
 
 
     @Test
-    @DisplayName("발급한 토큰이 모두 폐기됐을 때만 모두 폐기됐다고 답하고, 발급한 적이 없으면 아니라고 답한다")
-    void hasOnlyRevokedTokensOnlyWhenEveryIssuedTokenIsRevoked() {
-        assertThat(tokens.hasOnlyRevokedTokens("hermes-profile")).as("발급한 적이 없다").isFalse();
-        var first = tokens.issue("hermes-profile", "hermes");
-        var second = tokens.issue("hermes-profile", "hermes");
-        tokens.issue("other-profile", "hermes");
+    @DisplayName("만들기 결과를 모른다는 기록은 그 profile 에만 남고, 거뒀다고 적으면 사라지며, 보통 폐기는 기록을 남기지 않는다")
+    void recordsUnconfirmedCreateUntilSettled() {
+        var refused = tokens.issue("hermes-profile", "hermes");
+        assertThat(tokens.hasLiveToken("hermes-profile")).isTrue();
+        tokens.revokeIssued(refused.token().id());
+        assertThat(tokens.hasLiveToken("hermes-profile")).isFalse();
+        assertThat(tokens.hasUnconfirmedCreate("hermes-profile")).as("보통 폐기").isFalse();
 
-        tokens.revokeIssued(first.token().id());
-        assertThat(tokens.hasOnlyRevokedTokens("hermes-profile")).as("하나가 살아 있다").isFalse();
+        var unknown = tokens.issue("hermes-profile", "hermes");
+        tokens.revokeUnconfirmed(unknown.token().id());
+        assertThat(tokens.hasLiveToken("hermes-profile")).isFalse();
+        assertThat(tokens.hasUnconfirmedCreate("hermes-profile")).isTrue();
+        assertThat(tokens.hasUnconfirmedCreate("other-profile")).as("다른 profile").isFalse();
 
-        tokens.revokeIssued(second.token().id());
-        assertThat(tokens.hasOnlyRevokedTokens("hermes-profile")).as("모두 폐기했다").isTrue();
+        tokens.settleUnconfirmed("hermes-profile");
+        assertThat(tokens.hasUnconfirmedCreate("hermes-profile")).as("거둔 뒤").isFalse();
     }
 }

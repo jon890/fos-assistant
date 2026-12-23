@@ -13,6 +13,10 @@ import com.bifos.assistant.hermes.application.dto.SoulDocument;
  */
 public interface HermesDashboardClient {
 
+    /** 그 이름의 profile 이 지금 있는지 본다. 읽지 못하면 오류로 끝난다. */
+    boolean profileExists(String name);
+
+
     /**
      * profile 을 만든다.
      *

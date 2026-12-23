@@ -43,6 +43,18 @@ public class StubHermesDashboardClient implements HermesDashboardClient {
 
 
     @Override
+    public boolean profileExists(String name) {
+        return env.containsKey(name);
+    }
+
+
+    /** Control Plane 이 만들지 않은 profile 이 이미 있는 상태로 둔다. */
+    public void seedProfile(String name) {
+        env.put(name, new LinkedHashMap<>());
+    }
+
+
+    @Override
     public void createProfile(String name, String mcpToken) {
         createBare(name);
         // 대시보드 plugin 처럼 만들기 요청의 토큰을 .env 에 넣는다. 다른 env 쓰기와 달리 envWrites 에는 남지 않는다.

@@ -57,6 +57,10 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
     @Override
     public void provision(String profileName) {
         removeAbandoned(profileName);
+        // 아래에서 결과를 모르는 실패를 되돌리며 profile 을 지운다. 만들기 전에 없던 이름이어야 지울 것이 우리가 만든 것이다.
+        if (dashboard.profileExists(profileName)) {
+            throw new ApiException(ErrorCode.HERMES_PROFILE_EXISTS, "this Hermes profile name is already taken");
+        }
         IssuedToken token = tokens.issue(profileName, "profile " + profileName);
         try {
             dashboard.createProfile(profileName, token.rawToken());
@@ -124,19 +128,18 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
     /**
      * 만들었는지 모르는 실패를 되돌린다.
      *
-     * <p>토큰을 먼저 폐기한 뒤 지운다. Hermes 가 아직 만드는 중이어도 지우기는 만들기가 끝난 다음에 처리되므로 늦게 생긴 profile 도
-     * 지워진다. 지우기 응답까지 늦어 실패로 끝나면 원래 오류를 올리고, 남은 것은 다음 시도의 {@link #removeAbandoned} 가 거둔다.
+     * <p>토큰을 먼저 폐기하고 결과를 모른다고 적은 뒤 지운다. Hermes 가 아직 만드는 중이어도 지우기는 만들기가 끝난 다음에 처리되므로 늦게
+     * 생긴 profile 도 지워진다. 지우기 응답까지 늦어 실패로 끝나면 원래 오류를 올리고, 남은 것은 다음 시도의 {@link #removeAbandoned} 가
+     * 거둔다.
      */
     private RuntimeException rollbackUnknownCreate(String profileName, IssuedToken token, RuntimeException failure) {
-        revokeIssued(profileName, token);
-        boolean removed;
         try {
-            removed = isAbandoned(profileName) && removeProfile(profileName);
-        } catch (RuntimeException checkFailure) {
-            log.error("만들다 만 profile 인지 확인하지 못해 지우지 않았다 profile={}", profileName, checkFailure);
-            return failure;
-        }
-        if (!removed) {
+            tokens.revokeUnconfirmed(token.token().id());
+            if (!removeUnconfirmed(profileName)) {
+                return failure;
+            }
+        } catch (RuntimeException rollbackFailure) {
+            log.error("profile 만들기의 결과를 몰라 되돌리려 했으나 실패했다 profile={}", profileName, rollbackFailure);
             return failure;
         }
         return new ApiException(
@@ -149,25 +152,29 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
     /**
      * 앞선 시도가 만들다 남긴 profile 이 있으면 거둔다. 남아 있으면 그 이름으로 다시 만들 수 없다.
      *
-     * <p>거두지 못해도 만들기를 이어 간다. 이름이 정말 막혀 있으면 Hermes 가 이미 쓰이는 이름이라고 거절한다.
+     * <p>거두지 못해도 이어 간다. 이름이 정말 막혀 있으면 이미 쓰이는 이름이라고 알린다.
      */
     private void removeAbandoned(String profileName) {
-        if (isAbandoned(profileName)) {
-            log.info("앞서 만들다 남긴 profile 이 있으면 거두고 다시 만든다 profile={}", profileName);
-            removeProfile(profileName);
+        if (tokens.hasUnconfirmedCreate(profileName)) {
+            log.info("앞서 결과를 모른 채 끝난 만들기가 있어 남은 profile 을 거둔다 profile={}", profileName);
+            removeUnconfirmed(profileName);
         }
     }
 
 
     /**
-     * Control Plane 이 만들다 만 profile 인지 본다. 누가 쓰는 profile 이면 거짓이어야 한다.
+     * 결과를 모르는 만들기가 남긴 profile 을 지우고, 지웠으면 그 기록을 닫는다.
      *
-     * <p>그 이름으로 발급한 토큰이 모두 폐기됐고 key 파일도 없을 때만 참이다. 쓰이는 profile 은 폐기하지 않은 토큰과 key 파일을 갖는다.
-     * key 파일은 만들기의 마지막에 쓰고, 거둘 때는 profile 을 지운 뒤에야 지운다. 사람이 Hermes 에서 직접 만든 profile 은 여기서 참이어도
+     * <p>기록은 만들기 전에 그 이름이 비어 있던 시도에만 남는다. 그래도 폐기하지 않은 토큰이나 key 파일이 있으면 누가 쓰는 profile 이므로
+     * 지우지 않는다. key 파일은 만들기의 마지막에 쓰고, 거둘 때는 profile 을 지운 뒤에야 지운다. 사람이 Hermes 에서 직접 만든 profile 은
      * 관리 표식이 없어 대시보드 plugin 이 지우기를 거절한다.
      */
-    private boolean isAbandoned(String profileName) {
-        return tokens.hasOnlyRevokedTokens(profileName) && !keyStore.exists(profileName);
+    private boolean removeUnconfirmed(String profileName) {
+        if (tokens.hasLiveToken(profileName) || keyStore.exists(profileName) || !removeProfile(profileName)) {
+            return false;
+        }
+        tokens.settleUnconfirmed(profileName);
+        return true;
     }
 
 

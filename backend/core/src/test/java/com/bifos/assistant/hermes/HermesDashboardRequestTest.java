@@ -319,4 +319,26 @@ class HermesDashboardRequestTest {
             null,
             profileCreateTimeout));
     }
+
+
+    @Test
+    @DisplayName("profile 목록에서 이름이 정확히 같은 것이 있을 때만 있다고 답한다")
+    void findsProfileByExactName() {
+        respondWith(200, "{\"profiles\":[{\"name\":\"default\",\"path\":\"x\"},{\"name\":\"kid\",\"path\":\"y\"}]}");
+
+        assertThat(client.profileExists("kid")).isTrue();
+        assertThat(client.profileExists("ki")).isFalse();
+        assertThat(calls).allSatisfy(call -> {
+            assertThat(call.method()).isEqualTo("GET");
+            assertThat(call.path()).isEqualTo("/api/profiles");
+            assertThat(call.authorization()).isEqualTo("Bearer " + TOKEN);
+        });
+    }
+
+
+    @Test
+    @DisplayName("profile 목록이 없는 응답은 비어 있는 목록으로 보지 않고 실패로 알린다")
+    void missingProfileListIsFailure() {
+        assertThatThrownBy(() -> client.profileExists("kid")).isInstanceOf(ApiException.class);
+    }
 }

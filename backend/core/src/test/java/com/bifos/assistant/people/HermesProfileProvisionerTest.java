@@ -334,7 +334,17 @@ class HermesProfileProvisionerTest {
             live.clear();
             return null;
         }).when(tokens).revokeAllFor(PROFILE);
-        when(tokens.hasOnlyRevokedTokens(PROFILE)).thenAnswer(call -> issued.get() > 0 && live.isEmpty());
+        Set<Long> unconfirmed = new HashSet<>();
+        doAnswer(call -> {
+            live.remove(call.<Long>getArgument(0));
+            return unconfirmed.add(call.getArgument(0));
+        }).when(tokens).revokeUnconfirmed(anyLong());
+        doAnswer(call -> {
+            unconfirmed.clear();
+            return null;
+        }).when(tokens).settleUnconfirmed(PROFILE);
+        when(tokens.hasUnconfirmedCreate(PROFILE)).thenAnswer(call -> !unconfirmed.isEmpty());
+        when(tokens.hasLiveToken(PROFILE)).thenAnswer(call -> !live.isEmpty());
         return live;
     }
 
@@ -442,5 +452,38 @@ class HermesProfileProvisionerTest {
 
         assertThat(dashboard.deletedProfiles()).isEmpty();
         assertThat(dir.resolve(PROFILE)).exists();
+    }
+
+
+    @Test
+    @DisplayName("Control Plane 이 만들지 않은 profile 은 거절 뒤 다시 시도하거나 만들기가 시간을 넘겨도 지우지 않는다")
+    void neverRemovesProfileMadeByOthers(@TempDir Path dir) {
+        Set<Long> live = trackTokens();
+        dashboard.seedProfile(PROFILE);
+
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE))
+            .extracting(thrown -> ((ApiException)thrown).code())
+            .isEqualTo(ErrorCode.HERMES_PROFILE_EXISTS);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+        dashboard.failOnCreate(HermesProfileProvisionerTest::timeout);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+
+        assertThat(dashboard.deletedProfiles()).isEmpty();
+        assertThat(live).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이름을 확인한 뒤 거절된 만들기는 기록을 남기지 않아 다음 시도가 그 이름의 profile 을 지우지 않는다")
+    void refusedCreateLeavesNoRecordForNextAttempt(@TempDir Path dir) {
+        trackTokens();
+        dashboard.failOnCreate(StubHermesDashboardClient::nameTaken);
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+        dashboard.stopFailing();
+        dashboard.seedProfile(PROFILE);
+
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+
+        assertThat(dashboard.deletedProfiles()).isEmpty();
     }
 }

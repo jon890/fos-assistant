@@ -13,7 +13,10 @@ public interface AgentTokenRepository extends JpaRepository<AgentToken, Long> {
     List<AgentToken> findByProfileNameAndRevokedAtIsNull(String profileName);
 
 
-    boolean existsByProfileName(String profileName);
+    boolean existsByProfileNameAndLabel(String profileName, String label);
+
+
+    List<AgentToken> findByProfileNameAndLabel(String profileName, String label);
 
 
     boolean existsByProfileNameAndRevokedAtIsNull(String profileName);
