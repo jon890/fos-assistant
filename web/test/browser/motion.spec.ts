@@ -297,7 +297,14 @@ test("줄인 움직임에서 첫 메시지를 보내면 입력창 칸의 크기�
     await page.goto("/");
     await send(page, "줄인 움직임 입력창 검사");
     await expect(page.getByTestId("pending-assistant")).toBeVisible();
-    // 보내기 단추의 색 전환이 시작했으면 같은 그림에서 바뀐 크기의 전환도 시작했을 때다.
+    // transitionrun 은 스타일이 바뀐 다음 그림에서 온다. 두 그림을 기다려 크기의 전환이 있었다면 적힌 뒤에 읽는다.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    // 전환을 적는 수집기가 동작하는지 단추의 색 전환으로 확인한다.
     await expect
       .poll(() => startedTransitions(page))
       .toContain("background-color");
