@@ -231,6 +231,12 @@ test("화면 코드가 팩의 그림자만 쓴다", async () => {
   assert.deepEqual(found, [], `팩 밖의 그림자: ${found.join(", ")}`);
 });
 
+test("화면 코드가 글자 크기를 px 나 rem 으로 직접 적지 않는다", async () => {
+  // 팩이 글자를 키워도 따라 커지지 않는 글자를 막는다. 둘레 글자의 비율(em)은 함께 커지므로 쓸 수 있다.
+  const found = await findInSources(/text-\[[\d.]+(?:px|rem)\]/g);
+  assert.deepEqual(found, [], `팩 밖의 글자 크기: ${found.join(", ")}`);
+});
+
 test("화면 코드가 움직임의 길이를 숫자로 적지 않는다", async () => {
   const found = await findInSources(/duration-(?:100|150|200|300)\b/g);
   assert.deepEqual(found, [], `토큰 밖의 움직임 길이: ${found.join(", ")}`);
