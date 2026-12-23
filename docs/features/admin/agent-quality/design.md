@@ -345,6 +345,15 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 
 로컬 실행기는 `localScenarios` 에서 지정한 문항만 골라 로컬 스택이 읽는 실행용 묶음을 만든다. 운영 평가 API 와 관리자 화면은 같은 운영 묶음 목록을 사용하므로 로컬 문항은 운영 통과 비율과 문항 수에도 들어가지 않는다. 로컬에서 이미 운영에 있는 문항을 쓰려면 해당 문항의 id 를 가리킨다. 반복 횟수, 사람 단계, 문항별 기대의 변경은 [로컬 시나리오 설정](../../../../infra/local/README.md#시나리오-설정)에 적는다.
 
+기대 항목 하나는 `quality.expect` 의 모듈(`ExpectItem`) 하나가 맡는다. 모듈이 형식 검사, 대화에서 볼 것 읽기, 판정을 함께 갖고, 묶음 읽기와 평가 실행기, 본인 대화 판정은 목록(`ExpectItems`)에서 문항에 적은 항목만 차례로 돌린다. 새 항목은 다음 순서로 더한다.
+
+1. `ExpectKeys` 에 칸의 이름과 값의 모양, 뜻을 적는다.
+2. `ExpectItem` 을 이어받은 모듈을 만들고 `ExpectItems` 의 목록에 넣는다. 칸과 모듈이 하나씩 맞지 않으면 서버가 뜨지 않는다.
+3. 지금 창구(`ExpectSource`)에 없는 것을 봐야 할 때만 창구와 그 구현(`EvalObservations`)에 메서드를 더한다.
+4. 모듈의 단위 테스트에 통과, 미달, 거절 사례를 둔다.
+
+답변 품질의 `check` 는 묶음 전체를 함께 보는 `AnswerQualityJudge` 가, 합성 주문은 문항을 돌리는 `SyntheticOrders` 가, `meaning` 은 다른 항목을 모두 채운 뒤 판정 모델이 판정한다. 이 칸들의 모듈은 형식만 검사한다.
+
 묶음 파일을 바꾸면 `backend/` 에서 `./gradlew test --tests '*EvalBundlesTest'` 를 실행한다. 이 테스트는 운영 리소스에 있는 모든 묶음을 읽는다.
 
 옛 `questions.json` 의 문항은 `messages` 를 `turns` 로 바꿔 그대로 옮긴다. 「답변 품질」 묶음은 `timeoutMinutes` 15, `pass` `answer-quality` 이고, 「서비스 개념」 묶음은 `ratio` 0.85 다.

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
@@ -13,6 +14,7 @@ import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
+import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -63,12 +66,18 @@ public class LoginPages {
     private final Map<String, CompletableFuture<ScreenVerdict>> running = new ConcurrentHashMap<>();
     /** 루트 실행마다 부른 판단 수다. */
     private final Map<Long, RunCalls> calls = new ConcurrentHashMap<>();
+    /** 입력값 확인은 읽기와 조작 가운데 어느 쪽의 호출 예산도 빼앗지 않는다. */
+    private final Map<Long, RunCalls> fieldCalls = new ConcurrentHashMap<>();
+    private final Map<String, ReadableFields> fieldJudgments = new ConcurrentHashMap<>();
 
 
     private record Remembered(ScreenVerdict verdict, Instant at) {
     }
 
     private record RunCalls(int count, Instant lastAt) {
+    }
+
+    private record ReadableFields(Set<String> refs, Instant at) {
     }
 
 
@@ -137,6 +146,44 @@ public class LoginPages {
     }
 
 
+    /** 입력값과 한 번에 읽은 값 없는 요약을 판단한다. 그 사이 바뀐 화면으로 다시 판단하면 읽어 둔 값이 로그인 화면의 것인지 알 수 없다. */
+    public Set<String> readableFields(Long userId, Long originExecutionId, Long rootExecutionId, ScreenRead screen) {
+        if (originExecutionId == null || screen.loginContext() == null || BrowserTabControl.nonPublicAddress(screen.documentUrl())) {
+            return Set.of();
+        }
+        try {
+            LoginScreenDigest digest = LoginReads.screenValue(screen.loginContext(), true);
+            // 요약의 주소는 쿼리와 # 뒤를 뺀 주소다. Chrome 은 | 와 {} 를 그대로 두어 URI 로 읽을 수 없으므로 글자로 비교한다
+            if (digest.timeOrigin() <= 0 || digest.timeOrigin() != Double.parseDouble(screen.documentOpened())
+                || !digest.url().equals(screen.documentUrl().split("[?#]", 2)[0]) || digest.elements().isEmpty()) {
+                return Set.of();
+            }
+            var fields = screen.loginContext().path("fields");
+            Optional<String> fitted = judge.fieldInput(digest, fields);
+            if (fitted.isEmpty()) {
+                return Set.of();
+            }
+            String input = fitted.get();
+            String key = userId + "\n" + screen.tabId() + "\n" + digest.timeOrigin() + "\n" + Sha256.hex(input);
+            Instant now = clock.instant();
+            prune(now);
+            ReadableFields cached = fieldJudgments.get(key);
+            if (cached != null) {
+                return cached.refs();
+            }
+            if (!take(fieldCalls, Objects.requireNonNullElse(rootExecutionId, originExecutionId), now)) {
+                return Set.of();
+            }
+            return judge.readableFields(userId, originExecutionId, input, fields).map(refs -> {
+                fieldJudgments.put(key, new ReadableFields(refs, clock.instant()));
+                return refs;
+            }).orElseGet(Set::of);
+        } catch (RuntimeException ignored) {
+            return Set.of();
+        }
+    }
+
+
     private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
         Instant now = clock.instant();
         prune(now);
@@ -152,7 +199,7 @@ public class LoginPages {
         }
         ScreenVerdict verdict = ScreenVerdict.FAILED;
         try {
-            if (!take(rootExecutionId, now)) {
+            if (!take(calls, rootExecutionId, now)) {
                 verdict = ScreenVerdict.LIMIT;
             } else {
                 LoginJudgeAsk ask = new LoginJudgeAsk(userId, originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
@@ -181,11 +228,13 @@ public class LoginPages {
     public void clear() {
         judged.clear();
         calls.clear();
+        fieldCalls.clear();
+        fieldJudgments.clear();
     }
 
 
     /** 그 루트 실행의 판단 하나를 센다. 상한에 닿았으면 세지 않고 거짓이다. */
-    private boolean take(Long rootExecutionId, Instant now) {
+    private static boolean take(Map<Long, RunCalls> calls, Long rootExecutionId, Instant now) {
         boolean[] taken = {false};
         calls.compute(rootExecutionId, (id, before) -> {
             int count = before == null ? 0 : before.count();
@@ -214,6 +263,8 @@ public class LoginPages {
     private void prune(Instant now) {
         judged.values().removeIf(remembered -> !remembered.at().plus(JUDGED_FOR).isAfter(now));
         calls.values().removeIf(run -> !run.lastAt().plus(RUN_KEPT_FOR).isAfter(now));
+        fieldCalls.values().removeIf(run -> !run.lastAt().plus(RUN_KEPT_FOR).isAfter(now));
+        fieldJudgments.values().removeIf(result -> !result.at().plus(JUDGED_FOR).isAfter(now));
     }
 
 
