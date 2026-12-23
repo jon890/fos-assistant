@@ -33,6 +33,7 @@ public class McpToolCatalog {
     private static final int CANDIDATES_MAX = 20;
     private static final int OPTIONS_MAX = 100;
     private static final int CARDS_MAX = 20;
+    private static final int REWARDS_MAX = 60;
     /**
      * 도구 설명 첫 문장에 붙이는 영어 요지다. Hermes 의 도구 검색은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서,
      * 무엇을 하는지와 언제 부르는지를 영어 한 문장으로 한국어 설명 앞에 둔다. 서비스 이름과 사이트 이름은 넣지 않는다.
@@ -269,6 +270,19 @@ public class McpToolCatalog {
     }
 
 
+    private static final String REWARD_GUIDE = "주문서에서 읽은 적립은 rewards 에 카드와 포인트 조합마다 한 줄로 넣는다. 미리 골라 둘 조합의 적립은 꼭 읽어 본다. "
+        + "그 카드로 결제할 때의 줄은 card 를 넣고 어느 카드로나 받는 적립까지 더한 전체 금액을 적는다. 어느 카드로 결제해도 받는 적립만 읽었으면 card 를 비운다. "
+        + "pointsKrw 는 그때 쓴 포인트, expectedRewardKrw 는 받을 수 있다고 확인한 적립, conditionalRewardKrw 와 rewardConditions 는 조건이 남은 적립과 그 조건이다. 읽지 않은 조합은 짐작해 넣지 않는다. ";
+    /** 기본값 표는 docs/features/connectors/purchase-flow/spec.md 의 「카드와 포인트의 기본값」 이 갖는다. 서버는 목록과 한도만 확인한다. */
+    private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트의 개인 요령까지 읽는다. "
+        + "이번 요청에서 말한 카드와 포인트는 기억보다 먼저다. 우선 카드가 cards 에 있으면 card 에 넣는다. 없으면 기억한 다음 순서의 카드를 넣고, 우선 카드가 없어 바꿨다고 reason 에 적는다. "
+        + "기억이 서로 다르면 사용자가 더 최근에 직접 정한 것이 분명할 때만 그것을 따른다. "
+        + "카드에 관한 말이나 기억이 있는데 분명하지 않거나, 기억한 카드가 하나도 없거나, 같은 이름의 카드를 구별할 수 없으면 card 를 비우고 leaveCardEmpty=true 로 보낸다. 사이트가 미리 골라 둔 카드를 대신 넣지 않는다. "
+        + "카드에 관한 말과 기억이 모두 없으면 card 와 leaveCardEmpty 를 모두 비운다. "
+        + "쓸 수 있는 포인트는 balanceKrw, usableKrw, orderTotalKrw 가운데 가장 작은 값이다. 포인트를 쓴다고만 했으면 그 값을 모두 pointsKrw 에 넣고, 쓸 금액이나 남길 금액을 정했으면 그에 맞추되 그 값을 넘기지 않는다. "
+        + "포인트 선호가 없거나 잔액을 읽지 못했으면 0 이다. reason 은 고른 까닭 한 줄이다. 카드나 포인트를 대화로 다시 묻지 않는다. preferred 는 구매 승인이 아니다. 찾은 선호를 카드 번호와 함께 새로 기억하지 않는다.";
+
+
     private static List<Map<String, Object>> purchaseTools() {
         var text = Map.of("type", "string");
         var number = Map.of("type", "integer");
@@ -289,7 +303,13 @@ public class McpToolCatalog {
         var comparison = Map.of("type", "object", "additionalProperties", false, "required", List.of("title"), "properties", Map.ofEntries(
             Map.entry("title", text), Map.entry("store", text), Map.entry("configuration", text), Map.entry("unitCount", number), Map.entry("unitLabel", text),
             Map.entry("expectedTotalKrw", number), Map.entry("expectedRewardKrw", number), Map.entry("conditionalRewardKrw", number),
-            Map.entry("rewardConditions", text), Map.entry("excludedReason", text)));
+            Map.entry("rewardConditions", text), Map.entry("excludedReason", text), Map.entry("candidateId", text),
+            Map.entry("optionIds", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text)), Map.entry("discountKrw", number)));
+        var line = Map.of("type", "string", "maxLength", 200);
+        var reward = Map.of("type", "object", "additionalProperties", false, "required", List.of("pointsKrw"), "properties", Map.of("card", card,
+            "pointsKrw", number, "expectedRewardKrw", number, "conditionalRewardKrw", number, "rewardConditions", line));
+        var preferred = Map.of("type", "object", "additionalProperties", false, "properties",
+            Map.of("card", card, "pointsKrw", number, "reason", line, "leaveCardEmpty", flag));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
@@ -299,7 +319,8 @@ public class McpToolCatalog {
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
                 + "비교한 후보 중 구매할 만한 다른 후보도 함께 넣는다. 추천은 recommendation 에 후보 id, 고른 옵션 id 목록, 확인한 근거 한 줄(reason)을 넣는다. 반복 구매는 실제 이전 주문을 찾고 다른 포장 단위와 묶음을 상품 상세에서 비교하라. 검색 결과에 더 저렴할 수 있는 묶음이나 적립 혜택이 있으면 상품 상세와 실제 조건을 읽기 전에는 후보 등록을 서두르지 않는다. "
                 + "상품 이름이나 옵션 이름에는 추천 표시나 이유를 붙이지 않는다. 추천은 선택이나 구매 승인이 아니다. "
-                + "comparisons 에 실제 비교한 각 상품과 구성을 한 줄씩 보낸다. 제외한 후보도 넣고 제외 이유를 적는다. title, store, configuration, 묶음에 들어 있는 전체 낱개 수(unitCount), 단위(unitLabel), 배송비를 더하고 적용이 확인된 할인을 뺀 결제 예상액(expectedTotalKrw)을 적는다. "
+                + "comparisons 에 실제 비교한 각 상품과 구성을 한 줄씩 보낸다. 제외한 후보도 넣고 제외 이유를 적는다. title, store, configuration, 요청 수량을 모두 샀을 때의 전체 낱개 수(unitCount), 단위(unitLabel), 요청 수량의 상품 값에 배송비를 더하고 받은 것이 확인된 할인을 뺀 결제 예상액(expectedTotalKrw)을 적는다. "
+                + "결제 예상액에 반영한 할인은 discountKrw 에 적는다. 후보에 넣은 상품이면 candidateId 에 그 후보 id 를, optionIds 에 비교한 구성의 옵션 id 를 넣어 고르는 자리 옆에 보이게 한다. 후보에 넣지 않은 상품은 두 칸을 비운다. "
                 + "현재 사용자 조건과 결제수단에서 받을 수 있다고 확인한 적립 예상액은 expectedRewardKrw, 사용자에게 적용될지 확인 못 한 조건부 추가 적립(확인한 적립과 중복되지 않는 값)은 conditionalRewardKrw, 적용 조건은 rewardConditions 에 적는다. 적립은 실제 결제 예상액에서 차감하지 않는다. "
                 + "구매 후보 보고 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. 공개 정보만으로 사용자별 적립이나 필수 옵션을 확인하지 못했으면 사이트가 허용하는 로그인 상세에서 실제 금액과 적용 조건을 확인한다. "
                 + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
@@ -315,7 +336,8 @@ public class McpToolCatalog {
                 + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값을 모두 읽고 합계가 맞아야 ready=true 로 보고한다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
-                + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다.",
+                + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "
+                + REWARD_GUIDE + PREFERRED_GUIDE,
                 "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId",
                     "pointsSupported", "cardsSupported", "cards", "ready"),
                     "properties", Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number),
@@ -325,6 +347,7 @@ public class McpToolCatalog {
                         Map.entry("pointsSupported", flag), Map.entry("balanceKrw", number),
                         Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
                         Map.entry("cards", Map.of("type", "array", "maxItems", CARDS_MAX, "items", card)),
+                        Map.entry("rewards", Map.of("type", "array", "maxItems", REWARDS_MAX, "items", reward)), Map.entry("preferred", preferred),
                         Map.entry("ready", flag), Map.entry("failureReason", Map.of("type", "string", "maxLength", 200))),
                     "additionalProperties", false)));
     }
