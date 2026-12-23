@@ -13,6 +13,7 @@ import {
   callLoginStep,
   loginErrorMessage,
   pressedWorking,
+  shownLoginSite,
   workingText,
   type LoginCardState,
   type LoginField,
@@ -65,7 +66,7 @@ export function useLoginCard(
     handoffId,
     shared,
   );
-  const [values, setValues] = useState<LoginValues>({});
+  const [values, setValues] = useLoginValues(state);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
   const { failure, setFailure } = useStepFailure(state?.step);
@@ -207,9 +208,13 @@ export function useLoginCard(
 
   async function submit() {
     if (!ready || sending) return;
-    const body = Object.fromEntries(
-      fields.map((field) => [field, values[field] ?? ""]),
-    );
+    const site = state ? shownLoginSite(state) : "";
+    const body = {
+      ...Object.fromEntries(
+        fields.map((field) => [field, values[field] ?? ""]),
+      ),
+      ...(site === "" ? {} : { site }),
+    };
     setSending(true);
     setFailure(null);
     // 다시 넣어 달라는 칸은 저장만 하고 사이트에 넣지 않으므로 접지 않는다
@@ -301,6 +306,23 @@ export function useLoginCard(
     finishScreen,
     reenter: state?.notice === "reenter",
   };
+}
+
+/**
+ * 카드 칸에 넣던 값이다. 칸을 보이는 카드의 사이트가 앞과 달라지면 앞 사이트의 비밀번호와 인증번호가 새 사이트로 가지 않게 아이디만 남기고
+ * 비운다. 화면을 읽는 중처럼 칸이 없는 카드는 사이트가 바뀐 것으로 보지 않아, 같은 사이트의 칸이 다시 오면 넣던 값이 남는다.
+ */
+function useLoginValues(state: LoginCardState | null) {
+  const [values, setValues] = useState<LoginValues>({});
+  const [valuesSite, setValuesSite] = useState<string | null>(null);
+  const site =
+    state !== null && state.fields.length > 0 ? shownLoginSite(state) : null;
+  if (site !== null && site !== valuesSite) {
+    setValuesSite(site);
+    if (valuesSite !== null)
+      setValues((current) => ({ username: current.username }));
+  }
+  return [values, setValues] as const;
 }
 
 /**

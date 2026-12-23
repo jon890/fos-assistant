@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { ID, STATE, cardWithLogin } from "./login-card-fixture.ts";
 import { fakeScreen } from "./fake-screen.ts";
+import { openSheet } from "./login-input.ts";
 
 /** 간편 로그인 선택지 「모모」 의 번호다. */
 const MOMO = "0123456789abcdef";
@@ -473,3 +474,62 @@ test("고른 간편 로그인 단추를 누르지 못하면 화면을 읽는 동
   await expect(text).toHaveCount(0);
   await expect(open).toBeVisible();
 });
+
+for (const { name, moved, site } of [
+  {
+    name: "로그인 탭이 다른 사이트로 옮겨 가면",
+    moved: { site: "other-login.com", siteName: "other-login.com" },
+    site: "other-login.com",
+  },
+  {
+    name: "간편 로그인의 계정 화면으로 바뀌면",
+    moved: {
+      provider: { site: "momo-id.net", siteName: "모모", name: "모모" },
+    },
+    site: "momo-id.net",
+  },
+])
+  test(`${name} 넣던 비밀번호를 비우고 아이디만 남기며, 다시 낸 값에는 새 사이트를 함께 보낸다 @both`, async ({
+    page,
+  }) => {
+    const { card, posts } = await cardWithLogin(page, STATE, []);
+    let current: object = STATE;
+    let reads = 0;
+    await page.route(`**/handoffs/${ID}/login`, (route) => {
+      if (route.request().method() === "POST") return route.fallback();
+      reads += 1;
+      return route.fulfill({ json: current });
+    });
+    // 좁은 화면은 전체 화면 입력창에서 넣는다
+    const narrow = (page.viewportSize()?.width ?? 1280) < 1024;
+    const inputs = narrow ? await openSheet(page, card, "아이디") : card;
+    await inputs.getByLabel("아이디").fill("fos-test-user");
+    await inputs
+      .getByLabel("비밀번호", { exact: true })
+      .fill("fos-test-secret-Wb1");
+
+    // 같은 사이트의 화면을 다시 읽는 동안은 넣던 값을 지우지 않는다
+    current = { ...STATE, step: "JUDGING", fields: [] };
+    const before = reads;
+    await expect.poll(() => reads).toBeGreaterThan(before + 1);
+    current = STATE;
+    await expect(card.getByLabel("비밀번호", { exact: true })).toHaveValue(
+      "fos-test-secret-Wb1",
+    );
+
+    current = { ...STATE, ...moved };
+    await expect(card.getByLabel("비밀번호", { exact: true })).toHaveValue("");
+    await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+    expect(posts).toEqual([]);
+
+    const again = narrow ? await openSheet(page, card, "비밀번호") : card;
+    await again
+      .getByLabel("비밀번호", { exact: true })
+      .fill("fos-test-secret-Wb2");
+    await again.getByLabel("비밀번호", { exact: true }).press("Enter");
+    await expect
+      .poll(() => posts)
+      .toEqual([
+        { username: "fos-test-user", password: "fos-test-secret-Wb2", site },
+      ]);
+  });
