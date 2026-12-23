@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import {
-  markLangfuse,
   parseUpArgs,
   pyYamlProblem,
   readSlotOwner,
   slotOwnerProblem,
+  startClaimed,
   tearDown,
   type TearDownSteps,
 } from "./local-stack.ts";
@@ -100,16 +100,30 @@ test("PyYAML 이 없으면 설치 방법을 알리고, 있으면 그냥 지나�
   );
 });
 
-test("다른 워크트리의 슬롯이라 멈춘 langfuse up, down 은 켜짐 표식을 바꾸지 않는다", (t) => {
-  const file = join(folder(t), "langfuse", "enabled");
-  const blocked = () => {
-    throw new Error("다른 워크트리");
-  };
-  assert.throws(() => markLangfuse(file, true, blocked), /다른 워크트리/);
-  assert.equal(existsSync(file), false);
-  markLangfuse(file, true, () => {});
-  assert.throws(() => markLangfuse(file, false, blocked), /다른 워크트리/);
-  assert.equal(existsSync(file), true);
-  markLangfuse(file, false, () => {});
-  assert.equal(existsSync(file), false);
+test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 슬롯은 검사부터 잠금 안에서 한다", () => {
+  const calls: string[] = [];
+  const steps = (running: boolean, claim: () => void) => ({
+    running,
+    locked: (run: () => void) => {
+      calls.push("lock");
+      run();
+      calls.push("unlock");
+    },
+    claim,
+    work: () => calls.push("work"),
+  });
+  startClaimed(steps(false, () => calls.push("claim")));
+  assert.deepEqual(calls.splice(0), ["lock", "claim", "work", "unlock"]);
+  startClaimed(steps(true, () => calls.push("claim")));
+  assert.deepEqual(calls.splice(0), ["claim", "work"]);
+  assert.throws(
+    () =>
+      startClaimed(
+        steps(true, () => {
+          throw new Error("다른 워크트리");
+        }),
+      ),
+    /다른 워크트리/,
+  );
+  assert.deepEqual(calls, []);
 });

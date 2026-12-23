@@ -1300,6 +1300,25 @@ function claimSlot(takeOver: boolean): void {
   writeFileSync(OWNER_FILE, `${JSON.stringify(owner)}\n`);
 }
 
+/**
+ * 소유 검사를 통과한 뒤에만 `work` 를 돌린다. 슬롯 상태를 바꾸는 일은 모두 `work` 에 둔다.
+ * 아직 뜨지 않은 슬롯은 검사와 `work` 를 시작 잠금 안에서 돈다. 다른 워크트리가 첫 빌드를 하는 동안에는 컨테이너가 없어,
+ * 잠금 밖에서 검사하면 통과해 버리고 그쪽의 표시를 덮어쓴다.
+ */
+export function startClaimed(steps: {
+  running: boolean;
+  locked: (run: () => void) => void;
+  claim: () => void;
+  work: () => void;
+}): void {
+  const run = () => {
+    steps.claim();
+    steps.work();
+  };
+  if (steps.running) run();
+  else steps.locked(run);
+}
+
 /** `hermes/bundle.sh` 가 쓰는 PyYAML 이 없으면 설치 방법을 돌려준다. 원본을 받은 뒤에 멈추지 않게 up 맨 앞에서 본다. */
 export function pyYamlProblem(
   importable: () => boolean = () => tryRun("python3", ["-c", "import yaml"]),
@@ -1345,7 +1364,8 @@ export function parseUpArgs(args: string[]): {
   return { services, noDeps, ...(takeOver && { takeOver }) };
 }
 
-async function up(args: string[]): Promise<void> {
+/** `beforePrepare` 는 소유 검사를 통과한 뒤, 준비를 시작하기 전에 슬롯 상태를 바꾸는 자리다. */
+async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   const { services, noDeps, takeOver } = parseUpArgs(args);
   const yaml = pyYamlProblem();
   if (yaml) throw new StackError(yaml);
@@ -1355,7 +1375,7 @@ async function up(args: string[]): Promise<void> {
   let logOffsets = new Map<string, number>();
   let pluginSynced: string[] = [];
   const start = () => {
-    claimSlot(takeOver === true);
+    beforePrepare?.();
     const values = prepare(services);
     if (!tryRun("docker", ["network", "inspect", SANDBOX_NETWORK])) {
       sh("docker", [
@@ -1412,16 +1432,20 @@ async function up(args: string[]): Promise<void> {
   };
   // 아직 뜨지 않은 슬롯은 메모리 검사부터 compose up 까지 슬롯끼리 한 번에 하나만 한다.
   // 두 worker 가 새 슬롯을 함께 띄우면 둘 다 떠 있는 슬롯을 하나로 세어 검사를 통과한다
-  if (projectRunning(SLOT.project)) start();
-  else
-    withBuildLock(
-      "slot-start",
-      () => {
-        checkSlotMemory();
-        start();
-      },
-      SLOT_START_LOCK,
-    );
+  startClaimed({
+    running: projectRunning(SLOT.project),
+    locked: (run) =>
+      withBuildLock(
+        "slot-start",
+        () => {
+          checkSlotMemory();
+          run();
+        },
+        SLOT_START_LOCK,
+      ),
+    claim: () => claimSlot(takeOver === true),
+    work: start,
+  });
   log(
     `슬롯 ${SLOT.name} 이 떴다. web: http://localhost:${WEB_PORT}, Control Plane: http://127.0.0.1:${BACKEND_PORT}`,
   );
@@ -1905,20 +1929,8 @@ function removeSandboxContainers(): void {
   if (containers.length > 0) sh("docker", ["rm", "-f", ...containers]);
 }
 
-/**
- * Control Plane DB 와 Control Plane 이 만든 Hermes profile, profile 키만 비우고 다시 띄운다.
- * Hermes root 의 Codex 로그인(auth.json)과 root 설정, 사용자 브라우저 저장 로그인은 남긴다.
- * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
- */
-async function resetDb(args: string[]): Promise<void> {
-  if (args.some((arg) => arg !== "--take-over"))
-    throw new StackError("사용법: reset-db [--take-over]");
-  if (!existsSync(COMPOSE_ENV))
-    throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
-  const yaml = pyYamlProblem();
-  if (yaml) throw new StackError(yaml);
-  // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다
-  claimSlot(args.includes("--take-over"));
+/** Control Plane DB 와 그것이 만든 profile, profile 키를 비운다. 소유 검사 뒤에만 부른다. */
+function emptyDb(): void {
   stopWatch(routePaths());
   longRun(
     "reset-stop",
@@ -1945,6 +1957,27 @@ async function resetDb(args: string[]): Promise<void> {
   log(
     `DB 를 비우고 Control Plane 이 만든 profile ${removed.length}개(${removed.join(", ") || "없음"})와 profile 키를 지웠다. Codex 로그인은 남겼다`,
   );
+}
+
+/**
+ * Control Plane DB 와 Control Plane 이 만든 Hermes profile, profile 키만 비우고 다시 띄운다.
+ * Hermes root 의 Codex 로그인(auth.json)과 root 설정, 사용자 브라우저 저장 로그인은 남긴다.
+ * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
+ */
+async function resetDb(args: string[]): Promise<void> {
+  if (args.some((arg) => arg !== "--take-over"))
+    throw new StackError("사용법: reset-db [--take-over]");
+  if (!existsSync(COMPOSE_ENV))
+    throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+  const yaml = pyYamlProblem();
+  if (yaml) throw new StackError(yaml);
+  // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다
+  startClaimed({
+    running: projectRunning(SLOT.project),
+    locked: (run) => withBuildLock("slot-start", run, SLOT_START_LOCK),
+    claim: () => claimSlot(args.includes("--take-over")),
+    work: emptyDb,
+  });
   await up([]);
 }
 
@@ -2220,24 +2253,6 @@ function agentLogOffsets(): Map<string, number> {
   return offsets;
 }
 
-/**
- * Langfuse 켜짐 표식을 바꾼다. 표식은 슬롯의 다음 up 이 읽으므로, `guard` 가 통과한 뒤에만 건드린다.
- * 멈춘 명령이 표식만 바꿔 두면 슬롯을 쓰는 쪽의 다음 up 이 Langfuse 를 켜거나 끈다.
- */
-export function markLangfuse(
-  file: string,
-  on: boolean,
-  guard: () => void,
-): void {
-  guard();
-  if (!on) {
-    rmSync(file, { force: true });
-    return;
-  }
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, "");
-}
-
 /** `langfuse up|down|status` 다. 켜짐은 표식 파일로 남아 다음 up 에도 이어진다. */
 async function langfuse(args: string[]): Promise<number> {
   // Langfuse compose 는 기본 슬롯의 망과 이름, 포트에 붙는다. 다른 슬롯에서 켜면 기본 슬롯의 Langfuse 와 겹친다
@@ -2248,19 +2263,16 @@ async function langfuse(args: string[]): Promise<number> {
   const takeOver = args.includes("--take-over");
   const [action] = args.filter((arg) => arg !== "--take-over");
   const upArgs = takeOver ? ["--take-over"] : [];
-  const guard = () => {
-    const yaml = pyYamlProblem();
-    if (yaml) throw new StackError(yaml);
-    claimSlot(takeOver);
-  };
+  // 켜짐 표식은 슬롯의 다음 up 이 읽는다. 멈춘 명령이 바꿔 두지 않게 up 의 소유 검사 뒤에 바꾼다
   switch (action) {
     case "up":
-      markLangfuse(LANGFUSE.enabled, true, guard);
-      await up(upArgs);
+      await up(upArgs, () => {
+        mkdirSync(LANGFUSE.home, { recursive: true });
+        writeFileSync(LANGFUSE.enabled, "");
+      });
       return 0;
     case "down":
-      markLangfuse(LANGFUSE.enabled, false, guard);
-      await up(upArgs);
+      await up(upArgs, () => rmSync(LANGFUSE.enabled, { force: true }));
       if (existsSync(LANGFUSE.composeEnv))
         longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
       log(`Langfuse 를 껐다. 기록(${LANGFUSE.home})은 남겼다`);
