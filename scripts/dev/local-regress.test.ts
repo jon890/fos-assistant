@@ -32,6 +32,7 @@ import {
   unfinishedScenarios,
   heavyPrefix,
   runStack,
+  requestEvaluationUser,
   withEvalLock,
   type Cell,
 } from "./local-regress.ts";
@@ -1385,4 +1386,17 @@ test("무거운 검사 자리를 쥔 채 부르면 평가 차례를 기다리지
   );
   assert.equal(run.status, 2, run.stderr);
   assert.match(run.stderr, /orch slot heavy 로 감싸지 않고 부른다/);
+});
+
+test("평가 사용자 준비 요청은 응답을 180초까지 기다린다", async () => {
+  const seen: unknown[] = [];
+  await requestEvaluationUser("token", async (...args) => {
+    seen.push(args[1], args[2], args[4]);
+    return new Response(null, { status: 200 });
+  });
+  assert.deepEqual(seen, [
+    "POST",
+    "/admin/quality/evaluation-user",
+    { timeoutMs: 180_000 },
+  ]);
 });

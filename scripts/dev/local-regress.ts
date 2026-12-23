@@ -669,6 +669,22 @@ async function runHuman(
   return [];
 }
 
+/** 평가 사용자 준비는 요청 하나에서 Hermes profile 을 여러 개 만들어, 맥이 바쁘면 기본 제한 30초를 넘긴다. */
+const EVALUATION_USER_TIMEOUT_MS = 180_000;
+
+export function requestEvaluationUser(
+  token: string,
+  request = call,
+): Promise<Response> {
+  return request(
+    token,
+    "POST",
+    "/admin/quality/evaluation-user",
+    { hermesProfile: EVALUATION_PROFILE },
+    { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
+  );
+}
+
 /**
  * 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다.
  * 있던 profile 은 Control Plane 을 다시 띄운 뒤 MCP 연결이 쉬고 있을 수 있어 다시 붙을 때까지 기다린다.
@@ -681,9 +697,7 @@ async function ensureEvaluationUser(
   fresh = false,
   pinnedProvider?: string,
 ): Promise<void> {
-  const response = await call(token, "POST", "/admin/quality/evaluation-user", {
-    hermesProfile: EVALUATION_PROFILE,
-  });
+  const response = await requestEvaluationUser(token);
   if (response.status !== 200 && response.status !== 409)
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
