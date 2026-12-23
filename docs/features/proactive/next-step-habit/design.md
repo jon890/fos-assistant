@@ -189,13 +189,14 @@ key 는 문서를 고쳐도 바뀌지 않으므로, 상태가 바뀐 뒤에도 �
 | 질문에 답한 뒤 재개한 일 | 처음 맡긴 실행의 값. 하위 작업 줄의 `create_key`(`ask:<실행 번호>`)에서 그 실행을 찾는다. `origin_execution_id` 는 이 일에서 늘 비어 있고 `promoted()` 판정이 거기에 기대므로 채우지 않는다 |
 | 결과를 전하는 답과 다시 전하는 답 | 전하는 결과마다 그것을 만든 실행의 값. 하위 실행과 일은 그 실행에서, Hermes 가 직접 띄운 하위 작업(`NATIVE_DELEGATION`)과 승인한 동작(`CONNECTOR_ACTION`)은 그 줄의 `originExecutionId` 에서 읽는다. 하나라도 참이면 참이다 |
 | 로그인 뒤 이어 가는 답 | `TurnIntent.LoginContinuation` 의 `originExecutionId` 실행의 값 |
-| 답을 받지 못한 질문을 다시 시도한 답 | 그 질문에 처음 답한 실행의 값. 예약 작업의 지시도 사용자 메시지로 남아 다시 시도할 수 있고 질문에 연결되지 않으므로, 연결된 실행이 없으면 참이다 |
+| 답을 받지 못한 질문을 다시 시도한 답 | 그 질문에 처음 답한 실행의 값. 예약 작업의 지시도 사용자 메시지로 남아 다시 시도할 수 있고 질문에 연결되지 않으므로, 연결된 실행이 없으면 참이다. 메시지에는 둘을 구분하는 값이 없다 |
 | 넘기기 카드에서 그만둔 뒤의 마무리 답 | 참. 어느 일을 그만둔 것인지 `TurnIntent.StopReply` 에 남아 있지 않다 |
 | 로그인 화면과 답 중 글의 판단 실행 | 그 판단을 부른 실행의 값 |
 
 앞 실행의 값은 `UnattendedOrigins` 가 읽는다. 실행 줄 하나를 판정하는 규칙은 `AgentExecution.startedFromUnattendedWork` 가 갖는다.
 
 - 앞 실행이나 결과의 종류를 알 수 없으면 참으로 적는다.
+- 받아들인 한계: 사람의 질문을 저장한 뒤 실행 줄이 생기기 전에 서버가 끊기면 그 질문에 연결된 실행이 없다. 그 질문을 다시 시도한 답은 습관 문서를 받지 않는다. 제안이 한 번 빠질 뿐이고, 새로 보낸 메시지는 그대로 받는다. 이 경우를 위해 메시지에 컬럼을 더하지 않는다.
 - 컬럼을 더하기 전의 실행은 값이 비어 있다. 그 실행에서 물려받을 때는 지금 있는 무인 표시와 트리 루트로 정한다.
 - 이 값은 습관 문서와 새 절, 질문을 올린 일의 결과 전달 지시에만 쓴다. 무인 실행을 막는 다른 도구 판정과 질문을 올린 일의 기억 쓰기 금지는 바꾸지 않는다.
 
@@ -214,11 +215,13 @@ key 는 문서를 고쳐도 바뀌지 않으므로, 상태가 바뀐 뒤에도 �
 | `access.allows(collection)` 으로 문서를 보는 자리(`MemoryService`, `KnowledgeDocuments`, `MemoryArchiving`, `MemoryMerges`, `MemoryCaptureService`, `MemoryForgetting`) | 문서 하나를 받는지 보는 함수로 바꾼다 |
 | collection 집합을 질의에 넘기는 자리(`MemoryService.injectableFor`, `MemoryRelevanceSearch`, `MemoryTopicSimilarity`) | 읽은 뒤 같은 함수로 뺀다 |
 | 하루 정리 입력의 깨진 연결(`MemoryLinks`)과 정리를 열지 보는 조회(`MemoryOrganizing.hasActiveTopics`, `changedSince`) | 습관 문서를 뺀다. 습관 문서만 바뀐 날에 볼 것 없는 정리를 열지 않는다 |
+| 사용자 프로필 나누기(`UserProfileSeeding`, `UserProfileResplit`)의 대상 고르기와 적기 | 습관 문서를 뺀다. 나누기는 도구 없이 기억 본문을 입력으로 받는 `PROFILE_SEED` 실행이라 `MemoryAccess` 를 거치지 않는다. 나누지 못한 기억은 사람이 시작한 실행에서도 가려지므로, 빼지 않으면 멈춘 제안의 기록이 사라진다 |
 | `KnowledgeDocuments.write` | 습관 문서를 받지 않는 범위에서 `next-step-` key 로 새로 쓰면 `COLLECTION_NOT_ALLOWED` 로 거절한다 |
 
 - 하루 정리는 습관 문서를 볼 수 없어 보관과 합치기, 깨진 연결 고치기를 모두 하지 못한다. 하루 정리의 지시문은 고치지 않는다.
 - 멈춘 문서만이 아니라 습관 문서 전체를 뺀다. 멈췄는지는 모델이 쓴 글이라 서버가 읽어 판단하지 않는다.
 - 사용자가 대화나 화면에서 보관하고 지우는 것은 그대로 된다.
+- 이미 가려진 습관 문서를 되돌리는 처리는 두지 않는다. 이 key 로 문서를 남기게 하는 지침은 아직 배포하지 않았고, 가림은 나누기만 새로 만들며, 문서의 key 는 만든 뒤 바뀌지 않는다. 그래서 습관 문서에 가림이 붙은 적이 없다.
 
 ### 정비 규칙에서 습관 문서 빼기
 
