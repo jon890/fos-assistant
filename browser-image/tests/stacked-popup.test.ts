@@ -186,6 +186,16 @@ const cards: [string, Card][] = [
     "이름과 단추 줄이 나란함",
     (name, label) => `<h3>${name} 상품</h3><div>${action(label, name)}</div>`,
   ],
+  ...[
+    ["상품마다 링크 주소가 같음", "", "/cart"],
+    ["base 아래의 # 링크", '<base href="/shop/">', "#"],
+  ].map(([title, base, href]): [string, Card] => [
+    title,
+    (name, label) =>
+      label === "품절"
+        ? `<p>${name} 상품</p>품절`
+        : `${base}<p>${name} 상품</p><a href="${href}" onclick="window.hit='${name}';return false">${label}</a>`,
+  ]),
 ];
 const time = `<section><p>14:15</p>${"<a onclick=\"window.hit='좌석'\">인원/좌석 선택</a>"}</section>`;
 const popup = `<div style="${box(8, 150)}"><h2>7관 14:15</h2><p>잔여 128석</p><a onclick="window.hit='좌석'">인원/좌석 선택</a></div>`;

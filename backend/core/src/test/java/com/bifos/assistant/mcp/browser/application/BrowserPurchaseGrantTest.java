@@ -774,22 +774,21 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("목적지가 없는 링크는 앞에 같은 이름이 하나 늘면 번호가 같아도 누르지 않고, 목적지가 같은 링크는 그대로 누른다")
-    void refusesInsertedLinkWithoutDestination() {
+    @DisplayName("상품마다 주소가 같은 장바구니 링크와 base 아래의 # 링크도 번호가 밀리거나 같은 이름이 늘면 누르지 않고 다시 읽게 한다")
+    void refusesMovedLinkWithSameAddress() {
         var caller = clickCaller(mock(AgentExecution.class));
         var bound = boundGate(caller.originExecution(), mock(BrowserPageActs.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
         for (var gate : List.of(judge, bound)) {
-            gate.remember(caller, clickScreen(place("e1", "link", "담기", "blocked")));
-            assertThat(gate.clickRef(caller, clickScreen(place("e1", "link", "담기", "blocked"),
-                place("e2", "link", "담기", "blocked")), "e1")).isEmpty();
-
-            Map<String, Object> first = destination("e1", "https://shop.example.test/one");
-            gate.remember(caller, clickScreen(first));
-            assertThat(gate.clickRef(caller, clickScreen(first, destination("e2", "https://shop.example.test/two")), "e1"))
-                .contains(new ObservedClick("e1", false));
-            assertThat(gate.clickRef(caller, clickScreen(destination("e2", "https://shop.example.test/two")), "e1")).isEmpty();
-            assertThat(gate.clickRef(caller, clickScreen(destination("e2", "https://shop.example.test/one")), "e1"))
-                .contains(new ObservedClick("e2", true));
+            for (String address : List.of("https://shop.example.test/cart", "https://shop.example.test/shop/#", "")) {
+                Map<String, Object> first = destination("e1", address);
+                Map<String, Object> second = destination("e2", address);
+                gate.remember(caller, clickScreen(first));
+                assertThat(gate.clickRef(caller, clickScreen(second), "e1")).as("번호가 밀림 %s", address).isEmpty();
+                assertThat(gate.clickRef(caller, clickScreen(first, second), "e1")).as("같은 이름이 늘어남 %s", address).isEmpty();
+                assertThat(gate.clickRef(caller, clickScreen(first), "e1")).contains(new ObservedClick("e1", false));
+                gate.remember(caller, clickScreen(second));
+                assertThat(gate.clickRef(caller, clickScreen(second), "e2")).as("다시 읽은 번호").contains(new ObservedClick("e2", false));
+            }
         }
     }
 
@@ -837,7 +836,11 @@ class BrowserPurchaseGrantTest {
 
 
     private static Map<String, Object> destination(String ref, String address) {
-        return Map.of("ref", ref, "kind", "link", "label", "상품 보기", "effect", "blocked", PageRead.DESTINATION, address);
+        var row = new LinkedHashMap<String, Object>(Map.of("ref", ref, "kind", "link", "label", "선택", "effect", "blocked"));
+        if (!address.isEmpty()) {
+            row.put(PageRead.DESTINATION, address);
+        }
+        return row;
     }
 
 
