@@ -15,7 +15,9 @@ flowchart TD
   prepare[관리자가 평가 전용 사용자를 준비한다. 다시 불러도 빠진 것만 채운다]:::web
   user[허용 목록 행, Hermes profile, 구글 로그인을 하지 않는 사용자, 비공개 에이전트가 생긴다]:::cp
   policy[운영이 그 profile 을 실행 공간과 첨부 정책에 등록한다]:::hermes
-  deploy[배포 뒤 확인이 기능별 실행기와 규칙 판정으로 돈다]:::cp
+  pick{관리자가 확인의 모델을 정했고 지금 쓸 수 있나}:::cp
+  blocked[기능을 보내지 않고 토큰 없음 같은 까닭으로 실패를 남긴다]:::cp
+  deploy[배포 뒤 확인이 공용 단계나 고정한 모델로 기능별 실행기와 규칙 판정을 돌린다]:::cp
   bundle[관리자가 지금 돌리기나 run-eval 스크립트로 묶음 평가를 시작한다]:::web
   slot{설치 전체에서 하나만 도는 실행 슬롯을 쥘 수 있나}:::cp
   busy[409 QUALITY_RUN_BUSY 로 거절하고 끝난 뒤 다시 시작하라고 안내한다]:::web
@@ -27,7 +29,11 @@ flowchart TD
 
   prepare --> user
   user -.-> policy
-  user --> deploy --> screen
+  user --> pick
+  pick -- 정하지 않음 --> deploy
+  pick -- 정했고 쓸 수 있음 --> deploy
+  pick -- 정했지만 쓸 수 없음 --> blocked --> screen
+  deploy --> screen
   user --> bundle --> slot
   slot -- 못 쥠 --> busy
   slot -- 쥠 --> items --> run --> grade --> clean --> screen
@@ -43,6 +49,7 @@ flowchart TD
 | 단계 | 맡는 층 | 자세한 절 |
 | --- | --- | --- |
 | 평가 전용 사용자 준비 | 관리자 화면, Control Plane, Hermes | [평가 전용 사용자](#평가-전용-사용자) |
+| 배포 뒤 확인의 모델 | 관리자 API, Control Plane, Hermes | [배포 뒤 확인의 모델](#배포-뒤-확인의-모델) |
 | 묶음 평가 시작과 슬롯 | 관리자 화면, Control Plane | [묶음 평가](#묶음-평가) |
 | 모델을 고정한 평가 | Control Plane, Hermes | [모델을 고정한 평가](#모델을-고정한-평가) |
 | 묶음마다 세는 규칙 | Control Plane | [답변 품질](../../chat/answer-quality/README.md), [서비스 개념 흐름의 평가 세트](../../agent/service-concepts/flow.md#평가-세트) |
@@ -53,6 +60,7 @@ flowchart TD
 - 다른 그룹의 평가가 돌거나 지난 평가가 비우기를 마치지 못했으면 묶음 평가는 시작하지 않는다. 지난 평가가 정리 기한을 넘기면 남은 것을 격리하고 다음 평가가 시작한다.
 - 배포 뒤 확인은 평가가 돌아도 바로 시작한다.
 - 운영이 평가 profile 을 정책에 등록하기 전이면 준비 상태의 빠진 것에 남고 도구가 켜지지 않는다.
+- 배포 뒤 확인에 정한 모델의 토큰이 없거나 거절됐거나 한도가 차면 공용 모델로 넘어가지 않고 그 까닭으로 실패한다.
 - 모델을 고정한 평가에서 다른 모델로 돈 실행이 있는 문항은 판정에서 빠진다.
 
 ## 평가 전용 사용자
@@ -74,6 +82,10 @@ flowchart TD
 묶음 평가는 설치 전체에서 하나만 돈다. 다른 그룹의 평가가 돌거나 지난 평가가 비우기를 마치지 못했으면 "지금 돌리기" 는 409 `QUALITY_RUN_BUSY` 로 거절되고, 화면은 끝난 뒤 다시 시작하라고 안내한다. 지난 평가가 정리 기한(기본 30분)을 넘기면 남은 것을 격리하고 다음 평가가 시작한다. 배포 뒤 확인은 평가가 돌아도 바로 시작한다. 규칙은 [ADR-20261203 / quality-run-slot](../../../../backend/docs/adr/ADR-20261203-quality-run-slot.md)이 갖는다.
 
 묶음마다 세는 규칙은 그 기능 파일이 갖는다. 답변 품질과 어려운 답변 묶음은 [`answer-quality.md`](../../chat/answer-quality/README.md) 의 "답변 품질 평가", 서비스 개념 묶음은 [`service-concepts.md`](../../agent/service-concepts/flow.md) 의 "평가 세트" 다.
+
+## 배포 뒤 확인의 모델
+
+관리자가 `PUT /api/v1/admin/quality/check-model` 로 개인 구독 범주와 단계를 정하면 다음 확인부터 문항, 위임, 자동 turn, 예약 발화가 모두 그 모델로 돈다. `DELETE` 로 비우면 공용 단계로 돌아간다. 평가 사용자에게 그 구독의 토큰이 있어야 한다. 정한 모델과 기능마다 실제로 돈 모델이 결과에 남고, 다른 모델로 돈 실행이 있으면 `MODEL_MISMATCH` 로 실패한다. 토큰 없음, 거절, 한도, 그림 서비스 한도를 나누는 까닭 코드는 [설계](design.md#배포-뒤-확인의-모델) 가 갖는다.
 
 ## 모델을 고정한 평가
 
