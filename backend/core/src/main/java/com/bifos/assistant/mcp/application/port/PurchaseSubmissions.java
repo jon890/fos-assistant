@@ -48,4 +48,8 @@ public interface PurchaseSubmissions {
      * @return 넘겼으면 참. 결과를 기다리는 제출이 없으면 거짓이다
      */
     boolean handVerification(AgentExecution caller, String tab);
+
+
+    /** 보낸 결제 제출의 결제 창에서 결제 앱으로 요청까지 했다. 사람이 앱에서 승인할 차례로 같은 묶음에 넘긴다. 넘겼으면 참이다. */
+    boolean handAppApproval(AgentExecution caller, String tab);
 }

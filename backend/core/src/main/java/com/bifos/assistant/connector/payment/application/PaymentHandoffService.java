@@ -43,6 +43,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String REOPENED_NOTE = "결제 화면이 만료돼 새로 띄웠어요";
     /** 결제 뒤 인증 넘기기의 한 줄이다. 웹이 이 글로 인증 단계 카드를 고른다(web 의 needsVerification). */
     static final String VERIFY_NOTE = "추가 인증은 직접 진행해 주세요.";
+    /** 결제 앱으로 요청까지 한 넘기기의 한 줄이다. 웹이 이 글로 앱 승인 카드를 고른다(web 의 awaitsPaymentApp). */
+    static final String APP_NOTE = "휴대폰의 결제 앱에서 승인해 주세요.";
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
     private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;

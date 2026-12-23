@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.application.dto.PaymentWindow;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
@@ -66,6 +68,8 @@ public class BrowserPurchaseGrant {
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
+    /** 본인 정보를 준비한 구매와 그 제출이 연 결제 창이다. 실행마다 하나이고 제출 전에는 {@code tab} 이 없다. */
+    private final Map<Long, PaymentWindow> paymentWindows = new LinkedHashMap<>();
 
 
     /**
@@ -87,6 +91,57 @@ public class BrowserPurchaseGrant {
     /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
     public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
         return usesChoice(caller) && paymentAuthentication(caller, screen) && submissions.handVerification(caller.originExecution(), screen.tabId());
+    }
+
+
+    /** 마지막 선택으로 승인받아 맡긴 주문서를 마지막으로 읽었으면 그 탭과 화면 호스트다. */
+    public synchronized Optional<PaymentWindow> assignedOrder(McpCaller caller) {
+        Observation seen = reads.get(caller.executionId());
+        return Optional.ofNullable(seen).filter(each -> each.bound() != null && each.user().equals(caller.user().id()))
+            .flatMap(each -> Optional.ofNullable(purchaseTabs.get(each.tab())).filter(kept -> kept.site() != null && !kept.site().isBlank())
+                .map(kept -> new PaymentWindow(kept.site(), each.tab())));
+    }
+
+
+    /** 결제 창에 넣을 본인 정보를 준비했다. 제출로 열린 창을 비서가 읽고 채울 수 있게, 제출 직후 사람에게 바로 넘기지 않는다. */
+    public synchronized void identityReady(McpCaller caller, String site) {
+        paymentWindows.put(caller.executionId(), new PaymentWindow(site, null));
+        if (paymentWindows.size() > 1024) {
+            paymentWindows.remove(paymentWindows.keySet().iterator().next());
+        }
+    }
+
+
+    private synchronized boolean paymentOpened(McpCaller caller, String site, String tab) {
+        PaymentWindow prepared = paymentWindows.get(caller.executionId());
+        paymentWindows.put(caller.executionId(), new PaymentWindow(prepared == null ? LoginSites.site(site).orElse("") : prepared.site(), tab));
+        return prepared != null;
+    }
+
+
+    /** 이 실행의 승인한 제출이 연 결제 창이나 그 창이 직접 연 창이고, 그 제출이 결과를 기다리는 중인가. 맞으면 본인 정보를 저장한 사이트다. */
+    public Optional<String> paymentWindowSite(McpCaller caller, String tab) {
+        PaymentWindow opened;
+        synchronized (this) {
+            opened = paymentWindows.get(caller.executionId());
+        }
+        if (opened == null || opened.tab() == null || !usesChoice(caller) || !attended(caller) || !submissions.awaitingResult(caller.originExecution())) {
+            return Optional.empty();
+        }
+        return opened.tab().equals(tab) || tabs.directlyOpenedBy(caller.user().id(), tab, opened.tab()) ? Optional.of(opened.site()) : Optional.empty();
+    }
+
+
+    /**
+     * 결제 창을 같은 결제 묶음의 넘기기로 사람에게 넘긴다. 넘기고 나면 이 실행은 그 창에 본인 정보를 다시 넣지 못한다.
+     *
+     * @param requested 결제 앱으로 요청까지 했는가
+     */
+    public boolean handPaymentWindow(McpCaller caller, String tab, boolean requested) {
+        synchronized (this) {
+            paymentWindows.remove(caller.executionId());
+        }
+        return requested ? submissions.handAppApproval(caller.originExecution(), tab) : submissions.handVerification(caller.originExecution(), tab);
     }
 
 
@@ -393,6 +448,7 @@ public class BrowserPurchaseGrant {
             return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));
         }
         String verify = null;
+        boolean fillable = false;
         PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
         try {
@@ -408,9 +464,10 @@ public class BrowserPurchaseGrant {
             }
             if (result.done() == 1) {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
+                fillable = paymentOpened(caller, screen.read().site(), next);
                 var read = after.apply(next);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
-                if (read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
+                if (!fillable && read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
                     && tabs.screenSince(caller.user().id()).filter(grant.since()::equals).isPresent()) {
                     verify = next;
                 }
@@ -426,7 +483,9 @@ public class BrowserPurchaseGrant {
         return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? McpBrowserActPlan.CHECKING_ORDERS
             : "verification_required", "message",
             dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
-                : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
+                : fillable ? "결제 단추를 눌렀다. 다시 누르지 않는다. browser_page_read 로 지금 화면을 읽는다. 휴대폰 번호나 생년월일을 묻는 결제 창이면 browser_payment_identity 에 "
+                    + "칸과 요청 단추를 적어 부르고, 다른 인증이나 새로 동의할 약관이 있는 결제 창이면 handoff=true 로 부른다. 결제 창이 없으면 주문 내역을 확인하기 전에는 완료로 알리지 않는다."
+                    : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
             dialogs));
     }
 

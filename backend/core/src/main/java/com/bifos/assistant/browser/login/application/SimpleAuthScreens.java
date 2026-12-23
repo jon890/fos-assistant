@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -28,7 +29,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -299,6 +302,84 @@ public class SimpleAuthScreens {
             return Optional.empty();
         } finally {
             sent.values().forEach(chars -> Arrays.fill(chars, '\0'));
+        }
+    }
+
+
+    /**
+     * 승인한 구매가 연 결제 창에 휴대폰 번호와 생년월일을 넣고 요청 단추를 한 번 누른다. 사이트가 연 그 창에 결제 세션이 있어 새 로그인 창을 열지 않는다. 적은 칸과
+     * 단추를 다시 읽어 확인한 뒤에만 값을 꺼내고, 비밀번호 칸이나 적지 않은 글자 칸이 있으면 꺼내지 않는다. 보낸 뒤의 실패는 눌렀는지 모르므로 다시 보내지 않는다.
+     *
+     * @param request 앱과 여는 항목 없이 칸과 요청 단추만 적은 요소
+     * @param opening 확인을 지난 뒤 넣을 값을 꺼낸다. 여기서 받은 값은 지운다
+     */
+    public PaymentIdentityOutcome requestPayment(Long userId, String tab, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening) {
+        AtomicBoolean sent = new AtomicBoolean();
+        try (BrowserUsageHandle ignored = driver.agentHold(userId, tab)) {
+            return driver.onService(userId, target -> requestPayment(target, tab, request, opening, sent))
+                .orElseGet(() -> sent.get() ? PaymentIdentityOutcome.UNSURE : PaymentIdentityOutcome.UNREADABLE);
+        } catch (RuntimeException ex) {
+            log.info("payment identity request failed sent={} kind={}", sent.get(), ex.getClass().getSimpleName());
+            return sent.get() ? PaymentIdentityOutcome.UNSURE : PaymentIdentityOutcome.UNREADABLE;
+        }
+    }
+
+
+    private PaymentIdentityOutcome requestPayment(Target target, String tab, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening,
+        AtomicBoolean sent) {
+        List<String> refs = new ArrayList<>(request.fields().stream().map(SimpleAuthRequest.Field::ref).toList());
+        refs.add(request.submit());
+        if (request.fields().isEmpty() || new HashSet<>(refs).size() != refs.size()) {
+            return PaymentIdentityOutcome.INVALID;
+        }
+        LoginServiceScreen screen = work(target, tab, refs, refs);
+        LoginScreenDigest digest = screen.digest();
+        String site = LoginSites.site(digest.host()).orElse("");
+        if (!digest.https() || site.isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
+            return PaymentIdentityOutcome.UNFIT;
+        }
+        Map<String, LoginScreenDigest.Element> found = new LinkedHashMap<>();
+        for (String ref : refs) {
+            Optional<LoginScreenDigest.Element> element = Optional.ofNullable(screen.refs().get(ref)).flatMap(digest::element)
+                .filter(each -> !each.disabled() && screen.pick(each.n()).isPresent());
+            if (element.isEmpty()) {
+                return PaymentIdentityOutcome.INVALID;
+            }
+            found.put(ref, element.get());
+        }
+        LoginScreenDigest.Element submit = found.get(request.submit());
+        if (!pressable(submit)) {
+            return PaymentIdentityOutcome.INVALID;
+        }
+        if (found.values().stream().anyMatch(element -> element.frame() != submit.frame() || element.tag().equals("select"))) {
+            return PaymentIdentityOutcome.UNFIT;
+        }
+        Optional<SimpleAuthVerdict> refused = refusedFields(request, digest, found, screen.authFields(), site, submit.frame());
+        if (refused.isPresent()) {
+            return refused.get().kind() == SimpleAuthVerdict.Kind.INVALID ? PaymentIdentityOutcome.INVALID : PaymentIdentityOutcome.UNFIT;
+        }
+        Optional<SimpleAuthValues> values = opening.get();
+        if (values.isEmpty()) {
+            return PaymentIdentityOutcome.NO_IDENTITY;
+        }
+        LoginElementPick button = screen.pick(submit.n()).orElseThrow();
+        Map<String, char[]> filled = new LinkedHashMap<>();
+        try {
+            List<Map<String, Object>> fields = new ArrayList<>();
+            for (SimpleAuthRequest.Field field : request.fields()) {
+                Map<String, Object> each = new HashMap<>(screen.pick(found.get(field.ref()).n()).orElseThrow().request());
+                each.put("kind", field.kind());
+                fields.add(each);
+                filled.put(field.kind(), LoginFill.chars(values.get().get(field.kind()).orElseThrow()));
+            }
+            sent.set(true);
+            JsonNode answer = service.call(target, BrowserLoginLink.Action.AUTH, Map.of("tabId", tab, "purpose", "payment",
+                "site", LoginReads.site(digest.host()), "host", digest.host(), "documents", screen.documents(), "frameId", button.frameId(),
+                "submit", button.request(), "fields", fields, "values", filled));
+            return answer.path("submitted").asBoolean(false) ? PaymentIdentityOutcome.REQUESTED : PaymentIdentityOutcome.UNSURE;
+        } finally {
+            filled.values().forEach(chars -> Arrays.fill(chars, '\0'));
+            values.get().wipe();
         }
     }
 

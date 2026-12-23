@@ -262,6 +262,22 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 도구는 마지막 선택 카드를 띄우는 도구라고 알리고, 조건 보고 도구는 이름만 있는 간편결제와 나중에 고르는 결제 수단을 받는다")
+    @SuppressWarnings("unchecked")
+    void lastChoiceToolsCoverBookings() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        var tools = catalog(settings).tools();
+        assertThat(description(tools, PurchaseCandidates.OFFER)).contains("마지막 선택 카드", "예매는", "ask_user 나 대화의 답은 결제 승인이 아니다");
+        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("배송이 없는 예매", "토스페이");
+        var properties = (Map<String, Object>)schema(tools, PurchaseCandidates.REPORT).get("properties");
+        assertThat(properties).containsKey("paymentMethodsLater");
+        var card = (Map<String, Object>)((Map<String, Object>)properties.get("cards")).get("items");
+        assertThat(card.get("required")).isEqualTo(List.of("issuer"));
+    }
+
+
+    @Test
     @DisplayName("계획 카드 설정이 꺼지면 맡기기 도구 정의가 지금과 같고, 켜지면 preview 와 질문 칸이 생기며 단계의 agent_code 가 필수가 아니다")
     @SuppressWarnings("unchecked")
     void addsPlanArgumentsOnlyWhenPlanPreviewIsOn() {

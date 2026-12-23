@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -137,11 +138,16 @@ final class ChoiceReports {
 
     static ReadTerms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
-            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent");
+            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent", "paymentMethodsLater");
         List<Card> cards = new ArrayList<>();
         for (JsonNode card : array(report, "cards", CARDS_MAX)) {
             fields(card, "issuer", "lastFour");
-            cards.add(new Card(UUID.randomUUID(), text(card, "issuer"), text(card, "lastFour")));
+            cards.add(new Card(UUID.randomUUID(), text(card, "issuer"), givenText(card, "lastFour")));
+        }
+        boolean later = given(report, "paymentMethodsLater") && flag(report, "paymentMethodsLater");
+        if (later && cards.stream().noneMatch(Card::undecided)) {
+            require(cards.size() < CARDS_MAX);
+            cards.add(Card.later());
         }
         List<String> options = report.hasNonNull("options") ? strings(report, "options") : null;
         JsonNode failure = report.path("failureReason");
@@ -150,7 +156,7 @@ final class ChoiceReports {
         List<Integer> lines = new ArrayList<>();
         var rewards = rewards(report, cards, lines, dropped);
         var terms = new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
-            optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
+            optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported") || later, cards, flag(report, "ready"),
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
             report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, failureReason,
             rewards, preferred(report, cards, dropped));
@@ -215,11 +221,11 @@ final class ChoiceReports {
     }
 
 
-    /** 발급사와 끝 네 자리가 같은 카드의 이번 조회 번호다. 없거나 모양이 틀리면 null 이다. */
+    /** 발급사와 끝 네 자리가 같은 카드의 이번 조회 번호다. 간편결제는 이름만 같으면 된다. 없거나 모양이 틀리면 null 이다. */
     private static UUID listed(JsonNode card, List<Card> cards) {
         String issuer = card.path("issuer").asString("");
-        String lastFour = card.path("lastFour").asString("");
-        return cards.stream().filter(row -> row.issuer().equals(issuer) && row.lastFour().equals(lastFour)).map(Card::id).findFirst().orElse(null);
+        String lastFour = given(card, "lastFour") ? card.get("lastFour").asString("") : null;
+        return cards.stream().filter(row -> row.issuer().equals(issuer) && Objects.equals(row.lastFour(), lastFour)).map(Card::id).findFirst().orElse(null);
     }
 
 

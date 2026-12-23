@@ -51,6 +51,8 @@ export type SimpleAuthCardState = {
   app: string | null;
   saved: boolean;
   notice: SimpleAuthNotice | null;
+  /** 결제 창에 넣을 본인 정보를 받아 저장만 하는 카드인가. 인증을 요청하지 않는다. */
+  savesOnly: boolean;
   tab: string | null;
 };
 
@@ -134,6 +136,7 @@ export function safeSimpleAuthCardState(
     app: app as string | null,
     saved: row.saved,
     notice: notice as SimpleAuthNotice | null,
+    savesOnly: row.savesOnly === true,
     tab: tab as string | null,
   };
 }
@@ -167,6 +170,8 @@ export function simpleAuthApprovalText(app: string | null): string {
 
 /** 끝난 카드의 안내다. */
 export function simpleAuthDoneText(state: SimpleAuthCardState): string {
+  if (state.savesOnly)
+    return "결제 창에 넣을 정보를 저장했어요. 이어서 결제를 진행해요.";
   if (state.notice === "saved")
     return "본인 정보를 저장했어요. 이 사이트의 다음 간편인증에 다시 써요.";
   if (state.notice === "save_unavailable")

@@ -189,4 +189,16 @@ class BrowserSimpleAuthRequesterTest {
 
         verify(screens, never()).judge(any(), any(), any());
     }
+
+
+    @Test
+    @DisplayName("결제에 넣을 정보를 받는 카드는 화면을 읽지 않고 띄우며, 같은 실행에서 이미 닫힌 카드는 다시 띄우지 않는다")
+    void showsPaymentIdentityCardOnce() {
+        assertThat(requester.saveForPayment(USER, 99L, TAB, "www.example.com")).isEqualTo(SimpleAuthRequests.REQUESTED);
+        verify(screens, never()).judge(any(), any(), any());
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(mock(ConnectorAction.class)));
+        assertThat(requester.saveForPayment(USER, 99L, TAB, "www.example.com")).isEqualTo(SimpleAuthRequests.CLOSED);
+    }
 }

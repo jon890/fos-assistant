@@ -246,18 +246,38 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
-    /** 카드 번호를 받지 않는다. 화면에서 읽은 발급사와 끝자리만 그 조회의 임의 번호에 연결한다. */
+    /**
+     * 결제 수단 하나다. 카드 번호를 받지 않는다. 화면에서 읽은 발급사와 끝자리만 그 조회의 임의 번호에 연결한다.
+     *
+     * @param lastFour 등록 카드의 끝 네 자리. 토스페이처럼 이름만 있는 간편결제는 {@code null} 이다
+     */
     public record Card(UUID id, String issuer, String lastFour) {
+
+
+        /** 결제 수단이 마지막 선택 뒤의 화면에서야 보이는 예매에서 고르는 이름이다. */
+        public static final String LATER = "결제 화면에서 고르기";
+
+        /** 결제 수단을 아직 볼 수 없는 주문의 선택지다. 어느 수단을 쓸지는 결제 화면이 보인 뒤에 정한다. */
+        public static Card later() {
+            return new Card(UUID.randomUUID(), LATER, null);
+        }
+
+
         public Card {
             require(id != null);
-            if (issuer == null || !issuer.matches("[\\p{L} .&-]{1,40}") || lastFour == null || !lastFour.matches("[0-9]{4}")) {
+            if (issuer == null || !issuer.matches("[\\p{L} .&-]{1,40}") || lastFour != null && !lastFour.matches("[0-9]{4}")) {
                 throw new CardNameMismatch();
             }
         }
 
 
         public String label() {
-            return issuer + " •••• " + lastFour;
+            return lastFour == null ? issuer : issuer + " •••• " + lastFour;
+        }
+
+
+        public boolean undecided() {
+            return LATER.equals(issuer) && lastFour == null;
         }
     }
 
@@ -332,6 +352,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
         public long limit(long total) {
             return balanceKrw == null || usableKrw == null ? 0 : Math.min(total, Math.min(balanceKrw, usableKrw));
+        }
+
+
+        /** 이 합계를 낼 방법이 보고에 있는가. 고를 결제 수단이 있거나 포인트로 전액을 낼 수 있어야 한다. */
+        public boolean payable(long total) {
+            return !cards.isEmpty() || limit(total) == total;
         }
 
 
@@ -447,7 +473,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public boolean selectable(Listing listing) {
         return terms != null && terms.ready() && terms.completeTotal() && price != null && intent == null && matchesConfiguration(listing, terms.quantity(), terms.options())
             && (listing.budgetKrw() == null || price.orderTotalKrw() <= listing.budgetKrw())
-            && ("PREPARE".equals(listing.scope()) || price.orderTotalKrw() == terms.limit(price.orderTotalKrw()) || !terms.cards().isEmpty());
+            && ("PREPARE".equals(listing.scope()) || terms.payable(price.orderTotalKrw()));
     }
 
 

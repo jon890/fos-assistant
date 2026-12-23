@@ -39,6 +39,15 @@ public interface SimpleAuthRequests {
 
 
     /**
+     * 결제 창에 넣을 휴대폰 번호와 생년월일을 받아 저장만 하는 카드를 띄운다. 화면을 읽거나 누르지 않는다. 같은 실행에서는 한 번만 띄운다.
+     *
+     * @param host 주문한 사이트의 화면 호스트. 이 사이트에 저장한다
+     * @return {@link #REQUESTED}, {@link #CLOSED} 나 {@link #NO_CONVERSATION}
+     */
+    String saveForPayment(CurrentUser user, Long originExecutionId, String tabId, String host);
+
+
+    /**
      * 같은 실행이 같은 탭으로 띄운 간편인증 카드가 있으면 그 카드의 상태({@link #REQUESTED} 나 {@link #CLOSED})다. 여는 항목을 서버가 대신 누르기 전에 본다.
      * 카드가 이미 있으면 누르지 않는다.
      */

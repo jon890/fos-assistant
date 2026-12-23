@@ -26,7 +26,7 @@ class McpPaymentCallsTest {
     @DisplayName("두 내역 중 한쪽의 읽기 표시가 빠지거나 전체 표시와 모순되면 보고를 넘기지 않는다")
     void validatesReadSources() {
         var tools = mock(McpPaymentTools.class);
-        var calls = new McpPaymentCalls(tools, mock(SyntheticBrowser.class));
+        var calls = new McpPaymentCalls(tools, mock(SyntheticBrowser.class), null);
         var json = JsonMapper.builder().build();
         var request = json.createObjectNode().put("lookupId", UUID.randomUUID().toString()).put("readable", true).put("ordersReadable", true);
         request.putArray("orders");
@@ -41,7 +41,7 @@ class McpPaymentCallsTest {
     void isolatesCurrentOrderHandoff() {
         var tools = mock(McpPaymentTools.class);
         var synthetic = mock(SyntheticBrowser.class);
-        var calls = new McpPaymentCalls(tools, synthetic);
+        var calls = new McpPaymentCalls(tools, synthetic, null);
         var run = mock(AgentExecution.class);
         String root = RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID()));
         when(run.hermesSessionId()).thenReturn(root);
@@ -69,7 +69,7 @@ class McpPaymentCallsTest {
     @DisplayName("결제가 아닌 type 은 결제 칸 없이 tab 과 비서 글만 받아 화면 넘기기로 보내고, 결제 칸을 섞거나 모르는 type 이면 인자 오류다. 옛 이름은 새 이름을 쓰라고 거절한다")
     void screenTypesAndOldName() {
         var tools = mock(McpPaymentTools.class);
-        var calls = new McpPaymentCalls(tools, mock(SyntheticBrowser.class));
+        var calls = new McpPaymentCalls(tools, mock(SyntheticBrowser.class), null);
         var run = mock(AgentExecution.class);
         when(run.hermesSessionId()).thenReturn("hermes-session");
         var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext("root", "session", "one"));

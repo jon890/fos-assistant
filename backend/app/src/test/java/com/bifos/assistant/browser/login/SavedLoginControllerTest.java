@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login;
 
+import com.bifos.assistant.shared.error.ApiException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
@@ -365,6 +367,31 @@ class SavedLoginControllerTest {
         assertThat(identities.reserveAttempt(owner.id(), "example.com", 2)).isFalse();
         assertThat(identities.reserveAttempt(owner.id(), "other.example", 2)).isFalse();
         assertThat(identities.target(owner.id(), "example.com")).map(SavedIdentityTarget::recentAttempts).contains(2);
+    }
+
+
+    @Test
+    @DisplayName("결제에 넣을 휴대폰 번호와 생년월일은 그 사이트에 저장한 다른 칸과 호스트를 남긴 채 바뀌고, 모양이 틀리면 저장하지 않는다")
+    void savesPaymentIdentityKeepingOtherFields() {
+        CurrentUser owner = user(UserRole.MEMBER);
+        SavedIdentities identities = identities(savedLogins);
+        identities.save(owner.id(), "example.com", "auth.example.com", identity());
+
+        assertThat(identities.saveForPayment(owner.id(), "example.com", "www.example.com", paymentIdentity("010-0000-5678", "1999-12-31"))).isEqualTo(SaveOutcome.REPLACED);
+        assertThatThrownBy(() -> identities.saveForPayment(owner.id(), "example.com", "www.example.com", paymentIdentity("01000005678", "991231")))
+            .isInstanceOf(ApiException.class);
+
+        assertThat(identities.target(owner.id(), "example.com")).map(SavedIdentityTarget::loginHost).contains("auth.example.com");
+        SimpleAuthValues opened = identities.open(owner.id(), null, "example.com").orElseThrow().values();
+        assertThat(opened.get("phone")).hasValueSatisfying(value -> assertThat(value).asString(StandardCharsets.UTF_8).isEqualTo("01000005678"));
+        assertThat(opened.get("birth")).hasValueSatisfying(value -> assertThat(value).asString(StandardCharsets.UTF_8).isEqualTo("19991231"));
+        assertThat(opened.get("name")).hasValueSatisfying(value -> assertThat(value).asString(StandardCharsets.UTF_8).isEqualTo("가짜이름"));
+        assertThat(identities.saveForPayment(owner.id(), "new.example", "www.new.example", paymentIdentity("01000005678", "19991231"))).isEqualTo(SaveOutcome.SAVED);
+    }
+
+
+    private static SimpleAuthValues paymentIdentity(String phone, String birth) {
+        return new SimpleAuthValues(Map.of("phone", phone.getBytes(StandardCharsets.UTF_8), "birth", birth.getBytes(StandardCharsets.UTF_8)));
     }
 
 

@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.mcp.application.dto.PaymentWindow;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -33,6 +34,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -949,5 +951,53 @@ class BrowserPurchaseGrantTest {
     private static Object status(PurchaseGrantDecision decision) {
         assertThat(decision.granted()).isTrue();
         return decision.refusal() == null ? null : decision.refusal().get("status");
+    }
+
+
+    @Test
+    @DisplayName("본인 정보를 준비한 구매의 제출이 연 결제 창만 그 정보를 넣을 창이고, 넘긴 뒤나 결과를 기다리지 않을 때는 아니다")
+    void onlyWindowOpenedByApprovedSubmissionTakesIdentity() {
+        var submissions = mock(PurchaseSubmissions.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.registered(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
+        when(submissions.handAppApproval(execution, "PAY")).thenReturn(true);
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+        var auth = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.test", "앱에서 승인", "", false, List.of(), false, "S2", true, "", false, true),
+            null, PRODUCT, "1");
+        gate.remember(caller, seen);
+        assertThat(gate.assignedOrder(caller)).contains(new PaymentWindow("shop.example.test", "T1"));
+        gate.identityReady(caller, "example.test");
+        assertThat(gate.paymentWindowSite(caller, "T1")).as("제출 전").isEmpty();
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", "PAY"));
+
+        // 제출을 보낸 뒤에야 결과를 기다린다
+        doAnswer(sent -> when(submissions.awaitingResult(execution)).thenReturn(true)).when(submissions).sent(execution, claim, null);
+
+        var outcome = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> auth);
+
+        assertThat(outcome.body()).containsEntry("status", "checking_orders");
+        assertThat(outcome.body().get("message").toString()).contains("browser_payment_identity", "다시 누르지 않는다");
+        verify(submissions).sent(execution, claim, null);
+        assertThat(gate.paymentWindowSite(caller, "PAY")).contains("example.test");
+        assertThat(gate.paymentWindowSite(caller, "OTHER")).isEmpty();
+        when(submissions.awaitingResult(execution)).thenReturn(false);
+        assertThat(gate.paymentWindowSite(caller, "PAY")).isEmpty();
+        when(submissions.awaitingResult(execution)).thenReturn(true);
+        assertThat(gate.handPaymentWindow(caller, "PAY", true)).isTrue();
+        assertThat(gate.paymentWindowSite(caller, "PAY")).as("넘긴 뒤").isEmpty();
     }
 }

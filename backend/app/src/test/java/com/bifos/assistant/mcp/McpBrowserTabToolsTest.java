@@ -1290,7 +1290,7 @@ class McpBrowserTabToolsTest {
         readBeforeAction();
         var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
 
-        assertThat(text(call("browser_handoff", handoff))).contains("refused", "type 을 payment");
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "purchase_candidates");
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 

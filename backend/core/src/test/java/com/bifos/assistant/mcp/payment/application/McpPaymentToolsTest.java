@@ -236,6 +236,21 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("마지막 선택 방식의 구매에서 주문서를 넘기려 하면 화면을 다시 읽으라고 하지 않고 승인 카드를 띄우거나 이어 가라고 알린다")
+    void choiceOrderSheetPointsToCard() {
+        McpCaller caller = caller(false, null);
+        when(browser.usesChoice(caller)).thenReturn(true);
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER).toString())
+            .contains("refused", "purchase_candidates", "이미 승인받았으면");
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
+        assertThat(tools.screen(caller, "user_asked", "current", null, null).toString())
+            .as("다시 거절될 주문서 넘기기를 권하지 않는다").contains("purchase_candidates", "handoff_reason=payment").doesNotContain("ORDER_SHEET");
+        verify(browser, never()).paymentTab(any(), any());
+        verifyNoInteractions(handoffs);
+    }
+
+
+    @Test
     @DisplayName("브리핑의 웹 서비스 읽기처럼 읽기만 하는 범위에서는 화면을 사람에게 넘기지 않고 그 거절을 돌려준다")
     void screenHandoffRefusesReadOnlyScope() {
         McpCaller caller = caller(false, null);

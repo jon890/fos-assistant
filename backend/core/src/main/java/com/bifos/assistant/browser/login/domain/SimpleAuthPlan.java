@@ -23,6 +23,8 @@ public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields,
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 결제 창에 넣으려고 화면 없이 받는 칸이다. 휴대폰 번호와 생년월일만 받는다. */
+    private static final Set<String> SAVED_FOR_PAYMENT = Set.of("phone", "birth");
 
     public SimpleAuthPlan {
         apps = List.copyOf(apps);
@@ -54,6 +56,20 @@ public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields,
     }
 
 
+    /** 결제 창에 넣을 휴대폰 번호와 생년월일을 받아 저장만 하는 카드다. 누를 요소가 없어 화면에 넣지 않는다. */
+    public static SimpleAuthPlan savedForPayment(String host) {
+        return new SimpleAuthPlan(host, List.of(), List.of(
+            new Field("phone", new Target(null, "휴대폰 번호 (숫자만)"), List.of()),
+            new Field("birth", new Target(null, "생년월일 8자리 (예: 19900101)"), List.of())), null, null);
+    }
+
+
+    /** 화면에 넣지 않고 저장만 하는 카드인가. */
+    public boolean savesOnly() {
+        return submit == null && entry == null && apps.isEmpty() && kinds().equals(SAVED_FOR_PAYMENT);
+    }
+
+
     /** 화면이 묻는 칸의 종류다. */
     public Set<String> kinds() {
         return fields.stream().map(Field::kind).collect(Collectors.toUnmodifiableSet());
@@ -78,7 +94,7 @@ public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields,
         }
         try {
             SimpleAuthPlan plan = JSON.readValue(json, SimpleAuthPlan.class);
-            return plan.host() == null || plan.submit() == null || plan.apps().isEmpty() ? Optional.empty() : Optional.of(plan);
+            return plan.host() == null || !plan.savesOnly() && (plan.submit() == null || plan.apps().isEmpty()) ? Optional.empty() : Optional.of(plan);
         } catch (JacksonException | NullPointerException ex) {
             return Optional.empty();
         }

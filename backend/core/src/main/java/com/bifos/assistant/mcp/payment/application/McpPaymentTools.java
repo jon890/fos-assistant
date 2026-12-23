@@ -73,6 +73,12 @@ public class McpPaymentTools {
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
         + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 두고 읽은 내역은 그대로 보고한다. 결제완료 내역과 주문 상세 미확인을 나누어 알린다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
 
+    /** 마지막 선택 방식에서 주문서 넘기기를 거절한 글이다. 화면을 다시 읽어도 결과가 같으므로 지금 단계에서 할 일을 알린다. */
+    static final String CHOICE_ORDER_SHEET = "마지막 선택 방식의 구매라 주문서를 넘기지 않았다. 화면을 다시 읽거나 같은 호출을 되풀이하지 않는다. "
+        + "아직 구매 승인을 받지 않았으면 purchase_candidates 로 마지막 선택 카드를 띄운다. 구매로 맡은 하위 작업이 아니면 agent_delegate_steps 에 purchase_scope 를 넣어 맡긴다. "
+        + "이미 승인받았으면 browser_page_act 의 purchase 로 이어 간다. 주문서까지만 맡은 일이면 주문서 상태를 알리고 끝낸다. "
+        + "사용자가 결제를 직접 하겠다고 했을 때만 browser_page_act 에 handoff_required 와 handoff_reason=payment 를 넣어 결제 단추를 넘긴다.";
+
     private final McpBrowserTabTools browser;
     private final PaymentHandoffs handoffs;
     private final BrowserTabRequests requests;
@@ -87,6 +93,9 @@ public class McpPaymentTools {
             // 마지막 선택으로 맡긴 구매는 주문서를 넘기지 않지만, 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
             var verified = browser.choiceVerification(caller, tab);
             return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED) : refused(verified.refusal());
+        }
+        if (browser.usesChoice(caller)) {
+            return refused(CHOICE_ORDER_SHEET);
         }
         var target = browser.paymentTab(caller, tab);
         if (!target.opened()) {
@@ -118,7 +127,7 @@ public class McpPaymentTools {
             return refused(switch (target.refusal()) {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
-                case PAYMENT_SCREEN -> "지금 화면은 주문서다. type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.";
+                case PAYMENT_SCREEN -> browser.usesChoice(caller) ? CHOICE_ORDER_SHEET : "지금 화면은 주문서다. type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.";
                 case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
                 case PAYMENT_DIALOG -> "맡긴 구매와 이어진 화면에 사이트의 확인 창이 떠 있어 이 카드로 넘기지 않았다. 사용자에게 창의 글을 알리고 「내 브라우저」 화면에서 "
                     + "「직접 할게요」 를 누르고 직접 골라 달라고 한다. 답을 받은 뒤 browser_page_read 로 이어 간다.";

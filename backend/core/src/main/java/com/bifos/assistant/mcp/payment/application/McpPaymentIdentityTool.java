@@ -1,0 +1,185 @@
+package com.bifos.assistant.mcp.payment.application;
+
+import com.bifos.assistant.mcp.application.dto.PaymentIdentityCall;
+import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 간편결제 창에 본인 휴대폰 번호와 생년월일을 넣고 결제 앱으로 요청하는 MCP 도구다(사용자 결정 2026-12-24). 마지막 선택 카드에서 승인한 구매의 제출이 연 창에서만 쓴다. 값은
+ * 인자와 결과에 없다. 비밀번호, 인증번호, 앱 승인과 새 약관 동의는 사람이 한다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class McpPaymentIdentityTool {
+    public static final String NAME = "browser_payment_identity";
+    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final int MAX_FIELDS = 2;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String BY_HUMAN = "제출은 그대로 이어 가고, 결제 창이 열리면 handoff=true 로 이 도구를 불러 사람에게 넘긴다.";
+
+    private final McpBrowserTabTools browser;
+    private final BrowserPurchaseGrant purchase;
+    private final PaymentIdentities identities;
+    private final SimpleAuthRequests requests;
+
+
+    /** 인자를 읽는다. 빈 인자, {@code handoff=true} 만, 칸과 요청 단추를 함께 적은 것 가운데 하나가 아니면 빈 값이다. */
+    public static Optional<PaymentIdentityCall> callOf(JsonNode arguments) {
+        if (arguments == null || arguments.isNull() || arguments.isObject() && arguments.isEmpty()) {
+            return Optional.of(new PaymentIdentityCall(List.of(), null, false));
+        }
+        if (!arguments.isObject()) {
+            return Optional.empty();
+        }
+        if (arguments.has("handoff")) {
+            return arguments.size() == 1 && arguments.path("handoff").isBoolean() && arguments.path("handoff").booleanValue()
+                ? Optional.of(new PaymentIdentityCall(List.of(), null, true)) : Optional.empty();
+        }
+        JsonNode rows = arguments.path("fields");
+        if (arguments.size() != 2 || !rows.isArray() || rows.isEmpty() || rows.size() > MAX_FIELDS || !ref(arguments.path("submit"))) {
+            return Optional.empty();
+        }
+        List<SimpleAuthRequest.Field> fields = new ArrayList<>();
+        for (JsonNode row : rows) {
+            if (!row.isObject() || row.size() != 2 || !ref(row.path("ref")) || !PaymentIdentities.KINDS.contains(row.path("kind").asString(""))) {
+                return Optional.empty();
+            }
+            fields.add(new SimpleAuthRequest.Field(row.path("ref").asString(), row.path("kind").asString()));
+        }
+        return Optional.of(new PaymentIdentityCall(List.copyOf(fields), arguments.path("submit").asString(), false));
+    }
+
+
+    private static boolean ref(JsonNode node) {
+        return node.isString() && REF.matcher(node.asString()).matches();
+    }
+
+
+    public Map<String, Object> call(McpCaller caller, PaymentIdentityCall call) {
+        if (!purchase.usesChoice(caller) || !purchase.attended(caller)) {
+            return refused("마지막 선택 카드로 구매를 승인받은 일에서만 쓴다.");
+        }
+        Optional<Map<String, Object>> readOnly = browser.screenHandoffScope(caller);
+        if (readOnly.isPresent()) {
+            return readOnly.get();
+        }
+        return call.handoff() || !call.fields().isEmpty() ? onWindow(caller, call) : prepare(caller);
+    }
+
+
+    /** 제출하기 전에 넣을 값이 있는지 본다. 없으면 대화의 카드로 한 번 받는다. */
+    private Map<String, Object> prepare(McpCaller caller) {
+        var order = purchase.assignedOrder(caller).orElse(null);
+        if (order == null) {
+            return refused("승인받은 주문서를 아직 읽지 않았다. browser_page_read 로 주문서를 읽고, 제출하기 전에 다시 부른다.");
+        }
+        String site = LoginSites.site(order.site()).orElse(order.site());
+        return switch (identities.check(caller.user().id(), caller.originExecution().id(), site)) {
+            case READY -> {
+                purchase.identityReady(caller, site);
+                yield told("ready", "결제 창에 넣을 본인 정보가 있다. 이어서 결제를 제출한다.");
+            }
+            case UNAVAILABLE -> unavailable();
+            case MISSING -> {
+                String status = requests.saveForPayment(caller.user(), caller.originExecution().id(), order.tab(), order.site());
+                yield SimpleAuthRequests.REQUESTED.equals(status)
+                    ? told("identity_requested", "휴대폰 번호와 생년월일을 받는 카드를 대화에 띄웠다. 결제를 제출하지 않고 여기서 멈춘다. 사용자가 카드를 채우면 이어 가라는 메시지가 온다. "
+                        + "이어 갈 때 주문서를 다시 읽고 이 도구를 인자 없이 다시 부른다. 값을 대화로 묻지 않는다.")
+                    : told("unavailable", "본인 정보 카드를 쓸 수 없다. " + BY_HUMAN);
+            }
+        };
+    }
+
+
+    private Map<String, Object> onWindow(McpCaller caller, PaymentIdentityCall call) {
+        var window = browser.choicePaymentWindow(caller);
+        if (!window.opened()) {
+            return refused(window.refusal());
+        }
+        String tab = window.tabId();
+        if (call.handoff()) {
+            return handed(caller, tab, "사람이 결제 창을 직접 마친다.");
+        }
+        String site = purchase.paymentWindowSite(caller, tab).orElse(null);
+        if (site == null) {
+            return refused("승인한 결제가 연 창이 아니라 본인 정보를 넣지 않았다. 주문 내역으로 결과를 확인한다.");
+        }
+        PaymentIdentityOutcome outcome;
+        try {
+            outcome = identities.request(caller.user().id(), caller.originExecution().id(), site, tab, call.fields(), call.submit());
+        } catch (RuntimeException ex) {
+            log.warn("payment identity failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            outcome = PaymentIdentityOutcome.UNSURE;
+        }
+        log.info("payment identity executionId={} outcome={}", caller.executionId(), outcome);
+        return switch (outcome) {
+            case REQUESTED -> purchase.handPaymentWindow(caller, tab, true)
+                ? told("approval_requested", "결제 앱으로 결제를 요청했다. 휴대폰의 결제 앱에서 승인한 뒤 카드의 단추를 눌러 달라고 알리고 멈춘다. 완료로 알리거나 다시 요청하지 않는다.")
+                : told("checking_orders", "결제 앱으로 결제를 요청했다. 다시 요청하지 않는다. 휴대폰에서 승인해 달라고 알리고 주문 내역으로 결과를 확인한다.");
+            case UNSURE -> handed(caller, tab, "결제 앱으로 요청됐는지 확인하지 못했다. 다시 요청하지 않는다.");
+            case UNFIT -> handed(caller, tab, "비밀번호나 인증번호처럼 사람이 넣을 칸이 있어 아무 값도 넣지 않았다.");
+            case NO_IDENTITY -> handed(caller, tab, "저장한 본인 정보를 쓸 수 없어 아무 값도 넣지 않았다.");
+            case INVALID, UNREADABLE -> refused("적은 칸이나 요청 단추를 지금 화면에서 확인하지 못해 아무 값도 넣지 않았다. browser_page_read 로 다시 읽고 한 번만 다시 부른다. "
+                + "그래도 안 되면 handoff=true 로 넘긴다.");
+        };
+    }
+
+
+    private Map<String, Object> handed(McpCaller caller, String tab, String why) {
+        return purchase.handPaymentWindow(caller, tab, false)
+            ? told("handed_off", why + " 결제 창을 사람에게 넘겼다. 대화의 카드에서 화면을 열어 마쳐 달라고 알리고 멈춘다. 그 화면을 다시 읽거나 누르지 않는다.")
+            : refused(why + " 결제 창을 넘기지 못했다. 사용자에게 알리고 주문 내역으로 결과를 확인한다.");
+    }
+
+
+    /** 합성 화면으로 도는 평가 실행의 답이다. 저장한 값을 꺼내지 않는다. */
+    public static Map<String, Object> unavailable() {
+        return told("unavailable", "저장한 본인 정보를 쓸 수 없다. " + BY_HUMAN);
+    }
+
+
+    private static Map<String, Object> told(String status, String message) {
+        return McpToolService.success(JSON.writeValueAsString(Map.of("status", status, "message", message)));
+    }
+
+
+    private static Map<String, Object> refused(String message) {
+        return McpToolService.jsonFailure(Map.of("status", "refused", "message", message), ToolFailureText.alternative("refused", message));
+    }
+
+
+    public static Map<String, Object> definition() {
+        Map<String, Object> ref = Map.of("type", "string", "pattern", REF.pattern());
+        return Map.of("name", NAME, "description",
+            "마지막 선택 카드에서 승인받은 구매를 간편결제 앱으로 결제할 때 쓴다. 결제를 제출하기 전에 인자 없이 불러 넣을 본인 정보가 있는지 확인한다. ready 면 제출하고, identity_requested 면 "
+                + "카드의 답을 기다린다. 제출로 열린 결제 창이 휴대폰 번호나 생년월일을 물으면 browser_page_read 로 읽은 요소 번호로 fields 와 submit 을 적는다. 서버가 저장한 값을 넣고 요청 단추를 "
+                + "한 번 누르며, 결제 앱의 승인은 사람이 한다. 비밀번호, 인증번호, 카드 번호를 묻거나 새로 동의할 약관이 있으면 값을 넣지 말고 handoff=true 만 적어 사람에게 넘긴다. "
+                + "본인 정보 값을 사용자에게 묻거나 인자에 적지 않는다.",
+            "inputSchema", Map.of("type", "object", "additionalProperties", false, "properties", Map.of(
+                "fields", Map.of("type", "array", "minItems", 1, "maxItems", MAX_FIELDS, "description",
+                    "결제 창이 묻는 칸을 빠짐없이 적는다. kind 는 phone(휴대폰 번호 전체), birth6(생년월일 여섯 자리), birth8(생년월일 여덟 자리)이다.",
+                    "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("ref", "kind"),
+                        "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", PaymentIdentities.KINDS)))),
+                "submit", Map.of("type", "string", "pattern", REF.pattern(), "description", "결제 앱으로 요청하는 단추의 요소 번호."),
+                "handoff", Map.of("type", "boolean", "description", "결제 창을 사람에게 넘길 때만 true 로 적고 다른 인자는 비운다."))));
+    }
+}

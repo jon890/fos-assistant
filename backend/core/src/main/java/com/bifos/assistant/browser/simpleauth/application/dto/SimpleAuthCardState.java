@@ -14,11 +14,12 @@ import java.util.List;
  * @param app 요청에 쓴(또는 저장해 둔) 인증 앱의 화면 이름. 없으면 null 이다
  * @param saved 저장한 본인 정보로 채울 칸이 있는가. 참이고 {@code apps}, {@code fields} 가 비면 「인증 요청」 만 누르면 된다
  * @param notice 카드에 알릴 코드. {@code saved} 는 저장함, {@code save_unavailable} 은 저장하지 못함, {@code expired} 는 승인을 받지 못함이다
+ * @param savesOnly 화면에 넣지 않고 저장만 하는 카드인가. 아니면 null 이다
  * @param tab 원격 화면으로 열 탭. {@link Step#SCREEN} 에서만 있고 응답에서는 비운다({@link #withoutTab()})
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SimpleAuthCardState(String site, String siteName, Step step, List<App> apps, List<Field> fields, String app, boolean saved, String notice,
-    String tab) {
+    Boolean savesOnly, String tab) {
 
     public SimpleAuthCardState {
         apps = List.copyOf(apps);
@@ -28,7 +29,7 @@ public record SimpleAuthCardState(String site, String siteName, Step step, List<
 
     /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
     public SimpleAuthCardState withoutTab() {
-        return new SimpleAuthCardState(site, siteName, step, apps, fields, app, saved, notice, null);
+        return new SimpleAuthCardState(site, siteName, step, apps, fields, app, saved, notice, savesOnly, null);
     }
 
 

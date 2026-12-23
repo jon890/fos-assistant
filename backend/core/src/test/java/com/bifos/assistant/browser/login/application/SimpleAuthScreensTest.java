@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
@@ -523,5 +524,78 @@ class SimpleAuthScreensTest {
         assertThat(plan.json()).doesNotContain(SECRET_BACK, NAME, PHONE);
         assertThat(plan.toString()).doesNotContain("가짜톡");
         assertThat(values().toString()).doesNotContain(SECRET_BACK);
+    }
+
+
+    private static SimpleAuthRequest paymentRequest() {
+        return new SimpleAuthRequest(List.of(), List.of(new SimpleAuthRequest.Field("e1", "phone"), new SimpleAuthRequest.Field("e2", "birth")), "e3", null);
+    }
+
+
+    private static Optional<SimpleAuthValues> paymentValues() {
+        return Optional.of(new SimpleAuthValues(Map.of("phone", PHONE.getBytes(StandardCharsets.UTF_8), "birth", "900101".getBytes(StandardCharsets.UTF_8))));
+    }
+
+
+    @Test
+    @DisplayName("승인한 결제 창에서는 새 로그인 창을 열지 않고 그 탭의 휴대폰 번호와 생년월일 칸에 넣어 요청한다")
+    void fillsPaymentWindow() {
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
+        var sent = new ArrayList<Map<String, Object>>();
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.AUTH) {
+                return answer(action, request);
+            }
+            sent.add(new HashMap<>(request));
+            ((Map<?, ?>)request.get("values")).values().forEach(value -> typed.add(new String((char[])value)));
+            return Map.of("submitted", true);
+        };
+
+        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
+
+        assertThat(typed).containsExactlyInAnyOrder(PHONE, "900101");
+        assertThat(sent).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "payment").containsEntry("tabId", TAB)
+            .doesNotContainKeys("app", "entry", "consent"));
+    }
+
+
+    @Test
+    @DisplayName("결제 창에 비밀번호나 적지 않은 글자 칸이 있거나 요소가 맞지 않으면 저장한 값을 꺼내지 않는다")
+    void refusesPaymentWindowBeforeOpeningValues() {
+        var opened = new ArrayList<String>();
+        java.util.function.Supplier<Optional<SimpleAuthValues>> opening = () -> {
+            opened.add("opened");
+            return paymentValues();
+        };
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "password", "생년월일", 0), button(2, "결제 요청"));
+        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"), input(3, "text", "인증번호", 0));
+        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), input(2, "text", "이름", 0));
+        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.INVALID);
+        url = "http://auth.example.com/simple";
+        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+
+        assertThat(opened).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결제 창에 보낸 뒤 실패하면 요청됐는지 모른다고 알리고, 값이 없으면 보내지 않는다")
+    void paymentFailureAfterSendingIsUnsure() {
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
+        var sends = new ArrayList<String>();
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.AUTH) {
+                return answer(action, request);
+            }
+            sends.add("sent");
+            throw new BrowserLoginLink.Refused("timeout");
+        };
+
+        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
+        assertThat(sends).isEmpty();
+        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.UNSURE);
+        assertThat(sends).hasSize(1);
     }
 }

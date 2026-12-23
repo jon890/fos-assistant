@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -92,6 +94,40 @@ public class SavedIdentities {
             }
             identity.wipe();
         }
+    }
+
+
+    /**
+     * 결제 창에 넣을 휴대폰 번호와 생년월일을 저장한다. 그 사이트에 저장한 다른 칸과 로그인 호스트는 그대로 둔다. 받은 값은 부른 쪽이 지운다.
+     *
+     * @throws ApiException 휴대폰 번호나 생년월일 8자리가 아니면 {@code VALIDATION_FAILED}
+     */
+    public SaveOutcome saveForPayment(Long userId, String site, String host, SimpleAuthValues given) {
+        SimpleAuthValues digits = PaymentIdentityValues.checked(given)
+            .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "the phone or birth is not valid"));
+        try {
+            Optional<BrowserSavedLogin> row = ready(userId, site);
+            Optional<SavedIdentityOpened> before = row.isEmpty() ? Optional.empty() : open(userId, null, site);
+            if (row.isPresent() && before.isEmpty()) {
+                // 있던 값을 풀지 못했다. 덮어쓰면 다른 칸을 잃으므로 저장하지 않는다
+                return SaveOutcome.UNAVAILABLE;
+            }
+            SimpleAuthValues merged = digits.orElse(before.map(SavedIdentityOpened::values).orElseGet(() -> new SimpleAuthValues(Map.of())));
+            before.ifPresent(opened -> {
+                opened.values().wipe();
+                workLogs.finished(opened.workLogId(), WorkLogResult.DONE);
+            });
+            return save(userId, site, row.map(BrowserSavedLogin::loginHost).orElse(host), merged);
+        } finally {
+            digits.wipe();
+        }
+    }
+
+
+    /** 그 사이트에 본인 정보를 저장할 수 있는가. 기능이 꺼졌거나 사용자가 그 사이트의 저장을 껐으면 거짓이다. */
+    boolean storable(Long userId, String site) {
+        return savedLogins.available()
+            && repository.findByUserIdAndKindAndSite(userId, SavedLoginKind.SIMPLE_AUTH, LoginSites.key(site)).map(BrowserSavedLogin::enabled).orElse(true);
     }
 
 

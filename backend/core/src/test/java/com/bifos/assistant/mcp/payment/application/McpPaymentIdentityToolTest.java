@@ -1,0 +1,140 @@
+package com.bifos.assistant.mcp.payment.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.mcp.application.dto.PaymentWindow;
+import com.bifos.assistant.browser.simpleauth.application.dto.PaymentIdentityReady;
+import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
+import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
+import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+@DisplayName("간편결제 창의 본인 정보 도구")
+class McpPaymentIdentityToolTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final CurrentUser USER = new CurrentUser(7L, "u@example.com", "u", 1L, UserRole.MEMBER);
+    private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
+    private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
+    private final PaymentIdentities identities = mock(PaymentIdentities.class);
+    private final SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
+    private final McpPaymentIdentityTool tool = new McpPaymentIdentityTool(browser, purchase, identities, requests);
+    private final McpCaller caller = mock(McpCaller.class);
+
+
+    @BeforeEach
+    void setUp() {
+        var execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(99L);
+        when(caller.originExecution()).thenReturn(execution);
+        when(caller.user()).thenReturn(USER);
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.attended(caller)).thenReturn(true);
+        when(browser.screenHandoffScope(caller)).thenReturn(Optional.empty());
+        when(purchase.assignedOrder(caller)).thenReturn(Optional.of(new PaymentWindow("www.example.com", "ORDER")));
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null));
+        when(purchase.paymentWindowSite(caller, "PAY")).thenReturn(Optional.of("example.com"));
+        when(purchase.handPaymentWindow(eq(caller), anyString(), anyBoolean())).thenReturn(true);
+    }
+
+
+    private String call(String arguments) {
+        return tool.call(caller, McpPaymentIdentityTool.callOf(JSON.readTree(arguments)).orElseThrow()).toString();
+    }
+
+
+    private static final String FILL = "{\"fields\":[{\"ref\":\"e1\",\"kind\":\"phone\"},{\"ref\":\"e2\",\"kind\":\"birth6\"}],\"submit\":\"e3\"}";
+
+
+    @Test
+    @DisplayName("제출 전에 저장한 값이 있으면 준비됐다고 하고, 없으면 제출하지 않고 대화의 카드로 받게 한다")
+    void preparesBeforeSubmission() {
+        when(identities.check(7L, 99L, "example.com")).thenReturn(PaymentIdentityReady.READY);
+        assertThat(call("{}")).contains("ready");
+        verify(purchase).identityReady(caller, "example.com");
+        verify(requests, never()).saveForPayment(any(), any(), any(), any());
+
+        clearInvocations(purchase);
+        when(identities.check(7L, 99L, "example.com")).thenReturn(PaymentIdentityReady.MISSING);
+        when(requests.saveForPayment(USER, 99L, "ORDER", "www.example.com")).thenReturn(SimpleAuthRequests.REQUESTED, SimpleAuthRequests.CLOSED);
+        assertThat(call("{}")).contains("identity_requested", "제출하지 않고");
+        assertThat(call("{}")).as("사람이 카드를 닫았다").contains("unavailable", "handoff=true");
+        verify(purchase, never()).identityReady(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("승인받은 주문서가 없거나 마지막 선택으로 맡긴 구매가 아니면 저장한 값을 보지 않는다")
+    void refusesWithoutApprovedPurchase() {
+        when(purchase.assignedOrder(caller)).thenReturn(Optional.empty());
+        assertThat(call("{}")).contains("refused");
+        when(purchase.usesChoice(caller)).thenReturn(false);
+        assertThat(call(FILL)).contains("refused");
+        verify(identities, never()).check(any(), any(), any());
+        verify(identities, never()).request(any(), any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("승인한 제출이 연 창이 아니면 아무 값도 넣지 않는다")
+    void refusesOtherWindow() {
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult(null, "승인한 결제가 연 창이 아니다"));
+        assertThat(call(FILL)).contains("refused");
+        verify(identities, never()).request(any(), any(), any(), any(), any(), any());
+        verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("요청했으면 앱 승인을 기다리는 넘기기로, 모르거나 사람이 할 칸이 있으면 화면 넘기기로 넘기고, 요소가 틀렸을 때만 다시 부르게 한다")
+    void handsOverByOutcome() {
+        when(identities.request(eq(7L), eq(99L), eq("example.com"), eq("PAY"), any(), eq("e3")))
+            .thenReturn(PaymentIdentityOutcome.REQUESTED, PaymentIdentityOutcome.UNSURE, PaymentIdentityOutcome.UNFIT, PaymentIdentityOutcome.INVALID)
+            .thenThrow(new IllegalStateException("lost"));
+
+        assertThat(call(FILL)).contains("approval_requested");
+        verify(purchase).handPaymentWindow(caller, "PAY", true);
+        clearInvocations(purchase);
+        assertThat(call(FILL)).contains("handed_off", "다시 요청하지 않는다");
+        assertThat(call(FILL)).contains("handed_off", "아무 값도 넣지 않았다");
+        verify(purchase, org.mockito.Mockito.times(2)).handPaymentWindow(caller, "PAY", false);
+        clearInvocations(purchase);
+        assertThat(call(FILL)).contains("refused", "한 번만 다시");
+        verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
+        assertThat(call(FILL)).as("결과를 모르면 다시 보내지 않고 넘긴다").contains("handed_off", "다시 요청하지 않는다");
+        assertThat(call("{\"handoff\":true}")).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("본인 정보 값, 모르는 칸 종류, 칸과 넘기기를 함께 적은 인자는 받지 않는다")
+    void rejectsValuesAndUnknownKinds() {
+        for (String wrong : new String[] {
+            "{\"fields\":[{\"ref\":\"e1\",\"kind\":\"phone\",\"value\":\"x\"}],\"submit\":\"e3\"}",
+            "{\"fields\":[{\"ref\":\"e1\",\"kind\":\"password\"}],\"submit\":\"e3\"}",
+            "{\"fields\":[],\"submit\":\"e3\"}", "{\"submit\":\"e3\"}", "{\"handoff\":false}",
+            FILL.substring(0, FILL.length() - 1) + ",\"handoff\":true}"}) {
+            assertThat(McpPaymentIdentityTool.callOf(JSON.readTree(wrong))).as(wrong).isEmpty();
+        }
+    }
+}

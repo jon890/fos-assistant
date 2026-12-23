@@ -518,4 +518,26 @@ class SimpleAuthsTest {
         verify(identities).record(OWNER, SITE, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
         verify(identities, never()).open(any(), any(), any());
     }
+
+
+    @Test
+    @DisplayName("결제에 넣을 정보를 받는 카드는 인증 탭을 열지 않고 저장만 한 뒤 끝나며, 저장하지 못하면 끝내지 않는다")
+    void savesPaymentIdentityWithoutOpeningTab() {
+        var saving = SimpleAuthPlan.parse(SimpleAuthPlan.savedForPayment(HOST).json()).orElseThrow();
+        var form = auths.view(OWNER, key, SITE, saving);
+        assertThat(form.savesOnly()).isTrue();
+        assertThat(form.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("phone", "birth");
+        when(identities.saveForPayment(eq(OWNER), eq(SITE), eq(HOST), any())).thenReturn(SaveOutcome.UNAVAILABLE, SaveOutcome.SAVED);
+
+        assertThatThrownBy(() -> auths.submit(OWNER, key, SITE, saving, STUCK, values("phone", "01000001234", "birth", "19900101"), null))
+            .isInstanceOf(ApiException.class);
+        assertThat(auths.view(OWNER, key, SITE, saving).step()).isEqualTo(Step.FORM);
+
+        var done = auths.submit(OWNER, key, SITE, saving, STUCK, values("phone", "01000001234", "birth", "19900101"), null);
+
+        assertThat(done.step()).isEqualTo(Step.DONE);
+        assertThat(JSON.writeValueAsString(done)).doesNotContain("01000001234", "19900101");
+        verify(driver, never()).open(any(), any());
+        verify(screens, never()).request(any(), any(), any(), any(), any());
+    }
 }

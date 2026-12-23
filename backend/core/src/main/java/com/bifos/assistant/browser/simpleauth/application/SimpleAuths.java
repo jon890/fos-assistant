@@ -182,7 +182,7 @@ public class SimpleAuths {
                 if (entry.step != Step.FORM) {
                     return state(entry);
                 }
-                return request(entry, stuckTab, values, executionId);
+                return plan.savesOnly() ? saveOnly(entry, values) : request(entry, stuckTab, values, executionId);
             } finally {
                 entry.lock.unlock();
             }
@@ -207,6 +207,18 @@ public class SimpleAuths {
             log.warn("saved identity auto request failed kind={}", ex.getClass().getSimpleName());
             return false;
         }
+    }
+
+
+    /** 결제 창에 넣을 값을 화면에 넣지 않고 저장만 한다. 저장하지 못하면 카드를 닫지 않고 오류로 알린다. */
+    private SimpleAuthCardState saveOnly(Entry entry, SimpleAuthValues given) {
+        SaveOutcome outcome = identities.saveForPayment(entry.userId, entry.site, entry.plan.host(), given);
+        if (outcome != SaveOutcome.SAVED && outcome != SaveOutcome.REPLACED) {
+            throw new ApiException(ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE, "the identity could not be saved");
+        }
+        entry.step = Step.DONE;
+        entry.notice = outcome.notice().orElse(null);
+        return state(entry);
     }
 
 
@@ -495,7 +507,7 @@ public class SimpleAuths {
         if (entry.step == Step.FORM) {
             return SimpleAuthAsks.form(entry.site, entry.plan, entry.missing, entry.appMissing, entry.savedSeen, entry.notice);
         }
-        return new SimpleAuthCardState(entry.site, LoginSites.name(entry.site), entry.step, List.of(), List.of(), entry.app, entry.usedSaved, entry.notice,
+        return new SimpleAuthCardState(entry.site, LoginSites.name(entry.site), entry.step, List.of(), List.of(), entry.app, entry.usedSaved, entry.notice, entry.plan.savesOnly() ? true : null,
             entry.step == Step.SCREEN ? entry.stuckTab : null);
     }
 

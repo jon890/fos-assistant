@@ -202,6 +202,27 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /** 승인한 제출이 연 결제 창을 지금 보고 있으면 그 탭이다. 본인 정보를 넣거나 사람에게 넘기기 직전에 다시 읽어 확인한다. */
+    public PaymentTabResult choicePaymentWindow(McpCaller caller) {
+        if (!purchase.usesChoice(caller) || refuseWrite(caller).isPresent()) {
+            return paymentTabRefused("맡긴 구매의 결제 창이 아니다. 사람이 연 대화의 구매에서만 쓴다.");
+        }
+        if (actPlan.paymentHeld(caller).isPresent()) {
+            return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
+        }
+        return tabs.withScreenAccess(caller.user().id(), () -> {
+            if (ready(caller).isPresent()) {
+                return paymentTabRefused("결제 창을 확인하지 못했다. 화면을 다시 읽고 다시 부른다.");
+            }
+            ScreenRead screen = handoffRead(caller, null);
+            if (screen == null || purchase.paymentWindowSite(caller, screen.tabId()).isEmpty()) {
+                return paymentTabRefused("지금 화면은 승인한 결제가 연 창이 아니라 본인 정보를 넣지 않았다. browser_page_read 로 화면을 다시 확인하고, 결제 창이 아니면 주문 내역으로 결과를 확인한다.");
+            }
+            return new PaymentTabResult(screen.tabId(), null);
+        });
+    }
+
+
     /**
      * 화면 넘기기를 막는 읽기 전용 범위의 거절이다. 브리핑의 웹 서비스 읽기와 그 [이어 하기] 읽기는 사람에게 조작을 부탁하는 흐름으로 바꾸지 않는다. 간편인증 카드와
      * 같은 판정이다. 막지 않으면 비어 있다.

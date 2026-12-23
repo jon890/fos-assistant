@@ -29,6 +29,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.Objects;
@@ -47,6 +48,11 @@ import tools.jackson.databind.JsonNode;
 @Service
 @RequiredArgsConstructor
 public class LastChoiceOffers implements PurchaseCandidates {
+    /** 사람이 고를 결제 수단이 없는 카드는 승인할 수 없어 모델에게 돌려준다. */
+    private static final String NO_METHOD = "ready=true 인데 cards 가 비어 있어 사람이 구매를 승인할 수 없다. 카드에 표시하지 않았다. 나머지 칸은 그대로 두고 이렇게 고쳐 다시 보고한다. "
+        + "이번 요청이나 기억에서 사용자가 정한 결제 수단이 있으면 화면에서 보지 못했어도 cards 와 preferred.card 에 넣는다. 토스페이 같은 간편결제는 issuer 에 이름만 적는다. "
+        + "결제 수단이 결제하기를 누른 뒤에만 보이면 paymentMethodsLater=true 도 함께 보낸다. 둘 다 아니면 ready=false 와 failureReason 으로 보고한다. 같은 보고를 되풀이하지 않는다.";
+    private static final int RETURNED_MAX = 1000;
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
@@ -58,6 +64,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final ChoiceCards cards;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
+    /** 결제 수단이 없어 한 번 돌려준 조회 번호다. */
+    private final LinkedHashSet<UUID> returned = new LinkedHashSet<>();
 
 
     boolean usesChoice(AgentExecution caller) {
@@ -82,7 +90,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         } catch (LastChoice.ComparisonMismatch ex) {
             return "comparisons 의 candidateId 와 optionIds 는 같은 보고의 candidates 에 넣은 후보와 그 옵션의 id 여야 한다. 후보에 넣지 않은 상품은 두 칸을 비우고 다시 보고한다.";
         } catch (LastChoice.CardNameMismatch ex) {
-            return "카드의 issuer 는 글자, 공백, `.`, `&`, `-` 만 40자까지, lastFour 는 끝 네 자리 숫자만 받는다. 숫자, 밑줄, 괄호가 든 상품 이름 대신 발급사 이름만 적는다. cards, rewards, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
+            return "카드의 issuer 는 글자, 공백, `.`, `&`, `-` 만 40자까지, lastFour 는 끝 네 자리 숫자만 받는다. 토스페이 같은 간편결제는 lastFour 를 빼고 issuer 에 이름만 적는다. 숫자, 밑줄, 괄호가 든 상품 이름 대신 발급사 이름만 적는다. cards, rewards, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
         } catch (IllegalArgumentException | ArithmeticException ex) {
             return "후보나 조회 결과의 형식을 확인해 주세요.";
         }
@@ -151,12 +159,26 @@ public class LastChoiceOffers implements PurchaseCandidates {
             if (terms.ready() && !state.choice().matchesConfiguration(state.listing(), terms.quantity(), terms.options())) {
                 return "주문서에서 확인한 수량과 옵션이 선택과 다르거나 확인되지 않았다. 선택한 구성으로 맞추고 quantity 와 options 를 다시 읽어 보고한다.";
             }
+            if (terms.ready() && "BUY".equals(state.listing().scope()) && !terms.payable(terms.orderTotalKrw()) && firstReturn(lookupId)) {
+                return NO_METHOD;
+            }
             var saved = state.choice().report(state.listing(), lookupId, terms, state.now());
             cards.save(state.row(), saved);
             return (terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
                 : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
                 + read.unsaved(saved, "BUY".equals(state.listing().scope()));
         });
+    }
+
+
+    /** 이 조회를 처음 돌려주는가. 고칠 칸을 모르는 비서가 같은 보고를 되풀이하지 않게 두 번째는 그대로 받는다. 서버가 다시 뜨면 한 번 더 돌려줄 수 있다. */
+    private boolean firstReturn(UUID lookupId) {
+        synchronized (returned) {
+            if (returned.size() >= RETURNED_MAX) {
+                returned.removeFirst();
+            }
+            return returned.add(lookupId);
+        }
     }
 
 

@@ -208,6 +208,100 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제 수단이 결제하기 뒤에만 보이는 예매도 배송지 없이 카드에서 승인하고, 승인 뒤 지시는 고른 수단과 제출하는 단추를 알린다")
+    void approvesBookingBeforePaymentMethodsAreVisible() {
+        var report = preview(id, 1);
+        report.remove("destination");
+        report.put("cardsSupported", false).put("pointsSupported", false).put("paymentMethodsLater", true);
+        report.remove(List.of("balanceKrw", "usableKrw"));
+        report.putArray("cards").addObject().put("issuer", "토스페이");
+        report.putObject("preferred").put("reason", "이번에 말씀하신 결제 수단이에요").putObject("card").put("issuer", "토스페이");
+
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에").doesNotContain("저장하지 않은 값");
+
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.canCommit()).isTrue();
+        assertThat(choice.conditions().cards()).extracting("label").containsExactly("토스페이", "결제 화면에서 고르기");
+        var toss = choice.conditions().cards().getFirst();
+        assertThat(choice.cardId()).as("말한 수단을 미리 골라 둔다").isEqualTo(toss.id());
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, toss.id()), ChoiceIntent.BUY);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs().getLast())
+            .contains("\"card\":\"토스페이\"", "결제 수단은 card 로 고른다", "submission 없이 purchase=true", "한 번만 누른다");
+    }
+
+
+    @Test
+    @DisplayName("결제 화면에서 고르기로 승인하면 정한 수단이 없을 때 결제 수단만 묻고 구매 승인은 다시 묻지 않게 한다")
+    void asksOnlyPaymentMethodAfterApproval() {
+        var report = preview(id, 1);
+        report.put("paymentMethodsLater", true).putArray("cards");
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var later = onlyCard().lastChoice().conditions().cards().getFirst();
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, later.id()), ChoiceIntent.BUY);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs().getLast())
+            .contains("결제 화면에서 고르기", "ask_user 로 결제 수단만 묻는다", "다시 묻지 않는다").doesNotContain("결제 수단은 card 로 고른다");
+    }
+
+
+    @Test
+    @DisplayName("구매 조건을 다 읽었다는 보고에 결제 수단이 비어 있으면 카드에 올리지 않고 다시 보낼 방법을 한 번 알리며, 고쳐 보내면 승인할 수 있다")
+    void returnsReadyReportWithoutPaymentMethod() {
+        var report = preview(id, 1);
+        report.put("cardsSupported", false).put("pointsSupported", false).putArray("cards");
+        report.remove(List.of("balanceKrw", "usableKrw"));
+
+        assertThat(candidates.report(caller, report)).contains("cards", "preferred", "paymentMethodsLater=true", "ready=false").doesNotContain("조건을 카드에");
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.READING);
+
+        report.put("paymentMethodsLater", true);
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        assertThat(onlyCard().lastChoice().canCommit()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("결제 수단이 빈 같은 보고가 두 번째 오면 더 돌려주지 않고 받아, 결제 수단이 없어 승인할 수 없는 카드로 보인다")
+    void acceptsRepeatedReportWithoutPaymentMethod() {
+        var report = preview(id, 1);
+        report.putArray("cards");
+        report.put("cardsSupported", false).put("pointsSupported", false);
+        report.remove(List.of("balanceKrw", "usableKrw"));
+
+        assertThat(candidates.report(caller, report)).doesNotContain("조건을 카드에");
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.READY);
+        assertThat(onlyCard().lastChoice().canCommit()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("주문서 준비만 맡은 보고는 결제 수단이 없어도 돌려주지 않는다")
+    void acceptsPrepareReportWithoutPaymentMethod() {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        caller = withChoice("PREPARE");
+        id = null;
+        id = openChoice(caller);
+        var report = preview(id, 1);
+        report.putArray("cards");
+
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        assertThat(onlyCard().lastChoice().canCommit()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("포인트로 전액을 낼 수 있으면 결제 수단이 없는 보고도 그대로 카드에 올린다")
+    void acceptsReportWithoutCardWhenPointsCoverAll() {
+        var report = preview(id, 1);
+        report.put("pointsSupported", true).put("balanceKrw", 50000).put("usableKrw", 50000).putArray("cards");
+
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        assertThat(onlyCard().lastChoice().canCommit()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("모든 조건을 읽은 보고에 빈 실패 이유가 와도 구매 가능 상태로 반영한다")
     void acceptsBlankFailureReasonWhenReady() {
         var report = preview(id, 1);
@@ -407,6 +501,26 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         clock.advance(Duration.ofMinutes(1));
         assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.reopened()).isFalse());
+    }
+
+
+    @Test
+    @DisplayName("보낸 결제의 창에서 결제 앱으로 요청했으면 같은 묶음에 앱 승인 안내로 넘기고, 그동안 다시 넘기지 않으며, 사람이 마쳤다고 하면 결과를 확인한다")
+    void appApprovalJoinsSentPayment() {
+        choose(0);
+        assertThat(submissions.handAppApproval(caller, "PAY")).as("보내기 전").isFalse();
+        click(order("컵", 0, 18900, true), false);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+
+        assertThat(submissions.handAppApproval(caller, "PAY")).isTrue();
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
+        assertThat(handoffCards.open(user, conversationId())).singleElement()
+            .satisfies(card -> assertThat(card.note()).isEqualTo("휴대폰의 결제 앱에서 승인해 주세요."));
+        assertThat(submissions.handAppApproval(caller, "PAY")).isFalse();
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(screens).judge(any(), any(), any(), any(), any());
+        flows.finished(handoff(), true);
+        assertThat(flow().phase()).isIn(PaymentPhase.CHECKING, PaymentPhase.LOOKUP);
     }
 
 
