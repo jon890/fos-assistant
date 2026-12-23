@@ -56,10 +56,10 @@ class ClaudeSubscriptionDeclarationTest {
             "Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, upstream said: model: "
                 + "claude-sonnet-9-9): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED",
             "Native API error: API Error: 400 Claude Code 2.1.352 does not support this model"))
-            .allSatisfy(text -> assertThat(declaration.classify(text)).hasValueSatisfying(match -> {
-                assertThat(match.kind()).isEqualTo(ModelProviderDeclaration.FailureKind.MODEL_REJECTED);
-                assertThat(match.notice()).isEqualTo("이 모델을 지금 쓸 수 없어요. 관리자에게 알려 주세요.");
-            }));
+                .allSatisfy(text -> assertThat(declaration.classify(text)).hasValueSatisfying(match -> {
+                    assertThat(match.kind()).isEqualTo(ModelProviderDeclaration.FailureKind.MODEL_REJECTED);
+                    assertThat(match.notice()).isEqualTo("이 모델을 지금 쓸 수 없어요. 관리자에게 알려 주세요.");
+                }));
     }
 
 
