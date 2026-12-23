@@ -125,9 +125,35 @@ const refused: Case[] = [
     (page) => page.evaluate("document.getElementById('later').hidden = false"),
   ],
 ];
+// 할인이나 배송비 0원이 결제 단추 옆에 있어도, 화면 어디든 낼 금액이 보이면 막는다
+const shown: [string, string][] = [
+  ["입력 칸의 값", '<input readonly value="12,000원">'],
+  ["단위가 칸 뒤에 있는 입력 칸", '<input readonly value="12"> 원'],
+  ["단위가 칸 앞에 있는 입력 칸", '$<input readonly value="12">'],
+  ["단위 없는 입력 칸", '<input readonly value="12000">'],
+  ["여러 줄 입력 칸", "<textarea readonly>합계 12,000원</textarea>"],
+  ["뒤에 붙은 유로 기호", "12.00 €"],
+  ["유로 약자", "12 EUR"],
+  ["유로 글자", "12유로입니다"],
+  ["엔 한자", "980円"],
+  ["엔 글자", "980 엔"],
+  ["엔 약자", "980 JPY"],
+];
+refused.push(
+  ...shown.map(([name, amount]): Case => [
+    `낼 금액이 ${name}`,
+    `<p>총 금액 ${amount}</p><div>쿠폰 할인 0원 ${preview}</div>${button("바로 주문")}`,
+    "바로 주문",
+  ]),
+);
 const allowed: Case[] = [
   ["좌석", `${button("F11")}${button("F12")}${empty}`, "F12"],
   ["인원 늘리기", `<p>성인 0명</p>${button("+")}${empty}`, "+"],
+  [
+    "상영관, 시각, 인원과 영화 제목의 숫자가 함께 보이는 좌석",
+    `<h2>영웅들 4 엔드게임 2 유로파</h2><p>7관 14:15 2026.12.24 잔여 128석</p><input value="1"><input value="2026-12-24">${button("F12")}${empty}`,
+    "F12",
+  ],
   ["주소 없는 링크 좌석", `<a onclick="${paid}">F12</a>${empty}`, "F12"],
   [
     "화면 전체를 담은 고정 층 안의 좌석",

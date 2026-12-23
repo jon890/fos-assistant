@@ -1155,17 +1155,27 @@ const readPage = (
   );
   const LAYERS =
     "dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]";
-  // 글에 보이는 금액마다 0 이 아닌지다. 자리마다 나눠 그린 숫자는 이어서 보고, 단위가 없어도 천 단위 쉼표가 있으면 금액으로 본다
+  // 글에 보이는 금액마다 0 이 아닌지다. 자리마다 나눠 그린 숫자는 이어서 보고, 단위가 없어도 천 단위 쉼표가 있으면 금액으로 본다.
+  // 엔과 유로는 "4 엔드게임" 같은 제목과 섞이지 않게 숫자에 붙었거나 뒤에 글자가 없을 때만 본다
   const amountsIn = (text) =>
     Array.from(
       (text || "")
         .normalize("NFKC")
         .matchAll(
-          /(?<![\d,.\s])[\d,.\s]*\d[\d,.\s]*(?=[백천만]*\s*(?:원|KRW|USD|달러))|(?:[₩$€£¥]|KRW|USD)\s*\d[\d,.]*|\d{1,3}(?:,\d{3})+/gi,
+          /(?<![\d,.\s])[\d,.\s]*\d[\d,.\s]*(?=[백천만]*\s*(?:원|달러|円|\p{Sc}|(?:KRW|USD|EUR|JPY)(?![a-z])|(?:엔|유로)(?!\p{L})|(?<=\d)(?:엔|유로)))|(?:\p{Sc}|KRW|USD|EUR|JPY)\s*\d[\d,.]*|\d{1,3}(?:,\d{3})+/giu,
         ),
       ([amount]) => /[1-9]/.test(amount),
     );
-  // 끼운 화면과 shadow DOM 까지 화면에 보이는 글이다
+  // 합계를 입력 칸의 값으로 보여 주는 화면이 있다. 단위는 칸 밖에 있을 수 있어 바로 옆 글을 붙이고, 단위가 없어도 세 자리가 넘는 수면 금액으로 본다
+  const fieldTexts = (el) => {
+    const value = el.value.trim();
+    return [
+      (el.previousSibling?.textContent ?? "") + value,
+      value + (el.nextSibling?.textContent ?? ""),
+      /^\d{3,}(?:\.\d+)?$/.test(value) ? value + "원" : "",
+    ];
+  };
+  // 끼운 화면과 shadow DOM 까지 화면에 보이는 글과 입력 칸의 값이다
   const shownTexts = () => {
     const texts = [];
     const roots = [document];
@@ -1175,6 +1185,13 @@ const readPage = (
       else for (const child of root.children) texts.push(child.innerText);
       for (const el of root.querySelectorAll("*")) {
         if (el.shadowRoot) roots.push(el.shadowRoot);
+        if (
+          el.matches(
+            "textarea,input:not([type=hidden],[type=password],[type=checkbox],[type=radio],[type=range],[type=color],[type=file])",
+          ) &&
+          visible(el)
+        )
+          texts.push(...fieldTexts(el));
         if (!el.matches("iframe,frame") || !visible(el)) continue;
         try {
           if (el.contentDocument) roots.push(el.contentDocument);
