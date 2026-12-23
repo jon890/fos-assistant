@@ -550,7 +550,8 @@ export function fakePluginDeclarations(): Record<
       schema: 2,
       id: "fake-quotes",
       title: "증권 시세(로컬 가짜)",
-      description: "종목과 섹터의 시세를 읽습니다. 계좌와 주문은 다루지 않습니다.",
+      description:
+        "종목과 섹터의 시세를 읽습니다. 계좌와 주문은 다루지 않습니다.",
       link: "https://github.com/jon890/fos-assistant",
       link_kind: "project",
       fields: [

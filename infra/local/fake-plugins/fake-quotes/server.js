@@ -47,7 +47,10 @@ function readable(symbol) {
   const stock = stocks.find((item) => item.symbol === symbol);
   if (!stock) throw { code: "INVALID_INPUT", message: "없는 종목입니다." };
   if (stock.unavailable)
-    throw { code: "UNAVAILABLE", message: "지금은 이 종목의 시세를 읽을 수 없습니다." };
+    throw {
+      code: "UNAVAILABLE",
+      message: "지금은 이 종목의 시세를 읽을 수 없습니다.",
+    };
   return stock;
 }
 

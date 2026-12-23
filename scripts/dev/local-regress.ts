@@ -736,7 +736,9 @@ export async function attachConnectors(
       timeoutMs: EVALUATION_USER_TIMEOUT_MS,
     });
     if (!response.ok)
-      throw new RegressError(`${method} ${route} 실패: HTTP ${response.status}`);
+      throw new RegressError(
+        `${method} ${route} 실패: HTTP ${response.status}`,
+      );
     return response;
   };
   const attached: string[] = [];

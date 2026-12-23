@@ -59,7 +59,12 @@ const INPUTS = {
 };
 
 const ref = ({ id, type, label }) => ({ id, type, label });
-const page = (items) => ({ items, page: 0, size: 20, totalItems: items.length });
+const page = (items) => ({
+  items,
+  page: 0,
+  size: 20,
+  totalItems: items.length,
+});
 
 function around(id, hops) {
   const seen = new Set([id]);

@@ -47,6 +47,8 @@ export async function serve(name, tools, inputs, declared) {
     const reply = Object.hasOwn(answers, method)
       ? { result: answers[method](params) }
       : { error: { code: -32601, message: "없는 메서드" } };
-    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...reply }) + "\n");
+    process.stdout.write(
+      JSON.stringify({ jsonrpc: "2.0", id, ...reply }) + "\n",
+    );
   }
 }
