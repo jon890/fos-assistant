@@ -338,6 +338,12 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int markUnattendedEdit(@Param("ids") Collection<Long> ids);
 
 
+    /** 바깥 서비스를 보기만 하는 실행이 더하거나 다시 하게 하거나 질문에 대신 답한 줄에 적는다. 되돌리는 길은 없다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update DelegatedSubtask s set s.viewOnlyEdit = true where s.id in :ids")
+    int markViewOnlyEdit(@Param("ids") Collection<Long> ids);
+
+
     /**
      * 맡은 에이전트의 보고를 적는다. 부른 실행이 그 줄의 지금 실행이고 줄이 돌고 있을 때만 바뀐다. 손자와 끝난 실행의 호출은 0줄이다
      * (docs/features/agent/multi-task-card/spec.md 의 DECISION55).

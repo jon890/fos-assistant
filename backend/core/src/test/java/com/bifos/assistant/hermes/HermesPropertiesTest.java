@@ -48,6 +48,20 @@ class HermesPropertiesTest {
     }
 
 
+    @Test
+    @DisplayName("profile 만들기 한도는 기본값이 다른 호출의 한도보다 길고, 짧게 주면 다른 호출의 한도로 올린다")
+    void profileCreateTimeoutIsNotShorterThanReadTimeout() {
+        runner.run(context -> {
+            HermesProperties properties = context.getBean(HermesProperties.class);
+            assertThat(properties.profileCreateTimeout()).isGreaterThan(properties.readTimeout());
+        });
+        runner.withPropertyValues("hermes.profile-create-timeout=1s").run(context -> {
+            HermesProperties properties = context.getBean(HermesProperties.class);
+            assertThat(properties.profileCreateTimeout()).isEqualTo(properties.readTimeout());
+        });
+    }
+
+
     @EnableConfigurationProperties(HermesProperties.class)
     static class Bind {
     }

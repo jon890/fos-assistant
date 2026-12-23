@@ -182,6 +182,9 @@ public class WorkPlanDrafts {
                 // 단계 목록을 통째로 바꾸므로 남는 줄도 고친 실행의 지시다
                 subtasks.markUnattendedEdit(ids);
             }
+            if (origins.viewOnly(origin.id())) {
+                subtasks.markViewOnlyEdit(ids);
+            }
             for (int seq = 0; seq < keep; seq++) {
                 DelegatedSubtask row = subtasks.findById(ids.get(seq)).orElseThrow();
                 row.narrowPurchase(Objects.equals(rows.get(seq).agentId(), news.get(seq).agentId()) ? news.get(seq).purchaseScope() : null);

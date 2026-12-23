@@ -4,7 +4,15 @@ import { SCHEMAS } from "../src/api-contract.ts";
 import { Tossinvest } from "../src/client.ts";
 import { officialFields } from "../src/official-response.ts";
 import { createToolRegistration } from "../src/tool-registration.ts";
-import { official as canonical } from "./official-fixture.ts";
+import {
+  statisticsContent,
+  successContent,
+  type AnyStatisticsRecord,
+  type OfficialDocument,
+  type StatisticsResult,
+  type StatisticsSegment,
+} from "./official-document.ts";
+import { official } from "./official-fixture.ts";
 import { FakeToss, credentials, tool, withMcp } from "./support.ts";
 
 const statistics = [
@@ -14,11 +22,13 @@ const statistics = [
   ["credit-trades", "getStockCreditTrades"],
   ["securities-lending", "getStockSecuritiesLending"],
 ] as const;
+const canonical: OfficialDocument = official;
 const marker = "additional-sensitive-statistics-extension";
 
-/** 기대값과 별도로 모든 계층에 비공식 필드를 삽입한다. */
-function withExtensions(value: any): any {
-  if (Array.isArray(value)) return value.map(withExtensions);
+/** 기대값과 별도로 모든 계층에 비공식 필드를 삽입한다. 공식 필드의 모양은 받은 값과 같다. */
+function withExtensions<Value>(value: Value): Value;
+function withExtensions(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((child) => withExtensions(child));
   if (value === null || typeof value !== "object") return value;
   return {
     ...Object.fromEntries(
@@ -29,23 +39,20 @@ function withExtensions(value: any): any {
   };
 }
 
-function response(suffix: string): any {
-  const paths: any = canonical.paths;
-  return paths[`/api/v1/stocks/{symbol}/${suffix}`].get.responses["200"]
-    .content["application/json"];
-}
+const response = <Segment extends StatisticsSegment>(suffix: Segment) =>
+  statisticsContent(canonical, suffix);
 
 test.each(statistics)(
   "%s 공식 예시는 nullable·전체 필드·순서를 보존한다",
   (suffix) => {
     const contract = response(suffix);
-    for (const example of Object.values(contract.examples) as any[]) {
+    for (const example of Object.values(contract.examples)) {
       expect(
         officialFields(withExtensions(example.value), contract.schema),
       ).toEqual(example.value);
       expect(
         officialFields(withExtensions(example.value), {
-          allOf: [...contract.schema.allOf].reverse(),
+          allOf: [...contract.schema.allOf!].reverse(),
         }),
       ).toEqual(example.value);
     }
@@ -55,7 +62,7 @@ test.each(statistics)(
 test("설명 전용 result는 독립적으로 객체를 통과시키지 않는다", () => {
   expect(SCHEMAS.ApiResponse.properties!.result).toEqual({});
   expect(
-    canonical.components.schemas.ApiResponse.properties.result,
+    canonical.components.schemas.ApiResponse!.properties!.result,
   ).not.toHaveProperty("type");
   expect(() =>
     officialFields({ result: { token: marker } }, SCHEMAS.ApiResponse),
@@ -76,37 +83,34 @@ test("nullable 참조 6개는 null·값·부재와 부호 있는 decimal을 보�
     ["StockInvestorTradingRecord", "cfd"],
     ["CreditTradeRecord", "marginLoan"],
     ["CreditTradeRecord", "stockLoan"],
-  ];
+  ] as const;
   for (const [name, key] of fields) {
-    const schema = (SCHEMAS as any)[name].properties[key!];
+    const schema = SCHEMAS[name]!.properties![key]!;
     expect(schema.oneOf).toHaveLength(2);
     const suffix =
       name === "CreditTradeRecord" ? "credit-trades" : "investor-trading";
-    const rows = response(suffix).examples.daily.value.result.records;
-    const known = rows.find((row: any) => row[key!] !== null)[key!];
+    const rows: AnyStatisticsRecord[] =
+      response(suffix).examples.daily!.value.result.records;
+    const known = rows.find((row) => row[key] !== null)![key];
     expect(officialFields(withExtensions(known), schema)).toEqual(known);
     expect(officialFields(null, schema)).toBeNull();
-    const row = structuredClone(rows[0]);
-    delete row[key!];
-    expect(officialFields(withExtensions(row), (SCHEMAS as any)[name])).toEqual(
-      row,
-    );
+    const row = structuredClone(rows[0]!);
+    delete row[key];
+    expect(officialFields(withExtensions(row), SCHEMAS[name])).toEqual(row);
   }
   const row = structuredClone(
-    response("investor-trading").examples.daily.value.result.records[1],
+    response("investor-trading").examples.daily!.value.result.records[1]!,
   );
   row.foreigner.netBuyVolume = "-0.123456789012345678901234567";
   const upstream = withExtensions(row);
-  upstream.foreigner.token = row.foreigner.netBuyVolume;
+  Object.assign(upstream.foreigner, { token: row.foreigner.netBuyVolume });
   expect(officialFields(upstream, SCHEMAS.StockInvestorTradingRecord)).toEqual(
     row,
   );
-  for (const [path, operations] of Object.entries(canonical.paths)) {
+  for (const path of Object.keys(canonical.paths)) {
     if (!path.includes("ranking")) continue;
-    const contract = (operations as any).get.responses["200"].content[
-      "application/json"
-    ];
-    for (const example of Object.values(contract.examples) as any[]) {
+    const contract = successContent(canonical, path);
+    for (const example of Object.values(contract.examples!)) {
       expect(
         officialFields(withExtensions(example.value), contract.schema),
       ).toEqual(example.value);
@@ -165,9 +169,7 @@ test.each(statistics)(
     );
     try {
       await withMcp(server, async (sdk) => {
-        for (const [name, example] of Object.entries(
-          contract.examples,
-        ) as any[]) {
+        for (const [name, example] of Object.entries(contract.examples)) {
           fake.on(
             "GET",
             `/api/v1/stocks/005930/${suffix}`,
@@ -178,11 +180,13 @@ test.each(statistics)(
             "official_statistics_boundary",
           );
           expect(result.isError).not.toBe(true);
-          expect(body).toEqual(example.value);
+          expect<unknown>(body).toEqual(example.value);
           expect(result.structuredContent).toEqual(example.value);
           expect(JSON.stringify(result)).not.toContain(marker);
           if (name === "daily") {
-            const records = (body.result as any).records;
+            const records: AnyStatisticsRecord[] = (
+              body.result as StatisticsResult
+            ).records;
             const actual: Record<string, unknown> = {
               "investor-trading": records[1]?.foreigner?.netBuyVolume,
               "program-trades": records[0]?.arbitrage?.netBuyVolume,
@@ -200,10 +204,11 @@ test.each(statistics)(
             expect(actual[suffix]).toBe(known[suffix]);
           }
         }
-        const known = structuredClone(contract.examples.daily.value);
+        const known = structuredClone(contract.examples.daily!.value);
         delete known.result.nextUntil;
+        const knownRecords: AnyStatisticsRecord[] = known.result.records;
         if (suffix === "investor-trading")
-          known.result.records[1].foreigner.netBuyVolume =
+          knownRecords[1]!.foreigner!.netBuyVolume =
             "-0.123456789012345678901234567";
         fake.on(
           "GET",
