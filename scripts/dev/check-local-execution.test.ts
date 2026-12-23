@@ -114,7 +114,7 @@ function fixture() {
 test("빠른 검사는 변경이 없으면 purge와 커넥터 설치를 건너뛰고 가벼운 단계를 한 번만 돈다", () => {
   const f = fixture();
   try {
-    const { output, commands } = f.check("--fast");
+    const { output, commands } = f.check("--no-ci");
     assert.ok(output.includes("purge-classification: 변경이 없어 건너뛴다."));
     assert.ok(!output.includes("검사하는 사이 파일이 바뀌어"));
     assert.equal(output.match(/^public-safe/gm)?.length, 1);
@@ -147,7 +147,7 @@ test("커밋·stage·수정·새 파일·삭제된 purge 입력은 대상 테스
         else writeFileSync(target, "changed");
         if (["committed", "staged"].includes(state)) f.git("add", name);
         if (state === "committed") f.git("commit", "-m", "change");
-        const { output, commands } = f.check("--fast");
+        const { output, commands } = f.check("--no-ci");
         assert.ok(output.includes("purge-classification"));
         assert.deepEqual(
           commands.filter((command) => command.startsWith("gradlew test")),
@@ -166,7 +166,7 @@ test("비교 기준이 없으면 purge 검사를 보수적으로 돌린다", () 
   const f = fixture();
   try {
     f.git("update-ref", "-d", "refs/remotes/origin/main");
-    const { output, commands } = f.check("--fast");
+    const { output, commands } = f.check("--no-ci");
     assert.ok(output.includes("비교 기준을 구할 수 없어"));
     assert.ok(
       commands.includes("gradlew test --tests *PurgeClassificationTest"),

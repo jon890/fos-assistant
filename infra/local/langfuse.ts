@@ -2,7 +2,7 @@
 // 구성은 langfuse.yml, Hermes 에 키를 주는 덧붙임은 langfuse-hermes.yml, 이미 있는 profile 의 plugin 켜기는 local-stack.ts 의 syncLangfuseProfiles 가 갖는다.
 // 쓰는 법은 같은 폴더의 README.md 「Langfuse」 절이 갖는다. 비밀값은 데이터 자리의 mode 600 파일에만 두고 출력하지 않는다.
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 /** Langfuse 화면과 worker 이미지의 버전이다. 두 이미지는 같은 버전이어야 한다. */
@@ -168,11 +168,6 @@ export function dockerfileHasSdk(dockerfile: string): boolean {
 /** 켜짐 표식이 있는지 본다. */
 export function langfuseEnabled(home: string): boolean {
   return existsSync(langfusePaths(home).enabled);
-}
-
-/** 파일의 지금 길이다. 없으면 0 이다. 다시 띄운 뒤 덧붙은 부분만 읽으려고 쓴다. */
-export function fileLength(file: string): number {
-  return existsSync(file) ? readFileSync(file).length : 0;
 }
 
 /**

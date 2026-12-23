@@ -79,46 +79,6 @@
       "count": 1
     }
   },
-  "connectors/gmail/src/compose.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/gmail/src/filter-tools.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/gmail/src/gmail-client.ts": {
-    "typescript/no-explicit-any": {
-      "count": 5
-    }
-  },
-  "connectors/gmail/src/label-tools.ts": {
-    "typescript/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "connectors/gmail/src/mail-tools.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "connectors/gmail/src/message.ts": {
-    "typescript/no-explicit-any": {
-      "count": 15
-    }
-  },
-  "connectors/gmail/src/read-tools.ts": {
-    "typescript/no-explicit-any": {
-      "count": 4
-    }
-  },
-  "connectors/gmail/src/tool-registration.ts": {
-    "typescript/no-explicit-any": {
-      "count": 7
-    }
-  },
   "connectors/package.test.ts": {
     "typescript/no-explicit-any": {
       "count": 4

@@ -4,12 +4,16 @@ import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLoo
 import com.bifos.assistant.connector.connection.application.ConnectorEventWatches;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.application.QuietHoursService;
+import com.bifos.assistant.notification.application.dto.QuietHoursChanged;
 import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.dto.EventCheckEnded;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +23,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -35,39 +41,42 @@ public class EventWatchNotices {
     static final String FAILED_BODY = "외부 서비스 연결에서 다시 연결해 주세요";
     static final String FAILED_BODY_CASUAL = "외부 서비스 연결에서 다시 연결해 줘";
 
-    private final ProactiveQuietHours quietHours;
+    private final QuietHoursService quietHours;
     private final ConnectorEventWatches watches;
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
     private final TransactionTemplate transactions;
+    private final BackgroundTasks background;
+    private final Clock clock;
 
 
     /**
-     * 답을 남기고 끝난 사건 실행을 알린다. 서비스 시간대의 조용한 시간이면 미뤄 두고, 아니면 알릴 항목이 있을 때 한 건을 만든다.
+     * 답을 남기고 끝난 사건 실행을 알린다. 받는 사람의 조용한 시간이면 미뤄 두고, 아니면 알릴 항목이 있을 때 한 건을 만든다.
      *
-     * <p>살펴보기의 끝 정리 스레드에서 동기로 불리고 새 트랜잭션을 연다. 그 사이 바인딩을 껐으면 미룰 자리가 없어 알릴 항목이 있으면 바로
-     * 알린다. 사용자가 볼 답은 이미 대화에 있다.
+     * <p>살펴보기의 끝 정리 스레드에서 동기로 불리고 새 트랜잭션을 연다. 그 사이 바인딩을 껐으면 상태에 모을 자리가 없어 알릴 항목이 있으면
+     * 알림 한 건을 만든다. 그때도 조용한 시간이면 알림 줄이 그 시간이 끝날 때까지 기다린다. 사용자가 볼 답은 이미 대화에 있다.
      */
     @EventListener
     public void ended(EventCheckEnded ended) {
         EventBatch batch = ended.batch();
         transactions.executeWithoutResult(status -> {
+            boolean quiet = quietHours.quiet(ended.userId(), ended.endedAt());
             Optional<EventWatchState> state = watches.update(batch.sourceId(),
-                current -> quietHours.quiet(ended.endedAt())
+                current -> quiet
                     ? current.defer(batch.newCount(), ended.notifyCount(), ended.conversationId(), batch.sourceTitle(),
                         batch.noun())
                     : current);
-            boolean deferred = state.isPresent() && quietHours.quiet(ended.endedAt());
-            if (deferred || ended.notifyCount() <= 0) {
+            if (quiet && state.isPresent() || ended.notifyCount() <= 0) {
                 return;
             }
             // 셸 사용은 알림에 쓰지 않고 실행 기록에만 남는다. 누르면 결과가 있는 점검 대화로 간다(알림 스펙 DECISION25)
-            notifications.notify(
+            notifications.notifyAfterQuiet(
                 ended.userId(),
                 NotificationKind.EVENT_CHECK_REPORTED,
                 reportTitle("", batch.noun(), batch.newCount(), ended.notifyCount()),
                 NoticeBody.label(batch.sourceTitle()),
-                conversation(ended.conversationId()));
+                conversation(ended.conversationId()),
+                null);
         });
     }
 
@@ -77,24 +86,36 @@ public class EventWatchNotices {
      * 이름은 미룰 때 적어 둔 것을 쓴다.
      */
     public void flushDeferred(Long bindingId, Long userId, Instant now) {
-        flush(bindingId, userId, quietHours.quiet(now));
+        if (!quietHours.quiet(userId, now)) {
+            flush(bindingId, userId);
+        }
     }
 
 
     /**
-     * 끄기 직전에 미룬 알림을 조용한 시간과 상관없이 낸다. 끄면 상태가 지워져 아침 묶음이 사라지기 때문이다. 부르는 쪽 트랜잭션 안에서 끄기 전에
-     * 부른다.
+     * 감지를 끄기 직전에 미룬 알림을 알림 줄로 옮긴다. 끄면 상태가 지워져 아침 묶음이 사라지기 때문이다. 조용한 시간이면 그 줄이 끝나는 시각을 기다린다.
+     * 부르는 쪽 트랜잭션 안에서 끄기 전에 부른다.
      */
     public void flushBeforeDisable(Long bindingId, Long userId) {
-        flush(bindingId, userId, false);
+        flush(bindingId, userId);
     }
 
 
-    /** 미룬 알림을 비우고 알릴 항목이 있었으면 한 건으로 낸다. {@code hold} 가 참이면 그대로 둔다. */
-    private void flush(Long bindingId, Long userId, boolean hold) {
+    /** 조용한 시간을 바꾸거나 껐으면 다음 확인을 기다리지 않고 미룬 알림을 다시 본다. 확인과 겹쳐도 바인딩 줄을 잠그고 비우므로 한 번만 낸다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onQuietHoursChanged(QuietHoursChanged event) {
+        background.start("quiet-hours-events-" + event.userId(), () -> watches.targets().stream()
+            .filter(target -> target.userId().equals(event.userId()))
+            .forEach(target -> transactions.executeWithoutResult(
+                status -> flushDeferred(target.bindingId(), target.userId(), clock.instant()))));
+    }
+
+
+    /** 미룬 알림을 비우고 알릴 항목이 있었으면 한 건으로 만든다. */
+    private void flush(Long bindingId, Long userId) {
         AtomicReference<EventWatchState.Deferred> flushed = new AtomicReference<>();
         watches.update(bindingId, current -> {
-            if (current.deferred() == null || hold) {
+            if (current.deferred() == null) {
                 return current;
             }
             flushed.set(current.deferred());
@@ -104,25 +125,29 @@ public class EventWatchNotices {
         if (deferred == null || deferred.notifyCount() <= 0) {
             return;
         }
-        notifications.notify(
+        notifications.notifyAfterQuiet(
             userId,
             NotificationKind.EVENT_CHECK_REPORTED,
-            reportTitle("밤사이 ", deferred.noun(), deferred.newCount(), deferred.notifyCount()),
+            reportTitle(quietHours.of(userId).overnight() ? "밤사이 " : "조용한 시간에 ", deferred.noun(), deferred.newCount(), deferred.notifyCount()),
             NoticeBody.label(deferred.sourceTitle()),
-            conversation(deferred.conversationId()));
+            conversation(deferred.conversationId()),
+            null);
     }
 
 
     /**
      * 연결 문제의 연속 실패가 정한 횟수에 닿았고 아직 알리지 않았으면 다시 연결 알림을 한 번 낸다. 부르는 쪽 트랜잭션 안에서 실패를 적은 뒤
-     * 부른다. 조용한 시간이면 알리지 않고 표시도 두지 않아, 07시 뒤에도 실패가 이어지면 그때 처음 알린다(설계 DECISION10).
+     * 부른다. 조용한 시간이면 알리지 않고 표시도 두지 않아, 그 시간이 끝난 뒤에도 실패가 이어지면 그때 처음 알린다(설계 DECISION10).
      *
      * @param threshold 알리는 연속 실패 수
      */
     public void failed(Long bindingId, Long userId, String sourceTitle, int threshold, Instant now) {
+        if (quietHours.quiet(userId, now)) {
+            return;
+        }
         AtomicBoolean reached = new AtomicBoolean();
         watches.update(bindingId, current -> {
-            if (current.failures() < threshold || current.failureNotified() || quietHours.quiet(now)) {
+            if (current.failures() < threshold || current.failureNotified()) {
                 return current;
             }
             reached.set(true);
@@ -131,12 +156,13 @@ public class EventWatchNotices {
         if (!reached.get()) {
             return;
         }
-        notifications.notify(
+        notifications.notifyAfterQuiet(
             userId,
             NotificationKind.EVENT_WATCH_FAILED,
             sourceTitle + " 다시 연결이 필요해요",
             NoticeBody.sentence(FAILED_BODY, FAILED_BODY_CASUAL),
-            new NotificationTarget(NotificationTargetType.CONNECTIONS, null));
+            new NotificationTarget(NotificationTargetType.CONNECTIONS, null),
+            null);
     }
 
 
