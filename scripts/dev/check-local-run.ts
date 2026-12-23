@@ -29,6 +29,12 @@ export const QUEUED_LOG_DIR = "CHECK_LOCAL_QUEUED_LOG_DIR";
 /** 대기열로 넘긴 실행이 실패한 단계 이름을 적는 파일이다. 줄을 세운 쪽이 읽어 마지막 줄에 보인다. */
 export const FAILED_STEP_FILE = "failed-step";
 
+/**
+ * 저장소 Node 테스트의 동시 실행 수. 기본값(CPU 수 - 1)이면 검사 스크립트를 자식 프로세스로 띄우는 테스트들이
+ * 맥의 다른 작업과 겹쳐 제한 시간에 걸린다. CI 는 ci.yml 이 따로 부르므로 이 값을 쓰지 않는다.
+ */
+const UNIT_CONCURRENCY = 4;
+
 /** grep -A3 '^알림:' 과 같게 알림 줄과 그 뒤 세 줄을 낸다. 떨어진 묶음 사이에는 -- 를 둔다. */
 export function noticeLines(log: string): string[] {
   const lines = log.split("\n");
@@ -227,6 +233,7 @@ export function checks(
           "node",
           [
             "--test",
+            `--test-concurrency=${UNIT_CONCURRENCY}`,
             "test/**/*.test.ts",
             "scripts/**/*.test.ts",
             "infra/local/**/*.test.ts",
@@ -239,7 +246,16 @@ export function checks(
           ["ci", "--omit=dev", "--ignore-scripts"],
           join(ROOT, "browser-image"),
         )(out),
-      () => cmd("node", ["--test", "browser-image/**/*.test.ts"], ROOT)(out),
+      () =>
+        cmd(
+          "node",
+          [
+            "--test",
+            `--test-concurrency=${UNIT_CONCURRENCY}`,
+            "browser-image/**/*.test.ts",
+          ],
+          ROOT,
+        )(out),
     );
   // 저장소의 TypeScript 검사 스크립트는 이 프로세스의 Node 로 부른다.
   const script = (path: string, ...args: string[]): Action =>
