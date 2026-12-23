@@ -105,7 +105,7 @@ flowchart TB
 | 웹 | 부탁 카드 하나를 그린다. 칸의 이름과 부탁 글은 비서가 준 것이고 사이트 주소는 서버가 준 것이다 |
 
 값을 넣는 일의 소유자는 `browser.login` 패키지에 남는다. 이 패키지는 화면을 판단하지 않는다.
-부탁의 종류, 이름, 마침 글, 이어 가는 방법은 `HandoffNeed` 한 표가 갖는다. 그 표를 모으는 일은 `jon890/handoff-need-table` 이 하고 있어, 이 기능은 머지된 표를 읽기만 한다. 종류가 모자라면 PR 2 와 PR 5 가 그 표에 더한다.
+부탁의 종류, 이름, 마침 글, 이어 가는 방법은 `HandoffNeed` 한 표가 갖는다. #2175 가 모은 표를 그대로 쓴다. 종류가 모자라면 PR 2 와 PR 5 가 그 표에 더한다.
 
 ### 막던 위험
 
@@ -234,6 +234,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 
 `browser_page_act` 의 단계에 `{action: "dialog", dialog: 번호, accept, text?}` 를 더한다. 다른 단계와 섞지 않는다.
 
+- 비서를 막은 창은 다른 탭에 떠 있을 수 있다. 창이 뜬 탭은 #2157 의 `BlockedTab` 이 알고 있으므로 새로 찾지 않고 그 탭의 창에 답한다.
 - 시작 프로세스의 `ToolRequest` 에 `agent_answer` 를 더한다. `answer` 는 사람의 원격 화면이 이미 쓰고 결과를 `answered` 알림으로 따로 주므로, 요청에 바로 답하는 비서용 이름을 나눈다. 사람의 원격 화면이 쓰는 `Page.handleJavaScriptDialog` 와 같은 길이다. 창이 열리기 전부터 붙어 있는 연결이라 답할 수 있다.
 - 번호가 지금 열린 창과 다르거나, 사람이 원격 화면으로 그 탭을 보고 있거나, 읽어도 되는 사이트가 아니면 답하지 않는다.
 - 구매로 등록한 일, 그 일이 쓰던 탭, 마지막에 결제나 인증 화면으로 읽은 탭이면 `human_only` 로 거절한다. [브라우저 서비스 설계](../browser-service/design.md#사이트가-띄운-창)가 이미 갖는 판정을 쓴다. 제공자 창에서는 동의 경계를 함께 본다.
@@ -343,21 +344,21 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 
 ## 지우는 것과 남기는 것
 
-`browser.login` 패키지의 파일을 2026-12-23 의 줄 수로 나눈다. 전체는 95개 파일 14,150줄이다.
+`browser.login` 패키지의 파일을 2026-12-23 main `9a84cc5efd` 의 줄 수로 나눈다. 전체는 95개 파일 14,429줄이다.
 
 | 나눔 | 파일 수 | 줄 수 |
 | --- | --- | --- |
-| 지운다 | 65 | 11,456 |
+| 지운다 | 65 | 11,735 |
 | 비밀값 넣기로 남긴다 | 24 | 2,270 |
 | 안전 경계로 남긴다 | 4 | 388 |
 | 결제 판단이 쓰므로 결제 쪽으로 옮긴다 | 2 | 36 |
 
 | 나눔 | PR | 파일과 줄 수 | 까닭 |
 | --- | --- | --- | --- |
-| 지운다 | 2 | `ProviderSteps` 500, `ProviderRelogin` 154, `AccountPicks` 119, `ProviderWatch` 108, `AccountItems` 103, `ProviderStage` 95, `ProviderLogins` 93, `ProviderFill` 10 | 간편 로그인의 단계와 제공자 창을 서버가 이끌던 코드다 |
-| 지운다 | 4 | `BrowserRelogin` 502, `ReloginOrder` 99, `Relogin` 79, `ReloginTry` 28, `ReloginOutcome` 20 | 서버가 비서 없이 다시 로그인하던 코드다 |
-| 지운다 | 5 | `LoginJudging` 926, `BrowserLogins` 848, `LoginEntry` 716, `LoginCards` 690, `LoginFill` 530, `SavedLoginFill` 502, `LoginApprovals` 295, `LoginCardState` 228, `LoginCardFollow` 144, `LoginWaits` 137, `CardLoginFinish` 99, `LoginTabCleanup` 64, `LoginApproval` 28, `LoginCardSignals` 25, `LoginCardMarks` 23, `LoginCardTick` 22, `OfferedProvider` 18, `Judged` 16, `KeepPress` 16, `LoginFollowing` 12 | 로그인 카드의 단계, 휴대폰 승인 기다림, 카드가 뜬 동안의 판단이다 |
-| 지운다 | 6 | `BrowserLoginDriver` 723, `LoginJudgmentReader` 428, `LoginScreenDigest` 414, `SimpleAuthScreens` 380, `LoginReads` 363, `LoginJudge` 347, `LoginPages` 226, `LoginScreens` 201, `JudgeSlot` 190, `LoginJudgment` 166, `LoginForm` 128, `SimpleAuthPlan` 92, `LoginJudgeAsk` 72, `ConsentWords` 50, `LoginStep` 43, `LoginServiceScreen` 40, `JudgeStage` 38, `JudgeKeys` 36, `ButtonUse` 32, `SimpleAuthVerdict` 31, `LoginTab` 29, `SimpleAuthRequest` 24, `ScreenVerdict` 22, `JudgeStatus` 21, `LoginScreenCheck` 17, `SimpleAuthEntry` 17, `SimpleAuthOpeners` 17, `JudgeQuestion` 14, `LoginTopRead` 14, `SimpleAuthRequested` 11, `SimpleAuthWatch` 11, `LoginPage` 10 | 간편인증 화면의 판정, 로그인 전용 탭과 읽기, 로그인 판단이다 |
+| 지운다 | 2 | `ProviderSteps` 516, `ProviderRelogin` 155, `AccountPicks` 119, `ProviderWatch` 108, `AccountItems` 103, `ProviderStage` 105, `ProviderLogins` 96, `ProviderFill` 10 | 간편 로그인의 단계와 제공자 창을 서버가 이끌던 코드다 |
+| 지운다 | 4 | `BrowserRelogin` 516, `ReloginOrder` 99, `Relogin` 79, `ReloginTry` 28, `ReloginOutcome` 20 | 서버가 비서 없이 다시 로그인하던 코드다 |
+| 지운다 | 5 | `LoginJudging` 932, `BrowserLogins` 894, `LoginEntry` 816, `LoginCards` 706, `LoginFill` 530, `SavedLoginFill` 505, `LoginApprovals` 298, `LoginCardState` 228, `LoginCardFollow` 144, `LoginWaits` 137, `CardLoginFinish` 106, `LoginTabCleanup` 64, `LoginApproval` 28, `LoginCardSignals` 25, `LoginCardMarks` 23, `LoginCardTick` 22, `OfferedProvider` 18, `Judged` 16, `KeepPress` 16, `LoginFollowing` 12 | 로그인 카드의 단계, 휴대폰 승인 기다림, 카드가 뜬 동안의 판단이다 |
+| 지운다 | 6 | `BrowserLoginDriver` 723, `LoginJudgmentReader` 428, `LoginScreenDigest` 414, `SimpleAuthScreens` 380, `LoginReads` 363, `LoginJudge` 356, `LoginPages` 240, `LoginScreens` 201, `JudgeSlot` 190, `LoginJudgment` 166, `LoginForm` 128, `SimpleAuthPlan` 92, `LoginJudgeAsk` 103, `ConsentWords` 50, `LoginStep` 43, `LoginServiceScreen` 40, `JudgeStage` 38, `JudgeKeys` 36, `ButtonUse` 32, `SimpleAuthVerdict` 31, `LoginTab` 29, `SimpleAuthRequest` 24, `ScreenVerdict` 22, `JudgeStatus` 21, `LoginScreenCheck` 17, `SimpleAuthEntry` 17, `SimpleAuthOpeners` 17, `JudgeQuestion` 14, `LoginTopRead` 14, `SimpleAuthRequested` 11, `SimpleAuthWatch` 11, `LoginPage` 10 | 간편인증 화면의 판정, 로그인 전용 탭과 읽기, 로그인 판단이다 |
 | 결제로 옮긴다 | 6 | `LoginJudgeRun` 18, `LoginJudgeRuns` 18 | 결제 판단의 실행 포트다 |
 | 값 넣기로 남긴다 | - | `SavedLogins` 572, `BrowserSavedLogin` 239, `SavedLoginHistory` 218, `LoginMethod` 198, `LoginValues` 148, `SavedLoginList` 130, `LoginSubmitWatch` 128, `SimpleAuthValues` 120, `SavedLoginController` 86, `SavedLoginWorkLogs` 73, `SavedAccountMatcher` 46, `SavedLoginReason` 40, `BrowserSavedLoginRepository` 38, `SaveOutcome` 35, `LoginCredentials` 33, `BrowserSiteCookies` 28, `SavedLoginProperties` 20, `SavedLoginStatus` 20, `SavedLoginTarget` 19, `LoginKeepRecords` 18, `LoginWorkLogContexts` 17, `SavedLoginEvent` 17, `LoginElementPick` 15, `SavedLoginKind` 12 | 저장, 암호화, 기록, 기억한 방식이다. `LoginSubmitWatch` 는 원격 화면에서 사람이 로그인한 값을 저장한다 |
 | 안전 경계로 남긴다 | - | `LoginSites` 166, `ReloginGate` 105, `OAuthRequests` 74, `SavedLoginSafety` 43 | 등록 도메인, 동시 넣기 잠금, 승인 요청 주소, 저장한 로그인의 안전 안내다 |
@@ -378,10 +379,10 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 | 1 | `login-screen.ts` 에서 `page-read.ts` 와 겹치는 보임 판정, 요소 고르기, 이름 붙이기 |
 | 2 | `LoginScreenGuard` 139. 승인 요청 주소를 직접 여는 것의 거절은 `browser_page_open` 으로 옮긴다 |
 | 4 | `HandoffRelogins` 310, `CheckoutRelogins` 247, `PrepareRelogins` 102, `ReloginNotices` 65 |
-| 5 | `BrowserLoginRequester` 560, `McpBrowserLoginNeededTool` 498, 웹의 로그인 카드 단계 화면, `method`, `retry`, `action`, `screen`, `done` 요청 |
-| 6 | `McpBrowserSimpleAuthRequestTool` 292, `SimpleAuths` 499, `BrowserSimpleAuthRequester` 153, `SimpleAuthEntryCheck` 141, `LeftLoginTabSweep` 85, `SimpleAuthEntries` 80, `SimpleAuthAsks` 72, `SimpleAuthRequests` 55, `SimpleAuthEntryOpener` 53, 웹의 간편인증 카드, 지시문 `login-judge.txt` 와 `consent-words.txt`, 이미지의 `login.*` 요청과 `login-screen.ts`, `login-form.ts`. `HandoffLoginJudgeRuns` 229 와 `LoginJudgePurge` 193 은 결제 판단이 쓰므로 로그인 이름만 뺀다 |
+| 5 | `BrowserLoginRequester` 586, `McpBrowserLoginNeededTool` 498, 웹의 로그인 카드 단계 화면, `method`, `retry`, `action`, `screen`, `done` 요청 |
+| 6 | `McpBrowserSimpleAuthRequestTool` 292, `SimpleAuths` 506, `BrowserSimpleAuthRequester` 153, `SimpleAuthEntryCheck` 141, `LeftLoginTabSweep` 85, `SimpleAuthEntries` 80, `SimpleAuthAsks` 72, `SimpleAuthRequests` 55, `SimpleAuthEntryOpener` 53, 웹의 간편인증 카드, 지시문 `login-judge.txt` 와 `consent-words.txt`, 이미지의 `login.*` 요청과 `login-screen.ts`, `login-form.ts`. `HandoffLoginJudgeRuns` 229 와 `LoginJudgePurge` 193 은 결제 판단이 쓰므로 로그인 이름만 뺀다 |
 
-지우는 파일의 테스트도 같은 PR 에서 지운다. 지금 로그인 패키지의 테스트는 15,277줄이다. 안전 경계를 보는 테스트는 새 도구의 테스트로 옮긴 뒤 지운다.
+지우는 파일의 테스트도 같은 PR 에서 지운다. 같은 commit 에서 `backend/core` 의 로그인 패키지 테스트는 13,776줄이다. 안전 경계를 보는 테스트는 새 도구의 테스트로 옮긴 뒤 지운다.
 
 ## 검증 전략
 
@@ -419,11 +420,11 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 | 번호 | 지우는 줄 | 실제 사이트에서 확인할 칸 |
 | --- | --- | --- |
 | 1 | 0(이미지에서 200줄 안팎, 추정) | 롯데시네마 로그인 화면에서 네이버 단추가 접힘으로 읽히고 탭을 연 뒤 눌린다. 정부24 의 인증 앱 이름이 채워진다. 검색어가 든 결과 화면이 찍히고 비밀번호 보기를 켠 화면은 찍히지 않는다. 지금 로그인 카드와 결제 화면 판단이 그대로 된다 |
-| 2 | 1,182 | 롯데시네마를 네이버로 로그인해 예매 내역을 읽는다. 처음 보는 동의에서 카드가 뜨고 두 번째에는 뜨지 않는다. 저장한 비밀번호로 로그인하는 사이트 하나. 닫힌 탭의 단추를 먼저 눌러 거절된 뒤 스스로 탭을 연다. 저장한 값이 없으면 지금 카드로 간다 |
+| 2 | 1,212 | 롯데시네마를 네이버로 로그인해 예매 내역을 읽는다. 처음 보는 동의에서 카드가 뜨고 두 번째에는 뜨지 않는다. 저장한 비밀번호로 로그인하는 사이트 하나. 닫힌 탭의 단추를 먼저 눌러 거절된 뒤 스스로 탭을 연다. 저장한 값이 없으면 지금 카드로 간다 |
 | 3 | 0 | 롯데시네마 로그아웃 창에 확인으로 답한다. 취소를 골라야 하는 부탁에서 취소한다. 구매 화면의 창은 넘긴다 |
 | 4 | 728 | 네이버 플러그인 하나가 로그인에서 멈췄다가 이어진다. 승인한 주문서가 로그인 뒤 결제 단추 앞까지 간다. 결제 단추는 누르지 않는다. 브리핑이 저장한 로그인과 기억한 방식으로 결과를 담고, 사람이 할 단계는 할 일로 남긴다 |
-| 5 | 5,339 | 처음 쓰는 사이트의 비밀번호, 인증번호, 휴대폰 승인, 보안문자, 만료된 카드의 "다시 열기", 원격 화면에서 직접 한 로그인의 저장 |
-| 6 | 4,207 | 정부24 간편인증을 저장한 본인 정보로 승인 화면까지, 저장한 것이 없을 때 카드로. 결제 화면 판단이 그대로 된다 |
+| 5 | 5,520 | 처음 쓰는 사이트의 비밀번호, 인증번호, 휴대폰 승인, 보안문자, 만료된 카드의 "다시 열기", 원격 화면에서 직접 한 로그인의 저장 |
+| 6 | 4,261 | 정부24 간편인증을 저장한 본인 정보로 승인 화면까지, 저장한 것이 없을 때 카드로. 결제 화면 판단이 그대로 된다 |
 | 7 | 0 | 주문서까지 가서 부탁 카드가 뜬다. 결제 단추는 누르지 않는다 |
 
 PR 2 를 마친 뒤 PR 4 까지 플러그인, 주문서, 브리핑의 자동 로그인은 저장한 비밀번호로만 된다. 기억한 간편 로그인으로 들어가는 사이트는 사용자가 카드의 제공자 단추를 눌러 비서에게 넘기고, 브리핑에서는 할 일로 남는다. PR 2 의 롯데시네마 로그인에서 옛 제공자 코드를 바로 지우려고 감수하는 기간이라 PR 4 를 PR 3 보다 먼저 시작한다.
@@ -439,17 +440,13 @@ PR 5 와 PR 6 은 지우는 양이 많아, 부르는 곳을 옮기는 커밋과 
 
 ### 진행 중인 PR
 
-2026-12-23 의 상태다.
+2026-12-23 14시(KST)의 상태다. `HandoffNeed` 표(#2175), 로그인 카드 조회의 차례 막힘(#2139), 로그인 카드의 사이트 표시(#2121), 간편 로그인 복귀 뒤 판단(#2082)은 머지됐다. PR 2 는 #2082 가 더한 코드까지 지운다. 제공자와 원래 사이트의 값을 나누는 요구는 "값 넣기 도구" 가 이어받는다.
 
 | 대상 | 권장 | 까닭 |
 | --- | --- | --- |
-| `jon890/handoff-need-table` | 먼저 머지 | PR 2 의 선택지와 동의, PR 5 의 부탁 카드가 이 표를 읽는다 |
-| #2139 로그인 카드 조회의 차례 막힘 | 먼저 머지 | 새 흐름도 쓰는 브라우저 차례의 결함을 고친다. PR 5 까지 지금 카드가 돈다 |
 | `jon890/login-card-reopen` | 먼저 머지 | "다시 열기" 와 만료 경합을 새 카드가 그대로 쓴다. 로그인 창을 다시 여는 부분만 PR 5 에서 이어 가는 실행으로 바꾼다 |
-| `jon890/login-card-favicon` | 먼저 머지 | 서버가 확인한 사이트 표시라 새 카드에도 필요하다. 간편 로그인 단계에만 붙인 표시는 더 늘리지 않는다 |
 | `jon890/page-read-text-values` | 멈추고 PR 1 뒤에 다시 정함 | `page-read.ts` 와 `LoginPages`, `LoginScreenGuard` 를 함께 고쳐 PR 1, PR 2 와 부딪친다. PR 1 뒤에는 읽기 한 곳만 고치면 되고, 로그인 화면의 칸 값은 주지 않는다는 결정만 지키면 된다 |
-| #2082 간편 로그인 복귀 뒤 끝 판단 | 닫음 | PR 2 가 지우는 코드를 고친다. 실제 사이트 검증도 통과하지 못했다. 제공자와 원래 사이트의 값을 나누는 요구는 "값 넣기 도구" 가 담는다 |
-| #2091 자동 로그인 알림 줄이기 | 남은 변경만 새로 | 알림을 없앤다는 사용자 결정은 PR 2 가 담는다. #2082 위에 쌓여 있어 그대로 머지하기 어렵다 |
+| #2091 자동 로그인 알림 줄이기 | 닫고 PR 2 가 맡음 | 알림을 없앤다는 사용자 결정은 PR 2 가 담는다. 먼저 필요하면 남은 변경만 새 PR 로 낸다 |
 
 ## 함께 고칠 문서
 
