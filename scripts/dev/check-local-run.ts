@@ -31,7 +31,7 @@ export class StepFailed extends Error {}
 
 /**
  * 대기열로 넘긴 실행에 로그 폴더를 알리는 환경 변수다. 이 값이 있으면 무거운 단계만 돌고 다시 줄을 서지 않는다.
- * 명령줄을 바꾸지 않아 대기열이 전체 검사와 빠른 검사를 나누는 기준이 그대로 맞는다.
+ * 대기열은 옵션 없이 부른 전체 검사와 `--no-ci` 같은 옵션을 준 검사를 명령줄로 나눈다. 그 기준이 맞도록 명령줄을 바꾸지 않는다.
  */
 export const QUEUED_LOG_DIR = "CHECK_LOCAL_QUEUED_LOG_DIR";
 /** 대기열로 넘긴 실행이 실패한 단계 이름을 적는 파일이다. 줄을 세운 쪽이 읽어 마지막 줄에 보인다. */
@@ -299,7 +299,11 @@ export function checks(
   function planFast(): FastPlan {
     const files = all ? null : changedSinceBase(ROOT);
     if (!all && files === null)
-      console.log("알림: 비교 기준을 구할 수 없어 빠른 검사를 모두 돌린다.");
+      console.log(
+        mode === "light"
+          ? "알림: 비교 기준을 구할 수 없어 경로와 상관없이 가벼운 단계를 모두 돌린다."
+          : "알림: 비교 기준을 구할 수 없어 빠른 검사를 모두 돌린다.",
+      );
     return fastPlan(files, all);
   }
 

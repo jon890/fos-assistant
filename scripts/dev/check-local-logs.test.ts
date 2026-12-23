@@ -458,7 +458,7 @@ test("대기열에 넘기든, 이미 자리를 쥐었든, orch 가 없든 같은
       assert.equal(queued.status, 0, queued.stderr);
       assert.deepEqual(stepNames(queued.stdout), steps);
       assert.equal(calls().length, 1);
-      // 대기열이 명령줄로 전체 검사와 빠른 검사를 나누므로 인자를 바꾸지 않고 넘긴다.
+      // 대기열이 명령줄의 옵션으로 전체 검사와 나머지를 나누므로 인자를 바꾸지 않고 넘긴다.
       assert.ok(
         calls()[0].endsWith(["check-local.ts", ...args].join(" ")),
         calls()[0],
@@ -570,6 +570,9 @@ test("--fast 는 가벼운 단계만 돌고 대기열, 의존성 설치, 무거�
     assert.equal(result.status, 0, result.stderr);
     assert.equal(stepNames(result.stdout)[0], "public-safe");
     assert.ok(!stepNames(result.stdout).includes("unit"));
+    // 대역 git 은 공통 조상을 내지 않는다. 빠른 검사까지 돈 것처럼 알리지 않는다.
+    assert.match(result.stdout, /가벼운 단계를 모두 돌린다/);
+    assert.ok(!result.stdout.includes("빠른 검사를 모두 돌린다"));
     assert.ok(!existsSync(used), "무거운 단계의 도구를 불렀다");
     assert.deepEqual(calls(), []);
     assert.match(
