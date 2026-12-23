@@ -233,7 +233,7 @@ class ProviderLoadingTest(support.ProfileApiRouteTest):
         async def main():
             done, called = asyncio.Event(), []
 
-            async def ensure(home, provider, changed, reload):
+            async def ensure(home, provider, changed, reload, loading=False):
                 called.append((home.name, changed))
                 await done.wait()
                 return self.outcome, 0

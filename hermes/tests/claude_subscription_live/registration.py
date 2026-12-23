@@ -360,6 +360,46 @@ def add_fos_ctx(directory):
     live_run.write_config(directory, config)
 
 
+def restarted(root, home, source, api, count, threads):
+    """gateway 를 다시 띄우며 조회가 겹쳐도, 저장 요청 없이 모든 profile 의 등록이 돌아오고 대화가 된다."""
+    from live_dashboard import provider_restart
+    loading, copied, names = api.provider_loading, [], [f"restarted{index}" for index in range(5)]
+    for name in names:
+        make_profile(home, name, api)
+        api._put(name, DECLARATION, "sk-ant-oat01-" + "f" * 32, "r1")
+        (home / "profiles" / name / "claude-subscription-login" / "scenario").write_text("normal")
+    original = loading.fresh_copy
+
+    def counted(target):
+        copied.append(target.parents[2].name)
+        original(target)
+
+    loading.fresh_copy, loop = counted, asyncio.new_event_loop()
+    loading._RUNNING = asyncio.Semaphore(loading.MAX_RUNNING)  # 이 루프에서 새로 쓴다
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    loop.call_soon_threadsafe(provider_restart.ensure_watching, asyncio.Lock())
+    for index in range(count):
+        copied.clear()
+        loading._CHECKS.clear()
+        with live_run.gateway(root) as live:
+            started, queries = time.monotonic(), [Queries(live, name, threads) for name in names]
+            for query in queries:
+                query.__enter__()
+            time.sleep(8)
+            for query in queries:
+                query.__exit__()
+            while not all((name, PROVIDER) in loading._CHECKS and loading._CHECKS[name, PROVIDER].task.done() for name in names):
+                assert time.monotonic() - started < loading.RESTART_SECONDS, "다시 뜬 뒤의 확인이 끝나지 않았다"
+                time.sleep(0.2)
+            states = {name: loading._CHECKS[name, PROVIDER].status for name in names}
+            assert set(states.values()) == {"REGISTERED"}, states
+            for name in names:
+                result = live_run.run(live, name)
+                assert result["status"] == "completed" and live_run.REPLY in str(result), (name, result)
+            print(f"restarted {index + 1}/{count} 통과, 확인까지 {time.monotonic() - started:.1f}초, "
+                  f"다시 읽힌 profile {sorted(set(copied))}", flush=True)
+
+
 def main(root, source, proxy, calls, count, threads, kinds):
     home, cli = root / ".hermes", root / "claude"
     home.mkdir()
@@ -375,6 +415,9 @@ def main(root, source, proxy, calls, count, threads, kinds):
     live_run.prepare_catalog_cache(home)
     api = live_run.credentials()
     (home / "profiles").mkdir()
+    if kinds == ["restarted"]:
+        restarted(root, home, source, api, count, threads)
+        return
     names = [(kind, f"{kind}{index}") for kind in kinds for index in range(count)]
     for kind, name in names:
         if kind not in ("fresh", "recreated", "late"):
