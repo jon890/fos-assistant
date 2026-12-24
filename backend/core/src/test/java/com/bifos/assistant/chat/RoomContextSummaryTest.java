@@ -24,10 +24,12 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
+import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
@@ -87,10 +89,10 @@ class RoomContextSummaryTest {
         });
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run");
-        when(runtime.awaitCompletion(any(), eq("run"))).thenReturn(failed);
+        when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenReturn(failed);
         ConversationSessions sessions = mock(ConversationSessions.class);
         RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), sessions, tiers,
-            starts, failures, runtimes, mock(LostRunRelease.class), mock(UserExecutionLimiter.class), clock, serviceTime,
+            starts, failures, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), mock(LostRunRelease.class), clock, serviceTime,
             mock(DeployIntake.class));
 
         room.rollIfNewDay(USER, agent, conversation, notice -> {
