@@ -142,10 +142,10 @@ export const skillsScenario: Scenario = {
 
     step("올린 스킬이 있는 동안은 skills 도구를 끄지 못한다");
     const toolsOff = expectStatus(
-      await call(context, "/agents/dad/tools", {
+      await call(context, "/agents/dad/tools/skills/enabled", {
         method: "PUT",
         token: context.tokens.dad,
-        body: { enabled: [] },
+        body: { enabled: false },
       }),
       400,
       "skills 끄기",
