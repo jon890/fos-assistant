@@ -91,20 +91,21 @@ public class SubtaskOfferWaits {
     public boolean waitingForPerson(Long userId, Instant since) {
         return offers.existsByUserIdAndStatusAndExpiresAtAfterAndCreatedAtGreaterThanEqual(userId, OfferStatus.OPEN, clock.instant(), since)
             || waitingSheets(userId, since).findAny().isPresent()
-            || offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream().anyMatch(offer -> confirmingPrice(offer, since));
+            || offers.findLastChoices(userId, OfferStatus.CHOSEN).stream().anyMatch(offer -> confirmingPrice(offer, since));
     }
 
 
-    /** 이번 켜기의 화면에서 금액이 올라 사람이 다시 확인할 카드인가. 수명은 카드 줄이 아니라 봉인한 선택의 기한으로 본다. */
+    /**
+     * 이번 켜기의 화면에서 금액이 올라 사람이 다시 확인할 카드인가. 수명은 카드 줄이 아니라 봉인한 선택의 기한으로 본다. 그만둔 하위 작업의 카드는 받아도 이어 갈
+     * 실행이 없어 세지 않는다.
+     */
     private boolean confirmingPrice(ProductOffer offer, Instant since) {
-        if (!offer.lastChoice()) {
-            return false;
-        }
         try {
             var choice = choices.read(offer);
             // 카드를 띄운 뒤 브라우저가 다시 켜졌을 수 있어, 화면을 읽은 카드는 그 화면의 시각을 본다
             Instant screen = choice.tab() == null ? offer.createdAt() : choice.tab().since();
-            return !screen.isBefore(since) && ChoiceCards.stage(offer, choice, clock.instant()) == ChoiceStage.PRICE;
+            return !screen.isBefore(since) && ChoiceCards.stage(offer, choice, clock.instant()) == ChoiceStage.PRICE
+                && subtaskRows.findById(choices.listing(offer).subtaskId()).filter(task -> !task.status().terminal()).isPresent();
         } catch (RuntimeException ex) {
             log.warn("구매 선택 카드를 읽지 못해 기다림에서 뺀다 offerId={}", offer.publicId());
             return false;
