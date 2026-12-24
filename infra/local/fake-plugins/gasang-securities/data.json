@@ -1,5 +1,15 @@
 {
   "asOf": "2026-12-22",
+  "closed": ["01-01", "12-25"],
+  "indicators": { "KOSPI": 3120.45, "KOSDAQ": 842.1 },
+  "listed": [
+    { "symbol": "V401", "name": "사자가상전력", "market": "KOSPI", "close": 52300 },
+    { "symbol": "V402", "name": "가온가상전기", "market": "KOSDAQ", "close": 12400 },
+    { "symbol": "V403", "name": "다온가상케이블", "market": "KOSDAQ", "close": 7820 },
+    { "symbol": "V404", "name": "누리가상계측", "market": "KR_ETC", "close": 3150 },
+    { "symbol": "GSGR", "name": "가상그리드", "market": "NASDAQ", "close": 84.5 },
+    { "symbol": "SPY", "name": "가상 S&P 500 ETF", "market": "US_ETC", "securityType": "FOREIGN_ETF", "close": 612.3 }
+  ],
   "sectors": [
     {
       "sectorId": "power",
