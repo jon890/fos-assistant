@@ -93,6 +93,14 @@ export function hideSuggestion(
   );
 }
 
+/** 화면에 보인 제안의 번호를 적는다. 실패해도 화면에 알리지 않는다. 화면을 떠나는 중에도 보내기가 끊기지 않게 한다 */
+export function recordShownSuggestions(ids: string[]): Promise<boolean> {
+  return sent("/api/task-catalog/suggestions/shown", {
+    ...post({ ids }),
+    keepalive: true,
+  });
+}
+
 export function restoreSuggestion(id: string): Promise<boolean> {
   return sent(
     `/api/task-catalog/suggestions/${encodeURIComponent(id)}/restore`,
