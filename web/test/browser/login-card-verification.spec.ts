@@ -170,11 +170,15 @@ test("승인 화면은 안내 글을 글자 그대로, 남은 시간을 1초마�
     await expect(
       approval.getByRole("button", { name: "Resend" }),
     ).toBeVisible();
+    // 줄을 바꾸지 않으면 단추를 담은 칸까지 넓어지므로 단추 안의 넘침과 함께 화면 밖으로 나갔는지도 잰다
     expect(
-      await wrapped.evaluate(
-        (button) => button.scrollWidth <= button.clientWidth,
-      ),
-    ).toBe(true);
+      await wrapped.evaluate((button) => ({
+        inside: button.scrollWidth <= button.clientWidth,
+        onScreen:
+          button.getBoundingClientRect().right <=
+          document.documentElement.clientWidth,
+      })),
+    ).toEqual({ inside: true, onScreen: true });
   });
 
   await test.step("안내 글이 없는 승인 화면은 기본 문구를 보인다", async () => {
