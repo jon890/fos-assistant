@@ -3,7 +3,9 @@ package com.bifos.assistant.user.application;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.PurchaseReachRepository;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,6 +57,31 @@ public class PurchaseReach {
             reaches.store(userId, JSON.writeValueAsString(root));
         } catch (JacksonException | IllegalArgumentException ex) {
             log.warn("purchase reach unreadable userId={}", userId);
+        }
+    }
+
+
+    /** 요청자의 그룹이 사이트마다 가장 멀리 간 단계다. 누가 언제 했는지는 주지 않는다. 읽지 못하는 글은 그 사용자의 기록이 없는 것으로 본다. */
+    @Transactional(readOnly = true)
+    public Map<String, PurchaseStage> farthest(Long userId) {
+        Map<String, PurchaseStage> farthest = new HashMap<>();
+        for (String json : reaches.readGroupJson(userId)) {
+            stagesOf(json).forEach((site, stage) -> farthest.merge(site, stage, (one, other) -> one.compareTo(other) >= 0 ? one : other));
+        }
+        return farthest;
+    }
+
+
+    private static Map<String, PurchaseStage> stagesOf(String json) {
+        try {
+            Map<String, PurchaseStage> stages = new HashMap<>();
+            for (var entry : JSON.readTree(json).properties()) {
+                stages.put(entry.getKey(), PurchaseStage.valueOf(entry.getValue().path(STAGE).asString("")));
+            }
+            return stages;
+        } catch (JacksonException | IllegalArgumentException ex) {
+            log.warn("purchase reach of a group member unreadable");
+            return Map.of();
         }
     }
 }

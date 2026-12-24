@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
@@ -32,6 +33,9 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -47,12 +51,15 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 기본 비서가 브라우저에서 확인한 후보를 하위 작업마다 한 카드에 담는다. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class LastChoiceOffers implements PurchaseCandidates {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 동의 기록만 보내는 호출의 칸이다. 다른 칸이 있는데 ready 가 없으면 조건을 저장하지 않았다고 알린다. */
     private static final Set<String> CONSENT_ONLY = Set.of("offerId", "revision", "lookupId", "consent");
     private static final String COMBINATION_RULE = "줄마다 card 는 cards 에 있는 카드이고, orderSubtotalKrw 에 shippingKrw 를 더하고 그 줄의 discountKrw 를 뺀 값이 그 줄의 orderTotalKrw 여야 한다. "
@@ -67,6 +74,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final ProductOfferRepository offers;
     private final ChoiceCards cards;
     private final PurchaseReach reach;
+    private final PurchaseReachNotices reachNotices;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
 
@@ -78,8 +86,16 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
     @Override
     public String receive(AgentExecution caller, JsonNode input) {
-        return accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
-            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input)));
+        List<String> buying = new ArrayList<>();
+        String answer = accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
+            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input), buying));
+        if (buying.isEmpty()) {
+            return answer;
+        }
+        // 카드를 저장한 뒤에 정한다. 정하지 못해도 카드는 그대로다
+        Map<String, Object> told = new LinkedHashMap<>();
+        reachNotices.claim(caller, buying).putInto(told);
+        return told.isEmpty() ? answer : answer + "\n" + JSON.writeValueAsString(told);
     }
 
 
@@ -94,6 +110,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return "comparisons 의 candidateId 와 optionIds 는 같은 보고의 candidates 에 넣은 후보와 그 옵션의 id 여야 한다. 후보에 넣지 않은 상품은 두 칸을 비우고 다시 보고한다.";
         } catch (LastChoice.CombinationMismatch ex) {
             return "combinations 의 줄이 틀렸다. " + COMBINATION_RULE;
+        } catch (LastChoice.UnitPriceMismatch ex) {
+            return ex.detail() + " 카드가 후보 값에 수량을 곱하므로 candidates 의 priceKrw 와 extraKrw 는 한 개나 한 명의 금액으로, comparisons 의 expectedTotalKrw 는 요청 수량 전체의 금액으로 고쳐 다시 보고한다. "
+                + "묶음 상품이면 priceKrw 는 묶음 하나의 금액이고 expectedTotalKrw 는 그 묶음을 요청 수량만큼 산 금액이다. "
+                + "묶음 할인으로 금액이 같아졌으면 그 할인을 discountKrw 에 적는다.";
         } catch (LastChoice.CardNameMismatch ex) {
             return "카드의 issuer 는 글자, 공백, `.`, `&`, `-` 만 40자까지, lastFour 는 끝 네 자리 숫자만 받는다. 숫자, 밑줄, 괄호가 든 상품 이름 대신 발급사 이름만 적는다. cards, rewards, combinations, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
         } catch (IllegalArgumentException | ArithmeticException ex) {
@@ -103,7 +123,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
-        List<LastChoice.Comparison> comparisons) {
+        List<LastChoice.Comparison> comparisons, List<String> buying) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
@@ -114,7 +134,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             require(previous.lastChoice() && previous.bindingId() == null);
             if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
-                validate(previous, task);
+                buying.addAll(buyingSites(validate(previous, task)));
                 return waiting(previous);
             }
             require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
@@ -125,12 +145,21 @@ public class LastChoiceOffers implements PurchaseCandidates {
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons);
+        listing.requireUnitPrices();
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
             "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));
         var row = offers.saveAndFlush(created);
         cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
+        buying.addAll(buyingSites(listing));
         return waiting(row);
+    }
+
+
+    /** 결제까지 맡긴 일의 카드에서 살 수 있는 후보의 주소다. 결제가 확인되지 않은 사이트를 알리는 데 쓴다. */
+    private static List<String> buyingSites(Listing listing) {
+        return PurchaseScope.BUY.name().equals(listing.scope())
+            ? listing.candidates().stream().filter(Candidate::available).map(Candidate::url).toList() : List.of();
     }
 
 

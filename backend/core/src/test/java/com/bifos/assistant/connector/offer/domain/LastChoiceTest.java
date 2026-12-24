@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.offer.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
@@ -13,6 +14,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice.Terms;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -501,6 +503,71 @@ class LastChoiceTest {
     private static Listing compared(String candidateId, List<String> optionIds) {
         return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, LISTING.candidates(), null, List.of(
             new LastChoice.Comparison("컵", "가게", "파랑", 2, "개", 18900L, 700L, null, null, null, candidateId, optionIds, 500L, 1000L)));
+    }
+
+
+    @Test
+    @DisplayName("후보 값과 결제 예상액이 수량을 곱하지 않은 채 같으면 거절하고, 한 개 값에 수량을 곱한 예상액과 묶음 할인은 받는다")
+    void refusesPriceAlreadyMultiplied() {
+        // 이미 두 개 값인 후보 16,000원, 추가금과 배송비까지 더해도 수량을 곱하지 않은 금액이다.
+        for (var wrong : List.of(priced(16000, 0, 2, 16000L, null), priced(16000, 500, 2, 18500L, null), priced(16000, 500, 2, 19000L, null),
+            priced(16000, 0, 2, 15000L, 1000L), priced(8000, 0, 2, 8000L, null))) {
+            assertThatThrownBy(wrong::requireUnitPrices).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+        }
+        for (var right : List.of(priced(8000, 0, 2, 16000L, null), priced(8000, 500, 2, 19000L, null), priced(8000, 0, 2, 15000L, 1000L),
+            // 하나를 사면 하나를 더 주어 할인을 뺀 금액이 한 개 값과 같다.
+            priced(8000, 0, 2, 8000L, 8000L),
+            // 수량이 하나면 곱할 것이 없고, 예상액을 읽지 못했으면 비교할 값이 없다.
+            priced(8000, 0, 1, 8000L, null), priced(8000, 0, 2, null, null))) {
+            assertThatCode(right::requireUnitPrices).doesNotThrowAnyException();
+        }
+    }
+
+
+    @Test
+    @DisplayName("한 개면 배송비가 붙지만 두 개를 사서 무료배송이 된 결제 예상액은 한 개 값과 배송비의 합과 같아도 받는다")
+    void acceptsFreeShippingByQuantity() {
+        assertThatCode(() -> compared(3000, 3000L, 6000L, List.of(), List.of()).requireUnitPrices()).doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @DisplayName("무료배송이 된 주문에서도 이미 두 개 값인 후보나 한 개 값만 적은 결제 예상액은 거절한다")
+    void refusesUnmultipliedTotalWithFreeShipping() {
+        var gift = List.of(new Variant("gift", "포장", "선물", null, 1000L, false));
+        for (var wrong : List.of(compared(60000, 3000L, 60000L, List.of(), List.of()), compared(30000, 3000L, 30000L, List.of(), List.of()),
+            compared(60000, 3000L, 62000L, gift, List.of("gift")))) {
+            assertThatThrownBy(wrong::requireUnitPrices).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+        }
+        assertThatCode(() -> compared(30000, 3000L, 60000L, List.of(), List.of()).requireUnitPrices()).doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @DisplayName("값이 하나뿐인 옵션 묶음은 비교에 적지 않아도 추가 금액을 더해 수량을 곱했는지 확인한다")
+    void fillsSingleOptionBeforeCheckingQuantity() {
+        var seat = List.of(new Variant("seat", "좌석", "가운데", null, 1000L, false));
+        for (var missing : Arrays.<List<String>>asList(null, List.of())) {
+            assertThatThrownBy(() -> compared(60000, null, 61000L, seat, missing).requireUnitPrices()).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+            assertThatCode(() -> compared(30000, null, 62000L, seat, missing).requireUnitPrices()).doesNotThrowAnyException();
+        }
+    }
+
+
+    /** 두 개를 요청한 후보 하나와, 그 후보를 가리키는 비교다. */
+    private static Listing compared(long price, Long shipping, Long expected, List<Variant> options, List<String> optionIds) {
+        var candidate = new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, price, shipping, null, null, null, true, options);
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(candidate), null, List.of(
+            new LastChoice.Comparison("컵", "가게", null, null, null, expected, null, null, null, null, "cup", optionIds, null, null)));
+    }
+
+
+    /** 추가금이 있으면 배송비 2,000원도 붙는 후보 하나와 그 비교다. */
+    private static Listing priced(long price, long extra, int quantity, Long expected, Long discount) {
+        var candidate = new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, price, extra == 0 ? null : 2000L, null, null, null, true,
+            List.of(new Variant("blue", "색", "파랑", null, extra, false)));
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, quantity, List.of(candidate), null, List.of(
+            new LastChoice.Comparison("컵", "가게", "파랑", null, null, expected, null, null, null, null, "cup", List.of("blue"), discount, null)));
     }
 
 

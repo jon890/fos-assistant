@@ -4,6 +4,8 @@ import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
+import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.plan.application.dto.PlanLoginRequested;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -13,6 +15,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import com.bifos.assistant.orchestration.plan.application.dto.AutomaticPlanStart;
@@ -60,6 +63,7 @@ public class McpPlanTools {
         + "개까지 물을 수 있고(질문마다 key, label, chips " + WorkPlan.MAX_CHIPS + "개까지), 그러면 카드에서 답을 받은 뒤 시작한다. "
         + "login_check 를 true 로 두면 시작하기 전에 정해진 사이트의 로그인을 먼저 받는다. 두지 않아도 하위 작업이 로그인 화면을 만나면 일 카드에서 받는다. "
         + "구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. "
+        + (AgentExecution.LAST_CHOICE_INTAKE ? "BUY 단계에는 사용자가 말한 살 사이트의 도메인을 purchase_sites 에도 꼭 넣고, 비서가 떠올린 사이트는 넣지 않는다. " : "")
         + (AgentExecution.LAST_CHOICE_INTAKE
             ? "구매 한 건은 후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다. 별도 LOOKUP 단계로 나누지 않는다. "
                 + "새 구매는 예산이나 옵션을 정하지 않았어도 후보 탐색부터 맡긴다. 요청하지 않은 상품과 포장 단위를 계획에서 확정하지 않는다. "
@@ -89,12 +93,16 @@ public class McpPlanTools {
     private final WorkDelegations works;
     private final SubtaskScheduler scheduler;
     private final ApplicationEventPublisher events;
+    private final PurchaseReachNotices reachNotices;
 
 
     /** 계획을 만들거나 고친다. 기다리지 않고 일 번호와 단계 번호, 할 일을 돌려준다. */
     public Map<String, Object> delegateSteps(McpCaller caller, PlanDraft draft, boolean planOnly) {
         String createKey = McpWorkTools.keyOf(caller);
-        WorkCreated created = drafts.save(caller.user(), caller.originExecution(), createKey, draft);
+        List<String> sites = works.kindOf(caller.originExecution()) == WorkOrigin.WORK
+            ? draft.steps().stream().filter(step -> step.purchaseScope() == PurchaseScope.BUY).flatMap(step -> step.purchaseSites().stream()).toList() : List.of();
+        var notice = reachNotices.claim(caller.originExecution(), sites);
+        WorkCreated created = reachNotices.keepIfAccepted(notice, () -> drafts.save(caller.user(), caller.originExecution(), createKey, draft));
         if (!created.accepted()) {
             String next = switch (created.refusal()) {
                 case AGENT_UNAVAILABLE, AGENT_DISABLED -> "agent_code 를 고치거나 비워 다시 부른다";
@@ -106,6 +114,12 @@ public class McpPlanTools {
             };
             return McpToolService.jsonFailure(failureBody(created.refusal().name(), created.detail()), ToolFailureText.alternative(created.detail(), next));
         }
+        return reachNotices.keepUnlessFailed(notice, () -> planned(caller, created, planOnly, createKey, notice));
+    }
+
+
+    /** 저장한 계획을 시작할 수 있으면 시작하고 도구 결과를 만든다. */
+    private Map<String, Object> planned(McpCaller caller, WorkCreated created, boolean planOnly, String createKey, PurchaseReachNotice notice) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put(WORK_ID, created.workId());
         var automatic = planOnly ? new AutomaticPlanStart(false, false, null)
@@ -123,6 +137,7 @@ public class McpPlanTools {
         body.put("status", status);
         body.put("subtasks", created.subtaskIds().stream().map(id -> Map.of("subtask_id", id)).toList());
         body.put("note", note);
+        notice.putInto(body);
         return McpToolService.success(JSON.writeValueAsString(body));
     }
 

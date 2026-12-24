@@ -13,18 +13,26 @@ import java.util.List;
  * @param afterKeys 먼저 끝나야 하는 같은 요청의 {@code key}
  * @param afterSubtasks 먼저 끝나야 하는 같은 일의 하위 작업 번호
  * @param replaces 사람이 고쳐 달라고 해 이 지시로 다시 할 같은 일의 하위 작업 번호. 새 하위 작업이면 null
+ * @param purchaseSites 사용자가 말한 구매 사이트의 도메인. 비서가 적은 그대로이고 결제가 확인되지 않은 사이트를 알리는 데만 쓴다
  */
 public record WorkStep(
-    String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces, PurchaseScope purchaseScope) {
+    String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces, PurchaseScope purchaseScope,
+    List<String> purchaseSites) {
 
     public WorkStep(String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces) {
         this(key, name, agentCode, task, afterKeys, afterSubtasks, replaces, null);
     }
 
 
+    public WorkStep(String key, String name, String agentCode, String task, List<String> afterKeys, List<Long> afterSubtasks, Long replaces, PurchaseScope purchaseScope) {
+        this(key, name, agentCode, task, afterKeys, afterSubtasks, replaces, purchaseScope, List.of());
+    }
+
+
     public WorkStep {
         afterKeys = List.copyOf(afterKeys);
         afterSubtasks = List.copyOf(afterSubtasks);
+        purchaseSites = List.copyOf(purchaseSites);
     }
 
 

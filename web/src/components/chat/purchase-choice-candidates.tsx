@@ -55,18 +55,19 @@ export function CandidateList({
             quantity,
           });
           const recommended = choice.recommendation?.candidateId === row.id;
+          // 글자를 키우면 사진 옆자리가 단추 글자보다 좁아진다. 자리가 모자라면 내용을 사진 아래로 내린다.
           return (
             <li
               key={row.id}
               data-testid="purchase-choice-candidate"
               data-selected={selected || undefined}
               className={cn(
-                "flex min-w-0 gap-3 rounded-md border border-border p-2.5",
+                "flex min-w-0 flex-wrap gap-3 rounded-md border border-border p-2.5",
                 (selected || recommended) && "border-primary",
               )}
             >
               <OfferImage key={row.imageUrl} url={row.imageUrl ?? null} />
-              <div className="min-w-0 flex-1 space-y-1.5 @lg:flex @lg:items-start @lg:gap-4 @lg:space-y-0">
+              <div className="min-w-0 flex-1 basis-40 space-y-1.5 @lg:flex @lg:items-start @lg:gap-4 @lg:space-y-0">
                 <div className="min-w-0 flex-1">
                   <CandidateFacts
                     choice={choice}
@@ -488,12 +489,13 @@ export function ChosenCandidate({
     chosen.find((option) => option.imageUrl)?.imageUrl ??
     (needsOptionStep(candidate) ? null : (candidate.imageUrl ?? null));
   return (
+    // 후보 목록의 줄처럼 자리가 모자라면 내용을 사진 아래로 내린다.
     <div
-      className="flex min-w-0 gap-3"
+      className="flex min-w-0 flex-wrap gap-3"
       data-testid="purchase-choice-chosen-candidate"
     >
       <OfferImage key={photo} url={photo} />
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 basis-40 space-y-1">
         <CandidateFacts
           choice={choice}
           candidate={candidate}

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -353,7 +354,7 @@ class McpBrowserTabToolsTest {
         action.handOff(ActionHandoff.tabOnly("TAB1", now));
         actions.saveAndFlush(action);
 
-        assertThat(tabControl.current(dad.id())).get().extracting(CdpTarget::id).isEqualTo("TAB1");
+        assertThat(tabControl.current(browser(dad.id()))).get().extracting(CdpTarget::id).isEqualTo("TAB1");
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("구매하기").doesNotContain("unknown_tab");
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).as(text(shot)).isFalse();
@@ -362,18 +363,18 @@ class McpBrowserTabToolsTest {
         assertThat(cdp.closed).isEmpty();
 
         for (BrowserTabScope scope : List.of(new BrowserTabScope(conversation.id() + 1, null), new BrowserTabScope(conversation.id(), 1L))) {
-            assertThat(tabControl.list(dad.id(), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
-            assertThat(tabControl.read(dad.id(), scope, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+            assertThat(tabControl.list(browser(dad.id()), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
+            assertThat(tabControl.read(browser(dad.id()), scope, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         }
 
         // CDP 대역은 두 브라우저에 같은 탭 번호를 돌려준다.
-        assertThat(tabControl.list(mom.id()).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
-        assertThat(tabControl.read(mom.id(), null, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
+        assertThat(tabControl.list(browser(mom.id())).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
+        assertThat(tabControl.read(browser(mom.id()), null, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
 
         try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("page_changed");
         }
-        assertThat(tabControl.current(dad.id())).get().extracting(CdpTarget::id).isEqualTo("TAB1");
+        assertThat(tabControl.current(browser(dad.id()))).get().extracting(CdpTarget::id).isEqualTo("TAB1");
 
         action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", now));
         actions.saveAndFlush(action);
@@ -386,7 +387,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("로그인 카드가 끝나며 잠금을 곧 놓으면 화면 도구는 login_in_progress 로 거절하지 않고 풀리기를 기다렸다가 이어 간다(2026-12-16 실측의 경합)")
     void waitsForLoginHoldThenContinues() throws Exception {
         turnOn(dad);
-        var held = loginHold.hold(dad.id(), tabControl.running(dad.id()).orElseThrow().browser().id());
+        var held = loginHold.hold(dad.id(), tabControl.running(browser(dad.id())).orElseThrow().browser().id());
         Thread release = Thread.ofVirtual().start(() -> {
             try {
                 Thread.sleep(300);
