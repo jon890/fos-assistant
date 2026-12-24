@@ -1,5 +1,10 @@
 import { expect, test } from "./fixtures.ts";
 import { progressLine } from "./helpers.ts";
+import {
+  LARGE_TEXT_WAYS,
+  largeTextProblems,
+  type LargeTextWay,
+} from "./large-text.ts";
 import { touchProblems } from "./touch-targets.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
@@ -442,3 +447,14 @@ test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 �
     "40,800원 결제",
   );
 });
+
+for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
+  test(`${way}: 최종 결제 확인 카드의 단추 글자가 360px 에서 잘리지 않고 가로로 넘치지 않는다`, async ({
+    page,
+  }) => {
+    await openWith(page, offer(approval()), () => ({
+      status: 500,
+      json: { code: "INTERNAL_ERROR" },
+    }));
+    expect(await largeTextProblems(page, way)).toEqual([]);
+  });

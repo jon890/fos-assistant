@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application.port;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
@@ -29,6 +30,17 @@ public interface PaymentFlowHooks {
      * @param done 사람이 "끝냈어요" 를 눌렀으면 참, "못 했어요" 면 거짓
      */
     FinishResult finished(ConnectorAction handoff, boolean done);
+
+
+    /**
+     * 일을 그만두거나 놓으면서 결제 묶음의 열린 넘기기를 닫는다. 이미 결제를 제출하고 인증을 기다리던 묶음은 같은 트랜잭션에서 결과 모름으로 닫고 대화에 주문 내역을
+     * 확인하라고 안내한다. 이어 갈 실행이 없어 그대로 두면 아무도 결과를 확인하지 않는다. 제출 전 주문서와 승인 줄의 인증은 넘기기만 닫는다.
+     *
+     * @param handoff 결제 묶음에 든 넘기기 줄
+     * @param releaseTab 남긴 탭도 닫는가
+     * @return 이 호출이 닫았으면 참. 사람이 먼저 닫았으면 묶음을 바꾸지 않고 거짓이다
+     */
+    boolean abandoned(ConnectorAction handoff, boolean releaseTab, HandoffOutcome outcome);
 
 
     /**

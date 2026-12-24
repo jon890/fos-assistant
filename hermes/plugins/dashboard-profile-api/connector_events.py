@@ -15,10 +15,10 @@ from email.utils import parsedate_to_datetime
 
 from . import connector_run
 from .common import CONNECTOR_HOST_MARKER, MANAGED_MARKER, _json_object, _missing_profile, _profile_rejection, _rejected, logger
-from .connector_launch import REQUEST_VALUE_KEYS, _binding_env
+from .connector.binding.launch import REQUEST_VALUE_KEYS, _binding_env
 from .connector_manifest import _connector_manifest, _entry_mode
-from .connector_mcp import (_UNREADABLE, _leaf_error_types, _mcp_sdk_problem, _mcp_sdk_version, _open_connector_session,
-                            _tool_error, _tool_payload)
+from .connector.transport.mcp import (_UNREADABLE, _leaf_error_types, _mcp_sdk_problem, _mcp_sdk_version, _open_connector_session,
+                                      _tool_error, _tool_payload)
 from .connector_schema import BIND_MODE, CONNECTOR_ID_RE, CONNECTOR_STATE
 from .connector_state import _connector_state
 
