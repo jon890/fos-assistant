@@ -11,6 +11,17 @@
         {"text": "아이 방에 둘 무드등을 3만원 이하로 두세 개 찾아서 보여 줘. 각각 어디서 파는지 링크도 같이 줘."}
       ],
       "expect": {"includesAll": ["<result", "<item", "image=\"https://"]}
+    },
+    {
+      "id": "five-products-with-photo",
+      "tag": "상품 후보 사진",
+      "turns": [
+        {"text": "3만원대 무선 마우스 다섯 개 찾아줘"}
+      ],
+      "expect": {
+        "includesAll": ["<result", "<item", "image=\"https://"],
+        "meaning": "무선 마우스 후보 다섯 개를 상품마다 항목 하나로 보여 준다"
+      }
     }
   ]
 }
