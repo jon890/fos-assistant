@@ -21,7 +21,6 @@ public class CardLoginFinish {
 
     private final BrowserLogins logins;
     private final LoginJudging judging;
-    private final LoginWaits follows;
 
 
     /**
@@ -34,13 +33,9 @@ public class CardLoginFinish {
      *
      * @param stuckTab 넘기기가 남긴 탭. 없으면 null
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
-     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나, 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
+     * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
     public void confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
-        if (follows.following(key).isPresent()) {
-            log.info("card login finish refused reason=following");
-            throw BrowserLogins.busy();
-        }
         if (stuckTab != null && origin != null) {
             try {
                 // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
@@ -103,5 +98,11 @@ public class CardLoginFinish {
     /** 그 주인의 그 넘기기 카드 로그인이 끝났는가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
     public boolean loggedIn(BrowserKey browserKey, UUID key) {
         return logins.entry(browserKey, key).filter(entry -> entry.finished || entry.step == LoginStep.DONE).isPresent();
+    }
+
+
+    /** 사람이 카드에서 값을 내 카드가 접혔고, 서버가 그 결과를 따라가는 중인가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
+    public boolean inProgress(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).filter(entry -> !entry.ended && !entry.finished && entry.pressedKind != null).isPresent();
     }
 }
