@@ -342,9 +342,6 @@ test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고
     "utf8",
   );
   expect(skill).toContain(
-    "기억이 없으면 이번 요청에서 이미 정한 조건으로 역할 선호 문서를 쓴다",
-  );
-  expect(skill).toContain(
     "`ask_user` 로 질문 카드를 올리고 같은 일에서 답을 받아 계속한다",
   );
   expect(skill).toContain(
@@ -361,13 +358,42 @@ test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고
     "이미 개인 맞춤 추천을 시작한 실행에서 도구가 실패했을 때는 이 조회로 바꿔 성공으로 처리하지 않는다",
   );
   expect(skill).toContain(
-    "이번 한 번의 지역, 통근 시간 같은 조건은 이번 결과를 고르고 설명할 때만 쓰고 역할 선호 문서에는 넣지 않는다",
-  );
-  expect(skill).toContain(
-    "이번 한 번만 적용할 조건이나 가정이 이 기준 버전을 바꾸면 안 된다",
-  );
-  expect(skill).toContain(
     "`web_search` 를 쓸 수 없으면 이미 아는 공개 채용 사이트나 사용자가 준 주소를 다른 읽기 도구(브라우저 등)로 열어 확인한다",
+  );
+});
+
+test("공고 추천 스킬은 기준을 입력 폴더의 파일로 넘기고, 이번에 바꾼 조건은 기준 전체로 합친다", () => {
+  // 커리어 문서의 종류 스펙 REQ6, REQ9
+  const read = (path: string) => readFileSync(join(agentRoot, path), "utf8");
+  const skill = read("position-recommender/SKILL.md");
+  for (const text of [
+    "/inputs/position-XXXXXX",
+    "position collect --preferences ",
+    "position collect --run-basis ",
+    "--application-state",
+    "기억이 없고 이번 요청의 조건만 있을 때도 여기에 든다",
+    "모호하면 넓히는 쪽으로 적는다",
+    "이 글에 적어도 풀리지 않는다",
+    "「이번 기준」 줄",
+    "HTML 에는 그 줄도 넣지 않는다",
+    "분석 기준을 정한 적이 없어 이번에는 공고 5건과 회사 5곳까지 봤어요",
+  ])
+    expect(skill).toContain(text);
+  for (const kind of ["직무", "지역과 통근", "회사", "제외"])
+    expect(skill).toContain(`\n| ${kind} | `);
+  // 옛 자리에 쓰라는 지시가 남으면 기준을 넘기지 않은 채 빈 기준으로 돈다.
+  expect(skill).not.toContain("context/position-preferences.md");
+  expect(skill).not.toContain("context/application-state.md");
+
+  const judgment = read("position-recommender/references/judgment.md");
+  expect(judgment).toContain("모든 조건을 함께 만족하는 공고");
+  expect(judgment).toContain(
+    "공고에 정보가 없어 확인하지 못한 조건은 `hold` 의 까닭이 아니다",
+  );
+  const failures = read("position-recommender/references/failures.md");
+  expect(failures).toContain("저장된 분석 정책의 형식이 깨졌다");
+  expect(read("career-connector/SKILL.md")).toContain(
+    "공고 추천은 `context/` 를 쓰지 않고",
   );
 });
 
