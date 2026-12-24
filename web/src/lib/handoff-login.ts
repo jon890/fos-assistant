@@ -459,7 +459,8 @@ export function unpressedText(state: LoginCardState): string | null {
 
 /**
  * 다른 사이트라 낸 값을 넣지 않았다는 안내다. 사람이 맞는 사이트인지 판단하도록 옮겨 간 사이트를 이름이 아닌 도메인으로 쓴다. 지금 카드가 그 사이트가
- * 아니면 칸이나 기억한 간편 로그인이 있을 때만 지금 사이트를 말한다. 확인 창이 떠 화면을 읽지 못한 카드에는 그것이 없다.
+ * 아니면 칸이나 기억한 간편 로그인이 있을 때만 지금 사이트를 말한다. 확인 창이 떠 화면을 읽지 못한 카드에는 그것이 없다. 원래 사이트로 돌아온
+ * 것인지 제3의 사이트로 또 옮겨 간 것인지는 응답으로 알 수 없어, 맞는 곳인지 사람에게 확인하게 한다.
  */
 export function refusedText(state: LoginCardState): string | null {
   if (state.refusedReason !== "site_changed") return null;
@@ -478,7 +479,7 @@ export function refusedText(state: LoginCardState): string | null {
       : `${why} ${site} 이 맞는지 화면을 열어 확인해 주세요.`;
   if (reading) return why;
   return asks && moved && site
-    ? `${why} 지금은 ${site} 화면이니 ${act} 주세요.`
+    ? `${why} 지금은 ${site} 화면이에요. 로그인하려던 곳이 ${site} 맞을 때만 ${act} 주세요.`
     : `${why} 지금 어느 사이트인지 화면을 열어 확인해 주세요.`;
 }
 

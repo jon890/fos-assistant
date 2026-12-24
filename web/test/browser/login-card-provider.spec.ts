@@ -615,7 +615,7 @@ test("열어 둔 로그인 화면이 스스로 다른 사이트로 옮겨 간 �
   await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
 });
 
-test("옮겨 갔던 로그인 화면이 원래 사이트로 돌아오면 원래 사이트를 다른 사이트라고 하지 않고, 확인 창 때문에 지금 사이트를 모르면 화면을 열어 확인하게 한다 @both", async ({
+test("옮겨 갔던 로그인 화면이 원래 사이트로 돌아오면 원래 사이트를 다른 사이트라고 하지 않고, 제3의 사이트면 맞는 곳인지 확인하게 하며, 확인 창 때문에 지금 사이트를 모르면 화면을 열어 확인하게 한다 @both", async ({
   page,
 }) => {
   await narrowest(page);
@@ -624,7 +624,7 @@ test("옮겨 갔던 로그인 화면이 원래 사이트로 돌아오면 원래 
   const { card } = await cardWithLogin(page, back, []);
   const alert = card.getByRole("alert");
   await expect(alert).toHaveText([
-    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이니 다시 넣어 주세요.",
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 맞을 때만 다시 넣어 주세요.",
   ]);
   await expect(card.getByTestId("login-card-band")).toContainText(
     "네이버 로그인",
@@ -632,6 +632,11 @@ test("옮겨 갔던 로그인 화면이 원래 사이트로 돌아오면 원래 
   await expect(card.getByLabel("비밀번호", { exact: true })).toBeVisible();
 
   const show = await serveState(page, back);
+  // 로그인 탭이 연 제3의 창을 계정 화면으로 고른 카드다. 원래 사이트로 돌아온 것처럼 권하지 않는다
+  await show({ ...back, provider: MOMO_ACCOUNT.provider });
+  await expect(alert).toHaveText([
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 momo-id.net 화면이에요. 로그인하려던 곳이 momo-id.net 맞을 때만 다시 넣어 주세요.",
+  ]);
   await show({ ...back, step: "UNKNOWN", fields: [], screen: "primary" });
   await expect(alert).toHaveText([
     "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금 어느 사이트인지 화면을 열어 확인해 주세요.",
