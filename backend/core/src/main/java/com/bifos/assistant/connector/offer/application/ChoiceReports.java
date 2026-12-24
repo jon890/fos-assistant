@@ -312,7 +312,11 @@ final class ChoiceReports {
     }
 
 
-    /** 한 줄 글이다. 200자 한도는 {@code LastChoice} 가 보고, 여기서는 칸의 모양만 보며 같은 받는 값을 답한다. */
+    /**
+     * 한 줄 글이다. 200자 한도는 {@code LastChoice} 가 보고, 여기서는 칸의 모양만 보며 같은 받는 값을 답한다.
+     *
+     * <p>후보의 {@code arrival} 과 {@code lastPaidAt} 은 {@code LastChoice} 가 길이를 보지 않는다. 한도를 넘으면 화면이 그 값을 버린다.
+     */
     private static String text(JsonNode body, String key) {
         return text(body, key, LastChoice.TEXT_RANGE);
     }
