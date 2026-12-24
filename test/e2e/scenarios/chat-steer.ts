@@ -82,8 +82,14 @@ async function until(
   }
 }
 
-/** 이 시나리오의 dad 에게만 답 중 글 판단을 켜고 끈다. 다른 시나리오는 끈 채 그대로다. */
-async function midTurn(context: Context, enabled: boolean): Promise<void> {
+/**
+ * dad 에게만 답 중 글 판단을 켜고 끈다. 켠 시나리오가 다시 끄고, 다른 시나리오는 끈 채 그대로다.
+ * 켠 사용자는 서버가 메모리에만 들고 있어 Control Plane 을 다시 띄우면 꺼진다.
+ */
+export async function midTurn(
+  context: Context,
+  enabled: boolean,
+): Promise<void> {
   expectStatus(
     await call(context, "/test-support/mid-turn/me", {
       method: enabled ? "PUT" : "DELETE",

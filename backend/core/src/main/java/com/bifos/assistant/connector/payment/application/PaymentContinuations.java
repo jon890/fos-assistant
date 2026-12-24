@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
@@ -15,8 +16,10 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -142,22 +145,96 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    private Optional<String> paymentReason(Long subtaskId, Instant since, boolean includeLookup) {
-        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
-            .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && flow.choice() != null)
-            .filter(flow -> flow.choice().current().sentAt() != null
-                && (since == null || !flow.choice().current().sentAt().isBefore(since)))
-            // 한 지시에서 다시 제출했으면 나중 결제의 사실을 먼저 전한다
-            .sorted(Comparator.comparing((PaymentFlow flow) -> flow.choice().current().sentAt()).reversed())
-            .map(flow -> switch (flow.phase()) {
-                case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
-                case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-                case UNKNOWN -> "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다.";
-                case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
-                case STOPPED -> "결제를 제출한 적이 있고 그 뒤 사용자가 결제를 그만뒀다. 결제가 됐는지는 확인하지 못했으므로 다시 결제하거나 구매하지 않는다.";
-                case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 내역 확인만 이어 간다. 다시 구매하지 않는다." : null;
-                default -> null;
-            }).filter(Objects::nonNull).findFirst();
+    /** 결제마다의 까닭을 나중 결제부터 한 줄씩 모두 전한다. */
+    private Optional<String> paymentReason(Long subtaskId, Instant since, boolean includeChoiceLookup) {
+        List<Reason> reasons = new ArrayList<>();
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            codec.open(first).flatMap(flow -> switch (flow.kind()) {
+                case ORDER_SHEET -> sheetReason(first, flow);
+                case LAST_CHOICE -> choiceReason(flow, includeChoiceLookup);
+                case AUTH -> Optional.empty();
+            }).filter(reason -> since == null || !reason.at().isBefore(since)).ifPresent(reasons::add);
+        }
+        boolean several = reasons.size() > 1;
+        return reasons.stream().sorted(Comparator.comparing(Reason::at).reversed()).map(reason -> reason.line(several))
+            .reduce((left, right) -> left + "\n" + right);
+    }
+
+
+    /**
+     * 이번 지시의 주문서 결제를 자동으로 다시 하지 않는 까닭이다. 다시 하면 새 주문서를 넘겨 같은 주문을 두 번 결제할 수 있다(스펙 DECISION4). 사람이 고쳐 다시 시키면 줄 선
+     * 시각이 더 뒤라 걸리지 않는다.
+     */
+    private Optional<Reason> sheetReason(ConnectorAction first, PaymentFlow flow) {
+        List<ActionHandoff> handed = actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().map(ConnectorAction::handoff)
+            .filter(Objects::nonNull).toList();
+        Instant answeredAt = PaymentFlows.answeredAt(flow, handed);
+        return answeredAt != null ? Reason.of(answeredAt, flow, answeredReason(flow)) : Reason.of(unansweredAt(flow, handed), flow, unansweredReason(flow));
+    }
+
+
+    /**
+     * 사람의 응답 없이 결제됐거나 결제됐을 수 있게 된 시각이다. 내역에 주문이 없어 주문서를 다시 여는 중에 서버가 닫은 결제는 새 주문서를 넘기기 전이라 결제되지 않았다. 이때는
+     * null 이라 다시 할 수 있다.
+     */
+    private static Instant unansweredAt(PaymentFlow flow, List<ActionHandoff> handed) {
+        if (flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null) {
+            return flow.lookup().startedAt();
+        }
+        return PaymentFlows.neverReopened(flow, handed) ? null : handed.stream().map(ActionHandoff::closedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
+    }
+
+
+    private static String answeredReason(PaymentFlow flow) {
+        return switch (flow.phase()) {
+            case WRAPPING -> "사용자가 결제를 마쳤다고 했고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
+            case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
+            case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
+            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
+            case STOPPED -> "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
+            default -> null;
+        };
+    }
+
+
+    private static String unansweredReason(PaymentFlow flow) {
+        return switch (flow.phase()) {
+            case LOOKUP -> "결제 화면이 만료돼 주문 내역을 확인하는 중이고 결제 결과를 아직 모른다. 다시 구매하지 않는다.";
+            case UNKNOWN -> "결제 화면이 닫힌 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
+            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            default -> null;
+        };
+    }
+
+
+    private static Optional<Reason> choiceReason(PaymentFlow flow, boolean includeLookup) {
+        if (flow.choice() == null) {
+            return Optional.empty();
+        }
+        return Reason.of(flow.choice().current().sentAt(), flow, switch (flow.phase()) {
+            case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
+            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            case UNKNOWN -> "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다.";
+            case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
+            case STOPPED -> "결제를 제출한 적이 있고 그 뒤 사용자가 결제를 그만뒀다. 결제가 됐는지는 확인하지 못했으므로 다시 결제하거나 구매하지 않는다.";
+            case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
+            default -> null;
+        });
+    }
+
+
+    /** @param at 이번 지시의 결제인지 보고, 여럿이면 순서를 정할 시각 */
+    private record Reason(Instant at, String product, String text) {
+
+        private static Optional<Reason> of(Instant at, PaymentFlow flow, String text) {
+            return at == null || text == null ? Optional.empty() : Optional.of(new Reason(at, flow.productName().orElse(null), text));
+        }
+
+
+        private String line(boolean several) {
+            return (product != null ? "「" + product + "」: " : several ? "상품 이름을 읽지 못한 결제: " : "") + text;
+        }
     }
 
 

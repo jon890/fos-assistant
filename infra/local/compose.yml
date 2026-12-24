@@ -64,8 +64,8 @@ services:
       # 붙일 소켓과 아래의 컨테이너 사용자 번호는 Docker 의 종류마다 달라 docker-host.ts 가 정한다.
       # 기본값은 이 값들이 생기기 전에 띄운 맥 슬롯의 것이다. down 과 remove, reset-db 는 그 슬롯의 옛 compose.env 를 그대로 읽는다
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
-      - ./docker-proxy.ts:/proxy/docker-proxy.ts:ro
-      - ./sandbox-proxy.ts:/proxy/sandbox-proxy.ts:ro
+      - ./docker/docker-proxy.ts:/proxy/docker-proxy.ts:ro
+      - ./docker/sandbox-proxy.ts:/proxy/sandbox-proxy.ts:ro
       - sandbox-proxy:/sandbox-proxy
       - ${FOS_LOCAL_STACK_HOME}/workspaces:${FOS_LOCAL_STACK_HOME}/workspaces:ro
       - ${FOS_LOCAL_STACK_HOME}/attachments:${FOS_LOCAL_STACK_HOME}/attachments:ro
