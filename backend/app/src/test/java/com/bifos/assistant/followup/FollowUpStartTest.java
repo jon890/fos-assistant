@@ -532,6 +532,60 @@ class FollowUpStartTest {
 
 
     @Test
+    @DisplayName("선택 카드에 답해 이어 간 실행이 돌거나 로그인 카드를 띄웠으면 보내지 않고, 그 일이 끝나면 다시 시작한다")
+    void followsRunOfChoiceAnswer() {
+        UUID id = startable();
+        stub().willReturn(HermesRunResult.of("run", "session", "completed", ASK_ANSWER, "model", "provider", TokenUsage.empty()));
+        startedRun(id);
+        AgentExecution answered = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
+        ask(answered, fixture.said(room, owner, "기간: 이번 달", Instant.now()));
+
+        assertThat(starts.start(owner, id).started()).as("카드에 답해 이어 간 실행이 돈다").isFalse();
+        finish(answered);
+        UUID card = fixture.handoff(answered, Instant.now(), null, null);
+        assertThat(starts.start(owner, id).started()).as("이어 간 실행이 띄운 로그인 카드").isFalse();
+        assertThat(userTexts()).containsExactly(START_TEXT, "기간: 이번 달");
+
+        closeCard(card, "STOPPED");
+        assertThat(starts.start(owner, id).started()).as("이어 간 일이 끝났다").isTrue();
+        awaitSent(3);
+    }
+
+
+    @Test
+    @DisplayName("선택 카드가 든 답에 답장해 자기 말로 답했어도, 그 글로 이어 간 실행이 돌면 보내지 않는다")
+    void followsRunOfQuotedReply() {
+        UUID id = startable();
+        stub().willReturn(HermesRunResult.of("run", "session", "completed", ASK_ANSWER, "model", "provider", TokenUsage.empty()));
+        AgentExecution run = startedRun(id);
+        Long answer = jdbc.queryForObject("SELECT id FROM chat_message WHERE execution_id = ? AND role = 'ASSISTANT'", Long.class, run.id());
+        ChatMessage reply = fixture.said(room, owner, "지난달까지 다 봐 줘", Instant.now());
+        jdbc.update("UPDATE chat_message SET reply_message_id = ? WHERE id = ?", answer, reply.id());
+        AgentExecution answered = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
+        ask(answered, reply);
+
+        assertThat(starts.start(owner, id).started()).isFalse();
+        finish(answered);
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(3);
+    }
+
+
+    @Test
+    @DisplayName("선택 카드 뒤에 카드와 관계없는 글을 보냈으면, 그 글의 실행이 돌아도 지나간 것으로 보고 다시 시작한다")
+    void ignoresRunOfUnrelatedMessageAfterChoice() {
+        UUID id = startable();
+        stub().willReturn(HermesRunResult.of("run", "session", "completed", ASK_ANSWER, "model", "provider", TokenUsage.empty()));
+        startedRun(id);
+        AgentExecution unrelated = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
+        ask(unrelated, fixture.said(room, owner, "오늘 날씨 어때?", Instant.now()));
+
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(3);
+    }
+
+
+    @Test
     @DisplayName("다른 일이 띄운 로그인 카드는 다시 시작하는 것을 막지 않는다")
     void ignoresCardsOfOtherWork() {
         UUID id = startable();

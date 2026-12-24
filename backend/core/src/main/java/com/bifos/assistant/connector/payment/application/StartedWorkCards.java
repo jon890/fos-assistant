@@ -45,7 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 할 일의 「지금 하기」 로 시작한 일이 남았는지 카드 화면과 같은 판정으로 읽는다(docs/features/connectors/card-statement/design.md 의 「두 번 누르기 막기」).
  *
  * <p>시작한 실행의 트리에서 출발해, 카드를 마친 뒤 이어 간 turn 과 맡긴 일의 결과를 전한 답까지 따라간다. 로그인을 마친 뒤 서버가 이어 간 turn 은 원래 질문을
- * 물려받아 시작한 루트에 이미 든다. 결과를 전한 답에는 질문이 없어 전달 기록으로 찾고, 그 답의 카드에서 이어 간 turn 도 질문이 없어 카드를 닫은 뒤 처음 시작한 루트로 찾는다. 새 상태를 저장하지 않으므로 카드가 만료되거나 닫히면 바로 풀린다.
+ * 물려받아 시작한 루트에 이미 든다. 결과를 전한 답에는 질문이 없어 전달 기록으로 찾고, 그 답의 카드에서 이어 간 turn 도 질문이 없어 카드를 닫은 뒤 처음 시작한 루트로 찾는다.
+ * 답의 선택 카드에 사용자가 답해 연 turn 은 새 질문을 가지므로, 그 카드에 답한 글({@link OpenAsks#repliesTo})로 찾는다. 새 상태를 저장하지 않으므로 카드가 만료되거나 닫히면 바로 풀린다.
  */
 @Component
 @RequiredArgsConstructor
@@ -73,6 +74,7 @@ public class StartedWorkCards implements StartedWorkStates {
         Map<Long, DelegationTurn> byDelegation = deliveryTurns.delegationTurns(conversationId);
         Set<Long> undelivered = Set.copyOf(subtasks.findUndeliveredWorkIds(conversationId));
         Set<Long> roots = new HashSet<>(rootExecutionIds);
+        Set<Long> questions = new HashSet<>(Set.of(questionMessageId));
         Deque<Long> next = new ArrayDeque<>(roots);
         Set<Long> seen = new HashSet<>();
         while (!next.isEmpty()) {
@@ -81,13 +83,13 @@ public class StartedWorkCards implements StartedWorkStates {
             Set<Long> ids = tree.stream().map(AgentExecution::id).collect(Collectors.toSet());
             seen.addAll(ids);
             List<TaskActionRow> its = rows.stream().filter(row -> ids.contains(row.originExecutionId())).toList();
-            List<TaskCardView> works = views.stream().filter(card -> from(card, ids, questionMessageId)).toList();
+            List<TaskCardView> works = views.stream().filter(card -> from(card, ids, questions)).toList();
             if (tree.stream().anyMatch(run -> run.status() == ExecutionStatus.RUNNING)
                 || its.stream().anyMatch(row -> row.openHandoff() || row.shownApproval())
                 || works.stream().anyMatch(StartedWorkCards::open)) {
                 return true;
             }
-            Set<Long> workIds = lines.stream().filter(line -> ids.contains(line.originExecutionId()) || questionMessageId.equals(line.questionMessageId()))
+            Set<Long> workIds = lines.stream().filter(line -> ids.contains(line.originExecutionId()) || questions.contains(line.questionMessageId()))
                 .map(DelegatedSubtask::workId).collect(Collectors.toSet());
             if (workIds.stream().anyMatch(workId -> delivering(byWork.get(workId), undelivered.contains(workId)))) {
                 return true;
@@ -109,15 +111,23 @@ public class StartedWorkCards implements StartedWorkStates {
                 ids.stream().map(byDelegation::get).filter(Objects::nonNull).map(DelegationTurn::executionId))
                 .flatMap(found -> found).filter(Objects::nonNull).collect(Collectors.toSet());
             executions.findAllById(answered).stream().map(AgentExecution::treeRootId).filter(roots::add).forEach(next::add);
+            for (Long reply : openAsks.repliesTo(conversationId, ids).stream().filter(questions::add).toList()) {
+                List<AgentExecution> runs = executions.findByConversationIdAndQuestionMessageId(conversationId, reply);
+                if (runs.isEmpty() && turns.findByConversation(conversationId).isPresent()) {
+                    // 카드에 답한 글을 남기고 실행 줄을 만들기 전일 수 있다
+                    return true;
+                }
+                runs.stream().map(AgentExecution::treeRootId).filter(roots::add).forEach(next::add);
+            }
         }
-        return queued(lines, views, questionMessageId, seen) || asking(conversationId, seen);
+        return queued(lines, views, questions, seen) || asking(conversationId, seen);
     }
 
 
-    /** 그 실행이나 시작 글이 만든 카드인가. */
-    private static boolean from(TaskCardView card, Set<Long> executionIds, Long questionMessageId) {
+    /** 그 실행이나 시작 글, 선택 카드에 답한 글이 만든 카드인가. */
+    private static boolean from(TaskCardView card, Set<Long> executionIds, Set<Long> questionMessageIds) {
         return executionIds.contains(card.answerExecutionId()) || executionIds.contains(card.taskId())
-            || questionMessageId.equals(card.anchorMessageId());
+            || questionMessageIds.contains(card.anchorMessageId());
     }
 
 
@@ -150,11 +160,12 @@ public class StartedWorkCards implements StartedWorkStates {
 
 
     /** 맡긴 지 얼마 안 돼 카드가 아직 없는 일에 끝나지 않은 하위 작업이 있는가. 카드가 있는 일과 시작 전 계획은 만료까지 보는 카드 상태로 이미 정했다. */
-    private static boolean queued(List<DelegatedSubtask> lines, List<TaskCardView> views, Long questionMessageId, Set<Long> executionIds) {
+    private static boolean queued(List<DelegatedSubtask> lines, List<TaskCardView> views, Set<Long> questionMessageIds,
+        Set<Long> executionIds) {
         Set<Long> shown = views.stream().map(TaskCardView::workId).filter(Objects::nonNull).collect(Collectors.toSet());
         return lines.stream()
             .filter(line -> !line.status().terminal() && line.status() != SubtaskStatus.PLANNED && !shown.contains(line.workId()))
-            .anyMatch(line -> executionIds.contains(line.originExecutionId()) || questionMessageId.equals(line.questionMessageId()));
+            .anyMatch(line -> executionIds.contains(line.originExecutionId()) || questionMessageIds.contains(line.questionMessageId()));
     }
 
 
