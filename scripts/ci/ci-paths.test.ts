@@ -771,6 +771,8 @@ test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포�
 
 async function simulatePrRequest({
   full = false,
+  // public-safe 가 라벨을 읽을 때까지 기다린 횟수. 그전에는 결론이 없다.
+  decidedAfter = 0,
   status = "in_progress",
   conclusion = null as string | null,
   // 라벨을 떼거나 새 커밋이 오는 때. 취소 요청 앞이거나 뒤다.
@@ -851,7 +853,12 @@ async function simulatePrRequest({
                 steps: [
                   {
                     name: "전체 검사 선택",
-                    conclusion: full ? "success" : "skipped",
+                    conclusion:
+                      waits < decidedAfter
+                        ? null
+                        : full
+                          ? "success"
+                          : "skipped",
                   },
                 ],
               },
@@ -913,6 +920,17 @@ test("라벨을 붙이면 끝나기를 기다리지 않고 같은 커밋의 CI �
     cancellations: [target],
     failures: [],
   });
+});
+
+test("막 시작한 CI 는 라벨을 스스로 읽을 때까지 잠깐 기다리고, 전체 검사를 고르면 취소하지 않는다", async () => {
+  const chosen = await simulatePrRequest({ full: true, decidedAfter: 3 });
+  assert.deepEqual([chosen.waits, chosen.cancellations], [3, []]);
+  const fast = await simulatePrRequest({ decidedAfter: 3 });
+  assert.deepEqual([fast.cancellations, fast.reruns], [[target], [target]]);
+  // runner 를 오래 기다리는 실행은 1분만 기다리고 취소한 뒤 다시 돌린다.
+  const queued = await simulatePrRequest({ full: true, decidedAfter: 1000 });
+  assert.deepEqual([queued.cancellations, queued.reruns], [[target], [target]]);
+  assert.ok(queued.waits <= 21, String(queued.waits));
 });
 
 test("이미 끝난 CI 는 취소 없이 다시 돌리고, 재시도를 잠깐 거절당하면 다시 요청한다", async () => {
