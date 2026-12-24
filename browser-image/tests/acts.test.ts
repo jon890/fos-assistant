@@ -3211,6 +3211,13 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
   // 끄기 직전에 시작해 늦게 멈춘 제출에도 답하되, 누르기가 끝난 뒤라 보내지 않는다
   request("late", "POST", url);
   assert.equal(calls.at(-1), "Fetch.failRequest late");
+  // 보낸 제출의 응답이 누르기보다 늦게 와서 이어지는 GET 은 끝까지 보낸다
+  request("late-redirect", "GET", result, "redirect");
+  request("late-again", "GET", result, "late-redirect");
+  assert.deepEqual(
+    calls.filter((call) => call.includes(" late-")),
+    ["Fetch.continueRequest late-redirect", "Fetch.continueRequest late-again"],
+  );
 });
 
 test(

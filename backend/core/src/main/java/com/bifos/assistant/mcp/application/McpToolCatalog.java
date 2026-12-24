@@ -85,7 +85,6 @@ public class McpToolCatalog {
         Map.entry("content_draft_preview", "Compile a draft revision into a fixed preview for saving to a connected service."),
         Map.entry("content_draft_save", "Start saving a draft preview to the connected service as a draft."),
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
-        Map.entry("connector_attach", "Attach a connected service to a specialist or return its existing specialist. Use for explicit attach requests even when a specialist is listed."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
@@ -108,7 +107,6 @@ public class McpToolCatalog {
     private final McpFollowUpTools followUpTools;
     private final McpMemoryForgetTool memoryForget;
     private final McpKnowledgeTools knowledgeTools;
-    private final McpConnectorAttachTool connectorAttach;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
@@ -247,7 +245,7 @@ public class McpToolCatalog {
                         "required",
                         List.of("query")))),
             taskTools.definitions(), followUpTools.definitions(), workTree.definitions(), pastConversations.definitions(),
-            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), connectorAttach.definition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
+            List.of(memoryForget.definition(), userProfileTools.readDefinition(), userProfileTools.updateDefinition(), serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition()), browserDefinitions.all(),
             browserSimpleAuth.definitions(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)

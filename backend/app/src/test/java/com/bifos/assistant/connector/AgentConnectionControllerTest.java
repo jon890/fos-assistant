@@ -20,6 +20,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -92,6 +93,9 @@ class AgentConnectionControllerTest {
     TestPrimaryAgents primaries;
 
     @Autowired
+    ConnectionAttachments attachments;
+
+    @Autowired
     ConnectorBindingService service;
 
     @Autowired
@@ -138,7 +142,7 @@ class AgentConnectionControllerTest {
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
         when(skills.list(anyString())).thenReturn(List.of());
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web"));
-        mvc = MockMvcBuilders.standaloneSetup(new AgentConnectionController(service, primaryAgents, currentUser))
+        mvc = MockMvcBuilders.standaloneSetup(new AgentConnectionController(service, attachments, primaryAgents, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("agent"))
             .build();
@@ -302,7 +306,7 @@ class AgentConnectionControllerTest {
 
 
     @Test
-    @DisplayName("기본 비서에 붙이면 PRIMARY_AGENT_NO_CONNECTIONS 이고 바인딩이 생기지 않으며, 목록의 까닭은 PRIMARY_AGENT 다(스펙 assistant-hub REQ9)")
+    @DisplayName("기본 비서에는 화면에서 붙이지도 떼지도 못하고 PRIMARY_AGENT_NO_CONNECTIONS 이며, 목록의 까닭은 PRIMARY_AGENT 다")
     void refusesPrimaryAgent() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);
         Agent primary = primaries.make(owner, agent(owner, AgentVisibility.PRIVATE));
@@ -317,6 +321,11 @@ class AgentConnectionControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.blockedReason").value("PRIMARY_AGENT"))
             .andExpect(jsonPath("$.connections[0].bound").value(false));
+        service.bind(owner, primary.code(), DEMO);
+        mvc.perform(delete(path + "/" + DEMO))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("PRIMARY_AGENT_NO_CONNECTIONS"));
+        mvc.perform(get(path)).andExpect(jsonPath("$.connections[0].bound").value(true));
     }
 
 

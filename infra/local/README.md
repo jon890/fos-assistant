@@ -456,3 +456,22 @@ node infra/local/local-stack.ts up backend   # 끝나면 끈다
 - 판정 재료는 상태 응답의 카드, backend 로그의 "비서 제안을 받았다" 줄(카드 순번, 번호 꼴의 `readIds`, `skipped`), 그 실행의 Hermes 대화 기록이다. 로컬 스택은 로컬 KEK 로 봉인하므로 봉인 칸은 DB 에서 바로 읽지 못한다. `readFrom` 과 블록 원문, 맡긴 실행이 돌려준 결과는 정리를 끈 동안 Hermes 데이터 자리의 그 profile 대화 기록(`state.db`)에서 본다.
 - `NONE` 만으로는 빈 결과로 보지 않는다. 그날 줄이 끝남이고 결과가 `NOTHING_NEW` 이며 로그 줄이 있을 때만 빈 결과다.
 - 카드 글과 메일 내용은 PR 본문에 옮기지 않는다.
+
+## 주문 승인 카드 돌려 보기
+
+토스증권 주문은 Control Plane 의 금융 확인을 모두 통과해야 승인 카드가 뜬다. 스택이 맞추는 것과 직접 켜는 것은 아래와 같다.
+
+| 조건 | 로컬에서 맞추는 법 |
+| --- | --- |
+| Hermes 가 Control Plane 에 금융 보호 상태를 묻는 주소 | `compose.yml` 이 준다 |
+| 주문 기록을 해시하는 키 파일 | `up` 이 비밀값 폴더에 한 번 만든다 |
+| 주문할 수 있는 계좌 | 셸 값 `FOS_LOCAL_FINANCIAL_ACCOUNT` 에 계좌 순번을 주고 띄운다. 그 계좌는 로컬 관리자만 쓴다. 값이 없으면 주문은 닫혀 있다 |
+
+```bash
+# cwd: 저장소 root. 순번은 대역 연결이 주는 계좌의 것이다
+FOS_LOCAL_FINANCIAL_ACCOUNT=1 node infra/local/local-stack.ts --slot <이름> up
+```
+
+- **기본 슬롯에서는 켤 수 없다.** 사용자의 실제 증권 연결이 있을 수 있어서 `up` 이 멈춘다.
+- 전용 슬롯에서도 지어낸 계좌를 주는 대역 연결만 쓰고, 카드가 뜨는 데까지만 본다. 승인하지 않는다.
+- 카드가 뜨지 않으면 backend 로그의 "금융 준비를 거절했다" 줄에서 `stage` 를 본다. `guard_state` 면 Hermes 로그의 "금융 보호 지원을 확인하지 못했다" 줄에 까닭이 있다.
