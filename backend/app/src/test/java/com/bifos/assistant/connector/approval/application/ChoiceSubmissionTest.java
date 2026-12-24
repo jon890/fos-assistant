@@ -226,7 +226,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(choice.cardId()).as("말한 수단을 미리 골라 둔다").isEqualTo(toss.id());
         offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, toss.id()), ChoiceIntent.BUY);
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs().getLast())
-            .contains("\"card\":\"토스페이\"", "결제 수단은 card 로 고른다", "submission 없이 purchase=true", "한 번만 누른다");
+            .contains("\"card\":\"토스페이\"", "결제 수단은 card 로 고른다", "마지막 단추가 제출이다", "한 번만 누른다")
+            .as("어느 누르기가 결제를 확정하는지 적게 하기 전에는 결제 단추를 제출 없이 누르라고 하지 않는다").doesNotContain("submission 없이");
     }
 
 
@@ -516,7 +517,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
         assertThat(handoffCards.open(user, conversationId())).singleElement()
-            .satisfies(card -> assertThat(card.note()).isEqualTo("휴대폰의 결제 앱에서 승인해 주세요."));
+            .satisfies(card -> {
+                assertThat(card.note()).as("앱 승인 안내를 모르는 웹도 결제 뒤의 인증 카드로 보인다").isEqualTo("추가 인증은 직접 진행해 주세요.");
+                assertThat(card.guide()).isEqualTo("휴대폰의 결제 앱에서 승인해 주세요.");
+            });
         assertThat(submissions.handAppApproval(caller, "PAY")).isFalse();
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(screens).judge(any(), any(), any(), any(), any());
         flows.finished(handoff(), true);

@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
+import com.bifos.assistant.browser.simpleauth.application.dto.PaymentDocument;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -116,16 +117,20 @@ public class McpPaymentIdentityTool {
             return refused(window.refusal());
         }
         String tab = window.tabId();
+        Optional<String> site = purchase.claimPaymentWindow(caller);
+        if (site.isEmpty()) {
+            return refused("이 결제 창은 다른 호출이 이미 요청을 보내거나 사람에게 넘기고 있다. 다시 부르지 않고 그 결과를 기다린다.");
+        }
         if (call.handoff()) {
             return handed(caller, tab, "사람이 결제 창을 직접 마친다.");
         }
-        String site = purchase.paymentWindowSite(caller, tab).orElse(null);
-        if (site == null) {
-            return refused("승인한 결제가 연 창이 아니라 본인 정보를 넣지 않았다. 주문 내역으로 결과를 확인한다.");
+        if (window.document() == null) {
+            return handed(caller, tab, "승인한 결제로 새로 열린 결제 창인지 확실하지 않아 아무 값도 넣지 않았다.");
         }
         PaymentIdentityOutcome outcome;
         try {
-            outcome = identities.request(caller.user().id(), caller.originExecution().id(), site, tab, call.fields(), call.submit());
+            outcome = identities.request(caller.user().id(), caller.originExecution().id(), site.get(), new PaymentDocument(tab, window.document()), call.fields(),
+                call.submit());
         } catch (RuntimeException ex) {
             log.warn("payment identity failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             outcome = PaymentIdentityOutcome.UNSURE;
@@ -138,8 +143,11 @@ public class McpPaymentIdentityTool {
             case UNSURE -> unsure(caller, tab);
             case UNFIT -> handed(caller, tab, "비밀번호나 인증번호처럼 사람이 넣을 칸이 있어 아무 값도 넣지 않았다.");
             case NO_IDENTITY -> handed(caller, tab, "저장한 본인 정보를 쓸 수 없어 아무 값도 넣지 않았다.");
-            case INVALID, UNREADABLE -> refused("적은 칸이나 요청 단추를 지금 화면에서 확인하지 못해 아무 값도 넣지 않았다. browser_page_read 로 다시 읽고 한 번만 다시 부른다. "
-                + "그래도 안 되면 handoff=true 로 넘긴다.");
+            case INVALID, UNREADABLE -> {
+                purchase.releasePaymentWindow(caller);
+                yield refused("적은 칸이나 요청 단추를 지금 화면에서 확인하지 못해 아무 값도 넣지 않았다. browser_page_read 로 다시 읽고 한 번만 다시 부른다. "
+                    + "그래도 안 되면 handoff=true 로 넘긴다.");
+            }
         };
     }
 

@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -13,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.PaymentWindow;
+import com.bifos.assistant.browser.simpleauth.application.dto.PaymentDocument;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentIdentityReady;
 import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
 import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
@@ -24,7 +28,12 @@ import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,8 +62,13 @@ class McpPaymentIdentityToolTest {
         when(purchase.attended(caller)).thenReturn(true);
         when(browser.screenHandoffScope(caller)).thenReturn(Optional.empty());
         when(purchase.assignedOrder(caller)).thenReturn(Optional.of(new PaymentWindow("www.example.com", "ORDER")));
-        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null));
-        when(purchase.paymentWindowSite(caller, "PAY")).thenReturn(Optional.of("example.com"));
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"));
+        var claimed = new AtomicBoolean();
+        when(purchase.claimPaymentWindow(caller)).thenAnswer(call -> claimed.compareAndSet(false, true) ? Optional.of("example.com") : Optional.empty());
+        doAnswer(call -> {
+            claimed.set(false);
+            return null;
+        }).when(purchase).releasePaymentWindow(caller);
         when(purchase.handPaymentWindow(eq(caller), anyString(), anyBoolean())).thenReturn(true);
     }
 
@@ -85,10 +99,16 @@ class McpPaymentIdentityToolTest {
 
 
     @Test
-    @DisplayName("승인받은 주문서가 없거나 마지막 선택으로 맡긴 구매가 아니면 저장한 값을 보지 않는다")
+    @DisplayName("승인받은 주문서가 없거나 마지막 선택으로 맡긴 구매가 아니거나 사람이 연 대화가 아니면 저장한 값을 보지도, 본인 정보 카드를 띄우지도 않는다")
     void refusesWithoutApprovedPurchase() {
         when(purchase.assignedOrder(caller)).thenReturn(Optional.empty());
         assertThat(call("{}")).contains("refused");
+        when(purchase.assignedOrder(caller)).thenReturn(Optional.of(new PaymentWindow("www.example.com", "ORDER")));
+        when(purchase.attended(caller)).thenReturn(false);
+        assertThat(call("{}")).as("사람이 보고 있지 않은 실행").contains("refused");
+        assertThat(call(FILL)).contains("refused");
+        verify(requests, never()).saveForPayment(any(), any(), any(), any());
+        when(purchase.attended(caller)).thenReturn(true);
         when(purchase.usesChoice(caller)).thenReturn(false);
         assertThat(call(FILL)).contains("refused");
         verify(identities, never()).check(any(), any(), any());
@@ -107,31 +127,57 @@ class McpPaymentIdentityToolTest {
 
 
     @Test
-    @DisplayName("요청했으면 앱 승인을 기다리는 넘기기로, 모르거나 사람이 할 칸이 있으면 화면 넘기기로 넘기고, 요소가 틀렸을 때만 다시 부르게 한다")
+    @DisplayName("요청했으면 앱 승인을 기다리는 넘기기로, 모르거나 사람이 할 칸이 있거나 결제 창인지 확실하지 않으면 화면 넘기기로 넘긴다")
     void handsOverByOutcome() {
-        when(identities.request(eq(7L), eq(99L), eq("example.com"), eq("PAY"), any(), eq("e3")))
-            .thenReturn(PaymentIdentityOutcome.REQUESTED, PaymentIdentityOutcome.UNSURE, PaymentIdentityOutcome.UNFIT, PaymentIdentityOutcome.INVALID)
-            .thenThrow(new IllegalStateException("lost"));
-
+        when(identities.request(any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
         assertThat(call(FILL)).contains("approval_requested");
         verify(purchase).handPaymentWindow(caller, "PAY", true);
-        clearInvocations(purchase);
-        assertThat(call(FILL)).contains("handed_off", "다시 요청하지 않는다");
-        assertThat(call(FILL)).contains("handed_off", "아무 값도 넣지 않았다");
-        verify(purchase, times(2)).handPaymentWindow(caller, "PAY", false);
-        clearInvocations(purchase);
-        assertThat(call(FILL)).contains("refused", "한 번만 다시");
-        verify(purchase, never()).handPaymentWindow(any(), any(), anyBoolean());
+
+        for (var outcome : List.of(PaymentIdentityOutcome.UNSURE, PaymentIdentityOutcome.UNFIT, PaymentIdentityOutcome.NO_IDENTITY)) {
+            purchase.releasePaymentWindow(caller);
+            clearInvocations(purchase);
+            doReturn(outcome).when(identities).request(any(), any(), any(), any(), any(), any());
+            assertThat(call(FILL)).as(outcome.name()).contains("handed_off",
+                outcome == PaymentIdentityOutcome.UNSURE ? "다시 요청하지 않는다" : "아무 값도 넣지 않았다");
+            verify(purchase).handPaymentWindow(caller, "PAY", false);
+            verify(purchase, never()).releasePaymentWindow(caller);
+        }
+
+        purchase.releasePaymentWindow(caller);
+        doThrow(new IllegalStateException("lost")).when(identities).request(any(), any(), any(), any(), any(), any());
         assertThat(call(FILL)).as("결과를 모르면 다시 보내지 않고 넘긴다").contains("handed_off", "다시 요청하지 않는다");
+
+        purchase.releasePaymentWindow(caller);
+        clearInvocations(purchase, identities);
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, null));
+        assertThat(call(FILL)).as("결제 창인지 확실하지 않다").contains("handed_off", "확실하지 않아 아무 값도 넣지 않았다");
+        verify(identities, never()).request(any(), any(), any(), any(), any(), any());
+
+        purchase.releasePaymentWindow(caller);
         assertThat(call("{\"handoff\":true}")).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("아무 값도 보내지 않은 것이 확실할 때만 다시 부를 수 있고, 보냈는지 모르면 넘기지 못했어도 다시 보내지 않는다")
+    void allowsAnotherCallOnlyWhenNothingWasSent() {
+        when(identities.request(any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.INVALID, PaymentIdentityOutcome.UNREADABLE,
+            PaymentIdentityOutcome.UNSURE);
+        when(purchase.handPaymentWindow(eq(caller), anyString(), anyBoolean())).thenReturn(false);
+
+        assertThat(call(FILL)).contains("refused", "한 번만 다시");
+        assertThat(call(FILL)).contains("refused", "한 번만 다시");
+        assertThat(call(FILL)).contains("다시 요청하지 않는다");
+        assertThat(call(FILL)).contains("refused", "다시 부르지 않고");
+        verify(identities, times(3)).request(any(), any(), any(), any(), any(), any());
     }
 
 
     @Test
     @DisplayName("요청됐는지 모르는데 결제 창이 닫혔으면 닫힌 화면을 넘기지 않고, 다시 요청하지 말고 주문 내역으로 확인하라고 한다")
     void checksOrdersWhenWindowClosedWhilePressing() {
-        when(identities.request(eq(7L), eq(99L), eq("example.com"), eq("PAY"), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
-        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null), new PaymentTabResult(null, "결제 창이 아니다"));
+        when(identities.request(eq(7L), eq(99L), eq("example.com"), eq(new PaymentDocument("PAY", "2")), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"), new PaymentTabResult(null, "결제 창이 아니다"));
 
         assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다", "주문 내역으로 결과를 확인한다");
         verify(purchase).leavePaymentWindow(caller);
@@ -150,5 +196,27 @@ class McpPaymentIdentityToolTest {
             FILL.substring(0, FILL.length() - 1) + ",\"handoff\":true}"}) {
             assertThat(McpPaymentIdentityTool.callOf(JSON.readTree(wrong))).as(wrong).isEmpty();
         }
+    }
+
+
+    @Test
+    @DisplayName("같은 결제 창에 요청을 동시에 두 번 부르면 한 번만 보낸다")
+    void sendsOnceWhenCalledTwiceAtOnce() throws Exception {
+        var sending = new CountDownLatch(1);
+        var second = new CountDownLatch(1);
+        when(identities.request(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            sending.countDown();
+            second.await(3, TimeUnit.SECONDS);
+            return PaymentIdentityOutcome.REQUESTED;
+        });
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var first = pool.submit(() -> call(FILL));
+            assertThat(sending.await(3, TimeUnit.SECONDS)).isTrue();
+            String again = call(FILL);
+            second.countDown();
+            assertThat(first.get(3, TimeUnit.SECONDS)).contains("approval_requested");
+            assertThat(again).contains("refused");
+        }
+        verify(identities, times(1)).request(any(), any(), any(), any(), any(), any());
     }
 }

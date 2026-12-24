@@ -202,7 +202,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    /** 승인한 제출이 연 결제 창을 지금 보고 있으면 그 탭이다. 본인 정보를 넣거나 사람에게 넘기기 직전에 다시 읽어 확인한다. */
+    /** 승인한 제출의 화면을 지금 보고 있으면 그 탭이고, 그 제출로 새로 생긴 결제 문서면 문서도 준다. 본인 정보를 넣거나 사람에게 넘기기 직전에 다시 읽어 확인한다. */
     public PaymentTabResult choicePaymentWindow(McpCaller caller) {
         if (!purchase.usesChoice(caller) || refuseWrite(caller).isPresent()) {
             return paymentTabRefused("맡긴 구매의 결제 창이 아니다. 사람이 연 대화의 구매에서만 쓴다.");
@@ -215,10 +215,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return paymentTabRefused("결제 창을 확인하지 못했다. 화면을 다시 읽고 다시 부른다.");
             }
             ScreenRead screen = handoffRead(caller, null);
-            if (screen == null || purchase.paymentWindowSite(caller, screen.tabId()).isEmpty()) {
+            if (screen == null || !purchase.submittedTab(caller, screen.tabId())) {
                 return paymentTabRefused("지금 화면은 승인한 결제가 연 창이 아니라 본인 정보를 넣지 않았다. browser_page_read 로 화면을 다시 확인하고, 결제 창이 아니면 주문 내역으로 결과를 확인한다.");
             }
-            return new PaymentTabResult(screen.tabId(), null);
+            return new PaymentTabResult(screen.tabId(), null, purchase.paymentDocument(caller, screen).isPresent() ? screen.documentOpened() : null);
         });
     }
 
@@ -630,6 +630,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get());
             }
+            purchase.linksPressed(caller, screen, steps);
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff, handoff && paymentHandoff), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
@@ -872,6 +873,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return startFailure(caller, started.failed().get(), true, serviceId);
         }
         try {
+            purchase.addressOpened(caller);
             var page = tabs.open(caller.user().id(), caller.browserTabScope(), url.strip(), scopedStart || access.canStart(caller), sites.get());
             if (page.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);

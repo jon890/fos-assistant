@@ -553,7 +553,7 @@ class SimpleAuthScreensTest {
             return Map.of("submitted", true);
         };
 
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), SimpleAuthScreensTest::paymentValues)).isEqualTo(PaymentIdentityOutcome.REQUESTED);
 
         assertThat(typed).containsExactlyInAnyOrder(PHONE, "900101");
         assertThat(sent).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "payment").containsEntry("tabId", TAB)
@@ -570,13 +570,18 @@ class SimpleAuthScreensTest {
             return paymentValues();
         };
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "password", "생년월일", 0), button(2, "결제 요청"));
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"), input(3, "text", "인증번호", 0));
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
         elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), input(2, "text", "이름", 0));
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.INVALID);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.INVALID);
+        elements = List.of(input(0, "tel", "휴대폰 번호", 0), input(1, "text", "생년월일", 0), button(2, "결제 요청"));
+        String judged = String.valueOf(origin);
+        origin = origin + 1;
+        assertThat(screens.requestPayment(OWNER, TAB, judged, paymentRequest(), opening)).as("결제 문서로 확인한 뒤 다른 문서로 바뀌었다")
+            .isEqualTo(PaymentIdentityOutcome.UNREADABLE);
         url = "http://auth.example.com/simple";
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), opening)).isEqualTo(PaymentIdentityOutcome.UNFIT);
 
         assertThat(opened).isEmpty();
     }
@@ -596,12 +601,12 @@ class SimpleAuthScreensTest {
             throw new BrowserLoginLink.Refused(code.get());
         };
 
-        assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
+        assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), Optional::empty)).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
         assertThat(sends).isEmpty();
         for (String refused : List.of("timeout", "page_changed", "invalid_login_request")) {
             sends.clear();
             code.set(refused);
-            assertThat(screens.requestPayment(OWNER, TAB, paymentRequest(), SimpleAuthScreensTest::paymentValues)).as(refused)
+            assertThat(screens.requestPayment(OWNER, TAB, String.valueOf(origin), paymentRequest(), SimpleAuthScreensTest::paymentValues)).as(refused)
                 .isEqualTo(PaymentIdentityOutcome.UNSURE);
             assertThat(sends).as(refused).hasSize(1);
         }

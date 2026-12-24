@@ -29,9 +29,12 @@ import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
+import com.bifos.assistant.mcp.browser.domain.SubmittedPayment;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -70,8 +73,14 @@ public class BrowserPurchaseGrant {
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
-    /** 본인 정보를 준비한 구매와 그 제출이 연 결제 창이다. 실행마다 하나이고 제출 전에는 {@code tab} 이 없다. */
-    private final Map<Long, PaymentWindow> paymentWindows = new LinkedHashMap<>();
+    /** 제출하기 전에 본인 정보를 준비한 구매의 사이트다. 실행마다 하나다. */
+    private final Map<Long, String> identitySites = new LinkedHashMap<>();
+    /** 승인한 제출의 기록이다. 실행마다 하나다. */
+    private final Map<Long, SubmittedPayment> payments = new LinkedHashMap<>();
+    /** 비서가 제출 뒤 주소를 열거나 다른 사이트의 링크를 눌러, 지금 화면이 결제 창에서 이어진 것인지 알 수 없는 실행이다. */
+    private final Set<Long> ledAway = new LinkedHashSet<>();
+    /** 결제 창에 값을 넣거나 사람에게 넘기는 호출이 차례를 잡은 실행이다. */
+    private final Set<Long> windowsClaimed = new LinkedHashSet<>();
     /** 제출이 새 탭을 열었거나 본인 정보를 준비해 두어, 아직 결제 창을 마쳐야 하는 실행이다. */
     private final Set<Long> windowsToFinish = new LinkedHashSet<>();
 
@@ -109,42 +118,108 @@ public class BrowserPurchaseGrant {
 
     /** 결제 창에 넣을 본인 정보를 준비했다. 제출로 열린 창을 비서가 읽고 채울 수 있게, 제출 직후 사람에게 바로 넘기지 않는다. */
     public synchronized void identityReady(McpCaller caller, String site) {
-        paymentWindows.put(caller.executionId(), new PaymentWindow(site, null));
-        if (paymentWindows.size() > 1024) {
-            paymentWindows.remove(paymentWindows.keySet().iterator().next());
+        identitySites.put(caller.executionId(), site);
+        if (identitySites.size() > 1024) {
+            identitySites.remove(identitySites.keySet().iterator().next());
         }
     }
 
 
-    private synchronized boolean paymentOpened(McpCaller caller, String site, String tab, boolean opened) {
-        PaymentWindow prepared = paymentWindows.get(caller.executionId());
-        if (opened || prepared != null) {
-            windowsToFinish.add(caller.executionId());
+    private synchronized boolean paymentOpened(McpCaller caller, ScreenRead sheet, Bound grant, String openedTab, Set<String> tabsBefore) {
+        Long execution = caller.executionId();
+        String prepared = identitySites.get(execution);
+        if (openedTab != null || prepared != null) {
+            windowsToFinish.add(execution);
             if (windowsToFinish.size() > 1024) {
                 windowsToFinish.remove(windowsToFinish.iterator().next());
             }
         }
-        paymentWindows.put(caller.executionId(), new PaymentWindow(prepared == null ? LoginSites.site(site).orElse("") : prepared.site(), tab));
+        ledAway.remove(execution);
+        windowsClaimed.remove(execution);
+        payments.put(execution, new SubmittedPayment(prepared == null ? LoginSites.site(sheet.read().site()).orElse("") : prepared, grant.tab(),
+            sheet.documentOpened(), sheet.read().site(), openedTab == null ? grant.tab() : openedTab, tabsBefore, grant.since()));
+        if (payments.size() > 1024) {
+            Long oldest = payments.keySet().iterator().next();
+            payments.remove(oldest);
+            ledAway.remove(oldest);
+            windowsClaimed.remove(oldest);
+        }
         return prepared != null;
     }
 
 
-    /** 이 실행의 승인한 제출이 연 결제 창이나 그 창이 직접 연 창이고, 그 제출이 결과를 기다리는 중인가. 맞으면 본인 정보를 저장한 사이트다. */
-    public Optional<String> paymentWindowSite(McpCaller caller, String tab) {
-        PaymentWindow opened;
+    /** 이 실행의 승인한 제출이 결과를 기다리는 중이면 그 제출이다. */
+    private Optional<SubmittedPayment> waitingPayment(McpCaller caller) {
+        SubmittedPayment payment;
         synchronized (this) {
-            opened = paymentWindows.get(caller.executionId());
+            payment = payments.get(caller.executionId());
         }
-        if (opened == null || opened.tab() == null || !usesChoice(caller) || !attended(caller) || !submissions.awaitingResult(caller.originExecution())) {
-            return Optional.empty();
+        return Optional.ofNullable(payment).filter(each -> usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution()));
+    }
+
+
+    /** 결과를 기다리는 제출의 주문서 탭이거나 그 제출이 연 탭, 그 탭이 직접 연 탭인가. 사람에게 넘길 수 있는 화면이고, 본인 정보를 넣어도 된다는 뜻은 아니다. */
+    public boolean submittedTab(McpCaller caller, String tab) {
+        return waitingPayment(caller).filter(payment -> payment.tab().equals(tab) || tabs.directlyOpenedBy(caller.user().id(), tab, payment.tab())).isPresent();
+    }
+
+
+    /** 지금 화면이 승인한 제출로 새로 생긴 결제 문서면 본인 정보를 저장한 사이트다. 주문서이거나 확실하지 않으면 빈 값이다. */
+    public Optional<String> paymentDocument(McpCaller caller, ScreenRead screen) {
+        SubmittedPayment payment = waitingPayment(caller).orElse(null);
+        synchronized (this) {
+            if (payment == null || ledAway.contains(caller.executionId())) {
+                return Optional.empty();
+            }
         }
-        return opened.tab().equals(tab) || tabs.directlyOpenedBy(caller.user().id(), tab, opened.tab()) ? Optional.of(opened.site()) : Optional.empty();
+        boolean child = !screen.tabId().equals(payment.tab()) && tabs.directlyOpenedBy(caller.user().id(), screen.tabId(), payment.tab());
+        Instant now = tabs.screenSince(caller.user().id()).orElse(null);
+        return payment.paymentDocument(screen.tabId(), child, screen.documentOpened(), screen.read().site(), now)
+            ? Optional.of(payment.identitySite()) : Optional.empty();
+    }
+
+
+    /**
+     * 결제 창에 값을 보내거나 사람에게 넘길 차례를 한 호출만 잡는다. 동시에 두 번 불러도 앱 요청이 한 번만 가게 한다.
+     *
+     * @return 본인 정보를 저장한 사이트. 다른 호출이 이미 잡았거나 창을 마쳤으면 빈 값이다
+     */
+    public synchronized Optional<String> claimPaymentWindow(McpCaller caller) {
+        SubmittedPayment payment = payments.get(caller.executionId());
+        return payment != null && windowsClaimed.add(caller.executionId()) ? Optional.of(payment.identitySite()) : Optional.empty();
+    }
+
+
+    /** 아무 값도 보내지 않은 것이 확실할 때만 차례를 돌려준다. */
+    public synchronized void releasePaymentWindow(McpCaller caller) {
+        windowsClaimed.remove(caller.executionId());
+    }
+
+
+    /** 비서가 주소를 열었다. 그 뒤의 화면은 결제 창에서 이어진 것인지 알 수 없다. */
+    public synchronized void addressOpened(McpCaller caller) {
+        if (payments.containsKey(caller.executionId())) {
+            ledAway.add(caller.executionId());
+        }
+    }
+
+
+    /** 다른 사이트로 가는 링크를 누르면 주소를 연 것과 같다. 단추와 사이트가 스스로 옮기는 것은 결제 창의 다음 단계로 본다. */
+    public void linksPressed(McpCaller caller, ScreenRead screen, List<PageStep> steps) {
+        String here = LoginSites.site(screen.read().site()).orElse("");
+        if (steps.stream().flatMap(step -> screen.read().element(step.ref()).stream()).map(row -> row.get(PageRead.DESTINATION))
+            .anyMatch(href -> href != null && !LoginSites.site(WebHosts.host(href.toString())).orElse("").equals(here))) {
+            addressOpened(caller);
+        }
     }
 
 
     /** 이 실행은 그 결제 창에 본인 정보를 다시 넣지 못하고, 결과는 주문 내역으로 확인한다. */
     public synchronized void leavePaymentWindow(McpCaller caller) {
-        paymentWindows.remove(caller.executionId());
+        identitySites.remove(caller.executionId());
+        payments.remove(caller.executionId());
+        ledAway.remove(caller.executionId());
+        windowsClaimed.remove(caller.executionId());
         windowsToFinish.remove(caller.executionId());
     }
 
@@ -474,6 +549,7 @@ public class BrowserPurchaseGrant {
         boolean fillable = false;
         PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
+        Set<String> tabsBefore = tabs.tabIds(caller.user().id()).orElse(null);
         try {
             var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
             dialogs = result.toldDialogs();
@@ -487,7 +563,7 @@ public class BrowserPurchaseGrant {
             }
             if (result.done() == 1) {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
-                fillable = paymentOpened(caller, screen.read().site(), next, result.openedTabId() != null);
+                fillable = paymentOpened(caller, screen, grant, result.openedTabId(), tabsBefore);
                 var read = after.apply(next);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
                 if (!fillable && read != null && next.equals(read.tabId()) && read.read().authenticationRequired()

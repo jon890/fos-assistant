@@ -200,8 +200,7 @@ class ChoiceCards {
                     + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. "
                     + (card.filter(LastChoice.Card::undecided).isPresent() ? METHOD_LATER : METHOD_CHOSEN)
                     + (card.filter(method -> method.lastFour() != null).isPresent() ? "" : PAY_APP)
-                    + "결제 수단을 고르는 화면으로 넘어가는 단추는 이름이 결제하기여도 아직 제출이 아니므로 submission 없이 purchase=true 로 누른다. "
-                    + "결제 수단과 최종 금액이 정해진 화면에서 결제가 나가거나 결제 앱과 인증 화면을 여는 마지막 단추만 제출이다. 어느 쪽인지 분명하지 않으면 제출로 다룬다. "
+                    + "결제 수단과 최종 금액이 정해진 화면에서 결제가 나가거나 결제 앱과 인증 화면을 여는 마지막 단추가 제출이다. 어느 쪽인지 분명하지 않으면 제출로 다룬다. "
                     + "제출은 browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
                     + "제출 뒤 결제 비밀번호, 인증번호, 결제 앱 승인은 사람이 한다. 새로 동의해야 하는 필수 약관도 대신 동의하지 않는다. "
                     + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 일반 준비 동작으로는 결제를 제출하지 않는다."

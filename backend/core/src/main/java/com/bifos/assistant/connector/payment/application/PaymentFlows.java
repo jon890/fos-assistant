@@ -328,7 +328,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 직접 결제 뒤의 추가 인증은 주문서 묶음에 속한다. 서버가 저장한 인증 안내로 구분한다. 안내를 풀지 못하면 제출 여부를 단정하지 않는다. */
     private boolean verification(ConnectorAction row) {
         String note = bodies.handoffNote(row);
-        return PaymentHandoffService.VERIFY_NOTE.equals(note) || PaymentHandoffService.APP_NOTE.equals(note) || row.handoff().note() != null && note == null;
+        return PaymentHandoffService.VERIFY_NOTE.equals(note) || row.handoff().note() != null && note == null;
     }
 
 

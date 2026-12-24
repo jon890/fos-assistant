@@ -310,13 +310,14 @@ public class SimpleAuthScreens {
      * 승인한 구매가 연 결제 창에 휴대폰 번호와 생년월일을 넣고 요청 단추를 한 번 누른다. 사이트가 연 그 창에 결제 세션이 있어 새 로그인 창을 열지 않는다. 적은 칸과
      * 단추를 다시 읽어 확인한 뒤에만 값을 꺼내고, 비밀번호 칸이나 적지 않은 글자 칸이 있으면 꺼내지 않는다. 보낸 뒤의 실패는 눌렀는지 모르므로 다시 보내지 않는다.
      *
+     * @param document 부른 쪽이 결제 문서로 확인한 문서가 열린 시각. 지금 문서와 다르면 값을 꺼내지 않는다. 그 뒤 문서가 바뀌면 서비스가 누르기 직전까지 거절한다
      * @param request 앱과 여는 항목 없이 칸과 요청 단추만 적은 요소
      * @param opening 확인을 지난 뒤 넣을 값을 꺼낸다. 여기서 받은 값은 지운다
      */
-    public PaymentIdentityOutcome requestPayment(Long userId, String tab, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening) {
+    public PaymentIdentityOutcome requestPayment(Long userId, String tab, String document, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening) {
         AtomicBoolean sent = new AtomicBoolean();
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab)) {
-            return driver.onService(userId, target -> requestPayment(target, tab, request, opening, sent))
+            return driver.onService(userId, target -> requestPayment(target, tab, document, request, opening, sent))
                 .orElseGet(() -> sent.get() ? PaymentIdentityOutcome.UNSURE : PaymentIdentityOutcome.UNREADABLE);
         } catch (RuntimeException ex) {
             log.info("payment identity request failed sent={} kind={}", sent.get(), ex.getClass().getSimpleName());
@@ -325,7 +326,7 @@ public class SimpleAuthScreens {
     }
 
 
-    private PaymentIdentityOutcome requestPayment(Target target, String tab, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening,
+    private PaymentIdentityOutcome requestPayment(Target target, String tab, String document, SimpleAuthRequest request, Supplier<Optional<SimpleAuthValues>> opening,
         AtomicBoolean sent) {
         List<String> refs = new ArrayList<>(request.fields().stream().map(SimpleAuthRequest.Field::ref).toList());
         refs.add(request.submit());
@@ -334,6 +335,9 @@ public class SimpleAuthScreens {
         }
         LoginServiceScreen screen = work(target, tab, refs, refs);
         LoginScreenDigest digest = screen.digest();
+        if (digest.timeOrigin() <= 0 || digest.timeOrigin() != Double.parseDouble(document)) {
+            return PaymentIdentityOutcome.UNREADABLE;
+        }
         String site = LoginSites.site(digest.host()).orElse("");
         if (!digest.https() || site.isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
             return PaymentIdentityOutcome.UNFIT;

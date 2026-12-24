@@ -376,6 +376,19 @@ public class BrowserTabControl {
     }
 
 
+    /** 지금 열린 모든 탭의 번호다. 읽지 못하면 빈 값이다. */
+    public Optional<Set<String>> tabIds(Long userId) {
+        return running(userId).flatMap(browser -> {
+            try {
+                return Optional.of(targets.windows(browser.target()).stream().map(CdpTarget::id).collect(Collectors.toUnmodifiableSet()));
+            } catch (RuntimeException ex) {
+                log.debug("browser tab ids lookup failed kind={}", ex.getClass().getSimpleName());
+                return Optional.empty();
+            }
+        });
+    }
+
+
     /** 에이전트가 쥔 탭과 지킬 탭, Control Plane 이 로그인 칸에 넣는 로그인 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
     Set<String> blocked(Long userId, RunningBrowser running, List<CdpTarget> pages) {
         return blocked(userId, running, pages, null);

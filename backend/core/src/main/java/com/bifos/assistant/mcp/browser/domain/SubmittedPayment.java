@@ -1,0 +1,43 @@
+package com.bifos.assistant.mcp.browser.domain;
+
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 승인한 결제 단추를 누른 순간의 기록이다. 그 뒤 화면이 이 제출로 새로 생긴 결제 문서인지 판단한다. 주문서에는 "결제하기" 와 주문자의 휴대폰 번호 칸이 함께 있어, 주문서를
+ * 결제 창으로 잘못 보면 본인 정보를 넣고 결제를 한 번 더 누른다. 확실하지 않으면 결제 문서가 아니라고 본다.
+ *
+ * @param identitySite 본인 정보를 저장한 사이트
+ * @param sheetTab 결제 단추를 누른 주문서의 탭
+ * @param sheetDocument 그 주문서가 열린 시각
+ * @param sheetSite 그 주문서의 호스트
+ * @param tab 제출이 연 새 탭. 열지 않았으면 주문서의 탭이다
+ * @param tabsBefore 누르기 전에 있던 탭. 읽지 못했으면 null 이다
+ * @param since 브라우저가 그 화면으로 켜진 시각. 사람이 화면을 가져갔다 돌려주면 달라진다
+ */
+public record SubmittedPayment(String identitySite, String sheetTab, String sheetDocument, String sheetSite, String tab, Set<String> tabsBefore,
+    Instant since) {
+
+    /**
+     * 지금 문서가 이 제출로 새로 생긴 결제 문서인가. 결제 대행사에서 간편결제 회사로 넘어가듯 결제 창이 스스로 다른 사이트로 옮겨 가는 것은 따른다. 주문한 사이트의
+     * 문서는 새로 열렸어도 받지 않는다. 결제가 실패하고 돌아온 주문서와 구분할 수 없다.
+     *
+     * @param child 이 제출의 탭이 직접 연 탭인가
+     * @param document 지금 문서가 열린 시각
+     * @param host 지금 문서의 호스트
+     */
+    public boolean paymentDocument(String current, boolean child, String document, String host, Instant now) {
+        List<String> ordered = LoginSites.site(sheetSite).map(LoginSites::serviceDomains).orElse(List.of());
+        String site = LoginSites.site(host).orElse("");
+        if (ordered.isEmpty() || site.isEmpty() || ordered.contains(site) || document == null || document.isEmpty() || !since.equals(now)) {
+            return false;
+        }
+        if (current.equals(sheetTab)) {
+            return tab.equals(sheetTab) && !document.equals(sheetDocument);
+        }
+        // 제출 전부터 열려 있던 탭은 주문서가 연 것이어도 이 결제의 창이 아니다
+        return current.equals(tab) || child && tabsBefore != null && !tabsBefore.contains(current);
+    }
+}

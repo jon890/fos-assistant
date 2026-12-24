@@ -974,14 +974,15 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         when(submissions.handAppApproval(execution, "PAY")).thenReturn(true);
-        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
-        var auth = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.test", "앱에서 승인", "", false, List.of(), false, "S2", true, "", false, true),
-            null, PRODUCT, "1");
+        var auth = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "앱에서 승인", "", false, List.of(), false, "S2", true, "", false, true),
+            null, PRODUCT, "2");
         gate.remember(caller, seen);
-        assertThat(gate.assignedOrder(caller)).contains(new PaymentWindow("shop.example.test", "T1"));
+        assertThat(gate.assignedOrder(caller)).contains(new PaymentWindow("shop.example.com", "T1"));
         gate.identityReady(caller, "example.test");
-        assertThat(gate.paymentWindowSite(caller, "T1")).as("제출 전").isEmpty();
+        assertThat(gate.paymentDocument(caller, seen)).as("제출 전").isEmpty();
+        assertThat(gate.claimPaymentWindow(caller)).as("제출 전").isEmpty();
         when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", "PAY"));
 
         // 제출을 보낸 뒤에야 결과를 기다린다
@@ -992,19 +993,82 @@ class BrowserPurchaseGrantTest {
         assertThat(outcome.body()).containsEntry("status", "checking_orders");
         assertThat(outcome.body().get("message").toString()).contains("browser_payment_identity", "다시 누르지 않는다");
         verify(submissions).sent(execution, claim, null);
-        assertThat(gate.paymentWindowSite(caller, "PAY")).contains("example.test");
+        assertThat(gate.paymentDocument(caller, auth)).contains("example.test");
+        assertThat(gate.paymentDocument(caller, seen)).as("주문서").isEmpty();
         for (var again : List.of(gate.checkingOrders(caller).orElseThrow(),
             gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> auth))) {
             assertThat(again.body()).as("결제 창을 마치기 전에는 주문 내역으로 보내지 않는다").containsEntry("status", "checking_orders")
                 .containsEntry("payment_window", true).containsEntry("message", RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE));
         }
         verify(acts, times(1)).assigned(anyLong(), any(), any(), any(), any(), any());
-        assertThat(gate.paymentWindowSite(caller, "OTHER")).isEmpty();
+        assertThat(gate.submittedTab(caller, "PAY")).isTrue();
+        assertThat(gate.submittedTab(caller, "OTHER")).isFalse();
+        assertThat(gate.claimPaymentWindow(caller)).contains("example.test");
+        assertThat(gate.claimPaymentWindow(caller)).as("다른 호출이 보내는 중").isEmpty();
+        gate.releasePaymentWindow(caller);
+        assertThat(gate.claimPaymentWindow(caller)).as("아무 값도 보내지 않아 돌려줬다").contains("example.test");
         when(submissions.awaitingResult(execution)).thenReturn(false);
-        assertThat(gate.paymentWindowSite(caller, "PAY")).isEmpty();
+        assertThat(gate.paymentDocument(caller, auth)).isEmpty();
+        assertThat(gate.submittedTab(caller, "PAY")).isFalse();
         when(submissions.awaitingResult(execution)).thenReturn(true);
         assertThat(gate.handPaymentWindow(caller, "PAY", true)).isTrue();
-        assertThat(gate.paymentWindowSite(caller, "PAY")).as("넘긴 뒤").isEmpty();
+        assertThat(gate.paymentDocument(caller, auth)).as("넘긴 뒤").isEmpty();
+        assertThat(gate.claimPaymentWindow(caller)).as("넘긴 뒤").isEmpty();
         assertThat(gate.checkingOrders(caller).orElseThrow().body()).as("넘긴 뒤에는 주문 내역을 본다").doesNotContainKey("payment_window");
+    }
+
+
+    @Test
+    @DisplayName("새 창이 열리지 않은 제출에서는 주문서가 아니라 옮겨 간 결제 문서만 받고, 비서가 주소를 열거나 다른 사이트의 링크를 누른 뒤의 화면은 받지 않는다")
+    void paymentDocumentOnlyFollowsTheSite() {
+        var execution = mock(AgentExecution.class);
+        var submissions = mock(PurchaseSubmissions.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var acts = mock(BrowserPageActs.class);
+        var tabs = mock(BrowserTabControl.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.registered(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(tabs.tabIds(7L)).thenReturn(Optional.of(Set.of("T1")));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", null));
+        var sheet = paymentScreen("shop.example.com", "S1", "1");
+        var redrawn = paymentScreen("shop.example.com", "S1", "1");
+        var moved = paymentScreen("pay.example.org", "S2", "2");
+        Runnable submit = () -> {
+            when(submissions.awaitingResult(execution)).thenReturn(false);
+            gate.remember(caller, sheet);
+            gate.submit(caller, PageActScreen.seen(sheet, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> sheet);
+            when(submissions.awaitingResult(execution)).thenReturn(true);
+        };
+
+        submit.run();
+        assertThat(gate.submittedTab(caller, "T1")).as("사람에게 넘길 수는 있다").isTrue();
+        assertThat(gate.paymentDocument(caller, redrawn)).as("새 창이 열리지 않은 주문서").isEmpty();
+        assertThat(gate.paymentDocument(caller, moved)).contains("example.com");
+        gate.linksPressed(caller, moved, List.of(PageStep.click("e2")));
+        assertThat(gate.paymentDocument(caller, moved)).as("같은 사이트의 다음 단계").isPresent();
+        gate.linksPressed(caller, moved, List.of(PageStep.click("e3")));
+        assertThat(gate.paymentDocument(caller, moved)).as("다른 사이트의 링크를 눌렀다").isEmpty();
+
+        submit.run();
+        assertThat(gate.paymentDocument(caller, moved)).isPresent();
+        gate.addressOpened(caller);
+        assertThat(gate.paymentDocument(caller, moved)).as("비서가 주소를 열었다").isEmpty();
+    }
+
+
+    private static ScreenRead paymentScreen(String site, String document, String opened) {
+        return new ScreenRead("T1", new PageRead(PageReadStatus.OK, site, "화면", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true),
+                Map.of("ref", "e2", "kind", "link", "label", "다음", "destination", "https://" + site + "/next"),
+                Map.of("ref", "e3", "kind", "link", "label", "이벤트", "destination", "https://event.example.net/")),
+            false, document, true, "", true, false), null, "https://" + site + "/", opened);
     }
 }
