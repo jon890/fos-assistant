@@ -365,8 +365,8 @@ public class ProductOffers {
 
     /** 다른 구매의 제출이 끝나면 승인을 적고 결제한다. {@link #SUBMIT_WAIT} 안에 끝나지 않으면 승인하지 않은 카드로 두어 사람이 다시 누를 수 있게 한다. */
     private void payAfterOthers(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool) {
-        long until = System.nanoTime() + SUBMIT_WAIT.toNanos();
-        while (System.nanoTime() < until) {
+        Instant until = clock.instant().plus(SUBMIT_WAIT);
+        while (clock.instant().isBefore(until)) {
             try {
                 Thread.sleep(SUBMIT_POLL.toMillis());
                 var started = decide(user, offerId, decision, tool).started();

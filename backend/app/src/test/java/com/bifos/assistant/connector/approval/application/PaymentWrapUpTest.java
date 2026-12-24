@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
@@ -119,6 +120,42 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).as("확정 claim 을 한 번 적었다").isNotNull();
         verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+    }
+
+
+    @Test
+    @DisplayName("인증 뒤 확정 단추를 누르려는데 다른 구매가 제출 중이면 기다렸다가, 그 제출이 끝난 뒤 한 번만 누른다")
+    void confirmWaitsForOtherPurchase() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        Long other = otherPurchaseSubmitting();
+
+        var running = startWaiting(() -> handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE));
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+
+        otherPurchaseEnded(other);
+        running.get(20, TimeUnit.SECONDS);
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    @Test
+    @DisplayName("인증 뒤 확정 단추를 누르려는데 다른 구매가 2분 안에 끝나지 않으면, 누르지 않고 확정 권한도 쓰지 않는다")
+    void confirmGivesUpAfterTwoMinutes() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        otherPurchaseSubmitting();
+
+        var running = startWaiting(() -> handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE));
+        clock.advance(Duration.ofMinutes(2));
+        running.get(20, TimeUnit.SECONDS);
+
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
     }
 
 

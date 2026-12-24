@@ -728,21 +728,37 @@ class ProductOffersTest extends ProductOfferTestBase {
     void paysAfterOtherSubmissionEnds() throws Exception {
         var ready = prepareFinalPurchase();
         waitForPaymentAuthentication();
-        var origin = owners.resolve(profile, session, session);
-        var other = actions.save(ConnectorAction.decided(user.id(), "other-shop", origin.agentId(), origin, "mcp__other-shop__pay_order", "pay_order",
-            new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS), false, UUID.randomUUID().toString(),
-            "a".repeat(64), now));
-        jdbc.update("update connector_action set status = 'EXECUTING', product_offer_id = (select id from product_offer where public_id = ?) where id = ?",
-            ready.offerId(), other.id());
+        Long other = otherPurchaseSubmitting();
 
         var waiting = offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
         assertThat(waiting.actionId()).as("기다리는 동안에는 승인도 적지 않는다").isNull();
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
 
-        jdbc.update("update connector_action set status = 'FAILED' where id = ?", other.id());
+        otherPurchaseEnded(other);
         background.awaitIdle(Duration.ofSeconds(10));
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(onlyCard().actionId()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("승인한 결제가 다른 구매를 5분 기다려도 자리가 나지 않으면 결제하지 않고 승인 전 카드로 두며, 사람이 다시 누르면 그때 한 번 결제한다")
+    void approvalGivesUpAfterFiveMinutes() throws Exception {
+        clock.set(now);
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+
+        offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        clock.advance(Duration.ofMinutes(5));
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(onlyCard().actionId()).as("승인을 적지 않는다").isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        otherPurchaseEnded(other);
+        offers.decidePurchase(user, ready.offerId(), approve(onlyCard().purchaseApproval()));
+        background.awaitIdle(Duration.ofSeconds(20));
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
     }
 
 

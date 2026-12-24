@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -177,6 +178,41 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(JSON.readTree(sentArgs().get(1)).path("checkoutRef").stringValue()).isEqualTo("DRAFT2");
+    }
+
+
+    @Test
+    @DisplayName("인증이 만료돼 다시 제출하려는데 다른 구매가 제출 중이면 기다렸다가, 그 제출이 끝난 뒤 한 번만 다시 누른다")
+    void resubmitWaitsForOtherPurchase() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        Long other = otherPurchaseSubmitting();
+
+        var running = startWaiting(() -> openExpiredAndFindNothing(waiting));
+        assertThat(sentArgs()).as("기다리는 동안 다시 보내지 않는다").hasSize(1);
+
+        otherPurchaseEnded(other);
+        running.get(20, TimeUnit.SECONDS);
+        assertThat(sentArgs()).as("처음 제출과 다시 누르기 한 번이다").hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("인증이 만료돼 다시 제출하려는데 다른 구매가 2분 안에 끝나지 않으면, 다시 누르지 않고 결과 모름으로 닫는다")
+    void resubmitGivesUpAfterTwoMinutes() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        Long other = otherPurchaseSubmitting();
+
+        var running = startWaiting(() -> openExpiredAndFindNothing(waiting));
+        clock.advance(Duration.ofMinutes(2));
+        running.get(20, TimeUnit.SECONDS);
+
+        assertThat(sentArgs()).as("처음 제출 한 번뿐이다").hasSize(1);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).isNull();
+        otherPurchaseEnded(other);
+        assertThat(flowOf(waiting).phase()).as("나중에 자리가 나도 다시 누르지 않는다").isEqualTo(PaymentPhase.UNKNOWN);
     }
 
 

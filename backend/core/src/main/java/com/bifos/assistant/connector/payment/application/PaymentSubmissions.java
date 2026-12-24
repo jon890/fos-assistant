@@ -301,7 +301,7 @@ public class PaymentSubmissions implements PaymentSubmission {
      * {@code claim} 을 부르지 않고 거짓을 낸다.
      */
     private boolean whenOnlySubmission(Long userId, Long approvalActionId, BooleanSupplier claim) {
-        long until = System.nanoTime() + TURN_WAIT.toNanos();
+        Instant until = clock.instant().plus(TURN_WAIT);
         while (true) {
             Optional<Boolean> claimed = new TransactionTemplate(transactionManager).execute(status -> {
                 users.findByIdForUpdate(userId).orElseThrow();
@@ -310,7 +310,7 @@ public class PaymentSubmissions implements PaymentSubmission {
             if (claimed.isPresent()) {
                 return claimed.get();
             }
-            if (System.nanoTime() >= until) {
+            if (!clock.instant().isBefore(until)) {
                 log.info("다른 구매의 제출이 끝나지 않아 누르지 않음 approvalId={}", approvalActionId);
                 return false;
             }
