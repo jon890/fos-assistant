@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserEntryPress;
 import com.bifos.assistant.browser.application.dto.EntryPress;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
@@ -30,23 +31,23 @@ public class SimpleAuthEntryOpener {
      * @param checked {@link SimpleAuthEntryCheck} 가 받은 화면과 요소
      * @return 누른 결과. 이 탭에서 이미 눌렀거나 그 항목의 서명을 읽지 못했으면 누르지 않고 {@link EntryPress#NOT_PRESSED} 다
      */
-    public EntryPress open(Long userId, SimpleAuthEntryChecked checked) {
+    public EntryPress open(BrowserKey browserKey, SimpleAuthEntryChecked checked) {
         String tab = checked.seen().tabId();
-        Optional<SimpleAuthEntry> entry = screens.entry(userId, tab, checked.ref());
-        if (entry.isEmpty() || !entries.reserve(userId, tab, entry.get().url(), entry.get().target())) {
+        Optional<SimpleAuthEntry> entry = screens.entry(browserKey, tab, checked.ref());
+        if (entry.isEmpty() || !entries.reserve(browserKey, tab, entry.get().url(), entry.get().target())) {
             return EntryPress.NOT_PRESSED;
         }
         EntryPress result = EntryPress.UNSURE;
         try {
-            result = press.press(userId, checked.seen(), checked.target(), checked.site(), checked.ownedSites(), checked.inside());
+            result = press.press(browserKey, checked.seen(), checked.target(), checked.site(), checked.ownedSites(), checked.inside());
             if (result == EntryPress.OPENED) {
                 // 열렸다고 판정한 항목만 인증 탭에서 다시 누를 수 있다. 경계를 벗어났거나 결과를 모르면 다시 누르지 않는 기억만 남는다
-                entries.confirm(userId, tab);
+                entries.confirm(browserKey, tab);
             }
             return result;
         } finally {
             if (!result.mayHavePressed()) {
-                entries.release(userId, tab);
+                entries.release(browserKey, tab);
             }
         }
     }
