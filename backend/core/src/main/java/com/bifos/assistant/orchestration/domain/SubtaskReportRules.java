@@ -55,9 +55,13 @@ public record SubtaskReportRules(
     }
 
 
-    /** 자르고 가린 보고다. {@link #problem} 이 빈 값인 보고에만 부른다. */
+    /**
+     * 자르고 가린 보고다. {@link #problem} 이 빈 값인 보고에만 부른다. 목표를 이뤘으면 사이트가 막아 멈춘 것이 아니고, 막아 멈췄으면 {@code achieved} 를
+     * 빠뜨렸어도 이루지 못한 것이다.
+     */
     public SubtaskReport clean(SubtaskReport raw) {
         String kind = raw.kind() == null ? null : raw.kind().strip().toLowerCase(Locale.ROOT);
+        boolean siteBlocked = raw.siteBlocked() && !Boolean.TRUE.equals(raw.achieved());
         return new SubtaskReport(
             kind != null && SubtaskReport.KINDS.contains(kind) ? kind : null,
             hide(raw.basis(), basisMaxChars),
@@ -68,7 +72,8 @@ public record SubtaskReportRules(
             null,
             null,
             raw.steps(),
-            raw.achieved());
+            siteBlocked ? Boolean.FALSE : raw.achieved(),
+            siteBlocked);
     }
 
 

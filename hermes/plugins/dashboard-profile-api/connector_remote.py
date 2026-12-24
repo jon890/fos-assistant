@@ -260,7 +260,8 @@ async def _remote_streams(server: dict, values: dict, timeout: float, seen: Opti
     """원격 MCP 서버에 Streamable HTTP 로 붙어 읽기와 쓰기 스트림을 내준다(ADR-20261026 remote-mcp-plugin).
 
     redirect 는 따라가지 않는다. 토큰 헤더가 다른 호스트로 가지 않고, redirect 응답은 호출 실패가 된다.
-    SDK 의 기본 클라이언트는 redirect 를 따라가므로 클라이언트를 직접 만들어 넘긴다. 넘긴 클라이언트는 SDK 가 닫지 않는다.
+    SDK 의 기본 클라이언트는 redirect 를 따라가므로 클라이언트를 직접 만들어 넘긴다. `mcp` 2.3.0 의 전송은
+    `follow_redirects` 를 보지 않고 같은 출처의 redirect 를 `max_redirects` 번까지 따라가므로 0 으로 둔다. 넘긴 클라이언트는 SDK 가 닫지 않는다.
     `seen` 을 주면 서버가 401 이나 403 으로 답했을 때 `seen["rejected"]` 를 참으로 둔다. 응답 본문과 주소는 담지 않는다.
     """
     import httpx2
@@ -280,7 +281,7 @@ async def _remote_streams(server: dict, values: dict, timeout: float, seen: Opti
                     seen["rejected"] = True
             # 크기 제한보다 먼저 본다. 거절 응답의 본문이 커도 상태는 남는다.
             hooks.insert(0, note_rejected)
-        async with httpx2.AsyncClient(headers=headers, follow_redirects=False, timeout=timeout,
+        async with httpx2.AsyncClient(headers=headers, follow_redirects=False, max_redirects=0, timeout=timeout,
                                      event_hooks={"response": hooks}) as client:
             async with streamable_http_client(server["url"], http_client=client) as streams:
                 yield streams
