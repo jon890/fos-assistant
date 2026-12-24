@@ -110,6 +110,18 @@ class ConnectionLastUsedTest {
 
 
     @Test
+    @DisplayName("오류는 아니지만 연결이나 로그인에서 멈춘 호출은 사용으로 세지 않고, 그 뒤 정상으로 끝난 호출은 센다")
+    void handedOffCallIsNotUse() {
+        String profile = mine.agent().hermesProfile();
+        traces.receive(profile, List.of(handedOff("call_1"), handedOff("")));
+        assertThat(lastUsed(mine)).isNull();
+
+        traces.receive(profile, List.of(trace("call_2", TOOL, false)));
+        assertThat(lastUsed(mine)).isEqualTo(NOW);
+    }
+
+
+    @Test
     @DisplayName("호출 번호가 없는 코드 실행 안의 성공한 호출도 사용으로 센다")
     void callInsideCodeExecutionIsUse() {
         traces.receive(mine.agent().hermesProfile(), List.of(trace("", TOOL, false)));
@@ -203,6 +215,11 @@ class ConnectionLastUsedTest {
 
     private static ToolTraceRecord trace(String callId, String tool, boolean failed) {
         return new ToolTraceRecord("root", "root", callId, tool, 5L, failed, failed ? "tool_error" : null, null, NOW);
+    }
+
+
+    private static ToolTraceRecord handedOff(String callId) {
+        return new ToolTraceRecord("root", "root", callId, TOOL, 5L, false, null, null, NOW, null, null, true);
     }
 
 

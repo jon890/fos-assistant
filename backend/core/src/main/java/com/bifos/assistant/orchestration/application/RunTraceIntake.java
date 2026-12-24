@@ -208,9 +208,9 @@ public class RunTraceIntake {
     }
 
 
-    /** 성공한 MCP 도구만 알린다. 듣는 쪽의 실패를 다루는 방식은 {@link #announce} 와 같다. */
+    /** 성공한 MCP 도구만 알린다. 연결이나 로그인에서 멈춰 사람에게 넘긴 호출은 끝나지 않은 일이라 알리지 않는다. 듣는 쪽의 실패를 다루는 방식은 {@link #announce} 와 같다. */
     private void announceSuccess(String profileName, ToolTraceRecord record) {
-        if (record.failed() || record.toolName() == null || !record.toolName().startsWith(MCP_PREFIX)) {
+        if (record.failed() || record.handedOff() || record.toolName() == null || !record.toolName().startsWith(MCP_PREFIX)) {
             return;
         }
         try {

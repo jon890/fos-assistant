@@ -21,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -76,6 +78,25 @@ class HttpHermesConnectorUseTest {
         assertThat(client.call(DEMO, "list_scopes", Map.of()).ok()).isTrue();
 
         assertThat(published).isEmpty();
+        server.verify();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+        연결 거절 | {"status":"HUMAN_ACTION_REQUIRED","message":"연결이 필요하다","handoff":{"code":"TOKEN_REJECTED","need":"connection"}}
+        로그인에서 멈춤 | {"status":"HUMAN_ACTION_REQUIRED","message":"로그인이 필요하다","handoff":{"code":"LOGIN_REQUIRED","need":"login","tab":"T1"}}
+        넘기기 칸만 있음 | {"handoff":{"code":"CAPTCHA","need":"captcha","tab":"T1"}}
+        """)
+    @DisplayName("오류는 아니지만 사람에게 넘기고 멈춘 실행은 알리지 않고 결과는 그대로 돌려준다")
+    void handedOffCallsAreSilent(String scenario, String result) {
+        server.expect(anything()).andRespond(withSuccess("{\"ok\":true,\"result\":" + result + "}", MediaType.APPLICATION_JSON));
+
+        CallResult answer = client(published::add).execute(PROFILE, DEMO, TOOL, "{}");
+
+        assertThat(answer.ok()).isTrue();
+        assertThat(answer.result().has("handoff")).isTrue();
+        assertThat(published).as(scenario).isEmpty();
         server.verify();
     }
 

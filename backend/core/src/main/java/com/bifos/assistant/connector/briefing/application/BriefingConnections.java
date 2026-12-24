@@ -80,10 +80,10 @@ public class BriefingConnections {
     }
 
 
-    /** 줄 도구를 부른다. 성공하면 그 연결의 사용을 알린다. 알림이 실패해도 받은 줄은 그대로 쓴다. */
+    /** 줄 도구를 부른다. 성공하면 그 연결의 사용을 알린다. 사람에게 넘기고 멈춘 결과는 사용이 아니다. 알림이 실패해도 받은 줄은 그대로 쓴다. */
     public CallResult call(ConnectorConnection connection, ConnectorManifest manifest) {
         CallResult result = verifier.briefing(connection, manifest);
-        if (result.ok()) {
+        if (result.ok() && !result.handedOff()) {
             try {
                 events.publishEvent(new ConnectionUsed(connection.id()));
             } catch (RuntimeException ex) {

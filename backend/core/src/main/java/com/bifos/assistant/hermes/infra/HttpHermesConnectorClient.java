@@ -197,9 +197,9 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     }
 
 
-    /** 성공한 호출만 알리고 결과를 그대로 돌려준다. 이미 실행된 호출의 결과를 알림 실패로 잃지 않게 예외는 종류만 남긴다. */
+    /** 성공한 호출만 알리고 결과를 그대로 돌려준다. 사람에게 넘기고 멈춘 결과는 끝나지 않은 일이라 알리지 않는다. 이미 실행된 호출의 결과를 알림 실패로 잃지 않게 예외는 종류만 남긴다. */
     private CallResult used(String profile, String connectorId, CallResult result) {
-        if (result.ok()) {
+        if (result.ok() && !result.handedOff()) {
             try {
                 events.publishEvent(new ConnectorCallSucceeded(profile, connectorId));
             } catch (RuntimeException ex) {

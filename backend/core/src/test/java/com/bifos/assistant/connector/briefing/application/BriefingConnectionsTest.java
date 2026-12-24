@@ -61,6 +61,19 @@ class BriefingConnectionsTest {
 
 
     @Test
+    @DisplayName("브리핑의 줄 도구가 연결이 거절돼 사람에게 넘기면 사용으로 알리지 않는다")
+    void handedOffBriefingIsNotUse() {
+        CallResult stopped = CallResult.success(JsonMapper.builder().build().readTree(
+            "{\"status\":\"HUMAN_ACTION_REQUIRED\",\"handoff\":{\"code\":\"TOKEN_REJECTED\",\"need\":\"connection\"}}"));
+        when(verifier.briefing(connection, manifest)).thenReturn(stopped);
+
+        assertThat(connections.call(connection, manifest)).isSameAs(stopped);
+
+        verifyNoInteractions(events);
+    }
+
+
+    @Test
     @DisplayName("사용을 알리지 못해도 받은 브리핑 줄은 그대로 쓴다")
     void publishingFailureKeepsLines() {
         when(verifier.briefing(connection, manifest)).thenReturn(lines);
