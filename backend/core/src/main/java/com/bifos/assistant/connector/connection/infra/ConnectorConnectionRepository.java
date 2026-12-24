@@ -76,8 +76,19 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
         @Param("approvedAt") Instant approvedAt, @Param("sealed") String sealed, @Param("keyId") Long keyId);
 
 
-    /** 해제할 때 연결 값과 마지막 결제 카드의 암호문을 함께 비운다. */
+    /**
+     * 마지막 사용 시각만 쓴다. 앞 시각이 {@code before} 이전이거나 비어 있을 때만 바꿔 잦은 호출이 쓰기로 이어지지 않는다. 해제한 연결에는 쓰지 않는다.
+     * {@code updated_at} 은 바꾸지 않는다. 바꾼 줄 수를 돌려준다. 문자열 안의 전체 이름은 Checkstyle 의 {@code fullyQualifiedName} 대상이 아니다.
+     */
+    @Modifying
+    @Query("update ConnectorConnection c set c.lastUsedAt = :usedAt"
+        + " where c.id = :id and c.status <> com.bifos.assistant.connector.connection.domain.type.ConnectionStatus.DISCONNECTED"
+        + " and (c.lastUsedAt is null or c.lastUsedAt <= :before)")
+    int recordUse(@Param("id") Long id, @Param("usedAt") Instant usedAt, @Param("before") Instant before);
+
+
+    /** 해제할 때 연결 값과 마지막 결제 카드의 암호문, 마지막 사용 시각을 함께 비운다. */
     @Modifying(flushAutomatically = true)
-    @Query(value = "update connector_connection set secrets_sealed = null, secrets_key_id = null, last_purchase_card = null, last_purchase_card_key_id = null, last_purchase_approved_at = null where id = :id", nativeQuery = true)
+    @Query(value = "update connector_connection set secrets_sealed = null, secrets_key_id = null, last_purchase_card = null, last_purchase_card_key_id = null, last_purchase_approved_at = null, last_used_at = null where id = :id", nativeQuery = true)
     int clearSecrets(@Param("id") Long id);
 }
