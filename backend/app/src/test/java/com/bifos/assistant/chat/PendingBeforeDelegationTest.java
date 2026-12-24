@@ -3,10 +3,12 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -25,7 +27,9 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
@@ -304,9 +308,9 @@ class PendingBeforeDelegationTest {
 
 
     @Test
-    @DisplayName("중지한 turn 의 대기 줄을 멈추지 못해도 실행은 CANCELLED 로 남고 stopped 사건이 온다")
+    @DisplayName("그만해 글로 중지한 turn 의 대기 줄을 멈추지 못해도 실행은 CANCELLED 로 남고 stopped 사건이 온다")
     void recordsCancelledAndSendsStoppedEvenWhenHoldFails() {
-        doThrow(new IllegalStateException("대기 행을 멈추지 못했다")).when(pendingRows).hold(any(), eq(true));
+        doThrow(new IllegalStateException("대기 행을 멈추지 못했다")).when(pendingRows).hold(any(), anyBoolean());
         stub().willReturn(HermesRunResult.of(
             "run-stop", "session", "cancelled", "", "model", "provider", TokenUsage.empty()));
         doAnswer(invocation -> {
@@ -314,12 +318,14 @@ class PendingBeforeDelegationTest {
             onEvent.accept(new HermesRunEvent("message.delta", "절반", null, null, null, null));
             return null;
         }).when(eventStream).open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
-        stub().beforeAwait(() -> chat.stop(
-            dad,
-            executions
-                .findByUserIdOrderByIdDesc(dad.id(), PageRequest.of(0, 1))
-                .getFirst()
-                .id()));
+        stub().beforeAwait(() -> {
+            Long root = executions.findByUserIdOrderByIdDesc(dad.id(), PageRequest.of(0, 1)).getFirst().id();
+            pendingRows.change(conversation.id(), queue -> {
+                PendingMessages appended = queue.append("그만해", Instant.now());
+                return appended.withJudgment(appended.items().getLast().id(), PendingJudgment.STOPPING, root, Instant.now());
+            });
+            chat.stopByMessage(dad, root, false);
+        });
         List<ChatEvent> relayed = new CopyOnWriteArrayList<>();
 
         chat.stream(dad, conversation.id(), "질문", null, relayed::add);
@@ -333,7 +339,8 @@ class PendingBeforeDelegationTest {
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::content)
             .as("멈추기 전까지의 답이 남는다")
-            .containsExactly("질문", "절반");
+            .containsExactly("질문", "절반", "그만해");
+        verify(pendingRows).hold(conversation.id(), true);
         assertLockReleased();
     }
 

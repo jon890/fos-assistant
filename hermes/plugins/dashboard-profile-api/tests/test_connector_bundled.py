@@ -36,6 +36,21 @@ class ConnectorBundledTest(support.ProfileApiRouteTest):
         self.assertEqual(response.status_code, 200, response.body)
         return sorted(entry["id"] for entry in response.body)
 
+    def test_bundled_connector_that_needs_operator_env_is_left_out_of_the_catalog(self):
+        """묶음의 플러그인이 운영자 값(`operator_env`)을 요구하면 그 플러그인만 카탈로그에서 빠지고 나머지는 그대로 나온다."""
+        declaration = self.bundle / OTHER / "connector.json"
+        declared = json.loads(declaration.read_text(encoding="utf-8"))
+        definition = self.bundle / OTHER / ".mcp.json"
+        mcp = json.loads(definition.read_text(encoding="utf-8"))
+        self.assertEqual(self.catalog(), sorted([DEMO, OTHER]))
+
+        declaration.write_text(json.dumps({**declared, "operator_env": ["OTHER_BASE"]}), encoding="utf-8")
+        for server in mcp["mcpServers"].values():
+            server["env"]["OTHER_BASE"] = "${OTHER_BASE}"
+        definition.write_text(json.dumps(mcp), encoding="utf-8")
+
+        self.assertEqual(self.catalog(), [DEMO])
+
     def test_bundled_connectors_bind_and_survive_a_removed_directory(self):
         self.assertEqual(self.catalog(), sorted([DEMO, OTHER]))
         self.assertEqual(self.bind(DEMO, "c1").status_code, 200)

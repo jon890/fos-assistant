@@ -275,6 +275,25 @@ export async function seedTaskKnowledge(
   return ((await result.json()) as { id: number }).id;
 }
 
+/** 그 사용자가 말해 준 사이트의 사실로 검토 전 공용 제안을 낸다. */
+export async function seedTaskProposal(
+  email: string,
+  proposal: { site: string; section: string; content: string },
+): Promise<number> {
+  const result = await testSupport(
+    email,
+    "POST",
+    "task-knowledge/proposals",
+    proposal,
+  );
+  if (!result.ok) {
+    throw new Error(
+      `공용 제안을 준비하지 못했다: ${result.status} ${await result.text()}`,
+    );
+  }
+  return ((await result.json()) as { id: number }).id;
+}
+
 /**
  * 그 사용자의 기본 비서를 그 에이전트로 둔다. 검사 사용자는 허용 목록 없이 들어와 기본 비서가 없고, 새 대화는 기본 비서로만
  * 열린다(docs/features/chat/assistant-hub/spec.md 의 REQ4).
