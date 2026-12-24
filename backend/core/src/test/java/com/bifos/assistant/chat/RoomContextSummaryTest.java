@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -35,10 +36,13 @@ import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
+import com.bifos.assistant.usage.responsetime.domain.PrepPart;
+import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
@@ -90,14 +94,21 @@ class RoomContextSummaryTest {
         });
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run");
-        when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenReturn(failed);
         ConversationSessions sessions = mock(ConversationSessions.class);
         RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), sessions, tiers,
             starts, failures, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), mock(LostRunRelease.class), clock, serviceTime,
             mock(DeployIntake.class), mock(TransactionTemplate.class));
 
-        room.rollIfNewDay(USER, agent, conversation, notice -> {
+        AtomicLong nanos = new AtomicLong();
+        when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenAnswer(call -> {
+            nanos.addAndGet(Duration.ofSeconds(4).toNanos());
+            return failed;
         });
+        try (PrepTimer timer = PrepTimer.begin(nanos::get)) {
+            room.rollIfNewDay(USER, agent, conversation, notice -> {
+            });
+            assertThat(timer.breakdown(NOW, NOW, NOW.plusSeconds(5)).part(PrepPart.SUMMARY)).as("실패한 요약도 기다린 시간이다").isEqualTo(4000);
+        }
 
         verify(failures).handle(any(), eq(5L), eq(91L), eq(failed));
         verifyNoInteractions(sessions);

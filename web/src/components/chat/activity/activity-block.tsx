@@ -136,7 +136,7 @@ export function ActivityBlock(props: Props) {
     uses:
       props.mode === "live"
         ? activityUses(props.state.items)
-        : (props.summary.uses ?? []),
+        : props.summary.uses,
     outcome,
     duration,
   });
