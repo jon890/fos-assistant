@@ -19,7 +19,7 @@ import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
-import java.time.ZoneId;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -53,7 +53,6 @@ public class McpBrowserSimpleAuthRequestTool {
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message", "previous_settled");
     private static final int MAX_APPS = 12;
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 간편인증을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다.";
     private static final String ASK_USER = "대화가 있으면 browser_handoff 에 type identity 로 지금 화면을 넘기고, 없으면 간편인증이 필요해 멈췄다고 짧게 알린다.";
@@ -66,6 +65,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SimpleAuthEntryCheck entryCheck;
     private final SimpleAuthEntryOpener entryOpener;
     private final BrowserToolSites details;
+    private final ServiceTimeProperties serviceTime;
 
 
     /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
@@ -221,7 +221,7 @@ public class McpBrowserSimpleAuthRequestTool {
             case SimpleAuthRequests.UNCONFIRMED_ENDED -> body.put("message", "인증 요청이 갔는지 확인하지 못한 채 카드가 끝났다. 요청했다고 말하지 않고, "
                 + "휴대폰을 먼저 확인하고 온 요청이 없으면 다시 부탁해 달라고 알린다. 인증을 다시 요청하지 않는다.");
             case SimpleAuthRequests.PREVIOUS_UNCONFIRMED -> {
-                body.put("previous_requested_at", result.previousAt().atZone(SEOUL).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
+                body.put("previous_requested_at", result.previousAt().atZone(serviceTime.zone()).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
                 body.put("message", "이 사이트에 previous_requested_at 에 보낸 인증 요청이 갔는지 확인하지 못했다. 두 번 가지 않게 이번에는 보내지 않았고 카드도 띄우지 않았다. "
                     + "묻기 전에 previous_settled 가 참인 경우인지 본다. 앞 인증 뒤 로그인된 화면이나 인증이 끝났다는 표시를 화면에서 봤거나(승인 대기 화면과 오류 화면은 아니다), 그때 보낸 요청을 두고 "
                     + "사용자가 휴대폰에 온 것이 없다고 이미 말했으면 묻지 말고 previous_settled 를 true 로 적어 지금 다시 부른다. 더 앞선 요청을 두고 한 말은 세지 않는다. "

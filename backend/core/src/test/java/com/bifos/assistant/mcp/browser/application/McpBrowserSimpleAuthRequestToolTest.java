@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 
@@ -74,7 +75,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("끼워진 화면의 요소 번호(f12e3)도 앱, 칸, 요청 단추, 여는 단추로 읽고, 도구 정의의 형식도 그 번호를 받는다")
     void readsFrameRefs() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null);
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
         SimpleAuthCall call = call("""
             {"apps": ["f12e3"], "fields": [{"ref": "f12e7", "kind": "name"}], "submit": "f12e9", "entry": "e2"}
             """).orElseThrow();
@@ -138,7 +139,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             when(entryCheck.check(caller, "T1", "e5")).thenReturn(checked);
             when(requests.entryCard(user, 99L, "T1")).thenReturn(Optional.empty());
             when(requests.openEntry(user, 99L, "T1", null)).thenReturn(SimpleAuthRequests.REMOTE);
-            tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true), entryCheck, entryOpener, details);
+            tool = new McpBrowserSimpleAuthRequestTool(control, access, tabs, requests, new SavedLoginProperties(true, true), entryCheck, entryOpener, details, new ServiceTimeProperties("Asia/Seoul"));
         }
 
 
@@ -332,7 +333,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @DisplayName("설정으로 꺼 둔 동안에는 도구를 내보이지 않고, 불러도 화면을 읽지 않고 거절한다")
     void refusesWhileSwitchedOff() {
         SimpleAuthRequests requests = mock(SimpleAuthRequests.class);
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false), null, null, null);
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         Map<String, Object> result = tool.request(mock(McpCaller.class),
             new SimpleAuthCall(new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null), null, false));
@@ -347,7 +348,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("도구 정의는 값 인자를 받지 않고 종류를 정해진 목록으로 묶는다")
     void definesNoValueArguments() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null);
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         String definition = JSON.writeValueAsString(tool.definitions().get(0));
 
@@ -360,7 +361,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @Test
     @DisplayName("간편인증으로 로그인해 달라는 일이면 로그인 알림 도구 대신 화면을 열어 읽고 이 도구를 부르라고 하고, 로그인 화면에서 막히는 탭과 앱 단추는 누르지 말고 여는 탭을 entry 에 적으라고 도구 설명이 알린다. 빠지면 비서가 아이디 로그인 카드 길로 가 간편인증 카드를 띄우지 않는다")
     void descriptionRoutesSimpleAuthLogin() {
-        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null);
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
 
         String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
 
