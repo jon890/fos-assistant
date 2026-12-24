@@ -64,7 +64,7 @@ class ToolGuardEndpointTest {
     private static final String PATH = "/internal/hermes/tool-guard";
     private static final String PROFILE = "tool-guard-main";
     private static final Instant NOW = Instant.parse("2026-11-05T00:00:00Z");
-    /** `hermes/tests/test_fos_ctx.py` 의 `TOOL_GUARD_VECTOR_SIG` 와 같은 확인 값이다. */
+    /** `hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 의 `TOOL_GUARD_VECTOR_SIG` 와 같은 확인 값이다. */
     private static final String VECTOR_SIG = "86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2fefe17273";
 
     @LocalServerPort

@@ -187,15 +187,17 @@ export function ConversationFilter({
   );
 }
 
-/** 파일 하나를 지우는 확인 창이다. 지우는 동안에는 닫히지 않는다(스펙 workspace REQ15). */
+/** 파일 하나를 지우는 확인 창이다. 지우는 동안에는 닫히지 않고, 지우지 못한 까닭은 창 안에 보인다(스펙 workspace REQ15). */
 export function DeleteFileDialog({
   name,
   busy,
+  error,
   onCancel,
   onConfirm,
 }: {
   name: string;
   busy: boolean;
+  error: string | null;
   onCancel(): void;
   onConfirm(): void;
 }) {
@@ -216,6 +218,11 @@ export function DeleteFileDialog({
             원본은 그대로예요.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {error ? (
+          <Notice variant="error" role="alert">
+            {error}
+          </Notice>
+        ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>취소</AlertDialogCancel>
           <Button

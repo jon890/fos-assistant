@@ -4,10 +4,14 @@ import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -34,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class TurnCancellationTest {
+    private static final RuntimeTarget TARGET = new RuntimeTarget(RuntimeKind.HERMES, "http://runtime.test", "unit-1");
 
     private final TurnCancellation turns = turnsWithLimit(1000);
 
@@ -67,11 +72,94 @@ class TurnCancellationTest {
         turns.cancel(handle);
         CompletableFuture<Boolean> submission = turns.cancelUntilSubmission(handle);
 
-        turns.resume(handle, false);
+        turns.endStop(handle, true);
 
         assertThat(turns.shouldStopBeforeSubmit(3L)).isTrue();
         turns.close(handle);
         assertThat(submission).isCompletedWithValue(true);
+    }
+
+
+    @Test
+    @DisplayName("먼저 실패한 중지가 표시를 되돌리기 직전에 다른 중지가 성공하면 취소 확정을 지우지 않는다")
+    void keepsConfirmedStopWhenEarlierFailedStopRestoresLater() {
+        TurnHandle handle = openWithRun(turns);
+        turns.cancel(handle);
+        turns.cancel(handle);
+        assertThat(turns.stopRun(handle.runs.getFirst())).isTrue();
+        turns.confirmStop(handle);
+
+        turns.endStop(handle, true);
+
+        assertThat(turns.isCancelled(3L)).isTrue();
+        assertThat(turns.isStopConfirmed(3L)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("먼저 실패한 중지가 끝나도 아직 도는 다른 중지가 있으면 취소 표시를 유지하고 그 중지가 확정한다")
+    void keepsCancelMarkWhileAnotherStopIsInFlight() {
+        TurnHandle handle = openWithRun(turns);
+        turns.cancel(handle);
+        turns.cancel(handle);
+
+        turns.endStop(handle, true);
+
+        assertThat(turns.isCancelled(3L)).as("둘째 중지가 도는 동안의 취소 표시").isTrue();
+        assertThat(turns.stopRun(handle.runs.getFirst())).isTrue();
+        turns.confirmStop(handle);
+        assertThat(turns.isStopConfirmed(3L)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("겹친 중지가 모두 실패하면 마지막 중지가 끝날 때 취소 표시를 되돌린다")
+    void restoresRunningStateWhenEveryOverlappingStopFails() {
+        TurnHandle handle = openWithRun(turns);
+        turns.cancel(handle);
+        turns.cancel(handle);
+
+        turns.endStop(handle, true);
+        turns.endStop(handle, true);
+
+        assertThat(turns.isCancelled(3L)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("앞 중지가 실패했으면 마지막 중지가 되돌리기를 청하지 않고 끝나도 취소 표시를 되돌린다")
+    void restoresForEarlierFailureWhenLastStopEndsWithoutRestoring() {
+        TurnHandle handle = openWithRun(turns);
+        turns.cancel(handle);
+        turns.cancel(handle);
+
+        turns.endStop(handle, true);
+        turns.endStop(handle, false);
+
+        assertThat(turns.isCancelled(3L)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("실행을 등록하며 보낸 중지를 Hermes 가 받는 사이 단추의 중지가 실패로 끝나도 취소를 확정한다")
+    void confirmsStopSentOnTrackRunEvenIfButtonStopFailsMeanwhile() {
+        HermesRunsClient hermes = mock(HermesRunsClient.class);
+        TurnCancellation tracked = turnsWith(limiter(1000), hermes);
+        try {
+            TurnHandle handle = tracked.open(1L, 2L);
+            tracked.rekey(handle, 3L);
+            tracked.cancel(handle);
+            doAnswer(invocation -> {
+                tracked.endStop(handle, true);
+                return null;
+            }).when(hermes).stop(any(), any(), any());
+
+            assertThat(tracked.trackRun(3L, TARGET, "run")).isTrue();
+
+            assertThat(tracked.isStopConfirmed(3L)).isTrue();
+        } finally {
+            tracked.shutdown();
+        }
     }
 
 
@@ -352,9 +440,22 @@ class TurnCancellationTest {
     }
 
 
+    private static TurnHandle openWithRun(TurnCancellation turns) {
+        TurnHandle handle = turns.open(1L, 2L);
+        turns.rekey(handle, 3L);
+        turns.trackRun(3L, TARGET, "run");
+        return handle;
+    }
+
+
     private static TurnCancellation turnsWith(UserExecutionLimiter limiter) {
+        return turnsWith(limiter, mock(HermesRunsClient.class));
+    }
+
+
+    private static TurnCancellation turnsWith(UserExecutionLimiter limiter, HermesRunsClient hermes) {
         return new TurnCancellation(
-            TestAgentRuntimes.hermes(mock(HermesRunsClient.class)), Duration.ofMillis(10), limiter, new VirtualThreadBackgroundTasks());
+            TestAgentRuntimes.hermes(hermes), Duration.ofMillis(10), limiter, new VirtualThreadBackgroundTasks());
     }
 
 
