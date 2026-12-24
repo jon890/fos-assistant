@@ -5,7 +5,7 @@
 // 저장소의 Node 를 설치하기 전에 클라우드의 기본 Node 로 돈다. 그래서 패키지를 import 하지 않고,
 // 기본 Node 의 fetch 는 프록시 환경 변수를 따르지 않으므로 내려받기는 curl 과 npm, uv 에 맡긴다.
 // 도구마다 버전 이름의 폴더에 설치하고 끝나면 표시 파일을 남긴다. 표시가 있으면 다시 받지 않는다.
-// 도구 다음에는 서버 테스트가 쓰는 Gradle 과 라이브러리를 받는다. 클라우드에서 Maven 받기가 가끔 끊겨 정한 횟수만 다시 받는다.
+// 도구 다음에는 서버 테스트가 쓰는 Gradle 과 라이브러리를 받는다. 라이브러리는 공식 미러에서 먼저 찾고(MAVEN_MIRROR), 실패하면 정한 횟수만 다시 받는다.
 // 실패해도 0 으로 끝나 세션을 막지 않고, 받지 못한 것을 한 줄로 알린다.
 // 웹 의존성(pnpm install)은 받지 않는다. 쓰는 명령이 필요할 때 받는다.
 import { execFile } from "node:child_process";
@@ -37,6 +37,28 @@ export const LIBRARY_INPUTS = [
   "backend/gradle/wrapper/gradle-wrapper.properties",
 ];
 const MARKER = ".installed";
+/**
+ * Google 이 운영하는 Maven Central 의 공식 미러다.
+ * 클라우드 세션은 나가는 IP 를 함께 써서 Maven Central 의 요청 제한에 걸린다. 그때 429 뿐 아니라 있는 파일에도 404 가 오고,
+ * Gradle 은 그 404 를 없는 파일로 캐시해 다시 불러도 실패한다.
+ */
+const MAVEN_MIRROR =
+  "https://maven-central.storage-download.googleapis.com/maven2/";
+/** 미러를 저장소 목록의 맨 앞에 둔다. 미러에 없는 것은 원래 저장소에서 받는다. */
+const MIRROR_INIT_SCRIPT = `// scripts/dev/cloud-session-setup.ts 가 만든다.
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = "${MAVEN_MIRROR}" }
+        gradlePluginPortal()
+    }
+}
+// beforeProject 는 루트의 subprojects 블록보다 늦게 돌아 미러가 mavenCentral 뒤에 붙는다.
+allprojects {
+    repositories {
+        maven { url = "${MAVEN_MIRROR}" }
+    }
+}
+`;
 
 /** 명령을 실행하고 표준 출력을 돌려준다. 실패하면 던진다. */
 export type Run = (
@@ -216,6 +238,8 @@ export type SetupOptions = {
   run: Run;
   root: string;
   toolsDir: string;
+  /** Gradle 의 사용자 폴더다. 여기 init.d 의 스크립트는 세션의 모든 Gradle 명령에 걸린다. */
+  gradleHome: string;
 };
 
 const reasonOf = (error: unknown) =>
@@ -230,7 +254,13 @@ async function downloadLibraries(
   toolEnv: Record<string, string>,
   deadline: number,
 ): Promise<string | null> {
-  const { root, run, toolsDir } = options;
+  const { root, run, toolsDir, gradleHome } = options;
+  const initDir = join(gradleHome, "init.d");
+  mkdirSync(initDir, { recursive: true });
+  writeFileSync(
+    join(initDir, "fos-assistant-maven-mirror.gradle"),
+    MIRROR_INIT_SCRIPT,
+  );
   const inputs = createHash("sha256");
   for (const file of LIBRARY_INPUTS)
     inputs.update(readFileSync(join(root, file)));
@@ -330,6 +360,7 @@ if (
       run: runCommand,
       root: ROOT,
       toolsDir: join(homedir(), ".local/share/fos-assistant-tools"),
+      gradleHome: process.env.GRADLE_USER_HOME || join(homedir(), ".gradle"),
     });
     // systemMessage 는 사람에게, additionalContext 는 에이전트에게 보인다.
     if (notice)
