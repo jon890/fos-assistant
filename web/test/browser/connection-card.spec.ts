@@ -132,7 +132,7 @@ test("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로�
   await card.getByLabel("GitHub token").fill(TOKEN);
   await card.getByRole("button", { name: "저장" }).click();
 
-  await expect(page.getByTestId("user-message").last()).toContainText(
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     "연결을 마쳤어요",
   );
   await expect(page.getByTestId("connection-card")).toHaveCount(0);
@@ -203,7 +203,7 @@ test("단추 연결이 준비되면 칸 없이 단추만 보이고, 새 창의 �
   // 돌아오는 화면은 연결 화면으로 가지 않고 카드에 알린 뒤 창을 닫는다
   await opened.waitForEvent("close");
 
-  await expect(page.getByTestId("user-message").last()).toContainText(
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     "연결을 마쳤어요",
   );
   expect(starts).toEqual([{ values: {} }]);
@@ -286,7 +286,7 @@ test("저장 뒤 카드 닫기가 실패하면 되풀이하지 않고 오류와 
 
   fail = false;
   await again.click();
-  await expect(page.getByTestId("user-message").last()).toContainText(
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     "연결을 마쳤어요",
   );
   expect(state.closes).toHaveLength(2);
@@ -338,7 +338,7 @@ test("칸이 없는 플러그인 카드는 연결하기 하나만 보이고, 확
   ).toHaveCount(0);
   await card.getByRole("button", { name: "연결하기" }).click();
 
-  await expect(page.getByTestId("user-message").last()).toContainText(
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     "연결을 마쳤어요",
   );
   expect(started).toEqual(["POST"]);

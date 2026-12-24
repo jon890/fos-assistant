@@ -131,6 +131,7 @@ export function useSkillDelegation({
     attachments,
     reply,
     onAttachmentsGone,
+    card,
   ) =>
     (await delegate(attachmentIds, replacementText, reply)) ??
     submit(
@@ -139,6 +140,7 @@ export function useSkillDelegation({
       attachments,
       reply,
       onAttachmentsGone,
+      card,
     );
 
   return {
