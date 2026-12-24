@@ -118,7 +118,8 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
         List<SentParts.Part> parts = nextBatch().stream()
             .filter(item -> !item.carried())
             .map(item -> new SentParts.Part(
-                item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment())))
+                item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment()),
+                item.card() ? true : null))
             .toList();
         return parts.isEmpty() ? null : new SentParts(parts);
     }
@@ -203,8 +204,16 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
 
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, List<PlanChoice> planChoices) {
+        return append(content, now, replyMessageId, resume, planChoices, false);
+    }
+
+
+    /** {@link #append(String, Instant, Long, ResumeRef, List)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
+    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, List<PlanChoice> planChoices,
+        boolean card) {
         List<PendingMessage> next = new ArrayList<>(items);
-        next.add(new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planChoices));
+        PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planChoices);
+        next.add(card ? added.asCard() : added);
         return new PendingMessages(held, next);
     }
 

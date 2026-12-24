@@ -104,6 +104,7 @@ export function enqueuePending(
   steer: boolean,
   replyMessageId: number | null = null,
   planChoices?: PlanChoice[],
+  card = false,
 ): Promise<PendingResult<PendingQueue>> {
   return call<PendingQueue>(pendingPath(conversationId), {
     method: "POST",
@@ -113,6 +114,7 @@ export function enqueuePending(
       ...(replyMessageId === null ? {} : { replyMessageId }),
       // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어간다(plan-preview design 「계획 고치기」)
       ...(planChoices === undefined ? {} : { planChoices }),
+      ...(card ? { card: true } : {}),
     },
   });
 }
