@@ -131,6 +131,20 @@ test("모델을 부르지 않은 까닭에 생성 파일뿐인 PR 을 리뷰했�
   assert.match(skipReason("full", 1), /생성 파일뿐이라 리뷰하지 않았다/);
 });
 
+test("Draft 라 건너뛸 실행은 돌고 있는 리뷰를 취소하지 않고, 새 커밋의 리뷰는 앞 리뷰를 취소한다", () => {
+  const group = /^ {2}group: (.+)$/m.exec(workflow)![1];
+  const key = (draft: boolean) =>
+    group.replace(/\$\{\{ (.+?) \}\}/g, (_, expression) =>
+      new Function("github", "inputs", `return ${expression};`)(
+        { event: { pull_request: { number: 7, draft } } },
+        {},
+      ),
+    );
+  assert.equal(key(false), "claude-review-7");
+  assert.equal(key(true), "claude-review-7-draft");
+  assert.match(workflow, /^ {2}cancel-in-progress: true$/m);
+});
+
 test("버전만 올리는 봇이 연 PR 에는 돌지 않는다", () => {
   assert.match(modelJob, /pull_request\.user\.type != 'Bot'/);
 });

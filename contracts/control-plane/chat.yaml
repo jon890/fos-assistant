@@ -3651,6 +3651,9 @@ components:
           description: 사용자가 계획 카드에서 고르던 조건. 실행 입력에만 넣는다
           items:
             $ref: "#/components/schemas/PlanChoice"
+        card:
+          type: boolean
+          description: 카드 단추가 만든 이어 가기 글이다. 저장한 글에 표시만 남기고 실행 입력은 같다
     SendMessageResponse:
       type: object
       required: [conversationId, executionId, assistantText]
@@ -4264,6 +4267,9 @@ components:
           description: 사용자가 계획 카드에서 고르던 조건. 실행 입력에만 넣는다
           items:
             $ref: "#/components/schemas/PlanChoice"
+        card:
+          type: boolean
+          description: 카드 단추가 만든 이어 가기 글이다. 저장한 글에 표시만 남기고 실행 입력은 같다
       required:
       - text
     Action:
@@ -5237,6 +5243,9 @@ components:
         line:
           type: string
           description: 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. CARRIED_OVER(답이 끝나서 이어서 할게요)나 STOPPED(멈췄어요), 아니면 없다
+        card:
+          type: boolean
+          description: 카드 단추가 만든 이어 가기 글이다. 화면이 이 조각을 그리지 않는다. 대기 줄을 거치지 않았으면 pendingId 는 0 이다
     ResumeRef:
       type: object
       nullable: true

@@ -245,9 +245,11 @@ export async function expectFailure(
  * 건너뛴 시간만큼 `clock.now()` 를 앞당겨 deadline 과 간격 계산은 운영 코드 그대로 돈다.
  * 대기 길이는 `waits` 에 쌓이므로 「얼마나 기다리려 했는가」 는 이 배열로 확인한다.
  * 대역이 `performance.now()` 같은 실제 시계로 도착 간격을 재면 건너뛴 시간이 보이지 않으니 이 helper 를 쓰지 않는다.
+ * `frozen` 을 켜면 시계가 테스트 시작 시각에 멈추고 건너뛴 시간만큼만 간다. 대기 길이를 값으로 확인하는 파일이 쓴다.
+ * 끄면 요청 사이에 흐른 실제 시간만큼 대기가 짧아져, 바쁜 컴퓨터에서 대기 길이가 달라진다.
  * 파일 맨 위에서 한 번 부르면 그 파일의 모든 테스트에 beforeEach/afterEach 로 걸린다.
  */
-export function useSkippedWaits() {
+export function useSkippedWaits({ frozen = false } = {}) {
   const state = { waits: [] as number[], skipped: 0 };
   let now: { mockRestore(): void } | undefined;
   let sleep: { mockRestore(): void } | undefined;
@@ -255,8 +257,9 @@ export function useSkippedWaits() {
     state.waits = [];
     state.skipped = 0;
     const realNow = clock.now.bind(clock);
+    const startedAt = Math.floor(realNow());
     now = spyOn(clock, "now").mockImplementation(
-      () => realNow() + state.skipped,
+      () => (frozen ? startedAt : realNow()) + state.skipped,
     );
     sleep = spyOn(clock, "sleep").mockImplementation(async (ms: number) => {
       state.waits.push(ms);
