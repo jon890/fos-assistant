@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
@@ -886,7 +887,7 @@ class LoginJudgingTest {
     /** 제출한 뒤 아이디를 쥔 진행 기록이다. */
     private static LoginEntry heldEntry() {
         LoginEntry entry = entry(true);
-        entry.heldUsername = "fos-held-user".getBytes(StandardCharsets.UTF_8);
+        entry.hold(new LoginValues(Map.of("username", "fos-held-user".getBytes(StandardCharsets.UTF_8))), entry.site);
         return entry;
     }
 

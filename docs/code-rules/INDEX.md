@@ -66,7 +66,7 @@
 | [rule-53](rule-53.md) | 기능·ADR·구현 계획은 지정한 자리에 두고 끝난 계획은 지운다. | [문서 배치](../../test/repo/doc-files.test.ts), [ADR 목록](../../test/repo/adr-index.test.ts), [리뷰](../../docs/code-review.md) |
 | [rule-54](rule-54.md) | 서버 HTTP 클라이언트는 timeout을 정하고, 테스트는 설정 파일 이름을 분리하며 HTTP 클라이언트를 요청마다 닫지 않는다. | [테스트 HttpClient 닫기](../../test/repo/test-http-client.test.ts), [리뷰](../../docs/code-review.md) |
 | [rule-55](rule-55.md) | 브라우저의 API 호출은 서버 라우트와 lib 도우미를 거친다. | [no-restricted-globals](../../oxlint.config.ts), [fos/no-restricted-syntax](../../oxlint.config.ts), [리뷰](../../docs/code-review.md) |
-| [rule-56](rule-56.md) | 색·간격·움직임은 테마 토큰을 쓰고 예외 inline에는 이유를 단다. | [테마 토큰](../../web/test/unit/design-tokens.test.ts), [리뷰](../../docs/code-review.md) |
+| [rule-56](rule-56.md) | 색·간격·움직임은 테마 토큰을 쓰고 예외 inline에는 이유를 단다. | [테마 토큰](../../web/test/unit/design-tokens.test.ts), [테마 팩](../../web/test/unit/theme-packs.test.ts), [리뷰](../../docs/code-review.md) |
 | [rule-57](rule-57.md) | 외부 글은 신뢰하지 않는 Markdown으로 그린다. | [리뷰](../../docs/code-review.md) |
 | [rule-58](rule-58.md) | 사용자 문구는 해요체와 제품 용어를 쓰고 내부 값은 관리자 영역에서만 보인다. | [리뷰](../../docs/code-review.md) |
 | [rule-59](rule-59.md) | web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓴다. | [no-restricted-imports](../../oxlint.config.ts), [리뷰](../../docs/code-review.md) |
