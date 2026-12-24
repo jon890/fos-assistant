@@ -621,10 +621,12 @@ public class LoginCards {
         }
         Optional<String> moved = movedTo(host, entry.workingSite());
         if (host != null && LoginSites.belongs(host, entry.workingSite())) {
-            entry.strayed = false;
+            entry.strayedSite = null;
         }
-        entry.strayed |= entry.refusedReason != null && moved.isPresent();
-        if (!entry.strayed || entry.refusedReason == null && state.fields().isEmpty()) {
+        if (moved.isPresent() && (entry.strayedSite != null || entry.refusedReason != null)) {
+            entry.strayedSite = moved.get();
+        }
+        if (entry.strayedSite == null || entry.refusedReason == null && state.fields().isEmpty()) {
             return state;
         }
         return moved
