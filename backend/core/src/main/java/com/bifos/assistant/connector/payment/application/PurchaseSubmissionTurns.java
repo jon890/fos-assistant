@@ -47,7 +47,7 @@ public class PurchaseSubmissionTurns implements PurchaseSubmissionTurn {
         if (actions.findSubmittingPurchases(userId, pressedAfter).stream().anyMatch(id -> !id.equals(ownActionId))) {
             return true;
         }
-        List<ConnectorAction> waiting = actions.findWaitingPaymentRoots(userId);
+        List<ConnectorAction> waiting = actions.findWaitingPaymentRootsByUser(userId);
         return waiting.stream().filter(first -> !Objects.equals(first.id(), ownActionId))
             .anyMatch(first -> codec.open(first).filter(submits).isPresent());
     }

@@ -206,7 +206,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null and a.paymentWaitSince is not null
             order by a.id
             """)
-    List<ConnectorAction> findWaitingPaymentRoots(@Param("userId") Long userId);
+    List<ConnectorAction> findWaitingPaymentRootsByUser(@Param("userId") Long userId);
 
 
     /**

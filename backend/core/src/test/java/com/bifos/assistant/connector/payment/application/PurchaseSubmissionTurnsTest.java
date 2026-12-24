@@ -92,7 +92,7 @@ class PurchaseSubmissionTurnsTest {
         when(flow.kind()).thenReturn(kind);
         when(flow.phase()).thenReturn(phase);
         when(codec.open(first)).thenReturn(Optional.of(flow));
-        when(actions.findWaitingPaymentRoots(USER)).thenReturn(List.of(first));
+        when(actions.findWaitingPaymentRootsByUser(USER)).thenReturn(List.of(first));
         return first;
     }
 
