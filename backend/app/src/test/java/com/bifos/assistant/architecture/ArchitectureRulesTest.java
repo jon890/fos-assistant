@@ -437,6 +437,20 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("config 패키지에 설정과 Configuration 만 있다")
+    void configHoldsOnlyConfiguration() {
+        ArchitectureRules.CONFIG_HOLDS_ONLY_CONFIGURATION.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("설정 prefix 하나를 두 타입이 선언하지 않는다")
+    void configurationPrefixesAreUnique() {
+        ArchitectureRules.CONFIGURATION_PREFIXES_ARE_UNIQUE.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("application 직하의 클래스 수가 상한을 새로 넘지 않는다")
     void applicationPackageSize() {
         ArchitectureRules.APPLICATION_PACKAGE_SIZE.check(mainClasses);
@@ -482,6 +496,13 @@ class ArchitectureRulesTest {
     @DisplayName("admin 의 엔드포인트가 requireAdmin 을 부른다")
     void adminEndpointsRequireAdmin() {
         ArchitectureRules.ADMIN_ENDPOINTS_REQUIRE_ADMIN.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("관리자 경로를 admin 의 presentation 밖에서 선언하지 않는다")
+    void adminPathsOnlyInAdmin() {
+        ArchitectureRules.ADMIN_PATHS_ONLY_IN_ADMIN.check(mainClasses);
     }
 
 

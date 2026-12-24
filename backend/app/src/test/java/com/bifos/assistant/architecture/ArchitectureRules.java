@@ -662,6 +662,14 @@ public final class ArchitectureRules {
     /** rule-74: 까닭과 예외는 docs/code-rules/rule-74.md를 본다. */
     public static final ArchRule CONFIGURATION_PROPERTIES_IN_CONFIG = PackageLayoutRules.configurationPropertiesInConfig(PackageLayoutRules.PRODUCTION_ROOT);
 
+    /** rule-74: 까닭과 예외는 docs/code-rules/rule-74.md를 본다. */
+    public static final ArchRule CONFIG_HOLDS_ONLY_CONFIGURATION = PackageLayoutRules.configHoldsOnlyConfiguration(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-74: 까닭과 예외는 docs/code-rules/rule-74.md를 본다. */
+    public static final ArchRule CONFIGURATION_PREFIXES_ARE_UNIQUE = PackageLayoutRules.configurationPrefixesAreUnique(PackageLayoutRules.PRODUCTION_ROOT,
+        Map.of("assistant.browser", Set.of(
+            "com.bifos.assistant.browser.config.BrowserProperties", "com.bifos.assistant.browser.login.config.SavedLoginProperties")));
+
     /** rule-75: 까닭과 예외는 docs/code-rules/rule-75.md를 본다. */
     public static final ArchRule APPLICATION_PACKAGE_SIZE = PackageLayoutRules.applicationPackageSize(PackageLayoutRules.PRODUCTION_ROOT);
 
@@ -682,6 +690,9 @@ public final class ArchitectureRules {
 
     /** rule-82: 까닭과 예외는 docs/code-rules/rule-82.md를 본다. */
     public static final ArchRule ADMIN_ENDPOINTS_REQUIRE_ADMIN = PackageLayoutRules.adminEndpointsRequireAdmin(PackageLayoutRules.PRODUCTION_ROOT);
+
+    /** rule-82: 까닭과 예외는 docs/code-rules/rule-82.md를 본다. */
+    public static final ArchRule ADMIN_PATHS_ONLY_IN_ADMIN = PackageLayoutRules.adminPathsOnlyInAdmin(PackageLayoutRules.PRODUCTION_ROOT);
 
     /** rule-83: 까닭과 예외는 docs/code-rules/rule-83.md를 본다. */
     public static final ArchRule REQUIRE_ADMIN_ONLY_IN_ADMIN = PackageLayoutRules.requireAdminOnlyInAdmin(PackageLayoutRules.PRODUCTION_ROOT);
