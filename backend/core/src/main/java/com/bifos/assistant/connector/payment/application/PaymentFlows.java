@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
@@ -562,6 +563,28 @@ public class PaymentFlows implements PaymentFlowHooks {
     boolean awaitingChoice(PaymentRoot locked, Instant now) {
         var flow = locked.flow();
         return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionLive(flow.scope().subtaskId(), locked.first().id(), now);
+    }
+
+
+    /** 다시 준비한 주문서의 오른 금액을 사람이 확인하는 중인가. 그만둔 하위 작업의 카드는 받아도 이어 갈 실행이 없어 세지 않는다. */
+    boolean awaitingPrice(PaymentRoot locked, Instant now) {
+        return reopenedChoice(locked).filter(choice -> choice.awaitingPrice(now)).isPresent();
+    }
+
+
+    /** 다시 준비한 주문서를 비서가 이어 가기 시작한 때다. 사람이 오른 금액을 받았으면 받은 때다. 확인 중이거나 거절했으면 빈 값이다. */
+    Optional<Instant> reopenedAt(PaymentRoot locked, Instant now) {
+        return reopenedChoice(locked).filter(choice -> now.isBefore(choice.expiresAt())).map(LastChoice::resumeAt);
+    }
+
+
+    private Optional<LastChoice> reopenedChoice(PaymentRoot locked) {
+        var flow = locked.flow();
+        if (flow.kind() != PaymentKind.LAST_CHOICE || flow.phase() != PaymentPhase.REOPENING
+            || subtasks.findById(flow.scope().subtaskId()).filter(task -> !task.status().terminal()).isEmpty()) {
+            return Optional.empty();
+        }
+        return choices.reopened(locked.first().userId(), flow.choice().current().offerId(), locked.first().id());
     }
 
 
