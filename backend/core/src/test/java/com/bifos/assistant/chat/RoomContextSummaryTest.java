@@ -93,14 +93,13 @@ class RoomContextSummaryTest {
         });
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run");
-        when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenReturn(failed);
         ConversationSessions sessions = mock(ConversationSessions.class);
         RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), sessions, tiers,
             starts, failures, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), mock(LostRunRelease.class), clock, serviceTime,
             mock(DeployIntake.class));
 
         AtomicLong nanos = new AtomicLong();
-        when(runtime.awaitCompletion(any(), eq("run"))).thenAnswer(call -> {
+        when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenAnswer(call -> {
             nanos.addAndGet(Duration.ofSeconds(4).toNanos());
             return failed;
         });
