@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useSyncExternalStore } from "react";
+import { useEffect, useId, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Check } from "lucide-react";
 import { cn } from "cn";
@@ -31,8 +31,10 @@ function subscribeNothing(): () => void {
  * 설정의 "화면 모양" 이다(docs/features/platform/ui-redesign/spec.md 의 REQ3, REQ4). 누르면 저장 단추 없이 바로 바뀐다.
  */
 export function AppearanceSettings() {
-  const { pack, choosePack } = useAppearance();
+  const { pack, choosePack, dismissFailures } = useAppearance();
   const { previous } = pack;
+  // 본 알림은 떠날 때 지운다. 떠난 뒤에 실패한 것은 다음에 이 화면을 열 때 한 번 보인다.
+  useEffect(() => dismissFailures, [dismissFailures]);
   return (
     <PageFrame title="화면 모양">
       <div className="max-w-xl space-y-3">

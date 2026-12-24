@@ -13,7 +13,7 @@ function setup() {
     previous: null,
     failed: false,
   };
-  const choose = createLatestSave(
+  const { choose, dismiss } = createLatestSave(
     "a",
     (value: string) =>
       new Promise<boolean>((resolve) => {
@@ -30,6 +30,7 @@ function setup() {
   };
   return {
     choose,
+    dismiss,
     answer,
     sent: () => requests.map(({ value }) => value),
     state: () => state,
@@ -69,6 +70,16 @@ test("저장하지 못하면 확인된 값으로 돌아가고 알린다", async 
   assert.equal(save.state().failed, false, "다시 고르면 알림을 지운다");
 });
 
+test("본 실패 알림만 지우고 보이는 값과 되돌릴 값은 그대로 둔다", async () => {
+  const save = setup();
+  save.choose("b");
+  save.dismiss();
+  assert.deepEqual(save.state(), { shown: "b", previous: "a", failed: false });
+  await save.answer(false);
+  save.dismiss();
+  assert.deepEqual(save.state(), { shown: "a", previous: null, failed: false });
+});
+
 test("앞의 요청이 실패해도 기다리던 값이 있으면 돌아가지 않고 그 값을 보낸다", async () => {
   const save = setup();
   save.choose("b");
@@ -83,7 +94,7 @@ test("앞의 요청이 실패해도 기다리던 값이 있으면 돌아가지 �
 test("요청이 던지면 저장하지 못한 것으로 보고 다음 값을 다시 보낼 수 있다", async () => {
   const states: LatestSaveState<string>[] = [];
   let sent = 0;
-  const choose = createLatestSave(
+  const { choose } = createLatestSave(
     "a",
     () => {
       sent += 1;

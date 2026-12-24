@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -17,6 +18,8 @@ type AppearanceContextValue = {
   choosePack: (name: ThemePackName) => void;
   transparency: LatestSaveState<boolean>;
   reduceTransparency: (reduced: boolean) => void;
+  /** 이미 본 저장 실패 알림을 지운다. */
+  dismissFailures: () => void;
 };
 
 const AppearanceContext = createContext<AppearanceContextValue | null>(null);
@@ -27,8 +30,8 @@ function useLatestSave<T>(initial: T, send: (value: T) => Promise<boolean>) {
     previous: null,
     failed: false,
   });
-  const [choose] = useState(() => createLatestSave(initial, send, setState));
-  return [state, choose] as const;
+  const [save] = useState(() => createLatestSave(initial, send, setState));
+  return [state, save] as const;
 }
 
 /**
@@ -45,8 +48,8 @@ export function AppearanceProvider({
   initial: Appearance;
   children: React.ReactNode;
 }) {
-  const [pack, choosePack] = useLatestSave(initial.themePack, saveThemePack);
-  const [transparency, reduceTransparency] = useLatestSave(
+  const [pack, packSave] = useLatestSave(initial.themePack, saveThemePack);
+  const [transparency, transparencySave] = useLatestSave(
     initial.reduced,
     saveTransparency,
   );
@@ -61,9 +64,20 @@ export function AppearanceProvider({
     else delete dataset.transparency;
   }, [transparency.shown, initial.reduced]);
 
+  const dismissFailures = useCallback(() => {
+    packSave.dismiss();
+    transparencySave.dismiss();
+  }, [packSave, transparencySave]);
+
   const value = useMemo(
-    () => ({ pack, choosePack, transparency, reduceTransparency }),
-    [pack, choosePack, transparency, reduceTransparency],
+    () => ({
+      pack,
+      choosePack: packSave.choose,
+      transparency,
+      reduceTransparency: transparencySave.choose,
+      dismissFailures,
+    }),
+    [pack, packSave, transparency, transparencySave, dismissFailures],
   );
   return (
     <AppearanceContext.Provider value={value}>
