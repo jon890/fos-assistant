@@ -144,6 +144,51 @@ class BrowserLoginsLoopTest {
 
 
     @Test
+    @DisplayName("값을 낸 뒤 로그인하지 않은 홈으로 옮겨 가거나 화면이 아직 넘어가는 중이면 끝이 아니고 받은 값을 저장하지 않는다")
+    void loggedOutHomeAndMovingScreenAreNotDone() {
+        for (String[] each : new String[][] {{"{\"login\": false, \"done\": false}", "NOT_LOGIN"}, {"{\"login\": false, \"moving\": true}", "JUDGING"}}) {
+            answer.set(each[0]);
+            LoginEntry entry = submittedEntry();
+
+            LoginCardState state = logins.applied(entry, moved(entry, LoginStep.LEFT));
+
+            assertThat(state.step()).as(each[0]).isEqualTo(LoginStep.valueOf(each[1]));
+            assertThat(entry.finished).as(each[0]).isFalse();
+        }
+        verify(driver, never()).resumeWork(any(), any());
+        verify(driver, never()).close(any(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 뒤 로그인하지 않은 홈이거나 판단하지 못한 카드의 「로그인을 마쳤어요」 는 거절하고 로그인 탭을 그대로 두며, 판단이 끝이라고 봐야 끝낸다")
+    void finishedButtonNeedsJudgedLogin() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        int origin = 2;
+        for (String each : new String[] {"{\"login\": false, \"done\": false}", null}) {
+            screen(origin++);
+            answer.set(each);
+            logins.applied(entry, moved(entry, LoginStep.LEFT));
+            assertThat(entry.step).isIn(LoginStep.NOT_LOGIN, LoginStep.UNKNOWN);
+
+            assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, null, null)).isInstanceOfSatisfying(ApiException.class,
+                ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+
+            assertThat(finish.loggedIn(browser(OWNER), key)).isFalse();
+        }
+        verify(driver, never()).close(any(), anyString(), anySet());
+
+        screen(origin);
+        answer.set("{\"login\": false, \"done\": true}");
+        finish.confirmApproval(browser(OWNER), key, null, null);
+
+        assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+        verify(driver, times(1)).resumeWork(browser(OWNER), entry.tab);
+    }
+
+
+    @Test
     @DisplayName("판단이 휴대폰 승인을 기다린다고 보면 사람 할 일 카드에 판단의 안내 한 줄을 보이고 고정 문구를 쓰지 않는다")
     void humanStepShowsModelMessage() {
         answer.set("{\"login\": true, \"stage\": \"approval\", \"method\": \"휴대폰 앱 승인\", \"message\": \"예시 앱에서 로그인 요청을 승인해 주세요\"}");

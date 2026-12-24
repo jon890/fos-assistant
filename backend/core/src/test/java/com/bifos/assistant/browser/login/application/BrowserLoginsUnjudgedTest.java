@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -34,6 +35,8 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -88,6 +91,7 @@ class BrowserLoginsUnjudgedTest {
 
     private final Clock clock = mock(Clock.class);
     private LoginCards cards;
+    private CardLoginFinish finish;
 
 
     @BeforeEach
@@ -97,6 +101,7 @@ class BrowserLoginsUnjudgedTest {
         cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
+        finish = new CardLoginFinish(logins, judging, new LoginWaits(driver, clock));
         tab = new LoginTab("LOGIN1", "login.coupang.com", () -> {
         });
         when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
@@ -226,6 +231,77 @@ class BrowserLoginsUnjudgedTest {
         assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
         assertThat(judge.runs).hasSize(1);
         assertThat(judge.runs.getFirst().originExecutionId()).isEqualTo(ORIGIN);
+    }
+
+
+    /** 첫 제출 뒤 연 화면이 정해 둔 답으로 판단된 카드다. */
+    private LoginCardState firstSubmitJudged(UUID key, String text, String answer) {
+        logins.unjudged(key, browser(OWNER), "coupang.com");
+        loginTabShows(text);
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form("https://www.coupang.com/"), LoginForm.Progress.FRESH));
+        judge.answer.set(answer);
+        return CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN));
+    }
+
+
+    /** 카드와 로그인 탭이 그대로이고 연결됐다고 답하지 않는다. */
+    private void assertStillOpen(UUID key) {
+        assertThat(finish.loggedIn(browser(OWNER), key)).as("연결됐다고 답하지 않는다").isFalse();
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().finished).isFalse();
+        verify(driver, never()).close(any(), anyString(), anySet());
+        verify(driver, never()).resumeWork(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 연 화면이 로그인하지 않은 홈이면 카드와 로그인 탭을 그대로 두고, 로그인한 화면으로 바뀐 뒤 「로그인을 마쳤어요」 를 눌러야 끝난다")
+    void loggedOutHomeAfterFirstSubmitKeepsCard() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = firstSubmitJudged(key, "로그인 회원가입", "{\"login\": false, \"done\": false, \"message\": \"화면에서 로그인해 주세요\"}");
+
+        assertThat(state.step()).isEqualTo(LoginStep.NOT_LOGIN);
+        assertThat(state.siteMessage()).isEqualTo("화면에서 로그인해 주세요");
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(savedValues).as("DECISION103: 받은 값은 저장한다").containsExactly(USER + "/" + SECRET);
+        assertThat(savedStatuses).as("DECISION112: 로그인한 적이 없는 값은 확인 안 됨").containsExactly(SavedLoginStatus.UNVERIFIED);
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+        assertStillOpen(key);
+
+        loginTabShows("마이쿠팡 로그아웃");
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN);
+
+        assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 연 화면이 아직 넘어가는 중이면 끝으로 보지 않고 받은 값도 저장하지 않은 채 다시 판단한다")
+    void movingScreenAfterFirstSubmitKeepsCard() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = firstSubmitJudged(key, "잠시만 기다려 주세요", "{\"login\": false, \"moving\": true}");
+
+        assertThat(state.step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(savedValues).isEmpty();
+        assertStillOpen(key);
+    }
+
+
+    @Test
+    @DisplayName("첫 제출 뒤 연 화면을 판단하지 못하면 끝으로 보지 않고 큰 화면 단추의 카드를 두며, 「로그인을 마쳤어요」 도 거절한다")
+    void unjudgedScreenAfterFirstSubmitKeepsCard() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState state = firstSubmitJudged(key, "로그인", null);
+
+        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+        assertStillOpen(key);
     }
 
 

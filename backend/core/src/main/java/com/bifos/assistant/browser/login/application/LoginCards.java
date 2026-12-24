@@ -149,7 +149,9 @@ public class LoginCards {
      * 그 판단으로 나눈다. 받은 값은 진행 기록이 쥐고(설계 DECISION7) 끝, 카드 닫힘, 받은 지 10분 가운데 먼저 오는 때 지운다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      *
      * <ul>
-     * <li>로그인 화면이 아님(쿠키로 이미 로그인됨): 카드를 끝으로 접고 받은 값을 저장한다(스펙 DECISION103)</li>
+     * <li>판단이 로그인됐다고 봄(쿠키로 이미 로그인됨): 카드를 끝으로 접고 받은 값을 저장한다(스펙 DECISION103)</li>
+     * <li>로그인 화면이 아니지만 로그인됐는지 확인되지 않음(로그인하지 않은 홈): 받은 값을 확인 안 됨으로 저장하고 카드를 둔다</li>
+     * <li>화면이 아직 넘어가는 중: 카드를 두고 다시 판단한다</li>
      * <li>사람이 풀어야 하는 화면(접근 제한, 봇 확인)이나 판단 실패: 큰 "화면 열기" 의 {@code UNKNOWN}</li>
      * <li>아이디와 비밀번호 칸: 받은 값을 넣고 제출한다</li>
      * <li>아이디만 먼저 받는 화면: 아이디를 넣고, 다음 화면에 비밀번호 칸이 보이면 비밀번호를 넣는다</li>
@@ -196,11 +198,19 @@ public class LoginCards {
         entry.shown = judged.get();
         entry.shownTab = tab;
         if (!judgment.login()) {
-            // 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면이다. 로그인을 끝까지 하지 않았어도 받은 값을 저장한다(스펙 DECISION103)
-            entry.useHeld(valuesSite(entry));
-            entry.step = LoginStep.DONE;
-            logins.finish(entry);
-            return state(entry, null);
+            JudgeStatus status = LoginJudgment.statusOf(judgment, true);
+            if (status == JudgeStatus.DONE) {
+                // 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면이다. 로그인을 끝까지 하지 않았어도 받은 값을 저장한다(스펙 DECISION103)
+                entry.useHeld(valuesSite(entry));
+                entry.step = LoginStep.DONE;
+                logins.finish(entry);
+                return state(entry, null);
+            }
+            if (status == JudgeStatus.NOT_LOGIN) {
+                // 로그인하지 않은 홈처럼 로그인됐는지 확인되지 않은 화면이다. 받은 값만 확인 안 됨으로 저장하고 카드는 닫지 않는다
+                saveHeldUnverified(entry);
+            }
+            return logins.viewTab(entry, browserKey);
         }
         boolean credentials = judgment.stage() == JudgeStage.CREDENTIALS && judgment.captcha() == null;
         String site = entry.workingSite();

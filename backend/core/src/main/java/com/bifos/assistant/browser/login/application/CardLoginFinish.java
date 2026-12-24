@@ -25,7 +25,7 @@ public class CardLoginFinish {
 
 
     /**
-     * 사람이 사람 할 일 카드에서 「다 했어요」 를 눌렀다. 카드가 보던 화면을 다시 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채
+     * 사람이 사람 할 일 카드나 로그인됐는지 확인되지 않은 카드에서 「로그인을 마쳤어요」 를 눌렀다. 카드가 보던 화면을 다시 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채
      * {@code BROWSER_LOGIN_NOT_DONE} 이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
      * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다.
      *
@@ -75,7 +75,7 @@ public class CardLoginFinish {
                 }
                 return;
             }
-            if (entry.pendingApproval() && !logins.confirmApproval(entry)) {
+            if (entry.unconfirmed() && !logins.confirmApproval(entry)) {
                 throw notDone(entry, "not done");
             }
         } finally {

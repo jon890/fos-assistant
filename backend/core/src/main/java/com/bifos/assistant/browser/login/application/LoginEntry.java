@@ -572,6 +572,15 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 카드를 닫기 전에 로그인 탭의 판단이 끝을 봐야 하는가. 사람 할 일이 남았거나, 판단이 로그인됐다고 확인하지 못한 단계({@code NOT_LOGIN},
+     * {@code UNKNOWN})다. 사람의 말만으로 닫으면 로그인하지 않은 채 일이 이어진다.
+     */
+    boolean unconfirmed() {
+        return pendingApproval() || (tab != null && !finished && !reenter && !unsaved && (step == LoginStep.NOT_LOGIN || step == LoginStep.UNKNOWN));
+    }
+
+
     /** 받은 값이 그 때보다 먼저 왔는가. 잠금 없이 읽는 점검이 다른 요청의 바꾸기와 겹쳐도 한 번만 읽는다. */
     boolean valuesOutlived(Instant cutoff) {
         Instant at = valuesAt;

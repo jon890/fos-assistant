@@ -548,7 +548,8 @@ public class LoginJudging {
             entry.movingStuck = null;
         }
         return nowOn(entry, tab).filter(result -> result.judgment() != null).map(result -> {
-            JudgeStatus status = LoginJudgment.statusOf(result.judgment(), acted(entry));
+            // 사람이 마쳤다고 했다. 이 흐름에서 값을 내지 않았어도 판단이 로그인됐다고 보면 끝이다
+            JudgeStatus status = LoginJudgment.statusOf(result.judgment(), true);
             entry.doneScreen = status == JudgeStatus.DONE ? result.digest() : null;
             return status;
         });
