@@ -1,0 +1,395 @@
+"""dashboard-profile-api 의 profiles 분기를 검사한다."""
+
+import json
+import pathlib
+import sys
+import yaml
+import shared_path  # noqa: F401
+from plugin_loading import set_plugin
+from dashboard_profile_api_support import MCP_URL, fake_platform_tools
+import dashboard_profile_api_support as support
+
+# Control Plane 이 발급하는 토큰과 같은 base64url 모양이다.
+TOKEN = "Abc_def-0123456789abcdefghijklmnopqrstuvwxy"
+
+
+class ProfileApiProfilesTest(support.ProfileApiRouteTest):
+    def test_model_defaults_only_returns_public_fields(self):
+        path = self.root / "owner/config.yaml"
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        config["agent"]["reasoning_effort"] = "medium"
+        config["secret"] = "must-not-return"
+        path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        response = self.request("/api/profiles/owner/model-defaults", "GET", token="valid", full_response=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.body, {"provider": "openai-codex", "model": "gpt-5.6-sol", "reasoningEffort": "medium"})
+
+    def test_model_defaults_requires_control_plane_token(self):
+        self.assertEqual(self.request("/api/profiles/owner/model-defaults", "GET", cookie=True), 401)
+        self.assertEqual(self.request("/api/profiles/owner/model-defaults", "GET", token="invalid"), 401)
+
+    def test_model_defaults_reads_default_without_allowing_writes(self):
+        self.make_profile("default")
+        response = self.request("/api/profiles/default/model-defaults", "GET", token="valid", full_response=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.body["reasoningEffort"])
+        self.assertEqual(self.request("/api/profiles/default", "DELETE", token="valid"), 401)
+        self.assertEqual(self.request("/api/profiles/missing/model-defaults", "GET", token="valid"), 404)
+
+    def test_create_writes_template_and_keeps_new_model(self):
+        """새 프로필은 고른 모델과 내장 위임을 뺀 기본 도구 목록을 쓴다."""
+        # 틀을 쓰기 전에는 넓게 열린다. 흉내가 실제로 차이를 내는지 먼저 본다.
+        self.assertIn("terminal", fake_platform_tools({}, "api_server"))
+
+        self.assertEqual(self.create(), 200)
+
+        config = yaml.safe_load((self.root / "alice/config.yaml").read_text(encoding="utf-8"))
+        template = yaml.safe_load(self.template.read_text(encoding="utf-8"))
+        self.assertEqual(config["model"], {"default": "gpt-5.6-sol", "provider": "openai-codex"})
+        self.assertNotIn("__MODEL__", (self.root / "alice/config.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config["platform_toolsets"], template["platform_toolsets"])
+        self.assertEqual(config["agent"], template["agent"])
+        self.assertEqual(
+            fake_platform_tools(config, "api_server"), {"fos-assistant", "fos-attachments"}
+        )
+        self.assertTrue((self.root / "alice/.no-bundled-skills").is_file())
+        self.assertEqual(self.deleted, [])
+
+    def test_create_registers_control_plane_mcp_and_signing_plugin(self):
+        """profile 을 만들면 control plane MCP 와 서명 plugin 을 등록한다."""
+        self.assertEqual(self.create(), 200)
+        profile = self.root / "alice"
+        config = yaml.safe_load((profile / "config.yaml").read_text(encoding="utf-8"))
+        server = config["mcp_servers"]["fos-assistant"]
+        self.assertEqual(server["url"], MCP_URL)
+        # 토큰 원문은 틀에 없다. Control Plane 이 PUT /api/env 로 넣는다.
+        self.assertEqual(server["headers"], {"Authorization": "Bearer ${MCP_FOS_ASSISTANT_API_KEY}"})
+        self.assertEqual(config["plugins"]["enabled"], ["fos-ctx"])
+        self.assertEqual(config["plugins"]["entries"]["fos-ctx"], {"allow_tool_override": False})
+        source = self.profile_plugins / "fos-ctx"
+        copied = profile / "plugins/fos-ctx"
+        self.assertEqual(sorted(p.name for p in copied.iterdir()),
+                         sorted(p.name for p in source.iterdir() if p.name != "__pycache__"))
+        for name in ("__init__.py", "plugin.yaml"):
+            self.assertEqual((copied / name).read_bytes(), (source / name).read_bytes())
+            self.assertEqual((copied / name).stat().st_mode & 0o777, 0o644)
+        self.assertEqual(copied.stat().st_mode & 0o777, 0o755)
+        marker = json.loads((profile / ".fos-assistant-managed").read_text(encoding="utf-8"))
+        self.assertEqual(marker["created_by"], "fos-assistant-control-plane")
+        self.assertEqual(self.reloads, [("/opt/data", str(profile))])
+
+    def test_create_writes_mcp_token_before_gateway_reload(self):
+        """만들기 본문의 mcp_token 은 gateway 가 다시 읽기 전에 .env 에 있어 첫 MCP 연결이 토큰을 쓴다."""
+        control = sys.modules["gateway.control_socket"]
+        original = control.reload_gateway_plugins
+        seen = []
+
+        def reload_and_look(home, profile_home=None):
+            # 다시 읽기는 그 자리에서 MCP 에 붙는다. 이때 토큰이 없으면 Hermes 가 다시 붙기를 미룬다.
+            env = pathlib.Path(profile_home) / ".env"
+            seen.append(env.read_text(encoding="utf-8") if env.exists() else "")
+            return original(home, profile_home=profile_home)
+
+        control.reload_gateway_plugins = reload_and_look
+        try:
+            self.assertEqual(self.create({"name": "alice", "no_skills": True, "mcp_token": TOKEN}), 200)
+        finally:
+            control.reload_gateway_plugins = original
+        self.assertEqual(seen, ["MCP_FOS_ASSISTANT_API_KEY=%s\n" % TOKEN])
+        env = self.root / "alice/.env"
+        self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+
+    def test_create_keeps_other_env_lines_when_writing_mcp_token(self):
+        """처리기가 남긴 .env 줄은 두고 같은 이름의 옛 줄만 바꾼다."""
+        env_lines = "OTHER=1\nMCP_FOS_ASSISTANT_API_KEY=old\nLAST=2"
+        plugin_write = self.plugin._write_mcp_token
+        profile = self.root / "bob"
+        profile.mkdir()
+        (profile / ".env").write_text(env_lines, encoding="utf-8")
+        plugin_write(profile, TOKEN)
+        self.assertEqual((profile / ".env").read_text(encoding="utf-8"),
+                         "OTHER=1\nLAST=2\nMCP_FOS_ASSISTANT_API_KEY=%s\n" % TOKEN)
+
+    def test_create_rejects_bad_mcp_token_before_handler(self):
+        """mcp_token 이 모양에 맞지 않거나 판정 profile 에 오면 handler 를 부르기 전에 거절한다."""
+        for label, body in (
+            ("not string", {"name": "alice", "mcp_token": 1}),
+            ("short", {"name": "alice", "mcp_token": "abc"}),
+            ("newline", {"name": "alice", "mcp_token": TOKEN + "\nOTHER=x"}),
+            ("judge", {"name": "alice", "kind": "judge", "mcp_token": TOKEN}),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(self.create(body), 400)
+                self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
+
+    def test_create_without_mcp_token_leaves_env_to_control_plane(self):
+        """토큰 없이 만들면 .env 를 쓰지 않는다. 옛 Control Plane 이 뒤에 PUT /api/env 로 넣는다."""
+        self.assertEqual(self.create(), 200)
+        self.assertFalse((self.root / "alice/.env").exists())
+
+    def test_create_succeeds_when_gateway_does_not_reload(self):
+        """gateway 가 다시 읽지 않아도 profile 생성은 성공한다."""
+        type(self).reload_fails = True
+        self.assertEqual(self.create(), 200)
+        self.assertTrue((self.root / "alice/.fos-assistant-managed").is_file())
+
+    def test_create_asks_reload_again_until_gateway_serves_new_profile(self):
+        """gateway 가 새 profile 을 아직 받지 않았다고 답하면 다시 물어, 받은 뒤의 다시 읽기로 fos-ctx 가 붙는다."""
+        control = sys.modules["gateway.control_socket"]
+        original = control.reload_gateway_plugins
+        answers = [{"reloaded": False, "error": "home is not served by this gateway"}] * 2
+
+        def not_served_then_reload(home, profile_home=None):
+            if answers:
+                self.reloads.append((str(home), str(profile_home)))
+                return answers.pop(0)
+            return original(home, profile_home=profile_home)
+
+        self.addCleanup(set_plugin, self.plugin, "RELOAD_RETRY_INTERVAL", getattr(sys.modules[self.plugin.__name__ + ".profiles"], "RELOAD_RETRY_INTERVAL"))
+        set_plugin(self.plugin, "RELOAD_RETRY_INTERVAL", 0)
+        control.reload_gateway_plugins = not_served_then_reload
+        try:
+            self.assertEqual(self.create(), 200)
+        finally:
+            control.reload_gateway_plugins = original
+        self.assertEqual(self.reloads, [("/opt/data", str(self.root / "alice"))] * 3)
+
+    def test_reload_retry_text_matches_hermes_contract(self):
+        """다시 묻는 기준 글이 Hermes 소스 계약에 적은 거절 글과 같다. 소스 계약 테스트가 그 글을 Hermes 에서 확인한다."""
+        import hermes_contract
+        profiles = sys.modules[self.plugin.__name__ + ".profiles"]
+        self.assertEqual(profiles.RELOAD_NOT_SERVED, hermes_contract.RELOAD_NOT_SERVED[2])
+
+    def test_create_stops_asking_reload_after_retry_window(self):
+        """gateway 가 끝내 새 profile 을 받지 않아도 정한 시간 뒤에는 묻기를 멈추고 만들기는 성공한다."""
+        control = sys.modules["gateway.control_socket"]
+        original = control.reload_gateway_plugins
+
+        def never_served(home, profile_home=None):
+            self.reloads.append((str(home), str(profile_home)))
+            return {"reloaded": False, "error": "home is not served by this gateway"}
+
+        self.addCleanup(set_plugin, self.plugin, "RELOAD_RETRY_SECONDS", getattr(sys.modules[self.plugin.__name__ + ".profiles"], "RELOAD_RETRY_SECONDS"))
+        set_plugin(self.plugin, "RELOAD_RETRY_SECONDS", 0)
+        control.reload_gateway_plugins = never_served
+        try:
+            self.assertEqual(self.create(), 200)
+        finally:
+            control.reload_gateway_plugins = original
+        self.assertEqual(len(self.reloads), 1)
+        self.assertTrue((self.root / "alice/.fos-assistant-managed").is_file())
+
+    def test_create_does_not_ask_reload_again_for_other_refusals(self):
+        """받지 않았다는 답 밖의 거절은 다시 묻지 않는다. 다시 물어도 결과가 같다."""
+        control = sys.modules["gateway.control_socket"]
+        original = control.reload_gateway_plugins
+
+        def other_refusal(home, profile_home=None):
+            self.reloads.append((str(home), str(profile_home)))
+            return {"reloaded": False, "error": "unknown verb"}
+
+        self.addCleanup(set_plugin, self.plugin, "RELOAD_RETRY_INTERVAL", getattr(sys.modules[self.plugin.__name__ + ".profiles"], "RELOAD_RETRY_INTERVAL"))
+        set_plugin(self.plugin, "RELOAD_RETRY_INTERVAL", 0)
+        control.reload_gateway_plugins = other_refusal
+        try:
+            self.assertEqual(self.create(), 200)
+        finally:
+            control.reload_gateway_plugins = original
+        self.assertEqual(len(self.reloads), 1)
+
+    def test_create_removes_profile_when_profile_plugin_is_missing(self):
+        """profile 용 plugin 이 없으면 만든 profile 을 지운다."""
+        set_plugin(self.plugin, "PROFILE_PLUGIN_DIR", self.root / "missing-plugins")
+        self.assert_rolled_back(self.create())
+
+    def test_create_rejects_body_keys_before_handler(self):
+        """허용하지 않는 본문 키와 형식은 handler 를 부르기 전에 거절한다."""
+        for label, body in (
+            ("clone_from", {"name": "alice", "clone_from": "owner"}),
+            ("clone_all", {"name": "alice", "clone_all": True}),
+            ("no name", {"no_skills": True}),
+            ("no_skills type", {"name": "alice", "no_skills": "yes"}),
+            ("not object", ["alice"]),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(self.create(body), 400)
+                self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
+        self.assertEqual(self.create({"name": "alice", "no_skills": True, "description": "x"}), 200)
+
+    def test_create_judge_profile_writes_judge_template_without_plugins(self):
+        """kind 가 judge 면 판정 틀을 쓰고 plugin 없이 API 도구가 빈 profile 을 만든다."""
+        self.assertEqual(self.create({"name": "alice", "no_skills": True, "kind": "judge"}), 200)
+
+        profile = self.root / "alice"
+        config = yaml.safe_load((profile / "config.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config["model"], {"default": "gpt-5.6-sol", "provider": "openai-codex"})
+        self.assertEqual(config["mcp_servers"], {})
+        self.assertEqual(fake_platform_tools(config, "api_server"), set())
+        self.assertFalse((profile / "plugins").exists())
+        self.assertTrue((profile / ".no-bundled-skills").is_file())
+        self.assertEqual(self.deleted, [])
+        readiness = self.request("/api/profiles/alice/judge-readiness", "GET", token="valid", full_response=True)
+        self.assertEqual(readiness.body, {"version": 1, "ready": True})
+
+    def scoped_platform_tools(self, seen):
+        """공유 gateway 처럼 scope 없이 비밀값을 읽으면 예외를 내는 도구 계산이다. 계산할 때의 scope 를 seen 에 남긴다."""
+        class UnscopedSecretError(RuntimeError):
+            pass
+
+        def calculate(config, platform):
+            seen.append(self.scope["profile"])
+            if self.scope["profile"] is None:
+                raise UnscopedSecretError("secret read without a profile scope")
+            return fake_platform_tools(config, platform)
+
+        return calculate
+
+    def test_judge_profile_computes_tools_inside_its_secret_scope(self):
+        """판정 profile 을 만들고 준비를 볼 때 도구 계산을 그 profile 의 secret scope 안에서 부른다(multiplex gateway 의 UnscopedSecretError 회귀)."""
+        for name in ("alice", "current"):
+            with self.subTest(name=name):
+                seen = []
+                self.created_by_handler = [name]
+                self.tools._get_platform_tools = self.scoped_platform_tools(seen)
+                self.assertEqual(self.create({"name": name, "no_skills": True, "kind": "judge"}), 200)
+                self.assertEqual(self.deleted, [])
+                readiness = self.request("/api/profiles/%s/judge-readiness" % name, "GET", token="valid",
+                                         full_response=True)
+                self.assertEqual(readiness.status_code, 200)
+                self.assertEqual(readiness.body, {"version": 1, "ready": True})
+                # `current` 는 Hermes 가 대시보드 자신의 별칭으로 푸는 이름이다. 그래도 설정을 읽은 profile 의 scope 여야 한다.
+                self.assertEqual(seen, [name, name])
+                self.assertIsNone(self.scope["profile"])
+
+    def test_judge_profile_stays_toolless_when_xai_key_is_visible(self):
+        """그 profile 범위에 xAI key 가 보여 Hermes 가 x_search 를 더해도, 판정 틀이 끄므로 판정 profile 이 만들어지고 준비된다."""
+        def with_xai(config, platform):
+            # Hermes 는 복합 toolset 계산에서 x_search 를 더하고 disabled_toolsets 를 마지막에 뺀다.
+            enabled = fake_platform_tools({**config, "agent": {}}, platform) | {"x_search"}
+            return enabled - set((config.get("agent") or {}).get("disabled_toolsets") or [])
+
+        self.tools._get_platform_tools = with_xai
+        self.assertEqual(self.create({"name": "alice", "no_skills": True, "kind": "judge"}), 200)
+        readiness = self.request("/api/profiles/alice/judge-readiness", "GET", token="valid", full_response=True)
+        self.assertEqual(readiness.body, {"version": 1, "ready": True})
+
+    def test_judge_readiness_skips_secret_scope_for_agent_profile(self):
+        """설정만으로 판정 profile 이 아닌 에이전트 profile 은 비밀값 범위를 열지 않고 준비되지 않았다고 답한다."""
+        seen = []
+        self.tools._get_platform_tools = self.scoped_platform_tools(seen)
+        response = self.request("/api/profiles/owner/judge-readiness", "GET", token="valid", full_response=True)
+        self.assertEqual(response.body, {"version": 1, "ready": False})
+        self.assertEqual(seen, [])
+
+    def test_judge_scope_restores_outer_scope_after_failure(self):
+        """도구 계산이 실패해도 판정 profile 의 scope 를 나가며 바깥 scope 를 되돌린다."""
+        config_path = self.root / "owner/config.yaml"
+        config_path.write_text(self.judge_template.read_text(encoding="utf-8"), encoding="utf-8")
+
+        def broken(config, platform):
+            self.assertEqual(self.scope["profile"], "owner")
+            raise KeyError("platform")
+
+        self.tools._get_platform_tools = broken
+        self.scope["profile"] = "outer"
+        try:
+            self.assertEqual(self.request("/api/profiles/owner/judge-readiness", "GET", token="valid"), 503)
+            self.assertEqual(self.scope["profile"], "outer")
+        finally:
+            self.scope["profile"] = None
+
+    def test_create_judge_profile_removes_profile_when_tools_open(self):
+        """판정 profile 에 도구가 하나라도 열리면 만든 profile 을 지우고 500 이다."""
+        self.tools._get_platform_tools = lambda config, platform: {"web"}
+        self.assert_rolled_back(self.create({"name": "alice", "no_skills": True, "kind": "judge"}))
+
+    def test_create_rejects_unknown_kind_before_handler(self):
+        """kind 는 judge 만 받는다."""
+        self.assertEqual(self.create({"name": "alice", "kind": "agent"}), 400)
+        self.assertFalse((self.root / "alice").exists())
+
+    def test_judge_readiness_requires_token_and_reports_unsafe_profile(self):
+        """준비 확인은 Control Plane 토큰만 받고, 에이전트 profile 이나 기억이 켜진 profile 은 준비되지 않았다고 답한다."""
+        route = "/api/profiles/owner/judge-readiness"
+        self.assertEqual(self.request(route, "GET", cookie=True), 401)
+        self.assertEqual(self.request(route, "GET", token="invalid"), 401)
+        self.assertEqual(self.request(route, "GET", token="valid", full_response=True).body, {"version": 1, "ready": False})
+        self.assertEqual(self.request("/api/profiles/missing/judge-readiness", "GET", token="valid"), 404)
+        config_path = self.root / "owner/config.yaml"
+        template = yaml.safe_load(self.judge_template.read_text(encoding="utf-8"))
+        config_path.write_text(yaml.safe_dump(template), encoding="utf-8")
+        self.assertTrue(self.request(route, "GET", token="valid", full_response=True).body["ready"])
+        for section, key, unsafe in (("memory", "memory_enabled", True), ("memory", "provider", "external"),
+                                     ("platform_toolsets", "api_server", ["no_mcp", "web"])):
+            changed = json.loads(json.dumps(template))
+            changed[section][key] = unsafe
+            config_path.write_text(yaml.safe_dump(changed), encoding="utf-8")
+            self.assertFalse(self.request(route, "GET", token="valid", full_response=True).body["ready"], key)
+
+    def test_create_with_two_new_names_removes_both(self):
+        """새 이름 둘로 만들면 두 profile 을 모두 지운다."""
+        self.created_by_handler = ["alice", "carol"]
+        self.assert_rolled_back(self.create(), deleted=("alice", "carol"))
+
+    def test_create_without_template_removes_profile(self):
+        """템플릿이 없으면 만든 profile 을 지운다."""
+        set_plugin(self.plugin, "TEMPLATE_PATH", self.root / "missing.yaml.template")
+        self.assert_rolled_back(self.create())
+
+    def test_create_removes_profile_when_forbidden_toolset_remains(self):
+        """금지된 toolset 이 남아 있으면 만든 profile 을 지운다."""
+        self.tools._get_platform_tools = lambda config, platform: {"delegation", "terminal"}
+        self.assert_rolled_back(self.create())
+
+    def test_create_removes_profile_when_calculation_fails(self):
+        """유효 toolset 계산이 실패하면 만든 profile 을 지운다."""
+        def broken(config, platform):
+            raise KeyError("platform")
+
+        self.tools._get_platform_tools = broken
+        self.assert_rolled_back(self.create())
+
+    def test_create_removes_profile_when_calculator_cannot_be_imported(self):
+        """계산기를 불러오지 못하면 만든 profile 을 지운다."""
+        # Hermes 를 올려 내부 함수 이름이 바뀐 경우다. 넓게 열린 profile 을 남기지 않는다.
+        del self.tools._get_platform_tools
+        self.assert_rolled_back(self.create())
+
+    def test_create_is_refused_before_handler_when_list_fails(self):
+        """기존 profile 목록을 읽지 못하면 handler 를 부르기 전에 생성을 거절한다."""
+        type(self).list_fails = True
+        self.assertEqual(self.create(), 500)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
+        self.assertEqual(self.deleted, [])
+
+    def test_create_passes_handler_rejection_through(self):
+        """handler 가 생성을 거절하면 그 응답을 그대로 돌려준다."""
+        self.handler_status = 400
+        self.assertEqual(self.create(), 400)
+        self.assertEqual(self.deleted, [])
+        self.assertEqual(self.reloads, [])
+
+    def test_cookie_create_is_left_to_dashboard(self):
+        """쿠키 요청의 생성은 dashboard 원래 동작에 맡긴다."""
+        # 사람이 대시보드에서 만드는 길은 plugin 이 손대지 않는다.
+        self.assertEqual(self.request("/api/profiles", "POST", cookie=True), 200)
+        self.assertEqual(self.request("/api/profiles", "POST"), 401)
+        self.assertNotIn("platform_toolsets", yaml.safe_load(
+            (self.root / "alice/config.yaml").read_text(encoding="utf-8")
+        ))
+        self.assertFalse((self.root / "alice/.fos-assistant-managed").exists())
+
+    def test_delete_needs_the_managed_marker(self):
+        """관리 표지가 있는 profile 만 지울 수 있다."""
+        self.assertEqual(self.create(), 200)
+        # 사람이 만든 profile 과 기본 profile 에는 표식이 없다.
+        self.assertEqual(self.request("/api/profiles/owner", "DELETE", token="valid"), 401)
+        self.assertEqual(self.request("/api/profiles/default", "DELETE", token="valid"), 401)
+        self.assertEqual(self.request("/api/profiles/..", "DELETE", token="valid"), 401)
+        self.assertEqual(self.request("/api/profiles/missing", "DELETE", token="valid"), 404)
+        self.assertEqual(self.request("/api/profiles/alice/soul", "DELETE", token="valid"), 401)
+        self.assertEqual(self.request("/api/profiles/alice", "DELETE"), 401)
+        self.assertEqual(self.request("/api/profiles/alice", "DELETE", token="wrong"), 401)
+        self.assertEqual(self.request("/api/profiles/alice", "DELETE", token="valid"), 204)
+        # 사람의 쿠키 요청은 표식과 무관하게 대시보드가 판정한다.
+        self.assertEqual(self.request("/api/profiles/owner", "DELETE", cookie=True), 200)

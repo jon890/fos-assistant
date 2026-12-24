@@ -178,7 +178,7 @@ IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")
 # 함수가 이 키를 쓰지 않거나 글이 바뀌면 계약 문서(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)를 다시 확인한다.
 RESOLUTION_FAILURE_COPY = ("gateway/run_turn_runner.py", "_resolution_failure_reply", "gateway.errors.no_credentials")
 # 이름만 있는 기본 제공자(fos-unselected)가 기대는 자리다. 함수나 글이 바뀌면 계약 문서(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저
-# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/unselected_provider_live/run.py 가 실제 gateway 로 본다.
+# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/live/unselected_provider/run.py 가 실제 gateway 로 본다.
 # 파일마다 있어야 하는 함수와 그 파일에 적혀 있어야 하는 글이다.
 UNSELECTED_PROVIDER = {
     # 답하기 전 요약이 기본 제공자로 가는 자리와 그것을 거는 메시지 수 설정이다.

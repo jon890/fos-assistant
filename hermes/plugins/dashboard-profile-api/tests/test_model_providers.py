@@ -1,0 +1,145 @@
+"""dashboard-profile-api 의 provider 선언 목록(`GET /api/model-providers`)을 검사한다."""
+
+import copy
+import json
+import os
+import pathlib
+import sys
+import tempfile
+from unittest import mock
+
+import dashboard_profile_api_support as support
+
+REPO_DECLARATION = (pathlib.Path(__file__).resolve().parents[3]
+                    / "model-providers" / "claude-subscription" / "provider.json")
+
+
+class ModelProvidersRouteTest(support.ProfileApiRouteTest):
+    def setUp(self):
+        super().setUp()
+        self.module = sys.modules[self.plugin.__name__ + ".model_providers"]
+        self.declarations = pathlib.Path(self.tmp.name).resolve() / "declarations"
+        self.plugin_root = pathlib.Path(self.tmp.name).resolve() / "provider-plugins"
+        self.plugin_root.mkdir()
+        self.declaration = json.loads(REPO_DECLARATION.read_text(encoding="utf-8"))
+
+    def write(self, folder, value):
+        path = self.declarations / folder / "provider.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+
+    def providers(self, env=None):
+        with mock.patch.object(self.module, "DECLARATION_ROOT", self.declarations), \
+                mock.patch.dict(os.environ, env or {}):
+            if env is None:
+                os.environ.pop(self.module.PLUGIN_ROOT_ENV, None)
+            response = self.request("/api/model-providers", "GET", token="valid", full_response=True)
+        self.assertEqual(response.status_code, 200)
+        return response.body["providers"]
+
+    def test_requires_control_plane_token(self):
+        self.assertEqual(self.request("/api/model-providers", "GET", cookie=True), 401)
+        self.assertEqual(self.request("/api/model-providers", "GET", token="invalid"), 401)
+
+    def test_bundle_carries_the_repository_declaration(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(self.module.PLUGIN_ROOT_ENV, None)
+            response = self.request("/api/model-providers", "GET", token="valid", full_response=True)
+        ids = [value["id"] for value in response.body["providers"]]
+        self.assertIn("claude-subscription", ids)
+
+    def test_only_valid_declarations_are_listed(self):
+        self.write("claude-subscription", self.declaration)
+        other = copy.deepcopy(self.declaration)
+        other["id"] = "other-name"
+        self.write("mismatched", other)
+        self.write("broken", "{not json")
+        odd = copy.deepcopy(self.declaration)
+        odd["id"] = "odd-efforts"
+        odd["models"][0]["efforts"] = [{}]
+        self.write("odd-efforts", odd)
+        missing = copy.deepcopy(self.declaration)
+        missing["id"] = "missing-models"
+        missing["models"] = []
+        self.write("missing-models", missing)
+
+        providers = self.providers()
+
+        self.assertEqual([value["id"] for value in providers], ["claude-subscription"])
+        self.assertEqual(providers[0]["hermesProvider"], self.declaration["hermesProvider"])
+        self.assertEqual(providers[0]["models"], self.declaration["models"])
+
+    def test_installable_follows_the_operator_plugin_root(self):
+        self.write("claude-subscription", self.declaration)
+        root = {self.module.PLUGIN_ROOT_ENV: str(self.plugin_root)}
+
+        self.assertFalse(self.providers()[0]["installable"])
+        self.assertFalse(self.providers(root)[0]["installable"])
+        (self.plugin_root / self.declaration["plugin"]).mkdir()
+        self.assertTrue(self.providers(root)[0]["installable"])
+        self.assertFalse(self.providers({self.module.PLUGIN_ROOT_ENV: "relative/path"})[0]["installable"])
+
+    def test_repository_declaration_is_valid(self):
+        self.assertTrue(self.module._valid_declaration(self.declaration))
+        broken = copy.deepcopy(self.declaration)
+        broken["models"][0]["efforts"] = ["turbo"]
+        self.assertFalse(self.module._valid_declaration(broken))
+        broken = copy.deepcopy(self.declaration)
+        broken["credential"]["pattern"] = "("
+        self.assertFalse(self.module._valid_declaration(broken))
+
+    def test_failure_patterns_need_a_known_kind_and_a_compiling_pattern(self):
+        for change in ({"kind": "TIMEOUT"}, {"pattern": "("}, {"notice": ""}):
+            broken = copy.deepcopy(self.declaration)
+            broken["failures"][0].update(change)
+            self.assertFalse(self.module._valid_declaration(broken), change)
+
+    def test_failure_patterns_classify_the_measured_gateway_text(self):
+        # Control Plane 은 Java 정규식으로 읽는다. 이름 붙은 group 만 Python 표기로 옮겨 같은 글을 분류한다.
+        import re
+
+        def kind(text):
+            for failure in self.declaration["failures"]:
+                match = re.search(self.module.python_pattern(failure["pattern"]), text)
+                if match:
+                    return failure["kind"], match.groupdict().get("resetAt")
+            return None
+
+        self.assertEqual(kind("Claude plan limit reached: ... The plan limit resets at 2100-01-01T00:00:00Z. To continue"),
+                         ("QUOTA", "2100-01-01T00:00:00Z"))
+        # 플러그인 0.5.4 부터는 재설정 시각이 괄호 안에 온다
+        self.assertEqual(kind("Claude plan limit reached (resets at 2100-01-01T00:00:00Z): ... was not sent."),
+                         ("QUOTA", "2100-01-01T00:00:00Z"))
+        self.assertEqual(kind("Claude Code isn't signed in where Hermes runs it. Sign in with `claude`"), ("AUTH", None))
+        self.assertEqual(kind("Provider said: HTTP 529: Native API error: Overloaded"), ("OVERLOAD", None))
+        self.assertEqual(kind("Billing or credits exhausted: HTTP 402: Native API error: low"), ("BILLING", None))
+        # Hermes 공통 글이다. 실행 파일 없음, 플러그인 없음, 다른 로그인 문제가 모두 이 글이라 원인을 가리지 못한다
+        self.assertEqual(kind("⚠️ I couldn't connect to the AI model service, so this message wasn't processed. "
+                              "Use /login to sign in again"), ("CONNECT_FAILED", None))
+        # 실행을 시작하는 도중 provider 등록이 사라지면 Hermes 가 구독 provider 의 설정으로 OpenAI 클라이언트를 만들다 실패한다
+        self.assertEqual(kind("OpenAI.__init__() got an unexpected keyword argument 'command'"), ("CONNECT_FAILED", None))
+        self.assertIsNone(kind("tool() got an unexpected keyword argument 'command'"))
+        # 로그인 격리 글에도 HTTP 401 이 있다. 토큰이 아직 profile 에 쓰이지 않은 것이라 다시 쓰기로 고치는 쪽이다
+        self.assertEqual(kind("Provider said: HTTP 401: ... (isolate_profile_logins) ..."), ("UNAVAILABLE", None))
+        self.assertEqual(kind("Provider said: HTTP 401: Claude Code is installed but has no usable login"), ("AUTH", None))
+        self.assertIsNone(kind("Native request failed: error_max_turns"))
+
+    def test_unknown_provider_text_is_a_connect_failure_only_for_this_provider(self):
+        """Claude 구독 provider 를 모른다는 Hermes 글은 연결 실패이고, 다른 provider 를 모른다는 글은 아니다."""
+        import re
+
+        def kind(text):
+            return next((failure["kind"] for failure in self.declaration["failures"]
+                         if re.search(self.module.python_pattern(failure["pattern"]), text)), None)
+
+        # v0.23.6 gateway 가 플러그인이 없는 profile 의 실행에 남긴 글이다
+        tail = ("Check 'hermes model' for available providers, or run 'hermes doctor' to diagnose config issues.")
+        self.assertEqual("CONNECT_FAILED",
+                         kind("⚠️ Unknown provider '%s'. %s" % (self.declaration["hermesProvider"], tail)))
+        self.assertIsNone(kind("⚠️ Unknown provider 'openrouterx'. " + tail))
+        self.assertIsNone(kind("The log says Unknown provider, but the request succeeded."))
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()

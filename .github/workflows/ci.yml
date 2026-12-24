@@ -829,7 +829,7 @@ jobs:
             bun install --cwd "$connector" --frozen-lockfile
             bun run --cwd "$connector" build
           done
-      # 테스트 모듈마다 프로세스를 나눠 동시에 돌린다. 모듈 목록은 unittest discover 와 같다.
+      # 테스트 모듈마다 프로세스를 나눠 동시에 돌린다. 테스트 폴더 목록은 scripts/checks/hermes-test-dirs.ts 가 갖는다.
       - run: bun scripts/checks/run-hermes-python-tests.ts -j 4
       # dashboard-profile-api 가 기대는 Hermes 내부 지점을 계약의 버전 소스에서 확인한다(ADR-088).
       - run: bun scripts/checks/check-hermes-contract.ts
@@ -861,9 +861,9 @@ jobs:
               exec runuser -u "$runner" -- "$@"
             ' _ "$(id -un)" "$@"
           }
-          offline "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
+          offline "$source_root/hermes/.venv/bin/python" hermes/tests/live/claude_subscription/run.py "$source_root/providers"
           # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.
-          offline "$source_root/hermes/.venv/bin/python" hermes/tests/unselected_provider_live/run.py
+          offline "$source_root/hermes/.venv/bin/python" hermes/tests/live/unselected_provider/run.py
 
   quality:
     name: quality
