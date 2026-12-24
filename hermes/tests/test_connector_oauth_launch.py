@@ -4,7 +4,6 @@ docs/features/connectors/connector-oauth/design.md 의 「실행기와 직접 �
 실제 서버 대신 받은 env 를 파일로 내는 스크립트를 둔다(`test_connector_launcher.py` 와 같은 방식).
 """
 
-import json
 import types
 
 from plugin_loading import patch_plugin
@@ -84,7 +83,7 @@ class ConnectorOAuthLaunchTest(ProfileApiRouteTest):
         self.assertEqual(self.child_env(definition)["DEMO_BASE"], DEMO_BASE)
 
     def test_call_rejects_the_old_vault_and_oauth_bodies(self):
-        """보관 파일과 OAuth 파일을 읽던 `vault` 본문과 `oauth` 는 400 이다(설계 「PR3c 구현 개정」)."""
+        """보관 파일과 OAuth 파일을 읽던 `vault` 본문과 `oauth` 는 400 이다(설계 「구현하며 정한 것」)."""
         self.bound()
         for body in ({"vault": "c1"}, {"vault": "c1", "oauth": "current"}, {"values": {"token": DEMO_VALUE}, "oauth": "current"}):
             with self.subTest(body=body):
@@ -109,23 +108,15 @@ class ConnectorOAuthLaunchTest(ProfileApiRouteTest):
         response, _ = self.call_with(values={}, oauth_token_url=TOKEN_URL)
         self.assertEqual(response.status_code, 400)
 
-    def test_binding_env_prefers_request_values_and_relay_needs_them(self):
-        """본문 `values` 가 있으면 그 값과 통로 주소를 쓴다. 중계 정의 바인딩은 본문 없이 값을 읽지 않는다."""
-        import launcher_support
-
+    def test_binding_env_takes_only_request_values(self):
+        """본문 `values` 의 값과 통로 주소만 쓴다. `values` 가 없거나 모양이 틀리면 `ValueError` 다."""
         self.bound()
         manifest = self.plugin._connector_manifest(DEMO)
         launch = self.plugin.connector_launch
-        state = json.loads((self.root / "alice" / self.plugin.CONNECTOR_STATE).read_text(encoding="utf-8"))
-        env = launch._binding_env(self.root / "alice", manifest, state[DEMO],
-                                  {"values": {"token": "demo_ok_9999999999", "gone": "x"}, "oauth_token_url": PENDING_URL})
+        env = launch._binding_env(manifest, {"values": {"token": "demo_ok_9999999999", "gone": "x"}, "oauth_token_url": PENDING_URL})
         self.assertEqual(env, {"DEMO_TOKEN": "demo_ok_9999999999", "DEMO_SCOPE": "", TOKEN_ENV: PENDING_URL})
-        self.assertEqual(launch._binding_env(self.root / "alice", manifest, state[DEMO], {"values": {}})[TOKEN_ENV], "")
-        for body in ({"values": {"token": 1}}, {"values": {"token": "a\rb"}}, {"oauth_token_url": TOKEN_URL},
+        self.assertEqual(launch._binding_env(manifest, {"values": {}})[TOKEN_ENV], "")
+        for body in ({"profile": "alice"}, {"values": {"token": 1}}, {"values": {"token": "a\rb"}}, {"oauth_token_url": TOKEN_URL},
                      {"values": [], "oauth_token_url": TOKEN_URL}):
             with self.subTest(body=body), self.assertRaises(ValueError):
-                launch._binding_env(self.root / "alice", manifest, state[DEMO], body)
-        entry = launcher_support.relay_entry(self, self.root / "alice", DEMO, "http://127.0.0.1:9/values")
-        with self.assertRaises(ValueError):
-            launch._binding_env(self.root / "alice", manifest, entry)
-        self.assertEqual(launch._binding_env(self.root / "alice", manifest, entry, {"values": {"token": "t"}})["DEMO_TOKEN"], "t")
+                launch._binding_env(manifest, body)

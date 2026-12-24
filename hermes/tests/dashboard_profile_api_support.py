@@ -73,6 +73,15 @@ def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathli
     return root
 
 
+# 대시보드 profile 의 `.env` 를 흉내 낸 가짜 값이다.
+LAUNCH_ENV = ("OPENAI_API_KEY=fake-ai\nTAVILY_API_KEY='fake search#1'\nGITHUB_TOKEN=fake-tool\n"
+              "EXA_API_KEY=fake-exa # 사람이 적은 메모\n"
+              "REFERENCE_KEY=prefix-${OPENAI_API_KEY}\n")
+# Hermes 의 `load_env` 가 위 파일을 읽은 결과다. 따옴표와 줄 끝 주석이 풀려 있다.
+LAUNCH_VALUES = {"OPENAI_API_KEY": "fake-ai", "TAVILY_API_KEY": "fake search#1", "GITHUB_TOKEN": "fake-tool",
+                 "EXA_API_KEY": "fake-exa", "REFERENCE_KEY": "prefix-${OPENAI_API_KEY}"}
+
+
 def fake_platform_tools(config, platform):
     """허용 목록과 MCP 자동 허용 뒤 disabled_toolsets 를 빼는 순서를 흉내 낸다."""
     listed = (config.get("platform_toolsets") or {}).get(platform)
@@ -174,6 +183,9 @@ class ProfileApiRouteTest(unittest.TestCase):
         constants.set_hermes_home_override = lambda path: cls.home.update(dir=path) or "token"
         constants.reset_hermes_home_override = lambda token: cls.home.update(dir=None)
         constants.get_default_hermes_root = lambda: "/opt/data"
+        # 대시보드 자기 profile 의 `.env` 를 읽는다. 새 profile 로 복사될 수 있는 key 가 여기 있다.
+        # 함수가 Hermes 에 있는지는 계약 검사가 본다.
+        cls.config.load_env = lambda: dict(LAUNCH_VALUES)
 
         # gateway 에 plugin 을 다시 읽으라고 보낸 요청을 남긴다.
         def reload_gateway_plugins(home, profile_home=None):
@@ -299,6 +311,14 @@ class ProfileApiRouteTest(unittest.TestCase):
         path.write_text(yaml.safe_dump(config), encoding="utf-8")
         self.created_by_handler = ["alice"]
         self.handler_status = 200
+        launch = tempfile.TemporaryDirectory()
+        self.addCleanup(launch.cleanup)
+        type(self).launch_home = launch.name
+        (pathlib.Path(launch.name) / ".env").write_text(LAUNCH_ENV, encoding="utf-8")
+        # 처리기가 `mirror_credentials` 를 따르는지다. 거짓이면 이 칸이 사라진 Hermes 를 흉내 낸다.
+        self.handler_reads_mirror = True
+        # 처리기가 로그인 파일을 새 profile 에 복사하는 Hermes 를 흉내 낸다.
+        self.handler_copies_login = False
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -714,8 +734,17 @@ class ProfileApiRouteTest(unittest.TestCase):
             if path == "/api/profiles" and method == "POST":
                 # 처리기 흉내. 실패 응답이면 아무것도 만들지 않는다.
                 if self.handler_status < 400:
+                    # Hermes 는 본문에 false 가 없으면 대시보드 profile 의 key 와 모델을 새 profile 로 복사한다.
+                    received = json.loads(current._body) if hasattr(current, "_body") else body or {}
+                    mirror = not self.handler_reads_mirror or received.get("mirror_credentials", True)
                     for name in self.created_by_handler:
                         self.make_profile(name)
+                        env = LAUNCH_ENV if mirror else "# profile secrets\n#OPENAI_API_KEY=\n"
+                        (self.root / name / ".env").write_text(env, encoding="utf-8")
+                        if self.handler_copies_login:
+                            (self.root / name / "auth.json").write_text("{}", encoding="utf-8")
+                        if not mirror:
+                            (self.root / name / "config.yaml").write_text("{}\n", encoding="utf-8")
                 return types.SimpleNamespace(status_code=self.handler_status)
             if path == "/api/config" and method == "PUT":
                 if self.handler_status >= 400:
@@ -727,12 +756,11 @@ class ProfileApiRouteTest(unittest.TestCase):
                     saved.setdefault(key, {}).update(value)
                 target.write_text(yaml.safe_dump(saved), encoding="utf-8")
                 return types.SimpleNamespace(status_code=200)
-            if path == "/api/env" and method in {"PUT", "DELETE"}:
+            if path == "/api/env" and method == "PUT":
                 target = self.root / body["profile"] / ".env"
                 lines = target.read_text().splitlines() if target.exists() else []
                 lines = [line for line in lines if not line.startswith(body["key"] + "=")]
-                if method == "PUT":
-                    lines.append(body["key"] + "=" + body["value"])
+                lines.append(body["key"] + "=" + body["value"])
                 target.write_text("\n".join(lines) + "\n", encoding="utf-8")
             return types.SimpleNamespace(status_code=204 if authenticated else 200)
 
