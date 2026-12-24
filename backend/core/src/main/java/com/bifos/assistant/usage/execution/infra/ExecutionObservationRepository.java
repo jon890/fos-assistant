@@ -14,4 +14,13 @@ public interface ExecutionObservationRepository extends Repository<AgentExecutio
              where e.id = :id and e.status = 'SUCCEEDED' and e.eventObservation = 'INCOMPLETE'
             """)
     int completeLateEventObservation(@Param("id") Long id);
+
+
+    /** 사건을 받던 프로세스가 사라진 실행이다. 다시 붙어도 그동안의 도구 사건은 받지 못한다. */
+    @Modifying
+    @Query("""
+            update AgentExecution e set e.eventObservation = 'INCOMPLETE'
+             where e.id = :id and e.status = 'RUNNING' and e.eventObservation = 'OBSERVING'
+            """)
+    int interruptEventObservation(@Param("id") Long id);
 }

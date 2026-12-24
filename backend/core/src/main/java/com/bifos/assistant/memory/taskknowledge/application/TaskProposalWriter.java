@@ -1,32 +1,43 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import com.bifos.assistant.memory.application.MemoryCaptureLimit;
 import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.TaskProposal.Kind;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
+import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
+import com.bifos.assistant.memory.taskknowledge.application.dto.SectionRead;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
+import com.bifos.assistant.memory.taskknowledge.infra.OpenProposal;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 소유권과 실행 기록으로 제안 대상을 정하고 개인정보 검사를 통과한 글만 저장한다. */
 @Service
 @RequiredArgsConstructor
 public class TaskProposalWriter {
-    private final TaskKnowledge knowledge;
     private final TaskKnowledgeTrail trail;
     private final ServicePlaybooks playbooks;
     private final TaskKnowledgeRepository entries;
@@ -34,21 +45,36 @@ public class TaskProposalWriter {
     private final AppUserRepository users;
     private final TaskProposalPrivacy privacy;
     private final TaskProposalFingerprints fingerprints;
+    private final TaskProposalBases bases;
+    private final MemoryCaptureLimit limit;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
 
-    public void submitPersonal(CurrentUser user, Long id) {
-        Memory item = knowledge.personal(user, id);
-        submit(user, TaskKnowledge.siteOf(item), TaskKnowledge.sectionOf(item), item.content());
-    }
-
-
-    public boolean submitFromExecution(CurrentUser user, Long root, String site, String section, String content) {
-        if (site == null || !trail.visitedSites(root).contains(site)) {
-            return false;
+    /**
+     * 비서가 낸 고침이나 새 사이트 제안을 저장한다.
+     *
+     * @param root 실행 트리의 루트. 그 사이트에서 일했는지와 무엇을 읽었는지를 여기서 본다
+     * @param spoken 사람이 직접 묻고 바깥 글을 읽지 않은 대화의 실행인가. 부르는 쪽이 실행 기록으로 판정한다. 브라우저 공통 요령에는 쓰지 않는다
+     */
+    public ProposalSubmission submitFromExecution(CurrentUser user, Long root, String site, String section, String content, boolean spoken) {
+        boolean visited = trail.visitedSites(root).contains(site);
+        if (!visited && (!spoken || PlaybookFormat.common(site))) {
+            return ProposalSubmission.NOT_ALLOWED;
         }
-        return submit(user, site, section, content);
+        requireValid(section, content);
+        AppUser account = userForProposal(user);
+        if (account == null) {
+            return ProposalSubmission.EVALUATION;
+        }
+        if (privacy.containsPrivateData(account, section + "\n" + content)) {
+            throw new ApiException(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE, "개인정보가 들어 있어 공용 제안을 저장하지 않았어요.");
+        }
+        var playbook = playbooks.find(site);
+        String path = playbook.map(current -> pathFor(current.playbook(), section)).orElse(null);
+        var proposal = new TaskProposal(playbook.isPresent() ? Kind.FIX : Kind.NEW_PLAYBOOK, site, path, section, List.of(), null, false,
+            null, !visited);
+        return store(user, proposal, content.strip(), null, trail.readsOf(root));
     }
 
 
@@ -68,32 +94,20 @@ public class TaskProposalWriter {
                     String site = PlaybookFormat.siteOf(file.documentKey());
                     if (visited.contains(site) && PlaybookFormat.validSection(reference.section())) {
                         var proposal = new TaskProposal(Kind.BLOCKED, site, PlaybookFormat.pathOf(file.documentKey()),
-                            reference.section(), List.of(), null, false);
-                        store(account, proposal, "이 절을 따라 작업하다 막혔어요.", reference.versionTag());
+                            reference.section(), List.of(), null, false, null, false);
+                        store(user, proposal, "이 절을 따라 작업하다 막혔어요.", reference.versionTag(), Set.of());
                     }
                 });
         }
     }
 
 
-    private boolean submit(CurrentUser user, String site, String section, String content) {
-        if (site == null || !PlaybookFormat.validSection(section) || content.isBlank() || content.length() > TaskKnowledge.CONTENT_MAX
+    private static void requireValid(String section, String content) {
+        if (!PlaybookFormat.validSection(section) || content.isBlank() || content.length() > TaskKnowledge.CONTENT_MAX
             || content.codePoints().anyMatch(code -> Character.getType(code) == Character.FORMAT
                 || Character.isISOControl(code) && code != '\n' && code != '\r' && code != '\t')) {
-            throw new ApiException(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_INVALID, "사이트와 절을 가진 요령만 공용으로 제안할 수 있어요.");
+            throw new ApiException(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_INVALID, "공용 제안의 절이나 글의 형식이 맞지 않아 저장하지 않았어요.");
         }
-        AppUser account = userForProposal(user);
-        if (account == null) {
-            return false;
-        }
-        if (privacy.containsPrivateData(account, section + "\n" + content)) {
-            throw new ApiException(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE, "개인정보가 들어 있어 공용 제안을 저장하지 않았어요.");
-        }
-        var playbook = playbooks.find(site);
-        String path = playbook.map(current -> pathFor(current.playbook(), section)).orElse(null);
-        var proposal = new TaskProposal(playbook.isPresent() ? Kind.FIX : Kind.NEW_PLAYBOOK, site, path, section, List.of(), null, false);
-        store(account, proposal, content.strip(), null);
-        return true;
     }
 
 
@@ -108,34 +122,73 @@ public class TaskProposalWriter {
     }
 
 
-    private void store(AppUser user, TaskProposal proposal, String content, String blockedVersion) {
+    private ProposalSubmission store(CurrentUser user, TaskProposal proposal, String content, String blockedVersion,
+        Set<String> readRefs) {
         String proposer = fingerprints.proposer(user.id());
         String key = fingerprints.proposal(proposal, content, blockedVersion);
+        // 줄을 잠그고 읽은 공용 절이 잠그기 전의 원문으로 보이지 않게 한다. 관리자의 반영은 제안과 파일을 함께 커밋한다.
+        var transaction = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        TransactionCallback<ProposalSubmission> save = status -> {
+            // 같은 사람이 같은 절의 다른 글을 동시에 내도 열린 제안은 하나만 남는다.
+            limit.lockWrites(user);
+            return save(proposal.withProposer(proposer), content, proposer, key, readRefs);
+        };
         try {
-            transactions.executeWithoutResult(status -> save(proposal, content, proposer, key));
+            return transaction.execute(save);
         } catch (DataIntegrityViolationException ex) {
             // 첫 제안 두 건이 동시에 도착하면 유일 키로 판정하고, 이긴 줄을 새 트랜잭션에서 잠근다.
-            transactions.executeWithoutResult(status -> {
-                Memory existing = entries.proposalId(key).flatMap(entries::lockProposal).orElseThrow(() -> ex);
-                addProposer(existing, proposer, content);
-            });
+            return transaction.execute(save);
         }
     }
 
 
-    private void save(TaskProposal proposal, String content, String proposer, String key) {
-        var existing = entries.proposalId(key).flatMap(entries::lockProposal);
-        if (existing.isPresent()) {
-            addProposer(existing.get(), proposer, content);
+    private ProposalSubmission save(TaskProposal proposal, String content, String proposer, String key, Set<String> readRefs) {
+        Long same = entries.proposalId(key).orElse(null);
+        List<Long> previous = !proposal.route() ? List.of() : entries.openProposalTargets().stream()
+            .filter(row -> !row.getId().equals(same) && ownRoute(row.getTaskProposal(), proposal, proposer)).map(OpenProposal::getId).toList();
+        // 두 사람이 서로의 줄을 다른 순서로 잠그지 않게 번호 순으로 잠근다.
+        Map<Long, Memory> locked = new HashMap<>();
+        Stream.concat(previous.stream(), Stream.ofNullable(same)).sorted()
+            .forEach(id -> entries.lockProposal(id).ifPresent(row -> locked.put(id, row)));
+        Memory existing = same == null ? null : locked.get(same);
+        Optional<PlaybookSite> now = proposal.route() ? playbooks.find(proposal.site()) : Optional.empty();
+        String current = TaskProposalBases.current(now, proposal.section());
+        Optional<SectionRead> read = proposal.route() ? bases.lastRead(readRefs, proposal.site(), proposal.section(), current) : Optional.empty();
+        boolean readCurrent = read.filter(seen -> Objects.equals(seen.base(), current)).isPresent();
+        if (existing != null && existing.status() == MemoryStatus.ACCEPTED && !readCurrent) {
+            // 반영하기 전에 읽었거나 읽지 않은 실행이 늦게 낸 같은 글이다. 지금 절을 읽고도 같은 길을 찾았을 때만 다시 연다.
+            return ProposalSubmission.ALREADY_ACCEPTED;
+        }
+        List<Memory> replaced = previous.stream().map(locked::get).filter(Objects::nonNull)
+            .filter(row -> row.status() == MemoryStatus.PROPOSED && ownRoute(row.taskProposal(), proposal, proposer)).toList();
+        for (Memory row : replaced) {
+            // 읽을 수 있는 옛 제안을 안 읽고 새로 내면 거기에만 있던 길이 사라진다.
+            if (OwnTaskProposals.usable(row.taskProposal(), now) && !readRefs.contains("proposal:" + row.id() + "@r" + row.revision())) {
+                return ProposalSubmission.READ_FIRST;
+            }
+        }
+        if (existing == null) {
+            String base = read.isPresent() ? read.get().base() : current;
+            memories.saveAndFlush(Memory.proposedForService(proposal.withBase(base), content, key, clock.instant()));
         } else {
-            memories.save(Memory.proposedForService(proposal.withProposer(proposer), content, key, clock.instant()));
+            join(existing, proposal, content, proposer, readCurrent ? current : existing.taskProposal().baseSection());
         }
+        replaced.forEach(row -> OwnTaskProposals.leave(row, proposer, clock));
+        return ProposalSubmission.STORED;
     }
 
 
-    private void addProposer(Memory existing, String proposer, String content) {
-        if (existing.status() != MemoryStatus.ACCEPTED) {
-            existing.updateTaskProposal(existing.taskProposal().withProposer(proposer), MemoryStatus.PROPOSED, content, clock.instant());
-        }
+    private static boolean ownRoute(TaskProposal row, TaskProposal proposal, String proposer) {
+        return row.route() && row.site().equals(proposal.site()) && row.section().equals(proposal.section()) && row.proposers().contains(proposer);
+    }
+
+
+    /** 이 실행이 지금 절을 읽지 않았으면 부르는 쪽이 줄에 있던 바탕을 준다. 읽지 않고 낸 옛 글이 새 절에서 찾은 길로 보이지 않게 한다. */
+    private void join(Memory existing, TaskProposal proposal, String content, String proposer, String base) {
+        TaskProposal before = existing.taskProposal();
+        // 한 번이라도 사이트에서 일한 실행이 낸 글이면 뒤에 사용자가 같은 말을 해도 사용자의 말로 보지 않는다.
+        TaskProposal next = before.withProposer(proposer).withBase(base).withHeard(before.heard() && proposal.heard());
+        existing.updateTaskProposal(next, MemoryStatus.PROPOSED, content, clock.instant());
     }
 }
