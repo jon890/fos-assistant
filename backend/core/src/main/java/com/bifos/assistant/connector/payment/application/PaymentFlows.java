@@ -326,6 +326,30 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean abandoned(ConnectorAction handoff, boolean releaseTab, HandoffOutcome outcome) {
+        Long rootId = handoff.paymentRootId();
+        lockWithUser(rootId);
+        if (!handoffs.close(handoff, releaseTab, outcome)) {
+            return false;
+        }
+        // 닫기의 일괄 갱신이 영속성 문맥을 비웠다. 잠그기 전에 올라와 있던 옛 상태가 아니라 지금 상태를 본다
+        lock(rootId).filter(locked -> submittedVerification(locked.flow(), handoff)).ifPresent(locked -> {
+            close(locked, false, clock.instant());
+            log.info("인증을 기다리던 일을 그만둬 결제 묶음을 결과 모름으로 닫음 rootId={} phase={}", rootId, locked.flow().phase());
+        });
+        return true;
+    }
+
+
+    /** 이미 제출한 결제의 인증 화면을 사람이 쥐고 있거나, 그 화면을 연 직후의 판단이 도는 중인가. 승인 줄의 인증은 승인 줄을 끝내는 쪽이 묶음도 닫는다. */
+    private boolean submittedVerification(PaymentFlow flow, ConnectorAction handoff) {
+        boolean submitted = flow.kind() == PaymentKind.LAST_CHOICE || flow.kind() == PaymentKind.ORDER_SHEET && verification(handoff);
+        return submitted && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING);
+    }
+
+
     /** 직접 결제 뒤의 추가 인증은 주문서 묶음에 속한다. 서버가 저장한 인증 안내로 구분한다. 안내를 풀지 못하면 제출 여부를 단정하지 않는다. */
     private boolean verification(ConnectorAction row) {
         String note = bodies.handoffNote(row);

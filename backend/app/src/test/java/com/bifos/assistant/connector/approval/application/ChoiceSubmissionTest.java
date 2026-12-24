@@ -27,6 +27,8 @@ import com.bifos.assistant.connector.payment.application.PaymentTodos;
 import com.bifos.assistant.connector.payment.application.PaymentHandoffReminders;
 import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
 import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.followup.application.FollowUpService;
 import static org.mockito.Mockito.when;
 
@@ -1061,6 +1063,63 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> offers.confirmPrice(user, id, revision, true)).isInstanceOf(ApiException.class);
         assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("결제 인증을 기다리는 중 하위 작업을 그만두면 결제 묶음도 결과 모름으로 닫고 주문 내역을 확인하라고 한 번 안내한다")
+    void stopWhileVerifyingClosesPayment() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
+
+        waits.close(user.id(), subtaskId);
+        // 실행이 돌고 있던 하위 작업은 실행을 멈춘 뒤 한 번 더 정리한다
+        waits.close(user.id(), subtaskId);
+
+        assertThat(handoff().handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("결제 인증 화면을 판단하는 중 하위 작업을 그만두면 결과 모름으로 닫고, 늦은 판단이 인증을 기다리는 상태로 되돌리지 않는다")
+    void stopWhileJudgingClosesPayment() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        doAnswer(call -> {
+            waits.close(user.id(), subtaskId);
+            return PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE);
+        }).when(screens).judge(any(), any(), any(), any(), any());
+
+        flows.view(user.id(), conversationId(), handoff().publicId(), true);
+
+        assertThat(handoff().handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("사람이 인증을 마쳐 주문 내역을 확인하는 중 하위 작업을 그만둬도 내역 확인을 먼저 결과 모름으로 닫지 않는다")
+    void stopAfterFinishKeepsLookup() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        flows.finished(handoff(), true);
+
+        waits.close(user.id(), subtaskId);
+
+        assertThat(handoff().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(unknownNotices()).isZero();
+    }
+
+
+    private long unknownNotices() {
+        return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
+            .filter("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요."::equals).count();
     }
 
 
