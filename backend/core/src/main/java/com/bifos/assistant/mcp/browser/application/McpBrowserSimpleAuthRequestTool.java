@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -51,6 +50,8 @@ public class McpBrowserSimpleAuthRequestTool {
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message");
     private static final int MAX_APPS = 12;
+    /** 도구 인자의 칸 종류다. 생년월일은 화면이 묻는 자릿수로 나눈다. 결제 창의 본인 정보 도구와 같은 이름이다. */
+    private static final List<String> FIELD_KINDS = List.of("name", "birth6", "birth8", "gender_digit", "rrn_back", "phone", "carrier");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 간편인증을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다.";
     private static final String ASK_USER = "대화가 있으면 browser_handoff 에 type identity 로 지금 화면을 넘기고, 없으면 간편인증이 필요해 멈췄다고 짧게 알린다.";
@@ -63,6 +64,15 @@ public class McpBrowserSimpleAuthRequestTool {
     private final SimpleAuthEntryCheck entryCheck;
     private final SimpleAuthEntryOpener entryOpener;
     private final BrowserToolSites details;
+
+
+    private static SimpleAuthRequest.Field fieldOf(String ref, String kind) {
+        return switch (kind) {
+            case "birth6" -> new SimpleAuthRequest.Field(ref, "birth", 6);
+            case "birth8" -> new SimpleAuthRequest.Field(ref, "birth", 8);
+            default -> new SimpleAuthRequest.Field(ref, kind);
+        };
+    }
 
 
     /** 도구를 내보이는가. 운영에서 끌 때 쓴다({@code assistant.browser.simple-auth-enabled}). */
@@ -91,7 +101,7 @@ public class McpBrowserSimpleAuthRequestTool {
             return entry != null && ref(entry) ? Optional.of(new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, entry.asString()), guide))
                 : Optional.empty();
         }
-        if (!apps.isArray() || apps.isEmpty() || apps.size() > MAX_APPS || !fields.isArray() || fields.size() > SimpleAuthValues.KINDS.size()
+        if (!apps.isArray() || apps.isEmpty() || apps.size() > MAX_APPS || !fields.isArray() || fields.size() > FIELD_KINDS.size()
             || !ref(arguments.path("submit")) || (entry != null && !entry.isNull() && !ref(entry))) {
             return Optional.empty();
         }
@@ -104,10 +114,10 @@ public class McpBrowserSimpleAuthRequestTool {
         }
         List<SimpleAuthRequest.Field> fieldRefs = new ArrayList<>();
         for (JsonNode field : fields) {
-            if (!field.isObject() || field.size() != 2 || !ref(field.path("ref")) || !SimpleAuthValues.KINDS.contains(field.path("kind").asString(""))) {
+            if (!field.isObject() || field.size() != 2 || !ref(field.path("ref")) || !FIELD_KINDS.contains(field.path("kind").asString(""))) {
                 return Optional.empty();
             }
-            fieldRefs.add(new SimpleAuthRequest.Field(field.path("ref").asString(), field.path("kind").asString()));
+            fieldRefs.add(fieldOf(field.path("ref").asString(), field.path("kind").asString()));
         }
         return Optional.of(new SimpleAuthCall(new SimpleAuthRequest(appRefs, fieldRefs, arguments.path("submit").asString(),
             entry == null || entry.isNull() ? null : entry.asString()), guide));
@@ -260,11 +270,12 @@ public class McpBrowserSimpleAuthRequestTool {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("apps", Map.of("type", "array", "minItems", 1, "maxItems", MAX_APPS, "items", ref, "description",
             "인증 앱 선택지(인증에 쓸 앱을 고르는 단추나 선택 칸) 요소 번호 목록. 화면에 보이는 선택지를 모두 적는다."));
-        properties.put("fields", Map.of("type", "array", "maxItems", SimpleAuthValues.KINDS.size(), "description",
-            "화면이 묻는 본인 정보 칸을 빠짐없이 적는다. kind 는 name(이름), birth(생년월일), gender_digit(주민등록번호 뒷자리의 첫 숫자), "
-                + "rrn_back(주민등록번호 뒷자리), phone(휴대폰 번호), carrier(통신사) 가운데 하나이고 같은 kind 를 두 번 쓰지 않는다.",
+        properties.put("fields", Map.of("type", "array", "maxItems", FIELD_KINDS.size(), "description",
+            "화면이 묻는 본인 정보 칸을 빠짐없이 적는다. kind 는 name(이름), birth6(생년월일 여섯 자리), birth8(생년월일 여덟 자리), gender_digit(주민등록번호 뒷자리의 첫 숫자), "
+                + "rrn_back(주민등록번호 뒷자리), phone(휴대폰 번호), carrier(통신사) 가운데 하나이고 같은 kind 를 두 번 쓰지 않는다. "
+                + "생년월일의 자릿수는 칸의 이름과 안내 글을 보고 고른다.",
             "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("ref", "kind"),
-                "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", SimpleAuthValues.KINDS)))));
+                "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", FIELD_KINDS)))));
         properties.put("submit", Map.of("type", "string", "pattern", REF.pattern(), "description", "인증 요청 단추의 요소 번호."));
         properties.put("entry", Map.of("type", "string", "pattern", REF.pattern(), "description",
             "간편인증 화면이 탭이나 단추를 눌러야 나오는 화면이면 그 탭이나 단추(로그인 방식 고르기의 간편인증 항목 포함)의 요소 번호. 본인 정보 칸이 아직 화면에 없으면 "

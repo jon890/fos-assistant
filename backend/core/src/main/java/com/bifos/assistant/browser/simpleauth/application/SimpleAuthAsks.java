@@ -9,8 +9,11 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -39,6 +42,22 @@ final class SimpleAuthAsks {
             }
         }
         return missing;
+    }
+
+
+    /**
+     * 저장값을 화면이 묻는 자릿수의 생년월일로 바꾼 새 값이다. 결제 창에 쓰려고 여덟 자리로 저장한 값을 여섯 자리로 묻는 화면에 그대로 넣지 않게 한다. 저장값으로 그
+     * 자릿수를 만들 수 없으면 생년월일을 빼 카드가 다시 묻게 한다. 받은 쪽이 지운다.
+     */
+    static SimpleAuthValues fitted(SimpleAuthPlan plan, SimpleAuthValues saved) {
+        Map<String, byte[]> values = new LinkedHashMap<>();
+        saved.fields().forEach(field -> values.put(field, saved.get(field).orElseThrow().clone()));
+        plan.fields().stream().filter(field -> field.kind().equals("birth") && field.digits() != null && !field.select()).findFirst().ifPresent(field -> {
+            Optional<byte[]> asked = PaymentIdentityValues.birth(saved, field.digits());
+            Optional.ofNullable(values.remove("birth")).ifPresent(old -> Arrays.fill(old, (byte)0));
+            asked.ifPresent(value -> values.put("birth", value));
+        });
+        return new SimpleAuthValues(values);
     }
 
 

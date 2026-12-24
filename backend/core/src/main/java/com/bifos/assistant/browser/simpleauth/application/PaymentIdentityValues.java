@@ -9,7 +9,7 @@ import java.util.function.IntPredicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 결제 창에 넣을 휴대폰 번호와 생년월일의 모양을 본다. 값을 글로 만들지 않고 숫자 바이트만 남긴다. */
+/** 결제 창에 넣을 휴대폰 번호와 생년월일의 모양을 본다. 간편인증 화면에 넣을 생년월일의 자릿수도 여기서 바꾼다. 값을 글로 만들지 않고 숫자 바이트만 남긴다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class PaymentIdentityValues {
 
@@ -33,20 +33,28 @@ final class PaymentIdentityValues {
             picked.put("phone", digits(saved, "phone"));
         }
         if (birth) {
-            byte[] full = digits(saved, "birth");
-            picked.put("birth", shortBirth && full.length == BIRTH ? Arrays.copyOfRange(full, 2, BIRTH) : full);
-            if (shortBirth && full.length == BIRTH) {
-                Arrays.fill(full, (byte)0);
-            }
+            picked.put("birth", birth(saved, shortBirth ? BIRTH - 2 : BIRTH).orElseGet(() -> new byte[0]));
         }
         SimpleAuthValues values = new SimpleAuthValues(picked);
         boolean phoneFits = !phone || fits(picked.get("phone"), length -> length == 10 || length == 11) && picked.get("phone")[0] == '0' && picked.get("phone")[1] == '1';
-        boolean birthFits = !birth || fits(picked.get("birth"), length -> length == (shortBirth ? BIRTH - 2 : BIRTH));
+        boolean birthFits = !birth || picked.get("birth").length > 0;
         if (phoneFits && birthFits) {
             return Optional.of(values);
         }
         values.wipe();
         return Optional.empty();
+    }
+
+
+    /** 저장한 생년월일을 화면이 묻는 자릿수로 바꾼 숫자다. 여덟 자리를 여섯 자리로 물으면 앞 두 자리를 뺀다. 여섯 자리로는 여덟 자리를 만들지 못해 빈 값이다. */
+    static Optional<byte[]> birth(SimpleAuthValues saved, int length) {
+        byte[] full = digits(saved, "birth");
+        if (full.length == length) {
+            return Optional.of(full);
+        }
+        Optional<byte[]> cut = full.length == BIRTH && length == BIRTH - 2 ? Optional.of(Arrays.copyOfRange(full, 2, BIRTH)) : Optional.empty();
+        Arrays.fill(full, (byte)0);
+        return cut;
     }
 
 
