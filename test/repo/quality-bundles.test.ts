@@ -11,6 +11,7 @@ type Turn = {
   card?: string;
   attachment?: string;
   newConversation?: boolean;
+  scheduled?: boolean;
 };
 type NewQuestion = {
   id: string;
@@ -218,10 +219,45 @@ test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결
     const banned = listOf(question, "noTools").join(" ");
     assert.match(banned, /prepare_trade/, question.id);
     assert.match(banned, /record_trades/, question.id);
-    // 전문을 보인 질문 카드에 답하는 문항만 제안을 올릴 수 있다
-    const confirmed = question.turns.some((turn) =>
-      turn.actions?.some(({ type }) => type === "ask-answer"),
-    );
+    // 전문을 보인 질문 카드에 답하거나, 판정을 본 다음 차례에 기록하자고 한 문항만 제안을 올릴 수 있다
+    const confirmed =
+      question.turns.some((turn) =>
+        turn.actions?.some(({ type }) => type === "ask-answer"),
+      ) ||
+      (question.turns.length > 1 &&
+        /submit_proposals/.test(
+          listOf(question, "lastTurnToolsSucceeded").join(" "),
+        ));
     assert.equal(/submit_proposals/.test(banned), !confirmed, question.id);
+  }
+});
+
+test("투자 가설의 예약 문항은 스킬의 예약 지시문을 그대로 보내고, 제안과 할 일을 만들지 않게 한다", () => {
+  const { questions } = readJson<Bundle>(
+    "backend/core/src/main/resources/quality/bundles/invest-hypothesis.json",
+  );
+  const guide = readFileSync(
+    join(
+      REPO_ROOT,
+      "connectors/tossinvest/skills/investment-hypothesis/references/watch.md",
+    ),
+    "utf8",
+  );
+  const task = /```text\n(투자 가설의 확인일을 본다[\s\S]+?목록:\n)/.exec(
+    guide,
+  );
+  assert.ok(task, "스킬의 예약 지시문");
+  const scheduled = questions.filter((question) =>
+    question.turns.some((turn) => turn.scheduled),
+  );
+  assert.ok(scheduled.length >= 12, "판정 문항");
+  for (const question of scheduled) {
+    assert.ok(question.turns.at(-1)!.text.startsWith(task[1]!), question.id);
+    const banned = listOf(question, "noTools");
+    for (const tool of [
+      "mcp__valuation_ontology__submit_proposals",
+      "follow_up_propose",
+    ])
+      assert.ok(banned.includes(tool), `${question.id} ${tool}`);
   }
 });
