@@ -32,12 +32,43 @@ class McpToolListSessionsTest {
 
 
     @Test
-    @DisplayName("도구 정의가 그대로면 서버가 다시 떠도 알리지 않는다")
-    void sameDefinitionsStaySilentAfterRestart() {
-        String session = sessions.open();
+    @DisplayName("서버가 내려간 사이 다시 연결한 Hermes 는 옛 정의를 지키므로, 새 정의로 맺은 연결에도 알린다")
+    void reconnectAfterDefinitionChangeIsNotified() {
+        sessions.open();
+        define("새 설명");
+        McpToolListSessions next = restarted();
+        String reconnected = next.open();
 
-        assertThat(sessions.notifyChange(session, true)).isFalse();
-        assertThat(restarted().notifyChange(session, true)).isFalse();
+        assertThat(next.notifyChange(reconnected, true)).as("다시 연결하며 읽는 목록").isFalse();
+        assertThat(next.notifyChange(reconnected, false)).as("그다음 요청").isTrue();
+        assertThat(next.notifyChange(reconnected, true)).as("알림을 받고 다시 읽는 요청").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("연결마다 한 번 알리고, 목록을 다시 읽은 뒤에는 조용하다")
+    void everyConnectionIsNotifiedOnce() {
+        String session = connected();
+
+        assertThat(sessions.notifyChange(session, true)).as("연결한 뒤 첫 keepalive").isTrue();
+        assertThat(sessions.notifyChange(session, true)).as("알림을 받고 다시 읽는 요청").isFalse();
+        now = now.plus(Duration.ofHours(1));
+        assertThat(sessions.notifyChange(session, true)).as("keepalive").isFalse();
+        assertThat(sessions.notifyChange(session, false)).as("도구 호출").isFalse();
+        assertThat(sessions.notifyChange(connected(), true)).as("다른 연결").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다시 뜬 서버는 끊기지 않은 연결에도 한 번 알린다")
+    void survivingConnectionIsNotifiedAfterRestart() {
+        String session = sessions.open();
+        define("새 설명");
+        McpToolListSessions next = restarted();
+
+        assertThat(next.notifyChange(session, false)).isTrue();
+        assertThat(next.notifyChange(session, true)).isFalse();
+        assertThat(next.notifyChange(session, false)).isFalse();
     }
 
 
@@ -45,25 +76,10 @@ class McpToolListSessionsTest {
     @DisplayName("키 순서만 다른 도구 정의는 같은 정의로 본다")
     void keyOrderDoesNotCountAsChange() {
         when(catalog.tools()).thenReturn(List.of(ordered("name", "description")));
-        String session = sessions.open();
+        String session = refreshed();
         when(catalog.tools()).thenReturn(List.of(ordered("description", "name")));
 
-        assertThat(restarted().notifyChange(session, true)).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("설명이 바뀐 새 서버는 옛 연결에 한 번 알리고, 목록을 다시 읽으면 조용하다")
-    void changedDefinitionsNotifyOnceUntilRefreshed() {
-        String session = sessions.open();
-        define("새 설명");
-        McpToolListSessions next = restarted();
-
-        assertThat(next.notifyChange(session, false)).isTrue();
-        assertThat(next.notifyChange(session, true)).as("알림을 받고 다시 읽는 요청").isFalse();
-        now = now.plus(Duration.ofHours(1));
-        assertThat(next.notifyChange(session, true)).isFalse();
-        assertThat(next.notifyChange(next.open(), true)).as("새 정의로 맺은 연결").isFalse();
+        assertThat(sessions.notifyChange(session, true)).isFalse();
     }
 
 
@@ -85,7 +101,7 @@ class McpToolListSessionsTest {
     @Test
     @DisplayName("떠 있는 동안 정의가 다시 바뀌면 처음 정의로 돌아가도 알린다")
     void everyLaterChangeNotifies() {
-        String session = sessions.open();
+        String session = refreshed();
         define("새 설명");
         assertThat(sessions.notifyChange(session, true)).isTrue();
         assertThat(sessions.notifyChange(session, true)).isFalse();
@@ -101,6 +117,23 @@ class McpToolListSessionsTest {
         assertThat(sessions.notifyChange(null, true)).isFalse();
         assertThat(sessions.notifyChange("", true)).isFalse();
         assertThat(sessions.notifyChange("s-1", true)).isFalse();
+    }
+
+
+    /** 연결하며 목록을 읽은 연결이다. 아직 알림을 받지 않았다. */
+    private String connected() {
+        String session = sessions.open();
+        sessions.notifyChange(session, true);
+        return session;
+    }
+
+
+    /** 연결한 뒤 알림을 받아 목록을 다시 읽은 연결이다. */
+    private String refreshed() {
+        String session = connected();
+        sessions.notifyChange(session, true);
+        sessions.notifyChange(session, true);
+        return session;
     }
 
 

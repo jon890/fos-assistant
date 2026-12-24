@@ -263,7 +263,7 @@ public class McpController {
             default -> error(id, -32601, ToolFailureText.askUser("Method not found"));
         };
         if (sessions.notifyChange(sessionId, "tools/list".equals(method))) {
-            log.info("도구 정의가 바뀌어 목록을 다시 읽으라고 알린다 profile={}", principal.profileName());
+            log.info("도구 목록을 다시 읽으라고 알린다 profile={}", principal.profileName());
             return ResponseEntity.ok().contentType(EVENT_STREAM).body(event(LIST_CHANGED) + event(body));
         }
         return ResponseEntity.ok(body);

@@ -624,7 +624,7 @@ MCP_CONNECT_LOGS = (
 )
 MCP_LAZY_CONNECT_LOG = ("tools/mcp_tool_registration.py", "MCP server '%s' (lazy): registered %d tool(s)")
 
-# Control Plane 이 도구 정의가 바뀐 연결에 목록 변경 알림을 보내며 기대는 지점이다(McpToolListSessions).
+# Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 지점이다(McpToolListSessions).
 # 알림을 받으면 목록을 다시 읽어 같은 이름의 도구도 새 정의로 바꾼다. 재연결은 이미 등록한 도구의 정의를 바꾸지 않는다.
 MCP_LIST_CHANGED = ("tools/mcp_tool_health.py", {
     "_make_message_handler": ("isinstance(payload, _core.ToolListChangedNotification)", "self._schedule_tools_refresh()"),

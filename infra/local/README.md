@@ -147,7 +147,7 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - 기본 슬롯이 아닌 슬롯의 web 은 로그인 쿠키 이름 앞머리(`AUTH_COOKIE_PREFIX`)를 슬롯 이름으로 받는다. 쿠키는 포트를 가리지 않아 슬롯끼리 localhost 의 쿠키를 덮고, 슬롯마다 비밀값이 달라 덮인 슬롯이 쿠키를 풀지 못했다(2026-12-16 실측). 기본 슬롯과 운영은 Auth.js 기본 이름을 그대로 쓴다.
 - `up` 은 compose 전에 이미 있는 에이전트 profile 마다 `plugins/fos-ctx` 를 지금 브랜치의 설치 묶음과 맞춘다. profile 은 만들 때만 plugin 을 받아, 다른 브랜치가 쓰던 슬롯을 다시 쓰면 옛 파일이 남고 플러그인의 정책 hook 확인이 거짓이 되어 제안이 열리지 않는다. 덮어쓴 profile 이 있는데 compose 가 Hermes 를 그대로 두었으면 Hermes 를 한 번 다시 띄운다. 기본 슬롯도 같다.
 - `up` 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면, 끝에 에이전트 profile 마다 `logs/agent.log` 에서 Control Plane MCP(`fos-assistant`)가 붙을 때까지 기다린다(단계마다 5분, Hermes 를 다시 띄우면 최대 약 10분). Hermes 는 Control Plane 보다 먼저 떠야 해서 처음 연결이 실패하면 다시 연결을 요청받을 때까지 쉬고 스스로 붙지 않는다. 그래서 쉬는 profile 이 보이면 Hermes 를 한 번 다시 띄우고, 그래도 안 붙거나 상한을 넘으면 그 profile 이름과 볼 곳을 알리고 멈춘다. 이 확인 때문에 `up hermes` 처럼 Hermes 만 다시 만드는 up 도 Control Plane 이 떠 있지 않으면 MCP 가 붙지 않아 실패로 끝난다. 그때는 `up` 으로 Control Plane 까지 띄운다. 2026-12-15 에 슬롯 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
-- Control Plane 의 도구 설명이나 인자를 바꾸고 `up backend` 로 backend 만 다시 띄우면, Hermes 는 다음 keepalive(최대 3분 남짓)나 첫 도구 호출 때 새 정의를 받는다([도구 정의의 갱신](../../hermes/docs/contract/mcp-connectors.md#도구-정의의-갱신)). 바꾼 정의를 바로 검증하려면 backend 로그에서 "목록을 다시 읽으라고 알린다" 줄을 확인한 뒤 대화를 시작한다.
+- Control Plane 의 도구 설명이나 인자를 바꾸고 `up backend` 로 backend 만 다시 띄우면, Hermes 는 다시 연결했더라도 다음 keepalive(최대 3분 남짓)나 첫 도구 호출 때 새 정의를 받는다([도구 정의의 갱신](../../hermes/docs/contract/mcp-connectors.md#도구-정의의-갱신)). 바꾼 정의를 바로 검증하려면 backend 로그에서 "목록을 다시 읽으라고 알린다" 줄을 확인한 뒤 대화를 시작한다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
 

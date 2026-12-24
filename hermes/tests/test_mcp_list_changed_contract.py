@@ -1,5 +1,5 @@
 # 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
-"""Control Plane 이 도구 정의가 바뀐 MCP 연결에 목록 변경 알림을 보내며 기대는 Hermes 의 동작이 그대로인지 본다.
+"""Control Plane 이 MCP 연결마다 목록 변경 알림을 보내며 기대는 Hermes 의 동작이 그대로인지 본다.
 
 근거와 흐름은 `hermes/docs/contract/mcp-connectors.md` 의 "도구 정의의 갱신" 이 갖는다.
 Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.

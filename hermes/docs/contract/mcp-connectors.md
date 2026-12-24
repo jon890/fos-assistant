@@ -140,12 +140,14 @@ Hermes 는 연결할 때 `tools/list` 를 읽어 도구를 프로세스 메모�
 
 [다시 연결할 때의 등록](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tools/mcp_tool_transport.py), [알림 처리](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tools/mcp_tool_health.py), [캐시 파일](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tools/mcp_schema_cache.py)이 근거다.
 
-그래서 Control Plane 은 정의가 바뀐 연결에 이 알림을 보낸다(`McpToolListSessions`).
+Control Plane 은 Hermes 가 어느 정의를 등록해 두었는지 알 수 없다. 내려간 사이 Hermes 가 다시 연결하면, 새 정의의 목록을 읽어 간 연결도 등록은 옛 정의다.
+그래서 추측하지 않고 연결마다 한 번 이 알림을 보낸다(`McpToolListSessions`).
 
-- `initialize` 응답의 `Mcp-Session-Id` 에 그때의 도구 정의 지문을 넣는다. 세션을 저장하지 않으므로 Control Plane 이 다시 떠도 연결이 돌려주는 값만으로 옛 정의인지 안다.
-- 지문이 지금과 다르면 그 연결의 다음 요청에 SSE 로 답하고, 응답 앞에 알림을 끼운다. 서버가 먼저 보내는 스트림(`GET`)은 열지 않는다.
+- `initialize` 응답의 `Mcp-Session-Id` 로 연결을 구분한다. 알린 기록은 메모리에만 있어, Control Plane 이 다시 뜨면 끊기지 않은 연결에도 다시 한 번 알린다. 떠 있는 동안 정의가 바뀌어도 알린다.
+- 연결하며 읽는 첫 `tools/list` 에는 알리지 않고 그다음 요청에 알린다. 첫 목록에 알리면 Hermes 의 최초 등록과 알림 처리가 겹쳐, 도구가 새로 생겼다는 경고가 남는다.
+- 알릴 때는 요청에 SSE 로 답하고 응답 앞에 알림을 끼운다. 서버가 먼저 보내는 스트림(`GET`)은 열지 않는다. 그 밖의 응답은 JSON 이다.
 - 알린 뒤 60초 안에 `tools/list` 가 오지 않으면 알림이 사라진 것으로 보고 다음 요청에 다시 알린다.
-- 정의가 그대로면 응답은 전과 같은 JSON 이다. 한 번 갱신한 연결은 처음 받은 값을 계속 보내므로, Control Plane 이 다시 뜨면 정의가 그대로여도 목록을 한 번 더 읽는다.
+- 정의가 그대로여도 연결마다, Control Plane 이 다시 뜰 때마다 목록을 한 번 더 읽는다.
 - 대화가 없는 연결은 다음 keepalive(기본 180초)에 알림을 받는다. 그 전에 시작한 실행은 옛 정의로 돈다.
 
 ## 토스증권 REST 전체 지원의 호출 한도

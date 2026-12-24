@@ -78,7 +78,7 @@ Control Plane 의 평가 환경 오류 판정(`McpConnectionLiveness`, [`docs/fe
 | 서버가 `ping` 에 -32601 을 주고 `tools` capability 를 알리면 그 연결의 keepalive 를 `tools/list` 로 바꾼다 | Control Plane 은 `ping` 을 모르는 메서드로 답한다 | [`tools/mcp_tool_health.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool_health.py#L169-L199) |
 | keepalive 가 실패하면 다시 연결하고, 5번 실패하면 쉬게 두고(parked) 그 서버의 도구를 등록에서 뺀다 | 쉬는 동안 300초마다 다시 시도한다 | [`tools/mcp_tool.py`](https://github.com/NousResearch/hermes-agent/blob/v0.23.2/tools/mcp_tool.py#L317-L325) |
 
-Control Plane 은 MCP session 을 저장하지 않는다. `Mcp-Session-Id` 는 [도구 정의가 바뀌었는지](mcp-connectors.md#도구-정의의-갱신) 보는 데만 쓰고 모르는 값도 받는다. 그래서 Control Plane 이 다시 떠도 Hermes 는 다시 연결하지 않고, 그 사이 keepalive 가 실패한 경우에만 다시 연결한다.
+Control Plane 은 MCP session 을 저장하지 않는다. `Mcp-Session-Id` 는 [도구 목록을 다시 읽으라고 알린 연결인지](mcp-connectors.md#도구-정의의-갱신) 보는 데만 쓰고 모르는 값도 받는다. 그래서 Control Plane 이 다시 떠도 Hermes 는 다시 연결하지 않고, 그 사이 keepalive 가 실패한 경우에만 다시 연결한다.
 
 ### `tool_call` 의 단건 제한
 
