@@ -76,34 +76,6 @@ flowchart TD
 - `/now` 와 전의 알림 주소 `/notifications` 는 `/` 로 넘겨 기본 대화를 연다. 북마크와 홈 화면 앱의 주소가 막다른 길이 되지 않게 남긴다
 - 지금 볼 항목을 고르던 판정과 그 API 는 지웠다([후보와 trigger](#후보와-trigger))
 
-### 이유 문구
-
-판정을 지워 지금 이 문구를 그리는 화면은 없다. `web/src/lib/attention.ts` 의 `reasonText` 와 그 단위 테스트가 이 표를 아직 읽어 표만 남긴다.
-
-| `trigger` | `signals` | 문구 |
-| --- | --- | --- |
-| `EXECUTION_FAILED` | `NOT_RETRIED` | 답을 만들지 못했고 아직 다시 보내지 않았어요 |
-| `EXECUTION_FAILED` | 없음 | 답을 만들지 못했어요 |
-| `DELIVERY_FAILED` | `DELIVERY_NOT_DONE` | 결과는 도착했는데 정리한 답을 만들지 못했어요 |
-| `DELIVERY_FAILED` | 없음 | 결과를 정리한 답을 만들지 못했어요 |
-| `APPROVAL_PENDING` | 없음 | 승인을 기다리고 있어요 |
-| `APPROVAL_PENDING` | `EXPIRES_SOON` | 승인을 기다리고 있어요. 곧 만료돼요 |
-| `MEMORY_PROPOSED` | 없음 | 에이전트가 기억할 것을 제안했어요 |
-| `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 새 기억이 옛 기억을 대신하자는 제안이 왔어요 |
-| `FOLLOW_UP_PROPOSED` | 없음 | 에이전트가 챙길 것을 제안했어요 |
-| `FOLLOW_UP_OPEN` | `DUE_SOON` | 기한이 다가왔어요 |
-| `FOLLOW_UP_OPEN` | `OVERDUE` | 기한이 지났어요 |
-| `FOLLOW_UP_OPEN` | `LINKED_UPDATE` | 연결한 대화에 결과가 도착했어요 |
-| `FOLLOW_UP_OPEN` | `WAITING` 만 | 기다리는 중이에요 |
-| `FOLLOW_UP_OPEN` | 없음 | 챙기고 있는 할 일이에요 |
-| `DELEGATION_RUNNING` | `LONG_RUNNING` | 맡긴 일이 오래 걸리고 있어요 |
-| `DELEGATION_RUNNING` | 없음 | 맡긴 일이 진행 중이에요 |
-| `DELEGATION_FINISHED` | 없음 | 맡긴 일이 끝났어요 |
-| `PROBLEM_SURFACED` | 없음 | 에이전트가 먼저 다룰 문제로 골랐어요 |
-| `PROACTIVE_REPORT_TRIGGER` | 없음 | 새 보고가 있어요 |
-
-`signals` 가 여럿이면 표의 위쪽 줄을 쓴다. 표에 없는 조합은 그 `trigger` 의 「없음」 줄을 쓴다.
-
 ### 동작
 
 지금 화면의 단추는 화면과 함께 지웠다. 할 일의 단추는 [상태](#상태)를, 승인 대기의 단추는 대화의 승인 카드를 본다.
