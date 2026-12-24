@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -729,11 +730,13 @@ class ConnectorHandoffEndpointTest {
         ended("root-5", "call-5", false);
         assertThat(handoffs.open(user(), conversation.id())).as("넘기기를 낸 그 호출의 기록").hasSize(1);
 
+        UUID closing = handoffs.open(user(), conversation.id()).getFirst().handoffId();
         insertAction("root-5", "call-9", true, conversation.id());
         ended("root-5", "call-9", false);
 
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
-        verify(tabs, timeout(10_000)).close(eq(browser(owner.id())), eq("TAB1"), any());
+        // 카드를 낸 실행을 찾지 못해 그 카드만의 브라우저를 가리킨다
+        verify(tabs, timeout(10_000)).close(eq(browser(owner.id(), BrowserTurnKeys.action(closing))), eq("TAB1"), any());
         assertThat(handoffs.open(user(), other.id())).singleElement()
             .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.DEVICE_CHECK));
         assertThat(jdbc.queryForList("SELECT read_at FROM notification ORDER BY id"))
