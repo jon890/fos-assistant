@@ -5,11 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 아침 브리핑 지시가 새 소식을 다음 일로 잇는 질문을 쓰기로 바꾸지 않는지 본다. */
 class ProactiveCheckInstructionsTest {
@@ -83,6 +86,20 @@ class ProactiveCheckInstructionsTest {
             assertThat(card.title()).endsWith("둘까요?");
             assertThat(card.goal()).contains("매주 월요일 아침 8시", "예약 작업을 만들어 줘");
         });
+    }
+
+
+    @Test
+    @DisplayName("예약 카드 품질 묶음의 고르기 문항은 실제 지시 글을 그대로 담는다. 지시를 고치면 문항도 함께 고쳐야 같은 판단을 본다")
+    void repeatBundleCarriesCurrentRules() throws IOException {
+        try (InputStream bundle = getClass().getResourceAsStream("/quality/bundles/repeat-schedule.json")) {
+            List<String> picks = JsonMapper.builder().build().readTree(bundle).path("questions").valueStream()
+                .filter(question -> question.path("tag").asString().equals("예약 카드 고르기"))
+                .map(question -> question.path("turns").get(0).path("text").asString())
+                .toList();
+
+            assertThat(picks).hasSize(12).allSatisfy(text -> assertThat(text).contains(ProactiveCheckInstructions.REPEAT_RULES));
+        }
     }
 
 
