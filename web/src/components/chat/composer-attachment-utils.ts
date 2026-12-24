@@ -56,7 +56,7 @@ export function isPhotoType(contentType: string | undefined): boolean {
 }
 
 export const MAX_ATTACHMENTS = 30;
-/** 비서가 처음부터 한꺼번에 보는 사진 수다. 서버의 `AttachmentImages.MAX_IMAGES` 와 같다. 넘은 사진은 비서가 하나씩 연다 */
+/** 비서가 처음부터 한꺼번에 보는 사진 수다. 서버의 `HermesAgentRuntime.MAX_IMAGES` 와 같다. 넘은 사진은 비서가 하나씩 연다. 안내는 Hermes 런타임을 기준으로 하고, 상한이 없는 ACP 런타임을 따로 나누지 않는다 */
 export const DIRECT_PHOTOS = 10;
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 /** 미리보기의 긴 변 길이다. 열 장에 33MB 였던 실측이 있어 원본을 그대로 그리지 않는다 */
