@@ -44,7 +44,7 @@ class BrowserServiceGateTest {
     private static final String COMMIT = "c".repeat(40);
     private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.windows\",\"screen.blank\",\"screen.frame\",\"screen.close\",\"screen.read\",\"screen.screenshot\","
         + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.navigate\","
-        + "\"screen.act\",\"screen.stop\",\"screen.entry\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.resume\",\"login.clear\",\"login.close\",\"login.release\",\"login.marked\",\"cookies.clear\"]";
+        + "\"screen.act\",\"screen.stop\",\"screen.entry\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"]";
     private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
     private boolean deleteFails;
     /** 설정의 기대 commit 이다. 비어 있으면 비교하지 않는다. */
@@ -73,6 +73,17 @@ class BrowserServiceGateTest {
         transport = readyAnswering("null", true, OPERATIONS);
 
         assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+    }
+
+
+    @Test
+    @DisplayName("끝난 인증 탭을 일반 탭으로 바꾸는 동작이 없는 옛 이미지도 도는 브라우저를 끄지 않고 자동 조작과 새 기동에 쓴다")
+    void readyWithoutTabRelease() {
+        assertThat(OPERATIONS).doesNotContain("login.release");
+        transport = readyAnswering("null", true, OPERATIONS.replace("]", ",\"screen.dialog\",\"screen.stream\"]"));
+
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.STARTUP, false)).isEqualTo(ServiceState.READY);
     }
 
 

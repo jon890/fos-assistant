@@ -145,23 +145,61 @@ async function cookies(
   return { cleared: true };
 }
 
-/** 값을 넣은 문서가 이 탭에 더는 없는가. 넣은 문서의 번호와 최상위에 남긴 표시를 함께 본다. */
-async function left(session: CDPSession, filled: string[]) {
-  const { frameTree } = await session.send("Page.getFrameTree");
-  const loaders: string[] = [];
-  const visit = (tree: typeof frameTree) => {
-    loaders.push(tree.frame.loaderId);
-    for (const child of tree.childFrames ?? []) visit(child);
-  };
-  visit(frameTree);
-  if (loaders.some((loader) => filled.includes(loader))) return false;
-  const { executionContextId } = await session.send(
-    "Page.createIsolatedWorld",
-    { frameId: frameTree.frame.id, worldName: "fos-login" },
-  );
-  return !(await invoke(session, executionContextId, () =>
-    document.documentElement.hasAttribute("data-fos-login"),
-  ));
+/**
+ * 화면에 넣은 표시나 사이트가 준 처음 값과 다른 입력값이 있는가. 뒤로 가기로 새로 연 문서에 Chromium 이 되살린 값은 문서 번호도 표시도 없어 값으로 찾는다.
+ * 값은 돌려주지 않는다. 다 열리지 않은 문서는 값이 아직 되살아나지 않았을 수 있어 null 이다.
+ */
+function holdsValues(): boolean | null {
+  const texts = [
+    "text",
+    "tel",
+    "number",
+    "password",
+    "email",
+    "search",
+    "date",
+  ];
+  const documents = [document];
+  for (const doc of documents) {
+    if (doc.readyState !== "complete") return null;
+    for (const frame of doc.querySelectorAll("iframe"))
+      if (frame.contentDocument) documents.push(frame.contentDocument);
+    for (const el of doc.querySelectorAll("input"))
+      if (texts.includes(el.type) && el.value && el.value !== el.defaultValue)
+        return true;
+  }
+  return document.documentElement.hasAttribute("data-fos-login");
+}
+
+// 끝나지 않는 광고나 그림이 있는 화면을 기다리는 상한이다. 넘기면 확인하지 못한 것으로 본다.
+const LOADED_MS = 3000;
+
+/** 값을 넣은 문서가 이 탭에 더는 없는가. 넣은 문서의 번호, 최상위에 남긴 표시와 되살아난 값을 함께 본다. */
+async function left(
+  session: CDPSession,
+  filled: string[],
+  signal: AbortSignal,
+) {
+  const end = performance.now() + LOADED_MS;
+  for (;;) {
+    signal.throwIfAborted();
+    const { frameTree } = await session.send("Page.getFrameTree");
+    const loaders: string[] = [];
+    const visit = (tree: typeof frameTree) => {
+      loaders.push(tree.frame.loaderId);
+      for (const child of tree.childFrames ?? []) visit(child);
+    };
+    visit(frameTree);
+    if (loaders.some((loader) => filled.includes(loader))) return false;
+    const { executionContextId } = await session.send(
+      "Page.createIsolatedWorld",
+      { frameId: frameTree.frame.id, worldName: "fos-login" },
+    );
+    const holding = await invoke(session, executionContextId, holdsValues);
+    if (holding !== null) return !holding;
+    if (performance.now() >= end) return false;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 export class LoginService {
@@ -310,11 +348,11 @@ export class LoginService {
           check(
             filled.length &&
               !tabs.some((t) => w.order.ancestors(t.id).includes(tab.id)) &&
-              (await left(session, filled)),
+              (await left(session, filled, signal)),
           );
           // 뒤로 가기로 값이 든 문서가 되살아나지 않게 기록을 지우고, 그사이 돌아갔는지 다시 본다
           await session.send("Page.resetNavigationHistory");
-          check(await left(session, filled));
+          check(await left(session, filled, signal));
           signal.throwIfAborted();
           w.release(tab.id);
           return { released: true };

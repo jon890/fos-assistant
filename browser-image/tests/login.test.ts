@@ -564,7 +564,7 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
   }
 });
 
-test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서나 표시가 남으면 전용 창으로 두고, 모두 사라졌을 때만 일반 탭으로 바꾼다", async (t) => {
+test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서나 표시가 남거나 화면이 다 열리지 않으면 전용 창으로 두고, 모두 사라졌을 때만 일반 탭으로 바꾼다", async (t) => {
   const popups = new Map<string, string>();
   const targets = Object.assign(new EventEmitter(), {
     send: async () => ({
@@ -576,7 +576,7 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
     }),
   });
   let loaders = ["TOP", "FORM"];
-  let marked = false;
+  let marked: boolean | null = false;
   const history: string[] = [];
   const session = {
     send: async (method: string) => {
@@ -637,7 +637,9 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
   await kept("끼워진 문서에 값이 남았다");
   loaders = ["NEXT"];
   marked = true;
-  await kept("넣은 표시가 남았다");
+  await kept("넣은 표시나 값이 남았다");
+  marked = null;
+  await kept("화면이 끝내 다 열리지 않는다");
   marked = false;
   popups.set("popup", "auth");
   await kept("팝업이 남았다");
@@ -649,7 +651,7 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
 });
 
 test(
-  "실제 Chromium 에서 값을 넣은 화면은 일반 탭으로 바꾸지 않고, 다음 문서로 넘어간 뒤에는 바꿔 같은 탭의 두 번째 인증 화면을 읽으며 뒤로 가도 값이 든 화면이 없다",
+  "실제 Chromium 에서 값을 넣은 화면은 일반 탭으로 바꾸지 않고, 뒤로 가서 값이 되살아난 새 문서도 바꾸지 않으며, 다음 문서로 넘어간 뒤에는 바꿔 같은 탭의 두 번째 인증 화면을 읽는다",
   { skip: !executablePath, timeout: 20000 },
   async (t) => {
     const browser = await chromium.launch({
@@ -709,6 +711,15 @@ test(
     await assert.rejects(call("login.read", { purpose: "work" }), {
       message: "page_changed",
     });
+
+    await page.goto("https://id.example.test/apply");
+    await page.goBack();
+    assert.equal(
+      await page.locator("[autocomplete=username]").inputValue(),
+      "account",
+      "값이 되살아난 화면이어야 한다",
+    );
+    await assert.rejects(call("login.release"), { message: "page_changed" });
 
     await page.goto("https://id.example.test/apply");
     assert.deepEqual(await call("login.release"), { released: true });
