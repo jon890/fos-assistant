@@ -432,6 +432,32 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("후보와 비교의 선택 칸이 빈 글이면 없는 값으로 받아 카드를 만들고, 필수 칸이 빈 글이면 만들지 않는다")
+    void blankOptionalCandidateFieldsMeanNone() {
+        var caller = withChoice("BUY");
+        for (String required : List.of("title", "store")) {
+            var broken = (ObjectNode)cupListing();
+            ((ObjectNode)broken.path("candidates").get(0)).put(required, "");
+            assertThat(candidates.receive(caller, broken)).contains("형식을 확인");
+        }
+        var listing = (ObjectNode)cupListing();
+        listing.put("budgetKrw", "");
+        var cup = (ObjectNode)listing.path("candidates").get(0);
+        List.of("imageUrl", "compareUrl", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt").forEach(key -> cup.put(key, ""));
+        var row = listing.putArray("comparisons").addObject().put("title", "머그");
+        List.of("store", "configuration", "unitCount", "unitLabel", "expectedTotalKrw", "expectedRewardKrw", "conditionalRewardKrw", "rewardConditions",
+            "excludedReason").forEach(key -> row.put(key, ""));
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        assertThat(onlyCard().lastChoice().comparisons()).singleElement().satisfies(saved -> {
+            assertThat(saved.store()).isNull();
+            assertThat(saved.rewardConditions()).isNull();
+            assertThat(saved.excludedReason()).isNull();
+            assertThat(saved.expectedTotalKrw()).isNull();
+        });
+    }
+
+
+    @Test
     @DisplayName("적립과 기본값의 빈 칸은 없는 것으로 받아 적립과 기본 카드가 남고, 버린 값이 있다고 답하지 않는다")
     void blankRewardAndDefaultFieldsMeanNone() {
         var caller = withChoice("BUY");
@@ -538,6 +564,53 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().doesNotContain(consent);
         assertThat(candidates.report(caller, second)).contains("조건을 카드에");
         assertThat(onlyCard().lastChoice().consents()).singleElement().satisfies(row -> assertThat(row.state().name()).isEqualTo("RECEIVED"));
+    }
+
+
+    @Test
+    @DisplayName("동의 단추는 시도를 새로 적었을 때만 누르게 하고, 같은 조회나 수량을 바꾼 조회에서 다시 시도하면 결과만 확인하게 한다")
+    void allowsPressOnlyForNewTry() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var first = preview(id, 1);
+        var attempt = JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING");
+        assertThat(candidates.report(caller, consentReport(first, attempt))).contains("state=TRYING", "한 번 누르고");
+        assertThat(candidates.report(caller, consentReport(first, attempt))).contains("state=TRYING", "앞에서 시도한 기록", "누르지 않고").doesNotContain("한 번 누르고");
+        var second = preview(id, 2);
+        assertThat(candidates.report(caller, consentReport(second, attempt))).contains("state=TRYING", "앞에서 시도한 기록").doesNotContain("한 번 누르고");
+        assertThat(onlyCard().lastChoice().consents()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("동의와 함께 조건을 보내며 ready 를 빠뜨리면 조건을 저장하지 않았다고 알린다")
+    void tellsConditionsWithoutReadyAreDropped() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        var attempt = JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING");
+        assertThat(candidates.report(caller, consentReport(report, attempt))).doesNotContain("저장하지 않았다");
+        report.remove("ready");
+        report.set("consent", attempt);
+        assertThat(candidates.report(caller, report)).contains("consentId=", "조건은 저장하지 않았다");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("새 동의 시도와 함께 온 조건은 저장하지 않고 조회를 열어 두며, 결과 갱신과 함께 온 조건은 저장한다")
+    void keepsLookupOpenWhenConditionsComeWithNewTry() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        var together = report.deepCopy();
+        together.set("consent", JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING"));
+        String answer = candidates.report(caller, together);
+        assertThat(answer).contains("한 번 누르고", "조건은 저장하지 않았다").doesNotContain("조건을 카드에");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+
+        String consent = answer.substring(answer.indexOf("consentId=") + 10, answer.indexOf("consentId=") + 46);
+        report.set("consent", JSON.createObjectNode().put("consentId", consent).put("state", "RECEIVED"));
+        assertThat(candidates.report(caller, report)).contains("state=RECEIVED", "조건을 카드에");
+        assertThat(onlyCard().lastChoice().loading()).isFalse();
     }
 
 

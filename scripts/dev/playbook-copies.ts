@@ -76,7 +76,7 @@ function readCopies(root: string) {
   const copies = new Map<string, Buffer>();
   const unexpected = (path: string) =>
     new Error(
-      `이력 사본 폴더에 예상한 형식의 일반 파일과 폴더만 둘 수 있다: ${path}`,
+      `사본 폴더에 예상한 형식의 일반 파일과 폴더만 둘 수 있다: ${path}`,
     );
   // macOS 가 폴더를 열 때 만드는 .DS_Store 는 Git 이 무시하므로 건너뛴다.
   const entriesOf = (dir: string) =>
@@ -126,7 +126,7 @@ function writeCopy(file: string, content: string) {
   }
 }
 
-export function syncPlaybookHistory(
+export function syncPlaybookCopies(
   root: string,
   contents: Map<string, string>,
   check: boolean,
@@ -141,7 +141,7 @@ export function syncPlaybookHistory(
     const copy = copies.get(path);
     const sensitivePath = sensitiveKind(path, env, denylist);
     if (sensitivePath)
-      throw new Error(`이력 사본 파일 이름 검사 실패 (${sensitivePath})`);
+      throw new Error(`사본 파일 이름 검사 실패 (${sensitivePath})`);
     if (content !== undefined) {
       const kind = sensitiveKind(content, env, denylist);
       if (kind) throw new Error(`${path} (${kind})`);
@@ -152,7 +152,7 @@ export function syncPlaybookHistory(
     else if (!copy.equals(Buffer.from(content)))
       differences.push({ path, kind: "수정", content });
   }
-  if (!differences.length) return "이력 사본과 DB 원문이 같다.";
+  if (!differences.length) return "사본과 DB 원문이 같다.";
   const summary = differences
     .map(({ path, kind }) => `${kind} ${path}`)
     .join("\n");
@@ -176,7 +176,7 @@ export function syncPlaybookHistory(
   return summary;
 }
 
-export async function withHistoryExportLock<T>(
+export async function withExportLock<T>(
   root: string,
   action: () => Promise<T>,
 ) {

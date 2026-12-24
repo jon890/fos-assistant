@@ -434,18 +434,33 @@ export function stackImages(values: Record<string, string>) {
 
 export type LocalImage = { name: string; created: number };
 
-/** 지울 이미지 이름이다. 종류마다 최근 것과 `used` 에 있는 것을 뺀 나머지다. */
+/** `stackImages` 가 지은 이름에서 그 이미지를 만들 때 쓴 바탕 이미지의 이름을 꺼낸다. 바탕이 없으면 빈 배열이다. */
+function baseImage(name: string): string[] {
+  const hermes = /^fos-local-hermes:([^-]+)-/.exec(name);
+  if (hermes) return [`fos-local-hermes-base:${hermes[1]}`];
+  const browser = /^(fos-local-browser:.+)-u\d+$/.exec(name);
+  return browser ? [browser[1]] : [];
+}
+
+/**
+ * 지울 이미지 이름이다. 종류마다 최근 것과 `used` 에 있는 것, 그 둘의 바탕 이미지를 뺀 나머지다.
+ * 바탕은 컨테이너가 직접 쓰지 않지만, 없으면 그 슬롯의 다음 `up` 이 다시 만든다. hermes-base 는 5~9분이 걸린다.
+ */
 export function staleImages(images: LocalImage[], used: string[]): string[] {
-  return Object.entries(KEPT_IMAGES).flatMap(([kind, keep]) =>
-    images
+  const kinds = Object.entries(KEPT_IMAGES).map(([kind, keep]) => {
+    const names = images
       .filter(
         ({ name }) => name.startsWith(`${kind}:`) && !name.endsWith(":<none>"),
       )
       .sort((a, b) => b.created - a.created)
-      .slice(keep)
-      .map(({ name }) => name)
-      .filter((name) => !used.includes(name)),
-  );
+      .map(({ name }) => name);
+    return { recent: names.slice(0, keep), old: names.slice(keep) };
+  });
+  const kept = [...used, ...kinds.flatMap(({ recent }) => recent)];
+  const keptOrBase = new Set([...kept, ...kept.flatMap(baseImage)]);
+  return kinds
+    .flatMap(({ old }) => old)
+    .filter((name) => !keptOrBase.has(name));
 }
 
 /** compose.env 를 적고 이 시간이 지나지 않은 슬롯은 아직 `up` 이 도는 중일 수 있다고 본다. 첫 빌드 30분과 빌드 차례를 기다리는 시간보다 넉넉하게 둔다. */
