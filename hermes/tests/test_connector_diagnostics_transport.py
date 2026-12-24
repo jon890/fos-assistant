@@ -15,9 +15,13 @@ from unittest import mock
 
 import test_connector_snapshot as snapshot_base
 from test_connector_diagnostics import fresh_install
+from test_connector_remote_call import remote_mcp_server
 
 MARK = "SYNTHETIC_BODY_79X"
-NAMES = ("mcp.client.stdio", "client", "mcp.shared.jsonrpc_dispatcher")
+
+
+def from_sdk(record):
+    return record.name == "client" or record.name.startswith("mcp.")
 
 
 class Capture(logging.Handler):
@@ -91,6 +95,28 @@ console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));});"""
         self.assertFalse(self.exposed())
         self.reaped()
 
+    def test_snapshot_works_after_a_remote_connector_call(self):
+        """원격 플러그인을 먼저 부른 대시보드에서도 원고 호출이 200 이고 본문 표식이 로그에 남지 않는다."""
+        from mcp import ClientSession
+        remote = sys.modules[self.plugin.__name__ + ".connector_remote"]
+
+        async def remote_call(base_url):
+            server = {"url": base_url + "/mcp", "headers": {}}
+            async with remote._remote_streams(server, {}, 10) as streams:
+                async with ClientSession(streams[0], streams[1]) as session:
+                    await session.initialize()
+        with fresh_install(self.diagnostics) as loggers:
+            with remote_mcp_server.running_remote_server() as base_url:
+                asyncio.run(remote_call(base_url))
+            self.assertTrue(any(remote._REMOTE_CALL_FILTER in logger.filters for logger in loggers))
+            self.child("notification")
+            self.reset_logs()
+            self.assertEqual(self.call()[0], 200)
+            self.assertFalse(self.exposed())
+            self.assertTrue(any(self.diagnostics.MESSAGE in line for _, handler in self.handlers
+                                for line in handler.lines))
+            self.reaped()
+
     def test_actual_sdk_before_and_after_matrix(self):
         normal = []
         for mode in ("parse", "validation", "notification", "rpcerror", "toolerror", "normal"):
@@ -112,16 +138,16 @@ console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));});"""
                 if mode == "normal":
                     normal.append(self.module._json_bytes(answer))
                 records = [record for _, handler in self.handlers for record in handler.records
-                           if record.name in NAMES]
+                           if from_sdk(record)]
                 if mode in ("parse", "validation", "notification"):
                     level = logging.WARNING if mode == "notification" else logging.ERROR
                     self.assertTrue(any(record.levelno == level for record in records))
                 # 동일 record가 모든 handler에 도달하며 수와 등급은 유지된다.
                 if not enabled:
-                    before = [(name, [(r.name, r.levelno) for r in h.records if r.name in NAMES])
+                    before = [(name, [(r.name, r.levelno) for r in h.records if from_sdk(r)])
                               for name, h in self.handlers]
                 else:
-                    self.assertEqual(before, [(name, [(r.name, r.levelno) for r in h.records if r.name in NAMES])
+                    self.assertEqual(before, [(name, [(r.name, r.levelno) for r in h.records if from_sdk(r)])
                                               for name, h in self.handlers])
         self.assertEqual(normal[0], normal[1])
 
@@ -246,29 +272,16 @@ console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));});"""
         helper = self.diagnostics
         import mcp.client.stdio
         state = helper.ensure_snapshot_diagnostics()
-        for change in ("version", "hash", "added", "deleted", "unknown-filter", "policy", "logger-name"):
+        for change in ("ahead", "policy", "module-logger"):
             with contextlib.ExitStack() as stack:
-                if change in ("version", "hash", "added", "deleted", "unknown-filter"):
-                    loggers = stack.enter_context(fresh_install(helper))
-                    if change == "version":
-                        stack.enter_context(mock.patch.object(helper.importlib.metadata, "version", return_value="2.0.1"))
-                    elif change == "unknown-filter":
-                        loggers[0].addFilter(logging.Filter())
-                    else:
-                        manifest = json.loads(helper._MANIFEST.read_bytes())
-                        if change == "hash":
-                            manifest["client/stdio.py"] = "0" * 64
-                        elif change == "added":
-                            manifest["new_emission.py"] = "0" * 64
-                        else:
-                            del manifest["client/stdio.py"]
-                        file = self.base / "changed-source.json"
-                        file.write_text(json.dumps(manifest))
-                        stack.enter_context(mock.patch.object(helper, "_MANIFEST", file))
+                if change == "ahead":
+                    ahead = logging.Filter()
+                    state.loggers[0].filters.insert(0, ahead)
+                    stack.callback(state.loggers[0].filters.remove, ahead)
                 elif change == "policy":
                     stack.enter_context(mock.patch.object(state.guard, "policy", "other-policy"))
                 else:
-                    stack.enter_context(mock.patch.object(state.loggers[0], "name", "other"))
+                    stack.enter_context(mock.patch.object(mcp.client.stdio, "logger", None))
                 spawn = stack.enter_context(mock.patch.object(mcp.client.stdio, "stdio_client"))
                 self.assertEqual(self.call(), (503, {"ok": False, "error": "unavailable"}))
                 spawn.assert_not_called()

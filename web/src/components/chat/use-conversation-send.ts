@@ -64,6 +64,7 @@ export function useConversationSend({
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
     onAttachmentsGone?: (ids: number[]) => void,
+    card = false,
   ): Promise<boolean> {
     const text = (replacementText ?? draft).trim();
     if (
@@ -110,6 +111,19 @@ export function useConversationSend({
         senderName: null,
         attachments,
         reply,
+        // 저장 전에 띄우는 줄도 서버가 저장할 줄과 같은 표시를 갖는다
+        ...(card
+          ? {
+              parts: [
+                {
+                  pendingId: 0,
+                  length: text.length,
+                  sentAt: new Date().toISOString(),
+                  card,
+                },
+              ],
+            }
+          : {}),
       },
     ]);
     const restoreFailedMessage = () => {
@@ -240,6 +254,8 @@ export function useConversationSend({
             adopt,
             reply ? reply.messageId : null,
             reply?.planChoices?.(),
+            undefined,
+            card,
           )
         ) {
           queuedInstead = true;
@@ -321,6 +337,7 @@ export function useConversationSend({
             ...(reply?.planChoices === undefined
               ? {}
               : { planChoices: reply.planChoices() }),
+            ...(card ? { card } : {}),
           });
         } catch {
           // fetch 예외로는 수락 전 실패와 수락 뒤 응답 유실을 구분하지 못한다. 별도 POST를 보내지 않는다.
