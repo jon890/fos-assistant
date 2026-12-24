@@ -38,7 +38,7 @@ export function ProvenanceList({
       <h4 className="text-xs font-semibold text-muted-foreground">
         어디서 알았는지
       </h4>
-      <ul className="mt-1 space-y-1 text-xs">
+      <ul className="mt-1 text-xs">
         {known.map((mark, index) => {
           const href = provenanceHref(mark);
           return (
@@ -56,7 +56,7 @@ export function ProvenanceList({
                 <Link
                   href={href}
                   prefetch={false}
-                  className="text-primary underline"
+                  className="inline-flex min-h-11 items-center text-primary underline"
                 >
                   {mark.conversationId ? "대화 보기" : "실행 기록 보기"}
                 </Link>

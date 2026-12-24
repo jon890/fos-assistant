@@ -272,7 +272,7 @@ function ProposalDetails({
             readOnly={busy}
             onChange={(event) => setReason(event.target.value)}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             <Button
               variant="destructive"
               disabled={!reason.trim() || busy}
@@ -339,7 +339,7 @@ function NewPlaybookFiles({
           />
         </label>
       ))}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-x-2 gap-y-3">
         <Button
           disabled={
             busy || submitBlocked || FILES.some((path) => !files[path]?.trim())
@@ -383,7 +383,7 @@ function BlockedFile({ site, path }: { site: string; path: string }) {
   if (!file) return <ListSkeleton />;
   return (
     <details className="text-sm">
-      <summary className="cursor-pointer">
+      <summary className="touch-area cursor-pointer">
         {path} · 현재 원문 (버전 {file.revision})
       </summary>
       <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words">

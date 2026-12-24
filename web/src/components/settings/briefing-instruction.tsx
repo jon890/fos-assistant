@@ -206,7 +206,7 @@ export function BriefingInstructionSection({
         요일도 함께 적어요. 비워 두면 기본대로 써요.
       </p>
       <details className="text-sm">
-        <summary className="cursor-pointer text-muted-foreground">
+        <summary className="touch-area cursor-pointer text-muted-foreground">
           기본으로 하는 일 보기
         </summary>
         <p className="mt-1 rounded-md bg-muted px-3 py-2 text-muted-foreground">

@@ -345,33 +345,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/admin/agents/{code}/tools
-  /api/v1/admin/attention/metrics:
-    get:
-      tags:
-      - admin
-      operationId: metrics
-      parameters:
-      - name: days
-        in: query
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 30
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MetricsResponse'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/admin/attention/metrics
   /api/v1/admin/browsers:
     get:
       tags:
@@ -504,25 +477,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/connections
-  /api/v1/admin/memory/forget/settle:
-    post:
-      tags:
-      - admin
-      operationId: settleMemoryForget
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MemoryForgetSettleView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/admin/memory/forget/settle
   /api/v1/admin/memory-settings:
     get:
       tags:
@@ -681,6 +635,35 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/model-tiers
+  /api/v1/admin/model-tiers/personal/{categoryId}/added-models:
+    patch:
+      tags:
+      - admin
+      operationId: changeAddedModel
+      description: 개인 구독 범주에 모델 이름 하나만 추가하거나 지운다. 단계표와 다른 이름은 그대로 둔다. 이미 있는 이름을 추가하거나 없는 이름을 지우면 바꾸지 않고 204 다
+      parameters:
+      - name: categoryId
+        in: path
+        required: true
+        description: 범주 응답의 id 다
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeAddedModelRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다. 이름의 형식이 틀렸거나 20개를 넘거나 단계가 쓰는 이름을 지우면 VALIDATION_FAILED 다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models
   /api/v1/admin/overview/failures:
     get:
       tags:
@@ -1918,33 +1901,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/usage/executions/{executionId}/response-time
-  /api/v1/admin/usage/latency:
-    get:
-      tags:
-      - admin
-      operationId: latency
-      parameters:
-      - name: days
-        in: query
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 30
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LatencySummaryView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/admin/usage/latency
   /api/v1/admin/usage/response-times:
     get:
       tags:
@@ -2673,15 +2629,6 @@ components:
         code: { type: string }
         message: { type: string }
         current: { $ref: '#/components/schemas/AdminPlaybookFile' }
-    MemoryForgetSettleView:
-      type: object
-      required:
-      - settled
-      properties:
-        settled:
-          type: integer
-          format: int32
-          description: 바로 확정한 지우기 대기 수다
     SharedInstructionRestoreRequest:
       type: object
       required:
@@ -4406,51 +4353,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminSpaceView'
-    LatencyRowView:
-      type: object
-      required: [date, modelTier, turns, firstResponse, toSubmit, toFirstDelta]
-      properties:
-        date:
-          type: string
-          format: date
-        modelTier:
-          type: string
-          nullable: true
-        turns:
-          type: integer
-          format: int64
-        firstResponse:
-          $ref: '#/components/schemas/LatencyStatView'
-        toSubmit:
-          $ref: '#/components/schemas/LatencyStatView'
-        toFirstDelta:
-          $ref: '#/components/schemas/LatencyStatView'
-    LatencyStatView:
-      type: object
-      required: [count, p50Ms, p90Ms]
-      properties:
-        count:
-          type: integer
-          format: int64
-        p50Ms:
-          type: integer
-          nullable: true
-          format: int64
-        p90Ms:
-          type: integer
-          nullable: true
-          format: int64
-    LatencySummaryView:
-      type: object
-      required: [days, rows]
-      properties:
-        days:
-          type: integer
-          format: int32
-        rows:
-          type: array
-          items:
-            $ref: '#/components/schemas/LatencyRowView'
     EvalResponseTimeRow:
       type: object
       required:
@@ -4973,6 +4875,19 @@ components:
       type: string
       description: LISTED 는 provider 선언의 목록에서 읽은 모델, ADDED 는 관리자가 이름으로 추가했고 목록에 없는 모델이다
       enum: [LISTED, ADDED]
+    ChangeAddedModelRequest:
+      type: object
+      required: [change, model]
+      properties:
+        change:
+          $ref: '#/components/schemas/AddedModelChange'
+        model:
+          type: string
+          description: 추가하거나 지울 모델 이름 하나다
+    AddedModelChange:
+      type: string
+      description: ADD 는 이름을 추가하고 REMOVE 는 지운다
+      enum: [ADD, REMOVE]
     PersonalCategoryView:
       type: object
       required:
@@ -5100,50 +5015,6 @@ components:
           format: date-time
         recheckable:
           type: boolean
-    MetricRow:
-      type: object
-      required:
-        [trigger, shown, hidden, snoozed, acted, nowShown, nowHiddenWithoutAction, staleShown,
-         medianSecondsToFirstAction]
-      properties:
-        trigger:
-          type: string
-        shown:
-          type: integer
-          format: int64
-        hidden:
-          type: integer
-          format: int64
-        snoozed:
-          type: integer
-          format: int64
-        acted:
-          type: integer
-          format: int64
-        nowShown:
-          type: integer
-          format: int64
-        nowHiddenWithoutAction:
-          type: integer
-          format: int64
-        staleShown:
-          type: integer
-          format: int64
-        medianSecondsToFirstAction:
-          type: integer
-          nullable: true
-          format: int64
-    MetricsResponse:
-      type: object
-      required: [days, rows]
-      properties:
-        days:
-          type: integer
-          format: int32
-        rows:
-          type: array
-          items:
-            $ref: '#/components/schemas/MetricRow'
     TokenResponse:
       type: object
       required: [id, profileName, label, createdAt, lastUsedAt, revokedAt]
