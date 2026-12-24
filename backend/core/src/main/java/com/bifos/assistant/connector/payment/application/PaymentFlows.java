@@ -475,7 +475,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);
-            String text = lookupId == null ? searchAgain(locked, result, now) : lookedUp(locked, result, now, after);
+            String text = lookupId == null ? searchAgain(locked, result, now)
+                : lookedUp(locked, result, verdict.matchedOrder(), now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
             }
@@ -575,16 +576,33 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 기다리던 내역 읽기의 결과를 들어온 길대로 적는다. */
-    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, Instant now, Runnable[] after) {
+    /**
+     * 마지막 선택으로 낸 결제를 내역에서 찾았다. 구매 단계 기록의 실제 결제다. 다른 사이트에서 다시 냈을 수 있어 마지막 시도가 아니라 찾은 주문의 시도로 남긴다.
+     * 번호가 시도 안에 있는지는 {@link PaymentOrderMatch#accepted} 가 확인했다.
+     */
+    private void choicePaid(PaymentRoot locked, Integer matchedOrder) {
+        if (locked.flow().kind() == PaymentKind.LAST_CHOICE) {
+            choices.paid(locked.first().userId(), locked.flow().choice().attempts().get(matchedOrder - 1).offerId());
+        }
+    }
+
+
+    /**
+     * 기다리던 내역 읽기의 결과를 들어온 길대로 적는다.
+     *
+     * @param matchedOrder 내역에서 찾은 주문과 같다고 본 시도의 번호(1부터). 찾지 못했으면 null
+     */
+    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, Integer matchedOrder, Instant now, Runnable[] after) {
         PaymentFlow flow = locked.flow();
         Long rootId = locked.first().id();
         if (result == PaymentOrderMatch.Result.FOUND) {
             close(locked, true, now);
+            choicePaid(locked, matchedOrder);
             return REPORT_DONE;
         }
         if (result == PaymentOrderMatch.Result.PAYMENT_FOUND) {
             close(locked, PaymentPhase.PAYMENT_CONFIRMED, now);
+            choicePaid(locked, matchedOrder);
             return REPORT_PAYMENT_CONFIRMED;
         }
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
@@ -1075,10 +1093,6 @@ public class PaymentFlows implements PaymentFlowHooks {
             closed = closed.withFollowUp(null);
         }
         seal(first, closed, now);
-        if (done && flow.kind() == PaymentKind.LAST_CHOICE) {
-            // 마지막 선택으로 낸 결제는 내역에서 찾았을 때만 완료로 닫힌다. 구매 단계 기록의 실제 결제다
-            choices.paid(userId, flow.choice().current().offerId());
-        }
         if (flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null) {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
         } else if (conversationId != null) {

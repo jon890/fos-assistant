@@ -1051,6 +1051,28 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("한 사이트에서 결제를 낸 뒤 다른 사이트에서 다시 냈는데 늦게 나타난 앞 주문을 찾으면 앞 사이트만 실제 결제로 남는다")
+    void recordsPaidSiteOfMatchedAttempt() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var first = ordered("컵", 18900L);
+        clock.advance(Duration.ofMinutes(30));
+        empty(expired());
+        assertThat(candidates.receive(caller, JSON.readTree(cupListing().toString().replace("example.com", "example.net")))).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(flow().choice().attempts()).hasSize(2);
+
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
+        flows.report(user.id(), conversationId(), caller.id(), expired(), new PaymentOrderReport(true, List.of(first), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reached("example.com")).isEqualTo("PAID");
+        assertThat(reached("example.net")).as("주문을 찾지 못한 마지막 시도의 사이트").isEqualTo("PAY_CARD");
+    }
+
+
+    @Test
     @DisplayName("다시 누르기 직전 인상 확인이 기한을 넘기면 승인을 받지 않고 처음 한 번만 제출한다")
     void lateConfirmation() {
         choose(0);

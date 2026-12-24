@@ -367,7 +367,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             relogin.reload(user.id(), tabId);
             if (!result.site().isBlank()) {
-                events.publishEvent(new SiteLoggedIn(user.id(), origin.id(), result.site()));
+                events.publishEvent(new SiteLoggedIn(user.id(), origin.id(), List.of(), result.site()));
             }
             return new LoginCardResult(RELOGGED, null);
         }
