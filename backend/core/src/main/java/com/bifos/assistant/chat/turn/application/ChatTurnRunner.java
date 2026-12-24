@@ -43,6 +43,7 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -98,6 +99,7 @@ public class ChatTurnRunner {
     private final TurnSteers steers;
     private final ChatDeliveryInput deliveryInput;
     private final ReplyInput replyInput;
+    private final AgentRuntimes runtimes;
     private final PersonalRunFailures personalFailures;
     private final BackgroundTasks background;
     private final ConversationEventHub hub;
@@ -200,8 +202,10 @@ public class ChatTurnRunner {
             // 답장으로 집은 것은 사진 참조 뒤, 질문 앞에 넣고 이미지를 이번 사진과 한 예산으로 함께 넣는다(스펙 chat-reference REQ7)
             // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
             ReplySection reply = replyInput.section(user, conversation.id(), routed.reply(), partRepliesOf(intent, text), resumesOf(intent));
+            String asking = asked;
             AgentInput agentInput = attachments.agentInput(
-                conversation.id(), routed.attached(), stoppedQuestion + reply.text() + asked, reply.extras(), reply.labels());
+                conversation.id(), routed.attached(), embedded -> stoppedQuestion + reply.text().apply(embedded) + asking, reply.extras(), reply.labels(),
+                runtimes.maxImages(routed.agent().runtimeTarget()));
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;

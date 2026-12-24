@@ -68,6 +68,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import javax.imageio.ImageIO;
@@ -267,7 +268,40 @@ class ChatReplyTurnTest {
         assertThat(labels).hasSizeLessThanOrEqualTo(10);
         assertThat(labels.stream().filter(it -> it.endsWith("번째 사진"))).hasSize(Math.min(fresh, 10));
         assertThat(labels.stream().filter(it -> it.startsWith("집은 그림"))).hasSize(picked);
-        assertThat(command.input()).contains("attachment 번호가 있는 사진은 attachment_inspect로 연다.");
+        assertThat(command.input().split("입력에 넣지 못했다. 아직 보이지 않는다. attachment_inspect로 연다", -1)).hasSize(3 - picked);
+    }
+
+
+    @Test
+    @DisplayName("새 사진 열한 장과 함께 만든 그림을 집으면 그림 자리를 먼저 남기고, 밀린 새 사진 두 장은 도구로 열게 한다")
+    void pickedPictureKeepsItsSlot() throws IOException {
+        ChatArtifact image = generated("call_1", "수채화 고양이", png(Color.ORANGE));
+        artifactService.recordTurn(conversationId, answer.id(), NOW);
+
+        chat.stream(dad, conversationId, "이 그림을 사진들과 비교해 줘", null, uploadMany(11, png(Color.RED)), null,
+            new ReplyPick(answer.id(), null, image.path()), event -> {
+            });
+
+        HermesRunCommand command = stub().received().getLast();
+        List<String> labels = command.images().stream().map(RunImage::label).toList();
+        assertThat(labels).hasSize(10).contains("9번째 사진", "집은 그림 1").doesNotContain("10번째 사진");
+        assertThat(command.input()).contains("입력에 넣지 못한 사진 2장: 10번째, 11번째 사진.");
+    }
+
+
+    @Test
+    @DisplayName("줄이지 못해 넣지 못한 그림은 입력 이미지라고 적지 않고 볼 수 없다고 적는다")
+    void unreadablePictureIsNotCalledAnInputImage() throws IOException {
+        // 저장은 앞머리로 형식만 보므로, 앞부분만 남긴 PNG 는 저장되지만 줄이지 못한다
+        ChatArtifact image = generated("call_1", "깨진 그림", Arrays.copyOf(png(Color.ORANGE), 40));
+        artifactService.recordTurn(conversationId, answer.id(), NOW);
+
+        chat.stream(dad, conversationId, "이 그림을 설명해 줘", null, List.of(), null, new ReplyPick(answer.id(), null, image.path()), event -> {
+        });
+
+        HermesRunCommand command = stub().received().getLast();
+        assertThat(command.images()).isEmpty();
+        assertThat(command.input()).contains("입력에 넣지 못했다. 볼 수 없으니 보았다고 하지 않는다").doesNotContain("입력 이미지 「");
     }
 
 

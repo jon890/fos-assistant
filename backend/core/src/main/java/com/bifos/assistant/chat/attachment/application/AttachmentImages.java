@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 사진마다 에이전트에게 보일 줄인 사본을 만들고, 보내는 메시지의 사진을 실행 입력에 어느 크기로 얼마나 실을지 고른다.
- * {@code data:} 주소 길이 합의 예산 안에서 모든 사진을 가능한 가장 큰 긴 변 단계로 싣는다. 가장 작은 단계에서도 길이 합이
+ * {@code data:} 주소 길이 합의 예산 안에서 넣을 사진을 모두 가능한 가장 큰 긴 변 단계로 싣는다. 가장 작은 단계에서도 길이 합이
  * 넘치면 JPEG 품질을 차례로 낮춘다({@link #SMALLEST_QUALITIES}). 근거는 ADR-20261009 / native-image-input 에 있다.
  *
  * <p>사본은 최선 노력이다. 만들지 못해도 부른 쪽은 실패하지 않고, 경고 로그에는 첨부 번호와 예외 종류만 남긴다.
@@ -62,8 +62,8 @@ public class AttachmentImages {
 
     /**
      * 가장 작은 단계(768)에서 {@code data:} 주소 길이 합이 넘칠 때 차례로 낮추는 JPEG 품질이다. 작은 글자 품질을 보장하는
-     * 단계는 아니며 요청 본문을 상한 안에 두는 마지막 수단이다. 완전한 잡음 사진 30장도 4:3 이면 품질 0.4,
-     * 정사각형이면 품질 0.3 에서 예산 안에 든다. 근거는 ADR-20261009 / native-image-input 의 「상한의 근거」 에 있다.
+     * 단계는 아니며 요청 본문을 상한 안에 두는 마지막 수단이다. 장수 상한이 없는 런타임에서 완전한 잡음 사진 30장도
+     * 4:3 이면 품질 0.4, 정사각형이면 품질 0.3 에서 예산 안에 든다. 근거는 ADR-20261009 / native-image-input 의 「상한의 근거」 에 있다.
      */
     static final List<Float> SMALLEST_QUALITIES = List.of(AgentImageResizer.QUALITY, 0.6f, 0.4f, 0.3f);
 
@@ -72,12 +72,6 @@ public class AttachmentImages {
      * 자리를 남긴다.
      */
     static final long MAX_ENCODED_BYTES = 7L * 1024 * 1024;
-
-    /**
-     * 한 요청에 넣는 이미지 수의 상한이다. Hermes 는 실행 입력의 이미지가 이보다 많으면 요청을 거절한다
-     * (hermes/docs/contract/runs-api.md). 넘은 사진은 비서가 원본 조회 도구로 연다.
-     */
-    static final int MAX_IMAGES = 10;
 
     private static final String DATA_URL_PREFIX = "data:image/jpeg;base64,";
 
@@ -135,8 +129,8 @@ public class AttachmentImages {
 
 
     /**
-     * 보내는 메시지의 사진마다 에이전트에게 어떻게 보일지를 첨부 순서대로 정한다. 앞에서부터 {@link #MAX_IMAGES} 장까지만
-     * 고르고, 그 뒤 사진은 넣지 않으므로 사본도 읽지 않는다.
+     * 보내는 메시지의 사진마다 에이전트에게 어떻게 보일지를 첨부 순서대로 정한다. {@code maxImages} 장까지만
+     * 고르고, 그 뒤 사진은 넣지 않으므로 사본도 읽지 않는다. 지난 사진은 사본이 아니라 원본 조회 도구로 본다.
      *
      * <p>사본이 없는 사진은 디코딩 차례를 {@link #SEND_WAIT_SECONDS} 초까지 기다려 한 번 만든다. 사본을 만들 때와 다시 줄일 때의
      * 대기는 이 호출을 시작한 때부터 {@link #SEND_DEADLINE_SECONDS} 초 안으로 줄인다.
@@ -146,26 +140,21 @@ public class AttachmentImages {
      * 그대로 싣고, 그보다 작은 단계와 낮춘 품질은 사본을 다시 줄여 싣는다. 다시 줄인 것은 파일로 남기지 않는다.
      *
      * <p>가장 작은 단계의 가장 낮은 품질에서도 넘치면 앞 사진부터 바이트 상한까지 담는다. 한 번 상한에 닿으면 그 뒤 사진은 더
-     * 작아도 싣지 않는다. 화면 순서와 실린 순서를 같게 두기 위해서다. 싣지 못한 사진도 사본을 만들어 둔다. 다음 메시지에서
-     * 지난 메시지의 사진으로 볼 사본이 있어야 한다. 싣지 못한 사진은 지시문이 싣지 못했다고 안내한다.
+     * 작아도 넣지 않는다. 화면 순서와 넣은 순서를 같게 두기 위해서다. 넣지 못한 사진은 지시문이 원본 조회 도구로 열게 한다.
      *
      * <p>사진 한 장의 실패는 삼킨다. 사본을 읽지 못하거나, 사본의 크기를 모르거나, 다시 줄이지 못한 사진은 싣지 않고 지시문이
      * 싣지 못했다고 안내한다.
      *
+     * <p>답장으로 집은 사진과 그림({@code extras})은 이번 메시지 사진 뒤에 두고 같은 예산과 디코딩 제한으로 고른다(스펙
+     * chat-reference REQ7, 설계 DECISION9). 집은 사진은 남은 자리에만 담긴다. 집은 그림은 원본 조회 도구로 열 수 없어 그 자리를 먼저
+     * 남기고, 그만큼 뒤쪽 새 사진을 도구로 열게 한다. 함께 넣을 이미지를 줄이지 못하면 그 자리는 비어 있고 실패하지 않는다.
+     *
      * @param order 첨부 번호마다 그 대화에서 몇 번째 사진인지. 보낸 사진은 모두 들어 있어야 한다
+     * @param maxImages 넣는 이미지 수의 상한
      */
-    public List<AgentPhoto> photos(List<ChatAttachment> attached, Map<Long, Integer> order) {
-        return embed(attached, order, List.of()).photos();
-    }
-
-
-    /**
-     * {@link #photos} 와 같이 고르되, 답장으로 집은 사진과 그림({@code extras})을 이번 메시지 사진 뒤에 두고 같은 예산과 디코딩
-     * 제한으로 고른다(스펙 chat-reference REQ7, 설계 DECISION9). 이번 메시지 사진이 먼저 담기고, 집은 것은
-     * {@link #MAX_IMAGES} 장에서 남은 자리에만 담긴다. 함께 넣을 이미지를 줄이지 못하면 그 자리는
-     * 비어 있고 실패하지 않는다.
-     */
-    public EmbeddedImages embed(List<ChatAttachment> attached, Map<Long, Integer> order, List<ExtraImage> extras) {
+    public EmbeddedImages embed(List<ChatAttachment> attached, Map<Long, Integer> order, List<ExtraImage> extras,
+        int maxImages) {
+        int waitingPictures = (int)extras.stream().filter(it -> !it.inspectable()).count();
         List<Integer> ordinals = new ArrayList<>(attached.size());
         List<Candidate> candidates = new ArrayList<>();
         long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(SEND_DEADLINE_SECONDS);
@@ -175,15 +164,21 @@ public class AttachmentImages {
                 throw new IllegalStateException("attachment " + attachment.id() + " is not bound to a message");
             }
             int index = ordinals.size();
-            byte[] copy = candidates.size() < MAX_IMAGES ? smallCopy(attachment, deadlineNanos) : null;
+            byte[] copy = candidates.size() + waitingPictures < maxImages ? smallCopy(attachment, deadlineNanos) : null;
             if (copy != null) {
                 AgentImageResizer.dimensions(copy)
                     .ifPresent(size -> candidates.add(new Candidate(index, attachment.id(), copy, size)));
             }
             ordinals.add(ordinal);
         }
-        for (int k = 0; k < extras.size() && candidates.size() < MAX_IMAGES; k++) {
+        for (int k = 0; k < extras.size(); k++) {
             ExtraImage extra = extras.get(k);
+            if (!extra.inspectable()) {
+                waitingPictures--;
+            }
+            if (candidates.size() + (extra.inspectable() ? waitingPictures : 0) >= maxImages) {
+                continue;
+            }
             int index = attached.size() + k;
             byte[] copy = extra.attachment() != null
                 ? smallCopy(extra.attachment(), deadlineNanos)

@@ -32,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -304,7 +305,7 @@ public class AttachmentService {
     /**
      * Hermes 에 보낼 입력을 만든다. 사진이 놓인 자리와 파일 이름, 사진을 어떻게 볼지를 사용자가 쓴 글 앞에 붙인다.
      *
-     * <p>이번 메시지의 사진 가운데 앞 {@link AttachmentImages#MAX_IMAGES} 장을 줄인 사본으로 실행 입력에 함께 넣는다.
+     * <p>이번 메시지의 사진을 런타임이 받는 장수까지 앞에서부터 줄인 사본으로 실행 입력에 함께 넣는다.
      * 바이트 예산을 넘으면 넣을 사진을 모두 더 작은 긴 변 단계와 낮춘 품질로 줄인다. 넣지 못한 사진과 지난 사진은 원본 조회 도구로 보게 한다.
      * 모든 보낸 첨부의 번호와 표시 크기를 복원한다. 원본 조회의 권한과 실패 경계는 ADR-20261202 /
      * attachment-inspect-tool 에 있다. 경로는 Hermes 컨테이너에서 보이는 {@code agentRoot} 로 적는다. 파일은 디스크 이름으로만 찾을 수 있고, 올릴 때의
@@ -318,13 +319,19 @@ public class AttachmentService {
      * 이것을 쓰지 않는다.
      */
     public AgentInput agentInput(Long conversationId, List<ChatAttachment> attached, String text) {
-        return agentInput(conversationId, attached, text, List.of(), List.of());
+        return agentInput(conversationId, attached, embedded -> text, List.of(), List.of(), Integer.MAX_VALUE);
     }
 
 
-    /** 답장으로 집은 사진과 그림({@code extras})을 이번 메시지 사진과 한 예산으로 함께 넣는다. 이름표는 {@code labels} 의 같은 자리다. */
+    /**
+     * 답장으로 집은 사진과 그림({@code extras})을 이번 메시지 사진과 한 예산으로 함께 넣는다. 이름표는 {@code labels} 의 같은 자리다.
+     *
+     * @param text 실제로 넣은 {@code extras} 의 이름표를 받아 질문 글을 만든다
+     * @param maxImages 그 런타임이 실행 하나에 받는 이미지 수
+     */
     public AgentInput agentInput(
-        Long conversationId, List<ChatAttachment> attached, String text, List<ExtraImage> extras, List<String> labels) {
+        Long conversationId, List<ChatAttachment> attached, Function<Set<String>, String> text, List<ExtraImage> extras, List<String> labels,
+        int maxImages) {
         List<ChatAttachment> all = allOf(conversationId);
         List<ChatAttachment> everySent = all.stream().filter(it -> it.messageId() != null).toList();
         attached = attached == null ? List.of() : attached;
@@ -336,11 +343,13 @@ public class AttachmentService {
             throw notAttachable();
         }
         // 문서는 사진과 따로 「[이 대화의 문서 참조]」 구역으로 적는다. 사진 구역 뒤, 사용자가 쓴 글 앞이다
-        text = DocumentInputSection.of(properties.agentRoot(), conversationId, all, clock.instant()) + text;
+        String documents = DocumentInputSection.of(properties.agentRoot(), conversationId, all, clock.instant());
         List<ChatAttachment> sent = everySent.stream().filter(ChatAttachment::isPhoto).toList();
         attached = attached.stream().filter(ChatAttachment::isPhoto).toList();
         if (sent.isEmpty()) {
-            return new AgentInput(text, extras.isEmpty() ? List.of() : images.embed(List.of(), Map.of(), extras).extraImages(labels));
+            List<RunImage> picked = extras.isEmpty()
+                ? List.of() : images.embed(List.of(), Map.of(), extras, maxImages).extraImages(labels);
+            return new AgentInput(documents + text.apply(labelsOf(picked)), picked);
         }
         String directory = AttachmentStore.agentConversationDirectory(properties.agentRoot(), ownerUserId, conversationId);
         Map<Long, Integer> order = orderInConversation(conversationId);
@@ -348,7 +357,7 @@ public class AttachmentService {
             .filter(this::inspectable)
             .map(ChatAttachment::id)
             .collect(Collectors.toSet());
-        EmbeddedImages embedded = images.embed(attached.stream().filter(it -> retained.contains(it.id())).toList(), order, extras);
+        EmbeddedImages embedded = images.embed(attached.stream().filter(it -> retained.contains(it.id())).toList(), order, extras, maxImages);
         Map<Long, AgentPhoto> prepared = embedded.photos().stream()
             .collect(Collectors.toMap(AgentPhoto::attachmentId, photo -> photo));
         List<AgentPhoto> photos = attached.stream()
@@ -368,6 +377,7 @@ public class AttachmentService {
             .map(ChatAttachment::id)
             .filter(id -> !attachedIds.contains(id) && retained.contains(id))
             .toList();
+        List<RunImage> picked = embedded.extraImages(labels);
         String input = "[이 대화의 사진 참조]\n"
             + directory + "\n"
             + files + "\n"
@@ -385,15 +395,20 @@ public class AttachmentService {
             + "파일을 올리거나 고치는 도구에는 위 목록의 원본 파일을 쓴다.\n"
             + "사용자에게 사진을 가리킬 때는 파일 이름 대신 몇 번째 사진인지로 적는다.\n"
             + "\n"
-            + text;
+            + documents + text.apply(labelsOf(picked));
         List<RunImage> hermesImages = Stream.concat(
             photos.stream()
                 .filter(AgentPhoto::embedded)
                 .map(photo -> new RunImage(photo.ordinal() + "번째 사진", photo.dataUrl())),
-            embedded.extraImages(labels).stream())
+            picked.stream())
             .toList();
         mediaEvents.referenced(conversationId, pastIds);
         return new AgentInput(input, hermesImages);
+    }
+
+
+    private static Set<String> labelsOf(List<RunImage> images) {
+        return images.stream().map(RunImage::label).collect(Collectors.toSet());
     }
 
 
