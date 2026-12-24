@@ -273,12 +273,13 @@ public class McpFollowUpTools {
     public List<Map<String, Object>> definitions() {
         return List.of(
             definition(LIST,
-                "요청자가 챙기는 할 일(「지금 볼 것」 /now 의 「할 것」)을 읽는다. 할 일마다 id, title, due_at, waiting 을 준다. "
+                "요청자가 챙기는 할 일(「지금 볼 것」 /now 의 「할 것」)을 읽는다. 할 일마다 id, title, due_at, waiting 을 주고, 「지금 하기」 로 보낼 시작 글이 있으면 start_text 도 준다. "
                     + "지금 챙기는 할 일 목록을 물으면 먼저 부른다. 사용자가 무엇을 끝냈다고 했는데 지시의 「지금 맡았거나 챙기는 일」 에서 어느 할 일인지 모를 때도 부른다. "
                     + "화면 위치만 묻거나, 그 구역에서 특정 할 일을 찾았거나, 방금 follow_up_propose 로 남긴 것을 확인할 때는 부르지 않는다. 받아들이지 않은 제안은 나오지 않는다.",
                 Map.of(), List.of()),
             definition(DONE,
-                "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. 사용자가 끝냈다고 하지 않았는데 "
+                "사용자가 할 일을 끝냈다고 말하면(「그거 끝냈어」, 「병원 예약했어」) 그 할 일을 끝내 달라고 부른다. "
+                    + "사용자가 할 일의 「지금 하기」 로 시작한 일(사용자 메시지가 follow_up_list 의 start_text 와 같다)을 마친 때도 그 할 일에 부른다. 그 밖에는 사용자가 끝냈다고 하지 않았는데 "
                     + "스스로 판단해 부르지 않는다. 여러 할 일을 끝내 달라고 하면 할 일마다 부른다. follow_up 에는 지시의 「지금 맡았거나 챙기는 일」 에 있는 그 할 일 줄의 key(follow-up:…)를 그대로 준다. 구역에 없으면 follow_up_list 의 id 나 대화에 나온 제목을 준다. 맞는 할 일이 여럿이면 status ambiguous 와 "
                     + "후보만 돌려주고 바꾸지 않으므로 사용자에게 어느 것인지 되묻는다. "
                     + "status done 이면 끝낸 것이다. 답에 무엇을 끝냈는지 적고 /now 링크를 붙인다. "
@@ -330,6 +331,9 @@ public class McpFollowUpTools {
             item.put("due_at", DUE.format(row.dueAt().atZone(serviceTime.zone())) + " (" + serviceTime.name() + ")");
         }
         item.put("waiting", row.waiting());
+        if (row.startText() != null) {
+            item.put("start_text", row.startText());
+        }
         return item;
     }
 

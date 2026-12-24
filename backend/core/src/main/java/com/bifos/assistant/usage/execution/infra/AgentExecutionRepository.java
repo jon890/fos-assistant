@@ -28,6 +28,12 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
         Long userId, Long conversationId, Long questionMessageId);
 
 
+    /** 그 질문을 처리한 루트 실행의 상태다. 다시 시도와 로그인 뒤 이어 간 실행도 든다. */
+    @Query("select e.status from AgentExecution e where e.conversationId = :conversationId and e.questionMessageId = :questionMessageId")
+    List<ExecutionStatus> findStatusesOfQuestion(
+        @Param("conversationId") Long conversationId, @Param("questionMessageId") Long questionMessageId);
+
+
     @Modifying
     @Query("update AgentExecution e set e.externalReadAt = :now where e.id = :id and e.lastChoice = true and e.externalReadAt is null")
     int markExternalRead(@Param("id") Long id, @Param("now") Instant now);

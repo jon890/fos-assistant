@@ -76,6 +76,10 @@ public class BriefingResumeRecords implements ResumeRecords {
         StringBuilder body = new StringBuilder();
         StringBuilder web = new StringBuilder();
         for (ResumeRef ref : refs) {
+            if (ref.followUp() != null) {
+                // 할 일의 시작 글은 멈춘 일이 아니다. 글만으로 새 일을 시작한다(card-statement 설계 「두 번 누르기 막기」)
+                continue;
+            }
             try {
                 Optional<ResumeItems.Item> webItem = ref.briefing() ? briefingItem(user, conversationId, ref).filter(item -> item.web() != null)
                     : Optional.empty();

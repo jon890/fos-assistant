@@ -424,7 +424,10 @@ public class TaskRunStarter {
             if ("system".equals(event.type())) {
                 noticed.set(true);
             } else if (ChatEvent.STARTED.equals(event.type()) && event.executionId() != null) {
-                started.compareAndSet(null, event.executionId());
+                if (started.compareAndSet(null, event.executionId())) {
+                    // Hermes 로 보내기 전이라 그 실행의 도구 호출이 이 줄을 찾는다
+                    finisher.recordRoot(runId, event.executionId());
+                }
             }
             hub.publish(conversationId, event);
         };

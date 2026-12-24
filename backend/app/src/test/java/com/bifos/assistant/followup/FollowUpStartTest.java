@@ -1,0 +1,544 @@
+package com.bifos.assistant.followup;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.crypto.application.DataKeyService;
+import com.bifos.assistant.followup.application.FollowUpAgentRequests;
+import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.FollowUpStarts;
+import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
+import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
+import com.bifos.assistant.followup.application.dto.FollowUpStart;
+import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.task.application.TaskRunStarter;
+import com.bifos.assistant.task.application.TaskService;
+import com.bifos.assistant.task.application.dto.ScheduleInput;
+import com.bifos.assistant.task.application.dto.TaskInput;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.FinishedWorkFixture;
+import com.bifos.assistant.testsupport.MysqlCase;
+import com.bifos.assistant.testsupport.PendingQueueFixtures;
+import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 예약 작업에 저장한 시작 글이 할 일에 붙고 「지금 하기」 가 그 글로 새 사용자 메시지를 보내는지 본다(docs/features/connectors/card-statement/design.md 의
+ * 「할 일에서 시작하기」, 「두 번 누르기 막기」). 대기 줄과 turn 은 실제로 돌고 Hermes 만 대역이다.
+ */
+@BackendIntegrationTest
+class FollowUpStartTest {
+
+    private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
+    private static final String START_TEXT = "평문-표식-7711 이번 달 명세서를 정리해 줘";
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    HermesRunsClient hermes;
+
+    @Autowired
+    TurnCancellation turns;
+
+    @Autowired
+    ChatService chat;
+
+    @Autowired
+    PendingMessageService pending;
+
+    @Autowired
+    PendingMessageStore pendingRows;
+
+    @Autowired
+    FollowUpService followUps;
+
+    @Autowired
+    FollowUpAgentRequests agentRequests;
+
+    @Autowired
+    FollowUpStarts starts;
+
+    @Autowired
+    TaskService tasks;
+
+    @Autowired
+    TaskRunRepository runs;
+
+    @Autowired
+    TaskRunStarter starter;
+
+    @Autowired
+    DataKeyService dataKeys;
+
+    @Autowired
+    TestClock clock;
+
+    private FinishedWorkFixture fixture;
+    private CurrentUser owner;
+    private Agent agent;
+    private Conversation room;
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+
+
+    @BeforeEach
+    void setUp() {
+        clock.set(Instant.now());
+        PendingQueueFixtures.clearAll(jdbc);
+        stub().reset();
+        stub().willReturn(HermesRunResult.of("run", "session", "completed", "답", "model", "provider", TokenUsage.empty()));
+        fixture = new FinishedWorkFixture(jdbc, users, agents, conversations, executions, messages);
+        owner = fixture.user();
+        agent = primaries.make(owner, fixture.agent(owner, "비서"));
+        room = fixture.room(owner, agent, Instant.now().minus(Duration.ofDays(30)));
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        stub().releaseSubmits();
+        awaitIdle();
+        PendingQueueFixtures.clearAll(jdbc);
+        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", owner.id());
+        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
+        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", owner.id());
+        jdbc.update("DELETE FROM task WHERE owner_user_id = ?", owner.id());
+        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id IN (SELECT id FROM agent WHERE owner_user_id = ?)", owner.id());
+        fixture.cleanup();
+        dataKeys.forgetCachedKeys();
+    }
+
+
+    @Test
+    @DisplayName("예약 실행이 처음 만든 할 일 하나에만 저장한 글이 암호문으로 붙고, 실행이 끝나거나 예약 작업이 아니면 붙지 않는다")
+    void attachesToFirstFollowUpOfScheduledRun() {
+        AgentExecution run = scheduledRun(START_TEXT);
+
+        assertThat(open(run, "명세서 확인")).isEqualTo(FollowUpProposalOutcome.OPENED);
+        open(run, "우유 사기");
+
+        assertThat(row("명세서 확인").startText()).isEqualTo(START_TEXT);
+        assertThat(row("우유 사기").startText()).isNull();
+        assertThat(jdbc.queryForObject("SELECT detail_json FROM follow_up WHERE user_id = ? AND detail_json IS NOT NULL", String.class, owner.id()))
+            .startsWith("v1.").doesNotContain("평문-표식");
+
+        jdbc.update("UPDATE task_run SET status = 'SUCCEEDED' WHERE owner_user_id = ?", owner.id());
+        AgentExecution person = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
+        open(person, "택배 찾기");
+        assertThat(row("택배 찾기").startText()).isNull();
+        finish(run);
+        finish(person);
+    }
+
+
+    @Test
+    @DisplayName("예약 실행이 제안으로 남긴 할 일에도 글이 붙고, 받아들이기 전에는 보이지 않고 시작하지 못한다")
+    void attachesToProposalAndWaitsForAccept() {
+        AgentExecution run = scheduledRun(START_TEXT);
+        followUps.propose(owner, room.id(), run.id(), "명세서 확인", null, false);
+        FollowUpSnapshot proposed = row("명세서 확인");
+
+        assertThat(proposed.status()).isEqualTo(FollowUpStatus.PROPOSED);
+        assertThat(proposed.startText()).isNull();
+        assertCode(() -> starts.start(owner, proposed.publicId()), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+
+        assertThat(followUps.accept(owner, proposed.publicId()).startText()).isEqualTo(START_TEXT);
+        finish(run);
+    }
+
+
+    @Test
+    @DisplayName("예약 실행의 대화가 바깥 글을 읽었어도 글이 붙고, 누르면 그 글 그대로 새 사용자 메시지로 들어가 보기 전용이 아닌 실행이 돈다")
+    void startsAsNewUserMessage() {
+        AgentExecution run = scheduledRun(START_TEXT);
+        jdbc.update("UPDATE agent_execution SET external_read_at = ? WHERE id = ?", Timestamp.from(Instant.now()), run.id());
+        open(run, "명세서 확인");
+        finish(run);
+
+        FollowUpStart started = starts.start(owner, row("명세서 확인").publicId());
+        awaitSent(1);
+
+        assertThat(started).isEqualTo(new FollowUpStart(true, room.publicId()));
+        assertThat(userTexts()).containsExactly(START_TEXT);
+        assertThat(stub().received().getLast().input()).contains(START_TEXT).doesNotContain("[멈춘 일 기록]");
+        AgentExecution opened = executions.findAll().stream()
+            .filter(execution -> sent().getLast().id().equals(execution.questionMessageId())).findFirst().orElseThrow();
+        assertThat(jdbc.queryForMap("SELECT unattended, view_only, from_unattended_work FROM agent_execution WHERE id = ?", opened.id()).values())
+            .as("사람이 없는 실행, 보기 전용, 무인 출처 표시").allMatch(FollowUpStartTest::unset);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 실제로 때가 되면 도는 동안 만든 할 일에 글이 붙고, 예약 실행은 그 글을 보내지 않는다")
+    void scheduledTurnLeavesOnlyFollowUp() {
+        Task task = task(START_TEXT);
+        Instant now = Instant.now();
+        TaskRun queued = runs.save(TaskRun.queued(task.id(), owner.id(), now.minusSeconds(60), now));
+        stub().holdSubmits();
+        starter.startQueued(now);
+        awaitUntil("예약 turn 의 제출", () -> !stub().received().isEmpty());
+
+        Long rootId = runs.findById(queued.id()).orElseThrow().executionId();
+        assertThat(rootId).as("도는 발화의 루트 실행").isNotNull();
+        open(executions.findById(rootId).orElseThrow(), "명세서 확인");
+        stub().releaseSubmits();
+        awaitUntil("발화의 끝", () -> runs.findById(queued.id()).orElseThrow().status() == TaskRunStatus.SUCCEEDED);
+        awaitIdle();
+
+        assertThat(runs.findById(queued.id()).orElseThrow().executionId()).isEqualTo(rootId);
+        assertThat(row("명세서 확인").startText()).isEqualTo(START_TEXT);
+        assertThat(stub().received()).hasSize(1);
+        assertThat(userTexts()).doesNotContain(START_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("다른 할 일로 옮긴 암호문은 열리지 않아 글이 보이지 않고 시작하지 못한다")
+    void movedCiphertextNeverOpens() {
+        AgentExecution run = scheduledRun(START_TEXT);
+        open(run, "명세서 확인");
+        open(run, "우유 사기");
+        finish(run);
+        UUID other = row("우유 사기").publicId();
+        var sealed = jdbc.queryForMap("SELECT detail_json, detail_key_id FROM follow_up WHERE user_id = ? AND detail_json IS NOT NULL", owner.id());
+        jdbc.update("UPDATE follow_up SET detail_json = ?, detail_key_id = ? WHERE public_id = ?",
+            sealed.get("detail_json"), sealed.get("detail_key_id"), FinishedWorkFixture.bytes(other));
+        dataKeys.forgetCachedKeys();
+
+        assertThat(row("우유 사기").startText()).isNull();
+        assertCode(() -> starts.start(owner, other), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(userTexts()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("없는 할 일과 다른 사용자의 할 일은 찾지 못하고, 끝낸 할 일은 시작하지 못한다")
+    void refusesMissingForeignAndClosed() {
+        UUID id = startable();
+        CurrentUser stranger = fixture.user();
+
+        assertCode(() -> starts.start(owner, UUID.randomUUID()), ErrorCode.FOLLOW_UP_NOT_FOUND);
+        assertCode(() -> starts.start(stranger, id), ErrorCode.FOLLOW_UP_NOT_FOUND);
+        followUps.done(owner, id);
+        assertCode(() -> starts.start(owner, id), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertThat(userTexts()).isEmpty();
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("같은 할 일을 동시에 두 번 눌러도 시작은 한 번이고 메시지는 하나다")
+    void concurrentPressesSendOnce() throws Exception {
+        UUID id = startable();
+        stub().holdSubmits();
+        CountDownLatch ready = new CountDownLatch(2);
+
+        List<FollowUpStart> answers = together(() -> {
+            ready.countDown();
+            assertThat(ready.await(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+            return starts.start(owner, id);
+        });
+        awaitUntil("시작 글의 제출", () -> !stub().received().isEmpty());
+
+        assertThat(answers).extracting(FollowUpStart::started).containsExactlyInAnyOrder(true, false);
+        assertThat(answers).extracting(FollowUpStart::conversationId).containsOnly(room.publicId());
+        stub().releaseSubmits();
+        awaitIdle();
+        assertThat(userTexts()).containsExactly(START_TEXT);
+        assertThat(pendingRows.read(room.id()).items()).isEmpty();
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @DisplayName("한 예약 실행이 할 일 둘을 동시에 제안해도 글은 하나에만 붙는다")
+    void concurrentProposalsAttachOnce() throws Exception {
+        AgentExecution run = scheduledRun(START_TEXT);
+        CountDownLatch ready = new CountDownLatch(2);
+
+        together(() -> {
+            ready.countDown();
+            assertThat(ready.await(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+            return followUps.propose(owner, room.id(), run.id(), "할 일 " + UUID.randomUUID(), null, false);
+        });
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow_up WHERE user_id = ?", Long.class, owner.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow_up WHERE user_id = ? AND detail_json IS NOT NULL", Long.class, owner.id()))
+            .isEqualTo(1);
+        finish(run);
+    }
+
+
+    @Test
+    @DisplayName("답이 도는 중에 두 번 눌러도 대기 글은 하나이고 도는 turn 에 끼워 넣지 않으며, 그 답이 끝난 뒤 새 메시지로 보낸다")
+    void queuesOnceWhileBusy() {
+        UUID id = startable();
+        stub().holdSubmits();
+        Thread running = Thread.ofVirtual().start(() -> chat.stream(owner, room.id(), "다른 질문", null, event -> {
+        }));
+        awaitUntil("앞 turn 의 제출", () -> !stub().received().isEmpty());
+
+        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(starts.start(owner, id).started()).isFalse();
+
+        assertThat(pendingRows.read(room.id()).items()).singleElement().satisfies(item -> {
+            assertThat(item.content()).isEqualTo(START_TEXT);
+            assertThat(item.holdsTurn()).as("판단이나 끼워 넣기를 기다리지 않는다").isFalse();
+        });
+        stub().releaseSubmits();
+        awaitUntil("앞 turn 의 끝", () -> !running.isAlive());
+        awaitSent(2);
+        assertThat(userTexts()).containsExactly("다른 질문", START_TEXT);
+        assertThat(sent()).noneMatch(message -> message.steerState() != null);
+        assertThat(stub().received().getFirst().input()).doesNotContain(START_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("보낸 글의 실행이 끝나지 않았으면 이미 시작했다고 답하고, 끝났는데 할 일이 열려 있으면 다시 시작한다")
+    void restartsAfterRunEnds() {
+        UUID id = startable();
+        stub().holdSubmits();
+        starts.start(owner, id);
+        awaitUntil("시작 글의 제출", () -> !stub().received().isEmpty());
+
+        assertThat(starts.start(owner, id).started()).isFalse();
+        stub().releaseSubmits();
+        awaitSent(1);
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+
+        assertThat(userTexts()).containsExactly(START_TEXT, START_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("대기 말풍선을 취소하면 시작 표시가 지워져 다시 누르면 새로 시작한다")
+    void cancelAllowsRestart() {
+        UUID id = startable();
+        PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
+
+        assertThat(starts.start(owner, id).started()).isTrue();
+        String marked = detail();
+        assertThat(starts.start(owner, id).started()).isFalse();
+        pending.cancel(owner, room.id(), queued().getLast().id());
+
+        assertThat(detail()).as("취소하면 표시를 다시 적는다").isNotEqualTo(marked);
+        assertThat(starts.start(owner, id).started()).isTrue();
+        assertThat(queued()).extracting(PendingMessage::content).containsExactly("멈춰 둔 글", START_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("대기 글과 보낸 메시지가 모두 없어졌으면 표시가 남아 있어도 다시 시작한다")
+    void restartsWhenConversationWasCleared() {
+        UUID id = startable();
+        PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
+        starts.start(owner, id);
+        PendingQueueFixtures.clearAll(jdbc);
+
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(1);
+        assertThat(userTexts()).containsExactly(START_TEXT);
+    }
+
+
+    @Test
+    @DisplayName("대기 줄이 가득 차면 그 오류이고 시작 표시가 남지 않아, 자리가 나면 시작한다")
+    void fullQueueLeavesNoMark() {
+        UUID id = startable();
+        for (int index = 0; index < 5; index++) {
+            PendingQueueFixtures.queue(pendingRows, room.id(), "글 " + index, true, Instant.now());
+        }
+        String before = detail();
+
+        assertCode(() -> starts.start(owner, id), ErrorCode.PENDING_QUEUE_FULL);
+
+        assertThat(detail()).isEqualTo(before);
+        assertThat(queued()).extracting(PendingMessage::content).doesNotContain(START_TEXT);
+        PendingQueueFixtures.clearAll(jdbc);
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(1);
+    }
+
+
+    /** 시작 글이 붙은 챙기는 할 일이다. 만든 예약 실행은 끝났다. */
+    private UUID startable() {
+        AgentExecution run = scheduledRun(START_TEXT);
+        open(run, "명세서 확인");
+        finish(run);
+        return row("명세서 확인").publicId();
+    }
+
+
+    /** 도는 예약 발화의 루트 실행이다. */
+    private AgentExecution scheduledRun(String startText) {
+        Task task = task(startText);
+        AgentExecution run = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
+        fixture.unattended(run);
+        TaskRun row = runs.save(TaskRun.queued(task.id(), owner.id(), Instant.now().minusSeconds(60), Instant.now()));
+        jdbc.update("UPDATE task_run SET status = 'RUNNING', execution_id = ?, conversation_id = ? WHERE id = ?", run.id(), room.id(), row.id());
+        return run;
+    }
+
+
+    private Task task(String startText) {
+        return tasks.createWithStartText(owner, new TaskInput("명세서 알림", "명세서를 확인할 때가 되면 할 일을 남긴다",
+            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText).task();
+    }
+
+
+    private void finish(AgentExecution run) {
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", run.id());
+        jdbc.update("UPDATE task_run SET status = 'SUCCEEDED' WHERE execution_id = ?", run.id());
+    }
+
+
+    private FollowUpProposalOutcome open(AgentExecution run, String title) {
+        return agentRequests.openNow(owner, room.id(), run.id(), title, null, false);
+    }
+
+
+    private FollowUpSnapshot row(String title) {
+        return followUps.list(owner).stream().filter(row -> title.equals(row.title())).findFirst().orElseThrow();
+    }
+
+
+    private String detail() {
+        return jdbc.queryForObject("SELECT detail_json FROM follow_up WHERE user_id = ? AND detail_json IS NOT NULL", String.class, owner.id());
+    }
+
+
+    private List<PendingMessage> queued() {
+        return pendingRows.read(room.id()).items();
+    }
+
+
+    private List<ChatMessage> sent() {
+        return messages.findByConversationIdOrderByIdAsc(room.id()).stream().filter(message -> message.role() == MessageRole.USER).toList();
+    }
+
+
+    private List<String> userTexts() {
+        return sent().stream().map(ChatMessage::content).toList();
+    }
+
+
+    private static boolean unset(Object value) {
+        return value == null || Boolean.FALSE.equals(value) || value instanceof Number number && number.intValue() == 0;
+    }
+
+
+    private static <T> List<T> together(Callable<T> call) throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            List<Future<T>> futures = List.of(pool.submit(call), pool.submit(call));
+            List<T> results = new ArrayList<>();
+            for (Future<T> future : futures) {
+                results.add(future.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS));
+            }
+            return results;
+        }
+    }
+
+
+    private static void assertCode(Runnable call, ErrorCode code) {
+        assertThatThrownBy(call::run).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(code));
+    }
+
+
+    private void awaitSent(int count) {
+        awaitUntil("보낸 메시지 " + count + "개", () -> sent().size() >= count);
+        awaitIdle();
+    }
+
+
+    private void awaitIdle() {
+        awaitUntil("기본 대화의 turn 종료", () -> !turns.markOf(room.id()).running());
+    }
+
+
+    private static void awaitUntil(String what, BooleanSupplier condition) {
+        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                fail("%s 을(를) %s 안에 보지 못했다", what, WAIT_LIMIT);
+            }
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                fail("기다리는 중에 끊겼다");
+            }
+        }
+    }
+}
