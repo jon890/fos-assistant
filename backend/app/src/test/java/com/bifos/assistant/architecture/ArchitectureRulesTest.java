@@ -3,6 +3,7 @@ package com.bifos.assistant.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.properties.HasName;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -587,6 +589,49 @@ class ArchitectureRulesTest {
     void testMethodsHaveDisplayName() {
         FreezingArchRule.freeze(ArchitectureRules.TEST_METHODS_HAVE_DISPLAY_NAME)
             .check(TESTS);
+    }
+
+
+    @Test
+    @DisplayName("서버 HTTP 클라이언트가 연결과 응답 timeout 을 정한다")
+    void httpClientsSetTimeouts() {
+        ArchitectureRules.HTTP_CLIENTS_SET_TIMEOUTS.check(MAIN);
+    }
+
+
+    @Test
+    @DisplayName("timeout 을 하나라도 빠뜨린 HTTP 클라이언트를 거절하고 모두 정한 것은 허용한다")
+    void rejectsHttpClientsWithoutTimeouts() throws IOException {
+        String source = """
+                package com.bifos.assistant.fixture.infra;
+                import java.net.URI;
+                import java.net.http.HttpClient;
+                import java.net.http.HttpRequest;
+                import java.time.Duration;
+                import org.springframework.http.client.SimpleClientHttpRequestFactory;
+                import org.springframework.web.client.RestClient;
+                class %s { Object make() { %s } }
+                """;
+        Map<String, String> bodies = Map.of(
+            "PlainCreate", "return RestClient.create();",
+            "PlainJdk", "return HttpClient.newHttpClient();",
+            "NoFactory", "return RestClient.builder().build();",
+            "NoRead", "var f = new SimpleClientHttpRequestFactory(); f.setConnectTimeout(1); return RestClient.builder().requestFactory(f).build();",
+            "NoConnect", "var f = new SimpleClientHttpRequestFactory(); f.setReadTimeout(1); return RestClient.builder().requestFactory(f).build();",
+            "NoJdkConnect", "return HttpClient.newBuilder().build();",
+            "NoRequest", "return HttpRequest.newBuilder(URI.create(\"http://localhost\")).build();",
+            "GoodRest", "var f = new SimpleClientHttpRequestFactory(); f.setConnectTimeout(1); f.setReadTimeout(1); return RestClient.builder().requestFactory(f).build();",
+            "GoodJdk", "HttpRequest.newBuilder().timeout(Duration.ofSeconds(1)); return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();");
+        Map<String, String> sources = bodies.entrySet().stream().collect(Collectors.toMap(
+            entry -> "com.bifos.assistant.fixture.infra." + entry.getKey(), entry -> source.formatted(entry.getKey(), entry.getValue())));
+
+        JavaClasses fixture = compileFixture(temporary, sources);
+
+        for (String name : bodies.keySet()) {
+            var only = fixture.that(HasName.Predicates.name("com.bifos.assistant.fixture.infra." + name));
+            assertThat(ArchitectureRules.HTTP_CLIENTS_SET_TIMEOUTS.evaluate(only).hasViolation())
+                .as(name).isEqualTo(!name.startsWith("Good"));
+        }
     }
 
 }

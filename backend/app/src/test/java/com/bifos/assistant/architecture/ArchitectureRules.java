@@ -642,6 +642,11 @@ public final class ArchitectureRules {
     /** rule-31: 까닭과 예외는 docs/code-rules/rule-31.md를 본다. */
     public static final ArchRule EMBEDDED_IDS_WITH_ENTITIES = embeddedIdsWithEntities("com.bifos.assistant");
 
+    /** rule-54: 까닭과 예외는 docs/code-rules/rule-54.md를 본다. */
+    public static final ArchRule HTTP_CLIENTS_SET_TIMEOUTS = classes()
+        .should(new HttpClientTimeouts())
+        .as("서버 HTTP 클라이언트는 연결과 응답 timeout 을 정한다");
+
     /** rule-70: 까닭과 예외는 docs/code-rules/rule-70.md를 본다. */
     public static final ArchRule APPLICATION_ROOT_HOLDS_ONLY_BEANS = PackageLayoutRules.applicationRootHoldsOnlyBeans(PackageLayoutRules.PRODUCTION_ROOT);
 
