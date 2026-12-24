@@ -234,7 +234,7 @@ Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못
 
 - Hermes 는 원격 MCP 연결에 기본 180초마다 keepalive 를 보낸다. 이 서버는 `ping` 을 모르는 메서드로 답하므로 Hermes 는 그 연결의 keepalive 를 `tools/list` 로 바꾼다. 다시 연결할 때도 `initialize` 와 `tools/list` 를 부른다.
 - 그래서 마지막 요청이 10분 안이면 살아 있다고 본다. 도구 호출이 도는 동안 keepalive 를 한 번 건너뛸 수 있어 간격이 360초까지 벌어지는 것을 받는다.
-- 기록은 프로세스 메모리에만 있다. 이 서버는 MCP session 을 두지 않아, Control Plane 이 다시 떠도 Hermes 는 그것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬 뒤 4분(keepalive 180초에 여유)은 기록이 없어도 끊겼는지 알 수 없다.
+- 기록은 프로세스 메모리에만 있다. 이 서버는 MCP session 을 저장하지 않고 모르는 값도 받아, Control Plane 이 다시 떠도 Hermes 는 그것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬 뒤 4분(keepalive 180초에 여유)은 기록이 없어도 끊겼는지 알 수 없다.
 
 **판정은 문항의 시작과 끝에서 연결을 보고(`ControlPlaneConnection`), 통과하지 못한 문항에만 적용한다.** 둘 중 하나라도 끊겼으면 까닭을 `ENVIRONMENT` 로 바꾼다.
 

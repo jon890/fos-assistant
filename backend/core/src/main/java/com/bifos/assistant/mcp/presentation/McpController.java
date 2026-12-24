@@ -32,6 +32,7 @@ import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
+import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
@@ -48,6 +49,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.HashMap;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -57,10 +59,12 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -70,10 +74,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
+@Slf4j
 @RestController
 @RequiredArgsConstructor
 public class McpController {
+    static final String SESSION_HEADER = "Mcp-Session-Id";
+    private static final MediaType EVENT_STREAM = new MediaType(MediaType.TEXT_EVENT_STREAM, StandardCharsets.UTF_8);
+    private static final Map<String, Object> LIST_CHANGED = Map.of("jsonrpc", "2.0", "method", "notifications/tools/list_changed");
     private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
@@ -137,6 +146,8 @@ public class McpController {
     private final PurchaseCandidates candidates;
     private final PurchaseRequests purchases;
     private final BuildProperties buildProperties;
+    private final McpToolListSessions sessions;
+    private final JsonMapper json;
     private final Map<String, ToolHandler> handlers = handlers();
 
 
@@ -232,6 +243,7 @@ public class McpController {
     @PostMapping("/mcp")
     public ResponseEntity<?> handle(
         @RequestHeader(value = HttpHeaders.ORIGIN, required = false) String origin,
+        @RequestHeader(value = SESSION_HEADER, required = false) String sessionId,
         @AuthenticationPrincipal McpPrincipal principal,
         @RequestBody JsonNode request) {
         if (origin != null) {
@@ -242,26 +254,38 @@ public class McpController {
         if ("notifications/initialized".equals(method)) {
             return ResponseEntity.status(HttpStatus.ACCEPTED).build();
         }
-        return ResponseEntity.ok(
-            switch (method) {
-                case "initialize" ->
-                    response(
-                        id,
-                        Map.of(
-                            "protocolVersion",
-                            "2025-03-26",
-                            "capabilities",
-                            Map.of("tools", Map.of("listChanged", false)),
-                            "serverInfo",
-                            Map.of(
-                                "name",
-                                AgentToolPolicy.CONTROL_PLANE_MCP,
-                                "version",
-                                buildProperties.getVersion())));
-                case "tools/list" -> response(id, Map.of("tools", tools.tools()));
-                case "tools/call" -> call(principal, id, request.path("params"));
-                default -> error(id, -32601, ToolFailureText.askUser("Method not found"));
-            });
+        if ("initialize".equals(method)) {
+            return ResponseEntity.ok().header(SESSION_HEADER, sessions.open()).body(initialized(id));
+        }
+        Map<String, Object> body = switch (method) {
+            case "tools/list" -> response(id, Map.of("tools", tools.tools()));
+            case "tools/call" -> call(principal, id, request.path("params"));
+            default -> error(id, -32601, ToolFailureText.askUser("Method not found"));
+        };
+        if (sessions.notifyChange(sessionId, "tools/list".equals(method))) {
+            log.info("도구 정의가 바뀌어 목록을 다시 읽으라고 알린다 profile={}", principal.profileName());
+            return ResponseEntity.ok().contentType(EVENT_STREAM).body(event(LIST_CHANGED) + event(body));
+        }
+        return ResponseEntity.ok(body);
+    }
+
+
+    private Map<String, Object> initialized(JsonNode id) {
+        return response(
+            id,
+            Map.of(
+                "protocolVersion",
+                "2025-03-26",
+                "capabilities",
+                Map.of("tools", Map.of("listChanged", true)),
+                "serverInfo",
+                Map.of("name", AgentToolPolicy.CONTROL_PLANE_MCP, "version", buildProperties.getVersion())));
+    }
+
+
+    /** 답 앞에 알림을 끼울 때만 쓰는 SSE 한 건이다. Streamable HTTP 는 요청 하나의 답을 SSE 로 줄 수 있다. */
+    private String event(Map<String, Object> message) {
+        return "event: message\ndata: " + json.writeValueAsString(message) + "\n\n";
     }
 
 
