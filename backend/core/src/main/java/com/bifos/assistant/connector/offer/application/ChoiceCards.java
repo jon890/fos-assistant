@@ -118,7 +118,8 @@ class ChoiceCards {
             !priced || terms.rewards().isEmpty() ? null : terms.rewards().stream().map(reward -> JSON.convertValue(reward, ChoiceReward.class)).toList(),
             !priced || terms.combinations().isEmpty() ? null
                 : terms.combinations().stream().map(row -> JSON.convertValue(row, ChoiceCombination.class)).toList(),
-            preferred == null ? null : preferred.reason(), preferred == null || !preferred.leaveCardEmpty() ? null : true);
+            preferred == null ? null : preferred.reason(), preferred == null || !preferred.leaveCardEmpty() ? null : true,
+            preferred == null ? null : preferred.refusedPointsKrw());
     }
 
 

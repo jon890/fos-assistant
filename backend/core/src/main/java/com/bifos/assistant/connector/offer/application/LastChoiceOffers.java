@@ -56,7 +56,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 동의 기록만 보내는 호출의 칸이다. 다른 칸이 있는데 ready 가 없으면 조건을 저장하지 않았다고 알린다. */
     private static final Set<String> CONSENT_ONLY = Set.of("offerId", "revision", "lookupId", "consent");
     private static final String COMBINATION_RULE = "줄마다 card 는 cards 에 있는 카드이고, orderSubtotalKrw 에 shippingKrw 를 더하고 그 줄의 discountKrw 를 뺀 값이 그 줄의 orderTotalKrw 여야 한다. "
-        + "함께 쓸 수 없는 조합은 금액 없이 unavailableReason 만 넣는다. 포인트로 전액을 내는 줄은 card 를 비운다. 같은 조합을 두 번 넣지 않고 pointsKrw 는 쓸 수 있는 포인트를 넘지 않는다. 짐작해 채우지 말고 화면에서 읽어 나머지 칸과 함께 다시 보고한다.";
+        + "함께 쓸 수 없는 조합은 금액 없이 unavailableReason 만 넣는다. 포인트로 전액을 내는 줄은 card 를 비운다. 같은 조합을 두 번 넣지 않고 pointsKrw 는 쓸 수 있는 포인트를 넘지 않는다. 물은 포인트가 그 카드의 합계보다 크면 그 금액 대신 pointsKrw 를 비운 줄에 읽은 합계를 넣는다. 짐작해 채우지 말고 화면에서 읽어 나머지 칸과 함께 다시 보고한다.";
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;

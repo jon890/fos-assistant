@@ -419,6 +419,11 @@ components:
         leaveCardEmpty:
           type: boolean
           description: 참이면 비서가 쓸 카드를 정하지 못했다. 카드가 하나뿐이어도 대신 고르지 않는다. 거짓이면 생략한다
+        refusedPointsKrw:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 미리 고르려던 포인트가 그 카드와 함께 쓸 수 없어 0원으로 비웠을 때 비운 금액이다. 까닭은 combinations의 그 줄에 있다. 비우지 않았으면 생략한다
     ChoiceCombination:
       type: object
       description: >-

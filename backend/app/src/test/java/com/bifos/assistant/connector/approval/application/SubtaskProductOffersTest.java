@@ -696,6 +696,27 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("사람이 할인한 합계보다 큰 포인트로 합계를 물으면 비서가 그 카드의 합계를 보고했을 때 다시 요구하지 않고 조회를 끝낸다")
+    void acceptsPointsAboveTotal() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = comboReport(id, 1).put("balanceKrw", 30000).put("usableKrw", 30000);
+        candidates.report(caller, report);
+        var choice = onlyCard().lastChoice();
+        offers.preview(user, id, choice.revision(), paying(19000, choice.conditions().cards().getFirst().id()));
+        String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
+        var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
+        report.put("lookupId", data.path("lookupId").asString()).put("revision", data.path("revision").longValue());
+        report.putArray("combinations").addObject().put("discountKrw", 2000).put("orderTotalKrw", 18000).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var reread = onlyCard().lastChoice();
+        assertThat(reread.loading()).isFalse();
+        assertThat(reread.chargeKrw()).isNull();
+        assertThatThrownBy(() -> offers.commitChoice(user, id, reread.revision(), paying(19000, reread.cardId()), ChoiceIntent.BUY)).isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
     @DisplayName("비서가 고른 카드와 포인트의 줄이 없으면 그 카드와 포인트를, 카드를 정하지 않았으면 포인트만 짚어 다시 보고하게 한다")
     void namesMissingCombination() {
         var caller = withChoice("BUY");
@@ -720,6 +741,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(candidates.report(caller, report)).contains("조건을 카드에", "preferred.pointsKrw");
         var choice = onlyCard().lastChoice();
         assertThat(choice.pointsKrw()).isZero();
+        assertThat(choice.conditions().refusedPointsKrw()).isEqualTo(3200);
         assertThat(choice.chargeKrw()).isEqualTo(18000);
         assertThat(choice.conditions().defaultReason()).isNull();
         var chosen = offers.commitChoice(user, id, choice.revision(), paying(0, choice.cardId()), ChoiceIntent.BUY).lastChoice();

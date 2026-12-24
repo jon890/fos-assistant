@@ -320,6 +320,35 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("함께 쓸 수 없는 기본 포인트는 같은 카드로 되는 다른 금액이 있어도 0원으로 비우고 비운 금액을 남긴다")
+    void remembersRefusedPoints() {
+        var rows = new Combination[] {new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(CARD.id(), 3200L, null, null, "1,000원 단위로만 써요"),
+            new Combination(CARD.id(), 3000L, 2000L, 18000L, null)};
+        var refused = gifted(gift(new LastChoice.Preferred(CARD.id(), 3200L, "포인트를 모두 써요", false), rows));
+        assertThat(refused.selection()).isEqualTo(paying(0, CARD.id()));
+        assertThat(refused.terms().preferred().refusedPointsKrw()).isEqualTo(3200L);
+        var usable = gifted(gift(new LastChoice.Preferred(CARD.id(), 3000L, "단위에 맞춰요", false), rows));
+        assertThat(usable.selection()).isEqualTo(paying(3000, CARD.id()));
+        assertThat(usable.terms().preferred().refusedPointsKrw()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("고른 포인트가 읽은 합계보다 크면 빠진 조합으로 보지 않되 맡기지는 못하고, 포인트를 쓴 합계를 읽지 않았으면 빠진 조합으로 본다")
+    void readsPointsAboveTotal() {
+        var preferred = new LastChoice.Preferred(CARD.id(), 19000L, null, false);
+        var read = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(CARD.id(), null, 2000L, 18000L, null))));
+        assertThat(read.quoted()).isTrue();
+        assertThatThrownBy(() -> read.choose(GIFT, paying(19000, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(read.choose(GIFT, paying(17000, CARD.id()), "BUY", NOW).price()).isEqualTo(new Price(18000, 1000));
+        var unread = gifted(new Terms(0L, 0L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 20000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(CARD.id(), 0L, 2000L, 18000L, null))));
+        assertThat(unread.quoted()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("18,000원 조합을 맡긴 뒤 주문서가 18,001원이면 기준 합계나 다른 조합이 아니라 맡긴 조합의 합계에서 오른 것으로 본다")
     void comparesWithChosenCombination() {
         var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(OTHER.id(), 0L, 500L, 19500L, null),

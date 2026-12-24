@@ -319,8 +319,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * @param pointsKrw 미리 채울 포인트. 정하지 않았으면 null
      * @param reason 고른 까닭. 보여 주기만 한다
      * @param leaveCardEmpty 쓸 카드를 정하지 못해 비워 둔다. 카드와 함께 오면 카드를 버린다
+     * @param refusedPointsKrw 그 카드와 함께 쓸 수 없어 서버가 비운 포인트. 비우지 않았으면 null
      */
-    public record Preferred(UUID cardId, Long pointsKrw, String reason, boolean leaveCardEmpty) {
+    public record Preferred(UUID cardId, Long pointsKrw, String reason, boolean leaveCardEmpty, Long refusedPointsKrw) {
+        public Preferred(UUID cardId, Long pointsKrw, String reason, boolean leaveCardEmpty) {
+            this(cardId, pointsKrw, reason, leaveCardEmpty, null);
+        }
+
+
         public Preferred {
             cardId = leaveCardEmpty ? null : cardId;
             if (reason != null) {
@@ -391,7 +397,18 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
          */
         public Optional<Combination> combinationOf(UUID cardId, long points) {
             var whole = row(null, points).filter(row -> row.available() && row.orderTotalKrw() == points);
-            return whole.or(() -> row(cardId, points).or(() -> row(null, points)).filter(row -> !row.available() || points < row.orderTotalKrw()));
+            return whole.or(() -> nearest(cardId, points).filter(row -> !row.available() || points < row.orderTotalKrw()));
+        }
+
+
+        /** 이 카드와 포인트의 줄을 읽었는가. 포인트가 그 줄의 합계보다 커서 고를 수 없어도, 다시 읽어 달라질 것이 없으므로 읽은 것이다. */
+        boolean covers(UUID cardId, long points) {
+            return nearest(cardId, points).isPresent();
+        }
+
+
+        private Optional<Combination> nearest(UUID cardId, long points) {
+            return row(cardId, points).or(() -> row(null, points));
         }
 
 
@@ -537,7 +554,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    /** 카드와 함께 쓸 수 없는 포인트는 비우고, 포인트로 전액을 내면 카드를 비운다. 비운 값을 고른 까닭도 화면의 값과 어긋나므로 함께 버린다. */
+    /** 카드와 함께 쓸 수 없는 포인트는 비우고 그 금액을 남긴다. 포인트로 전액을 내면 카드를 비운다. 비운 값을 고른 까닭도 화면의 값과 어긋나므로 함께 버린다. */
     private static Preferred settled(Terms read, Preferred preferred, long total) {
         if (preferred == null || preferred.pointsKrw() == null || preferred.pointsKrw() > total) {
             return preferred;
@@ -545,7 +562,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         long points = preferred.pointsKrw();
         var row = read.combinationOf(preferred.cardId(), points).orElse(null);
         if (row != null && !row.available() && points > 0) {
-            return new Preferred(preferred.cardId(), null, null, preferred.leaveCardEmpty());
+            return new Preferred(preferred.cardId(), null, null, preferred.leaveCardEmpty(), points);
         }
         boolean whole = row != null && row.available() && row.orderTotalKrw() == points;
         return whole && preferred.cardId() != null ? new Preferred(null, points, null, false) : preferred;
@@ -554,8 +571,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 미리 골라 둔 카드와 포인트의 합계나 함께 쓸 수 없는 까닭을 읽었는가. 카드를 고르지 않았으면 어느 카드라도 하나를 읽어야 한다. */
     public boolean quoted() {
-        return terms.combinationOf(selection.cardId(), selection.pointsKrw()).isPresent()
-            || selection.cardId() == null && terms.cards().stream().anyMatch(card -> terms.combinationOf(card.id(), selection.pointsKrw()).isPresent());
+        return terms.covers(selection.cardId(), selection.pointsKrw())
+            || selection.cardId() == null && terms.cards().stream().anyMatch(card -> terms.covers(card.id(), selection.pointsKrw()));
     }
 
 
