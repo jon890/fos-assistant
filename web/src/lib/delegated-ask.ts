@@ -73,10 +73,8 @@ export function delegatedAskClosedText(
 }
 
 /** 열린 질문을 그만둔 일의 닫힌 질문으로 바꾼다. 화면이 그만둔 카드와 줄을 서버보다 먼저 접을 때 쓴다 */
-export function closeOpenAsks(
-  asks: readonly DelegatedAsk[] | undefined,
-): DelegatedAsk[] {
-  return (asks ?? []).map((ask) =>
+export function closeOpenAsks(asks: readonly DelegatedAsk[]): DelegatedAsk[] {
+  return asks.map((ask) =>
     ask.state === "OPEN"
       ? { ...ask, state: "CLOSED", closedReason: "STOPPED" }
       : ask,
