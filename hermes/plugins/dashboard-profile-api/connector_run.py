@@ -93,7 +93,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     `listing` 이 참이면 도구를 부르지 않고 `tools/list` 만 받아 `{"ok": true, "tools": [{"name", "read_only"}]}` 로 답한다.
     `schema: 3` 플러그인만 받는다. 원격 서버가 401 이나 403 으로 답하면 `credential_rejected` 다. 시간 제한과 동시 한도는 같다.
     본문은 `values` 를 갖는다. `listing` 이면 `tool` 이 없다. 보관 파일을 읽던 `vault` 본문과 `oauth` 는 지웠다
-    (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
+    (docs/features/platform/user-secret-store/design.md 의 「구현하며 정한 것」).
     앞 서버가 보내던 `owner_browser` 칸은 받아도 자식에게 전달하지 않는다.
     """
     from starlette.responses import JSONResponse
@@ -254,9 +254,8 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         # 플러그인 표식만 있는 profile 은 바인딩 설치만 받는다. 그 밖의 항목으로는 실행하지 않는다.
         if not managed and _entry_mode(state[connector_id]) != BIND_MODE:
             return _rejected("관리 표식이 없는 profile 이다", 401)
-        # 본문 `values` 가 있으면 그 값, 없으면 실행기 정의는 보관 파일, 옛 정의와 원격은 `.env` 에서 이 플러그인의 칸만 읽는다.
-        # 비운 선택 칸은 빈 문자열이다.
-        field_env = _binding_env(profile_dir, manifest, state[connector_id], body)
+        # 칸 값은 본문 `values` 에서만 받는다. 없으면 실행하지 않는다. 비운 선택 칸은 빈 문자열이다.
+        field_env = _binding_env(manifest, body)
         # 첨부 디렉터리를 쓰는 플러그인만 설치한 서버 정의를 읽는다.
         installed_env = (_installed_server_env(profile_dir, manifest)
                          if manifest["owner_attachments_env"] is not None

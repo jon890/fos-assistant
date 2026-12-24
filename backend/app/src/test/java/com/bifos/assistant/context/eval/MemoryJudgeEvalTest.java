@@ -11,7 +11,7 @@ import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.context.eval.MemoryEvalDataset.Case;
 import com.bifos.assistant.context.eval.MemoryJudgeHarness.JudgeInput;
 import com.bifos.assistant.memory.application.MemoryService;
-import com.bifos.assistant.memory.application.MemoryTextMigration;
+import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * 답 판정 하네스를 실제 모델로 돌린다. {@code ./gradlew memoryJudgeEval} 만 이 검사를 돌리고 설정이 없으면 건너뛴다. 방법은
@@ -57,7 +58,10 @@ class MemoryJudgeEvalTest {
     MemoryRepository memories;
 
     @Autowired
-    MemoryTextMigration migration;
+    MemoryTexts texts;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @Autowired
     AgentRepository agents;
@@ -88,7 +92,7 @@ class MemoryJudgeEvalTest {
         Optional<MemoryJudgeSettings> settings = MemoryJudgeSettings.fromEnv(System.getenv());
         Assumptions.assumeTrue(settings.isPresent(), MemoryJudgeSettings.BASE_URL + " 가 없어 답 판정을 건너뛴다");
         clock.set(BASE);
-        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, migration);
+        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, texts, transactionManager);
         Map<String, Long> agentIds = fixture.createAgents();
         ContextAssembler assembler = TestContextAssemblers.of(memoryService, properties, clock);
         String withoutMemory = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, InstructionScope.PROACTIVE).instructions();
