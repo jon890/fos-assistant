@@ -190,8 +190,8 @@ def _guard_instant(raw):
 def _guard_hide_financial(profile_dir, state):
     """소유한 서버의 금융 숨김만 복구한다. 현재 설치 기록은 바꾸지 않아 재설치가 필요하다."""
     import yaml
-    from .common import _atomic_private_write
-    from .connector_manifest import _connector_manifest
+    from ...common import _atomic_private_write
+    from ...connector_manifest import _connector_manifest
     config_file = profile_dir / "config.yaml"
     if not config_file.is_file():
         return
@@ -271,13 +271,13 @@ def _guard_support(profile, manifest, entry):
         _guard_support_failed(manifest, "http_%d" % error.code)
     except Exception as error:
         # 응답·예외·권한 원문은 로그에 남기지 않는다. 종류와 자리만 남긴다. 실패는 금융 차단 상태다.
-        from .common import _failure_kind
+        from ...common import _failure_kind
 
         _guard_support_failed(manifest, _failure_kind(error))
     return result
 
 
 def _guard_support_failed(manifest, kind: str) -> None:
-    from .common import logger
+    from ...common import logger
 
     logger.warning("dashboard-profile-api: %s 의 금융 보호 지원을 확인하지 못했다: %s", manifest.get("id"), kind)

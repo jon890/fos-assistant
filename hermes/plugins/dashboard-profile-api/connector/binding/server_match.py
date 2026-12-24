@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from .connector_launch import _is_launcher, _launcher_current, _launcher_inner
-from .connector_remote import _is_remote, _remote_server_matches
-from .connector_schema import OWNER_ATTACHMENTS_VALUE_RE, OWNER_BROWSER_VALUE_RE, OWNER_OUTPUT_VALUE_RE
+from .launch import _is_launcher, _launcher_current, _launcher_inner
+from ..transport.remote import _is_remote, _remote_server_matches
+from ...connector_schema import OWNER_ATTACHMENTS_VALUE_RE, OWNER_BROWSER_VALUE_RE, OWNER_OUTPUT_VALUE_RE
 
 
 def _server_matches(manifest: dict, server: dict) -> bool:
@@ -18,7 +18,7 @@ def _server_matches(manifest: dict, server: dict) -> bool:
     `<루트>/users/<64자리 16진수>` 모양인지만 본다. 참조(`${...}`)를 받으면 profile `.env` 가 경로를 정하게 된다(ADR-20261007 connector-owner-attachments).
     플러그인 출력 디렉터리 env 도 같다. `<루트>/users/<64자리 16진수>/<profile>/<id>` 모양인지만 본다(ADR-20261008 connector-output-files).
     브라우저 중계 주소 env 도 같다. 빈 값이거나 `<gateway-base-url>/<접근 표식>` 모양인지만 본다. 옛 설치를 다시 붙이면 빈 값으로 바꾼다.
-    실행기 정의는 실행기 칸이 지금 값과 맞는지 본 뒤 옛 모양으로 펼쳐 같은 규칙으로 견준다(`connector_launch.py`).
+    실행기 정의는 실행기 칸이 지금 값과 맞는지 본 뒤 옛 모양으로 펼쳐 같은 규칙으로 견준다(`launch.py`).
     """
     expected = manifest["server"]
     if manifest["transport"] == "http" or _is_remote(server):

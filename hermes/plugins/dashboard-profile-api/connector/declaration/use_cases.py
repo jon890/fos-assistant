@@ -6,7 +6,7 @@
 
 import re
 
-from .common import logger
+from ...common import logger
 
 USE_CASE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 USE_CASE_MAX = 8

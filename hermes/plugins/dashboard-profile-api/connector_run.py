@@ -7,7 +7,7 @@ import json
 import os
 import pathlib
 import re
-from .connector_guard import _guard_request_body, EXECUTION_ENV
+from .connector.guard.core import _guard_request_body, EXECUTION_ENV
 from .connector_prepare import _guard_offer, _guard_purchase_read, _guard_operation, _run_connector_prepare, _prepare_answer, _guard_result_safe
 from .connector_guard_validation import GuardRejected, _guard_stage
 
@@ -23,14 +23,14 @@ from .common import (
     logger,
 )
 
-from .connector_launch import REQUEST_VALUE_KEYS, _binding_env, _token_url_ok
+from .connector.binding.launch import REQUEST_VALUE_KEYS, _binding_env, _token_url_ok
 
 from .connector_manifest import (
     _connector_manifest,
     _entry_mode,
 )
 
-from .connector_mcp import (
+from .connector.transport.mcp import (
     ERROR_DETAIL_INT_MAX,
     MCP_SDK_MAJOR,
     _UNREADABLE,
@@ -60,7 +60,7 @@ from .connector_state import (
     _connector_state,
 )
 
-from .connector_installed_env import (
+from .connector.binding.installed_env import (
     _installed_owner_attachments,
     _installed_server_env,
 )

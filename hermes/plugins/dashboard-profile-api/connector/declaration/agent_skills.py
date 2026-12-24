@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pathlib
 
-from .connector_skills import _connector_skills
-from .sandbox import SANDBOX_ALLOWED_ENV
+from ...connector_skills import _connector_skills
+from ...sandbox import SANDBOX_ALLOWED_ENV
 
 # 빠진 까닭의 이름과 응답에 넣는 순서다. Control Plane 과 화면이 이 이름으로 안내를 고른다.
 TERMINAL_OFF = "terminal_off"
@@ -79,7 +79,7 @@ def _taken_names(profile_dir: pathlib.Path, config: dict, owned_skills) -> set:
     `external_dirs` 에는 플러그인이 설치하지 않으므로 늘 다른 스킬이다(올린 스킬).
     """
     # `connector_state` 는 manifest 읽기를 거쳐 이 모듈을 부르므로 함수 안에서 읽는다.
-    from .connector_state import PROFILE_SKILLS_DIR
+    from ...connector_state import PROFILE_SKILLS_DIR
     skills_dir = profile_dir / PROFILE_SKILLS_DIR
     taken = _skill_names(skills_dir, frozenset(owned_skills))
     try:
@@ -163,7 +163,7 @@ def _bind_skill_names(profile_dir: pathlib.Path, config: dict, manifest: dict, p
     플러그인 스킬은 profile `skills/` 에 소유하지 않은 같은 이름이 있으면 거절한다. 에이전트용 스킬은 처음 붙일 때만
     겹침으로 거절하고, 붙인 뒤 생긴 겹침은 그 스킬만 빼고 바인딩은 그대로 둔다.
     """
-    from .connector_state import PROFILE_SKILLS_DIR
+    from ...connector_state import PROFILE_SKILLS_DIR
     agent_skills = manifest.get("agent_skills") or {}
     install, skipped = _agent_skill_plan(profile_dir, config, manifest, previous_skills)
     if first and any(NAME_TAKEN in reasons for reasons in skipped.values()):
