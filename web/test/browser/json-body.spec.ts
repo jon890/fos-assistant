@@ -28,6 +28,7 @@ const ROUTES: ReadonlyArray<{
   { method: "PUT", path: "/api/admin/agents/browser/tools/web/enabled" },
   { method: "POST", path: "/api/admin/people" },
   { method: "PATCH", path: "/api/admin/people/1" },
+  { method: "PUT", path: "/api/admin/people/1/daily-quota" },
   { method: "POST", path: "/api/memories" },
   { method: "PATCH", path: "/api/memories/1" },
 ];

@@ -65,7 +65,6 @@ final class BrowserScreenSession {
     private String targetId;
     /** 옛 이미지가 팝업이라고만 알려 주고 부모 목록을 주지 않으면 null 이다. */
     private List<String> openerTabIds = List.of();
-    private String startUrl;
     private long generation;
     private long sequence;
     private boolean accepted;
@@ -82,7 +81,7 @@ final class BrowserScreenSession {
     }
 
 
-    void start(Target target, String url, Duration timeout, Duration interval, Duration heartbeat) {
+    void start(Target target, Duration timeout, Duration interval, Duration heartbeat) {
         output = new BrowserScreenOutput(sink, background, () -> close(null), this::nextFrame);
         sink.onClose(() -> close(null));
         require(!closed());
@@ -93,7 +92,6 @@ final class BrowserScreenSession {
                 throw unavailable();
             }
             channel = opened;
-            startUrl = url;
             send(Map.of("type", "open", "deadlineMs", timeout.toMillis(), "pluginTabs", List.of(), "framePull", FRAME_PULL_VERSION));
         }
         attached.orTimeout(5, TimeUnit.SECONDS).join();
@@ -182,12 +180,6 @@ final class BrowserScreenSession {
             screen(message, true);
             if (discarded) {
                 nextFrame();
-            }
-            if (startUrl != null) {
-                if (transitions == 0 && !returning.getAsBoolean() && !claimed && !hold.blocksInput()) {
-                    submit(Map.of("type", "navigate", "url", startUrl), true);
-                }
-                startUrl = null;
             }
             attached.complete(null);
             return;

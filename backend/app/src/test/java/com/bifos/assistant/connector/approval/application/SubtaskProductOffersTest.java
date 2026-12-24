@@ -79,6 +79,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -711,6 +712,61 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("후보 보고의 수량이나 추천이 빈 글이면 하나나 추천 없음으로 짐작하지 않고, 틀린 칸의 이름과 받는 값을 답한다")
+    void namesBlankQuantityAndRecommendation() {
+        var caller = withChoice("BUY");
+        assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("quantity", ""))).contains("틀린 칸: quantity.", "1부터 99까지의 정수");
+        assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("quantity", 100))).contains("틀린 칸: quantity.", "1부터 99까지의 정수");
+        assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("recommendation", "")))
+            .contains("틀린 칸: recommendation.", "candidateId, optionIds, reason");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("후보, 옵션, 추천, 비교의 형식이 틀리면 몇 번째 줄의 어느 칸인지 답하고 틀린 값은 되돌려 쓰지 않는다")
+    void namesNestedCandidateField() {
+        var caller = withChoice("BUY");
+        assertThat(refusedCandidate(caller, cup -> cup.put("url", "http://wrong.example"))).contains("틀린 칸: candidates[0].url.", "https").doesNotContain("wrong.example");
+        assertThat(refusedCandidate(caller, cup -> cup.put("priceKrw", "18,900원"))).contains("틀린 칸: candidates[0].priceKrw.", "정수").doesNotContain("18,900");
+        assertThat(refusedCandidate(caller, cup -> cup.put("color", "파랑"))).contains("틀린 칸: candidates[0].color.", "없는 칸");
+        assertThat(refusedCandidate(caller, cup -> cup.putArray("options").addObject().put("id", "blue").put("group", "색").put("label", "").put("soldOut", false)))
+            .contains("틀린 칸: candidates[0].options[0].label.");
+        assertThat(refusedCandidate(caller, cup -> cup.put("title", ""))).contains("틀린 칸: candidates[0].title.", "200자까지").doesNotContain("2048");
+        assertThat(refusedCandidate(caller, cup -> cup.put("url", ""))).contains("틀린 칸: candidates[0].url.", "https", "2048자까지");
+
+        var recommended = (ObjectNode)cupListing();
+        recommended.putObject("recommendation").put("candidateId", "mug").put("reason", "가장 싸다").putArray("optionIds");
+        assertThat(candidates.receive(caller, recommended)).contains("틀린 칸: recommendation.candidateId.");
+        var optioned = (ObjectNode)cupListing();
+        optioned.putObject("recommendation").put("candidateId", "cup").put("reason", "가장 싸다").putArray("optionIds").add("blue");
+        assertThat(candidates.receive(caller, optioned)).contains("틀린 칸: recommendation.optionIds.");
+        var compared = (ObjectNode)cupListing();
+        var rows = compared.putArray("comparisons");
+        rows.addObject().put("title", "컵");
+        rows.addObject().put("title", "머그").put("unitCount", 0);
+        assertThat(candidates.receive(caller, compared)).contains("틀린 칸: comparisons[1].unitCount.", "1 이상");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("조건 보고의 칸이 틀리면 그 칸의 이름을 답하고 조회를 열어 두어, 고친 보고를 받는다")
+    void namesConditionField() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        assertThat(candidates.report(caller, report.deepCopy().put("quantity", ""))).contains("틀린 칸: quantity.", "1부터 99까지의 정수");
+        assertThat(candidates.report(caller, report.deepCopy().put("shippingKrw", -1))).contains("틀린 칸: shippingKrw.", "0 이상");
+        assertThat(candidates.report(caller, report.deepCopy().put("lookupId", "모름"))).contains("틀린 칸: lookupId.");
+        var untold = report.deepCopy();
+        untold.remove("ready");
+        assertThat(candidates.report(caller, untold)).contains("틀린 칸: ready.", "true 또는 false");
+        assertThat(onlyCard().lastChoice().conditions()).isNull();
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+    }
+
+
+    @Test
     @DisplayName("적립과 기본값의 빈 칸은 없는 것으로 받아 적립과 기본 카드가 남고, 버린 값이 있다고 답하지 않는다")
     void blankRewardAndDefaultFieldsMeanNone() {
         var caller = withChoice("BUY");
@@ -1090,6 +1146,13 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         return JSON.readTree("""
             {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
             """);
+    }
+
+
+    private String refusedCandidate(AgentExecution caller, Consumer<ObjectNode> broken) {
+        var listing = cupListing();
+        broken.accept((ObjectNode)listing.path("candidates").get(0));
+        return candidates.receive(caller, listing);
     }
 
 

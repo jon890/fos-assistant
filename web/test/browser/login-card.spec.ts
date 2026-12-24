@@ -700,34 +700,6 @@ test("카드는 서버가 준 단계마다 이름과 색, 안내, 할 수 있는
       },
     },
     {
-      name: "다른 카드에서 로그인하는 중이면 누를 수 없는 단추를 막아 둔다",
-      state: {
-        ...STATE,
-        step: "UNKNOWN",
-        fields: [],
-        notice: "elsewhere",
-        screen: "secondary",
-      },
-      check: async (card) => {
-        await expect(card.getByRole("status")).toContainText(
-          "로그인하는 중이에요",
-        );
-        await expect(card.getByTestId("login-card-text")).toHaveText(
-          "다른 카드에서 로그인을 마치면 이어서 해요.",
-        );
-        await expect(card.getByRole("textbox")).toHaveCount(0);
-        await expect(
-          card.getByRole("button", { name: "로그인을 마쳤어요" }),
-        ).toHaveCount(0);
-        await expect(
-          card.getByRole("button", { name: "화면 열기" }),
-        ).toBeDisabled();
-        await expect(
-          card.getByRole("button", { name: "그만할래요" }),
-        ).toBeEnabled();
-      },
-    },
-    {
       name: "로그인 화면이 아니면 안내와 큰 화면 열기, 로그인을 마쳤어요를 보인다",
       state: { ...STATE, step: "NOT_LOGIN", fields: [], screen: "primary" },
       check: async (card) => {

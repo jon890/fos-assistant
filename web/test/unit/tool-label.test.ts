@@ -56,6 +56,19 @@ test("작업 보드 조회 도구 둘은 보기만 했다는 문장이다", () =
   );
 });
 
+test("지난 대화 찾기와 읽기는 둘 다 찾아봤다는 문장이다", () => {
+  for (const name of ["conversation_search", "conversation_read"]) {
+    assert.equal(
+      toolLabel(`mcp__fos_assistant__${name}`, true),
+      "지난 대화를 찾아보고 있어요",
+    );
+    assert.equal(
+      toolLabel(`mcp__fos_assistant__${name}`, false),
+      "지난 대화를 찾아봤어요",
+    );
+  }
+});
+
 test("넘기기 도구는 화면을 넘기는 말로 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__browser_handoff", true),
