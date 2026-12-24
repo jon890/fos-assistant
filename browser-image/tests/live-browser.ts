@@ -97,12 +97,15 @@ export class LiveBrowser {
   readonly pages = new Map<string, string>();
   /** 경로마다 응답을 늦출 시간(ms)이다. */
   readonly delays = new Map<string, number>();
+  /** 경로마다 요청이 닿기를 기다리는 쪽이다. */
+  private readonly awaited = new Map<string, () => void>();
   /** 서비스의 오류 출력이다. */
   output = "";
   private readonly key = randomBytes(32).toString("base64");
   private readonly directory = mkdtempSync(join(tmpdir(), "fos-live-browser-"));
   private readonly site = createHttp((request, response) => {
     const path = new URL(request.url!, SHOP).pathname;
+    this.awaited.get(path)?.();
     setTimeout(
       () => {
         response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -328,6 +331,13 @@ export class LiveBrowser {
         await within(closed, () => "원격 화면 끊기");
       },
     };
+  }
+
+  /** 앞으로 그 경로의 요청이 합성 사이트에 닿으면 끝난다. 요청을 일으키기 전에 불러 둔다. */
+  requested(path: string): Promise<void> {
+    const job = Promise.withResolvers<void>();
+    this.awaited.set(path, job.resolve);
+    return within(job.promise, () => `합성 사이트의 요청(${path})`);
   }
 
   /** 서비스를 거치지 않고 창에 스크립트를 넣는다. 사이트가 스스로 창을 띄우는 상황을 만들 때 쓴다. */
