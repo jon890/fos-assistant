@@ -19,7 +19,7 @@
 | --- | --- |
 | `/` | 기본 대화를 열어 `/chat/{id}` 로 넘긴다. 기본 비서가 없으면 그 자리에서 안내와 잠긴 입력창. 알림이 붙인 `?todo=open`, `?handoff=<대화 번호 또는 open>` 과 보드의 `?retry=<승인 공개 번호>` 는 넘길 주소에 옮긴다 |
 | `/settings` | 「설정」. 묶음 목록과, 넓은 화면에서 처음 골라진 「에이전트」 화면. 아래 「설정 틀」 |
-| `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
+| `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록, 조용한 시간([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
 | `/settings/briefing` | 설정의 "아침 브리핑". 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "아침 브리핑") |
 | `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)") |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
@@ -232,19 +232,28 @@
 
 ## 색과 간격은 테마 토큰이 소유한다
 
-색과 간격을 인라인 스타일로 적지 않고 `globals.css` 의 토큰과 Tailwind 클래스로 쓴다.
+색과 간격을 인라인 스타일로 적지 않고 토큰과 Tailwind 클래스로 쓴다.
 규칙의 까닭과 예외는 [rule-56](../../docs/code-rules/rule-56.md)이 갖는다.
 
-토큰은 `globals.css` 한 곳에서만 선언한다. 밝기 모드도 거기서 갈린다.
+| 자리 | 갖는 것 |
+| --- | --- |
+| `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 유리, 글자 크기, 모서리, 기본 단추와 입력칸의 높이 |
+| `src/themes/theme-pack.ts` | 팩이 가져야 하는 값의 종류 |
+| `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 지금은 살구 하나다 |
+| `src/themes/generated/` | 생성기가 팩 파일에서 만든 CSS 변수와 팩 목록. 커밋하지 않는다 |
+| `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 유리 클래스(`.glass`), 움직임, 비서 캐릭터와 에이전트의 색 |
+
+레이아웃이 `<html>` 에 `data-theme-pack` 을 붙여 팩을 고른다. 밝기는 `dark` 클래스가 정한다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
+개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.
 
 토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.
-색 값과 모서리, 그림자 토큰의 값과 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가, 움직임 토큰은 [ADR-20261204 / motion-tokens](adr/ADR-20261204-motion-tokens.md) 가, 의미 색과 아이콘은 [ADR-20261204 / semantic-colors](adr/ADR-20261204-semantic-colors.md) 가 갖는다.
+살구 팩의 색을 고른 근거와 주색을 쓰는 곳은 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가, 움직임 토큰은 [ADR-20261204 / motion-tokens](adr/ADR-20261204-motion-tokens.md) 가, 의미 색과 아이콘은 [ADR-20261204 / semantic-colors](adr/ADR-20261204-semantic-colors.md) 가 갖는다.
 
 ## 우리 화면의 정체성
 
 가족이 쓰는 개인형 비서다. 대화가 중심이고 관리 도구처럼 보이지 않게 한다.
 팔레트는 "따뜻한 동반자" 다. 바탕은 살구빛 미색, 주색은 진한 살구빛(`primary`, 라이트 `#B4501F`)이고, 비서가 일하는 중이라는 신호만 청록(`signal`)이 맡는다.
-값과 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가 갖는다.
+값은 살구 팩 파일이, 근거는 [ADR-20261203 / warm-palette](adr/ADR-20261203-warm-palette.md) 가 갖는다.
 
 | 토큰 | 쓰는 곳 |
 | --- | --- |

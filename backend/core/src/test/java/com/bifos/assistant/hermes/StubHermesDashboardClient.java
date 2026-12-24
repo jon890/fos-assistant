@@ -1,7 +1,9 @@
 package com.bifos.assistant.hermes;
 
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.application.dto.SoulDocument;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +26,7 @@ public class StubHermesDashboardClient implements HermesDashboardClient {
     private final List<EnvWrite> envWrites = new ArrayList<>();
 
     private Supplier<RuntimeException> createFailure;
+    private Supplier<RuntimeException> lateCreateFailure;
     private Supplier<RuntimeException> putEnvFailure;
     private Supplier<RuntimeException> deleteFailure;
     private Supplier<RuntimeException> readSoulFailure;
@@ -40,16 +43,34 @@ public class StubHermesDashboardClient implements HermesDashboardClient {
 
 
     @Override
+    public boolean profileExists(String name) {
+        return env.containsKey(name);
+    }
+
+
+    /** Control Plane 이 만들지 않은 profile 이 이미 있는 상태로 둔다. */
+    public void seedProfile(String name) {
+        env.put(name, new LinkedHashMap<>());
+    }
+
+
+    @Override
     public void createProfile(String name, String mcpToken) {
         createBare(name);
         // 대시보드 plugin 처럼 만들기 요청의 토큰을 .env 에 넣는다. 다른 env 쓰기와 달리 envWrites 에는 남지 않는다.
         env.get(name).put("MCP_FOS_ASSISTANT_API_KEY", mcpToken);
+        if (lateCreateFailure != null) {
+            throw lateCreateFailure.get();
+        }
     }
 
 
     private void createBare(String name) {
         if (createFailure != null) {
             throw createFailure.get();
+        }
+        if (env.containsKey(name)) {
+            throw nameTaken();
         }
         createdProfiles.add(name);
         env.put(name, new LinkedHashMap<>());
@@ -101,6 +122,18 @@ public class StubHermesDashboardClient implements HermesDashboardClient {
     }
 
 
+    /** Hermes 는 profile 을 만들었지만 부른 쪽은 응답을 받지 못한 경우다. */
+    public void failAfterCreate(Supplier<RuntimeException> failure) {
+        this.lateCreateFailure = failure;
+    }
+
+
+    /** 이름이 이미 쓰인다는 Hermes 의 거절이다. */
+    public static HermesRequestRejected nameTaken() {
+        return new HermesRequestRejected(ErrorCode.HERMES_PROFILE_EXISTS, "already taken", 400, null);
+    }
+
+
     public void failOnPutEnv(Supplier<RuntimeException> failure) {
         this.putEnvFailure = failure;
     }
@@ -136,6 +169,7 @@ public class StubHermesDashboardClient implements HermesDashboardClient {
     /** 되돌린 뒤 같은 이름으로 다시 만드는 것을 검사할 때 쓴다. 기록은 그대로 둔다. */
     public void stopFailing() {
         this.createFailure = null;
+        this.lateCreateFailure = null;
         this.putEnvFailure = null;
         this.deleteFailure = null;
         this.readSoulFailure = null;

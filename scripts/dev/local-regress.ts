@@ -7,7 +7,7 @@
 //   node scripts/dev/local-regress.ts --changed            # 바꾼 파일에 걸린 시나리오만(PR 열기 전)
 //   node scripts/dev/local-regress.ts --with-human         # 사람 계정 칸도 돈다. 사람 단계 앞에서 멈춰 기다린다
 //   node scripts/dev/local-regress.ts schedule install     # 맥에서 밤마다 사람 없이 도는 칸 전체를 돌린다(launchd)
-//   node scripts/dev/local-regress.ts --slot a ...          # 슬롯 a 의 스택에 돈다. 없으면 기본 슬롯이다
+//   node scripts/dev/local-regress.ts --slot a ...          # 슬롯 a 의 스택에 돈다. 없으면 기본 슬롯이고, 연결된 워크트리에서는 멈춘다
 //
 // 이 명령을 무거운 검사 대기열(orch slot heavy)로 감싸지 않는다. 스택을 다시 띄우는 구간만 스스로 대기열을 거치고,
 // 모델의 답을 기다리는 동안에는 자리를 쥐지 않는다. 대신 평가는 이 머신에서 한 번에 한 건만 돈다(EVAL_LOCK).

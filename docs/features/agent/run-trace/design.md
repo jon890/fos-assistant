@@ -8,7 +8,7 @@ PR2 부터는 같은 경계를 쓰고, 그 PR 이 바꾸는 결정만 이 문서
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | `HermesRunEventStream` 이 `tool.started` 와 `tool.completed` 를 `tool_call_id` 로 짝짓고 두 사건 `timestamp` 의 차이를 걸린 시간으로 넣는다. 화면에 흘리는 사건과 저장하는 사건이 같은 값을 받는다. 짝이 없으면 hook 의 `duration_ms` 를 쓰고(DECISION3), 둘 다 없으면 비운다. PR1 화면: 실행 트리는 빈 시간을 「모름」 으로 그리고, 시작 줄과 완료 줄을 `toolCallId` 로 짝짓는다 |
-| REQ2 | plugin 의 `post_tool_call` 이 실패한 도구의 오류 종류와 오류 글을 보낸다. Control Plane 이 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자르고, 실패 표시가 참인 그 도구의 `TOOL_COMPLETED` 줄에 `error_type` 과 `error_summary` 로 적는다. 플러그인 도구, 플러그인 호출 뒤 도구, 실행 기록에 내용을 남기지 않는 도구(`WithheldToolContent`)는 오류 글을 버리고 가린 까닭(플러그인 호출 뒤면 받은 글의 길이도)을 요약에 적는다. 오류 글이 없던 실패는 `[오류 글 없음]` 이다. 실행 기록을 보는 사람이 가려서 빈 것과 원래 없던 것을 구분하게 한다 |
+| REQ2 | plugin 의 `post_tool_call` 이 실패한 도구의 오류 종류와 오류 글을 보낸다. Control Plane 이 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자르고, 실패 표시가 참인 그 도구의 `TOOL_COMPLETED` 줄에 `error_type` 과 `error_summary` 로 적는다. 플러그인 도구, 플러그인 호출 뒤 도구, 실행 기록에 내용을 남기지 않는 도구(`WithheldToolContent`)는 오류 글을 버리고 가린 까닭(플러그인 호출 뒤면 받은 글의 길이도)을 요약에 적는다. 오류 글이 없던 실패는 `[오류 글 없음]` 이다. 실행 기록을 보는 사람이 가려서 빈 것과 원래 없던 것을 구분하게 한다. 서버가 화면 도구를 거절했으면 `BrowserToolSites` 의 규칙 코드를 완료 줄을 만들 때 요약에 먼저 적고, plugin 기록은 도착 순서와 상관없이 그 요약을 덮지 않고 오류 종류와 인자만 채운다. 코드에는 화면 글, 값, 주소가 들지 않는다 |
 | REQ3 | `ExecutionEventView` 가 `errorType` 과 `errorSummary` 를 `InternalValuePolicy` 가 허락할 때만 넣는다. `durationMs` 와 `failed` 는 지금처럼 모두에게 넣는다 |
 | REQ4 | PR3. plugin 이 `post_api_request`, `api_request_error`, `post_auxiliary_call` 을 같은 길로 보내고 Control Plane 이 `MODEL_CALL` 사건 줄로 적는다 |
 | REQ5 | PR3. 받은 기록의 session 을 실행으로 푸는 규칙(아래 「session 을 실행으로 푼다」)이 내장 하위 에이전트를 등록한 실행으로 보낸다 |

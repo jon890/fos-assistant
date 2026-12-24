@@ -137,6 +137,12 @@ PROVIDER_CHECK_WINDOW = ("_PLUGIN_DIR_MTIME_TICK_NS", "_PLUGIN_DIR_STAMP_TTL_SEC
 # (hermes/docs/contract/profile-provisioning.md 「다시 읽기는 gateway 가 그 profile 을 받은 뒤에야 듣는다」). 글이 바뀌면 다시 묻지 않게 된다.
 RELOAD_NOT_SERVED = ("gateway/run_plugin_rewire.py", "reload_plugins_verb", "home is not served by this gateway")
 
+# 이미 있는 이름으로 profile 을 만들 때 Hermes 가 400 의 `detail` 에 넣는 글의 일부다. Control Plane 의 `HttpHermesDashboardClient` 가
+# 이 글로 이름 규칙 위반과 구분한다. 글이 바뀌면 이미 쓰이는 이름이 일반 오류로 보인다.
+PROFILE_NAME_TAKEN = ("hermes_cli/profiles.py", "_profile_exists_error", "already exists")
+# 그 예외를 400 으로 바꾸는 거절 종류의 목록이다. 빠지면 500 이 되어 Control Plane 이 만들었는지 모르는 실패로 읽는다.
+PROFILE_CREATE_REFUSALS = ("hermes_cli/profile_provision.py", "CREATE_REFUSALS", "FileExistsError")
+
 # fos-ctx 원본 도구가 기대는 native 이미지 반환 경로다. 함수 본문을 분리 실행하는 검사가 판 변경을 거른다.
 NATIVE_ATTACHMENT_REGISTRATION = ("hermes_cli/plugins_context.py", "register_tool",
                                    Call(keywords=("name", "toolset", "schema", "handler")))

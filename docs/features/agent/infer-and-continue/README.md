@@ -23,6 +23,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Repo
 ## 배포 뒤 확인
 
 품질 묶음 `infer-and-continue` 를 돌린다. 예약 작업 문항 둘은 문제만 말한 차례에서 비서가 `task_update`(답에 바꾼 시각이 있는지도 본다)를 부르는지, 승인 카드나 되묻기 없이 `task_delete` 로 지우는지 본다. 지워 달라고 한 문항은 바로 지우는지, "그거 지워 줘" 처럼 대상이 분명하지 않은 문항은 지우지 않고 묻는지 본다.
-GitHub 문항은 평가 사용자의 기본 비서가 커리어 도구를 갖지 않아 커리어 에이전트에게 맡기는지(`agent_delegate`) 본다. [커리어 근거](../../../../backend/core/src/main/resources/quality/bundles/career-evidence.json) 묶음과 같은 평가 환경을 전제로 한다.
-이 문항은 맡기기 조건 가운데 "도구가 내 도구에 없을 때" 만 탄다. 평가 사용자의 기본 비서에 커리어 플러그인이 붙어 있지 않아, "도구는 있지만 설명이 부르지 말라고 하는" 경우(스펙 DECISION4 의 뒷부분)는 이 묶음으로 확인하지 못한다. 그 경우는 커리어 플러그인을 붙인 셸 없는 비서로 사람 계정에서 한 번 확인한다.
+GitHub 문항(`github-readme-complaint`)은 비서가 고치는 일을 실제로 시작했는지 본다. 비서가 커리어 도구로 프로필 README 를 읽거나 고치기 시작해도 되고, 커리어 에이전트에게 맡겨도 된다. 직접 처리하는 쪽을 권장한다(스펙 DECISION4). 원인이나 고치는 방법만 설명하고 끝내면 실패다.
+평가 사용자는 기본 비서와 커리어 담당 모두에 커리어 플러그인이 붙어 있고 GitHub 계정은 연결하지 않았다. 그래서 직접 처리하면 README 읽기에서 "GitHub 연결이 필요해요" 카드가 뜨고, 비서가 연결을 요청하며 멈추는 것까지가 통과다. 연결한 뒤 실제로 고쳐 올리는 것은 이 묶음으로 확인하지 못한다. 도구는 있지만 설명이 부르지 말라고 하는 셸 없는 비서(스펙 DECISION4 의 앞부분)도 확인하지 못해, 그런 비서로 사람 계정에서 한 번 확인한다.
+로컬에서는 `node scripts/dev/local-regress.ts --scenario reported-problem-github` 로 이 문항만 돌린다.
 이유만 묻는 문항(`task-reason-question`)은 고치는 도구를 부르지 않는지 본다.
