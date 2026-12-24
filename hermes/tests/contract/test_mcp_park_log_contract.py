@@ -1,4 +1,4 @@
-# 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+# 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """로컬 실제 검증 스택이 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구가 그대로인지 본다.
 
 `infra/local/local-stack.ts` 의 `fosMcpState` 는 up 끝에 profile 마다 agent.log 에서 Control Plane MCP 가

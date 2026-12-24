@@ -2,7 +2,11 @@ package com.bifos.assistant.proactive.check.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Repeats;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +32,17 @@ class TaskSuggestResultsTest {
     @DisplayName("번호 꼴과 비슷해도 대소문자나 뒤에 글이 붙으면 번호로 찍지 않는다")
     void rejectsLookalikeIds() {
         assertThat(TaskSuggestResults.ids(List.of("Execution:41", "memory:7 메모", "memory:", "execution:12a"))).isEqualTo("[+4]");
+    }
+
+
+    @Test
+    @DisplayName("기본 비서에 붙은 서비스가 있으면 입력에 직접 읽을 서비스를 넣고, 없으면 그 구역이 없다")
+    void listsServicesToReadDirectly() {
+        Instant now = Instant.parse("2026-12-24T00:00:00Z");
+        SuggestContext withMail = new SuggestContext(null, List.of(), List.of(), List.of(), List.of(), Repeats.NONE, List.of("검사용 메일"));
+
+        assertThat(TaskSuggestResults.input(withMail, now, ZoneOffset.UTC, "UTC")).contains("직접 읽을 서비스\n- 검사용 메일");
+        assertThat(TaskSuggestResults.input(SuggestContext.EMPTY, now, ZoneOffset.UTC, "UTC")).doesNotContain("직접 읽을 서비스");
     }
 
 

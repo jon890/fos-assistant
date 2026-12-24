@@ -191,7 +191,7 @@ credential identity는 실제 발급에 쓴 trim한 secret이 같은 동안만 �
 별도 token broker나 비밀 디스크 캐시를 추가하지 않는다. 플러그인 전용 client를 사용하고 각 프로세스는 응답 헤더와 유한 재시도로 경쟁을 처리한다.
 두 프로세스가 동시에 발급하면 이전 토큰이 철회될 수 있음을 로컬 시험으로 검증한다. 반복 token-revoked는 명확한 UNAVAILABLE이며 영구 재발급 반복을 하지 않는다.
 GET은 429 재시도 최대 1회, expired-token/token-revoked 재발급 최대 1회와 전체 전송 최대 3회를 적용한다. 5xx와 일반 401/403은 자동 재전송하지 않는다.
-큐 대기도 전체 호출 deadline 안에 포함하며 준비 RPC 2초와 실행 권한 60초를 넘겨 쓰기를 시작하지 않는다.
+큐 대기도 전체 호출 deadline 안에 포함하며 준비 RPC 15초와 실행 권한 60초를 넘겨 쓰기를 시작하지 않는다.
 금융 POST/DELETE는 1회 전송만 허용한다. token 확보와 대기 후 승인 만료·revision·baseline을 다시 확인하고 처음 전송하기 전까지 실패하면 HTTP 쓰기 0회다.
 전송 뒤 timeout, 네트워크 단절과 해석 불가능한 결과는 UNKNOWN이며 credential 재발급이나 429로 쓰기를 다시 보내지 않는다.
 로그와 모델 응답에서 Authorization, secret, ticket, 계좌번호 원문을 제외한다. 오류는 허용한 코드와 제한한 외부 오류 상세를 전달한다. 외부 오류는 카탈로그의 `upstream_errors` 에 선언된 코드에서만 결과 turn 에 외부 글로 감싼다.

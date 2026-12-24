@@ -67,14 +67,14 @@ class Fixture(sdk.ConditionalSdkCase):
         symbols = urllib.parse.parse_qs(query).get("symbols", ["ABC"])[0].split(",")
         self.seen.append((handler.command, path))
         status, body = 200, None
+        if self.mode == "slow-prepare" and path in ("/api/v1/accounts", "/api/v1/stocks"):
+            # 읽기마다 요청 제한(이 대역은 2초) 안이지만 합치면 3초다. 준비 제한 안에 들어 승인 카드가 만들어져야 한다.
+            time.sleep(1.5)
         if path == "/oauth2/token":
             body = {"access_token": "fake-access-token-1", "token_type": "Bearer", "expires_in": 3600}
         elif path == "/api/v1/accounts":
             body = {"result": [{"accountSeq": int(sdk.ACCOUNT), "accountNo": "00001234", "accountType": "BROKERAGE"}]}
         elif path == "/api/v1/stocks":
-            if self.mode == "slow-prepare":
-                # Spring prepareClient 의 읽기 제한 2초를 넘긴다. 늦게 끝난 준비 결과는 받을 쪽이 없다.
-                time.sleep(2.5)
             body = {"result": [dict(DOMESTIC_STOCK if symbol == "A000001" else sdk.STOCK, symbol=symbol)
                                for symbol in symbols]}
         elif path == "/api/v1/prices":
