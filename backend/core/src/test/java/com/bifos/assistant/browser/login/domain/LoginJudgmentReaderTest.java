@@ -431,4 +431,44 @@ class LoginJudgmentReaderTest {
             assertThat(judgment.flow().auto()).as(use).isEqualTo(use.equals("continue") ? 1 : null);
         }
     }
+
+
+    @Test
+    @DisplayName("단추 줄이나 인증번호 요청에 정수가 아닌 번호가 섞이면 쓰임이 이어 가기여도 스스로 누르지 않는다")
+    void autoRefusesUnreadableNumbers() {
+        String continued = "{\"n\": 3, \"use\": \"continue\"}";
+        List<String> answers = new ArrayList<>();
+        for (String row : List.of("[3, \"resend\"]", "\"3:resend\"", "\"3\"", "3.0", "{\"n\": \"3\", \"use\": \"resend\"}", "{\"use\": \"resend\"}", "null")) {
+            answers.add("{\"login\": true, \"stage\": \"human\", \"buttons\": [" + continued + ", " + row + "], \"auto\": 3}");
+            answers.add("{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], \"buttons\": [" + row + "], \"auto\": 3}");
+        }
+        for (String number : List.of("\"3\"", "3.0", "[3]", "{\"n\": 3}")) {
+            answers.add("{\"login\": true, \"stage\": \"human\", \"codeRequests\": [" + number + "], \"buttons\": [" + continued + "], \"auto\": 3}");
+            answers.add("{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3, " + number + "], \"buttons\": [" + continued + "], \"auto\": 3}");
+        }
+
+        for (String answer : answers) {
+            LoginJudgment judged = read(answer).orElseThrow();
+            assertThat(judged.flow().auto()).as(answer).isNull();
+            assertThat(judged.flow().autoDropped()).as(answer).isTrue();
+        }
+    }
+
+
+    @Test
+    @DisplayName("이어 가기로 적은 단추가 다시 보내기이기도 하면 스스로 누르지 않고, 다시 보내기가 다른 번호면 누른다")
+    void autoRefusesContinueThatIsResend() {
+        String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], %s\"auto\": 3}";
+        String continued = "\"buttons\": [{\"n\": 3, \"use\": \"continue\"}], ";
+        String twice = "\"buttons\": [{\"n\": 3, \"use\": \"continue\"}, {\"n\": 3, \"use\": \"resend\"}], ";
+        String others = "\"resend\": 4, \"buttons\": [{\"n\": 3, \"use\": \"continue\"}, {\"n\": 4, \"use\": \"resend\"}, 5], ";
+
+        for (String resend : List.of("3", "3.0", "\"3\"", "[3]")) {
+            assertThat(read(answer.formatted("\"resend\": " + resend + ", " + continued)).orElseThrow().flow().auto()).as(resend).isNull();
+        }
+        assertThat(read(answer.formatted(twice)).orElseThrow().flow().auto()).isNull();
+        assertThat(read(answer.formatted(continued)).orElseThrow().flow().auto()).isEqualTo(3);
+        assertThat(read(answer.formatted("\"resend\": null, " + continued)).orElseThrow().flow().auto()).isEqualTo(3);
+        assertThat(read(answer.formatted(others)).orElseThrow().flow().auto()).isEqualTo(3);
+    }
 }

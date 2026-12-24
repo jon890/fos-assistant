@@ -280,14 +280,14 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     /**
      * 실패했거나 목표를 이루지 못한 시도를 상한 안에서 다시 줄 세우고, 아니면 실패로 끝낸다(설계 「실패한 하위 작업 다시 하기」). 다음 시도는 같은 session 에
-     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6).
+     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6). 사이트가 막아 멈췄다고 보고한 시도도 다시 하지 않는다.
      * 사용자 잠금 안에서 부른다.
      *
      * @return 다시 줄 세웠다. 부르는 쪽이 차례 정하기를 부른다
      */
     private boolean retryOrFail(Long userId, DelegatedSubtask subtask, Instant now) {
         int max = properties.current().subtaskMaxRetries();
-        if (max > 0 && waits.noRetryReason(subtask.id(), subtask.queuedAt()).isEmpty()
+        if (max > 0 && !views.siteBlocked(subtask) && waits.noRetryReason(subtask.id(), subtask.queuedAt()).isEmpty()
             && subtasks.retry(subtask.id(), subtask.updatedAt(), now, max) == 1) {
             log.info("실패한 하위 작업을 까닭과 함께 다시 줄 세운다 subtaskId={} retry={}", subtask.id(), subtask.retryCount() + 1);
             return true;
