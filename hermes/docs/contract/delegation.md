@@ -127,7 +127,7 @@ Control Plane 이 내장 위임의 결과로 자동 turn 을 여는 근거다([A
 | 모델이 `delegate_task(action='continue')` 로 끝난 자식을 이어 돌리면 같은 `child_session_id` 로 두 hook 이 다시 불린다 | [`agent/subagents/spawn.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/spawn.py#L204) 의 `_build_child_agent`(`session_id`) |
 
 **Hermes 를 올릴 때 이 표를 다시 확인한다.** hook 이름이나 인자가 바뀌면 내장 위임의 결과로 답이 열리지 않고, 자식은 1시간 뒤 알림 줄로 끝난다.
-hook 이름, 인자, 부르는 스레드는 `hermes/tests/test_hermes_contract.py` 의 `test_subagent_hooks` 가 소스로 본다(선언은 `hermes_contract.py` 의 `SUBAGENT_HOOKS`).
+hook 이름, 인자, 부르는 스레드는 `hermes/tests/contract/test_hermes_contract.py` 의 `test_subagent_hooks` 가 소스로 본다(선언은 `hermes_contract.py` 의 `SUBAGENT_HOOKS`).
 
 #### 자식 session 행은 등록 hook 보다 먼저 만든다
 

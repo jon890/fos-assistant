@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 저장소 플러그인의 버전과 바뀐 점 조각을 PR 의 base 와 비교한다.
-// 규칙의 원본은 connectors/README.md 의 「버전과 바뀐 점」 이다. 변경 기록의 꼴은 hermes/tests/test_plugin_versions.py 가 본다.
+// 규칙의 원본은 connectors/README.md 의 「버전과 바뀐 점」 이다. 변경 기록의 꼴은 hermes/tests/connectors/test_plugin_versions.py 가 본다.
 //
 //   node scripts/checks/check-plugin-versions.ts [base, 기본 origin/main] [--head-ref <브랜치>] [--author <로그인>] [--bot <로그인>]
 //

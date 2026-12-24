@@ -23,7 +23,7 @@ from .context import (
 
 # 사건 실행에서도 묻지 않는 도구다. 읽기 경계의 toolset(`web`, `vision`, `todo`, `skills`)의 읽기 도구와
 # 부작용 없는 도구 찾기다. 이 밖의 내장 도구, 붙지 않은 MCP 서버의 도구, 다른 plugin 의 도구는 모두 묻는다.
-# Hermes 를 올릴 때 `hermes/tests/test_tool_guard_contract.py` 가 이 이름들의 toolset 을 다시 본다.
+# Hermes 를 올릴 때 `hermes/tests/contract/test_tool_guard_contract.py` 가 이 이름들의 toolset 을 다시 본다.
 SAFE_TOOLS = frozenset({
     "web_search", "web_extract", "vision_analyze", "skills_list", "skill_view", "todo_list",
     "tool_search", "tool_describe",

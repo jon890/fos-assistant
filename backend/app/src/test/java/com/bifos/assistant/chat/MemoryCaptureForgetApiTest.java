@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bifos.assistant.admin.memory.presentation.MemoryForgetAdminController;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -58,7 +57,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 기억 기록 API 가 지우기 기록을 「지웠어요」 줄로 내고, 다음 메시지 전에만 되돌리며, 다음 메시지와 관리자 확정이 지우기를 확정하는지 HTTP 경계에서 본다
+ * 기억 기록 API 가 지우기 기록을 「지웠어요」 줄로 내고, 다음 메시지 전에만 되돌리며, 다음 메시지가 지우기를 확정하는지 HTTP 경계에서 본다
  * (docs/features/memory/memory-capture-rules/spec.md 의 REQ4).
  */
 @BackendIntegrationTest
@@ -67,9 +66,6 @@ class MemoryCaptureForgetApiTest {
 
     @Autowired
     MemoryCaptureController captureController;
-
-    @Autowired
-    MemoryForgetAdminController adminController;
 
     @Autowired
     MemoryForgetting forgetting;
@@ -112,7 +108,6 @@ class MemoryCaptureForgetApiTest {
 
     private MockMvc mvc;
     private CurrentUser dad;
-    private CurrentUser admin;
     private Conversation conversation;
     private AgentExecution run;
 
@@ -121,12 +116,10 @@ class MemoryCaptureForgetApiTest {
     void setUp() {
         clean();
         ((StubHermesRunsClient)hermes).reset();
-        mvc = MockMvcBuilders.standaloneSetup(captureController, adminController).setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ChatResponseContract.matches()).build();
+        mvc = MockMvcBuilders.standaloneSetup(captureController).setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ChatResponseContract.matches()).build();
         String code = "forget-api-" + UUID.randomUUID().toString().substring(0, 8);
         AppUser dadRow = users.save(AppUser.of(code + "-dad@example.com", "아빠", GROUP, UserRole.MEMBER));
-        AppUser adminRow = users.save(AppUser.of(code + "-admin@example.com", "관리자", GROUP, UserRole.ADMIN));
         dad = current(dadRow);
-        admin = current(adminRow);
         Agent agent = primaries.make(dadRow, agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dadRow.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "지우기 기록", agent.id(), Instant.now()));
@@ -210,26 +203,6 @@ class MemoryCaptureForgetApiTest {
             .andExpect(jsonPath("$[0].status").value("FORGOTTEN"))
             .andExpect(jsonPath("$[0].title").value(""))
             .andExpect(jsonPath("$[0].undoable").value(false));
-    }
-
-
-    @Test
-    @DisplayName("관리자 확정은 그룹 사용자의 지우기 대기를 모두 확정하고, MEMBER 역할은 403 이다")
-    void adminSettles() throws Exception {
-        Memory memory = forgotten("회사 이야기", "아빠는 4471 회사에 다닌다");
-
-        signIn(dad);
-        mvc.perform(post("/api/v1/admin/memory/forget/settle"))
-            .andExpect(status().isForbidden())
-            .andExpect(matchesContract("admin"));
-        assertThat(memoryRepository.findById(memory.id())).isPresent();
-
-        signIn(admin);
-        mvc.perform(post("/api/v1/admin/memory/forget/settle"))
-            .andExpect(status().isOk())
-            .andExpect(matchesContract("admin"))
-            .andExpect(jsonPath("$.settled").value(1));
-        assertThat(memoryRepository.findById(memory.id())).isEmpty();
     }
 
 
