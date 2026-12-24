@@ -245,6 +245,13 @@ manifest 와 맞는 서버의 `payment_tools`에는 결제 맥락을 요청한 �
 
 manifest 와 맞는 서버가 상품 고르기 카드 도구(`execution_guard.offer_tool`)를 선언했으면 그 등록 이름을 `offer_tools` 칸에 넣는다. fos-ctx 는 그 호출의 정책 질의만 25초까지 기다린다. Control Plane 이 판정 안에서 판매처 화면을 다시 읽기 때문이다. `offer_tools`가 없는 옛 파일은 시도마다 3초를 기다린다.
 
+manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool`)를 선언했으면 그 등록 이름을 `prepare_tools` 칸에 넣는다. Control Plane 은 이 판정 안에서 외부 서비스를 읽어 승인 카드를 만들므로, fos-ctx 는 이 호출을 25초까지 기다리고 한 번만 묻는다.
+
+- 금융 준비의 시간 제한은 안쪽일수록 짧다. 대시보드의 도구 호출은 15초, Control Plane 의 준비 읽기는 17초다
+- Control Plane 은 준비를 시작한 뒤 22초가 지나면 승인 줄을 저장하지 않고 `deadline` 단계로 거절한다. fos-ctx 가 기다리기를 그만둔 뒤 카드가 뒤늦게 뜨지 않게 한다
+- 같은 호출이 다시 와도 사용자 줄의 잠금 아래에서 같은 키의 줄을 먼저 찾으므로 승인 줄은 하나다
+- fos-ctx 가 답을 받지 못하면 카드가 없다고 단정하지 않게, 결과를 모르고 카드가 늦게 뜰 수 있다는 글로 막는다
+
 대시보드 plugin 이 만드는 대응 파일은 항상 `"isolated": false` 를 싣는다. 이는 일반 에이전트의 profile 에 플러그인을 붙인 바인딩 설치를 뜻하며, `servers` 에는 소유 기록의 모든 서버와 뗀 서버 기록의 서버를 싣는다. manifest 를 읽지 못한 서버는 빈 `tools` 로 싣는다.
 
 `fos-ctx` 는 `isolated` 가 없으면 호환을 위해 `true` 로 읽고, `true` 또는 누락인 파일에서는 대응에 없는 MCP 도구와 `execute_code` 를 차단한다. 칸이 boolean 이 아니면 대응을 읽지 못한 것으로 처리해 MCP 도구, `execute_code`, 첨부 검사 도구를 차단한다. 이 호환·차단 규칙은 현행 설치 방식이 아니며, plugin 이 만드는 파일의 `false` 와 구별한다. 세 경우의 hook 처리는 [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 의 「플러그인 도구 호출을 묻는다」 가 갖는다.
