@@ -146,6 +146,7 @@ class ChatAttachmentTurnTest {
     /** 한 요청에 넣는 이미지 수의 상한이다. Hermes 가 이보다 많으면 요청을 거절한다. */
     private static final int MAX_IMAGES = 10;
 
+
     /** 실행 입력에서 넣지 못한 사진을 모두 열게 하는 안내다. */
     private static String notEmbedded(int count, String ordinals) {
         return "입력에 넣지 못한 사진 " + count + "장: " + ordinals + " 사진. 아직 보이지 않는다. 답하기 전에 이 사진마다 attachment_inspect를 불러 "
@@ -157,6 +158,7 @@ class ChatAttachmentTurnTest {
     private static String ordinals(int from, int to) {
         return IntStream.rangeClosed(from, to).mapToObj(i -> i + "번째").collect(Collectors.joining(", "));
     }
+
 
     @Autowired
     ChatService chat;
