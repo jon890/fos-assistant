@@ -13,7 +13,6 @@ import com.bifos.assistant.browser.domain.CrashedTabException;
 import java.util.function.Supplier;
 import static org.mockito.Mockito.reset;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -30,7 +29,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -90,7 +88,6 @@ class McpBrowserPageReadTest {
     private final UserBrowserRevival browsers = mock(UserBrowserRevival.class);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
-    private final EarlierLoginCards earlierLogins = mock(EarlierLoginCards.class);
     private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
     private final BrowserWorkPages workPages = new BrowserWorkPages();
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
@@ -207,17 +204,14 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("같은 사이트를 다시 열면 앞 대화 차례의 로그인 카드를 먼저 정리하고 남은 로그인 잠금을 확인한다")
-    void checksEarlierCardBeforeLoginHold() {
+    @DisplayName("로그인 잠금이 기다려도 풀리지 않으면 화면을 열지 않고 다시 부르라고 답한다")
+    void heldLoginDoesNotOpenScreen() {
         String url = "https://shop.example.com/";
         BrowserKey browserKey = caller.browserKey();
         when(tabs.loginInProgress(browserKey)).thenReturn(true);
         assertThat(text(tools.open(caller, url))).as("기다려도 풀리지 않으면 다시 부르라는 다음 방법이다")
             .contains("login_in_progress", "retry_after_seconds", "다음 방법: 같은 도구를 한 번 더 부른다").doesNotContain("사용자에게 바로 알린다");
         verify(tabs).awaitLoginReleased(browserKey);
-        var order = inOrder(earlierLogins, tabs);
-        order.verify(earlierLogins).siteUsed(execution, url);
-        order.verify(tabs).loginInProgress(browserKey);
         verify(tabs, never()).open(any(), any(), any(), anyBoolean(), any());
     }
 
@@ -471,12 +465,12 @@ class McpBrowserPageReadTest {
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
         List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12",
             PageRead.DESTINATION, "https://tickets.example.com/next"));
-        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due"));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due", ""));
         assertThat(message(tools.read(caller))).contains("사용자가 구매를 요청했을 때만", "browser_handoff", "조회만 맡았으면");
         assertThat(text(tools.read(caller))).doesNotContain("tickets.example.com/next");
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
 
-        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due,dialog"));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due,dialog", ""));
         assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain("조회만 맡았으면");
     }
 
@@ -486,7 +480,7 @@ class McpBrowserPageReadTest {
     void readOnDueScreenLeavesNextToolToInstruction() {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        PageRead due = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due");
+        PageRead due = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", "");
 
         when(execution.subtaskId()).thenReturn(5L);
         screenOn("A1", due);
@@ -512,7 +506,7 @@ class McpBrowserPageReadTest {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
-        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due"));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", ""));
 
         assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
             .doesNotContain("다음 구매 단계", "browser_handoff");
@@ -525,9 +519,10 @@ class McpBrowserPageReadTest {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "본인 인증", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", "", false, true));
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", "", false, true, "", "heading,keypad"));
 
-        assertThat(text(tools.click(caller, "e1"))).contains("identity_handoff_required", "type 은 identity");
+        assertThat(text(tools.click(caller, "e1"))).contains("identity_handoff_required", "type 은 identity").doesNotContain("keypad");
+        assertThat(sites.rule(31L, "call_1")).contains("identity_screen:heading,keypad");
         when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required", "VERIFY");
     }
@@ -945,7 +940,7 @@ class McpBrowserPageReadTest {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
-            earlierLogins, loginGuard, TestBrowserScopes.none(),
+            loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages);
     }
 

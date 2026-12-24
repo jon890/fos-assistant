@@ -63,19 +63,8 @@ public class CostEstimator {
         if (counted.isEmpty()) {
             return EstimatedCost.unknown();
         }
-        String priceProvider = provider;
-        String priceModel = model;
-        Optional<ModelProviderDeclaration> personal = personal(provider);
-        if (personal.isPresent()) {
-            ModelProviderDeclaration.Pricing pricing = personal.get().pricing();
-            if (pricing == null) {
-                return EstimatedCost.unknown();
-            }
-            priceProvider = pricing.provider();
-            priceModel = pricing.priceModel(model);
-        }
-        Optional<CatalogPrice> found = catalog.find(priceProvider, priceModel);
-        if (found.isEmpty() || found.get().price().isUnusable()) {
+        Optional<CatalogPrice> found = priceOf(provider, model);
+        if (found.isEmpty()) {
             return EstimatedCost.unknown();
         }
 
@@ -85,6 +74,36 @@ public class CostEstimator {
             micros.setScale(0, RoundingMode.HALF_UP).longValueExact(),
             CURRENCY,
             found.get().version());
+    }
+
+
+    /**
+     * 모델 가운데 가격을 몰라 금액을 낼 수 없는 것을 받은 순서로 낸다. 그 모델의 실행은 하루 한도에서 0원으로 센다.
+     *
+     * <p>가격표를 읽지 못했으면 비어 있다. 모든 모델의 가격을 모른다는 뜻이 아니라 판단할 수 없다는 뜻이다.
+     */
+    public Optional<List<String>> unpricedModels(String provider, List<String> models) {
+        if (!catalog.isAvailable()) {
+            return Optional.empty();
+        }
+        return Optional.of(models.stream().filter(model -> priceOf(provider, model).isEmpty()).toList());
+    }
+
+
+    /** 금액을 셀 수 있는 가격이다. 개인 구독 provider 는 선언의 가격 이름으로 찾는다. */
+    private Optional<CatalogPrice> priceOf(String provider, String model) {
+        String priceProvider = provider;
+        String priceModel = model;
+        Optional<ModelProviderDeclaration> personal = personal(provider);
+        if (personal.isPresent()) {
+            ModelProviderDeclaration.Pricing pricing = personal.get().pricing();
+            if (pricing == null) {
+                return Optional.empty();
+            }
+            priceProvider = pricing.provider();
+            priceModel = pricing.priceModel(model);
+        }
+        return catalog.find(priceProvider, priceModel).filter(found -> !found.price().isUnusable());
     }
 
 

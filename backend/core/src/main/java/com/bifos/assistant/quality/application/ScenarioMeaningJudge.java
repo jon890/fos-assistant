@@ -16,6 +16,7 @@ import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
 import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -66,7 +67,8 @@ class ScenarioMeaningJudge {
         try {
             ResolvedModelTier resolved = modelTiers.detachedChoice(evaluation, agent);
             session = runs.newModelSession(qualityRunId);
-            execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier(), session, ExecutionAdmission.BACKGROUND);
+            execution = executions.startDetached(evaluation, agent, resolved.choice(), resolved.tier(), session, ExecutionAdmission.BACKGROUND,
+                QuotaScope.EVALUATION);
             // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
             modelTiers.requireRunnable(evaluation, agent, resolved.choice());
             RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, session,
