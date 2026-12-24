@@ -1,5 +1,6 @@
 // 로컬 확인용 가짜 금융 워크벤치다. 실제 워크벤치와 증권 계좌에 연결하지 않고 data.json 의 지어낸 자료만 답한다.
 // 제안은 저장하지 않는다. 방금 올린 것은 다시 조회하면 보이고, 문항끼리 서로의 제안을 보지 않게 잠시 뒤 목록에서 사라진다.
+// data.json 의 waiting 은 전에 올려 승인을 기다리는 제안이라 늘 보인다.
 // 종목 제안만은 사용자가 승인한 것처럼 잠시 뒤 종목이 되고, 그 종목에 결정을 올리면 잠시 뒤 사라진다.
 // 체결 기록 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패한다.
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
@@ -8,7 +9,7 @@ import { serve } from "../stdio.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
-const { nodes, edges, ontology } = read("./data.json");
+const { nodes, edges, waiting, ontology } = read("./data.json");
 const declared = read("./assistant.json").tools;
 
 const text = (description) => ({ type: "string", description });
@@ -116,7 +117,7 @@ function detail(id) {
 }
 
 const LISTED_MS = 40_000;
-const APPROVED_AFTER_MS = 10_000;
+const APPROVED_AFTER_MS = 5_000;
 const SECURITY_MS = 10 * 60_000;
 const TEXT_LIMIT = 500;
 let recent = [];
@@ -124,7 +125,7 @@ let securities = [];
 
 function listed() {
   recent = recent.filter(({ at }) => Date.now() - at < LISTED_MS);
-  return recent.map(({ proposal }) => proposal);
+  return [...waiting, ...recent.map(({ proposal }) => proposal)];
 }
 
 function approvedSecurities() {
@@ -214,7 +215,8 @@ const TOOLS = {
       })),
   }),
   list_my_knowledge: () => page([]),
-  list_my_proposals: () => page(listed()),
+  list_my_proposals: ({ status }) =>
+    page(listed().filter((item) => !status || item.status === status)),
   record_trades: () => {
     throw {
       code: "INSUFFICIENT_SCOPE",

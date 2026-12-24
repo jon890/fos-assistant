@@ -7,6 +7,7 @@
     { "symbol": "V402", "name": "가온가상전기", "market": "KOSDAQ", "close": 12400 },
     { "symbol": "V403", "name": "다온가상케이블", "market": "KOSDAQ", "close": 7820 },
     { "symbol": "V404", "name": "누리가상계측", "market": "KR_ETC", "close": 3150 },
+    { "symbol": "V405", "name": "마루가상변전", "market": "KOSDAQ", "close": 9640 },
     { "symbol": "GSGR", "name": "가상그리드", "market": "NASDAQ", "close": 84.5 },
     { "symbol": "SPY", "name": "가상 S&P 500 ETF", "market": "US_ETC", "securityType": "FOREIGN_ETF", "close": 612.3 }
   ],

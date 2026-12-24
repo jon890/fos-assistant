@@ -253,6 +253,20 @@ test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안
   assert.equal(long.code, "VALIDATION_FAILED");
 });
 
+test("가짜 워크벤치는 승인을 기다리는 제안을 상태로 좁혀 늘 보여 주고 그 종목도 찾게 한다", (t) => {
+  const [waiting, rejected, found] = callFake(t, "valuation-ontology", [
+    ["list_my_proposals", { status: "PENDING" }],
+    ["list_my_proposals", { status: "REJECTED" }],
+    ["lookup_security", { ticker: "V405" }],
+  ]);
+  assert.match(waiting.items[0].payload.properties.reason, /변전소/);
+  assert.deepEqual(rejected.items, []);
+  assert.equal(
+    waiting.items[0].payload.links[0].fromId,
+    found.matches[0].security.id,
+  );
+});
+
 test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종목은 빈 목록으로 답한다", (t) => {
   const [found, none] = callFake(t, "valuation-ontology", [
     ["lookup_security", { ticker: "V401", market: "KOSPI" }],
