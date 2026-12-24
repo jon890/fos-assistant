@@ -528,8 +528,6 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1browsers~1{id}~1stop'
   /api/v1/admin/connections:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1connections'
-  /api/v1/admin/memory/forget/settle:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1memory~1forget~1settle'
   /api/v1/admin/memory-settings:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1memory-settings'
   /api/v1/admin/model-catalog:

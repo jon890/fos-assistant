@@ -4,7 +4,6 @@ import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -88,11 +87,6 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     /** 지운 때가 {@code before} 이전인데 값이 아직 남은 버전의 기억 번호다. 시간 정리가 확정한다. */
     @Query("select distinct r.id.memoryId from MemoryRevision r where r.erasedAt <= :before and r.storedContent <> ''")
     List<Long> findErasedPendingMemoryIds(@Param("before") Instant before);
-
-
-    /** 그 사용자들이 주인인 버전 가운데 지운 값이 아직 남은 것의 기억 번호다. 관리자 확정이 쓴다. */
-    @Query("select distinct r.id.memoryId from MemoryRevision r where r.ownerUserId in :userIds and r.erasedAt is not null and r.storedContent <> ''")
-    List<Long> findErasedPendingMemoryIdsOf(@Param("userIds") Collection<Long> userIds);
 
 
     /** 사용자 정리 때 그 사용자가 주인이던 변경 이력을 모두 지운다. 그룹 기억의 이력은 주인이 비어 있어 남는다. */

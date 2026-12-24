@@ -477,25 +477,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/connections
-  /api/v1/admin/memory/forget/settle:
-    post:
-      tags:
-      - admin
-      operationId: settleMemoryForget
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MemoryForgetSettleView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/admin/memory/forget/settle
   /api/v1/admin/memory-settings:
     get:
       tags:
@@ -2618,15 +2599,6 @@ components:
         code: { type: string }
         message: { type: string }
         current: { $ref: '#/components/schemas/AdminPlaybookFile' }
-    MemoryForgetSettleView:
-      type: object
-      required:
-      - settled
-      properties:
-        settled:
-          type: integer
-          format: int32
-          description: 바로 확정한 지우기 대기 수다
     SharedInstructionRestoreRequest:
       type: object
       required:

@@ -176,11 +176,6 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     List<Long> findForgottenIdsBefore(@Param("before") Instant before);
 
 
-    /** 그 사용자들이 주인인 지우기 대기 줄의 번호다. 관리자 확정이 쓴다. */
-    @Query("select m.id from Memory m where m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.FORGOTTEN and m.ownerUserId in :userIds")
-    List<Long> findForgottenIdsOf(@Param("userIds") Collection<Long> userIds);
-
-
     /** 사용자 정리 때 그 번호의 기억 항목을 지운다. 지운 행 수를 돌려준다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Memory m where m.id in :ids")
