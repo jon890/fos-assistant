@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
@@ -12,13 +13,16 @@ import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -40,6 +44,12 @@ public class LoginReopens {
     private final ConnectorHandoffRepository handoffs;
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskExecutionRepository executions;
+    private final SavedLogins savedLogins;
+
+
+    /** 사이트가 막은 카드 하나의 번호와 사이트다. */
+    private record Block(Long cardId, String site) {
+    }
 
 
     /** 하위 작업의 실행이 띄운 카드인가. 거짓이면 비서가 띄운 카드다. */
@@ -63,8 +73,58 @@ public class LoginReopens {
     }
 
 
-    /** 닫힌 로그인 카드의 다시 열기 상태다. 시간이 지나 닫힌 카드가 아니거나 이어 갈 일이 없으면 null 이다. */
+    /**
+     * 닫힌 로그인 카드의 다시 열기 상태다. 시간이 지나 닫힌 카드가 아니거나 이어 갈 일이 없으면 null 이다. 다시 열 수 있는 카드라도 뒤에 뜬 같은 사이트의 카드가 막혔으면
+     * 막힘이다({@link #siteBlocked}).
+     */
     public LoginReopen of(ConnectorAction card) {
+        LoginReopen state = own(card);
+        return state == LoginReopen.AVAILABLE && siteBlocked(card) ? LoginReopen.BLOCKED : state;
+    }
+
+
+    /** 뒤에 뜬 같은 사용자, 같은 사이트의 로그인 카드를 사이트가 막았고 그 뒤로 로그인에 성공한 적이 없는가. */
+    public boolean siteBlocked(ConnectorAction card) {
+        return !blockedByNewer(List.of(card)).isEmpty();
+    }
+
+
+    /** 한 사용자의 카드 가운데 {@link #siteBlocked} 인 것의 번호다. 뒤에 막힌 카드가 없으면 카드의 사이트를 풀지 않고 끝낸다. */
+    private Set<Long> blockedByNewer(Collection<ConnectorAction> cards) {
+        if (cards.isEmpty()) {
+            return Set.of();
+        }
+        Long userId = cards.iterator().next().userId();
+        var blocked = handoffs.findBlockedLoginsAfter(userId, cards.stream().map(ConnectorAction::id).min(Long::compare).orElseThrow());
+        if (blocked.isEmpty()) {
+            return Set.of();
+        }
+        var finished = handoffs.findFinishedLoginsSince(userId, blocked.stream().map(card -> card.handoff().at()).min(Instant::compareTo).orElseThrow());
+        var blocks = blocked.stream().filter(card -> siteOf(card).isPresent() && !loggedInAfter(card, finished))
+            .map(card -> new Block(card.id(), siteOf(card).orElseThrow())).toList();
+        return cards.stream()
+            .filter(card -> blocks.stream().anyMatch(block -> block.cardId() > card.id() && siteOf(card).filter(block.site()::equals).isPresent()))
+            .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    /** 막힌 카드가 뜬 뒤 같은 사이트에 로그인했는가. 카드로 마친 로그인과, 카드 없이 저장한 로그인으로 마친 로그인을 함께 본다. */
+    private boolean loggedInAfter(ConnectorAction blocked, List<ConnectorAction> finished) {
+        Instant since = blocked.handoff().at();
+        String site = siteOf(blocked).orElseThrow();
+        return finished.stream().filter(card -> card.handoff().closedAt() == null || card.handoff().closedAt().isAfter(since))
+            .anyMatch(card -> siteOf(card).filter(site::equals).isPresent())
+            || savedLogins.usedSince(blocked.userId(), site, since);
+    }
+
+
+    private static Optional<String> siteOf(ConnectorAction card) {
+        return ServiceConnectArgs.loginSiteOf(card).map(LoginSites::key);
+    }
+
+
+    /** 그 카드 한 장만 보고 정한 상태다. */
+    private LoginReopen own(ConnectorAction card) {
         if (!expired(card) || card.loginDispatch() == null) {
             return null;
         }
@@ -90,11 +150,13 @@ public class LoginReopens {
         var states = new HashMap<Long, LoginReopen>();
         for (ConnectorAction card : cards) {
             LoginReopen state = open.contains(card.id()) ? LoginReopen.AVAILABLE
-                : rest.contains(card.id()) && !nested.contains(card.id()) ? null : of(card);
+                : rest.contains(card.id()) && !nested.contains(card.id()) ? null : own(card);
             if (state != null) {
                 states.put(card.id(), state);
             }
         }
+        blockedByNewer(cards.stream().filter(card -> states.get(card.id()) == LoginReopen.AVAILABLE).toList())
+            .forEach(id -> states.put(id, LoginReopen.BLOCKED));
         return states;
     }
 
