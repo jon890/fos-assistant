@@ -6,9 +6,10 @@ import { Notice } from "@/components/ui/notice";
 /** 마지막 질문에 답이 없을 때 질문 아래에 두는 줄이다. 다시 시도할 수 있으면 단추를 함께 둔다 */
 export function NoAnswerRow({ onRetry }: { onRetry?(): void }) {
   return (
+    // 넓은 화면에는 질문 아래 틈에 복사, 답장 단추가 떠 있어 답장의 누르는 자리(44px) 아래로 내린다.
     <li
       data-testid="no-answer"
-      className="-mt-4 flex animate-fade-in items-center justify-end gap-2 text-xs text-muted-foreground"
+      className="-mt-4 md:mt-3 flex animate-fade-in items-center justify-end gap-2 text-xs text-muted-foreground"
     >
       <span>답을 받지 못했어요</span>
       {onRetry ? (
