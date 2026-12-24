@@ -93,7 +93,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 
 Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을 물려받아 기록의 실행이 이미 그 turn 이다. 바뀌지 않는다.
 
-응답 `MemoryCaptureView` 에 `answerExecutionId`(Long)를 더한다. `executionId` 는 뜻을 바꾸지 않고 그대로 둔다(기록을 남긴 실행). 웹은 `answerExecutionId ?? executionId` 로 답을 고른다. 배포하는 동안 칸이 없는 옛 응답도 지금처럼 그려진다.
+응답 `MemoryCaptureView` 에 `answerExecutionId`(Long)를 더한다. `executionId` 는 뜻을 바꾸지 않고 그대로 둔다(기록을 남긴 실행). 웹은 `answerExecutionId` 로만 답을 고른다.
 대화 주인 확인과 「남의 기록은 같은 404」 는 지금 `ConversationAccess.requireOwnId` 와 `capturesOf` 의 사용자 조건이 한다. 판정이 읽는 실행 줄도 같은 사용자와 같은 대화의 줄로 제한한다(`byResultNotice` 와 같은 조건).
 
 받아들이기, 고쳐서 받아들이기, 거절, 고치기, 되돌리기는 지금 경로(`/api/v1/memories/{id}`, `/memory-captures/{id}/undo`)를 그대로 쓴다. 카드의 모양과 단추, 「받아들이면 n개를 합쳐요」 도 지금 `memory-capture-list.tsx` 그대로다.
@@ -142,7 +142,6 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 
 **배포 순서.** PR1 의 스킬이 `propose_only` 를 부르므로 PR1 은 PR2 가 머지되고 배포된 뒤에 머지한다. 거꾸로면 지금 `McpController` 가 모르는 인자를 인자 오류로 거절해 문체 기억이 남지 않는다. 두 PR 의 구현은 따로 시작한다(스펙 DECISION16). 공개 글 목록 도구는 PR2 와 상관없이 동작한다.
 
-- PR2 의 응답 칸 추가는 옛 웹과 새 웹이 모두 읽는다(웹이 `answerExecutionId ?? executionId`). 서버와 웹의 배포 순서에 기대지 않는다.
 - 받은 실행 적기는 조건부 UPDATE 하나(비어 있거나, 새 값이 루트 turn 이고 적힌 값이 위임 실행이거나 답 없이 끝난 루트 turn 일 때만)라 두 turn 이 같은 결과를 동시에 물어도 먼저 적은 루트 turn 하나만 남는다. 붙을 답의 판정은 읽기만 한다. 결과 전달이 다시 시도되는 동안 목록을 읽으면 앞 시도의 답이나 「답 없음」 이 나올 수 있고, 다음 답이 끝날 때 다시 읽으면 맞춰진다.
 - 결과 전달의 마지막 시도가 `FAILED` 나 `STOPPED` 면 묶음으로는 붙을 답이 없다. 그 뒤 대화의 turn 이 그 결과를 도구로 받았으면 그 답 아래에 보이고, 아니면 기억 화면에만 보인다. 사용자가 결과를 다시 전달해 성공하면 새 시도의 답 아래로 옮긴다.
 - 깨우기의 결과 전달과 나중 turn 의 `agent_status` 가 같은 결과를 두고 겹치면 성공한 묶음의 turn 이 앞서고, 묶음이 실패했거나 진행 중이면 도구로 받은 turn 이다. 한 기록은 한 답에만 그린다.
