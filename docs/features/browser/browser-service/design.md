@@ -263,7 +263,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | `screen.ensure`(4단계 이미지 PR 에서 지웠다) | `{ pluginTabs }` | `{ tabId, url }`. 현재 창이 없으면 빈 탭을 만든다 | 다시 보내지 않는다 |
 | `screen.recover` | `{ tabId }`. 렌더러가 죽은 탭 | `{}`. 기존 렌더러 종료 처리를 실행 | 다시 보내지 않는다 |
 
-- `screen.read`의 `page`에는 격리된 실행 공간에서 읽기 식이 반환한 원값을 담는다. 글자 수와 요소 수 제한, 막힌 링크를 사람 몫으로 표시하는 처리, `shotUnsafe` 판정은 Control Plane의 `PageReadScript.parse`가 맡는다. TypeScript 원본은 누르기와 초점 옮기기의 `__COMMAND__` 분기까지 담고 `screen.read`는 명령 null로 실행한다. 이미지 검사는 Java가 도메인 목록과 상한을 치환한 기존 식과 TypeScript 식의 원값을 각각 직렬화해 바이트 단위로 대조한다.
+- `screen.read`의 `page`에는 격리된 실행 공간에서 읽기 식이 반환한 원값을 담는다. 글자 수와 요소 수 제한, 막힌 링크를 사람 몫으로 표시하는 처리는 Control Plane의 `PageReadScript.parse`가 맡는다. TypeScript 원본은 누르기와 초점 옮기기의 `__COMMAND__` 분기까지 담고 `screen.read`는 명령 null로 실행한다. 이미지 검사는 Java가 도메인 목록과 상한을 치환한 기존 식과 TypeScript 식의 원값을 각각 직렬화해 바이트 단위로 대조한다.
 - 서비스는 창이 뜬 순서와 부모 관계를 기억한다. 이전 서버가 보내는 `pluginTabs` 와 `busyRootTabIds.relay` 는 무시한다. 연결을 복구할 때는 연 창 관계와 CDP 탭 목록으로 순서를 되살린다. 창 사건과 목록이 잠깐 어긋나면 살아 있는 목록과 다시 맞추고 한 요청에는 고른 창 하나만 쓴다. `screen.tabs` 와 두 화면 읽기는 창을 열거나 닫거나 앞으로 가져오지 않는다. 주소로 가기처럼 창이 꼭 필요한 기존 호출만 빈 화면을 만든다.
 - Control Plane 이 승인과 차례 줄, 잠금, 닫아도 되는지의 판정을 갖는다. `screen.trim` 은 기존 정리 호출 자리에서만 쓰고 사람 차지, 로그인, 지킬 창의 기존 규칙을 그대로 적용한다.
 - 사진은 지금의 비밀번호 칸 가림, 비밀 칸과 막는 사이트의 끼워진 화면 판정, 문서가 바뀌었을 때의 폐기를 그대로 옮긴다. Control Plane 은 사진을 서명된 응답에서 받은 뒤 기존 도구 응답의 모양으로 바꾸고 가림 규칙을 적용한다.
