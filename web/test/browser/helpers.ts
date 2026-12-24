@@ -179,6 +179,24 @@ export async function openAppearance(page: Page): Promise<Locator> {
   return main;
 }
 
+/** 모서리가 지금 팩의 그 크기인지 본다. 값은 팩마다 달라 숫자로 적지 않는다. */
+export async function expectCorner(
+  target: Locator,
+  corner: "top-left" | "bottom-left" | "bottom-right",
+  size: "md" | "lg" | "2xl",
+) {
+  const expected = await target.page().evaluate((name) => {
+    const probe = document.createElement("div");
+    probe.style.borderRadius = `var(--corner-${name})`;
+    document.body.append(probe);
+    const radius = getComputedStyle(probe).borderTopLeftRadius;
+    probe.remove();
+    return radius;
+  }, size);
+  expect(expected, "팩이 모서리 값을 갖는다").not.toBe("0px");
+  await expect(target).toHaveCSS(`border-${corner}-radius`, expected);
+}
+
 /** 기본 비서 목록을 읽고 새 대화에 글을 쓸 수 있을 때까지 기다린다. */
 export async function waitForStartComposer(page: Page) {
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeEnabled();

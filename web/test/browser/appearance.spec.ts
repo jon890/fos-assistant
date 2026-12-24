@@ -19,6 +19,15 @@ function packRadio(main: Locator, name: string) {
     .getByRole("radio", { name });
 }
 
+/** 앞에서 고른 팩의 늦은 응답과 섞이지 않게, 이 팩을 저장한 응답만 기다린다. */
+function waitForPackSaved(page: Page, name: string) {
+  return page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/appearance/theme-pack") &&
+      response.request().postDataJSON().themePack === name,
+  );
+}
+
 /** 라디오는 숨어 있고 사람은 미리보기 상자를 누른다. */
 function choosePack(main: Locator, label: string) {
   return main
@@ -57,7 +66,7 @@ test("팩을 누르면 바로 바뀌고 되돌릴 수 있으며, 새로 고쳐�
   await expectPack(page, DEFAULT_THEME_PACK);
   await expect(packRadio(main, "물유리")).toBeChecked();
 
-  const saved = page.waitForResponse(SAVE_PACK);
+  const saved = waitForPackSaved(page, "large-text");
   await choosePack(main, "큰 글자");
   expect((await saved).status()).toBe(204);
   expect(await firstHtml(page)).toContain('data-theme-pack="large-text"');
@@ -92,11 +101,7 @@ test("저장하는 동안 다른 화면으로 떠나도 마지막에 고른 팩�
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
   await expectPack(page, "large-text");
 
-  const last = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/appearance/theme-pack") &&
-      response.request().postDataJSON().themePack === "large-text",
-  );
+  const last = waitForPackSaved(page, "large-text");
   release();
   await last;
   expect(sent, "보내는 동안 고른 것은 마지막 하나만 보낸다").toEqual([
@@ -112,7 +117,9 @@ test("저장하는 동안 다른 화면으로 떠나도 마지막에 고른 팩�
   expect(html).toContain('data-transparency="reduced"');
 });
 
-test("저장하지 못하면 앞의 팩으로 돌아가고 알린다", async ({ page }) => {
+test("저장하지 못하면 앞의 팩으로 돌아가 알리고, 본 알림은 떠났다 돌아오면 없다", async ({
+  page,
+}) => {
   const main = await openAppearance(page);
   await page.route(SAVE_PACK, (route) => route.abort());
   await choosePack(main, "살구");
@@ -122,6 +129,13 @@ test("저장하지 못하면 앞의 팩으로 돌아가고 알린다", async ({ 
   await expectPack(page, DEFAULT_THEME_PACK);
   await expect(packRadio(main, "물유리")).toBeChecked();
   await expect(main.getByRole("button", { name: "되돌리기" })).toHaveCount(0);
+
+  // 문서를 새로 열지 않고 화면만 옮겨 돌아온다.
+  await page.getByRole("link", { name: "대화로" }).click();
+  await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
+  await page.goBack();
+  await expect(packRadio(main, "물유리")).toBeChecked();
+  await expect(main.getByRole("alert")).toHaveCount(0);
 });
 
 test("투명도 줄이기를 켜면 새로 고쳐도 첫 HTML 부터 줄이고, 기기 설정으로 줄이고 있으면 알린다", async ({
