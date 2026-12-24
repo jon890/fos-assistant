@@ -186,7 +186,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `tools.<이름>.outbound` | 참이면 데이터를 계정 밖의 사람에게 보낸다는 선언이다. 참인 도구는 `approval` 이 `required` 이고 `grant` 가 거짓이어야 한다. `READ` 가 아니고 `approval` 이 `required` 인 도구가 빠뜨리면 manifest 를 거절한다. 그 밖의 도구는 거짓으로 채운다 |
 | `tools.<이름>.conversation_grant` | 참이면 승인 카드의 「이 대화에서 계속 허용」 을 받는다. 없으면 거짓이다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 선언한다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)) |
 | `tools.<이름>.identifiers` | 승인 카드가 길이로 가리지 않을 맨 위 인자 이름. `approval` 이 `required` 인 도구에만 선언한다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md)) |
-| `tools.<이름>.secret_arguments` | 기록과 로그에서 값을 가릴 인자 이름의 배열. 배열과 객체 안의 같은 이름도 가린다. 위험도와 상관없이 선언하고 `identifiers` 와 겹칠 수 없다. Control Plane 이 읽을 수 없는 선언이면 그 플러그인을 없는 플러그인으로 다룬다([ADR-20261225 / plugin-secret-arguments](../../../adr/ADR-20261225-plugin-secret-arguments.md)) |
+| `tools.<이름>.secret_arguments` | 기록과 로그에서 값을 가릴 인자 이름의 배열. 배열과 객체 안의 같은 이름도 가린다. 그 도구의 실패한 호출은 값을 모두 가리고 모양만 남긴다. 위험도와 상관없이 선언하고 `identifiers` 와 겹칠 수 없다. Control Plane 이 읽을 수 없는 선언이면 그 플러그인을 없는 플러그인으로 다룬다([ADR-20261225 / plugin-secret-arguments](../../../adr/ADR-20261225-plugin-secret-arguments.md)) |
 | `tools.<이름>.payment_context` | 참이면 판정이 허용할 때 그 대화의 마지막 결제 넘기기 맥락을 응답에 싣고 hook 이 인자 `_fos_payment` 로 넣는다. 없으면 거짓이다. `READ` 도구에만 선언한다(아래 「도구 호출 판정」) |
 | `tools.<이름>.control_plane_only` | 참이면 모델의 도구 목록에서 빼고 모델의 직접 호출을 거절한다. Control Plane 의 준비 경로에서는 보호 선언을 확인한 뒤에만 부른다. |
 | `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
