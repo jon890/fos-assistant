@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorConnectionRef;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;

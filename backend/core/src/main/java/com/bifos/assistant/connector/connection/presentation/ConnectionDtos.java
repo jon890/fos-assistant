@@ -18,8 +18,8 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.hermes.application.dto.ConnectorChange;
-import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
+import com.bifos.assistant.hermes.domain.ConnectorChange;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import com.bifos.assistant.shared.contract.common.AgentBindingStatus;
 import com.bifos.assistant.shared.contract.common.AgentConnectionResponse;
 import com.bifos.assistant.shared.contract.common.ConnectionStatusView;

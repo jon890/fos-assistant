@@ -1,5 +1,20 @@
 {
+  "attribution": {
+    "sessionUrl": false
+  },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != \"true\" ] || node --experimental-strip-types --no-warnings \"$CLAUDE_PROJECT_DIR/scripts/dev/cloud-session-setup.ts\"",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Bash",

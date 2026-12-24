@@ -268,7 +268,7 @@ async def _check_config_update(request):
         from hermes_cli.tools_config import (
             PLATFORMS, _coerce_platform_toolsets_value, _get_platform_tools, _get_plugin_toolset_keys)
         from hermes_cli.web_server_profiles import _config_profile_scope
-        from toolsets import TOOLSETS
+        from tools.toolsets import TOOLSETS
 
         missing = _missing_profile(profile)
         if missing is not None:

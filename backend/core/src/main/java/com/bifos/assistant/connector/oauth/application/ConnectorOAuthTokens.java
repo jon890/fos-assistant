@@ -10,7 +10,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthApp;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthRefresh;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthToken;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
@@ -153,8 +153,8 @@ public class ConnectorOAuthTokens {
 
 
     /**
-     * 그 연결의 갱신 잠금 안에서 일을 한다. 그동안 그 연결의 갱신과 토큰 통로 요청은 기다린다. 옮기기와 해제가 암호문의 refresh token 을
-     * 읽고 쓰는 동안 갱신이 그 값을 바꾸지 않게 하려는 것이다(설계 「배포 때 옮기기」).
+     * 그 연결의 갱신 잠금 안에서 일을 한다. 그동안 그 연결의 갱신과 토큰 통로 요청은 기다린다. 해제가 암호문의 refresh token 을
+     * 읽고 지우는 동안 갱신이 그 값을 바꾸지 않게 하려는 것이다.
      */
     public <T> T underRefreshLock(long connectionId, Supplier<T> work) {
         synchronized (lock(connectionId)) {
@@ -203,8 +203,7 @@ public class ConnectorOAuthTokens {
             }
             OAuthGrant grant = secrets.openSecrets(connection).map(ConnectionSecrets::oauth).orElse(null);
             if (grant == null) {
-                // 암호문에 refresh token 이 없다(붙여 넣기 연결이거나 옮기지 못한 연결). OAuth 파일을 읽던 갈래는 지웠다
-                // (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」). 대시보드를 부르지 않고 파일이 없을 때와 같이 답한다.
+                // 암호문에 refresh token 이 없다(붙여 넣기 연결이거나 다시 연결이 필요한 연결). 대시보드를 부르지 않고 `missing` 으로 답한다.
                 token = new Token(Outcome.MISSING, null, null);
             } else {
                 Grant answer = oauth.refresh(connection.vault(), connection.connectorId(), app.credentials(), grant.refreshToken());

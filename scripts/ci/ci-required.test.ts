@@ -7,7 +7,6 @@ import {
   SHARDS,
   combined,
   judge,
-  nameArgument,
   withShards,
   type Needs,
 } from "./ci-required.ts";
@@ -15,14 +14,23 @@ import {
 const ran = (result = "success") => ({ result });
 const flags = (value: string) =>
   Object.fromEntries(
-    ["backend", "web", "browser", "e2e", "hermes", "quality"].map((flag) => [
-      flag,
-      value,
-    ]),
+    [
+      "backend",
+      "web",
+      "browser",
+      "browser-pure",
+      "browser-related",
+      "e2e",
+      "hermes",
+      "quality",
+    ].map((flag) => [flag, value]),
   );
 const allRan: Needs = {
   changes: { result: "success", outputs: flags("true") },
   ...Object.fromEntries(BACKEND_JOBS.map((name) => [name, ran()])),
+  unit: ran(),
+  "browser-pure": ran(),
+  "browser-related": ran(),
   "e2e-tests": ran(),
   "browser-backend": ran(),
   ...Object.fromEntries(BROWSER_SHARDS.map((name) => [name, ran()])),
@@ -62,7 +70,7 @@ test("건너뛰기로 한 검사는 생략만 통과다. 판정 job 이 실패�
   const skipped: Needs = Object.fromEntries(
     Object.entries(allRan).map(([name, need]) => [
       name,
-      name === "changes" || name === "quality" ? need : ran("skipped"),
+      ["changes", "quality", "unit"].includes(name) ? need : ran("skipped"),
     ]),
   );
   skipped.changes = { result: "success", outputs: flags("false") };
@@ -94,7 +102,7 @@ test("브라우저는 판정을 통과해도 폭별 shard 가 모두 한 번씩 
     ...shards("desktop", 3),
   ]);
   const browser = verdicts.filter((verdict) =>
-    verdict.name.startsWith("browser-"),
+    ["browser-mobile", "browser-desktop"].includes(verdict.name),
   );
   assert.deepEqual(
     browser.map((verdict) => [verdict.name, verdict.pass]),
@@ -118,37 +126,95 @@ test("브라우저는 판정을 통과해도 폭별 shard 가 모두 한 번씩 
   );
 });
 
+test("검사 job 하나가 실패, 취소, 잘못 건너뜀, 결과 없음이면 그 이름이 실패하고 까닭에 job 이름이 나온다", () => {
+  const works = new Set(REQUIRED.flatMap((entry) => entry.works));
+  for (const work of works) {
+    for (const result of ["failure", "cancelled", "skipped", undefined]) {
+      const needs = { ...allRan, [work]: { ...allRan[work], result } };
+      const failed = judge(needs).filter((verdict) => !verdict.pass);
+      const owners = REQUIRED.filter((entry) => entry.works.includes(work));
+      assert.deepEqual(
+        failed.map((verdict) => verdict.name),
+        owners.map((entry) => entry.name),
+        `${work} ${result}`,
+      );
+      for (const verdict of failed)
+        assert.ok(verdict.reason.includes(work), verdict.reason);
+    }
+  }
+});
+
 test("필수 검사 이름은 한 번씩만 있다", () => {
   const names = REQUIRED.map((entry) => entry.name);
   assert.equal(new Set(names).size, names.length);
 });
 
-test("이름 하나만 판정하고 종료 코드로 결과를 낸다", async () => {
+test("명령은 이름마다 판정을 모두 내고, 하나라도 틀리면 종료 코드 1 로, Draft 의 가벼운 실행이면 0 으로 끝난다", async () => {
   const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
   const { fileURLToPath } = await import("node:url");
   const script = fileURLToPath(new URL("./ci-required.ts", import.meta.url));
-  const offline = {
-    ...process.env,
-    GITHUB_REPOSITORY: "",
-    GH_TOKEN: "",
-    GITHUB_STEP_SUMMARY: "",
-  };
-  const ok = spawnSync(process.execPath, [script, "hermes"], {
-    encoding: "utf8",
-    env: { ...offline, NEEDS: JSON.stringify(allRan) },
-  });
-  assert.equal(ok.status, 0, ok.stderr);
-  assert.match(ok.stdout, /^통과 hermes:/);
-  assert.doesNotMatch(ok.stdout, /backend/);
-  const failed = spawnSync(process.execPath, [script, "backend"], {
-    encoding: "utf8",
-    env: {
-      ...offline,
-      NEEDS: JSON.stringify({ ...allRan, [BACKEND_JOBS[0]]: ran("failure") }),
+  const dir = mkdtempSync(join(tmpdir(), "ci-required-"));
+  // 브라우저를 건너뛴 보통 PR 이라 shard 를 조회하지 않는다.
+  const fast: Needs = {
+    ...allRan,
+    changes: {
+      result: "success",
+      outputs: { ...flags("true"), browser: "false" },
     },
-  });
-  assert.equal(failed.status, 1);
-  assert.match(failed.stdout, /^실패 backend:/);
-  assert.throws(() => nameArgument(["unit"]), /필수 검사 이름이 아니다/);
-  assert.throws(() => nameArgument([]), /필수 검사 이름이 아니다/);
+    "browser-backend": ran("skipped"),
+    ...Object.fromEntries(BROWSER_SHARDS.map((name) => [name, ran("skipped")])),
+  };
+  const run = (name: string, needs: Needs) => {
+    const summary = join(dir, name);
+    const result = spawnSync(process.execPath, [script], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GITHUB_REPOSITORY: "",
+        GITHUB_RUN_ID: "",
+        GH_TOKEN: "",
+        GITHUB_STEP_SUMMARY: summary,
+        NEEDS: JSON.stringify(needs),
+      },
+    });
+    return { ...result, summary: readFileSync(summary, "utf8") };
+  };
+  try {
+    const ok = run("ok", fast);
+    assert.equal(ok.status, 0, ok.stderr);
+    for (const { name } of REQUIRED)
+      assert.match(ok.stdout, new RegExp(`^통과 ${name}:`, "m"));
+    for (const result of ["failure", "cancelled", "skipped"]) {
+      const failed = run(result, { ...fast, [BACKEND_JOBS[0]]: ran(result) });
+      assert.equal(failed.status, 1, result);
+      assert.match(
+        failed.stdout,
+        new RegExp(`^실패 backend: .*${BACKEND_JOBS[0]}=${result}`, "m"),
+      );
+      assert.match(failed.stdout, /^통과 hermes:/m);
+      assert.match(failed.summary, /\| backend \| 실패 \| .*\|/);
+    }
+    assert.equal(run("empty", {}).status, 1);
+    // Draft 의 가벼운 실행은 실패를 요약에만 남긴다. draft-checks 가 실패로 남으면 Ready 에서 모두 통과해도 머지가 막힌다.
+    const draft = (light: string): Needs => ({
+      ...Object.fromEntries(
+        Object.keys(allRan).map((name) => [name, ran("skipped")]),
+      ),
+      changes: { result: "success", outputs: { ...flags("false"), light } },
+      quality: { result: "success", outputs: { "web-result": "skipped" } },
+      unit: ran("failure"),
+    });
+    const light = run("light", draft("true"));
+    assert.equal(light.status, 0, light.stderr);
+    assert.match(light.stdout, /^실패 unit: .*unit=failure/m);
+    assert.match(light.summary, /\| unit \| 실패 \|/);
+    // 같은 실패라도 가벼운 실행이라고 분명히 정하지 않았으면 실패로 끝난다.
+    for (const value of ["false", ""])
+      assert.equal(run(`light-${value}`, draft(value)).status, 1, value);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

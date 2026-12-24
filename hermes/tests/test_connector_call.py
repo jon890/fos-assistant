@@ -105,7 +105,7 @@ class ConnectorCallTest(base.ConnectorGateCase):
         self.assertEqual(self.call(scope=""), (200, {"ok": True, "result": SCOPES}))
 
     def test_vault_call_is_refused(self):
-        """보관 파일을 읽던 `vault` 본문은 `values` 와 함께든 홀로든 400 이고 자식을 띄우지 않는다(설계 「PR3c 구현 개정」)."""
+        """보관 파일을 읽던 `vault` 본문은 `values` 와 함께든 홀로든 400 이고 자식을 띄우지 않는다(설계 「구현하며 정한 것」)."""
         with patch_plugin(self.plugin, "_run_connector_tool") as runner:
             for label, body in (
                 ("both", {"tool": "list_scopes", "values": {"token": OK_TOKEN}, "vault": "c1"}),

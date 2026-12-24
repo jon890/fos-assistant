@@ -162,24 +162,34 @@ export function movedTaskPlaces<T extends MoveCard>(
 }
 
 /**
- * 실패한 결과 전달을 그릴 메시지별로 나눈다. 가리키는 메시지를 불러왔지만 접히거나 이전 버전으로 숨었으면 그보다 번호가 작은 가장 가까운
- * 보이는 줄에 둔다. 불러오지 않았거나 둘 곳이 없으면 `tail` 이다.
+ * 실패한 결과 전달을 그릴 메시지별로 나눈다. 실패한 뒤 사용자 메시지나 비서 답이 더 있으면 대화가 이어진 것이라 그리지 않는다.
+ * 가리키는 메시지를 불러오지 않았으면 그 뒤가 이어졌다는 뜻이라 역시 그리지 않는다. 가리키는 메시지가 접혀 있으면 그보다 번호가 작은
+ * 가장 가까운 보이는 줄에 두고, 둘 곳이 없으면 `tail` 이다.
+ * `conversed` 는 대화가 이어졌는지 셀 줄이다. 화면은 조용히 접히는 예약 묶음을 뺀 줄을 준다.
  */
 export function failedDeliveryPlaces(
   deliveries: readonly DeliveryRef[],
-  turns: readonly { id: number | string }[],
+  turns: readonly { id: number | string; role: string }[],
   visible: readonly { turn: { id: number | string } }[],
+  conversed: readonly { id: number | string; role: string }[] = turns,
 ): { byMessage: Map<number, DeliveryRef[]>; tail: DeliveryRef[] } {
   const loaded = new Set(turns.map((turn) => turn.id));
   const shown = visible
     .map(({ turn }) => turn.id)
     .filter((id): id is number => typeof id === "number");
+  // 아직 저장 번호가 없는 줄은 지금 보내거나 받는 중이라 어느 실패보다 뒤다.
+  const spoken = conversed
+    .filter((turn) => turn.role === "USER" || turn.role === "ASSISTANT")
+    .map(({ id }) => (typeof id === "number" ? id : Infinity));
+  const lastSpoken = Math.max(0, ...spoken);
   const byMessage = new Map<number, DeliveryRef[]>();
   const tail: DeliveryRef[] = [];
   for (const delivery of deliveries) {
     const target = delivery.afterMessageId;
+    if (lastSpoken > (target ?? 0)) continue;
+    if (typeof target === "number" && !loaded.has(target)) continue;
     const place =
-      typeof target === "number" && loaded.has(target)
+      typeof target === "number"
         ? Math.max(...shown.filter((id) => id <= target))
         : -Infinity;
     if (Number.isFinite(place))

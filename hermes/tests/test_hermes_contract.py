@@ -15,6 +15,7 @@ node scripts/checks/check-hermes-contract.ts v2026.10.1
 """
 
 import ast
+import enum
 import json
 import os
 import pathlib
@@ -129,6 +130,78 @@ def _module_constant(tree, name):
     raise AssertionError("plugin 에 %s 가 없다" % name)
 
 
+def _ctx_hermes_uses(path):
+    """fos-ctx 파일 하나가 import 하는 Hermes `(모듈, 이름)`, 옮긴 모듈의 `(새 이름, 옛 이름)`, 읽지 못한 자리를 돌려준다."""
+    tree = _parse(path)
+    own = {item.stem for item in path.parent.glob("*.py")}
+    outside = set(sys.stdlib_module_names) | contract.THIRD_PARTY_PACKAGES | {"httpx"} | own
+    used, moved, unread = set(), set(), []
+
+    def literal(call):
+        """`import_module` 이나 `moved_module` 호출이 부르는 모듈 이름이다."""
+        func = call.func
+        called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if called not in ("import_module", "moved_module"):
+            return None
+        names = [arg.value for arg in call.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)]
+        if len(names) != len(call.args) or len(names) != (2 if called == "moved_module" else 1):
+            unread.append("%s:%d" % (path.name, call.lineno))
+            return None
+        if called == "moved_module":
+            moved.add((names[0], names[1]))
+        return names[0]
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module.split(".")[0] not in outside:
+            used |= {(node.module, alias.name) for alias in node.names}
+        elif isinstance(node, ast.Import):
+            unread += ["%s:%d" % (path.name, node.lineno) for alias in node.names
+                       if alias.name.split(".")[0] not in outside]
+
+    # 모듈 객체로 받은 것은 같은 함수에서 그 변수의 속성으로 쓴 이름을 센다.
+    for function in [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        bound = {}
+        for node in ast.walk(function):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+                module = literal(node.value)
+                if module is not None:
+                    bound[node.targets[0].id] = module
+        found = set()
+        for node in ast.walk(function):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in bound:
+                used.add((bound[node.value.id], node.attr))
+                found.add(node.value.id)
+        unread += ["%s:%s 의 %s" % (path.name, function.name, name) for name in set(bound) - found]
+    return used, moved, unread
+
+
+class FosCtxImportTest(unittest.TestCase):
+    """fos-ctx 가 import 하는 Hermes 이름과 선언이 서로 맞는지 본다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.used, cls.moved, cls.unread = set(), set(), []
+        for path in sorted((PLUGIN_DIR.parent / "fos-ctx").glob("*.py")):
+            # `moved_modules.py` 는 받은 이름을 그대로 import 한다. 이름은 부르는 쪽에서 읽는다.
+            if path.name == "moved_modules.py":
+                continue
+            used, moved, unread = _ctx_hermes_uses(path)
+            cls.used |= used
+            cls.moved |= moved
+            cls.unread += unread
+
+    def test_imports_match_declaration(self):
+        """fos-ctx 가 import 하는 Hermes 모듈과 이름이 선언과 같은지 본다."""
+        declared = {(module, name) for module, names in contract.FOS_CTX_IMPORTS.items() for name in names}
+        self.assertEqual([], self.unread, "이름을 읽을 수 없는 import 다. 문자열을 그대로 적는다")
+        self.assertEqual(sorted(declared), sorted(self.used), "hermes_contract.FOS_CTX_IMPORTS 를 코드에 맞춘다")
+
+    def test_moved_names_match_declaration(self):
+        """옮긴 모듈을 부르는 새 이름과 옛 이름의 짝이 선언과 같은지 본다."""
+        self.assertEqual(sorted(contract.FOS_CTX_MOVED.items()), sorted(self.moved),
+                         "hermes_contract.FOS_CTX_MOVED 를 코드에 맞춘다")
+
+
 class PluginDeclarationTest(unittest.TestCase):
     """plugin 이 쓰는 Hermes 지점과 선언이 서로 맞는지 본다. Hermes 를 올릴 때 확인할 목록이 빠지지 않게 한다."""
 
@@ -199,7 +272,7 @@ class PluginDeclarationTest(unittest.TestCase):
 
     def test_stdout_quiet_loggers_match_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "stdout_log.py")
-        declared = set(contract.STDOUT_LOG_QUIET_SOURCES) | set(contract.STDOUT_LOG_QUIET_AHEAD)
+        declared = set(contract.STDOUT_LOG_QUIET_SOURCES) | set(contract.STDOUT_LOG_QUIET_PREVIOUS)
         self.assertEqual(declared, set(_module_constant(tree, "QUIET_INFO_LOGGERS")))
 
     def test_generic_tool_error_type_matches_contract(self):
@@ -319,6 +392,11 @@ class HermesSourceTest(unittest.TestCase):
                   for key, value in zip(node.keys, node.values)
                   if isinstance(key, ast.Constant) and key.value == "error" and isinstance(value, ast.Constant)}
         self.assertIn(text, errors, "reload-plugins 의 받지 않은 profile 거절 글이 바뀌었다. 대시보드 plugin 의 다시 묻기를 고친다")
+
+    def test_mcp_sdk_pin(self):
+        """Hermes 가 고정한 mcp SDK 가 테스트가 쓰는 버전과 같은지 본다. 다르면 새 버전으로 원고 본문 표식 검사를 다시 돌린다."""
+        text = (self.root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r'"mcp==([0-9.]+)"', text)), {contract.MCP_SDK_VERSION})
 
     def test_profile_name_taken_refusal(self):
         """이미 있는 이름의 만들기 거절 글과 거절 종류가 Control Plane 이 이름 중복을 알아보는 기준과 같은지 본다."""
@@ -446,7 +524,7 @@ class HermesSourceTest(unittest.TestCase):
         for call in steered:
             self.assertTrue({keyword.arg for keyword in call.keywords if keyword.arg}
                             <= samples["run.steered"].keys())
-        approval = self.tree(self.root / "tools/approval.py")
+        approval = self.tree(self.root / contract.APPROVAL_GUARD["gate"][0])
         dictionaries = [{key.value for key in node.keys if isinstance(key, ast.Constant)}
                         for node in ast.walk(approval) if isinstance(node, ast.Dict)]
         notified = [keys for keys in dictionaries if {"command", "pattern_key", "allow_session"} <= keys]
@@ -479,12 +557,48 @@ class HermesSourceTest(unittest.TestCase):
             python_dependencies=manifest["python_dependencies"], path=None))
         self.assertEqual(1, len(warnings))
         self.assertIn("Discovery does not install dependencies", warnings[0][0])
-        self.assertEqual("PyYAML==6.0.3", warnings[0][2])
+        self.assertEqual("PyYAML==6.0.4", warnings[0][2])
 
-    def module_path(self, module):
+    def test_lazy_install_opt_out_blocks_default_plugins(self):
+        """이미지의 환경 값이 있으면 Hermes 가 설정과 상관없이 기본 plugin 을 받지 않는다."""
+        file, name, variable, denied = contract.DEFAULT_PLUGIN_FETCH_OPT_OUT
+        node = next(node for node in self.tree(self.root / file).body
+                    if isinstance(node, ast.FunctionDef) and node.name == name)
+        node.returns = None
+        for arg in node.args.args:
+            arg.annotation = None
+        namespace = {"os": os}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), file, "exec"), namespace)
+        with patch.dict(os.environ, {variable: "1"}):
+            self.assertEqual(denied, namespace[name](pathlib.Path("unused")))
+        dockerfile = pathlib.Path(__file__).resolve().parents[2] / "infra/local/hermes.Dockerfile"
+        self.assertIn("ENV %s=1\n" % variable, dockerfile.read_text(encoding="utf-8"))
+
+    def test_patch_body_alone_is_applied_as_v4a(self):
+        """`patch` 본문만 보낸 호출을 Hermes 가 `mode` 없이 V4A 패치로 적용한다. guard 는 그 인자를 검사해야 한다."""
+        file, shapes, name, body = contract.PATCH_SHAPE
+        nodes = [node for node in self.tree(self.root / file).body if getattr(node, "name", None) in (shapes, name)]
+        self.assertEqual([shapes, name], [node.name for node in nodes])
+        nodes[1].returns = None
+        for arg in nodes[1].args.args:
+            arg.annotation = None
+        namespace = {"Enum": enum.Enum}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), file, "exec"), namespace)
+        v4a = namespace[shapes].V4A
+        patch_body = "*** Begin Patch\n*** Add File: a\n+x\n*** End Patch"
+        for args in ({body: patch_body}, {body: patch_body, "mode": "replace"}):
+            with self.subTest(args=sorted(args)):
+                self.assertEqual(v4a, namespace[name](args))
+
+    def module_path(self, module, depth=0):
+        """모듈의 소스 파일이다. 옮긴 모듈의 옛 자리에 Hermes 가 남긴 연결 파일이면 옮긴 곳을 따라간다."""
         base = self.root.joinpath(*module.split("."))
         for candidate in (base.with_suffix(".py"), base / "__init__.py"):
             if candidate.is_file():
+                text = candidate.read_text(encoding="utf-8")
+                moved = re.search(r"moved to ``([\w.]+)``", text)
+                if "scripts/move/generate_shims.py" in text[:200] and moved and depth < 3:
+                    return self.module_path(moved.group(1), depth + 1)
                 return candidate
         return None
 
@@ -523,6 +637,45 @@ class HermesSourceTest(unittest.TestCase):
             self.assertTrue(methods, "%s.%s 가 없다" % (module, name))
             return methods[0]
         return node
+
+    def moved_modules(self):
+        """업스트림이 옮긴 모듈의 {옛 이름: 새 이름} 표다. 연결 장치가 없어진 버전에는 없다."""
+        table = self.root / "hermes_agent" / "compat" / "moves.py"
+        moves = {}
+        if table.is_file():
+            for node in ast.walk(self.tree(table)):
+                if isinstance(node, ast.Dict):
+                    moves.update({key.value: value.value for key, value in zip(node.keys, node.values)
+                                  if isinstance(key, ast.Constant) and isinstance(value, ast.Constant)})
+        return moves
+
+    def assert_current_name(self, module, moves):
+        parts = module.split(".")
+        old = [".".join(parts[:size]) for size in range(1, len(parts) + 1) if ".".join(parts[:size]) in moves]
+        self.assertEqual([], old, "옮긴 모듈의 옛 이름이다. 새 이름을 쓴다")
+
+    def test_dashboard_imports_are_current_names(self):
+        """dashboard plugin 의 선언이 옮긴 모듈의 옛 이름이 아닌지 본다."""
+        moves = self.moved_modules()
+        for module in sorted({module for module, _ in contract.SYMBOLS}):
+            with self.subTest(module=module):
+                self.assert_current_name(module, moves)
+
+    def test_fos_ctx_imports_reach_definitions(self):
+        """fos-ctx 가 import 하는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다."""
+        moves = self.moved_modules()
+        for module, names in contract.FOS_CTX_IMPORTS.items():
+            with self.subTest(module=module):
+                self.assert_current_name(module, moves)
+                base = self.root.joinpath(*module.split("."))
+                direct = next((path for path in (base.with_suffix(".py"), base / "__init__.py") if path.is_file()), None)
+                self.assertIsNotNone(direct, "%s 의 파일이 없다" % module)
+                self.assertEqual(direct, self.module_path(module), "%s 는 연결 파일이다. 옮긴 이름을 쓴다" % module)
+                for name in names:
+                    self.assertIsNotNone(self.resolve(module, name), "%s.%s 의 정의가 없다" % (module, name))
+        for new, old in contract.FOS_CTX_MOVED.items():
+            with self.subTest(old=old):
+                self.assertEqual(new, moves.get(old), "업스트림의 이동표가 %s 를 %s 로 넘기지 않는다" % (old, new))
 
     def test_symbols(self):
         for (module, name), shape in contract.SYMBOLS.items():
@@ -698,7 +851,7 @@ class HermesSourceTest(unittest.TestCase):
             return False
 
         def callers_of(name):
-            """tools, agent, gateway 의 `name` 호출을 가장 가까운 함수 이름으로 모은다. 함수 밖 호출은 `<함수 밖>` 이다."""
+            """approval, tools, agent, gateway 의 `name` 호출을 가장 가까운 함수 이름으로 모은다. 함수 밖 호출은 `<함수 밖>` 이다."""
             found = set()
 
             def visit(node, owner):
@@ -712,7 +865,7 @@ class HermesSourceTest(unittest.TestCase):
                     else:
                         visit(child, owner)
 
-            for top in ("tools", "agent", "gateway"):
+            for top in ("approval", "tools", "agent", "gateway"):
                 for source in sorted((self.root / top).rglob("*.py")):
                     if "tests" in source.relative_to(self.root).parts or name not in source.read_text(encoding="utf-8"):
                         continue
@@ -720,7 +873,7 @@ class HermesSourceTest(unittest.TestCase):
             return found
 
         points = contract.UNATTENDED_APPROVAL
-        relative, starter, variable = points["exec_ask"]
+        relative, starter, variable, caller = points["exec_ask"]
         node = function(self.tree(self.root / relative), starter)
         exports = [statement for statement in ast.walk(node) if isinstance(statement, ast.Assign)
                    and any(isinstance(target, ast.Subscript)
@@ -729,10 +882,18 @@ class HermesSourceTest(unittest.TestCase):
                            for target in statement.targets)
                    and isinstance(statement.value, ast.Constant) and statement.value.value == "1"]
         self.assertTrue(exports, "%s 에 os.environ[%r] = \"1\" 할당이 없다. %s" % (starter, variable, revisit))
+        self.assertTrue(calls(function(self.tree(self.root / relative), caller), starter),
+                        "%s 가 %s 를 부르지 않아 ask 표식이 켜지지 않는다. %s" % (caller, starter, revisit))
 
-        relative, deciders, gate, flag = points["ask_first"]
+        relative, deciders, flag = points["ask_first"]
         tree = self.tree(self.root / relative)
-        for decider in deciders:
+        shell_guard = contract.SANDBOX_APPROVAL["guards"][1]
+        self.assertTrue(calls(function(tree, shell_guard), deciders[0][0]),
+                        "%s 가 %s 를 부르지 않는다. %s" % (shell_guard, deciders[0][0], revisit))
+        _, scan, contexts = points["scan"]
+        self.assertTrue(calls(function(tree, scan), contexts),
+                        "%s 가 %s 를 부르지 않는다. %s" % (scan, contexts, revisit))
+        for decider, gate in deciders:
             node = function(tree, decider)
             gated = calls(node, gate)
             self.assertTrue(gated, "%s 가 %s 를 부르지 않는다. %s" % (decider, gate, revisit))
@@ -752,9 +913,10 @@ class HermesSourceTest(unittest.TestCase):
         self.assertTrue([statement for statement in assigns(node, flag) if variable in strings(statement.value)],
                         "%s 가 %s 를 %s 에서 계산하지 않는다. %s" % (presence, flag, variable, revisit))
 
-        _, name, expected = points["callers"]
-        self.assertEqual(expected, callers_of(name),
-                         "%s 를 부르는 함수가 선언과 다르다. 새 호출이 ask 문맥을 먼저 보는지 확인한다. %s" % (name, revisit))
+        for key in ("callers", "scan_callers"):
+            _, name, expected = points[key]
+            self.assertEqual(expected, callers_of(name),
+                             "%s 를 부르는 함수가 선언과 다르다. 새 호출이 ask 문맥을 먼저 보는지 확인한다. %s" % (name, revisit))
 
         relative, guard, first, second = points["execute_code"]
         node = function(self.tree(self.root / relative), guard)
@@ -808,7 +970,8 @@ class HermesSourceTest(unittest.TestCase):
                   "_floor_block": lambda command, **kwargs: None, "_yolo_active": lambda: False,
                   "hardline_scan_incomplete": lambda command: False, "_presence": human_gate,
                   "get_current_session_key": human_gate}
-        selected(relative, (shell_guard, tool_gate, approved, skip_container), guards)
+        helpers = contract.SANDBOX_APPROVAL["guard_helpers"]
+        selected(relative, (shell_guard, tool_gate, approved, skip_container, *helpers), guards)
         batch = SimpleNamespace(consume_prepared_guard=lambda *args: None)
         with patch.dict(sys.modules, {"agent.terminal_approval_batch": batch}):
             for command in ("rm -rf /workspace/tmp", "python -c \"import shutil; shutil.rmtree('/workspace/tmp')\""):
@@ -876,8 +1039,9 @@ class HermesSourceTest(unittest.TestCase):
         self.assertIsNone(_accepts(top_function(relative, name), shape))
         relative, name, setting, expected = contract.APPROVAL_GUARD["terminal_backend_key"]
         mappings = [node.value for node in self.tree(self.root / relative).body
-                    if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == name
-                                                           for target in node.targets)]
+                    if isinstance(node, (ast.Assign, ast.AnnAssign))
+                    and any(isinstance(target, ast.Name) and target.id == name
+                            for target in (node.targets if isinstance(node, ast.Assign) else [node.target]))]
         self.assertEqual(1, len(mappings), revisit)
         self.assertIsInstance(mappings[0], ast.Dict, revisit)
         values = [ast.literal_eval(value) for key, value in zip(mappings[0].keys, mappings[0].values)
@@ -906,7 +1070,7 @@ class HermesSourceTest(unittest.TestCase):
         for key, (relative, name, shape) in points.items():
             with self.subTest(point=key):
                 self.assertIsNone(_accepts(top_function(relative, name), shape))
-        writer = top_function("tools/file_tools_write_guards.py", "_check_approval_required_write")
+        writer = top_function("tools/builtin/files/guards.py", "_check_approval_required_write")
         for key in ("key", "resolve"):
             self.assertTrue(calls(writer, points[key][1]),
                             "Hermes 의 승인 파일 쓰기 판정이 %s 를 쓰지 않는다. %s" % (points[key][1], revisit))
@@ -999,10 +1163,11 @@ class HermesSourceTest(unittest.TestCase):
         for call in calls:
             self.assertEqual(set(), set(keywords) - {keyword.arg for keyword in call.keywords},
                              "%s hook 이 fos-ctx 가 읽는 인자를 넘기지 않는다" % hook)
-        id_fields = {field.target.id for cls in ast.walk(tree)
-                     if isinstance(cls, ast.ClassDef) and cls.name == "_CallIds"
+        ids_file, ids_class = contract.TOOL_TRACE_IDS
+        id_fields = {field.target.id for cls in ast.walk(self.tree(self.root / ids_file))
+                     if isinstance(cls, ast.ClassDef) and cls.name == ids_class
                      for field in cls.body if isinstance(field, ast.AnnAssign) and isinstance(field.target, ast.Name)}
-        self.assertEqual(set(), set(ids) - id_fields, "post_tool_call 의 식별 칸이 _CallIds 에 없다")
+        self.assertEqual(set(), set(ids) - id_fields, "post_tool_call 의 식별 칸이 %s 에 없다" % ids_class)
         relative, function, generic = contract.TOOL_RESULT_ERROR_TYPE
         observer = [node for node in ast.walk(self.tree(self.root / relative))
                     if isinstance(node, ast.FunctionDef) and node.name == function]

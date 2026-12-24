@@ -246,6 +246,32 @@ test("컨테이너가 쓰는 이미지는 오래됐어도 지울 목록에 넣�
   );
 });
 
+test("쓰는 이미지의 바탕 이미지는 더 최근 것이 여럿 있어도 남기고, 아무도 쓰지 않는 바탕만 지운다", () => {
+  const bases = ["old", "used", "new1", "new2"].map((tag, created) => ({
+    name: `fos-local-hermes-base:${tag}`,
+    created,
+  }));
+  assert.deepEqual(staleImages(bases, ["fos-local-hermes:used-d0cf11e0"]), [
+    "fos-local-hermes-base:old",
+  ]);
+  assert.deepEqual(
+    staleImages(bases, ["fos-local-hermes:used-d0cf11e0-root"]),
+    ["fos-local-hermes-base:old"],
+  );
+});
+
+test("사용자 번호를 바꾼 브라우저 이미지를 남기면 쓰는 중이든 최근 것이든 그 바탕도 함께 남긴다", () => {
+  const images = ["a", "b", "c", "d"].flatMap((tag, at) => [
+    { name: `fos-local-browser:${tag}`, created: at * 2 },
+    { name: `fos-local-browser:${tag}-u1000`, created: at * 2 + 1 },
+  ]);
+  // 최근 셋은 d-u1000, d, c-u1000 이고 a-u1000 은 컨테이너가 쓴다
+  assert.deepEqual(staleImages(images, ["fos-local-browser:a-u1000"]), [
+    "fos-local-browser:b-u1000",
+    "fos-local-browser:b",
+  ]);
+});
+
 test("로컬 스택이 만들지 않은 이름의 이미지와 태그 없는 이미지는 아무리 많아도 고르지 않는다", () => {
   const others = ["mysql:", "fos-local-webhook:", "x/fos-local-web:"];
   const images = others.flatMap((prefix) =>

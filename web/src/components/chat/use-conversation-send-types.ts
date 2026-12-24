@@ -48,5 +48,6 @@ export type ConversationSend = {
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
     onAttachmentsGone?: (ids: number[]) => void,
+    card?: boolean,
   ): Promise<boolean>;
 };

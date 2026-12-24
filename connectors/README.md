@@ -367,7 +367,7 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 
 한 PR 에 조각 하나를 기본으로 둔다. 의존성 갱신 PR(Dependabot)처럼 작성자가 조각을 쓰지 못하는 PR 은 머지 전에 코디네이터가 조각을 더한다. main 에 들어간 조각은 고치거나 지우지 않는다.
 
-**버전 PR**: main 에 조각이 들어오면 `.github/workflows/plugin-version.yml` 이 계약 버전 봇과 같은 App 으로 `plugin-version` 브랜치의 PR 하나를 연다. 계약 버전 PR 처럼 코디네이터가 머지한다.
+**버전 PR**: main 에 조각이 들어오면 `.github/workflows/version-plugin.yml` 이 계약 버전 봇과 같은 App 으로 `plugin-version` 브랜치의 PR 하나를 연다. CI 를 통과하면 계약 버전 PR 처럼 `version-automerge.yml` 이 머지하고, 조건에 맞지 않으면 까닭을 PR 댓글로 남긴다. 조건은 [API 계약 설계](../docs/features/platform/api-contracts/design.md) 의 "버전과 변경 기록" 이 갖는다.
 그 PR 은 `node scripts/checks/plugin-changes.ts apply` 의 결과만 담는다. 조각이 main 에 들어온 순서대로 조각마다 등급만큼 버전을 한 칸 올리고, 그날 날짜로 `CHANGELOG.md` 맨 위에 그 조각의 줄을 항목으로 쓴 뒤 조각을 지운다. 커리어의 `package.json` 과 서버 버전처럼 정의 파일과 같은 값인 자리도 함께 올린다.
 버전과 바뀐 점을 담는 연결 카탈로그 계약 자료 `test/resources/connector-argument-catalog.json` 도 `scripts/checks/plugin-version-apply.ts` 가 함께 다시 만든다. 버전 검사는 이 파일을 apply 결과 밖이어도 받고, 내용은 hermes-python 의 producer 대조 테스트가 본다.
 버전 PR 이 머지되기 전에 배포하면 화면에는 그동안 옛 버전과 옛 바뀐 점이 보인다. 배포와 다시 설치는 버전을 비교하지 않으므로 동작은 같다.
@@ -396,11 +396,11 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 읽은 범위에서 하나라도 어기면 화면에 "바뀐 점" 절이 없다. 글자는 서식 없이 그대로 보인다.
 전체 기록은 `assistant.json` 의 `changelog_url` 로 연다. 저장소 플러그인은 모두 적고 `hermes/tests/test_plugin_versions.py` 가 버전, 변경 기록, 주소를 함께 본다.
 
-## 운영자가 켜는 방법
+## 운영에 켜지는 조건
 
-저장소에 있는 플러그인은 운영자가 대시보드의 플러그인 목록에 올려야 카탈로그에 나온다.
-목록의 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
-그 항목의 `command` 는 Bun 실행 파일이어야 한다. 의존성은 빌드한 묶음 파일에 들어 있다.
+저장소에 있는 플러그인은 배포한 묶음 루트에 디렉터리가 있으면 저절로 카탈로그에 나온다. 머지하면 다음 배포부터 모든 사용자에게 보이므로, 운영에 올릴지를 머지 리뷰에서 함께 정한다.
+`operator_env` 나 `url` 값이 필요한 플러그인과 다른 저장소의 플러그인만 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 에 적는다. 규칙과 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
+`FOS_ASSISTANT_CONNECTOR_COMMAND` 와 목록 항목의 `command` 는 Bun 실행 파일이어야 한다. 의존성은 빌드한 묶음 파일에 들어 있다.
 
 ## assistant.json
 
