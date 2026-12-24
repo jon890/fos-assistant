@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import type { PersonalCategory } from "@fos/shared/lib/model-tiers.ts";
-import { ADDED_MODELS_MAX, changeAddedModels } from "../../lib/added-models.ts";
+import { ADDED_MODELS_MAX, saveAddedModel } from "../../lib/added-models.ts";
 import type { SaveLock } from "./personal-category-settings.tsx";
 
 type Props = {
@@ -66,10 +66,7 @@ export function AddedModels({ category, lock, onSaved }: Props) {
     await lock.run(async () => {
       setMessage(null);
       focusNext.current = input.current;
-      const result = await changeAddedModels(category.id, (names) => [
-        ...names.filter((item) => item !== added),
-        added,
-      ]);
+      const result = await saveAddedModel(category.id, "ADD", added);
       if (!result.ok && result.reason === "REJECTED") {
         setMessage({
           kind: "NAME",
@@ -95,9 +92,7 @@ export function AddedModels({ category, lock, onSaved }: Props) {
     await lock.run(async () => {
       setMessage(null);
       focusNext.current = button;
-      const result = await changeAddedModels(category.id, (names) =>
-        names.filter((item) => item !== model),
-      );
+      const result = await saveAddedModel(category.id, "REMOVE", model);
       if (result.ok) {
         focusNext.current = input.current;
         onSaved(result.category);

@@ -107,6 +107,26 @@
   outline-offset: var(--focus-offset);
 }
 
+/*
+ * 보이는 크기는 두고 누르는 자리만 가로세로 44px 까지 넓힌다. 작은 단추와 글 단추에 단다(ui-redesign 설계 DECISION7).
+ * 넓힌 자리가 이웃의 보이는 단추를 덮거나 서로 겹치면 간격을 벌린다. `overflow` 로 자르는 요소에 달면 넓힌 자리도 잘린다.
+ * 자리를 정하는 클래스(`absolute`)를 함께 쓸 수 있게 `position` 은 우선순위 없이 둔다.
+ */
+@utility touch-area {
+  :where(&) {
+    position: relative;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+}
+
 :root {
   --focus-width: 2px;
   --focus-offset: 2px;

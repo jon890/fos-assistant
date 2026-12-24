@@ -19,7 +19,7 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/check-mysql-m
 | 「판단 피드백 표」 | `decision_feedback_event` |
 | 「먼저 살펴보기 표」 | `proactive_check` |
 | 「예약 작업 표」 | `task`, `task_run` |
-| 「사용자 브라우저 표」 | `user_browser`, `browser_saved_login` |
+| 「사용자 브라우저 표」 | `user_browser`, `browser_saved_login`, `browser_login_site_display` |
 | 「암호화 key 표」 | `user_data_key`, `server_secret` |
 
 ## 첨부 삭제 요청
@@ -313,6 +313,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `connector_action`과 `connector_action_execution`은 대화에 묶인 `SCRUB` 대상이다.
 두 줄의 본문과 key 참조만 지우고 상태·시각·도구·위험도·해시·ticket과 중복 방지 식별자는 남긴다.
+로그인 카드가 처음 고른 공개 표시(`login_site_display`)도 지운다. 카드를 닫을 때도 이 칸을 비운다.
 결제 묶음 상태(`payment_flow`, `payment_flow_key_id`)와 다시 누르기 증거(`resubmit_evidence`)도 본문으로 지우고, 묶음 상태가 없으면 일정이 그 줄을 풀지 못하므로 `payment_wait_since` 를 함께 비운다. 묶음 번호(`payment_root_id`)와 두 claim 시각은 남긴다.
 검사는 삭제 전 본문과 key가 모두 있었는지 확인하고 나머지 모든 칸과 다른 사용자의 줄을 비교한다.
 `PENDING`, `EXECUTING`, `UNKNOWN`, `WAITING` 줄은 본문을 보존한다. 성공한 금융 주문의 본문은 대화 삭제 때 지운다.
@@ -321,7 +322,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 자세한 지연 조건은 [플러그인 도구 정책과 승인](../../docs/features/connectors/connector-policy/flow.md#대화-삭제-뒤-승인-본문-정리)이 갖는다.
 
 보관 기간 정리는 `AttachmentCleaner`, `ArtifactCleaner`, `MediaObservationCleaner`, `ContentDraftCleaner`가 파일과 관찰·원고 본문을 다룬다.
-`NotificationCleaner`, `AttentionEventCleaner`, `DecisionFeedbackCleaner`는 기간이 지난 기록을 지운다.
+`NotificationCleaner`, `DecisionFeedbackCleaner`는 기간이 지난 기록을 지운다.
 주기 정리와 예약 만료는 사용자 삭제를 대신하지 않는다.
 
 ## 사용자와 에이전트 표
@@ -1212,6 +1213,12 @@ action을 지우면 실행 내용도 지운다.
 `service_container_id` 는 브라우저 서비스의 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. 켜기가 줄을 `RUNNING` 으로 둘 때 `container_id` 와 같은 값을 적고, 끄기와 상태 맞추기가 함께 비운다. 두 값이 다르면 그 컨테이너는 열쇠를 받지 못한 것이라 다음에 쓸 때 껐다 켠다. 열쇠는 이 표에 두지 않는다. 설계는 [브라우저 서비스 설계](../../docs/features/browser/browser-service/design.md) 의 "열쇠" 가 갖는다.
 `agent_control_at` 은 이전 버전으로 되돌릴 때 쓰는 컬럼이다. 현재 스위치는 `app_user.browser_agent_off_at` 에 있다.
 
+### browser_login_site_display
+
+익명으로 받은 공개 문서와 대조한 로그인 사이트의 표시다. 등록 도메인(`site`)마다 한 줄이다. `display_name`과 `icon_png`는 따로 확인하고 각 값을 확인한 로그인 호스트(`name_host`, `icon_host`)와 읽기 시작한 시각(`name_read_at`, `icon_read_at`)도 따로 둔다. 로그인 호스트가 같은 카드에서만 그 값을 다시 쓴다. 더 나중에 읽기 시작한 성공 값만 해당 칸을 바꾼다. 그림은 최대 64×64 픽셀, 24 KiB의 정지 PNG다.
+
+사용자와 대화의 외래 키가 없는 공용 표다. 열린 카드의 첫 표시는 `connector_action.login_site_display`가 갖는다. 첫 카드에 파비콘이 없었으면 그 선택도 카드가 닫힐 때까지 유지한다. 경계와 표시 순서는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md)가 갖는다.
+
 ### browser_saved_login
 
 사용자가 사이트마다 저장한 로그인 정보와 간편인증 본인 정보다. 사용자 하나에 종류(`kind`)와 사이트(로그인 화면의 등록 도메인)마다 한 줄이고 `(user_id, kind, site)` 가 유일하다. 결정은 [ADR-20261201 / saved-login](../../docs/adr/ADR-20261201-saved-login.md), 판정과 흐름은 [로그인 정보 보관과 대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR2 저장 표" 가 갖는다.
@@ -1257,7 +1264,7 @@ action을 지우면 실행 내용도 지운다.
 | --- | --- |
 | `detail_json`, `detail_key_id` | 제안의 글, 근거, 모델이 낸 자유 JSON 을 사용자 데이터 key 로 암호화한 본문과 key 식별자. 암호화가 꺼져 있으면 평문이고 key 식별자는 비어 있다. AAD 는 사용자와 `dedupe_key` 로 정한다. 크기만 검사하고 구조를 보지 않는다 |
 | `dedupe_key` | 실행 번호와 결과 블록 안의 항목 식별자(없으면 순번)의 SHA-256 16진수. `(user_id, dedupe_key)` 가 유일해 같은 실행의 같은 결과를 다시 받아도 제안이 하나다. 모델이 정한 topic 값으로 날짜를 넘는 중복을 막지 않는다 |
-| `expires_at` | 받아들이지 않은 제안이 할 일 목록과 지금 화면에서 빠지는 시각. 받아들이면 비운다 |
+| `expires_at` | 받아들이지 않은 제안이 할 일 목록에서 빠지는 시각. 받아들이면 비운다 |
 
 옛 발견과 문제 후보를 옮긴 줄의 `dedupe_key` 는 `legacy:<옛 테이블>:<옛 번호>`(예: `legacy:proactive_check_finding:<번호>`)이고, 옛 분류 원문은 `detail_json` 의 `legacy` 필드에 있다. 그 옛 표와 옮기던 기동 이관 코드는 지웠고, 옮긴 줄은 다른 제안 줄과 같게 다룬다. 옮기는 방법은 [`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "옛 발견과 문제 후보 옮기기" 가 갖는다.
 
@@ -1387,36 +1394,35 @@ action을 지우면 실행 내용도 지운다.
 
 ### decision_feedback_event
 
-제안 하나의 사건 한 줄이다. 덧붙이기만 하고 고치지 않는다. 옛 발견을 제안 줄로 옮길 때 사건 열쇠를 `check_finding:<번호>` 에서 `follow_up:<공개 식별자>` 로 바꾼 줄이 있다. 그 이관 코드는 지웠고 옮기지 못한 옛 열쇠의 줄은 그대로 남는다. 사건의 뜻과 보관은 [`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md) 가 갖는다. `subject_key` 가 같은 제안의 사건을 잇는 열쇠이고, 지금 화면의 `itemKey` 와 같은 모양이다.
+제안 하나의 사건 한 줄이다. 덧붙이기만 하고 고치지 않는다. 옛 발견을 제안 줄로 옮길 때 사건 열쇠를 `check_finding:<번호>` 에서 `follow_up:<공개 식별자>` 로 바꾼 줄이 있다. 그 이관 코드는 지웠고 옮기지 못한 옛 열쇠의 줄은 그대로 남는다. 사건의 뜻과 보관은 [`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md) 가 갖는다. `subject_key` 가 같은 제안의 사건을 잇는 열쇠이고, `<종류>:<식별자>` 모양이다.
 사용자를 지우면 함께 지운다. 다른 사용자는 관리자여도 읽지 못한다.
 `conversation_id` 의 외래 키도 `ON DELETE CASCADE` 지만 대화 줄은 지우지 않으므로, 대화를 지우면 서비스가 `conversation_id` 로 그 대화의 사건을 지운다.
 실행을 지우면 그 번호 칸만 비운다(`ON DELETE SET NULL`). 살펴보기 줄을 가리키던 `source_check_id` 는 읽는 곳이 없어 지웠다(`V20261105040323`). 살펴보기와는 `origin_execution_id` 로 잇는다.
 제목, 본문, 인자, 결과 글, 모델이 쓴 글을 담는 칸이 없다. 바뀐 칸은 이름만 남기고 값은 담지 않는다.
 
-지금 화면의 숨김, 미루기, 복원과 노출, 열기, 동작도 이 표의 사건이다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "저장"). 아래 칸이 쓰인다.
+카드의 숨김, 미루기, 복원 같은 제어 사건도 이 표에 남는다. 아래 칸이 쓰인다.
+지금 화면의 판정은 지워 그 노출, 열기, 동작과 제어 사건은 더 생기지 않는다([까닭](../../docs/features/proactive/attention/flow.md#후보와-trigger)). 이미 저장된 줄은 보관 기간 정리를 따른다.
 
 | 칸 | 뜻 |
 | --- | --- |
-| `card_key` | 같은 항목이 다른 카드에 있을 때 숨김과 미루기의 범위를 나눈다. 값은 카드 열쇠를 대문자로 쓴 것이다. 제어 사건(`DISMISSED`, `POSTPONED`, `RESTORED`)만 갖고 노출, 열기, 동작은 비어 있다 |
+| `card_key` | 같은 항목이 다른 카드에 있을 때 숨김과 미루기의 범위를 나눈다. 값은 카드 열쇠를 대문자로 쓴 것이다. 제어 사건(`DISMISSED`, `POSTPONED`, `RESTORED`)만 갖는다 |
 | `until_at` | 미루기가 끝나는 시각 |
-| `event_key` | 서버가 검증한 요청 키나 노출 키. `(user_id, event_key)` 가 유일(`uk_decision_feedback_event_user_event_key`)해 같은 키의 재전송이 한 줄이 된다 |
-| `subject_version` | 제어 사건에서는 그때 항목의 상태 지문이다. 숨김은 숨긴 상태이고, 이 값이 바뀌면 다시 보인다. 노출, 열기, 동작도 그때의 상태 지문이다 |
-| `reason_code` | 제어 사건은 `ATTENTION_HIDE`, `ATTENTION_SNOOZE`, `ATTENTION_RESTORE` 다. 노출, 열기, 동작은 `<계기>@<판정>`(예: `EXECUTION_FAILED@NOW`)이고 이관한 옛 사건은 `<계기>` 뿐이다 |
+| `event_key` | 서버가 만든 사건 열쇠. `(user_id, event_key)` 가 유일(`uk_decision_feedback_event_user_event_key`)해 같은 키의 재전송이 한 줄이 된다 |
+| `subject_version` | 제어 사건에서는 그때 항목의 상태 지문이다. |
+| `reason_code` | 사건을 남긴 까닭의 고정 이름이다. 지운 지금 화면의 옛 줄에는 `ATTENTION_HIDE`, `ATTENTION_SNOOZE`, `ATTENTION_RESTORE` 와 `<계기>@<판정>` 이 남아 있다 |
 
-- 지금 화면의 항목 가운데 제안이 아닌 것과 노출, 열기, 복원은 `subject_type` 이 `ATTENTION_ITEM` 이고 `subject_key` 는 지금 화면의 `itemKey` 다. 제안 항목의 숨김과 미루기는 그 제안의 종류와 열쇠로 남기고 제안한 대화와 실행을 채운다
-- 새 사건 종류는 `SHOWN`(노출, 주체 `SYSTEM`), `OPENED`, `ACTED`, `RESTORED` 다
+- `subject_type` 이 `ATTENTION_ITEM` 인 줄은 지운 지금 화면이 남긴 것이다. 저장된 줄을 읽으려고 enum 이름만 남긴다
+- `SHOWN`, `OPENED` 도 지운 지금 화면의 사건이라 이름만 남긴다. `ACTED`, `RESTORED` 는 맡길 일 목록이 쓴다
 - **색인 `idx_decision_feedback_event_control`(`user_id`, `card_key`, `subject_key`, `id`)이 현재 제어를 읽는다.** 카드와 항목마다 `id` 가 가장 큰 제어 사건이 현재값이다
-- 숨김, 미루기, 복원은 부르는 쪽 트랜잭션에서 필수로 저장하고 실패하면 요청도 실패한다. 노출, 열기, 동작은 관측용이라 실패해도 응답을 낸다
+- 제어 사건은 부르는 쪽 트랜잭션에서 필수로 저장하고 실패하면 요청도 실패한다
 - 보관 기간 정리(`DecisionFeedbackCleaner`)는 카드마다 항목마다 마지막 숨김과 기한이 안 지난 미루기를 남긴다
 - 옛 `attention_control`, `attention_event` 의 값은 `event_key` 가 `legacy:attention_control:<번호>`, `legacy:attention_event:<번호>` 인 줄로 복사했고 두 테이블은 지웠다. 이관한 줄은 `subject_type` 이 `ATTENTION_ITEM` 이고 판정(`attention`)과 신선도는 옮기지 않았다
-- 지금 화면의 사건은 reaction replay 읽기 모델에 싣지 않는다
 
 하다 만 일의 이어 하기와 비서의 제안 카드도 이 표의 사건이다. 뜻은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "숨기기와 시작 기록(PR3)" 이 갖는다.
 
 - `subject_type` 은 `TASK_CATALOG_STOP`, `subject_key` 는 멈춤 열쇠마다 `task_catalog_stop:<멈춤 열쇠>`(`action:<공개 번호>`, `ask:<메시지 번호>`, `question:<실행 번호>`), `card_key` 는 `TASK_CATALOG` 다. `conversation_id` 는 그 일의 대화라 대화를 지우면 함께 지운다
 - 다시 시킴은 `DISMISSED`(`TASK_CATALOG_RESUME`), 다시 시킴 취소는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 다시 시키려고 닫거나 그만둔 멈춤은 카드 열쇠 없는 `ACTED`(`TASK_CATALOG_RELEASE`)이고 8일 안의 것만 읽는다. 없어진 맡길 일 탭이 남긴 숨김 줄(`TASK_CATALOG_HIDE`)은 새로 쓰지 않고 읽지 않는다
 - `subject_version` 은 한 번에 다시 시킨 일의 대표 멈춤 열쇠다
-- 지금 화면의 판정은 모르는 카드 열쇠를 읽지 않아 이 사건을 보지 않는다. reaction replay 읽기 모델에도 넣지 않는다
 - 비서 제안 카드는 `subject_type` 이 `TASK_CATALOG_BASIS`, `subject_key` 가 `task_catalog_basis:<근거 해시>`, `card_key` 가 `TASK_CATALOG` 다. 근거 해시는 정규화한 근거 글(`knowledge:year-end-tax@2027-01-15` 꼴)을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자이고, KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 의 앞 32자다. 근거 글은 담지 않는다
 - 제안 숨기기는 `DISMISSED`(`TASK_CATALOG_HIDE`), 시작은 `DISMISSED`(`TASK_CATALOG_START`), 되돌리기는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 시작도 제어 사건이라 보관 정리 뒤에도 마지막 제어가 남아 같은 근거를 다시 제안하지 않는다. 대화가 없어 `conversation_id` 는 비어 있다
 

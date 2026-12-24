@@ -28,16 +28,17 @@ const buttonVariants = cva(
         // 고침: 링크는 강조 색을 쓰지 않는다. 글자색에 밑줄로 그린다.
         link: "text-foreground underline underline-offset-4 hover:text-foreground-soft disabled:not-data-loading:text-muted-foreground",
       },
+      // 기본 크기는 테마 팩의 높이(44px 이상)로 그린다. 그보다 작은 크기는 모양을 두고 누르는 자리만 넓힌다(globals.css 의 touch-area).
       size: {
         default: "h-(--control-height) gap-1.5 px-control-x-md py-1",
-        xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
+        xs: "touch-area h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         // 고침: 고정 높이 대신 control 토큰 여백으로 크기를 정한다.
-        sm: "gap-1 px-control-x-sm py-control-y-sm [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        icon: "size-8",
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-7",
-        "icon-lg": "size-9",
+        sm: "touch-area gap-1 px-control-x-sm py-control-y-sm [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "touch-area h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        icon: "touch-area size-8",
+        "icon-xs": "touch-area size-6 [&_svg:not([class*='size-'])]:size-3",
+        "icon-sm": "touch-area size-7",
+        "icon-lg": "touch-area size-9",
       },
     },
     defaultVariants: {

@@ -50,9 +50,9 @@ function ProviderHiddenFields({
   const name =
     row.name === row.provider ? editableProviderName(row.provider) : row.name;
   return (
-    <fieldset className="grid gap-2 rounded-md border border-border p-3">
+    <fieldset className="grid rounded-md border border-border p-3">
       <legend className="px-1 text-sm font-medium">{name}</legend>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
           className="size-4"
@@ -73,12 +73,15 @@ function ProviderHiddenFields({
       ) : (
         // 모델이 수십 개인 제공사가 있어 접어 둔다. 적으면 펼친 채로 보인다.
         <details open={row.models.length <= MODELS_OPEN_LIMIT}>
-          <summary className="cursor-pointer text-sm text-muted-foreground">
+          <summary className="cursor-pointer py-3 text-sm text-muted-foreground">
             모델 {row.models.length}개
           </summary>
-          <div className="mt-2 grid gap-2">
+          <div className="grid">
             {row.models.map((model) => (
-              <label key={model} className="flex items-center gap-2 text-sm">
+              <label
+                key={model}
+                className="flex min-h-11 items-center gap-2 text-sm"
+              >
                 <input
                   type="checkbox"
                   className="size-4"
@@ -173,12 +176,12 @@ export function ModelHiddenForm({
         />
       ))}
       {unlisted.length > 0 ? (
-        <fieldset className="grid gap-2 rounded-md border border-border p-3">
+        <fieldset className="grid rounded-md border border-border p-3">
           <legend className="px-1 text-sm font-medium">후보에 없는 숨김</legend>
           {unlisted.map((entry) => (
             <label
               key={modelKey(entry.provider, entry.model ?? "")}
-              className="flex items-center gap-2 text-sm"
+              className="flex min-h-11 items-center gap-2 text-sm"
             >
               <input
                 type="checkbox"
