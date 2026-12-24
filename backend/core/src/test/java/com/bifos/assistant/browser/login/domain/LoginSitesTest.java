@@ -52,4 +52,28 @@ class LoginSitesTest {
         assertThat(LoginSites.serviceSite("wanted.jobs", "wanted.co.kr.evil-example.com")).isEmpty();
         assertThat(LoginSites.serviceSite("", "accounts.google.com")).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("사용자에게 보이는 사이트 글은 이름과 주소를 함께 적고, 이름이 없거나 주소와 같으면 주소만 적는다")
+    void joinsNameWithAddress() {
+        assertThat(LoginSites.withAddress("네이버", "naver.com")).isEqualTo("네이버 (naver.com)");
+        assertThat(LoginSites.withAddress("example.org", "example.org")).isEqualTo("example.org");
+        assertThat(LoginSites.withAddress("NAVER.COM", "naver.com")).isEqualTo("naver.com");
+        assertThat(LoginSites.withAddress(null, "naver.com")).isEqualTo("naver.com");
+        assertThat(LoginSites.withAddress("  ", "naver.com")).isEqualTo("naver.com");
+    }
+
+
+    @Test
+    @DisplayName("이름에 줄바꿈, 제어 문자, 괄호, 다른 주소가 있으면 그 이름을 빼고 주소는 자르지 않는다")
+    void dropsNameThatCouldImpersonateAddress() {
+        String address = "a".repeat(70) + ".example";
+        assertThat(LoginSites.withAddress("네이버\n(evil.com)", "naver.com")).isEqualTo("naver.com");
+        assertThat(LoginSites.withAddress("네이버\u0007", "naver.com")).isEqualTo("네이버 (naver.com)");
+        assertThat(LoginSites.withAddress("페이팔 paypal.com", "naver.com")).isEqualTo("naver.com");
+        assertThat(LoginSites.withAddress("네이버", "coupang.com")).isEqualTo("coupang.com");
+        assertThat(LoginSites.withAddress("가".repeat(80), address)).isEqualTo("가".repeat(64) + " (" + address + ")");
+        assertThat(LoginSites.withAddress("가".repeat(80), address)).endsWith("(" + address + ")");
+    }
 }

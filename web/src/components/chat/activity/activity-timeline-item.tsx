@@ -80,13 +80,20 @@ export function MemoryUseList({
   return (
     <ul
       data-testid="activity-memory-uses"
-      className="mt-0.5 flex flex-col gap-0.5 text-xs text-muted-foreground"
+      className={cn(
+        "flex flex-col gap-0.5 text-xs text-muted-foreground",
+        actions ? "mt-3" : "mt-0.5",
+      )}
     >
       {uses.map((use, index) => (
         <li
           key={`${index}-${use.memoryId}`}
           data-testid="activity-memory-use"
-          className="flex flex-wrap items-baseline gap-x-2"
+          className={cn(
+            "flex flex-wrap gap-x-2",
+            // 답하는 단추의 넓힌 자리가 위아래 줄을 덮지 않게 줄 높이를 준다.
+            actions ? "min-h-11 items-center" : "items-baseline",
+          )}
         >
           <span className="min-w-0 break-words text-foreground-soft">
             {use.title}

@@ -11,14 +11,14 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 화면 넘기기 알림 본문의 모양과 서명 확인이다. 확인 값은 {@code hermes/tests/test_fos_ctx.py} 의 {@code HANDOFF_VECTOR_SIG} 와 같다. */
+/** 화면 넘기기 알림 본문의 모양과 서명 확인이다. 확인 값은 {@code hermes/plugins/fos-ctx/tests/test_fos_ctx.py} 의 {@code HANDOFF_VECTOR_SIG} 와 같다. */
 class ConnectorHandoffRequestTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String KEY = "2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b";
     private static final String SIG = "b335ba30659f0bc2396026c66f20ee5643e6fd7989e3a0fa8c7c601498befee3";
-    /** 탭 없는 {@code human_browser} 의 확인 값이다. {@code hermes/tests/test_fos_ctx.py} 의 {@code HANDOFF_TABLESS_SIG} 와 같다. */
+    /** 탭 없는 {@code human_browser} 의 확인 값이다. {@code hermes/plugins/fos-ctx/tests/test_fos_ctx.py} 의 {@code HANDOFF_TABLESS_SIG} 와 같다. */
     private static final String TABLESS_SIG = "19ead4bb3f5a9ae30dd75e7abf896c9fed9db0f4ee6939f58ce5d3a4ff7105a1";
-    /** 탭 없는 {@code connection} 의 확인 값이다. {@code hermes/tests/test_fos_ctx.py} 의 {@code HANDOFF_CONNECTION_SIG} 와 같다. */
+    /** 탭 없는 {@code connection} 의 확인 값이다. {@code hermes/plugins/fos-ctx/tests/test_fos_ctx.py} 의 {@code HANDOFF_CONNECTION_SIG} 와 같다. */
     private static final String CONNECTION_SIG = "24b418da6b462c3ac87c879e3f27ec2833c81d4baafdc68b5c3705cfb742aafa";
 
 

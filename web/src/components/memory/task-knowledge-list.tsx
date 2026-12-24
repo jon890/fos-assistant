@@ -180,7 +180,7 @@ function TipDetails({
           setDraft((current) => current && { ...current, content })
         }
       />
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-x-2 gap-y-3">
         {draft === undefined ? (
           <>
             <Button

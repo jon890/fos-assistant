@@ -120,7 +120,7 @@ public class TaskAgentRequests implements TaskRequests {
                 task.missedPolicy(),
                 changes.notifyPolicy() == null ? task.notifyPolicy() : notifyOf(changes.notifyPolicy()),
                 task.modelTier());
-            tasks.update(user, taskId, edited);
+            tasks.update(user, taskId, edited, task.contentHash());
             return done("updated", user, taskId);
         });
     }
@@ -248,6 +248,7 @@ public class TaskAgentRequests implements TaskRequests {
     private static TaskToolResult failure(ApiException ex) {
         return switch (ex.code()) {
             case TASK_NOT_FOUND -> TaskToolResult.failed("not_found", "그런 예약 작업이 없다. task_list 로 확인한다.");
+            case TASK_STALE -> TaskToolResult.failed("stale", "그사이 작업이 바뀌어 고치지 않았다. task_list 로 다시 확인하고 부른다.");
             case TASK_LIMIT_REACHED -> TaskToolResult.failed("task_limit",
                 "예약 작업이 이미 상한만큼 있어 만들지 않았다. /tasks 에서 쓰지 않는 작업을 지우라고 안내한다.");
             case TASK_SCHEDULE_INVALID -> TaskToolResult.failed("invalid_schedule",

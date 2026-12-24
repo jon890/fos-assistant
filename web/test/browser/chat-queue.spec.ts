@@ -524,7 +524,7 @@ test.describe("휴대폰", () => {
   });
 });
 
-/** 터치 포인터로 0.7초 누른다. 메뉴는 그 뒤에 열린다 */
+/** 터치 포인터로 메뉴가 열릴 때까지 누르고 손가락을 뗀다 */
 async function longPress(target: ReturnType<Page["getByTestId"]>) {
   const rect = (await target.boundingBox())!;
   await target.dispatchEvent("pointerdown", {
@@ -534,7 +534,7 @@ async function longPress(target: ReturnType<Page["getByTestId"]>) {
     clientX: rect.x + rect.width / 2,
     clientY: rect.y + rect.height / 2,
   });
-  await target.page().waitForTimeout(700);
+  await expect(target.page().getByTestId("reply-menu")).toBeVisible();
   await target.dispatchEvent("pointerup", {
     pointerType: "touch",
     pointerId: 2,

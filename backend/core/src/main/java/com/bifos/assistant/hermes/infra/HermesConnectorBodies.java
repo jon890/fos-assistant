@@ -43,7 +43,7 @@ final class HermesConnectorBodies {
 
     /**
      * 실행 밖 호출의 본문에 그 연결의 값과 통로 주소를 넣는다(docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」).
-     * 값이 없으면 본문은 그대로이고 대시보드가 보관 파일을 읽는다.
+     * 값이 없으면 본문은 그대로이고 대시보드가 부르지 않고 거절한다.
      */
     static void putValues(ObjectNode body, Optional<ConnectorRequestValues> values) {
         values.ifPresent(found -> {

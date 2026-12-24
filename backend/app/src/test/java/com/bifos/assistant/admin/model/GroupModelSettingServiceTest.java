@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.admin.model.application.GroupModelSettingService;
+import com.bifos.assistant.admin.model.application.dto.AddedModelChange;
 import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.chat.FakeModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
@@ -251,7 +252,9 @@ class GroupModelSettingServiceTest {
     void addsModelByName() {
         answer.list = List.of(catalogDeclaration());
 
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-opus-5-5", null, List.of("claude-opus-5-5"))));
+        add(" claude-opus-5-5 ");
+        verify(publisher).publishEvent(new PersonalModelsChanged(10L));
+        saveClaude("claude-opus-5-5", null);
 
         GroupModelTiers.PersonalCategoryView view = service.read(ADMIN).personal().getFirst();
         assertThat(view.models()).extracting(GroupModelTiers.Model::id, GroupModelTiers.Model::label, GroupModelTiers.Model::source)
@@ -265,7 +268,6 @@ class GroupModelSettingServiceTest {
         assertThat(view.addedModels()).containsExactly("claude-opus-5-5");
         assertThat(view.modelsRead()).isTrue();
         assertThat(view.runtimeVersion()).isEqualTo("2.1.355");
-        verify(publisher).publishEvent(new PersonalModelsChanged(10L));
     }
 
 
@@ -275,9 +277,8 @@ class GroupModelSettingServiceTest {
     void rejectsMalformedName(String name) {
         answer.list = List.of(catalogDeclaration());
 
-        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of(name)))),
-            ErrorCode.VALIDATION_FAILED);
-        assertThat(store.saves()).isZero();
+        assertCode(() -> add(name), ErrorCode.VALIDATION_FAILED);
+        assertThat(store.current().personal()).isEmpty();
         verifyNoInteractions(publisher);
     }
 
@@ -286,17 +287,28 @@ class GroupModelSettingServiceTest {
     @DisplayName("길이나 개수 상한을 넘는 이름과, 이름 규칙을 모르는 옛 선언에 추가하는 이름은 거절한다")
     void rejectsTooManyOrTooLongNames() {
         answer.list = List.of(catalogDeclaration());
-        List<String> many = IntStream.range(0, 21).mapToObj(number -> "claude-x-" + number).toList();
-        String tooLong = "claude-" + "x".repeat(ModelChoice.MODEL_MAX_LENGTH);
-        for (List<String> names : List.of(many, List.of(tooLong))) {
-            assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", names))),
-                ErrorCode.VALIDATION_FAILED);
-        }
+        assertCode(() -> add("claude-" + "x".repeat(ModelChoice.MODEL_MAX_LENGTH)), ErrorCode.VALIDATION_FAILED);
+        IntStream.range(0, 20).forEach(number -> add("claude-x-" + number));
+        assertCode(() -> add("claude-x-20"), ErrorCode.VALIDATION_FAILED);
+        add("claude-x-0");
+        assertThat(addedNames()).hasSize(20);
 
+        store.setting(ModelSetting.empty());
         answer.list = List.of(declaration(true));
         refresh();
-        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("haiku", "low", List.of("claude-opus-5-5")))),
-            ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> add("claude-opus-5-5"), ErrorCode.VALIDATION_FAILED);
+    }
+
+
+    @Test
+    @DisplayName("관리자가 아니면 이름을 추가하지도 지우지도 못한다")
+    void memberCannotChangeNames() {
+        answer.list = List.of(catalogDeclaration());
+
+        for (AddedModelChange change : AddedModelChange.values()) {
+            assertCode(() -> service.changeAddedModel(MEMBER, CLAUDE, change, "claude-opus-5-5"), ErrorCode.FORBIDDEN);
+        }
+        assertThat(store.saves()).isZero();
     }
 
 
@@ -304,17 +316,18 @@ class GroupModelSettingServiceTest {
     @DisplayName("단계가 쓰는 추가 이름은 지울 수 없고, 단계에서 빼면 후보로 남았다가 지울 수 있다")
     void removesOnlyUnusedNames() {
         answer.list = List.of(catalogDeclaration());
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-opus-5-5", "high", List.of("claude-opus-5-5"))));
+        add("claude-opus-5-5");
+        saveClaude("claude-opus-5-5", "high");
 
-        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-opus-5-5", "high", List.of()))),
-            ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> remove("claude-opus-5-5"), ErrorCode.VALIDATION_FAILED);
 
-        // 추가한 이름 칸을 모르는 옛 화면이 단계만 바꾼다
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", null)));
-        assertThat(service.read(ADMIN).personal().getFirst().addedModels()).containsExactly("claude-opus-5-5");
+        saveClaude("claude-sonnet-5-6", "low");
+        assertThat(addedNames()).containsExactly("claude-opus-5-5");
 
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of())));
-        assertThat(service.read(ADMIN).personal().getFirst().addedModels()).isEmpty();
+        remove("claude-opus-5-5");
+        assertThat(addedNames()).isEmpty();
+        remove("claude-opus-5-5");
+        assertThat(store.current().personal().get(CLAUDE).tiers().getFirst().model()).isEqualTo("claude-sonnet-5-6");
     }
 
 
@@ -328,8 +341,8 @@ class GroupModelSettingServiceTest {
         assertThat(service.read(ADMIN).personal().getFirst().models())
             .filteredOn(model -> model.id().equals("claude-sonnet-5-6"))
             .extracting(GroupModelTiers.Model::source).containsExactly(ModelSource.LISTED);
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of())));
-        assertThat(store.current().personal().get(CLAUDE).addedModels()).isEmpty();
+        remove("claude-sonnet-5-6");
+        assertThat(addedNames()).isEmpty();
     }
 
 
@@ -339,10 +352,9 @@ class GroupModelSettingServiceTest {
         answer.list = List.of(catalogDeclaration());
         String haiku = "claude-haiku-4-5-20251001";
 
-        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude(haiku, "low", null))), ErrorCode.VALIDATION_FAILED);
-        assertCode(() -> service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", null, null))),
-            ErrorCode.VALIDATION_FAILED);
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude(haiku, null, null)));
+        assertCode(() -> saveClaude(haiku, "low"), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> saveClaude("claude-sonnet-5-6", null), ErrorCode.VALIDATION_FAILED);
+        saveClaude(haiku, null);
 
         assertThat(store.current().personal().get(CLAUDE).tiers().getFirst())
             .isEqualTo(new ModelSetting.Stop(ModelTier.INSTANT, null, haiku, null));
@@ -357,7 +369,8 @@ class GroupModelSettingServiceTest {
         store.setting(ModelSetting.empty().withPersonal(
             CLAUDE, new ModelSetting.PersonalCategory(true, stops("claude-sonnet-5-6", "high"))));
 
-        service.save(ADMIN, shared(), null, "공용", Map.of(CLAUDE, claude("claude-sonnet-5-6", "high", List.of("claude-opus-9-9"))));
+        add("claude-opus-9-9");
+        service.save(ADMIN, shared(), null, "공용", Map.of(CLAUDE, claude(true, "claude-sonnet-5-6", "high")));
 
         GroupModelTiers.PersonalCategoryView view = service.read(ADMIN).personal().getFirst();
         assertThat(view.tiers().getFirst().model()).isEqualTo("claude-sonnet-5-6");
@@ -368,47 +381,100 @@ class GroupModelSettingServiceTest {
 
 
     @Test
-    @DisplayName("범주를 끄고 칸을 비워도 추가한 이름이 있으면 남고, 이름까지 비우면 범주가 없어진다")
+    @DisplayName("꺼진 빈 범주에도 이름을 추가할 수 있고, 끄고 비워 저장해도 이름이 있으면 남고, 이름까지 지우면 범주가 없어진다")
     void keepsAddedNamesWhenTurnedOff() {
         answer.list = List.of(catalogDeclaration());
-        service.save(ADMIN, shared(), null, null,
-            Map.of(CLAUDE, new PersonalCategoryInput(false, emptyTiers(), List.of("claude-opus-5-5"))));
-        assertThat(store.current().personal().get(CLAUDE).addedModels()).containsExactly("claude-opus-5-5");
+        add("claude-opus-5-5");
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, new PersonalCategoryInput(false, emptyTiers())));
+        assertThat(addedNames()).containsExactly("claude-opus-5-5");
 
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, new PersonalCategoryInput(false, emptyTiers(), List.of())));
+        remove("claude-opus-5-5");
         assertThat(store.current().personal()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("추가한 이름을 보내지 않는 옛 화면의 저장은 그 사이 다른 저장이 추가한 이름을 지우지 않는다")
-    void keepsNamesAddedByOverlappingSave() {
+    @DisplayName("이름 하나를 추가하거나 지우는 사이 다른 관리자가 저장한 단계표와 이름은 옛 값으로 돌아가지 않는다")
+    void keepsSettingsSavedWhileChangingOneName() {
         answer.list = List.of(catalogDeclaration());
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", null)));
-        store.beforeNextUpdate(() -> service.save(ADMIN, shared(), null, null,
-            Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of("claude-opus-5-5")))));
+        saveClaude("claude-sonnet-5-6", "low");
+        store.beforeNextUpdate(() -> {
+            add("claude-opus-9-9");
+            service.save(ADMIN, shared(), ModelTier.INSTANT, "공용", Map.of(CLAUDE, claude(true, "claude-sonnet-5-6", "high")));
+        });
 
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "high", null)));
+        add("claude-opus-5-5");
 
-        ModelSetting.PersonalCategory saved = store.current().personal().get(CLAUDE);
-        assertThat(saved.addedModels()).containsExactly("claude-opus-5-5");
-        assertThat(saved.tiers().getFirst().reasoningEffort()).isEqualTo("high");
+        assertThat(addedNames()).containsExactly("claude-opus-9-9", "claude-opus-5-5");
+        assertThat(store.current().personal().get(CLAUDE).tiers().getFirst().reasoningEffort()).isEqualTo("high");
+        assertThat(store.current().sharedName()).isEqualTo("공용");
+        assertThat(store.current().defaultTier()).isEqualTo(ModelTier.INSTANT);
+
+        store.beforeNextUpdate(() -> add("claude-opus-7-7"));
+        remove("claude-opus-9-9");
+
+        assertThat(addedNames()).containsExactly("claude-opus-5-5", "claude-opus-7-7");
     }
 
 
     @Test
-    @DisplayName("옛 화면이 범주를 끄고 비우는 사이 다른 저장이 이름을 추가하면 범주를 빼지 않고 그 이름을 남긴다")
+    @DisplayName("이름을 지우는 사이 다른 관리자가 그 이름을 단계에 쓰면 지우지 않고 거절한다")
+    void rejectsRemovalWhenNameBecomesUsed() {
+        answer.list = List.of(catalogDeclaration());
+        add("claude-opus-5-5");
+        store.beforeNextUpdate(() -> saveClaude("claude-opus-5-5", "high"));
+
+        assertCode(() -> remove("claude-opus-5-5"), ErrorCode.VALIDATION_FAILED);
+
+        assertThat(addedNames()).containsExactly("claude-opus-5-5");
+    }
+
+
+    @Test
+    @DisplayName("단계표 저장은 그 사이 다른 관리자가 추가한 이름을 지우지 않는다")
+    void keepsNamesAddedByOverlappingSave() {
+        answer.list = List.of(catalogDeclaration());
+        saveClaude("claude-sonnet-5-6", "low");
+        store.beforeNextUpdate(() -> add("claude-opus-5-5"));
+
+        saveClaude("claude-sonnet-5-6", "high");
+
+        assertThat(addedNames()).containsExactly("claude-opus-5-5");
+        assertThat(store.current().personal().get(CLAUDE).tiers().getFirst().reasoningEffort()).isEqualTo("high");
+    }
+
+
+    @Test
+    @DisplayName("범주를 끄고 비우는 사이 다른 관리자가 이름을 추가하면 범주를 빼지 않고 그 이름을 남긴다")
     void keepsCategoryWhenNameIsAddedWhileTurningOff() {
         answer.list = List.of(catalogDeclaration());
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", null)));
-        store.beforeNextUpdate(() -> service.save(ADMIN, shared(), null, null,
-            Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of("claude-opus-5-5")))));
+        saveClaude("claude-sonnet-5-6", "low");
+        store.beforeNextUpdate(() -> add("claude-opus-5-5"));
 
-        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, new PersonalCategoryInput(false, emptyTiers(), null)));
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, new PersonalCategoryInput(false, emptyTiers())));
 
-        ModelSetting.PersonalCategory saved = store.current().personal().get(CLAUDE);
-        assertThat(saved.enabled()).isFalse();
-        assertThat(saved.addedModels()).containsExactly("claude-opus-5-5");
+        assertThat(store.current().personal().get(CLAUDE).enabled()).isFalse();
+        assertThat(addedNames()).containsExactly("claude-opus-5-5");
+    }
+
+
+    private void add(String name) {
+        service.changeAddedModel(ADMIN, CLAUDE, AddedModelChange.ADD, name);
+    }
+
+
+    private void remove(String name) {
+        service.changeAddedModel(ADMIN, CLAUDE, AddedModelChange.REMOVE, name);
+    }
+
+
+    private void saveClaude(String instantModel, String effort) {
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude(true, instantModel, effort)));
+    }
+
+
+    private List<String> addedNames() {
+        return store.current().personal().get(CLAUDE).addedModels();
     }
 
 
@@ -419,13 +485,6 @@ class GroupModelSettingServiceTest {
                 new ModelProviderDeclaration.Model("claude-haiku-4-5-20251001", "Haiku", List.of())),
             List.of(), true, null, null, List.of(),
             new ModelProviderDeclaration.ModelCatalog(true, "2.1.355", "^claude-[a-z0-9]+(-[a-z0-9]+)*$", "claude-"));
-    }
-
-
-    private static PersonalCategoryInput claude(String instantModel, String effort, List<String> added) {
-        List<ModelTierOptions.Tier> tiers = emptyTiers();
-        tiers.set(0, new ModelTierOptions.Tier(ModelTier.INSTANT, null, null, instantModel, effort));
-        return new PersonalCategoryInput(true, tiers, added);
     }
 
 

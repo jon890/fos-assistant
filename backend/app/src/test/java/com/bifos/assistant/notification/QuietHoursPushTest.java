@@ -152,6 +152,8 @@ class QuietHoursPushTest {
         assertThat(client.sent()).extracting(Sent::endpoint).containsExactly(endpoint("bob"));
 
         quietHours.change(bob, true, "22:00", "06:00");
+        // 바꾼 뒤 백그라운드로 도는 내보내기가 시계를 옮긴 뒤에 돌면 6시로 읽고 미룬 알림을 먼저 낸다
+        background.awaitIdle(WAIT);
         notifyAfterQuiet(alice);
         notifyAfterQuiet(bob);
         clock.set(SIX);

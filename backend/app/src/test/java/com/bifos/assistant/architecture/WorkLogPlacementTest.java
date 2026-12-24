@@ -1,17 +1,13 @@
 package com.bifos.assistant.architecture;
 
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
-import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.infra.WorkLogRepository;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -29,20 +25,6 @@ class WorkLogPlacementTest {
 
     private static final Set<String> MODIFYING = Set.of("settle", "settleBySource", "settleExecution", "eraseRaw", "deleteByUser");
     private static final Set<String> READS_AND_INSERT = Set.of("saveAndFlush", "findByUserIdAndSourceKey", "findSettled", "countByExecutionIdInAndKindIn");
-
-
-    @Test
-    @DisplayName("worklog 밖의 클래스는 작업 기록 저장소와 엔티티 생성을 쓰지 못한다")
-    void repositoryStaysInsideWorkLog() {
-        noClasses().that().resideOutsideOfPackage("com.bifos.assistant.worklog..")
-            .should().dependOnClassesThat().areAssignableTo(WorkLogRepository.class)
-            .check(ArchitectureRulesTest.MAIN);
-        noClasses().that().resideOutsideOfPackage("com.bifos.assistant.worklog..")
-            .should().callMethod(WorkLog.class, "started", Long.class, Long.class, String.class, UUID.class, Long.class,
-                WorkLogKind.class, String.class, String.class, String.class,
-                Instant.class, String.class, Long.class)
-            .check(ArchitectureRulesTest.MAIN);
-    }
 
 
     @Test

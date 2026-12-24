@@ -70,7 +70,7 @@ export function SystemMessage({
           data-testid="room-transfer"
           className="w-full min-w-0 max-w-full rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground"
         >
-          <summary className="cursor-pointer text-center">
+          <summary className="touch-area cursor-pointer text-center">
             {transfer.title} · 펼쳐 보기
           </summary>
           <div className="mt-2 text-sm text-foreground">
@@ -99,7 +99,7 @@ export function SystemMessage({
           data-testid="room-summary"
           className="min-w-0 max-w-full text-center text-xs text-muted-foreground"
         >
-          <summary className="cursor-pointer">
+          <summary className="touch-area cursor-pointer">
             {ROOM_SUMMARY_TITLE} · 요약 보기
           </summary>
           <p className="mt-1.5 whitespace-pre-wrap break-words text-left">

@@ -95,7 +95,7 @@ export function SharedInstructionList() {
               <TableRow key={section.key} data-key={section.key}>
                 <TableCell>
                   <Link
-                    className="font-medium underline underline-offset-4"
+                    className="-my-2 inline-flex min-h-11 min-w-11 items-center font-medium underline underline-offset-4"
                     prefetch={false}
                     href={`/admin/instructions/${section.key}`}
                   >

@@ -2,7 +2,6 @@ package com.bifos.assistant.admin.secret;
 
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,9 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.admin.secret.presentation.ServerSecretAdminController;
-import com.bifos.assistant.browser.application.GatewaySecretService;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.notification.infra.VapidKeys;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -21,6 +18,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,18 +30,18 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** 관리자 「서버 비밀값」 경로의 권한과 응답 모양, 원문이 응답에 없는지를 HTTP 경계에서 본다(서버 비밀값 스펙 REQ1-REQ3, REQ18). */
+/** 관리자 「서버 비밀값」 경로의 권한과 응답 모양, 원문이 응답에 없는지를 HTTP 경계에서 본다(서버 비밀값 스펙 REQ1-REQ3). */
 @BackendIntegrationTest
 class ServerSecretAdminControllerTest {
+
+    /** 이제 읽지 않는 옛 중계 서명 비밀의 줄 이름이다. */
+    private static final String OLD_GATEWAY_SECRET = "browser_gateway";
 
     @Autowired
     ServerSecretAdminController controller;
 
     @Autowired
     ServerSecrets secrets;
-
-    @Autowired
-    HermesConnectorClient connector;
 
     @Autowired
     VapidKeys vapidKeys;
@@ -63,7 +61,6 @@ class ServerSecretAdminControllerTest {
             .build();
         admin = user(UserRole.ADMIN, "관리자");
         member = user(UserRole.MEMBER, "아이");
-        when(connector.readCatalog()).thenReturn(List.of());
     }
 
 
@@ -74,62 +71,32 @@ class ServerSecretAdminControllerTest {
 
 
     @Test
-    @DisplayName("MEMBER 역할은 세 경로 모두 403 이고 값이 생기지 않는다")
+    @DisplayName("MEMBER 역할은 서버 비밀값 상태를 읽지 못하고 403 이다")
     void forbidsMember() throws Exception {
         signIn(member);
 
         mvc.perform(get("/api/v1/admin/secrets")).andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/admin/secrets/browser-gateway/regenerate")).andExpect(status().isForbidden());
-        mvc.perform(delete("/api/v1/admin/secrets/browser-gateway")).andExpect(status().isForbidden());
-
-        assertThat(secrets.exists(GatewaySecretService.SECRET_NAME)).isFalse();
     }
 
 
     @Test
-    @DisplayName("관리자가 새로 만들면 입력됨과 앞부분과 이름이 보이고 어느 응답에도 원문이 없다")
-    void regeneratesWithoutLeakingValue() throws Exception {
+    @DisplayName("옛 중계 서명 비밀이 남은 환경에서도 상태 응답에 그 비밀이 없고 만들기와 지우기 경로는 404 이며 저장된 값은 그대로다")
+    void leavesOldGatewaySecretUntouched() throws Exception {
+        String old = "old-gateway-secret-0123456789abcdef";
+        secrets.write(OLD_GATEWAY_SECRET, old, Map.of(), admin.id());
         signIn(admin);
+
         mvc.perform(get("/api/v1/admin/secrets"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.storeAvailable").value(true))
-            .andExpect(jsonPath("$.browserGateway.set").value(false))
-            .andExpect(jsonPath("$.browserGateway.bindingCount").value(0));
+            .andExpect(jsonPath("$.vapid").exists())
+            .andExpect(jsonPath("$.browserGateway").doesNotExist());
+        // 없앤 경로는 계약에 없으므로 계약 대조 없이 부른다.
+        MockMvc removed = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
+        removed.perform(post("/api/v1/admin/secrets/browser-gateway/regenerate")).andExpect(status().isNotFound());
+        removed.perform(delete("/api/v1/admin/secrets/browser-gateway")).andExpect(status().isNotFound());
 
-        String regenerated = mvc.perform(post("/api/v1/admin/secrets/browser-gateway/regenerate"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.browserGateway.set").value(true))
-            .andExpect(jsonPath("$.browserGateway.updatedBy.name").value("관리자"))
-            .andExpect(jsonPath("$.reinstall.total").value(0))
-            .andExpect(jsonPath("$.reinstall.catalogUnavailable").value(false))
-            .andReturn().getResponse().getContentAsString();
-        String value = secrets.read(GatewaySecretService.SECRET_NAME).orElseThrow();
-        String overview = mvc.perform(get("/api/v1/admin/secrets"))
-            .andExpect(jsonPath("$.browserGateway.prefix").value(value.substring(0, 4)))
-            .andReturn().getResponse().getContentAsString();
-
-        assertThat(regenerated).doesNotContain(value);
-        assertThat(overview).doesNotContain(value);
-    }
-
-
-    @Test
-    @DisplayName("지우면 비어 있음이 되고 플러그인 목록을 읽지 못해도 화면은 열리며 바인딩 수만 비어 있다")
-    void deletesAndSurvivesUnavailableCatalog() throws Exception {
-        signIn(admin);
-        mvc.perform(post("/api/v1/admin/secrets/browser-gateway/regenerate")).andExpect(status().isOk());
-
-        mvc.perform(delete("/api/v1/admin/secrets/browser-gateway")).andExpect(status().isNoContent());
-        when(connector.readCatalog()).thenThrow(new IllegalStateException("catalog down"));
-
-        mvc.perform(get("/api/v1/admin/secrets"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.browserGateway.set").value(false))
-            .andExpect(jsonPath("$.browserGateway.bindingCount").doesNotExist());
-        mvc.perform(post("/api/v1/admin/secrets/browser-gateway/regenerate"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.browserGateway.set").value(true))
-            .andExpect(jsonPath("$.reinstall.catalogUnavailable").value(true));
+        assertThat(secrets.read(OLD_GATEWAY_SECRET)).contains(old);
     }
 
 

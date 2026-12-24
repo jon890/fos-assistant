@@ -46,14 +46,14 @@ public enum FeedbackEventType {
      * 보관하기 전 버전은 {@code subject_version}, 규칙 버전과 신호 값은 {@code detail} 이다. 후보와 확인 사건은 더 생기지 않는다.
      */
     MAINTENANCE_APPLIED,
-    /** 지금 화면 응답에 항목이 실렸다. 주체는 시스템이다. */
+    /** 지운 지금 화면의 응답에 항목이 실렸다. 지금은 더 생기지 않고, 저장된 사건 줄이 남아 있을 수 있어 이름은 지우지 않는다. */
     SHOWN,
-    /** 사용자가 지금 화면의 항목을 열었다. */
+    /** 사용자가 지운 지금 화면의 항목을 열었다. {@code SHOWN} 과 같은 까닭으로 이름만 남긴다. */
     OPENED,
-    /** 사용자가 지금 화면의 항목 단추로 동작했다. */
+    /** 사용자가 항목으로 동작했다. 맡길 일 목록이 닫거나 그만둔 멈춤을 남긴다. */
     ACTED,
     /**
-     * 사용자가 지금 화면에서 한 카드의 숨김이나 미루기를 되돌렸다. 그 카드의 그 항목은 이 사건 뒤로 제어가 없다.
+     * 사용자가 한 카드의 숨김이나 미루기를 되돌렸다. 그 카드의 그 항목은 이 사건 뒤로 제어가 없다.
      * 숨김({@code DISMISSED})과 미루기({@code POSTPONED})는 {@code card_key} 가 있으면 제어 사건이다.
      */
     RESTORED;
@@ -71,13 +71,5 @@ public enum FeedbackEventType {
     /** 정비 사건(옛 후보와 확인, 바로 보관)인가. */
     public boolean marksMaintenance() {
         return this == MAINTENANCE_PROPOSED || this == MAINTENANCE_CONFIRMED || this == MAINTENANCE_DENIED || this == MAINTENANCE_APPLIED;
-    }
-
-
-    /**
-     * 지금 화면의 노출, 열기, 동작, 복원 사건인가. 제안의 흐름이 아니라 화면을 쓴 기록이라 replay 읽기 모델에서 뺀다.
-     */
-    public boolean marksAttentionView() {
-        return this == SHOWN || this == OPENED || this == ACTED || this == RESTORED;
     }
 }

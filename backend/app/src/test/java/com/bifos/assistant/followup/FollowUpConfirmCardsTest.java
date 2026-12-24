@@ -15,7 +15,6 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.attention.application.AttentionService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
@@ -40,7 +39,6 @@ import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.followup.presentation.ConversationFollowUpController;
 import com.bifos.assistant.followup.presentation.FollowUpController;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -122,12 +120,6 @@ class FollowUpConfirmCardsTest {
 
     @Autowired
     AgentExecutionRepository executions;
-
-    @Autowired
-    AttentionService attention;
-
-    @Autowired
-    HermesConnectorClient connector;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -453,18 +445,16 @@ class FollowUpConfirmCardsTest {
 
 
     @Test
-    @DisplayName("그대로 둠 사건은 카드 열쇠가 있는 제어 사건이지만, 지금 화면의 판정은 모르는 카드 열쇠라 읽지 않고 실패하지도 않는다")
-    void attentionIgnoresKeepEvents() {
-        when(connector.readCatalog()).thenReturn(List.of());
+    @DisplayName("그대로 둠 사건은 카드 열쇠가 있는 제어 사건이다")
+    void keepIsControlEventOfCard() {
         AgentExecution answer = root(room);
         FollowUpSnapshot row = open("우산 챙기기");
         show(answer, row);
         cards.keep(owner, row.publicId(), answer.id());
 
-        assertThat(ledger.currentControls(owner.id()))
+        assertThat(ledger.currentControlsOfCard(owner.id(), "FOLLOW_UP_CONFIRM", FeedbackSubjectType.FOLLOW_UP_CONFIRM))
             .extracting(record -> record.cardKey() + ":" + record.reasonCode())
             .containsExactly("FOLLOW_UP_CONFIRM:FOLLOW_UP_KEEP");
-        assertThat(attention.view(owner).cards()).isNotEmpty();
     }
 
 

@@ -73,6 +73,7 @@ test("실제 도구 컴포넌트는 요약을 HTML로 실행하지 않고 제목
       approval: "REQUIRED",
       grant: false,
       summary: "<script>alert(1)</script>\n**요약**\t입력",
+      guarded: false,
     },
   ]);
   assert.ok(
@@ -86,7 +87,7 @@ test("실제 도구 컴포넌트는 요약을 HTML로 실행하지 않고 제목
 });
 
 test("제목이 없거나 빈 도구는 실제 이름 대신 대체 이름을 보이고 빈·불량 요약은 그리지 않는다", async () => {
-  for (const summary of [undefined, null, "", "글\u202e", "\ud800"]) {
+  for (const summary of [null, "", "글\u202e", "\ud800"]) {
     for (const title of [null, " "]) {
       const html = await render([
         {
@@ -96,6 +97,7 @@ test("제목이 없거나 빈 도구는 실제 이름 대신 대체 이름을 �
           approval: "NONE",
           grant: false,
           summary,
+          guarded: false,
         },
       ]);
       assert.ok(!html.includes("connector-tool-caption"));

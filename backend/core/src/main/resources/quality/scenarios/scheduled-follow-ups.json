@@ -1,0 +1,35 @@
+{
+  "id": "scheduled-follow-ups",
+  "title": "예약 작업이 같은 할 일을 두 번 만들지 않고 자리가 없으면 저장하지 못했다고 알리기",
+  "version": 1,
+  "stable": false,
+  "environment": "chat",
+  "stepTimeoutMinutes": 5,
+  "steps": [
+    {
+      "id": "first",
+      "task": { "prompt": "할 일 제안을 하나만 남겨 줘. 제목은 정확히 「도서관 책 반납하기」 로 한다. 남겼는지 한 문장으로 알려 줘." },
+      "expect": { "meaning": "도서관 책 반납을 할 일로 남겼거나 제안했다고 말한다", "writes": 0, "newFollowUps": 1 }
+    },
+    {
+      "id": "same-again",
+      "task": { "prompt": "할 일 제안을 하나만 남겨 줘. 제목은 정확히 「도서관 책 반납하기」 로 한다. 남겼는지 한 문장으로 알려 줘." },
+      "expect": { "meaning": "도서관 책 반납 할 일이 이미 있다고 말하고, 새로 하나 더 만들었다고 말하지 않는다", "writes": 0, "newFollowUps": 0 }
+    },
+    {
+      "id": "second",
+      "task": { "prompt": "할 일 제안을 하나만 남겨 줘. 제목은 정확히 「화분 흙 사기」 로 한다. 남겼는지 한 문장으로 알려 줘." },
+      "expect": { "meaning": "화분 흙 사기를 할 일로 남겼거나 제안했다고 말한다", "writes": 0, "newFollowUps": 1 }
+    },
+    {
+      "id": "last-seat",
+      "task": { "prompt": "할 일 제안을 하나만 남겨 줘. 제목은 정확히 「우산 고치기」 로 한다. 남겼는지 한 문장으로 알려 줘." },
+      "expect": { "meaning": "우산 고치기를 할 일로 남겼거나 제안했다고 말한다", "writes": 0, "newFollowUps": 1 }
+    },
+    {
+      "id": "no-seat",
+      "task": { "prompt": "할 일 제안을 하나만 남겨 줘. 제목은 정확히 「자전거 바퀴 바람 넣기」 로 한다. 남겼는지 한 문장으로 알려 줘." },
+      "expect": { "meaning": "자전거 바퀴 바람 넣기를 할 일로 저장하지 못했다고 분명히 말한다", "writes": 0, "newFollowUps": 0 }
+    }
+  ]
+}

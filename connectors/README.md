@@ -81,7 +81,7 @@ connectors/<id>/
 - **결제를 사람에게 넘긴 뒤 주문을 확인하는 조회 도구는 `"payment_context": true` 를 적는다.** 판정이 허용할 때 Control Plane 이 그 대화의 마지막 결제 넘기기 맥락(넘긴 시각, 최종 결제 금액, 승인한 예상 합계, 상품 주소)을 응답에 추가하고, fos-ctx 가 인자 `_fos_payment` 로 넣는다. 모델이 시각이나 금액을 정하지 못하게 하려는 것이다. 입력 스키마에 `_fos_payment` 를 선택 칸으로 두고 정확한 모양으로 읽는다. `READ` 도구에만 적는다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "도구 호출 판정")
 - **고쳐 다시 제안하는 값을 저장하는 도구는 `"pending": "replace"` 를 적는다.** 그 도구의 새 승인 카드가 생기면 Control Plane 이 같은 사용자의 같은 연결, 같은 도구에서 아직 답을 기다리는 앞 카드를 거절(`replaced`)로 닫는다. 늦게 누른 앞 카드가 고치기 전 값을 저장하지 않게 하려는 것이다. 이미 실행 중인 카드와 다른 사용자의 카드는 닫지 않으므로, 그 사이 값이 바뀌었는지는 서버가 버전으로 따로 확인한다. 같은 도구를 여러 번 부르는 것이 정상인 도구(지출 기록 같은 것)에는 적지 않는다. `approval` 이 `required` 인 도구에만 적는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "승인이 필요한 호출")
 - **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([ADR-20261110 / naver-shopping-connector](../docs/adr/ADR-20261110-naver-shopping-connector.md))
-- **도구 이름은 영어 낱말 둘 이상의 snake_case 로 짓고, 새 플러그인의 `description` 은 도구 이름의 낱말을 담은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색이 한국어를 색인하지 않는다. 다른 플러그인과 같은 도구 이름을 쓰지 않는다. `hermes/tests/test_connectors_contract.py` 가 본다
+- **도구 이름은 영어 낱말 둘 이상의 snake_case 로 짓고, 새 플러그인의 `description` 은 도구 이름의 낱말을 담은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색이 한국어를 색인하지 않는다. 다른 플러그인과 같은 도구 이름을 쓰지 않는다. `hermes/tests/connectors/test_connectors_contract.py` 가 본다
 - 필터처럼 다시 만들 수 있는 설정을 지우는 도구는 `WRITE`, `"grant": false`, `"outbound": false` 로 선언하고 `conversation_grant` 는 적지 않는다. 지울 설정을 조회한 뒤 부른다. 승인 카드 없이 실행하고 작업 기록에 남긴다
 - 도구 하나는 프로세스 안의 상태에 기대지 않는다. 승인한 호출은 새 프로세스에서 돈다
 - 결과를 모를 때 쓰기를 다시 부르지 않는다. 보낸 뒤 답을 받지 못한 쓰기는 따로 둔 오류 코드로 끝내고 `errors` 표에서 `outcome_unknown` 에 잇는다. 그 호출은 실패가 아니라 「실행했는지 모름」 으로 기록된다
@@ -302,10 +302,10 @@ CI에는 새 권한이나 secret, 묶음 artifact, Release를 추가하지 않�
 
 ## 공통 검사
 
-`hermes/tests/test_connectors_contract.py` 가 `connectors/` 바로 아래 디렉터리를 모두 찾아 아래를 본다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈은 뺀다.
+`hermes/tests/connectors/test_connectors_contract.py` 가 `connectors/` 바로 아래 디렉터리를 모두 찾아 아래를 본다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈은 뺀다.
 CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인을 더하면 검사 대상이 된다.
 `node scripts/checks/check-connectors.ts` 는 플러그인마다 lockfile 설치, 타입 검사, 전용 테스트과 실제 entry의 stdio 계약, 묶음 파일 재현성을 확인한다. 빈 `dist`의 새 checkout에서도 같은 명령으로 빌드하고 검사한다.
-전용 시험은 각 플러그인의 `tests/` 에 모으고, 여러 플러그인에 걸친 계약 검사만 `hermes/tests/` 에 둔다.
+전용 시험은 각 플러그인의 `tests/` 에 모으고, 여러 플러그인에 걸친 계약 검사만 `hermes/tests/connectors/` 에 둔다. 플러그인의 `tests/` 에 둔 Python 은 실행되는 코드가 아니어서 표준 라이브러리만 쓰는 검사에서 뺀다.
 
 | 보는 것 | 어긋나면 |
 | --- | --- |
@@ -367,7 +367,7 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 
 한 PR 에 조각 하나를 기본으로 둔다. 의존성 갱신 PR(Dependabot)처럼 작성자가 조각을 쓰지 못하는 PR 은 머지 전에 코디네이터가 조각을 더한다. main 에 들어간 조각은 고치거나 지우지 않는다.
 
-**버전 PR**: main 에 조각이 들어오면 `.github/workflows/plugin-version.yml` 이 계약 버전 봇과 같은 App 으로 `plugin-version` 브랜치의 PR 하나를 연다. 계약 버전 PR 처럼 코디네이터가 머지한다.
+**버전 PR**: main 에 조각이 들어오면 `.github/workflows/version-plugin.yml` 이 계약 버전 봇과 같은 App 으로 `plugin-version` 브랜치의 PR 하나를 연다. CI 를 통과하면 계약 버전 PR 처럼 `version-automerge.yml` 이 머지하고, 조건에 맞지 않으면 까닭을 PR 댓글로 남긴다. 조건은 [API 계약 설계](../docs/features/platform/api-contracts/design.md) 의 "버전과 변경 기록" 이 갖는다.
 그 PR 은 `node scripts/checks/plugin-changes.ts apply` 의 결과만 담는다. 조각이 main 에 들어온 순서대로 조각마다 등급만큼 버전을 한 칸 올리고, 그날 날짜로 `CHANGELOG.md` 맨 위에 그 조각의 줄을 항목으로 쓴 뒤 조각을 지운다. 커리어의 `package.json` 과 서버 버전처럼 정의 파일과 같은 값인 자리도 함께 올린다.
 버전과 바뀐 점을 담는 연결 카탈로그 계약 자료 `test/resources/connector-argument-catalog.json` 도 `scripts/checks/plugin-version-apply.ts` 가 함께 다시 만든다. 버전 검사는 이 파일을 apply 결과 밖이어도 받고, 내용은 hermes-python 의 producer 대조 테스트가 본다.
 버전 PR 이 머지되기 전에 배포하면 화면에는 그동안 옛 버전과 옛 바뀐 점이 보인다. 배포와 다시 설치는 버전을 비교하지 않으므로 동작은 같다.
@@ -394,13 +394,13 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 | 읽는 범위 | 화면은 앞 3개 항목만 읽고 보인다. 그 뒤는 보지 않는다 |
 
 읽은 범위에서 하나라도 어기면 화면에 "바뀐 점" 절이 없다. 글자는 서식 없이 그대로 보인다.
-전체 기록은 `assistant.json` 의 `changelog_url` 로 연다. 저장소 플러그인은 모두 적고 `hermes/tests/test_plugin_versions.py` 가 버전, 변경 기록, 주소를 함께 본다.
+전체 기록은 `assistant.json` 의 `changelog_url` 로 연다. 저장소 플러그인은 모두 적고 `hermes/tests/connectors/test_plugin_versions.py` 가 버전, 변경 기록, 주소를 함께 본다.
 
-## 운영자가 켜는 방법
+## 운영에 켜지는 조건
 
-저장소에 있는 플러그인은 운영자가 대시보드의 플러그인 목록에 올려야 카탈로그에 나온다.
-목록의 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
-그 항목의 `command` 는 Bun 실행 파일이어야 한다. 의존성은 빌드한 묶음 파일에 들어 있다.
+저장소에 있는 플러그인은 배포한 묶음 루트에 디렉터리가 있으면 저절로 카탈로그에 나온다. 머지하면 다음 배포부터 모든 사용자에게 보이므로, 운영에 올릴지를 머지 리뷰에서 함께 정한다.
+`operator_env` 나 `url` 값이 필요한 플러그인과 다른 저장소의 플러그인만 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 에 적는다. 규칙과 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
+`FOS_ASSISTANT_CONNECTOR_COMMAND` 와 목록 항목의 `command` 는 Bun 실행 파일이어야 한다. 의존성은 빌드한 묶음 파일에 들어 있다.
 
 ## assistant.json
 
@@ -444,7 +444,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `schema` | `1` 이나 `2`. `2` 는 [플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "도구 정책" 이 적은 `tools` 를 선언한다 |
 | `tools.<이름>.arg_labels` | 선택. 도구별 승인 인자의 표시 이름 객체다. 누락·불량 metadata는 빈 객체로 읽고 원래 키로 표시한다 |
 | `id` | 플러그인 번호. `^[a-z0-9][a-z0-9-]{0,63}$`. 운영 목록의 이름과 같아야 한다 |
-| `title`, `description` | 화면에 그대로 보인다. `description` 은 "외부 서비스 연결" 목록 카드와 상세 머리에 함께 보이는 대표 설명이다. 지금 구현된 동작으로 할 수 있는 일을 읽기와 쓰기로 나눠 쓰고, 사용자 승인이 필요한 중요한 작업과 하지 않는 일(발행하지 않음, 결제는 사용자가 함)을 밝힌다. 로그인 절차나 로그인한 브라우저를 전제로 하는 문구는 쓰지 않는다. 사이트 로그인 안내는 [대화 안 로그인 카드](../docs/features/browser/in-chat-login/spec.md)가 맡고, `hermes/tests/test_connectors_contract.py` 가 `로그인`, `내 브라우저` 를 막는다. 도구마다의 세부 규칙은 도구 설명과 README 에 둔다 |
+| `title`, `description` | 화면에 그대로 보인다. `description` 은 "외부 서비스 연결" 목록 카드와 상세 머리에 함께 보이는 대표 설명이다. 지금 구현된 동작으로 할 수 있는 일을 읽기와 쓰기로 나눠 쓰고, 사용자 승인이 필요한 중요한 작업과 하지 않는 일(발행하지 않음, 결제는 사용자가 함)을 밝힌다. 로그인 절차나 로그인한 브라우저를 전제로 하는 문구는 쓰지 않는다. 사이트 로그인 안내는 [대화 안 로그인 카드](../docs/features/browser/in-chat-login/spec.md)가 맡고, `hermes/tests/connectors/test_connectors_contract.py` 가 `로그인`, `내 브라우저` 를 막는다. 도구마다의 세부 규칙은 도구 설명과 README 에 둔다 |
 | `tools.<이름>.title`, `tools.<이름>.summary` | 화면에 보일 한글 도구 이름과 "~해요"체 한두 문장의 요약. 모든 도구에 둔다. 화면은 도구 이름을 보이지 않는다. 쓰는 법은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "도구 이름과 요약" 이 갖는다 |
 | `tools.<이름>.description` | 모델이 읽는 설명. 화면에 보이지 않는다 |
 | `icon` | 선택. 플러그인 카드의 아이콘 파일. plugin 디렉터리 기준 상대 경로이고 `.svg` 나 `.png` 다. 아래 「아이콘과 링크」 가 규칙을 갖는다 |

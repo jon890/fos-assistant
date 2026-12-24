@@ -11,6 +11,7 @@ import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
@@ -25,6 +26,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +36,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -53,6 +58,8 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.Optional;
@@ -474,6 +481,95 @@ class BrowserPurchaseGrantTest {
         var outcome = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
 
         assertThat(outcome.body()).containsEntry("status", "checking_orders");
+        verify(submissions).sent(execution, claim, null);
+        verify(submissions, never()).notSent(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("브라우저가 꺼졌거나 탭과 주소, 기록이 막혀 제출 단추를 누르지 못한 것이 확실하면 보내지 않은 것으로 적고 그 까닭을 답한다")
+    void unpressedSubmitCountsAsNotSent() {
+        var submissions = mock(PurchaseSubmissions.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+        gate.remember(caller, seen);
+        var refused = List.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB, PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED,
+            PageActStatus.PAGE_CHANGED);
+        for (var status : refused) {
+            clearInvocations(submissions);
+            when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any())).thenReturn(new PageActResult(status, 0, "T1"));
+
+            var outcome = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
+
+            assertThat(outcome.refused()).as(status.name()).isTrue();
+            assertThat(outcome.body()).as(status.name()).containsEntry("status", status.name().toLowerCase(Locale.ROOT)).containsEntry("done", 0);
+            verify(submissions).notSent(execution, claim);
+            verify(submissions, never()).sent(any(), any(), any());
+        }
+    }
+
+
+    @Test
+    @DisplayName("사람이 브라우저를 쥐고 있어 제출 단추를 누르지 못하면 보내지 않은 것으로 적고, 누른 뒤나 응답을 잃은 실패는 보낸 것으로 적는다")
+    void heldSubmitCountsAsNotSent() {
+        var submissions = mock(PurchaseSubmissions.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+        gate.remember(caller, seen);
+        var held = new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held");
+        when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any())).thenThrow(held);
+        assertThatThrownBy(() -> gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
+            next -> null)).isSameAs(held);
+        verify(submissions).notSent(execution, claim);
+        verify(submissions, never()).sent(any(), any(), any());
+
+        clearInvocations(submissions);
+        doReturn(new PageActResult(PageActStatus.DONE, 1, "T1")).when(acts).assigned(eq(browserKey), any(), any(), any(), any(), any());
+        assertThatThrownBy(() -> gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
+            next -> {
+                throw held;
+            })).as("누른 뒤 화면을 읽다 사람이 쥐었다").isSameAs(held);
+        verify(submissions).sent(execution, claim, null);
+
+        clearInvocations(submissions);
+        doThrow(new IllegalStateException("page act failed")).when(acts).assigned(eq(browserKey), any(), any(), any(), any(), any());
+        assertThatThrownBy(() -> gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
+            next -> null)).as("응답을 잃었다").isInstanceOf(IllegalStateException.class);
+        verify(submissions).sent(execution, claim, null);
+
+        clearInvocations(submissions);
+        doReturn(new PageActResult(PageActStatus.TAKEN_OVER, 0, "T1")).when(acts).assigned(eq(browserKey), any(), any(), any(), any(), any());
+        gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
         verify(submissions).sent(execution, claim, null);
         verify(submissions, never()).notSent(any(), any());
     }

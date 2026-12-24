@@ -17,6 +17,7 @@ import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
+import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -73,7 +74,7 @@ class McpWorkTreeCheckTreeTest {
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), workTree, checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class));
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), workTree, checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));
@@ -103,6 +104,6 @@ class McpWorkTreeCheckTreeTest {
         arguments.putObject(McpCallContext.FIELD).put("sig", "signed");
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", name).set("arguments", arguments);
-        return json.valueToTree(controller.handle(null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
+        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
     }
 }

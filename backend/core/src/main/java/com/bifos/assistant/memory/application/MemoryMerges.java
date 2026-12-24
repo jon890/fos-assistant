@@ -11,6 +11,7 @@ import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
@@ -38,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +59,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>옛 key 는 합친 옛 문서의 key 다. 그 사용자의 다른 주제 문서가 아직 그 key 를 쓰면(배포 전부터 겹친 key) 옛 key 로 다루지 않는다. 그 판정은 칸에 남기지 않고
  * 풀이, 확정, 목록 응답마다 그 시점의 문서로 다시 계산한다.
+ *
+ * <p>확정해 지운 옛 문서의 마지막 버전에는 까닭 {@code merged:<새 번호>:was:<옛 key 의 지문>} 을 남긴다. 되돌리기가 이전 본문을 복원할 때
+ * {@link #followMergedKeys} 가 이 기록으로 지워진 문서의 연결을 지금 문서로 잇는다. 옛 key 의 원문은 남기지 않는다.
  */
 @Slf4j
 @Service
@@ -66,6 +71,8 @@ public class MemoryMerges {
     static final String REASON_PREFIX = "merged:";
     /** 새 문서가 그 옛 문서의 key 를 넘겨받았다는 까닭의 끝이다. */
     private static final String KEY_SUFFIX = ":key";
+    /** 확정해 지운 옛 문서의 마지막 버전 까닭에서 옛 key 의 지문 앞에 붙는 글이다. */
+    private static final String OLD_KEY_INFIX = ":was:";
     /** 되돌리기 시간이다. 대화의 지우기와 같다(설계 DECISION6). */
     static final Duration UNDO_WINDOW = Duration.ofHours(24);
     /** 메시지 뒤 확정이 훑는 기록의 나이다. 더 오래된 기록은 시간 정리가 이미 확정했다. */
@@ -75,6 +82,7 @@ public class MemoryMerges {
     private final MemoryRevisionRepository revisions;
     private final MemoryCaptureRepository captures;
     private final MemoryRevisionWriter revisionWriter;
+    private final MemoryTexts texts;
     private final LaterUserMessages laterMessages;
     private final TransactionTemplate transactions;
     private final MemoryExecutionReads executionReads;
@@ -257,7 +265,15 @@ public class MemoryMerges {
         if (memory.status() != MemoryStatus.FORGOTTEN) {
             return Optional.empty();
         }
-        return reasonOf(memory).map(reason -> Long.valueOf(reason.substring(REASON_PREFIX.length()).replace(KEY_SUFFIX, "")));
+        return pendingRevisionOf(memory).flatMap(MemoryMerges::targetIdOf);
+    }
+
+
+    /** 버전의 바뀐 까닭 {@code merged:<새 번호>[:...]} 에서 새 문서의 번호를 낸다. 합치기의 까닭이 아니면 비어 있다. */
+    private static Optional<Long> targetIdOf(MemoryRevision revision) {
+        return Optional.ofNullable(revision.reason())
+            .filter(reason -> reason.startsWith(REASON_PREFIX))
+            .map(reason -> Long.valueOf(reason.split(":")[1]));
     }
 
 
@@ -333,7 +349,7 @@ public class MemoryMerges {
                     });
             }
         }
-        revisionWriter.erase(old, now(), null);
+        revisionWriter.erase(old, now(), settledReasonOf(old));
         if (newKey.isEmpty()) {
             return;
         }
@@ -380,14 +396,82 @@ public class MemoryMerges {
     }
 
 
-    /** 대기 줄의 링크를 옮길 문서다. 대신한 문서가 key 를 다음 합치기에 넘겨 비었으면 그 key 를 가진 문서까지 따라간다. 되돌리면 그 문서가 key 와 함께 돌아온다. */
+    /** 대기 줄의 링크를 옮길 문서다. */
     private Optional<Memory> relinkTargetOf(Memory pending) {
-        Set<Long> seen = new HashSet<>(Set.of(pending.id()));
-        Optional<Memory> target = mergedInto(pending).flatMap(memories::findById);
-        while (target.isPresent() && target.get().documentKey() == null && mergedInto(target.get()).isPresent() && seen.add(target.get().id())) {
-            target = mergedInto(target.get()).flatMap(memories::findById);
+        return mergedInto(pending).flatMap(this::keyedDocumentFrom);
+    }
+
+
+    /**
+     * 그 번호의 문서에서 시작해 key 를 가진 문서까지 합치기를 따라간다. 문서가 key 를 다음 합치기에 넘겨 비었으면 그 합치기의 새 문서로, 이미 확정돼 지워졌으면 마지막
+     * 버전에 남긴 새 문서로 간다. key 가 남은 대기 문서에서는 멈춘다. 그 합치기를 되돌리면 그 문서가 key 와 함께 돌아온다.
+     */
+    private Optional<Memory> keyedDocumentFrom(Long memoryId) {
+        Set<Long> seen = new HashSet<>();
+        Optional<Long> next = Optional.of(memoryId);
+        while (next.isPresent() && seen.add(next.get())) {
+            Optional<Memory> row = memories.findById(next.get());
+            if (row.isPresent() && row.get().documentKey() != null) {
+                return row;
+            }
+            next = row.isPresent() ? mergedInto(row.get()) : settledInto(next.get());
         }
-        return target;
+        return Optional.empty();
+    }
+
+
+    /** 확정해 지운 옛 문서가 합쳐 들어간 새 문서의 번호다. 합치기로 지운 문서가 아니면 비어 있다. */
+    private Optional<Long> settledInto(Long erasedId) {
+        List<MemoryRevision> history = revisions.findByIdMemoryIdOrderByIdRevisionAsc(erasedId);
+        return history.isEmpty()
+            ? Optional.empty()
+            : Optional.of(history.getLast()).filter(last -> last.changeType() == MemoryChangeType.DELETED).flatMap(MemoryMerges::targetIdOf);
+    }
+
+
+    /**
+     * 확정해 지우는 옛 문서의 마지막 버전에 적을 까닭이다. 옛 key 를 다른 주제 문서가 아직 쓰면 옛 key 로 다루지 않으므로 지문을 빼고 새 문서의 번호만 적는다. 합치기 대기가
+     * 아니면 null 이다.
+     */
+    private String settledReasonOf(Memory old) {
+        String fingerprint = Optional.ofNullable(old.documentKey())
+            .filter(key -> !keyInUse(old.ownerUserId(), key))
+            .flatMap(key -> texts.mergedKeyFingerprint(old.ownerUserId(), key))
+            .map(OLD_KEY_INFIX::concat)
+            .orElse("");
+        return mergedInto(old).map(newId -> REASON_PREFIX + newId + fingerprint).orElse(null);
+    }
+
+
+    /**
+     * 되돌리기가 복원할 본문의 {@code [[key]]} 가운데 합쳐 지워진 문서를 가리키는 것을 지금 문서의 key 로 바꿔 낸다. 지금 풀리는 key 와 이을 문서를 찾지 못한 key 는 그대로
+     * 둔다. 버전 기록의 본문은 고치지 않는다.
+     *
+     * @param retiredAt 그 본문이 쓰이지 않게 된 때. 이보다 앞서 확정된 합치기는 따라가지 않는다. 확정할 때 쓰던 본문의 연결은 {@link #relink} 가 이미 고쳤으므로, 그
+     * 뒤에도 남은 옛 key 는 같은 key 를 다시 쓴 다른 문서를 가리킨다
+     */
+    String followMergedKeys(Long userId, String content, Instant retiredAt) {
+        return KnowledgeDocuments.LINK.matcher(content).replaceAll(link -> Matcher.quoteReplacement(
+            settledKeyOf(userId, link.group(1), retiredAt).map(key -> "[[" + key + "]]").orElse(link.group())));
+    }
+
+
+    /**
+     * 그 옛 key 의 문서가 그 시각 뒤에 합쳐 지워졌으면 이어지는 문서의 key 를 낸다. 같은 key 의 문서가 여러 번 합쳐 지워졌으면 그 시각 바로 다음 것이 본문이 가리키던
+     * 문서다. 그 key 를 쓰는 문서나 되돌릴 수 있는 합치기 대기가 있으면 비어 있다.
+     */
+    private Optional<String> settledKeyOf(Long userId, String oldKey, Instant retiredAt) {
+        boolean resolvable = memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, userId, oldKey).stream()
+            .anyMatch(row -> MemoryTopics.personal(row) || mergedInto(row).isPresent());
+        if (resolvable) {
+            return Optional.empty();
+        }
+        return texts.mergedKeyFingerprint(userId, oldKey)
+            .flatMap(fingerprint -> revisions.findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithAndChangedAtAfterOrderByChangedAtAscIdMemoryIdAsc(
+                userId, MemoryChangeType.DELETED, OLD_KEY_INFIX + fingerprint, retiredAt))
+            .flatMap(MemoryMerges::targetIdOf)
+            .flatMap(this::keyedDocumentFrom)
+            .map(Memory::documentKey);
     }
 
 
@@ -531,9 +615,15 @@ public class MemoryMerges {
 
 
     private Optional<String> reasonOf(Memory memory) {
-        return revisions.findById(new MemoryRevisionId(memory.id(), memory.revision() - 1))
+        return pendingRevisionOf(memory)
             .map(MemoryRevision::reason)
             .filter(reason -> reason != null && reason.startsWith(REASON_PREFIX));
+    }
+
+
+    /** 줄의 바로 앞 버전이다. 대기 줄이면 대기로 바꾸거나 대기 중에 링크를 고치며 남긴 버전이다. */
+    private Optional<MemoryRevision> pendingRevisionOf(Memory memory) {
+        return revisions.findById(new MemoryRevisionId(memory.id(), memory.revision() - 1));
     }
 
 

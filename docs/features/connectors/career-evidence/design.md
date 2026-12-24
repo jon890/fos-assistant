@@ -103,7 +103,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | 칸 | 뜻 |
 | --- | --- |
 | 정책 `connector_root`(새 선택 키) | Docker 호스트에서 본 플러그인 묶음 루트의 절대 경로 |
-| 대시보드 env `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT`(새) | 같은 디렉터리를 Hermes 에서 본 절대 경로. 플러그인 목록(`FOS_ASSISTANT_CONNECTOR_ROOTS`)의 `root` 가 이 아래일 때만 붙인다 |
+| 대시보드 env `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT`(새) | 같은 디렉터리를 Hermes 에서 본 절대 경로. 이 바로 아래의 플러그인은 목록에 저절로 들고, 플러그인의 `root` 가 이 아래일 때만 붙인다 |
 | 마운트 | `<connector_root>/<상대 경로>:<Hermes 쪽 root>:ro`. 스킬 마운트처럼 Hermes 와 같은 경로에 붙인다 |
 | env | `docker_env.CLAUDE_PLUGIN_ROOT` 를 그 경로로 둔다. 정책 `profiles[*].env` 의 같은 이름보다 앞선다 |
 

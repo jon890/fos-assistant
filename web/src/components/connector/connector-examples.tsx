@@ -179,7 +179,7 @@ export function ConnectorExamples({
               type="button"
               data-testid="connector-example"
               onClick={() => onOpen(example)}
-              className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-sm hover:bg-background focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-left text-sm hover:bg-background focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <CardIcon card={example.card} small />
               <span className="min-w-0 flex-1 break-words">
@@ -198,7 +198,7 @@ export function ConnectorExamples({
           type="button"
           data-testid="connector-examples-all"
           onClick={() => setAll(true)}
-          className="cursor-pointer rounded-sm px-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="touch-area cursor-pointer rounded-sm px-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           모두 보기 ({hidden}개 더)
         </button>

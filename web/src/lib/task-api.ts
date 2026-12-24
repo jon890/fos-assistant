@@ -2,6 +2,8 @@
  * 예약 작업의 서버 라우트를 부른다. 응답을 읽고 실패를 문구로 바꾸는 일은 부르는 쪽이 한다.
  */
 
+import type { TaskRequest, UpdateTaskRequest } from "@/lib/task";
+
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 function taskPath(id: string): string {
@@ -16,7 +18,7 @@ export function fetchTask(id: string): Promise<Response> {
   return fetch(taskPath(id), { cache: "no-store" });
 }
 
-export function createTask(body: unknown): Promise<Response> {
+export function createTask(body: TaskRequest): Promise<Response> {
   return fetch("/api/tasks", {
     method: "POST",
     headers: JSON_HEADERS,
@@ -24,7 +26,10 @@ export function createTask(body: unknown): Promise<Response> {
   });
 }
 
-export function updateTask(id: string, body: unknown): Promise<Response> {
+export function updateTask(
+  id: string,
+  body: UpdateTaskRequest,
+): Promise<Response> {
   return fetch(taskPath(id), {
     method: "PUT",
     headers: JSON_HEADERS,

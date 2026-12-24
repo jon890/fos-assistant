@@ -94,7 +94,7 @@ hook 이 서명 전에 막은 호출은 모델에게 정해 둔 글만 주고 �
 
 Control Plane 의 `agent_*` 도구는 이 값으로 부모 실행을 찾고, 서명이 없거나 틀리면 거절한다.
 키와 서명 규칙은 [`hermes/plugins/fos-ctx/README.md`](README.md) 의 「`_fos_ctx` 계약」 이 소유한다.
-`hermes/tests/test_fos_ctx.py` 가 그 절의 기대 서명으로 plugin 을 검사한다.
+`hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 그 절의 기대 서명으로 plugin 을 검사한다.
 
 | 도구 | 서명하지 못할 때 |
 | --- | --- |
@@ -201,7 +201,7 @@ hook 은 등록 이름이 대응 파일의 `tools` 에 있는 서버를 먼저 �
 | 로그 | 상태 코드나 예외 종류만 남긴다. 토큰, 서명, 인자, 응답 본문은 남기지 않는다 |
 
 막을 때는 늘 글이 든 `block` 을 돌려준다. Hermes 는 글이 없는 `block` 을 통과로 읽는다. 예외의 본문을 글에 넣지 않는다.
-`hermes/tests/test_fos_ctx.py` 가 서버 쪽 검사와 같은 서명 확인 값으로 plugin 을 검사한다.
+`hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 서버 쪽 검사와 같은 서명 확인 값으로 plugin 을 검사한다.
 
 Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버 이름의 `-` 가 `_` 로 바뀐다.
 서명에는 앞부분을 뗀 서버 쪽 이름을 넣는다. 서버 이름을 바꾸면 plugin 의 `TOOL_PREFIX` 도 함께 바꾼다.
@@ -328,7 +328,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 204 | 없다 |
 | 그 밖의 응답과 연결 실패 | 경고 로그에 상태 코드나 예외 종류만 남기고 넘어간다. 알릴 주소나 토큰, 맥락이 없을 때도 경고로 남긴다. 이 경로를 모르는 옛 Control Plane 은 인증 거절로 답한다 |
 
-두 도구의 결과 모양은 [`settings-api.md`](../../docs/contract/settings-api.md#웹-도구의-결과) 의 "웹 도구의 결과" 가 갖고, `hermes/tests/test_found_links_contract.py` 가 Hermes 소스와 대조한다.
+두 도구의 결과 모양은 [`settings-api.md`](../../docs/contract/settings-api.md#웹-도구의-결과) 의 "웹 도구의 결과" 가 갖고, `hermes/tests/contract/test_found_links_contract.py` 가 Hermes 소스와 대조한다.
 
 ### 승인 관문으로 가는 동작을 막는다
 
@@ -357,11 +357,11 @@ Hermes 가 옮긴 모듈은 `moved_modules.py` 로 새 이름을 먼저 부르�
 
 **바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류(404 포함), 토큰과 주소 없음은 막고 기억하지 않는다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 하루 기억 정리 실행(그 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안)만 막는다. 하루 정리 실행은 다른 에이전트 전용 기억을 읽으므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않으려는 것이다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
 
-**코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
+**코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/contract/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
 
-| Hermes | hook 이 받는 것 | fos-ctx |
-| --- | --- | --- |
-| v0.23.2 | `session_id` 는 있고 `tool_call_id` 가 없다 | `code-exec:` 뒤에 무작위 16진수 32자를 붙인 번호를 `tool_call_id` 자리에 넣어 묻는다. 보통 대화에서는 통과하고 사건 실행 트리에서는 막힌다. Control Plane 은 이 번호를 서명 확인에만 쓴다 |
+| hook 이 받는 것 | fos-ctx |
+| --- | --- |
+| `session_id` 는 있고 `tool_call_id` 가 없다 | `code-exec:` 뒤에 무작위 16진수 32자를 붙인 번호를 `tool_call_id` 자리에 넣어 묻는다. 보통 대화에서는 통과하고 사건 실행 트리에서는 막힌다. Control Plane 은 이 번호를 서명 확인에만 쓴다 |
 
 | 칸 | 값 |
 | --- | --- |
@@ -444,25 +444,27 @@ Control Plane 이 시작한 턴(루트 session 이 `fos-` 로 시작하고 API �
 | --- | --- |
 | 주소 | 도구 기록과 같은 서버의 `/internal/hermes/model-trace`. 주소와 토큰이 없으면 보내지 않는다 |
 | 본문 | `{"v": 1, "records": [...]}`. 한 요청에 기록 100개까지 |
-| 왕복 기록 | `kind` `"model_call"`, `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID 의 SHA-256), `request_id`(요청 ID 의 SHA-256), `sequence`(1부터), `started_at`, `ended_at`(epoch 밀리초), `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `expected`(null), `sig` |
-| 종료 표식 | `kind` `"model_turn_end"`, `request_id`, `sequence`, `ended_at`, `duration_ms`, 토큰 칸은 null, `started_at` 은 그 턴을 처음 본 시각, `expected` 는 고유 응답 수(0 도 보낸다) |
+| 왕복 기록 | `kind` `"model_call"`, `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID 의 SHA-256), `request_id`(요청 ID 의 SHA-256), `sequence`(1부터), `started_at`, `ended_at`(epoch 밀리초), `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `cache_write_tokens`, `describe_calls`, `expected`(null), `sig` |
+| 종료 표식 | `kind` `"model_turn_end"`, `request_id`, `sequence`, `ended_at`, `duration_ms`, 토큰 칸과 `describe_calls` 는 null, `started_at` 은 그 턴을 처음 본 시각, `expected` 는 고유 응답 수(0 도 보낸다) |
 | 토큰 | `input_tokens` 는 Hermes 사용량 요약의 `prompt_tokens`(캐시 읽기와 쓰기를 더한 전체 입력), `output_tokens` 는 `output_tokens` 다. 사용량이 없으면 null |
 | 캐시 읽기 | 양수는 그대로 보낸다. 0 은 아래 표의 공급자와 API 모드일 때만 0 이고, 그 밖은 null(모름)이다 |
-| 서명할 글 | `v1-model-trace` 다음에 `kind`, `root_session_id`, `session_id`, `turn_id`, `request_id`, `sequence`, `started_at`, `ended_at`, `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `expected` 를 이 순서로 `\n` 하나로 이은 UTF-8. null 은 빈 글이다. HMAC-SHA256 이고 key 는 `_fos_ctx` 와 같다 |
+| 추론, 캐시 쓰기 | 사용량 요약의 `reasoning_tokens` 와 `cache_write_tokens` 다. 0 은 캐시 읽기와 같은 규칙으로 다룬다. 1.40.0 부터다 |
+| 도구 설명 읽기 | `describe_calls` 는 그 응답이 부른 `tool_describe` 수다. hook 이 응답을 넘기지 않으면 null 이다. 도구 이름만 세고 인자는 읽지 않는다. 1.40.0 부터다 |
+| 서명할 글 | `v1-model-trace` 다음에 `kind`, `root_session_id`, `session_id`, `turn_id`, `request_id`, `sequence`, `started_at`, `ended_at`, `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `cache_write_tokens`, `describe_calls`, `expected` 를 이 순서로 `\n` 하나로 이은 UTF-8. null 은 빈 글이다. HMAC-SHA256 이고 key 는 `_fos_ctx` 와 같다 |
 | 답, 제한 시간, 로그 | 도구 기록과 같다. 202 를 받고, 한 번만 보내며, 실패 종류와 건수만 남긴다 |
 
-Hermes 는 공급자가 캐시 읽기를 보고하지 않아도 0 으로 정규화한다. 그래서 0 을 믿는 조합은 `model_calls.py` 의 `ZERO_CACHE_READ_ROUTES` 에 두고, 중계 공급자는 같은 API 모드여도 넣지 않는다. 조합을 늘리려면 그 공급자의 미적중, 적중 응답을 본뜬 테스트를 함께 더한다.
+Hermes 는 공급자가 캐시 읽기, 캐시 쓰기, 추론 토큰을 보고하지 않아도 0 으로 정규화한다. 그래서 0 을 믿는 조합은 `model_calls.py` 의 `ZERO_CACHE_READ_ROUTES`, `ZERO_CACHE_WRITE_ROUTES`, `ZERO_REASONING_ROUTES` 에 두고, 중계 공급자는 같은 API 모드여도 넣지 않는다. 조합을 늘리려면 그 공급자의 미적중, 적중 응답을 본뜬 테스트를 함께 더한다.
 
-| 공급자 | API 모드 | 0 을 믿는 근거 |
+| 공급자 | API 모드 | 0 을 믿는 칸과 근거 |
 | --- | --- | --- |
-| `anthropic` | `anthropic_messages` | Anthropic Messages 가 `cache_read_input_tokens` 에 0 도 적는다 |
-| `openai-codex` | `codex_responses` | OpenAI Responses 가 `input_tokens_details.cached_tokens` 에 미적중을 0 으로 적는다 |
+| `anthropic` | `anthropic_messages` | 캐시 읽기와 쓰기. Anthropic Messages 가 `cache_read_input_tokens` 와 `cache_creation_input_tokens` 에 0 도 적는다 |
+| `openai-codex` | `codex_responses` | 캐시 읽기와 추론. OpenAI Responses 가 `input_tokens_details.cached_tokens` 와 `output_tokens_details.reasoning_tokens` 에 0 도 적는다 |
 
 모델 입력과 출력, 요청과 턴의 원래 ID, 공급자 이름은 보내지 않는다.
 
-확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `model_call`, 루트 `fos-root-1`, session `fos-session-1`, `turn_id` 는 `a` 64개, `request_id` 는 `b` 64개, 순번 2, 시작 `1765000000000`, 끝 `1765000001500`, 길이 1500, 입력 1200, 출력 80, 캐시 읽기 0, 예상 수 null 의 서명은 `f9ec837ed1ef53a5beec1180c534d2fa1bd59af53ed7a56f0e4a56a2172017db` 다. backend 의 `ModelTraceEndpointTest` 도 같은 값을 쓴다.
+확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `model_call`, 루트 `fos-root-1`, session `fos-session-1`, `turn_id` 는 `a` 64개, `request_id` 는 `b` 64개, 순번 2, 시작 `1765000000000`, 끝 `1765000001500`, 길이 1500, 입력 1200, 출력 80, 캐시 읽기 0, 추론 30, 캐시 쓰기 0, 도구 설명 읽기 1, 예상 수 null 의 서명은 `7e58dafa1750ee8d8083f262b6334d0422ec68d26cfb12d92ccd5749905cb3ce` 다. backend 의 `ModelTraceEndpointTest` 도 같은 값을 쓴다.
 
-운영은 Control Plane 과 스키마를 먼저 올린 뒤 plugin 을 올린다. 거꾸로 올리면 옛 Control Plane 이 이 경로에 404 를 돌려주고 plugin 은 기록을 버린다. 실행과 도구 기록, 평가 집계에는 영향이 없다.
+운영은 Control Plane 과 스키마를 먼저 올린 뒤 plugin 을 올린다. 거꾸로 올리면 옛 Control Plane 이 이 경로에 404 를 돌려주고 plugin 은 기록을 버린다. 실행과 도구 기록, 평가 집계에는 영향이 없다. 서명할 칸이 늘어난 1.40.0 은 Control Plane 과 버전이 맞지 않는 동안 서명이 틀려 왕복 기록만 버려진다.
 
 ### 표준 출력 로그
 
@@ -524,15 +526,15 @@ Control Plane 이 그 값으로 요청자를 정하는 순서는 [`docs/features
 
 #### 부모 실행을 잇는 방법
 
-v0.21.5(`v2026.9.24`) 격리 환경에서 측정했다. 결정은 [ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) 에 있다.
+경로의 근거는 v1.0.8 소스이고, 실측은 v0.21.5(`v2026.9.24`) 격리 환경에서 했다. 결정은 [ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) 에 있다.
 
 **MCP 호출에 run 맥락을 실을 수 있는 공개 경로는 profile 플러그인의 `pre_tool_call` hook 하나다.**
 
 | 경로 | 쓸 수 있나 | 근거 |
 | --- | --- | --- |
-| `tools/call` 의 `_meta`, HTTP 헤더 | 없다 | 도구 호출은 `tools/mcp_tool_handlers.py` 의 `call_tool(tool_name, arguments=args)` 한 곳이고 `meta` 를 넘기지 않는다. 헤더는 연결할 때 한 번 정해진다(`tools/mcp_tool_transport.py`) |
-| `Mcp-Session-Id` | 없다 | 연결 하나의 값이다. 연결은 profile 당 하나를 모든 run 과 하위 에이전트가 함께 쓴다(`tools/mcp_tool_scope.py` 의 `_server_key`) |
-| 설정의 `${VAR}` | 없다 | 설정을 읽을 때 한 번만 푼다(`tools/mcp_tool_config.py` 의 `_interpolate_env_vars`) |
+| `tools/call` 의 `_meta`, HTTP 헤더 | 없다 | 도구 호출은 `tools/mcp/handlers.py` 의 `_call_tool_answering_input` 한 곳이고 `meta` 를 넘기지 않는다. 헤더는 연결할 때 한 번 정해진다(`tools/mcp/transport.py`) |
+| `Mcp-Session-Id` | 없다 | 연결 하나의 값이다. 연결은 profile 당 하나를 모든 run 과 하위 에이전트가 함께 쓴다(`tools/mcp/models.py` 의 `_server_key`) |
+| 설정의 `${VAR}` | 없다 | 설정을 읽을 때 한 번만 푼다(`tools/mcp/transport.py` 의 `_interpolate_env_vars`) |
 | `/v1/runs` 본문 | 없다 | `provider`, `model`, `model_options` 만 agent 에 가고 LLM 요청에만 쓰인다 |
 | `pre_tool_call` hook | 된다 | hook 은 `tool_name`, `args`, `task_id`, `session_id`, `tool_call_id` 를 받고 `{"action": "modify", "args": {...}}` 로 인자를 덮어쓴다(`hermes_cli/plugins.py`, `agent/tool_executor.py`) |
 
@@ -540,7 +542,7 @@ v0.21.5(`v2026.9.24`) 격리 환경에서 측정했다. 결정은 [ADR-031](../.
 
 | 확인 | 결과 |
 | --- | --- |
-| hook 이 넣은 키가 MCP `arguments` 에 도착한다 | v0.21.5에서는 도착했다. v0.23.2는 루트가 `additionalProperties: false`인 도구의 선언되지 않은 키를 호출 전에 거절하므로, Control Plane 카탈로그는 루트의 이 제한을 제거한다([입력 스키마 계약](../../docs/contract/tool-hooks.md#mcp-입력-스키마와-실행-맥락)) |
+| hook 이 넣은 키가 MCP `arguments` 에 도착한다 | 도착한다. 다만 Hermes 는 루트가 `additionalProperties: false`인 도구의 선언되지 않은 키를 호출 전에 거절하므로, Control Plane 카탈로그는 루트의 이 제한을 제거한다([입력 스키마 계약](../../docs/contract/tool-hooks.md#mcp-입력-스키마와-실행-맥락)) |
 | 모델이 같은 키를 넣었을 때 | hook 의 값이 이긴다 |
 | hook 에서 그 profile 의 비밀값 읽기 | `get_secret` 으로 scope 오류 없이 읽힌다 |
 | 같은 profile 에서 run 둘을 동시에 | 호출마다 자기 run 의 session 이 붙고 섞이지 않는다 |
@@ -594,11 +596,11 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 
 서버는 모든 도구에서 `_fos_ctx` 로 요청자를 정한다. 서명을 확인한 뒤 보는 순서는 [`docs/features/platform/mcp/flow.md`](../../../docs/features/platform/mcp/flow.md#mcp-호출의-요청자를-정할-때) 의 "MCP 호출의 요청자를 정할 때" 가 갖는다.
 도구 인자 검사에 넘기기 전에 `_fos_ctx` 는 떼어 낸다. 도구 규격이 그 키를 모르기 때문이다.
-플러그인에 요구하는 동작이다. 서명할 수 없으면 `memory_read`, `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `agent_*` 를 모두 Hermes 쪽에서 막는다. 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고 `hermes/tests/test_fos_ctx.py` 가 그 동작을 검사한다. 다만 profile 에 실제로 설치되어 켜졌는지는 이 저장소가 확인하지 못한다. 그래서 서버도 서명이 없는 호출을 거절한다. 플러그인이 막지 못해도 서버에서 같은 조건으로 막힌다.
+플러그인에 요구하는 동작이다. 서명할 수 없으면 `memory_read`, `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `agent_*` 를 모두 Hermes 쪽에서 막는다. 플러그인은 이 저장소의 `hermes/plugins/fos-ctx/` 가 갖고 `hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 가 그 동작을 검사한다. 다만 profile 에 실제로 설치되어 켜졌는지는 이 저장소가 확인하지 못한다. 그래서 서버도 서명이 없는 호출을 거절한다. 플러그인이 막지 못해도 서버에서 같은 조건으로 막힌다.
 
 ##### 호출은 profile 마다 하나씩 나간다
 
-같은 profile 의 MCP 연결 하나가 `_rpc_lock` 으로 호출을 직렬로 보낸다(`tools/mcp_tool.py`).
+같은 profile 의 MCP 연결 하나가 `_rpc_lock` 으로 호출을 직렬로 보낸다(`tools/mcp/handlers.py`).
 한 run 의 도구 호출이 오래 걸리면 같은 profile 의 다른 run 이 기다린다.
 그래서 `agent_status` 는 저장된 값만 읽는다. `agent_delegate` 와 `agent_delegate_steps` 는 대화 turn 의 루트가 맡기면 `assistant.delegation.delegate-wait-max`(기본 2분)까지 결과(일이면 그 일의 모든 하위 작업)를 기다리고, 그동안 같은 profile 의 다른 MCP 호출이 기다린다. 사용자가 이 위험을 받아들였다([ADR-20261121 / delegate-wait](../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 맡은 실행(일이면 맡은 에이전트 가운데 하나)이 같은 profile 이면 기다리지 않는다.
 예외는 먼저 살펴보기 트리의 `agent_status` 다. `wait_seconds` 를 주면 `assistant.delegation.status-wait-max`(기본 20초)까지 기다리고, 그동안 같은 profile 의 다른 MCP 호출이 기다린다. 살펴보기 트리가 아닌 호출은 `wait_seconds` 를 받아도 기다리지 않는다([`docs/features/agent/agent-skill/README.md`](../../../docs/features/agent/agent-skill/README.md)).
@@ -639,17 +641,17 @@ plugin은 requestId를 만들거나 교체하지 않으며 같은 전송 재시�
 
 #### 하위 에이전트는 부모 run 보다 오래 산다
 
-v0.21.5(`v2026.9.24`, commit `f97608f178d1ffeca59860195ab7da295f7c8e5f`)의 소스를 읽어 확인했다. 실제 실행으로 확인하는 절차는 아래 「하위 에이전트를 실제로 확인하는 절차」 에 있다.
+v1.0.8 소스를 읽어 확인했다. 실제 실행으로 확인하는 절차는 아래 「하위 에이전트를 실제로 확인하는 절차」 에 있다.
 
 | 확인한 것 | 근거 |
 | --- | --- |
-| 모델이 부르는 최상위 `delegate_task` 는 늘 background 로 요청된다. 깊이 1 이상의 오케스트레이터 자식이 부르면 동기다. 도구 규격의 `background` 인자는 무시한다 | [`run_agent.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/run_agent.py) 의 `_dispatch_delegate_task` |
-| background 가 실제로 떨어져 나가는지는 `_resolve_async_wake_sid` 가 정한다. API server 는 비동기 전달을 지원하지 않지만, 그 run 이 session 이력으로 결과를 받는 run 이면 자식이 떨어져 나가고 결과는 다음 turn 을 위해 session 이력에 저장된다 | [`tools/delegate_tool_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/delegate_tool_dispatch.py) 의 `_resolve_async_wake_sid` |
-| `/v1/runs` 가 `conversation_history` 와 `previous_response_id` 없이 오면 session 이력으로 결과를 받는 run 이다 | [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의 `session_history_delivery` |
-| `subagent_start` hook 은 자식을 만드는 `_build_children` 안에서 부모 스레드가 부른다. 인자는 `parent_session_id`, `parent_turn_id`, `parent_subagent_id`, `child_session_id`, `child_subagent_id`, `child_role`, `child_goal` 이다 | [`tools/delegate_tool.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/delegate_tool.py) 의 `_build_child_agent` 끝. `_build_children` 이 자식마다 부른다 |
-| 그 hook 은 제한 시간 목록에 없어 끝날 때까지 기다린다. 자식은 `_build_children` 이 모든 자식을 만든 뒤에야 `_run_batch` 로 돌기 시작한다 | [`hermes_cli/plugins_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins_dispatch.py) 의 `_HOOK_TIMEOUT_BOUNDED_HOOKS`, `delegate_task` 의 호출 순서 |
+| 모델이 부르는 최상위 `delegate_task` 는 늘 background 로 요청된다. 깊이 1 이상의 오케스트레이터 자식이 부르면 동기다. 도구 규격의 `background` 인자는 무시한다 | [`run_agent.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/run_agent.py) 의 `_dispatch_delegate_task` |
+| background 가 실제로 떨어져 나가는지는 `_resolve_async_wake_sid` 가 정한다. API server 는 비동기 전달을 지원하지 않지만, 그 run 이 session 이력으로 결과를 받는 run 이면 자식이 떨어져 나가고 결과는 다음 turn 을 위해 session 이력에 저장된다 | [`agent/subagents/batch.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/batch.py) 의 `_resolve_async_wake_sid` |
+| `/v1/runs` 가 `conversation_history` 와 `previous_response_id` 없이 오면 session 이력으로 결과를 받는 run 이다 | [`gateway/platforms/api_server_runs.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/platforms/api_server_runs.py) 의 `session_history_delivery` |
+| `subagent_start` hook 은 자식을 만드는 `_build_children` 안에서 부모 스레드가 부른다. 인자는 `parent_session_id`, `parent_turn_id`, `parent_subagent_id`, `child_session_id`, `child_subagent_id`, `child_role`, `child_goal` 이다 | [`agent/subagents/spawn.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/spawn.py) 의 `_build_child_agent` 끝. `_build_children` 이 자식마다 부른다 |
+| 그 hook 은 제한 시간 목록에 없어 끝날 때까지 기다린다. 자식은 `_build_children` 이 모든 자식을 만든 뒤에야 `_run_batch` 로 돌기 시작한다 | [`hermes_cli/plugins_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_dispatch.py) 의 `_HOOK_TIMEOUT_BOUNDED_HOOKS`, `delegate_task` 의 호출 순서 |
 | hook 이 예외를 던져도 Hermes 는 삼키고 자식을 그대로 돌린다 | 같은 자리의 `_quiet("subagent_start hook invocation failed")` |
-| 압축 교체에는 plugin hook 이 없다 | [`hermes_cli/plugins.py`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins.py) 의 `VALID_HOOKS` |
+| 압축 뒤에 관찰용 hook `post_compaction` 이 새 session 과 옛 session 번호를 준다. fos-ctx 는 아직 쓰지 않는다 | [`hermes_cli/plugins.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins.py) 의 `VALID_HOOKS` |
 
 Control Plane 은 `/v1/runs` 에 `session_id` 만 보낸다. 그래서 **모델이 부른 하위 에이전트는 부모 FOS 실행이 끝난 뒤에도 돈다.**
 부모 실행의 `RUNNING` 으로 요청자를 찾으면 그 뒤의 호출은 거절되거나 같은 대화의 다음 turn 에 붙는다.
@@ -782,7 +784,7 @@ hook 은 결과 줄이 부모 session 에 남기 전에 불린다([`hermes/docs/
 | 7 | 자식이 도는 동안 사용자가 부모 turn 을 중지하고, 그 뒤 자식이 `memory_read` 를 부른다 | origin 실행이 `CANCELLED` 이고 「호출 맥락을 확인할 수 없습니다」 로 끝난다 |
 | 8 | 자식이 끝날 때 플러그인 로그를 본다 | `subagent_stop` 이 불리고 「하위 에이전트 끝 소식을 보냈다」 가 남는다. 결과 줄보다 먼저다 |
 
-Hermes 를 올릴 때도 이 표를 다시 돌린다. `subagent_start` 가 사라지거나 인자 이름이 바뀌면 하위 에이전트의 MCP 호출이 모두 거절되고, `subagent_stop` 이 바뀌면 결과로 답이 열리지 않는다. 소스로 보는 검사는 `hermes/tests/test_hermes_contract.py` 의 `test_subagent_hooks` 다.
+Hermes 를 올릴 때도 이 표를 다시 돌린다. `subagent_start` 가 사라지거나 인자 이름이 바뀌면 하위 에이전트의 MCP 호출이 모두 거절되고, `subagent_stop` 이 바뀌면 결과로 답이 열리지 않는다. 소스로 보는 검사는 `hermes/tests/contract/test_hermes_contract.py` 의 `test_subagent_hooks` 다.
 
 ### 바인딩 profile 의 판정
 

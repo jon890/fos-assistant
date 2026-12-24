@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
-// 계약 테스트 파일. 차례로 돌리고 처음 실패에서 멈춘다. HERMES_SOURCE 를 읽는 파일이 빠지면 test/repo/hermes-contract-tests.test.ts 가 실패한다.
+// hermes/tests/contract/ 의 계약 테스트 파일. 차례로 돌리고 처음 실패에서 멈춘다. HERMES_SOURCE 를 읽는 파일이 빠지면 test/repo/hermes-contract-tests.test.ts 가 실패한다.
 export const CONTRACT_TESTS = [
   "test_hermes_contract.py",
   "test_hermes_runs_stream_contract.py",
@@ -38,10 +38,14 @@ export const CONTRACT_TESTS = [
   "test_shared_auth_link_contract.py",
   // 로컬 검증 스택이 backend 를 다시 만든 뒤 쉬는 MCP 를 Hermes 기록으로 알아보며 기대는 문구다(infra/local/local-stack.ts 의 fosMcpState).
   "test_mcp_park_log_contract.py",
+  // Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 목록 다시 읽기다(hermes/docs/contract/mcp-connectors.md 「도구 정의의 갱신」).
+  "test_mcp_list_changed_contract.py",
   // 로컬 검증 스택이 공용 모델 계정의 한도를 로그인 파일에서 읽으며 기대는 상태 값과 시각 형식이다(infra/local/provider-route.ts 의 providerStates).
   "test_account_limit_contract.py",
   // 이름만 있는 기본 제공자가 기대는 답하기 전 요약 함수와 요약 설정 이름, 한도 실패 글이다(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저 준비된다」).
   "test_unselected_provider.py",
+  // 모델이 JSON 으로 답하는 칸의 이름이 Hermes 의 비밀값 가리기에 걸리지 않는지다(hermes/docs/contract/runs-api.md 「마지막 답의 비밀값을 가린다」).
+  "test_answer_redaction_contract.py",
 ];
 
 class Exit extends Error {
@@ -148,7 +152,7 @@ function main(args: string[]): number {
           "unittest",
           "discover",
           "-s",
-          "hermes/tests",
+          "hermes/tests/contract",
           "-p",
           pattern,
           "-v",

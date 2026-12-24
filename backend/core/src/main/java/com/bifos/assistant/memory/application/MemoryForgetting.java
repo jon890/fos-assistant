@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
@@ -175,7 +176,8 @@ public class MemoryForgetting {
             if (before.blanked() || !before.readable()) {
                 throw conflict("the previous revision cannot be restored");
             }
-            revisionWriter.revise(user, memory, before.title(), before.content(), before.summary(), before.retrieval());
+            revisionWriter.revise(user, memory, before.title(), merges.followMergedKeys(user.id(), before.content(), at), before.summary(),
+                before.retrieval());
             revisions.unmarkErased(memory.id(), at);
         }
         // 이번 지우기가 함께 대기로 둔 옛 줄만 되돌린다. 앞선 다른 지우기가 둔 줄은 그대로 둔다
@@ -198,7 +200,7 @@ public class MemoryForgetting {
 
     /**
      * 그 기억의 지우기를 되돌리기 시간과 상관없이 모두 확정한다. 지우기 대기 줄이면 값 없는 마지막 버전을 남기고 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 그
-     * 밖이면 지운 때가 적힌 버전의 값만 지운다. 다시 기억하기, 평가 정리, 관리자 확정이 부른다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
+     * 밖이면 지운 때가 적힌 버전의 값만 지운다. 다시 기억하기와 평가 정리가 부른다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
      */
     public void settle(Long memoryId) {
         transactions.executeWithoutResult(status -> {
@@ -281,18 +283,6 @@ public class MemoryForgetting {
         if (!ids.isEmpty() || merged > 0) {
             log.info("memory forgets settled count={} merges={}", ids.size(), merged);
         }
-    }
-
-
-    /** 그 사용자들의 지우기 대기와 지운 값이 남은 버전을 모두 바로 확정하고 확정한 기억 수를 낸다. 직전 이미지로 되돌리기 전에 관리자가 부른다. */
-    public int settleUsers(Collection<Long> userIds) {
-        if (userIds.isEmpty()) {
-            return 0;
-        }
-        Set<Long> ids = new LinkedHashSet<>(memories.findForgottenIdsOf(userIds));
-        ids.addAll(revisions.findErasedPendingMemoryIdsOf(userIds));
-        ids.forEach(this::settle);
-        return ids.size();
     }
 
 
@@ -449,8 +439,16 @@ public class MemoryForgetting {
     }
 
 
+    /** 지우기 대기 줄을 다시 쓰는 중으로 돌린다. 대기 중에 합쳐 지워진 문서의 연결이 본문에 있으면 버전을 하나 더 남기고 지금 문서로 잇는다. {@code at} 은 대기로 바꾼 때다. */
     private void restore(Long userId, Memory memory, Instant at) {
         revisionWriter.restorePending(userId, memory, at);
+        // 버전 쿼리가 영속성 컨텍스트를 비워 줄이 떨어져 나간다. 새로 읽어 고친다
+        memories.findByIdForUpdate(memory.id()).filter(row -> MemoryTopics.personal(row) && row.readable()).ifPresent(row -> {
+            String content = merges.followMergedKeys(userId, row.content(), at);
+            if (!content.equals(row.content())) {
+                revisionWriter.revise(userId, row, row.title(), content, row.summary(), row.retrieval(), null);
+            }
+        });
     }
 
 

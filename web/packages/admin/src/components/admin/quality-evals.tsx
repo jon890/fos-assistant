@@ -169,7 +169,7 @@ export function QualityEvals() {
 
   return (
     <section aria-labelledby="quality-evals" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
         <h2 id="quality-evals" className="text-base font-semibold">
           평가 기록
         </h2>

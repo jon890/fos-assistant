@@ -92,6 +92,7 @@ public final class MemoryViews {
             proposal == null ? null : proposal.kind().name(),
             proposal == null ? null : proposal.targetId(),
             provenance(provenance),
+            memory.revision(),
             kindOf(memory),
             memory.entryType() == MemoryEntryType.DOCUMENT ? MemoryEntryTypeView.DOCUMENT : MemoryEntryTypeView.MEMORY,
             memory.retrieval() == MemoryRetrieval.ARCHIVE ? MemoryListState.ARCHIVED : MemoryListState.ACTIVE,

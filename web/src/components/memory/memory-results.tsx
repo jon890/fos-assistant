@@ -49,8 +49,8 @@ export function MemoryResults({
         <MemoryAreaSidebar {...picker} />
         <div className="min-w-0">
           <section aria-labelledby="memory-accepted-heading">
-            <div className="mb-5 grid grid-cols-2 gap-2 @min-[761px]:grid-cols-[minmax(0,1fr)_10rem]">
-              <label className="relative col-span-2 min-w-0 @min-[761px]:col-span-1">
+            <div className="mb-5 flex flex-wrap gap-2 @min-[761px]:grid @min-[761px]:grid-cols-[minmax(0,1fr)_10rem]">
+              <label className="relative w-full min-w-0">
                 <span className="sr-only">제목이나 본문 검색</span>
                 <Search
                   aria-hidden
@@ -72,10 +72,10 @@ export function MemoryResults({
                 모든 영역에서 합친 문서를 열었어요.
               </Notice>
             ) : null}
-            <div className="mb-3 flex items-baseline gap-2">
+            <div className="mb-3 flex flex-wrap items-baseline gap-x-2">
               <h2
                 id="memory-accepted-heading"
-                className="min-w-0 truncate text-lg font-semibold"
+                className="min-w-0 text-lg font-semibold break-words"
               >
                 {needle ? "검색 결과" : area ? areaName : "알고 있는 것"}
               </h2>

@@ -10,20 +10,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bifos.assistant.attention.application.AttentionControlService;
-import com.bifos.assistant.attention.application.AttentionService;
-import com.bifos.assistant.attention.application.dto.AttentionCard;
-import com.bifos.assistant.attention.application.dto.AttentionChannel;
-import com.bifos.assistant.attention.application.dto.AttentionConfidence;
-import com.bifos.assistant.attention.application.dto.AttentionItem;
-import com.bifos.assistant.attention.application.dto.AttentionSourceRef;
-import com.bifos.assistant.attention.application.dto.AttentionView;
-import com.bifos.assistant.attention.application.dto.AttentionWhy;
-import com.bifos.assistant.attention.application.dto.CardStatus;
-import com.bifos.assistant.attention.domain.type.AttentionLevel;
-import com.bifos.assistant.attention.domain.type.AttentionTrigger;
-import com.bifos.assistant.attention.domain.type.CardKey;
-import com.bifos.assistant.attention.presentation.AttentionController;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
@@ -60,8 +46,6 @@ class ProactiveResponseContractTest {
     private static final Instant NOW = Instant.parse("2026-12-08T00:00:00Z");
     private static final String SCHEDULE_PATH = "/api/v1/agents/{code}/proactive-check/schedule";
     private static final CurrentUser USER = new CurrentUser(1L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
-
-    private final AttentionService attention = mock(AttentionService.class);
     private final FollowUpService followUps = mock(FollowUpService.class);
     private final ProactiveScheduleService schedules = mock(ProactiveScheduleService.class);
     private final BriefingResume resumes = mock(BriefingResume.class);
@@ -73,29 +57,12 @@ class ProactiveResponseContractTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(
-            new AttentionController(attention, mock(AttentionControlService.class), currentUser),
             new FollowUpController(followUps, mock(FollowUpConfirmCards.class), currentUser),
             new ProactiveScheduleController(currentUser, schedules),
             new BriefingResumeController(currentUser, resumes, mock(ConversationPublicIdLookup.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();
-    }
-
-
-    @Test
-    @DisplayName("지금 화면은 출처 시각과 관련 기록이 없는 항목도 카드와 건수 응답의 계약에 맞게 돌려준다")
-    void attentionViewIncludesNullableReferences() throws Exception {
-        AttentionTrigger trigger = AttentionTrigger.CONVERSATION_RECENT;
-        var why = new AttentionWhy(trigger, List.of(), AttentionConfidence.CONTROL_PLANE,
-            List.of(new AttentionSourceRef("conversation", "1", null)));
-        var item = new AttentionItem("conversation:1", "최근 대화", AttentionLevel.LATER, AttentionChannel.IN_APP, trigger,
-            "최근 대화", UUID.randomUUID(), null, NOW, why, null, null, null, null);
-        var card = new AttentionCard(CardKey.CONTINUE, CardStatus.OK, 0, 0, List.of(item));
-        when(attention.view(USER)).thenReturn(new AttentionView(NOW, 0, List.of(card)));
-
-        mvc.perform(get("/api/v1/attention")).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/attention/summary")).andExpect(status().isOk());
     }
 
 

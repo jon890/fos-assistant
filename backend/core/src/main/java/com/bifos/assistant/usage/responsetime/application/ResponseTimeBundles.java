@@ -16,6 +16,7 @@ import com.bifos.assistant.usage.responsetime.infra.BundleEndRow;
 import com.bifos.assistant.usage.responsetime.infra.BundleMemberRow;
 import com.bifos.assistant.usage.responsetime.infra.KindCountRow;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeBundleQueries;
+import com.bifos.assistant.usage.responsetime.infra.ToolTimeRow;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -185,17 +187,20 @@ public class ResponseTimeBundles {
     }
 
 
-    /** 실행들의 루트 session 왕복을 모아 집계한다. 마감이 있으면 그때까지 받은 보고만 센다. */
+    /** 실행들의 루트 session 왕복과 도구 시간을 모아 집계한다. 마감이 있으면 그때까지 받은 보고만 센다. */
     RoundTripSummary summarize(List<Long> executionIds, Instant deadline) {
+        Map<Long, ToolTimeRow> toolTimes = queries.toolTimes(executionIds).stream()
+            .collect(Collectors.toMap(ToolTimeRow::getExecutionId, Function.identity()));
         List<RoundTripSummary.Run> runs = new ArrayList<>();
         for (Long id : executionIds) {
             List<ModelSessionTrace> roots = roundTrips.sessions(id, deadline).stream().filter(session -> !session.child()).toList();
             boolean complete = !roots.isEmpty() && roots.stream().allMatch(ModelSessionTrace::complete);
             List<RoundTripSummary.Call> calls = roots.stream()
                 .flatMap(session -> session.calls().stream())
-                .map(call -> new RoundTripSummary.Call(call.durationMs(), call.inputTokens(), call.cacheReadTokens()))
+                .map(call -> new RoundTripSummary.Call(call.durationMs(), call.inputTokens(), call.cacheReadTokens(), call.extras().describeCalls()))
                 .toList();
-            runs.add(new RoundTripSummary.Run(complete, calls));
+            ToolTimeRow tools = toolTimes.get(id);
+            runs.add(new RoundTripSummary.Run(complete, calls, tools == null ? 0 : tools.getTotalMs(), tools == null ? 0 : tools.getUnknownCalls()));
         }
         return RoundTripSummary.of(runs);
     }
@@ -249,11 +254,19 @@ public class ResponseTimeBundles {
                 node.path("cacheReadTokens").asLong(),
                 node.path("cacheInputTokens").asLong(),
                 node.path("missingRuns").asInt(),
-                node.path("cacheUnknownCalls").asInt());
+                node.path("cacheUnknownCalls").asInt(),
+                nullableLong(node.get("toolTimeMedianMs")),
+                nullableInt(node.get("toolTimeUnknownCalls")),
+                nullableInt(node.get("describeRoundTrips")));
         } catch (RuntimeException ex) {
             log.warn("왕복 집계를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
             return null;
         }
+    }
+
+
+    private static Integer nullableInt(JsonNode node) {
+        return node == null || node.isNull() ? null : node.asInt();
     }
 
 

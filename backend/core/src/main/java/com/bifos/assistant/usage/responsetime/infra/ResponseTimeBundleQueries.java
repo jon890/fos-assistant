@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.responsetime.infra;
 
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
@@ -72,6 +73,20 @@ public interface ResponseTimeBundleQueries extends Repository<ResponseTimeRecord
                 """,
         nativeQuery = true)
     Optional<BundleMemberRow> findMember(@Param("id") Long id);
+
+
+    /** 실행마다 끝난 도구 호출의 시간 합과 시간을 모르는 호출 수다. Control Plane 이 막은 호출은 뺀다. 도구를 부르지 않은 실행은 줄이 없다. */
+    @Query(
+        value = """
+                select execution_id as executionId, coalesce(sum(duration_ms), 0) as totalMs,
+                       sum(case when duration_ms is null then 1 else 0 end) as unknownCalls
+                  from execution_event
+                 where execution_id in (:ids) and event_type = 'TOOL_COMPLETED'
+                   and (error_type is null or error_type <> 'policy_blocked')
+                 group by execution_id
+                """,
+        nativeQuery = true)
+    List<ToolTimeRow> toolTimes(@Param("ids") Collection<Long> ids);
 
 
     /** 결과를 기다리는 사람이 보낸 turn 의 수다. 끝났고 종류를 정했지만 아직 묶음에 넣지 않았다. */

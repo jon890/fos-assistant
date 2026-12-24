@@ -80,7 +80,7 @@ export function OAuthCallback({ query }: { query: Query }) {
           </Notice>
           <Link
             href="/connections"
-            className="text-sm text-foreground underline underline-offset-4"
+            className="touch-area text-sm text-foreground underline underline-offset-4"
           >
             외부 서비스 연결로 돌아가기
           </Link>

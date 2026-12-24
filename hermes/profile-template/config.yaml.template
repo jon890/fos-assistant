@@ -9,8 +9,8 @@
 # 제공자를 고른 실행도 시작하지 못한다. 그래서 운영은 준비가 실패하지 않는 이름만 있는 제공자(아래 fos-unselected)를 둔다.
 # Control Plane 은 모든 실행에 제공자와 모델을 적어 보낸다(hermes/docs/contract/runs-api.md 의 「기본 제공자가 먼저 준비된다」).
 model:
-  default: __MODEL__
-  provider: __PROVIDER__
+  default: fos-unselected
+  provider: fos-unselected
 
 providers:
   fos-unselected:

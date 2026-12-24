@@ -60,10 +60,11 @@ export function ToolsetCatalogPanel() {
     if (catalog === null || saving || loading) return;
     setSaving(true);
     setMessage(null);
-    const next = catalog.map((entry) =>
-      entry.name === tool.name ? { ...entry, hidden: !entry.hidden } : entry,
-    );
     try {
+      // 저장은 숨길 목록 전체를 보낸다. 오래 열어 둔 화면이 다른 곳에서 바꾼 도구를 되돌리지 않게 지금 목록에서 누른 도구만 바꾼다.
+      const next = (await fetchToolsetCatalog()).map((entry) =>
+        entry.name === tool.name ? { ...entry, hidden: !tool.hidden } : entry,
+      );
       await saveHiddenToolsets(
         next.filter((entry) => entry.hidden).map((entry) => entry.name),
       );
@@ -134,11 +135,11 @@ export function ToolsetCatalogPanel() {
                     {tool.enabledAgents.length}개
                   </p>
                   {tool.enabledAgents.length > 0 ? (
-                    <ul className="mt-2 grid gap-1 text-sm">
+                    <ul className="mt-1 grid text-sm">
                       {tool.enabledAgents.map((agent) => (
                         <li key={agent.code}>
                           <Link
-                            className="underline"
+                            className="inline-flex min-h-11 min-w-11 items-center underline"
                             prefetch={false}
                             href={`/admin/agents/${agent.code}`}
                           >

@@ -253,6 +253,8 @@ test("기본 비서에만 붙은 배포 전 연결을 열면 전문 에이전트
             status: "READY",
             restartRequired: false,
             applyFailed: false,
+            removed: false,
+            skippedSkills: [],
           },
         ],
       },

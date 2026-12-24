@@ -58,4 +58,4 @@ Hermes 의 상태와 사건 이름은 `backend/core/src/main/java/com/bifos/assi
 - 조회에 없는 `error`, `pending_steer`, `runtime` 은 끝 사건으로 채우고, 얻지 못하면 끼운 글을 「전달됐는지 확인 못 함」 으로 둔다
 - 새 실행을 보내기 전에 같은 profile 의 최근 연결 실패·시간 초과 실행을 잃은 것이면 해제한다(`LostRunRelease`)
 
-규칙과 근거는 [Hermes 계약](../../../../hermes/docs/contract/runs-api.md#v0232-의-session-대기열) 의 "v0.23.2 의 session 대기열" 과 [ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.
+규칙과 근거는 [Hermes 계약](../../../../hermes/docs/contract/runs-api.md#session-대기열) 의 "session 대기열" 과 [ADR-061](../../../../backend/docs/adr/ADR-061-control-plane-이-다시-뜨면-남은-실행의-상태를-hermes-에-물어-정하고-아직-도는-실행에는-다시-붙는다.md) 이 갖는다.

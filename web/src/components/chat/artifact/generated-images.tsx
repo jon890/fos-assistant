@@ -55,7 +55,7 @@ function PromptDetails({
   if (!prompt && links.length === 0) return null;
   return (
     <details data-testid="generated-image-prompt" className="mt-1 text-xs">
-      <summary className="cursor-pointer text-muted-foreground underline-offset-4 hover:underline">
+      <summary className="touch-area cursor-pointer text-muted-foreground underline-offset-4 hover:underline">
         그림 지시문 보기
       </summary>
       {prompt ? (
@@ -69,15 +69,18 @@ function PromptDetails({
           className="mt-1 rounded-md bg-muted p-2 leading-5"
         >
           <p className="text-muted-foreground">참고한 링크</p>
-          <ul className="mt-0.5 space-y-0.5">
+          <ul className="mt-0.5">
             {links.map((link, index) => (
-              <li key={`${index}-${link}`} className="break-all">
+              <li
+                key={`${index}-${link}`}
+                className="flex min-h-11 items-center break-all"
+              >
                 {link.startsWith("https://") ? (
                   <a
                     href={link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline underline-offset-4"
+                    className="touch-area underline underline-offset-4"
                   >
                     {readableLink(link)}
                   </a>
@@ -198,7 +201,7 @@ function ViewerActions({
             if (!event.metaKey && !event.ctrlKey && !event.shiftKey)
               forgetPhoto();
           }}
-          className="px-1 text-xs underline underline-offset-4"
+          className="touch-area px-1 text-xs underline underline-offset-4"
         >
           내 파일에서 보기
         </Link>
@@ -268,7 +271,7 @@ export function GeneratedImages({
                 {image.vaultItemId ? (
                   <Link
                     href={`/files?item=${image.vaultItemId}`}
-                    className="underline underline-offset-4"
+                    className="inline-flex min-h-11 items-center underline underline-offset-4"
                   >
                     내 파일에서 보기
                   </Link>

@@ -190,6 +190,25 @@ class HandoffConnectionsStartTest {
 
 
     @Test
+    @DisplayName("로그인 카드로 바꾸다 실패하면 저장한 로그인이 남긴 로그인 탭을 닫고 예외를 그대로 낸다")
+    void switchFailureDiscardsTab() {
+        ConnectorLoginRequired login = mock(ConnectorLoginRequired.class);
+        when(login.tab()).thenReturn("TAB9");
+        when(service.register(OWNER, "shop", Map.of())).thenThrow(login);
+        Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "shop.example", LoginStep.CODE, null,
+            new LoginTab("LOGIN", "shop.example", () -> {
+            }));
+        when(relogin.attempt(browser(7L), "TAB9", 11L, false)).thenReturn(needsCode);
+        when(handoffs.toLogin(action, "TAB9")).thenThrow(new IllegalStateException("lock timeout"));
+
+        assertThatThrownBy(() -> connections.start(OWNER, 40L, id)).isInstanceOf(IllegalStateException.class);
+
+        verify(relogin).discard(browser(7L), needsCode);
+        verify(logins, never()).adopt(any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("저장한 로그인이 없거나 시도가 실패하면 사용자에게 로그인을 넘긴다")
     void handsOverWhenNoSavedLogin() {
         ConnectorLoginRequired login = mock(ConnectorLoginRequired.class);

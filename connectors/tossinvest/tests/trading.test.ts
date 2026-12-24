@@ -213,10 +213,7 @@ for (const name of [
       const python = Bun.spawn(
         [
           "python3",
-          resolve(
-            import.meta.dir,
-            "../../../hermes/tests/fixtures/toss-trading-contract.py",
-          ),
+          resolve(import.meta.dir, "./fixtures/toss-trading-contract.py"),
           root,
           process.execPath,
         ],

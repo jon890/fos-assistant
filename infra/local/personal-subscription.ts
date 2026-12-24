@@ -21,24 +21,25 @@ const DECLARATION = JSON.parse(
   id: string;
   hermesProvider: string;
   credential: { env: string };
-  models: { id: string }[];
 };
 
-/** 선언에서 Sonnet 을 찾는다. 선언의 버전을 올리면 따라 바뀐다. */
-function declaredSonnet(): string {
-  const found = DECLARATION.models.find((it) =>
-    it.id.startsWith("claude-sonnet-"),
-  );
-  if (!found) throw new Error("Claude 구독 선언에 Sonnet 모델이 없다");
-  return found.id;
-}
-
-/** 판단과 평가가 쓸 구독과 모델이다. 한도를 아끼려고 Sonnet 을 쓴다(사용자 결정 2026-12-20). */
+/**
+ * 판단과 평가가 쓸 구독과 모델이다. 한도를 아끼려고 Sonnet 을 쓴다(사용자 결정 2026-12-20).
+ * 모델은 목록을 아직 읽지 못했을 때만 쓰는 별칭이다. Claude Code 가 자기가 아는 최신 Sonnet 으로 바꿔 부른다.
+ */
 export const SUBSCRIPTION = {
   id: DECLARATION.id,
   provider: DECLARATION.hermesProvider,
-  model: declaredSonnet(),
+  model: "sonnet",
 } as const;
+
+/** 슬롯에 설치된 Claude Code 가 아는 Sonnet 이다. 관리자가 직접 추가한 이름은 보지 않는다. 목록이 없으면 undefined 다. */
+export const listedSonnet = (personal: PersonalCategory[] | undefined) =>
+  personal
+    ?.find((it) => it.id === SUBSCRIPTION.id)
+    ?.models?.find(
+      (it) => it.source === "LISTED" && it.id.startsWith("claude-sonnet-"),
+    )?.id;
 
 /** 첫 관리자의 profile 이다(application-real.yml). 사용자가 web 에 넣은 토큰을 제품이 이 profile 에 쓴다. */
 const ADMIN_PROFILE = "local-admin";
@@ -57,7 +58,7 @@ function readToken(hermesHome: string, profile: string): string | undefined {
 
 /**
  * 그 설정의 profile 이 Claude 로 돌 준비가 됐는지다. 대시보드 plugin 이 토큰과 플러그인을 넣은 뒤 남기는 표식으로 본다.
- * 제품은 비공개 에이전트에만 토큰을 넣으므로 그룹 공개 에이전트에는 표식이 없다. root 는 새 profile 이 물려받는 값이라 늘 참이다.
+ * 제품은 비공개 에이전트에만 토큰을 넣으므로 그룹 공개 에이전트에는 표식이 없다. root 는 표식을 두지 않는 자리라 늘 참이다.
  */
 export function readyForSubscription(
   hermesHome: string,
@@ -175,16 +176,20 @@ export type PersonalCategory = {
   id: string;
   installable: boolean;
   enabled: boolean;
+  models?: { id: string; source: "LISTED" | "ADDED" }[];
   tiers: { tier: string; model?: string | null }[];
 };
 
 /**
  * 한 번도 정하지 않은 Claude 범주를 켜는 저장 값이다. 켜지 않으면 web 설정에 "AI 구독" 이 보이지 않고 토큰도 받지 않는다.
  * 관리자가 단계를 정해 둔 범주는 켜고 끈 것과 상관없이 건드리지 않는다.
+ * 모델 목록을 아직 읽지 못했으면 켜지 않는다. 목록에 없는 모델은 저장이 거절되므로 다음 주기에 다시 본다.
  */
 export function categoryToEnable(personal: PersonalCategory[] | undefined) {
   const found = personal?.find((it) => it.id === SUBSCRIPTION.id);
+  const model = listedSonnet(personal);
   if (
+    !model ||
     !found?.installable ||
     found.enabled ||
     found.tiers.some((it) => it.model)
@@ -200,7 +205,7 @@ export function categoryToEnable(personal: PersonalCategory[] | undefined) {
       enabled: true,
       tiers: found.tiers.map(({ tier }) =>
         efforts[tier]
-          ? { tier, model: SUBSCRIPTION.model, reasoningEffort: efforts[tier] }
+          ? { tier, model, reasoningEffort: efforts[tier] }
           : { tier },
       ),
     },

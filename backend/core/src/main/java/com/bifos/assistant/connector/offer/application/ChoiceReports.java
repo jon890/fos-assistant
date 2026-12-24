@@ -37,12 +37,12 @@ final class ChoiceReports {
             List<Variant> variants = new ArrayList<>();
             for (JsonNode option : array(candidate, "options", OPTIONS_MAX)) {
                 fields(option, "id", "group", "label", "imageUrl", "extraKrw", "soldOut");
-                variants.add(new Variant(text(option, "id"), text(option, "group"), text(option, "label"), text(option, "imageUrl"),
-                    optionalNumber(option, "extraKrw"), flag(option, "soldOut")));
+                variants.add(new Variant(text(option, "id"), text(option, "group"), text(option, "label"), givenText(option, "imageUrl"),
+                    givenNumber(option, "extraKrw"), flag(option, "soldOut")));
             }
             candidates.add(new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url"),
-                text(candidate, "imageUrl"), text(candidate, "compareUrl"), number(candidate, "priceKrw"), optionalNumber(candidate, "shippingKrw"),
-                text(candidate, "arrival"), optionalNumber(candidate, "lastPriceKrw"), text(candidate, "lastPaidAt"), flag(candidate, "available"), variants));
+                givenText(candidate, "imageUrl"), givenText(candidate, "compareUrl"), number(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
+                givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants));
         }
         return candidates;
     }
@@ -66,10 +66,10 @@ final class ChoiceReports {
         for (JsonNode row : array(source, "comparisons", CANDIDATES_MAX)) {
             fields(row, "title", "store", "configuration", "unitCount", "unitLabel", "expectedTotalKrw", "expectedRewardKrw",
                 "conditionalRewardKrw", "rewardConditions", "excludedReason", "candidateId", "optionIds", "discountKrw", "consentCouponKrw");
-            rows.add(new Comparison(text(row, "title"), text(row, "store"), text(row, "configuration"),
-                row.hasNonNull("unitCount") ? Math.toIntExact(number(row, "unitCount")) : null, text(row, "unitLabel"),
-                optionalNumber(row, "expectedTotalKrw"), optionalNumber(row, "expectedRewardKrw"), optionalNumber(row, "conditionalRewardKrw"),
-                text(row, "rewardConditions"), text(row, "excludedReason"),
+            rows.add(new Comparison(text(row, "title"), givenText(row, "store"), givenText(row, "configuration"),
+                given(row, "unitCount") ? Math.toIntExact(number(row, "unitCount")) : null, givenText(row, "unitLabel"),
+                givenNumber(row, "expectedTotalKrw"), givenNumber(row, "expectedRewardKrw"), givenNumber(row, "conditionalRewardKrw"),
+                givenText(row, "rewardConditions"), givenText(row, "excludedReason"),
                 givenText(row, "candidateId"), comparedOptions(row), givenNumber(row, "discountKrw"), givenNumber(row, "consentCouponKrw")));
         }
         require(!rows.isEmpty());
@@ -267,7 +267,7 @@ final class ChoiceReports {
     }
 
 
-    private static Long givenNumber(JsonNode body, String key) {
+    static Long givenNumber(JsonNode body, String key) {
         return given(body, key) ? number(body, key) : null;
     }
 

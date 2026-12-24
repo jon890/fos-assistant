@@ -219,6 +219,10 @@ public class ConnectorAction {
     @Embedded
     private ActionHandoff handoff;
 
+    /** 현재 열린 로그인 카드에서 처음 고른 공개 이름과 그림이다. */
+    @Column(name = "login_site_display", columnDefinition = "MEDIUMTEXT")
+    private String loginSiteDisplay;
+
     /** 승인한 실행이 사람 화면에서 멈춰 이어 갈 표식이다. 멈춘 적 없는 줄은 null 이다. */
     @Embedded
     private ActionWaiting waiting;
@@ -378,7 +382,19 @@ public class ConnectorAction {
 
     /** 결과 판정이 사람에게 화면을 넘긴다(ADR-20261113 / purchase-checkout). 열린 넘기기는 그대로 두고 닫힌 것은 바꾼다. 알림은 부르는 쪽이 낸다. */
     public void handOff(ActionHandoff next) {
-        handoff = handoff == null || handoff.need() == null || handoff.closedAt() != null ? next : handoff;
+        if (handoff == null || handoff.need() == null || handoff.closedAt() != null) {
+            handoff = next;
+            loginSiteDisplay = null;
+        }
+    }
+
+
+    /** 사람이 답해 닫은 넘기기에서 로그인 카드 표시도 비운다. */
+    public void closeHandoffByReply(Instant now) {
+        handoff.closeByReply(now);
+        if (handoff.closedAt() != null) {
+            loginSiteDisplay = null;
+        }
     }
 
 
@@ -517,7 +533,7 @@ public class ConnectorAction {
     }
 
 
-    /** key가 null이면 이관 전이거나 암호화를 쓰지 않은 저장이다. 푼 글은 저장할 때마다 버린다. */
+    /** key가 null이면 암호화를 쓰지 않은 저장이다. 푼 글은 저장할 때마다 버린다. */
     public void sealArgs(String stored, Long keyId) {
         this.storedArgsJson = stored;
         this.argsKeyId = keyId;

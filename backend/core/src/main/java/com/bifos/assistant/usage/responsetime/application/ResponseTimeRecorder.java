@@ -1,8 +1,15 @@
 package com.bifos.assistant.usage.responsetime.application;
 
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.responsetime.domain.PrepBreakdown;
+import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.function.IntSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +33,9 @@ public class ResponseTimeRecorder {
     public static final int VERSION = 1;
 
     private final ResponseTimeRepository records;
+    private final AgentExecutionRepository executions;
+    private final ExecutionEventRepository events;
+    private final Clock clock;
 
 
     /** 사람이 보낸 turn 의 측정을 연다. 평가 전용 사용자의 실행이면 평가 범위로 연다. */
@@ -75,6 +85,24 @@ public class ResponseTimeRecorder {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void prep(Long executionId, PrepBreakdown breakdown) {
         write("prep", executionId, () -> records.recordPrep(executionId, breakdown.json()));
+    }
+
+
+    /**
+     * 보낸 지침의 지문과 절별 글자 수를 실행에 한 번 적는다. 실행 줄을 잠그고 모델 왕복 줄과 같은 음수 번호를 쓴다.
+     *
+     * <p>엔티티 저장이 실패하면 트랜잭션에 되돌림 표시가 붙어 이 메서드 안에서 삼킬 수 없다. 부르는 쪽이 이 메서드 전체를 감싸 삼킨다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void instructions(Long executionId, SentInstructions sent) {
+        if (executions.lockById(executionId).isEmpty()
+            || !events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(List.of(executionId), ExecutionEventType.INSTRUCTIONS_SENT).isEmpty()) {
+            return;
+        }
+        int sequence = events.firstNegativeSequence(executionId);
+        for (String detail : sent.details(ExecutionEvent.DETAIL_LIMIT)) {
+            events.save(ExecutionEvent.instructionsSent(executionId, --sequence, detail, clock.instant()));
+        }
     }
 
 

@@ -355,7 +355,7 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
                 }
             }
             var answer = post(pluginUrl + "/api/connectors/tossinvest/execute", Map.of("profile", profile,
-                "hermes_tool", "mcp__tossinvest__create_order", "args", args, "execution", Map.of("v", 1,
+                "hermes_tool", "mcp__tossinvest__create_order", "args", args, "values", FIELD_VALUES, "execution", Map.of("v", 1,
                     "protocol", "approval-claim-v2", "ticket", sent.ticket(), "argsJson", sent.argsJson(),
                     "argsSha256", "sha".equals(change) ? "0".repeat(64) : sent.argsSha256())),
                 properties.dashboardToken());

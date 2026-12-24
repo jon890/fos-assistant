@@ -19,7 +19,7 @@ export function PlaybookConflictNotice({
         다른 관리자가 먼저 저장했어요.
       </p>
       <details open>
-        <summary className="cursor-pointer text-sm">
+        <summary className="touch-area cursor-pointer text-sm">
           현재 원문 (버전 {current.revision})
         </summary>
         <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-sm">

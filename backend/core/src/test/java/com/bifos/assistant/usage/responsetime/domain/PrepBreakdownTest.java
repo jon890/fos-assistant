@@ -44,7 +44,7 @@ class PrepBreakdownTest {
         PrepBreakdown breakdown = PrepBreakdown.of(Map.of(PrepPart.WAIT, 5L, PrepPart.MEMORY, 7L), 20);
 
         assertThat(breakdown.json())
-            .isEqualTo("{\"wait\":5,\"save\":0,\"context\":0,\"memory\":7,\"tier\":0,\"other\":8,\"total\":20}");
+            .isEqualTo("{\"wait\":5,\"summary\":0,\"save\":0,\"context\":0,\"memory\":7,\"tier\":0,\"other\":8,\"total\":20}");
     }
 
 

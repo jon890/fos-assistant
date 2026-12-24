@@ -30,6 +30,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,6 +48,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 @RequiredArgsConstructor
 public class LastChoiceOffers implements PurchaseCandidates {
+    /** 동의 기록만 보내는 호출의 칸이다. 다른 칸이 있는데 ready 가 없으면 조건을 저장하지 않았다고 알린다. */
+    private static final Set<String> CONSENT_ONLY = Set.of("offerId", "revision", "lookupId", "consent");
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
@@ -67,7 +70,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
     @Override
     public String receive(AgentExecution caller, JsonNode input) {
-        return accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.optionalNumber(input, "budgetKrw"),
+        return accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
             input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input)));
     }
 
@@ -126,14 +129,21 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 동의 기록은 조회 결과와 따로 저장한다. 결과가 없거나 거절돼도 이미 한 동의는 남는다. */
+    /**
+     * 동의 기록은 조회 결과와 따로 저장한다. 결과가 없거나 거절돼도 이미 한 동의는 남는다. 이제 누를 새 시도와 함께 온 조건은 쿠폰을 받기 전의 금액이라
+     * 저장하지 않고 조회를 열어 둔다.
+     */
     @Override
     public String report(AgentExecution caller, JsonNode input) {
         if (!input.has("consent")) {
             return conditions(caller, input);
         }
-        String noted = consent(caller, input);
-        return input.has("ready") ? noted + " " + conditions(caller, input) : noted;
+        var noted = consent(caller, input);
+        if (input.has("ready") && !noted.press()) {
+            return noted.text() + " " + conditions(caller, input);
+        }
+        return CONSENT_ONLY.containsAll(input.propertyNames()) ? noted.text()
+            : noted.text() + " 조건은 저장하지 않았다. 주문서를 읽은 뒤 consent 없이 ready 를 넣어 조건을 모두 다시 보고한다.";
     }
 
 
@@ -160,21 +170,34 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    private String consent(AgentExecution caller, JsonNode input) {
+    /** 비서에게 줄 답과, 이제 단추를 누르라고 답했는지다. */
+    private record ConsentAnswer(String text, boolean press) {
+    }
+
+
+    private ConsentAnswer consent(AgentExecution caller, JsonNode input) {
         try {
             var report = ChoiceReports.consent(input);
-            var saved = new TransactionTemplate(transactions)
-                .execute(status -> report.consentId() == null ? tryConsent(caller, input, report.coupon()) : settleConsent(caller, input, report));
-            return "동의 기록 consentId=" + saved.id() + ", state=" + saved.state() + ". "
-                + (saved.state() == ConsentState.TRYING ? "누른 뒤 이 번호로 결과를 보고한다." : "이 쿠폰의 동의 단추를 다시 누르지 않는다.");
+            var noted = new TransactionTemplate(transactions).execute(status -> report.consentId() == null
+                ? tryConsent(caller, input, report.coupon()) : new NotedConsent(settleConsent(caller, input, report), false));
+            var saved = noted.row();
+            String next = noted.fresh() ? "새로 적었다. 고른 판매처의 단추를 한 번 누르고 이 번호로 결과를 보고한다."
+                : saved.state() == ConsentState.TRYING ? "앞에서 시도한 기록이다. 단추가 남아 있어도 누르지 않고, 화면과 주문서의 할인에서 결과만 확인해 이 번호로 보고한다."
+                    : "이 쿠폰의 동의 단추를 다시 누르지 않는다.";
+            return new ConsentAnswer("동의 기록 consentId=" + saved.id() + ", state=" + saved.state() + ". " + next, noted.fresh());
         } catch (ApiException | IllegalArgumentException | ArithmeticException ex) {
-            return "지금 조회나 저장한 기록과 맞지 않아 동의 기록을 적지 않았다. 동의 단추를 누르지 않는다.";
+            return new ConsentAnswer("지금 조회나 저장한 기록과 맞지 않아 동의 기록을 적지 않았다. 동의 단추를 누르지 않는다.", false);
         }
     }
 
 
-    /** 동의 단추를 누르기 직전이다. 열린 카드의 지금 개정과 조회일 때만 받는다. */
-    private ChoiceConsent tryConsent(AgentExecution caller, JsonNode input, String coupon) {
+    /** 저장한 동의 줄과, 이 호출이 새로 적었는지다. 새로 적은 줄일 때만 비서가 단추를 누른다. */
+    private record NotedConsent(ChoiceConsent row, boolean fresh) {
+    }
+
+
+    /** 동의 단추를 누르기 직전이다. 열린 카드의 지금 개정과 조회일 때만 받는다. 이미 있던 줄은 눌렀을 수 있어 새 시도로 답하지 않는다. */
+    private NotedConsent tryConsent(AgentExecution caller, JsonNode input, String coupon) {
         var lookupId = ChoiceReports.uuid(input, "lookupId");
         var state = lock(caller.userId(), ChoiceReports.uuid(input, "offerId"), ChoiceReports.number(input, "revision"), OfferStatus.OPEN);
         require(current(caller, state.task()));
@@ -182,7 +205,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (next != state.choice()) {
             cards.save(state.row(), next);
         }
-        return next.consent(state.listing().candidate(next.selection().candidateId()).store(), coupon).orElseThrow(CheckoutDrafts::unavailable);
+        var row = next.consent(state.listing().candidate(next.selection().candidateId()).store(), coupon).orElseThrow(CheckoutDrafts::unavailable);
+        return new NotedConsent(row, next != state.choice());
     }
 
 
@@ -451,6 +475,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
         } else {
             cards.save(row, cards.read(row).reopen(now, deadline));
         }
+    }
+
+
+    /** 인증이 만료돼 같은 선택으로 다시 준비하는 카드의 선택이다. 이미 제출에 썼거나 다시 고르게 한 카드면 빈 값이다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LastChoice> reopened(Long userId, UUID id, Long rootId) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId)
+            .filter(row -> row.lastChoice() && rootId.equals(row.actionId()) && row.status() == OfferStatus.CHOSEN)
+            .map(cards::read).filter(LastChoice::reopening);
     }
 
 

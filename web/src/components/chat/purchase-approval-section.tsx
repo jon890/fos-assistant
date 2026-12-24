@@ -169,7 +169,7 @@ export function PurchaseApprovalSection({
           >
             결제는 이 카드의 결제 단추를 누를 때만 해요.
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             <Button
               type="button"
               size="sm"
@@ -364,7 +364,7 @@ function PointChoices({
       {group.options.map((option) => (
         <label
           key={option.id}
-          className="flex items-center gap-2 has-[:disabled]:text-muted-foreground"
+          className="flex min-h-11 items-center gap-2 has-[:disabled]:text-muted-foreground"
         >
           <input
             type="radio"

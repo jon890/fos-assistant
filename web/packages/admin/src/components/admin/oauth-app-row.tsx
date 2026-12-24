@@ -88,7 +88,7 @@ export function OAuthAppRow({
         ) : null}
       </div>
       <form
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-wrap items-center gap-x-2 gap-y-3"
         onSubmit={(event) => {
           event.preventDefault();
           if (filled && !busy) void save();

@@ -8,7 +8,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 
 /**
  * 대시보드 {@code /api/connector-oauth} 경로다. refresh token 은 요청과 응답으로만 주고받고 대시보드는 파일을 쓰지 않는다
- * (docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」). OAuth 파일을 읽던 갈래는 지웠다(같은 설계의 「PR3c 구현 개정」).
+ * (docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」).
  */
 public interface HermesConnectorOAuthClient {
     String authorizeUrl(Authorization request);

@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -106,7 +107,7 @@ export function ConnectionCard({
       {shown ? <Notice variant="error">{shown}</Notice> : null}
       {finished && error ? (
         // 저장은 끝났는데 카드를 닫지 못했다(다른 대화의 이어 가기 거절 등). 다시 닫을 단추를 둔다
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-2 gap-y-3">
           <Button size="sm" onClick={() => onDone(handoff, done)}>
             {done.label}
           </Button>
@@ -117,7 +118,7 @@ export function ConnectionCard({
           연결했어요. 맡긴 일을 이어 갈게요.
         </p>
       ) : !expanded ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-2 gap-y-3">
           <Button size="sm" onClick={() => setExpanded(true)}>
             연결하기
           </Button>
@@ -126,7 +127,7 @@ export function ConnectionCard({
       ) : card === null ? (
         // 처음 읽기가 실패해도 다시 읽거나 그만둘 수 있게 단추를 둔다
         failure ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             <Button size="sm" onClick={reload}>
               다시 읽기
             </Button>
@@ -147,7 +148,7 @@ export function ConnectionCard({
               }
             />
           ))}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             {button ? (
               <Button
                 size="sm"
@@ -173,7 +174,7 @@ export function ConnectionCard({
                 <Link
                   href={`/connections/${card.connectorId}`}
                   target="_blank"
-                  className={LINK}
+                  className={cn(LINK, "touch-area")}
                 >
                   「외부 서비스 연결」에서 연결하기
                 </Link>

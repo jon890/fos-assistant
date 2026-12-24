@@ -25,7 +25,7 @@ export default async function FilesPage() {
         <Link
           href="/files/workspace"
           prefetch={false}
-          className="text-sm underline underline-offset-4"
+          className="touch-area text-sm underline underline-offset-4"
         >
           에이전트 작업 폴더
         </Link>

@@ -305,7 +305,7 @@ function TierList({
           <label
             key={item.tier}
             className={cn(
-              "group/row relative flex min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2",
+              "group/row relative flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 py-2",
               "has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring",
             )}
           >

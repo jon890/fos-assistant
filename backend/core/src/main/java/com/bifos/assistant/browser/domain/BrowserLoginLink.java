@@ -12,6 +12,7 @@ public interface BrowserLoginLink {
         OPEN,
         REOPEN,
         READ,
+        SITE_DISPLAY,
         PICTURE,
         PRESS,
         KEEP,

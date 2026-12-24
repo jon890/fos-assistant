@@ -52,7 +52,7 @@ export default async function RootLayout({
       data-theme-pack={DEFAULT_THEME_PACK}
       suppressHydrationWarning
     >
-      <body className="flex h-dvh overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-foreground">
+      <body className="flex h-dvh overflow-hidden bg-background backdrop-waves pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-foreground">
         <ThemeProvider>
           <AppShell
             role={me?.role ?? null}

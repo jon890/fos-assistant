@@ -180,7 +180,7 @@ class TaskControllerTest {
 
         JsonNode stored = body(mvc.perform(get("/api/v1/tasks/{id}", id)).andReturn().getResponse(), 200);
         assertThat(stored.path("schedule").path("fireAt").asString()).startsWith("2099-11-01T16:00");
-        view = body(send(put("/api/v1/tasks/{id}", id), request("고친 제목",
+        view = body(send(put("/api/v1/tasks/{id}", id), edit(stored, "고친 제목",
             Map.of("type", "ONCE", "fireAt", stored.path("schedule").path("fireAt").asString()))), 200);
 
         assertThat(view.path("schedule").path("type").asString()).isEqualTo("ONCE");
@@ -205,7 +205,7 @@ class TaskControllerTest {
         assertThat(list.get(0).path("id").asString()).as("만든 순서의 역순").isEqualTo(second);
         assertThat(list.get(1).path("id").asString()).isEqualTo(first);
 
-        JsonNode updated = body(send(put("/api/v1/tasks/{id}", first), request("고친 첫째", cronSchedule("0 9 1 * *"))), 200);
+        JsonNode updated = body(send(put("/api/v1/tasks/{id}", first), edit(list.get(1), "고친 첫째", cronSchedule("0 9 1 * *"))), 200);
         assertThat(updated.path("title").asString()).isEqualTo("고친 첫째");
 
         JsonNode paused = body(
@@ -308,12 +308,11 @@ class TaskControllerTest {
     @DisplayName("고치기도 100자를 넘는 cron 을 거절한다")
     void rejectCronOverMaximumOnUpdate() throws Exception {
         String original = "0 9 1 * *";
-        String id = body(send(post("/api/v1/tasks"), request("이름", cronSchedule(original))), 200)
-            .path("id")
-            .asString();
+        JsonNode opened = body(send(post("/api/v1/tasks"), request("이름", cronSchedule(original))), 200);
+        String id = opened.path("id").asString();
         String cron = "0 9 1 * " + "1,".repeat(50) + "1";
 
-        JsonNode error = body(send(put("/api/v1/tasks/{id}", id), request("고친 이름", cronSchedule(cron))), 400);
+        JsonNode error = body(send(put("/api/v1/tasks/{id}", id), edit(opened, "고친 이름", cronSchedule(cron))), 400);
 
         assertThat(error.path("code").asString()).isEqualTo("TASK_SCHEDULE_INVALID");
         assertThat(tasks.findAll())
@@ -347,6 +346,55 @@ class TaskControllerTest {
             mvc.perform(get("/api/v1/tasks/{id}", "not-a-uuid")).andReturn().getResponse(), 400);
 
         assertThat(error.path("code").asString()).isEqualTo("VALIDATION_FAILED");
+    }
+
+
+    @Test
+    @DisplayName("화면을 연 뒤 다른 곳에서 시각이 바뀌었으면 옛 화면의 저장을 409 TASK_STALE 로 거절하고 바뀐 시각을 지킨다")
+    void rejectsUpdateFromStaleScreen() throws Exception {
+        JsonNode opened = body(send(post("/api/v1/tasks"), request("아침 정리", cronSchedule("0 9 * * *"))), 200);
+        String id = opened.path("id").asString();
+        body(send(put("/api/v1/tasks/{id}", id), edit(opened, "아침 정리", cronSchedule("0 7 * * *"))), 200);
+
+        JsonNode error = body(send(put("/api/v1/tasks/{id}", id), edit(opened, "고친 이름", cronSchedule("0 9 * * *"))), 409);
+
+        assertThat(error.path("code").asString()).isEqualTo("TASK_STALE");
+        assertThat(tasks.findAll()).singleElement().extracting(Task::cronExpr, Task::title).containsExactly("0 7 * * *", "아침 정리");
+    }
+
+
+    @Test
+    @DisplayName("화면을 연 뒤 작업이 발화하거나 멈춰도 고칠 값이 그대로면 저장을 받는다")
+    void acceptsUpdateAfterFiringAndPause() throws Exception {
+        JsonNode opened = body(send(post("/api/v1/tasks"), request("아침 정리", cronSchedule("0 9 * * *"))), 200);
+        String id = opened.path("id").asString();
+        Task fired = tasks.findAll().getFirst();
+        fired.advance(fired.nextFireAt(), fired.nextFireAt().plusSeconds(86_400));
+        tasks.saveAndFlush(fired);
+        body(mvc.perform(post("/api/v1/tasks/{id}/pause", id)).andReturn().getResponse(), 200);
+
+        JsonNode saved = body(send(put("/api/v1/tasks/{id}", id), edit(opened, "고친 이름", cronSchedule("0 9 * * *"))), 200);
+
+        assertThat(saved.path("title").asString()).isEqualTo("고친 이름");
+    }
+
+
+    @Test
+    @DisplayName("읽은 값의 지문 없이 고치면 400 VALIDATION_FAILED 다")
+    void rejectsUpdateWithoutBaseHash() throws Exception {
+        String id = body(send(post("/api/v1/tasks"), request("이름", cronSchedule("0 9 * * *"))), 200).path("id").asString();
+
+        JsonNode error = body(send(put("/api/v1/tasks/{id}", id), request("고친 이름", cronSchedule("0 9 * * *"))), 400);
+
+        assertThat(error.path("code").asString()).isEqualTo("VALIDATION_FAILED");
+    }
+
+
+    /** 화면이 {@code opened} 를 읽고 보내는 고치기 본문이다. */
+    private Map<String, Object> edit(JsonNode opened, String title, Map<String, Object> schedule) {
+        Map<String, Object> body = request(title, schedule);
+        body.put("baseHash", opened.path("contentHash").asString());
+        return body;
     }
 
 

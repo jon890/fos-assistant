@@ -296,11 +296,15 @@ for (const source of loginFormSources) {
           url: "https://login.example.test/login",
           username: "fos-test-user",
           password: "fos-test-secret-1",
+          // 이름, id, 이름표가 없는 칸이라 견줄 정보가 없다
+          field: "",
         },
         {
           url: "https://login.example.test/again",
           username: "fos-test-user-2",
           password: "fos-test-secret-2",
+          // 이름, id, 이름표가 없는 칸이라 견줄 정보가 없다
+          field: "",
         },
       ]);
   });

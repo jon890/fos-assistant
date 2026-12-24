@@ -22,4 +22,4 @@
 - **결과**:
   - 얻는 것: 공식 플러그인이 있는 사이트는 연결이 늘 한 길로 간다. 플러그인을 더할 때 선언만 쓴다.
   - 감당할 것: 대시보드 plugin 을 Control Plane 보다 먼저 배포해야 맡는 사이트가 보인다. 옛 대시보드 plugin 이면 맡는 사이트가 없는 지금 동작이다(rule-66).
-- **확인 방법**: `hermes/tests/test_connector_owned_sites.py`(선언 검사와 겹침), `CatalogSiteOwnersTest`(호스트 판정), `McpServiceConnectToolTest`, `ServiceConnectsTest`(브라우저를 열지 않음, 옮겨 간 주소, 카탈로그 실패).
+- **확인 방법**: `hermes/plugins/dashboard-profile-api/tests/test_connector_owned_sites.py`(선언 검사와 겹침), `CatalogSiteOwnersTest`(호스트 판정), `McpServiceConnectToolTest`, `ServiceConnectsTest`(브라우저를 열지 않음, 옮겨 간 주소, 카탈로그 실패).

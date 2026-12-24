@@ -227,7 +227,7 @@ class UserProfileResolveTest {
     void staleHoldRecordsResolved() {
         Memory memory = mixedMemory();
         pending(UserProfileField.NAME, "지수", memory.id());
-        memories.update(user, memory.id(), "하늘이라고 불러 줘. " + FOOD, true);
+        memories.update(user, memory.id(), "하늘이라고 불러 줘. " + FOOD, true, 1);
 
         assertThat(profiles.read(user.id()).profile().value(UserProfileField.NAME, String.class)).contains("지수");
         profiles.confirm(user.id(), UserProfileField.NAME);

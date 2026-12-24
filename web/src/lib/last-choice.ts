@@ -1,4 +1,5 @@
 import type { components } from "./contracts/generated/control-plane.ts";
+import { withParticle } from "./korean-particle.ts";
 
 /**
  * 맡긴 구매의 마지막 선택 카드다(docs/features/connectors/purchase-flow/design.md 의 「선택과 미리 읽기」, 「화면과 서버의 계약」).
@@ -91,6 +92,46 @@ export function hasSelectableOptions(candidate: ChoiceCandidate): boolean {
   return variantGroups(candidate).every((group) =>
     group.values.some(selectableOption),
   );
+}
+
+/**
+ * 옵션 단계를 열 때 미리 골라 둘 옵션이다. 묶음 이름마다 옵션 번호를 준다. 값이 하나뿐인 묶음은 그 값을, 추천한 후보는 추천한 옵션을 고른다.
+ * 추천한 옵션 가운데 하나라도 고를 수 없거나 이 후보의 묶음과 맞지 않으면 추천은 쓰지 않는다. 사람이 단추를 누르기 전에는 서버로 보내지 않는다.
+ */
+export function prefilledOptions(
+  candidate: ChoiceCandidate,
+  recommendation: ChoiceRecommendation | undefined,
+): Record<string, string> {
+  const picked: Record<string, string> = {};
+  for (const { name, values } of variantGroups(candidate))
+    if (values.length === 1 && selectableOption(values[0]))
+      picked[name] = values[0].id;
+  if (recommendation?.candidateId !== candidate.id) return picked;
+  const options = candidate.options.filter((option) =>
+    recommendation.optionIds.includes(option.id),
+  );
+  const usable =
+    options.length === recommendation.optionIds.length &&
+    options.every(selectableOption) &&
+    new Set(options.map((option) => option.group)).size === options.length;
+  if (usable) for (const option of options) picked[option.group] = option.id;
+  return picked;
+}
+
+/** 아직 고르지 않은 옵션 묶음을 알리는 글이다. 모두 골랐으면 `null` 이다 */
+export function missingOptionText(
+  candidate: ChoiceCandidate,
+  picked: Readonly<Record<string, string>>,
+): string | null {
+  const missing = variantGroups(candidate).filter(
+    ({ name, values }) =>
+      !values.some(
+        (option) => option.id === picked[name] && selectableOption(option),
+      ),
+  );
+  return missing.length === 0
+    ? null
+    : `${withParticle(missing.map((group) => group.name).join(", "), "을", "를")} 골라 주세요`;
 }
 
 /** 요청한 수량만큼 산 값에 배송비를 더한 후보의 합계다. 옵션 추가 금액은 옵션을 고른 뒤 조건 읽기로 정한다. 배송비를 모르면 상품 값만이다 */

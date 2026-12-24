@@ -34,6 +34,7 @@ import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -265,7 +266,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 일을 맡겨 주세요.");
+        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 (naver.com) 일을 맡겨 주세요.");
         verify(conversations, times(1)).post(anyLong(), anyString());
         verify(actions, never()).saveAndFlush(any());
     }
@@ -318,6 +319,45 @@ class BrowserLoginRequesterTest {
         assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(IllegalStateException.class);
 
         verify(relogin).discard(browser(OWNER.id()), wrong);
+        verify(logins, never()).adopt(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("같은 사이트의 앞 카드를 새 카드로 바꾸지 못하면 다시 로그인이 남긴 로그인 탭을 닫고 예외를 그대로 낸다")
+    void replaceFailureDiscardsTab() {
+        ConnectorAction open = openCard(CONVERSATION, "TAB1");
+        when(siteChanges.enabled()).thenReturn(true);
+        when(siteChanges.replaceSameSite(any(), any(), any())).thenReturn(false);
+        when(pages.read(browser(OWNER.id()), "TAB1")).thenReturn(Optional.of(new LoginPage("https://accounts.kakao.com/login", "accounts.kakao.com")));
+        when(logins.site(browser(OWNER.id()), open.publicId())).thenReturn(Optional.of("kakao.com"));
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
+        Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "kakao.com", LoginStep.CODE, null,
+            new LoginTab("LOGIN", "accounts.kakao.com", () -> {
+            }));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(code);
+
+        assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(ApiException.class);
+
+        verify(siteChanges).replaceSameSite(eq(OWNER), eq(open), any());
+        verify(relogin).discard(browser(OWNER.id()), code);
+        verify(logins, never()).adopt(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("이어받을 앞 카드를 찾다 실패하면 다시 로그인이 남긴 로그인 탭을 닫고 예외를 그대로 낸다")
+    void openCardLookupFailureDiscardsTab() {
+        when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
+            .thenThrow(new IllegalStateException("connection lost"));
+        Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "kakao.com", LoginStep.CODE, null,
+            new LoginTab("LOGIN", "accounts.kakao.com", () -> {
+            }));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(code);
+
+        assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(IllegalStateException.class);
+
+        verify(relogin).discard(browser(OWNER.id()), code);
         verify(logins, never()).adopt(any(), any(), any());
     }
 
@@ -506,7 +546,7 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
         // 앞 카드가 브라우저의 로그인을 쥐고 있어 다시 로그인은 해 보지 못한다
         when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
 
@@ -536,7 +576,7 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
 
         assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
@@ -700,7 +740,7 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
         when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
         // 고른 뒤 줄을 적는 사이 사람이 앞 카드에서 로그인을 마쳤다
         ActionHandoff closed = ActionHandoff.open(HandoffNeed.LOGIN, "TAB0", Instant.parse("2026-12-02T00:00:00Z"));
@@ -745,6 +785,34 @@ class BrowserLoginRequesterTest {
         verify(relogin, never()).attempt(any(), anyString(), any());
         verify(relogin, never()).attemptAtLoginUrl(any(), anyString(), any());
         verify(pages, never()).screen(any(), anyLong(), any(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("사이트 변경이 켜져 있으면 줄을 적기 전에 같은 등록 도메인의 로그인 화면 호스트를 인자 끝에 넣는다")
+    void writesLoginHostWhenScreenMatchesSite() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(relogin.worthTrying(OWNER.id(), "naver.com")).thenReturn(false);
+        when(pages.read(browser(OWNER.id()), "TAB1")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/nidlogin.login", "nid.naver.com")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).withLoginHost("nid.naver.com").json());
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면의 등록 도메인이 카드 사이트와 다르면 인자 끝에 호스트를 넣지 않는다")
+    void omitsLoginHostWhenScreenSiteDiffers() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(relogin.worthTrying(OWNER.id(), "naver.com")).thenReturn(false);
+        when(pages.read(browser(OWNER.id()), "TAB1")).thenReturn(Optional.of(new LoginPage("https://accounts.google.com/", "accounts.google.com")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+
+        requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).json());
     }
 
 

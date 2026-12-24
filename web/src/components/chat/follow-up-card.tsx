@@ -15,7 +15,6 @@ import {
 } from "@/lib/follow-up-api";
 import type { MemoryApiResult } from "@/lib/memory-api";
 import { FollowUpDialog } from "./follow-up-dialog";
-import { touchTarget } from "./touch-target";
 
 type Change = {
   label: string;
@@ -102,13 +101,12 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
       <p className="mt-1 font-medium break-words whitespace-pre-wrap">
         {followUp.title}
       </p>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-2 flex flex-wrap gap-x-2 gap-y-3">
         {shown.map((item, index) => (
           <Button
             key={item.label}
             size="sm"
             variant={index === 0 ? "default" : "outline"}
-            className={touchTarget}
             loading={
               pending === item.label || (settling !== null && item === RESUME)
             }
@@ -121,7 +119,6 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
         <Button
           size="sm"
           variant="outline"
-          className={touchTarget}
           disabled={busy}
           onClick={() => setEditing(true)}
         >

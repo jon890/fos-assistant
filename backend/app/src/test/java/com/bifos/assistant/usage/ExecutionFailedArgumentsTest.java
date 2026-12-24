@@ -11,6 +11,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,11 +102,16 @@ class ExecutionFailedArgumentsTest {
         ExecutionEvent keptRow = completed(kept, 1, true);
         keptRow.recordFailedArguments(ARGUMENTS);
         keptRow = events.save(keptRow);
+        ExecutionEvent instructions = events.save(ExecutionEvent.instructionsSent(deleted, -1, "{\"hash\":\"가\"}", AT));
 
         inTransaction(() -> events.clearDetailsOf(conversationId));
 
         assertThat(events.findById(deletedRow.id()).orElseThrow().failedArguments()).isNull();
         assertThat(events.findById(keptRow.id()).orElseThrow().failedArguments()).isEqualTo(ARGUMENTS);
+        assertThat(events.findById(instructions.id()).orElseThrow().detail()).as("본문이 없는 측정 줄은 남긴다").isNotNull();
+        assertThat(events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(deleted)))
+            .extracting(ExecutionEvent::id)
+            .doesNotContain(instructions.id());
     }
 
 

@@ -142,7 +142,7 @@ class MemoryResponseContractTest {
             new MemoryProvenance.Mark(MemoryProvenance.Kind.CLEANUP, null, null, Instant.parse("2026-12-01T00:00:00Z"))))));
         mvc.perform(get(MEMORIES)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
         mvc.perform(patch(MEMORIES + "/{id}", id).contentType(APPLICATION_JSON).content("""
-                {"content":"바꾼 내용","alwaysInject":true}
+                {"content":"바꾼 내용","alwaysInject":true,"expectedRevision":1}
                 """)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
 
         // 검토할 기억의 받아들이기와 거절은 없다. 남은 제안은 하루 정리가 처리한다(기억 저장 기준 스펙 REQ2)
@@ -151,6 +151,26 @@ class MemoryResponseContractTest {
         mvc.perform(post(MEMORIES + "/{id}/reject", proposed.id())).andExpect(status().is4xxClientError());
         assertThat(repository.findById(proposed.id()).orElseThrow().status()).isEqualTo(MemoryStatus.PROPOSED);
         mvc.perform(delete(MEMORIES + "/{id}", id)).andExpect(status().isOk()).andExpect(matchesContract("memory"));
+    }
+
+
+    @Test
+    @DisplayName("화면을 연 뒤 기억이 바뀌었으면 항상 넣기만 바꾼 옛 화면의 저장을 409 로 거절하고 새 본문을 지킨다")
+    void rejectsUpdateFromStaleScreen() throws Exception {
+        long id = number(mvc.perform(post(MEMORIES).contentType(APPLICATION_JSON).content("""
+                {"scope":"USER","title":"옛 화면 저장","content":"처음 내용","alwaysInject":false}
+                """)).andExpect(jsonPath("$.revision").value(1)), "id");
+        mvc.perform(patch(MEMORIES + "/{id}", id).contentType(APPLICATION_JSON).content("""
+                {"content":"비서가 고친 내용","alwaysInject":false,"expectedRevision":1}
+                """)).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+
+        mvc.perform(patch(MEMORIES + "/{id}", id).contentType(APPLICATION_JSON).content("""
+                {"content":"처음 내용","alwaysInject":true,"expectedRevision":1}
+                """)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MEMORY_REVISION_CONFLICT"));
+
+        var kept = repository.findById(id).orElseThrow();
+        assertThat(kept.content()).isEqualTo("비서가 고친 내용");
+        assertThat(kept.alwaysInject()).isFalse();
     }
 
 
@@ -177,7 +197,7 @@ class MemoryResponseContractTest {
                 {"scope":"USER","title":"계약 주제","content":"처음 내용","alwaysInject":false}
                 """)), "id");
         mvc.perform(patch(MEMORIES + "/{id}", id).contentType(APPLICATION_JSON).content("""
-                {"content":"바꾼 내용","alwaysInject":false}
+                {"content":"바꾼 내용","alwaysInject":false,"expectedRevision":1}
                 """)).andExpect(status().isOk());
         var memory = repository.findById(id).orElseThrow();
         repository.save(memory.provenance(new MemoryProvenance(List.of(

@@ -20,7 +20,7 @@ import {
   type OAuthOutcome,
 } from "@/lib/connection-oauth";
 
-const LINK = "text-sm text-foreground underline underline-offset-4";
+const LINK = "touch-area text-sm text-foreground underline underline-offset-4";
 
 function External({
   href,

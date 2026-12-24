@@ -87,18 +87,20 @@ export async function call(
   });
 }
 
-/** 관리 API 로 아직 없는 중계 서명 비밀만 만든다. 응답의 값과 본문은 로그에 남기지 않는다. */
-export async function ensureBrowserGateway(
+/**
+ * 첫 관리자가 등록되어 관리 API 를 부를 수 있을 때까지 기다린다. 뒤따르는 모델 단계표 준비가 관리자로 부르기 때문이다.
+ * HTTP 상태 확인이 기동 작업보다 먼저 끝날 수 있어, 거절되면 조회만 다시 한다. 응답 본문은 로그에 남기지 않는다.
+ */
+export async function waitForFirstAdmin(
   token: string,
   request = call,
-  wait = sleep,
-): Promise<boolean> {
-  const readStatus = () =>
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<void> {
+  const read = () =>
     request(token, "GET", "/admin/secrets").catch(() => {
-      throw new LocalApiError("서버 비밀값 상태 조회 요청에 응답이 없다");
+      throw new LocalApiError("첫 관리자 확인 요청에 응답이 없다");
     });
-  let response = await readStatus();
-  // HTTP 상태 확인이 기동 작업보다 먼저 끝날 수 있다. 첫 관리자가 등록될 때까지 상태 조회만 다시 한다.
+  let response = await read();
   for (
     let attempt = 0;
     attempt < 15 && (response.status === 401 || response.status === 403);
@@ -106,41 +108,13 @@ export async function ensureBrowserGateway(
   ) {
     await response.body?.cancel();
     await wait(2_000);
-    response = await readStatus();
+    response = await read();
   }
+  await response.body?.cancel();
   if (!response.ok)
     throw new LocalApiError(
-      `서버 비밀값 상태를 읽지 못했다 (HTTP ${response.status})`,
+      `첫 관리자로 관리 API 를 부르지 못했다 (HTTP ${response.status})`,
     );
-  const status = (await response.json().catch(() => null)) as {
-    storeAvailable?: boolean;
-    browserGateway?: { set?: boolean };
-  } | null;
-  if (status?.browserGateway?.set === true) return false;
-  if (status?.storeAvailable !== true || status.browserGateway?.set !== false)
-    throw new LocalApiError(
-      "브라우저 중계 서명 비밀을 만들 수 있는 상태가 아니다",
-    );
-
-  const created = await request(
-    token,
-    "POST",
-    "/admin/secrets/browser-gateway/regenerate",
-  ).catch(() => {
-    throw new LocalApiError("브라우저 중계 서명 비밀 생성 요청에 응답이 없다");
-  });
-  if (!created.ok)
-    throw new LocalApiError(
-      `브라우저 중계 서명 비밀을 만들지 못했다 (HTTP ${created.status})`,
-    );
-  const result = (await created.json().catch(() => null)) as {
-    browserGateway?: { set?: boolean };
-  } | null;
-  if (result?.browserGateway?.set !== true)
-    throw new LocalApiError(
-      "브라우저 중계 서명 비밀이 생성됐는지 확인하지 못했다",
-    );
-  return true;
 }
 
 const SHELL_TOOLSETS = ["terminal", "file", "code_execution"];

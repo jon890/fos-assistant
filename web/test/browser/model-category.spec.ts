@@ -18,11 +18,24 @@ type Tier = {
   label: string;
   provider: string | null;
   model: string | null;
+  modelLabel: string | null;
   reasoningEffort: string | null;
 };
 
-function tier(code: string, label: string, model: string): Tier {
-  return { tier: code, label, provider: null, model, reasoningEffort: "high" };
+function tier(
+  code: string,
+  label: string,
+  model: string,
+  modelLabel: string | null = null,
+): Tier {
+  return {
+    tier: code,
+    label,
+    provider: null,
+    model,
+    modelLabel,
+    reasoningEffort: "high",
+  };
 }
 
 const SHARED_TIERS = [
@@ -32,8 +45,11 @@ const SHARED_TIERS = [
 ];
 
 const PERSONAL_TIERS = [
-  tier("MEDIUM", "Medium", "personal-mid"),
-  tier("PRO", "Pro", "personal-top"),
+  tier("MEDIUM", "Medium", "personal-mid-5-6", "Mid 5.6"),
+  {
+    ...tier("PRO", "Pro", "personal-top-5-6", "Top 5.6"),
+    reasoningEffort: null,
+  },
 ];
 
 const SHARED_CATEGORY = {
@@ -138,7 +154,7 @@ async function openList(page: Page): Promise<void> {
   await expect(page.getByTestId("model-tier-list")).toBeVisible();
 }
 
-test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 보인다", async ({
+test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 읽기 쉬운 모델 이름으로 보인다", async ({
   page,
 }) => {
   await serveCategories(
@@ -184,6 +200,11 @@ test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 
     tierList(page).getByRole("radio", { name: "Medium", exact: true }),
   ).toBeChecked();
   await expect(trigger(page)).toHaveText("구독 · Medium");
+  // 서버가 보낸 이름과 강도를 보이고, 강도를 받지 않는 모델은 이름만 보인다. 모델 id 는 보이지 않는다.
+  await expect(tierList(page).getByTestId("model-tier-model")).toHaveText([
+    "Mid 5.6 · high",
+    "Top 5.6",
+  ]);
 });
 
 test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보이고 공용으로 바꾸면 사라진다 @both", async ({

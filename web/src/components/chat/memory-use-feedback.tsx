@@ -50,7 +50,7 @@ export function MemoryUseFeedback({
           <Link
             href={`/memory?memory=${use.memoryId}`}
             prefetch={false}
-            className="underline underline-offset-2"
+            className="inline-flex min-h-11 items-center underline underline-offset-2"
           >
             기억 화면에서 고치기
           </Link>
@@ -58,7 +58,7 @@ export function MemoryUseFeedback({
       </span>
     );
   return (
-    <span className="flex flex-wrap items-baseline gap-x-2">
+    <span className="flex flex-wrap items-baseline gap-x-5">
       {(Object.keys(LABELS) as MemoryUseReaction[]).map((reaction) => (
         <button
           key={reaction}
@@ -66,7 +66,7 @@ export function MemoryUseFeedback({
           disabled={pending}
           onClick={() => void react(reaction)}
           aria-label={`${use.title} 기억: ${LABELS[reaction]}`}
-          className="underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+          className="touch-area underline underline-offset-2 hover:text-foreground disabled:opacity-50"
         >
           {LABELS[reaction]}
         </button>

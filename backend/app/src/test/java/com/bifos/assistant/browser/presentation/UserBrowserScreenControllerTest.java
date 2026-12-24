@@ -443,7 +443,6 @@ class UserBrowserScreenControllerTest {
             Duration.ofMillis(100),
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
-            null,
             null, null);
     }
 }

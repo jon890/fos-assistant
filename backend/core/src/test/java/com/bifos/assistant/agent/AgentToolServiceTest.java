@@ -53,6 +53,7 @@ class AgentToolServiceTest {
         mock(ToolsetVisibilityService.class),
         mock(AgentPendingToolsets.class));
     private final CurrentUser owner = new CurrentUser(1L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
+    private final CurrentUser admin = new CurrentUser(2L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
     private final Agent agent = Agent.of(
         "tools",
         "도구",
@@ -94,6 +95,47 @@ class AgentToolServiceTest {
         when(shared.acceptsAttachments()).thenReturn(false);
         service.ensureAttachmentInspection(shared);
         Mockito.verifyNoInteractions(toolsets);
+    }
+
+
+    @Test
+    @DisplayName("화면을 연 뒤 다른 곳에서 셸을 껐어도 도구 하나를 켜는 저장은 셸을 다시 켜지 않고 커넥터 서버를 남긴다")
+    void togglingOneToolKeepsStateChangedElsewhere() {
+        when(agents.findByCodeForUpdate(agent.code())).thenReturn(Optional.of(agent));
+        when(connectorBindings.connectorServers(agent.id())).thenReturn(Set.of("mcp-demo"));
+        when(toolsets.readCatalog()).thenReturn(List.of(
+            new ToolsetCatalogEntry("web", "Web", "검색"),
+            new ToolsetCatalogEntry("todo", "Todo", "할 일"),
+            new ToolsetCatalogEntry("terminal", "Terminal", "셸")));
+        // 화면은 terminal 이 켜진 목록을 들고 있지만 서버의 지금 목록에는 없다.
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("todo", "fos-assistant", "mcp-demo"), List.of("todo", "web", "fos-assistant", "mcp-demo"));
+
+        AgentToolsetsView result = service.toggleAsAdmin(admin, agent.code(), "web", true);
+
+        assertThat(result.toolsets()).filteredOn(AgentToolView::enabled)
+            .extracting(AgentToolView::name)
+            .containsExactly("web", "todo");
+        verify(toolsets).writeApiServer(
+            agent.hermesProfile(), List.of("todo", "web", "fos-assistant", "mcp-demo"), agent.sandboxOwner());
+    }
+
+
+    @Test
+    @DisplayName("도구 하나를 끄면 그 도구만 빠지고, 모르는 이름은 VALIDATION_FAILED 다")
+    void toggleTurnsOffOnlyThatToolAndRejectsUnknownNames() {
+        when(agents.findByCodeForUpdate(agent.code())).thenReturn(Optional.of(agent));
+        when(toolsets.readCatalog()).thenReturn(List.of(
+            new ToolsetCatalogEntry("web", "Web", "검색"), new ToolsetCatalogEntry("todo", "Todo", "할 일")));
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("web", "todo"), List.of("todo"));
+
+        service.toggleAsAdmin(admin, agent.code(), "web", false);
+
+        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("todo", "fos-assistant"), agent.sandboxOwner());
+        assertThatThrownBy(() -> service.toggleAsAdmin(admin, agent.code(), "no-such-tool", false))
+            .isInstanceOfSatisfying(
+                ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }
 
 

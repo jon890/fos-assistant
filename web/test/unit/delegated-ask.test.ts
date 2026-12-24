@@ -94,7 +94,7 @@ test("선택지 없는 질문은 이유를 버리고, 답함은 답을, 닫힘�
     }),
     cardQuestion({ askId: 43, state: "ANSWERED", answers: [["신한카드"]] }),
     cardQuestion({ askId: 44, state: "CLOSED", closedReason: "STOPPED" }),
-    // 옛 응답처럼 닫힌 까닭이 없으면 끝나지 못한 일로 본다.
+    // 닫힌 까닭이 없으면 끝나지 못한 일로 본다.
     cardQuestion({ askId: 45, state: "CLOSED" }),
   ]);
 

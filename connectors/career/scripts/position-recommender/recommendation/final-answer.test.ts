@@ -9,7 +9,7 @@ type WarningInput = RecommendationRunType["collectionHealth"]["warningSources"];
 
 function run(warningSources: WarningInput): RecommendationRunType {
   return RecommendationRun.parse({
-    schemaVersion: 11,
+    schemaVersion: 12,
     reportDate: "2026-09-18",
     generatedAt: "2026-09-18T00:00:00.000Z",
     summary: [],

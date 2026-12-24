@@ -18,6 +18,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -127,6 +128,28 @@ class ChatTurnStopper {
         if (submission == null) {
             turns.cancel(handle);
         }
+        // 예기치 못한 예외도 실패다. 오류로 답하고 표시를 남기면 도는 turn 이 멈추지도 이어지지도 않는다.
+        boolean failed = true;
+        try {
+            failed = !sendStops(handle, executionId, submission);
+            if (!failed) {
+                turns.confirmStop(handle);
+            }
+        } catch (ApiException ex) {
+            // 이미 끝난 turn 에는 되돌릴 실행이 없다.
+            failed = ex.code() != ErrorCode.EXECUTION_NOT_RUNNING;
+            throw ex;
+        } finally {
+            turns.endStop(handle, failed);
+        }
+        if (failed) {
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "could not stop every Hermes run");
+        }
+    }
+
+
+    /** 도는 run 마다 중지를 보내고 모두 멈췄는지 돌려준다. {@code submission} 이 있으면 그 결과를, 없으면 정해진 시간만 제출을 기다린다. */
+    private boolean sendStops(TurnHandle handle, Long executionId, CompletableFuture<Boolean> submission) {
         boolean hadRuns = turns.hasRuns(handle);
         for (TurnRunRef run : turns.pendingStops(handle)) {
             turns.stopRun(run);
@@ -145,14 +168,7 @@ class ChatTurnStopper {
         // 시도 결과로 정하면 먼저 실패한 쪽 때문에 멈춘 run 을 두고 HERMES_UNAVAILABLE 로 답한다.
         // 멈춘 run 은 끝나면 목록에서 빠지므로 목록이 비었다고 실패로 보지 않는다.
         boolean stopped = firstStopSent || turns.hasStoppedRuns(handle);
-        boolean failed = !stopped || !turns.pendingStops(handle).isEmpty();
-        if (failed) {
-            if (!turns.hasStoppedRuns(handle)) {
-                turns.resume(handle, waitForSubmission);
-            }
-            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "could not stop every Hermes run");
-        }
-        turns.confirmStop(handle);
+        return stopped && turns.pendingStops(handle).isEmpty();
     }
 
 

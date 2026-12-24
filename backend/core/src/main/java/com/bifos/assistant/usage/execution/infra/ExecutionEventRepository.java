@@ -87,11 +87,11 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
      *
      * <p>플러그인이 보낸 모델 왕복 줄({@code MODEL_CALL}, {@code MODEL_TURN_END})은 빼고 읽는다. 작업 과정과 실행 트리 응답에 넣지 않는
      * 관리자 측정 기록이다(docs/features/admin/response-time-trends/design.md). 그 줄은 {@link #findModelTrace} 로 읽는다. 로그인 유지를 켠 줄
-     * ({@code LOGIN_KEPT})도 답 끝 안내의 재료라 뺀다.
+     * ({@code LOGIN_KEPT})도 답 끝 안내의 재료라 빼고, 보낸 지침의 측정 줄({@code INSTRUCTIONS_SENT})도 뺀다.
      */
     @Query("""
             select event from ExecutionEvent event
-             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT')
+             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT', 'INSTRUCTIONS_SENT')
              order by event.executionId asc, event.sequence asc
             """)
     List<ExecutionEvent> findByExecutionIdInOrderByExecutionIdAscSequenceAsc(
@@ -106,7 +106,7 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
     /** 실행 트리에서 모델 측정 줄과 로그인 유지 줄을 뺀 마지막 사건 번호다. 사건이 없으면 0 이다. */
     @Query("""
             select coalesce(max(event.id), 0) from ExecutionEvent event
-             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT')
+             where event.executionId in :executionIds and event.eventType not in ('MODEL_CALL', 'MODEL_TURN_END', 'LOGIN_KEPT', 'INSTRUCTIONS_SENT')
             """)
     long lastTreeEventId(@Param("executionIds") Collection<Long> executionIds);
 
@@ -244,6 +244,7 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
 
     /**
      * 그 대화 실행의 사건에서 {@code detail} 과 오류 요약, 실패한 인자를 비운다. 사건 줄, 토큰, 오류 종류와 도구 이름 목록은 사용량 측정을 위해 남긴다.
+     * 모델 왕복 줄과 보낸 지침 줄의 {@code detail} 은 수치와 지문뿐이라 함께 남긴다.
      *
      * <p>트랜잭션은 {@code ConversationExecutionPurge} 가 연다.
      */
@@ -251,6 +252,7 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
     @Query("""
             update ExecutionEvent ev set ev.detail = null, ev.errorSummary = null, ev.failedArguments = null
              where (ev.detail is not null or ev.errorSummary is not null or ev.failedArguments is not null)
+               and ev.eventType not in ('MODEL_CALL', 'INSTRUCTIONS_SENT')
                and ev.executionId in (select e.id from AgentExecution e where e.conversationId = :conversationId)
             """)
     int clearDetailsOf(@Param("conversationId") Long conversationId);

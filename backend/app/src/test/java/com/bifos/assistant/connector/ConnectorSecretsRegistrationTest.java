@@ -248,7 +248,7 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
-    @DisplayName("아직 옮기지 않은 연결을 다시 등록하면 붙은 바인딩을 값 받기 주소로 다시 설치하고, 남은 보관 파일은 옮기기 대상으로 둔다")
+    @DisplayName("보관 파일에만 값을 쓴 옛 연결을 다시 등록하면 암호문 칸에 쓰고 붙은 바인딩을 값 받기 주소로 다시 설치한다")
     void reregisteringLegacyConnectionReinstallsWithValuesUrl() {
         CurrentUser user = user();
         service.register(user, DEMO, Map.of("token", TOKEN));
@@ -261,7 +261,7 @@ class ConnectorSecretsRegistrationTest {
 
         assertThat(secrets.open(stored(user, DEMO))).contains(Map.of("token", NEW_TOKEN));
         assertThat(stored(user, DEMO).vaultStored()).isTrue();
-        assertThat(connections.findMigrationCandidates(ConnectionStatus.DISCONNECTED)).contains(id);
+        assertThat(stored(user, DEMO).valuesInBody()).isTrue();
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), isNull(),
             eq(false), eq(new BindValues(VALUES_URL, null)));
         verify(connector, never()).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString());
@@ -289,7 +289,7 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
-    @DisplayName("마지막 목록이 없는 옛 원격 연결에 붙이는 바인딩은 옮기기가 목록을 쓸 때까지 지금처럼 값으로 설치한다")
+    @DisplayName("마지막 목록이 없는 옛 원격 연결에 붙이는 바인딩은 연결 확인이나 다시 등록이 목록을 쓸 때까지 값으로 설치한다")
     void remoteWithoutLastListKeepsValueInstall() {
         CurrentUser user = user();
         service.register(user, REMOTE, Map.of("token", TOKEN));
@@ -396,7 +396,7 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
-    @DisplayName("실행 밖 호출은 그 profile 에 붙은 연결의 값을 받고, 옮기기 전 연결은 값 없이 보낸다")
+    @DisplayName("실행 밖 호출은 그 profile 에 붙은 연결의 값을 받고, 암호문이 없는 옛 연결은 값 없이 보낸다")
     void outOfRunCallsGetBoundValues() {
         CurrentUser user = user();
         service.register(user, DEMO, Map.of("token", TOKEN));

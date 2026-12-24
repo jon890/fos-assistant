@@ -32,7 +32,7 @@ export function ActivityReferences({
                 href={url}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="underline"
+                className="flex min-h-11 items-center underline"
               >
                 {url}
               </a>

@@ -9,8 +9,8 @@ import json
 import re
 import unicodedata
 
-from .connector_guard import HEX, PROTOCOL, _strict_json
-from .connector_normalization import preserves
+from .connector.guard.core import HEX, PROTOCOL, _strict_json
+from .connector.guard.normalization import preserves
 
 
 class GuardRejected(ValueError):
@@ -125,7 +125,7 @@ def _execution_env(execution, args, context=None):
     for key, limit in (("profile", 64), ("connectorId", 64), ("tool", 128)):
         _require(isinstance(claims[key], str) and 1 <= len(claims[key]) <= limit)
     _require(isinstance(claims["scopeSha256"], str) and HEX.fullmatch(claims["scopeSha256"]))
-    from .connector_guard import REVISION, _guard_instant
+    from .connector.guard.core import REVISION, _guard_instant
     for key in ("issuedAt", "expiresAt"):
         _require(isinstance(claims[key], str) and REVISION.fullmatch(claims[key]))
     issued, expires = (_guard_instant(claims[key]) for key in ("issuedAt", "expiresAt"))
@@ -239,7 +239,7 @@ def _prepare_result(payload, original_args, manifest, tool, env):
             _require(any(notice.get("consent") == consent and notice["tone"] == "warning"
                          for notice in summary.get("display", {}).get("notices", [])))
     if kind == "CONDITIONAL":
-        from .connector_conditional_validation import validate_conditional_prepare
+        from .connector.guard.conditional_validation import validate_conditional_prepare
         _require(scopes == [{"arg": "account_seq", "field": "account"}])
         return validate_conditional_prepare(payload, original_args, operation, {key: args[key] for key in scope_keys},
                                             manifest["execution_guard"].get("consent_args", []))

@@ -101,7 +101,7 @@ class LoginJudgingTest {
         int[] calls = {0};
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             calls[0]++;
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = new LoginEntry(browser(7L), Instant.parse("2026-12-06T00:00:00Z"));
         entry.judgeOrigin = 11L;
@@ -756,7 +756,7 @@ class LoginJudgingTest {
                 new LoginScreenDigest.Element(2, "input", "text", "", "글자"), new LoginScreenDigest.Element(3, "button", "", "", "다른 그림"),
                 new LoginScreenDigest.Element(100_000, "img", "", "", "captcha.png")),
             List.of());
-        String answer = "{\"login\": true, \"stage\": \"credentials\", \"username\": 4, \"password\": 5, "
+        String answer = "{\"login\": true, \"stage\": \"credentials\", \"username\": 4, \"passwordField\": 5, "
             + "\"captcha\": {\"image\": 100000, \"field\": 2, \"refresh\": 3}}";
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen));
@@ -1061,8 +1061,8 @@ class LoginJudgingTest {
     void failedScreenIsJudgedAgain() {
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(SCREEN));
-        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 9}",
-            "{\"login\": true, \"stage\": \"credentials\", \"password\": 1}"));
+        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 9}",
+            "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of(answers.removeFirst())), mock(LoginCards.class), JudgeDoubles.NOW,
             JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = entry(true);
@@ -1091,8 +1091,8 @@ class LoginJudgingTest {
     @DisplayName("요청 안에서 바로 판단하는 길도 첫 답이 거절되면 다음 부름에서 둘째 답을 받고, 세 번 실패하면 더 부르지 않고 실패를 돌려준다")
     void nowJudgesFailedScreenAgain() {
         int[] calls = {0};
-        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 9}",
-            "{\"login\": true, \"stage\": \"credentials\", \"password\": 1}"));
+        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 9}",
+            "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}"));
         LoginJudging judging = judgingNow(run -> {
             calls[0]++;
             return Optional.of(answers.removeFirst());
@@ -1214,7 +1214,7 @@ class LoginJudgingTest {
         int[] calls = {0};
         LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             calls[0]++;
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
             Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = againEntry();
@@ -1235,7 +1235,7 @@ class LoginJudgingTest {
         List<String> order = Collections.synchronizedList(new ArrayList<>());
         LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             order.add("again");
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
             Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = againEntry();
@@ -1265,7 +1265,7 @@ class LoginJudgingTest {
         List<String> inputs = new ArrayList<>();
         LoginJudging judging = new LoginJudging(JudgeDoubles.screens(), new LoginJudge(run -> {
             inputs.add(run.input());
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
             Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         // 아이디를 넣자 사이트가 그 아이디로 만든 이메일 추천 글을 칸 밖에 보인 화면이다
@@ -1296,7 +1296,7 @@ class LoginJudgingTest {
         private List<LoginScreenDigest.Element> form = FORM;
         /** 최상위 문서의 광고 링크 수가 이만큼 읽을 때마다 바뀌어 뒤 단추의 번호가 밀린다. 0 이면 밀리지 않는다. */
         private int shiftEvery;
-        private Optional<String> answer = Optional.of("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}");
+        private Optional<String> answer = Optional.of("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}");
 
 
         AdScreen() {

@@ -8,7 +8,7 @@ import {
 export function ScheduledTaskNotice({
   tasks,
 }: {
-  tasks: readonly ScheduledTaskState[] | undefined;
+  tasks: readonly ScheduledTaskState[];
 }) {
   const lines = scheduledTaskLimitNotices(tasks);
   if (lines.length === 0) return null;

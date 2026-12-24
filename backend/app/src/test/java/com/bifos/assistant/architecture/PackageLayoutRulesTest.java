@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -137,6 +138,55 @@ class PackageLayoutRulesTest {
         assertThat(report).contains(
             "fixture.a.application.Props 는 @ConfigurationProperties 인데 config 패키지 밖에 있다", "a.config 로 옮긴다",
             "chat.<하위 기능>.config 로 옮긴다");
+    }
+
+
+    @Test
+    @DisplayName("config 에는 설정과 그 안의 값과 Configuration 만 허용하고 빈과 엔티티와 일반 값은 중첩 타입까지 알린다")
+    void checksConfigHoldsOnlyConfiguration() throws IOException {
+        ArchRule rule = PackageLayoutRules.configHoldsOnlyConfiguration(ROOT);
+        String properties = "@org.springframework.boot.context.properties.ConfigurationProperties(\"x\") public record Props(int n) { ";
+        rule.check(compile(
+            "a.config.Props", properties + "public record Value(int n) {} "
+                + "@org.springframework.context.annotation.Configuration public static class Check {} }",
+            "a.config.WebConfig", "@org.springframework.context.annotation.Configuration public class WebConfig {}",
+            "shared.config.Helper", "public class Helper {}",
+            "a.application.Svc", "@org.springframework.stereotype.Service public class Svc {}"));
+        String report = failure(rule, compile(
+            "a.config.Row", "@jakarta.persistence.Entity public class Row {}",
+            "a.config.Svc", "@org.springframework.stereotype.Service public class Svc {}",
+            "a.config.Repo", "@org.springframework.stereotype.Repository public class Repo {}",
+            "a.config.Web", "@org.springframework.web.bind.annotation.RestController public class Web {}",
+            "a.config.Value", "public record Value(int n) {}",
+            "a.config.Hidden", "class Hidden {}",
+            "a.config.sub.Deep", "public enum Deep { A }",
+            "a.config.Props", properties + "@org.springframework.stereotype.Component public static class Inner {} }"));
+        assertThat(report).contains(
+            "fixture.a.config.Row 는 config 패키지에 있지만 설정이 아니다", "fixture.a.config.Svc 는", "fixture.a.config.Repo 는",
+            "fixture.a.config.Web 는", "fixture.a.config.Value 는", "fixture.a.config.Hidden 는", "fixture.a.config.sub.Deep 는",
+            "fixture.a.config.Props$Inner 는");
+    }
+
+
+    @Test
+    @DisplayName("설정 prefix 를 두 타입이 선언하면 알리고 함께 쓰기로 정한 타입끼리만 허용한다")
+    void checksUniqueConfigurationPrefixes() throws IOException {
+        String annotation = "@org.springframework.boot.context.properties.ConfigurationProperties";
+        String one = annotation + "(\"x.one\") public record One(int n) {}";
+        String same = annotation + "(prefix = \"x.one\") public record Same(int n) {}";
+        String third = annotation + "(\"x.one\") public record Third(int n) {}";
+        String child = annotation + "(\"x.one.child\") public record Child(int n) {}";
+        ArchRule strict = PackageLayoutRules.configurationPrefixesAreUnique(ROOT, Map.of());
+        ArchRule shared = PackageLayoutRules.configurationPrefixesAreUnique(ROOT,
+            Map.of("x.one", Set.of(ROOT + ".a.config.One", ROOT + ".b.config.Same")));
+
+        strict.check(compile("a.config.One", one, "b.config.Child", child));
+        shared.check(compile("a.config.One", one, "b.config.Same", same));
+
+        assertThat(failure(strict, compile("a.config.One", one, "b.config.Same", same))).contains(
+            "설정 prefix x.one 를 " + ROOT + ".a.config.One, " + ROOT + ".b.config.Same 가 함께 선언한다");
+        assertThat(failure(shared, compile("a.config.One", one, "b.config.Same", same, "c.config.Third", third))).contains(
+            ROOT + ".c.config.Third 가 함께 선언한다");
     }
 
 
@@ -302,6 +352,29 @@ class PackageLayoutRulesTest {
                 """));
         assertThat(report).contains(
             ROOT + ".admin.agent.presentation.C.open 가 requireAdmin 을 부르지 않는다", "첫 줄에서 requireAdmin 을 부른다");
+    }
+
+
+    @Test
+    @DisplayName("관리자 경로는 클래스와 메서드에 나눠 적어도 admin 의 presentation 밖에서는 알린다")
+    void checksAdminPathsOnlyInAdmin() throws IOException {
+        ArchRule rule = PackageLayoutRules.adminPathsOnlyInAdmin(ROOT);
+        String imports = "import org.springframework.web.bind.annotation.*;\n";
+        rule.check(compile(
+            "admin.agent.presentation.Inside", imports + "@RequestMapping(\"/api/v1/admin/agents\") public class Inside { @GetMapping public void list() {} }",
+            "a.presentation.User", imports + "@RequestMapping(\"/api/v1\") public class User { @GetMapping(\"/administrators\") public void list() {} }",
+            "a.presentation.Plain", imports + "public class Plain { @GetMapping(\"/api/v1/agents\") public void list() {} void help() {} }"));
+        String report = failure(rule, compile(
+            "a.presentation.OnClass", imports + "@RequestMapping(\"/api/v1/admin/agents\") public class OnClass { @GetMapping public void list() {} }",
+            "a.presentation.Split", imports + "@RequestMapping(\"/api/v1\") public class Split { @PostMapping(\"/admin/agents\") public void create() {} }",
+            "a.presentation.OnMethod", imports + "public class OnMethod { @PatchMapping(path = {\"/x\", \"api/v1/admin\"}) public void update() {} }",
+            "admin.agent.application.Hidden", imports + "@RequestMapping(\"/api/v1/admin/hidden\") public class Hidden {}"));
+        assertThat(report).contains(
+            "fixture.a.presentation.OnClass 가 관리자 경로 /api/v1/admin/agents 를 선언한다",
+            "fixture.a.presentation.Split 가 관리자 경로 /api/v1/admin/agents 를",
+            "fixture.a.presentation.OnMethod 가 관리자 경로 /api/v1/admin 를",
+            "fixture.admin.agent.application.Hidden 가 관리자 경로 /api/v1/admin/hidden 를",
+            "admin.<하위 기능>.presentation 에서만 선언한다");
     }
 
 

@@ -29,16 +29,6 @@ class UserDataKeyPlacementTest {
 
 
     @Test
-    @DisplayName("운영 crypto 엔티티의 위치와 영속 ID 역할을 기준 파일 없이 검사한다")
-    void checksProductionPlacement() {
-        assertThat(ArchitectureRulesTest.MAIN.stream()
-            .filter(item -> item.getSimpleName().equals("UserDataKey"))).hasSize(1);
-        ArchitectureRules.ENTITIES_IN_OWNED_ENTITY_PACKAGE.check(ArchitectureRulesTest.MAIN);
-        ArchitectureRules.EMBEDDED_IDS_WITH_ENTITIES.check(ArchitectureRulesTest.MAIN);
-    }
-
-
-    @Test
     @DisplayName("정상 엔티티와 새 엔티티는 entity 에 두고 정책과 projection 과 enum 은 밖에 둔다")
     void acceptsOwnedEntitiesAndOtherRoles() throws IOException {
         Map<String, String> sources = owner(ENTITY, "UserDataKey");

@@ -16,6 +16,7 @@ const closed = (patch: Partial<Handoff>): Handoff => ({
   createdAt: "2026-12-21T00:00:00Z",
   finalAmountKrw: null,
   expectedTotalKrw: null,
+  guide: null,
   siteName: "네이버",
   closedReason: "DONE",
   ...patch,

@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.toolset.presentation;
 
+import com.bifos.assistant.admin.toolset.presentation.ToolsetAdminDtos.ToggleToolsetRequest;
 import com.bifos.assistant.admin.toolset.presentation.ToolsetAdminDtos.UpdateToolsetsRequest;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.agent.application.dto.AgentToolView;
@@ -39,6 +40,13 @@ public class AgentToolAdminController {
     public ToolsetsView write(@PathVariable String code, @Valid @RequestBody UpdateToolsetsRequest request) {
         CurrentUser user = currentUser.requireAdmin();
         return view(tools.writeAsAdmin(user, code, request.enabled()));
+    }
+
+
+    @PutMapping("/{name}/enabled")
+    public ToolsetsView toggle(
+        @PathVariable String code, @PathVariable String name, @Valid @RequestBody ToggleToolsetRequest request) {
+        return view(tools.toggleAsAdmin(currentUser.requireAdmin(), code, name, request.enabled()));
     }
 
 

@@ -22,7 +22,7 @@ function subscribeNothing(): () => void {
 }
 
 const rowClass =
-  "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground";
+  "flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground";
 
 /**
  * 설정 묶음 목록 맨 아래의 「계정」 묶음이다(single-chat-ui spec REQ4, DECISION21). 주소가 없는 줄이라 목록 안에서 바로 동작한다.
@@ -61,7 +61,7 @@ export function SettingsAccount() {
   }
 
   return (
-    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1">
+    <div role="group" aria-labelledby={labelId} className="flex flex-col">
       <p id={labelId} className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
         계정
       </p>
@@ -70,7 +70,7 @@ export function SettingsAccount() {
           {account.displayName}
         </p>
       ) : null}
-      <fieldset className="px-3 py-1">
+      <fieldset className="px-3 pt-1 pb-2.5">
         <legend id={themeId} className="pb-1 text-sm text-muted-foreground">
           화면 밝기
         </legend>
@@ -81,7 +81,7 @@ export function SettingsAccount() {
               <label
                 key={option.value}
                 className={cn(
-                  "cursor-pointer rounded-md border border-border px-2 py-1 text-xs has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+                  "touch-area cursor-pointer rounded-md border border-border px-2 py-1 text-xs has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
                   checked
                     ? "bg-accent font-medium text-foreground"
                     : "text-muted-foreground hover:text-foreground",

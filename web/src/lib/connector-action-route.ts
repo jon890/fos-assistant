@@ -14,8 +14,6 @@ import {
   type BrowserQueue,
   type ConnectorAction,
   type ConnectorActionStatus,
-  type ConnectorGrant,
-  type ConversationGrant,
 } from "@/lib/connector-action";
 import {
   CONTENT_DRAFT_JOB_STATUSES,
@@ -49,10 +47,6 @@ export function isActionId(value: string): boolean {
   return ACTION_ID_PATTERN.test(value);
 }
 
-export function isGrantId(value: string): boolean {
-  return /^[1-9][0-9]{0,15}$/.test(value);
-}
-
 export function invalidConnectorActionRequest() {
   return errorResponse(
     "VALIDATION_FAILED",
@@ -76,13 +70,7 @@ export function connectorActionResponse<T>(result: ControlPlaneResult<T>) {
   return NextResponse.json(result.data, { status: result.status });
 }
 
-type Kind =
-  | "actions"
-  | "action"
-  | "retry"
-  | "grants"
-  | "conversationGrants"
-  | "none";
+type Kind = "actions" | "action" | "retry";
 
 /** 응답 모양이 계약과 달라 읽다가 던져도 고정 오류로 돌린다. 호출은 계약 경로의 `callContract` 다. */
 export async function connectorActionCall<T>(
@@ -104,14 +92,8 @@ function safeData(kind: Kind, value: unknown) {
       return list(value).map(safeAction);
     case "action":
       return safeAction(value);
-    case "grants":
-      return list(value).map(safeGrant);
-    case "conversationGrants":
-      return list(value).map(safeConversationGrant);
     case "retry":
       return safeRetry(value);
-    case "none":
-      return null;
   }
 }
 
@@ -337,41 +319,9 @@ function reasonCode(value: unknown): string | null {
     : null;
 }
 
-function grantId(value: unknown): number {
-  if (!Number.isSafeInteger(value) || (value as number) <= 0) throw new Error();
-  return value as number;
-}
-
-/**
- * 대화 허락은 이름과 끝나는 시각, 다른 에이전트에 준 허락이면 그 에이전트 이름만 옮긴다. 플러그인과 도구의 원래 이름은 화면이
- * 쓰지 않는다.
- */
-function safeConversationGrant(value: unknown): ConversationGrant {
-  const item = record(value);
-  return {
-    grantId: grantId(item.grantId),
-    title: text(item.title),
-    expiresAt: text(item.expiresAt),
-    agentName: typeof item.agentName === "string" ? item.agentName : null,
-  };
-}
-
-function safeGrant(value: unknown): ConnectorGrant {
-  const item = record(value);
-  grantId(item.grantId);
-  return {
-    grantId: item.grantId as number,
-    connectorId: connectorId(item.connectorId),
-    toolName: text(item.toolName),
-    title: typeof item.title === "string" ? item.title : null,
-    expiresAt: text(item.expiresAt),
-  };
-}
-
 type S = components["schemas"];
 
-/** 승인 줄과 상시 허락 화면 타입이 계약의 칸을 모두 받는지 타입 검사가 본다 */
+/** 승인 줄 화면 타입이 계약의 칸을 모두 받는지 타입 검사가 본다 */
 export const CONNECTOR_ACTION_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["ActionView"], ConnectorAction>,
-  ContractFieldsCovered<S["GrantView"], ConnectorGrant>,
-] = [{}, {}];
+] = [{}];

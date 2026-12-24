@@ -51,7 +51,7 @@ export function savedIdsOf(turns: Turn[]): Set<Turn["id"]> {
 /** 다른 창에서 도는 turn 과 그 실행 트리를 다시 묻는 주기다. */
 export const OBSERVE_INTERVAL_MS = 3_000;
 
-/** 도는 turn 조회가 이만큼 이어 실패하면 기다리는 표시를 거두고 이력을 다시 읽는다. */
+/** 도는 turn 조회가 이만큼 이어 실패하면 기다리는 표시를 거두고 이력을 다시 읽는다. 조회가 다시 닿으면 다시 본다. */
 export const OBSERVE_MAX_FAILURES = 3;
 
 /** 대화 단위 SSE 가 끊긴 뒤 다시 열기까지 기다리는 시간이다. */

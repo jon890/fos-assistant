@@ -37,6 +37,24 @@ async function bounded(response: Response, error: string): Promise<Uint8Array> {
   }
   return result;
 }
+/**
+ * Gmail 이 403 으로 답하는 호출 한도 초과의 까닭이다. 권한 문제가 아니라 뒤에 다시 하면 되는 일이다.
+ * https://developers.google.com/workspace/gmail/api/guides/handle-errors
+ */
+const LIMIT_REASONS = new Set<unknown>([
+  "userRateLimitExceeded",
+  "rateLimitExceeded",
+  "dailyLimitExceeded",
+]);
+
+function limitExceeded(data: GmailResponse | undefined) {
+  const error = data?.error as { errors?: unknown } | null | undefined;
+  return (
+    Array.isArray(error?.errors) &&
+    error.errors.some((item) => LIMIT_REASONS.has(item?.reason))
+  );
+}
+
 export class Gmail {
   readonly env: Env;
   readonly tokenUrl: string;
@@ -108,7 +126,14 @@ export class Gmail {
           ? new GmailError("GMAIL_UNAUTHORIZED")
           : new GmailError("GMAIL_UNAVAILABLE", undefined, { stage, status });
       if (response.status === 401) throw new GmailError("GMAIL_UNAUTHORIZED");
-      if (response.status === 403) throw new GmailError("GMAIL_FORBIDDEN");
+      if (response.status === 403)
+        throw limitExceeded(data)
+          ? new GmailError("GMAIL_UNAVAILABLE", undefined, {
+              stage,
+              status,
+              reason: "limit_exceeded",
+            })
+          : new GmailError("GMAIL_FORBIDDEN");
       if (response.status === 400 || response.status === 404)
         throw new GmailError("GMAIL_INVALID_INPUT");
       // 429, 3xx(리디렉션을 따르지 않는다), 5xx 는 모두 잠시 뒤 다시 할 일이라 코드는 하나이고 상태는 진단 줄로 가른다.

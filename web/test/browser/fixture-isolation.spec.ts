@@ -1,5 +1,10 @@
 import { expect, setSession, test } from "./fixtures.ts";
-import { isolatedUser, restorePrimaries, seedConversation } from "./helpers.ts";
+import {
+  isolatedUser,
+  readRoom,
+  restorePrimaries,
+  seedConversation,
+} from "./helpers.ts";
 
 test("대역의 장애와 쓰지 않은 보류를 다음 검사에 남기지 않는다", async ({
   hermes,
@@ -16,9 +21,9 @@ test("검사 전용 사용자는 다른 폭과 반복의 대화가 없는 상태
   context,
   page,
 }, testInfo) => {
-  await setSession(context, isolatedUser(testInfo, "isolation"));
-  const room = await page.request.get("/api/chat/room");
-  expect(room.status()).toBe(404);
+  const user = isolatedUser(testInfo, "isolation");
+  await setSession(context, user);
+  expect(await readRoom(user.email)).toBeNull();
   const created = await page.request.post("/api/agents", {
     data: { name: "검사 비서" },
   });

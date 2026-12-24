@@ -40,7 +40,7 @@ LINK_HEADER = "X-Image-Source-Link"
 # 이 머리가 있는 링크만 그림 올리기의 `found_links` 로 보낸다.
 FOUND_HEADER = "X-Image-Source-Found"
 # Hermes 의 openai-codex 이미지 plugin 이 받는 입력 장수(`_MAX_REFERENCE_IMAGES`)다. 넘는 것을 Hermes 는 말없이 버린다.
-# 이 저장소가 정한 값이 아니다. `hermes/tests/test_generated_image_contract.py` 가 Hermes 를 올릴 때 다시 본다.
+# 이 저장소가 정한 값이 아니다. `hermes/tests/contract/test_generated_image_contract.py` 가 Hermes 를 올릴 때 다시 본다.
 MAX_SOURCES = 16
 # 한 호출의 모든 가리킴을 받는 데 쓰는 시간이다. Hermes 의 callback 제한(기본 30초) 안에서 도구 판정과 함께 끝내야 한다.
 FETCH_BUDGET = 15.0

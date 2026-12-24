@@ -177,7 +177,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         List<ConnectorAction> rows = actions.findOwnedBySubtask(userId, subtaskId);
         // 그만두기는 이어 가는 실행이 없어 남긴 탭을 놓을 쪽이 없다. 닫으면서 함께 놓는다(DelegatedTaskStop 과 같다)
         rows.stream().filter(ConnectorSubtaskWaits::openHandoff)
-            .forEach(action -> transactions.executeWithoutResult(status -> handoffs.close(action, true, HandoffOutcome.STOPPED)));
+            .forEach(action -> transactions.executeWithoutResult(status -> handoffs.abandon(action, true, HandoffOutcome.STOPPED)));
         List<UUID> pending = rows.stream().filter(action -> action.status() == ActionStatus.PENDING).map(ConnectorAction::publicId).toList();
         if (!pending.isEmpty()) {
             transactions.executeWithoutResult(status -> approvals.refusePendingOfTask(userId, pending, false, clock.instant()));

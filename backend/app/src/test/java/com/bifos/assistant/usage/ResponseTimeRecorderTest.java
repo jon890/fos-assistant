@@ -110,7 +110,7 @@ class ResponseTimeRecorderTest {
         assertThat(instant(id, "response_first_answer_at")).isEqualTo(SENT.plusSeconds(3));
         assertThat(instant(id, "response_answered_at")).isEqualTo(SENT.plusSeconds(5));
         assertThat(column(id, "response_prep_json")).isEqualTo(
-            "{\"wait\":0,\"save\":10,\"context\":0,\"memory\":0,\"tier\":0,\"other\":90,\"total\":100}");
+            "{\"wait\":0,\"summary\":0,\"save\":10,\"context\":0,\"memory\":0,\"tier\":0,\"other\":90,\"total\":100}");
     }
 
 

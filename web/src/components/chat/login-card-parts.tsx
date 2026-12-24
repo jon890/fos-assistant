@@ -178,7 +178,7 @@ export function FootLink({ className, ...props }: ComponentProps<"button">) {
     <button
       type="button"
       className={cn(
-        "rounded-md px-1 py-1.5 text-sm text-muted-foreground underline decoration-muted-foreground/50 underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+        "touch-area mb-1.5 rounded-md px-1 py-1.5 text-sm text-muted-foreground underline decoration-muted-foreground/50 underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
         className,
       )}
       {...props}
@@ -234,7 +234,7 @@ export function PasswordInput(props: Omit<ComponentProps<"input">, "type">) {
       <button
         type="button"
         aria-pressed={shown}
-        className="absolute inset-y-1.5 right-1.5 rounded-lg px-3 text-sm font-semibold text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="touch-area absolute inset-y-1.5 right-1.5 rounded-lg px-3 text-sm font-semibold text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         onClick={() => setShown((value) => !value)}
       >
         {shown ? "숨기기" : "보기"}

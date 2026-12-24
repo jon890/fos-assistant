@@ -77,7 +77,7 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
         try {
             bridge.start();
             String base = "http://127.0.0.1:" + bridge.getAddress().getPort();
-            started = new ProcessBuilder("python3", "../hermes/tests/fixtures/guard_plugin_http.py", base, token)
+            started = new ProcessBuilder("python3", "../hermes/plugins/dashboard-profile-api/tests/fixtures/guard_plugin_http.py", base, token)
                 .redirectOutput(startupOutput.toFile()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
             pythonBase = "http://127.0.0.1:" + awaitPort(started, startupOutput);
             actual = new HttpHermesConnectorClient(new HermesProperties("unused", base, token, base, null, null,

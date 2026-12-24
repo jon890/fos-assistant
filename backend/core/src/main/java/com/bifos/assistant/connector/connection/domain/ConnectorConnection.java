@@ -70,7 +70,7 @@ public class ConnectorConnection extends CreatedAtEntity {
     private Instant checkedAt;
 
     /**
-     * Hermes 쪽(보관 파일)에 옮길 연결 값이 남아 있을 수 있다. 옮기기가 대조하고 지우기까지 마치면 거짓이 된다
+     * 값을 Hermes 쪽 보관 파일에 쓴 적이 있는 연결이다. 지금은 값을 암호문 칸에만 써서 새로 참이 되지 않고, 해제하면 거짓이 된다
      * (docs/features/platform/user-secret-store/design.md 의 「값 보관」).
      */
     @Column(name = "vault_stored", nullable = false)
@@ -110,7 +110,7 @@ public class ConnectorConnection extends CreatedAtEntity {
     /**
      * 칸 있는 원격 플러그인 연결의 마지막 확인에서 원격 서버가 낸 {@code initialize} 와 {@code tools/list} 결과 JSON 이다. 값 없는 목록 요청이
      * 거절되면 Control Plane 중계가 이것으로 답한다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 비밀이 아니다.
-     * 비어 있으면 옮기기가 그 원격 연결을 중계로 바꾸지 않은 것으로 본다.
+     * 비어 있으면 연결 확인이나 다시 등록이 목록을 적을 때까지 중계로 설치하지 않는다.
      */
     @Column(name = "relay_tools", columnDefinition = "TEXT")
     private String relayTools;
@@ -173,14 +173,14 @@ public class ConnectorConnection extends CreatedAtEntity {
     }
 
 
-    /** 바인딩에 붙일 값이 있는가. 암호문이 있거나, 아직 옮기지 않은 보관 파일이 있다. */
+    /** 바인딩에 붙일 값이 있는가. 암호문이 있거나, 보관 파일에만 값을 쓴 옛 연결이다. */
     public boolean valuesStored() {
         return secretsSealed != null || legacyVault();
     }
 
 
     /**
-     * 아직 옮기지 않은 보관 파일의 값을 쓸 수 있는가. 보관 파일이 남았고, 옮기기가 "다시 연결 필요" 로 둔 직접 입력 연결이 아니다. 옮기지 못한
+     * 보관 파일에 값을 쓴 연결로 볼 수 있는가. 그 표시가 있고, "다시 연결 필요" 로 남은 직접 입력 연결이 아니다. 옮기지 못한
      * 연결의 남은 파일로는 값을 내주지 않는다(스펙 DECISION18). 단추 연결의 다시 연결 필요는 갱신 거절의 표시라 여기서 보지 않는다.
      */
     public boolean legacyVault() {
@@ -189,9 +189,9 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * 값을 요청 본문으로 보내는 연결인가. 암호문이 있다. 거짓이면 대시보드가 지금처럼 보관 파일을 읽는다
+     * 값을 요청 본문으로 보내는 연결인가. 암호문이 있다. 거짓이면 값 없이 보내고 대시보드가 부르지 않고 거절한다
      * (docs/features/platform/user-secret-store/design.md 의 「Control Plane 이 부르는 경로」). 암호문은 카탈로그가 방식을 알려 주는
-     * 대시보드와 등록할 때와 옮기기만 쓴다. Hermes 쪽에 남은 파일이 있는지({@link #vaultStored})와는 따로 본다.
+     * 대시보드와 등록할 때만 쓴다. Hermes 쪽에 남은 파일이 있는지({@link #vaultStored})와는 따로 본다.
      */
     public boolean valuesInBody() {
         return secretsSealed != null;
@@ -208,25 +208,9 @@ public class ConnectorConnection extends CreatedAtEntity {
     }
 
 
-    /**
-     * 원격 서버의 마지막 목록을 적는다. 등록, 연결 확인, 옮기기가 원격 서버에 값과 함께 붙어 받은 것이다.
-     *
-     * <p>값이 있던 원격 연결을 처음 중계로 바꾸면 붙은 바인딩에 {@code .env} 사본이 남았을 수 있어 옮기기 대상({@code vaultStored})으로 둔다. 옮기기가
-     * 원격 purge 를 마치면 {@link #vaultMigrated} 가 지운다. 목록만 쓰고 purge 가 실패하거나 확인이 옮기기보다 먼저 돌아도 다음 주기에 다시 뽑히게
-     * 하려는 것이다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」). 새 연결은 사본이 없어 두지 않는다. 등록은 암호문을
-     * 쓰기 전에 부른다.
-     */
+    /** 원격 서버의 마지막 목록을 적는다. 등록과 연결 확인이 원격 서버에 값과 함께 붙어 받은 것이다. */
     public void recordRelayTools(String relayTools) {
-        if (relayTools != null && this.relayTools == null && (secretsSealed != null || vaultStored)) {
-            this.vaultStored = true;
-        }
         this.relayTools = relayTools;
-    }
-
-
-    /** 옮기기가 Hermes 쪽 값을 대조하고 지웠다. 남은 값이 없다. */
-    public void vaultMigrated() {
-        this.vaultStored = false;
     }
 
 
@@ -245,8 +229,8 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * {@link #connected(ConnectionFields, Instant)} 와 같다. 값을 암호문 칸에만 썼으면 {@code vaultWritten} 이 거짓이다. 그때도 앞서 남은 보관
-     * 파일과 사본은 옮기기가 지울 때까지 남아 있으므로 {@code vaultStored} 를 그대로 둔다. 거짓으로 바꾸는 것은 옮기기와 해제뿐이다.
+     * {@link #connected(ConnectionFields, Instant)} 와 같다. 값을 암호문 칸에만 썼으면 {@code vaultWritten} 이 거짓이다. 그때도 앞서 적은
+     * {@code vaultStored} 는 그대로 둔다. 거짓으로 바꾸는 것은 해제뿐이다.
      */
     public void connected(ConnectionFields fields, Instant now, boolean vaultWritten) {
         now = nextRevision(now);
@@ -294,8 +278,7 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * 다시 연결할 때까지 준비 안 됨으로 두고 표시를 남긴다. 서비스가 단추 연결의 갱신을 거절했거나, 옮기기가 Hermes 쪽 값을 옮기지
-     * 못했을 때다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
+     * 다시 연결할 때까지 준비 안 됨으로 두고 표시를 남긴다. 서비스가 단추 연결의 갱신을 거절했을 때다.
      */
     public void reconnectRequired(Instant now) {
         now = nextRevision(now);

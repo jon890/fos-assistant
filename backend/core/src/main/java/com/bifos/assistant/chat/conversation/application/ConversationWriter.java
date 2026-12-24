@@ -46,6 +46,12 @@ public class ConversationWriter {
 
 
     @Transactional
+    public int replaceSessionsIfRoot(Long id, String expectedRoot, String sessionId) {
+        return repository.replaceSessionsIfRoot(id, expectedRoot, sessionId);
+    }
+
+
+    @Transactional
     public int resetAutoTurns(Long id) {
         return repository.resetAutoTurns(id);
     }

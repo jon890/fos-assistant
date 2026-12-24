@@ -88,7 +88,7 @@ export function MemoryForm({
           className="field-sizing-fixed"
         />
       </div>
-      <Label className="mt-3 font-normal">
+      <Label className="mt-1 min-h-11 font-normal">
         <input type="checkbox" name="alwaysInject" className="accent-primary" />
         답을 만들 때 항상 함께 넣기
       </Label>

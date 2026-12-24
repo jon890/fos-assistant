@@ -248,7 +248,7 @@ class MemoryMaintenanceTest {
         marked(dad, stale, FeedbackEventType.MARKED_WRONG);
         job.runFor(now, owners());
         archiving.restore(dad, stale.id());
-        memoryService.update(dad, stale.id(), "새 마감은 다음 달 20일이다", false);
+        memoryService.update(dad, stale.id(), "새 마감은 다음 달 20일이다", false, 3);
 
         job.runFor(now.plus(Duration.ofDays(1)), owners());
 

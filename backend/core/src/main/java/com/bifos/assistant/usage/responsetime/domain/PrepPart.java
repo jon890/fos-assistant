@@ -9,6 +9,8 @@ public enum PrepPart {
 
     /** 앞 turn 이 대화 자리를 놓기를 기다린 시간. */
     WAIT("wait"),
+    /** 하루 첫 메시지에서 앞 대화를 요약한 시간. 요약하지 않은 turn 은 0 이다. */
+    SUMMARY("summary"),
     /** 질문 저장. */
     SAVE("save"),
     /** 입력과 지침 조립. 기억 검색은 뺀다. */

@@ -40,8 +40,8 @@ import org.springframework.web.client.RestClient;
  * {@code assistant.json} 이 없는 표준 플러그인(`schema: 3`)을 카탈로그에서 읽고 그 도구를 호출마다 승인으로 판정한다. 읽기 표시가 있는
  * 도구만 첫 승인 뒤 상시 허락으로 지난다(ADR-20261101 / plugin-without-assistant-json).
  *
- * <p>카탈로그 항목은 대시보드 plugin 이 {@code hermes/tests/fixtures/standard-plugin} 과
- * {@code standard-remote-plugin} 으로 내는 모양과 같다. 그 모양은 {@code hermes/tests/test_connector_standard_plugin.py} 가 검사한다.
+ * <p>카탈로그 항목은 대시보드 plugin 이 {@code hermes/plugins/dashboard-profile-api/tests/fixtures/standard-plugin} 과
+ * {@code standard-remote-plugin} 으로 내는 모양과 같다. 그 모양은 {@code hermes/plugins/dashboard-profile-api/tests/test_connector_standard_plugin.py} 가 검사한다.
  */
 class StandardPluginPolicyTest {
     private static final String BASE = "https://dashboard.example.test";

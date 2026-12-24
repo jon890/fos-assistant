@@ -121,7 +121,7 @@ export function useReplyMenu({
               key={entry.label}
               type="button"
               role="menuitem"
-              className="rounded-sm px-3 py-2 text-left hover:bg-accent"
+              className="min-h-11 rounded-sm px-3 py-2 text-left hover:bg-accent"
               onClick={() => {
                 close();
                 entry.onSelect();

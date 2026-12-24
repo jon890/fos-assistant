@@ -109,7 +109,7 @@ function withoutProvider(tiers: Tier[]): Tier[] {
   return tiers.map((item) => ({ ...item, provider: null }));
 }
 
-/** 칸 이름만 담은 목록이다. 모델과 effort 를 주지 않던 옛 Control Plane 의 모양이다. */
+/** 칸 이름만 담은 목록이다. 모델과 effort 를 정하지 않은 칸의 모양이다. */
 function namesOnly(tiers: Tier[]): Tier[] {
   return tiers.map((item) => ({
     ...item,

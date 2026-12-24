@@ -41,7 +41,7 @@ export function UsageTabs({
           }
           aria-current={tab.value === current ? "page" : undefined}
           className={cn(
-            "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap hover:text-foreground",
+            "-mb-px flex min-h-11 min-w-11 shrink-0 items-center justify-center border-b-2 px-3 py-2 text-sm whitespace-nowrap hover:text-foreground",
             tab.value === current
               ? "border-foreground font-medium text-foreground"
               : "border-transparent text-muted-foreground",

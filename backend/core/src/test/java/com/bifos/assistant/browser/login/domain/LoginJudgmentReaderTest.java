@@ -59,7 +59,7 @@ class LoginJudgmentReaderTest {
     @DisplayName("고른 칸과 단추, 간편 로그인 제공자를 번호로 받는다")
     void readsCredentialsScreen() {
         LoginJudgment judged = read("""
-            {"login": true, "stage": "credentials", "username": 1, "password": 2, "submit": 3,
+            {"login": true, "stage": "credentials", "username": 1, "passwordField": 2, "submit": 3,
              "providers": [{"n": 4, "site": "google.com"}, {"n": 7, "site": "kakao.com"}], "code": null, "codeRequests": [],
              "guide": [], "remainingSeconds": null, "expired": false, "buttons": [], "resend": null, "error": null,
              "consent": null, "accounts": [], "blocked": false}
@@ -190,7 +190,7 @@ class LoginJudgmentReaderTest {
     @Test
     @DisplayName("JSON 앞뒤에 글이 붙어도 그 객체만 읽고, 로그인 화면이 아니면 다른 칸을 보지 않는다")
     void readsNotLoginWithSurroundingText() {
-        LoginJudgment judged = read("답:\n```json\n{\"login\": false, \"stage\": \"아무거나\", \"password\": 99}\n```").orElseThrow();
+        LoginJudgment judged = read("답:\n```json\n{\"login\": false, \"stage\": \"아무거나\", \"passwordField\": 99}\n```").orElseThrow();
 
         assertThat(judged.login()).isFalse();
         assertThat(judged.stage()).isNull();
@@ -201,8 +201,8 @@ class LoginJudgmentReaderTest {
     @Test
     @DisplayName("요약에 없는 번호, 종류가 맞지 않는 요소, 모르는 단계, 모양이 틀린 답은 판단 실패다")
     void rejectsWrongNumbersKindsAndShapes() {
-        assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"password\": 42}")).as("요약에 없는 번호").isEmpty();
-        assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}")).as("비밀번호가 아닌 칸").isEmpty();
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 42}")).as("요약에 없는 번호").isEmpty();
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}")).as("비밀번호가 아닌 칸").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"username\": 2}")).as("비밀번호 칸을 아이디로").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"submit\": 1}")).as("입력 칸을 단추로").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"code\", \"code\": 2}")).as("비밀번호 칸을 인증번호로").isEmpty();
@@ -231,7 +231,7 @@ class LoginJudgmentReaderTest {
     @DisplayName("비밀번호 표시 체크 상자가 비밀 값 단추로 섞여 와도 그 줄만 빼고 비밀번호 칸과 다음 단추의 판단은 살린다")
     void keepsPasswordWhenCheckboxIsListedAsButton() {
         LoginJudgment judged = LoginJudgmentReader.read("""
-            {"login": true, "stage": "credentials", "username": null, "password": 1, "submit": 4, "service": "provider",
+            {"login": true, "stage": "credentials", "username": null, "passwordField": 1, "submit": 4, "service": "provider",
              "buttons": [{"n": 3, "use": "other_method"}, {"n": 2, "use": "secret"}], "message": "비밀번호를 입력해 주세요"}
             """, PROVIDER_PASSWORD).orElseThrow();
 
@@ -267,7 +267,7 @@ class LoginJudgmentReaderTest {
             {"login":true,"stage":"code","code":6,"submit":42}
             """)).isEmpty();
         assertThat(read("""
-            {"login":true,"stage":"credentials","username":null,"password":null,"submit":42}
+            {"login":true,"stage":"credentials","username":null,"passwordField":null,"submit":42}
             """)).isEmpty();
     }
 
@@ -277,7 +277,7 @@ class LoginJudgmentReaderTest {
     void dropsInvalidSubmitForValidCredentials() {
         for (int n : List.of(42, 1)) {
             LoginJudgmentReader.Reading answer = LoginJudgmentReader.reading("""
-                {"login":true,"stage":"credentials","username":1,"password":2,"submit":%d}
+                {"login":true,"stage":"credentials","username":1,"passwordField":2,"submit":%d}
                 """.formatted(n), SCREEN);
 
             assertThat(answer.dropped()).containsExactly("submit");
@@ -291,10 +291,10 @@ class LoginJudgmentReaderTest {
     @Test
     @DisplayName("비밀번호나 아이디로 고른 칸이 틀리면 단추가 맞아도 판단 전체를 버리고, 어느 칸인지 이름만 알린다")
     void rejectsWholeJudgmentWhenFillFieldIsWrong() {
-        String wrongPassword = "{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"submit\": 4, \"buttons\": [3]}";
-        String wrongUsername = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 4}";
+        String wrongPassword = "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2, \"submit\": 4, \"buttons\": [3]}";
+        String wrongUsername = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"passwordField\": 1, \"submit\": 4}";
 
-        assertThat(LoginJudgmentReader.reading(wrongPassword, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "password", List.of()));
+        assertThat(LoginJudgmentReader.reading(wrongPassword, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "passwordField", List.of()));
         assertThat(LoginJudgmentReader.reading(wrongUsername, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "username", List.of()));
         assertThat(LoginJudgmentReader.reading("로그인 화면입니다", PROVIDER_PASSWORD).rejected()).isEqualTo("json");
     }
@@ -369,9 +369,9 @@ class LoginJudgmentReaderTest {
     @Test
     @DisplayName("로그인 칸 화면의 keep 은 체크 상자나 스위치 번호로 받고, 유지 질문 화면의 keep 은 단추 번호로 받는다")
     void readsKeepByStage() {
-        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3, \"keep\": 4}").keep())
+        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3, \"keep\": 4}").keep())
             .isEqualTo(4);
-        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3, \"keep\": 5}").keep())
+        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3, \"keep\": 5}").keep())
             .isEqualTo(5);
         LoginJudgment ask = readKeep("{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 7}");
         assertThat(ask.stage()).isEqualTo(JudgeStage.KEEP_ASK);
@@ -384,14 +384,14 @@ class LoginJudgmentReaderTest {
     void dropsOnlyKeepWhenItDoesNotFit() {
         List<String> wrong = List.of("3", "6", "77", "\"4\"", "[4]");
         for (String keep : wrong) {
-            LoginJudgment judged = readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3, \"keep\": "
+            LoginJudgment judged = readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3, \"keep\": "
                 + keep + "}");
             assertThat(judged.keep()).as("keep=%s", keep).isNull();
             assertThat(List.of(judged.username(), judged.password(), judged.submit())).containsExactly(1, 2, 3);
         }
         assertThat(readKeep("{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 4}").keep()).isNull();
         assertThat(readKeep("{\"login\": true, \"stage\": \"done\", \"keep\": 4}").keep()).isNull();
-        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}").keep()).isNull();
+        assertThat(readKeep("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}").keep()).isNull();
     }
 
 

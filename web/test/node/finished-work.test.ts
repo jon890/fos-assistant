@@ -42,6 +42,7 @@ function item(
       members: [],
     },
     chat: null,
+    files: [],
     ...extra,
   };
 }

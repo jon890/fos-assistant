@@ -27,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class BrowserServiceLogins implements BrowserLoginLink {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Duration DEADLINE = Duration.ofSeconds(10);
+    private static final Duration DISPLAY_DEADLINE = Duration.ofMillis(750);
     private final BrowserServiceClient client;
 
 
@@ -36,7 +37,12 @@ public class BrowserServiceLogins implements BrowserLoginLink {
             && (BrowserScreenLink.SYSTEM.equals(caller) || BrowserScreenLink.TOOL.equals(caller)))) {
             throw new IllegalArgumentException("invalid login caller");
         }
-        return invoke(target, ServiceOperation.valueOf("LOGIN_" + action.name()), caller, request);
+        ServiceOperation operation = ServiceOperation.valueOf("LOGIN_" + action.name());
+        if (operation == ServiceOperation.LOGIN_SITE_DISPLAY
+            && !client.supports(target, operation, DISPLAY_DEADLINE)) {
+            return JSON.createObjectNode();
+        }
+        return invoke(target, operation, caller, request);
     }
 
 
@@ -106,7 +112,8 @@ public class BrowserServiceLogins implements BrowserLoginLink {
     private JsonNode invoke(Target target, ServiceOperation operation, String caller, Map<String, ?> request) {
         byte[] bytes = JSON.writeValueAsBytes(request);
         try {
-            ServiceReply reply = client.call(operation, target.containerId(), target.cdp(), DEADLINE, true, caller, bytes);
+            Duration deadline = operation == ServiceOperation.LOGIN_SITE_DISPLAY ? DISPLAY_DEADLINE : DEADLINE;
+            ServiceReply reply = client.call(operation, target.containerId(), target.cdp(), deadline, operation.retryable(), caller, bytes);
             if (reply instanceof ServiceReply.Ok ok) {
                 return ok.result();
             }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -9,8 +10,9 @@ import java.util.List;
  * @param askId 질문 번호. 물은 실행 번호다
  * @param lineName 그 하위 작업 줄의 이름
  * @param agentName 물은 에이전트 이름
+ * @param askedAt 질문을 올린 시각
  */
-public record WaitingAsk(Long workId, Long askId, String lineName, String agentName, List<Question> questions) {
+public record WaitingAsk(Long workId, Long askId, String lineName, String agentName, Instant askedAt, List<Question> questions) {
 
     public WaitingAsk {
         questions = List.copyOf(questions);

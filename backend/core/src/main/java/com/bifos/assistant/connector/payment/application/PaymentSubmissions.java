@@ -221,8 +221,8 @@ public class PaymentSubmissions implements PaymentSubmission {
 
 
     /**
-     * 잠그고 조건을 본 뒤 새 증거를 봉인한다. 어긋나면 누르지 않고 묶음을 결과 모름으로 닫는다. 묶음을 다시 누르기로 바꾼 뒤 봉인 전에 사람이 「인증하지 않을래요」 로 지금 시도의
-     * 카드를 닫았으면 결제 단추를 다시 누르지 않는다. 확정이 아니어도 사람의 거절을 어기기 때문이다.
+     * 잠그고 조건을 본 뒤 새 증거를 봉인한다. 어긋나면 누르지 않고 묶음을 결과 모름으로 닫는다. 묶음을 다시 누르기로 바꾼 뒤 봉인 전에 사람이 「인증하지 않을래요」 나
+     * 「다 했어요」 로 지금 시도의 카드를 닫았으면 결제 단추를 다시 누르지 않는다. 사람의 거절을 어기거나 두 번 결제할 수 있기 때문이다.
      */
     private boolean seal(Long rootId, Long approvalActionId, Long userId, PurchasePaymentEvidence next) {
         users.findByIdForUpdate(userId).orElseThrow();
@@ -237,7 +237,7 @@ public class PaymentSubmissions implements PaymentSubmission {
         Optional<PurchasePaymentEvidence> evidence = approval == null || row == null ? Optional.empty() : open(approval, row);
         boolean ready = evidence.isPresent() && approval.status() == ActionStatus.WAITING && approval.waiting() != null
             && "payment_auth".equals(approval.waiting().step()) && approval.expiresAt() != null && now.isBefore(approval.expiresAt())
-            && (approval.handoff() == null || approval.handoff().outcome() != HandoffOutcome.STOPPED)
+            && !PaymentFlows.answered(approval)
             && row.consumedAt() != null && row.resubmitClaimedAt() == null && row.resubmitEvidence() == null
             && sameApproval(evidence.get(), next) && unsubmitted(approval, row, next);
         if (!ready) {
@@ -290,17 +290,10 @@ public class PaymentSubmissions implements PaymentSubmission {
     /** 다시 누르지 못했다. 묶음을 결과 모름으로 닫는다. */
     private void giveUp(Long rootId, Long approvalActionId, String why) {
         log.info("다시 누르기를 하지 않음 rootId={} approvalId={} why={}", rootId, approvalActionId, why);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var first = actions.findById(rootId).orElse(null);
-            if (first == null) {
-                return;
-            }
-            users.findByIdForUpdate(first.userId()).orElseThrow();
-            flows.lock(rootId)
-                .filter(locked -> locked.flow().phase() == PaymentPhase.RESUBMITTING
-                    && Objects.equals(locked.flow().attemptActionId(), approvalActionId))
-                .ifPresent(locked -> flows.close(locked, false, clock.instant()));
-        });
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> flows.lockWithUser(rootId)
+            .filter(locked -> locked.flow().phase() == PaymentPhase.RESUBMITTING
+                && Objects.equals(locked.flow().attemptActionId(), approvalActionId))
+            .ifPresent(locked -> flows.close(locked, false, clock.instant())));
     }
 
 

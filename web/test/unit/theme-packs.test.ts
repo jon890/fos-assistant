@@ -19,7 +19,8 @@ import {
   renderThemePacks,
 } from "../../scripts/generate-theme-packs.mts";
 import { DEFAULT_THEME_PACK } from "../../src/themes/default-theme-pack.ts";
-import type { ThemePack } from "../../src/themes/theme-pack.ts";
+import type { ThemePack, ThemePackMode } from "../../src/themes/theme-pack.ts";
+import { parseRgb } from "../browser/color.ts";
 import { sourceFiles, WEB_ROOT } from "./source-scan.ts";
 import { lowContrast } from "./theme-contrast.ts";
 
@@ -65,6 +66,18 @@ async function generateWith(t: TestContext, packs: ThemePack[]) {
   };
 }
 
+/** 한 밝기가 선언해야 할 값이다. 비치는 카드는 불투명도를 준 색이고, 투명도를 줄일 때 쓸 색이 따로 있다. */
+function declaredMode({ "card-opacity": opacity, ...rest }: ThemePackMode) {
+  return {
+    ...rest,
+    card:
+      opacity === "100%"
+        ? rest.card
+        : `rgb(${parseRgb(rest.card).join(" ")} / ${opacity})`,
+    "card-solid": rest.card,
+  };
+}
+
 /** CSS 의 규칙마다 선택자와 선언을 읽는다. 생성기의 코드를 쓰지 않고 따로 읽어 서로 대조한다. */
 function readRules(css: string) {
   return [
@@ -105,21 +118,25 @@ test("생성한 CSS 가 팩마다 밝은 값과 어두운 값을 빠짐없이 �
     const attribute = `[data-theme-pack="${pack.name}"]`;
     const [light, dark] = rules.slice(index * 2, index * 2 + 2);
     assert.deepEqual(light.selectors, [attribute]);
-    assert.deepEqual(light.values, { ...pack.sizes, ...pack.light });
+    assert.deepEqual(light.values, {
+      ...pack.sizes,
+      ...declaredMode(pack.light),
+    });
     // 화면 전체가 어두울 때, 어두운 화면 안의 미리보기, 밝은 화면 안의 사진 보기다.
     assert.deepEqual(dark.selectors, [
       `.dark${attribute}`,
       `.dark ${attribute}`,
       `${attribute} .dark`,
     ]);
-    assert.deepEqual(dark.values, { ...pack.dark });
+    assert.deepEqual(dark.values, declaredMode(pack.dark));
   });
 });
 
-test("투명도 줄이기 규칙이 팩의 규칙 뒤에서 같은 자리의 유리를 불투명하게 바꾼다", async () => {
+test("투명도 줄이기 규칙이 팩의 규칙 뒤에서 같은 자리의 유리와 카드를 불투명하게 바꾼다", async () => {
   const css = await readFile(new URL("theme-packs.css", GENERATED), "utf-8");
   const [device, option] = readRules(css).slice(-2);
   const values = {
+    card: "var(--card-solid)",
     "glass-opacity": "100%",
     "glass-filter": "none",
     "glass-reduced-border": "var(--input)",
@@ -166,6 +183,26 @@ test("비치는 유리는 뒤가 흰색일 때와 검정일 때를 모두 계산
   assert.ok(
     solid.includes(`${base.name} light: foreground / glass = 1.00 (기준 7)`),
     solid.join("\n"),
+  );
+});
+
+test("화면 바탕은 물결의 색마다, 비치는 카드는 뒤가 흰색일 때와 검정일 때의 대비가 모자라면 알린다", async () => {
+  const [base] = await loadThemePacks();
+  const wave = lowContrast([
+    { ...base, light: { ...base.light, "wave-2": base.light.foreground } },
+  ]);
+  assert.ok(
+    wave.includes(`${base.name} light: foreground / wave-2 = 1.00 (기준 7)`),
+    wave.join("\n"),
+  );
+  const card = lowContrast([
+    { ...base, dark: { ...base.dark, "card-opacity": "10%" } },
+  ]);
+  assert.ok(
+    card.includes(
+      `${base.name} dark: muted-foreground / card(비침) = 1.00 (기준 4.5)`,
+    ),
+    card.join("\n"),
   );
 });
 

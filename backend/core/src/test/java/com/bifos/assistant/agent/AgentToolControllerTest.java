@@ -40,6 +40,7 @@ class AgentToolControllerTest {
         when(agents.requireReadable(user, "home")).thenReturn(agent);
         when(tools.read(user, agent)).thenReturn(view);
         when(tools.writeReadable(user, "home", List.of("skills"))).thenReturn(view);
+        when(tools.toggleReadable(user, "home", "skills", true)).thenReturn(view);
 
         var mvc = MockMvcBuilders.standaloneSetup(new AgentToolController(agents, tools, currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
@@ -51,5 +52,13 @@ class AgentToolControllerTest {
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":[\"skills\"]}"))
             .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/agents/{code}/tools/{name}/enabled", "home", "skills")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"enabled\":true}"))
+            .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/agents/{code}/tools/{name}/enabled", "home", "skills")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{}"))
+            .andExpect(status().isBadRequest());
     }
 }

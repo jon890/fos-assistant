@@ -299,10 +299,16 @@ export function guardedDriver(
   driver: ActDriver,
   dialogs: DialogGuard,
 ): ActDriver {
+  const unseen = () => {
+    if (dialogs.touched) throw new Error("dialog");
+  };
   return {
     read: async () => {
-      if (dialogs.touched) throw new Error("dialog");
-      return dialogs.race(driver.read());
+      unseen();
+      const value = await dialogs.race(driver.read());
+      // 읽는 도중 뜬 alert 는 닫힌 뒤에야 렌더러가 답한다. 그 읽기로 다음 누르기를 하면 비서가 글을 보지 못한다
+      unseen();
+      return value;
     },
     click: (...args) => dialogs.race(driver.click(...args)),
     focus: (...args) => dialogs.race(driver.focus(...args)),

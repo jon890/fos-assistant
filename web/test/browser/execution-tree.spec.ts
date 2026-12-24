@@ -153,258 +153,6 @@ function treeWithChildAndSubagentFixture(
   };
 }
 
-test("자식 노드가 있어도 하위 에이전트 사건 줄이 사라지지 않는다", async ({
-  page,
-}) => {
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({ json: treeWithChildAndSubagentFixture() });
-  });
-  await page.goto("/admin/executions/950");
-
-  const tree = page.getByTestId("execution-tree");
-  await expect(tree).toBeVisible();
-  expect(await tree.locator("[data-testid=execution-node]").count()).toBe(2);
-  await expect(tree.getByText("도우미: ", { exact: false })).toHaveCount(1);
-});
-
-test("하위 에이전트 사용량 확인 상태를 실패와 다르게 보인다", async ({
-  page,
-}) => {
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({ json: treeWithChildAndSubagentFixture("WAITING") });
-  });
-  await page.goto("/admin/executions/950");
-  const eventRows = page.getByTestId("execution-event-row");
-  await expect(eventRows.filter({ hasText: "수치 확인 중" })).toHaveCount(1);
-  await expect(page.getByText("실패", { exact: true })).toHaveCount(0);
-
-  await page.unroute("**/api/usage/executions/*/tree");
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({
-      json: treeWithChildAndSubagentFixture("UNCONFIRMED"),
-    });
-  });
-  await page.reload();
-  await expect(eventRows.filter({ hasText: "사용량 미확인" })).toHaveCount(1);
-});
-
-test("실행 상세와 작업 과정에 실제 모델, 단계, 기본 강도와 기록된 시각만 보인다", async ({
-  page,
-}) => {
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({ json: deepTreeFixture(1) });
-  });
-  await page.goto("/admin/executions/900");
-
-  await expect(
-    page.getByText("ChatGPT 구독 · example-model", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("openai-codex")).toHaveCount(0);
-  await expect(page.getByText("균형", { exact: true })).toBeVisible();
-  await expect(page.getByText("기본값 medium", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("execution-timing")).toContainText("요청 수신");
-  await expect(
-    page.getByTestId("execution-node-runtime").first(),
-  ).toContainText("균형");
-});
-
-test("관리자 실행 상세에만 실은 문맥이 보이고 MEMBER 의 일반 실행 상세에는 없다", async ({
-  context,
-  page,
-}) => {
-  const tree = deepTreeFixture(1);
-  const withSources = {
-    ...tree,
-    root: {
-      ...tree.root,
-      contextSources: [
-        {
-          source: "MEMORY_ALWAYS",
-          ref: "memory:9101",
-          bodyMode: "INLINE",
-          freshness: "FRESH",
-        },
-        {
-          source: "MEMORY_INDEX",
-          ref: "memory:9102",
-          bodyMode: "TITLE_ONLY",
-          freshness: "STALE",
-        },
-        {
-          source: "SOMETHING_NEW",
-          ref: "memory:9103",
-          bodyMode: "OMITTED",
-          freshness: "UNKNOWN",
-        },
-      ],
-    },
-  };
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({ json: withSources });
-  });
-  await page.goto("/admin/executions/900");
-
-  const sources = page.getByTestId("execution-context-sources");
-  await expect(sources).toBeVisible();
-  const rows = sources.getByRole("listitem");
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toHaveText(/기억\(항상\)\s*memory:9101\s*본문$/);
-  await expect(rows.nth(1)).toContainText("기억(제목만)");
-  await expect(rows.nth(1)).toContainText("제목만");
-  await expect(rows.nth(1)).toContainText("오래됨");
-  // 모르는 출처 이름은 원문 그대로 그린다.
-  await expect(rows.nth(2)).toContainText("SOMETHING_NEW");
-  await expect(rows.nth(2)).toContainText("자리가 없어 뺐어요");
-  await expect(rows.nth(2)).toContainText("시각 모름");
-
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  await page.goto("/executions/900");
-
-  await expect(page.getByText("균형", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("execution-context-sources")).toHaveCount(0);
-  await expect(page.getByText("memory:9101")).toHaveCount(0);
-});
-
-test("MEMBER는 실행 상세에서 단계와 걸린 시간만 본다", async ({
-  context,
-  page,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({ json: deepTreeFixture(1) });
-  });
-  await page.goto("/executions/900");
-
-  await expect(page.getByText("균형", { exact: true })).toBeVisible();
-  // 관리자가 아니면 걸린 시간을 초 단위로만 본다. 1초가 안 되면 「1초 미만」 이다.
-  await expect(page.getByText("1초 미만", { exact: true })).toBeVisible();
-  await expect(page.getByText("500ms", { exact: false })).toHaveCount(0);
-  await expect(
-    page.getByText("ChatGPT 구독 · example-model", { exact: true }),
-  ).toHaveCount(0);
-  await expect(page.getByText("기본값 medium", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("입력 토큰", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("환산 금액", { exact: true })).toHaveCount(0);
-  await expect(page.getByTestId("execution-timing")).toHaveCount(0);
-  await expect(page.getByTestId("execution-node-runtime")).toHaveCount(0);
-  await expect(page.getByTestId("execution-node-tokens")).toHaveCount(0);
-});
-
-test("관리자는 도우미 줄에서 id 로 채워진 이름과 목표를 함께 본다", async ({
-  page,
-}) => {
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({
-      json: treeWithChildAndSubagentFixture(null, "sa-950"),
-    });
-  });
-  await page.goto("/admin/executions/950");
-  await expect(page.getByTestId("execution-event-row")).toHaveText(
-    "도우미: sa-950 · 하위 에이전트가 찾기 시작했다",
-  );
-});
-
-test("MEMBER는 도우미 줄에서 목표만 보고 id 는 보지 않는다", async ({
-  context,
-  page,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({
-      json: treeWithChildAndSubagentFixture(null, "sa-950"),
-    });
-  });
-  await page.goto("/executions/950");
-  const row = page.getByTestId("execution-event-row");
-  await expect(row).toHaveText("도우미: 하위 에이전트가 찾기 시작했다");
-  await expect(page.getByRole("main")).not.toContainText("sa-");
-});
-
-test("도구 사건 둘과 하위 에이전트 사건이 각각 한 줄로 보인다", async ({
-  page,
-}) => {
-  const response = await page.request.post("/api/chat/stream", {
-    data: { text: "실행 트리 검사", agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-  const id = await lastExecutionId(page);
-
-  await page.goto(`/admin/executions/${id}`);
-  const tree = page.getByTestId("execution-tree");
-  await expect(tree).toBeVisible();
-  await expect(tree.locator('[data-tool="fake-tool"]')).toHaveCount(1);
-  await expect(tree.locator('[data-tool="fake-reader"]')).toHaveCount(1);
-  await expect(tree.locator('[data-tool="fake-tool"]')).toContainText(
-    "도구를 썼어요",
-  );
-  await expect(tree.locator('[data-tool="fake-reader"]')).toContainText(
-    "도구를 썼어요",
-  );
-  await expect(tree.getByText("도구: ", { exact: false })).toHaveCount(0);
-  await expect(tree.getByText("도우미: ", { exact: false })).toHaveCount(1);
-  await expect(tree.getByText("끝나지 않음")).toHaveCount(0);
-});
-
-test("한 번에 받는 경로로 돈 실행도 도구 사건이 각각 한 줄로 보인다", async ({
-  page,
-}) => {
-  const response = await page.request.post("/api/chat", {
-    data: { text: "실행 트리 검사", agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-  const id = await lastExecutionId(page);
-
-  await page.goto(`/admin/executions/${id}`);
-  const tree = page.getByTestId("execution-tree");
-  await expect(tree).toBeVisible();
-  await expect(tree.locator('[data-tool="fake-tool"]')).toHaveCount(1);
-  await expect(tree.locator('[data-tool="fake-reader"]')).toHaveCount(1);
-});
-
-test("사건이 없는 실행을 열면 기록된 작업이 없어요고 보이고 요약은 그대로 보인다", async ({
-  page,
-}) => {
-  const response = await page.request.post("/api/chat", {
-    data: { text: NO_TOOL_CALL_PROBE, agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-  const id = await lastExecutionId(page);
-
-  await page.goto(`/admin/executions/${id}`);
-  await expect(
-    page.getByText("기록된 작업이 없어요", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("성공", { exact: true })).toBeVisible();
-});
-
-test("깊은 트리를 열어도 좁은 화면과 넓은 화면 모두 가로로 넘치지 않는다 @both", async ({
-  page,
-}) => {
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({ json: deepTreeFixture(5) });
-  });
-  await page.goto("/admin/executions/900");
-
-  const tree = page.getByTestId("execution-tree");
-  await expect(tree).toBeVisible();
-  expect(await tree.locator("[data-testid=execution-node]").count()).toBe(5);
-
-  const viewportWidth = page.viewportSize()?.width;
-  expect(viewportWidth).toBeDefined();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(viewportWidth!);
-});
-
 /**
  * 노드 하나짜리 트리다. `treeTruncated` 와 `nodeTruncated` 를 따로 받아
  * 트리 전체가 잘린 것과 그 노드 아래가 잘린 것을 가르는 화면 판정을 확인하는 데 쓴다.
@@ -455,45 +203,6 @@ function singleNodeTreeFixture({
   };
 }
 
-test("트리가 위쪽에서 잘렸으면 루트 위에 안내가 보인다", async ({ page }) => {
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({
-      json: singleNodeTreeFixture({
-        treeTruncated: true,
-        nodeTruncated: false,
-      }),
-    });
-  });
-  await page.goto("/admin/executions/970");
-
-  await expect(page.getByTestId("execution-tree-truncated-above")).toHaveText(
-    "위쪽 기록이 없어 이곳이 첫 실행이 아닐 수 있어요",
-  );
-  await expect(page.getByText("이전 실행은 표시되지 않아요")).toHaveCount(0);
-});
-
-/**
- * 이 검사는 회귀를 잡는 것이 아니다. 고치기 전 코드에서도 통과한다.
- *
- * <p>위쪽 안내를 「언제나 그린다」 로 잘못 고치는 것을 막는 짝이다.
- * 바로 위의 검사가 이번 결함을 잡고, 이것은 그 고침이 지나치지 않았는지를 본다.
- */
-test("노드 아래가 잘린 것이면 위쪽 안내를 따로 그리지 않아 같은 말을 두 번 하지 않는다", async ({
-  page,
-}) => {
-  await page.route("**/api/usage/executions/*/tree", async (route) => {
-    await route.fulfill({
-      json: singleNodeTreeFixture({ treeTruncated: true, nodeTruncated: true }),
-    });
-  });
-  await page.goto("/admin/executions/970");
-
-  await expect(page.getByTestId("execution-tree-truncated-above")).toHaveCount(
-    0,
-  );
-  await expect(page.getByText("이전 실행은 표시되지 않아요")).toHaveCount(1);
-});
-
 const RAW_COMMAND = "ls-원본-명령";
 const RAW_RESULT =
   '{"output":"terminal-raw-result-아주-길게-적어-좁은-화면에서-가로로-넘치는지-확인하는-자리-0123456789-0123456789-0123456789"}';
@@ -537,74 +246,294 @@ function terminalTreeFixture() {
   };
 }
 
-test("품질 실행 상세는 평가 실행 조회로 트리를 그린다", async ({ page }) => {
-  await page.route("**/api/admin/quality/executions/980/tree", (route) =>
-    route.fulfill({ json: terminalTreeFixture() }),
+/**
+ * 실행 번호마다 정한 트리를 돌려준다. 적지 않은 번호는 실제 서버가 답한다. 주소의 번호로 조건을 고르므로 한 테스트에서 여러 조건을 차례로 연다.
+ */
+async function serveTrees(
+  page: import("../../node_modules/@playwright/test/index.js").Page,
+  trees: Record<number, unknown>,
+) {
+  await page.route("**/api/usage/executions/*/tree", (route) => {
+    const id = Number(
+      new URL(route.request().url()).pathname.split("/").at(-2),
+    );
+    return id in trees ? route.fulfill({ json: trees[id] }) : route.fallback();
+  });
+}
+
+/** 화면이 가로로 넘친 폭이다. 0 이하면 넘치지 않는다. */
+async function overflowWidth(
+  page: import("../../node_modules/@playwright/test/index.js").Page,
+) {
+  return page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
   );
-  const treeResponse = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname ===
-      "/api/admin/quality/executions/980/tree",
-  );
-  await page.goto("/admin/quality/executions/980");
-  expect((await treeResponse).ok()).toBeTruthy();
-  await expect(page.getByRole("heading", { name: "명령 비서" })).toBeVisible();
-  await expect(page.getByTestId("execution-tree")).toBeVisible();
+}
+
+/** 실은 문맥 셋을 담은 트리다. 셋째는 화면이 모르는 출처다. */
+function contextSourcesFixture() {
+  const tree = deepTreeFixture(1);
+  return {
+    ...tree,
+    root: {
+      ...tree.root,
+      contextSources: [
+        {
+          source: "MEMORY_ALWAYS",
+          ref: "memory:9101",
+          bodyMode: "INLINE",
+          freshness: "FRESH",
+        },
+        {
+          source: "MEMORY_INDEX",
+          ref: "memory:9102",
+          bodyMode: "TITLE_ONLY",
+          freshness: "STALE",
+        },
+        {
+          source: "SOMETHING_NEW",
+          ref: "memory:9103",
+          bodyMode: "OMITTED",
+          freshness: "UNKNOWN",
+        },
+      ],
+    },
+  };
+}
+
+test("관리자는 도우미 줄에서 이름과 목표, 사용량 확인 상태를 보고 자식 노드가 있어도 그 줄이 사라지지 않는다", async ({
+  page,
+}) => {
+  await serveTrees(page, {
+    950: treeWithChildAndSubagentFixture(),
+    951: treeWithChildAndSubagentFixture("WAITING"),
+    952: treeWithChildAndSubagentFixture("UNCONFIRMED"),
+    953: treeWithChildAndSubagentFixture(null, "sa-950"),
+  });
+  const eventRows = page.getByTestId("execution-event-row");
+
+  await test.step("자식 노드가 있어도 도우미 줄이 남는다", async () => {
+    await page.goto("/admin/executions/950");
+    const tree = page.getByTestId("execution-tree");
+    await expect(tree).toBeVisible();
+    await expect(tree.locator("[data-testid=execution-node]")).toHaveCount(2);
+    await expect(tree.getByText("도우미: ", { exact: false })).toHaveCount(1);
+  });
+
+  await test.step("사용량을 확인하는 중이면 실패로 보이지 않는다", async () => {
+    await page.goto("/admin/executions/951");
+    await expect(eventRows.filter({ hasText: "수치 확인 중" })).toHaveCount(1);
+    await expect(page.getByText("실패", { exact: true })).toHaveCount(0);
+  });
+
+  await test.step("사용량을 확인하지 못했으면 미확인으로 보인다", async () => {
+    await page.goto("/admin/executions/952");
+    await expect(eventRows.filter({ hasText: "사용량 미확인" })).toHaveCount(1);
+  });
+
+  await test.step("id 로 채워진 이름과 목표를 함께 본다", async () => {
+    await page.goto("/admin/executions/953");
+    await expect(eventRows).toHaveText(
+      "도우미: sa-950 · 하위 에이전트가 찾기 시작했다",
+    );
+  });
 });
 
-test("관리자는 붐벼서 실패한 실행의 상세에서 안내 문구와 오류 코드를 함께 본다", async ({
+test("관리자 실행 상세는 모델과 단계, 실은 문맥, 잘린 기록 안내를 보이고 품질 실행은 평가 실행 조회로 그린다", async ({
+  page,
+}) => {
+  await serveTrees(page, {
+    900: deepTreeFixture(1),
+    901: contextSourcesFixture(),
+    970: singleNodeTreeFixture({ treeTruncated: true, nodeTruncated: false }),
+    971: singleNodeTreeFixture({ treeTruncated: true, nodeTruncated: true }),
+  });
+
+  await test.step("실제 모델, 단계, 기본 강도와 기록된 시각이 보인다", async () => {
+    await page.goto("/admin/executions/900");
+
+    await expect(
+      page.getByText("ChatGPT 구독 · example-model", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("openai-codex")).toHaveCount(0);
+    await expect(page.getByText("균형", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("기본값 medium", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByTestId("execution-timing")).toContainText(
+      "요청 수신",
+    );
+    await expect(
+      page.getByTestId("execution-node-runtime").first(),
+    ).toContainText("균형");
+  });
+
+  await test.step("실은 문맥의 출처와 본문 상태가 보인다", async () => {
+    await page.goto("/admin/executions/901");
+
+    const sources = page.getByTestId("execution-context-sources");
+    await expect(sources).toBeVisible();
+    const rows = sources.getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toHaveText(/기억\(항상\)\s*memory:9101\s*본문$/);
+    await expect(rows.nth(1)).toContainText("기억(제목만)");
+    await expect(rows.nth(1)).toContainText("제목만");
+    await expect(rows.nth(1)).toContainText("오래됨");
+    // 모르는 출처 이름은 원문 그대로 그린다.
+    await expect(rows.nth(2)).toContainText("SOMETHING_NEW");
+    await expect(rows.nth(2)).toContainText("자리가 없어 뺐어요");
+    await expect(rows.nth(2)).toContainText("시각 모름");
+  });
+
+  await test.step("트리가 위쪽에서 잘렸으면 루트 위에 안내가 보인다", async () => {
+    await page.goto("/admin/executions/970");
+
+    await expect(page.getByTestId("execution-tree-truncated-above")).toHaveText(
+      "위쪽 기록이 없어 이곳이 첫 실행이 아닐 수 있어요",
+    );
+    await expect(page.getByText("이전 실행은 표시되지 않아요")).toHaveCount(0);
+  });
+
+  // 위쪽 안내를 언제나 그리는 잘못을 막는 짝이다.
+  await test.step("노드 아래가 잘린 것이면 같은 말을 두 번 하지 않는다", async () => {
+    await page.goto("/admin/executions/971");
+
+    await expect(
+      page.getByTestId("execution-tree-truncated-above"),
+    ).toHaveCount(0);
+    await expect(page.getByText("이전 실행은 표시되지 않아요")).toHaveCount(1);
+  });
+
+  await test.step("품질 실행 상세는 평가 실행 조회로 트리를 그린다", async () => {
+    await page.route("**/api/admin/quality/executions/980/tree", (route) =>
+      route.fulfill({ json: terminalTreeFixture() }),
+    );
+    const treeResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname ===
+        "/api/admin/quality/executions/980/tree",
+    );
+    await page.goto("/admin/quality/executions/980");
+    expect((await treeResponse).ok()).toBeTruthy();
+    await expect(
+      page.getByRole("heading", { name: "명령 비서" }),
+    ).toBeVisible();
+    await expect(page.getByTestId("execution-tree")).toBeVisible();
+  });
+});
+
+test("실제로 돈 실행의 상세에 도구와 도우미 사건이 한 줄씩 보이고, 사건이 없거나 붐벼서 실패한 실행은 그 안내가 보인다", async ({
   page,
   hermes,
 }) => {
-  await hermes.busy();
-  try {
-    const response = await page.request.post("/api/chat", {
-      data: { text: "실행 트리 붐빔 검사", agentCode: "browser" },
+  await test.step("이어 받는 경로의 도구 사건 둘과 도우미 사건이 각각 한 줄이다", async () => {
+    const response = await page.request.post("/api/chat/stream", {
+      data: { text: "실행 트리 검사", agentCode: "browser" },
     });
-    expect(response.status()).toBe(429);
-  } finally {
-    await hermes.clearBusy();
-  }
-  const id = await lastExecutionId(page);
+    expect(response.ok()).toBeTruthy();
+    const id = await lastExecutionId(page);
 
-  await page.goto(`/admin/executions/${id}`);
-  const row = page.getByTestId("execution-event-row");
-  await expect(row).toHaveText(
-    "실행 실패: 지금 요청이 많아요. 잠시 뒤 다시 보내 주세요. (HERMES_BUSY)",
-  );
-  // 머리 요약의 내부 값도 그대로 보인다.
-  await expect(page.getByText("입력 토큰", { exact: true })).toBeVisible();
-  await expect(page.getByText("환산 금액", { exact: true })).toBeVisible();
+    await page.goto(`/admin/executions/${id}`);
+    const tree = page.getByTestId("execution-tree");
+    await expect(tree).toBeVisible();
+    await expect(tree.locator('[data-tool="fake-tool"]')).toHaveCount(1);
+    await expect(tree.locator('[data-tool="fake-reader"]')).toHaveCount(1);
+    await expect(tree.locator('[data-tool="fake-tool"]')).toContainText(
+      "도구를 썼어요",
+    );
+    await expect(tree.locator('[data-tool="fake-reader"]')).toContainText(
+      "도구를 썼어요",
+    );
+    await expect(tree.getByText("도구: ", { exact: false })).toHaveCount(0);
+    await expect(tree.getByText("도우미: ", { exact: false })).toHaveCount(1);
+    await expect(tree.getByText("끝나지 않음")).toHaveCount(0);
+  });
+
+  await test.step("한 번에 받는 경로도 도구 사건이 각각 한 줄이다", async () => {
+    const response = await page.request.post("/api/chat", {
+      data: { text: "실행 트리 검사", agentCode: "browser" },
+    });
+    expect(response.ok()).toBeTruthy();
+    const id = await lastExecutionId(page);
+
+    await page.goto(`/admin/executions/${id}`);
+    const tree = page.getByTestId("execution-tree");
+    await expect(tree).toBeVisible();
+    await expect(tree.locator('[data-tool="fake-tool"]')).toHaveCount(1);
+    await expect(tree.locator('[data-tool="fake-reader"]')).toHaveCount(1);
+  });
+
+  await test.step("사건이 없으면 기록된 작업이 없다고 보이고 요약은 그대로다", async () => {
+    const response = await page.request.post("/api/chat", {
+      data: { text: NO_TOOL_CALL_PROBE, agentCode: "browser" },
+    });
+    expect(response.ok()).toBeTruthy();
+    const id = await lastExecutionId(page);
+
+    await page.goto(`/admin/executions/${id}`);
+    await expect(
+      page.getByText("기록된 작업이 없어요", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("성공", { exact: true })).toBeVisible();
+  });
+
+  await test.step("붐벼서 실패하면 안내 문구와 오류 코드를 함께 본다", async () => {
+    await hermes.busy();
+    try {
+      const response = await page.request.post("/api/chat", {
+        data: { text: "실행 트리 붐빔 검사", agentCode: "browser" },
+      });
+      expect(response.status()).toBe(429);
+    } finally {
+      await hermes.clearBusy();
+    }
+    const id = await lastExecutionId(page);
+
+    await page.goto(`/admin/executions/${id}`);
+    const row = page.getByTestId("execution-event-row");
+    await expect(row).toHaveText(
+      "실행 실패: 지금 요청이 많아요. 잠시 뒤 다시 보내 주세요. (HERMES_BUSY)",
+    );
+    // 머리 요약의 내부 값도 그대로 보인다.
+    await expect(page.getByText("입력 토큰", { exact: true })).toBeVisible();
+    await expect(page.getByText("환산 금액", { exact: true })).toBeVisible();
+  });
 });
 
-test("관리자는 도구 결과의 원본을 줄에서 보지 않고 원본 보기를 눌러야 본다 @both", async ({
+test("관리자 실행 상세는 깊은 트리와 펼친 원본에서도 가로로 넘치지 않고, 원본은 원본 보기를 눌러야 보인다 @both", async ({
   page,
 }) => {
-  await page.route("**/api/usage/executions/*/tree", (route) =>
-    route.fulfill({ json: terminalTreeFixture() }),
-  );
-  await page.goto("/admin/executions/980");
+  await serveTrees(page, {
+    900: deepTreeFixture(5),
+    980: terminalTreeFixture(),
+  });
 
-  const terminal = page
-    .getByTestId("execution-tree")
-    .locator('[data-tool="terminal"]');
-  await expect(terminal).toContainText("작업을 했어요");
-  await expect(terminal.getByText(RAW_RESULT)).toBeHidden();
-  await expect(terminal.getByText(RAW_COMMAND)).toHaveCount(0);
+  await test.step("깊이 다섯인 트리가 가로로 넘치지 않는다", async () => {
+    await page.goto("/admin/executions/900");
+    await expect(page.getByTestId("execution-node")).toHaveCount(5);
+    expect(await overflowWidth(page)).toBeLessThanOrEqual(0);
+  });
 
-  const raw = terminal.getByTestId("activity-raw");
-  await expect(raw).toHaveCount(1);
-  await raw.getByText("원본 보기").click();
-  await expect(terminal.getByText(RAW_RESULT)).toBeVisible();
-  await expect(raw).toContainText("terminal");
-  // 펼친 원본이 좁은 폭에서도 화면을 가로로 밀지 않는다.
-  expect(
-    await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    ),
-  ).toBeLessThanOrEqual(0);
+  await test.step("도구 결과의 원본은 눌러야 보인다", async () => {
+    await page.goto("/admin/executions/980");
+
+    const terminal = page
+      .getByTestId("execution-tree")
+      .locator('[data-tool="terminal"]');
+    await expect(terminal).toContainText("작업을 했어요");
+    await expect(terminal.getByText(RAW_RESULT)).toBeHidden();
+    await expect(terminal.getByText(RAW_COMMAND)).toHaveCount(0);
+
+    const raw = terminal.getByTestId("activity-raw");
+    await expect(raw).toHaveCount(1);
+    await raw.getByText("원본 보기").click();
+    await expect(terminal.getByText(RAW_RESULT)).toBeVisible();
+    await expect(raw).toContainText("terminal");
+    // 펼친 원본이 좁은 폭에서도 화면을 가로로 밀지 않는다.
+    expect(await overflowWidth(page)).toBeLessThanOrEqual(0);
+  });
 });
 
 /**
@@ -666,91 +595,126 @@ test.describe("MEMBER 역할 사용자의 실행 상세", () => {
     }
   });
 
-  test("붐벼서 실패한 실행의 상세에 오류 코드 없이 안내 문구만 보인다", async ({
+  test("오류 코드, 모델, 토큰, 금액, 실은 문맥, 도우미 id, 도구 결과의 원본이 어디에도 없다 @both", async ({
     page,
     hermes,
   }, testInfo) => {
     const agentCode = await createAgent(page);
-    await hermes.busy();
-    try {
-      const response = await page.request.post("/api/chat", {
-        data: { text: "붐빔 상세 검사", agentCode },
-      });
-      expect(response.status()).toBe(429);
-    } finally {
-      await hermes.clearBusy();
-    }
-    const id = await lastExecutionId(
-      page,
-      memberOf(testInfo.project.name).email,
-    );
+    await test.step("붐벼서 실패한 실행은 안내 문구만 보인다", async () => {
+      await hermes.busy();
+      try {
+        const response = await page.request.post("/api/chat", {
+          data: { text: "붐빔 상세 검사", agentCode },
+        });
+        expect(response.status()).toBe(429);
+      } finally {
+        await hermes.clearBusy();
+      }
+      const id = await lastExecutionId(
+        page,
+        memberOf(testInfo.project.name).email,
+      );
 
-    await page.goto(`/executions/${id}`);
-    await expect(page.getByTestId("execution-event-row")).toHaveText(
-      "실행 실패: 지금 요청이 많아요. 잠시 뒤 다시 보내 주세요.",
-    );
-    const main = page.getByRole("main");
-    await expect(main).not.toContainText("HERMES_BUSY");
-    // 제목과 머리 요약에는 에이전트 이름, 상태, 고른 단계, 걸린 시간만 남는다.
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      AGENT_NAME,
-    );
-    await expect(main).not.toContainText(agentCode);
-    await expect(main.locator("dt")).toHaveText([
-      "에이전트",
-      "상태",
-      "단계",
-      "걸린 시간",
-    ]);
-    // 걸린 시간은 밀리초로 보이지 않는다.
-    await expect(main.locator("dl")).not.toContainText("ms");
-  });
-
-  test("자기 실행의 상세에 도구 결과의 원본을 펼치는 자리가 없다 @both", async ({
-    page,
-  }, testInfo) => {
-    const agentCode = await createAgent(page);
-    const sent = await page.request.post("/api/chat/stream", {
-      data: { text: "원본 가림 검사", agentCode },
+      await page.goto(`/executions/${id}`);
+      await expect(page.getByTestId("execution-event-row")).toHaveText(
+        "실행 실패: 지금 요청이 많아요. 잠시 뒤 다시 보내 주세요.",
+      );
+      const main = page.getByRole("main");
+      await expect(main).not.toContainText("HERMES_BUSY");
+      // 제목과 머리 요약에는 에이전트 이름, 상태, 고른 단계, 걸린 시간만 남는다.
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        AGENT_NAME,
+      );
+      await expect(main).not.toContainText(agentCode);
+      await expect(main.locator("dt")).toHaveText([
+        "에이전트",
+        "상태",
+        "단계",
+        "걸린 시간",
+      ]);
+      // 걸린 시간은 밀리초로 보이지 않는다.
+      await expect(main.locator("dl")).not.toContainText("ms");
     });
-    expect(sent.ok(), `대화를 보내지 못했다: ${sent.status()}`).toBeTruthy();
-    await sent.text();
-    const id = await lastExecutionId(
-      page,
-      memberOf(testInfo.project.name).email,
-    );
 
-    await page.goto(`/executions/${id}`);
-    const tree = page.getByTestId("execution-tree");
-    await expect(tree.locator('[data-tool="fake-tool"]')).toContainText(
-      "도구를 썼어요",
-    );
-    await expect(page.getByTestId("activity-raw")).toHaveCount(0);
-  });
+    await test.step("자기 실행에 도구 결과의 원본을 펼치는 자리가 없다", async () => {
+      const sent = await page.request.post("/api/chat/stream", {
+        data: { text: "원본 가림 검사", agentCode },
+      });
+      expect(sent.ok(), `대화를 보내지 못했다: ${sent.status()}`).toBeTruthy();
+      await sent.text();
+      const id = await lastExecutionId(
+        page,
+        memberOf(testInfo.project.name).email,
+      );
 
-  test("도구 결과의 원본이 응답에 와도 줄에도 원본 보기에도 그리지 않는다 @both", async ({
-    page,
-  }) => {
-    await page.route("**/api/usage/executions/*/tree", (route) =>
-      route.fulfill({ json: terminalTreeFixture() }),
-    );
-    await page.goto("/executions/980");
+      await page.goto(`/executions/${id}`);
+      const tree = page.getByTestId("execution-tree");
+      await expect(tree.locator('[data-tool="fake-tool"]')).toContainText(
+        "도구를 썼어요",
+      );
+      await expect(page.getByTestId("activity-raw")).toHaveCount(0);
+    });
 
-    const terminal = page
-      .getByTestId("execution-tree")
-      .locator('[data-tool="terminal"]');
-    await expect(terminal).toContainText("작업을 했어요");
-    await expect(page.getByTestId("activity-raw")).toHaveCount(0);
-    await expect(page.getByText(RAW_RESULT)).toHaveCount(0);
-    // 에이전트 코드와 모델은 응답에 있어도 그리지 않는다.
-    await expect(page.getByRole("main")).not.toContainText(
-      "terminal-agent-code",
-    );
-    await expect(page.getByRole("main")).not.toContainText("example-model");
-    // 트리가 준 걸린 시간 2.5초는 초 단위로만 보인다.
-    await expect(page.getByRole("main").locator("dl")).not.toContainText("ms");
-    await expect(page.getByRole("main").locator("dl dd").last()).toHaveText(
-      "2초",
-    );
+    // 실제 실행을 다 본 뒤에 정한 트리를 돌려준다. 앞에 두면 실제 실행 번호와 겹칠 수 있다.
+    await serveTrees(page, {
+      901: contextSourcesFixture(),
+      953: treeWithChildAndSubagentFixture(null, "sa-950"),
+      980: terminalTreeFixture(),
+    });
+
+    await test.step("원본과 모델이 응답에 와도 그리지 않는다", async () => {
+      await page.goto("/executions/980");
+
+      const terminal = page
+        .getByTestId("execution-tree")
+        .locator('[data-tool="terminal"]');
+      await expect(terminal).toContainText("작업을 했어요");
+      await expect(page.getByTestId("activity-raw")).toHaveCount(0);
+      await expect(page.getByText(RAW_RESULT)).toHaveCount(0);
+      // 에이전트 코드와 모델은 응답에 있어도 그리지 않는다.
+      await expect(page.getByRole("main")).not.toContainText(
+        "terminal-agent-code",
+      );
+      await expect(page.getByRole("main")).not.toContainText("example-model");
+      // 트리가 준 걸린 시간 2.5초는 초 단위로만 보인다.
+      await expect(page.getByRole("main").locator("dl")).not.toContainText(
+        "ms",
+      );
+      await expect(page.getByRole("main").locator("dl dd").last()).toHaveText(
+        "2초",
+      );
+    });
+
+    await test.step("단계와 걸린 시간만 본다", async () => {
+      await page.goto("/executions/901");
+
+      await expect(page.getByText("균형", { exact: true })).toBeVisible();
+      // 관리자가 아니면 걸린 시간을 초 단위로만 본다. 1초가 안 되면 「1초 미만」 이다.
+      await expect(page.getByText("1초 미만", { exact: true })).toBeVisible();
+      await expect(page.getByText("500ms", { exact: false })).toHaveCount(0);
+      await expect(
+        page.getByText("ChatGPT 구독 · example-model", { exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByText("기본값 medium", { exact: true }),
+      ).toHaveCount(0);
+      await expect(page.getByText("입력 토큰", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("환산 금액", { exact: true })).toHaveCount(0);
+      await expect(page.getByTestId("execution-timing")).toHaveCount(0);
+      await expect(page.getByTestId("execution-node-runtime")).toHaveCount(0);
+      await expect(page.getByTestId("execution-node-tokens")).toHaveCount(0);
+      // 응답에 실은 문맥이 있어도 그리지 않는다.
+      await expect(page.getByTestId("execution-context-sources")).toHaveCount(
+        0,
+      );
+      await expect(page.getByText("memory:9101")).toHaveCount(0);
+    });
+
+    await test.step("도우미 줄에서 목표만 보고 id 는 보지 않는다", async () => {
+      await page.goto("/executions/953");
+      const row = page.getByTestId("execution-event-row");
+      await expect(row).toHaveText("도우미: 하위 에이전트가 찾기 시작했다");
+      await expect(page.getByRole("main")).not.toContainText("sa-");
+    });
   });
 });

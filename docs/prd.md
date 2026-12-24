@@ -93,7 +93,7 @@
 사용자는 플러그인마다 계정을 한 번 연결하고, 그 연결을 자기 비공개 에이전트 여럿에 붙인다. 한 에이전트에 연결을 여럿 붙일 수 있고, 붙인 에이전트가 그 도구를 같은 turn 에서 직접 부른다([ADR-20261204 / connector-binding](adr/ADR-20261204-connector-binding.md)).
 플러그인이 연결 하나를 에이전트 하나에만 붙이라고 선언하면 그 연결은 한 에이전트에만 붙는다([ADR-20261008 / connector-binding-guards](adr/ADR-20261008-connector-binding-guards.md)).
 연결 전, 해제 후, 뗀 뒤에는 그 에이전트가 플러그인 도구를 부르지 못해야 한다.
-플러그인을 하나 더 붙이는 일은 plugin 에 `assistant.json` 을 두고 운영 목록에 한 줄을 더하는 것으로 끝나고, Control Plane 과 웹을 고치지 않는다.
+이 저장소에 플러그인을 하나 더 붙이는 일은 plugin 에 `assistant.json` 을 두고 머지해 배포하는 것으로 끝난다. 다른 저장소의 플러그인은 운영 목록에 한 줄을 더한다. 어느 쪽도 Control Plane 과 웹을 고치지 않는다.
 누구나 자기 계정으로 쓸 수 있는 서비스의 플러그인은 이 저장소의 `connectors/` 에 두고 기여를 받는다([ADR-20261203 / general-purpose-plugins](../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)).
 화면과 상태 계약은 [플러그인 연결](features/connectors/connector/flow.md)이 갖는다.
 

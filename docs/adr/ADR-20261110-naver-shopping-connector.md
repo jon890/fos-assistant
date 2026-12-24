@@ -69,4 +69,4 @@ Hermes v0.21.6 의 도구 검색은 등록 이름과 설명을 `[A-Za-z0-9]+` �
   - 계정 정지 위험은 남는다. 사람이 요청한 한 번과 캡차 넘기기로 줄일 뿐이다
   - 사람이 해야 하는 화면에서 남긴 탭은 사람이 닫을 때까지 남는다. 화면 넘기기 단계가 정리한다
   - 배포 순서상 새 대시보드와 옛 Control Plane 이 겹치는 동안 `attended_only` 가 판정되지 않는다. 이 플러그인은 그 전에 붙은 바인딩이 없다
-- **확인 방법**: 플러그인 테스트(`hermes/connectors/naver-shopping/tests/`), 선언 검사(`hermes/tests/test_connectors_contract.py`), `ToolPolicyDecisionTest`, `TaskRunStarterTest`, `DelegationWakeServiceTest`
+- **확인 방법**: 플러그인 테스트(`hermes/connectors/naver-shopping/tests/`), 선언 검사(`hermes/tests/connectors/test_connectors_contract.py`), `ToolPolicyDecisionTest`, `TaskRunStarterTest`, `DelegationWakeServiceTest`

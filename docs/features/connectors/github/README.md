@@ -37,5 +37,5 @@ TypeScript 서버를 의존성까지 `dist/github-mcp.js` 하나로 묶는다. �
 
 검사는 대역으로 돈다. GitHub REST API 의 변경 공지가 있거나 사용자가 문제를 알렸을 때 사람 계정으로 점검한다. 기능의 완료 조건은 아니다.
 2026-12-12 점검에서 찾은 첨부 읽기, 라벨 후보 안내, 등록 전 계획 카드, 기존 리뷰 조회의 문제를 고쳤다. 등급은 2026-12-22 사용자 결정으로 안정이다(스펙 DECISION13).
-순서와 기대하는 것은 [설계](design.md)의 "실제 계정으로 확인" 이 갖는다. 그 앞에 사람이 할 일(App 권한 켜기, 운영 목록에 올리기, 앱 줄 넣기)은 [스펙](spec.md)의 "사람이 할 일" 이 갖는다.
-운영자가 플러그인을 목록에 올리는 방법은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "플러그인" 이 갖는다.
+순서와 기대하는 것은 [설계](design.md)의 "실제 계정으로 확인" 이 갖는다. 그 앞에 사람이 할 일(App 권한 켜기, 배포, 앱 줄 넣기)은 [스펙](spec.md)의 "사람이 할 일" 이 갖는다.
+플러그인이 운영 목록에 드는 규칙은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "플러그인" 이 갖는다.

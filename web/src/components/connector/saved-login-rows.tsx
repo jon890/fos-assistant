@@ -221,7 +221,7 @@ function SavedLoginRow({
       data-testid="saved-login"
       className="space-y-3 rounded-md border border-border p-3"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
         <button
           type="button"
           aria-expanded={open}
@@ -230,7 +230,7 @@ function SavedLoginRow({
             if (!open) onExpand();
             setOpen(!open);
           }}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="touch-area flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <SiteName site={item.site} siteName={item.siteName} title={title}>
             <Badge variant={status.variant}>{status.label}</Badge>

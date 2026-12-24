@@ -63,7 +63,7 @@
 
 | 경우 | 넣는 자리 | 관측 |
 | --- | --- | --- |
-| 국내 소수 수량 | 대역(`hermes/tests/fixtures/conditional_plugin_http.py`)이 국내 시장의 StockInfo 를 줄 수 있게 넓힌다. 만들기 준비부터 송신까지 수량 글자를 그대로 대조하고, 대역이 400 `invalid-request` 로 거절하는 경우를 더한다 | 목적지가 받은 본문의 `quantity` 가 모델 원문을 정규화한 글자와 같다. 거절이면 줄은 `FAILED`, 금융 송신 1회, ticket 재발급과 재송신 0회 |
+| 국내 소수 수량 | 대역(`hermes/plugins/dashboard-profile-api/tests/fixtures/conditional_plugin_http.py`)이 국내 시장의 StockInfo 를 줄 수 있게 넓힌다. 만들기 준비부터 송신까지 수량 글자를 그대로 대조하고, 대역이 400 `invalid-request` 로 거절하는 경우를 더한다 | 목적지가 받은 본문의 `quantity` 가 모델 원문을 정규화한 글자와 같다. 거절이면 줄은 `FAILED`, 금융 송신 1회, ticket 재발급과 재송신 0회 |
 | claim 직전 권한 철회 | 승인 뒤 ticket 을 발급하고 claim 하기 전에 연결 끊기와 바인딩 떼기를 각각 끼운다. 이미 `executeApproved` 를 감싸 바뀐 revision 과 만료를 넣는 테스트(`staleAuthorityOrTicketSendsNothing`)에 두 경우를 더한다. 일반 주문 왕복의 같은 경우가 본보기다. 철회와 claim 이 같은 사용자 잠금에서 겨루는 경우는 `@MysqlCase` 로 MySQL 에서도 돈다 | claim 이 거절되고 `consumed_at` 이 비어 있다. 금융 송신 0회 |
 | timeout 뒤 늦은 결과 | 늦은 결과는 `executeApproved` 가 늦게 돌아오는 길 하나뿐이다. 그 호출 안에서 실제 송신을 한 번 한 뒤, 돌아오기 전에 줄을 정산한다(시간이 지난 EXECUTING 정리 `markStale`, 기동 정리 `markInterrupted`). 그다음 성공이나 거절 결과를 돌려준다 | 정산한 `UNKNOWN` 이나 `FAILED` 의 상태, 결과 글, 시각이 그대로다. `ConnectorFinancialApproval.run` 이 EXECUTING 인 줄에만 결과를 쓰는 규칙을 조건주문으로 확인한다 |
 

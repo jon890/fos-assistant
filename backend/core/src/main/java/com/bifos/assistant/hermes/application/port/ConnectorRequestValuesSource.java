@@ -10,8 +10,8 @@ import java.util.Optional;
 public interface ConnectorRequestValuesSource {
 
     /**
-     * @return 그 profile 에 붙은 그 플러그인 연결의 값. 연결이 없거나 아직 옮기지 않아 암호문이 없으면 빈 값이고, 그때 대시보드는 보관 파일을
-     * 읽는다
+     * @return 그 profile 에 붙은 그 플러그인 연결의 값. 연결이 없거나 암호문이 없으면 빈 값이고, 그때 대시보드는 부르지 않고
+     * 거절한다
      */
     Optional<ConnectorRequestValues> forBinding(String profile, String connectorId);
 }

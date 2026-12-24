@@ -9,8 +9,8 @@ const CHOICE_ID_PATTERN = /^[0-9a-f]{8,64}$/;
 const CHOICE_LENGTH = 40;
 /** 인증번호 요청 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const REQUEST_LABEL_LENGTH = 80;
-/** 그림 글자 그림의 모양이다. 서버가 자른 PNG 만 그리고 다른 주소는 불러오지 않는다. */
-const CAPTCHA_IMAGE_PATTERN = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+/** 로그인 카드에서 쓰는 서버 PNG의 주소 모양이다. */
+const PNG_DATA_URI_PATTERN = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 /** 그림 data URL 의 글자 상한이다. Control Plane 의 상한(base64 200,000 자)에 머리를 더한 길이다. */
 const CAPTCHA_IMAGE_LENGTH = 200_022;
 /** 보안 질문 글의 글자 상한이다. Control Plane 이 화면 글을 자르는 길이와 같다. */
@@ -18,6 +18,17 @@ const QUESTION_LENGTH = 200;
 
 const isText = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max;
+
+export function isLoginPngDataUri(
+  value: unknown,
+  maxLength: number,
+): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= maxLength &&
+    PNG_DATA_URI_PATTERN.test(value)
+  );
+}
 
 /**
  * 간편 로그인 선택지다. `id` 는 그 문서와 단추에 묶인 번호이고 고르면 이 번호만 보낸다. `name` 은 판단이 고른 제공자 이름, `label` 은 화면의
@@ -121,9 +132,7 @@ function safeCaptcha(value: unknown): LoginCaptcha | null | undefined {
   const { image } = value as Record<string, unknown>;
   const refresh = (value as Record<string, unknown>).refresh ?? null;
   if (
-    typeof image !== "string" ||
-    image.length > CAPTCHA_IMAGE_LENGTH ||
-    !CAPTCHA_IMAGE_PATTERN.test(image) ||
+    !isLoginPngDataUri(image, CAPTCHA_IMAGE_LENGTH) ||
     (refresh !== null &&
       (typeof refresh !== "string" || !CHOICE_ID_PATTERN.test(refresh)))
   )

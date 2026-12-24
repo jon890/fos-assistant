@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.artifact.infra;
 
 import com.bifos.assistant.shared.error.ExternalHttpResponseException;
 import com.bifos.assistant.shared.net.DnsResolver;
+import com.bifos.assistant.shared.net.LinkPageParts;
 import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.shared.net.PinnedSocketTransport;
 import com.bifos.assistant.shared.net.PinnedTransport;

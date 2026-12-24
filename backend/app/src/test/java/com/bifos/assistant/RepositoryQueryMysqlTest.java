@@ -13,7 +13,6 @@ import com.bifos.assistant.memory.infra.MemorySearchCandidates;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
-import com.bifos.assistant.proactive.check.application.ProactiveReportSource;
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage;
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage.ExpectedTurn;
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage.TurnCounts;
@@ -103,13 +102,6 @@ class RepositoryQueryMysqlTest {
             .toList();
 
         assertThat(failures).as("실제 MySQL 에서 실패한 저장소 메서드").isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("미열람 보고를 MySQL 읽기 전용 트랜잭션에서 조회한다")
-    void readsUnreadReportsInReadOnlyTransaction() {
-        assertThat(context.getBean(ProactiveReportSource.class).unreadOf(-1L)).isEmpty();
     }
 
 

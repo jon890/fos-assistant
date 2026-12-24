@@ -200,7 +200,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
                         <Link
                           href={`/chat/${run.conversationId}`}
                           prefetch={false}
-                          className="shrink-0 text-sm underline underline-offset-4"
+                          className="touch-area shrink-0 text-sm underline underline-offset-4"
                         >
                           대화 보기
                         </Link>

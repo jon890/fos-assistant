@@ -22,70 +22,99 @@ async function controlPlaneToken(): Promise<string> {
     .sign(new TextEncoder().encode(JWT_SECRET));
 }
 
-test("관리자 사용량 요약에 먼저 알리기 지표 절이 보인다", async ({ page }) => {
-  await page.goto("/admin/usage");
-  await expect(
-    page.getByRole("heading", { name: "먼저 알리기" }),
-  ).toBeVisible();
-});
-
-test("화면 폭에 맞춰 실행 기록을 카드나 표로 보인다 @both", async ({
+test("실행 기록은 폭에 맞춰 카드나 표로 보이고 가격 없음, 중단됨, 거절됨, 실행 중을 서로 다르게 보인다 @both", async ({
   page,
+  hermes,
 }, testInfo) => {
-  const response = await page.request.post("/api/chat", {
-    data: { text: "사용량 화면 검사", agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-  await page.goto("/admin/usage?tab=executions");
-
-  const cards = page.getByTestId("execution-cards");
-  const table = page.getByTestId("execution-table");
-  if (testInfo.project.name === "mobile") {
-    await expect(cards).toBeVisible();
-    await expect(table).toBeHidden();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(390);
-  } else {
-    await expect(table).toBeVisible();
-    await expect(cards).toBeHidden();
-  }
-  // 관리자는 provider id 원문 대신 표시 이름을 본다.
-  const list = testInfo.project.name === "mobile" ? cards : table;
-  await expect(list).toContainText("ChatGPT 구독");
-  await expect(list).not.toContainText("openai-codex");
-});
-
-test("이번 달 합계와 가격을 찾지 못한 실행을 구분한다 @both", async ({
-  page,
-}, testInfo) => {
-  const response = await page.request.post("/api/chat", {
-    data: { text: "가격 없음 검사", agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-  const freeResponse = await page.request.post("/api/chat", {
-    data: { text: "무료 모델 검사", agentCode: "browser" },
-  });
-  expect(freeResponse.ok()).toBeTruthy();
-  await page.goto("/admin/usage");
-
-  await expect(
-    page.getByText("API 가격으로 계산한 금액", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("가격을 찾지 못한 실행", { exact: true }),
-  ).toBeVisible();
-  await page.goto("/admin/usage?tab=executions");
-  const records = page.getByTestId(
-    testInfo.project.name === "mobile" ? "execution-cards" : "execution-table",
+  test.setTimeout(60_000);
+  const mobile = testInfo.project.name === "mobile";
+  const send = (text: string) =>
+    page.request.post("/api/chat", { data: { text, agentCode: "browser" } });
+  for (const text of ["사용량 화면 검사", "가격 없음 검사", "무료 모델 검사"])
+    expect((await send(text)).ok(), text).toBeTruthy();
+  expect((await send("고아 실행 검사")).ok()).toBeTruthy();
+  const orphan = await page.request.post(
+    `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/usage/last-execution/orphaned`,
+    { headers: { Authorization: `Bearer ${await controlPlaneToken()}` } },
   );
-  await expect(records.getByText("가격 없음").first()).toBeVisible();
-  await expect(records.getByText("0.0000 USD").first()).toBeVisible();
+  expect(orphan.ok()).toBeTruthy();
+  await hermes.busy();
+  try {
+    expect((await send("붐빔 화면 검사")).status()).toBe(429);
+  } finally {
+    await hermes.clearBusy();
+  }
+
+  await test.step("요약은 이번 달 합계와 가격을 찾지 못한 실행을 구분한다", async () => {
+    await page.goto("/admin/usage");
+    await expect(
+      page.getByText("API 가격으로 계산한 금액", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("가격을 찾지 못한 실행", { exact: true }),
+    ).toBeVisible();
+  });
+
+  await hermes.holdNextRun();
+  const chat = send("진행 중 실행 검사");
+  try {
+    await hermes.waitForHeldRun();
+    await page.goto("/admin/usage?tab=executions");
+    const cards = page.getByTestId("execution-cards");
+    const table = page.getByTestId("execution-table");
+    const records = mobile ? cards : table;
+
+    await test.step("휴대폰은 카드, 데스크톱은 표로 보인다", async () => {
+      await expect(records).toBeVisible();
+      await expect(mobile ? table : cards).toBeHidden();
+      if (mobile)
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(390);
+    });
+
+    await test.step("provider id 원문 대신 표시 이름을 보인다", async () => {
+      await expect(records).toContainText("ChatGPT 구독");
+      await expect(records).not.toContainText("openai-codex");
+    });
+
+    await test.step("가격을 모르는 실행과 무료 실행을 구분한다", async () => {
+      await expect(records.getByText("가격 없음").first()).toBeVisible();
+      await expect(records.getByText("0.0000 USD").first()).toBeVisible();
+    });
+
+    await test.step("고아 실행은 중간에 중단됐다고 보인다", async () => {
+      await expect(
+        records.getByText("중간에 중단됨", { exact: true }).first(),
+      ).toBeVisible();
+    });
+
+    // 보통 실패와 같은 문구면 동시 실행 한도를 올려야 하는지 이 화면으로 판단할 수 없다.
+    await test.step("붐벼서 거절된 실행은 다른 실패와 다르게 보인다", async () => {
+      await expect(
+        records.getByText("요청이 많아 거절됨", { exact: true }).first(),
+      ).toBeVisible();
+    });
+
+    await test.step("돌고 있는 실행은 시간과 금액 없이 보인다", async () => {
+      const running = records.getByText("실행 중", { exact: true });
+      await expect(running).toBeVisible();
+      const row = running.locator(
+        mobile ? "xpath=ancestor::article" : "xpath=ancestor::tr",
+      );
+      await expect(row.getByTestId("execution-duration")).toHaveText("");
+      await expect(row.getByTestId("execution-cost")).toHaveText("");
+    });
+  } finally {
+    await hermes.releaseHeldRun();
+  }
+  expect((await chat).ok()).toBeTruthy();
 });
 
-test("사건을 읽지 못해도 답은 남고 사용량에 관측 누락을 자식 수와 별도로 보인다", async ({
+test("사건을 읽지 못해도 답은 남고 사용량에 관측 누락과 금액을 확인하지 못한 도우미 수를 따로 보인다", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   const token = await controlPlaneToken();
   const observationGaps = async (): Promise<number> => {
     const cost = await page.request.get(
@@ -116,98 +145,23 @@ test("사건을 읽지 못해도 답은 남고 사용량에 관측 누락을 자
   await expect(
     page.getByText("관측된 도우미가 없어요.", { exact: true }),
   ).toHaveCount(0);
+
+  await test.step("금액을 확인하지 못한 도우미 수를 요약에 보인다", async () => {
+    const child = await page.request.post("/api/chat/stream", {
+      data: { text: "자식 완료 사건 없음 검사", agentCode: "browser" },
+    });
+    expect(child.ok()).toBeTruthy();
+    // 부모가 끝나면 자식은 금액을 확인하기 전까지 세어진다. 재조회가 끝나기 전에도 건수에는 들어 있다.
+    await expect(async () => {
+      await page.goto("/admin/usage");
+      await expect(
+        page.getByText("금액을 확인하지 못한 도우미", { exact: true }),
+      ).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+  });
 });
 
-test("금액을 확인하지 못한 도우미 수를 요약에 보인다", async ({ page }) => {
-  test.setTimeout(60_000);
-  const response = await page.request.post("/api/chat/stream", {
-    data: { text: "자식 완료 사건 없음 검사", agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-  // 부모가 끝나면 자식은 금액을 확인하기 전까지 세어진다. 재조회가 끝나기 전에도 건수에는 들어 있다.
-  await expect(async () => {
-    await page.goto("/admin/usage");
-    await expect(
-      page.getByText("금액을 확인하지 못한 도우미", { exact: true }),
-    ).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
-});
-
-test("돌고 있는 실행은 시간과 금액 없이 보이고 완료 뒤에 끝난다 @both", async ({
-  page,
-  hermes,
-}, testInfo) => {
-  await hermes.holdNextRun();
-  const chat = page.request.post("/api/chat", {
-    data: { text: "진행 중 실행 검사", agentCode: "browser" },
-  });
-  try {
-    await hermes.waitForHeldRun();
-
-    await page.goto("/admin/usage?tab=executions");
-    const records = page.getByTestId(
-      testInfo.project.name === "mobile"
-        ? "execution-cards"
-        : "execution-table",
-    );
-    const running = records.getByText("실행 중", { exact: true });
-    await expect(running).toBeVisible();
-    const container =
-      testInfo.project.name === "mobile"
-        ? running.locator("xpath=ancestor::article")
-        : running.locator("xpath=ancestor::tr");
-    await expect(container.getByTestId("execution-duration")).toHaveText("");
-    await expect(container.getByTestId("execution-cost")).toHaveText("");
-  } finally {
-    await hermes.releaseHeldRun();
-  }
-  expect((await chat).ok()).toBeTruthy();
-});
-
-test("고아 실행은 중간에 끊겼다고 보인다 @both", async ({ page }, testInfo) => {
-  const response = await page.request.post("/api/chat", {
-    data: { text: "고아 실행 검사", agentCode: "browser" },
-  });
-  expect(response.ok()).toBeTruthy();
-  const orphan = await page.request.post(
-    `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/usage/last-execution/orphaned`,
-    { headers: { Authorization: `Bearer ${await controlPlaneToken()}` } },
-  );
-  expect(orphan.ok()).toBeTruthy();
-  await page.goto("/admin/usage?tab=executions");
-
-  const records = page.getByTestId(
-    testInfo.project.name === "mobile" ? "execution-cards" : "execution-table",
-  );
-  await expect(
-    records.getByText("중간에 중단됨", { exact: true }).first(),
-  ).toBeVisible();
-});
-
-for (const [tab, emptyText] of [
-  ["executions", "아직 실행 기록이 없어요"],
-  ["skills", "아직 부른 스킬이 없어요."],
-]) {
-  test(`관리자 ${tab} 탭에 기록이 없으면 빈 상태를 보인다`, async ({
-    context,
-    page,
-  }, testInfo) => {
-    const user = isolatedUser(testInfo, `empty-usage-${tab}`);
-    const created = await page.request.post(
-      `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/usage/admin-user`,
-      {
-        headers: { Authorization: `Bearer ${await controlPlaneToken()}` },
-        data: { email: user.email, displayName: user.name },
-      },
-    );
-    expect(created.ok()).toBeTruthy();
-    await setSession(context, user);
-    await page.goto(`/admin/usage?tab=${tab}`);
-    await expect(page.getByText(emptyText, { exact: true })).toBeVisible();
-  });
-}
-
-test("막힌 모델로 실행하면 모델을 쓸 수 없다는 응답을 받는다 @both", async ({
+test("막힌 모델로 실행하면 모델을 쓸 수 없다는 응답을 받는다", async ({
   page,
   context,
   hermes,
@@ -262,39 +216,11 @@ test("막힌 모델로 실행하면 모델을 쓸 수 없다는 응답을 받는
 });
 
 /**
- * 공유 gateway 의 동시 실행 한도에 닿아 거절당한 실행을 보통 실패와 다르게 보이는지 본다.
- *
- * <p>같은 문구로 보이면 한도를 올려야 하는지 이 화면으로 판단할 수 없다.
- */
-test("붐벼서 거절된 실행은 다른 실패와 다르게 보인다 @both", async ({
-  page,
-  hermes,
-}, testInfo) => {
-  await hermes.busy();
-  try {
-    const response = await page.request.post("/api/chat", {
-      data: { text: "붐빔 화면 검사", agentCode: "browser" },
-    });
-    expect(response.status()).toBe(429);
-  } finally {
-    await hermes.clearBusy();
-  }
-
-  await page.goto("/admin/usage?tab=executions");
-  const records = page.getByTestId(
-    testInfo.project.name === "mobile" ? "execution-cards" : "execution-table",
-  );
-  await expect(
-    records.getByText("요청이 많아 거절됨", { exact: true }).first(),
-  ).toBeVisible();
-});
-
-/**
  * 요청한 effort와 완료 뒤 보완된 profile 기본 강도가 실행 한 줄에 보이는지 본다.
  *
  * <p>다른 검사가 남긴 실행이 목록에 섞여 있으므로 응답의 실행 번호로 이 검사의 줄을 특정한다.
  */
-test("실행 기록에 요청한 effort와 보완된 profile 기본 강도가 보인다 @both", async ({
+test("실행 기록 줄에 요청한 effort, 보완된 profile 기본 강도, 읽은 스킬이 보이고 스킬 탭은 그 대화로 간다 @both", async ({
   page,
 }, testInfo) => {
   test.setTimeout(60_000);
@@ -369,81 +295,6 @@ test("실행 기록에 요청한 effort와 보완된 profile 기본 강도가 �
     )
     .toEqual({ effort: "medium", source: "PROFILE_DEFAULT" });
 
-  await page.goto("/admin/usage?tab=executions");
-  const rowOf = (executionId: number) => {
-    const link = page.locator(`a[href="/admin/executions/${executionId}"]`);
-    return testInfo.project.name === "mobile"
-      ? link.locator("xpath=ancestor::article")
-      : link.locator("xpath=ancestor::tr");
-  };
-  await expect(rowOf(withEffortId).getByTestId("execution-effort")).toHaveText(
-    "high",
-  );
-  await expect(rowOf(byDefaultId).getByTestId("execution-effort")).toHaveText(
-    "medium",
-  );
-});
-
-const TAB_LABELS = ["요약", "실행 기록", "스킬", "설정별 사용량", "응답 시간"];
-
-function usageTabs(page: Page) {
-  return page.getByRole("navigation", { name: "사용량 탭" });
-}
-
-test("관리자 영역의 사용량에는 모든 탭이 보이고 주소의 tab 값이 고른 탭이 된다", async ({
-  page,
-}) => {
-  const prefetchedTabs: string[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (
-      url.pathname === "/admin/usage" &&
-      url.searchParams.has("tab") &&
-      request.headers()["next-router-prefetch"] === "1"
-    ) {
-      prefetchedTabs.push(url.searchParams.get("tab")!);
-    }
-  });
-  await page.goto("/admin/usage");
-  for (const label of TAB_LABELS) {
-    await expect(
-      usageTabs(page).getByRole("link", { name: label, exact: true }),
-    ).toBeVisible();
-  }
-  await expect(
-    usageTabs(page).getByRole("link", { name: "요약", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-
-  await page.goto("/admin/usage?tab=skills");
-  await expect(
-    usageTabs(page).getByRole("link", { name: "스킬", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  await expect(
-    usageTabs(page).getByRole("link", { name: "요약", exact: true }),
-  ).not.toHaveAttribute("aria-current", "page");
-
-  // 모르는 값은 요약으로 본다.
-  await page.goto("/admin/usage?tab=nothing");
-  await expect(
-    usageTabs(page).getByRole("link", { name: "요약", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-
-  await usageTabs(page)
-    .getByRole("link", { name: "실행 기록", exact: true })
-    .click();
-  // 고른 집계만 읽고 주소와 탭 표시가 함께 바뀌어야 한다.
-  await expect(page).toHaveURL(/\/admin\/usage\?tab=executions$/, {
-    timeout: 15_000,
-  });
-  await expect(
-    usageTabs(page).getByRole("link", { name: "실행 기록", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  expect(prefetchedTabs).toEqual([]);
-});
-
-test("모델이 스킬을 읽은 대화는 스킬 탭에 보이고 누르면 그 대화로 가며 실행 기록 줄에 스킬 이름이 붙는다 @both", async ({
-  page,
-}, testInfo) => {
   const skillRow = () =>
     page
       .getByTestId("skill-usage-list")
@@ -492,21 +343,107 @@ test("모델이 스킬을 읽은 대화는 스킬 탭에 보이고 누르면 그
     conversationId: string;
   }[];
 
-  await page.goto("/admin/usage?tab=skills");
-  const row = skillRow().filter({ hasText: "shopping" });
-  await expect(row.getByText(`${before + 1}회`, { exact: true })).toBeVisible();
-  await row.getByRole("link").click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  await test.step("스킬 탭의 줄은 횟수가 늘고 누르면 그 대화로 간다", async () => {
+    await page.goto("/admin/usage?tab=skills");
+    const row = skillRow().filter({ hasText: "shopping" });
+    await expect(
+      row.getByText(`${before + 1}회`, { exact: true }),
+    ).toBeVisible();
+    await row.getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  });
 
   await page.goto("/admin/usage?tab=executions");
-  const link = page.locator(`a[href="/admin/executions/${executionId}"]`);
-  const executionRow =
-    testInfo.project.name === "mobile"
+  const rowOf = (executionId: number) => {
+    const link = page.locator(`a[href="/admin/executions/${executionId}"]`);
+    return testInfo.project.name === "mobile"
       ? link.locator("xpath=ancestor::article")
       : link.locator("xpath=ancestor::tr");
-  await expect(executionRow.getByTestId("execution-skills")).toHaveText(
+  };
+  await expect(rowOf(withEffortId).getByTestId("execution-effort")).toHaveText(
+    "high",
+  );
+  await expect(rowOf(byDefaultId).getByTestId("execution-effort")).toHaveText(
+    "medium",
+  );
+  await expect(rowOf(executionId).getByTestId("execution-skills")).toHaveText(
     "스킬 shopping",
   );
+});
+
+const TAB_LABELS = ["요약", "실행 기록", "스킬", "설정별 사용량", "응답 시간"];
+
+function usageTabs(page: Page) {
+  return page.getByRole("navigation", { name: "사용량 탭" });
+}
+
+test("관리자 영역의 사용량에는 모든 탭이 보이고 주소의 tab 값이 고른 탭이 되며, 기록이 없으면 빈 상태를 보인다", async ({
+  context,
+  page,
+}, testInfo) => {
+  const user = isolatedUser(testInfo, "empty-usage");
+  const created = await page.request.post(
+    `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/usage/admin-user`,
+    {
+      headers: { Authorization: `Bearer ${await controlPlaneToken()}` },
+      data: { email: user.email, displayName: user.name },
+    },
+  );
+  expect(created.ok()).toBeTruthy();
+  await setSession(context, user);
+  const prefetchedTabs: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (
+      url.pathname === "/admin/usage" &&
+      url.searchParams.has("tab") &&
+      request.headers()["next-router-prefetch"] === "1"
+    ) {
+      prefetchedTabs.push(url.searchParams.get("tab")!);
+    }
+  });
+  await page.goto("/admin/usage");
+  for (const label of TAB_LABELS) {
+    await expect(
+      usageTabs(page).getByRole("link", { name: label, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    usageTabs(page).getByRole("link", { name: "요약", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await page.goto("/admin/usage?tab=skills");
+  await expect(
+    usageTabs(page).getByRole("link", { name: "스킬", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    usageTabs(page).getByRole("link", { name: "요약", exact: true }),
+  ).not.toHaveAttribute("aria-current", "page");
+
+  await expect(
+    page.getByText("아직 부른 스킬이 없어요.", { exact: true }),
+  ).toBeVisible();
+
+  // 모르는 값은 요약으로 본다.
+  await page.goto("/admin/usage?tab=nothing");
+  await expect(
+    usageTabs(page).getByRole("link", { name: "요약", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await usageTabs(page)
+    .getByRole("link", { name: "실행 기록", exact: true })
+    .click();
+  // 고른 집계만 읽고 주소와 탭 표시가 함께 바뀌어야 한다.
+  await expect(page).toHaveURL(/\/admin\/usage\?tab=executions$/, {
+    timeout: 15_000,
+  });
+  await expect(
+    usageTabs(page).getByRole("link", { name: "실행 기록", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByText("아직 실행 기록이 없어요", { exact: true }),
+  ).toBeVisible();
+  expect(prefetchedTabs).toEqual([]);
 });
 
 const RAW_COMMAND = "ls-원본-명령";

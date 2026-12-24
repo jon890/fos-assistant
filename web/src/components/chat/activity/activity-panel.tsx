@@ -64,7 +64,7 @@ export function ActivityPanel({ target, onClose }: Props) {
         <Link
           href={`/executions/${executionId}`}
           data-testid="execution-tree-link"
-          className="shrink-0 text-xs text-muted-foreground underline underline-offset-4"
+          className="touch-area shrink-0 text-xs text-muted-foreground underline underline-offset-4"
         >
           전체 화면으로 보기
         </Link>
@@ -83,7 +83,7 @@ export function ActivityPanel({ target, onClose }: Props) {
           작업 과정을 불러오지 못했어요
           <button
             type="button"
-            className="ml-2 underline"
+            className="touch-area ml-2 underline"
             onClick={() => {
               setFailedId(null);
               setLoaded(null);
@@ -146,7 +146,7 @@ export function ActivityPanel({ target, onClose }: Props) {
           focusWithoutTooltip(closeRef.current);
         }}
         className={cn(
-          "min-w-0 gap-0 border-border bg-card",
+          "min-w-0 gap-0 border-border bg-popover",
           // md 미만은 화면 전체, md 부터는 w-96 으로 겹친다.
           "data-[side=right]:w-full data-[side=right]:sm:max-w-none data-[side=right]:md:w-96",
         )}

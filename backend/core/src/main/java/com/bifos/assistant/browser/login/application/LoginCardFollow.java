@@ -54,8 +54,7 @@ public class LoginCardFollow {
             if (seen.kind() == Kind.DONE) {
                 signals.finished(key, browserKey);
             } else if (seen.kind() == Kind.REOPENED) {
-                LoginCardState state = seen.state();
-                signals.reopened(key, browserKey, state.step(), state.siteMessage(), state.siteName());
+                signals.reopened(key, browserKey, seen.state());
             }
         } catch (RuntimeException ex) {
             log.warn("login card follow failed cause={}", FailureCause.trace(ex));

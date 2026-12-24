@@ -243,7 +243,6 @@ class ContractShapeTest {
             .get("application/json").getSchema())).isEqualTo("SharedInstructionRestoreRequest");
         var schemas = ReadOnlyContract.schemas();
         assertThat(schemas.get("WorkspaceAgentView").getProperties()).containsOnlyKeys("code", "name", "shared");
-        assertThat(schemas.get("AttentionItemView").getProperties()).containsKeys("itemKey", "stateKey", "why", "followUp", "report");
         assertThat(schemas.get("PurgePreviewItem").getProperties()).containsOnlyKeys("table", "action", "rows");
         assertThat(schemas.get("LoginOption").getProperties()).containsOnlyKeys("name", "label", "site");
     }

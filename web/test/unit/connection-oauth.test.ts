@@ -68,7 +68,7 @@ test("해제 결과는 두 상태만 받고 https 가 아닌 주소는 버린다
   );
 });
 
-test("해제 결과의 같은 앱 건너뜀은 참일 때만 참으로 읽고, 옛 응답처럼 칸이 없으면 거짓이다", () => {
+test("해제 결과의 같은 앱 건너뜀은 참일 때만 참으로 읽고, 칸이 없으면 거짓이다", () => {
   assert.equal(
     safeRevoke({ status: "failed", sharedApp: true })?.sharedApp,
     true,

@@ -161,6 +161,50 @@ test("관리자가 끈 구독에 남은 토큰은 지우기만 되고 지우면 
   expect(calls.removed).toEqual(["personal-sub"]);
 });
 
+test("토큰을 지우지 못한 까닭은 확인 창 안에 보이고, 다시 눌러 성공하면 카드에도 남지 않는다", async ({
+  page,
+}) => {
+  const credential = {
+    prefix: "good",
+    savedAt: "2026-12-02T01:00:00Z",
+    state: "ACTIVE",
+  };
+  await fakeSubscriptions(page, [{ ...OFFERED, credential }], () => ({
+    status: 409,
+    json: {},
+  }));
+  let fail = true;
+  await page.route("**/api/ai-subscriptions/*", (route) =>
+    fail
+      ? route.fulfill({
+          status: 500,
+          json: { code: "INTERNAL_ERROR", message: "x" },
+        })
+      : route.fallback(),
+  );
+
+  await page.goto("/settings/ai-subscription");
+  const card = page.getByRole("region", { name: "개인 구독" });
+  await card.getByRole("button", { name: "토큰 지우기" }).click();
+  const dialog = page.getByRole("alertdialog");
+  const confirm = dialog.getByRole("button", { name: "지우기" });
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await card.getByRole("button", { name: "토큰 지우기" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+
+  fail = false;
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("ai-subscription-credential")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+});
+
 test("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄이 없고, 있으면 보인다 @both", async ({
   page,
 }) => {

@@ -329,7 +329,7 @@ class McpMemoryOrganizeWriteTest {
         Memory edited = fact("되살린 뒤 고친 과제", "과제 마감은 지난주였다");
         archiving.archive(currentDad(), edited.id());
         archiving.restore(currentDad(), edited.id());
-        memoryService.update(currentDad(), edited.id(), "과제 마감이 다음 주 금요일로 미뤄졌다", false);
+        memoryService.update(currentDad(), edited.id(), "과제 마감이 다음 주 금요일로 미뤄졌다", false, 3);
 
         JsonNode archived = call("knowledge_archive", json.createObjectNode().put("memory_id", edited.id()));
 

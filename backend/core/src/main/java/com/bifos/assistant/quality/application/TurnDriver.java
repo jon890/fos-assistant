@@ -195,7 +195,7 @@ class TurnDriver {
 
 
     /**
-     * 도는 turn 을 멈추고, 대화의 루트마다 도는 위임 자식을 멈춘다. 이미 끝났으면 아무것도 하지 않는다.
+     * 도는 turn 을 멈추고, 대화의 루트마다 부모 없이 맡긴 실행과 도는 위임 자식을 멈춘다. 이미 끝났으면 아무것도 하지 않는다.
      *
      * <p>turn 을 열었지만 실행 번호가 붙기 전이면 취소 표시만 켠다. Hermes run 이 제출되는 즉시 그 표시를 보고 멈춘다.
      */
@@ -213,6 +213,7 @@ class TurnDriver {
         }
         for (AgentExecution root : observer.roots(conversationId)) {
             try {
+                delegations.stopUnparented(root.id());
                 delegations.stopRunningChildrenOf(root.id());
             } catch (RuntimeException ex) {
                 log.warn("평가 대화의 위임 자식을 멈추지 못했다 rootExecutionId={}", root.id(), ex);

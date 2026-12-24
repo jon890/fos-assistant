@@ -22,7 +22,7 @@ import {
   type AgentToolsView,
   type ToolsetView,
 } from "../../lib/agent.ts";
-import { fetchAgentTools, saveAgentTools } from "../../lib/agent-api.ts";
+import { fetchAgentTools, setToolEnabled } from "../../lib/agent-api.ts";
 import { toolsetText } from "../../lib/toolset-label.ts";
 
 type ErrorPayload = {
@@ -98,16 +98,12 @@ export function AgentToolsSection({
     }
   }
 
-  async function save(next: ToolsetView[], toolName: string) {
-    setPendingToolName(toolName);
+  async function save(tool: ToolsetView, enabled: boolean) {
+    setPendingToolName(tool.name);
     setError(null);
     setMissing([]);
     try {
-      const response = await saveAgentTools(
-        code,
-        admin,
-        next.filter((tool) => tool.enabled).map((tool) => tool.name),
-      );
+      const response = await setToolEnabled(code, admin, tool.name, enabled);
       if (response.ok) {
         apply((await response.json()) as AgentToolsView);
         return;
@@ -138,14 +134,7 @@ export function AgentToolsSection({
       setConfirming(tool);
       return;
     }
-    void save(
-      tools.map((current) =>
-        current.name === tool.name
-          ? { ...current, enabled: !current.enabled }
-          : current,
-      ),
-      tool.name,
-    );
+    void save(tool, !tool.enabled);
   }
 
   const ownerTools = tools.filter((tool) => tool.tier === "OWNER");
@@ -265,14 +254,7 @@ export function AgentToolsSection({
                 loadingText="저장 중"
                 onClick={() => {
                   setConfirming(null);
-                  void save(
-                    tools.map((tool) =>
-                      tool.name === confirming.name
-                        ? { ...tool, enabled: true }
-                        : tool,
-                    ),
-                    confirming.name,
-                  );
+                  void save(confirming, true);
                 }}
               >
                 켜기

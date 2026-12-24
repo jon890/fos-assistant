@@ -9,25 +9,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bifos.assistant.admin.attention.presentation.AttentionAdminController;
 import com.bifos.assistant.admin.memory.presentation.AgentMemorySettingController;
 import com.bifos.assistant.admin.memory.presentation.MemorySettingAdminController;
 import com.bifos.assistant.admin.toolset.presentation.AgentToolAdminController;
 import com.bifos.assistant.admin.toolset.presentation.ToolsetAdminController;
-import com.bifos.assistant.admin.usage.presentation.LatencyAdminController;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.agent.application.ToolsetCatalogService;
 import com.bifos.assistant.agent.application.ToolsetVisibilityService;
 import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
 import com.bifos.assistant.agent.application.dto.EnabledToolsetAgent;
 import com.bifos.assistant.agent.application.dto.ToolsetCatalogView;
-import com.bifos.assistant.attention.application.AttentionMetricsService;
-import com.bifos.assistant.attention.application.dto.AttentionMetric;
-import com.bifos.assistant.attention.domain.type.AttentionTrigger;
-import com.bifos.assistant.chat.conversation.application.FirstResponseLatencyService;
-import com.bifos.assistant.chat.conversation.application.dto.LatencyRow;
-import com.bifos.assistant.chat.conversation.application.dto.LatencyStat;
-import com.bifos.assistant.chat.conversation.application.dto.LatencySummary;
 import com.bifos.assistant.memory.application.AgentMemorySettingService;
 import com.bifos.assistant.memory.application.MemoryContextSettings;
 import com.bifos.assistant.memory.application.dto.AgentMemoryCountScope;
@@ -38,7 +29,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
-import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,24 +51,6 @@ class AdminSettingsResponseContractTest {
 
 
     @Test
-    @DisplayName("관리자 지표에 반응이 없으면 걸린 시간과 백분위가 null 로 온다")
-    void metricsAndLatencyIncludeNullableStatistics() throws Exception {
-        var attention = mock(AttentionMetricsService.class);
-        var latency = mock(FirstResponseLatencyService.class);
-        when(attention.metrics(30)).thenReturn(List.of(new AttentionMetric(
-            AttentionTrigger.EXECUTION_FAILED, 1, 0, 0, 0, 1, 0, 0, null)));
-        var empty = new LatencyStat(0, null, null);
-        when(latency.summarize(ADMIN.id(), 30)).thenReturn(new LatencySummary(30, List.of(
-            new LatencyRow(LocalDate.of(2026, 12, 1), null, 1, empty, empty, empty))));
-        var mvc = mvc(new AttentionAdminController(attention, currentUser),
-            new LatencyAdminController(currentUser, latency));
-
-        mvc.perform(get("/api/v1/admin/attention/metrics")).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/admin/usage/latency")).andExpect(status().isOk());
-    }
-
-
-    @Test
     @DisplayName("그룹의 도구 목록과 에이전트가 켠 도구를 읽고 저장할 때 계약대로 응답한다")
     void readsAndSavesToolsets() throws Exception {
         var catalog = mock(ToolsetCatalogService.class);
@@ -90,6 +62,7 @@ class AdminSettingsResponseContractTest {
         var selection = new AgentToolsetsView(List.of(), List.of(), false, true);
         when(tools.readAsAdmin(ADMIN, "dad")).thenReturn(selection);
         when(tools.writeAsAdmin(ADMIN, "dad", List.of())).thenReturn(selection);
+        when(tools.toggleAsAdmin(ADMIN, "dad", "web", false)).thenReturn(selection);
         var mvc = mvc(new ToolsetAdminController(currentUser, catalog, visibility),
             new AgentToolAdminController(tools, currentUser));
 
@@ -98,6 +71,8 @@ class AdminSettingsResponseContractTest {
             .andExpect(status().isNoContent());
         mvc.perform(get(AGENT + "/tools")).andExpect(status().isOk());
         mvc.perform(put(AGENT + "/tools").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":[]}"))
+            .andExpect(status().isOk());
+        mvc.perform(put(AGENT + "/tools/web/enabled").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
             .andExpect(status().isOk());
     }
 

@@ -216,12 +216,14 @@ export function checks(
     "eval-bundles": gradle([":core:test", "--tests", "*EvalBundlesTest"]),
     "profile-install": checkHermes(
       [HERMES_YAML_REQUIREMENT],
+      "hermes/plugins/dashboard-profile-api/tests",
       "-p",
-      "test_dashboard_profile_api_connector_install_plugin.py",
+      "test_connector_install_plugin.py",
     ),
     "connector-contract": checkConnectorContracts,
     "plugin-catalog": checkHermes(
       [HERMES_YAML_REQUIREMENT],
+      "hermes/plugins/dashboard-profile-api/tests",
       "-p",
       "test_connector_argument_labels.py",
       "-k",

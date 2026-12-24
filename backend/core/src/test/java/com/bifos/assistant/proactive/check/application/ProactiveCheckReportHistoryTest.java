@@ -59,21 +59,6 @@ class ProactiveCheckReportHistoryTest {
     }
 
 
-    @Test
-    @DisplayName("미열람 보고는 읽을 수 있는 보고만 반환한다")
-    void skipsUnreadableCards() {
-        ProactiveCheckRepository checks = mock(ProactiveCheckRepository.class);
-        when(checks.findByUserIdAndReportIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(1L))
-            .thenReturn(List.of(storedReport(2L, "{\"announced\":123}"), storedReport(1L, LEGACY_REPORT)));
-
-        assertThat(new ProactiveReportSource(checks).unreadOf(1L))
-            .singleElement().satisfies(report -> {
-                assertThat(report.checkId()).isEqualTo(1L);
-                assertThat(report.report().changed()).containsExactly("소식");
-            });
-    }
-
-
     private static ProactiveCheck storedReport(long id, String raw) {
         ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.EVENT, false, NOW.minusSeconds(60));
         ReflectionTestUtils.setField(check, "id", id);

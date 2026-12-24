@@ -336,12 +336,12 @@ test("승인 단추 글은 화면이 받는 요약 칸으로 고르고 정하지
       },
       "주문서까지 채우기",
     ],
-    [{ financial: order("CREATE", "BUY") }, "매수 주문 넣기"],
-    [{ financial: order("CREATE", "SELL") }, "매도 주문 넣기"],
-    [{ financial: order("CANCEL", null) }, "주문 취소하기"],
+    [{ checkout: null, financial: order("CREATE", "BUY") }, "매수 주문 넣기"],
+    [{ checkout: null, financial: order("CREATE", "SELL") }, "매도 주문 넣기"],
+    [{ checkout: null, financial: order("CANCEL", null) }, "주문 취소하기"],
     // 플러그인이 만든 카드 요약만 있는 줄과 요약이 없는 줄은 단추 글을 정하지 않았다.
-    [{ financial: null, checkout: null }, "승인"],
-    [{ financial: order("CREATE", null) }, "승인"],
+    [{ checkout: null, financial: null }, "승인"],
+    [{ checkout: null, financial: order("CREATE", null) }, "승인"],
   ];
   for (const [action, label] of cases)
     assert.equal(approveLabel(action), label, JSON.stringify(action));

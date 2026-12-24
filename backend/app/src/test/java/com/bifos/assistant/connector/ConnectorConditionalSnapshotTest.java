@@ -11,11 +11,14 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ConnectorActionExecution;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -114,6 +117,26 @@ class ConnectorConditionalSnapshotTest {
     @AfterEach
     void clearCipherCache() {
         cipher.forgetCachedKeys();
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @Test
+    @DisplayName("열린 로그인 카드는 처음 고른 이름을 보관하고 닫으면 지우며 늦은 쓰기는 막는다")
+    void remembersFirstLoginSiteDisplayUntilClose() {
+        ConnectorAction action = fixture().action();
+        action.handOff(ActionHandoff.open(HandoffNeed.LOGIN, "login-tab", NOW));
+        actions.saveAndFlush(action);
+        String first = "{\"site\":\"example.com\",\"display\":{\"name\":\"공개 이름\"}}";
+        String late = "{\"site\":\"example.com\",\"display\":{\"name\":\"늦은 이름\"}}";
+
+        assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, first)).isEqualTo(1);
+        assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, late)).isZero();
+        assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isEqualTo(first);
+
+        assertThat(actions.closeAndRedeliver(action.id(), NOW.plusSeconds(1), HandoffOutcome.DONE)).isEqualTo(1);
+        assertThat(actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, NOW, null, late)).isZero();
+        assertThat(actions.findById(action.id()).orElseThrow().loginSiteDisplay()).isNull();
     }
 
 

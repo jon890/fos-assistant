@@ -117,7 +117,7 @@ class HttpContentDraftSnapshotClientTest {
     @Test
     @DisplayName("현재 Python catalog producer와 합성 원고 계약 자료을 HTTP로 decode한다")
     void decodesActualPythonCatalogAndSnapshotFixture() throws Exception {
-        var process = new ProcessBuilder("python3", "../hermes/tests/fixtures/content-snapshot-python-fixture.py")
+        var process = new ProcessBuilder("python3", "../hermes/plugins/dashboard-profile-api/tests/fixtures/content-snapshot-python-fixture.py")
             .redirectError(ProcessBuilder.Redirect.DISCARD).start();
         try {
             byte[] output = process.getInputStream().readNBytes(524289);

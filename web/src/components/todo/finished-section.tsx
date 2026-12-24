@@ -78,7 +78,10 @@ export function FinishedColumn({
       data-testid="todo-finished"
       className="flex min-w-0 flex-col gap-3 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto"
     >
-      <h2 id="todo-finished-heading" className="text-base font-semibold">
+      <h2
+        id="todo-finished-heading"
+        className="text-base font-semibold lg:flex lg:min-h-11 lg:items-center lg:gap-1"
+      >
         완료{" "}
         <span className="text-muted-foreground" data-testid="column-count">
           {loaded.status === "ready" ? count : ""}

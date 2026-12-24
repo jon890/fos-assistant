@@ -4,16 +4,12 @@ import os
 import pathlib
 import stat
 
+from .connector_manifest_io import _connector_agent_root
 from .sandbox_paths import SANDBOX_RESERVED_PATHS, _sandbox_path_ok, _sandbox_paths_overlap
 
 
-CONNECTOR_AGENT_ROOT_ENV = "FOS_ASSISTANT_CONNECTOR_AGENT_ROOT"
 PLUGIN_ROOT_ENV = "CLAUDE_PLUGIN_ROOT"
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-
-
-def _connector_agent_root() -> str:
-    return os.environ.get(CONNECTOR_AGENT_ROOT_ENV, "").strip()
 
 
 def _sandbox_connector_roots_ok(root: str, workspace: str, attachment: str, attachment_agent: str,

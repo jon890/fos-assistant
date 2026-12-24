@@ -265,7 +265,7 @@ public class KnowledgeDocuments {
         List<Long> keyHolders = inherits ? merges.releaseKey(user, access, request.replaces(), key) : List.of();
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), new MemoryPlacement(collection, MemoryRetrieval.SEARCH),
             request.executionId(), null, clock.instant()).asDocument(key)
-            .fillSummary(request.summary() == null ? "" : request.summary(), null);
+            .fillSummary(request.summary() == null ? "" : request.summary());
         created.provenance(created.provenance().with(request.provenance()));
         Memory saved = texts.insert(created);
         // 합친 옛 문서는 지우기 대기가 되고 새 문서가 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35). 하루 정리가 옮긴 제안은 대기 없이 지운다

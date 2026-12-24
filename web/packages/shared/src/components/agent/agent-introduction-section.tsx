@@ -279,7 +279,7 @@ export function IntroductionPickers({
         <div
           role="group"
           aria-label="아이콘"
-          className="mt-1 flex flex-wrap gap-1"
+          className="mt-1 flex flex-wrap gap-2"
         >
           <Choice
             label="이모지 없음"
@@ -312,7 +312,7 @@ export function IntroductionPickers({
       </fieldset>
       <fieldset>
         <legend className="text-sm">색</legend>
-        <div role="group" aria-label="색" className="mt-1 flex flex-wrap gap-1">
+        <div role="group" aria-label="색" className="mt-1 flex flex-wrap gap-2">
           <Choice
             label="자동"
             checked={color === null}
@@ -366,7 +366,7 @@ function Choice({
       aria-label={label}
       onClick={onSelect}
       className={cn(
-        "flex size-9 items-center justify-center rounded-md border text-base",
+        "touch-area flex size-9 items-center justify-center rounded-md border text-base",
         checked
           ? "border-primary bg-primary-soft"
           : "border-border hover:bg-accent",

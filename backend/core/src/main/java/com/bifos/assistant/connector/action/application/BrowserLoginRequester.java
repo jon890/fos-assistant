@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -172,7 +173,8 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             waitOn(origin, tabId, site, open.get());
             return new LoginCardResult(REQUESTED, open.get().publicId());
         }
-        ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, loginArgs(site), cleaned));
+        ServiceConnectArgs args = screenArgs(loginArgs(site), BrowserTurnKeys.browser(origin), tabId, site);
+        ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, args, cleaned));
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
         logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site);
         logins.loginRequested(written.publicId(), BrowserTurnKeys.browser(origin));
@@ -360,7 +362,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 siteChanges.loggedIn(user, BrowserTurnKeys.browser(origin), result.site());
             }
             if (connect != null && !connect.then()) {
-                notice(origin, ServiceConnectArgs.connectedNotice(connect.site()));
+                notice(origin, ServiceConnectArgs.connectedNoticeOf(LoginSites.withAddress(LoginSites.name(connect.site()), connect.site())));
             }
             relogin.reload(BrowserTurnKeys.browser(origin), tabId);
             return new LoginCardResult(RELOGGED, null);
@@ -378,10 +380,24 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         alerts.blocked(user.id(), result);
         if (connect == null || siteChanges.enabled()) {
             String site = connect == null ? result.site() : connect.site();
-            Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
+            Optional<ConnectorAction> open;
+            try {
+                open = openCard(user, origin, tabId, site);
+            } catch (RuntimeException ex) {
+                // 이어받을 카드를 찾지 못한 채 끝난다. 남은 로그인 탭의 잠금이 다른 일의 브라우저 사용을 막지 않게 한다
+                relogin.discard(BrowserTurnKeys.browser(origin), result);
+                throw ex;
+            }
             // 고르는 사이 사람이 카드를 닫았으면 넘기기 시각을 바꾸지 못한다. 그때는 아래에서 새 카드를 만든다(rule-68)
             if (open.isPresent() && siteChanges.enabled()) {
-                var next = replaceSameSite(user, origin, tabId, dedupeKey, guide, open.get(), site, connect);
+                ConnectorAction next;
+                try {
+                    next = replaceSameSite(user, origin, tabId, dedupeKey, guide, open.get(), site, connect);
+                } catch (RuntimeException ex) {
+                    // 앞 카드를 바꾸지 못하면 로그인 탭을 이어받을 카드가 없다. 남기면 로그인 잠금이 다른 일의 브라우저 사용을 막는다
+                    relogin.discard(BrowserTurnKeys.browser(origin), result);
+                    throw ex;
+                }
                 logins.adopt(next.publicId(), BrowserTurnKeys.browser(origin), result);
                 return new LoginCardResult(REQUESTED, next.publicId());
             }
@@ -392,9 +408,11 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 return new LoginCardResult(REQUESTED, open.get().publicId());
             }
         }
+        String site = connect == null ? result.site() : connect.site();
+        ServiceConnectArgs args = screenArgs(connect == null ? loginArgs(site) : connect, BrowserTurnKeys.browser(origin), tabId, site);
         ConnectorAction written;
         try {
-            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, connect == null ? loginArgs(result.site()) : connect, guide));
+            written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, toolName, args, guide));
         } catch (RuntimeException ex) {
             relogin.discard(BrowserTurnKeys.browser(origin), result);
             throw ex;
@@ -473,11 +491,28 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     }
 
 
+    /**
+     * 로그인 화면의 호스트를 인자에 붙인다. 사이트의 등록 도메인과 같을 때만 붙이고, 없으면 인자를 그대로 둔다. 탭을 읽으므로 트랜잭션 밖에서 부른다.
+     */
+    private ServiceConnectArgs screenArgs(ServiceConnectArgs args, BrowserKey browserKey, String tabId, String site) {
+        if (args == null || !args.loginHost().isBlank() || tabId == null || tabId.isBlank() || site == null || site.isBlank()) {
+            return args;
+        }
+        return args.withLoginHost(screenHost(browserKey, tabId, site));
+    }
+
+
+    private String screenHost(BrowserKey browserKey, String tabId, String site) {
+        return pages.read(browserKey, tabId).map(LoginPage::host).filter(host -> LoginSites.site(host).filter(site::equals).isPresent()).orElse("");
+    }
+
+
     /** 새 카드를 먼저 저장해 공개 번호를 만든 뒤 앞 카드와 그 카드만 기다리던 작업을 한 트랜잭션에서 옮긴다. */
     private ConnectorAction replaceSameSite(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String guide, ConnectorAction earlier, String site, ServiceConnectArgs connect) {
+        ServiceConnectArgs args = screenArgs(connect == null ? loginArgs(site) : connect, BrowserTurnKeys.browser(origin), tabId, site);
         return transactions.execute(status -> {
             String tool = connect == null ? ControlPlaneActions.BROWSER_LOGIN : ControlPlaneActions.SERVICE_CONNECT;
-            ConnectorAction replacement = write(user, origin, dedupeKey, tabId, tool, connect == null ? loginArgs(site) : connect, guide);
+            ConnectorAction replacement = write(user, origin, dedupeKey, tabId, tool, args, guide);
             if (!siteChanges.replaceSameSite(user, earlier, replacement)) {
                 throw new ApiException(ErrorCode.PLAN_CHANGED, "login card changed");
             }

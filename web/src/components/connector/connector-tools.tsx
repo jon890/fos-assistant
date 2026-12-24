@@ -11,7 +11,7 @@ import {
 /** 실행 방식은 상태라 의미 색으로 그린다. 바로 실행은 success, 실행 전에 묻는 것은 warning 이다. */
 function policyVariant(tool: ConnectorTool) {
   if (toolBlocked(tool)) return "destructive";
-  return tool.guarded === true ? "warning" : "success";
+  return tool.guarded ? "warning" : "success";
 }
 
 /** 제목을 선언하지 않은 도구에 보이는 이름이다. 실제 도구 이름은 화면에 보이지 않는다. */

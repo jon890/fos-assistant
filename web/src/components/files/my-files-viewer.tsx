@@ -71,8 +71,8 @@ export function MyFilesViewer({
     title: displayName(item.path, item.title),
     downloadHref: downloadUrl(item),
   }));
-  const conversationId = current.conversationId ?? null;
-  const conversationTitle = current.conversationTitle ?? null;
+  const conversationId = current.conversationId;
+  const conversationTitle = current.conversationTitle;
   viewerPhotos[index] = {
     ...viewerPhotos[index],
     info: (

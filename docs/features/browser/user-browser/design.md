@@ -189,7 +189,7 @@ Control Plane 과 웹 → fos-ctx 1.8.0 → 플러그인. 순서를 어겨도 �
 
 1. Control Plane 어휘와 제목, `ConnectorHandoffRequestTest`·`ConnectorHandoffEndpointTest` 에 새 낱말
 2. 웹 `handoff.ts`, `web/test/unit/handoff.test.ts`
-3. fos-ctx `NEEDS`, 버전, `hermes/tests/test_fos_ctx.py`
+3. fos-ctx `NEEDS`, 버전, `hermes/plugins/fos-ctx/tests/test_fos_ctx.py`
 4. 쇼핑 `readInTab` 의 읽기 함수와 `unexpected_page`, `tab.test.ts`·`naver-shopping.test.ts`·`tools.test.ts`
 5. 블로그 `withWriteTab` 의 넘기기와 남긴 탭, `drafts.test.ts`
 6. 스킬, `assistant.json` 도구 설명, 기능 문서, ADR 의 어휘

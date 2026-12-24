@@ -329,7 +329,7 @@ stateDiagram-v2
 
 **"다 했어요" 뒤 turn 묶기(`DelegatedTaskCards.bind`)는 하위 작업의 넘기기에 쓰지 않는다.** 그 넘기기는 글 없이 닫히므로 다음에 오는 상관없는 turn 이 묶여 그만두기에 함께 멈출 수 있다. 일 카드의 이어 감은 `subtask_id` 로 안다.
 
-**웹 파서(`web/src/lib/task-card.ts` 의 `safeTaskCard`)는 `taskId` 또는 `workId` 로 카드를 읽는다.** `taskId` 가 있는 카드는 `answerExecutionId` 또는 `anchorMessageId` 도 있어야 한다. 카드 열쇠는 `task:<번호>` 와 `work:<번호>` 이고 일 카드의 그만두기는 일 그만두기 경로를 부른다. `/` 스킬로 맡긴 일은 질문 메시지 아래에 붙고, 진행 중인데 질문이 화면 밖이면 대화 끝에 보인다(스펙 DECISION31). 예약 작업과 아침 브리핑에서 질문으로 생긴 일은 대화 끝에 표시한다.
+**웹 파서(`web/src/lib/task-card.ts` 의 `safeTaskCard`)는 `taskId` 또는 `workId` 로 카드를 읽는다.** `taskId` 가 있는 카드는 `answerExecutionId` 또는 `anchorMessageId` 도 있어야 한다. 카드 열쇠는 `task:<번호>` 와 `work:<번호>` 이고 일 카드의 그만두기는 일 그만두기 경로를 부른다. `/` 스킬로 맡긴 일은 질문 메시지 아래에 붙고, 진행 중인데 질문이 화면 밖이면 대화 끝에 보인다(스펙 DECISION31). 예약 작업과 아침 브리핑에서 질문으로 생긴 일은 끝날 때까지 대화 끝에 표시하고, 끝나면 결과 답 아래에 표시한다([자리 규칙](../work-in-view/design.md#옮길-자리-계산)).
 
 ### 그만두기
 

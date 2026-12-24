@@ -21,18 +21,18 @@ export type VaultItem = {
   byteSize: number;
   fileCount: number;
   vaultedAt: string;
-  /** 비서가 붙인 제목이다. 없으면 null 이고 화면이 파일 이름을 쓴다. 옛 서버 응답에는 없다 */
-  title?: string | null;
+  /** 비서가 붙인 제목이다. 없으면 null 이고 화면이 파일 이름을 쓴다. */
+  title: string | null;
   /** 한 줄 설명이다. 없으면 null 이다 */
-  description?: string | null;
+  description: string | null;
   /** `IMAGE`, `DOCUMENT`, `TABLE` 가운데 하나다. 받는 형식이 아닌 옛 보관본이면 null 이다 */
-  kind?: VaultItemKind | null;
+  kind: VaultItemKind | null;
   /** 파일이 나온 대화의 공개 식별자다. 대화를 지웠으면 null 이다 */
-  conversationId?: string | null;
+  conversationId: string | null;
   /** 그 대화의 제목이다. 대화를 지웠으면 null 이다 */
-  conversationTitle?: string | null;
-  /** 사용자가 작업 폴더에서 가져왔다. 참이면 나온 대화가 없다. 옛 서버 응답에는 없다 */
-  fromWorkspace?: boolean;
+  conversationTitle: string | null;
+  /** 사용자가 작업 폴더에서 가져왔다. 참이면 나온 대화가 없다 */
+  fromWorkspace: boolean;
 };
 
 /** `GET /api/artifact-vault` 의 응답이다. 한 쪽과 용량이다. */

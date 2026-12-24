@@ -1,3 +1,7 @@
+import {
+  CONNECTION_DEFAULTS,
+  CONNECTOR_DEFAULTS,
+} from "./connector-fixture.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
 
@@ -13,6 +17,7 @@ function plugin(
   extra: Record<string, unknown> = {},
 ) {
   return {
+    ...CONNECTOR_DEFAULTS,
     id,
     title,
     description: `${title} 설명`,
@@ -261,6 +266,7 @@ test("연결한 서비스를 끊으면 템플릿 묶음을 다시 읽고, 그 �
     );
     return route.fulfill({
       json: {
+        ...CONNECTION_DEFAULTS,
         connectorId: "gmail",
         status: "DISCONNECTED",
         secretPrefixes: {},

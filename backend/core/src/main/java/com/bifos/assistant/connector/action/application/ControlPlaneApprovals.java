@@ -1,8 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
-import java.util.Set;
-import java.util.EnumSet;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -60,9 +58,6 @@ import tools.jackson.databind.json.JsonMapper;
 public class ControlPlaneApprovals {
     /** 동작이 예외로 끝난 줄의 {@code errorCode} 다. */
     static final String FAILED = "control_plane_failed";
-    /** 비서가 넘길 수 있는 화면 넘기기 종류다. */
-    public static final Set<HandoffNeed> SCREEN_NEEDS = EnumSet.of(HandoffNeed.BOT_CHECK, HandoffNeed.CAPTCHA, HandoffNeed.DEVICE_CHECK,
-        HandoffNeed.UNEXPECTED_PAGE);
     /** 같은 실행과 탭, 같은 종류로 넘기는 횟수의 상한이다. 넘긴 뒤 같은 까닭으로 또 막히면 한 번 더 넘기고 그다음은 멈춘다. */
     static final int SCREEN_HANDOFFS = 2;
     /** 같은 화면을 넘긴 횟수를 세는 시간이다. 이어 가기로 실행이 바뀌어도 이 시간 안의 같은 대화, 탭, 종류는 한 일로 센다. */

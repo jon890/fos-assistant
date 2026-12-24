@@ -63,7 +63,7 @@ test("apply 가 끝나면 카탈로그 계약 자료 producer 를 한 번 부른
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(
       readFileSync(calls, "utf8"),
-      /hermes\/tests\/fixtures\/export_argument_catalog\.py\n$/,
+      /hermes\/plugins\/dashboard-profile-api\/tests\/fixtures\/export_argument_catalog\.py\n$/,
     );
   });
 });

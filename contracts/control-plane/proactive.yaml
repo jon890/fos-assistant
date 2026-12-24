@@ -203,128 +203,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/agents/{code}/proactive-check/schedule
-  /api/v1/attention:
-    get:
-      tags:
-      - proactive
-      operationId: view
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ViewResponse'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/attention
-  /api/v1/attention/events:
-    post:
-      tags:
-      - proactive
-      operationId: record_2
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EventRequest'
-        required: true
-      responses:
-        '204':
-          description: No Content
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/attention/events
-  /api/v1/attention/hide:
-    post:
-      tags:
-      - proactive
-      operationId: hide
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HideRequest'
-        required: true
-      responses:
-        '204':
-          description: No Content
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/attention/hide
-  /api/v1/attention/restore:
-    post:
-      tags:
-      - proactive
-      operationId: restore_1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: common.yaml#/components/schemas/RestoreRequest
-        required: true
-      responses:
-        '204':
-          description: No Content
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/attention/restore
-  /api/v1/attention/snooze:
-    post:
-      tags:
-      - proactive
-      operationId: snooze
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SnoozeRequest'
-        required: true
-      responses:
-        '204':
-          description: No Content
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/attention/snooze
-  /api/v1/attention/summary:
-    get:
-      tags:
-      - proactive
-      operationId: summary
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SummaryResponse'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/attention/summary
   /api/v1/briefing:
     get:
       tags:
@@ -900,7 +778,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TaskRequest'
+              $ref: '#/components/schemas/UpdateTaskRequest'
         required: true
       responses:
         '200':
@@ -1097,166 +975,6 @@ components:
             $ref: '#/components/schemas/CheckStatusBlockerView'
         lastCheck:
           $ref: '#/components/schemas/CheckStatusLastCheckView'
-    AttentionItemView:
-      type: object
-      description: 항목 하나다. 해당하지 않는 execution, actionId, followUp, report 는 null 이다
-      required:
-      - itemKey
-      - stateKey
-      - attention
-      - channel
-      - title
-      - conversationId
-      - agentName
-      - at
-      - why
-      - execution
-      - actionId
-      - followUp
-      - report
-      properties:
-        itemKey:
-          type: string
-          description: 제어와 사건을 보낼 때 그대로 사용한다
-        stateKey:
-          type: string
-        attention:
-          $ref: '#/components/schemas/AttentionLevel'
-        channel:
-          $ref: '#/components/schemas/AttentionChannel'
-        title:
-          type: string
-          description: 모델이 쓴 글일 수 있어 평문으로 그린다
-        conversationId:
-          type: string
-          format: uuid
-          nullable: true
-        agentName:
-          type: string
-          nullable: true
-        at:
-          type: string
-          format: date-time
-        why:
-          $ref: '#/components/schemas/AttentionWhyView'
-        execution:
-          $ref: '#/components/schemas/AttentionExecutionView'
-        actionId:
-          type: string
-          format: uuid
-          nullable: true
-        followUp:
-          $ref: '#/components/schemas/AttentionFollowUpView'
-        report:
-          $ref: '#/components/schemas/AttentionReportView'
-    AttentionExecutionView:
-      type: object
-      nullable: true
-      required:
-      - id
-      - status
-      properties:
-        id:
-          type: integer
-          format: int64
-        status:
-          type: string
-    AttentionFollowUpView:
-      type: object
-      nullable: true
-      required:
-      - id
-      - dueAt
-      - waiting
-      - proposed
-      - agentProposed
-      properties:
-        id:
-          type: string
-          format: uuid
-        dueAt:
-          type: string
-          format: date-time
-          nullable: true
-        waiting:
-          type: boolean
-        proposed:
-          type: boolean
-        agentProposed:
-          type: boolean
-    AttentionReportView:
-      type: object
-      nullable: true
-      description: 보고 카드의 요약이다. 다른 카드에서는 null 이다
-      required:
-      - checkId
-      - agentCode
-      - changed
-      - done
-      - evidence
-      - needsApproval
-      - next
-      properties:
-        checkId:
-          type: integer
-          format: int64
-        agentCode:
-          type: string
-        changed:
-          type: array
-          items:
-            type: string
-        done:
-          type: array
-          items:
-            type: string
-        evidence:
-          type: array
-          items:
-            type: string
-        needsApproval:
-          type: array
-          items:
-            type: string
-        next:
-          type: array
-          items:
-            type: string
-    AttentionWhyView:
-      type: object
-      required:
-      - trigger
-      - signals
-      - confidence
-      - sources
-      properties:
-        trigger:
-          type: string
-        signals:
-          type: array
-          items:
-            type: string
-        confidence:
-          type: string
-        sources:
-          type: array
-          items:
-            $ref: '#/components/schemas/AttentionSourceView'
-    AttentionSourceView:
-      type: object
-      required:
-      - source
-      - ref
-      - asOf
-      properties:
-        source:
-          type: string
-        ref:
-          type: string
-        asOf:
-          type: string
-          format: date-time
-          nullable: true
     ScheduleRequest:
       type: object
       properties:
@@ -1314,6 +1032,47 @@ components:
       - instruction
       - schedule
       - title
+    UpdateTaskRequest:
+      type: object
+      description: 작업을 고치는 요청이다. 보내지 않은 칸은 기본값으로 저장한다. modelTier 를 비우거나 null 로 보내면 저장한 모델 단계를 지운다
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          minLength: 0
+        instruction:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        schedule:
+          $ref: '#/components/schemas/ScheduleRequest'
+        conversationMode:
+          type: string
+          enum:
+          - NEW_PER_RUN
+          - SINGLE
+        missedPolicy:
+          type: string
+          enum:
+          - RUN_ONCE
+          - SKIP
+        notify:
+          type: string
+          enum:
+          - ALWAYS
+          - ON_FAILURE
+          - NEVER
+        modelTier:
+          $ref: '#/components/schemas/TaskModelTier'
+        baseHash:
+          type: string
+          minLength: 1
+          description: 고치기 전에 읽은 작업의 contentHash 다. 그사이 작업의 내용이 바뀌었으면 저장하지 않고 TASK_STALE 로 답한다
+      required:
+      - baseHash
+      - instruction
+      - schedule
+      - title
     ScheduleView:
       type: object
       required:
@@ -1351,6 +1110,7 @@ components:
       - notify
       - modelTier
       - createdAt
+      - contentHash
       properties:
         id:
           type: string
@@ -1402,6 +1162,9 @@ components:
         createdAt:
           type: string
           format: date-time
+        contentHash:
+          type: string
+          description: 고칠 수 있는 내용(이름, 지시, 시각, 대화 방식, 놓친 실행, 알림, 모델 단계)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
     BriefingRequest:
       type: object
       properties:
@@ -1702,38 +1465,6 @@ components:
           description: 연결할 대화의 공개 식별자다. 비우거나 null 이면 연결하지 않는다
       required:
       - title
-    SnoozeRequest:
-      type: object
-      properties:
-        card:
-          type: string
-        itemKey:
-          type: string
-        until:
-          type: string
-          format: date-time
-        requestKey:
-          type: string
-    HideRequest:
-      type: object
-      properties:
-        card:
-          type: string
-        itemKey:
-          type: string
-        stateKey:
-          type: string
-        requestKey:
-          type: string
-    EventRequest:
-      type: object
-      properties:
-        itemKey:
-          type: string
-        stateKey:
-          type: string
-        type:
-          type: string
     StartedResponse:
       type: object
       required:
@@ -1784,55 +1515,6 @@ components:
           type: string
           format: date-time
           nullable: true
-    CardView:
-      type: object
-      required:
-      - key
-      - status
-      - nowCount
-      - moreCount
-      - items
-      properties:
-        key:
-          $ref: '#/components/schemas/AttentionCardKey'
-        status:
-          $ref: '#/components/schemas/AttentionCardStatus'
-        nowCount:
-          type: integer
-          format: int32
-          description: 상한을 적용하기 전 이 카드의 NOW 항목 수다
-        moreCount:
-          type: integer
-          format: int32
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/AttentionItemView'
-    ViewResponse:
-      type: object
-      required:
-      - readAt
-      - nowCount
-      - cards
-      properties:
-        readAt:
-          type: string
-          format: date-time
-        nowCount:
-          type: integer
-          format: int32
-        cards:
-          type: array
-          items:
-            $ref: '#/components/schemas/CardView'
-    SummaryResponse:
-      type: object
-      required:
-      - nowCount
-      properties:
-        nowCount:
-          type: integer
-          format: int32
     CheckStatusLastCheckView:
       type: object
       nullable: true
@@ -1972,32 +1654,6 @@ components:
       - handoff
       - ask
       - question
-    AttentionLevel:
-      type: string
-      description: 지금 볼 일인지 나중에 봐도 되는지다
-      enum:
-      - NOW
-      - LATER
-    AttentionChannel:
-      type: string
-      description: 화면 안에서 보인다
-      enum:
-      - IN_APP
-    AttentionCardKey:
-      type: string
-      description: 지금 화면의 카드 종류다
-      enum:
-      - failures
-      - needs_me
-      - delegated
-      - continue
-      - reports
-    AttentionCardStatus:
-      type: string
-      description: 카드를 읽었는지다
-      enum:
-      - OK
-      - UNAVAILABLE
     TaskModelTier:
       type: string
       description: 예약 작업의 모델 단계다. 따로 정하지 않았으면 null 이다

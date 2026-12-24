@@ -89,6 +89,14 @@ class DeployCheckObserver {
     }
 
 
+    /**
+     * 그 대화에 아직 전하지 않은 끝난 맡긴 결과가 없는가. 예약 작업이 스킬로 맡긴 실행은 부모가 없어 {@link #delegationSettled} 의 자손에 들지 않으므로 이것으로 본다.
+     */
+    boolean resultsDelivered(Long conversationId) {
+        return executions.findUndeliveredResults(conversationId).isEmpty();
+    }
+
+
     /** 그 실행 줄의 오류 코드다. 줄이 없거나 실패하지 않았으면 null 이다. */
     String errorCodeOf(Long executionId) {
         return executionId == null ? null : executions.findById(executionId).map(AgentExecution::errorCode).orElse(null);

@@ -200,7 +200,7 @@ function CandidateFacts({
           href={candidate.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="underline underline-offset-2 hover:text-foreground"
+          className="touch-area underline underline-offset-2 hover:text-foreground"
         >
           {candidate.store}
         </a>
@@ -274,7 +274,7 @@ function CandidateFacts({
           href={candidate.compareUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="underline underline-offset-2 hover:text-foreground"
+          className="mb-1.5 inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground"
         >
           가격비교 보기
         </a>
@@ -320,7 +320,7 @@ function FoldedComparisons({
       className="border-t border-border pt-2 text-xs text-muted-foreground"
       data-testid="purchase-choice-folded"
     >
-      <summary className="cursor-pointer">
+      <summary className="touch-area cursor-pointer">
         {excluded ? "비교에서 뺀 상품" : "그 밖에 비교한 상품"} {rows.length}개
       </summary>
       <ul className="mt-1 list-disc space-y-1 pl-4">

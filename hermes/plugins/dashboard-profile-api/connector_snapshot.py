@@ -8,15 +8,15 @@ import os
 
 from .common import (CONNECTOR_HOST_MARKER, MANAGED_MARKER, _env_line_key, _failure_kind,
                      _missing_profile, _profile_rejection, logger)
-from .connector_guard import _strict_json
-from .connector_diagnostics import snapshot_diagnostics_scope
+from .connector.guard.core import _strict_json
+from .connector.transport.diagnostics import snapshot_diagnostics_scope
 from .connector_guard_validation import _same_json
-from .connector_launch import REQUEST_VALUE_KEYS, _binding_env
+from .connector.binding.launch import REQUEST_VALUE_KEYS, _binding_env
 from .connector_manifest import _connector_manifest, _entry_mode
-from .connector_mcp import _mcp_sdk_problem
+from .connector.transport.mcp import _mcp_sdk_problem
 from .connector_run import _installed_server_env, _installed_owner_attachments
 from .connector_schema import BIND_MODE, CONNECTOR_ID_RE, CONNECTOR_STATE
-from .connector_snapshot_manifest import SNAPSHOT_ENV, SNAPSHOT_FLAG
+from .connector.declaration.snapshot import SNAPSHOT_ENV, SNAPSHOT_FLAG
 from .connector_snapshot_job import JOB_ERRORS, _job_args, _job_result, _authorize_url
 from .connector_state import _connector_state
 
@@ -65,7 +65,7 @@ def _snapshot_args(args):
                 raise ValueError("asset 경로 상한 초과")
 
 
-def _snapshot_env(profile, manifest, body=None):
+def _snapshot_env(profile, manifest, body):
     from hermes_cli.profiles import get_profile_dir
     directory = get_profile_dir(profile)
     managed = (directory / MANAGED_MARKER).is_file()
@@ -83,8 +83,8 @@ def _snapshot_env(profile, manifest, body=None):
     if set(installed) & SNAPSHOT_ENV or {_env_line_key(line) for line in text.splitlines()} & SNAPSHOT_ENV:
         raise PermissionError
     server = manifest["server"]
-    # 본문 `values` 가 있으면 그 값, 없으면 실행기 정의는 보관 파일, 옛 정의는 `.env` 에서 칸 값을 읽는다.
-    env = dict(_binding_env(directory, manifest, state[manifest["id"]], body))
+    # 칸 값은 본문 `values` 에서만 받는다. 없으면 `ValueError` 다.
+    env = dict(_binding_env(manifest, body))
     env.update({name: server["env"][name] for name in manifest["operator_env"]})
     if manifest["owner_attachments_env"] is not None:
         env[manifest["owner_attachments_env"]] = _installed_owner_attachments(installed, manifest)

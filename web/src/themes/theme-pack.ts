@@ -48,6 +48,18 @@ export const PACK_COLORS = [
   "code-comment",
 ] as const;
 
+/**
+ * 밝기마다 다른 바탕의 물결 그림에 쓰는 색이다. `#rrggbb` 로 적는다. 화면 틀(`globals.css` 의 `.backdrop-waves`)이 바탕색 위에
+ * 한 번만 그린다. 그림 위에 바로 놓이는 글자가 있어 대비 검사가 색마다 계산한다. 그림이 없는 팩은 화면 바탕색을 적는다.
+ */
+export const PACK_WAVES = ["wave-1", "wave-2", "wave-3"] as const;
+
+/**
+ * 밝기마다 다른 카드와 비서 말풍선의 불투명도(`88%`)다. 생성기가 `card` 의 색에 준다. 투명도를 줄이면 `card` 를 그대로 칠한다.
+ * 카드는 흐리지 않으므로 스크롤하는 내용 위에 뜨는 면에는 `card` 대신 불투명한 `popover` 를 쓴다.
+ */
+export const PACK_CARD = ["card-opacity"] as const;
+
 /** 밝기마다 다른 그림자다. `float-shadow` 는 입력창처럼 바탕 위에 떠 있는 상자에 쓴다. */
 export const PACK_SHADOWS = ["card-shadow", "float-shadow"] as const;
 
@@ -89,12 +101,17 @@ export const PACK_SIZES = [
 ] as const;
 
 export type PackColor = (typeof PACK_COLORS)[number];
+export type PackWave = (typeof PACK_WAVES)[number];
+export type PackCard = (typeof PACK_CARD)[number];
 export type PackShadow = (typeof PACK_SHADOWS)[number];
 export type PackGlass = (typeof PACK_GLASS)[number];
 export type PackSize = (typeof PACK_SIZES)[number];
 
 /** 한 밝기의 값이다. */
-export type ThemePackMode = Record<PackColor | PackShadow | PackGlass, string>;
+export type ThemePackMode = Record<
+  PackColor | PackWave | PackCard | PackShadow | PackGlass,
+  string
+>;
 
 export type ThemePack = {
   /** 저장하는 이름이다. 파일 이름과 같고, 계정과 기기에 남으므로 나중에 바꾸지 않는다. */

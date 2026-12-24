@@ -19,21 +19,6 @@ import { MemoryDetails } from "./memory-details";
 import type { TopicTarget } from "@/lib/topic-links";
 import type { Memory } from "./memory-list";
 
-/** 목록을 다시 읽은 뒤 기다림을 푼다. 다시 읽기가 실패하면 안내를 보인다. */
-async function reloadThenRelease(
-  reload: () => Promise<void>,
-  setError: (message: string) => void,
-  release: () => void,
-) {
-  try {
-    await reload();
-  } catch {
-    setError("목록을 다시 읽지 못했어요. 화면을 새로 고쳐 주세요.");
-  } finally {
-    release();
-  }
-}
-
 /** 지우기 확인 창의 제목과 설명이다. */
 const DELETE_TEXT = {
   document: {
@@ -62,6 +47,7 @@ export function MemoryItem({
   open,
   readAt,
   entering = false,
+  notice,
   onToggle,
   onChanged,
 }: {
@@ -78,6 +64,8 @@ export function MemoryItem({
   readAt: string;
   /** 화면을 연 뒤에 생긴 줄이다. 등장 움직임을 준다 */
   entering?: boolean;
+  /** 목록이 이 줄에 보이라고 한 안내다. */
+  notice?: string;
   onToggle(): void;
   onChanged(): Promise<void>;
 }) {
@@ -124,7 +112,10 @@ export function MemoryItem({
       return;
     }
     // 보관하면 줄이 다른 목록으로 옮겨 가므로 이 줄은 흐리게 빠진다. 목록 다시 읽기가 실패해 줄이 남아도 단추를 다시 쓸 수 있게 기다림을 푼다.
-    exit(() => reloadThenRelease(onChanged, setError, () => setPending(null)));
+    exit(async () => {
+      await onChanged();
+      setPending(null);
+    });
   }
 
   async function saved() {
@@ -187,9 +178,9 @@ export function MemoryItem({
       leaving={leaving}
       entering={entering}
     >
-      {error ? (
+      {(error ?? notice) ? (
         <p role="alert" className="mb-2 text-sm text-destructive">
-          {error}
+          {error ?? notice}
         </p>
       ) : null}
       {editing && editable ? (
@@ -203,6 +194,7 @@ export function MemoryItem({
           <MemoryEditForm
             memory={memory}
             onCancel={() => setEditing(false)}
+            onStale={() => void onChanged()}
             onSaved={saved}
           />
         )
@@ -264,7 +256,7 @@ function MemoryActions({
 }) {
   const busy = pending !== null;
   return (
-    <div className="mt-3 flex flex-wrap gap-2">
+    <div className="mt-3 flex flex-wrap gap-x-2 gap-y-3">
       {canEditText ? (
         <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>
           고치기

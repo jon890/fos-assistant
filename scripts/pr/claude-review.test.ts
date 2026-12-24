@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   DEFAULT_MODEL,
@@ -10,6 +20,7 @@ import {
   modelsUsed,
   needsModel,
   openThreads,
+  reviewPrompt,
   skipReason,
 } from "./claude-review.ts";
 
@@ -196,16 +207,41 @@ test("리뷰 작업이 실패해도 게시 job 이 돌아 claude-review 체크�
   );
 });
 
+test("옛 workflow 가 지시문을 작업 폴더에 받지 않았어도 기본 브랜치 커밋에서 읽는다", () => {
+  const origin = mkdtempSync(join(tmpdir(), "review-origin-"));
+  const tools = mkdtempSync(join(tmpdir(), "review-tools-"));
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+      { cwd, stdio: "pipe" },
+    );
+  try {
+    git(origin, "init", "-q");
+    mkdirSync(join(origin, ".github/prompts"), { recursive: true });
+    mkdirSync(join(origin, "scripts/pr"), { recursive: true });
+    writeFileSync(join(origin, ".github/prompts/claude-review.md"), "지시문\n");
+    writeFileSync(join(origin, "scripts/pr/a.ts"), "\n");
+    git(origin, "add", "-A");
+    git(origin, "commit", "-qm", "main");
+    git(tools, "clone", "-q", "--no-checkout", origin, ".");
+    git(tools, "sparse-checkout", "set", "--no-cone", "/scripts/pr/");
+    git(tools, "checkout", "-q");
+    assert.ok(!existsSync(join(tools, ".github")));
+    assert.equal(reviewPrompt(tools), "지시문\n");
+  } finally {
+    rmSync(origin, { recursive: true, force: true });
+    rmSync(tools, { recursive: true, force: true });
+  }
+});
+
 test("워크플로가 받는 도구와 지시문의 기준 문서가 저장소에 있다", () => {
   const listed = [...modelJob.matchAll(/^ {12}\/(\S+)$/gm)].map(
     (match) => match[1],
   );
   assert.ok(listed.length > 0);
   for (const file of listed) assert.ok(existsSync(file), file);
-  const prompt = readFileSync(
-    ".github/workflows/claude-review-prompt.txt",
-    "utf8",
-  );
+  const prompt = readFileSync(".github/prompts/claude-review.md", "utf8");
   const guide = /`\.claude-review\/tools\/([^`]+)`/.exec(prompt)?.[1] ?? "";
   assert.ok(listed.includes(guide), guide);
 });

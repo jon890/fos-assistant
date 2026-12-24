@@ -11,11 +11,13 @@ const capture = (overrides: Partial<MemoryCapture>): MemoryCapture => ({
   id: 1,
   memoryId: 2,
   executionId: 3,
+  answerExecutionId: 3,
   kind: "CREATED",
   status: "ACCEPTED",
   title: "이사 준비",
   content: "다음 달 15일까지",
   alwaysInject: false,
+  revision: 1,
   createdAt: "2026-12-03T00:00:00Z",
   ...overrides,
 });

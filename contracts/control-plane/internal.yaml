@@ -1120,6 +1120,21 @@ components:
           format: int64
           nullable: true
           description: 캐시 읽기 토큰. 모르면 null 이다
+        reasoning_tokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: 출력 가운데 추론 토큰. 모르면 null 이다
+        cache_write_tokens:
+          type: integer
+          format: int64
+          nullable: true
+          description: 캐시 쓰기 토큰. 모르면 null 이다
+        describe_calls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 응답이 부른 도구 설명 읽기(tool_describe) 수. 모르면 null 이다
         expected:
           type: integer
           format: int32

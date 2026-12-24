@@ -14,13 +14,11 @@ import com.bifos.assistant.memory.application.MemoryProvenanceLinks;
 import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemorySources;
-import com.bifos.assistant.memory.application.MemoryTextMigration;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryRememberOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
-import com.bifos.assistant.memory.domain.MemoryEmbeddingVector;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
@@ -38,7 +36,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +47,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -92,9 +88,6 @@ class MemoryEncryptionTest {
 
     @Autowired
     Environment environment;
-
-    @Autowired
-    MemoryTextMigration migration;
 
     @Autowired
     MemoryCaptureService captures;
@@ -216,7 +209,7 @@ class MemoryEncryptionTest {
     void reviseAndDeleteKeepCiphertextOnly() {
         Memory memory = memories.create(ADMIN, MemoryScope.USER, TITLE, FIRST, false);
 
-        memories.update(ADMIN, memory.id(), SECOND, false);
+        memories.update(ADMIN, memory.id(), SECOND, false, 1);
         assertSealed(memoryRow(memory.id()), TITLE, FIRST, SECOND);
         assertThat(reread(memory.id()).content()).isEqualTo(SECOND);
 
@@ -274,7 +267,7 @@ class MemoryEncryptionTest {
         assertThat(memories.alwaysInjectedFor(ADMIN, MemoryAccess.of(Set.of("core"))))
             .extracting(Memory::id)
             .containsExactly(readable.id());
-        assertCode(() -> memories.update(ADMIN, broken.id(), "덮어쓰기", false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
+        assertCode(() -> memories.update(ADMIN, broken.id(), "덮어쓰기", false, 1), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertCode(() -> memories.contentOf(reread(broken.id())), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         memories.delete(ADMIN, broken.id());
         assertThat(repository.findById(broken.id())).isEmpty();
@@ -319,7 +312,7 @@ class MemoryEncryptionTest {
 
         assertCode(() -> memories.create(locked, MemoryScope.USER, TITLE, FIRST, false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertCode(() -> memories.proposeUser(locked, TITLE, FIRST, 1L), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
-        assertCode(() -> memories.update(locked, plain, SECOND, false), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
+        assertCode(() -> memories.update(locked, plain, SECOND, false, 1), ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE);
         assertThat(captures.remember(locked, CORE, remember(TITLE, FIRST)).outcome())
             .isEqualTo(MemoryRememberOutcome.ENCRYPTION_UNAVAILABLE);
 
@@ -343,91 +336,22 @@ class MemoryEncryptionTest {
 
     @Test
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("이관한 옛 줄도 목록에 본문이 보이고 목록 경로로 고치며 받은 collection 의 에이전트에 실린다")
-    void migratedRowsAreOrdinary() {
+    @DisplayName("평문으로 남은 옛 줄도 목록에 본문이 보이고 고치면 줄과 revision 이 암호문이 되며 받은 collection 의 에이전트에 실린다")
+    void plainRowsStayReadableAndSealOnRevision() {
         Long former = insertRow("USER", ADMIN.id(), null, "옛 제목", FIRST);
-        assertThat(migration.migrate()).isEqualTo(1);
 
         assertThat(listOf(ADMIN)).singleElement().satisfies(view -> {
             assertThat(view.title()).isEqualTo("옛 제목");
             assertThat(view.content()).isEqualTo(FIRST);
             assertThat(view.unreadable()).isFalse();
         });
-        memories.update(ADMIN, former, SECOND, false);
+        memories.update(ADMIN, former, SECOND, false, 1);
         assertThat(reread(former).content()).isEqualTo(SECOND);
+        assertSealed(memoryRow(former), SECOND);
+        assertThat(revisionRows(former)).singleElement().satisfies(row -> assertSealed(row, FIRST));
+        assertThat(memories.revisionsOf(ADMIN, former)).singleElement().extracting(MemoryRevision::content).isEqualTo(FIRST);
         assertThat(memories.indexedFor(ADMIN, CORE)).extracting(Memory::id).containsExactly(former);
         assertThat(memories.bodyFor(ADMIN, CORE, former).content()).isEqualTo(SECOND);
-    }
-
-
-    @Test
-    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("기동 이관은 평문 줄과 revision 을 데이터 key 로 다시 쓰고 글의 해시가 같으며 두 번 돌려도 바뀌지 않는다")
-    void migrationRewritesPlainRows() {
-        Long userId = insertRow("USER", 1L, null, "옛 제목", SECOND);
-        Long groupId = insertRow("GROUP", null, 1L, TITLE, FIRST);
-        jdbc.update(
-            """
-                INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, collection, entry_type,
-                    status, title, content, retrieval, changed_at)
-                VALUES (?, 1, 'UPDATED', 'USER', 1, 'core', 'MEMORY', 'ACCEPTED', '옛 제목', ?, 'SEARCH', CURRENT_TIMESTAMP(6))
-                """,
-            userId, SECOND);
-        Map<Long, String> before = Map.of(
-            userId, Sha256.hex(reread(userId).content()), groupId, Sha256.hex(reread(groupId).content()));
-
-        assertThat(migration.migrate()).isEqualTo(3);
-
-        assertSealed(memoryRow(userId), SECOND);
-        assertSealed(memoryRow(groupId), TITLE, FIRST);
-        assertThat(revisionRows(userId)).singleElement().satisfies(row -> assertSealed(row, SECOND));
-        before.forEach((id, hash) -> assertThat(Sha256.hex(reread(id).content())).isEqualTo(hash));
-        assertThat(reread(userId).title()).isEqualTo("옛 제목");
-        assertThat(memories.revisionsOf(ADMIN, userId)).singleElement().extracting(MemoryRevision::content).isEqualTo(SECOND);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE data_key_id IS NULL", Long.class)).isZero();
-        assertThat(migration.migrate()).isZero();
-    }
-
-
-    @Test
-    @DisplayName("지운 값을 확정해 비운 revision 은 기동 이관이 암호화하지 않아 지우기 정리와 번갈아 같은 줄을 되풀이해 쓰지 않는다")
-    void migrationSkipsBlankedErasedRevisions() {
-        Long memoryId = insertRow("USER", 1L, null, "제목", SECOND);
-        jdbc.update(
-            """
-                INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, collection, entry_type,
-                    status, title, content, retrieval, changed_at, erased_at)
-                VALUES (?, 1, 'UPDATED', 'USER', 1, 'core', 'MEMORY', 'ACCEPTED', '', '', 'SEARCH', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-                """,
-            memoryId);
-
-        // 첫 기동: 메모리 줄만 옮기고 비운 revision 은 건드리지 않는다
-        assertThat(migration.migrate()).isEqualTo(1);
-        assertThat(revisionRows(memoryId)).singleElement().satisfies(row -> {
-            assertThat(row.get("CONTENT")).isEqualTo("");
-            assertThat(row.get("DATA_KEY_ID")).isNull();
-        });
-        // 두 번째 기동도 같은 줄을 세지 않는다
-        assertThat(migration.migrate()).isZero();
-        assertThat(revisionRepository.findIdsWithoutDataKey()).isEmpty();
-    }
-
-
-    @Test
-    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("이관이 한 줄에서 실패해도 다른 줄은 옮기고, 실패한 줄은 옛 모양 그대로이며 로그에 번호만 남는다")
-    void migrationFailureLeavesOnlyThatRow(CapturedOutput output) {
-        // 주인이 빈 개인 기억은 주인 key 를 고를 수 없어 옮기지 못한다
-        Long broken = insertRow("USER", null, null, "깨진 줄", "깨진-표식-1188");
-        Long plain = insertRow("USER", 1L, null, TITLE, FIRST);
-
-        assertThat(migration.migrate()).isEqualTo(1);
-
-        assertSealed(memoryRow(plain), TITLE, FIRST);
-        assertThat(memoryRow(broken))
-            .containsEntry("CONTENT", "깨진-표식-1188")
-            .containsEntry("DATA_KEY_ID", null);
-        assertThat(output.getOut()).contains("memoryIds=[" + broken + "]").doesNotContain("깨진-표식-1188", FIRST);
     }
 
 
@@ -446,57 +370,6 @@ class MemoryEncryptionTest {
 
 
     @Test
-    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("기동 이관은 평문 SHA-256 이던 제안 중복 키와 임베딩 지문을 주인 key 의 HMAC 으로 바꾸고 벡터는 그대로 두며 두 번 돌려도 바뀌지 않는다")
-    void rekeyHashesReplacesPlainHashes() {
-        Memory proposed = memories.proposeUser(ADMIN, TITLE, FIRST, 1L);
-        String plainKey = Sha256.hex(ADMIN.id() + "\u0000" + TITLE + "\u0000" + FIRST);
-        jdbc.update("UPDATE memory SET proposal_dedup_key = ? WHERE id = ?", plainKey, proposed.id());
-        String text = TITLE + "\n" + FIRST;
-        byte[] plainFingerprint = Sha256.newDigest().digest(("test-model\n" + text).getBytes(StandardCharsets.UTF_8));
-        MemoryEmbeddingRows.write(jdbc, proposed.id(), "test-model", plainFingerprint, new float[] {1f});
-        Memory stale = memories.create(ADMIN, MemoryScope.USER, "낡은 지문", SECOND, false);
-        MemoryEmbeddingRows.write(jdbc, stale.id(), "test-model", new byte[32], new float[] {1f});
-
-        assertThat(migration.rekeyHashes()).isEqualTo(3);
-
-        assertThat(jdbc.queryForObject("SELECT proposal_dedup_key FROM memory WHERE id = ?", String.class, proposed.id()))
-            .isEqualTo(texts.proposalDedupKey(ADMIN.id(), TITLE, FIRST))
-            .isNotEqualTo(plainKey);
-        Map<String, Object> vector = jdbc.queryForMap(
-            "SELECT embedding_fingerprint, embedding_vector FROM memory WHERE id = ?", proposed.id());
-        assertThat((byte[])vector.get("EMBEDDING_FINGERPRINT"))
-            .isEqualTo(texts.embeddingFingerprint(MemoryScope.USER, ADMIN.id(), "test-model", text).orElseThrow())
-            .isNotEqualTo(plainFingerprint);
-        assertThat((byte[])vector.get("EMBEDDING_VECTOR")).isEqualTo(MemoryEmbeddingVector.encode(new float[] {1f}));
-        assertThat(jdbc.queryForObject("SELECT embedding_fingerprint FROM memory WHERE id = ?", byte[].class, stale.id()))
-            .as("지금 글과 맞지 않는 지문은 벡터째 비워 다시 채우게 한다")
-            .isNull();
-        assertThat(migration.rekeyHashes()).isZero();
-    }
-
-
-    @Test
-    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("같은 글의 제안이 이미 HMAC 키를 가졌으면 SHA-256 키로 남은 줄은 키를 비워 평문 해시를 남기지 않는다")
-    void rekeyClearsCollidingDedupKey() {
-        Memory first = memories.proposeUser(ADMIN, TITLE, FIRST, 1L);
-        // 직전 이미지로 되돌린 동안 같은 글의 제안이 SHA-256 키로 하나 더 생겼다
-        String plainKey = Sha256.hex(ADMIN.id() + "\u0000" + TITLE + "\u0000" + FIRST);
-        Long second = insertRow("USER", ADMIN.id(), null, TITLE, FIRST);
-        jdbc.update("UPDATE memory SET status = 'PROPOSED', proposal_dedup_key = ? WHERE id = ?", plainKey, second);
-        assertThat(migration.migrate()).isEqualTo(1);
-
-        assertThat(migration.rekeyHashes()).isEqualTo(1);
-
-        assertThat(jdbc.queryForObject("SELECT proposal_dedup_key FROM memory WHERE id = ?", String.class, second)).isNull();
-        assertThat(jdbc.queryForObject("SELECT proposal_dedup_key FROM memory WHERE id = ?", String.class, first.id()))
-            .isEqualTo(texts.proposalDedupKey(ADMIN.id(), TITLE, FIRST));
-        assertThat(migration.rekeyHashes()).isZero();
-    }
-
-
-    @Test
     @DisplayName("요약은 제목과 본문처럼 데이터 key 의 암호문으로 남고 다시 읽으면 원래 글이며 고치면 물러난 revision 에도 이전 요약이 암호문으로 남는다")
     void summaryIsSealedAndKeptInRevision() {
         Memory saved = insertWithSummary();
@@ -505,7 +378,7 @@ class MemoryEncryptionTest {
         assertThat(sealedSummary).startsWith("v1.").doesNotContain(SUMMARY);
         assertThat(reread(saved.id()).summary()).isEqualTo(SUMMARY);
 
-        memories.update(ADMIN, saved.id(), SECOND, false);
+        memories.update(ADMIN, saved.id(), SECOND, false, 1);
 
         String revisionSummary = jdbc.queryForObject(
             "SELECT summary FROM memory_revision WHERE memory_id = ?", String.class, saved.id());
@@ -545,30 +418,11 @@ class MemoryEncryptionTest {
     }
 
 
-    @Test
-    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("기동 이관은 평문 줄의 평문 요약도 함께 데이터 key 로 다시 쓰고, 이관 전 요약(NULL)은 NULL 로 둔다")
-    void migrationRewritesSummaryAndKeepsPending() {
-        Long withSummary = insertRow("USER", 1L, null, TITLE, FIRST);
-        jdbc.update("UPDATE memory SET summary = ? WHERE id = ?", SUMMARY, withSummary);
-        Long pending = insertRow("USER", 1L, null, "옛 제목", SECOND);
-
-        migration.migrate();
-
-        assertThat(jdbc.queryForObject("SELECT summary FROM memory WHERE id = ?", String.class, withSummary))
-            .startsWith("v1.").doesNotContain(SUMMARY);
-        assertThat(reread(withSummary).summary()).isEqualTo(SUMMARY);
-        assertThat(jdbc.queryForObject("SELECT summary FROM memory WHERE id = ?", String.class, pending)).isNull();
-        assertThat(reread(pending).readable()).isTrue();
-        assertThat(reread(pending).storedSummary()).isNull();
-    }
-
-
     /** 요약을 가진 개인 기억을 넣는다. 암호문은 넣은 뒤 같은 트랜잭션에서 적으므로 트랜잭션 안에서 넣는다. */
     private Memory insertWithSummary() {
         return new TransactionTemplate(transactionManager).execute(status -> texts.insert(Memory.remembered(
             ADMIN.id(), TITLE, FIRST, MemoryPlacement.core(MemoryRetrieval.SEARCH), null, null,
-            Instant.parse("2026-11-20T00:00:00Z")).fillSummary(SUMMARY, null)));
+            Instant.parse("2026-11-20T00:00:00Z")).fillSummary(SUMMARY)));
     }
 
 

@@ -44,7 +44,7 @@ export function MemoryFilterSelect({
   onChange(next: MemoryFilter): void;
 }) {
   return (
-    <div className="relative min-w-0">
+    <div className="relative min-w-0 flex-[1_1_8.5rem]">
       <select
         aria-label="기억 거르기"
         className="focus-visible:control-focus h-11 w-full appearance-none truncate rounded-md border border-input bg-card pl-3 pr-8 text-base text-card-foreground md:text-sm"

@@ -15,7 +15,7 @@ export function ConnectorNotFound() {
       <Link
         href="/connections"
         data-testid="connector-not-found"
-        className="text-sm text-foreground underline underline-offset-4"
+        className="touch-area text-sm text-foreground underline underline-offset-4"
       >
         서비스 연결로 돌아가기
       </Link>

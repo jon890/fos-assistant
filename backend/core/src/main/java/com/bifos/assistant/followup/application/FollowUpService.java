@@ -150,7 +150,7 @@ public class FollowUpService {
 
 
     /**
-     * 그 사용자의 {@code PROPOSED} 와 {@code OPEN} 을 만든 순서로 낸다. 먼저 알리기의 판정이 읽는다. 연결한 대화를 지웠으면 그 줄의
+     * 그 사용자의 {@code PROPOSED} 와 {@code OPEN} 을 만든 순서로 낸다. 연결한 대화를 지웠으면 그 줄의
      * 공개 식별자는 null 이다.
      */
     @Transactional(readOnly = true)
@@ -422,7 +422,7 @@ public class FollowUpService {
 
 
     /**
-     * 판단 피드백 사건이다. 열쇠는 지금 화면의 {@code itemKey} 와 같고, 판은 제목 열쇠다. 제목은 담지 않는다. 트랜잭션 안에서 부르면 커밋한
+     * 판단 피드백 사건이다. 열쇠는 {@code follow_up:<공개 식별자>} 이고, 판은 제목 열쇠다. 제목은 담지 않는다. 트랜잭션 안에서 부르면 커밋한
      * 뒤에 남는다.
      */
     static FeedbackEntry feedbackOf(

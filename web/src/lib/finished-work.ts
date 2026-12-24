@@ -69,8 +69,8 @@ export type FinishedItem = {
   agent: AgentLabel | null;
   detail: FinishedDetail;
   chat: ChatPlace | null;
-  /** 맡긴 일 줄만 찬다. 옛 서버 응답에는 없다 */
-  files?: FinishedFile[];
+  /** 맡긴 일 줄만 차고 다른 줄은 빈 목록이다 */
+  files: FinishedFile[];
 };
 
 export type FinishedWorkView = {

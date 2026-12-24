@@ -5,7 +5,6 @@ import { cn } from "cn";
 import { labelIdentity } from "@/lib/delegation";
 import { taskCardKey, taskCardName, type TaskCard } from "@/lib/task-card";
 import { isMultiWork, workCardName } from "@/lib/work-card";
-import { touchTarget } from "./touch-target";
 
 /** 일 카드 머리의 이름이다. 큰 작업 카드는 일 이름, 그 밖은 작업 이름이나 맡은 에이전트 이름이다 */
 export function cardTitle(card: TaskCard): string {
@@ -33,8 +32,7 @@ export function MovedCardLine({
       data-task-key={taskCardKey(card)}
       onClick={() => onGo(card)}
       className={cn(
-        touchTarget,
-        "mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "touch-area mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
       )}
     >
       <ListChecks

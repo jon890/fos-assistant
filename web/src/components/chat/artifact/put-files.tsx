@@ -36,13 +36,13 @@ export function PutFiles({ files }: { files: MessageArtifact[] }) {
               </span>
               <a
                 href={vaultContentUrl(file.vaultItemId, true)}
-                className="shrink-0 text-xs underline-offset-4 hover:underline"
+                className="touch-area shrink-0 text-xs underline-offset-4 hover:underline"
               >
                 내려받기
               </a>
               <Link
                 href={`/files?item=${file.vaultItemId}`}
-                className="shrink-0 text-xs underline-offset-4 hover:underline"
+                className="touch-area shrink-0 text-xs underline-offset-4 hover:underline"
               >
                 내 파일에서 보기
               </Link>

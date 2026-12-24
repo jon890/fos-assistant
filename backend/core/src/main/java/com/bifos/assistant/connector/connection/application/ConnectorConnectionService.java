@@ -241,7 +241,7 @@ public class ConnectorConnectionService {
      *
      * @param write 값을 암호문 칸에(옛 대시보드면 보관 파일에) 쓰고 단추 연결은 대시보드 commit 을 한다. {@code ConnectorOAuthFlowConflict} 는
      * 나중 흐름이 이긴 것이라 그대로 나가고, 저장 거절({@code ApiException})은 되돌린다. 그 밖의 실패는 연결을 {@code PENDING} 으로 남긴다
-     * @param vaultStored 보관 파일에 값을 썼는가. 거짓이어도 앞서 남은 파일이 있으면 옮기기가 지울 때까지 옮기기 대상으로 남는다
+     * @param vaultStored 보관 파일에 값을 썼는가. 거짓이어도 앞서 적은 표시는 해제할 때까지 남는다
      */
     public ConnectionSnapshot store(CurrentUser user, ConnectorManifest manifest, Consumer<ConnectorConnection> write,
         ConnectionFields fields, ListedTools listed, boolean vaultStored) {
@@ -319,8 +319,7 @@ public class ConnectorConnectionService {
             // 바인딩 떼기가 실패했을 때 허락만 사라지지 않게 모두 뗀 뒤에 취소한다. 취소가 실패해도 해제는 잇는다(스펙 REQ8).
             revoke = oauth.revoke(connection, manifest);
             step = STEP_VAULT;
-            // Hermes 쪽 보관 파일은 지우지 않는다. 대시보드가 더 쓰지 않고, 남은 파일은 대시보드 기동 때 세어 알린다
-            // (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
+            // Hermes 쪽에는 지울 값이 없다. 연결 값은 이 암호문 칸에만 있다(docs/features/platform/user-secret-store/design.md 의 「값 보관」).
             secrets.clear(connection);
         } catch (RuntimeException ex) {
             ConnectorVerifier.warn(step, connectorId, ex);

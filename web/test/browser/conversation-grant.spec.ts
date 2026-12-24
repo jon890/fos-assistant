@@ -4,12 +4,6 @@ import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 const ACTION_ID = "1f0e0d0c-0b0a-4908-8706-050403020100";
 
 type Action = Record<string, unknown> & { status: string };
-type Grant = {
-  grantId: number;
-  title: string;
-  expiresAt: string;
-  agentName: string | null;
-};
 
 function action(overrides: Record<string, unknown> = {}): Action {
   return {
@@ -31,13 +25,8 @@ function action(overrides: Record<string, unknown> = {}): Action {
   };
 }
 
-/** 승인 줄과 대화 허락 읽기를 대역한 대화를 연다. 사건 연결은 붙잡아 둬 다시 읽기를 테스트가 정한다. */
-async function openWith(
-  page: Page,
-  label: string,
-  first: Action[],
-  grants: Grant[] = [],
-) {
+/** 승인 줄 읽기를 대역한 대화를 연다. 사건 연결은 붙잡아 둬 다시 읽기를 테스트가 정한다. */
+async function openWith(page: Page, label: string, first: Action[]) {
   const created = await page.request.post("/api/chat", {
     data: { text: `${label} ${Date.now()}`, agentCode: "browser" },
   });
@@ -45,7 +34,7 @@ async function openWith(
   const { conversationId } = (await created.json()) as {
     conversationId: string;
   };
-  const state = { actions: first, grants };
+  const state = { actions: first };
   await page.route(
     `**/api/chat/conversations/${conversationId}/events`,
     async () => {
@@ -55,10 +44,6 @@ async function openWith(
   await page.route(
     `**/api/chat/conversations/${conversationId}/connector-actions`,
     (route: Route) => route.fulfill({ json: state.actions }),
-  );
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/connector-conversation-grants`,
-    (route: Route) => route.fulfill({ json: state.grants }),
   );
   await page.goto(`/chat/${conversationId}`);
   return { conversationId, state };
@@ -83,23 +68,10 @@ test("밖으로 나가는 동작과 가려진 내용이 있는 줄에는 이 대
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
-test("서버에 옛 대화 허락이 남아 있어도 답에 허락 목록을 보이지 않는다 @both", async ({
+test("대화 허락을 받을 수 있는 줄이어도 이 대화에서 계속 허용 단추를 보이지 않는다 @both", async ({
   page,
 }) => {
-  await openWith(
-    page,
-    "옛 대화 허락",
-    [action()],
-    [
-      {
-        grantId: 7,
-        title: "이전에 허용한 메모 쓰기",
-        expiresAt: "2099-10-13T00:00:00Z",
-        agentName: null,
-      },
-    ],
-  );
+  await openWith(page, "대화 허락 가능", [action()]);
   await expect(page.getByTestId("approval-approve")).toBeVisible();
-  await expect(page.getByText("이전에 허용한 메모 쓰기")).toHaveCount(0);
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });

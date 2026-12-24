@@ -1,7 +1,5 @@
 package com.bifos.assistant.chat.turn.presentation;
 
-import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
-import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,7 +38,7 @@ class BrowserFrameControllerTest {
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final BrowserRunFrames frames = mock(BrowserRunFrames.class);
     private final BrowserFrameController controller = new BrowserFrameController(currentUser, conversations,
-        new ExecutionAgentQuery(executions), frames, cardKeys());
+        new ExecutionAgentQuery(executions), frames);
 
 
     @BeforeEach
@@ -59,8 +57,8 @@ class BrowserFrameControllerTest {
     @Test
     @DisplayName("그 대화의 실행이면 트리 루트의 카드를 화면이 바뀌었는지와 함께 주고 그림은 JPEG 의 no-store 응답이다")
     void returnsRootCardAndFrame() {
-        when(frames.card(browser(7L), 50L)).thenReturn(Optional.of(new RunCard("news.example.com", true, true)));
-        when(frames.frame(browser(7L), 50L)).thenReturn(Optional.of(new byte[] {1, 2}));
+        when(frames.card(7L, 50L)).thenReturn(Optional.of(new RunCard("news.example.com", true, true)));
+        when(frames.frame(7L, 50L)).thenReturn(Optional.of(new byte[] {1, 2}));
 
         var card = controller.card(CONVERSATION, 51L);
         var frame = controller.frame(CONVERSATION, 51L);
@@ -77,8 +75,8 @@ class BrowserFrameControllerTest {
     @Test
     @DisplayName("항목이 없거나 브라우저가 꺼져 있으면 사이트가 비고 바뀜 표시가 거짓이며 그림은 204 다")
     void emptyWithoutEntry() {
-        when(frames.card(browser(7L), 50L)).thenReturn(Optional.empty());
-        when(frames.frame(browser(7L), 50L)).thenReturn(Optional.empty());
+        when(frames.card(7L, 50L)).thenReturn(Optional.empty());
+        when(frames.frame(7L, 50L)).thenReturn(Optional.empty());
 
         assertThat(controller.card(CONVERSATION, 51L).getBody()).isEqualTo(new BrowserCardResponse(null, false, false));
         var frame = controller.frame(CONVERSATION, 51L);

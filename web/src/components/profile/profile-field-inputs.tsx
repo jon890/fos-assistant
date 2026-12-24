@@ -286,7 +286,10 @@ function DatesInputs({
         ) : null}
         <ul className="flex flex-col gap-2">
           {draft.anniversaries.map((item, index) => (
-            <li key={index} className="flex flex-wrap items-center gap-2">
+            <li
+              key={index}
+              className="flex flex-wrap items-center gap-x-2 gap-y-3"
+            >
               <Input
                 aria-label={`기념일 ${index + 1} 이름`}
                 value={item.name}

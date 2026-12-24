@@ -36,7 +36,7 @@ export function Switch({
         if (!event.defaultPrevented) onCheckedChange(!checked);
       }}
       className={cn(
-        "inline-flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors duration-fast outline-none",
+        "touch-area inline-flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors duration-fast outline-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         // 켜짐과 꺼짐의 색이 이미 달라 투명도를 써도 뜻이 흐려지지 않는다. 저장 중에는 바래지 않는다.
         "disabled:cursor-not-allowed disabled:not-data-loading:opacity-60",

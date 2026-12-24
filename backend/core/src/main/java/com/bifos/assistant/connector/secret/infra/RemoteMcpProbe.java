@@ -19,7 +19,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 칸 있는 원격 플러그인의 원격 서버에 값과 함께 붙어 마지막 목록을 받는다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격
- * 중계」 의 마지막 목록). 등록, 연결 확인, 옮기기가 부른다. 로그에는 플러그인 id 와 까닭 낱말만 남긴다.
+ * 중계」 의 마지막 목록). 등록과 연결 확인이 부른다. 로그에는 플러그인 id 와 까닭 낱말만 남긴다.
  */
 @Slf4j
 @Component

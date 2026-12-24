@@ -129,7 +129,7 @@ export function Composer(props: Props) {
             conversationId={props.conversationId}
             onClear={reply.onClear}
           />
-          {running && reply.target.planChoices === undefined ? (
+          {running && reply.target.planEdit === undefined ? (
             // 대기 줄은 글만 받아 집은 것을 붙일 수 없다(스펙 chat-reference DECISION18). 계획 카드의 「고칠게요」 답장은 대기 줄로 간다
             <p
               data-testid="reply-wait"
@@ -239,7 +239,7 @@ export function Composer(props: Props) {
         ) : null}
         <div
           data-testid="composer-actions"
-          className="flex min-w-0 items-center gap-1"
+          className="flex min-w-0 flex-wrap items-center gap-2"
         >
           {acceptsAttachments ? (
             <AttachMenu
@@ -249,7 +249,8 @@ export function Composer(props: Props) {
               documentsBlocked={readsDocuments === false}
             />
           ) : null}
-          <div className="flex min-w-0 shrink">
+          {/* 글자를 크게 하면 단계 이름이 잘리는 대신 오른쪽 단추가 다음 줄로 내려간다. */}
+          <div className="flex max-w-max min-w-0 shrink grow basis-18">
             <ModelTierPicker
               agentCode={agentCode}
               conversationId={props.conversationId}

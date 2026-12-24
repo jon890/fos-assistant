@@ -23,6 +23,8 @@ function bound(
     status: "READY",
     restartRequired: false,
     applyFailed: false,
+    removed: false,
+    skippedSkills: [],
     ...overrides,
   };
 }
@@ -147,15 +149,27 @@ test("기본 비서를 읽지 못했으면 모든 바인딩을 전문 에이전�
 
 test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
   assert.equal(
-    boundReadiness({ status: "READY", restartRequired: false }),
+    boundReadiness({
+      status: "READY",
+      restartRequired: false,
+      applyFailed: false,
+    }),
     "바로 쓸 수 있어요.",
   );
   assert.equal(
-    boundReadiness({ status: "PENDING", restartRequired: false }),
+    boundReadiness({
+      status: "PENDING",
+      restartRequired: false,
+      applyFailed: false,
+    }),
     "몇 분 안에 자동으로 반영돼요.",
   );
   assert.equal(
-    boundReadiness({ status: "PENDING", restartRequired: true }),
+    boundReadiness({
+      status: "PENDING",
+      restartRequired: true,
+      applyFailed: false,
+    }),
     "자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요.",
   );
   assert.equal(
@@ -170,8 +184,18 @@ test("붙인 직후 언제 쓸 수 있는지 알린다", () => {
 
 test("없앤 플러그인은 반영에 실패했거나 붙어 있어도 쓸 수 없다고만 알린다", () => {
   for (const view of [
-    { status: "PENDING" as const, restartRequired: true, applyFailed: true },
-    { status: "READY" as const, restartRequired: false, applyFailed: false },
+    {
+      status: "PENDING" as const,
+      restartRequired: true,
+      applyFailed: true,
+      skippedSkills: [],
+    },
+    {
+      status: "READY" as const,
+      restartRequired: false,
+      applyFailed: false,
+      skippedSkills: [],
+    },
   ]) {
     assert.equal(
       boundReadiness({ ...view, removed: true }),
@@ -187,6 +211,8 @@ test("시작 단추는 바로 쓸 수 있고 실행 공간 까닭으로 빠진 �
     status: "READY" as const,
     restartRequired: false,
     applyFailed: false,
+    removed: false,
+    skippedSkills: [],
   };
   assert.equal(startReady(ready), true);
   assert.equal(startReady({ ...ready, status: "PENDING" }), false);

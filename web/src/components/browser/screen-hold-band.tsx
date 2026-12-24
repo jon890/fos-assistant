@@ -143,7 +143,7 @@ export function TakeOverConfirm({
       role="alertdialog"
       aria-label="직접 하시겠어요?"
       data-testid="takeover-confirm"
-      className="flex flex-wrap items-center gap-2 rounded-md border border-primary bg-muted px-3 py-2 text-sm"
+      className="flex flex-wrap items-center gap-x-2 gap-y-3 rounded-md border border-primary bg-muted px-3 py-2 text-sm"
     >
       <span className="flex-1">
         {band.kind === "idle"

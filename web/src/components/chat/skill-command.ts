@@ -97,8 +97,8 @@ export type SkillDelegationTarget = {
   agentCode: string;
   agentName: string;
   skills: string[];
-  /** 스킬 이름마다의 설명이다. 이 칸이 없는 옛 응답이면 목록에 이름만 보인다 */
-  skillDescriptions?: Record<string, string>;
+  /** 스킬 이름마다의 설명이다. 설명이 없는 스킬은 목록에 이름만 보인다 */
+  skillDescriptions: Record<string, string>;
 };
 
 /**
@@ -121,7 +121,7 @@ export function delegationDescriptions(
     targets.flatMap((target) =>
       target.skills.map((skill) => [
         `${target.agentName} · ${skill}`,
-        target.skillDescriptions?.[skill] ?? "",
+        target.skillDescriptions[skill] ?? "",
       ]),
     ),
   );

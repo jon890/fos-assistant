@@ -49,7 +49,7 @@ export async function createMemory(
     data: { alwaysInject: false, ...input },
   });
   expect(response.ok()).toBe(true);
-  return (await response.json()) as { id: number };
+  return (await response.json()) as { id: number; revision: number };
 }
 
 export async function createDocument(

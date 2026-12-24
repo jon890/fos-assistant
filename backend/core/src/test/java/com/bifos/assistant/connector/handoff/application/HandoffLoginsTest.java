@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -72,7 +73,8 @@ class HandoffLoginsTest {
     private final LoginWaits follows = new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC());
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, relogins, approvals, mock(ProviderLogins.class),
         turns, simpleAuths, follows, mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class),
-        mock(ConversationNotices.class), mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class), cardKeys());
+        mock(ConversationNotices.class), mock(AppUserRepository.class), mock(TransactionTemplate.class), mock(BackgroundTasks.class),
+        cardKeys(), mock(HandoffLoginDisplays.class));
 
 
     @BeforeEach

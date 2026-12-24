@@ -215,7 +215,7 @@ class ProactiveCheckRun implements CheckTurn {
             return ProactiveCheckInstructions.PROFILE_SEED_RULES;
         }
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
-            return ProactiveCheckInstructions.TASK_SUGGEST_RULES;
+            return ProactiveCheckInstructions.taskSuggest(suggestContext);
         }
         String base = ProactiveCheckInstructions.instructions(viewOnly());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;

@@ -1,16 +1,14 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.infra.ConnectorActionCounts;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -18,8 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 사람 카드(승인, 넘기기)를 띄운 실행 트리의 루트 번호다. 하위 실행이 띄운 카드도 웹이 루트 실행의 답에 맞추게 한다
- * (docs/features/connectors/chat-service-connection/design.md 의 「PR5 브라우저 카드」).
+ * 승인 줄이 어느 실행 트리에서 나왔는지 읽는다. 카드를 그릴 답은 {@link CardPlaceMessages} 가 정한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -27,18 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectorActionRoots {
 
     private final ConnectorActionRepository actions;
-    private final AgentExecutionRepository executions;
+    private final CardPlaceMessages places;
     private final ConnectorActionCounts counts;
-
-
-    /** 실행마다 그 트리의 루트 번호다. 찾지 못한 실행은 빠진다. */
-    public Map<Long, Long> ofExecutions(Collection<Long> executionIds) {
-        List<Long> ids = executionIds.stream().filter(Objects::nonNull).distinct().toList();
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        return executions.findAllById(ids).stream().collect(Collectors.toMap(AgentExecution::id, AgentExecution::treeRootId));
-    }
 
 
     /**
@@ -51,7 +38,7 @@ public class ConnectorActionRoots {
             return Map.of();
         }
         List<ConnectorAction> found = actions.findByConversationIdAndUserIdAndPublicIdIn(conversationId, user.id(), actionIds);
-        Map<Long, Long> roots = ofExecutions(found.stream().map(ConnectorAction::originExecutionId).toList());
+        Map<Long, Long> roots = places.answersOf(found, ConnectorAction::originExecutionId);
         return found.stream()
             .filter(action -> roots.containsKey(action.originExecutionId()))
             .collect(Collectors.toMap(ConnectorAction::publicId, action -> roots.get(action.originExecutionId())));

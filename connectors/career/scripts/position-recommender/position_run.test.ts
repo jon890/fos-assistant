@@ -303,6 +303,7 @@ function operations(
         analyzedNowCount: 1,
         reusedCount: 0,
         pendingCount: 0,
+        pendingSummary: "0건",
         personalExcludedCount: 0,
         failedCount: 0,
         warningSourceCount: 0,

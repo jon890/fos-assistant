@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.handoff.application.dto;
 
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -16,19 +18,21 @@ import java.util.UUID;
  * @param note 카드에 보일 한 줄. 비서가 멈춘 단계를 쓴 글이나 Control Plane 이 정한 확인 안내다(purchase-flow 설계 「PR1 구매 탭 허락」). 없으면 null
  * @param guide 넘겨받은 화면의 한 줄에 보일 비서 글. 비서가 로그인 알림에 쓴 글을 40자로 자른 것이다. 카드 제목에는 쓰지 않는다(handoff-screen 설계 「서버의
  * 비서 글(3번)」). 없거나 풀지 못하면 null
- * @param siteName Control Plane 이 낸 넘기기의 사이트 이름. 사이트 연결 인자나 남긴 탭의 지금 주소로 정한다. 플러그인의 넘기기와 정하지 못한 넘기기는 null
+ * @param siteName Control Plane 이 낸 넘기기의 사이트 이름. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 플러그인의 넘기기와 정하지 못한 넘기기는 null
  * 이고 웹이 {@code connectorTitle} 을 쓴다(handoff-screen 설계 DECISION6). {@link #SITE_NAME_MAX} 자를 넘으면 앞쪽만 남긴다
+ * @param publicSiteName 확인한 공개 이름이다. {@code siteName} 과 같거나 없으면 null 이라 응답에서 빠지고, 지금 웹은 그리지 않는다
  * @param reopened 만료된 결제 인증 화면 대신 새로 띄운 화면인가. {@code note} 는 확인 안내가 쓰므로 따로 알린다(payment-handoff 스펙 DECISION25)
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
     Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName,
-    String closedReason, UUID replacementId, boolean reopened) {
+    String closedReason, UUID replacementId, boolean reopened,
+    @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName) {
 
     public HandoffView(UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
         Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName) {
         this(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, null, null, false);
+            siteName, null, null, false, null);
     }
 
 
@@ -40,26 +44,37 @@ public record HandoffView(
         if (siteName != null && siteName.codePointCount(0, siteName.length()) > SITE_NAME_MAX) {
             siteName = siteName.substring(0, siteName.offsetByCodePoints(0, SITE_NAME_MAX));
         }
+        // 이름표나 등록 도메인과 같은 공개 이름은 응답에서 뺀다
+        publicSiteName = LoginCardState.publishedName(publicSiteName, siteName);
     }
 
 
     /** 탭 번호를 비운 값이다. 웹은 탭 번호 없이 지금 화면을 연다. */
     public HandoffView withoutTab() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, null, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, reopened);
+            siteName, closedReason, replacementId, reopened, publicSiteName);
     }
 
 
     /** 만료된 결제 인증 화면 대신 새로 띄운 화면이라고 표시한 값이다. */
     public HandoffView asReopened() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, true);
+            siteName, closedReason, replacementId, true, publicSiteName);
     }
 
 
-    /** 사이트 이름을 채운 값이다. */
+    /** 사이트 이름을 채운 값이다. 이미 있는 공개 이름은 그대로 둔다. */
     public HandoffView withSiteName(String name) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            name, closedReason, replacementId, reopened);
+            name, closedReason, replacementId, reopened, publicSiteName);
+    }
+
+
+    /**
+     * 이름표나 등록 도메인과 확인한 공개 이름을 채운 값이다. 공개 이름이 이름표나 등록 도메인과 같으면 칸을 비운다.
+     */
+    public HandoffView withPublishedName(String label, String shown) {
+        return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
+            label, closedReason, replacementId, reopened, shown);
     }
 }

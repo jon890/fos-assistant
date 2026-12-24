@@ -64,6 +64,9 @@ type Line = TaskCard["subtasks"][number];
 function line(state: Line["state"], extra: Partial<Line> = {}): Line {
   return {
     subtaskId: 7,
+    offerIds: [],
+    asks: [],
+    lastStepAt: null,
     name: "구매 준비",
     agent: SHOPPING,
     state,

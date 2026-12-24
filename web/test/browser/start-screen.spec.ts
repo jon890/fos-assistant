@@ -5,7 +5,7 @@ import {
   PERSONA_AGENT_CODE,
   test,
 } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { readRoom, waitForStartComposer } from "./helpers.ts";
 import type {
   Locator,
   Page,
@@ -123,9 +123,9 @@ test("주소에 다른 에이전트를 붙여 열어도 기본 비서의 새 대
   });
   const conversationId = new URL(page.url()).pathname.split("/").at(-1);
   // 보낸 대화는 기본 대화다. 대화 목록은 기본 대화를 빼므로 기본 대화를 따로 읽는다.
-  const room = await (await page.request.get("/api/chat/room")).json();
-  expect(room.id).toBe(conversationId);
-  expect(room.agentCode).toBe("browser");
+  const room = await readRoom();
+  expect(room?.id).toBe(conversationId);
+  expect(room?.agentCode).toBe("browser");
 });
 
 test("새 대화 화면에서 @ 를 쳐도 에이전트를 고르는 목록이 뜨지 않는다", async ({

@@ -22,6 +22,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import {
+  hintText,
   loginCardText,
   rejectedText,
   unpressedText,
@@ -257,7 +258,7 @@ export function LoginCard({
     <ChatCardFrame
       {...frame}
       label={head.title}
-      className="mt-2 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
+      className="mt-3 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
       head={<LoginBand mark={mark} title={head.title} sub={head.sub} />}
     >
       <div className="space-y-3 p-4">
@@ -371,7 +372,7 @@ const DISABLED_LINK =
   "disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 disabled:hover:text-muted-foreground";
 
 /** 접힌 카드와 한 줄 카드의 틀이다. 테두리와 바탕은 안쪽 부품이 그린다. */
-const BARE = "mt-2 space-y-2 border-0 bg-transparent p-0";
+const BARE = "mt-3 space-y-2 border-0 bg-transparent p-0";
 
 /** 머리 띠의 제목과 작은 줄이다. 사람이 해야 하는 단계면 그 일을 작은 줄로 쓴다. */
 function bandText(
@@ -414,7 +415,7 @@ function bandText(
   };
 }
 
-/** 칸 위에 둘 안내다. 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
+/** 칸 위에 둘 안내다. 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
   const unpressed = unpressedText(state);
@@ -425,6 +426,8 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
       text: rejectedText(state.siteName, state.siteMessage),
       tone: "error",
     };
+  const hint = hintText(state);
+  if (hint) return { text: hint, tone: "error" };
   const text = loginCardText(state);
   if (!text) return null;
   if (reenter || state.step === "NOT_LOGIN") return { text, tone: "info" };

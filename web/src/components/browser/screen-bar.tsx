@@ -98,7 +98,7 @@ export function ScreenBar({
       </div>
       <div
         data-testid="screen-bar-actions"
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-wrap items-center gap-3"
       >
         {phone && tools ? (
           <>

@@ -247,14 +247,19 @@ function claude(overrides: Record<string, unknown> = {}) {
         id: "claude-haiku-5-5",
         label: "Haiku 5.5",
         efforts: ["low", "medium"],
+        source: "LISTED",
       },
       {
         id: "claude-sonnet-5-5",
         label: "Sonnet 5.5",
         efforts: ["low", "high"],
+        source: "LISTED",
       },
     ],
     tokenReaders: ["anthropic"],
+    modelsRead: true,
+    runtimeVersion: "2.1.355",
+    addedModels: [],
     ...overrides,
   };
 }
@@ -335,8 +340,8 @@ test("Claude 를 켜고 Instant 에 Haiku 5.5, Medium 에 Sonnet 5.5 를 고르�
     .getByRole("region", { name: "그룹 모델 설정" })
     .getByRole("button", { name: "저장" });
   await expect(save).toBeDisabled();
-  await group.getByLabel("Instant 모델").selectOption({ label: "Haiku 5.5" });
-  await group.getByLabel("Medium 모델").selectOption({ label: "Sonnet 5.5" });
+  await group.getByLabel("Instant 모델").selectOption("claude-haiku-5-5");
+  await group.getByLabel("Medium 모델").selectOption("claude-sonnet-5-5");
   await group.getByLabel("Medium 강도").selectOption("high");
   // 공용 Instant 가 Anthropic 직접 호출이 아니므로 토큰 안내가 없다.
   await expect(

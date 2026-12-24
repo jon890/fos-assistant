@@ -103,7 +103,7 @@ export type SentPart = {
   length: number;
   /** 서버가 그 글을 받은 시각이다 */
   sentAt: string;
-  /** 그 글이 가리킨 메시지 번호다. 지난 선택 카드에 한 답이면 그 카드가 든 답이다(open-ask-cards 설계). 옛 응답에는 없다 */
+  /** 그 글이 가리킨 메시지 번호다. 지난 선택 카드에 한 답이면 그 카드가 든 답이다(open-ask-cards 설계). 가리킨 메시지가 없으면 없다 */
   replyMessageId?: number | null;
   /** [이어 하기] 로 보낸 글이면 그 브리핑 답의 항목이나 할 일 보드 대기 카드의 멈춘 일이다. 아니면 없다 */
   resume?: components["schemas"]["ResumeRef"];
@@ -134,8 +134,8 @@ export type ActivitySummary = {
   toolCount: number;
   subagentCount: number;
   durationMs: number | null;
-  /** 쓴 도구와 도우미를 처음 쓴 차례로 한 번씩. 옛 Control Plane 은 보내지 않는다 */
-  uses?: ActivityUse[];
+  /** 쓴 도구와 도우미를 처음 쓴 차례로 한 번씩 */
+  uses: ActivityUse[];
 };
 
 type Schemas = components["schemas"];

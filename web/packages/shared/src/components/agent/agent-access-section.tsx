@@ -201,7 +201,7 @@ export function AgentAccessSection({
           {error}
         </Notice>
       ) : null}
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-x-2 gap-y-3">
         <Button
           size="sm"
           variant="outline"

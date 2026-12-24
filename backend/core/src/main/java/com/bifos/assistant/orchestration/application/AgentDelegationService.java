@@ -255,6 +255,24 @@ public class AgentDelegationService {
 
 
     /**
+     * 부모 없이 맡긴 실행이면 그 결과를 전했다고 적고, 아직 돌면 그 아래까지 멈춘다. 예약 작업이 스킬로 맡긴 실행은 자기가 루트라
+     * {@link #stopRunningChildrenOf} 가 멈추지 않는다. 먼저 전했다고 적어, 멈추기 직전에 끝난 결과로도 자동 turn 이 열리지 않게 한다. 하위 작업의
+     * 실행과 보통 실행이면 아무것도 하지 않는다.
+     */
+    public void stopUnparented(Long executionId) {
+        AgentExecution execution = executions.findById(executionId).orElse(null);
+        if (execution == null || execution.delegationKey() == null || execution.parentExecutionId() != null
+            || subtaskExecutions.findSubtaskId(executionId) != null) {
+            return;
+        }
+        deliveryWriter.markResultDelivered(executionId, clock.instant());
+        if (execution.status() == ExecutionStatus.RUNNING) {
+            stopSubtree(executionId);
+        }
+    }
+
+
+    /**
      * 실행 하나와 그 아래에서 도는 실행을 모두 멈춘다. 맡긴 일 카드의 그만두기가 그 카드의 실행만 멈출 때 쓴다(single-chat-ui 설계
      * 「그만두기」). 같은 루트의 다른 실행과 전달 표시는 건드리지 않는다.
      *

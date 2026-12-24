@@ -149,7 +149,8 @@ function TimeField({
         id={id}
         type="time"
         required
-        className="w-34"
+        // 글자가 커지면 시각이 시계 그림에 가리지 않게 함께 넓어진다.
+        className="w-[max(8.5rem,8em)]"
         value={value}
         disabled={disabled}
         aria-invalid={invalid || undefined}

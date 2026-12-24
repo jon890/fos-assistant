@@ -55,10 +55,10 @@ public record ConnectorHandoffRequest(
         String needWord = require(body, "need", ID);
         String tab = optionalTab(body);
         HandoffNeed need = HandoffNeed.fromWire(needWord).orElseThrow(() -> reject("need 가 어휘 밖이다"));
-        if (tab == null && need != HandoffNeed.HUMAN_BROWSER && need != HandoffNeed.CONNECTION) {
+        if (tab == null && !need.noticeMayOmitTab()) {
             throw reject("탭 없는 넘기기는 human_browser 와 connection 만 받는다");
         }
-        if (tab != null && need == HandoffNeed.CONNECTION) {
+        if (tab != null && !need.noticeMayCarryTab()) {
             throw reject("connection 은 탭을 남기지 않는다");
         }
         String signature = require(body, "sig", McpCallContext.SIGNATURE);

@@ -118,8 +118,13 @@ const TARGETS = [
       "resume-review": "",
     },
   },
-  // 설명 칸이 없는 옛 응답도 이름과 맡기기는 그대로다.
-  { agentCode: "gmail", agentName: "Gmail 담당", skills: ["mail-digest"] },
+  // 설명에 그 스킬이 없어도 이름과 맡기기는 그대로다.
+  {
+    agentCode: "gmail",
+    agentName: "Gmail 담당",
+    skills: ["mail-digest"],
+    skillDescriptions: {},
+  },
 ];
 
 test("/ 목록의 설명은 비서 스킬은 이름, 맡길 스킬은 「에이전트 · 스킬」 을 키로 두고, 줄바꿈과 겹친 공백은 한 칸으로 줄인다", () => {

@@ -4,7 +4,7 @@ import { ASK_CLOSE, ASK_OPEN } from "./ask.ts";
 import { readAttributes, unescape } from "./block-text.ts";
 import { RESULT_CLOSE, RESULT_OPEN } from "./result-block.ts";
 import { roomResultText, roomTransferOf } from "./room.ts";
-import type { PlanChoice } from "./work-plan.ts";
+import type { PlanEdit } from "./work-plan.ts";
 
 /** 답장 상자의 작은 그림 하나다. `ChatDtos.ReplyImageView` 를 그대로 받는다 */
 export type ReplyImage = {
@@ -31,10 +31,10 @@ export type ReplyTarget = ReplyView & {
   /** 지난 선택 카드의 답이다. 서버가 바쁘다고 거절하면 대기 줄로 넘긴다(open-ask-cards 설계) */
   cardAnswer?: boolean;
   /**
-   * 계획 카드의 「고칠게요」 로 집은 답이다. 보낼 때 카드에서 고르던 조건을 읽어 실행 입력에만 넣는다. 누른 뒤 칩을 바꿔도 보낼 때의 값이 간다.
+   * 계획 카드의 「고칠게요」 로 집은 답이다. 보낼 때 그 계획의 일 번호와 카드에서 고르던 조건을 읽어 실행 입력에만 넣는다. 누른 뒤 칩을 바꿔도 보낼 때의 값이 간다.
    * 지난 선택 카드의 답처럼 답이 도는 중이면 대기 줄로 보낸다(plan-preview design 「계획 고치기」)
    */
-  planChoices?: () => PlanChoice[];
+  planEdit?: () => PlanEdit;
 };
 
 type PickableMessage = {
@@ -51,7 +51,7 @@ type PickableMessage = {
  * 붙일 수 없다(스펙 chat-reference DECISION18, plan-preview design 「계획 고치기」)
  */
 export function queueableReply(target: ReplyTarget | null): boolean {
-  return target === null || target.planChoices !== undefined;
+  return target === null || target.planEdit !== undefined;
 }
 
 /** 상자 줄마다 상한이다. 서버의 `ReplyViews.LINE_LIMIT` 와 같다 */

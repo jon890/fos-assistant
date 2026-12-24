@@ -155,7 +155,7 @@ function Column({
       data-testid={id}
       className="flex min-w-0 flex-col gap-3 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 lg:min-h-11">
         <h2 id={`${id}-heading`} className="text-base font-semibold">
           {title}{" "}
           <span className="text-muted-foreground" data-testid="column-count">

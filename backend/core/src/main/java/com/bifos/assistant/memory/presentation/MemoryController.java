@@ -101,7 +101,8 @@ public class MemoryController {
 
     @PatchMapping("/{id}")
     public MemoryView update(@PathVariable Long id, @Valid @RequestBody UpdateMemoryRequest request) {
-        return MemoryViews.memory(memories.update(currentUser.require(), id, request.content(), request.alwaysInject()));
+        return MemoryViews.memory(memories.update(
+            currentUser.require(), id, request.content(), request.alwaysInject(), request.expectedRevision()));
     }
 
 

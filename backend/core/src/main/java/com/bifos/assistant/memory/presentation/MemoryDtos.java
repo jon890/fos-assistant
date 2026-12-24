@@ -20,8 +20,9 @@ public final class MemoryDtos {
         Boolean alwaysInject) {
     }
 
+    /** 기억을 고친다. {@code expectedRevision} 은 화면이 읽은 버전 번호다. */
     public record UpdateMemoryRequest(
-        @NotBlank String content, @NotNull Boolean alwaysInject) {
+        @NotBlank String content, @NotNull Boolean alwaysInject, @NotNull Integer expectedRevision) {
     }
 
     /** 출처별 한꺼번에 지우기의 요청이다. 사람이 고르는 표시는 바깥 글과 사람이 묻지 않은 실행 둘이다. */

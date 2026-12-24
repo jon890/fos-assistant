@@ -28,7 +28,6 @@ import {
 import type { TaskCard } from "@/lib/task-card";
 import type { SubtaskLine } from "@/lib/work-card";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 import { WorkSteps } from "./work-steps";
 import { WorkStepsView } from "./work-steps-view";
 
@@ -204,7 +203,10 @@ export function WorkReportLinks({ report }: { report: WorkReport }) {
   const links = reportLinks(report);
   if (links.length === 0) return null;
   return (
-    <div data-testid="work-report-links" className="mt-2 flex flex-wrap gap-2">
+    <div
+      data-testid="work-report-links"
+      className="mt-2 flex flex-wrap gap-x-2 gap-y-3 pb-2"
+    >
       {links.map((link) => (
         <a
           key={link.key}
@@ -216,8 +218,7 @@ export function WorkReportLinks({ report }: { report: WorkReport }) {
               variant: link.key === "next" ? "default" : "outline",
               size: "sm",
             }),
-            touchTarget,
-            "max-w-full",
+            "touch-area max-w-full",
           )}
         >
           <span className="truncate">{link.text}</span>

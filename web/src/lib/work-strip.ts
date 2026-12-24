@@ -132,7 +132,7 @@ function needsAt(card: TaskCard): number {
 /** 마지막으로 움직인 시각이다. 줄마다 마지막으로 도구 호출을 마친 시각 가운데 가장 늦은 것이고, 없으면 맡긴 시각이다 */
 function activeAt(card: TaskCard): number {
   const steps = card.subtasks
-    .map((line) => time(line.lastStepAt ?? null))
+    .map((line) => time(line.lastStepAt))
     .filter((at): at is number => at !== null);
   const started = time(card.startedAt) ?? 0;
   return Math.max(started, ...steps);

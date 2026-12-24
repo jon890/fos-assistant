@@ -328,6 +328,127 @@ test("도는 turn 조회가 이어 실패하면 오류 없이 기다리는 표�
   }
 });
 
+test("도는 turn 조회가 이어 실패해 기다리는 표시를 거둔 뒤에도 조회가 다시 닿으면 중지를 다시 보이고 끝나면 답을 읽는다", async ({
+  context,
+  page,
+  hermes,
+}) => {
+  await page.clock.install();
+  const conversationId = await startHeldTurn(
+    page,
+    hermes,
+    "이어 실패 뒤 복구 검사",
+  );
+  try {
+    const other = await openOtherWindow(context, conversationId);
+    const stop = composer(other).getByRole("button", { name: "중지" });
+    await expect(stop).toBeEnabled({ timeout: 10_000 });
+    const runningPath = `**/api/chat/conversations/${conversationId}/running`;
+    await other.route(runningPath, (route) =>
+      route.fulfill({
+        status: 503,
+        json: { code: "HERMES_UNAVAILABLE", message: FAILED_RUNNING_MESSAGE },
+      }),
+    );
+    await advanceClockUntil(
+      other,
+      OBSERVE_INTERVAL_MS,
+      async () => (await stop.count()) === 0,
+      "이어 실패한 뒤에도 기다리는 표시가 남았다",
+    );
+
+    // 대화 단위 SSE 는 끊기지 않았다. 조회만 다시 닿는다.
+    await other.unroute(runningPath);
+    await advanceClockUntil(
+      other,
+      OBSERVE_INTERVAL_MS,
+      async () => (await stop.count()) === 1 && (await stop.isEnabled()),
+      "조회가 다시 닿은 뒤에도 중지가 보이지 않았다",
+    );
+
+    await releaseAndSettle(page, hermes);
+    await advanceClockUntil(
+      other,
+      OBSERVE_INTERVAL_MS,
+      async () => (await stop.count()) === 0,
+      "답이 끝난 뒤에도 중지가 남았다",
+    );
+    await expect(
+      other.getByTestId("assistant-message").last().locator("time"),
+    ).toHaveCount(1);
+  } finally {
+    await hermes.releaseHeldRun();
+  }
+});
+
+test("도는 답을 다시 묻는 사이에 보낸 글이 거절돼도 도는 답의 중지를 다시 보인다", async ({
+  context,
+  page,
+  hermes,
+}) => {
+  await page.clock.install();
+  const conversationId = await startHeldTurn(
+    page,
+    hermes,
+    "거절된 보내기 뒤 복구 검사",
+  );
+  try {
+    const other = await openOtherWindow(context, conversationId);
+    const stop = composer(other).getByRole("button", { name: "중지" });
+    await expect(stop).toBeEnabled({ timeout: 10_000 });
+    const runningPath = `**/api/chat/conversations/${conversationId}/running`;
+    await other.route(runningPath, (route) =>
+      route.fulfill({
+        status: 503,
+        json: { code: "HERMES_UNAVAILABLE", message: FAILED_RUNNING_MESSAGE },
+      }),
+    );
+    await advanceClockUntil(
+      other,
+      OBSERVE_INTERVAL_MS,
+      async () => (await stop.count()) === 0,
+      "이어 실패한 뒤에도 기다리는 표시가 남았다",
+    );
+
+    // 보낸 요청을 붙잡아 둔 채 다시 묻는 주기를 여러 번 지나게 한다.
+    let reject = () => {};
+    const held = new Promise<void>((resolve) => {
+      reject = resolve;
+    });
+    await other.route("**/api/chat/stream", async (route) => {
+      await held;
+      await route.fulfill({
+        // 5xx 는 서버가 받았을 수도 있다고 보므로 확실한 거절인 4xx 로 답한다.
+        status: 400,
+        json: { code: "INVALID_REQUEST", message: "거절된 보내기" },
+      });
+    });
+    const sent = other.waitForRequest("**/api/chat/stream");
+    await composer(other)
+      .getByRole("textbox", { name: "메시지" })
+      .fill("거절될 글");
+    await composer(other).getByRole("button", { name: "보내기" }).click();
+    await sent;
+    await other.unroute(runningPath);
+    for (let step = 0; step < 3; step += 1)
+      await other.clock.runFor(OBSERVE_INTERVAL_MS);
+    reject();
+
+    await expect(
+      composer(other).getByRole("textbox", { name: "메시지" }),
+    ).toHaveValue("거절될 글");
+    await advanceClockUntil(
+      other,
+      OBSERVE_INTERVAL_MS,
+      async () => (await stop.count()) === 1 && (await stop.isEnabled()),
+      "보낸 글이 거절된 뒤 도는 답의 중지가 보이지 않았다",
+    );
+    await releaseAndSettle(page, hermes);
+  } finally {
+    await hermes.releaseHeldRun();
+  }
+});
+
 test("보는 동안 대화가 지워지면 대화를 찾을 수 없다는 화면으로 간다", async ({
   context,
   page,

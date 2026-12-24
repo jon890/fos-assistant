@@ -92,6 +92,8 @@ function work(
     subtasks: [
       {
         subtaskId: 601,
+        asks: [],
+        lastStepAt: null,
         name: "두유 주문",
         agent: SHOPPING,
         state: lineState,

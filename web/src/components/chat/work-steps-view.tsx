@@ -24,7 +24,6 @@ import {
 import type { Handoff } from "@/lib/handoff";
 import { stuckPreparationOffer } from "@/lib/handoff-retry";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 
 /**
  * 일 카드의 단계 보기다(multi-task-card design 「플러그인 카드 기다림과 단계 보기(2026-12-07)」, purchase-flow design 「PR7 카드 한
@@ -90,7 +89,7 @@ export function WorkStepsView({
         size="xs"
         aria-expanded={false}
         data-testid="work-stages-toggle"
-        className={cn(touchTarget, "mt-1 px-0")}
+        className="mt-1 mb-2.5 px-0"
         onClick={() => setOpen(true)}
       >
         단계 보기
@@ -133,7 +132,7 @@ export function WorkStepsView({
           size="xs"
           aria-expanded
           data-testid="work-stages-toggle"
-          className={cn(touchTarget, "mt-1 px-0")}
+          className="mt-1 px-0"
           onClick={() => setOpen(false)}
         >
           접기
@@ -177,8 +176,7 @@ function StepRow({
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
             className={cn(
-              touchTarget,
-              "flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              "touch-area flex min-w-0 items-center gap-1 rounded-sm text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
             )}
           >
             <ChevronRight
@@ -297,7 +295,7 @@ function lineOfferList(
   line: Pick<SubtaskLine, "offerIds">,
   actions: TaskCardActions,
 ): ProductOffer[] {
-  return (line.offerIds ?? []).flatMap((id) => {
+  return line.offerIds.flatMap((id) => {
     const offer = actions.offerOf?.(id) ?? null;
     return offer === null ? [] : [offer];
   });

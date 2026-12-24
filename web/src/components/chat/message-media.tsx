@@ -185,7 +185,7 @@ export function ArtifactList({
               <button
                 type="button"
                 onClick={() => onOpen(artifact.path, name)}
-                className="flex min-w-0 items-center gap-2 rounded-sm underline-offset-4 hover:underline"
+                className="touch-area flex min-w-0 items-center gap-2 rounded-sm underline-offset-4 hover:underline"
               >
                 {content}
               </button>

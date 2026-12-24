@@ -71,6 +71,9 @@ function line(
 ): Line {
   return {
     subtaskId,
+    offerIds: [],
+    asks: [],
+    lastStepAt: null,
     name,
     agent: SHOPPING,
     state,

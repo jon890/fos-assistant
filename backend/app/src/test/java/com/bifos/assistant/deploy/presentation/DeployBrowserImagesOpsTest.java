@@ -111,7 +111,7 @@ class DeployBrowserImagesOpsTest {
         return new BrowserProperties(
             true, "https://browser-proxy.example.test", "example/browser:new", "example-browser", 9999, "build/unused", "/example/browser-profiles",
             "/example/profile", 512, 1.0, 256, 128, 2, Duration.ofMinutes(10), Duration.ofSeconds(5), Duration.ofMinutes(30),
-            Duration.ofMinutes(30), null, null, null);
+            Duration.ofMinutes(30), null, null);
     }
 
 

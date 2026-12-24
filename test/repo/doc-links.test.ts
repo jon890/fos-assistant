@@ -98,8 +98,8 @@ function markdownFiles(): string[] {
     )
       .split("\0")
       .filter((file) => file !== "" && existsSync(join(REPO_ROOT, file)))
-      // 이력 사본의 링크는 DB에서 읽는 원문의 문맥을 따른다.
-      .filter((file) => !file.startsWith("playbook-history/"))
+      // 사본의 링크는 DB에서 읽는 원문의 문맥을 따른다.
+      .filter((file) => !file.startsWith("playbook/"))
       .filter((file) => !lstatSync(join(REPO_ROOT, file)).isSymbolicLink())
   );
 }

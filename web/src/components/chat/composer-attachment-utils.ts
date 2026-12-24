@@ -50,9 +50,9 @@ export function documentLabel(name: string): string {
   return dot >= 0 ? name.slice(dot + 1).toUpperCase() : "파일";
 }
 
-/** 서버가 준 형식이 사진인가. 옛 응답에는 형식이 없고 그때는 모두 사진이었다 */
-export function isPhotoType(contentType: string | undefined): boolean {
-  return contentType === undefined || contentType.startsWith("image/");
+/** 서버가 준 형식이 사진인가 */
+export function isPhotoType(contentType: string): boolean {
+  return contentType.startsWith("image/");
 }
 
 export const MAX_ATTACHMENTS = 30;

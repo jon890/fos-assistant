@@ -11,9 +11,10 @@
 #
 #   <out>/
 #     *.py, plugin.yaml         plugins/dashboard-profile-api/ 그대로
+#     <하위 패키지>/              plugins/dashboard-profile-api/ 의 하위 패키지 그대로. tests/ 는 뺀다
 #     default-config.yaml.template     profile-template/config.yaml.template 에 MCP 주소를 채운 것(--keep-placeholder 면 자리 표시 그대로)
 #     judge-config.yaml.template       judge-profile/config.yaml.template 그대로. 답 중 글 판정 전용 profile 의 틀이다
-#     profile-plugins/<이름>/          틀의 plugins.enabled 가 켜는 plugin
+#     profile-plugins/<이름>/          틀의 plugins.enabled 가 켜는 plugin. 그 plugin 의 tests/ 는 뺀다
 #     model-providers/<id>/provider.json  hermes/model-providers/ 그대로. provider 선언이다
 #
 # 묶음을 Hermes 에 넣고 대시보드를 다시 띄우는 것은 운영 저장소가 한다. 근거는 ADR-041 이 갖는다.
@@ -103,13 +104,22 @@ fi
 python3 -c 'import yaml' 2>/dev/null || fail "python3 에 PyYAML 이 없다. 틀을 읽으려면 필요하다."
 
 # 병렬 테스트가 캐시를 지울 수 있으므로 복사할 목록에서 먼저 뺀다.
+# 셋째 인자를 주면 원본 바로 아래의 그 이름도 뺀다. 더 깊은 곳의 같은 이름은 복사한다.
 copy_tree() {
-  python3 - "$1" "$2" <<'PY'
+  python3 - "$1" "$2" "${3:-}" <<'PY'
 import shutil
 import sys
 
-shutil.copytree(sys.argv[1], sys.argv[2], symlinks=True,
-                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+source, target, excluded = sys.argv[1:4]
+caches = shutil.ignore_patterns("__pycache__", "*.pyc")
+
+
+def ignore(directory, names):
+    skipped = caches(directory, names)
+    return skipped | {excluded} if directory == source else skipped
+
+
+shutil.copytree(source, target, symlinks=True, ignore=ignore)
 PY
 }
 
@@ -117,6 +127,12 @@ FILLING=1
 mkdir -p -- "$OUT/profile-plugins"
 
 cp -- "$DASHBOARD_PLUGIN/"*.py "$DASHBOARD_PLUGIN/plugin.yaml" "$OUT/"
+# `__init__.py` 가 있는 폴더가 하위 패키지다. 테스트는 넣지 않는다.
+for package in "$DASHBOARD_PLUGIN"/*/; do
+  name="$(basename -- "$package")"
+  [[ "$name" != "tests" && -f "$package/__init__.py" ]] || continue
+  copy_tree "$DASHBOARD_PLUGIN/$name" "$OUT/$name"
+done
 cp -- "$SCRIPT_DIR/judge-profile/config.yaml.template" "$OUT/judge-config.yaml.template"
 if [[ -d "$SCRIPT_DIR/model-providers" ]]; then
   copy_tree "$SCRIPT_DIR/model-providers" "$OUT/model-providers"
@@ -164,7 +180,7 @@ while IFS= read -r name; do
   [[ "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail "틀의 plugins.enabled 에 이름이 올바르지 않은 항목이 있다: $name"
   [[ -f "$SCRIPT_DIR/plugins/$name/plugin.yaml" && -f "$SCRIPT_DIR/plugins/$name/__init__.py" ]] \
     || fail "틀이 켜는 plugin '$name' 이 $SCRIPT_DIR/plugins 에 온전하지 않다."
-  copy_tree "$SCRIPT_DIR/plugins/$name" "$OUT/profile-plugins/$name"
+  copy_tree "$SCRIPT_DIR/plugins/$name" "$OUT/profile-plugins/$name" tests
 done <<< "$names"
 
 # BSD chmod 는 모드 뒤의 `--` 를 파일 이름으로 읽는다. 모드 앞에 둔다.

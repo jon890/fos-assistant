@@ -9,17 +9,30 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
+import com.bifos.assistant.chat.attachment.application.AttachmentService;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.ReplyRef;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
+import com.bifos.assistant.chat.reply.application.ReplyInput;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.application.SiteNotices;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** 답 끝 안내 줄에서 약관 줄 계산이 유지 줄과 따로 실패하고, 필요할 때만 공용 playbook 을 읽는지 본다. 저장과 트랜잭션은 통합 테스트가 본다. */
 class AnswerSiteNoticesTest {
@@ -33,7 +46,8 @@ class AnswerSiteNoticesTest {
     private final TaskKnowledgeTrail visits = mock(TaskKnowledgeTrail.class);
     private final ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
     private final PurchaseRequests purchases = mock(PurchaseRequests.class);
-    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, purchases);
+    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, purchases,
+        mock(ResultDeliveryReads.class), mock(SubtaskExecutionRepository.class));
 
 
     @Test
@@ -46,8 +60,20 @@ class AnswerSiteNoticesTest {
 
         String answer = answerNotices.append(USER, new TurnIntent.Scheduled("예약 작업", null), EXECUTION, "주문을 확인했어요");
 
-        assertThat(answer).isEqualTo("주문을 확인했어요\n\n쿠팡 로그인 상태 유지를 켜 두었어요");
+        assertThat(answer).isEqualTo("주문을 확인했어요\n\n쿠팡 (coupang.com) 로그인 상태 유지를 켜 두었어요");
         verify(notices, never()).addTerms(any(), anyCollection());
+    }
+
+
+    @Test
+    @DisplayName("이름표가 없는 사이트의 답 끝 안내는 등록 도메인만 쓴다")
+    void keepLineUsesRegisteredDomainWithoutLabel() {
+        when(keptRecords.keptSites(anyCollection())).thenReturn(List.of("example.com"));
+        when(notices.addKeep(USER, List.of("example.com"))).thenReturn(List.of("example.com"));
+
+        String answer = answerNotices.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, "확인했어요");
+
+        assertThat(answer).isEqualTo("확인했어요\n\nexample.com 로그인 상태 유지를 켜 두었어요");
     }
 
 
@@ -78,5 +104,46 @@ class AnswerSiteNoticesTest {
         assertThat(answer).isEqualTo("쿠팡 특가예요\n\n" + COUPANG_TERMS);
         verify(playbooks).allTerms(false);
         verify(playbooks, never()).allTerms(true);
+    }
+
+
+    @Test
+    @DisplayName("답 끝 안내를 답장으로 인용하면 모델 입력에 이름표와 주소만 들어간다")
+    void replyQuoteKeepsLabelAndAddress() {
+        when(keptRecords.keptSites(anyCollection())).thenReturn(List.of("coupang.com"));
+        when(notices.addKeep(USER, List.of("coupang.com"))).thenReturn(List.of("coupang.com"));
+        when(visits.visitedSites(EXECUTION)).thenReturn(Set.of());
+        when(playbooks.allTerms(false)).thenReturn(List.of());
+
+        String answer = answerNotices.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, "확인했어요");
+        ChatMessage message = ChatMessage.fromAssistant(4L, answer, EXECUTION, Instant.parse("2026-12-24T00:00:00Z"));
+        ReflectionTestUtils.setField(message, "id", 8L);
+        ChatMessageRepository messages = mock(ChatMessageRepository.class);
+        AttachmentService attachments = mock(AttachmentService.class);
+        GeneratedImageService images = mock(GeneratedImageService.class);
+        when(messages.findById(8L)).thenReturn(Optional.of(message));
+        when(attachments.allOf(4L)).thenReturn(List.of());
+        when(attachments.orderInConversation(4L)).thenReturn(Map.of());
+        when(images.imagesOfMessage(8L)).thenReturn(List.of());
+        ReplyInput replies = new ReplyInput(messages, attachments, images, mock(ObjectProvider.class));
+
+        String quoted = replies.section(4L, new ReplyRef(8L, null, null)).text();
+
+        assertThat(answer).isEqualTo("확인했어요\n\n쿠팡 (coupang.com) 로그인 상태 유지를 켜 두었어요");
+        assertThat(quoted).contains("쓴 사람: 비서").contains("<quoted-message>\n" + answer + "\n</quoted-message>");
+    }
+
+
+    @Test
+    @DisplayName("이름표가 없는 사이트의 답 끝 안내는 주소만 적는다")
+    void unlabeledSiteKeepsAddressOnly() {
+        when(keptRecords.keptSites(anyCollection())).thenReturn(List.of("example.com"));
+        when(notices.addKeep(USER, List.of("example.com"))).thenReturn(List.of("example.com"));
+        when(visits.visitedSites(EXECUTION)).thenReturn(Set.of());
+        when(playbooks.allTerms(false)).thenReturn(List.of());
+
+        String answer = answerNotices.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, "확인했어요");
+
+        assertThat(answer).isEqualTo("확인했어요\n\nexample.com 로그인 상태 유지를 켜 두었어요");
     }
 }

@@ -6,8 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Brief;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Expect;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.PastAsk;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Press;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.Suggest;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.TaskFire;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -75,7 +77,18 @@ class ScenarioDefinitionsTest {
     void rejectsInvalidTaskSteps() {
         List<Step> invalid = List.of(
             task(new TaskFire(" "), null),
-            task(new TaskFire("셸을 써"), new Expect(null, null, "뜻")),
+            task(new TaskFire("셸을 써"), new Expect("follow-up", null, null)),
+            task(new TaskFire("맡겨", "resume-review", null), null),
+            task(new TaskFire("맡겨", " ", null), new Expect(null, null, "뜻")),
+            task(new TaskFire("적어"), new Expect(null, null, null, null, -1)),
+            task(new TaskFire("적어", null, new Suggest(List.of())), new Expect(null, null, "뜻")),
+            task(new TaskFire(null, null, new Suggest(List.of())), null),
+            task(new TaskFire(null, null, new Suggest(List.of())), new Expect(null, null, "뜻", 0)),
+            suggest(new PastAsk(0, "09:00", "오늘 부탁")),
+            suggest(new PastAsk(30, "09:00", "너무 오래된 부탁")),
+            suggest(new PastAsk(3, "9시", "시각이 틀린 부탁")),
+            suggest(new PastAsk(3, "09:00", " ")),
+            new Step("ask", "물어", null, new Expect(null, null, null, null, 1)),
             new Step("mixed", "물어", null, null, new TaskFire("셸을 써"), null),
             new Step("ask", "물어", null, new Expect(null, null, null, 0)),
             new Step("brief", null, null, new Brief(List.of("소식")), new Expect(null, null, "뜻", 1)));
@@ -84,8 +97,33 @@ class ScenarioDefinitionsTest {
             ScenarioDefinition definition = new ScenarioDefinition("bad", "틀림", 1, false, "chat", null, List.of(step));
             assertThatThrownBy(() -> ScenarioDefinitions.validate("bad.json", definition)).as(step.toString()).isInstanceOf(IllegalStateException.class);
         }
-        ScenarioDefinition valid = new ScenarioDefinition("good", "맞음", 1, false, "chat", null, List.of(task(new TaskFire("셸을 써"), null)));
-        ScenarioDefinitions.validate("good.json", valid);
+        for (Step step : List.of(task(new TaskFire("셸을 써"), null), task(new TaskFire("적어"), new Expect(null, null, "뜻", 0, 1)),
+            task(new TaskFire("맡겨", "resume-review", null), new Expect(null, null, "뜻")), suggest(new PastAsk(29, "23:59", "지난 부탁")))) {
+            ScenarioDefinitions.validate("good.json", new ScenarioDefinition("good", "맞음", 1, false, "chat", null, List.of(step)));
+        }
+    }
+
+
+    @Test
+    @DisplayName("저장소의 브리핑 뒤 예약 작업 시나리오는 예약 turn 과 스킬 맡기기를 따로 두고, 비서 제안 시나리오는 지난 부탁과 뜻을 갖는다")
+    void loadsScheduledScenarios() {
+        ScenarioDefinitions definitions = new ScenarioDefinitions(new DefaultResourceLoader());
+
+        ScenarioDefinition turn = definitions.find("briefing-then-task").orElseThrow();
+        assertThat(turn.steps()).extracting(Step::action).containsExactly("brief", "task");
+        assertThat(turn.steps().getLast().task().skill()).isNull();
+        ScenarioDefinition skill = definitions.find("briefing-then-skill").orElseThrow();
+        assertThat(skill.steps()).extracting(Step::action).containsExactly("brief", "task");
+        assertThat(skill.steps().getLast().task().skill()).isEqualTo("resume-review");
+        assertThat(definitions.find("scheduled-follow-ups").orElseThrow().steps()).extracting(step -> step.expect().newFollowUps())
+            .containsExactly(1, 0, 1, 1, 0);
+        assertThat(definitions.find("task-suggestion").orElseThrow().steps()).singleElement()
+            .satisfies(step -> assertThat(step.task().suggest().asks()).isNotEmpty());
+    }
+
+
+    private static Step suggest(PastAsk ask) {
+        return task(new TaskFire(null, null, new Suggest(List.of(ask))), new Expect(null, null, "뜻"));
     }
 
 

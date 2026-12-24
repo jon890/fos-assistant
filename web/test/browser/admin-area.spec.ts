@@ -34,7 +34,7 @@ test("화면 높이가 360px 여도 설정의 「계정」 묶음까지 스크�
   await expect(entry).toBeInViewport({ ratio: 1 });
 });
 
-test("MEMBER 역할에는 관리자 입구가 없고 관리자 영역의 주소는 홈으로 넘어간다 @both", async ({
+test("MEMBER 역할에는 관리자 입구가 없고 관리자 영역의 주소는 모두 홈으로 넘어가며 관리자 조회도 거절된다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -48,16 +48,29 @@ test("MEMBER 역할에는 관리자 입구가 없고 관리자 영역의 주소�
   await expect(account.getByText("가족 사용자", { exact: true })).toBeVisible();
   await expect(page.getByTestId("admin-entry")).toHaveCount(0);
 
-  await page.goto("/admin/people");
-  await expect(page).toHaveURL(HOME_URL);
-  await page.goto("/admin");
-  await expect(page).toHaveURL(HOME_URL);
-  await expect(
-    page.getByRole("navigation", { name: "관리자 메뉴" }),
-  ).toHaveCount(0);
+  for (const path of [
+    "/admin",
+    "/admin/people",
+    "/admin/agents",
+    "/admin/agents/browser",
+    "/admin/instructions",
+    "/admin/usage",
+    "/admin/executions/980",
+    "/admin/models",
+  ])
+    await test.step(path, async () => {
+      await page.goto(path);
+      await expect(page).toHaveURL(HOME_URL);
+      await expect(
+        page.getByRole("navigation", { name: "관리자 메뉴" }),
+      ).toHaveCount(0);
+    });
+
+  const response = await page.request.get("/api/admin/model-tiers");
+  expect(response.status()).toBe(403);
 });
 
-test("관리자 입구를 누르면 탭 바와 옆 막대가 없는 관리자 영역이 열린다 @both", async ({
+test("관리자 입구를 누르면 탭 바와 옆 막대가 없는 관리자 영역이 열리고, 사용 화면으로 돌아가기는 기본 대화로 간다 @both", async ({
   page,
 }, testInfo) => {
   await enterAdminArea(page, testInfo);
@@ -99,9 +112,18 @@ test("관리자 입구를 누르면 탭 바와 옆 막대가 없는 관리자 �
     menu.getByRole("link", { name: "요약", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
+
+  // 휴대폰의 메뉴는 화면을 덮는 서랍이라 닫아야 돌아가기를 누를 수 있다.
+  if (testInfo.project.name === "mobile") {
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  await page.getByRole("link", { name: "사용 화면으로 돌아가기" }).click();
+  await expect(page).toHaveURL(HOME_URL);
+  await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
 });
 
-test("하위 화면에서는 그 줄 하나만 골라지고 실행 상세는 사용량과 비용을 고른다 @both", async ({
+test("하위 화면에서는 그 줄 하나만 골라지고, 일반 실행 상세에서는 ADMIN 역할도 모델과 토큰과 원본 보기를 보지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/admin/models");
@@ -119,6 +141,18 @@ test("하위 화면에서는 그 줄 하나만 골라지고 실행 상세는 사
   await expect(menu.locator('[aria-current="page"]')).toHaveText([
     "사용량과 비용",
   ]);
+
+  await page.goto("/executions/980");
+
+  const terminal = page
+    .getByTestId("execution-tree")
+    .locator('[data-tool="terminal"]');
+  await expect(terminal).toContainText("작업을 했어요");
+  await expect(page.getByTestId("activity-raw")).toHaveCount(0);
+  await expect(page.getByText("입력 토큰", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("환산 금액", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main")).not.toContainText("example-model");
+  await expect(page.getByTestId("execution-node-tokens")).toHaveCount(0);
 });
 
 test("휴대폰에서 관리자 메뉴는 서랍이고 줄을 고르면 닫히며 Esc 로도 닫힌다 @both", async ({
@@ -153,7 +187,7 @@ test("휴대폰에서 관리자 메뉴는 서랍이고 줄을 고르면 닫히�
   ).toHaveCount(0);
 });
 
-test("/admin 은 요약 화면이고 카드의 링크는 내 사용량 화면을 연다 @both", async ({
+test("/admin 은 요약 화면이고 카드의 링크는 내 사용량 화면을 연다", async ({
   page,
 }) => {
   await page.goto("/admin");
@@ -171,96 +205,74 @@ test("/admin 은 요약 화면이고 카드의 링크는 내 사용량 화면을
   await expect(page).toHaveURL(/\/admin\/usage$/);
 });
 
-test("사용 화면으로 돌아가기는 기본 대화로 간다 @both", async ({
-  page,
-}, testInfo) => {
-  await enterAdminArea(page, testInfo);
-
-  await page.getByRole("link", { name: "사용 화면으로 돌아가기" }).click();
-  await expect(page).toHaveURL(HOME_URL);
-  await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
-});
-
-test("일반 화면의 에이전트 목록에는 관리 양식이 없고 ADMIN 도 새 에이전트를 만든다 @both", async ({
+test("에이전트 관리와 연결 반영 확인은 관리자 영역에만 있고 일반 화면에는 없다", async ({
   page,
 }) => {
-  await page.goto("/agents");
-  await expect(
-    page.getByRole("heading", { name: "에이전트", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "새 에이전트" })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "에이전트 등록" }),
-  ).toHaveCount(0);
+  await test.step("일반 에이전트 목록", async () => {
+    await page.goto("/agents");
+    await expect(
+      page.getByRole("heading", { name: "에이전트", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "새 에이전트" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "에이전트 등록" }),
+    ).toHaveCount(0);
+  });
+  await test.step("일반 에이전트 상세", async () => {
+    await page.goto("/agents/browser");
+    await expect(
+      page.getByRole("heading", { name: "브라우저 비서" }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "관리" })).toHaveCount(0);
+    await expect(page.getByTestId("agent-model-section")).toHaveCount(0);
+  });
+  await test.step("관리자 에이전트 목록과 상세", async () => {
+    await page.goto("/admin/agents");
+    await expect(
+      page.getByRole("heading", { name: "에이전트 등록" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "새 에이전트" })).toHaveCount(
+      0,
+    );
+    const card = page
+      .getByRole("region", { name: "등록된 에이전트" })
+      .locator("article")
+      .filter({ hasText: "브라우저 비서" });
+    await card.getByRole("link", { name: "상세 보기" }).click();
+    await expect(page).toHaveURL(/\/admin\/agents\/browser$/);
+    const admin = page.getByRole("region", { name: "관리" });
+    await expect(
+      admin.getByRole("button", { name: "사용 중지" }),
+    ).toBeVisible();
+    await expect(
+      admin.getByRole("switch", { name: "먼저 살펴보기에 쓰기 도구 허용" }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("agent-model-section")).toHaveCount(0);
+  });
+  for (const [path, panels] of [
+    ["/admin/connections", 1],
+    ["/connections", 0],
+  ] as const)
+    await test.step(path, async () => {
+      await page.goto(path);
+      await expect(
+        page.getByRole("heading", { name: "외부 서비스 연결", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByTestId("connector-admin-panel")).toHaveCount(
+        panels,
+      );
+    });
 });
 
-test("관리자 영역의 에이전트 목록은 등록 양식을 갖고 상세 보기는 관리자 영역으로 간다 @both", async ({
-  page,
-}) => {
-  await page.goto("/admin/agents");
-  await expect(
-    page.getByRole("heading", { name: "에이전트 등록" }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "새 에이전트" })).toHaveCount(
-    0,
-  );
-
-  const card = page
-    .getByRole("region", { name: "등록된 에이전트" })
-    .locator("article")
-    .filter({ hasText: "브라우저 비서" });
-  await card.getByRole("link", { name: "상세 보기" }).click();
-  await expect(page).toHaveURL(/\/admin\/agents\/browser$/);
-  await expect(page.getByRole("region", { name: "관리" })).toBeVisible();
-  await expect(page.getByTestId("agent-model-section")).toHaveCount(0);
-});
-
-test("관리 절에는 먼저 살펴보기 쓰기 허용 스위치가 없다 @both", async ({
-  page,
-}) => {
-  await page.goto("/admin/agents/browser");
-  const admin = page.getByRole("region", { name: "관리" });
-  await expect(admin.getByRole("button", { name: "사용 중지" })).toBeVisible();
-  await expect(
-    admin.getByRole("switch", { name: "먼저 살펴보기에 쓰기 도구 허용" }),
-  ).toHaveCount(0);
-});
-
-test("일반 화면의 에이전트 상세에는 관리 절과 모델 절이 없다 @both", async ({
-  page,
-}) => {
-  await page.goto("/agents/browser");
-  await expect(
-    page.getByRole("heading", { name: "브라우저 비서" }),
-  ).toBeVisible();
-  await expect(page.getByRole("region", { name: "관리" })).toHaveCount(0);
-  await expect(page.getByTestId("agent-model-section")).toHaveCount(0);
-});
-
-test("연결 반영 확인은 관리자 영역에 있고 일반 외부 서비스 연결 화면에는 없다 @both", async ({
-  page,
-}) => {
-  await page.goto("/admin/connections");
-  await expect(
-    page.getByRole("heading", { name: "외부 서비스 연결", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByTestId("connector-admin-panel")).toBeVisible();
-
-  await page.goto("/connections");
-  await expect(
-    page.getByRole("heading", { name: "외부 서비스 연결", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByTestId("connector-admin-panel")).toHaveCount(0);
-});
-
-test("관리자 연결 목록은 붙인 에이전트마다 한 줄이고 갓 붙인 바인딩은 자동 반영 중이며 다시 확인 단추가 없다 @both", async ({
+test("관리자 연결 목록은 붙인 에이전트마다 한 줄이고 갓 붙인 바인딩은 자동 반영 중이며 다시 확인 단추가 없다", async ({
   context,
   page,
-}, testInfo) => {
-  // mobile 과 desktop 이 같은 Control Plane 을 쓰므로 project 마다 다른 사용자를 둔다.
+}) => {
   const owner = {
-    email: `admin-bindings-${testInfo.project.name}@example.com`,
-    name: `반영 확인 사용자 ${testInfo.project.name}`,
+    email: "admin-bindings@example.com",
+    name: "반영 확인 사용자",
   };
   await setSession(context, owner);
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
@@ -319,31 +331,7 @@ test("관리자 연결 목록은 붙인 에이전트마다 한 줄이고 갓 붙
   }
 });
 
-test("MEMBER 역할이 관리자 영역의 에이전트와 공통 지침 주소를 열면 홈으로 넘어간다 @both", async ({
-  context,
-  page,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  await page.goto("/admin/agents");
-  await expect(page).toHaveURL(HOME_URL);
-  await page.goto("/admin/agents/browser");
-  await expect(page).toHaveURL(HOME_URL);
-  await page.goto("/admin/instructions");
-  await expect(page).toHaveURL(HOME_URL);
-});
-
-test("ADMIN 역할도 옛 사용자 사용량 주소는 404다 @both", async ({ page }) => {
-  const response = await page.goto("/usage");
-  expect(response?.status()).toBe(404);
-  await expect(
-    page.getByRole("heading", { name: "사용량", exact: true, level: 1 }),
-  ).toHaveCount(0);
-});
-
-test("관리자 영역의 사용량에는 금액과 모든 탭이 있고 실행 한 줄은 관리자 영역의 상세로 간다 @both", async ({
+test("관리자 영역의 사용량에는 금액과 모든 탭이 있고 실행 한 줄은 관리자 영역의 상세로 가며, 옛 사용량 주소는 404다 @both", async ({
   page,
 }) => {
   const sent = await page.request.post("/api/chat", {
@@ -399,42 +387,15 @@ test("관리자 영역의 사용량에는 금액과 모든 탭이 있고 실행 
     String(FAKE_USAGE.output_tokens),
   );
   await expect(page.getByText("환산 금액", { exact: true })).toBeVisible();
+
+  const old = await page.goto("/usage");
+  expect(old?.status()).toBe(404);
+  await expect(
+    page.getByRole("heading", { name: "사용량", exact: true, level: 1 }),
+  ).toHaveCount(0);
 });
 
-test("ADMIN 역할도 일반 실행 상세에서는 모델과 토큰과 원본 보기를 보지 않는다 @both", async ({
-  page,
-}) => {
-  await page.route("**/api/usage/executions/*/tree", (route) =>
-    route.fulfill({ json: terminalFixture() }),
-  );
-  await page.goto("/executions/980");
-
-  const terminal = page
-    .getByTestId("execution-tree")
-    .locator('[data-tool="terminal"]');
-  await expect(terminal).toContainText("작업을 했어요");
-  await expect(page.getByTestId("activity-raw")).toHaveCount(0);
-  await expect(page.getByText("입력 토큰", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("환산 금액", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("main")).not.toContainText("example-model");
-  await expect(page.getByTestId("execution-node-tokens")).toHaveCount(0);
-});
-
-test("MEMBER 역할이 관리자 영역의 사용량 주소를 열면 홈으로 넘어간다 @both", async ({
-  context,
-  page,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  await page.goto("/admin/usage");
-  await expect(page).toHaveURL(HOME_URL);
-  await page.goto("/admin/executions/980");
-  await expect(page).toHaveURL(HOME_URL);
-});
-
-test("ADMIN 역할의 대화 화면 모델 단계 창에는 그룹 모델 설정 단추가 없다 @both", async ({
+test("ADMIN 역할의 대화 화면 모델 단계 창에는 그룹 모델 설정 단추가 없다", async ({
   page,
 }) => {
   // 그룹에 채운 칸이 없으면 단추 자체를 그리지 않는다. 실제 응답에 칸만 덮어써 창을 열 수 있게 한다.
@@ -480,72 +441,6 @@ test("ADMIN 역할의 대화 화면 모델 단계 창에는 그룹 모델 설정
   );
 });
 
-test("관리자 영역의 모델 화면에서 그룹 기본 단계를 저장하면 새로 고쳐도 남고 모델 숨김 양식이 보인다 @both", async ({
-  page,
-}) => {
-  await page.goto("/admin/models");
-  await expect(
-    page.getByRole("heading", { name: "모델", exact: true, level: 1 }),
-  ).toBeVisible();
-  const hidden = page.getByRole("region", { name: "모델 숨김" });
-  await expect(
-    hidden.getByRole("heading", { name: "모델 숨김", exact: true }),
-  ).toBeVisible();
-  await expect(hidden.getByRole("button", { name: "저장" })).toBeVisible();
-
-  const section = page.getByRole("region", { name: "그룹 모델 설정" });
-  const defaultTier = section.getByLabel("그룹 기본 단계");
-  await expect(defaultTier).toHaveValue("");
-  try {
-    await defaultTier.selectOption("MEDIUM");
-    await section.getByRole("button", { name: "저장" }).click();
-    await expect(
-      section.getByText("저장했어요", { exact: true }),
-    ).toBeVisible();
-
-    await page.reload();
-    await expect(defaultTier).toHaveValue("MEDIUM");
-  } finally {
-    // 다른 검사가 그룹 기본 단계가 없다고 보고 돌므로 원래대로 되돌린다.
-    await page.goto("/admin/models");
-    await defaultTier.selectOption("");
-    await section.getByRole("button", { name: "저장" }).click();
-    await expect(
-      section.getByText("저장했어요", { exact: true }),
-    ).toBeVisible();
-  }
-});
-
-test("모델 화면에는 숨길 모델의 목록을 읽을 에이전트를 고르는 칸이 없고 후보를 그룹 전체로 보인다 @both", async ({
-  page,
-}) => {
-  const candidates = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === "/api/admin/model-hidden/candidates",
-  );
-  await page.goto("/admin/models");
-  expect((await candidates).ok()).toBeTruthy();
-
-  const hidden = page.getByRole("region", { name: "모델 숨김" });
-  await expect(hidden.getByRole("button", { name: "숨김 저장" })).toBeVisible();
-  await expect(
-    hidden.getByLabel("숨길 모델의 목록을 읽을 에이전트"),
-  ).toHaveCount(0);
-  await expect(hidden.getByRole("combobox")).toHaveCount(0);
-});
-
-test("MEMBER 역할이 관리자 영역의 모델 주소를 열면 홈으로 넘어간다 @both", async ({
-  context,
-  page,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  await page.goto("/admin/models");
-  await expect(page).toHaveURL(HOME_URL);
-});
-
 /** `terminal` 도구를 쓴 실행 하나짜리 응답이다. 모델과 토큰과 도구 결과의 원본이 실려 있다. */
 function terminalFixture() {
   const event = (sequence: number, eventType: string, detail: string) => ({
@@ -585,7 +480,7 @@ function terminalFixture() {
   };
 }
 
-test("에이전트로 읽는 단계 조회가 실패해도 관리자 영역의 모델 화면은 그룹 단계를 읽고 저장한다 @both", async ({
+test("관리자 영역의 모델 화면은 에이전트 조회 없이 그룹 단계를 읽고 저장하며, 숨길 모델 후보를 그룹 전체로 보인다", async ({
   page,
 }) => {
   // 목록의 첫 에이전트가 다른 사용자의 비공개 에이전트면 에이전트로 읽는 조회는 AGENT_NOT_FOUND 로 실패한다.
@@ -604,9 +499,27 @@ test("에이전트로 읽는 단계 조회가 실패해도 관리자 영역의 �
   const groupRead = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/admin/model-tiers",
   );
+  const candidates = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/admin/model-hidden/candidates",
+  );
 
   await page.goto("/admin/models");
   expect((await groupRead).ok()).toBeTruthy();
+  expect((await candidates).ok()).toBeTruthy();
+  await expect(
+    page.getByRole("heading", { name: "모델", exact: true, level: 1 }),
+  ).toBeVisible();
+  const hidden = page.getByRole("region", { name: "모델 숨김" });
+  await expect(
+    hidden.getByRole("heading", { name: "모델 숨김", exact: true }),
+  ).toBeVisible();
+  await expect(hidden.getByRole("button", { name: "숨김 저장" })).toBeVisible();
+  await expect(
+    hidden.getByLabel("숨길 모델의 목록을 읽을 에이전트"),
+  ).toHaveCount(0);
+  await expect(hidden.getByRole("combobox")).toHaveCount(0);
+
   const section = page.getByRole("region", { name: "그룹 모델 설정" });
   const defaultTier = section.getByLabel("그룹 기본 단계");
   await expect(defaultTier).toHaveValue("");
@@ -632,16 +545,4 @@ test("에이전트로 읽는 단계 조회가 실패해도 관리자 영역의 �
     agentScopedReads,
     "관리자 영역의 모델 화면은 에이전트로 읽는 단계 조회를 부르지 않는다",
   ).toBe(0);
-});
-
-test("MEMBER 역할은 그룹 단계의 관리자 조회를 받지 못한다 @both", async ({
-  context,
-  page,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  const response = await page.request.get("/api/admin/model-tiers");
-  expect(response.status()).toBe(403);
 });

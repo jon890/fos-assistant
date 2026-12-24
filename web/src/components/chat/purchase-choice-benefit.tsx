@@ -14,7 +14,7 @@ export function unitPrice(totalKrw: number, unitCount: number): string {
 
 /**
  * 적립과 체감가다(스펙 「할인, 적립과 체감가」). 확인한 적립만 뺀 체감가는 결제할 금액이 아니라 이름을 붙여 따로 두고, 조건이 남은 적립은
- * 다른 줄에 둔다. 읽지 못한 적립을 0원으로 보이지 않는다. 후보와 마지막 카드가 함께 쓴다.
+ * 다른 줄에 둔다. 읽지 못한 적립은 0원으로 바꾸지 않고 줄을 뺀다. 후보와 마지막 카드가 함께 쓴다.
  */
 export function RewardLines({
   totalKrw,
@@ -38,14 +38,7 @@ export function RewardLines({
         `조건부 적립 ${won(conditionalKrw)}${conditions ? `. ${conditions}` : ""}`;
   return (
     <>
-      {rewardKrw === undefined ? (
-        <p
-          className="text-xs text-muted-foreground"
-          data-testid="purchase-choice-reward-unknown"
-        >
-          적립을 확인하지 못했어요
-        </p>
-      ) : (
+      {rewardKrw === undefined ? null : (
         <p
           className="flex flex-wrap gap-x-2.5 rounded-md bg-success-soft px-2 py-1 text-xs text-success"
           data-testid="purchase-choice-reward"

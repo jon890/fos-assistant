@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,15 +37,24 @@ class SubtaskAttachTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    private final Long userId = NEXT_ID.incrementAndGet();
+
+
+    /** 붙인 실행은 {@code RUNNING} 으로 남는다. 도는 하위 작업 실행이 없어지기를 기다리는 다른 검사가 멈추지 않게 만든 줄을 지운다. */
+    @AfterEach
+    void tearDown() {
+        jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
+    }
+
 
     @Test
     @DisplayName("다시 줄 섰거나 새 시도가 시작된 뒤 앞 시도의 늦은 실행과 실패는 새 시도를 바꾸지 않고, 지금 시도의 실행만 하위 작업과 함께 적힌다")
     void attachesOnlyWhileRunning() {
-        Long userId = NEXT_ID.incrementAndGet();
         DelegatedSubtask row = subtasks.saveAndFlush(DelegatedSubtask.waiting(
             NEXT_ID.incrementAndGet(), 0, "attach-" + UUID.randomUUID(), userId, 1L, 1L, null, 1L, "이름", "지시", List.of(),
             "fos-" + UUID.randomUUID(), null, Instant.parse("2026-12-04T00:00:00Z")));
-        Long late = execution(userId);
+        Long late = execution();
 
         Instant firstAttempt = row.updatedAt();
         assertThat(store.attach(userId, row.id(), late, firstAttempt)).as("다시 줄 선 줄").isFalse();
@@ -63,14 +73,14 @@ class SubtaskAttachTest {
         store.requeue(userId, row.id(), firstAttempt);
         assertThat(subtasks.findById(row.id()).orElseThrow().status()).as("앞 시도가 끝난 뒤").isEqualTo(SubtaskStatus.RUNNING);
 
-        Long current = execution(userId);
+        Long current = execution();
         assertThat(store.attach(userId, row.id(), current, secondAttempt)).as("지금 시도의 실행").isTrue();
         assertThat(subtaskExecutions.findSubtaskId(current)).isEqualTo(row.id());
         assertThat(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).isEqualTo(current);
     }
 
 
-    private Long execution(Long userId) {
+    private Long execution() {
         Long id = NEXT_ID.incrementAndGet();
         jdbc.update("""
             insert into agent_execution (id, user_id, profile_name, cost_mode, status, started_at, event_observation)

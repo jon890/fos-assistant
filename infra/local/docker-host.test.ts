@@ -12,7 +12,6 @@ import {
   slotMemory,
   userSpec,
 } from "./docker-host.ts";
-import { slotCapacity } from "./local-stack.ts";
 
 const GIB = 1024 ** 3;
 const PLAIN = [
@@ -162,11 +161,11 @@ test("상한이 없거나 cgroup v2 가 아니면 계정의 상한을 없는 것
   );
 });
 
-test("슬롯 수는 Docker 전체 메모리와 계정의 상한 가운데 작은 값으로 정한다", () => {
-  assert.equal(slotCapacity(slotMemory(32 * GIB, undefined).bytes), 10);
+test("슬롯이 쓸 수 있는 메모리는 Docker 전체 메모리와 계정의 상한 가운데 작은 값이다", () => {
+  assert.equal(slotMemory(32 * GIB, undefined).bytes, 32 * GIB);
   const capped = slotMemory(32 * GIB, 12 * GIB);
-  assert.equal(slotCapacity(capped.bytes), 4);
+  assert.equal(capped.bytes, 12 * GIB);
   assert.match(capped.source, /계정/);
   // 상한이 전체 메모리보다 크면 전체 메모리가 먼저 모자란다
-  assert.equal(slotCapacity(slotMemory(8 * GIB, 12 * GIB).bytes), 2);
+  assert.equal(slotMemory(8 * GIB, 12 * GIB).bytes, 8 * GIB);
 });

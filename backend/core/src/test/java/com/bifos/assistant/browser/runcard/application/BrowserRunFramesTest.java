@@ -43,11 +43,26 @@ class BrowserRunFramesTest {
     void onlyOwnBrowser() {
         when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
         frames.record(KEY, 50L, "T1", "news.example.com");
-        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", true, false));
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
 
         when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(12L), CDP)));
-        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", false, false));
-        assertThat(frames.frame(KEY, 50L)).isEmpty();
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", false, false));
+        assertThat(frames.frame(OWNER, 50L)).isEmpty();
+        verify(usage, never()).open(any());
+    }
+
+
+    @Test
+    @DisplayName("같은 실행이 맡긴 하위 작업이 화면을 다뤘으면 그 하위 작업의 브라우저를 보이고, 다른 사용자에게는 카드도 그림도 주지 않는다")
+    void showsBrowserOfTheWorkThatUsedIt() {
+        BrowserKey subtask = BrowserKeys.browser(OWNER, "subtask:3");
+        when(tabs.running(subtask)).thenReturn(Optional.of(new RunningBrowser(browser(13L), CDP)));
+        frames.record(subtask, 50L, "T1", "news.example.com");
+
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
+        verify(tabs, never()).running(KEY);
+        assertThat(frames.card(8L, 50L)).isEmpty();
+        assertThat(frames.frame(8L, 50L)).isEmpty();
         verify(usage, never()).open(any());
     }
 
@@ -59,12 +74,12 @@ class BrowserRunFramesTest {
         ReflectionTestUtils.setField(browser, "startedAt", Instant.now().minusSeconds(600));
         when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         frames.record(KEY, 50L, "T1", "news.example.com");
-        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", true, false));
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
 
         ReflectionTestUtils.setField(browser, "screenPassedAt", Instant.now().plusSeconds(60));
 
-        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", true, true));
-        assertThat(frames.frame(KEY, 50L)).isEmpty();
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, true));
+        assertThat(frames.frame(OWNER, 50L)).isEmpty();
         verify(usage, never()).open(any());
     }
 
@@ -79,7 +94,7 @@ class BrowserRunFramesTest {
 
         ReflectionTestUtils.setField(browser, "startedAt", Instant.now().plusSeconds(60));
 
-        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", true, true));
+        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, true));
     }
 
 
@@ -88,7 +103,7 @@ class BrowserRunFramesTest {
     void recordQuietly() {
         when(tabs.running(KEY)).thenReturn(Optional.empty());
         frames.record(KEY, 50L, "T1", null);
-        assertThat(frames.card(KEY, 50L)).isEmpty();
+        assertThat(frames.card(OWNER, 50L)).isEmpty();
 
         when(tabs.running(KEY)).thenThrow(new IllegalStateException("down"));
         frames.record(KEY, 51L, "T1", null);
@@ -102,11 +117,11 @@ class BrowserRunFramesTest {
         when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
         frames.record(KEY, 60L, "T1", null);
         when(targets.frame(any(), eq("T1"))).thenAnswer(invocation -> {
-            assertThat(frames.frame(KEY, 60L)).isEmpty();
+            assertThat(frames.frame(OWNER, 60L)).isEmpty();
             throw new IllegalStateException("timeout");
         }).thenReturn(new byte[] {1});
-        assertThat(frames.frame(KEY, 60L)).isEmpty();
-        assertThat(frames.frame(KEY, 60L)).hasValueSatisfying(bytes -> assertThat(bytes).containsExactly(1));
+        assertThat(frames.frame(OWNER, 60L)).isEmpty();
+        assertThat(frames.frame(OWNER, 60L)).hasValueSatisfying(bytes -> assertThat(bytes).containsExactly(1));
     }
 
 
@@ -119,7 +134,7 @@ class BrowserRunFramesTest {
             when(tabs.running(KEY)).thenReturn(Optional.empty());
             return new byte[] {1};
         });
-        assertThat(frames.frame(KEY, 60L)).isEmpty();
+        assertThat(frames.frame(OWNER, 60L)).isEmpty();
     }
 
 

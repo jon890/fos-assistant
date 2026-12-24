@@ -57,7 +57,7 @@ export function OverviewCard<T>({
         )}
         <Link
           href={link.href}
-          className="self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          className="touch-area self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >
           {link.label}
         </Link>

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 저장소 플러그인의 버전과 바뀐 점 조각을 PR 의 base 와 비교한다.
-// 규칙의 원본은 connectors/README.md 의 「버전과 바뀐 점」 이다. 변경 기록의 꼴은 hermes/tests/test_plugin_versions.py 가 본다.
+// 규칙의 원본은 connectors/README.md 의 「버전과 바뀐 점」 이다. 변경 기록의 꼴은 hermes/tests/connectors/test_plugin_versions.py 가 본다.
 //
 //   node scripts/checks/check-plugin-versions.ts [base, 기본 origin/main] [--head-ref <브랜치>] [--author <로그인>] [--bot <로그인>]
 //
@@ -158,7 +158,7 @@ export function checkVersionPr(
 }
 
 /** 버전 PR 이 쓴 날짜. 바뀐 CHANGELOG.md 의 첫 항목 제목에서 읽는다. */
-function entryDate(plugins: readonly Plugin[], read: Read): string {
+export function entryDate(plugins: readonly Plugin[], read: Read): string {
   for (const plugin of plugins) {
     const match = /^## \S+ - (\d{4}-\d{2}-\d{2})$/m.exec(
       read(`${plugin.root}/CHANGELOG.md`) ?? "",

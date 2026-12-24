@@ -29,7 +29,7 @@ public class ConnectorBindingValues implements ConnectorRequestValuesSource {
     private final ConnectorSecretWorkLogs workLogs;
 
 
-    /** 암호문을 풀지 못하면 값 없이 보낸다. 중계 정의 바인딩은 대시보드가 값 없는 실행을 거절하고, 옮긴 연결의 보관 파일은 이미 없다. */
+    /** 암호문을 풀지 못하면 값 없이 보낸다. 대시보드는 값 없는 실행을 거절한다. */
     @Override
     public Optional<ConnectorRequestValues> forBinding(String profile, String connectorId) {
         List<ConnectorConnection> bound = bindings.findBoundConnections(profile, connectorId);

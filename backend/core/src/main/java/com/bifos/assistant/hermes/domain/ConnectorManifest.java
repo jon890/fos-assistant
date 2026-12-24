@@ -164,7 +164,7 @@ public record ConnectorManifest(
     }
 
 
-    /** 연결 값(칸이나 단추 연결)을 갖는 플러그인인가. 둘 다 없으면 값 표식과 옮기기의 대상이 아니다. */
+    /** 연결 값(칸이나 단추 연결)을 갖는 플러그인인가. 둘 다 없으면 값 표식의 대상이 아니다. */
     public boolean holdsValues() {
         return !fields.isEmpty() || oauth != null;
     }

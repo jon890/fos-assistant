@@ -45,10 +45,16 @@ type Author = { login: string; __typename: string } | null;
 function isOurBot(author: Author): boolean {
   return author?.login === BOT_GRAPHQL && author.__typename === "Bot";
 }
-const PROMPT = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../.github/workflows/claude-review-prompt.txt",
-);
+// 이 스크립트를 받은 저장소다. 리뷰 실행에서는 기본 브랜치를 받은 폴더다.
+const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "../..");
+
+/**
+ * 리뷰 지시문. 작업 폴더의 파일이 아니라 이 스크립트와 같은 커밋에서 읽는다.
+ * 지시문을 옮긴 뒤 옛 workflow 로 다시 돌린 실행은 새 경로를 작업 폴더에 받지 않는다. 그때도 커밋에는 있다.
+ */
+export function reviewPrompt(tools = TOOLS): string {
+  return git(tools, ["show", "HEAD:.github/prompts/claude-review.md"]);
+}
 
 type Pull = {
   title: string;
@@ -253,7 +259,7 @@ function prepare(directory: string): void {
     model,
     scope,
     schema: JSON.stringify(RESULT_SCHEMA),
-    prompt: readFileSync(PROMPT, "utf8")
+    prompt: reviewPrompt()
       .replaceAll("{{INPUT}}", directory)
       .replaceAll("{{SCOPE}}", scope)
       .replaceAll(

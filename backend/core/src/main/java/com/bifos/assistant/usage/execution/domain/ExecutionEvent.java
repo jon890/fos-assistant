@@ -254,6 +254,7 @@ public class ExecutionEvent {
             .inputTokens(trace.inputTokens())
             .outputTokens(trace.outputTokens())
             .occurredAt(trace.occurredAt())
+            .detail(trace.turnEnd() ? null : trace.extras().json())
             .build();
         event.modelTurnKey = trace.turnKey();
         event.modelRequestKey = trace.turnEnd() ? MODEL_TURN_END_KEY : trace.requestKey();
@@ -281,6 +282,32 @@ public class ExecutionEvent {
             .sequence(sequence)
             .eventType(ExecutionEventType.LOGIN_KEPT)
             .detail("{\"site\":\"" + site + "\"}")
+            .occurredAt(occurredAt)
+            .build();
+    }
+
+
+    /** 모델 왕복 줄의 추론, 캐시 쓰기 토큰과 도구 설명 읽기 수다. 다른 종류의 줄은 모두 모름이다. */
+    public ModelCallExtras modelCallExtras() {
+        return eventType == ExecutionEventType.MODEL_CALL ? ModelCallExtras.parse(detail) : ModelCallExtras.UNKNOWN;
+    }
+
+
+    /**
+     * 보낸 지침의 지문과 절별 글자 수를 담은 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다.
+     *
+     * @param detail 지침 본문이 없는 JSON 글. {@link #DETAIL_LIMIT} 안이어야 한다
+     * @throws IllegalArgumentException 길이를 넘으면. 잘린 JSON 은 읽지 못한다
+     */
+    public static ExecutionEvent instructionsSent(Long executionId, int sequence, String detail, Instant occurredAt) {
+        if (detail.length() > DETAIL_LIMIT) {
+            throw new IllegalArgumentException("sent instructions detail is too long");
+        }
+        return builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.INSTRUCTIONS_SENT)
+            .detail(detail)
             .occurredAt(occurredAt)
             .build();
     }

@@ -12,6 +12,13 @@ components:
             minLength: 1
       required:
       - enabled
+    ToggleToolsetRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
     ToolsetView:
       type: object
       required: [name, label, description, tier, enabled, editable, requiresPrivate, hidden]
@@ -1071,15 +1078,6 @@ components:
         connectorId:
           type: string
           nullable: true
-    RestoreRequest:
-      type: object
-      properties:
-        card:
-          type: string
-        itemKey:
-          type: string
-        requestKey:
-          type: string
     AnswerScore:
       type: object
       nullable: true
@@ -1632,11 +1630,11 @@ components:
       - CONNECTOR_TOOLS_UNVERIFIED
       - CONNECTOR_APPLY_SCHEDULED
       - NOTIFICATION_NOT_FOUND
-      - ATTENTION_ITEM_NOT_FOUND
       - FOLLOW_UP_NOT_FOUND
       - TASK_SUGGESTION_NOT_FOUND
       - FOLLOW_UP_STATE_CONFLICT
       - TASK_NOT_FOUND
+      - TASK_STALE
       - TASK_LIMIT_REACHED
       - TASK_SCHEDULE_INVALID
       - BRIEFING_ITEMS_UNREADABLE

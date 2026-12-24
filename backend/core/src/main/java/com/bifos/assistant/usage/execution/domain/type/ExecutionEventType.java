@@ -40,7 +40,14 @@ public enum ExecutionEventType {
      *
      * <p>실행 중에 적을 수 있어 모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
      */
-    LOGIN_KEPT;
+    LOGIN_KEPT,
+    /**
+     * 그 실행이 런타임에 실제로 보낸 지침 전체의 지문과 절별 글자 수다. {@code detail} 은 지문, 글자 수, 코드가 정한 절 이름의 JSON 이고 지침 본문을 넣지
+     * 않는다. {@code detail} 길이를 넘으면 여러 줄로 나눈다.
+     *
+     * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
+     */
+    INSTRUCTIONS_SENT;
 
 
     /** 플러그인이 보낸 모델 왕복 기록 줄인가. 작업 과정을 읽는 쪽에서 뺀다. */

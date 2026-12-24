@@ -150,7 +150,7 @@ Naver 실행 선언의 `--no-env-file`로 Bun이 dashboard의 작업 디렉터�
 오류는 본문·경로·cause·stderr 없는 `{ok:false,error}`이며 compile timeout은 504다.
 compile·status MCP 왕복은 5초, start는 세션 확인과 spawn 대기를 포함해 60초다. 기존 call·execute와 동시 호출 4개 한도를 공유한다. 자동 재전송은 없다.
 adapter 자체는 원고와 인자·결과를 파일이나 로그에 남기지 않으며 자식 stderr를 버린다. HTTP 오류 응답에도 본문을 넣지 않는다.
-Python MCP SDK의 compile·start·status 진단은 `connector_diagnostics.py`가 호출별 ContextVar로 가린다. 본문과 ticket에 같은 정책을 적용한다.
+Python MCP SDK의 compile·start·status 진단은 `connector/transport/diagnostics.py`가 호출별 ContextVar로 가린다. 본문과 ticket에 같은 정책을 적용한다.
 설치된 SDK 의 로거를 모두 찾아 영구 Filter를 설치하고 stdio와 session 정리가 끝난 뒤 scope를 해제한다.
 scope 안에서는 msg, args, 예외, stack과 formatter의 cached message를 제거해 고정 문자열만 남긴다.
 logger 이름, ERROR/WARNING 등급과 record 수, 정상 RPC 결과는 유지하며 scope 밖 로그는 바꾸지 않는다.

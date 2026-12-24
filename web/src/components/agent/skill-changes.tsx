@@ -42,8 +42,8 @@ export function SkillChanges({
         </p>
       ) : (
         changed.map((filePath) => (
-          <details key={filePath} className="mt-2">
-            <summary className="cursor-pointer text-sm break-all">
+          <details key={filePath}>
+            <summary className="cursor-pointer py-3 text-sm break-all">
               {filePath} ·{" "}
               {after.has(filePath)
                 ? before.has(filePath)

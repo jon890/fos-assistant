@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
@@ -70,8 +71,9 @@ class HandoffLoginJudgeRunsTest {
     private final LoginJudgePurge purge = mock(LoginJudgePurge.class);
     private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
     private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, profileChanges, users, modelTiers, judges,
-        new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class), runtimes, purge,
-        new LoginJudgeProperties(ModelTier.INSTANT), limiter);
+        new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class),
+        TestModelAskRuns.of(runtimes, limiter, recorder), purge,
+        new LoginJudgeProperties(ModelTier.INSTANT));
     private final Agent agent = mock(Agent.class);
     private final AgentExecution origin = mock(AgentExecution.class);
     private final AgentExecution judge = mock(AgentExecution.class);
@@ -97,6 +99,7 @@ class HandoffLoginJudgeRunsTest {
             .thenReturn(new ResolvedModelTier(CHOICE, ModelTier.INSTANT));
         when(recorder.startJudgment(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class), eq(origin))).thenReturn(judge);
         when(judge.id()).thenReturn(90L);
+        when(judge.userId()).thenReturn(USER);
         when(judge.hermesSessionId()).thenReturn("login-judge-x");
         when(runtimes.of(HERMES)).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run-1");

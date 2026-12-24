@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -68,5 +68,22 @@ test("로그인 쿠키 이름은 web 의 슬롯별 쿠키 앞머리와 같다", 
   assert.equal(
     sessionCookieName({ index: 2, name: "a" }),
     "authjs-a.session-token",
+  );
+});
+
+test("Claude Code 버전은 Dependabot 이 보는 파일에 하나로 고정돼 있고 그 폴더를 매주 본다", () => {
+  const pkg = JSON.parse(
+    readFileSync(
+      join(SOURCE_ROOT, "infra/local/claude-code/package.json"),
+      "utf-8",
+    ),
+  );
+  assert.match(
+    pkg.dependencies["@anthropic-ai/claude-code"],
+    /^\d+\.\d+\.\d+$/,
+  );
+  assert.match(
+    readFileSync(join(SOURCE_ROOT, ".github/dependabot.yml"), "utf-8"),
+    /directory: "\/infra\/local\/claude-code"\n\s+schedule:\n\s+interval: "weekly"/,
   );
 });

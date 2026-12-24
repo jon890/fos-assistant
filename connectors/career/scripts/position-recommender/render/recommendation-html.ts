@@ -4,6 +4,7 @@ import type {
   RecommendationItemType,
   RecommendationRunType,
 } from "../recommendation/schema.ts";
+import { pendingGroups, pendingSummary } from "../recommendation/pending.ts";
 import type { PublicCompanyAssessment } from "../../lib/career-store/positions/schema.ts";
 import { fragment, type RenderAssets } from "./template.ts";
 
@@ -204,40 +205,44 @@ function pendingNote(item: PendingCandidateType): string {
     new: "미분석",
     changed: "공고 변경",
     stale: "분석 만료",
+    basis_changed: "기준 변경",
   } as const;
   return label[item.analysisStatus];
 }
 
-function pendingSection(
+function pendingSections(
   assets: RenderAssets,
   run: RecommendationRunType,
 ): string {
-  if (run.pendingCandidates.length === 0) return "";
-  return fragment(
-    assets,
-    "report-section",
-    { title: `분석 대기 · ${run.pendingCandidates.length}건` },
-    {
-      content: fragment(
+  return pendingGroups(run.pendingCandidates)
+    .map((group) =>
+      fragment(
         assets,
-        "report-ranking",
-        {},
+        "report-section",
+        { title: `분석 대기 · ${group.label} ${group.items.length}건` },
         {
-          items: run.pendingCandidates
-            .map((item, index) =>
-              fragment(assets, "report-ranking-item", {
-                rank: index + 1,
-                company: item.company,
-                title: item.title,
-                url: item.postingUrl,
-                note: pendingNote(item),
-              }),
-            )
-            .join("\n"),
+          content: fragment(
+            assets,
+            "report-ranking",
+            {},
+            {
+              items: group.items
+                .map((item, index) =>
+                  fragment(assets, "report-ranking-item", {
+                    rank: index + 1,
+                    company: item.company,
+                    title: item.title,
+                    url: item.postingUrl,
+                    note: pendingNote(item),
+                  }),
+                )
+                .join("\n"),
+            },
+          ),
         },
       ),
-    },
-  );
+    )
+    .join("\n");
 }
 
 function collectionWarnings(
@@ -276,14 +281,14 @@ export function renderReportContent(
       { title: "추천 요약" },
       {
         content: list(assets, [
-          `활성 공고 ${run.analysisSummary.activeCount}건 중 이번 실행 분석 ${run.analysisSummary.analyzedNowCount}건, 재사용 ${run.analysisSummary.reusedCount}건, 대기 ${run.analysisSummary.pendingCount}건입니다.`,
+          `활성 공고 ${run.analysisSummary.activeCount}건 중 이번 실행 분석 ${run.analysisSummary.analyzedNowCount}건, 재사용 ${run.analysisSummary.reusedCount}건, 대기 ${pendingSummary(run.pendingCandidates)}입니다.`,
           `회사 평가 실패 ${run.companyTierSummary.assessmentFailedCount}건입니다.`,
         ]),
       },
     ),
     recommendationSection(assets, run.recommendations, rankByCandidate),
     rankingSection(assets, run.ranking),
-    pendingSection(assets, run),
+    pendingSections(assets, run),
   ].join("\n");
   return fragment(assets, "report-content", {}, { sections });
 }

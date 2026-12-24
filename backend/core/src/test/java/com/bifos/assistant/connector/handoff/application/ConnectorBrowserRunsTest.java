@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -13,6 +12,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -32,9 +32,9 @@ class ConnectorBrowserRunsTest {
     private final ExecutionProgress progress = mock(ExecutionProgress.class);
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
-    private final ConnectorActionRoots actionRoots = mock(ConnectorActionRoots.class);
+    private final ExecutionAgentQuery trees = mock(ExecutionAgentQuery.class);
     private final ConnectorBrowserRuns runs = new ConnectorBrowserRuns(mock(ConnectorHandoffRepository.class), executions, progress,
-        catalog, actions, actionRoots);
+        catalog, actions, trees);
 
 
     @BeforeEach
@@ -47,7 +47,7 @@ class ConnectorBrowserRunsTest {
         when(shop.tools()).thenReturn(List.of(tool));
         when(catalog.manifests()).thenReturn(List.of(shop));
         when(actions.findByUserIdAndStatusOrderByIdAsc(USER, ActionStatus.EXECUTING)).thenReturn(List.of());
-        when(actionRoots.ofExecutions(anyCollection())).thenReturn(Map.of());
+        when(trees.treeRootIdsOf(anyCollection())).thenReturn(Map.of());
     }
 
 
@@ -74,7 +74,7 @@ class ConnectorBrowserRunsTest {
         when(action.connectorId()).thenReturn("shop");
         when(action.originExecutionId()).thenReturn(52L);
         when(actions.findByUserIdAndStatusOrderByIdAsc(USER, ActionStatus.EXECUTING)).thenReturn(List.of(action));
-        when(actionRoots.ofExecutions(List.of(52L))).thenReturn(Map.of(52L, 50L));
+        when(trees.treeRootIdsOf(List.of(52L))).thenReturn(Map.of(52L, 50L));
 
         assertThat(runs.root(USER)).contains(50L);
     }

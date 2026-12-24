@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { MAX_LEFT } from "../service/screen-service.ts";
 import { desk, PRIVATE, RULES } from "./dialog-desk.ts";
@@ -196,8 +196,16 @@ test(
   async (t) => {
     const { live, ways, timed, go, read, fresh, loaded, trim } = await desk(t);
 
-    /** 창을 띄울 탭과 그 탭이 연 지금 탭, 원격 화면을 준비한다. */
-    const watched = async (path = "", url = "/pay", feature = "") => {
+    /**
+     * 창을 띄울 탭과 그 탭이 연 지금 탭, 원격 화면을 준비한다.
+     * 원격 화면은 이 칸이 끝날 때 닫는다. 남으면 다음 칸의 새 탭을 따라가며 하나뿐인 창 구독을 가져간다.
+     */
+    const watched = async (
+      step: TestContext,
+      path = "",
+      url = "/pay",
+      feature = "",
+    ) => {
       const tab = await fresh();
       await go(path);
       await live.inject(tab, `window.open('${url}','_blank'${feature})`);
@@ -208,7 +216,7 @@ test(
       );
       await until(async () => (await read()).answer.ok);
       const screen = await live.screen();
-      t.after(() => screen.close());
+      step.after(() => screen.close());
       const { shows } = screen;
       await shows(opened.id);
       return { tab, current: opened.id, screen, shows };
@@ -336,8 +344,8 @@ test(
 
     await t.test(
       "창이 열려 있어도 막힌 탭이 지금 탭이 아니면 원격 화면은 지금 탭을 보여 주고, 그 탭이 닫히면 다시 창을 보여 준다",
-      async () => {
-        const { tab, shows } = await watched();
+      async (step) => {
+        const { tab, shows } = await watched(step);
         await ask(tab);
         await blocked();
         await shows(tab);
@@ -350,17 +358,21 @@ test(
 
     await t.test(
       "지금 탭이 바빠 막힌 것으로 잘못 봤으면 다시 답하는 대로 창이 열려 있어도 지금 탭을 보여 준다",
-      async () => {
+      async (step) => {
         const { tab, current, shows } = await watched(
+          step,
           "",
           "/pay",
           ",'noopener'",
         );
         await ask(tab);
+        // 동기 요청이 사이트에 닿은 때부터 바쁜 일이 끝날 때까지 렌더러가 답하지 않는다
+        const busy = live.requested("/busy");
         await live.inject(
           current,
-          "setTimeout(()=>{for(const end=Date.now()+3000;Date.now()<end;);},0)",
+          "setTimeout(()=>{const x=new XMLHttpRequest();x.open('GET','/busy',false);x.send();for(const end=Date.now()+3000;Date.now()<end;);},0)",
         );
+        await busy;
         await blocked();
         await shows(tab);
         await shows(current);
@@ -376,7 +388,7 @@ test(
         const others: string[] = [];
         for (let i = 0; i < MAX_LEFT; i++) {
           others.push(await live.create(SHOP));
-          await loaded("기본 화면");
+          await loaded("기본 화면", others[i]);
           await ask(others[i]);
         }
         await live.inject(tab, "window.open('/pay','_blank')");
@@ -393,8 +405,8 @@ test(
 
     await t.test(
       "창이 이어서 뜨면 원격 화면이 그 탭에 머물러 두 번째 창에도 답할 수 있다",
-      async () => {
-        const { tab, current, screen, shows } = await watched();
+      async (step) => {
+        const { tab, current, screen, shows } = await watched(step);
         await ask(tab, "window.answers=[confirm('one'),confirm('two')]");
         await blocked();
         await shows(tab);
@@ -410,7 +422,7 @@ test(
 
     await t.test(
       "여러 탭에 창이 함께 떠 있으면 하나에 답한 뒤에도 막고 있는 탭의 창을 보여 준다",
-      async () => {
+      async (step) => {
         const first = await fresh();
         await go("");
         await live.inject(first, "window.open('/alert','_blank','noopener')");
@@ -426,7 +438,7 @@ test(
           async () => (await read()).answer.result?.tabId === current.id,
         );
         const screen = await live.screen();
-        t.after(() => screen.close());
+        step.after(() => screen.close());
         const { shows } = screen;
         // 화면이 늦게 붙으면 ask 가 쓰는 창 구독을 가져간다. 구독은 하나뿐이다
         await shows(current.id);
@@ -446,11 +458,15 @@ test(
 
     await t.test(
       "창에 답한 직후 이어서 친 글은 창이 떴던 탭에 들어가지 않는다",
-      async () => {
+      async (step) => {
         const focus = `<input><script>document.querySelector('input').focus()</script>`;
         live.pages.set("/type", focus);
         live.pages.set("/typed", focus);
-        const { tab, current, screen, shows } = await watched("type", "/typed");
+        const { tab, current, screen, shows } = await watched(
+          step,
+          "type",
+          "/typed",
+        );
         await ask(tab);
         await blocked();
         await shows(tab);

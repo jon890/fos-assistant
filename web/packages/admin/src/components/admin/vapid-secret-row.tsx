@@ -71,7 +71,7 @@ export function VapidSecretRow({
           </p>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
         <Input
           aria-label="VAPID 연락처"
           placeholder="연락처(비우면 내 이메일)"

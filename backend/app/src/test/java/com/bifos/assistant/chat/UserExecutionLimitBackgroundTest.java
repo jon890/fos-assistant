@@ -33,6 +33,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
+import com.bifos.assistant.testsupport.TestModelAskRuns;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -162,11 +163,10 @@ class UserExecutionLimitBackgroundTest {
             agentService,
             conversations,
             messages,
-            TestAgentRuntimes.hermes(hermes),
+            TestModelAskRuns.of(TestAgentRuntimes.hermes(hermes), limiter, recorder),
             recorder,
             modelTiers,
             modelExecutionStart, personalFailures, objectMapper,
-            limiter,
             Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
             executor,
             DeployIntakeTestSupport.receiving());

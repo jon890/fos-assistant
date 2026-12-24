@@ -80,10 +80,13 @@ export function QualityEvalStart({
             걸려요.
           </DialogDescription>
         </DialogHeader>
-        <fieldset className="space-y-2">
+        <fieldset>
           <legend className="text-sm font-medium">묶음</legend>
           {bundles.map((bundle) => (
-            <label key={bundle.id} className="flex items-center gap-2 text-sm">
+            <label
+              key={bundle.id}
+              className="flex min-h-11 items-center gap-2 text-sm"
+            >
               <input
                 type="checkbox"
                 className="size-4"

@@ -7,10 +7,14 @@ import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
+import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.execution.application.ModelAskRuns;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
+import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
+import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +40,7 @@ class ScenarioMeaningJudge {
     private final EvalRuns runs;
     private final ExecutionRecorder executions;
     private final AgentRuntimes runtimes;
+    private final ModelAskRuns asks;
     private final ModelTierService modelTiers;
 
 
@@ -57,9 +62,7 @@ class ScenarioMeaningJudge {
 
     private ScenarioJudgement judge(Long qualityRunId, CurrentUser evaluation, Agent agent, String expectedMeaning, String answer) {
         AgentExecution execution = null;
-        String runId = null;
         String session = null;
-        boolean awaited = false;
         try {
             ResolvedModelTier resolved = modelTiers.detachedChoice(evaluation, agent);
             session = runs.newModelSession(qualityRunId);
@@ -69,12 +72,10 @@ class ScenarioMeaningJudge {
             RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, session,
                 resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
             executions.markSubmitted(execution);
-            runId = runtimes.of(command.target()).submit(command);
-            executions.attachRunId(execution, runId);
-            RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId);
-            awaited = true;
+            // 결과를 받지 못하면 슬롯을 놓은 뒤에도 돌지 않게 멈춘다
+            RunResult result = asks.run(new ModelAsk(execution, command, RunWait.CONVERSATION, UnfinishedRun.STOP));
             if (!result.succeeded()) {
-                executions.fail(execution, agent, result, resolved.choice(), result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase());
+                executions.fail(execution, agent, result, resolved.choice(), ModelAskRuns.failureCode(result));
                 throw new JudgeFailed("the judge run did not succeed", null);
             }
             ScenarioJudgement verdict = parse(result.output());
@@ -87,20 +88,8 @@ class ScenarioMeaningJudge {
         } catch (JudgeFailed ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            if (runId != null && !awaited) {
-                // 결과를 받지 못한 판정 실행은 대화가 없어 대화 멈추기로 멈추지 않는다. 슬롯을 놓은 뒤에도 돌지 않게 여기서 멈춘다
-                try {
-                    runtimes.of(agent.runtimeTarget()).stop(agent.runtimeTarget(), runId);
-                } catch (RuntimeException stopFailure) {
-                    log.warn("결과를 받지 못한 시나리오 판정 실행을 멈추지 못했다 runId={}", runId, stopFailure);
-                }
-            }
             if (execution != null) {
-                try {
-                    executions.fail(execution, ex instanceof ApiException api ? api.code().name() : INVALID_OUTPUT);
-                } catch (RuntimeException failure) {
-                    log.warn("시나리오 판정 실행 줄을 실패로 남기지 못했다 executionId={}", execution.id(), failure);
-                }
+                asks.failQuietly(execution, ex instanceof ApiException api ? api.code().name() : INVALID_OUTPUT);
             }
             throw new JudgeFailed("the judge run failed", ex);
         } finally {

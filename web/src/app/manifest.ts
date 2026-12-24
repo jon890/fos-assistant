@@ -15,7 +15,9 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     start_url: "/",
     scope: "/",
     display: "standalone",
+    // oxlint-disable-next-line fos/theme-colors -- 브라우저가 CSS 없이 읽는 값이라 토큰을 쓰지 못한다
     background_color: "#18181b",
+    // oxlint-disable-next-line fos/theme-colors -- 위와 같다
     theme_color: "#18181b",
     icons: [
       { src: "/app-icon/192", sizes: "192x192", type: "image/png" },

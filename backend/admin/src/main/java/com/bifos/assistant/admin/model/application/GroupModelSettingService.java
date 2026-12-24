@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.model.application;
 
+import com.bifos.assistant.admin.model.application.dto.AddedModelChange;
 import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -35,6 +36,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>저장 요청의 공용 이름과 개인 구독 범주는 null 이면 저장된 값을 그대로 둔다. 옛 화면이 보내는 본문이 그 값을
  * 지우지 않게 한다. 범주를 끄고 칸과 추가한 모델 이름을 모두 비우면 그 범주를 뺀다.
+ *
+ * <p>추가한 모델 이름은 {@link #changeAddedModel} 만 바꾼다. 단계표 저장은 이름을 받지 않으므로 서로의 값을 덮지 않는다.
  *
  * <p>목록에 없는 모델은 관리자가 이름으로 추가한다(새 Claude 모델 고르기 스펙 REQ2). 이름의 형식만 보고 그 모델이 실제로 있는지는
  * 보지 않는다. 없는 모델은 실행이 거절될 때 관리자에게 알린다.
@@ -138,16 +141,56 @@ public class GroupModelSettingService {
     }
 
 
+    /**
+     * 개인 구독 범주에 모델 이름 하나만 추가하거나 지운다. 잠그고 읽은 목록에 더하거나 빼므로, 그사이 저장된 단계표와 다른 이름이
+     * 남는다. 이미 있는 이름을 추가하거나 없는 이름을 지우면 값이 그대로다.
+     *
+     * @throws ApiException {@code FORBIDDEN}. 관리자가 아닐 때. {@code VALIDATION_FAILED}. 이름의 형식이 틀렸거나, 개수 상한을
+     * 넘거나, 단계가 쓰는 이름을 지울 때
+     */
+    public void changeAddedModel(CurrentUser user, String categoryId, AddedModelChange change, String model) {
+        requireAdmin(user);
+        requireCategoryId(categoryId);
+        String name = model.strip();
+        // 선언은 Hermes 에 물을 수 있어 설정을 잠그기 전에 읽어 둔다
+        Optional<ModelProviderDeclaration> declaration = declarations.find(categoryId);
+        settings.update(user.groupId(), current -> {
+            ModelSetting.PersonalCategory stored = current.personal()
+                .getOrDefault(categoryId, new ModelSetting.PersonalCategory(false, ModelSetting.emptyTiers()));
+            List<String> names = switch (change) {
+                case ADD -> withAdded(stored.addedModels(), name, declaration);
+                case REMOVE -> withoutAdded(stored.addedModels(), name, stored.tiers(), declaration);
+            };
+            return current.withPersonal(
+                categoryId, keptOrNull(new ModelSetting.PersonalCategory(stored.enabled(), stored.tiers(), names)));
+        });
+        publisher.publishEvent(new PersonalModelsChanged(user.groupId()));
+    }
+
+
+    /** 끄고 칸과 추가한 이름을 모두 비운 범주는 null 이다(범주를 뺀다). */
+    private static ModelSetting.PersonalCategory keptOrNull(ModelSetting.PersonalCategory category) {
+        return category.enabled() || category.hasFilledTier() || !category.addedModels().isEmpty() ? category : null;
+    }
+
+
+    private static void requireCategoryId(String id) {
+        if (id == null || id.isBlank() || id.length() > NAME_MAX_LENGTH) {
+            throw invalid("invalid personal model category");
+        }
+    }
+
+
     /** 범주 하나를 검사해 저장할 값을 만든다. 끄고 모두 비웠으면 null 이다(범주를 뺀다). */
     private ModelSetting.PersonalCategory validated(
         String id, PersonalCategoryInput input, ModelSetting.PersonalCategory stored, Optional<ModelProviderDeclaration> declaration) {
-        if (id == null || id.isBlank() || id.length() > NAME_MAX_LENGTH || input == null || input.tiers() == null) {
+        requireCategoryId(id);
+        if (input == null || input.tiers() == null) {
             throw invalid("invalid personal model category");
         }
         List<ModelSetting.Stop> stops = stopsOf(input.tiers());
         List<ModelSetting.Stop> before = stored == null ? ModelSetting.emptyTiers() : stored.tiers();
-        List<String> added = addedModels(input.addedModels(), addedOf(stored), declaration);
-        requireUsedModelsKept(stops, addedOf(stored), added, declaration);
+        List<String> added = addedOf(stored);
         for (ModelSetting.Stop stop : stops) {
             ModelSetting.Stop old = before.get(stop.tier().ordinal());
             boolean changed = !Objects.equals(stop.model(), old.model())
@@ -164,7 +207,7 @@ public class GroupModelSettingService {
         if (input.enabled() && !category.hasFilledTier()) {
             throw invalid("an enabled category needs at least one tier");
         }
-        return input.enabled() || category.hasFilledTier() || !added.isEmpty() ? category : null;
+        return keptOrNull(category);
     }
 
 
@@ -176,36 +219,34 @@ public class GroupModelSettingService {
     }
 
 
-    /** 저장할 추가 이름이다. 요청에 없으면 저장된 이름을 그대로 둔다. 새로 추가하는 이름만 선언의 형식으로 확인한다. */
-    private static List<String> addedModels(
-        List<String> requested, List<String> stored, Optional<ModelProviderDeclaration> declaration) {
-        if (requested == null) {
+    /** 이름을 하나 더한 목록이다. 이미 있으면 그대로다. 새 이름만 선언의 형식으로 확인한다. */
+    private static List<String> withAdded(List<String> stored, String name, Optional<ModelProviderDeclaration> declaration) {
+        if (stored.contains(name)) {
             return stored;
         }
-        if (requested.size() > ADDED_MODELS_MAX || requested.stream().anyMatch(Objects::isNull)) {
-            throw invalid("too many added models or a missing model name");
+        if (stored.size() >= ADDED_MODELS_MAX) {
+            throw invalid("too many added models");
         }
-        List<String> names = requested.stream().map(String::strip).distinct().toList();
-        boolean valid = names.stream().allMatch(name -> stored.contains(name)
-            || (name.length() <= ModelChoice.MODEL_MAX_LENGTH && declaration.map(it -> it.acceptsModelId(name)).orElse(false)));
-        if (!valid) {
+        if (name.length() > ModelChoice.MODEL_MAX_LENGTH || !declaration.map(it -> it.acceptsModelId(name)).orElse(false)) {
             throw invalid("an added model name does not match the provider's format");
         }
-        return names;
+        List<String> next = new ArrayList<>(stored);
+        next.add(name);
+        return next;
     }
 
 
-    /** 단계가 쓰는 추가 이름은 지우지 못한다. 목록에도 있는 이름은 지워도 후보로 남으므로 막지 않는다. */
-    private static void requireUsedModelsKept(
-        List<ModelSetting.Stop> stops, List<String> stored, List<String> next, Optional<ModelProviderDeclaration> declaration) {
-        boolean removesUsed = stops.stream()
-            .map(ModelSetting.Stop::model)
-            .filter(Objects::nonNull)
-            .filter(model -> stored.contains(model) && !next.contains(model))
-            .anyMatch(model -> declaration.flatMap(it -> it.model(model)).isEmpty());
-        if (removesUsed) {
+    /** 이름을 하나 뺀 목록이다. 단계가 쓰는 이름은 지우지 못한다. 목록에도 있는 이름은 지워도 후보로 남으므로 막지 않는다. */
+    private static List<String> withoutAdded(
+        List<String> stored, String name, List<ModelSetting.Stop> stops, Optional<ModelProviderDeclaration> declaration) {
+        if (!stored.contains(name)) {
+            return stored;
+        }
+        boolean used = stops.stream().anyMatch(stop -> name.equals(stop.model()));
+        if (used && declaration.flatMap(it -> it.model(name)).isEmpty()) {
             throw invalid("a model used by a tier cannot be removed");
         }
+        return stored.stream().filter(model -> !model.equals(name)).toList();
     }
 
 

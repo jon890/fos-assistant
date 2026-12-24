@@ -9,6 +9,7 @@ import { LoadFailure } from "@fos/shared/components/ui/page-state.tsx";
 import {
   getGroupModelTiers,
   MODEL_TIER_LABELS,
+  modelNameWithId,
   tierModelLine,
   type PersonalCategory,
 } from "@fos/shared/lib/model-tiers.ts";
@@ -41,7 +42,14 @@ function optionsOf(categories: readonly PersonalCategory[]): Option[] {
     .filter((category) => category.enabled && category.declared)
     .flatMap((category) =>
       category.tiers.flatMap((tier) => {
-        const line = tierModelLine(tier);
+        // 관리자 화면이라 원래 모델 이름도 함께 보인다
+        const line = tierModelLine({
+          ...tier,
+          modelLabel:
+            tier.model === null
+              ? null
+              : modelNameWithId(tier.modelLabel, tier.model),
+        });
         if (line === null) return [];
         return [
           {

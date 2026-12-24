@@ -14,6 +14,5 @@ covers: `backend/core/src/main/java/com/bifos/assistant/model/`, `backend/core/s
 - 칸 해석: `backend/core/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelTierService.java`
 - 모델 목록과 그룹 목록: `backend/core/src/main/java/com/bifos/assistant/chat/modelchoice/application/ModelOptionsService.java`, `backend/core/src/main/java/com/bifos/assistant/chat/modelchoice/application/GroupModelCatalogService.java`
 - 하위 에이전트 사용량: `backend/core/src/main/java/com/bifos/assistant/usage/subagent/application/SubagentUsageReconciler.java`
-- 첫 반응 시간: `backend/core/src/main/java/com/bifos/assistant/chat/conversation/application/FirstResponseLatencyService.java`
 - 화면: `web/src/components/chat/model-picker.tsx`, `web/src/components/usage/`
 - 결정: [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md), [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md), [ADR-062](../../../../backend/docs/adr/ADR-062-native-하위-에이전트의-사용량과-금액은-재조회-작업-행에-적어-합계에-더한다.md)

@@ -102,7 +102,7 @@ export function ArtifactPanel({
         target="_blank"
         rel="noreferrer"
         data-testid="artifact-open-tab"
-        className="shrink-0 text-xs text-muted-foreground underline underline-offset-4"
+        className="touch-area shrink-0 text-xs text-muted-foreground underline underline-offset-4"
       >
         새 탭으로 열기
       </a>
@@ -113,13 +113,13 @@ export function ArtifactPanel({
   );
   const body = (
     // 결과물 HTML 은 제 배경을 적지 않는 일이 많다. 어두운 테마에서도 글이 읽히도록 흰 바탕에 띄운다.
-    // 에이전트가 만든 HTML 은 흰 바탕을 전제로 하므로 토큰이 아니라 bg-white 를 그대로 둔다.
     <iframe
       key={src}
       title={name}
       sandbox={FRAME_SANDBOX}
       src={src}
       data-testid="artifact-frame"
+      // oxlint-disable-next-line fos/theme-colors -- 에이전트가 만든 HTML 은 흰 바탕을 전제로 한다
       className="min-h-0 w-full flex-1 border-0 bg-white"
     />
   );
@@ -165,7 +165,7 @@ export function ArtifactPanel({
           event.preventDefault();
           focusWithoutTooltip(closeRef.current);
         }}
-        className="min-w-0 gap-0 border-border bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-none"
+        className="min-w-0 gap-0 border-border bg-popover data-[side=right]:w-full data-[side=right]:sm:max-w-none"
       >
         {header(
           <SheetTitle className={titleClass} title={path}>

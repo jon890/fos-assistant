@@ -43,13 +43,7 @@ function item(argLabels: unknown) {
 
 /** 실제 조회·승인·거절 라우트를 실행한다. 인증이 필요한 Control Plane 호출만 대역한다. */
 async function callRoute(
-  kind:
-    | "list"
-    | "approve"
-    | "reject"
-    | "acknowledge"
-    | "conversationGrants"
-    | "revokeConversationGrant",
+  kind: "list" | "approve" | "reject" | "acknowledge",
   value: unknown,
   approveBody: unknown = { grant: null, argLabels: { to: "요청의 가짜 이름" } },
   headers?: HeadersInit,
@@ -116,15 +110,10 @@ async function callRoute(
   const relative =
     kind === "list"
       ? `${conversationRoutes}/connector-actions/route.ts`
-      : kind === "conversationGrants"
-        ? `${conversationRoutes}/connector-conversation-grants/route.ts`
-        : kind === "revokeConversationGrant"
-          ? `${conversationRoutes}/connector-conversation-grants/[grantId]/route.ts`
-          : `../../src/app/api/connector-actions/[actionId]/${kind}/route.ts`;
+      : `../../src/app/api/connector-actions/[actionId]/${kind}/route.ts`;
   const route = (await load(relative)) as {
     GET: (request: Request, context: unknown) => Promise<Response>;
     POST: (request: Request, context: unknown) => Promise<Response>;
-    DELETE: (request: Request, context: unknown) => Promise<Response>;
   };
   const request = new Request(
     "https://example.test/action",
@@ -132,14 +121,9 @@ async function callRoute(
       ? { method: "POST", body: JSON.stringify(approveBody), headers }
       : { headers },
   );
-  const handler =
-    kind === "list" || kind === "conversationGrants"
-      ? route.GET
-      : kind === "revokeConversationGrant"
-        ? route.DELETE
-        : route.POST;
+  const handler = kind === "list" ? route.GET : route.POST;
   const response = await handler(request, {
-    params: Promise.resolve({ actionId: ID, conversationId: ID, grantId: "7" }),
+    params: Promise.resolve({ actionId: ID, conversationId: ID }),
   });
   return { response, calls };
 }
@@ -233,7 +217,7 @@ test("실제 Java DTO와 가림 전 producer metadata 모두에서 숨긴 원래
   }
 });
 
-test("옛 응답과 잘못된 표시 이름도 승인 줄을 유지한다", async () => {
+test("빠지거나 잘못된 표시 이름도 승인 줄을 유지한다", async () => {
   for (const labels of [
     undefined,
     null,
@@ -472,50 +456,6 @@ test("모양이 틀린 금융 요약은 그 줄만 열지 못한 것으로 낮�
   ]);
   assert.equal(response.status, 200);
   assert.equal((await response.json())[0].financial.available, false);
-});
-
-test("대화 허락 목록은 번호와 이름과 끝나는 시각, 에이전트 이름만 옮기고, 거두기는 그 대화의 경로로 보낸다", async () => {
-  const listed = await callRoute("conversationGrants", [
-    {
-      grantId: 7,
-      title: "메모 쓰기",
-      expiresAt: "2026-10-13T00:00:00Z",
-      toolName: "write_note",
-      connectorId: "demo-notes",
-    },
-    {
-      grantId: 8,
-      title: "글 불러오기",
-      expiresAt: "2026-10-13T00:00:00Z",
-      agentName: "글 다듬기",
-    },
-  ]);
-  assert.equal(listed.response.status, 200);
-  assert.deepEqual(await listed.response.json(), [
-    {
-      grantId: 7,
-      title: "메모 쓰기",
-      expiresAt: "2026-10-13T00:00:00Z",
-      agentName: null,
-    },
-    {
-      grantId: 8,
-      title: "글 불러오기",
-      expiresAt: "2026-10-13T00:00:00Z",
-      agentName: "글 다듬기",
-    },
-  ]);
-  assert.equal(
-    listed.calls[0].path,
-    `/api/v1/chat/conversations/${ID}/connector-conversation-grants`,
-  );
-
-  const revoked = await callRoute("revokeConversationGrant", null);
-  assert.equal(
-    revoked.calls[0].path,
-    `/api/v1/chat/conversations/${ID}/connector-conversation-grants/7`,
-  );
-  assert.equal(JSON.stringify(revoked.calls[0].init), '{"method":"DELETE"}');
 });
 
 test("표시 블록과 실행 범위를 승인 목록으로 옮기고 잘못된 블록은 닫는다", async () => {

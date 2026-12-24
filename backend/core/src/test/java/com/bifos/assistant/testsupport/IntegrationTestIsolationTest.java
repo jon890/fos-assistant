@@ -67,8 +67,6 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("recorder", recorder);
         context.getBeanFactory().registerSingleton("revoker", revoker);
         context.getBeanFactory().registerSingleton("results", new TestAutoTurnResultSource());
-        context.getBeanFactory().registerSingleton("failing", new AttentionTestCandidates.FailingCandidates());
-        context.getBeanFactory().registerSingleton("counting", new AttentionTestCandidates.ReadCountingCandidates());
         context.getBeanFactory().registerSingleton("browsers", browsers);
         context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
         context.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
@@ -170,8 +168,6 @@ class IntegrationTestIsolationTest {
             broken.getBeanFactory().registerSingleton("recorder", recorder);
             broken.getBeanFactory().registerSingleton("revoker", revoker);
             broken.getBeanFactory().registerSingleton("results", new TestAutoTurnResultSource());
-            broken.getBeanFactory().registerSingleton("failing", new AttentionTestCandidates.FailingCandidates());
-            broken.getBeanFactory().registerSingleton("counting", new AttentionTestCandidates.ReadCountingCandidates());
             broken.getBeanFactory().registerSingleton("browsers", browsers);
             broken.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
             broken.getBeanFactory().registerSingleton("browserScreens", new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> null));

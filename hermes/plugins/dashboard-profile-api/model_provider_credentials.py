@@ -1,6 +1,6 @@
 """개인 구독 토큰을 profile 에 쓰고 지운다(`PUT`, `DELETE /api/model-provider-credentials`).
 
-한 요청이 provider 플러그인 폴더 복사, 그 플러그인 설정, 선언 모델마다 사진 지원 표시, 토큰 env 줄, 쓴 값의 `revision`
+한 요청이 provider 플러그인 폴더 복사, 그 플러그인 설정, 모델마다 사진 지원 표시, 토큰 env 줄, 쓴 값의 `revision`
 표식을 함께 다룬다. 셋을 따로 쓰면 지우기 뒤에 플러그인만 남는 상태가 생긴다(Claude 구독 설계 DECISION3).
 선언이 말한 env 이름과 설정 key 만 쓰고, `PUT /api/env` 의 허용 key 는 넓히지 않는다.
 
@@ -30,7 +30,13 @@ from .common import (
     logger,
 )
 from . import provider_loading
-from .model_providers import DECLARATION_ID_RE, DECLARATION_ROOT, PLUGIN_ROOT_ENV, _load_declarations
+from .model_providers import (
+    DECLARATION_ID_RE,
+    DECLARATION_ROOT,
+    PLUGIN_ROOT_ENV,
+    _load_declarations,
+    _with_models,
+)
 
 CREDENTIAL_PATH = "/api/model-provider-credentials"
 IMAGE_CHECK_PATH = CREDENTIAL_PATH + "/image-check"
@@ -39,6 +45,9 @@ CREDENTIAL_ROUTES = frozenset({
 })
 # Control Plane 이 넣거나 바꿀 때마다 정하는 비밀이 아닌 번호다.
 REVISION_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+# Control Plane 이 단계에 정한 모델의 수와 이름 길이의 상한이다.
+MODELS_MAX = 64
+MODEL_ID_MAX = 200
 # 선언의 플러그인 설정 값 안에서 그 profile 디렉터리로 바꾸는 자리다. 로그인 폴더처럼 profile 마다 다른 값에 쓴다.
 PROFILE_HOME = "{profileHome}"
 PROVIDER_READS_TOKEN = "PROVIDER_READS_TOKEN"
@@ -52,10 +61,13 @@ def _revision_marker(home: pathlib.Path, provider: str) -> pathlib.Path:
 
 
 def _marker_value(declaration: dict, revision: str) -> bytes:
-    """표식 파일의 글이다. 번호와, 선언이 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸만 담는다. 비밀은 없다."""
+    """표식 파일의 글이다. 번호와, 선언이 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸만 담는다. 비밀은 없다.
+
+    모델은 id 로 정렬한다. 목록이나 요청의 순서만 달라졌을 때 다시 쓴 것으로 답하지 않기 위해서다.
+    """
     kept = {"id": declaration["id"], "hermesProvider": declaration["hermesProvider"], "plugin": declaration["plugin"],
             "credential": {"env": declaration["credential"]["env"]}, "pluginSettings": declaration["pluginSettings"],
-            "models": [{"id": model["id"]} for model in declaration["models"]]}
+            "models": [{"id": name} for name in sorted(model["id"] for model in declaration["models"])]}
     return json.dumps({"revision": revision, "declaration": kept}, ensure_ascii=False, sort_keys=True).encode()
 
 
@@ -266,9 +278,13 @@ def _apply(profile: str, declaration: dict, value: str, revision: str):
     model = config.get("model")
     if isinstance(model, dict) and model.get("provider") in declaration["tokenReaders"]:
         return False, _answer(False, PROVIDER_READS_TOKEN)
-    # 선언에서 빠진 모델의 표시는 앞서 쓴 표식으로 찾아 지운다. 표식을 덮어쓰기 전에 읽는다.
+    # 목록에서 빠진 모델의 표시는 앞서 쓴 표식으로 찾아 지운다. 표식을 덮어쓰기 전에 읽는다.
     declared = {entry["id"] for entry in declaration["models"]}
     dropped = [name for name in _marked_models(_marked_declaration(home, declaration["id"])) if name not in declared]
+    if not declaration["modelsRead"]:
+        # 목록을 읽지 못했으면 빠진 모델인지 알 수 없다. 표시를 지우지 않고, 나중에 지울 수 있게 표식에도 남긴다.
+        declaration = _and_models(declaration, dropped)
+        dropped = []
     desired = _configured(_without_models(config, declaration["hermesProvider"], dropped), declaration, home)
     if not _image_native(declaration, desired):
         return False, _answer(False, IMAGE_NOT_NATIVE)
@@ -304,7 +320,12 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
 def _reload_plugin(home: pathlib.Path, declaration: dict, revision: str) -> bool:
     """그 번호의 토큰이 아직 이 profile 의 것이면 플러그인을 새 사본으로 바꾼다. 그사이 지우거나 바꿨으면 그만둔다."""
     marker, target = _revision_marker(home, declaration["id"]), _plugin_target(home, declaration)
-    if not marker.is_file() or marker.read_bytes() != _marker_value(declaration, revision) or not target.is_dir():
+    # 모델 목록은 그사이 바뀔 수 있어 번호만 비교한다.
+    try:
+        written = json.loads(marker.read_text(encoding="utf-8")).get("revision")
+    except (OSError, ValueError, AttributeError):
+        return False
+    if written != revision or not target.is_dir():
         return False
     provider_loading.fresh_copy(target)
     return True
@@ -379,10 +400,23 @@ async def _delete_and_stop(profile: str, provider: str, declaration, lock):
     return answer
 
 
-def _declaration(provider) -> dict | None:
-    if not isinstance(provider, str):
-        return None
-    return next((value for value in _load_declarations(DECLARATION_ROOT) if value["id"] == provider), None)
+def _declaration(provider: str, **wait) -> dict | None:
+    """지금 모델 목록을 더한 선언이다. 목록을 읽느라 기다릴 수 있어 이벤트 루프에서 바로 부르지 않는다."""
+    found = next((value for value in _load_declarations(DECLARATION_ROOT) if value["id"] == provider), None)
+    return None if found is None else _with_models(found, **wait)
+
+
+def _and_models(declaration: dict, ids) -> dict:
+    """선언의 목록에 없는 모델을 더한 선언이다."""
+    listed = {model["id"] for model in declaration["models"]}
+    added = [{"id": name} for name in dict.fromkeys(ids) if name not in listed]
+    return {**declaration, "models": declaration["models"] + added}
+
+
+def _valid_model_ids(value) -> bool:
+    return (isinstance(value, list) and len(value) <= MODELS_MAX
+            and all(isinstance(name, str) and name.strip() and name.isprintable() and len(name) <= MODEL_ID_MAX
+                    for name in value))
 
 
 def _check_image(profile: str, provider: str, model: str):
@@ -406,7 +440,9 @@ async def _model_provider_credential_request(request, lock):
         keys |= {"value", "revision"}
     if method == "POST":
         keys.add("model")
-    if body is None or set(body) != keys:
+    # 단계에 정한 모델이다. 이 칸을 모르는 이전 Control Plane 은 보내지 않는다(rule-66).
+    optional = {"models"} if method == "PUT" else set()
+    if body is None or set(body) - optional != keys:
         return _rejected("%s 만 필요하다" % ", ".join(sorted(keys)))
     rejected = _profile_rejection(body["profile"], request)
     if rejected is not None:
@@ -423,7 +459,8 @@ async def _model_provider_credential_request(request, lock):
             return _rejected("사진 판정을 읽지 못했다", 500)
     if not isinstance(body["provider"], str) or not DECLARATION_ID_RE.fullmatch(body["provider"]):
         return _rejected("provider 가 올바르지 않다")
-    declaration = _declaration(body["provider"])
+    # 지우기는 쓸 때 남긴 표식에도 모델이 있어 목록을 기다리지 않는다.
+    declaration = await asyncio.to_thread(_declaration, body["provider"], **({} if method == "PUT" else {"wait": 0}))
     if declaration is None and method == "PUT":
         return _rejected("없는 provider 선언이다", 404)
     if method == "PUT":
@@ -433,6 +470,10 @@ async def _model_provider_credential_request(request, lock):
             return _rejected("value 가 선언의 형식과 맞지 않는다")
         if not isinstance(revision, str) or not REVISION_RE.fullmatch(revision):
             return _rejected("revision 이 올바르지 않다")
+        if not _valid_model_ids(body.get("models", [])):
+            return _rejected("models 가 올바르지 않다")
+        # 관리자가 이름으로 추가한 모델은 목록에 없다. 단계가 쓰면 그 모델에도 사진 지원을 표시한다.
+        declaration = _and_models(declaration, body.get("models", []))
     try:
         if method == "PUT":
             return await _put_and_check(body["profile"], declaration, body["value"], body["revision"], lock)

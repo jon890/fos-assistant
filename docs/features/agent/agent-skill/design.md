@@ -7,7 +7,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 대시보드 plugin 의 manifest 읽기(`connector_manifest.py`)가 `assistant.json` 의 `agent_skills` 를 읽고, 기존 스킬 읽기(`connector_skills.py`)로 파일과 앞머리를 검사한다. 카탈로그는 기존 `skills` 에 에이전트용 스킬 이름까지 싣고, 새 칸 `agent_skills` 를 비어 있지 않을 때만 싣는다 |
-| REQ2 | 새 판정 함수(`_agent_skill_plan`)가 요구 env 없는 에이전트용 스킬을 이름 겹침이 없는 한 설치할 집합에 넣고, 바인딩 설치(`connector_binding.py`)가 플러그인 스킬과 같은 방법으로 복사한다 |
+| REQ2 | 새 판정 함수(`_agent_skill_plan`)가 요구 env 없는 에이전트용 스킬을 이름 겹침이 없는 한 설치할 집합에 넣고, 바인딩 설치(`connector/binding/config.py`)가 플러그인 스킬과 같은 방법으로 복사한다 |
 | REQ3 | 같은 판정 함수가 셸 조건 세 가지를 보고 못 채운 스킬을 까닭과 함께 빠진 목록에 넣는다. 바인딩 설치는 설치할 스킬만 복사하고 빠진 목록을 응답의 새 칸 `skipped_skills` 로 낸다 |
 | REQ6 | 처음 붙이기는 Control Plane 이 넓어진 카탈로그 `skills` 로 거절한다. 붙인 뒤의 겹침은 판정 함수가 `name_taken` 으로 빼고, 플러그인 스킬의 겹침은 지금 검사 그대로 409 다 |
 | REQ4 | 설치 상태 판정(`connector_status.py` 의 `_bind_skills_installed`)이 같은 판정 함수로 기대 집합을 계산해 소유 기록과 다르면 `configured` 를 거짓으로 낸다. 그러면 Control Plane 의 정의 어긋남 점검이 지금처럼 다시 설치한다 |
@@ -69,7 +69,7 @@ fos-agents 쪽 디렉터리와 manifest 칸 채우기는 이 저장소 밖이다
 
 - 판정은 바인딩 설치의 profile 쓰기 잠금 안에서 한 번 하고, 파일 쓰기와 되돌리기는 기존 한 묶음 쓰기를 그대로 쓴다.
 - 판정이 운영 정책을 읽지 않으므로 정책이 없거나 틀려도 오류 로그가 늘지 않고 깔린 스킬이 지워지지 않는다. 셸 설정은 정책이 바뀐 뒤 도구 저장이나 운영 일괄 반영 때 바뀌고, 그때 판정도 바뀐다.
-- 스킬만 바뀐 다시 설치는 지금처럼 `reload_pending` 이고(`connector_binding.py`), 그동안 「붙이는 중」 이다(spec DECISION15).
+- 스킬만 바뀐 다시 설치는 지금처럼 `reload_pending` 이고(`connector/binding/config.py`), 그동안 「붙이는 중」 이다(spec DECISION15).
 - 배포 순서는 상관없다. 새 plugin 과 옛 Control Plane 은 새 응답 칸과 카탈로그 칸을 무시한다. 옛 plugin 과 새 Control Plane(PR2)은 칸이 없어 빈 목록으로 읽는다(rule-66).
 - **되돌리기.** 이전 이미지로 되돌리면 옛 상태 판정이 「기록 = manifest 전체」 를 보는데 옛 plugin 은 `agent_skills` 를 모르므로, 에이전트용 스킬을 설치한 바인딩은 `configured` 가 거짓이 된다. 정의 어긋남 점검이 그 바인딩들을 다시 설치해 에이전트용 스킬을 지우고, 그동안 잠깐 「붙이는 중」 이다. 다시 앞으로 배포하면 같은 일이 한 번 더 일어난다. 기록 모양이 같아 그 밖의 쓰기는 막히지 않는다.
 

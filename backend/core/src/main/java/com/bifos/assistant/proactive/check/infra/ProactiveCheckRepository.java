@@ -48,6 +48,16 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     List<ProactiveCheck> findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(Long userId, CheckTrigger trigger, Instant since);
 
 
+    /**
+     * 그 사용자의 그 계기 살펴보기 가운데 돌고 있지 않은 것을 지운다. 평가 전용 사용자의 비서 제안을 다시 열기 전에만 쓴다. 지운 행 수를 돌려준다.
+     *
+     * <p>외래 키로 이 살펴보기를 가리키는 표는 없다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from ProactiveCheck c where c.userId = :userId and c.trigger = :trigger and c.status <> :running")
+    int deleteEndedOfUser(@Param("userId") Long userId, @Param("trigger") CheckTrigger trigger, @Param("running") CheckStatus running);
+
+
     /** 그 계기와 상태의 살펴보기다. 하루 정리 실행기가 도는 줄을 본다. */
     List<ProactiveCheck> findByTriggerAndStatusOrderByIdAsc(CheckTrigger trigger, CheckStatus status);
 

@@ -891,7 +891,6 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot disconnected = service.disconnect(user, DEMO);
 
-        verify(connector, never()).deleteEnv(anyString(), anyString());
         verify(connector).unbindConnector(other.hermesProfile(), DEMO, other.sandboxOwner());
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
         assertThat(service.read(user, DEMO).status()).isEqualTo(ConnectionStatus.DISCONNECTED);

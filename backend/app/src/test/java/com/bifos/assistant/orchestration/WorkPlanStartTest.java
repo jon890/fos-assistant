@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -12,6 +13,7 @@ import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
@@ -535,11 +537,11 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     void passesChoicesOnlyInTheHermesInput() {
         AgentExecution origin = originTurn();
         Long conversationId = origin.conversationId();
-        chat.send(dad, conversationId, "첫 단계만 해 줘", null, List.of(), null, List.of(new PlanChoice("일정", "토요일")));
+        chat.send(dad, conversationId, "첫 단계만 해 줘", null, List.of(), null, new PlanEdit(null, List.of(new PlanChoice("일정", "토요일"))));
         TurnHandle busy = turns.open(dad.id(), conversationId);
         try {
-            pending.enqueue(dad, conversationId, "두 번째 글", false, null, List.of(new PlanChoice("예산", "20만 원")));
-            pending.enqueue(dad, conversationId, "세 번째 글", false, null, List.of(new PlanChoice("조식", "포함")));
+            pending.enqueue(dad, conversationId, "두 번째 글", false, null, new PlanEdit(null, List.of(new PlanChoice("예산", "20만 원"))));
+            pending.enqueue(dad, conversationId, "세 번째 글", false, null, new PlanEdit(null, List.of(new PlanChoice("조식", "포함"))));
         } finally {
             turns.close(busy);
         }
@@ -549,6 +551,56 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         assertThat(stub().received()).anySatisfy(run -> assertThat(run.input()).contains("보낸 글 1", "예산: 20만 원", "보낸 글 2", "조식: 포함"));
         assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).filteredOn(message -> message.role() == MessageRole.USER)
             .extracting(ChatMessage::content).noneMatch(text -> text.contains("토요일") || text.contains("20만 원") || text.contains("조식"));
+        assertThat(pending.queue(dad, conversationId).items()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한 답에 계획이 둘이면 고칠게요를 누른 계획의 번호가 바로 보낸 글과 대기 글의 실행 입력에만 붙는다")
+    void passesThePickedPlanOnlyInTheHermesInput() {
+        AgentExecution origin = originTurn();
+        Long conversationId = origin.conversationId();
+        Long first = draft(origin, null, "[FIRST-PLAN]", false, false);
+        Long second = draft(origin, null, "[SECOND-PLAN]", false, false);
+        assertThat(second).isNotEqualTo(first);
+
+        chat.send(dad, conversationId, "둘째를 고쳐 줘", null, List.of(), null, new PlanEdit(second, List.of()));
+        TurnHandle busy = turns.open(dad.id(), conversationId);
+        try {
+            pending.enqueue(dad, conversationId, "첫째도 고쳐 줘", false, null, new PlanEdit(first, List.of()));
+        } finally {
+            turns.close(busy);
+        }
+        eventually(() -> submitted("첫째도 고쳐 줘") && !turns.markOf(conversationId).running(), "대기 글을 보낸 turn 이 끝난다");
+
+        assertThat(stub().received()).anySatisfy(run -> assertThat(run.input())
+            .contains("둘째를 고쳐 줘", "사용자가 고칠게요를 누른 계획: work_id=" + second));
+        assertThat(stub().received()).anySatisfy(run -> assertThat(run.input())
+            .contains("첫째도 고쳐 줘", "사용자가 고칠게요를 누른 계획: work_id=" + first));
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).extracting(ChatMessage::content)
+            .noneMatch(text -> text.contains("work_id="));
+    }
+
+
+    @Test
+    @DisplayName("다른 대화의 계획이나 없는 계획을 고친다는 글은 보내지도 대기 줄에 넣지도 않는다")
+    void refusesPlansOutsideTheConversation() {
+        AgentExecution origin = originTurn();
+        Long conversationId = origin.conversationId();
+        Long other = draft(originTurn(), null, "[OTHER-PLAN]", false, false);
+        Conversation another = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", null, clock.instant()));
+        jdbc.update("UPDATE delegated_subtask SET conversation_id = ? WHERE work_id = ?", another.id(), other);
+        int before = messages.findByConversationIdOrderByIdAsc(conversationId).size();
+
+        for (Long workId : List.of(other, Long.MAX_VALUE)) {
+            PlanEdit edit = new PlanEdit(workId, List.of());
+            assertThatThrownBy(() -> chat.send(dad, conversationId, "고쳐 줘", null, List.of(), null, edit))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+            assertThatThrownBy(() -> pending.enqueue(dad, conversationId, "고쳐 줘", false, null, edit))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
+        }
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).hasSize(before);
         assertThat(pending.queue(dad, conversationId).items()).isEmpty();
     }
 

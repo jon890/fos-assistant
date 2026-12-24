@@ -3,8 +3,6 @@ import type { components } from "@fos/shared/contracts/control-plane";
 
 export type SecretUpdatedBy = components["schemas"]["UpdatedBy"];
 
-export type BrowserGatewaySecret = components["schemas"]["BrowserGatewayView"];
-
 export type VapidSecret = components["schemas"]["VapidView"];
 
 export type ServerSecretOverview = components["schemas"]["OverviewView"];
@@ -35,46 +33,6 @@ export function vapidConfirmText(deviceCount: number): string {
   return `등록된 기기 ${deviceCount}대가 모두 해제되고 사용자마다 다시 등록해야 합니다.`;
 }
 
-export type BindingReinstall = components["schemas"]["ReinstallView"];
-
-export type GatewayRegenerated = components["schemas"]["RegeneratedView"];
-
 export function fetchServerSecrets(): Promise<Response> {
   return fetch("/api/admin/secrets", { cache: "no-store" });
-}
-
-export function regenerateGatewaySecret(): Promise<Response> {
-  return fetch("/api/admin/secrets/browser-gateway/regenerate", {
-    method: "POST",
-  });
-}
-
-export function deleteGatewaySecret(): Promise<Response> {
-  return fetch("/api/admin/secrets/browser-gateway", { method: "DELETE" });
-}
-
-/** 다시 만들기 확인 창의 설명이다. 바인딩 수를 읽지 못했으면 수 대신 「붙은」 이라고 쓴다(서버 비밀값 스펙 REQ18). */
-export function regenerateConfirmText(bindingCount: number | null): string {
-  const target =
-    bindingCount === null
-      ? "붙은 브라우저 플러그인 바인딩을"
-      : `브라우저 플러그인 바인딩 ${bindingCount}개를`;
-  return `${target} 다시 설치합니다. 자동으로 반영될 때까지 그 플러그인은 동작하지 않습니다.`;
-}
-
-/** 다시 만들기 결과를 관리자에게 보일 문장들이다. */
-export function reinstallSummary(result: BindingReinstall): string[] {
-  if (result.catalogUnavailable)
-    return [
-      "비밀은 바뀌었지만 플러그인이나 바인딩 목록을 읽지 못해 바인딩을 다시 설치하지 못했어요. Hermes 가 돌아온 뒤 다시 만들어 주세요.",
-    ];
-  if (result.total === 0) return ["새 비밀을 만들었어요."];
-  const lines = [
-    `${result.total - result.failed}개를 다시 설치했어요. 자동으로 반영될 때까지 브라우저 플러그인은 동작하지 않습니다.`,
-  ];
-  if (result.failed > 0)
-    lines.push(
-      `${result.failed}개는 다시 설치하지 못했어요. 바인딩 화면에서 확인하고, 그대로면 비밀을 다시 만들어 주세요.`,
-    );
-  return lines;
 }

@@ -56,9 +56,9 @@ class TaskSuggestionControllerTest {
     void stateShape() throws Exception {
         doReturn(new SuggestionsView(SuggestionsView.State.READY, List.of(
             new SuggestedCard(ID, "서류 정리해 드릴게요", "마감이 다가와요. 서류가 필요해요. 정리할게요.", "마감이 다가와요", "서류가 필요해요", "정리할게요",
-                "서류를 정리해 줘", List.of("확인", "정리"), "life", "knowledge:tax", List.of("memory:7"), "지식 문서"),
+                "서류를 정리해 줘", List.of("확인", "정리"), "life", "knowledge:tax", List.of("memory:7"), "지식 문서", List.of(41L, 42L, 43L)),
             new SuggestedCard("1".repeat(32), "옛 카드", "마감이 다가온다", null, null, null, "서류를 정리해 줘", List.of("확인", "정리"), "life",
-                "knowledge:old", List.of(), null))))
+                "knowledge:old", List.of(), null, List.of()))))
                     .when(cards).state(user);
 
         String body = mvc.perform(get("/api/v1/task-catalog/suggestions")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -70,6 +70,7 @@ class TaskSuggestionControllerTest {
         assertThat(card.path("steps")).hasSize(2);
         assertThat(card.path("category").asString()).isEqualTo("life");
         assertThat(card.has("basis")).as("근거 글은 응답에 없다").isFalse();
+        assertThat(card.has("asks")).as("부탁의 메시지 번호는 응답에 없다").isFalse();
         assertThat(card.path("evidence").asString()).isEqualTo("마감이 다가와요");
         assertThat(card.has("why") || card.has("offer") || card.has("readIds") || card.has("readFrom")).as("세 칸 가운데 근거만, 읽은 곳 기록은 없다").isFalse();
         assertThat(view.path("cards").get(1).has("evidence")).as("버전 1 카드에는 근거 칸이 없다").isFalse();

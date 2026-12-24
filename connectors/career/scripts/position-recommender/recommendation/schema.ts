@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   companyTierProvenanceShape,
+  pendingAnalysisStatusSchema,
+  pendingReasonSchema,
   publicCompanyAssessmentSchema,
   refineCompanyTierProvenance,
 } from "../../lib/career-store/positions/schema.ts";
@@ -50,7 +52,8 @@ export const RecommendationItem = RecommendationItemShape.superRefine(
 );
 
 const PendingCandidateShape = CandidateIdentity.extend({
-  analysisStatus: z.enum(["new", "changed", "stale"]),
+  analysisStatus: pendingAnalysisStatusSchema,
+  pendingReason: pendingReasonSchema,
 }).strict();
 
 export const PendingCandidate = PendingCandidateShape.superRefine(
@@ -77,7 +80,7 @@ export const CompanyTierSummary = z
 
 export const RecommendationRun = z
   .object({
-    schemaVersion: z.literal(11),
+    schemaVersion: z.literal(12),
     reportDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     generatedAt: z.string().min(1),
     summary: z.array(nonEmpty).default([]),

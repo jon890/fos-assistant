@@ -6,12 +6,18 @@ import com.bifos.assistant.usage.execution.application.ModelRoundTrips;
 import com.bifos.assistant.usage.execution.application.dto.ModelRoundTrip;
 import com.bifos.assistant.usage.execution.application.dto.ModelSessionTrace;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.Call;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.PrepTimes;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.Session;
+import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.ToolTime;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
+import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
+import com.bifos.assistant.usage.responsetime.infra.ResponseTimeBundleQueries;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeRepository;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -44,6 +50,8 @@ public class ExecutionResponseTimes {
     private final AgentExecutionRepository executions;
     private final ResponseTimeRepository records;
     private final ModelRoundTrips roundTrips;
+    private final ExecutionEventRepository events;
+    private final ResponseTimeBundleQueries queries;
 
 
     /**
@@ -62,7 +70,24 @@ public class ExecutionResponseTimes {
             .sorted(Comparator.comparing(ModelSessionTrace::child))
             .map(ExecutionResponseTimes::session)
             .toList();
-        return new ExecutionResponseTime(execution.id(), measured, preparation, sessions);
+        ToolTime tools = queries.toolTimes(List.of(execution.id())).stream()
+            .findFirst()
+            .map(row -> new ToolTime(row.getTotalMs(), row.getUnknownCalls()))
+            .orElse(new ToolTime(0, 0));
+        return new ExecutionResponseTime(execution.id(), measured, preparation, sessions, tools, instructions(execution.id()));
+    }
+
+
+    /** 적은 순서는 음수 번호가 큰 것부터다. 적지 않았거나 읽지 못하면 null 이다. */
+    private SentInstructions instructions(Long executionId) {
+        List<String> details = events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(
+            List.of(executionId), ExecutionEventType.INSTRUCTIONS_SENT).reversed().stream().map(ExecutionEvent::detail).toList();
+        try {
+            return SentInstructions.parse(details);
+        } catch (RuntimeException ex) {
+            log.warn("보낸 지침의 크기를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return null;
+        }
     }
 
 
@@ -73,7 +98,8 @@ public class ExecutionResponseTimes {
         }
         List<Call> calls = trace.calls().stream()
             .map(call -> new Call(turns.get(call.turnKey()), call.sequence(), call.endedAt(), call.durationMs(), call.inputTokens(),
-                call.outputTokens(), call.cacheReadTokens(), call.receivedAt()))
+                call.outputTokens(), call.extras().reasoningTokens(), call.cacheReadTokens(), call.extras().cacheWriteTokens(),
+                call.extras().describeCalls(), call.receivedAt()))
             .toList();
         return new Session(trace.sessionId(), trace.child(), trace.complete(), trace.expected(), calls);
     }
@@ -86,7 +112,8 @@ public class ExecutionResponseTimes {
         }
         try {
             JsonNode node = JSON.readTree(json);
-            return new PrepTimes(node.path("wait").asLong(), node.path("save").asLong(), node.path("context").asLong(),
+            JsonNode summary = node.get("summary");
+            return new PrepTimes(node.path("wait").asLong(), summary == null ? null : summary.asLong(), node.path("save").asLong(), node.path("context").asLong(),
                 node.path("memory").asLong(), node.path("tier").asLong(), node.path("other").asLong(), node.path("total").asLong());
         } catch (RuntimeException ex) {
             log.warn("준비 내역을 읽지 못했다 kind={}", ex.getClass().getSimpleName());

@@ -200,7 +200,7 @@ export function QualityScenarios({ ready }: { ready: boolean }) {
         시나리오
       </h2>
       {loaded !== null && loaded.scenarios.length > 0 ? (
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-end gap-x-2 gap-y-3">
           <div className="min-w-0 flex-1 space-y-1 sm:max-w-sm">
             <Label htmlFor="quality-scenario-pick">시나리오</Label>
             <NativeSelect

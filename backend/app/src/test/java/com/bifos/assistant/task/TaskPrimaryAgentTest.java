@@ -142,7 +142,8 @@ class TaskPrimaryAgentTest {
         taskService.resume(owner, screen);
         assertThat(agentOf(screen)).isEqualTo(shopper.id());
 
-        taskService.update(owner, screen, input("화면으로 고친 작업"));
+        taskService.update(
+            owner, screen, input("화면으로 고친 작업"), taskService.get(owner, screen).task().contentHash());
         TaskToolResult edited = requests.update(owner, tool.toString(), new TaskToolInput(null, null, "0 8 * * *", null, null));
 
         assertThat(edited.error()).isFalse();
@@ -168,7 +169,7 @@ class TaskPrimaryAgentTest {
             null,
             null);
 
-        assertThatThrownBy(() -> taskService.update(owner, taskId, timeOnly))
+        assertThatThrownBy(() -> taskService.update(owner, taskId, timeOnly, specialist.contentHash()))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.SKILL_COMMAND_UNKNOWN);

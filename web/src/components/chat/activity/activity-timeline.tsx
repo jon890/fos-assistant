@@ -154,7 +154,7 @@ function GroupRow({
         data-testid="activity-group-toggle"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex min-w-0 items-baseline gap-2 text-left"
+        className="touch-area flex min-w-0 items-baseline gap-2 text-left"
       >
         <ChevronRight
           aria-hidden="true"

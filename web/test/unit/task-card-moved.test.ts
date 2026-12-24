@@ -49,7 +49,7 @@ test("사람 차례가 된 때의 마지막 메시지가 맡긴 답이면 이미
   assert.deepEqual(placed([card({ movedAfterMessageId: 2 })]).moved, []);
 });
 
-test("사람 차례가 없었던 카드와 옛 서버 응답의 카드는 옮기지 않는다", () => {
+test("사람 차례가 없었던 카드는 옮기지 않는다", () => {
   assert.deepEqual(
     placed([card({ movedAt: null, movedAfterMessageId: null })]).moved,
     [],

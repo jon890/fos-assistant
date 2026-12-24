@@ -107,6 +107,20 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     }
 
 
+    /** 준비 응답으로 선택 동작만 확인한다. 이전 이미지의 기동과 사용 판정은 바꾸지 않는다. */
+    boolean supports(BrowserScreenLink.Target target, ServiceOperation operation, Duration deadline) {
+        if (!(call(ServiceOperation.READY, target.containerId(), target.cdp(), deadline, false) instanceof ServiceReply.Ok ok)) {
+            return false;
+        }
+        for (JsonNode name : ok.result().path("operations")) {
+            if (operation.operationName().equals(name.asString(""))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
     @Override
     public Channel connect(BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
         return connect(ServiceOperation.SCREEN_STREAM, BrowserScreenLink.SCREEN, target, receive, lost);

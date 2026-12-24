@@ -5,7 +5,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  editMemory,
+  MEMORY_REVISION_CONFLICT,
+  updateMemory,
+  type MemoryApiResult,
+} from "@/lib/memory-api";
+import {
   FORGET_UNDO_CONFLICT,
   undoMemoryCapture,
   type MemoryCapture,
@@ -29,64 +33,72 @@ export function shownCaptures(captures: MemoryCapture[]): MemoryCapture[] {
   );
 }
 
-type Mode = "edit" | null;
-
 type Actions = ReturnType<typeof useCaptureActions>;
 
-/** 기록 한 줄의 고치기 상태와 단추 처리다. 처리를 마치면 `onChanged` 로 목록을 다시 읽는다. */
+/**
+ * 기록 한 줄의 고치기 상태와 단추 처리다. 처리를 마치면 `onChanged` 로 목록을 다시 읽는다.
+ *
+ * <p>고칠 때 보내는 버전 번호는 고치는 칸을 연 때의 값이다. 고치는 사이 목록이 다시 읽혀도 쓰던 글이 새 본문을 덮지 않는다. 그사이 기억이
+ * 바뀌었으면 쓰던 글을 남기고, 취소할 때 최신 목록을 읽는다.
+ */
 function useCaptureActions(
   capture: MemoryCapture,
   onChanged: (removedId?: number) => void,
 ) {
-  const [mode, setMode] = useState<Mode>(null);
+  /** 고치는 칸을 연 때의 버전 번호다. 고치는 중이 아니면 null 이다. */
+  const [revision, setRevision] = useState<number | null>(null);
+  const [stale, setStale] = useState(false);
   const [draft, setDraft] = useState(capture.content);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(action: () => Promise<{ ok: boolean; message?: string }>) {
+  async function run<T>(action: () => Promise<MemoryApiResult<T>>) {
     setBusy(true);
     setError(null);
     const result = await action();
     setBusy(false);
-    if (!result.ok) {
-      setError(result.message ?? "처리하지 못했어요.");
-      return false;
-    }
-    return true;
+    if (!result.ok) setError(result.message);
+    return result;
   }
 
   return {
-    mode,
+    editing: revision !== null,
     draft,
     busy,
     error,
     setDraft,
-    open(next: Exclude<Mode, null>) {
+    open() {
       setDraft(capture.content);
-      setMode(next);
+      setRevision(capture.revision);
+      setStale(false);
     },
     cancel() {
-      setMode(null);
+      setRevision(null);
       setDraft(capture.content);
       setError(null);
+      if (stale) onChanged();
     },
     async undo() {
       const conflict = forgetCapture(capture)
         ? FORGET_UNDO_CONFLICT
         : undefined;
-      if (await run(() => undoMemoryCapture(capture.id, conflict)))
-        onChanged(capture.id);
+      const result = await run(() => undoMemoryCapture(capture.id, conflict));
+      if (result.ok) onChanged(capture.id);
     },
     async save() {
-      const done = await run(() =>
-        editMemory(capture.memoryId, {
+      if (revision === null) return;
+      const result = await run(() =>
+        updateMemory(capture.memoryId, {
           content: draft,
           alwaysInject: capture.alwaysInject,
+          expectedRevision: revision,
         }),
       );
-      if (done) {
-        setMode(null);
+      if (result.ok) {
+        setRevision(null);
         onChanged();
+      } else if (result.code === MEMORY_REVISION_CONFLICT) {
+        setStale(true);
       }
     },
   };
@@ -94,7 +106,7 @@ function useCaptureActions(
 
 /** 본문을 그 자리에서 고치는 칸이다. 고치는 중이 아니면 그리지 않는다. */
 function CaptureEditor({ actions }: { actions: Actions }) {
-  if (actions.mode === null) return null;
+  if (!actions.editing) return null;
   return (
     <div className="mt-2 flex flex-col gap-2">
       <Textarea
@@ -202,7 +214,7 @@ function RememberedLine({
           {captureHeadline(capture)}
           {capture.taskKnowledge ? null : `: ${capture.title}`}
         </span>
-        {actions.mode === null ? (
+        {!actions.editing ? (
           <>
             {link ? (
               <Link
@@ -220,7 +232,7 @@ function RememberedLine({
                 variant="link"
                 data-testid="memory-capture-edit"
                 disabled={actions.busy}
-                onClick={() => actions.open("edit")}
+                onClick={actions.open}
               >
                 고치기
               </Button>
@@ -243,7 +255,7 @@ function RememberedLine({
           </>
         ) : null}
       </div>
-      {actions.mode !== null || link ? null : (
+      {actions.editing || link ? null : (
         <p
           data-testid="memory-capture-content"
           className="mt-1 whitespace-pre-wrap break-words text-foreground"

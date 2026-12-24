@@ -1,6 +1,5 @@
 import { BreakdownSection } from "@/components/usage/breakdown-section";
 import { PagedExecutionList } from "@/components/usage/paged-execution-list";
-import { AttentionMetricsSection } from "@/components/usage/attention-metrics-section";
 import { FingerprintSection } from "@/components/usage/fingerprint-section";
 import { EvalResponseTimeSection } from "@/components/usage/eval-response-time-section";
 import { MonthlySummary } from "@/components/usage/monthly-summary";
@@ -24,7 +23,6 @@ export async function UsageScreen({
     monthlyResult,
     breakdownResult,
     fingerprintResult,
-    attentionResult,
     skillsResult,
     responseTimesResult,
     evalBundlesResult,
@@ -39,11 +37,6 @@ export async function UsageScreen({
     callContract("get", "/api/v1/usage/breakdown", {
       query: { axis: "fingerprint" },
     }),
-    tab === "summary"
-      ? callContract("get", "/api/v1/admin/attention/metrics", {
-          query: { days: 30 },
-        })
-      : null,
     tab === "skills" ? callContract("get", "/api/v1/usage/skills") : null,
     tab === "response-times"
       ? callContract("get", "/api/v1/admin/usage/response-times")
@@ -86,13 +79,6 @@ export async function UsageScreen({
           ) : (
             <p className="mb-8 text-sm">{breakdownResult.message}</p>
           )}
-          {attentionResult ? (
-            attentionResult.ok ? (
-              <AttentionMetricsSection metrics={attentionResult.data} />
-            ) : (
-              <p className="mb-8 text-sm">{attentionResult.message}</p>
-            )
-          ) : null}
         </>
       ) : null}
       {tab === "executions" ? (

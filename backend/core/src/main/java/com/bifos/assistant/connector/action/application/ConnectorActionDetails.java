@@ -4,8 +4,6 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
-import com.bifos.assistant.connector.action.application.dto.PendingApproval;
-import com.bifos.assistant.connector.action.domain.ActionDelivery;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
@@ -22,7 +20,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -99,45 +96,6 @@ public class ConnectorActionDetails {
         Map<String, Optional<ConnectorManifest>> manifests = new HashMap<>();
         return found.stream()
             .map(action -> markedView(action, manifests.computeIfAbsent(action.connectorId(), this::readManifest)))
-            .toList();
-    }
-
-
-    /**
-     * 대화마다 승인 줄의 결과를 전한 가장 늦은 시각이다. 전한 줄이 없는 대화는 빠진다. 먼저 알리기가 할 일에 연결한 대화의 결과
-     * 도착을 볼 때 읽는다.
-     *
-     * <p>실행한 줄({@code SUCCEEDED}, {@code FAILED}, {@code UNKNOWN})만 센다. 거절하거나 만료한 줄도 알림 줄을 남기며 전한 시각을
-     * 적지만, 승인한 동작의 결과가 아니다.
-     *
-     * <p>대화마다 읽지 않고 집계 한 번으로 읽는다. 번호가 비면 읽지 않는다.
-     */
-    public Map<Long, Instant> lastResultDeliveredAt(Collection<Long> conversationIds) {
-        if (conversationIds.isEmpty()) {
-            return Map.of();
-        }
-        return actions.findLastDeliveredByConversation(conversationIds, EXECUTED).stream()
-            .collect(Collectors.toMap(ActionDelivery::getConversationId, ActionDelivery::getDeliveredAt));
-    }
-
-
-    /**
-     * 그 사용자의 답을 기다리는 승인 줄을 만든 순으로 준다. 먼저 알리기의 판정이 읽는다.
-     *
-     * <p>사람에게 보일 이름은 승인 카드와 같은 규칙이다. 커넥터마다 카탈로그를 한 번만 읽는다. 인자와 결과 글은 담지 않는다.
-     */
-    public List<PendingApproval> pendingApprovalsOf(CurrentUser user) {
-        Map<String, Optional<ConnectorManifest>> manifests = new HashMap<>();
-        return actions.findByUserIdAndStatusOrderByIdAsc(user.id(), ActionStatus.PENDING).stream()
-            .filter(action -> !ConnectorAction.CONTENT_DRAFT_SAVE.equals(action.hermesTool()))
-            .map(action -> new PendingApproval(
-                action.publicId(),
-                view(action, manifests.computeIfAbsent(action.connectorId(), this::readManifest))
-                    .title(),
-                action.agentId(),
-                action.conversationId(),
-                action.createdAt(),
-                action.expiresAt()))
             .toList();
     }
 

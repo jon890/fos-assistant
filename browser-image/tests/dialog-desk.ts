@@ -123,9 +123,14 @@ export async function desk(t: TestContext) {
   };
   const texts = async () => (await read()).answer.result!.page.text;
 
-  // 새로 연 탭은 주소가 정해지기 전에 읽지 못한다
-  const loaded = (text: string) =>
-    until(async () => (await read()).answer.result?.page.text.includes(text));
+  // 새로 연 탭은 주소가 정해지기 전에 읽지 못한다. 앞 탭에도 같은 글이 있으면 어느 탭이 열린 것인지 함께 준다
+  const loaded = (text: string, tabId?: string) =>
+    until(async () => {
+      const { result } = (await read()).answer;
+      return (
+        (!tabId || result?.tabId === tabId) && result?.page.text.includes(text)
+      );
+    });
 
   // 문서를 여는 도중에 뜨는 창이라 이동과 읽기 가운데 먼저 만난 쪽이 글을 알린다
   const told = (...answers: Answer[]) =>

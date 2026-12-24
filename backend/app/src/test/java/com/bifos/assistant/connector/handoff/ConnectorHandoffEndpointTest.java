@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
@@ -728,11 +729,13 @@ class ConnectorHandoffEndpointTest {
         ended("root-5", "call-5", false);
         assertThat(handoffs.open(user(), conversation.id())).as("넘기기를 낸 그 호출의 기록").hasSize(1);
 
+        UUID closing = handoffs.open(user(), conversation.id()).getFirst().handoffId();
         insertAction("root-5", "call-9", true, conversation.id());
         ended("root-5", "call-9", false);
 
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
-        verify(tabs, timeout(10_000)).close(eq(browser(owner.id())), eq("TAB1"), any());
+        // 카드를 낸 실행을 찾지 못해 그 카드만의 브라우저를 가리킨다
+        verify(tabs, timeout(10_000)).close(eq(browser(owner.id(), BrowserTurnKeys.action(closing))), eq("TAB1"), any());
         assertThat(handoffs.open(user(), other.id())).singleElement()
             .satisfies(card -> assertThat(card.need()).isEqualTo(HandoffNeed.DEVICE_CHECK));
         assertThat(jdbc.queryForList("SELECT read_at FROM notification ORDER BY id"))
@@ -964,8 +967,8 @@ class ConnectorHandoffEndpointTest {
             .isEqualTo(HandoffCloseResult.STOPPED);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(hermes.received()).extracting(HermesRunCommand::input).satisfiesExactly(
-            input -> assertThat(input).contains("[" + LoginSites.name("timetreeapp.com") + "] 로그인을 마쳤어요."),
-            input -> assertThat(input).contains("[" + LoginSites.name("naver.com") + "] 사용자가 카드에서 이 일을 그만뒀어요."));
+            input -> assertThat(input).contains("[timetreeapp.com] 로그인을 마쳤어요."),
+            input -> assertThat(input).contains("[naver.com] 사용자가 카드에서 이 일을 그만뒀어요."));
     }
 
 
@@ -1009,7 +1012,7 @@ class ConnectorHandoffEndpointTest {
             .extracting(ChatEvent::continuesMessageId).isEqualTo(before.id());
 
         assertThat(hermes.received()).singleElement().satisfies(command -> {
-            assertThat(command.input()).contains("[" + LoginSites.name("naver.com") + "] 로그인을 마쳤어요.");
+            assertThat(command.input()).contains("[naver.com] 로그인을 마쳤어요.");
             assertThat(command.sessionId()).as("카드를 띄운 turn 과 같은 session").isEqualTo("session-before-login");
         });
         List<ChatMessage> lines = messages.findByConversationIdOrderByIdAsc(conversation.id());

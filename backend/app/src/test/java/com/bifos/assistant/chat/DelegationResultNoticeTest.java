@@ -21,7 +21,6 @@ import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
-import com.bifos.assistant.chat.turn.application.OwnConversations;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.DeliveryView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessageView;
@@ -83,9 +82,6 @@ class DelegationResultNoticeTest {
 
     @Autowired
     DelegatedTaskCards cards;
-
-    @Autowired
-    OwnConversations ownConversations;
 
     @Autowired
     TurnCancellation turns;
@@ -256,10 +252,6 @@ class DelegationResultNoticeTest {
         assertThat(cards.cards(dad, conversation.id()).failedDeliveries())
             .as("실패 전 메시지가 없으면 자리를 비워 대화 끝에 둔다")
             .containsExactly(new DeliveryRef(delivery.id(), "FAILED", null));
-        AgentExecution failedTurn = executions.findById(delivery.lastAttemptExecutionId()).orElseThrow();
-        assertThat(ownConversations.startedByUser(conversation.id(), failedTurn.id(), failedTurn.startedAt()))
-            .as("결과 답 turn 의 실패는 사람이 보낸 turn 의 실패로 세지 않는다")
-            .isFalse();
 
         stub().willReturn(result("retry", "completed", "다시 정리한 답"));
         chat.retryDelivery(dad, conversation.id(), delivery.id(), event -> {
@@ -306,8 +298,8 @@ class DelegationResultNoticeTest {
 
 
     @Test
-    @DisplayName("결과 답 turn 이 실패하고 다시 전달도 실패해 첫 시도가 마지막 시도가 아니게 돼도 그 첫 turn 은 사람이 보낸 turn 의 실패로 세지 않는다")
-    void retriedFailedResultAnswerIsNotUserTurnFailure() {
+    @DisplayName("결과 답 turn 이 실패하고 다시 전달도 실패하면 묶음은 실패로 남고 마지막 시도는 다시 전달 turn 으로 바뀐다")
+    void failedRetryReplacesLastAttempt() {
         messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "조사해 줘", Instant.now().minusSeconds(50)));
         messages.save(ChatMessage.fromAssistant(conversation.id(), "조사원에게 맡겼어요", root.id(), Instant.now().minusSeconds(40)));
         stub().willReturn(result("auto", "failed", null));
@@ -326,13 +318,6 @@ class DelegationResultNoticeTest {
         ResultDelivery after = deliveries.findById(delivery.id()).orElseThrow();
         assertThat(after.status()).isEqualTo(DeliveryStatus.FAILED);
         assertThat(after.lastAttemptExecutionId()).as("다시 전달이 마지막 시도를 덮었다").isNotEqualTo(first.id());
-        assertThat(ownConversations.startedByUser(conversation.id(), first.id(), first.startedAt()))
-            .as("첫 결과 답 turn")
-            .isFalse();
-        AgentExecution retried = executions.findById(after.lastAttemptExecutionId()).orElseThrow();
-        assertThat(ownConversations.startedByUser(conversation.id(), retried.id(), retried.startedAt()))
-            .as("다시 전달 turn")
-            .isFalse();
     }
 
 

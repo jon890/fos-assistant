@@ -121,6 +121,68 @@ test("끄고 저장하면 꺼짐으로 보내고 다음 브리핑 안내가 사�
   await expect(page.getByText(/다음 브리핑:/)).toHaveCount(0);
 });
 
+test("저장한 뒤 스위치나 시각을 바꾸면 「저장했어요」 가 사라진다", async ({
+  page,
+}) => {
+  const saved = await fakeBriefing(page, DEFAULT);
+  await page.goto("/settings/briefing");
+  const enabled = page.getByRole("switch", { name: "아침 브리핑 받기" });
+  const time = page.getByLabel("시각(한국 시간)");
+  const save = page.getByRole("button", { name: "저장", exact: true });
+  const status = page.getByRole("main").getByRole("status");
+
+  await time.fill("08:30");
+  await save.click();
+  await expect(status).toHaveText("저장했어요");
+
+  await test.step("스위치", async () => {
+    await enabled.click();
+    await expect(enabled).not.toBeChecked();
+    await expect(status).toHaveCount(0);
+    await save.click();
+    await expect(status).toHaveText("저장했어요");
+  });
+
+  await test.step("시각", async () => {
+    await time.fill("09:00");
+    await expect(status).toHaveCount(0);
+  });
+  expect(saved).toEqual([
+    { enabled: true, time: "08:30" },
+    { enabled: false, time: "08:30" },
+  ]);
+});
+
+test("브리핑 설정을 저장하는 사이 바꾼 값은 저장 응답이 와도 남고 저장했다고 하지 않는다", async ({
+  page,
+}) => {
+  await fakeBriefing(page, DEFAULT);
+  const canRespond = Promise.withResolvers<void>();
+  await page.route("**/api/briefing", async (route) => {
+    if (route.request().method() === "PUT") await canRespond.promise;
+    await route.fallback();
+  });
+  await page.goto("/settings/briefing");
+  const enabled = page.getByRole("switch", { name: "아침 브리핑 받기" });
+  const time = page.getByLabel("시각(한국 시간)");
+
+  await time.fill("08:30");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "저장하는 중" }),
+  ).toBeDisabled();
+  await enabled.click();
+  await time.fill("09:00");
+  canRespond.resolve();
+
+  await expect(
+    page.getByRole("button", { name: "저장", exact: true }),
+  ).toBeEnabled();
+  await expect(enabled).not.toBeChecked();
+  await expect(time).toHaveValue("09:00");
+  await expect(page.getByRole("main").getByRole("status")).toHaveCount(0);
+});
+
 async function fakeQuietHours(page: Page, status: number, enabled = true) {
   await page.route("**/api/push/settings", (route: Route) =>
     route.fulfill({

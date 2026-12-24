@@ -160,14 +160,14 @@ function Points({
       <p className="text-muted-foreground">
         보유 {won(balance ?? 0)}, 이번에 {won(limit)}까지 쓸 수 있어요.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
         <label htmlFor={id} className="sr-only">
           쓸 포인트
         </label>
         <Input
           id={id}
           inputMode="numeric"
-          className="h-8 w-28"
+          className="w-28"
           value={String(value)}
           disabled={disabled || limit === 0}
           data-testid="purchase-choice-points"
@@ -220,9 +220,9 @@ function Cards({
       <span className="text-muted-foreground">등록 카드를 읽지 못했어요.</span>
     );
   return (
-    <div className="space-y-1" role="radiogroup" aria-label="결제 카드">
+    <div role="radiogroup" aria-label="결제 카드">
       {cards.map((card) => (
-        <label key={card.id} className="flex items-center gap-2">
+        <label key={card.id} className="flex min-h-11 items-center gap-2">
           <input
             type="radio"
             name={name}

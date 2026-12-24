@@ -20,7 +20,7 @@ import com.bifos.assistant.context.eval.MemoryEvalScoreboard.ItemVerdict;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.application.MemoryTextMigration;
+import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -43,6 +43,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * 가상 가족 시험 세트를 {@link ContextAssembler} 로 조립해 Memory 회수를 측정한다. 방법과 지표는 {@code docs/features/memory/memory/flow.md} 의
@@ -75,7 +76,10 @@ class MemoryRecallEvalTest {
     MemoryRepository memories;
 
     @Autowired
-    MemoryTextMigration migration;
+    MemoryTexts texts;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @Autowired
     AgentRepository agents;
@@ -94,7 +98,7 @@ class MemoryRecallEvalTest {
 
     @BeforeEach
     void setUp() {
-        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, migration);
+        fixture = new MemoryEvalFixture(DATASET, memories, agents, grants, jdbc, clock, texts, transactionManager);
     }
 
 

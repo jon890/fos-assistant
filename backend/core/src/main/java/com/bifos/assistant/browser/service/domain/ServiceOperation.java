@@ -58,6 +58,7 @@ public enum ServiceOperation {
     LOGIN_OPEN("login.open", "POST", false),
     LOGIN_REOPEN("login.reopen", "POST", false),
     LOGIN_READ("login.read", "POST", true),
+    LOGIN_SITE_DISPLAY("login.site-display", "POST", false),
     LOGIN_PICTURE("login.picture", "POST", true),
     LOGIN_PRESS("login.press", "POST", false),
     LOGIN_KEEP("login.keep", "POST", false),

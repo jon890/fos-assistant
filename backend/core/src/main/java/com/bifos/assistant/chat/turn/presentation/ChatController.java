@@ -107,7 +107,7 @@ public class ChatController {
             text,
             request.agentCode(),
             request.attachmentIds(),
-            request.delegateTo(), request.planChoices());
+            request.delegateTo(), request.planEdit());
         return new SendMessageResponse(
             turn.conversationPublicId(), turn.executionId(), MediaPathMask.strip(turn.assistantText()));
     }
@@ -135,7 +135,7 @@ public class ChatController {
             request.agentCode(),
             request.attachmentIds(),
             request.delegateTo(),
-            request.replyPick(), request.planChoices(), Boolean.TRUE.equals(request.card()),
+            request.replyPick(), request.planEdit(), Boolean.TRUE.equals(request.card()),
             event -> event.forViewer(user).ifPresent(send)));
     }
 

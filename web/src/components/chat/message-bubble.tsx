@@ -307,7 +307,7 @@ function MessageBubbleRow({
       />
       <ArtifactList
         artifacts={(turn.artifacts ?? []).filter(
-          (artifact) => artifact.kind !== "IMAGE" && artifact.kind !== "FILE",
+          (artifact) => artifact.kind === "HTML",
         )}
         conversationId={conversationId}
         messageId={turn.id}

@@ -14,7 +14,6 @@ const MEMORY_API = join(
 const SECRET_FILES = [
   "app/api/memory-documents/route.ts",
   "app/api/memory-documents/[id]/route.ts",
-  "app/api/memory-collections/route.ts",
   "lib/memory-document.ts",
 ];
 

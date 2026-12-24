@@ -64,4 +64,4 @@
   - 남긴 탭은 「다음 호출은 새 turn 에서 온다」 고 보고 닫는다. 카드가 열린 동안은 중계가 닫기를 거절하므로(2026-11-17) 사람이 풀던 탭은 사라지지 않는다. 대신 카드가 닫힌 뒤 플러그인이 잊은 그 탭은 브라우저가 꺼질 때까지 남는다
   - 남긴 탭 목록은 프로세스 메모리라 MCP 서버가 다시 뜨면 그 탭은 사람이 닫을 때까지 남는다
   - 화면이 붙기 전에 떠 있던 확인 창을 Chrome 이 다시 알리는지는 실제 Chrome 으로 확인하지 않았다
-- **확인 방법**: `hermes/tests/test_fos_ctx.py` 의 `HandoffReportTest`, `ConnectorHandoffRequestTest`, `ConnectorHandoffEndpointTest`, `BrowserScreenSessionTest`, `web/test/browser/handoff-card.spec.ts`, `web/test/browser/user-browser-screen.spec.ts`
+- **확인 방법**: `hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 의 `HandoffReportTest`, `ConnectorHandoffRequestTest`, `ConnectorHandoffEndpointTest`, `BrowserScreenSessionTest`, `web/test/browser/handoff-card.spec.ts`, `web/test/browser/user-browser-screen.spec.ts`
