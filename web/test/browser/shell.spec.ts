@@ -1,5 +1,6 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
+import { startNextCondition } from "./next-condition.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 // 화면 틀의 네 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」, todo-screen spec REQ1,
@@ -242,7 +243,8 @@ test("기본 대화는 같은 주소에 남고 없앤 주소와 머리의 옛 �
   });
 
   await test.step("기본 대화의 위쪽에는 가운데 비서 묶음만 있고 「할 일」 단추가 없으며 휴대폰은 머리 줄이 없다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // 앞 조건의 답이 남아 있으면 이번 답을 기다리지 않고 통과한다.
+    await startNextCondition(page);
     await page.goto("/");
     await expect(page).toHaveURL(CONVERSATION_URL);
     await waitForStartComposer(page);

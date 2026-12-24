@@ -175,6 +175,9 @@ test("단추 연결은 칸을 되살려 다시 시작하고 해제와 방식, �
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await serve(page, connected);
+    // 앞 조건이 이 탭에 남긴 입력값이 있으면 저장된 값을 쓰지 않아도 통과한다. 앱 주소를 열어 지우고 시작한다.
+    await page.goto(`/connections/${ID}`);
+    await page.evaluate(() => sessionStorage.clear());
     const starts = await serveGithub(page);
     await serveComplete(page, "CONNECTED");
     await page.goto(

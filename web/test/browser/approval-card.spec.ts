@@ -557,7 +557,7 @@ test("승인 여럿은 메시지 목록 안에 보이고 모두 승인은 허락
   ] as const) {
     await test.step(`${size.width}px 에서 승인 줄이 넷 이상이어도 대화 맨 아래에 보이고 메시지 목록 안에서 스크롤된다`, async () => {
       await startNextCondition(page);
-      // ${project} 에서만 돈다
+      // 넓은 폭은 데스크톱, 좁은 폭은 휴대폰에서만 돈다
       if (testInfo.project.name !== project) return;
       await page.setViewportSize(size);
       await openWithMany(
