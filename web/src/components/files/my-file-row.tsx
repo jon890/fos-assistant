@@ -28,7 +28,7 @@ function KindMark({ kind }: { kind: VaultItem["kind"] }) {
       data-testid="my-file-kind"
       aria-label={kind ? KIND_LABELS[kind] : "파일"}
       role="img"
-      className="flex size-10 shrink-0 items-center justify-center rounded border border-border bg-muted text-muted-foreground"
+      className="flex size-10 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-muted-foreground"
     >
       <Icon className="size-5" aria-hidden />
     </span>
@@ -98,7 +98,7 @@ export function MyFileRow({
             alt=""
             loading="lazy"
             data-testid="my-file-thumbnail"
-            className="size-10 shrink-0 rounded border border-border object-cover"
+            className="size-10 shrink-0 rounded-sm border border-border object-cover"
           />
         ) : (
           <KindMark kind={item.kind} />

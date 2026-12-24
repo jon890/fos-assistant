@@ -5,7 +5,22 @@ export const themePack = {
   name: "apricot",
   label: "살구",
   order: 3,
-  sizes: { "control-height": "2.5rem" },
+  sizes: {
+    "control-height": "2.5rem",
+    "corner-sm": "0.25rem",
+    "corner-md": "0.5rem",
+    "corner-lg": "0.875rem",
+    "corner-xl": "1rem",
+    "corner-2xl": "1.125rem",
+    "text-size-xs": "0.75rem",
+    "text-size-sm": "0.875rem",
+    "text-size-answer": "0.9375rem",
+    "text-size-base": "1rem",
+    "text-size-lg": "1.125rem",
+    "text-size-xl": "1.25rem",
+    "text-size-2xl": "1.5rem",
+    "text-size-3xl": "1.875rem",
+  },
   light: {
     background: "#fff8f0",
     foreground: "#3a2e28",
@@ -49,6 +64,10 @@ export const themePack = {
     "card-shadow":
       "0 1px 2px rgba(80, 50, 30, 0.08), 0 6px 18px rgba(80, 50, 30, 0.06)",
     "float-shadow": "0 6px 18px -10px rgba(120, 60, 20, 0.35)",
+    glass: "#ffffff",
+    "glass-opacity": "100%",
+    "glass-filter": "none",
+    "glass-border": "color-mix(in oklab, var(--foreground) 10%, transparent)",
   },
   dark: {
     background: "#1f1a17",
@@ -93,5 +112,9 @@ export const themePack = {
     "card-shadow":
       "0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35)",
     "float-shadow": "0 6px 18px -10px rgba(0, 0, 0, 0.6)",
+    glass: "#2a2420",
+    "glass-opacity": "100%",
+    "glass-filter": "none",
+    "glass-border": "color-mix(in oklab, var(--foreground) 10%, transparent)",
   },
 } satisfies ThemePack;

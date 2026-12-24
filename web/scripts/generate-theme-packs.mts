@@ -2,6 +2,7 @@ import { mkdir, readdir } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   PACK_COLORS,
+  type PackGlass,
   PACK_SHADOWS,
   PACK_SIZES,
   type ThemePack,
@@ -22,8 +23,16 @@ const HEADER = "테마 팩 파일에서 만든 파일이다. 직접 고치지 �
 /** 팩 이름의 꼴이다. 계정에 저장할 이름이라 서버가 받을 꼴과 같다(ui-redesign 설계 "저장 API"). */
 const NAME = /^[a-z0-9-]{1,32}$/;
 const HEX = /^#[\da-f]{6}$/i;
+const REM = /^\d+(?:\.\d+)?rem$/;
 /** 값 하나로 끝나야 한다. 세미콜론이나 중괄호가 들면 뒤의 선언과 규칙이 깨진다. */
 const PLAIN_VALUE = /^[^;{}]+$/;
+/** 유리의 값마다의 꼴이다. 대비 검사가 색과 불투명도를 읽어 계산하므로 정해진 꼴만 받는다. */
+const GLASS: Record<PackGlass, RegExp> = {
+  glass: HEX,
+  "glass-opacity": /^(?:100|\d{1,2})%$/,
+  "glass-filter": /^(?:none|blur\(\d+px\)(?: saturate\(\d(?:\.\d+)?\))?)$/,
+  "glass-border": PLAIN_VALUE,
+};
 
 /** 있어야 할 값이 빠졌거나 목록에 없는 값이 있거나 꼴이 틀리면 까닭을 돌려준다. */
 function valueProblems(
@@ -54,6 +63,7 @@ function packProblems(pack: ThemePack, fileName: string): string[] {
   const mode = {
     ...patternsOf(PACK_COLORS, HEX),
     ...patternsOf(PACK_SHADOWS, PLAIN_VALUE),
+    ...GLASS,
   };
   return [
     ...(NAME.test(pack.name) ? [] : [`이름의 꼴이 틀리다: ${pack.name}`]),
@@ -62,7 +72,7 @@ function packProblems(pack: ThemePack, fileName: string): string[] {
       : [`이름(${pack.name})이 파일 이름과 다르다`]),
     ...(pack.label ? [] : ["보이는 이름이 없다"]),
     ...(Number.isInteger(pack.order) ? [] : ["순서가 정수가 아니다"]),
-    ...valueProblems("sizes", pack.sizes, patternsOf(PACK_SIZES, PLAIN_VALUE)),
+    ...valueProblems("sizes", pack.sizes, patternsOf(PACK_SIZES, REM)),
     ...valueProblems("light", pack.light, mode),
     ...valueProblems("dark", pack.dark, mode),
   ];
@@ -116,11 +126,35 @@ function packCss({ name, sizes, light, dark }: ThemePack): string {
   ].join("\n");
 }
 
+/**
+ * 투명도를 줄일 때의 유리다. 불투명한 면과 또렷한 테두리를 쓴다. 기기의 설정과 `<html>` 의 `data-transparency="reduced"`
+ * 가운데 하나라도 켜지면 줄인다.
+ *
+ * <p>모든 팩에 같으므로 한 번만 만든다. 팩의 값을 덮어야 해서 팩과 같은 선택자를 쓰고 팩의 규칙 뒤에 둔다. 기기의 설정은
+ * 끄는 쪽(`reduce`)만 본다. 이 설정을 모르는 브라우저에서도 유리가 보여야 하기 때문이다.
+ */
+function reducedTransparencyCss(): string {
+  const pack = "[data-theme-pack]";
+  const reduced = '[data-transparency="reduced"]';
+  const values = {
+    "glass-opacity": "100%",
+    "glass-filter": "none",
+    "glass-reduced-border": "var(--input)",
+  };
+  return [
+    `@media (prefers-reduced-transparency: reduce) {\n${rule([pack, `.dark${pack}`, `.dark ${pack}`, `${pack} .dark`], values)}}\n`,
+    rule(
+      [`${reduced}${pack}`, `${reduced} ${pack}`, `${reduced} .dark`],
+      values,
+    ),
+  ].join("\n");
+}
+
 /** 생성할 파일의 이름과 내용이다. */
 export function renderThemePacks(packs: ThemePack[]): Record<string, string> {
   const list = packs.map(({ name, label }) => ({ name, label }));
   return {
-    "theme-packs.css": `/* ${HEADER} */\n${packs.map(packCss).join("\n")}`,
+    "theme-packs.css": `/* ${HEADER} */\n${[...packs.map(packCss), reducedTransparencyCss()].join("\n")}`,
     "theme-packs.ts": `// ${HEADER}\nexport const THEME_PACKS = ${JSON.stringify(list, null, 2)} as const;\n\nexport type ThemePackName = (typeof THEME_PACKS)[number]["name"];\n`,
   };
 }

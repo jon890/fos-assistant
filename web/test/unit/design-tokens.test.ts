@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import {
   PACK_COLORS,
+  PACK_GLASS,
   PACK_SHADOWS,
   PACK_SIZES,
 } from "../../src/themes/theme-pack.ts";
@@ -174,14 +175,31 @@ test("한국어 낱말 가운데서 줄을 바꾸지 않는다", async () => {
 test("globals.css 가 팩의 값을 직접 선언하지 않는다", async () => {
   // 여기에 다시 적으면 어떤 팩을 골라도 바뀌지 않는 값이 생긴다.
   const source = await readFile(GLOBALS_CSS, "utf-8");
-  const names = [...PACK_COLORS, ...PACK_SHADOWS, ...PACK_SIZES];
+  const names = [...PACK_COLORS, ...PACK_SHADOWS, ...PACK_GLASS, ...PACK_SIZES];
   const left = names.filter((name) =>
     new RegExp(`^\\s*--${name}\\s*:`, "m").test(source),
   );
   assert.deepEqual(left, [], `팩 파일로 옮길 값: ${left.join(", ")}`);
 });
 
-const RADIUS_PATTERN = /rounded-3xl|rounded-\[/g;
+test("@theme inline 의 글자 크기와 모서리가 팩의 크기를 가리킨다", async () => {
+  const theme = block(await readFile(GLOBALS_CSS, "utf-8"), "@theme inline");
+  const missing = PACK_SIZES.flatMap((name) => {
+    const linked = name
+      .replace(/^corner-/, "radius-")
+      .replace(/^text-size-/, "text-");
+    if (linked === name) return [];
+    return theme.includes(`--${linked}: var(--${name});`) ? [] : [linked];
+  });
+  assert.deepEqual(
+    missing,
+    [],
+    `팩의 크기를 읽지 않는 값: ${missing.join(", ")}`,
+  );
+});
+
+/** 크기를 적지 않은 `rounded` 도 팩이 바꾸지 못하는 값이다. */
+const RADIUS_PATTERN = /rounded-3xl|rounded-\[|(?<![\w-])rounded(?=[\s"'`])/g;
 
 test("화면 코드가 토큰 밖의 모서리 값을 쓰지 않는다", async () => {
   const found = await findInSources(RADIUS_PATTERN);
@@ -206,6 +224,55 @@ test("웹 패키지에 토큰 밖의 모서리 값이 있으면 경로와 줄을
     found.sort(),
     packageFiles.map((file) => `${file}:1 rounded-3xl`).sort(),
   );
+});
+
+test("화면 코드가 팩의 그림자만 쓴다", async () => {
+  // `shadow-card` 는 바탕에 놓인 카드, `shadow-float` 는 내용 위에 뜨는 메뉴와 창이다.
+  const found = await findInSources(
+    /(?<![\w-])shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner)|-\[[^\]]*\])?(?=[\s"'`])/g,
+  );
+  assert.deepEqual(found, [], `팩 밖의 그림자: ${found.join(", ")}`);
+});
+
+test("화면 코드가 글자 크기를 px 나 rem 으로 직접 적지 않는다", async () => {
+  // 팩이 글자를 키워도 따라 커지지 않는 글자를 막는다. 둘레 글자의 비율(em)은 함께 커지므로 쓸 수 있다.
+  const found = await findInSources(/text-\[[\d.]+(?:px|rem)\]/g);
+  assert.deepEqual(found, [], `팩 밖의 글자 크기: ${found.join(", ")}`);
+});
+
+/** 뒤를 흐려도 되는 클래스다. 비서 뒤의 두 흐림은 사용자가 고른 모양이라 예외다(assistant-presence 스펙 DECISION26). */
+const BLUR_CLASSES = [".glass", ".presence-halo", ".presence-veil"];
+
+test("뒤를 흐리는 일은 유리 클래스와 비서 뒤의 두 곳에서만 한다", async () => {
+  // 다른 곳에서 흐리면 투명도 줄이기와 흐림을 못 쓰는 기기의 대체 면이 빠지고, 휴대폰에서 동시에 흐리는 면의 수를 넘길 수 있다.
+  const found = await findInSources(/backdrop-(?:blur|filter)|backdropFilter/g);
+  assert.deepEqual(found, [], `유리 클래스 밖의 흐림: ${found.join(", ")}`);
+
+  const css = (await readFile(GLOBALS_CSS, "utf-8")).replaceAll(
+    /\/\*.*?\*\//gs,
+    "",
+  );
+  const selectors = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => /^\s*(?:-webkit-)?backdrop-filter:/m.test(body))
+    .map(([, selector]) => selector.trim());
+  assert.deepEqual([...new Set(selectors)].sort(), BLUR_CLASSES);
+});
+
+test("흐림을 쓸 수 없는 브라우저의 유리는 불투명한 면과 옅은 테두리다", async () => {
+  const css = await readFile(GLOBALS_CSS, "utf-8");
+  const base = block(css, "\n.glass");
+  assert.match(base, /background: var\(--glass\);/);
+  assert.match(
+    base,
+    /0 0 0 1px var\(--glass-reduced-border, var\(--border\)\)/,
+  );
+  assert.doesNotMatch(base, /backdrop-filter|--glass-opacity/);
+  // 비치는 면은 흐림을 쓸 수 있는지 묻는 블록 안에만 있다.
+  const start = css.search(/@supports \(backdrop-filter: blur\(1px\)\) or/);
+  assert.notEqual(start, -1, "유리의 @supports 블록이 없다");
+  const supported = nestedBlock(css, start);
+  assert.match(supported, /var\(--glass-opacity\)/);
+  assert.equal(css.split("var(--glass-opacity)").length, 2);
 });
 
 test("화면 코드가 움직임의 길이를 숫자로 적지 않는다", async () => {
