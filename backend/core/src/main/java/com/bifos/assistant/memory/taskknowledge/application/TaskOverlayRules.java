@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * overlay 줄의 모양과 크기만 본다. 취향인지 사이트의 사실인지는 비서가 가른다({@code docs/features/memory/task-knowledge/design.md} 의
- * 「overlay 의 꼴」).
+ * "overlay 의 꼴").
  */
 @Component
 @RequiredArgsConstructor

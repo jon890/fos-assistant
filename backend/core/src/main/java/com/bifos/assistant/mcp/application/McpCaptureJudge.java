@@ -165,7 +165,7 @@ public class McpCaptureJudge {
 
     /**
      * 사용자가 직접 한 말만 있는 실행인가. 사람이 보낸 질문의 실행이고 그 대화가 바깥 글을 읽지 않았다. 말로 들은 사이트의 사실을 공용 제안으로 받을 때 쓴다
-     * ({@code docs/features/memory/task-knowledge/design.md} 의 「공용 제안(PR4c)」).
+     * ({@code docs/features/memory/task-knowledge/design.md} 의 "공용 제안(PR4c)").
      */
     public boolean spoken(McpCaller caller, AgentExecution origin) {
         return siteOriginOf(caller, origin).marks().isEmpty();

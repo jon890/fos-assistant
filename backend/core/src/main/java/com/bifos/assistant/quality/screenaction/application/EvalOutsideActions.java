@@ -162,7 +162,7 @@ public class EvalOutsideActions {
     }
 
 
-    /** 준비한 요령을 기억 화면 정리 후보의 「보관」 으로 누른다. 후보 목록에 든 요령만 누른다(스펙 DECISION12). 화면처럼 누르기 직전의 버전을 읽어 보낸다. */
+    /** 준비한 요령을 기억 화면 정리 후보의 "보관" 으로 누른다. 후보 목록에 든 요령만 누른다(스펙 DECISION12). 화면처럼 누르기 직전의 버전을 읽어 보낸다. */
     private String review(CurrentUser user, EvalAction action, EvalActionTrail trail) {
         Long item = trail.prepared().get(action.item() - 1);
         if (!candidates(user).contains(item)) {

@@ -11,7 +11,7 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
  * @param pick {@code ask-answer} 가 고를 선택지. {@code recommended}, {@code notRecommended}, 1부터 센 번호 가운데 하나다
  * @param text {@code ask-answer} 가 직접 쓸 답. {@code pick} 과 함께 적지 않는다
  * @param name {@code workspace-import} 가 가져올 작업 폴더 맨 위의 파일 이름. 문항 글이 비서에게 그 이름으로 만들라고 적는다
- * @param action {@code task-knowledge-review} 의 단추. {@code archive} 는 「보관」 이다
+ * @param action {@code task-knowledge-review} 의 단추. {@code archive} 는 "보관" 이다
  * @param item {@code task-knowledge-review} 가 누를 요령. 문항 준비({@code setup.taskKnowledge})의 몇 번째(1부터) 요령인지다
  */
 public record EvalAction(

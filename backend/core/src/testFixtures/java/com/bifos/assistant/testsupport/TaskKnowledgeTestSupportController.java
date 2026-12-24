@@ -80,7 +80,6 @@ public class TaskKnowledgeTestSupportController {
     public record ProposalSeed(String site, String section, String content) {
     }
 
-
     public record Seed(UUID conversationId, String title, String content, String site, String section) {
     }
 }

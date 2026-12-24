@@ -76,7 +76,7 @@ class EvalTaskKnowledgeActionsTest {
 
 
     @Test
-    @DisplayName("공용 절이 없는 overlay 를 준비하면 정리 후보가 되고, 「보관」 을 누르면 그 요령이 보관되며, 비우기가 지운 뒤 같은 열쇠로 다시 준비된다")
+    @DisplayName("공용 절이 없는 overlay 를 준비하면 정리 후보가 되고, \"보관\" 을 누르면 그 요령이 보관되며, 비우기가 지운 뒤 같은 열쇠로 다시 준비된다")
     void archivesPreparedCandidateAndCleansIt() {
         EvalQuestion question = question(SITE);
         List<MadeThing> made = new ArrayList<>();

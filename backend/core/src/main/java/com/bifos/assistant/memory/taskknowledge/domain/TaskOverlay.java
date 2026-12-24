@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/** 공용 절에 덧대는 그 사람의 선택이다. 저장 본문은 서버가 정한 모양의 Markdown 이다({@code docs/features/memory/task-knowledge/design.md} 의 「overlay 의 꼴」). */
+/** 공용 절에 덧대는 그 사람의 선택이다. 저장 본문은 서버가 정한 모양의 Markdown 이다({@code docs/features/memory/task-knowledge/design.md} 의 "overlay 의 꼴"). */
 public record TaskOverlay(List<Line> lines) {
     private static final Pattern LINE = Pattern.compile("- \\[(%s) · (%s)] ([^:]+): (.+)".formatted(
         Arrays.stream(OverlayKind.values()).map(OverlayKind::label).collect(Collectors.joining("|")),

@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 요청자가 낸 검토 전 제안만 찾고 거둔다. 제안 줄에 사용자 번호가 없으므로 요청자의 지문을 다시 내어 대조한다
- * ({@code docs/features/memory/task-knowledge/design.md} 의 「검토 전 제안을 찾은 사람에게 주기」).
+ * ({@code docs/features/memory/task-knowledge/design.md} 의 "검토 전 제안을 찾은 사람에게 주기").
  */
 @Service
 @Slf4j

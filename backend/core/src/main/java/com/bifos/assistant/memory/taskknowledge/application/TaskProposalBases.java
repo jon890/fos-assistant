@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
+import com.bifos.assistant.memory.taskknowledge.application.dto.SectionRead;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
@@ -69,14 +70,5 @@ class TaskProposalBases {
             : revisions.findById(new MemoryRevisionId(file.id(), version)).map(MemoryRevision::content);
         return content.map(source -> new SectionRead(
             PlaybookFormat.sectionBody(site, PlaybookFormat.pathOf(file.documentKey()), source, section).map(Sha256::hex).orElse(null)));
-    }
-
-
-    /**
-     * 실행 트리가 읽은 절이다.
-     *
-     * @param base 읽은 본문의 지문. 읽을 때 그 절이 없었으면 null 이다
-     */
-    record SectionRead(String base) {
     }
 }
