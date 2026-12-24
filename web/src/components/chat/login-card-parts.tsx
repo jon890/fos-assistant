@@ -31,7 +31,7 @@ function IconTile({
   return (
     <span
       className={cn(
-        "grid size-13 shrink-0 place-items-center rounded-2xl bg-card shadow-sm",
+        "grid size-13 shrink-0 place-items-center rounded-2xl bg-card shadow-card",
         className,
       )}
     >
@@ -85,7 +85,7 @@ export function LoginCollapsed({
       <button
         type="button"
         data-testid="login-card-open"
-        className="flex w-full items-center gap-3.5 rounded-2xl bg-(--mark-band) px-4 py-3.5 text-left text-(--mark-band-fg) shadow-sm transition-[filter] duration-fast outline-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-(--mark-ring)/40"
+        className="flex w-full items-center gap-3.5 rounded-2xl bg-(--mark-band) px-4 py-3.5 text-left text-(--mark-band-fg) shadow-card transition-[filter] duration-fast outline-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-(--mark-ring)/40"
         onClick={onOpen}
       >
         <IconTile mark={mark} className="size-12" />

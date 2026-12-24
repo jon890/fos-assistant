@@ -3,7 +3,7 @@ import {
   type PackColor,
   type ThemePack,
 } from "../../src/themes/theme-pack.ts";
-import { contrast } from "../browser/color.ts";
+import { contrast, parseRgb } from "../browser/color.ts";
 
 /**
  * 글자나 선, 그것이 놓이는 바탕, 넘어야 하는 대비다. 본문 글자는 7, 그 밖의 글자는 4.5, 입력칸 테두리와 초점 테두리는 3 이다.
@@ -11,7 +11,7 @@ import { contrast } from "../browser/color.ts";
  */
 const CONTRAST_PAIRS: {
   foregrounds: PackColor[];
-  backgrounds: PackColor[];
+  backgrounds: (PackColor | "glass")[];
   minimum: number;
 }[] = [
   {
@@ -84,6 +84,22 @@ const CONTRAST_PAIRS: {
     backgrounds: ["popover"],
     minimum: 7,
   },
+  // 유리는 불투명한 대체 면과 비치는 면을 모두 본다. 유리 위에도 상태와 안내의 글자를 쓴다.
+  { foregrounds: ["foreground"], backgrounds: ["glass"], minimum: 7 },
+  {
+    foregrounds: [
+      "foreground-soft",
+      "muted-foreground",
+      "success",
+      "warning",
+      "info",
+      "destructive",
+      "signal",
+    ],
+    backgrounds: ["glass"],
+    minimum: 4.5,
+  },
+  { foregrounds: ["input", "ring"], backgrounds: ["glass"], minimum: 3 },
   // 코드 블록은 낮은 면 위에 그린다(code-block.tsx).
   {
     foregrounds: PACK_COLORS.filter((name) => name.startsWith("code-")),
@@ -92,6 +108,31 @@ const CONTRAST_PAIRS: {
   },
 ];
 
+/** `color` 를 `alpha` 만큼 불투명하게 `behind` 위에 칠한 색이다. */
+function paintedOver(color: string, alpha: number, behind: number): string {
+  const channels = parseRgb(color).map((channel) =>
+    Math.round(channel * alpha + behind * (1 - alpha)),
+  );
+  return `rgb(${channels.join(", ")})`;
+}
+
+/**
+ * 비치는 유리 위 글자의 가장 낮은 대비다. 뒤에 무엇이 와도 면의 밝기는 뒤가 검정일 때와 흰색일 때의 사이다. 글자의 밝기가
+ * 그 사이에 들면 글자와 같은 밝기의 면이 생길 수 있으므로 1 이다.
+ */
+function contrastOnGlass(foreground: string, glass: string, opacity: string) {
+  const alpha = Number.parseFloat(opacity) / 100;
+  const darkest = paintedOver(glass, alpha, 0);
+  const lightest = paintedOver(glass, alpha, 255);
+  const fromBlack = (color: string) => contrast(color, "#000000");
+  const inside =
+    fromBlack(foreground) >= fromBlack(darkest) &&
+    fromBlack(foreground) <= fromBlack(lightest);
+  return inside
+    ? 1
+    : Math.min(contrast(foreground, darkest), contrast(foreground, lightest));
+}
+
 /** 기준에 못 미치는 짝마다 팩, 밝기, 글자와 면의 이름을 적어 돌려준다. */
 export function lowContrast(packs: ThemePack[]): string[] {
   return packs.flatMap((pack) =>
@@ -99,15 +140,22 @@ export function lowContrast(packs: ThemePack[]): string[] {
       CONTRAST_PAIRS.flatMap(({ foregrounds, backgrounds, minimum }) =>
         foregrounds.flatMap((foreground) =>
           backgrounds.flatMap((background) => {
-            const ratio = contrast(
-              pack[mode][foreground],
-              pack[mode][background],
-            );
-            return ratio < minimum
-              ? [
-                  `${pack.name} ${mode}: ${foreground} / ${background} = ${ratio.toFixed(2)} (기준 ${minimum})`,
-                ]
-              : [];
+            const values = pack[mode];
+            const text = values[foreground];
+            const ratios: [string, number][] = [
+              [background, contrast(text, values[background])],
+            ];
+            if (background === "glass")
+              ratios.push([
+                "glass(비침)",
+                contrastOnGlass(text, values.glass, values["glass-opacity"]),
+              ]);
+            return ratios
+              .filter(([, ratio]) => ratio < minimum)
+              .map(
+                ([place, ratio]) =>
+                  `${pack.name} ${mode}: ${foreground} / ${place} = ${ratio.toFixed(2)} (기준 ${minimum})`,
+              );
           }),
         ),
       ),

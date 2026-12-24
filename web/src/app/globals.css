@@ -62,14 +62,22 @@
   --color-agent-rose-soft: var(--agent-rose-soft);
   --color-agent-slate: var(--agent-slate);
   --color-agent-slate-soft: var(--agent-slate-soft);
-  /* 대화 답 본문의 글자다. 15px 에 줄 간격 1.75(docs/features/chat/answer-quality/spec.md 의 REQ18). */
-  --text-answer: 0.9375rem;
+  /* 글자 크기는 팩이 정하고, 줄 간격은 Tailwind 의 기본 비율을 그대로 쓴다. */
+  --text-xs: var(--text-size-xs);
+  --text-sm: var(--text-size-sm);
+  --text-base: var(--text-size-base);
+  --text-lg: var(--text-size-lg);
+  --text-xl: var(--text-size-xl);
+  --text-2xl: var(--text-size-2xl);
+  --text-3xl: var(--text-size-3xl);
+  /* 대화 답 본문의 글자다. 줄 간격 1.75(docs/features/chat/answer-quality/spec.md 의 REQ18). */
+  --text-answer: var(--text-size-answer);
   --text-answer--line-height: 1.75;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.875rem;
-  --radius-xl: 1rem;
-  --radius-2xl: 1.125rem;
+  --radius-sm: var(--corner-sm);
+  --radius-md: var(--corner-md);
+  --radius-lg: var(--corner-lg);
+  --radius-xl: var(--corner-xl);
+  --radius-2xl: var(--corner-2xl);
   --radius-full: 9999px;
   --shadow-card: var(--card-shadow);
   --shadow-float: var(--float-shadow);
@@ -440,8 +448,8 @@ html[data-keyboard="open"] [data-start-assistant] {
 
 /*
  * 큰 비서가 떠 있는 위쪽이다(docs/features/chat/assistant-presence/design.md 의 「떠 있는 비서(PR1, 위 막대 없애기로 고침)」).
- * 위쪽 84px 의 옅은 흐림(veil), 얼굴 뒤 작은 원형 흐림(halo), 이름과 한 줄 알약, 「할 일」 원의 반투명 유리 바탕(glass)이다.
- * 흐림(backdrop-filter)을 못 쓰는 기기는 바탕색 그러데이션만 남고, 유리 바탕은 뒤의 글이 비치지 않게 더 짙게 둔다.
+ * 위쪽 84px 의 옅은 흐림(veil), 얼굴 뒤 작은 원형 흐림(halo)이다. 이름과 한 줄 알약은 아래의 유리(`.glass`)를 쓴다.
+ * 흐림(backdrop-filter)을 못 쓰는 기기는 바탕색 그러데이션만 남는다.
  */
 .presence-veil {
   background: linear-gradient(
@@ -467,14 +475,6 @@ html[data-keyboard="open"] [data-start-assistant] {
   -webkit-mask-image: radial-gradient(circle, black 42%, transparent 70%);
   mask-image: radial-gradient(circle, black 42%, transparent 70%);
 }
-.presence-glass {
-  background: color-mix(in oklab, var(--card) 62%, transparent);
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
-    var(--float-shadow);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
-}
 @supports not (
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
@@ -493,8 +493,33 @@ html[data-keyboard="open"] [data-start-assistant] {
       transparent 68%
     );
   }
-  .presence-glass {
-    background: color-mix(in oklab, var(--card) 94%, transparent);
+}
+
+/*
+ * 내용 위에 떠서 뒤가 비칠 수 있는 면이다. 얼마나 비치고 흐리는지는 팩이 정하고, 살구 팩은 비치지 않는다.
+ * 기본은 불투명한 면과 옅은 테두리이고, 흐림을 쓸 수 있을 때만 팩의 유리로 바꾼다. 투명도를 줄이면 생성한 CSS 가 불투명도와
+ * 흐림을 끄고 또렷한 테두리(`--glass-reduced-border`)를 둔다.
+ * 뒤를 흐리는 일은 이 클래스에서만 한다. 스크롤하는 내용 안이나 다른 유리 안에는 쓰지 않는다
+ * (docs/features/platform/ui-redesign/design.md 의 "유리와 투명도 줄이기", "흐림의 상한과 측정").
+ */
+.glass {
+  background: var(--glass);
+  box-shadow:
+    0 0 0 1px var(--glass-reduced-border, var(--border)),
+    var(--float-shadow);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass {
+    background: color-mix(
+      in oklab,
+      var(--glass) var(--glass-opacity),
+      transparent
+    );
+    box-shadow:
+      0 0 0 1px var(--glass-reduced-border, var(--glass-border)),
+      var(--float-shadow);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
   }
 }
 
