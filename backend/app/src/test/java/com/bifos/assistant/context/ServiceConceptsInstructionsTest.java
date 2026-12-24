@@ -78,7 +78,8 @@ class ServiceConceptsInstructionsTest {
     void waitingRequestBecomesWatch(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
 
-        assertThat(blockStartingWith(instructions, "- 예약 작업")).contains("표가 나오면 알려 줘", "task_create 로 지켜보기를 만든다", "아직 구매 요청이 아니므로");
+        assertThat(blockStartingWith(instructions, "- 예약 작업")).contains("표가 나오면 알려 줘", "task_create 로 지켜보기를 만든다", "지켜보기를 만들 때는", "아직 구매 요청이 아니므로",
+            "지금 사 달라는 부탁이 함께 있으면 그 일은 지금 하고", "지켜보기 이어서 하기로 온 글은 거기 적힌 지시를 따른다");
     }
 
 
