@@ -61,7 +61,7 @@ public class TaskSuggestResults {
     /** 입력에 넣는 구역마다의 최대 줄 수다. */
     static final int SECTION_MAX = 30;
     /** 이미 맡긴 일의 갈래와 최근 끝난 일의 줄 상한이다. 넘치면 구역 끝에 「일부 읽지 못함」 을 적는다. */
-    static final int TITLES_MAX = 200;
+    public static final int TITLES_MAX = 200;
     /** 읽지 못한 구역에 쓰는 글이다. 지시가 이 글로 없는 것과 나눈다. */
     static final String UNREAD = "읽지 못함";
     /** 같은 부탁이 이만큼 되풀이돼야 예약 카드를 받는다(docs/features/proactive/repeat-schedule/spec.md 의 DECISION1). */

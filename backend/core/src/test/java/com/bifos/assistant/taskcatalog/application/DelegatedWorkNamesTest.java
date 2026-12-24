@@ -1,0 +1,83 @@
+package com.bifos.assistant.taskcatalog.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.chat.conversation.application.ConversationFacts;
+import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.usage.execution.application.ExecutionProgress;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 여러 단계로 맡긴 일의 이름을 고르는 순서를 본다(docs/features/proactive/custom-suggestion/design.md 의 「입력」). 값은 합성이다. */
+class DelegatedWorkNamesTest {
+
+    private static final Long USER = 7L;
+    private static final Long ROOM = 3L;
+    private static final Instant NOW = Instant.parse("2026-11-02T00:00:00Z");
+
+    private final DelegatedSubtaskRepository subtasks = mock(DelegatedSubtaskRepository.class);
+    private final SubtaskTexts texts = mock(SubtaskTexts.class);
+    private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
+    private final ConversationFacts conversations = mock(ConversationFacts.class);
+    private final DelegatedWorkNames names = new DelegatedWorkNames(mock(AgentExecutionRepository.class), mock(ExecutionProgress.class),
+        subtasks, texts, messages, conversations);
+    private final DelegatedSubtask first = DelegatedSubtask.waiting(5L, 0, "work-names", USER, ROOM, 11L, 21L, 1L, "숙소 검색", "숙소를 찾아 줘",
+        List.of(), "fos-work-names", null, NOW);
+
+
+    @BeforeEach
+    void setUp() {
+        when(subtasks.findByWorkIdOrderBySeqAsc(5L)).thenReturn(List.of(first));
+        when(messages.findById(21L)).thenReturn(Optional.of(ChatMessage.fromUser(ROOM, USER, "제주 숙소 찾아 줘\n바다 근처로", NOW)));
+        when(conversations.of(USER, List.of(ROOM))).thenReturn(Map.of(ROOM, new ConversationFact(ROOM, UUID.randomUUID(), ConversationPurpose.ROOM, false)));
+        when(texts.name(first)).thenReturn("숙소 검색");
+    }
+
+
+    @Test
+    @DisplayName("여러 단계로 맡긴 일의 이름은 일 이름, 첫 단계의 이름, 그 일을 연 질문의 첫 줄 순서로 고른다")
+    void prefersTitleThenStepNameThenQuestion() {
+        when(texts.title(first)).thenReturn("제주 여행 준비");
+        assertThat(names.of(USER, "work:5")).contains("제주 여행 준비");
+
+        when(texts.title(first)).thenReturn(null);
+        assertThat(names.of(USER, "work:5")).contains("숙소 검색");
+
+        when(texts.name(first)).thenReturn(" ");
+        assertThat(names.of(USER, "work:5")).contains("제주 숙소 찾아 줘");
+    }
+
+
+    @Test
+    @DisplayName("첫 단계의 이름을 풀지 못했을 때의 대체 글은 일의 이름으로 쓰지 않고 질문의 첫 줄을 쓴다")
+    void skipsUnreadableStepName() {
+        when(texts.name(first)).thenReturn(SubtaskTexts.UNREADABLE);
+
+        assertThat(names.of(USER, "work:5")).contains("제주 숙소 찾아 줘");
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자가 맡긴 일과 지운 대화에서 맡긴 일은 이름을 주지 않는다")
+    void hidesOthersAndDeleted() {
+        assertThat(names.of(8L, "work:5")).isEmpty();
+
+        when(conversations.of(USER, List.of(ROOM))).thenReturn(Map.of(ROOM, new ConversationFact(ROOM, UUID.randomUUID(), ConversationPurpose.ROOM, true)));
+        assertThat(names.of(USER, "work:5")).isEmpty();
+    }
+}

@@ -11,6 +11,8 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.BriefingSchedules;
@@ -31,6 +33,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,6 +76,9 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
     AgentExecutionRepository executions;
 
     @Autowired
+    DelegatedSubtaskRepository subtasks;
+
+    @Autowired
     TaskService tasks;
 
     @Autowired
@@ -99,6 +105,7 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
     void clearWorks() {
         jdbc.update("DELETE FROM connector_action WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
+        jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", user.id());
     }
 
 
@@ -186,6 +193,34 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
                 - 부산 숙소 비교해 줘 (2026-10-13)
                 - 치과 예약하기 (2026-10-08, 그만둠)""");
         assertThat(section(input, "지난 부탁")).contains("부산 숙소 비교해 줘", "이불 세탁 맡길 곳 찾아 줘");
+    }
+
+
+    @Test
+    @DisplayName("여러 단계로 맡겨 끝난 일은 일 이름이 없으면 첫 단계의 이름이 제목이다")
+    void namesTitlelessWorkByFirstStep() throws Exception {
+        Instant old = clock.instant().minus(Duration.ofDays(3));
+        AgentExecution asked = ask(user, primary, room, "주말 여행 좀 챙겨 줘", old);
+        DelegatedSubtask line = subtasks.save(DelegatedSubtask.waiting(null, 0, "suggest-" + UUID.randomUUID(), user.id(), room.id(),
+            asked.id(), null, primary.id(), "강릉 숙소 검색", "강릉 숙소를 찾아 줘", List.of(), "fos-" + UUID.randomUUID(), null, old));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'STOPPED', work_stopped_at = ? WHERE id = ?",
+            Timestamp.from(old.plusSeconds(90)), line.id());
+
+        assertThat(section(open(), "최근 끝난 일")).isEqualTo("- 강릉 숙소 검색 (2026-10-30, 그만둠)");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 거절한 승인은 그만둠, 답하지 않아 만료된 승인은 기한 지남으로 끝난 일에 있다")
+    void separatesExpiredApprovalFromRejected() throws Exception {
+        Instant now = clock.instant();
+        AgentExecution asked = ask(user, primary, room, "메일 보내고 문서도 써 줘", now.minus(Duration.ofDays(5)));
+        fixture.action(asked, "gmail", "send_mail", "WRITE", "REJECTED", now.minus(Duration.ofDays(4)), null);
+        fixture.action(asked, "notion", "write_page", "WRITE", "EXPIRED", now.minus(Duration.ofDays(3)), null);
+
+        assertThat(section(open(), "최근 끝난 일").lines()).satisfiesExactly(
+            line -> assertThat(line).endsWith("(2026-10-30, 기한 지남)"),
+            line -> assertThat(line).endsWith("(2026-10-29, 그만둠)"));
     }
 
 

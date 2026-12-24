@@ -16,8 +16,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 맡긴 일 카드의 열쇠({@code task:<실행 번호>}, {@code work:<일 번호>})로 그 일이 무엇인지 알 수 있는 이름을 찾는다. 맡길 때 적은 작업 이름을 쓰고, 없으면 그 일을
- * 연 사용자 질문의 첫 줄을 쓴다(docs/features/proactive/custom-suggestion/design.md 의 「입력」).
+ * 맡긴 일 카드의 열쇠({@code task:<실행 번호>}, {@code work:<일 번호>})로 그 일이 무엇인지 알 수 있는 이름을 찾는다. 맡길 때 적은 일 이름, 첫 단계의 이름, 그 일을 연
+ * 사용자 질문의 첫 줄 순서로 쓴다(docs/features/proactive/custom-suggestion/design.md 의 「입력」).
  */
 @Component
 @RequiredArgsConstructor
@@ -46,7 +46,7 @@ class DelegatedWorkNames {
             return subtasks.findByWorkIdOrderBySeqAsc(Long.valueOf(key.substring(WORK.length()))).stream()
                 .findFirst()
                 .filter(subtask -> userId.equals(subtask.userId()) && kept(userId, subtask.conversationId()))
-                .flatMap(subtask -> title(subtask).or(() -> question(userId, subtask)));
+                .flatMap(subtask -> title(subtask).or(() -> stepName(subtask)).or(() -> question(userId, subtask)));
         }
         return Optional.empty();
     }
@@ -61,6 +61,12 @@ class DelegatedWorkNames {
 
     private Optional<String> title(DelegatedSubtask subtask) {
         return Optional.ofNullable(subtaskTexts.title(subtask)).filter(title -> !title.isBlank());
+    }
+
+
+    /** 단계의 이름이다. 풀지 못했을 때의 대체 글은 무슨 일인지 알려 주지 않아 쓰지 않는다. */
+    private Optional<String> stepName(DelegatedSubtask subtask) {
+        return Optional.ofNullable(subtaskTexts.name(subtask)).filter(name -> !name.isBlank() && !SubtaskTexts.UNREADABLE.equals(name));
     }
 
 

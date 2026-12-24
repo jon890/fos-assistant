@@ -133,10 +133,10 @@ class ProactiveCheckInstructionsTest {
     @DisplayName("맞춤 제안 품질 묶음의 문항은 제안을 고르는 실제 지시 줄을 그대로 담는다. 지시를 고치면 문항도 함께 고쳐야 같은 판단을 본다")
     void suggestBundleCarriesCurrentRules() throws IOException {
         List<String> picking = ProactiveCheckInstructions.TASK_SUGGEST_RULES.lines()
-            .filter(line -> Stream.of("- 이번 실행에서 직접", "- 기억과 「지난 부탁」", "- 참고할 개인 내용", "- 일반 제안을 찾는", "- 「이미 맡긴 일」", "- 「최근 끝난 일」", "- 「지난 제안」에서",
+            .filter(line -> Stream.of("- 이번 실행에서 직접", "- 기억과 「지난 부탁」", "- 참고할 개인 내용", "- 일반 제안을 찾는", "- 「이미 맡긴 일」", "- 「최근 끝난 일」", "- 「기한 지남」", "- 「지난 제안」에서",
                 "- 기억이나 「지난 부탁」", "- 근거 사실에는", "- basis 는", "- 메일, 일정, 웹 페이지와").anyMatch(line::startsWith))
             .toList();
-        assertThat(picking).hasSize(11);
+        assertThat(picking).hasSize(12);
         try (InputStream bundle = getClass().getResourceAsStream("/quality/bundles/task-catalog.json")) {
             List<String> texts = JsonMapper.builder().build().readTree(bundle).path("questions").valueStream()
                 .filter(question -> question.path("tag").asString().equals("맞춤 제안 고르기"))

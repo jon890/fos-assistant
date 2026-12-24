@@ -1,15 +1,21 @@
 package com.bifos.assistant.taskcatalog.application;
 
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Entrusted;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedMember;
+import com.bifos.assistant.shared.contract.chat.FinishedStateView;
 import com.bifos.assistant.shared.contract.common.AgentLabelView;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
@@ -20,7 +26,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,11 +49,15 @@ class EntrustedWorks {
     /** 켜진 아침 브리핑이 하는 일이다. 제목만으로는 무엇을 하는 예약인지 알 수 없어 함께 준다. */
     static final String BRIEFING_WORK = "아침마다 연결한 서비스(일정, 할 일, 메일 등)에서 오늘 볼 것을 모아 알린다";
 
+    /** 승인 하나인 끝난 일 줄의 열쇠 앞머리다. 뒤에 승인 줄의 공개 번호가 붙는다. */
+    private static final String APPROVAL = "approval:";
+
     private final WorkTreeService workTree;
     private final ResumeCards resumeCards;
     private final FollowUpService followUps;
     private final TaskService tasks;
     private final FinishedWorkService finishedWork;
+    private final StoppedWorkReads actions;
     private final DelegatedWorkNames names;
     private final ServiceTimeProperties serviceTime;
 
@@ -68,9 +81,34 @@ class EntrustedWorks {
     Facts<String> finished(CurrentUser user, Instant now) {
         ZoneId zone = serviceTime.zone();
         LocalDate firstDay = LocalDate.ofInstant(now.minus(RepeatAskFacts.WINDOW), zone);
-        return read("끝난 일", user, () -> finishedWork.between(user, firstDay, LocalDate.ofInstant(now, zone)).view().items().stream()
-            .map(item -> title(user, item) + " (" + item.day() + outcome(item) + ")")
-            .toList());
+        return read("끝난 일", user, () -> {
+            // 이름을 줄마다 따로 찾으므로 먼저 자른다. 한 줄을 더 남겨 입력이 넘친 것을 알린다.
+            List<FinishedItem> items = finishedWork.between(user, firstDay, LocalDate.ofInstant(now, zone)).view().items().stream()
+                .limit(TaskSuggestResults.TITLES_MAX + 1L)
+                .toList();
+            Set<UUID> expired = expired(user, items);
+            return items.stream().map(item -> title(user, item) + " (" + item.day() + outcome(item, expired) + ")").toList();
+        });
+    }
+
+
+    /** 그만둠으로 끝난 승인 가운데 사람이 답하지 않아 기한이 지난 줄의 공개 번호다. 완료한 일은 거절한 줄과 기한이 지난 줄을 모두 그만둠으로 준다. */
+    private Set<UUID> expired(CurrentUser user, List<FinishedItem> items) {
+        List<UUID> dropped = items.stream()
+            .filter(item -> item.state() == FinishedStateView.DROPPED)
+            .flatMap(item -> approvals(item).stream())
+            .toList();
+        return actions.states(user.id(), dropped).stream()
+            .filter(action -> action.status() == ActionStatus.EXPIRED)
+            .map(StopActionState::publicId)
+            .collect(Collectors.toSet());
+    }
+
+
+    /** 그 줄에 든 승인의 공개 번호다. 승인 줄이 아니면 비어 있다. */
+    private static List<UUID> approvals(FinishedItem item) {
+        return item.key().startsWith(APPROVAL) ? List.of(UUID.fromString(item.key().substring(APPROVAL.length())))
+            : item.detail().members().stream().map(FinishedMember::actionId).toList();
     }
 
 
@@ -80,13 +118,22 @@ class EntrustedWorks {
     }
 
 
-    private static String outcome(FinishedItem item) {
+    private static String outcome(FinishedItem item, Set<UUID> expired) {
         return switch (item.state()) {
             case DONE -> "";
             case FAILED -> ", 실패";
-            case DROPPED -> ", 그만둠";
+            case DROPPED -> dropped(approvals(item), expired);
             case UNKNOWN -> ", 결과 모름";
         };
+    }
+
+
+    /** 사용자가 접은 일과 승인 기한이 지난 일을 나눈다. 기한이 지난 일은 사용자가 접은 것이 아니라 다시 권할 수 있다. */
+    private static String dropped(List<UUID> approvals, Set<UUID> expired) {
+        if (approvals.stream().noneMatch(expired::contains)) {
+            return ", 그만둠";
+        }
+        return expired.containsAll(approvals) ? ", 기한 지남" : ", 일부 그만둠, 일부 기한 지남";
     }
 
 

@@ -1,17 +1,32 @@
 package com.bifos.assistant.taskcatalog.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Entrusted;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.contract.agent.WorkTreeView;
+import com.bifos.assistant.shared.contract.chat.FinishedDetail;
+import com.bifos.assistant.shared.contract.chat.FinishedItem;
+import com.bifos.assistant.shared.contract.chat.FinishedKindView;
+import com.bifos.assistant.shared.contract.chat.FinishedMember;
+import com.bifos.assistant.shared.contract.chat.FinishedStateView;
+import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
@@ -20,6 +35,11 @@ import com.bifos.assistant.worktree.application.WorkTreeService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,14 +47,19 @@ import org.junit.jupiter.api.Test;
 /** 이미 맡긴 일의 갈래를 읽지 못했을 때를 본다(docs/features/proactive/custom-suggestion/design.md 의 「실패 처리」). 값은 합성이다. */
 class EntrustedWorksTest {
 
+    private static final Instant NOW = Instant.parse("2026-11-02T00:00:00Z");
+    private static final LocalDate FIRST_DAY = LocalDate.of(2026, 10, 3);
+    private static final LocalDate TODAY = LocalDate.of(2026, 11, 2);
+
     private final WorkTreeService workTree = mock(WorkTreeService.class);
     private final ResumeCards resumeCards = mock(ResumeCards.class);
     private final FollowUpService followUps = mock(FollowUpService.class);
     private final TaskService tasks = mock(TaskService.class);
     private final FinishedWorkService finishedWork = mock(FinishedWorkService.class);
+    private final StoppedWorkReads actions = mock(StoppedWorkReads.class);
     private final DelegatedWorkNames names = mock(DelegatedWorkNames.class);
     private final CurrentUser user = new CurrentUser(7L, "work@example.com", "사용자A", 1L, UserRole.MEMBER);
-    private final EntrustedWorks works = new EntrustedWorks(workTree, resumeCards, followUps, tasks, finishedWork, names,
+    private final EntrustedWorks works = new EntrustedWorks(workTree, resumeCards, followUps, tasks, finishedWork, actions, names,
         new ServiceTimeProperties("Asia/Seoul"));
 
 
@@ -85,8 +110,63 @@ class EntrustedWorksTest {
     @Test
     @DisplayName("끝난 일을 읽지 못하면 없는 것과 나눠 알린다")
     void marksUnreadFinishedWorks() {
-        when(finishedWork.between(user, LocalDate.of(2026, 10, 3), LocalDate.of(2026, 11, 2))).thenThrow(new IllegalStateException("finished"));
+        when(finishedWork.between(user, FIRST_DAY, TODAY)).thenThrow(new IllegalStateException("finished"));
 
-        assertThat(works.finished(user, Instant.parse("2026-11-02T00:00:00Z"))).isEqualTo(Facts.unread());
+        assertThat(works.finished(user, NOW)).isEqualTo(Facts.unread());
+    }
+
+
+    @Test
+    @DisplayName("그만둠으로 끝난 승인 가운데 기한이 지난 것은 기한 지남으로 적고, 거절한 것만 그만둠이다. 묶음에 둘이 섞이면 둘 다 적는다")
+    void separatesExpiredFromRejected() {
+        UUID rejected = UUID.randomUUID();
+        UUID expired = UUID.randomUUID();
+        when(actions.states(7L, List.of(rejected, expired, rejected, expired, expired)))
+            .thenReturn(List.of(state(rejected, ActionStatus.REJECTED), state(expired, ActionStatus.EXPIRED)));
+        finish(List.of(
+            item("approval:" + rejected, FinishedKindView.APPROVAL, FinishedStateView.DROPPED, "메일 보내기"),
+            item("approval:" + expired, FinishedKindView.APPROVAL, FinishedStateView.DROPPED, "필터 주문하기"),
+            item("approvals:" + rejected, FinishedKindView.APPROVAL, FinishedStateView.DROPPED, "일정 넣기", rejected, expired),
+            item("approvals:" + expired, FinishedKindView.APPROVAL, FinishedStateView.DROPPED, "파일 올리기", expired),
+            item("follow-up:" + UUID.randomUUID(), FinishedKindView.FOLLOW_UP, FinishedStateView.DROPPED, "세탁소 들르기")));
+
+        assertThat(works.finished(user, NOW)).isEqualTo(Facts.of(List.of(
+            "메일 보내기 (2026-11-01, 그만둠)",
+            "필터 주문하기 (2026-11-01, 기한 지남)",
+            "일정 넣기 (2026-11-01, 일부 그만둠, 일부 기한 지남)",
+            "파일 올리기 (2026-11-01, 기한 지남)",
+            "세탁소 들르기 (2026-11-01, 그만둠)")));
+    }
+
+
+    @Test
+    @DisplayName("끝난 일이 줄 상한을 넘으면 먼저 자르고 이름을 찾는다. 넘친 것을 알리도록 한 줄만 더 남긴다")
+    void cutsBeforeLookingUpNames() {
+        int kept = TaskSuggestResults.TITLES_MAX + 1;
+        when(names.of(any(), anyString())).thenReturn(Optional.of("숙소 검색"));
+        finish(IntStream.range(0, kept + 50)
+            .mapToObj(number -> item("task:" + number, FinishedKindView.TASK, FinishedStateView.DONE, null))
+            .toList());
+
+        assertThat(works.finished(user, NOW).items()).hasSize(kept);
+        verify(names, times(kept)).of(any(), anyString());
+    }
+
+
+    private void finish(List<FinishedItem> items) {
+        when(finishedWork.between(user, FIRST_DAY, TODAY))
+            .thenReturn(new FinishedRange(new FinishedWorkView(TODAY, FIRST_DAY, TODAY, false, items), Map.of()));
+    }
+
+
+    private static FinishedItem item(String key, FinishedKindView kind, FinishedStateView state, String title, UUID... members) {
+        List<FinishedMember> inside = Stream.of(members).map(id -> new FinishedMember(id, state, null)).toList();
+        return new FinishedItem(key, kind, state, NOW.minusSeconds(86400), LocalDate.of(2026, 11, 1), title, null,
+            new FinishedDetail(null, null, null, null, null, List.of(), inside), null, List.of());
+    }
+
+
+    private static StopActionState state(UUID id, ActionStatus status) {
+        return new StopActionState(id, null, null, status, null, null, null, null, null, null);
     }
 }
