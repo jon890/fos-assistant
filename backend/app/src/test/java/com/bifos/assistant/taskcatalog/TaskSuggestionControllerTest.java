@@ -5,6 +5,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -19,6 +20,7 @@ import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
 import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionController;
 import com.bifos.assistant.testsupport.ChatResponseContract;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -111,5 +113,27 @@ class TaskSuggestionControllerTest {
         assertThat(keyed).isEqualTo(204);
         verify(cards).hide(user, ID, null);
         verify(cards).hide(user, ID, "r-1");
+    }
+
+
+    @Test
+    @DisplayName("본 기록은 번호 목록만 받아 204 이고, 빈 목록이나 번호 꼴이 아닌 값, 20개를 넘는 목록은 400 이며 서비스를 부르지 않는다")
+    void shownTakesOnlyIds() throws Exception {
+        String other = "f".repeat(32);
+
+        assertThat(shown("{\"ids\":[\"" + ID + "\",\"" + other + "\"]}")).isEqualTo(204);
+        verify(cards).seen(user, List.of(ID, other));
+
+        String many = String.join(",", Collections.nCopies(21, "\"" + ID + "\""));
+        for (String bad : List.of("{}", "{\"ids\":[]}", "{\"ids\":[null]}", "{\"ids\":[\"ABC\"]}", "{\"ids\":[" + many + "]}")) {
+            assertThat(shown(bad)).as(bad).isEqualTo(400);
+        }
+        verifyNoMoreInteractions(cards);
+    }
+
+
+    private int shown(String body) throws Exception {
+        return mvc.perform(post("/api/v1/task-catalog/suggestions/shown").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andReturn().getResponse().getStatus();
     }
 }

@@ -3,6 +3,7 @@ package com.bifos.assistant.taskcatalog.presentation;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.taskcatalog.application.SuggestionCards;
 import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionDtos.HideSuggestionRequest;
+import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionDtos.ShownSuggestionsRequest;
 import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionDtos.SuggestionStartView;
 import com.bifos.assistant.taskcatalog.presentation.TaskSuggestionDtos.SuggestionsResponse;
 import jakarta.validation.Valid;
@@ -40,6 +41,14 @@ public class TaskSuggestionController {
     @PostMapping("/prepare")
     public SuggestionsResponse prepare() {
         return SuggestionsResponse.of(cards.prepare(currentUser.require()));
+    }
+
+
+    /** 화면에 보인 카드의 번호를 적는다. 요청자의 그날 카드가 아닌 번호는 조용히 버린다. */
+    @PostMapping("/shown")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void shown(@Valid @RequestBody ShownSuggestionsRequest request) {
+        cards.seen(currentUser.require(), request.ids().stream().map(TaskSuggestionDtos::requireId).toList());
     }
 
 

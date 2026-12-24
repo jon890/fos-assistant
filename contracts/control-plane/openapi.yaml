@@ -310,6 +310,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions'
   /api/v1/task-catalog/suggestions/prepare:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1prepare'
+  /api/v1/task-catalog/suggestions/shown:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1shown'
   /api/v1/task-catalog/suggestions/{id}/start:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1start'
   /api/v1/task-catalog/suggestions/{id}/hide:

@@ -32,7 +32,7 @@ public record SuggestContext(Instant dayStart, List<String> openWorks, List<Stri
     /**
      * 지난 제안 카드 하나다.
      *
-     * @param state 지금 제어. 숨겼으면 {@code HIDDEN}, 시작했으면 {@code STARTED}, 없으면 {@code OPEN}
+     * @param state 지금 제어. 숨겼으면 {@code HIDDEN}, 시작했으면 {@code STARTED}, 둘 다 아니면 화면에서 봤을 때 {@code SEEN}, 아니면 {@code UNSEEN}
      */
     public record PastCard(String title, String basis, String state) {
     }

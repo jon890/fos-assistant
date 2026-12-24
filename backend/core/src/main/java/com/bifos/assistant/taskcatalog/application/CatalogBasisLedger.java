@@ -12,6 +12,8 @@ import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.proactive.check.application.port.SuggestBases;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,6 +29,8 @@ import org.springframework.stereotype.Component;
  * 열쇠는 {@code TASK_CATALOG} 다. 근거 해시는 정규화한 근거 글을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자다. 마감 날짜처럼 짐작하기 쉬운
  * 근거를 사전 대입으로 되살리지 못하게 한다. KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 이다. 사건 줄에는 근거 글이 없다. 숨김과 시작 모두 제어 사건이라 보관 정리
  * 뒤에도 마지막 제어가 남는다.
+ *
+ * <p>화면에 보인 기록({@code SHOWN})은 제어 사건이 아니라 카드 열쇠를 비운다. 까닭 칸도 비워 카드 번호와 시각만 남긴다.
  *
  * <p>쓰기는 부르는 쪽이 요청자의 사용자 줄을 잠근 트랜잭션 안에서 부른다(rule-68).
  */
@@ -74,12 +78,40 @@ public class CatalogBasisLedger implements SuggestBases {
     }
 
 
-    /** 숨겼거나 시작한 근거인지다. 지난 제안을 입력에 넣을 때 쓴다. */
+    /** 숨겼거나 시작한 근거인지다. */
     static String state(ReactionRecord control) {
         if (control == null || control.type() != FeedbackEventType.DISMISSED) {
             return "OPEN";
         }
         return START.equals(control.reasonCode()) ? "STARTED" : "HIDDEN";
+    }
+
+
+    /**
+     * 지난 제안을 입력에 넣을 때의 상태다. 숨기거나 시작했으면 {@link #state} 와 같고, 아니면 봤는지에 따라 {@code SEEN} 이나 {@code UNSEEN} 이다. 숨겼다가 되돌린 근거는
+     * 본 기록이 없어도 사용자가 본 것이다.
+     */
+    static String pastState(ReactionRecord control, boolean seen) {
+        String state = state(control);
+        if (!"OPEN".equals(state)) {
+            return state;
+        }
+        return seen || control != null ? "SEEN" : "UNSEEN";
+    }
+
+
+    /** 그 시각 뒤로 화면에 보인 근거 해시다. */
+    Set<String> seenSince(Long userId, Instant since) {
+        return ledger.eventsSince(userId, BASIS, FeedbackEventType.SHOWN, since).stream()
+            .map(record -> record.subjectKey().substring(PREFIX.length()))
+            .collect(Collectors.toSet());
+    }
+
+
+    /** 그 근거의 카드가 화면에 보였다고 적는다. 같은 제안 하루에 다시 보내면 한 줄이다. */
+    void seen(Long userId, String key, LocalDate day) {
+        FeedbackEntry entry = FeedbackEntry.ofKey(userId, BASIS, BASIS.key(key), FeedbackEventType.SHOWN, FeedbackActor.USER, clock.instant());
+        ledger.append(new ControlEntry(entry, null, null, "task_catalog_shown:" + key + ":" + day));
     }
 
 

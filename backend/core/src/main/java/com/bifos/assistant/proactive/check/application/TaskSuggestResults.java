@@ -262,7 +262,8 @@ public class TaskSuggestResults {
         return switch (state) {
             case "HIDDEN" -> "사용자가 숨김";
             case "STARTED" -> "사용자가 시작함";
-            default -> "반응 없음";
+            case "SEEN" -> "보았지만 누르지 않음";
+            default -> "보지 않음";
         };
     }
 

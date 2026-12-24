@@ -29,6 +29,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +40,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -234,6 +236,16 @@ public class SuggestionCards {
     }
 
 
+    /** 화면에 보인 제안을 적는다. 그날 카드에 없는 번호(남의 번호, 지난 날의 번호)는 조용히 버린다. 카드마다 제안 하루에 한 줄이다. */
+    public void seen(CurrentUser user, List<String> ids) {
+        LocalDate day = dayStart(clock.instant()).atZone(serviceTime.zone()).toLocalDate();
+        locked(user.id(), () -> {
+            todayCards(user.id()).map(SuggestedCard::id).filter(ids::contains).distinct().forEach(id -> bases.seen(user.id(), id, day));
+            return null;
+        });
+    }
+
+
     /** 숨긴 그 제안을 되돌린다. 요청자가 숨긴 근거만 되돌리고, 없으면 아무것도 하지 않는다. */
     public void restore(CurrentUser user, String id) {
         locked(user.id(), () -> {
@@ -267,12 +279,16 @@ public class SuggestionCards {
 
     /** 그날 저장한 카드 가운데 그 번호다. 숨기거나 시작한 카드도 찾는다. */
     private Optional<SuggestedCard> todayCard(Long userId, String id) {
+        return todayCards(userId).filter(card -> card.id().equals(id)).findFirst();
+    }
+
+
+    /** 그날 저장한 카드 모두다. 숨기거나 시작한 카드도 있다. */
+    private Stream<SuggestedCard> todayCards(Long userId) {
         return today(userId)
             .filter(check -> check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS)
             .stream()
-            .flatMap(check -> results.cardsOf(check).stream())
-            .filter(card -> card.id().equals(id))
-            .findFirst();
+            .flatMap(check -> results.cardsOf(check).stream());
     }
 
 
@@ -285,11 +301,12 @@ public class SuggestionCards {
             .filter(Objects::nonNull)
             .toList(), "끝난 일", user.id());
         Map<String, ReactionRecord> controls = bases.controls(user.id());
+        Set<String> seen = bases.seenSince(user.id(), now.minus(PAST));
         List<SuggestContext.PastCard> past = new ArrayList<>();
         for (ProactiveCheck check : results.since(user.id(), now.minus(PAST)).reversed()) {
             if (check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS) {
                 results.cardsOf(check).stream().filter(card -> !card.repeat()).forEach(card -> past.add(
-                    new SuggestContext.PastCard(card.title(), card.basis(), CatalogBasisLedger.state(controls.get(card.id())))));
+                    new SuggestContext.PastCard(card.title(), card.basis(), CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())))));
             }
         }
         List<SuggestContext.Category> categories = IntStream.range(0, UseCaseCategories.IDS.size())
