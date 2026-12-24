@@ -99,7 +99,7 @@ class LoginJudgingRejectedTest {
     void blockedScreenMarksCard() {
         for (boolean submitted : List.of(false, true)) {
             LoginScreens elements = mock(LoginScreens.class);
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("비정상적인 접근이 감지되어 로그인할 수 없습니다")));
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("비정상적인 접근이 감지되어 로그인할 수 없습니다")));
             LoginCards cards = mock(LoginCards.class);
             LoginEntry entry = entry(submitted);
 
@@ -115,7 +115,7 @@ class LoginJudgingRejectedTest {
     void otherAnswersDoNotMarkCard() {
         for (String answer : List.of(REJECTED, "{\"login\": true, \"stage\": \"human\", \"blocked\": false}", "{\"login\": false, \"blocked\": true}")) {
             LoginScreens elements = mock(LoginScreens.class);
-            when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("잠시 후 다시 시도해 주세요")));
+            when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(screen("잠시 후 다시 시도해 주세요")));
             LoginCards cards = mock(LoginCards.class);
 
             judging(cards, elements, new ArrayList<>(), answer).card(entry(true), "T1", FORM, true);
