@@ -317,6 +317,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1start'
   /api/v1/task-catalog/suggestions/{id}/hide:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1hide'
+  /api/v1/task-catalog/suggestions/{id}/exclude:
+    $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1exclude'
   /api/v1/task-catalog/suggestions/{id}/restore:
     $ref: './chat.yaml#/paths/~1api~1v1~1task-catalog~1suggestions~1{id}~1restore'
   /api/v1/agents:

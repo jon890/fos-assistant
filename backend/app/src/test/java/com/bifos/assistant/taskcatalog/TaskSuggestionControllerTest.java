@@ -117,6 +117,19 @@ class TaskSuggestionControllerTest {
 
 
     @Test
+    @DisplayName("빼 달라고 하기는 본문 없이 204 이고 숨기기를 부르지 않는다. 번호 꼴이 아니면 400 이다")
+    void excludeIsNotHide() throws Exception {
+        int ok = mvc.perform(post("/api/v1/task-catalog/suggestions/" + ID + "/exclude")).andReturn().getResponse().getStatus();
+        int bad = mvc.perform(post("/api/v1/task-catalog/suggestions/ABC/exclude")).andReturn().getResponse().getStatus();
+
+        assertThat(ok).isEqualTo(204);
+        assertThat(bad).isEqualTo(400);
+        verify(cards).exclude(user, ID);
+        verifyNoMoreInteractions(cards);
+    }
+
+
+    @Test
     @DisplayName("본 기록은 번호 목록만 받아 204 이고, 빈 목록이나 번호 꼴이 아닌 값, 20개를 넘는 목록은 400 이며 서비스를 부르지 않는다")
     void shownTakesOnlyIds() throws Exception {
         String other = "f".repeat(32);

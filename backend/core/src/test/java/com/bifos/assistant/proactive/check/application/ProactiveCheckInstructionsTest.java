@@ -135,7 +135,7 @@ class ProactiveCheckInstructionsTest {
             .filter(line -> Stream.of("- 이번 실행에서 직접", "- 기억과 「지난 부탁」", "- 참고할 개인 내용", "- 일반 제안을 찾는", "- 「이미 맡긴 일」", "- 「지난 제안」에서",
                 "- 기억이나 「지난 부탁」", "- basis 는").anyMatch(line::startsWith))
             .toList();
-        assertThat(picking).hasSize(8);
+        assertThat(picking).hasSize(10);
         try (InputStream bundle = getClass().getResourceAsStream("/quality/bundles/task-catalog.json")) {
             List<String> texts = JsonMapper.builder().build().readTree(bundle).path("questions").valueStream()
                 .filter(question -> question.path("tag").asString().equals("맞춤 제안 고르기"))

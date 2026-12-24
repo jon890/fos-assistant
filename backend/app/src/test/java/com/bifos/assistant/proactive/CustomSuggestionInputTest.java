@@ -171,6 +171,28 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
     }
 
 
+    @Test
+    @DisplayName("빼 줘 뒤에 다시 보여 달라고 하면 두 말과 빼 달라고 말함이 함께 입력에 들고, 모델이 같은 부탁을 근거로 고른 카드가 남는다")
+    void excludedAskReturnsAfterAskingAgain() throws Exception {
+        ask(user, primary, room, BIKE, clock.instant().minus(Duration.ofDays(2)));
+        answers(card("자전거 수리점 알아봐 드릴게요", "ask:a1"));
+        open();
+        String id = cards.state(user).cards().getFirst().id();
+        cards.exclude(user, id);
+        assertThat(cards.state(user).cards()).isEmpty();
+
+        ask(user, primary, room, "「자전거 수리점 알아봐 드릴게요」 같은 제안은 빼 줘", clock.instant());
+        ask(user, primary, room, "자전거 제안 다시 보여 줘", clock.instant().plus(Duration.ofHours(1)));
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        answers(card("자전거 수리점 찾아 드릴게요", "ask:a3"));
+
+        String input = open();
+        assertThat(section(input, "지난 제안")).isEqualTo("- 자전거 수리점 알아봐 드릴게요 (근거 ask:a3, 사용자가 빼 달라고 말함)");
+        assertThat(section(input, "지난 부탁")).contains("같은 제안은 빼 줘", "자전거 제안 다시 보여 줘");
+        assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(id);
+    }
+
+
     /** 그날 제안 실행을 열고 모델에 준 입력을 돌려준다. */
     private String open() throws InterruptedException {
         cards.prepare(user);

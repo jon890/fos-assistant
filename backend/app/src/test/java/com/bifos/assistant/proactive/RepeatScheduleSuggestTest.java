@@ -279,6 +279,24 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("빼 달라고 한 예약 카드는 쉬지 않고 지난 제안에 번호 없이 나오며, 다음 날 같은 부탁을 댄 카드를 다시 받는다")
+    void excludedRepeatCardIsNotBlocked() throws Exception {
+        asks(3);
+        answers(repeat(TITLE, "a1", "a2", "a3"));
+        open();
+        String id = cards.state(user).cards().getFirst().id();
+        cards.exclude(user, id);
+        assertThat(cards.state(user).cards()).isEmpty();
+
+        nextDay();
+        String input = open();
+        assertThat(input).contains("쉬는 예약 제안\n없음");
+        assertThat(section(input, "지난 제안")).isEqualTo("- " + TITLE + " (근거 지난 부탁, 사용자가 빼 달라고 말함)");
+        assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(id);
+    }
+
+
+    @Test
     @DisplayName("카드가 나온 다음 날 새벽 직전에 숨겨도 30일이 되기 직전까지 쉬고, 30일이 되면 쉬지 않으며 새 부탁의 카드를 다른 번호로 받는다")
     void restsThirtyDaysFromHiding() throws Exception {
         asks(3);

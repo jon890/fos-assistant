@@ -100,7 +100,7 @@ public class SuggestionCards {
         if (today.status() != CheckStatus.SUCCEEDED || today.outcome() != CheckOutcome.FINDINGS) {
             return SuggestionsView.NONE;
         }
-        Set<String> closed = bases.closed(user.id());
+        Set<String> closed = bases.offToday(user.id(), dayStart(clock.instant()));
         return new SuggestionsView(SuggestionsView.State.READY,
             results.cardsOf(today).stream().filter(card -> !closed.contains(card.id())).toList());
     }
@@ -235,6 +235,19 @@ public class SuggestionCards {
     }
 
 
+    /**
+     * 그 제안을 빼 달라고 했다고 적는다. 그날 목록에서만 빠지고 다음 제안에서 같은 근거를 막지 않는다. 그날 카드에 없는 번호면 아무것도 하지 않고, 다시 보내도 한 줄이다.
+     */
+    public void exclude(CurrentUser user, String id) {
+        locked(user.id(), () -> {
+            if (todayCard(user.id(), id).isPresent()) {
+                bases.exclude(user.id(), id, dayStart(clock.instant()));
+            }
+            return null;
+        });
+    }
+
+
     /** 화면에 보인 제안을 적는다. 그날 카드에 없는 번호(남의 번호, 지난 날의 번호)는 조용히 버린다. 카드마다 제안 하루에 한 줄이다. */
     public void seen(CurrentUser user, List<String> ids) {
         LocalDate day = dayStart(clock.instant()).atZone(serviceTime.zone()).toLocalDate();
@@ -276,13 +289,13 @@ public class SuggestionCards {
     }
 
 
-    /** 그날 저장한 카드 가운데 그 번호다. 숨기거나 시작한 카드도 찾는다. */
+    /** 그날 저장한 카드 가운데 그 번호다. 숨기거나 빼 달라고 했거나 시작한 카드도 찾는다. */
     private Optional<SuggestedCard> todayCard(Long userId, String id) {
         return todayCards(userId).filter(card -> card.id().equals(id)).findFirst();
     }
 
 
-    /** 그날 저장한 카드 모두다. 숨기거나 시작한 카드도 있다. */
+    /** 그날 저장한 카드 모두다. 숨기거나 빼 달라고 했거나 시작한 카드도 있다. */
     private Stream<SuggestedCard> todayCards(Long userId) {
         return today(userId)
             .filter(check -> check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS)
@@ -292,7 +305,7 @@ public class SuggestionCards {
 
 
     /**
-     * 제안 실행의 입력 재료다. 읽지 못한 구역은 읽지 못한 것으로 남기고 연다. 예약 카드는 쉬는 제안 구역이 따로 있어 지난 제안에서 뺀다. 지난 제안은 최근 것부터이되 시작한
+     * 제안 실행의 입력 재료다. 읽지 못한 구역은 읽지 못한 것으로 남기고 연다. 예약 카드는 쉬는 제안 구역이 따로 있어 지난 제안에서 빼되, 빼 달라고 한 것은 쉬지 않으므로 넣는다. 지난 제안은 최근 것부터이되 시작한
      * 카드를 먼저 두어, 이미 맡긴 일이 {@link #PAST_MAX} 에 밀려 빠지지 않게 한다.
      */
     private SuggestContext context(CurrentUser user) {
@@ -306,9 +319,11 @@ public class SuggestionCards {
             if (check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS) {
                 List<SuggestedCard> cards = results.cardsOf(check);
                 pastComplete &= !cards.isEmpty();
-                cards.stream().filter(card -> !card.repeat()).forEach(card -> past.add(
-                    new SuggestContext.PastCard(card.title(), card.basis(),
-                        CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())))));
+                cards.stream()
+                    .map(card -> new SuggestContext.PastCard(card.title(), card.basis(),
+                        CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())), card.repeat()))
+                    .filter(card -> !card.repeat() || CatalogBasisLedger.EXCLUDED.equals(card.state()))
+                    .forEach(past::add);
             }
         }
         List<SuggestContext.Category> categories = IntStream.range(0, UseCaseCategories.IDS.size())

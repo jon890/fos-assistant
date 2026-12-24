@@ -267,13 +267,14 @@ public class TaskSuggestResults {
     }
 
 
-    /** 지난 제안이다. 지난 부탁이 근거인 카드는 이번 입력의 번호로 바꿔 보이고, 입력에 없는 부탁이면 번호를 적지 않는다. */
+    /** 지난 제안이다. 지난 부탁이 근거인 카드는 이번 입력의 번호로 바꿔 보이고, 입력에 없는 부탁이거나 예약 카드면 번호를 적지 않는다. */
     private static void past(StringBuilder input, SuggestContext context) {
         List<SuggestContext.Ask> asks = context.asks().items();
         Map<String, String> shown = IntStream.range(0, asks.size()).boxed().collect(Collectors.toMap(
             index -> SuggestionBlock.askBasis(asks.get(index).messageId()), index -> "ask:" + SuggestContext.askNumber(index), (first, second) -> first));
         List<String> lines = context.past().stream().limit(SECTION_MAX).map(card -> {
-            String basis = SuggestionBlock.askNumber(card.basis()).isEmpty() ? card.basis() : shown.getOrDefault(card.basis(), "지난 부탁");
+            boolean fromAsk = card.repeat() || SuggestionBlock.askNumber(card.basis()).isPresent();
+            String basis = fromAsk ? shown.getOrDefault(card.basis(), "지난 부탁") : card.basis();
             return "- " + card.title() + " (근거 " + basis + ", " + pastState(card.state()) + ")";
         }).toList();
         if (context.pastComplete()) {
@@ -318,6 +319,7 @@ public class TaskSuggestResults {
         return switch (state) {
             case "HIDDEN" -> "사용자가 숨김";
             case "STARTED" -> "사용자가 시작함";
+            case "EXCLUDED" -> "사용자가 빼 달라고 말함";
             case "SEEN" -> "보았지만 누르지 않음";
             default -> "보지 않음";
         };

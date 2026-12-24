@@ -237,6 +237,43 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("빼 달라고 한 제안은 그날만 빠지고, 다음 날 지난 제안에 빼 달라고 말함으로 넘어가며 모델이 같은 근거를 다시 고르면 보인다. 그 뒤 숨기면 다음 날 막는다")
+    void excludedCardComesBackWhenPickedAgain() throws Exception {
+        String twice = suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15"), card(CAR, "money", "mail:m-17"));
+        answers(twice);
+        cards.prepare(user);
+        awaitIdle();
+        String tax = cards.state(user).cards().get(0).id();
+        String car = cards.state(user).cards().get(1).id();
+
+        cards.exclude(user, tax);
+        cards.exclude(user, tax);
+        cards.restore(user, tax);
+        assertThat(cards.state(user).cards()).as("그날은 되돌리기로도 돌아오지 않는다").extracting(SuggestedCard::id).containsExactly(car);
+        assertThat(jdbc.queryForList("SELECT reason_code FROM decision_feedback_event WHERE user_id = ?", String.class, user.id()))
+            .as("다시 보내도 한 줄이다").containsExactly("TASK_CATALOG_EXCLUDE");
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        cards.prepare(user);
+        awaitIdle();
+        assertThat(stub().received().getLast().input()).contains(TAX + " (근거 knowledge:year-end-tax@2027-01-15, 사용자가 빼 달라고 말함)");
+        assertThat(cards.state(user).cards()).as("같은 근거의 카드가 남는다").extracting(SuggestedCard::id).containsExactly(tax, car);
+
+        cards.exclude(user, tax);
+        assertThat(cards.state(user).cards()).as("다시 나온 날에도 뺄 수 있다").extracting(SuggestedCard::id).containsExactly(car);
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        cards.prepare(user);
+        awaitIdle();
+        cards.hide(user, tax, null);
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        cards.prepare(user);
+        awaitIdle();
+        assertThat(cards.state(user).cards()).as("숨긴 근거는 지금처럼 막는다").extracting(SuggestedCard::id).containsExactly(car);
+    }
+
+
+    @Test
     @DisplayName("숨겼다가 되돌린 제안은 본 기록이 없어도 다음 날 입력에서 보았지만 누르지 않음이다")
     void restoredCardCountsAsSeen() throws Exception {
         answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
@@ -310,7 +347,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("남의 제안 번호로 시작, 숨기기, 되돌리기, 본 기록을 부르면 없는 번호와 같은 답이고 아무것도 바뀌지 않는다. 남의 탭에 내 카드가 없다")
+    @DisplayName("남의 제안 번호로 시작, 숨기기, 빼 달라고 하기, 되돌리기, 본 기록을 부르면 없는 번호와 같은 답이고 아무것도 바뀌지 않는다. 남의 탭에 내 카드가 없다")
     void othersCannotTouchSuggestions() throws Exception {
         answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
         cards.prepare(user);
@@ -323,6 +360,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         assertThatThrownBy(() -> cards.start(stranger, id))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_SUGGESTION_NOT_FOUND));
         cards.hide(stranger, id, null);
+        cards.exclude(stranger, id);
         cards.restore(stranger, id);
         cards.seen(stranger, List.of(id));
 

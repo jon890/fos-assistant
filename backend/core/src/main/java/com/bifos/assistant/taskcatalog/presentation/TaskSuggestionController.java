@@ -67,6 +67,14 @@ public class TaskSuggestionController {
     }
 
 
+    /** 그 제안을 그날 목록에서 빼고 빼 달라고 했다고 적는다. 다음 제안에서 같은 근거를 막지 않는다. */
+    @PostMapping("/{id}/exclude")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void exclude(@PathVariable String id) {
+        cards.exclude(currentUser.require(), TaskSuggestionDtos.requireId(id));
+    }
+
+
     @PostMapping("/{id}/restore")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void restore(@PathVariable String id) {
