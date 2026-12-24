@@ -96,6 +96,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentFlows implements PaymentFlowHooks {
 
     static final String ORDER_UNKNOWN = "결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.";
+    /** 맡긴 구매의 주문서를 다시 여는 중에 서버가 닫았다. 서버가 그 일을 자동으로 다시 하므로 결제됐는지 모른다고 하지 않는다. */
+    static final String REOPEN_FAILED = "주문서를 다시 열지 못했어요. 주문 내역에는 이 주문이 없었어요.";
     static final String CHECK_ORDERS_FIRST = "결제 화면이 만료됐어요. 주문 내역을 먼저 확인해 주세요.";
     static final String EXPIRED_AGAIN = "결제 화면이 다시 만료됐어요.";
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
@@ -1274,9 +1276,24 @@ public class PaymentFlows implements PaymentFlowHooks {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
         } else if (conversationId != null) {
             notices.post(conversationId, phase == PaymentPhase.PAYMENT_CONFIRMED ? PAYMENT_CONFIRMED_NOTICE
-                : done ? "결제 완료를 확인했어요." : flow.productName().map(name -> "「" + name + "」 ").orElse("") + ORDER_UNKNOWN);
+                : done ? "결제 완료를 확인했어요." : flow.productName().map(name -> "「" + name + "」 ").orElse("") + (reopenFailed(rootId, flow, closed) ? REOPEN_FAILED : ORDER_UNKNOWN));
         }
         log.info("결제 묶음 닫음 userId={} rootId={} done={}", userId, rootId, done);
+    }
+
+
+    /** 자동으로 다시 할 맡긴 구매의 주문서를 다시 여는 중에 닫았는가. */
+    private boolean reopenFailed(Long rootId, PaymentFlow before, PaymentFlow closed) {
+        return before.phase() == PaymentPhase.REOPENING && closed.scope().subtaskId() != null && neverReopened(closed, handoffRows(rootId).size());
+    }
+
+
+    /**
+     * 내역에 주문이 없어 주문서를 다시 여는 중에 새 주문서를 넘기지 못하고 결과 모름으로 닫힌 결제인가. 결제되지 않았으므로 자동으로 다시 할 수 있다. "지금 하기" 로 다시 열던
+     * 묶음은 사람이 할 일을 이미 닫았을 때만 결과 모름이 되고, 그때는 사람이 따로 결제했을 수 있어 넣지 않는다. 사람의 응답이 있었는지는 부르는 쪽이 먼저 본다.
+     */
+    static boolean neverReopened(PaymentFlow flow, int handed) {
+        return flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.UNKNOWN && flow.retried() && !flow.resumed() && handed == 1;
     }
 
 

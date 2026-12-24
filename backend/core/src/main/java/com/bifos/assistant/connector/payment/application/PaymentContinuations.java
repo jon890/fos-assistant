@@ -191,8 +191,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         if (flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null) {
             return flow.lookup().startedAt();
         }
-        boolean neverReopened = flow.phase() == PaymentPhase.UNKNOWN && flow.retried() && handed.size() == 1;
-        return neverReopened ? null : handed.stream().map(ActionHandoff::closedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
+        return PaymentFlows.neverReopened(flow, handed.size()) ? null : handed.stream().map(ActionHandoff::closedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
     }
 
 
