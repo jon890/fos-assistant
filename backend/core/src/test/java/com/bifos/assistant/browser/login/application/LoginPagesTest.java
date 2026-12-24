@@ -36,6 +36,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -291,6 +293,21 @@ class LoginPagesTest {
         assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.PAGE_ERROR);
         verifyNoInteractions(driver);
         assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "{\"login\": false, \"done\": true, \"pageError\": true} | NOT_LOGIN",
+        "{\"login\": true, \"stage\": \"done\", \"done\": true, \"pageError\": true} | LOGIN",
+        "{\"login\": true, \"stage\": \"human\"} | LOGIN",
+        "{\"login\": true, \"stage\": \"human\", \"pageError\": \"true\"} | LOGIN"})
+    @DisplayName("이미 로그인했다는 답이 오류 페이지라는 답보다 먼저이고, 오류 페이지 칸이 없거나 참거짓이 아니면 전처럼 로그인 화면이다")
+    void loggedInWinsOverErrorPage(String answer, ScreenVerdict verdict) {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/my/orders", "페이지를 찾을 수 없습니다")));
+        judge.answer.set(answer);
+
+        assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(verdict);
     }
 
 

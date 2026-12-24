@@ -212,8 +212,10 @@ public class LoginPages {
                 LoginJudgeAsk ask = new LoginJudgeAsk(browserKey.userId(), originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
                 Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested() : ask, digest);
                 if (judgment.isPresent()) {
-                    verdict = loginRequested && judgment.get().flow().pageError() ? ScreenVerdict.PAGE_ERROR
-                        : judgment.get().login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
+                    LoginJudgment read = judgment.get();
+                    // 로그인한 화면이라는 답이 오류 페이지라는 답보다 먼저다. 이미 로그인한 사람에게 카드를 다시 띄우지 않는다
+                    boolean pageError = loginRequested && read.login() && !read.flow().done() && read.flow().pageError();
+                    verdict = pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
                     judged.put(key, new Remembered(verdict, clock.instant()));
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
                     if (verdict != ScreenVerdict.PAGE_ERROR && digest.https() && readable(judgment.get())) {

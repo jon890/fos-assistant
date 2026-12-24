@@ -88,6 +88,19 @@ class LoginJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("오류 페이지인지는 비서가 로그인을 요청한 첫 물음에만 묻고, 로그인한 근거가 보이면 오류 페이지로 답하지 말라고 알린다")
+    void asksPageErrorOnlyOnRequestedFirstQuestion() {
+        LoginJudgeAsk submitted = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", null, null, true, null, List.of())
+            .withLoginRequested();
+
+        assertThat(LoginJudge.instructions(first(null).withLoginRequested()))
+            .contains("답에 `pageError` 칸도 쓴다", "위 `loginRequested` 지침이 먼저다").doesNotContain("{{");
+        assertThat(LoginJudge.instructions(submitted)).contains("`loginRequested` 가 true").doesNotContain("`pageError`", "{{");
+        assertThat(LoginJudge.instructions(first(null))).doesNotContain("`pageError`");
+    }
+
+
     private static LoginJudgeAsk first(String remembered) {
         return new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, remembered, List.of());
     }

@@ -334,7 +334,8 @@ public class McpBrowserLoginNeededTool {
         if (screen.verdict() == ScreenVerdict.PAGE_ERROR) {
             return Optional.of(McpToolService.jsonFailure(Map.of("status", "page_error", "message",
                 "지금 화면은 그 주소의 화면을 보여 주지 못한다는 사이트의 오류 페이지라 로그인 카드를 띄우지 않았다. 로그인이 필요한지는 아직 모른다."),
-                ToolFailureText.alternative("page_error", "짐작한 주소를 쓰지 않는다. 그 사이트의 첫 화면에서 맞는 주소를 찾아 연 뒤, 로그인이 필요하면 다시 알린다.")));
+                ToolFailureText.alternative("page_error", "잠깐의 오류라는 안내면 같은 주소를 한 번만 다시 열어 본다. "
+                    + "없는 주소라는 안내면 짐작한 주소를 쓰지 않고 그 사이트의 첫 화면에서 맞는 주소를 찾아 연다. 그 뒤에도 로그인이 필요하면 다시 알린다.")));
         }
         if (screen.verdict() == ScreenVerdict.NOT_LOGIN) {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "message",

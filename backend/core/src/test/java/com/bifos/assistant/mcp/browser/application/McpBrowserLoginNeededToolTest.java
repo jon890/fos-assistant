@@ -165,7 +165,7 @@ class McpBrowserLoginNeededToolTest {
         Map<String, Object> result = tool.notify(caller, null, null);
 
         assertThat(result.get("isError")).isEqualTo(true);
-        assertThat(text(result)).contains("page_error", "맞는 주소를 찾아").doesNotContain("login_required");
+        assertThat(text(result)).contains("page_error", "같은 주소를 한 번만 다시", "맞는 주소를 찾아").doesNotContain("login_required");
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean());
     }
 
@@ -452,6 +452,24 @@ class McpBrowserLoginNeededToolTest {
 
         verify(pageTools).open(caller, LOGIN_URL);
         verify(pageTools, never()).openAccount(caller, ORDERS);
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 연 화면이 사이트의 오류 페이지면 저장한 로그인을 시도하지 않고, 그 서비스를 로그인 필요로 기록하지 않는다")
+    void briefingErrorPageIsNotLoginRequired() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        when(root.briefing()).thenReturn(true);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages());
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.PAGE_ERROR, LOGIN_URL, true, "example-shop.com"));
+
+        assertThat(text(briefing.notify(caller, null, LOGIN_URL))).contains("page_error");
+
+        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verify(scope, never()).loginRequired(any());
     }
 
 
