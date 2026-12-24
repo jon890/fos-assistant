@@ -82,6 +82,17 @@ function answer(
   };
 }
 
+/** 저장된 마지막 메시지 번호다. 서버가 실패 때의 마지막 메시지로 주는 값과 같다. */
+async function lastMessageId(page: Page, conversationId: string) {
+  const response = await page.request.get(
+    `/api/chat/conversations/${conversationId}/messages/page`,
+  );
+  const { messages } = (await response.json()) as {
+    messages: { id: number }[];
+  };
+  return messages[messages.length - 1].id;
+}
+
 /** 카드 목록을 대역한다. `failed()` 가 대화 끝에 다시 전달 단추를 그릴 묶음이다. */
 async function routeFailedDeliveries(
   page: Page,
@@ -516,8 +527,11 @@ test("알림 줄도 결과 답도 없는 실패 묶음은 대화 끝에 단추�
         ]
       : [],
   );
+  const afterMessageId = await lastMessageId(page, conversationId);
   await routeFailedDeliveries(page, conversationId, () =>
-    retried ? [] : [{ deliveryId: DELIVERY_ID, status: "FAILED" }],
+    retried
+      ? []
+      : [{ deliveryId: DELIVERY_ID, status: "FAILED", afterMessageId }],
   );
   await holdEvents(page, conversationId);
   const retryRequests: string[] = [];
@@ -584,8 +598,11 @@ test("대화를 연 채 결과 답 turn 이 시작 전에 실패하면 알림 �
     () => [],
     () => firstMessagesServed(),
   );
+  const afterMessageId = await lastMessageId(page, conversationId);
   await routeFailedDeliveries(page, conversationId, () =>
-    failed ? [{ deliveryId: DELIVERY_ID, status: "FAILED" }] : [],
+    failed
+      ? [{ deliveryId: DELIVERY_ID, status: "FAILED", afterMessageId }]
+      : [],
   );
   let eventRequests = 0;
   await page.route(
@@ -651,7 +668,14 @@ test("옛 실패가 있는 대화에 뒤 메시지가 있으면 단추를 보이
       }
       const response = await route.fetch();
       const turns = (await response.json()).messages as Row[];
-      await route.fulfill({ response, json: asPage(turns, true) });
+      // 옛 메시지보다 번호가 큰 뒤 대화를 덧붙인다
+      await route.fulfill({
+        response,
+        json: asPage(
+          [...turns, answer(90_000_001, "며칠 뒤의 답이에요.", 90_000_101)],
+          true,
+        ),
+      });
     },
   );
   await routeFailedDeliveries(page, conversationId, () => OLD_FAILURES);
