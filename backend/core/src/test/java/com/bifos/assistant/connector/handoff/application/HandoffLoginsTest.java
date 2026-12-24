@@ -219,6 +219,25 @@ class HandoffLoginsTest {
 
 
     @Test
+    @DisplayName("값을 다시 받는 카드를 돌려줄 때는 로그인이 끝난 넘기기로 적지 않아 서버가 카드를 먼저 닫지 않고, 정말 끝난 카드를 돌려줄 때만 적는다")
+    void reenterCardIsNotConfirmed() {
+        ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(action.publicId()).thenReturn(HANDOFF);
+        when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
+        LoginCardState reenter = new LoginCardState("naver.com", "네이버", LoginStep.DONE, List.of("username", "password"), "reenter", null);
+        when(approvals.retry(browser(OWNER.id()), HANDOFF, "TAB1")).thenReturn(reenter);
+        when(approvals.action(browser(OWNER.id()), HANDOFF, "TAB1", "0123456789abcdef"))
+            .thenReturn(new LoginCardState("naver.com", "네이버", LoginStep.DONE, List.of(), null, null));
+
+        assertThat(api.retry(OWNER, CONVERSATION, HANDOFF)).isEqualTo(reenter);
+        verify(turns, never()).confirmed(any(), any());
+
+        api.action(OWNER, CONVERSATION, HANDOFF, "0123456789abcdef");
+        verify(turns).confirmed(HANDOFF, OWNER.id());
+    }
+
+
+    @Test
     @DisplayName("남의 넘기기, 다른 대화, 로그인이 아닌 넘기기, 탭 없는 넘기기는 관리자라도 없는 대화와 같고 받은 값을 지우며 원격 화면 열기와 마치기도 같다")
     void hidesOtherHandoffs() {
         List<ConnectorAction> others = List.of(

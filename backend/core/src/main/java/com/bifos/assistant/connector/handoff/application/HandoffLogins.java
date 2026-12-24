@@ -127,7 +127,7 @@ public class HandoffLogins implements LoginCardSignals {
         // 로그인으로 끝난 앞 카드는 닫힘 사건이 이 넘기기를 곧 닫는다. 그 사건보다 이 읽기가 먼저 와도 기록을 지우지 않고 따라가는 카드로 둔다
         boolean leading = actions.findByPublicId(following.get().leader()).filter(leader -> Objects.equals(leader.userId(), user.id()))
             .filter(leader -> leader.handoff() != null && leader.handoff().need() == HandoffNeed.LOGIN
-                && (leader.handoff().closedAt() == null || leader.handoff().outcome() == HandoffOutcome.DONE))
+                && (leader.handoff().closedAt() == null || HandoffOutcome.continues(leader.handoff().outcome())))
             .isPresent();
         if (!leading) {
             waits.release(handoffId);
@@ -234,7 +234,8 @@ public class HandoffLogins implements LoginCardSignals {
 
     /** 누르기가 카드를 접었으면 뒤 따라가기를 시작한다. 받은 상태는 그대로 돌려준다. */
     private LoginCardState followed(ConnectorAction action, LoginCardState state) {
-        if (state.step() == LoginStep.DONE) {
+        if (state.step() == LoginStep.DONE && !state.asksAgain()) {
+            // 값을 다시 받는 카드는 끝났다고 적지 않는다. 적으면 서버가 값을 받기 전에 카드를 닫는다
             turns.confirmed(action.publicId(), action.userId());
         }
         if (state.step() == LoginStep.WORKING) {

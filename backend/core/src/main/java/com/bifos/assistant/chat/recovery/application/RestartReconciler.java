@@ -5,7 +5,6 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
@@ -76,7 +75,6 @@ public class RestartReconciler implements SmartLifecycle {
     private final AgentService agents;
     private final RecoveredRunRecorder recorder;
     private final TurnCancellation turns;
-    private final PendingMessageStore pendingMessages;
     private final Clock clock;
     private final UserExecutionLimiter limiter;
     private final BackgroundTasks backgroundTasks;
@@ -503,9 +501,8 @@ public class RestartReconciler implements SmartLifecycle {
     /**
      * 그 대화의 남은 줄이 없으면 잠금을 한 번 푼다.
      *
-     * <p>사용자가 중지를 요청했고 이 잠금에 걸린 줄 가운데 취소로 끝난 것이 있으면 풀기 전에 대기 줄을 멈춘다. 풀고
-     * 나서 멈추면 그 사이 닫기 리스너가 아직 멈추지 않은 행으로 turn 을 연다. 대기 줄이 멈췄다는 알림은 닫기
-     * 리스너가 낸다.
+     * <p>사용자가 중지를 요청했고 이 잠금에 걸린 줄 가운데 취소로 끝난 것이 있으면 중지로 끝났다고 적는다. 대기하던 글은 닫기 리스너가 다음 차례로
+     * 보낸다.
      */
     private void release(RecoveredConversationLock lock) {
         if (lock == null) {
@@ -523,13 +520,11 @@ public class RestartReconciler implements SmartLifecycle {
         TurnHandle handle = lock.handle;
         try {
             // 중지가 확정됐는지가 아니라 요청됐는지를 본다. 중지를 보낸 뒤 확정하기 전에 취소 결과를 먼저 적을 수 있다.
-            boolean stopped = handle.cancelled().get() && anyCancelled(executionIds);
-            if (stopped) {
+            if (handle.cancelled().get() && anyCancelled(executionIds)) {
                 turns.markStopped(handle);
-                pendingMessages.hold(lock.conversationId, true);
             }
         } catch (RuntimeException ex) {
-            log.warn("중지한 turn 의 대기 줄을 멈춰 두지 못했다 conversationId={}", lock.conversationId, ex);
+            log.warn("다시 붙은 turn 이 중지로 끝났는지 읽지 못했다 conversationId={}", lock.conversationId, ex);
         }
         turns.markFinished(handle);
         turns.close(handle);

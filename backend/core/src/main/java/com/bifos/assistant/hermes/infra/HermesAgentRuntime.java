@@ -31,6 +31,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class HermesAgentRuntime implements AgentRuntime {
 
+    /** Hermes 는 실행 입력의 이미지가 이보다 많으면 요청을 거절한다(hermes/docs/contract/runs-api.md). */
+    private static final int MAX_IMAGES = 10;
+
     private final HermesRunsClient client;
     private final HermesRunEventStream eventStream;
     private final InMemoryHermesProfileRunGate runGate;
@@ -46,6 +49,12 @@ public class HermesAgentRuntime implements AgentRuntime {
     @Override
     public boolean continuesSession(String sessionId) {
         return sessionId == null || !sessionId.startsWith(RunCommand.RUNTIME_SESSION_PREFIX);
+    }
+
+
+    @Override
+    public int maxImages() {
+        return MAX_IMAGES;
     }
 
 

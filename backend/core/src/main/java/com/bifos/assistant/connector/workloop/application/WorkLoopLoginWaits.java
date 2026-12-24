@@ -29,10 +29,10 @@ public class WorkLoopLoginWaits {
     @EventListener
     public void onChanged(ConnectorActionChanged event) {
         handoffs.findByPublicId(event.actionId()).filter(a -> a.handoff() != null && a.handoff().closedAt() != null)
-            .filter(a -> a.handoff().outcome() == HandoffOutcome.DONE || a.handoff().outcome() == HandoffOutcome.STOPPED)
+            .filter(a -> HandoffOutcome.continues(a.handoff().outcome()) || a.handoff().outcome() == HandoffOutcome.STOPPED)
             .ifPresent(a -> tasks.start("login-waits", () -> subtasks.loginFollowers(a.userId(), a.publicId(), a.originExecutionId())
                 .forEach(row -> {
-                    if (a.handoff().outcome() == HandoffOutcome.DONE) {
+                    if (HandoffOutcome.continues(a.handoff().outcome())) {
                         scheduler.requestResume(a.userId(), row.id());
                     } else {
                         scheduler.stopSubtask(a.userId(), row.id(), a.loginReplacementId() == null);

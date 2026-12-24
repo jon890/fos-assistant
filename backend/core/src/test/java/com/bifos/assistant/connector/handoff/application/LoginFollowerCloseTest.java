@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.LoginWaits;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
@@ -83,6 +84,33 @@ class LoginFollowerCloseTest {
 
         verify(handoffs).close(follower, false, HandoffOutcome.DONE);
         assertThat(follows.following(followerId)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("앞 카드를 로그인 확인 없이 이어서 하기로 닫으면 따라가던 넘기기도 확인하지 못한 마침으로 닫는다")
+    void closesFollowersAsUnconfirmedWithTheLeader() {
+        follows.follow(followerId, leaderId, "naver.com");
+        card(leaderId, HandoffOutcome.DONE_UNCONFIRMED);
+        ConnectorAction follower = card(followerId, null);
+
+        listener.onChanged(new ConnectorActionChanged(CONVERSATION, leaderId));
+
+        verify(handoffs).close(follower, false, HandoffOutcome.DONE_UNCONFIRMED);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막은 앞 카드를 마침으로 닫으면 따라가던 넘기기에도 막힘을 남기며 닫아 기다리던 하위 작업이 다시 로그인하지 않게 한다")
+    void closesFollowersAsBlockedWithTheLeader() {
+        follows.follow(followerId, leaderId, "naver.com");
+        ConnectorAction leader = card(leaderId, HandoffOutcome.DONE_UNCONFIRMED);
+        when(leader.loginDispatch()).thenReturn(LoginCardDispatch.BLOCKED);
+        ConnectorAction follower = card(followerId, null);
+
+        listener.onChanged(new ConnectorActionChanged(CONVERSATION, leaderId));
+
+        verify(handoffs).closeBlockedFollower(follower, HandoffOutcome.DONE_UNCONFIRMED);
     }
 
 
