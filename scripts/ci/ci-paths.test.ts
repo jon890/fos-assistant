@@ -1046,22 +1046,24 @@ function workflowJobs(file = "ci.yml"): Map<string, string> {
 
 // ci.yml 의 job 이 부르는 재사용 workflow 다. 부르는 job 의 id 가 판정 값의 이름과 같다.
 const CALLED = ["backend", "hermes", "browser", "e2e"];
-const BROWSER_SHARDS = ["desktop", "mobile"].flatMap((project) =>
-  Array.from(
-    { length: SHARDS },
-    (_, index) => `browser-${project}-shard-${index + 1}`,
-  ),
+const BROWSER_SHARDS = Object.entries(SHARDS).flatMap(([project, length]) =>
+  Array.from({ length }, (_, index) => `browser-${project}-shard-${index + 1}`),
 );
+// browser 는 실패 이슈에 쓸 browser-pure 의 결과를 기다린다. 그것이 실패해도 shard 는 자기 판정 값으로 돈다.
+const startsWhen = (id: string) =>
+  id === "browser"
+    ? "    needs: [changes, browser-pure]\n    if: ${{ !cancelled() && needs.changes.outputs.browser == 'true' }}\n"
+    : `    needs: changes\n    if: needs.changes.outputs.${id} == 'true'\n`;
 
 test("PR 에서 고르지 않은 무거운 검사는 재사용 workflow 를 부르는 job 한 줄로 남고, 그 안의 job 은 스스로 건너뛰지 않는다", () => {
   const jobs = workflowJobs();
   for (const id of CALLED) {
     const caller = jobs.get(id) ?? assert.fail(id);
-    assert.match(
-      caller,
-      new RegExp(
-        `^    needs: changes\n    if: needs\\.changes\\.outputs\\.${id} == 'true'\n    uses: \\./\\.github/workflows/ci-${id}\\.yml\n`,
+    assert.ok(
+      caller.startsWith(
+        `${startsWhen(id)}    uses: ./.github/workflows/ci-${id}.yml\n`,
       ),
+      id,
     );
     const text = readFileSync(`.github/workflows/ci-${id}.yml`, "utf8");
     assert.match(text, /^on:\n {2}workflow_call:\n/m);
@@ -1076,11 +1078,16 @@ test("PR 에서 고르지 않은 무거운 검사는 재사용 workflow 를 부�
         assert.ok(text.includes(`\n  ${line}\n`), `${id} ${line}`);
     for (const [work, body] of workflowJobs(`ci-${id}.yml`)) {
       const condition = /^ {4}if: ([\s\S]*?)\n {4}\w/m.exec(body)?.[1];
-      assert.equal(
-        condition !== undefined,
-        work.endsWith("-failures"),
-        `${work} 의 조건`,
-      );
+      // browser 의 job 은 밖의 browser-pure 가 실패해도 돌도록 조건을 적는다. 준비 job 의 결과 말고는 보지 않는다.
+      const expected = work.endsWith("-failures")
+        ? condition
+        : id !== "browser"
+          ? undefined
+          : work === "browser-backend"
+            ? "${{ !cancelled() }}"
+            : "${{ !cancelled() && needs.browser-backend.result == 'success' }}";
+      assert.equal(condition, expected, `${work} 의 조건`);
+      if (work.endsWith("-failures")) assert.ok(condition, work);
     }
   }
   // PR 에서 돌 수 없는 검사는 PR 이 부르는 workflow 에 두지 않는다.
@@ -1122,11 +1129,8 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
     assert.ok([...JOBS, PURE_OUTPUT, "browser-related"].includes(flag), flag);
     for (const work of works) {
       if (work === "quality") continue;
-      const condition =
-        /^ {4}needs: changes\n {4}if: needs\.changes\.outputs\.([a-z0-9-]+) == 'true'\n/m.exec(
-          jobs.get(work)!,
-        );
-      assert.equal(condition?.[1], flag, work);
+      assert.equal(work, flag, "job 의 id 는 판정 값의 이름과 같다");
+      assert.ok(jobs.get(work)!.includes(startsWhen(flag)), work);
     }
   }
   for (const job of JOBS)
@@ -1280,16 +1284,21 @@ test("건너뛴 검사도 이름에 식이 보이지 않고 각 브라우저 sha
 });
 
 test("브라우저 실행 명령과 폭별 필수 검사가 같은 shard 수를 쓴다", () => {
-  const work = workflowJobs("ci-browser.yml").get(BROWSER_SHARDS[0])!;
-  const shard = "\${{ env.BROWSER_SHARD_NUMBER }}/" + SHARDS;
+  const jobs = workflowJobs("ci-browser.yml");
+  const work = jobs.get(BROWSER_SHARDS[0])!;
+  const shard =
+    "\${{ env.BROWSER_SHARD_NUMBER }}/\${{ env.BROWSER_SHARD_COUNT }}";
   assert.ok(work.includes(`BROWSER_SHARD: ${shard}\n`));
   assert.ok(work.includes(`--shard=${shard}\n`));
   for (const { shards } of REQUIRED.filter((entry) => entry.shards)) {
-    assert.equal(
-      BROWSER_SHARDS.filter((job) => job.startsWith(`browser-${shards}-`))
-        .length,
-      SHARDS,
+    const ids = [...jobs.keys()].filter((job) =>
+      job.startsWith(`browser-${shards}-shard-`),
     );
+    assert.equal(ids.length, SHARDS[shards!]);
+    for (const [index, id] of ids.entries()) {
+      const env = `      BROWSER_PROJECT: ${shards}\n      BROWSER_SHARD_NUMBER: "${index + 1}"\n      BROWSER_SHARD_COUNT: "${SHARDS[shards!]}"\n`;
+      assert.ok(jobs.get(id)!.includes(env), `${id} 의 폭과 번호, 나눈 수`);
+    }
   }
 });
 
@@ -1507,6 +1516,31 @@ test("서버 없는 브라우저 spec 은 자기 판정 값으로 돌고 Control
   );
   assert.match(body, /run: pnpm test:browser:pure/);
   assert.doesNotMatch(body, /setup-java|setup-gradle|test:browser(?!:pure)/);
+});
+
+test("서버 없는 브라우저 spec 의 실패도 보고서와 결과를 넘겨 정기 실행의 실패 이슈로 모은다", () => {
+  const jobs = workflowJobs();
+  const pure = jobs.get(PURE_OUTPUT)!;
+  // 실패 이슈는 이름이 browser-report-*-attempt-<시도> 인 산출물만 받아 browser-report-pure.json 을 읽는다.
+  assert.match(pure, /run: pnpm test:browser:pure --reporter=list,json\n/);
+  assert.match(
+    pure,
+    /if: always\(\)\n +uses: actions\/upload-artifact@.+\n +with:\n +name: browser-report-pure-attempt-\$\{\{ github\.run_attempt \}\}\n +path: .+\/browser-report-pure\.json\n/,
+  );
+  assert.ok(
+    jobs
+      .get("browser")!
+      .includes("      pure-result: ${{ needs.browser-pure.result }}\n"),
+  );
+  const called = workflowJobs("ci-browser.yml");
+  const failures = called.get("browser-failures")!;
+  // shard 가 모두 통과하고 browser-pure 만 실패해도 이슈를 연다.
+  for (const result of ["failure", "cancelled"])
+    assert.ok(failures.includes(`inputs.pure-result == '${result}'`), result);
+  assert.deepEqual(
+    /^ {4}needs: \[(.+)\]$/m.exec(failures)?.[1].split(", "),
+    BROWSER_SHARDS,
+  );
 });
 
 test("bun-audit 은 정기 실행과 수동 실행에서만 돌고, bun.lock 이 있는 패키지마다 high 이상을 실패로 본다", () => {

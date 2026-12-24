@@ -8,6 +8,10 @@ on:
         description: ci.yml 의 changes job 이 정한 웹 빌드 캐시 키
         required: true
         type: string
+      pure-result:
+        description: ci.yml 의 browser-pure job 결과. 정기와 수동 실행에서 실패 이슈를 여는 데 쓴다
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -21,6 +25,8 @@ jobs:
   # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
   browser-backend:
     name: browser-backend
+    # 조건을 적지 않으면 GitHub 이 앞선 job 의 실패를 이어받아 건너뛸 수 있다. browser-pure 가 실패해도 shard 까지 돌도록 이 job 과 shard 에 조건을 적는다.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -54,11 +60,14 @@ jobs:
   browser-desktop-shard-1:
     name: browser-desktop-shard-1
     needs: browser-backend
+    if: ${{ !cancelled() && needs.browser-backend.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 바뀐 spec 을 세 번씩 더 돌리는 단계까지 끝낼 시간이다. 모두 바뀌면 가장 긴 shard 가 약 52분 걸린다(2026-12-25 실측으로 계산).
+    timeout-minutes: 60
     env:
       BROWSER_PROJECT: desktop
       BROWSER_SHARD_NUMBER: "1"
+      BROWSER_SHARD_COUNT: "2"
     defaults: &browser-defaults
       run:
         working-directory: web
@@ -119,7 +128,7 @@ jobs:
         env:
           BROWSER_REUSE_SHARD_BUILD: ${{ steps.web-build.outputs.cache-hit == 'true' && '1' || '0' }}
           # 전체 실행은 파일별 예상 시간으로 나눈다. 아래 변경 파일 반복은 Playwright가 따로 나눈다.
-          BROWSER_SHARD: ${{ env.BROWSER_SHARD_NUMBER }}/3
+          BROWSER_SHARD: ${{ env.BROWSER_SHARD_NUMBER }}/${{ env.BROWSER_SHARD_COUNT }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ runner.temp }}/test-times-browser-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.xml
         run: pnpm test:browser --project=${{ env.BROWSER_PROJECT }} --reporter=list,json,junit
@@ -132,7 +141,7 @@ jobs:
           BROWSER_REUSE_SHARD_BUILD: "1"
           BROWSER_STABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
-        run: node scripts/ci/browser-stability.mjs --project=${{ env.BROWSER_PROJECT }} --shard=${{ env.BROWSER_SHARD_NUMBER }}/3
+        run: node scripts/ci/browser-stability.mjs --project=${{ env.BROWSER_PROJECT }} --shard=${{ env.BROWSER_SHARD_NUMBER }}/${{ env.BROWSER_SHARD_COUNT }}
       - name: 브라우저 JSON 결과
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -173,63 +182,35 @@ jobs:
   browser-desktop-shard-2:
     name: browser-desktop-shard-2
     needs: browser-backend
+    if: ${{ !cancelled() && needs.browser-backend.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       BROWSER_PROJECT: desktop
       BROWSER_SHARD_NUMBER: "2"
-    defaults: *browser-defaults
-    steps: *browser-steps
-
-  browser-desktop-shard-3:
-    name: browser-desktop-shard-3
-    needs: browser-backend
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      BROWSER_PROJECT: desktop
-      BROWSER_SHARD_NUMBER: "3"
+      BROWSER_SHARD_COUNT: "2"
     defaults: *browser-defaults
     steps: *browser-steps
 
   browser-mobile-shard-1:
     name: browser-mobile-shard-1
     needs: browser-backend
+    if: ${{ !cancelled() && needs.browser-backend.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       BROWSER_PROJECT: mobile
       BROWSER_SHARD_NUMBER: "1"
-    defaults: *browser-defaults
-    steps: *browser-steps
-
-  browser-mobile-shard-2:
-    name: browser-mobile-shard-2
-    needs: browser-backend
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      BROWSER_PROJECT: mobile
-      BROWSER_SHARD_NUMBER: "2"
-    defaults: *browser-defaults
-    steps: *browser-steps
-
-  browser-mobile-shard-3:
-    name: browser-mobile-shard-3
-    needs: browser-backend
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      BROWSER_PROJECT: mobile
-      BROWSER_SHARD_NUMBER: "3"
+      BROWSER_SHARD_COUNT: "1"
     defaults: *browser-defaults
     steps: *browser-steps
 
   browser-failures:
     name: browser-failures
-    needs: [browser-desktop-shard-1, browser-desktop-shard-2, browser-desktop-shard-3, browser-mobile-shard-1, browser-mobile-shard-2, browser-mobile-shard-3]
+    needs: [browser-desktop-shard-1, browser-desktop-shard-2, browser-mobile-shard-1]
     if: >-
-      ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) &&
+      ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+          inputs.pure-result == 'failure' || inputs.pure-result == 'cancelled') &&
           (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
           github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

@@ -145,9 +145,11 @@ jobs:
     if: needs.changes.outputs.hermes == 'true'
     uses: ./.github/workflows/ci-hermes.yml
 
+  # browser-pure 의 실패도 ci-browser.yml 의 browser-failures 가 이슈로 연다. 안의 job 은 밖의 job 을 기다리지 못하므로
+  # 여기서 기다려 결과를 넘긴다. browser-pure 가 실패하거나 건너뛰어도 shard 는 돈다.
   browser:
-    needs: changes
-    if: needs.changes.outputs.browser == 'true'
+    needs: [changes, browser-pure]
+    if: ${{ !cancelled() && needs.changes.outputs.browser == 'true' }}
     uses: ./.github/workflows/ci-browser.yml
     # 정기와 수동 실행에서 실패 이슈를 여는 job 이 쓴다. 다른 job 은 그 파일의 contents: read 만 갖는다.
     permissions:
@@ -156,6 +158,7 @@ jobs:
       issues: write
     with:
       web-build-key: ${{ needs.changes.outputs.web-build-key }}
+      pure-result: ${{ needs.browser-pure.result }}
 
   e2e:
     needs: changes
@@ -168,7 +171,7 @@ jobs:
       issues: write
 
   # 서버를 부르지 않는 브라우저 spec 만 웹 빌드와 Control Plane 없이 돈다. 몇 분 걸리는 shard 와 달리 PR 에서 라벨 없이 돈다.
-  # 실패하면 required 가 실패한다. quality 의 단계로 옮기지 않은 까닭은 ADR-20261202 가 갖는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
+  # 실패하면 required 가 실패한다. quality 의 단계로 옮기지 않은 까닭은 ADR-20261202 가 갖는다. 목록은 web/test/browser/shard-files.ts 의 PURE_SPECS 가 갖는다.
   browser-pure:
     name: browser-pure
     needs: changes
@@ -206,7 +209,18 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
       - run: pnpm exec playwright install chromium
       - name: 서버 없는 브라우저 spec
-        run: pnpm test:browser:pure
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-pure.json
+        run: pnpm test:browser:pure --reporter=list,json
+      # 이 spec 은 shard 에서 돌지 않으므로 정기 실행의 실패 이슈도 이 결과로 만든다. 이슈는 ci-browser.yml 의 browser-failures 가 연다.
+      - name: 서버 없는 브라우저 spec JSON 결과
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-report-pure-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-report-pure.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   # 화면을 바꾼 Ready PR 에서 관련 spec 만 두 폭으로 돌린다. 고르는 규칙과 상한은 scripts/ci/browser-select.ts 가 갖는다.
   # job 을 하나만 쓰려고 Control Plane 묶음도 여기서 빌드한다.
