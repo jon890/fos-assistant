@@ -14,6 +14,7 @@ import {
   seedConversation,
   usePrimaryTemporarily,
   type Context,
+  type Response,
 } from "./harness.ts";
 import {
   CONNECTOR_TOOL_PROBE,
@@ -187,6 +188,24 @@ export async function bind(
     200,
     `${agentCode} 에 ${connectorId} 붙이기`,
   ).json<AgentConnectionView>();
+}
+
+/**
+ * 내 에이전트에서 연결을 떼는 요청을 보내고 응답을 그대로 돌려준다.
+ *
+ * <p>기본 비서의 연결은 떼지 못한다. 앞선 대화가 이 에이전트를 잠시 기본 비서로 두었을 수 있어 먼저 되돌린다.
+ */
+export async function unbind(
+  context: Context,
+  token: string,
+  agentCode: string,
+  connectorId: string,
+): Promise<Response> {
+  await restorePrimaries(context);
+  return call(context, `/agents/${agentCode}/connections/${connectorId}`, {
+    method: "DELETE",
+    token,
+  });
 }
 
 /** 붙이고 Control Plane 이 스스로 확인해 `READY` 가 될 때까지 기다린다. 관리자 반영 완료는 누르지 않는다. */
