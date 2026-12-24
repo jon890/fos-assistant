@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -716,6 +720,29 @@ class ProductOffersTest extends ProductOfferTestBase {
         }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
         assertUnknownPayment(approveAndWait(ready));
         assertThat(paymentContexts.of(caller, manifest)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 일의 구매가 제출 중일 때 승인하면 결제를 보내지 않고 기다렸다가, 그 제출이 끝나면 사람이 다시 누르지 않아도 한 번 결제한다")
+    void paysAfterOtherSubmissionEnds() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        var origin = owners.resolve(profile, session, session);
+        var other = actions.save(ConnectorAction.decided(user.id(), "other-shop", origin.agentId(), origin, "mcp__other-shop__pay_order", "pay_order",
+            new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS), false, UUID.randomUUID().toString(),
+            "a".repeat(64), now));
+        jdbc.update("update connector_action set status = 'EXECUTING', product_offer_id = (select id from product_offer where public_id = ?) where id = ?",
+            ready.offerId(), other.id());
+
+        var waiting = offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        assertThat(waiting.actionId()).as("기다리는 동안에는 승인도 적지 않는다").isNull();
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        jdbc.update("update connector_action set status = 'FAILED' where id = ?", other.id());
+        background.awaitIdle(Duration.ofSeconds(10));
+        verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(onlyCard().actionId()).isNotNull();
     }
 
 

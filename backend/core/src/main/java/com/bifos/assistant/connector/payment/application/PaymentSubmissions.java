@@ -18,6 +18,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
+import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
@@ -30,6 +31,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import java.time.Duration;
 import java.util.List;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -37,6 +39,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,6 +61,9 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PaymentSubmissions implements PaymentSubmission {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 다른 구매의 제출이 끝나기를 기다리는 상한과 다시 보는 간격이다. */
+    private static final Duration TURN_WAIT = Duration.ofMinutes(2);
+    private static final Duration TURN_POLL = Duration.ofSeconds(1);
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
@@ -75,6 +81,7 @@ public class PaymentSubmissions implements PaymentSubmission {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final CardBrowserKeys keys;
+    private final PurchaseSubmissionTurn submitting;
 
 
     /** 다시 준비에 쓰는 처음 승인값이다. */
@@ -107,8 +114,10 @@ public class PaymentSubmissions implements PaymentSubmission {
             return;
         }
         PurchasePaymentEvidence next = fresh.get();
-        boolean sealed = Boolean.TRUE.equals(tx.execute(status -> seal(rootId, approvalActionId, approved.userId(), next)));
+        boolean sealed = whenOnlySubmission(approved.userId(), approvalActionId, () -> seal(rootId, approvalActionId, approved.userId(), next));
         if (!sealed) {
+            // seal 이 이미 닫은 묶음은 그대로 둔다. 차례를 얻지 못해 seal 을 부르지 못했으면 여기서 닫는다
+            giveUp(rootId, approvalActionId, "제출하지 않음");
             return;
         }
         payments.execute(approved.userId(), approved.publicId(), next);
@@ -149,7 +158,7 @@ public class PaymentSubmissions implements PaymentSubmission {
             log.info("확정 단추를 누르지 않음 rootId={} why=screen_changed_or_not_confirm", rootId);
             return false;
         }
-        boolean claimed = Boolean.TRUE.equals(tx.execute(status -> claimConfirm(rootId, approvalActionId, pressing.userId())));
+        boolean claimed = whenOnlySubmission(pressing.userId(), approvalActionId, () -> claimConfirm(rootId, approvalActionId, pressing.userId()));
         if (!claimed) {
             log.info("확정 단추를 누르지 않음 rootId={} why=claim", rootId);
             return false;
@@ -284,6 +293,34 @@ public class PaymentSubmissions implements PaymentSubmission {
             }
             flows.close(locked, result == ActionStatus.SUCCEEDED, clock.instant());
         });
+    }
+
+
+    /**
+     * 같은 사용자의 다른 구매가 제출 중이면 끝나기를 기다렸다가 제출 권한을 얻는다. 기다리는 동안 DB 잠금을 쥐지 않는다. {@link #TURN_WAIT} 가 지나면
+     * {@code claim} 을 부르지 않고 거짓을 낸다.
+     */
+    private boolean whenOnlySubmission(Long userId, Long approvalActionId, BooleanSupplier claim) {
+        long until = System.nanoTime() + TURN_WAIT.toNanos();
+        while (true) {
+            Optional<Boolean> claimed = new TransactionTemplate(transactionManager).execute(status -> {
+                users.findByIdForUpdate(userId).orElseThrow();
+                return submitting.free(userId, approvalActionId) ? Optional.of(claim.getAsBoolean()) : Optional.empty();
+            });
+            if (claimed.isPresent()) {
+                return claimed.get();
+            }
+            if (System.nanoTime() >= until) {
+                log.info("다른 구매의 제출이 끝나지 않아 누르지 않음 approvalId={}", approvalActionId);
+                return false;
+            }
+            try {
+                Thread.sleep(TURN_POLL.toMillis());
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
     }
 
 

@@ -1,0 +1,55 @@
+package com.bifos.assistant.connector.payment.application;
+
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentKind;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Predicate;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 지금 그 사용자의 구매가 제출 중인지를 승인 줄과 결제 묶음에서 읽는다. 따로 적는 표시는 없다. 제출이 끝나면 승인 줄은 {@code EXECUTING} 을, 묶음은
+ * {@code RESUBMITTING} 을 벗어나므로 인증을 기다리거나 결과를 모르는 주문은 다른 구매를 막지 않는다.
+ */
+@Component
+@RequiredArgsConstructor
+public class PurchaseSubmissionTurns implements PurchaseSubmissionTurn {
+
+    /** 확정 단추를 누르고 화면을 다시 판단하는 동안이다. 누른 뒤 서버가 끊겨도 이 시간이 지나면 다른 구매를 막지 않는다. */
+    static final Duration CONFIRM_MAX = Duration.ofMinutes(2);
+
+    private final ConnectorActionRepository actions;
+    private final PaymentFlowCodec codec;
+    private final Clock clock;
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean free(Long userId, Long ownActionId) {
+        // 승인 카드로 산 묶음의 다시 누르기는 주문서를 다시 준비하는 동안도 RESUBMITTING 이다. 누를 때 승인 줄이 EXECUTING 이 되므로 여기서는 보지 않는다
+        return !submitting(userId, ownActionId, flow -> flow.phase() == PaymentPhase.RESUBMITTING && flow.kind() == PaymentKind.LAST_CHOICE);
+    }
+
+
+    private boolean submitting(Long userId, Long ownActionId, Predicate<PaymentFlow> submits) {
+        Instant pressedAfter = clock.instant().minus(CONFIRM_MAX);
+        if (actions.findSubmittingPurchases(userId, pressedAfter).stream().anyMatch(id -> !id.equals(ownActionId))) {
+            return true;
+        }
+        List<ConnectorAction> waiting = actions.findWaitingPaymentRoots(userId);
+        return waiting.stream().filter(first -> !Objects.equals(first.id(), ownActionId))
+            .anyMatch(first -> codec.open(first).filter(submits).isPresent());
+    }
+
+}
