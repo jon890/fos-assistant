@@ -22,6 +22,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.port.EvaluationBriefingNews;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.task.config.BriefingResumeProperties;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.type.TaskKind;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -85,7 +87,7 @@ class BriefingTargetsTest {
 
         verify(briefingStops, never()).collect(any(), any(), any());
         ArgumentCaptor<BriefingContext> context = ArgumentCaptor.forClass(BriefingContext.class);
-        verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), context.capture(), any());
+        verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), context.capture(), eq(false), any());
         assertThat(context.getValue().stops()).isEmpty();
         assertThat(context.getValue().lines()).singleElement().satisfies(lines -> assertThat(lines.lines()).isNotEmpty());
     }
@@ -101,8 +103,23 @@ class BriefingTargetsTest {
         })).isTrue();
 
         ArgumentCaptor<BriefingContext> context = ArgumentCaptor.forClass(BriefingContext.class);
-        verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), context.capture(), any());
+        verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), context.capture(), eq(false), any());
         assertThat(context.getValue().stops()).extracting(Stop::id).containsExactly("r1");
+    }
+
+
+    @Test
+    @DisplayName("평가 표시가 있는 브리핑 작업이면 살펴보기를 평가로 연다. 하루 한도에서 빠진다")
+    void opensEvaluationBriefingAsEvaluation() {
+        Task briefing = mock(Task.class);
+        when(briefing.evaluation()).thenReturn(true);
+        when(tasks.findFirstByOwnerUserIdAndKind(owner.id(), TaskKind.BRIEFING)).thenReturn(Optional.of(briefing));
+
+        assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
+            throw new IllegalStateException(reason.name());
+        })).isTrue();
+
+        verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), any(), eq(true), any());
     }
 
 
