@@ -206,7 +206,9 @@ function importersOf(files: Files): Map<string, Set<string>> {
   for (const route of apiRoutes) {
     const parts = route.url.split("/");
     // 주소를 조각으로 이어 만들면(`${base}/running`) 부르는 곳이 보이지 않는다. 앞부분을 부르는 파일로 넓힌다.
-    for (let length = parts.length; length >= 4; length -= 1) {
+    // 정확히 맞는 주소는 늘 보고, 넓힐 때는 `/api/chat` 처럼 너무 짧은 주소까지 가지 않는다.
+    const shortest = Math.min(4, parts.length);
+    for (let length = parts.length; length >= shortest; length -= 1) {
       const url = parts.slice(0, length).join("/");
       const callers = calls.filter(
         (call) => call.file !== route.file && sameUrl(url, call.url, false),
@@ -314,7 +316,9 @@ export function selectSpecs(
     const users = importersOf(old);
     for (const file of removed) {
       // 아무도 쓰지 않던 파일은 지워도 화면이 달라지지 않는다.
-      const used = users.has(file) || entryOf(file) !== undefined;
+      // app 폴더와 src 바로 아래(manifest, instrumentation)는 Next.js 가 직접 읽는다.
+      const used =
+        users.has(file) || /^web\/src\/(?:app\/.+|[^/]+)$/.test(file);
       if (!relate(file, old, users) && used) missed.push(file);
     }
   }

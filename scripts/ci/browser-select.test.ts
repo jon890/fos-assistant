@@ -108,6 +108,21 @@ test("관련 spec 이 없는 화면 파일은 통과로 넘기지 않고 이름�
   assert.match(report(result), /찾지 못한 화면 파일[\s\S]*alone\.ts/);
 });
 
+test("주소가 짧은 라우트와 조회 조건을 붙여 부르는 라우트도 부르는 화면의 spec 을 고른다", () => {
+  const screens = files({
+    "web/src/app/budget/page.tsx":
+      'export default function Page() { fetch("/api/budgets"); fetch(`/api/budgets/all/rows${query}`); return <p>이번 달 예산</p>; }\n',
+    "web/src/app/api/budgets/route.ts": "export const GET = () => null;\n",
+    "web/src/app/api/budgets/all/rows/route.ts":
+      "export const GET = () => null;\n",
+  });
+  for (const route of ["budgets", "budgets/all/rows"]) {
+    const result = selectSpecs(screens, [`web/src/app/api/${route}/route.ts`]);
+    assert.deepEqual(names(result.specs), ["budget.spec.ts"], route);
+    assert.deepEqual(result.missed, [], route);
+  }
+});
+
 test("화면이 주소를 조각으로 이어 만들어도 앞부분 주소를 부르는 화면의 spec 을 고른다", () => {
   const { specs, missed } = selectSpecs(
     files({
@@ -142,17 +157,23 @@ test("지운 화면 파일은 지우기 전의 화면으로 고르고, 관련 sp
   const before = files({
     "web/src/app/quiet/page.tsx":
       "export default function Page() { return null; }\n",
+    "web/src/app/manifest.ts": "export default () => ({});\n",
   });
   const after = new Map(before);
   const removed = [
     "web/src/app/budget/page.tsx",
     "web/src/app/quiet/page.tsx",
     "web/src/lib/alone.ts",
+    "web/src/app/manifest.ts",
   ];
   for (const file of removed) after.delete(file);
   const result = selectSpecs(after, removed, [], LIMIT_SECONDS, before);
   assert.deepEqual(names(result.specs), ["budget.spec.ts"]);
-  assert.deepEqual(result.missed, ["web/src/app/quiet/page.tsx"]);
+  // import 하는 곳이 없어도 Next.js 가 직접 읽는 파일은 쓰이는 것으로 본다.
+  assert.deepEqual(result.missed, [
+    "web/src/app/quiet/page.tsx",
+    "web/src/app/manifest.ts",
+  ]);
 });
 
 test("PR 이 고친 spec 을 먼저 돌리고, 예상 시간이 상한을 넘으면 관련이 작은 spec 부터 빼서 이름을 남긴다", () => {
@@ -225,4 +246,44 @@ test("명령은 merge 커밋의 첫 부모와 비교해 job 출력에 spec 의 �
     readFileSync(summary, "utf8"),
     /고를 수 없는 변경[\s\S]*generate\.mts[\s\S]*web-server\.ts/,
   );
+});
+
+test("명령은 지우거나 경로를 바꾼 컨트롤러의 옛 경로를 부르는 화면도 고른다", (context) => {
+  const controller = "backend/MemoController.java";
+  const java = (path: string) =>
+    `@RequestMapping("${path}")\nclass MemoController {\n  @GetMapping("/{id}")\n  void read() {}\n}\n`;
+  for (const next of [undefined, java("/api/v1/notes")]) {
+    const cwd = mkdtempSync(join(tmpdir(), "browser-select-"));
+    context.after(() => rmSync(cwd, { recursive: true, force: true }));
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+        { cwd, stdio: "pipe" },
+      );
+    const write = (path: string, text: string) => {
+      mkdirSync(dirname(join(cwd, path)), { recursive: true });
+      writeFileSync(join(cwd, path), text);
+    };
+    git("init", "-q", "-b", "main");
+    for (const [path, text] of Object.entries(FILES)) write(path, text);
+    write(controller, java("/api/v1/memos"));
+    git("add", "-A");
+    git("commit", "-qm", "base");
+    if (next) write(controller, next);
+    else rmSync(join(cwd, controller));
+    git("add", "-A");
+    git("commit", "-qm", "pr");
+    const output = join(cwd, "output");
+    execFileSync(
+      process.execPath,
+      [join(import.meta.dirname, "browser-select.ts")],
+      {
+        cwd,
+        stdio: "pipe",
+        env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "" },
+      },
+    );
+    assert.match(readFileSync(output, "utf8"), /^specs=\/test\/browser\/memo/m);
+  }
 });
