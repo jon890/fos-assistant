@@ -42,6 +42,8 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.nio.ByteBuffer;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,7 +55,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 자정 뒤의 예약 작업이 어제 쓴 기본 대화의 날을 미리 넘기는지 본다(docs/features/chat/single-chat-ui/design.md 의 「어제 요약 미리 만들기」).
@@ -72,6 +77,8 @@ class RoomSummaryAheadTest {
 
     /** 다음 날 00:30 Asia/Seoul. UTC 로는 아직 11일이다. */
     private static final Instant DAY_TWO = Instant.parse("2026-11-11T15:30:00Z");
+
+    private static final String CONNECTOR = "ahead-shop";
 
     private static final TokenUsage SUMMARY_USAGE = new TokenUsage(1_200L, 0L, 300L, 1_500L);
 
@@ -126,10 +133,14 @@ class RoomSummaryAheadTest {
     @Autowired
     TrackingBackgroundTasks background;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     private final List<AllowedPerson> savedPeople = new ArrayList<>();
     private final AtomicInteger answers = new AtomicInteger();
     private final AtomicBoolean summaryFails = new AtomicBoolean();
     private final AtomicBoolean turnFails = new AtomicBoolean();
+    private final AtomicBoolean turnStops = new AtomicBoolean();
 
     private CurrentUser dad;
 
@@ -157,6 +168,7 @@ class RoomSummaryAheadTest {
 
     @AfterEach
     void tearDown() {
+        jdbc.update("DELETE FROM connector_action WHERE connector_id = ?", CONNECTOR);
         people.deleteAll(savedPeople);
         savedPeople.clear();
     }
@@ -511,6 +523,125 @@ class RoomSummaryAheadTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "로그인 카드가 열린 방, , LOGIN",
+        "연결 카드가 열린 방, , CONNECTION",
+        "결제 카드가 열린 방, SUCCEEDED, PAYMENT",
+        "승인을 기다리는 카드가 있는 방, PENDING, ",
+    })
+    @DisplayName("사용자의 답을 기다리는 카드가 열린 방은 자정 뒤에도 옛 session 에 두어 카드를 마치면 하던 일을 잇고, 카드가 닫히면 다음 차례에 넘긴다")
+    void roomWithOpenCardIsKept(String name, String status, String need) {
+        Long roomId = usedRoom(dad);
+        String oldSession = sessionOf(roomId);
+        openCard(roomId, status, need);
+        clock.set(DAY_TWO);
+
+        ahead.runOnce();
+
+        assertThat(summaryRequests()).as(name).isEmpty();
+        assertThat(sessionOf(roomId)).isEqualTo(oldSession);
+        assertThat(notices(roomId)).isEmpty();
+        assertThat(turns.markOf(roomId).running()).isFalse();
+
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, status = 'SUCCEEDED' WHERE conversation_id = ?",
+            Timestamp.from(DAY_TWO), roomId);
+        ahead.runOnce();
+
+        assertThat(summaryRequests()).hasSize(1);
+        assertThat(sessionOf(roomId)).isNotEqualTo(oldSession);
+    }
+
+
+    @Test
+    @DisplayName("밤에 띄운 로그인 카드를 자정 뒤에 마치면 이어 가는 답이 요약 없이 도구 결과가 있는 옛 session 에서 돈다")
+    void loginContinuationAfterMidnightStaysInOldSession() {
+        Long roomId = usedRoom(dad);
+        String oldSession = sessionOf(roomId);
+        openCard(roomId, null, "LOGIN");
+        clock.set(DAY_TWO);
+        ahead.runOnce();
+
+        TurnHandle handle = turns.open(dad.id(), roomId);
+        try {
+            chat.runContinuation(dad, roomId, handle, "로그인을 마쳤어요", executions.findAll().getFirst().id(), event -> {
+            });
+        } finally {
+            turns.close(handle);
+        }
+
+        assertThat(lastTurn().sessionId()).isEqualTo(oldSession);
+        assertThat(lastTurn().input()).contains("로그인을 마쳤어요").doesNotContain(CARRIED);
+    }
+
+
+    @Test
+    @DisplayName("다른 방에 카드가 열려 있어도 카드가 없는 보통 방은 넘긴다")
+    void openCardKeepsOnlyItsRoom() {
+        Long kept = usedRoom(dad);
+        String keptSession = sessionOf(kept);
+        openCard(kept, null, "LOGIN");
+        Long plain = usedRoom(person("mom"));
+        String plainSession = sessionOf(plain);
+        clock.set(DAY_TWO);
+
+        ahead.runOnce();
+
+        assertThat(sessionOf(kept)).isEqualTo(keptSession);
+        assertThat(sessionOf(plain)).isNotEqualTo(plainSession);
+        assertThat(summaryRequests()).singleElement().satisfies(summary -> assertThat(summary.sessionId()).isEqualTo(plainSession));
+    }
+
+
+    @Test
+    @DisplayName("마지막 실행이 실패한 방은 마지막 줄이 비서 답이어도 넘기지 않아 옛 session 에서 다시 시도할 수 있다")
+    void roomWhoseLastRunFailedIsKept() {
+        Long roomId = usedRoom(dad);
+        String oldSession = sessionOf(roomId);
+        testResults.offer(roomId, new AutoTurnResult(UUID.randomUUID().toString(), null, "산장 세 곳을 찾았다"));
+        turnFails.set(true);
+        TurnHandle handle = turns.open(dad.id(), roomId);
+        try {
+            chat.runDelegationResults(dad, roomId, handle, event -> {
+            });
+        } catch (ApiException expected) {
+            // 결과를 전하는 답이 실패한 상태를 만든다
+        } finally {
+            turns.close(handle);
+        }
+        turnFails.set(false);
+        assertThat(lastRunStatus(roomId)).isEqualTo(ExecutionStatus.FAILED);
+        assertThat(lastTalk(roomId)).isEqualTo(MessageRole.ASSISTANT);
+        clock.set(DAY_TWO);
+
+        ahead.runOnce();
+
+        assertThat(summaryRequests()).isEmpty();
+        assertThat(sessionOf(roomId)).isEqualTo(oldSession);
+    }
+
+
+    @Test
+    @DisplayName("마지막 답을 중간에 멈춘 방은 쓰다 만 답이 남아 있어도 넘기지 않는다")
+    void roomWhoseLastRunStoppedIsKept() {
+        Long roomId = usedRoom(dad);
+        String oldSession = sessionOf(roomId);
+        turnStops.set(true);
+        stub().beforeAwait(() -> chat.stop(dad, executions.findFirstByConversationIdOrderByIdDesc(roomId).orElseThrow().id()));
+        chat.send(dad, roomId, "준비물은?", null);
+        turnStops.set(false);
+        stub().beforeAwait(() -> {
+        });
+        assertThat(lastRunStatus(roomId)).isEqualTo(ExecutionStatus.CANCELLED);
+        clock.set(DAY_TWO);
+
+        ahead.runOnce();
+
+        assertThat(summaryRequests()).isEmpty();
+        assertThat(sessionOf(roomId)).isEqualTo(oldSession);
+    }
+
+
     private HermesRunResult answer(HermesRunCommand command) {
         if (command.input().startsWith(SUMMARY_MARK)) {
             return summaryFails.get()
@@ -521,6 +652,11 @@ class RoomSummaryAheadTest {
         }
         if (turnFails.get()) {
             return failed("turn-failed-" + answers.incrementAndGet(), command);
+        }
+        if (turnStops.get()) {
+            return HermesRunResult.of(
+                "turn-stopped-" + answers.incrementAndGet(), command.sessionId(), "cancelled", "등산화와", "model", "provider",
+                TokenUsage.empty());
         }
         return HermesRunResult.of(
             "run-" + answers.incrementAndGet(), command.sessionId(), "completed", "답 " + answers.get(), "model", "provider",
@@ -538,6 +674,37 @@ class RoomSummaryAheadTest {
         Long roomId = rooms.findOrCreate(user).id();
         chat.send(user, roomId, "다음 주에 등산 가", null);
         return roomId;
+    }
+
+
+    /** 그 방의 마지막 실행이 띄운 카드 한 장이다. */
+    private void openCard(Long roomId, String status, String need) {
+        AgentExecution origin = executions.findFirstByConversationIdOrderByIdDesc(roomId).orElseThrow();
+        UUID publicId = UUID.randomUUID();
+        Timestamp at = Timestamp.from(clock.instant());
+        jdbc.update(
+            "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
+                + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
+                + " VALUES (?, ?, ?, ?, 'search_products', 'mcp__ahead_shop__search_products', 'READ',"
+                + " 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ByteBuffer.allocate(16).putLong(publicId.getMostSignificantBits()).putLong(publicId.getLeastSignificantBits()).array(),
+            origin.userId(), origin.agentId(), CONNECTOR, status, origin.id(), roomId, UUID.randomUUID().toString(), "0".repeat(64), at,
+            need, need == null ? null : at);
+    }
+
+
+    private ExecutionStatus lastRunStatus(Long roomId) {
+        return executions.findFirstByConversationIdOrderByIdDesc(roomId).orElseThrow().status();
+    }
+
+
+    /** 알림 줄을 뺀 마지막 줄을 쓴 쪽이다. */
+    private MessageRole lastTalk(Long roomId) {
+        return messages.findByConversationIdOrderByIdAsc(roomId).stream()
+            .map(ChatMessage::role)
+            .filter(role -> role != MessageRole.SYSTEM)
+            .toList()
+            .getLast();
     }
 
 

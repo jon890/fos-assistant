@@ -4,8 +4,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
@@ -29,7 +27,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -38,7 +35,7 @@ import org.springframework.stereotype.Component;
  * {@code docs/features/chat/single-chat-ui/design.md} 의 「어제 요약 미리 만들기」 가 갖는다.
  *
  * <p>요약과 session 바꾸기는 첫 메시지와 같은 {@link RoomContext#rollIfNewDay} 가 한다. 그 대화의 turn 잠금을 쥔 채 돌아 도는 답과 겹치지 않고, 그 사이
- * 보낸 글은 대기 메시지가 되었다가 잠금을 풀 때 이어서 간다. 넘기지 못한 방은 첫 메시지가 넘긴다.
+ * 보낸 글은 대기 메시지가 되었다가 잠금을 풀 때 이어서 간다. 이어질 일이 남은 방({@link RoomOpenEnds})은 넘기지 않는다. 넘기지 못한 방은 첫 메시지가 넘긴다.
  */
 @Slf4j
 @Component
@@ -49,10 +46,10 @@ public class RoomSummaryAhead {
     static final int ROOMS_PER_RUN = 3;
 
     private final ConversationRepository conversations;
-    private final ChatMessageRepository messages;
     private final AppUserRepository users;
     private final AgentRepository agents;
     private final SignInRevocation revocation;
+    private final RoomOpenEnds openEnds;
     private final RoomContext roomContext;
     private final ConversationNotices notices;
     private final TurnCancellation turns;
@@ -114,13 +111,13 @@ public class RoomSummaryAhead {
     }
 
 
-    /** 그 방의 날을 넘긴다. 지금 넘길 수 없는 방(답이 도는 중, 자리 없음, 배포 중)은 다음 차례에 다시 본다. 요약을 해 봤으면 참이다. */
+    /** 그 방의 날을 넘긴다. 지금 넘길 수 없는 방(답이 도는 중, 이어질 일이 남음, 자리 없음, 배포 중)은 다음 차례에 다시 본다. 요약을 해 봤으면 참이다. */
     private boolean summarize(Long conversationId, LocalDate today) {
         Conversation found = conversations.findById(conversationId).orElse(null);
         AppUser user = found == null ? null : users.findById(found.userId()).orElse(null);
         Agent agent = found == null ? null : agents.findById(found.agentId()).orElse(null);
         if (user == null || user.evaluation() || revocation.revoked(user.email())
-            || agent == null || agent.isDeleted() || !agent.enabled() || endsWithoutAnswer(conversationId)) {
+            || agent == null || agent.isDeleted() || !agent.enabled() || openEnds.any(found)) {
             return false;
         }
         Optional<TurnHandle> opened = open(user.id(), conversationId);
@@ -128,9 +125,12 @@ public class RoomSummaryAhead {
             return false;
         }
         try {
-            attempted.put(conversationId, today);
-            // 잠금을 잡은 뒤 다시 읽는다. 앞에서 읽은 뒤 첫 메시지가 날을 넘겼을 수 있다
+            // 잠금을 잡은 뒤 다시 읽는다. 앞에서 읽은 뒤 첫 메시지가 날을 넘겼거나, 그 사이 끝난 답이 카드를 띄웠을 수 있다
             Conversation room = conversations.findById(conversationId).orElseThrow();
+            if (openEnds.any(room)) {
+                return false;
+            }
+            attempted.put(conversationId, today);
             roomContext.rollIfNewDay(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()),
                 agent, room, notice -> notices.publish(conversationId, notice));
@@ -155,22 +155,5 @@ public class RoomSummaryAhead {
             }
             throw ex;
         }
-    }
-
-
-    /**
-     * 답을 받지 못한 질문으로 끝난 방인가. 요약 줄이 그 질문 뒤에 남으면 화면이 「다시 시도」 를 그리지 않으므로 첫 메시지나 다시 시도에 맡긴다.
-     */
-    private boolean endsWithoutAnswer(Long conversationId) {
-        long question = lastIdOf(conversationId, MessageRole.USER);
-        return question > lastIdOf(conversationId, MessageRole.ASSISTANT);
-    }
-
-
-    private long lastIdOf(Long conversationId, MessageRole role) {
-        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, role, PageRequest.of(0, 1)).stream()
-            .mapToLong(message -> message.id())
-            .findFirst()
-            .orElse(0L);
     }
 }
