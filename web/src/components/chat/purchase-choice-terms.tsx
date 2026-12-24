@@ -18,6 +18,7 @@ import {
   combinationOf,
   pointsBlocked,
   pointsLimit,
+  pointsOver,
   totalOf,
   won,
   type ChoicePick,
@@ -79,9 +80,11 @@ export function PurchaseChoiceTerms({
         <Row name="주문 합계" testId="purchase-choice-order-total">
           {total === null ? (
             <span className="text-muted-foreground">
-              {combinationOf(choice, pick) === null
-                ? "아직 확인하지 못했어요."
-                : "이 조합으로는 결제할 수 없어요."}
+              {combinationOf(choice, pick) !== null
+                ? "이 조합으로는 결제할 수 없어요."
+                : pointsOver(choice, pick) !== null
+                  ? "포인트가 이 조합의 합계보다 많아요."
+                  : "아직 확인하지 못했어요."}
             </span>
           ) : (
             won(total)

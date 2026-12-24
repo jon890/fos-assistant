@@ -236,8 +236,8 @@ export function defaultReason(
 }
 
 /**
- * 고른 카드와 포인트를 함께 쓸 수 없는 까닭이다. 서버가 함께 쓸 수 없는 기본 포인트를 0원으로 비웠으면 고른 값에는 까닭이 없으므로, 쓸 수 있다고
- * 읽은 포인트가 없는 카드에서는 안 된다고 읽은 가장 큰 금액과 그 까닭을 준다.
+ * 고른 카드와 포인트를 함께 쓸 수 없는 까닭이다. 서버가 함께 쓸 수 없는 기본 포인트를 0원으로 비웠으면(`refusedPointsKrw`) 고른 값에는 까닭이
+ * 없으므로 비운 금액과 그 까닭을 준다.
  */
 export function conflictReason(
   choice: LastChoice,
@@ -248,17 +248,10 @@ export function conflictReason(
       ?.unavailableReason;
   const picked = reasonAt(pick.pointsKrw);
   if (picked !== undefined) return picked;
-  if (pick.pointsKrw > 0 || readPoints(choice, pick.cardId).length > 0)
-    return null;
-  const amounts = (choice.conditions?.combinations ?? [])
-    .map((row) => row.pointsKrw ?? 0)
-    .filter((pointsKrw) => pointsKrw > 0)
-    .sort((left, right) => right - left);
-  for (const pointsKrw of amounts) {
-    const reason = reasonAt(pointsKrw);
-    if (reason !== undefined) return `포인트 ${won(pointsKrw)}: ${reason}`;
-  }
-  return null;
+  const refused = choice.conditions?.refusedPointsKrw;
+  if (pick.pointsKrw > 0 || refused === undefined) return null;
+  const reason = reasonAt(refused);
+  return reason === undefined ? null : `포인트 ${won(refused)}: ${reason}`;
 }
 
 /** 고른 카드와 포인트를 함께 쓸 수 없을 때 보일, 합계를 읽은 다른 조합이다 */
@@ -271,7 +264,7 @@ export type OtherCombination = {
 
 /**
  * 고른 카드와 포인트가 함께 되지 않으면 가능한 조합을 카드마다 하나씩 보인다. 예산 안에서 읽은 조합 가운데 포인트를 가장 많이 쓰는 것이다.
- * 지금 고른 금액이 안 되는 것이면 같은 카드의 다른 금액과 포인트를 쓰지 않는 조합도 넣는다.
+ * 지금 고른 금액이 안 되는 것이면 포인트를 쓰지 않는 조합도 넣는다. 포인트로 전액을 내는 조합은 카드를 쓰지 않으므로 카드 이름 없이 한 번만 둔다.
  */
 export function otherCombinations(
   choice: LastChoice,
@@ -282,17 +275,18 @@ export function otherCombinations(
     conflictReason(choice, pick) === null
   )
     return [];
-  const refused = combinationOf(choice, pick)?.unavailableReason !== undefined;
-  return (choice.conditions?.cards ?? []).flatMap(({ id, label }) => {
+  const rejected = combinationOf(choice, pick)?.unavailableReason !== undefined;
+  const best = (cardId: string | null, label: string) => {
     for (const pointsKrw of [
-      ...readPoints(choice, id),
-      ...(refused ? [0] : []),
+      ...readPoints(choice, cardId),
+      ...(rejected && cardId !== null ? [0] : []),
     ]) {
-      const total = combinationOf(choice, {
-        pointsKrw,
-        cardId: id,
-      })?.orderTotalKrw;
-      if (total !== undefined && !overBudget(choice, total))
+      const total = combinationOf(choice, { pointsKrw, cardId })?.orderTotalKrw;
+      if (
+        total !== undefined &&
+        !overBudget(choice, total) &&
+        (total === pointsKrw) === (cardId === null)
+      )
         return [
           {
             label,
@@ -303,7 +297,13 @@ export function otherCombinations(
         ];
     }
     return [];
-  });
+  };
+  return [
+    ...(choice.conditions?.cards ?? []).flatMap(({ id, label }) =>
+      best(id, label),
+    ),
+    ...best(null, "카드 없이"),
+  ];
 }
 
 /** 고른 조합에서 받는 할인이다. 합계를 읽지 않은 조합이면 없다. 준비만 맡긴 일은 주문서의 할인이다 */

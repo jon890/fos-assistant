@@ -711,6 +711,48 @@ test("카드 할인과 포인트가 겹치지 않으면 까닭과 다른 조합�
   await expect(card).toContainText("결제 조건을 읽고 있어요");
 });
 
+test("카드 할인 뒤 합계보다 큰 포인트를 넣으면 쓸 수 있는 한도를 알리고 합계 읽기를 두지 않는다", async ({
+  page,
+}) => {
+  await openWith(page, [
+    offer(
+      ready({
+        conditions: {
+          ...conditions,
+          shippingKrw: 0,
+          balanceKrw: 30000,
+          usableKrw: 30000,
+          combinations: [
+            {
+              cardId: CARD_A,
+              pointsKrw: 0,
+              discountKrw: 2000,
+              orderTotalKrw: 18000,
+            },
+            { cardId: CARD_A, discountKrw: 2000, orderTotalKrw: 18000 },
+          ],
+        },
+        cardId: CARD_A,
+        orderTotalKrw: 20000,
+        chargeKrw: 18000,
+      }),
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  await card.getByTestId("purchase-choice-points").fill("19000");
+  await expect(card.getByTestId("purchase-choice-blocked")).toHaveText(
+    "이 카드로는 포인트를 18,000원보다 적게 쓸 수 있어요.",
+  );
+  await expect(card.getByTestId("purchase-choice-order-total")).toHaveText(
+    "포인트가 이 조합의 합계보다 많아요.",
+  );
+  await expect(card.getByTestId("purchase-choice-read-total")).toHaveCount(0);
+  await card.getByTestId("purchase-choice-points").fill("17000");
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveText(
+    "1,000원 구매 진행",
+  );
+});
+
 test("고른 포인트 금액만 카드와 함께 쓸 수 없으면 입력을 남긴 채 까닭과 가능한 조합을 보이고 구매를 막는다 @both", async ({
   page,
 }) => {

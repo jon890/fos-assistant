@@ -499,14 +499,19 @@ test("맡기지 않고 닫힌 카드는 카드 할인을 빼지 않은 기준 �
 });
 
 /** 가상카드는 포인트 3,200원만 함께 쓸 수 없다고 읽었고 다른 금액은 읽지 않았다. 다른카드는 3,200원을 쓸 수 있다 */
-const partial = () =>
+const partial = (
+  extra: Record<string, unknown>[] = [],
+  terms: Record<string, unknown> = {},
+) =>
   gift({
     cardId: CARD,
     conditions: {
       ...conditions,
       balanceKrw: 3200,
       usableKrw: 3200,
+      ...terms,
       combinations: [
+        ...extra,
         { pointsKrw: 0, ...FAMILY },
         { cardId: CARD, pointsKrw: 3200, unavailableReason: WHY },
         {
@@ -541,7 +546,7 @@ test("고른 포인트 금액만 함께 쓸 수 없다고 읽었으면 그 까�
 });
 
 test("기억한 포인트가 그 금액만 함께 쓸 수 없어 0원으로 비워졌어도 어느 금액이 왜 안 되는지와 포인트를 쓸 수 있는 조합을 보인다", () => {
-  const choice = partial();
+  const choice = partial([], { refusedPointsKrw: 3200 });
   const pick = pickOf(choice, {});
   assert.deepEqual(pick, { pointsKrw: 0, cardId: CARD });
   assert.equal(conflictReason(choice, pick), `포인트 3,200원: ${WHY}`);
@@ -549,6 +554,97 @@ test("기억한 포인트가 그 금액만 함께 쓸 수 없어 0원으로 비�
     otherCombinations(choice, pick).map((row) => [row.label, row.pointsKrw]),
     [["다른카드 •••• 5678", 3200]],
   );
+});
+
+test("서버가 기억한 포인트를 비웠으면 같은 카드로 다른 금액을 쓸 수 있어도 까닭과 그 금액을 함께 보인다", () => {
+  const choice = partial(
+    [
+      {
+        cardId: CARD,
+        pointsKrw: 3000,
+        discountKrw: 2000,
+        orderTotalKrw: 18000,
+      },
+    ],
+    { refusedPointsKrw: 3200 },
+  );
+  const pick = pickOf(choice, {});
+  assert.equal(conflictReason(choice, pick), `포인트 3,200원: ${WHY}`);
+  assert.deepEqual(
+    otherCombinations(choice, pick).map((row) => [
+      row.label,
+      row.pointsKrw,
+      row.chargeKrw,
+    ]),
+    [
+      ["가상카드 •••• 1234", 3000, 15000],
+      ["다른카드 •••• 5678", 3200, 16800],
+    ],
+  );
+});
+
+test("카드로는 포인트를 전혀 쓸 수 없고 카드 없이 전액만 되면 까닭과 함께 카드 이름 없는 조합 한 줄을 보인다", () => {
+  const choice = gift({
+    cardId: CARD,
+    conditions: {
+      ...conditions,
+      balanceKrw: 30000,
+      usableKrw: 30000,
+      refusedPointsKrw: 3200,
+      combinations: [
+        { pointsKrw: 0, ...FAMILY },
+        { cardId: CARD, unavailableReason: WHY },
+        { pointsKrw: 20000, discountKrw: 0, orderTotalKrw: 20000 },
+      ],
+    },
+  });
+  const pick = pickOf(choice, {});
+  assert.equal(conflictReason(choice, pick), `포인트 3,200원: ${WHY}`);
+  assert.deepEqual(otherCombinations(choice, pick), [
+    {
+      label: "카드 없이",
+      pointsKrw: 20000,
+      orderTotalKrw: 20000,
+      chargeKrw: 0,
+    },
+  ]);
+});
+
+test("서버가 비운 포인트가 없으면 포인트를 쓰지 않는 카드에 안 되는 까닭을 먼저 보이지 않는다", () => {
+  const choice = partial();
+  assert.equal(conflictReason(choice, pickOf(choice, {})), null);
+});
+
+test("읽은 합계보다 큰 포인트는 읽지 않았다고 하지 않고 쓸 수 있는 한도를 알리며 합계 읽기를 두지 않는다", () => {
+  const over = (row: Record<string, unknown>) =>
+    gift({
+      conditions: {
+        ...conditions,
+        balanceKrw: 30000,
+        usableKrw: 30000,
+        combinations: [{ discountKrw: 2000, orderTotalKrw: 18000, ...row }],
+      },
+    });
+  const pick = { pointsKrw: 19000, cardId: CARD };
+  const byCard = over({ cardId: CARD });
+  assert.equal(
+    commitBlocked(byCard, pick),
+    "이 카드로는 포인트를 18,000원보다 적게 쓸 수 있어요.",
+  );
+  assert.equal(unread(byCard, pick), false);
+  assert.equal(unread(byCard, { pointsKrw: 18000, cardId: CARD }), false);
+  assert.equal(commitBlocked(byCard, { pointsKrw: 17999, cardId: CARD }), null);
+  // 어느 카드로나 같은 합계면 카드 없이 전액까지 낼 수 있다.
+  assert.equal(
+    commitBlocked(over({}), pick),
+    "포인트는 18,000원까지 쓸 수 있어요.",
+  );
+  assert.equal(
+    commitBlocked(over({}), { pointsKrw: 18000, cardId: CARD }),
+    null,
+  );
+  // 포인트를 쓰지 않은 합계만 읽었으면 전처럼 합계를 읽게 한다.
+  assert.equal(unread(over({ cardId: CARD, pointsKrw: 0 }), pick), true);
 });
 
 test("함께 쓸 수 있거나 아직 읽지 않은 포인트에는 안 되는 까닭을 보이지 않는다", () => {

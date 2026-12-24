@@ -174,21 +174,45 @@ const UNREAD =
  */
 export function combinationOf(
   choice: Pick<LastChoice, "conditions">,
-  { pointsKrw, cardId }: ChoicePick,
+  pick: ChoicePick,
 ): ChoiceCombination | null {
+  const any = nearestRow(choice, { ...pick, cardId: null });
+  if (any?.orderTotalKrw === pick.pointsKrw) return any;
+  const found = nearestRow(choice, pick);
+  return found &&
+    (found.orderTotalKrw === undefined || pick.pointsKrw < found.orderTotalKrw)
+    ? found
+    : null;
+}
+
+/** 포인트가 합계보다 큰지는 보지 않고 찾은, 고른 카드와 포인트에 가장 가까운 줄이다 */
+function nearestRow(
+  choice: Pick<LastChoice, "conditions">,
+  { pointsKrw, cardId }: ChoicePick,
+): ChoiceCombination | undefined {
   const rows = choice.conditions?.combinations ?? [];
   const row = (card: string | undefined) =>
     rows.find((r) => r.cardId === card && r.pointsKrw === pointsKrw) ??
     (pointsKrw > 0
       ? rows.find((r) => r.cardId === card && r.pointsKrw === undefined)
       : undefined);
-  const any = row(undefined);
-  if (any?.orderTotalKrw === pointsKrw) return any;
-  const found = (cardId === null ? undefined : row(cardId)) ?? any;
-  return found &&
-    (found.orderTotalKrw === undefined || pointsKrw < found.orderTotalKrw)
-    ? found
-    : null;
+  return (cardId === null ? undefined : row(cardId)) ?? row(undefined);
+}
+
+/**
+ * 고른 포인트가 읽은 합계보다 커서 고를 수 없을 때의 한도 안내다. 합계는 이미 읽었으므로 다시 읽지 않는다. 카드의 줄이면 카드로 낼 돈이 남아야
+ * 하고, 카드 없는 줄이면 전액까지 쓸 수 있다.
+ */
+export function pointsOver(
+  choice: Pick<LastChoice, "conditions">,
+  pick: ChoicePick,
+): string | null {
+  if (combinationOf(choice, pick) !== null) return null;
+  const row = nearestRow(choice, pick);
+  if (row?.orderTotalKrw === undefined) return null;
+  return row.cardId === undefined
+    ? `포인트는 ${won(row.orderTotalKrw)}까지 쓸 수 있어요.`
+    : `이 카드로는 포인트를 ${won(row.orderTotalKrw)}보다 적게 쓸 수 있어요.`;
 }
 
 /** 고른 조합의 주문 합계다. 읽지 않았거나 함께 쓸 수 없으면 없다. 준비만 맡긴 일은 결제수단을 고르지 않아 주문서의 합계를 쓴다 */
@@ -228,7 +252,8 @@ export function unread(choice: LastChoice, pick: ChoicePick): boolean {
     (pick.cardId !== null ||
       pick.pointsKrw > 0 ||
       !choice.conditions.combinations?.length) &&
-    combinationOf(choice, pick) === null
+    combinationOf(choice, pick) === null &&
+    pointsOver(choice, pick) === null
   );
 }
 
@@ -297,7 +322,7 @@ export function commitBlocked(
     if (!terms.cards.some((card) => card.id === pick.cardId))
       return "결제할 카드를 골라 주세요.";
   }
-  if (row === null) return UNREAD;
+  if (row === null) return pointsOver(choice, pick) ?? UNREAD;
   if (total === undefined)
     return row.unavailableReason ?? "함께 쓸 수 없는 조합이에요.";
   return overBudgetReason(choice, total);
@@ -705,6 +730,7 @@ function safeConditions(value: unknown): S["ChoiceConditions"] {
     ...(combinations.length ? { combinations } : {}),
     ...soft("defaultReason", item.defaultReason, line(200)),
     ...(item.leaveCardEmpty === true ? { leaveCardEmpty: true } : {}),
+    ...softAmount("refusedPointsKrw", item.refusedPointsKrw),
   };
 }
 
