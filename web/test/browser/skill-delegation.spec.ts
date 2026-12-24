@@ -121,7 +121,12 @@ test("맡기기를 받아들이기 전에 다시 눌러도 한 번만 보내고,
   await page.route("**/api/chat/skill-delegations/targets", (route) =>
     route.fulfill({
       json: [
-        { agentCode: "career-fake", agentName: "커리어", skills: [SKILL] },
+        {
+          agentCode: "career-fake",
+          agentName: "커리어",
+          skills: [SKILL],
+          skillDescriptions: {},
+        },
       ],
     }),
   );

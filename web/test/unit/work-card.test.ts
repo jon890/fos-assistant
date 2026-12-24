@@ -38,8 +38,10 @@ function line(
     handoffIds: [],
     approvalIds: [],
     offerIds: [],
+    asks: [],
     report: null,
     stepCount: 0,
+    lastStepAt: null,
     ...extra,
   };
 }
@@ -94,8 +96,8 @@ test("카드 응답의 줄과 일 이름을 읽고 모양이 틀린 줄은 버�
     [[1, "올리브영 조회", "RUNNING", ["h1"]]],
   );
   assert.equal(cards[0].subtasks[0].progress?.text, "결제 내역을 읽고 있어요");
-  // 옛 서버 응답처럼 칸이 없으면 줄은 비고 일 이름은 null 이다.
-  const old = safeTaskCards({
+  // 하위 작업이 없는 맡긴 일 카드는 줄이 비고 일 이름은 null 이다.
+  const single = safeTaskCards({
     cards: [
       {
         taskId: 9,
@@ -105,9 +107,9 @@ test("카드 응답의 줄과 일 이름을 읽고 모양이 틀린 줄은 버�
       },
     ],
   }).cards[0];
-  assert.deepEqual(old.subtasks, []);
-  assert.equal(old.workTitle, null);
-  assert.equal(old.partial, false);
+  assert.deepEqual(single.subtasks, []);
+  assert.equal(single.workTitle, null);
+  assert.equal(single.partial, false);
   assert.equal(safeSubtaskLines("x").length, 0);
   // 보고와 조작 수가 없는 줄은 보고 없는 줄이고 조작 수는 0 이다.
   assert.equal(cards[0].subtasks[0].report, null);
@@ -454,10 +456,10 @@ test("시간이 지난 줄을 읽고 「시간이 지났어요」 로 보이며,
     "글이 아닌 번호는 버린다",
   );
   assert.deepEqual(
-    safeSubtaskLines([{ subtaskId: 1, name: "옛 줄", state: "RUNNING" }])[0]
+    safeSubtaskLines([{ subtaskId: 1, name: "진행 줄", state: "RUNNING" }])[0]
       .offerIds,
     [],
-    "옛 서버 응답은 빈 목록이다",
+    "목록이 아니면 빈 목록이다",
   );
   assert.equal(
     cardNeedsCount(
@@ -470,7 +472,7 @@ test("시간이 지난 줄을 읽고 「시간이 지났어요」 로 보이며,
 });
 
 test("시간 지남 줄의 까닭은 브라우저 차례 포기만 읽고, 없거나 모르는 값이면 null 이다", () => {
-  const [browser, unknown, old] = safeSubtaskLines([
+  const [browser, unknown, none] = safeSubtaskLines([
     {
       subtaskId: 1,
       name: "브라우저 포기",
@@ -483,11 +485,11 @@ test("시간 지남 줄의 까닭은 브라우저 차례 포기만 읽고, 없�
       state: "TIMED_OUT",
       timedOut: "OTHER",
     },
-    { subtaskId: 3, name: "옛 줄", state: "TIMED_OUT" },
+    { subtaskId: 3, name: "까닭 없음", state: "TIMED_OUT" },
   ]);
   assert.equal(browser.timedOut, "BROWSER");
   assert.equal(unknown.timedOut, null);
-  assert.equal(old.timedOut, null);
+  assert.equal(none.timedOut, null);
 });
 
 test("로그인 만료로 멈춘 줄에서 원인이 된 줄 번호를 읽는다", () => {
@@ -511,7 +513,7 @@ test("로그인 만료로 끝난 일은 그만둘 수 없고 상품 선택이 �
   const pending = card("TIMED_OUT", [expired, skipped, line(3, "TIMED_OUT")]);
   assert.equal(taskStoppable(pending), true);
   const [stopped] = withStopped(
-    [{ ...pending, taskId: null, workId: 3 } as TaskCard],
+    [{ ...pending, taskId: null, workId: 3, asks: [] } as TaskCard],
     new Set(["work:3"]),
   );
   assert.deepEqual(

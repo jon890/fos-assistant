@@ -25,6 +25,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
+import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
@@ -119,7 +120,6 @@ public class PaymentFlows implements PaymentFlowHooks {
     private static final String AMOUNT_CHANGED = "purchase_amount_changed";
     /** 한 {@code WRAPPING} 에서 카드 없이 누르는 팝업 거절 단추의 상한이다. */
     static final int MAX_WRAP_CLICKS = 3;
-    private static final Set<HandoffNeed> PAYMENT_NEEDS = EnumSet.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH, HandoffNeed.HUMAN_STEP);
 
     private final AppUserRepository users;
     private final LastChoiceOffers choices;
@@ -395,7 +395,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             .filter(found -> Objects.equals(found.userId(), userId) && Objects.equals(found.conversationId(), conversationId))
             .filter(found -> found.handoff() != null && found.handoff().need() != null)
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "conversation not found"));
-        if (handoff.paymentRootId() == null || handoff.handoff().closedAt() != null || !PAYMENT_NEEDS.contains(handoff.handoff().need())) {
+        if (handoff.paymentRootId() == null || handoff.handoff().closedAt() != null || !PaymentBundleHandoffs.paymentStep(handoff)) {
             return;
         }
         // 배포가 끊길 일이 없다고 답한 뒤에는 판단을 시작하지 않고 HANDED 로 둔다. 다시 뜬 뒤 사람이 다시 열면 판단한다. 시계와 열었다는 표시는 그대로 적는다
@@ -1090,8 +1090,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 : actions.findById(flow.attemptActionId()).filter(row -> row.handoff() != null && row.handoff().tab() != null);
         }
         return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream()
-            .filter(row -> row.handoff() != null && row.handoff().need() != null && PAYMENT_NEEDS.contains(row.handoff().need()))
-            .filter(row -> row.handoff().tab() != null)
+            .filter(row -> PaymentBundleHandoffs.paymentStep(row) && row.handoff().tab() != null)
             .reduce((first, second) -> second);
     }
 
@@ -1320,9 +1319,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 묶음에 든 열린 넘기기 줄이다. */
     List<ConnectorAction> openHandoffs(Long rootId) {
         return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream()
-            .filter(row -> row.handoff() != null && row.handoff().need() != null && row.handoff().closedAt() == null)
-            .filter(row -> PAYMENT_NEEDS.contains(row.handoff().need()))
-            .filter(row -> !(row.handoff().need() == HandoffNeed.PAYMENT && row.productOfferId() != null))
+            .filter(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null)
             .toList();
     }
 
