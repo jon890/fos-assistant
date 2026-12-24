@@ -439,7 +439,7 @@ export const texts: Readonly<Record<string, string>> = {
   "purchase.not_granted.next":
     "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 조건이 갖춰지면 서버가 바로 주문 준비를 시작한다.",
   "purchase.verify.message":
-    "추가 인증이 필요하다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
+    "추가 인증이나 남은 결제 단계는 사람이 마친다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
   "purchase.checkout_page.message":
     "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
   "purchase.unverified.message":

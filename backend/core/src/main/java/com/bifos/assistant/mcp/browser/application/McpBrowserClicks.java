@@ -121,7 +121,7 @@ public class McpBrowserClicks {
                 if (step == PaymentStep.IDENTITY) {
                     return McpBrowserActPlan.windowToFinish(resources);
                 }
-                if (root == null && purchase.paymentAuthentication(caller, seen)) {
+                if (step == PaymentStep.VERIFY || root == null && purchase.paymentAuthentication(caller, seen)) {
                     return McpBrowserActPlan.verificationRequired(resources);
                 }
                 if (seen.read().paymentScreen()) {

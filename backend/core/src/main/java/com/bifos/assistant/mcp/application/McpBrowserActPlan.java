@@ -65,6 +65,8 @@ public class McpBrowserActPlan {
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
+    /** 결제 화면을 사람에게 넘겨야 한다는 상태다. */
+    public static final String PAYMENT_HANDOFF = "payment_handoff_required";
     /** 보낸 결제가 연 결제 창을 아직 마치지 않았다는 결과의 칸이다. */
     public static final String PAYMENT_WINDOW = "payment_window";
     /** 화면을 다시 읽고 새 번호로 조작하라고 답하는 거절의 상태다. */
@@ -157,8 +159,8 @@ public class McpBrowserActPlan {
 
 
     public static Map<String, Object> verificationRequired(McpBrowserTabDefinitions resources) {
-        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "추가 인증은 사용자가 직접 한다."),
-            ToolFailureText.alternative("payment_handoff_required", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));
+        return McpToolService.jsonFailure(Map.of("status", PAYMENT_HANDOFF, "message", "추가 인증은 사용자가 직접 한다."),
+            ToolFailureText.alternative(PAYMENT_HANDOFF, resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));
     }
 
 
@@ -178,8 +180,8 @@ public class McpBrowserActPlan {
 
 
     public static Map<String, Object> paymentRequired() {
-        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
-            ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
+        return McpToolService.jsonFailure(Map.of("status", PAYMENT_HANDOFF, "message", "결제 화면은 직접 조작하지 않는다."),
+            ToolFailureText.alternative(PAYMENT_HANDOFF, "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
     }
 
 
@@ -190,7 +192,7 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 결제를 보내고 결과를 기다리는 동안 결제 창이 아닌 결제 화면을 만났다. 주문서 넘기기는 이 구매에서 거절되므로 주문 내역으로 이끈다. */
+    /** 결제를 보내고 결과를 기다리는데 제출한 주문서가 그대로다. 주문서 넘기기는 이 구매에서 거절되므로 주문 내역으로 이끈다. */
     public static Map<String, Object> ordersToCheck(McpBrowserTabDefinitions resources) {
         return McpToolService.jsonFailure(Map.of("status", CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE)),
             ToolFailureText.alternative(CHECKING_ORDERS, resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT)));
@@ -564,6 +566,7 @@ public class McpBrowserActPlan {
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
                 case CHECKING_ORDERS -> outcome.body().containsKey(PAYMENT_WINDOW) ? BrowserToolText.PURCHASE_WINDOW_NEXT
                     : BrowserToolText.PURCHASE_CHECKING_NEXT;
+                case PAYMENT_HANDOFF -> BrowserToolText.PURCHASE_VERIFY_MESSAGE;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));

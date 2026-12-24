@@ -30,6 +30,12 @@ public record SubmittedPayment(BrowserKey browser, String identitySite, String s
     }
 
 
+    /** 결제 단추를 누른 주문서가 그대로 보이는가. 문서가 열린 시각을 모르면 주문한 사이트에 있는 동안 주문서로 본다. 주문서를 다시 넘기면 결제가 두 번 될 수 있다. */
+    public boolean sheetShown(String current, String document, String host) {
+        return current.equals(sheetTab) && !leftShop(host) && (document == null || document.isEmpty() || document.equals(sheetDocument));
+    }
+
+
     /**
      * 지금 문서가 이 제출로 새로 생긴 결제 문서인가. 결제 대행사에서 간편결제 회사로 넘어가듯 결제 창이 스스로 다른 사이트로 옮겨 가는 것은 따른다. 주문한 사이트의
      * 문서는 새로 열렸어도 받지 않는다. 결제가 실패하고 돌아온 주문서와 구분할 수 없다.

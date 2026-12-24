@@ -133,7 +133,7 @@ public class McpPaymentTools {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
                 case PAYMENT_SCREEN -> browser.usesChoice(caller) ? CHOICE_ORDER_SHEET : "지금 화면은 주문서다. type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.";
-                case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
+                case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증이나 진행 중인 결제 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
                 case PAYMENT_WINDOW, PAYMENT_CHECKING -> browser.afterSubmitNext(target.refusal()).orElse(CHOICE_ORDER_SHEET);
                 case PAYMENT_DIALOG -> "맡긴 구매와 이어진 화면에 사이트의 확인 창이 떠 있어 이 카드로 넘기지 않았다. 사용자에게 창의 글을 알리고 「내 브라우저」 화면에서 "
                     + "「직접 할게요」 를 누르고 직접 골라 달라고 한다. 답을 받은 뒤 browser_page_read 로 이어 간다.";

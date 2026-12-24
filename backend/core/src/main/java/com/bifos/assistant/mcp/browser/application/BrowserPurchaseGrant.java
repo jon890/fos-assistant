@@ -110,9 +110,10 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
+    /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면이나 진행 중일 수 있는 결제 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
     public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
-        if (!usesChoice(caller) || !paymentAuthentication(caller, screen) || !submissions.handVerification(caller.originExecution(), screen.tabId())) {
+        if (!usesChoice(caller) || !paymentAuthentication(caller, screen) && paymentStep(caller, screen) != PaymentStep.VERIFY
+            || !submissions.handVerification(caller.originExecution(), screen.tabId())) {
             return false;
         }
         leavePaymentWindow(caller);
@@ -177,18 +178,25 @@ public class BrowserPurchaseGrant {
      * 승인한 결제를 보낸 뒤 지금 화면에서 할 다음 일이다. 다시 제출, 화면 읽기와 조작, 사람에게 넘기기의 안내와, 본인 정보 도구가 그 화면을 받아 주는지가 모두 이
      * 판정을 쓴다. 안내만 따로 고르면 받아 주지 않는 도구로 이끌어 비서가 맴돈다.
      *
-     * <p>결제 대행 창이 늦게 열려 제출 기록에 없고 그 창이 또 연 인증 창이면 이 결제의 창인지 확인할 수 없어 값을 넣지 않고 {@code VERIFY} 로 사람에게 넘긴다.
-     * 새 창도 준비한 본인 정보도 없던 제출은 주문서가 그대로 남기도 하므로, 주문한 사이트를 벗어난 화면만 결제 창으로 본다.
+     * <p>주문 내역을 열면 지금 탭이 옮겨 가므로, 진행 중인 결제 창에서 안내하면 승인한 결제가 끊긴다. 그래서 제출한 주문서가 그대로 보일 때만 주문 내역으로 이끌고, 제출 뒤
+     * 생긴 탭이나 바뀐 문서는 결제가 진행 중일 수 있다고 본다. 본인 정보 도구가 받지 않는 화면은 값을 넣지 않고 {@code VERIFY} 로 사람에게 넘긴다. 결제나 인증 신호가 없는 주문한
+     * 사이트의 화면은 주문 완료일 수 있어 결과를 확인한다. 제출한 기록이 없으면(서버가 다시 떴거나 이미 넘김) 주문서와 구분할 수 없어 인증 화면만 넘긴다.
      */
     public PaymentStep paymentStep(McpCaller caller, ScreenRead screen) {
         if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
             return PaymentStep.NONE;
         }
-        if (screen.read().status() == PageReadStatus.OK && submittedTab(caller, screen.tabId())
-            && (windowToFinish(caller) || waitingPayment(caller).filter(payment -> payment.leftShop(screen.read().site())).isPresent())) {
+        PageRead read = screen.read();
+        boolean authentication = paymentAuthentication(caller, screen);
+        SubmittedPayment payment = waitingPayment(caller).orElse(null);
+        if (payment == null || read.status() != PageReadStatus.OK || payment.sheetShown(screen.tabId(), screen.documentOpened(), read.site())) {
+            return authentication ? PaymentStep.VERIFY : PaymentStep.ORDERS;
+        }
+        boolean leftShop = payment.leftShop(read.site());
+        if (submittedTab(caller, screen.tabId()) && (windowToFinish(caller) || leftShop)) {
             return PaymentStep.IDENTITY;
         }
-        return paymentAuthentication(caller, screen) ? PaymentStep.VERIFY : PaymentStep.ORDERS;
+        return authentication || read.paymentScreen() || leftShop ? PaymentStep.VERIFY : PaymentStep.ORDERS;
     }
 
 
@@ -536,7 +544,7 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말라는 결과다. 지금 화면이 본인 정보 도구가 받아 주는 결제 창이면 그 창으로, 아니면 주문 내역으로 이끈다.
+     * 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말라는 결과다. 다음에 할 일은 {@link #paymentStep} 이 정한다.
      * 기다리는 결제가 없으면 빈 값이다.
      */
     public Optional<PurchaseActOutcome> checkingOrders(McpCaller caller, ScreenRead screen) {
@@ -544,9 +552,12 @@ public class BrowserPurchaseGrant {
         if (step == PaymentStep.NONE) {
             return Optional.empty();
         }
-        return Optional.of(new PurchaseActOutcome(true, step == PaymentStep.IDENTITY
-            ? Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, McpBrowserActPlan.PAYMENT_WINDOW, true, "message", resources.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE))
-            : Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE))));
+        return Optional.of(new PurchaseActOutcome(true, switch (step) {
+            case IDENTITY -> Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, McpBrowserActPlan.PAYMENT_WINDOW, true, "message",
+                resources.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE));
+            case VERIFY -> Map.of("status", McpBrowserActPlan.PAYMENT_HANDOFF, "message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE));
+            default -> Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE));
+        }));
     }
 
 
@@ -640,7 +651,7 @@ public class BrowserPurchaseGrant {
             dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
                 : window ? "결제 단추를 눌렀다. 다시 누르지 않는다. browser_page_read 로 지금 화면을 읽는다. 휴대폰 번호나 생년월일을 묻는 결제 창이면 browser_payment_identity 에 "
                     + "칸과 요청 단추를 적어 부르고, 다른 인증이나 새로 동의할 약관이 있는 결제 창이면 handoff=true 로 부른다. 결제 창이 없으면 주문 내역을 확인하기 전에는 완료로 알리지 않는다."
-                    : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
+                    : verify == null ? "browser_page_read 로 지금 화면을 먼저 읽고, 그 결과가 화면을 사람에게 넘기라고 하면 따른다. 주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
             dialogs));
     }
 

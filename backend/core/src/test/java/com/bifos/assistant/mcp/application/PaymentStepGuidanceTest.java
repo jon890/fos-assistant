@@ -75,6 +75,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -91,6 +92,8 @@ class PaymentStepGuidanceTest {
     private static final PageRead AUTH = page("auth.example.net", false, true, "");
     private static final PageRead PAID_AUTH = page("auth.example.net", true, true, "payment_submit:due");
     private static final PageRead SHEET = page("shop.example.com", true, false, "payment_submit:due");
+    private static final PageRead SUBDOMAIN = page("pay.shop.example.com", true, false, "payment_submit:due");
+    private static final PageRead COMPLETE = page("shop.example.com", false, false, "");
     private static final PageRead BLOCKED = PageRead.failed(PageReadStatus.DIALOG_OPEN);
 
 
@@ -104,12 +107,17 @@ class PaymentStepGuidanceTest {
         LATE("창이 늦게 열려 기록에는 주문서만 있다", true, null, "PAY", "T1", DUE, PaymentStep.IDENTITY),
         LATE_CHILD_AUTH("늦게 열린 창이 인증 창을 또 열었다", true, null, "NEXT", "PAY", AUTH, PaymentStep.VERIFY),
         LATE_CHILD_PAID_AUTH("늦게 열린 창이 연 인증 창에 결제 단추도 있다", true, null, "NEXT", "PAY", PAID_AUTH, PaymentStep.VERIFY),
-        LATE_CHILD_PAYMENT("늦게 열린 창이 인증 없는 결제 창을 또 열었다", true, null, "NEXT", "PAY", DUE, PaymentStep.ORDERS),
-        LATE_CHILD_CARD("늦게 열린 창이 카드 번호 칸이 있는 창을 또 열었다", true, null, "NEXT", "PAY", CARD, PaymentStep.ORDERS),
+        LATE_CHILD_PAYMENT("늦게 열린 창이 인증 없는 결제 창을 또 열었다", true, null, "NEXT", "PAY", DUE, PaymentStep.VERIFY),
+        LATE_CHILD_CARD("늦게 열린 창이 카드 번호 칸이 있는 창을 또 열었다", true, null, "NEXT", "PAY", CARD, PaymentStep.VERIFY),
         SAME_TAB("주문서 탭이 결제 문서로 옮겨 갔다", true, null, "T1", null, DUE, PaymentStep.IDENTITY),
         SAME_TAB_UNPREPARED("본인 정보를 준비하지 않은 제출에서 주문서 탭이 옮겨 갔다", false, null, "T1", null, CARD, PaymentStep.IDENTITY),
         UNPREPARED_AUTH("본인 정보를 준비하지 않은 제출에서 늦게 열린 창이 인증 창을 열었다", false, null, "NEXT", "PAY", AUTH, PaymentStep.VERIFY),
         UNPREPARED_SHEET("본인 정보를 준비하지 않은 제출에서 주문서가 그대로 있다", false, null, "T1", null, SHEET, PaymentStep.ORDERS),
+        PREPARED_SHEET("본인 정보를 준비한 제출에서도 주문서가 그대로 있다", true, null, "T1", null, SHEET, PaymentStep.ORDERS),
+        SUBDOMAIN_SAME_TAB("준비하지 않은 제출에서 주문서 탭이 같은 사이트의 하위 도메인 결제 화면으로 갔다", false, null, "T1", null, SUBDOMAIN, PaymentStep.VERIFY),
+        SUBDOMAIN_LATE("준비하지 않은 제출에서 늦게 열린 창이 같은 사이트의 하위 도메인 결제 화면이다", false, null, "PAY", "T1", SUBDOMAIN, PaymentStep.VERIFY),
+        SUBDOMAIN_PREPARED("준비한 제출에서 주문서 탭이 하위 도메인 결제 화면으로 갔다", true, null, "T1", null, SUBDOMAIN, PaymentStep.IDENTITY),
+        COMPLETED("주문서 탭이 주문 완료 화면으로 갔다", false, null, "T1", null, COMPLETE, PaymentStep.ORDERS),
         UNSURE("제출 뒤 비서가 화면을 옮겨 확실하지 않은 문서다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
         UNSURE_UNPREPARED("준비하지 않은 제출에서 확실하지 않은 문서가 인증을 묻는다", false, null, "T1", null, AUTH, PaymentStep.IDENTITY),
         SHEET_AUTH("본인 정보를 준비하지 않은 제출에서 주문서가 인증을 묻는다", false, null, "T1", null, page("shop.example.com", false, true, ""), PaymentStep.VERIFY),
@@ -160,6 +168,10 @@ class PaymentStepGuidanceTest {
     @DisplayName("결제를 보내고 끝나지 않은 상태마다, 어느 도구가 안내하든 안내한 도구를 부르면 실제로 받아 준다")
     void guidedToolAccepts(State state) {
         GUIDES.forEach((name, guide) -> {
+            if (state == State.COMPLETED && !name.equals("구매 조작") && !name.equals("다시 제출")) {
+                // 결제 화면이 아니라서 다른 도구는 여느 화면처럼 다룬다
+                return;
+            }
             Fixture at = new Fixture(state);
             String told = guide.apply(at).toString();
             if (state.step == null) {
@@ -170,6 +182,9 @@ class PaymentStepGuidanceTest {
                 return;
             }
             assertThat(guided(told)).as(name + ": " + told).isEqualTo(state.step);
+            if (state.step != PaymentStep.ORDERS) {
+                assertThat(told).as(name + " 은 지금 탭을 옮기게 하지 않는다").doesNotContain("browser_page_open", "주문 내역을 열어");
+            }
             String accepted = switch (state.step) {
                 case IDENTITY -> at.identity("{\"handoff\":true}");
                 case VERIFY -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString();
@@ -178,6 +193,16 @@ class PaymentStepGuidanceTest {
             assertThat(accepted).as(name).doesNotContain("refused");
             verify(at.submissions, state.step == PaymentStep.ORDERS ? never() : times(1)).handVerification(any(), eq(state.tab));
         });
+    }
+
+
+    @Test
+    @DisplayName("주문 완료 화면을 읽으면 결제 창으로 보고 사람에게 넘기라고 하지 않는다")
+    void completedOrderIsReadAsOrdinaryScreen() {
+        Fixture at = new Fixture(State.COMPLETED);
+
+        assertThat(at.tools.read(at.caller).toString().split("\"notice\"")[0]).contains("ok")
+            .doesNotContain("payment_handoff_required", "browser_payment_identity", "VERIFY");
     }
 
 

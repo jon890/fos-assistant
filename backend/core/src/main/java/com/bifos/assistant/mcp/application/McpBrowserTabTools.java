@@ -335,7 +335,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (step == PaymentStep.IDENTITY) {
                     return ScreenTarget.Refusal.PAYMENT_WINDOW;
                 }
-                if (screen.read().paymentScreen() && step != PaymentStep.VERIFY) {
+                if (step == PaymentStep.VERIFY) {
+                    return ScreenTarget.Refusal.PAYMENT_AUTH;
+                }
+                if (screen.read().paymentScreen()) {
                     return step == PaymentStep.ORDERS ? ScreenTarget.Refusal.PAYMENT_CHECKING : ScreenTarget.Refusal.PAYMENT_SCREEN;
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
@@ -430,7 +433,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         boolean available = canUsePurchase && purchase.available(caller, screen);
         if (window) {
             available = false;
-        } else if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
+        } else if (step == PaymentStep.VERIFY || canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
             body.put("payment_handoff_required", true);
             body.put("message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE));
             available = false;
@@ -639,7 +642,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (step == PaymentStep.IDENTITY) {
             return McpBrowserActPlan.windowToFinish(resources);
         }
-        if (purchase.paymentAuthentication(caller, screen)) {
+        if (step == PaymentStep.VERIFY || purchase.paymentAuthentication(caller, screen)) {
             return McpBrowserActPlan.verificationRequired(resources);
         }
         Optional<Map<String, Object>> invalid = delegated ? actPlan.refusal(read, steps, handoff, true) : actPlan.refusal(read, steps, handoff);
