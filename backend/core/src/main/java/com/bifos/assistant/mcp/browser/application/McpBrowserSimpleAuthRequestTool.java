@@ -48,7 +48,7 @@ public class McpBrowserSimpleAuthRequestTool {
     public static final String NAME = "browser_simple_auth_request";
     /** 서버가 여는 항목을 대신 눌러 같은 사이트의 화면이 열렸다. 비서가 화면을 다시 읽는다. */
     public static final String ENTRY_OPENED = "entry_opened";
-    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message");
     private static final int MAX_APPS = 12;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -141,7 +141,7 @@ public class McpBrowserSimpleAuthRequestTool {
             return notYourTurn.get();
         }
         try {
-            return tabs.current(caller.user().id())
+            return tabs.current(caller.browserKey())
                 .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
                     : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
@@ -182,7 +182,7 @@ public class McpBrowserSimpleAuthRequestTool {
         if (card.isPresent()) {
             return answer(caller, new SimpleAuthResult(card.get()));
         }
-        var pressed = entryOpener.open(caller.user().id(), checked);
+        var pressed = entryOpener.open(caller.browserKey(), checked);
         return switch (pressed) {
             case OPENED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", ENTRY_OPENED, "message",
                 "간편인증 항목을 서버가 대신 눌렀다. browser_page_read 로 지금 화면을 다시 읽는다. 인증 앱 선택지와 본인 정보 칸, 인증 요청 단추가 보이면 "

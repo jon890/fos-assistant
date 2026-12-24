@@ -107,12 +107,22 @@ export const agentToolsScenario: Scenario = {
       initial.some((tool) => tool.name === "browser" && !tool.editable),
       "browser 등급이 다르다",
     );
+    // 새 에이전트는 셸 계열이 켜진 채 만들어진다. 아래 단계가 켜는 도구만 남도록 관리자 경로로 비운다.
+    expectStatus(
+      await call(context, "/admin/agents/kid-tools/tools", {
+        method: "PUT",
+        token: context.tokens.dad,
+        body: { enabled: [] },
+      }),
+      200,
+      "준비: 도구 모두 끄기",
+    );
     context.hermes.dropNextAppliedToolset("web");
     const notApplied = expectStatus(
-      await call(context, "/agents/kid-tools/tools", {
+      await call(context, "/agents/kid-tools/tools/web/enabled", {
         method: "PUT",
         token: context.tokens.kid,
-        body: { enabled: ["web"] },
+        body: { enabled: true },
       }),
       502,
       "profile에서 막힌 web 켜기",
@@ -126,10 +136,10 @@ export const agentToolsScenario: Scenario = {
       "적용되지 않은 toolset 이름이 없다",
     );
     const enabled = expectStatus(
-      await call(context, "/agents/kid-tools/tools", {
+      await call(context, "/agents/kid-tools/tools/web/enabled", {
         method: "PUT",
         token: context.tokens.kid,
-        body: { enabled: ["web"] },
+        body: { enabled: true },
       }),
       200,
       "web 켜기",
@@ -141,10 +151,10 @@ export const agentToolsScenario: Scenario = {
 
     step("주인이 관리자 등급의 browser 를 켜려 하면 거절한다");
     const refused = expectStatus(
-      await call(context, "/agents/kid-tools/tools", {
+      await call(context, "/agents/kid-tools/tools/browser/enabled", {
         method: "PUT",
         token: context.tokens.kid,
-        body: { enabled: ["web", "browser"] },
+        body: { enabled: true },
       }),
       403,
       "주인의 browser 켜기",
@@ -201,10 +211,10 @@ export const agentToolsScenario: Scenario = {
 
     step("주인은 확인 없이 자기 개인 에이전트에 terminal을 켤 수 있다");
     expectStatus(
-      await call(context, "/agents/kid-tools/tools", {
+      await call(context, "/agents/kid-tools/tools/terminal/enabled", {
         method: "PUT",
         token: context.tokens.kid,
-        body: { enabled: ["web", "terminal"] },
+        body: { enabled: true },
       }),
       200,
       "주인의 terminal 켜기",
@@ -223,10 +233,10 @@ export const agentToolsScenario: Scenario = {
 
     step("vision이 켜진 에이전트는 그룹 공개로 바꿀 수 없다");
     expectStatus(
-      await call(context, "/agents/kid-tools/tools", {
+      await call(context, "/agents/kid-tools/tools/vision/enabled", {
         method: "PUT",
         token: context.tokens.kid,
-        body: { enabled: ["web", "terminal", "vision"] },
+        body: { enabled: true },
       }),
       200,
       "주인의 vision 켜기",

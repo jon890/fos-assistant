@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -114,8 +115,8 @@ public class LoginFill {
             return Optional.of(new Judged(LoginStep.UNKNOWN, null, entry.progress));
         }
         LoginTab tab = entry.working();
-        try (BrowserUsageHandle ignored = driver.agentHold(entry.userId, tab.tab())) {
-            return Optional.of(driver.onService(entry.userId, target -> fill(target, entry, tab, values))
+        try (BrowserUsageHandle ignored = driver.agentHold(entry.browserKey, tab.tab())) {
+            return Optional.of(driver.onService(entry.browserKey, target -> fill(target, entry, tab, values))
                 .orElseGet(() -> {
                     skipped(entry, "tab_unreachable");
                     return new Judged(LoginStep.UNKNOWN, null, entry.progress);
@@ -137,7 +138,7 @@ public class LoginFill {
         String site = entry.workingSite();
         LoginForm form = screen.form();
         LoginForm.Progress before = entry.progress;
-        LoginForm.Progress progress = driver.progress(entry.userId, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
+        LoginForm.Progress progress = driver.progress(entry.browserKey, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
         Judged current = new Judged(form.step(progress), form, progress);
         JudgeSlot.Result source = entry.shown;
         Optional<Picks> picks = picks(source, digest, values.fields());
@@ -158,7 +159,11 @@ public class LoginFill {
         for (int round = 1;; round++) {
             Blocked blocked;
             if (!site.equals(entry.workingSite())) {
-                blocked = new Blocked("site_changed", null, null, false);
+                blocked = new Blocked(LoginCardState.RefusedReason.SITE_CHANGED, null, null, false);
+                if (entry.submitting) {
+                    // 저장한 값을 서버가 넣던 때가 아니라 사람이 낸 값일 때만 카드에 까닭을 알린다
+                    entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+                }
             } else if (picks.isEmpty()) {
                 blocked = new Blocked(missed, null, null, true);
             } else {
@@ -213,7 +218,7 @@ public class LoginFill {
      * 거절이면 다시 고르지 않는 까닭으로 돌려준다. 응답을 잃으면 제출했는지 모르므로 다시 보내지 않고 결과 모름으로 끝낸다.
      */
     private Attempt put(Target target, LoginEntry entry, LoginTab tab, LoginValues values, LoginServiceScreen screen, JudgeSlot.Result source, Picks picks) {
-        if (entry.taken.getAsBoolean() || !"login".equals(reads.purpose(entry.userId, tab.tab(), BrowserScreenLink.LOGIN))) {
+        if (entry.taken.getAsBoolean() || !"login".equals(reads.purpose(entry.browserKey, tab.tab(), BrowserScreenLink.LOGIN))) {
             return new Attempt(null, new Blocked("login_tab_released", null, null, false));
         }
         LoginScreenDigest digest = screen.digest();
@@ -273,8 +278,8 @@ public class LoginFill {
         boolean account = picks.fields().containsKey("username") || picks.fields().containsKey("password");
         LoginStep submitted = account ? LoginStep.CREDENTIALS : LoginStep.CODE;
         // 제출 뒤 판정은 값을 넣은 문서의 호스트를 로그인 호스트로 본다. 같은 등록 도메인의 다른 호스트에서 넣었으면 그 호스트에 남은 화면을 끝으로 읽지 않는다
-        LoginForm.Progress after = driver.progress(entry.userId, digest.host(), Optional.of(submitted), screen.form().timeOrigin(), picks.fields().keySet());
-        Judged judged = driver.awaitOn(entry.userId, target, tab.tab(), after, screen.form().timeOrigin(), () -> answered(target, entry, tab, digest));
+        LoginForm.Progress after = driver.progress(entry.browserKey, digest.host(), Optional.of(submitted), screen.form().timeOrigin(), picks.fields().keySet());
+        Judged judged = driver.awaitOn(entry.browserKey, target, tab.tab(), after, screen.form().timeOrigin(), () -> answered(target, entry, tab, digest));
         if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == screen.form().timeOrigin()) {
             clearAfterSubmit(target, entry, tab, frameId);
         }
@@ -386,7 +391,7 @@ public class LoginFill {
 
     /** 넣을 로그인 창의 화면을 서비스로 읽는다. 실패하면 던진다. */
     private LoginServiceScreen read(Target target, LoginEntry entry, LoginTab tab) {
-        return reads.read(target, tab.tab(), reads.purpose(entry.userId, tab.tab(), BrowserScreenLink.LOGIN), List.of(), BrowserScreenLink.LOGIN);
+        return reads.read(target, tab.tab(), reads.purpose(entry.browserKey, tab.tab(), BrowserScreenLink.LOGIN), List.of(), BrowserScreenLink.LOGIN);
     }
 
 

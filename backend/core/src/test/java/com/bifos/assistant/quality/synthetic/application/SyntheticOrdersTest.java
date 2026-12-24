@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.synthetic.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.UUID;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -269,7 +270,7 @@ class SyntheticOrdersTest {
         UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
         browser.markRunning("test", Instant.EPOCH);
-        when(tabs.running(7L)).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
+        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
         when(client.call(any(), eq("test"), eq(ADDRESS), any(), eq(false), eq("system"), any())).thenAnswer(call -> {
             var body = JSON.readTree((byte[])call.getArgument(6));
             if (call.getArgument(0) == ServiceOperation.EVALUATION_OPEN) {
@@ -293,7 +294,7 @@ class SyntheticOrdersTest {
         UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
         browser.markRunning("test", Instant.EPOCH);
-        when(tabs.running(7L)).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
+        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
         var actions = new ArrayList<Map<String, Object>>();
         String session = "00000000-0000-0000-0000-000000000001";
         when(client.call(any(), eq("test"), eq(ADDRESS), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any())).thenAnswer(call -> {

@@ -33,7 +33,7 @@ SECRET_PATH_MESSAGE = ask_user("비밀값이 있는 경로다. 그 파일은 어
 COMPUTER_USE_MESSAGE = alternative("이 환경에서는 화면 조작 도구를 쓰지 않는다. 다시 부르지 않는다.",
                                    "막히지 않은 다른 명령이나 도구로 같은 일을 한다")
 
-# Hermes 의 도구 처리기가 `task_id` 가 비면 쓰는 값이다(`tools/file_tools.py` 의 `_handle_write_file`).
+# Hermes 의 도구 처리기가 `task_id` 가 비면 쓰는 값이다(`tools/builtin/files/tool.py` 의 `_handle_write_file`).
 DEFAULT_TASK_ID = "default"
 
 # profile 비밀값과 플러그인 값 파일은 실행 공간에도 넣지 않는다. 명시적으로 가리키는 호출도 막는다.

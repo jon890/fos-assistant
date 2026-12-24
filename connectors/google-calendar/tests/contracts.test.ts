@@ -1,0 +1,65 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import manifest from "../assistant.json";
+
+const root = join(import.meta.dir, "..");
+
+test("빌드한 entry 가 값 없이 떠서 선언과 같은 도구 목록과 설명을 낸다", async () => {
+  const client = new Client({ name: "bundle-contract-test", version: "1.0.0" });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: ["--no-env-file", join(root, "dist/google-calendar-mcp.js")],
+    env: {},
+    stderr: "pipe",
+  });
+  const declared: Record<string, { description: string; risk: string }> =
+    manifest.tools;
+  try {
+    await client.connect(transport);
+    const tools = (await client.listTools()).tools;
+    expect(tools.map((tool) => tool.name)).toEqual(Object.keys(declared));
+    for (const tool of tools) {
+      expect(tool.description).toBe(declared[tool.name]!.description);
+      expect(tool.annotations?.readOnlyHint === true).toBe(
+        declared[tool.name]!.risk === "READ",
+      );
+    }
+  } finally {
+    await client.close();
+  }
+});
+
+test("연결 화면의 설명이 다른 사람의 일정도 AI 모델에 전달된다고 알린다", () => {
+  expect(manifest.description).toContain("공유받은 캘린더");
+  expect(manifest.description).toContain(
+    "다른 사람의 일정도 읽고 그 내용이 AI 모델에 전달됩니다",
+  );
+});
+
+test("Google 단추가 권한 두 개로 세 칸을 대신하고 토큰 통로 env 가 서버에 있다", () => {
+  const mcp = JSON.parse(readFileSync(join(root, ".mcp.json"), "utf8"));
+  const env = mcp.mcpServers["google-calendar"].env;
+  expect(manifest.oauth.provider).toBe("google");
+  expect(manifest.oauth.scopes).toEqual([
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+  ]);
+  expect(manifest.oauth.fields).toEqual(
+    manifest.fields.map((field) => field.key),
+  );
+  expect(env[manifest.oauth.token_env]).toBe(`\${${manifest.oauth.token_env}}`);
+});
+
+test("오류 표는 서버가 내는 코드와 정확히 같다", () => {
+  const source = readFileSync(join(root, "src/errors.ts"), "utf8");
+  const type = source.slice(
+    source.indexOf("export type GoogleCalendarErrorCode"),
+    source.indexOf("export class"),
+  );
+  expect(new Set(type.match(/GOOGLE_CALENDAR_[A-Z_]+/g))).toEqual(
+    new Set(Object.keys(manifest.errors)),
+  );
+});

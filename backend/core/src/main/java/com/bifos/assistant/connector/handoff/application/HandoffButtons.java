@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -89,6 +90,7 @@ public class HandoffButtons {
     private final ConnectionReadyFollowUps readyFollowUps;
     /** 결제 묶음 전이. 구현이 이 클래스보다 위 하위 기능이라 늦게 꺼낸다(결제 넘기기 설계 DECISION37). */
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
+    private final CardBrowserKeys keys;
 
 
     /**
@@ -183,7 +185,7 @@ public class HandoffButtons {
                 ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN) {
-            logins.confirmApproval(user.id(), handoffId, action.handoff().tab(), action.originExecutionId());
+            logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
             && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
@@ -193,7 +195,7 @@ public class HandoffButtons {
             reverify(user, ServiceConnectArgs.connectorOf(action));
         }
         Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());
-        if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && connected(user, handoffId, connectOnly.get())) {
+        if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && connected(user, action, connectOnly.get())) {
             // 연결만 부탁했고 서버가 로그인 마침이나 플러그인 연결을 확인했다. 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 확인하지 못했으면 아래처럼 이어 가 비서가 화면을 본다
             if (handoffs.closeConnectOnly(action)) {
                 notice(conversationId, ServiceConnectArgs.connectedNoticeOf(siteNames.shown(action)));
@@ -209,7 +211,7 @@ public class HandoffButtons {
         }
         HandoffNeed need = action.handoff().need();
         boolean loginTabGone = need == HandoffNeed.LOGIN && blocked.filter(TAB_GONE::equals).isPresent();
-        if (loginTabGone && logins.loggedIn(user.id(), handoffId)) {
+        if (loginTabGone && logins.loggedIn(keys.of(action), handoffId)) {
             // 서버가 로그인 마침을 확인했다. 로그인은 탭이 아니라 브라우저에 남으므로 탭이 없어도 이어 간다(multi-task-card 「대화가 넘어간 로그인 카드」)
             blocked = Optional.empty();
             loginTabGone = false;
@@ -286,7 +288,7 @@ public class HandoffButtons {
         stopJudges(user, action);
         HandoffNeed need = action.handoff().need();
         String stopped = stoppedNotice(site, need);
-        if (!stopReplies.start(user, action.conversationId(), siteNames.reference(action), need, stopped)) {
+        if (!stopReplies.start(user, action.conversationId(), action.originExecutionId(), siteNames.reference(action), need, stopped)) {
             notice(action.conversationId(), stopped);
         }
         return HandoffCloseResult.STOPPED;
@@ -312,12 +314,12 @@ public class HandoffButtons {
 
 
     /** 연결만 부탁한 카드의 연결이 끝났는가. 플러그인 카드는 그 연결이 쓸 수 있는 상태(READY)인지, 사이트 카드는 서버가 본 로그인 마침인지 본다. */
-    private boolean connected(CurrentUser user, UUID handoffId, ServiceConnectArgs args) {
+    private boolean connected(CurrentUser user, ConnectorAction action, ServiceConnectArgs args) {
         if (args.forPlugin()) {
             return connections.findByUserIdAndConnectorId(user.id(), args.connector())
                 .filter(connection -> connection.status() == ConnectionStatus.READY).isPresent();
         }
-        return logins.loggedIn(user.id(), handoffId);
+        return logins.loggedIn(keys.of(action), action.publicId());
     }
 
 
@@ -416,7 +418,7 @@ public class HandoffButtons {
         if (!connected) {
             return Optional.of(CONNECTION_GONE);
         }
-        return action.handoff().tab() != null && action.handoff().need().needsTab() && tabs.gone(action.userId(), action.handoff().tab(), action.handoff().at())
+        return action.handoff().tab() != null && action.handoff().need().needsTab() && tabs.gone(keys.of(action), action.handoff().tab(), action.handoff().at())
             ? Optional.of(TAB_GONE) : Optional.empty();
     }
 

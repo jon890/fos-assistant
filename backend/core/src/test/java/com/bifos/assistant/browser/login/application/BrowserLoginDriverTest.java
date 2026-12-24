@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -50,7 +51,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -88,6 +88,8 @@ class BrowserLoginDriverTest {
     private static final Long OWNER = 7L;
     private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
+    /** 값을 받은 사이트다. */
+    private static final String SITE = "naver.com";
     private static final String USER = "fos-test-user";
     private static final String SECRET = "fos-test-secret-7Kq";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -151,7 +153,7 @@ class BrowserLoginDriverTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         return tabs;
     }
 
@@ -300,7 +302,7 @@ class BrowserLoginDriverTest {
 
     /** 비서가 그 주소에서 일했다. 작업 주소의 기억과 멈춘 탭의 탐색 기록에 함께 남는다. */
     private void worked(String url) {
-        workPages.visit(OWNER, "STUCK", url);
+        workPages.visit(browser(OWNER), "STUCK", url);
         history.computeIfAbsent("STUCK", ignored -> new ArrayList<>()).add(url);
     }
 
@@ -377,7 +379,7 @@ class BrowserLoginDriverTest {
         assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
         LoginTab loginTab = open();
         assertThat(loginTab.workUrl()).isEqualTo(workUrl);
-        Judged waiting = driver.fill(OWNER, loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged waiting = driver.fill(browser(OWNER), loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
         SavedLogins saved = mock(SavedLogins.class);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved);
         // 판단은 처음에 휴대폰 승인을 기다린다고 보고, 승인 뒤에는 끝이라고 본다
@@ -386,7 +388,7 @@ class BrowserLoginDriverTest {
         BrowserLogins logins = new BrowserLogins(driver, judging, mock(LoginFill.class), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class),
             cards, BrowserLoginsTest.passthroughSteps(), clock);
         UUID key = UUID.randomUUID();
-        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
+        logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
             waiting.progress(), loginTab));
         turns.refresh(OWNER);
         clock.advance(hold.plusSeconds(1));
@@ -394,20 +396,20 @@ class BrowserLoginDriverTest {
         logins.expire();
 
         assertThat(turns.known(OWNER, "turn:1")).isFalse();
-        CardLoginFinish finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
-        assertThatThrownBy(() -> finish.confirmApproval(OWNER, key, "STUCK", null))
+        CardLoginFinish finish = new CardLoginFinish(logins, judging);
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, "STUCK", null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
-        assertThat(logins.entry(OWNER, key).orElseThrow().tab).isSameAs(loginTab);
+        assertThat(logins.entry(browser(OWNER), key).orElseThrow().tab).isSameAs(loginTab);
         assertThat(cdp.closed).isEmpty();
         assertThat(loginHold.guarded(OWNER)).containsExactly(loginTab.tab());
 
         approved.set(true);
         pages.put(loginTab.tab(), page(workUrl));
-        finish.confirmApproval(OWNER, key, "STUCK", null);
+        finish.confirmApproval(browser(OWNER), key, "STUCK", null);
         logins.end(key, true);
         turns.handOver(OWNER, "turn:1", "turn:2");
 
-        assertThat(driver.inspect(OWNER, "STUCK")).get().satisfies(form -> {
+        assertThat(driver.inspect(browser(OWNER), "STUCK")).get().satisfies(form -> {
             assertThat(form.url()).isEqualTo(workUrl);
             assertThat(form.count("username") + form.count("password") + form.count("code")).isZero();
         });
@@ -425,7 +427,7 @@ class BrowserLoginDriverTest {
         LoginTab loginTab = open();
 
         assertThat(loginTab.workUrl()).isNull();
-        assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
+        assertThat(driver.resumeWork(browser(OWNER), loginTab)).isTrue();
         assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + LOGIN);
     }
 
@@ -439,7 +441,7 @@ class BrowserLoginDriverTest {
         onNavigate = url -> workUrl.equals(url) ? page(destination) : page(LOGIN, "username", "password");
         LoginTab loginTab = open();
 
-        assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
+        assertThat(driver.resumeWork(browser(OWNER), loginTab)).isTrue();
         assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + workUrl);
     }
 
@@ -450,9 +452,9 @@ class BrowserLoginDriverTest {
         worked("https://shopping.example.com/item/1");
         LoginTab loginTab = open();
 
-        assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
+        assertThat(driver.resumeWork(browser(OWNER), loginTab)).isFalse();
         assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + LOGIN);
-        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isTrue();
+        assertThat(workPages.leftOnLogin(browser(OWNER), "STUCK", LOGIN)).isTrue();
     }
 
 
@@ -460,13 +462,13 @@ class BrowserLoginDriverTest {
     @DisplayName("사이트가 기록을 바꿔치기하며 로그인 화면으로 옮겨 작업 주소가 탐색 기록에 없어도 비서가 연 작업 주소로 돌아간다")
     void returnsToWorkUrlMissingFromHistory() {
         String workUrl = "https://shopping.naver.com/orders";
-        workPages.visit(OWNER, "STUCK", workUrl);
+        workPages.visit(browser(OWNER), "STUCK", workUrl);
         onNavigate = url -> workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
 
-        assertThat(driver.resumeWork(OWNER, open())).isTrue();
+        assertThat(driver.resumeWork(browser(OWNER), open())).isTrue();
 
         assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + workUrl);
-        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isFalse();
+        assertThat(workPages.leftOnLogin(browser(OWNER), "STUCK", LOGIN)).isFalse();
     }
 
 
@@ -478,10 +480,10 @@ class BrowserLoginDriverTest {
         LoginTab loginTab = open();
         onNavigate = url -> page(firstStep, "username", "password");
 
-        assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
+        assertThat(driver.resumeWork(browser(OWNER), loginTab)).isFalse();
 
-        assertThat(workPages.leftOnLogin(OWNER, "STUCK", firstStep)).isTrue();
-        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isFalse();
+        assertThat(workPages.leftOnLogin(browser(OWNER), "STUCK", firstStep)).isTrue();
+        assertThat(workPages.leftOnLogin(browser(OWNER), "STUCK", LOGIN)).isFalse();
     }
 
 
@@ -494,11 +496,11 @@ class BrowserLoginDriverTest {
         onNavigate = url -> workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
         refuseAfterMove = true;
 
-        assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
+        assertThat(driver.resumeWork(browser(OWNER), loginTab)).isTrue();
 
         assertThat(refuseAfterMove).isFalse();
         assertThat(pages.get("STUCK").url).isEqualTo(workUrl);
-        assertThat(workPages.leftOnLogin(OWNER, "STUCK", workUrl)).isFalse();
+        assertThat(workPages.leftOnLogin(browser(OWNER), "STUCK", workUrl)).isFalse();
     }
 
 
@@ -506,12 +508,12 @@ class BrowserLoginDriverTest {
     @DisplayName("앞 브라우저 이미지가 기록에 없는 작업 주소를 거절하면 로그인 화면을 새로 고치고 돌아가지 못했다고 적는다")
     void refreshesLoginPageWhenOlderServiceRefuses() {
         historyOnly = true;
-        workPages.visit(OWNER, "STUCK", "https://shopping.naver.com/orders");
+        workPages.visit(browser(OWNER), "STUCK", "https://shopping.naver.com/orders");
 
-        assertThat(driver.resumeWork(OWNER, open())).isFalse();
+        assertThat(driver.resumeWork(browser(OWNER), open())).isFalse();
 
         assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + LOGIN);
-        assertThat(workPages.leftOnLogin(OWNER, "STUCK", LOGIN)).isTrue();
+        assertThat(workPages.leftOnLogin(browser(OWNER), "STUCK", LOGIN)).isTrue();
     }
 
 
@@ -520,7 +522,7 @@ class BrowserLoginDriverTest {
     void lostOpenAnswerClosesOpenedTab() {
         loseOpen = true;
 
-        assertThat(driver.open(OWNER, "STUCK")).isEmpty();
+        assertThat(driver.open(browser(OWNER), "STUCK")).isEmpty();
 
         assertThat(service.requests(Action.TABS)).singleElement().satisfies(lookup -> assertThat(lookup).containsKey("opening"));
         assertThat(cdp.closed).containsExactly("LOGIN1");
@@ -532,7 +534,7 @@ class BrowserLoginDriverTest {
     @Test
     @DisplayName("비서가 일하던 주소가 멈춘 탭의 로그인 주소와 같으면 작업 주소로 삼지 않는다")
     void loginUrlIsNotWorkUrl() {
-        workPages.visit(OWNER, "STUCK", LOGIN);
+        workPages.visit(browser(OWNER), "STUCK", LOGIN);
 
         assertThat(open().workUrl()).isNull();
     }
@@ -597,7 +599,7 @@ class BrowserLoginDriverTest {
 
 
     private LoginTab open() {
-        return driver.open(OWNER, "STUCK").orElseThrow();
+        return driver.open(browser(OWNER), "STUCK").orElseThrow();
     }
 
 
@@ -617,7 +619,7 @@ class BrowserLoginDriverTest {
         assertThat(service.requests(Action.OPEN)).singleElement().satisfies(open -> assertThat(open).containsEntry("tabId", "STUCK").containsKey("opening"));
         assertThat(navigations).containsExactly(tab.tab() + " " + LOGIN);
 
-        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(judged.step()).isEqualTo(LoginStep.LEFT);
         assertThat(judged.submitted()).isTrue();
@@ -627,7 +629,7 @@ class BrowserLoginDriverTest {
         assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET);
         assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK")).noneMatch(sent -> sent.method().startsWith("Input."));
 
-        assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
+        assertThat(driver.close(browser(OWNER), tab.tab(), Set.of())).isTrue();
         tab.release().close();
         assertThat(loginHold.held(OWNER)).isFalse();
         assertThat(loginHold.guarded(OWNER)).isEmpty();
@@ -646,7 +648,7 @@ class BrowserLoginDriverTest {
         };
         LoginTab tab = open();
 
-        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(judged.step()).isEqualTo(LoginStep.WRONG);
         assertThat(pages.get(tab.tab()).values).containsOnly("");
@@ -659,7 +661,7 @@ class BrowserLoginDriverTest {
         onSubmit = page -> new Page(page.url, page.origin, List.of(), false);
         LoginTab tab = open();
 
-        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judged.submitted()).isTrue();
@@ -672,7 +674,7 @@ class BrowserLoginDriverTest {
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));
         LoginTab tab = open();
 
-        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judged.form()).isNotNull();
@@ -687,7 +689,7 @@ class BrowserLoginDriverTest {
         LoginTab tab = open();
         pages.get(tab.tab()).values.set(0, USER);
         pages.get(tab.tab()).values.set(1, SECRET);
-        LoginForm form = driver.inspect(OWNER, tab.tab()).orElseThrow();
+        LoginForm form = driver.inspect(browser(OWNER), tab.tab()).orElseThrow();
         LoginForm.Progress progress = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), form.timeOrigin(), Set.of("username", "password"), false);
 
         // 상한이 넉넉해 답한 흔적을 보지 않으면 뚜렷하게 늦는다
@@ -698,7 +700,7 @@ class BrowserLoginDriverTest {
 
     private Duration awaited(LoginTab tab, LoginForm form, LoginForm.Progress progress, BooleanSupplier answered) {
         long started = System.nanoTime();
-        assertThat(driver.onService(OWNER, target -> driver.awaitOn(OWNER, target, tab.tab(), progress, form.timeOrigin(), answered)))
+        assertThat(driver.onService(browser(OWNER), target -> driver.awaitOn(browser(OWNER), target, tab.tab(), progress, form.timeOrigin(), answered)))
             .hasValueSatisfying(judged -> assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN));
         return Duration.ofNanos(System.nanoTime() - started);
     }
@@ -710,12 +712,12 @@ class BrowserLoginDriverTest {
         driver.dialog("STUCK", true);
         long started = System.nanoTime();
 
-        Optional<LoginForm> blocked = driver.settle(OWNER, "STUCK");
+        Optional<LoginForm> blocked = driver.settle(browser(OWNER), "STUCK");
 
         assertThat(blocked).as("창이 떠 있으면 읽은 화면이 없다").isEmpty();
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(1));
         driver.dialog("STUCK", false);
-        assertThat(driver.settle(OWNER, "STUCK")).isPresent();
+        assertThat(driver.settle(browser(OWNER), "STUCK")).isPresent();
     }
 
 
@@ -724,15 +726,15 @@ class BrowserLoginDriverTest {
     void sweepClosesOnlyMarkedTabs() {
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));
         LoginTab tab = open();
-        driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
-        assertThat(driver.closeLeftLoginTabs(OWNER, Set.of())).isZero();
+        assertThat(driver.closeLeftLoginTabs(browser(OWNER), Set.of())).isZero();
 
         // 다시 뜬 Control Plane 은 잠금을 모른다
         BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
-        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isEqualTo(1);
+        assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of())).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
-        assertThat(restarted.closeLeftLoginTabs(99L, Set.of())).isZero();
+        assertThat(restarted.closeLeftLoginTabs(browser(99L), Set.of())).isZero();
     }
 
 
@@ -743,7 +745,7 @@ class BrowserLoginDriverTest {
 
         BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
 
-        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isEqualTo(1);
+        assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of())).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
         assertThat(cdp.closed).containsExactly("LOGIN1");
     }
@@ -764,7 +766,7 @@ class BrowserLoginDriverTest {
         };
 
         try {
-            assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isZero();
+            assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of())).isZero();
             assertThat(service.requests(Action.CLOSE)).isEmpty();
         } finally {
             handles.forEach(BrowserUsageHandle::close);
@@ -780,7 +782,7 @@ class BrowserLoginDriverTest {
         service.handler = (action, request) -> action == Action.TABS && tab.tab().equals(request.get("tabId"))
             ? Map.of("tabs", List.of(Map.of("id", tab.tab()), Map.of("id", "PAYMENT"))) : serve(action, request);
 
-        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of("PAYMENT"))).isZero();
+        assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of("PAYMENT"))).isZero();
         assertThat(service.requests(Action.CLOSE)).noneMatch(request -> tab.tab().equals(request.get("tabId")));
     }
 
@@ -789,13 +791,13 @@ class BrowserLoginDriverTest {
     @DisplayName("다른 정리가 먼저 닫은 로그인 탭을 다시 닫으면 닫힌 것으로 보고 닫기 실패 경고를 남기지 않는다")
     void closingGoneTabIsQuiet() {
         LoginTab tab = open();
-        assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
+        assertThat(driver.close(browser(OWNER), tab.tab(), Set.of())).isTrue();
         Logger logger = (Logger)LoggerFactory.getLogger(BrowserLoginDriver.class);
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
         logs.start();
         logger.addAppender(logs);
         try {
-            assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
+            assertThat(driver.close(browser(OWNER), tab.tab(), Set.of())).isTrue();
         } finally {
             logger.detachAppender(logs);
         }
@@ -831,12 +833,12 @@ class BrowserLoginDriverTest {
         onSubmit = page -> page("https://nid.naver.com/2fa", "code");
         LoginTab tab = open();
 
-        Judged first = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged first = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
         assertThat(first.step()).isEqualTo(LoginStep.CODE);
         assertThat(first.form().cardFields(LoginStep.CODE)).containsExactly("code");
 
         onSubmit = page -> page("https://www.naver.com/");
-        Judged second = driver.fill(OWNER, tab, first.progress(), values("code", "123456"));
+        Judged second = driver.fill(browser(OWNER), tab, first.progress(), values("code", "123456"), SITE);
 
         assertThat(second.step()).isEqualTo(LoginStep.LEFT);
         assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET, "123456");
@@ -849,7 +851,7 @@ class BrowserLoginDriverTest {
         onSubmit = page -> page("https://nid.naver.com/approve");
         LoginTab tab = open();
 
-        assertThat(driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE).step()).isEqualTo(LoginStep.UNKNOWN);
     }
 
 
@@ -860,7 +862,7 @@ class BrowserLoginDriverTest {
             cdp.pages.clear();
             stuck(url, "username", "password");
 
-            assertThat(driver.open(OWNER, "STUCK")).as(url).isEmpty();
+            assertThat(driver.open(browser(OWNER), "STUCK")).as(url).isEmpty();
             assertThat(loginHold.held(OWNER)).isFalse();
         }
         assertThat(typed).isEmpty();
@@ -875,7 +877,7 @@ class BrowserLoginDriverTest {
         onSubmit = page -> page("https://www.bank.example/");
 
         LoginTab tab = open();
-        Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), "bank.example");
 
         assertThat(tab.loginHost()).isEqualTo("login.bank.example");
         assertThat(judged.step()).isEqualTo(LoginStep.LEFT);
@@ -896,18 +898,18 @@ class BrowserLoginDriverTest {
         for (Map.Entry<String, Page> each : cases.entrySet()) {
             pages.put(tab.tab(), each.getValue());
 
-            Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+            Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
             assertThat(typed).as(each.getKey()).isEmpty();
             assertThat(judged.submitted()).as(each.getKey()).isFalse();
             assertThat(judged.step()).as(each.getKey()).isNotEqualTo(LoginStep.DONE);
         }
         pages.put(tab.tab(), page(LOGIN, "username", "password"));
-        driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("password", SECRET));
+        driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("password", SECRET), SITE);
         assertThat(typed).as("받은 칸이 화면 칸과 다름").isEmpty();
 
         pages.put(tab.tab(), page("https://m.naver.com/login", "username", "password"));
-        Judged sameSite = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged sameSite = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
         assertThat(typed.get(tab.tab())).as("같은 등록 도메인의 다른 호스트").containsExactly(USER, SECRET);
         assertThat(sameSite.submitted()).isTrue();
         assertThat(sameSite.progress().loginHost()).isEqualTo("m.naver.com");

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -17,6 +19,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -42,6 +45,7 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
@@ -59,6 +63,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -69,6 +74,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -93,6 +99,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentFlows implements PaymentFlowHooks {
 
     static final String ORDER_UNKNOWN = "결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.";
+    /** 맡긴 구매의 주문서를 다시 여는 중에 서버가 닫았다. 서버가 그 일을 자동으로 다시 하므로 결제됐는지 모른다고 하지 않는다. */
+    static final String REOPEN_FAILED = "주문서를 다시 열지 못했어요. 주문 내역에는 이 주문이 없었어요.";
     static final String CHECK_ORDERS_FIRST = "결제 화면이 만료됐어요. 주문 내역을 먼저 확인해 주세요.";
     static final String EXPIRED_AGAIN = "결제 화면이 다시 만료됐어요.";
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
@@ -154,6 +162,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final SubtaskScheduler scheduler;
     private final UserExecutionLimiter limiter;
     private final SubtaskTexts subtaskTexts;
+    private final CardBrowserKeys browserKeys;
 
 
     /** 그만두기와 겹쳐 늦게 온 넘기기 요청은 같은 사용자 잠금에서 거절한다. */
@@ -165,6 +174,77 @@ public class PaymentFlows implements PaymentFlowHooks {
             .anyMatch(root -> root.flow().scope().subtaskId() == null && root.flow().kind() == PaymentKind.ORDER_SHEET
                 && root.flow().phase() == PaymentPhase.STOPPED
                 && samePurchaseQuestion(root.first(), origin));
+    }
+
+
+    /**
+     * 주문서를 다시 여는 중에 사람이 마쳤거나 그만둔 구매인가. 다시 열라는 지시를 받고 이미 돌던 답이 주문서를 또 넘기면 같은 주문을 두 번 결제할 수 있어 거절한다(스펙 DECISION4).
+     * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절하고, 내역으로 확인해 닫힌 뒤에는 그 전에 시작한 실행만 거절한다. 새 메시지로 부탁했거나 사람이 고쳐 다시
+     * 시킨 구매는 막지 않는다.
+     */
+    boolean answeredReopening(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().retried())
+            .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
+                && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))
+            .anyMatch(root -> todoClosedWhileReopening(root.flow()) || reopeningAnsweredAt(root).filter(at -> refusesLateSheet(root.flow().phase(), at, origin)).isPresent());
+    }
+
+
+    private boolean refusesLateSheet(PaymentPhase phase, Instant answeredAt, AgentExecution origin) {
+        if (origin.subtaskId() != null && correctedAfter(origin, answeredAt)) {
+            return false;
+        }
+        // 할 일 끝냄은 사람의 말로만 닫은 것이라 결과 모름과 같이 다룬다
+        boolean confirmed = phase == PaymentPhase.DONE || phase == PaymentPhase.PAYMENT_CONFIRMED;
+        return !confirmed || !origin.startedAt().isAfter(answeredAt);
+    }
+
+
+    /** 응답한 뒤 사람이 하위 작업을 고쳐 다시 줄 세웠고, 그 뒤에 시작한 실행인가. 줄 선 시각 앞의 실행은 옛 지시의 것이다. */
+    private boolean correctedAfter(AgentExecution origin, Instant answeredAt) {
+        return subtasks.findById(origin.subtaskId()).map(DelegatedSubtask::queuedAt)
+            .filter(queued -> queued.isAfter(answeredAt) && !origin.startedAt().isBefore(queued)).isPresent();
+    }
+
+
+    /** "지금 하기" 로 다시 여는 중에 사람이 할 일을 닫았는데 닫힘 사건이 아직 묶음을 끝내지 않은 사이인가. */
+    private boolean todoClosedWhileReopening(PaymentFlow flow) {
+        return flow.phase() == PaymentPhase.REOPENING && flow.resumed() && flow.followUpId() != null && !followUps.isOpen(flow.followUpId());
+    }
+
+
+    /**
+     * 다시 여는 중에 사람이 마치거나 그만둔 시각이다. 할 일을 닫아 끝난 묶음은 그 시각을 적어 둔다. 그 밖에는 넘기기 줄로 안다. 새 주문서를 넘겼으면 앞 넘기기가 대체되거나 미뤄져
+     * 있으므로, 모든 넘기기를 사람이 닫았을 때만 다시 여는 중의 응답이다.
+     */
+    private Optional<Instant> reopeningAnsweredAt(PaymentRoot root) {
+        if (root.flow().stoppedAt() != null) {
+            return Optional.of(root.flow().stoppedAt());
+        }
+        List<ConnectorAction> handed = handoffRows(root.first().id());
+        return handed.stream().allMatch(row -> row.handoff().outcome() == HandoffOutcome.DONE || row.handoff().outcome() == HandoffOutcome.STOPPED)
+            ? handed.stream().map(row -> row.handoff().closedAt()).max(Instant::compareTo) : Optional.empty();
+    }
+
+
+    private List<ConnectorAction> handoffRows(Long rootId) {
+        return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream().filter(row -> row.handoff() != null).toList();
+    }
+
+
+    /**
+     * 주문서 묶음의 지금 시도에서 사람이 이미 응답했는가. "결제했어요" 뒤에 추가 인증을 넘겨 새 줄이 생겨도 앞선 응답은 남는다. 할 일로 내렸다가 "지금 하기" 로 다시 시작했으면 내리기
+     * 전의 응답은 세지 않는다.
+     */
+    private boolean answeredSheet(Long rootId) {
+        List<ConnectorAction> handed = handoffRows(rootId);
+        for (int i = handed.size() - 1; i >= 0 && handed.get(i).handoff().outcome() != HandoffOutcome.DEFERRED; i--) {
+            if (answered(handed.get(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
 
@@ -332,10 +412,11 @@ public class PaymentFlows implements PaymentFlowHooks {
                 after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
                 return FinishResult.CHECKING;
             }
-            if (answer != Answer.DONE && (flow.kind() == PaymentKind.AUTH || flow.kind() == PaymentKind.ORDER_SHEET)
-                && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING
-                    || flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.REOPENING)) {
+            boolean reopeningSheet = flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.REOPENING;
+            if (reopeningSheet || answer != Answer.DONE && (flow.kind() == PaymentKind.AUTH || flow.kind() == PaymentKind.ORDER_SHEET)
+                && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING)) {
                 // 제출한 결제는 인증을 그만둬도 결과를 확인하고, 돌려준 결제도 내역만 읽는다. 확정 단추를 누르지 않는다.
+                // 주문서를 다시 여는 중이면 앞 화면은 이미 만료로 읽혔다. "결제했어요" 도 화면을 다시 판단하지 않고 내역만 읽는다.
                 after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
                 return FinishResult.CHECKING;
             }
@@ -739,6 +820,11 @@ public class PaymentFlows implements PaymentFlowHooks {
             seal(locked.first(), flow.reapproving(), now);
             return PaymentContinuations.instruction(flow.reapproving());
         }
+        if (answeredSheet(rootId)) {
+            // "결제했어요" 뒤에 넘긴 추가 인증이 만료됐다. 이미 결제됐을 수 있어 다시 열지 않는다(스펙 DECISION4)
+            close(locked, false, now);
+            return REPORT_UNKNOWN;
+        }
         if (!none) {
             // 애매하면 다시 열지 않고 지금 화면을 그대로 넘긴 채 주문 내역부터 확인하게 한다
             seal(locked.first(), flow.handed(null), now);
@@ -928,7 +1014,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** 화면을 한 번 판단하고 결과를 적는다. 판단은 트랜잭션 밖에서 한다. */
     void judge(Long rootId, Long handoffRowId) {
-        record Input(Long userId, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order) {
+        record Input(BrowserKey browserKey, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order) {
         }
         Input input = new TransactionTemplate(transactionManager).execute(status -> {
             ConnectorAction first = actions.findById(rootId).orElse(null);
@@ -937,13 +1023,13 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (flow == null || handoff == null || handoff.handoff() == null || flow.phase() != PaymentPhase.CHECKING) {
                 return null;
             }
-            return new Input(first.userId(), handoff.originExecutionId(), handoff.handoff().tab(), handoff.handoff().at(),
+            return new Input(browserKeys.of(handoff), handoff.originExecutionId(), handoff.handoff().tab(), handoff.handoff().at(),
                 approvals.orderOf(flow, rootId));
         });
         if (input == null) {
             return;
         }
-        applyJudgement(rootId, screens.judge(input.userId(), input.originExecutionId(), input.tab(), input.handedAt(), input.order()));
+        applyJudgement(rootId, screens.judge(input.browserKey(), input.originExecutionId(), input.tab(), input.handedAt(), input.order()));
     }
 
 
@@ -990,7 +1076,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** 넘긴 화면을 다시 판단할 재료다. */
-    private record Screen(Long userId, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order, PaymentApproval approval) {
+    private record Screen(BrowserKey browserKey, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order, PaymentApproval approval) {
     }
 
 
@@ -998,7 +1084,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private Optional<Screen> wrappingScreen(Long rootId) {
         return Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> peek(rootId)
             .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
-            .flatMap(found -> handedRow(rootId, found.flow()).map(row -> new Screen(found.first().userId(), row.originExecutionId(),
+            .flatMap(found -> handedRow(rootId, found.flow()).map(row -> new Screen(browserKeys.of(row), row.originExecutionId(),
                 row.handoff().tab(), row.handoff().at(), approvals.orderOf(found.flow(), rootId),
                 found.flow().attemptActionId() == null ? null : approvals.ofAction(found.flow().attemptActionId()).orElse(null))))
             .orElse(null)));
@@ -1017,7 +1103,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         Long approvalId = peek(rootId).map(found -> found.flow().attemptActionId()).orElse(null);
         boolean pressed = false;
         if (screen.approval() != null && approvalId != null) {
-            Optional<PaymentConfirmTarget> target = screens.confirmTarget(screen.userId(), screen.originExecutionId(), scopeOf(rootId),
+            Optional<PaymentConfirmTarget> target = screens.confirmTarget(screen.browserKey(), screen.originExecutionId(), scopeOf(rootId),
                 screen.tab(), screen.order());
             if (target.isPresent() && PaymentScreens.confirmable(target.get(), screen.approval())) {
                 pressed = submissions.getObject().confirm(rootId, approvalId, target.get().token());
@@ -1026,12 +1112,12 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
         }
         if (pressed) {
-            wrapJudged(rootId, screens.judge(screen.userId(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), true);
+            wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), true);
             return;
         }
         Runnable[] after = new Runnable[1];
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            users.findByIdForUpdate(screen.userId()).orElseThrow();
+            users.findByIdForUpdate(screen.browserKey().userId()).orElseThrow();
             PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
             if (locked == null) {
                 return;
@@ -1097,7 +1183,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             for (Long rootId : due) {
                 Screen screen = wrappingScreen(rootId).orElse(null);
                 if (screen != null) {
-                    wrapJudged(rootId, screens.judge(screen.userId(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), false);
+                    wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), false);
                 }
             }
         } catch (RuntimeException ex) {
@@ -1193,9 +1279,34 @@ public class PaymentFlows implements PaymentFlowHooks {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
         } else if (conversationId != null) {
             notices.post(conversationId, phase == PaymentPhase.PAYMENT_CONFIRMED ? PAYMENT_CONFIRMED_NOTICE
-                : done ? "결제 완료를 확인했어요." : ORDER_UNKNOWN);
+                : done ? "결제 완료를 확인했어요." : flow.productName().map(name -> "「" + name + "」 ").orElse("") + (reopenFailed(rootId, flow, closed) ? REOPEN_FAILED : ORDER_UNKNOWN));
         }
         log.info("결제 묶음 닫음 userId={} rootId={} done={}", userId, rootId, done);
+    }
+
+
+    /** 자동으로 다시 할 맡긴 구매의 주문서를 다시 여는 중에 닫았는가. */
+    private boolean reopenFailed(Long rootId, PaymentFlow before, PaymentFlow closed) {
+        return before.phase() == PaymentPhase.REOPENING && closed.scope().subtaskId() != null
+            && neverReopened(closed, handoffRows(rootId).stream().map(ConnectorAction::handoff).toList());
+    }
+
+
+    /**
+     * 내역에 주문이 없어 주문서를 다시 여는 중에 새 주문서를 넘기지 못하고 결과 모름으로 닫힌 결제인가. 결제되지 않았으므로 자동으로 다시 할 수 있다. "지금 하기" 로 다시 열던
+     * 묶음은 사람이 할 일을 이미 닫았을 때만 결과 모름이 되고, 그때는 사람이 따로 결제했을 수 있어 넣지 않는다. 사람이 마치거나 그만둔 결제도 결제됐을 수 있어 넣지 않는다.
+     */
+    static boolean neverReopened(PaymentFlow flow, List<ActionHandoff> handed) {
+        return flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.UNKNOWN && flow.retried() && !flow.resumed()
+            && handed.size() == 1 && answeredAt(flow, handed) == null;
+    }
+
+
+    /** 사람이 마지막으로 마치거나 그만둔 시각이다. 서버가 시간 제한이나 기동 정리로 닫은 {@code UNAVAILABLE} 은 응답이 아니다. 응답이 없으면 null 이다. */
+    static Instant answeredAt(PaymentFlow flow, List<ActionHandoff> handed) {
+        return Stream.concat(Stream.ofNullable(flow.stoppedAt()), handed.stream()
+            .filter(row -> row.outcome() == HandoffOutcome.DONE || row.outcome() == HandoffOutcome.STOPPED).map(ActionHandoff::closedAt))
+            .max(Comparator.naturalOrder()).orElse(null);
     }
 
 

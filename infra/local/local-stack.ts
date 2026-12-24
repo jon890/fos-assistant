@@ -72,7 +72,7 @@ import {
   parseEnvFile,
   resolveSlot,
   withoutSlotArgument,
-} from "./config.ts";
+} from "./shared/config.ts";
 import {
   type MemoryLimit,
   BROWSER_BUILD_UID,
@@ -81,8 +81,8 @@ import {
   currentSlotMemory,
   hermesNeedsRootImage,
   userSpec,
-} from "./docker-host.ts";
-import { readQualityBundles } from "./quality-bundles.ts";
+} from "./docker/docker-host.ts";
+import { readQualityBundles } from "./shared/quality-bundles.ts";
 import {
   type GradleInvocation,
   type JavaSearch,
@@ -94,7 +94,7 @@ import {
   waitForFirstAdmin,
   adminToken,
   restoreSandboxDefaults,
-} from "./api.ts";
+} from "./shared/api.ts";
 import {
   LANGFUSE_PLUGIN,
   catalogMismatch,
@@ -108,19 +108,19 @@ import {
   sdkMismatch,
   withLangfuseEnabled,
   withLangfuseInTemplate,
-} from "./langfuse.ts";
+} from "./langfuse/langfuse.ts";
 import {
   LOCAL_PROVIDERS,
   describeRoute,
-  readRested,
-  restBlocker,
+  routeBlocker,
+  routeCheck,
   restProblem,
   restSlotReport,
   setRested,
-  watchReadsRest,
   readStates,
   routeStatus,
   stopWatch,
+  syncPastStaleList,
   syncRoute,
   usesSubscription,
   watchAlive,
@@ -128,14 +128,14 @@ import {
   type ConfigChange,
   type RouteOptions,
   type RoutePaths,
-} from "./provider-route.ts";
-import { SUBSCRIPTION } from "./personal-subscription.ts";
+} from "./model-account/provider-route.ts";
+import { SUBSCRIPTION } from "./model-account/personal-subscription.ts";
 import {
   openSession,
   sessionStateFile,
   sessionTarget,
   writeSessionState,
-} from "./web-session.ts";
+} from "./shared/web-session.ts";
 
 const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(LOCAL_DIR, "../..");
@@ -147,8 +147,8 @@ const COMPOSE_ENV = join(PATHS.run, "compose.env");
 /** `up` 이 쓸 이미지 태그를 compose.env 에 적는 일과 옛 이미지를 지우는 일이 겹치지 않게 하는 잠금 폴더다. 빌드 동안에는 쥐지 않는다. */
 const IMAGE_LOCK = join(dirname(BUILD_LOCK), "local-stack-images.lock");
 const LANGFUSE = langfusePaths(PATHS.langfuse);
-const LANGFUSE_COMPOSE_FILE = join(LOCAL_DIR, "langfuse.yml");
-const LANGFUSE_HERMES_FILE = join(LOCAL_DIR, "langfuse-hermes.yml");
+const LANGFUSE_COMPOSE_FILE = join(LOCAL_DIR, "langfuse/langfuse.yml");
+const LANGFUSE_HERMES_FILE = join(LOCAL_DIR, "langfuse/langfuse-hermes.yml");
 const LANGFUSE_PLUGIN_SRC = join(
   PATHS.src,
   "hermes-official-plugins",
@@ -711,41 +711,29 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
-/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 운영자 값이 필요 없는 플러그인만 목록에 넣는다. */
-function installConnectors(image: string): Record<string, { root: string }> {
+/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 목록은 대시보드 plugin 이 이 폴더에서 스스로 만든다. */
+function installConnectors(image: string): void {
   const marker = join(PATHS.connectors, ".image");
-  if (!existsSync(marker) || readFileSync(marker, "utf-8") !== image) {
-    const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
-    const id = sh("docker", ["create", image, "/none"]);
-    try {
-      sh("docker", ["cp", `${id}:/bundle/.`, staging]);
-    } finally {
-      tryRun("docker", ["rm", "-f", id]);
-    }
-    // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
-    mkdirSync(PATHS.connectors, { recursive: true });
-    for (const entry of readdirSync(PATHS.connectors))
-      rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
-    cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
-      recursive: true,
-    });
-    rmSync(staging, { recursive: true, force: true });
-    // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
-    // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
-    removeSandboxContainers();
-    writeFileSync(marker, image);
+  if (existsSync(marker) && readFileSync(marker, "utf-8") === image) return;
+  const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
+  const id = sh("docker", ["create", image, "/none"]);
+  try {
+    sh("docker", ["cp", `${id}:/bundle/.`, staging]);
+  } finally {
+    tryRun("docker", ["rm", "-f", id]);
   }
-  const roots: Record<string, { root: string }> = {};
-  for (const name of readdirSync(PATHS.connectors)) {
-    const declaration = join(PATHS.connectors, name, "assistant.json");
-    if (!existsSync(declaration)) continue;
-    const parsed = JSON.parse(readFileSync(declaration, "utf-8")) as {
-      operator_env?: unknown[];
-    };
-    if ((parsed.operator_env ?? []).length > 0) continue;
-    roots[name] = { root: `/data/connectors/${name}` };
-  }
-  return roots;
+  // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
+  mkdirSync(PATHS.connectors, { recursive: true });
+  for (const entry of readdirSync(PATHS.connectors))
+    rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
+  cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
+    recursive: true,
+  });
+  rmSync(staging, { recursive: true, force: true });
+  // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
+  // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
+  removeSandboxContainers();
+  writeFileSync(marker, image);
 }
 
 /** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */
@@ -1286,14 +1274,13 @@ function prepare(services: string[] = []): Record<string, string> {
     ]),
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),
-    CONNECTOR_ROOTS: "{}",
   };
   values.SANDBOX_POLICY = JSON.stringify(
     localSandboxPolicy(PATHS, values.SANDBOX_NETWORK, values.SANDBOX_IMAGE),
   );
   values.DOCKER_PROXY_TAG = createHash("sha256")
-    .update(readFileSync(join(LOCAL_DIR, "docker-proxy.ts")))
-    .update(readFileSync(join(LOCAL_DIR, "sandbox-proxy.ts")))
+    .update(readFileSync(join(LOCAL_DIR, "docker/docker-proxy.ts")))
+    .update(readFileSync(join(LOCAL_DIR, "docker/sandbox-proxy.ts")))
     .digest("hex")
     .slice(0, 12);
   writeComposeEnv(values);
@@ -1320,8 +1307,7 @@ function prepare(services: string[] = []): Record<string, string> {
           );
       });
   }
-  values.CONNECTOR_ROOTS = JSON.stringify(installConnectors(images.connectors));
-  writeComposeEnv(values);
+  installConnectors(images.connectors);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
   if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
   return values;
@@ -1845,7 +1831,7 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   else await ensureModelRoute();
   if (services.length === 0) await restoreExistingSandboxDefaults();
   // 토큰을 넣을 화면이 떠 있어야 하므로 다 띄운 뒤에 멈춘다
-  const problem = restedModelProblem();
+  const problem = modelRouteProblem();
   if (problem)
     throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
   pruneImages(DOCKER_PRUNE_STEPS);
@@ -2031,7 +2017,7 @@ function startRouteWatch(): void {
   closeSync(out);
 }
 
-/** 한 번 맞춘다. 실패하면 까닭만 알린다. 쉬게 함이 맞춰지지 않은 것은 restedModelProblem 이 잡는다. */
+/** 한 번 맞춘다. 실패하면 까닭만 알린다. 돌면 안 되는 상태는 modelRouteProblem 이 잡는다. */
 async function trySyncModelRoute(): Promise<void> {
   try {
     await syncModelRoute(routePaths(), log);
@@ -2049,26 +2035,26 @@ async function trySyncModelRoute(): Promise<void> {
  * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
  */
 async function prepareModelRoute(): Promise<void> {
-  stopWatch(routePaths());
-  await trySyncModelRoute();
+  const paths = routePaths();
+  stopWatch(paths);
+  await syncPastStaleList(paths, log, trySyncModelRoute);
   startRouteWatch();
 }
 
 /**
  * 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다.
  * 쉬게 한 provider 가 있으면 감시의 다음 주기를 기다리지 않고 지금 맞추고, 그 설정을 모르는 옛 감시는 바꿔 띄운다.
+ * Claude 범주를 켜지 못한 까닭이 남았을 때도 바꿔 띄워, 고친 뒤의 `up hermes` 가 옛 까닭으로 실패하지 않게 한다.
  */
 export async function ensureModelRoute(): Promise<void> {
-  const paths = routePaths();
-  const resting = Object.keys(readRested(paths.rest)).length > 0;
-  if (!watchAlive(paths) || (resting && !watchReadsRest(paths)))
-    await prepareModelRoute();
-  else if (resting) await trySyncModelRoute();
+  const check = routeCheck(routePaths());
+  if (check === "restart") await prepareModelRoute();
+  else if (check === "sync") await trySyncModelRoute();
 }
 
-/** 쉬게 함 때문에 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
-export function restedModelProblem(): string | undefined {
-  return restBlocker(routePaths());
+/** 모델이 맞지 않아 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
+export function modelRouteProblem(): string | undefined {
+  return routeBlocker(routePaths());
 }
 
 /** 설정 파일은 모든 슬롯이 함께 쓴다. 읽기부터 이름 바꾸기까지 잠가, 겹친 `rest` 가 먼저 저장한 것을 지우지 않게 한다. */

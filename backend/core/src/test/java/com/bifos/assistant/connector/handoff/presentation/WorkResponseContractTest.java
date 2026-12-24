@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
@@ -132,7 +133,7 @@ class WorkResponseContractTest {
         when(conversation.id()).thenReturn(10L);
         when(access.requireOwn(any(CurrentUser.class), any(UUID.class))).thenReturn(conversation);
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class),
+            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class), cardKeys(),
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
                 mock(ConnectorActionRepository.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
                 currentUser, Clock.systemUTC(), loginDisplays()),
@@ -210,13 +211,14 @@ class WorkResponseContractTest {
         when(logins.retry(USER, 10L, HANDOFF)).thenReturn(expiredApproval());
         when(logins.action(USER, 10L, HANDOFF, "a1a1a1a1")).thenReturn(full);
         when(logins.method(USER, 10L, HANDOFF, "c1c1c1c1")).thenReturn(full.withUnpressed("네이버"));
-        when(logins.submit(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(bare);
+        when(logins.submit(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(full.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED));
 
         String login = "/api/v1/chat/conversations/{id}/handoffs/{handoffId}/login";
-        mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk()).andExpect(jsonPath("$.unpressed").doesNotExist());
+        mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk()).andExpect(jsonPath("$.unpressed").doesNotExist())
+            .andExpect(jsonPath("$.refusedReason").doesNotExist());
         mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk());
         mvc.perform(post(login, CONVERSATION, HANDOFF).contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"u\"}"))
-            .andExpect(status().isOk());
+            .andExpect(status().isOk()).andExpect(jsonPath("$.refusedReason").value("site_changed"));
         for (String step : List.of("/screen", "/done", "/retry")) {
             mvc.perform(post(login + step, CONVERSATION, HANDOFF)).andExpect(status().isOk());
         }

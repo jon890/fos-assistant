@@ -141,7 +141,7 @@ public class McpBrowserActPlan {
                 Map.of("status", PAYMENT_POPUP_REFUSED, "message", resources.text(BrowserToolText.PAYMENT_POPUP_REFUSED_MESSAGE)),
                 ToolFailureText.alternative(PAYMENT_POPUP_REFUSED, resources.text(BrowserToolText.PAYMENT_POPUP_REFUSED_NEXT))));
         }
-        PageActResult result = acts.dismissPaymentPopup(caller.user().id(), view, steps.getFirst().ref(), actLog, caller.browserTabScope());
+        PageActResult result = acts.dismissPaymentPopup(caller.browserKey(), view, steps.getFirst().ref(), actLog, caller.browserTabScope());
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.stoppedByDialog()) {
             return Optional.of(dialogOpen(result, true));
@@ -172,6 +172,14 @@ public class McpBrowserActPlan {
         String rule = read.paymentRule().isEmpty() ? "unknown" : read.paymentRule();
         log.info("브라우저 결제 화면 판정 executionId={} rule={}", caller.executionId(), rule);
         return "payment_screen:" + rule;
+    }
+
+
+    /** 본인 인증 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
+    public static String identityRule(McpCaller caller, PageRead read) {
+        String rule = read.authenticationRule().isEmpty() ? "unknown" : read.authenticationRule();
+        log.info("브라우저 본인 인증 화면 판정 executionId={} rule={}", caller.executionId(), rule);
+        return "identity_screen:" + rule;
     }
 
 
@@ -510,7 +518,7 @@ public class McpBrowserActPlan {
     Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
         PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown) {
         boolean stop = request.stopLabel() != null;
-        PageActResult result = acts.act(caller.user().id(), view, request.screen(),
+        PageActResult result = acts.act(caller.browserKey(), view, request.screen(),
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {
@@ -592,17 +600,19 @@ public class McpBrowserActPlan {
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
         var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
-            String next = opened.message();
-            if (next.contains("사용자가 결제를 그만뒀다")) {
-                next += " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다.";
-            }
-            Map<String, Object> refused = new LinkedHashMap<>(dialogFields(outcome.body()));
-            refused.put("status", "payment_handoff_refused");
-            refused.put("message", opened.message());
-            return McpToolService.jsonFailure(refused,
-                ToolFailureText.alternative("payment_handoff_refused", next));
+            return paymentRefused(opened.message(), outcome.body());
         }
         return handedOff(outcome.body().get("done"), opened.message(), outcome.body());
+    }
+
+
+    /** 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다. */
+    private static Map<String, Object> paymentRefused(String message, Map<String, Object> met) {
+        String next = message.contains("사용자가 결제를 그만뒀다") ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
+        Map<String, Object> refused = new LinkedHashMap<>(dialogFields(met));
+        refused.put("status", "payment_handoff_refused");
+        refused.put("message", message);
+        return McpToolService.jsonFailure(refused, ToolFailureText.alternative("payment_handoff_refused", next));
     }
 
 
@@ -627,8 +637,12 @@ public class McpBrowserActPlan {
      */
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment, Map<String, Object> met) {
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
-        if (requested && payment && payments != null) {
-            payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
+        if (payment && payments != null) {
+            // 사람이 이미 마쳤거나 그만둔 구매면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
+            Optional<String> refusal = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
+            if (refusal.isPresent()) {
+                return paymentRefused(refusal.get(), met);
+            }
         }
         return handedOff(done, resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE), met);
     }

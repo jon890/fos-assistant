@@ -153,7 +153,7 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
         stub().willAnswer(command -> answer("다시 쓴 답"));
         chat.retryQuestion(user, conversationId, event -> {
         });
-        skills.runScheduled(user, conversationId, "예약 작업", delegated, null);
+        skills.runScheduled(user, conversationId, "예약 작업", delegated, null, false);
         awaitIdle();
 
         assertThat(linkedOrigins(retried)).as("다시 시도한 실행").containsExactly(true);

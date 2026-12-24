@@ -19,6 +19,8 @@ import { useComposerInput } from "./use-composer-input";
 import { useComposerOutgoing } from "./use-composer-outgoing";
 import { useOutgoingNavigation } from "./use-outgoing-navigation";
 import {
+  isDocumentName,
+  manyPhotosNotice,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
 } from "./composer-attachment-utils";
@@ -103,6 +105,10 @@ export function Composer(props: Props) {
   } = composerInput;
   const canAttachText = acceptsAttachments && readsDocuments !== false;
   const remaining = MAX_MESSAGE_LENGTH - value.length;
+  const photoCount = items.filter(
+    (item) => item.status !== "error" && !isDocumentName(item.file.name),
+  ).length;
+  const photosNotice = manyPhotosNotice(photoCount, reply?.target);
 
   useEffect(() => {
     onBlockingChange?.(blocking);
@@ -147,6 +153,15 @@ export function Composer(props: Props) {
           className="mb-2 text-xs text-muted-foreground"
         >
           {pickNotice}
+        </p>
+      ) : null}
+
+      {photosNotice ? (
+        <p
+          data-testid="many-photos-notice"
+          className="mb-2 text-xs text-muted-foreground"
+        >
+          {photosNotice}
         </p>
       ) : null}
 
