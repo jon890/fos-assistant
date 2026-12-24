@@ -18,6 +18,8 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
+import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
+import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.application.LastPurchaseCard;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -94,13 +96,21 @@ public class PurchasePaymentExecutions {
     /** 결제 묶음 전이다. {@code connector.payment} 가 이 클래스를 쓰므로 늦게 꺼낸다(설계 DECISION37). */
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
     private final CardBrowserKeys browserKeys;
+    private final PurchaseSubmissionTurn submissions;
 
 
-    /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
+    /**
+     * 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다.
+     *
+     * @throws AnotherPurchaseSubmitting 같은 사용자의 다른 구매가 제출 중이면. 승인은 적히지 않는다
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectorAction approved(ConnectorBinding binding, AgentExecution origin, String tool, Long productOfferId, Instant expiresAt,
         PurchasePaymentEvidence approved) {
         financial.requireOpen();
+        if (!submissions.free(origin.userId(), null)) {
+            throw new AnotherPurchaseSubmitting();
+        }
         String raw = JSON.writeValueAsString(approved);
         Instant now = clock.instant();
         var action = action(binding, origin, tool, productOfferId, expiresAt, digest.of("args_json", "{}"), now);

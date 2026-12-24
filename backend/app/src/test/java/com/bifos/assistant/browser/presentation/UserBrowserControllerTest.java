@@ -1,13 +1,21 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.application.UserBrowserLogout;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.application.port.BrowserScreenCards;
+import com.bifos.assistant.browser.application.port.BrowserPayments;
+import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.domain.BrowserUse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.assertj.core.api.Assertions.assertThat;
+import static com.bifos.assistant.testsupport.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
-import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.http.MediaType;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminController;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -48,7 +56,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -90,6 +97,8 @@ class UserBrowserControllerTest {
     GroupSettingStore groupSettings;
 
     private final List<String> containers = new ArrayList<>();
+    private final BrowserPayments payments = mock(BrowserPayments.class);
+    private UserBrowserRevival revival;
 
 
     @BeforeEach
@@ -113,8 +122,8 @@ class UserBrowserControllerTest {
 
 
     @Test
-    @DisplayName("만들고 켜고 끄고 지우는 동안 상태와 유휴 시간을 돌려준다")
-    void createsStartsStopsAndDeletes() throws Exception {
+    @DisplayName("브라우저를 쓴 적이 있는지와 유휴 시간을 돌려주고, 모든 사이트에서 로그아웃하면 모든 자리를 비운다")
+    void showsUseAndLogsOut() throws Exception {
         MockMvc mvc = mvc(true);
 
         mvc.perform(get("/api/v1/browser"))
@@ -123,74 +132,39 @@ class UserBrowserControllerTest {
             .andExpect(jsonPath("$.exists").value(false))
             .andExpect(jsonPath("$.idleTimeoutSeconds").value(600))
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.exists").value(true))
-            .andExpect(jsonPath("$.status").value("STOPPED"))
-            .andExpect(jsonPath("$.lastError").isEmpty())
-            .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser"))
-            .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_EXISTS.name()))
-            .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/start"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("RUNNING"))
-            .andExpect(jsonPath("$.startedAt").isNotEmpty())
-            .andExpect(jsonPath("$.lastActiveAt").isNotEmpty())
-            .andExpect(matchesContract("browser"));
+        startBrowser();
+        UserBrowserServiceTestFactory.seat(repository, browser(MEMBER.id(), "turn:2"), 2);
         mvc.perform(get("/api/v1/browser"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("RUNNING"))
+            .andExpect(jsonPath("$.exists").value(true))
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/stop"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("STOPPED"))
-            .andExpect(matchesContract("browser"));
+
         mvc.perform(delete("/api/v1/browser")).andExpect(status().isNoContent())
             .andExpect(matchesContract("browser"));
-        mvc.perform(get("/api/v1/browser")).andExpect(jsonPath("$.exists").value(false))
-            .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/start"))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_NOT_FOUND.name()))
-            .andExpect(matchesContract("browser"));
+
+        assertThat(repository.findByUserIdOrderBySeatNoAsc(MEMBER.id())).allSatisfy(seat -> {
+            assertThat(seat.key()).isEmpty();
+            assertThat(seat.status()).isEqualTo(UserBrowserStatus.STOPPED);
+        });
+        assertThat(containers).isEmpty();
     }
 
 
     @Test
-    @DisplayName("직접 할게요는 대화 번호를 넘겨 잠그고, 돌려주기는 멈춘 일의 카드 번호를 함께 넘길 수 있다. 승인한 실행 중이면 409, 대화 번호 모양이 틀리면 400 이다")
-    void takesOverAndGivesBack() throws Exception {
+    @DisplayName("구매를 제출하거나 결제 인증을 기다리는 동안에는 로그아웃을 409 로 거절하고 어느 브라우저도 끄지 않는다")
+    void refusesLogoutWhilePaying() throws Exception {
         MockMvc mvc = mvc(true);
+        startBrowser();
+        when(payments.paying(MEMBER.id())).thenReturn(true);
 
-        mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"conversationId\":\"conv-1\"}")).andExpect(status().isNoContent())
-            .andExpect(matchesContract("browser"));
-        verify(holds).takeOver(MEMBER.id(), "conv-1");
-        mvc.perform(post("/api/v1/browser/takeover")).andExpect(status().isNoContent())
-            .andExpect(matchesContract("browser"));
-        verify(holds).takeOver(MEMBER.id(), null);
-        mvc.perform(post("/api/v1/browser/give-back")).andExpect(status().isNoContent())
-            .andExpect(matchesContract("browser"));
-        verify(holds).giveBack(MEMBER.id(), null);
-        UUID card = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
-        mvc.perform(post("/api/v1/browser/give-back").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"handoffId\":\"" + card + "\"}")).andExpect(status().isNoContent())
-            .andExpect(matchesContract("browser"));
-        verify(holds).giveBack(MEMBER.id(), card);
-
-        mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"conversationId\":\"../x\"}")).andExpect(status().isBadRequest())
-            .andExpect(matchesContract("browser"));
-        doThrow(new ApiException(ErrorCode.BROWSER_APPROVAL_RUNNING, "running")).when(holds).takeOver(MEMBER.id(), "conv-2");
-        mvc.perform(post("/api/v1/browser/takeover").contentType(MediaType.APPLICATION_JSON)
-            .content("{\"conversationId\":\"conv-2\"}"))
+        mvc.perform(delete("/api/v1/browser"))
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.code").value("BROWSER_APPROVAL_RUNNING"))
+            .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_APPROVAL_RUNNING.name()))
             .andExpect(matchesContract("browser"));
-        mvc(false).perform(post("/api/v1/browser/give-back")).andExpect(status().isServiceUnavailable())
-            .andExpect(matchesContract("browser"));
+
+        assertThat(repository.find(browser(MEMBER.id())).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
+
 
 
     @Test
@@ -202,13 +176,10 @@ class UserBrowserControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.enabled").value(false))
             .andExpect(jsonPath("$.exists").doesNotExist())
-            .andExpect(jsonPath("$.status").doesNotExist())
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser"))
+        mvc.perform(delete("/api/v1/browser"))
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value(ErrorCode.BROWSER_DISABLED.name()))
-            .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser/start")).andExpect(status().isServiceUnavailable())
             .andExpect(matchesContract("browser"));
     }
 
@@ -222,11 +193,9 @@ class UserBrowserControllerTest {
             .andExpect(jsonPath("$.exists").value(false))
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
             .andExpect(matchesContract("browser"));
-        mvc.perform(post("/api/v1/browser")).andExpect(status().isOk())
+        mvc.perform(get("/api/v1/browser")).andExpect(status().isOk())
             .andExpect(jsonPath("$.agentControl.enabled").value(true))
             .andExpect(jsonPath("$.agentControl.adminAllowed").value(true))
-            .andExpect(jsonPath("$.owner.owner").value("NONE"))
-            .andExpect(jsonPath("$.owner.human").doesNotExist())
             .andExpect(matchesContract("browser"));
 
         mvc.perform(put("/api/v1/browser/agent-control").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
@@ -282,9 +251,7 @@ class UserBrowserControllerTest {
     @DisplayName("관리자는 모든 브라우저를 사용자 이름과 함께 보고 번호로 끄고 지운다")
     void letsAdminListStopAndDelete() throws Exception {
         MockMvc mvc = mvc(true);
-        mvc.perform(post("/api/v1/browser"));
-        mvc.perform(post("/api/v1/browser/start"));
-        Long id = repository.findByUserId(MEMBER.id()).orElseThrow().id();
+        Long id = startBrowser();
         signIn(ADMIN);
 
         mvc.perform(get("/api/v1/admin/browsers"))
@@ -308,7 +275,12 @@ class UserBrowserControllerTest {
     }
 
 
-    private final BrowserHandovers holds = mock(BrowserHandovers.class);
+    /** 그 일에 자리를 배정하고 브라우저를 켠 뒤 그 번호를 돌려준다. */
+    private Long startBrowser() {
+        Long id = UserBrowserServiceTestFactory.seat(repository, MEMBER.id());
+        revival.ensureUsable(browser(MEMBER.id()), BrowserUse.AUTOMATION);
+        return id;
+    }
 
 
     private MockMvc mvc(boolean enabled) {
@@ -323,6 +295,7 @@ class UserBrowserControllerTest {
             new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), new BrowserUsage(),
                 new BrowserAgentTabs(), TestBrowserOwners.nobody(),
                 LiveProperties.fixed(BrowserProperties.class, properties(enabled))));
+        revival = UserBrowserServiceTestFactory.revival(service, repository, runtime);
         CurrentUserProvider currentUser = new CurrentUserProvider();
         UserDisplayNameService names = mock(UserDisplayNameService.class);
         when(names.find(MEMBER.id())).thenReturn("아이");
@@ -330,12 +303,12 @@ class UserBrowserControllerTest {
         return MockMvcBuilders.standaloneSetup(
             new UserBrowserController(
                 service,
+                new UserBrowserLogout(repository, service, profiles(), turns(), payments),
                 currentUser,
-                holds,
                 control,
                 new SseShutdown(),
-                UserBrowserServiceTestFactory.revival(service, repository, runtime, mock(BrowserHumanHold.class)),
-                TestBrowserOwners.nobody()),
+                revival,
+                mock(BrowserScreenCards.class)),
             new UserBrowserAdminController(service, names, currentUser, control))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
@@ -438,5 +411,16 @@ class UserBrowserControllerTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null, null);
+    }
+
+
+    /** 로그아웃하는 일을 바로 부르는 차례 줄이다. 줄의 규칙은 {@code BrowserTurnsTest} 가 본다. */
+    private static BrowserTurns turns() {
+        BrowserTurns turns = mock(BrowserTurns.class);
+        doAnswer(call -> {
+            call.getArgument(1, Runnable.class).run();
+            return null;
+        }).when(turns).withoutSeats(any(), any());
+        return turns;
     }
 }

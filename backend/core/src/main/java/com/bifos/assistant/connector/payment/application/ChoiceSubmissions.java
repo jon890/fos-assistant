@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.approval.application.port.PurchaseSubmissionTurn;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
@@ -22,6 +23,7 @@ import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -43,6 +45,8 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     private final HandoffOpenings openings;
     private final ConnectorActionBodies bodies;
     private final Clock clock;
+    private final AppUserRepository users;
+    private final PurchaseSubmissionTurn submitting;
     /**
      * 결제를 보낸 뒤 결과를 확인하는 상태다. 이때만 늦게 뜬 인증을 그 결제의 인증으로 본다. 새 승인 카드를 기다리거나({@code REAPPROVING}) 다시 보내거나 다시 여는
      * 동안의 인증은 예전 시도의 화면이라 넘기지 않는다. 넘기면 새 승인 카드가 묶음 없는 승인이 되어 두 번째 결제가 추적 없이 나갈 수 있다.
@@ -53,6 +57,10 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Claim> claim(AgentExecution caller, Bound bound, Order order) {
+        users.findByIdForUpdate(caller.userId()).orElseThrow();
+        if (!submitting.free(caller.userId(), null)) {
+            throw new AnotherSubmitting();
+        }
         var offer = offers.submitting(caller, bound, order);
         if (offer.isEmpty()) {
             return Optional.empty();

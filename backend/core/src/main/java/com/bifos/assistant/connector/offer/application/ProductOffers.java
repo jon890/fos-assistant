@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -41,6 +42,7 @@ import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.text.NumberFormat;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +72,9 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class ProductOffers {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 다른 구매의 제출이 끝나기를 기다리는 상한과 다시 보는 간격이다. */
+    private static final Duration SUBMIT_WAIT = Duration.ofMinutes(5);
+    private static final Duration SUBMIT_POLL = Duration.ofSeconds(1);
     private final LastChoiceOffers lastChoices;
     private final ChoiceCards choiceCards;
     private final PurchaseOrigins origins;
@@ -337,9 +342,14 @@ public class ProductOffers {
             String key = BrowserTurnKeys.offer(offerId);
             BrowserKey browserKey = browserOf(own);
             approvals.enter(browserKey, key, () -> {
-                var started = decide(user, offerId, decision, tool).started();
-                if (started != null) {
-                    approvals.handOff(browserKey, key, "purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
+                try {
+                    var started = decide(user, offerId, decision, tool).started();
+                    if (started != null) {
+                        approvals.handOff(browserKey, key, "purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
+                    }
+                } catch (AnotherPurchaseSubmitting ex) {
+                    // 다른 일이 결제를 제출하는 중이다. 이 일의 차례를 쥔 채 요청 밖에서 기다렸다가 다시 결정한다
+                    approvals.handOff(browserKey, key, "purchase-wait-" + offerId, () -> payAfterOthers(user, offerId, decision, tool));
                 }
                 return true;
             }, () -> log.info("browser turn wait gave up for purchase offerId={}", offerId));
@@ -356,6 +366,28 @@ public class ProductOffers {
             stopSubtaskOf(user, own.originExecutionId());
         }
         return viewOf(user, offerId);
+    }
+
+
+    /** 다른 구매의 제출이 끝나면 승인을 적고 결제한다. {@link #SUBMIT_WAIT} 안에 끝나지 않으면 승인하지 않은 카드로 두어 사람이 다시 누를 수 있게 한다. */
+    private void payAfterOthers(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool) {
+        long until = System.nanoTime() + SUBMIT_WAIT.toNanos();
+        while (System.nanoTime() < until) {
+            try {
+                Thread.sleep(SUBMIT_POLL.toMillis());
+                var started = decide(user, offerId, decision, tool).started();
+                if (started != null) {
+                    drafts.execute(user.id(), started);
+                }
+                return;
+            } catch (AnotherPurchaseSubmitting ex) {
+                log.debug("다른 구매의 제출을 기다림 offerId={}", offerId);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+        log.info("다른 구매의 제출이 끝나지 않아 승인을 적지 않음 offerId={}", offerId);
     }
 
 

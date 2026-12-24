@@ -1,5 +1,10 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import static com.bifos.assistant.testsupport.BrowserKeys.browser;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import com.bifos.assistant.browser.application.port.HumanCharge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -44,7 +49,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * 켜진 브라우저를 쓰려는 자리의 진입점이 열쇠를 받지 못했거나 동작이 모자란 브라우저를 껐다 켜는 것을 실제 DB 와 대역 서비스로 본다. 규칙은
@@ -54,6 +58,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class UserBrowserVersionMatchTest {
 
     private static final long USER = 101L;
+    private static final Instant NOW = Instant.parse("2026-12-08T00:00:00Z");
     private static final String IMAGE = "example/browser:test";
     private static final String COMMIT = "a".repeat(40);
     private static final Set<BrowserUse> BOTH = EnumSet.of(BrowserUse.AUTOMATION, BrowserUse.HUMAN_SCREEN);
@@ -64,9 +69,6 @@ class UserBrowserVersionMatchTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    @Autowired
-    PlatformTransactionManager transactions;
-
     private FakeBrowserRuntime runtime;
     /** 이 컨테이너가 표에 있는 동안 서비스가 동작이 모자라다고 답한다. 대역 proxy 는 모든 컨테이너에 같은 주소를 준다. */
     private final Set<String> lacking = ConcurrentHashMap.newKeySet();
@@ -74,7 +76,8 @@ class UserBrowserVersionMatchTest {
     private final Set<String> down = ConcurrentHashMap.newKeySet();
     private FakeBrowserService link;
     private BrowserLoginHold loginHold;
-    private BrowserHumanHold holds;
+    /** 사람이 카드로 브라우저를 넘겨받아 쓰고 있는가. */
+    private final AtomicBoolean human = new AtomicBoolean();
     /** 넘기기 카드가 열려 있는가. */
     private final AtomicBoolean handoff = new AtomicBoolean();
     private UserBrowserService service;
@@ -93,6 +96,7 @@ class UserBrowserVersionMatchTest {
         lacking.clear();
         down.clear();
         handoff.set(false);
+        human.set(false);
         expectedCommit = null;
         commits.clear();
         runtime.nextImage(IMAGE);
@@ -109,9 +113,6 @@ class UserBrowserVersionMatchTest {
             return stale ? ServiceState.STALE : ServiceState.READY;
         });
         loginHold = new BrowserLoginHold();
-        holds = new BrowserHumanHold(
-            repository, userId -> false, new BrowserAgentTabs(), Clock.systemUTC(), transactions, loginHold, event -> {
-            });
         service = service(Duration.ofSeconds(5));
         revival = revival(service);
     }
@@ -130,7 +131,7 @@ class UserBrowserVersionMatchTest {
         jdbc.update("UPDATE user_browser SET service_container_id = NULL WHERE user_id = ?", USER);
         int asked = link.stateCalls();
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isTrue();
         assertThat(link.stateCalls() - asked).as("새 컨테이너를 켤 때의 준비 확인만 부른다").isEqualTo(1);
@@ -146,7 +147,7 @@ class UserBrowserVersionMatchTest {
         start();
         jdbc.update("UPDATE user_browser SET service_container_id = 'other' WHERE user_id = ?", USER);
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
@@ -158,7 +159,7 @@ class UserBrowserVersionMatchTest {
     void keepsMatchingBrowser() {
         start();
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
@@ -172,7 +173,7 @@ class UserBrowserVersionMatchTest {
         start();
         lacking.add("c1");
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
@@ -185,7 +186,7 @@ class UserBrowserVersionMatchTest {
         start();
         link.answer(ServiceState.UNREACHABLE);
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
@@ -194,17 +195,16 @@ class UserBrowserVersionMatchTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 브라우저는 버전이 맞지 않아도 자동이 끄지 않고 사람 잠금도 그대로다")
+    @DisplayName("사람이 쥔 브라우저는 버전이 맞지 않아도 자동이 끄지 않는다")
     void defersWhileHumanHolds() {
         start();
-        holds.takeOver(USER, null);
+        human.set(true);
         lacking.add("c1");
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
-        assertThat(holds.held(USER)).isTrue();
     }
 
 
@@ -214,8 +214,8 @@ class UserBrowserVersionMatchTest {
         Long browserId = start();
         lacking.add("c1");
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
-            assertThat(revival.ensureUsable(USER, BrowserUse.AUTOMATION).restarted()).isFalse();
+        try (BrowserUsageHandle ignored = loginHold.hold(browser(USER), browserId)) {
+            assertThat(revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION).restarted()).isFalse();
         }
 
         assertThat(runtime.containers()).containsOnlyKeys("c1");
@@ -229,11 +229,11 @@ class UserBrowserVersionMatchTest {
         lacking.add("c1");
         handoff.set(true);
 
-        assertThat(revival.ensureUsable(USER, BrowserUse.AUTOMATION).restarted()).isFalse();
+        assertThat(revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION).restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
 
         handoff.set(false);
-        assertThat(revival.ensureUsable(USER, BrowserUse.AUTOMATION).restarted()).isTrue();
+        assertThat(revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION).restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
     }
 
@@ -244,39 +244,24 @@ class UserBrowserVersionMatchTest {
         link.using(BOTH);
         start();
         link.answer(ServiceState.UNREACHABLE);
-        assertThat(revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN).restarted()).isFalse();
+        assertThat(revival.ensureUsable(browser(USER), BrowserUse.HUMAN_SCREEN).restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
     }
 
 
     @Test
-    @DisplayName("사람의 화면 열기가 서비스 동작을 쓰게 되면 사람이 쥐었고 카드가 열려 있어도 껐다 켜고 사람 잠금을 유지한다")
-    void humanScreenRestartsAndKeepsHumanHold() {
+    @DisplayName("사람의 화면 열기가 서비스 동작을 쓰게 되면 사람이 쥐었고 카드가 열려 있어도 껐다 켠다")
+    void humanScreenRestartsEvenWhileHumanUses() {
         link.using(BOTH);
         start();
-        holds.takeOver(USER, null);
+        human.set(true);
         handoff.set(true);
         lacking.add("c1");
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.HUMAN_SCREEN);
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
-        assertThat(row().heldByHuman()).as("껐다 켠 뒤에도 사람이 쥐고 있다").isTrue();
-        assertThat(holds.held(USER)).as("비서 도구의 시작이 보는 사람 잠금 판정").isTrue();
-    }
-
-
-    @Test
-    @DisplayName("사람이 쥐지 않은 브라우저를 화면 열기로 껐다 켜면 사람 잠금이 생기지 않는다")
-    void humanScreenRestartAddsNoHoldWhenNotHeld() {
-        link.using(BOTH);
-        start();
-        lacking.add("c1");
-
-        assertThat(revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN).restarted()).isTrue();
-
-        assertThat(holds.held(USER)).isFalse();
     }
 
 
@@ -287,8 +272,8 @@ class UserBrowserVersionMatchTest {
         Long browserId = start();
         lacking.add("c1");
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
-            assertThatThrownBy(() -> revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN))
+        try (BrowserUsageHandle ignored = loginHold.hold(browser(USER), browserId)) {
+            assertThatThrownBy(() -> revival.ensureUsable(browser(USER), BrowserUse.HUMAN_SCREEN))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         }
 
@@ -303,13 +288,13 @@ class UserBrowserVersionMatchTest {
 
         for (int round = 1; round <= 3; round++) {
             lacking.add("c" + round);
-            assertThat(revival.ensureUsable(USER, BrowserUse.AUTOMATION).restarted()).as("%d 번째 껐다 켜기", round).isTrue();
+            assertThat(revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION).restarted()).as("%d 번째 껐다 켜기", round).isTrue();
         }
 
         assertThat(runtime.containers()).containsOnlyKeys("c4");
         // 되살리기로 적지 않았으므로 바로 뒤의 되살리기도 상한에 걸리지 않는다
         down.add("c4");
-        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(revival.ensureReachable(browser(USER)).restarted()).isTrue();
     }
 
 
@@ -318,11 +303,11 @@ class UserBrowserVersionMatchTest {
     void versionRestartIgnoresRevivalLimit() {
         start();
         down.add("c1");
-        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(revival.ensureReachable(browser(USER)).restarted()).isTrue();
         // 방금 되살렸으므로 되살리기는 1분 동안 거절된다
         lacking.add("c2");
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(browser(USER));
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c3");
@@ -336,7 +321,7 @@ class UserBrowserVersionMatchTest {
         UserBrowserRevival quick = revival(service(Duration.ofMillis(300)));
         link.answer(ServiceState.MISMATCH);
 
-        assertThatThrownBy(() -> quick.ensureUsable(USER, BrowserUse.AUTOMATION))
+        assertThatThrownBy(() -> quick.ensureUsable(browser(USER), BrowserUse.AUTOMATION))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
 
@@ -368,11 +353,11 @@ class UserBrowserVersionMatchTest {
         lacking.add("c1");
         // 먼저 만든 진입점은 기존 대역으로 재시작하고, 새 진입점에는 그 뒤에야 옛 준비 응답이 도착한다.
         link = FakeBrowserService.states(address -> {
-            revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+            revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
             return ServiceState.READY;
         });
 
-        ReachableBrowser reached = revival(service).ensureReachable(USER);
+        ReachableBrowser reached = revival(service).ensureReachable(browser(USER));
 
         assertThat(reached.endpoint().containerId()).isEqualTo("c2");
         assertThat(reached.restarted()).isTrue();
@@ -393,13 +378,13 @@ class UserBrowserVersionMatchTest {
             return addressAlreadyRead ? address : runtime.cdpAddress("c1");
         }).when(delayed).cdpAddress("c1");
         UserBrowserRevival slow = revival(service(Duration.ofSeconds(5), delayed));
-        FutureTask<ReachableBrowser> first = new FutureTask<>(() -> slow.ensureUsable(USER, BrowserUse.AUTOMATION));
+        FutureTask<ReachableBrowser> first = new FutureTask<>(() -> slow.ensureUsable(browser(USER), BrowserUse.AUTOMATION));
         new Thread(first).start();
 
         ReachableBrowser two;
         try {
             assertThat(lookup.await(10, TimeUnit.SECONDS)).isTrue();
-            two = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+            two = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
         } finally {
             resume.countDown();
         }
@@ -414,11 +399,11 @@ class UserBrowserVersionMatchTest {
 
 
     @Test
-    @DisplayName("사람이 쥔 브라우저를 껐다 켜는 도중에 온 비서 도구 호출은 켜지기를 기다린 뒤 사람이 쥔 브라우저를 본다")
-    void toolCallDuringRestartSeesHumanHold() throws Exception {
+    @DisplayName("사람이 쥔 브라우저를 껐다 켜는 도중에 온 비서 도구 호출은 켜지기를 기다린 뒤 새 브라우저를 받고 다시 끄지 않는다")
+    void toolCallDuringRestartWaitsForNewBrowser() throws Exception {
         link.using(BOTH);
         start();
-        holds.takeOver(USER, null);
+        human.set(true);
         lacking.add("c1");
         CountDownLatch starting = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -427,20 +412,17 @@ class UserBrowserVersionMatchTest {
             starting.countDown();
             awaitLatch(release);
         });
-        FutureTask<ReachableBrowser> screen = new FutureTask<>(() -> revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN));
+        FutureTask<ReachableBrowser> screen = new FutureTask<>(() -> revival.ensureUsable(browser(USER), BrowserUse.HUMAN_SCREEN));
         new Thread(screen).start();
         assertThat(starting.await(10, TimeUnit.SECONDS)).as("껐다 켜기가 새 컨테이너를 켜기 시작했다").isTrue();
         assertThat(row().status()).isEqualTo(UserBrowserStatus.STARTING);
-        FutureTask<Boolean> tool = new FutureTask<>(() -> {
-            revival.ensureReachable(USER);
-            return holds.held(USER);
-        });
+        FutureTask<ReachableBrowser> tool = new FutureTask<>(() -> revival.ensureReachable(browser(USER)));
         new Thread(tool).start();
 
         release.countDown();
 
         assertThat(screen.get(10, TimeUnit.SECONDS).restarted()).isTrue();
-        assertThat(tool.get(10, TimeUnit.SECONDS)).as("기다린 도구 호출이 본 사람 잠금").isTrue();
+        assertThat(tool.get(10, TimeUnit.SECONDS).endpoint().containerId()).as("기다린 도구 호출이 받은 브라우저").isEqualTo("c2");
         assertThat(runtime.containers()).as("기다린 호출은 브라우저를 다시 끄지 않는다").containsOnlyKeys("c2");
     }
 
@@ -454,7 +436,7 @@ class UserBrowserVersionMatchTest {
         runtime.image("c1", "example/browser:old");
         int asked = link.stateCalls();
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isTrue();
         assertThat(link.stateCalls() - asked).as("새 컨테이너를 켤 때의 준비 확인만 부른다").isEqualTo(1);
@@ -469,7 +451,7 @@ class UserBrowserVersionMatchTest {
         start();
         runtime.image("c1", "example/browser:old");
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
@@ -484,11 +466,11 @@ class UserBrowserVersionMatchTest {
         rebuild();
         commits.put("c1", "b".repeat(40));
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
-        assertThat(revival.ensureUsable(USER, BrowserUse.AUTOMATION).restarted()).isFalse();
+        assertThat(revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION).restarted()).isFalse();
     }
 
 
@@ -501,7 +483,7 @@ class UserBrowserVersionMatchTest {
         start();
 
         assertThat(row().status()).isEqualTo(UserBrowserStatus.RUNNING);
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
@@ -516,8 +498,8 @@ class UserBrowserVersionMatchTest {
         rebuild();
         commits.put("c1", "b".repeat(40));
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
-            ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        try (BrowserUsageHandle ignored = loginHold.hold(browser(USER), browserId)) {
+            ReachableBrowser reached = revival.ensureUsable(browser(USER), BrowserUse.AUTOMATION);
 
             assertThat(reached.restarted()).isFalse();
             assertThat(runtime.containers()).containsOnlyKeys("c1");
@@ -534,32 +516,32 @@ class UserBrowserVersionMatchTest {
 
     /** 브라우저를 만들어 켜고 그 번호를 준다. 컨테이너는 {@code c1} 이다. */
     private Long start() {
-        Long id = service.create(USER).id();
-        service.start(USER);
+        Long id = UserBrowserServiceTestFactory.seat(repository, USER);
+        service.start(browser(USER));
         return id;
     }
 
 
     private UserBrowser row() {
-        return repository.findByUserId(USER).orElseThrow();
+        return repository.find(browser(USER)).orElseThrow();
     }
 
 
     private UserBrowserRevival revival(UserBrowserService browsers) {
         BrowserWaitDemand waits = new BrowserWaitDemand() {
             @Override
-            public boolean waiting(long userId, Instant since) {
+            public boolean waiting(BrowserKey browserKey, Instant since) {
                 return false;
             }
 
 
             @Override
-            public boolean handoffOpen(long userId, Instant since) {
+            public boolean handoffOpen(BrowserKey browserKey, Instant since) {
                 return handoff.get();
             }
         };
         UserBrowserRevival built = new UserBrowserRevival(
-            browsers, repository, runtime, link, loginHold, TestBrowserOwners.noCharge(), Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), holds, waits,
+            browsers, repository, runtime, link, loginHold, charge(), Clock.fixed(NOW, ZoneOffset.UTC), waits,
             images);
         // 다시 확인하기 전에 쉬지 않는다
         built.pause = pause -> {
@@ -614,10 +596,7 @@ class UserBrowserVersionMatchTest {
             LiveProperties.fixed(BrowserProperties.class, properties),
             Clock.systemUTC(),
             mock(BrowserScreens.class),
-            holds,
             loginHold,
-            (userId, endpoint) -> {
-            },
             images);
         // 다른 호출의 켜기를 기다릴 때 짧게 쉰다
         built.sleeper = pause -> sleep(Duration.ofMillis(10));
@@ -640,5 +619,12 @@ class UserBrowserVersionMatchTest {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         }
+    }
+
+
+    private BrowserHumanCharge charge() {
+        BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
+        when(charge.cached(any())).thenAnswer(call -> human.get() ? new HumanCharge(true, NOW, null) : HumanCharge.NOBODY);
+        return charge;
     }
 }
