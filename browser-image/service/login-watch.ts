@@ -194,14 +194,9 @@ export function loginWatch(
         ")(" +
         JSON.stringify({ op: "watch", binding }) +
         ")}";
-      let received = false;
+      // 제출마다 보낸다. 틀린 값을 낸 뒤 다시 내거나 비밀번호 보기 같은 다른 단추를 누를 수 있어, 받는 쪽이 마지막 값만 남긴다
       page.event = (method, p) => {
-        if (
-          received ||
-          method !== "Runtime.bindingCalled" ||
-          p.name !== binding ||
-          !opened
-        )
+        if (method !== "Runtime.bindingCalled" || p.name !== binding || !opened)
           return;
         try {
           const [url, line, body] = String(p.payload).split("\n");
@@ -216,7 +211,6 @@ export function loginWatch(
               Buffer.byteLength(values.username) <= 512 &&
               Buffer.byteLength(values.password) <= 512,
           );
-          received = true;
           send({
             type: "submitted",
             host: m.host,
@@ -227,6 +221,8 @@ export function loginWatch(
           stop();
         }
       };
+      // Page 를 켜지 않으면 아래 식이 지금 문서에만 걸리고, 틀린 값을 낸 뒤 새로 열린 문서의 제출을 놓친다
+      await page.send("Page.enable");
       await page.send("Runtime.enable");
       await page.send("Runtime.addBinding", {
         name: binding,
