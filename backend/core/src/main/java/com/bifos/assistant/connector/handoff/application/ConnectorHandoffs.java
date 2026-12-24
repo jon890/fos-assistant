@@ -411,6 +411,19 @@ public class ConnectorHandoffs {
     }
 
 
+    /**
+     * 일을 그만두거나 놓으면서 열린 넘기기 하나를 닫는다. 결제 묶음에 든 넘기기면 묶음도 함께 정리한다({@link PaymentFlowHooks#abandoned}). 닫은 뒤 이어 갈 실행이
+     * 없을 때만 부른다. 사람이 단추로 마치거나 다른 넘기기가 대신하는 길은 {@link #close} 를 쓴다.
+     *
+     * @return 이 호출이 닫았으면 참
+     */
+    @Transactional
+    public boolean abandon(ConnectorAction action, boolean releaseTab, HandoffOutcome outcome) {
+        PaymentFlowHooks hooks = action.paymentRootId() == null ? null : paymentFlows.getIfAvailable();
+        return hooks == null ? close(action, releaseTab, outcome) : hooks.abandoned(action, releaseTab, outcome);
+    }
+
+
     /** 활동 시각과 주인까지 확인해 닫은 로그인도 기존 알림과 탭 정리를 거친다. */
     public boolean finishClosed(ConnectorAction action, boolean releaseTab, HandoffOutcome outcome) {
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());

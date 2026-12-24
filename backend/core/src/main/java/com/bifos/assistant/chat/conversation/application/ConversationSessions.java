@@ -62,6 +62,24 @@ public class ConversationSessions {
     }
 
 
+    /**
+     * 루트 session 이 아직 이 객체가 아는 값일 때만 새 session 으로 바꾼다. 그 사이 다른 쪽이 바꿨으면 바꾸지 않고 거짓을 돌려준다.
+     *
+     * <p>이 객체의 값은 바꾸지 않는다. 부르는 쪽의 트랜잭션이 되돌려질 수 있어, 커밋한 뒤 {@link #refresh} 로 옮긴다.
+     */
+    public boolean replaceIfRootUnchanged(Conversation conversation) {
+        return conversationWriter.replaceSessionsIfRoot(
+            conversation.id(), conversation.hermesRootSessionId(), RunSession.newSessionId()) == 1;
+    }
+
+
+    /** 저장된 두 session 을 다시 읽어 이 객체에 옮긴다. 대화가 없으면 그대로 둔다. */
+    public void refresh(Conversation conversation) {
+        conversations.findById(conversation.id())
+            .ifPresent(stored -> conversation.adoptSessions(stored.hermesSessionId(), stored.hermesRootSessionId()));
+    }
+
+
     private static RunSession sessionOf(Conversation conversation) {
         return RunSession.ofConversation(conversation.hermesSessionId(), conversation.hermesRootSessionId());
     }

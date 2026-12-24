@@ -478,6 +478,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 인증이 만료돼 같은 선택으로 다시 준비하는 카드의 선택이다. 이미 제출에 썼거나 다시 고르게 한 카드면 빈 값이다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LastChoice> reopened(Long userId, UUID id, Long rootId) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId)
+            .filter(row -> row.lastChoice() && rootId.equals(row.actionId()) && row.status() == OfferStatus.CHOSEN)
+            .map(cards::read).filter(LastChoice::reopening);
+    }
+
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeRetry(Long userId, UUID id, Long rootId) {
         var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);

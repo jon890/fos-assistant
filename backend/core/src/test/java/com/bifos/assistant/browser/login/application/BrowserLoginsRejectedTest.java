@@ -31,6 +31,8 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import com.bifos.assistant.testsupport.LogCapture;
+import ch.qos.logback.classic.Level;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -483,4 +485,100 @@ class BrowserLoginsRejectedTest {
         assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
     }
 
+
+    /** 제출한 두 칸이 다시 보이고 판단이 {@code message} 를 까닭으로 옮긴 답이다. */
+    private static String cameBack(String message) {
+        return CREDENTIALS.replace("}", ", \"error\": 0, \"message\": \"" + message + "\"}");
+    }
+
+
+    @Test
+    @DisplayName("제출한 칸으로 돌아온 화면에서 판단이 사이트 안내를 옮겼으면 카드가 그 까닭을 칸 위에 보인다")
+    void cameBackShowsSiteReason() {
+        LoginCardState card = submitted(UUID.randomUUID(), screen(5, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요"));
+
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.siteMessage()).isEqualTo("잠시 뒤 다시 하래요");
+        assertThat(card.hint()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("제출한 칸으로 돌아왔는데 사이트 안내가 없으면 카드가 사이트가 받지 않았다는 안내와 큰 화면 단추를 보인다")
+    void cameBackWithoutReasonTellsNextStep() {
+        LoginCardState card = submitted(UUID.randomUUID(), screen(5, null, false), CREDENTIALS);
+
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.siteMessage()).isNull();
+        assertThat(card.hint()).isEqualTo(LoginCardMarks.NOT_ACCEPTED);
+        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("판단이 옮긴 까닭에 넣은 비밀번호나 아이디가 들어 있으면 카드와 로그에 남기지 않고 까닭 없는 안내로 바꾼다")
+    void cameBackReasonWithEnteredValueIsDropped() {
+        try (LogCapture logs = LogCapture.of(LoginJudging.class, Level.DEBUG)) {
+            LoginCardState card = submitted(UUID.randomUUID(), screen(5, SITE_TEXT, true), cameBack(SECRET + " 는 틀린 비밀번호예요"));
+
+            assertThat(card.siteMessage()).isNull();
+            assertThat(card.hint()).isEqualTo(LoginCardMarks.NOT_ACCEPTED);
+            assertThat(card.toString()).doesNotContain(SECRET);
+            assertThat(String.join("\n", logs.messages(Level.DEBUG))).doesNotContain(SECRET).doesNotContain(USER);
+        }
+    }
+
+
+    @Test
+    @DisplayName("제출한 칸으로 돌아온 뒤 원격 화면을 열었으면, 화면에서 아무것도 내지 않고 돌아와도 사이트가 받지 않았다는 안내를 달지 않는다")
+    void cameBackAfterScreenHasNoRefusal() {
+        UUID key = UUID.randomUUID();
+        assertThat(submitted(key, screen(5, null, false), CREDENTIALS).hint()).isEqualTo(LoginCardMarks.NOT_ACCEPTED);
+
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        LoginCardState card = logins.view(browser(OWNER), key, STUCK, ORIGIN);
+
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.hint()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("「다 했어요」 의 확인이 늦게 실패한 뒤 화면을 다시 읽는 동안은 로그인이 안 됐다고 하지 않고, 읽은 결과가 끝이 아닐 때 안내를 단다")
+    void lateFailureWaitsForTheNextJudgment() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요"));
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        logins.markNotDone(browser(OWNER), key);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(6, "새 화면", false)));
+
+        LoginCardState reading = logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        LoginCardState read = logins.view(browser(OWNER), key, STUCK, ORIGIN);
+
+        assertThat(reading.step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(reading.hint()).isNull();
+        assertThat(read.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(read.hint()).isEqualTo(LoginCardMarks.NOT_DONE);
+    }
+
+
+    @Test
+    @DisplayName("늦게 끝난 「다 했어요」 가 로그인의 끝이 아니면 카드 읽기마다 안내를 달고, 원격 화면을 다시 열거나 값을 다시 내면 지운다")
+    void lateNotDoneStaysUntilTheNextAct() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요"));
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+
+        logins.markNotDone(browser(OWNER), key);
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).hint()).isEqualTo(LoginCardMarks.NOT_DONE);
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).hint()).as("다음 읽기에도 남는다").isEqualTo(LoginCardMarks.NOT_DONE);
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).hint()).isNull();
+
+        logins.markNotDone(browser(OWNER), key);
+        assertThat(submitted(key, screen(6, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요")).hint()).isNull();
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).hint()).as("다시 낸 뒤의 카드 읽기").isNull();
+    }
 }

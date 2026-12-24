@@ -173,7 +173,7 @@ class LoginCardFollowTest {
 
 
     @Test
-    @DisplayName("접힌 동안 같은 넘기기의 다른 누르기(값 넣기, 원격 화면, 마침)는 BROWSER_LOGIN_BUSY 로 거절한다")
+    @DisplayName("접힌 동안 같은 넘기기의 다른 누르기(값 넣기, 원격 화면)는 BROWSER_LOGIN_BUSY 로 거절한다")
     void otherPressesAreBusyWhileWorking() {
         UUID key = collapsedOnCode();
 

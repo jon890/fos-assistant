@@ -421,6 +421,7 @@ public class LoginCards {
                 entry.username = LoginEntry.replace(entry.username, got.values().username());
             }
             entry.usePassword(got.values().password());
+            entry.valuesRenewed();
             if (entry.provider != null && entry.provider.returned != null && !site.equals(entry.provider.accountSite)) {
                 entry.submits = Math.max(entry.submits, entry.provider.accountSubmits + 1);
             }
@@ -686,6 +687,7 @@ public class LoginCards {
             throw BrowserLogins.busy();
         }
         boolean saveable = savedLogins.available();
+        entry.dropDoubted();
         LoginEntry.Captured got = entry.captured.getAndSet(null);
         // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
         LoginForm form = judged.form();

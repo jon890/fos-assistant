@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>{@link #screen} 은 그 탭의 화면 요약을 모델 판단({@link LoginJudge})에 한 번 보인다. 같은 화면(사용자, 탭, 요약 지문)의 판단은 {@link #JUDGED_FOR}
  * 동안 기억하고, 한 루트 실행과 그 자식에서 판단은 {@link #MAX_JUDGES_PER_RUN} 번까지다. 판단 실패는 기억하지 않아 다음 호출이 다시 판단한다. 같은
- * 화면의 판단이 돌고 있으면 그 결과를 기다린다. 기억과 호출 수는 JVM 메모리에 두고, 부를 때 오래된 항목을 지운다. 화면 요약에는 입력 칸의 값이
+ * 화면의 판단이 돌고 있으면 그 결과를 기다린다. 카드 로그인이 방금 끝을 본 화면이면 판단하지 않고 로그인 화면이 아니라고 답한다. 기억과 호출 수는 JVM 메모리에 두고, 부를 때 오래된 항목을 지운다. 화면 요약에는 입력 칸의 값이
  * 없고, 판단은 값을 넣지 않고 카드를 낼지와 조작을 막을지만 정한다(스펙 DECISION65 의 2026-12-04 개정).
  */
 @Slf4j
@@ -188,6 +188,12 @@ public class LoginPages {
     private ScreenVerdict verdict(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
         Instant now = clock.instant();
         prune(now);
+        if (!loginRequested && elements.justEnded(browserKey.userId(), digest, now)) {
+            // 방금 그 로그인의 끝을 이 화면에서 봤다. 이어 가는 실행이 같은 화면을 처음 본 화면으로 다시 판단하지 않는다. 비서가 로그인이 필요하다고 직접
+            // 알렸으면 앞의 끝 판단이 틀렸을 수 있어 다시 판단한다
+            log.info("login screen judge skipped reason=just_ended site={}", site);
+            return ScreenVerdict.NOT_LOGIN;
+        }
         String key = browserKey.userId() + "\n" + tab + "\n" + loginRequested + "\n" + digest.fingerprint();
         Remembered known = judged.get(key);
         if (known != null) {

@@ -14,6 +14,7 @@ import {
   loginErrorMessage,
   pressedWorking,
   shownLoginSite,
+  workingLineText,
   workingText,
   type LoginCardState,
   type LoginField,
@@ -253,8 +254,13 @@ export function useLoginCard(
     if (result.state.notice !== null || result.state.step !== "DONE") {
       closeScreen();
       accept(result.state, false);
+      // 서버가 아직 확인하는 중이면(`WORKING`) 거절이 아니다. 접힌 줄로 두고 상태를 되풀이해 읽다 끝나면 저절로 넘어간다
       // 안내가 없는 카드면 왜 화면이 닫혔는지 알리지 않으므로 「로그인을 마쳤어요」 의 거절과 같은 안내를 보인다. 거부 카드는 제 문구가 있다
-      if (result.state.notice === null && result.state.step !== "REJECTED")
+      if (
+        result.state.notice === null &&
+        result.state.step !== "REJECTED" &&
+        result.state.step !== "WORKING"
+      )
         setFailure(
           loginErrorMessage("BROWSER_LOGIN_NOT_DONE"),
           result.state.step,
@@ -282,8 +288,8 @@ export function useLoginCard(
   // 접힌 줄의 글이다. 누른 뒤 응답을 기다리는 동안과 서버가 누른 일을 하는 동안(`WORKING`)에 있다
   const workingLine = pending
     ? workingText(state ?? EMPTY_SITE, pending.working, pending.providerName)
-    : state?.step === "WORKING" && state.working
-      ? workingText(state, state.working, pressedProvider)
+    : state
+      ? workingLineText(state, pressedProvider)
       : null;
 
   useRememberedMethod(state, approvalCalls.chooseProvider, expanded);

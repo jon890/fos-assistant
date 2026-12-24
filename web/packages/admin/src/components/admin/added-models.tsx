@@ -112,7 +112,7 @@ export function AddedModels({ category, lock, onSaved }: Props) {
   }
 
   return (
-    <section className="grid gap-2" aria-label="직접 추가한 모델">
+    <section className="grid grid-cols-1 gap-2" aria-label="직접 추가한 모델">
       <h4 className="text-sm font-medium">직접 추가한 모델</h4>
       <p id={helpId} className="text-xs text-muted-foreground">
         목록에 없는 모델은 이름으로 추가해요. 추가하거나 지우면 바로 저장돼요.
@@ -124,7 +124,7 @@ export function AddedModels({ category, lock, onSaved }: Props) {
         onRemove={(model, button) => void remove(model, button)}
       />
       <div className="flex flex-wrap items-end gap-2">
-        <label className="grid min-w-0 flex-1 gap-1 text-sm">
+        <label className="grid min-w-0 grid-cols-1 flex-1 gap-1 text-sm">
           추가할 모델 이름
           <input
             ref={input}
@@ -194,7 +194,7 @@ function AddedModelList({
 
   if (category.addedModels.length === 0) return null;
   return (
-    <ul className="grid gap-1">
+    <ul className="grid grid-cols-1 gap-1">
       {category.addedModels.map((model) => (
         <li
           key={model}
