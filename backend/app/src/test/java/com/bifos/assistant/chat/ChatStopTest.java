@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -50,6 +51,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -579,6 +581,85 @@ class ChatStopTest {
         assertThat(turn.cancelled()).isTrue();
         assertThat(executions.findById(turn.executionId()).orElseThrow().status())
             .isEqualTo(ExecutionStatus.CANCELLED);
+    }
+
+
+    @Test
+    @DisplayName("겹친 중지 두 개 가운데 앞 요청은 실패하고 마지막 요청은 예외로 끝나면 취소 표시를 되돌려 답을 끝까지 받는다")
+    void restoresRunningStateWhenEarlierStopFailsAndLastStopThrows() throws Exception {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of(
+            "run-both-failed", "session", "completed", "끝까지 받은 답", "model", "provider", TokenUsage.empty()));
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        AtomicReference<Future<?>> throwing = new AtomicReference<>();
+        CountDownLatch bothRequested = new CountDownLatch(2);
+        CountDownLatch firstEnded = new CountDownLatch(1);
+        AtomicInteger requests = new AtomicInteger();
+        // 두 요청 모두 취소 표시를 세운 뒤 run 이 있는지 본다. 나중 요청은 앞 요청이 실패로 끝난 다음 예외로 끝난다.
+        doAnswer(invocation -> {
+            bothRequested.countDown();
+            if (requests.getAndIncrement() == 0) {
+                return invocation.callRealMethod();
+            }
+            assertThat(firstEnded.await(5, TimeUnit.SECONDS)).isTrue();
+            throw new IllegalStateException("temporary database failure");
+        })
+            .when(turns)
+            .hasRuns(any());
+        stub().onStop(runId -> {
+            Long executionId = latestExecution(dad).id();
+            throwing.set(executor.submit(() -> chat.stop(dad, executionId)));
+            try {
+                assertThat(bothRequested.await(5, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(ex);
+            }
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop failed");
+        });
+        AtomicBoolean cancelledAfterBothEnded = new AtomicBoolean(true);
+        stub().beforeAwait(() -> {
+            Long executionId = latestExecution(dad).id();
+            assertThatThrownBy(() -> chat.stop(dad, executionId))
+                .isInstanceOfSatisfying(
+                    ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE));
+            firstEnded.countDown();
+            assertThatThrownBy(() -> throwing.get().get(5, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(IllegalStateException.class);
+            cancelledAfterBothEnded.set(turns.isCancelled(executionId));
+        });
+        ChatTurn turn;
+        try {
+            turn = chat.send(dad, null, "둘 다 실패하면 계속해 줘", "dad");
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(cancelledAfterBothEnded).as("두 중지가 모두 오류로 끝난 뒤의 취소 표시").isFalse();
+        assertThat(turn.cancelled()).isFalse();
+        assertThat(turn.assistantText()).isEqualTo("끝까지 받은 답");
+    }
+
+
+    @Test
+    @DisplayName("중지 요청 하나가 예외로 끝나고 멈춘 run 이 없으면 취소 표시를 되돌려 답을 끝까지 받는다")
+    void restoresRunningStateWhenSingleStopThrows() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of(
+            "run-single-failed", "session", "completed", "끝까지 받은 답", "model", "provider", TokenUsage.empty()));
+        doThrow(new IllegalStateException("temporary database failure")).when(turns).hasRuns(any());
+        AtomicBoolean cancelledAfterStop = new AtomicBoolean(true);
+        stub().beforeAwait(() -> {
+            Long executionId = latestExecution(dad).id();
+            assertThatThrownBy(() -> chat.stop(dad, executionId)).isInstanceOf(IllegalStateException.class);
+            cancelledAfterStop.set(turns.isCancelled(executionId));
+        });
+
+        ChatTurn turn = chat.send(dad, null, "중지가 오류로 끝나면 계속해 줘", "dad");
+
+        assertThat(cancelledAfterStop).as("중지가 오류로 끝난 뒤의 취소 표시").isFalse();
+        assertThat(turn.cancelled()).isFalse();
+        assertThat(turn.assistantText()).isEqualTo("끝까지 받은 답");
     }
 
 

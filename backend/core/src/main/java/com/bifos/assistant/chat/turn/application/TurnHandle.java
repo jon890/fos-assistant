@@ -30,6 +30,9 @@ public final class TurnHandle {
     /** 아직 끝나지 않은 중지 요청의 수다. 실패한 요청은 이 수가 0 이 될 때만 취소 표시를 되돌린다. handle 잠금 안에서만 읽고 쓴다. */
     @Getter(AccessLevel.NONE)
     int activeStops;
+    /** 겹친 중지 요청 가운데 실패해서 취소 표시를 되돌리려던 것이 있었다. 마지막 요청이 끝날 때 보고 지운다. handle 잠금 안에서만 읽고 쓴다. */
+    @Getter(AccessLevel.NONE)
+    boolean restoreRequested;
     volatile CompletableFuture<Boolean> firstStop = new CompletableFuture<>();
     volatile CompletableFuture<Void> streamGraceExpired = new CompletableFuture<>();
 

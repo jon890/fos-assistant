@@ -326,12 +326,19 @@ public class TurnCancellation {
     /**
      * {@link #cancel} 로 시작한 중지 요청 하나를 끝낸다. {@code restore} 면 turn 을 원래 실행 상태로 되돌린다.
      *
-     * <p>취소 표시는 겹친 중지 요청이 함께 쓴다. 다른 요청이 아직 돌거나, 중지가 확정됐거나, 이미 멈춘 run 이 있으면 되돌리지 않는다.
+     * <p>취소 표시는 겹친 중지 요청이 함께 쓴다. 마지막 요청이 끝날 때 하나라도 되돌리려 했으면 되돌린다. 중지가 확정됐거나 이미 멈춘 run 이
+     * 있으면 되돌리지 않는다.
      */
     void endStop(TurnHandle handle, boolean restore) {
         synchronized (handle) {
             handle.activeStops--;
-            if (!restore || handle.activeStops > 0 || handle.stopConfirmed.get() || hasStoppedRuns(handle)) {
+            handle.restoreRequested |= restore;
+            if (handle.activeStops > 0) {
+                return;
+            }
+            boolean restoring = handle.restoreRequested;
+            handle.restoreRequested = false;
+            if (!restoring || handle.stopConfirmed.get() || hasStoppedRuns(handle)) {
                 return;
             }
             handle.cancelled.set(false);

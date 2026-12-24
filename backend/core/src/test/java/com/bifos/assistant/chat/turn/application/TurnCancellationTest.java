@@ -127,6 +127,20 @@ class TurnCancellationTest {
 
 
     @Test
+    @DisplayName("앞 중지가 실패했으면 마지막 중지가 되돌리기를 청하지 않고 끝나도 취소 표시를 되돌린다")
+    void restoresForEarlierFailureWhenLastStopEndsWithoutRestoring() {
+        TurnHandle handle = openWithRun(turns);
+        turns.cancel(handle);
+        turns.cancel(handle);
+
+        turns.endStop(handle, true);
+        turns.endStop(handle, false);
+
+        assertThat(turns.isCancelled(3L)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("실행을 등록하며 보낸 중지를 Hermes 가 받는 사이 단추의 중지가 실패로 끝나도 취소를 확정한다")
     void confirmsStopSentOnTrackRunEvenIfButtonStopFailsMeanwhile() {
         HermesRunsClient hermes = mock(HermesRunsClient.class);

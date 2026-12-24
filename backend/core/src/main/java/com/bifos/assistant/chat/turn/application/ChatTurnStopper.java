@@ -128,12 +128,17 @@ class ChatTurnStopper {
         if (submission == null) {
             turns.cancel(handle);
         }
-        boolean failed = false;
+        // 예기치 못한 예외도 실패다. 오류로 답하고 표시를 남기면 도는 turn 이 멈추지도 이어지지도 않는다.
+        boolean failed = true;
         try {
             failed = !sendStops(handle, executionId, submission);
             if (!failed) {
                 turns.confirmStop(handle);
             }
+        } catch (ApiException ex) {
+            // 이미 끝난 turn 에는 되돌릴 실행이 없다.
+            failed = ex.code() != ErrorCode.EXECUTION_NOT_RUNNING;
+            throw ex;
         } finally {
             turns.endStop(handle, failed);
         }
