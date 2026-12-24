@@ -60,6 +60,12 @@ public record SubtaskReport(
     }
 
 
+    /** 단계 보고면 결과 한 줄을 비우고 단계만 남긴 값이고, 단계 보고가 아니면 null 이다. */
+    public SubtaskReport stagesOnly() {
+        return steps ? new SubtaskReport(kind, basis, null, fields, nextAction, view, executionId, reportedAt, true, achieved) : null;
+    }
+
+
     /** 보고를 부른 실행과 저장 시각을 적은 값이다. */
     public SubtaskReport recorded(Long byExecutionId, Instant at) {
         return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at, steps, achieved);

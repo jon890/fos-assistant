@@ -127,7 +127,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("멈추기 전에 남긴 보고가 멈춘 카드 줄에 보이고, 이어 간 새 실행의 보고가 그것을 바꾸며, 옛 실행으로 부른 보고는 받지 않는다")
+    @DisplayName("멈추기 전에 남긴 보고가 멈춘 카드 줄에 보이고, 로그인을 마쳐 이어서 돌면 보이지 않으며, 새 실행의 보고가 오면 그것이 보인다. 옛 실행으로 부른 보고는 받지 않는다")
     void reportSurvivesPauseAndResumedRunReplacesIt() {
         AgentExecution origin = originTurn();
         String mark = held("보고멈춤");
@@ -148,6 +148,9 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
             return line.status() == SubtaskStatus.RUNNING && line.currentExecutionId() != null && !line.currentExecutionId().equals(firstRun);
         }, "이어 간 새 실행이 돈다");
         Long secondRun = row(workId, 0).currentExecutionId();
+        assertThat(cards.work(dad, origin.conversationId(), workId)).hasValueSatisfying(card -> assertThat(card.subtasks().getFirst().report())
+            .as("로그인을 마쳤는데 로그인 대기 보고가 지금 상태처럼 보이면 안 된다").isNull());
+        assertThat(row(workId, 0).reportText()).as("저장한 보고는 지우지 않는다").isNotNull();
 
         assertThat(views.recordReport(dad.id(), firstRun, summaryOnly("옛 실행의 보고")).kind()).isEqualTo(ReportOutcome.Kind.NOT_SUBTASK);
         assertThat(views.recordReport(dad.id(), secondRun, summaryOnly("저장까지 마쳤어요")).kind()).isEqualTo(ReportOutcome.Kind.SAVED);

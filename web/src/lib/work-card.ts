@@ -61,7 +61,7 @@ export type SubtaskLine = {
   offerIds?: string[];
   /** 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다(delegated-ask design 「카드 응답」). 없을 수 있다(`TaskCard.asks`) */
   asks?: DelegatedAsk[];
-  /** 맡은 에이전트가 남긴 마지막 보고다. 없으면 null 이고 지금처럼 상태 문구와 결과 글만 보인다(spec DECISION45) */
+  /** 맡은 에이전트가 남긴 마지막 보고다. 없거나 이어서 도는 줄에 새 보고가 아직 없으면 null 이고 지금처럼 상태 문구와 결과 글만 보인다(spec DECISION45) */
   report: WorkReport | null;
   /** 이 하위 작업의 모든 실행이 마친 도구 호출 수다. 「작업 과정 보기(조작 N번)」 의 N 이다(spec DECISION58) */
   stepCount: number;

@@ -121,10 +121,32 @@ public class WorkViews {
                 row.workFinishReason(),
                 row.createdAt(),
                 texts.title(row),
-                report(row).filter(found -> row.status() != SubtaskStatus.SUCCEEDED || !Boolean.FALSE.equals(found.achieved())
-                    || Objects.equals(found.executionId(), row.resultExecutionId())).orElse(null),
+                shownReport(row),
                 row.startRequestedAt(), row.movedAt(), row.startFailurePending()))
             .toList();
+    }
+
+
+    /** 카드에 보일 보고다. 이어서 도는 줄은 멈추기 전의 보고를 지금 상태처럼 보이지 않는다(docs/features/agent/multi-task-card/design.md 의 「이어서 도는 줄」). */
+    private SubtaskReport shownReport(DelegatedSubtask row) {
+        SubtaskReport found = report(row).orElse(null);
+        if (found == null || row.status() == SubtaskStatus.SUCCEEDED && Boolean.FALSE.equals(found.achieved())
+            && !Objects.equals(found.executionId(), row.resultExecutionId())) {
+            return null;
+        }
+        return beforeResume(row, found) ? found.stagesOnly() : found;
+    }
+
+
+    /** 줄이 이어서 돌기 전에 남긴 보고인가. 끝난 줄의 보고는 마지막 보고로 본다. */
+    private static boolean beforeResume(DelegatedSubtask row, SubtaskReport report) {
+        return switch (row.status()) {
+            case WAITING -> true;
+            // 새 실행 번호를 적기 전에도 맞도록 그 시도를 시작한 시각과 비교한다
+            case RUNNING -> report.reportedAt() != null && report.reportedAt().isBefore(row.updatedAt());
+            case PAUSED, BROWSER_WAIT -> report.executionId() != null && !report.executionId().equals(row.currentExecutionId());
+            default -> false;
+        };
     }
 
 
