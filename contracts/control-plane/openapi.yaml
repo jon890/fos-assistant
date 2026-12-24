@@ -606,10 +606,6 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1task-outcomes'
   /api/v1/admin/secrets:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets'
-  /api/v1/admin/secrets/browser-gateway:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1browser-gateway'
-  /api/v1/admin/secrets/browser-gateway/regenerate:
-    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1browser-gateway~1regenerate'
   /api/v1/admin/secrets/connector-oauth/apps:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1secrets~1connector-oauth~1apps'
   /api/v1/admin/secrets/connector-oauth/apps/{connectorId}:

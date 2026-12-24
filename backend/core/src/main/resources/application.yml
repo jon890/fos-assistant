@@ -530,11 +530,8 @@ assistant:
     login:
       # 로그인 화면 판단 실행의 모델 칸. 그룹이 그 칸을 비워 두면 대화 없는 실행의 차례다(in-chat-login 설계 「PR8 판단 호출」)
       judge-tier: ${ASSISTANT_BROWSER_LOGIN_JUDGE_TIER:INSTANT}
-    # 커넥터가 브라우저에 닿는 중계의 주소. 비거나 서명 비밀이 없으면 중계만 꺼진다
+    # 플러그인 값 조회와 OAuth 통로의 주소를 계산하는 값. 비면 그 주소를 만들지 않는다
     gateway-base-url: ${ASSISTANT_BROWSER_GATEWAY_BASE_URL:}
-    # 옛 서명 비밀. 서버 비밀값(browser_gateway)이 없을 때 기동하며 한 번 가져오는 데만 쓴다.
-    # 값은 관리자 화면의 서버 비밀값이 갖는다(ADR-20261120 / server-secret)
-    gateway-secret: ${ASSISTANT_BROWSER_GATEWAY_SECRET:}
   sandbox-workspace:
     # 실행 공간 루트를 Control Plane 에서 본 경로. 읽기 전용으로 붙인다. 비면 파일 공간의 모든 경로가 503 이고 상태 조회는 available false 다
     root: ${ASSISTANT_SANDBOX_WORKSPACE_ROOT:}
