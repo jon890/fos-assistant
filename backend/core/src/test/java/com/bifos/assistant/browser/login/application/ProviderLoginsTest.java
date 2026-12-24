@@ -220,7 +220,7 @@ class ProviderLoginsTest {
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
-        cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
+        cards = new LoginCards(driver, saved, Clock.systemUTC());
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
@@ -716,7 +716,7 @@ class ProviderLoginsTest {
         assertThat(savedSites).isEmpty();
         verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
         assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
     }
@@ -808,7 +808,7 @@ class ProviderLoginsTest {
         logins.screen(browser(OWNER), KEY, "STUCK");
         captured.accept(values("username", "site-user", "password", "site-secret"));
         loginTabReturns();
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
         finish.confirmApproval(browser(OWNER), KEY, null, null);
 
@@ -1542,7 +1542,7 @@ class ProviderLoginsTest {
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
         assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
 
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
