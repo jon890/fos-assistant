@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -118,7 +119,7 @@ class PageReadSurrogateTest {
         BrowserAgentControl control = mock(BrowserAgentControl.class);
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         when(control.status(user())).thenReturn(AgentControlStatus.ALLOWED);
-        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("A1", read, null));
+        when(tabs.read(eq(browser(7L)), any(), any())).thenReturn(new ScreenRead("A1", read, null));
         BrowserOwnedSites owned = mock(BrowserOwnedSites.class);
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
@@ -95,6 +96,7 @@ public class ConnectorHandoffs {
     private final ProactiveCheckGuard checkGuard;
     private final HandoffOpenings openings;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
+    private final CardBrowserKeys browserKeys;
 
 
     /**
@@ -448,7 +450,7 @@ public class ConnectorHandoffs {
     private void releaseTab(ConnectorAction action, String tab) {
         try {
             if (!keptTabs.kept(action.userId(), tab, action.handoff().at())) {
-                leftTabs.close(action.userId(), tab, action.handoff().at());
+                leftTabs.close(browserKeys.of(action), tab, action.handoff().at());
             }
         } catch (RuntimeException ex) {
             log.warn("남긴 탭을 놓지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());

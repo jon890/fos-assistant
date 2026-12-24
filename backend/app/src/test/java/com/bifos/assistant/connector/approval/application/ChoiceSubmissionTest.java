@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -338,7 +339,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
         var screen = new ScreenRead("tab", read, null, "https://example.org/checkout", "1");
-        when(tabs.screenSince(user.id())).thenReturn(Optional.of(now));
+        when(tabs.screenSince(browser(user.id()))).thenReturn(Optional.of(now));
         when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
         gate.remember(actor, gate.assignedRead(actor, screen, List.of()));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {

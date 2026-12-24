@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,7 +70,7 @@ class HandoffButtonsConnectTest {
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, connections,
         mock(BrowserLeftTabs.class), conversations, continuation, logins, mock(SubtaskExecutionRepository.class), mock(SubtaskScheduler.class),
         siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), mock(HandoffLoginTurns.class), mock(BrowserHandovers.class),
-        mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class));
+        mock(SubtaskOfferWaits.class), readyFollowUps, new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
     private UUID card(boolean then) {
@@ -97,7 +99,7 @@ class HandoffButtonsConnectTest {
     @DisplayName("서버가 로그인 마침을 확인한 연결만 부탁한 카드는 글 없이 연결로 닫고 연결 알림 줄을 남긴다")
     void confirmedLoginEndsWithNotice() {
         UUID id = card(false);
-        when(logins.loggedIn(7L, id)).thenReturn(true);
+        when(logins.loggedIn(browser(7L), id)).thenReturn(true);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
 
@@ -111,7 +113,7 @@ class HandoffButtonsConnectTest {
     @DisplayName("작업 탭이 아직 열리지 않으면 카드를 닫거나 이어 가는 실행을 열지 않는다")
     void waitsForWorkTabBeforeClosing() {
         UUID id = card(true);
-        doThrow(new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login is pending")).when(logins).confirmApproval(eq(7L), eq(id), any(), any());
+        doThrow(new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login is pending")).when(logins).confirmApproval(eq(browser(7L)), eq(id), any(), any());
 
         assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
@@ -126,7 +128,7 @@ class HandoffButtonsConnectTest {
     void otherwiseNoConnectedNotice() {
         UUID unconfirmed = card(false);
         UUID then = card(true);
-        when(logins.loggedIn(7L, then)).thenReturn(true);
+        when(logins.loggedIn(browser(7L), then)).thenReturn(true);
 
         assertThat(buttons.close(OWNER, 40L, unconfirmed, HandoffCloseOutcome.DONE)).isNotEqualTo(HandoffCloseResult.CONNECTED);
         assertThat(buttons.close(OWNER, 40L, then, HandoffCloseOutcome.DONE)).isNotEqualTo(HandoffCloseResult.CONNECTED);
@@ -139,7 +141,7 @@ class HandoffButtonsConnectTest {
     @DisplayName("다른 요청이 먼저 닫았으면 연결 알림 줄 없이 이미 닫혔다고 답한다")
     void alreadyClosedLeavesNoNotice() {
         UUID id = card(false);
-        when(logins.loggedIn(7L, id)).thenReturn(true);
+        when(logins.loggedIn(browser(7L), id)).thenReturn(true);
         ConnectorAction action = repository.findByPublicId(id).orElseThrow();
         ActionHandoff open = action.handoff();
         ActionHandoff closed = mock(ActionHandoff.class);

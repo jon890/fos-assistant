@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginCardFollow;
 import com.bifos.assistant.browser.login.application.LoginApprovals;
@@ -75,6 +77,7 @@ public class HandoffLogins implements LoginCardSignals {
     private final AppUserRepository users;
     private final TransactionTemplate transactions;
     private final BackgroundTasks tasks;
+    private final CardBrowserKeys keys;
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -91,7 +94,7 @@ public class HandoffLogins implements LoginCardSignals {
             return new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), ELSEWHERE, null).withScreen(LoginCardState.SECONDARY);
         }
         // 판단은 그 넘기기를 낸 실행으로 돈다(설계 「PR8 판단 호출」)
-        return logins.view(user.id(), handoffId, action.handoff().tab(), action.originExecutionId());
+        return logins.view(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
     }
 
 
@@ -146,7 +149,7 @@ public class HandoffLogins implements LoginCardSignals {
         }
         try {
             touch(action);
-            return followed(user, handoffId, logins.submit(user.id(), handoffId, action.handoff().tab(), values, action.originExecutionId()));
+            return followed(action, logins.submit(keys.of(action), handoffId, action.handoff().tab(), values, action.originExecutionId()));
         } finally {
             values.wipe();
             gate.leaveCard(user.id());
@@ -164,7 +167,7 @@ public class HandoffLogins implements LoginCardSignals {
         }
         try {
             touch(action);
-            return logins.screen(user.id(), handoffId, tab, action.originExecutionId());
+            return logins.screen(keys.of(action), handoffId, tab, action.originExecutionId());
         } finally {
             gate.leaveCard(user.id());
         }
@@ -177,21 +180,21 @@ public class HandoffLogins implements LoginCardSignals {
      */
     public LoginCardState action(CurrentUser user, Long conversationId, UUID handoffId, String actionId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        return followed(user, handoffId, card(user, handoffId, opened, () -> approvals.action(user.id(), handoffId, opened.handoff().tab(), actionId)));
+        return followed(opened, card(user, handoffId, opened, () -> approvals.action(keys.of(opened), handoffId, opened.handoff().tab(), actionId)));
     }
 
 
     /** 시간이 지난 승인을 다시 요청한다(설계 「PR6 다시 요청」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState retry(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        return followed(user, handoffId, card(user, handoffId, opened, () -> approvals.retry(user.id(), handoffId, opened.handoff().tab())));
+        return followed(opened, card(user, handoffId, opened, () -> approvals.retry(keys.of(opened), handoffId, opened.handoff().tab())));
     }
 
 
     /** 카드에서 고른 간편 로그인 단추를 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」). 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState method(CurrentUser user, Long conversationId, UUID handoffId, String choiceId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        return followed(user, handoffId, card(user, handoffId, opened, () -> providers.method(user.id(), handoffId, opened.handoff().tab(), choiceId)));
+        return followed(opened, card(user, handoffId, opened, () -> providers.method(keys.of(opened), handoffId, opened.handoff().tab(), choiceId)));
     }
 
 
@@ -213,12 +216,12 @@ public class HandoffLogins implements LoginCardSignals {
 
 
     /** 누르기가 카드를 접었으면 뒤 따라가기를 시작한다. 받은 상태는 그대로 돌려준다. */
-    private LoginCardState followed(CurrentUser user, UUID handoffId, LoginCardState state) {
+    private LoginCardState followed(ConnectorAction action, LoginCardState state) {
         if (state.step() == LoginStep.DONE) {
-            turns.confirmed(handoffId, user.id());
+            turns.confirmed(action.publicId(), action.userId());
         }
         if (state.step() == LoginStep.WORKING) {
-            follow.start(user.id(), handoffId, this);
+            follow.start(keys.of(action), action.publicId(), this);
         }
         return state;
     }
@@ -229,9 +232,9 @@ public class HandoffLogins implements LoginCardSignals {
      * (설계 「PR11 접힌 줄과 서버 단계」 의 포트와 알림 줄). 알림은 트랜잭션 안에서만 낼 수 있어 새 트랜잭션을 연다.
      */
     @Override
-    public void reopened(UUID handoffId, Long userId, LoginStep step, String siteMessage, String siteName) {
+    public void reopened(UUID handoffId, BrowserKey browserKey, LoginStep step, String siteMessage, String siteName) {
         transactions.executeWithoutResult(status -> actions.findByPublicId(handoffId)
-            .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null)
+            .filter(found -> Objects.equals(found.userId(), browserKey.userId()) && found.handoff() != null && found.handoff().closedAt() == null)
             .ifPresent(found -> {
                 openings.renotify(found, HandoffNotice.of(ControlPlaneActions.TITLE));
                 noticeLine(step, siteName, siteMessage).ifPresent(text -> notices.post(found.conversationId(), text));
@@ -244,12 +247,12 @@ public class HandoffLogins implements LoginCardSignals {
      * 웹이 먼저 닫아 할 일이 없다. 끝날 때는 알리지 않는다(스펙 DECISION106).
      */
     @Override
-    public void finished(UUID handoffId, Long userId) {
-        turns.confirmed(handoffId, userId);
+    public void finished(UUID handoffId, BrowserKey browserKey) {
+        turns.confirmed(handoffId, browserKey.userId());
         tasks.start("login-card-close", () -> {
             try {
                 Thread.sleep(CLOSE_DELAY.toMillis());
-                closeFinished(handoffId, userId);
+                closeFinished(handoffId, browserKey.userId());
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
             } catch (RuntimeException ex) {
@@ -303,7 +306,7 @@ public class HandoffLogins implements LoginCardSignals {
     /** 사람이 원격 화면에서 로그인을 마쳤다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
     public LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        return card(user, handoffId, opened, () -> logins.done(user.id(), handoffId));
+        return card(user, handoffId, opened, () -> logins.done(keys.of(opened), handoffId));
     }
 
 
@@ -328,7 +331,7 @@ public class HandoffLogins implements LoginCardSignals {
     public SimpleAuthCardState simpleAuthView(CurrentUser user, Long conversationId, UUID handoffId) {
         ConnectorAction action = openSimpleAuth(user, conversationId, handoffId);
         SimpleAuthPlan plan = plan(action);
-        return simpleAuths.view(user.id(), handoffId, site(plan), plan);
+        return simpleAuths.view(keys.of(action), handoffId, site(plan), plan);
     }
 
 
@@ -351,7 +354,7 @@ public class HandoffLogins implements LoginCardSignals {
             throw busy();
         }
         try {
-            return simpleAuths.submit(user.id(), handoffId, site(plan), plan, action.handoff().tab(), values, null);
+            return simpleAuths.submit(keys.of(action), handoffId, site(plan), plan, action.handoff().tab(), values, null);
         } finally {
             gate.leaveCard(user.id());
         }

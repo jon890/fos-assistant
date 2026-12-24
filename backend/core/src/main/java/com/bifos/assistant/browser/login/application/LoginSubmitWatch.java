@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
@@ -38,8 +39,8 @@ public class LoginSubmitWatch {
      * {@code https} 최상위에서 사람이 제출한 아이디와 비밀번호, 표시한 유지 선택의 켜짐만 봉인한 사건으로 한 번 넘긴다. 받은 값은 바이트로 {@code onSubmit} 에
      * 넘기고 넘긴 뒤 지운다. 돌려준 것을 부르면 감지를 멈춘다. 걸지 못하면 아무것도 하지 않는 것을 돌려준다. 던지지 않는다.
      */
-    public Runnable watch(Long userId, LoginTab tab, Consumer<LoginValues> onSubmit) {
-        return subscribe(userId, tab, "human", tab.loginHost(), event -> submitted(event, tab.loginHost(), onSubmit), "login submit watch failed");
+    public Runnable watch(BrowserKey browserKey, LoginTab tab, Consumer<LoginValues> onSubmit) {
+        return subscribe(browserKey, tab, "human", tab.loginHost(), event -> submitted(event, tab.loginHost(), onSubmit), "login submit watch failed");
     }
 
 
@@ -49,8 +50,8 @@ public class LoginSubmitWatch {
      * 알린다. {@code onOpen} 은 닫지 않은 창이 떴는지를 받고, 받기를 멈출 때 거짓을 받는다. 걸지 못하면 아무것도 하지 않는 것을 돌려준다. 던지지 않는다.
      * 창 글은 로그에 남기지 않는다.
      */
-    Runnable dialogs(Long userId, LoginTab tab, LoginEntry entry, Consumer<Boolean> onOpen) {
-        Runnable stop = subscribe(userId, tab, "card", null, event -> dialog(event, entry, onOpen), "login dialog watch failed");
+    Runnable dialogs(BrowserKey browserKey, LoginTab tab, LoginEntry entry, Consumer<Boolean> onOpen) {
+        Runnable stop = subscribe(browserKey, tab, "card", null, event -> dialog(event, entry, onOpen), "login dialog watch failed");
         return () -> {
             onOpen.accept(false);
             stop.run();
@@ -58,8 +59,8 @@ public class LoginSubmitWatch {
     }
 
 
-    private Runnable subscribe(Long userId, LoginTab tab, String mode, String host, Consumer<JsonNode> receive, String failure) {
-        Optional<RunningBrowser> running = tabs.running(userId);
+    private Runnable subscribe(BrowserKey browserKey, LoginTab tab, String mode, String host, Consumer<JsonNode> receive, String failure) {
+        Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
             return () -> {
             };

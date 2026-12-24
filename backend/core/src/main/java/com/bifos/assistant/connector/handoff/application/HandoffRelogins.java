@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -52,6 +53,7 @@ public class HandoffRelogins {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final BackgroundTasks tasks;
     private final Clock clock;
+    private final CardBrowserKeys keys;
     /** 결과를 기다리는 동안 목록 API 에서 뺄 넘기기다. */
     private final Set<UUID> hidden = ConcurrentHashMap.newKeySet();
     /** 다시 로그인이 도는 넘기기다. 카드 상태가 {@code relogging} 이다. */
@@ -163,7 +165,7 @@ public class HandoffRelogins {
     private void attempt(ConnectorAction action, Run run) {
         Relogin result = Relogin.skipped("");
         try {
-            result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId());
+            result = relogin.attempt(keys.of(action), action.handoff().tab(), action.originExecutionId());
         } finally {
             boolean mine;
             synchronized (run) {
@@ -211,14 +213,14 @@ public class HandoffRelogins {
                 .filter(found -> found.handoff() != null && found.handoff().closedAt() == null);
             if (current.isEmpty()) {
                 handed = true;
-                relogin.discard(action.userId(), result);
+                relogin.discard(keys.of(action), result);
                 return false;
             }
             if (result.done()) {
                 return relogged(current.get(), sync);
             }
             handed = true;
-            logins.adopt(key, action.userId(), result);
+            logins.adopt(key, keys.of(action), result);
             alerts.blocked(action.userId(), result);
             handoffs.announce(current.get());
             return false;
@@ -226,7 +228,7 @@ public class HandoffRelogins {
             log.warn("handoff relogin settle failed kind={}", ex.getClass().getSimpleName());
             if (!handed) {
                 // 카드에 넘기지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
-                relogin.discard(action.userId(), result);
+                relogin.discard(keys.of(action), result);
             }
             return false;
         } finally {

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -56,6 +57,7 @@ public class HandoffConnections {
     private final BrowserRelogin relogin;
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
+    private final CardBrowserKeys keys;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
     private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
@@ -100,7 +102,7 @@ public class HandoffConnections {
             login = stopped;
         }
         // 사용자가 누른 단추라 실행 밖이다. 판단 실행은 그 카드를 낸 실행의 자식으로 세지 않는다
-        Relogin result = relogin.attempt(user.id(), login.tab(), action.originExecutionId(), false);
+        Relogin result = relogin.attempt(keys.of(action), login.tab(), action.originExecutionId(), false);
         if (result.done()) {
             try {
                 return register(user, connectorId);
@@ -113,10 +115,10 @@ public class HandoffConnections {
         alerts.blocked(user.id(), result);
         // 그사이 닫혔으면 바꾸지 못한다. 카드가 다시 읽고 닫힌 것을 안다
         if (!handoffs.toLogin(action, login.tab())) {
-            relogin.discard(user.id(), result);
+            relogin.discard(keys.of(action), result);
             return new ConnectionStartView(ConnectionStartView.LOGIN);
         }
-        logins.adopt(action.publicId(), user.id(), result);
+        logins.adopt(action.publicId(), keys.of(action), result);
         return new ConnectionStartView(ConnectionStartView.LOGIN);
     }
 

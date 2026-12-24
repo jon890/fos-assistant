@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -63,8 +65,8 @@ class CheckoutReloginsTest {
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
     private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts,
         mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
-        nonSubtask(), tasks, Clock.systemUTC());
-    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, resumes, tasks, heldBrowser());
+        nonSubtask(), tasks, Clock.systemUTC(), cardKeys());
+    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, resumes, tasks, heldBrowser(), cardKeys());
     private ConnectorAction action;
 
 
@@ -111,7 +113,7 @@ class CheckoutReloginsTest {
     @Test
     @DisplayName("다시 로그인을 마치면 같은 승인으로 이어 가고 미룬 넘기기 알림은 내지 않는다")
     void doneResumesSameApproval() throws InterruptedException {
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(done());
 
         stop();
 
@@ -138,7 +140,7 @@ class CheckoutReloginsTest {
     @DisplayName("다시 로그인하는 동안 카드는 relogging 이고 이어 가기가 끝나면 풀린다")
     void runningWhileRelogging() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenAnswer(ignored -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenAnswer(ignored -> {
             release.await(5, TimeUnit.SECONDS);
             return done();
         });
@@ -162,8 +164,8 @@ class CheckoutReloginsTest {
         });
         when(browser.inTurn(eq(OWNER), eq(ACTION), any())).thenReturn(Optional.empty());
         CheckoutRelogins inTurn = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, resumes,
-            tasks, browser);
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+            tasks, browser, cardKeys());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(done());
 
         inTurn.onStopped(new CheckoutLoginStopped(ACTION, OWNER, true));
         tasks.awaitIdle(Duration.ofSeconds(5));
@@ -204,7 +206,7 @@ class CheckoutReloginsTest {
     @Test
     @DisplayName("다시 로그인을 마쳤어도 이어 가지 못하고 기다림이 남으면 미룬 카드와 알림을 낸다")
     void keptWaitingAnnounces() throws InterruptedException {
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(done());
         when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.KEPT);
 
         stop();
@@ -216,7 +218,7 @@ class CheckoutReloginsTest {
     @Test
     @DisplayName("기다림을 끝냈으면 끝낸 결과가 자동 turn 으로 가므로 넘기기 알림을 내지 않는다")
     void endedDoesNotAnnounce() throws InterruptedException {
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(done());
         when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.ENDED);
 
         stop();
@@ -230,11 +232,11 @@ class CheckoutReloginsTest {
     void settledHandsTabToCard() throws InterruptedException {
         Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
             loginTab());
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(settled);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(settled);
 
         stop();
 
-        verify(logins).adopt(ACTION, OWNER, settled);
+        verify(logins).adopt(ACTION, browser(OWNER), settled);
         verify(handoffs).announceCheckout(action, true);
         verify(resumes, never()).resumeRelogged(any(), any());
         assertThat(relogins.running(ACTION)).isFalse();
@@ -245,7 +247,7 @@ class CheckoutReloginsTest {
     @DisplayName("막은 꺼내기는 알리고 카드를 띄운다")
     void blockedAlertsAndAnnounces() throws InterruptedException {
         Relogin blocked = Relogin.blocked("naver.com", SavedLoginReason.NOT_LOGIN_PAGE, true);
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(blocked);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(blocked);
 
         stop();
 
@@ -262,7 +264,7 @@ class CheckoutReloginsTest {
 
         stop();
 
-        verify(relogin, never()).attempt(anyLong(), anyString(), any(), anyBoolean());
+        verify(relogin, never()).attempt(any(), anyString(), any(), anyBoolean());
         verify(handoffs).announceCheckout(action, true);
         assertThat(relogins.running(ACTION)).isFalse();
     }
@@ -273,12 +275,12 @@ class CheckoutReloginsTest {
     void closedMeanwhileDiscards() throws InterruptedException {
         Relogin wrong = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.WRONG_PASSWORD, false, "naver.com", LoginStep.WRONG, null,
             loginTab());
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(wrong);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(wrong);
         when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(action), Optional.empty());
 
         stop();
 
-        verify(relogin).discard(OWNER, wrong);
+        verify(relogin).discard(browser(OWNER), wrong);
         verify(logins, never()).adopt(any(), any(), any());
         verify(handoffs, never()).announceCheckout(any(), anyBoolean());
         verify(resumes, never()).resumeRelogged(any(), any());
@@ -291,7 +293,7 @@ class CheckoutReloginsTest {
         ConnectorAction ended = mock(ConnectorAction.class);
         when(ended.status()).thenReturn(ActionStatus.FAILED);
         when(ended.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(done());
         when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(action), Optional.of(ended));
 
         stop();
@@ -313,7 +315,7 @@ class CheckoutReloginsTest {
         ConnectorAction ended = mock(ConnectorAction.class);
         when(ended.status()).thenReturn(ActionStatus.FAILED);
         when(ended.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(done());
         when(resumes.resumeRelogged(OWNER, ACTION)).thenReturn(ReloggedResume.KEPT);
         when(actions.findByPublicId(ACTION)).thenReturn(Optional.of(action), Optional.of(action), Optional.of(ended));
 
@@ -328,7 +330,7 @@ class CheckoutReloginsTest {
     @Test
     @DisplayName("이어 가다 예외가 나도 기다림이 남았으면 카드와 알림을 낸다")
     void resumeFailureAnnounces() throws InterruptedException {
-        when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L, false)).thenReturn(done());
         when(resumes.resumeRelogged(OWNER, ACTION)).thenThrow(new IllegalStateException("db"));
 
         stop();

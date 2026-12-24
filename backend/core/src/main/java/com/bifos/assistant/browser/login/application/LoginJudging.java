@@ -81,7 +81,7 @@ public class LoginJudging {
             // 닫지 않은 확인 창이 떠 있다. 사람이 고를 답이 있어 요약을 읽지 않고 원격 화면으로 보인다
             return unknown(entry, formState);
         }
-        Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
+        Optional<LoginScreenDigest> read = elements.digest(entry.browserKey, tab);
         if (read.isEmpty()) {
             return formState;
         }
@@ -126,7 +126,7 @@ public class LoginJudging {
         if (entry.dialogOpen) {
             return unknown(entry, formState);
         }
-        Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
+        Optional<LoginScreenDigest> read = elements.digest(entry.browserKey, tab);
         if (read.isEmpty()) {
             return formState;
         }
@@ -249,14 +249,14 @@ public class LoginJudging {
         entry.shown = result;
         entry.shownTab = tab;
         // 사람이 풀어야 하는 화면이면 같은 탭에 새 카드가 설 때 아이디 칸 대신 이 화면을 먼저 알린다(사용자 결정 2026-12-16)
-        cards.judged(entry.userId, tab, result.judgment());
+        cards.judged(entry.browserKey, tab, result.judgment());
         return state(entry, tab, result, formState);
     }
 
 
     /** 그 탭의 화면 요약을 읽어 {@link #now} 로 판단한다. 요약을 읽지 못하면 빈 값이다. */
     Optional<JudgeSlot.Result> nowOn(LoginEntry entry, String tab) {
-        return elements.digest(entry.userId, tab).flatMap(digest -> now(entry, digest));
+        return elements.digest(entry.browserKey, tab).flatMap(digest -> now(entry, digest));
     }
 
 
@@ -606,7 +606,7 @@ public class LoginJudging {
         LoginTab tab = entry.judgedTab();
         try {
             if (nowOn(entry, tab.tab()).map(result -> autoPress(entry, tab, result, true)).filter(pressed -> pressed != AutoPressResult.NONE).isPresent()) {
-                driver.settle(entry.userId, tab.tab());
+                driver.settle(entry.browserKey, tab.tab());
             }
         } catch (RuntimeException ex) {
             log.info("login auto press after screen skipped cause={}", FailureCause.trace(ex));
@@ -924,7 +924,7 @@ public class LoginJudging {
             return PressOutcome.NOT_SENT;
         }
         entry.pressed();
-        PressOutcome outcome = digest.docOf(element).map(doc -> elements.attempt(entry.userId, tab, doc, element))
+        PressOutcome outcome = digest.docOf(element).map(doc -> elements.attempt(entry.browserKey, tab, doc, element))
             .orElse(PressOutcome.NOT_SENT);
         if (outcome == PressOutcome.PRESSED && account) {
             picks.chosen(entry, AccountItems.of(digest, List.of(element.n()), null).chunks(element.n()));
@@ -986,7 +986,7 @@ public class LoginJudging {
         if (entry.provider != null || entry.progress.submitted().isPresent()) {
             return state;
         }
-        LoginCardState offered = cards.offer(entry.userId, entry.site.isEmpty() ? formState.site() : entry.site, state, result.digest().url(), providers,
+        LoginCardState offered = cards.offer(entry.browserKey, entry.site.isEmpty() ? formState.site() : entry.site, state, result.digest().url(), providers,
             entry.methodMissing);
         return state.siteMessage() == null ? offered : offered.withSite(state.siteMessage(), state.saved());
     }
@@ -1080,7 +1080,7 @@ public class LoginJudging {
         LoginJudgment.Captcha picked = result.judgment().captcha();
         LoginScreenDigest digest = result.digest();
         Optional<String> image = picked == null || !onWorkingTab(entry, tab) ? Optional.empty()
-            : digest.element(picked.image()).flatMap(element -> elements.capture(entry.userId, tab, digest.timeOrigin(), element));
+            : digest.element(picked.image()).flatMap(element -> elements.capture(entry.browserKey, tab, digest.timeOrigin(), element));
         if (image.isEmpty()) {
             return unknown(entry, formState);
         }

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
@@ -144,6 +146,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final SubtaskScheduler scheduler;
     private final UserExecutionLimiter limiter;
     private final SubtaskTexts subtaskTexts;
+    private final CardBrowserKeys browserKeys;
 
 
     /** 그만두기와 겹쳐 늦게 온 넘기기 요청은 같은 사용자 잠금에서 거절한다. */
@@ -803,7 +806,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** 화면을 한 번 판단하고 결과를 적는다. 판단은 트랜잭션 밖에서 한다. */
     void judge(Long rootId, Long handoffRowId) {
-        record Input(Long userId, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order) {
+        record Input(BrowserKey browserKey, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order) {
         }
         Input input = new TransactionTemplate(transactionManager).execute(status -> {
             ConnectorAction first = actions.findById(rootId).orElse(null);
@@ -812,13 +815,13 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (flow == null || handoff == null || handoff.handoff() == null || flow.phase() != PaymentPhase.CHECKING) {
                 return null;
             }
-            return new Input(first.userId(), handoff.originExecutionId(), handoff.handoff().tab(), handoff.handoff().at(),
+            return new Input(browserKeys.of(handoff), handoff.originExecutionId(), handoff.handoff().tab(), handoff.handoff().at(),
                 approvals.orderOf(flow, rootId));
         });
         if (input == null) {
             return;
         }
-        applyJudgement(rootId, screens.judge(input.userId(), input.originExecutionId(), input.tab(), input.handedAt(), input.order()));
+        applyJudgement(rootId, screens.judge(input.browserKey(), input.originExecutionId(), input.tab(), input.handedAt(), input.order()));
     }
 
 
@@ -870,7 +873,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** 넘긴 화면을 다시 판단할 재료다. */
-    private record Screen(Long userId, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order, PaymentApproval approval) {
+    private record Screen(BrowserKey browserKey, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order, PaymentApproval approval) {
     }
 
 
@@ -878,7 +881,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private Optional<Screen> wrappingScreen(Long rootId) {
         return Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> peek(rootId)
             .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
-            .flatMap(found -> handedRow(rootId, found.flow()).map(row -> new Screen(found.first().userId(), row.originExecutionId(),
+            .flatMap(found -> handedRow(rootId, found.flow()).map(row -> new Screen(browserKeys.of(row), row.originExecutionId(),
                 row.handoff().tab(), row.handoff().at(), approvals.orderOf(found.flow(), rootId),
                 found.flow().attemptActionId() == null ? null : approvals.ofAction(found.flow().attemptActionId()).orElse(null))))
             .orElse(null)));
@@ -897,7 +900,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         Long approvalId = peek(rootId).map(found -> found.flow().attemptActionId()).orElse(null);
         boolean pressed = false;
         if (screen.approval() != null && approvalId != null) {
-            Optional<PaymentConfirmTarget> target = screens.confirmTarget(screen.userId(), screen.originExecutionId(), scopeOf(rootId),
+            Optional<PaymentConfirmTarget> target = screens.confirmTarget(screen.browserKey(), screen.originExecutionId(), scopeOf(rootId),
                 screen.tab(), screen.order());
             if (target.isPresent() && PaymentScreens.confirmable(target.get(), screen.approval())) {
                 pressed = submissions.getObject().confirm(rootId, approvalId, target.get().token());
@@ -906,12 +909,12 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
         }
         if (pressed) {
-            wrapJudged(rootId, screens.judge(screen.userId(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), true);
+            wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), true);
             return;
         }
         Runnable[] after = new Runnable[1];
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            users.findByIdForUpdate(screen.userId()).orElseThrow();
+            users.findByIdForUpdate(screen.browserKey().userId()).orElseThrow();
             PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
             if (locked == null) {
                 return;
@@ -982,7 +985,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             for (Long rootId : due) {
                 Screen screen = wrappingScreen(rootId).orElse(null);
                 if (screen != null) {
-                    wrapJudged(rootId, screens.judge(screen.userId(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), false);
+                    wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), false);
                 }
             }
         } catch (RuntimeException ex) {

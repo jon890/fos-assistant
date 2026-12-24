@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
+import static org.mockito.ArgumentMatchers.any;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -39,7 +41,7 @@ class LoginDialogsTest {
 
 
     private static LoginEntry entry() {
-        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-12T00:00:00Z"));
+        LoginEntry entry = new LoginEntry(browser(7L), Instant.parse("2026-12-12T00:00:00Z"));
         entry.tab = new LoginTab("LOGIN1", "www.coupang.com", () -> {
         });
         return entry;
@@ -131,6 +133,6 @@ class LoginDialogsTest {
 
         assertThat(card.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
-        verify(elements, never()).digest(anyLong(), anyString());
+        verify(elements, never()).digest(any(), anyString());
     }
 }

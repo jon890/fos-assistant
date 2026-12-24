@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -71,7 +73,7 @@ class HandoffLoginSignalsTest {
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
         mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class),
             Clock.systemUTC()),
-        follow, buttons, openings, notices, users, transactions, mock(BackgroundTasks.class));
+        follow, buttons, openings, notices, users, transactions, mock(BackgroundTasks.class), cardKeys());
     private ConnectorAction open;
 
 
@@ -96,13 +98,13 @@ class HandoffLoginSignalsTest {
     @DisplayName("값을 넣어 카드가 접히면(WORKING) 뒤 따라가기를 그 넘기기로 시작하고, 접히지 않은 응답이면 시작하지 않는다")
     void startsFollowOnlyWhenCollapsed() {
         LoginCardState working = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of(), null, null).asWorking(LoginCardMarks.CREDENTIALS);
-        when(logins.submit(eq(OWNER.id()), eq(HANDOFF), anyString(), any(), any())).thenReturn(working);
+        when(logins.submit(eq(browser(OWNER.id())), eq(HANDOFF), anyString(), any(), any())).thenReturn(working);
 
         assertThat(api.submit(OWNER, CONVERSATION, HANDOFF, values()).step()).isEqualTo(LoginStep.WORKING);
-        verify(follow).start(OWNER.id(), HANDOFF, api);
+        verify(follow).start(browser(OWNER.id()), HANDOFF, api);
 
         LoginCardState unknown = new LoginCardState("naver.com", "네이버", LoginStep.UNKNOWN, List.of(), null, null);
-        when(logins.submit(eq(OWNER.id()), eq(HANDOFF), anyString(), any(), any())).thenReturn(unknown);
+        when(logins.submit(eq(browser(OWNER.id())), eq(HANDOFF), anyString(), any(), any())).thenReturn(unknown);
         api.submit(OWNER, CONVERSATION, HANDOFF, values());
         verify(follow).start(any(), any(), any());
     }
@@ -111,7 +113,7 @@ class HandoffLoginSignalsTest {
     @Test
     @DisplayName("사이트 거부로 다시 펼치면 넘기기를 이미 알렸어도 한 건 더 알리고, 사이트 문구를 넣은 정해 둔 문장의 알림 줄을 그 대화에 남긴다")
     void rejectedReopenNotifiesAndPostsLine() {
-        api.reopened(HANDOFF, OWNER.id(), LoginStep.REJECTED, "데이터 요청에 실패 하였습니다", "쿠팡");
+        api.reopened(HANDOFF, browser(OWNER.id()), LoginStep.REJECTED, "데이터 요청에 실패 하였습니다", "쿠팡");
 
         verify(openings).renotify(eq(open), any(HandoffNotice.class));
         verify(notices).post(CONVERSATION, "쿠팡 사이트가 로그인을 받지 않았어요(데이터 요청에 실패 하였습니다). 화면에서 직접 로그인해 주세요");
@@ -121,8 +123,8 @@ class HandoffLoginSignalsTest {
     @Test
     @DisplayName("인증번호 단계로 다시 펼치면 알림만 한 건 내고 알림 줄은 남기지 않으며, 다시 펼칠 때마다 한 건씩이다")
     void codeReopenNotifiesEachTime() {
-        api.reopened(HANDOFF, OWNER.id(), LoginStep.CODE, null, "네이버");
-        api.reopened(HANDOFF, OWNER.id(), LoginStep.CODE, null, "네이버");
+        api.reopened(HANDOFF, browser(OWNER.id()), LoginStep.CODE, null, "네이버");
+        api.reopened(HANDOFF, browser(OWNER.id()), LoginStep.CODE, null, "네이버");
 
         verify(openings, times(2)).renotify(eq(open), any(HandoffNotice.class));
         verify(notices, never()).post(anyLong(), anyString());
@@ -132,7 +134,7 @@ class HandoffLoginSignalsTest {
     @Test
     @DisplayName("이미 닫힌 넘기기나 남의 넘기기면 다시 펼쳐도 알리지 않는다")
     void closedHandoffIsNotNotified() {
-        api.reopened(HANDOFF, 99L, LoginStep.WRONG, null, "네이버");
+        api.reopened(HANDOFF, browser(99L), LoginStep.WRONG, null, "네이버");
 
         verify(openings, never()).renotify(any(), any());
     }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -40,8 +41,8 @@ public class LoginScreens {
 
 
     /** 로그인 흐름이 그 탭의 화면 요약을 읽는다. 읽지 못하면 빈 값이다. 카드에서 사람이 부른 것이라 사람 차지 동안에도 읽는다. */
-    public Optional<LoginScreenDigest> digest(Long userId, String tab) {
-        return read(userId, tab, List.of(), BrowserScreenLink.LOGIN);
+    public Optional<LoginScreenDigest> digest(BrowserKey browserKey, String tab) {
+        return read(browserKey, tab, List.of(), BrowserScreenLink.LOGIN);
     }
 
 
@@ -49,8 +50,8 @@ public class LoginScreens {
      * 결제와 주문서 판정이 작업 탭의 화면 요약을 읽는다. 브라우저 서비스가 실제 호출 목적을 동작 기록에 남기도록 {@link BrowserScreenLink#SYSTEM} 으로 읽는다.
      * 읽지 못하면 빈 값이다.
      */
-    public Optional<LoginScreenDigest> systemDigest(Long userId, String tab) {
-        return read(userId, tab, List.of(), BrowserScreenLink.SYSTEM);
+    public Optional<LoginScreenDigest> systemDigest(BrowserKey browserKey, String tab) {
+        return read(browserKey, tab, List.of(), BrowserScreenLink.SYSTEM);
     }
 
 
@@ -60,13 +61,13 @@ public class LoginScreens {
      *
      * <p>공개 웹이 아닌 탭이거나 앞 이미지가 HTTP 읽기를 거절하면 글과 요소 없이 쿼리를 뗀 주소만 담은 요약을 돌려준다. 부르는 쪽이 판정 가능 여부를 정한다. 읽지 못하면 빈 값이다.
      */
-    public Optional<LoginScreenDigest> digest(Long userId, String tab, List<String> refs) {
-        Optional<LoginScreenDigest> read = read(userId, tab, refs, BrowserScreenLink.TOOL);
+    public Optional<LoginScreenDigest> digest(BrowserKey browserKey, String tab, List<String> refs) {
+        Optional<LoginScreenDigest> read = read(browserKey, tab, refs, BrowserScreenLink.TOOL);
         if (read.isPresent()) {
             return read;
         }
         try {
-            return reads.with(userId, target -> reads.tabUrl(target, tab).filter(url -> !BrowserLoginDriver.https(url) || BrowserTabControl.nonPublicAddress(url))
+            return reads.with(browserKey, target -> reads.tabUrl(target, tab).filter(url -> !BrowserLoginDriver.https(url) || BrowserTabControl.nonPublicAddress(url))
                 .map(url -> new LoginScreenDigest(LoginScreenDigest.pathOnly(url), "", 0, List.of(), List.of(), List.of())).orElse(null));
         } catch (RuntimeException ex) {
             log.debug("login screen tab lookup failed cause={}", FailureCause.trace(ex));
@@ -75,9 +76,9 @@ public class LoginScreens {
     }
 
 
-    private Optional<LoginScreenDigest> read(Long userId, String tab, List<String> refs, String caller) {
+    private Optional<LoginScreenDigest> read(BrowserKey browserKey, String tab, List<String> refs, String caller) {
         try {
-            return reads.with(userId, target -> reads.screen(target, tab, reads.purpose(userId, tab, caller), refs, caller));
+            return reads.with(browserKey, target -> reads.screen(target, tab, reads.purpose(browserKey, tab, caller), refs, caller));
         } catch (RuntimeException ex) {
             log.debug("login screen read failed cause={}", FailureCause.trace(ex));
             return Optional.empty();
@@ -90,14 +91,14 @@ public class LoginScreens {
      * 누르지 않는다. 서비스가 보이고 가리지 않은 같은 요소만 누르고, 끼워진 화면 요소는 그 화면 위치를 더한 좌표를 누른다. 누르지 못했으면 누르기 요청을
      * 보냈는지까지 알린다. 브라우저 서비스는 클릭 도중의 오류도 누르기 전 거절과 같은 코드로 돌려줘, 요청을 보낸 뒤의 실패는 눌렸는지 모르는 것으로 본다.
      */
-    public PressOutcome attempt(Long userId, LoginTab tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
-        if (!loginHold.guarded(userId).contains(tab.tab())) {
+    public PressOutcome attempt(BrowserKey browserKey, LoginTab tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+        if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())) {
             return PressOutcome.NOT_SENT;
         }
         boolean[] sent = {false};
-        try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
-            return driver.onService(userId, target -> {
-                LoginServiceScreen screen = screen(userId, target, tab.tab());
+        try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab.tab())) {
+            return driver.onService(browserKey, target -> {
+                LoginServiceScreen screen = screen(browserKey, target, tab.tab());
                 boolean same = screen.digest().element(element.n()).filter(element::equals).flatMap(screen.digest()::docOf).filter(doc::equals).isPresent();
                 if (!same || screen.pick(element.n()).isEmpty()) {
                     return PressOutcome.NOT_SENT;
@@ -113,13 +114,13 @@ public class LoginScreens {
      * 그 문서({@code origin})의 그림 요소를 잘라 PNG data URL 로 돌려준다({@code login.picture}). 그림 글자 보안문자를 카드 응답에만 보낼 때 쓴다. 문서가
      * 바뀌었거나, 그림이 아니거나, 화면 넓이의 절반 이상이면 빈 값이다. 그림은 진행 기록과 로그에 두지 않는다(설계 DECISION52).
      */
-    public Optional<String> capture(Long userId, String tab, double origin, LoginScreenDigest.Element element) {
+    public Optional<String> capture(BrowserKey browserKey, String tab, double origin, LoginScreenDigest.Element element) {
         // 그림 자르기는 최상위 좌표만 다룬다. 끼워진 화면의 그림은 요약에 담지 않는다
         if (element.frame() != 0) {
             return Optional.empty();
         }
-        return driver.onService(userId, target -> {
-            LoginServiceScreen screen = screen(userId, target, tab);
+        return driver.onService(browserKey, target -> {
+            LoginServiceScreen screen = screen(browserKey, target, tab);
             Optional<LoginElementPick> pick = screen.digest().timeOrigin() == origin
                 ? screen.digest().element(element.n()).filter(element::equals).flatMap(found -> screen.pick(found.n())) : Optional.empty();
             if (pick.isEmpty()) {
@@ -141,13 +142,13 @@ public class LoginScreens {
      *
      * @param site 로그인 탭의 사이트(등록 도메인)
      */
-    public boolean pressLabel(Long userId, LoginTab tab, String site, String name, String label) {
-        if (!loginHold.guarded(userId).contains(tab.tab())) {
+    public boolean pressLabel(BrowserKey browserKey, LoginTab tab, String site, String name, String label) {
+        if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())) {
             return false;
         }
-        try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
-            return driver.onService(userId, target -> {
-                LoginServiceScreen screen = screen(userId, target, tab.tab());
+        try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab.tab())) {
+            return driver.onService(browserKey, target -> {
+                LoginServiceScreen screen = screen(browserKey, target, tab.tab());
                 if (!LoginSites.belongs(screen.digest().host(), site)) {
                     return false;
                 }
@@ -179,8 +180,8 @@ public class LoginScreens {
     }
 
 
-    private LoginServiceScreen screen(Long userId, Target target, String tab) {
-        return reads.read(target, tab, reads.purpose(userId, tab, BrowserScreenLink.LOGIN), List.of(), BrowserScreenLink.LOGIN);
+    private LoginServiceScreen screen(BrowserKey browserKey, Target target, String tab) {
+        return reads.read(target, tab, reads.purpose(browserKey, tab, BrowserScreenLink.LOGIN), List.of(), BrowserScreenLink.LOGIN);
     }
 
 

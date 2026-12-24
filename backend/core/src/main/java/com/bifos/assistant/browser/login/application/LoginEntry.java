@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -49,6 +50,8 @@ final class LoginEntry {
      */
     static final Duration LOCK_WAIT = Duration.ofSeconds(3);
     final ReentrantLock lock = new ReentrantLock();
+    /** 이 로그인이 도는 브라우저다. */
+    final BrowserKey browserKey;
     final Long userId;
     volatile LoginTab tab;
     /** 로그인 탭과 팝업이 모두 닫혀 잠금을 놓았는가. 정리가 겹쳐도 한 번만 놓는다. */
@@ -287,8 +290,9 @@ final class LoginEntry {
     private final String salt = HexFormat.of().formatHex(randomBytes());
 
 
-    LoginEntry(Long userId, Instant createdAt) {
-        this.userId = userId;
+    LoginEntry(BrowserKey browserKey, Instant createdAt) {
+        this.browserKey = browserKey;
+        this.userId = browserKey.userId();
         this.retainedAt = createdAt;
     }
 

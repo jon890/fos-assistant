@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -72,13 +73,13 @@ class LoginFillTest {
 
     @BeforeEach
     void setUp() {
-        when(driver.onService(anyLong(), any())).thenAnswer(call -> {
+        when(driver.onService(any(), any())).thenAnswer(call -> {
             Function<Target, Object> work = call.getArgument(1);
             return Optional.ofNullable(work.apply(TARGET));
         });
-        when(driver.progress(anyLong(), anyString(), any(), anyDouble(), anySet())).thenAnswer(call -> new LoginForm.Progress(call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4), false));
-        when(driver.awaitOn(anyLong(), any(), anyString(), any(), anyDouble())).thenAnswer(call -> new Judged(LoginStep.LEFT, null, call.getArgument(3)));
-        when(reads.purpose(anyLong(), anyString(), anyString())).thenReturn("login");
+        when(driver.progress(any(), anyString(), any(), anyDouble(), anySet())).thenAnswer(call -> new LoginForm.Progress(call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4), false));
+        when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble())).thenAnswer(call -> new Judged(LoginStep.LEFT, null, call.getArgument(3)));
+        when(reads.purpose(any(), anyString(), anyString())).thenReturn("login");
         when(reads.read(any(), anyString(), anyString(), any(), anyString())).thenAnswer(ignored -> screen());
         service.handler = (action, request) -> Map.of("submitted", true);
     }
@@ -119,7 +120,7 @@ class LoginFillTest {
             inners.get(i).elements().forEach(element -> all.add(element.in(index)));
         }
         LoginScreenDigest digest = new LoginScreenDigest(url, "", ORIGIN, List.of(), all, List.of(), innerDocs);
-        LoginEntry entry = new LoginEntry(OWNER, Instant.now());
+        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.now());
         entry.site = "example.com";
         entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
         entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(answer, digest).orElse(null), digest, Instant.now());

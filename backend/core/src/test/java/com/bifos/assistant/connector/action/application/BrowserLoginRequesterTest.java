@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import org.mockito.InOrder;
@@ -100,21 +102,26 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, signals, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits,
-        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges);
+        new HandoffOpenings(actions, signals, notifications, conversations, mock(BrowserHumanHold.class)), siteChanges, cardKeys());
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
+
+    private final AgentExecution origin = mock(AgentExecution.class);
 
 
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
-        AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(ORIGIN);
+        when(origin.treeRootId()).thenReturn(1L);
+        when(origin.subtaskId()).thenReturn(null);
         when(origin.userId()).thenReturn(OWNER.id());
         when(origin.conversationId()).thenReturn(CONVERSATION);
         when(origin.agentId()).thenReturn(3L);
         when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
         AgentExecution other = mock(AgentExecution.class);
         when(other.userId()).thenReturn(OWNER.id());
+        when(other.treeRootId()).thenReturn(1L);
+        when(other.subtaskId()).thenReturn(null);
         when(executions.findById(30L)).thenReturn(Optional.of(other));
         when(actions.findByDedupeKey(anyString())).thenReturn(Optional.empty());
         when(siteChanges.offer(any(), any(), anyString(), anyString(), any())).thenReturn(Optional.empty());
@@ -139,27 +146,27 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("다시 로그인을 마치면 카드와 알림 줄 없이 탭을 새로 고치고 relogged 를 돌려준다")
     void reloggedWritesNoRow() {
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
         verify(conversations, never()).post(anyLong(), anyString());
-        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(actions, never()).saveAndFlush(any());
-        verify(logins, never()).adopt(any(), anyLong(), any());
+        verify(logins, never()).adopt(any(), any(), any());
     }
 
 
     @Test
     @DisplayName("화면에서 로그인 필요를 확인한 요청은 그 맥락을 저장 로그인 판단에 전달한다")
     void requestedLoginKeepsJudgeContext() {
-        when(relogin.attemptRequested(OWNER.id(), "TAB1", ORIGIN))
+        when(relogin.attemptRequested(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null, true).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(relogin).attemptRequested(OWNER.id(), "TAB1", ORIGIN);
+        verify(relogin).attemptRequested(browser(OWNER.id()), "TAB1", ORIGIN);
     }
 
 
@@ -168,7 +175,7 @@ class BrowserLoginRequesterTest {
     void directLoginWithoutNotice() {
         Relogin direct = new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null,
             List.of(ReloginTry.siteValues(ReloginTry.Result.NEXT), new ReloginTry("google.com", "Google", ReloginTry.Result.DONE)));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(direct);
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(direct);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
@@ -176,7 +183,7 @@ class BrowserLoginRequesterTest {
 
         Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.HUMAN, null, null,
             List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), new ReloginTry("kakao.com", "카카오", ReloginTry.Result.STOP)));
-        when(relogin.attempt(OWNER.id(), "TAB2", ORIGIN)).thenReturn(stopped);
+        when(relogin.attempt(browser(OWNER.id()), "TAB2", ORIGIN)).thenReturn(stopped);
         requester.requestLogin(OWNER, ORIGIN, "TAB2", null);
 
         verify(conversations, never()).post(anyLong(), anyString());
@@ -189,7 +196,7 @@ class BrowserLoginRequesterTest {
         Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "www.linkedin.com", () -> {
             }));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(settled);
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(settled);
 
         LoginCardResult card = requester.requestLogin(OWNER, ORIGIN, "TAB1", null);
 
@@ -198,7 +205,7 @@ class BrowserLoginRequesterTest {
         assertThat(row.handoff().need()).isEqualTo(HandoffNeed.LOGIN);
         assertThat(row.handoff().tab()).isEqualTo("TAB1");
         verify(alerts).blocked(OWNER.id(), settled);
-        verify(logins).adopt(eq(row.publicId()), eq(OWNER.id()), eq(settled));
+        verify(logins).adopt(eq(row.publicId()), eq(browser(OWNER.id())), eq(settled));
         verify(conversations, never()).post(anyLong(), anyString());
     }
 
@@ -206,8 +213,8 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("사이트 연결이 연 탭의 로그인 신호는 then 을 이어받은 service_connect 줄을 적고, 인자를 암호문 칸으로 봉인한다")
     void connectTabWritesServiceConnectRow() {
-        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.of(new RememberedConnect("timetreeapp.com", true)));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("timetreeapp.com"));
+        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of(new RememberedConnect("timetreeapp.com", true)));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("timetreeapp.com"));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
@@ -221,8 +228,8 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("다른 실행이 연 탭이면 지금처럼 browser_login 줄을 적는다")
     void otherTabWritesBrowserLoginRow() {
-        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.empty());
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("linkedin.com"));
+        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.empty());
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("linkedin.com"));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
@@ -239,7 +246,7 @@ class BrowserLoginRequesterTest {
         when(siteChanges.enabled()).thenReturn(true);
         when(siteChanges.offer(OWNER, origin, "naver.com", "TAB1", null, connect))
             .thenReturn(Optional.of(UUID.randomUUID()), Optional.empty());
-        when(relogin.attemptRequested(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
+        when(relogin.attemptRequested(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status())
             .isEqualTo(BrowserLoginRequests.SITE_CHANGE_PENDING);
@@ -253,7 +260,7 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("연결만 부탁한 연결은 저장한 로그인으로 다시 로그인하면 로그인 카드 없이 연결 알림 줄만 남긴다")
     void connectReloggedPostsConnectedNotice() {
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null));
         AgentExecution origin = executions.findById(ORIGIN).orElseThrow();
 
@@ -271,15 +278,15 @@ class BrowserLoginRequesterTest {
         Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "example.com", LoginStep.CODE, null,
             new LoginTab("LOGIN", "login.example.com", () -> {
             }));
-        when(relogin.attemptUnattended(OWNER.id(), "TAB1", ORIGIN)).thenReturn(needsCode);
+        when(relogin.attemptUnattended(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(needsCode);
 
         assertThat(requester.reloginOnly(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.UNATTENDED);
 
-        verify(relogin).discard(OWNER.id(), needsCode);
-        verify(relogin, never()).reload(anyLong(), anyString());
-        verify(relogin, never()).attempt(anyLong(), anyString(), any());
+        verify(relogin).discard(browser(OWNER.id()), needsCode);
+        verify(relogin, never()).reload(any(), anyString());
+        verify(relogin, never()).attempt(any(), anyString(), any());
         verify(actions, never()).saveAndFlush(any());
-        verify(logins, never()).adopt(any(), anyLong(), any());
+        verify(logins, never()).adopt(any(), any(), any());
         verify(conversations, never()).post(anyLong(), anyString());
     }
 
@@ -287,14 +294,14 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("사람 없는 실행의 다시 로그인이 끝나면 멈춘 탭을 새로 고치고 relogged 를, 다시 로그인이 예외로 끝나면 unattended 를 돌려준다")
     void reloginOnlyReloadsWhenDone() {
-        when(relogin.attemptUnattended(OWNER.id(), "TAB1", ORIGIN))
+        when(relogin.attemptUnattended(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "example.com", LoginStep.DONE, null, null));
 
         assertThat(requester.reloginOnly(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.RELOGGED);
-        verify(relogin).reload(OWNER.id(), "TAB1");
-        verify(relogin, never()).discard(anyLong(), any());
+        verify(relogin).reload(browser(OWNER.id()), "TAB1");
+        verify(relogin, never()).discard(any(), any());
 
-        when(relogin.attemptUnattended(OWNER.id(), "TAB1", ORIGIN)).thenThrow(new IllegalStateException("cdp"));
+        when(relogin.attemptUnattended(browser(OWNER.id()), "TAB1", ORIGIN)).thenThrow(new IllegalStateException("cdp"));
         assertThat(requester.reloginOnly(OWNER, ORIGIN, "TAB1")).isEqualTo(BrowserLoginRequests.UNATTENDED);
         verify(actions, never()).saveAndFlush(any());
     }
@@ -306,13 +313,13 @@ class BrowserLoginRequesterTest {
         Relogin wrong = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.WRONG_PASSWORD, false, "linkedin.com", LoginStep.WRONG, null,
             new LoginTab("LOGIN", "www.linkedin.com", () -> {
             }));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(wrong);
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(wrong);
         when(actions.saveAndFlush(any(ConnectorAction.class))).thenThrow(new IllegalStateException("duplicate"));
 
         assertThatThrownBy(() -> requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isInstanceOf(IllegalStateException.class);
 
-        verify(relogin).discard(OWNER.id(), wrong);
-        verify(logins, never()).adopt(any(), anyLong(), any());
+        verify(relogin).discard(browser(OWNER.id()), wrong);
+        verify(logins, never()).adopt(any(), any(), any());
     }
 
 
@@ -324,20 +331,20 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.CLOSED);
 
-        verify(relogin, never()).attempt(anyLong(), anyString(), any());
+        verify(relogin, never()).attempt(any(), anyString(), any());
     }
 
 
     @Test
     @DisplayName("성공 알림 줄을 남기지 못해도 탭을 새로 고치고 relogged 를 돌려준다")
     void noticeFailureKeepsRelogged() {
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
         doThrow(new IllegalStateException("db")).when(conversations).post(anyLong(), anyString());
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(actions, never()).saveAndFlush(any());
     }
 
@@ -348,29 +355,29 @@ class BrowserLoginRequesterTest {
         Relogin stale = new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, "kakao.com", LoginStep.UNKNOWN, null,
             new LoginTab("LOGIN", "accounts.kakao.com", () -> {
             }));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(stale);
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(stale);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REFRESHED);
 
         var order = inOrder(relogin);
-        order.verify(relogin).discard(OWNER.id(), stale);
-        order.verify(relogin).reload(OWNER.id(), "TAB1");
+        order.verify(relogin).discard(browser(OWNER.id()), stale);
+        order.verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(actions, never()).saveAndFlush(any());
         verify(conversations, never()).post(anyLong(), anyString());
-        verify(logins, never()).adopt(any(), anyLong(), any());
+        verify(logins, never()).adopt(any(), any(), any());
     }
 
 
     @Test
     @DisplayName("사이트 연결의 탭에 로그인 칸이 없었으면 멈춘 탭을 새로 고치고 연결 탭으로 기억한 뒤 로그인 화면이 아니라고 돌려준다")
     void connectNoLoginScreenIsNotLoginPage() {
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, "kakao.com", LoginStep.UNKNOWN, null, null));
         AgentExecution origin = executions.findById(ORIGIN).orElseThrow();
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "kakao.com", true).status()).isEqualTo(ServiceConnectRequests.NOT_LOGIN_PAGE);
 
-        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com", true);
         verify(actions, never()).saveAndFlush(any());
     }
@@ -379,13 +386,13 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("사이트 연결이 연 탭을 브라우저 도구가 읽다 로그인 칸 없는 새 탭을 만나면 실패가 아니라 refreshed 로 다시 읽게 한다")
     void connectTabNoLoginScreenRefreshesForTool() {
-        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.of(new RememberedConnect("kakao.com", true)));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
+        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of(new RememberedConnect("kakao.com", true)));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, "kakao.com", LoginStep.UNKNOWN, null, null));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REFRESHED);
 
-        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(connectTabs).remember(OWNER.id(), ORIGIN, "TAB1", "kakao.com", true);
         verify(actions, never()).saveAndFlush(any());
     }
@@ -399,15 +406,15 @@ class BrowserLoginRequesterTest {
         Relogin code = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "kakao.com", LoginStep.CODE, null,
             new LoginTab("LOGIN", "accounts.kakao.com", () -> {
             }));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(code);
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(code);
         when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
-        verify(logins).adopt(open.publicId(), OWNER.id(), code);
-        verify(relogin, never()).discard(anyLong(), any());
+        verify(logins).adopt(open.publicId(), browser(OWNER.id()), code);
+        verify(relogin, never()).discard(any(), any());
         verify(actions, never()).saveAndFlush(any());
-        verify(waits, never()).waitOn(anyLong(), anyString(), anyString());
+        verify(waits, never()).waitOn(any(), anyString(), anyString());
     }
 
 
@@ -416,19 +423,19 @@ class BrowserLoginRequesterTest {
     void openCardOfSameSiteIsReused() {
         ConnectorAction open = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
-        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://accounts.kakao.com/login", "accounts.kakao.com")));
+        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://accounts.kakao.com/login", "accounts.kakao.com")));
         Relogin skipped = Relogin.skipped("kakao.com");
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(skipped);
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(skipped);
         when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         verify(actions, never()).saveAndFlush(any());
         verify(actions).touchHandoff(eq(90L), any());
-        verify(logins).adopt(open.publicId(), OWNER.id(), skipped);
-        verify(relogin, never()).discard(anyLong(), any());
-        verify(waits).waitOn(OWNER.id(), "kakao.com", "TAB1");
-        verify(waits).waitOn(OWNER.id(), "kakao.com", "TAB0");
+        verify(logins).adopt(open.publicId(), browser(OWNER.id()), skipped);
+        verify(relogin, never()).discard(any(), any());
+        verify(waits).waitOn(browser(OWNER.id()), "kakao.com", "TAB1");
+        verify(waits).waitOn(browser(OWNER.id()), "kakao.com", "TAB0");
     }
 
 
@@ -438,14 +445,14 @@ class BrowserLoginRequesterTest {
         ConnectorAction open = openCard(CONVERSATION, "TAB1");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
         Relogin skipped = Relogin.skipped("kakao.com");
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(skipped);
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(skipped);
         when(actions.touchHandoff(eq(90L), any())).thenReturn(0);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
-        verify(logins, never()).adopt(eq(open.publicId()), anyLong(), any());
-        verify(logins).adopt(saved.get().publicId(), OWNER.id(), skipped);
+        verify(logins, never()).adopt(eq(open.publicId()), any(), any());
+        verify(logins).adopt(saved.get().publicId(), browser(OWNER.id()), skipped);
     }
 
 
@@ -454,15 +461,15 @@ class BrowserLoginRequesterTest {
     void sameTabCardOfOtherLoginSiteIsNotReused() {
         ConnectorAction open = openCard(CONVERSATION, "TAB1");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
-        when(logins.site(OWNER.id(), open.publicId())).thenReturn(Optional.of("kakao.com"));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
+        when(logins.site(browser(OWNER.id()), open.publicId())).thenReturn(Optional.of("kakao.com"));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
         when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         assertThat(saved.get().toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
         verify(actions, never()).touchHandoff(anyLong(), any());
-        verify(logins, never()).adopt(eq(open.publicId()), anyLong(), any());
+        verify(logins, never()).adopt(eq(open.publicId()), any(), any());
     }
 
 
@@ -478,7 +485,7 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction open = openCard(CONVERSATION, "TAB1");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
-        when(relogin.attempt(OWNER.id(), "TAB1", 32L)).thenReturn(Relogin.skipped("kakao.com"));
+        when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("kakao.com"));
         when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
 
         assertThat(requester.requestLogin(OWNER, 32L, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
@@ -500,9 +507,9 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
         // 앞 카드가 브라우저의 로그인을 쥐고 있어 다시 로그인은 해 보지 못한다
-        when(relogin.attempt(OWNER.id(), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
+        when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
 
         assertThat(requester.requestLogin(OWNER, 32L, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
@@ -513,7 +520,7 @@ class BrowserLoginRequesterTest {
             assertThat(following.site()).isEqualTo("naver.com");
         });
         verify(notifications, never()).notify(anyLong(), any(), any(), any(), any(), any());
-        verify(waits).waitOn(OWNER.id(), "naver.com", "TAB1");
+        verify(waits).waitOn(browser(OWNER.id(), "subtask:5"), "naver.com", "TAB1");
         verify(actions, never()).touchHandoff(anyLong(), any());
     }
 
@@ -530,13 +537,13 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
 
         assertThat(requester.requestLoginAt(OWNER, 32L, "TAB1", "naver.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         ConnectorAction row = saved.get();
         assertThat(waits.following(row.publicId())).get().satisfies(following -> assertThat(following.leader()).isEqualTo(leader.publicId()));
-        verify(logins).loginRequested(row.publicId(), OWNER.id());
+        verify(logins).loginRequested(row.publicId(), browser(OWNER.id(), "subtask:5"));
     }
 
 
@@ -547,8 +554,8 @@ class BrowserLoginRequesterTest {
         ConnectorAction otherConversation = openCard(99L, "TAB1");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
             .thenReturn(List.of(otherSite, otherConversation));
-        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("kakao.com"));
+        when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("kakao.com"));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
@@ -567,7 +574,7 @@ class BrowserLoginRequesterTest {
         when(closed.handoff()).thenReturn(shut);
         Map<String, ConnectorAction> rows = new HashMap<>();
         when(actions.findByDedupeKey(anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(0))));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("linkedin.com"));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("linkedin.com"));
         requester.requestLogin(OWNER, ORIGIN, "TAB1", null);
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
         verify(actions).findByDedupeKey(key.capture());
@@ -613,7 +620,7 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("새 로그인 줄에는 비서 글을 줄바꿈을 빈칸으로 바꾸고 40자로 잘라 봉인해 둔다. 카드 제목과 알림 글은 그대로다")
     void newRowKeepsCleanedGuide() {
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
         String raw = "휴대폰으로 온\n인증번호 6자리를 넣어 주세요. 그 다음 로그인 상태 유지를 눌러 주세요";
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", raw).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
@@ -628,8 +635,8 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("사이트 연결이 연 탭에서 적는 로그인 줄에도 비서 글을 둔다")
     void connectTabRowKeepsGuide() {
-        when(connectTabs.take(OWNER, ORIGIN, "TAB1")).thenReturn(Optional.of(new RememberedConnect("timetreeapp.com", true)));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("timetreeapp.com"));
+        when(connectTabs.take(OWNER, origin, "TAB1")).thenReturn(Optional.of(new RememberedConnect("timetreeapp.com", true)));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("timetreeapp.com"));
 
         requester.requestLogin(OWNER, ORIGIN, "TAB1", "아이디와 비밀번호로 로그인해 주세요");
 
@@ -654,7 +661,7 @@ class BrowserLoginRequesterTest {
     void reusedCardReplacesOrClearsGuide() {
         ConnectorAction open = openCard(CONVERSATION, "TAB1");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(open));
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("kakao.com"));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("kakao.com"));
         when(actions.touchHandoff(eq(90L), any())).thenReturn(1);
         ConnectorAction locked = openCard(CONVERSATION, "TAB1");
         when(actions.findById(90L)).thenReturn(Optional.of(locked));
@@ -674,7 +681,7 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("저장한 로그인으로 다시 로그인해 줄을 적지 않으면 비서 글을 버린다")
     void reloggedDropsGuide() {
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null));
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null));
 
         requester.requestLogin(OWNER, ORIGIN, "TAB1", "인증 번호를 넣어 주세요");
 
@@ -694,8 +701,8 @@ class BrowserLoginRequesterTest {
         when(executions.findById(32L)).thenReturn(Optional.of(subtaskRun));
         ConnectorAction leader = openCard(CONVERSATION, "TAB0");
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)).thenReturn(List.of(leader));
-        when(pages.read(OWNER.id(), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
-        when(relogin.attempt(OWNER.id(), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
+        when(pages.read(browser(OWNER.id(), "subtask:5"), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
+        when(relogin.attempt(browser(OWNER.id(), "subtask:5"), "TAB1", 32L)).thenReturn(Relogin.skipped("naver.com"));
         // 고른 뒤 줄을 적는 사이 사람이 앞 카드에서 로그인을 마쳤다
         ActionHandoff closed = ActionHandoff.open(HandoffNeed.LOGIN, "TAB0", Instant.parse("2026-12-02T00:00:00Z"));
         closed.close(Instant.parse("2026-12-02T00:00:05Z"), HandoffOutcome.DONE);
@@ -706,7 +713,7 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLogin(OWNER, 32L, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         assertThat(waits.following(saved.get().publicId())).as("사건을 받는 쪽이 닫을 넘기기를 찾도록 기록은 먼저 둔다").isPresent();
-        verify(waits).reloadLate(OWNER.id(), "naver.com");
+        verify(waits).reloadLate(browser(OWNER.id(), "subtask:5"), "naver.com");
         verify(events).publishEvent(new ConnectorActionChanged(CONVERSATION, leader.publicId()));
     }
 
@@ -733,11 +740,11 @@ class BrowserLoginRequesterTest {
         assertThat(row.toolName()).isEqualTo(ControlPlaneActions.BROWSER_LOGIN);
         assertThat(row.handoff().need()).isEqualTo(HandoffNeed.LOGIN);
         assertThat(row.handoff().tab()).isEqualTo("TAB1");
-        verify(logins).unjudged(row.publicId(), OWNER.id(), "coupang.com");
+        verify(logins).unjudged(row.publicId(), browser(OWNER.id()), "coupang.com");
         verify(bodies).guideHandoff(row, "로그인해 주세요");
-        verify(relogin, never()).attempt(anyLong(), anyString(), any());
-        verify(relogin, never()).attemptAtLoginUrl(anyLong(), anyString(), any());
-        verify(pages, never()).screen(anyLong(), anyLong(), any(), anyString(), anyBoolean());
+        verify(relogin, never()).attempt(any(), anyString(), any());
+        verify(relogin, never()).attemptAtLoginUrl(any(), anyString(), any());
+        verify(pages, never()).screen(any(), anyLong(), any(), anyString(), anyBoolean());
     }
 
 
@@ -760,14 +767,14 @@ class BrowserLoginRequesterTest {
     void loginUrlWithSavedLogsIn() {
         when(siteChanges.enabled()).thenReturn(true);
         when(relogin.worthTrying(OWNER.id(), "linkedin.com")).thenReturn(true);
-        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN))
+        when(relogin.attemptAtLoginUrl(browser(OWNER.id()), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "linkedin.com", null).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
         verify(siteChanges).loggedIn(OWNER, "linkedin.com");
         verify(conversations, never()).post(anyLong(), anyString());
-        verify(relogin).reload(OWNER.id(), "TAB1");
+        verify(relogin).reload(browser(OWNER.id()), "TAB1");
         verify(actions, never()).saveAndFlush(any());
     }
 
@@ -777,7 +784,7 @@ class BrowserLoginRequesterTest {
     void loginUrlAlreadyLoggedInIsNotLogin() {
         when(relogin.worthTrying(OWNER.id(), "linkedin.com")).thenReturn(true);
         Relogin notLogin = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.JUDGED_NOT_LOGIN, false, "linkedin.com", LoginStep.NOT_LOGIN, null, null);
-        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(notLogin);
+        when(relogin.attemptAtLoginUrl(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(notLogin);
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "linkedin.com", null).status()).isEqualTo(BrowserLoginRequests.NOT_LOGIN);
 
@@ -791,13 +798,13 @@ class BrowserLoginRequesterTest {
     @DisplayName("PR10: 그 사이트에 저장한 로그인이 있는데 끝나지 않으면(접근 제한, 화면에 없는 제공자) 판단 전 표시 없이 줄을 적어 카드가 그 화면을 판단한다")
     void loginUrlFailedRelogWritesJudgedRow() {
         when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(true);
-        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("coupang.com"));
+        when(relogin.attemptAtLoginUrl(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("coupang.com"));
         when(relogin.siteSaved(OWNER.id(), "coupang.com")).thenReturn(true);
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         assertThat(saved.get().handoff().tab()).isEqualTo("TAB1");
-        verify(logins, never()).unjudged(any(), anyLong(), anyString());
+        verify(logins, never()).unjudged(any(), any(), anyString());
     }
 
 
@@ -806,14 +813,14 @@ class BrowserLoginRequesterTest {
     void loginUrlTriedProviderWithoutSiteRowAdopts() {
         when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(true);
         Relogin tried = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "coupang.com", LoginStep.CODE, null, null);
-        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(tried);
+        when(relogin.attemptAtLoginUrl(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(tried);
         when(relogin.siteSaved(OWNER.id(), "coupang.com")).thenReturn(false);
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         ConnectorAction row = saved.get();
-        verify(logins).adopt(row.publicId(), OWNER.id(), tried);
-        verify(logins, never()).unjudged(any(), anyLong(), anyString());
+        verify(logins).adopt(row.publicId(), browser(OWNER.id()), tried);
+        verify(logins, never()).unjudged(any(), any(), anyString());
     }
 
 
@@ -821,15 +828,15 @@ class BrowserLoginRequesterTest {
     @DisplayName("PR10: 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인을 해 보지 못했으면(접근 제한 화면 등) 저장한 로그인이 없을 때처럼 판단 전 줄을 적어 기본 칸 카드를 낸다")
     void loginUrlOtherSiteSavedOnlyWritesUnjudgedRow() {
         when(relogin.worthTrying(OWNER.id(), "coupang.com")).thenReturn(true);
-        when(relogin.attemptAtLoginUrl(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("coupang.com"));
+        when(relogin.attemptAtLoginUrl(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("coupang.com"));
         when(relogin.siteSaved(OWNER.id(), "coupang.com")).thenReturn(false);
 
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "coupang.com", "로그인해 주세요").status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         ConnectorAction row = saved.get();
         assertThat(row.handoff().tab()).isEqualTo("TAB1");
-        verify(logins).unjudged(row.publicId(), OWNER.id(), "coupang.com");
-        verify(logins, never()).adopt(any(), anyLong(), any());
+        verify(logins).unjudged(row.publicId(), browser(OWNER.id()), "coupang.com");
+        verify(logins, never()).adopt(any(), any(), any());
         verify(alerts, never()).blocked(anyLong(), any());
         verify(conversations, never()).post(anyLong(), anyString());
     }
@@ -855,7 +862,7 @@ class BrowserLoginRequesterTest {
     void unjudgedCardKeepsLoginRequest() {
         requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null);
 
-        verify(logins).loginRequested(any(), eq(OWNER.id()));
+        verify(logins).loginRequested(any(), eq(browser(OWNER.id())));
     }
 
 }

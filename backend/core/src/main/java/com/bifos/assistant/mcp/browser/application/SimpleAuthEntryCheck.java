@@ -102,7 +102,7 @@ public class SimpleAuthEntryCheck {
             && !LoginSites.site(found.site()).map(site -> inside(href, site, ownedSites.owns(caller))).orElse(false)) {
             return Optional.of("다른 사이트나 로그인 제공자의 승인 주소로 가는 링크라 여는 항목으로 받지 않았다.");
         }
-        ScreenVerdict verdict = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false,
+        ScreenVerdict verdict = pages.screen(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), tabId, false,
             List.of(ref)).verdict();
         return verdict == ScreenVerdict.LOGIN ? Optional.empty() : Optional.of("로그인 화면이 아니라 여는 항목으로 받지 않았다.");
     }
@@ -121,7 +121,7 @@ public class SimpleAuthEntryCheck {
     /** 지금 화면을 읽어 그 탭의 그 요소와 화면의 사이트를 돌려준다. 다른 탭이거나 읽지 못했거나 플러그인이 맡는 화면이면 빈 값이다. */
     private Optional<Found> find(McpCaller caller, String tabId, String ref) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
-        Optional<ScreenRead> screen = sites.map(each -> tabs.readLeavingAlerts(caller.user().id(), caller.browserTabScope(), each));
+        Optional<ScreenRead> screen = sites.map(each -> tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), each));
         if (screen.isEmpty() || screen.get().connectorId() != null || !tabId.equals(screen.get().tabId())
             || screen.get().read().status() != PageReadStatus.OK) {
             return Optional.empty();

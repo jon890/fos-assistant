@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -44,6 +45,7 @@ public class CheckoutRelogins {
     private final ConnectorApprovalResume resumes;
     private final BackgroundTasks tasks;
     private final ConnectorApprovalBrowser approvalBrowser;
+    private final CardBrowserKeys keys;
 
 
     /**
@@ -95,7 +97,7 @@ public class CheckoutRelogins {
         Relogin result = Relogin.skipped("");
         try {
             // 승인 API 가 커밋된 뒤 실행 밖에서 돈다. 판단 실행은 그 실행의 자식으로 세지 않는다
-            result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId(), false);
+            result = relogin.attempt(keys.of(action), action.handoff().tab(), action.originExecutionId(), false);
         } finally {
             settle(tracked, action, result, redeliver);
         }
@@ -113,7 +115,7 @@ public class CheckoutRelogins {
             Optional<ConnectorAction> current = waiting(key);
             if (current.isEmpty()) {
                 handed = true;
-                relogin.discard(action.userId(), result);
+                relogin.discard(keys.of(action), result);
                 endedMeanwhile(key, redeliver);
                 return;
             }
@@ -137,14 +139,14 @@ public class CheckoutRelogins {
                 return;
             }
             handed = true;
-            logins.adopt(key, action.userId(), result);
+            logins.adopt(key, keys.of(action), result);
             alerts.blocked(action.userId(), result);
             announce(tracked, current.get(), redeliver);
         } catch (RuntimeException ex) {
             log.warn("checkout relogin settle failed kind={}", ex.getClass().getSimpleName());
             if (!handed) {
                 // 카드에 넘기지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
-                relogin.discard(action.userId(), result);
+                relogin.discard(keys.of(action), result);
             }
             fallback(tracked, redeliver);
         } finally {

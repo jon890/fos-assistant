@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,10 +50,10 @@ class LoginPagesTest {
     @Test
     @DisplayName("판단이 로그인 화면이라 하면 LOGIN 과 주소, https, 등록 도메인을 주고, 판단은 도구를 부른 실행 아래 첫 화면 물음으로 쥔 값 없이 간다")
     void loginScreen() {
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://nid.naver.com/nidlogin.login", "로그인")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://nid.naver.com/nidlogin.login", "로그인")));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
 
-        LoginScreenCheck check = pages.screen(USER, ORIGIN, ROOT, "T1", false);
+        LoginScreenCheck check = pages.screen(browser(USER), ORIGIN, ROOT, "T1", false);
 
         assertThat(check).isEqualTo(new LoginScreenCheck(ScreenVerdict.LOGIN, "https://nid.naver.com/nidlogin.login", true, "naver.com"));
         assertThat(judge.runs).singleElement().satisfies(run -> {
@@ -78,14 +79,14 @@ class LoginPagesTest {
              "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"소개"},{"ref":"e2","label":"","context":[]}]}
             """);
         judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", editing, PageDialogs.NONE))).containsExactly("e1");
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "101", editing, PageDialogs.NONE))).isEmpty();
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5"))).isEmpty();
+        assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", editing, PageDialogs.NONE))).containsExactly("e1");
+        assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "101", editing, PageDialogs.NONE))).isEmpty();
+        assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5"))).isEmpty();
 
         judge.answer.set("{\"screen\":\"protected\",\"readable_refs\":[]}");
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", login, PageDialogs.NONE))).isEmpty();
+        assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", login, PageDialogs.NONE))).isEmpty();
         judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e2\"]}");
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T2", read, null, url, "100.5", editing, PageDialogs.NONE))).isEmpty();
+        assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, new ScreenRead("T2", read, null, url, "100.5", editing, PageDialogs.NONE))).isEmpty();
         verifyNoInteractions(elements);
     }
 
@@ -102,14 +103,14 @@ class LoginPagesTest {
         var json = JsonMapper.builder().build();
         var edit = json.readTree(raw.formatted("https://example.com/edit"));
         for (String url : List.of("https://example.com/edit?tab=a|b", "https://example.com/edit?q={x}#y|z", "https://example.com/edit#a|b")) {
-            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", edit, PageDialogs.NONE))).as(url)
+            assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", edit, PageDialogs.NONE))).as(url)
                 .containsExactly("e1");
         }
         var piped = json.readTree(raw.formatted("https://example.com/a|b"));
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+        assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT,
             new ScreenRead("T1", read, null, "https://example.com/a|b?x=1", "100.5", piped, PageDialogs.NONE))).containsExactly("e1");
         for (String url : List.of("https://example.com/c|d", "https://example.com:8443/a|b", "https://example.com/")) {
-            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", piped, PageDialogs.NONE))).as(url)
+            assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", piped, PageDialogs.NONE))).as(url)
                 .isEmpty();
         }
     }
@@ -182,23 +183,23 @@ class LoginPagesTest {
             """;
         var oversized = json.readTree(raw.formatted("가".repeat(LoginJudge.MAX_INPUT)));
         for (int index = 0; index <= LoginPages.MAX_JUDGES_PER_RUN; index++) {
-            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", oversized, PageDialogs.NONE))).isEmpty();
+            assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", oversized, PageDialogs.NONE))).isEmpty();
         }
         assertThat(judge.runs).isEmpty();
         judge.answer.set("잘못된 답");
         var invalid = new ScreenRead("T1", read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE);
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT, invalid)).isEmpty();
+        assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT, invalid)).isEmpty();
 
         judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
         for (int index = 1; index < LoginPages.MAX_JUDGES_PER_RUN; index++) {
-            assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+            assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT,
                 new ScreenRead("T" + index, read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE))).containsExactly("e1");
         }
-        assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+        assertThat(pages.readableFields(browser(USER), ORIGIN, ROOT,
             new ScreenRead("T다음", read, null, url, "100.5", json.readTree(raw.formatted("소개")), PageDialogs.NONE))).isEmpty();
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "편집")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen(url, "편집")));
         judge.answer.set("{\"login\": false}");
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
     }
 
 
@@ -206,16 +207,16 @@ class LoginPagesTest {
     @DisplayName("조작 대상이 기본 요약에 이미 들어 있어 요약이 같으면 대상이 달라도 같은 화면의 판단을 다시 쓰고, 대상을 넣어 요약이 달라지면 새로 판단한다")
     void refsReuseSameScreen() {
         LoginScreenDigest base = screen("https://news.example.com/", "기사");
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(base));
-        when(elements.digest(USER, "T1", List.of("e5"))).thenReturn(Optional.of(base));
-        when(elements.digest(USER, "T1", List.of("e900"))).thenReturn(Optional.of(screen("https://news.example.com/", "카카오로 로그인")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(base));
+        when(elements.digest(browser(USER), "T1", List.of("e5"))).thenReturn(Optional.of(base));
+        when(elements.digest(browser(USER), "T1", List.of("e900"))).thenReturn(Optional.of(screen("https://news.example.com/", "카카오로 로그인")));
         judge.answer.set("{\"login\": false}");
 
-        pages.screen(USER, ORIGIN, ROOT, "T1", false);
-        pages.screen(USER, ORIGIN, ROOT, "T1", false, List.of("e5"));
+        pages.screen(browser(USER), ORIGIN, ROOT, "T1", false);
+        pages.screen(browser(USER), ORIGIN, ROOT, "T1", false, List.of("e5"));
         assertThat(judge.runs).hasSize(1);
 
-        pages.screen(USER, ORIGIN, ROOT, "T1", false, List.of("e900"));
+        pages.screen(browser(USER), ORIGIN, ROOT, "T1", false, List.of("e900"));
         assertThat(judge.runs).hasSize(2);
     }
 
@@ -223,19 +224,19 @@ class LoginPagesTest {
     @Test
     @DisplayName("같은 화면은 10분 동안 판단을 다시 부르지 않고, 10분이 지나거나 화면 글이 바뀌면 다시 부른다")
     void sameScreenJudgedOnceForTenMinutes() {
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
         judge.answer.set("{\"login\": false}");
 
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
         assertThat(judge.runs).hasSize(1);
 
         clock.advance(LoginPages.JUDGED_FOR);
-        pages.screen(USER, ORIGIN, ROOT, "T1", false);
+        pages.screen(browser(USER), ORIGIN, ROOT, "T1", false);
         assertThat(judge.runs).hasSize(2);
 
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "다른 기사")));
-        pages.screen(USER, ORIGIN, ROOT, "T1", false);
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "다른 기사")));
+        pages.screen(browser(USER), ORIGIN, ROOT, "T1", false);
         assertThat(judge.runs).hasSize(3);
     }
 
@@ -243,13 +244,13 @@ class LoginPagesTest {
     @Test
     @DisplayName("같은 화면도 로그인 카드 요청 맥락이 다르면 별도로 판단해 공개 홈을 로그인 완료로 재사용하지 않는다")
     void separatesExplicitLoginRequestFromScreenGuard() {
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "회원가입/로그인")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/", "회원가입/로그인")));
         judge.answer.set("{\"login\": false}");
 
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
 
         judge.answer.set("{\"login\": true, \"stage\": \"human\", \"method\": \"로그인 화면 열기\", \"message\": \"로그인 단추를 눌러 주세요\"}");
-        assertThat(pages.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+        assertThat(pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
 
         assertThat(judge.runs).hasSize(2);
         assertThat(judge.runs.getLast().input()).contains("\"loginRequested\":true");
@@ -259,11 +260,11 @@ class LoginPagesTest {
     @Test
     @DisplayName("판단 실패는 FAILED 이고 기억하지 않아 다음 호출이 다시 판단한다")
     void failureNotRemembered() {
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/", "기사")));
 
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.FAILED);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.FAILED);
         judge.answer.set("{\"login\": false}");
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
         assertThat(judge.runs).hasSize(2);
     }
 
@@ -273,14 +274,14 @@ class LoginPagesTest {
     void limitPerRootExecution() {
         judge.answer.set("{\"login\": false}");
         for (int i = 0; i < LoginPages.MAX_JUDGES_PER_RUN; i++) {
-            when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/" + i, "기사")));
-            assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+            when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/" + i, "기사")));
+            assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
         }
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/last", "기사")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://news.example.com/last", "기사")));
 
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.LIMIT);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.LIMIT);
         assertThat(judge.runs).hasSize(LoginPages.MAX_JUDGES_PER_RUN);
-        assertThat(pages.screen(USER, 41L, 40L, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(pages.screen(browser(USER), 41L, 40L, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
     }
 
 
@@ -288,11 +289,11 @@ class LoginPagesTest {
     @DisplayName("공개 웹이 아닌 화면은 판단에 보내지 않고 주소 없이 BLOCKED 다")
     void nonPublicAddressNeverJudged() {
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://office.internal/login", "로그인")));
-        when(elements.digest(USER, "T2", List.of())).thenReturn(Optional.of(screen("http://127.0.0.1/login", "로그인")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://office.internal/login", "로그인")));
+        when(elements.digest(browser(USER), "T2", List.of())).thenReturn(Optional.of(screen("http://127.0.0.1/login", "로그인")));
 
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T2", false).verdict()).isEqualTo(ScreenVerdict.BLOCKED);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false)).isEqualTo(new LoginScreenCheck(ScreenVerdict.BLOCKED, "", false, ""));
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T2", false).verdict()).isEqualTo(ScreenVerdict.BLOCKED);
         assertThat(judge.runs).isEmpty();
     }
 
@@ -300,14 +301,14 @@ class LoginPagesTest {
     @Test
     @DisplayName("화면 요약을 읽지 못하면 판단 없이 UNREADABLE 이고, 사람이 브라우저를 쥐었으면 그대로 던진다")
     void unreadableAndHumanHeld() {
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.empty());
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(LoginScreenCheck.UNREADABLE);
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.empty());
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false)).isEqualTo(LoginScreenCheck.UNREADABLE);
 
-        when(elements.digest(USER, "T2", List.of())).thenThrow(new IllegalStateException("cdp"));
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T2", false).verdict()).isEqualTo(ScreenVerdict.UNREADABLE);
+        when(elements.digest(browser(USER), "T2", List.of())).thenThrow(new IllegalStateException("cdp"));
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T2", false).verdict()).isEqualTo(ScreenVerdict.UNREADABLE);
 
-        when(elements.digest(anyLong(), anyString(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
-        assertThatThrownBy(() -> pages.screen(USER, ORIGIN, ROOT, "T3", false)).isInstanceOf(ApiException.class);
+        when(elements.digest(any(), anyString(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        assertThatThrownBy(() -> pages.screen(browser(USER), ORIGIN, ROOT, "T3", false)).isInstanceOf(ApiException.class);
         assertThat(judge.runs).isEmpty();
     }
 
@@ -315,12 +316,12 @@ class LoginPagesTest {
     @Test
     @DisplayName("앞 이미지에서 주소만 받은 HTTP 화면은 HTTPS 전용 호출에서 NOT_HTTPS, 그 밖의 호출에서 UNREADABLE 이다")
     void httpScreenIsNotJudged() {
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(new LoginScreenDigest("http://old.example.com/login", "", 0, List.of(),
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(new LoginScreenDigest("http://old.example.com/login", "", 0, List.of(),
             List.of(), List.of())));
         judge.answer.set("{\"login\": false}");
 
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_HTTPS);
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(LoginScreenCheck.UNREADABLE);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_HTTPS);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false)).isEqualTo(LoginScreenCheck.UNREADABLE);
         assertThat(judge.runs).as("주소만 남은 요약은 판단에 보내지 않는다").isEmpty();
     }
 
@@ -329,12 +330,12 @@ class LoginPagesTest {
     @DisplayName("공개 HTTP 화면을 읽었으면 HTTPS 전용 호출을 제외하고 화면 판단을 돌린다")
     void judgesReadableHttpScreen() {
         String url = "http://shop.example.com/login";
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "로그인")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen(url, "로그인")));
         judge.answer.set("{\"login\":true,\"stage\":\"credentials\"}");
 
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_HTTPS);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_HTTPS);
         assertThat(judge.runs).isEmpty();
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(new LoginScreenCheck(ScreenVerdict.LOGIN, url, false, "example.com"));
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false)).isEqualTo(new LoginScreenCheck(ScreenVerdict.LOGIN, url, false, "example.com"));
         assertThat(judge.runs).hasSize(1);
     }
 
@@ -349,11 +350,11 @@ class LoginPagesTest {
             many.add(new LoginScreenDigest.Element(i, "a", "", "", "상품 " + i + " " + "가".repeat(60), "", "", "", 0,
                 "https://shop.example.com/products/" + i + "?ref=" + "x".repeat(40), false));
         }
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(new LoginScreenDigest("https://shop.example.com/", "쇼핑", 1,
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(new LoginScreenDigest("https://shop.example.com/", "쇼핑", 1,
             List.of(new LoginScreenDigest.Text(0, "오늘의 특가")), many, List.of())));
         judge.answer.set("{\"login\": false}");
 
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
         assertThat(judge.runs).singleElement().satisfies(run -> {
             assertThat(run.input().getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
             assertThat(run.input()).contains("비밀번호", "카카오로 시작하기");
@@ -377,12 +378,12 @@ class LoginPagesTest {
             }
             return Optional.of("{\"login\": true, \"stage\": \"credentials\"}");
         }), clock);
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://login.example.com/", "로그인")));
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://login.example.com/", "로그인")));
 
-        var first = CompletableFuture.supplyAsync(() -> slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict());
+        var first = CompletableFuture.supplyAsync(() -> slow.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict());
         entered.await();
         CompletableFuture<ScreenVerdict> second = new CompletableFuture<>();
-        Thread waiter = Thread.ofPlatform().start(() -> second.complete(slow.screen(USER, ORIGIN, ROOT, "T1", false).verdict()));
+        Thread waiter = Thread.ofPlatform().start(() -> second.complete(slow.screen(browser(USER), ORIGIN, ROOT, "T1", false).verdict()));
         // 두 번째 호출이 앞 판단의 결과를 기다리는 상태(시간 상한이 있는 기다림)에 들어간 뒤에 앞 판단을 끝낸다
         while (waiter.getState() != Thread.State.TIMED_WAITING) {
             assertThat(waiter.isAlive()).isTrue();

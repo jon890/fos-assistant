@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -58,7 +59,7 @@ class LoginScreensTest {
 
     private static LoginScreens actions(LoginScreenDigest digest, Element element, FakeLoginLink service) {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onService(anyLong(), any())).thenAnswer(call -> {
+        when(driver.onService(any(), any())).thenAnswer(call -> {
             Function<Target, Object> work = call.getArgument(1);
             return Optional.ofNullable(work.apply(TARGET));
         });
@@ -79,7 +80,7 @@ class LoginScreensTest {
         service.handler = (action, request) -> Map.of("picture", "data:image/png;base64,iVBORw0KGgo");
         LoginScreens elements = actions(screen(PICTURE), PICTURE, service);
 
-        assertThat(elements.capture(7L, "T1", 1, PICTURE)).contains("data:image/png;base64,iVBORw0KGgo");
+        assertThat(elements.capture(browser(7L), "T1", 1, PICTURE)).contains("data:image/png;base64,iVBORw0KGgo");
         assertThat(service.requests(BrowserLoginLink.Action.PICTURE)).singleElement().satisfies(request -> assertThat(request).containsEntry("tabId", "T1").containsEntry("frameId", "F1").containsKey("target"));
     }
 
@@ -91,9 +92,9 @@ class LoginScreensTest {
         service.handler = (action, request) -> Map.of("picture", "data:image/png;base64," + "A".repeat(LoginScreens.MAX_PICTURE + 1));
         LoginScreens elements = actions(screen(PICTURE), PICTURE, service);
 
-        assertThat(elements.capture(7L, "T1", 2, PICTURE)).isEmpty();
+        assertThat(elements.capture(browser(7L), "T1", 2, PICTURE)).isEmpty();
         assertThat(service.calls).isEmpty();
-        assertThat(elements.capture(7L, "T1", 1, PICTURE)).isEmpty();
+        assertThat(elements.capture(browser(7L), "T1", 1, PICTURE)).isEmpty();
     }
 
 
@@ -106,16 +107,16 @@ class LoginScreensTest {
         LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
         LoginScreenDigest moved = new LoginScreenDigest("https://accounts.momo-id.net/login", "", 1, List.of(), List.of(button), List.of());
 
-        assertThat(actions(moved, button, service).pressLabel(7L, tab, "shop.example.com", "momo-id.net", button.label())).isFalse();
+        assertThat(actions(moved, button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label())).isFalse();
         assertThat(service.calls).isEmpty();
-        assertThat(actions(screen(button), button, service).pressLabel(7L, tab, "shop.example.com", "momo-id.net", button.label())).isTrue();
+        assertThat(actions(screen(button), button, service).pressLabel(browser(7L), tab, "shop.example.com", "momo-id.net", button.label())).isTrue();
         assertThat(service.requests(BrowserLoginLink.Action.PRESS)).hasSize(1);
     }
 
 
     private static LoginScreens pressable(Element button, FakeLoginLink service, boolean answered) {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onService(anyLong(), any())).thenAnswer(call -> {
+        when(driver.onService(any(), any())).thenAnswer(call -> {
             Function<Target, Object> work = call.getArgument(1);
             Object result = work.apply(TARGET);
             return answered ? Optional.of(result) : Optional.empty();
@@ -139,16 +140,16 @@ class LoginScreensTest {
         LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
         LoginScreenDigest.Doc doc = screen(button).docOf(button).orElseThrow();
 
-        assertThat(pressable(button, service, true).attempt(7L, tab, doc, new Element(1, "button", "button", "", "다른 단추")))
+        assertThat(pressable(button, service, true).attempt(browser(7L), tab, doc, new Element(1, "button", "button", "", "다른 단추")))
             .isEqualTo(PressOutcome.NOT_SENT);
         assertThat(service.calls).isEmpty();
-        assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.PRESSED);
+        assertThat(pressable(button, service, true).attempt(browser(7L), tab, doc, button)).isEqualTo(PressOutcome.PRESSED);
         service.handler = (action, request) -> Map.of("pressed", false);
-        assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
+        assertThat(pressable(button, service, true).attempt(browser(7L), tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
         service.handler = (action, request) -> {
             throw new BrowserLoginLink.Refused("page_changed");
         };
-        assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
+        assertThat(pressable(button, service, true).attempt(browser(7L), tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
     }
 
 
@@ -161,7 +162,7 @@ class LoginScreensTest {
         LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
         LoginScreenDigest.Doc doc = screen(button).docOf(button).orElseThrow();
 
-        assertThat(pressable(button, service, false).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
+        assertThat(pressable(button, service, false).attempt(browser(7L), tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
         assertThat(service.requests(BrowserLoginLink.Action.PRESS)).hasSize(1);
     }
 }

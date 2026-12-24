@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.runcard.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 
@@ -36,9 +37,9 @@ public class BrowserRunFrames {
 
 
     /** 그 루트 실행이 그 사용자의 브라우저에서 그 탭을 다뤘다. 브라우저가 꺼져 있으면 적지 않는다. 적지 못해도 부른 도구는 그대로 끝나게 던지지 않는다. */
-    public void record(Long userId, Long rootExecutionId, String tabId, String site) {
+    public void record(BrowserKey browserKey, Long rootExecutionId, String tabId, String site) {
         try {
-            tabs.running(userId).ifPresent(browser -> runTabs.record(rootExecutionId, browser.browser().id(), tabId, site));
+            tabs.running(browserKey).ifPresent(browser -> runTabs.record(rootExecutionId, browser.browser().id(), tabId, site));
         } catch (RuntimeException ex) {
             log.debug("browser run tab record failed rootExecutionId={} kind={}", rootExecutionId, ex.getClass().getSimpleName());
         }
@@ -46,12 +47,12 @@ public class BrowserRunFrames {
 
 
     /** 카드가 보일 화면이다. 적힌 것이 없으면 비어 있다. {@code live} 는 그 브라우저가 켜져 있는가다. */
-    public Optional<RunCard> card(Long userId, Long rootExecutionId) {
+    public Optional<RunCard> card(BrowserKey browserKey, Long rootExecutionId) {
         Optional<RunTab> tab = runTabs.find(rootExecutionId);
         if (tab.isEmpty()) {
             return Optional.empty();
         }
-        Optional<RunningBrowser> running = tabs.running(userId);
+        Optional<RunningBrowser> running = tabs.running(browserKey);
         boolean live = running.isPresent() && running.get().browser().id().equals(tab.get().browserId());
         return Optional.of(new RunCard(tab.get().site(), live, live && changed(running.get(), tab.get())));
     }
@@ -68,9 +69,9 @@ public class BrowserRunFrames {
 
 
     /** 그 탭의 보이는 영역을 JPEG 로 찍는다. 항목이 없거나 브라우저가 꺼졌거나 그 탭이 없거나 화면이 다른 일에 넘어갔으면 비어 있다. */
-    public Optional<byte[]> frame(Long userId, Long rootExecutionId) {
+    public Optional<byte[]> frame(BrowserKey browserKey, Long rootExecutionId) {
         Optional<RunTab> tab = runTabs.find(rootExecutionId);
-        Optional<RunningBrowser> running = tabs.running(userId);
+        Optional<RunningBrowser> running = tabs.running(browserKey);
         // 화면이 다른 일에 넘어간 뒤에는 찍지 않는다. 다른 일의 화면이 앞 답의 카드에 보이지 않게 한다
         if (tab.isEmpty() || running.isEmpty() || !running.get().browser().id().equals(tab.get().browserId())
             || changed(running.get(), tab.get())) {
@@ -82,7 +83,7 @@ public class BrowserRunFrames {
         }
         try (BrowserUsageHandle ignored = usage.open(browserId)) {
             byte[] image = targets.frame(running.get().target(), tab.get().tabId());
-            return tabs.running(userId).filter(now -> browserId.equals(now.browser().id()) && !changed(now, tab.get()))
+            return tabs.running(browserKey).filter(now -> browserId.equals(now.browser().id()) && !changed(now, tab.get()))
                 .map(now -> image);
         } catch (IllegalStateException | IllegalArgumentException ex) {
             log.debug("browser run frame failed kind={}", ex.getClass().getSimpleName());

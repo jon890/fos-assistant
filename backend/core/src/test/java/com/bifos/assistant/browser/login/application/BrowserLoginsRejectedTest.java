@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -147,14 +148,14 @@ class BrowserLoginsRejectedTest {
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
         });
-        when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
-        when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
-        when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
-        when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
-        when(driver.reopen(OWNER, tab)).thenReturn(true);
-        when(driver.judge(eq(OWNER), eq(tab), any()))
+        when(driver.inspect(browser(OWNER), STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
+        when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(tab));
+        when(driver.progress(eq(browser(OWNER)), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
+        when(driver.close(any(), anyString(), anySet())).thenReturn(true);
+        when(driver.reopen(browser(OWNER), tab)).thenReturn(true);
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
             .thenAnswer(call -> new Judged(LoginStep.CREDENTIALS, form(LOGIN, 9, "username", "password"), call.getArgument(2)));
-        when(driver.judge(eq(OWNER), eq(tab), eq(LoginForm.Progress.FRESH)))
+        when(driver.judge(eq(browser(OWNER)), eq(tab), eq(LoginForm.Progress.FRESH)))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 9, "username", "password"), LoginForm.Progress.FRESH));
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             ((LoginCredentials)call.getArgument(3)).wipe();
@@ -166,17 +167,17 @@ class BrowserLoginsRejectedTest {
 
     /** 아이디와 비밀번호를 넣고 제출한 뒤 바뀐 화면을 {@code answer} 로 판단해 펼친 카드다. */
     private LoginCardState submitted(UUID key, LoginScreenDigest after, String answer) {
-        logins.view(OWNER, key, STUCK, ORIGIN);
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(after));
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(after));
         judge.answer.set(answer);
-        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(call -> {
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any())).thenAnswer(call -> {
             LoginValues values = call.getArgument(3);
             for (String kind : List.of("username", "password")) {
                 values.get(kind).ifPresent(value -> filled.add(kind + "=" + new String(value, StandardCharsets.UTF_8)));
             }
             return new Judged(LoginStep.CREDENTIALS, form(LOGIN, after.timeOrigin(), "username", "password"), submitted(), true);
         });
-        return CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET), ORIGIN));
+        return CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, values("username", USER, "password", SECRET), ORIGIN));
     }
 
 
@@ -186,7 +187,7 @@ class BrowserLoginsRejectedTest {
         UUID key = UUID.randomUUID();
 
         LoginCardState card = submitted(key, screen(5, SITE_TEXT, false), REJECTED);
-        LoginCardState again = logins.view(OWNER, key, STUCK, ORIGIN);
+        LoginCardState again = logins.view(browser(OWNER), key, STUCK, ORIGIN);
 
         assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
@@ -206,7 +207,7 @@ class BrowserLoginsRejectedTest {
 
         LoginCardState card = submitted(key, screen(5, SITE_TEXT, false), REJECTED);
 
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         assertThat(card.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(card.saved()).isNull();
         assertThat(entry.username).isNull();
@@ -231,7 +232,7 @@ class BrowserLoginsRejectedTest {
         submitted(key, screen(5, null, false), PASSWORD_ONLY);
         assertThat(judgedFills).as("비밀번호 칸만 보인 화면은 다시 넣지 않는다").isEmpty();
         judge.answer.set(CREDENTIALS);
-        return logins.entry(OWNER, key).orElseThrow();
+        return logins.entry(browser(OWNER), key).orElseThrow();
     }
 
 
@@ -243,7 +244,7 @@ class BrowserLoginsRejectedTest {
         entry.lock.lock();
         LoginCardState card;
         try {
-            card = logins.fillAndApply(entry, OWNER, values("captcha", "AB12"));
+            card = logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
         } finally {
             entry.lock.unlock();
         }
@@ -269,7 +270,7 @@ class BrowserLoginsRejectedTest {
 
         entry.lock.lock();
         try {
-            logins.fillAndApply(entry, OWNER, values("captcha", "AB12"));
+            logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
         } finally {
             entry.lock.unlock();
         }
@@ -295,7 +296,7 @@ class BrowserLoginsRejectedTest {
         entry.lock.lock();
         LoginCardState card;
         try {
-            card = logins.fillAndApply(entry, OWNER, values("captcha", "AB12"));
+            card = logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
         } finally {
             entry.lock.unlock();
         }
@@ -319,7 +320,7 @@ class BrowserLoginsRejectedTest {
     private LoginCardState answer(LoginEntry entry, String captcha) {
         entry.lock.lock();
         try {
-            return logins.fillAndApply(entry, OWNER, values("captcha", captcha));
+            return logins.fillAndApply(entry, browser(OWNER), values("captcha", captcha));
         } finally {
             entry.lock.unlock();
         }
@@ -329,11 +330,11 @@ class BrowserLoginsRejectedTest {
     @Test
     @DisplayName("보안문자 화면에서 판단이 답 칸만 골라 답만 넣었고 다음 화면이 아이디, 비밀번호와 보안문자를 함께 보이면, 쥔 값을 답 없이 다시 넣지 않고 카드는 보안문자만 묻고 답을 넣을 때 쥔 아이디, 비밀번호를 같은 제출로 넣는다")
     void captchaWithCredentialsAfterAnswerAsksOnlyAnswerAndJoins() {
-        when(elements.capture(eq(OWNER), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        when(elements.capture(eq(browser(OWNER)), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         UUID key = UUID.randomUUID();
         LoginCardState asked = submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
         assertThat(asked.step()).isEqualTo(LoginStep.CAPTCHA);
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
         int before = judgedFills.size();
 
@@ -354,10 +355,10 @@ class BrowserLoginsRejectedTest {
     @Test
     @DisplayName("아이디, 비밀번호와 보안문자가 함께 보인 화면이라도 이 진행이 쥔 값이 없으면 세 칸을 모두 묻는다")
     void captchaWithCredentialsWithoutHeldValuesAsksAll() {
-        when(elements.capture(eq(OWNER), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        when(elements.capture(eq(browser(OWNER)), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         UUID key = UUID.randomUUID();
         submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         entry.username = null;
         entry.password = null;
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
@@ -372,10 +373,10 @@ class BrowserLoginsRejectedTest {
     @Test
     @DisplayName("저장 값으로 넣은 진행이라도 최근 1시간 시도가 상한(3번)이면 보안문자만 묻지 않고 아이디, 비밀번호, 답을 함께 묻는다. 답만 받으면 저장 값을 꺼내지 못해 같은 카드가 되풀이된다")
     void captchaWithCredentialsAtSavedLimitAsksAll() {
-        when(elements.capture(eq(OWNER), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        when(elements.capture(eq(browser(OWNER)), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         UUID key = UUID.randomUUID();
         submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         entry.username = null;
         entry.password = null;
         entry.savedFilled = true;
@@ -400,7 +401,7 @@ class BrowserLoginsRejectedTest {
 
         entry.lock.lock();
         try {
-            logins.fillAndApply(entry, OWNER, values("captcha", "AB12"));
+            logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
         } finally {
             entry.lock.unlock();
         }
@@ -413,14 +414,14 @@ class BrowserLoginsRejectedTest {
     @DisplayName("아이디만 넣은 뒤 비밀번호 칸만 보이는 화면은 넣은 칸이 다시 있지 않아 글 없이 돌아옴이 아니다")
     void usernameThenPasswordIsNotReturned() {
         UUID key = UUID.randomUUID();
-        logins.view(OWNER, key, STUCK, ORIGIN);
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(5, null, false)));
+        logins.view(browser(OWNER), key, STUCK, ORIGIN);
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(5, null, false)));
         judge.answer.set(PASSWORD_ONLY);
         LoginValues entered = values("username", USER);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 5, "password"), submitted(), true));
 
-        LoginCardState card = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, entered, ORIGIN));
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, entered, ORIGIN));
 
         assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(card.fields()).containsExactly("password");
@@ -435,13 +436,13 @@ class BrowserLoginsRejectedTest {
         when(fill.card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true)))
             .thenReturn(Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 10, "username", "password"), submitted(), true)));
 
-        LoginCardState state = approvals.retry(OWNER, key, STUCK);
+        LoginCardState state = approvals.retry(browser(OWNER), key, STUCK);
 
         assertThat(state.step()).isEqualTo(LoginStep.WORKING);
         assertThat(state.working()).isEqualTo(LoginCardMarks.CREDENTIALS);
-        verify(driver).reopen(OWNER, tab);
+        verify(driver).reopen(browser(OWNER), tab);
         verify(fill).card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true));
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         assertThat(entry.username).as("저장값으로 넣었으니 거부된 카드 값이 끝날 때 저장값을 덮지 않게 지운다").isNull();
         assertThat(entry.password).isNull();
     }
@@ -452,15 +453,15 @@ class BrowserLoginsRejectedTest {
     void providerRetryRestartsProvider() {
         UUID key = UUID.randomUUID();
         submitted(key, screen(5, SITE_TEXT, false), REJECTED);
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
         entry.provider = new ProviderStage(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"), List.of(), 1, false);
         filled.clear();
         when(steps.again(entry)).thenReturn(Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 12, "username", "password"), LoginForm.Progress.FRESH)));
 
-        approvals.retry(OWNER, key, STUCK);
+        approvals.retry(browser(OWNER), key, STUCK);
 
         verify(steps).again(entry);
-        verify(driver, never()).reopen(OWNER, tab);
+        verify(driver, never()).reopen(browser(OWNER), tab);
         verify(fill, never()).card(any(), any(), any(), eq(true));
         assertThat(filled).isEmpty();
     }
@@ -472,10 +473,10 @@ class BrowserLoginsRejectedTest {
         UUID key = UUID.randomUUID();
         submitted(key, screen(5, SITE_TEXT, false), REJECTED);
         when(fill.card(any(), any(), any(), eq(true))).thenReturn(Optional.empty());
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)));
+        when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)));
         judge.answer.set(CREDENTIALS);
 
-        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(OWNER, key, STUCK));
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(browser(OWNER), key, STUCK));
 
         assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(card.fields()).containsExactly("username", "password");

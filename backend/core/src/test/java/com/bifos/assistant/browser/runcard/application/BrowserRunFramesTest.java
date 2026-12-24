@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.runcard.application;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -26,6 +28,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class BrowserRunFramesTest {
 
     private static final long OWNER = 7L;
+    private static final BrowserKey KEY = BrowserKeys.browser(OWNER);
     private static final URI CDP = URI.create("http://cdp.invalid");
 
     private final BrowserRunTabs runTabs = new BrowserRunTabs(FakeRunCards.allRunning(), Clock.systemUTC());
@@ -38,13 +41,13 @@ class BrowserRunFramesTest {
     @Test
     @DisplayName("적은 브라우저가 지금 요청자의 브라우저면 켜진 카드를 주고, 다시 만들어진 다른 브라우저면 꺼진 카드이고 그림이 없다")
     void onlyOwnBrowser() {
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
-        frames.record(OWNER, 50L, "T1", "news.example.com");
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
+        frames.record(KEY, 50L, "T1", "news.example.com");
+        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", true, false));
 
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser(12L), CDP)));
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", false, false));
-        assertThat(frames.frame(OWNER, 50L)).isEmpty();
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(12L), CDP)));
+        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", false, false));
+        assertThat(frames.frame(KEY, 50L)).isEmpty();
         verify(usage, never()).open(any());
     }
 
@@ -54,14 +57,14 @@ class BrowserRunFramesTest {
     void changedAfterScreenPassed() {
         UserBrowser browser = browser(11L);
         ReflectionTestUtils.setField(browser, "startedAt", Instant.now().minusSeconds(600));
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        frames.record(OWNER, 50L, "T1", "news.example.com");
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        frames.record(KEY, 50L, "T1", "news.example.com");
+        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", true, false));
 
         ReflectionTestUtils.setField(browser, "screenPassedAt", Instant.now().plusSeconds(60));
 
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, true));
-        assertThat(frames.frame(OWNER, 50L)).isEmpty();
+        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", true, true));
+        assertThat(frames.frame(KEY, 50L)).isEmpty();
         verify(usage, never()).open(any());
     }
 
@@ -71,24 +74,24 @@ class BrowserRunFramesTest {
     void changedAfterRestart() {
         UserBrowser browser = browser(11L);
         ReflectionTestUtils.setField(browser, "startedAt", Instant.now().minusSeconds(600));
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        frames.record(OWNER, 50L, "T1", "news.example.com");
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        frames.record(KEY, 50L, "T1", "news.example.com");
 
         ReflectionTestUtils.setField(browser, "startedAt", Instant.now().plusSeconds(60));
 
-        assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, true));
+        assertThat(frames.card(KEY, 50L)).contains(new RunCard("news.example.com", true, true));
     }
 
 
     @Test
     @DisplayName("브라우저가 꺼져 있으면 적지 않고, 브라우저를 읽다 실패해도 도구로 예외를 던지지 않는다")
     void recordQuietly() {
-        when(tabs.running(OWNER)).thenReturn(Optional.empty());
-        frames.record(OWNER, 50L, "T1", null);
-        assertThat(frames.card(OWNER, 50L)).isEmpty();
+        when(tabs.running(KEY)).thenReturn(Optional.empty());
+        frames.record(KEY, 50L, "T1", null);
+        assertThat(frames.card(KEY, 50L)).isEmpty();
 
-        when(tabs.running(OWNER)).thenThrow(new IllegalStateException("down"));
-        frames.record(OWNER, 51L, "T1", null);
+        when(tabs.running(KEY)).thenThrow(new IllegalStateException("down"));
+        frames.record(KEY, 51L, "T1", null);
         assertThat(runTabs.find(51L)).isEmpty();
     }
 
@@ -96,27 +99,27 @@ class BrowserRunFramesTest {
     @Test
     @DisplayName("그림을 받는 동안 같은 브라우저의 다음 요청은 건너뛰고 실패 뒤에는 다시 찍는다")
     void skipsOverlappingFrames() {
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
-        frames.record(OWNER, 60L, "T1", null);
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
+        frames.record(KEY, 60L, "T1", null);
         when(targets.frame(any(), eq("T1"))).thenAnswer(invocation -> {
-            assertThat(frames.frame(OWNER, 60L)).isEmpty();
+            assertThat(frames.frame(KEY, 60L)).isEmpty();
             throw new IllegalStateException("timeout");
         }).thenReturn(new byte[] {1});
-        assertThat(frames.frame(OWNER, 60L)).isEmpty();
-        assertThat(frames.frame(OWNER, 60L)).hasValueSatisfying(bytes -> assertThat(bytes).containsExactly(1));
+        assertThat(frames.frame(KEY, 60L)).isEmpty();
+        assertThat(frames.frame(KEY, 60L)).hasValueSatisfying(bytes -> assertThat(bytes).containsExactly(1));
     }
 
 
     @Test
     @DisplayName("그림을 받는 사이 브라우저가 꺼지면 그림을 버린다")
     void dropsLateFrames() {
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
-        frames.record(OWNER, 60L, "T1", null);
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
+        frames.record(KEY, 60L, "T1", null);
         when(targets.frame(any(), eq("T1"))).thenAnswer(invocation -> {
-            when(tabs.running(OWNER)).thenReturn(Optional.empty());
+            when(tabs.running(KEY)).thenReturn(Optional.empty());
             return new byte[] {1};
         });
-        assertThat(frames.frame(OWNER, 60L)).isEmpty();
+        assertThat(frames.frame(KEY, 60L)).isEmpty();
     }
 
 
