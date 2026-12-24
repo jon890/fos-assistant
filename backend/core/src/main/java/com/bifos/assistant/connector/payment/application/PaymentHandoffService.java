@@ -45,6 +45,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String VERIFY_NOTE = "추가 인증은 직접 진행해 주세요.";
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
+    static final String ANSWERED_REOPENING = "주문서를 다시 여는 동안 사용자가 앞 결제 화면을 마쳤다. 결제가 됐을 수 있으니 주문서를 다시 넘기지 말고 이 구매를 멈춘다. 주문 내역은 확인하라는 지시가 있을 때만 읽는다.";
     private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;
 
     private final AgentExecutionRepository executions;
@@ -70,6 +71,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
             }
             if (stage == Stage.ORDER_SHEET && flows.stoppedPurchase(origin)) {
                 return new Opened(false, "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.");
+            }
+            if (stage == Stage.ORDER_SHEET && flows.answeredReopening(origin)) {
+                return new Opened(false, ANSWERED_REOPENING);
             }
             Instant now = clock.instant();
             var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
@@ -107,6 +111,10 @@ public class PaymentHandoffService implements PaymentHandoffs {
                     var origin = executions.findById(originExecutionId).orElse(null);
                     if (origin != null && flows.stoppedPurchase(origin)) {
                         handoffs.close(row, true, HandoffOutcome.STOPPED);
+                        return;
+                    }
+                    if (origin != null && flows.answeredReopening(origin)) {
+                        handoffs.close(row, true, HandoffOutcome.MOVED_ON);
                         return;
                     }
                     flows.orderSheetHanded(row, null, clock.instant());

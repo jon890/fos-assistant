@@ -162,6 +162,29 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /**
+     * 주문서를 다시 여는 중에 사람이 "결제했어요" 나 돌려주기로 응답한 구매인가. 다시 열라는 지시를 받고 이미 돌던 답이 주문서를 또 넘기면 같은 주문을 두 번 결제할 수 있어 거절한다(스펙
+     * DECISION4). 내역을 읽는 중이거나 결과를 모르면 같은 구매를 모두 거절하고, 완료로 닫힌 뒤에는 응답 전에 시작한 실행만 거절한다. 새로 부탁한 구매는 막지 않는다.
+     */
+    boolean answeredReopening(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().retried())
+            .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
+                && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)))
+            .anyMatch(root -> reopeningAnsweredAt(root.first().id())
+                .filter(at -> root.flow().phase() == PaymentPhase.LOOKUP || root.flow().phase() == PaymentPhase.UNKNOWN || !origin.startedAt().isAfter(at))
+                .isPresent());
+    }
+
+
+    /** 다시 여는 중에 응답한 시각이다. 새 주문서를 넘겼으면 앞 넘기기가 대체되거나 미뤄져 있으므로, 모든 넘기기를 사람이 마쳤을 때만 다시 여는 중의 응답이다. */
+    private Optional<Instant> reopeningAnsweredAt(Long rootId) {
+        List<ConnectorAction> handed = actions.findByPaymentRootIdOrderByIdAsc(rootId).stream().filter(row -> row.handoff() != null).toList();
+        return handed.stream().allMatch(row -> row.handoff().outcome() == HandoffOutcome.DONE)
+            ? handed.stream().map(row -> row.handoff().closedAt()).max(Instant::compareTo) : Optional.empty();
+    }
+
+
     /** STOP 뒤 이어진 실행은 원래 사용자 질문 번호를 공유한다. 다른 구매 질문은 같은 대화여도 막지 않는다. */
     private boolean samePurchaseQuestion(ConnectorAction first, AgentExecution origin) {
         if (Objects.equals(first.originExecutionId(), origin.id())) {
@@ -326,10 +349,11 @@ public class PaymentFlows implements PaymentFlowHooks {
                 after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
                 return FinishResult.CHECKING;
             }
-            if (answer != Answer.DONE && (flow.kind() == PaymentKind.AUTH || flow.kind() == PaymentKind.ORDER_SHEET)
-                && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING
-                    || flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.REOPENING)) {
+            boolean reopeningSheet = flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.REOPENING;
+            if (reopeningSheet || answer != Answer.DONE && (flow.kind() == PaymentKind.AUTH || flow.kind() == PaymentKind.ORDER_SHEET)
+                && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING)) {
                 // 제출한 결제는 인증을 그만둬도 결과를 확인하고, 돌려준 결제도 내역만 읽는다. 확정 단추를 누르지 않는다.
+                // 주문서를 다시 여는 중이면 앞 화면은 이미 만료로 읽혔다. "결제했어요" 도 화면을 다시 판단하지 않고 내역만 읽는다.
                 after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
                 return FinishResult.CHECKING;
             }
