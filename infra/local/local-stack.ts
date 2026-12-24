@@ -735,7 +735,7 @@ export function fakePluginDeclarations(): Record<
     >;
   // 헤더는 원격 서버에 보내는 것이라 로컬 서버의 선언에 두지 않는다
   const { headers: _headers, ...workbench } = declaration(
-    "hermes/tests/fixtures/valuation-ontology/assistant.json",
+    "hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/assistant.json",
   );
   const tools = declaration("connectors/tossinvest/assistant.json")
     .tools as Record<string, unknown>;
