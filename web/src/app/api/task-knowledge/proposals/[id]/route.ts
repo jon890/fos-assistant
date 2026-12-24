@@ -3,18 +3,18 @@ import { callContract } from "@/lib/control-plane";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function POST(_request: Request, context: Context) {
+export async function DELETE(_request: Request, context: Context) {
   const { id } = await context.params;
   if (!/^\d+$/.test(id)) {
     return errorResponse(
       "VALIDATION_FAILED",
-      "요령 번호가 올바르지 않아요.",
+      "제안 번호가 올바르지 않아요.",
       400,
     );
   }
   const result = await callContract(
-    "post",
-    "/api/v1/task-knowledge/{id}/propose",
+    "delete",
+    "/api/v1/task-knowledge/proposals/{id}",
     { params: { id } },
   );
   return result.ok

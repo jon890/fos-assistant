@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class ActionStateItemTest {
 
     private final ActionStateItem confirm = ActionStateItem.followUpConfirm(Set.of("DONE", "KEPT"));
-    private final ActionStateItem knowledge = ActionStateItem.taskKnowledge(Set.of("archived", "merged"));
+    private final ActionStateItem knowledge = ActionStateItem.taskKnowledge(Set.of("archived"));
     private final ActionStateItem owner = ActionStateItem.browserOwner(Set.of("NONE", "HUMAN"));
 
 

@@ -11,14 +11,12 @@ import {
   checkOcoPrice,
   conditionalBody,
   expireRange,
+  type ConditionalDetail,
   type ConditionalTool,
+  type ConditionalWrite,
 } from "./conditional-body.ts";
-import {
-  canonicalDecimal,
-  country,
-  reject,
-  type Args,
-} from "./trading-body.ts";
+import { canonicalDecimal, country, matches, reject } from "./trading-body.ts";
+import { findRow, type JsonObject } from "./values.ts";
 
 export const conditionalPath = (id: string) =>
   `/api/v1/conditional-orders/${orderSegment(id)}`;
@@ -35,7 +33,7 @@ export async function readExpectedConditionalOrder(
   );
   checkDetail(detail);
   if (detail.conditionalOrderId !== id) reject();
-  return detail as Args;
+  return detail;
 }
 
 /** OCO 의 현재가다. 값은 decimal 문자열 그대로 비교한다. */
@@ -43,30 +41,40 @@ export async function readLastPrice(client: Tossinvest, symbol: string) {
   const prices = await client.request("/api/v1/prices", {
     query: new URLSearchParams({ symbols: symbol }),
   });
-  const row = prices.result.find((item: Args) => item.symbol === symbol);
-  if (!row) reject();
-  return row.lastPrice as string;
+  const row = findRow(prices.result, "symbol", symbol);
+  if (typeof row?.lastPrice !== "string") reject();
+  return row.lastPrice;
 }
 
-// normalization 은 이 경로 순서대로 실제 표기 변경만 남긴다.
-const NORMALIZED = [
-  ["symbol"],
-  ["quantity"],
+// normalization 은 종목, 수량, 이 경로 순서대로 실제 표기 변경만 남긴다.
+const NORMALIZED_LEGS = [
   ["first", "triggerPrice"],
   ["first", "orderPrice"],
   ["second", "triggerPrice"],
   ["second", "orderPrice"],
 ] as const;
 
+/** 세 도구의 모델 인자를 합친 정규화 전후의 값이다. 도구마다 필요한 칸은 schema 가 먼저 확인한다. */
+type ConditionalInput = Partial<
+  Pick<
+    ConditionalWrite,
+    "type" | "quantity" | "orderType" | "expireDate" | "first" | "second"
+  >
+> & {
+  conditionalOrderId?: string;
+  symbol?: string;
+  confirmHighValueOrder?: boolean;
+};
+
 /** prepare 만 정규화와 UUID 를 만든다. 승인 뒤 같은 과정을 되풀이하지 않는다. */
 export async function prepareConditionalTrade(
   client: Tossinvest,
   tool: ConditionalTool,
-  raw: Args,
+  raw: unknown,
 ) {
   const schema = CONDITIONAL_MODEL_SCHEMAS[tool];
-  if (!schema || !schema.safeParse(raw).success) reject();
-  const input: Args = structuredClone(raw);
+  if (!schema || !matches(schema, raw)) reject();
+  const input: ConditionalInput = structuredClone(raw);
   if (
     tool !== "create_conditional_order" ||
     input.confirmHighValueOrder !== true
@@ -77,16 +85,28 @@ export async function prepareConditionalTrade(
     before: string | null;
     after: string;
   }> = [];
-  for (const path of NORMALIZED) {
-    const holder = path.length === 1 ? input : input[path[0]];
-    const key = path[path.length - 1]!;
-    if (!holder || !Object.hasOwn(holder, key)) continue;
-    const before = holder[key];
-    const after =
-      key === "symbol" ? before.toUpperCase() : canonicalDecimal(before);
-    if (before !== after)
-      normalization.push({ field: path.join("."), before, after });
-    holder[key] = after;
+  const normalized = (field: string, before: string, after: string) => {
+    if (before !== after) normalization.push({ field, before, after });
+    return after;
+  };
+  const { symbol: rawSymbol, quantity } = input;
+  if (rawSymbol !== undefined)
+    input.symbol = normalized("symbol", rawSymbol, rawSymbol.toUpperCase());
+  if (quantity !== undefined)
+    input.quantity = normalized(
+      "quantity",
+      quantity,
+      canonicalDecimal(quantity),
+    );
+  for (const [name, key] of NORMALIZED_LEGS) {
+    const holder = input[name];
+    const before = holder?.[key];
+    if (!holder || before === undefined) continue;
+    holder[key] = normalized(
+      `${name}.${key}`,
+      before,
+      canonicalDecimal(before),
+    );
   }
   // 만료일을 말하지 않은 만들기는 가장 긴 기간을 넣고 카드에 보인다(spec DECISION32). 기록은 목록의 맨 끝이다.
   if (
@@ -106,8 +126,11 @@ export async function prepareConditionalTrade(
   const create = tool === "create_conditional_order";
   const original = create
     ? null
-    : await readExpectedConditionalOrder(client, input.conditionalOrderId);
-  const symbol: string = original?.symbol ?? input.symbol;
+    : await readExpectedConditionalOrder(
+        client,
+        input.conditionalOrderId ?? reject(),
+      );
+  const symbol = original?.symbol ?? input.symbol ?? reject();
   const [accounts, stocks, lastPrice] = await Promise.all([
     client.request("/api/v1/accounts"),
     client.request("/api/v1/stocks", {
@@ -117,20 +140,21 @@ export async function prepareConditionalTrade(
       ? readLastPrice(client, symbol)
       : null,
   ]);
-  const accountRow = accounts.result.find(
-    (row: Args) => row.accountSeq === account,
-  );
-  const stock = stocks.result.find((row: Args) => row.symbol === symbol);
+  const accountRow = findRow(accounts.result, "accountSeq", account);
+  const stock = findRow(stocks.result, "symbol", symbol);
   if (!accountRow || !stock) reject();
-  const region = country(stock.market, stock.currency);
-  const digits = accountRow.accountNo.replace(/\D/g, "");
+  const { market, currency } = stock;
+  const { accountNo } = accountRow;
+  if (typeof currency !== "string" || typeof accountNo !== "string") reject();
+  const region = country(market, currency);
+  const digits = accountNo.replace(/\D/g, "");
   if (digits.length < 4) reject();
   const scope = {
     account_seq: account,
-    market: stock.market,
-    currency: stock.currency,
+    market,
+    currency,
   };
-  const executionArgs: Args = create
+  const executionArgs: JsonObject = create
     ? { ...input, ...scope, clientOrderId: randomUUID() }
     : { ...input, ...scope, expected_conditional_order: original };
   conditionalBody(tool, executionArgs);
@@ -145,7 +169,7 @@ export async function prepareConditionalTrade(
     conditionalOrderId: original?.conditionalOrderId ?? null,
     symbol,
     market: region,
-    currency: stock.currency,
+    currency,
     type: shown.type,
     quantity: shown.quantity,
     orderType: shown.orderType,
@@ -156,10 +180,12 @@ export async function prepareConditionalTrade(
     normalization,
     display: conditionalDisplay(
       tool,
-      executionArgs,
+      shown,
+      symbol,
       normalization,
       region,
-      stock.currency,
+      currency,
+      input.confirmHighValueOrder === true,
     ),
   };
   if (client.env.TOSSINVEST_ACCOUNT_SEQ !== account) reject();
@@ -183,9 +209,20 @@ const STATUS_LABELS: Record<string, string> = {
   CANCELED: "취소됨",
 };
 
+/** 카드에 보일 조건이다. 취소는 조회한 원주문이라 상태와 목표 수익률이 있고, 나머지는 모델 인자다. */
+type ShownLeg = Pick<ConditionalDetail["first"], "orderSide"> &
+  Partial<ConditionalDetail["first"]>;
+type ShownCondition = Partial<
+  Pick<
+    ConditionalDetail,
+    "type" | "status" | "quantity" | "orderType" | "expireDate"
+  >
+> & { first?: ShownLeg; second?: ShownLeg | null };
+
 function conditionalDisplay(
   tool: ConditionalTool,
-  args: Args,
+  shown: ShownCondition,
+  symbol: string,
   normalization: Array<{
     field: string;
     before: string | null;
@@ -193,15 +230,15 @@ function conditionalDisplay(
   }>,
   region: string,
   currency: string,
+  consented: boolean,
 ) {
+  if (!shown.type || !shown.quantity) reject();
   const cancel = tool === "cancel_conditional_order";
-  const shown = cancel ? args.expected_conditional_order : args;
   const prefix = cancel ? "expected_conditional_order." : "";
   const rows: Array<{ label: string; value: string; ref?: string }> = [];
   const add = (label: string, value: string, ref?: string) => {
     rows.push(ref ? { label, value, ref: prefix + ref } : { label, value });
   };
-  const symbol = args.expected_conditional_order?.symbol ?? shown.symbol;
   const symbolRef =
     tool === "modify_conditional_order"
       ? "expected_conditional_order.symbol"
@@ -220,9 +257,10 @@ function conditionalDisplay(
       : "없음",
     shown.expireDate ? "expireDate" : undefined,
   );
-  if (cancel) add("지금 상태", STATUS_LABELS[shown.status] ?? shown.status);
+  if (cancel && shown.status)
+    add("지금 상태", STATUS_LABELS[shown.status] ?? shown.status);
   let triggered = false;
-  for (const [index, key] of ["first", "second"].entries()) {
+  for (const [index, key] of (["first", "second"] as const).entries()) {
     const leg = shown[key];
     if (!leg) continue;
     const condition = `조건 ${index + 1}`;
@@ -250,7 +288,7 @@ function conditionalDisplay(
         leg.orderPrice == null ? undefined : `${key}.orderPrice`,
       );
     }
-    if (cancel) {
+    if (cancel && leg.status) {
       add(`${condition} 상태`, STATUS_LABELS[leg.status] ?? leg.status);
       triggered ||= leg.status === "ORDERING" || leg.status === "ORDERED";
     }
@@ -279,7 +317,7 @@ function conditionalDisplay(
     },
   ];
   // 공통 검사는 실행 원문의 동의 참에 이 경고가 있어야 준비를 받는다(manifest consent_args).
-  if (args.confirmHighValueOrder === true)
+  if (consented)
     notices.push({
       tone: "warning",
       text: "1억원 이상 주문 동의를 함께 보내요",

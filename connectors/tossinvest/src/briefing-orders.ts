@@ -1,4 +1,4 @@
-import type { JsonObject } from "./values.ts";
+import { isObject, objectResult, type JsonObject } from "./values.ts";
 import type { Tossinvest } from "./client.ts";
 import { clock } from "./rate-limit.ts";
 import { dividendLine, type DividendEntry } from "./briefing-dividends.ts";
@@ -7,14 +7,13 @@ import {
   DAY_MS,
   LINES_MAX_CHARS,
   PAGE_LIMIT,
-  isObject,
   kstDate,
   kstMinute,
   numberOf,
   optional,
   rows,
+  timeOf,
   type Line,
-  type Row,
 } from "./briefing-common.ts";
 
 /** 직전 24시간에 조건주문이 낸 주문을 찾아 브리핑 줄로 만든다(docs/features/connectors/tossinvest-connector/README.md 의 「브리핑 줄」). */
@@ -26,14 +25,14 @@ export async function recentOrders(
   client: Tossinvest,
   now: number,
   started: number,
-): Promise<Row[]> {
+): Promise<JsonObject[]> {
   const range = { from: kstDate(now - DAY_MS), to: kstDate(now) };
   const open = client.request("/api/v1/orders", {
     account: true,
     query: new URLSearchParams({ status: "OPEN", ...range }),
   });
   const closed = (async () => {
-    const found: Row[] = [];
+    const found: JsonObject[] = [];
     let cursor: string | null = null;
     do {
       const query = new URLSearchParams({
@@ -52,9 +51,7 @@ export async function recentOrders(
           ? await request
           : await optional(request, started + BRIEFING_BUDGET.optional);
       if (envelope === null) break;
-      const page: Row | undefined = isObject(envelope.result)
-        ? envelope.result
-        : undefined;
+      const page = objectResult(envelope);
       found.push(...rows(page?.orders));
       cursor =
         page?.hasNext === true && typeof page.nextCursor === "string"
@@ -68,13 +65,15 @@ export async function recentOrders(
   })();
   const [openPage, closedOrders] = await Promise.all([open, closed]);
   const seen = new Set<string>();
-  return [...rows(openPage.result?.orders), ...closedOrders].filter((order) => {
-    const time = Date.parse(order.orderedAt);
-    if (typeof order.orderId !== "string" || seen.has(order.orderId))
-      return false;
-    seen.add(order.orderId);
-    return Number.isFinite(time) && time > now - DAY_MS && time <= now;
-  });
+  return [...rows(objectResult(openPage)?.orders), ...closedOrders].filter(
+    (order) => {
+      const time = timeOf(order.orderedAt);
+      if (typeof order.orderId !== "string" || seen.has(order.orderId))
+        return false;
+      seen.add(order.orderId);
+      return Number.isFinite(time) && time > now - DAY_MS && time <= now;
+    },
+  );
 }
 
 /**
@@ -83,10 +82,10 @@ export async function recentOrders(
  */
 async function triggeredBy(
   client: Tossinvest,
-  orderIds: Set<string>,
+  orderIds: Set<unknown>,
   started: number,
-): Promise<{ matched: Set<string>; exhausted: boolean }> {
-  const matched = new Set<string>();
+): Promise<{ matched: Set<unknown>; exhausted: boolean }> {
+  const matched = new Set<unknown>();
   for (const status of ["OPEN", "CLOSED"]) {
     let cursor: string | null = null;
     do {
@@ -103,7 +102,7 @@ async function triggeredBy(
             )
           : null;
       if (envelope === null) return { matched, exhausted: false };
-      const page = envelope.result;
+      const page = objectResult(envelope);
       for (const conditional of rows(page?.conditionalOrders))
         for (const leg of [conditional.first, conditional.second])
           if (isObject(leg) && orderIds.has(leg.triggeredOrderId))
@@ -119,9 +118,9 @@ async function triggeredBy(
 }
 
 /** 주문을 끝낸 상태다. 이 상태의 부분 체결은 체결 수량으로만 알 수 있다(공식 `OrderStatus` 설명). */
-const ENDED = new Set(["CANCELED", "REJECTED", "REPLACED"]);
+const ENDED = new Set<unknown>(["CANCELED", "REJECTED", "REPLACED"]);
 
-function fillState(order: Row): string {
+function fillState(order: JsonObject): string {
   const execution = isObject(order.execution) ? order.execution : {};
   const filled = numberOf(execution.filledQuantity) ?? 0;
   const quantity = numberOf(order.quantity);
@@ -137,11 +136,11 @@ function fillState(order: Row): string {
 }
 
 /** 조건주문으로 확인한 주문과, 끝까지 확인하지 못했을 때 남은 주문이다. 주문 시각 차례다. */
-export type TriggeredOrders = { shown: Row[]; matched: Set<string> };
+export type TriggeredOrders = { shown: JsonObject[]; matched: Set<unknown> };
 
 export async function triggeredOrders(
   client: Tossinvest,
-  orders: Row[],
+  orders: JsonObject[],
   started: number,
 ): Promise<TriggeredOrders> {
   if (orders.length === 0) return { shown: [], matched: new Set() };
@@ -152,9 +151,7 @@ export async function triggeredOrders(
   );
   const shown = orders
     .filter((order) => matched.has(order.orderId) || !exhausted)
-    .sort(
-      (left, right) => Date.parse(left.orderedAt) - Date.parse(right.orderedAt),
-    );
+    .sort((left, right) => timeOf(left.orderedAt) - timeOf(right.orderedAt));
   return { shown, matched };
 }
 
@@ -164,9 +161,10 @@ export function conditionalLines(
   names: Map<string, string>,
 ): string[] {
   return shown.map((order) => {
-    const name = names.get(order.symbol) ?? String(order.symbol);
+    const symbol = String(order.symbol);
+    const name = names.get(symbol) ?? symbol;
     const side = order.side === "SELL" ? "매도" : "매수";
-    const at = kstMinute(Date.parse(order.orderedAt));
+    const at = kstMinute(timeOf(order.orderedAt));
     return matched.has(order.orderId)
       ? `조건주문 발동: ${name} ${side} 주문(${at}), ${fillState(order)}`
       : `주문: ${name} ${side} 주문(${at}), ${fillState(order)}. ${UNCONFIRMED}`;

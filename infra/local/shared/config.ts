@@ -273,7 +273,7 @@ export function withoutSlotArgument(argv: string[]): string[] {
 /** 이 파일이 든 체크아웃의 root 다. git 이 없을 때 메인 체크아웃 root 대신 쓴다. */
 export const SOURCE_ROOT = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  "../..",
+  "../../..",
 );
 
 /** git 의 연결된 워크트리면 참이다. 메인 체크아웃의 `.git` 은 폴더이고 연결된 워크트리의 `.git` 은 파일이다. */
