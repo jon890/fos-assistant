@@ -117,6 +117,35 @@ test("「다시 맡기기」 는 카드가 달린 답 바로 앞의 사람 메�
   assert.equal(originalRequest(turns, 9), null);
 });
 
+test("「다시 맡기기」 의 원래 요청은 카드 단추가 만든 글을 건너뛰고 그 앞의 사람 메시지다", () => {
+  const turns = [
+    { role: "USER", content: "운동화 찾아 줘" },
+    { role: "ASSISTANT", content: "로그인해 주세요", executionId: 2 },
+    {
+      role: "USER",
+      content: "마쳤어요",
+      parts: [{ pendingId: 1, length: 4, sentAt: "", card: true }],
+    },
+    { role: "ASSISTANT", content: "맡겼어요", executionId: 3 },
+  ];
+  assert.equal(originalRequest(turns, 3), "운동화 찾아 줘");
+});
+
+test("「다시 맡기기」 의 원래 요청은 사람 글과 카드 글이 한 행에 섞였으면 사람 글만이다", () => {
+  const turns = [
+    {
+      role: "USER",
+      content: "마쳤어요\n\n검은색으로 해 줘",
+      parts: [
+        { pendingId: 1, length: 4, sentAt: "", card: true },
+        { pendingId: 2, length: 9, sentAt: "" },
+      ],
+    },
+    { role: "ASSISTANT", content: "맡겼어요", executionId: 3 },
+  ];
+  assert.equal(originalRequest(turns, 3), "검은색으로 해 줘");
+});
+
 test("카드의 한 줄은 중간 안내가 있으면 그 글, 없으면 마지막 도구의 도는 문구다", () => {
   const read = safeTaskCards({
     cards: [
@@ -311,7 +340,7 @@ test("일 카드의 메뉴에는 진행 내역이 없고, 결과를 정리하는
   });
 });
 
-test("카드가 보는 맡긴 실행 번호를 읽고, 옛 응답에 없으면 카드 번호 하나로 본다(agent-avatar 설계 DECISION11)", () => {
+test("카드가 보는 맡긴 실행 번호를 읽고, 번호가 아닌 값은 버린다(agent-avatar 설계 DECISION11)", () => {
   const base = {
     taskId: 11,
     answerExecutionId: 10,
@@ -322,12 +351,12 @@ test("카드가 보는 맡긴 실행 번호를 읽고, 옛 응답에 없으면 �
   const read = safeTaskCards({
     cards: [
       { ...base, delegationIds: [11, 12, "x"] },
-      { ...base, taskId: 13 },
+      { ...base, taskId: 13, delegationIds: [] },
     ],
   });
   assert.deepEqual(
     read.cards.map((card) => card.delegationIds),
-    [[11, 12], [13]],
+    [[11, 12], []],
   );
 });
 

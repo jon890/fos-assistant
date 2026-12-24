@@ -542,6 +542,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /** 오른 금액을 사람이 아직 확인하는 중인가. 확인을 받을 수 있는 기한까지만 참이다. */
+    public boolean awaitingPrice(Instant now) {
+        return change != null && change.pending() && now.isBefore(expiresAt);
+    }
+
+
     public LastChoice confirm(boolean accept, Instant now) {
         require(change != null && change.pending() && now.isBefore(expiresAt));
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, accept ? change.after() : price, intent,

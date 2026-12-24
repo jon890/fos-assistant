@@ -14,7 +14,6 @@ import {
   taskActive,
   taskCardKey,
   taskCardName,
-  taskDelegationIds,
   taskElapsedText,
   taskProgressLine,
   taskStateText,
@@ -31,7 +30,6 @@ import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu } from "./task-card-menu";
 import type { TaskCardActions, TaskCardProps } from "./task-card";
 import { useMinuteClock } from "./use-minute-clock";
-import { touchTarget } from "./touch-target";
 import { WorkReportSection } from "./work-report-view";
 import { handoffRetryProps, LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
@@ -55,7 +53,7 @@ export function SingleTaskCardView({
   // 맡은 에이전트 캐릭터의 모습이다. 이 화면에서 진행 중을 본 카드만 끝날 때 한 번 움직인다(agent-avatar 스펙 REQ9, DECISION17).
   const sawActive = useLatch(taskActive(card));
   const tools = useDelegatedTools();
-  const running = taskDelegationIds(card).flatMap((id) => tools.get(id) ?? []);
+  const running = card.delegationIds.flatMap((id) => tools.get(id) ?? []);
   const look = taskLook({ state: card.state, running, sawActive });
   // 그만두기 답의 한 줄이다. 그 답 뒤 카드가 그 상태인 동안만 보인다. 누른 쪽 카드에만 보인다.
   const [notice, setNotice] = useState<{
@@ -64,8 +62,7 @@ export function SingleTaskCardView({
   } | null>(null);
   // 하위 작업이 하나인 일 카드의 그 줄과 보고다. 보고가 있으면 결과 보기를 그린다(multi-task-card spec REQ11).
   const work = typeof card.workId === "number";
-  const only = work ? (card.subtasks?.[0] ?? null) : null;
-  // 화면은 라우트가 읽은 값을 그대로 받으므로 칸이 없을 수 있다(TaskCard 의 delegationIds 와 같다).
+  const only = work ? (card.subtasks[0] ?? null) : null;
   const report = only?.report ?? null;
   // 보고가 있는 끝난 카드는 접지 않는다. 그만둔 카드는 지금처럼 접는다(multi-task-card spec DECISION46).
   const folded =
@@ -162,7 +159,7 @@ export function SingleTaskCardView({
             type="button"
             variant="link"
             size="xs"
-            className={touchTarget}
+            className="relative z-1"
             onClick={() => actions.onResult(card)}
           >
             결과 보기
@@ -173,13 +170,13 @@ export function SingleTaskCardView({
             type="button"
             variant="link"
             size="xs"
-            className={touchTarget}
             onClick={() => actions.onRetry(card)}
           >
             다시 맡기기
           </Button>
         ) : null}
-        <div className="ml-auto flex items-center">
+        {/* 아래 접히는 묶음이 메뉴 단추의 넓힌 자리 위에 그려지지 않게 한 겹 올린다. */}
+        <div className="relative z-1 ml-auto flex items-center">
           <TaskCardMenu
             card={card}
             onHistory={actions.onHistory}
@@ -295,7 +292,8 @@ function SingleWorkReport({
           variant="link"
           size="xs"
           aria-expanded={open}
-          className={cn(touchTarget, "mt-1 px-0")}
+          // 아래 접히는 묶음이 넓힌 자리 위에 그려지지 않게 한 겹 올린다.
+          className="relative z-1 mt-1 px-0"
           onClick={() => setOpen((value) => !value)}
         >
           {open ? "접기" : "바뀐 내용 보기"}
@@ -343,7 +341,7 @@ function CardWaits({
   return (
     <>
       {/* 맡은 에이전트의 질문 카드다. 그때까지의 보고 아래에 둔다(multi-task-card spec DECISION42). 접힌 카드에도 그려 답한 답과 그만둔 질문을 보인다(delegated-ask 스펙 REQ4, REQ6) */}
-      {(card.asks ?? []).map((ask) => (
+      {card.asks.map((ask) => (
         <DelegatedAskCard
           key={ask.askId}
           card={card}

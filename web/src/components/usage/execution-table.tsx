@@ -73,7 +73,7 @@ export function ExecutionTable({
                 <Link
                   prefetch={false}
                   href={executionPath(execution.id)}
-                  className="font-medium hover:underline"
+                  className="-my-2 inline-flex min-h-11 min-w-11 items-center font-medium hover:underline"
                   aria-label={`${agentLabel(execution.agentName)} 실행 상세 보기 (${execution.id}번)${
                     execution.hasChildren ? ", 하위 실행 있음" : ""
                   }`}

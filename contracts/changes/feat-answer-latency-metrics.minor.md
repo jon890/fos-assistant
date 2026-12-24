@@ -1,0 +1,1 @@
+관리자 응답 시간 응답에 도구 시간의 합과 도구 설명을 읽은 왕복 수, 대화 요약 시간 `summaryMs`, 왕복마다의 `reasoningTokens` 와 `cacheWriteTokens`, `describeCalls`, 보낸 지침의 지문과 절별 글자 수 `instructions` 를 더하고, 모델 왕복 기록에 `reasoning_tokens`, `cache_write_tokens`, `describe_calls` 를 더한다.

@@ -14,7 +14,8 @@ import { pathToFileURL } from "node:url";
 export const JOBS = ["backend", "web", "browser", "e2e", "hermes", "quality"];
 const ALL = JOBS;
 // main push 에서 돌리는 가벼운 검사. quality job 이 웹 테스트, typecheck, 빌드를 함께 돈다.
-const PUSH_JOBS = ["web", "quality"];
+// Draft PR 도 이것만 돈다.
+const LIGHT_JOBS = ["web", "quality"];
 // PR 과 main push 에서 건너뛰는 느린 검사. 정기 실행(6시간마다), 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
 export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
@@ -23,6 +24,8 @@ export const PURE_OUTPUT = "browser-pure";
 // quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
 export const JS_QUALITY_OUTPUT = "js-quality";
 export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
+// Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 판정 job 이 필수 체크 이름을 쓰지 않는다.
+export const LIGHT_OUTPUT = "light";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -51,8 +54,8 @@ export const RULES = [
   [/^(docs|tasks|\.claude)\//, NONE],
   // 플러그인 바뀐 점 조각은 언제나 도는 unit job 의 플러그인 버전 조각 검사만 읽는다.
   [/^plugin-changes\//, NONE],
-  // 공용 playbook 이력 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
-  [/^playbook-history\//, NONE],
+  // 공용 playbook 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
+  [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
@@ -61,7 +64,7 @@ export const RULES = [
     /^\.github\/workflows\/(claude-architecture-audit|claude-review|pr-size)\.yml$/,
     NONE,
   ],
-  [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
+  [/^\.github\/prompts\//, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
@@ -156,8 +159,17 @@ export const RULES = [
     NONE,
   ],
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
+  // hermes job 이 package.json 의 Claude Code 버전을 설치해 모델 목록을 읽어 보고, Hermes 계약 테스트가 Dockerfile 의 설정을 읽는다.
+  [
+    /^infra\/local\/(?:hermes\.Dockerfile|claude-code\/package\.json)$/,
+    ["hermes"],
+  ],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
   [/^infra\/local\//, NONE],
+  // 실제 서버 이미지의 파비콘 변환 검사는 backend-login-icon-image job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
+  [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
+  // 여기 적힌 테스트용 mcp SDK 버전을 hermes-python 의 테스트가 Hermes 의 고정 버전과 비교한다.
+  [/^scripts\/dev\/check-local-actions\.ts$/, ["hermes"]],
   [/^scripts\/(dev|pr)\//, NONE],
   // 알 수 없는 스크립트도 기본값 ALL 을 쓴다. 다른 스크립트에서 간접 호출해도 검사를 놓치지 않는다.
 ];
@@ -264,6 +276,21 @@ export function withoutSlow(result, full) {
   return next;
 }
 
+/** Draft PR 의 판정에서 가벼운 검사가 아닌 것을 뺀다. Ready 로 바꾸면 새 실행이 경로 판정대로 모두 돌린다. */
+export function lightOnly(result) {
+  return Object.fromEntries(
+    Object.entries(result).map(([job, judged]) => [
+      job,
+      judged.run && !LIGHT_JOBS.includes(job)
+        ? {
+            run: false,
+            because: "(Draft 에서는 건너뜀. Ready 로 바꾸면 돌린다)",
+          }
+        : judged,
+    ]),
+  );
+}
+
 /** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일. 이름 변경은 옛 경로와 새 경로를 모두 낸다. */
 function changedFiles() {
   const parents = execFileSync(
@@ -296,32 +323,44 @@ function main() {
     let pure;
     let jsQuality = true;
     let gradleQuality = true;
+    let light = false;
     if (event === "pull_request") {
       const files = changedFiles();
       const classified = classify(files);
       jsQuality = needsJsQuality(files);
       gradleQuality = needsGradleQuality(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
-      result = withoutSlow(classified, process.env.FULL_LABEL === "true");
+      const full = process.env.FULL_LABEL === "true";
+      result = withoutSlow(classified, full);
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
       pure = classified.browser.run;
+      // 전체 검사 라벨이 있으면 Draft 여도 모두 돌린다.
+      light = process.env.PR_DRAFT === "true" && !full;
+      if (light) {
+        result = lightOnly(result);
+        pure = false;
+      }
     } else {
       result = Object.fromEntries(
         JOBS.map((job) => [
           job,
           event === "push"
-            ? { run: PUSH_JOBS.includes(job), because: "(main push 빠른 검사)" }
+            ? {
+                run: LIGHT_JOBS.includes(job),
+                because: "(main push 빠른 검사)",
+              }
             : { run: true, because: `(${event || "PR 밖"} 실행)` },
         ]),
       );
       pure = result.browser.run;
     }
-    // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 orch 머지 큐가 머지를 막는다.
+    // browser-pure 는 browser 의 경로 규칙을 그대로 써 따로 JOBS 에 두지 않는다. 판정은 ci-required.ts 가 한다.
     const lines = [
       ...JOBS.map((job) => `${job}=${result[job].run}`),
       `${PURE_OUTPUT}=${pure}`,
       `${JS_QUALITY_OUTPUT}=${jsQuality}`,
       `${GRADLE_QUALITY_OUTPUT}=${gradleQuality}`,
+      `${LIGHT_OUTPUT}=${light}`,
     ];
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);

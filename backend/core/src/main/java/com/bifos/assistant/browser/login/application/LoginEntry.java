@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -48,9 +49,19 @@ final class LoginEntry {
      * 「화면 열기」 가 늘 카드 로그인 진행 중으로 거절될 수 있어 잠깐 기다린다.
      */
     static final Duration LOCK_WAIT = Duration.ofSeconds(3);
+    /**
+     * 사람이 로그인을 마쳤다고 한 요청이 앞선 판단과 뒤 따라가기를 기다리는 상한이다. 뒤 따라가기의 상한({@link LoginCardFollow#LIMIT})에 판단 하나를 더한 값이라,
+     * 그 안에서 앞선 일은 끝나거나 카드를 펼친다.
+     */
+    static final Duration SETTLE_WAIT = LoginCardFollow.LIMIT.plusSeconds(30);
+    /** 카드의 「로그인을 마쳤어요」 가 기다리는 상한이다. 웹이 Control Plane 의 답을 기다리는 시간 안에 답하게 {@link #SETTLE_WAIT} 보다 짧다. */
+    static final Duration CLOSE_WAIT = Duration.ofSeconds(60);
+    /** 접힌 카드가 펼쳐졌는지 다시 보는 간격이다. */
+    private static final Duration SETTLE_POLL = Duration.ofMillis(200);
     final ReentrantLock lock = new ReentrantLock();
     final Long userId;
     volatile LoginTab tab;
+    final Map<String, CompletableFuture<?>> siteDisplayReads = new ConcurrentHashMap<>();
     /** 로그인 탭과 팝업이 모두 닫혀 잠금을 놓았는가. 정리가 겹쳐도 한 번만 놓는다. */
     boolean tabClosed;
     String site = "";
@@ -179,6 +190,8 @@ final class LoginEntry {
     /** 뒤 따라가기가 이번 누르기에서 이어서 받은 판단 실패의 수와 그 누르기 차례다. */
     int followFailures;
     int failurePresses;
+    /** 끝이라고 판단한 마지막 화면이다. 로그인이 끝나면 이어 가는 실행이 같은 화면을 다시 판단하지 않게 알린다. 없으면 null 이다. */
+    LoginScreenDigest doneScreen;
     /** 판단한 뒤 화면이 달라진 채로 끝이라는 답을 받은 탭과 문서다. 같은 문서에서 이어서 한 번 더 끝이면 받는다. */
     String doneDocument;
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
@@ -200,7 +213,7 @@ final class LoginEntry {
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
-    ProviderStage provider;
+    volatile ProviderStage provider;
     /** 카드로 받은 아이디나 비밀번호를 칸에 넣고 제출한 횟수다. 인증번호, 보안 질문의 답, 그림 글자만 넣은 제출은 세지 않는다. */
     int submits;
     /**
@@ -236,6 +249,22 @@ final class LoginEntry {
     /** 닫지 않은 확인 창(confirm, prompt, beforeunload)이 떠 있다. 요약을 읽지 않고 사람이 할 화면으로 본다. */
     volatile boolean dialogOpen;
     /**
+     * 제출 뒤 서버가 비밀번호 칸을 비우면서 사라진 글이다. 사이트가 입력이 바뀐 것으로 보고 거절 안내를 지우거나 "비밀번호를 입력해 주세요" 로 바꿔도
+     * 판단이 비우기 전 안내를 보게 한다. 그 누르기의 같은 문서에서만 쓰고, 다음 넣기나 원격 화면 열기에 잊는다.
+     */
+    private Cleared cleared;
+
+
+    private record Cleared(int presses, double origin, List<LoginScreenDigest.Text> lost) {
+
+        @Override
+        public String toString() {
+            return "Cleared[글 숨김]";
+        }
+    }
+
+
+    /**
      * 카드에서 누른 종류다(설계 「PR11 접힌 줄과 서버 단계」). 있는 동안 카드는 {@code WORKING} 으로 접히고, 카드 읽기는 잠금 없이 접힌 상태를 돌려주며, 다른 누르기
      * 입구는 바쁨으로 거절한다. 뒤 따라가기({@link LoginCardFollow})가 끝이나 사람이 할 단계를 보면 지운다. 없으면 null 이다.
      */
@@ -254,6 +283,17 @@ final class LoginEntry {
     volatile boolean unfilled;
     /** 사람이 카드에서 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 다음 누르기나 넣기, 원격 화면 열기에 비운다. 없으면 null 이다. */
     volatile String unpressed;
+    /**
+     * 기다리다 돌아간 「다 했어요」 의 확인이 로그인의 끝이 아니었거나 실패했다. 웹이 원격 화면을 이미 접었으므로 카드 읽기마다 {@code not_done} 안내를 단다.
+     * 다음 누르기나 넣기, 원격 화면 열기, 다시 누른 「다 했어요」 에 비운다.
+     */
+    volatile boolean notDone;
+    /** 마지막으로 넣거나 누른 뒤에 사람이 원격 화면을 열었다. 그 뒤 보이는 화면은 카드로 낸 값의 결과인지 알 수 없다. 다음 누르기에 비운다. */
+    boolean screenUsed;
+    /** 저장 후보를 낸 뒤 사이트가 그 값을 받아들였는지 모르는 채 사람이 원격 화면을 열었다. 새 값을 내거나 화면에서 값을 받으면 거짓이 된다. */
+    private boolean valuesDoubted;
+    /** 사이트가 아이디와 비밀번호를 받아들인 뒤에만 나오는 단계다. {@code HUMAN} 은 퍼즐처럼 값을 확인하기 전의 화면도 담아 {@link #accepted} 가 따로 본다. */
+    private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
     /** 지금 제출이 다른 사이트를 보이던 카드의 값이라 받지 않았다. 값을 낸 것이 아니므로 카드를 접지 않는다. 요청이 끝나면 비운다. */
@@ -328,10 +368,43 @@ final class LoginEntry {
         dialogText = null;
         dialogOrigin = Double.NaN;
         dialogOpen = false;
+        cleared = null;
         unfilled = false;
         unpressed = null;
+        notDone = false;
+        screenUsed = false;
         lastFilled = Set.of();
         retryMessage = null;
+    }
+
+
+    /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
+    void screenOpened() {
+        screenUsed = true;
+        valuesDoubted |= !accepted();
+    }
+
+
+    /** 사이트가 카드로 낸 아이디와 비밀번호를 받아들인 단계인가. 사람이 할 화면은 승인을 기다리는 화면을 본 때만 그렇다. */
+    private boolean accepted() {
+        return step == LoginStep.HUMAN ? approvalSeen : step != null && ACCEPTED.contains(step);
+    }
+
+
+    /** 저장 후보를 새로 받았다. 카드로 냈거나 원격 화면에서 감지한 값이다. */
+    void valuesRenewed() {
+        valuesDoubted = false;
+    }
+
+
+    /**
+     * 로그인이 끝났는데 원격 화면에서 받은 값이 없으면 의심한 저장 후보를 지운다. QR 이나 보안 키패드처럼 제출을 감지하지 못하는 방법으로 로그인했을 수 있어,
+     * 앞서 카드로 낸 틀린 값을 확인된 값으로 저장하지 않으려는 것이다. 사이트에 내지 않고 쥐기만 한 값은 확인 안 됨으로 저장하므로 둔다.
+     */
+    void dropDoubted() {
+        if (valuesDoubted && captured.get() == null && password != null && !passwordFromHeld) {
+            wipeCurrent();
+        }
     }
 
 
@@ -354,8 +427,38 @@ final class LoginEntry {
     }
 
 
+    /** 서버가 칸을 비우기 앞뒤의 화면을 비교해 사라진 글을 적어 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
+    void cleared(LoginScreenDigest before, LoginScreenDigest after) {
+        cleared = before.timeOrigin() == after.timeOrigin()
+            ? new Cleared(presses, after.timeOrigin(), before.textsMissingIn(after)) : null;
+    }
+
+
+    /** 칸을 비우며 사라진 글을 잊는다. 사람이 원격 화면에서 직접 하면 그 뒤의 글은 사람이 한 일의 결과다. */
+    void forgetCleared() {
+        cleared = null;
+    }
+
+
+    /** 이번 누르기에서 사이트가 띄운 브라우저 확인 창의 글을 받았는가. */
+    boolean dialogReceived() {
+        return dialogText != null && dialogPresses == presses;
+    }
+
+
+    /**
+     * 판단에 보일 요약이다. 칸을 비우며 사라진 글을 되살리고 브라우저 확인 창의 글을 붙인다. 비밀번호 칸이 사라졌으면 같은 문서에서 다음 단계로 넘어간
+     * 것이라 앞 안내를 돌려놓지 않는다.
+     */
+    LoginScreenDigest withDialog(LoginScreenDigest read) {
+        Cleared change = cleared;
+        boolean same = change != null && change.presses() == presses && change.origin() == read.timeOrigin() && read.passwords() > 0;
+        return withAlert(same ? read.beforeClear(change.lost()) : read);
+    }
+
+
     /** 브라우저 확인 창의 글을 붙인 요약이다. 글이 없거나, 다른 누르기 차례에 받았거나, 그 탭의 문서가 바뀌었으면 받은 요약 그대로다. */
-    LoginScreenDigest withDialog(LoginScreenDigest digest) {
+    private LoginScreenDigest withAlert(LoginScreenDigest digest) {
         String text = dialogText;
         if (text == null || dialogPresses != presses) {
             return digest;
@@ -417,12 +520,38 @@ final class LoginEntry {
 
     /** 잠금을 {@link #LOCK_WAIT} 까지 기다려 잡는다. 잡았으면 참이고 부르는 쪽이 푼다. */
     boolean lockSoon() {
+        return lockWithin(LOCK_WAIT);
+    }
+
+
+    /** 잠금을 그 시간까지 기다려 잡는다. 잡았으면 참이고 부르는 쪽이 푼다. */
+    private boolean lockWithin(Duration wait) {
         try {
-            return lock.tryLock(LOCK_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+            return lock.tryLock(wait.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return false;
         }
+    }
+
+
+    /**
+     * 앞선 요청의 판단과 접힌 카드의 뒤 따라가기가 끝나기를 {@code wait} 까지 기다려 잠금을 잡는다. 잡았으면 참이고 부르는 쪽이 푼다. 뒤 따라가기는 잠금을
+     * 잠깐씩만 잡으므로, 접힌 표시가 남아 있으면 잡은 잠금을 놓고 다시 기다린다. 기록이 닫혔거나 로그인이 끝났으면 접힌 표시를 기다리지 않는다.
+     */
+    boolean lockSettled(Duration wait) {
+        long deadline = System.nanoTime() + wait.toNanos();
+        while (lockWithin(Duration.ofNanos(Math.max(0, deadline - System.nanoTime())))) {
+            if (pressedKind == null || ended || finished) {
+                return true;
+            }
+            lock.unlock();
+            if (System.nanoTime() >= deadline) {
+                return false;
+            }
+            BrowserLoginDriver.sleep(SETTLE_POLL);
+        }
+        return false;
     }
 
 
@@ -803,6 +932,7 @@ final class LoginEntry {
         following = false;
         boolean again = provider.separated;
         provider.separated = true;
+        dropDoubted();
         boolean mine = valuesSite == null || valuesSite.equals(provider.accountSite);
         Captured capturedValues = captured.get();
         // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다

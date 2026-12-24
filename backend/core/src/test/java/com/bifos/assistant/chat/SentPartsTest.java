@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,18 @@ class SentPartsTest {
 
         assertThat(parts.encode()).startsWith("{\"version\":1,");
         assertThat(SentParts.decode(parts.encode())).isEqualTo(parts);
+    }
+
+
+    @Test
+    @DisplayName("카드 단추가 바로 보낸 글의 표시는 저장했다 읽어도 남고, 사람이 보낸 글에는 칸을 쓰지 않는다")
+    void roundTripsCardMark() {
+        SentParts card = SentParts.ofCard("로그인을 마쳤어요.", Instant.parse("2026-12-03T01:02:03Z"));
+        SentParts typed = new SentParts(List.of(new SentParts.Part(1L, 3, Instant.parse("2026-12-03T01:02:03Z"))));
+
+        assertThat(SentParts.decode(card.encode()).parts()).singleElement()
+            .satisfies(part -> assertThat(part.card()).isTrue());
+        assertThat(typed.encode()).doesNotContain("card");
     }
 
 
@@ -50,6 +63,18 @@ class SentPartsTest {
 
         assertThat(parts.encode()).contains("\"replyMessageId\":42").containsOnlyOnce("replyMessageId");
         assertThat(SentParts.decode(parts.encode())).isEqualTo(parts);
+    }
+
+
+    @Test
+    @DisplayName("멈춘 앞 질문의 번호는 저장했다 같은 값으로 읽히고, 없으면 칸을 쓰지 않으며 깨진 값은 없는 것으로 읽는다")
+    void roundTripsStoppedQuestion() {
+        SentParts plain = new SentParts(List.of(new SentParts.Part(1L, 6, Instant.parse("2026-12-03T01:02:03Z"))));
+        SentParts following = plain.withStoppedQuestion(new StoppedQuestionRef(42L, true));
+
+        assertThat(SentParts.decode(following.encode())).isEqualTo(following);
+        assertThat(plain.encode()).doesNotContain("stoppedQuestion");
+        assertThat(SentParts.decode(following.encode().replace("\"executionId\":42", "\"executionId\":null"))).isEqualTo(plain);
     }
 
 

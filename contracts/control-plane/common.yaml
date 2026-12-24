@@ -1071,15 +1071,6 @@ components:
         connectorId:
           type: string
           nullable: true
-    RestoreRequest:
-      type: object
-      properties:
-        card:
-          type: string
-        itemKey:
-          type: string
-        requestKey:
-          type: string
     AnswerScore:
       type: object
       nullable: true
@@ -1402,7 +1393,7 @@ components:
         enum: [null]
     Tier:
       type: object
-      required: [tier, label, provider, model, reasoningEffort]
+      required: [tier, label, provider, model, modelLabel, reasoningEffort]
       properties:
         tier:
           $ref: '#/components/schemas/ModelTier'
@@ -1414,9 +1405,14 @@ components:
         model:
           type: string
           nullable: true
+        modelLabel:
+          type: string
+          nullable: true
+          description: 사용자에게 보일 모델 이름이다. 개인 구독 범주의 단계에만 있고, 없으면 model 을 그대로 보인다
         reasoningEffort:
           type: string
           nullable: true
+          description: 모델이 있는데 null 이면 강도를 보내지 않는 단계다
     SkillItemView:
       type: object
       required: [name, description, source, enabled]
@@ -1627,7 +1623,6 @@ components:
       - CONNECTOR_TOOLS_UNVERIFIED
       - CONNECTOR_APPLY_SCHEDULED
       - NOTIFICATION_NOT_FOUND
-      - ATTENTION_ITEM_NOT_FOUND
       - FOLLOW_UP_NOT_FOUND
       - TASK_SUGGESTION_NOT_FOUND
       - FOLLOW_UP_STATE_CONFLICT

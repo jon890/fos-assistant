@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import {
+  PACK_CARD,
   PACK_COLORS,
   PACK_GLASS,
   PACK_SHADOWS,
   PACK_SIZES,
+  PACK_WAVES,
 } from "../../src/themes/theme-pack.ts";
 import { findInSources, WEB_ROOT } from "./source-scan.ts";
 
@@ -175,7 +177,14 @@ test("한국어 낱말 가운데서 줄을 바꾸지 않는다", async () => {
 test("globals.css 가 팩의 값을 직접 선언하지 않는다", async () => {
   // 여기에 다시 적으면 어떤 팩을 골라도 바뀌지 않는 값이 생긴다.
   const source = await readFile(GLOBALS_CSS, "utf-8");
-  const names = [...PACK_COLORS, ...PACK_SHADOWS, ...PACK_GLASS, ...PACK_SIZES];
+  const names = [
+    ...PACK_COLORS,
+    ...PACK_WAVES,
+    ...PACK_CARD,
+    ...PACK_SHADOWS,
+    ...PACK_GLASS,
+    ...PACK_SIZES,
+  ];
   const left = names.filter((name) =>
     new RegExp(`^\\s*--${name}\\s*:`, "m").test(source),
   );
@@ -291,6 +300,14 @@ test("motion-reduce: 는 끝없이 도는 움직임을 끄고 대체 문장으�
     [],
     `motion-reduce: 를 허용하지 않는 곳에 썼다: ${found.join(", ")}`,
   );
+});
+
+test("직접 적은 색을 허용하는 주석은 까닭을 단다", async () => {
+  // 색 자체는 oxlint 의 fos/theme-colors 가 막는다.
+  const found = await findInSources(
+    /lint-disable[^\n]*theme-colors(?!\s*--\s*[^\s*])/g,
+  );
+  assert.deepEqual(found, [], `까닭 없는 색 예외: ${found.join(", ")}`);
 });
 
 test("화면 코드가 까닭 주석 없이 인라인 스타일을 쓰지 않는다", async () => {

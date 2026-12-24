@@ -166,6 +166,7 @@ public class BriefingStops {
         List<Stop> stops = new ArrayList<>();
         for (Picked work : picked) {
             Found lead = work.lead();
+            // 모델에 주는 자리와 답에 저장하는 줄은 같다. 사이트가 밝힌 이름을 넣으면 답장과 이어 하기에서 모델 입력으로 돌아온다.
             String place = !places ? "" : lead.actionId() == null ? lead.place() : works.place(lead.actionId()).orElse("");
             stops.add(BriefingStopTypes.stop(stops.size() + 1, work, place));
         }

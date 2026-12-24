@@ -178,7 +178,7 @@ function SiteChangeCard({
       )}
       {replacement && (
         <a
-          className="w-fit text-primary underline"
+          className="touch-area w-fit text-primary underline"
           href={`#site-change-${replacement}`}
         >
           새 선택 카드로 이동

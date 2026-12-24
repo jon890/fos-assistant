@@ -576,9 +576,9 @@ test("승인을 띄운 답이 아직 받지 않은 앞 기록이면 승인은 �
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
-test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다 @both", async ({
+test("카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다 @both", async ({
   page,
-}, testInfo) => {
+}) => {
   const question = `누르기 쉬운 단추 ${Date.now()}`;
   const { conversationId, executionId } = await createConversation(
     page,
@@ -597,27 +597,22 @@ test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대�
   const hitHeight = await retry.evaluate(
     (el) => getComputedStyle(el, "::after").height,
   );
-  if (testInfo.project.name === "mobile") {
-    expect(parseFloat(hitHeight)).toBeGreaterThanOrEqual(44);
-    // 단추 밖 위아래 9px 을 눌러도 그 단추가 받는다.
-    const x = box.x + box.width / 2;
-    for (const y of [box.y - 9, box.y + box.height + 9]) {
-      const hit = await page.evaluate(
-        ([px, py]) =>
-          document.elementFromPoint(px!, py!)?.closest("button")?.textContent ??
-          null,
-        [x, y],
-      );
-      expect(hit).toBe("다시 맡기기");
-    }
-    await page.mouse.click(x, box.y - 9);
-    await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue(
-      question,
+  expect(parseFloat(hitHeight)).toBeGreaterThanOrEqual(44);
+  // 단추 밖 위아래 9px 을 눌러도 그 단추가 받는다.
+  const x = box.x + box.width / 2;
+  for (const y of [box.y - 9, box.y + box.height + 9]) {
+    const hit = await page.evaluate(
+      ([px, py]) =>
+        document.elementFromPoint(px!, py!)?.closest("button")?.textContent ??
+        null,
+      [x, y],
     );
-  } else {
-    // 넓은 화면에서는 누르는 영역을 넓히지 않는다.
-    expect(hitHeight).toBe("auto");
+    expect(hit).toBe("다시 맡기기");
   }
+  await page.mouse.click(x, box.y - 9);
+  await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue(
+    question,
+  );
   const menu = page
     .getByTestId("task-card")
     .getByRole("button", { name: "맡긴 일 메뉴" });
@@ -625,10 +620,9 @@ test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대�
   const menuHit = await menu.evaluate(
     (el) => getComputedStyle(el, "::after").height,
   );
-  if (testInfo.project.name === "mobile")
-    expect(
-      Math.max(menuBox.height, parseFloat(menuHit) || 0),
-    ).toBeGreaterThanOrEqual(44);
+  expect(
+    Math.max(menuBox.height, parseFloat(menuHit) || 0),
+  ).toBeGreaterThanOrEqual(44);
 });
 
 test("진행 중 카드의 한 줄은 도구 문구에서 중간 안내로 바뀌고 대화에는 새 줄이 생기지 않으며, 새로 고쳐도 남고 끝나면 사라진다", async ({
@@ -974,6 +968,9 @@ function workCard(
     subtasks: [
       {
         subtaskId: 1,
+        offerIds: [],
+        asks: [],
+        lastStepAt: null,
         name: "운동화 찾기",
         agent: SHOPPING,
         state: "RUNNING",

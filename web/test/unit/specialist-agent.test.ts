@@ -15,6 +15,9 @@ function bound(agentName: string): BoundAgent {
     agentName,
     status: "READY",
     restartRequired: false,
+    applyFailed: false,
+    removed: false,
+    skippedSkills: [],
   };
 }
 

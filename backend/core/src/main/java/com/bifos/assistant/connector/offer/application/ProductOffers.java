@@ -5,12 +5,12 @@ import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ChatTurnRunner;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
@@ -73,7 +73,7 @@ public class ProductOffers {
     private final ProductOfferRepository offers;
     private final ConversationAccess conversations;
     private final ConnectorActionRepository actions;
-    private final ConnectorActionRoots roots;
+    private final CardPlaceMessages places;
     private final ChatTurnRunner turns;
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
@@ -104,7 +104,7 @@ public class ProductOffers {
         read.setReadOnly(true);
         return read.execute(status -> {
             var found = offers.findByConversationIdAndUserIdOrderByIdAsc(conversationId, user.id());
-            Map<Long, Long> rootOf = roots.ofExecutions(found.stream().map(ProductOffer::originExecutionId).toList());
+            Map<Long, Long> rootOf = places.answersOf(found, ProductOffer::originExecutionId);
             Map<Long, UUID> actionOf = actions.findAllById(found.stream().map(ProductOffer::actionId).filter(id -> id != null).toList())
                 .stream().collect(Collectors.toMap(ConnectorAction::id, ConnectorAction::publicId));
             Instant now = clock.instant();
@@ -390,7 +390,7 @@ public class ProductOffers {
             var offer = offers.findByPublicIdAndUserId(offerId, user.id()).orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
             UUID action = offer.actionId() == null ? null : actions.findById(offer.actionId()).map(ConnectorAction::publicId).orElse(null);
             return view(offer, snapshot(offer).orElseThrow(), clock.instant(),
-                roots.ofExecutions(List.of(offer.originExecutionId())).get(offer.originExecutionId()), action);
+                places.answersOf(List.of(offer), ProductOffer::originExecutionId).get(offer.originExecutionId()), action);
         });
     }
 

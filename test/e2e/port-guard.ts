@@ -21,31 +21,61 @@ export async function pickAppPort(defaultPort: number): Promise<number> {
   return fallback;
 }
 
+function listenOwners(port: number) {
+  return spawnSync("lsof", ["-nP", "-t", `-iTCP:${port}`, "-sTCP:LISTEN"], {
+    encoding: "utf8",
+    timeout: 5_000,
+  });
+}
+
+/** 수신 프로세스를 찾는다. 조회가 제한 시간 안에 끝나지 않으면 한 번 더 실행한다. 끝나지 않은 조회는 출력이 없어 수신이 없는 것과 구분되지 않는다. */
+function ownerPids(port: number): Set<string> {
+  const read = () => {
+    const owners = listenOwners(port);
+    return {
+      pids: new Set(owners.stdout?.match(/^\d+$/gm)),
+      incomplete: owners.error != null || owners.status == null,
+    };
+  };
+  const first = read();
+  if (first.pids.size > 0 || !first.incomplete) return first.pids;
+  return read().pids;
+}
+
+/** 그 주소에 포트를 열 수 있으면 free, 이미 쓰면 busy, IPv6를 쓸 수 없으면 unsupported. */
+function probeHost(
+  port: number,
+  host: string,
+): Promise<"free" | "busy" | "unsupported"> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", (error: NodeJS.ErrnoException) => {
+      if (error.code === "EADDRINUSE") resolve("busy");
+      else if (
+        host === "::" &&
+        (error.code === "EAFNOSUPPORT" || error.code === "EADDRNOTAVAIL")
+      ) {
+        resolve("unsupported");
+      } else reject(error);
+    });
+    probe.listen(port, host, () => {
+      probe.close((error) => (error ? reject(error) : resolve("free")));
+    });
+  });
+}
+
+/** IPv4와 IPv6를 각각 연다. 한쪽만 수신 중이면 다른 쪽 바인딩은 성공할 수 있다. */
+async function addressInUse(port: number): Promise<boolean> {
+  for (const host of ["127.0.0.1", "::"]) {
+    if ((await probeHost(port, host)) === "busy") return true;
+  }
+  return false;
+}
+
 async function portConflict(port: number): Promise<string | undefined> {
   // macOS에서는 Java의 IPv6 소켓이 IPv4 요청도 받는 상태에서 IPv4 바인딩이 성공할 수 있다.
-  const owners = spawnSync(
-    "lsof",
-    ["-nP", "-t", `-iTCP:${port}`, "-sTCP:LISTEN"],
-    {
-      encoding: "utf8",
-      timeout: 5_000,
-    },
-  );
-  const pids = new Set(owners.stdout?.match(/^\d+$/gm));
-  if (pids.size === 0) {
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const probe = createServer();
-        probe.once("error", reject);
-        probe.listen(port, "127.0.0.1", () => {
-          probe.close((error) => (error ? reject(error) : resolve()));
-        });
-      });
-      return undefined;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
-    }
-  }
+  const pids = ownerPids(port);
+  if (pids.size === 0 && !(await addressInUse(port))) return undefined;
 
   const details = [...pids].map((pid) => {
     const command = spawnSync("ps", ["-ww", "-p", pid, "-o", "command="], {

@@ -39,7 +39,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>{@link #screen} 은 그 탭의 화면 요약을 모델 판단({@link LoginJudge})에 한 번 보인다. 같은 화면(사용자, 탭, 요약 지문)의 판단은 {@link #JUDGED_FOR}
  * 동안 기억하고, 한 루트 실행과 그 자식에서 판단은 {@link #MAX_JUDGES_PER_RUN} 번까지다. 판단 실패는 기억하지 않아 다음 호출이 다시 판단한다. 같은
- * 화면의 판단이 돌고 있으면 그 결과를 기다린다. 기억과 호출 수는 JVM 메모리에 두고, 부를 때 오래된 항목을 지운다. 화면 요약에는 입력 칸의 값이
+ * 화면의 판단이 돌고 있으면 그 결과를 기다린다. 카드 로그인이 방금 끝을 본 화면이면 판단하지 않고 로그인 화면이 아니라고 답한다. 기억과 호출 수는 JVM 메모리에 두고, 부를 때 오래된 항목을 지운다. 화면 요약에는 입력 칸의 값이
  * 없고, 판단은 값을 넣지 않고 카드를 낼지와 조작을 막을지만 정한다(스펙 DECISION65 의 2026-12-04 개정).
  */
 @Slf4j
@@ -187,6 +187,12 @@ public class LoginPages {
     private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
         Instant now = clock.instant();
         prune(now);
+        if (!loginRequested && elements.justEnded(userId, digest, now)) {
+            // 방금 그 로그인의 끝을 이 화면에서 봤다. 이어 가는 실행이 같은 화면을 처음 본 화면으로 다시 판단하지 않는다. 비서가 로그인이 필요하다고 직접
+            // 알렸으면 앞의 끝 판단이 틀렸을 수 있어 다시 판단한다
+            log.info("login screen judge skipped reason=just_ended site={}", site);
+            return ScreenVerdict.NOT_LOGIN;
+        }
         String key = userId + "\n" + tab + "\n" + loginRequested + "\n" + digest.fingerprint();
         Remembered known = judged.get(key);
         if (known != null) {
@@ -207,6 +213,10 @@ public class LoginPages {
                 if (judgment.isPresent()) {
                     verdict = judgment.get().login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
                     judged.put(key, new Remembered(verdict, clock.instant()));
+                    // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
+                    if (digest.https() && readable(judgment.get())) {
+                        driver.noteJudgedScreen(userId, tab, site, digest.host(), judgment.get());
+                    }
                 }
             }
         } catch (RuntimeException ex) {
@@ -287,5 +297,27 @@ public class LoginPages {
             log.debug("login page read failed cause={}", FailureCause.trace(ex));
             return Optional.empty();
         }
+    }
+
+
+    /**
+     * 그 판단이 본 최상위 문서에서 공개 이름과 파비콘을 읽어도 되는가. 입력 칸 수로 제외하지 않는다. 기존 판단이 로그인 화면으로 본 문서만 읽고, 로그인됐거나
+     * 계정이 보이는 화면은 읽지 않는다.
+     */
+    static boolean readable(LoginJudgment judgment) {
+        if (judgment == null || !judgment.login() || judgment.stage() == null) {
+            return false;
+        }
+        LoginJudgment.Flow flow = judgment.flow();
+        if (flow != null && (flow.done() || flow.moving())) {
+            return false;
+        }
+        if (judgment.accounts() != null && !judgment.accounts().isEmpty()) {
+            return false;
+        }
+        return switch (judgment.stage()) {
+            case DONE, KEEP_ASK, ACCOUNT -> false;
+            default -> true;
+        };
     }
 }
