@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -54,6 +55,19 @@ public interface ExecutionContextSourceRepository
     @Query("select distinct source.sourceRef from ExecutionContextSource source"
         + " where source.id.executionId in :executionIds and source.source = 'TASK_SITE_VISIT'")
     List<String> taskKnowledgeSites(@Param("executionIds") Collection<Long> executionIds);
+
+
+    /** 그 대화의 모든 실행이 그 출처로 남긴 참조다. 하위 작업의 실행도 같은 대화에 속한다. */
+    @Query("select distinct source.sourceRef from ExecutionContextSource source, AgentExecution execution"
+        + " where execution.id = source.id.executionId and execution.conversationId = :conversationId and source.source = :source")
+    List<String> refsInConversation(@Param("conversationId") Long conversationId, @Param("source") String source);
+
+
+    /** 그 실행이 그 출처로 남긴 줄 가운데 그 참조들만 지운다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from ExecutionContextSource source"
+        + " where source.id.executionId = :executionId and source.source = :source and source.sourceRef in :refs")
+    int deleteRefs(@Param("executionId") Long executionId, @Param("source") String source, @Param("refs") Collection<String> refs);
 
 
     boolean existsByIdExecutionIdAndSourceAndSourceRef(Long executionId, String source, String sourceRef);

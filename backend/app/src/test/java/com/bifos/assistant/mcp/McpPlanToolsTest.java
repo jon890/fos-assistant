@@ -99,6 +99,19 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
 
     @Test
+    @DisplayName("계획을 먼저 보이는 구매도 결제가 확인되지 않은 사이트를 결과에 알린다")
+    void planTellsUnpaidSite() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        var steps = json.createArrayNode().add(step("shop", "컵 사기").put("purchase_scope", "BUY").set("purchase_sites", keys("example.com")));
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, steps, questions(1)), root));
+
+        assertThat(planned.path("purchase_reach").path("sites").get(0).path("site").asString()).isEqualTo("example.com");
+    }
+
+
+    @Test
     @DisplayName("계획 미리보기에서 알 수 없는 구매 범위는 일을 저장하기 전에 입력 오류로 거절한다")
     void invalidPurchaseScope() throws Exception {
         String root = McpCallSigner.newRoot();
@@ -336,7 +349,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         when(works.kindOf(origin)).thenReturn(WorkOrigin.WORK);
         when(starts.afterLogin(caller.user(), origin.conversationId(), 7L, origin.treeRootId()))
             .thenThrow(new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었다"));
-        var tool = new McpPlanTools(null, starts, works, null, null);
+        var tool = new McpPlanTools(null, starts, works, null, null, null);
 
         assertThat(tool.start(caller, 7L).toString()).contains("PLAN_CHANGED", "remaining_attempts", "agent_status");
         assertThat(tool.start(caller, 7L).toString()).contains("retry_exhausted");

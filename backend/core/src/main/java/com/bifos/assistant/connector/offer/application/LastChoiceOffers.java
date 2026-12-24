@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
+import com.bifos.assistant.mcp.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
@@ -32,6 +33,9 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -47,12 +51,15 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 기본 비서가 브라우저에서 확인한 후보를 하위 작업마다 한 카드에 담는다. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class LastChoiceOffers implements PurchaseCandidates {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 동의 기록만 보내는 호출의 칸이다. 다른 칸이 있는데 ready 가 없으면 조건을 저장하지 않았다고 알린다. */
     private static final Set<String> CONSENT_ONLY = Set.of("offerId", "revision", "lookupId", "consent");
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
@@ -65,6 +72,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final ProductOfferRepository offers;
     private final ChoiceCards cards;
     private final PurchaseReach reach;
+    private final PurchaseReachNotices reachNotices;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
 
@@ -76,8 +84,16 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
     @Override
     public String receive(AgentExecution caller, JsonNode input) {
-        return accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
-            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input)));
+        List<String> buying = new ArrayList<>();
+        String answer = accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
+            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input), buying));
+        if (buying.isEmpty()) {
+            return answer;
+        }
+        // 카드를 저장한 뒤에 정한다. 정하지 못해도 카드는 그대로다
+        Map<String, Object> told = new LinkedHashMap<>();
+        reachNotices.claim(caller, buying).putInto(told);
+        return told.isEmpty() ? answer : answer + "\n" + JSON.writeValueAsString(told);
     }
 
 
@@ -99,7 +115,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
-        List<LastChoice.Comparison> comparisons) {
+        List<LastChoice.Comparison> comparisons, List<String> buying) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
@@ -110,7 +126,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             require(previous.lastChoice() && previous.bindingId() == null);
             if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
-                validate(previous, task);
+                buying.addAll(buyingSites(validate(previous, task)));
                 return waiting(previous);
             }
             require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
@@ -126,7 +142,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
             "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));
         var row = offers.saveAndFlush(created);
         cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
+        buying.addAll(buyingSites(listing));
         return waiting(row);
+    }
+
+
+    /** 결제까지 맡긴 일의 카드에서 살 수 있는 후보의 주소다. 결제가 확인되지 않은 사이트를 알리는 데 쓴다. */
+    private static List<String> buyingSites(Listing listing) {
+        return PurchaseScope.BUY.name().equals(listing.scope())
+            ? listing.candidates().stream().filter(Candidate::available).map(Candidate::url).toList() : List.of();
     }
 
 

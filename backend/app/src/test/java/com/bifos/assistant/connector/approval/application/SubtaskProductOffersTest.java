@@ -212,6 +212,23 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제까지 맡긴 일이 후보를 올리면 결제가 확인되지 않은 사이트를 한 번만 알리고, 후보를 다시 올려도 되풀이하지 않는다")
+    void tellsUnpaidSiteWithCandidates() {
+        var caller = withChoice("BUY");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "\"purchase_reach\"", "\"site\":\"example.com\"");
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡긴 일의 후보에는 사이트 안내가 없다")
+    void doesNotTellSiteWhenPreparing() {
+        assertThat(candidates.receive(withChoice("PREPARE"), cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+    }
+
+
+    @Test
     @DisplayName("주문서까지만 맡긴 일은 조건을 모두 읽어도 결제 카드가 아니라 주문서 단계로 남는다")
     void preparedOrderStopsAtOrderSheet() {
         var caller = withChoice("PREPARE");

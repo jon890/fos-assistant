@@ -4,6 +4,7 @@ import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.plan.application.dto.PlanLoginRequested;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -13,6 +14,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import com.bifos.assistant.orchestration.plan.application.dto.AutomaticPlanStart;
@@ -89,12 +91,16 @@ public class McpPlanTools {
     private final WorkDelegations works;
     private final SubtaskScheduler scheduler;
     private final ApplicationEventPublisher events;
+    private final PurchaseReachNotices reachNotices;
 
 
     /** 계획을 만들거나 고친다. 기다리지 않고 일 번호와 단계 번호, 할 일을 돌려준다. */
     public Map<String, Object> delegateSteps(McpCaller caller, PlanDraft draft, boolean planOnly) {
         String createKey = McpWorkTools.keyOf(caller);
-        WorkCreated created = drafts.save(caller.user(), caller.originExecution(), createKey, draft);
+        List<String> sites = works.kindOf(caller.originExecution()) == WorkOrigin.WORK
+            ? draft.steps().stream().filter(step -> step.purchaseScope() == PurchaseScope.BUY).flatMap(step -> step.purchaseSites().stream()).toList() : List.of();
+        var notice = reachNotices.claim(caller.originExecution(), sites);
+        WorkCreated created = reachNotices.keepIfAccepted(notice, () -> drafts.save(caller.user(), caller.originExecution(), createKey, draft));
         if (!created.accepted()) {
             String next = switch (created.refusal()) {
                 case AGENT_UNAVAILABLE, AGENT_DISABLED -> "agent_code 를 고치거나 비워 다시 부른다";
@@ -123,6 +129,7 @@ public class McpPlanTools {
         body.put("status", status);
         body.put("subtasks", created.subtaskIds().stream().map(id -> Map.of("subtask_id", id)).toList());
         body.put("note", note);
+        notice.putInto(body);
         return McpToolService.success(JSON.writeValueAsString(body));
     }
 

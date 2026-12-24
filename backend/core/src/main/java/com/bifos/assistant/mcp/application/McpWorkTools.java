@@ -19,6 +19,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.application.dto.WorkWait;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -57,6 +58,8 @@ public class McpWorkTools {
     public static final String DELEGATE_STEPS = "agent_delegate_steps";
     public static final String STATUS = "agent_status";
     public static final String STOP = "agent_stop";
+    /** 단계 하나의 {@code purchase_sites} 에 받는 사이트 수다. */
+    public static final int PURCHASE_SITES_MAX = 5;
     /** {@code agent_status} 가 끝난 줄의 결과를 보이는 앞부분 길이다. 전체 결과는 결과 답이 받는다. */
     static final int STATUS_RESULT_CHARS = 500;
     /** 하위 작업 실행이 붙기를 다시 보는 간격이다. */
@@ -94,6 +97,7 @@ public class McpWorkTools {
     private final Clock clock;
     private final DelegatedAsks asks;
     private final SubtaskWaits waits;
+    private final PurchaseReachNotices reachNotices;
 
 
     /** 하나를 맡긴다. 일을 만드는 실행이면 하위 작업 하나인 일이고, 아니면 지금 위임이다. */
@@ -151,12 +155,18 @@ public class McpWorkTools {
             }
         }
         String workTitle = title == null || title.isBlank() ? null : WorkStep.nameOf(title, WorkDelegations.NAME_MAX_CHARS);
-        WorkCreated created = works.create(caller.user(), caller.originExecution(), keyOf(caller), steps, workId, workTitle, handovers);
+        List<String> sites = works.kindOf(caller.originExecution()) == WorkOrigin.WORK
+            ? steps.stream().filter(step -> step.purchaseScope() == PurchaseScope.BUY).flatMap(step -> step.purchaseSites().stream()).toList() : List.of();
+        // 기다리는 동안 하위 작업이 같은 사이트의 후보를 올릴 수 있어, 하위 작업을 만들기 전에 알릴 사이트를 정한다
+        var notice = reachNotices.claim(caller.originExecution(), sites);
+        WorkCreated created = reachNotices.keepIfAccepted(notice,
+            () -> works.create(caller.user(), caller.originExecution(), keyOf(caller), steps, workId, workTitle, handovers));
         if (!created.accepted()) {
             return refusal(created);
         }
         WorkWait waited = waiter.awaitWork(caller.originExecution(), created.workId());
         Map<String, Object> body = workBody(created.workId(), waited.lines());
+        notice.putInto(body);
         noteOf(waited, waited.lines()).ifPresent(note -> body.put("note", note));
         return McpToolService.success(JSON.writeValueAsString(body));
     }
@@ -480,6 +490,8 @@ public class McpWorkTools {
             fields.put("purchase_scope", Map.of("type", "string", "enum", List.of("LOOKUP", "PREPARE", "BUY"),
                 "description", "사용자 말로 정한 구매 범위다. 찾기와 비교만이면 LOOKUP, 주문서까지만이면 PREPARE, 사 달라고 했으면 BUY 다. "
                     + "외부 화면을 읽기 전에 이 단계로 맡겨 범위를 먼저 정한다. 범위를 넓히려면 사용자에게 다시 묻는다."));
+            fields.put("purchase_sites", Map.of("type", "array", "maxItems", PURCHASE_SITES_MAX, "items", Map.of("type", "string"),
+                "description", "BUY 단계에서 사용자가 살 곳으로 말한 사이트의 도메인이다(예: example.com). 사용자가 사이트를 말하지 않았으면 비운다."));
         }
         return Map.of("type", "object", "properties", fields, "required", List.of("key", "name", "agent_code", "task"));
     }
