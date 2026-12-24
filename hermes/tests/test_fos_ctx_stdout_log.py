@@ -63,6 +63,20 @@ class StdoutLogPolicyTest(unittest.TestCase):
                           "[profile=bob] INFO agent.turn_contextual: other logger"], self.lines())
         self.assertIn("비밀 이야기", self.file_out.getvalue())
 
+    def test_mcp_elicitation_request_stays_off_stdout(self):
+        """MCP 서버가 사용자에게 입력을 요청하는 글은 표준 출력에 남지 않고, MCP 경고는 남는다."""
+        self.policy.ensure_stdout_log_policy(self.root)
+        request = "MCP server 'mail' elicitation request: 받는 사람 hong@example.com 에게 보낼까요?"
+
+        # v0.23.5 의 이름과 v0.23.6 부터의 이름이다
+        for name in ("tools.mcp_tool", "tools.mcp.client"):
+            self.emit(name, logging.INFO, request, "/h/profiles/bob")
+            self.emit(name, logging.WARNING, "parking", "/h/profiles/bob")
+
+        self.assertEqual(["[profile=bob] WARNING tools.mcp_tool: parking",
+                          "[profile=bob] WARNING tools.mcp.client: parking"], self.lines())
+        self.assertIn("hong@example.com", self.file_out.getvalue())
+
     def test_installs_once_and_keeps_more_verbose_level(self):
         """두 번 불러도 한 번만 감싸고, 운영이 이미 INFO 이하로 둔 수준은 바꾸지 않는다."""
         self.stream.setLevel(logging.DEBUG)

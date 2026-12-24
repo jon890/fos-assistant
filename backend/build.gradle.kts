@@ -2,6 +2,7 @@
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.plugins.quality.Checkstyle
 import org.gradle.api.plugins.quality.CheckstyleExtension
@@ -12,7 +13,8 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.language.jvm.tasks.ProcessResources
 import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 
-// Spring Boot Gradle 플러그인이 끌어오는 httpclient5, httpcore5, commons-lang3 를 보안 패치 버전 이상으로 올린다.
+// Spring Boot Gradle 플러그인이 끌어오는 httpclient5, httpcore5, commons-lang3 와
+// OpenAPI Generator 플러그인이 끌어오는 guava, handlebars, Jackson 2 를 보안 패치 버전 이상으로 올린다.
 // 빌드 스크립트 classpath 에만 걸리고 애플리케이션 런타임에는 영향이 없다.
 buildscript {
     dependencies {
@@ -21,6 +23,10 @@ buildscript {
             classpath(libs.httpcore5)
             classpath(libs.httpcore5.h2)
             classpath(libs.commons.lang3)
+            classpath(libs.guava)
+            classpath(libs.handlebars)
+            classpath(libs.jackson2.core)
+            classpath(libs.jackson2.databind)
         }
     }
 }
@@ -345,6 +351,26 @@ subprojects {
                     element.name.endsWith(".class") &&
                     !inShard(element.path.substringBefore('$').removeSuffix(".class"))
             }
+        }
+    }
+
+    /**
+     * CI 의 서버 job 이 쓰는 라이브러리를 모두 받아 둔다. main 에서 Gradle 캐시를 저장하는 job 이 검사와 함께 부른다.
+     * qualityCheck 는 실행에만 쓰는 라이브러리를 받지 않아, 이 태스크가 없으면 의존성을 올린 뒤 그것이 캐시에서 빠진다.
+     * 새 구성도 저절로 들어오도록 받을 것을 적지 않고 뺄 것을 적는다. rewrite 는 CI 가 돌리지 않는 OpenRewrite 레시피라 뺀다.
+     */
+    tasks.register("resolveCiDependencies") {
+        description = "CI 의 서버 job 이 쓰는 외부 라이브러리를 모두 받아 Gradle 캐시에 둔다."
+        val external = configurations
+            .filter { it.isCanBeResolved && it.name != "rewrite" }
+            .map { configuration ->
+                configuration.incoming.artifactView {
+                    componentFilter { it is ModuleComponentIdentifier }
+                }.files
+            }
+        doLast {
+            val count = external.flatMap { it.files }.toSet().size
+            logger.lifecycle("${path}: 외부 라이브러리 파일 ${count}개를 확인했다.")
         }
     }
 

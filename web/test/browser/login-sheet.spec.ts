@@ -152,7 +152,11 @@ test.describe("좁은 화면", () => {
       "coupang.com 로그인 정보를 확인했어요. 로그인해 볼게요.",
     );
     expect(posts).toEqual([
-      { username: "fos-test-user", password: "fos-test-secret-Wb1" },
+      {
+        username: "fos-test-user",
+        password: "fos-test-secret-Wb1",
+        site: "coupang.com",
+      },
     ]);
   });
 

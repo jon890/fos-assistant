@@ -29,7 +29,8 @@ QUIET_INFO_LOGGERS = (
     "cron.suggestions",            # 제안 제목
     "tools.image_generation_tool",  # 그림 설명
     "tools.vision_tools",          # 사용자 질문
-    "tools.mcp_tool_sampling",     # MCP 서버의 elicitation 글
+    "tools.mcp_tool",              # MCP 서버가 사용자에게 입력을 요청하는 글(elicitation). v0.23.5 의 MCP 모듈이 함께 쓴다
+    "tools.mcp.client",            # 위 로거의 v0.23.6 부터의 이름
     "tools.web_tools",             # 웹 검색어(내장 web_search 도구)
     "tools.web_tools_extract",     # 읽으려다 막힌 페이지 주소
     "tools.web_result_cache",      # 캐시에 있던 검색어와 페이지 주소

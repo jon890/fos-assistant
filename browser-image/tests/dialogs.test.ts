@@ -247,6 +247,46 @@ test("비서가 닫아 달라고 해도 시작 프로세스는 alert 가 아닌 
   dialogs.close();
 });
 
+test("맡긴 구매의 답은 시작 프로세스가 지금 뜬 confirm 에만 전하고, 다른 종류나 지난 창, 사람이 보는 탭에는 전하지 않는다", async () => {
+  const dialogs = new Dialogs();
+  const answers: unknown[] = [];
+  const page = {
+    send: async (method: string, params: unknown) => {
+      if (method === "Page.handleJavaScriptDialog") answers.push(params);
+    },
+  } as unknown as ScreenCdp;
+  dialogs.track("A", page);
+  const sent: { type?: string; ok?: boolean; dialog?: Dialog | null }[] = [];
+  const child = Object.assign(new EventEmitter(), {
+    connected: true,
+    send: (m: (typeof sent)[number]) => sent.push(m),
+  });
+  dialogs.bind(child as unknown as ChildProcess);
+  child.emit("message", { type: "sync" });
+  const open = (type: string) => {
+    page.event("Page.javascriptDialogOpening", { type, message: type });
+    return sent.findLast((m) => m.type === "open")!.dialog!.id;
+  };
+  const reply = async (id: number, accept: boolean) => {
+    child.emit("message", { type: "reply", tabId: "A", id, accept });
+    await new Promise(setImmediate);
+    return sent.findLast((m) => m.type === "replied")?.ok;
+  };
+
+  for (const kind of ["alert", "prompt", "beforeunload"])
+    assert.equal(await reply(open(kind), true), false, kind);
+  const confirm = open("confirm");
+  assert.equal(await reply(confirm - 1, true), false, "지난 창");
+  child.emit("message", { type: "watch", tabId: "A", watch: "1" });
+  assert.equal(await reply(confirm, true), false, "사람이 보는 탭");
+  assert.deepEqual(answers, []);
+  child.emit("message", { type: "forget", tabId: "A", watch: "1" });
+  assert.equal(await reply(confirm, true), true);
+  assert.equal(await reply(open("confirm"), false), true);
+  assert.deepEqual(answers, [{ accept: true }, { accept: false }]);
+  dialogs.close();
+});
+
 test("창이 뜬 순간의 탭 주소와 프레임 주소를 화면 동작에만 알리고, 주소 없는 프레임의 창은 그 프레임을 끼운 주소로 알린다", async () => {
   const dialogs = new Dialogs();
   const tree = Promise.withResolvers<object>();
@@ -328,6 +368,7 @@ test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 
         listeners.add(changed);
         return () => void listeners.delete(changed);
       },
+      reply: async () => false,
       dismiss: async () => {
         current = { ...dialog };
         for (const each of [...listeners]) each();
@@ -368,6 +409,7 @@ test("동작이 끝나는 순간에 만난 알림창은 닫기의 답을 기다�
         changed = listener;
         return () => {};
       },
+      reply: async () => false,
       dismiss: async () => {
         if (reply === undefined) return new Promise(() => {});
         await pause(20);
@@ -407,6 +449,7 @@ test("알림창을 닫는 중이면 답이 오기 전이라도 조작이 다음 
       changed = listener;
       return () => {};
     },
+    reply: async () => false,
     dismiss: () => new Promise(() => {}),
   });
   await guard.start("A", () => true, new AbortController().signal);
@@ -436,6 +479,7 @@ test("다른 탭의 창은 읽기 앞에서 1초 동안 답이 없거나 동작�
         changed = each;
         return () => {};
       },
+      reply: async () => false,
       dismiss: async (tab, { id }) => {
         dismissed.push(id);
         open.delete(tab);
@@ -575,6 +619,7 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
       listeners.add(changed);
       return () => void listeners.delete(changed);
     },
+    reply: async () => false,
     dismiss: async (_tab, dialog) => {
       dismissed.push(dialog.id);
       current = undefined;
@@ -673,6 +718,41 @@ test(
           }
         },
       );
+
+    await t.test(
+      "비서가 읽은 글과 같은 confirm 에만 고른 답을 전하고, 답한 뒤에는 화면을 다시 읽는다",
+      async () => {
+        for (const accept of [true, false]) {
+          const tab = await fresh();
+          await go("load-confirm");
+          assert.equal((await read()).answer.code, "dialog_open");
+          const reply = (more: object = {}) =>
+            timed("screen.dialog", {
+              tabId: tab,
+              message: PRIVATE,
+              accept,
+              ...RULES,
+              ...more,
+            });
+          for (const wrong of [
+            { message: "다른 글" },
+            { tabId: "OTHER" },
+            { excludedTabIds: [tab] },
+          ]) {
+            const refused = await reply(wrong);
+            quick(refused);
+            assert.equal(refused.answer.code, "page_changed");
+          }
+          const done = await reply();
+          quick(done);
+          assert.equal(done.answer.ok, true, JSON.stringify(done.answer));
+          assert.equal(done.answer.result!.tabId, tab);
+          await loaded("본문 끝");
+          assert.equal(await live.evaluate(tab, "window.answer"), accept);
+          assert.equal((await reply()).answer.code, "page_changed", "지난 창");
+        }
+      },
+    );
 
     await t.test(
       "누르다 alert 가 뜨면 닫고, 비서가 그 글을 보기 전에는 다음 단계를 누르지 않는다",

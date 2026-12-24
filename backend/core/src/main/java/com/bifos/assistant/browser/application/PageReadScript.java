@@ -49,6 +49,8 @@ final class PageReadScript {
     /** 접속하지 못한 주소 대신 Chrome 이 띄우는 오류 화면의 문서 주소 머리다. 페이지 스크립트가 아니라 브라우저가 정한다. */
     private static final String CHROME_ERROR = "chrome-error://";
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
+    /** 화면을 잠근 규칙의 코드 모양이다. */
+    private static final Pattern PAYMENT_RULE = Pattern.compile("^[a-z_]{1,40}(?::[a-z_]{1,40}(?:,[a-z_]{1,40}){0,15})?$");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final List<String> REASONS = List.of("secret", "payment", "blocked");
@@ -186,6 +188,9 @@ final class PageReadScript {
             if (("button".equals(kind) || "link".equals(kind)) && ("true".equals(expanded) || "false".equals(expanded))) {
                 element.put(PageRead.EXPANDED, expanded);
             }
+            if (!href.isEmpty() && allowed.test(href) && !sameDocument(href, value.path("url").asString(""))) {
+                element.put(PageRead.DESTINATION, href);
+            }
             String clickKey = row.path(PageRead.CLICK_KEY).asString("");
             if ("button".equals(kind) && !clickKey.isEmpty() && clickKey.length() <= 8192) {
                 element.put(PageRead.CLICK_KEY, clickKey);
@@ -202,7 +207,14 @@ final class PageReadScript {
         return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value),
-            "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false));
+            "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false),
+            paymentRule(value.path("payment_rule").asString("")));
+    }
+
+
+    /** 서비스가 정해 둔 코드 모양만 받는다. 화면 글이 로그와 실행 기록에 섞이지 않게 한다. */
+    private static String paymentRule(String rule) {
+        return PAYMENT_RULE.matcher(rule).matches() ? rule : "";
     }
 
 

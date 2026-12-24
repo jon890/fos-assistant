@@ -55,6 +55,9 @@ const NODE_TEST_READ_FILES = [
   "src/lib/user-profile.ts",
   "src/lib/work-card.ts",
   "src/lib/work-report.ts",
+  "src/themes/default-theme-pack.ts",
+  "src/themes/packs/*.ts",
+  "src/themes/theme-pack.ts",
 ].map((file) => `web/${file}`);
 
 // web 화면 코드다. web/test 는 뺀다. oxlint 의 override 에는 ignores 가 없어 폴더를 하나씩 적는다.
@@ -173,6 +176,7 @@ export default {
     "web/build/**",
     "web/next-env.d.ts",
     "web/src/lib/contracts/generated/**",
+    "web/src/themes/generated/**",
     "web/packages/shared/build/contracts/**",
     "**/node_modules/**",
     "**/dist/**",
