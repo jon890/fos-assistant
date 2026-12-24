@@ -106,7 +106,7 @@ class ChoicePaymentTest {
             Map.of("order", 1, "product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 18900L, "chargeKrw", 16900L, "sentAt", "2026-12-14T04:00Z"),
             Map.of("order", 2, "product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 19400L, "chargeKrw", 17400L, "sentAt", "2026-12-14T04:00:50Z")));
         var withSites = PaymentOrderMatch.expected(retry, List.of(), new PaymentSites(List.of("example.com", ""), Set.of("example.net")), ZoneOffset.UTC);
-        assertThat((List<?>)withSites.get("orders")).as("정한 사이트만 시도에 담는다").extracting(order -> ((Map<?, ?>)order).get("site"))
+        assertThat((List<?>)withSites.get("orders")).as("정한 사이트만 시도에 담는다").extracting(order -> (Object)((Map<?, ?>)order).get("site"))
             .containsExactly("example.com", null);
         assertThat(withSites.keySet()).as("읽은 사이트는 판정에 주지 않는다").isEqualTo(expected.keySet());
         assertThat(retry.resumedLookup(new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(Source.ORDERS, Source.PAYMENTS),
