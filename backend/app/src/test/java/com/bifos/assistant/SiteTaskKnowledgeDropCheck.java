@@ -14,7 +14,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 /** 옛 개인 사이트 요령을 지우는 마이그레이션이 남길 것을 남기는지 본다. H2 와 MySQL 검사가 같은 줄로 부른다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class SiteTaskKnowledgeDropCheck {
-    private static final String FILE = "db/migration/V20261224115651__drop_site_task_knowledge.sql";
+    private static final String FILE = "db/migration/V20261224115652__drop_site_task_knowledge.sql";
 
 
     static void verify(JdbcTemplate jdbc) {
