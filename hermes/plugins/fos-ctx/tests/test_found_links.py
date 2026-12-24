@@ -214,29 +214,29 @@ class ReportTest(FoundLinksFixture):
         self.assertEqual((report["typed"], page["requested"], page["base"]), ([requested], requested, final))
         self.assertEqual(set(page["links"]), {image["url"] for image in page["images"]})
         self.assertNotIn("https://cdn.example.com/logo.jpg", page["links"])
-        self.assertNotIn("/store-hero.jpg", page["links"])
+        self.assertNotIn("https://shop.example.com/store-hero.jpg", page["links"])
         self.assertEqual(page["images"][:3], [
             {"kind": "product", "url": "https://cdn.example.com/boots/front.jpg?color=tan&size=large", "size": 0},
-            {"kind": "product", "url": "//cdn.example.com/boots/side.jpg", "size": 0},
-            {"kind": "og", "url": "/assets/all_og_store.jpg", "size": 0},
+            {"kind": "product", "url": "https://cdn.example.com/boots/side.jpg", "size": 0},
+            {"kind": "og", "url": "https://shop.example.com/assets/all_og_store.jpg", "size": 0},
         ])
         self.assertEqual(page["images"][3],
                          {"kind": "body", "url": "https://cdn.example.com/boots/large.jpg", "size": 1_080_000})
         self.assertEqual({image["url"]: image["size"] for image in page["images"] if image["kind"] == "body"}, {
             "https://cdn.example.com/boots/large.jpg": 1_080_000,
-            "/boots/retina.jpg": 240_000,
-            "/boots/preview.jpg": 120_000,
-            "/boots/responsive.jpg": 60_000,
-            "/boots/medium.jpg": 60_000,
+            "https://shop.example.com/boots/retina.jpg": 240_000,
+            "https://shop.example.com/boots/preview.jpg": 120_000,
+            "https://shop.example.com/boots/responsive.jpg": 60_000,
+            "https://shop.example.com/boots/medium.jpg": 60_000,
         })
-        self.assertNotIn("/boots/small.jpg", page["links"], "한 변이 200px 보다 작은 그림은 후보가 아니다")
+        self.assertNotIn("https://shop.example.com/boots/small.jpg", page["links"], "한 변이 200px 보다 작은 그림은 후보가 아니다")
 
     def test_product_reader_does_not_offer_badges_or_icons_as_photos(self):
         """og:image 와 상품 사진이 없는 페이지에서 배지, 아이콘, 작은 그림을 본문 사진 후보로 알리지 않는다."""
         product_page = sys.modules[self.plugin.__name__ + ".product_page"]
         html = (Path(__file__).parent / "fixtures" / "product-page-badge.html").read_text(encoding="utf-8")
 
-        self.assertEqual(product_page.photos(html), [])
+        self.assertEqual(product_page.photos(html, "https://shop.example.com/goods/boots"), [])
 
     def test_product_reader_keeps_large_product_photo_next_to_badge(self):
         """배지와 큰 상품 사진이 함께 있으면 상품 사진만 후보로 남고, 크기를 모르는 사진은 0으로 남는다."""
@@ -246,7 +246,7 @@ class ReportTest(FoundLinksFixture):
                  '<img alt="Classic Short Boot side" src="https://cdn.example.com/p/classic-short-side.jpg">'
                  '<img srcset="https://cdn.example.com/p/classic-short-back.jpg 900w">')
 
-        self.assertEqual(product_page.photos(html), [
+        self.assertEqual(product_page.photos(html, "https://shop.example.com/goods/boots"), [
             {"kind": "body", "url": "https://cdn.example.com/p/classic-short-back.jpg", "size": 810_000},
             {"kind": "body", "url": "https://cdn.example.com/p/classic-short.jpg", "size": 640_000},
             {"kind": "body", "url": "https://cdn.example.com/p/classic-short-side.jpg", "size": 0},
@@ -259,9 +259,28 @@ class ReportTest(FoundLinksFixture):
                 '<img src="http://[broken/badge.png">'
                 '<img width="800" height="800" alt="Embroidered Logo T-Shirt" src="https://cdn.example.com/p/shirt.jpg">')
 
-        self.assertEqual(product_page.photos(html), [
+        self.assertEqual(product_page.photos(html, "https://shop.example.com/goods/boots"), [
             {"kind": "og", "url": "https://cdn.example.com/p/shirt-og.jpg", "size": 0},
             {"kind": "body", "url": "https://cdn.example.com/p/shirt.jpg", "size": 640_000},
+        ])
+
+    def test_product_reader_gives_photo_addresses_usable_as_is(self):
+        """사진 주소는 모두 https 전체 주소로 주고, 같은 사진은 한 번만 주며, https 로 받을 수 없는 주소는 뺀다."""
+        product_page = sys.modules[self.plugin.__name__ + ".product_page"]
+        html = ('<meta property="og:image" content="http://cdn.example.com/p/og.jpg">'
+                '<img width="800" height="800" src="//cdn.example.com/p/a.jpg">'
+                '<img width="700" height="700" src="../p/b.jpg?w=700&amp;h=700">'
+                '<img width="600" height="600" src="/p/c.jpg">'
+                '<img width="500" height="500" src="https://shop.example.com/p/c.jpg">'
+                '<img width="900" height="900" src="http://[broken/d.jpg">'
+                '<img width="900" height="900" src="blob:https://shop.example.com/e">'
+                '<img width="900" height="900" src="https://user:pw@shop.example.com/f.jpg">')
+
+        self.assertEqual(product_page.photos(html, "https://shop.example.com/goods/mouse"), [
+            {"kind": "og", "url": "https://cdn.example.com/p/og.jpg", "size": 0},
+            {"kind": "body", "url": "https://cdn.example.com/p/a.jpg", "size": 640_000},
+            {"kind": "body", "url": "https://shop.example.com/p/b.jpg?w=700&h=700", "size": 490_000},
+            {"kind": "body", "url": "https://shop.example.com/p/c.jpg", "size": 360_000},
         ])
 
     def test_product_reader_does_not_report_failed_page(self):

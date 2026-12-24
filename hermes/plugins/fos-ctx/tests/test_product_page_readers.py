@@ -14,6 +14,7 @@ from test_fos_ctx import PluginFixture
 
 PAGE = "https://shop.example.com/product"
 FINAL = "https://sale.example.com/product"
+PHOTO = "https://sale.example.com/photo.jpg"
 HTML = "<meta property='og:image' content='/photo.jpg'>"
 FIRECRAWL = "https://firecrawl.example.com/v2/scrape"
 JINA = "https://r.jina.ai/"
@@ -120,7 +121,7 @@ class ProductPageReadersTest(PluginFixture):
     def test_firecrawl_reads_origin_html_without_needing_jina(self):
         self.responses.append(self.firecrawl())
         result, metric = self.read()
-        self.assertEqual(result, {"base": FINAL, "images": [{"kind": "og", "url": "/photo.jpg", "size": 0}], "_read": metric})
+        self.assertEqual(result, {"base": FINAL, "images": [{"kind": "og", "url": PHOTO, "size": 0}], "_read": metric})
         self.assertEqual(metric, {"provider": "firecrawl", "fallbacks": 0,
                                   "attempts": [{"provider": "firecrawl", "outcome": "ok"}]})
         self.assertEqual(self.calls, [("POST", FIRECRAWL, {
@@ -220,7 +221,7 @@ class ProductPageReadersTest(PluginFixture):
         self.responses[:] = [(429, {}), TimeoutError(PAGE), self.browser(url=PAGE, status=302, location=FINAL), self.browser()]
         result, metric = self.read(CTX)
         self.assertEqual(result["base"], FINAL)
-        self.assertEqual(result["images"], [{"kind": "og", "url": "/photo.jpg", "size": 0}])
+        self.assertEqual(result["images"], [{"kind": "og", "url": PHOTO, "size": 0}])
         self.assertEqual(metric, {"provider": "browser", "fallbacks": 2, "attempts": [
             {"provider": "firecrawl", "outcome": "http_429"}, {"provider": "jina", "outcome": "timeout"},
             {"provider": "browser", "outcome": "ok"},

@@ -3,6 +3,7 @@
 import json
 import re
 from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit
 
 
 MAX_URL_CHARS = 2048
@@ -16,6 +17,32 @@ _LAYOUT_TAGS = frozenset({"header", "nav", "footer", "aside"})
 MIN_PHOTO_SIDE = 200
 # 크기를 모르는 그림의 파일 이름이나 alt 가 배지, 아이콘, 로고, 스프라이트면 상품 사진이 아니다.
 _DECORATION = re.compile(r"(?i)(?:^|[^a-z])(?:badges?|icons?|favicon|logos?|sprites?)(?:[^a-z]|$)")
+
+
+def valid_https_url(url):
+    if (not isinstance(url, str) or not 0 < len(url) <= MAX_URL_CHARS
+            or any(ch.isspace() or ord(ch) < 32 or ch in "\\\x7f" for ch in url)):
+        return False
+    try:
+        parsed = urlsplit(url)
+        return (parsed.scheme == "https" and bool(parsed.hostname) and parsed.port in (None, 443)
+                and parsed.username is None and parsed.password is None)
+    except ValueError:
+        return False
+
+
+def _photo_address(url, base):
+    """페이지에 적힌 주소를 모델이 그대로 쓸 https 전체 주소로 푼다. 그렇게 쓸 수 없으면 None 이다.
+
+    http 는 https 로 바꾼다. Control Plane 도 같은 주소로 보고 https 로만 받는다.
+    """
+    try:
+        address = urljoin(base, url)
+    except ValueError:
+        return None
+    if address[:7].lower() == "http://":
+        address = "https://" + address[7:]
+    return address if valid_https_url(address) else None
 
 
 def _size(text):
@@ -96,8 +123,9 @@ def _product_images(text):
 
 
 class _Photos(HTMLParser):
-    def __init__(self):
+    def __init__(self, base):
         super().__init__()
+        self.base = base
         self.images = {"product": {}, "og": {}, "body": {}}
         self.script = None
         self.layout = []
@@ -106,7 +134,10 @@ class _Photos(HTMLParser):
         if not isinstance(url, str):
             return
         url = url.strip()
-        if not url or len(url) > MAX_URL_CHARS or url.lower().startswith(("#", "data:", "javascript:")):
+        if not url or len(url) > MAX_URL_CHARS or url.startswith("#"):
+            return
+        url = _photo_address(url, self.base)
+        if url is None:
             return
         entries = self.images[kind]
         entries[url] = min(MAX_IMAGE_AREA, max(size, entries.get(url, 0)))
@@ -154,8 +185,9 @@ class _Photos(HTMLParser):
                     self.add("body", fields.get(key), _area(width, height))
 
 
-def photos(html):
-    parser = _Photos()
+def photos(html, base):
+    """사진 후보를 `[{"kind", "url", "size"}]` 로 준다. `url` 은 최종 페이지 주소 `base` 로 푼 https 전체 주소다."""
+    parser = _Photos(base)
     parser.feed(html[:MAX_HTML_CHARS])
     parser.close()
     return [

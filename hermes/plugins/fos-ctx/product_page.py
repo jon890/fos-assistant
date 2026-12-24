@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlsplit
 from .context import _read_token, logger
 from .moved_modules import moved_module
 from .next_step import alternative
-from .product_page_photos import MAX_URL_CHARS, photos
+from .product_page_photos import MAX_URL_CHARS, photos, valid_https_url
 from .tool_guard import guard_url
 
 TOOL = "product_page_read"
@@ -31,6 +31,7 @@ _JINA_ORIGIN_ERROR = re.compile(r"^Target URL returned error ([45][0-9]{2})(?::|
 SCHEMA = {
     "name": TOOL,
     "description": "웹 검색에서 찾은 상품 페이지를 한 번 읽고 상품 사진 후보를 확인한다. "
+                   "images 의 url 은 결과 카드의 image 에 그대로 쓸 수 있는 https 전체 주소다. "
                    "그림에 참고할 때는 읽은 상품 페이지 주소를 그대로 link: 뒤에 쓴다.",
     "parameters": {
         "type": "object",
@@ -38,18 +39,6 @@ SCHEMA = {
         "required": ["url"],
     },
 }
-
-
-def valid_https_url(url):
-    if (not isinstance(url, str) or not 0 < len(url) <= MAX_URL_CHARS
-            or any(ch.isspace() or ord(ch) < 32 or ch in "\\\x7f" for ch in url)):
-        return False
-    try:
-        parsed = urlsplit(url)
-        return (parsed.scheme == "https" and bool(parsed.hostname) and parsed.port in (None, 443)
-                and parsed.username is None and parsed.password is None)
-    except ValueError:
-        return False
 
 
 class ReadFailure(Exception):
@@ -276,7 +265,7 @@ async def handle(args, **_):
             return _failure("상품 페이지 주소가 올바르지 않다", "검색 결과에 나온 상품 페이지의 전체 주소를 넣는다",
                             code)
         base, html = await read_html(url, attempts, context)
-        return json.dumps({"base": base, "images": photos(html), "_read": _read_metadata(attempts)}, ensure_ascii=False)
+        return json.dumps({"base": base, "images": photos(html, base), "_read": _read_metadata(attempts)}, ensure_ascii=False)
     except ReadFailure as failure:
         code, detail = failure.code, failure.detail
     except Exception as exc:
