@@ -810,6 +810,8 @@ public final class ArchitectureRules {
                         events.add(SimpleConditionEvent.violated(root,
                             root + " 의 " + String.join(", ", owners) + " 엔티티 검사 대상이 0개다"));
                     }
+                    // 이 규칙은 static 칸에 남는다. 타입 하나가 클래스 그래프 전체를 붙잡으므로 검사가 끝나면 비운다.
+                    idClasses.clear();
                 }
             }).as("EMBEDDED_IDS_WITH_ENTITIES: " + owners + " 영속 ID 는 엔티티와 같은 패키지에 둔다");
     }
