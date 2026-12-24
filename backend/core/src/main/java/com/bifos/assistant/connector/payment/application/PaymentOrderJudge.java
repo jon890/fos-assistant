@@ -70,6 +70,7 @@ public class PaymentOrderJudge {
         - 상품이 분명히 다른 줄(다른 물건, 다른 공연)은 이번 결제가 아니다.
 
         시각을 보는 법
+        - 시각이 보이는 줄(`orderedAt` 이 null 이 아님)은 `latest` 가 `since` 와 같거나 뒤면 `since` 뒤의 주문이다. 분까지만 보인다거나 차이가 몇 초뿐이라는 까닭으로 `UNSURE` 로 바꾸지 않는다.
         - 판매처의 시계가 조금 다를 수 있다. `latest` 가 `since` 보다 5분 안쪽으로 앞선 같은 주문은 앞뒤를 정할 수 없으므로 `UNSURE` 다.
         - 날짜만 보이는 줄(`orderedAt` 이 null)은 `latest` 보다 날짜를 먼저 본다. `orderedOn` 이 `since` 와 같은 날이면 그날 `since` 보다 먼저 한 주문일 수도 있어, 금액과 시도가 맞아도 `UNSURE` 다. `since` 의 날짜보다 뒤면 `since` 뒤의 주문이다.
         - 시각도 날짜도 보이지 않는 같은 주문은 `UNSURE` 다.
