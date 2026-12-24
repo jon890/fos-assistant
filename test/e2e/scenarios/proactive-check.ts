@@ -260,7 +260,7 @@ function lineView(line: unknown, what: string): ResultLineView {
 
 /**
  * 결과 메시지 JSON 을 읽는다. 버전 1, 기대한 종류, 에이전트 코드, 루트 실행 번호가 있어야 한다.
- * 종류는 살펴보기(`CHECK`)가 기본이고, 승인 뒤 점검 자리에서 이어진 블록 없는 답은 `CHECK_ANSWER` 다.
+ * 종류는 살펴보기(`CHECK`)가 기본이고, 승인 뒤 점검 자리에서 이어진 답에 블록이 없거나 블록에 요약만 있으면 `CHECK_ANSWER` 다.
  * 표시 이름과 아이콘, 색은 앞 시나리오와 에이전트 설정이 정하므로 보지 않는다.
  */
 function resultOf(
