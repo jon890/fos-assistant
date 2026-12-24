@@ -67,6 +67,7 @@ ACP 로 무엇이 되는지는 2026-11-28 에 두 런타임을 실제로 띄워 
 | 세션 삭제 | `deleteSession` | `deleteSession(target, sessionId)` | 아무것도 하지 않는다 |
 | 글 끼우기 | `steer` → `SteerOutcome` 셋 | 값을 더하지 않는다 | `REJECTED`. 지금 기본 구현과 같고 부르는 쪽이 다음 turn 으로 넘긴다 |
 | 잃은 실행 정리, 실제로 돈 모델, 하위 에이전트 사용량 | 기본 구현이 있다 | 그대로 | 아무것도 하지 않거나 null |
+| 실행 하나에 받는 이미지 수 | 없음 | `maxImages()`. Hermes 는 10장이다 | 제한이 없다 |
 | 런타임 종류 | 없음 | 구현마다 `kind()`. `AgentRuntimes` 가 이것으로 고른다 | |
 
 ### port 규약

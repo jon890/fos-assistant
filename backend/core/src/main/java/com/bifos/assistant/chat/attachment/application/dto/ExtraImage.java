@@ -22,6 +22,12 @@ public record ExtraImage(ChatAttachment attachment, Supplier<Optional<byte[]>> o
     }
 
 
+    /** 비서가 원본 조회 도구로 다시 열 수 있는가. 그림은 첨부 번호가 없어 입력에 넣지 못하면 볼 길이 없다. */
+    public boolean inspectable() {
+        return attachment != null;
+    }
+
+
     public static ExtraImage ofAttachment(ChatAttachment attachment) {
         return new ExtraImage(attachment, null);
     }
