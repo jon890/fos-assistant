@@ -1,9 +1,11 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -49,7 +51,7 @@ class LoginCardExpirySweepTest {
     private final ConnectorHandoffs closer = mock(ConnectorHandoffs.class);
     private final HandoffLogins logins = mock(HandoffLogins.class);
     private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
-        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), closer, logins, mock(AppUserRepository.class), subtasks);
+        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), closer, logins, mock(AppUserRepository.class), subtasks, cardKeys());
 
 
     @Test
@@ -155,14 +157,14 @@ class LoginCardExpirySweepTest {
         when(handoffs.closeLogin(anyLong(), anyLong(), any(), any(), any(), any())).thenReturn(1);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.retried(action)).thenReturn(true);
-        when(finishes.inProgress(action.userId(), action.publicId())).thenReturn(true);
+        when(finishes.inProgress(any(), eq(action.publicId()))).thenReturn(true);
         transactionRunsImmediately();
 
         sweep.closeRetried(action);
         verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
         verifyNoExpirySideEffects();
 
-        when(finishes.inProgress(action.userId(), action.publicId())).thenReturn(false);
+        when(finishes.inProgress(any(), eq(action.publicId()))).thenReturn(false);
         sweep.closeRetried(action);
         verify(closer).finishClosed(action, true, HandoffOutcome.SUPERSEDED);
     }
@@ -175,7 +177,7 @@ class LoginCardExpirySweepTest {
         when(gate.enterExpiry(action.userId())).thenReturn(true);
         when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
         when(expirations.retried(action)).thenReturn(true);
-        when(finishes.loggedIn(action.userId(), action.publicId())).thenReturn(false, true);
+        when(finishes.loggedIn(any(), eq(action.publicId()))).thenReturn(false, true);
         transactionRunsImmediately();
 
         sweep.closeRetried(action);

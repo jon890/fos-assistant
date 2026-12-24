@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -54,6 +55,7 @@ public class LoginCardExpirySweep {
     private final HandoffLogins logins;
     private final AppUserRepository users;
     private final Subtasks subtasks;
+    private final CardBrowserKeys keys;
 
 
     @EventListener(ApplicationReadyEvent.class)
@@ -111,7 +113,7 @@ public class LoginCardExpirySweep {
             return false;
         }
         try {
-            if ("CONFIRMED".equals(action.loginDispatch()) || loginFinish.loggedIn(action.userId(), action.publicId())) {
+            if ("CONFIRMED".equals(action.loginDispatch()) || loginFinish.loggedIn(keys.of(action), action.publicId())) {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
@@ -125,8 +127,8 @@ public class LoginCardExpirySweep {
                     LoginExpiryResult result = expirations.classify(action);
                     // 다시 찾기를 누른 일의 카드는 수명을 기다리지 않고 닫으며, 멈춘 일을 끝내지 않고 이어 가게 한다
                     boolean retried = result == LoginExpiryResult.EXPIRED && expirations.retried(action);
-                    if (retried && (loginFinish.inProgress(action.userId(), action.publicId())
-                        || loginFinish.loggedIn(action.userId(), action.publicId()))) {
+                    if (retried && (loginFinish.inProgress(keys.of(action), action.publicId())
+                        || loginFinish.loggedIn(keys.of(action), action.publicId()))) {
                         // 접힌 카드의 로그인을 끊지 않는다. 끝나면 마친 것으로 닫히고, 펼쳐지면 다음 점검이 닫는다. 위에서 마침을 본 뒤 끝났을 수
                         // 있어 진행 중인지 본 다음 마침을 다시 본다. 순서를 바꾸면 그 사이 끝난 로그인을 놓친다
                         return false;
