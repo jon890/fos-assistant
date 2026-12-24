@@ -265,7 +265,7 @@ test("관리자는 대상 절이 바뀐 제안을 표시로 알아보고 지금 
     await expect(listed).toBeVisible();
     await expect(listed).not.toContainText("대상 절이 바뀜");
     // 준비한 제안은 사용자가 말로 알려 준 사실이다.
-    await expect(listed).toContainText("들은 사실");
+    await expect(listed).toContainText("화면 미확인");
 
     // 제안한 뒤 다른 관리자가 같은 절을 고친다.
     const changed = original.content.replace(

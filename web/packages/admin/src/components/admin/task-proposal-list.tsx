@@ -108,7 +108,7 @@ export function TaskProposalList({
                       ) : null}
                       {proposal.includesHeard ? (
                         <span className="text-xs text-muted-foreground">
-                          들은 사실
+                          화면 미확인
                         </span>
                       ) : null}
                     </Button>
@@ -215,8 +215,8 @@ function ProposalDetails({
         ) : null}
         {proposal.includesHeard ? (
           <p className="break-words text-sm text-muted-foreground">
-            사용자가 말로 알려 준 내용이 들어 있을 수 있어요. 화면에서 확인하지
-            않은 내용인지 살펴 주세요.
+            비서가 화면에서 직접 확인하지 않은 내용이 들어 있을 수 있어요.
+            사용자가 말로 알려 준 내용인지 살펴 주세요.
           </p>
         ) : null}
         <h3 className="text-sm font-medium">제안 원문</h3>
