@@ -5,9 +5,11 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.nextturn.application.port.HeldContinuations;
 import com.bifos.assistant.chat.nextturn.application.port.RoomCards;
+import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -23,18 +25,26 @@ class RoomOpenEnds {
 
     private final ChatMessageRepository messages;
     private final ConversationSessionExecutions executions;
+    private final RoomContext roomContext;
     private final HeldContinuations held;
     private final WaitingAsksSource asks;
     private final List<RoomCards> cards;
 
 
-    /** 다시 시도할 답이 있거나, 미뤄 둔 이어 가기가 있거나, 사용자의 답을 기다리는 카드가 열려 있는가. */
+    /** 다시 시도할 답이 있거나, 미뤄 둔 이어 가기가 있거나, 지금 session 의 카드가 사용자의 답을 기다리는가. */
     boolean any(Conversation room) {
         return endsWithoutAnswer(room.id())
             || lastRunUnfinished(room)
             || held.conversations().contains(room.id())
-            || cards.stream().anyMatch(source -> source.anyOpen(room.userId(), room.id()))
-            || !asks.waiting(room.userId(), room.id()).isEmpty();
+            || cardWaits(room);
+    }
+
+
+    /** 지금 session 에서 띄운 카드나 질문이 열려 있는가. 지난 session 에서 버려 둔 카드까지 세면 그 방은 날마다 미리 넘기지 못한다. */
+    private boolean cardWaits(Conversation room) {
+        Instant since = roomContext.sessionStartedAt(room).orElse(Instant.EPOCH);
+        return cards.stream().anyMatch(source -> source.anyOpen(room.userId(), room.id(), since))
+            || asks.waiting(room.userId(), room.id()).stream().anyMatch(ask -> !ask.askedAt().isBefore(since));
     }
 
 

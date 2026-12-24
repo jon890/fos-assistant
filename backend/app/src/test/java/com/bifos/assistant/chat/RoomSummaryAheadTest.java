@@ -25,6 +25,8 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -135,6 +137,9 @@ class RoomSummaryAheadTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
 
     private final List<AllowedPerson> savedPeople = new ArrayList<>();
     private final AtomicInteger answers = new AtomicInteger();
@@ -550,6 +555,50 @@ class RoomSummaryAheadTest {
 
         assertThat(summaryRequests()).hasSize(1);
         assertThat(sessionOf(roomId)).isNotEqualTo(oldSession);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"로그인 카드, , LOGIN", "결제 카드, SUCCEEDED, PAYMENT", "승인 카드, PENDING, "})
+    @DisplayName("카드를 둔 채 첫 메시지로 날을 넘긴 방은 다음 날 미리 넘긴다")
+    void cardLeftInPreviousSessionDoesNotKeepRoom(String name, String status, String need) {
+        Long roomId = usedRoom(dad);
+        openCard(roomId, status, need);
+        clock.set(DAY_TWO);
+        ahead.runOnce();
+        chat.send(dad, roomId, "카드는 나중에 할게", null);
+        String secondSession = sessionOf(roomId);
+        assertThat(summaryRequests()).as("카드가 열려 있어 첫 메시지가 넘겼다").hasSize(1);
+        clock.set(DAY_TWO.plus(Duration.ofDays(1)));
+
+        ahead.runOnce();
+
+        assertThat(summaryRequests()).as(name).hasSize(2);
+        assertThat(sessionOf(roomId)).isNotEqualTo(secondSession);
+    }
+
+
+    @Test
+    @DisplayName("시작 전인 계획 카드가 있는 방은 넘기지 않고, 계획의 기한이 지나면 넘긴다")
+    void roomWithOpenPlanIsKeptUntilExpiry() {
+        Long roomId = usedRoom(dad);
+        String oldSession = sessionOf(roomId);
+        AgentExecution origin = executions.findFirstByConversationIdOrderByIdDesc(roomId).orElseThrow();
+        DelegatedSubtask plan = subtasks.save(DelegatedSubtask.waiting(null, 0, UUID.randomUUID().toString(), dad.id(), roomId, origin.id(),
+            null, origin.agentId(), "산장 찾기", "산장을 찾는다", List.of(), "ahead-plan", null, clock.instant()).planned("{}", clock.instant()));
+        try {
+            clock.set(DAY_TWO);
+            ahead.runOnce();
+            assertThat(summaryRequests()).isEmpty();
+            assertThat(sessionOf(roomId)).isEqualTo(oldSession);
+
+            clock.set(DAY_ONE.plus(Duration.ofHours(24)));
+            ahead.runOnce();
+            assertThat(summaryRequests()).hasSize(1);
+            assertThat(sessionOf(roomId)).isNotEqualTo(oldSession);
+        } finally {
+            subtasks.deleteById(plan.id());
+        }
     }
 
 
