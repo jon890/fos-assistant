@@ -370,6 +370,7 @@ jobs:
     env:
       BROWSER_PROJECT: desktop
       BROWSER_SHARD_NUMBER: "1"
+      BROWSER_SHARD_COUNT: "2"
     defaults: &browser-defaults
       run:
         working-directory: web
@@ -430,7 +431,7 @@ jobs:
         env:
           BROWSER_REUSE_SHARD_BUILD: ${{ steps.web-build.outputs.cache-hit == 'true' && '1' || '0' }}
           # 전체 실행은 파일별 예상 시간으로 나눈다. 아래 변경 파일 반복은 Playwright가 따로 나눈다.
-          BROWSER_SHARD: ${{ env.BROWSER_SHARD_NUMBER }}/3
+          BROWSER_SHARD: ${{ env.BROWSER_SHARD_NUMBER }}/${{ env.BROWSER_SHARD_COUNT }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ runner.temp }}/test-times-browser-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.xml
         run: pnpm test:browser --project=${{ env.BROWSER_PROJECT }} --reporter=list,json,junit
@@ -443,7 +444,7 @@ jobs:
           BROWSER_REUSE_SHARD_BUILD: "1"
           BROWSER_STABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
-        run: node scripts/ci/browser-stability.mjs --project=${{ env.BROWSER_PROJECT }} --shard=${{ env.BROWSER_SHARD_NUMBER }}/3
+        run: node scripts/ci/browser-stability.mjs --project=${{ env.BROWSER_PROJECT }} --shard=${{ env.BROWSER_SHARD_NUMBER }}/${{ env.BROWSER_SHARD_COUNT }}
       - name: 브라우저 JSON 결과
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -490,18 +491,7 @@ jobs:
     env:
       BROWSER_PROJECT: desktop
       BROWSER_SHARD_NUMBER: "2"
-    defaults: *browser-defaults
-    steps: *browser-steps
-
-  browser-desktop-shard-3:
-    name: browser-desktop-shard-3
-    needs: [changes, browser-backend]
-    if: needs.changes.outputs.browser == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      BROWSER_PROJECT: desktop
-      BROWSER_SHARD_NUMBER: "3"
+      BROWSER_SHARD_COUNT: "2"
     defaults: *browser-defaults
     steps: *browser-steps
 
@@ -514,35 +504,12 @@ jobs:
     env:
       BROWSER_PROJECT: mobile
       BROWSER_SHARD_NUMBER: "1"
-    defaults: *browser-defaults
-    steps: *browser-steps
-
-  browser-mobile-shard-2:
-    name: browser-mobile-shard-2
-    needs: [changes, browser-backend]
-    if: needs.changes.outputs.browser == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      BROWSER_PROJECT: mobile
-      BROWSER_SHARD_NUMBER: "2"
-    defaults: *browser-defaults
-    steps: *browser-steps
-
-  browser-mobile-shard-3:
-    name: browser-mobile-shard-3
-    needs: [changes, browser-backend]
-    if: needs.changes.outputs.browser == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      BROWSER_PROJECT: mobile
-      BROWSER_SHARD_NUMBER: "3"
+      BROWSER_SHARD_COUNT: "1"
     defaults: *browser-defaults
     steps: *browser-steps
 
   # 서버를 부르지 않는 브라우저 spec 만 웹 빌드와 Control Plane 없이 돈다. 몇 분 걸리는 shard 와 달리 PR 에서 라벨 없이 돈다.
-  # 실패하면 required 가 실패한다. quality 의 단계로 옮기지 않은 까닭은 ADR-20261202 가 갖는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
+  # 실패하면 required 가 실패한다. quality 의 단계로 옮기지 않은 까닭은 ADR-20261202 가 갖는다. 목록은 web/test/browser/shard-files.ts 의 PURE_SPECS 가 갖는다.
   browser-pure:
     name: browser-pure
     needs: changes
@@ -580,7 +547,18 @@ jobs:
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
       - run: pnpm exec playwright install chromium
       - name: 서버 없는 브라우저 spec
-        run: pnpm test:browser:pure
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-pure.json
+        run: pnpm test:browser:pure --reporter=list,json
+      # 이 spec 은 shard 에서 돌지 않으므로 정기 실행의 실패 이슈도 이 결과로 만든다.
+      - name: 서버 없는 브라우저 spec JSON 결과
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-report-pure-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-report-pure.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   # 화면을 바꾼 Ready PR 에서 관련 spec 만 두 폭으로 돌린다. 고르는 규칙과 상한은 scripts/ci/browser-select.ts 가 갖는다.
   # job 을 하나만 쓰려고 Control Plane 묶음도 여기서 빌드한다.
@@ -657,7 +635,7 @@ jobs:
 
   browser-failures:
     name: browser-failures
-    needs: [browser-desktop-shard-1, browser-desktop-shard-2, browser-desktop-shard-3, browser-mobile-shard-1, browser-mobile-shard-2, browser-mobile-shard-3]
+    needs: [browser-pure, browser-desktop-shard-1, browser-desktop-shard-2, browser-mobile-shard-1]
     if: >-
       ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) &&
           (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
@@ -1158,10 +1136,7 @@ jobs:
       - browser-backend
       - browser-desktop-shard-1
       - browser-desktop-shard-2
-      - browser-desktop-shard-3
       - browser-mobile-shard-1
-      - browser-mobile-shard-2
-      - browser-mobile-shard-3
     if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
