@@ -7,11 +7,27 @@ import {
   canonicalDecimal,
   country,
   expectedOrder,
+  matches,
   reject,
   tradingBody,
-  type Args,
   type TradeTool,
 } from "./trading-body.ts";
+import { findRow, type JsonObject } from "./values.ts";
+
+/** 세 도구의 모델 인자를 합친 정규화 전후의 값이다. 도구마다 필요한 칸은 schema 가 먼저 확인한다. */
+type TradeInput = Partial<
+  Record<
+    | "orderId"
+    | "symbol"
+    | "side"
+    | "orderType"
+    | "timeInForce"
+    | "quantity"
+    | "orderAmount"
+    | "price",
+    string
+  >
+> & { confirmHighValueOrder?: boolean };
 
 const NORMALIZED_LABELS = {
   symbol: "종목 변경",
@@ -36,21 +52,21 @@ export async function readExpectedOrder(client: Tossinvest, id: string) {
 export async function prepareTrade(
   client: Tossinvest,
   tool: TradeTool,
-  raw: Args,
+  raw: unknown,
 ) {
   const schema = MODEL_SCHEMAS[tool];
-  if (!schema || !schema.safeParse(raw).success) reject();
+  if (!schema || !matches(schema, raw)) reject();
+  const input: TradeInput = { ...raw };
   if (
     tool !== "cancel_order" &&
-    (raw.orderType === "LIMIT") !== Object.hasOwn(raw, "price")
+    (input.orderType === "LIMIT") !== Object.hasOwn(input, "price")
   )
     reject();
   if (
     tool === "create_order" &&
-    Object.hasOwn(raw, "quantity") === Object.hasOwn(raw, "orderAmount")
+    Object.hasOwn(input, "quantity") === Object.hasOwn(input, "orderAmount")
   )
     reject();
-  const input: Args = { ...raw };
   if (input.confirmHighValueOrder !== true) delete input.confirmHighValueOrder;
   const normalization: Array<{
     field: keyof typeof NORMALIZED_LABELS;
@@ -63,7 +79,7 @@ export async function prepareTrade(
     input[field] = after;
   };
   if (tool === "create_order") {
-    normalize("symbol", input.symbol.toUpperCase());
+    normalize("symbol", (input.symbol ?? reject()).toUpperCase());
     normalize("timeInForce", input.timeInForce ?? "DAY");
   }
   for (const field of ["quantity", "orderAmount", "price"] as const)
@@ -75,29 +91,35 @@ export async function prepareTrade(
   const original =
     tool === "create_order"
       ? null
-      : await readExpectedOrder(client, input.orderId);
-  const symbol = original?.symbol ?? input.symbol;
+      : await readExpectedOrder(client, input.orderId ?? reject());
+  const symbol = original?.symbol ?? input.symbol ?? reject();
   const [accounts, stocks] = await Promise.all([
     client.request("/api/v1/accounts"),
     client.request("/api/v1/stocks", {
       query: new URLSearchParams({ symbols: symbol }),
     }),
   ]);
-  const accountRow = accounts.result.find(
-    (row: Args) => row.accountSeq === account,
-  );
-  const stock = stocks.result.find((row: Args) => row.symbol === symbol);
+  const accountRow = findRow(accounts.result, "accountSeq", account);
+  const stock = findRow(stocks.result, "symbol", symbol);
   if (!accountRow || !stock) reject();
-  country(stock.market, stock.currency);
-  if (original && original.currency !== stock.currency) reject();
-  const digits = accountRow.accountNo.replace(/\D/g, "");
+  const { market, currency } = stock;
+  const { accountNo } = accountRow;
+  if (
+    typeof market !== "string" ||
+    typeof currency !== "string" ||
+    typeof accountNo !== "string"
+  )
+    reject();
+  country(market, currency);
+  if (original && original.currency !== currency) reject();
+  const digits = accountNo.replace(/\D/g, "");
   if (digits.length < 4) reject();
   const scope = {
     account_seq: account,
-    market: stock.market,
-    currency: stock.currency,
+    market,
+    currency,
   };
-  const executionArgs: Args =
+  const executionArgs: JsonObject =
     tool === "create_order"
       ? { ...input, clientOrderId: randomUUID(), ...scope }
       : { ...input, ...scope, expected_order: original };
@@ -109,7 +131,7 @@ export async function prepareTrade(
       : {
           orderId: original.orderId,
           symbol: original.symbol,
-          market: stock.market,
+          market,
           currency: original.currency,
           side: original.side,
           quantity: original.quantity,
@@ -124,8 +146,8 @@ export async function prepareTrade(
   const summary = {
     account: digits.slice(-4),
     symbol,
-    market: stock.market,
-    currency: stock.currency,
+    market,
+    currency,
     side: original?.side ?? input.side,
     quantity: display.quantity ?? original?.quantity ?? null,
     orderAmount: display.orderAmount ?? original?.orderAmount ?? null,
@@ -143,11 +165,11 @@ export async function prepareTrade(
   ];
   const addRow = (
     label: string,
-    value: string | null,
+    value: string | null | undefined,
     ref?: string,
     rendered = value,
   ) => {
-    if (value === null || rendered === null) return;
+    if (value == null || rendered == null) return;
     rows.push({
       label,
       value: rendered,
@@ -155,8 +177,8 @@ export async function prepareTrade(
     });
   };
   addRow("종목", symbol, "symbol");
-  addRow("시장", stock.market, "market");
-  addRow("통화", stock.currency, "currency");
+  addRow("시장", market, "market");
+  addRow("통화", currency, "currency");
   addRow(
     "구분",
     summary.side,

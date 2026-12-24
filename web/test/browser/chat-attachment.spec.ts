@@ -432,6 +432,30 @@ test("31장을 고르면 30장만 올라가고 넘은 것을 알린다", async (
   await expect(page.getByText("사진을 올리지 못했어요.")).toHaveCount(0);
 });
 
+test("사진이 열한 장이 되면 앞 열 장을 먼저 본다고 알리고, 문서는 세지 않으며, 전송은 막지 않는다 @both", async ({
+  page,
+}) => {
+  await openNewConversation(page);
+  const input = page.getByTestId("attachment-input");
+  const previews = page.getByTestId("attachment-previews").locator("> div");
+  const notice = page.getByTestId("many-photos-notice");
+
+  await input.setInputFiles([
+    ...Array.from({ length: 10 }, (_, index) => pngFile(`many-${index}.png`)),
+    { name: "메모.txt", mimeType: "text/plain", buffer: Buffer.from("메모") },
+  ]);
+  await expect(previews).toHaveCount(11);
+  await expect(notice).toHaveCount(0);
+
+  await input.setInputFiles([pngFile("many-10.png")]);
+  await expect(previews).toHaveCount(12);
+  await expect(notice).toHaveText(
+    "앞 10장을 먼저 보고 나머지는 하나씩 열어 봐요",
+  );
+  await page.getByRole("textbox", { name: "메시지" }).fill("모두 봐 줘");
+  await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
+});
+
 test("이미 열여섯 장을 붙인 뒤 열여섯 장을 더 고르면 열네 장만 올라가고 알린다", async ({
   page,
 }) => {
