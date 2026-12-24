@@ -392,7 +392,11 @@ export function selectSpecs(
         isScreen(file) &&
         urlsIn(text, /["'`](\/(?:api\/v1|internal)\/[^"'`\s]*)/g).some((url) =>
           paths.some((path) =>
-            sameUrl(path, url.replace(/\{[^}]*\}/g, "*"), false),
+            sameUrl(
+              path,
+              withoutQuery(url).replace(/\{[^}]*\}/g, "*"),
+              false,
+            ),
           ),
         ),
     );
