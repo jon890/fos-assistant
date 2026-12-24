@@ -6,7 +6,6 @@ import {
   expiredLoginText,
   type ExpiredLogin as ExpiredLoginCard,
 } from "@/lib/closed-login";
-import { touchTarget } from "./touch-target";
 
 /** 다시 열기를 보내고 카드를 다시 읽는다. 다시 눌러야 하면 보일 글, 아니면 null 이다. */
 export type ReopenLogin = (handoffId: string) => Promise<string | null>;
@@ -48,7 +47,6 @@ export function ExpiredLogin({
             data-testid="login-reopen"
             aria-label={`${available.siteName ? `${available.siteName} ` : ""}로그인 다시 열기`}
             disabled={sending}
-            className={touchTarget}
             onClick={() => void press(available.handoffId)}
           >
             다시 열기

@@ -992,6 +992,9 @@ test("시간이 지난 로그인 카드의 「다시 열기」는 보내는 동�
     await expect(button).toBeEnabled();
     const box = await line.boundingBox();
     expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(await touchProblems(page, '[data-testid="closed-login"]')).toEqual(
+      [],
+    );
   });
 
   await test.step("대화가 답하는 중이면 다시 여는 중이라고 보인다", async () => {

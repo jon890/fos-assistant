@@ -1,4 +1,5 @@
 import { CircleMinus, Clock } from "lucide-react";
+import { cn } from "cn";
 import { closedLoginName, closedLoginText } from "@/lib/closed-login";
 import type { Handoff } from "@/lib/handoff";
 import { ExpiredLogin, type ReopenLogin } from "./expired-login";
@@ -14,12 +15,18 @@ export function ClosedLogin({
   const text = closedLoginText(handoff);
   if (text === null) return null;
   const expired = handoff.closedReason === "LOGIN_EXPIRED";
+  const pressable =
+    expired && handoff.reopen === "AVAILABLE" && onReopen !== undefined;
   const Icon = expired ? Clock : CircleMinus;
   return (
     <p
       data-testid="closed-login"
       data-closed-reason={handoff.closedReason}
-      className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground"
+      className={cn(
+        "flex items-start gap-1.5 text-sm text-muted-foreground",
+        // 단추의 누르는 자리(44px)가 위의 답 단추나 이웃한 줄의 단추와 겹치지 않게 벌린다
+        pressable ? "mt-5" : "mt-2",
+      )}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <span className="min-w-0 break-words">

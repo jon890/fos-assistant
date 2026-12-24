@@ -8,6 +8,7 @@ import type {
   Page,
   Route,
 } from "../../node_modules/@playwright/test/index.js";
+import { touchProblems } from "./touch-targets.ts";
 
 /**
  * 큰 작업 카드(하위 작업이 둘 이상인 일 카드)를 본다(docs/features/agent/multi-task-card/spec.md 의 REQ2, REQ5, REQ6, REQ7, REQ9).
@@ -1350,6 +1351,9 @@ test("로그인 만료로 끝난 단계에서 「다시 열기」를 누르면 �
   ).toBeEnabled();
   const expired = row(card, "쿠팡 주문 내역 찾기");
   await expect(expired).toContainText("쿠팡 로그인 시간이 지났어요.");
+  for (const key of ["work:88", "work:89"]) {
+    expect(await touchProblems(page, `[data-task-key="${key}"]`)).toEqual([]);
+  }
   await expired.getByRole("button", { name: "쿠팡 로그인 다시 열기" }).click();
   await expect(card.getByTestId("task-card-state")).toHaveText("진행 중");
   await expect(expired).toHaveAttribute("data-state", "BROWSER_WAIT");
