@@ -5,8 +5,8 @@ from __future__ import annotations
 import pathlib
 import re
 
-from .connector_schema import OWNER_ATTACHMENTS_VALUE_RE
-from .sandbox import _sandbox_policy
+from ...connector_schema import OWNER_ATTACHMENTS_VALUE_RE
+from ...sandbox import _sandbox_policy
 
 
 def _installed_server_env(profile_dir: pathlib.Path, manifest: dict) -> dict:

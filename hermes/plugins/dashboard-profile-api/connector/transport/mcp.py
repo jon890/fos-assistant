@@ -14,19 +14,19 @@ from typing import (
     Optional,
 )
 
-from .connector_child_log import (
+from ...connector_child_log import (
     child_errlog,
 )
 
-from .connector_policy import (
+from ...connector_policy import (
     _hermes_tool_name,
 )
 
-from .connector_remote import (
+from .remote import (
     _remote_streams,
 )
 
-from .connector_schema import (
+from ...connector_schema import (
     RETRY_VALUE_RE,
 )
 

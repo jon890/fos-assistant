@@ -11,6 +11,7 @@
 #
 #   <out>/
 #     *.py, plugin.yaml         plugins/dashboard-profile-api/ 그대로
+#     <하위 패키지>/              plugins/dashboard-profile-api/ 의 하위 패키지 그대로. tests/ 는 뺀다
 #     default-config.yaml.template     profile-template/config.yaml.template 에 MCP 주소를 채운 것(--keep-placeholder 면 자리 표시 그대로)
 #     judge-config.yaml.template       judge-profile/config.yaml.template 그대로. 답 중 글 판정 전용 profile 의 틀이다
 #     profile-plugins/<이름>/          틀의 plugins.enabled 가 켜는 plugin. 그 plugin 의 tests/ 는 뺀다
@@ -126,6 +127,12 @@ FILLING=1
 mkdir -p -- "$OUT/profile-plugins"
 
 cp -- "$DASHBOARD_PLUGIN/"*.py "$DASHBOARD_PLUGIN/plugin.yaml" "$OUT/"
+# `__init__.py` 가 있는 폴더가 하위 패키지다. 테스트는 넣지 않는다.
+for package in "$DASHBOARD_PLUGIN"/*/; do
+  name="$(basename -- "$package")"
+  [[ "$name" != "tests" && -f "$package/__init__.py" ]] || continue
+  copy_tree "$DASHBOARD_PLUGIN/$name" "$OUT/$name"
+done
 cp -- "$SCRIPT_DIR/judge-profile/config.yaml.template" "$OUT/judge-config.yaml.template"
 if [[ -d "$SCRIPT_DIR/model-providers" ]]; then
   copy_tree "$SCRIPT_DIR/model-providers" "$OUT/model-providers"

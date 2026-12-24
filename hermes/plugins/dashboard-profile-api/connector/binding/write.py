@@ -1,4 +1,4 @@
-"""바인딩 설치가 profile 파일을 백업하고 원자적으로 바꾸며, 실패하면 이 요청이 쓴 파일만 되돌리는 쓰기다(`connector_binding.py` 에서 옮겼다)."""
+"""바인딩 설치가 profile 파일을 백업하고 원자적으로 바꾸며, 실패하면 이 요청이 쓴 파일만 되돌리는 쓰기다(`config.py` 가 부른다)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import os
 import pathlib
 import time
 
-from .common import _atomic_private_write
-from .connector_state import POLICY_PLUGIN, _restore_binding_files
+from ...common import _atomic_private_write
+from ...connector_state import POLICY_PLUGIN, _restore_binding_files
 
 
 def _write_binding_files(profile_dir: pathlib.Path, originals: dict, targets: dict, plugin_values: dict,

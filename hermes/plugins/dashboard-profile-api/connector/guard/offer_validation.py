@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 
-from .connector_guard_validation import _require
+from ...connector_guard_validation import _require
 
 # 카드 원문 전체의 크기 상한이다. 판매처 8곳, 옵션 묶음 3개, 값 50개를 넣어도 넘지 않는다.
 OFFER_BYTES = 131072

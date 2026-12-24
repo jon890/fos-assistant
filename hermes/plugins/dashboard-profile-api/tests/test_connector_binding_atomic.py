@@ -360,7 +360,7 @@ class ProfileApiConnectorBindingStoppedTest(support.ProfileApiRouteTest):
         for enabled in (True, False):
             with self.subTest(enabled=enabled):
                 self.assertEqual(self.bind(cycle="off").status_code, 200)
-                binding = sys.modules[self.plugin.__name__ + ".connector_binding"]
+                binding = sys.modules[self.plugin.__name__ + ".connector.binding.config"]
                 with patch.object(binding, "_cycle_elapsed", return_value=True):
                     with self.stopped_before("config.yaml"):
                         self.bind(enabled=enabled)

@@ -5,11 +5,11 @@ import pathlib
 import re
 import shutil
 from typing import Optional
-from .common import (
+from ...common import (
     logger,
 )
 
-from .sandbox import (
+from ...sandbox import (
     _sandbox_connector_output_profile_directory,
     _sandbox_policy,
 )

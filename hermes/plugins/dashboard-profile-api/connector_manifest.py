@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import os
-from .connector_guard import _guard_manifest
-from .connector_description import _tool_descriptions, _tool_summaries
+from .connector.guard.core import _guard_manifest
+from .connector.declaration.description import _tool_descriptions, _tool_summaries
 from .connector_appearance import _tool_arg_labels
-from .connector_snapshot_manifest import _snapshot_manifest
-from .connector_remote import _catalog_remote, _is_remote, _remote_server, _remote_server_matches
-from .connector_launch import _is_launcher, _launcher_current, _launcher_inner
-from .connector_standard import _standard_declaration
+from .connector.declaration.snapshot import _snapshot_manifest
+from .connector.transport.remote import _catalog_remote, _is_remote, _remote_server, _remote_server_matches
+from .connector.binding.launch import _is_launcher, _launcher_current, _launcher_inner
+from .connector.declaration.standard import _standard_declaration
 from .connector_oauth_providers import _catalog_oauth, _normalize_oauth
 
 # 옛 기능 모듈의 import 계약을 유지하려고 이동한 이름도 다시 내보낸다.
@@ -76,14 +76,14 @@ from .connector_schema import (
     _connector_binding_flags,
 )
 
-from .connector_owner_env import _connector_owner_env
-from .connector_server_match import _server_matches
-from .connector_owned_sites import _owned_sites, _with_catalog_owned_sites
-from .connector_agent_skills import _catalog_agent_skills, _plugin_and_agent_skills
+from .connector.declaration.owner_env import _connector_owner_env
+from .connector.binding.server_match import _server_matches
+from .connector.declaration.owned_sites import _owned_sites, _with_catalog_owned_sites
+from .connector.declaration.agent_skills import _catalog_agent_skills, _plugin_and_agent_skills
 from .connector_skills import _connector_skills, _skill_name
-from .connector_scheduled_tasks import _scheduled_tasks
-from .connector_use_cases import _declared_use_cases
-from .connector_briefing import _briefing
+from .connector.declaration.scheduled_tasks import _scheduled_tasks
+from .connector.declaration.use_cases import _declared_use_cases
+from .connector.declaration.briefing import _briefing
 
 
 def _appearance_or_none(connector_id: str, name: str, read):
