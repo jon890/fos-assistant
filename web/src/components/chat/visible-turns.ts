@@ -164,10 +164,14 @@ export function pagedVisibleTurns(
 
 /** 화면이 알림 줄 한 줄로 접는 조용한 예약 묶음의 지시와 답을 뺀 줄이다. 그 줄들은 대화가 이어진 것으로 세지 않는다 */
 export function withoutQuietScheduled(turns: Turn[]): Turn[] {
+  // 예약 turn 이 도는 동안 끼어든 줄은 지시와 답 사이에 저장된다. 화면처럼 먼저 빼고 접는다
+  const folded = turns.filter((turn) => !isRoomInterjection(turn));
   const kept = new Set(
-    quietScheduled(turns.map((turn) => ({ turn }))).map((line) => line.turn.id),
+    quietScheduled(folded.map((turn) => ({ turn }))).map(
+      (line) => line.turn.id,
+    ),
   );
-  return turns.filter((turn) => kept.has(turn.id));
+  return turns.filter((turn) => isRoomInterjection(turn) || kept.has(turn.id));
 }
 
 /**

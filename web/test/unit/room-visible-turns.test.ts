@@ -129,3 +129,24 @@ test("실패한 뒤 조용히 접히는 예약 작업만 끝났으면 결과 전
   );
   assert.deepEqual([...places.byMessage.keys()], [2]);
 });
+
+test("조용한 예약 작업의 지시와 답 사이에 알림 줄이 끼어도 대화가 이어진 것으로 세지 않는다", () => {
+  const turns = [
+    turn(1, "USER", "맡겨 줘"),
+    turn(2, "ASSISTANT", "맡겼어요"),
+    turn(3, "SYSTEM", "예약 작업 「뉴스」 을 시작했어요"),
+    turn(4, "USER", "오늘 뉴스를 정리해 줘"),
+    turn(5, "SYSTEM", "다시 연결이 필요해요", {
+      notice: {
+        kind: "CONNECTOR_RECONNECT_REQUIRED",
+        targetType: "CONNECTIONS",
+        targetId: null,
+      },
+    }),
+    turn(6, "ASSISTANT", "[SILENT]", { status: "SUCCEEDED" }),
+  ];
+  assert.deepEqual(
+    withoutQuietScheduled(turns).map((line) => line.id),
+    [1, 2, 3, 5],
+  );
+});
