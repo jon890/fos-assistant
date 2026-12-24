@@ -597,6 +597,24 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("새 동의 시도와 함께 온 조건은 저장하지 않고 조회를 열어 두며, 결과 갱신과 함께 온 조건은 저장한다")
+    void keepsLookupOpenWhenConditionsComeWithNewTry() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        var together = report.deepCopy();
+        together.set("consent", JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING"));
+        String answer = candidates.report(caller, together);
+        assertThat(answer).contains("한 번 누르고", "조건은 저장하지 않았다").doesNotContain("조건을 카드에");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+
+        String consent = answer.substring(answer.indexOf("consentId=") + 10, answer.indexOf("consentId=") + 46);
+        report.set("consent", JSON.createObjectNode().put("consentId", consent).put("state", "RECEIVED"));
+        assertThat(candidates.report(caller, report)).contains("state=RECEIVED", "조건을 카드에");
+        assertThat(onlyCard().lastChoice().loading()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("이미 소식을 받던 판매처는 응답에 넣지 않고, 지난 조회나 없는 기록 번호로는 동의를 새로 적지 못한다")
     void hidesAlreadySubscribedAndRefusesStaleTry() {
         var caller = withChoice("BUY");

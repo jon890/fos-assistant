@@ -129,18 +129,21 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 동의 기록은 조회 결과와 따로 저장한다. 결과가 없거나 거절돼도 이미 한 동의는 남는다. */
+    /**
+     * 동의 기록은 조회 결과와 따로 저장한다. 결과가 없거나 거절돼도 이미 한 동의는 남는다. 이제 누를 새 시도와 함께 온 조건은 쿠폰을 받기 전의 금액이라
+     * 저장하지 않고 조회를 열어 둔다.
+     */
     @Override
     public String report(AgentExecution caller, JsonNode input) {
         if (!input.has("consent")) {
             return conditions(caller, input);
         }
-        String noted = consent(caller, input);
-        if (input.has("ready")) {
-            return noted + " " + conditions(caller, input);
+        var noted = consent(caller, input);
+        if (input.has("ready") && !noted.press()) {
+            return noted.text() + " " + conditions(caller, input);
         }
-        return CONSENT_ONLY.containsAll(input.propertyNames()) ? noted
-            : noted + " 조건은 저장하지 않았다. 주문서를 읽은 뒤 ready 를 넣어 조건을 모두 다시 보고한다.";
+        return CONSENT_ONLY.containsAll(input.propertyNames()) ? noted.text()
+            : noted.text() + " 조건은 저장하지 않았다. 주문서를 읽은 뒤 consent 없이 ready 를 넣어 조건을 모두 다시 보고한다.";
     }
 
 
@@ -167,7 +170,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    private String consent(AgentExecution caller, JsonNode input) {
+    /** 비서에게 줄 답과, 이제 단추를 누르라고 답했는지다. */
+    private record ConsentAnswer(String text, boolean press) {
+    }
+
+
+    private ConsentAnswer consent(AgentExecution caller, JsonNode input) {
         try {
             var report = ChoiceReports.consent(input);
             var noted = new TransactionTemplate(transactions).execute(status -> report.consentId() == null
@@ -176,9 +184,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             String next = noted.fresh() ? "새로 적었다. 고른 판매처의 단추를 한 번 누르고 이 번호로 결과를 보고한다."
                 : saved.state() == ConsentState.TRYING ? "앞에서 시도한 기록이다. 단추가 남아 있어도 누르지 않고, 화면과 주문서의 할인에서 결과만 확인해 이 번호로 보고한다."
                     : "이 쿠폰의 동의 단추를 다시 누르지 않는다.";
-            return "동의 기록 consentId=" + saved.id() + ", state=" + saved.state() + ". " + next;
+            return new ConsentAnswer("동의 기록 consentId=" + saved.id() + ", state=" + saved.state() + ". " + next, noted.fresh());
         } catch (ApiException | IllegalArgumentException | ArithmeticException ex) {
-            return "지금 조회나 저장한 기록과 맞지 않아 동의 기록을 적지 않았다. 동의 단추를 누르지 않는다.";
+            return new ConsentAnswer("지금 조회나 저장한 기록과 맞지 않아 동의 기록을 적지 않았다. 동의 단추를 누르지 않는다.", false);
         }
     }
 
