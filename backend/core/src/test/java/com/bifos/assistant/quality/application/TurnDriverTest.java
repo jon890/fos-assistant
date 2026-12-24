@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -54,6 +55,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /** 문항 보내기가 끝남, 시간 초과, 한도 거절, 그 밖의 거절을 나눠 돌려주는지 본다. Hermes 와 DB 없이 대역으로 본다. */
 class TurnDriverTest {
@@ -270,5 +272,18 @@ class TurnDriverTest {
 
         assertThat(outcome).isEqualTo(TurnOutcome.TIMED_OUT);
         verify(chat, atLeastOnce()).stop(EVALUATION, 99L);
+    }
+
+
+    @Test
+    @DisplayName("평가 대화를 멈출 때는 대기 글이 새 차례를 열지 않게 중지보다 먼저 대기 줄을 멈춘다")
+    void holdsPendingQueueBeforeStopping() {
+        when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
+
+        driver.stopConversation(EVALUATION, CONVERSATION);
+
+        InOrder order = inOrder(pending, chat);
+        order.verify(pending).hold(EVALUATION, CONVERSATION);
+        order.verify(chat).stop(EVALUATION, 99L);
     }
 }

@@ -109,7 +109,7 @@ public record PendingMessage(
     }
 
 
-    /** 자동으로 보내지 않는 보통 글로 두되, 사용자가 보낼 때 앞에 붙일 제출하지 않은 질문을 남긴다. */
+    /** 보통 글로 두되, 보낼 때 앞에 붙일 제출하지 않은 질문을 남긴다. */
     public PendingMessage keepingStoppedQuestion(Long executionId, boolean direct) {
         return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, null, executionId, null, planChoices,
             false, direct, card);
@@ -119,6 +119,12 @@ public record PendingMessage(
     /** 이 글을 보낼 때 제출하지 않고 멈춘 앞 질문을 찾아 붙일 수 있다. 정말 제출하지 않았는지는 그 실행을 읽어 정한다. */
     public boolean followsStoppedQuestion() {
         return judgedExecutionId != null && (judgment == null || judgment == PendingJudgment.SEND_FIRST);
+    }
+
+
+    /** 이 글로 도는 답을 멈추는 중이다. */
+    public boolean stopping() {
+        return judgment == PendingJudgment.STOPPING || judgment == PendingJudgment.STOPPING_THEN_SEND;
     }
 
 

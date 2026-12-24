@@ -304,9 +304,9 @@ class PendingBeforeDelegationTest {
 
 
     @Test
-    @DisplayName("중지한 turn 의 대기 줄을 멈추지 못해도 실행은 CANCELLED 로 남고 stopped 사건이 온다")
+    @DisplayName("그만해 글로 중지한 turn 의 대기 줄을 멈추지 못해도 실행은 CANCELLED 로 남고 stopped 사건이 온다")
     void recordsCancelledAndSendsStoppedEvenWhenHoldFails() {
-        doThrow(new IllegalStateException("대기 행을 멈추지 못했다")).when(pendingRows).hold(any(), eq(true));
+        doThrow(new IllegalStateException("대기 행을 멈추지 못했다")).when(pendingRows).change(any(), any());
         stub().willReturn(HermesRunResult.of(
             "run-stop", "session", "cancelled", "", "model", "provider", TokenUsage.empty()));
         doAnswer(invocation -> {
@@ -314,12 +314,13 @@ class PendingBeforeDelegationTest {
             onEvent.accept(new HermesRunEvent("message.delta", "절반", null, null, null, null));
             return null;
         }).when(eventStream).open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
-        stub().beforeAwait(() -> chat.stop(
+        stub().beforeAwait(() -> chat.stopByMessage(
             dad,
             executions
                 .findByUserIdOrderByIdDesc(dad.id(), PageRequest.of(0, 1))
                 .getFirst()
-                .id()));
+                .id(),
+            false));
         List<ChatEvent> relayed = new CopyOnWriteArrayList<>();
 
         chat.stream(dad, conversation.id(), "질문", null, relayed::add);

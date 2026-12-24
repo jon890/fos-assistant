@@ -313,6 +313,12 @@ public class PendingMessageService {
     }
 
 
+    /** 대기 줄을 멈춘다. 자동으로 묻는 평가가 대화를 정리할 때 남은 글로 새 turn 이 열리지 않게 한다. */
+    public void hold(CurrentUser user, Long conversationId) {
+        pendingMessages.hold(access.requireOwn(user, conversationId).id(), true);
+    }
+
+
     /** 보통 보내기와 같은 순서와 메시지로 거절한다. */
     private void requireQueueable(Conversation conversation) {
         Agent agent = agents.requireById(conversation.agentId());

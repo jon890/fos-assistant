@@ -310,14 +310,10 @@ public class MidTurnJudgeService {
     }
 
 
-    /** 중지 단추와 같은 길로 그 turn 을 멈춘다. 멈추지 못하면 도는 답에 넣는다(설계 DECISION9). 끝난 turn 의 정리가 그 글을 바꾼다. */
+    /** 그 turn 을 멈춘다. 멈추지 못하면 도는 답에 넣는다(설계 DECISION9). 끝난 turn 의 정리가 그 글을 바꾼다. */
     private String stopAnswer(Conversation conversation, CurrentUser owner, PendingMessage item) {
         try {
-            if (item.beforeRun()) {
-                chat.getObject().stopBeforeRun(owner, item.judgedExecutionId());
-            } else {
-                chat.getObject().stop(owner, item.judgedExecutionId());
-            }
+            chat.getObject().stopByMessage(owner, item.judgedExecutionId(), item.beforeRun());
             return "STOP_ANSWER";
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.HERMES_UNAVAILABLE) {
@@ -346,12 +342,12 @@ public class MidTurnJudgeService {
     }
 
 
-    /** 멈추기를 기다리는 글이다. 중지 단추가 먼저 눌려 자동으로 보내지 않게 둔 후속 요청도 그렇다. 그 사이 끼우기 시작한 글은 아니다. */
+    /** 멈추기를 기다리는 글이다. 중지 단추가 먼저 눌려 보통 글로 둔 후속 요청도 그렇다. 그 사이 끼우기 시작한 글은 아니다. */
     private static boolean waitsForStop(PendingMessage found, Long root) {
-        PendingJudgment judgment = found.judgment();
-        if (judgment == PendingJudgment.STOPPING || judgment == PendingJudgment.STOPPING_THEN_SEND) {
+        if (found.stopping()) {
             return true;
         }
+        PendingJudgment judgment = found.judgment();
         return !found.steering() && root.equals(found.judgedExecutionId()) && (judgment == null || judgment == PendingJudgment.LATER);
     }
 
@@ -384,24 +380,28 @@ public class MidTurnJudgeService {
 
 
     /**
-     * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 이어서 할 요청이 있어도 보통 글로 두어 사용자가 고르게 하고, 아니면 다음 차례로 넘긴다. 제출하지
-     * 않은 질문의 후속 요청이면 보낼 때 앞 질문을 붙이도록 그 실행 번호를 남긴다. 순수한 중지는 보내지 않고 「멈췄어요」 나 「이미 답이 끝났어요」 행만 남긴다(스펙 DECISION26).
+     * 그 글을 보낼 때 돌던 turn 이 끝났다. 중지로 끝났거나 줄이 멈췄으면 보통 글로 두고, 아니면 「답이 끝나서 이어서 할게요」 로 다음 차례에 넘긴다. 멈추지
+     * 않은 줄의 보통 글은 판단을 마친 뒤 다음 차례로 간다(스펙 DECISION28). 제출하지 않은 질문의 후속 요청이면 보낼 때 앞 질문을 붙이도록 그 실행 번호를 남긴다.
+     *
+     * <p>순수한 중지는 보내지 않고 「멈췄어요」 나 「이미 답이 끝났어요」 행만 남긴다(스펙 DECISION26).
      *
      * @param verdict 이 글의 판단. 맡긴 일을 멈추라는 글이면 null
      */
     private String applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
+        boolean turnStopped = ledger.stopped(item.judgedExecutionId());
         // 줄이 멈췄는지는 대화 줄 잠금 안에서 판단 표시와 함께 다시 읽는다(rule-68)
         if (verdict != null && verdict.action() == Action.STOP_ANSWER && !verdict.followUp()) {
             return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
-                queue -> !sameJudgment(queue, item) ? null : queue.held() ? SteerState.STOPPED : SteerState.ALREADY_DONE)
+                queue -> !sameJudgment(queue, item) ? null : turnStopped || queue.held() ? SteerState.STOPPED : SteerState.ALREADY_DONE)
                 .map(state -> state == SteerState.STOPPED ? "STOP_ANSWER" : "ALREADY_DONE")
                 .orElse(null);
         }
         boolean marked = mark(conversation.id(), item, current -> {
-            if (current.held() && verdict != null && followsQuestion(item, verdict)) {
+            boolean halted = turnStopped || current.held();
+            if (halted && verdict != null && followsQuestion(item, verdict)) {
                 return current.keepingStoppedQuestion(item.id(), item.judgedExecutionId(), item.directQuestion());
             }
-            PendingJudgment next = current.held() ? null : PendingJudgment.CARRY;
+            PendingJudgment next = halted ? null : PendingJudgment.CARRY;
             return current.withJudgment(item.id(), next, next == null ? null : item.judgedExecutionId(), null);
         });
         if (marked) {
@@ -477,7 +477,7 @@ public class MidTurnJudgeService {
                 if (item.judgment() == PendingJudgment.JUDGING) {
                     next = next.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null);
                     changed[0] = true;
-                } else if (item.judgment() == PendingJudgment.STOPPING || item.judgment() == PendingJudgment.STOPPING_THEN_SEND) {
+                } else if (item.stopping()) {
                     next = next.withJudgment(item.id(), null, null, null).withHeld(true);
                     changed[0] = true;
                 }

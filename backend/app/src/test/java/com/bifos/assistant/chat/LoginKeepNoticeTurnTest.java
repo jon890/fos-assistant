@@ -549,12 +549,6 @@ class LoginKeepNoticeTurnTest {
             public String stoppedNotice() {
                 return null;
             }
-
-
-            @Override
-            public boolean holdPendingOnStop() {
-                return false;
-            }
         };
     }
 

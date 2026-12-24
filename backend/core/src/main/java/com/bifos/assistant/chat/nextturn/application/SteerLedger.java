@@ -16,6 +16,7 @@ import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
 import com.bifos.assistant.chat.turn.application.dto.SteerView;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.RunningDelegationQueries;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -50,6 +51,7 @@ public class SteerLedger implements TurnSteerLedger {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final RunningDelegationQueries delegations;
+    private final AgentExecutionRepository executions;
 
 
     /**
@@ -59,7 +61,8 @@ public class SteerLedger implements TurnSteerLedger {
     @Override
     public void settle(Long rootExecutionId, Long conversationId, SteerSettlement settlement) {
         List<ChatMessage> changed = transactions.execute(status -> {
-            List<ChatMessage> unsent = settleStopping(rootExecutionId, conversationId, settlement.kind() == SteerSettlement.Kind.STOPPED);
+            List<ChatMessage> unsent = settleStopping(
+                rootExecutionId, conversationId, settlement.kind() == SteerSettlement.Kind.STOPPED || stopped(rootExecutionId));
             List<ChatMessage> delivered = messages.findBySteerExecutionIdAndSteerStateOrderByIdAsc(rootExecutionId, SteerState.DELIVERED);
             if (delivered.isEmpty()
                 || settlement.kind() == SteerSettlement.Kind.COMPLETED && settlement.pendingSteer() == null) {
@@ -90,7 +93,7 @@ public class SteerLedger implements TurnSteerLedger {
     /**
      * 그 turn 을 멈추려던 답 중 글을 turn 끝에서 정리한다(mid-turn-message 설계 「중지」). 트랜잭션 안에서 부른다.
      *
-     * <p>중지로 끝났거나 줄이 멈췄으면 순수한 중지 글은 그 turn 안의 「멈췄어요」 행이 되고, 이어서 할 요청이 있는 글은 멈춘 줄에서 먼저 보낼 글이 된다. 중지가 아닌
+     * <p>중지로 끝났거나 줄이 멈췄으면 순수한 중지 글은 그 turn 안의 「멈췄어요」 행이 되고, 이어서 할 요청이 있는 글은 줄이 멈췄어도 먼저 보낼 글이 된다. 중지가 아닌
      * 끝이면 순수한 중지 글은 「이미 답이 끝났어요」 행이고, 이어서 할 요청이 있는 글은 다음 차례로 넘긴다. 행은 답 행보다 뒤에 저장되므로 멈춘 답 아래에 온다.
      *
      * @return 새로 만든 행
@@ -116,6 +119,12 @@ public class SteerLedger implements TurnSteerLedger {
             return next;
         });
         return saved;
+    }
+
+
+    /** 그 루트 실행이 중지로 끝났다. 실행 줄은 turn 잠금을 풀기 전에 취소로 적히므로 끝난 turn 에서는 값이 바뀌지 않는다. */
+    boolean stopped(Long rootExecutionId) {
+        return executions.findById(rootExecutionId).filter(row -> row.status() == ExecutionStatus.CANCELLED).isPresent();
     }
 
 
@@ -260,7 +269,7 @@ public class SteerLedger implements TurnSteerLedger {
                 if (item.judgment() == PendingJudgment.JUDGING) {
                     next = next.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null);
                     changed[0] = true;
-                } else if (item.judgment() == PendingJudgment.STOPPING || item.judgment() == PendingJudgment.STOPPING_THEN_SEND) {
+                } else if (item.stopping()) {
                     next = next.withJudgment(item.id(), null, null, null).withHeld(true);
                     changed[0] = true;
                 }

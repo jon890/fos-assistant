@@ -378,14 +378,19 @@ public class ChatService {
     }
 
 
+    /** 중지 단추다. 멈춘 뒤 대기하던 글을 다음 차례로 보낸다. */
     public void stop(CurrentUser user, Long executionId) {
-        chatTurnStopper.stop(user, executionId, false);
+        chatTurnStopper.stopByButton(user, executionId);
     }
 
 
-    /** 제출 중인 실행도 응답이 오면 멈출 수 있게 판단 스레드에서 중지 결과를 기다린다. */
-    public void stopBeforeRun(CurrentUser user, Long executionId) {
-        chatTurnStopper.stop(user, executionId, true);
+    /**
+     * 답 중에 보낸 「그만해」 글로 멈춘다. 먼저 기다리던 다른 글은 보내지 않고 멈춰 둔다(mid-turn-message 스펙 DECISION5).
+     *
+     * @param beforeRun 제출 전에 받은 글이다. 제출 중인 실행도 응답이 오면 멈출 수 있게 판단 스레드에서 중지 결과를 기다린다
+     */
+    public void stopByMessage(CurrentUser user, Long executionId, boolean beforeRun) {
+        chatTurnStopper.stopByMessage(user, executionId, beforeRun);
     }
 
 

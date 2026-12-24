@@ -25,6 +25,9 @@ public final class TurnHandle {
     final AtomicBoolean stopConfirmed = new AtomicBoolean();
     final AtomicBoolean finished = new AtomicBoolean();
     final AtomicBoolean stopped = new AtomicBoolean();
+    /** 사용자가 단추를 눌러 멈췄다. 「그만해」 글과 겹쳐도 단추를 따라 대기하던 글을 보낸다. {@link ChatTurnStopper} 만 고친다. */
+    @Getter(AccessLevel.NONE)
+    final AtomicBoolean stoppedByButton = new AtomicBoolean();
     final List<TurnRunRef> runs = new CopyOnWriteArrayList<>();
     volatile Long executionId;
     volatile Closeable stream;

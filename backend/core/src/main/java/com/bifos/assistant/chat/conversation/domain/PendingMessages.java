@@ -74,6 +74,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /** 도는 답을 멈추는 중인 글이 있다. 답 중에 보낸 「그만해」 글로 멈추는 turn 이다. */
+    public boolean stopping() {
+        return items.stream().anyMatch(PendingMessage::stopping);
+    }
+
+
     /** 지금 여는 차례의 실행 번호를 기다리는 글을 뺀 줄이다. 그 글은 줄에 남아 번호가 생긴 뒤 판단을 받는다. */
     public PendingMessages withoutAwaitingRun() {
         return new PendingMessages(held, items.stream().filter(item -> !item.awaitsRun()).toList());

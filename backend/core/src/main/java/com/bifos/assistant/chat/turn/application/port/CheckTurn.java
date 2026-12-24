@@ -56,13 +56,6 @@ public interface CheckTurn {
     String stoppedNotice();
 
 
-    /**
-     * 멈춘 turn 뒤에 그 대화의 대기 줄을 멈춰 둘지다. 사용자가 멈췄으면 참이고, Control Plane 이 상한으로 멈췄으면 거짓이다. 거짓이면 대기
-     * 메시지가 그대로 다음 turn 으로 간다.
-     */
-    boolean holdPendingOnStop();
-
-
     /** 하루 정리 실행이면 그 실행이 다루는 collection 집합이다. 조립이 이 집합의 개인 기억만 넣는다. 다른 살펴보기는 null 이다. */
     default Set<String> memoryCollections() {
         return null;
