@@ -112,3 +112,97 @@ test("투자 가설 스킬의 설명은 앞 60자 안에 언제 읽는지가 나
   expect(shown).toContain("투자 가설");
   expect(shown).toContain("읽는다");
 });
+
+const watch = readFileSync(
+  new URL(
+    "../skills/investment-hypothesis/references/watch.md",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const watchSection = (title: string) =>
+  watch.split(`## ${title}\n`)[1]?.split("\n## ")[0] ?? "";
+/** 예약 작업에 그대로 넣는 지시문이다. */
+const watchTask =
+  watchSection("예약 작업의 지시문").match(/```text\n([\s\S]+?)```/)?.[1] ?? "";
+
+test("투자 가설 스킬은 확인일의 판정을 하위 파일에서 읽게 한다", () => {
+  expect(hypothesis).toContain("`references/watch.md` 를 `skill_view` 로 읽고");
+});
+
+test("투자 가설 스킬은 판정하기 전에 가설 전문을 읽게 한다", () => {
+  const order = watchSection("판정 순서");
+  expect(order).toContain("`get_node` 로 가설 전문과 `revision` 을 읽는다");
+  expect(order.indexOf("`get_node`")).toBeLessThan(
+    order.indexOf("조건마다 공시를 읽는다"),
+  );
+  for (const name of ["get_market_calendar", "get_candles"]) {
+    expect(order).toContain(`\`${name}\``);
+    expect(declaredTools[name]?.risk).toBe("READ");
+  }
+});
+
+test("투자 가설 스킬은 이유의 판정과 시장과 비교한 결과를 따로 적게 한다", () => {
+  expect(watch).toContain(
+    "이유가 맞았는지와 시장보다 올랐는지는 따로 판정한다",
+  );
+  const rows = watchSection("알리기").match(/^\| (맞음|틀림|아직 모름) \|/gm);
+  expect(rows).toHaveLength(5);
+  expect(watchSection("판정 기준")).toContain(
+    "주가가 오른 것은 이유가 맞았다는 근거가 아니고",
+  );
+});
+
+test("투자 가설 스킬은 공시를 읽었는데 조건에 못 미치면 틀림으로 판정하게 한다", () => {
+  const criteria = watchSection("판정 기준");
+  expect(criteria).toContain(
+    "공시를 읽었는데 확인할 조건에 하나라도 못 미친다",
+  );
+  // 먼저 맞는 것을 고르므로 틀림이 아직 모름보다 앞에 있어야 한다
+  expect(criteria.indexOf("**틀림**")).toBeLessThan(
+    criteria.indexOf("**아직 모름**"),
+  );
+});
+
+test("투자 가설 스킬은 처음 가설을 고치지 않고 기록을 뒤에 더하게 한다", () => {
+  expect(watchSection("기록하기")).toContain(
+    '"처음 가설" 은 한 글자도 바꾸지 않고, "기록" 은 있던 줄을 두고 뒤에 더한다',
+  );
+  expect(watchSection("조건 바꾸기와 닫기")).toContain(
+    "이번 판정은 처음 조건으로 끝낸다",
+  );
+});
+
+test("투자 가설 스킬은 기록에도 체결, 금액, 수량, 보유 여부, 계좌를 적지 않게 한다", () => {
+  expect(watchSection("기록하기")).toContain(
+    "실제 체결, 금액, 수량, 보유 여부, 계좌를 기록과 제안 까닭(`rationale`)에 적지 않는다",
+  );
+});
+
+test("투자 가설 스킬은 예약 실행에서 제안과 할 일을 만들지 않게 한다", () => {
+  expect(watchSection("예약 실행에서")).toContain(
+    "`submit_proposals` 와 `follow_up_propose` 를 부르지 않는다",
+  );
+  expect(watchTask).toContain(
+    "온톨로지에 기록하는 제안은 올리지 않고 할 일로도 만들지 않는다",
+  );
+});
+
+test("투자 가설 스킬의 예약 지시문은 조용히 끝나는 답과 목록 고치기를 담고 작업 지시 상한 안에 든다", () => {
+  for (const words of ["[SILENT] 만 답한다", "task_update", "task_set_state"])
+    expect(watchTask).toContain(words);
+  // 예약 작업의 지시문은 8000자까지다. 가설이 40개여도 목록이 들어갈 자리를 남긴다
+  const line = `- 005930 | 결정 ${"0".repeat(36)} | r100 | 답 기다림(2027-04-02 맞음)\n`;
+  expect(watchTask.length + line.length * 40).toBeLessThan(8000);
+});
+
+test("투자 가설 스킬의 고치기 키 꼴은 100자를 넘지 않는다", () => {
+  const shape = watch.match(/`(hypothesis:update:[^`]+)`/)?.[1] ?? "";
+  const key = shape
+    .replace("<결정 id>", "0".repeat(36))
+    .replace("<읽은 revision>", "99999")
+    .replace("<기록한 날>", "2027-05-18")
+    .replace("<judge, condition, close 가운데 하나>", "condition-2");
+  expect(key).toMatch(/^hypothesis:update:0+:r99999:2027-05-18:condition-2$/);
+  expect(key.length).toBeLessThanOrEqual(100);
+});
