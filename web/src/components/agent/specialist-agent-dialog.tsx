@@ -74,7 +74,7 @@ export function SpecialistAgentDialog() {
               connectorId={picked.id}
               title={picked.title}
               bindings={picked.bindings}
-              singleBinding={picked.singleBinding === true}
+              singleBinding={picked.singleBinding}
               cancelLabel="다른 서비스 고르기"
               onCancel={() => setPicked(null)}
               onCreatingChange={setCreating}

@@ -53,7 +53,7 @@ class Fixture(ConnectorExecuteTest):
         self.operator_list({"tossinvest": {"root": str(self.connector_root), "command": real_bun()}})
         type(self).profile_root = self.base / "profiles"
         self.profile_root.mkdir()
-        self.guard_module = importlib.import_module(self.plugin.__name__ + ".connector_guard")
+        self.guard_module = importlib.import_module(self.plugin.__name__ + ".connector.guard.core")
         self.guard = None
         self.profile_name = None
         self.prepares = self.executes = 0

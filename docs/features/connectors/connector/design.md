@@ -14,9 +14,9 @@
 
 ## 지금 구조
 
-- 바인딩 설치는 대시보드 plugin 의 `bind_connector`(`connector_binding.py`)가 profile 의 `config.yaml`, 소유 기록 `.fos-connectors.json`, `.env`, 뗀 서버 기록, 이름 대응, 스킬, `fos-ctx` 파일을 바꾸고 `restart_required`, `plugin_updated`, `reload_pending` 을 답한다.
+- 바인딩 설치는 대시보드 plugin 의 `bind_connector`(`connector/binding/config.py`)가 profile 의 `config.yaml`, 소유 기록 `.fos-connectors.json`, `.env`, 뗀 서버 기록, 이름 대응, 스킬, `fos-ctx` 파일을 바꾸고 `restart_required`, `plugin_updated`, `reload_pending` 을 답한다.
   `restart_required` 는 이미 있던 서버의 정의나 `.env` 칸 값이 바뀌었거나 뗀 기록의 이름을 다시 붙였을 때 참이다. 로컬 플러그인의 값 교체는 실행기 정의의 보관 파일 리비전이 바뀌어 정의 변경으로 드러난다.
-- 소유 기록의 서버 정의는 모양이 엄격하다. 로컬은 키가 정확히 `command`, `args`, `env`, `enabled`(와 `tools`)이고 `enabled` 가 참이어야 하며, 원격도 `enabled` 가 참이어야 한다(`connector_state.py`, `connector_remote.py`). 한 항목이 어긋나면 그 profile 의 소유 기록 전체를 읽지 못한다. 설정의 서버가 소유 기록과 다르면 설치는 「운영자가 바꾼 서버」 로 거절한다(`connector_binding.py`).
+- 소유 기록의 서버 정의는 모양이 엄격하다. 로컬은 키가 정확히 `command`, `args`, `env`, `enabled`(와 `tools`)이고 `enabled` 가 참이어야 하며, 원격도 `enabled` 가 참이어야 한다(`connector_state.py`, `connector/transport/remote.py`). 한 항목이 어긋나면 그 profile 의 소유 기록 전체를 읽지 못한다. 설정의 서버가 소유 기록과 다르면 설치는 「운영자가 바꾼 서버」 로 거절한다(`connector/binding/config.py`).
 - Control Plane 은 `ConnectorInstallAttempts` 의 시작, 실행, 결과 세 단계로 설치를 보낸다. 결과 단계의 `ConnectorBindingInstalls` 가 `restart_required` 나 `plugin_updated` 가 참이면 `restart_required` 칸을 OR 로 누적하고 `restart_required_since` 를 시작 트랜잭션 시각으로 적는다(PR2 가 결과 트랜잭션 시각으로 바꿨다). 둘 다 거짓이고 `reload_pending` 이면 `apply_due_at` 을 `apply-delay`(150초) 뒤로 적는다.
 - `ConnectorBindingApplier` 가 30초마다 `apply_due_at` 이 지난 바인딩을 반영 맞추기 하고, 10분마다 `READY` 바인딩의 정의 어긋남을 점검한다. 재시작 대기 바인딩은 관리자 반영 완료(`confirmApplied`, `afterRestart=true`)만 `READY` 로 만든다(PR2 의 재시작 감지 전).
 - 진행 중인 실행은 두 곳에 있다. 실행 기록 `agent_execution` 의 `RUNNING` 줄(`profile_name` 을 갖는다)과, `UserExecutionLimiter` 가 메모리에 쥔 turn 자리와 원격 종료 확인 자리다. 원격 종료 확인 자리는 실행 줄을 끝냈지만 Hermes 의 run 이 끝났는지 아직 모를 때다.

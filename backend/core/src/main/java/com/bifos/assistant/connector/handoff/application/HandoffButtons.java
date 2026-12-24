@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed.AfterDone;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
+import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -31,11 +32,9 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,7 +68,6 @@ public class HandoffButtons {
     static final String CONNECTION_GONE = "연결이 끊겨 이어 갈 수 없어요. 「외부 서비스 연결」을 확인한 뒤 다시 맡겨 주세요.";
     /** 그만둔 뒤의 알림 줄 끝 말이다. 마무리 turn 을 열지 못했을 때 대화의 다른 일은 그대로라는 것을 사람과 다음 turn 의 비서에게 함께 알린다. */
     static final String OTHERS_KEPT = "다른 일은 그대로 이어 가요.";
-    private static final Set<HandoffNeed> PAYMENT_NEEDS = EnumSet.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH, HandoffNeed.HUMAN_STEP);
 
     private final ConnectorHandoffRepository actions;
     private final ConnectorHandoffs handoffs;
@@ -154,7 +152,7 @@ public class HandoffButtons {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
         boolean movedOn = subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card);
-        if (paymentCard(card) && (!finish || movedOn)) {
+        if (PaymentBundleHandoffs.closedByBundle(card) && (!finish || movedOn)) {
             return paymentView(paymentFlows.getObject().givenBack(card));
         }
         if (movedOn) {
@@ -174,7 +172,7 @@ public class HandoffButtons {
     /** @param giveBack 돌려주기가 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다 */
     private HandoffCloseView close(CurrentUser user, Long conversationId, UUID handoffId, ConnectorAction action, HandoffCloseOutcome outcome,
         boolean giveBack) {
-        if (paymentCard(action)) {
+        if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
             return paymentView(paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE));
         }
@@ -332,17 +330,6 @@ public class HandoffButtons {
     }
 
 
-    /**
-     * 결제 묶음의 마침 단추로 닫을 카드인가. 승인 줄의 「직접 마치세요」 넘기기는 묶음에 든 줄이어도 묶음 없는 넘기기로 닫는다(결제 넘기기 설계 「새 승인 카드를
-     * 묶음에 붙이는 길」).
-     */
-    private static boolean paymentCard(ConnectorAction action) {
-        HandoffNeed need = action.handoff().need();
-        return action.paymentRootId() != null && PAYMENT_NEEDS.contains(need)
-            && !(need == HandoffNeed.PAYMENT && action.productOfferId() != null);
-    }
-
-
     /** 그 카드를 띄운 뒤 주인이 그 대화에 메시지를 보냈는가. 카드를 두고 대화로 넘어갔다는 뜻이다. */
     private boolean movedOn(CurrentUser user, ConnectorAction action) {
         return messages.existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(
@@ -352,8 +339,7 @@ public class HandoffButtons {
 
     /** 그만둔 넘기기의 알림 줄이다. 어느 사이트의 일인지 이름으로 적어 다른 일과 섞이지 않게 한다. */
     static String stoppedNotice(String site, HandoffNeed need) {
-        String stopped = need == HandoffNeed.PAYMENT ? site + " 결제는 하지 않고 그만뒀어요." : site + " 일은 그만뒀어요.";
-        return stopped + " " + OTHERS_KEPT;
+        return site + " " + need.stoppedNotice() + " " + OTHERS_KEPT;
     }
 
 

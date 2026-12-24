@@ -415,7 +415,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install chromium
       # quality 가 저장한 동일 입력의 결과를 읽는다. 없으면 web-server.ts 가 이 shard 에서 빌드한다.
       # 별도 빌드 job 을 기다리지 않아 캐시가 비어 있어도 바로 검사를 시작한다.
       - name: 웹 standalone 빌드 읽기
@@ -578,7 +578,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install chromium
       - name: 서버 없는 브라우저 spec
         run: pnpm test:browser:pure
 
@@ -629,7 +629,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install chromium
       - name: 웹 standalone 빌드 읽기
         id: web-build
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -998,9 +998,10 @@ jobs:
           }
           offline "$source_root/hermes/.venv/bin/python" hermes/tests/live/claude_subscription/run.py "$source_root/providers"
           # 이미지에 넣는 버전의 실제 Claude Code 가 로그인 없이 아는 모양의 모델 목록을 내는지 본다.
-          claude_version="$(sed -n 's/^ARG CLAUDE_CODE_VERSION=//p' infra/local/hermes.Dockerfile)"
-          test -n "$claude_version"
-          npm install --prefix "$source_root/claude" "@anthropic-ai/claude-code@$claude_version"
+          mkdir "$source_root/claude"
+          cp infra/local/claude-code/package.json "$source_root/claude/"
+          npm install --prefix "$source_root/claude" --no-audit --no-fund
+          test -x "$source_root/claude/node_modules/.bin/claude"
           offline env PATH="$source_root/claude/node_modules/.bin:$PATH" "$(command -v python)" \
             hermes/tests/live/claude_subscription/models.py | tee -a "$GITHUB_STEP_SUMMARY"
           # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.
