@@ -235,6 +235,18 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("이름과 시각이 같은 지켜보기가 있으면 만들지 않고, 그 일이 무엇을 보는지와 다르면 이름을 바꿔 다시 만들라는 말을 준다")
+    void existingWatchTellsWhatItWatches() {
+        watch(TITLE, HOURLY);
+
+        assertThat(create(TITLE, HOURLY).body()).containsEntry("status", "exists")
+            .hasEntrySatisfying("instruction", seen -> assertThat(String.valueOf(seen)).contains(INSTRUCTION, "<external-data>"))
+            .hasEntrySatisfying("message", told -> assertThat(String.valueOf(told)).contains("다르면", "title"));
+        assertThat(service.overview(user).tasks()).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("시각이 되면 발화기가 지켜보기의 회차를 기다리는 줄로 만들고 알리지 않는다")
     void dueWatchIsQueuedByFiring() {
         Task task = watch(TITLE, HOURLY);

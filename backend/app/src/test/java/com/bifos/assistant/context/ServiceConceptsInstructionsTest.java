@@ -74,6 +74,16 @@ class ServiceConceptsInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
+    @DisplayName("조건을 기다리는 부탁은 예매까지 하겠다는 말이 있어도 구매로 맡기지 않고 지켜보기를 만들게 한다")
+    void waitingRequestBecomesWatch(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(blockStartingWith(instructions, "- 예약 작업")).contains("표가 나오면 알려 줘", "task_create 로 지켜보기를 만든다", "아직 구매 요청이 아니므로");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
     @DisplayName("목록에 없는 서비스는 공식 사이트를 확인해 연결하고 특정하지 못하면 주소를 묻는다")
     void unknownServiceGoesThroughBrowser(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();

@@ -10,6 +10,7 @@ import com.bifos.assistant.mcp.application.port.TaskRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.application.dto.TaskInput;
@@ -82,7 +83,7 @@ public class TaskAgentRequests implements TaskRequests {
         Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt(), input.watch());
         if (same.isPresent()) {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
-            return done("exists", user, same.get());
+            return input.watch() ? existingWatch(user, same.get()) : done("exists", user, same.get());
         }
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
@@ -187,6 +188,19 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
+    /**
+     * 이름과 시각이 같은 지켜보기가 이미 있다. 비서가 지은 이름에 볼 곳이 빠지면 다른 곳을 보는 일일 수 있어, 그 일이 보는 것을 함께 주고 같은 부탁인지는 모델이
+     * 정하게 한다. 지시문에는 화면에서 읽은 글이 섞일 수 있어 감싼다(rule-57).
+     */
+    private TaskToolResult existingWatch(CurrentUser user, UUID taskId) {
+        Map<String, Object> body = new LinkedHashMap<>(done("exists", user, taskId).body());
+        body.put("instruction", ExternalData.wrap(tasks.get(user, taskId).task().instruction()));
+        body.put("message", "이름과 시각이 같은 지켜보기가 이미 있어 새로 만들지 않았다. instruction 의 볼 곳이나 조건이 이번 부탁과 다르면 이 지켜보기는 이번 부탁을 보지 않는다. "
+            + "그때는 걸려 있다고 답하지 않고, title 에 볼 곳이나 날짜처럼 다른 점을 넣어 다시 만든다.");
+        return TaskToolResult.ok(body);
+    }
+
+
     /** 이 실행의 대화에서 찾은 새 인용이다. 하나라도 찾지 못하면 빈 목록이다. */
     private List<Long> quoted(CurrentUser user, Long originExecutionId, TaskToolInput changes) {
         return typed.quoted(user.id(), executions.findById(originExecutionId).map(AgentExecution::conversationId).orElse(null), changes.requestQuotes());
@@ -194,7 +208,7 @@ public class TaskAgentRequests implements TaskRequests {
 
 
     private static TaskToolResult unquoted(String action) {
-        return TaskToolResult.failed("request_quotes", "새 글을 인용한 request_quotes 가 없거나, 이 대화에서 사용자가 직접 쓴 글에 그대로 들어 있지 않아 " + action + " 않았다.");
+        return TaskToolResult.failed("request_quotes", "새 글을 인용한 request_quotes 가 없거나, 이 대화에서 사용자가 직접 쓴 글에 그대로 들어 있지 않아 " + action + " 않았다. 제안의 시작하기나 다시 시도 같은 단추가 대신 넣은 글은 사용자가 직접 쓴 글로 세지 않는다.");
     }
 
 
