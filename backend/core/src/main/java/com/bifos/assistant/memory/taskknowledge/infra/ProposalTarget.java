@@ -2,8 +2,8 @@ package com.bifos.assistant.memory.taskknowledge.infra;
 
 import com.bifos.assistant.memory.domain.TaskProposal;
 
-/** 열린 제안의 번호와 대상이다. */
-public interface OpenProposal {
+/** 제안 줄의 번호와 대상이다. */
+public interface ProposalTarget {
     Long getId();
 
 

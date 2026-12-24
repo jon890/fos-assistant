@@ -846,6 +846,7 @@ public class BrowserLogins {
                 return LoginCards.state(entry, null);
             }
             entry.notDone = false;
+            entry.handedBack++;
             // 사람이 화면을 돌려줬다. 그 전에 낸 값을 넣지 않은 까닭은 그만 보인다
             entry.refusedReason = null;
             if (entry.reenter && entry.captured.get() == null) {
