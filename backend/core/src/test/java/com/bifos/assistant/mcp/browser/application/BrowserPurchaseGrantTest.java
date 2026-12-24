@@ -56,6 +56,7 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.LedActs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
@@ -1082,6 +1083,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.registered(execution)).thenReturn(true);
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(tabs.ledMoves(any())).thenReturn(Optional.of(0L));
+        when(tabs.ledActs(any())).thenReturn(LedActs.NONE);
         when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
@@ -1151,6 +1153,7 @@ class BrowserPurchaseGrantTest {
         when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
         when(tabs.tabIds(browserKey)).thenReturn(Optional.of(Set.of("T1")));
         when(tabs.ledMoves(browserKey)).thenReturn(Optional.of(0L));
+        when(tabs.ledActs(any())).thenReturn(LedActs.NONE);
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
         when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", null));
@@ -1201,6 +1204,7 @@ class BrowserPurchaseGrantTest {
         when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
         when(tabs.tabIds(browserKey)).thenReturn(Optional.of(Set.of("T1")));
         when(tabs.ledMoves(browserKey)).thenReturn(Optional.of(0L));
+        when(tabs.ledActs(any())).thenReturn(LedActs.NONE);
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
         when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", null));
@@ -1267,6 +1271,7 @@ class BrowserPurchaseGrantTest {
             when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
             when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
             when(tabs.ledMoves(any())).thenReturn(Optional.of(4L));
+            when(tabs.ledActs(any())).thenReturn(LedActs.NONE);
             when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
             when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
             when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {

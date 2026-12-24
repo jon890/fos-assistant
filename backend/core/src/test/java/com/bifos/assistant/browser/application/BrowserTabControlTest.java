@@ -23,6 +23,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.LedActs;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import java.util.HashMap;
@@ -200,17 +201,24 @@ class BrowserTabControlTest {
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "file:///etc/passwd", false)).isInstanceOf(IllegalArgumentException.class);
         assertThat(control.ledMoves(browser(OWNER))).contains(0L);
 
+        assertThat(control.watchActs(browser(OWNER))).isZero();
         control.navigate(browser(OWNER), "https://example.com/", false);
         assertThat(control.ledMoves(browser(OWNER))).contains(1L);
         control.open(browser(OWNER), null, "https://example.com/", false, List.of());
         assertThat(control.ledMoves(browser(OWNER))).contains(2L);
-        assertThat(control.ledTabs(browser(OWNER))).as("옮긴 탭에만 적는다").hasSize(1).containsValue(2L);
+        String current = control.current(browser(OWNER)).orElseThrow().id();
+        assertThat(control.ledActs(browser(OWNER)).acts()).as("옮긴 탭과 그 전에 열려 있던 탭을 적는다").hasSize(2)
+            .allSatisfy(act -> {
+                assertThat(act.tab()).isEqualTo(current);
+                assertThat(act.document()).isNull();
+                assertThat(act.open()).contains(current);
+            });
         screens.navigateAnswer = new BrowserScreenLink.Unreachable<>();
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", false)).isInstanceOf(IllegalStateException.class);
         assertThat(control.ledMoves(browser(OWNER))).contains(3L);
-        assertThat(control.ledTabs(browser(OWNER)).values()).as("답을 잃어도 지금 화면의 탭에 적는다").containsExactly(3L);
+        assertThat(control.ledActs(browser(OWNER)).acts()).as("답을 잃어도 지금 화면의 탭에 적는다").hasSize(3).extracting(LedActs.Act::tab).containsOnly(current);
         assertThat(control.ledMoves(browser(OTHER))).contains(0L);
-        assertThat(control.ledTabs(browser(OTHER))).isEmpty();
+        assertThat(control.ledActs(browser(OTHER)).acts()).isEmpty();
     }
 
 

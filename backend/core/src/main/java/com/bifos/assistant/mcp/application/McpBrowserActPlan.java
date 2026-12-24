@@ -192,7 +192,7 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 결제를 보내고 결과를 기다리는데 제출한 주문서이거나 비서가 연 화면이다. 주문서 넘기기는 이 구매에서 거절되므로 주문 내역으로 이끈다. */
+    /** 결제를 보내고 결과를 기다리는데 제출한 주문서이거나 비서의 조작으로 바뀐 화면이다. 주문서 넘기기는 이 구매에서 거절되므로 주문 내역으로 이끈다. */
     public static Map<String, Object> ordersToCheck(McpBrowserTabDefinitions resources) {
         return McpToolService.jsonFailure(Map.of("status", CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE)),
             ToolFailureText.alternative(CHECKING_ORDERS, resources.text(BrowserToolText.PURCHASE_CHECKING_NEXT)));

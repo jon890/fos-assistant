@@ -32,6 +32,7 @@ import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.LedActs;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
@@ -135,6 +136,17 @@ class PaymentStepGuidanceTest {
         RETURNED("비서가 다른 탭의 화면을 옮겼다가 제출이 연 결제 창으로 돌아왔다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
         RETURNED_UNPREPARED("준비하지 않은 제출에서 비서가 다른 탭의 화면을 옮겼다가 결제 창으로 돌아왔다", false, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
         RETURNED_LATE_CHILD("비서가 다른 탭의 화면을 옮겼다가 늦게 열린 창이 또 연 결제 창으로 돌아왔다", false, null, "NEXT", "PAY", DUE, PaymentStep.VERIFY),
+        LINKED("준비한 제출에서 완료 화면의 비서가 같은 사이트의 주문 내역으로 갔다", true, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        LINKED_UNPREPARED("준비하지 않은 제출에서 완료 화면의 비서가 같은 사이트의 주문 내역으로 갔다", false, null, "T1", null, SHOP_DUE, PaymentStep.ORDERS),
+        LINKED_WINDOW("비서가 결제 창에서 누른 것이 다른 화면으로 옮겼다", true, "PAY", "PAY", null, DUE, PaymentStep.ORDERS),
+        LINKED_AUTH("비서가 눌러 옮긴 화면이 인증을 묻는다", true, null, "T1", null, AUTH, PaymentStep.VERIFY),
+        LINKED_NEW_TAB("비서가 누른 링크가 주문 내역을 새 탭으로 열었다", false, null, "NEXT", "T1", SHOP_DUE, PaymentStep.ORDERS),
+        LINKED_NEW_TAB_UNKNOWN("비서가 누른 링크가 연 탭을 알 수 없는 새 탭을 열었다", false, null, "NEXT", null, SHOP_DUE, PaymentStep.ORDERS),
+        OLD_TAB("제출하기 전부터 열려 있던 탭이다", false, null, "OLD", null, OTHER_SHOP, PaymentStep.ORDERS),
+        STAYED("비서가 결제 창에서 눌렀지만 문서가 바뀌지 않았다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
+        STAYED_LATE_CHILD("비서가 누르기 전에 이미 열려 있던 결제 창이다", false, null, "NEXT", "PAY", DUE, PaymentStep.VERIFY),
+        NEXT_STEP("본인 정보 도구가 누른 다음 단계로 결제 창이 넘어갔다", true, "PAY", "PAY", null, page("wallet.example.net", true, false, "payment_submit:due"),
+            PaymentStep.IDENTITY),
         SHEET_AUTH("본인 정보를 준비하지 않은 제출에서 주문서가 인증을 묻는다", false, null, "T1", null, page("shop.example.com", false, true, ""), PaymentStep.VERIFY),
         BACK_ON_SHEET("새 창을 두고 주문서로 돌아왔다", true, "PAY", "T1", null, SHEET, PaymentStep.ORDERS),
         PROMPT("결제 창이 글을 묻는 확인 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, null);
@@ -167,12 +179,20 @@ class PaymentStepGuidanceTest {
         }
 
 
-        /** 제출 뒤 비서가 문서를 바꾼 탭이다. 옮기지 않았으면 비어 있다. */
-        private Map<String, Long> led() {
+        /** 제출 뒤 비서가 한 조작이다. 주소를 연 것은 문서가 없고, 누른 것은 누를 때의 문서를 적는다. */
+        private LedActs acts() {
+            LedActs none = LedActs.NONE.watch();
+            Set<String> all = Set.of("T1", "PAY", "NEXT");
             if (this == LED_UNKNOWN) {
-                return Map.of(BrowserTabControl.ANY_TAB, 1L);
+                return none.with(LedActs.ANY_TAB, null, all);
             }
-            return name().startsWith("LED") || name().startsWith("REOPENED") ? Map.of(tab, 1L) : name().startsWith("RETURNED") ? Map.of("T1", 1L) : Map.of();
+            return switch (name().split("_")[0]) {
+                case "LED", "REOPENED" -> none.with(tab, null, all);
+                case "RETURNED" -> none.with("T1", null, all);
+                case "LINKED" -> none.with(tab.equals("NEXT") ? "T1" : tab, "완료 화면의 문서", Set.of("T1", "PAY"));
+                case "STAYED" -> none.with("PAY", DUE.document(), all);
+                default -> none;
+            };
         }
 
 
@@ -299,14 +319,12 @@ class PaymentStepGuidanceTest {
             when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
             when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
             when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
-            when(tabs.tabIds(any())).thenReturn(Optional.of(Set.of("T1")));
+            when(tabs.tabIds(any())).thenReturn(Optional.of(Set.of("T1", "OLD")));
             when(tabs.ledMoves(any())).thenReturn(Optional.of(0L));
             submit(state, grant, preparation, acts);
 
-            if (!state.led().isEmpty()) {
-                when(tabs.ledMoves(any())).thenReturn(Optional.of(1L));
-                when(tabs.ledTabs(any())).thenReturn(state.led());
-            }
+            when(tabs.ledActs(any())).thenReturn(state.acts());
+            when(tabs.openers(any())).thenReturn(state.opener == null ? Map.of() : Map.of(state.tab, state.opener));
             when(tabs.directlyOpenedBy(any(), any(), any()))
                 .thenAnswer(call -> state.tab.equals(call.getArgument(1)) && call.getArgument(2).equals(state.opener));
             when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", state.url())));

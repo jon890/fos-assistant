@@ -6,7 +6,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
@@ -25,6 +24,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.LedActs;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
@@ -40,7 +40,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -90,8 +89,8 @@ public class BrowserPurchaseGrant {
     private final Map<Long, SubmittedPayment> payments = new LinkedHashMap<>();
     /** 제출하기 전 그 브라우저에서 비서가 화면을 옮긴 횟수({@link BrowserTabControl#ledMoves})다. 지금 값과 다르거나 그때 진행 중인 이동이 있어 값이 없으면 결제 문서로 보지 않는다. */
     private final Map<Long, Long> ledMoves = new LinkedHashMap<>();
-    /** 제출할 때 탭마다 비서가 문서를 바꾼 횟수({@link BrowserTabControl#ledTabs})다. 그 뒤 늘어난 탭의 화면은 비서가 연 것이라 결제의 남은 단계로 보지 않는다. */
-    private final Map<Long, Map<String, Long>> ledTabs = new LinkedHashMap<>();
+    /** 제출하기 직전에 적힌 비서 조작의 마지막 번호({@link BrowserTabControl#watchActs})다. 그 뒤의 조작이 바꾼 화면은 결제의 남은 단계로 보지 않는다. */
+    private final Map<Long, Long> actMarks = new LinkedHashMap<>();
     /** 결제 창에 값을 넣거나 사람에게 넘기는 호출이 차례를 잡은 실행이다. */
     private final Set<Long> windowsClaimed = new LinkedHashSet<>();
     /** 제출이 새 탭을 열었거나 본인 정보를 준비해 두어, 아직 결제 창을 마쳐야 하는 실행이다. */
@@ -144,7 +143,7 @@ public class BrowserPurchaseGrant {
 
 
     private synchronized boolean paymentOpened(McpCaller caller, ScreenRead sheet, Bound grant, String openedTab, Set<String> tabsBefore, Optional<Long> movesBefore,
-        Map<String, Long> ledBefore) {
+        long actMark) {
         Long execution = caller.executionId();
         String prepared = identitySites.get(execution);
         if (openedTab != null || prepared != null) {
@@ -154,7 +153,7 @@ public class BrowserPurchaseGrant {
             }
         }
         movesBefore.ifPresentOrElse(moves -> ledMoves.put(execution, moves), () -> ledMoves.remove(execution));
-        ledTabs.put(execution, ledBefore);
+        actMarks.put(execution, actMark);
         windowsClaimed.remove(execution);
         payments.put(execution, new SubmittedPayment(caller.browserKey(), prepared == null ? LoginSites.site(sheet.read().site()).orElse("") : prepared, grant.tab(),
             sheet.documentOpened(), sheet.read().site(), SubmittedPayment.address(sheet.documentUrl()), openedTab == null ? grant.tab() : openedTab, tabsBefore, grant.since()));
@@ -162,7 +161,7 @@ public class BrowserPurchaseGrant {
             Long oldest = payments.keySet().iterator().next();
             payments.remove(oldest);
             ledMoves.remove(oldest);
-            ledTabs.remove(oldest);
+            actMarks.remove(oldest);
             windowsClaimed.remove(oldest);
         }
         return prepared != null;
@@ -186,7 +185,7 @@ public class BrowserPurchaseGrant {
      * 판정을 쓴다. 안내만 따로 고르면 받아 주지 않는 도구로 이끌어 비서가 맴돈다.
      *
      * <p>주문 내역을 열면 지금 탭이 옮겨 가므로, 진행 중인 결제 창에서 안내하면 승인한 결제가 끊긴다. 그래서 제출 뒤 생긴 탭이나 바뀐 문서는 결제가
-     * 진행 중일 수 있다고 본다. 다만 제출한 주문서({@link SubmittedPayment#sheetShown})와 비서가 연 화면은 결제의 남은 단계가 아니고, 사람이 거기서 결제를 누르면 두 번째
+     * 진행 중일 수 있다고 본다. 다만 제출한 주문서({@link SubmittedPayment#sheetShown})와 비서의 조작으로 바뀐 화면은 결제의 남은 단계가 아니고, 사람이 거기서 결제를 누르면 두 번째
      * 주문이 들어갈 수 있어 주문 내역으로 이끈다. 둘 다 인증 화면이면 사람에게 넘긴다. 본인 정보 도구가 받지 않는 화면은 값을 넣지 않고 {@code VERIFY} 로 사람에게 넘긴다. 결제나 인증 신호가 없는 주문한
      * 사이트의 화면은 주문 완료일 수 있어 결과를 확인한다. 제출한 기록이 없으면(서버가 다시 떴거나 이미 넘김) 주문서와 구분할 수 없어 인증 화면만 넘긴다.
      */
@@ -197,7 +196,7 @@ public class BrowserPurchaseGrant {
         PageRead read = screen.read();
         boolean authentication = paymentAuthentication(caller, screen);
         SubmittedPayment payment = waitingPayment(caller).orElse(null);
-        if (payment == null || read.status() != PageReadStatus.OK || ledSinceSubmit(caller, screen.tabId())
+        if (payment == null || read.status() != PageReadStatus.OK || ledSinceSubmit(caller, payment, screen)
             || payment.sheetShown(screen.tabId(), screen.documentOpened(), read.site(), screen.documentUrl())) {
             return authentication ? PaymentStep.VERIFY : PaymentStep.ORDERS;
         }
@@ -209,14 +208,21 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 제출한 뒤 비서가 그 탭의 문서를 바꿨는가. 다른 탭을 옮긴 것은 세지 않는다. 어느 탭을 옮겼는지 모르는 이동이 있으면 참이다. */
-    private boolean ledSinceSubmit(McpCaller caller, String tab) {
-        Map<String, Long> now = tabs.ledTabs(caller.browserKey());
-        Map<String, Long> before;
+    /**
+     * 지금 화면이 그 제출에서 비서의 조작 없이 이어진 문서가 아닌가. 결제가 끝난 화면에서 비서가 주문 내역으로 가면 결제를 기다리는 다른 주문이 보일 수 있다. 본인 정보
+     * 도구의 누르기는 이 기록에 들지 않아 결제 창의 다음 단계로 본다.
+     */
+    private boolean ledSinceSubmit(McpCaller caller, SubmittedPayment payment, ScreenRead screen) {
+        Long mark;
         synchronized (this) {
-            before = ledTabs.getOrDefault(caller.executionId(), Map.of());
+            mark = actMarks.get(caller.executionId());
         }
-        return Stream.of(tab, BrowserTabControl.ANY_TAB).anyMatch(each -> now.getOrDefault(each, 0L) > before.getOrDefault(each, 0L));
+        if (mark == null) {
+            return true;
+        }
+        var origin = new LedActs.Origin(mark, payment.sheetTab(), payment.tab(), payment.tabsBefore());
+        return tabs.ledActs(caller.browserKey()).led(origin, screen.tabId(), screen.read().document(),
+            origin.has(screen.tabId()) ? Map.of() : tabs.openers(caller.browserKey()));
     }
 
 
@@ -253,6 +259,9 @@ public class BrowserPurchaseGrant {
                 return Optional.empty();
             }
         }
+        if (ledSinceSubmit(caller, payment, screen)) {
+            return Optional.empty();
+        }
         boolean child = !screen.tabId().equals(payment.tab()) && tabs.directlyOpenedBy(caller.browserKey(), screen.tabId(), payment.tab());
         Instant now = tabs.screenSince(caller.browserKey()).orElse(null);
         return payment.paymentDocument(screen.tabId(), child, screen.documentOpened(), screen.read().site(), now)
@@ -281,7 +290,7 @@ public class BrowserPurchaseGrant {
         identitySites.remove(caller.executionId());
         payments.remove(caller.executionId());
         ledMoves.remove(caller.executionId());
-        ledTabs.remove(caller.executionId());
+        actMarks.remove(caller.executionId());
         windowsClaimed.remove(caller.executionId());
         windowsToFinish.remove(caller.executionId());
     }
@@ -609,7 +618,7 @@ public class BrowserPurchaseGrant {
         // 누르는 동안 겹친 다른 이동도 드러나게 누르기 전의 횟수를 둔다. 결제 단추가 다른 사이트로 가는 링크면 그 누르기의 한 번만 더한다
         long own = BrowserPageActs.leavesSite(screen, refs) ? 1 : 0;
         Optional<Long> movesBefore = tabs.ledMoves(caller.browserKey()).map(moves -> moves + own);
-        Map<String, Long> ledBefore = new HashMap<>(tabs.ledTabs(caller.browserKey()));
+        long actMark = tabs.watchActs(caller.browserKey());
         Optional<PurchaseSubmissions.Claim> claim;
         try {
             claim = submissions.claim(caller.originExecution(), grant, order);
@@ -647,9 +656,8 @@ public class BrowserPurchaseGrant {
             }
             if (result.done() == 1) {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
-                // 결제 단추가 다른 사이트로 가는 링크면 그 누르기가 옮긴 한 번은 비서가 연 화면으로 세지 않는다
-                ledBefore.merge(next, own, Long::sum);
-                fillable = paymentOpened(caller, screen, grant, result.openedTabId(), tabsBefore, movesBefore, ledBefore);
+                tabs.paymentPressed(caller.browserKey(), screen);
+                fillable = paymentOpened(caller, screen, grant, result.openedTabId(), tabsBefore, movesBefore, actMark);
                 var read = after.apply(next);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
                 if (!fillable && read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
