@@ -219,6 +219,10 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN && proof == LoginProof.ASK) {
             logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), () -> tabGone(action));
         }
+        HandoffNeed need = action.handoff().need();
+        // 아래의 플러그인 확인이 로그인 기록을 끝내므로 그 전에 읽는다
+        boolean loggedIn = outcome == HandoffCloseOutcome.DONE && need == HandoffNeed.LOGIN
+            && (proof == LoginProof.CONFIRMED || logins.loggedIn(keys.of(action), handoffId));
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
             && ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent()) {
             // 칸이 없는 플러그인의 로그인을 마쳤다. 연결이 쓸 수 있는 상태가 되게 확인 도구를 한 번 더 돈다. 아직 로그인 전이면 아래가 이어 가 비서가 화면을 본다
@@ -238,13 +242,14 @@ public class HandoffButtons {
         }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         Optional<String> screenNote = outcome == HandoffCloseOutcome.DONE ? loginTurns.resumeNote(action) : Optional.empty();
+        // 탭이 닫혀 로그인됐는지 볼 화면이 없으면, 이어 가더라도 로그인을 마친 것으로 남기지 않는다
+        boolean unconfirmed = proof == LoginProof.UNCONFIRMED
+            || need == HandoffNeed.LOGIN && !loggedIn && blocked.filter(TAB_GONE::equals).isPresent();
         if (screenNote.isPresent() && blocked.filter(TAB_GONE::equals).isPresent()) {
             blocked = Optional.empty();
         }
-        boolean unconfirmed = proof == LoginProof.UNCONFIRMED;
-        HandoffNeed need = action.handoff().need();
         boolean loginTabGone = need == HandoffNeed.LOGIN && blocked.filter(TAB_GONE::equals).isPresent();
-        if (loginTabGone && logins.loggedIn(keys.of(action), handoffId)) {
+        if (loginTabGone && loggedIn) {
             // 서버가 로그인 마침을 확인했다. 로그인은 탭이 아니라 브라우저에 남으므로 탭이 없어도 이어 간다(multi-task-card 「대화가 넘어간 로그인 카드」)
             blocked = Optional.empty();
             loginTabGone = false;
@@ -263,8 +268,8 @@ public class HandoffButtons {
         if (HandoffOutcome.continues(closed) && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
             String siteReference = siteNames.reference(action);
-            String text = screenNote.map(note -> "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note
-                + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
+            String text = screenNote.map(note -> unconfirmed ? unconfirmedFor(siteReference) + " " + note + " 사용자에게 그 까닭도 알려 주세요."
+                : "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
                 .orElseGet(() -> unconfirmed ? unconfirmedFor(siteReference) : need.doneFor(siteReference));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
