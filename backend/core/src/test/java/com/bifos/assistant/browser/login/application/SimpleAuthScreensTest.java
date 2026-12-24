@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -558,7 +559,25 @@ class SimpleAuthScreensTest {
 
         assertThat(requested).contains(new SimpleAuthRequested(origin, "https://auth.example.com/embedded", "F2", true));
         assertThat(service.requests(BrowserLoginLink.Action.AUTH)).singleElement().satisfies(sent -> assertThat(sent).containsEntry("frameId", "F2"));
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested.orElseThrow())).isEqualTo(SimpleAuthWatch.WAITING);
+        elements = List.of();
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "timeOrigin", origin)).as("칸은 없지만 그 프레임은 그대로").isEqualTo(SimpleAuthWatch.WAITING);
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "timeOrigin", origin + 1)).as("그 프레임만 새로 열림").isEqualTo(SimpleAuthWatch.DONE);
+        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "url", "https://auth.example.com/done")).as("그 프레임의 주소만 바뀜")
+            .isEqualTo(SimpleAuthWatch.DONE);
+    }
+
+
+    /** 최상위 문서는 그대로 두고 끼워진 화면(F2)의 문서 값 하나만 바꾼 화면에서 승인을 지켜본 결과다. */
+    private SimpleAuthWatch watchWithFrame(BiFunction<BrowserLoginLink.Action, Map<String, Object>, Object> embedded, SimpleAuthPlan plan,
+        SimpleAuthRequested requested, String key, Object value) {
+        service.handler = (action, request) -> {
+            ObjectNode response = (ObjectNode)embedded.apply(action, request);
+            var changed = JsonMapper.builder().build().valueToTree(value);
+            ((ObjectNode)response.path("documents").get(1)).set(key, changed);
+            ((ObjectNode)response.path("frames").get(1).path("screen")).set(key, changed);
+            return response;
+        };
+        return screens.watch(browser(OWNER), tab(), plan, requested);
     }
 
 
