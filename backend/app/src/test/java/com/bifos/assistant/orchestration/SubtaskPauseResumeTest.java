@@ -98,6 +98,33 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("앞 단계가 로그인을 기다리는 동안 뒤 단계는 시작하지 않고, 로그인을 마치면 앞 단계를 이어서 끝낸 뒤에 뒤 단계를 시작한다")
+    void laterStepWaitsUntilEarlierStepFinishesAfterLogin() {
+        AgentExecution origin = originTurn();
+        String booking = held("예매단계");
+        Long workId = create(origin, step(booking), step("가계부단계", 0));
+        DelegatedSubtask running = runningRow(workId);
+        UUID handoff = insertAction(running.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        String resumed = held("로그인을 마쳤어요");
+
+        release(booking);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "앞 단계가 로그인을 기다린다");
+        scheduler.sweepOnce();
+        assertThat(row(workId, 1).status()).as("로그인을 기다리는 동안의 뒤 단계").isEqualTo(SubtaskStatus.WAITING);
+
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        eventually(() -> subtaskRuns(running).size() == 2, "로그인 뒤 앞 단계가 이어 간다");
+        scheduler.sweepOnce();
+        assertThat(row(workId, 1).status()).as("앞 단계가 이어 가는 동안의 뒤 단계").isEqualTo(SubtaskStatus.WAITING);
+        assertThat(submitted("가계부단계")).isFalse();
+
+        release(resumed);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "앞 단계가 끝난 뒤에 뒤 단계가 돈다");
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.SUCCEEDED);
+    }
+
+
+    @Test
     @DisplayName("맡긴 답 뒤에 대화가 이어진 뒤 사람 손을 기다리며 멈추면 카드 응답이 그 시각과 그때의 마지막 메시지를 주고, 이어 가 끝나도 그 자리를 준다")
     void pausedCardPointsBelowLatestMessage() {
         AgentExecution origin = originTurn();
