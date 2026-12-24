@@ -379,10 +379,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 그만둔 하위 작업도 잠근다. 이미 한 동의의 결과처럼 끝난 뒤에도 남길 기록에만 쓴다. */
     private DelegatedSubtask ownedTask(Long userId, Long conversationId, Long taskId) {
         require(conversationId != null && taskId != null);
-        conversations.findByIdForMessageWrite(conversationId).filter(c -> userId.equals(c.userId()) && c.deletedAt() == null).orElseThrow(CheckoutDrafts::unavailable);
-        var task = tasks.lockForPurchase(taskId, userId).orElseThrow(CheckoutDrafts::unavailable);
-        require(conversationId.equals(task.conversationId()));
-        return task;
+        return findOwnedTask(userId, conversationId, taskId).orElseThrow(CheckoutDrafts::unavailable);
+    }
+
+
+    private Optional<DelegatedSubtask> findOwnedTask(Long userId, Long conversationId, Long taskId) {
+        return conversations.findByIdForMessageWrite(conversationId).filter(c -> userId.equals(c.userId()) && c.deletedAt() == null)
+            .flatMap(c -> tasks.lockForPurchase(taskId, userId)).filter(task -> conversationId.equals(task.conversationId()));
     }
 
 
@@ -497,20 +500,25 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 이 실행이 맡은 승인을 잠근다. 승인 기한은 보지 않는다. 기한이 지났어도 이미 들어간 주문은 남겨야 한다. */
+    /**
+     * 이 실행이 맡은 승인을 잠근다. 승인 기한은 보지 않는다. 기한이 지났어도 이미 들어간 주문은 남겨야 한다. 구매를 맡지 않은 하위 작업의 내역 보고도 이리로 오므로, 맡은 승인이
+     * 없으면 예외 대신 빈 값이다. 예외가 나가면 부른 쪽 트랜잭션이 되돌려져 그 보고를 다른 결제 묶음에 줄 수 없다.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ApprovedPurchase> approved(AgentExecution caller) {
         if (caller.subtaskId() == null || caller.conversationId() == null) {
             return Optional.empty();
         }
-        users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
-        var task = ownedTask(caller.userId(), caller.conversationId(), caller.subtaskId());
-        var rows = offers.findOfSubtask(task.id());
-        if (task.currentExecutionId() == null || !current(caller, task) || rows.isEmpty()) {
+        if (users.findByIdForUpdate(caller.userId()).isEmpty()) {
             return Optional.empty();
         }
-        var row = offers.findByPublicIdAndUserIdForUpdate(rows.getLast().publicId(), caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
-        if (!row.lastChoice() || row.status() != OfferStatus.CHOSEN) {
+        var task = findOwnedTask(caller.userId(), caller.conversationId(), caller.subtaskId()).orElse(null);
+        if (task == null || task.purchaseQuestionId() == null || task.currentExecutionId() == null || !current(caller, task)) {
+            return Optional.empty();
+        }
+        var rows = offers.findOfSubtask(task.id());
+        var row = rows.isEmpty() ? null : offers.findByPublicIdAndUserIdForUpdate(rows.getLast().publicId(), caller.userId()).orElse(null);
+        if (row == null || !row.lastChoice() || row.status() != OfferStatus.CHOSEN) {
             return Optional.empty();
         }
         var choice = cards.read(row);
