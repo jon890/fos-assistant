@@ -338,7 +338,11 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
     "보낸 뒤 두 번 다시 읽은 카드",
   );
   await expect(card.getByTestId("ask-answered")).toBeVisible();
-  await expect(card.getByRole("radio", { name: /국민카드/ })).toBeDisabled();
+  // 답한 질문은 한 줄로 줄고 누를 수 있는 선택지가 남지 않는다.
+  await expect(card.getByTestId("ask-answered-name")).toHaveText(
+    "결제 카드, 기간, 분류",
+  );
+  await expect(card.getByRole("radio")).toHaveCount(0);
   await expect(card.getByTestId("ask-submit")).toHaveCount(0);
 
   // 서버가 답함으로 읽으면 그 줄은 다시 진행 중이다(REQ4).
@@ -366,8 +370,32 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   ]);
   // 답은 비서를 거치지 않아 대화에 내 메시지가 생기지 않는다(REQ4).
   await expect(userMessages(page)).toHaveCount(turns);
+  // 긴 답은 카드 안에서 말줄임되고, 줄과 카드가 옆으로 넘치지 않는다.
+  const cardBox = (await inline.boundingBox())!;
+  const lineBox = (await card.getByTestId("ask-answered").boundingBox())!;
+  expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(
+    cardBox.x + cardBox.width,
+  );
   await page.screenshot({
     path: testInfo.outputPath("delegated-ask-answered.png"),
+  });
+
+  // 누르면 원래 질문과 고른 답을 글로 펼친다. 직접 입력한 답도 보인다.
+  await card.getByTestId("ask-answered").click();
+  await expect(card.getByTestId("ask-why")).toHaveCount(3);
+  await expect(
+    card.locator('[data-testid="ask-past-option"][data-chosen="true"]'),
+  ).toHaveText(["국민카드", "11월까지", "식비", "생활용품"]);
+  await expect(card.getByRole("button")).toHaveCount(1);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.screenshot({
+    path: testInfo.outputPath("delegated-ask-answered-open.png"),
   });
 });
 
@@ -455,6 +483,86 @@ test("아침 브리핑이 물은 일은 대화 끝에 질문 카드를 보이고
       body: { answers: chosen },
     },
   ]);
+});
+
+test("아침 브리핑이 맡긴 일이 끝나면 카드는 대화 끝이 아니라 결과 답 아래에 한 줄 질문으로 남고, 결과 답이 화면에 없으면 그리지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `아침 브리핑 결과 ${Date.now()}`,
+  );
+  const next = await page.request.post("/api/chat", {
+    data: {
+      text: "그 뒤에 나눈 다른 이야기",
+      agentCode: "browser",
+      conversationId,
+    },
+  });
+  expect(next.ok()).toBeTruthy();
+  const { messages } = (await (
+    await page.request.get(
+      `/api/chat/conversations/${conversationId}/messages/page`,
+    )
+  ).json()) as { messages: { id: number; role: string }[] };
+  const firstQuestion = messages.find((message) => message.role === "USER")!.id;
+  const card = (state: TaskCard["state"], extra: Partial<TaskCard> = {}) => ({
+    ...workCard(null, state, [
+      line(5, "가계부에 넣기", state === "RUNNING" ? "RUNNING" : "SUCCEEDED", {
+        agent: LEDGER,
+        asks: [ask(55, { state: "ANSWERED", answers: [["국민카드"]] })],
+      }),
+    ]),
+    ...extra,
+  });
+  let cards: unknown[] = [card("RUNNING")];
+  await routeTasks(page, conversationId, () => cards);
+
+  const task = page.getByTestId("task-card");
+  const answers = page.getByTestId("assistant-message");
+  await test.step("진행 중이면 대화 끝에 있다", async () => {
+    await page.goto(`/chat/${conversationId}`);
+    await expect(task).toHaveAttribute("data-state", "RUNNING");
+    await expect(answers).toHaveCount(2);
+    await expectBefore(answers.nth(1), task);
+  });
+  await test.step("끝나면 결과 답 아래, 뒤 대화 위에 있다", async () => {
+    cards = [card("SUCCEEDED", { resultExecutionId: executionId })];
+    await page.reload();
+    await expect(task).toHaveAttribute("data-state", "SUCCEEDED");
+    await expect(task).toHaveCount(1);
+    await expectBefore(answers.nth(0), task);
+    await expectBefore(task, page.getByTestId("user-message").nth(1));
+    await expect(task.getByTestId("ask-answered")).toContainText(
+      "선택했어요국민카드",
+    );
+    await expect(task.getByRole("button", { name: /신한카드/ })).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath("briefing-task-ended.png"),
+    });
+  });
+  await test.step("결과 답 없이 실패하면 마지막으로 사람 차례가 된 메시지 아래에 남는다", async () => {
+    cards = [
+      card("FAILED", {
+        movedAt: "2026-12-06T00:01:00Z",
+        movedAfterMessageId: firstQuestion,
+      }),
+    ];
+    await page.reload();
+    await expect(task).toHaveAttribute("data-state", "FAILED");
+    await expectBefore(page.getByTestId("user-message").nth(0), task);
+    await expectBefore(task, answers.nth(0));
+  });
+  await test.step("결과 답이 화면에 없으면 대화 끝에도 그리지 않는다", async () => {
+    cards = [card("SUCCEEDED", { resultExecutionId: executionId + 100_000 })];
+    const read = page.waitForResponse(
+      `**/api/chat/conversations/${conversationId}/tasks`,
+    );
+    await page.reload();
+    await (await read).finished();
+    await expect(answers).toHaveCount(2);
+    await expect(task).toHaveCount(0);
+  });
 });
 
 test("그만둔 줄과 끝나지 못한 줄의 질문 카드는 흐리고 닫힌 까닭을 보이며 누를 수 없다", async ({
