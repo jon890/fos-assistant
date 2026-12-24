@@ -48,7 +48,12 @@ async function withActivity(page: Page, conversationId: string) {
       >[];
       for (const turn of turns) {
         if (turn.role === "ASSISTANT") {
-          turn.activity = { toolCount: 1, subagentCount: 0, durationMs: null };
+          turn.activity = {
+            toolCount: 1,
+            subagentCount: 0,
+            durationMs: null,
+            uses: [],
+          };
         }
       }
       await route.fulfill({ response, json: asPage(turns) });
@@ -322,11 +327,13 @@ test("기억했어요 줄에서 되돌리면 읽은 기억 목록을 다시 읽�
         id: 1,
         memoryId: 12,
         executionId,
+        answerExecutionId: executionId,
         kind: "CREATED",
         status: "ACCEPTED",
         title: "딸 이름",
         content: "딸 이름은 하늘이에요.",
         alwaysInject: false,
+        revision: 1,
         createdAt: "2026-10-07T12:00:00Z",
       },
     ],

@@ -130,7 +130,13 @@ export function WorkCardView({
       )}
       {/* 높이가 움직이도록 접힌 동안에도 줄을 그려 둔다. 접힌 줄에는 초점과 화면 읽기가 닿지 않고, 승인은 아래 머리 쪽에 그린다 */}
       <div className="collapsible" data-open={rowsShown}>
-        <div id={rowsId} aria-hidden={!rowsShown} inert={!rowsShown}>
+        {/* 말줄임하는 한 줄이 카드 폭을 밀어내지 않게 칸의 최소 폭을 없앤다 */}
+        <div
+          id={rowsId}
+          aria-hidden={!rowsShown}
+          inert={!rowsShown}
+          className="min-w-0"
+        >
           <ul
             data-testid="work-subtasks"
             className="mt-2 flex flex-col divide-y divide-border border-t border-border"

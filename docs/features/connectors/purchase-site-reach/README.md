@@ -1,10 +1,10 @@
 # 사이트마다 어디까지 해냈는지 기록하고 미리 알리기
 
-상태: 설계까지
+상태: 일부 구현
 
-covers: `docs/features/connectors/purchase-site-reach/spec.md`, `docs/features/connectors/purchase-site-reach/design.md`
+covers: `docs/features/connectors/purchase-site-reach/spec.md`, `docs/features/connectors/purchase-site-reach/design.md`, `backend/core/src/main/java/com/bifos/assistant/user/application/PurchaseReach.java`, `backend/core/src/main/java/com/bifos/assistant/connector/action/application/PurchaseLoginReach.java`
 
-비서가 구매를 맡은 사이트마다 로그인, 상품 선택, 주문서, 결제 카드, 실제 결제 가운데 어디까지 해냈는지 기록한다. 실제 결제가 확인되지 않은 사이트에서 결제까지 맡기면 한 문장으로 미리 알린다. 아직 구현하지 않았다.
+비서가 구매를 맡은 사이트마다 로그인, 상품 선택, 주문서, 결제 카드, 실제 결제 가운데 어디까지 해냈는지 기록한다. 실제 결제가 확인되지 않은 사이트에서 결제까지 맡기면 한 문장으로 미리 알린다. 단계 기록까지 구현했고 안내는 아직 없다.
 
 - 요구와 사용자 결정, 확인할 사이트의 순서는 [스펙](spec.md)이 갖는다.
 - 흐름 그림, 단계를 남기는 자리, 저장과 PR 나눔은 [설계](design.md)가 갖는다.

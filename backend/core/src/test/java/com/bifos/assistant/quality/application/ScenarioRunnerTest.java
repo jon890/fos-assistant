@@ -478,7 +478,7 @@ class ScenarioRunnerTest {
         when(suggestions.openEvaluation(any())).thenReturn(Optional.of(80L));
         when(suggestions.pollEvaluation(80L)).thenReturn(Optional.of(new EvaluationSuggestion(CheckStatus.SUCCEEDED, CheckOutcome.FINDINGS, 51L, List.of(
             new SuggestedCard("c1", "월요일 물 주기", "화분 물 주기를 되풀이했어요", null, null, null, "월요일마다 알려 줘", List.of("시각 정하기"), "life", "b", List.of(),
-                null)))));
+                null, List.of())))));
 
         runner.run(RUN, 7L, suggestion());
 

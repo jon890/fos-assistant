@@ -35,8 +35,8 @@ public class LoginSubmitWatch {
 
     /**
      * 사람이 원격 화면으로 로그인할 로그인 창에 제출 감지를 건다({@code human}). 서비스가 지금 문서와 이후 문서의 격리 공간에 감지 식을 걸고, 로그인 호스트의
-     * {@code https} 최상위에서 사람이 제출한 아이디와 비밀번호, 표시한 유지 선택의 켜짐만 봉인한 사건으로 한 번 넘긴다. 받은 값은 바이트로 {@code onSubmit} 에
-     * 넘기고 넘긴 뒤 지운다. 돌려준 것을 부르면 감지를 멈춘다. 걸지 못하면 아무것도 하지 않는 것을 돌려준다. 던지지 않는다.
+     * {@code https} 최상위에서 사람이 제출한 아이디와 비밀번호, 표시한 유지 선택의 켜짐만 봉인한 사건으로 제출마다 넘긴다. 받는 쪽은 마지막 값만 남긴다. 받은
+     * 값은 바이트로 {@code onSubmit} 에 넘기고 넘긴 뒤 지운다. 돌려준 것을 부르면 감지를 멈춘다. 걸지 못하면 아무것도 하지 않는 것을 돌려준다. 던지지 않는다.
      */
     public Runnable watch(Long userId, LoginTab tab, Consumer<LoginValues> onSubmit) {
         return subscribe(userId, tab, "human", tab.loginHost(), event -> submitted(event, tab.loginHost(), onSubmit), "login submit watch failed");
@@ -116,9 +116,10 @@ public class LoginSubmitWatch {
             return;
         }
         Boolean keep = event.path("keep").isBoolean() ? event.path("keep").asBoolean() : null;
+        String field = event.path("field").asString("");
         byte[] payload = JSON.writeValueAsBytes(event.path("values"));
         try {
-            onSubmit.accept(LoginValues.read(payload).withKeep(keep));
+            onSubmit.accept(LoginValues.read(payload).withKeep(keep).fromPasswordField(field.isEmpty() ? null : field));
         } catch (RuntimeException ex) {
             log.debug("login submit payload ignored cause={}", FailureCause.trace(ex));
         } finally {

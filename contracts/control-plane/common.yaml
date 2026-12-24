@@ -12,6 +12,13 @@ components:
             minLength: 1
       required:
       - enabled
+    ToggleToolsetRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
     ToolsetView:
       type: object
       required: [name, label, description, tier, enabled, editable, requiresPrivate, hidden]
@@ -1667,6 +1674,7 @@ components:
       - TASK_SUGGESTION_NOT_FOUND
       - FOLLOW_UP_STATE_CONFLICT
       - TASK_NOT_FOUND
+      - TASK_STALE
       - TASK_LIMIT_REACHED
       - TASK_SCHEDULE_INVALID
       - BRIEFING_ITEMS_UNREADABLE

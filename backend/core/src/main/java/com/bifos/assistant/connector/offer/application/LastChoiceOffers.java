@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.offer.domain.ChoiceConsent;
@@ -25,6 +26,8 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
+import com.bifos.assistant.user.application.PurchaseReach;
+import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,6 +40,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -45,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** 기본 비서가 브라우저에서 확인한 후보를 하위 작업마다 한 카드에 담는다. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LastChoiceOffers implements PurchaseCandidates {
@@ -61,6 +66,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final AgentExecutionRepository executions;
     private final ProductOfferRepository offers;
     private final ChoiceCards cards;
+    private final PurchaseReach reach;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
 
@@ -170,6 +176,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return "미리 골라 둘 카드와 포인트의 합계가 combinations 에 없다. 빠진 조합: " + selected(saved) + ". 입력에 card 나 pointsKrw 가 있으면 사람이 고른 그 조합을 읽는다. " + COMBINATION_RULE;
             }
             cards.save(state.row(), saved);
+            if (read.orderSheet()) {
+                boolean payable = state.task().purchaseScope() == PurchaseScope.BUY && saved.selectable(state.listing());
+                reached(caller.userId(), state.listing(), saved, payable ? PurchaseStage.PAY_CARD : PurchaseStage.ORDER_SHEET);
+            }
             return (terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
                 : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
                 + read.unsaved(saved, "BUY".equals(state.listing().scope()));
@@ -275,6 +285,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 var preview = choice.preview(state.listing(), selection, state.now());
                 row.choiceDeadline(preview.expiresAt());
                 cards.save(row, preview);
+                if (preview.lookupId() != null) {
+                    // 옵션을 펼치기만 한 때는 조회 번호가 없다. 상품과 옵션을 모두 고른 때만 남긴다
+                    reached(user.id(), state.listing(), preview, PurchaseStage.ITEM);
+                }
                 return row.publicId();
             });
         } catch (IllegalArgumentException | ArithmeticException ex) {
@@ -533,6 +547,40 @@ public class LastChoiceOffers implements PurchaseCandidates {
     public boolean freshSelectionLive(Long subtaskId, Long rootId, Instant now) {
         return freshSelection(subtaskId, rootId)
             .filter(row -> row.openAt(now) || row.awaitingCheckout() && now.isBefore(cards.read(row).expiresAt())).isPresent();
+    }
+
+
+    /** 결제 묶음이 내역 확인으로 닫혔다. 카드를 읽지 못해도 결제를 닫는 일은 그대로 둔다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void paid(Long userId, UUID id) {
+        var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElse(null);
+        if (row == null) {
+            return;
+        }
+        try {
+            reached(userId, cards.listing(row), cards.read(row), PurchaseStage.PAID);
+        } catch (RuntimeException ex) {
+            log.warn("paid purchase reach skipped kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 그 선택의 후보가 있는 사이트(등록 도메인)다. 카드가 없거나 열지 못하거나 등록 도메인을 정하지 못하면 빈 값이다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> site(Long userId, UUID id) {
+        try {
+            return offers.findByPublicIdAndUserIdForUpdate(id, userId)
+                .flatMap(row -> LoginSites.urlSite(cards.listing(row).candidate(cards.read(row).selection().candidateId()).url()));
+        } catch (RuntimeException ex) {
+            log.warn("purchase site skipped kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    /** 고른 후보의 사이트에 이른 단계를 남긴다. 등록 도메인을 정하지 못하면 남기지 않는다. */
+    private void reached(Long userId, Listing listing, LastChoice choice, PurchaseStage stage) {
+        LoginSites.urlSite(listing.candidate(choice.selection().candidateId()).url()).ifPresent(site -> reach.reach(userId, site, stage));
     }
 
 

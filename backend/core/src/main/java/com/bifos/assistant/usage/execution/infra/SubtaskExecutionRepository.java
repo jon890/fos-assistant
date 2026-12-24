@@ -22,6 +22,11 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     Long findSubtaskId(@Param("id") Long executionId);
 
 
+    /** 그 하위 작업에서 돈 모든 실행의 번호다. 멈췄다 이어진 실행과 그 아래 다른 에이전트에게 맡긴 실행도 들어간다. */
+    @Query(value = "select id from agent_execution where subtask_id = :subtaskId", nativeQuery = true)
+    List<Long> findIdsOf(@Param("subtaskId") Long subtaskId);
+
+
     /** 실행 줄에 하위 작업을 적는다. 이미 적혔으면 바꾸지 않는다. 부르는 쪽의 트랜잭션 안에서 돈다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "update agent_execution set subtask_id = :subtaskId where id = :id and subtask_id is null", nativeQuery = true)
@@ -173,4 +178,27 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     @Query(value = "select count(*) from agent_execution where result_received_by_execution_id = :receiverId"
         + " and subtask_id in (select x.id from delegated_subtask x where x.work_id = :workId)", nativeQuery = true)
     int countWorkReceivedBy(@Param("workId") Long workId, @Param("receiverId") Long receiverId);
+
+
+    /** 그 일의 모든 하위 작업 실행이다. 다시 한 시도와 하위 작업 안에서 맡긴 실행을 함께 준다. */
+    @Query(value = """
+            select e.id from agent_execution e join delegated_subtask s on s.id = e.subtask_id
+            where s.work_id = :workId
+            order by e.id
+            """, nativeQuery = true)
+    List<Long> findWorkRunIds(@Param("workId") Long workId);
+
+
+    /**
+     * {@code receiverId} 가 결과를 바로 받아 간 일들의 모든 하위 작업 실행이다. 받은 실행 칸에는 색인이 없어 받은 실행의 대화 안에서만 찾는다.
+     */
+    @Query(value = """
+            select e.id from agent_execution e join delegated_subtask s on s.id = e.subtask_id
+            where s.work_id in (
+                select x.work_id from agent_execution r join delegated_subtask x on x.id = r.subtask_id
+                where r.conversation_id = (select a.conversation_id from agent_execution a where a.id = :receiverId)
+                  and r.result_received_by_execution_id = :receiverId)
+            order by e.id
+            """, nativeQuery = true)
+    List<Long> findReceivedWorkRunIds(@Param("receiverId") Long receiverId);
 }

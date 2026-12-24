@@ -212,7 +212,7 @@ get_order는 list_orders의 페이지와 별개로 주문 하나를 반환한다
 시장 일정은 API가 반환한 3영업일 정보 그대로다. 모든 응답 시각은 KST(+09:00)이며 날짜를 계산하거나 세션을 합치지 않는다. 국내는 KRX+NXT 통합 세션이고 장전·장후 시간외종가는 제외된다. 미국은 `dayMarket`, `preMarket`, `regularMarket`, `afterMarket`을 각각 보존한다. 휴장과 부분 휴장의 null도 바꾸지 않는다.
 세 조회는 `MARKET_INFO` 그룹의 공용 큐를 사용하며 최소 간격은 334ms다. 두 도구의 metadata는 현재 빈 객체다. 인자 검증은 HTTP 전송 전에 끝나며 같은 통화 쌍, 실제로 없는 날짜, 초를 생략하거나 시간대가 없는 시각과 추가 인자를 거절한다.
 
-`connector_guard.py`는 `execution_guard`가 있을 때만 전체 선언 원문인 `declared`를 재귀 키 정렬, 공백 없는 UTF-8 JSON으로 직렬화해 SHA-256을 계산한다. 도구 추가도 그 SHA를 바꾸므로 보호 선언이 있는 플러그인에서는 이전 SHA에 묶인 승인 ticket이 무효가 된다. 이 플러그인은 `execution_guard`(`protocol` 은 `approval-claim-v2`, `prepare_tool` 은 `prepare_trade`, `operations` 는 `create_order`=`CREATE` 와 `cancel_order`=`CANCEL`, `scope_fields` 는 `account_seq`=`account`)를 선언하므로 해시 값이 있다. 도구 목록이나 선언을 바꾸면 이전 해시에 묶인 승인 ticket 이 무효가 된다. 조회 도구 33개와 브리핑 줄 도구, 준비 도구의 승인 정책은 `none`, 실행 도구 둘은 `always` 다. 도구 목록 반영은 운영 저장소의 절차에 따라 연결을 수동으로 다시 동기화해야 한다. 다시 동기화하지 않으면 바인딩이 새 manifest 의 보호 선언을 받지 못해 준비가 모두 거절된다.
+`connector/guard/core.py`는 `execution_guard`가 있을 때만 전체 선언 원문인 `declared`를 재귀 키 정렬, 공백 없는 UTF-8 JSON으로 직렬화해 SHA-256을 계산한다. 도구 추가도 그 SHA를 바꾸므로 보호 선언이 있는 플러그인에서는 이전 SHA에 묶인 승인 ticket이 무효가 된다. 이 플러그인은 `execution_guard`(`protocol` 은 `approval-claim-v2`, `prepare_tool` 은 `prepare_trade`, `operations` 는 `create_order`=`CREATE` 와 `cancel_order`=`CANCEL`, `scope_fields` 는 `account_seq`=`account`)를 선언하므로 해시 값이 있다. 도구 목록이나 선언을 바꾸면 이전 해시에 묶인 승인 ticket 이 무효가 된다. 조회 도구 33개와 브리핑 줄 도구, 준비 도구의 승인 정책은 `none`, 실행 도구 둘은 `always` 다. 도구 목록 반영은 운영 저장소의 절차에 따라 연결을 수동으로 다시 동기화해야 한다. 다시 동기화하지 않으면 바인딩이 새 manifest 의 보호 선언을 받지 못해 준비가 모두 거절된다.
 
 ### 섹터 조회
 

@@ -100,6 +100,9 @@ function singleWork(
     subtasks: [
       {
         subtaskId: 501,
+        offerIds: [],
+        asks: [],
+        lastStepAt: null,
         name: "LinkedIn 프로필 갱신",
         agent: CAREER,
         state: lineState,
