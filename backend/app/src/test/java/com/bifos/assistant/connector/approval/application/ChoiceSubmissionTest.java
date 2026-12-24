@@ -62,6 +62,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.sql.Timestamp;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -1081,23 +1082,47 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 비서가 그 호스트의 화면을 열거나 읽은 도구 호출이다. */
     private void opened(String host) {
-        int sequence = events.lastSequence(caller.id()) + 1;
-        events.save(ExecutionEvent.builder().executionId(caller.id()).sequence(sequence).eventType(ExecutionEventType.TOOL_COMPLETED)
+        opened(caller, host);
+    }
+
+
+    private void opened(AgentExecution run, String host) {
+        int sequence = events.lastSequence(run.id()) + 1;
+        events.save(ExecutionEvent.builder().executionId(run.id()).sequence(sequence).eventType(ExecutionEventType.TOOL_COMPLETED)
             .toolName("browser_page_open").toolCallId("lookup-" + sequence).detail(host).failed(false).occurredAt(clock.instant()).build());
     }
 
 
     @Test
-    @DisplayName("두 사이트에서 같은 상품을 같은 값에 냈고 뒤 사이트의 내역만 읽었으면, 판정이 앞 시도를 골라도 뒤 사이트만 실제 결제로 남는다")
-    void recordsPaidSiteOfReadHistory() {
+    @DisplayName("두 사이트에서 같은 상품을 같은 값에 냈고 뒤 사이트의 내역만 읽었는데 판정이 앞 사이트를 고르면, 어느 사이트에도 실제 결제를 남기지 않는다")
+    void skipsPaidSiteWhenJudgeDisagreesWithReadHistory() {
         var line = paidAgainElsewhere();
         var lookup = expired();
         opened("order.example.net");
 
         reportFound(lookup, line, 1, "example.com");
 
-        assertThat(reached("example.net")).isEqualTo("PAID");
+        assertThat(reached("example.net")).isEqualTo("PAY_CARD");
         assertThat(reached("example.com")).as("사지 않은 사이트").isEqualTo("PAY_CARD");
+    }
+
+
+    @Test
+    @DisplayName("내역 확인이 로그인으로 멈췄다가 새 실행으로 이어졌으면, 앞 실행에서 읽은 사이트의 주문을 새 실행이 읽은 사이트의 실제 결제로 남기지 않는다")
+    void countsSitesReadBeforeResume() {
+        var line = paidAgainElsewhere();
+        var lookup = expired();
+        var before = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(caller.agentId()).profileName(profile)
+            .conversationId(conversationId()).hermesSessionId("before-" + session).costMode(caller.costMode()).status(ExecutionStatus.SUCCEEDED)
+            .startedAt(clock.instant()).build());
+        jdbc.update("update agent_execution set subtask_id = ? where id = ?", subtaskId, before.id());
+        opened(before, "www.example.com");
+        opened("www.example.net");
+
+        reportFound(lookup, line, 1, "example.com");
+
+        assertThat(reached("example.net")).as("사지 않은 사이트").isEqualTo("PAY_CARD");
+        assertThat(reached("example.com")).isEqualTo("PAID");
     }
 
 
