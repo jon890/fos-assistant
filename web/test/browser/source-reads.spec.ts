@@ -56,7 +56,7 @@ async function openWithSourceReads(
         }
         turn.sourceReads = sourceReads;
         turn.activity = withActivity
-          ? { toolCount: 1, subagentCount: 0, durationMs: null }
+          ? { toolCount: 1, subagentCount: 0, durationMs: null, uses: [] }
           : null;
       }
       await route.fulfill({ response, json: asPage(turns) });

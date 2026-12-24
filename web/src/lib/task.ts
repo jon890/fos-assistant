@@ -9,6 +9,7 @@ export type TaskRunStatus = TaskRunView["status"];
 export type MissedPolicy = TaskView["missedPolicy"];
 export type NotifyPolicy = TaskView["notify"];
 export type TaskRequest = components["schemas"]["TaskRequest"];
+export type UpdateTaskRequest = components["schemas"]["UpdateTaskRequest"];
 export type ScheduleRequest = components["schemas"]["ScheduleRequest"];
 
 /** 화면에서 고르는 시각이다. `weekday` 는 0(일)부터 6(토)까지다 */

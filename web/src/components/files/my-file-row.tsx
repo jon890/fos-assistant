@@ -65,8 +65,8 @@ export function MyFileRow({
   onDelete(): void;
 }) {
   const name = displayName(item.path, item.title);
-  const conversationId = item.conversationId ?? null;
-  const conversationTitle = item.conversationTitle ?? null;
+  const conversationId = item.conversationId;
+  const conversationTitle = item.conversationTitle;
   return (
     <li
       data-testid="my-file"

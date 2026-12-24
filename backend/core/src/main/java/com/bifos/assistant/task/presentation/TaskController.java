@@ -6,6 +6,7 @@ import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskRequest;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskRunView;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskView;
+import com.bifos.assistant.task.presentation.TaskDtos.UpdateTaskRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -56,8 +57,9 @@ public class TaskController {
 
 
     @PutMapping("/{taskId}")
-    public TaskView update(@PathVariable UUID taskId, @Valid @RequestBody TaskRequest request) {
-        return TaskView.from(tasks.update(currentUser.require(), taskId, request.toInput()), serviceTime.zone());
+    public TaskView update(@PathVariable UUID taskId, @Valid @RequestBody UpdateTaskRequest request) {
+        return TaskView.from(
+            tasks.update(currentUser.require(), taskId, request.toInput(), request.baseHash()), serviceTime.zone());
     }
 
 
