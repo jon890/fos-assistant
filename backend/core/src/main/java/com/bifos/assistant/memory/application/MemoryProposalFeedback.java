@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 final class MemoryProposalFeedback {
 
     /**
-     * 제안의 판단 피드백 사건이다. 열쇠는 지금 화면의 {@code itemKey} 와 같고, 판은 판 번호다. 제목과 본문은 담지 않는다. 대화는 제안한
+     * 제안의 판단 피드백 사건이다. 열쇠는 {@code memory:<번호>} 이고, 판은 판 번호다. 제목과 본문은 담지 않는다. 대화는 제안한
      * 실행에서 기록기가 채운다.
      */
     static FeedbackEntry of(CurrentUser user, Memory memory, FeedbackEventType type, FeedbackActor actor, Instant now) {
