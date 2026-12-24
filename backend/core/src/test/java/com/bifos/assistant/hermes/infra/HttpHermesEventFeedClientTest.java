@@ -3,9 +3,9 @@ package com.bifos.assistant.hermes.infra;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
-import com.bifos.assistant.hermes.application.dto.ConnectorEventWatch;
+import com.bifos.assistant.hermes.domain.ConnectorEventWatch;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
