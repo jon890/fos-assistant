@@ -32,6 +32,11 @@ export type ResumeBriefing = (
 
 const BriefingResumeContext = createContext<ResumeBriefing | null>(null);
 
+/** 결과 메시지가 이어서 하기를 부르는 함수다. 기본 대화를 쓸 수 없으면 null 이다 */
+export function useResume(): ResumeBriefing | null {
+  return useContext(BriefingResumeContext);
+}
+
 /**
  * 메시지 목록의 답 줄에 넘기는 두 값이다. 결과 메시지 아래 할 일 카드(`ResultTodosProvider`)와 아침 브리핑의 [이어 하기] 다
  * (resume-yesterday 설계 「화면(PR2)」). 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다. `resume` 이 없으면 `resume` 속성이 있어도

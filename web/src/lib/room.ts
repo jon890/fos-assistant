@@ -62,7 +62,18 @@ export type RoomResult = {
   lines: RoomResultLine[];
   rootExecutionId: number | null;
   detail: string;
+  /** 지켜보기 결과의 작업이다. 다른 종류는 없다 */
+  watch?: { taskId: string; halted: boolean } | null;
 };
+
+/** 지켜보기 결과의 단추가 쓸 값이다. 작업 번호가 틀리면 단추를 그리지 않는다 */
+function watchOf(raw: unknown): RoomResult["watch"] {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { taskId, halted } = raw as Record<string, unknown>;
+  return typeof taskId === "string" && isPublicId(taskId)
+    ? { taskId, halted: halted === true }
+    : null;
+}
 
 /**
  * 결과 메시지면 그 값을, 머리는 있지만 읽지 못했거나 모르는 버전이면 `{ unreadable: true }` 를, 결과 메시지가 아니면 null 을 돌려준다.
@@ -106,6 +117,7 @@ export function roomResultOf(
     rootExecutionId:
       typeof value.rootExecutionId === "number" ? value.rootExecutionId : null,
     detail: typeof value.detail === "string" ? value.detail : "",
+    watch: watchOf(value.watch),
   };
 }
 

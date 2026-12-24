@@ -106,6 +106,8 @@ const MESSAGES: Record<string, string> = {
     "그사이 작업이 바뀌었어요. 쓰던 내용을 복사하고 화면을 새로 고쳐 주세요.",
   TASK_LIMIT_REACHED:
     "예약 작업은 10개까지 만들 수 있어요. 쓰지 않는 작업을 지워 주세요.",
+  TASK_DAILY_LIMIT_REACHED:
+    "하루에 확인할 수 있는 횟수를 넘어요. 지켜보는 일을 멈추거나 간격을 넓혀 주세요.",
   TASK_SCHEDULE_INVALID:
     "실행 시각을 다시 확인해 주세요. 반복 간격은 15분보다 짧을 수 없어요.",
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",

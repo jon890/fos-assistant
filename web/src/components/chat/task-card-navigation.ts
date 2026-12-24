@@ -5,11 +5,11 @@ import type { Turn } from "./message-types";
 import { scrollToTask } from "./task-stop-actions";
 import type { MessagePaging } from "./use-message-pages";
 
-/** 받은 줄 가운데 그 실행 번호의 답이다. 「대화에서 보기」 진입도 쓴다 */
+/** 받은 줄 가운데 그 실행 번호의 답이나 그 실행이 남긴 결과 메시지(지켜보기)다. 「대화에서 보기」 진입도 쓴다 */
 export function answerOf(turns: Turn[], executionId: number) {
   return turns.find(
     (turn): turn is Turn & { id: number } =>
-      turn.role === "ASSISTANT" &&
+      turn.role !== "USER" &&
       turn.executionId === executionId &&
       typeof turn.id === "number",
   );

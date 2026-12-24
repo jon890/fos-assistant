@@ -219,3 +219,13 @@ test("셸 사용 알림은 실행 기록 화면으로 가고, 번호가 숫자�
     null,
   );
 });
+
+test("결과 메시지 알림은 그 결과를 낸 실행 번호를 붙여 기본 대화로 간다", () => {
+  const target = (targetId: string | null) =>
+    notificationHref(view({ targetType: "RESULT_MESSAGE", targetId }));
+  assert.equal(target("42"), "/?result=42");
+  assert.equal(target("../x"), "/");
+  assert.equal(target(null), "/");
+  assert.equal(roomEntryQuery({ result: "42" }), "?result=42");
+  assert.equal(roomEntryQuery({ result: "4 2" }), "");
+});

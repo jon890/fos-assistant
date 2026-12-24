@@ -75,6 +75,8 @@ export function TaskForm({
   onSaved?: (saved: TaskView) => void;
 }) {
   const router = useRouter();
+  // 지켜보기는 알림, 놓친 실행, 모델 단계를 종류가 정하고 되풀이하는 시각만 받는다.
+  const watch = task?.kind === "WATCH";
   const initial = task ? choiceOf(task.schedule) : null;
   const [title, setTitle] = useState(task?.title ?? "");
   const [instruction, setInstruction] = useState(task?.instruction ?? "");
@@ -241,13 +243,13 @@ export function TaskForm({
             setKind(event.target.value as ScheduleChoice["kind"])
           }
         >
-          {(Object.keys(KIND_LABELS) as ScheduleChoice["kind"][]).map(
-            (value) => (
+          {(Object.keys(KIND_LABELS) as ScheduleChoice["kind"][])
+            .filter((value) => !watch || value !== "once")
+            .map((value) => (
               <option key={value} value={value}>
                 {KIND_LABELS[value]}
               </option>
-            ),
-          )}
+            ))}
         </NativeSelect>
       </Field>
       {kind === "weekly" ? (
@@ -329,47 +331,55 @@ export function TaskForm({
           </p>
         </Field>
       )}
-      <Field id="task-missed-policy" label="놓친 실행">
-        <NativeSelect
-          id="task-missed-policy"
-          value={missedPolicy}
-          onChange={(event) =>
-            setMissedPolicy(event.target.value as MissedPolicy)
-          }
-        >
-          <option value="RUN_ONCE">한 번만 실행</option>
-          <option value="SKIP">건너뛰기</option>
-        </NativeSelect>
-      </Field>
-      <Field id="task-notify" label="알림">
-        <NativeSelect
-          id="task-notify"
-          value={notify}
-          onChange={(event) => setNotify(event.target.value as NotifyPolicy)}
-        >
-          <option value="ALWAYS">늘 알림</option>
-          <option value="ON_FAILURE">실패만 알림</option>
-          <option value="NEVER">알리지 않음</option>
-        </NativeSelect>
-      </Field>
-      <Field id="task-model-tier" label="모델 단계">
-        <NativeSelect
-          id="task-model-tier"
-          value={modelTier}
-          onChange={(event) =>
-            setModelTier(event.target.value as ModelTierCode | "")
-          }
-        >
-          <option value="">기본값</option>
-          {(Object.keys(MODEL_TIER_LABELS) as ModelTierCode[]).map((code) => (
-            <option key={code} value={code}>
-              {tierLines[code] === undefined
-                ? MODEL_TIER_LABELS[code]
-                : `${MODEL_TIER_LABELS[code]} · ${tierLines[code]}`}
-            </option>
-          ))}
-        </NativeSelect>
-      </Field>
+      {watch ? null : (
+        <>
+          <Field id="task-missed-policy" label="놓친 실행">
+            <NativeSelect
+              id="task-missed-policy"
+              value={missedPolicy}
+              onChange={(event) =>
+                setMissedPolicy(event.target.value as MissedPolicy)
+              }
+            >
+              <option value="RUN_ONCE">한 번만 실행</option>
+              <option value="SKIP">건너뛰기</option>
+            </NativeSelect>
+          </Field>
+          <Field id="task-notify" label="알림">
+            <NativeSelect
+              id="task-notify"
+              value={notify}
+              onChange={(event) =>
+                setNotify(event.target.value as NotifyPolicy)
+              }
+            >
+              <option value="ALWAYS">늘 알림</option>
+              <option value="ON_FAILURE">실패만 알림</option>
+              <option value="NEVER">알리지 않음</option>
+            </NativeSelect>
+          </Field>
+          <Field id="task-model-tier" label="모델 단계">
+            <NativeSelect
+              id="task-model-tier"
+              value={modelTier}
+              onChange={(event) =>
+                setModelTier(event.target.value as ModelTierCode | "")
+              }
+            >
+              <option value="">기본값</option>
+              {(Object.keys(MODEL_TIER_LABELS) as ModelTierCode[]).map(
+                (code) => (
+                  <option key={code} value={code}>
+                    {tierLines[code] === undefined
+                      ? MODEL_TIER_LABELS[code]
+                      : `${MODEL_TIER_LABELS[code]} · ${tierLines[code]}`}
+                  </option>
+                ),
+              )}
+            </NativeSelect>
+          </Field>
+        </>
+      )}
       <div>
         <Button type="submit" loading={saving} loadingText="저장하는 중">
           저장

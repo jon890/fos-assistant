@@ -150,7 +150,7 @@ export function useMessagePages(context: PagesContext) {
     const found = turns.some((turn) =>
       "messageId" in target
         ? turn.id === target.messageId
-        : turn.role === "ASSISTANT" &&
+        : turn.role !== "USER" &&
           typeof turn.id === "number" &&
           turn.executionId === target.executionId,
     );

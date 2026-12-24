@@ -9,7 +9,8 @@ test.beforeEach(async ({ page }) => {
   // 검사 사용자의 작업을 모두 지워 목록이 비어 있게 한다.
   const listed = await page.request.get("/api/tasks");
   expect(listed.ok()).toBeTruthy();
-  for (const task of (await listed.json()) as { id: string }[]) {
+  const { tasks } = (await listed.json()) as { tasks: { id: string }[] };
+  for (const task of tasks) {
     const removed = await page.request.delete(`/api/tasks/${task.id}`);
     expect(removed.ok()).toBeTruthy();
   }
