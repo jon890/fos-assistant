@@ -15,7 +15,6 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
 import com.bifos.assistant.shared.contract.chat.FinishedMember;
-import com.bifos.assistant.shared.contract.chat.FinishedStateView;
 import com.bifos.assistant.shared.contract.common.AgentLabelView;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
