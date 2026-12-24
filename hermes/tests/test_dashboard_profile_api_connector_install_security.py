@@ -129,7 +129,7 @@ class ProfileApiConnectorInstallSecurityTest(support.ProfileApiRouteTest):
         seam = sys.modules["hermes_cli.dashboard_auth.token_auth"]
         with mock.patch.object(seam, "authenticate_token", return_value=(types.SimpleNamespace(provider="other"), None)):
             self.assertEqual(self.connector_probe(), 401)
-            self.assertEqual(self.request("/api/env", "DELETE", token="valid", body={"profile": "alice", "key": "DEMO_TOKEN"}), 401)
+            self.assertEqual(self.request("/api/env", "PUT", token="valid", body=self.env_body(profile="alice")), 401)
 
     def test_connector_preserves_external_edits(self):
         """외부에서 바꾼 환경 변수를 복원으로 덮지 않는다."""

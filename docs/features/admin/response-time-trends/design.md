@@ -82,9 +82,9 @@ PR2 를 PR1 보다 먼저 한다(스펙 DECISION12, 사용자 2026-12-08). PR2 �
 
 | 입력 | 남기는 값과 근거 |
 | --- | --- |
-| `post_api_request` | 성공한 공급자 응답마다 `turn_id`, `api_request_id`, `started_at`, `ended_at`, `api_duration`, `usage`를 받는다. 끝 시각과 초 단위 길이는 밀리초로 변환한다. 최종 답만 받는 `post_llm_call`은 쓰지 않는다. 실패 시도와 제목, 압축 등 보조 호출은 이 보고에서 제외한다. 한 응답을 받기까지 Hermes 내부에서 재시도한 시간은 훅이 준 구간에 포함될 수 있다. [Hermes 응답 훅 구현](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/turn_response_intake.py#L59-L103) |
-| 토큰 | `usage.prompt_tokens`와 `usage.output_tokens`를 각각 전체 입력과 출력으로 읽는다. Hermes의 `usage.input_tokens`는 캐시 버킷을 더하기 전 값이다. `usage`가 없으면 토큰 값은 비워 둔다. [훅의 사용량 요약](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/api_request_hooks.py#L35-L49), [Hermes 토큰 정의](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/usage_pricing.py#L66-L86) |
-| 캐시 읽기 | 양수는 보고값으로 쓴다. 훅은 미보고도 0으로 정규화하므로, 사용량이 있고 아래 공급자와 API 모드 조합에 해당할 때만 0을 캐시를 읽지 않은 값으로 쓴다. 나머지 조합의 0은 미보고로 둔다. [Hermes 사용량 정규화](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/usage_pricing.py#L667-L765) |
+| `post_api_request` | 성공한 공급자 응답마다 `turn_id`, `api_request_id`, `started_at`, `ended_at`, `api_duration`, `usage`를 받는다. 끝 시각과 초 단위 길이는 밀리초로 변환한다. 최종 답만 받는 `post_llm_call`은 쓰지 않는다. 실패 시도와 제목, 압축 등 보조 호출은 이 보고에서 제외한다. 한 응답을 받기까지 Hermes 내부에서 재시도한 시간은 훅이 준 구간에 포함될 수 있다. [Hermes 응답 훅 구현](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_response_intake.py#L97-L146) |
+| 토큰 | `usage.prompt_tokens`와 `usage.output_tokens`를 각각 전체 입력과 출력으로 읽는다. Hermes의 `usage.input_tokens`는 캐시 버킷을 더하기 전 값이다. `usage`가 없으면 토큰 값은 비워 둔다. [훅의 사용량 요약](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/api_request_hooks.py#L35-L49), [Hermes 토큰 정의](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/usage_pricing.py#L67-L87) |
+| 캐시 읽기 | 양수는 보고값으로 쓴다. 훅은 미보고도 0으로 정규화하므로, 사용량이 있고 아래 공급자와 API 모드 조합에 해당할 때만 0을 캐시를 읽지 않은 값으로 쓴다. 나머지 조합의 0은 미보고로 둔다. [Hermes 사용량 정규화](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/usage_pricing.py#L716-L782) |
 | `on_session_end` | 같은 turn에서 관측한 고유 응답 수를 마지막 표식으로 보낸다. 응답 수는 전송 성공 횟수와 별도로 센다. 중복 훅은 같은 순번을 쓴다. 워커가 호출 또는 종료를 보내지 못하면 비교 결과를 불완전으로 남긴다. [Hermes 확장 지점 계약](../../../../hermes/docs/contract/extension-points.md) |
 
 0을 집계하는 조합은 fos-ctx의 모델 호출 처리 코드에 상수로 둔다. 훅의 `provider`와 `api_mode`로 판단하고, 서버에는 결정된 캐시 수치만 보낸다. 중계 공급자는 같은 API 모드를 쓰더라도 확인된 조합을 상속하지 않는다. PR2에서 각 조합의 미적중 응답과 캐시 읽기 응답을 확인하고 해당 공급자 응답을 본뜬 테스트가 있는 경우에만 목록을 늘린다.

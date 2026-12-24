@@ -799,8 +799,7 @@ const ROOT_CONFIG = `${ROOT_MODEL}fallback_providers: []\nplugins:\n  enabled:\n
 
 /**
  * root 설정에 model 절이 없으면 운영과 같은 Codex 기본값을 앞에 더한다. 이미 있으면 건드리지 않는다.
- * 새 profile 은 root 의 model 절을 물려받는다. 없으면 profile 이 provider 없이 만들어져 실행마다
- * "Hermes is not connected to any AI provider" 로 끝난다(이 절이 생기기 전에 만든 데이터 자리가 그랬다).
+ * 새 에이전트 profile 은 이 절을 물려받지 않고 설정 틀의 기본 모델을 쓴다. root 자신의 실행이 이 절을 쓴다.
  */
 export function withRootModel(text: string): string {
   return /^model:/m.test(text) ? text : ROOT_MODEL + text;
