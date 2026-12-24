@@ -69,6 +69,7 @@ export async function readScreen(
   signal: AbortSignal,
   purchaseAssigned = false,
   frame?: { width: number; quality: number },
+  find?: string,
 ) {
   allowSite(beforeUrl, rules);
   const { frameTree } = await session.send("Page.getFrameTree");
@@ -90,7 +91,12 @@ export async function readScreen(
   const value = (await evaluate(
     photo
       ? expression
-      : pageExpression({ op: "read", purchaseAssigned, fieldValues: true }),
+      : pageExpression({
+          op: "read",
+          purchaseAssigned,
+          fieldValues: true,
+          find,
+        }),
   )) as PageValue;
   const documentUrl = value.url;
   if (documentUrl?.startsWith("chrome-error://"))
