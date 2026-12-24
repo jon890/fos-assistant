@@ -4,8 +4,8 @@
 - Date: 2026-12-04
 - **decision-type**: `architecture`
 - **areas**: `memory`, `security`, `data`
-- **현재 규칙의 원본**: [작업 지식 스펙](../features/memory/task-knowledge/spec.md) 의 DECISION4, DECISION14, DECISION18, DECISION31, DECISION33 과 [설계](../features/memory/task-knowledge/design.md) 의 "데이터", "모델 도구", "남기기", "실패 harness". 구현한 뒤에는 [기억](../features/memory/memory/README.md) 과 [`data-schema.md`](../../backend/docs/data-schema.md) 의 `memory` 절
-- [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](archive/ADR-20261204-memory-direct-save.md) 의 바로 저장 판정에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다. 개인 작업 지식의 바로 쓰기와 서비스 공용 범위는 아직 구현하지 않았다
+- **현재 규칙의 원본**: [작업 지식 스펙](../features/memory/task-knowledge/spec.md) 과 [설계](../features/memory/task-knowledge/design.md) 의 "데이터", "읽는 응답", "모델 도구", "공용 제안". 아래에 적힌 스펙의 DECISION 번호는 [이전 번호](../features/memory/task-knowledge/spec.md#앞-변경에서-이어지는-규칙) 다. 저장 구조는 [기억](../features/memory/memory/README.md) 과 [`data-schema.md`](../../backend/docs/data-schema.md) 의 `memory` 절
+- [ADR-012](../../backend/docs/adr/ADR-012-memory-는-사람이-승인한-것만-남는다.md) 와 [ADR-20261204 / memory-direct-save](archive/ADR-20261204-memory-direct-save.md) 의 바로 저장 판정에 개인 작업 지식의 예외를 둔다. [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 에 조립에 들지 않는 `task-knowledge` collection 을, [ADR-20261103 / memory-encryption](../../backend/docs/adr/ADR-20261103-memory-encryption.md) 에 평문인 서비스 공용 범위를, [ADR-092](ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 에 복구 어휘 `workaround` 를 더한다.
 
 ### 2026-12-05 개정: 공용 playbook 의 운영 원본
 
@@ -19,6 +19,22 @@
 - 기각한 대안: 공통 요령을 공통 지침의 새 절이나 도구 설명에 둔다. 브라우저를 쓰지 않는 실행에도 들어가거나 관리자가 고칠 수 없다(같은 스펙 DECISION1).
 - 공통 요령의 고침 제안은 그 실행 트리가 브라우저 화면 도구를 썼을 때만 저장한다. 사이트 제안과 같이 Control Plane 이 실행 기록으로 정한다.
 - 현재 규칙의 원본: [브라우저 공통 요령 설계](../features/browser/browser-playbook/design.md) 의 "브라우저 공통 항목의 자리", "배포가 사이트 파일을 한 번 정리하기", "고침 제안".
+
+### 2026-12-24 개정: 사이트의 사실은 공용 하나, 개인은 overlay
+
+사용자가 정한 방향이다. 사이트의 화면 위치와 절차, 막힘과 우회는 공용 playbook 에만 둔다. 개인이 갖는 것은 공용 절에 덧대는 overlay(늘 쓰는 옵션, 하지 않기)와 사이트 없는 일의 주제 요령이다. 이 개정은 아래 결정에서 셋을 바꾼다. 어긋나면 이 절이 이긴다.
+
+- **"`task_knowledge_read` 는 개인 요령 다음에 공용 파일을 읽는다" 를 대체한다.** 공용 절 하나에 그 사용자의 overlay 와 검토 전 제안을 붙여 한 번에 준다. 사이트의 사실은 공용이 이기고, 무엇을 고를지는 overlay 가 이긴다.
+- **"찾은 사이트 길을 개인 작업 지식으로 바로 쓴다" 를 대체한다.** 찾은 길의 원문은 공용 제안에만 있다. 처리되기 전에는 낸 사람에게만 돌려주고, 요청자의 HMAC 을 다시 내어 대조한다. 제안의 바탕이 된 공용 절 본문의 지문이 지금과 다르면 돌려주지 않는다. 승인 없이 바로 쓰는 것은 overlay 와 주제 요령이다.
+- **제안 조건에 예외를 하나 둔다.** 그 사이트에서 일하지 않았어도, 사람이 직접 보낸 질문의 실행이고 그 대화가 바깥 글을 읽지 않았으면 사용자가 말해 준 사이트의 사실을 공용 제안으로 받는다. 실행 기록으로 정하고 모델의 인자로 정하지 않는다. 브라우저 공통 요령에는 쓰지 않는다.
+
+사이트가 있는 옛 개인 요령은 배포 때 마이그레이션이 지운다. 옛 꼴을 읽거나 옮기는 코드를 두지 않는다.
+
+- 까닭: 개인 요령이 공용과 겹쳐 쌓이고 먼저 읽혀, 공용을 고쳐도 낡은 개인 절차가 이겼다.
+- 기각한 대안: 개인 요령을 두고 낡은 것을 가려낸다. 어느 글이 낡았는지는 화면을 봐야 알고 서버가 정할 수 없다.
+- 기각한 대안: 제안에 사용자 번호를 두어 돌려준다. 관리자에게 출처를 숨기는 규칙이 깨진다.
+- 감당할 것: overlay 에 사이트의 사실이 들어가는지는 모델이 가른다. 잘못 들어가도 공용이 이기고, 평가 문항으로 본다.
+- 현재 규칙의 원본: [작업 지식 설계](../features/memory/task-knowledge/design.md) 의 "overlay 의 꼴", "검토 전 제안을 찾은 사람에게 주기", "공용 제안".
 
 ### 결정
 

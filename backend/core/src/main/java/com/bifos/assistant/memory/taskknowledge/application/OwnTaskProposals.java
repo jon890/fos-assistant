@@ -100,7 +100,7 @@ public class OwnTaskProposals {
     @Transactional
     public void withdraw(CurrentUser user, Long id) {
         if (!remove(user.id(), id, null)) {
-            throw new ApiException(ErrorCode.MEMORY_NOT_FOUND, "task proposal not found");
+            throw new ApiException(ErrorCode.MEMORY_NOT_FOUND, "이미 처리됐거나 없는 제안이에요.");
         }
     }
 
