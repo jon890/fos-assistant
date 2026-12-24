@@ -2,7 +2,7 @@ import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { clippedText } from "./clipped-text.ts";
 import { horizontalOverflow } from "./screens.ts";
 
-/** 글자를 키우는 두 가지 길이다. 팩을 고르는 화면이 아직 없어 `<html>` 을 직접 바꾼다. */
+/** 글자를 키우는 두 가지 길이다. 화면마다 팩을 고르러 가지 않게 `<html>` 을 직접 바꾼다. */
 export const LARGE_TEXT_WAYS = {
   // 브라우저의 글자 크기 설정과 같다. 팩의 크기와 간격은 모두 rem 이라 함께 커진다.
   "글자 200%": (html: HTMLElement) => {
