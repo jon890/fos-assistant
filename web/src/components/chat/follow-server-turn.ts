@@ -12,7 +12,7 @@ type Context = Pick<
   | "conversationIdRef"
   | "sentTurnToken"
   | "autoTurn"
-  | "currentExecutionId"
+  | "observedTurnFilter"
   | "selectionVersion"
   | "setNotFound"
   | "setTurns"
@@ -24,15 +24,18 @@ type Context = Pick<
   Pick<ConversationHistory, "beginObserving">;
 
 /**
- * 서버가 대기 줄에 넣은 글로 연 turn 을 받는 함수를 만든다(eval-screen-actions 설계 「다시 시도」). 그 turn 은 대화 단위 SSE 가 그리는 지금
- * 길로 오고, 이 함수는 SSE 가 붙기 전에 열려 사건을 놓친 turn 만 맞춘다. 이 화면이 이미 그리는 turn 이 있으면 아무것도 하지 않는다. 이력을
- * 다시 읽고, 돌고 있으면 보는 중 상태로 넘겨 폴링이 그린다. 아직 열리지 않은 turn 은 뒤에 오는 SSE 사건이 연다.
+ * 서버가 연 turn 을 받는 함수를 만든다. 대기 줄에 넣은 글로 연 turn(eval-screen-actions 설계 「다시 시도」)과, 대화 단위 SSE 가 끊긴 사이
+ * 열린 자동 turn 이 쓴다. 그 turn 은 대화 단위 SSE 가 그리는 지금 길로 오고, 이 함수는 SSE 가 붙기 전에 열려 사건을 놓친 turn 만 맞춘다.
+ * 이 화면이 이미 그리는 turn 이 있으면 아무것도 하지 않는다. 이력을 다시 읽고, 돌고 있으면 보는 중 상태로 넘겨 폴링이 그린다. 아직 열리지
+ * 않은 turn 은 뒤에 오는 SSE 사건이 연다.
+ *
+ * <p>실행 번호(`currentExecutionId`)는 답이 끝난 뒤에도 남으므로 그리는 중인지를 그것으로 판단하지 않는다.
  */
 export function followServerTurnOf({
   conversationIdRef,
   sentTurnToken,
   autoTurn,
-  currentExecutionId,
+  observedTurnFilter,
   selectionVersion,
   setNotFound,
   setTurns,
@@ -47,7 +50,7 @@ export function followServerTurnOf({
       conversationIdRef.current !== id ||
       sentTurnToken.current !== null ||
       autoTurn.current !== null ||
-      currentExecutionId.current !== null;
+      observedTurnFilter.current !== null;
     if (drawing()) return;
     const version = selectionVersion.current;
     let running: RunningTurn | null = null;
@@ -82,3 +85,5 @@ export function followServerTurnOf({
     if (running?.running) beginObserving(id, version, running);
   };
 }
+
+export type FollowServerTurn = ReturnType<typeof followServerTurnOf>;
