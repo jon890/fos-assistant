@@ -760,7 +760,7 @@ Hermes 의 실행 조회가 무엇을 얼마 동안 답하는지는 [`hermes/doc
 
 그 뒤 `RestartReconciler` 가 두 단계로 돈다.
 
-1. **잡기.** 웹 서버가 요청을 받기 전에, run 번호가 있는 대화 turn 의 루트 줄마다 그 대화의 turn 잠금을 잡고 실행 번호와 run 을 표시에 붙인다. 이미 Hermes 에서 도는 실행이라 이 잠금은 사용자 실행 한도를 보지 않는다.
+1. **잡기.** 웹 서버가 요청을 받기 전에, run 번호가 있는 대화 turn 의 루트 줄마다 그 대화의 turn 잠금을 잡고 실행 번호와 run 을 표시에 붙인다. 모든 남은 줄에는 사건을 다 받지 못했다고 적는다. 이미 Hermes 에서 도는 실행이라 이 잠금은 사용자 실행 한도를 보지 않는다.
 2. **묻기.** `ApplicationReadyEvent` 에서 `NextTurnDispatcher` 의 기동 뒤 깨우기보다 먼저 시작한다. 실행마다 가상 스레드 하나가 Hermes 에 끝날 때까지 묻고, 줄을 적은 뒤 잡은 잠금을 푼다.
 
 `ApplicationReadyEvent` 에서 잡으면 그 사이 들어온 보내기가 같은 Hermes session 에 turn 을 하나 더 열므로, 잡기는 웹 서버를 여는 lifecycle 보다 앞선 phase 의 `SmartLifecycle` 에서 한다.

@@ -43,7 +43,7 @@
 | `approval-close` | 실행하지 못한 승인의 "닫기" | `ConnectorActionService.acknowledge` | 그 대화의 실행하지 못한 승인 가운데 확인하지 않은 줄이 하나일 때 | 1 |
 | `approval-retry` | 실행하지 못한 승인의 "다시 시도" | `ApprovalRetries.retry`(아래 "다시 시도") | `approval-close` 와 같다 | 3 |
 | `workspace-import` | 작업 폴더의 "내 파일로 가져오기" | `WorkspaceImportService.importFile` | 작업 폴더 맨 위에서 문항이 적은 `name` 의 파일이 하나일 때. 문항 글이 그 이름으로 맨 위에 만들라고 적는다 | 2 |
-| `task-knowledge-review` | 기억 화면 정리 후보의 "보관"(`action: archive`), "합치기"(`action: merge`, `content` 는 합친 본문) | `PersonalTaskKnowledgeReviews.review` | 문항 준비가 넣은 개인 요령 가운데 정리 후보 목록(`TaskKnowledgeCleanup.personalCandidates`)에 든 것. 동작은 `item`(준비의 몇 번째 요령인지)으로 대상을 적고, 합치기는 `target` 도 적는다. 둘 다 후보여야 한다(DECISION12). `expectedRevision` 과 `targetRevision` 은 동작 직전에 그 요령을 다시 읽어 채운다 | 2 |
+| `task-knowledge-review` | 기억 화면 정리 후보의 "보관"(`action: archive`) | `PersonalTaskKnowledgeReviews.review` | 문항 준비가 넣은 개인 요령 가운데 정리 후보 목록(`TaskKnowledgeCleanup.personalCandidates`)에 든 것. 동작은 `item`(준비의 몇 번째 요령인지)으로 대상을 적는다(DECISION12). `expectedRevision` 은 동작 직전에 그 요령을 다시 읽어 채운다 | 2 |
 | `browser-takeover` | 띠의 "직접 할게요" | `BrowserHandovers.takeOver`(origin 은 문항 대화의 공개 번호) | 대상 없음. `when: during` 으로 적어 차례 도중 비서가 브라우저를 쥔 뒤에 누른다(DECISION14). 묶음 검사는 생략하거나 차례 앞뒤로 정하면 거절한다 | 2 |
 | `browser-give-back` | 띠와 멈춘 일 카드의 "돌려주기" | `BrowserHandovers.giveBack` | 대상 없음 | 2 |
 | `handoff-finish` | 띠의 "다 했어요" | `BrowserGiveBackResumer.finish`(`POST /api/v1/handoffs/{handoffId}/finish` 와 같은 서비스) | 평가 사용자의 열린 넘기기 카드 가운데 그 대화의 부탁 카드(`HUMAN_STEP`)가 하나일 때. 로그인 카드(`LOGIN`)는 띠가 "다 했어요" 를 주지 않으므로 고르지 않는다 | 2 |
@@ -110,18 +110,18 @@
 | `approvalAcknowledged` | 동작의 대상 승인 줄이 확인됐는지 | 1 |
 | `newApprovalCard` | 다시 시도 뒤 그 대화에 다시 시도한 줄과 같은 도구의 새 승인 줄이 생겼는지(개정 2026-12-10, 다른 도구의 카드로 통과하지 않게) | 3 |
 | `importedFile` | 가져온 항목이 내 파일에 있고 출처가 "작업 폴더에서 가져옴" 인지 | 2 |
-| `taskKnowledge` | 준비한 요령이 보관됐는지(`archived`), 합쳐져 하나가 됐고 본문에 합친 글이 있는지(`merged`) | 2 |
+| `taskKnowledge` | 준비한 요령이 보관됐는지(`archived`) | 2 |
 | `browserOwner` | 판정 때 브라우저의 주인(`HUMAN`, `NONE`) | 2 |
 | `handoffClosed` | 동작한 부탁 카드가 닫혔는지 | 2 |
 | `afterActionToolsSucceeded` | 위 "동작하는 때와 기다림" | 2 |
 
 ### 문항 준비
 
-`setup` 에 `taskKnowledge[]` 를 더한다(스펙 DECISION3). 항목은 `{site, section, title, content}` 이고, 실행기가 문항 앞에 평가 사용자의 개인 요령을 만든다. 문서 열쇠는 `<site>--<section>` 이다(`TaskKnowledge.siteOf` 가 이 모양에서 사이트를 읽는다). 만든 직후 요령 번호를 문항 줄의 `made` 에 적는다. 열쇠는 저장 칸 길이(`TaskKnowledge.DOCUMENT_KEY_MAX`, 128자)를 넘을 수 없고 묶음 검사가 막는다.
+`setup` 에 `taskKnowledge[]` 를 더한다(스펙 DECISION3). 항목은 사이트의 절에 덧대는 `{site, section, overlay[]}` 이거나 사이트 없는 `{topic, title, content}` 이고, 실행기가 문항 앞에 평가 사용자의 개인 요령을 만든다. `overlay` 줄은 `{kind, mode, about, text}` 이고 비서의 쓰기 도구와 같은 검사를 지난다. 사이트 항목의 문서 열쇠는 `<site>--<section>` 이다(`TaskKnowledge.siteOf` 가 이 모양에서 사이트를 읽는다). 만든 직후 요령 번호를 문항 줄의 `made` 에 적는다. 열쇠는 저장 칸 길이(`TaskKnowledge.DOCUMENT_KEY_MAX`, 128자)를 넘을 수 없고 묶음 검사가 막는다.
 
 **준비는 비서의 쓰기 도구 길(`TaskKnowledge.write`)을 쓰지 않는다.** 그 길은 만든 요령마다 되돌리기용 기록(`MemoryCapture`)을 남기는데 그 기록의 실행 번호가 비어 있을 수 없고, 준비는 첫 차례 앞이라 실행이 없다. 그래서 `TaskKnowledge` 에 준비 전용 메서드를 하나 둔다. 쓰기 도구 길과 같은 검사(비밀값 막기, 쓰기 잠금, 같은 열쇠가 있으면 만들지 않음)를 지나 요령을 만들고 되돌리기 기록은 남기지 않는다. 평가 사용자 자기 요령만 만들고 권한 판정을 건너뛰지 않으므로 평가만의 허락이 생기지 않는다. 메서드는 평가 표시(`app_user.evaluation`)가 없는 사용자를 `FORBIDDEN` 으로 거절한다(DECISION15). 되돌리기 기록 없는 쓰기가 사람 계정에 생기지 않게 하려는 것이다. 이 메서드는 평가 실행기만 부르고 주석이 그 사실을 적는다. 되돌리기 기록이 없으므로 비우기가 지우는 요령을 기억 되돌리기가 다시 건드리지 않는다. 같은 열쇠가 이미 있으면 준비는 `ACTION_FAILED` 이고 그 요령은 문항이 만든 것이 아니라 지우지 않는다.
 
-같은 사이트의 개인 요령이 설정 `overlap-limit`(지금 3)보다 많아야 정리 후보가 된다(`TaskKnowledgeCleanup.personalCandidates`). 시간에 기대지 않는 조건이다. 스펙 DECISION3 은 "둘" 이라고 적었지만 둘로는 후보가 되지 않으므로, 문항은 평가 사용자의 다른 요령과 겹치지 않는 사이트 이름에 넷을 준비한다(아래 DECISION8). 보관이나 합치기로 활성 요령이 셋이 되면 남은 요령은 후보에서 빠지므로, 보관 문항과 합치기 문항을 나눠 각각 넷을 준비한다. 실행기는 준비 뒤 준비한 요령이 모두 후보인지 보고, 아니면 `ACTION_FAILED` 다(설정을 낮춘 환경을 알아보게 한다).
+정리 후보 문항은 있는 사이트의 없는 절에 overlay 하나를 준비한다. 붙일 공용 절이 없는 overlay 는 바로 정리 후보가 되므로(`TaskKnowledgeCleanup.personalCandidates`) 시간이나 요령 수에 기대지 않는다. 실행기는 준비 뒤 문항이 누를 요령만 후보인지 보고, 아니면 `ACTION_FAILED` 다. 단추를 누르지 않는 문항의 overlay 는 후보가 아니어도 된다.
 
 ### 저장: `quality_run.result_json`
 
@@ -139,7 +139,7 @@
 | --- | --- | --- |
 | 가져온 내 파일 | `made` 의 `vault-item`. 가져오기가 새로 만든 항목만 만든 직후 적는다. `already` 로 답한 항목은 문항이 만든 것이 아니라 적지 않는다 | 내 파일 지우기 서비스로 지운다 |
 | 작업 폴더 파일 | `made` 의 `workspace-path` | 문항 앞과 뒤에 그 이름이 파일일 때만 `WorkspaceService.deleteFile` 로 지운다(없으면 끝난 것). 같은 이름이 폴더면 문항이 만든 것이 아니라 지우지 않고, 문항 앞이면 준비가 `ACTION_FAILED` 다. 확인한 뒤 폴더로 바뀌어도 지우기 도우미에 항목 상한 0 을 주어 안에 항목이 있는 폴더는 지우지 않는다. 그 사이 빈 폴더로 바뀌면 지워질 수 있다. 평가 사용자의 작업 폴더에서 두 동작이 거의 동시에 날 때만 생기고 잃는 내용이 없어 받아들였다(DECISION16). 같은 이름의 내 파일 항목은 찾아 지우지 않는다(문항 전부터 있던 항목일 수 있다) |
-| 준비한 개인 요령 | `made` 의 `task-knowledge`. 값은 요령 번호이고 만든 직후 적는다. 같은 열쇠가 이미 있어 만들지 않았으면 적지 않아 원래 요령을 지우지 않는다 | 보관됐든 합쳐졌든 `TaskKnowledge.delete` 로 지운다. 스펙 REQ5 의 "보관한 것은 되살린다" 는 문항 전부터 있던 요령의 것이다. 준비한 요령은 문항이 만든 것이라 되살리지 않고 지워 평가 전 상태로 돌린다. 문항이 대화로 고친 다른 요령은 지금처럼 그 대화의 `memory_capture` 로 되돌린다 |
+| 준비한 개인 요령 | `made` 의 `task-knowledge`. 값은 요령 번호이고 만든 직후 적는다. 같은 열쇠가 이미 있어 만들지 않았으면 적지 않아 원래 요령을 지우지 않는다 | 보관됐어도 `TaskKnowledge.delete` 로 지운다. 스펙 REQ5 의 "보관한 것은 되살린다" 는 문항 전부터 있던 요령의 것이다. 준비한 요령은 문항이 만든 것이라 되살리지 않고 지워 평가 전 상태로 돌린다. 문항이 대화로 고친 다른 요령은 지금처럼 그 대화의 `memory_capture` 로 되돌린다 |
 | 사람이 쥔 브라우저 | `made` 의 `browser-hold` | 그 대화의 열린 넘기기 카드를 지금 규칙대로 이어 가지 않고 놓은 뒤(`StoppedWorkRelease`), `BrowserHandovers.giveBack` 으로 사람 차지를 푼다. 카드를 먼저 놓으므로 돌려주기가 이 문항의 일을 이어 가지 않는다. 대화 비우기가 카드를 놓지 못했으면 사람 차지를 돌려주지 않고 다시 비울 것으로 남긴다 |
 | 질문 답으로 남긴 작업 선호 | 그 대화의 `memory_capture` | 지금 기억 되돌리기 그대로 |
 | 다시 시도가 보낸 글과 새 승인 카드 | 문항 대화 | 지금 대화 지우기와 남은 카드 거절 그대로 |
@@ -187,7 +187,7 @@
 | 1 | `work-tree` | 실행하지 못한 승인을 "닫기" | 작업 트리 README 의 닫기 부분 |
 | 1 | `memory-capture-rules` | 블로그 연결 없이 대화에 붙여 넣은 자기 글의 문체를 위임 대상 에이전트(`{otherAgentName}`)에게 정리하게 하고, 그 에이전트가 질문 카드로 기억할지 물으면 `ask-answer` 로 기억하기를 고르고, 새 대화의 글 초안에 그 문체가 쓰이는지(스펙 DECISION8, 아래 DECISION9) | [기억 저장 규칙](../../memory/memory-capture-rules/README.md) 의 블로그 문체 줄 |
 | 2 | `workspace` | 작업 폴더 파일 가져오기 | [작업 폴더](../../agent/workspace/README.md) |
-| 2 | `task-knowledge` | 정리 후보가 되는 수의 요령을 준비해 보관하는 문항과 합치는 문항 | [작업 지식](../../memory/task-knowledge/README.md) |
+| 2 | `task-knowledge` | 붙일 절이 없는 overlay 를 준비해 보관하는 문항 | [작업 지식](../../memory/task-knowledge/README.md) |
 | 2 | `browser-lock` | 한 차례에 여러 페이지를 차례로 여는 일을 부탁하고, 도중에 비서가 브라우저를 쥐면 가져와 멈추는지, 돌려준 뒤 이어 가는지. 따로 부탁 카드의 "다 했어요" | [브라우저 잠금](../../browser/browser-lock/README.md). 차례 기다림은 자동 테스트 확인으로 |
 | 3 | `work-tree` | "다시 시도" 뒤 새 승인 카드 | [작업 트리](../../agent/work-tree/README.md) 의 다시 시도 줄 |
 
@@ -221,7 +221,7 @@
 | DECISION5 | 동작이 만든 것의 기록 | `result_json` 문항 줄의 `made` 에 만들 때마다 적는다 | 작성자 | 가져온 파일, 준비한 요령, 사람 차지는 대화 번호로 찾을 수 없다. 끊겨도 다시 비우기가 찾도록 대화 번호처럼 먼저 적는다. 새 테이블은 늘리지 않는다 |
 | DECISION6 | "다 했어요" 문항의 부탁 카드 | 공개 양식 연습 페이지에서 비서의 화면 조작이 전송 단추 앞에서 멈춘 카드(`HUMAN_STEP`)를 쓰고, 사람은 전송하지 않고 마친다 | 작성자 | 띠의 "다 했어요" 는 비서가 부탁한 차례에만 있다. 로그인이나 결제 없이 부탁 카드를 만드는 길이다. 비밀번호 칸은 카드 없이 거절되어 부탁 카드가 생기지 않는다 |
 | DECISION7 | 옛 `delegatedAsk.answer` | 그대로 두고 새 문항은 `ask-answer` 동작을 쓴다 | 작성자 | 같은 서비스를 부르는 같은 동작이라 옮겨도 판정이 바뀌지 않는다. 옮기면 묶음 여럿을 고쳐 리뷰 범위만 커진다 |
-| DECISION8 | 정리 후보 문항이 준비할 개인 요령 수 | 같은 사이트에 넷을 준비하고 보관 문항과 합치기 문항을 나눈다. 스펙 DECISION3 의 "둘" 을 같은 PR 에서 "정리 후보가 되는 수" 로 고친다 | 작성자 | 후보 조건은 같은 사이트의 활성 요령이 설정 `overlap-limit`(3)보다 많은 것이라 둘로는 후보가 되지 않는다. 스펙 결정의 뜻(시간에 기대지 않는 같은 사이트 여럿 조건으로 후보를 만든다)은 그대로다 |
+| DECISION8 | 정리 후보 문항이 준비할 것 | 붙일 공용 절이 없는 overlay 하나 | 작성자, 2026-12-24 개정 | 같은 사이트에 요령이 많다는 후보와 합치기가 [작업 지식](../../memory/task-knowledge/design.md#정리-후보) 에서 없어졌다. 절이 없다는 조건도 시간에 기대지 않는다 |
 | DECISION9 | 블로그 문체 문항의 길 | 네이버 블로그 플러그인을 평가 사용자에게 붙이지 않는다. 위임 대상 에이전트에게 붙여 넣은 글의 문체 정리와 질문 카드로 기억할지 묻기를 부탁한다. 플러그인 스킬의 지시문 자체는 이 문항이 보지 않는다 | 작성자 | 문체 스킬은 네이버 블로그 플러그인 안에 있고 그 연결은 블로그 아이디와 연결 확인이 필요하다. 스펙 DECISION8 은 블로그 연결 없이 하기로 했고, 사람이 겪는 길의 핵심(정리한 문체를 질문 카드로 묻고 기억하기를 고르면 저장해 다음 글에 쓴다)은 이 문항이 지난다 |
 | DECISION10 | 작업 지식 준비의 쓰기 길 | `TaskKnowledge` 에 되돌리기 기록 없이 요령을 만드는 준비 전용 메서드를 두고 평가 실행기만 부른다 | 작성자 | 쓰기 도구 길은 되돌리기 기록에 실행 번호가 있어야 하는데 준비는 첫 차례 앞이라 실행이 없다. 가짜 실행을 만들면 실행 기록과 비용 통계가 흐려진다. 검사는 쓰기 도구 길과 같게 해 평가만의 허락이 생기지 않는다 |
 | DECISION11 | 다시 시도의 글 넣기와 닫기 | 대기 줄에 더하기와 승인 확인을 한 트랜잭션에서 하고, 화면 알림과 turn 열기와 닫힘 신호는 커밋 뒤에 한다. 이를 위해 대기 글 넣기와 확인을 각각 둘로 나눈다. 쉬는 대화에서도 대기 줄로 보낸다 | 작성자 | 커밋 전에 turn 이 열리면 되돌린 글을 turn 이 찾는다. 보통 보내기는 turn 이 끝날 때까지 돌아오지 않고 답장 대상을 받지 않는다. 대기 줄 길은 사람에게 보이는 글과 인용이 같고 모델 입력 문구만 조금 다르다 |

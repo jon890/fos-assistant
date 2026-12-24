@@ -84,6 +84,12 @@ public class PlaybookRoutes {
     }
 
 
+    /** 보통 실행에 보이는 그 사이트의 공용 원문이다. 읽기와 overlay 저장이 같은 절을 본다. */
+    public Optional<PlaybookSite> visible(String site, boolean lastChoice) {
+        return playbooks.findAvailable(site).map(source -> forIntake(ordinary(source), lastChoice));
+    }
+
+
     static boolean hasBrowserSections(Playbook book) {
         return book.sections().stream().anyMatch(section -> section.key().startsWith("browser-"));
     }

@@ -32,8 +32,7 @@ public class McpProductPageBrowser {
     public BrowserHtmlResponse read(McpPrincipal principal, JsonNode body) {
         McpCaller caller = callers.resolve(principal, TOOL, body == null ? null : body.get("_fos_ctx"));
         guard.requireCurrent(caller);
-        Long userId = caller.user().id();
-        if (!control.status(caller.user()).allowed() || tabs.running(userId).isEmpty()) {
+        if (!control.status(caller.user()).allowed() || tabs.running(caller.browserKey()).isEmpty()) {
             return BrowserHtmlResponse.unavailable();
         }
         String url = body.path("url").asString("");
@@ -47,7 +46,7 @@ public class McpProductPageBrowser {
         if (sites.isEmpty()) {
             return BrowserHtmlResponse.unavailable();
         }
-        BrowserHtmlResponse response = html.read(userId, url, sites.get());
+        BrowserHtmlResponse response = html.read(caller.browserKey(), url, sites.get());
         guard.requireCurrent(caller);
         return control.status(caller.user()).allowed() ? response : BrowserHtmlResponse.unavailable();
     }

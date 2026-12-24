@@ -196,7 +196,8 @@ public class RestartReconciler implements SmartLifecycle {
     /**
      * {@code RUNNING} 줄을 읽어 기억하고, 대화 turn 의 루트 줄마다 그 대화의 turn 잠금을 잡는다.
      *
-     * <p>Hermes 를 부르지 않고 실행 줄을 고치지 않는다. 이미 기억했거나 정하고 있는 줄은 건너뛴다. 부른 시각까지
+     * <p>Hermes 를 부르지 않는다. 실행 줄에는 사건을 다 받지 못했다는 표시만 남긴다. 다시 붙은 실행이 계속 도구를 쓰는
+     * 동안에도 그 표시가 보여야 한다. 이미 기억했거나 정하고 있는 줄은 건너뛴다. 부른 시각까지
      * 시작한 줄이 모두 대상이다.
      */
     public void claim() {
@@ -218,6 +219,7 @@ public class RestartReconciler implements SmartLifecycle {
             if (row.startedAt() != null && row.startedAt().isAfter(cutoff)) {
                 continue;
             }
+            recorder.interruptObservation(row.id());
             pending.put(row.id(), new Claimed(row, lockFor(row)));
         }
         claimed = true;

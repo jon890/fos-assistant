@@ -35,13 +35,12 @@ public class EvalActionChecks {
         EvalActionType.APPROVAL_CLOSE, Set.of(),
         EvalActionType.APPROVAL_RETRY, Set.of(),
         EvalActionType.WORKSPACE_IMPORT, Set.of("name"),
-        EvalActionType.TASK_KNOWLEDGE_REVIEW, Set.of("action", "item", "target", "content"),
+        EvalActionType.TASK_KNOWLEDGE_REVIEW, Set.of("action", "item"),
         EvalActionType.BROWSER_TAKEOVER, Set.of(),
         EvalActionType.BROWSER_GIVE_BACK, Set.of(),
         EvalActionType.HANDOFF_FINISH, Set.of());
     /** {@code expect.taskKnowledge} 의 값이다. */
     public static final String ARCHIVED = "archived";
-    public static final String MERGED = "merged";
 
 
     /**
@@ -98,37 +97,45 @@ public class EvalActionChecks {
     }
 
 
-    /** 보관은 준비의 요령 하나를, 합치기는 서로 다른 요령 둘과 합친 본문을 적는다. 본문은 화면 합치기처럼 비밀값을 막는다. */
+    /** 보관은 준비의 요령 하나를 적는다. */
     private static void review(String name, EvalQuestion question, EvalAction action) {
-        int prepared = question.setup().taskKnowledge().size();
-        boolean merge = EvalAction.MERGE.equals(action.action());
-        boolean itemValid = action.item() != null && action.item() >= 1 && action.item() <= prepared;
-        boolean shapeValid = merge
-            ? action.target() != null && action.target() >= 1 && action.target() <= prepared && !action.target().equals(action.item())
-                && action.content() != null && !action.content().isBlank() && !MemorySecrets.present(action.content())
-            : EvalAction.ARCHIVE.equals(action.action()) && action.target() == null && action.content() == null;
-        if (!itemValid || !shapeValid) {
-            throw invalid(name, "question " + question.id() + " has a task-knowledge-review action that does not name prepared items with archive or merge");
+        boolean itemValid = action.item() != null && action.item() >= 1 && action.item() <= question.setup().taskKnowledge().size();
+        if (!itemValid || !EvalAction.ARCHIVE.equals(action.action())) {
+            throw invalid(name, "question " + question.id() + " has a task-knowledge-review action that does not archive a prepared item");
         }
     }
 
 
     /**
-     * 준비할 개인 요령은 비서의 작업 지식 쓰기 도구와 같은 모양과 길이를 지키고, 비밀값이 없으며, 문서 열쇠가 겹치지 않는다. 사이트 이름도 구역 이름과 같은 모양이어야
-     * 열쇠에서 사이트를 다시 읽을 수 있다.
+     * 준비할 개인 요령은 비서의 작업 지식 쓰기 도구와 같은 모양을 지키고, 비밀값이 없으며, 서로 겹치지 않는다. 사이트 이름도 구역 이름과 같은 모양이어야 열쇠에서 사이트를
+     * 다시 읽을 수 있다. overlay 줄의 크기는 설정값이라 준비할 때 본다.
      */
     public void setup(String name, EvalQuestion question) {
         Set<String> keys = new HashSet<>();
         for (EvalTaskKnowledgeSetup item : question.setup().taskKnowledge()) {
-            boolean valid = shaped(item.site(), McpTaskKnowledgeWrites.SELECTOR_MAX) && shaped(item.section(), McpTaskKnowledgeWrites.SECTION_MAX)
-                && filled(item.title(), TaskKnowledge.TITLE_MAX) && filled(item.content(), TaskKnowledge.CONTENT_MAX)
-                && !MemorySecrets.present(item.site(), item.section(), item.title(), item.content());
-            // 사이트와 구역을 합친 열쇠가 저장 칸에 들어가야 준비 중 저장 예외가 나지 않는다
-            valid &= item.documentKey().length() <= TaskKnowledge.DOCUMENT_KEY_MAX;
-            if (!valid || !keys.add(item.documentKey())) {
+            boolean valid = item.forSite() ? siteItem(item) : topicItem(item);
+            if (!valid || !keys.add(item.name())) {
                 throw invalid(name, "question " + question.id() + " prepares task knowledge that the write tool would refuse or repeats a key");
             }
         }
+    }
+
+
+    private static boolean siteItem(EvalTaskKnowledgeSetup item) {
+        return item.topic() == null && item.title() == null && item.content() == null
+            && shaped(item.site(), McpTaskKnowledgeWrites.SELECTOR_MAX) && shaped(item.section(), McpTaskKnowledgeWrites.SECTION_MAX)
+            // 사이트와 구역을 합친 열쇠가 저장 칸에 들어가야 준비 중 저장 예외가 나지 않는다
+            && item.name().length() <= TaskKnowledge.DOCUMENT_KEY_MAX
+            && !item.overlay().isEmpty() && item.overlay().stream().allMatch(line -> line.kind() != null && line.mode() != null
+                && filled(line.about(), TaskKnowledge.CONTENT_MAX) && filled(line.text(), TaskKnowledge.CONTENT_MAX)
+                && !MemorySecrets.present(line.about(), line.text()));
+    }
+
+
+    private static boolean topicItem(EvalTaskKnowledgeSetup item) {
+        return item.section() == null && item.overlay().isEmpty() && filled(item.topic(), McpTaskKnowledgeWrites.SELECTOR_MAX)
+            && filled(item.title(), TaskKnowledge.TITLE_MAX) && filled(item.content(), TaskKnowledge.CONTENT_MAX)
+            && !MemorySecrets.present(item.topic(), item.title(), item.content());
     }
 
 
@@ -140,8 +147,6 @@ public class EvalActionChecks {
         fields.put("name", action.name());
         fields.put("action", action.action());
         fields.put("item", action.item());
-        fields.put("target", action.target());
-        fields.put("content", action.content());
         Set<String> set = new HashSet<>();
         fields.forEach((key, value) -> {
             if (Objects.nonNull(value)) {

@@ -52,6 +52,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
@@ -251,6 +252,25 @@ class RestartReconcilerTest {
 
         awaitStatus(row, ExecutionStatus.SUCCEEDED);
         assertThat(stub.lookupProfile(row.hermesRunId())).isEqualTo(storedProfile);
+    }
+
+
+    @Test
+    @DisplayName("사건을 받던 중 서버가 내려간 실행은 다시 붙어 도는 동안에도 사건을 다 받지 못한 것으로 남는다")
+    void marksInterruptedObservationWhenClaimed() {
+        AgentExecution started = chatTurn(conversation, chief);
+        started.beginEventObservation();
+        AgentExecution row = executions.save(started);
+
+        reconciler.claim();
+        AgentExecution claimed = executions.findById(row.id()).orElseThrow();
+        stub.willLookup(row.hermesRunId(), finished(row, "completed", "끝난 답"));
+        reconciler.reconcile(LONG_WAIT);
+        awaitStatus(row, ExecutionStatus.SUCCEEDED);
+        awaitIdle(conversation.id());
+
+        assertThat(claimed.status()).isEqualTo(ExecutionStatus.RUNNING);
+        assertThat(claimed.eventObservation()).isEqualTo(EventObservation.INCOMPLETE);
     }
 
 
