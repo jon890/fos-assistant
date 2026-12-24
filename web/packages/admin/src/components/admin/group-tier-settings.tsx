@@ -58,6 +58,17 @@ function offered(catalog: GroupModelCatalog | null, item: ModelTier): boolean {
   );
 }
 
+/** 그 단계의 모델이 가격을 몰라 하루 한도에서 0원으로 세는 모델인가. 가격표를 읽지 못했으면 알 수 없어 아니라고 본다 */
+function unpriced(catalog: GroupModelCatalog | null, item: ModelTier): boolean {
+  return (
+    item.model !== null &&
+    (catalog?.providers
+      .find((row) => row.provider === item.provider)
+      ?.unpricedModels?.includes(item.model) ??
+      false)
+  );
+}
+
 /**
  * 한 단계가 도는 모델과 강도를 그룹 목록에서 고르는 칸이다. 임의 문자열은 받지 않는다.
  *
@@ -65,11 +76,13 @@ function offered(catalog: GroupModelCatalog | null, item: ModelTier): boolean {
  * 있고, 다른 모델은 목록에 있는 것만 고른다.
  */
 function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
-  /** 「목록에 없음」 안내의 id 다 */
-  const missingHelpId = useId();
+  /** 「목록에 없음」 이나 「가격을 모름」 안내의 id 다. 목록에 있는 모델만 가격을 알 수 있어 둘이 함께 보이지 않는다 */
+  const modelHelpId = useId();
   const storedKey =
     item.model === null ? "" : modelKey(item.provider ?? "", item.model);
   const storedMissing = item.model !== null && !offered(catalog, item);
+  const missingHelp = storedMissing && catalog !== null;
+  const unpricedHelp = unpriced(catalog, item);
   const efforts = catalog?.reasoningEfforts ?? FALLBACK_EFFORTS;
   const effortOptions =
     item.reasoningEffort === null || efforts.includes(item.reasoningEffort)
@@ -105,7 +118,7 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
           <NativeSelect
             value={storedKey}
             aria-describedby={
-              storedMissing && catalog !== null ? missingHelpId : undefined
+              missingHelp || unpricedHelp ? modelHelpId : undefined
             }
             onChange={(event) => pickModel(event.target.value)}
           >
@@ -129,10 +142,15 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
             ))}
           </NativeSelect>
         </label>
-        {storedMissing && catalog !== null ? (
-          <p id={missingHelpId} className="text-xs text-muted-foreground">
+        {missingHelp ? (
+          <p id={modelHelpId} className="text-xs text-muted-foreground">
             저장된 모델이 지금 목록에 없어요. 그대로 두면 이 값으로 돌고,
             목록에서 다른 모델을 고를 수 있어요.
+          </p>
+        ) : null}
+        {unpricedHelp ? (
+          <p id={modelHelpId} className="text-xs text-muted-foreground">
+            가격을 몰라 하루 한도에서 세지 못해요.
           </p>
         ) : null}
         {readsToken ? (

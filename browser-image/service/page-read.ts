@@ -51,7 +51,7 @@ const readPage = (
   loginScreen,
 ) => {
   const parts = screenParts();
-  const { visible, selector, labelText, above, holds, topAt, blockOf } = parts;
+  const { visible, selector, above, holds, topAt, blockOf } = parts;
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
@@ -760,18 +760,25 @@ const readPage = (
       name,
     ),
   );
-  const authenticationSignal = Array.from(
-    document.querySelectorAll(
-      "input,textarea,h1,h2,h3,legend,[role=heading],[role=dialog]",
-    ),
-  ).some((element) => {
-    if (!visible(element)) return false;
-    if (element.autocomplete === "one-time-code") return true;
-    const name = labelOf(element, kindOf(element));
-    return /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i.test(
-      name,
-    );
-  });
+  const AUTHENTICATION =
+    /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i;
+  // 인증 화면으로 본 규칙의 이름이다. 막은 까닭을 알릴 때도 쓴다
+  const authenticationRules = new Set();
+  for (const element of document.querySelectorAll(
+    "input,textarea,h1,h2,h3,legend,[role=heading],[role=dialog]",
+  )) {
+    if (!visible(element)) continue;
+    if (element.autocomplete === "one-time-code") {
+      authenticationRules.add("one_time_code");
+      continue;
+    }
+    if (!AUTHENTICATION.test(labelOf(element, kindOf(element)))) continue;
+    if (element.matches("input,textarea")) authenticationRules.add("field");
+    else if (element.matches("[role=dialog]"))
+      authenticationRules.add("dialog");
+    else authenticationRules.add("heading");
+  }
+  const authenticationSignal = authenticationRules.size > 0;
   const submitSelector = keySelector + ",a";
   // 상품 그림 목록처럼 이름 없는 단추가 한 줄뿐인 덩어리는 키패드에서 뺀다. 확실하지 않으면 빼지 않는다.
   // 여기서 보는 신호는 예외를 거둘 때만 쓰고 authentication_required 의 기준은 넓히지 않는다
@@ -808,6 +815,22 @@ const readPage = (
       a.width >= b.width / 2 &&
       a.width <= b.width * 2;
     const middle = (box) => box.top + box.height / 2;
+    // 줄마다 감싼 여러 줄 키패드다. 조상 깊이와 상관없이 화면의 자리로 본다
+    const stackedKeys = (main, line, area) => {
+      const height = Math.min(...line.map((box) => box.height));
+      return keys.some((other) => {
+        const box = boxes.get(other);
+        const gap = Math.abs(middle(box) - middle(line[0]));
+        return (
+          !main.includes(other) &&
+          similar(box, line[0]) &&
+          gap >= height / 2 &&
+          gap <= height * 2.5 &&
+          box.right > area.left - box.width &&
+          box.left < area.right + box.width
+        );
+      });
+    };
     // 덩어리의 같은 크기 키가 10개 이상 겹치지 않고 한 줄에 있고, 바로 위아래에 비슷한 키가 없어야 목록이다
     const lineOf = (group) => {
       if (group.some(numbered)) return null;
@@ -835,26 +858,60 @@ const readPage = (
         top: Math.min(...line.map((box) => box.top)),
         bottom: Math.max(...line.map((box) => box.bottom)),
       };
-      // 줄마다 감싼 여러 줄 키패드다. 조상 깊이와 상관없이 화면의 자리로 본다
-      const stacked = keys.some((other) => {
-        const box = boxes.get(other);
-        const gap = Math.abs(middle(box) - centers[0]);
-        return (
-          !main.includes(other) &&
-          similar(box, line[0]) &&
-          gap >= height / 2 &&
-          gap <= height * 2.5 &&
-          box.right > area.left - box.width &&
-          box.left < area.right + box.width
-        );
-      });
-      return stacked ? null : { main, area };
+      return stackedKeys(main, line, area) ? null : { main, area };
+    };
+    // 슬라이드의 쪽 번호와 그 옆의 화살표, 멈춤 단추다. 번호가 1부터 빠짐없이 한 줄로 이어지고, 탭으로 밝혔거나 10 이상까지 있어야 한다.
+    // 키패드의 키는 탭이 아니고 두 자리 수가 없다. 0 이 있거나 1~9 뿐이면 키패드일 수 있어 빼지 않는다.
+    // 이름 없는 단추가 탭 묶음 안에 있거나 번호와 다른 줄에 있으면 이름을 숨긴 0 과 지움 단추일 수 있어 빼지 않는다
+    const pagerOf = (node, group) => {
+      const nameOf = (el) =>
+        (
+          el.innerText ||
+          el.value ||
+          el.getAttribute("aria-label") ||
+          ""
+        ).trim();
+      const unnamed = group.filter((key) => !nameOf(key));
+      if (
+        unnamed.length > 3 ||
+        unnamed.some((key) => numbered(key) || key.closest("[role=tablist]"))
+      )
+        return null;
+      const pages = Array.from(
+        node.querySelectorAll("button,[role=button],input[type=button]"),
+      ).filter((el) => visible(el) && /^\d+$/.test(nameOf(el)));
+      if (
+        !pages.length ||
+        pages.some((el, index) => nameOf(el) !== String(index + 1))
+      )
+        return null;
+      const tabs = pages.every(
+        (el) => roleOf(el) === "tab" && el.closest("[role=tablist]"),
+      );
+      if (!tabs && pages.length < 10) return null;
+      const line = pages.map((el) => el.getBoundingClientRect());
+      const centers = [...line, ...unnamed.map((key) => boxes.get(key))].map(
+        middle,
+      );
+      if (
+        Math.max(...centers) - Math.min(...centers) >=
+          Math.min(...line.map((box) => box.height)) / 2 ||
+        line.some((box, i) => i > 0 && box.left < line[i - 1].right - 1)
+      )
+        return null;
+      const area = {
+        left: line[0].left,
+        right: line[line.length - 1].right,
+        top: Math.min(...line.map((box) => box.top)),
+        bottom: Math.max(...line.map((box) => box.bottom)),
+      };
+      return stackedKeys(pages, line, area) ? null : { main: pages, area };
     };
     const lines = [];
-    for (const group of keyGroups.values()) {
+    for (const [node, group] of keyGroups) {
       // 자리 비교는 묶음 크기의 제곱으로 늘어난다. 큰 묶음은 보지 않고 막는다
       if (group.length > MAX_LINE_KEYS) continue;
-      const line = lineOf(group);
+      const line = lineOf(group) ?? pagerOf(node, group);
       if (line) lines.push({ group, ...line });
     }
     if (!lines.length) return;
@@ -1296,7 +1353,8 @@ const readPage = (
       : null;
   };
   // 주문 준비에서는 사이트나 이동 주소를 판정하지 않는다. 비밀 입력과 추가 인증은 매 단계에서 다시 확인한다.
-  const authentication = keypad.size > 0 || authenticationSignal;
+  if (keypad.size > 0) authenticationRules.add("keypad");
+  const authentication = authenticationRules.size > 0;
   // 기존 결제 확정과 금융 거래는 일반 주문 준비로 열지 않는다.
   const reserved =
     /결제|송금|이체|매수|매도|주식|매매|충전|주문\s*(확정|제출)|\bpay(?:ment|now)?\b|place\s*order|\bsell\b|\btrade\b/i;
@@ -2229,6 +2287,10 @@ const readPage = (
     // 끼워진 화면과 합쳐 읽어도 되는가. frames.ts 만 보고 응답에는 넣지 않는다
     mergeable: !purchaseAssigned && !authentication && !orderScreen(),
     authentication_required: authentication,
+    // 어느 규칙이 막았는지 정해 둔 코드로만 알린다. 화면 글은 넣지 않는다
+    ...(authentication
+      ? { authentication_rule: [...authenticationRules].join(",") }
+      : {}),
     url: location.href,
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),

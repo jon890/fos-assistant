@@ -6,7 +6,6 @@ import com.bifos.assistant.quality.application.dto.ModelCallCoverage.ExpectedTur
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage.TurnCounts;
 import com.bifos.assistant.quality.domain.QualityModelCall;
 import jakarta.persistence.EntityManager;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -41,17 +40,18 @@ public class QualityModelCallStore {
 
 
     private Optional<Long> rootExecution(Long groupId, String profile, ModelCallNotice notice) {
-        List<Long> candidates = jdbc.sql("""
+        // 시각은 저장할 때와 같은 Hibernate 의 UTC 설정으로 묶는다. JDBC 에 바로 넘기면 드라이버가 JVM 기본 시간대로 바꿔 비교가 어긋난다.
+        List<Long> candidates = entities.createNativeQuery("""
                 select e.id from agent_execution e
                 join app_user u on u.id = e.user_id
                 where e.profile_name = :profile and e.hermes_session_id = :root
                   and e.started_at <= :observed and (e.finished_at is null or e.finished_at >= :observed)
                   and u.evaluation = true and u.group_id = :group
                 limit 2
-                """)
-            .param("profile", profile).param("root", notice.rootSessionId()).param("group", groupId)
-            .param("observed", Timestamp.from(Instant.ofEpochMilli(notice.observedAt())))
-            .query(Long.class).list();
+                """, Long.class)
+            .setParameter("profile", profile).setParameter("root", notice.rootSessionId()).setParameter("group", groupId)
+            .setParameter("observed", Instant.ofEpochMilli(notice.observedAt()))
+            .getResultList();
         return candidates.size() == 1 ? Optional.of(candidates.getFirst()) : Optional.empty();
     }
 
