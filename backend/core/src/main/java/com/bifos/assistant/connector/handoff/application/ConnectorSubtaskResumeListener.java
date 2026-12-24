@@ -60,14 +60,20 @@ class ConnectorSubtaskResumeListener {
 
 
     /**
-     * 다시 찾기를 누른 카드의 준비가 남긴 열린 넘기기를 닫는다. 열린 채면 하위 작업이 사람 손으로 멈춰 다시 실행되지 않는다. 새 카드가 그 넘기기를 대신하므로
+     * 다시 찾기를 누른 카드의 하위 작업이 남긴 열린 넘기기를 닫는다. 열린 채면 하위 작업이 사람 손으로 멈춰 다시 실행되지 않는다. 새 검색이 그 넘기기를 대신하므로
      * {@code SUPERSEDED} 로 닫아 넘길 글을 만들지 않고, 이어 갈 실행이 없으니 남긴 탭도 놓는다(docs/features/connectors/purchase-flow/design.md 의
      * 「다시 찾기」).
      */
-    private void closeRetriedHandoff(Long userId, UUID offerId) {
+    private void closeRetriedHandoffs(Long userId, Long originExecutionId, UUID offerId) {
         offerWaits.retriedHandoff(userId, offerId).flatMap(actionRows::findById)
             .filter(action -> action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null)
             .ifPresent(action -> handoffs.close(action, true, HandoffOutcome.SUPERSEDED));
+        // 마지막 선택 카드는 준비 기록이 없어 어느 넘기기를 남겼는지 모른다. 누르기 전에 이 하위 작업이 띄운 넘기기를 모두 본다.
+        // 승인 줄과 결제 묶음의 넘기기는 결제 쪽이 닫고, 누른 뒤 새 실행이 띄운 넘기기는 사용자가 지금 할 일이라 둔다
+        Long subtaskId = subtaskExecutions.findSubtaskId(originExecutionId);
+        offerWaits.retriedAt(userId, offerId).ifPresent(retriedAt -> actions.findOpenOfSubtask(subtaskId).stream()
+            .filter(action -> action.status() == null && action.paymentRootId() == null && action.handoff().at().isBefore(retriedAt))
+            .forEach(action -> handoffs.close(action, true, HandoffOutcome.SUPERSEDED)));
     }
 
 
@@ -123,7 +129,7 @@ class ConnectorSubtaskResumeListener {
             // 상품 고르기 카드도 바뀔 때 같은 사건을 낸다(카드 번호). 사람이 고르거나 다시 찾기를 누르면 그 하위 작업이 이어 간다
             // (docs/features/connectors/purchase-flow/design.md 의 「사람이 고를 때」)
             offers.findOwnerAndOriginByPublicId(event.actionId()).ifPresent(found -> request(found.getUserId(), found.getOriginExecutionId(),
-                () -> closeRetriedHandoff(found.getUserId(), event.actionId())));
+                () -> closeRetriedHandoffs(found.getUserId(), found.getOriginExecutionId(), event.actionId())));
         } catch (RuntimeException ex) {
             log.warn("바뀐 줄의 하위 작업을 다시 실행하도록 청하지 못했다 actionId={}", event.actionId(), ex);
         }

@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
@@ -33,6 +34,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.JsonNode;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
@@ -112,6 +114,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     OfferApprovals offerApprovals;
     @Autowired
     HandoffButtons buttons;
+    @Autowired
+    ApplicationEventPublisher events;
     @Autowired
     ConnectorHandoffs handoffs;
     @Autowired
@@ -310,20 +314,32 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     /** 비서가 띄운 로그인 카드 한 줄을 넣고, 함께 기다릴 하위 작업이 있으면 연결한 뒤 그 까닭으로 닫는다. */
     private void closeLogin(AgentExecution origin, String site, HandoffOutcome outcome, Long waiting) {
+        UUID publicId = openLogin(origin, site);
+        if (waiting != null) {
+            jdbc.update("update delegated_subtask set login_wait_handoff_id = ?, login_wait_execution_id = ? where id = ?", bytes(publicId), origin.id(),
+                waiting);
+        }
+        assertThat(handoffs.close(actions.findByPublicId(publicId).orElseThrow(), false, outcome)).isTrue();
+    }
+
+
+    private static byte[] bytes(UUID id) {
+        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+    }
+
+
+    /** 그 실행이 띄운 열린 로그인 카드 한 줄을 넣는다. */
+    private UUID openLogin(AgentExecution origin, String site) {
         String key = Sha256.hex(UUID.randomUUID().toString());
         UUID publicId = UUID.randomUUID();
-        byte[] bytes = ByteBuffer.allocate(16).putLong(publicId.getMostSignificantBits()).putLong(publicId.getLeastSignificantBits()).array();
         String args = new ServiceConnectArgs(site, true).json();
         Timestamp now = Timestamp.from(clock.instant());
         jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
             + " origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, created_at, handoff_need, handoff_tab, handoff_at)"
             + " values (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', true, ?, ?, ?, ?, ?, ?, 'LOGIN', 'TAB', ?)",
-            bytes, user.id(), origin.agentId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
+            bytes(publicId), user.id(), origin.agentId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
             ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), origin.id(), origin.conversationId(), key, args, Sha256.hex(args), now, now);
-        if (waiting != null) {
-            jdbc.update("update delegated_subtask set login_wait_handoff_id = ?, login_wait_execution_id = ? where id = ?", bytes, origin.id(), waiting);
-        }
-        assertThat(handoffs.close(actions.findByPublicId(publicId).orElseThrow(), false, outcome)).isTrue();
+        return publicId;
     }
 
 
@@ -1469,6 +1485,54 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .contains("prepare_offer");
         assertThat(waits.of(subtaskId, clock.instant()).inputs()).as("기준 실행 앞에 누른 다시 찾기는 이미 넘긴 결과다").isEmpty();
         eventually(() -> !"PAUSED".equals(subtaskStatus()), "다시 찾기 사건이 멈춘 하위 작업의 다시 실행을 청한다");
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택을 맡긴 뒤 로그인 카드가 열린 채 기한이 지나면, 다시 찾기가 그 로그인 카드를 닫고 멈춘 하위 작업을 다시 실행한다")
+    void retryClosesLoginLeftByLastChoice() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        UUID login = openLogin(caller, "example.com");
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+
+        assertThat(offers.retry(user, id).status()).isEqualTo("RETRIED");
+        background.awaitIdle(Duration.ofSeconds(10));
+
+        assertThat(actions.findByPublicId(login).orElseThrow().handoff().outcome()).as("새 검색이 앞 로그인 카드를 대신한다")
+            .isEqualTo(HandoffOutcome.SUPERSEDED);
+        eventually(() -> !"PAUSED".equals(subtaskStatus()), "다시 찾기를 누르면 멈춘 하위 작업이 다시 줄 선다");
+    }
+
+
+    @Test
+    @DisplayName("다시 찾기는 결제 묶음의 넘기기와 다시 찾기를 누른 뒤 새로 열린 로그인 카드를 닫지 않는다")
+    void retryKeepsPaymentAndLaterHandoffs() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        UUID payment = openLogin(caller, "example.com");
+        jdbc.update("update connector_action set handoff_need = 'PAYMENT', payment_root_id = id where public_id = ?", bytes(payment));
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        assertThat(offers.retry(user, id).status()).isEqualTo("RETRIED");
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(actions.findByPublicId(payment).orElseThrow().handoff().closedAt()).as("결제 묶음은 결제 쪽이 닫는다").isNull();
+
+        clock.set(clock.instant().plusSeconds(5));
+        UUID later = openLogin(caller, "example.com");
+        tx().executeWithoutResult(status -> events.publishEvent(new ConnectorActionChanged(conversationId(), id)));
+        background.awaitIdle(Duration.ofSeconds(10));
+        assertThat(actions.findByPublicId(later).orElseThrow().handoff().closedAt()).as("같은 카드의 늦은 사건").isNull();
+    }
+
+
+    /** 후보를 고르고 조건을 읽은 뒤 구매까지 맡긴 마지막 선택 카드다. */
+    private UUID committedChoice(AgentExecution caller) {
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 18900, null), ChoiceIntent.BUY);
+        return id;
     }
 
 

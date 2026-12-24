@@ -181,6 +181,14 @@ public class SubtaskOfferWaits {
     }
 
 
+    /** 사용자가 그 카드의 다시 찾기를 누른 시각이다. 다시 찾기로 바뀐 카드가 아니거나 결제 복구가 다시 연 카드면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> retriedAt(Long userId, UUID offerId) {
+        return offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> offer.status() == OfferStatus.RETRIED)
+            .map(offer -> at(offer, "retried_at"));
+    }
+
+
     /** 그 하위 작업의 고른 카드 가운데 주문서 준비가 그 넘기기를 기억한 카드다. 막힌 준비 넘기기가 아니면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<PreparationHandoff> offerOfHandoff(Long subtaskId, Long actionId) {
