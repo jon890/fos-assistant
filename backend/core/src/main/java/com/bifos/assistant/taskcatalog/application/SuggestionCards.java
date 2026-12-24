@@ -3,11 +3,11 @@ package com.bifos.assistant.taskcatalog.application;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.feedback.application.dto.ReactionRecord;
-import com.bifos.assistant.finishedwork.application.FinishedWorkService;
-import com.bifos.assistant.shared.contract.chat.FinishedItem;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Ask;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
@@ -32,9 +32,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -69,8 +69,7 @@ public class SuggestionCards {
     private final TaskSuggestResults results;
     private final CatalogBasisLedger bases;
     private final RepeatAskFacts repeatAsks;
-    private final ResumeCards resumeCards;
-    private final FinishedWorkService finishedWork;
+    private final EntrustedWorks entrustedWorks;
     private final SuggestTargets targets;
     private final ProactiveCheckService checks;
     private final AppUserRepository users;
@@ -292,38 +291,32 @@ public class SuggestionCards {
     }
 
 
-    /** 제안 실행의 입력 재료다. 이어서 하기와 끝난 일을 읽지 못하면 그 구역만 비운다. 예약 카드는 쉬는 제안 구역이 따로 있어 지난 제안에서 뺀다. */
+    /**
+     * 제안 실행의 입력 재료다. 읽지 못한 구역은 읽지 못한 것으로 남기고 연다. 예약 카드는 쉬는 제안 구역이 따로 있어 지난 제안에서 뺀다. 지난 제안은 최근 것부터이되 시작한
+     * 카드를 먼저 두어, 이미 맡긴 일이 {@link #PAST_MAX} 에 밀려 빠지지 않게 한다.
+     */
     private SuggestContext context(CurrentUser user) {
         Instant now = clock.instant();
-        List<String> openWorks = quietly(() -> resumeCards.names(user), "이어서 하기", user.id());
-        List<String> finished = quietly(() -> finishedWork.list(user, null).items().stream()
-            .map(FinishedItem::title)
-            .filter(Objects::nonNull)
-            .toList(), "끝난 일", user.id());
+        Facts<Ask> asks = repeatAsks.asks(user, now);
         Map<String, ReactionRecord> controls = bases.controls(user.id());
         Set<String> seen = bases.seenSince(user.id(), now.minus(PAST));
         List<SuggestContext.PastCard> past = new ArrayList<>();
+        boolean pastComplete = true;
         for (ProactiveCheck check : results.since(user.id(), now.minus(PAST)).reversed()) {
             if (check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS) {
-                results.cardsOf(check).stream().filter(card -> !card.repeat()).forEach(card -> past.add(
-                    new SuggestContext.PastCard(card.title(), card.basis(), CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())))));
+                List<SuggestedCard> cards = results.cardsOf(check);
+                pastComplete &= !cards.isEmpty();
+                cards.stream().filter(card -> !card.repeat()).forEach(card -> past.add(
+                    new SuggestContext.PastCard(card.title(), card.basis(),
+                        CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())))));
             }
         }
         List<SuggestContext.Category> categories = IntStream.range(0, UseCaseCategories.IDS.size())
             .mapToObj(index -> new SuggestContext.Category(UseCaseCategories.IDS.get(index), UseCaseCategories.LABELS.get(index)))
             .toList();
-        return new SuggestContext(dayStart(now), openWorks, finished, past.stream().limit(PAST_MAX).toList(), categories,
-            repeatAsks.of(user, now, controls));
-    }
-
-
-    private static List<String> quietly(Supplier<List<String>> read, String section, Long userId) {
-        try {
-            return read.get();
-        } catch (RuntimeException ex) {
-            log.warn("비서 제안 입력의 {} 구역을 읽지 못했다 userId={}", section, userId, ex);
-            return List.of();
-        }
+        past.sort(Comparator.comparing(card -> !"STARTED".equals(card.state())));
+        return new SuggestContext(dayStart(now), entrustedWorks.of(user), entrustedWorks.finished(user), past.stream().limit(PAST_MAX).toList(),
+            pastComplete, categories, asks, repeatAsks.of(user, now, asks, controls));
     }
 
 
