@@ -4,17 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { updateMemory } from "@/lib/memory-api";
+import { MEMORY_REVISION_CONFLICT, updateMemory } from "@/lib/memory-api";
 import type { Memory } from "./memory-list";
-
-const REVISION_CONFLICT = "MEMORY_REVISION_CONFLICT";
-
-async function codeOf(response: Response): Promise<unknown> {
-  const payload = (await response.json().catch(() => null)) as {
-    code?: unknown;
-  } | null;
-  return payload?.code;
-}
 
 /**
  * 펼친 기억의 본문과 「항상 함께 넣기」 를 고치는 양식이다. 실패하면 닫지 않고 오류를 보인다.
@@ -43,28 +34,16 @@ export function MemoryEditForm({
     const form = new FormData(event.currentTarget);
     setPending(true);
     setError(undefined);
-    let response: Response;
-    try {
-      response = await updateMemory(memory.id, {
-        content: form.get("content"),
-        alwaysInject: form.get("alwaysInject") === "on",
-        expectedRevision: revision,
-      });
-    } catch {
-      setError("기억을 고치지 못했어요.");
-      return;
-    } finally {
-      setPending(false);
-    }
-    if (!response.ok && (await codeOf(response)) === REVISION_CONFLICT) {
-      setStale(true);
-      setError(
-        "그사이 기억이 바뀌었어요. 쓰던 글을 복사하고 취소를 누르면 최신 내용이 보여요.",
-      );
-      return;
-    }
-    if (!response.ok) {
-      setError("기억을 고치지 못했어요.");
+    const result = await updateMemory(memory.id, {
+      content: String(form.get("content") ?? ""),
+      alwaysInject: form.get("alwaysInject") === "on",
+      expectedRevision: revision,
+    });
+    setPending(false);
+    if (!result.ok) {
+      const conflict = result.code === MEMORY_REVISION_CONFLICT;
+      if (conflict) setStale(true);
+      setError(conflict ? result.message : "기억을 고치지 못했어요.");
       return;
     }
     await onSaved();

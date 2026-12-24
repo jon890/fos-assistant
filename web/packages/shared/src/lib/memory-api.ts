@@ -1,4 +1,8 @@
+import type { components } from "../../build/contracts/control-plane.ts";
 import { describeFailure } from "../components/error-message.ts";
+
+/** 화면이 읽은 뒤 기억이 바뀌었다는 오류 코드다. */
+export const MEMORY_REVISION_CONFLICT = "MEMORY_REVISION_CONFLICT";
 
 /** 실패하면 사용자에게 보일 문구와 오류 코드를 함께 돌려준다. 코드가 없으면 요청이 닿지 못한 것이다. */
 export type MemoryApiResult<T> =
@@ -61,19 +65,26 @@ export function createMemory(input: {
   });
 }
 
-export function updateMemory(
+/**
+ * 기억을 고친다. `expectedRevision` 은 고치는 칸을 연 때의 버전 번호다. 그사이 기억이 바뀌었으면 코드가 `MEMORY_REVISION_CONFLICT` 이고, 쓰던
+ * 글을 옮기고 최신 내용을 보는 법을 안내한다.
+ */
+export async function updateMemory(
   id: number,
-  input: {
-    content: FormDataEntryValue | null;
-    alwaysInject: boolean;
-    expectedRevision: number;
-  },
-): Promise<Response> {
-  return fetch(`/api/memories/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+  input: components["schemas"]["UpdateMemoryRequest"],
+): Promise<MemoryApiResult<components["schemas"]["MemoryView"]>> {
+  const result = await memoryRequest<components["schemas"]["MemoryView"]>(
+    `/api/memories/${id}`,
+    "기억을 고치지 못했어요.",
+    { method: "PATCH", body: input },
+  );
+  return !result.ok && result.code === MEMORY_REVISION_CONFLICT
+    ? {
+        ...result,
+        message:
+          "그사이 기억이 바뀌었어요. 쓰던 글을 복사하고 취소를 누르면 최신 내용이 보여요.",
+      }
+    : result;
 }
 
 export function deleteMemory(id: number): Promise<Response> {
