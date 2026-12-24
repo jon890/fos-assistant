@@ -122,13 +122,14 @@ class HandoffLoginDisplaysTest {
         assertThat(service.decorate(OWNER, CARD, card(null)).publicSiteName()).isEqualTo("원래 이름");
 
         LoginCardState away = service.decorate(OWNER, CARD, new LoginCardState(moved, moved, LoginStep.UNKNOWN, List.of(), null, "tab")
-            .withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED));
+            .withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED, moved));
 
         assertThat(away.site()).isEqualTo(moved);
         assertThat(away.siteName()).isEqualTo(moved);
         assertThat(away.publicSiteName()).isNull();
         assertThat(away.faviconDataUri()).isNull();
         assertThat(away.refusedReason()).isEqualTo("site_changed");
+        assertThat(away.refusedSite()).isEqualTo(moved);
         LoginCardState back = service.decorate(OWNER, CARD, card(null));
         assertThat(back.publicSiteName()).isEqualTo("원래 이름");
         assertThat(back.faviconDataUri()).isEqualTo(ICON);

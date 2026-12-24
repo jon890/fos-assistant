@@ -26,18 +26,28 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;
+import com.bifos.assistant.testsupport.MysqlTestDatabase;
 import com.bifos.assistant.testsupport.RepositoryQuerySweep;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import jakarta.persistence.EntityManagerFactory;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.TimeZone;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +56,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.repository.Repository;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -212,6 +224,56 @@ class RepositoryQueryMysqlTest {
             new TurnCounts(execution.id(), root, 2, 2, 2), new TurnCounts(execution.id(), child, 1, 1, null));
         store.clear(quality.id());
         assertThat(store.coverage(quality.id(), prefix).received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한국 시간대의 JVM 에서 새로 연 MySQL 연결로도 품질 평가의 호출 시각에 돌던 루트 실행을 찾는다")
+    void findsQualityRootExecutionInSeoulTimeZone() throws SQLException {
+        TimeZone before = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"));
+        // 드라이버는 연결할 때의 시간대를 기억한다. 연결 풀을 쓰면 다른 검사가 한국 시간대의 연결을 받을 수 있어 이 검사만의 연결을 연다.
+        MysqlTestDatabase database = MysqlTestDatabase.shared();
+        try (Connection connection = DriverManager.getConnection(database.url(), database.username(), database.password())) {
+            connection.setAutoCommit(false);
+            try (Session session = context.getBean(EntityManagerFactory.class).unwrap(SessionFactory.class)
+                .withOptions().connection(connection).openSession()) {
+                assertFindsRootExecution(session, JdbcClient.create(new SingleConnectionDataSource(connection, true)));
+            } finally {
+                connection.rollback();
+            }
+        } finally {
+            TimeZone.setDefault(before);
+        }
+    }
+
+
+    private static void assertFindsRootExecution(Session session, JdbcClient jdbc) {
+        Instant started = Instant.parse("2026-12-01T00:00:00Z");
+        // 드라이버가 정말 한국 시간대로 바꾸는 연결인지 먼저 본다. 아니면 아래 조회는 결함이 있어도 통과한다.
+        assertThat(jdbc.sql("select cast(? as char)").param(Timestamp.from(started)).query(String.class).single())
+            .as("드라이버가 바꾼 시각").startsWith("2026-12-01 09:00:00");
+
+        String profile = "quality-mysql-seoul";
+        String root = RunSession.newQualitySessionId(UUID.randomUUID());
+        session.beginTransaction();
+        try {
+            AppUser user = AppUser.of("quality-seoul@example.test", "평가 사용자", 1L, UserRole.MEMBER);
+            session.persist(user);
+            session.flush();
+            jdbc.sql("update app_user set evaluation = true where id = ?").param(user.id()).update();
+            AgentExecution execution = AgentExecution.builder()
+                .userId(user.id()).profileName(profile).hermesSessionId(root).hermesRunId("run_quality_seoul")
+                .costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.SUCCEEDED).timing(started, started.plusSeconds(5)).build();
+            session.persist(execution);
+            session.flush();
+            ModelCallNotice call = new ModelCallNotice(root, root, Sha256.hex("seoul-turn"),
+                started.plusSeconds(1).toEpochMilli(), 1, null, null);
+
+            assertThat(new QualityModelCallStore(jdbc, session).executionId(1L, profile, call)).contains(execution.id());
+        } finally {
+            session.getTransaction().rollback();
+        }
     }
 
 

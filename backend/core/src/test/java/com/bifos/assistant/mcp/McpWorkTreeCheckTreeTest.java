@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
@@ -34,6 +35,7 @@ import com.bifos.assistant.mcp.presentation.McpWorkCalls;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -63,6 +65,8 @@ class McpWorkTreeCheckTreeTest {
     private final McpToolService tools = mock(McpToolService.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private final McpWorkTreeTools workTree = mock(McpWorkTreeTools.class);
+    private final McpConversationTools pastConversations = mock(McpConversationTools.class);
+    private final ProactiveCheck check = mock(ProactiveCheck.class);
     private McpController controller;
 
 
@@ -73,12 +77,11 @@ class McpWorkTreeCheckTreeTest {
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), workTree, checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), workTree, pastConversations, checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));
         when(callers.resolve(any(), any(), any())).thenReturn(caller);
-        ProactiveCheck check = mock(ProactiveCheck.class);
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
         when(tools.notAllowedInCheck()).thenReturn(Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "막힘"))));
@@ -96,6 +99,23 @@ class McpWorkTreeCheckTreeTest {
         assertThat(listed.path("result").path("content").path(0).path("text").stringValue()).isEqualTo("목록");
         assertThat(read.path("result").path("content").path(0).path("text").stringValue()).isEqualTo("읽음");
         verify(tools, never()).notAllowedInCheck();
+    }
+
+
+    @Test
+    @DisplayName("사람 없는 살펴보기와 하루 정리의 트리에서는 지난 대화 도구가 도구에 닿지 않고 거절된다")
+    void checkTreeRefusesPastConversationTools() {
+        for (CheckTrigger trigger : CheckTrigger.values()) {
+            when(check.trigger()).thenReturn(trigger);
+            when(tools.notAllowedInOrganize()).thenReturn(Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "막힘"))));
+
+            JsonNode searched = call(McpConversationTools.SEARCH, json.createObjectNode().put("query", "식당"));
+            JsonNode read = call(McpConversationTools.READ, json.createObjectNode().put("message", 1));
+
+            assertThat(searched.path("result").path("content").path(0).path("text").stringValue()).as(trigger.name()).isEqualTo("막힘");
+            assertThat(read.path("result").path("content").path(0).path("text").stringValue()).as(trigger.name()).isEqualTo("막힘");
+        }
+        verifyNoInteractions(pastConversations);
     }
 
 

@@ -216,6 +216,15 @@ export const LABELS: Record<string, Label> = {
     running: "지난 대화를 찾고 있어요",
     done: "지난 대화를 찾았어요",
   },
+  // 찾지 못했을 수도 있고, 읽기도 찾는 일의 한 걸음이라 두 도구가 한 문장을 쓴다.
+  conversation_search: {
+    running: "지난 대화를 찾아보고 있어요",
+    done: "지난 대화를 찾아봤어요",
+  },
+  conversation_read: {
+    running: "지난 대화를 찾아보고 있어요",
+    done: "지난 대화를 찾아봤어요",
+  },
   discord: { running: "Discord 를 쓰고 있어요", done: "Discord 를 썼어요" },
   discord_admin: {
     running: "Discord 를 관리하고 있어요",
