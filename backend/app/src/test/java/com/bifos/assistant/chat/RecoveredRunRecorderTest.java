@@ -58,11 +58,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
@@ -270,6 +272,31 @@ class RecoveredRunRecorderTest {
             .containsExactly(ExecutionEventType.RUN_COMPLETED);
         assertThat(executions.findById(row.id()).orElseThrow().finishedAt()).isEqualTo(finishedAt);
         assertThat(received).as("두 번째에는 알리지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("실제로 돈 모델은 실행 줄을 잠그기 전에 조회하고, 조회하는 사이 다른 쪽이 끝냈으면 덮지 않는다")
+    void looksUpServedModelBeforeLockingRow() {
+        AgentExecution row = chatTurn(conversation, chief);
+        StubHermesRunsClient stub = (StubHermesRunsClient)hermes;
+        HermesRunResult withoutRuntime = new HermesRunResult(
+            "run-1", "sess-1", "completed", "끝난 답", null, null, null, USAGE, null);
+        AtomicBoolean inTransaction = new AtomicBoolean();
+        stub.beforeSessionAnswer(() -> {
+            inTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+            recorder.failWithout(row.id(), "다른 쪽이 끝냈다");
+        });
+
+        boolean written = recorder.settle(row.id(), TestAgentRuntimes.result(withoutRuntime));
+
+        assertThat(stub.sessionLookups()).hasSize(1);
+        assertThat(inTransaction).as("조회하는 동안 열린 트랜잭션").isFalse();
+        assertThat(written).isFalse();
+        assertThat(executions.findById(row.id()).orElseThrow().status()).isEqualTo(ExecutionStatus.FAILED);
+
+        recorder.settle(row.id(), TestAgentRuntimes.result(withoutRuntime));
+        assertThat(stub.sessionLookups()).as("이미 끝난 줄은 조회하지 않는다").hasSize(1);
     }
 
 

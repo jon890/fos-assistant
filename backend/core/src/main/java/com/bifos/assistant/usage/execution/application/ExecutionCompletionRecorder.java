@@ -1,7 +1,6 @@
 package com.bifos.assistant.usage.execution.application;
 
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
-import com.bifos.assistant.usage.pricing.application.CostEstimator;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -15,9 +14,10 @@ import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 실행 종료 때 실제 모델과 사용량, 당시 가격의 비용을 같은 실행 줄에 저장한다.
+ * 실행 종료 때 실제 모델과 종료 상태를 저장하고 {@link ExecutionCostSettlement} 로 사용량과 금액을 정산한다.
  *
  * <p>답은 {@link ExecutionOutputs} 가 암호화해 적는다. 종료 상태와 답을 함께 저장하며 시작과 실행 한도, 문맥 출처 기록은 실행 facade가 맡는다.
  */
@@ -27,10 +27,11 @@ import org.springframework.stereotype.Service;
 public class ExecutionCompletionRecorder {
     private final Clock clock;
     private final AgentExecutionRepository executions;
-    private final CostEstimator costs;
+    private final ExecutionCostSettlement settlement;
     private final AgentRuntimes runtimes;
     private final ExecutionOutputs outputs;
     private final WorkLogResults workLogs;
+    private final TransactionTemplate transactions;
 
 
     /**
@@ -58,22 +59,22 @@ public class ExecutionCompletionRecorder {
      */
     public AgentExecution complete(
         AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, String outputText) {
-        TokenUsage usage = result.usage() == null ? TokenUsage.empty() : result.usage();
-        SessionRuntime served = served(execution, agent, result, requested);
-        String provider = served.provider();
-        String model = served.model();
+        return completeServed(execution, result, served(execution, agent, result, requested), outputText);
+    }
+
+
+    /** 먼저 고른 provider 와 모델로 SUCCEEDED 로 갱신한다. Hermes 를 부르지 않아 실행 줄을 잠근 트랜잭션에서도 쓴다. */
+    public AgentExecution completeServed(AgentExecution execution, RunResult result, SessionRuntime served, String outputText) {
         execution.attachRunId(result.runId());
-        execution.markSucceeded(
-            provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant(), result.sessionId());
         outputs.record(execution, outputText);
-        return finished(executions.save(execution));
+        return finish(execution, served, result.usage(),
+            () -> execution.markSucceeded(served.provider(), served.model(), clock.instant(), result.sessionId()));
     }
 
 
     /** 최종 결과를 받지 못한 실행을 FAILED 로 갱신한다. 이미 적힌 사용량은 보존한다. */
     public AgentExecution fail(AgentExecution execution, String errorCode) {
-        execution.markFailed(errorCode, clock.instant());
-        return finished(executions.save(execution));
+        return finish(execution, requestedModel(execution), null, () -> execution.markFailed(errorCode, clock.instant()));
     }
 
 
@@ -94,20 +95,17 @@ public class ExecutionCompletionRecorder {
         if (result == null) {
             return fail(execution, errorCode);
         }
-        TokenUsage usage = result.usage() == null ? TokenUsage.empty() : result.usage();
-        SessionRuntime served = served(execution, agent, result, requested);
-        String provider = served.provider();
-        String model = served.model();
+        return failServed(execution, result, served(execution, agent, result, requested), errorCode, outputText);
+    }
+
+
+    /** 먼저 고른 provider 와 모델로 FAILED 로 갱신한다. Hermes 를 부르지 않아 실행 줄을 잠근 트랜잭션에서도 쓴다. */
+    public AgentExecution failServed(
+        AgentExecution execution, RunResult result, SessionRuntime served, String errorCode, String outputText) {
         execution.attachRunId(result.runId());
-        execution.markFailed(
-            provider,
-            model,
-            usage,
-            costs.estimate(provider, model, usage, agent.costMode()),
-            errorCode,
-            clock.instant());
         outputs.record(execution, outputText);
-        return finished(executions.save(execution));
+        return finish(execution, served, result.usage(),
+            () -> execution.markFailed(served.provider(), served.model(), errorCode, clock.instant()));
     }
 
 
@@ -130,22 +128,50 @@ public class ExecutionCompletionRecorder {
         if (result == null) {
             return cancel(execution);
         }
-        TokenUsage usage = result.usage() == null ? TokenUsage.empty() : result.usage();
-        SessionRuntime served = served(execution, agent, result, requested);
-        String provider = served.provider();
-        String model = served.model();
+        return cancelServed(execution, result, served(execution, agent, result, requested), outputText);
+    }
+
+
+    /** 먼저 고른 provider 와 모델로 CANCELLED 로 갱신한다. Hermes 를 부르지 않아 실행 줄을 잠근 트랜잭션에서도 쓴다. */
+    public AgentExecution cancelServed(AgentExecution execution, RunResult result, SessionRuntime served, String outputText) {
         execution.attachRunId(result.runId());
-        execution.markCancelled(
-            provider, model, usage, costs.estimate(provider, model, usage, agent.costMode()), clock.instant());
         outputs.record(execution, outputText);
-        return finished(executions.save(execution));
+        return finish(execution, served, result.usage(),
+            () -> execution.markCancelled(served.provider(), served.model(), clock.instant()));
     }
 
 
     /** 이미 적은 토큰을 보존하며 실행을 취소로 남긴다. */
     public AgentExecution cancel(AgentExecution execution) {
-        execution.markCancelled(clock.instant());
-        return finished(executions.save(execution));
+        return finish(execution, requestedModel(execution), null, () -> execution.markCancelled(clock.instant()));
+    }
+
+
+    /**
+     * 실행 줄을 잠그고 토큰과 금액을 정산한 뒤 종료 상태를 저장한다.
+     *
+     * <p>잠금이 이 트랜잭션의 첫 조회라, 먼저 저장된 왕복은 모두 보고 뒤에 온 왕복은 이 결과를 본다. Hermes 조회와 답 암호화는 부르는 쪽이
+     * 먼저 끝낸다. 정산한 다음에 상태를 바꾸고 저장한다. 순서가 바뀌면 넘겨받은 옛 엔티티가 잠근 줄의 상태와 정산 근거를 가린다.
+     *
+     * @param served 금액을 셀 provider 와 모델
+     * @param reported Hermes 가 준 전체 사용량. 받지 못했으면 null
+     * @param mark 종료 상태로 옮기는 일
+     */
+    private AgentExecution finish(AgentExecution execution, SessionRuntime served, TokenUsage reported, Runnable mark) {
+        return finished(transactions.execute(status -> {
+            executions.lockById(execution.id()).ifPresent(locked -> {
+                settlement.close(locked, served.provider(), served.model(), reported);
+                execution.settled(locked.costBasis(), locked.tokens(), locked.cost());
+            });
+            mark.run();
+            return executions.save(execution);
+        }));
+    }
+
+
+    /** 결과를 받지 못한 실행의 모델이다. 실행 줄에 이미 적힌 값을 쓴다. */
+    private static SessionRuntime requestedModel(AgentExecution execution) {
+        return new SessionRuntime(execution.model(), execution.provider());
     }
 
 
@@ -171,8 +197,10 @@ public class ExecutionCompletionRecorder {
      *
      * <p>모델을 부르기 전에 끝난 실행은 고른 짝을 그대로 쓴다. 세션에는 앞 실행의 모델이 남아 있어, 칸마다 채우면 고른 제공자와 앞 실행의
      * 모델이 한 줄에 섞인다.
+     *
+     * <p>세션 조회는 Hermes 를 부른다. 실행 줄을 잠그기 전에 부른다.
      */
-    private SessionRuntime served(AgentExecution execution, Agent agent, RunResult result, ModelChoice requested) {
+    public SessionRuntime served(AgentExecution execution, Agent agent, RunResult result, ModelChoice requested) {
         SessionRuntime runtime = result.runtime();
         if (runtime != null && !isBlank(runtime.provider()) && !isBlank(runtime.model())) {
             return runtime;
