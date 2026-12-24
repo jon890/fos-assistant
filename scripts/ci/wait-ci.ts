@@ -172,26 +172,12 @@ async function main(): Promise<void> {
     throw new Error(
       "GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_RUN_ID 가 있어야 한다",
     );
-  const token = process.env.GH_TOKEN;
-  const api = githubApi(token);
+  const api = githubApi(process.env.GH_TOKEN);
   const list = async (path: string) =>
     ((await api("GET", path)) as { workflow_runs?: Run[] }).workflow_runs ?? [];
   /** 실행을 다시 돌리거나 취소한다. 응답 본문은 쓰지 않는다. */
-  const act = async (id: number, action: "rerun" | "cancel") => {
-    const response = await fetch(
-      `https://api.github.com/repos/${repository}/actions/runs/${id}/${action}`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-      },
-    );
-    if (!response.ok)
-      throw new Error(`실행 ${id} 의 ${action} 요청 실패: ${response.status}`);
-  };
+  const act = (id: number, action: "rerun" | "cancel") =>
+    api("POST", `repos/${repository}/actions/runs/${id}/${action}`);
   const minutes = Number(process.env.WAIT_CI_MINUTES ?? "50");
   const { result, reason } = await wait(
     {

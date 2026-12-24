@@ -175,6 +175,14 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 본인 인증 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
+    public static String identityRule(McpCaller caller, PageRead read) {
+        String rule = read.authenticationRule().isEmpty() ? "unknown" : read.authenticationRule();
+        log.info("브라우저 본인 인증 화면 판정 executionId={} rule={}", caller.executionId(), rule);
+        return "identity_screen:" + rule;
+    }
+
+
     public static Map<String, Object> paymentRequired() {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
             ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
@@ -592,17 +600,19 @@ public class McpBrowserActPlan {
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
         var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
-            String next = opened.message();
-            if (next.contains("사용자가 결제를 그만뒀다")) {
-                next += " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다.";
-            }
-            Map<String, Object> refused = new LinkedHashMap<>(dialogFields(outcome.body()));
-            refused.put("status", "payment_handoff_refused");
-            refused.put("message", opened.message());
-            return McpToolService.jsonFailure(refused,
-                ToolFailureText.alternative("payment_handoff_refused", next));
+            return paymentRefused(opened.message(), outcome.body());
         }
         return handedOff(outcome.body().get("done"), opened.message(), outcome.body());
+    }
+
+
+    /** 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다. */
+    private static Map<String, Object> paymentRefused(String message, Map<String, Object> met) {
+        String next = message.contains("사용자가 결제를 그만뒀다") ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
+        Map<String, Object> refused = new LinkedHashMap<>(dialogFields(met));
+        refused.put("status", "payment_handoff_refused");
+        refused.put("message", message);
+        return McpToolService.jsonFailure(refused, ToolFailureText.alternative("payment_handoff_refused", next));
     }
 
 
@@ -627,8 +637,12 @@ public class McpBrowserActPlan {
      */
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment, Map<String, Object> met) {
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
-        if (requested && payment && payments != null) {
-            payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
+        if (payment && payments != null) {
+            // 사람이 이미 마쳤거나 그만둔 구매면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
+            Optional<String> refusal = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
+            if (refusal.isPresent()) {
+                return paymentRefused(refusal.get(), met);
+            }
         }
         return handedOff(done, resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE), met);
     }

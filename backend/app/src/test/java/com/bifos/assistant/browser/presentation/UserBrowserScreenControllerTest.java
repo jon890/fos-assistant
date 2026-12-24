@@ -1,11 +1,16 @@
 package com.bifos.assistant.browser.presentation;
 
 import java.util.Map;
+import java.util.UUID;
+import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -83,7 +88,10 @@ class UserBrowserScreenControllerTest {
 
     private final FakeRemoteScreen remote = new FakeRemoteScreen();
     private BrowserScreens screens;
+    private UserBrowserService browsers;
     private final BrowserHandovers holds = mock(BrowserHandovers.class);
+    private static final UUID CARD = UUID.fromString("0190f5b4-0000-7000-8000-0000000000ab");
+    private final BrowserScreenCards cards = mock(BrowserScreenCards.class);
 
 
     @BeforeEach
@@ -107,9 +115,9 @@ class UserBrowserScreenControllerTest {
     @DisplayName("화면 스트림은 지금 화면, 주인, 프레임, 확인 창과 닫힘을 계약대로 보내고 옛 tabs 와 hold 사건은 보내지 않으며 입력은 204 다")
     void opensScreenAndAcceptsInput() throws Exception {
         MockMvc mvc = mvc(true);
-        mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
+        browsers.create(OWNER.id());
 
-        MvcResult opened = mvc.perform(get("/api/v1/browser/screen").param("url", "https://example.com/login"))
+        MvcResult opened = mvc.perform(get("/api/v1/browser/screen"))
             .andExpect(request().asyncStarted())
             .andReturn();
         input(mvc, "{\"type\":\"text\",\"text\":\"안녕\"}")
@@ -135,7 +143,6 @@ class UserBrowserScreenControllerTest {
             .contains("event:screen", "event:owner", "event:frame", "event:dialog", "event:closed")
             .doesNotContain("event:tabs", "event:hold");
         matchesContract("browser").match(opened);
-        assertThat(remote.inputs("navigate").getFirst().path("url").asString()).isEqualTo("https://example.com/login");
         assertThat(remote.inputs("text").getFirst().path("text").asString()).isEqualTo("안녕");
         assertThat(remote.inputs("scroll").getFirst().path("action").asString()).isEqualTo("bottom");
         assertThat(remote.inputs("scroll").getFirst().has("text")).isFalse();
@@ -146,8 +153,8 @@ class UserBrowserScreenControllerTest {
     @DisplayName("글자 입력이 받아들여져도 서비스가 거절해도 입력한 글자가 로그에 남지 않는다")
     void keepsTypedTextOutOfLogs(CapturedOutput output) throws Exception {
         MockMvc mvc = mvc(true);
-        mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/browser/screen").param("url", "https://example.com/login"))
+        browsers.create(OWNER.id());
+        mvc.perform(get("/api/v1/browser/screen"))
             .andExpect(request().asyncStarted());
         Logger logger = (Logger)LoggerFactory.getLogger("com.bifos.assistant");
         Level before = logger.getLevel();
@@ -235,20 +242,6 @@ class UserBrowserScreenControllerTest {
 
 
     @Test
-    @DisplayName("시작 주소가 http 나 https 가 아니면 SSE 를 열지 않고 400 이다")
-    void rejectsNonWebStartUrl() throws Exception {
-        MockMvc mvc = mvc(true);
-        mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
-
-        mvc.perform(get("/api/v1/browser/screen").param("url", "file:///etc/passwd"))
-            .andExpect(status().isBadRequest())
-            .andExpect(matchesContract("browser"));
-
-        assertThat(remote.sent).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("본문이 8KB 를 넘으면 값을 싣지 않은 400 이다")
     void rejectsOversizedInput() throws Exception {
         String body = "{\"type\":\"text\",\"text\":\"secret-value\"" + " ".repeat(8 * 1024) + "}";
@@ -264,21 +257,12 @@ class UserBrowserScreenControllerTest {
 
 
     @Test
-    @DisplayName("SSE 만 받는 요청도 기능 꺼짐과 틀린 시작 주소는 JSON 본문의 code 로 받는다")
+    @DisplayName("SSE 만 받는 요청도 기능 꺼짐은 JSON 본문의 code 로 받는다")
     void returnsJsonErrorsToEventStreamRequests() throws Exception {
         mvc(false)
             .perform(get("/api/v1/browser/screen").accept(MediaType.TEXT_EVENT_STREAM))
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value("BROWSER_DISABLED"))
-            .andExpect(matchesContract("browser"));
-        screens.close();
-
-        mvc(true)
-            .perform(get("/api/v1/browser/screen")
-                .param("url", "file:///etc/passwd")
-                .accept(MediaType.TEXT_EVENT_STREAM))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
             .andExpect(matchesContract("browser"));
     }
 
@@ -312,7 +296,7 @@ class UserBrowserScreenControllerTest {
     @DisplayName("입력은 요청자의 화면에만 닿고 남의 화면에는 닿지 않는다")
     void doesNotReachOthersScreen() throws Exception {
         MockMvc mvc = mvc(true);
-        mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
+        browsers.create(OWNER.id());
         mvc.perform(get("/api/v1/browser/screen")).andExpect(request().asyncStarted());
 
         signIn(OTHER);
@@ -322,6 +306,45 @@ class UserBrowserScreenControllerTest {
             .andExpect(matchesContract("browser"));
 
         assertThat(remote.inputs("reload")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("카드 번호로 연 화면은 그 카드의 브라우저를 열고 같은 카드 번호의 입력만 받으며, 다른 카드나 번호 없는 입력은 닫힌 화면으로 답한다")
+    void opensScreenOfCard() throws Exception {
+        MockMvc mvc = mvc(true);
+        browsers.create(OWNER.id());
+        when(cards.find(OWNER.id(), CARD)).thenReturn(Optional.of(BrowserKeys.browser(OWNER.id())));
+        mvc.perform(get("/api/v1/browser/screen").param("handoffId", CARD.toString())).andExpect(request().asyncStarted());
+
+        input(mvc, "{\"type\":\"reload\"}").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"));
+        cardInput(mvc, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(matchesContract("browser"));
+        assertThat(remote.inputs("reload")).isEmpty();
+
+        cardInput(mvc, CARD).andExpect(status().isNoContent()).andExpect(matchesContract("browser"));
+        assertThat(remote.inputs("reload")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("남의 카드나 닫힌 카드의 번호로는 화면을 열지 않고 브라우저도 켜지 않는다")
+    void rejectsScreenOfClosedCard() throws Exception {
+        MockMvc mvc = mvc(true);
+        browsers.create(OWNER.id());
+
+        mvc.perform(get("/api/v1/browser/screen").param("handoffId", CARD.toString()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"))
+            .andExpect(matchesContract("browser"));
+
+        assertThat(repository.findByUserId(OWNER.id()).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+    }
+
+
+    private ResultActions cardInput(MockMvc mvc, UUID card) throws Exception {
+        return mvc.perform(post("/api/v1/browser/screen/input").param("handoffId", card.toString())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"type\":\"reload\"}"));
     }
 
 
@@ -335,7 +358,7 @@ class UserBrowserScreenControllerTest {
     private MockMvc mvc(boolean enabled) {
         screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(), new BrowserAgentTabs(), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
         BrowserRuntime runtime = runtime();
-        UserBrowserService service = UserBrowserServiceTestFactory.create(
+        browsers = UserBrowserServiceTestFactory.create(
             repository,
             runtime,
             profiles(),
@@ -343,9 +366,9 @@ class UserBrowserScreenControllerTest {
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
             Clock.systemUTC(),
             screens);
-        UserBrowserRevival revival = UserBrowserServiceTestFactory.revival(service, repository, runtime, mock(BrowserHumanHold.class));
+        UserBrowserRevival revival = UserBrowserServiceTestFactory.revival(browsers, repository, runtime, mock(BrowserHumanHold.class));
         return MockMvcBuilders.standaloneSetup(new UserBrowserController(
-            service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown(), revival, TestBrowserOwners.nobody()))
+            browsers, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown(), revival, TestBrowserOwners.nobody(), cards))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

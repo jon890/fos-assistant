@@ -49,10 +49,13 @@ const LOST = "화면 연결이 끊겼어요. 다시 열어 주세요.";
  * 시작 주소 없이 지금 화면을 연다. 다시 열 때도 지금 화면을 그대로 본다. 탭을 고르지 않는다. 서버가 지금 화면을 따라가고 `screen` 사건으로 알린다.
  */
 export function useScreenStream({
+  handoffId,
   onOpen,
   onScreen,
   areaRef,
 }: {
+  /** 화면을 넘긴 카드의 번호다. 화면 열기와 입력이 같은 번호를 보낸다. 카드 없이 열면 null 이다 */
+  handoffId: string | null;
   onOpen: () => void;
   /** SSE 의 `screen` 사건을 받을 때마다 알린다. 넘기기 카드 자리 화면이 넘긴 화면의 주소를 본다. */
   onScreen?: (screen: ScreenView) => void;
@@ -95,7 +98,7 @@ export function useScreenStream({
       queue.current = queue.current.then(async () => {
         if (!current()) return;
         try {
-          const response = await sendScreenInput(input);
+          const response = await sendScreenInput(handoffId, input);
           if (response.ok) return;
           const message = await describeFailure(response);
           if (!current()) return;
@@ -107,7 +110,7 @@ export function useScreenStream({
         }
       });
     },
-    [close],
+    [close, handoffId],
   );
 
   const resize = useCallback(() => {
@@ -168,7 +171,10 @@ export function useScreenStream({
       let connected = false;
       while (!controller.signal.aborted) {
         try {
-          const response = await openBrowserScreen(null, controller.signal);
+          const response = await openBrowserScreen(
+            handoffId,
+            controller.signal,
+          );
           // 이미 한 번 붙은 뒤의 5xx 는 Control Plane 이 잠깐 닿지 않는 것이다. 다음 대기로 넘긴다.
           if (!response.ok && !(connected && response.status >= 500))
             return close(await describeFailure(response));
@@ -201,7 +207,7 @@ export function useScreenStream({
       open.current = false;
       controller.abort();
     };
-  }, [attempt, onOpen, close, resize, send]);
+  }, [attempt, onOpen, close, handoffId, resize, send]);
 
   useEffect(() => {
     const area = areaRef.current;

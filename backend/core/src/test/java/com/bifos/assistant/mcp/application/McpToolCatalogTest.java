@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
+import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
@@ -18,6 +20,7 @@ import com.bifos.assistant.mcp.application.port.TaskRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -81,10 +84,11 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("작업 지식 읽기는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
+    @DisplayName("작업 지식 읽기와 지난 대화 도구는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
     void classifiesTaskKnowledgeAsExternalReading() {
         assertThat(McpCaptureJudge.INTERNAL_TOOLS)
             .doesNotContain("mcp__fos_assistant__task_knowledge_read")
+            .doesNotContain("mcp__fos_assistant__conversation_search", "mcp__fos_assistant__conversation_read")
             .contains("mcp__fos_assistant__task_knowledge_write", "mcp__fos_assistant__task_knowledge_result");
     }
 
@@ -122,8 +126,8 @@ class McpToolCatalogTest {
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
-            new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
+            new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -267,6 +271,15 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 보고 도구는 후보 값이 한 개나 한 명의 금액이고 수량을 곱하지 않는다고 안내한다")
+    void offerAsksUnitPrice() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("priceKrw 와 extraKrw 는 한 개나 한 명의 금액", "quantity 를 곱하지 않는다");
+    }
+
+
+    @Test
     @DisplayName("조건 보고 도구는 적립, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {
@@ -364,8 +377,8 @@ class McpToolCatalogTest {
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
-            new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
+            new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
     }
 
 

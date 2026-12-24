@@ -1,4 +1,5 @@
 import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
+import { successExample, type OfficialDocument } from "./official-document.ts";
 import { readToolNames, readOperationIds } from "./read-union-cases.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -19,7 +20,9 @@ import { FakeToss, credentials, tool } from "./support.ts";
 const buildBundle = (outdir: string) =>
   buildPluginBundle(join(import.meta.dir, ".."), outdir);
 
-const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
+const canonical: OfficialDocument = JSON.parse(
+  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
+);
 const connector = JSON.parse(
   readFileSync(`${import.meta.dir}/../assistant.json`, "utf8"),
 );
@@ -59,15 +62,10 @@ test("production stdio 도구 합집합의 설명·READ 정책과 신규 GET 4�
   );
   const directory = await mkdtemp(join(tmpdir(), "ranking-production-"));
   const client = new Client({ name: "ranking-production", version: "1.0" });
-  const examples = new Map<string, any>();
+  const examples = new Map<string, { result: unknown }>();
   for (const [name, id, , path] of calls) {
     const operation = OPERATIONS.find((op) => op.id === id)!;
-    const content =
-      canonical.paths[operation.path].get.responses["200"].content[
-        "application/json"
-      ];
-    const example =
-      content.example ?? (Object.values(content.examples)[0] as any).value;
+    const example = successExample(canonical, operation.path);
     examples.set(name, example);
     fake.on("GET", path, example);
   }
@@ -147,7 +145,7 @@ test("production stdio 도구 합집합의 설명·READ 정책과 신규 GET 4�
     for (const [name, , args, path] of calls) {
       const { result, body } = await tool(client, name, args);
       expect(result.isError).toBeUndefined();
-      expect(body.result).toEqual(examples.get(name).result);
+      expect(body.result).toEqual(examples.get(name)!.result);
       expect(result.structuredContent).toEqual(body);
       expect(fake.seen("GET", path)).toHaveLength(1);
     }

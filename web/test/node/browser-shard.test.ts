@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { SHARDS } from "../../../scripts/ci/ci-required.ts";
-import { shardFiles } from "../browser/shard-files.ts";
+import { PURE_SPECS, shardFiles } from "../browser/shard-files.ts";
 
 function tempDir(t: { after: (fn: () => void) => void }) {
   const dir = mkdtempSync(join(tmpdir(), "browser-shard-"));
@@ -60,14 +60,18 @@ test("휴대폰 폭 shard 는 @both 테스트가 있는 파일만 넣고 태그 
   ]);
 });
 
-test("실제 spec 을 나눈 묶음을 합치면 나누지 않은 목록과 같고 겹치지 않는다", () => {
+test("실제 spec 을 나눈 묶음을 합치면 서버 없는 spec 을 뺀 목록과 같고 겹치지 않는다", () => {
   const dir = join(import.meta.dirname, "../browser");
-  const specs = readdirSync(dir).filter((name) => name.endsWith(".spec.ts"));
-  const shards = Array.from(
-    { length: SHARDS },
-    (_, index) => `${index + 1}/${SHARDS}`,
-  );
+  const all = readdirSync(dir).filter((name) => name.endsWith(".spec.ts"));
+  for (const name of PURE_SPECS)
+    assert.ok(all.includes(name), `목록에 없는 파일이 있다: ${name}`);
+  const specs = all.filter((name) => !PURE_SPECS.includes(name));
   for (const bothWidthsOnly of [false, true]) {
+    const count = bothWidthsOnly ? SHARDS.mobile : SHARDS.desktop;
+    const shards = Array.from(
+      { length: count },
+      (_, index) => `${index + 1}/${count}`,
+    );
     const groups = split(dir, shards, bothWidthsOnly);
     const merged = groups.flat().sort();
     assert.equal(new Set(merged).size, merged.length, "겹친 파일이 있다");

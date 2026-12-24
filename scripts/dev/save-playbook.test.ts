@@ -389,6 +389,9 @@ test("해당 사이트의 열린 제안만 조회하고 다른 사이트 응답�
     kind: "NEW_PLAYBOOK",
     section: "flow",
     filePath: null,
+    includesHeard: true,
+    sectionChanged: false,
+    rejectedBefore: true,
     content,
   };
   const result = await savePlaybook(args, env, async (url, init) => {
@@ -405,6 +408,13 @@ test("해당 사이트의 열린 제안만 조회하고 다른 사이트 응답�
       Response.json([{ ...proposal, site: "other" }]),
     ),
     /조회 결과/,
+  );
+  await assert.rejects(
+    savePlaybook(args, env, async () =>
+      Response.json([{ ...proposal, includesHeard: undefined }]),
+    ),
+    /조회 결과/,
+    "표시가 빠진 응답을 표시 없는 제안으로 보이지 않는다",
   );
   for (const invalid of [
     [...args, "--apply", "anything"],

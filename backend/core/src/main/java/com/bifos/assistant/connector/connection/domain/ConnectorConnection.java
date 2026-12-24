@@ -70,6 +70,13 @@ public class ConnectorConnection extends CreatedAtEntity {
     private Instant checkedAt;
 
     /**
+     * 비서가 이 연결의 도구를 마지막으로 성공해 쓴 시각이다. 쓴 적이 없으면 null 이다. 읽기만 한다. 쓰기는 {@code ConnectionUses} 의 조건부
+     * update 가 한다. 오래된 엔티티 저장이 새 시각을 덮지 않고, 사용이 연결의 개정({@link #updatedAt})을 바꾸지 않게 하려는 것이다.
+     */
+    @Column(name = "last_used_at", insertable = false, updatable = false)
+    private Instant lastUsedAt;
+
+    /**
      * 값을 Hermes 쪽 보관 파일에 쓴 적이 있는 연결이다. 지금은 값을 암호문 칸에만 써서 새로 참이 되지 않고, 해제하면 거짓이 된다
      * (docs/features/platform/user-secret-store/design.md 의 「값 보관」).
      */
@@ -343,6 +350,8 @@ public class ConnectorConnection extends CreatedAtEntity {
         this.undeclaredTools = 0;
         this.listedTools = null;
         this.relayTools = null;
+        // DB 의 값은 암호문을 비우는 clearSecrets 가 함께 비운다.
+        this.lastUsedAt = null;
         this.checkedAt = now;
         this.updatedAt = now;
     }

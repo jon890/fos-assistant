@@ -528,14 +528,14 @@ paths:
     get:
       operationId: listTaskKnowledge
       tags: [memory]
-      summary: 요청자의 개인 요령과 정리 후보를 사이트별로 조회
+      summary: 요청자의 overlay 와 검토 전 제안, 주제 요령을 사이트별로 조회
       parameters:
       - name: site
         in: query
         schema: { type: string }
       responses:
         '200':
-          description: 사이트별 개인 요령. 사이트 없는 주제의 site 는 null 이다
+          description: 사이트별 overlay 와 내 검토 전 제안. 주제 요령은 site 가 null 인 묶음에 온다
           content:
             application/json:
               schema:
@@ -554,7 +554,7 @@ paths:
     patch:
       operationId: updateTaskKnowledge
       tags: [memory]
-      summary: 읽은 버전을 기준으로 개인 요령의 본문 수정
+      summary: 읽은 버전을 기준으로 overlay 의 줄이나 주제 요령의 본문 수정
       requestBody:
         required: true
         content:
@@ -568,7 +568,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TaskKnowledgeItem' }
         '400':
-          description: 본문 형식이 잘못됐거나 비밀값이 들어 있다
+          description: overlay 줄이나 본문의 형식이 잘못됐거나 비밀값이 들어 있다
           content:
             application/json:
               schema:
@@ -625,7 +625,7 @@ paths:
     post:
       operationId: reviewTaskKnowledge
       tags: [memory]
-      summary: 읽은 버전을 기준으로 개인 요령을 그대로 두거나 보관하거나 합침
+      summary: 읽은 버전을 기준으로 개인 요령을 그대로 두거나 보관함
       requestBody:
         required: true
         content:
@@ -634,7 +634,7 @@ paths:
       responses:
         '204': { description: 확인한 정리 동작을 처리했다 }
         '400':
-          description: 정리 요청 형식이 잘못됐거나 합칠 수 없는 요령이다
+          description: 정리 요청 형식이 잘못됐거나 이미 보관한 요령이다
           content:
             application/json:
               schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
@@ -648,28 +648,25 @@ paths:
           content:
             application/json:
               schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
-  /api/v1/task-knowledge/{id}/propose:
+  /api/v1/task-knowledge/proposals/{id}:
     parameters:
-    - $ref: '#/components/parameters/TaskKnowledgeItemId'
-    post:
-      operationId: proposeTaskKnowledge
+    - name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+    delete:
+      operationId: withdrawTaskKnowledgeProposal
       tags: [memory]
-      summary: 내 사이트 요령의 본문을 공용 작업 지식으로 제안
+      summary: 내가 낸 검토 전 제안을 거둠
       responses:
-        '204':
-          description: 공용 제안 등록을 처리했다
+        '204': { description: 거뒀다. 남은 제안자가 없으면 제안을 닫고 원문을 비운다 }
         '404':
-          description: 내 요령을 찾지 못했다
+          description: 내가 낸 열린 제안이 아니다
           content:
             application/json:
               schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
         '409':
-          description: 지금은 공용 제안을 저장할 수 없다
-          content:
-            application/json:
-              schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
-        '422':
-          description: 개인정보가 있거나 사이트 요령의 형식에 맞지 않는다
+          description: 지금은 제안자를 확인할 수 없다
           content:
             application/json:
               schema: { $ref: 'common.yaml#/components/schemas/ErrorResponse' }
@@ -683,52 +680,104 @@ components:
   schemas:
     TaskKnowledgeItem:
       type: object
-      required: [id, title, content, revision, lastUsedOn, archived, cleanupReasons, conversationId, provenance]
+      required: [id, title, content, revision, lastUsedOn, archived, cleanupReasons, conversationId, provenance, overlay]
       properties:
         id: { type: integer, format: int64 }
         title: { type: string }
-        content: { type: string }
+        content: { type: string, description: 주제 요령의 본문이나 overlay 의 줄을 정한 모양으로 쓴 Markdown }
         revision: { type: integer }
         lastUsedOn: { type: string, format: date, nullable: true }
         archived: { type: boolean, description: 보관된 개인 요령이면 true }
         cleanupReasons:
           type: array
-          items: { $ref: '#/components/schemas/TaskKnowledgeCleanupReason' }
+          items: { $ref: '#/components/schemas/PersonalTaskKnowledgeCleanupReason' }
         conversationId: { type: string, format: uuid, nullable: true }
         provenance:
           type: array
           items: { $ref: '#/components/schemas/ProvenanceView' }
+        overlay:
+          description: 사이트의 절에 덧대는 줄. 주제 요령이면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/TaskKnowledgeOverlay'
+          - { type: string, nullable: true, enum: [null] }
+    TaskKnowledgeOverlay:
+      type: object
+      required: [section, sectionTitle, sectionExists, lines]
+      properties:
+        section: { type: string }
+        sectionTitle: { type: string, description: 지금 공용 절의 제목. 절이 없으면 저장할 때의 제목이다 }
+        sectionExists: { type: boolean, description: 가리키는 공용 절이 지금 있으면 true }
+        lines:
+          type: array
+          description: 본문을 읽지 못하면 빈다
+          items: { $ref: '#/components/schemas/TaskKnowledgeOverlayLine' }
+    TaskKnowledgeOverlayLine:
+      type: object
+      required: [kind, mode, about, text]
+      properties:
+        kind: { $ref: '#/components/schemas/TaskKnowledgeOverlayKind' }
+        mode: { $ref: '#/components/schemas/TaskKnowledgeOverlayMode' }
+        about: { type: string, minLength: 1, description: 공용 절의 어느 선택에 관한 것인지 }
+        text: { type: string, minLength: 1, description: 그 사람이 고른 것 한 줄 }
+    TaskKnowledgeOverlayKind:
+      type: string
+      description: USUAL_OPTION 은 늘 쓰는 옵션, DO_NOT 은 하지 않기다
+      enum: [USUAL_OPTION, DO_NOT]
+    TaskKnowledgeOverlayMode:
+      type: string
+      description: ADD 는 공용 절에 덧붙임, REPLACE 는 공용 절이 적은 기본 선택을 대신함이다
+      enum: [ADD, REPLACE]
+    TaskKnowledgeOwnProposal:
+      type: object
+      required: [id, section, sectionTitle, content, sectionChanged]
+      properties:
+        id: { type: integer, format: int64 }
+        section: { type: string }
+        sectionTitle: { type: string, description: 지금 공용 절의 제목. 절이 없으면 절 key 다 }
+        content: { type: string }
+        sectionChanged: { type: boolean, description: 제안한 뒤 공용 절이 바뀌어 비서가 이 제안을 쓰지 않으면 true }
     TaskKnowledgeGroup:
       type: object
-      required: [site, title, items]
+      required: [site, title, items, proposals]
       properties:
         site: { type: string, nullable: true }
         title: { type: string }
         items:
           type: array
           items: { $ref: '#/components/schemas/TaskKnowledgeItem' }
+        proposals:
+          type: array
+          description: 내가 낸 검토 전 제안. 다른 제안자의 수나 정보는 없다
+          items: { $ref: '#/components/schemas/TaskKnowledgeOwnProposal' }
+    PersonalTaskKnowledgeCleanupReason:
+      type: string
+      description: STALE 은 오래 쓰지 않음, FAILED 는 실패가 이어짐, UNPLACED 는 가리키던 공용 절이 없어짐이다
+      enum: [STALE, FAILED, UNPLACED]
     TaskKnowledgeCleanupReason:
       type: string
-      description: COMMON_OVERLAP 은 공용 사이트 파일에 브라우저 공통 요령과 같은 줄이 남았다는 뜻이고 관리자 정리 후보에만 온다
-      enum: [STALE, OVERLAP, FAILED, COMMON_OVERLAP]
+      description: 공용 파일의 정리 까닭이다. COMMON_OVERLAP 은 공용 사이트 파일에 브라우저 공통 요령과 같은 줄이 남았다는 뜻이고 관리자 정리 후보에만 온다
+      enum: [STALE, FAILED, COMMON_OVERLAP]
     TaskKnowledgeReviewAction:
       type: string
-      enum: [KEEP, ARCHIVE, MERGE]
+      enum: [KEEP, ARCHIVE]
     ReviewTaskKnowledgeRequest:
       type: object
       required: [expectedRevision, action]
       properties:
         expectedRevision: { type: integer, minimum: 1 }
         action: { $ref: '#/components/schemas/TaskKnowledgeReviewAction' }
-        targetId: { type: integer, format: int64, minimum: 1, description: 합칠 때 본문을 남길 항목 }
-        targetRevision: { type: integer, minimum: 1, description: 합칠 때 남길 항목에서 읽은 버전 }
-        content: { type: string, minLength: 1, maxLength: 2000, description: 합칠 때 남길 항목에 저장할 본문 }
     ReviseTaskKnowledgeRequest:
       type: object
-      required: [expectedRevision, content]
+      description: overlay 면 lines 만, 주제 요령이면 content 만 보낸다
+      required: [expectedRevision]
       properties:
         expectedRevision: { type: integer, minimum: 1 }
         content: { type: string, minLength: 1, maxLength: 2000 }
+        lines:
+          type: array
+          minItems: 1
+          description: 그 절의 overlay 줄 전체
+          items: { $ref: '#/components/schemas/TaskKnowledgeOverlayLine' }
     TaskKnowledgeRevision:
       type: object
       required: [revision, content, changedAt, changedBy]
