@@ -99,6 +99,20 @@ def fake_platform_tools(config, platform):
     return enabled - set((config.get("agent") or {}).get("disabled_toolsets") or [])
 
 
+class StubModelReader:
+    """설치된 Claude Code 대신 정한 목록을 내는 대역이다. 답의 칸은 `claude_code_models.Catalog` 와 같다."""
+
+    def __init__(self, *ids, read=True):
+        self.set(*ids, read=read)
+
+    def set(self, *ids, read=True):
+        self.models = [{"id": name, "label": name, "efforts": ["low", "high"]} for name in ids]
+        self.read = read
+
+    def catalog(self, id_pattern, wait=0):
+        return types.SimpleNamespace(models=self.models, version="2.1.357" if self.models else None, read=self.read)
+
+
 class ProfileApiRouteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
