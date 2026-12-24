@@ -676,12 +676,11 @@ public class BrowserLoginDriver {
      * 다른 주소로 돌리면 비서가 옮긴 화면으로 적는다({@link BrowserTabControl#led}).
      */
     private JsonNode resume(BrowserKey browserKey, Target target, String tab, String url, String originalUrl) {
-        if (!url.equals(originalUrl)) {
-            tabs.led(browserKey);
-        }
         String host = LoginReads.host(url);
-        return service.call(target, BrowserLoginLink.Action.RESUME, Map.of("tabId", tab, "purpose", WORK, "site",
-            LoginReads.site(host), "host", host, "url", url, "originalUrl", originalUrl));
+        try (BrowserUsageHandle moving = url.equals(originalUrl) ? null : tabs.led(browserKey)) {
+            return service.call(target, BrowserLoginLink.Action.RESUME, Map.of("tabId", tab, "purpose", WORK, "site",
+                LoginReads.site(host), "host", host, "url", url, "originalUrl", originalUrl));
+        }
     }
 
 

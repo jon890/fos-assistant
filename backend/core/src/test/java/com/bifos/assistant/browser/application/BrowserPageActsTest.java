@@ -1285,18 +1285,18 @@ class BrowserPageActsTest {
         back.run();
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(act(links, List.of(PageStep.click("e1"), PageStep.click("e2")), false).status()).isEqualTo(PageActStatus.DONE);
-        assertThat(tabs.ledMoves(key)).isZero();
+        assertThat(tabs.ledMoves(key)).contains(0L);
         back.run();
 
         List<PageStep> steps = List.of(PageStep.click("e3"));
         assertThat(click("e3").status()).isEqualTo(PageClick.Status.CLICKED);
-        assertThat(tabs.ledMoves(key)).isEqualTo(1);
+        assertThat(tabs.ledMoves(key)).contains(1L);
         back.run();
         assertThat(acts.act(key, unread(), screen(links, steps), steps, false, LOG).status()).isEqualTo(PageActStatus.DONE);
-        assertThat(tabs.ledMoves(key)).isEqualTo(2);
+        assertThat(tabs.ledMoves(key)).contains(2L);
         back.run();
         assertThat(act(links, steps, false).status()).isEqualTo(PageActStatus.DONE);
-        assertThat(tabs.ledMoves(key)).isEqualTo(3);
+        assertThat(tabs.ledMoves(key)).contains(3L);
     }
 
 

@@ -40,6 +40,7 @@ import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -104,6 +105,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -1182,7 +1184,9 @@ class McpBrowserTabToolsTest {
     @ValueSource(strings = {"browser_page_open", "browser_page_click", "browser_page_act", "service_connect", "다른 일의 이동"})
     @DisplayName("승인한 결제를 제출한 뒤 비서가 다른 사이트로 옮긴 화면은 어느 도구로 옮겼든 결제 창으로 보지 않아 본인 정보를 넣지 않는다")
     void ledAwayScreenIsNotPaymentWindow(String route) throws Exception {
-        AgentExecution caller = submitChosenPayment();
+        startPurchasePlan();
+        AgentExecution caller = submitChosenPayment(() -> {
+        });
         assertThat(paymentWindow(caller).document()).as("제출로 옮겨 간 결제 창").isEqualTo("2");
 
         String away = "https://other.example.net/profile";
@@ -1213,7 +1217,9 @@ class McpBrowserTabToolsTest {
     @ValueSource(strings = {"스스로", "e2", "e3"})
     @DisplayName("결제 창이 스스로 다른 사이트로 넘어가거나 단추와 같은 사이트의 링크로 이어지는 다음 화면은 그대로 결제 창으로 본다")
     void paymentWindowMovingOnStaysPaymentWindow(String step) throws Exception {
-        AgentExecution caller = submitChosenPayment();
+        startPurchasePlan();
+        AgentExecution caller = submitChosenPayment(() -> {
+        });
         String next = document("https://wallet.example.net/start", "9", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"휴대폰 번호\",\"input_type\":\"tel\"}");
         service.acting = act -> {
             cdp.pageRead = next;
@@ -1231,9 +1237,44 @@ class McpBrowserTabToolsTest {
     }
 
 
-    /** 마지막 선택으로 승인한 결제를 도구로 제출하고, 주문서의 탭이 결제 창으로 옮겨 간 상태를 만든다. */
-    private AgentExecution submitChosenPayment() throws Exception {
+    @Test
+    @DisplayName("결제 단추를 누르는 도중 서비스 연결로 시작한 이동이 누른 뒤의 화면을 바꾸면 결제 창으로 보지 않는다")
+    void moveStartedWhilePressingIsNotPaymentWindow() throws Exception {
+        String away = "https://other.example.net/profile";
         startPurchasePlan();
+        AgentExecution caller = submitChosenPayment(() -> call("service_connect", url(away)));
+        assertThat(service.navigated).containsExactly(away);
+        cdp.pageRead = document(away, "9", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"휴대폰 번호\",\"input_type\":\"tel\"}");
+
+        assertThat(paymentWindow(caller).document()).isNull();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("결제 단추를 누르기 전에 시작한 이동은 누르는 도중에 끝나든 아직 끝나지 않았든 그 뒤의 화면을 결제 창으로 보지 않는다")
+    void moveRunningBeforePressingIsNotPaymentWindow(boolean endsWhilePressing) throws Exception {
+        startPurchasePlan();
+        try (BrowserUsageHandle moving = tabControl.led(browser(dad.id()))) {
+            AgentExecution caller = submitChosenPayment(() -> {
+                if (endsWhilePressing) {
+                    moving.close();
+                }
+            });
+
+            assertThat(paymentWindow(caller).document()).as("누른 직후").isNull();
+            moving.close();
+            assertThat(paymentWindow(caller).document()).as("이동이 끝난 뒤").isNull();
+        }
+    }
+
+
+    /**
+     * {@link #startPurchasePlan} 뒤에 마지막 선택으로 승인한 결제를 도구로 제출하고, 주문서의 탭이 결제 창으로 옮겨 간 상태를 만든다.
+     *
+     * @param pressing 결제 단추를 누르는 동안 일어나는 일
+     */
+    private AgentExecution submitChosenPayment(Executable pressing) throws Exception {
         var caller = owners.resolve(PROFILE, root, root);
         choosePurchaseInCurrentTask(caller);
         var offer = offers.list(current(dad), conversation.id()).getFirst();
@@ -1243,6 +1284,11 @@ class McpBrowserTabToolsTest {
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked","delegatable":true}""");
         readBeforeAction();
         service.acting = act -> {
+            try {
+                pressing.execute();
+            } catch (Throwable ex) {
+                throw new IllegalStateException(ex);
+            }
             cdp.pageRead = document("https://pay.example.org/start", "2", """
                 {"ref":"e1","kind":"input","label":"휴대폰 번호","input_type":"tel"},
                 {"ref":"e2","kind":"button","label":"다음","free_click":true,"effect":"expand:test"},

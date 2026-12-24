@@ -198,16 +198,37 @@ class BrowserTabControlTest {
     void countsEveryNavigationAsLedMove() {
         control.read(browser(OWNER), null, List.of());
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "file:///etc/passwd", false)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(control.ledMoves(browser(OWNER))).isZero();
+        assertThat(control.ledMoves(browser(OWNER))).contains(0L);
 
         control.navigate(browser(OWNER), "https://example.com/", false);
-        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(1);
+        assertThat(control.ledMoves(browser(OWNER))).contains(1L);
         control.open(browser(OWNER), null, "https://example.com/", false, List.of());
-        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(2);
+        assertThat(control.ledMoves(browser(OWNER))).contains(2L);
         screens.navigateAnswer = new BrowserScreenLink.Unreachable<>();
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", false)).isInstanceOf(IllegalStateException.class);
-        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(3);
-        assertThat(control.ledMoves(browser(OTHER))).isZero();
+        assertThat(control.ledMoves(browser(OWNER))).contains(3L);
+        assertThat(control.ledMoves(browser(OTHER))).contains(0L);
+    }
+
+
+    @Test
+    @DisplayName("이동을 보내고 답을 받기 전에는 옮긴 횟수를 알 수 없다고 하고, 겹친 이동이 모두 끝나야 알려 준다")
+    void ledMovesIsUnknownWhileMoving() {
+        List<Optional<Long>> during = new ArrayList<>();
+        screens.moved = (tab, url) -> {
+            during.add(control.ledMoves(browser(OWNER)));
+            return url;
+        };
+        control.navigate(browser(OWNER), "https://example.com/", false);
+        assertThat(during).containsExactly(Optional.empty());
+
+        BrowserUsageHandle first = control.led(browser(OWNER));
+        BrowserUsageHandle second = control.led(browser(OWNER));
+        first.close();
+        first.close();
+        assertThat(control.ledMoves(browser(OWNER))).isEmpty();
+        second.close();
+        assertThat(control.ledMoves(browser(OWNER))).contains(3L);
     }
 
 

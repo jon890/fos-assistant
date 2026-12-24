@@ -478,19 +478,19 @@ public class BrowserPageActs {
             if (taken.get() || owners.human(browserKey.userId())) {
                 return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
             }
-            if (leavesSite(seen, steps)) {
-                tabs.led(browserKey);
+            boolean leaves = leavesSite(seen, steps.stream().map(step -> step.target().ref()).toList());
+            try (BrowserUsageHandle moving = leaves ? tabs.led(browserKey) : null) {
+                BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
+                return new Sent(reply, taken.get());
             }
-            BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
-            return new Sent(reply, taken.get());
         }
     }
 
 
     /** 다른 사이트로 가는 링크가 있는가. 그 링크를 누르면 주소를 연 것과 같다. 같은 사이트의 링크와 단추, 사이트가 스스로 옮기는 것은 그 화면의 다음 단계로 본다. */
-    private static boolean leavesSite(ScreenRead seen, List<ActStep> steps) {
+    public static boolean leavesSite(ScreenRead seen, List<String> refs) {
         String here = LoginSites.site(seen.read().site()).orElse("");
-        return steps.stream().flatMap(step -> seen.read().element(step.target().ref()).stream()).map(row -> row.get(PageRead.DESTINATION))
+        return refs.stream().flatMap(ref -> seen.read().element(ref).stream()).map(row -> row.get(PageRead.DESTINATION))
             .anyMatch(href -> href != null && !LoginSites.site(WebHosts.host(href.toString())).orElse("").equals(here));
     }
 
