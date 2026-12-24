@@ -420,7 +420,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(String.valueOf(paymentTools.screen(caller(next.id()), "identity", "current", null, null))).contains("read_only");
         assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.ORDER_SHEET, null))).contains("읽기만 하는 일이라");
         assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.VERIFY, null))).as("맡긴 구매의 인증 넘기기").contains("read_only");
-        assertThat(String.valueOf(paymentIdentity.call(caller(next.id()), new PaymentIdentityCall(List.of(), "", false)))).as("본인 정보 준비").contains("read_only");
+        assertThat(String.valueOf(paymentIdentity.call(caller(next.id()), new PaymentIdentityCall(List.of(), List.of(), "", false)))).as("본인 정보 준비").contains("read_only");
         assertThat(String.valueOf(purchaseDialog.call(caller(next.id()), new DialogAnswerCall("결제할까요?", true, true)))).as("사이트의 확인 창 답").contains("read_only");
 
         // 보통 turn 에서 이어 가는 turn 은 범위가 없다
