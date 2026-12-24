@@ -147,9 +147,22 @@ public class ChatService {
     /** {@code card} 가 참이면 카드 단추가 만든 이어 가기 글이라 저장하는 질문에 그 표시를 남긴다. 실행 입력은 같다. */
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, PlanEdit planEdit, boolean card, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, card, false, onEvent);
+    }
+
+
+    /** 품질 평가가 문항의 글을 보내는 길이다. 사람이 보낸 글과 같은 경로로 흐르고, 실행을 평가로 적어 하루 한도에서 뺀다. */
+    public void streamEvaluation(
+        CurrentUser user, Long conversationId, String text, List<Long> attachmentIds, ReplyPick reply, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, false, true, onEvent);
+    }
+
+
+    private void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        ReplyPick reply, PlanEdit planEdit, boolean card, boolean evaluation, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
         planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
-        TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section(""));
+        TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section("")).withEvaluation(evaluation);
         TurnIntent intent = card ? fresh.withParts(SentParts.ofCard(text, clock.instant())) : fresh;
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
@@ -269,15 +282,17 @@ public class ChatService {
      * <p>대화의 마지막 줄이 사용자 질문이면(그 질문의 답이 저장되기 전에 실행이 끝났다) 돌리지 않는다. 마무리 답이 그 질문 바로 뒤에 오면 서버와 화면이
      * 그 답을 질문의 답으로 읽어, 답을 받지 못한 질문의 다시 시도를 막는다.
      *
+     * @param originExecutionId 그만둔 카드를 띄운 실행. 이 답이 그 실행의 한도 구분을 잇는다
      * @return turn 을 돌렸으면 참. 거짓이면 아무것도 남기지 않았다
      */
-    public boolean runStopReply(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Consumer<ChatEvent> onEvent) {
+    public boolean runStopReply(
+        CurrentUser owner, Long conversationId, TurnHandle handle, String text, Long originExecutionId, Consumer<ChatEvent> onEvent) {
         List<ChatMessage> answerable = chatTurnRouting.answerableMessages(conversationId);
         if (!answerable.isEmpty() && answerable.getLast().role() == MessageRole.USER) {
             return false;
         }
         Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
-        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(), onEvent, true, handle);
+        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(originExecutionId), onEvent, true, handle);
         onEvent.accept(ChatEvent.ended(turn));
         return true;
     }
@@ -313,7 +328,7 @@ public class ChatService {
                 // 질문을 저장하면 대기 글이 사라진다. 다시 시도할 때도 앞 질문을 찾게 질문 줄에 그 번호를 남긴다
                 TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(),
                     parts == null ? null : parts.withStoppedQuestion(stopped),
-                    queue.firstSentAt()).withPlanEdit(queue.planEditSection());
+                    queue.firstSentAt()).withPlanEdit(queue.planEditSection()).withEvaluation(queue.evaluation());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle,
                     stoppedQuestionInput(owner, conversationId, stopped));
                 onEvent.accept(ChatEvent.ended(turn));

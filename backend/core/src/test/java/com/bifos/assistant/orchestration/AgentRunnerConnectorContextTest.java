@@ -323,7 +323,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            new RunOrigin(unattended, unattended));
+            new RunOrigin(unattended, unattended, false));
     }
 
 
@@ -476,7 +476,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            new RunOrigin(false, false));
+            new RunOrigin(false, false, false));
     }
 
 
