@@ -12,6 +12,7 @@ import {
 } from "@fos/shared/components/ui/table.tsx";
 import type { Person } from "../../lib/people.ts";
 import { PersonActivity } from "./person-activity";
+import { PersonDailyQuota } from "./person-daily-quota.tsx";
 
 type Props = {
   people: readonly Person[];
@@ -21,6 +22,8 @@ type Props = {
   pendingId: Person["id"] | null;
   readAt: string;
   onEnabledChange(person: Person): void;
+  /** 하루 한도를 저장한 뒤 서버가 돌려준 그 사람이다. */
+  onQuotaSaved(person: Person): void;
 };
 
 export function PersonList({
@@ -29,6 +32,7 @@ export function PersonList({
   pendingId,
   readAt,
   onEnabledChange,
+  onQuotaSaved,
 }: Props) {
   if (people.length === 0) {
     return (
@@ -45,6 +49,9 @@ export function PersonList({
           <TableRow className="hover:bg-transparent">
             <TableHead scope="col" className="px-3">
               이름
+            </TableHead>
+            <TableHead scope="col" className="px-3">
+              오늘 금액 / 하루 한도
             </TableHead>
             <TableHead scope="col" className="px-3">
               이메일
@@ -75,6 +82,7 @@ export function PersonList({
               pendingId={pendingId}
               readAt={readAt}
               onEnabledChange={onEnabledChange}
+              onQuotaSaved={onQuotaSaved}
             />
           ))}
         </TableBody>
@@ -89,6 +97,7 @@ function PersonRows({
   pendingId,
   readAt,
   onEnabledChange,
+  onQuotaSaved,
 }: Omit<Props, "people"> & { person: Person }) {
   const [expanded, setExpanded] = React.useState(false);
   const detailId = `person-detail-${person.id}`;
@@ -100,6 +109,13 @@ function PersonRows({
           {person.displayName}
           {person.evaluation ? <Badge className="ml-2">평가용</Badge> : null}
         </TableHead>
+        <TableCell className="px-3">
+          <PersonDailyQuota
+            person={person}
+            busy={busy}
+            onSaved={onQuotaSaved}
+          />
+        </TableCell>
         <TableCell className="px-3">{person.email}</TableCell>
         <TableCell className="px-3">{person.hermesProfile}</TableCell>
         <TableCell className="px-3">
@@ -141,7 +157,7 @@ function PersonRows({
       {expanded ? (
         <TableRow id={detailId}>
           <TableCell
-            colSpan={7}
+            colSpan={8}
             className="whitespace-normal bg-muted/40 px-4 py-3"
           >
             <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">

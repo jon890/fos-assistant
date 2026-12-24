@@ -1,4 +1,4 @@
-# 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+# 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """모델이 JSON 으로 답하는 칸의 이름이 Hermes 의 비밀값 가리기에 걸리지 않는지 실제 가리기 함수로 본다.
 
 Hermes 는 마지막 답의 `"password": 4` 를 `"password": "***"` 로 바꾼다. 로그인 판단의 답이 이렇게 바뀌어 카드에 아이디와

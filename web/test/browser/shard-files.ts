@@ -47,11 +47,20 @@ export const BOTH_WIDTHS = new RegExp(BOTH_WIDTH_TAG);
 // 제목 글자 끝에 붙은 태그만 센다.
 const TAGGED_TITLE_END = / @both["'`]/g;
 
-/** spec 하나를 두 폭에서 돌리는 예상 초다. 데스크톱은 모든 테스트를, 휴대폰은 `@both` 테스트만 돈다. */
-export function specSeconds(name: string, text: string) {
+/** spec 하나의 데스크톱 폭 예상 초와, 그 가운데 휴대폰 폭에서도 도는 `@both` 테스트의 몫(0~1)이다. */
+function specCost(name: string, text: string) {
   const tests = Math.max(1, text.split("test(").length - 1);
   const tagged = text.match(TAGGED_TITLE_END)?.length ?? 0;
-  return (seconds.get(name) ?? tests) * (1 + Math.min(1, tagged / tests));
+  return {
+    desktop: seconds.get(name) ?? tests,
+    bothShare: Math.min(1, tagged / tests),
+  };
+}
+
+/** spec 하나를 두 폭에서 돌리는 예상 초다. 데스크톱은 모든 테스트를, 휴대폰은 `@both` 테스트만 돈다. */
+export function specSeconds(name: string, text: string) {
+  const { desktop, bothShare } = specCost(name, text);
+  return desktop * (1 + bothShare);
 }
 
 /**
@@ -71,14 +80,11 @@ export function shardFiles(
     .filter((name) => name.endsWith(".spec.ts") && !PURE_SPECS.includes(name))
     .sort()
     .map((name) => {
-      const text = readFileSync(join(dir, name), "utf8");
-      const tests = Math.max(1, text.split("test(").length - 1);
-      const tagged = text.match(TAGGED_TITLE_END)?.length ?? 0;
-      const share = bothWidthsOnly ? Math.min(1, tagged / tests) : 1;
-      return {
+      const { desktop, bothShare } = specCost(
         name,
-        weight: share * (seconds.get(name) ?? tests),
-      };
+        readFileSync(join(dir, name), "utf8"),
+      );
+      return { name, weight: bothWidthsOnly ? desktop * bothShare : desktop };
     })
     .filter((file) => file.weight > 0)
     .sort((a, b) => b.weight - a.weight);
