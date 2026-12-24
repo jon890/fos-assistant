@@ -508,7 +508,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);
             String text = lookupId == null ? searchAgain(locked, result, now)
-                : lookedUp(locked, result, target.sites().paidAttempt(result, verdict.matchedSite()), now, after);
+                : lookedUp(locked, result, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()), now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
             }
@@ -652,9 +652,9 @@ public class PaymentFlows implements PaymentFlowHooks {
         List<String> attempts = flow.choice().attempts().stream()
             .map(attempt -> choices.site(locked.first().userId(), attempt.offerId()).orElse("")).toList();
         // 브라우저 도구의 끝 줄에는 서버가 다룬 화면의 호스트를 적는다. 모델이 보고한 값이 아니다
-        Set<String> read = events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(subtaskExecutions.findIdsOf(subtaskId),
-            ExecutionEventType.TOOL_COMPLETED).stream().filter(event -> WithheldToolContent.browser(event.toolName()) && !Boolean.TRUE.equals(event.failed())
-                && !event.occurredAt().isBefore(flow.lookup().startedAt()))
+        Set<String> read = events.findByExecutionIdInAndEventTypeAndOccurredAtGreaterThanEqual(subtaskExecutions.findIdsOf(subtaskId),
+            ExecutionEventType.TOOL_COMPLETED, flow.lookup().startedAt()).stream()
+            .filter(event -> WithheldToolContent.browser(event.toolName()) && !Boolean.TRUE.equals(event.failed()))
             .flatMap(event -> LoginSites.site(event.detail()).stream()).collect(Collectors.toSet());
         return new PaymentSites(attempts, read);
     }

@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.payment.domain;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -26,23 +25,22 @@ public record PaymentSites(List<String> attempts, Set<String> read) {
     /**
      * 찾은 결제를 낸 시도의 자리(0부터)다. 가릴 수 없으면 빈 값이고 그때는 실제 결제를 기록하지 않는다.
      *
-     * <p>시도가 모두 한 사이트면 그 사이트다. 여럿이면 판정 모델이 고른 사이트일 때만 받는다. 주문 내역에서 찾았으면 그 읽기에서 연 사이트여야 한다. 읽은 사이트가
-     * 하나뿐이어도 판정이 고르지 않았으면 받지 않는다. 한 사이트의 주문 내역에 다른 쇼핑몰의 주문이 함께 보일 수 있기 때문이다.
+     * <p>시도가 모두 한 사이트면 그 사이트다. 여럿이면 판정 모델이 고른 사이트가 모델이 고른 시도의 사이트와 같을 때만 받는다. 주문 내역에서 찾았으면 그 읽기에서 연
+     * 사이트여야 하고, 연 사이트를 모르면 받지 않는다. 읽은 사이트가 하나뿐이어도 판정이 고르지 않았으면 받지 않는다. 한 사이트의 주문 내역에 다른 쇼핑몰의 주문이
+     * 함께 보일 수 있기 때문이다.
      *
      * @param result 서버가 받아들인 대조 결과
+     * @param order 판정 모델이 고른 시도의 번호(1부터). 고르지 못했으면 null
      * @param judged 판정 모델이 고른 사이트. 가리지 못했으면 null
      */
-    public Optional<Integer> paidAttempt(PaymentOrderMatch.Result result, String judged) {
+    public Optional<Integer> paidAttempt(PaymentOrderMatch.Result result, Integer order, String judged) {
         if (attempts.contains("")) {
             return Optional.empty();
         }
-        Set<String> candidates = new HashSet<>(attempts);
-        if (candidates.size() == 1) {
+        if (Set.copyOf(attempts).size() == 1) {
             return Optional.of(attempts.size() - 1);
         }
-        if (result == PaymentOrderMatch.Result.FOUND && candidates.stream().anyMatch(read::contains)) {
-            candidates.retainAll(read);
-        }
-        return judged != null && candidates.contains(judged) ? Optional.of(attempts.lastIndexOf(judged)) : Optional.empty();
+        boolean agreed = judged != null && order != null && order >= 1 && order <= attempts.size() && judged.equals(attempts.get(order - 1));
+        return agreed && (result != PaymentOrderMatch.Result.FOUND || read.contains(judged)) ? Optional.of(order - 1) : Optional.empty();
     }
 }
