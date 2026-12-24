@@ -788,7 +788,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | `providers` | `[{id, name, label}]`. 지금의 `options` 를 대신하고 칸과 함께 보인다. `name` 은 판단이 고른 제공자 등록 도메인의 이름표로, 웹이 아이콘과 "카카오로 계속" 을 그린다 |
 | `codeRequests` | `[{id, label, resend}]`. 판단이 고른 2단계 인증 요청 단추다. 서버가 저절로 누른 단추는 `resend` 가 참이라 웹이 "다시 보내기" 로 보이고, 사람이 누를 때만 다시 누른다 |
 | `approval` | 모양은 PR6 그대로다. 안내, 남은 초, 단추가 판단 결과에서 온다 |
-| `screen` | `primary` 면 "화면 열기" 가 큰 기본 단추, `secondary` 면 맨 아래 작은 글 단추다. `UNKNOWN`, `NOT_LOGIN`, 판단 실패, 호출 상한이 `primary` 다. 판단하지 못해도 입력 칸이 같은 문서에 그대로면 보이던 카드를 남긴다("PR8 판단 호출") |
+| `screen` | `primary` 면 "화면 열기" 가 큰 기본 단추, `secondary` 면 맨 아래 작은 글 단추다. `UNKNOWN`, `NOT_LOGIN`, 판단 실패, 호출 상한이 `primary` 다. 다만 상한을 다 썼거나 지나간 지문의 판단이 실패했을 때는, 입력 칸이 같은 문서에 그대로면 보이던 카드를 남긴다("PR8 판단 호출") |
 | `method` | `{id, name, label}`. 기억한 방식이다(설계 DECISION41). 제공자 등록 도메인 `site` 는 방식 기록에 `site` 를 더하는 PR8b2 가 더한다 |
 
 단추의 `id` 는 PR6 의 `actions[].id` 처럼 (탭, `timeOrigin`, 요소 번호, 글)과 진행 기록의 임의 값으로 만든다. 사람이 누른 승인 단추와 2단계 인증 요청 단추는 지금 `action` 입구로, 간편 로그인 단추는 `method` 입구로 온다. `method` 본문은 `{id}` 로 바뀐다.
