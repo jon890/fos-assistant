@@ -25,6 +25,8 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.responsetime.domain.PrepPart;
+import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import java.time.Clock;
@@ -101,7 +103,8 @@ public class RoomContext {
             return;
         }
         // 옛 루트에 성공한 실행이 없으면 앞 요약이 아직 Hermes session 에 닿지 않았다. 요청에 함께 넣어 잃지 않게 한다.
-        Optional<String> summary = summarize(user, agent, conversation, carried(conversation));
+        Optional<String> previous = carried(conversation);
+        Optional<String> summary = PrepTimer.timed(PrepPart.SUMMARY, () -> summarize(user, agent, conversation, previous));
         if (summary.isEmpty()) {
             return;
         }
