@@ -478,3 +478,278 @@ describe("공고 추천 저장 모듈", () => {
     expect(db.all("SELECT idempotency_key FROM request_receipts")).toEqual([]);
   });
 });
+
+type FailureCode =
+  | "posting_body_missing"
+  | "model_unavailable"
+  | "contract_rejected"
+  | "internal_error";
+
+const ONE_SLOT_POLICY = {
+  ...(policyBody as Record<string, unknown>),
+  dailyAnalysisLimit: 1,
+  prioritySlots: 1,
+  agingSlots: 0,
+};
+
+/** 수집 하나의 분석 큐를 만들고, 큐에 든 공고를 모두 같은 실패로 닫는다. */
+async function failQueue(
+  store: PositionStore,
+  runId: string,
+  failureCode: FailureCode,
+  key = `results:${runId}`,
+): Promise<AnalysisQueueResponse> {
+  const queue = await store.createPositionAnalysisRun(
+    runId,
+    `analysis:${runId}`,
+  );
+  await store.saveAnalysisResults(
+    queue.analysisRunId,
+    {
+      schemaVersion: 2,
+      collectionRunId: runId,
+      results: [],
+      failures: queue.candidates.map((candidate) => ({
+        positionId: candidate.positionId,
+        failureCode,
+      })),
+    },
+    key,
+  );
+  return queue;
+}
+
+/** 회사 판정을 먼저 끝내 두어, 뒤의 수집이 바로 분석 큐로 이어지게 한다. */
+async function collectAndJudgeCompanies(
+  store: PositionStore,
+  body: CollectionBody,
+): Promise<void> {
+  const runId = body.pool.collectionRunId;
+  const { companyTierQueue } = await store.saveCollection(
+    body,
+    `collect:${runId}`,
+  );
+  if (companyTierQueue.companies.length === 0) return;
+  await store.saveCompanyTierResults(
+    companyTierQueue.companyTierRunId,
+    {
+      ...tierResultsBody,
+      collectionRunId: runId,
+      results: companyTierQueue.companies.map((company) => ({
+        ...tierResultsBody.results[0],
+        companyKey: company.companyKey,
+      })),
+      failures: [],
+    },
+    `tiers:${runId}`,
+  );
+}
+
+const queuedIds = (queue: AnalysisQueueResponse) =>
+  queue.candidates.map((candidate) => candidate.candidateId);
+
+describe("본문이 부족한 공고의 분석 보류", () => {
+  test("같은 버전이 본문 부족으로 실패했으면 다음 실행의 자리를 다른 공고가 받는다", async () => {
+    const { store } = setup();
+    await store.configureAnalysisPolicy(ONE_SLOT_POLICY, "policy");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+    );
+    const first = await failQueue(store, "run-a", "posting_body_missing");
+    expect(first.candidates).toHaveLength(1);
+
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-b", "2026-09-18T00:00:00.000Z"),
+    );
+    const second = await store.createPositionAnalysisRun(
+      "run-b",
+      "analysis:run-b",
+    );
+    expect(second.candidates).toHaveLength(1);
+    expect(queuedIds(second)).not.toEqual(queuedIds(first));
+    // 보류한 공고도 활성 공고와 대기 집계에 그대로 남는다.
+    expect(second.summary).toMatchObject({ activeCount: 2, pendingCount: 2 });
+  });
+
+  test("오래 기다린 공고를 위한 자리에도 보류한 공고를 넣지 않는다", async () => {
+    const { store } = setup();
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+    );
+    expect(
+      (await failQueue(store, "run-a", "posting_body_missing")).candidates,
+    ).toHaveLength(2);
+    await store.configureAnalysisPolicy(
+      { ...ONE_SLOT_POLICY, prioritySlots: 0, agingSlots: 1 },
+      "policy-aging",
+    );
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-b", "2026-09-18T00:00:00.000Z"),
+    );
+    expect(
+      (await store.createPositionAnalysisRun("run-b", "analysis:run-b"))
+        .candidates,
+    ).toEqual([]);
+  });
+
+  test("본문이나 파서가 바뀌어 읽은 본문이 달라지면 다시 큐에 넣고, 다시 부족하면 그 버전도 보류한다", async () => {
+    const { store } = setup();
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+    );
+    await failQueue(store, "run-a", "posting_body_missing");
+
+    const fixed = (runId: string, collectedAt: string) =>
+      collection(runId, collectedAt, (candidates) => {
+        candidates[0]!.requirements = "파서가 새로 읽은 자격 요건";
+      });
+    const changed = fixed("run-b", "2026-09-18T00:00:00.000Z");
+    await collectAndJudgeCompanies(store, changed);
+    const reopened = await failQueue(store, "run-b", "posting_body_missing");
+    expect(queuedIds(reopened)).toEqual([
+      changed.pool.candidates[0]!.id as string,
+    ]);
+
+    await collectAndJudgeCompanies(
+      store,
+      fixed("run-c", "2026-09-19T00:00:00.000Z"),
+    );
+    expect(
+      (await store.createPositionAnalysisRun("run-c", "analysis:run-c"))
+        .candidates,
+    ).toEqual([]);
+  });
+
+  test.each([
+    "model_unavailable",
+    "contract_rejected",
+    "internal_error",
+  ] as const)(
+    "일시적인 실패(%s)는 보류하지 않고 다음 실행에서 다시 분석한다",
+    async (failureCode) => {
+      const { store } = setup();
+      await store.configureAnalysisPolicy(policyBody, "policy");
+      await collectAndJudgeCompanies(
+        store,
+        collection("run-a", "2026-09-17T00:00:00.000Z"),
+      );
+      const first = await failQueue(store, "run-a", failureCode);
+      await collectAndJudgeCompanies(
+        store,
+        collection("run-b", "2026-09-18T00:00:00.000Z"),
+      );
+      const second = await store.createPositionAnalysisRun(
+        "run-b",
+        "analysis:run-b",
+      );
+      expect(queuedIds(second)).toEqual(queuedIds(first));
+    },
+  );
+
+  test("본문 부족 뒤 같은 실행에서 분석에 성공한 공고는 기준이 바뀌면 다시 분석한다", async () => {
+    const { store, root } = setup();
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+    );
+    const queue = await failQueue(store, "run-a", "posting_body_missing");
+    await store.saveAnalysisResults(
+      queue.analysisRunId,
+      {
+        schemaVersion: 2,
+        collectionRunId: "run-a",
+        results: queue.candidates.map((candidate) => ({
+          ...analysisTemplate,
+          positionId: candidate.positionId,
+        })),
+        failures: [],
+      },
+      "results:run-a:retry",
+    );
+    writeContextDocument(root, "position-preferences", "- AI 서비스");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-b", "2026-09-18T00:00:00.000Z"),
+    );
+    expect(
+      (await store.createPositionAnalysisRun("run-b", "analysis:run-b"))
+        .candidates,
+    ).toHaveLength(2);
+  });
+});
+
+describe("추천의 분석 대기 까닭", () => {
+  test("본문 보완 필요와 큐에 뽑히지 않음을 나누고, 보류한 공고도 다음 추천에 남긴다", async () => {
+    const { store } = setup();
+    await store.configureAnalysisPolicy(ONE_SLOT_POLICY, "policy");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+    );
+    const first = await failQueue(store, "run-a", "posting_body_missing");
+    const heldId = queuedIds(first)[0]!;
+    const reasons = async (analysisRunId: string, key: string) =>
+      Object.fromEntries(
+        (
+          await store.createRecommendation(analysisRunId, key)
+        ).pendingCandidates.map((item) => [
+          item.candidateId,
+          item.pendingReason,
+        ]),
+      );
+    const firstReasons = await reasons(first.analysisRunId, "recommend:run-a");
+    expect(firstReasons[heldId]).toBe("body_missing");
+    expect(Object.values(firstReasons).sort()).toEqual([
+      "body_missing",
+      "not_selected",
+    ]);
+
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-b", "2026-09-18T00:00:00.000Z"),
+    );
+    const second = await failQueue(store, "run-b", "model_unavailable");
+    expect(await reasons(second.analysisRunId, "recommend:run-b")).toEqual({
+      [heldId]: "body_missing",
+      [queuedIds(second)[0]!]: "analysis_failed",
+    });
+  });
+
+  test("후보자 기준이 바뀐 분석은 날짜가 지난 분석과 다른 상태로 남긴다", async () => {
+    const { store, root, db } = setup();
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await runCollection(store, collection("run-a", "2026-09-17T00:00:00.000Z"));
+    const statuses = async (runId: string) => {
+      const queue = await failQueue(store, runId, "model_unavailable");
+      const recommendation = await store.createRecommendation(
+        queue.analysisRunId,
+        `recommend:${runId}`,
+      );
+      return recommendation.pendingCandidates.map(
+        (item) => item.analysisStatus,
+      );
+    };
+
+    db.run("UPDATE position_analyses SET valid_until = '2026-09-17'");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-b", "2026-09-18T00:00:00.000Z"),
+    );
+    expect(await statuses("run-b")).toEqual(["stale", "stale"]);
+
+    writeContextDocument(root, "position-preferences", "- AI 서비스");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-c", "2026-09-19T00:00:00.000Z"),
+    );
+    expect(await statuses("run-c")).toEqual(["basis_changed", "basis_changed"]);
+  });
+});

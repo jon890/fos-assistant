@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.lock.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -167,6 +168,21 @@ class BrowserTurnsTest {
         }).when(screens).trim(USER, true);
         turns.refresh(USER);
         Mockito.verify(screens, Mockito.times(2)).trim(USER, true);
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:2"));
+    }
+
+
+    @Test
+    @DisplayName("끝난 일의 창을 정리하지 못해도 다음 일에 차례를 준 사건을 낸다")
+    void announcesGrantWhenCleanupFails() {
+        turns.request(USER, "turn:1", 10L, false);
+        turns.request(USER, "turn:2", 20L, false);
+        states.put("turn:1", HolderState.GONE);
+        Mockito.doThrow(new IllegalStateException("container lookup failed")).when(screens).trim(USER, true);
+
+        assertThatCode(() -> turns.refresh(USER)).doesNotThrowAnyException();
+
+        assertThat(turns.holder(USER)).contains("turn:2");
         assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:2"));
     }
 

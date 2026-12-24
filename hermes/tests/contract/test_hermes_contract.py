@@ -49,8 +49,10 @@ def _parse(path):
 
 
 def _plugin_trees():
-    """plugin 디렉터리의 Python 파일을 모두 읽는다. 모듈을 나눠도 같은 검사가 돈다."""
-    return {path.name: _parse(path) for path in sorted(PLUGIN_DIR.glob("*.py"))}
+    """plugin 디렉터리와 하위 폴더의 Python 파일을 모두 읽는다. 자기 테스트는 뺀다. 모듈을 나눠도 같은 검사가 돈다."""
+    return {name: _parse(PLUGIN_DIR / name) for name in sorted(
+        path.relative_to(PLUGIN_DIR).as_posix() for path in PLUGIN_DIR.rglob("*.py"))
+        if not name.startswith("tests/")}
 
 
 def _is_hermes(module):

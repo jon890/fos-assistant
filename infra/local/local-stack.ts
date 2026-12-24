@@ -74,6 +74,7 @@ import {
   withoutSlotArgument,
 } from "./config.ts";
 import {
+  type MemoryLimit,
   BROWSER_BUILD_UID,
   DockerHostError,
   currentDockerHost,
@@ -90,8 +91,8 @@ import {
 } from "../../scripts/lib/gradle-java.ts";
 import {
   LocalApiError,
+  waitForFirstAdmin,
   adminToken,
-  ensureBrowserGateway,
   restoreSandboxDefaults,
 } from "./api.ts";
 import {
@@ -1377,6 +1378,8 @@ function prepare(services: string[] = []): Record<string, string> {
     HERMES_DOCKERFILE_TAG:
       createHash("sha256")
         .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
+        // 이미지에 넣는 Claude Code 의 버전이다. 버전만 바꿔도 이미지를 다시 만든다
+        .update(readFileSync(join(LOCAL_DIR, "claude-code/package.json")))
         .digest("hex")
         .slice(0, 8) + (hermesNeedsRootImage(host) ? "-root" : ""),
     BROWSER_UID: String(host.browserUid),
@@ -1587,26 +1590,115 @@ export async function ensureMcpReady(
 /** 슬롯 하나가 대화를 돌릴 때 쓰는 메모리의 실측 상한이다(backend, Hermes, MySQL 합계 2.5GiB 에 여유를 둔다). */
 export const SLOT_MEMORY_BYTES = 3 * 1024 ** 3;
 
-/** 이 메모리로 함께 돌릴 수 있는 슬롯 수다. 기본 슬롯도 하나로 센다. */
-export function slotCapacity(memoryBytes: number): number {
-  return Math.max(1, Math.floor(memoryBytes / SLOT_MEMORY_BYTES));
+/** 떠 있는 컨테이너다. `project` 는 슬롯의 compose 가 직접 띄운 컨테이너에만 있다. */
+export type RunningContainer = {
+  name: string;
+  project?: string;
+  bytes: number;
+};
+
+const LANGFUSE_PROJECT = "fos-local-langfuse";
+
+/**
+ * 컨테이너의 슬롯 프로젝트다. 브라우저와 실행 공간은 이미지에서 기본 슬롯의 프로젝트 라벨을 물려받아,
+ * compose 가 띄운 컨테이너에만 붙는 번호 라벨이 있을 때만 슬롯으로 본다.
+ */
+function slotProject(project = "", number = ""): string | undefined {
+  return number !== "" &&
+    isLocalProject(project) &&
+    project !== LANGFUSE_PROJECT
+    ? project
+    : undefined;
+}
+
+/** 떠 있는 컨테이너마다 ID, 이름, compose 프로젝트, compose 번호를 탭으로 나눈 줄이다. */
+function dockerPs(): string {
+  return sh("docker", [
+    "ps",
+    "--format",
+    '{{.ID}}\t{{.Names}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.container-number"}}',
+  ]);
+}
+
+function tabRows(text: string): string[][] {
+  return text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t"));
+}
+
+function runningProjects(): Set<string> {
+  return new Set(
+    tabRows(dockerPs())
+      .map(([, , project, number]) => slotProject(project, number))
+      .filter((project) => project !== undefined),
+  );
+}
+
+const MEMORY_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
+
+/** `docker stats` 의 "415.6MiB / 1.25GiB" 에서 쓰는 양이다. 막 끝난 컨테이너는 "--" 로 나와 0 으로 센다. */
+function usedBytes(usage: string): number {
+  const used = usage.split(" / ")[0];
+  if (used === "--") return 0;
+  const match = /^([\d.]+)([KMGT]iB|B)$/.exec(used);
+  if (!match)
+    throw new StackError(`컨테이너가 쓰는 메모리를 읽지 못했다: ${usage}`);
+  return Number(match[1]) * 1024 ** MEMORY_UNITS.indexOf(match[2]);
+}
+
+/** `dockerPs` 의 줄에 `docker stats` 의 ID 와 메모리 줄을 붙인다. 그사이 끝나 stats 에 없는 컨테이너는 0 으로 센다. */
+export function runningContainers(
+  ps: string,
+  stats: string,
+): RunningContainer[] {
+  const used = new Map(
+    tabRows(stats).map(([id, usage]) => [id, usedBytes(usage)] as const),
+  );
+  return tabRows(ps).map(([id, name, project, number]) => ({
+    name,
+    project: slotProject(project, number),
+    bytes: used.get(id) ?? 0,
+  }));
 }
 
 /**
- * 새 슬롯을 띄우면 Docker 가 쓸 수 있는 메모리를 넘는지 본다. 이미 이 슬롯이 떠 있으면 보지 않는다.
+ * 새 슬롯을 띄울 메모리가 모자라면 까닭과 켜져 있는 목록을 돌려준다. 이미 켜진 슬롯이면 보지 않는다.
+ * 켜진 슬롯은 막 떠서 아직 적게 쓰더라도 한 벌 몫으로 센다. 그 밖의 컨테이너는 지금 쓰는 만큼 센다.
  * 7.7GiB VM 에서 세 슬롯을 띄우자 Hermes 가 메모리 부족으로 멈추고 기본 슬롯이 깨졌다(실측).
  */
-function runningProjects(): Set<string> {
-  return new Set(
-    sh("docker", [
-      "ps",
-      "--filter",
-      "label=com.docker.compose.project",
-      "--format",
-      '{{.Label "com.docker.compose.project"}}',
-    ])
-      .split("\n")
-      .filter(isLocalProject),
+export function slotMemoryProblem(
+  project: string,
+  memory: MemoryLimit,
+  containers: RunningContainer[],
+): string | undefined {
+  const slots = new Map<string, number>();
+  const others: RunningContainer[] = [];
+  for (const it of containers)
+    if (it.project)
+      slots.set(it.project, (slots.get(it.project) ?? 0) + it.bytes);
+    else others.push(it);
+  if (slots.has(project)) return undefined;
+  const reserved = [...slots.values()].map((it) =>
+    Math.max(it, SLOT_MEMORY_BYTES),
+  );
+  const taken = [...reserved, ...others.map((it) => it.bytes)];
+  const left = memory.bytes - taken.reduce((sum, it) => sum + it, 0);
+  if (left >= SLOT_MEMORY_BYTES) return undefined;
+  const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)}GiB`;
+  const list = (items: [string, number][]) =>
+    items
+      .sort(([, a], [, b]) => b - a)
+      .map(([name, bytes]) => `${name}(${gib(bytes)})`)
+      .join(", ") || "없음";
+  const slotName = (it: string) =>
+    it === "fos-local" ? "default" : it.slice("fos-local-".length);
+  return (
+    `슬롯 한 벌에 ${gib(SLOT_MEMORY_BYTES)} 가 필요한데 ${memory.source} ${gib(memory.bytes)} 가운데 ${gib(Math.max(0, left))} 만 남아 띄우지 않는다. ` +
+    `켜진 슬롯은 적어도 ${gib(SLOT_MEMORY_BYTES)} 씩 쓴다고 센다.\n` +
+    `켜져 있는 슬롯: ${list([...slots].map(([it, bytes]) => [slotName(it), bytes]))}\n` +
+    `그 밖의 컨테이너: ${list(others.map((it) => [it.name, it.bytes]))}\n` +
+    "쓰지 않는 슬롯을 내리거나(--slot <이름> down) Docker 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다"
   );
 }
 
@@ -1718,15 +1810,33 @@ export function pyYamlProblem(
 
 function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
-  const projects = runningProjects();
-  if (projects.has(SLOT.project)) return;
-  const memory = currentSlotMemory();
-  const capacity = slotCapacity(memory.bytes);
-  if (projects.size + 1 > capacity)
-    throw new StackError(
-      `${memory.source} ${(memory.bytes / 1024 ** 3).toFixed(1)}GiB 로는 슬롯을 ${capacity}개까지 함께 돌린다. 지금 ${[...projects].join(", ")} 이 떠 있다. ` +
-        "다른 슬롯을 내리거나 그 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다",
-    );
+  const stats = sh("docker", [
+    "stats",
+    "--no-stream",
+    "--format",
+    "{{.ID}}\t{{.MemUsage}}",
+  ]);
+  const problem = slotMemoryProblem(
+    SLOT.project,
+    currentSlotMemory(),
+    runningContainers(dockerPs(), stats),
+  );
+  if (problem) throw new StackError(problem);
+}
+
+/**
+ * 아직 뜨지 않은 슬롯은 메모리 확인부터 띄우기까지 슬롯끼리 한 번에 하나만 한다.
+ * 두 worker 가 함께 띄우면 둘 다 상대가 쓸 메모리를 보지 못하고 확인을 통과한다.
+ */
+function lockedStart(run: () => void): void {
+  withBuildLock(
+    "slot-start",
+    () => {
+      checkSlotMemory();
+      run();
+    },
+    SLOT_START_LOCK,
+  );
 }
 
 export function parseUpArgs(args: string[]): {
@@ -1809,19 +1919,9 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
       ]),
     );
   };
-  // 아직 뜨지 않은 슬롯은 메모리 검사부터 compose up 까지 슬롯끼리 한 번에 하나만 한다.
-  // 두 worker 가 새 슬롯을 함께 띄우면 둘 다 떠 있는 슬롯을 하나로 세어 검사를 통과한다
   startClaimed({
     running: projectRunning(SLOT.project),
-    locked: (run) =>
-      withBuildLock(
-        "slot-start",
-        () => {
-          checkSlotMemory();
-          run();
-        },
-        SLOT_START_LOCK,
-      ),
+    locked: lockedStart,
     claim: () => claimSlot(takeOver === true),
     work: start,
   });
@@ -1844,20 +1944,11 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   if (hermesStarted || backendStarted)
     await ensureMcpReady(logOffsets, hermesStarted);
   if (services.length === 0 || services.includes("backend") || backendStarted) {
-    const release = acquireLock(
-      "브라우저 중계 서명 비밀 준비",
-      join(PATHS.run, "browser-gateway.lock"),
-    );
     try {
-      if (await ensureBrowserGateway(adminToken()))
-        log("브라우저 중계 서명 비밀을 만들었다");
+      await waitForFirstAdmin(adminToken());
     } catch (error) {
       if (!(error instanceof LocalApiError)) throw error;
-      throw new StackError(
-        `브라우저 중계 서명 비밀 준비 실패. ${error.message}`,
-      );
-    } finally {
-      release();
+      throw new StackError(`첫 관리자 확인 실패. ${error.message}`);
     }
   }
   if (services.length === 0 || services.includes("backend"))
@@ -2351,10 +2442,11 @@ async function resetDb(args: string[]): Promise<void> {
     throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
   const yaml = pyYamlProblem();
   if (yaml) throw new StackError(yaml);
-  // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다
+  // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다.
+  // 메모리도 여기서 확인한다. MySQL 이 먼저 떠서 끝의 up 은 이미 켜진 슬롯으로 본다
   startClaimed({
     running: projectRunning(SLOT.project),
-    locked: (run) => withBuildLock("slot-start", run, SLOT_START_LOCK),
+    locked: lockedStart,
     claim: () => claimSlot(args.includes("--take-over")),
     work: emptyDb,
   });

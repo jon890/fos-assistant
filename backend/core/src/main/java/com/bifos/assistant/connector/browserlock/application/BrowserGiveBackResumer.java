@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -127,7 +128,7 @@ public class BrowserGiveBackResumer {
         try {
             // 돌려주기와 달리 카드 처리의 실패를 삼키지 않는다. 띠가 성공처럼 보이지 않게 오류로 답한다
             List<Runnable> sends = new ArrayList<>();
-            done = closeAndContinue(user, card, sends);
+            done = closeAndContinue(user, card, sends, buttons::finishFromBand);
             sends.forEach(Runnable::run);
             return done.view();
         } finally {
@@ -147,7 +148,7 @@ public class BrowserGiveBackResumer {
      */
     private Resumed resume(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
         try {
-            return closeAndContinue(user, card, sends);
+            return closeAndContinue(user, card, sends, buttons::closeForGiveBack);
         } catch (RuntimeException ex) {
             log.warn("browser give back card failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
             return new Resumed(HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED), Optional.empty());
@@ -156,12 +157,13 @@ public class BrowserGiveBackResumer {
 
 
     /** 그 일의 자리를 "돌려주는 중" 으로 표시하고 카드를 닫는다. 답이 {@code CONTINUE} 면 그 카드의 글을 {@code sends} 에 더한다. 실패는 부르는 쪽에 넘긴다. */
-    private Resumed closeAndContinue(CurrentUser user, ConnectorAction card, List<Runnable> sends) {
+    private Resumed closeAndContinue(CurrentUser user, ConnectorAction card, List<Runnable> sends,
+        BiFunction<CurrentUser, ConnectorAction, HandoffCloseView> close) {
         Optional<String> key = executions.findById(card.originExecutionId())
             .filter(execution -> Objects.equals(execution.userId(), user.id()))
             .map(BrowserTurnKeys::of);
         key.ifPresent(held -> seats.resuming(user.id(), held, card.conversationId()));
-        HandoffCloseView closed = buttons.closeForGiveBack(user, card);
+        HandoffCloseView closed = close.apply(user, card);
         if (closed.result() == HandoffCloseResult.CONTINUE) {
             String text = card.handoff().need().doneFor(closed.siteName())
                 + turns.resumeNote(user.id(), card.handoff().at()).map(note -> " " + note).orElse("");

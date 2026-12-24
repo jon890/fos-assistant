@@ -72,7 +72,6 @@ import {
   syncPolicyPluginProfiles,
   removeStaleGatewaySocket,
   hermesNeedsFreshStart,
-  slotCapacity,
   staleJars,
   upTouchesBackend,
   withBuildLock,
@@ -806,12 +805,6 @@ test("Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않�
   for (const a of roots)
     for (const b of roots)
       if (a !== b) assert.ok(!b.startsWith(a), `${b} 가 ${a} 안에 있다`);
-});
-
-test("Docker VM 메모리로 함께 돌릴 슬롯 수를 정하고, 7.7GiB VM 에서는 두 슬롯까지만 띄운다", () => {
-  assert.equal(slotCapacity(8_319_000_000), 2);
-  assert.equal(slotCapacity(20 * 1024 ** 3), 6);
-  assert.equal(slotCapacity(1024 ** 3), 1);
 });
 
 test("두 슬롯이 같은 시각에 시작해도 결과 폴더가 겹치지 않고, 이름순이 시간순으로 남는다", () => {
