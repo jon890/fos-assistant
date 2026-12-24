@@ -319,6 +319,8 @@ subprojects {
         // 모듈이 나란히 돌면 worker 번호가 다시 1부터라, 파일 디렉터리는 프로젝트 이름으로 나눈다.
         workingDir = rootProject.projectDir
         systemProperty("fos.test.project", project.name)
+        // 그림을 다루는 테스트가 AWT 를 올리면 맥은 테스트 JVM 을 앱으로 보고 Dock 에 띄우며 쓰던 창의 포커스를 뺏는다. 화면 없이 띄운다.
+        systemProperty("java.awt.headless", "true")
         // 테스트 JVM 은 C1 컴파일러만 쓴다. 기동 동안 클래스 약 3만 개를 올리며 JIT 가 벽시계 27초에 CPU 41초를 썼고(2026-12-14 JFR),
         // 4 vCPU runner 에서 JVM 두 개의 C2 컴파일이 테스트와 CPU 를 다퉜다. 테스트 코드는 짧게 돌아 C2 의 최적화를 거의 쓰지 못한다.
         jvmArgs("-XX:TieredStopAtLevel=1")
