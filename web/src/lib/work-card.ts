@@ -56,21 +56,20 @@ export type SubtaskLine = {
   approvalIds: string[];
   /**
    * 이 줄의 하위 작업 실행이 띄운 상품 고르기 카드 번호다. 만든 차례다. 화면은 이 카드를 답 아래가 아니라 줄 안에 그린다
-   * (docs/features/connectors/purchase-flow/design.md 의 「PR7 카드 한 장(웹)」). 옛 서버 응답과 라우트를 거치지 않은 값에는 없을 수 있어
-   * 화면은 `?? []` 로 꺼낸다
+   * (docs/features/connectors/purchase-flow/design.md 의 「PR7 카드 한 장(웹)」).
    */
-  offerIds?: string[];
-  /** 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다(delegated-ask design 「카드 응답」). 없을 수 있다(`TaskCard.asks`) */
-  asks?: DelegatedAsk[];
+  offerIds: string[];
+  /** 이 줄의 맡은 에이전트와 그 아래 맡긴 실행이 올린 질문 카드다(delegated-ask design 「카드 응답」) */
+  asks: DelegatedAsk[];
   /** 맡은 에이전트가 남긴 마지막 보고다. 없으면 null 이고 지금처럼 상태 문구와 결과 글만 보인다(spec DECISION45) */
   report: WorkReport | null;
   /** 이 하위 작업의 모든 실행이 마친 도구 호출 수다. 「작업 과정 보기(조작 N번)」 의 N 이다(spec DECISION58) */
   stepCount: number;
   /**
    * 이 하위 작업의 모든 실행이 마지막으로 도구 호출을 마친 시각이다. 진행 띠가 가장 최근에 움직인 일을 고른다(work-in-view spec REQ5). 마친 호출이
-   * 없거나 옛 서버 응답이면 null 이다. 라우트를 거치지 않은 값에는 없을 수 있다
+   * 없으면 null 이다
    */
-  lastStepAt?: string | null;
+  lastStepAt: string | null;
   /** 시간 지남 줄의 까닭이다. `BROWSER` 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. LOGIN 은 로그인 카드가 만료된 줄이다 */
   timedOut?: "BROWSER" | "LOGIN" | null;
   loginExpiredSubtaskId?: number | null;

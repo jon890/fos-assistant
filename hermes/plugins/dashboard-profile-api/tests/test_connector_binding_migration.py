@@ -30,7 +30,7 @@ class ConnectorBindingMigrationTest(support.ProfileApiRouteTest):
     def make_legacy(self, plugin, lines):
         """그 바인딩을 PR1 까지의 옛 정의(`${이름}` 참조)로 되돌리고 `.env` 에 사본 줄을 둔다."""
         state = json.loads(self.state_path.read_text(encoding="utf-8"))
-        launch = __import__(self.plugin.__name__ + ".connector_launch", fromlist=["_launcher_inner"])
+        launch = __import__(self.plugin.__name__ + ".connector.binding.launch", fromlist=["_launcher_inner"])
         legacy = launch._launcher_inner(state[plugin]["server"])
         state[plugin]["server"] = legacy
         self.state_path.write_text(json.dumps(state), encoding="utf-8")

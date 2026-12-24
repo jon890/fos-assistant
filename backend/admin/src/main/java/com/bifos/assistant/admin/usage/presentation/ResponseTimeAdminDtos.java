@@ -61,11 +61,19 @@ public final class ResponseTimeAdminDtos {
         }
     }
 
-    public record ResponseTimeRoundTripView(Long perRunMedian, Long durationMedianMs, Double cacheReadRatio, int missingRuns, int cacheUnknownCalls) {
+    public record ResponseTimeRoundTripView(
+        Long perRunMedian,
+        Long durationMedianMs,
+        Double cacheReadRatio,
+        int missingRuns,
+        int cacheUnknownCalls,
+        Long toolTimeMedianMs,
+        Integer toolTimeUnknownCalls,
+        Integer describeRoundTrips) {
 
         static ResponseTimeRoundTripView from(RoundTripSummary summary) {
             return new ResponseTimeRoundTripView(summary.perRunMedian(), summary.durationMedianMs(), summary.cacheReadRatio(), summary.missingRuns(),
-                summary.cacheUnknownCalls());
+                summary.cacheUnknownCalls(), summary.toolTimeMedianMs(), summary.toolTimeUnknownCalls(), summary.describeRoundTrips());
         }
     }
 }

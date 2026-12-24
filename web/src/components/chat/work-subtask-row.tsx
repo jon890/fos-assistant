@@ -49,8 +49,7 @@ export function WorkSubtaskRow({
   const look = rowLook(line.state);
   const active = taskActive(card);
   const rowRef = useRef<HTMLLIElement>(null);
-  // 화면은 라우트가 읽은 값을 그대로 받으므로 칸이 없을 수 있다.
-  const report = line.report ?? null;
+  const report = line.report;
   // 확인 필요인 줄과, 끝났는데 반영하지 않은 칸과 다음 할 일 단추가 남은 줄은 펼친 채 보인다(REQ13, DECISION53).
   // 시간이 지난 줄도 펼친 채 보여 그 단계의 카드와 그만두기를 보인다(multi-task-card design 「플러그인 카드 기다림과 단계 보기」).
   // 단계 보고인 끝나지 않은 줄도 펼쳐 둔다. 고른 뒤 줄이 진행 중으로 바뀌어도 접히지 않아 단계 안의 카드가 줄 아래로 옮겨지지 않는다(rule-69).
@@ -281,7 +280,7 @@ function RowWaits({
   actions: TaskCardActions;
   renderApproval?: (actionId: string) => ReactNode;
 }) {
-  const asks = line.asks ?? [];
+  const asks = line.asks;
   return (
     <>
       {asks.length > 0 ? (

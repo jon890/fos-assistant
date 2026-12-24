@@ -968,6 +968,9 @@ function workCard(
     subtasks: [
       {
         subtaskId: 1,
+        offerIds: [],
+        asks: [],
+        lastStepAt: null,
         name: "운동화 찾기",
         agent: SHOPPING,
         state: "RUNNING",

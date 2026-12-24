@@ -16,4 +16,8 @@ public final class ToolsetAdminDtos {
     /** 에이전트 API 실행에 켤 toolset 전체다. */
     public record UpdateToolsetsRequest(@NotNull List<@NotBlank String> enabled) {
     }
+
+    /** 도구 하나를 켜거나 끄는 요청이다. */
+    public record ToggleToolsetRequest(@NotNull Boolean enabled) {
+    }
 }

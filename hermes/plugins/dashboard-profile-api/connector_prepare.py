@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 
-from .connector_guard import EXECUTION_ENV, _guard_checkout, _guard_endpoint, _guard_support, _strict_json, _guard_hide_financial
+from .connector.guard.core import EXECUTION_ENV, _guard_checkout, _guard_endpoint, _guard_support, _strict_json, _guard_hide_financial
 from .connector_guard_validation import GuardRejected, _bounded, _execution_env, _prepare_result, _require, _stage
 from .connector_child_log import child_errlog
 from .connector_policy import _hermes_tool_name
@@ -127,7 +127,7 @@ def _prepare_answer(result, args, manifest, tool, env):
     # 도구 목록에 준비 도구나 읽기 전용 표시가 없으면 부르지 않고 None 이다.
     _require(result is not None, "prepare_listing")
     if result.is_error is True:
-        from .connector_mcp import _connector_error_answer
+        from .connector.transport.mcp import _connector_error_answer
         failure = _connector_error_answer(manifest, result, {})
         raise GuardRejected("prepare_tool", failure.get("code") or _sdk_error_code(result), failure.get("details"))
     with _stage("prepare_payload"):
@@ -143,7 +143,7 @@ def _prepare_answer(result, args, manifest, tool, env):
             _require(all(_same_json(payload, value) for value in parsed))
     with _stage("prepare_result"):
         if _guard_offer(manifest, tool):
-            from .connector_offer_validation import _offer_result
+            from .connector.guard.offer_validation import _offer_result
             return {"ok": True, "result": _offer_result(payload)}
         if _guard_purchase_read(manifest, tool):
             _require(isinstance(payload, dict) and payload.get("status") in {

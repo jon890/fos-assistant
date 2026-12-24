@@ -444,25 +444,27 @@ Control Plane 이 시작한 턴(루트 session 이 `fos-` 로 시작하고 API �
 | --- | --- |
 | 주소 | 도구 기록과 같은 서버의 `/internal/hermes/model-trace`. 주소와 토큰이 없으면 보내지 않는다 |
 | 본문 | `{"v": 1, "records": [...]}`. 한 요청에 기록 100개까지 |
-| 왕복 기록 | `kind` `"model_call"`, `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID 의 SHA-256), `request_id`(요청 ID 의 SHA-256), `sequence`(1부터), `started_at`, `ended_at`(epoch 밀리초), `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `expected`(null), `sig` |
-| 종료 표식 | `kind` `"model_turn_end"`, `request_id`, `sequence`, `ended_at`, `duration_ms`, 토큰 칸은 null, `started_at` 은 그 턴을 처음 본 시각, `expected` 는 고유 응답 수(0 도 보낸다) |
+| 왕복 기록 | `kind` `"model_call"`, `root_session_id`, `session_id`, `turn_id`(Hermes 턴 ID 의 SHA-256), `request_id`(요청 ID 의 SHA-256), `sequence`(1부터), `started_at`, `ended_at`(epoch 밀리초), `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `cache_write_tokens`, `describe_calls`, `expected`(null), `sig` |
+| 종료 표식 | `kind` `"model_turn_end"`, `request_id`, `sequence`, `ended_at`, `duration_ms`, 토큰 칸과 `describe_calls` 는 null, `started_at` 은 그 턴을 처음 본 시각, `expected` 는 고유 응답 수(0 도 보낸다) |
 | 토큰 | `input_tokens` 는 Hermes 사용량 요약의 `prompt_tokens`(캐시 읽기와 쓰기를 더한 전체 입력), `output_tokens` 는 `output_tokens` 다. 사용량이 없으면 null |
 | 캐시 읽기 | 양수는 그대로 보낸다. 0 은 아래 표의 공급자와 API 모드일 때만 0 이고, 그 밖은 null(모름)이다 |
-| 서명할 글 | `v1-model-trace` 다음에 `kind`, `root_session_id`, `session_id`, `turn_id`, `request_id`, `sequence`, `started_at`, `ended_at`, `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `expected` 를 이 순서로 `\n` 하나로 이은 UTF-8. null 은 빈 글이다. HMAC-SHA256 이고 key 는 `_fos_ctx` 와 같다 |
+| 추론, 캐시 쓰기 | 사용량 요약의 `reasoning_tokens` 와 `cache_write_tokens` 다. 0 은 캐시 읽기와 같은 규칙으로 다룬다. 1.40.0 부터다 |
+| 도구 설명 읽기 | `describe_calls` 는 그 응답이 부른 `tool_describe` 수다. hook 이 응답을 넘기지 않으면 null 이다. 도구 이름만 세고 인자는 읽지 않는다. 1.40.0 부터다 |
+| 서명할 글 | `v1-model-trace` 다음에 `kind`, `root_session_id`, `session_id`, `turn_id`, `request_id`, `sequence`, `started_at`, `ended_at`, `duration_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `reasoning_tokens`, `cache_write_tokens`, `describe_calls`, `expected` 를 이 순서로 `\n` 하나로 이은 UTF-8. null 은 빈 글이다. HMAC-SHA256 이고 key 는 `_fos_ctx` 와 같다 |
 | 답, 제한 시간, 로그 | 도구 기록과 같다. 202 를 받고, 한 번만 보내며, 실패 종류와 건수만 남긴다 |
 
-Hermes 는 공급자가 캐시 읽기를 보고하지 않아도 0 으로 정규화한다. 그래서 0 을 믿는 조합은 `model_calls.py` 의 `ZERO_CACHE_READ_ROUTES` 에 두고, 중계 공급자는 같은 API 모드여도 넣지 않는다. 조합을 늘리려면 그 공급자의 미적중, 적중 응답을 본뜬 테스트를 함께 더한다.
+Hermes 는 공급자가 캐시 읽기, 캐시 쓰기, 추론 토큰을 보고하지 않아도 0 으로 정규화한다. 그래서 0 을 믿는 조합은 `model_calls.py` 의 `ZERO_CACHE_READ_ROUTES`, `ZERO_CACHE_WRITE_ROUTES`, `ZERO_REASONING_ROUTES` 에 두고, 중계 공급자는 같은 API 모드여도 넣지 않는다. 조합을 늘리려면 그 공급자의 미적중, 적중 응답을 본뜬 테스트를 함께 더한다.
 
-| 공급자 | API 모드 | 0 을 믿는 근거 |
+| 공급자 | API 모드 | 0 을 믿는 칸과 근거 |
 | --- | --- | --- |
-| `anthropic` | `anthropic_messages` | Anthropic Messages 가 `cache_read_input_tokens` 에 0 도 적는다 |
-| `openai-codex` | `codex_responses` | OpenAI Responses 가 `input_tokens_details.cached_tokens` 에 미적중을 0 으로 적는다 |
+| `anthropic` | `anthropic_messages` | 캐시 읽기와 쓰기. Anthropic Messages 가 `cache_read_input_tokens` 와 `cache_creation_input_tokens` 에 0 도 적는다 |
+| `openai-codex` | `codex_responses` | 캐시 읽기와 추론. OpenAI Responses 가 `input_tokens_details.cached_tokens` 와 `output_tokens_details.reasoning_tokens` 에 0 도 적는다 |
 
 모델 입력과 출력, 요청과 턴의 원래 ID, 공급자 이름은 보내지 않는다.
 
-확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `model_call`, 루트 `fos-root-1`, session `fos-session-1`, `turn_id` 는 `a` 64개, `request_id` 는 `b` 64개, 순번 2, 시작 `1765000000000`, 끝 `1765000001500`, 길이 1500, 입력 1200, 출력 80, 캐시 읽기 0, 예상 수 null 의 서명은 `f9ec837ed1ef53a5beec1180c534d2fa1bd59af53ed7a56f0e4a56a2172017db` 다. backend 의 `ModelTraceEndpointTest` 도 같은 값을 쓴다.
+확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 종류 `model_call`, 루트 `fos-root-1`, session `fos-session-1`, `turn_id` 는 `a` 64개, `request_id` 는 `b` 64개, 순번 2, 시작 `1765000000000`, 끝 `1765000001500`, 길이 1500, 입력 1200, 출력 80, 캐시 읽기 0, 추론 30, 캐시 쓰기 0, 도구 설명 읽기 1, 예상 수 null 의 서명은 `7e58dafa1750ee8d8083f262b6334d0422ec68d26cfb12d92ccd5749905cb3ce` 다. backend 의 `ModelTraceEndpointTest` 도 같은 값을 쓴다.
 
-운영은 Control Plane 과 스키마를 먼저 올린 뒤 plugin 을 올린다. 거꾸로 올리면 옛 Control Plane 이 이 경로에 404 를 돌려주고 plugin 은 기록을 버린다. 실행과 도구 기록, 평가 집계에는 영향이 없다.
+운영은 Control Plane 과 스키마를 먼저 올린 뒤 plugin 을 올린다. 거꾸로 올리면 옛 Control Plane 이 이 경로에 404 를 돌려주고 plugin 은 기록을 버린다. 실행과 도구 기록, 평가 집계에는 영향이 없다. 서명할 칸이 늘어난 1.40.0 은 Control Plane 과 버전이 맞지 않는 동안 서명이 틀려 왕복 기록만 버려진다.
 
 ### 표준 출력 로그
 

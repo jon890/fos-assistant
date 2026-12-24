@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application.dto;
 
 import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
+import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -35,7 +36,8 @@ public final class ModelTraceBatch {
 
     private static final List<String> SIGNED_FIELDS = List.of(
         "kind", "root_session_id", "session_id", "turn_id", "request_id", "sequence", "started_at", "ended_at",
-        "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens", "expected");
+        "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens", "reasoning_tokens", "cache_write_tokens",
+        "describe_calls", "expected");
     private static final Pattern KEY = Pattern.compile("^[0-9a-f]{64}$");
     /** {@code hermes_session_id} 칸의 길이다. */
     private static final int MAX_SESSION = 128;
@@ -100,6 +102,10 @@ public final class ModelTraceBatch {
             return null;
         }
         Long ended = number(item, "ended_at");
+        Long describes = number(item, "describe_calls");
+        if (describes != null && describes > Integer.MAX_VALUE) {
+            return null;
+        }
         Instant occurred = Instant.ofEpochMilli(ended != null && ended > 0 ? ended : started);
         ModelTraceFacts facts = new ModelTraceFacts(
             session,
@@ -112,6 +118,8 @@ public final class ModelTraceBatch {
             number(item, "input_tokens"),
             number(item, "output_tokens"),
             number(item, "cache_read_tokens"),
+            new ModelCallExtras(number(item, "reasoning_tokens"), number(item, "cache_write_tokens"),
+                describes == null ? null : describes.intValue()),
             occurred);
         return new ModelTraceRecord(root, Instant.ofEpochMilli(started), facts);
     }

@@ -148,7 +148,14 @@ final class LoginEntry {
     final AtomicReference<Captured> captured = new AtomicReference<>();
 
 
-    record Captured(String site, String host, LoginCredentials values) {
+    /** @param passwordField 비밀번호를 낸 칸의 해시. 어느 칸인지 모르면 null 이다 */
+    record Captured(String site, String host, LoginCredentials values, String passwordField) {
+        /** 같은 화면의 같은 비밀번호 칸에서 냈는가. 어느 칸인지 모르면 같다고 보지 않는다. */
+        boolean samePasswordField(String site, String host, Optional<String> field) {
+            return field.isPresent() && field.get().equals(passwordField) && Objects.equals(this.site, site) && Objects.equals(this.host, host);
+        }
+
+
         void wipe() {
             values.wipe();
         }
@@ -864,7 +871,8 @@ final class LoginEntry {
 
     /**
      * 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. 그 제출의 유지 선택이 켜져 있지 않으면 앞서 켠 사이트
-     * 기록에서 그 사이트를 뺀다.
+     * 기록에서 그 사이트를 뺀다. 아이디 없는 제출은 앞 제출과 같은 비밀번호 칸일 때만 비밀번호를 바꾸고 앞 아이디를 이어받는다. 로그인 뒤의 2차 비밀번호나
+     * PIN 처럼 다른 칸이면 앞 값과 유지 기록을 그대로 둔다.
      */
     void capture(LoginValues values, Instant now) {
         capture(values, now, null, null);
@@ -878,7 +886,10 @@ final class LoginEntry {
     synchronized void capture(LoginValues values, Instant now, String site, String host) {
         try {
             Optional<byte[]> password = values.get("password");
-            if (password.isPresent() && !ended && !finished
+            Optional<byte[]> typedName = values.get("username");
+            Captured before = captured.get();
+            boolean otherField = typedName.isEmpty() && before != null && !before.samePasswordField(site, host, values.passwordField());
+            if (password.isPresent() && !otherField && !ended && !finished
                 && (site == null || site.equals(workingSite()))
                 && (host == null || host.equals(working().loginHost()))) {
                 valuesAt = valuesAt == null ? now : valuesAt;
@@ -887,9 +898,17 @@ final class LoginEntry {
                     // 사람이 유지를 끄고 냈거나 켜짐을 모르는 제출이다. 앞서 카드 제출에서 켠 기록도 이 제출로 무효다(login-keep 설계 「원격 화면」)
                     keptSites.remove(site != null ? site : workingSite());
                 }
-                byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
-                Optional.ofNullable(captured.getAndSet(new Captured(site, host, new LoginCredentials(username, password.get().clone()))))
-                    .ifPresent(Captured::wipe);
+                byte[] username = typedName.orElseGet(() -> before == null ? new byte[0] : before.values().username()).clone();
+                String field = values.passwordField().orElse(null);
+                Captured next = new Captured(site, host, new LoginCredentials(username, password.get().clone()), field);
+                if (captured.compareAndSet(before, next)) {
+                    Optional.ofNullable(before).ifPresent(Captured::wipe);
+                } else {
+                    // 그사이 다른 스레드가 앞 값을 꺼내 갔다. 이어받은 아이디가 이미 지워진 바이트일 수 있어 이번에 낸 것만 둔다
+                    next.wipe();
+                    byte[] own = typedName.orElseGet(() -> new byte[0]).clone();
+                    captured.set(new Captured(site, host, new LoginCredentials(own, password.get().clone()), field));
+                }
             }
         } finally {
             values.wipe();
