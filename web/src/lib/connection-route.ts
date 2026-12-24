@@ -381,6 +381,7 @@ function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
     toolCount: count(item.toolCount),
     skills: list(item.skills).map(text),
     skippedSkills: safeSkippedSkills(item.skippedSkills),
+    installStalled: item.installStalled === true,
   };
 }
 
