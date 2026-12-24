@@ -183,13 +183,13 @@ final class BriefingAnswerLines {
         if (stop != null) {
             return done.contains(resume) ? null : stopLine(item.group(2), attrs, stop);
         }
-        if (login != null) {
-            Login verified = logins.get(login);
-            return verified == null ? null : new Line(BriefingWebLines.loginLine(services.get(login), verified, attrs.get("note")),
-                verified.resumeId(), null);
+        Login verified = logins.get(login);
+        if (verified != null) {
+            return new Line(BriefingWebLines.loginLine(services.get(login), verified, attrs.get("note")), verified.resumeId(), null);
         }
         Service service = services.get(web);
-        if (service != null && service.end() == End.LOGIN) {
+        // 확인되지 않은 로그인 안내는 지우되, 읽은 서비스의 소식에 잘못 붙은 login 때문에 소식까지 버리지 않는다.
+        if (login != null && (service == null || service.end() != End.READ) || service != null && service.end() == End.LOGIN) {
             return null;
         }
         return new Line(resume == null && web == null ? text : itemLine(attrs, item.group(2)), null, service == null ? null : web);

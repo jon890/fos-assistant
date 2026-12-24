@@ -46,6 +46,24 @@ class BriefingWebLinesTest {
 
 
     @Test
+    @DisplayName("읽은 서비스의 소식에 login 을 잘못 붙이면 소식은 남기고 속성만 지우며, 소식이 아닌 줄의 확인되지 않은 login 은 줄까지 지운다")
+    void readServiceKeepsNewsDespiteWrongLogin() {
+        String answer = """
+            <result title="오늘">
+            <item emoji="🛒" web="w3" login="w3" note="배송 출발">가게</item>
+            <item login="w3" note="로그인이 필요해요">가게</item>
+            <item emoji="☀️">맑음</item>
+            </result>""";
+
+        Applied applied = apply(answer, List.of(SHOP_READ), List.of(), "");
+
+        assertThat(applied.logins()).isEmpty();
+        assertThat(applied.answer().lines().toList()).containsExactly(
+            "<result title=\"오늘\">", "<item emoji=\"🛒\" note=\"배송 출발\">가게</item>", "<item emoji=\"☀️\">맑음</item>", "</result>");
+    }
+
+
+    @Test
     @DisplayName("멈춘 일 줄만으로 블록이 상한까지 차 있으면 로그인 줄을 그 블록에 더하지 않고 바로 뒤의 새 블록에 둬, 두 블록 모두 항목 상한 안이다")
     void fullStopBlockSendsWebLinesToNewBlock() {
         List<String> stopIds = IntStream.rangeClosed(1, AnswerBlocks.MAX_ITEMS).mapToObj(number -> "r" + number).toList();
