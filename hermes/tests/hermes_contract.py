@@ -38,7 +38,7 @@ NATIVE_IMAGE_PLUGIN_LOADER = ("hermes_cli/plugins_loader.py", "_directory_module
 # Hermes 가 고정한 `mcp` SDK 다. 원고 전달의 본문 없는 진단은 이 버전으로 표식을 흘려 확인한다(connector_diagnostics.py).
 MCP_SDK_VERSION = "2.3.0"
 # 테스트용 SDK 를 설치하는 파일이다. 위 버전과 다르면 test_connector_diagnostics.py 가 실패한다.
-MCP_SDK_INSTALLERS = (".github/workflows/ci.yml", ".github/workflows/version-plugin.yml", "scripts/dev/check-local-actions.ts")
+MCP_SDK_INSTALLERS = (".github/workflows/ci-backend.yml", ".github/workflows/ci-hermes.yml", ".github/workflows/version-plugin.yml", "scripts/dev/check-local-actions.ts")
 # `httpx2` 는 `mcp` SDK 2 가 함께 설치하는 HTTP 클라이언트다. 원격 MCP 플러그인의 클라이언트를 redirect 없이 직접 만든다.
 THIRD_PARTY_PACKAGES = frozenset({"yaml", "mcp", "httpx2", "starlette", "PIL"})
 
@@ -694,7 +694,7 @@ MCP_RECONNECT_KEEPS_TOOLS = ("tools/mcp/connection.py", "_register_discovered_to
 # 알린 뒤 목록을 다시 읽기를 기다리는 시간(60초)이 이 기본 간격보다 짧아야 keepalive 를 알림의 답으로 잘못 보지 않는다.
 MCP_KEEPALIVE_SECONDS = ("tools/mcp/models.py", "_DEFAULT_KEEPALIVE_INTERVAL", 180)
 
-# 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
+# 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/model-account/provider-route.ts 의 providerStates).
 ACCOUNT_STATUS_VALUES = ("agent/credential_pool/entries.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
 ACCOUNT_LIMIT_RECORD = (
     "agent/credential_pool/pool.py",

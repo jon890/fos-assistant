@@ -22,6 +22,7 @@ const STATE: LoginCardState = {
   notice: null,
   unpressed: null,
   hint: null,
+  refusedReason: null,
   tab: "ABC123",
   approval: null,
   providers: [],
@@ -441,6 +442,21 @@ test("누르지 못한 간편 로그인의 이름은 안내에 넣고, 칸이 �
   for (const broken of [1, "", "가".repeat(41)])
     assert.equal(
       safeLoginCardState({ ...STATE, unpressed: broken })?.unpressed,
+      null,
+    );
+});
+
+test("값을 넣지 않은 까닭은 아는 값만 받고, 없거나 모르는 값이면 까닭 없이 카드를 그린다", () => {
+  assert.equal(
+    safeLoginCardState({ ...STATE, refusedReason: "site_changed" })
+      ?.refusedReason,
+    "site_changed",
+  );
+  const { refusedReason: _omitted, ...oldServer } = STATE;
+  assert.equal(safeLoginCardState(oldServer)?.refusedReason, null);
+  for (const unknown of ["new_reason", 1, ""])
+    assert.equal(
+      safeLoginCardState({ ...STATE, refusedReason: unknown })?.refusedReason,
       null,
     );
 });

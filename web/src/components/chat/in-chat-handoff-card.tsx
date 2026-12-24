@@ -18,6 +18,7 @@ export function InChatHandoffCard({
   screenOpen,
   shared,
   error,
+  errorCode,
   onErrorClear,
   onScreenChange,
   onDone,
@@ -30,6 +31,8 @@ export function InChatHandoffCard({
   screenOpen: boolean;
   shared: LoginShared;
   error: string | undefined;
+  /** 닫기가 거절된 오류 코드다. 로그인 카드가 이어서 할 단추를 보일지 정한다 */
+  errorCode: string | undefined;
   /** 로그인 카드가 거절 뒤 서버의 새 끝을 받아 지난 오류를 지울 때 부른다 */
   onErrorClear: () => void;
   onScreenChange: (open: boolean) => void;
@@ -68,6 +71,7 @@ export function InChatHandoffCard({
       screenOpen={screenOpen}
       shared={shared}
       error={error}
+      errorCode={errorCode}
       onErrorClear={onErrorClear}
       onScreenChange={onScreenChange}
       onDone={onDone}

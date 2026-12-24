@@ -86,7 +86,7 @@ if (import.meta.main) {
     const destination = requireLoopback(process.argv[3]!);
     // SDK 자식의 모든 fetch 를 확인한다. 금융 목적지와 claim 모두 loopback 만 허용한다.
     const original = globalThis.fetch;
-    globalThis.fetch = ((input: any, init: any) => {
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
       requireLoopback(input instanceof Request ? input.url : String(input));
       return original(input, init);
     }) as typeof fetch;

@@ -87,6 +87,19 @@ class LoginFollowerCloseTest {
 
 
     @Test
+    @DisplayName("앞 카드를 로그인 확인 없이 이어서 하기로 닫으면 따라가던 넘기기도 확인하지 못한 마침으로 닫는다")
+    void closesFollowersAsUnconfirmedWithTheLeader() {
+        follows.follow(followerId, leaderId, "naver.com");
+        card(leaderId, HandoffOutcome.DONE_UNCONFIRMED);
+        ConnectorAction follower = card(followerId, null);
+
+        listener.onChanged(new ConnectorActionChanged(CONVERSATION, leaderId));
+
+        verify(handoffs).close(follower, false, HandoffOutcome.DONE_UNCONFIRMED);
+    }
+
+
+    @Test
     @DisplayName("앞 카드를 그만두면 따라가던 넘기기는 닫지 않고 따라가기만 풀어 보통 로그인 카드로 둔다")
     void releasesFollowersWhenTheLeaderIsStopped() {
         follows.follow(followerId, leaderId, "naver.com");

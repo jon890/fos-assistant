@@ -24,6 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -73,7 +75,7 @@ public class ReplyInput {
         for (SentParts.PartReply part : partReplies) {
             textsById.computeIfAbsent(part.replyMessageId(), id -> new ArrayList<>()).add("\"" + part.text() + "\"");
         }
-        StringBuilder text = new StringBuilder(whole.text());
+        StringBuilder text = new StringBuilder();
         textsById.forEach((messageId, texts) -> {
             text.append("[사용자가 집은 메시지]\n")
                 .append("사용자가 이 메시지를 가리키며 아래 글 가운데 ").append(String.join(", ", texts)).append(" 를 보냈다. ")
@@ -86,7 +88,7 @@ public class ReplyInput {
             appendQuote(text, found.get());
             text.append('\n');
         });
-        return new ReplySection(text.toString(), whole.extras(), whole.labels());
+        return whole.append(text.toString());
     }
 
 
@@ -103,7 +105,7 @@ public class ReplyInput {
         }
         ResumeRecords records = resumeRecords.getIfAvailable();
         String text = records == null ? "" : records.sectionOf(user, conversationId, resumes);
-        return text.isEmpty() ? section : new ReplySection(section.text() + text, section.extras(), section.labels());
+        return section.append(text);
     }
 
 
@@ -128,22 +130,22 @@ public class ReplyInput {
         StringBuilder text = new StringBuilder("[사용자가 집은 메시지]\n")
             .append("사용자가 이 메시지를 가리키며 아래 글을 보냈다. 「이것」, 「이 그림」, 「이 글」 은 이 메시지다.\n");
         if (found.isEmpty()) {
-            return new ReplySection(text.append("원래 메시지를 찾을 수 없다. 집은 메시지를 보았다고 하지 않는다.\n\n").toString(), List.of(), List.of());
+            return ReplySection.of(text.append("원래 메시지를 찾을 수 없다. 집은 메시지를 보았다고 하지 않는다.\n\n").toString());
         }
         ChatMessage message = found.get();
         appendQuote(text, message);
         List<ExtraImage> extras = new ArrayList<>();
         List<String> labels = new ArrayList<>();
-        List<String> lines = new ArrayList<>();
+        List<PickedLine> lines = new ArrayList<>();
         Map<Long, Integer> order = attachments.orderInConversation(conversationId);
         for (ChatAttachment photo : pickedPhotos(conversationId, message, reply)) {
             String name = order.getOrDefault(photo.id(), 0) + "번째 사진(attachment:" + photo.id() + ")";
             if (attachments.inspectable(photo)) {
                 labels.add("집은 그림 " + (extras.size() + 1));
                 extras.add(ExtraImage.ofAttachment(photo));
-                lines.add("- " + name + ": 입력 이미지 「" + labels.getLast() + "」");
+                lines.add(new PickedLine(name, labels.getLast(), "아직 보이지 않는다. attachment_inspect로 연다"));
             } else {
-                lines.add("- " + name + ": 보관 기간이 지났거나 지워져 쓸 수 없다");
+                lines.add(PickedLine.unavailable(name));
             }
         }
         for (ChatArtifact image : pickedImages(message, reply)) {
@@ -152,20 +154,41 @@ public class ReplyInput {
                 labels.add("집은 그림 " + (extras.size() + 1));
                 // 원본은 줄일 차례가 올 때 한 장씩 읽는다
                 extras.add(ExtraImage.ofOriginal(() -> generatedImages.readLive(image)));
-                lines.add("- " + name + ": 입력 이미지 「" + labels.getLast() + "」");
+                lines.add(new PickedLine(name, labels.getLast(), "볼 수 없으니 보았다고 하지 않는다"));
             } else {
-                lines.add("- " + name + ": 보관 기간이 지났거나 지워져 쓸 수 없다");
+                lines.add(PickedLine.unavailable(name));
             }
         }
-        if (!lines.isEmpty()) {
-            text.append(reply.wholeMessage() ? "이 메시지의 사진과 그림:\n" : "집은 사진이나 그림:\n")
-                .append(String.join("\n", lines)).append('\n')
-                .append("입력 이미지가 없으면 넣지 못한 것이니 보았다고 하지 않는다. 그림을 고치거나 참고할 때는 괄호 안의 가리킴을 쓴다.\n");
-            if (lines.size() > 1) {
-                text.append("사진이나 그림이 여럿인데 사용자 글이 어느 것인지 말하지 않으면 먼저 되묻는다.\n");
-            }
+        if (lines.isEmpty()) {
+            return ReplySection.of(text.append('\n').toString());
         }
-        return new ReplySection(text.append('\n').toString(), extras, labels);
+        String quoted = text.append(reply.wholeMessage() ? "이 메시지의 사진과 그림:\n" : "집은 사진이나 그림:\n").toString();
+        String guide = "그림을 고치거나 참고할 때는 괄호 안의 가리킴을 쓴다.\n"
+            + (lines.size() > 1 ? "사진이나 그림이 여럿인데 사용자 글이 어느 것인지 말하지 않으면 먼저 되묻는다.\n" : "") + "\n";
+        return new ReplySection(
+            embedded -> quoted + lines.stream().map(line -> line.of(embedded) + "\n").collect(Collectors.joining()) + guide, extras, labels);
+    }
+
+
+    /**
+     * 집은 사진이나 그림 한 줄이다.
+     *
+     * @param label 함께 넣으려는 이미지의 이름표. 쓸 수 없는 것이면 null
+     * @param missing 입력에 넣지 못했을 때 비서가 할 일
+     */
+    private record PickedLine(String name, String label, String missing) {
+
+        static PickedLine unavailable(String name) {
+            return new PickedLine(name, null, null);
+        }
+
+
+        String of(Set<String> embedded) {
+            if (label == null) {
+                return "- " + name + ": 보관 기간이 지났거나 지워져 쓸 수 없다";
+            }
+            return "- " + name + (embedded.contains(label) ? ": 입력 이미지 「" + label + "」" : ": 입력에 넣지 못했다. " + missing);
+        }
     }
 
 

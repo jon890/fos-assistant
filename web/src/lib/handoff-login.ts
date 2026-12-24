@@ -90,6 +90,8 @@ export type LoginCardState = {
   unpressed: string | null;
   /** 덧붙이는 안내다. 없거나 이 웹이 모르는 값이면 `null` 이다. */
   hint: LoginHint | null;
+  /** 사람이 낸 값을 서버가 사이트에 넣지 않은 까닭이다. 사람의 다음 제출이나 누르기, 화면 열기, "다 했어요" 까지 카드를 읽을 때마다 온다. 없거나 모르는 까닭이면 `null` 이다. */
+  refusedReason: "site_changed" | null;
   /** 서버가 늘 비워 보낸다. 웹은 이 값을 쓰지 않고 모양만 본다. */
   tab: string | null;
   /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
@@ -409,6 +411,8 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
       ? row.unpressed
       : null,
     hint: HINTS.find((known) => known === row.hint) ?? null,
+    refusedReason:
+      row.refusedReason === "site_changed" ? row.refusedReason : null,
     tab: tab as string | null,
     approval,
     provider,

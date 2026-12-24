@@ -70,6 +70,10 @@ public class HandoffButtons {
     /** 그만둔 뒤의 알림 줄 끝 말이다. 마무리 turn 을 열지 못했을 때 대화의 다른 일은 그대로라는 것을 사람과 다음 turn 의 비서에게 함께 알린다. */
     static final String OTHERS_KEPT = "다른 일은 그대로 이어 가요.";
 
+    /** 로그인됐는지 확인하지 못한 채 사람이 이어서 하기를 고른 뒤 비서에게 주는 글이다. 로그인을 마쳤다고 알리지 않는다. */
+    static final String LOGIN_UNCONFIRMED = "사용자가 로그인을 마쳤다고 했지만 로그인됐는지 확인하지 못했어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요. "
+        + "로그인이 안 돼 있으면 로그인을 다시 요청해 주세요. 다른 일은 그대로 두세요.";
+
     private final ConnectorHandoffRepository actions;
     private final ConnectorHandoffs handoffs;
     private final ConnectorConnectionRepository connections;
@@ -119,12 +123,20 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.RETRY) {
             return HandoffCloseView.of(retry(action));
         }
+        if (outcome == HandoffCloseOutcome.DONE_UNCONFIRMED) {
+            if (action.handoff().need() != HandoffNeed.LOGIN) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "only a login handoff can continue unconfirmed");
+            }
+            // 그사이 로그인이 확인됐으면 확인된 마침으로 닫는다
+            boolean confirmed = logins.continueUnconfirmed(keys.of(action), handoffId);
+            return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, !confirmed);
+        }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need().afterDone() == AfterDone.GIVE_BACK) {
             // 사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기다. 서버가 잠금을 풀고 이 카드를 닫아 이어 간다(browser-lock 설계 DECISION17)
             handovers.giveBack(user.id(), handoffId);
             return HandoffCloseView.of(HandoffCloseResult.RESUMED);
         }
-        return close(user, conversationId, handoffId, action, outcome, false);
+        return close(user, conversationId, handoffId, action, outcome, false, false);
     }
 
 
@@ -161,7 +173,7 @@ public class HandoffButtons {
             handoffs.close(card, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
-        return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true);
+        return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true, false);
     }
 
 
@@ -171,9 +183,12 @@ public class HandoffButtons {
     }
 
 
-    /** @param giveBack 돌려주기가 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다 */
+    /**
+     * @param giveBack 돌려주기가 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다
+     * @param unconfirmed 로그인됐는지 확인하지 못한 채 사람이 이어서 하기를 골랐다. 다시 판단하지 않고, 연결됐다고 알리지 않는다
+     */
     private HandoffCloseView close(CurrentUser user, Long conversationId, UUID handoffId, ConnectorAction action, HandoffCloseOutcome outcome,
-        boolean giveBack) {
+        boolean giveBack, boolean unconfirmed) {
         if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
             return paymentView(paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE));
@@ -184,7 +199,7 @@ public class HandoffButtons {
             return HandoffCloseView.of(handoffs.close(action, false, closed)
                 ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
         }
-        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN) {
+        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN && !unconfirmed) {
             logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
         }
         if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN
@@ -223,16 +238,16 @@ public class HandoffButtons {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
-            : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.DONE;
+            : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : unconfirmed ? HandoffOutcome.DONE_UNCONFIRMED : HandoffOutcome.DONE;
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
-        if (closed == HandoffOutcome.DONE && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
+        if (HandoffOutcome.continues(closed) && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
             String siteReference = siteNames.reference(action);
             String text = screenNote.map(note -> "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note
                 + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
-                .orElseGet(() -> need.doneFor(siteReference));
+                .orElseGet(() -> unconfirmed ? unconfirmedFor(siteReference) : need.doneFor(siteReference));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -248,7 +263,7 @@ public class HandoffButtons {
             return HandoffCloseView.of(loginContinuation.resume(request));
         }
         // 이어 가는 글이 새 turn 을 열 때까지 그 일의 브라우저 차례 자리를 붙잡는다(browser-lock 설계의 「카드를 닫기 전의 표시」)
-        Optional<String> held = closed == HandoffOutcome.DONE ? loginTurns.hold(user.id(), action.originExecutionId()) : Optional.empty();
+        Optional<String> held = HandoffOutcome.continues(closed) ? loginTurns.hold(user.id(), action.originExecutionId()) : Optional.empty();
         if (!handoffs.close(action, false, closed)) {
             held.ifPresent(key -> loginTurns.release(user.id(), key));
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
@@ -262,6 +277,11 @@ public class HandoffButtons {
             return HandoffCloseView.of(stopped(user, action, siteNames.shown(action)));
         }
         return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteNames.reference(action));
+    }
+
+
+    private static String unconfirmedFor(String site) {
+        return site == null || site.isBlank() ? LOGIN_UNCONFIRMED : "[" + site + "] " + LOGIN_UNCONFIRMED;
     }
 
 

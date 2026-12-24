@@ -6,6 +6,22 @@ export type JsonObject = Record<string, unknown>;
 export const isObject = (value: unknown): value is JsonObject =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
+/** 응답의 `result` 가 객체면 그대로, 아니면 undefined 다. */
+export const objectResult = (
+  envelope: JsonObject | null,
+): JsonObject | undefined =>
+  isObject(envelope?.result) ? envelope.result : undefined;
+
+/** 응답 목록에서 한 칸이 `value` 와 같은 첫 객체다. */
+export const findRow = (
+  list: unknown,
+  key: string,
+  value: unknown,
+): JsonObject | undefined =>
+  Array.isArray(list)
+    ? list.filter(isObject).find((row) => row[key] === value)
+    : undefined;
+
 export const truncateCodePoints = (value: string, limit: number) =>
   Array.from(value).slice(0, limit).join("");
 

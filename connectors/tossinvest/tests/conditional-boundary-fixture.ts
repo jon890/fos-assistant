@@ -1,4 +1,6 @@
 import { expect } from "bun:test";
+import type { ConditionalOrderDetailResponse } from "../src/api-contract.ts";
+import { successExample } from "./official-document.ts";
 import { official as canonical } from "./official-fixture.ts";
 
 export const sensitiveMarker = "sensitive-extension-synthetic-only";
@@ -9,10 +11,10 @@ export const sensitiveExtension = {
 };
 
 /** 기대 필드 목록은 투영 구현에서 가져오지 않고 공식 계약과 별도로 대조한다. */
-export function boundaryCases(): any[] {
+export function boundaryCases(): ConditionalOrderDetailResponse[] {
   const schemas = canonical.components.schemas;
   expect(
-    Object.keys(schemas.ConditionalOrderDetailResponse.properties).sort(),
+    Object.keys(schemas.ConditionalOrderDetailResponse!.properties!).sort(),
   ).toEqual(
     [
       "conditionalOrderId",
@@ -29,7 +31,7 @@ export function boundaryCases(): any[] {
     ].sort(),
   );
   expect(
-    Object.keys(schemas.ConditionalOrderCondition.properties).sort(),
+    Object.keys(schemas.ConditionalOrderCondition!.properties!).sort(),
   ).toEqual(
     [
       "type",
@@ -41,11 +43,12 @@ export function boundaryCases(): any[] {
       "triggeredOrderId",
     ].sort(),
   );
-  const official =
-    canonical.paths["/api/v1/conditional-orders/{conditionalOrderId}"].get
-      .responses["200"].content["application/json"].example.result;
+  const { result: official } = successExample<ConditionalOrderDetailResponse>(
+    canonical,
+    "/api/v1/conditional-orders/{conditionalOrderId}",
+  );
   return Array.from({ length: 4 }, (_, index) => {
-    const row: any = {
+    const row: ConditionalOrderDetailResponse = {
       ...structuredClone(official),
       conditionalOrderId: "opaque-9223372036854775808-가😀",
       type: "NEXT_TYPE",
@@ -81,15 +84,15 @@ export function boundaryCases(): any[] {
         "targetProfitRate",
         "orderPrice",
         "triggeredOrderId",
-      ])
+      ] as const)
         delete row.first[key];
     }
-    if (index === 3) row.second.status = "CANCELED";
+    if (index === 3) row.second!.status = "CANCELED";
     return row;
   });
 }
 
-export function withExtensions(row: any): any {
+export function withExtensions(row: ConditionalOrderDetailResponse) {
   return {
     ...structuredClone(row),
     ...sensitiveExtension,

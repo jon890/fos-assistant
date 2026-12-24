@@ -25,9 +25,10 @@ public class CardLoginFinish {
 
 
     /**
-     * 사람이 사람 할 일 카드에서 「다 했어요」 를 눌렀다. 카드가 보던 화면을 다시 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채
-     * {@code BROWSER_LOGIN_NOT_DONE} 이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
-     * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다.
+     * 사람이 「로그인을 마쳤어요」 를 눌렀다. 카드가 보던 화면을 새로 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채 거절한다. 판단이 휴대폰 승인이나
+     * 값 칸을 보았으면 {@code BROWSER_LOGIN_NOT_DONE}, 로그인됐는지 모르면 {@code BROWSER_LOGIN_UNCONFIRMED} 다. 뒤의 것이면 사람이 그대로 이어서 하기를 고를
+     * 수 있다({@link #continueUnconfirmed}, docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
+     * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다. 값 칸을 보이는 단계는 사람의 말을 믿고 지나간다.
      *
      * <p>카드가 보던 화면은 로그인 탭이 있으면 그 탭이고, 없으면 비서가 보던 멈춘 탭이다. 멈춘 탭에서는 판단이 아직 사람 할 일(승인 기다림)로 볼 때만 닫지
      * 않는다. Control Plane 이 다시 떠 진행 기록이 없으면 카드를 읽을 때처럼 새로 만든다.
@@ -58,29 +59,86 @@ public class CardLoginFinish {
             throw BrowserLogins.busy();
         }
         try {
+            // 앞서 이어서 하기를 골랐지만 카드가 닫히지 않았을 수 있다. 다시 확인하는 길에서는 그 표시를 쓰지 않는다
+            entry.trusted = false;
             if (entry.ended || entry.finished || entry.reenter || entry.unsaved) {
                 return;
             }
             if (entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits && entry.step != LoginStep.DONE) {
                 // 값 입력 없이 끝나는 단계일 수 있어 지금 화면을 다시 판단한다
-                if (entry.tab != null && logins.confirmApproval(entry)) {
-                    return;
+                if (entry.tab == null) {
+                    throw notDone(entry, "provider returned without site credentials");
                 }
-                throw notDone(entry, "provider returned without site credentials");
+                requireDone(entry);
+                return;
             }
             if (entry.tab == null) {
-                if (stuckTab != null && (entry.approvalSeen || entry.shown == null || entry.step == LoginStep.HUMAN)
-                    && judging.statusOn(entry, stuckTab).filter(JudgeStatus.HUMAN::equals).isPresent()) {
-                    throw notDone(entry, "human step");
+                if (stuckTab != null && (entry.approvalSeen || entry.shown == null || entry.step == LoginStep.HUMAN)) {
+                    judging.forgetUnfinished(entry, stuckTab);
+                    if (judging.statusOn(entry, stuckTab).filter(JudgeStatus.HUMAN::equals).isPresent()) {
+                        throw entry.unclearHuman ? unconfirmed(entry, JudgeStatus.HUMAN) : notDone(entry, "human step");
+                    }
                 }
                 return;
             }
-            if (entry.pendingApproval() && !logins.confirmApproval(entry)) {
-                throw notDone(entry, "not done");
+            if (entry.unconfirmed()) {
+                requireDone(entry);
             }
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /**
+     * 판단이 로그인됐는지 확인하지 못한 카드에서 사람이 그대로 이어서 하기를 골랐다. 카드를 닫을 때 다시 판단하거나 받은 값을 저장하지 않게 표시한다. 로그인이 확인된 것은
+     * 아니므로 {@link #loggedIn} 은 거짓 그대로다.
+     *
+     * @return 그사이 로그인이 확인돼 끝났으면 참. 부르는 쪽은 확인된 마침으로 다룬다
+     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나, 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
+     */
+    public boolean continueUnconfirmed(BrowserKey browserKey, UUID key) {
+        if (follows.following(key).isPresent()) {
+            throw BrowserLogins.busy();
+        }
+        LoginEntry entry = logins.entry(browserKey, key).orElse(null);
+        if (entry == null) {
+            return false;
+        }
+        if (!entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
+            throw BrowserLogins.busy();
+        }
+        try {
+            if (entry.finished) {
+                return true;
+            }
+            entry.trusted = true;
+            log.info("card login continued without confirmation site={} step={}", entry.site, entry.step);
+            return false;
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    /** 카드가 보던 화면을 새로 판단해 끝이 아니면 거절한다. */
+    private void requireDone(LoginEntry entry) {
+        JudgeStatus status = logins.confirmApproval(entry).orElse(null);
+        if (status == JudgeStatus.DONE) {
+            return;
+        }
+        boolean waiting = status == JudgeStatus.HUMAN && !entry.unclearHuman;
+        if (waiting || status == JudgeStatus.NEEDS_VALUES || status == JudgeStatus.WRONG_VALUES) {
+            throw notDone(entry, "login step remains");
+        }
+        throw unconfirmed(entry, status);
+    }
+
+
+    /** 로그인됐는지 알 수 없어 거절한다. 사람이 그대로 이어서 하기를 고를 수 있다. */
+    private static ApiException unconfirmed(LoginEntry entry, JudgeStatus status) {
+        log.info("card login finish refused site={} reason=unconfirmed step={} status={}", entry.site, entry.step, status);
+        return new ApiException(ErrorCode.BROWSER_LOGIN_UNCONFIRMED, "the login could not be confirmed");
     }
 
 
@@ -103,5 +161,11 @@ public class CardLoginFinish {
     /** 그 주인의 그 넘기기 카드 로그인이 끝났는가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
     public boolean loggedIn(BrowserKey browserKey, UUID key) {
         return logins.entry(browserKey, key).filter(entry -> entry.finished || entry.step == LoginStep.DONE).isPresent();
+    }
+
+
+    /** 사람이 카드에서 값을 내 카드가 접혔고, 서버가 그 결과를 따라가는 중인가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
+    public boolean inProgress(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).filter(entry -> !entry.ended && !entry.finished && entry.pressedKind != null).isPresent();
     }
 }

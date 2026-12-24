@@ -149,7 +149,9 @@ public class LoginCards {
      * 그 판단으로 나눈다. 받은 값은 진행 기록이 쥐고(설계 DECISION7) 끝, 카드 닫힘, 받은 지 10분 가운데 먼저 오는 때 지운다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      *
      * <ul>
-     * <li>로그인 화면이 아님(쿠키로 이미 로그인됨): 카드를 끝으로 접고 받은 값을 저장한다(스펙 DECISION103)</li>
+     * <li>판단이 로그인됐다고 봄(쿠키로 이미 로그인됨): 카드를 끝으로 접고 받은 값을 저장한다(스펙 DECISION103)</li>
+     * <li>로그인 화면이 아니지만 로그인됐는지 확인되지 않음(로그인하지 않은 홈): 받은 값을 확인 안 됨으로 저장하고 카드를 둔다</li>
+     * <li>화면이 아직 넘어가는 중: 받은 값을 쥔 채 다시 판단하고, 화면이 정해지면 이 갈래를 이어서 탄다({@link #resumeFirst})</li>
      * <li>사람이 풀어야 하는 화면(접근 제한, 봇 확인)이나 판단 실패: 큰 "화면 열기" 의 {@code UNKNOWN}</li>
      * <li>아이디와 비밀번호 칸: 받은 값을 넣고 제출한다</li>
      * <li>아이디만 먼저 받는 화면: 아이디를 넣고, 다음 화면에 비밀번호 칸이 보이면 비밀번호를 넣는다</li>
@@ -172,6 +174,7 @@ public class LoginCards {
             entry.dropHeld();
             return logins.refuse(entry, browserKey);
         }
+        entry.firstReceived = true;
         String tab = entry.working().tab();
         Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
@@ -180,6 +183,14 @@ public class LoginCards {
         if (judgment == null) {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, tab);
+        }
+        if (LoginJudgment.statusOf(judgment, true) == JudgeStatus.MOVING) {
+            // 모델은 넘어가는 중 화면을 사람 할 일이나 로그인 화면으로 함께 적기도 한다. 어느 단계로 적었든 넘어가는 중이면 받은 값을 쥔 채 기다리고, 화면이
+            // 정해지면 아래와 같은 갈래를 이어서 탄다
+            entry.shown = judged.get();
+            entry.shownTab = tab;
+            entry.firstWaiting = true;
+            return logins.viewTab(entry, browserKey);
         }
         if (judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
             // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 그 값으로 로그인한 적이 없어 확인 안 됨으로 저장한다(스펙 DECISION121).
@@ -196,16 +207,57 @@ public class LoginCards {
         entry.shown = judged.get();
         entry.shownTab = tab;
         if (!judgment.login()) {
-            // 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면이다. 로그인을 끝까지 하지 않았어도 받은 값을 저장한다(스펙 DECISION103)
-            entry.useHeld(valuesSite(entry));
-            entry.step = LoginStep.DONE;
-            logins.finish(entry);
-            return state(entry, null);
+            JudgeStatus status = LoginJudgment.statusOf(judgment, true);
+            if (status == JudgeStatus.DONE) {
+                // 제출 뒤 연 화면이 쿠키로 이미 로그인된 화면이다. 로그인을 끝까지 하지 않았어도 받은 값을 저장한다(스펙 DECISION103)
+                entry.useHeld(valuesSite(entry));
+                entry.step = LoginStep.DONE;
+                logins.finish(entry);
+                return state(entry, null);
+            }
+            if (status == JudgeStatus.NOT_LOGIN) {
+                // 로그인하지 않은 홈처럼 로그인됐는지 확인되지 않은 화면이다. 받은 값만 확인 안 됨으로 저장하고 카드는 닫지 않는다
+                saveHeldUnverified(entry);
+            }
+            return logins.viewTab(entry, browserKey);
         }
+        return fillFirst(logins, judging, entry, browserKey, judgment).orElseGet(() -> logins.viewTab(entry, browserKey));
+    }
+
+
+    /**
+     * 첫 제출 뒤 넘어가는 중이던 화면이 정해졌다. {@link #firstSubmit} 의 갈래를 이어서 탄다. 로그인됐다고 본 화면은 카드 읽기가 이미 끝냈다. 로그인하지 않은 홈이나
+     * 사람이 풀 화면이면 쥔 값을 확인 안 됨으로 저장하고, 로그인 칸이면 쥔 값을 넣는다. 아직 넘어가는 중이거나 판단하지 못했으면 더 기다린다. 화면이 다른 사이트로 갔으면
+     * 쥔 값을 지우고 넣지 않은 까닭을 카드에 단다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     *
+     * @param card 정해진 화면으로 만든 카드
+     */
+    LoginCardState resumeFirst(BrowserLogins logins, LoginJudging judging, LoginEntry entry, BrowserKey browserKey, LoginCardState card) {
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        if (judgment == null || card.step() == LoginStep.JUDGING || LoginJudgment.statusOf(judgment, true) == JudgeStatus.MOVING) {
+            return card;
+        }
+        entry.firstWaiting = false;
+        if (!LoginSites.belongs(entry.shown.digest().host(), entry.workingSite())) {
+            log.info("card login first values dropped reason=site_changed site={}", entry.site);
+            entry.dropHeld();
+            return logins.refuse(entry, browserKey);
+        }
+        if (!judgment.login() || judgment.stage() == JudgeStage.HUMAN) {
+            saveHeldUnverified(entry);
+            return card;
+        }
+        return fillFirst(logins, judging, entry, browserKey, judgment).orElse(card);
+    }
+
+
+    /** 첫 제출로 받아 쥔 값을 판단이 고른 아이디와 비밀번호 칸에 넣고 제출한다. 칸이 맞지 않거나 쥔 값이 없으면 넣지 않고 빈 값이다. */
+    private static Optional<LoginCardState> fillFirst(BrowserLogins logins, LoginJudging judging, LoginEntry entry, BrowserKey browserKey,
+        LoginJudgment judgment) {
         boolean credentials = judgment.stage() == JudgeStage.CREDENTIALS && judgment.captcha() == null;
         String site = entry.workingSite();
         if (credentials && judgment.username() != null && judgment.password() != null && entry.holds(site, "username") && entry.holds(site, "password")) {
-            return fillHeld(logins, entry, browserKey, "username", "password");
+            return Optional.of(fillHeld(logins, entry, browserKey, "username", "password"));
         }
         if (credentials && judgment.username() != null && judgment.password() == null && entry.holds(site, "username")) {
             LoginCardState state = fillHeld(logins, entry, browserKey, "username");
@@ -218,9 +270,9 @@ public class LoginCards {
                 // 아이디를 먼저 받는 사이트다. 다음 화면의 비밀번호 칸에 받은 비밀번호를 넣는다
                 state = fillHeld(logins, entry, browserKey, "password");
             }
-            return state;
+            return Optional.of(state);
         }
-        return logins.viewTab(entry, browserKey);
+        return Optional.empty();
     }
 
 
@@ -562,7 +614,7 @@ public class LoginCards {
 
     /** 원격 화면으로 끝난 로그인의 아이디와 비밀번호를 다시 받는 카드다. */
     static LoginCardState reenter(LoginEntry entry) {
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), "reenter", null);
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), LoginCardMarks.REENTER, null);
     }
 
 
@@ -577,8 +629,10 @@ public class LoginCards {
             return null;
         }
         LoginCardState seen = entry.viewed;
-        if (!entry.finished && !entry.submitting && entry.unpressed != null && seen != null && entry.unpressed.equals(seen.unpressed())) {
-            // 고른 단추를 누르지 못한 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
+        boolean noticed = seen != null && (entry.unpressed != null || entry.refusedReason != null)
+            && Objects.equals(seen.unpressed(), entry.unpressed);
+        if (!entry.finished && !entry.submitting && noticed) {
+            // 고른 단추를 누르지 못했거나 낸 값을 넣지 않은 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
             return seen;
         }
         if (!entry.finished && entry.step == LoginStep.HUMAN && seen != null && seen.step() == LoginStep.HUMAN) {
@@ -594,8 +648,41 @@ public class LoginCards {
         }
         // 칸이나 그림 글자처럼 사람이 넣을 단계는 칸 없이 다시 그리지 않고, 잠금을 쥔 읽기가 마지막으로 돌려준 같은 단계의 카드를 그대로 돌려준다
         LoginCardState viewed = entry.viewed;
-        // 다시 누르거나 화면을 열어 지운 누르지 못한 안내는 앞 카드로 다시 보이지 않는다
+        // 다시 누르거나 화면을 열어 지운 안내는 앞 카드로 다시 보이지 않는다
         return viewed != null && viewed.step() == entry.step && Objects.equals(viewed.unpressed(), entry.unpressed) ? viewed : null;
+    }
+
+
+    /** 화면의 호스트가 {@code site} 밖의 다른 등록 도메인이면 그 도메인이다. 화면을 읽지 못했거나({@code null}) 도메인을 정할 수 없으면 빈 값이다. */
+    static Optional<String> movedTo(String host, String site) {
+        return host == null || LoginSites.belongs(host, site) ? Optional.empty() : LoginSites.site(host);
+    }
+
+
+    /**
+     * 로그인 탭이 스스로 다른 사이트로 옮겨 가 낸 값을 넣지 않은 뒤의 카드면, 옮겨 간 사이트만 보이고 칸과 단추 없이 "화면 열기" 를 큰 단추로 둔다. 비서가
+     * 요청한 로그인이 아니라 화면이 데려간 사이트라 카드로 값을 더 받지 않는다. 기록의 사이트는 바꾸지 않으므로 이 사이트 이름으로 온 제출도 넣지 않는다. 사람이
+     * 단추나 화면을 눌러 까닭을 지운 뒤에도 탭이 그 사이트에 있으면 칸은 보이지 않고, 칸 없는 단계면 그 단계의 카드를 보인다. 탭이 원래 사이트로 돌아오면
+     * 받은 카드 그대로다. 칸을 정하는 {@link LoginJudging} 한 곳에서만 부른다.
+     *
+     * @param host 카드의 칸을 정한 화면의 호스트. 읽지 못했으면 null 이다
+     */
+    static LoginCardState movedAway(LoginEntry entry, String host, LoginCardState state) {
+        if (entry.finished || entry.tab == null || state.step() == LoginStep.DONE || !entry.judgedTab().tab().equals(entry.working().tab())) {
+            return state;
+        }
+        Optional<String> moved = movedTo(host, entry.workingSite());
+        if (host != null && LoginSites.belongs(host, entry.workingSite())) {
+            entry.strayed = false;
+        }
+        entry.strayed |= entry.refusedReason != null && moved.isPresent();
+        if (!entry.strayed || entry.refusedReason == null && state.fields().isEmpty()) {
+            return state;
+        }
+        return moved
+            .map(site -> new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), state.notice(), state.tab())
+                .withScreen(LoginCardState.PRIMARY).withUnpressed(state.unpressed()))
+            .orElse(state);
     }
 
 
