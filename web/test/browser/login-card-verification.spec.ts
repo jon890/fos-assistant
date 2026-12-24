@@ -140,6 +140,35 @@ for (const step of ["NOT_LOGIN", "UNKNOWN"])
     expect(closes).toEqual([{ outcome: "DONE_UNCONFIRMED" }]);
   });
 
+test("로그인됐는지 확인하지 못한 카드는 새 판단으로 사람 단계가 돼도 「이대로 이어서 할게요」 를 남기고, 인증번호 단계가 되면 지운다", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  const { card, show } = await openCard(page, {
+    ...STATE,
+    step: "NOT_LOGIN",
+    fields: [],
+    screen: "primary",
+  });
+  await page.route(`**/handoffs/${ID}/close`, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_UNCONFIRMED", message: "" },
+    }),
+  );
+  const go = card.getByRole("button", { name: "이대로 이어서 할게요" });
+  await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  await expect(go).toBeVisible();
+
+  await show(SETTLED);
+  await expect(card).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
+  await expect(go).toBeVisible();
+
+  await show({ ...STATE, step: "CODE", fields: ["code"] });
+  await expect(card.getByLabel("인증번호")).toBeVisible();
+  await expect(go).toHaveCount(0);
+});
+
 test("승인 화면은 안내 글을 글자 그대로, 남은 시간을 1초마다 줄여 보이고, 승인 화면 밖에서는 판단이 고른 제목과 물음, 단추를 보인다 @both", async ({
   page,
 }) => {

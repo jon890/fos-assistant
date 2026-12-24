@@ -219,6 +219,8 @@ final class LoginEntry {
     int failurePresses;
     /** 끝이라고 판단한 마지막 화면이다. 로그인이 끝나면 이어 가는 실행이 같은 화면을 다시 판단하지 않게 알린다. 없으면 null 이다. */
     LoginScreenDigest doneScreen;
+    /** 사람이 마쳤다고 해 새로 판단한 답이 로그인됐는지 알 수 없는 사람 단계다({@link LoginJudgment#unclearHuman}). 사람이 그대로 이어서 하기를 고를 수 있다. */
+    boolean unclearHuman;
     /** 판단한 뒤 화면이 달라진 채로 끝이라는 답을 받은 탭과 문서다. 같은 문서에서 이어서 한 번 더 끝이면 받는다. */
     String doneDocument;
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */

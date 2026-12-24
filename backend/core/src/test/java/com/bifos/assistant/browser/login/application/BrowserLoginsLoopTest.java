@@ -65,7 +65,6 @@ class BrowserLoginsLoopTest {
     private BrowserLogins logins;
     private CardLoginFinish finish;
 
-
     private final SavedLogins saved = mock(SavedLogins.class);
     /** 판단이 돈 횟수다. */
     private final AtomicInteger runs = new AtomicInteger();
@@ -266,6 +265,24 @@ class BrowserLoginsLoopTest {
         answer.set("{\"login\": false, \"done\": true}");
         finish.confirmApproval(browser(OWNER), key, null, null);
         assertThat(finish.loggedIn(browser(OWNER), key)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("「로그인을 마쳤어요」 뒤 새 판단이 화면을 보고 사람 단계라고만 답하면 이어서 할 수 있는 거절이고, 제공자 화면의 사람 단계면 아직 안 됐다는 거절이다")
+    void unclearHumanScreenCanContinue() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        answer.set("{\"login\": false, \"done\": false}");
+        logins.applied(entry, moved(entry, LoginStep.LEFT));
+
+        answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"화면에서 로그인이 됐는지 확인해 주세요\"}");
+        assertUnconfirmed(() -> finish.confirmApproval(browser(OWNER), key, null, null));
+        assertThat(entry.finished).isFalse();
+
+        answer.set("{\"login\": true, \"stage\": \"human\", \"service\": \"provider\", \"message\": \"퍼즐을 풀어 주세요\"}");
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, null, null)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
     }
 
 

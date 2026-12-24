@@ -25,8 +25,8 @@ public class CardLoginFinish {
 
 
     /**
-     * 사람이 「로그인을 마쳤어요」 를 눌렀다. 카드가 보던 화면을 새로 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채 거절한다. 판단이 남은 로그인
-     * 단계를 보았으면 {@code BROWSER_LOGIN_NOT_DONE}, 로그인됐는지 모르면 {@code BROWSER_LOGIN_UNCONFIRMED} 다. 뒤의 것이면 사람이 그대로 이어서 하기를 고를
+     * 사람이 「로그인을 마쳤어요」 를 눌렀다. 카드가 보던 화면을 새로 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채 거절한다. 판단이 휴대폰 승인이나
+     * 값 칸을 보았으면 {@code BROWSER_LOGIN_NOT_DONE}, 로그인됐는지 모르면 {@code BROWSER_LOGIN_UNCONFIRMED} 다. 뒤의 것이면 사람이 그대로 이어서 하기를 고를
      * 수 있다({@link #continueUnconfirmed}, docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
      * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다. 값 칸을 보이는 단계는 사람의 말을 믿고 지나간다.
      *
@@ -76,7 +76,7 @@ public class CardLoginFinish {
                 if (stuckTab != null && (entry.approvalSeen || entry.shown == null || entry.step == LoginStep.HUMAN)) {
                     judging.forgetUnfinished(entry, stuckTab);
                     if (judging.statusOn(entry, stuckTab).filter(JudgeStatus.HUMAN::equals).isPresent()) {
-                        throw notDone(entry, "human step");
+                        throw entry.unclearHuman ? unconfirmed(entry, JudgeStatus.HUMAN) : notDone(entry, "human step");
                     }
                 }
                 return;
@@ -127,11 +127,18 @@ public class CardLoginFinish {
         if (status == JudgeStatus.DONE) {
             return;
         }
-        if (status == JudgeStatus.HUMAN || status == JudgeStatus.NEEDS_VALUES || status == JudgeStatus.WRONG_VALUES) {
+        boolean waiting = status == JudgeStatus.HUMAN && !entry.unclearHuman;
+        if (waiting || status == JudgeStatus.NEEDS_VALUES || status == JudgeStatus.WRONG_VALUES) {
             throw notDone(entry, "login step remains");
         }
+        throw unconfirmed(entry, status);
+    }
+
+
+    /** 로그인됐는지 알 수 없어 거절한다. 사람이 그대로 이어서 하기를 고를 수 있다. */
+    private static ApiException unconfirmed(LoginEntry entry, JudgeStatus status) {
         log.info("card login finish refused site={} reason=unconfirmed step={} status={}", entry.site, entry.step, status);
-        throw new ApiException(ErrorCode.BROWSER_LOGIN_UNCONFIRMED, "the login could not be confirmed");
+        return new ApiException(ErrorCode.BROWSER_LOGIN_UNCONFIRMED, "the login could not be confirmed");
     }
 
 

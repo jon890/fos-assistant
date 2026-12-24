@@ -134,13 +134,18 @@ export function LoginCard({
   // 마침이 거절된 뒤 카드의 단계가 바뀌면 지난 거절은 낡았다. 그리기 전에 지워 새 단계의 카드나 끝난 카드의 제목에 남지 않게 한다. 화면을
   // 다시 읽거나 누른 일을 하는 동안은 단계가 바뀐 것으로 보지 않는다. 새로 그려진 카드가 이어받은 단계도 바뀐 것이 아니라 지우지 않는다
   const seenStep = useRef(state?.step);
+  const unconfirmed = errorCode === "BROWSER_LOGIN_UNCONFIRMED";
+  const approval = Boolean(state?.approval);
   useLayoutEffect(() => {
     if (state?.step === "JUDGING" || state?.step === "WORKING") return;
     const before = seenStep.current;
     seenStep.current = state?.step;
+    // 새로 확인한 답이 카드의 단계를 바꿔도 로그인됐는지 모르는 단계 사이면 이어서 할 단추를 남긴다
+    if (unconfirmed && UNSURE_STEPS.includes(state?.step ?? "") && !approval)
+      return;
     if (before !== undefined && before !== state?.step && error)
       onErrorClear?.();
-  }, [state?.step, error, onErrorClear]);
+  }, [state?.step, approval, unconfirmed, error, onErrorClear]);
 
   const siteName = state?.siteName ?? "";
   // 사이트를 아직 모르면(저장한 값으로 다시 로그인하는 중 등) 플러그인 이름으로 부르고 기본 색을 쓴다.
@@ -307,7 +312,7 @@ export function LoginCard({
             stopLabel={stop.label}
             onFinished={() => onDone(handoff, done)}
             onContinue={
-              errorCode === "BROWSER_LOGIN_UNCONFIRMED"
+              unconfirmed
                 ? () => onDone(handoff, CONTINUE_UNCONFIRMED)
                 : undefined
             }
@@ -369,6 +374,9 @@ function useLoginSheet(
     },
   };
 }
+
+/** 로그인됐는지 알 수 없는 카드의 단계다. 그대로 이어서 할지 사람이 정한다 */
+const UNSURE_STEPS: readonly string[] = ["NOT_LOGIN", "UNKNOWN", "HUMAN"];
 
 /** 사람이 할 것이 정해져 접힌 카드도 펼치는 단계다. */
 const WAITING_STEPS: readonly LoginCardState["step"][] = [
