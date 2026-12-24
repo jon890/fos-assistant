@@ -12,12 +12,14 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
@@ -57,6 +59,8 @@ public class ProviderSteps {
 
     /** 고리가 누른 뒤 판단 답을 따라가는 상한은 기다림 상한의 이 배수다. 판단 한 번이 몇 초 걸려 화면 몇 개를 거치는 동안을 덮는다. */
     private static final int TRACK_LIMITS = 4;
+    /** 접힌 간편 로그인 단추를 펼치려고 여는 탭을 누르는 횟수다. 누르지 못해 새로 판단한 때도 센다. */
+    private static final int MAX_UNFOLDS = 2;
 
 
     /** 읽기 간격, 넘어가는 중인 화면을 다시 보는 간격, 판단이 넘어가는 중이라고 답할 때 기다리는 상한, 누른 뒤 화면이 바뀌기를 기다리는 상한이다. */
@@ -72,8 +76,8 @@ public class ProviderSteps {
 
 
     /**
-     * 로그인 탭에서 고른 글의 단추 모양 요소가 하나뿐일 때 누르고 계정 로그인 탭을 따라간다. 같은 글의 단추가 없거나 둘 이상이거나 누르지 못하면 빈 값이고
-     * 진행 기록은 그대로다.
+     * 로그인 탭에서 고른 글의 단추 모양 요소가 하나뿐일 때 누르고 계정 로그인 탭을 따라간다. 그 단추가 접혀 있으면 여는 탭을 먼저 누른다({@link #unfold}).
+     * 같은 글의 단추가 없거나 둘 이상이거나 누르지 못하면 빈 값이고 간편 로그인을 시작하지 않는다.
      * 누르면 {@link LoginEntry#provider} 를 두고 판정을 돌려준다. 계정 로그인 탭에 쓸 수 있는 계정 사이트 저장값이 있으면 넣는다.
      *
      * @param chosen 고른 단추의 제공자 이름표와 글
@@ -84,13 +88,66 @@ public class ProviderSteps {
     Optional<Judged> press(LoginEntry entry, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count, boolean userSelected) {
         Long userId = entry.userId;
         Optional<RunningBrowser> running = tabs.running(userId);
-        Optional<LoginForm> before = driver.inspect(userId, entry.tab.tab());
-        Optional<LoginScreenDigest.Element> button = elements.digest(userId, entry.tab.tab())
-            .flatMap(digest -> LoginScreens.button(digest, chosen.name(), chosen.label()));
-        if (running.isEmpty() || before.isEmpty() || button.isEmpty()) {
+        if (running.isEmpty()) {
             return Optional.empty();
         }
-        RunningBrowser browser = running.get();
+        Optional<LoginScreenDigest.Element> button = elements.digest(userId, entry.tab.tab())
+            .flatMap(digest -> LoginScreens.button(digest, chosen.name(), chosen.label()));
+        boolean folded = button.isPresent() ? !open(button.get()) : entry.remembered != null;
+        if (folded) {
+            return unfold(entry, chosen).flatMap(found -> pressOpen(entry, running.get(), found.chosen(), found.options(), count, userSelected));
+        }
+        return button.flatMap(ignored -> pressOpen(entry, running.get(), chosen, options, count, userSelected));
+    }
+
+
+    /** 펼친 화면에서 찾은 단추와 그 화면의 간편 로그인 단추들이다. */
+    private record Unfolded(LoginMethod.Option chosen, List<LoginMethod.Option> options) {
+    }
+
+
+    /**
+     * 접힌 간편 로그인 단추를 펼친다. 판단에 기억한 방식으로 알려, 판단이 스스로 누를 단추로 고른 여는 탭을 누르고 화면을 다시 판단한다. 같은 제공자의 눌리는
+     * 단추가 나오면 돌려준다. 누를 탭을 고르지 못했거나 {@link #MAX_UNFOLDS} 번 눌러도 나오지 않으면 빈 값이다. 화면이 그 사이트 밖이면 누르지 않는다.
+     */
+    private Optional<Unfolded> unfold(LoginEntry entry, LoginMethod.Option chosen) {
+        String tab = entry.tab.tab();
+        entry.remembered = chosen.label();
+        LoginMethod wanted = LoginMethod.provider(chosen.label(), chosen.name(), chosen.site(), List.of()).confirmedByUser();
+        for (int presses = 0;; presses++) {
+            Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab).filter(result -> LoginSites.belongs(result.digest().host(), entry.site));
+            if (shown.isEmpty()) {
+                return Optional.empty();
+            }
+            LoginScreenDigest digest = shown.get().digest();
+            List<LoginMethod.Option> options = LoginJudging.offered(entry, shown.get()).stream().map(OfferedProvider::option).toList();
+            Optional<LoginMethod.Option> found = options.stream().filter(option -> ReloginOrder.remembers(wanted, option)
+                && LoginScreens.button(digest, option.name(), option.label()).filter(ProviderSteps::open).isPresent()).findFirst();
+            if (found.isPresent()) {
+                return Optional.of(new Unfolded(found.get(), options));
+            }
+            if (presses == MAX_UNFOLDS || judging.autoPress(entry, entry.tab, shown.get()) == AutoPressResult.NONE) {
+                return Optional.empty();
+            }
+            driver.settle(entry.userId, tab);
+        }
+    }
+
+
+    /** 접히거나 덮이지 않아 지금 눌리는 요소인가. */
+    private static boolean open(LoginScreenDigest.Element element) {
+        return !Boolean.FALSE.equals(element.pressable());
+    }
+
+
+    /** 지금 눌리는 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간다. 뜻은 {@link #press} 와 같다. */
+    private Optional<Judged> pressOpen(LoginEntry entry, RunningBrowser browser, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count,
+        boolean userSelected) {
+        Long userId = entry.userId;
+        Optional<LoginForm> before = driver.inspect(userId, entry.tab.tab());
+        if (before.isEmpty()) {
+            return Optional.empty();
+        }
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
             ProviderWatch watch = ProviderWatch.open(service, new Target(browser.browser().containerId(), browser.cdp()), entry.tab.tab(), entry.site,
                 System::nanoTime)) {

@@ -526,9 +526,19 @@ public class LoginJudging {
     }
 
 
-    /** 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음이나 비서의 로그인 요청 맥락이 다르면 같은 화면도 다시 판단한다. */
+    /**
+     * 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음, 비서의 로그인 요청, 기억한 간편 로그인이 다르면 같은
+     * 화면도 다시 판단한다.
+     */
     static String printOf(LoginEntry entry, LoginScreenDigest digest) {
-        return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "");
+        return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "")
+            + (rememberedProvider(entry) == null ? "" : "#remembered");
+    }
+
+
+    /** 판단에 알릴 기억한 간편 로그인 단추의 글이다. 간편 로그인 단추를 누른 뒤에는 알리지 않는다. */
+    private static String rememberedProvider(LoginEntry entry) {
+        return entry.provider == null ? entry.remembered : null;
     }
 
 
@@ -572,7 +582,7 @@ public class LoginJudging {
         // 계정 탭에 값을 내고 따라가는 동안은 진행 기록을 아직 바꾸지 않았다. 모델에는 냈다고 알린다
         boolean submitted = entry.progress.submitted().isPresent() || entry.following;
         String provider = entry.provider == null ? null : entry.provider.accountSite;
-        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
+        return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, rememberedProvider(entry),
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
                 .withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
