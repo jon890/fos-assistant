@@ -1,4 +1,4 @@
-import type { JsonObject } from "./values.ts";
+import { objectResult, type JsonObject } from "./values.ts";
 import type { Tossinvest } from "./client.ts";
 import { clock } from "./rate-limit.ts";
 import {
@@ -9,8 +9,7 @@ import {
   label,
   optional,
   rows,
-  isObject,
-  type Row,
+  timeOf,
 } from "./briefing-common.ts";
 
 /**
@@ -71,9 +70,9 @@ export async function recentDividends(
   client: Tossinvest,
   now: number,
   started: number,
-): Promise<Row[] | null> {
+): Promise<JsonObject[] | null> {
   const deadline = started + BRIEFING_BUDGET.optional;
-  const found: Row[] = [];
+  const found: JsonObject[] = [];
   let cursor: string | null = null;
   let pages = 0;
   do {
@@ -93,9 +92,7 @@ export async function recentDividends(
       if (cursor === null) return null;
       break;
     }
-    const page: Row | undefined = isObject(envelope.result)
-      ? envelope.result
-      : undefined;
+    const page = objectResult(envelope);
     found.push(...rows(page?.transactions));
     cursor =
       page?.hasNext === true && typeof page.nextCursor === "string"
@@ -103,7 +100,7 @@ export async function recentDividends(
         : null;
   } while (cursor !== null && pages < MAX_PAGES && clock.now() < deadline);
   return found.filter((transaction) => {
-    const time = Date.parse(transaction.transactionTime);
+    const time = timeOf(transaction.transactionTime);
     return (
       transaction.transactionType === "DIVIDEND" &&
       Number.isFinite(time) &&
@@ -117,7 +114,7 @@ export async function recentDividends(
  * 종목 기호 조회(`/api/v1/stocks`)에 넣을 주식 기호다. 옵션 기호는 다른 API 에 넣을 수 없고,
  * 꼴이 어긋난 기호가 하나라도 섞이면 조회 전체가 실패해 조건주문 줄의 이름까지 잃는다.
  */
-export const dividendSymbols = (transactions: Row[]) =>
+export const dividendSymbols = (transactions: JsonObject[]) =>
   transactions
     .filter(
       (transaction) =>
@@ -132,7 +129,7 @@ export const dividendSymbols = (transactions: Row[]) =>
  * 이름은 `names`, 없으면 종목 기호, 기호가 없으면 ISIN 이다. 실수령액이 decimal 글이 아닌 건은 뺀다.
  */
 export function dividendEntries(
-  transactions: Row[],
+  transactions: JsonObject[],
   names: Map<string, string>,
 ): DividendEntry[] {
   const groups = new Map<

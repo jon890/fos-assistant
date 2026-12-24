@@ -36,7 +36,7 @@ test("정해 둔 글은 넘기기 종류마다 설계 표의 글이고 사이트
     ["PAYMENT", "네이버에서 결제해 주세요"],
     ["PAYMENT_AUTH", "네이버에서 결제 인증을 마쳐 주세요"],
     ["TAB_CHECK", "네이버에 열린 탭을 확인해 주세요"],
-    ["HUMAN_STEP", "네이버에서 마지막 단계를 직접 해 주세요"],
+    ["HUMAN_STEP", "네이버에서 마지막 단추를 직접 눌러 주세요"],
     ["HUMAN_BROWSER", "직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요"],
   ];
   for (const [need, text] of table)
@@ -45,13 +45,13 @@ test("정해 둔 글은 넘기기 종류마다 설계 표의 글이고 사이트
 
 test("사이트 이름이 없으면 머리 없이 글만 보인다", () => {
   /** Control Plane 이 낸 넘기기(설계 DECISION6)에서 「null 에서」 같은 글이 나오면 깨진다. */
-  assert.equal(stageText("HUMAN_STEP", null), "마지막 단계를 직접 해 주세요");
+  assert.equal(stageText("HUMAN_STEP", null), "마지막 단추를 직접 눌러 주세요");
   assert.equal(stageText("PAYMENT", null), "결제해 주세요");
   assert.equal(stageText("CAPTCHA", ""), "그림 글자를 넣어 주세요");
 });
 
 test("서버가 사이트 이름을 주지 않으면 플러그인 넘기기는 플러그인 이름을, 사람 몫 단추와 사람이 쥔 브라우저 넘기기는 이름 없이 쓴다", () => {
-  /** 서버의 siteName 이 없을 때 「에이전트의 브라우저 조작 마지막 단계」 같은 글이 나오면 깨진다(설계 DECISION6). */
+  /** 서버의 siteName 이 없을 때 「에이전트의 브라우저 조작 마지막 단추」 같은 글이 나오면 깨진다(설계 DECISION6). */
   assert.equal(handoffSiteName(handoff("CAPTCHA", "쿠팡")), "쿠팡");
   assert.equal(
     handoffSiteName(handoff("HUMAN_STEP", "에이전트의 브라우저 조작")),
@@ -72,7 +72,7 @@ test("서버가 사이트 이름을 주지 않으면 플러그인 넘기기는 �
 });
 
 test("서버가 넘기기 응답에 사이트 이름을 주면 정해 둔 글에 그 이름을 쓴다", () => {
-  /** Control Plane 이 낸 넘기기의 siteName 을 웹이 버리면 「마지막 단계를 직접 해 주세요」 처럼 이름 없는 글로 남아 깨진다(스펙 REQ11). */
+  /** Control Plane 이 낸 넘기기의 siteName 을 웹이 버리면 「마지막 단추를 직접 눌러 주세요」 처럼 이름 없는 글로 남아 깨진다(스펙 REQ11). */
   const step = {
     ...handoff("HUMAN_STEP", "에이전트의 브라우저 조작"),
     siteName: "쿠팡",
@@ -85,7 +85,7 @@ test("서버가 넘기기 응답에 사이트 이름을 주면 정해 둔 글에
       changed: false,
       doneLabel: "다 했어요",
     }),
-    "쿠팡에서 마지막 단계를 직접 해 주세요",
+    "쿠팡에서 마지막 단추를 직접 눌러 주세요",
   );
   assert.equal(
     handoffSiteName({ ...handoff("HUMAN_BROWSER"), siteName: "네이버" }),
@@ -99,13 +99,13 @@ test("넘기기 종류의 짧은 이름은 설계 표의 이름이다", () => {
     ["LOGIN", "로그인"],
     ["SIMPLE_AUTH", "간편인증"],
     ["CAPTCHA", "보안 확인"],
-    ["DEVICE_CHECK", "기기 인증"],
+    ["DEVICE_CHECK", "본인 인증"],
     ["BOT_CHECK", "사람 확인"],
     ["UNEXPECTED_PAGE", "화면 확인"],
     ["PAYMENT", "결제"],
     ["PAYMENT_AUTH", "결제 인증"],
     ["TAB_CHECK", "탭 확인"],
-    ["HUMAN_STEP", "마지막 단계"],
+    ["HUMAN_STEP", "마지막 단추"],
   ];
   for (const [need, kind] of table) assert.equal(stageKind(need), kind, need);
 });
