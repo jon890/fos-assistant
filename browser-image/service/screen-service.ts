@@ -401,12 +401,14 @@ export class ScreenService {
         }
       }
       case "screen.dialog": {
-        // 맡긴 구매의 비서가 읽은 confirm 에 고른 답을 전한다. 글이 같은 창이 지금도 떠 있을 때만이다. 창에 막힌 렌더러는 기다리지 않는다
-        const { tabId, message, accept } = body;
+        // 비서가 읽은 창에 고른 답을 전한다. 창에 막힌 렌더러는 기다리지 않는다.
+        // 맡긴 구매의 confirm 은 글이 같은 창이 지금도 떠 있을 때만이다. 떠나기 확인(beforeunload)은 글이 늘 같아 종류만 본다
+        const { tabId, kind = "confirm", message, accept } = body;
+        const leaving = kind === "beforeunload";
         if (
           !isString(tabId) ||
-          !isString(message) ||
-          !message ||
+          (!leaving &&
+            (kind !== "confirm" || !isString(message) || !message)) ||
           typeof accept !== "boolean"
         )
           invalid();
@@ -414,8 +416,8 @@ export class ScreenService {
         for (const each of [tabId, ...family(tabId)]) {
           const dialog = this.dialogs.current(each);
           if (
-            dialog?.kind !== "confirm" ||
-            dialog.message !== message ||
+            dialog?.kind !== kind ||
+            (!leaving && dialog.message !== message) ||
             !readable(each, dialog)
           )
             continue;
