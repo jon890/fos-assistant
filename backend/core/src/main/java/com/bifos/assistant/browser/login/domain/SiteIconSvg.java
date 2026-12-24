@@ -17,6 +17,7 @@ import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.PathIterator;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
@@ -27,6 +28,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLEventReader;
 import javax.xml.stream.XMLInputFactory;
@@ -51,14 +53,13 @@ final class SiteIconSvg {
     /** 겹쳐 쓰는 깊이가 이 값이면 요소 상한 안에서 도형 수가 int 를 넘지 않아 라이브러리의 도형 수 상한이 그대로 듣는다. */
     private static final int MAX_USE_DEPTH = 2;
     private static final int MAX_SIDE = 4_096;
-    /** 도형을 합치는 계산은 길이의 제곱으로 느려지고 중간에 멈출 수 없다. */
-    private static final int MAX_CLIP_CHARS = 2_048;
     /** 그릴 자리의 픽셀 좌표 상한이다. 곡선을 나누는 횟수가 좌표 크기를 따라 늘어난다. */
     private static final double MAX_COORDINATE = 10_000;
     private static final long MAX_NANOS = TimeUnit.SECONDS.toNanos(1);
     private static final Set<String> SHAPES = Set.of("path", "rect", "circle", "ellipse", "line", "polyline", "polygon");
-    private static final Set<String> STRUCTURE = Set.of("g", "defs", "use", "lineargradient", "radialgradient", "stop", "clippath",
-        "title", "desc", "metadata");
+    private static final Set<String> STRUCTURE = Set.of("g", "defs", "use", "lineargradient", "radialgradient", "stop", "title", "desc", "metadata");
+    /** 자르기는 도형을 합치는 계산({@code Area})으로 이어져 작은 문서로도 끝나지 않을 수 있고, 획 모양을 미리 계산하는 선언은 좌표 확인을 건너뛴다. */
+    private static final Set<String> REFUSED_ATTRIBUTES = Set.of("clip-path", "vector-effect");
     /**
      * {@code style} 속성으로 받는 선언이다. 라이브러리는 선언을 같은 이름의 속성으로 덮어쓰므로, 도형({@code d})이나 주소({@code href})처럼 속성에서 확인한
      * 값을 바꾸는 이름은 넣지 않는다.
@@ -80,11 +81,10 @@ final class SiteIconSvg {
 
 
     /** 가로와 세로 중 긴 쪽을 {@code side} 로 맞춘다. 문서에 적힌 크기로는 그림 메모리를 잡지 않는다. */
-    static Optional<BufferedImage> draw(byte[] body, int side) {
-        var deadline = new Deadline(System.nanoTime() + MAX_NANOS);
+    static Optional<BufferedImage> draw(byte[] body, int side, LongSupplier nanoTime) {
+        var deadline = new Deadline(nanoTime, nanoTime.getAsLong() + MAX_NANOS);
         try {
-            String text = decode(body);
-            check(text, deadline);
+            String text = checked(body, deadline);
             // 훑을 때와 같은 해석기로 같은 글을 다시 읽어, 확인한 내용과 그리는 내용이 갈리지 않는다.
             SVGDocument document = new SVGLoader().load(() -> reader(text), null, LoaderContext.builder()
                 .externalResourcePolicy(ResourcePolicy.DENY_ALL).documentLimits(LIMITS).build());
@@ -113,6 +113,14 @@ final class SiteIconSvg {
     }
 
 
+    /** 라이브러리에 넘겨도 되는 글을 준다. 받지 않는 문서는 여기서 예외로 끝나 라이브러리가 읽지 않는다. */
+    static String checked(byte[] body, Deadline deadline) throws CharacterCodingException, XMLStreamException {
+        String text = decode(body);
+        check(text, deadline);
+        return text;
+    }
+
+
     /** UTF-8 만 받는다. 문서가 밝힌 인코딩을 따르면 여기서 찾은 엔티티 선언과 해석기가 읽는 내용이 달라질 수 있다. */
     private static String decode(byte[] body) throws CharacterCodingException {
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString();
@@ -138,8 +146,6 @@ final class SiteIconSvg {
         int elements = 0;
         int depth = 0;
         int foreign = 0;
-        int clip = 0;
-        int clipChars = 0;
         while (events.hasNext()) {
             deadline.check();
             XMLEvent event = events.nextEvent();
@@ -157,39 +163,26 @@ final class SiteIconSvg {
                 }
                 String tag = element.getName().getLocalPart().toLowerCase(Locale.ROOT);
                 require(depth == 1 ? "svg".equals(tag) : SHAPES.contains(tag) || STRUCTURE.contains(tag));
-                require(clip == 0 || SHAPES.contains(tag));
-                int chars = checkAttributes(element);
-                if (clip > 0 || "clippath".equals(tag)) {
-                    clip++;
-                    clipChars += chars;
-                    require(clipChars <= MAX_CLIP_CHARS);
-                }
+                checkAttributes(element);
             } else if (event.isEndElement()) {
                 depth--;
-                if (foreign > 0) {
-                    foreign--;
-                    continue;
-                }
-                clip = Math.max(0, clip - 1);
+                foreign = Math.max(0, foreign - 1);
             }
         }
     }
 
 
-    private static int checkAttributes(StartElement element) {
-        int chars = 0;
+    private static void checkAttributes(StartElement element) {
         for (var attributes = element.getAttributes(); attributes.hasNext();) {
             Attribute attribute = attributes.next();
             String name = attribute.getName().getLocalPart().toLowerCase(Locale.ROOT);
             String value = attribute.getValue();
-            chars += value.length();
-            require(!"vector-effect".equals(name) && (!"href".equals(name) || value.strip().startsWith("#")));
+            require(!REFUSED_ATTRIBUTES.contains(name) && (!"href".equals(name) || value.strip().startsWith("#")));
             checkAddresses(value.toLowerCase(Locale.ROOT));
             if ("style".equals(name)) {
                 checkStyle(value);
             }
         }
-        return chars;
     }
 
 
@@ -231,10 +224,10 @@ final class SiteIconSvg {
     }
 
 
-    private record Deadline(long nanos) {
+    record Deadline(LongSupplier nanoTime, long nanos) {
 
         void check() {
-            require(System.nanoTime() - nanos < 0 && !Thread.currentThread().isInterrupted());
+            require(nanoTime.getAsLong() - nanos < 0 && !Thread.currentThread().isInterrupted());
         }
     }
 
@@ -271,8 +264,10 @@ final class SiteIconSvg {
         }
 
 
+        /** 라이브러리가 문서의 보이는 자리를 자를 때만 온다. 네모가 아닌 도형으로 자르면 {@code Area} 계산이 들어간다. */
         @Override
         public void applyClip(Shape shape) {
+            require(shape instanceof Rectangle2D);
             check(shape);
             super.applyClip(shape);
         }

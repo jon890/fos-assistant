@@ -10,6 +10,7 @@ import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -32,6 +33,12 @@ public final class SiteIconPng {
 
 
     public static Optional<byte[]> convert(byte[] body) {
+        return convert(body, System::nanoTime);
+    }
+
+
+    /** 시간 상한을 재는 시계를 받는다. 느린 컴퓨터에서도 같은 결과를 확인하는 테스트가 쓴다. */
+    static Optional<byte[]> convert(byte[] body, LongSupplier nanoTime) {
         if (body.length == 0 || body.length > MAX_INPUT_BYTES) {
             return Optional.empty();
         }
@@ -42,7 +49,7 @@ public final class SiteIconPng {
             return decode(body, "JPEG");
         }
         if (SiteIconSvg.looksLikeXml(body)) {
-            return SiteIconSvg.draw(body, MAX_OUTPUT_SIDE).flatMap(SiteIconPng::encode);
+            return SiteIconSvg.draw(body, MAX_OUTPUT_SIDE, nanoTime).flatMap(SiteIconPng::encode);
         }
         return ico(body);
     }
