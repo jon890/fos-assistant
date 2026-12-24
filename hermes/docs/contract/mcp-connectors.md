@@ -87,7 +87,7 @@ Hermes의 `DELETE /api/env`는 본문 `{ "profile": "<profile>", "key": "ACCOUNT
 `PUT /api/env`에 빈 값을 넣는 것과 항목 제거를 구분한다.
 [환경 API](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_routers/config_env.py#L1309-L1324)와
 [요청 모델](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/web_models.py#L46-L48)이 근거다.
-기계용 인증에서 이 메서드와 플러그인 칸 key를 허용하는 정책은 `fos-home-infra`가 소유한다.
+우리 대시보드 plugin 은 이 메서드를 기계용 인증에 열지 않는다. 플러그인 칸 값은 profile 환경 파일에 두지 않기 때문이다.
 
 ## 원격 MCP 서버
 

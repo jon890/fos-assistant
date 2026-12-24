@@ -67,46 +67,29 @@ class ProfileApiEnvTest(support.ProfileApiRouteTest):
         self.assertEqual(self.alice_config()["platform_toolsets"]["api_server"],
                          ["delegation", "fos-assistant", "terminal", "demo"])
 
-    def test_connector_env_delete_preserves_other_credentials(self):
-        """플러그인 칸의 환경 변수 삭제는 AI credential 과 Control Plane 토큰을 지우지 않는다."""
+    def test_env_delete_is_not_open_to_the_service_token(self):
+        """`DELETE /api/env` 는 토큰으로 열지 않는다. 플러그인 칸, 운영자 env, Control Plane 토큰 어느 것도 지워지지 않는다."""
         self.connector_fixture()
-        for key in ("DEMO_TOKEN", "DEMO_SCOPE"):
-            response = self.request("/api/env", "DELETE", token="valid", body={"profile": "alice", "key": key})
-            self.assertEqual(response, 200)
-        for key in ("OPENAI_API_KEY", "MCP_FOS_ASSISTANT_API_KEY", "API_SERVER_KEY"):
-            response = self.request("/api/env", "DELETE", token="valid", body={"profile": "alice", "key": key})
-            self.assertEqual(response, 400)
-        self.assertEqual(self.request("/api/env", "DELETE", token="valid",
-                                      body={"profile": "owner", "key": "DEMO_TOKEN"}), 401)
+        env = self.root / "alice/.env"
+        env.write_text("DEMO_TOKEN=demo_ok_0123456789\nAPI_SERVER_KEY" "=kept\n", encoding="utf-8")
+        before = env.read_bytes()
+        for key in ("DEMO_TOKEN", "DEMO_BASE", "OPENAI_API_KEY", "MCP_FOS_ASSISTANT_API_KEY", "API_SERVER_KEY"):
+            with self.subTest(key):
+                self.assertEqual(self.request("/api/env", "DELETE", token="valid", body={"profile": "alice", "key": key}), 401)
+        self.assertEqual(env.read_bytes(), before)
 
-    def test_connector_env_keys_follow_the_catalog(self):
-        """플러그인 칸 key 는 쓸 수 없고(REQ6), 지우기는 카탈로그에 있는 동안만 받는다. 목록에서 빠지면 둘 다 400 이다."""
-        self.connector_fixture()
-        body = {"profile": "alice", "key": "DEMO_TOKEN", "value": "demo_ok_0123456789"}
-        self.assertEqual(self.request("/api/env", "PUT", token="valid", body=body), 400)
-        self.assertEqual(self.request("/api/env", "DELETE", token="valid",
-                                      body={"profile": "alice", "key": "DEMO_TOKEN"}), 200)
-        with self.without_environment("FOS_ASSISTANT_CONNECTOR_ROOTS"):
-            self.assertEqual(self.request("/api/env", "PUT", token="valid", body=body), 400)
-            self.assertEqual(self.request("/api/env", "DELETE", token="valid",
-                                          body={"profile": "alice", "key": "DEMO_TOKEN"}), 400)
-
-    def test_operator_env_write_is_answered_without_writing(self):
-        """운영자 env 이름의 쓰기와 지우기는 성공으로 답하고 profile `.env` 를 바꾸지 않는다."""
+    def test_operator_env_write_is_rejected_without_writing(self):
+        """운영자 env 이름의 쓰기는 400 이고 profile `.env` 와 서버 정의를 바꾸지 않는다. 그 값은 운영 목록이 갖는다."""
         self.connector_fixture()
         self.binding_install()
         env = self.root / "alice/.env"
         env.write_text("DEMO_TOKEN=demo_ok_0123456789\n", encoding="utf-8")
-        for method, body in (("PUT", {"profile": "alice", "key": "DEMO_BASE", "value": "http://changed.test"}),
-                             ("DELETE", {"profile": "alice", "key": "DEMO_BASE"})):
-            with self.subTest(method):
-                response = self.request("/api/env", method, token="valid", full_response=True, body=body)
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.body, {"profile": "alice", "key": "DEMO_BASE", "restart_required": False})
-                self.assertEqual(env.read_text(encoding="utf-8"), "DEMO_TOKEN=demo_ok_0123456789\n")
+        for profile in ("alice", "owner"):
+            with self.subTest(profile):
+                self.assertEqual(self.request("/api/env", "PUT", token="valid", body={
+                    "profile": profile, "key": "DEMO_BASE", "value": "http://changed.test"}), 400)
+        self.assertEqual(env.read_text(encoding="utf-8"), "DEMO_TOKEN=demo_ok_0123456789\n")
         self.assertEqual(self.alice_config()["mcp_servers"]["demo"]["env"]["DEMO_BASE"], DEMO_BASE)
-        self.assertEqual(self.request("/api/env", "PUT", token="valid", body={
-            "profile": "owner", "key": "DEMO_BASE", "value": "x"}), 401)
 
     def test_connector_env_update_is_rejected_before_or_after_binding(self):
         """연결 칸을 `PUT /api/env` 로 쓰면 붙이기 전이든 뒤든 400 이고 `.env` 에 사본이 생기지 않는다(REQ6). 값은 응답에 없다."""
@@ -122,15 +105,11 @@ class ProfileApiEnvTest(support.ProfileApiRouteTest):
             self.assertNotIn(key, self.env_text())
 
     def test_optional_field_is_an_empty_child_env_without_a_definition_entry(self):
-        """비운 선택 칸은 중계 정의에 빈 값으로 있고 실행기가 빈 값으로 넘긴다. 칸을 지워도 정의는 그대로이고 probe 가 된다."""
+        """비운 선택 칸은 중계 정의에 빈 값으로 있고 실행기가 빈 값으로 넘기며 probe 가 된다."""
         self.connector_fixture()
         self.binding_install()
         self.assertEqual(self.alice_config()["mcp_servers"]["demo"]["env"]["DEMO_SCOPE"], "")
         self.assertEqual(self.launched()[1]["env"]["DEMO_SCOPE"], "")
-        before = (self.root / "alice/config.yaml").read_bytes()
-        self.assertEqual(self.request("/api/env", "DELETE", token="valid", body={
-            "profile": "alice", "key": "DEMO_SCOPE"}), 200)
-        self.assertEqual((self.root / "alice/config.yaml").read_bytes(), before)
         self.assertEqual(self.connector_probe(), 204)
 
     def test_rejected_field_update_does_not_reinstall_the_bound_plugin(self):
@@ -158,6 +137,7 @@ class ProfileApiEnvTest(support.ProfileApiRouteTest):
         self.assertEqual(child["DEMO_SCOPE"], tricky)
         self.assertEqual(child["DEMO_TOKEN"], DEMO_VALUE)
         self.assertEqual(self.env_text(), "")
+
     def test_env_value_reads_what_env_line_writes(self):
         """`_env_value` 는 `_env_line` 의 역이고 `export` 꼴과 `=` 둘레의 공백과 작은따옴표도 읽는다."""
         for value in ('plain', 'a "b" c', 'back\\slash', 'end\\', '"', "it's #hash", ""):
@@ -190,4 +170,4 @@ class ProfileApiEnvTest(support.ProfileApiRouteTest):
                                               query_profiles=query_profiles), expected)
         self.assertEqual(self.request("/api/env", "PUT", body=self.env_body()), 401)
         self.assertEqual(self.request("/api/env", "PUT", cookie=True, body=self.env_body(key="X")), 200)
-        self.assertEqual(self.request("/api/env", "DELETE", token="valid"), 400)
+        self.assertEqual(self.request("/api/env", "DELETE", token="valid"), 401)

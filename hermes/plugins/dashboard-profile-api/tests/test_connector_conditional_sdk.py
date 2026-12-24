@@ -108,9 +108,9 @@ class ConditionalSdkCase(execute_base.ConnectorExecuteTest):
         self.profile = self.profile_root / PROFILE
         self.profile.mkdir()
         (self.profile / self.plugin.MANAGED_MARKER).touch()
-        (self.profile / ".env").write_text("TOSSINVEST_CLIENT_ID=fake-client-id-for-tests\n"
-                                           "TOSSINVEST_CLIENT_SECRET=fake-client-secret-for-tests\n"
-                                           "TOSSINVEST_ACCOUNT_SEQ=%s\n" % ACCOUNT)
+        # 칸 값은 Control Plane 처럼 요청 본문에 넣는다.
+        self.values = {"client_id": "fake-client-id-for-tests", "client_secret": "fake-client-secret-for-tests",
+                       "account": ACCOUNT}
         self.entry = {"server": self.manifest["server"], "mcp_server": "tossinvest", "allowlist_added": True,
                       "mode": "bind", "vault": "c1", "skills": list(self.manifest["skills"]),
                       "guard": dict(GUARD, manifestSha256=self.manifest["execution_guard_manifest_sha256"])}
@@ -194,7 +194,8 @@ class ConditionalSdkCase(execute_base.ConnectorExecuteTest):
         return answer.status_code, json.loads(answer.body)
 
     def prepare(self, tool, args=None):
-        body = {"profile": PROFILE, "hermes_tool": "mcp__tossinvest__" + tool, "args": models()[tool] if args is None else args}
+        body = {"profile": PROFILE, "hermes_tool": "mcp__tossinvest__" + tool, "args": models()[tool] if args is None else args,
+                "values": self.values}
         return self.request(PREPARE, "POST", body)
 
     def execution(self, tool, args, seconds=50, raw=None):
@@ -218,7 +219,7 @@ class ConditionalSdkCase(execute_base.ConnectorExecuteTest):
 
     def execute(self, tool, args, execution=None):
         body = {"profile": PROFILE, "hermes_tool": "mcp__tossinvest__" + tool, "args": args,
-                "execution": execution or self.execution(tool, args)}
+                "execution": execution or self.execution(tool, args), "values": self.values}
         return self.request(EXECUTE, "POST", body)
 
 
@@ -314,10 +315,10 @@ class ConnectorConditionalSdkTest(ConditionalSdkCase):
                 self.execute("create_conditional_order", value, execution)
                 self.assertEqual(self.financial(), 0)
         self.assertEqual(self.count("POST", "/internal/connector-executions/claim"), 0)
-        # 계좌 env 가 바뀌면 scope 대조에서, manifest 가 바뀌면 SHA 대조에서 자식을 띄우기 전에 멈춘다.
-        (self.profile / ".env").write_text((self.profile / ".env").read_text().replace("SEQ=7", "SEQ=8"))
+        # 계좌 값이 바뀌면 scope 대조에서, manifest 가 바뀌면 SHA 대조에서 자식을 띄우기 전에 멈춘다.
+        self.values["account"] = "8"
         self.assertEqual(self.execute("create_conditional_order", args)[0], 409)
-        (self.profile / ".env").write_text((self.profile / ".env").read_text().replace("SEQ=8", "SEQ=7"))
+        self.values["account"] = ACCOUNT
         manifest = json.loads((self.root / "assistant.json").read_text())
         manifest["title"] = "변경한 선언"
         (self.root / "assistant.json").write_text(json.dumps(manifest))

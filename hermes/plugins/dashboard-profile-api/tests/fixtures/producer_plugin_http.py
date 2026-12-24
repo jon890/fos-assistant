@@ -77,9 +77,6 @@ class Fixture(ConnectorExecuteTest):
         profile.mkdir(exist_ok=True)
         self.profile = profile
         (profile / self.plugin.MANAGED_MARKER).touch()
-        (profile / ".env").write_text("TOSSINVEST_CLIENT_ID=fake-client-id-for-tests\n"
-                                      "TOSSINVEST_CLIENT_SECRET=fake-client-secret-for-tests\n"
-                                      "TOSSINVEST_ACCOUNT_SEQ=7\n")
         manifest = self.plugin._connector_manifest("tossinvest")
         self.entry = {"server": manifest["server"], "mcp_server": "tossinvest", "allowlist_added": True,
                       "mode": "bind", "vault": "c1", "skills": list(manifest["skills"]), "guard": self.guard}

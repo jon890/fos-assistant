@@ -353,7 +353,7 @@ class StandardPluginExecuteTest(StandardPluginCase):
         type(self).profile_root = self.base / "profiles"
         profile = self.profile_root / "alice"
         profile.mkdir(parents=True)
-        (profile / ".env").write_text("STD_TOKEN=%s\n" % LOCAL_TOKEN, encoding="utf-8")
+        (profile / ".env").write_text("STD_TOKEN=left_over\n", encoding="utf-8")
         (profile / self.plugin.MANAGED_MARKER).write_text("", encoding="utf-8")
         manifest = self.plugin._connector_manifest(LOCAL)
         entry = {"server": self.plugin._connector_server(manifest), "allowlist_added": True,
@@ -362,7 +362,8 @@ class StandardPluginExecuteTest(StandardPluginCase):
 
     def execute(self, tool):
         return self.request("/api/connectors/%s/execute" % LOCAL, "POST",
-                            {"profile": "alice", "hermes_tool": "mcp__std_notes__" + tool, "args": {}})
+                            {"profile": "alice", "hermes_tool": "mcp__std_notes__" + tool, "args": {},
+                             "values": {"std_token": LOCAL_TOKEN}})
 
     def test_execute_answer_carries_the_read_only_hint_of_the_called_tool(self):
         """읽기 표시가 있는 `list_notes` 는 참, 없는 `delete_note` 는 거짓이다."""
