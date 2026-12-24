@@ -263,7 +263,7 @@ function ItemRows({
         <li
           key={index}
           data-testid="result-item"
-          className="flex min-w-0 items-center gap-3"
+          className="flex min-h-11 min-w-0 items-center gap-3"
         >
           <ItemMark item={item} photoMessage={photoMessage} small />
           <div className="flex min-w-0 flex-1 flex-col">
@@ -300,7 +300,7 @@ function LinesBody({
           <li
             key={index}
             data-testid="result-item"
-            className="flex min-w-0 flex-wrap items-start gap-3"
+            className="flex min-h-11 min-w-0 flex-wrap items-start gap-3"
           >
             <ItemMark item={item} photoMessage={photoMessage} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -343,7 +343,7 @@ function ItemName({
       href={item.href}
       target="_blank"
       rel="noopener noreferrer"
-      className={cn(textClass, "underline underline-offset-2")}
+      className={cn(textClass, "touch-area w-fit underline underline-offset-2")}
     >
       {item.label}
     </a>

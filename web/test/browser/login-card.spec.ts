@@ -9,6 +9,7 @@ import {
 } from "./login-card-fixture.ts";
 import { advanceClockUntil, routeHandoffEvents } from "./helpers.ts";
 import { enterLogin, openSheet } from "./login-input.ts";
+import { touchProblems } from "./touch-targets.ts";
 
 // 원격 화면, 추가 인증, 간편 로그인은 각각 login-card-screen, login-card-verification, login-card-provider 에서 확인한다.
 
@@ -688,6 +689,10 @@ test("카드는 서버가 준 단계마다 이름과 색, 안내, 할 수 있는
         await expect(
           card.getByRole("button", { name: "그만할래요" }),
         ).toBeVisible();
+        // 답 아래의 작은 단추와 카드 맨 아래의 글 단추까지 넓힌 자리가 잘리지 않는다.
+        expect(
+          await touchProblems(page, '[data-testid="assistant-message"]'),
+        ).toEqual([]);
       },
     },
     {
