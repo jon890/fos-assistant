@@ -396,11 +396,11 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 읽은 범위에서 하나라도 어기면 화면에 "바뀐 점" 절이 없다. 글자는 서식 없이 그대로 보인다.
 전체 기록은 `assistant.json` 의 `changelog_url` 로 연다. 저장소 플러그인은 모두 적고 `hermes/tests/test_plugin_versions.py` 가 버전, 변경 기록, 주소를 함께 본다.
 
-## 운영자가 켜는 방법
+## 운영에 켜지는 조건
 
-저장소에 있는 플러그인은 운영자가 대시보드의 플러그인 목록에 올려야 카탈로그에 나온다.
-목록의 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
-그 항목의 `command` 는 Bun 실행 파일이어야 한다. 의존성은 빌드한 묶음 파일에 들어 있다.
+저장소에 있는 플러그인은 배포한 묶음 루트에 디렉터리가 있으면 저절로 카탈로그에 나온다. 머지하면 다음 배포부터 모든 사용자에게 보이므로, 운영에 올릴지를 머지 리뷰에서 함께 정한다.
+`operator_env` 나 `url` 값이 필요한 플러그인과 다른 저장소의 플러그인만 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 에 적는다. 규칙과 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
+`FOS_ASSISTANT_CONNECTOR_COMMAND` 와 목록 항목의 `command` 는 Bun 실행 파일이어야 한다. 의존성은 빌드한 묶음 파일에 들어 있다.
 
 ## assistant.json
 
