@@ -1112,21 +1112,20 @@ function main(): number {
     if (siteDisplay.login_site_display !== true)
       problems.push("login site display did not run");
     emit(siteDisplay);
+    // 읽기 식은 리눅스의 인자 하나 상한(128KiB)을 넘어 환경 변수로 넘기지 못한다
     const readingProbe =
+      `const reference = ${JSON.stringify(pageExpression({ op: "read", fieldValues: true }))};\n` +
       client +
       readFileSync(
         new URL("../tests/reading-image.mjs", import.meta.url),
         "utf8",
       );
-    const reference = pageExpression({ op: "read", fieldValues: true });
     const reading = JSON.parse(
       docker(
         [
           ...mixed,
           "-e",
           `PROBE_KEY=${key}`,
-          "-e",
-          `PROBE_REFERENCE=${reference}`,
           "-e",
           `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
           identifier,
