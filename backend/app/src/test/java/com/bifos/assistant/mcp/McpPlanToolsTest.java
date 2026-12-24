@@ -1,17 +1,7 @@
 package com.bifos.assistant.mcp;
 
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.mock;
-import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.plan.application.McpPlanTools;
-import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Map;
-import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -327,33 +317,16 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
     }
 
 
-    @Autowired
-    WorkPlanStarts starts;
-
-
     @Test
-    @DisplayName("agent_plan_start 는 로그인 확인을 요청하기 전에는 거절하고 요청 뒤에는 두 번 불러도 한 번만 시작한다")
-    void startsOnlyAfterUserRequest() throws Exception {
+    @DisplayName("없앤 login_check 를 보내면 받지 않는 인자로 거절하고 계획을 저장하지 않는다")
+    void refusesRemovedLoginCheck() throws Exception {
         String root = McpCallSigner.newRoot();
-        AgentExecution origin = turn(root);
-        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
-        var planned = plan(null, threeSteps(), questions(0)).put("login_check", true).put("plan_only", true);
-        long workId = result(call("agent_delegate_steps", planned, root)).path("work_id").asLong();
-        var request = json.createObjectNode().put("work_id", workId);
+        turn(root);
 
-        var refused = refusal(call("agent_plan_start", request, root));
-        assertThat(refused.path("code").asString()).isEqualTo("PLAN_CLOSED");
-        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::status).containsOnly(SubtaskStatus.PLANNED);
+        JsonNode refused = refusal(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)).put("login_check", true), root));
 
-        var owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
-        var plannedAt = subtasks.findById(workId).orElseThrow().plannedAt();
-        var login = starts.request(owner, origin.conversationId(), workId, plannedAt, Map.of(), () -> {
-        }).orElseThrow();
-        assertThat(refusal(call("agent_plan_start", request, root)).path("code").asString()).isEqualTo("PLAN_CLOSED");
-        starts.loginExecution(owner.id(), login, origin.treeRootId());
-        assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
-        assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
-        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).noneMatch(row -> row.status() == SubtaskStatus.PLANNED);
+        assertThat(refused.path("code").asString()).isEqualTo("invalid_params");
+        assertThat(subtasks.findAll()).isEmpty();
     }
 
 
@@ -407,24 +380,5 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         assertThat(refusal.path("code").asString()).isEqualTo("ORIGINAL_UNAVAILABLE");
         assertThat(refusal.path("message").asString()).contains("사용자가 보낸 글", "with_user_message 없이");
         assertThat(subtasks.findAll()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("시작할 계획의 상태가 바뀌면 현재 상태를 한 번만 확인하게 한다")
-    void readsChangedPlanOnce() {
-        var works = mock(WorkDelegations.class);
-        var starts = mock(WorkPlanStarts.class);
-        var caller = mock(McpCaller.class);
-        var origin = mock(AgentExecution.class);
-        when(caller.originExecution()).thenReturn(origin);
-        when(caller.executionId()).thenReturn(31L);
-        when(works.kindOf(origin)).thenReturn(WorkOrigin.WORK);
-        when(starts.afterLogin(caller.user(), origin.conversationId(), 7L, origin.treeRootId()))
-            .thenThrow(new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었다"));
-        var tool = new McpPlanTools(null, starts, works, null, null, null);
-
-        assertThat(tool.start(caller, 7L).toString()).contains("PLAN_CHANGED", "remaining_attempts", "agent_status");
-        assertThat(tool.start(caller, 7L).toString()).contains("retry_exhausted");
     }
 }

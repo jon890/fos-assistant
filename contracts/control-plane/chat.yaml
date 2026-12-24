@@ -2541,19 +2541,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaskCardView'
         "409":
-          description: 계획이 바뀌거나 접혔으면 현재 일 카드를 함께 준다. 로그인 확인 turn을 열 수 없는 CONVERSATION_BUSY 응답에는 카드가 없다
+          description: 계획이 바뀌거나 접혔으면 현재 일 카드를 함께 준다
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StartWorkPlanConflict"
         4XX:
           description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-        "503":
-          description: 배포 중에는 로그인 확인 turn 을 열 수 없다
           content:
             application/json:
               schema:
@@ -3940,7 +3934,7 @@ components:
         expiresAt:
           type: string
           format: date-time
-          description: 접히는 시각. 시작 중이면 누른 때부터, 아니면 plannedAt 부터 24시간 뒤다
+          description: 접히는 시각. plannedAt 부터 24시간 뒤다
         questions:
           type: array
           description: 시작 전에 고를 조건 질문. 0~3개이고 화면이 1번 단계로 그린다
@@ -3958,10 +3952,9 @@ components:
             $ref: '#/components/schemas/WorkPlanStep'
     WorkPlanState:
       type: string
-      description: PLANNED 조건이나 재시도를 기다리는 중, STARTING 비서가 로그인을 먼저 보는 중, STARTED 실행 대기열에 들어간 뒤, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
+      description: PLANNED 조건이나 재시도를 기다리는 중, STARTED 실행 대기열에 들어간 뒤, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
       enum:
       - PLANNED
-      - STARTING
       - STARTED
       - EXPIRED
       - UNSTARTED

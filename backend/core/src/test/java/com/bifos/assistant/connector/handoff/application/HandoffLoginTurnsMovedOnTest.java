@@ -4,7 +4,6 @@ import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -63,7 +62,7 @@ class HandoffLoginTurnsMovedOnTest {
     private final AgentRepository agents = mock(AgentRepository.class);
     private final ConnectorBindingRepository bindings = mock(ConnectorBindingRepository.class);
     private final HandoffLoginTurns moved = new HandoffLoginTurns(executions, turns, handoffs, closer, loginFinish, logins, tabs, catalog,
-        agents, bindings, mock(WorkPlanStarts.class), mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), Clock.systemUTC(),
+        agents, bindings, mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), Clock.systemUTC(),
         LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(false)), mock(BrowserHumanCharge.class),
         mock(BrowserLoginHold.class), cardKeys());
     private final AgentExecution later = execution(200L, null);
