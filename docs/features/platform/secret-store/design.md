@@ -89,7 +89,7 @@
 | REQ5 | 단위 테스트: 쓰기와 읽기가 겹칠 때 옛 값이 캐시에 남지 않음 |
 | REQ6, REQ7 | 통합 테스트: 기기가 있는 사용자 둘, 다시 만들기 뒤 기기 0 과 알림 한 건씩, 그 알림이 `PushDispatcher` 를 타지 않음, 옛 공개 키 등록은 409 |
 | REQ11, REQ19 | 가져오기 단위 테스트: 줄 없음, 줄 있음, 지운 뒤 다시 기동, 일부 profile 실패 때 표지 없음 |
-| REQ12-REQ16 | Control Plane 은 가짜 대시보드로 요청 본문, 버전, 실패 표시를 본다. plugin 은 `hermes/tests` 에서 Hermes 기준 버전의 credential 목록 함수로 줄 순서, `source`, 같은 줄의 상태 유지, 방식, reset 을 본다 |
+| REQ12-REQ16 | Control Plane 은 가짜 대시보드로 요청 본문, 버전, 실패 표시를 본다. plugin 은 `hermes/plugins/dashboard-profile-api/tests/` 에서 Hermes 기준 버전의 credential 목록 함수로 줄 순서, `source`, 같은 줄의 상태 유지, 방식, reset 을 본다 |
 | REQ13, REQ14 의 실제 동작 | PR3 계약 테스트: 공유 listener(multiplex) 아래에서 profile 이 루트 목록과 어느 `config.yaml` 의 방식을 읽는지. 배포 뒤 확인(운영): 루트 목록에 넣은 key 로 함께 쓰는 profile 의 실행을 한 번 왕복한다 |
 | 화면 | 브라우저 테스트: 목록, 확인 창 문구, 입력 칸 비우기, 상태 못 읽음 |
 
