@@ -33,7 +33,7 @@
 | `connector.handoff` | 맡긴 일 카드(`DelegatedTaskCards`)에 보관함 대화의 기다리는 것을 더하고, (PR4) 카드 그만두기(`DelegatedTaskStop`, 새) |
 | `orchestration` | (PR4) 맡긴 실행 하나와 그 자손만 멈추는 `AgentDelegationService.stopSubtree`(새). (PR5) 브리핑 트리에서만 맡기기를 받는다. `EventToolGuard` 가 기본 대화에서 도는 브리핑 트리도 사건 실행 트리처럼 판정한다 |
 | `connector.approval` | (PR4) 그만두기가 부르는 「이 카드의 기다리는 승인을 거절로 닫기」. 거절은 지금 거절 길을 탄다 |
-| `connector.connection` | (PR2) 연결이 처음 준비되면 전문 에이전트를 만들어 붙이는 `ConnectorAutoSpecialist`(새). 만들기는 지금의 `SpecialistAgentCreator` 를 쓴다 |
+| `connector.connection` | 연결이 준비되면 쓸 에이전트에 붙이는 `ConnectionAttachments`. 보통 플러그인은 기본 비서에 붙이고, 독립 기능의 에이전트 만들기는 `SpecialistAgentCreator` 가 맡는다 |
 | `usecase`(새 최상위 패키지) | (PR1) 플러그인이 필요 없는 사례 목록, (PR2) 카탈로그의 사례와 사용자의 연결·바인딩으로 위·아래 묶음을 정한다. 읽기만 하고 쓰지 않는다. 층 순서(`TopLevelPackageOrder.ORDER`)에서 `connector` 바로 뒤에 둔다 |
 | `hermes`(backend) | (PR2) 카탈로그의 `use_cases` 해석(`ConnectorCatalogDecoder`) |
 | 대시보드 plugin | (PR2) `assistant.json` 의 `use_cases` 검증과 카탈로그 노출(`connector_manifest.py`) |
