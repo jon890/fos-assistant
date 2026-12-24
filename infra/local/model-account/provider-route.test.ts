@@ -13,12 +13,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import "./test-slot.ts";
+import "../shared/test-slot.ts";
 import {
   CONFIG_WRITE,
   LOCAL_MODEL_TIERS,
   withRootModel,
-} from "./local-stack.ts";
+} from "../local-stack.ts";
 import {
   LOCAL_PROVIDERS,
   PROFILE_TEMPLATE,
@@ -286,7 +286,7 @@ function slot(t: TestContext, profiles: string[]) {
     installTemplate: () => {
       const source = join(
         import.meta.dirname,
-        "../../hermes/profile-template/config.yaml.template",
+        "../../../hermes/profile-template/config.yaml.template",
       );
       const text = readFileSync(source, "utf-8");
       mkdirSync(dirname(template), { recursive: true });
@@ -1034,7 +1034,7 @@ test("다른 슬롯이 쉬게 함을 저장하는 동안에는 기다렸다가 �
   const lock = `${paths.rest}.lock`;
   mkdirSync(lock, { recursive: true });
   writeFileSync(join(lock, "pid"), String(process.pid));
-  const stack = join(import.meta.dirname, "local-stack.ts");
+  const stack = join(import.meta.dirname, "../local-stack.ts");
   const child = spawn(process.execPath, [
     "--input-type=module",
     "-e",

@@ -1,5 +1,5 @@
 // 로컬 슬롯의 공용 모델이 한도에 걸리거나 사람이 쉬게 하면 다음 provider 로 바꾸고, 풀리면 되돌린다. 운영 제품은 이렇게 하지 않는다.
-// 쓰는 법과 범위는 README.md 의 "모델 계정" 이 갖는다.
+// 쓰는 법과 범위는 infra/local/README.md 의 "모델 계정" 이 갖는다.
 //
 // 한도는 모델을 불러 확인하지 않는다. Hermes 가 공용 로그인 파일(auth.json)에 적는 한도 기록을 읽는다.
 // 바꾸는 것은 둘이다. 그룹 모델 단계표(대화, 판단 실행, 평가가 쓴다)와 Hermes 설정의 model 절(모델을 정하지 않은 실행과 보조 호출이 쓴다).
@@ -19,8 +19,13 @@ import {
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { LocalApiError, adminToken, call, evaluationToken } from "./api.ts";
-import { SLOT } from "./config.ts";
+import {
+  LocalApiError,
+  adminToken,
+  call,
+  evaluationToken,
+} from "../shared/api.ts";
+import { SLOT } from "../shared/config.ts";
 import {
   SUBSCRIPTION,
   categoryToEnable,

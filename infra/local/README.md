@@ -30,7 +30,7 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 
 ## 리눅스에서 띄우기
 
-명령은 맥과 같다. `up` 이 `docker info` 의 보안 옵션으로 Docker 의 종류를 구분하고 컨테이너의 사용자 번호를 정한다. 사람이 줄 값은 없다. 판단은 [`docker-host.ts`](docker-host.ts) 한곳에 있다.
+명령은 맥과 같다. `up` 이 `docker info` 의 보안 옵션으로 Docker 의 종류를 구분하고 컨테이너의 사용자 번호를 정한다. 사람이 줄 값은 없다. 판단은 [`docker-host.ts`](docker/docker-host.ts) 한곳에 있다.
 
 | 종류 | 호스트 폴더의 주인 | 컨테이너의 사용자 번호 |
 | --- | --- | --- |
@@ -51,6 +51,19 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 - 일반 리눅스에서 `up` 을 처음부터 끝까지 돌려 보지 않았다. 리눅스 폴더를 이미지마다 붙여 파일 주인만 확인했다.
 - Langfuse 는 저장소 컨테이너의 사용자 번호가 이미지마다 달라 일반 리눅스와 rootless 에서 뜨지 않을 수 있다.
 - 리눅스용 Docker Desktop 에서 사용자 번호가 맞는지 보지 않았다.
+
+## 파일의 자리
+
+| 자리 | 두는 것 |
+| --- | --- |
+| 바로 아래 | 진입점 `local-stack.ts` 와 그 테스트, 이 안내, `compose.yml` 과 `hermes.Dockerfile` |
+| `claude-code/` | Hermes 이미지에 넣는 Claude Code 의 버전 |
+| `model-account/` | 공용 모델 계정의 한도를 보고 provider 를 바꾸는 코드와 사용자의 Claude 구독 |
+| `docker/` | Docker 의 종류 판단, 브라우저와 실행 공간의 Docker 중계 |
+| `langfuse/` | 로컬 Langfuse 의 구성과 켜고 끄기 |
+| `shared/` | 진입점과 회귀 실행기가 함께 쓰는 설정, API 호출, 로그인 쿠키, 품질 묶음 읽기 |
+
+테스트는 대상 파일 곁에 둔다. 바로 아래에 둘 수 있는 파일은 [`infra-layout.test.ts`](../../test/repo/infra-layout.test.ts) 가 정한다.
 
 ## 띄우고 내리기
 
@@ -74,7 +87,7 @@ node infra/local/local-stack.ts reset-db           # Control Plane DB 와 그것
 | --- | --- | --- |
 | mysql | `mysql:8.4`. 데이터는 볼륨 `fos-local-mysql` | 열지 않는다 |
 | hermes | `hermes/tests/hermes_contract.py` 의 상류 버전 이미지에 [`hermes.Dockerfile`](hermes.Dockerfile) 이 Claude Code CLI, Python 패키지, managed 설정, bun 을 더한다. `hermes/bundle.sh` 묶음, 고정 commit 의 provider 플러그인, `connectors/Dockerfile` 의 플러그인 묶음을 붙인다 | 열지 않는다 |
-| docker-proxy | [`docker-proxy.ts`](docker-proxy.ts). 사용자 브라우저와 Hermes 실행 공간의 Docker 중계 | 열지 않는다 |
+| docker-proxy | [`docker-proxy.ts`](docker/docker-proxy.ts). 사용자 브라우저와 Hermes 실행 공간의 Docker 중계 | 열지 않는다 |
 | backend | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | loopback 의 47380 포트(기본 슬롯만 `FOS_LOCAL_BACKEND_PORT` 로 바꾼다) |
 | web | `web/Dockerfile` | `http://localhost:47300`(기본 슬롯만 `FOS_LOCAL_WEB_PORT` 로 바꾼다) |
 
@@ -91,7 +104,7 @@ Control Plane 은 real profile(`backend/core/src/main/resources/application-real
 
 `up` 은 [Hermes 실행 공간 정책](../../hermes/README.md#셸-실행-공간)을 슬롯마다 설치한다. Hermes 는 셸, 파일, Python 코드 실행을 슬롯 전용 Docker 망에서 돌린다. 사용자 전용 에이전트는 주인의 작업 폴더를 쓰고, 그룹 공개 에이전트와 주인 없는 에이전트는 에이전트 전용 폴더를 쓴다. 원문 첨부는 해당 실행 공간에 읽기 전용으로 붙는다.
 
-Hermes 는 전용 Unix 소켓으로 [Docker 중계](sandbox-proxy.ts)를 부른다. 중계는 지정한 이미지와 망, 작업 폴더와 읽기 전용 마운트만 전달한다. `down` 은 슬롯의 실행 공간 컨테이너와 전용 망을 내리고 작업 파일은 남긴다.
+Hermes 는 전용 Unix 소켓으로 [Docker 중계](docker/sandbox-proxy.ts)를 부른다. 중계는 지정한 이미지와 망, 작업 폴더와 읽기 전용 마운트만 전달한다. `down` 은 슬롯의 실행 공간 컨테이너와 전용 망을 내리고 작업 파일은 남긴다.
 
 확인할 때는 기본 비서와 일을 맡긴 하위 에이전트의 켜진 도구에서 `terminal`, `file`, `code_execution` 을 확인한다. 대화로 셸을 시켜 작업 폴더에 작은 파일을 만들고 내용을 다시 읽는다. 첨부를 맡긴 경우 하위 에이전트가 그 원문을 작업 폴더로 복사해 읽는지 본다.
 
@@ -116,9 +129,9 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 | git 의 연결된 워크트리 | 요청을 보내기 전에 멈추고 고르는 방법을 알린다 | `--slot default` |
 
 - 환경 변수 `FOS_LOCAL_SLOT` 으로도 같은 이름을 준다. `--slot` 이 먼저다. 이름 자리가 비어 있으면(`--slot ""`) 어느 체크아웃에서나 멈춘다.
-- [`api.ts`](api.ts) 나 [`config.ts`](config.ts) 를 import 하는 스크립트도 같다. `node <스크립트> --slot a` 처럼 부르면 그 슬롯의 주소와 토큰을 쓴다. 전용 슬롯을 검증하던 스크립트가 이름을 빠뜨려 사용자가 쓰는 기본 슬롯에 예약을 만든 뒤로 이렇게 한다.
+- [`api.ts`](shared/api.ts) 나 [`config.ts`](shared/config.ts) 를 import 하는 스크립트도 같다. `node <스크립트> --slot a` 처럼 부르면 그 슬롯의 주소와 토큰을 쓴다. 전용 슬롯을 검증하던 스크립트가 이름을 빠뜨려 사용자가 쓰는 기본 슬롯에 예약을 만든 뒤로 이렇게 한다.
 - 이 문서에서 `--slot` 이 없는 명령은 메인 체크아웃에서 부르는 꼴이다. 워크트리에서는 `--slot` 을 붙인다.
-- `config.ts` 를 불러오는 테스트는 [`test-slot.ts`](test-slot.ts) 를 맨 앞에 import 한다. 빠뜨리면 워크트리에서 테스트가 멈춘다.
+- `config.ts` 를 불러오는 테스트는 [`test-slot.ts`](shared/test-slot.ts) 를 맨 앞에 import 한다. 빠뜨리면 워크트리에서 테스트가 멈춘다.
 
 | 칸 | 기본 슬롯 | 다른 슬롯(번호 n) |
 | --- | --- | --- |
@@ -218,9 +231,9 @@ node infra/local/local-stack.ts langfuse down    # Hermes 의 plugin 을 끄고 
 ```
 
 - 화면은 `http://localhost:47330` 이다(`FOS_LOCAL_LANGFUSE_PORT` 로 바꾼다). 로그인 주소와 비밀번호는 데이터 자리의 `langfuse/login.txt` 를 열어 본다. 스크립트는 출력하지 않는다.
-- 구성은 [`langfuse.yml`](langfuse.yml) 이 갖는다. 공식 docker compose 에서 화면, worker, Postgres, ClickHouse, Redis, MinIO 만 남겼다.
-- 켜면 Hermes 이미지에 든 Langfuse SDK 와 Hermes 카탈로그의 Langfuse plugin 을 쓴다. 고정한 plugin 원본과 SDK 버전은 [`langfuse.ts`](langfuse.ts) 가 갖는다.
-  - 키는 [`langfuse-hermes.yml`](langfuse-hermes.yml) 이 Hermes 의 관리자 고정 env 로 붙여 모든 profile 이 같은 프로젝트로 보낸다.
+- 구성은 [`langfuse.yml`](langfuse/langfuse.yml) 이 갖는다. 공식 docker compose 에서 화면, worker, Postgres, ClickHouse, Redis, MinIO 만 남겼다.
+- 켜면 Hermes 이미지에 든 Langfuse SDK 와 Hermes 카탈로그의 Langfuse plugin 을 쓴다. 고정한 plugin 원본과 SDK 버전은 [`langfuse.ts`](langfuse/langfuse.ts) 가 갖는다.
+  - 키는 [`langfuse-hermes.yml`](langfuse/langfuse-hermes.yml) 이 Hermes 의 관리자 고정 env 로 붙여 모든 profile 이 같은 프로젝트로 보낸다.
   - 이미 있는 에이전트 profile 은 `local-stack.ts` 가, 새로 만들 profile 은 고친 설치 묶음의 설정 틀이 plugin 을 켠다. 판정 전용 profile 은 켜지 않는다.
   - 켜고 끄면 Hermes 를 다시 만든다. 다시 띄운 뒤에는 위 "슬롯" 의 MCP 확인이 profile 마다 Control Plane 도구가 붙었는지 본다.
 - plugin 은 지시문(system, developer)과 대화 메시지, 도구 호출, 토큰(캐시 읽기와 추론 토큰 포함), 시간을 남긴다. 모델에 보낸 도구 정의(도구 설명)는 남기지 않는다. 지시문 크기는 각 호출의 metadata 의 `system_prompt_chars` 로 본다.
@@ -275,7 +288,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 
 | 상황 | 하는 일 |
 | --- | --- |
-| 쓰던 provider 가 한도에 걸림 | 로그인이 있고 한도가 남은 다음 provider 로 바꾼다. 차례와 모델은 [`provider-route.ts`](provider-route.ts) 의 `LOCAL_PROVIDERS` 가 갖는다 |
+| 쓰던 provider 가 한도에 걸림 | 로그인이 있고 한도가 남은 다음 provider 로 바꾼다. 차례와 모델은 [`provider-route.ts`](model-account/provider-route.ts) 의 `LOCAL_PROVIDERS` 가 갖는다 |
 | 한도가 풀림 | 바꾸기 전 모델로 되돌린다. 그 사이 사람이 고친 값은 두고, 이 전환이 쓴 값만 되돌린다 |
 | 사람이 쉬게 함 | 한도가 남아 있어도 다음 provider 로 바꾼다(아래 "공용 계정 쉬게 하기") |
 | 쓸 수 있는 provider 가 없음 | 아무것도 바꾸지 않고 어느 `login` 을 돌려야 하는지 알린다 |
