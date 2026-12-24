@@ -129,7 +129,7 @@ export function FileFilters({
         placeholder="제목, 설명, 파일 이름, 대화 제목으로 찾기"
         aria-label="내 파일 찾기"
         maxLength={100}
-        className="min-w-48 flex-1 sm:max-w-sm"
+        className="min-w-[min(100%,12rem)] flex-1 sm:max-w-sm"
       />
       {kind !== null ? (
         <div role="group" aria-label="종류" className="flex shrink-0 gap-1">

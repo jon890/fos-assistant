@@ -96,10 +96,10 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
   }
 
   return (
-    <fieldset className="grid gap-2 rounded-md border border-border p-3">
+    <fieldset className="grid min-w-0 grid-cols-1 gap-2 rounded-md border border-border p-3">
       <legend className="px-1 text-sm font-medium">{item.label}</legend>
-      <div className="grid gap-1">
-        <label className="grid gap-1 text-sm">
+      <div className="grid grid-cols-1 gap-1">
+        <label className="grid grid-cols-1 gap-1 text-sm">
           모델
           <NativeSelect
             value={storedKey}
@@ -140,7 +140,7 @@ function TierFields({ item, catalog, readsToken, onChange }: TierFieldsProps) {
           </p>
         ) : null}
       </div>
-      <label className="grid gap-1 text-sm">
+      <label className="grid grid-cols-1 gap-1 text-sm">
         강도
         <NativeSelect
           value={item.reasoningEffort ?? ""}
@@ -174,13 +174,13 @@ function GroupDefaultTierField({
   onChange(tier: ModelTierCode | null): void;
 }) {
   return (
-    <section className="grid gap-2">
+    <section className="grid grid-cols-1 gap-2">
       <h3 className="text-sm font-medium">그룹 기본 단계</h3>
       <p className="text-xs text-muted-foreground">
         아직 단계를 고른 적 없는 사용자는 이 단계로 돌아요. 사용자가 입력창에서
         고른 단계는 그 사용자의 다음 새 대화에도 남아요.
       </p>
-      <label className="grid gap-1 text-sm">
+      <label className="grid grid-cols-1 gap-1 text-sm">
         그룹 기본 단계
         <NativeSelect
           value={value ?? ""}
@@ -298,7 +298,10 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
   const catalog = refreshedCatalog ?? load.catalog;
 
   return (
-    <form onSubmit={(event) => void save(event)} className="mt-3 grid gap-4">
+    <form
+      onSubmit={(event) => void save(event)}
+      className="mt-3 grid grid-cols-1 gap-4"
+    >
       <p className="text-sm text-muted-foreground">
         이 그룹 사용자가 어느 단계로 시작하는지와 각 단계가 어떤 모델로 도는지
         정해요. 저장하면 다음 실행부터 적용돼요.
@@ -318,7 +321,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
           setGroupDefaultTier(tier);
         }}
       />
-      <section className="grid gap-2">
+      <section className="grid grid-cols-1 gap-2">
         <h3 className="text-sm font-medium">단계별 모델</h3>
         <p className="text-xs text-muted-foreground">
           Instant, Medium, High, Extra High, Pro 를 골랐을 때 실제로 도는 모델과

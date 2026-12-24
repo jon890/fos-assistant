@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import {
+  PACK_CARD,
   PACK_COLORS,
   PACK_GLASS,
   PACK_SHADOWS,
   PACK_SIZES,
+  PACK_WAVES,
 } from "../../src/themes/theme-pack.ts";
 import { findInSources, WEB_ROOT } from "./source-scan.ts";
 
@@ -175,7 +177,14 @@ test("한국어 낱말 가운데서 줄을 바꾸지 않는다", async () => {
 test("globals.css 가 팩의 값을 직접 선언하지 않는다", async () => {
   // 여기에 다시 적으면 어떤 팩을 골라도 바뀌지 않는 값이 생긴다.
   const source = await readFile(GLOBALS_CSS, "utf-8");
-  const names = [...PACK_COLORS, ...PACK_SHADOWS, ...PACK_GLASS, ...PACK_SIZES];
+  const names = [
+    ...PACK_COLORS,
+    ...PACK_WAVES,
+    ...PACK_CARD,
+    ...PACK_SHADOWS,
+    ...PACK_GLASS,
+    ...PACK_SIZES,
+  ];
   const left = names.filter((name) =>
     new RegExp(`^\\s*--${name}\\s*:`, "m").test(source),
   );

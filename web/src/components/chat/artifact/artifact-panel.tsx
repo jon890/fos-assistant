@@ -165,7 +165,7 @@ export function ArtifactPanel({
           event.preventDefault();
           focusWithoutTooltip(closeRef.current);
         }}
-        className="min-w-0 gap-0 border-border bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-none"
+        className="min-w-0 gap-0 border-border bg-popover data-[side=right]:w-full data-[side=right]:sm:max-w-none"
       >
         {header(
           <SheetTitle className={titleClass} title={path}>
