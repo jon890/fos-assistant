@@ -91,6 +91,20 @@ test(
     );
 
     await t.test(
+      "화면에 이름이 host 인 양식이나 그림이 있어도 읽기가 끝나고 덮인 단추를 알린다",
+      { timeout: 10_000 },
+      async () => {
+        const cover = `<div style="position:fixed;inset:0;background:#fff">안내</div>`;
+        const widget = `<x-a><template shadowrootmode="open">${cover}</template></x-a>`;
+        for (const named of ['<form name="host"></form>', '<img name="host">'])
+          for (const top of [cover, widget]) {
+            await show(`${named}<button>안쪽</button>${top}`);
+            assert.deepEqual(await blocks(), { 안쪽: "covered" }, named);
+          }
+      },
+    );
+
+    await t.test(
       "본문이 따로 스크롤되는 화면에서 굴리면 보이는 단추는 눌리는 것으로, 접힌 단추는 접힌 것으로 알린다",
       async () => {
         const content = `<button>위</button><p style="height:1500px">본문</p><button>아래</button>

@@ -100,7 +100,7 @@ function outside(
       opacityProperty: true,
       visibilityProperty: true,
     }) ||
-    this.closest("[aria-hidden=true]") ||
+    parts.near(this, "[aria-hidden=true]") ||
     !parts.visible(this)
   )
     return null;

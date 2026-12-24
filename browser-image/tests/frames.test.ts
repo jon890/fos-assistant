@@ -214,6 +214,11 @@ test(
             slotted(small, slotted("")),
             "covered",
           ],
+          [
+            "누르지 못하게 한(inert) 상자",
+            `<div inert>${widget()}</div>`,
+            "disabled",
+          ],
           ["덮개 없음", widget(), undefined],
           ["문서의 전체 덮개", widget() + cover("right:0;bottom:0"), "covered"],
           [
@@ -228,6 +233,10 @@ test(
           ],
           ["접힌 상자", widget("height:0;overflow:hidden"), "folded"],
         ];
+        await open(`<div aria-hidden="true">${widget()}</div>`, {
+          [INNER]: button("안쪽"),
+        });
+        assert.deepEqual(await labels(), [], "숨겼다고 표시한 상자");
         const seen: typeof cases = [];
         for (const [name, top] of cases) {
           await open(top, { [INNER]: button("안쪽") });

@@ -163,9 +163,11 @@ export const screenParts = () => {
     return inside ? point : null;
   };
 
+  // 문서에는 host 가 없지만, 화면에 이름이 host 인 양식이나 그림이 있으면 document.host 로 그 요소가 나온다. shadow root 일 때만 읽는다
+  const hostOf = (root) => (root instanceof ShadowRoot ? root.host : null);
   // 화면에 그려지는 차례의 부모다. 웹 컴포넌트(shadow root) 안에서는 그것을 품은 요소로 올라간다
   const above = (node) =>
-    node.assignedSlot || node.parentElement || node.getRootNode().host || null;
+    node.assignedSlot || node.parentElement || hostOf(node.getRootNode());
   /** outer 가 node 이거나 node 를 품는가. contains 와 달리 웹 컴포넌트의 경계를 넘어 본다. */
   const holds = (outer, node) => {
     for (let each = node; each; each = above(each))
@@ -173,6 +175,7 @@ export const screenParts = () => {
     return false;
   };
 
+  /** node 부터 바깥으로 올라가며 맞는 요소를 찾는다. closest 와 달리 웹 컴포넌트의 경계를 넘어 본다. */
   const near = (node, query) => {
     for (let each = node; each; each = above(each))
       if (each.matches(query)) return each;
@@ -185,8 +188,12 @@ export const screenParts = () => {
    */
   const layersAt = (el, x, y) => {
     const around = new Set();
-    for (let root = el.getRootNode(); root.host; root = root.host.getRootNode())
-      around.add(root.host);
+    for (
+      let host = hostOf(el.getRootNode());
+      host;
+      host = hostOf(host.getRootNode())
+    )
+      around.add(host);
     const groups = new Map();
     const open = (layer) => {
       const root = layer.shadowRoot;
@@ -239,7 +246,7 @@ export const screenParts = () => {
       !still &&
       (el.matches(":disabled") ||
         el.getAttribute("aria-disabled") === "true" ||
-        el.closest("[inert]"))
+        near(el, "[inert]"))
     )
       return "disabled";
     let { x, y } = point;
@@ -406,6 +413,7 @@ export const screenParts = () => {
     wasPassword,
     above,
     holds,
+    near,
     topAt,
     shownPoint,
     blockOf,
