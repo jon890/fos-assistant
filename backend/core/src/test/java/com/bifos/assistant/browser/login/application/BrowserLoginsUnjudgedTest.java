@@ -308,6 +308,8 @@ class BrowserLoginsUnjudgedTest {
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
         Map<String, byte[]> fixed = new HashMap<>();
         fixed.put("password", "fixed-pw".getBytes(StandardCharsets.UTF_8));
+        // 고쳐 넣은 값은 사이트가 받아 인증번호를 묻는다
+        judge.answer.set("{\"login\": true, \"stage\": \"code\", \"code\": 1}");
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(fixed), ORIGIN));
 
         when(watcher.watch(eq(OWNER), any(), any())).thenReturn(() -> {
