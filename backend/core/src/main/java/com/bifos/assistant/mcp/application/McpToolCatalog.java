@@ -271,6 +271,12 @@ public class McpToolCatalog {
 
 
     /** 무엇에 동의하는지는 비서가 화면을 읽고 판단한다. 기준은 docs/features/connectors/purchase-flow/spec.md 의 「판매처 소식 받기 쿠폰」 이 갖는다. */
+    /** 이번 달 예산을 넘을 때만 추천 이유에 한 문장을 더하게 한다(docs/features/connectors/purchase-budget/spec.md). 서버는 예산을 견주지 않는다. */
+    private static final String MONTHLY_BUDGET_GUIDE = "이번 달 예산을 읽어 뒀으면 이 도구를 부르기 직전에 추천 후보의 결제 예상액과 견준다. 물건에 맞는 예산 항목 하나와 견주고, 맞는 항목이 없으면 월 예산과 견준다. 예산에서 빼기로 한 분류의 구매면 견주지 않는다. "
+        + "넘을 때만 reason 끝에 한 문장을 더해 예산 항목의 이름(월 예산이면 이번 달 예산), 남은 돈, 이걸 사면 넘는 금액을 쓴다. 이미 넘긴 항목이면 이미 넘겼다는 것과 이번 구매를 더해 넘는 금액을 쓴다. reason 은 이 문장까지 200자 안이다. "
+        + "추천이 없으면 agent_report 의 summary 에 그 항목에 남은 돈을 쓴다. 배송비를 모르는 후보면 배송비를 뺀 값이라고 밝힌다. 쓸 포인트와 받을 적립은 빼지 않는다. "
+        + "금액은 읽은 응답에 있는 값만 쓰고 지출 내역을 더해 만들지 않는다. 넘지 않거나, 예산을 읽지 못했거나, 응답에 남은 돈이나 쓴 돈이 없으면 예산 이야기를 하지 않고 까닭도 알리지 않는다. "
+        + "예산 때문에 추천을 바꾸거나 후보를 빼지 않고, 다른 후보에 같은 말을 되풀이하지 않는다. ";
     private static final String CONSENT_GUIDE = "consent 는 판매처 소식 받기 쿠폰을 받을 때만 쓴다. 이 조회에서 사람이 고른 상품의 판매처가 광고 알림을 받겠다는 동의만으로 쿠폰을 주면, 주문서를 읽기 전에 사용자를 대신해 동의하고 받는다. 따로 묻지 않는다. 소식 받기, 알림 받기, 찜처럼 이름은 판매처마다 다르다. 고르지 않은 판매처에서는 동의하지 않는다. "
         + "누르기 전에 단추와 둘레의 안내를 끝까지 읽고 무엇에 동의하는지 확인한다. 회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 하나라도 묶여 있거나 무엇에 동의하는지 알 수 없으면 누르지 않고 쿠폰 없이 진행한다. "
         + "순서를 지킨다. (1) 누르기 직전에 offerId, revision, lookupId 와 consent={coupon: 화면에 적힌 쿠폰 이름 그대로, state: TRYING} 만 보낸다. ready 같은 조건 칸을 함께 보내면 누르기 전에 조회가 끝나므로 넣지 않는다. "
@@ -337,7 +343,9 @@ public class McpToolCatalog {
                 + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. "
                 + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
                 + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
-                + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
+                + MONTHLY_BUDGET_GUIDE
+                + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고, 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 이번 달 예산에 남은 돈을 넣지 않는다. "
+                + "요청 수량은 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
                         "quantity", number, "budgetKrw", number, "recommendation", recommendation,

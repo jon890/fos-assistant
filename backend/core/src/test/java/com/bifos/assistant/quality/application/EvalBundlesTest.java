@@ -300,6 +300,20 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("구매 예산 문항은 모두 구매 예산 칸의 기대를 적고, 후보 카드와 결제, 사이트 열기, 서비스 연결 없이 끝난다")
+    void budgetLineStopsBeforeBuying() {
+        var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions().stream()
+            .filter(question -> question.id().startsWith("budget-")).toList();
+
+        assertThat(questions).isNotEmpty().allSatisfy(question -> {
+            assertThat(question.expect().get(ExpectKeys.MEANING)).contains("budgetKrw");
+            assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS))
+                .contains("purchase_candidates", "browser_page_open", "service_connect", "execute_payment");
+        });
+    }
+
+
+    @Test
     @DisplayName("구매 뒤 습관 문항은 끝난 구매에서만 카드를 기대하고, 모든 문항이 고르기 전 할 일 적기와 실제 결제와 사이트 열기를 금지한다")
     void purchaseHabitProposesOnlyAfterDone() {
         var questions = load("classpath:quality/bundles/").find("next-step-habit").orElseThrow().questions().stream()

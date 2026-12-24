@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -10,6 +11,8 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +29,8 @@ class SubtaskPurchaseQuestionTest {
 
     @Mock
     private ChatMessageRepository messages;
+    @Mock
+    private UnattendedOrigins origins;
     @InjectMocks
     private SubtaskRunner runner;
 
@@ -69,5 +74,23 @@ class SubtaskPurchaseQuestionTest {
     void leavesOtherTasksUnchanged() {
         assertThat(runner.purchaseQuestion(mock(DelegatedSubtask.class), mock(Agent.class))).isEmpty();
         verifyNoInteractions(messages);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"BUY,false,true", "PREPARE,false,true", "LOOKUP,false,false", ",false,false", "BUY,true,false"})
+    @DisplayName("이번 달 예산 읽기는 사람이 구매나 주문서 준비를 맡긴 일의 지시에만 붙고, 찾기만 맡긴 일과 사람이 시작하지 않은 일에는 붙지 않는다")
+    void readsMonthlyBudgetOnlyWhenBuying(PurchaseScope scope, boolean unattended, boolean attached) {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        when(row.purchaseScope()).thenReturn(scope);
+        lenient().when(row.startedFromUnattendedWork(any())).thenReturn(unattended);
+
+        String input = runner.monthlyBudgetRead(row);
+
+        if (attached) {
+            assertThat(input).contains("agent_list", "agent_delegate", "기다리지 않고", "아무것도 쓰거나 고치지 않는다", "예산 이야기 없이 그대로 진행한다");
+        } else {
+            assertThat(input).isEmpty();
+        }
     }
 }

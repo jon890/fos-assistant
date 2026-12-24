@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.DelegationFailureText;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -247,6 +248,18 @@ public class SubtaskRunner {
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
 
+    /**
+     * 구매를 맡은 하위 작업의 첫 지시에 붙인다. 이번 달 예산을 읽는 일을 상품 비교와 함께 시작하게 한다(docs/features/connectors/purchase-budget/spec.md
+     * 의 DECISION4). 서버는 예산을 읽거나 견주지 않는다. 견주고 쓰는 방법은 {@code purchase_candidates} 설명이 갖는다.
+     */
+    static final String MONTHLY_BUDGET_READ = "사용자가 살 때 예산 이야기를 하지 말라고 하지 않았으면, 상품 비교를 시작할 때 이번 달 예산도 함께 읽는다. "
+        + "agent_list 로 사용자의 지출과 월 예산을 기록하는 서비스를 맡은 에이전트를 찾아 agent_delegate 로 한 번만 맡기고, 기다리지 않고 상품 비교를 계속한다. 그 예산을 읽는 도구가 내게 있으면 직접 한 번 읽는다. "
+        + "맡기는 task 에는 이렇게 적는다. 오늘이 든 이번 달(연도와 월을 숫자로 적는다)의 월 예산과, 예산 항목마다 이름, 드는 카테고리, 한도, 쓴 돈, 남은 돈의 요약만 읽어 돌려준다. "
+        + "지출 내역은 한 건씩 옮기지 않는다. 아무것도 쓰거나 고치지 않는다. 사용자에게 묻거나 로그인과 연결을 청하지 않고, 읽지 못하면 읽지 못했다고만 답한다. "
+        + "purchase_candidates 를 부르기 직전에 agent_status 의 execution_id 로 결과를 한 번만 읽고, 견주고 쓰는 방법은 그 도구의 설명을 따른다. "
+        + "맡을 에이전트가 없거나, 예산이 없거나, 읽지 못했거나, 그때까지 끝나지 않았으면 예산 이야기 없이 그대로 진행한다. 까닭을 알리지 않고 서비스 연결이나 예산 설정을 권하지 않는다. "
+        + "읽은 금액은 쇼핑몰 화면에 넣거나 기억에 남기지 않는다.\n\n";
+
 
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
         String answer = asks.grandchildInput(subtask, row);
@@ -268,7 +281,7 @@ public class SubtaskRunner {
             .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
         if (since == null) {
             String first = attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent)
-                + purchaseQuestion(subtask, agent) + compose(subtask);
+                + purchaseQuestion(subtask, agent) + monthlyBudgetRead(subtask) + compose(subtask);
             String resumed = subtask.resumedAt() == null ? "" : waits.resumeInput(subtask.id(), subtask.queuedAt());
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : asks.resumeInput(subtask, null);
@@ -316,6 +329,14 @@ public class SubtaskRunner {
                 + "공개 검색만으로 사용자별 적용 혜택이나 필수 옵션을 읽지 못했으면 사이트가 허용하는 로그인 화면의 상세에서 확인한다. "
                 + "사용자별 혜택에 표시된 금액과 명시된 추가 조건을 대조해 실제 적용을 확인한 값과 조건부 값을 구별한다.\n\n")
             .orElse("");
+    }
+
+
+    /** 사 달라고 했거나 주문서까지 맡긴 일에만 예산 읽기를 붙인다. 찾기와 비교만 맡긴 일과 사람이 시작하지 않은 일에는 붙이지 않는다. */
+    String monthlyBudgetRead(DelegatedSubtask subtask) {
+        PurchaseScope scope = subtask.purchaseScope();
+        boolean buying = scope == PurchaseScope.PREPARE || scope == PurchaseScope.BUY;
+        return buying && !subtask.startedFromUnattendedWork(origins::fromUnattendedWork) ? MONTHLY_BUDGET_READ : "";
     }
 
 

@@ -251,6 +251,20 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("후보 도구 설명은 이번 달 예산을 넘을 때만 추천 이유에 쓰게 하고, 구매 예산 칸에는 사용자가 말한 상한만 넣게 한다")
+    @SuppressWarnings("unchecked")
+    void candidatesKeepMonthlyBudgetOutOfUserCap() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+
+        var offer = catalog(settings).tools().stream().filter(tool -> PurchaseCandidates.OFFER.equals(tool.get("name"))).findFirst().orElseThrow();
+
+        assertThat((String)offer.get("description")).contains("넘을 때만 reason 끝에 한 문장을 더해",
+            "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고, 말하지 않았으면 비운다", "이번 달 예산에 남은 돈을 넣지 않는다");
+    }
+
+
+    @Test
     @DisplayName("조건 보고 도구는 적립, 기본값과 동의 기록을 받고, 동의 기록만 보내는 호출에 조건 칸을 요구하지 않는다")
     @SuppressWarnings("unchecked")
     void previewReportTakesRewardsAndDefaults() {
