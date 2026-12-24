@@ -272,6 +272,40 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("갔는지 모른 채 끝난 카드는 10분이 지나도 빈 입력으로 돌아가지 않고 휴대폰 안내를 닫힐 때까지 보인다")
+    void keepsUnsureCardUntilClosed() {
+        submitUnsure();
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+        now = now.plus(Duration.ofHours(1));
+        auths.expire();
+
+        assertThat(view().step()).isEqualTo(Step.EXPIRED);
+        assertThat(view().notice()).isEqualTo("unsure");
+        assertThat(submit(full()).step()).as("다시 요청하지 않는다").isEqualTo(Step.EXPIRED);
+        verify(screens).request(any(), any(), any(), any(), any());
+
+        auths.end(key, false);
+        assertThat(auths.known(OWNER, key)).as("닫히면 뺀다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인을 받지 못한 것이 확실한 카드의 기록은 지금처럼 10분 뒤에 뺀다")
+    void removesKnownResultAfterLifetime() {
+        submit(full());
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+        assertThat(auths.known(OWNER, key).orElseThrow().step()).isEqualTo(Step.EXPIRED);
+        assertThat(auths.known(8L, key)).as("다른 사용자").isEmpty();
+        now = now.plus(Duration.ofMinutes(5));
+        auths.expire();
+
+        assertThat(auths.known(OWNER, key)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("보내지 못한 요청과 보낸 것이 확실한 요청이 끝날 때는 휴대폰을 확인하라고 알리지 않는다")
     void doesNotTellWhenResultIsKnown() {
         submit(full());

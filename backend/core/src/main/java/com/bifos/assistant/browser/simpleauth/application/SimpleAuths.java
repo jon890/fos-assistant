@@ -63,11 +63,11 @@ public class SimpleAuths {
 
     /** 휴대폰 승인을 기다리는 시간이다. 넘으면 칸을 비우고 인증 탭을 닫는다. */
     static final Duration APPROVAL_LIMIT = Duration.ofMinutes(5);
-    /** 끝난 기록과 닫힌 표시를 두는 시간이다. */
+    /** 끝난 기록과 닫힌 표시를 두는 시간이다. 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
 
     /** 요청이 갔는지 모른다는 카드 안내다. 승인 기다림부터 끝까지 남는다. */
-    private static final String UNSURE = "unsure";
+    public static final String UNSURE = "unsure";
 
     private final BrowserLoginDriver driver;
     private final SimpleAuthScreens screens;
@@ -490,7 +490,8 @@ public class SimpleAuths {
             try {
                 if (entry.step == Step.APPROVAL && lapsed(entry, now)) {
                     expire(key, entry);
-                } else if (entry.step != Step.APPROVAL && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
+                } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
+                    // 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 안내 없는 빈 입력으로 돌아가 다시 요청하게 된다
                     entries.remove(key, entry);
                 }
             } finally {
@@ -498,6 +499,11 @@ public class SimpleAuths {
             }
         });
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
+    }
+
+
+    private static boolean unsure(Entry entry) {
+        return entry.requested != null && entry.requested.unsure();
     }
 
 
@@ -529,6 +535,12 @@ public class SimpleAuths {
                 entry.lock.unlock();
             }
         });
+    }
+
+
+    /** 화면을 다시 읽지 않고 마지막으로 알던 카드 상태다. 요청한 적이 없거나 주인이 다르면 빈 값이다. */
+    public Optional<SimpleAuthCardState> known(Long userId, UUID key) {
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId)).map(this::state);
     }
 
 
