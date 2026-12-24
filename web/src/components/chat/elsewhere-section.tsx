@@ -139,7 +139,7 @@ function ElsewhereConversation({
       className="flex flex-col gap-2"
     >
       <p className="text-sm break-words text-muted-foreground">{line.title}</p>
-      {approvals.list.loose}
+      {approvals.list.loose.map(({ node }) => node)}
       {handoffs.map((handoff) =>
         handoff.need === "CONNECTION" ? (
           <ConnectionCard

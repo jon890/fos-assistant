@@ -172,10 +172,15 @@ test("승인 화면은 안내 글을 글자 그대로, 남은 시간을 1초마�
     // 다시 읽기가 299초로 되돌리지 않게 남은 시간을 찾지 못한 답을 준다. 앞의 끝 시각을 그대로 쓴다.
     await expect(remaining).toHaveText(/^남은 시간 4:5\d$/);
     server.state = { ...SETTLED, approval: { ...APPROVAL, remaining: null } };
+    // 저절로 흐르는 시간을 멈춰, 1초를 돌릴 때마다 정확히 1초씩 줄어드는지 본다.
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 2_000);
     const before = await seconds();
-    await page.clock.runFor(10_000);
-    await expect.poll(seconds).toBeLessThanOrEqual(before - 10);
-    expect(await seconds()).toBeGreaterThan(before - 20);
+    for (const passed of [1, 2, 3]) {
+      await page.clock.runFor(1_000);
+      await expect.poll(seconds).toBe(before - passed);
+    }
+    await page.clock.resume();
   });
 
   await test.step("승인 단추는 쓰임과 상관없이 화면 글을 자르지 않고 줄을 바꿔 보인다", async () => {

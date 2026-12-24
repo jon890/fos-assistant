@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -102,7 +103,9 @@ public class HandoffConnections {
             login = stopped;
         }
         // 사용자가 누른 단추라 실행 밖이다. 판단 실행은 그 카드를 낸 실행의 자식으로 세지 않는다
-        Relogin result = relogin.attempt(keys.of(action), login.tab(), action.originExecutionId(), false);
+        // 남은 로그인 탭을 정리할 때 DB 를 다시 읽지 않게 시작하기 전에 한 번만 구한다
+        BrowserKey browserKey = keys.of(action);
+        Relogin result = relogin.attempt(browserKey, login.tab(), action.originExecutionId(), false);
         if (result.done()) {
             try {
                 return register(user, connectorId);
@@ -119,14 +122,14 @@ public class HandoffConnections {
             switched = handoffs.toLogin(action, login.tab());
         } catch (RuntimeException ex) {
             // 카드가 이어받지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
-            relogin.discard(keys.of(action), result);
+            relogin.discard(browserKey, result);
             throw ex;
         }
         if (!switched) {
-            relogin.discard(keys.of(action), result);
+            relogin.discard(browserKey, result);
             return new ConnectionStartView(ConnectionStartView.LOGIN);
         }
-        logins.adopt(action.publicId(), keys.of(action), result);
+        logins.adopt(action.publicId(), browserKey, result);
         return new ConnectionStartView(ConnectionStartView.LOGIN);
     }
 

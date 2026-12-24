@@ -40,25 +40,25 @@ public class SimpleAuthEntries implements SimpleAuthOpeners {
     public boolean reserve(BrowserKey browserKey, String tab, String url, SimpleAuthPlan.Target target) {
         Instant now = clock.instant();
         pressed.values().removeIf(each -> !each.at().plus(KEPT).isAfter(now));
-        return pressed.putIfAbsent(new Key(browserKey, tab), new Pressed(now, page(url), target, false)) == null;
+        return pressed.putIfAbsent(new Key(browserKey.userId(), tab), new Pressed(now, page(url), target, false)) == null;
     }
 
 
     /** 눌러서 같은 사이트의 화면이 열렸다. 이 항목을 인증 탭에서 다시 눌러도 되는 것으로 확정한다. 잡아 둔 것이 없으면 아무것도 하지 않는다. */
     public void confirm(BrowserKey browserKey, String tab) {
-        pressed.computeIfPresent(new Key(browserKey, tab), (key, found) -> new Pressed(found.at(), found.url(), found.target(), true));
+        pressed.computeIfPresent(new Key(browserKey.userId(), tab), (key, found) -> new Pressed(found.at(), found.url(), found.target(), true));
     }
 
 
     /** 누르지 못했다. 기억을 지워 그 탭에서 다시 누를 수 있게 한다. */
     public void release(BrowserKey browserKey, String tab) {
-        pressed.remove(new Key(browserKey, tab));
+        pressed.remove(new Key(browserKey.userId(), tab));
     }
 
 
     @Override
     public Optional<SimpleAuthPlan.Target> opener(BrowserKey browserKey, String tab, String url) {
-        Pressed found = pressed.get(new Key(browserKey, tab));
+        Pressed found = pressed.get(new Key(browserKey.userId(), tab));
         return found != null && found.opened() && found.at().plus(KEPT).isAfter(clock.instant()) && found.url().equals(page(url))
             ? Optional.of(found.target())
             : Optional.empty();
@@ -72,7 +72,8 @@ public class SimpleAuthEntries implements SimpleAuthOpeners {
     }
 
 
-    private record Key(BrowserKey browserKey, String tab) {
+    /** 같은 탭을 다음 turn 이 이어 쓰므로 맡은 일이 아니라 사용자와 탭으로 찾는다. 일로 나누면 다음 turn 이 같은 항목을 한 번 더 누른다. */
+    private record Key(Long userId, String tab) {
     }
 
     /** {@code opened} 는 눌러서 같은 사이트의 화면이 열렸다고 확정했는가다. */
