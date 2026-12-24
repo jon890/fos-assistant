@@ -680,6 +680,8 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile'
   /api/v1/me/profile/{field}/confirm:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
+  /api/v1/me/theme-pack:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1theme-pack'
   /api/v1/notifications:
     $ref: './platform.yaml#/paths/~1api~1v1~1notifications'
   /api/v1/notifications/events:
