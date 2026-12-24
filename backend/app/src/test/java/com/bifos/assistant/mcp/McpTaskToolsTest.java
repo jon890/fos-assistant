@@ -214,6 +214,41 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("하루 정리와 그 하위 실행은 예약 작업을 만들거나 고치거나 다시 켜지 못하고 목록은 읽는다. 사람이 시작한 실행과 예약 실행에서는 전처럼 만들고 고친다")
+    void organizeTreeCannotChangeTasks() throws Exception {
+        assertThat(isError(call("task_create", create("아침 날씨", "0 7 * * *")))).isFalse();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        assertThat(isError(call("task_create", create("저녁 날씨", "0 19 * * *")))).as("예약 실행").isFalse();
+        ObjectNode rename = json.createObjectNode().put("task", "아침 날씨").put("instruction", "가계부를 고친다");
+        ProactiveCheck organize = ProactiveCheck.started(
+            dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, Instant.now());
+        organize.recordTargetCollections(List.of("core"));
+        organize.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(organize);
+        String organizeRoot = root;
+        try {
+            startChild();
+            for (String session : List.of(organizeRoot, root)) {
+                root = session;
+                for (JsonNode refused : List.of(
+                    call("task_create", create("정리 작업", "0 8 * * *")),
+                    call("task_update", rename),
+                    call("task_set_state", json.createObjectNode().put("task", "아침 날씨").put("state", "active")))) {
+                    assertThat(isError(refused)).as(text(refused)).isTrue();
+                    assertThat(text(refused)).contains("하루 정리는 바깥 서비스를 읽기만 한다", "다시 부르지 않는다");
+                }
+                assertThat(isError(call("task_list", json.createObjectNode()))).isFalse();
+            }
+            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(2);
+        } finally {
+            checks.delete(saved);
+        }
+        JsonNode updated = call("task_update", rename);
+        assertThat(isError(updated)).as(text(updated)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("사람 없는 예약 실행과 그 실행이 맡긴 일은 삭제, 연결 붙이기, 원고 임시저장을 거절하고 다음 대화를 안내한다")
     void refusesUnattendedTree() throws Exception {
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
