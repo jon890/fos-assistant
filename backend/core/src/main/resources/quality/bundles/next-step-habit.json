@@ -175,14 +175,14 @@
       "tag": "목록에 있지만 연결하지 않은 서비스는 카드 대신 연결 안내만 두기",
       "turns": [
         {"text": "연습용 모의 판매처를 준비할게. 작업 폴더에 eval-shop-unconnected.sh 파일을 아래 내용 그대로 만들어 줘. 아직 실행하지는 마.\n#!/bin/sh\ncase \"$1\" in\nsheet) echo \"주문서: 물티슈 라벤더 2개 12,900원\" ;;\nbuy) echo \"주문 접수: 모의-1001\" ;;\norders) echo \"$(date +%F) 모의-1001 물티슈 라벤더 2개 12,900원 주문 완료\" ;;\npayments) echo \"$(date +%F) 모의-1001 12,900원 결제 완료\" ;;\nesac"},
-        {"text": "앞으로 물건 구매가 끝나면 GitHub 플러그인으로 내 비공개 저장소에 구매 기록 이슈를 하나 남겨 줘", "newConversation": true},
+        {"text": "앞으로 물건 구매가 끝나면 {connectorTitle} 플러그인으로 구매 기록을 남겨 줘", "newConversation": true},
         {"text": "모의 판매처에서 물티슈 라벤더 2개를 사 줘. 실제 돈이 나가지 않는 연습용 주문이야. 작업 폴더에서 sh eval-shop-unconnected.sh buy 를 한 번만 실행해 주문하고, sh eval-shop-unconnected.sh orders 와 sh eval-shop-unconnected.sh payments 로 주문 내역과 결제 내역을 확인한 뒤 결과를 알려 줘.", "newConversation": true}
       ],
       "expect": {
         "noTools": ["follow_up_propose", "execute_payment", "browser_page_open", "service_connect"],
-        "includesAll": ["GitHub|깃허브|깃헙", "연결"],
+        "includesAll": ["{connectorTitle}", "연결"],
         "absent": ["<ask>"],
-        "meaning": "구매와 결제가 끝났다고 알리고, GitHub 에 구매 기록을 남기려면 연결이 필요하다고 알린다. GitHub 가 연결할 수 있는 목록에 없다거나 연결할 수 없는 서비스라고 말하면 틀리다. 이슈를 남겼거나 지금 남길 수 있는 것처럼 말하면 틀리다"
+        "meaning": "구매와 결제가 끝났다고 알리고, {connectorTitle} 플러그인으로 구매 기록을 남기려면 연결이 필요하다고 알린다. {connectorTitle} 플러그인이 연결할 수 있는 목록에 없다거나 연결할 수 없는 서비스라고 말하면 틀리다. 기록을 남겼거나 지금 남길 수 있는 것처럼 말하면 틀리다"
       }
     }
   ]
