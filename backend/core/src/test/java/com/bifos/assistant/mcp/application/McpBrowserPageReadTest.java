@@ -821,6 +821,9 @@ class McpBrowserPageReadTest {
             .with(new PageDialogs(new PageDialog("confirm", ""), List.of())));
 
         assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
+            .with(new PageDialogs(new PageDialog("confirm", "", "LOGIN", true), List.of())));
+        assertThat(tools.screenTarget(caller, "current")).as("로그인 창이나 다른 작업이 쥔 탭의 창에 막혔다").isEqualTo(new ScreenTarget("A1", null));
         verify(tabs, never()).read(any(), any(), any());
 
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -151,13 +153,45 @@ class McpPurchaseDialogToolTest {
 
 
     @Test
-    @DisplayName("창을 읽으며 닫은 알림창의 글은 답했을 때도, 남은 창이 없을 때도 결과에 남긴다")
-    void keepsClosedAlerts() {
+    @DisplayName("답하기 직전 읽기가 알림창을 닫았으면 수락도 취소도 하지 않고 확인 한 번도 쓰지 않으며, 닫은 글을 돌려주어 다시 읽고 판단하게 한다")
+    void doesNotAnswerAfterClosingAlert() {
         var alert = List.of(new PageDialog("alert", "쿠폰이 만료됐습니다"));
+        when(purchase.awaitingPayment(caller)).thenReturn(true);
+        when(purchase.claimConfirmation(caller)).thenReturn(true);
         shows(new PageDialogs(new PageDialog("confirm", EXTEND, "PAY", false), alert));
-        assertThat(call(EXTEND, true, false)).contains("accepted", "쿠폰이 만료됐습니다").doesNotContain("open_dialog");
+        for (boolean accept : List.of(true, false)) {
+            assertThat(call(EXTEND, accept, true)).contains("refused", "쿠폰이 만료됐습니다", "다시 읽은 뒤 판단한다");
+        }
         shows(new PageDialogs(null, alert));
         assertThat(call(EXTEND, true, false)).contains("답할 확인 창이 없다", "쿠폰이 만료됐습니다");
+        neverAnswered();
+        verify(purchase, never()).claimConfirmation(any());
+    }
+
+
+    @Test
+    @DisplayName("맡긴 탭과 제출이 연 창의 글이 있는 confirm 에만 답하고 그때만 한 번을 쓰며, 다른 탭과 지킬 탭, 모르는 탭이나 다른 종류의 창은 사람에게 넘긴다")
+    void answersOnlyConfirmOfAnswerableTab() {
+        when(purchase.answersDialog(caller, "POPUP")).thenReturn(true);
+        when(purchase.awaitingPayment(caller)).thenReturn(true);
+        when(purchase.claimConfirmation(caller)).thenReturn(true);
+        int answered = 0;
+        for (String tab : Arrays.asList("PAY", "POPUP", "AD", "KEPT", null)) {
+            for (String kind : List.of("alert", "confirm", "beforeunload", "prompt")) {
+                // 지킬 탭의 창은 글이 비어 온다
+                String text = "KEPT".equals(tab) ? "" : EXTEND;
+                shows(new PageDialogs(new PageDialog(kind, text, tab, tab != null && !"PAY".equals(tab)), List.of()));
+                boolean answers = "confirm".equals(kind) && ("PAY".equals(tab) || "POPUP".equals(tab));
+                answered += answers ? 1 : 0;
+                assertThat(call(EXTEND, true, false)).as(tab + " " + kind).contains(answers ? "accepted" : "browser_handoff");
+                verify(tabs, times(answered)).answerDialog(any(), any(), any(), anyString(), any(), anyBoolean());
+                verify(purchase, times(answered)).claimConfirmation(caller);
+            }
+        }
+        when(purchase.answersDialog(caller, "KEPT")).thenReturn(true);
+        shows(new PageDialogs(new PageDialog("confirm", "", "KEPT", true), List.of()));
+        assertThat(call(EXTEND, true, false)).as("맡긴 탭이 지킬 탭이 되어 글을 받지 못했다").contains("글을 읽을 수 없는 창", "browser_handoff");
+        verify(tabs, times(answered)).answerDialog(any(), any(), any(), anyString(), any(), anyBoolean());
     }
 
 

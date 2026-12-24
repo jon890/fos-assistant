@@ -62,6 +62,7 @@ public class McpPurchaseDialogTool {
         if (readOnly.isPresent()) {
             return readOnly.get();
         }
+        // 닫은 알림창의 글은 답하지 않은 까닭과 함께 준다
         return browser.onPurchaseDialog(caller, (screen, sites) -> result(answer(caller, call, screen, sites), screen.dialogs().closedOnly()))
             .orElseGet(() -> result(refused(NO_DIALOG), PageDialogs.NONE));
     }
@@ -73,13 +74,20 @@ public class McpPurchaseDialogTool {
             return refused(NO_DIALOG);
         }
         if (!purchase.answersDialog(caller, dialog.tabId())) {
-            return refused((dialog.otherTab() ? "지금 화면이 아니라 함께 멈춘 다른 탭이 띄운 창이고, 그 탭은 " : "이 창이 뜬 탭은 ")
+            return refused((dialog.tabId() == null ? "어느 탭이 띄운 창인지 확인하지 못했다. " : "") + (dialog.otherTab() ? "지금 화면이 아니라 함께 멈춘 다른 탭이 띄운 창이고, 그 탭은 " : "이 창이 뜬 탭은 ")
                 + "사람이 구매를 승인해 맡긴 탭이나 그 제출이 연 창이 아니라 답하지 않았다. " + TO_HUMAN);
         }
         if (!"confirm".equals(dialog.kind())) {
             return refused("확인과 취소를 고르는 창이 아니라 답하지 않았다. " + TO_HUMAN);
         }
-        if (dialog.message().isBlank() || !plain(dialog.message()).equals(plain(call.message()))) {
+        if (dialog.message().isBlank()) {
+            return refused("글을 읽을 수 없는 창이라 답하지 않았다. " + TO_HUMAN);
+        }
+        if (!screen.dialogs().closed().isEmpty()) {
+            // 답을 고른 비서는 방금 닫은 알림창의 글을 보지 못했다. 화면 조작과 같은 규칙이다
+            return refused("답하기 직전에 사이트의 알림창을 닫았다. closed_alerts 의 글을 보고 browser_page_read 로 화면을 다시 읽은 뒤 판단한다. 확인 창에는 답하지 않았다.");
+        }
+        if (!plain(dialog.message()).equals(plain(call.message()))) {
             return refused("적은 글이 지금 떠 있는 창의 글과 다르다. browser_page_read 로 open_dialog 의 글을 다시 읽고 판단한다. 답하지 않았다.");
         }
         // 결제를 보낸 뒤에는 false 로 잘못 적은 확정 창이 되풀이되지 않게 모든 수락을 한 번으로 센다

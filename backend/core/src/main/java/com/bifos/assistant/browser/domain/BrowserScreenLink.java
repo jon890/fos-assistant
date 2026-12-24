@@ -116,6 +116,16 @@ public interface BrowserScreenLink {
         }
 
 
+        /**
+         * 남은 창이 뜬 탭의 글을 비서가 읽으면 안 될 때, 창이 떠 있다는 사실만 남긴다. 서비스가 글을 주었으면 읽는 사이 지킬 탭이 된 것이라, 닫은 글도 그 탭의
+         * 것일 수 있어 함께 비운다.
+         */
+        public PageDialogs withoutText() {
+            return new PageDialogs(new PageDialog(open.kind(), "", open.tabId(), open.otherTab()),
+                open.message().isEmpty() ? closed : closed.stream().map(each -> new PageDialog(each.kind(), "")).toList());
+        }
+
+
         /** 이어진 두 동작이 만난 창을 합친다. 앞 동작이 닫은 글을 잃지 않게 한다. */
         public PageDialogs and(PageDialogs next) {
             return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList());

@@ -722,7 +722,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         if (confirming) {
             screen = purchase.confirmationRead(caller, screen, sites.get(), McpBrowserActPlan.refs(requested));
-            if (screen.read().status() != PageReadStatus.OK) {
+            if (screen.read().status() != PageReadStatus.OK || !screen.dialogs().closed().isEmpty()) {
+                // 누르기 직전에 다시 읽으며 닫은 알림창의 글도 비서가 아직 보지 못했다
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, screen.dialogs());
             }
         }

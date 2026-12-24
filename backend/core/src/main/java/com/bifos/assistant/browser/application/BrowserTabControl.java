@@ -326,17 +326,22 @@ public class BrowserTabControl {
     }
 
 
-    /** 실패에 붙은 창의 글도 화면 글이다. 읽는 사이 지킬 창이 됐으면 버린다. */
+    /**
+     * 실패에 붙은 창의 글도 화면 글이다. 읽는 사이 지금 탭이 지킬 창이 됐으면 버린다. 창이 뜬 탭만 지킬 탭이면(로그인 창, 다른 작업이 쥔 탭) 그 글만 비운다. 지금 탭이
+     * 그 창에 막힌 것은 그대로라, 막혔다는 사실과 탭을 남겨야 사람에게 넘길 수 있다.
+     */
     private ScreenRead refused(BrowserKey browserKey, RunningBrowser browser, BrowserTabScope scope, List<OwnedSite> ownedSites,
         BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused) {
         ScreenRead read = BrowserScreenReplies.refused(refused);
         if (PageDialogs.NONE.equals(read.dialogs())) {
             return read;
         }
-        String asking = read.dialogs().open() == null ? null : read.dialogs().open().tabId();
-        boolean allowed = rules(browserKey, browser, scope, ownedSites).filter(latest -> !latest.excludedTabIds().contains(refused.tabId())
-            && (asking == null || !latest.excludedTabIds().contains(asking))).isPresent();
-        return allowed ? read : ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
+        Set<String> excluded = rules(browserKey, browser, scope, ownedSites).map(BrowserScreenLink.Rules::excludedTabIds).orElse(null);
+        if (excluded == null || excluded.contains(refused.tabId())) {
+            return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
+        }
+        BrowserScreenLink.PageDialog open = read.dialogs().open();
+        return open == null || open.tabId() == null || !excluded.contains(open.tabId()) ? read : read.with(read.dialogs().withoutText());
     }
 
 

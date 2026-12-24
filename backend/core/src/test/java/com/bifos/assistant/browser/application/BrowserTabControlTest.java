@@ -577,6 +577,27 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("지금 탭이 로그인 창이나 다른 작업이 쥔 탭의 창에 막히면 그 글만 비우고, 막혔다는 사실과 지금 탭은 남겨 사람에게 넘길 수 있게 한다")
+    void keepsBlockedTabWhenProtectedTabAsks() {
+        kept.add("A2");
+        var alert = new PageDialog("alert", "점검 안내");
+        for (String text : List.of("", "보내던 메일을 지울까요?")) {
+            var met = new PageDialogs(new PageDialog("confirm", text, "A2", true), List.of(alert));
+            screens.answer = new BrowserScreenLink.Refused<>("dialog_open", "", "", "A1", met);
+            for (ScreenRead read : List.of(control.read(browser(OWNER), null, List.of()), control.readLeavingAlerts(browser(OWNER), null, List.of()))) {
+                assertThat(read.read().status()).isEqualTo(PageReadStatus.DIALOG_OPEN);
+                assertThat(read.tabId()).isEqualTo("A1");
+                assertThat(read.dialogs().open()).isEqualTo(new PageDialog("confirm", "", "A2", true));
+                assertThat(read.dialogs().closed()).extracting(PageDialog::message)
+                    .as("서비스가 글을 주었으면 읽는 사이 지킬 탭이 된 것이라 닫은 글도 비운다").containsExactly(text.isEmpty() ? "점검 안내" : "");
+            }
+        }
+        kept.add("A1");
+        assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("지금 탭도 지킬 탭이다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+    }
+
+
+    @Test
     @DisplayName("주소로 가기는 서비스에 한 번만 보낸다. 닿지 못해도 다시 보내지 않고, 렌더러가 죽었다는 거절은 죽은 탭 오류이며, 내부 주소는 보내지 않는다")
     void navigateIsSentOnce() {
         screens.unreachable = true;

@@ -399,6 +399,9 @@ class McpBrowserActGrantTest {
         verify(purchase, never()).confirm(any(), any(), any(), any());
         assertThat(tools.purchase(caller, steps, true).toString()).contains("\"done\":1");
         verify(purchase, never()).delegated(any(), any(), any(), any());
+        when(purchase.confirmationRead(eq(caller), any(), any(), any())).thenReturn(new ScreenRead("T1", PAYMENT, null)
+            .with(new PageDialogs(null, List.of(new PageDialog("alert", "결제가 지연되고 있습니다")))));
+        assertThat(tools.purchase(caller, steps, true).toString()).as("누르기 직전 다시 읽으며 알림창을 닫았다").contains("page_changed", "결제가 지연되고 있습니다");
         when(purchase.confirmationRead(eq(caller), any(), any(), any())).thenReturn(ScreenRead.failed(PageReadStatus.PAGE_CHANGED));
         assertThat(tools.purchase(caller, steps, true).toString()).as("비서가 읽은 뒤 화면이 바뀌었다").contains("page_changed");
         verify(purchase, times(1)).confirm(any(), any(), any(), any());
