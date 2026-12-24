@@ -87,7 +87,7 @@ class ConnectorConnectionControllerTest {
     private static final String LINK = "https://notes.example.test/";
     private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(
         AGENT, "비서", BindingStatus.PENDING, true, true, true,
-        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), false));
+        List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing"))), true));
 
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
     private final ConnectorBindingService bindingService = mock(ConnectorBindingService.class);
@@ -197,6 +197,7 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].bindings[0].applyFailed").value(true))
             .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].name").value("memo-skill"))
             .andExpect(jsonPath("$[0].bindings[0].skippedSkills[0].reasons[0]").value("sandbox_env_missing"))
+            .andExpect(jsonPath("$[0].bindings[0].installStalled").value(true))
             .andExpect(jsonPath("$[0].startUseCase.id").value("start"))
             .andExpect(jsonPath("$[0].startUseCase.title").value("시작하기"))
             .andExpect(jsonPath("$[0].startUseCase.prompt").value("메모를 시작해 줘"))

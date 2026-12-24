@@ -112,7 +112,8 @@ public final class ConnectionDtos {
             }, value.restartRequired(), value.applyFailed(), value.removed(),
             value.skippedSkills().stream()
                 .map(skipped -> new SkippedSkillResponse(skipped.name(), skipped.reasons()))
-                .toList());
+                .toList(),
+            value.installStalled());
     }
 
 

@@ -18,6 +18,7 @@ function bound(agentName: string): BoundAgent {
     applyFailed: false,
     removed: false,
     skippedSkills: [],
+    installStalled: false,
   };
 }
 

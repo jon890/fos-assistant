@@ -185,6 +185,7 @@ function safeBindings(value: unknown) {
       applyFailed: bool(item.applyFailed),
       removed: item.removed === true,
       skippedSkills: safeSkippedSkills(item.skippedSkills),
+      installStalled: item.installStalled === true,
     };
   });
 }

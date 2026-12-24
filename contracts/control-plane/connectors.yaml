@@ -898,7 +898,7 @@ components:
           description: 건너뛰면 NOT_READY, ALREADY_BOUND, DETACHED_BY_OWNER(사용자가 직접 떼어 저절로 붙이지 않음) 가운데 하나, 실패하면 오류 코드 이름이다. ATTACHED 면 null 이다
     BoundAgentView:
       type: object
-      required: [agentCode, agentName, status, restartRequired, applyFailed, removed, skippedSkills]
+      required: [agentCode, agentName, status, restartRequired, applyFailed, removed, skippedSkills, installStalled]
       properties:
         agentCode:
           type: string
@@ -917,6 +917,9 @@ components:
           type: array
           items:
             $ref: common.yaml#/components/schemas/SkippedSkillResponse
+        installStalled:
+          type: boolean
+          description: 첫 설치 호출이 실패해 멈춰 있는가. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다
     ConnectionView:
       type: object
       required: [connectorId, status, secretPrefixes, values, checkedAt, lastUsedAt, bindings, undeclaredTools, listedTools,
