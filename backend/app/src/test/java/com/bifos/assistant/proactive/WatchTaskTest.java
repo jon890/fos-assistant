@@ -235,6 +235,21 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("시각이 되면 발화기가 지켜보기의 회차를 기다리는 줄로 만들고 알리지 않는다")
+    void dueWatchIsQueuedByFiring() {
+        Task task = watch(TITLE, HOURLY);
+
+        assertThat(firing.fireDue(task.nextFireAt())).isEqualTo(1);
+
+        assertThat(runs.findAll()).filteredOn(run -> run.taskId().equals(task.id())).singleElement().satisfies(run -> {
+            assertThat(run.status()).isEqualTo(TaskRunStatus.QUEUED);
+            assertThat(run.reason()).isNull();
+        });
+        assertThat(notices()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("새 소식이면 결과 메시지 하나와 그 메시지로 가는 알림 하나를 남기고 지켜보기는 켜 둔다")
     void newsLeavesMessageAndNotification() throws Exception {
         Task task = watch(TITLE, HOURLY);

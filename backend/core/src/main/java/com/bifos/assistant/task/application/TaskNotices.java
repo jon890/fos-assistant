@@ -143,9 +143,13 @@ public class TaskNotices {
 
     /** 지켜보기의 실패와 건너뜀은 같은 까닭이 이어지는 동안 처음만 알린다. 성공한 회차가 있거나 사용자가 다시 켜면 처음부터 다시 센다(condition-watch 설계 「알리기」). */
     private void announceWatchProblem(Task task, TaskRun run) {
-        NoticeBody line = UNTOLD_SKIPS.contains(run.reason()) ? null : REASON_LINES.get(run.reason());
         boolean failed = run.status() == TaskRunStatus.FAILED;
-        if (line == null || !failed && run.status() != TaskRunStatus.SKIPPED) {
+        if (!failed && run.status() != TaskRunStatus.SKIPPED) {
+            // 막 만든 회차와 성공한 회차는 까닭이 비어 있어 아래 표에서 찾을 수 없다
+            return;
+        }
+        NoticeBody line = UNTOLD_SKIPS.contains(run.reason()) ? null : REASON_LINES.get(run.reason());
+        if (line == null) {
             return;
         }
         boolean repeated = runs.findBeforeExcept(task.id(), run.scheduledFor(), UNTOLD_SKIPS, PageRequest.of(0, 1)).stream()
