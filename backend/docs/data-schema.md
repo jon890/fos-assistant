@@ -507,7 +507,7 @@ profile 만들기의 결과를 모른 채 끝나거나 만들다 만 profile 을
 - `steer_state`, `steer_execution_id`, `steer_child` 는 답이 도는 중 도는 실행에 끼워 넣은 사용자 글(steer 말풍선)에만 찬다. 상태는 `DELIVERED`(받아 둠), `CARRIED_OVER`(돌아와 다음 turn 으로 감), `UNCONFIRMED`(들어갔는지 모름), `NOT_DELIVERED`(중지한 결과가 돌려줘 들어가지 않음), `RESENT`(멈춘 줄의 모름과 안 됨 글을 사람이 보내기로 보냄), `STOPPED`(답 중 글 판단이 그 turn 이나 맡긴 일을 멈춘 글. 비서에게 보내지 않음), `ALREADY_DONE`(순수한 중지인데 판단하는 사이 그 turn 이 끝남. 비서에게 보내지 않음)이고 값 검사 제약은 없다. 뒤의 둘은 그 turn 의 답보다 뒤에 저장될 수 있어 다시 시도와 마무리 답이 마지막 질문으로 보지 않는다([답 중 글 판단 설계](../../docs/features/chat/mid-turn-message/design.md) 의 "말풍선의 한 줄"). `steer_execution_id` 는 끼워 넣은 turn 의 루트 실행이다. `execution_id` 가 `USER` 행에서 비어 있다는 규칙을 지키려고 칸을 따로 둔다. 답 줄로 읽는 질의가 `execution_id` 로 답을 고르기 때문이다. 흐름과 결정은 [ADR-20261116 / run-steer](../../docs/adr/ADR-20261116-run-steer.md) 가 갖는다
 - `notification_id` 는 기본 대화에 남긴 알림 줄(`SYSTEM`)에만 찬다. 그 알림(`notification.id`)이고, 메시지 응답이 그 알림의 종류와 갈 곳을 붙인다. 외래 키를 두지 않아 알림이 보관 기간으로 지워지면 글만 남는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다. 기본 대화의 옮긴 줄은 칸 없이 본문 머리 `[옮긴 결과]` 와 `[결과 메시지]` 로 알아본다(`RoomLines`). `[결과 메시지]` 줄의 본문은 머리 뒤 버전 번호가 붙은 JSON 이고, 모양은 [살펴보기 결과 메시지 설계](../../docs/features/proactive/check-result-message/design.md) 의 "결과 메시지의 저장 모양" 이 갖는다
 - `reply_message_id`, `reply_attachment_id`, `reply_artifact_id` 는 사용자가 메시지나 그림을 집어 보낸 답장의 사용자 줄에만 찬다. 집은 메시지 줄과, 사진이나 그림 한 장을 집었으면 그 첨부나 그림 행이다. 둘 다 비면 메시지 전체를 집은 것이다. 외래 키를 두지 않는다. 다시 시도는 질문 줄의 이 칸을 다시 읽는다. 흐름은 [`docs/features/chat/chat-reference/README.md`](../../docs/features/chat/chat-reference/README.md) 가 갖는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다
-- `sent_parts` 는 대기 줄에서 합쳐 저장한 `USER` 행에만 찬다. 글마다 대기 번호(`pendingId`), 길이(Java `String.length()`, UTF-16 단위), 받은 시각(`sentAt`), 지난 선택 카드의 답이면 가리킨 메시지 번호(`replyMessageId`), [이어 하기] 로 넣은 글이면 그 브리핑 답과 항목(`resume`), 답 중 글 판단을 거쳐 온 글이면 그 한 줄(`line`, `CARRIED_OVER` 나 `STOPPED`)을 줄 순서로 담은 `{"version":1,"parts":[...]}` 다. 본문은 글을 빈 줄 하나로 이은 것이라 길이로 다시 자른다. 글 내용이 없어 본문 칸 암호화 대상이 아니다. 저장한 뒤 고치지 않고, 모르는 버전이나 깨진 값은 칸이 없는 것으로 읽는다. 흐름은 [ADR-048](../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 의 "말풍선 경계 개정" 이 갖는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다
+- `sent_parts` 는 대기 줄에서 합쳐 저장한 `USER` 행에만 찬다. 글마다 대기 번호(`pendingId`), 길이(Java `String.length()`, UTF-16 단위), 받은 시각(`sentAt`), 지난 선택 카드의 답이면 가리킨 메시지 번호(`replyMessageId`), [이어 하기] 로 넣은 글이면 그 브리핑 답과 항목(`resume`), 답 중 글 판단을 거쳐 온 글이면 그 한 줄(`line`, `CARRIED_OVER` 나 `STOPPED`)을 줄 순서로 담은 `{"version":1,"parts":[...]}` 다. 제출하지 않고 멈춘 앞 질문의 후속 요청이면 `parts` 옆에 그 실행 번호와 사용자가 직접 썼는지(`stoppedQuestion`)를 더 적고, 다시 시도가 앞 질문을 입력에 붙일 때만 읽는다. 본문은 글을 빈 줄 하나로 이은 것이라 길이로 다시 자른다. 글 내용이 없어 본문 칸 암호화 대상이 아니다. 저장한 뒤 고치지 않고, 모르는 버전이나 깨진 값은 칸이 없는 것으로 읽는다. 흐름은 [ADR-048](../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 의 "말풍선 경계 개정" 이 갖는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다
 - `continues_message_id` 는 로그인이나 연결을 마친 뒤 Control Plane 이 내 메시지 없이 연 이어 가는 turn 의 답(`ASSISTANT`)에만 찬다. 그 넘기기를 낸 실행의 답 메시지 번호이고, 화면이 두 답을 한 답처럼 붙여 그린다. 원래 답이 없으면 비운다. 저장한 뒤 고치지 않고(`updatable = false`) 외래 키를 두지 않는다. 흐름은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "비서의 먼저 로그인(PR4)" 이 갖는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다
 - `content` 를 `LONGTEXT` 로 못 박는다. 길이를 주지 않은 `@Lob` 문자열을 Hibernate 가 MySQL 에서 `tinytext` 로 기대해 기동이 실패한다
 
@@ -714,7 +714,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 **`result_received_by_execution_id` 는 위임 결과를 도구로 받은 실행 번호다.** 외래 키 없이 두고, 조건부 UPDATE 로만 적는다. 받은 실행이 비어 있으면 채운다. 대화 turn 이 결과를 받았을 때 앞 수신자가 위임 실행이거나 답 없이 끝난 turn 이면 바꾼다. 대화의 기억 기록이 붙을 답을 고를 때 읽는다.
 
-**`progress_line` 은 맡긴 실행의 마지막 중간 안내(`message.interim`) 한 줄이다.** 줄바꿈과 겹친 공백을 하나로 줄이고 평문 200자나 UTF-8 700바이트에서 자른다. 바이트 상한은 암호문이 칸에 들게 한다. 맡긴 일 카드가 진행 중이거나 확인 필요일 때 그 한 줄로 보인다. Hermes v0.23.2 의 `/v1/runs` 에서 안내가 오지 않으면 칸이 비고, 카드는 마지막 도구 사건으로 정한 문구로 보인다([`docs/features/chat/mobile-default-chat/design.md`](../../docs/features/chat/mobile-default-chat/design.md) 의 「갱신 문구(PR3)」).
+**`progress_line` 은 맡긴 실행의 마지막 중간 안내(`message.interim`) 한 줄이다.** 줄바꿈과 겹친 공백을 하나로 줄이고 평문 200자나 UTF-8 700바이트에서 자른다. 바이트 상한은 암호문이 칸에 들게 한다. 맡긴 일 카드가 진행 중이거나 확인 필요일 때 그 한 줄로 보인다. Hermes 의 `/v1/runs` 에서 안내가 오지 않으면 칸이 비고, 카드는 마지막 도구 사건으로 정한 문구로 보인다([`docs/features/chat/mobile-default-chat/design.md`](../../docs/features/chat/mobile-default-chat/design.md) 의 「갱신 문구(PR3)」).
 실행이 도는 동안(`status = 'RUNNING'`)에만 조건부 update 로 덮어 적고, 끝난 뒤에는 바꾸지 않는다. 엔티티는 `insertable = false, updatable = false` 로만 매핑해 다른 흐름의 엔티티 저장이 이 값을 덮지 않는다. 읽고 쓰는 곳은 `ExecutionProgress` 다.
 `progress_key_id` 가 있으면 암호문이고 AAD 는 `agent_execution:<id>:progress:user:<user_id>` 다. 대화 purge 는 두 칸을 함께 NULL 로 비운다. 대화 turn 의 루트 실행에는 적지 않는다. 그 안내는 화면에 바로 흘러가기 때문이다.
 
@@ -934,7 +934,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
   - 제목과 본문을 남기지 않는다. 벡터에서 글을 그대로 되살릴 수는 없지만 글에서 나온 값이므로 항목과 함께 지워진다. 채우는 작업은 쓰기 직전에 대상인지 다시 확인한다. 그 확인과 거의 같은 때 대상에서 빠진 항목의 벡터가 남으면 다음 주기의 정리가 비운다
 - `superseded_by_memory_id` 는 이 항목을 대신한 새 항목의 번호이고(NULL 허용), 비어 있지 않으면 어디에도 실리지 않는다(「memory 의 대체 칸」). 외래 키를 걸지 않는다
 - `provenance` 는 어디서 알았는지의 표시(JSON, NULL 허용)다. 모양은 `{"version":1,"marks":[{"kind","conversationId","executionId","at"}]}` 이고 `kind` 는 `EXTERNAL`, `UNATTENDED`, `CLEANUP` 이다. 에이전트가 바깥 글을 읽은 대화나 사람의 질문 없는 실행에서 저장하거나 고치면 더하고, 사람이 화면에서 본문을 고치면 비운다. 실행에 넣지 않고 버전 기록에 남기지 않는다. 규칙은 [기억](../../docs/features/memory/memory/flow.md) 의 "출처 표시" 가 갖는다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md))
-- `archivable` 은 옛 자동 보관 허락 표시다. 코드는 읽고 쓰지 않고 새 줄은 기본값 거짓을 받는다. 뒤 PR 이 [ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md) 순서로 지운다([ADR-20261015 / memory-maintenance](../../docs/adr/ADR-20261015-memory-maintenance.md) 의 2026-12-04 개정)
+- `archivable` 은 옛 자동 보관 허락 표시다. 코드는 읽고 쓰지 않고 새 줄은 기본값 거짓을 받는다. 뒤 PR 이 지운다([ADR-20261015 / memory-maintenance](../../docs/adr/ADR-20261015-memory-maintenance.md) 의 2026-12-04 개정)
 
 **`ACCEPTED` 인 항목만 주입한다.** `PROPOSED` 는 사람이 아직 보지 않은 것이고, 에이전트가 그것을 사실로 쓰면 안 된다.
 `FORGOTTEN` 은 대화에서 지웠거나 출처별로 한꺼번에 지운 지우기 대기다. 목록, 주입, 검색, 화면 고치기에서 없는 줄로 보고, 대화의 지우기는 같은 대화의 다음 메시지나 24시간 뒤, 출처별 지우기는 24시간 뒤 확정해 줄을 지운다. 그 전에는 되돌리기로 `ACCEPTED` 에 돌아간다([기억 저장 기준 설계](../../docs/features/memory/memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기").
@@ -1343,7 +1343,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### knowledge_seed
 
-개인 지식 처음 채우기([`docs/features/proactive/personal-knowledge/design.md`](../../docs/features/proactive/personal-knowledge/design.md) 의 "처음 채우기(PR1)")의 사용자별 작업 상태다. 사용자와 수명이 다른 일회성 상태라 `app_user` 의 컬럼으로 두지 않았다. 모든 줄이 끝나면 [ADR-20261202 / table-drop-steps](adr/ADR-20261202-table-drop-steps.md) 순서로 지운다.
+개인 지식 처음 채우기([`docs/features/proactive/personal-knowledge/design.md`](../../docs/features/proactive/personal-knowledge/design.md) 의 "처음 채우기(PR1)")의 사용자별 작업 상태다. 사용자와 수명이 다른 일회성 상태라 `app_user` 의 컬럼으로 두지 않았다. 모든 줄이 끝나면 코드와 함께 지운다.
 
 - 줄은 배포 마이그레이션(`V20261201234855`)만 넣는다. 그때 있던 사용자 가운데 평가 전용 사용자를 뺀 모두가 `PENDING` 이다. 뒤에 가입한 사용자는 줄이 없다
 - `state` 는 `PENDING`, `RUNNING`, `DONE`, `SKIPPED`, `FAILED` 이고 `KnowledgeSeedRepository` 의 조건부 갱신으로만 바꾼다

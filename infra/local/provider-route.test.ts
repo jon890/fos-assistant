@@ -529,11 +529,23 @@ test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 �
     id: SUBSCRIPTION.id,
     installable: true,
     enabled: false,
+    models: [] as object[],
     tiers: LOCAL_MODEL_TIERS.tiers.map(({ tier }) => ({ tier, model: null })),
   };
   s.server.table.personal = [category];
   await s.sync();
-  assert.match(JSON.stringify(s.server.enabled), /"enabled":true/);
+  assert.equal(s.server.enabled, undefined, "목록을 읽기 전에는 켜지 않는다");
+
+  category.models = [
+    { id: "claude-sonnet-5-5", source: "ADDED" },
+    { id: "claude-sonnet-5-6", source: "LISTED" },
+  ];
+  s.server.table.personal = [category];
+  await s.sync();
+  assert.match(
+    JSON.stringify(s.server.enabled),
+    /"enabled":true.*"model":"claude-sonnet-5-6"/,
+  );
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
 
   s.server.enabled = undefined;
@@ -542,6 +554,41 @@ test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 �
   ];
   await s.sync();
   assert.equal(s.server.enabled, undefined);
+});
+
+test("Claude 로 도는 동안 설치된 Claude Code 의 Sonnet 이 바뀌면 따라 바꾸고, 풀리면 원래 모델로 되돌린다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  const original = s.text("root");
+  const list = (id: string) => {
+    s.server.table.personal = [
+      {
+        id: SUBSCRIPTION.id,
+        installable: true,
+        enabled: true,
+        models: [{ id, source: "LISTED" }],
+        tiers: [],
+      },
+    ];
+  };
+  const model = () => readModelSection(s.text("root"))?.model;
+  s.source(TOKEN);
+  s.auth(pool([limited(inAnHour())], []));
+  await s.sync();
+  assert.equal(model(), SUBSCRIPTION.model, "목록이 없으면 별칭으로 돈다");
+  list("claude-sonnet-5-6");
+  await s.sync();
+  assert.equal(model(), "claude-sonnet-5-6");
+  list("claude-sonnet-5-7");
+  await s.sync();
+  assert.equal(model(), "claude-sonnet-5-7");
+  assert.match(routeStatus(s.paths)[0], /\/claude-sonnet-5-7 /);
+  s.server.table.personal = undefined;
+  await s.sync();
+  assert.equal(model(), "claude-sonnet-5-7", "읽지 못하면 앞서 찾은 모델이다");
+
+  s.auth(pool([{}], []));
+  await s.sync();
+  assert.equal(s.text("root"), original);
 });
 
 test("맞추는 사이 관리자가 단계표를 바꾸면 덮어쓰지 않고, 다음 주기에 새 표로 맞춘다", async (t) => {
@@ -663,6 +710,31 @@ test("토큰을 받지 못하는 그룹 에이전트는 Claude 로 바꾸지 않
   await s.sync();
   for (const name of ["root", "local-admin", "group-agent", "group-later"])
     assert.equal(s.text(name), original);
+});
+
+test("설정 틀의 이름만 있는 기본 제공자는 공용 계정이 없을 때만 토큰이 있는 profile 에서 Claude 로 바꾸고, 풀리면 되돌린다", async (t) => {
+  const s = slot(t, ["local-admin", "group-agent"]);
+  const unselected = withModelSection(s.text("root"), {
+    provider: "fos-unselected",
+    model: "fos-unselected",
+  });
+  for (const name of ["local-admin", "group-agent"])
+    s.addProfile(name, unselected);
+  const provider = (name: string) => readModelSection(s.text(name))?.provider;
+  s.source(TOKEN);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.equal(provider("local-admin"), "fos-unselected");
+
+  s.auth(pool([limited(inAnHour())], [limited(inAnHour())]));
+  await s.sync();
+  assert.equal(provider("local-admin"), SUBSCRIPTION.provider);
+  assert.equal(provider("group-agent"), "fos-unselected");
+
+  s.auth(pool([{}], [{}]));
+  await s.sync();
+  for (const name of ["local-admin", "group-agent"])
+    assert.equal(s.text(name), unselected);
 });
 
 test("방금 만든 에이전트에 구독 토큰이 도착하기 전에는 로그인 없는 공용 모델로 바꾸지 않는다", async (t) => {

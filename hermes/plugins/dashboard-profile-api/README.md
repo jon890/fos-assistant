@@ -39,9 +39,9 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `PUT /api/skills/toggle` | 지정한 profile 의 스킬 하나를 켜고 끈다 | `{profile, name, enabled}` | 200 `{ok, name, enabled}` | 400, 404 |
 | `GET PUT /api/profiles/<이름>/soul` | 그 profile 의 SOUL.md 를 읽고 쓴다 | `PUT` 은 `{content}` | 200 | |
 | `GET /api/profiles/<이름>/model-defaults` | 그 profile 설정의 `provider`, `model`, `reasoningEffort` 세 값만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model, reasoningEffort}`. 없는 값은 `null`. 설정 전체와 비밀값은 반환하지 않는다. [모델 단계와 실행 기록](../../../docs/features/admin/model-usage/flow.md) 의 "profile 기본 강도" 를 따른다 | 400 이름 형식. 404 없는 profile. 503 설정을 읽지 못함 |
-| `GET /api/model-providers` | Control Plane 이 개인 구독 범주의 provider 선언을 읽는다. 30초마다 다시 읽는다 | 없음 | 200 `{providers: [{...선언, installable}]}`. 선언은 묶음의 `model-providers/<id>/provider.json` 가운데 모양이 맞고 폴더 이름과 `id` 가 같은 것이다. 칸은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 「provider 선언」 이 갖는다. `installable` 은 대시보드 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`(절대 경로) 아래에 선언의 `plugin` 폴더가 있는가다 | 401 토큰 |
-| `PUT /api/model-provider-credentials` | 관리 표식이 있는 profile 에 개인 구독 토큰을 쓴다. 선언의 provider 플러그인 폴더를 원본(`FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`)에서 profile 의 `plugins/model-providers/<plugin>/` 로 복사하고, `config.yaml` 에 선언의 `pluginSettings`(`plugins.entries.<hermesProvider>.settings`, 값 안의 `{profileHome}` 은 그 profile 디렉터리)와 선언 모델마다 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 를, `.env` 에 `credential.env` 줄을, 마지막에 표식 파일 `.fos-model-provider-<선언 id>.json` 을 쓴다. 표식에는 비밀이 아닌 `revision` 과, 선언이 묶음에서 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸(`hermesProvider`, `plugin`, `credential.env`, `pluginSettings`, 모델 id)만 둔다. 플러그인 폴더, 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 pluginSettings 가 들어 있어 그 값만 달라도 다시 쓴다 | `{profile, provider, value, revision}`. `provider` 는 선언 id, `value` 는 선언 정규식에 맞는 한 줄 | 200 `{changed, refused, reason}`. profile 의 `model.provider` 가 선언 `tokenReaders` 에 있으면 `PROVIDER_READS_TOKEN`, 쓸 설정으로 부른 Hermes 의 두 사진 판정(`decide_image_input_mode`, `_lookup_supports_vision`)이 어느 모델에서든 원본 전달이 아니면 `IMAGE_NOT_NATIVE` 로 거절하고 아무것도 쓰지 않는다. 값은 답과 로그에 남기지 않는다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "provider 등록 확인") | 400 형식, 401 토큰이나 관리 표식, 404 profile 이나 선언, 409 플러그인 원본 없음, 503 `PROVIDER_NOT_REGISTERED` |
-| `DELETE /api/model-provider-credentials` | 위 쓰기가 남긴 env 줄, 설정 key, 플러그인 폴더, `{profileHome}` 아래 폴더, 표식을 지운다. 다른 key 는 남긴다. 선언에서 빠진 모델의 `supports_vision` 도 표식에 남은 id 로 찾아 지우고, 쓰기도 같이 지운다. 토큰 줄을 가장 먼저, 표식을 마지막에 지워 중간에 멈춰도 다음 지우기가 나머지를 지운다. 선언이 묶음에서 사라졌으면 표식에 남긴 선언 칸으로 지운다 | `{profile, provider}` | 200 `{changed, refused: false, reason: null}`. 없는 profile, 관리 표식이 없는 profile, 선언도 표식도 없는 provider, 이미 지운 것도 아무것도 지우지 않고 성공이다 | 400, 401 토큰 |
+| `GET /api/model-providers` | Control Plane 이 개인 구독 범주의 provider 선언을 읽는다. 30초마다 다시 읽는다 | 없음 | 200 `{providers: [{...선언, models, modelsRead, runtimeVersion, installable}]}`. 앞의 세 칸은 설치된 Claude Code 에서 읽은 모델 목록, 이번에 읽었는지, 그 버전이다(아래 "모델 목록 읽기"). 선언은 묶음의 `model-providers/<id>/provider.json` 가운데 모양이 맞고 폴더 이름과 `id` 가 같은 것이다. 칸은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 「provider 선언」 이 갖는다. `installable` 은 대시보드 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`(절대 경로) 아래에 선언의 `plugin` 폴더가 있는가다 | 401 토큰 |
+| `PUT /api/model-provider-credentials` | 관리 표식이 있는 profile 에 개인 구독 토큰을 쓴다. 선언의 provider 플러그인 폴더를 원본(`FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`)에서 profile 의 `plugins/model-providers/<plugin>/` 로 복사하고, `config.yaml` 에 선언의 `pluginSettings`(`plugins.entries.<hermesProvider>.settings`, 값 안의 `{profileHome}` 은 그 profile 디렉터리)와, 읽은 목록과 요청의 `models` 를 합친 모델마다 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 를, `.env` 에 `credential.env` 줄을, 마지막에 표식 파일 `.fos-model-provider-<선언 id>.json` 을 쓴다. 표식에는 비밀이 아닌 `revision` 과, 선언이 묶음에서 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸(`hermesProvider`, `plugin`, `credential.env`, `pluginSettings`, 모델 id)만 둔다. 플러그인 폴더, 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 pluginSettings 가 들어 있어 그 값만 달라도 다시 쓴다 | `{profile, provider, value, revision, models?}`. `provider` 는 선언 id, `value` 는 선언 정규식에 맞는 한 줄, `models` 는 단계가 쓰는 모델 id 의 목록이다. 이 칸을 모르는 이전 Control Plane 의 요청도 받는다 | 200 `{changed, refused, reason}`. profile 의 `model.provider` 가 선언 `tokenReaders` 에 있으면 `PROVIDER_READS_TOKEN`, 쓸 설정으로 부른 Hermes 의 두 사진 판정(`decide_image_input_mode`, `_lookup_supports_vision`)이 어느 모델에서든 원본 전달이 아니면 `IMAGE_NOT_NATIVE` 로 거절하고 아무것도 쓰지 않는다. 값은 답과 로그에 남기지 않는다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "provider 등록 확인") | 400 형식, 401 토큰이나 관리 표식, 404 profile 이나 선언, 409 플러그인 원본 없음, 503 `PROVIDER_NOT_REGISTERED` |
+| `DELETE /api/model-provider-credentials` | 위 쓰기가 남긴 env 줄, 설정 key, 플러그인 폴더, `{profileHome}` 아래 폴더, 표식을 지운다. 다른 key 는 남긴다. 목록과 단계에서 빠진 모델의 `supports_vision` 도 표식에 남은 id 로 찾아 지우고, 쓰기도 같이 지운다. 목록을 읽지 못한 동안의 쓰기는 지우지 않는다. 토큰 줄을 가장 먼저, 표식을 마지막에 지워 중간에 멈춰도 다음 지우기가 나머지를 지운다. 선언이 묶음에서 사라졌으면 표식에 남긴 선언 칸으로 지운다 | `{profile, provider}` | 200 `{changed, refused: false, reason: null}`. 없는 profile, 관리 표식이 없는 profile, 선언도 표식도 없는 provider, 이미 지운 것도 아무것도 지우지 않고 성공이다 | 400, 401 토큰 |
 | `POST /api/model-provider-credentials/image-check` | 현재 profile 설정으로 Hermes 의 입력 모드와 모델의 사진 지원을 각각 판정한다 | `{profile, provider, model}`. provider 와 모델은 실행에 보낼 값이다 | 200 `{mode, supportsVision}`. `supportsVision` 은 참, 거짓 또는 `null`(모름)이다 | 400 형식, 401 토큰, 404 없는 profile, 500 판정 실패 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model}`. 아래 「자식 session 의 provider」 가 칸을 갖는다 | 400 이름이나 session 번호 형식. 404 없는 profile, 없는 session, 자식이 아닌 session. 503 저장소를 읽지 못함 |
 | `DELETE /api/profiles/<이름>/sessions/<session id>/files` | 그 profile 의 `sessions/` 아래에서 그 session 의 기록 파일(`<id>.json`, `<id>.jsonl`, `session_<id>.json`)과 요청 덤프(`request_dump_<id>_*.json`)를 지운다. id 는 글자 그대로 맞춘다. 로그인 판단 실행의 기록을 지울 때 쓴다 | 없음 | 200 `{removed}`. 지울 파일이 없어도 200 이다 | 400 이름이나 session 번호 형식. 404 없는 profile. 503 지우지 못함 |
@@ -51,11 +51,20 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 기본 profile 은 400 이고 없는 profile 은 404 다. `model-defaults` 와 자식 session 의 provider 경로는 기본 profile 도 받는다.
 본문과 query 에 profile 이 둘 다 있으면 같아야 한다.
 
+### 모델 목록 읽기
+
+선언의 `modelSource` 가 `claude-code` 이면 PATH 의 `claude` 를 띄워 `initialize` 제어 요청 하나만 보내고 답의 모델과 강도를 쓴다. 사용자 메시지가 없어 모델 요청이 나가지 않는다.
+빈 임시 설정 폴더와 최소한의 환경 변수만 주므로 누구의 로그인도 쓰지 않는다.
+
+- 결과는 실행 파일이 바뀔 때까지 메모리에 둔다. 목록이 아직 없는 요청은 최대 2초 기다리고, 넘으면 `modelsRead: false` 로 답한다. 읽기 자체의 제한은 10초다.
+- 실행 파일이 없거나, 시간이 넘거나, 답의 모양이 다르면 마지막 목록과 `modelsRead: false` 를 내고 1분 뒤 요청부터 다시 읽는다. 선언은 빼지 않는다. 빼면 이미 정한 단계의 실행까지 막힌다.
+- 실제 Claude Code 의 답은 CI 가 `hermes/tests/claude_subscription_live/models.py` 로 확인한다.
+
 ### provider 등록 확인
 
-gateway 는 조회가 겹치면 갓 복사한 provider 플러그인의 등록을 잃을 수 있다([Hermes 계약](../../docs/contract/extension-points.md) 의 "겹친 조회가 provider 등록을 지운다"). `provider_loading.py` 가 토큰 쓰기 요청마다 바로 답한 뒤, 뒤에서 gateway 안의 fos-ctx 에게 파일로 묻는다. 파일의 칸은 [fos-ctx README](../fos-ctx/README.md) 의 "provider 등록 확인에 답한다" 가 갖는다.
+v0.23.5 의 gateway 는 조회가 겹치면 갓 복사한 provider 플러그인의 등록을 잃었다. v0.23.6 에서 고쳐졌고, 아래 확인은 그 결함 때문에 만든 코드다([Hermes 계약](../../docs/contract/extension-points.md) 의 "겹친 조회가 provider 등록을 지운다"). `provider_loading.py` 가 토큰 쓰기 요청마다 바로 답한 뒤, 뒤에서 gateway 안의 fos-ctx 에게 파일로 묻는다. 파일의 칸은 [fos-ctx README](../fos-ctx/README.md) 의 "provider 등록 확인에 답한다" 가 갖는다.
 
-- 등록돼 있거나 답이 없으면 플러그인을 바꾸지 않는다. 멀쩡한 플러그인을 바꾸면 오히려 등록을 잃을 수 있다
+- 등록돼 있거나 답이 없으면 플러그인을 바꾸지 않는다. v0.23.5 에서는 멀쩡한 플러그인을 바꾸면 오히려 등록을 잃을 수 있었다
 - 잃었으면 플러그인 폴더를 새 시각의 사본으로 바꾸고 다시 묻는다. 확인 한 번마다 최대 30번이고, 60초가 지나면 새로 바꾸지 않는다. 다시 볼 때 되살리면 다시 보기를 처음부터 시작하므로 전체는 더 길어질 수 있다. 되살린 횟수의 합이 30번에 이르면 새로 시작하지 않는다. 매번 마지막 다시 보기에서 잃는 최대 경우에는 기다리는 시간만 약 17분(1,050초)이고, 확인하는 시간은 따로 든다
 - 갓 바꿨거나 다시 읽혔으면 등록된 것을 본 뒤에도 5초, 10초, 20초 간격으로 다시 본다. 먼저 시작한 조회가 늦게 끝나 등록을 지울 수 있기 때문이다. 다 볼 때까지는 `CHECKING` 이고, 기다리는 동안에는 다른 profile 에 차례를 내준다
 - 상태는 `CHECKING`(확인 중), `REGISTERED`(등록됨), `UNKNOWN`(답 없음), `FAILED`(끝내 등록되지 않음)로 구분해 메모리에 두고 로그에 남긴다. 로그에는 profile 이름과 상태, 다시 읽힌 횟수만 있다
@@ -106,7 +115,9 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 `version`, `changes`, `changelog_url`은 값이 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane은 읽지 않는다. `version`은 정의 파일(Claude Code, 이식형, Codex 순)에서 `version` 칸이 있는 첫 값이고 `0.2.0` 같은 숫자 세 자리다. `changes`는 플러그인 root의 `CHANGELOG.md`에서 읽은 최근 1~3개 버전의 `[{version, date, items[]}]`이고 버전이 없으면 읽지 않는다. `changelog_url`은 `assistant.json`의 같은 칸이며 `readme_url`과 같은 링크 검사를 쓴다. 셋 가운데 무엇이 틀려도 그 칸만 빠진다. 변경 기록의 꼴은 [플러그인 만들기](../../../connectors/README.md)의 "버전과 바뀐 점"이 갖는다.
 
 **`POST /api/profiles` 는 틀을 쓰지 못하면 만든 것을 지운다.**
-본문은 `name`, `no_skills`, `description` 만 받는다. `clone_from` 은 다른 profile 의 `.env` 를 끌어오므로 400 이다.
+plugin 은 처리기에 넘기는 본문에 `mirror_credentials: false` 를 넣어 대시보드 profile 의 key 를 새 profile 로 복사하지 않는다. 그래도 새 `.env` 에 값이 있으면 지우고 500 이다.
+함께 넣을 key 는 운영이 `FOS_ASSISTANT_PROFILE_SHARED_ENV` 에 이름을 적은 것뿐이다. 판정 profile 에는 넣지 않는다.
+본문은 `name`, `no_skills`, `description`, `kind`, `mcp_token` 만 받는다. `clone_from` 은 다른 profile 의 `.env` 를 끌어오므로 400 이다.
 clone 없이 만든 profile 은 그대로 두면 API 경로에 거의 모든 toolset 이 열린다.
 plugin 이 `default-config.yaml.template` 을 쓰고 `_get_platform_tools` 로 계산해,
 `memory`, `terminal`, `file`, `code_execution`, `browser` 가 하나라도 남으면 지우고 500 을 돌려준다.
@@ -251,7 +262,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 **플러그인은 바인딩으로만 붙인다.** 관리 표식이나 플러그인 표식이 있고, `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있고, `fos-ctx` 가 켜진 profile 이 받는다. `enabled: true` 요청은 로컬 플러그인이면 중계 정의를 쓰고 칸 값을 어디에도 복사하지 않는다. 원격 플러그인이면 `bind.relay_url` 일 때 그 Control Plane 중계 주소의 헤더 없는 정의를 쓰고 남은 사본 줄을 지우며, `bind.values` 일 때는 그 값을 profile `.env` 에 복사한다. 둘 다 서버 이름만 더한다. 다른 API 도구와 Control Plane MCP 등록은 그대로 두며, 스킬 디렉터리를 그 profile 의 `skills/` 로 복사한다. `SOUL.md` 는 읽지도 쓰지도 않는다.
 
 대응 파일은 `isolated: false` 를 싣고 소유 기록의 모든 서버와 뗀 서버 기록 `.fos-connector-detached.json` 의 서버를 싣는다.
-이미 있던 서버의 정의나 그 서버의 `.env` 값이 바뀌었거나, 뗀 서버 기록에 남은 이름을 다시 붙이면 붙이기의 `restart_required` 가 참이다. 공유 gateway 의 MCP 설정 맞추기는 이름만 비교해 같은 이름을 다시 연결하지 않는다. 뗀 기록에 없는 새 이름, 스킬, 이름 대응만 바뀐 붙이기는 `restart_required` 가 거짓이고 `reload_pending` 이 참이다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
+이미 있던 서버의 정의나 그 서버의 `.env` 값이 바뀌었거나, 뗀 서버 기록에 남은 이름을 다시 붙이면 붙이기의 `restart_required` 가 참이다. v0.23.5 의 MCP 설정 맞추기가 이름만 비교해 바뀐 정의를 다시 연결하지 않았기 때문이다. v1.0.8 은 스스로 다시 연결하지만([Hermes 계약](../../docs/contract/mcp-connectors.md)) 이 답은 그대로 두었다. 뗀 기록에 없는 새 이름, 스킬, 이름 대응만 바뀐 붙이기는 `restart_required` 가 거짓이고 `reload_pending` 이 참이다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
 바인딩을 떼면 `restart_required` 는 거짓이고, 바뀐 것이 있으면 `reload_pending` 이 참이다. 도구 목록에서 이름을 빼므로 다음 실행부터 막힌다. 떼기 전에 시작한 실행의 호출은 대응에 남은 서버로 판정이 막는다.
 `reload_pending` 은 바뀐 것이 있고 `restart_required` 와 `plugin_updated` 가 모두 거짓일 때 참이다. `plugin_updated` 가 참이면 그것만으로 재시작을 기다린다.
 재시작이 필요한 까닭이 정의나 칸 값 변경, 뗀 이름 다시 붙이기뿐이면 붙이기는 `cycle_available: true` 도 답한다. `plugin_updated` 가 참이면 거짓이다.
@@ -350,21 +361,21 @@ Control Plane 은 사용자 소유권과 도구 등급을 판정한다. plugin �
 
 ### 올린 스킬의 이름은 다른 스킬 경로와 겹치지 않아야 한다
 
-v2026.9.24 는 스킬 이름 하나를 아래 경로에서 찾고, 위의 것이 먼저다. 파일은 이미지의 `/opt/hermes` 기준이다.
+Hermes v1.0.8 은 스킬 이름 하나를 아래 경로에서 찾고, 위의 것이 먼저다. 파일은 이미지의 `/opt/hermes` 기준이다.
 
 | 순서 | 경로 | 보는 호출 |
 | --- | --- | --- |
 | 1 | `skills.trusted_project_dirs` 로 신뢰한 저장소의 `.hermes/skills`, `.agents/skills`. 작업 디렉터리가 그 저장소일 때만 | 모두 |
 | 2 | profile 의 `skills/`. bundled 스킬도 동기화로 여기 들어온다 | 모두 |
-| 3 | `skills.create_dir` | 시스템 프롬프트 색인만 |
+| 3 | `skills.create_dir` | 모두 |
 | 4 | `skills.external_dirs`. 올린 스킬이 여기 있다 | 모두 |
 
-경로 목록은 `agent/skill_utils.py` 의 `get_project_skills_dirs`, `get_all_skills_dirs` 와 `tools/skills_tool.py` 의 `_skill_search_dirs` 가 만든다.
+경로 목록은 `agent/skill_utils.py` 의 `get_skill_search_roots` 하나가 만든다.
 올린 경로 밖에 같은 이름이 있으면 올린 스킬이 실행되지 않는다. 일회용 컨테이너에서 확인했다.
 
 - 시스템 프롬프트의 스킬 색인, `skills_list`, 슬래시 명령은 위 경로의 스킬을 고른다.
-  `agent/prompt_builder.py` `build_skills_system_prompt`, `tools/skills_tool.py` `_find_all_skills`, `agent/skill_commands.py` `scan_skill_commands` 다
-- `skill_view(이름)` 은 후보가 둘 이상이면 이름 충돌로 거절한다. `tools/skills_tool.py` `_locate_skill` 이다.
+  `agent/prompt_builder.py` `build_skills_system_prompt`, `tools/skills_tool.py` `find_all_skills`, `agent/skill_commands.py` `scan_skill_commands` 다
+- `skill_view(이름)` 도 위 순서로 앞의 것을 읽고, 오류 없이 넘어간다. 같은 순서 안에 서로 다른 스킬이 둘 이상일 때만 거절한다. `tools/skills_tool.py` `locate_skill` 이다.
   후보는 디렉터리 이름과 frontmatter `name` 가운데 어느 쪽이 같아도 모인다
 
 plugin 스킬은 `plugin:이름` 으로만 불려 겹치지 않는다.
@@ -393,13 +404,6 @@ schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`를 선택 평�
 로컬 플러그인의 서버는 값 없는 중계 정의로 뜨고, 실행기가 도구 호출의 값 표식으로 Control Plane 에서 값을 받는다.
 정의의 모양과 실행기의 동작, 그 까닭은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기", "실행기 정의" 가 갖는다.
 이 절은 plugin 이 지키는 계약만 적는다. 보관 파일을 암호화하던 옛 설계는 git 이력의 이 파일(사용자 비밀값 보관 PR3c 전)에 있다.
-
-| 모듈 | 맡는 것 |
-| --- | --- |
-| `connector_launch.py` | 중계 정의를 만들고 알아보고 펼친다. 실행 밖 호출의 칸 값을 요청 본문에서 읽는다 |
-| `connector_launcher.py` | 실행기 스크립트. 중계 정의로 자식 앞의 stdio MCP 중계가 된다(`connector_launcher_relay.py`, 값 받기는 `connector_launcher_values.py`). 옛 보관 파일 정의는 `vault_definition` 으로 끝나고 띄우지 않는다 |
-| `connector_binding_migration.py` | 기동 때 중계 정의를 지금 경로로 맞추고 남은 `.env` 사본을 지운다 |
-| `connector_vault.py` | 옛 보관 파일 디렉터리에 남은 파일을 기동 때 세고, purge 가 그 연결의 남은 파일을 이름으로 지운다. 칸 값 검사(`_field_values`) |
 
 ### 값 받기 요청
 

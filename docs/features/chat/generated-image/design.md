@@ -244,7 +244,7 @@ Control Plane 이 스스로 하는 일은 앞의 둘을 일으키는 도구 저�
 
 ### Hermes 가 받는 것
 
-Hermes v0.23.2 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 목록 `reference_image_urls` 를 받는다. 이미지 서비스(openai-codex)는 둘을 이은 앞의 16장까지 `images/edits` 로 보내고 넘는 것은 말없이 버린다.
+Hermes v1.0.8 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 목록 `reference_image_urls` 를 받는다. 이미지 서비스(openai-codex)는 둘을 이은 앞의 16장까지 `images/edits` 로 보내고 넘는 것은 말없이 버린다.
 값은 주소, data URL, 파일 경로 가운데 하나다. 실행 공간이 있는 profile 은 파일 경로를 그 profile 의 media cache(Hermes 홈의 `cache/` 아래) 안에서만 호스트에서 읽고, 나머지는 실행 공간 안에서 읽는다.
 **실행 공간에는 그 사용자의 모든 대화의 사진이 붙어 있다**([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 경로를 그대로 두면 다른 대화의 사진을 쓸 수 있어 REQ16 을 지키지 못한다.
 

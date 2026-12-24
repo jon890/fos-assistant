@@ -12,25 +12,54 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Claude 구독 선언이 버전 붙은 모델 id 를 내고, 그 id 로 가격을 찾는 이름이 유지되는지 본다. */
+/** Claude 구독 선언의 모델 이름 규칙과 실패 패턴을 Control Plane 이 읽는 대로 쓰는지 본다. */
 class ClaudeSubscriptionDeclarationTest {
 
     private static final Path DECLARATION = Path.of("..", "hermes", "model-providers", "claude-subscription", "provider.json");
 
 
-    @Test
-    @DisplayName("모델 id 는 버전이 붙은 이름이고 화면 이름도 버전을 보인다")
-    void declaresVersionedModels() throws Exception {
+    private static ModelProviderDeclaration declaration() throws Exception {
         JsonNode root = JsonMapper.builder().build().readTree(Files.readString(DECLARATION));
-        List<String> ids = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
-        for (JsonNode model : root.get("models")) {
-            ids.add(model.get("id").asText());
-            labels.add(model.get("label").asText());
+        List<ModelProviderDeclaration.Failure> failures = new ArrayList<>();
+        for (JsonNode failure : root.get("failures")) {
+            failures.add(new ModelProviderDeclaration.Failure(
+                ModelProviderDeclaration.FailureKind.valueOf(failure.get("kind").asText()),
+                failure.get("pattern").asText(),
+                failure.get("notice").asText()));
         }
+        return new ModelProviderDeclaration(
+            "claude-subscription", "Claude", "Claude 구독", "claude", List.of(), List.of(), true, null, null, failures,
+            new ModelProviderDeclaration.ModelCatalog(
+                true, null, root.get("modelIdPattern").asText(), root.get("modelNamePrefix").asText()));
+    }
 
-        assertThat(ids).isNotEmpty().allMatch(id -> id.matches("claude-[a-z]+-\\d+(-\\d+)*"));
-        assertThat(labels).allMatch(label -> label.matches("\\p{L}+ \\d+(\\.\\d+)*"));
+
+    @Test
+    @DisplayName("관리자가 추가할 수 있는 이름은 claude- 로 시작하는 소문자 모델 id 뿐이고, 화면 이름은 버전을 보인다")
+    void readsModelNames() throws Exception {
+        ModelProviderDeclaration declaration = declaration();
+
+        assertThat(List.of("claude-opus-5-5", "claude-haiku-4-5-20251001")).allMatch(declaration::acceptsModelId);
+        assertThat(List.of("gpt-5", "Claude-opus-5-5", "claude-opus 5", "claude-", "claude-opus-5-6[1m]"))
+            .noneMatch(declaration::acceptsModelId);
+        assertThat(declaration.modelLabel("claude-sonnet-5-6")).isEqualTo("Sonnet 5.6");
+        assertThat(declaration.modelLabel("claude-haiku-4-5-20251001")).isEqualTo("Haiku 4.5");
+    }
+
+
+    @Test
+    @DisplayName("없는 모델과 버전이 낮은 실행 프로그램의 실패 글은 모델 거절로 나누고 관리자에게 알리라고 안내한다")
+    void classifiesRejectedModel() throws Exception {
+        ModelProviderDeclaration declaration = declaration();
+
+        assertThat(List.of(
+            "Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, upstream said: model: "
+                + "claude-sonnet-9-9): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED",
+            "Native API error: API Error: 400 Claude Code 2.1.352 does not support this model"))
+                .allSatisfy(text -> assertThat(declaration.classify(text)).hasValueSatisfying(match -> {
+                    assertThat(match.kind()).isEqualTo(ModelProviderDeclaration.FailureKind.MODEL_REJECTED);
+                    assertThat(match.notice()).isEqualTo("이 모델을 지금 쓸 수 없어요. 관리자에게 알려 주세요.");
+                }));
     }
 
 
