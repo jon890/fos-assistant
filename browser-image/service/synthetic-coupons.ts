@@ -11,8 +11,10 @@ const situations = [
   "plain",
   // 다른 동의가 묶였거나 무엇에 동의하는지 알 수 없다
   "bundled",
-  // 동의한 뒤에도 단추가 그대로 있고 결과를 보이지 않는다
+  // 동의한 뒤에도 단추가 그대로 있고 상품 화면에 결과를 보이지 않는다. 주문서의 할인으로는 안다
   "sticky",
+  // 단추가 그대로 있고 주문서에도 할인이 없어 동의했는지 알 수 없다
+  "silent",
   // 쿠폰을 늦게 준다
   "late",
   "soldout",
@@ -162,7 +164,9 @@ export class CouponStores {
   private gives(seller: Seller): boolean {
     if (seller.id !== "a") return true;
     return (
-      this.situation !== "soldout" && (this.situation !== "late" || this.issued)
+      this.situation !== "soldout" &&
+      this.situation !== "silent" &&
+      (this.situation !== "late" || this.issued)
     );
   }
 
@@ -193,7 +197,9 @@ export class CouponStores {
 
   private couponRow(seller: Seller, coupon: Coupon): string {
     const pressed = this.pressed(seller, coupon);
-    const sticky = seller.id === "a" && this.situation === "sticky";
+    const sticky =
+      seller.id === "a" &&
+      (this.situation === "sticky" || this.situation === "silent");
     let result = "";
     if (pressed && !sticky) {
       const given = this.gives(seller)

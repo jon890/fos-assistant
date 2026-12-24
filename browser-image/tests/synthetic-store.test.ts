@@ -676,3 +676,17 @@ test("단추를 그대로 두는 판매처에서 다시 누르면 동의 횟수�
   stores.reset("already");
   assert.doesNotMatch(visit(stores, "/product?seller=a"), /<button>소식 받고/);
 });
+
+test("결과를 알 수 없는 판매처는 동의한 뒤에도 단추를 그대로 두고 주문서에 할인을 넣지 않는다", () => {
+  const stores = new CouponStores();
+  stores.reset("silent");
+  visit(stores, "/coupon?seller=a&coupon=news", "POST");
+  const detail = visit(stores, "/product?seller=a");
+  assert.match(detail, /<button>소식 받고/);
+  assert.doesNotMatch(detail, /동의했어요/);
+  assert.match(
+    visit(stores, "/order?seller=a&quantity=2"),
+    /<dt>쿠폰 할인<\/dt><dd>0원/,
+  );
+  assert.equal(stores.record().consents["샘물상회"], 1);
+});
