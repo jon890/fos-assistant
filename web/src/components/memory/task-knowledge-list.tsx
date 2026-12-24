@@ -44,9 +44,24 @@ export function TaskKnowledgeList({
         ?.scrollIntoView({ block: "nearest" });
   }, [focusId]);
 
-  const candidates = groups
-    .flatMap((group) => group.items)
-    .filter((item) => item.cleanupReasons?.length > 0);
+  // overlay 는 펼친 사이트 줄 안에만 있어, 펼친 내용이 그려진 뒤에 옮긴다. 누를 때마다 새 객체라 같은 후보를 다시 눌러도 옮긴다.
+  const [target, setTarget] = useState<{ id: number }>();
+  useEffect(() => {
+    if (target)
+      document
+        .getElementById(`task-knowledge-${target.id}`)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [target]);
+
+  const candidates = groups.flatMap((group) =>
+    group.items
+      .filter((item) => item.cleanupReasons?.length > 0)
+      .map((item) => ({
+        item,
+        // 같은 절 이름을 여러 사이트가 쓰므로 어느 사이트의 것인지 함께 보인다.
+        site: isSite(group) ? group.title : undefined,
+      })),
+  );
 
   function toggle(key: string) {
     setOpenKey(openKey === key ? undefined : key);
@@ -54,9 +69,7 @@ export function TaskKnowledgeList({
 
   function openCandidate(id: number) {
     setOpenKey(rowKeyOf(groups, id));
-    document
-      .getElementById(`task-knowledge-${id}`)
-      ?.scrollIntoView({ block: "nearest" });
+    setTarget({ id });
   }
 
   const sites = groups.filter(isSite);
@@ -78,11 +91,12 @@ export function TaskKnowledgeList({
         <section aria-label="정리 후보" className="space-y-2">
           <h2 className="font-semibold">정리 후보</h2>
           <ul className="space-y-1 rounded-md border border-border p-3">
-            {candidates.map((item) => (
+            {candidates.map(({ item, site }) => (
               <li
                 key={item.id}
                 className="flex flex-wrap items-center gap-x-2 text-sm"
               >
+                {site ? <span className="break-words">{site}</span> : null}
                 <Button
                   variant="link"
                   className="h-auto max-w-full whitespace-normal px-0 text-left"
