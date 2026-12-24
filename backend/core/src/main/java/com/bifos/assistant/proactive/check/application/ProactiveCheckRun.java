@@ -418,13 +418,6 @@ class ProactiveCheckRun implements CheckTurn {
     }
 
 
-    /** 상한으로 멈췄으면 거짓이다. Control Plane 이 멈춘 것이라 대기 메시지를 그대로 보낸다. */
-    @Override
-    public boolean holdPendingOnStop() {
-        return limits.stopReason() == null;
-    }
-
-
     /** 시간 상한 스레드를 깨워 끝내고, 그 뒤로는 상한에 닿아도 멈추기를 부르지 않는다. 줄을 적기 전에 부른다. */
     public void close() {
         limits.close();
