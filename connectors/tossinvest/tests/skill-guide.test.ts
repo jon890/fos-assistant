@@ -268,6 +268,8 @@ test("투자 가설 스킬은 목록을 다시 만들 때 기다리는 고치기
     steps.indexOf('3. 가설의 "다음 확인일"'),
   );
   expect(steps).toContain("`답 기다림(<오늘> 확인 필요)`");
+  // 마지막 칸의 값은 판정 파일에만 있다
+  expect(steps).toContain('`references/watch.md` 의 "목록 줄" 을 따른다');
 });
 
 test("투자 가설 스킬은 이미 오른 가설의 적정 가치를 약속하지 않고 계산할지 묻게 한다", () => {
