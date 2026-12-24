@@ -132,6 +132,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private AgentExecution caller;
     private UUID id;
     private final AtomicInteger clicks = new AtomicInteger();
+    /** 마지막 제출이 비서에게 돌려준 글이다. */
+    private String refusal;
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
     private static final String CARD = "가족카드 •••• 1234";
 
@@ -368,8 +370,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             return !gate.delegated(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class)).refused();
         }
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", true, "", true, auth);
-        return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
-            next -> new ScreenRead(next, after, null)).refused();
+        var outcome = gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
+            next -> new ScreenRead(next, after, null));
+        refusal = String.valueOf(outcome.body().get("message"));
+        return !outcome.refused();
     }
 
 
@@ -734,15 +738,195 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("승인 뒤 로그인 화면만 넘겼다가 돌려받은 구매는 다시 승인받지 않고 한 번 결제한다")
-    void paysOnceAfterLoginScreenReturned() {
+    @DisplayName("승인 뒤 결제로 표시되지 않은 화면을 일반 카드로 넘겼다가 돌려받으면 사람이 거기서 결제했을 수 있어 주문 내역을 확인하기 전에는 누르지 않는다")
+    void doesNotPayAgainAfterPlainScreenHandoff() {
         approvedOnTab();
-        screenApprovals.handOffScreen(user, caller.id(), "tab", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
-        var card = actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab())).findFirst().orElseThrow();
-        handoffCards.close(card, false, HandoffOutcome.DONE);
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("[없음] 돌려받은 뒤 주문 내역에 이 주문이 없으면 다시 승인받지 않고 한 번 결제한다")
+    void paysOnceAfterOrdersAbsent() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(pay()).as("확인하기 전").isFalse();
+
+        // 결제 내역이 없는 사이트도 있어 주문 내역만 읽었으면 충분하다
+        assertThat(checked(true, List.of())).contains("이 주문이 없다", "다시 승인받지 않는다");
 
         assertThat(pay()).isTrue();
         assertThat(clicks).hasValue(1);
+        assertThat(onlyCard().offerId()).as("같은 카드의 승인").isEqualTo(id);
+    }
+
+
+    @Test
+    @DisplayName("[있음] 돌려받은 뒤 주문 내역에 이 주문이 있으면 결제하지 않고 이미 주문됐다고 알리며 완료로 마무리한다")
+    void finishesWhenAlreadyOrdered() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
+
+        assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("이미 주문됐다고 알린다");
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).hasValueSatisfying(reason -> assertThat(reason).contains("다시 결제하거나 구매하지 않는다"));
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("[못 읽음] 돌려받은 뒤 주문 내역을 읽지 못하면 앞선 승인을 거두고 새로 승인받은 뒤에만 결제한다")
+    void asksApprovalAgainWhenOrdersUnreadable() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.DEVICE_CHECK);
+        assertThat(pay()).isFalse();
+
+        assertThat(checked(false, List.of())).contains("앞선 승인을 거뒀다", "purchase_candidates");
+
+        assertThat(pay()).as("거둔 승인").isFalse();
+        assertThat(clicks).hasValue(0);
+        approvesAgain();
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("[애매함] 돌려받은 뒤 이번 주문인지 가릴 수 없는 줄이 있으면 없다고 보지 않고 앞선 승인을 거둔다")
+    void asksApprovalAgainWhenOrdersAmbiguous() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        // 판정 모델이 없다고 해도 넘긴 뒤의 같은 금액 줄은 이번 주문일 수 있다
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+
+        assertThat(checked(true, List.of(seen("다른 이름", 18900L)))).contains("앞선 승인을 거뒀다");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("[확인 뒤 다시 넘김] 내역을 확인한 뒤 화면을 다시 넘겼다가 돌려받으면 앞선 확인으로 결제하지 않고 새로 확인한다")
+    void checksAgainAfterAnotherHandoff() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(pay()).isFalse();
+        String first = checkId();
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+        clock.advance(Duration.ofMinutes(1));
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+
+        assertThat(pay()).as("앞선 확인").isFalse();
+        assertThat(checkId()).isNotEqualTo(first);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("내역을 확인하는 사이에 화면을 넘겼다가 돌려받았으면 그 확인이 없음으로 끝나도 결제하지 않고 다시 확인한다")
+    void checkStartedBeforeReturnIsNotEnough() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(pay()).isFalse();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("일반 카드로 넘긴 화면을 아직 돌려받지 않았으면 결제하지 않고 내역 확인도 시작하지 않고 기다린다")
+    void waitsForPlainScreenReturn() {
+        approvedOnTab();
+        screenApprovals.handOffScreen(user, caller.id(), "tab", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
+
+        assertThat(pay()).isFalse();
+        assertThat(refusal).contains("기다린다").doesNotContain("lookupId");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인하기 전에 넘겼다가 돌려받은 로그인은 주문 내역을 확인하지 않고 한 번 결제한다")
+    void handoffBeforeApprovalNeedsNoCheck() {
+        plainReturned(HandoffNeed.LOGIN);
+        approvedOnTab();
+
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("내역에 없다고 확인했어도 그 사이 결제 카드로 넘긴 주문서가 있으면 앞선 승인으로 결제하지 않는다")
+    void checkDoesNotClearHandedSheet() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(pay()).isFalse();
+        String lookup = checkId();
+        wrapped();
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(report(lookup, true, List.of())).contains("이 주문이 없다");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    /** 앞선 거절이 준 번호다. */
+    private String checkId() {
+        int start = refusal.indexOf("lookupId=") + "lookupId=".length();
+        assertThat(start).as(refusal).isGreaterThan("lookupId=".length());
+        return refusal.substring(start, start + 36);
+    }
+
+
+    /** 비서가 주문 내역만 읽어 보고한다. */
+    private String checked(boolean ordersReadable, List<PaymentHandoffs.Line> lines) {
+        return report(checkId(), ordersReadable, lines);
+    }
+
+
+    private String report(String lookup, boolean ordersReadable, List<PaymentHandoffs.Line> lines) {
+        return paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(lookup), false, lines, ordersReadable, false);
+    }
+
+
+    private PaymentHandoffs.Line seen(String product, long amount) {
+        return new PaymentHandoffs.Line(product, amount, 1, clock.instant(), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
+    }
+
+
+    /** 새 카드를 열어 다시 고른다. */
+    private void approvesAgain() {
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        approvedOnTab();
+    }
+
+
+    /** 결제로 표시하지 않은 화면을 일반 카드로 넘겼다가 1분 뒤 돌려받는다. */
+    private void plainReturned(HandoffNeed need) {
+        screenApprovals.handOffScreen(user, caller.id(), "tab", need, "화면을 확인해 주세요", null, true);
+        var card = actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab()) && row.handoff().closedAt() == null)
+            .findFirst().orElseThrow();
+        clock.advance(Duration.ofMinutes(1));
+        handoffCards.close(card, false, HandoffOutcome.DONE);
+        clock.advance(Duration.ofMinutes(1));
     }
 
 
@@ -760,8 +944,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE)).when(screens).judge(any(), any(), any(), any(), any());
         doReturn(Optional.empty()).when(screens).declineTarget(any(), any(), any());
         paymentHandoffs.open(user.id(), caller.id(), "tab", PaymentHandoffs.Stage.ORDER_SHEET, null);
-        var handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab())).findFirst().orElseThrow();
-        flows.finished(handoff, true);
+        flows.finished(handoff(), true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.WRAPPING);
     }
 

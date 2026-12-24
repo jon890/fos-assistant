@@ -65,6 +65,10 @@ public class McpBrowserActPlan {
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     /** 결제를 이미 보내고 주문 내역으로 결과를 확인하는 중이라는 상태다. */
     public static final String CHECKING_ORDERS = "checking_orders";
+    /** 승인한 뒤 일반 카드로 넘긴 화면을 아직 돌려받지 않아 제출하지 않았다. */
+    public static final String PURCHASE_WAITING_RETURN = "purchase_waiting_return";
+    /** 승인한 뒤 일반 카드로 넘긴 화면을 돌려받고 주문 내역을 확인하지 않아 제출하지 않았다. */
+    public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
     /** 화면을 다시 읽고 새 번호로 조작하라고 답하는 거절의 상태다. */
     private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element");
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
@@ -546,7 +550,8 @@ public class McpBrowserActPlan {
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
                 case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
-                case CHECKING_ORDERS, "purchase_handed_over" -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+                case CHECKING_ORDERS, "purchase_handed_over", PURCHASE_ORDERS_UNCHECKED -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+                case PURCHASE_WAITING_RETURN -> BrowserToolText.PURCHASE_WAITING_RETURN_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));

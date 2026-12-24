@@ -176,6 +176,19 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<ConnectorAction> findPaymentRoots(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
 
 
+    /**
+     * 그 하위 작업이 결제 묶음 없이 사람에게 넘긴 화면이다(로그인, 본인 인증, 모르는 화면, 결제로 표시되지 않은 단추 등). 닫힌 것도 읽는다. 종류로 거르지 않는다. 사람이
+     * 화면을 받았으면 거기서 무엇을 했는지 종류로는 알 수 없다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId is null and a.handoff.need is not null
+              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+            order by a.id
+            """)
+    List<ConnectorAction> findPlainHandoffsOfSubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
+
+
     /** 결제 묶음에 든 줄을 번호 순으로 읽는다. 승인값을 모으고 지금 넘기기를 찾는 데 쓴다. */
     List<ConnectorAction> findByPaymentRootIdOrderByIdAsc(Long paymentRootId);
 

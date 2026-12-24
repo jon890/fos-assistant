@@ -54,6 +54,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     private final HandoffOpenings openings;
     private final ConnectorHandoffs handoffs;
     private final PaymentFlows flows;
+    private final OrderChecks checks;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
@@ -131,6 +132,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
             .map(line -> new PaymentOrderReport.Line(line.product(), line.amountKrw(), line.quantity(), line.orderedAt(), line.orderedOn(),
                 PaymentOrderReport.Source.valueOf(line.source()), line.status(), line.orderKey(), line.options(), line.amountKind()))
             .toList();
-        return flows.report(userId, origin.conversationId(), originExecutionId, lookupId, new PaymentOrderReport(readable, lines, ordersReadable, paymentsReadable));
+        var report = new PaymentOrderReport(readable, lines, ordersReadable, paymentsReadable);
+        return Optional.ofNullable(lookupId).flatMap(id -> checks.report(origin, id, report))
+            .orElseGet(() -> flows.report(userId, origin.conversationId(), originExecutionId, lookupId, report));
     }
 }

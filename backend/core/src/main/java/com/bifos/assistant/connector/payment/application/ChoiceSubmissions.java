@@ -40,6 +40,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     private final LastChoiceOffers offers;
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
+    private final OrderChecks checks;
     private final HandoffOpenings openings;
     private final ConnectorActionBodies bodies;
     private final Clock clock;
@@ -53,14 +54,18 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Claim> claim(AgentExecution caller, Bound bound, Order order) {
-        var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
-        var offer = offers.submitting(caller, bound, order, approvedAt -> flows.sheetHandedSince(caller.userId(), scope, approvedAt));
+        var scope = scope(caller);
+        var offer = offers.submitting(caller, bound, order, (approvedAt, check) -> {
+            if (flows.sheetHandedSince(caller.userId(), scope, approvedAt)) {
+                throw new HandedAfterApproval();
+            }
+            checks.require(caller, approvedAt, check);
+        });
         if (offer.isEmpty()) {
             return Optional.empty();
         }
         Instant now = clock.instant();
-        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), now, order.product(),
-            order.store(), order.options(), order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+        var attempt = attempt(order, now);
         var previous = offers.previousPayment(caller);
         if (previous.isPresent()) {
             var rootId = previous.get();
@@ -79,7 +84,24 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     }
 
 
-    private static ConnectorAction action(AgentExecution caller, String key, String tab, Instant now) {
+    @Override
+    public String checkOrders(AgentExecution caller) {
+        return checks.request(caller);
+    }
+
+
+    static PaymentFlow.Scope scope(AgentExecution caller) {
+        return new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
+    }
+
+
+    static ChoicePayment.Attempt attempt(Order order, Instant at) {
+        return new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), at, order.product(), order.store(), order.options(),
+            order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+    }
+
+
+    static ConnectorAction action(AgentExecution caller, String key, String tab, Instant now) {
         var policy = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
         String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
         return ConnectorAction.decided(caller.userId(), ControlPlaneActions.CONNECTOR_ID, caller.agentId(), caller,

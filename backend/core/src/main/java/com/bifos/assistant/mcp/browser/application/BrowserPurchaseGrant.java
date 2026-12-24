@@ -393,6 +393,11 @@ public class BrowserPurchaseGrant {
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
         } catch (PurchaseSubmissions.HandedAfterApproval ex) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_handed_over", "message", HANDED_OVER));
+        } catch (PurchaseSubmissions.HandoffOpen ex) {
+            return new PurchaseActOutcome(true, Map.of("status", McpBrowserActPlan.PURCHASE_WAITING_RETURN, "message",
+                "승인한 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 결제 단추를 누르지 않았다. 사람이 마칠 때까지 기다린다."));
+        } catch (PurchaseSubmissions.OrdersUnchecked ex) {
+            return new PurchaseActOutcome(true, Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message", submissions.checkOrders(caller.originExecution())));
         }
         if (claim.isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));

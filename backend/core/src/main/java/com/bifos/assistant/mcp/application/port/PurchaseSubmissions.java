@@ -31,8 +31,20 @@ public interface PurchaseSubmissions {
     final class HandedAfterApproval extends RuntimeException {
     }
 
+    /** 승인한 뒤 일반 카드로 넘긴 화면을 사람이 아직 돌려주지 않았다. */
+    final class HandoffOpen extends RuntimeException {
+    }
+
+    /** 승인한 뒤 일반 카드로 넘긴 화면을 돌려받고 주문 내역을 아직 확인하지 않았다. {@link #checkOrders} 로 확인을 시작한다. */
+    final class OrdersUnchecked extends RuntimeException {
+    }
+
 
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);
+
+
+    /** 결제 전 내역 확인을 시작한다. 비서가 내역을 읽어 보고하라는 글을 돌려준다. */
+    String checkOrders(AgentExecution caller);
 
 
     void notSent(AgentExecution caller, Claim claim);
