@@ -69,7 +69,8 @@ public class LoginJudging {
 
     /**
      * 판정 식으로 만든 카드({@code formState})를 그 탭의 판단으로 바꾼다. 광고처럼 글이 계속 바뀌는 화면에서도 카드가 서도록, 판단하는 사이 지문이 바뀌었어도 앞서
-     * 시작한 판단의 답을 {@link #applyFollowed} 의 확인을 거쳐 쓴다. 보인 카드가 지금 화면에도 맞으면 지문이 1초 그대로일 때만 다시 판단한다.
+     * 시작한 판단의 답을 {@link #applyFollowed} 의 확인을 거쳐 쓴다. 보인 카드가 지금 화면에도 맞으면 지문이 1초 그대로일 때만 다시 판단한다. 호출 상한에
+     * 닿아도 보인 카드의 입력 칸이 지금 화면에 있으면 그 카드를 남긴다.
      *
      * @param tab 판단할 탭. 로그인 탭이 없으면 멈춘 탭이다
      * @param after 넣거나 누른 뒤의 화면인가. 참이면 판정 식이 이미 화면이 그대로이기를 기다렸으니 1초를 다시 기다리지 않고 앞 카드도 돌려주지 않는다
@@ -99,14 +100,15 @@ public class LoginJudging {
         }
         if (found.isEmpty()) {
             Instant now = clock.instant();
+            boolean kept = !after && shownInputsKept(entry, digest, tab);
             JudgeSlot.Start start = after ? entry.judges.begin(print, now, false)
-                : entry.judges.beginChanging(print, shownFits(entry, digest, tab) ? null : digest.formPrint(), now);
+                : entry.judges.beginChanging(print, shownFits(entry, digest, tab) ? null : digest.formPrint(), kept, now);
             if (start == JudgeSlot.Start.STARTED) {
                 startJudging(entry, digest, print);
                 entry.started = new LoginEntry.StartedJudging(print, entry.presses, tab);
                 found = entry.judges.result(print);
             } else if (start == JudgeSlot.Start.LIMIT) {
-                return failed(entry, formState);
+                return kept ? state(entry, tab, entry.shown, formState) : failed(entry, formState);
             }
         }
         if (found.isEmpty()) {
@@ -171,6 +173,18 @@ public class LoginJudging {
             return printOf(entry, shown.digest()).equals(entry.movingStuck);
         }
         return digest.keepsInputs(shown.digest(), chosenInputs(judgment)) && digest.keepsElements(shown.digest(), chosenTargets(judgment));
+    }
+
+
+    /**
+     * 카드에 보인 입력 칸이 같은 탭의 같은 문서에 그대로 있는가. {@link #shownFits} 와 달리 누를 곳의 번호가 밀린 것은 보지 않는다. 누르거나 넣을 때 그 요소를
+     * 화면에서 다시 확인하므로 카드를 보이는 데는 문제가 없다. 판단이 없거나 넘어가는 중인 카드는 거짓이다.
+     */
+    private static boolean shownInputsKept(LoginEntry entry, LoginScreenDigest digest, String tab) {
+        JudgeSlot.Result shown = entry.shown;
+        return shown != null && shown.judgment() != null && tab.equals(entry.shownTab) && sameDocument(shown.digest(), digest)
+            && LoginJudgment.statusOf(shown.judgment(), acted(entry)) != JudgeStatus.MOVING && !digest.hasNewLoginInput(shown.digest())
+            && digest.keepsInputs(shown.digest(), chosenInputs(shown.judgment()));
     }
 
 

@@ -38,6 +38,10 @@ public final class JudgeSlot {
     /** 지문이 계속 바뀌는 동안 그대로인 로그인 칸의 열쇠와 그것을 처음 본 시각이다. */
     private String form;
     private Instant formAt;
+    /** 카드를 보인 채 바뀌는 화면을 다시 판단한 로그인 칸의 열쇠, 그 횟수, 마지막으로 시작한 시각이다. */
+    private String repeated;
+    private int repeats;
+    private Instant repeatedAt;
 
 
     /**
@@ -112,17 +116,26 @@ public final class JudgeSlot {
 
     /**
      * 뒤에서 시작하는 판단의 자리를 잡는다. 지문이 {@link #STEADY} 동안 그대로이거나, 지문은 계속 바뀌어도 {@code formPrint} 가 {@link #CHANGING} 동안
-     * 그대로면 잡는다.
+     * 그대로면 잡는다. 카드가 보이는데 단추 번호만 밀려 같은 칸을 되풀이해 판단하면 그 간격을 두 배씩 늘려, 카드를 열어 둔 동안 호출 상한을 다 쓰지 않는다.
      *
      * @param formPrint 로그인에 쓰는 칸의 열쇠({@link LoginScreenDigest#formPrint}). 지문이 그대로일 때만 판단하려면 null 이다
+     * @param shown 보인 카드의 입력 칸이 지금 화면에도 있는가. 참이면 되풀이하는 간격을 늘린다
      */
-    public synchronized Start beginChanging(String print, String formPrint, Instant now) {
+    public synchronized Start beginChanging(String print, String formPrint, boolean shown, Instant now) {
         if (formPrint == null || !formPrint.equals(form)) {
             form = formPrint;
             formAt = now;
         }
-        boolean waited = formPrint != null && Duration.between(formAt, now).compareTo(CHANGING) >= 0;
-        return begin(print, now, !waited);
+        boolean repeating = shown && formPrint != null && formPrint.equals(repeated);
+        boolean waited = formPrint != null && Duration.between(formAt, now).compareTo(CHANGING) >= 0
+            && (!repeating || Duration.between(repeatedAt, now).compareTo(CHANGING.multipliedBy(1L << repeats)) >= 0);
+        Start start = begin(print, now, !waited);
+        if (start == Start.STARTED && shown && formPrint != null) {
+            repeats = repeating ? repeats + 1 : 1;
+            repeated = formPrint;
+            repeatedAt = now;
+        }
+        return start;
     }
 
 
