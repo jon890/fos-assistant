@@ -51,7 +51,7 @@ const readPage = (
   loginScreen,
 ) => {
   const parts = screenParts();
-  const { visible, selector, labelText, topAt, blockOf } = parts;
+  const { visible, selector, labelText, above, holds, topAt, blockOf } = parts;
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
@@ -420,14 +420,15 @@ const readPage = (
   const coverOf = (el) => {
     if (blockOf(el, { still: true }) !== "covered") return null;
     let root = topAt(el);
-    while (root.parentElement && !root.parentElement.contains(el))
-      root = root.parentElement;
+    for (let node = root; node && !holds(node, el); node = above(node))
+      // slot 은 자리만 나타내고 이름과 크기가 없다
+      if (node.localName !== "slot") root = node;
     return root;
   };
   // 덮은 요소가 차지하는 자리다. 크기가 없는 껍데기 안에 고정된 팝업이 있어 눌린 요소부터 바깥까지 합친다
   const areaOf = (hit, root) => {
     const area = { left: Infinity, top: Infinity, right: 0, bottom: 0 };
-    for (let node = hit; node; node = node.parentElement) {
+    for (let node = hit; node; node = above(node)) {
       const box = node.getBoundingClientRect();
       if (box.width > 0 && box.height > 0) {
         area.left = Math.min(area.left, box.left);
@@ -441,8 +442,8 @@ const readPage = (
   };
   // 화면 위에 떠서 지금 바로 누를 수 있는 요소인가. 문서 끝에 붙인 팝업의 단추를 요소 수 상한 뒤에서도 남길 때 본다
   const floating = (el) => {
-    if (!el.contains(topAt(el))) return false;
-    for (let node = el; node; node = node.parentElement)
+    if (!holds(el, topAt(el))) return false;
+    for (let node = el; node; node = above(node))
       if (
         getComputedStyle(node).position === "fixed" ||
         node.matches("dialog[open]")
@@ -1986,9 +1987,9 @@ const readPage = (
         const box = node.getBoundingClientRect();
         const y = box.top + box.height / 2;
         for (
-          let outer = node.parentElement;
-          outer && root.contains(outer);
-          outer = outer.parentElement
+          let outer = above(node);
+          outer && holds(root, outer);
+          outer = above(outer)
         ) {
           const view = outer.getBoundingClientRect();
           if (
@@ -2009,9 +2010,9 @@ const readPage = (
           row.effect === "locked"
         )
           return false;
-        const inside = root.contains(node);
+        const inside = holds(root, node);
         const top = topAt(node);
-        if (!top || !node.contains(top)) return inside && scrolled(node);
+        if (!top || !holds(node, top)) return inside && scrolled(node);
         const box = node.getBoundingClientRect();
         const x = box.left + box.width / 2;
         const y = box.top + box.height / 2;

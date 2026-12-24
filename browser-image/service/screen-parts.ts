@@ -152,12 +152,6 @@ export const screenParts = () => {
     const box = lines.length > 1 ? lines[0] : el.getBoundingClientRect();
     return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   };
-  // 그 자리를 누르면 실제로 눌리는 요소다. 보이는 영역 밖이면 null 이다
-  const topAt = (el, { x, y } = pointOf(el)) =>
-    x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
-      ? null
-      : document.elementFromPoint(x, y);
-
   /** 요소를 누를 자리다. 지금 보이는 영역 밖이면 null 이다. */
   const shownPoint = (el) => {
     const point = pointOf(el);
@@ -172,6 +166,7 @@ export const screenParts = () => {
   // 화면에 그려지는 차례의 부모다. 웹 컴포넌트(shadow root) 안에서는 그것을 품은 요소로 올라간다
   const above = (node) =>
     node.assignedSlot || node.parentElement || node.getRootNode().host || null;
+  /** outer 가 node 이거나 node 를 품는가. contains 와 달리 웹 컴포넌트의 경계를 넘어 본다. */
   const holds = (outer, node) => {
     for (let each = node; each; each = above(each))
       if (each === outer) return true;
@@ -210,6 +205,15 @@ export const screenParts = () => {
       return group.flatMap((node) => (node === layer ? [node] : open(node)));
     };
     return el.getRootNode().elementsFromPoint(x, y).flatMap(open);
+  };
+  /**
+   * 그 자리를 누르면 실제로 눌리는 가장 안쪽 요소다. 보이는 영역 밖이면 null 이다. 덮였는지와 무엇이 덮었는지를 보는 곳은 모두 이것으로 맨 위
+   * 요소를 찾고 holds 로 품는지 본다. 한쪽만 document.elementFromPoint 나 contains 를 쓰면 서로 다른 요소를 덮개로 본다.
+   */
+  const topAt = (el, { x, y } = pointOf(el)) => {
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
+    const top = el.getRootNode().elementFromPoint(x, y);
+    return top?.shadowRoot ? layersAt(el, x, y)[0] : top;
   };
 
   const wide = (layer) => {
@@ -347,20 +351,21 @@ export const screenParts = () => {
       up += Math.max(0, roomY - page.scrollTop);
       down += page.scrollTop;
     }
-    const layers = layersAt(el, x, y);
-    const hit = layers[0];
+    const hit = topAt(el, { x, y });
     if (!hit || holds(el, hit) || near(hit, "label")?.control === el) return "";
     // 눌린 요소가 대상을 품은 조상이면 덮은 것이 아니다. 대상이 누르기를 받지 않거나 조상의 꾸밈이 덮은 것이다
     const passive = getComputedStyle(el).pointerEvents === "none";
     if (holds(hit, el)) return passive ? "disabled" : "";
-    if (still || wide(hit) || near(hit, "dialog:modal")) return "covered";
+    // 대상까지 품은 모달은 덮개가 아니다. 그 안의 고정 머리글은 굴려서 피한다
+    const modal = near(hit, "dialog:modal");
+    if (still || wide(hit) || (modal && !holds(modal, el))) return "covered";
     // 누르기를 받지 않는 요소의 자리에는 그 아래 요소가 잡힐 뿐이다
     if (passive) return "disabled";
     const typed =
       el.matches("select, textarea, input") &&
       !["button", "submit", "reset", "image"].includes(el.type);
     // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다
-    for (const layer of layers) {
+    for (const layer of layersAt(el, x, y)) {
       if (holds(layer, el) || holds(el, layer)) break;
       if (wide(layer)) return "covered";
       let float = null;
@@ -399,6 +404,8 @@ export const screenParts = () => {
     identityFilled,
     watchPasswords,
     wasPassword,
+    above,
+    holds,
     topAt,
     shownPoint,
     blockOf,

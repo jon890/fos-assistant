@@ -65,6 +65,32 @@ test(
     );
 
     await t.test(
+      "모달 안에서 고정 머리글 밑에 들어간 단추는 굴리면 눌리므로 눌리는 것으로, 모달 밖의 단추는 덮인 것으로 알린다",
+      async () => {
+        const dialog = (inside: string) =>
+          `<dialog style="padding:0;margin:0;border:0;width:600px;height:400px;overflow:auto">
+             <div style="position:fixed;top:0;left:0;width:600px;height:60px;background:#fff">머리글</div>${inside}</dialog>`;
+        const content = `<div style="height:1200px;padding-top:100px"><button>안쪽</button></div>`;
+        for (const [name, html] of [
+          ["문서의 모달", dialog(content)],
+          [
+            "웹 컴포넌트의 모달",
+            `<x-modal><template shadowrootmode="open">${dialog("<slot></slot>")}</template>${content}</x-modal>`,
+          ],
+        ]) {
+          await show(`<button>바깥</button>${html}`);
+          await page.evaluate(() => {
+            const root = document.querySelector("x-modal")?.shadowRoot;
+            const modal = (root ?? document).querySelector("dialog")!;
+            modal.showModal();
+            modal.scrollTop = 80;
+          });
+          assert.deepEqual(await blocks(), { 바깥: "covered", 안쪽: "" }, name);
+        }
+      },
+    );
+
+    await t.test(
       "본문이 따로 스크롤되는 화면에서 굴리면 보이는 단추는 눌리는 것으로, 접힌 단추는 접힌 것으로 알린다",
       async () => {
         const content = `<button>위</button><p style="height:1500px">본문</p><button>아래</button>
