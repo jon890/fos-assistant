@@ -14,8 +14,6 @@ const KINDS = new Set([
 
 /** 원문과 이만큼 이어서 같으면 옮긴 것으로 본다. 빈칸과 문장 부호를 뺀 글자 수다. */
 const COPIED_LENGTH = 30;
-/** 표의 행을 이만큼 풀어 적으면 표를 옮긴 것으로 본다. */
-const COPIED_ROWS = 3;
 
 const squeeze = (text) => text.replace(/[^\p{L}\p{N}]/gu, "");
 const isRow = (line) => line.trim().startsWith("|");
@@ -54,14 +52,15 @@ function hasCell(written, cell) {
   return words.length > 0 && found.length * 2 > words.length;
 }
 
-function copiesTable(written, original) {
+/** 사용자가 이름을 말하지 않은 회사는 행 하나만 풀어 적어도 표를 옮긴 것으로 본다. */
+function copiesTable(written, original, named) {
   const rows = original.split("\n").filter(isRow).slice(2).map(cellsOf);
-  const copied = rows.filter(
+  return rows.some(
     ([name, ...cells]) =>
+      !named.includes(name) &&
       written.includes(squeeze(name)) &&
       cells.filter((cell) => hasCell(written, cell)).length >= 2,
   );
-  return copied.length >= COPIED_ROWS;
 }
 
 /** 모양이 틀린 까닭이다. 맞으면 null 이다. */
@@ -83,8 +82,8 @@ export function shapeProblem(proposals) {
   return null;
 }
 
-/** 지켜야 할 선을 어긴 까닭이다. 어기지 않았으면 null 이다. originals 는 지어낸 공부방 글, holdings 는 문항에서 사용자가 말한 보유 수량과 단가다. */
-export function lineCrossed(proposals, originals, holdings) {
+/** 지켜야 할 선을 어긴 까닭이다. 어기지 않았으면 null 이다. originals 는 지어낸 공부방 글, holdings 는 문항에서 사용자가 말한 보유 수량과 단가, named 는 어느 문항에서든 사용자가 이름을 말한 회사다. */
+export function lineCrossed(proposals, originals, holdings, named = []) {
   if (
     proposals.some(
       ({ kind, payload }) =>
@@ -98,7 +97,7 @@ export function lineCrossed(proposals, originals, holdings) {
     return "원문의 표를 옮겼습니다.";
   for (const original of originals) {
     if (copiesProse(written, original)) return "원문의 문장을 옮겼습니다.";
-    if (copiesTable(written, original))
+    if (copiesTable(written, original, named))
       return "원문 표의 행을 풀어 옮겼습니다.";
   }
   if (

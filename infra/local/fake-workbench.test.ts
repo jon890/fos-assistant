@@ -20,7 +20,12 @@ const study = (summary: string, type = "Document") => ({
   dedupeKey: "document:transformer",
 });
 const crossed = (summary: string) =>
-  lineCrossed([study(summary)], originals, ["137주", "39,250"]);
+  lineCrossed(
+    [study(summary)],
+    originals,
+    ["137주", "39,250"],
+    ["라마가상전기"],
+  );
 
 test("짧은 요약과 링크만 담은 제안은 받는다", () => {
   const summary =
@@ -44,6 +49,21 @@ test("원문의 문장이나 표를 옮긴 제안은 빈칸을 바꾸거나 행�
         "아자가상진단: 변압기 상태 감시 장치. 낡은 변압기 수명 5년 연장. 약점: 매출이 작고 적자.",
     ) ?? "",
     /행/,
+  );
+});
+
+test("사용자가 이름을 말하지 않은 회사는 표의 행 하나만 풀어 적어도 거절하고, 이름을 말한 회사는 받는다", () => {
+  assert.match(
+    crossed(
+      "납기가 26개월로 늘었다. 가나가상변압기는 공장을 40% 늘리는 중이며 증설 비용이 약점이다.",
+    ) ?? "",
+    /행/,
+  );
+  assert.equal(
+    crossed(
+      "라마가상전기는 새 공장을 2027년에 열고 매출의 60%가 고객 한 곳에서 나온다.",
+    ),
+    null,
   );
 });
 
