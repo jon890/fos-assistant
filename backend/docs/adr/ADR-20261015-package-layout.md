@@ -71,7 +71,7 @@
 | `connector.handoff` | 플러그인이 사람에게 화면을 넘긴 호출의 기록, 알림과 대화의 카드, 다음 turn 에서 닫기 |
 | `connector.workloop` | 로그인 카드 만료, 새 로그인 시도로의 대기 이동과 사이트 변경 선택 |
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn. 카드 조회와 넘기기는 `connector.handoff` 를 쓴다 |
-| `connector.browserlock` | 브라우저 잠금의 넘기기 쪽 일. 사람 차지를 만드는 카드 읽기, 차례 줄 열쇠의 상태, 가져간 일의 넘기기 적기, 돌려주기 이어 가기(2026-12-08 브라우저 잠금 PR1 에서 더함. `connector.handoff.application` 이 클래스 상한에 닿아 있었다) |
+| `connector.browserlock` | 브라우저 잠금의 넘기기 쪽 일. 사람 차지를 만드는 카드 읽기, 차례 줄 열쇠의 상태, 카드를 마친 뒤 이어 가기(2026-12-08 브라우저 잠금 PR1 에서 더함. `connector.handoff.application` 이 클래스 상한에 닿아 있었다) |
 | `connector.payment` | 결제 넘기기의 결제 묶음 상태와 전이, 화면 판단, 주문 대조, 다시 누르기와 확정 단추의 지금 구현, 시간 제한과 기동 정리. 승인, 주문서, 넘기기를 쓰므로 맨 위에 두고, 그 아래 하위 기능은 `connector.approval.application.port` 의 포트로 묶음 전이를 부른다(2026-12-13 결제 넘기기 PR1 에서 더함, [결제 넘기기 설계](../../../docs/features/connectors/payment-handoff/design.md)) |
 | `proactive.check` | 먼저 살펴보기 turn, 결과 계약의 검사, 보고와 되풀이 판정 |
 | `proactive.seed` | 배포 때 있던 사용자마다 한 번 도는 개인 지식 처음 채우기 작업(2026-12-04 개인 지식 그래프 PR1 다에서 더함. `proactive.check.application` 이 클래스 상한에 닿아 있었다) |
