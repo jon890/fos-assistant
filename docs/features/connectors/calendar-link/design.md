@@ -1,11 +1,12 @@
 # 타임트리와 구글 캘린더를 함께 읽고 쓰기 기술 설계
 
-스펙: [`spec.md`](spec.md). 아직 구현하지 않았다. 스펙의 미결정 세 항목은 권장안을 따라 썼고, 사용자가 다르게 정하면 이 문서를 먼저 고친다.
+스펙: [`spec.md`](spec.md). 구글 캘린더의 연결과 읽기(PR1)를 구현했고 쓰기(PR2)와 비서 지침(PR3)은 아직이다.
 
 서버는 일정을 읽고 쓰는 길과 안전 경계만 준다. 어느 캘린더에 넣을지, 무엇이 비슷한 일정인지, 두 일정이 같은 것인지는 비서가 정한다.
 
 ## 지금 흐름
 
+이 기능을 만들기 전의 흐름이다. PR1 뒤에는 구글 일정 읽기만 플러그인으로 간다.
 구글 캘린더 플러그인이 없어 두 캘린더가 모두 사이트 로그인과 화면 조작으로 간다. 어디에 넣을지 정하는 지침이 없어 사용자가 말하거나 비서가 그때그때 고른다.
 
 ```mermaid
@@ -200,7 +201,8 @@ flowchart TD
 | `verify.tool` | `list_google_calendars` |
 | `owned_sites` | 적지 않는다(스펙 DECISION14) |
 
-권한 두 개는 구글 API 명세에서 고른 가장 작은 조합이다. `calendar.events` 하나로는 캘린더 목록을 읽지 못한다. 미결정 3 이 "내 소유에만 쓰기" 로 정해지면 `calendar.events.owned` 와 `calendar.events.readonly` 로 바꾼다.
+권한 두 개는 구글 API 명세에서 읽기와 쓰기를 모두 하는 데 고른 가장 작은 조합이다. `calendar.events` 하나로는 캘린더 목록을 읽지 못한다.
+읽기만 있는 PR1 부터 `calendar.events` 를 받는다. `calendar.events.readonly` 로 시작하면 PR2 를 배포할 때 연결한 사용자가 모두 다시 연결해야 한다. 그동안 쓰지 못하게 막는 것은 서버의 허용 목록이다. PR1 의 목록에는 `GET` 셋만 있다.
 
 ### 도구
 
@@ -217,7 +219,17 @@ flowchart TD
 | `delete_google_calendar_event` | WRITE | 일정 하나나 반복 일정의 그날 것 하나를 지우고 지운 값을 돌려준다 |
 | `restore_google_calendar_event` | WRITE | 지운 일정 하나를 되살린다 |
 
-- **시간.** 시간 있는 일정은 시차까지 적은 시각을 받고, 말하지 않은 시간대는 서비스 시간대로 본다. 종일 일정은 마지막 날까지 포함한 날짜로 받고, 끝 날짜를 포함하지 않는 구글 꼴로 서버가 바꾼다. 끝 시각을 말하지 않았으면 비서가 정하고 답에 적는다
+조회 도구의 인자와 결과:
+
+| 도구 | 인자 | 결과 |
+| --- | --- | --- |
+| `list_google_calendars` | 없다 | `calendars`(`id`, `name`, `primary`, `owned`, `writable`, `busy_only`), `truncated` |
+| `list_google_calendar_events` | `start_date`, `end_date`(필수, 마지막 날 포함, 366일까지), `query`, `calendar_ids`(비우면 모두), `max_results`(기본 100, 최대 250) | `events`(`id`, `calendar_id`, `calendar`, `title`, `start`, `end`, `all_day` 와 있을 때만 `location`, `recurring`, `busy_only`, `shows_as_free`, `type`, `has_other_guests`, `my_response`), `unread`(`calendar_id`, `calendar`, `reason`), `truncated` |
+| `get_google_calendar_event` | `calendar_id`, `event_id` | 목록의 칸과 `deleted`, `whole_series`, `memo`, `memo_truncated`, `guests`, `guests_truncated`, `link` |
+
+- **읽지 못한 캘린더.** 일부만 실패하면 나머지 일정과 `unread` 를 돌려주고, 고른 캘린더가 모두 실패하면 빈 목록이 아니라 오류다. 시간만 공개된 캘린더는 낱말로 찾을 수 없으므로 `query` 가 있으면 `unread` 에 `busy_only_cannot_search` 로 넣는다. 도구 호출 하나의 전체 시간 상한이 지나면 남은 캘린더도 `unread` 다
+- **바쁨.** 시간만 공개된 캘린더의 일정과, 공유받은 캘린더에서 주인이 비공개로 둔 일정은 제목 없이 `busy_only` 로 준다
+- **시간.** 시간 있는 일정은 시차까지 적은 시각을 받고, 말하지 않은 시간대는 서비스 시간대로 본다. 결과의 시각도 서비스 시간대다. 종일 일정은 마지막 날까지 포함한 날짜로 받고, 끝 날짜를 포함하지 않는 구글 꼴로 서버가 바꾼다. 끝 시각을 말하지 않았으면 비서가 정하고 답에 적는다
 - **바깥 글.** 일정의 제목과 메모는 다른 사람이 쓴 글일 수 있다. 길이를 자르고 지시가 아니라는 안내를 붙인다
 - **허용 목록.** 서버가 부르는 메서드와 경로를 목록으로 두고 밖이면 실패시킨다. 캘린더 지우기와 비우기, 공유 설정은 목록에 없다
 
@@ -234,7 +246,7 @@ flowchart TD
 
 1. 일정 ID 와 함께 비서가 읽은 제목과 시작 시각을 받는다. 지금 값과 다르면 쓰지 않는다. 읽은 때와 쓰는 때 사이의 변경은 구글의 버전 값(`etag`)을 조건으로 보내 막는다
 2. 반복 일정 전체를 가리키는 ID 는 거절한다. 그날 것의 ID 만 받는다
-3. 다른 참석자가 있는 일정은 거절하고 링크를 돌려준다(미결정 2 의 권장안)
+3. 다른 참석자가 있는 일정은 거절하고 링크를 돌려준다(스펙 DECISION18)
 4. 생일이나 Gmail 이 만든 일정처럼 보통 일정이 아닌 것은 거절한다
 5. 쓴 뒤 다시 읽어 확인한다. 답을 받지 못했을 때도 다시 읽어 됐는지 본다
 
@@ -272,7 +284,8 @@ flowchart TD
 
 | 코드 | 언제 | 복구 |
 | --- | --- | --- |
-| `GOOGLE_CALENDAR_UNAUTHORIZED` | 토큰이 거절됐다 | 다시 연결. 조회 도구는 연결 카드(`handoff.need: connection`)로 돌려준다 |
+| `GOOGLE_CALENDAR_UNAUTHORIZED` | 토큰이 거절됐다 | 다시 연결. 조회 도구는 연결 카드(`handoff.need: connection`)로 돌려주고, 연결 확인에 쓰는 `list_google_calendars` 는 오류로 돌려준다 |
+| `GOOGLE_CALENDAR_FORBIDDEN` | 구글이 권한 부족이나 한도가 아닌 까닭으로 막았다. 앱에서 Calendar API 를 켜지 않았거나 회사 관리자가 막은 때다 | 앱 설정을 확인하도록 안내한다. 다시 연결해도 풀리지 않는다 |
 | `GOOGLE_CALENDAR_READ_ONLY` | 쓰기 권한이 없는 캘린더다 | 쓸 수 있는 캘린더를 고른다 |
 | `GOOGLE_CALENDAR_NOT_FOUND` | 캘린더나 일정이 없다 | 다시 찾는다 |
 | `GOOGLE_CALENDAR_TARGET_CHANGED` | 읽은 제목이나 시작이 지금과 다르다 | 다시 읽는다 |
@@ -337,6 +350,7 @@ PR 을 열기 전에 변경 브랜치의 로컬 스택에서 실제 모델과 �
 | 버전 값(`etag`) 조건이 고치기, 옮기기, 지우기에 모두 먹는가 | 쓰기 직전에 다시 읽어 대조하고 남는 틈을 적는다 |
 | 공유받은 캘린더의 일정을 지우면 누구 휴지통에 가는가 | 답의 되살리기 안내를 고친다 |
 | 타임트리에 정말 되살리기가 없고, 웹 화면에서 "이 일정만" 을 고를 수 있는가 | 지우기 절과 되살릴 수 있는 범위를 고친다 |
+| 시간만 공개된 캘린더와 비공개 일정을 구글이 제목 없이 주는가. 그 캘린더에 낱말 검색을 보내면 어떻게 답하는가 | 바쁨 판정과 `busy_only_cannot_search` 를 고친다 |
 | 타임트리 약관의 자동 접근 조항 | `terms` 절에 적고, 금지가 뚜렷하면 구현 전에 사용자에게 알린다 |
 
 ## 문서와 ADR

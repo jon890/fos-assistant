@@ -8,7 +8,7 @@ fos-assistant는 가족이나 작은 그룹이 자기 서버에서 함께 쓰는
 
 - **대화**에서 기본 비서에게 말을 걸고, 비서가 도구를 쓰거나 다른 에이전트에게 일을 맡기는 과정을 본다. [대화 화면](docs/features/chat/chat/README.md)
 - **할 일**에서 비서가 먼저 알려 준 내용과 사람이 처리할 일을 확인한다. [먼저 알리기와 할 일](docs/features/proactive/attention/README.md)
-- **연결**에서 외부 서비스 계정을 연결하고, 그 연결을 쓸 에이전트를 정한다. [플러그인 연결](docs/features/connectors/connector/README.md)
+- **연결**에서 외부 서비스 계정을 연결하고, 그 연결을 쓸 에이전트를 정한다. Gmail, 구글 캘린더(읽기), GitHub, 토스증권 같은 플러그인이 있다. [플러그인 연결](docs/features/connectors/connector/README.md)
 - **설정**에서 에이전트와 기억을 관리하고, 지난 대화를 보관함에서 읽는다. [기능 문서](docs/features/README.md)
 
 ## 브라우저로 일 맡기기
