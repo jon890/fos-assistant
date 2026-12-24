@@ -165,11 +165,11 @@ test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 unit 검사 �
   assert.deepEqual(running(["plugin-changes/gmail/search.minor.md"]), []);
 });
 
-test("공용 playbook 이력 사본만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
+test("공용 playbook 사본만 바뀌면 언제나 도는 unit 검사 밖의 job 은 돌지 않는다", () => {
   assert.deepEqual(
     running([
-      "playbook-history/browser/PLAYBOOK.md",
-      "playbook-history/example-org/references/flow.md",
+      "playbook/browser/PLAYBOOK.md",
+      "playbook/example-org/references/flow.md",
     ]),
     [],
   );
