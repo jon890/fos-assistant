@@ -74,7 +74,7 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
         JsonNode models = entry == null ? null : entry.get("models");
         JsonNode installable = entry == null ? null : entry.get("installable");
         if (id == null || categoryName == null || providerLabel == null || hermesProvider == null
-            || models == null || !models.isArray() || models.isEmpty() || installable == null || !installable.isBoolean()) {
+            || models == null || !models.isArray() || installable == null || !installable.isBoolean()) {
             return null;
         }
         List<ModelProviderDeclaration.Model> parsed = new ArrayList<>();
@@ -82,7 +82,7 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
             String modelId = text(model, "id");
             String label = text(model, "label");
             List<String> efforts = texts(model.get("efforts"));
-            if (modelId == null || label == null || efforts == null || efforts.isEmpty()) {
+            if (modelId == null || label == null || efforts == null) {
                 return null;
             }
             parsed.add(new ModelProviderDeclaration.Model(modelId, label, efforts));
@@ -93,7 +93,24 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
         }
         return new ModelProviderDeclaration(
             id, categoryName, providerLabel, hermesProvider, parsed, readers, installable.booleanValue(),
-            credentialOf(id, entry.get("credential")), pricingOf(entry.get("pricing")), failuresOf(id, entry.get("failures")));
+            credentialOf(id, entry.get("credential")), pricingOf(entry.get("pricing")), failuresOf(id, entry.get("failures")), catalogOf(id, entry));
+    }
+
+
+    /** 모델 목록 칸이다. {@code modelsRead} 가 없으면 이 칸을 모르는 옛 plugin 이라 null 이다. 정규식을 읽지 못하면 추가만 막는다. */
+    private static ModelProviderDeclaration.ModelCatalog catalogOf(String id, JsonNode entry) {
+        JsonNode read = entry.get("modelsRead");
+        if (read == null || !read.isBoolean()) {
+            return null;
+        }
+        String version = text(entry, "runtimeVersion");
+        String prefix = text(entry, "modelNamePrefix");
+        try {
+            return new ModelProviderDeclaration.ModelCatalog(read.booleanValue(), version, text(entry, "modelIdPattern"), prefix);
+        } catch (PatternSyntaxException ex) {
+            log.warn("모델 이름 형식을 읽지 못해 모델을 추가할 수 없는 선언으로 본다 id={}", id);
+            return new ModelProviderDeclaration.ModelCatalog(read.booleanValue(), version, null, prefix);
+        }
     }
 
 

@@ -11,7 +11,7 @@ import com.bifos.assistant.connector.offer.application.dto.PurchaseTask;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;

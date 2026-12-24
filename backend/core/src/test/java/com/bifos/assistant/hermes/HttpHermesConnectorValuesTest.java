@@ -9,8 +9,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.application.dto.ConnectorRequestValues;
 import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindValues;

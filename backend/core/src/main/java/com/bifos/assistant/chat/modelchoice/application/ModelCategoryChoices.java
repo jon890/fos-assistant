@@ -85,7 +85,7 @@ public class ModelCategoryChoices {
                 ModelCategoryKind.PERSONAL,
                 listed,
                 listed ? defaultTierOf(tiers, setting.defaultTier()) : null,
-                listed ? filledViews(tiers, provider) : List.of()));
+                listed ? filledViews(tiers, provider, declaration) : List.of()));
             if (storedHere) {
                 selected = id;
             }
@@ -195,9 +195,12 @@ public class ModelCategoryChoices {
     }
 
 
-    private static List<ModelTierOptions.Tier> filledViews(List<ModelSetting.Stop> tiers, String provider) {
+    /** @param declaration 모델 이름을 만들 선언. 없으면 null 이고 이름을 비운다 */
+    private static List<ModelTierOptions.Tier> filledViews(
+        List<ModelSetting.Stop> tiers, String provider, ModelProviderDeclaration declaration) {
         Function<ModelSetting.Stop, ModelTierOptions.Tier> view = stop -> new ModelTierOptions.Tier(
-            stop.tier(), ModelTierService.labelOf(stop.tier()), provider, stop.model(), stop.reasoningEffort());
+            stop.tier(), ModelTierService.labelOf(stop.tier()), provider, stop.model(),
+            declaration == null ? null : declaration.modelLabel(stop.model()), stop.reasoningEffort());
         return tiers.stream().filter(stop -> !stop.isEmpty()).map(view).toList();
     }
 

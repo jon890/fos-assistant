@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
-import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Optional;

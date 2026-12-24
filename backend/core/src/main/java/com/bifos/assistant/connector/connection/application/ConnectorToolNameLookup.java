@@ -1,8 +1,8 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.connector.connection.domain.HermesToolName;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import java.util.Collection;

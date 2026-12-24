@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.application.dto;
 
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;

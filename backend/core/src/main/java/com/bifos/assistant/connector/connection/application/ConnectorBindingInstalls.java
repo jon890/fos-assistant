@@ -23,7 +23,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.BindVal
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
