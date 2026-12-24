@@ -169,6 +169,26 @@ class LoginCardExpirySweepTest {
 
 
     @Test
+    @DisplayName("점검하는 사이 로그인이 끝나면 다시 찾기를 눌렀어도 대신한 것으로 닫지 않고, 다음 점검에서 마친 것으로 닫는다")
+    void retriedCardFinishedDuringSweepIsKept() {
+        ConnectorAction action = action(NOW.minusSeconds(60));
+        when(gate.enterExpiry(action.userId())).thenReturn(true);
+        when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(expirations.retried(action)).thenReturn(true);
+        when(finishes.loggedIn(action.userId(), action.publicId())).thenReturn(false, true);
+        transactionRunsImmediately();
+
+        sweep.closeRetried(action);
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+        verify(logins, never()).closeFinished(any(), any());
+
+        sweep.closeRetried(action);
+        verify(logins).closeFinished(action.publicId(), action.userId());
+        verify(handoffs, never()).closeLogin(anyLong(), anyLong(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("로그인을 이미 마친 카드는 다시 찾기를 눌러도 대신하지 않고 마친 것으로 닫는다")
     void retriedCardWithConfirmedLoginFinishes() {
         ConnectorAction action = action(NOW.minusSeconds(60));
