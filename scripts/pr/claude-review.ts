@@ -47,7 +47,7 @@ function isOurBot(author: Author): boolean {
 }
 const PROMPT = join(
   dirname(fileURLToPath(import.meta.url)),
-  "../../.github/workflows/claude-review-prompt.txt",
+  "../../.github/prompts/claude-review.md",
 );
 
 type Pull = {

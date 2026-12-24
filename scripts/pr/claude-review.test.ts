@@ -188,10 +188,7 @@ test("워크플로가 받는 도구와 지시문의 기준 문서가 저장소�
   );
   assert.ok(listed.length > 0);
   for (const file of listed) assert.ok(existsSync(file), file);
-  const prompt = readFileSync(
-    ".github/workflows/claude-review-prompt.txt",
-    "utf8",
-  );
+  const prompt = readFileSync(".github/prompts/claude-review.md", "utf8");
   const guide = /`\.claude-review\/tools\/([^`]+)`/.exec(prompt)?.[1] ?? "";
   assert.ok(listed.includes(guide), guide);
 });

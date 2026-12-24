@@ -70,7 +70,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.tool-versions
-            /.github/workflows/claude-review-prompt.txt
+            /.github/prompts/claude-review.md
             /docs/code-review.md
             /scripts/pr/
           sparse-checkout-cone-mode: false

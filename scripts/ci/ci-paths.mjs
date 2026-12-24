@@ -64,7 +64,7 @@ export const RULES = [
     /^\.github\/workflows\/(claude-architecture-audit|claude-review|pr-size)\.yml$/,
     NONE,
   ],
-  [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
+  [/^\.github\/prompts\//, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
