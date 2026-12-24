@@ -449,25 +449,6 @@ assistant:
   response-time:
     # 결과를 기다리거나 묶음에 넣지 못한 측정 실행을 다시 보고, 마감이 지난 묶음의 왕복 집계를 적는 주기(docs/features/admin/response-time-trends/design.md)
     settle-cron: "*/5 * * * * *"
-  attention:
-    # 실패한 turn 을 지금 화면에 보이는 기간
-    failure-window: 7d
-    # 끝난 위임을 맡긴 일 카드에 보이는 기간
-    delegated-window: 24h
-    # 도는 위임이 이만큼 지나면 NOW 가 된다
-    long-running-after: 30m
-    # 기한이 이만큼 남으면 할 일이 지금 볼 것이 된다
-    due-soon: 24h
-    # 이어서 하기 카드의 항목 상한
-    continue-count: 5
-    # 이어서 하기를 뺀 카드 하나의 항목 상한. 넘으면 moreCount 로 센다
-    max-items-per-card: 10
-    # 미루기 기한의 상한. 지금부터 이만큼 뒤까지만 받는다
-    snooze-max: 8d
-    # 지표 사건을 남기는 기간. 지난 줄은 cleanup-cron 에 지운다
-    event-retention: 90d
-    # 보관 기간이 지난 지표 사건을 지우는 시각. Control Plane 의 시간대를 따른다
-    cleanup-cron: "0 30 4 * * *"
   work-tree:
     # 비서의 매 turn 지시에 넣는 대기와 진행 중 작업의 상한. 넘치면 「외 N건」 줄을 둔다. 측정 근거가 없는 스펙의 임시 값이다(work-tree 스펙 DECISION7)
     section-limit: 10
