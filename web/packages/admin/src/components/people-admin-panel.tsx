@@ -104,6 +104,11 @@ export function PeopleAdminPanel({ initialPeople, initialReadAt }: Props) {
         pendingId={pending?.action === "enabled" ? pending.id : null}
         readAt={readAt}
         onEnabledChange={(person) => void changeEnabled(person)}
+        onQuotaSaved={(saved) =>
+          setPeople((current) =>
+            current.map((person) => (person.id === saved.id ? saved : person)),
+          )
+        }
       />
     </div>
   );

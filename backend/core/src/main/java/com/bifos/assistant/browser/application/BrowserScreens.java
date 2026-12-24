@@ -83,7 +83,7 @@ public class BrowserScreens implements AutoCloseable {
      *
      * @param card 화면을 넘긴 카드의 공개 번호. 답 안의 화면 크게 보기처럼 카드 없이 열면 null 이다
      */
-    public void open(Long browserId, Long userId, UUID card, Target target, String url, BrowserScreenSink sink) {
+    public void open(Long browserId, Long userId, UUID card, Target target, BrowserScreenSink sink) {
         BrowserScreenSession session = new BrowserScreenSession(
             browserId, userId, card, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
             new BrowserScreenHold(owners, userId), background, () -> returning.contains(userId));
@@ -92,7 +92,7 @@ public class BrowserScreens implements AutoCloseable {
             previous.close(BrowserScreenSession.REPLACED);
         }
         try {
-            session.start(target, url, timeout.get(), tabInterval, HEARTBEAT);
+            session.start(target, timeout.get(), tabInterval, HEARTBEAT);
         } catch (RuntimeException ex) {
             String error = ex.getClass().getSimpleName();
             log.warn("browser screen could not attach id={} error={}", browserId, error);

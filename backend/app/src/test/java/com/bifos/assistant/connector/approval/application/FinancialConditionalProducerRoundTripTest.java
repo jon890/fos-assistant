@@ -101,7 +101,7 @@ class FinancialConditionalProducerRoundTripTest extends UntimedPrepareTestBase {
 
 
     ConnectorPolicyAnswer request(String tool, String args) {
-        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__" + tool, tool, args);
+        return producer.request(profile, session, session, UUID.randomUUID().toString(), "mcp__tossinvest__" + tool, tool, args, Duration.ZERO);
     }
 
 
@@ -255,17 +255,31 @@ class FinancialConditionalProducerRoundTripTest extends UntimedPrepareTestBase {
 
 
     @Test
-    @DisplayName("준비 응답이 Spring 의 읽기 제한을 넘으면 줄과 snapshot, 알림을 남기지 않는다")
+    @DisplayName("준비 응답이 Control Plane 의 읽기 제한을 넘으면 줄과 snapshot, 알림을 남기지 않는다")
     void slowPrepareStoresNothing() throws Exception {
-        restoreReadTimeout();
+        limitReadTimeout(Duration.ofSeconds(1));
         configure("slow-prepare");
-        // 읽기 제한이 없으면 대역 SDK 의 요청 제한이 뒤늦게 걸려 PREPARE_TOOL 로 끝난다.
+        // 준비가 3초 걸리므로 줄인 읽기 제한에서만 끊긴다. 제품의 제한 값은 FinancialPrepareTimeLimitTest 가 본다.
         assertThatThrownBy(() -> request(CREATE, model(CREATE))).isInstanceOfSatisfying(FinancialPrepareRejected.class,
             rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.PREPARE_HTTP));
         // 늦게 끝난 준비 결과도 받을 쪽이 없다. 대역이 답을 마칠 때까지 기다린 뒤 다시 센다.
-        Thread.sleep(Duration.ofSeconds(1));
+        Thread.sleep(Duration.ofSeconds(3));
         assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isZero();
         assertThat(notifications()).isZero();
+        assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("증권 API 가 느려 준비가 2초를 넘겨도 승인 카드 하나를 만들고 승인 대기라고 답한다")
+    void slowPrepareStillMakesTheCard() throws Exception {
+        restoreReadTimeout();
+        configure("slow-prepare");
+        var answer = request(CREATE, model(CREATE));
+        assertThat(answer.message()).isEqualTo(ConnectorFinancialProducer.APPROVAL_PENDING_MESSAGE);
+        assertThat(action(answer).status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ?", Long.class, user.id())).isEqualTo(1);
+        assertThat(counters().path("prepare").intValue()).isEqualTo(1);
         assertThat(counters().path("financial").intValue()).isZero();
     }
 

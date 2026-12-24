@@ -8,6 +8,7 @@ import {
   rejectedText,
   safeLoginCardState,
   hintText,
+  refusedText,
   unpressedText,
   withRo,
   workingText,
@@ -23,6 +24,7 @@ const STATE: LoginCardState = {
   unpressed: null,
   hint: null,
   refusedReason: null,
+  refusedSite: null,
   tab: "ABC123",
   approval: null,
   providers: [],
@@ -144,6 +146,7 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
     { ...STATE, step: "PASSWORD" },
     { ...STATE, fields: ["username", "otp"] },
     { ...STATE, notice: "re-logging" },
+    { ...STATE, notice: "elsewhere" },
     { ...STATE, tab: "../tab" },
     { ...STATE, site: 1 },
     null,
@@ -446,6 +449,91 @@ test("값을 넣지 않은 까닭은 아는 값만 받고, 없거나 모르는 �
       safeLoginCardState({ ...STATE, refusedReason: unknown })?.refusedReason,
       null,
     );
+});
+
+test("다른 사이트라 값을 넣지 않았으면 지금 사이트의 도메인과 다음에 할 일을 알린다", () => {
+  const moved: LoginCardState = {
+    ...STATE,
+    site: "example.net",
+    siteName: "사이트 이름표",
+    refusedReason: "site_changed",
+    refusedSite: "example.net",
+  };
+  const again =
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞을 때만 다시 넣어 주세요.";
+  assert.equal(refusedText(STATE), null, "까닭이 없으면 안내도 없다");
+  assert.equal(refusedText(moved), again);
+  assert.equal(
+    refusedText({ ...moved, step: "JUDGING", fields: [] }),
+    again,
+    "화면을 읽는 동안에도 문장이 바뀌지 않는다",
+  );
+  assert.equal(
+    refusedText({ ...moved, step: "UNKNOWN", fields: [] }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞는지 화면을 열어 확인해 주세요.",
+    "넣을 칸이 없으면 다시 넣으라고 하지 않는다",
+  );
+  assert.equal(
+    refusedText({ ...moved, site: "", refusedSite: null }),
+    "로그인 화면이 다른 사이트로 바뀌어 값을 넣지 않았어요. 지금 어느 사이트인지 화면을 열어 확인해 주세요.",
+    "사이트를 읽지 못했으면 도메인을 짐작하지 않는다",
+  );
+  assert.equal(
+    refusedText({
+      ...moved,
+      site: "naver.com",
+      provider: { site: "example.net", siteName: "example.net", name: "모모" },
+    }),
+    again,
+    "간편 로그인의 계정 화면이면 계정 사이트의 도메인을 쓴다",
+  );
+  const back: LoginCardState = {
+    ...moved,
+    site: "naver.com",
+    siteName: "네이버",
+  };
+  assert.equal(
+    refusedText(back),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 다시 넣어 주세요.",
+    "원래 사이트로 돌아오면 옮겨 갔던 도메인과 지금 도메인을 말하고, 맞는 곳일 때만 넣게 한다",
+  );
+  assert.equal(
+    refusedText({
+      ...back,
+      provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" },
+    }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 momo-id.net 화면이에요. 로그인하려던 곳이 momo-id.net 일 때만 다시 넣어 주세요.",
+    "제3의 사이트로 또 옮겨 갔으면 맞는 곳인지 확인하고 넣게 한다",
+  );
+  assert.equal(
+    refusedText({ ...back, step: "UNKNOWN", fields: [] }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금 어느 사이트인지 화면을 열어 확인해 주세요.",
+    "확인 창이 떠 지금 사이트를 모르면 원래 사이트가 맞다고 하지 않는다",
+  );
+  assert.equal(
+    refusedText({ ...back, step: "JUDGING", fields: [] }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요.",
+    "화면을 읽는 중이면 다음에 할 일을 아직 말하지 않는다",
+  );
+  const method = {
+    id: "0123456789abcdef",
+    name: "모모",
+    label: "모모로 로그인",
+  };
+  assert.equal(
+    refusedText({ ...moved, method }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. example.net 이 맞을 때만 아래 단추로 로그인해 주세요.",
+    "기억한 간편 로그인만 보이는 카드면 단추를 말한다",
+  );
+  assert.equal(
+    refusedText({ ...back, method }),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 값을 넣지 않았어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 아래 단추로 로그인해 주세요.",
+  );
+  assert.match(
+    refusedText({ ...moved, step: "DONE", notice: "reenter" }) ?? "",
+    /값을 저장하지 않았어요/,
+    "저장만 하는 칸이면 저장하지 않았다고 한다",
+  );
 });
 
 test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {

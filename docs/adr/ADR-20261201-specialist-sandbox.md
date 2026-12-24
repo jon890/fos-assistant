@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - **개정(2026-12-03)**: 전문 에이전트의 예외가 모든 에이전트의 기본 켜기에 흡수된다([ADR-20261203 / open-tool-tiers](ADR-20261203-open-tool-tiers.md)).
+- **개정(2026-12-24)**: 셸이 필요한 플러그인이 전문 에이전트를 두는 기준이 된다([ADR-20261224 / primary-uses-connections](ADR-20261224-primary-uses-connections.md)). 아래 네 길 가운데 "대화의 승인 카드" 는 없앴고, 만들기 제안의 "만들기" 와 "다시 만들기" 도 화면과 함께 없앤다. 연결 뒤 자동 만들기만 남는다. 셸을 켜는 규칙은 그대로다.
 - Date: 2026-12-01
 - **decision-type**: `architecture`
 - **areas**: `security`, `connector`

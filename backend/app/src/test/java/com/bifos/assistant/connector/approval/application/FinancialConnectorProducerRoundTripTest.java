@@ -19,6 +19,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.testsupport.MysqlCase;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -262,7 +263,7 @@ class FinancialConnectorProducerRoundTripTest extends UntimedPrepareTestBase {
             });
         var consent = ((ObjectNode)JSON.readTree(ARGS)).put("confirmHighValueOrder", true);
         var next = producer.request(profile, session, session, UUID.randomUUID().toString(),
-            "mcp__tossinvest__create_order", "create_order", consent.toString());
+            "mcp__tossinvest__create_order", "create_order", consent.toString(), Duration.ZERO);
         assertThat(summaries.displays(user, List.of(next.actionId())).get(next.actionId()).notices())
             .anySatisfy(notice -> assertThat(notice.text()).contains("1억원 이상 주문 동의"));
         assertThat(counters().path("financial").intValue()).isEqualTo(1);
