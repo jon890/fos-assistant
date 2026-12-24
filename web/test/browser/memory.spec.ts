@@ -32,6 +32,7 @@ function stub(
     content: `${title} 내용`,
     alwaysInject: false,
     status: "ACCEPTED",
+    revision: 1,
     proposedByExecutionId: null,
     sourceAgentName: null,
     sourceAgentDeleted: false,
@@ -314,6 +315,71 @@ test("기억을 고치지 못하면 닫지 않고 오류를 보인다", async ({
   await row.getByRole("button", { name: "저장" }).click();
   await expect(row.getByRole("alert")).toHaveText("기억을 고치지 못했어요.");
   await expect(row.getByLabel("내용")).toBeVisible();
+});
+
+test("화면을 연 뒤 기억이 바뀌면 옛 화면의 저장을 거절하고 취소하면 최신 본문을 보인다", async ({
+  page,
+}, testInfo) => {
+  const title = `옛 화면 ${testInfo.project.name} ${Date.now()}`;
+  try {
+    const { id } = await createMemory(page, {
+      scope: "USER",
+      title,
+      content: "처음 내용",
+    });
+    await page.goto("/memory");
+    await openRow(page, title);
+    const row = memoryRow(page, title);
+    await row.getByRole("button", { name: "고치기" }).click();
+    const changed = await page.request.patch(`/api/memories/${id}`, {
+      data: {
+        content: "비서가 고친 내용",
+        alwaysInject: false,
+        expectedRevision: 1,
+      },
+    });
+    expect(changed.ok()).toBeTruthy();
+
+    await row.getByLabel("답을 만들 때 항상 함께 넣기").check();
+    await row.getByRole("button", { name: "저장" }).click();
+    await expect(row.getByRole("alert")).toHaveText(
+      "그사이 기억이 바뀌었어요. 쓰던 글을 복사하고 취소를 누르면 최신 내용이 보여요.",
+    );
+    await expect(row.getByLabel("내용")).toHaveValue("처음 내용");
+
+    await row.getByRole("button", { name: "취소" }).click();
+    await expect(
+      row.getByText("비서가 고친 내용", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await cleanupMemories(page, [title]);
+  }
+});
+
+test("저장한 뒤 목록을 다시 읽지 못하면 안내를 보인다", async ({
+  page,
+}, testInfo) => {
+  const title = `다시 읽기 실패 ${testInfo.project.name} ${Date.now()}`;
+  try {
+    await createMemory(page, { scope: "USER", title, content: "처음 내용" });
+    await page.goto("/memory");
+    await openRow(page, title);
+    const row = memoryRow(page, title);
+    await page.route("**/api/memories", async (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 503, json: { code: "INTERNAL_ERROR" } })
+        : route.fallback(),
+    );
+    await row.getByRole("button", { name: "고치기" }).click();
+    await row.getByLabel("내용").fill("고친 내용");
+    await row.getByRole("button", { name: "저장" }).click();
+    await expect(row.getByRole("alert")).toHaveText(
+      "목록을 다시 읽지 못했어요. 화면을 새로 고쳐 주세요.",
+    );
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await cleanupMemories(page, [title]);
+  }
 });
 
 test("문맥에 실리지 않은 항목에 표시가 보인다", async ({ page }) => {
