@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PurchaseSubmissionTurns implements PurchaseSubmissionTurn {
 
-    /** 확정 단추를 누르고 화면을 다시 판단하는 동안이다. 누른 뒤 서버가 끊겨도 이 시간이 지나면 다른 구매를 막지 않는다. */
+    /** 확정 단추를 누르는 동안의 상한이다. 끝난 시각을 적지 못하고 서버가 끊겨도 이 시간이 지나면 다른 구매를 막지 않는다. */
     static final Duration CONFIRM_MAX = Duration.ofMinutes(2);
 
     private final ConnectorActionRepository actions;

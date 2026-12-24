@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.approval.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
+import com.bifos.assistant.connector.offer.application.PurchaseApprovalWaits.Waiting;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -69,9 +71,8 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class ProductOffers {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    /** 다른 구매의 제출이 끝나기를 기다리는 상한과 다시 보는 간격이다. */
+    /** 다른 구매의 제출이 끝나기를 기다리는 상한이다. */
     private static final Duration SUBMIT_WAIT = Duration.ofMinutes(5);
-    private static final Duration SUBMIT_POLL = Duration.ofSeconds(1);
     private final LastChoiceOffers lastChoices;
     private final ChoiceCards choiceCards;
     private final PurchaseOrigins origins;
@@ -88,6 +89,8 @@ public class ProductOffers {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final CheckoutDrafts drafts;
+    private final PurchaseApprovalWaits waits;
+    private final PurchaseSubmissionRetries retries;
     private final AppUserRepository users;
     private final BackgroundTasks background;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -324,28 +327,24 @@ public class ProductOffers {
         if (!CheckoutDrafts.requested(own)) {
             throw CheckoutDrafts.unavailable();
         }
+        Waiting waiting = waits.find(offerId).orElse(null);
+        if (waiting != null && (decision == null || decision.decision() != PurchaseApprovalDecision.Decision.STOP)) {
+            // 다른 구매를 기다리는 카드는 그만두기만 받는다. 같은 승인을 다시 보낸 것이면 기다리는 카드를 그대로 준다
+            if (waiting.decision().equals(decision)) {
+                return viewOf(user, offerId);
+            }
+            throw CheckoutDrafts.unavailable();
+        }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
         if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE && !owners.human(user.id())) {
             // 결제는 브라우저를 쓴다. 결정 전에 브라우저 차례 줄에 서고, 차례가 오면 결정과 결제를 한다. 결제는 요청 밖에서 차례를 쥔 채 돈다
             // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 사람이 쥐었으면 지금처럼 결정이 거절한다
-            String key = BrowserTurnKeys.offer(offerId);
-            approvals.enter(user.id(), key, () -> {
-                try {
-                    var started = decide(user, offerId, decision, tool).started();
-                    if (started != null) {
-                        approvals.handOff(user.id(), key, "purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
-                    }
-                } catch (AnotherPurchaseSubmitting ex) {
-                    // 다른 구매가 결제를 제출하는 중이다. 차례를 쥔 채 요청 밖에서 기다렸다가 다시 결정한다
-                    approvals.handOff(user.id(), key, "purchase-wait-" + offerId, () -> payAfterOthers(user, offerId, decision, tool));
-                }
-                return true;
-            }, () -> log.info("browser turn wait gave up for purchase offerId={}", offerId));
+            payInTurn(user, offerId, decision, tool, null);
             return viewOf(user, offerId);
         }
         PurchaseDecided decided;
         try {
-            decided = decide(user, offerId, decision, tool);
+            decided = decide(user, offerId, decision, tool, null);
         } catch (AnotherPurchaseSubmitting ex) {
             // 사람이 브라우저를 쥐었다가 막 돌려준 순간의 승인이다. 줄을 거치지 않았으므로 기다리지 않고 다시 누르게 한다
             throw CheckoutDrafts.unavailable();
@@ -363,34 +362,93 @@ public class ProductOffers {
     }
 
 
-    /** 다른 구매의 제출이 끝나면 승인을 적고 결제한다. {@link #SUBMIT_WAIT} 안에 끝나지 않으면 승인하지 않은 카드로 두어 사람이 다시 누를 수 있게 한다. */
-    private void payAfterOthers(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool) {
-        Instant until = clock.instant().plus(SUBMIT_WAIT);
-        while (clock.instant().isBefore(until)) {
-            try {
-                Thread.sleep(SUBMIT_POLL.toMillis());
-                var started = decide(user, offerId, decision, tool).started();
-                if (started != null) {
-                    drafts.execute(user.id(), started);
-                }
-                return;
-            } catch (AnotherPurchaseSubmitting ex) {
-                log.debug("다른 구매의 제출을 기다림 offerId={}", offerId);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-        }
-        log.info("다른 구매의 제출이 끝나지 않아 승인을 적지 않음 offerId={}", offerId);
+    /** 브라우저 차례를 얻어 결정하고 결제를 시작한다. {@code own} 은 다른 구매를 기다렸다가 다시 하는 승인이고, 처음 누른 승인이면 {@code null} 이다. */
+    private void payInTurn(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, Waiting own) {
+        approvals.enter(user.id(), BrowserTurnKeys.offer(offerId), () -> {
+            payNow(user, offerId, decision, tool, own);
+            return true;
+        }, () -> {
+            log.info("browser turn wait gave up for purchase offerId={}", offerId);
+            endWait(user, offerId, own);
+        });
     }
 
 
-    private PurchaseDecided decide(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool) {
+    private void payNow(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, Waiting own) {
+        if (own == null && waits.find(offerId).filter(waiting -> waiting.decision().equals(decision)).isPresent()) {
+            // 같은 승인을 거의 동시에 두 번 눌렀다. 앞 요청이 이미 기다린다
+            return;
+        }
+        try {
+            var started = decide(user, offerId, decision, tool, own).started();
+            endWait(user, offerId, own);
+            if (started != null) {
+                approvals.handOff(user.id(), BrowserTurnKeys.offer(offerId), "purchase-payment-" + started.actionId(),
+                    () -> drafts.execute(user.id(), started));
+            }
+        } catch (AnotherPurchaseSubmitting ex) {
+            payAfterOthers(user, offerId, decision, tool, own);
+        } catch (RuntimeException ex) {
+            if (own == null) {
+                throw ex;
+            }
+            log.info("기다린 승인을 받을 수 없어 결제하지 않음 offerId={} kind={}", offerId, ex.getClass().getSimpleName());
+            endWait(user, offerId, own);
+        }
+    }
+
+
+    /**
+     * 다른 구매의 제출이 끝나면 처음부터 다시 결정한다. 브라우저 차례와 스레드를 쥐지 않고 기다린다. {@link #SUBMIT_WAIT} 안에 끝나지 않으면 승인하지 않은 카드로
+     * 두어 사람이 다시 누를 수 있게 한다.
+     */
+    private void payAfterOthers(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, Waiting own) {
+        Waiting waiting = own != null ? own : new Waiting(decision, clock.instant().plus(SUBMIT_WAIT));
+        if (own == null) {
+            waits.put(offerId, waiting);
+            announce(user, offerId);
+        }
+        retries.later(user.id(), null, waiting.until(), () -> background.start("purchase-wait-" + offerId, () -> {
+            if (waits.holds(offerId, waiting)) {
+                payInTurn(user, offerId, decision, tool, waiting);
+            }
+        }), () -> {
+            log.info("다른 구매의 제출이 끝나지 않아 승인을 적지 않음 offerId={}", offerId);
+            endWait(user, offerId, waiting);
+        });
+    }
+
+
+    private void endWait(CurrentUser user, UUID offerId, Waiting waiting) {
+        if (waiting != null) {
+            waits.remove(offerId, waiting);
+            announce(user, offerId);
+        }
+    }
+
+
+    /** 카드의 승인 상태가 바뀌었다고 화면에 알린다. */
+    private void announce(CurrentUser user, UUID offerId) {
+        offers.findByPublicIdAndUserId(offerId, user.id()).ifPresent(offer -> ProductOfferIntakeService.publishAfterCommit(events, offer));
+    }
+
+
+    private PurchaseDecided decide(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, Waiting own) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(user.id()).orElseThrow(CheckoutDrafts::unavailable);
             var offer = locked(user, offerId);
             requireLiveSubtask(offer);
-            return drafts.decide(offer, decision, tool);
+            Waiting waiting = waits.find(offerId).orElse(null);
+            boolean stop = decision != null && decision.decision() == PurchaseApprovalDecision.Decision.STOP;
+            if (!stop && waiting != own) {
+                // 기다리는 사이 그만두었거나, 기다리는 카드에 다른 내용의 승인이 왔다
+                throw CheckoutDrafts.unavailable();
+            }
+            var decided = drafts.decide(offer, decision, tool);
+            if (stop && waiting != null) {
+                waits.remove(offerId, waiting);
+            }
+            return decided;
         });
     }
 

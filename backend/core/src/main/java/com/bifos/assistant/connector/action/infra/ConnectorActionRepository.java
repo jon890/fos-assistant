@@ -191,7 +191,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
     /**
      * 지금 결제 단추를 누르고 있는 승인 줄의 번호다. 승인한 결제는 {@code EXECUTING} 이고, 인증 뒤 확정 단추를 누른 줄은 {@code WAITING} 인 채
-     * {@code confirm_claimed_at} 이 {@code pressedAfter} 뒤다. 주문서만 채우는 승인은 상품 카드가 없어 고르지 않는다.
+     * {@code confirm_claimed_at} 이 {@code pressedAfter} 뒤이고 {@code confirm_finished_at} 이 비었다. 주문서만 채우는 승인은 상품 카드가 없어 고르지 않는다.
      */
     @Query("""
             select a.id from ConnectorAction a
@@ -200,7 +200,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
                 and (a.status = com.bifos.assistant.connector.action.domain.type.ActionStatus.EXECUTING
                     or a.status = com.bifos.assistant.connector.action.domain.type.ActionStatus.WAITING
                         and exists (select e.actionId from ConnectorActionExecution e
-                            where e.actionId = a.id and e.confirmClaimedAt > :pressedAfter))
+                            where e.actionId = a.id and e.confirmClaimedAt > :pressedAfter and e.confirmFinishedAt is null))
             """)
     List<Long> findSubmittingPurchases(@Param("userId") Long userId, @Param("pressedAfter") Instant pressedAfter);
 

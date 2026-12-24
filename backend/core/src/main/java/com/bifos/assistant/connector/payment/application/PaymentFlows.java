@@ -31,6 +31,8 @@ import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
+import com.bifos.assistant.connector.payment.application.port.ConfirmPress;
+import com.bifos.assistant.connector.approval.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.connector.payment.config.PaymentHandoffProperties;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -143,6 +145,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ConversationNotices notices;
     private final PaymentJudgeExecutor executor;
+    private final PurchaseSubmissionRetries retries;
     private final PaymentHandoffProperties properties;
     private final ServiceTimeProperties serviceTime;
     private final PlatformTransactionManager transactionManager;
@@ -1010,31 +1013,59 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 인증 넘기기의 마침 단추 뒤 화면이 아직 결제 중이다(설계 「확정 단추(REQ5)와 팝업(REQ6)」). 확정 단추 판단을 한 번 해, 보이는 값이 모두 승인값과 같을 때만 확정
-     * 누르기 경계로 한 번 누른다. 누른 뒤에는 화면을 한 번 더 판단한다. 누르지 않았으면 승인 줄이 그사이 끝났을 때 내역 읽기로, 아니면 팝업 정리로 간다.
+     * 누르기 경계로 한 번 누른다. 다른 구매가 제출 중이면 끝난 뒤 이 판단부터 다시 한다. 누른 뒤에는 화면을 한 번 더 판단한다. 누르지 않았으면 승인 줄이 그사이 끝났을 때 내역 읽기로, 아니면 팝업 정리로 간다.
      */
     void confirmThenWrap(Long rootId) {
+        confirmThenWrap(rootId, clock.instant().plus(PaymentSubmissions.TURN_WAIT));
+    }
+
+
+    private void confirmThenWrap(Long rootId, Instant until) {
         Screen screen = wrappingScreen(rootId).orElse(null);
         if (screen == null) {
             return;
         }
         Long approvalId = peek(rootId).map(found -> found.flow().attemptActionId()).orElse(null);
-        boolean pressed = false;
+        Long userId = screen.browserKey().userId();
+        if (approvalId != null && !retries.free(userId, approvalId)) {
+            confirmLater(rootId, userId, approvalId, until);
+            return;
+        }
+        ConfirmPress press = ConfirmPress.NOT_PRESSED;
         if (screen.approval() != null && approvalId != null) {
             Optional<PaymentConfirmTarget> target = screens.confirmTarget(screen.browserKey(), screen.originExecutionId(), scopeOf(rootId),
                 screen.tab(), screen.order());
             if (target.isPresent() && PaymentScreens.confirmable(target.get(), screen.approval())) {
-                pressed = submissions.getObject().confirm(rootId, approvalId, target.get().token());
+                press = submissions.getObject().confirm(rootId, approvalId, target.get().token());
             } else if (target.isPresent()) {
                 log.info("확정 단추의 보이는 값이 승인값과 달라 누르지 않음 rootId={}", rootId);
             }
         }
-        if (pressed) {
+        if (press == ConfirmPress.BUSY) {
+            confirmLater(rootId, userId, approvalId, until);
+            return;
+        }
+        if (press == ConfirmPress.PRESSED) {
             wrapJudged(rootId, screens.judge(screen.browserKey(), screen.originExecutionId(), screen.tab(), screen.handedAt(), screen.order()), true);
             return;
         }
+        wrapWithoutPress(rootId, userId);
+    }
+
+
+    private void confirmLater(Long rootId, Long userId, Long approvalId, Instant until) {
+        retries.later(userId, approvalId, until, () -> executor.submit(() -> confirmThenWrap(rootId, until)), () -> {
+            log.info("다른 구매의 제출이 끝나지 않아 확정 단추를 누르지 않음 rootId={}", rootId);
+            executor.submit(() -> wrapWithoutPress(rootId, userId));
+        });
+    }
+
+
+    /** 확정 단추를 누르지 않았다. 승인 줄이 아직 인증 중이면 팝업 정리로, 그사이 끝났으면 내역 읽기로 간다. */
+    private void wrapWithoutPress(Long rootId, Long userId) {
         Runnable[] after = new Runnable[1];
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            users.findByIdForUpdate(screen.browserKey().userId()).orElseThrow();
+            users.findByIdForUpdate(userId).orElseThrow();
             PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
             if (locked == null) {
                 return;

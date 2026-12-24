@@ -58,7 +58,13 @@ export type PurchaseApproval = Omit<
 };
 
 const POINTS_MODES = ["ALL", "NONE"] as const;
-const STATUSES = ["READY", "EXECUTING", "FINISHED", "EXPIRED"] as const;
+const STATUSES = [
+  "READY",
+  "WAITING",
+  "EXECUTING",
+  "FINISHED",
+  "EXPIRED",
+] as const;
 const DECISIONS = ["APPROVE", "MANUAL", "STOP"] as const;
 const AMOUNT_BOUND = 1_000_000_000;
 const CARDS_MAX = 20;

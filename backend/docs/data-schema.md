@@ -1154,6 +1154,7 @@ JSON 검증 계약은 [플러그인 도구 정책과 승인](../../docs/features
 | `ticket_expires_at`, `consumed_at` | DATETIME(6) NULL |
 | `resubmit_evidence` | TEXT NULL, 결제 넘기기의 다시 누르기 직전에 새로 읽은 결제 증거의 원문 또는 암호문. 대화 purge가 지우면 NULL |
 | `resubmit_claimed_at`, `confirm_claimed_at` | DATETIME(6) NULL, 다시 누르기 claim 과 인증 뒤 확정 단추 claim 을 소비한 시각. 승인 하나에 한 번씩이다 |
+| `confirm_finished_at` | DATETIME(6) NULL, 확정 단추 누르기가 끝난 시각. 적으면 같은 사용자의 다른 구매가 바로 제출할 수 있다 |
 | `created_at` | DATETIME(6) NOT NULL |
 
 `ConnectorExecutionSnapshot.capture`가 연결의 공개 칸과 실행 args, 표시 값을 검증한 뒤 저장할 내용을 만든다.

@@ -1,9 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
 import java.time.Instant;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeoutException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -301,11 +298,11 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
     }
 
 
-    /** 앞선 제출을 기다리게 될 일을 다른 스레드에서 시작하고, 그 일이 바로 끝나지 않고 기다리는지 확인한다. */
-    static CompletableFuture<Void> startWaiting(Runnable work) {
-        var running = CompletableFuture.runAsync(work);
-        assertThatThrownBy(() -> running.get(1500, TimeUnit.MILLISECONDS)).as("앞선 제출이 끝나기를 기다린다").isInstanceOf(TimeoutException.class);
-        return running;
+    /** 차례를 기다리는 예약을 한 번 돌리고, 그 예약이 요청 밖에 넘긴 일까지 끝낸다. */
+    void lookForSubmissionTurn() throws InterruptedException {
+        assertThat(scheduler.startTimes()).as("다른 구매를 기다리는 예약이 있다").isNotEmpty();
+        scheduler.drain().forEach(Runnable::run);
+        background.awaitIdle(Duration.ofSeconds(20));
     }
 
 

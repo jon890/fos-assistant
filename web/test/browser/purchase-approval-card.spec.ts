@@ -178,6 +178,30 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("다른 결제를 기다리는 카드는 기다린다고 알리고 고르는 칸과 결제 단추 없이 그만두기만 누를 수 있다", async ({
+  page,
+}) => {
+  const state = await openWith(page, offer(approval()), (body, current) => {
+    const stop = (body as { decision: string }).decision === "STOP";
+    const next = offer(approval({ status: stop ? "FINISHED" : "WAITING" }));
+    current.offers = [next];
+    return { status: 200, json: next };
+  });
+  const section = page.getByTestId("purchase-approval");
+  await section.getByTestId("purchase-approval-approve").click();
+
+  await expect(section).toHaveAttribute("data-status", "WAITING");
+  await expect(section.getByTestId("purchase-approval-status")).toContainText(
+    "다른 결제가 끝나기를 기다리고 있어요",
+  );
+  for (const id of ["approve", "manual", "card", "points-NONE"])
+    await expect(section.getByTestId(`purchase-approval-${id}`)).toHaveCount(0);
+
+  await section.getByTestId("purchase-approval-stop").click();
+  await expect(section).toHaveAttribute("data-status", "FINISHED");
+  expect(state.decisions.at(-1)).toEqual({ revision: 1, decision: "STOP" });
+});
+
 test("결제 확인 카드는 주문서 조건과 고른 포인트, 카드로만 승인하고 금액이 바뀌면 다시 묻는다 @both", async ({
   page,
 }) => {

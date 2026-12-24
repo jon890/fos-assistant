@@ -327,6 +327,7 @@ stateDiagram-v2
 | `resubmit_evidence` | TEXT NULL. 다시 준비한 주문서의 증거(`PurchasePaymentEvidence`) 암호문. 같은 줄의 `content_key_id` 로 봉인하고 AAD 는 지금 규칙에 칸 이름 `resubmit_evidence` 를 넣는다. 대화 정리가 다른 본문과 함께 지운다 |
 | `resubmit_claimed_at` | DATETIME(6) NULL. 두 번째 claim 을 소비한 시각 |
 | `confirm_claimed_at` | DATETIME(6) NULL. 확정 단추 claim 을 소비한 시각(아래 "확정 단추") |
+| `confirm_finished_at` | DATETIME(6) NULL. 확정 단추 누르기가 끝난 시각. 다른 구매의 제출을 바로 풀어 준다 |
 
 `submit` 은 아래 순서다.
 

@@ -22,6 +22,8 @@ const WON = new Intl.NumberFormat("ko-KR");
 const won = (value: number) => `${WON.format(value)}원`;
 
 const ENDED: Record<Exclude<PurchaseApproval["status"], "READY">, string> = {
+  WAITING:
+    "다른 결제가 끝나기를 기다리고 있어요. 끝나면 승인한 조건으로 이어서 결제해요.",
   EXECUTING:
     "이미 승인한 조건으로 결제를 진행하고 있어요. 결과는 대화로 알려 드릴게요.",
   FINISHED: "이 주문서의 확인을 마쳤어요.",
@@ -219,6 +221,20 @@ export function PurchaseApprovalSection({
                 ? "시간이 지나 승인할 수 없어요. 다시 찾으면 지금 가격으로 다시 준비해요."
                 : ENDED[status as keyof typeof ENDED]}
           </p>
+          {status === "WAITING" && !retried ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={sending}
+              data-testid="purchase-approval-stop"
+              onClick={() =>
+                void send({ revision: approval.revision, decision: "STOP" })
+              }
+            >
+              그만두기
+            </Button>
+          ) : null}
           {retry !== null && status === "EXPIRED" && !retried ? (
             <Button
               type="button"
