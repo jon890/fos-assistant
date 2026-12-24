@@ -237,8 +237,9 @@ public class SubtaskRunner {
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
     /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
     static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
-    /** 결과 보고를 부르라는 안내다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
-    static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 "
+    /** 맞는 스킬을 먼저 읽고 결과 보고를 부르라는 안내다. 맡기는 쪽은 플러그인에 든 스킬의 이름을 모르므로 여기서 알린다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
+    static final String REPORT_NOTE = "일을 시작하기 전에 내 스킬 목록에서 이 일에 맞는 스킬을 찾아 skill_view 로 읽는다. 위에 할 일이 자세히 적혀 있어도 먼저 읽는다. "
+        + "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 "
         + "결과 한 줄(summary)과 바꾼 칸을 남긴다. 찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
         + "목표를 이뤘으면 achieved 를 true 로 둔다. 조회와 비교가 목표라면 확인한 사실과 근거를 넘기고 확인하지 못한 항목을 분명하게 밝히는 것으로 조사를 마친다. 조회 자체가 막혀 전달할 자료가 전혀 없거나 첨부를 읽지 못해 등록하지 않은 경우처럼 목표로 한 동작을 하지 못하면 반드시 false 로 두고 이유를 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
         + "브라우저 도구로 열었을 때 사이트가 접근을 거부하거나(site_refused 포함) 자동 접근을 막으면 그 사이트를 다시 열지 않고, 다른 곳에서도 목표를 이루지 못하면 site_blocked 를 true 로 함께 남긴다. "

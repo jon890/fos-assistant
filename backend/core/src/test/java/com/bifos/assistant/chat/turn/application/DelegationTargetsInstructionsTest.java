@@ -190,14 +190,24 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
-    @DisplayName("맡길 일에 맞는 스킬이 있으면 그 이름을 맡기는 글에 적게 하고, 수치만 옮길 때도 날짜와 출처를 적게 한다")
-    void namesTheSkillToReadFirst() {
+    @DisplayName("맡은 에이전트가 준 수치만 옮길 때도 날짜와 출처를 적게 한다")
+    void keepsDateAndSourceOfNumbers() {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
         assertThat(instructions.section(DAD, 10L))
-            .contains("task 첫 줄에 그 스킬 이름을 적고 먼저 읽게 한다",
-                "수치만 옮길 때도 기준 날짜와 자료를 준 서비스나 글의 이름을 함께 적는다");
+            .contains("수치만 옮길 때도 기준 날짜와 자료를 준 서비스나 글의 이름을 함께 적는다");
+    }
+
+
+    @Test
+    @DisplayName("배운 점의 저장을 맡길 때 사용자의 보유 사실과 수량을 빼고, 빠졌다고 다시 맡기지 않게 한다")
+    void leavesHoldingsOutOfLearnings() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains("보유한다는 사실까지 task 와 요약에서 빼고, 뺐다고 답에 알린다", "그것이 빠졌다고 다시 맡기지 않는다");
     }
 
 
