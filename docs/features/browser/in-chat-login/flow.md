@@ -53,8 +53,8 @@ flowchart TD
   person -- 단추 번호 --> press --> pick
   press -- 계정 화면이 이미 바뀜 --> pick
   judge -- 기존 계정 로그인 창 --> bound
-  person -- 화면 열기 --> screen -- 다 했어요 --> pick
-  open -- 다 했어요 --> pick
+  person -- 화면 열기 --> screen -- "다 했어요: 앞선 판단이 끝나기를 기다린다" --> pick
+  open -- "다 했어요: 앞선 판단이 끝나기를 기다린다" --> pick
   person -- 그만 --> stop
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
@@ -96,7 +96,7 @@ flowchart TD
 | 묻는 카드 | 넣기 | 사람이 값을 보냄 | 값을 받은 카드의 사이트가 지금 카드의 사이트와 같다. 다르면 넣지 않고 지금 사이트의 카드를 보인다. `https` 최상위, 등록 도메인 아래, 비밀번호 칸 하나, 작업별 재로그인 한 번 |
 | 묻는 카드 | 누르기 | 사람이 단추를 고름 | 같은 문서, 맨 위 요소, 로그인 잠금이 지키는 탭 |
 | 넣기, 누르기 | 판단할 탭 고르기 | 없음 | 새 탭과 팝업은 연 탭이 로그인 탭일 때만 지킴에 넣는다 |
-| 묻는 카드, 큰 화면 열기 | 원격 화면 뒤 판단 | 사람이 다 했어요 | 끝이 아니면 그 화면의 카드로 돌아가 "아직 로그인이 안 됐어요" 를 보인다. 카드의 "로그인을 마쳤어요" 는 `BROWSER_LOGIN_NOT_DONE` 으로 거절한다 |
+| 묻는 카드, 큰 화면 열기 | 원격 화면 뒤 판단 | 사람이 다 했어요 | 앞선 판단이 돌고 있으면 거절하지 않고 끝나기를 기다린다. 15초를 넘으면 "로그인을 확인하고 있어요" 로 접고 끝나는 대로 이어 간다. 끝이 아니면 그 화면의 카드로 돌아가 "아직 로그인이 안 됐어요" 를 보인다. 카드의 "로그인을 마쳤어요" 는 `BROWSER_LOGIN_NOT_DONE` 으로 거절한다 |
 | 어느 칸이든 | 그만 | 사람이 그만할래요 | 칸을 비우고 탭과 팝업을 닫는다 |
 
 | 서버에 남기는 규칙 | 까닭 |
@@ -200,7 +200,7 @@ flowchart TD
 
 | 요청 | 하는 일 |
 | --- | --- |
-| `GET /api/v1/chat/conversations/{c}/handoffs/{h}/login` | `{site, siteName, markSite, step, fields, notice, unpressed, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices}`. `markSite` 는 화면 색을 고르는 이름표 주소다. `humanTitle` 은 사람 할 일에서 판단이 고른 화면 이름 글(넣은 값으로 가림), `choices` 는 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추(금지 쓰임 제외)이고 사람이 고르면 그 번호로 `action` 을 부른다. `consent` 는 정보 제공 동의 화면의 항목과 허용 단추, `accounts` 는 계정 고르기 화면의 계정 항목이다. `working` 은 접힌 카드(`WORKING`)의 누른 종류, `siteMessage` 는 사이트 거부나 글 없이 돌아온 카드의 사이트 글, `saved` 는 거부를 만난 값을 확인 안 됨으로 저장했을 때 `unverified` 다. `screen` 이 `primary` 면 "화면 열기" 가 큰 기본 단추다. 진행 기록이 있으면 로그인 탭(간편 로그인이면 계정 로그인 탭)을, 없으면 멈춘 탭을 판정한다 |
+| `GET /api/v1/chat/conversations/{c}/handoffs/{h}/login` | `{site, siteName, markSite, step, fields, notice, unpressed, hint, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices}`. `markSite` 는 화면 색을 고르는 이름표 주소다. `hint` 는 덧붙이는 안내(`checking`, `not_done`, `not_accepted`)이고 없으면 생략한다. `humanTitle` 은 사람 할 일에서 판단이 고른 화면 이름 글(넣은 값으로 가림), `choices` 는 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추(금지 쓰임 제외)이고 사람이 고르면 그 번호로 `action` 을 부른다. `consent` 는 정보 제공 동의 화면의 항목과 허용 단추, `accounts` 는 계정 고르기 화면의 계정 항목이다. `working` 은 접힌 카드(`WORKING`)의 누른 종류, `siteMessage` 는 사이트 거부나 글 없이 돌아온 카드의 사이트 글, `saved` 는 거부를 만난 값을 확인 안 됨으로 저장했을 때 `unverified` 다. `screen` 이 `primary` 면 "화면 열기" 가 큰 기본 단추다. 진행 기록이 있으면 로그인 탭(간편 로그인이면 계정 로그인 탭)을, 없으면 멈춘 탭을 판정한다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login` | 본문 `{username?, password?, code?, answer?, captcha?}` 를 바이트로 읽어 넣고 제출한 뒤 같은 모양을 돌려준다. 최대 15초 기다린다. `reenter` 뒤에는 넣지 않고 저장한다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/screen` | 본문 없음. 로그인 탭을 열고 제출 감지를 건 뒤 원격 화면으로 열 `tab` 을 같은 모양으로 돌려준다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/login/done` | 본문 없음. 원격 화면에서 마쳤다. 받은 값을 저장하거나 `reenter` 로 칸을 돌려준다 |
@@ -292,7 +292,7 @@ flowchart TD
 
 - 카드에서 "화면 열기" 를 누르면 웹이 `POST .../login/screen` 을 부른다. 진행 기록이 로그인 탭을 열고 그 탭에 제출 감지를 건 뒤 그 탭을 돌려준다. 로그인 탭을 열 수 없는 화면이면 멈춘 탭을 감지 없이 연다.
 - 브라우저 서비스는 `login.watch` 구독에서 `login-form.ts` 의 `watch` 명령으로 감지한다. 구독마다 이름이 다른 격리 공간을 두고 새 문서마다 그곳에 감지 식을 건다. 바인딩은 같은 이름의 공간에만 열려 페이지 스크립트는 부르지 못한다. Chromium 은 그 CDP 세션에서 Page 도메인을 켜야 새 문서마다 식을 건다. 양식 제출, 단추 누르기, 칸의 Enter 에서 비밀번호 칸 하나인 로그인 양식일 때만 최상위 문서의 주소와 함께 아이디와 비밀번호를 보낸다. 서버(`LoginSubmitWatch`)는 로그인 호스트의 `https` 공개 웹 주소에서 보냈을 때만 받는다. 제출마다 받아 마지막 값을 두되, 아이디 없는 제출이 앞 제출과 다른 비밀번호 칸(2차 비밀번호, PIN)에서 왔으면 앞 값을 그대로 둔다. 감지는 로그인 카드의 "화면 열기" 로 연 원격 화면에만 건다. 내 브라우저 보기나 결제 넘기기처럼 다른 까닭으로 연 원격 화면에는 걸지 않아 사람이 넣은 값이 서버로 오지 않는다. 외부 로그인으로 옮겨 간 다른 호스트의 값은 이 사이트의 값으로 저장하지 않는다.
-- 화면의 "다 했어요" 는 `POST .../login/done` 을 먼저 부른다. 로그인 탭을 판단해 끝일 때만 받은 값을 저장한다. 끝이지만 값을 받지 못했고 저장할 수 있으면 `reenter` 로 칸을 돌려주고, 그 값은 사이트에 넣지 않고 바로 저장한다. 계정 단계를 거친 간편 로그인은 값을 받지 못해도 다시 묻지 않고 방식을 기억한 뒤 끝낸다. 끝이 아니면 판단이 고른 카드(값 받기, 사람 할 일)로 돌아가고 저장값을 바꾸지 않는다. 판단하지 못하면 받은 값을 둔 채 다시 누르게 한다.
+- 화면의 "다 했어요" 는 `POST .../login/done` 을 먼저 부른다. 두 번 눌러도 한 번만 처리하고, 15초 안에 끝나지 않으면 "로그인을 확인하고 있어요" 를 보이다 끝나는 대로 이어 간다. 늦게 끝난 답이 로그인의 끝이 아니거나 확인이 실패하면 알림을 다시 내고 카드에 "아직 로그인이 안 됐어요" 와 다시 할 일을 보인다(설계의 "다 했어요를 한 번만 처리한다"). 로그인 탭을 판단해 끝일 때만 받은 값을 저장한다. 끝이지만 값을 받지 못했고 저장할 수 있으면 `reenter` 로 칸을 돌려주고, 그 값은 사이트에 넣지 않고 바로 저장한다. 계정 단계를 거친 간편 로그인은 값을 받지 못해도 다시 묻지 않고 방식을 기억한 뒤 끝낸다. 끝이 아니면 판단이 고른 카드(값 받기, 사람 할 일)로 돌아가고 저장값을 바꾸지 않는다. 판단하지 못하면 받은 값을 둔 채 다시 누르게 한다.
 
 ## 저장한 로그인으로 다시 로그인
 

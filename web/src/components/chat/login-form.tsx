@@ -75,7 +75,10 @@ export function LoginForm({
     !remembered;
   // 넣거나 누르지 못한 카드는 칸과 선택지를 두고도 원격 화면을 크게 권한다
   const wideScreen =
-    cannot || state?.notice === "unfilled" || Boolean(state?.unpressed);
+    cannot ||
+    state?.notice === "unfilled" ||
+    state?.hint === "not_accepted" ||
+    Boolean(state?.unpressed);
   return (
     <form
       className="space-y-3"
