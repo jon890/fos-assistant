@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -47,7 +48,7 @@ class CardBrowserKeysTest {
 
 
     private void execution(Long id, Long userId, Long rootId, Long subtaskId) {
-        AgentExecution execution = mock(AgentExecution.class);
+        AgentExecution execution = TestExecutions.execution();
         when(execution.userId()).thenReturn(userId);
         when(execution.treeRootId()).thenReturn(rootId);
         when(execution.subtaskId()).thenReturn(subtaskId);

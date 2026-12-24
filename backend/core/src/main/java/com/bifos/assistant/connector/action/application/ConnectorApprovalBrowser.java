@@ -252,7 +252,14 @@ public class ConnectorApprovalBrowser {
     }
 
 
+    /** 그 승인이 쓰는 브라우저다. 차례를 쥐고 도는 동안은 DB 를 읽지 않아, 읽기가 실패해도 쥔 차례를 이어 간다. */
     private BrowserKey browserOf(Long userId, UUID actionId) {
+        return queue.runningBrowser(BrowserTurnKeys.action(actionId)).filter(browserKey -> browserKey.userId().equals(userId))
+            .orElseGet(() -> browserOfCard(userId, actionId));
+    }
+
+
+    private BrowserKey browserOfCard(Long userId, UUID actionId) {
         return actions.findByPublicId(actionId).filter(action -> Objects.equals(action.userId(), userId)).map(keys::of)
             .orElseGet(() -> new BrowserKey(userId, BrowserTurnKeys.action(actionId)));
     }

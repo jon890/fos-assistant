@@ -2,7 +2,9 @@ package com.bifos.assistant.quality.synthetic.application;
 
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.UUID;
+import java.util.function.Supplier;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -38,6 +40,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -68,6 +71,13 @@ class SyntheticOrdersTest {
     private final ExecutionContextSourceRepository reads = mock(ExecutionContextSourceRepository.class);
     private final BrowserTurns turns = mock(BrowserTurns.class);
     private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, turns, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads);
+
+
+    @BeforeEach
+    void setUp() {
+        // 자리를 바로 받는다
+        when(turns.occupy(any(), any(), any())).thenAnswer(call -> call.<Supplier<?>>getArgument(2).get());
+    }
 
 
     @ParameterizedTest
@@ -253,7 +263,7 @@ class SyntheticOrdersTest {
     private static McpCaller syntheticCaller() {
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
-        var run = mock(AgentExecution.class);
+        var run = TestExecutions.execution();
         when(run.id()).thenReturn(8L);
         when(run.userId()).thenReturn(7L);
         when(run.conversationId()).thenReturn(2L);

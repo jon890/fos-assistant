@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -77,7 +78,7 @@ class LeftLoginTabSweepTest {
 
     /** 그 하위 작업의 실행이 낸 카드다. 실행 번호는 하위 작업 번호에 100 을 더한 값이다. */
     private static ConnectorAction card(AgentExecutionRepository executions, Long userId, Long subtaskId) {
-        AgentExecution execution = mock(AgentExecution.class);
+        AgentExecution execution = TestExecutions.execution();
         when(execution.userId()).thenReturn(userId);
         when(execution.subtaskId()).thenReturn(subtaskId);
         when(executions.findById(100 + subtaskId)).thenReturn(Optional.of(execution));

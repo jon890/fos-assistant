@@ -322,7 +322,7 @@ class BrowserTurnsTest {
     @DisplayName("일의 상태를 읽지 못하면 쓰는 중으로 보고 자리를 돌려주지 않는다")
     void unreadableStateKeepsSeat() {
         request(USER, 1);
-        when(holders.state(any(), any())).thenThrow(new IllegalStateException("db"));
+        doThrow(new IllegalStateException("db")).when(holders).state(any(), any());
 
         turns.refresh(work(USER, 1));
 
@@ -337,11 +337,11 @@ class BrowserTurnsTest {
         request(USER, 1);
         CountDownLatch reading = new CountDownLatch(1);
         CountDownLatch asked = new CountDownLatch(1);
-        when(holders.state(any(), any())).thenAnswer(call -> {
+        doAnswer(call -> {
             reading.countDown();
             assertThat(asked.await(2, TimeUnit.SECONDS)).isTrue();
             return HolderState.GONE;
-        });
+        }).when(holders).state(any(), any());
         CompletableFuture<Void> refreshed = CompletableFuture.runAsync(() -> turns.refresh(work(USER, 1)));
         assertThat(reading.await(2, TimeUnit.SECONDS)).isTrue();
 

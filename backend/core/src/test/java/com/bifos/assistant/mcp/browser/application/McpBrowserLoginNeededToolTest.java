@@ -38,6 +38,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,7 +64,7 @@ class McpBrowserLoginNeededToolTest {
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final McpBrowserTabTools pageTools = mock(McpBrowserTabTools.class);
     private final McpBrowserLoginNeededTool tool = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages());
-    private final AgentExecution origin = mock(AgentExecution.class);
+    private final AgentExecution origin = TestExecutions.execution();
     private McpCaller caller;
 
 

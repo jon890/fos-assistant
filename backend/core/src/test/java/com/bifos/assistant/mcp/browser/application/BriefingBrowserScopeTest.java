@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -353,7 +354,7 @@ class BriefingBrowserScopeTest {
 
 
     private static AgentExecution execution(long id, Long rootId) {
-        AgentExecution origin = mock(AgentExecution.class);
+        AgentExecution origin = TestExecutions.execution();
         when(origin.id()).thenReturn(id);
         when(origin.treeRootId()).thenReturn(rootId == null ? id : rootId);
         when(origin.startedAt()).thenReturn(START);

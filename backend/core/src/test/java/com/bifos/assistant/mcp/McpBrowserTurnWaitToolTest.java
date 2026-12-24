@@ -54,7 +54,7 @@ class McpBrowserTurnWaitToolTest {
         Map<String, Object> result = tool.await(caller);
 
         assertThat(text(result)).contains("\"status\":\"waiting\"", "\"ahead\":2", "다시 부른다");
-        verify(toolSites).record(31L, "call_1", "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 2건", BrowserToolSites.OTHER);
+        verify(toolSites).record(31L, "call_1", "브라우저가 비기를 기다리고 있어요 · 앞에 2건", BrowserToolSites.OTHER);
     }
 
 

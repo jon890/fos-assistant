@@ -164,7 +164,7 @@ public class BrowserTurns {
             if (!line.assigned) {
                 line.waitFrom(clock.instant());
                 line.gaveUp = false;
-                promote(granted);
+                promoteFor(line, granted);
             }
             if (line.freeForWork() && !line.works() && !seen.human() && (line.approvals.isEmpty() || line.approvals.iterator().next().equals(key))) {
                 line.approvals.remove(key);
@@ -509,7 +509,7 @@ public class BrowserTurns {
         }
         if (!line.assigned) {
             line.waitFrom(clock.instant());
-            promote(granted);
+            promoteFor(line, granted);
         }
         if (line.freeForWork()) {
             return BrowserTurnAnswer.GRANTED;
@@ -530,6 +530,13 @@ public class BrowserTurns {
                 next(line, granted);
             }
         }
+    }
+
+
+    /** 지금 청한 일은 답으로 받은 것을 안다. 그 일에는 자리가 났다는 알림을 내지 않는다. */
+    private void promoteFor(BrowserWorkLine asking, List<Granted> granted) {
+        promote(granted);
+        granted.removeIf(each -> each.browserKey().equals(asking.browserKey) && each.key().equals(asking.browserKey.work()));
     }
 
 

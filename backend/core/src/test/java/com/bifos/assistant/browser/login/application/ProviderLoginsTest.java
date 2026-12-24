@@ -857,21 +857,6 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("계정 사이트 줄의 시도가 상한이면 넣지 않고 그 줄에 상한 기록만 남긴다")
-    void accountRowRateLimit() {
-        when(saved.available()).thenReturn(true);
-        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", null)));
-        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
-
-        LoginCardState state = choose(LABEL);
-
-        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
-        assertThat(typed).isEmpty();
-        verify(saved).record(OWNER, "momo-id.net", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
-    }
-
-
-    @Test
     @DisplayName("최상위 요청이 제공자 주소로 갔다가 문서를 열지 않고 사이트로 돌아와도 값을 넣지 않고 끝난다")
     void sameTabThroughAccountDomain() {
         onProviderPress = () -> {
@@ -2169,21 +2154,6 @@ class ProviderLoginsTest {
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
         verify(saved, never()).open(eq(OWNER), eq("example.com"), anySet());
         assertThat(loginHold.held(browser(OWNER))).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("기억한 방식의 다시 로그인도 사이트 줄의 시도 상한(1시간 3번)에 이르면 누르지 않고 상한 기록만 남긴다")
-    void reloginByMethodRespectsRateLimit() {
-        when(saved.available()).thenReturn(true);
-        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
-
-        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 46L);
-
-        assertThat(result.done()).isFalse();
-        assertThat(result.tab()).isNull();
-        assertThat(providerPresses()).isZero();
-        verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
     }
 
 

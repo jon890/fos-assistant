@@ -30,6 +30,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -60,7 +61,7 @@ class BrowserSimpleAuthRequesterTest {
     private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
     private final SimpleAuths auths = mock(SimpleAuths.class);
     private final BrowserLoginRequests logins = mock(BrowserLoginRequests.class);
-    private final AgentExecution origin = mock(AgentExecution.class);
+    private final AgentExecution origin = TestExecutions.execution();
     private final SessionOwnerResolver owners = mock(SessionOwnerResolver.class);
     private final UUID handoff = UUID.randomUUID();
     private final BrowserSimpleAuthRequester requester = new BrowserSimpleAuthRequester(actions, executions, conversations,

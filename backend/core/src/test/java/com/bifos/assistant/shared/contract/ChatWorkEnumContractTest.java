@@ -11,7 +11,6 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskLineState;
-import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskStopResult;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
@@ -116,7 +115,6 @@ class ChatWorkEnumContractTest {
             Arguments.of("WorkTreeItem", "column", "WorkTreeColumnView"),
             Arguments.of("WorkTreeNow", "wait", "WorkTreeWaitView"),
             Arguments.of("WorkTreeStep", "kind", "WorkTreeStepKindView"),
-            Arguments.of("BrowserWaitView", "reason", "BrowserWaitReasonView"),
             Arguments.of("ToolsetView", "tier", "ToolsetTier"));
     }
 
@@ -129,13 +127,6 @@ class ChatWorkEnumContractTest {
         Schema<?> found = owner.getProperties().get(property);
 
         assertThat(refName(found)).as(schema + "." + property).isEqualTo(shared);
-    }
-
-
-    @Test
-    @DisplayName("브라우저 대기 까닭의 계약 값이 TaskCardProgress.BrowserWait 의 문자열 상수와 같다")
-    void browserWaitReasonMatchesJava() {
-        assertThat(values(shared("BrowserWaitReasonView"))).containsExactlyInAnyOrderElementsOf(constants(TaskCardProgress.BrowserWait.class));
     }
 
 

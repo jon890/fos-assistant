@@ -182,7 +182,7 @@ class CheckoutReloginTurnTest {
         when(charge.cached(any())).thenReturn(HumanCharge.NOBODY);
         when(charge.read(any())).thenReturn(HumanCharge.NOBODY);
         BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
-        when(holders.state(any(), any())).thenAnswer(call -> working.get() || approvals.active(browser(OWNER), KEY) ? HolderState.ACTIVE : HolderState.WAITING);
+        when(holders.state(any(), any())).thenAnswer(call -> working.get() ? HolderState.ACTIVE : HolderState.WAITING);
         var properties = LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300),
             Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15)));
         // 차례를 받은 사건은 실제처럼 승인 줄이 듣는다
@@ -214,7 +214,9 @@ class CheckoutReloginTurnTest {
         relogins = new HandoffRelogins(actions, mock(ConnectorHandoffs.class), relogin, mock(BrowserLogins.class),
             mock(SavedLoginAlerts.class), mock(HandoffLoginContinuation.class),
             mock(AppUserRepository.class), subtasks, tasks, Clock.systemUTC(), cardKeys());
-        ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(mock(ConnectorActionRepository.class), mock(ConnectorCatalogCache.class),
+        ConnectorActionRepository rows = mock(ConnectorActionRepository.class);
+        when(rows.findByPublicId(ACTION)).thenReturn(Optional.of(action));
+        ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(rows, mock(ConnectorCatalogCache.class),
             mock(UserBrowserService.class), mock(BrowserOwnership.class), approvals, clock, mock(UserBrowserRevival.class), cardKeys());
         return new CheckoutRelogins(actions, mock(ConnectorHandoffs.class), relogins, relogin, mock(BrowserLogins.class), mock(SavedLoginAlerts.class),
             resumes, tasks, browser, cardKeys());

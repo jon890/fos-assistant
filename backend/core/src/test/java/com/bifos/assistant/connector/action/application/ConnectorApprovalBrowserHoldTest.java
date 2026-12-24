@@ -47,6 +47,7 @@ class ConnectorApprovalBrowserHoldTest {
 
         AtomicInteger refreshes = new AtomicInteger();
 
+        when(queue.runningBrowser(BrowserTurnKeys.action(actionId))).thenReturn(Optional.of(browser(OWNER)));
         browser.holdWhileExecuting(OWNER, actionId, refreshes::incrementAndGet);
 
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
@@ -65,6 +66,7 @@ class ConnectorApprovalBrowserHoldTest {
         when(action.status()).thenReturn(ActionStatus.SUCCEEDED);
         when(actions.findByPublicId(actionId)).thenThrow(new IllegalStateException("db")).thenReturn(Optional.of(action));
 
+        when(queue.runningBrowser(BrowserTurnKeys.action(actionId))).thenReturn(Optional.of(browser(OWNER)));
         browser.holdWhileExecuting(OWNER, actionId, () -> {
         });
 
@@ -81,6 +83,7 @@ class ConnectorApprovalBrowserHoldTest {
         UUID actionId = UUID.randomUUID();
         when(actions.findByPublicId(actionId)).thenReturn(Optional.empty());
 
+        when(queue.runningBrowser(BrowserTurnKeys.action(actionId))).thenReturn(Optional.of(browser(OWNER)));
         browser.holdWhileExecuting(OWNER, actionId, () -> {
             throw new IllegalStateException("worker");
         });

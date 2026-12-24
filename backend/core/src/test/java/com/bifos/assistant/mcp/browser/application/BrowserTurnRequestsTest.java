@@ -17,6 +17,7 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -103,7 +104,7 @@ class BrowserTurnRequestsTest {
 
 
     private static AgentExecution execution(Long subtaskId) {
-        AgentExecution execution = mock(AgentExecution.class);
+        AgentExecution execution = TestExecutions.execution();
         when(execution.id()).thenReturn(31L);
         when(execution.userId()).thenReturn(USER);
         when(execution.treeRootId()).thenReturn(30L);

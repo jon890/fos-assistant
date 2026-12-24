@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.action.application;
 
-import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +39,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -74,7 +74,7 @@ class ServiceConnectsTest {
     private final BrowserLoginRequester requester = mock(BrowserLoginRequester.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
-    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, pages, owners, connectTabs, requester, cardKeys(),
+    private final ServiceConnects connects = new ServiceConnects(executions, actions, bodies, tabs, leftTabs, pages, owners, connectTabs, requester, new CardBrowserKeys(executions),
         mock(ConnectorActionSignals.class), conversations, transactions,
         Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC),
         new HandoffOpenings(actions, mock(ConnectorActionSignals.class), mock(NotificationService.class), conversations));
@@ -84,7 +84,7 @@ class ServiceConnectsTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
-        origin = mock(AgentExecution.class);
+        origin = TestExecutions.execution();
         when(origin.id()).thenReturn(31L);
         when(origin.userId()).thenReturn(OWNER.id());
         when(origin.conversationId()).thenReturn(40L);
@@ -318,7 +318,7 @@ class ServiceConnectsTest {
     void otherSubtaskPluginCardIsNotReused() {
         UUID id = UUID.randomUUID();
         ConnectorAction open = card(id, ServiceConnectArgs.plugin("gmail", false));
-        AgentExecution cardOrigin = mock(AgentExecution.class);
+        AgentExecution cardOrigin = TestExecutions.execution();
         when(cardOrigin.subtaskId()).thenReturn(5L);
         when(open.originExecutionId()).thenReturn(30L);
         when(executions.findById(30L)).thenReturn(Optional.of(cardOrigin));
@@ -344,7 +344,7 @@ class ServiceConnectsTest {
     void sameSubtaskPluginCardIsReused() {
         UUID id = UUID.randomUUID();
         ConnectorAction open = card(id, ServiceConnectArgs.plugin("gmail", false));
-        AgentExecution cardOrigin = mock(AgentExecution.class);
+        AgentExecution cardOrigin = TestExecutions.execution();
         when(cardOrigin.subtaskId()).thenReturn(5L);
         when(open.originExecutionId()).thenReturn(30L);
         when(executions.findById(30L)).thenReturn(Optional.of(cardOrigin));
@@ -370,6 +370,8 @@ class ServiceConnectsTest {
         when(action.publicId()).thenReturn(id);
         when(action.id()).thenReturn(99L);
         when(action.conversationId()).thenReturn(40L);
+        when(action.userId()).thenReturn(OWNER.id());
+        when(action.originExecutionId()).thenReturn(31L);
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "T0", Instant.parse("2026-12-03T00:00:00Z")));
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);

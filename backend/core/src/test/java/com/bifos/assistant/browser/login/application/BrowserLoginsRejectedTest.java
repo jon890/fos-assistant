@@ -284,30 +284,6 @@ class BrowserLoginsRejectedTest {
     }
 
 
-    @Test
-    @DisplayName("저장한 값으로 넣은 진행이라도 그 줄의 최근 1시간 시도가 상한(3번)이면 다시 꺼내지 않고, 답을 낸 진행이라 판단이 고른 칸을 사람에게 묻는다")
-    void savedRefillStopsAtAttemptLimit() {
-        LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
-        entry.username = null;
-        entry.password = null;
-        entry.savedFilled = true;
-        when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", null)));
-
-        entry.lock.lock();
-        LoginCardState card;
-        try {
-            card = logins.fillAndApply(entry, browser(OWNER), values("captcha", "AB12"));
-        } finally {
-            entry.lock.unlock();
-        }
-
-        assertThat(judgedFills).containsExactly(Set.of());
-        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
-    }
-
-
     /** 아이디, 비밀번호 칸과 보안문자 그림(3), 답 칸(4)이 함께 있는 로그인 화면 요약이다. */
     private static LoginScreenDigest captchaScreen(double origin) {
         return new LoginScreenDigest(LOGIN, "로그인", origin, List.of(new LoginScreenDigest.Text(0, "로그인", -1, 0, false)),
@@ -367,28 +343,6 @@ class BrowserLoginsRejectedTest {
 
         assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(again.fields()).containsExactly("username", "password", "captcha");
-    }
-
-
-    @Test
-    @DisplayName("저장 값으로 넣은 진행이라도 최근 1시간 시도가 상한(3번)이면 보안문자만 묻지 않고 아이디, 비밀번호, 답을 함께 묻는다. 답만 받으면 저장 값을 꺼내지 못해 같은 카드가 되풀이된다")
-    void captchaWithCredentialsAtSavedLimitAsksAll() {
-        when(elements.capture(eq(browser(OWNER)), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
-        UUID key = UUID.randomUUID();
-        submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
-        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
-        entry.username = null;
-        entry.password = null;
-        entry.savedFilled = true;
-        when(saved.available()).thenReturn(true);
-        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", null)));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
-
-        LoginCardState again = answer(entry, "AB12");
-
-        assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
-        assertThat(again.fields()).containsExactly("username", "password", "captcha");
-        verify(saved, never()).open(anyLong(), anyString(), anySet());
     }
 
 

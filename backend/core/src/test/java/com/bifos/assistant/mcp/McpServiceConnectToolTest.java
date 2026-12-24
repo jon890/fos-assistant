@@ -36,6 +36,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +64,7 @@ class McpServiceConnectToolTest {
 
     @BeforeEach
     void setUp() {
-        AgentExecution origin = mock(AgentExecution.class);
+        AgentExecution origin = TestExecutions.execution();
         when(origin.id()).thenReturn(31L);
         when(origin.treeRootId()).thenReturn(30L);
         when(origin.conversationId()).thenReturn(40L);

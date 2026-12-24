@@ -20,6 +20,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -82,7 +83,7 @@ class ConnectorAnsweredStuckCardsTest {
 
 
     private static AgentExecution caller() {
-        AgentExecution caller = mock(AgentExecution.class);
+        AgentExecution caller = TestExecutions.execution();
         when(caller.userId()).thenReturn(OWNER);
         when(caller.conversationId()).thenReturn(CONVERSATION);
         when(caller.subtaskId()).thenReturn(null);

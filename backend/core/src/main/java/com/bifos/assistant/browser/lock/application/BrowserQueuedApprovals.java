@@ -173,6 +173,12 @@ public class BrowserQueuedApprovals {
     }
 
 
+    /** 지금 차례를 쥐고 도는 그 승인 열쇠의 브라우저다. 돌지 않으면 비어 있다. */
+    public Optional<BrowserKey> runningBrowser(String key) {
+        return running.stream().filter(slot -> slot.key().equals(key)).map(Slot::browserKey).findFirst();
+    }
+
+
     /** 그 승인 열쇠의 길이 차례를 쥐고 도는가. 넘긴 일이 도는 동안도 참이다. */
     public boolean running(BrowserKey browserKey, String key) {
         return running.contains(new Slot(browserKey, key));

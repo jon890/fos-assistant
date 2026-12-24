@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,7 +32,6 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardStat
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
-import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.function.Function;
@@ -427,9 +427,9 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("꺼낸 뒤 줄이 끊겼거나 다른 카드가 남은 시도를 먼저 잡았으면 연 인증 탭을 닫고 저장값을 넣지 않은 채 모든 칸과 앱을 다시 묻는다")
-    void doesNotUseSavedWhenAttemptIsNotReserved() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
+    @DisplayName("꺼낸 뒤 저장 줄이 끊겼으면 연 인증 탭을 닫고 저장값을 넣지 않은 채 모든 칸과 앱을 다시 묻는다")
+    void doesNotUseSavedWhenRowIsDisconnected() {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST), Optional.empty());
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
 
@@ -442,15 +442,14 @@ class SimpleAuthsTest {
         verify(screens, never()).request(any(), any(), any(), any(), any());
         verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
-        verify(identities).record(OWNER, SITE, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
         verify(workLogs).finished(55L, WorkLogResult.FAILED);
     }
 
 
     @Test
-    @DisplayName("시도를 잡는 쓰기가 실패해도 연 인증 탭을 닫고 잠금을 놓으며 저장값을 넣지 않는다")
-    void closesTabWhenAttemptReserveThrows() {
-        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
+    @DisplayName("저장 줄을 다시 읽다가 실패해도 연 인증 탭을 닫고 잠금을 놓으며 저장값을 넣지 않는다")
+    void closesTabWhenRowCheckThrows() {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST)).thenThrow(new IllegalStateException("db"));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
             values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 55L)));
 
@@ -465,14 +464,17 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("1시간 상한을 넘은 저장값은 꺼내지 않고 막은 기록을 남긴다")
-    void blocksRateLimitedIdentity() {
+    @DisplayName("한 일이 저장한 본인 정보로 한 번 청했다가 실패하면 그 일은 다시 자동으로 꺼내지 않고, 다른 일은 자기 기회로 꺼낸다")
+    void autoRequestIsOncePerWork() {
+        SimpleAuths counted = new SimpleAuths(driver, screens, identities, workLogs, TestWorkLogins.counting(), clock);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(HOST));
+        when(identities.open(OWNER, null, SITE)).thenReturn(Optional.empty());
 
-        SimpleAuthCardState state = submit(values());
+        assertThat(counted.auto(browser(OWNER), key, SITE, plan, STUCK, null)).isFalse();
+        assertThat(counted.auto(browser(OWNER), key, SITE, plan, STUCK, null)).isFalse();
+        verify(identities, times(1)).open(OWNER, null, SITE);
 
-        assertThat(state.step()).isEqualTo(Step.FORM);
-        verify(identities).record(OWNER, SITE, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
-        verify(identities, never()).open(any(), any(), any());
+        assertThat(counted.auto(browser(OWNER, "subtask:2"), UUID.randomUUID(), SITE, plan, STUCK, null)).isFalse();
+        verify(identities, times(2)).open(OWNER, null, SITE);
     }
 }

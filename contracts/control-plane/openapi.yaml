@@ -770,6 +770,8 @@ components:
       $ref: './platform.yaml#/components/schemas/NotificationCreatedEvent'
     NotificationReadEvent:
       $ref: './platform.yaml#/components/schemas/NotificationReadEvent'
+    BrowserOwnerView:
+      $ref: './browser.yaml#/components/schemas/BrowserOwnerView'
     BrowserScreenFrame:
       $ref: './browser.yaml#/components/schemas/BrowserScreenFrame'
     BrowserScreenView:

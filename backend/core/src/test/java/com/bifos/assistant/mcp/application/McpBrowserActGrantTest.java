@@ -60,6 +60,7 @@ import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -88,7 +89,7 @@ class McpBrowserActGrantTest {
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
-    private final AgentExecution execution = mock(AgentExecution.class);
+    private final AgentExecution execution = TestExecutions.execution();
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
     private final List<PageStep> steps = List.of(PageStep.click("e1"));
     private final PageActLog log = new PageActLog(new WorkLogContext(7L, 1L, "아빠", null, 31L),

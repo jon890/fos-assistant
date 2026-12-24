@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.action.application;
 
-import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import org.mockito.InOrder;
@@ -37,6 +36,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.testsupport.TestExecutions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -102,10 +102,10 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, signals, conversations, events,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits,
-        new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, cardKeys());
+        new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, new CardBrowserKeys(executions));
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
-    private final AgentExecution origin = mock(AgentExecution.class);
+    private final AgentExecution origin = TestExecutions.execution();
 
 
     @BeforeEach
@@ -118,7 +118,7 @@ class BrowserLoginRequesterTest {
         when(origin.conversationId()).thenReturn(CONVERSATION);
         when(origin.agentId()).thenReturn(3L);
         when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
-        AgentExecution other = mock(AgentExecution.class);
+        AgentExecution other = TestExecutions.execution();
         when(other.userId()).thenReturn(OWNER.id());
         when(other.treeRootId()).thenReturn(1L);
         when(other.subtaskId()).thenReturn(null);
@@ -516,7 +516,7 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("같은 대화라도 다른 하위 작업의 실행이 만든 열린 카드는 이어받지 않고 새 줄을 적는다")
     void openCardOfOtherSubtaskIsNotReused() {
-        AgentExecution subtaskRun = mock(AgentExecution.class);
+        AgentExecution subtaskRun = TestExecutions.execution();
         when(subtaskRun.userId()).thenReturn(OWNER.id());
         when(subtaskRun.id()).thenReturn(32L);
         when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
@@ -538,7 +538,7 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("다른 하위 작업이 같은 사이트의 로그인 카드를 띄워 두었어도 브라우저가 다르므로, 이 하위 작업은 자기 카드를 따로 띄우고 알린다")
     void eachSubtaskOpensItsOwnLoginCard() {
-        AgentExecution subtaskRun = mock(AgentExecution.class);
+        AgentExecution subtaskRun = TestExecutions.execution();
         when(subtaskRun.userId()).thenReturn(OWNER.id());
         when(subtaskRun.id()).thenReturn(32L);
         when(subtaskRun.conversationId()).thenReturn(CONVERSATION);
@@ -567,6 +567,8 @@ class BrowserLoginRequesterTest {
     void openCardOfOtherSiteOrConversationIsNotReused() {
         ConnectorAction otherSite = openCard(CONVERSATION, "TAB0");
         ConnectorAction otherConversation = openCard(99L, "TAB1");
+        // 다른 대화의 실행이라 다른 브라우저의 카드다
+        when(otherConversation.originExecutionId()).thenReturn(32L);
         when(actions.findOpenHandoffsOfTool(OWNER.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN))
             .thenReturn(List.of(otherSite, otherConversation));
         when(pages.read(browser(OWNER.id()), "TAB0")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/login", "nid.naver.com")));
