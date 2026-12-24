@@ -127,7 +127,7 @@ class AnswerSiteNoticesTest {
         when(images.imagesOfMessage(8L)).thenReturn(List.of());
         ReplyInput replies = new ReplyInput(messages, attachments, images, mock(ObjectProvider.class));
 
-        String quoted = replies.section(4L, new ReplyRef(8L, null, null)).text();
+        String quoted = replies.section(4L, new ReplyRef(8L, null, null)).text().apply(Set.of());
 
         assertThat(answer).isEqualTo("확인했어요\n\n쿠팡 (coupang.com) 로그인 상태 유지를 켜 두었어요");
         assertThat(quoted).contains("쓴 사람: 비서").contains("<quoted-message>\n" + answer + "\n</quoted-message>");
