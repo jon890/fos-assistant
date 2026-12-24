@@ -38,8 +38,10 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -146,6 +148,28 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
 
         assertThat(repeated.status()).isEqualTo("FAILED");
         assertThat(repeated.steps().getLast().reason()).isEqualTo("MEANING");
+    }
+
+
+    @Test
+    @DisplayName("스킬로 맡긴 예약 작업이 단계 상한을 넘기면 전문 에이전트의 실행을 멈추고, 그 결과를 전하는 자동 답을 열지 않는다")
+    void stopsDelegatedTaskPastDeadline() throws InterruptedException {
+        CountDownLatch stopped = new CountDownLatch(1);
+        stub().onStop(runId -> stopped.countDown());
+        stub().beforeAwait(() -> {
+            if (stub().received().getLast().profileName().equals(specialist.hermesProfile())) {
+                clock.set(clock.instant().plus(Duration.ofMinutes(11)));
+                await(stopped);
+            }
+        });
+
+        ScenarioRunView run = run("briefing-then-skill");
+
+        assertThat(run.steps().getLast().status()).isEqualTo("TIMED_OUT");
+        assertThat(stub().stopped()).as("Hermes 에 중지를 보낸다").hasSize(1);
+        assertThat(jdbc.queryForList("SELECT status FROM agent_execution WHERE user_id = ? AND profile_name = ?", String.class, evaluation.id(),
+            specialist.hermesProfile())).containsExactly("CANCELLED");
+        assertThat(stub().received().getLast().profileName()).as("뒤에 열린 답이 없다").isEqualTo(specialist.hermesProfile());
     }
 
 

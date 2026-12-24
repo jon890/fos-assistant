@@ -123,9 +123,14 @@ class ScenarioUnattended {
             });
             if (!ended) {
                 driver.stopConversation(evaluation, room.id());
-                // 멈춘 발화가 끝나며 남기는 알림까지 아래 정리가 지우도록, 발화 줄이 닫히기를 잠시 기다린다
-                driver.waitUntil(clock.instant().plus(TurnDriver.STOP_GRACE),
-                    () -> briefings.pollEvaluation(runId).map(EvaluationBriefingRun::ended).orElse(true));
+                // 멈춘 발화가 끝나며 남기는 알림까지 아래 정리가 지우도록, 발화 줄이 닫히기를 잠시 기다린다. 그 사이 늦게 생긴 실행도 멈춘다
+                driver.waitUntil(clock.instant().plus(TurnDriver.STOP_GRACE), () -> {
+                    if (briefings.pollEvaluation(runId).map(EvaluationBriefingRun::ended).orElse(true)) {
+                        return true;
+                    }
+                    driver.stopConversation(evaluation, room.id());
+                    return false;
+                });
                 return UnattendedOutcome.of(new ScenarioVerdict(ScenarioStepStatus.TIMED_OUT, ScenarioRunner.TIMED_OUT));
             }
             EvaluationBriefingRun run = last.get();
