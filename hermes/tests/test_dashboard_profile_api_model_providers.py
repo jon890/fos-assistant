@@ -156,6 +156,21 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         self.assertIsNone(kind("Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, "
                                "upstream said: page not found)"))
 
+    def test_unknown_provider_text_is_a_connect_failure_only_for_this_provider(self):
+        """Claude 구독 provider 를 모른다는 Hermes 글은 연결 실패이고, 다른 provider 를 모른다는 글은 아니다."""
+        import re
+
+        def kind(text):
+            return next((failure["kind"] for failure in self.declaration["failures"]
+                         if re.search(self.module.python_pattern(failure["pattern"]), text)), None)
+
+        # v0.23.6 gateway 가 플러그인이 없는 profile 의 실행에 남긴 글이다
+        tail = ("Check 'hermes model' for available providers, or run 'hermes doctor' to diagnose config issues.")
+        self.assertEqual("CONNECT_FAILED",
+                         kind("⚠️ Unknown provider '%s'. %s" % (self.declaration["hermesProvider"], tail)))
+        self.assertIsNone(kind("⚠️ Unknown provider 'openrouterx'. " + tail))
+        self.assertIsNone(kind("The log says Unknown provider, but the request succeeded."))
+
 
 if __name__ == "__main__":
     import unittest

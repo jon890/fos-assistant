@@ -1,5 +1,9 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import java.util.Optional;
@@ -103,6 +107,7 @@ class AgentRunnerConnectorContextTest {
     private static final String DATE_LINE = "오늘은 2026년 10월 1일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH;
     private static final Instant REQUEST_RECEIVED_AT = Instant.parse("2026-10-01T00:00:00Z");
     private final CurrentUser user = new CurrentUser(1L, "runner@example.com", "가", 1L, UserRole.MEMBER);
+    private final UnattendedOrigins origins = mock(UnattendedOrigins.class);
     private final AgentExecution started = mock(AgentExecution.class);
     private final AgentExecution completed = mock(AgentExecution.class);
     private AgentRunner runner;
@@ -161,7 +166,7 @@ class AgentRunnerConnectorContextTest {
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null),
-            mock(PersonalRunFailures.class), mock(DelegatedAsks.class), mock(UnattendedOrigins.class));
+            mock(PersonalRunFailures.class), mock(DelegatedAsks.class), origins);
     }
 
 
@@ -232,7 +237,8 @@ class AgentRunnerConnectorContextTest {
     @Test
     @DisplayName("살펴보기 트리의 자식은 질문 없이 Memory 를 읽고 기억을 남기는 지침과 이어서 할 일 절은 받지 않는다")
     void excludesRememberInstructionsFromProactiveChild() {
-        when(proactiveChecks.existsByRootExecutionId(10L)).thenReturn(true);
+        when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)));
+        when(origins.viewOnly(10L)).thenReturn(true);
 
         runner.run(
             user,
@@ -251,7 +257,7 @@ class AgentRunnerConnectorContextTest {
             null);
 
         assertThat(submitted().instructions())
-            .contains("GFM", MEMORY)
+            .contains("GFM", MEMORY, UnattendedInstructions.SECTION)
             .doesNotContain("memory_remember", "# 이어서 할 일\n", "# 최신 정보와 출처", "오늘은 ");
         verify(contextAssembler).assemble(eq(user), any(), isNull(), anyBoolean());
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.PROACTIVE));
@@ -259,9 +265,73 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
+    @DisplayName("사용자가 단추로 연 살펴보기가 맡긴 하위 실행은 보기만 하는 기준을 받지 않는다")
+    void leavesChildOfManualCheckUnchanged() {
+        when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.MANUAL)));
+        when(executionRepository.countUnattendedIn(List.of(10L))).thenReturn(1L);
+
+        runChildOf(10L, false);
+
+        assertThat(submitted().instructions()).doesNotContain(UnattendedInstructions.SECTION);
+        assertThat(recordedSnapshot().viewOnly()).as("실행 줄에 적을 값").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 스킬 명령으로 바로 맡긴 실행은 루트가 없어도 보기만 하는 기준을 받는다")
+    void tellsScheduledSkillRunToOnlyView() {
+        runChildOf(null, true);
+
+        assertThat(submitted().instructions()).contains(UnattendedInstructions.SECTION);
+    }
+
+
+    @Test
+    @DisplayName("보기만 하는 실행이 맡긴 하위 실행은 트리에 무인 표시가 없어도 같은 기준을 받고 실행 줄에 적는다")
+    void childInheritsViewOnlyFromParent() {
+        when(origins.viewOnly(10L)).thenReturn(true);
+
+        runChildOf(10L, false);
+
+        assertThat(submitted().instructions()).contains(UnattendedInstructions.SECTION);
+        assertThat(recordedSnapshot().viewOnly()).as("실행 줄에 적을 값").isTrue();
+    }
+
+
+    private static ProactiveCheck check(CheckTrigger trigger) {
+        return ProactiveCheck.started(1L, 2L, 3L, trigger, true, Instant.now());
+    }
+
+
+    private void runChildOf(Long rootId, boolean unattended) {
+        runner.run(
+            user,
+            Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
+            agent(),
+            "일",
+            rootId,
+            rootId,
+            RunSession.fresh(),
+            execution -> {
+            },
+            (execution, runId) -> {
+            },
+            () -> false,
+            null,
+            null,
+            null,
+            unattended,
+            false,
+            null,
+            new RunOrigin(unattended, unattended));
+    }
+
+
+    @Test
     @DisplayName("예약 작업 트리의 자식은 기억 지침만 받고 이어서 할 일 절과 최신 정보와 출처 절과 날짜 줄은 받지 않는다")
     void excludesSearchInstructionsFromScheduledChild() {
         when(executionRepository.countUnattendedIn(List.of(10L))).thenReturn(1L);
+        when(origins.viewOnly(10L)).thenReturn(true);
 
         runner.run(
             user,
@@ -280,7 +350,7 @@ class AgentRunnerConnectorContextTest {
             null);
 
         assertThat(submitted().instructions())
-            .contains("GFM", "memory_remember")
+            .contains("GFM", "memory_remember", UnattendedInstructions.SECTION)
             .doesNotContain("# 이어서 할 일\n", "# 최신 정보와 출처", "오늘은 ");
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.SCHEDULED));
     }
@@ -305,7 +375,7 @@ class AgentRunnerConnectorContextTest {
             null,
             null);
 
-        assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").doesNotContain("# 이어서 할 일\n").endsWith("\n\n" + DATE_LINE);
+        assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").doesNotContain("# 이어서 할 일\n", UnattendedInstructions.SECTION).endsWith("\n\n" + DATE_LINE);
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.CONVERSATION));
     }
 
@@ -406,7 +476,7 @@ class AgentRunnerConnectorContextTest {
             unattended,
             false,
             null,
-            false);
+            new RunOrigin(false, false));
     }
 
 

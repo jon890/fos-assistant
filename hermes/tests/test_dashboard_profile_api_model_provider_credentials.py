@@ -275,6 +275,16 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertTrue(self.put(models=[]).body["changed"])
         self.assertEqual(self.vision_models(), set(self.listed))
 
+    def test_put_ignores_model_order(self):
+        """단계 모델이나 읽은 목록의 순서만 달라지면 다시 쓰지 않고 changed 를 거짓으로 답한다"""
+        self.reader.set("claude-next-1", "claude-next-2")
+        self.assertTrue(self.put(models=["claude-opus-5-5", "claude-opus-4-1"]).body["changed"])
+
+        self.assertFalse(self.put(models=["claude-opus-4-1", "claude-opus-5-5"]).body["changed"])
+
+        self.reader.set("claude-next-2", "claude-next-1")
+        self.assertFalse(self.put(models=["claude-opus-5-5", "claude-opus-4-1"]).body["changed"])
+
     def test_put_keeps_marks_while_the_list_is_unread(self):
         """목록을 읽지 못한 동안 쓴 토큰이 앞서 표시한 모델의 사진 지원을 지우지 않고, 다시 읽으면 빠진 모델만 지운다"""
         self.put()

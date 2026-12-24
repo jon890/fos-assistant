@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -27,6 +28,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Stream;
 
 /** {@link BrowserLogins} 의 진행 기록 하나다. {@link #lock} 을 쥔 쪽만 칸을 바꾼다. {@link #toString()} 은 값을 내지 않는다. */
 @Slf4j
@@ -60,10 +63,12 @@ final class LoginEntry {
     /**
      * "판단 전" 기본 칸 카드로 받아 아직 사이트에 넣지 않은 아이디와 비밀번호다(in-chat-login 설계 「PR10 저장한 로그인 먼저」). 아이디만 먼저 받는 화면의
      * 다음 칸, 쿠키로 이미 로그인된 화면이나 원격 화면으로 마친 로그인의 저장에 쓴다. 간편 로그인으로 끝나면 쓰지 않는다. {@link #valuesAt} 부터 10분, 끝,
-     * 카드 닫힘 가운데 먼저 오는 때 지운다. 없으면 null 이다.
+     * 카드 닫힘 가운데 먼저 오는 때 지운다. 없으면 null 이다. 다른 사이트에 넣거나 저장하지 않도록 밖에서는 사이트를 받는 메서드로만 쓴다({@link #heldFor}).
      */
-    byte[] heldUsername;
-    byte[] heldPassword;
+    private byte[] heldUsername;
+    private byte[] heldPassword;
+    /** 쥔 값을 받은 카드가 보이던 사이트다. 쥔 값이 없으면 null 이다. 값이 아니다. */
+    private String heldSite;
     /**
      * 저장 후보 비밀번호({@link #password})를 사이트에 넣지 않고 쥔 값({@link #heldPassword})에서 채웠다. 그 값으로 로그인한 적이 없어 저장 상태가 확인 안
      * 됨이다(in-chat-login 스펙 DECISION112). 사이트에 넣고 제출하거나 원격 화면에서 감지한 비밀번호로 바꾸면 거짓이 된다.
@@ -247,8 +252,12 @@ final class LoginEntry {
      * 보인다. 다음 넣기에 비운다.
      */
     volatile boolean unfilled;
+    /** 사람이 카드에서 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 다음 누르기나 넣기, 원격 화면 열기에 비운다. 없으면 null 이다. */
+    volatile String unpressed;
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
+    /** 지금 제출이 다른 사이트를 보이던 카드의 값이라 받지 않았다. 값을 낸 것이 아니므로 카드를 접지 않는다. 요청이 끝나면 비운다. */
+    boolean refused;
     /**
      * 마지막 누르기에서 넣고 제출한 아이디와 비밀번호 칸의 종류({@code username}, {@code password})다. 제출 뒤 판단이 이 칸을 모두 다시 고르면 글 없이 돌아온
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
@@ -320,6 +329,7 @@ final class LoginEntry {
         dialogOrigin = Double.NaN;
         dialogOpen = false;
         unfilled = false;
+        unpressed = null;
         lastFilled = Set.of();
         retryMessage = null;
     }
@@ -580,6 +590,67 @@ final class LoginEntry {
     }
 
 
+    /** 판단 전 카드로 받은 아이디와 비밀번호를 그 카드가 보이던 사이트와 함께 쥔다. 다른 사이트에서 받아 쥔 값과는 섞지 않는다. */
+    void hold(LoginValues values, String site) {
+        heldFor(site);
+        values.get("username").ifPresent(value -> heldUsername = replace(heldUsername, value));
+        values.get("password").ifPresent(value -> heldPassword = replace(heldPassword, value));
+        heldSite = site;
+    }
+
+
+    /**
+     * 쥔 값을 그 사이트에 쓸 수 있는가. 쥔 값을 넣거나 저장하는 길은 모두 여기를 거친다. 값을 받은 카드의 사이트가 다르면 다시 쓰이지 않게 지운다. 로그인 탭을
+     * 열어 사이트가 정해질 때도 불러 다른 사이트의 값을 바로 지운다.
+     */
+    boolean heldFor(String site) {
+        if (heldUsername == null && heldPassword == null) {
+            return false;
+        }
+        if (LoginSites.key(heldSite).equals(LoginSites.key(site))) {
+            return true;
+        }
+        dropHeld();
+        return false;
+    }
+
+
+    /** 그 사이트에서 받아 쥔 칸({@code username}, {@code password})이 있는가. */
+    boolean holds(String site, String kind) {
+        return heldFor(site) && heldValue(kind) != null;
+    }
+
+
+    /** 그 사이트에서 받아 쥔 아이디와 비밀번호가 모두 있는가. 빈 아이디는 없는 것으로 본다. */
+    boolean holdsCredentials(String site) {
+        return holds(site, "username") && heldUsername.length > 0 && holds(site, "password");
+    }
+
+
+    /** 그 사이트에서 받아 쥔 칸들의 복사본이다. 칸 하나라도 없으면 빈 값이다. 부르는 쪽이 쓴 뒤 지운다. */
+    Optional<LoginValues> heldCopy(String site, String... kinds) {
+        if (!Stream.of(kinds).allMatch(kind -> holds(site, kind))) {
+            return Optional.empty();
+        }
+        Map<String, byte[]> copies = new HashMap<>();
+        for (String kind : kinds) {
+            copies.put(kind, heldValue(kind).clone());
+        }
+        return Optional.of(new LoginValues(copies));
+    }
+
+
+    private byte[] heldValue(String kind) {
+        return "username".equals(kind) ? heldUsername : heldPassword;
+    }
+
+
+    /** 판단 입력과 카드 글에서 가릴 쥔 값이다. 사이트에 넣거나 저장하는 데 쓰지 않는다. */
+    List<byte[]> heldToMask() {
+        return Stream.of(heldUsername, heldPassword).filter(Objects::nonNull).toList();
+    }
+
+
     /** 판단 전 카드로 받아 쥔 아이디와 비밀번호를 0 으로 채워 지운다. */
     void dropHeld() {
         for (byte[] value : new byte[][] {heldUsername, heldPassword}) {
@@ -589,14 +660,20 @@ final class LoginEntry {
         }
         heldUsername = null;
         heldPassword = null;
+        heldSite = null;
     }
 
 
     /**
      * 쥔 아이디와 비밀번호를 저장 후보가 빈 칸에만 옮긴다. 사이트에 넣지 않고 마친 로그인을 저장할 때 쓴다. 카드로 고쳐 실제로 제출한 값이 있으면 그 값이
      * 먼저다.
+     *
+     * @param site 저장 후보를 저장할 줄. 쥔 값을 받은 사이트가 다르면 옮기지 않고 지운다
      */
-    void useHeld() {
+    void useHeld(String site) {
+        if (!heldFor(site)) {
+            return;
+        }
         if (heldUsername != null && (username == null || username.length == 0)) {
             username = heldUsername.clone();
         }
@@ -825,7 +902,7 @@ final class LoginEntry {
     /** 현재 사이트가 거부한 값만 지운다. 앞서 인증한 제공자 후보와 그 만료 시각은 유지한다. */
     void wipeCurrent() {
         Optional.ofNullable(captured.getAndSet(null)).ifPresent(Captured::wipe);
-        for (byte[] value : new byte[][] {username, password, heldUsername, heldPassword}) {
+        for (byte[] value : new byte[][] {username, password}) {
             if (value != null) {
                 Arrays.fill(value, (byte)0);
             }
@@ -833,8 +910,7 @@ final class LoginEntry {
         username = null;
         password = null;
         passwordFromHeld = false;
-        heldUsername = null;
-        heldPassword = null;
+        dropHeld();
         valuesSite = null;
         valuesHost = null;
     }

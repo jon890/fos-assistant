@@ -58,7 +58,7 @@ export function ReplyPreview({
                 data-testid="reply-image"
                 src={imageUrl(conversationId, image)}
                 alt=""
-                className="size-10 rounded border border-border object-cover"
+                className="size-10 rounded-sm border border-border object-cover"
               />
             ),
           )}
@@ -90,7 +90,7 @@ export function ReplyPreview({
           type="button"
           aria-label="답장 취소"
           onClick={onClear}
-          className="absolute right-1 top-1 rounded p-1 text-muted-foreground hover:bg-background"
+          className="absolute right-1 top-1 rounded-sm p-1 text-muted-foreground hover:bg-background"
         >
           <X aria-hidden="true" className="size-3.5" />
         </button>

@@ -144,6 +144,13 @@ public class AgentExecution {
     @Column(name = "from_unattended_work", updatable = false)
     private Boolean fromUnattendedWork;
 
+    /**
+     * 사용자가 없을 때 돌아 바깥 서비스를 보기만 하는 실행인가. 시작할 때 앞 실행의 값을 물려받아 한 번만 적는다. 이 칸이 생기기 전의 실행은 비어 있어, 읽는 곳은
+     * {@code UnattendedOrigins.viewOnly} 를 쓴다. 지시문을 고르는 데만 쓰고 도구를 막는 데는 쓰지 않는다.
+     */
+    @Column(name = "view_only", updatable = false)
+    private Boolean viewOnly;
+
     /** 맡긴 실행의 마지막 중간 안내와 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. */
     @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
     private String progressLine;
@@ -299,6 +306,7 @@ public class AgentExecution {
         this.submittedAt = builder.submittedAt;
         this.firstDeltaAt = builder.firstDeltaAt;
         this.fromUnattendedWork = builder.fromUnattendedWork;
+        this.viewOnly = builder.viewOnly;
     }
 
 
@@ -519,6 +527,7 @@ public class AgentExecution {
         private Instant submittedAt;
         private Instant firstDeltaAt;
         private Boolean fromUnattendedWork;
+        private Boolean viewOnly;
 
 
         public Builder userId(Long userId) {
@@ -701,6 +710,13 @@ public class AgentExecution {
         /** 사람이 시작하지 않은 일에서 나온 실행인가. 모르면 null 이다. */
         public Builder fromUnattendedWork(Boolean fromUnattendedWork) {
             this.fromUnattendedWork = fromUnattendedWork;
+            return this;
+        }
+
+
+        /** 바깥 서비스를 보기만 하는 실행인가. 모르면 null 이다. */
+        public Builder viewOnly(Boolean viewOnly) {
+            this.viewOnly = viewOnly;
             return this;
         }
 
