@@ -1027,6 +1027,34 @@ class ConnectorPolicyEndpointTest {
     }
 
 
+    @Test
+    @DisplayName("기본 비서의 하루 정리와 그 하위 실행은 플러그인의 읽기만 부른다. 승인 없는 쓰기도 READ_ONLY_RUN 으로 막고 승인 줄과 알림이 없다")
+    void organizeTreeAllowsOnlyReads() throws Exception {
+        connect(true);
+        String organizeRoot = startDirectCheckTurn(agent, false, CheckTrigger.MEMORY_ORGANIZE);
+        ProactiveCheck check = checks.findById(createdChecks.getLast()).orElseThrow();
+        check.recordTargetCollections(List.of("core", "knowledge"));
+        checks.save(check);
+        String childRoot = startNormalRun();
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = ?, root_execution_id = ? WHERE hermes_session_id = ?",
+            check.rootExecutionId(), check.rootExecutionId(), childRoot);
+
+        for (String session : List.of(organizeRoot, childRoot)) {
+            HttpResponse<String> read = askIn(session, "mcp__demo__list_scopes", "list_scopes", ARGS);
+            HttpResponse<String> plainWrite = askIn(session, "mcp__demo__append_note", "append_note", ARGS);
+            HttpResponse<String> write = askIn(session, "mcp__demo__write_note", "write_note", ARGS);
+
+            assertThat(json.readTree(read.body()).path("decision").asString()).isEqualTo("allow");
+            assertBlocked(plainWrite, READ_ONLY_RUN_MESSAGE);
+            assertBlocked(write, READ_ONLY_RUN_MESSAGE);
+        }
+        assertThat(jdbc.queryForList("SELECT deny_reason FROM connector_action WHERE tool_name IN ('append_note', 'write_note')", String.class))
+            .containsExactly("READ_ONLY_RUN", "READ_ONLY_RUN", "READ_ONLY_RUN", "READ_ONLY_RUN");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL", Integer.class)).as("승인 줄").isZero();
+        assertThat(notifications.count()).as("승인 알림").isZero();
+    }
+
+
     /** 읽기 경계의 살펴보기 트리를 만든다. */
     private String startCheckTreeChild() {
         return startCheckTreeChild(false);

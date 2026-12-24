@@ -42,6 +42,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.Sha256;
@@ -404,12 +405,12 @@ public class ConnectorPolicyService {
 
 
     /**
-     * 살펴보기 트리는 사람의 승인이 필요한 도구를 막는다. 승인 없는 쓰기는 도구 자체의 정책을 따른다.
+     * 살펴보기 트리는 사람의 승인이 필요한 도구를 막는다. 승인 없는 쓰기는 도구 자체의 정책을 따른다. 하루 정리의 트리만 승인 없는 쓰기도 막는다.
      */
     private CheckBoundary checkBoundary(AgentExecution origin) {
         return checkGuard
             .checkOf(origin)
-            .map(check -> CheckBoundary.READ_ONLY)
+            .map(check -> check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? CheckBoundary.READ_RISK_ONLY : CheckBoundary.READ_ONLY)
             .orElse(CheckBoundary.NOT_CHECK);
     }
 
