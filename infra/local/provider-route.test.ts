@@ -529,11 +529,23 @@ test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 �
     id: SUBSCRIPTION.id,
     installable: true,
     enabled: false,
+    models: [] as object[],
     tiers: LOCAL_MODEL_TIERS.tiers.map(({ tier }) => ({ tier, model: null })),
   };
   s.server.table.personal = [category];
   await s.sync();
-  assert.match(JSON.stringify(s.server.enabled), /"enabled":true/);
+  assert.equal(s.server.enabled, undefined, "목록을 읽기 전에는 켜지 않는다");
+
+  category.models = [
+    { id: "claude-sonnet-5-5", source: "ADDED" },
+    { id: "claude-sonnet-5-6", source: "LISTED" },
+  ];
+  s.server.table.personal = [category];
+  await s.sync();
+  assert.match(
+    JSON.stringify(s.server.enabled),
+    /"enabled":true.*"model":"claude-sonnet-5-6"/,
+  );
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
 
   s.server.enabled = undefined;
@@ -542,6 +554,41 @@ test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 �
   ];
   await s.sync();
   assert.equal(s.server.enabled, undefined);
+});
+
+test("Claude 로 도는 동안 설치된 Claude Code 의 Sonnet 이 바뀌면 따라 바꾸고, 풀리면 원래 모델로 되돌린다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  const original = s.text("root");
+  const list = (id: string) => {
+    s.server.table.personal = [
+      {
+        id: SUBSCRIPTION.id,
+        installable: true,
+        enabled: true,
+        models: [{ id, source: "LISTED" }],
+        tiers: [],
+      },
+    ];
+  };
+  const model = () => readModelSection(s.text("root"))?.model;
+  s.source(TOKEN);
+  s.auth(pool([limited(inAnHour())], []));
+  await s.sync();
+  assert.equal(model(), SUBSCRIPTION.model, "목록이 없으면 별칭으로 돈다");
+  list("claude-sonnet-5-6");
+  await s.sync();
+  assert.equal(model(), "claude-sonnet-5-6");
+  list("claude-sonnet-5-7");
+  await s.sync();
+  assert.equal(model(), "claude-sonnet-5-7");
+  assert.match(routeStatus(s.paths)[0], /\/claude-sonnet-5-7 /);
+  s.server.table.personal = undefined;
+  await s.sync();
+  assert.equal(model(), "claude-sonnet-5-7", "읽지 못하면 앞서 찾은 모델이다");
+
+  s.auth(pool([{}], []));
+  await s.sync();
+  assert.equal(s.text("root"), original);
 });
 
 test("맞추는 사이 관리자가 단계표를 바꾸면 덮어쓰지 않고, 다음 주기에 새 표로 맞춘다", async (t) => {
@@ -631,7 +678,7 @@ test("평가를 Claude 로 고정하면 공용 계정이 남아 있어도 토큰
   assert.equal(readModelSection(s.text("root"))?.provider, FIRST.provider);
 });
 
-test("토큰을 받지 못하는 그룹 에이전트는 Claude 로 바꾸지 않고, root 에서 물려받았으면 원래 모델로 돌린다", async (t) => {
+test("토큰을 받지 못하는 그룹 에이전트는 Claude 로 바꾸지 않고, root 에서 물려받았으면 원래 모델을 쓸 수 있을 때 돌린다", async (t) => {
   const s = slot(t, ["local-admin", "group-agent"]);
   const original = s.text("group-agent");
   s.source(TOKEN);
@@ -649,14 +696,46 @@ test("토큰을 받지 못하는 그룹 에이전트는 Claude 로 바꾸지 않
   assert.equal(provider("local-admin"), SUBSCRIPTION.provider);
   assert.equal(provider("group-agent"), SECOND.provider);
 
+  // 공용 계정이 모두 막혔으면 물려받은 설정에 둔다. 막힌 모델로 돌려도 실행은 실패한다
   s.addProfile("group-later", s.text("root"));
   await s.sync();
-  assert.equal(provider("group-later"), FIRST.provider);
+  assert.equal(provider("group-later"), SUBSCRIPTION.provider);
+
+  // 둘째 계정만 풀리면 그 계정으로, 모두 풀리면 원래 모델로 간다
+  s.auth(pool([limited(inAnHour())], [{}]));
+  await s.sync();
+  assert.equal(provider("group-later"), SECOND.provider);
 
   s.auth(pool([{}], [{}]));
   await s.sync();
   for (const name of ["root", "local-admin", "group-agent", "group-later"])
     assert.equal(s.text(name), original);
+});
+
+test("방금 만든 에이전트에 구독 토큰이 도착하기 전에는 로그인 없는 공용 모델로 바꾸지 않는다", async (t) => {
+  // 로그인한 공용 계정이 없고 구독 토큰만 있는 슬롯이다. root 는 Claude 로 바뀐다
+  const s = slot(t, ["local-admin"]);
+  s.source(TOKEN);
+  s.auth(pool([], []));
+  await s.sync(LOCAL_MODEL_TIERS);
+  const provider = (name: string) => readModelSection(s.text(name))?.provider;
+  assert.equal(provider("root"), SUBSCRIPTION.provider);
+
+  // 새 profile 은 root 를 물려받고, 토큰은 몇 초 뒤에 온다. 그 사이 감시가 돈다
+  s.addProfile("new-agent", s.text("root"));
+  await s.sync();
+  assert.equal(provider("new-agent"), SUBSCRIPTION.provider);
+
+  writeFileSync(
+    join(
+      s.paths.hermesHome,
+      "profiles/new-agent",
+      `.fos-model-provider-${SUBSCRIPTION.id}.json`,
+    ),
+    "{}",
+  );
+  await s.sync();
+  assert.equal(provider("new-agent"), SUBSCRIPTION.provider);
 });
 
 test("Claude 구독은 앞선 공용 계정이 모두 막혔을 때만 쓰는 차례다", () => {

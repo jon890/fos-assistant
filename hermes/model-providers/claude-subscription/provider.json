@@ -23,12 +23,9 @@
     "extra_usage_reserve_percent": "95",
     "claude_config_dir": "{profileHome}/claude-subscription-login"
   },
-  "models": [
-    {"id": "claude-haiku-5-5", "label": "Haiku 5.5", "efforts": ["low", "medium", "high"]},
-    {"id": "claude-sonnet-5-6", "label": "Sonnet 5.6", "efforts": ["low", "medium", "high", "max"]},
-    {"id": "claude-opus-5-6", "label": "Opus 5.6", "efforts": ["low", "medium", "high", "max"]},
-    {"id": "claude-fable-5-2", "label": "Fable 5.2", "efforts": ["low", "medium", "high", "max"]}
-  ],
+  "modelSource": "claude-code",
+  "modelIdPattern": "^claude-[a-z0-9]+(-[a-z0-9]+)*$",
+  "modelNamePrefix": "claude-",
   "pricing": {"provider": "anthropic", "stripSuffixes": ["[1m]"]},
   "tokenReaders": ["anthropic"],
   "failures": [
@@ -36,6 +33,7 @@
     {"kind": "QUOTA", "pattern": "HTTP 429|Claude plan limit reached|drawing paid extra usage", "notice": "Claude 구독 한도를 다 썼어요. 한도가 다시 채워진 뒤에 써 주세요."},
     {"kind": "BILLING", "pattern": "HTTP 402", "notice": "Claude 결제 상태를 확인해 주세요."},
     {"kind": "UNAVAILABLE", "pattern": "isolate_profile_logins", "notice": "Claude 구독을 지금 쓸 수 없어요."},
+    {"kind": "MODEL_REJECTED", "pattern": "first upstream attempt: status 404[^)]*upstream said: model:|There's an issue with the selected model|does not support this model", "notice": "이 모델을 지금 쓸 수 없어요. 관리자에게 알려 주세요."},
     {"kind": "CONNECT_FAILED", "pattern": "couldn't connect to the AI model service|OpenAI\\.__init__\\(\\) got an unexpected keyword argument 'command'|Unknown provider 'claude-subscription-directsdk-experimental'", "notice": "Claude 구독에 연결하지 못했어요. 잠시 뒤 다시 보내 보고, 계속되면 관리자에게 알려 주세요."},
     {"kind": "AUTH", "pattern": "HTTP 401|Claude Code isn't signed in", "notice": "Claude 구독 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요."},
     {"kind": "OVERLOAD", "pattern": "HTTP 529", "notice": "Claude 가 지금 붐벼요. 잠시 뒤 다시 보내 주세요."}

@@ -158,7 +158,7 @@ export function checkVersionPr(
 }
 
 /** 버전 PR 이 쓴 날짜. 바뀐 CHANGELOG.md 의 첫 항목 제목에서 읽는다. */
-function entryDate(plugins: readonly Plugin[], read: Read): string {
+export function entryDate(plugins: readonly Plugin[], read: Read): string {
   for (const plugin of plugins) {
     const match = /^## \S+ - (\d{4}-\d{2}-\d{2})$/m.exec(
       read(`${plugin.root}/CHANGELOG.md`) ?? "",

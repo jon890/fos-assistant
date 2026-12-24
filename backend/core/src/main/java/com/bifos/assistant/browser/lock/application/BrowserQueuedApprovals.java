@@ -287,7 +287,8 @@ public class BrowserQueuedApprovals {
         } catch (RuntimeException ex) {
             log.warn("브라우저 차례가 온 승인의 실행이 실패했다 kind={}", ex.getClass().getSimpleName());
         } finally {
-            if (!requeued && running.contains(slot) && !handed.remove(slot)) {
+            // 넘긴 일이 먼저 끝나 running 에서 빠졌어도 넘긴 표시는 지운다. 남기면 같은 승인의 다음 실행이 넘긴 줄 알고 차례를 놓지 않는다
+            if (!requeued && !handed.remove(slot) && running.contains(slot)) {
                 finish(slot);
             }
         }
