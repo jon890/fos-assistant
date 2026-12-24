@@ -169,7 +169,7 @@ class BrowserLoginsRejectedTest {
         logins.view(OWNER, key, STUCK, ORIGIN);
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(after));
         judge.answer.set(answer);
-        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(call -> {
+        when(driver.fill(eq(OWNER), eq(tab), any(), any(), any())).thenAnswer(call -> {
             LoginValues values = call.getArgument(3);
             for (String kind : List.of("username", "password")) {
                 values.get(kind).ifPresent(value -> filled.add(kind + "=" + new String(value, StandardCharsets.UTF_8)));
@@ -417,7 +417,7 @@ class BrowserLoginsRejectedTest {
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(5, null, false)));
         judge.answer.set(PASSWORD_ONLY);
         LoginValues entered = values("username", USER);
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 5, "password"), submitted(), true));
 
         LoginCardState card = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, entered, ORIGIN));

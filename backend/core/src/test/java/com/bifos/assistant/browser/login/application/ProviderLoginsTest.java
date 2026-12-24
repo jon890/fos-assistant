@@ -2527,6 +2527,51 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("간편 로그인이 연 다른 사이트의 창을 판단이 원래 사이트라고 답해도, 그 창을 다시 판단하기 전에 낸 원래 사이트의 값을 넣지 않는다")
+    void siteValuesNeverFillOtherSitePopup() {
+        LoginCardState state = submitToUnjudgedPopup(MOVED_LOGIN, "example.com");
+
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).isEmpty();
+        assertThat(state.refusedReason()).isEqualTo("site_changed");
+        assertThat(state.fields()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 연 창이 같은 사이트의 다른 호스트이면, 그 창을 다시 판단하기 전에 낸 값도 넣는다")
+    void siteValuesFillSameSitePopupBeforeJudged() {
+        submitToUnjudgedPopup("https://login.shop.example.com/form", "example.com");
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 연 계정 창이면, 그 창을 다시 판단하기 전에 낸 계정 사이트의 값도 넣는다")
+    void accountValuesFillAccountPopupBeforeJudged() {
+        submitToUnjudgedPopup(ACCOUNT_LOGIN, "momo-id.net");
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+    }
+
+
+    /** 간편 로그인이 연 창이 새로 열리는 중이라 읽지 못할 때 값을 내고, 창이 다시 보이면 카드를 읽기 전에 한 번 더 낸다. */
+    private LoginCardState submitToUnjudgedPopup(String popup, String site) {
+        onProviderPress = () -> openPopup(POPUP, page(popup, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        Page shown = pages.get(POPUP);
+        pages.put(POPUP, page("about:blank", List.of(), List.of()));
+        submitShownOn(site);
+        assertThat(typed).isEmpty();
+        assertThat(logins.entry(OWNER, KEY).orElseThrow().shown).as("다시 열린 창의 판단이 아직 없다").isNull();
+
+        pages.put(POPUP, shown);
+        return submitShownOn(site);
+    }
+
+
+    @Test
     @DisplayName("다시 낸 값도 앞 사이트를 보이던 카드의 것이면 또 넣지 않고 까닭을 다시 알린다")
     void refusedReasonIsShownAgain() {
         refusedOnOtherSite();

@@ -155,7 +155,7 @@ class LoginApprovalsTest {
 
     /** 아이디와 비밀번호를 넣어 휴대폰 승인을 기다리고, 그 화면을 판단한 기록을 만든다. 처음 본 화면은 1초 뒤에 판단해 두 번 읽는다. 카드 상태를 돌려준다. */
     private LoginCardState settled(UUID key, LoginScreenDigest digest, String answer) {
-        when(driver.fill(eq(OWNER), eq(tab), any(), any()))
+        when(driver.fill(eq(OWNER), eq(tab), any(), any(), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted(), true));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8), "password",
             "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8)))));
@@ -403,7 +403,7 @@ class LoginApprovalsTest {
         assertThat(approvals.action(8L, key, STUCK, "0123456789abcdef").tab()).as("남의 기록은 보지 않는다").isEqualTo(STUCK);
 
         UUID code = UUID.randomUUID();
-        when(driver.fill(eq(OWNER), eq(tab), any(), any()))
+        when(driver.fill(eq(OWNER), eq(tab), any(), any(), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 6, "code"), submitted(), true));
         CardFollows.unfold(logins, OWNER, code, logins.submit(OWNER, code, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2}))));
         assertThat(CardFollows.unfold(logins, OWNER, code, approvals.action(OWNER, code, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.CODE);
@@ -602,7 +602,7 @@ class LoginApprovalsTest {
 
     /** 아이디와 비밀번호를 넣어 그 판정의 화면으로 가고, 1초 뒤 그 화면을 판단한 카드 상태다. */
     private LoginCardState submittedTo(UUID key, LoginStep step, String url, LoginScreenDigest digest, String answer) {
-        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted(), true));
+        when(driver.fill(eq(OWNER), eq(tab), any(), any(), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted(), true));
         screenShows(digest, answer);
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2}))));
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted()));

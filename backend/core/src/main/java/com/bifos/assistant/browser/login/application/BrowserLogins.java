@@ -430,9 +430,7 @@ public class BrowserLogins {
         // 값을 넣는 화면의 줄은 넣기 전에 정한다. 넣은 뒤의 고리가 간편 로그인을 원래 사이트로 돌려놓으면 값을 넣는 탭이 바뀐다
         String filledSite = entry.workingSite();
         String filledHost = entry.working().loginHost();
-        Judged filled = loginFill.fill(entry, values).orElseGet(() -> entry.provider != null && entry.provider.backOnSite()
-            ? driver.fill(userId, entry.working(), entry.progress, values, filledSite)
-            : driver.fill(userId, entry.working(), entry.progress, values));
+        Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(userId, entry.working(), entry.progress, values, filledSite));
         entry.shown = null;
         if (entry.submitting && !filled.submitted() && filled.form() != null
             && LoginCards.movedTo(filled.form().host(), filledSite).isPresent()) {
