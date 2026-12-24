@@ -162,7 +162,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             boolean untried = result.outcome() == ReloginOutcome.SKIPPED && result.tries().isEmpty() && result.tab() == null;
             if (!untried || relogin.siteSaved(user.id(), site)) {
                 return markBlocked(origin, tabId, site, blocked,
-                    markRequested(origin, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result)));
+                    markRequested(origin, settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, site, result)));
             }
             // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
@@ -336,8 +336,9 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (existing.isPresent()) {
             return markBlocked(origin, tabId, null, siteBlocked, cardOf(existing.get()));
         }
+        String requestedSite = connect == null ? "" : connect.site();
         if (siteChanges.enabled()) {
-            String requestedSite = connect == null ? site(BrowserTurnKeys.browser(origin), tabId).orElseThrow(BrowserLogins::busy) : connect.site();
+            requestedSite = connect == null ? site(BrowserTurnKeys.browser(origin), tabId).orElseThrow(BrowserLogins::busy) : connect.site();
             var choice = siteChanges.offer(user, origin, requestedSite, tabId, guide, connect, siteBlocked);
             if (choice.isPresent()) {
                 return new LoginCardResult(SITE_CHANGE_PENDING, choice.get());
@@ -345,7 +346,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         Relogin result = loginRequested ? relogin.attemptRequested(BrowserTurnKeys.browser(origin), tabId, origin.id()) : relogin.attempt(BrowserTurnKeys.browser(origin), tabId, origin.id());
         LoginCardResult requested = markBlocked(origin, tabId, null, siteBlocked || result.siteBlocked(),
-            settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result));
+            settle(user, origin, tabId, dedupeKey, toolName, connect, guide, requestedSite, result));
         return loginRequested ? markRequested(origin, requested) : requested;
     }
 
@@ -377,9 +378,11 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     /**
      * 다시 로그인의 결과로 끝낸다. 마쳤으면 탭을 새로 고치고, 새로 연 탭에 로그인 칸이 없었으면 탭만 새로 고치며, 그 밖에는 열린 카드를
      * 이어받거나 줄을 적는다.
+     *
+     * @param requestedSite 다시 로그인을 해 보기 전에 정한 사이트. 다시 로그인이 사이트를 알리지 않아도 카드에 사이트가 남게 한다. 모르면 빈 글이다
      */
     private LoginCardResult settle(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
-        String guide, Relogin result) {
+        String guide, String requestedSite, Relogin result) {
         if (result.done()) {
             if (siteChanges.enabled()) {
                 siteChanges.loggedIn(user, result.site());
@@ -404,8 +407,8 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             return new LoginCardResult(REFRESHED, null);
         }
         alerts.blocked(user.id(), result);
+        String site = connect != null ? connect.site() : result.site().isBlank() ? requestedSite : result.site();
         if (connect == null || siteChanges.enabled()) {
-            String site = connect == null ? result.site() : connect.site();
             Optional<ConnectorAction> open;
             try {
                 open = openCard(user, origin, tabId, site, true);
@@ -436,7 +439,6 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         // 다시 로그인이 로그인 탭을 남겼으면 이 카드가 그 탭으로 로그인을 받아야 하므로 따라가지 않는다
         Optional<ConnectorAction> leader = connect == null && result.tab() == null ? openCard(user, origin, tabId, result.site(), false) : Optional.empty();
-        String site = connect == null ? result.site() : connect.site();
         ServiceConnectArgs args = screenArgs(connect == null ? loginArgs(site) : connect, BrowserTurnKeys.browser(origin), tabId, site);
         ConnectorAction written;
         try {

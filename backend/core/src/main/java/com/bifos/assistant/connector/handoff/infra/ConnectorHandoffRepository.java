@@ -345,6 +345,15 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     int confirmLogin(@Param("card") UUID card, @Param("owner") Long owner);
 
 
+    /** 다른 곳에서 확인한 로그인으로 서버가 닫은 카드에 성공 확인을 남긴다. 사용자가 마쳤다고 눌러 닫은 카드와 구분된다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginDispatch = 'CONFIRMED'
+        where a.id = :id and a.userId = :owner and a.handoff.need = LOGIN and a.handoff.closedAt is not null and a.handoff.outcome = DONE
+        """)
+    int confirmClosedLogin(@Param("id") Long id, @Param("owner") Long owner);
+
+
     /** 카드 줄에 지금 적힌 로그인 진행 값이다. 비어 있으면 null 이다. */
     @Query("select a.loginDispatch from ConnectorAction a where a.id = :id")
     String loginDispatch(@Param("id") Long id);
@@ -459,21 +468,24 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     Set<Long> findReopenable(@Param("ids") Collection<Long> ids);
 
 
-    /** 그 번호보다 뒤에 뜬 그 사용자의 로그인 카드 가운데 사이트가 막은 것이다. 로그인을 마친 카드는 뺀다. */
+    /** 그 번호보다 뒤에 뜬 그 사용자의 로그인 카드 가운데 사이트가 막은 것이다. 로그인을 확인하지 못한 채 마침으로 닫은 카드도 든다. */
     @Query("""
         select a from ConnectorAction a where a.userId = :userId and a.id > :afterId and a.handoff.need = LOGIN
-        and a.loginDispatch = 'BLOCKED' and (a.handoff.outcome is null or a.handoff.outcome not in (DONE, RELOGGED))
+        and a.loginDispatch = 'BLOCKED' and (a.handoff.outcome is null or a.handoff.outcome <> RELOGGED)
         """)
     List<ConnectorAction> findBlockedLoginsAfter(@Param("userId") Long userId, @Param("afterId") Long afterId);
 
 
-    /** 그 시각 뒤에 로그인을 마친 그 사용자의 로그인 카드다. 성공을 확인했고 아직 닫지 않은 카드도 든다. */
+    /**
+     * 그 시각 뒤에 서버가 로그인 성공을 확인한 그 사용자의 로그인 카드다. 확인했고 아직 닫지 않은 카드도 든다. 사용자의 말만으로 마침({@code DONE})으로 닫은 카드는 성공
+     * 표시가 없어 들지 않는다.
+     */
     @Query("""
         select a from ConnectorAction a where a.userId = :userId and a.handoff.need = LOGIN
-        and (a.handoff.outcome in (DONE, RELOGGED) and a.handoff.closedAt > :since
-            or a.handoff.closedAt is null and a.loginDispatch in ('CONFIRMED', 'CLOSING'))
+        and (a.loginDispatch in ('CONFIRMED', 'CLOSING') or a.handoff.outcome = RELOGGED)
+        and (a.handoff.closedAt is null or a.handoff.closedAt > :since)
         """)
-    List<ConnectorAction> findFinishedLoginsSince(@Param("userId") Long userId, @Param("since") Instant since);
+    List<ConnectorAction> findConfirmedLoginsSince(@Param("userId") Long userId, @Param("since") Instant since);
 
 
     /** 그 카드들 가운데 하위 작업의 지금 실행이 아닌 실행이 띄웠고 그 줄이 만료로 끝난 카드다. 지금 시도에 든 실행인지는 부르는 쪽이 본다. */

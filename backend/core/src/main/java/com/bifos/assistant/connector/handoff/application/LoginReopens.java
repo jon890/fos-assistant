@@ -74,8 +74,8 @@ public class LoginReopens {
 
 
     /**
-     * 닫힌 로그인 카드의 다시 열기 상태다. 시간이 지나 닫힌 카드가 아니거나 이어 갈 일이 없으면 null 이다. 다시 열 수 있는 카드라도 뒤에 뜬 같은 사이트의 카드가 막혔으면
-     * 막힘이다({@link #siteBlocked}).
+     * 닫힌 로그인 카드의 다시 열기 상태다. 시간이 지나 닫힌 카드가 아니거나, 이어 갈 일이 없거나, 사이트를 모르면 null 이다. 다시 열 수 있는
+     * 카드라도 뒤에 뜬 같은 사이트의 카드가 막혔으면 막힘이다({@link #siteBlocked}).
      */
     public LoginReopen of(ConnectorAction card) {
         LoginReopen state = own(card);
@@ -83,7 +83,13 @@ public class LoginReopens {
     }
 
 
-    /** 뒤에 뜬 같은 사용자, 같은 사이트의 로그인 카드를 사이트가 막았고 그 뒤로 로그인에 성공한 적이 없는가. */
+    /** 카드에 로그인할 사이트가 적혀 있지 않은가. 플러그인이 낸 카드가 그렇다. 뒤에 같은 사이트가 막혔는지 알 수 없어 다시 열지 않는다. */
+    public boolean siteUnknown(ConnectorAction card) {
+        return siteOf(card).isEmpty();
+    }
+
+
+    /** 뒤에 뜬 같은 사용자, 같은 사이트의 로그인 카드를 사이트가 막았고 그 뒤로 서버가 로그인 성공을 확인한 적이 없는가. */
     public boolean siteBlocked(ConnectorAction card) {
         return !blockedByNewer(List.of(card)).isEmpty();
     }
@@ -99,7 +105,7 @@ public class LoginReopens {
         if (blocked.isEmpty()) {
             return Set.of();
         }
-        var finished = handoffs.findFinishedLoginsSince(userId, blocked.stream().map(card -> card.handoff().at()).min(Instant::compareTo).orElseThrow());
+        var finished = handoffs.findConfirmedLoginsSince(userId, blocked.stream().map(card -> card.handoff().at()).min(Instant::compareTo).orElseThrow());
         var blocks = blocked.stream().filter(card -> siteOf(card).isPresent() && !loggedInAfter(card, finished))
             .map(card -> new Block(card.id(), siteOf(card).orElseThrow())).toList();
         return cards.stream()
@@ -108,7 +114,7 @@ public class LoginReopens {
     }
 
 
-    /** 막힌 카드가 뜬 뒤 같은 사이트에 로그인했는가. 카드로 마친 로그인과, 카드 없이 저장한 로그인으로 마친 로그인을 함께 본다. */
+    /** 막힌 카드가 뜬 뒤 같은 사이트에 로그인했는가. 서버가 성공을 확인한 카드와, 저장한 로그인으로 마친 기록만 센다. 사용자의 말만으로 닫은 카드는 세지 않는다. */
     private boolean loggedInAfter(ConnectorAction blocked, List<ConnectorAction> finished) {
         Instant since = blocked.handoff().at();
         String site = siteOf(blocked).orElseThrow();
@@ -132,7 +138,7 @@ public class LoginReopens {
             case LoginCardDispatch.BLOCKED -> LoginReopen.BLOCKED;
             case LoginCardDispatch.REOPENING -> LoginReopen.OPENING;
             case LoginCardDispatch.REOPENED -> LoginReopen.REOPENED;
-            case LoginCardDispatch.REOPENABLE -> ofSubtask(card) && rows(card).isEmpty() ? null : LoginReopen.AVAILABLE;
+            case LoginCardDispatch.REOPENABLE -> siteUnknown(card) || ofSubtask(card) && rows(card).isEmpty() ? null : LoginReopen.AVAILABLE;
             default -> null;
         };
     }
@@ -143,7 +149,8 @@ public class LoginReopens {
      * 않게 다시 열 수 있는지를 한꺼번에 읽는다. 하위 작업이 다시 맡긴 실행의 만료된 카드만 하나씩 본다.
      */
     Map<Long, LoginReopen> of(List<ConnectorAction> cards) {
-        var pending = cards.stream().filter(card -> expired(card) && LoginCardDispatch.REOPENABLE.equals(card.loginDispatch())).map(ConnectorAction::id).toList();
+        var pending = cards.stream().filter(card -> expired(card) && LoginCardDispatch.REOPENABLE.equals(card.loginDispatch()) && !siteUnknown(card))
+            .map(ConnectorAction::id).toList();
         Set<Long> open = pending.isEmpty() ? Set.of() : handoffs.findReopenable(pending);
         var rest = pending.stream().filter(id -> !open.contains(id)).toList();
         Set<Long> nested = rest.isEmpty() ? Set.of() : handoffs.nestedLoginExpired(rest);

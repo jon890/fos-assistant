@@ -904,6 +904,20 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("다시 로그인이 사이트를 알리지 않아도 요청할 때 읽은 화면의 사이트를 카드에 적는다")
+    void writesRequestedSiteWhenReloginHasNone() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(pages.read(browser(OWNER.id()), "TAB1")).thenReturn(Optional.of(new LoginPage("https://login.example.org/", "login.example.org")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+        when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenReturn(Relogin.skipped(""));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("example.org", true).withLoginHost("login.example.org").json());
+    }
+
+
+    @Test
     @DisplayName("카드를 내기 전 판단이 막힘이 아니면 새 카드에 막힘을 남기지 않는다")
     void ordinaryFirstScreenDoesNotMarkCard() {
         requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.org", null, false);

@@ -911,6 +911,51 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("막힌 뒤 로그인됐는지 확인하지 못한 채 마침으로 닫은 카드는 앞 카드의 막힘을 풀지 않고, 서버가 성공을 확인한 카드는 푼다")
+    void onlyConfirmedLoginLiftsBlock() {
+        enableLoginLoop();
+        var older = loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        var blocked = loginCard(null);
+        blocks.blocked(blocked, owner.id());
+        closeDone(blocked);
+        assertThat(reopenOf(older)).as("막힌 카드 자신을 확인 없이 마침으로 닫았다").isEqualTo(LoginReopen.BLOCKED);
+
+        closeDone(loginCard(null));
+        assertThat(reopenOf(older)).as("뒤 카드를 확인 없이 마침으로 닫았다").isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(older);
+
+        var confirmed = loginCard(null);
+        loginTurns.confirmed(confirmed, owner.id());
+        closeDone(confirmed);
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+    }
+
+
+    private void closeDone(UUID card) {
+        assertThat(closedCards.close(loginCards.findByPublicId(card).orElseThrow(), false, HandoffOutcome.DONE)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 적히지 않은 카드는 시간이 지나 닫혀도 다시 열기가 없고 요청도 거절한다")
+    void cardWithoutSiteIsNotReopenable() {
+        enableLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var unknown = loginCard(row);
+        jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("", true).json(),
+            loginCards.findByPublicId(unknown).orElseThrow().id());
+        expireLogins();
+
+        assertThat(statuses(row)).containsExactly("LOGIN_EXPIRED");
+        assertThat(reopenOf(unknown)).isNull();
+        assertThat(closedCards.closedLogins(user(), conversation.id(), true)).singleElement()
+            .satisfies(view -> assertThat(view.reopen()).isNull());
+        assertNotReopenable(unknown);
+    }
+
+
+    @Test
     @DisplayName("만료보다 늦게 끝난 판단이 막힘이어도 카드가 막힘으로 바뀌고, 이미 다시 연 카드는 그대로다")
     void lateBlockClosesReopenableCard() {
         enableLoginLoop();

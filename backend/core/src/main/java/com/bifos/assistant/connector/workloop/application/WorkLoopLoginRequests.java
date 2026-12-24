@@ -136,6 +136,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                                 handoffRows.confirmLogin(a.publicId(), user.id());
                             } else {
                                 close(a, HandoffOutcome.DONE, null, false);
+                                handoffRows.confirmClosedLogin(a.id(), user.id());
                             }
                         });
                 }
