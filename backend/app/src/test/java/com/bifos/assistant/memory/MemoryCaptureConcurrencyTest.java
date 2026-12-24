@@ -24,8 +24,11 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Set;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,6 +60,8 @@ class MemoryCaptureConcurrencyTest {
     MemoryRevisionRepository revisions;
     @Autowired
     MemoryCaptureRepository captures;
+    @Autowired
+    AppUserRepository users;
 
 
     @BeforeEach
@@ -114,6 +119,51 @@ class MemoryCaptureConcurrencyTest {
         service.update(USER, proposal.id(), "산책은 점심에 한다", true, 2);
         assertCurrent(proposal.id(), "산책은 점심에 한다", MemoryStatus.PROPOSED, 3);
         assertHistory(proposal.id(), ORIGINAL, CHANGED);
+    }
+
+
+    @Test
+    @DisplayName("같은 글을 동시에 두 번 저장하면 한 줄만 남고 늦은 쪽은 그 번호로 이미 저장돼 있다고 답한다")
+    void keepsOneRowWhenTheSameTextIsSavedTwiceAtOnce() throws Exception {
+        CurrentUser owner = storedUser();
+        CountDownLatch bothRead = new CountDownLatch(2);
+        Answer<?> repositoryAnswer = mockingDetails(memories).getMockCreationSettings().getDefaultAnswer();
+        // 먼저 같은 글을 찾은 쪽이 다른 쪽도 찾을 때까지 기다린다. 주인 줄을 잠그면 다른 쪽이 여기 오지 못해 2초 뒤 이어 간다.
+        // 잠그지 않으면 둘 다 없다고 보고 두 줄을 만든다.
+        doAnswer(invocation -> {
+            Object found = repositoryAnswer.answer(invocation);
+            bothRead.countDown();
+            bothRead.await(2, TimeUnit.SECONDS);
+            return found;
+        }).when(memories).findPersonalTopicTexts(anyLong(), argThat(statuses -> statuses != null && statuses.contains(MemoryStatus.ACCEPTED)));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<MemoryRememberResult> first = pool.submit(() -> rememberOriginal(owner, 904L));
+            Future<MemoryRememberResult> second = pool.submit(() -> rememberOriginal(owner, 905L));
+            List<MemoryRememberResult> results = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+
+            assertThat(memories.count()).isEqualTo(1);
+            assertThat(results).extracting(MemoryRememberResult::outcome)
+                .containsExactlyInAnyOrder(MemoryRememberOutcome.REMEMBERED, MemoryRememberOutcome.ALREADY_KNOWN);
+            assertThat(results).extracting(MemoryRememberResult::memoryId).containsOnly(memories.findAll().getFirst().id());
+        } finally {
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+
+    private MemoryRememberResult rememberOriginal(CurrentUser owner, Long executionId) {
+        return captureService.remember(owner, CORE, new MemoryRememberRequest("산책 시간", ORIGINAL, null, null,
+            null, executionId, null, false, List.of(), List.of()));
+    }
+
+
+    /** 저장이 잠글 사용자 줄이 실제로 있는 사용자다. */
+    private CurrentUser storedUser() {
+        String email = "same-text-" + UUID.randomUUID() + "@example.com";
+        AppUser saved = users.saveAndFlush(AppUser.of(email, "사용자", 1L, UserRole.MEMBER));
+        return new CurrentUser(saved.id(), email, "사용자", 1L, UserRole.MEMBER);
     }
 
 
