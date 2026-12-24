@@ -116,18 +116,6 @@ public class AgentToolService {
     }
 
 
-    public AgentToolsetsView write(CurrentUser user, Agent agent, List<String> requested) {
-        return write(user, agent, requested, false);
-    }
-
-
-    private AgentToolsetsView write(CurrentUser user, Agent agent, List<String> requested, boolean adminView) {
-        requireOwnerOrAdmin(user, agent);
-        List<String> current = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
-        return apply(user, agent, toolsets.readCatalog(), current, requested, adminView);
-    }
-
-
     /**
      * 도구 하나만 켜거나 끈다. 나머지는 잠금 안에서 방금 읽은 상태 그대로 둔다. 오래 열어 둔 화면이 다른 곳에서 끈 도구를 다시 켜지 못한다.
      *
@@ -145,7 +133,7 @@ public class AgentToolService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the requested toolset is not in the Hermes catalog");
         }
         List<String> current = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
-        // 화면이 다루는 이름만 요청으로 넘긴다. 숨긴 도구와 커넥터 서버, 내부 도구는 전체 목록 저장과 같은 규칙이 보존한다.
+        // 화면이 다루는 이름만 요청으로 넘긴다. 숨긴 도구와 커넥터 서버, 내부 도구는 관리자의 전체 목록 저장과 같은 규칙이 보존한다.
         Set<String> requested = current.stream()
             .filter(AgentToolPolicy::isKnown)
             .filter(knownCatalog::containsKey)
@@ -177,12 +165,9 @@ public class AgentToolService {
                     || (!knownCatalog.containsKey(name) && !connectorServers.contains(name)))) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the requested toolset is not in the Hermes catalog");
         }
-        Set<String> hidden = visibility.hiddenFor(user.groupId());
         if (!adminView && requested != null) {
-            if (requested.stream().anyMatch(hidden::contains)) {
-                throw new ApiException(ErrorCode.FORBIDDEN, "hidden toolsets cannot be requested here");
-            }
-            // 일반 화면이 받지 않은 숨김 도구는 전체 목록 저장에서도 현재 상태를 보존한다.
+            Set<String> hidden = visibility.hiddenFor(user.groupId());
+            // 일반 화면이 받지 않은 숨김 도구는 현재 상태를 보존한다.
             List<String> preserved = new ArrayList<>(requested);
             current.stream().filter(hidden::contains).forEach(preserved::add);
             requested = List.copyOf(preserved);
@@ -234,24 +219,16 @@ public class AgentToolService {
 
 
     /**
-     * 요청자가 읽을 수 있는 에이전트를 잠그고 도구를 바꾼다.
-     *
-     * <p>잠금 조회와 Hermes 설정 반영이 한 트랜잭션 안에서 돈다. 잠금은 트랜잭션이 끝날 때 풀린다.
-     */
-    @Transactional
-    public AgentToolsetsView writeReadable(CurrentUser user, String code, List<String> enabled) {
-        return write(user, agents.requireReadableForUpdate(user, code), enabled);
-    }
-
-
-    /**
      * 관리자가 다른 사람의 에이전트까지 잠그고 도구를 바꾼다. 관리자인지는 부르는 쪽이 먼저 확인한다.
      *
      * <p>잠금 조회와 Hermes 설정 반영이 한 트랜잭션 안에서 돈다.
      */
     @Transactional
     public AgentToolsetsView writeAsAdmin(CurrentUser user, String code, List<String> enabled) {
-        return write(user, requireAgentForUpdate(code), enabled, true);
+        Agent agent = requireAgentForUpdate(code);
+        requireOwnerOrAdmin(user, agent);
+        List<String> current = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
+        return apply(user, agent, toolsets.readCatalog(), current, enabled, true);
     }
 
 
