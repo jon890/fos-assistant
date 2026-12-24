@@ -18,11 +18,12 @@ import { join } from "node:path";
 import { createServer } from "node:net";
 import test from "node:test";
 
+import "../../infra/local/test-slot.ts";
 import {
   addEval,
   latestCells,
   loadScenarios,
-  mcpState,
+  evaluationMcpState,
   newFailures,
   newStreak,
   parseScenario,
@@ -580,12 +581,12 @@ test("밤 실행 예약은 저장소 자리에서 --nightly 로 돌고 도구를
 });
 
 test("기본 슬롯은 슬롯이 생기기 전 이름과 포트 그대로이고, 다른 슬롯은 번호로 포트와 망을 겹치지 않게 받는다", () => {
-  const base = resolveSlot(undefined);
+  const base = resolveSlot("default");
   assert.equal(base.project, "fos-local");
   assert.equal(base.containerPrefix, "fos-local-");
   assert.equal(base.mysqlVolume, "fos-local-mysql");
   assert.equal(base.backendAddress, "10.247.73.10");
-  assert.equal(resolveSlot("default").index, 0);
+  assert.equal(base.index, 0);
   const ports = new Set([base.webPort, base.backendPort]);
   const subnets = new Set([base.subnet]);
   for (let index = 1; index <= MAX_SLOTS; index++) {
@@ -865,23 +866,40 @@ test("사람 계정 시나리오는 로컬 묶음의 차례 글과 기대만 꺼
   );
 });
 
-test("Hermes 기록으로 평가 profile 의 MCP 연결이 끊겼는지와 다시 붙었는지를 읽는다", () => {
-  const failed =
-    "[profile=local-evaluation] x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
-  const parked =
-    "[profile=local-evaluation] x WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested";
-  const revived =
-    "[profile=local-evaluation] x WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking";
-  const reconciled =
-    "[profile=local-evaluation] x INFO gateway.run_profile_reconcile: MCP servers reconciled with config (local-evaluation): removed=[] added=['career', 'fos-assistant']";
-  const other =
-    "[profile=local-admin] x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
-  assert.equal(mcpState(""), "unknown");
-  assert.equal(mcpState(other), "unknown");
-  assert.equal(mcpState([parked, failed].join("\n")), "down");
-  assert.equal(mcpState([failed, revived].join("\n")), "connected");
-  assert.equal(mcpState([failed, reconciled].join("\n")), "connected");
-  assert.equal(mcpState([reconciled, failed].join("\n")), "down");
+test("평가 profile 의 agent.log 로 MCP 연결이 끊긴 것과 reload-plugins 로 다시 붙은 것을 읽는다", () => {
+  const home = mkdtempSync(join(tmpdir(), "mcp-state-"));
+  try {
+    const write = (profile: string, lines: string[]) => {
+      mkdirSync(join(home, "profiles", profile, "logs"), { recursive: true });
+      writeFileSync(
+        join(home, "profiles", profile, "logs/agent.log"),
+        lines.join("\n") + "\n",
+      );
+    };
+    const failed =
+      "x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
+    const parked =
+      "x WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested";
+    const registered =
+      "x INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 12 tool(s): a, b";
+    const reloaded =
+      "x INFO gateway.run_profile_reconcile: MCP servers reconciled after reload-plugins (local-evaluation): removed=[] added=['fos-assistant']";
+    const revived =
+      "x WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking";
+    assert.equal(evaluationMcpState(home), "unknown");
+    write("local-admin", [failed]);
+    assert.equal(evaluationMcpState(home), "unknown");
+    write("local-evaluation", [failed, parked]);
+    assert.equal(evaluationMcpState(home), "down");
+    write("local-evaluation", [failed, parked, registered, reloaded]);
+    assert.equal(evaluationMcpState(home), "connected");
+    write("local-evaluation", [failed, revived]);
+    assert.equal(evaluationMcpState(home), "connected");
+    write("local-evaluation", [registered, failed]);
+    assert.equal(evaluationMcpState(home), "down");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async () => {

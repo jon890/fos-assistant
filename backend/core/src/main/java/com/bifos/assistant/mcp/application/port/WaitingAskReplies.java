@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application.port;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import java.util.List;
 
 /**
@@ -15,10 +16,10 @@ public interface WaitingAskReplies {
      *
      * @param questionMessageId 답을 넘기는 turn 을 연 사용자 글. 그 사용자가 그 대화에 질문이 올라온 뒤 쓴 글이어야 한다
      * @param askId 물은 실행 번호
-     * @param fromUnattendedWork 답을 넘기는 실행이 사람이 시작하지 않은 일에서 나왔는가. 참이면 이어 가는 하위 작업도 그런 일로 본다
+     * @param replier 답을 넘기는 실행의 출처. 이어 가는 하위 작업이 참인 값을 물려받는다
      * @param answers 질문 순서대로, 질문마다 고른 값
      * @return 답을 받았으면 참. 그 글이 질문보다 먼저 왔거나 그 사용자의 글이 아니면 아무것도 바꾸지 않고 거짓이다
      * @throws com.bifos.assistant.shared.error.ApiException 요청자의 그 대화의 질문이 아니거나, 답의 모양이 틀리거나, 이미 답했거나 닫힌 질문이다
      */
-    boolean reply(Long userId, Long conversationId, Long questionMessageId, boolean fromUnattendedWork, Long workId, Long askId, List<List<String>> answers);
+    boolean reply(Long userId, Long conversationId, Long questionMessageId, RunOrigin replier, Long workId, Long askId, List<List<String>> answers);
 }

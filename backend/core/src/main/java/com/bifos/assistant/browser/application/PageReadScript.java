@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -26,6 +27,8 @@ final class PageReadScript {
 
     /** 모델에 줄 보이는 글의 글자 수 상한이다. */
     static final int MAX_TEXT = 20_000;
+    private static final int MAX_FIELD_VALUE = 8_000;
+    private static final int MAX_FIELD_VALUES = 16_000;
     /** 모델에 줄 요소 수의 상한이다. */
     static final int MAX_ELEMENTS = 150;
     /**
@@ -46,6 +49,8 @@ final class PageReadScript {
     /** 접속하지 못한 주소 대신 Chrome 이 띄우는 오류 화면의 문서 주소 머리다. 페이지 스크립트가 아니라 브라우저가 정한다. */
     private static final String CHROME_ERROR = "chrome-error://";
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
+    /** 화면을 잠근 규칙의 코드 모양이다. */
+    private static final Pattern PAYMENT_RULE = Pattern.compile("^[a-z_]{1,40}(?::[a-z_]{1,40}(?:,[a-z_]{1,40}){0,15})?$");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
     private static final List<String> REASONS = List.of("secret", "payment", "blocked");
@@ -94,6 +99,9 @@ final class PageReadScript {
         }
         List<Map<String, Object>> elements = new ArrayList<>();
         int[] options = {0};
+        int remainingValues = MAX_FIELD_VALUES;
+        boolean allowValues = value.path("payment_screen").isBoolean() && !value.path("payment_screen").asBoolean()
+            && value.path("authentication_required").isBoolean() && !value.path("authentication_required").asBoolean();
         int payments = 0;
         int others = 0;
         for (JsonNode row : value.path("elements")) {
@@ -172,10 +180,16 @@ final class PageReadScript {
                 element.put(PageRead.COVERED, true);
             }
             states(row, kind, element, options);
+            if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind)) {
+                remainingValues -= fieldValue(row, kind, element, allowValues, remainingValues);
+            }
             // 읽기 식이 펼치기 요소로 본 것에만 온다. 서비스가 번호가 밀린 그 요소를 다시 찾을 때 읽은 때와 같은지 본다
             String expanded = row.path(PageRead.EXPANDED).asString("");
             if (("button".equals(kind) || "link".equals(kind)) && ("true".equals(expanded) || "false".equals(expanded))) {
                 element.put(PageRead.EXPANDED, expanded);
+            }
+            if (!href.isEmpty() && allowed.test(href) && !sameDocument(href, value.path("url").asString(""))) {
+                element.put(PageRead.DESTINATION, href);
             }
             String clickKey = row.path(PageRead.CLICK_KEY).asString("");
             if ("button".equals(kind) && !clickKey.isEmpty() && clickKey.length() <= 8192) {
@@ -193,7 +207,40 @@ final class PageReadScript {
         return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value),
-            "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false));
+            "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false),
+            paymentRule(value.path("payment_rule").asString("")));
+    }
+
+
+    /** 서비스가 정해 둔 코드 모양만 받는다. 화면 글이 로그와 실행 기록에 섞이지 않게 한다. */
+    private static String paymentRule(String rule) {
+        return PAYMENT_RULE.matcher(rule).matches() ? rule : "";
+    }
+
+
+    private static int fieldValue(JsonNode row, String kind, Map<String, Object> element, boolean allowValues, int remaining) {
+        String value = row.path("value").asString("");
+        boolean withheld = row.path("value_withheld").asBoolean(false) || "secret".equals(element.get("reason"));
+        if (withheld || (!allowValues && row.path("value").isString())) {
+            element.put("value_withheld", true);
+            if (row.path("value_present").asBoolean(false) || !value.isEmpty()) {
+                element.put("value_present", true);
+            }
+        } else if (allowValues && !"select".equals(kind) && row.path("value").isString() && !element.containsKey("human_only")) {
+            String masked = PersonalDataPatterns.maskFieldText(value);
+            String clipped = clip(masked, Math.min(MAX_FIELD_VALUE, remaining));
+            element.put("value", clipped);
+            if (!masked.equals(value) || row.path("value_redacted").asBoolean(false)) {
+                element.put("value_redacted", true);
+            }
+            if (clipped.length() < masked.length() || row.path("value_truncated").asBoolean(false)) {
+                element.put("value_truncated", true);
+            }
+            return clipped.length();
+        } else if (allowValues && row.path("value_empty").asBoolean(false)) {
+            element.put("value_empty", true);
+        }
+        return 0;
     }
 
 

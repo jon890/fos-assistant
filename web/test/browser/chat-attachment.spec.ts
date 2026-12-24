@@ -85,6 +85,87 @@ test("미리보기의 지우는 단추를 누르면 그 사진만 빠진다", as
   await expect(items).toHaveCount(1);
 });
 
+test("올리지 못한 사진 칸은 실패 문장을 다 보이고, 여러 장이 실패해도 지우기 단추와 옆 칸을 가리지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 800 });
+  await openNewConversation(page);
+  // 응답을 받지 못하면 가장 긴 실패 문장이 보인다. 가운데 사진만 올라가게 한다.
+  let uploads = 0;
+  await page.route("**/api/chat/conversations/*/attachments", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    uploads++;
+    return uploads === 2 ? route.fallback() : route.abort();
+  });
+  // 고른 순서와 실패하는 사진이 어긋나지 않게 한 장씩 고른다.
+  const previews = page.getByTestId("attachment-previews");
+  const cells = previews.locator("> div");
+  for (const [index, name] of ["a.png", "b.png", "c.png"].entries()) {
+    await page.getByTestId("attachment-input").setInputFiles([pngFile(name)]);
+    await expect(cells).toHaveCount(index + 1);
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+  }
+  const failures = previews.getByText(
+    "사진을 올리지 못했어요. 다시 시도해 주세요.",
+    { exact: true },
+  );
+  await expect(failures).toHaveCount(2);
+
+  for (const failure of await failures.all()) {
+    await failure.scrollIntoViewIfNeeded();
+    // 글자가 그려진 자리와 테두리를 그린 칸, 스크롤 상자의 보이는 자리를 비교한다.
+    const { text, cell, strip } = await failure.evaluate((span) => {
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      const edges = (box: DOMRect) => ({
+        top: box.top,
+        bottom: box.bottom,
+        left: box.left,
+        right: box.right,
+      });
+      return {
+        text: edges(range.getBoundingClientRect()),
+        cell: edges(span.parentElement!.getBoundingClientRect()),
+        strip: edges(
+          span
+            .closest('[data-testid="attachment-previews"]')!
+            .getBoundingClientRect(),
+        ),
+      };
+    });
+    for (const box of [cell, strip]) {
+      expect(text.top, "문장의 위").toBeGreaterThanOrEqual(box.top);
+      expect(text.bottom, "문장의 아래").toBeLessThanOrEqual(box.bottom);
+    }
+    expect(text.left, "문장의 왼쪽").toBeGreaterThanOrEqual(cell.left);
+    expect(text.right, "문장의 오른쪽").toBeLessThanOrEqual(cell.right);
+  }
+
+  const boxes = [];
+  for (const cell of await cells.all()) boxes.push((await cell.boundingBox())!);
+  for (let index = 1; index < boxes.length; index++)
+    expect(boxes[index]!.x, "옆 칸과 겹치지 않는다").toBeGreaterThanOrEqual(
+      boxes[index - 1]!.x + boxes[index - 1]!.width,
+    );
+  const strip = (await previews.boundingBox())!;
+  for (const remove of await previews
+    .getByRole("button", { name: "사진 지우기" })
+    .all()) {
+    await remove.scrollIntoViewIfNeeded();
+    const box = (await remove.boundingBox())!;
+    expect(box.y, "지우기 단추의 위").toBeGreaterThanOrEqual(strip.y);
+    expect(box.x + box.width, "지우기 단추의 오른쪽").toBeLessThanOrEqual(
+      strip.x + strip.width,
+    );
+  }
+  // 지우기 단추를 마우스로 눌러 다른 것이 받지 않는지 본다. 누른 칸만 빠진다.
+  for (const left of [2, 1, 0]) {
+    await cells.last().getByRole("button", { name: "사진 지우기" }).click();
+    await expect(cells).toHaveCount(left);
+  }
+});
+
 test("썸네일과 upload 응답이 거꾸로 끝나도 고른 순서로 미리보기와 전송 목록을 유지한다", async ({
   page,
 }) => {

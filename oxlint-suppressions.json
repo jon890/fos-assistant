@@ -129,11 +129,6 @@
       "count": 4
     }
   },
-  "connectors/tossinvest/tests/conditional-financial.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 36
-    }
-  },
   "connectors/tossinvest/tests/conditional-read-tools.test.ts": {
     "typescript/no-explicit-any": {
       "count": 3
@@ -234,11 +229,6 @@
       "count": 8
     }
   },
-  "connectors/tossinvest/tests/rest-coverage.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 11
-    }
-  },
   "connectors/tossinvest/tests/rest-pagination.test.ts": {
     "typescript/no-explicit-any": {
       "count": 6
@@ -247,16 +237,6 @@
   "connectors/tossinvest/tests/sector-tools.test.ts": {
     "typescript/no-explicit-any": {
       "count": 2
-    }
-  },
-  "connectors/tossinvest/tests/statistics-official-response.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 12
-    }
-  },
-  "connectors/tossinvest/tests/stock-statistics-tools.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 13
     }
   },
   "connectors/tossinvest/tests/stock-tools.test.ts": {

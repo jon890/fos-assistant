@@ -3,7 +3,8 @@
 - **status**: `accepted`
 - Date: 2026-12-03
 - **decision-type**: `architecture`
-- **현재 규칙의 원본**: `web/src/app/globals.css`, [`web/docs/code-architecture.md`](../code-architecture.md) 의 "우리 화면의 정체성", [rule-56](../../../docs/code-rules/rule-56.md), 설계 [`docs/features/chat/warm-companion/design.md`](../../../docs/features/chat/warm-companion/design.md) 의 "색 토큰(PR1)", 스펙 [`spec.md`](../../../docs/features/chat/warm-companion/spec.md) 의 "팔레트" 와 DECISION10, DECISION17, DECISION25, DECISION26(사용자 2026-12-03)
+- **대체된 부분**: 팔레트, 모서리, 그림자 표는 [ADR-20261224 / theme-packs](ADR-20261224-theme-packs.md) 가 대체한다. 이 색은 살구 팩(`web/src/themes/packs/apricot.ts`)으로 남았다. 아래 표는 2026-12-03 에 정한 값의 기록이다.
+- **현재 규칙의 원본**: `web/src/themes/packs/apricot.ts`, [`web/docs/code-architecture.md`](../code-architecture.md) 의 "우리 화면의 정체성", [rule-56](../../../docs/code-rules/rule-56.md), 설계 [`docs/features/chat/warm-companion/design.md`](../../../docs/features/chat/warm-companion/design.md) 의 "색 토큰(PR1)", 스펙 [`spec.md`](../../../docs/features/chat/warm-companion/spec.md) 의 "팔레트" 와 DECISION10, DECISION17, DECISION25, DECISION26(사용자 2026-12-03)
 - **결정**: 화면의 색 값을 "새벽 보라" 에서 "따뜻한 동반자" 팔레트로 바꾼다. 바탕은 살구빛 미색, 주색은 진한 살구빛(다크는 밝은 살구빛)이다.
   주색은 주 단추, 지금 고른 것, 초점 테두리에 더해 사람이 보낸 말풍선에도 쓴다.
   진행 중을 알리는 보조색은 청록 하나이고, 의미 색은 성공, 주의, 위험이다. 안내는 중립 갈색이다.
@@ -31,11 +32,11 @@
     - 보조색(`signal`)은 바탕과 면 위에서 4.5:1 을 넘어 회전 표시의 글자색으로 써도 된다. 진행 점을 두르는 `pill` 은 옅은 청록이다
     - 답한 선택 카드의 고르지 않은 선택지와 닫힌 카드는 투명도로 흐린다. [ADR-051](archive/ADR-051-화면-색은-새벽-보라로-바꾸고-강조-색은-누를-것과-고른-것과-초점에만-쓴다.md) 의 "비활성 단추는 바래게 하지 않는다" 의 예외다(설계 DECISION7)
     - 색을 값으로 박아 둔 검사를 두지 않는다. 검사는 토큰과 비교하고, 그려진 글자는 실제로 놓인 바탕과의 대비를 계산한다
-- **확인 방법**: `web/test/unit/design-tokens.test.ts`, `web/test/browser/design-tokens.spec.ts` 의 대비 짝, 다섯 화면 토큰 비교, 링크의 그린 짝, `web/test/browser/model-choice.spec.ts` 의 고른 줄 대비
+- **확인 방법**: `web/test/unit/design-tokens.test.ts`, `web/test/unit/theme-contrast.ts` 의 대비 짝, `web/test/browser/design-tokens.spec.ts` 의 다섯 화면 토큰 비교, 링크의 그린 짝, `web/test/browser/model-choice.spec.ts` 의 고른 줄 대비
 
 ### 팔레트
 
-토큰은 `web/src/app/globals.css` 가 선언한다. 대비는 2026-12-03 에 WCAG 2 식으로 계산했다.
+지금 값은 살구 팩 파일이 갖는다. 대비는 2026-12-03 에 WCAG 2 식으로 계산했다.
 
 | 토큰 | 라이트 | 다크 | 쓰는 곳 |
 | --- | --- | --- | --- |

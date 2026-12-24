@@ -188,7 +188,7 @@ function CandidateFacts({
     <div className="min-w-0 space-y-1 text-xs text-muted-foreground">
       {recommended ? (
         <span
-          className="inline-block rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary"
+          className="inline-block rounded-sm bg-primary/10 px-1.5 py-0.5 font-medium text-primary"
           data-testid="purchase-choice-recommended"
         >
           추천

@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
@@ -160,7 +161,7 @@ public class WorkDelegations {
             // 다시 줄 선 줄이 옛 넘기기와 승인을 정리하기 전에 시작하면 정리가 새 시도의 것까지 닫는다. 정리가 끝날 때까지 시작을 붙잡는다
             scheduler.holdStart(held);
             try {
-                WorkSaved saved = edit(user.id(), target.workId(), origins.fromUnattendedWork(origin.id()), createKey, plan.news(), plan.redoes());
+                WorkSaved saved = edit(user.id(), target.workId(), origins.of(origin.id()), createKey, plan.news(), plan.redoes());
                 if (saved.refusal() != null) {
                     throw refused(saved.refusal(), switch (saved.refusal()) {
                         case WORK_FINISHED -> "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다";
@@ -364,11 +365,11 @@ public class WorkDelegations {
      * 하나라 그 사이 일이 마무리되어 결과 답이 먼저 열리지 않는다. 다시 하는 줄과 그 뒤에 이어지는 줄은 끝났어도 처음 시작처럼 다시 줄 선다. 도는 실행을
      * 멈추고 남은 넘기기와 승인을 정리하는 일은 부르는 쪽이 잠금 밖에서 한다.
      *
-     * @param fromUnattendedWork 고친 실행이 사람이 시작하지 않은 일에서 나왔는가. 참이면 더한 줄과 다시 하는 줄에 적는다
+     * @param editor 고친 실행의 출처. 참인 값을 더한 줄과 다시 하는 줄에 적는다
      * @return {@code stopped} 는 정리할 줄(다시 하는 줄과 함께 다시 하는 줄)과 그 가운데 도는 실행이다. 마무리했거나 그만둔 일이면
      * {@code WORK_FINISHED}, 정리할 줄에서 승인한 실행이 돌면 {@code APPROVED_RUNNING} 이고 아무것도 바꾸지 않는다
      */
-    private WorkSaved edit(Long userId, Long workId, boolean fromUnattendedWork, String createKey, List<NewSubtask> steps, List<SubtaskRedo> redoes) {
+    private WorkSaved edit(Long userId, Long workId, RunOrigin editor, String createKey, List<NewSubtask> steps, List<SubtaskRedo> redoes) {
         if (!steps.isEmpty()) {
             WorkStepOrder.requireOrdered(steps);
         }
@@ -411,10 +412,13 @@ public class WorkDelegations {
                     : store.insertRows(workId, rows.getLast().seq() + 1, userId, first.conversationId(), first.originExecutionId(),
                         first.questionMessageId(), createKey, steps, texts.title(first), now, null).stream().map(DelegatedSubtask::id).toList();
                 touched.forEach(id -> subtasks.requeueAsNew(id, now));
-                if (fromUnattendedWork) {
-                    Set<Long> edited = new LinkedHashSet<>(added);
-                    edited.addAll(touched);
+                Set<Long> edited = new LinkedHashSet<>(added);
+                edited.addAll(touched);
+                if (editor.fromUnattendedWork()) {
                     subtasks.markUnattendedEdit(edited);
+                }
+                if (editor.viewOnly()) {
+                    subtasks.markViewOnlyEdit(edited);
                 }
                 for (SubtaskRedo redo : redoes) {
                     if (!Objects.equals(byId.get(redo.subtaskId()).agentId(), redo.agentId())) {
