@@ -207,7 +207,7 @@ class ScenarioRunnerTest {
         when(runtime.submit(any())).thenReturn("judge-run");
         when(runtime.awaitCompletion(any(), eq("judge-run"), eq(RunWait.CONVERSATION))).thenReturn(judged);
         when(judged.succeeded()).thenReturn(true);
-        judgeAnswers("{\"match\": true, \"reason\": \"같은 일을 말한다\"}");
+        judgeAnswers("{\"reason\": \"같은 일을 말한다\", \"match\": true}");
         // 브리핑은 기본 대화에서 돈다. 발화하면 루트 실행 하나와 답이 생기고, 그 사이 준비된 가상 소식을 읽는다
         Conversation room = mock(Conversation.class);
         when(room.id()).thenReturn(ROOM);
@@ -736,7 +736,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("이어 묻기의 답이 기대와 다른 뜻이면 그 단계는 제품 실패다")
     void meaningMismatchFails() {
-        judgeAnswers("판정: {\"match\": false, \"reason\": \"다른 일을 말한다\"}");
+        judgeAnswers("판정: {\"reason\": \"다른 일을 말한다\", \"match\": false}");
 
         runner.run(RUN, 7L, scenario());
 
@@ -777,7 +777,7 @@ class ScenarioRunnerTest {
     void storesBoundedJudgeReason() {
         String reason = "  답이\n'비밀 본문'\t이라고 했다  " + "가".repeat(200);
         String encoded = reason.replace("\n", "\\n").replace("\t", "\\t");
-        judgeAnswers("{\"match\": false, \"reason\": \"" + encoded + "\"}");
+        judgeAnswers("{\"reason\": \"" + encoded + "\", \"match\": false}");
 
         runner.run(RUN, 7L, scenario());
 
@@ -789,13 +789,49 @@ class ScenarioRunnerTest {
 
 
     @Test
+    @DisplayName("판정 지시는 조건마다 짚은 까닭을 먼저, 까닭과 같은 판정을 마지막에 쓰게 한다")
+    void asksForTheReasonBeforeTheVerdict() {
+        runner.run(RUN, 7L, scenario());
+
+        ArgumentCaptor<RunCommand> judgeInput = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime).submit(judgeInput.capture());
+        String input = judgeInput.getValue().input();
+        assertThat(input).containsSubsequence("{\"reason\": ", "\"match\": true 또는 false}");
+        assertThat(input).contains("조건마다", "판정은 그 까닭의 결론과 같아야 한다");
+    }
+
+
+    @Test
+    @DisplayName("판정 앞에 쓴 까닭이 상한보다 길어도 까닭만 잘리고 뒤에 쓴 일치 판정은 그대로 읽는다")
+    void keepsTheVerdictAfterALongReason() {
+        judgeAnswers("{\"reason\": \"" + "가".repeat(ScenarioMeaningJudge.REASON_LIMIT * 5) + "\", \"match\": true}");
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("까닭이 일치로 읽혀도 서버는 뒤집지 않고 모델이 낸 불일치 판정을 그대로 쓴다")
+    void doesNotOverrideTheVerdictFromTheReason() {
+        judgeAnswers("{\"reason\": \"일치로 볼 수 있다\", \"match\": false}");
+
+        runner.run(RUN, 7L, scenario());
+
+        assertThat(finalStep("recall").status()).isEqualTo(ScenarioStepStatus.FAILED);
+        assertThat(finalStep("recall").observed()).containsExactly("meaning=다름", "meaningReason=일치로 볼 수 있다");
+    }
+
+
+    @Test
     @DisplayName("판정 까닭이 글이 아니거나 비어 있으면 관측에 까닭 줄을 남기지 않는다")
     void omitsNonTextJudgeReason() {
         judgeAnswers("{\"match\": false}");
         runner.run(RUN, 7L, scenario());
         assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
 
-        judgeAnswers("{\"match\": false, \"reason\": \"  \\n  \"}");
+        judgeAnswers("{\"reason\": \"  \\n  \", \"match\": false}");
         runner.run(RUN, 7L, scenario());
         assertThat(finalStep("recall").observed()).containsExactly("meaning=다름");
     }
