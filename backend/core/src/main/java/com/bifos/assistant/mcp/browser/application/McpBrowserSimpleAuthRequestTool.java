@@ -208,6 +208,8 @@ public class McpBrowserSimpleAuthRequestTool {
         switch (status) {
             case SimpleAuthRequests.REQUESTED -> body.put("message", "대화에 간편인증 카드를 띄웠다. " + WAIT + " 카드에서 본인 정보를 넣고 휴대폰 앱에서 승인해 달라고 알린다.");
             case SimpleAuthRequests.APPROVAL -> body.put("message", "저장한 본인 정보로 인증을 요청했고 대화에 카드를 띄웠다. " + WAIT + " 휴대폰 앱에서 승인해 달라고 알린다.");
+            case SimpleAuthRequests.UNCONFIRMED -> body.put("message", "저장한 본인 정보로 인증을 요청하다 응답이 끊겨 요청이 갔는지 확인하지 못했다. 대화에 카드를 띄웠다. " + WAIT
+                + " 요청했다고 말하지 않고, 확인하지 못했으니 휴대폰에 인증 요청이 왔는지 봐 달라고 알린다. 인증을 다시 요청하지 않는다.");
             case SimpleAuthRequests.REMOTE, BrowserLoginRequests.REQUESTED -> {
                 body.put("message", "화면에서 직접 하는 로그인 카드를 띄웠다. " + WAIT + " 카드에서 화면을 열어 직접 인증해 달라고 알린다.");
                 body.put("reason", result.reason());
@@ -285,7 +287,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "브라우저에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
                 + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
                 + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "
-                + "하고 approval_requested 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "
+                + "하고 approval_requested 를 준다. 요청이 갔는지 모르면 approval_unconfirmed 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "
                 + "인자에 적지 않는다. 카드가 떴으면 사용자가 마칠 때까지 그 화면을 다루지 않는다. isError 면 next 를 따르고, 재시도가 끝나면 message 의 까닭을 알린다.",
             "inputSchema", schema);
     }

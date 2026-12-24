@@ -102,7 +102,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         } catch (RuntimeException ex) {
             log.warn("simple auth notice failed kind={}", ex.getClass().getSimpleName());
         }
-        return new SimpleAuthResult(APPROVAL);
+        return new SimpleAuthResult(sent == SimpleAuthAuto.UNSURE ? UNCONFIRMED : APPROVAL);
     }
 
 

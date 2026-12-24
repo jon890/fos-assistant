@@ -94,11 +94,11 @@ class BrowserSimpleAuthRequesterTest {
 
 
     @Test
-    @DisplayName("저장한 본인 정보로 요청하다 응답을 잃었으면 요청했다고 하지 않고 휴대폰을 확인하라는 알림 줄을 남긴다")
+    @DisplayName("저장한 본인 정보로 요청하다 응답을 잃었으면 비서에게 요청했다고 하지 않고 휴대폰을 확인하라는 알림 줄을 남긴다")
     void asksToCheckPhoneWhenUnsure() {
         when(auths.auto(7L, handoff, "example.com", PLAN, TAB, 99L)).thenReturn(SimpleAuthAuto.UNSURE);
 
-        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.APPROVAL);
+        assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo("approval_unconfirmed");
 
         verify(conversations).post(eq(10L), contains("휴대폰에 인증 요청이 왔는지 확인해 주세요"));
         verify(conversations, never()).post(any(), contains("요청했어요"));

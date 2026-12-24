@@ -211,6 +211,22 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("요청이 갔는지 모르면 비서에게 요청했다고 하지 않고, 확인하지 못했으니 휴대폰을 봐 달라고 알리고 다시 요청하지 말라고 한다")
+    void tellsUnconfirmedRequest() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null)).thenReturn(new SimpleAuthResult("approval_unconfirmed"));
+
+        Map<String, Object> result = call.tool.request(call.caller, new SimpleAuthCall(request, null));
+
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(String.valueOf(result.get("content"))).contains("approval_unconfirmed", "확인하지 못했다", "휴대폰", "다시 요청하지 않는다")
+            .doesNotContain("인증을 요청했고");
+        verify(call.details).recordSimpleAuth(99L, "call", "approval_unconfirmed");
+    }
+
+
+    @Test
     @DisplayName("간편인증 도구 응답과 실행 기록에 카드 상태와 원격 판정만 남기고 안내 원문을 빼둔다")
     void recordsOnlyCardDecision() {
         EntryCall call = new EntryCall();

@@ -14,6 +14,8 @@ public interface SimpleAuthRequests {
     String REQUESTED = "simple_auth_requested";
     /** 카드를 띄우고 저장한 본인 정보로 인증 요청까지 했다. 사람은 휴대폰에서 승인만 하면 된다. */
     String APPROVAL = "approval_requested";
+    /** 카드를 띄우고 저장한 본인 정보로 요청하다 응답을 잃어 요청이 갔는지 모른다. 다시 요청하지 않고 사람이 휴대폰을 확인한다. */
+    String UNCONFIRMED = "approval_unconfirmed";
     /** 화면에 카드가 받지 못하는 칸이 있어 원격 화면의 로그인 카드를 띄웠다. */
     String REMOTE = "remote_screen";
     /** 비서가 적은 요소가 그 화면에 없거나 종류가 맞지 않는다. */
