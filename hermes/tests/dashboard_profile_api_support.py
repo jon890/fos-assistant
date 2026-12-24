@@ -115,7 +115,7 @@ class ProfileApiRouteTest(unittest.TestCase):
         cls.config = types.ModuleType("hermes_cli.config")
         cls.tools = types.ModuleType("hermes_cli.tools_config")
         cls.tools.PLATFORMS = {name: {} for name in ("api_server", "discord", "cli")}
-        toolsets = types.ModuleType("toolsets")
+        toolsets = types.ModuleType("tools.toolsets")
         toolsets.TOOLSETS = {name: {} for name in
                             ("delegation", "memory", "web", "terminal", "file", "skills", "code_execution",
                              "vision", "image_gen", "video_gen", "hermes-api-server")}
@@ -144,7 +144,7 @@ class ProfileApiRouteTest(unittest.TestCase):
             "hermes_cli.tools_config": cls.tools,
             "hermes_cli.web_server_profiles": cls.web_profiles,
             "hermes_constants": constants,
-            "toolsets": toolsets,
+            "tools.toolsets": toolsets,
             "starlette.responses": responses,
             "gateway": gateway,
             "gateway.control_socket": control,

@@ -188,7 +188,8 @@ public class BrowserGiveBackResumer {
             return;
         }
         try {
-            pending.enqueue(user, conversation.id(), text);
+            // 카드 단추가 만든 글이라 화면이 말풍선을 그리지 않는다
+            pending.enqueue(user, conversation.id(), text, false, null, List.of(), true);
         } catch (RuntimeException ex) {
             log.warn("browser give back pending message failed actionId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
             buttons.continueAfterGiveBack(user, card, text);

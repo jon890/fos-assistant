@@ -59,8 +59,7 @@ export function ConversationSession(props: ConversationSessionProps) {
     ...state,
     ...props,
     ...queuedConfirm,
-    send: (attachmentIds, replacementText, attachments, reply, onGone) =>
-      send(attachmentIds, replacementText, attachments, reply, onGone),
+    send: (...args) => send(...args),
   });
   const conversationSend = useConversationSend({
     ...state,
