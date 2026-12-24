@@ -12,7 +12,7 @@ export const attachmentPlaceholder = cva(
     variants: {
       size: {
         message: "size-24 p-2 text-xs",
-        preview: "size-16 flex-col gap-1 p-1 text-xs leading-tight",
+        preview: "min-h-16 w-44 flex-col gap-1 px-2 py-1 text-xs leading-tight",
       },
     },
   },
