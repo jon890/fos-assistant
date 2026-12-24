@@ -16,6 +16,8 @@ public interface SimpleAuthRequests {
     String APPROVAL = "approval_requested";
     /** 카드에서 요청하다 응답을 잃어 요청이 갔는지 모른다. 다시 요청하지 않고 사람이 휴대폰을 확인한다. */
     String UNCONFIRMED = "approval_unconfirmed";
+    /** 요청이 갔는지 모른 채 카드가 끝났다. 휴대폰을 먼저 확인하고, 온 요청이 없으면 사람이 다시 부탁한다. */
+    String UNCONFIRMED_ENDED = "approval_unconfirmed_ended";
     /** 요청은 갔지만 승인을 받지 못한 채 카드가 끝났다. */
     String EXPIRED = "approval_expired";
     /** 카드가 화면이 넘어간 것을 봤다. 곧 닫혀 비서가 이어 간다. */

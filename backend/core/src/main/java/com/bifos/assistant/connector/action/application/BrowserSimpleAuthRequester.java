@@ -145,7 +145,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         return switch (card.step()) {
             case FORM -> REQUESTED;
             case APPROVAL -> unsure ? UNCONFIRMED : APPROVAL;
-            case EXPIRED -> unsure ? UNCONFIRMED : EXPIRED;
+            case EXPIRED -> unsure ? UNCONFIRMED_ENDED : EXPIRED;
             case DONE -> ENDED;
             case SCREEN -> REMOTE;
         };

@@ -210,6 +210,8 @@ public class McpBrowserSimpleAuthRequestTool {
             case SimpleAuthRequests.APPROVAL -> body.put("message", "인증을 요청했고 대화에 카드를 띄웠다. " + WAIT + " 휴대폰 앱에서 승인해 달라고 알린다.");
             case SimpleAuthRequests.UNCONFIRMED -> body.put("message", "인증을 요청하다 응답이 끊겨 요청이 갔는지 확인하지 못했다. 대화에 카드를 띄웠다. " + WAIT
                 + " 요청했다고 말하지 않고, 확인하지 못했으니 휴대폰에 인증 요청이 왔는지 봐 달라고 알린다. 인증을 다시 요청하지 않는다.");
+            case SimpleAuthRequests.UNCONFIRMED_ENDED -> body.put("message", "인증 요청이 갔는지 확인하지 못한 채 카드가 끝났다. 요청했다고 말하지 않고, "
+                + "휴대폰을 먼저 확인하고 온 요청이 없으면 다시 부탁해 달라고 알린다. 인증을 다시 요청하지 않는다.");
             case SimpleAuthRequests.EXPIRED -> body.put("message", "인증을 요청했지만 승인을 받지 못한 채 카드가 끝났다. 승인을 받지 못했다고 알리고, "
                 + "다시 하려면 한 번 더 부탁해 달라고 한다. 인증을 다시 요청하지 않는다.");
             case SimpleAuthRequests.ENDED -> body.put("message", "인증을 요청한 화면이 넘어가 카드가 곧 닫힌다. 끝났다고 말하지 않는다. 카드가 닫히면 이어 가라는 메시지가 온다.");

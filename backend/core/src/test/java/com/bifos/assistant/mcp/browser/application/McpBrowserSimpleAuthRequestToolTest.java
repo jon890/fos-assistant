@@ -227,6 +227,20 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("요청이 갔는지 모른 채 끝난 카드로 다시 부르면 이어 갈 카드가 있다고 하지 않고, 휴대폰을 먼저 확인하고 온 요청이 없으면 다시 부탁해 달라고 알린다")
+    void tellsUnconfirmedEndedCard() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null)).thenReturn(new SimpleAuthResult("approval_unconfirmed_ended"));
+
+        assertThat(call.tool.request(call.caller, new SimpleAuthCall(request, null)).toString())
+            .contains("isError=false", "카드가 끝났다", "휴대폰을 먼저 확인", "다시 부탁해 달라고", "요청했다고 말하지 않고")
+            .doesNotContain("이어 가라는 메시지가 온다", "카드를 띄웠다");
+        verify(call.details).recordSimpleAuth(99L, "call", "approval_unconfirmed_ended");
+    }
+
+
+    @Test
     @DisplayName("이미 끝난 카드로 다시 부르면 실패가 아니라 카드의 상태를 알리고, 마쳤다고 하거나 다시 요청하게 하지 않는다")
     void tellsEndedCard() {
         EntryCall call = new EntryCall();

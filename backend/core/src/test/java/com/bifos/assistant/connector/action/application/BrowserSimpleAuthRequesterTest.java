@@ -219,7 +219,7 @@ class BrowserSimpleAuthRequesterTest {
         assertThat(statusAt(Step.FORM, null)).isEqualTo("simple_auth_requested");
         assertThat(statusAt(Step.APPROVAL, null)).isEqualTo("approval_requested");
         assertThat(statusAt(Step.APPROVAL, "unsure")).isEqualTo("approval_unconfirmed");
-        assertThat(statusAt(Step.EXPIRED, "unsure")).isEqualTo("approval_unconfirmed");
+        assertThat(statusAt(Step.EXPIRED, "unsure")).isEqualTo("approval_unconfirmed_ended");
         assertThat(statusAt(Step.EXPIRED, "expired")).isEqualTo("approval_expired");
         assertThat(statusAt(Step.DONE, "saved")).isEqualTo("simple_auth_ended");
         assertThat(statusAt(Step.SCREEN, null)).isEqualTo("remote_screen");
