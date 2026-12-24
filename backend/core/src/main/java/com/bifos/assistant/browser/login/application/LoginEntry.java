@@ -288,6 +288,10 @@ final class LoginEntry {
     volatile boolean notDone;
     /** 마지막으로 넣거나 누른 뒤에 사람이 원격 화면을 열었다. 그 뒤 보이는 화면은 카드로 낸 값의 결과인지 알 수 없다. 다음 누르기에 비운다. */
     boolean screenUsed;
+    /** 저장 후보를 낸 뒤 사이트가 그 값을 받아들였는지 모르는 채 사람이 원격 화면을 열었다. 새 값을 내거나 화면에서 값을 받으면 거짓이 된다. */
+    private boolean valuesDoubted;
+    /** 사이트가 아이디와 비밀번호를 받아들인 뒤에만 나오는 단계다. */
+    private static final Set<LoginStep> ACCEPTED = Set.of(LoginStep.HUMAN, LoginStep.CODE, LoginStep.QUESTION, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
     /** 지금 제출이 다른 사이트를 보이던 카드의 값이라 받지 않았다. 값을 낸 것이 아니므로 카드를 접지 않는다. 요청이 끝나면 비운다. */
@@ -369,6 +373,30 @@ final class LoginEntry {
         screenUsed = false;
         lastFilled = Set.of();
         retryMessage = null;
+    }
+
+
+    /** 사람이 원격 화면을 열었다. 앞서 의심한 값은 화면에서 단계가 넘어가도 그대로 의심한다. */
+    void screenOpened() {
+        screenUsed = true;
+        valuesDoubted |= step == null || !ACCEPTED.contains(step);
+    }
+
+
+    /** 저장 후보를 새로 받았다. 카드로 냈거나 원격 화면에서 감지한 값이다. */
+    void valuesRenewed() {
+        valuesDoubted = false;
+    }
+
+
+    /**
+     * 로그인이 끝났는데 원격 화면에서 받은 값이 없으면 의심한 저장 후보를 지운다. QR 이나 보안 키패드처럼 제출을 감지하지 못하는 방법으로 로그인했을 수 있어,
+     * 앞서 카드로 낸 틀린 값을 확인된 값으로 저장하지 않으려는 것이다. 사이트에 내지 않고 쥐기만 한 값은 확인 안 됨으로 저장하므로 둔다.
+     */
+    void dropDoubted() {
+        if (valuesDoubted && captured.get() == null && password != null && !passwordFromHeld) {
+            wipeCurrent();
+        }
     }
 
 
@@ -896,6 +924,7 @@ final class LoginEntry {
         following = false;
         boolean again = provider.separated;
         provider.separated = true;
+        dropDoubted();
         boolean mine = valuesSite == null || valuesSite.equals(provider.accountSite);
         Captured capturedValues = captured.get();
         // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다

@@ -194,7 +194,7 @@ public class BrowserLogins {
         state = judgeNow ? judging.cardNow(entry, judgedTab, formState) : judging.card(entry, judgedTab, formState, false);
         // 판단이 간편 로그인을 원래 사이트로 돌려놓았으면 원격 화면의 제출 감지도 그 탭으로 옮긴다
         watchWorking(entry, false);
-        LoginCardState card = judgedEnd(entry, state);
+        LoginCardState card = judgeNow ? judgedEnd(entry, state) : readEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
         return notDone(entry, unpressed(entry, unfilled(entry, card)));
     }
@@ -250,6 +250,21 @@ public class BrowserLogins {
             return new LoginCardState(state.site(), state.siteName(), LoginStep.JUDGING, List.of(), null, state.tab()).withUnpressed(entry.unpressed);
         }
         return state.withUnpressed(entry.unpressed);
+    }
+
+
+    /**
+     * 카드 읽기가 본 끝이다. 원격 화면을 열었고 저장할 값이 남지 않았으면 「다 했어요」 와 같은 규칙({@link LoginCards#screenDone})으로 값을 다시 묻거나 저장 없이
+     * 끝낸다. 저장한 값으로 이어 온 로그인은 이미 값이 있어 묻지 않는다.
+     */
+    private LoginCardState readEnd(LoginEntry entry, LoginCardState state) {
+        if (state.step() == LoginStep.DONE && !entry.finished && entry.watch != null && entry.savedValuesSite == null && entry.captured.get() == null) {
+            entry.dropDoubted();
+            if (entry.password == null) {
+                return cards.screenDone(entry, new Judged(LoginStep.DONE, null, entry.progress, false), this::finish);
+            }
+        }
+        return judgedEnd(entry, state);
     }
 
 
@@ -443,6 +458,7 @@ public class BrowserLogins {
                         got.wipe();
                     }
                 });
+                entry.valuesRenewed();
             }
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
             if (hold && credentials) {
@@ -604,7 +620,6 @@ public class BrowserLogins {
             entry.forgetCleared();
             entry.unpressed = null;
             entry.notDone = false;
-            entry.screenUsed = true;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.recordHumanActivity(clock.instant());
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다
@@ -617,6 +632,8 @@ public class BrowserLogins {
             boolean first = entry.watch == null;
             entry.refreshWatch = () -> watchWorking(entry, false);
             watchWorking(entry, true);
+            // 앞 감지가 받아 둔 값을 옮긴 뒤에 적는다. 이번 화면에서 낸 값이 아니다
+            entry.screenOpened();
             if (first) {
                 keepBeforeScreen(entry);
             }
@@ -866,9 +883,9 @@ public class BrowserLogins {
             }
             if (!confirmed) {
                 cleanup.close(entry, ALL_FIELDS, driver, steps);
-                if (entry.unsaved) {
+                if (entry.unsaved || done && entry.reenter) {
                     judging.ended(entry);
-                    // 원격 화면으로 로그인을 마쳤지만 저장할 값이 없어 저장 없이 끝냈다. 끝이니 저장과 상관없이 작업 주소로 돌아간다(flow.md 「로그인 고리」 의 경로 표)
+                    // 원격 화면으로 로그인을 마쳤지만 저장할 값이 없거나 다시 넣지 않아 저장 없이 끝냈다. 끝이니 저장과 상관없이 작업 주소로 돌아간다(flow.md 「로그인 고리」 의 경로 표)
                     cards.reloadStuck(entry.userId, entry.site, entry.tab, true);
                 }
             }
@@ -931,6 +948,7 @@ public class BrowserLogins {
     private void finishWithWork(LoginEntry entry) {
         // 원격 화면에서 냈지만 아직 거두지 않은 값이 있으면 저장 후보로 옮긴다. 카드 읽기가 끝을 봐도 카드로 낸 앞선 값이 아니라 마지막에 낸 값을 저장한다
         Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
+        entry.dropDoubted();
         entry.step = LoginStep.DONE;
         finish(entry, true);
     }
