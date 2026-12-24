@@ -72,6 +72,15 @@ class ToolFailureInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
+    @DisplayName("서버가 직접 읽는 도구만 막혔으면 브라우저로 한 번 열어 보고, 브라우저에서도 막히면 멈춘다")
+    void opensBrowserOnceWhenOnlyServerReadIsRefused(InstructionScope scope) {
+        assertThat(instructions(scope))
+            .containsSubsequence("사이트의 명시 거절", "아직 사이트의 명시 거절이 아니다", "브라우저로 한 번 열어 본다", "브라우저에서도 거절, 비정상 접근 안내, 사람 확인이 나오면 그대로 멈추고 다시 시도하지 않는다.");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
     @DisplayName("다 해 보고 못 하면 해 본 것을 한 줄 적고, 결과가 처음 뜻과 달라지면 알린다")
     void reportsWhatWasTried(InstructionScope scope) {
         assertThat(instructions(scope))
