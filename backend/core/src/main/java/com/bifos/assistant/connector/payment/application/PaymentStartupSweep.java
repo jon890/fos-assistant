@@ -18,8 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 다시 뜬 뒤 배포나 비정상 종료로 끊긴 결제 확인을 정리한다(설계 「실패와 일관성」 의 기동 정리 표, DECISION13). 결제 단추를 다시 누르지 않는다.
  *
- * <p>열기에서 시작한 판단은 넘긴 상태로 돌리고, 마침 단추 뒤의 확인과 정리, 내역 읽기, 다시 열기와 다시 누르기는 결과 모름으로 닫는다. 새 승인 카드를 기다리는 묶음은
- * 시간 제한 일정에 맡긴다. 할 일로 내린 묶음은 할 일 닫힘을 놓쳤는지 본다.
+ * <p>열기에서 시작한 판단은 넘긴 상태로 돌리고, 마침 단추 뒤의 확인과 정리, 내역 읽기, 다시 열기와 다시 누르기는 결과 모름으로 닫는다. 새 승인 카드나 오른 금액
+ * 확인을 기다리는 묶음은 시간 제한 일정에 맡긴다. 할 일로 내린 묶음은 할 일 닫힘을 놓쳤는지 본다.
  */
 @Slf4j
 @Component
@@ -66,6 +66,10 @@ public class PaymentStartupSweep {
                 }
             }
             case LOOKUP, REOPENING -> {
+                if (flows.awaitingPrice(locked, now)) {
+                    // 사람이 오른 금액을 확인하는 중이라 끊긴 실행이 없다. 시간 제한 일정이 카드 기한 뒤에 닫는다
+                    return false;
+                }
                 if (flow.resumed()) {
                     redefer(locked, now);
                 } else {
