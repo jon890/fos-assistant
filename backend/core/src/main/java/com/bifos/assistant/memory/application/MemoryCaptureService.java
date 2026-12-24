@@ -143,7 +143,7 @@ public class MemoryCaptureService {
         // 예전에 거절한 같은 글은 지우고 새로 만든다. 사용자가 「기억해」 라고 한 글이 옛 거절 때문에 남지 않는 일을 막는다(설계 DECISION17)
         existing.ifPresent(rejected -> removeRejected(user, rejected));
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), placement, request.executionId(), dedupKey, clock.instant())
-            .fillSummary(request.summary() == null ? "" : request.summary(), null);
+            .fillSummary(request.summary() == null ? "" : request.summary());
         created.provenance(created.provenance().with(request.provenance()));
         // key 를 풀지 못하면 줄을 넣기 전에 거절된다
         Memory saved = texts.insert(created);
@@ -391,7 +391,7 @@ public class MemoryCaptureService {
         Memory memory = found.get();
         // 요약을 주지 않았으면 지금 요약을 둔다. 빈 글이면 지운다
         String current = memory.storedSummary() == null
-            ? MemorySummaryBackfill.ruleSummary(memory, request.content(), memory.retrieval())
+            ? MemorySummaryRule.summaryOf(memory, request.content(), memory.retrieval())
             : memory.summary();
         String summary = request.summary() == null ? current : request.summary();
         // 고치기는 지금 제목을 그대로 둔다. 요청의 제목이 아니라 남을 제목과 새 본문, 요약을 함께 본다
