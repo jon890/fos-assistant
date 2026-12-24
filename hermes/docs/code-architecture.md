@@ -13,29 +13,13 @@ Control Plane 이 기대는 Hermes 쪽 코드다. Hermes 에 설치하는 plugin
 | `dashboard-profile-api` | 대시보드의 profile 관리와 도구 목록 경로를 `Authorization: Bearer` 로 연다 | Hermes 기본 루트의 `plugins/` | 대시보드 |
 | `fos-ctx` | Control Plane MCP 호출 인자에 서명한 run 맥락 `_fos_ctx` 를 덮어쓰고, `skill_manage` 와 자식의 로컬 이미지 전달을 막고, 자식 session 을 등록하고, 플러그인을 설치한 profile 의 플러그인 도구 호출을 Control Plane 에 묻고, 바인딩 profile 의 플러그인 도구 결과를 `<external-data>` 로 감싼다 | Control Plane MCP 를 등록한 profile 과 플러그인을 설치한 profile 마다 | gateway |
 
-## plugin 파일 안내
+## plugin 안의 모듈 경계
 
 각 plugin 의 `__init__.py` 는 Hermes 가 부르는 `register` 와 기존 이름을 다시 내보낸다.
 하위 모듈은 다른 기능 모듈을 직접 import 하며 패키지 `__init__.py` 의 이름을 import 하지 않는다.
-아래 표는 어느 파일을 찾을지만 적는다. 모듈이 맡는 것은 그 파일의 머리말과 코드를 본다.
+파일마다 맡는 것은 이 문서에 적지 않는다. 그 파일의 머리말과 코드를 본다.
 
-| plugin | 찾을 것 | 모듈 |
-| --- | --- | --- |
-| `dashboard-profile-api` | 인증 provider, 경로 표, 토큰 미들웨어 | `routes.py` |
-| `dashboard-profile-api` | 응답과 본문 읽기, 원자적 쓰기 같은 공용 함수 | `common.py` |
-| `dashboard-profile-api` | profile 생성과 삭제, 판정 profile, 자식 session provider | `profiles.py`, `judge_profile.py`, `session.py` |
-| `dashboard-profile-api` | 실행 공간과 승인 설정, 이미지 서비스, 도구와 스킬 설정, env | `sandbox*.py`, `image_service.py`, `toolconfig.py`, `product_page_toolset.py`, `skill_list.py`, `env.py` |
-| `dashboard-profile-api` | 모델 provider 선언과 구독 토큰, provider 등록 확인, gateway 기동 시각 | `model_provider*.py`, `provider_*.py`, `gateway_status.py` |
-| `dashboard-profile-api` | 플러그인 선언 읽기와 검사, 카탈로그 | `connector_manifest*.py`, `connector_schema.py`, `connector_standard.py`, `connector_*_validation.py` 와 선언 칸 이름의 모듈 |
-| `dashboard-profile-api` | 플러그인 설치와 떼기, 실행기, 소유 기록과 상태 | `connector_install.py`, `connector_binding*.py`, `connector_launch*.py`, `connector_state.py`, `connector_status.py` |
-| `dashboard-profile-api` | 플러그인 도구 호출과 결과, 사건 감지 조회, 원격 MCP, OAuth, 연결 값 옮기기 | `connector_mcp.py`, `connector_run.py`, `connector_events.py`, `connector_remote*.py`, `connector_oauth*.py`, `connector_secrets.py` |
-| `dashboard-profile-api` | 보호 선언과 준비, 본문 snapshot | `connector_guard*.py`, `connector_prepare.py`, `connector_snapshot*.py` |
-| `fos-ctx` | 서명, 토큰 읽기, 루트 session 조회 | `context.py` |
-| `fos-ctx` | hook 진입점, 도구 호출 막기와 정책 질의 | `hooks.py`, `tool_guard.py`, `approval_guard.py`, `connector_policy.py` |
-| `fos-ctx` | 자식 session 등록과 끝 소식 | `subagent.py` |
-| `fos-ctx` | 도구 실행 기록, 모델 호출 기록, 표준 출력 로그, provider 등록 확인 | `run_trace.py`, `model_calls.py`, `stdout_log.py`, `provider_check.py` |
-| `fos-ctx` | 첨부와 그림, 찾은 링크와 상품 페이지, 화면 넘기기 | `attachment_inspect.py`, `image_*.py`, `generated_image.py`, `found_links.py`, `product_page*.py`, `handoff.py` |
-
+`dashboard-profile-api` 에서 플러그인을 다루는 모듈은 이름이 `connector_` 로 시작한다.
 보호 선언과 준비를 다루는 모듈은 서비스 이름을 모르며 실제 지원 제공자와 승인 경로가 없으면 금융을 숨긴다.
 
 설치 묶음은 대시보드 plugin 과 profile plugin 의 모든 Python 모듈을 함께 담는다.

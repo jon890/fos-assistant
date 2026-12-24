@@ -394,13 +394,6 @@ schema 2 `tools.<이름>.description`과 `tools.<이름>.summary`를 선택 평�
 정의의 모양과 실행기의 동작, 그 까닭은 [사용자 비밀값 보관 설계](../../../docs/features/platform/user-secret-store/design.md) 의 "실행기", "실행기 정의" 가 갖는다.
 이 절은 plugin 이 지키는 계약만 적는다. 보관 파일을 암호화하던 옛 설계는 git 이력의 이 파일(사용자 비밀값 보관 PR3c 전)에 있다.
 
-| 모듈 | 맡는 것 |
-| --- | --- |
-| `connector_launch.py` | 중계 정의를 만들고 알아보고 펼친다. 실행 밖 호출의 칸 값을 요청 본문에서 읽는다 |
-| `connector_launcher.py` | 실행기 스크립트. 중계 정의로 자식 앞의 stdio MCP 중계가 된다(`connector_launcher_relay.py`, 값 받기는 `connector_launcher_values.py`). 옛 보관 파일 정의는 `vault_definition` 으로 끝나고 띄우지 않는다 |
-| `connector_binding_migration.py` | 기동 때 중계 정의를 지금 경로로 맞추고 남은 `.env` 사본을 지운다 |
-| `connector_vault.py` | 옛 보관 파일 디렉터리에 남은 파일을 기동 때 세고, purge 가 그 연결의 남은 파일을 이름으로 지운다. 칸 값 검사(`_field_values`) |
-
 ### 값 받기 요청
 
 중계 동작의 실행기가 `POST <값 받기 주소>` 로 보낸다. 제한 시간 5초, 한 번, redirect 와 프록시를 따르지 않는다.
