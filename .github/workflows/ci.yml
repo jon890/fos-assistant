@@ -31,8 +31,8 @@ env:
   GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
   GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
 
-# main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
-# 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
+# main push 는 묶음 하나를 쓰고 취소하지 않는다. 도는 실행 하나와 가장 새 실행 하나만 남고 그 사이 것은 GitHub 이 취소한다.
+# 취소된 commit 을 기다리던 이미지 게시는 scripts/ci/wait-ci.ts 가 처리한다. 근거는 ADR-20261201 / publish-images 다.
 # PR 재실행이 새 커밋의 검사를 취소하지 않도록 PR 도 head 커밋마다 묶는다.
 # push 와 Ready 전환이 겹치면 같은 커밋의 실행이 둘 생기고, 둘 다 지금 PR 상태를 읽어 전체 검사를 돌았다(2026-12-24).
 # 어느 이벤트가 먼저 오든 뒤 실행도 지금 상태로 판정하므로 앞 실행을 취소하고 뒤 실행 하나만 남긴다.
@@ -40,7 +40,7 @@ concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
       (github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha))
-      || (github.event_name == 'push' && github.sha) || github.ref }}
+      || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -63,6 +63,9 @@ jobs:
       js-quality: ${{ steps.paths.outputs.js-quality }}
       gradle-quality: ${{ steps.paths.outputs.gradle-quality }}
       light: ${{ steps.paths.outputs.light }}
+      browser-related: ${{ steps.related.outputs.run || 'false' }}
+      browser-related-specs: ${{ steps.related.outputs.specs }}
+      browser-related-missed: ${{ steps.related.outputs.missed }}
       web-build-key: ${{ steps.web-build-key.outputs.key }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -92,9 +95,16 @@ jobs:
           FULL_LABEL: ${{ steps.pr-label.outputs.full }}
           PR_DRAFT: ${{ steps.pr-label.outputs.draft }}
         run: node scripts/ci/ci-paths.mjs changes
+      # Ready PR 이 화면이나 화면이 부르는 API 를 바꿨으면 관련 spec 만 browser-related 가 돌린다. 전체 검사 라벨이 있으면 shard 가 모두 돌리므로 고르지 않는다.
+      - name: 관련 브라우저 테스트 고르기
+        id: related
+        if: >-
+          github.event_name == 'pull_request' && steps.paths.outputs.light != 'true' &&
+          steps.pr-label.outputs.full != 'true'
+        run: node scripts/ci/browser-select.ts
       - name: 웹 빌드 입력 키
         id: web-build-key
-        if: steps.paths.outputs.web == 'true' || steps.paths.outputs.browser == 'true'
+        if: steps.paths.outputs.web == 'true' || steps.paths.outputs.browser == 'true' || steps.related.outputs.run == 'true'
         # Git 트리는 파일 내용과 경로를 담는다. 빌드 도구와 생성하는 계약 타입의 원본도 포함한다.
         run: |
           set -o pipefail
@@ -540,6 +550,79 @@ jobs:
       - name: 서버 없는 브라우저 spec
         run: pnpm test:browser:pure
 
+  # 화면을 바꾼 Ready PR 에서 관련 spec 만 두 폭으로 돌린다. 고르는 규칙과 상한은 scripts/ci/browser-select.ts 가 갖는다.
+  # job 을 하나만 쓰려고 Control Plane 묶음도 여기서 빌드한다.
+  browser-related:
+    name: browser-related
+    needs: changes
+    if: needs.changes.outputs.browser-related == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults: *browser-defaults
+    steps:
+      - name: 관련 spec 을 찾지 못한 화면 파일 확인
+        working-directory: .
+        env:
+          MISSED: ${{ needs.changes.outputs.browser-related-missed }}
+        run: |
+          [ -z "$MISSED" ] && exit 0
+          echo "::error title=browser-related::관련 브라우저 테스트를 찾지 못한 화면 파일이 있다: $MISSED. PR 에 「검사:전체」 라벨을 붙이면 모든 브라우저 테스트로 대신한다."
+          exit 1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: smokeRun classpath 묶음 빌드
+        working-directory: backend
+        run: |
+          ./gradlew --quiet smokeBundle
+          echo "CONTROL_PLANE_SMOKE_BUNDLE=$PWD/app/build/smoke-bundle" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Chromium 캐시 읽기
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: 웹 standalone 빌드 읽기
+        id: web-build
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: web/.next/standalone
+          key: ${{ needs.changes.outputs.web-build-key }}
+      # 데스크톱은 고른 spec 의 모든 테스트를, 휴대폰은 `@both` 테스트만 돌린다.
+      - name: 관련 브라우저 테스트
+        env:
+          BROWSER_REUSE_SHARD_BUILD: ${{ steps.web-build.outputs.cache-hit == 'true' && '1' || '0' }}
+          SPECS: ${{ needs.changes.outputs.browser-related-specs }}
+        run: |
+          read -ra specs <<< "$SPECS"
+          [ "${#specs[@]}" -gt 0 ]
+          pnpm test:browser "${specs[@]}"
+      - name: 실패하거나 취소된 브라우저 검사 결과
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-results-related-attempt-${{ github.run_attempt }}
+          path: /tmp/fos-assistant-playwright-results-*
+          if-no-files-found: ignore
+          retention-days: 7
+
   browser-failures:
     name: browser-failures
     needs: [browser-desktop-shard-1, browser-desktop-shard-2, browser-desktop-shard-3, browser-mobile-shard-1, browser-mobile-shard-2, browser-mobile-shard-3]
@@ -665,6 +748,10 @@ jobs:
     name: unit
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # actions: read 는 main push 의 비교 기준을 찾을 때 CI 실행 목록을 읽는다.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -674,14 +761,23 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
+      # 문서만 바꾼 PR 은 문서를 읽는 테스트만 돌린다. 출력이 없으면 전체를 돌린다.
+      - name: 문서만 바꿨는지 보기
+        id: docs
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci/docs-only.ts HEAD^1
+      - name: 문서 테스트
+        if: steps.docs.outputs.docs-only == 'true'
+        run: node --test 'test/repo/**/*.test.ts' scripts/ci/feature-covers.test.ts
       # spec 출력은 그대로 두고, 파일별 시간을 JUnit XML 로도 남긴다(scripts/ci/node-test-times-reporter.ts).
       - name: 저장소 단위 테스트
+        if: steps.docs.outputs.docs-only != 'true'
         run: >-
           node --test --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=./scripts/ci/node-test-times-reporter.ts --test-reporter-destination="$RUNNER_TEMP/test-times-unit.xml"
           'test/**/*.test.ts' 'scripts/**/*.test.ts' 'infra/local/**/*.test.ts'
       - name: 테스트 시간 기록
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs-only != 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -691,15 +787,22 @@ jobs:
           retention-days: 7
       # 사용자 브라우저 이미지의 시작 스크립트와 CDP 중계다. 프로필 잠금 테스트는 runner 의 perl 을 쓴다.
       - name: 브라우저 이미지 단위 테스트
+        if: steps.docs.outputs.docs-only != 'true'
         run: |
           npm ci --prefix browser-image --omit=dev --ignore-scripts
           node --test 'browser-image/**/*.test.ts'
       - name: 마이그레이션 버전 검사
         env:
-          # PR 은 CI 가 합친 main(merge 커밋의 첫째 부모), push 는 직전 main, 정기 실행은 현재 main 과 비교한다.
+          # PR 은 CI 가 합친 main(merge 커밋의 첫째 부모), push 는 CI 가 마지막으로 통과한 main, 정기 실행은 현재 main 과 비교한다.
           # 이벤트의 base.sha 는 그 뒤 main 에 들어온 커밋을 빠뜨릴 수 있어 쓰지 않는다.
           MIGRATION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before || github.sha }}
-        run: node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
+          PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$PUSH_BEFORE" ]; then
+            MIGRATION_BASE="$(node scripts/ci/push-base.ts "$PUSH_BEFORE")"
+          fi
+          node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
       # 설치되는 파일을 바꾼 저장소 플러그인이 바뀐 점 조각을 더했는지, 버전을 직접 올리지 않았는지 본다(connectors/README.md 의 「버전과 바뀐 점」).
       # plugin-version 브랜치의 봇 PR 은 같은 base 의 apply 결과와 같은지 본다.
       # 기준은 CI 가 체크아웃한 merge 커밋의 첫째 부모(합친 main)다. 이벤트의 base.sha 는 낡을 수 있어,
@@ -834,9 +937,9 @@ jobs:
       # dashboard-profile-api 가 기대는 Hermes 내부 지점을 계약의 버전 소스에서 확인한다(ADR-088).
       - run: bun scripts/checks/check-hermes-contract.ts
       # 선언과 profile 틀도 hermes 경로 판정에 들어간다. 정기 실행에서는 경로와 상관없이 돈다.
-      - name: Claude 구독과 이름만 있는 기본 제공자 gateway 실측
+      - name: Claude 구독과 이름만 있는 기본 제공자 gateway, Claude Code 모델 목록 실측
         run: |
-          set -eu
+          set -euo pipefail
           source_root="$(mktemp -d)"
           trap 'rm -rf "$source_root"' EXIT
           hermes_repo="$(PYTHONPATH=hermes/tests python -c 'from hermes_contract import HERMES_REPOSITORY; print(HERMES_REPOSITORY)')"
@@ -862,6 +965,12 @@ jobs:
             ' _ "$(id -un)" "$@"
           }
           offline "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
+          # 이미지에 넣는 버전의 실제 Claude Code 가 로그인 없이 아는 모양의 모델 목록을 내는지 본다.
+          claude_version="$(sed -n 's/^ARG CLAUDE_CODE_VERSION=//p' infra/local/hermes.Dockerfile)"
+          test -n "$claude_version"
+          npm install --prefix "$source_root/claude" "@anthropic-ai/claude-code@$claude_version"
+          offline env PATH="$source_root/claude/node_modules/.bin:$PATH" "$(command -v python)" \
+            hermes/tests/claude_subscription_live/models.py | tee -a "$GITHUB_STEP_SUMMARY"
           # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.
           offline "$source_root/hermes/.venv/bin/python" hermes/tests/unselected_provider_live/run.py
 
@@ -1006,6 +1115,7 @@ jobs:
       - hermes-connectors
       - hermes-python
       - browser-pure
+      - browser-related
       - e2e-tests
       - browser-backend
       - browser-desktop-shard-1

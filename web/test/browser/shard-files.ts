@@ -23,6 +23,13 @@ export const BOTH_WIDTHS = new RegExp(BOTH_WIDTH_TAG);
 // 제목 글자 끝에 붙은 태그만 센다.
 const TAGGED_TITLE_END = / @both["'`]/g;
 
+/** spec 하나를 두 폭에서 돌리는 예상 초다. 데스크톱은 모든 테스트를, 휴대폰은 `@both` 테스트만 돈다. */
+export function specSeconds(name: string, text: string) {
+  const tests = Math.max(1, text.split("test(").length - 1);
+  const tagged = text.match(TAGGED_TITLE_END)?.length ?? 0;
+  return (seconds.get(name) ?? tests) * (1 + Math.min(1, tagged / tests));
+}
+
 /**
  * 긴 파일부터 지금까지 예상 시간이 가장 짧은 묶음에 넣는다. 새 파일도 빠지지 않는다.
  * `bothWidthsOnly` 면 `@both` 를 단 테스트가 있는 파일만 나누고, 파일 시간을 그 테스트의 몫만큼 줄여 센다.

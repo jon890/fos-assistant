@@ -36,7 +36,7 @@
 - 답의 `resolvedModel` 을 id 로 쓴다. `default` 행은 버리고 같은 id 는 하나로 합친다. id 끝의 `[1m]` 은 뗀다. provider 플러그인이 아는 모델에는 스스로 다시 붙인다.
 - 강도는 `supportedEffortLevels` 가운데 Control Plane 이 아는 값만 둔다. 칸이 없으면 빈 목록이다.
 - 결과는 실행 파일의 실제 경로와 수정 시각을 열쇠로 메모리에 둔다. 실패하면 마지막 결과를 계속 내고 1분 뒤 요청부터 다시 읽는다. 읽기는 요청을 막지 않게 따로 돌리고 동시에 하나만 띄운다.
-- 답이 비거나 모양이 다르면 읽기 실패로 보고 종류만 로그에 남긴다. 목록이 없다고 선언 전체를 빼지 않는다. 빼면 이미 정한 단계의 실행까지 막힌다.
+- 목록이 아직 없는 요청은 최대 2초 기다린 뒤 가진 목록으로 답한다. 답이 비거나 모양이 다르면 읽기 실패로 보고 종류만 로그에 남긴다. 목록이 없다고 선언 전체를 빼지 않는다. 빼면 이미 정한 단계의 실행까지 막힌다.
 
 대시보드가 도는 곳에서 `claude` 를 실행할 수 있어야 한다. 로컬 이미지는 이 조건을 만족하고, 운영 이미지는 PR2 를 머지하기 전에 코디네이터가 확인한다.
 
@@ -59,7 +59,7 @@
 ### 사진 지원 표시
 
 지금은 선언의 모든 모델에 표시한다. 목록이 자동으로 바뀌고 직접 추가도 생기므로, Control Plane 이 토큰을 쓰는 요청에 단계가 쓰는 모델 id 를 `models` 로 함께 보낸다.
-plugin 은 받은 id 와 자동 목록을 합쳐 표시한다. 직접 추가한 모델은 PR2 를 배포한 뒤부터 사진 지원이 표시된다.
+plugin 은 받은 id 와 자동 목록을 합쳐 표시한다. 목록을 읽지 못한 동안에는 앞서 표시한 모델을 지우지 않는다. 직접 추가한 모델은 PR2 를 배포한 뒤부터 사진 지원이 표시된다.
 
 지금 plugin 은 모르는 칸이 든 토큰 요청을 거절한다. 그래서 `models` 는 받는 plugin 을 먼저 배포한 뒤에 보낸다.
 
@@ -71,7 +71,7 @@ plugin 은 받은 id 와 자동 목록을 합쳐 표시한다. 직접 추가한 
 ### 모델 거절
 
 - 실패 종류 `MODEL_REJECTED` 를 추가한다. 대화에는 선언의 안내 글을 보이고, 관리자에게 모델 이름과 단계를 알린다. 같은 모델의 알림은 하루 한 번만 보낸다.
-- 없는 모델(404)과 Claude Code 버전이 낮은 경우(400)를 이 종류로 나눈다. 로컬 스택에서 없는 모델을 실제 Claude 로 돌리니 `Provider said: HTTP 404: ... (first upstream attempt: status 404, ..., upstream said: model: <모델>)` 이 왔다. 버전이 낮은 경우는 가짜 Claude Code 로만 측정했다. PR2 가 선언에 넣을 패턴은 `first upstream attempt: status 404[^)]*upstream said: model:|There's an issue with the selected model|does not support this model` 이다. PR2 는 이 패턴으로 관리자 알림까지 실제 Claude 로 확인한다. 측정한 글은 [Hermes 계약 목록](../../../../hermes/docs/contract/upgrade.md) 이 갖는다.
+- 없는 모델(404)과 Claude Code 버전이 낮은 경우(400)를 이 종류로 나눈다. 로컬 스택에서 없는 모델을 실제 Claude 로 돌리니 `Provider said: HTTP 404: ... (first upstream attempt: status 404, ..., upstream said: model: <모델>)` 이 왔다. 버전이 낮은 경우는 가짜 Claude Code 로만 측정했다. 선언의 패턴은 `first upstream attempt: status 404[^)]*upstream said: model:|There's an issue with the selected model|does not support this model` 이다. PR2 는 이 패턴으로 관리자 알림까지 실제 Claude 로 확인한다. 측정한 글은 [Hermes 계약 목록](../../../../hermes/docs/contract/upgrade.md) 이 갖는다.
 - Control Plane 은 다시 시도하거나 다른 모델로 넘기지 않는다. Hermes 는 스스로 같은 모델로 세 번까지 시도한 뒤 실패로 끝낸다.
 
 ### 옛 이름 변환
