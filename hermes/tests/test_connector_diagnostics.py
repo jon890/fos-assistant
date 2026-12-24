@@ -1,26 +1,26 @@
-"""SDK source 고정과 프로세스 수명, filter의 본문 제거 계약이다."""
+"""SDK 로거 탐색과 프로세스 수명, filter의 본문 제거 계약이다."""
 
 import asyncio
 import concurrent.futures
 import contextlib
 import importlib
-import json
+import importlib.metadata
 import logging
-from pathlib import Path
-import shutil
+import re
 import sys
-import tempfile
+import types
 import unittest
 from unittest import mock
 
+import hermes_contract as contract
 import test_connector_manifest as base
 
 
 @contextlib.contextmanager
 def fresh_install(helper):
     """설치 실패 시험만 전역 logger 상태를 격리하고 끝에 원래 상태를 복구한다."""
-    loggers = helper._source_loggers()
-    anchor = loggers[0]
+    loggers = helper._sdk_loggers()
+    anchor = logging.getLogger("mcp.client.stdio")
     previous = anchor.__dict__.pop(helper._STATE_KEY, None)
     filters = [list(logger.filters) for logger in loggers]
     for logger in loggers:
@@ -39,13 +39,6 @@ class DiagnosticsTest(base.ConnectorGateCase):
     def setUp(self):
         super().setUp()
         self.helper = sys.modules[self.plugin.__name__ + ".connector_diagnostics"]
-
-    def test_installed_full_source_matches_contract(self):
-        with fresh_install(self.helper):
-            self.helper._validate_source()
-            self.assertTrue(json.loads(self.helper._MANIFEST.read_bytes()))
-            state = self.helper.ensure_snapshot_diagnostics()
-            self.assertIs(self.helper.ensure_snapshot_diagnostics(), state)
 
     def test_filter_does_not_format_sensitive_fields(self):
         class Unprintable:
@@ -114,14 +107,14 @@ class DiagnosticsTest(base.ConnectorGateCase):
         class Capture(logging.Handler):
             def emit(self, record):
                 records.append(record.msg)
-        parent = logging.getLogger("mcp")
+        parent = logging.getLogger("synthetic")
         handler = Capture()
         parent.addHandler(handler)
         parent.addFilter(state.guard)
         try:
             with self.helper.snapshot_diagnostics_scope():
-                logging.getLogger("mcp.synthetic_unlisted").handle(
-                    logging.LogRecord("mcp.synthetic_unlisted", logging.ERROR, __file__, 1,
+                logging.getLogger("synthetic.unlisted").handle(
+                    logging.LogRecord("synthetic.unlisted", logging.ERROR, __file__, 1,
                                       "synthetic-body", (), None))
             self.assertEqual(records, ["synthetic-body"])
         finally:
@@ -135,7 +128,7 @@ class DiagnosticsTest(base.ConnectorGateCase):
             loggers[0].addFilter(logging.Filter())
             with self.assertRaisesRegex(RuntimeError, "^snapshot diagnostics unavailable$"):
                 self.helper.ensure_snapshot_diagnostics()
-        for change in ("removed", "ahead", "policy", "state-policy", "context", "module-logger", "logger-name"):
+        for change in ("removed", "ahead", "policy", "state-policy", "context", "module-logger"):
             with contextlib.ExitStack() as stack:
                 original = list(logger.filters)
                 stack.callback(lambda: logger.filters.__setitem__(slice(None), original))
@@ -149,51 +142,36 @@ class DiagnosticsTest(base.ConnectorGateCase):
                     stack.enter_context(mock.patch.object(state, "policy", "other-policy"))
                 elif change == "context":
                     stack.enter_context(mock.patch.object(state.guard, "active", object()))
-                elif change == "logger-name":
-                    stack.enter_context(mock.patch.object(logger, "name", "changed-name"))
                 else:
                     module = importlib.import_module("mcp.client.stdio")
-                    stack.enter_context(mock.patch.object(module, "logger", logging.getLogger("other")))
+                    stack.enter_context(mock.patch.object(module, "logger", None))
                 with self.assertRaisesRegex(RuntimeError, "^snapshot diagnostics unavailable$"):
                     self.helper.ensure_snapshot_diagnostics()
 
-    def test_version_hash_added_deleted_and_loaded_file_fail_closed(self):
-        helper = self.helper
-        import mcp
-        original_root = Path(mcp.__file__).parent
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "mcp"
-            shutil.copytree(original_root, root, ignore=shutil.ignore_patterns("__pycache__"))
-            with contextlib.ExitStack() as stack:
-                stack.enter_context(mock.patch.object(mcp, "__file__", str(root / "__init__.py")))
-                for module_name, _ in helper._MODULES:
-                    module = importlib.import_module(module_name)
-                    relative = module_name.removeprefix("mcp.").replace(".", "/") + ".py"
-                    stack.enter_context(mock.patch.object(module, "__file__", str(root / relative)))
-                helper._validate_source()
-                for change in ("version", "hash", "added", "deleted", "loaded-file", "unreadable"):
-                    with fresh_install(helper), contextlib.ExitStack() as changes:
-                        if change == "version":
-                            changes.enter_context(mock.patch.object(helper.importlib.metadata, "version", return_value="2.0.1"))
-                        elif change == "unreadable":
-                            changes.enter_context(mock.patch.object(helper, "_MANIFEST", root / "missing.json"))
-                        elif change == "loaded-file":
-                            module = importlib.import_module("mcp.client.stdio")
-                            changes.enter_context(mock.patch.object(module, "__file__", str(root / "client/session.py")))
-                        elif change == "added":
-                            file = root / "new_emission.py"
-                            file.write_text("import logging\nlogger = logging.getLogger('new')\n")
-                            changes.callback(file.unlink)
-                        else:
-                            file = root / "client/stdio.py"
-                            original = file.read_bytes()
-                            changes.callback(file.write_bytes, original)
-                            if change == "hash":
-                                file.write_bytes(original + b"\n# synthetic source change\n")
-                            else:
-                                file.unlink()
-                        with self.assertRaisesRegex(RuntimeError, "^snapshot diagnostics unavailable$"):
-                            helper.ensure_snapshot_diagnostics()
+    def test_every_sdk_logger_is_guarded_including_ones_added_later(self):
+        """SDK 의 로거를 이름 목록 없이 모두 가리고, SDK 가 로거를 늘리거나 이름을 바꿔도 다음 호출에서 가린다."""
+        with fresh_install(self.helper):
+            state = self.helper.ensure_snapshot_diagnostics()
+            names = {logger.name for logger in state.loggers}
+            self.assertLessEqual({"mcp.client.stdio", "client", "mcp.shared.jsonrpc_dispatcher"}, names)
+            module = types.ModuleType("mcp.synthetic_added")
+            module.logger = logging.getLogger("synthetic-renamed")
+            nested = logging.getLogger("mcp.synthetic_function_local")
+            self.addCleanup(nested.filters.clear)
+            self.addCleanup(module.logger.filters.clear)
+            with mock.patch.dict(sys.modules, {module.__name__: module}):
+                self.assertIs(self.helper.ensure_snapshot_diagnostics(), state)
+            for logger in (module.logger, nested):
+                self.assertEqual(logger.filters, [state.guard])
+
+    def test_test_sdk_is_the_one_hermes_pins(self):
+        """이 검사가 도는 SDK 와 CI 가 설치하는 SDK 가 고정 Hermes 의 것이다. 다르면 표식 검사가 운영과 다른 SDK 를 본다."""
+        self.assertEqual(importlib.metadata.version("mcp"), contract.MCP_SDK_VERSION)
+        for relative in contract.MCP_SDK_INSTALLERS:
+            with self.subTest(file=relative):
+                pins = re.findall(r"mcp==([0-9.]+)", (base.ROOT.parent / relative).read_text(encoding="utf-8"))
+                self.assertTrue(pins)
+                self.assertEqual(set(pins), {contract.MCP_SDK_VERSION})
 
 
 if __name__ == "__main__":

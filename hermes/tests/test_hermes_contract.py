@@ -320,6 +320,11 @@ class HermesSourceTest(unittest.TestCase):
                   if isinstance(key, ast.Constant) and key.value == "error" and isinstance(value, ast.Constant)}
         self.assertIn(text, errors, "reload-plugins 의 받지 않은 profile 거절 글이 바뀌었다. 대시보드 plugin 의 다시 묻기를 고친다")
 
+    def test_mcp_sdk_pin(self):
+        """Hermes 가 고정한 mcp SDK 가 테스트가 쓰는 버전과 같은지 본다. 다르면 새 버전으로 원고 본문 표식 검사를 다시 돌린다."""
+        text = (self.root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r'"mcp==([0-9.]+)"', text)), {contract.MCP_SDK_VERSION})
+
     def test_profile_name_taken_refusal(self):
         """이미 있는 이름의 만들기 거절 글과 거절 종류가 Control Plane 이 이름 중복을 알아보는 기준과 같은지 본다."""
         file, function, text = contract.PROFILE_NAME_TAKEN

@@ -17,7 +17,10 @@ import test_connector_snapshot as snapshot_base
 from test_connector_diagnostics import fresh_install
 
 MARK = "SYNTHETIC_BODY_79X"
-NAMES = ("mcp.client.stdio", "client", "mcp.shared.jsonrpc_dispatcher")
+
+
+def from_sdk(record):
+    return record.name == "client" or record.name.startswith("mcp.")
 
 
 class Capture(logging.Handler):
@@ -112,16 +115,16 @@ console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));});"""
                 if mode == "normal":
                     normal.append(self.module._json_bytes(answer))
                 records = [record for _, handler in self.handlers for record in handler.records
-                           if record.name in NAMES]
+                           if from_sdk(record)]
                 if mode in ("parse", "validation", "notification"):
                     level = logging.WARNING if mode == "notification" else logging.ERROR
                     self.assertTrue(any(record.levelno == level for record in records))
                 # 동일 record가 모든 handler에 도달하며 수와 등급은 유지된다.
                 if not enabled:
-                    before = [(name, [(r.name, r.levelno) for r in h.records if r.name in NAMES])
+                    before = [(name, [(r.name, r.levelno) for r in h.records if from_sdk(r)])
                               for name, h in self.handlers]
                 else:
-                    self.assertEqual(before, [(name, [(r.name, r.levelno) for r in h.records if r.name in NAMES])
+                    self.assertEqual(before, [(name, [(r.name, r.levelno) for r in h.records if from_sdk(r)])
                                               for name, h in self.handlers])
         self.assertEqual(normal[0], normal[1])
 
@@ -246,29 +249,14 @@ console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));});"""
         helper = self.diagnostics
         import mcp.client.stdio
         state = helper.ensure_snapshot_diagnostics()
-        for change in ("version", "hash", "added", "deleted", "unknown-filter", "policy", "logger-name"):
+        for change in ("unknown-filter", "policy", "module-logger"):
             with contextlib.ExitStack() as stack:
-                if change in ("version", "hash", "added", "deleted", "unknown-filter"):
-                    loggers = stack.enter_context(fresh_install(helper))
-                    if change == "version":
-                        stack.enter_context(mock.patch.object(helper.importlib.metadata, "version", return_value="2.0.1"))
-                    elif change == "unknown-filter":
-                        loggers[0].addFilter(logging.Filter())
-                    else:
-                        manifest = json.loads(helper._MANIFEST.read_bytes())
-                        if change == "hash":
-                            manifest["client/stdio.py"] = "0" * 64
-                        elif change == "added":
-                            manifest["new_emission.py"] = "0" * 64
-                        else:
-                            del manifest["client/stdio.py"]
-                        file = self.base / "changed-source.json"
-                        file.write_text(json.dumps(manifest))
-                        stack.enter_context(mock.patch.object(helper, "_MANIFEST", file))
+                if change == "unknown-filter":
+                    stack.enter_context(fresh_install(helper))[0].addFilter(logging.Filter())
                 elif change == "policy":
                     stack.enter_context(mock.patch.object(state.guard, "policy", "other-policy"))
                 else:
-                    stack.enter_context(mock.patch.object(state.loggers[0], "name", "other"))
+                    stack.enter_context(mock.patch.object(mcp.client.stdio, "logger", None))
                 spawn = stack.enter_context(mock.patch.object(mcp.client.stdio, "stdio_client"))
                 self.assertEqual(self.call(), (503, {"ok": False, "error": "unavailable"}))
                 spawn.assert_not_called()

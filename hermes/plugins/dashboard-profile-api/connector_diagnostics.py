@@ -1,26 +1,26 @@
-"""고정 SDK source의 compile 진단만 본문 없이 남긴다."""
+"""원고 전달이 도는 동안 MCP SDK 의 진단 로그에서 본문을 지운다.
+
+로거 이름을 고정하지 않고 설치된 SDK 가 가진 로거를 모두 찾아 가린다. SDK 가 로거를 늘리거나 이름을 바꿔도 보호가 이어진다.
+고정 Hermes 가 쓰는 SDK 에서 본문이 남지 않는지는 `hermes/tests/test_connector_diagnostics_transport.py` 가 표식으로 확인한다.
+"""
 
 from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-import hashlib
 import importlib
-import importlib.metadata
-import json
 import logging
-from pathlib import Path
+import sys
 import threading
 from types import SimpleNamespace
 
-POLICY = "fos-snapshot-diagnostics-v1:mcp-2.0.0"
+POLICY = "fos-snapshot-diagnostics-v2"
 MESSAGE = "mcp diagnostic body omitted"
 _STATE_KEY = "_fos_snapshot_diagnostics_state"
 _LOCK_KEY = "_fos_snapshot_diagnostics_lock"
-_MODULES = (("mcp.client.stdio", "mcp.client.stdio"),
-            ("mcp.client.session", "client"),
-            ("mcp.shared.jsonrpc_dispatcher", "mcp.shared.jsonrpc_dispatcher"))
-_MANIFEST = Path(__file__).with_name("connector_diagnostics_source.json")
+# 원고 전달이 쓰는 SDK 모듈이다. 먼저 import 해야 그 모듈이 부르는 모듈의 로거까지 만들어진다.
+_MODULES = ("mcp.client.stdio", "mcp.client.session")
+_PACKAGES = ("mcp", "mcp_types")
 
 
 class _BodylessFilter(logging.Filter):
@@ -41,34 +41,23 @@ class _BodylessFilter(logging.Filter):
         return True
 
 
-def _source_loggers():
-    loggers = []
-    for module_name, name in _MODULES:
-        module = importlib.import_module(module_name)
-        logger = logging.getLogger(name)
-        if module.logger is not logger or logger.name != name:
-            raise RuntimeError
-        loggers.append(logger)
-    return tuple(loggers)
+def _in_sdk(name):
+    return name.partition(".")[0] in _PACKAGES
 
 
-def _validate_source():
-    if importlib.metadata.version("mcp") != "2.0.0":
-        raise RuntimeError
-    root = Path(importlib.import_module("mcp").__file__).resolve().parent
-    expected = json.loads(_MANIFEST.read_bytes())
-    actual = {file.relative_to(root).as_posix(): hashlib.sha256(file.read_bytes()).hexdigest()
-              for file in root.rglob("*.py")}
-    if len(expected) != 122 or actual != expected:
-        raise RuntimeError
-    for module_name, _ in _MODULES:
-        module = importlib.import_module(module_name)
-        file = Path(module.__file__).resolve()
-        relative = file.relative_to(root).as_posix()
-        if relative != module_name.removeprefix("mcp.").replace(".", "/") + ".py":
+def _sdk_loggers():
+    """SDK 의 로거를 모두 돌려준다. `client` 처럼 패키지 밖 이름을 쓰는 로거는 모듈이 가진 객체로 찾는다."""
+    for name in _MODULES:
+        # 보호할 로거를 모듈에서 찾지 못하면 어디에 남는지 알 수 없으므로 거절한다.
+        if not isinstance(getattr(importlib.import_module(name), "logger", None), logging.Logger):
             raise RuntimeError
-        if hashlib.sha256(file.read_bytes()).hexdigest() != expected[relative]:
-            raise RuntimeError
+    found = {name: logger for name, logger in list(logging.root.manager.loggerDict.items())
+             if _in_sdk(name) and isinstance(logger, logging.Logger)}
+    for name, module in list(sys.modules.items()):
+        if _in_sdk(name) and module is not None:
+            found.update((value.name, value) for value in list(vars(module).values())
+                         if isinstance(value, logging.Logger))
+    return tuple(found.values())
 
 
 def ensure_snapshot_diagnostics():
@@ -78,25 +67,27 @@ def ensure_snapshot_diagnostics():
         anchor = logging.getLogger("mcp.client.stdio")
         lock = anchor.__dict__.setdefault(_LOCK_KEY, threading.Lock())
         with lock:
-            loggers = _source_loggers()
+            loggers = _sdk_loggers()
             state = anchor.__dict__.get(_STATE_KEY)
             if state is None:
-                # 앞선 filter는 원문을 볼 수 있으므로 최초 설치도 거절한다.
-                if any(logger.filters for logger in loggers):
-                    raise RuntimeError
-                _validate_source()
                 active = ContextVar("fos_snapshot_diagnostics", default=False)
-                guard = _BodylessFilter(active)
-                state = SimpleNamespace(policy=POLICY, active=active, guard=guard, loggers=loggers)
-                for logger in loggers:
-                    logger.addFilter(guard)
-                anchor.__dict__[_STATE_KEY] = state
+                state = SimpleNamespace(policy=POLICY, active=active, guard=_BodylessFilter(active), loggers=[])
             if (state.policy != POLICY or state.guard.policy != POLICY
-                    or state.guard.active is not state.active or state.loggers != loggers
-                    or any(not logger.filters or logger.filters[0] is not state.guard
-                           or sum(item is state.guard for item in logger.filters) != 1
-                           or any(item is not state.guard and hasattr(item, "policy")
-                                  for item in logger.filters) for logger in loggers)):
+                    or state.guard.active is not state.active):
+                raise RuntimeError
+            # 나중에 import 된 SDK 모듈의 로거는 다음 호출에서 더한다.
+            added = [logger for logger in loggers if not any(logger is known for known in state.loggers)]
+            # 앞선 filter는 원문을 볼 수 있으므로 처음 붙일 때도 거절한다.
+            if any(logger.filters for logger in added):
+                raise RuntimeError
+            for logger in added:
+                logger.addFilter(state.guard)
+                state.loggers.append(logger)
+            anchor.__dict__[_STATE_KEY] = state
+            if any(not logger.filters or logger.filters[0] is not state.guard
+                   or sum(item is state.guard for item in logger.filters) != 1
+                   or any(item is not state.guard and hasattr(item, "policy")
+                          for item in logger.filters) for logger in state.loggers):
                 raise RuntimeError
             return state
     except Exception:

@@ -34,6 +34,10 @@ NATIVE_IMAGE_PILLOW_VERSION = "13.0.0"
 # profile별 적재와 reload가 공유 FIFO의 module 이름을 지우지 않는다는 경계다.
 NATIVE_IMAGE_PLUGIN_LOADER = ("hermes_cli/plugins_loader.py", "_directory_module_name", "_evict_modules")
 
+# Hermes 가 고정한 `mcp` SDK 다. 원고 전달의 본문 없는 진단은 이 버전으로 표식을 흘려 확인한다(connector_diagnostics.py).
+MCP_SDK_VERSION = "2.3.0"
+# 테스트용 SDK 를 설치하는 파일이다. 위 버전과 다르면 test_connector_diagnostics.py 가 실패한다.
+MCP_SDK_INSTALLERS = (".github/workflows/ci.yml", ".github/workflows/plugin-version.yml", "scripts/dev/check-local-actions.ts")
 # `httpx2` 는 `mcp` SDK 2 가 함께 설치하는 HTTP 클라이언트다. 원격 MCP 플러그인의 클라이언트를 redirect 없이 직접 만든다.
 THIRD_PARTY_PACKAGES = frozenset({"yaml", "mcp", "httpx2", "starlette", "PIL"})
 

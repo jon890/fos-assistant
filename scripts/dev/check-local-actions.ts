@@ -6,7 +6,7 @@ import { join } from "node:path";
 // CI 의 hermes job 과 같은 버전이어야 한다. 다른 버전이 깔려 있으면 맞춰 설치한 뒤 검사한다.
 export const HERMES_YAML_REQUIREMENT = "PyYAML==6.0.3";
 export const HERMES_REQUIREMENTS = [
-  "mcp==2.0.0",
+  "mcp==2.3.0",
   HERMES_YAML_REQUIREMENT,
   "Pillow==12.3.0",
 ];
