@@ -3,7 +3,7 @@
 로거 이름을 고정하지 않고 설치된 SDK 가 가진 로거를 모두 찾아 가린다. SDK 가 로거를 늘리거나 이름을 바꿔도 보호가 이어진다.
 찾는 것은 이름이 `mcp`, `mcp_types` 패키지로 시작하는 로거와 그 패키지 모듈의 최상위 변수에 있는 로거뿐이다.
 클래스 속성이나 함수 안에서 다른 이름으로 만든 로거는 찾지 못하므로 아래 표식 테스트가 반드시 있어야 한다.
-고정 Hermes 가 쓰는 SDK 에서 본문이 남지 않는지는 `hermes/tests/test_connector_diagnostics_transport.py` 가 표식으로 확인한다.
+고정 Hermes 가 쓰는 SDK 에서 본문이 남지 않는지는 `hermes/plugins/dashboard-profile-api/tests/test_connector_diagnostics_transport.py` 가 표식으로 확인한다.
 """
 
 from __future__ import annotations
