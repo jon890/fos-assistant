@@ -51,15 +51,50 @@ export const PACK_COLORS = [
 /** 밝기마다 다른 그림자다. `float-shadow` 는 입력창처럼 바탕 위에 떠 있는 상자에 쓴다. */
 export const PACK_SHADOWS = ["card-shadow", "float-shadow"] as const;
 
-/** 두 밝기에서 같은 크기다. */
-export const PACK_SIZES = ["control-height"] as const;
+/**
+ * 밝기마다 다른 유리다. 내용 위에 떠서 뒤가 비칠 수 있는 면(`globals.css` 의 `.glass`)이 읽는다.
+ *
+ * <p>`glass` 는 `#rrggbb` 로 적는 면의 색이다. 흐림을 쓸 수 없거나 투명도를 줄이면 이 색을 그대로 칠한다.
+ * `glass-opacity` 는 흐림을 쓸 때의 불투명도(`78%`), `glass-filter` 는 뒤를 흐리는 값(`blur(22px)`)이다. 비치지 않는 팩은
+ * `100%` 와 `none` 을 적는다. `glass-border` 는 흐림을 쓸 때의 테두리 색이다.
+ */
+export const PACK_GLASS = [
+  "glass",
+  "glass-opacity",
+  "glass-filter",
+  "glass-border",
+] as const;
+
+/**
+ * 두 밝기에서 같은 크기다. 브라우저의 글자 크기 설정을 따르도록 rem 으로 적는다.
+ *
+ * <p>`corner-*` 는 `rounded-*`, `text-size-*` 는 `text-*` 클래스가 읽는다. 글자의 줄 간격은 크기에 곱하는 비율이라
+ * 팩이 갖지 않는다.
+ */
+export const PACK_SIZES = [
+  "control-height",
+  "corner-sm",
+  "corner-md",
+  "corner-lg",
+  "corner-xl",
+  "corner-2xl",
+  "text-size-xs",
+  "text-size-sm",
+  "text-size-answer",
+  "text-size-base",
+  "text-size-lg",
+  "text-size-xl",
+  "text-size-2xl",
+  "text-size-3xl",
+] as const;
 
 export type PackColor = (typeof PACK_COLORS)[number];
 export type PackShadow = (typeof PACK_SHADOWS)[number];
+export type PackGlass = (typeof PACK_GLASS)[number];
 export type PackSize = (typeof PACK_SIZES)[number];
 
 /** 한 밝기의 값이다. */
-export type ThemePackMode = Record<PackColor | PackShadow, string>;
+export type ThemePackMode = Record<PackColor | PackShadow | PackGlass, string>;
 
 export type ThemePack = {
   /** 저장하는 이름이다. 파일 이름과 같고, 계정과 기기에 남으므로 나중에 바꾸지 않는다. */
