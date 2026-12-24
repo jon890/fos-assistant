@@ -133,7 +133,7 @@ public class BrowserLogins {
                 throw busy(entry, "view_closed");
             }
             return Optional.ofNullable(LoginCards.lastKnown(entry)).or(() -> LoginCards.submitting(entry)).or(() -> LoginCards.preparing(entry))
-                .orElseThrow(() -> busy(entry, "view_locked"));
+                .map(card -> refusal(entry, card)).orElseThrow(() -> busy(entry, "view_locked"));
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -151,7 +151,7 @@ public class BrowserLogins {
             LoginCardState card = viewTab(entry, userId);
             // 다른 요청이 잠금을 쥔 동안의 읽기가 돌려줄 마지막 카드다
             entry.viewed = card;
-            return card;
+            return refusal(entry, card);
         } finally {
             entry.lock.unlock();
         }
@@ -160,7 +160,7 @@ public class BrowserLogins {
 
     /** 로그인 탭을 판정하고 판단으로 카드를 채운다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     LoginCardState viewTab(LoginEntry entry, Long userId) {
-        return refusal(entry, viewTab(entry, userId, false));
+        return viewTab(entry, userId, false);
     }
 
 
@@ -191,7 +191,7 @@ public class BrowserLogins {
         watchWorking(entry, false);
         LoginCardState card = judgedEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
-        return unpressed(entry, unfilled(entry, card));
+        return LoginCards.movedAway(entry, judged.form(), unpressed(entry, unfilled(entry, card)));
     }
 
 
@@ -235,17 +235,16 @@ public class BrowserLogins {
 
     /**
      * 사람이 낸 값을 다른 사이트라 넣지 않은 뒤의 카드면 그 까닭을 단다. 새 사이트의 화면이 어느 단계든 다음 제출이나 누르기, 원격 화면 열기까지 카드 읽기마다
-     * 단다. 로그인이 끝났으면 지운다. 다시 넣어 달라는 카드({@code reenter})는 끝난 단계여도 값을 다시 받으므로 단다.
+     * 단다. 로그인이 끝난 카드에는 달지 않는다. 다시 넣어 달라는 카드({@code reenter})는 끝난 단계여도 값을 다시 받으므로 단다.
+     *
+     * <p>까닭은 진행 기록에만 두고 카드가 나가는 {@link #view} 와 {@link #submit} 에서만 붙인다. 기록에 둔 마지막 카드({@code viewed})에는 붙이지 않아,
+     * 잠금 없이 읽은 카드도 기록의 지금 까닭을 받는다.
      */
     static LoginCardState refusal(LoginEntry entry, LoginCardState state) {
-        if (entry.refusedReason == null) {
-            return state;
-        }
-        if (entry.finished || state.step() == LoginStep.DONE && !"reenter".equals(state.notice())) {
-            entry.refusedReason = null;
-            return state;
-        }
-        return state.withRefusedReason(entry.refusedReason);
+        boolean ended = entry.finished || state.step() == LoginStep.DONE && !"reenter".equals(state.notice());
+        // 잠금 없이도 읽으므로 한 번만 읽는다
+        String reason = entry.refusedReason;
+        return ended || reason == null ? state : state.withRefusedReason(reason);
     }
 
 
@@ -291,10 +290,10 @@ public class BrowserLogins {
                     entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
                     int before = entry.presses;
                     return collapse(entry, before, pressedKind(values),
-                        refusal(entry, cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get())));
+                        answered(entry, cards.firstSubmit(this, judging, entry, userId, stuckTab, values, shown.get())));
                 }
                 int before = entry.presses;
-                return collapse(entry, before, pressedKind(values), refusal(entry, submitLocked(entry, userId, stuckTab, values)));
+                return collapse(entry, before, pressedKind(values), answered(entry, submitLocked(entry, userId, stuckTab, values)));
             } finally {
                 entry.oneTime = List.of();
                 entry.submitting = false;
@@ -304,6 +303,15 @@ public class BrowserLogins {
         } finally {
             values.wipe();
         }
+    }
+
+
+    /** 제출의 응답이다. 값을 넣지 않았으면 다른 요청이 잠금을 쥔 동안의 읽기도 낸 값의 앞 카드가 아니라 이 카드를 받게 둔다. */
+    private static LoginCardState answered(LoginEntry entry, LoginCardState state) {
+        if (entry.refusedReason != null) {
+            entry.viewed = state;
+        }
+        return refusal(entry, state);
     }
 
 
@@ -340,9 +348,7 @@ public class BrowserLogins {
         log.info("login card submit refused reason={} site={}", LoginCardState.RefusedReason.SITE_CHANGED, LoginCards.shownSite(entry));
         entry.refused = true;
         entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
-        // 다른 요청이 잠금을 쥔 동안의 읽기도 앞 사이트의 카드가 아니라 까닭이 붙은 이 카드를 받는다
-        entry.viewed = entry.reenter ? refusal(entry, LoginCards.reenter(entry)) : viewTab(entry, userId);
-        return entry.viewed;
+        return entry.reenter ? LoginCards.reenter(entry) : viewTab(entry, userId);
     }
 
 
@@ -424,6 +430,11 @@ public class BrowserLogins {
             ? driver.fill(userId, entry.working(), entry.progress, values, filledSite)
             : driver.fill(userId, entry.working(), entry.progress, values));
         entry.shown = null;
+        if (entry.submitting && !filled.submitted() && LoginCards.movedTo(filled.form(), filledSite).isPresent()) {
+            // 로그인 탭이 스스로 다른 등록 도메인으로 옮겨 가 넣기 경계가 거절했다. 첫 제출이 쥔 값도 새 사이트의 것이 아니다
+            entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+            entry.dropHeld();
+        }
         Judged judged = steps.afterFill(entry, filled);
         String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
         String submittedKind = answerKind != null ? answerKind : credentials ? "credentials" : values.get("code").isPresent() ? "code" : null;
@@ -477,7 +488,7 @@ public class BrowserLogins {
             }
             entry.forgetApproval();
         }
-        return unfilled(entry, applied(entry, judged));
+        return LoginCards.movedAway(entry, judged.form(), unfilled(entry, applied(entry, judged)));
     }
 
 

@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
@@ -43,6 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -290,6 +292,29 @@ class LoginApprovalsTest {
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(state.approval()).isNull();
         assertThat(logins.view(OWNER, key, STUCK, ORIGIN).refusedReason()).as("사람이 단추를 눌렀으면 앞 거절의 까닭은 사라진다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣지 않은 까닭이 붙은 사람 할 일 카드의 단추를 누르면, 누르기를 처리하는 동안 읽은 카드에도 옛 까닭이 다시 나오지 않는다")
+    void pressedReasonDoesNotReturnWhileLocked() {
+        UUID key = UUID.randomUUID();
+        String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
+        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).refusedReason()).isEqualTo("site_changed");
+        List<LoginCardState> during = new ArrayList<>();
+        doAnswer(call -> {
+            during.add(CompletableFuture.supplyAsync(() -> logins.view(OWNER, key, STUCK, ORIGIN)).get(5, TimeUnit.SECONDS));
+            return PressOutcome.PRESSED;
+        }).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 5), OTHER);
+        when(driver.settle(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
+
+        approvals.action(OWNER, key, STUCK, id);
+
+        assertThat(during).hasSize(1);
+        assertThat(during.getFirst().step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(during.getFirst().refusedReason()).isNull();
     }
 
 

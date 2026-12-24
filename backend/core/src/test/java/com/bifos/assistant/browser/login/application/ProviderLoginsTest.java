@@ -2315,6 +2315,50 @@ class ProviderLoginsTest {
     }
 
 
+    /** 열려 있는 로그인 탭이 스스로 그 주소의 로그인 화면으로 옮겨 간다. */
+    private void loginTabMovesTo(String url) {
+        pages.put(LOGIN_TAB, page(url, List.of("username", "password"), List.of()));
+        replaceTarget(LOGIN_TAB, url);
+    }
+
+
+    /** 값을 넣지 않은 까닭과 옮겨 간 사이트만 알리고, 넣을 칸 없이 "화면 열기" 를 크게 보인 카드인지 본다. */
+    private static void assertMovedAway(LoginCardState state) {
+        assertThat(state.refusedReason()).isEqualTo("site_changed");
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.providers()).isEmpty();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("열어 둔 로그인 탭이 스스로 다른 사이트로 옮겨 간 뒤 낸 값은 넣지 않고 까닭과 그 사이트만 알리며, 그 사이트 이름으로 다시 내도 넣지 않고, 원래 사이트로 돌아오면 다시 받는다")
+    void submitAfterLoginTabMovedAwayIsExplained() throws Exception {
+        refusePress = true;
+        providers.method(OWNER, KEY, "STUCK", idOf(card(), LABEL));
+        LoginCardState shown = card();
+        assertThat(shown.site()).isEqualTo("example.com");
+        assertThat(shown.fields()).containsExactly("username", "password");
+        loginTabMovesTo(MOVED_LOGIN);
+
+        assertMovedAway(submitShownOn("example.com"));
+
+        assertMovedAway(card());
+        assertMovedAway(viewWhileLocked(LoginStep.CREDENTIALS));
+        assertMovedAway(submitShownOn("other-login.com"));
+        assertThat(typed).as("옮겨 간 사이트에는 어떤 제출도 넣지 않는다").isEmpty();
+        assertThat(savedSites).isEmpty();
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = card();
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
+        submitShownOn("example.com");
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
     @Test
     @DisplayName("다시 낸 값도 앞 사이트를 보이던 카드의 것이면 또 넣지 않고 까닭을 다시 알린다")
     void refusedReasonIsShownAgain() {

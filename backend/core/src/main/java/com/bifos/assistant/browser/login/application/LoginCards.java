@@ -575,7 +575,8 @@ public class LoginCards {
             return null;
         }
         LoginCardState seen = entry.viewed;
-        boolean noticed = seen != null && (entry.unpressed != null || entry.refusedReason != null) && sameNotices(entry, seen);
+        boolean noticed = seen != null && (entry.unpressed != null || entry.refusedReason != null)
+            && Objects.equals(seen.unpressed(), entry.unpressed);
         if (!entry.finished && !entry.submitting && noticed) {
             // 고른 단추를 누르지 못했거나 낸 값을 넣지 않은 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
             return seen;
@@ -594,13 +595,29 @@ public class LoginCards {
         // 칸이나 그림 글자처럼 사람이 넣을 단계는 칸 없이 다시 그리지 않고, 잠금을 쥔 읽기가 마지막으로 돌려준 같은 단계의 카드를 그대로 돌려준다
         LoginCardState viewed = entry.viewed;
         // 다시 누르거나 화면을 열어 지운 안내는 앞 카드로 다시 보이지 않는다
-        return viewed != null && viewed.step() == entry.step && sameNotices(entry, viewed) ? viewed : null;
+        return viewed != null && viewed.step() == entry.step && Objects.equals(viewed.unpressed(), entry.unpressed) ? viewed : null;
     }
 
 
-    /** 그 카드의 안내(누르지 못한 단추, 낸 값을 넣지 않은 까닭)가 진행 기록의 지금 안내와 같은가. */
-    private static boolean sameNotices(LoginEntry entry, LoginCardState card) {
-        return Objects.equals(card.unpressed(), entry.unpressed) && Objects.equals(card.refusedReason(), entry.refusedReason);
+    /** 화면이 {@code site} 밖의 다른 등록 도메인이면 그 도메인이다. 화면을 읽지 못했거나 도메인을 정할 수 없으면 빈 값이다. */
+    static Optional<String> movedTo(LoginForm form, String site) {
+        return form == null || LoginSites.belongs(form.host(), site) ? Optional.empty() : LoginSites.site(form.host());
+    }
+
+
+    /**
+     * 로그인 탭이 스스로 다른 사이트로 옮겨 가 낸 값을 넣지 않은 뒤의 카드면, 옮겨 간 사이트만 보이고 칸과 단추 없이 "화면 열기" 를 큰 단추로 둔다. 비서가
+     * 요청한 로그인이 아니라 화면이 데려간 사이트라 카드로 값을 더 받지 않는다. 기록의 사이트는 바꾸지 않으므로 이 사이트 이름으로 온 제출도 넣지 않는다. 탭이
+     * 원래 사이트로 돌아오면 받은 카드 그대로다.
+     */
+    static LoginCardState movedAway(LoginEntry entry, LoginForm form, LoginCardState state) {
+        if (entry.refusedReason == null || entry.finished || state.step() == LoginStep.DONE || !entry.judgedTab().tab().equals(entry.working().tab())) {
+            return state;
+        }
+        return movedTo(form, entry.workingSite())
+            .map(site -> new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), state.notice(), state.tab())
+                .withScreen(LoginCardState.PRIMARY).withUnpressed(state.unpressed()))
+            .orElse(state);
     }
 
 

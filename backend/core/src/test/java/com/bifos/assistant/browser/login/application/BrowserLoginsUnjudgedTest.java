@@ -43,6 +43,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -526,13 +527,22 @@ class BrowserLoginsUnjudgedTest {
         Judged unsent = new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"), LoginForm.Progress.FRESH);
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(unsent);
         doAnswer(call -> {
-            LoginEntry entry = call.getArgument(0);
-            entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+            LoginEntry filling = call.getArgument(0);
+            filling.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
             return Optional.of(unsent);
         }).when(fill).fill(any(), any());
 
         assertThat(logins.submit(OWNER, key, STUCK, values(), ORIGIN).refusedReason()).as("첫 제출").isEqualTo("site_changed");
         assertThat(logins.submit(OWNER, key, STUCK, values(), ORIGIN).refusedReason()).as("다음 제출").isEqualTo("site_changed");
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.lock.lock();
+        try {
+            LoginCardState locked = CompletableFuture.supplyAsync(() -> logins.view(OWNER, key, STUCK, ORIGIN)).join();
+            assertThat(locked.refusedReason()).as("다른 요청이 처리 중인 사이의 읽기").isEqualTo("site_changed");
+            assertThat(locked.fields()).containsExactly("username", "password");
+        } finally {
+            entry.lock.unlock();
+        }
 
         doAnswer(call -> Optional.of(unsent)).when(fill).fill(any(), any());
         LoginCardState again = logins.submit(OWNER, key, STUCK, values(), ORIGIN);
