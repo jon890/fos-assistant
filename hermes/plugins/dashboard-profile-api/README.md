@@ -350,21 +350,21 @@ Control Plane 은 사용자 소유권과 도구 등급을 판정한다. plugin �
 
 ### 올린 스킬의 이름은 다른 스킬 경로와 겹치지 않아야 한다
 
-v2026.9.24 는 스킬 이름 하나를 아래 경로에서 찾고, 위의 것이 먼저다. 파일은 이미지의 `/opt/hermes` 기준이다.
+Hermes v1.0.8 은 스킬 이름 하나를 아래 경로에서 찾고, 위의 것이 먼저다. 파일은 이미지의 `/opt/hermes` 기준이다.
 
 | 순서 | 경로 | 보는 호출 |
 | --- | --- | --- |
 | 1 | `skills.trusted_project_dirs` 로 신뢰한 저장소의 `.hermes/skills`, `.agents/skills`. 작업 디렉터리가 그 저장소일 때만 | 모두 |
 | 2 | profile 의 `skills/`. bundled 스킬도 동기화로 여기 들어온다 | 모두 |
-| 3 | `skills.create_dir` | 시스템 프롬프트 색인만 |
+| 3 | `skills.create_dir` | 모두 |
 | 4 | `skills.external_dirs`. 올린 스킬이 여기 있다 | 모두 |
 
-경로 목록은 `agent/skill_utils.py` 의 `get_project_skills_dirs`, `get_all_skills_dirs` 와 `tools/skills_tool.py` 의 `_skill_search_dirs` 가 만든다.
+경로 목록은 `agent/skill_utils.py` 의 `get_skill_search_roots` 하나가 만든다.
 올린 경로 밖에 같은 이름이 있으면 올린 스킬이 실행되지 않는다. 일회용 컨테이너에서 확인했다.
 
 - 시스템 프롬프트의 스킬 색인, `skills_list`, 슬래시 명령은 위 경로의 스킬을 고른다.
-  `agent/prompt_builder.py` `build_skills_system_prompt`, `tools/skills_tool.py` `_find_all_skills`, `agent/skill_commands.py` `scan_skill_commands` 다
-- `skill_view(이름)` 은 후보가 둘 이상이면 이름 충돌로 거절한다. `tools/skills_tool.py` `_locate_skill` 이다.
+  `agent/prompt_builder.py` `build_skills_system_prompt`, `tools/skills_tool.py` `find_all_skills`, `agent/skill_commands.py` `scan_skill_commands` 다
+- `skill_view(이름)` 도 위 순서로 앞의 것을 읽고, 오류 없이 넘어간다. 같은 순서 안에 서로 다른 스킬이 둘 이상일 때만 거절한다. `tools/skills_tool.py` `locate_skill` 이다.
   후보는 디렉터리 이름과 frontmatter `name` 가운데 어느 쪽이 같아도 모인다
 
 plugin 스킬은 `plugin:이름` 으로만 불려 겹치지 않는다.
