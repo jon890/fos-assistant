@@ -197,8 +197,10 @@ public class McpBrowserSimpleAuthRequestTool {
                     + "apps, fields, submit 을 적어 이 도구를 다시 부른다. 아직 보이지 않으면 여는 항목을 entry 에만 적어 다시 부른다. 그러면 화면에서 직접 "
                     + "하는 카드를 띄운다.")));
             case TAKEN, TAKEN_AFTER -> humanHeld();
-            case LEFT, UNSURE, NOT_PRESSED -> answer(caller, new SimpleAuthResult(requests.openEntry(caller.user(), origin, tabId, call.message()),
-                "entry_" + pressed.name().toLowerCase(Locale.ROOT)));
+            case LEFT, UNSURE, NOT_PRESSED -> {
+                SimpleAuthResult opened = requests.openEntry(caller.user(), origin, tabId, checked.site(), call.message(), call.previousSettled());
+                yield answer(caller, new SimpleAuthResult(opened.status(), "entry_" + pressed.name().toLowerCase(Locale.ROOT), opened.previousAt()));
+            }
         };
     }
 
@@ -213,6 +215,9 @@ public class McpBrowserSimpleAuthRequestTool {
         String status = result.status();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
+        if (result.previousAt() != null) {
+            body.put("previous_requested_at", result.previousAt().atZone(SEOUL).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
+        }
         switch (status) {
             case SimpleAuthRequests.REQUESTED -> body.put("message", "대화에 간편인증 카드를 띄웠다. " + WAIT + " 카드에서 본인 정보를 넣고 휴대폰 앱에서 승인해 달라고 알린다.");
             case SimpleAuthRequests.APPROVAL -> body.put("message", "인증을 요청했고 대화에 카드를 띄웠다. " + WAIT + " 휴대폰 앱에서 승인해 달라고 알린다.");
@@ -220,19 +225,18 @@ public class McpBrowserSimpleAuthRequestTool {
                 + " 요청했다고 말하지 않고, 확인하지 못했으니 휴대폰에 인증 요청이 왔는지 봐 달라고 알린다. 인증을 다시 요청하지 않는다.");
             case SimpleAuthRequests.UNCONFIRMED_ENDED -> body.put("message", "인증 요청이 갔는지 확인하지 못한 채 카드가 끝났다. 요청했다고 말하지 않고, "
                 + "휴대폰을 먼저 확인하고 온 요청이 없으면 다시 부탁해 달라고 알린다. 인증을 다시 요청하지 않는다.");
-            case SimpleAuthRequests.PREVIOUS_UNCONFIRMED -> {
-                body.put("previous_requested_at", result.previousAt().atZone(SEOUL).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
-                body.put("message", "이 사이트에 previous_requested_at 에 보낸 인증 요청이 갔는지 확인하지 못했다. 두 번 가지 않게 이번에는 보내지 않았고 카드도 띄우지 않았다. "
-                    + "묻기 전에 previous_settled 가 참인 경우인지 본다. 앞 인증 뒤 로그인된 화면이나 인증이 끝났다는 표시를 화면에서 봤거나(승인 대기 화면과 오류 화면은 아니다), 그때 보낸 요청을 두고 "
-                    + "사용자가 휴대폰에 온 것이 없다고 이미 말했으면 묻지 말고 previous_settled 를 true 로 적어 지금 다시 부른다. 더 앞선 요청을 두고 한 말은 세지 않는다. "
-                    + "둘 다 아니면 앞 요청이 갔는지 확인하지 못했다고 알리고, 휴대폰에 인증 요청이 왔는지 한 번 묻고 답을 기다린다. 왔다고 하면 그 요청의 화면은 닫혔을 수 "
-                    + "있다고 알리고 새로 보낼지 묻는다.");
-            }
+            case SimpleAuthRequests.PREVIOUS_UNCONFIRMED -> body.put("message", "이 사이트에 previous_requested_at 에 보낸 인증 요청이 갔는지 확인하지 못했다. 두 번 가지 않게 이번에는 보내지 않았고 카드도 띄우지 않았다. "
+                + "묻기 전에 previous_settled 가 참인 경우인지 본다. 앞 인증 뒤 로그인된 화면이나 인증이 끝났다는 표시를 화면에서 봤거나(승인 대기 화면과 오류 화면은 아니다), 그때 보낸 요청을 두고 "
+                + "사용자가 휴대폰에 온 것이 없다고 이미 말했으면 묻지 말고 previous_settled 를 true 로 적어 지금 다시 부른다. 더 앞선 요청을 두고 한 말은 세지 않는다. "
+                + "둘 다 아니면 앞 요청이 갔는지 확인하지 못했다고 알리고, 휴대폰에 인증 요청이 왔는지 한 번 묻고 답을 기다린다. 왔다고 하면 그 요청의 화면은 닫혔을 수 "
+                + "있다고 알리고 새로 보낼지 묻는다.");
             case SimpleAuthRequests.EXPIRED -> body.put("message", "인증을 요청했지만 승인을 받지 못한 채 카드가 끝났다. 승인을 받지 못했다고 알리고, "
                 + "다시 하려면 한 번 더 부탁해 달라고 한다. 인증을 다시 요청하지 않는다.");
             case SimpleAuthRequests.ENDED -> body.put("message", "인증을 요청한 화면이 넘어가 카드가 곧 닫힌다. 끝났다고 말하지 않는다. 카드가 닫히면 이어 가라는 메시지가 온다.");
             case SimpleAuthRequests.REMOTE, BrowserLoginRequests.REQUESTED -> {
-                body.put("message", "화면에서 직접 하는 로그인 카드를 띄웠다. " + WAIT + " 카드에서 화면을 열어 직접 인증해 달라고 알린다.");
+                body.put("message", "화면에서 직접 하는 로그인 카드를 띄웠다. " + WAIT + " 카드에서 화면을 열어 직접 인증해 달라고 알린다."
+                    + (result.previousAt() == null ? "" : " 이 사이트에 previous_requested_at 에 보낸 인증 요청이 갔는지 확인하지 못했다. 화면에서 새로 요청하면 두 번 갈 수 있으니, "
+                        + "휴대폰에 온 인증 요청이 있는지 먼저 확인해 달라고 함께 알린다."));
                 if (result.reason() != null) {
                     body.put("reason", result.reason());
                 }

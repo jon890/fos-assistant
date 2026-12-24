@@ -60,7 +60,9 @@ public interface SimpleAuthRequests {
      * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목을 서버가 대신 눌러 열지 못했을 때의 요청이다(chat-service-connection 설계 「PR8 간편인증
      * 카드」 의 「여는 항목 요청」, 설계 DECISION14). 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘긴다.
      *
+     * @param site 여는 항목을 확인한 화면의 사이트(등록 도메인). 앞서 보낸 요청이 갔는지 모르는지 볼 때 쓴다
+     * @param previousSettled {@link #request} 와 같다
      * @return 이미 있는 카드의 상태({@link #entryCard}), {@link #REMOTE}, {@link #NO_CONVERSATION} 이나 원격 화면 카드가 줄 없이 끝난 {@link BrowserLoginRequests} 의 상태
      */
-    String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide);
+    SimpleAuthResult openEntry(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled);
 }

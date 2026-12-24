@@ -541,6 +541,28 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("끼워진 인증 화면에서 요청하다 응답을 잃으면 최상위가 아니라 그 프레임의 문서로 모름을 남기고, 그 프레임이 바뀔 때까지 승인을 기다린다")
+    void keepsUnsureOnRequestedFrame() {
+        elements = simpleAuthPage();
+        embedElements();
+        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB, request()).plan();
+        var embedded = service.handler;
+        service.handler = (action, request) -> {
+            if (action == BrowserLoginLink.Action.AUTH) {
+                throw new IllegalStateException("login operation failed");
+            }
+            return embedded.apply(action, request);
+        };
+
+        Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), plan, "가짜톡", values());
+
+        assertThat(requested).contains(new SimpleAuthRequested(origin, "https://auth.example.com/embedded", "F2", true));
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).singleElement().satisfies(sent -> assertThat(sent).containsEntry("frameId", "F2"));
+        assertThat(screens.watch(browser(OWNER), tab(), plan, requested.orElseThrow())).isEqualTo(SimpleAuthWatch.WAITING);
+    }
+
+
+    @Test
     @DisplayName("서비스가 시간 초과로 답하면 이미 눌렀을 수 있으므로 보냈는지 모름으로 남기고 다시 보내지 않는다")
     void keepsUnsureWhenServiceTimesOut() {
         SimpleAuthPlan plan = plan();
