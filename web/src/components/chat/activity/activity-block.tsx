@@ -214,7 +214,9 @@ export function ActivityBlock(props: Props) {
           ) : (
             <>
               <OutcomeIcon outcome={outcome} />
-              <span className="min-w-0 flex-1 truncate">{summaryLabel}</span>
+              <span className="min-w-0 flex-1 py-1 break-words">
+                {summaryLabel}
+              </span>
             </>
           )}
           <ChevronRight
