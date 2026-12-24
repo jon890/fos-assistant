@@ -107,6 +107,24 @@ test("투자 가설 스킬은 읽은 글의 원문을 옮기지 않고 요약과
   );
 });
 
+test("투자 가설 스킬은 시세를 읽지 못하면 값이 빠진 전문을 보이지 않고 다시 맡아도 같은 답으로 끝내게 한다", () => {
+  const section = sectionOf("가상 매수");
+  expect(section).toContain("값이 빠진 전문은 보이지 않고");
+  expect(section).toContain("같은 답으로 끝낸다");
+});
+
+test("투자 가설 스킬은 등록하지 않은 가설을 메모나 할 일에 대신 적지 않게 하고 맡긴 쪽에도 알리게 한다", () => {
+  const section = sectionOf("가상 매수");
+  expect(section).toContain("메모, 지식, 할 일에 대신 적지 않는다");
+  expect(section).toContain("다시 맡기거나 다른 곳에 대신 적지 말고");
+});
+
+test("투자 가설 스킬은 제안을 올렸으면 승인을 기다려도 맡은 일을 이룬 것으로 보고하게 한다", () => {
+  expect(sectionOf("알리기")).toContain(
+    "가설 제안을 올렸으면 `agent_report` 의 `achieved` 를 `true` 로 두고",
+  );
+});
+
 test("투자 가설 스킬의 설명은 앞 60자 안에 언제 읽는지가 나온다", () => {
   const shown = hypothesis.match(/^description: (.+)$/m)?.[1]?.slice(0, 60);
   expect(shown).toContain("투자 가설");
