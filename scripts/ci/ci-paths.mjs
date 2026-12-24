@@ -54,8 +54,8 @@ export const RULES = [
   [/^(docs|tasks|\.claude)\//, NONE],
   // 플러그인 바뀐 점 조각은 언제나 도는 unit job 의 플러그인 버전 조각 검사만 읽는다.
   [/^plugin-changes\//, NONE],
-  // 공용 playbook 이력 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
-  [/^playbook-history\//, NONE],
+  // 공용 playbook 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
+  [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE|ICON-SOURCE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
@@ -159,6 +159,8 @@ export const RULES = [
     NONE,
   ],
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
+  // hermes job 이 이 파일의 Claude Code 버전을 설치해 모델 목록을 읽어 본다.
+  [/^infra\/local\/hermes\.Dockerfile$/, ["hermes"]],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
   [/^infra\/local\//, NONE],
   [/^scripts\/(dev|pr)\//, NONE],
