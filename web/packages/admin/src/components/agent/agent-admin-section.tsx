@@ -124,7 +124,7 @@ export function AgentAdminSection({ initialAgent, visibility }: Props) {
           주소 저장
         </Button>
       </form>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-x-2 gap-y-3">
         <Button
           size="sm"
           variant="ghost"

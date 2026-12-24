@@ -7,7 +7,6 @@ import { cn } from "cn";
 import type { TaskCard } from "@/lib/task-card";
 import { stepText, type SubtaskSteps } from "@/lib/work-report";
 import type { TaskCardActions } from "./task-card";
-import { touchTarget } from "./touch-target";
 import { Collapse } from "./collapse";
 
 /** 펼친 작업 과정을 읽은 상태다 */
@@ -88,13 +87,13 @@ export function WorkSteps({
   }
 
   return (
-    <div data-testid="work-steps" className="mt-2">
+    <div data-testid="work-steps" className="mt-2 pb-2.5">
       <Button
         type="button"
         variant="link"
         size="xs"
         aria-expanded={open}
-        className={cn(touchTarget, "px-0 text-muted-foreground")}
+        className="relative z-1 px-0 text-muted-foreground"
         onClick={() => void toggle()}
       >
         <ChevronDown

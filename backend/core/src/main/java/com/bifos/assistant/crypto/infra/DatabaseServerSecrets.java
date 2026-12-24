@@ -13,7 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Consumer;
+import java.util.function.IntSupplier;
+import java.util.function.ToIntFunction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -121,11 +122,11 @@ public class DatabaseServerSecrets implements ServerSecrets {
     /**
      * 활성 KEK 가 아닌 KEK 로 감싼 줄을 다시 감싼다. 기동 때 {@code DataKeyRewrapper} 가 부른다. 바꾼 시각과 사람은 그대로 둔다.
      *
-     * @param eachInTransaction 줄 하나의 갱신을 자기 트랜잭션에서 돌리는 함수. 풀지 못한 줄과 갱신이 실패한 줄은 건너뛰고 수만 센다
+     * @param eachInTransaction 줄 하나의 갱신을 자기 트랜잭션에서 돌리고 바꾼 줄 수를 그대로 돌려주는 함수. 풀지 못한 줄과 갱신이 실패한 줄은 건너뛰고 수만 센다
      *
-     * @return 다시 감싼 줄 수
+     * @return 다시 감싼 줄 수. 읽은 뒤 관리자가 바꾸거나 지워 건너뛴 줄은 넣지 않는다
      */
-    public int rewrapStale(Consumer<Runnable> eachInTransaction) {
+    public int rewrapStale(ToIntFunction<IntSupplier> eachInTransaction) {
         if (!keks.available()) {
             return 0;
         }
@@ -142,8 +143,8 @@ public class DatabaseServerSecrets implements ServerSecrets {
                 String sealed = keks.wrap(value, aad(row.name()));
                 String kekId = keks.activeKeyId();
                 // 줄마다 따로 커밋한다. 한 줄의 DB 오류가 앞서 다시 감싼 줄까지 되돌리지 않게 한다.
-                eachInTransaction.accept(() -> rows.rewrap(row.name(), kekId, sealed));
-                rewrapped++;
+                // 읽은 뒤 바뀌거나 지워진 줄은 0 이다. 새 값은 이미 활성 KEK 로 감쌌거나 비어 있어 건너뛴다.
+                rewrapped += eachInTransaction.applyAsInt(() -> rows.rewrap(row.name(), row.sealedValue(), kekId, sealed));
             } catch (RuntimeException ex) {
                 // 한 줄이 풀리지 않아도 나머지 줄은 다시 감싼다. 이름과 예외 종류만 남긴다.
                 log.warn("server secret cannot be rewrapped name={} exception={}", row.name(), ex.getClass().getName());

@@ -100,7 +100,7 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
      *
      * @param id 답의 결과 블록 항목에 적을 번호({@code r1} 부터)
      * @param name 이름 후보. 사용자가 쓴 글에서 왔다
-     * @param place 멈춘 자리(예: 사이트 로그인, 플러그인 승인, 선택 카드의 첫 질문 이름표)
+     * @param place 브리핑 모델과 답에 저장하는 멈춘 일 줄의 자리. 이름표와 주소를 함께 적고, 없으면 주소만 적는다. 사이트가 밝힌 이름은 넣지 않는다
      * @param defaultChat 그 일이 기본 대화에서 멈췄는지
      * @param keys 그 일의 멈춤 열쇠. 기록할 때 모두 적는다
      * @param lead 대표 멈춤(가장 이른 것)의 열쇠

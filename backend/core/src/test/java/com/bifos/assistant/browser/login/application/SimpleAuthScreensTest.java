@@ -124,7 +124,7 @@ class SimpleAuthScreensTest {
         BrowserLoginHold hold = new BrowserLoginHold();
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
-            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service);
+            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, mock(SiteDisplayRefresh.class));
         screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)), reads, service);
         cdp.pages.add(new CdpTarget(TAB, "", PAGE));
         service.handler = this::answer;

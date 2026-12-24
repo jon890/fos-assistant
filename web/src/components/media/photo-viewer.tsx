@@ -133,7 +133,7 @@ export function PhotoViewer({
               </div>
             </DialogDescription>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-4">
             <Button variant="ghost" size="icon-sm" asChild>
               <a
                 href={photo.downloadHref}
@@ -225,7 +225,7 @@ export function PhotoViewer({
           ) : null}
         </div>
         {details ? (
-          <div className="max-h-[40dvh] shrink-0 overflow-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="max-h-[40dvh] shrink-0 overflow-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {details}
           </div>
         ) : null}

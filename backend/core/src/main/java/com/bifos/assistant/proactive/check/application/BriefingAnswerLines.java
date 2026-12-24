@@ -268,7 +268,8 @@ final class BriefingAnswerLines {
     }
 
 
-    private static String defaultStop(Stop stop) {
+    /** 모델이 쓰지 않은 멈춘 일의 정해 둔 줄이다. 답에 저장되므로 모델에 준 자리만 쓰고, 사이트가 밝힌 이름은 넣지 않는다. */
+    static String defaultStop(Stop stop) {
         String place = BriefingWebLines.oneLine(stop.place());
         String note = place.isEmpty() ? "사람을 기다리다 멈췄어요" : place + "에서 멈췄어요";
         return "<item emoji=\"⏸\" note=\"" + AnswerBlocks.escape(BriefingWebLines.limited(note, AnswerBlocks.MAX_NOTE)) + "\" resume=\""

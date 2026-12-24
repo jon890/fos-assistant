@@ -107,6 +107,26 @@
   outline-offset: var(--focus-offset);
 }
 
+/*
+ * 보이는 크기는 두고 누르는 자리만 가로세로 44px 까지 넓힌다. 작은 단추와 글 단추에 단다(ui-redesign 설계 DECISION7).
+ * 넓힌 자리가 이웃의 보이는 단추를 덮거나 서로 겹치면 간격을 벌린다. `overflow` 로 자르는 요소에 달면 넓힌 자리도 잘린다.
+ * 자리를 정하는 클래스(`absolute`)를 함께 쓸 수 있게 `position` 은 우선순위 없이 둔다.
+ */
+@utility touch-area {
+  :where(&) {
+    position: relative;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+}
+
 :root {
   --focus-width: 2px;
   --focus-offset: 2px;
@@ -426,7 +446,7 @@ html[data-keyboard="open"] [data-start-assistant] {
   opacity: 0.55;
 }
 .agent-jelly .jelly-surface {
-  fill: var(--card);
+  fill: var(--card-solid);
 }
 .agent-jelly .jelly-shine {
   fill: var(--jelly-shine);
@@ -493,6 +513,35 @@ html[data-keyboard="open"] [data-start-assistant] {
       transparent 68%
     );
   }
+}
+
+/*
+ * 화면 바탕의 물결 그림이다. 색은 팩이 정하고, 그림이 없는 팩은 바탕과 같은 색이라 보이지 않는다.
+ * 화면 틀(`body`)에 한 번만 그린다. 스크롤하는 상자에 그리면 내용과 함께 움직이고 화면마다 다시 그린다
+ * (docs/features/platform/ui-redesign/design.md 의 "팩의 CSS").
+ */
+.backdrop-waves {
+  background-image:
+    radial-gradient(
+      ellipse 95% 26% at 18% 104%,
+      var(--wave-2) 70%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 110% 38% at 88% 102%,
+      var(--wave-1) 70%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 60% 34% at 104% 2%,
+      var(--wave-3) 20%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 70% 30% at -6% 24%,
+      var(--wave-1) 30%,
+      transparent 100%
+    );
 }
 
 /*
@@ -589,7 +638,7 @@ html[data-keyboard="open"] [data-start-assistant] {
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  background: var(--card);
+  background: var(--card-solid);
   box-shadow: 0 0 0 1px var(--border);
   color: var(--jelly-tint, var(--foreground));
   font-size: 34cqw;

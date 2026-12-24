@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.artifact.config;
 
 import com.bifos.assistant.shared.net.PublicUrlReader.Policy;
+import com.bifos.assistant.shared.net.PublicUrlRestrictions;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -61,7 +62,7 @@ public record LinkImageProperties(
 
     /** 금지 목록이 비었고 그래도 받으라고 켜지 않았으면 참이다. 이때는 모든 링크를 막는다. */
     public boolean blocksEverything() {
-        return blockedHosts.isEmpty() && blockedCidrs.isEmpty() && !allowWithoutBlocklist;
+        return publicUrlRestrictions().blocksEverything();
     }
 
 
@@ -71,7 +72,12 @@ public record LinkImageProperties(
      * @param allowHttp https 말고 http 도 열지
      */
     public Policy readerPolicy(boolean allowHttp) {
-        return new Policy(blockedHosts, blockedCidrs, blocksEverything(), allowHttp, maxRedirects, connectTimeout, readTimeout, maxHeaderBytes);
+        return publicUrlRestrictions().policy(allowHttp, maxRedirects, connectTimeout, readTimeout, maxHeaderBytes);
+    }
+
+
+    PublicUrlRestrictions publicUrlRestrictions() {
+        return new PublicUrlRestrictions(blockedHosts, blockedCidrs, allowWithoutBlocklist);
     }
 
 

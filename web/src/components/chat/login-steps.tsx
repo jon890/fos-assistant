@@ -147,6 +147,7 @@ function LoginCaptchaPicture({
         data-testid="login-card-captcha"
         src={captcha.image}
         alt="화면의 보안문자 그림"
+        // oxlint-disable-next-line fos/theme-colors -- 보안문자 그림은 투명한 바탕일 수 있어 어두운 테마에서도 흰 바탕에 그린다
         className="block h-auto max-h-[60vh] w-full rounded-lg border border-border bg-white object-contain"
       />
       {refresh ? (
