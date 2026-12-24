@@ -262,6 +262,11 @@ plugin 은 Hermes 의 저장소 클래스를 쓰지 않고 SQLite 의 읽기 전
 오래 걸리는 작업을 그 안에서 기다리면 제한 시간에 걸린다.
 아래 "기다리는 도구는 실제로 끊긴다" 를 본다.
 
+#### 하위 에이전트의 단계 제한
+
+v1.0.8 에서 `delegation.max_iterations` 를 적지 않으면 자식의 모델 반복 단계에 상한이 없다([config.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/config.py) 의 `_get_max_iterations`). profile 틀은 이 값을 적지 않는다.
+`delegation.child_timeout_seconds` 의 기본값도 0(없음)이라, 진행이 이어지는 자식은 Hermes 가 스스로 끊지 않는다. 진행이 없는 자식은 heartbeat 감시가 잡는다.
+
 #### 재귀를 막는 자리가 Hermes 에 없다
 
 도구 안에서 다시 Runs API 를 부르게 하면 깊이가 4까지 올라가도 Hermes 는 개입하지 않았다.

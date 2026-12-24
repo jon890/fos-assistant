@@ -701,8 +701,11 @@ test("CI 는 PR 열기, 새 커밋, Ready 전환에서 실행하며, 라벨과 D
     group,
     /github\.event\.pull_request\.number, github\.event\.pull_request\.head\.sha/,
   );
-  assert.doesNotMatch(group, /cancel-in-progress/);
-  // 같은 커밋이라도 Ready 실행은 Draft 실행이 끝나기를 기다리지 않는다.
+  // 같은 커밋의 실행은 어느 이벤트가 먼저 와도 한 묶음이고 뒤 실행이 앞 실행을 취소한다. main push 는 취소하지 않는다.
+  assert.match(
+    group,
+    /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m,
+  );
   const expression = /\$\{\{\n([\s\S]*?)\}\}/.exec(group)![1];
   const key = (action: string, sha = "a") =>
     new Function("github", "format", `return (${expression.trim()});`)(
@@ -715,7 +718,7 @@ test("CI 는 PR 열기, 새 커밋, Ready 전환에서 실행하며, 라벨과 D
     );
   assert.equal(key("opened"), "7-a");
   assert.equal(key("synchronize", "b"), "7-b");
-  assert.equal(key("ready_for_review"), "7-a-ready");
+  assert.equal(key("ready_for_review"), key("synchronize"));
 });
 
 test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과 Draft 여부로 돌릴 검사를 정한다", () => {

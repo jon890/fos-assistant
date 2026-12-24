@@ -55,7 +55,7 @@ class PluginLoadingTest(unittest.TestCase):
     def test_dashboard_requires_declared_pyyaml_before_loading_routes(self):
         entrypoint = pathlib.Path(__file__).resolve().parents[1] / "plugins/dashboard-profile-api/__init__.py"
         manifest = yaml.safe_load(entrypoint.with_name("plugin.yaml").read_text())
-        self.assertEqual(["PyYAML==6.0.3"], manifest["python_dependencies"])
+        self.assertEqual(["PyYAML==6.0.4"], manifest["python_dependencies"])
         original = builtins.__import__
 
         def without_yaml(name, *args, **kwargs):
@@ -64,7 +64,7 @@ class PluginLoadingTest(unittest.TestCase):
             return original(name, *args, **kwargs)
 
         with patch("builtins.__import__", side_effect=without_yaml):
-            with self.assertRaisesRegex(RuntimeError, "PyYAML==6.0.3") as error:
+            with self.assertRaisesRegex(RuntimeError, "PyYAML==6.0.4") as error:
                 load_plugin("missing_dashboard_yaml", entrypoint, self.addCleanup)
         self.assertIsInstance(error.exception.__cause__, ModuleNotFoundError)
         self.assertNotIn("missing_dashboard_yaml", sys.modules)
