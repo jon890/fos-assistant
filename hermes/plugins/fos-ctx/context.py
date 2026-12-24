@@ -158,9 +158,14 @@ def post_compaction(session_id="", **_):
     _count_loss(session_id)
 
 
-def count_undelivered_read(tool_name, session_id, status):
-    """화면 읽기가 실패, 시간 초과, 취소로 끝났다. 서버는 결과를 돌려줬어도 모델은 안내문을 받지 못했을 수 있다."""
-    if tool_name == PAGE_READ_TOOL and status != "ok":
+def count_undelivered_read(tool_name, args, session_id, status):
+    """화면 읽기가 실패, 시간 초과, 취소로 끝났다. 서버는 결과를 돌려줬어도 모델은 안내문을 받지 못했을 수 있다.
+
+    연결이 쉬던 MCP 도구는 이름이 중계 도구 `tool_call` 로 오고 실제 이름은 인자에 있다. 인자의 꼴이 여럿이라 풀지 않고
+    글에 이름이 있는지만 본다. 잘못 세어도 안내문을 한 번 더 보낼 뿐이다.
+    """
+    read = tool_name == PAGE_READ_TOOL or (tool_name == "tool_call" and PAGE_READ_TOOL in str(args))
+    if read and status != "ok":
         _count_loss(session_id)
 
 

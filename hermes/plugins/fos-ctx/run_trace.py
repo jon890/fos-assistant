@@ -315,7 +315,7 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
         if not isinstance(session_id, str) or not session_id:
             return
         # 다음 도구 호출의 `_fos_ctx` 에 실려야 하므로 기록을 보낼지와 상관없이 여기서 바로 센다.
-        count_undelivered_read(tool_name, session_id, status)
+        count_undelivered_read(tool_name, args, session_id, status)
         url = trace_url()
         if not url:
             return

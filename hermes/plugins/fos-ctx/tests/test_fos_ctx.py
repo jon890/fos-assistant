@@ -302,6 +302,23 @@ class HookTest(PluginFixture):
         self.assertEqual(losses(), 3)
         self.assertEqual(losses(VECTOR_SESSION), 0)
 
+    def test_undelivered_read_through_the_bridge_counts_as_context_loss(self):
+        """쉬던 연결을 되살리며 부른 화면 읽기는 이름이 `tool_call` 로 온다. 그때는 인자 안의 도구 이름으로 센다."""
+        read = "mcp__fos_assistant__browser_page_read"
+
+        def losses():
+            return self.call(read, session=VECTOR_ROOT)["args"]["_fos_ctx"]["context_losses"]
+
+        shapes = ({"calls": [{"name": read, "arguments": {}}]}, {"calls": json.dumps([{"name": read}])}, {"name": read})
+        for expected, args in enumerate(shapes, 1):
+            self.plugin.post_tool_call(tool_name="tool_call", args=args, session_id=VECTOR_ROOT, status="timeout")
+            self.assertEqual(losses(), expected, args)
+        self.plugin.post_tool_call(tool_name="tool_call", args=shapes[0], session_id=VECTOR_ROOT, status="ok")
+        self.plugin.post_tool_call(tool_name="tool_call", args={"calls": [{"name": "mcp__fos_assistant__agent_status"}]},
+                                   session_id=VECTOR_ROOT, status="error")
+        self.plugin.post_tool_call(tool_name="tool_call", args=None, session_id=VECTOR_ROOT, status="error")
+        self.assertEqual(losses(), 3)
+
     def test_top_level_session_is_its_own_root(self):
         """최상위 session 은 스스로 root 가 된다."""
         result = self.call("mcp__fos_assistant__agent_status", session=VECTOR_ROOT)
