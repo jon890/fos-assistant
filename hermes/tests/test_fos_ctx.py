@@ -1567,6 +1567,20 @@ class ApprovalGuardTest(GuardServerFixture):
                          self.blocked(secret_message))
         self.assertEqual(self.requests, [])
 
+    def test_patch_body_paths_are_checked_without_patch_mode(self):
+        """패치 본문만 있으면 `mode` 가 없거나 `replace` 여도 머리줄의 비밀값 경로와 승인 경로를 막는다.
+
+        Hermes v0.23.6 은 `mode` 를 도구 인자에서 빼고 본문이 있으면 V4A 패치로 적용한다.
+        """
+        self.install_write_points()
+        secret_message = sys.modules[self.plugin.approval_guard.__module__].SECRET_PATH_MESSAGE
+        for label, extra in (("mode 없음", {}), ("mode replace", {"mode": "replace"})):
+            for body, message in (("*** Update File: notes.md\n*** Add File: ~/.hermes/.env", secret_message),
+                                  ("*** Update File: /home/u/.bashrc", self.plugin.APPROVAL_WRITE_MESSAGE)):
+                with self.subTest(case=label, body=body):
+                    self.assertEqual(self.call("patch", args={**extra, "patch": body}), self.blocked(message))
+        self.assertEqual(self.requests, [])
+
     def test_sandbox_project_env_is_not_profile_secret(self):
         """작업 폴더의 새 프로젝트 .env 는 profile 비밀값 경로로 보지 않는다."""
         self.terminal_policy = {"TERMINAL_ENV": "docker"}
@@ -1588,8 +1602,7 @@ class ApprovalGuardTest(GuardServerFixture):
         self.install_write_points()
         for tool, args in (("write_file", {"path": "/workspace/a.md", "content": "x"}),
                            ("write_file", {"content": "x"}),
-                           ("patch", {"mode": "patch", "patch": "*** Update File: ../.bashrc"}),
-                           ("patch", {"mode": "replace", "patch": "*** Update File: /home/u/.bashrc"})):
+                           ("patch", {"mode": "patch", "patch": "*** Update File: ../.bashrc"})):
             with self.subTest(tool=tool, args=args):
                 self.requests.clear()
                 self.assertIsNone(self.call(tool, args=args))

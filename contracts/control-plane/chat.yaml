@@ -3223,6 +3223,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ModelTierDefinitionRequest'
+        addedModels:
+          type: array
+          nullable: true
+          maxItems: 20
+          description: 관리자가 추가한 모델 이름 전체다. 없거나 null 이면 저장된 이름을 그대로 둔다. 단계가 쓰는 이름을 빼면 400 이다
+          items:
+            type: string
       required:
       - tiers
     UpdateGroupModelTiersRequest:

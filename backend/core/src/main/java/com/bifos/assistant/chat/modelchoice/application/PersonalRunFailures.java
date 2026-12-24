@@ -2,8 +2,8 @@ package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.chat.modelchoice.application.dto.PinnedRunFailed;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
-import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures.UnavailableOutcome;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -43,7 +43,7 @@ public class PersonalRunFailures {
 
 
     /**
-     * 실패한 실행을 나눈다. 인증 실패와 쓸 수 없음은 토큰 상태와 알림을 다루는 port 를 부른다. port 의 실패는 로그만 남기고 안내는 그대로 준다.
+     * 실패한 실행을 나눈다. 인증 실패, 쓸 수 없음, 모델 거절은 토큰 상태와 알림을 다루는 port 를 부른다. port 의 실패는 로그만 남기고 안내는 그대로 준다.
      * 쓸 수 없음의 안내는 port 가 실제로 관리자에게 알렸는지, 고쳐 썼는지에 따라 문장을 덧붙인다. 알리지 못했으면 알렸다고 쓰지 않는다.
      *
      * @param executionId 실패한 실행의 번호. 모델을 고정한 품질 확인이 자기 실행의 실패만 고를 때 쓴다
@@ -63,7 +63,7 @@ public class PersonalRunFailures {
         if (match.isEmpty()) {
             return Optional.empty();
         }
-        UnavailableOutcome outcome = act(match.get().kind(), agentId, category, started.appliedRevision());
+        UnavailableOutcome outcome = act(match.get().kind(), agentId, category, started);
         return Optional.of(withoutNotifiedClaim(noticeOf(match.get())) + suffixOf(outcome));
     }
 
@@ -76,17 +76,20 @@ public class PersonalRunFailures {
     }
 
 
-    private UnavailableOutcome act(ModelProviderDeclaration.FailureKind kind, Long agentId, String category, String revision) {
+    private UnavailableOutcome act(ModelProviderDeclaration.FailureKind kind, Long agentId, String category, StartedModelExecution<?> started) {
         PersonalCredentialFailures actions = failures.getIfAvailable();
         if (actions == null) {
             return UnavailableOutcome.NONE;
         }
         try {
             switch (kind) {
-                case AUTH -> actions.authFailed(agentId, category, revision);
+                case AUTH -> actions.authFailed(agentId, category, started.appliedRevision());
                 case UNAVAILABLE -> {
                     return actions.unavailable(agentId, category);
                 }
+                // 안내가 관리자에게 알려 달라는 문장으로 끝나므로 알렸다는 문장을 붙이지 않는다
+                case MODEL_REJECTED -> actions.modelRejected(
+                    agentId, category, started.model().choice().model(), started.model().tier());
                 default -> {
                     // 한도, 결제, 과부하, 원인을 가리지 못한 연결 실패는 안내만 한다
                 }

@@ -14,6 +14,7 @@ import { test, type TestContext } from "node:test";
 import "./test-slot.ts";
 import {
   backendJarGradle,
+  currentHealth,
   KEPT_IMAGES,
   parseUpArgs,
   pruneImages,
@@ -140,6 +141,39 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
     /다른 워크트리/,
   );
   assert.deepEqual(calls, []);
+});
+
+test("저장된 상태가 healthy 여도 지금 세 번 이어서 답하지 않으면 unhealthy 로 본다", () => {
+  const answers = (list: boolean[]) => {
+    let pauses = 0;
+    const health = currentHealth(
+      "healthy",
+      () => list.shift() ?? assert.fail("검사를 더 불렀다"),
+      () => pauses++,
+    );
+    return { health, pauses };
+  };
+  assert.deepEqual(answers([true]), { health: "healthy", pauses: 0 });
+  assert.deepEqual(answers([false, false, true]), {
+    health: "healthy",
+    pauses: 2,
+  });
+  assert.deepEqual(answers([false, false, false]), {
+    health: "unhealthy",
+    pauses: 2,
+  });
+});
+
+test("저장된 상태가 healthy 가 아니면 다시 검사하지 않고 그대로 쓴다", () => {
+  for (const saved of ["starting", "unhealthy", ""])
+    assert.equal(
+      currentHealth(
+        saved,
+        () => assert.fail("검사를 불렀다"),
+        () => assert.fail("기다렸다"),
+      ),
+      saved,
+    );
 });
 
 test("Control Plane jar 는 셸과 사용자 Gradle 설정이 다른 Java 를 가리켜도 저장소가 정한 Java 로 만들고, 없으면 부르기 전에 멈춘다", (t) => {

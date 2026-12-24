@@ -1,4 +1,4 @@
-package com.bifos.assistant.hermes.application.dto;
+package com.bifos.assistant.hermes.domain;
 
 /**
  * 커넥터 manifest 의 입력 칸 하나다.

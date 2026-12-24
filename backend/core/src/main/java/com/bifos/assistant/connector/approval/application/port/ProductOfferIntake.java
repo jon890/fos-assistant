@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.approval.application.port;
 
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Optional;
 
