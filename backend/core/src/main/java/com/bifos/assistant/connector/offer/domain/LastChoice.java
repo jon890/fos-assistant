@@ -548,7 +548,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     private static void link(String value, String name) {
-        field(value != null && value.length() <= 2048 && https(value), name, "https 로 시작하는 전체 주소");
+        field(value != null && value.length() <= 2048 && https(value), name, "https 로 시작하는 전체 주소, 2048자까지");
     }
 
 

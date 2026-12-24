@@ -312,7 +312,7 @@ final class ChoiceReports {
             return null;
         }
         JsonNode value = body.get(key);
-        field(value.isString() && !value.stringValue().isBlank() && value.stringValue().length() <= 2048, key, "비어 있지 않은 글");
+        field(value.isString() && !value.stringValue().isBlank() && value.stringValue().length() <= 2048, key, "비어 있지 않은 글, 2048자까지");
         return value.stringValue();
     }
 
