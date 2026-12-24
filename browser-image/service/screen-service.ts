@@ -583,6 +583,13 @@ export class ScreenService {
         const entry =
           op === "screen.entry" ? (parseEntry(body) ?? invalid()) : null;
         const changing = act !== null || entry !== null;
+        // 읽을 때 찾을 이름이다. 글자 그대로 비교에만 쓴다
+        const find = op === "screen.read" ? body.find : undefined;
+        if (
+          find !== undefined &&
+          (typeof find !== "string" || !find.trim() || find.length > 80)
+        )
+          invalid();
         // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
         if (!page || !id)
           throw new ScreenFailure(changing ? "page_changed" : "blocked_site");
@@ -802,6 +809,8 @@ export class ScreenService {
               op === "screen.screenshot",
               signal,
               op === "screen.read" && body.purchaseAssigned === true,
+              undefined,
+              find as string | undefined,
             ),
           );
           return { tabId: id, openerTabIds: ancestors, ...result };
