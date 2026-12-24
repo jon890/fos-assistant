@@ -194,11 +194,14 @@ flowchart LR
 | 다시 시키려고 닫거나 그만둔 멈춤 | 같다 | `ACTED` | `TASK_CATALOG_RELEASE` |
 | 제안 숨기기 | `TASK_CATALOG_BASIS`, `task_catalog_basis:<근거 해시>` | `DISMISSED` | `TASK_CATALOG_HIDE` |
 | 제안 시작 | 같다 | `DISMISSED` | `TASK_CATALOG_START` |
+| 이런 건 빼 줘 | 같다 | `DISMISSED` | `TASK_CATALOG_EXCLUDE` |
+| 카드가 화면에 보임 | 같다. 카드 열쇠는 비운다 | `SHOWN` | 비운다 |
 | 되돌리기, 다시 시킴 취소 | 같은 열쇠 | `RESTORED` | `TASK_CATALOG_RESTORE` |
 
 - **하다 만 일은 멈춤 열쇠 단위다.** 같은 일에 새 멈춤(새 로그인 카드)이 생기면 새 열쇠라 다시 보인다. 다시 시켜 새 turn 에서 멈추면 새 일 열쇠라 다시 보인다(스펙 DECISION26). 옛 화면이 남긴 하다 만 일의 숨김 줄(`TASK_CATALOG_HIDE`)은 읽지 않는다(DECISION24)
 - **제안은 근거 단위다.** 제안마다 근거 하나(`basis`)를 받는다(아래 "제안 결과 받기"). 열쇠는 정규화한 근거 글을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자다. 기억의 `embedding_fingerprint` 와 같은 방식이고(`data-schema.md`), KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 이다. 마감 날짜처럼 짐작하기 쉬운 근거를 사전 대입으로 되살리지 못하게 한다. 표의 칸이 80자이고, 이 표에는 제목과 본문을 담지 않는다는 규칙(`data-schema.md`)이 있어 근거 글(지식 문서 열쇠, 메일 번호)을 그대로 두지 않는다
 - 시작을 숨기기와 같은 제어 사건으로 두는 것은 보관 정리(`DecisionFeedbackCleaner`)가 항목마다 마지막 숨김을 남기기 때문이다. 동작 사건(`ACTED`)으로 두면 보관 기간(지금 365일) 뒤 지워져 같은 근거가 다시 제안된다. 놓은 열쇠의 `ACTED` 는 7일 창 안에서만 쓰여 보관 기간에 지워져도 된다
+- **"이런 건 빼 줘" 는 그날만 뺀다.** 그날 카드를 읽을 때는 그 제안 하루에 적은 것만 빼고, 다음 제안을 받을 때는 숨김과 시작만 막는다. 지난 제안의 입력에는 "빼 달라고 말함" 으로 넣는다. 까닭은 [맞춤 제안의 숨기기와 빼 줘](../../proactive/custom-suggestion/design.md#숨기기와-빼-줘), 본 기록은 [본 기록](../../proactive/custom-suggestion/design.md#본-기록) 이 갖는다
 - 되돌리기는 숨긴 직후 화면의 안내가 있는 동안만 웹이 부른다(스펙 DECISION15). 서버는 기한을 따로 두지 않는다
 - `event_key` 는 서버가 동작마다 만든다. 같은 요청의 재전송은 웹이 요청 번호를 보내 한 줄로 막는다(지금 화면 사건과 같다)
 - 두 주체 종류는 제안 흐름이 아니므로 replay 읽기 모델과 지금 화면의 사건 읽기에서 뺀다. `ATTENTION_ITEM` 을 빼는 질의와 같은 자리다
@@ -226,7 +229,7 @@ flowchart LR
 - 응답 `cards[]` 는 `{id, title, description, goal, steps[], category}` 다. `id` 는 근거 열쇠의 해시라 그날 안에서 같다
 - 이어서 하기는 넘기기 사이트 이름을 위해 브라우저를 부를 수 있어 따로 둔 경로(`GET /api/v1/task-catalog/resume`)이고 되풀이해 읽지 않는다
 
-**제안 경로(PR3b).** 상태 읽기 `GET /api/v1/task-catalog/suggestions`, 준비 `POST .../suggestions/prepare`, 시작 `POST .../suggestions/{id}/start`, 숨기기 `POST .../suggestions/{id}/hide`(본문 `{requestKey}` 는 고를 수 있다), 되돌리기 `POST .../suggestions/{id}/restore` 다. `id` 는 근거 해시다. 그날 카드에 없는 번호로 시작하면 `TASK_SUGGESTION_NOT_FOUND`(404)이고, 숨기기와 되돌리기는 아무것도 하지 않고 204 다. 남의 번호와 없는 번호가 같은 답이다.
+**제안 경로(PR3b).** 상태 읽기 `GET /api/v1/task-catalog/suggestions`, 준비 `POST .../suggestions/prepare`, 시작 `POST .../suggestions/{id}/start`, 숨기기 `POST .../suggestions/{id}/hide`(본문 `{requestKey}` 는 고를 수 있다), 빼 달라고 하기 `POST .../suggestions/{id}/exclude`, 본 기록 `POST .../suggestions/shown`(본문 `{ids}`), 되돌리기 `POST .../suggestions/{id}/restore` 다. `id` 는 근거 해시다. 그날 카드에 없는 번호로 시작하면 `TASK_SUGGESTION_NOT_FOUND`(404)이고, 숨기기와 되돌리기는 아무것도 하지 않고 204 다. 남의 번호와 없는 번호가 같은 답이다.
 
 **04:00 작업.** `taskcatalog` 의 `SuggestionMorningRunner` 가 짧은 주기(2분, 설정 `assistant.task-catalog.suggestions.cron`)로 돈다. 04:00 부터 07:00 까지만, 그날 줄이 없는 대상 하나를 골라 연다. 한 번에 하나다. 대상은 아침 브리핑 일정의 대상과 같다(기본 비서가 있고 허용 목록에서 켜졌고 평가 전용 사용자가 아니다). 사용자가 바빠 열지 못하면 다음 차례에 다시 본다. 07:00 까지 못 만든 사용자는 탭을 열 때 만든다(스펙 DECISION14). 실패한 줄을 배치가 다시 돌리지 않는다.
 
