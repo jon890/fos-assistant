@@ -245,6 +245,25 @@ describe("등록", () => {
       });
     }));
 
+  test("자정을 넘는 일정은 끝을 다음 날로 등록한다", () =>
+    withCalendar(async ({ fake, call }) => {
+      new Store(fake);
+      const { body } = await call(CREATE, {
+        ...newEvent,
+        start: "2027-01-31T23:00",
+        end: "2027-02-01T01:00",
+      });
+      expect(body).toMatchObject({
+        created: true,
+        verified: true,
+        event: {
+          start: "2027-01-31T23:00:00+09:00",
+          end: "2027-02-01T01:00:00+09:00",
+          all_day: false,
+        },
+      });
+    }));
+
   test("시차를 적지 않은 시각은 한국 시간으로 본다", () =>
     withCalendar(async ({ fake, call }) => {
       new Store(fake);
@@ -343,6 +362,41 @@ describe("등록", () => {
       const { body } = await call(CREATE, { ...newEvent, calendar_id: FAMILY });
       expect(body.error?.code).toBe("GOOGLE_CALENDAR_READ_ONLY");
       expect(fake.writes()).toHaveLength(0);
+    }));
+});
+
+describe("읽기 전용 캘린더", () => {
+  const readOnly = (fake: FakeGoogle, id: string) =>
+    fake.on(LIST, {
+      items: [mine(), family()].map((calendar) =>
+        calendar.id === id ? { ...calendar, accessRole: "reader" } : calendar,
+      ),
+    });
+
+  test.each(CHANGES)(
+    "%s: 읽기 전용 캘린더의 일정은 바꾸지 않는다",
+    (tool, extra) =>
+      withCalendar(async ({ fake, call }) => {
+        const { etag } = new Store(fake).put(MINE, dentist);
+        readOnly(fake, MINE);
+        const { body } = await call(tool, target(etag, extra));
+        expect(body.error?.code).toBe("GOOGLE_CALENDAR_READ_ONLY");
+        expect(fake.writes()).toHaveLength(0);
+      }),
+  );
+
+  test("읽기 전용 캘린더로는 옮기지 않고 원래 자리에 둔다", () =>
+    withCalendar(async ({ fake, call }) => {
+      const store = new Store(fake);
+      const saved = store.put(MINE, dentist);
+      readOnly(fake, FAMILY);
+      const { body } = await call(
+        MOVE,
+        target(saved.etag, { to_calendar_id: FAMILY }),
+      );
+      expect(body.error?.code).toBe("GOOGLE_CALENDAR_READ_ONLY");
+      expect(fake.writes()).toHaveLength(0);
+      expect(store.get(MINE, "dentist")).toEqual(saved);
     }));
 });
 
@@ -612,6 +666,22 @@ describe("고치기", () => {
       ]);
     }));
 
+  test("시작을 늦춰 자정을 넘으면 길이를 지키고 끝을 다음 날로 옮긴다", () =>
+    withCalendar(async ({ fake, call }) => {
+      const { etag } = new Store(fake).put(MINE, dentist);
+      const { body } = await call(
+        UPDATE,
+        target(etag, { new_start: "2027-01-31T23:30" }),
+      );
+      expect(body).toMatchObject({
+        verified: true,
+        event: {
+          start: "2027-01-31T23:30:00+09:00",
+          end: "2027-02-01T00:30:00+09:00",
+        },
+      });
+    }));
+
   test("빈 칸은 그대로 두고 비울 칸으로 적은 것만 지운다", () =>
     withCalendar(async ({ fake, call }) => {
       const { etag } = new Store(fake).put(MINE, dentist);
@@ -822,21 +892,56 @@ describe("지우기와 되살리기", () => {
       recurrence: ["RRULE:FREQ=WEEKLY"],
     };
 
+    /** 지운 하루를 되살리면 구글이 반복 일정의 내용을 다시 채워 준다. */
+    const deletedDay = (fake: FakeGoogle) => {
+      const store = new Store(fake);
+      store.put(MINE, weekly);
+      const { etag } = store.put(MINE, bare);
+      fake.route(
+        `${eventsPath(MINE)}/dentist`,
+        () => json(store.save(MINE, { ...dentist, status: "confirmed" })),
+        "PATCH",
+      );
+      return etag;
+    };
+
     test.each([
       ["지운 결과의 제목과 시작", {}],
       ["빈 제목과 시작", { title: "", start: "" }],
     ])("%s을 넘겨도 버전이 같으면 되살린다", (_name, given) =>
       withCalendar(async ({ fake, call }) => {
-        const store = new Store(fake);
-        store.put(MINE, weekly);
-        const { etag } = store.put(MINE, bare);
+        const etag = deletedDay(fake);
         const { body } = await call(RESTORE, target(etag, given));
         expect(body).toMatchObject({ restored: true, verified: true });
+        expect(body).not.toHaveProperty("changed");
         expect(JSON.parse(fake.writes()[0]!.body)).toEqual({
           status: "confirmed",
         });
       }),
     );
+
+    test("따로 옮겨 둔 하루가 원래 시각으로 되살아나면 확인됐다고 하지 않고 달라진 칸을 알린다", () =>
+      withCalendar(async ({ fake, call }) => {
+        const etag = deletedDay(fake);
+        const { body } = await call(
+          RESTORE,
+          target(etag, { title: "안과", start: "2027-01-09T16:00:00+09:00" }),
+        );
+        expect(body).toMatchObject({
+          restored: true,
+          verified: false,
+          changed: [
+            { field: "title", before: "안과", after: "치과" },
+            {
+              field: "start",
+              before: "2027-01-09T16:00:00+09:00",
+              after: "2027-01-09T15:00:00+09:00",
+            },
+          ],
+          event: { start: "2027-01-09T15:00:00+09:00", deleted: false },
+        });
+        expect(fake.writes()).toHaveLength(1);
+      }));
 
     test("버전이 다르거나 반복 일정에 다른 참석자가 있으면 되살리지 않는다", () =>
       withCalendar(async ({ fake, call }) => {
@@ -867,6 +972,33 @@ describe("지우기와 되살리기", () => {
         expect(fake.writes()).toHaveLength(0);
       }));
   });
+
+  test("되살리는 사이에 바뀌어 412 를 받으면 다시 보내지 않고 달라진 점을 알린다", () =>
+    withCalendar(async ({ fake, call }) => {
+      const store = new Store(fake);
+      const { etag } = store.put(MINE, { ...dentist, status: "cancelled" });
+      let reads = 0;
+      fake.route(`${eventsPath(MINE)}/dentist`, () => {
+        const read = json(store.get(MINE, "dentist"));
+        reads += 1;
+        if (reads === 1)
+          store.save(MINE, {
+            ...dentist,
+            status: "cancelled",
+            location: "5층",
+          });
+        return read;
+      });
+      const { body } = await call(RESTORE, target(etag));
+      expect(body.error).toMatchObject({
+        code: "GOOGLE_CALENDAR_TARGET_CHANGED",
+        changed: [{ field: "location", before: "3층", after: "5층" }],
+      });
+      expect(
+        fake.writes().map((write) => write.headers.get("if-match")),
+      ).toEqual([etag]);
+      expect(store.get(MINE, "dentist")!.status).toBe("cancelled");
+    }));
 
   test("이미 지운 일정은 다시 지우지 않고, 살아 있는 일정은 되살리지 않는다", () =>
     withCalendar(async ({ fake, call }) => {

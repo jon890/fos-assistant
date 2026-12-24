@@ -109,8 +109,33 @@ test("스킬이 일정이 바뀌었으면 카드로 묻게 하고, 됐는지 모
     ?.split("\n## ")[0];
   for (const phrase of ["calendar_id, id, etag, title, start", "`ask_user`"])
     expect(delegated).toContain(phrase);
+  // 답을 받은 뒤 새로 읽은 etag 를 쓰면, 기다리는 사이 또 바뀐 일정을 덮어쓴다.
+  const answered = delegated
+    ?.split("\n")
+    .find((line) => line.includes("사용자의 답이 오면"));
+  expect(answered).toContain("일정을 다시 읽지 않고, 질문에 보인 그 일정의");
+  for (const field of ["calendar_id", "id", "etag", "title", "start"])
+    expect(answered).toContain(`\`${field}\``);
+  expect(delegated).toMatch(
+    /다시 `GOOGLE_CALENDAR_TARGET_CHANGED` 가 나오면.*`ask_user` 로 한 번 더 묻는다/,
+  );
+  expect(skill).not.toMatch(/일정을 다시 읽어 그 `etag` 로/);
   const unknown = skill
     .split("\n")
     .find((line) => line.startsWith("- 됐는지 모르면"));
   expect(unknown).toContain("`achieved` 를 넣지 않는다");
+});
+
+test("스킬이 서버가 내는 거절 까닭마다 할 말을 갖는다", () => {
+  const source = readFileSync(join(root, "src/write-tools.ts"), "utf8");
+  const skill = readFileSync(
+    join(root, "skills/google-calendar/SKILL.md"),
+    "utf8",
+  );
+  const reasons = [...source.matchAll(/notEditable\("([a-z_]+)"/g)].map(
+    ([, reason]) => reason,
+  );
+  expect(reasons.length).toBeGreaterThan(0);
+  for (const reason of new Set(reasons))
+    expect(skill).toContain(`| \`${reason}\` |`);
 });

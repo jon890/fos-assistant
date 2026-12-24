@@ -536,10 +536,25 @@ export function registerWriteTools(register: RegisterTool) {
         },
         (now) => !!now && now.status !== "cancelled",
       );
+      const after = eventDetail(event, target.calendar);
+      // 내용 없이 온 지운 하루는 쓰기 전에 대조하지 못했다. 따로 옮겨 둔 하루가 원래 시각으로 돌아왔는지 여기서 본다.
+      const start = input.start.trim() ? momentArg(input.start).value : null;
+      const changed: Change[] = [];
+      if (verified && start !== null) {
+        if (!sameText(input.title, after.title))
+          changed.push({
+            field: "title",
+            before: input.title,
+            after: after.title,
+          });
+        if (start !== after.start)
+          changed.push({ field: "start", before: start, after: after.start });
+      }
       return {
         restored: true,
-        verified,
-        event: eventDetail(event, target.calendar),
+        verified: verified && !changed.length,
+        event: after,
+        ...(changed.length ? { changed } : {}),
         notice: NOTICE,
       };
     },

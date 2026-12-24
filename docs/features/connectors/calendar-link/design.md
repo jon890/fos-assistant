@@ -306,10 +306,14 @@ flowchart TD
 그렇게 보고하면 서버가 다른 방법으로 한 번 더 시키고, 맡긴 비서도 사용자에게 묻지 않고 조건을 풀어 다시 맡긴다. 2026-12-25 로컬 검증에서 이렇게 바뀐 일정을 덮어썼다.
 맡은 글에 ID 가 없고 그 시간에 일정이 없는데 같은 제목이 다른 시간에 있을 때도 "일정이 없다" 가 아니라 바뀐 것으로 다룬다.
 
+그대로 하라는 답을 받으면 질문에 보인 일정의 다섯 값을 그대로 넘긴다. 답을 기다리는 사이 또 바뀌었으면 서버가 다시 거절하고, 담당은 한 번 더 묻는다. 새로 읽은 `etag` 를 넣으면 이 대조가 소용없다.
+
 썼는지 모를 때(`GOOGLE_CALENDAR_WRITE_UNKNOWN`)도 같은 까닭으로 `achieved` 를 비운다. 다시 시키면 같은 쓰기가 두 번 될 수 있다.
 
 되살리기는 지운 일정의 상태를 되돌리는 요청이다. 명세는 지운 일정이 언젠가 사라진다고 적으므로, 내용이 남아 있지 않으면 새로 만들지 않고 휴지통 안내로 끝낸다.
 반복 일정에서 지운 하루는 명세가 ID 와 원래 시작만 보장한다. 제목과 시작이 없으면 `etag` 만 대조하고, 참석자와 비공개는 반복 전체를 읽어 본다. 반복 전체가 지워졌으면 되살리지 않는다.
+
+그 대신 되살린 뒤의 제목과 시작을 받은 값과 비교한다. 다르면 `verified` 를 거짓으로 두고 `changed` 에 전과 지금 값을 담아 알린다. 따로 옮겨 둔 하루가 원래 시각으로 돌아올 수 있어서다. 구글이 실제로 그렇게 답하는지는 확인하지 못했다.
 
 ## 타임트리 작업 지식
 
@@ -348,12 +352,20 @@ flowchart TD
 | `GOOGLE_CALENDAR_READ_ONLY` | 쓰기 권한이 없는 캘린더다. 비공개 일정만 가려진 쓰기 권한은 쓸 수 있는 것으로 본다 | 쓸 수 있는 캘린더를 고른다 |
 | `GOOGLE_CALENDAR_NOT_FOUND` | 캘린더나 일정이 없다 | 다시 찾는다 |
 | `GOOGLE_CALENDAR_TARGET_CHANGED` | 받은 `etag`, 제목, 시작 가운데 지금과 다른 것이 있다 | 달라진 점을 들어 그대로 할지 먼저 묻는다 |
-| `GOOGLE_CALENDAR_SERIES_NOT_ALLOWED` | 반복 일정 전체를 가리켰다 | 그날 것의 ID 로 하거나 앱에서 하도록 안내한다 |
-| `GOOGLE_CALENDAR_EVENT_NOT_EDITABLE` | 다른 참석자가 있거나 보통 일정이 아니다 | 일정 링크를 준다 |
+| `GOOGLE_CALENDAR_SERIES_NOT_ALLOWED` | 반복 일정 전체를 가리켰거나, 반복 일정의 그날 것을 옮기려 했다. 구글은 하루만 다른 캘린더로 옮기지 못한다 | 고치기와 지우기는 그날 것의 ID 로 한다. 전체와 옮기기는 앱에서 하도록 안내한다 |
+| `GOOGLE_CALENDAR_EVENT_NOT_EDITABLE` | 바꾸지 않는 일정이다. `reason` 이 까닭이고 아래 목록에 있다 | 까닭과 일정 링크를 준다 |
 | `GOOGLE_CALENDAR_RESTORE_UNAVAILABLE` | 지운 일정의 내용이 남아 있지 않다 | 휴지통 안내 |
 | `GOOGLE_CALENDAR_INVALID_INPUT` | 인자가 틀렸다 | 고쳐 다시 부른다 |
 | `GOOGLE_CALENDAR_WRITE_UNKNOWN` | 썼는지 확인하지 못했다(`outcome_unknown`) | 다시 부르지 않고 읽어 확인한다 |
 | `GOOGLE_CALENDAR_UNAVAILABLE` | 구글 장애, 시간 초과, 호출 한도 | 잠시 뒤 다시 |
+
+`GOOGLE_CALENDAR_EVENT_NOT_EDITABLE` 의 `reason`:
+
+- `other_guests`: 다른 참석자가 있다
+- `not_organizer`: 주최자가 아니라고 구글이 거절했다
+- `private_event`: 내용이 가려진 비공개 일정이다
+- `event_type`: 생일처럼 보통 일정이 아니다
+- `long_memo`: 잘려서 읽힌 긴 메모를 새 글로 바꾸려 했다
 
 ## PR 나눔
 
