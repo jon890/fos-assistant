@@ -420,7 +420,15 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 | 다시 보낸 설치가 또 `reload_pending` 이다 | 반영 맞추기가 새 시각을 적는다 |
 | 한 바인딩이 실패한다 | 경고 로그를 남기고 다음 바인딩으로 간다 |
 
-이 확인은 gateway 의 연결을 직접 보지 못한다. probe 가 성공해도 gateway 쪽 연결만 실패한 경우는 첫 실제 호출의 오류로 드러난다.
+예정 시각은 상한이다. 새 연결을 볼 수 있는 플러그인은 그 전에 끝난다.
+
+| 플러그인 | 새 설정을 읽었는지 아는 방법 |
+| --- | --- |
+| Control Plane 이 중계하는 원격 플러그인 | gateway 가 중계 주소로 `initialize` 와 `tools/list` 를 차례로 보낸다. 그 연결이 이번 설치 뒤에 열렸으면 `RelayConnectSignals` 가 예정 시각을 지금으로 당기고 다음 주기(30초 안)에 확인한다. `initialize` 없이 온 `tools/list` 는 옛 연결이 되풀이하는 요청이라 세지 않는다 |
+| 로컬 플러그인, 중계하지 않는 원격 플러그인 | 없다. 도구를 부르기 전에는 gateway 의 연결이 Control Plane 에 보이지 않아 예정 시각까지 기다린다 |
+
+연결을 연 시각은 JVM 메모리에 둔다. Control Plane 이 다시 떠 잃거나 신호를 놓치면 예정 시각까지 기다린다.
+당긴 뒤에도 `READY` 는 설치 상태와 probe 로 정한다. 중계 신호가 없는 플러그인은 gateway 의 연결을 직접 보지 못한다. probe 가 성공해도 gateway 쪽 연결만 실패한 경우는 첫 실제 호출의 오류로 드러난다.
 
 ### 정의 어긋남 점검
 
@@ -443,7 +451,21 @@ manifest 가 바뀐 뒤 설치가 다시 보내지지 않은 바인딩을 Contro
 
 이미 있던 서버의 정의나 값이 바뀐 설치와 뗀 이름을 다시 붙인 설치는 공유 gateway 를 재시작하지 않고 그 profile 의 그 서버만 껐다 켠다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)).
 `ConnectorBindingCycles` 가 반영 예정 확인과 같은 주기에 돈다. `IDLE_WAIT` 바인딩은 주인의 실행이 비거나 `assistant.connector.binding.cycle-idle-max`(10분)가 지나면 끄기 설치를 보내고, `OFF` 바인딩은 `apply-delay` 가 지나면 보통 설치로 켠다. 켠 설치의 반영 예정은 반영 예정 확인이 `READY` 로 만든다.
+도는 답을 지키는 것은 `IDLE_WAIT` 다. 끈 뒤의 `apply-delay` 는 gateway 가 옛 연결을 실제로 끊을 시간이고, 끊었는지 확인할 신호가 없어 중계하는 플러그인도 줄이지 않는다.
 단계는 보낸 요청이 아니라 설치의 답이 정하고, 자동 시도가 실패하면 실패 표시를 남기고 다시 집지 않는다. 단계 표와 실패 처리는 [연결 반영 자동화 설계](design.md) 가 갖는다.
+
+### 준비하는 중임을 알리기
+
+`connector_list` 는 준비하는 중인 연결의 `thisAgent` 를 `pending` 으로 주고, 언제 끝날지 알면 늦어도 준비되기까지 남은 분을 `readyInMinutes` 로 준다. 시간은 서버가 남은 단계로 셈하고(`ConnectorBinding.readyBy`) 말은 모델이 정한다.
+
+| 바인딩 | `readyInMinutes` |
+| --- | --- |
+| `IDLE_WAIT` | 주인의 실행이 지금 끝난다고 보고 끄고 켜는 두 번의 `apply-delay` 를 더한다 |
+| `OFF` | 다시 켤 때까지 남은 시간과 `apply-delay` 하나를 더한다 |
+| 반영 예정이 있다 | 예정 시각까지 남은 시간 |
+| 재시작을 기다린다, 첫 설치의 답을 기다린다 | 싣지 않는다. 언제 끝날지 모른다 |
+
+독립 기능이 자기 에이전트에서 준비하는 중이면 기본 비서도 `pending` 을 받고 `reason` 에서 그 에이전트를 안다. 비서는 그동안 맡기거나 로그인 카드를 띄우지 않는다(`ServiceConceptsInstructions`).
 
 ### 재시작 감지
 
