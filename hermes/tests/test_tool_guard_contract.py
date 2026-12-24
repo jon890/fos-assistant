@@ -116,21 +116,35 @@ class HermesToolSourceTest(unittest.TestCase):
         session 을 함께 넘긴다(키워드나 `**` 로 푼 dict 의 `"session_id"` 키).
         `tool_call_id` 는 넘기지 않는다.
         """
+        def calls(tree, name):
+            return [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                    and getattr(node.func, "id", getattr(node.func, "attr", None)) == name]
+
+        path, name = contract.TOOL_GUARD_CODE_DISPATCH
+        dispatch = next(node for node in ast.walk(ast.parse((self.root / path).read_text(encoding="utf-8")))
+                        if isinstance(node, ast.FunctionDef) and node.name == name)
+        forwarded = calls(dispatch, "handle_function_call")
+        self.assertEqual(1, len(forwarded), "%s 가 handle_function_call 을 부르는 곳이 하나가 아니다" % name)
+        self.assertIsNotNone(dispatch.args.kwarg, "%s 가 식별 칸을 **kwargs 로 받지 않는다" % name)
+        self.assertIn("task_id", {keyword.arg for keyword in forwarded[0].keywords})
+        self.assertIn(dispatch.args.kwarg.arg, {keyword.value.id for keyword in forwarded[0].keywords
+                                                if keyword.arg is None and isinstance(keyword.value, ast.Name)})
+
         for path in contract.TOOL_GUARD_CODE_CALLS:
             with self.subTest(path=path):
                 tree = ast.parse((self.root / path).read_text(encoding="utf-8"))
-                calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
-                         and getattr(node.func, "id", getattr(node.func, "attr", None)) == "handle_function_call"]
-                self.assertTrue(calls, "%s 에 handle_function_call 호출이 없다" % path)
+                found = calls(tree, name)
+                self.assertTrue(found, "%s 에 %s 호출이 없다" % (path, name))
                 # `**identity` 로 푼 dict 에 넣는 키다. `identity["session_id"] = ...` 꼴을 모은다.
                 unpacked = {target.slice.value for node in ast.walk(tree) if isinstance(node, ast.Assign)
                             for target in node.targets if isinstance(target, ast.Subscript)
                             and isinstance(target.slice, ast.Constant)}
-                for call in calls:
+                for call in found:
                     keywords = {keyword.arg for keyword in call.keywords}
                     if None in keywords:
                         keywords |= unpacked
-                    self.assertIn("task_id", keywords)
+                    # 셋째 위치 인자가 task_id 다
+                    self.assertTrue("task_id" in keywords or len(call.args) >= 3)
                     self.assertNotIn("tool_call_id", keywords)
                     self.assertIn("session_id", keywords)
 

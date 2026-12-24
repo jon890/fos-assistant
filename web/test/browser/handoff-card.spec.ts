@@ -206,11 +206,14 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
   }
 
   open = [];
+  const written = await page.getByTestId("user-message").count();
   await actions.getByRole("button", { name: "다 했어요", exact: true }).click();
   await expect(screen).toHaveCount(0);
-  await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
+  // 단추가 보낸 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 보낸 글을 안다
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     DEVICE_DONE,
   );
+  await expect(page.getByTestId("user-message")).toHaveCount(written);
   await expect(summary).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
@@ -558,10 +561,10 @@ test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만
 
   // 남은 카드를 마치면 그 글만 보낸다. 앞선 그만두기가 글을 보냈다면 메시지가 둘 늘어난다.
   await other.getByRole("button", { name: "다 했어요", exact: true }).click();
-  await expect(messages.last().locator("p")).toHaveText(
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     "[링크드인] 그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
   );
-  await expect(messages).toHaveCount(sent + 1);
+  await expect(messages).toHaveCount(sent);
   expect(closed).toEqual([
     { handoffId: HANDOFF.handoffId, outcome: "STOP" },
     { handoffId: linkedin.handoffId, outcome: "DONE" },

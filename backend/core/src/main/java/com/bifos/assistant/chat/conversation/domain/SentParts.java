@@ -47,9 +47,15 @@ public record SentParts(List<Part> parts) {
      * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
      * @param line 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. {@code CARRIED_OVER} 나 {@code STOPPED}, 아니면 null 이다(mid-turn-message 설계
      * 「다음 차례의 질문 행 조각」)
+     * @param card 카드 단추가 만든 이어 가기 글이면 참, 아니면 null 이다. 화면이 이 조각을 그리지 않는다. 실행 입력과 저장한 본문은 다른 글과 같다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line) {
+    public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card) {
+
+        public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line) {
+            this(pendingId, length, sentAt, replyMessageId, resume, line, null);
+        }
+
 
         public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume) {
             this(pendingId, length, sentAt, replyMessageId, resume, null);
@@ -65,6 +71,13 @@ public record SentParts(List<Part> parts) {
             this(pendingId, length, sentAt, null, null);
         }
     }
+
+
+    /** 대기 줄을 거치지 않고 바로 보낸 카드 이어 가기 글의 경계다. 대기 번호가 없어 0 이다. */
+    public static SentParts ofCard(String content, Instant sentAt) {
+        return new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, true)));
+    }
+
 
     /** 가리킨 메시지가 있는 글과 그 글이다. */
     public record PartReply(Long replyMessageId, String text) {
@@ -134,7 +147,7 @@ public record SentParts(List<Part> parts) {
     public String encode() {
         List<StoredPart> stored = parts.stream()
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
-                part.line() == null ? null : part.line().name()))
+                part.line() == null ? null : part.line().name(), part.card()))
             .toList();
         return JSON.writeValueAsString(new Stored(VERSION, stored));
     }
@@ -153,7 +166,7 @@ public record SentParts(List<Part> parts) {
             }
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
-                    ResumeRef.readable(part.resume()), lineOf(part.line())))
+                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card()))
                 .toList());
         } catch (JacksonException | DateTimeParseException ex) {
             return null;
@@ -179,7 +192,7 @@ public record SentParts(List<Part> parts) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume, String line) {
+    private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume, String line, Boolean card) {
 
         boolean incomplete() {
             return pendingId == null || length == null || length < 0 || sentAt == null;

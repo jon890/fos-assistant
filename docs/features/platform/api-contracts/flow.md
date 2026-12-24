@@ -19,7 +19,8 @@ flowchart TD
   types[웹이 개발 서버, 빌드, 테스트 전에 계약 타입을 만든다]:::web
   use[웹 라우트와 JSON, SSE 를 읽는 코드가 생성 타입을 쓴다]:::web
   main[PR 이 main 에 머지된다]:::cp
-  version[contract-version workflow 가 버전 PR 을 열거나 고친다]:::cp
+  version[version-contract workflow 가 버전 PR 을 열거나 고친다]:::cp
+  automerge[version-automerge workflow 가 CI 를 통과한 버전 PR 을 확인하고 머지한다]:::cp
 
   edit --> lint
   edit --> paths
@@ -28,7 +29,7 @@ flowchart TD
   lint --> main
   paths --> main
   mock --> main
-  main --> version
+  main --> version --> automerge
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
@@ -47,12 +48,14 @@ flowchart TD
 
 - 필수 필드가 빠지거나 타입과 null 허용이 계약과 다르면 대조 테스트가 실패한다. 계약에 없는 필드는 경고로 남긴다.
 - App 토큰이 없으면 버전 workflow 가 실패하고 변경 조각은 main 에 남는다.
+- 버전 PR 에 사람의 커밋이나 조각을 반영한 결과 밖의 변경이 있으면 자동으로 머지하지 않고 까닭을 PR 댓글로 남긴다.
 
 ## 지금 동작
 
 - 계약이 `contracts/control-plane/` 에 있고, 경로와 메서드, 오류 code 목록을 백엔드 테스트(`ContractPathsTest`, `ErrorCodeContractTest`)가 코드와 대조한다.
 - CI 의 `quality` 잡이 Redocly lint 를 경고까지 실패로 돌리고, `unit` 잡이 변경 조각을 검사한다(`scripts/contracts/changes.ts check`).
-- main 에 `contracts/changes/` 조각이 들어오면 `contract-version` workflow 가 버전 PR 을 열거나 고친다. App 토큰이 없으면 workflow 가 실패하고 조각은 main 에 남는다.
+- main 에 `contracts/changes/` 조각이 들어오면 `version-contract` workflow 가 버전 PR 을 열거나 고친다. App 토큰이 없으면 workflow 가 실패하고 조각은 main 에 남는다.
+- 버전 PR 이 CI 를 통과하면 `version-automerge` workflow 가 변경이 조각을 반영한 결과와 같은지 확인하고 머지한다.
 - 서버는 API 문서와 Swagger UI 를 내지 않는다.
 - 기억, 브라우저, 플랫폼, 에이전트, 먼저 살펴보기 API 는 MockMvc 로 받은 응답을 계약과 대조한다. 필수 필드가 빠지거나 타입과 null 허용이 다르면 실패하고, 계약에 없는 필드는 경고로 남긴다. 브라우저 화면의 SSE 는 이벤트 이름으로, 알림 SSE 는 본문의 `type` 으로 스키마를 고른다.
 - 웹은 개발 서버, 빌드, 타입 검사, Node 테스트 전에 계약 타입을 공용 웹 패키지에 만든다. 앱으로 가져오는 기존 경로에서도 같은 타입을 쓴다.

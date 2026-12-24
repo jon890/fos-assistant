@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class SubtaskReportRulesTest {
 
@@ -128,6 +129,31 @@ class SubtaskReportRulesTest {
         assertThat(cleaned.fields()).extracting(Field::stage).containsExactly("find", "pick", null);
         assertThat(cleaned.recorded(7L, Instant.EPOCH).steps()).as("저장할 때도 단계 보고를 지킨다").isTrue();
         assertThat(RULES.clean(report("끝", List.of())).steps()).as("옛 보고와 단계가 아닌 보고는 거짓이다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막아 멈췄다는 보고는 이루지 못한 것이고, 목표를 이뤘다는 보고면 막힘 칸을 지운다")
+    void keepsSiteBlockedOnlyWhenNotAchieved() {
+        SubtaskReport blocked = RULES.clean(new SubtaskReport(null, null, "막힘", List.of(), null, null, null, null, false, null, true));
+        SubtaskReport achieved = RULES.clean(new SubtaskReport(null, null, "다른 곳에서 찾음", List.of(), null, null, null, null, false, true, true));
+
+        assertThat(blocked.siteBlocked()).isTrue();
+        assertThat(blocked.achieved()).as("achieved 를 빠뜨려도 끝남으로 세지 않는다").isFalse();
+        assertThat(blocked.recorded(7L, Instant.EPOCH).siteBlocked()).as("저장할 때도 막힘을 지킨다").isTrue();
+        assertThat(achieved.siteBlocked()).isFalse();
+        assertThat(achieved.achieved()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("막힘 칸이 없던 때 저장한 보고도 읽고 막히지 않은 것으로 본다")
+    void readsReportStoredBeforeSiteBlocked() {
+        SubtaskReport stored = JsonMapper.builder().build()
+            .readValue("{\"summary\":\"못 했다\",\"fields\":[],\"steps\":false,\"achieved\":false}", SubtaskReport.class);
+
+        assertThat(stored.siteBlocked()).isFalse();
+        assertThat(stored.achieved()).isFalse();
     }
 
 
