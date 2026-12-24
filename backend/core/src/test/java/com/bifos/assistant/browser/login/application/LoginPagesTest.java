@@ -418,7 +418,7 @@ class LoginPagesTest {
         real.ended(USER, ended, clock.instant());
 
         doReturn(Optional.of(reopened)).when(real).digest(USER, "T1", List.of());
-        assertThat(after.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+        assertThat(after.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
         assertThat(judge.runs).as("같은 화면").isEmpty();
 
         doReturn(Optional.of(screen("https://www.example.com/", "로그인"))).when(real).digest(USER, "T1", List.of());
@@ -433,5 +433,20 @@ class LoginPagesTest {
         doReturn(Optional.of(reopened)).when(real).digest(USER, "T1", List.of());
         after.screen(USER, ORIGIN, ROOT, "T1", true);
         assertThat(judge.runs).as("2분이 지난 화면").hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("방금 끝을 봤다고 한 화면이라도 비서가 로그인이 필요하다고 직접 알리면 끝 판단이 틀렸을 수 있어 다시 판단한다")
+    void requestedLoginIsJudgedEvenRightAfterTheEnd() {
+        LoginScreens real = spy(new LoginScreens(mock(BrowserLoginDriver.class), mock(LoginReads.class), mock(BrowserLoginLink.class), mock(BrowserLoginHold.class)));
+        LoginPages after = new LoginPages(mock(BrowserLoginDriver.class), real, new LoginJudge(judge.port), clock);
+        LoginScreenDigest ended = screen("https://www.example.com/", "로그인");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
+        real.ended(USER, ended, clock.instant());
+        doReturn(Optional.of(ended)).when(real).digest(USER, "T1", List.of());
+
+        assertThat(after.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+        assertThat(judge.runs).hasSize(1);
     }
 }

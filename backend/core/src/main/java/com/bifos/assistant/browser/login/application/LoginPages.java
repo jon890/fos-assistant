@@ -187,8 +187,9 @@ public class LoginPages {
     private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
         Instant now = clock.instant();
         prune(now);
-        if (elements.justEnded(userId, digest, now)) {
-            // 방금 그 로그인의 끝을 이 화면에서 봤다. 이어 가는 실행이 같은 화면을 처음 본 화면으로 다시 판단하지 않는다
+        if (!loginRequested && elements.justEnded(userId, digest, now)) {
+            // 방금 그 로그인의 끝을 이 화면에서 봤다. 이어 가는 실행이 같은 화면을 처음 본 화면으로 다시 판단하지 않는다. 비서가 로그인이 필요하다고 직접
+            // 알렸으면 앞의 끝 판단이 틀렸을 수 있어 다시 판단한다
             log.info("login screen judge skipped reason=just_ended site={}", site);
             return ScreenVerdict.NOT_LOGIN;
         }
