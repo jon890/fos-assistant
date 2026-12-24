@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 모델이 JSON 으로 답하는 칸에 Hermes 가 비밀값으로 보는 이름이 없는지 본다(hermes/docs/contract/runs-api.md 의 「마지막 답의 비밀값을 가린다」). Hermes 는 마지막 답의
- * {@code "password": 4} 를 {@code "password": "***"} 로 바꿔 서버가 번호를 읽지 못한다. 실제 가리기 함수와의 대조는 {@code hermes/tests/test_answer_redaction_contract.py} 가 한다.
+ * {@code "password": 4} 를 {@code "password": "***"} 로 바꿔 서버가 번호를 읽지 못한다. 실제 가리기 함수와의 대조는 {@code hermes/tests/contract/test_answer_redaction_contract.py} 가 한다.
  */
 @DisplayName("모델이 답하는 JSON 의 칸 이름")
 class ModelAnswerFieldNamesTest {

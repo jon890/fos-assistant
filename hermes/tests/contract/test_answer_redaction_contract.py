@@ -17,12 +17,13 @@ import sys
 import tempfile
 import unittest
 
+import shared_path  # noqa: F401
 import hermes_contract as contract
 
 
 SOURCE_ENV = "HERMES_SOURCE"
 REQUIRED_ENV = "HERMES_CONTRACT_REQUIRED"
-BACKEND = pathlib.Path(__file__).resolve().parents[2] / "backend"
+BACKEND = pathlib.Path(__file__).resolve().parents[3] / "backend"
 # `"이름":` 과 Java 글 안의 `\"이름\":` 이다. 삼항 연산의 `"a" : "b"` 는 콜론 앞에 빈칸이 있어 걸리지 않는다.
 FIELD_RE = re.compile(r'\\?"([A-Za-z0-9_.-]{1,64})\\?":')
 VALUES = ("4", '"값"', '"a8F3kd93jfLq02mZx81"')
