@@ -1,3 +1,4 @@
+/* oxlint-disable fos/theme-colors -- 서비스의 브랜드 색은 테마와 상관없이 같아야 알아본다. 이 표에만 hex 로 둔다(rule-56 의 예외) */
 /**
  * 로그인 카드가 그리는 서비스 표시(색과 글자 아이콘)다. 모양은 `docs/features/browser/in-chat-login/design.md` 의 「로그인 카드 모양(시안 B)」 이 갖는다.
  *
@@ -50,7 +51,6 @@ function row(
   return { site, letter, color, fg, ...more };
 }
 
-// 서비스의 브랜드 색은 테마와 상관없이 같아야 알아본다. 테마 토큰으로 바꿀 수 없어 이 표에만 hex 로 둔다(rule-56 의 예외).
 const ENTRIES: readonly Entry[] = [
   row("naver.com", "N", "#03C75A", WHITE, {
     ring: "#03A94D",
