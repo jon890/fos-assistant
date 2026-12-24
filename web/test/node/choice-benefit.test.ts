@@ -14,6 +14,7 @@ import {
   unlinkedComparisons,
 } from "../../src/lib/choice-benefit.ts";
 import {
+  chargeOf,
   commitBlocked,
   commitLabel,
   initialPick,
@@ -761,6 +762,36 @@ test("보유 포인트가 주문 합계보다 많아도 다른 카드로 쓸 수
       row.chargeKrw,
     ]),
     [["다른카드 •••• 5678", 19999, 1]],
+  );
+});
+
+test("포인트를 쓰면 쿠폰이 빠져 카드의 합계가 기준 합계보다 커지면 기준 합계만큼의 포인트를 그 카드의 줄로 셈하고 가능한 조합으로도 보인다", () => {
+  const choice = gift({
+    cardId: CARD,
+    orderTotalKrw: 18000,
+    conditions: {
+      ...conditions,
+      balanceKrw: 30000,
+      usableKrw: 30000,
+      combinations: [
+        { pointsKrw: 0, discountKrw: 2000, orderTotalKrw: 18000 },
+        { unavailableReason: WHY },
+        { cardId: CARD2, discountKrw: 0, orderTotalKrw: 20000 },
+      ],
+    },
+  });
+  const other = { pointsKrw: 18000, cardId: CARD2 };
+  assert.equal(chargeOf(choice, other), 2000);
+  assert.equal(commitBlocked(choice, other), null);
+  // 읽은 카드의 줄이 없는 카드는 카드 없는 줄의 까닭을 보인다.
+  assert.equal(commitBlocked(choice, { ...other, cardId: CARD }), WHY);
+  assert.deepEqual(
+    otherCombinations(choice, { pointsKrw: 0, cardId: CARD }).map((row) => [
+      row.label,
+      row.pointsKrw,
+      row.chargeKrw,
+    ]),
+    [["다른카드 •••• 5678", 18000, 2000]],
   );
 });
 
