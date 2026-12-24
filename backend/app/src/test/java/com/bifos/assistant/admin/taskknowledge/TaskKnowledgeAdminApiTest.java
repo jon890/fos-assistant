@@ -499,8 +499,8 @@ class TaskKnowledgeAdminApiTest {
         long id = proposal.path("id").asLong();
         assertThat(body(call(member, "GET", USER_API + "?site=example-org", null), 200).at("/0/proposals/0/id").asLong()).isEqualTo(id);
         long blockId = transactions.execute(status -> {
-            var metadata = new TaskProposal(TaskProposal.Kind.BLOCKED,
-                "example-org", "PLAYBOOK.md", "history", List.of("a".repeat(64)), null, false, null, false);
+            var metadata = TaskProposal.of(TaskProposal.Kind.BLOCKED, "example-org", "PLAYBOOK.md", "history", false)
+                .withProposer("a".repeat(64));
             return memories.save(Memory.proposedForService(metadata, "이 절에서 막혔어요.", "b".repeat(64), Instant.now())).id();
         });
         var files = exampleFiles();
@@ -534,8 +534,7 @@ class TaskKnowledgeAdminApiTest {
         String siblingPath = "references/access.md";
         var main = edits.read(site, PlaybookFormat.MAIN).file();
         var sibling = edits.read(site, siblingPath).file();
-        var proposal = new TaskProposal(TaskProposal.Kind.NEW_PLAYBOOK,
-            site, null, "pending-section", List.of("c".repeat(64)), null, false, null, false);
+        var proposal = TaskProposal.of(TaskProposal.Kind.NEW_PLAYBOOK, site, null, "pending-section", false).withProposer("c".repeat(64));
         long id = memories.save(Memory.proposedForService(proposal, "메뉴를 열어 확인한다.", "d".repeat(64), clock.instant())).id();
         String duplicateSection = "\n## 다시 확인 {#concurrent-step}\n화면을 다시 열어 확인한다.\n";
 

@@ -51,14 +51,19 @@ public class OwnTaskProposals {
 
 
     /**
-     * 지금 실행에 줄 수 있는 제안을 절마다 하나씩 낸다. 버린 적이 있거나 바탕 절이 바뀐 제안은 주지 않는다.
+     * 지금 실행에 줄 수 있는 제안을 절마다 하나씩 낸다. 버린 적이 있거나, 요청자가 막혔거나, 바탕 절이 바뀐 제안은 주지 않는다.
      *
      * @param now 지금 공용 원문. 없으면 비어 있다
      */
     public List<PendingProposal> usable(CurrentUser user, String site, Optional<PlaybookSite> now) {
+        List<Memory> rows = open(user.id(), site);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        String proposer = fingerprints.proposer(user.id());
         Map<String, PendingProposal> sections = new LinkedHashMap<>();
-        for (Memory row : open(user.id(), site)) {
-            if (usable(row.taskProposal(), now)) {
+        for (Memory row : rows) {
+            if (usable(row.taskProposal(), now, proposer)) {
                 sections.putIfAbsent(row.taskProposal().section(), pending(row));
             }
         }
@@ -66,8 +71,8 @@ public class OwnTaskProposals {
     }
 
 
-    static boolean usable(TaskProposal proposal, Optional<PlaybookSite> now) {
-        return !proposal.rejectedBefore() && TaskProposalBases.unchanged(proposal, now);
+    static boolean usable(TaskProposal proposal, Optional<PlaybookSite> now, String proposer) {
+        return !proposal.rejectedBefore() && !proposal.hasFailed(proposer) && TaskProposalBases.unchanged(proposal, now);
     }
 
 
@@ -99,16 +104,16 @@ public class OwnTaskProposals {
 
     @Transactional
     public void withdraw(CurrentUser user, Long id) {
-        if (!remove(user.id(), id, null)) {
+        if (!remove(user.id(), id)) {
             throw new ApiException(ErrorCode.MEMORY_NOT_FOUND, "이미 처리됐거나 없는 제안이에요.");
         }
     }
 
 
     /**
-     * 비서가 제안대로 한 결과를 적는다. 막혔으면 그 사람을 제안에서 뺀다.
+     * 비서가 제안대로 한 결과를 적는다. 막혔으면 그 사람을 제안에서 빼고 막혔다고 남긴다.
      *
-     * @param readRefs 같은 실행 트리가 읽은 참조. 여기 없는 참조는 바꾸지 않는다
+     * @param readRefs 요청자의 같은 대화가 읽은 참조. 제안은 낸 사람에게만 주므로 여기 있으면 요청자가 낸 것이다. 여기 없는 참조는 바꾸지 않는다
      * @return 바꾼 제안 수
      */
     @Transactional
@@ -121,10 +126,9 @@ public class OwnTaskProposals {
                 continue;
             }
             Long id = Long.valueOf(match.group(1));
-            int revision = Integer.parseInt(match.group(2));
             if (followed) {
-                changed += entries.recordProposal(id, revision, today);
-            } else if (remove(user.id(), id, revision)) {
+                changed += entries.recordProposal(id, Integer.parseInt(match.group(2)), today);
+            } else if (fail(user.id(), id)) {
                 changed++;
             }
         }
@@ -132,10 +136,48 @@ public class OwnTaskProposals {
     }
 
 
-    /** 그 사람을 제안에서 뺀다. 남은 제안자가 없으면 닫고 원문을 비운다. 관리자가 먼저 닫았으면 바꾸지 않는다. */
-    private boolean remove(Long userId, Long id, Integer revision) {
+    /**
+     * 그 대화가 읽었지만 이번에 결과를 받지 못한 요청자의 열린 제안이다. 써 보았는지는 비서만 알므로 참조만 돌려준다.
+     *
+     * @param readRefs 같은 실행 트리가 읽은 참조
+     */
+    public List<String> unreported(CurrentUser user, Set<String> readRefs, List<String> refs) {
+        if (readRefs.stream().noneMatch(ref -> proposal(ref) && !refs.contains(ref))) {
+            return List.of();
+        }
+        return open(user.id(), null).stream().map(OwnTaskProposals::pending).map(item -> item.ref() + "@" + item.version())
+            .filter(ref -> readRefs.contains(ref) && !refs.contains(ref)).toList();
+    }
+
+
+    public static boolean proposal(String ref) {
+        return REF.matcher(ref).matches();
+    }
+
+
+    /**
+     * 막혔다고 적는다. 한 줄의 글은 다시 열려도 같으므로 읽은 뒤 버전이 올랐어도 적는다. 같은 실행이 먼저 새 제안으로 대신했거나 거둔 줄에도 적어, 같은 글이 다시
+     * 와도 그 사람에게 주지 않게 한다. 관리자가 받아들인 줄은 바꾸지 않는다.
+     */
+    private boolean fail(Long userId, Long id) {
         Memory row = entries.lockProposal(id).orElse(null);
-        if (row == null || row.status() != MemoryStatus.PROPOSED || !row.taskProposal().route() || revision != null && row.revision() != revision) {
+        if (row == null || row.status() == MemoryStatus.ACCEPTED || !row.taskProposal().route()) {
+            return false;
+        }
+        String proposer = fingerprints.proposer(userId);
+        TaskProposal before = row.taskProposal();
+        if (before.hasFailed(proposer) && !before.proposers().contains(proposer)) {
+            return false;
+        }
+        close(row, before.failedBy(proposer), clock);
+        return true;
+    }
+
+
+    /** 그 사람을 제안에서 뺀다. 남은 제안자가 없으면 닫고 원문을 비운다. 관리자가 먼저 닫았으면 바꾸지 않는다. */
+    private boolean remove(Long userId, Long id) {
+        Memory row = entries.lockProposal(id).orElse(null);
+        if (row == null || row.status() != MemoryStatus.PROPOSED || !row.taskProposal().route()) {
             return false;
         }
         String proposer = fingerprints.proposer(userId);
@@ -149,8 +191,14 @@ public class OwnTaskProposals {
 
     /** 호출자가 줄을 잠그고 제안자를 확인했다. */
     static void leave(Memory row, String proposer, Clock clock) {
-        TaskProposal next = row.taskProposal().withoutProposer(proposer);
-        row.updateTaskProposal(next, next.proposers().isEmpty() ? MemoryStatus.REJECTED : MemoryStatus.PROPOSED, "", clock.instant());
+        close(row, row.taskProposal().withoutProposer(proposer), clock);
+    }
+
+
+    /** 제안자가 남은 열린 줄만 열어 둔다. 이미 닫힌 줄은 닫힌 채 대상 칸만 바뀐다. */
+    private static void close(Memory row, TaskProposal next, Clock clock) {
+        boolean open = row.status() == MemoryStatus.PROPOSED && !next.proposers().isEmpty();
+        row.updateTaskProposal(next, open ? MemoryStatus.PROPOSED : MemoryStatus.REJECTED, "", clock.instant());
     }
 
 

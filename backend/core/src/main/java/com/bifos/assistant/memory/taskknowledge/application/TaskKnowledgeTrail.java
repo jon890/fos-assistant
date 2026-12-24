@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class TaskKnowledgeTrail {
     /** Hermes 가 도구 시작 사건에 적는 읽기 도구의 이름이다. */
     public static final String READ_TOOL = "mcp__fos_assistant__task_knowledge_read";
+    private static final String READ = "TASK_KNOWLEDGE_READ";
     private static final String INTERNAL = "internal";
     private static final String EXTERNAL = "external";
 
@@ -34,6 +35,12 @@ public class TaskKnowledgeTrail {
 
     public Set<String> readsOf(Long rootExecutionId) {
         return new HashSet<>(recorded.taskKnowledgeRefs(trees.treeIds(rootExecutionId)));
+    }
+
+
+    /** 그 대화가 읽은 참조다. 앞 답에서 읽은 제안대로 이어서 일하다 막힌 것도 적을 때 쓴다. 중지되거나 실패한 실행이 읽은 것은 뺀다. */
+    public Set<String> readsInConversation(Long conversationId) {
+        return new HashSet<>(recorded.refsInConversation(conversationId, READ));
     }
 
 
@@ -72,7 +79,7 @@ public class TaskKnowledgeTrail {
 
 
     public void read(Long executionId, String ref, String version, String mode, String callId) {
-        sources.append(executionId, new ContextSourceRef("TASK_KNOWLEDGE_READ", ref + "@" + version, mode, "UNKNOWN"), callId);
+        sources.append(executionId, new ContextSourceRef(READ, ref + "@" + version, mode, "UNKNOWN"), callId);
     }
 
 

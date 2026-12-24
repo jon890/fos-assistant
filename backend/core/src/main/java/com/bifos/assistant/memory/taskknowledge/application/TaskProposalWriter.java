@@ -38,6 +38,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class TaskProposalWriter {
+    /** 막힌 화면과 까닭을 적는 한 문장의 상한이다. */
+    public static final int BLOCK_REASON_MAX = 200;
+
     private final TaskKnowledgeTrail trail;
     private final ServicePlaybooks playbooks;
     private final TaskKnowledgeRepository entries;
@@ -72,13 +75,29 @@ public class TaskProposalWriter {
         }
         var playbook = playbooks.find(site);
         String path = playbook.map(current -> pathFor(current.playbook(), section)).orElse(null);
-        var proposal = new TaskProposal(playbook.isPresent() ? Kind.FIX : Kind.NEW_PLAYBOOK, site, path, section, List.of(), null, false,
-            null, !visited);
+        var proposal = TaskProposal.of(playbook.isPresent() ? Kind.FIX : Kind.NEW_PLAYBOOK, site, path, section, !visited);
         return store(user, proposal, content.strip(), null, trail.readsOf(root));
     }
 
 
-    public void recordBlocks(CurrentUser user, Long root, List<PlaybookReadRef> blocked) {
+    /** 막힌 까닭을 관리자에게 보일 수 있는 글인지 본다. 제안과 같은 개인정보 검사를 거친다. */
+    public void requireBlockReason(CurrentUser user, String reason) {
+        if (!validText(reason, BLOCK_REASON_MAX)) {
+            throw new ApiException(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_INVALID, "막힌 화면과 까닭이 비었거나 형식이 맞지 않아 저장하지 않았어요.");
+        }
+        AppUser account = userForProposal(user);
+        if (account != null && privacy.containsPrivateData(account, reason)) {
+            throw new ApiException(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE, "개인정보가 들어 있어 막힌 까닭을 저장하지 않았어요.");
+        }
+    }
+
+
+    /**
+     * 이 실행이 직접 다룬 사이트의 공용 절이 막혔다고 관리자에게 남긴다. 같은 버전의 같은 절에서 막힌 것은 한 줄로 묶고 처음 온 까닭을 둔다.
+     *
+     * @param reason 막힌 화면과 까닭. 부르는 쪽이 {@link #requireBlockReason} 을 먼저 거친다
+     */
+    public void recordBlocks(CurrentUser user, Long root, List<PlaybookReadRef> blocked, String reason) {
         if (blocked.isEmpty()) {
             return;
         }
@@ -93,9 +112,8 @@ public class TaskProposalWriter {
                 .ifPresent(file -> {
                     String site = PlaybookFormat.siteOf(file.documentKey());
                     if (visited.contains(site) && PlaybookFormat.validSection(reference.section())) {
-                        var proposal = new TaskProposal(Kind.BLOCKED, site, PlaybookFormat.pathOf(file.documentKey()),
-                            reference.section(), List.of(), null, false, null, false);
-                        store(user, proposal, "이 절을 따라 작업하다 막혔어요.", reference.versionTag(), Set.of());
+                        var proposal = TaskProposal.of(Kind.BLOCKED, site, PlaybookFormat.pathOf(file.documentKey()), reference.section(), false);
+                        store(user, proposal, reason.strip(), reference.versionTag(), Set.of());
                     }
                 });
         }
@@ -103,11 +121,16 @@ public class TaskProposalWriter {
 
 
     private static void requireValid(String section, String content) {
-        if (!PlaybookFormat.validSection(section) || content.isBlank() || content.length() > TaskKnowledge.CONTENT_MAX
-            || content.codePoints().anyMatch(code -> Character.getType(code) == Character.FORMAT
-                || Character.isISOControl(code) && code != '\n' && code != '\r' && code != '\t')) {
+        if (!PlaybookFormat.validSection(section) || !validText(content, TaskKnowledge.CONTENT_MAX)) {
             throw new ApiException(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_INVALID, "공용 제안의 절이나 글의 형식이 맞지 않아 저장하지 않았어요.");
         }
+    }
+
+
+    private static boolean validText(String content, int max) {
+        return !content.isBlank() && content.length() <= max
+            && content.codePoints().noneMatch(code -> Character.getType(code) == Character.FORMAT
+                || Character.isISOControl(code) && code != '\n' && code != '\r' && code != '\t');
     }
 
 
@@ -164,15 +187,18 @@ public class TaskProposalWriter {
             .filter(row -> row.status() == MemoryStatus.PROPOSED && ownRoute(row.taskProposal(), proposal, proposer)).toList();
         for (Memory row : replaced) {
             // 읽을 수 있는 옛 제안을 안 읽고 새로 내면 거기에만 있던 길이 사라진다.
-            if (OwnTaskProposals.usable(row.taskProposal(), now) && !readRefs.contains("proposal:" + row.id() + "@r" + row.revision())) {
+            if (OwnTaskProposals.usable(row.taskProposal(), now, proposer) && !readRefs.contains("proposal:" + row.id() + "@r" + row.revision())) {
                 return ProposalSubmission.READ_FIRST;
             }
         }
+        // 들은 사실로 낸 옛 제안을 대신한 글에는 그 사실이 옮겨 적혔을 수 있다. 관리자가 모두 화면에서 본 길로 읽지 않게 표시를 잇는다.
+        boolean carried = replaced.stream().anyMatch(row -> row.taskProposal().includesHeard());
+        TaskProposal next = proposal.withHeard(proposal.heard(), proposal.includesHeard() || carried);
         if (existing == null) {
             String base = read.isPresent() ? read.get().base() : current;
-            memories.saveAndFlush(Memory.proposedForService(proposal.withBase(base), content, key, clock.instant()));
+            memories.saveAndFlush(Memory.proposedForService(next.withBase(base), content, key, clock.instant()));
         } else {
-            join(existing, proposal, content, proposer, readCurrent ? current : existing.taskProposal().baseSection());
+            join(existing, next, content, proposer, readCurrent ? current : existing.taskProposal().baseSection());
         }
         replaced.forEach(row -> OwnTaskProposals.leave(row, proposer, clock));
         return ProposalSubmission.STORED;
@@ -187,8 +213,10 @@ public class TaskProposalWriter {
     /** 이 실행이 지금 절을 읽지 않았으면 부르는 쪽이 줄에 있던 바탕을 준다. 읽지 않고 낸 옛 글이 새 절에서 찾은 길로 보이지 않게 한다. */
     private void join(Memory existing, TaskProposal proposal, String content, String proposer, String base) {
         TaskProposal before = existing.taskProposal();
-        // 한 번이라도 사이트에서 일한 실행이 낸 글이면 뒤에 사용자가 같은 말을 해도 사용자의 말로 보지 않는다.
-        TaskProposal next = before.withProposer(proposer).withBase(base).withHeard(before.heard() && proposal.heard());
+        // 한 번이라도 사이트에서 일한 실행이 낸 글이면 뒤에 사용자가 같은 말을 해도 사용자의 말로만 보지 않는다.
+        // 거꾸로 한 번이라도 들은 글이면 관리자에게 보일 표시는 남긴다.
+        TaskProposal next = before.withProposer(proposer).withBase(base).withHeard(before.heard() && proposal.heard(),
+            before.includesHeard() || proposal.includesHeard());
         existing.updateTaskProposal(next, MemoryStatus.PROPOSED, content, clock.instant());
     }
 }

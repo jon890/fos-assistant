@@ -8,6 +8,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteResult;
@@ -29,6 +30,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,11 +107,13 @@ public class McpTaskKnowledgeWrites {
                     writeShape(List.of("site", "section", "proposal"), List.of("topic", "title", "content", "item_id", "overlay", "expected_revision")),
                     writeShape(List.of("topic", "title", "content"), List.of("site", "section", "overlay", "proposal", "item_id", "expected_revision")),
                     writeShape(List.of("item_id", "expected_revision", "content"), List.of("site", "topic", "section", "title", "overlay", "proposal")))),
-            definition(RESULT, "같은 실행 트리에서 읽은 공용 절, overlay, 검토 전 제안(pending), 주제 요령의 ref 를 준다. 그대로 끝냈으면 followed, 막혔으면 failed 를 쓴다. "
-                + "검토 전 제안대로 하다 막혔으면 그 제안의 ref 로 failed 를 쓴다. 그러면 다시 받지 않고 공용 절로 간다. "
-                + "이 실행에서 직접 다룬 사이트의 공용 절이 막혔으면 관리자에게 막힘 제안을 남긴다.",
+            definition(RESULT, "읽은 공용 절, overlay, 검토 전 제안(pending), 주제 요령의 ref 를 준다. 그대로 끝냈으면 followed, 막혔으면 failed 를 쓴다. 결과가 다르면 나눠 부른다. "
+                + "검토 전 제안대로 하다 막혔으면 공용 절로 일을 마쳤어도 그 제안의 ref 로 failed 를 쓴다. 그러면 다시 받지 않는다. 막힌 글을 새 proposal 에 옮겨 적지 않는다. "
+                + "공용 절의 ref 로 failed 를 쓸 때는 reason 에 막힌 화면과 까닭을 한 문장으로 적는다. 이 실행에서 직접 다룬 사이트면 관리자가 그 문장을 보고 절을 고친다. "
+                + "예: 주문 목록 화면에 절이 말한 기간 단추가 없고 연도 목록만 있다. reason 에도 이름, 주소, 계정, 주문번호, 상품명, 금액은 쓰지 않는다.",
                 Map.of("refs", Map.of("type", "array", "minItems", 1, "maxItems", MAX_REFS, "items", text(REF_MAX)),
-                    "outcome", Map.of("type", "string", "enum", List.of("followed", "failed"))),
+                    "outcome", Map.of("type", "string", "enum", List.of("followed", "failed")),
+                    "reason", text(TaskProposalWriter.BLOCK_REASON_MAX)),
                 List.of("refs", "outcome"), List.of()));
     }
 
@@ -163,8 +167,9 @@ public class McpTaskKnowledgeWrites {
     public static boolean acceptsResult(JsonNode args) {
         JsonNode refs = args.path("refs");
         JsonNode outcome = args.path("outcome");
-        return args.isObject() && args.size() == 2 && refs.isArray() && !refs.isEmpty() && refs.size() <= MAX_REFS
+        return args.isObject() && args.size() == (args.has("reason") ? 3 : 2) && refs.isArray() && !refs.isEmpty() && refs.size() <= MAX_REFS
             && outcome.isString() && Set.of("followed", "failed").contains(outcome.asString())
+            && (!args.has("reason") || validText(args.path("reason"), TaskProposalWriter.BLOCK_REASON_MAX))
             && StreamSupport.stream(refs.spliterator(), false).allMatch(ref -> validText(ref, REF_MAX));
     }
 
@@ -279,6 +284,10 @@ public class McpTaskKnowledgeWrites {
                 return Part.failed(ToolFailureText.askUser("지금은 overlay 를 저장할 수 없다."));
             }
             throw ex;
+        } catch (DataAccessException ex) {
+            // 같은 호출의 제안은 따로 저장한다.
+            log.warn("overlay 저장 실패 executionId={} type={}", caller.executionId(), ex.getClass().getSimpleName());
+            return Part.failed(ToolFailureText.alternative("지금은 overlay 를 저장할 수 없다.", "overlay 없이 하던 일을 이어 간다"));
         }
         return switch (saved.outcome()) {
             case CREATED -> Part.done("overlay 를 남겼다.");
@@ -349,21 +358,69 @@ public class McpTaskKnowledgeWrites {
     }
 
 
+    /** 검토 전 제안의 막힘은 까닭 없이도 먼저 적는다. 공용 절의 막힘은 관리자가 고칠 수 있게 까닭을 받아야 적는다. */
     public Map<String, Object> record(McpCaller caller, JsonNode args) {
-        List<String> refs = StreamSupport.stream(args.path("refs").spliterator(), false).map(JsonNode::asString).toList();
+        List<String> refs = StreamSupport.stream(args.path("refs").spliterator(), false).map(JsonNode::asString).distinct().toList();
+        boolean followed = "followed".equals(args.path("outcome").asString());
+        String reason = args.path("reason").asString("").strip();
         int count = 0;
+        List<String> notes = new ArrayList<>();
         try {
-            Long root = caller.originExecution().treeRootId();
-            boolean followed = "followed".equals(args.path("outcome").asString());
-            var reads = trail.readsOf(root);
+            var origin = caller.originExecution();
+            Set<String> reads = trail.readsOf(origin.treeRootId());
+            Set<String> proposalReads = new HashSet<>(reads);
+            if (origin.conversationId() != null) {
+                proposalReads.addAll(trail.readsInConversation(origin.conversationId()));
+            }
+            count = ownProposals.record(caller.user(), proposalReads, refs, followed);
+            if (!followed && refs.stream().anyMatch(ref -> reads.contains(ref) && sharedSection(ref))) {
+                Optional<ToolFailureText> problem = reasonProblem(caller, reason, count);
+                if (problem.isPresent()) {
+                    return McpToolService.failure(problem.get());
+                }
+            }
             var usage = knowledge.record(caller.user(), reads, refs, followed);
-            count = usage.changed();
-            count += ownProposals.record(caller.user(), reads, refs, followed);
-            proposals.recordBlocks(caller.user(), root, usage.blocked());
+            count += usage.changed();
+            proposals.recordBlocks(caller.user(), origin.treeRootId(), usage.blocked(), reason);
+            List<String> unread = refs.stream().filter(ref -> !(OwnTaskProposals.proposal(ref) ? proposalReads : reads).contains(ref)).toList();
+            if (!unread.isEmpty()) {
+                notes.add("읽은 기록이 없어 적지 않은 ref: " + String.join(", ", unread) + ". task_knowledge_read 로 다시 읽고 받은 ref 로 부른다.");
+            }
+            List<String> unreported = ownProposals.unreported(caller.user(), reads, refs);
+            if (!unreported.isEmpty()) {
+                notes.add("읽은 검토 전 제안 가운데 이번에 결과를 받지 않은 것: " + String.join(", ", unreported)
+                    + ". 그대로 하다 막혔고 아직 적지 않았으면 그 ref 로 failed 를 쓴다. 써 보지 않았으면 그대로 둔다.");
+            }
         } catch (DataAccessException | ApiException e) {
             log.warn("작업 지식 사용 결과 저장 실패 executionId={} type={}", caller.executionId(), e.getClass().getSimpleName());
         }
-        return McpToolService.success("표시를 바꾼 작업 지식은 " + count + "개다.");
+        notes.addFirst("표시를 바꾼 작업 지식은 " + count + "개다.");
+        return McpToolService.success(String.join("\n", notes));
+    }
+
+
+    private static boolean sharedSection(String ref) {
+        return PlaybookReadRef.parse(ref).filter(PlaybookReadRef::isFile).filter(item -> !item.isIndex()).isPresent();
+    }
+
+
+    /** @param recorded 이미 적은 검토 전 제안 수 */
+    private Optional<ToolFailureText> reasonProblem(McpCaller caller, String reason, int recorded) {
+        String done = recorded > 0 ? " 검토 전 제안의 막힘은 적었다." : "";
+        if (reason.isEmpty()) {
+            return Optional.of(ToolFailureText.alternative("공용 절의 막힘을 적지 않았다. reason 이 없다." + done,
+                "막힌 화면과 까닭을 한 문장으로 reason 에 적어 같은 refs 로 다시 부른다"));
+        }
+        try {
+            proposals.requireBlockReason(caller.user(), reason);
+            return Optional.empty();
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE && ex.code() != ErrorCode.TASK_KNOWLEDGE_PROPOSAL_INVALID) {
+                throw ex;
+            }
+            return Optional.of(ToolFailureText.alternative("공용 절의 막힘을 적지 않았다. " + ex.getMessage() + done,
+                "개인 정보를 빼고 막힌 화면과 까닭만 reason 에 적어 한 번 다시 부른다. 또 걸리면 남기지 않는다"));
+        }
     }
 
 

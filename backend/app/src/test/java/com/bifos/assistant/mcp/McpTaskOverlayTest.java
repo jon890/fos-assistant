@@ -21,6 +21,7 @@ import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
 import com.bifos.assistant.memory.taskknowledge.application.dto.TaskProposalView;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.shared.auth.AuthProperties;
@@ -120,6 +121,9 @@ class McpTaskOverlayTest {
 
     @Autowired
     OwnTaskProposals ownProposals;
+
+    @Autowired
+    TaskProposalWriter writer;
 
     @Autowired
     ServicePlaybookEdits edits;
@@ -339,10 +343,8 @@ class McpTaskOverlayTest {
         write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
         Long id = open().getFirst().id();
         read(site(SECTION));
-        ObjectNode failed = json.createObjectNode().put("outcome", "failed");
-        failed.putArray("refs").add("proposal:" + id + "@r" + memories.findById(id).orElseThrow().revision());
 
-        assertThat(text(call(root, "task_knowledge_result", failed))).contains("1개");
+        assertThat(result("failed", null, "proposal:" + id + "@r1")).contains("1개");
         assertThat(memories.findById(id)).hasValueSatisfying(row -> {
             assertThat(row.status()).isEqualTo(MemoryStatus.REJECTED);
             assertThat(row.content()).isEmpty();
@@ -418,12 +420,163 @@ class McpTaskOverlayTest {
             ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다. " + spokenFirst);
             submit(proposal, spokenFirst);
             assertThat(heard()).isEqualTo(spokenFirst);
+            assertThat(open().getFirst().includesHeard()).isEqualTo(spokenFirst);
             submit(proposal, !spokenFirst);
             assertThat(heard()).isFalse();
+            assertThat(open().getFirst().includesHeard()).as("관리자에게 보일 표시는 남는다").isTrue();
             submit(proposal, true);
             assertThat(heard()).as("사용자가 같은 말을 또 해도 돌아가지 않는다").isFalse();
             jdbc.update("DELETE FROM memory WHERE id = ?", open().getFirst().id());
         }
+    }
+
+
+    @Test
+    @DisplayName("들은 사실로 낸 제안을 사이트에서 일한 실행이 새 글이나 닫혔던 글로 대신해도 들은 사실 표시가 남고, 사이트에서만 찾은 길에는 없다")
+    void keepsHeardMarkWhenReplaced() throws Exception {
+        ObjectNode found = proposal(SECTION, "아래쪽 메뉴에서 내역을 연다.");
+        submit(found, false);
+        assertThat(open().getFirst().includesHeard()).isFalse();
+        ownProposals.withdraw(user(owner), open().getFirst().id());
+
+        for (ObjectNode next : List.of(found, proposal(SECTION, "가운데 메뉴에서 내역을 연다."))) {
+            submit(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."), true);
+            assertThat(open().getFirst().includesHeard()).isTrue();
+            nextRun();
+            read(site(SECTION));
+            trail.visitHost(run.id(), "https://www.coupang.com");
+            assertThat(write(next)).contains("공용 제안을 저장했다");
+            assertThat(open()).singleElement().satisfies(row -> {
+                assertThat(row.content()).isEqualTo(next.path("proposal").asString());
+                assertThat(row.includesHeard()).isTrue();
+            });
+            assertThat(heard()).as("섞인 글을 사용자의 말로만 보지 않는다").isFalse();
+            ownProposals.withdraw(user(owner), open().getFirst().id());
+            conversation = conversations.save(Conversation.startedBy(owner.id(), "다음 대화", agent.id(), Instant.now()));
+        }
+    }
+
+
+    @Test
+    @DisplayName("막혔다고 적은 제안은 같은 글을 다시 내도 그 사람에게 오지 않고, 같은 제안을 낸 다른 사람에게는 그대로 온다")
+    void failedTextNeverReturnsToProposer() throws Exception {
+        ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal);
+        writer.submitFromExecution(user(other), -1L, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true);
+        Long id = open().getFirst().id();
+        read(site(SECTION));
+
+        assertThat(result("failed", null, "proposal:" + id + "@r1")).contains("1개");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.proposerCount()).isEqualTo(1));
+        assertThat(write(proposal)).contains("공용 제안을 저장했다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.proposerCount()).isEqualTo(2));
+        assertThat(read(site(SECTION))).doesNotContain("위쪽 메뉴에서");
+        assertThat(readAs(other, site(SECTION))).contains("위쪽 메뉴에서");
+    }
+
+
+    @Test
+    @DisplayName("앞 답에서 읽은 제안, 새 제안이 먼저 대신한 제안, 읽은 뒤 다시 열린 제안도 막힘을 적고 읽지 않은 제안은 적지 않는다")
+    void recordsFailureInAnyOrder() throws Exception {
+        ObjectNode first = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(first);
+        String ref = "proposal:" + open().getFirst().id() + "@r1";
+        assertThat(result("failed", null, ref)).contains("0개", "읽은 기록이 없어", ref);
+        read(site(SECTION));
+
+        nextRun();
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        read(site(SECTION));
+        write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."));
+        assertThat(result("failed", null, ref)).as("새 제안이 먼저 대신했다").contains("1개");
+        assertThat(result("failed", null, ref)).as("이미 적었다").contains("0개");
+        ownProposals.withdraw(user(owner), open().getFirst().id());
+        write(first);
+        assertThat(read(site(SECTION))).doesNotContain("위쪽 메뉴에서");
+        ownProposals.withdraw(user(owner), open().getFirst().id());
+
+        ObjectNode again = proposal("returns", "아래쪽에서 반품을 연다.");
+        write(again);
+        Long id = open().getFirst().id();
+        read(site("returns"));
+        ownProposals.withdraw(user(owner), id);
+        write(again);
+        assertThat(memories.findById(id).orElseThrow().revision()).isGreaterThan(1);
+        nextRun();
+        assertThat(result("failed", null, "proposal:" + id + "@r1")).as("앞 답에서 읽었고 그 뒤 다시 열렸다").contains("1개");
+        assertThat(open()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("공용 절로 끝냈다고만 적으면 읽은 검토 전 제안의 결과를 빠뜨렸다고 본문 없이 알린다")
+    void remindsUnreportedPending() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        String pending = "proposal:" + open().getFirst().id() + "@r1";
+        read(site(SECTION));
+
+        assertThat(result("followed", null, shared())).contains("1개", pending, "failed").doesNotContain("위쪽 메뉴");
+        assertThat(open()).as("써 보았는지는 비서만 안다").hasSize(1);
+        assertThat(result("failed", null, pending)).contains("1개").doesNotContain(pending);
+        assertThat(result("followed", null, shared())).doesNotContain(pending);
+    }
+
+
+    @Test
+    @DisplayName("공용 절의 막힘은 막힌 화면과 까닭을 받아야 적고 개인정보가 든 까닭은 거절하며, 자기 제안의 막힘은 까닭이 없어도 적는다")
+    void requiresReasonForSharedBlock() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        String pending = "proposal:" + open().getFirst().id() + "@r1";
+        read(site(SECTION));
+        int failures = failures();
+
+        assertThat(result("failed", null, shared(), pending)).contains("reason 이 없다", "검토 전 제안의 막힘은 적었다");
+        assertThat(open()).isEmpty();
+        for (String value : List.of(owner.email(), owner.displayName(), "010-1234-5678", "주문번호: TEST-123456")) {
+            assertThat(result("failed", "내역 화면에 " + value + " 만 보인다.", shared())).contains("개인정보가 들어 있어").doesNotContain(value);
+        }
+        assertThat(open()).isEmpty();
+        assertThat(failures()).as("다시 부를 때 한 번만 센다").isEqualTo(failures);
+
+        String reason = "내역 화면에 절이 말한 기간 단추가 없고 연도 목록만 있다.";
+        assertThat(result("failed", reason, shared())).contains("1개");
+        assertThat(result("failed", "연도만 고를 수 있어 기간을 정하지 못한다.", shared())).contains("1개");
+        assertThat(failures()).isEqualTo(failures + 2);
+        assertThat(open()).as("같은 버전의 같은 절은 하나로 묶는다").singleElement().satisfies(row -> {
+            assertThat(row.kind()).isEqualTo("BLOCKED");
+            assertThat(row.content()).isEqualTo(reason);
+        });
+        jdbc.update("UPDATE memory SET failure_count = ? WHERE id = ?", failures, main());
+    }
+
+
+    private Long main() {
+        return jdbc.queryForObject("SELECT id FROM memory WHERE document_key = ?", Long.class, SITE + "--file--main");
+    }
+
+
+    private int failures() {
+        return jdbc.queryForObject("SELECT failure_count FROM memory WHERE id = ?", Integer.class, main());
+    }
+
+
+    /** 지금 버전의 공용 절 참조다. */
+    private String shared() {
+        return "file:" + main() + "#" + SECTION + "@r" + memories.findById(main()).orElseThrow().revision();
+    }
+
+
+    private String result(String outcome, String reason, String... refs) throws Exception {
+        ObjectNode arguments = json.createObjectNode().put("outcome", outcome);
+        if (reason != null) {
+            arguments.put("reason", reason);
+        }
+        List.of(refs).forEach(arguments.putArray("refs")::add);
+        return text(call(root, "task_knowledge_result", arguments));
     }
 
 
