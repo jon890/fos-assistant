@@ -22,7 +22,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -292,18 +291,21 @@ public class TurnCancellation {
     }
 
 
+    /** 취소 표시를 세우고 중지 요청 하나를 시작한다. 요청이 끝나면 {@link #endStop} 을 한 번 부른다. */
     public boolean cancel(TurnHandle handle) {
-        boolean first = handle.cancelled.compareAndSet(false, true);
-        // 단추와 글 어느 쪽으로 멈춰도 판단이 끝나기 전에 제출 대기를 풀어 취소를 확인한다.
-        handle.stopRequested.complete(null);
-        return first;
+        synchronized (handle) {
+            handle.activeStops++;
+            boolean first = handle.cancelled.compareAndSet(false, true);
+            // 단추와 글 어느 쪽으로 멈춰도 판단이 끝나기 전에 제출 대기를 풀어 취소를 확인한다.
+            handle.stopRequested.complete(null);
+            return first;
+        }
     }
 
 
     /** 제출과 중지 요청이 엇갈려도 같은 중지 결과를 기다린다. 대기는 잠금 밖에서 한다. */
     CompletableFuture<Boolean> cancelUntilSubmission(TurnHandle handle) {
         synchronized (handle) {
-            handle.stopUntilSubmission = true;
             cancel(handle);
             return handle.firstStop;
         }
@@ -321,38 +323,40 @@ public class TurnCancellation {
     }
 
 
-    /** Hermes 에 중지 요청을 보내지 못하면 turn 을 원래 실행 상태로 되돌린다. */
-    void resume(TurnHandle handle, boolean fromSubmissionWait) {
+    /**
+     * {@link #cancel} 로 시작한 중지 요청 하나를 끝낸다. {@code restore} 면 turn 을 원래 실행 상태로 되돌린다.
+     *
+     * <p>취소 표시는 겹친 중지 요청이 함께 쓴다. 마지막 요청이 끝날 때 하나라도 되돌리려 했으면 되돌린다. 중지가 확정됐거나 이미 멈춘 run 이
+     * 있으면 되돌리지 않는다.
+     */
+    void endStop(TurnHandle handle, boolean restore) {
         synchronized (handle) {
-            if (handle.stopUntilSubmission && !fromSubmissionWait) {
+            handle.activeStops--;
+            handle.restoreRequested |= restore;
+            if (handle.activeStops > 0) {
                 return;
             }
-            handle.stopUntilSubmission = false;
-            resetStop(handle);
+            boolean restoring = handle.restoreRequested;
+            handle.restoreRequested = false;
+            if (!restoring || handle.stopConfirmed.get() || hasStoppedRuns(handle)) {
+                return;
+            }
+            handle.cancelled.set(false);
+            handle.firstStop = new CompletableFuture<>();
         }
-    }
-
-
-    private void resetStop(TurnHandle handle) {
-        if (!handle.cancelled.compareAndSet(true, false)) {
-            return;
-        }
-        ScheduledFuture<?> closeTask = handle.closeTask;
-        if (closeTask != null) {
-            closeTask.cancel(false);
-        }
-        handle.streamGraceExpired = new CompletableFuture<>();
-        handle.firstStop = new CompletableFuture<>();
-        handle.stopConfirmed.set(false);
     }
 
 
     /** Hermes 중지 요청이 모두 받아들여진 뒤에만 실행 경로가 취소로 분기한다. */
     public void confirmStop(TurnHandle handle) {
-        if (!handle.cancelled.get() || !handle.stopConfirmed.compareAndSet(false, true)) {
-            return;
+        synchronized (handle) {
+            if (!handle.stopConfirmed.compareAndSet(false, true)) {
+                return;
+            }
+            // run 을 등록하며 보낸 중지는 activeStops 에 들지 않아, Hermes 의 응답을 기다리는 사이 표시가 되돌려질 수 있다.
+            handle.cancelled.set(true);
         }
-        handle.closeTask = scheduler.schedule(
+        scheduler.schedule(
             () -> {
                 handle.streamGraceExpired.complete(null);
                 startCloseStream(handle);
