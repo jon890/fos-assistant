@@ -1832,6 +1832,79 @@ test(
       },
     );
     await t.test(
+      "문서가 열린 시각은 화면을 다시 그리거나 iframe 을 띄워도 그대로이고, 이동하거나 새로 고치거나 새 탭이 열리면 달라진다",
+      async () => {
+        html.set("/", paymentForm);
+        await page.goto("https://shop.example.test/");
+        // 서버가 화면을 읽을 때 받는 값이다
+        const opened = async (at = page) =>
+          (await at.evaluate(pageExpression())).document;
+        const sheet = await opened();
+        await page.evaluate((body) => {
+          document.body.innerHTML = body;
+          history.pushState(null, "", "/pay");
+        }, paymentForm);
+        assert.equal(await opened(), sheet, "다시 그림");
+        await page.evaluate(async () => {
+          const frame = document.createElement("iframe");
+          frame.src = "https://pay.example.org/";
+          const loaded = new Promise((done) => (frame.onload = done));
+          document.body.append(frame);
+          await loaded;
+        });
+        assert.equal(await opened(), sheet, "iframe");
+        const popup = context.waitForEvent("page");
+        await page.evaluate(() => void window.open("https://pay.example.org/"));
+        const child = await popup;
+        await child.waitForLoadState();
+        assert.notEqual(await opened(child), sheet, "새 탭");
+        await child.close();
+        await page.reload();
+        const reloaded = await opened();
+        assert.notEqual(reloaded, sheet, "새로 고침");
+        await page.goto("https://pay.example.org/");
+        assert.ok(![sheet, reloaded].includes(await opened()), "다른 사이트");
+        assert.equal(
+          Number(await opened()),
+          await page.evaluate(() => performance.timeOrigin),
+          "값을 넣기 직전에 대조하는 시각과 같다",
+        );
+      },
+    );
+    await t.test(
+      "확인한 결제 문서가 다른 사이트로 옮겨 가거나 새로 고쳐지면 본인 정보를 넣지 않고 단추도 누르지 않는다",
+      async () => {
+        dedicated = false;
+        try {
+          for (const [name, move] of [
+            ["다른 사이트", () => page.goto("https://shop.example.org/")],
+            ["새로 고침", () => page.reload()],
+            [
+              "값을 넣는 중",
+              () =>
+                page.evaluate(() =>
+                  document
+                    .querySelector("[name=birth]")!
+                    .addEventListener("focus", () => location.reload()),
+                ),
+            ],
+          ] as const) {
+            const request = await paymentPlan();
+            await move();
+            const response = await call("auth", request);
+            assert.notEqual(response.submitted, true, name);
+            await page.waitForLoadState();
+            const left = await inputs();
+            for (const value of [phone, samples[3]])
+              assert.ok(!left.includes(value), name);
+            assert.ok(await page.evaluate(() => !window.sent), name);
+          }
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
       "넣으려고 누른 칸을 사이트가 카드 번호 칸으로 바꾸면 바뀐 칸으로 보고 본인 정보를 넣지 않는다",
       async () => {
         dedicated = false;
