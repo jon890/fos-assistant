@@ -26,17 +26,16 @@ type StoredTier = {
 type Listed = { id: string; label: string; efforts: string[] };
 type Body = {
   sharedName?: string;
-  personal: Record<
-    string,
-    { enabled: boolean; tiers: StoredTier[]; addedModels?: string[] }
-  >;
+  personal: Record<string, { enabled: boolean; tiers: StoredTier[] }>;
 };
+type NameChange = { change: "ADD" | "REMOVE"; model: string };
 type Server = {
   listed: Listed[];
   modelsRead: boolean;
   added: string[];
   tiers: StoredTier[];
   saves: Body[];
+  nameChanges: NameChange[];
   /** 저장 응답을 붙잡아 두 저장이 겹친 순간을 만든다 */
   hold: Promise<void> | null;
   /** 저장한 뒤의 읽기만 실패시킨다 */
@@ -125,6 +124,7 @@ async function serve(page: Page, initial: Partial<Server>): Promise<Server> {
     added: [],
     tiers: tiersWith({ model: SONNET.id, reasoningEffort: "low" }),
     saves: [],
+    nameChanges: [],
     hold: null,
     readFails: false,
     ...initial,
@@ -152,25 +152,35 @@ async function serve(page: Page, initial: Partial<Server>): Promise<Server> {
       server.saves.push(body);
       if (server.hold !== null) await server.hold;
       const next = body.personal[CATEGORY];
-      const names = next.addedModels ?? server.added;
-      const wrongName = names.some((id) => !/^claude-[a-z0-9-]+$/.test(id));
-      const removesUsed = next.tiers.some(
-        ({ model }) =>
-          model !== null &&
-          server.added.includes(model) &&
-          !names.includes(model),
-      );
-      if (wrongName || removesUsed)
-        return route.fulfill({
-          status: 400,
-          json: { code: "VALIDATION_FAILED", message: "rejected" },
-        });
-      server.added = names;
       server.tiers = next.tiers.map(({ tier, model, reasoningEffort }) => ({
         tier,
         model,
         reasoningEffort,
       }));
+      return route.fulfill({ status: 204 });
+    },
+  );
+  await page.route(
+    (url) =>
+      url.pathname ===
+      `/api/admin/model-tiers/personal/${CATEGORY}/added-models`,
+    async (route) => {
+      expect(route.request().method()).toBe("PATCH");
+      const body = route.request().postDataJSON() as NameChange;
+      server.nameChanges.push(body);
+      if (server.hold !== null) await server.hold;
+      const { change, model } = body;
+      const rejected =
+        change === "ADD"
+          ? !/^claude-[a-z0-9-]+$/.test(model)
+          : server.tiers.some((item) => item.model === model);
+      if (rejected)
+        return route.fulfill({
+          status: 400,
+          json: { code: "VALIDATION_FAILED", message: "rejected" },
+        });
+      const others = server.added.filter((id) => id !== model);
+      server.added = change === "ADD" ? [...others, model] : others;
       return route.fulfill({ status: 204 });
     },
   );
@@ -205,11 +215,11 @@ test("모델 이름을 추가하면 바로 저장돼 후보에 직접 추가로 
   await expect(group.getByRole("status")).toHaveText(
     "claude-opus-5-5 모델을 추가했어요.",
   );
-  expect(server.saves).toHaveLength(1);
-  expect(server.saves[0].personal[CATEGORY]).toMatchObject({
-    addedModels: ["claude-opus-5-5"],
-    tiers: [{ tier: "INSTANT", reasoningEffort: "low" }, {}, {}, {}, {}],
-  });
+  // 이름 하나만 보낸다. 단계표를 함께 보내면 그사이 다른 관리자가 저장한 단계를 옛 값으로 덮는다.
+  expect(server.nameChanges).toEqual([
+    { change: "ADD", model: "claude-opus-5-5" },
+  ]);
+  expect(server.saves).toHaveLength(0);
   await expect(group.getByLabel("Instant 강도")).toHaveValue("medium");
 
   const medium = group.getByLabel("Medium 모델");
@@ -227,8 +237,8 @@ test("모델 이름을 추가하면 바로 저장돼 후보에 직접 추가로 
 
   await saveAll(page).click();
   await expect(page.getByText("저장했어요")).toBeVisible();
-  // 이름은 따로 저장하므로 단계를 저장할 때 보내지 않는다. 보내면 그 사이 다른 관리자가 추가한 이름을 지운다.
-  expect(server.saves[1].personal[CATEGORY].addedModels).toBeUndefined();
+  // 이름은 따로 저장하므로 단계를 저장할 때 보내지 않는다.
+  expect(server.saves[0].personal[CATEGORY]).not.toHaveProperty("addedModels");
 
   await page.reload();
   await expect(claude(page).getByLabel("Medium 모델")).toHaveValue(
@@ -259,14 +269,14 @@ test("형식이 틀린 이름은 Enter 로 넣어도 추가되지 않고 까닭�
   await expect(name).toHaveValue("gpt-5");
   await expect(name).toHaveAttribute("aria-invalid", "true");
   expect(server.added).toEqual([]);
-  expect(server.saves).toHaveLength(1);
+  expect(server.nameChanges).toHaveLength(1);
 
   await name.fill(SONNET.id);
   await name.press("Enter");
   await expect(
     claude(page).getByText("이미 고를 수 있는 모델이에요."),
   ).toBeVisible();
-  expect(server.saves).toHaveLength(1);
+  expect(server.nameChanges).toHaveLength(1);
 });
 
 test("쓰지 않는 추가 이름은 지우면 후보에서도 사라지고, 저장된 단계가 쓰는 이름은 까닭을 보이고 남긴다", async ({
@@ -320,25 +330,25 @@ test("이름 추가와 단계 저장은 서로 끝날 때까지 막아, 저장�
   server.hold = adding.held;
   await name.fill("claude-opus-5-5");
   await add.click();
-  await expect.poll(() => server.saves.length).toBe(1);
+  await expect.poll(() => server.nameChanges.length).toBe(1);
   await expect(saveAll(page)).toBeDisabled();
   // 단추를 거치지 않는 Enter 저장도 나가지 않는다.
   await page.getByLabel("공용 범주 이름").press("Enter");
   adding.open();
   await expect(saveAll(page)).toBeEnabled();
-  expect(server.saves).toHaveLength(1);
+  expect(server.saves).toHaveLength(0);
 
   const saving = gate();
   server.hold = saving.held;
   await name.fill("claude-opus-4-5");
   await saveAll(page).click();
-  await expect.poll(() => server.saves.length).toBe(2);
+  await expect.poll(() => server.saves.length).toBe(1);
   await expect(add).toBeDisabled();
   await expect(remove).toBeDisabled();
   await name.press("Enter");
   saving.open();
   await expect(page.getByText("저장했어요")).toBeVisible();
-  expect(server.saves).toHaveLength(2);
+  expect(server.nameChanges).toHaveLength(1);
 
   await add.click();
   await expect.poll(() => server.added).toContain("claude-opus-4-5");
@@ -359,7 +369,7 @@ test("저장은 됐는데 다시 읽지 못하면 저장하지 못했다고 하�
   server.hold = adding.held;
   await group.getByLabel("추가할 모델 이름").fill("claude-opus-5-5");
   await group.getByRole("button", { name: "추가", exact: true }).click();
-  await expect.poll(() => server.saves.length).toBe(1);
+  await expect.poll(() => server.nameChanges.length).toBe(1);
   server.readFails = true;
   adding.open();
 
@@ -410,7 +420,7 @@ test("이름을 저장하는 동안 넣은 다음 이름은 저장이 끝나도 
   const name = group.getByLabel("추가할 모델 이름");
   await name.fill("claude-opus-5-5");
   await name.press("Enter");
-  await expect.poll(() => server.saves.length).toBe(1);
+  await expect.poll(() => server.nameChanges.length).toBe(1);
   await name.fill("claude-haiku-5-5");
   saving.open();
 
