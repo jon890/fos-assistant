@@ -3,8 +3,8 @@
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 
-import { sentBubbles } from "../components/chat/queued-bubbles.ts";
-import type { Turn } from "../components/chat/message-types.ts";
+import type { Turn } from "@/components/chat/message-types";
+import { sentBubbles } from "./sent-bubbles.ts";
 
 /**
  * 「다시 맡기기」 가 입력창에 채울 원래 요청이다. 카드를 그린 답의 바로 앞 사람 메시지다. 카드 단추가 만든 글은 뺀다. 찾지 못하면 null 이다.
