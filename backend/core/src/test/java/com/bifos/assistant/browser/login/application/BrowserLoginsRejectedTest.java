@@ -499,7 +499,7 @@ class BrowserLoginsRejectedTest {
         assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(card.fields()).containsExactly("username", "password");
         assertThat(card.siteMessage()).isEqualTo("잠시 뒤 다시 하래요");
-        assertThat(card.notice()).isNull();
+        assertThat(card.hint()).isNull();
     }
 
 
@@ -510,7 +510,7 @@ class BrowserLoginsRejectedTest {
 
         assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(card.siteMessage()).isNull();
-        assertThat(card.notice()).isEqualTo(LoginJudging.NOT_ACCEPTED);
+        assertThat(card.hint()).isEqualTo(LoginCardMarks.NOT_ACCEPTED);
         assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
     }
 
@@ -522,9 +522,41 @@ class BrowserLoginsRejectedTest {
             LoginCardState card = submitted(UUID.randomUUID(), screen(5, SITE_TEXT, true), cameBack(SECRET + " 는 틀린 비밀번호예요"));
 
             assertThat(card.siteMessage()).isNull();
-            assertThat(card.notice()).isEqualTo(LoginJudging.NOT_ACCEPTED);
+            assertThat(card.hint()).isEqualTo(LoginCardMarks.NOT_ACCEPTED);
             assertThat(card.toString()).doesNotContain(SECRET);
             assertThat(String.join("\n", logs.messages(Level.DEBUG))).doesNotContain(SECRET).doesNotContain(USER);
         }
+    }
+
+
+    @Test
+    @DisplayName("제출한 칸으로 돌아온 뒤 원격 화면을 열었으면, 화면에서 아무것도 내지 않고 돌아와도 사이트가 받지 않았다는 안내를 달지 않는다")
+    void cameBackAfterScreenHasNoRefusal() {
+        UUID key = UUID.randomUUID();
+        assertThat(submitted(key, screen(5, null, false), CREDENTIALS).hint()).isEqualTo(LoginCardMarks.NOT_ACCEPTED);
+
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        LoginCardState card = logins.view(OWNER, key, STUCK, ORIGIN);
+
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.hint()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("늦게 끝난 「다 했어요」 가 로그인의 끝이 아니면 카드 읽기마다 안내를 달고, 원격 화면을 다시 열거나 값을 다시 내면 지운다")
+    void lateNotDoneStaysUntilTheNextAct() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요"));
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+
+        logins.markNotDone(OWNER, key);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).hint()).isEqualTo(LoginCardMarks.NOT_DONE);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).hint()).as("다음 읽기에도 남는다").isEqualTo(LoginCardMarks.NOT_DONE);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).hint()).isNull();
+
+        logins.markNotDone(OWNER, key);
+        assertThat(submitted(key, screen(6, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요")).hint()).isNull();
     }
 }

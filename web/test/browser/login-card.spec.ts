@@ -489,7 +489,7 @@ test("제출한 칸으로 돌아오면 판단이 옮긴 사이트 안내를 칸 
 }) => {
   const { card } = await cardWithLogin(page, STATE, [
     { ...STATE, siteMessage: "10분 뒤에 다시 로그인할 수 있어요" },
-    { ...STATE, notice: "not_accepted", screen: "primary" },
+    { ...STATE, hint: "not_accepted", screen: "primary" },
   ]);
   const enter = () =>
     enterLogin(

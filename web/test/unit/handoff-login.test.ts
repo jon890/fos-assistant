@@ -7,6 +7,7 @@ import {
   pressedWorking,
   rejectedText,
   safeLoginCardState,
+  hintText,
   unpressedText,
   withRo,
   workingText,
@@ -20,6 +21,7 @@ const STATE: LoginCardState = {
   fields: ["username", "password"],
   notice: null,
   unpressed: null,
+  hint: null,
   tab: "ABC123",
   approval: null,
   providers: [],
@@ -85,11 +87,12 @@ test("「다 했어요」 를 확인하는 중과 사이트가 까닭 없이 받
     ...STATE,
     step: "WORKING",
     fields: [],
-    working: "finish",
+    working: "request",
+    hint: "checking",
   });
   const refused = safeLoginCardState({
     ...STATE,
-    notice: "not_accepted",
+    hint: "not_accepted",
     screen: "primary",
   });
 
@@ -98,9 +101,18 @@ test("「다 했어요」 를 확인하는 중과 사이트가 까닭 없이 받
     "로그인을 확인하고 있어요. 끝나면 이어서 할게요.",
   );
   assert.equal(
-    refused && loginCardText(refused),
+    refused && hintText(refused),
     "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요.",
   );
+});
+
+test("「다 했어요」 의 확인이 늦게 실패한 카드는 다시 할 일을 알리고, 모르는 안내 값이 와도 카드를 버리지 않는다", () => {
+  const late = safeLoginCardState({ ...STATE, hint: "not_done" });
+  const unknown = safeLoginCardState({ ...STATE, hint: "later_added" });
+
+  assert.match((late && hintText(late)) ?? "", /아직 로그인이 안 됐어요/);
+  assert.deepEqual(unknown, STATE);
+  assert.equal(hintText(STATE), null);
 });
 
 test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받는다", () => {

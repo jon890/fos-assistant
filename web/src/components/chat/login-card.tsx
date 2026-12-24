@@ -22,6 +22,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import {
+  hintText,
   loginCardText,
   rejectedText,
   unpressedText,
@@ -425,13 +426,14 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
       text: rejectedText(state.siteName, state.siteMessage),
       tone: "error",
     };
+  const hint = hintText(state);
+  if (hint) return { text: hint, tone: "error" };
   const text = loginCardText(state);
   if (!text) return null;
   if (reenter || state.step === "NOT_LOGIN") return { text, tone: "info" };
   if (
     state.notice === "wrong" ||
     state.notice === "unfilled" ||
-    state.notice === "not_accepted" ||
     state.step === "WRONG"
   )
     return { text, tone: "error" };

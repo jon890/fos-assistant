@@ -41,7 +41,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -326,12 +326,31 @@ public class HandoffLogins implements LoginCardSignals {
 
     LoginCardState done(CurrentUser user, Long conversationId, UUID handoffId, Duration wait) {
         ConnectorAction opened = open(user, conversationId, handoffId);
-        return finishes.join(tasks, handoffId, wait, () -> card(user, handoffId, opened, () -> logins.done(user.id(), handoffId)), state -> {
-            // 값을 다시 넣어 달라는 끝은 사람이 카드에서 저장하거나 그만둬야 닫는다
-            if (state.step() == LoginStep.DONE && !"reenter".equals(state.notice())) {
-                finished(handoffId, user.id());
+        return finishes.join(tasks, handoffId, wait, () -> card(user, handoffId, opened, () -> logins.done(user.id(), handoffId)),
+            () -> logins.markNotDone(user.id(), handoffId), (state, failure) -> lateDone(handoffId, user.id(), state, failure)).orElseGet(() -> logins.finishing(user.id(), handoffId));
+    }
+
+
+    /**
+     * 기다리다 돌아간 요청이 있는 「다 했어요」 의 확인이 끝났다. 로그인이 끝났으면 접힌 카드의 끝처럼 넘기기를 닫고, 끝나지 않았거나 확인이 실패했으면 다시 펼친
+     * 카드로 알린다. 웹은 원격 화면을 이미 접었고 사람이 대화를 떠났을 수 있다.
+     *
+     * @param state 확인의 답. 실패했으면 null 이다
+     * @param failure 확인이 던진 것. 끝까지 돌았으면 null 이다
+     */
+    private void lateDone(UUID handoffId, Long userId, LoginCardState state, Throwable failure) {
+        try {
+            if (failure != null) {
+                log.warn("login card done failed late kind={}", failure instanceof ApiException api ? api.code() : failure.getClass().getSimpleName());
+                reopened(handoffId, userId, LoginStep.UNKNOWN, null, "");
+            } else if (LoginFinishes.ended(state)) {
+                finished(handoffId, userId);
+            } else {
+                reopened(handoffId, userId, state.step(), state.siteMessage(), state.siteName());
             }
-        }).orElseGet(() -> logins.finishing(user.id(), handoffId));
+        } catch (RuntimeException ex) {
+            log.warn("login card late done notice failed kind={}", ex.getClass().getSimpleName());
+        }
     }
 
 
@@ -413,8 +432,8 @@ public class HandoffLogins implements LoginCardSignals {
 
     /**
      * 원격 화면의 「다 했어요」 를 넘기기마다 하나만 돌리는 자리다(docs/features/browser/in-chat-login/design.md 의 「다 했어요를 한 번만 처리한다」). 마침은
-     * 요청 밖에서 돌고, 도는 동안 다시 누른 요청은 새로 시작하지 않고 같은 답을 기다린다. 기다리는 상한을 넘긴 요청은 빈 값을 받고, 마침이 끝나면
-     * {@code late} 가 그 답을 받는다.
+     * 요청 밖에서 돌고, 도는 동안 다시 누른 요청은 새로 시작하지 않고 같은 답을 기다린다. 기다리는 상한을 넘긴 요청은 빈 값을 받고, 마침이 끝나거나
+     * 실패하면 {@code late} 가 그 결과를 받는다.
      */
     private static final class LoginFinishes {
 
@@ -438,16 +457,18 @@ public class HandoffLogins implements LoginCardSignals {
         /**
          * 그 넘기기의 마침을 시작하거나 이미 도는 마침에 붙어 답을 기다린다. 마침이 던진 예외는 그대로 던진다.
          *
-         * @param late 기다리다 돌아간 요청이 있을 때 끝난 답을 받는다. 마침이 실패했으면 부르지 않는다
+         * @param unfinished 기다리다 돌아간 요청이 있고 로그인이 끝나지 않았거나 마침이 실패했을 때, 다음 카드 읽기가 마침이 끝난 것을 보기 전에 부른다
+         * @param late 기다리다 돌아간 요청이 있을 때 끝난 답이나 던진 것을 받는다
          * @return 마침의 답. {@code wait} 안에 끝나지 않았으면 빈 값이고 마침은 계속 돈다
          */
-        Optional<LoginCardState> join(BackgroundTasks tasks, UUID key, Duration wait, Supplier<LoginCardState> work, Consumer<LoginCardState> late) {
+        Optional<LoginCardState> join(BackgroundTasks tasks, UUID key, Duration wait, Supplier<LoginCardState> work, Runnable unfinished,
+            BiConsumer<LoginCardState, Throwable> late) {
             Finish mine = new Finish(new CompletableFuture<>(), new AtomicBoolean());
             Finish shared = running.putIfAbsent(key, mine);
             if (shared == null) {
                 shared = mine;
                 try {
-                    tasks.start("login-card-done", () -> run(key, mine, work, late));
+                    tasks.start("login-card-done", () -> run(key, mine, work, unfinished, late));
                 } catch (RuntimeException ex) {
                     running.remove(key, mine);
                     mine.answer().completeExceptionally(ex);
@@ -457,20 +478,38 @@ public class HandoffLogins implements LoginCardSignals {
         }
 
 
-        private void run(UUID key, Finish finish, Supplier<LoginCardState> work, Consumer<LoginCardState> late) {
-            LoginCardState state;
+        /** 로그인이 끝난 답인가. 값을 다시 넣어 달라는 끝은 사람이 카드에서 저장하거나 그만둬야 닫으므로 아니다. */
+        static boolean ended(LoginCardState state) {
+            return state.step() == LoginStep.DONE && !"reenter".equals(state.notice());
+        }
+
+
+        private void run(UUID key, Finish finish, Supplier<LoginCardState> work, Runnable unfinished, BiConsumer<LoginCardState, Throwable> late) {
+            LoginCardState state = null;
+            Throwable failure = null;
             try {
                 state = work.get();
             } catch (RuntimeException | Error ex) {
-                running.remove(key, finish);
-                finish.answer().completeExceptionally(ex);
-                return;
+                failure = ex;
+            }
+            // 끝이 아니라는 표시는 자리를 비우기 전에 남긴다. 비운 뒤에 남기면 그 사이의 카드 읽기가 안내 없는 카드를 보인다
+            boolean open = failure != null || state.step() != LoginStep.DONE;
+            boolean marked = open && finish.late().get();
+            if (marked) {
+                unfinished.run();
             }
             // 답을 채우기 전에 자리를 비운다. 답을 받은 웹의 다음 읽기가 확인하는 중을 다시 받지 않게 한다
             running.remove(key, finish);
-            finish.answer().complete(state);
+            if (failure != null) {
+                finish.answer().completeExceptionally(failure);
+            } else {
+                finish.answer().complete(state);
+            }
             if (finish.late().get()) {
-                late.accept(state);
+                if (open && !marked) {
+                    unfinished.run();
+                }
+                late.accept(state, failure);
             }
         }
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -32,8 +33,10 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import ch.qos.logback.classic.Level;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -47,10 +50,13 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -63,16 +69,18 @@ class HandoffLoginDoneTest {
     private static final Long CONVERSATION = 30L;
     private static final UUID HANDOFF = UUID.randomUUID();
     private static final LoginCardState DONE = new LoginCardState("example.com", "예시", LoginStep.DONE, List.of(), null, null);
-    private static final LoginCardState FINISHING = DONE.asWorking(LoginCardMarks.FINISH);
+    private static final LoginCardState FINISHING = DONE.asWorking(LoginCardMarks.REQUEST).withHint(LoginCardMarks.CHECKING);
 
     private final ConnectorHandoffRepository actions = mock(ConnectorHandoffRepository.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final ReloginGate gate = mock(ReloginGate.class);
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
+    private final HandoffOpenings openings = mock(HandoffOpenings.class);
+    private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
         mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()),
-        mock(LoginCardFollow.class), mock(HandoffButtons.class), mock(HandoffOpenings.class), mock(ConversationNotices.class), mock(AppUserRepository.class),
-        mock(TransactionTemplate.class), new TrackingBackgroundTasks());
+        mock(LoginCardFollow.class), mock(HandoffButtons.class), openings, mock(ConversationNotices.class), mock(AppUserRepository.class),
+        transactions, new TrackingBackgroundTasks());
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final CountDownLatch judging = new CountDownLatch(1);
     private final CountDownLatch release = new CountDownLatch(1);
@@ -88,6 +96,10 @@ class HandoffLoginDoneTest {
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
         when(gate.enterCard(anyLong())).thenReturn(true);
         when(turns.touched(any())).thenReturn(true);
+        doAnswer(call -> {
+            call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).when(transactions).executeWithoutResult(any());
         when(logins.finishing(OWNER.id(), HANDOFF)).thenReturn(FINISHING);
         when(logins.done(OWNER.id(), HANDOFF)).thenAnswer(call -> {
             finishes.incrementAndGet();
@@ -134,7 +146,7 @@ class HandoffLoginDoneTest {
         LoginCardState waiting = api.done(OWNER, CONVERSATION, HANDOFF, Duration.ofMillis(50));
 
         assertThat(waiting.step()).isEqualTo(LoginStep.WORKING);
-        assertThat(waiting.working()).isEqualTo(LoginCardMarks.FINISH);
+        assertThat(waiting.hint()).isEqualTo(LoginCardMarks.CHECKING);
         assertThat(judging.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(api.view(OWNER, CONVERSATION, HANDOFF)).isEqualTo(FINISHING);
         verify(turns, never()).confirmed(any(), any());
@@ -154,5 +166,60 @@ class HandoffLoginDoneTest {
         assertThatThrownBy(() -> api.done(OWNER, CONVERSATION, HANDOFF, Duration.ofSeconds(5)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.INTERNAL_ERROR));
         assertThat(api.done(OWNER, CONVERSATION, HANDOFF, Duration.ofSeconds(5))).isEqualTo(DONE);
+    }
+
+
+    /** 상한 안에 끝나지 않은 마침이 뒤에 {@code late} 로 끝난다. 안내 표시를 남길 때 카드 읽기가 보던 카드를 돌려준다. */
+    private AtomicReference<LoginCardState> finishLate(Supplier<LoginCardState> late) {
+        doAnswer(call -> {
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            return late.get();
+        }).when(logins).done(OWNER.id(), HANDOFF);
+        AtomicReference<LoginCardState> seenAtMark = new AtomicReference<>();
+        doAnswer(call -> {
+            seenAtMark.set(api.view(OWNER, CONVERSATION, HANDOFF));
+            return null;
+        }).when(logins).markNotDone(OWNER.id(), HANDOFF);
+        assertThat(api.done(OWNER, CONVERSATION, HANDOFF, Duration.ofMillis(50))).isEqualTo(FINISHING);
+        release.countDown();
+        return seenAtMark;
+    }
+
+
+    @Test
+    @DisplayName("상한을 넘긴 마침이 로그인이 안 된 것으로 끝나면 확인하는 중이 풀리기 전에 카드에 안내를 남기고 알림을 다시 내며, 넘기기를 닫지 않는다")
+    void lateNotDoneNotifiesAgain() {
+        AtomicReference<LoginCardState> seenAtMark = finishLate(
+            () -> new LoginCardState("example.com", "예시", LoginStep.CREDENTIALS, List.of("username", "password"), null, null));
+
+        verify(openings, timeout(5000)).renotify(any(), any());
+        assertThat(seenAtMark.get()).isEqualTo(FINISHING);
+        verify(turns, never()).confirmed(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("상한을 넘긴 마침이 실패로 끝나도 카드에 안내를 남기고 알림을 다시 내며, 로그에는 오류 종류만 남긴다")
+    void lateFailureNotifiesAgain() {
+        try (LogCapture logs = LogCapture.of(HandoffLogins.class, Level.DEBUG)) {
+            finishLate(() -> {
+                throw new ApiException(ErrorCode.INTERNAL_ERROR, "화면 글 비밀");
+            });
+
+            verify(openings, timeout(5000)).renotify(any(), any());
+            verify(logins).markNotDone(OWNER.id(), HANDOFF);
+            assertThat(String.join("\n", logs.messages(Level.WARN))).contains("INTERNAL_ERROR").doesNotContain("화면 글 비밀");
+        }
+    }
+
+
+    @Test
+    @DisplayName("상한을 넘긴 마침이 값을 다시 넣어 달라는 끝이면 알림은 다시 내되 로그인이 안 됐다는 안내는 남기지 않고 넘기기를 닫지 않는다")
+    void lateReenterNotifiesWithoutHint() {
+        finishLate(() -> new LoginCardState("example.com", "예시", LoginStep.DONE, List.of("username", "password"), "reenter", null));
+
+        verify(openings, timeout(5000)).renotify(any(), any());
+        verify(logins, never()).markNotDone(any(), any());
+        verify(turns, never()).confirmed(any(), any());
     }
 }

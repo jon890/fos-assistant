@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.AccountItems;
@@ -57,9 +58,6 @@ public class LoginJudging {
     static final Duration MOVING_LIMIT = Duration.ofSeconds(15);
     /** 넣기 직전에 판단을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
     private static final Duration WAIT = Duration.ofSeconds(25);
-
-    /** 낸 칸으로 돌아왔는데 사이트 안내가 없는 카드의 안내다. 웹이 "사이트가 로그인을 받지 않았어요" 와 다음 할 일을 보인다. */
-    static final String NOT_ACCEPTED = "not_accepted";
 
     private final LoginScreens elements;
     private final LoginJudge judge;
@@ -1004,8 +1002,9 @@ public class LoginJudging {
                 : result.masked().text(judgment.error()).map(LoginScreenDigest.Text::text).orElse(null));
             log.info("login card came back site={}, stage={}, reason={}", entry.site, judgment.stage(), reason == null ? "none" : "shown");
             state = state.withSite(reason, entry.savedAs);
-            if (!wrong && reason == null) {
-                state = state.withNotice(NOT_ACCEPTED).withScreen(LoginCardState.PRIMARY);
+            if (!wrong && reason == null && !entry.screenUsed) {
+                // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어 달지 않는다. 화면에서 아무것도 내지 않고 돌아온 때도 그렇다
+                state = state.withHint(LoginCardMarks.NOT_ACCEPTED).withScreen(LoginCardState.PRIMARY);
             }
         }
         if (fields.contains("captcha")) {

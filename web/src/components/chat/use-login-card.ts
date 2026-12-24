@@ -14,6 +14,7 @@ import {
   loginErrorMessage,
   pressedWorking,
   shownLoginSite,
+  workingLineText,
   workingText,
   type LoginCardState,
   type LoginField,
@@ -287,8 +288,8 @@ export function useLoginCard(
   // 접힌 줄의 글이다. 누른 뒤 응답을 기다리는 동안과 서버가 누른 일을 하는 동안(`WORKING`)에 있다
   const workingLine = pending
     ? workingText(state ?? EMPTY_SITE, pending.working, pending.providerName)
-    : state?.step === "WORKING" && state.working
-      ? workingText(state, state.working, pressedProvider)
+    : state
+      ? workingLineText(state, pressedProvider)
       : null;
 
   useRememberedMethod(state, approvalCalls.chooseProvider, expanded);

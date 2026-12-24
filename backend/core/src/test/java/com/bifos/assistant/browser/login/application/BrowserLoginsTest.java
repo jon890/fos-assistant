@@ -1494,6 +1494,71 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("카드로 낸 값이 틀려 원격 화면에서 직접 로그인한 뒤 「다 했어요」 의 판단이 두 번 실패하고 카드 읽기가 끝을 봐도, 틀린 카드 값이 아니라 원격 화면에서 받은 값을 저장한다")
+    void viewSavesCapturedValuesAfterFailedDone() {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        LoginValues wrong = values("username", USER, "password", "wrong-pass");
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(wrong)))
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"화면에서 확인해 주세요\"}");
+        CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, wrong, 41L));
+        logins.screen(OWNER, key, STUCK, 41L);
+        onSubmit.get().accept(values("username", USER, "password", SECRET));
+        LoginScreenDigest home = new LoginScreenDigest("https://www.naver.com/", "네이버", 10, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "a", "", "", "메일")), List.of());
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(home));
+        judge.answer.set("판단 실패");
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> logins.done(OWNER, key)).isInstanceOf(ApiException.class);
+        }
+        assertThat(savedValues).as("끝을 보기 전에는 저장하지 않는다").isEmpty();
+
+        judge.answer.set("{\"login\": false, \"done\": true}");
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(new LoginScreenDigest(home.url(), home.title(), 11, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "a", "", "", "내 정보")), List.of())));
+        LoginCardState card = logins.view(OWNER, key, STUCK, 41L);
+        for (int i = 0; i < 5 && card.step() != LoginStep.DONE; i++) {
+            // 카드 읽기는 화면이 1초 그대로일 때 판단한다
+            now = now.plusSeconds(1);
+            card = logins.view(OWNER, key, STUCK, 41L);
+        }
+
+        assertThat(card.step()).as(card.toString()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 받은 옛 값이 남아 있어도 그 뒤 카드로 새로 낸 값으로 로그인하면 새로 낸 값을 저장한다")
+    void newerCardValuesWinOverCapturedOnes() {
+        UUID key = UUID.randomUUID();
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        onSubmit.get().accept(values("username", USER, "password", "old-screen-pass"));
+        LoginValues retry = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(retry)))
+            .thenReturn(submittedJudged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, retry));
+
+        assertThat(card.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    @Test
     @DisplayName("접힌 카드의 뒤 따라가기가 판단하는 중에 누른 「다 했어요」 는 거절하지 않고 기다렸다가, 따라가기가 끝나면 이어서 판단해 한 번만 저장하고 끝난다")
     void doneWaitsForTheRunningFollow() throws Exception {
         UUID key = UUID.randomUUID();
