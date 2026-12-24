@@ -1,7 +1,9 @@
 import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
+import { successExamples, type OfficialDocument } from "./official-document.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createTossinvestServer } from "../src/server.ts";
+import type { JsonObject } from "../src/values.ts";
 import { apiErrorCode } from "../src/transport.ts";
 import {
   FakeToss,
@@ -14,7 +16,9 @@ import {
 
 useSkippedWaits();
 
-const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
+const canonical: OfficialDocument = JSON.parse(
+  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
+);
 const cases = [
   [
     "/api/v1/exchange-rate",
@@ -62,9 +66,9 @@ for (const [path, name, args] of cases) {
         status === 429
           ? { error: {} }
           : path === "/api/v1/exchange-rate"
-            ? canonical.paths[path].get.responses["404"].content[
+            ? canonical.paths[path]!.get!.responses["404"]!.content[
                 "application/json"
-              ].examples.exchangeRateNotFound.value
+              ]!.examples!.exchangeRateNotFound!.value
             : {
                 error: {
                   requestId: "synthetic",
@@ -98,8 +102,7 @@ for (const [path, name, args] of cases) {
   });
   test(`${path} 필수 필드 누락·nullable 아닌 null·잘못된 타입은 전체를 거절한다`, async () => {
     const upstream = Object.values(
-      canonical.paths[path].get.responses["200"].content["application/json"]
-        .examples as Record<string, { value: any }>,
+      successExamples<JsonObject>(canonical, path),
     )[0]!.value;
     for (const change of ["missing", "null", "type"] as const) {
       const response = structuredClone(upstream);
@@ -127,10 +130,7 @@ test("윤년의 실제 날짜와 UTC·음수 offset 시각을 그대로 HTTP que
     fake.on(
       "GET",
       path,
-      Object.values(
-        canonical.paths[path].get.responses["200"].content["application/json"]
-          .examples as Record<string, { value: any }>,
-      )[0]!.value,
+      Object.values(successExamples(canonical, path))[0]!.value,
     );
   try {
     await withMcp(

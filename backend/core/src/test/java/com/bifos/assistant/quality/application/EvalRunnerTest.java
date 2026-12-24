@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.quality.expect.application.ExpectItems;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
@@ -190,7 +191,7 @@ class EvalRunnerTest {
             new EvaluationSpendGuard(users));
         EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,
             outside, mock(ApprovalRetries.class));
-        observations = new EvalObservations(observer, tasks, connectorActions, cards, actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
+        observations = new EvalObservations(observer, tasks, connectorActions, cards, mock(EvalKnowledge.class), actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
             mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations, new ExpectItems(), actions,

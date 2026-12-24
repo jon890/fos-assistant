@@ -60,6 +60,11 @@ function checkPlaybookSeeds(directory: string) {
   checkPlaybookSql(join(directory, "resources/db/migration"), LOCKED);
 }
 
+/** 따옴표 안의 세미콜론에서는 나누지 않는다. */
+function sqlStatements(sql: string): string[] {
+  return sql.match(/(?:'(?:[^'\\]|\\.|'')*'|[^;'])+/gs) ?? [];
+}
+
 function checkPlaybookSql(directory: string, locked: Record<string, string>) {
   for (const file of globSync("**/*.sql", { cwd: directory })) {
     // 잠근 기준 스냅샷의 공용 playbook 파일은 옛 시드의 결과를 옮긴 것이라 예외다.
@@ -69,9 +74,15 @@ function checkPlaybookSql(directory: string, locked: Record<string, string>) {
       /^\s*--\s+.*$/gm,
       "",
     );
-    assert.doesNotMatch(
-      sql,
-      /task-knowledge|--file--/i,
+    // 지우기는 시드가 아니다. 글을 넣거나 고치는 문장만 본다.
+    const seeds = sqlStatements(sql).filter(
+      (statement) =>
+        /\b(insert|update|replace)\b/i.test(statement) &&
+        /task-knowledge|--file--/i.test(statement),
+    );
+    assert.deepEqual(
+      seeds,
+      [],
       `새 playbook SQL 시드는 만들지 않는다. 관리자 기능으로 등록한다: ${file}`,
     );
   }
@@ -191,7 +202,7 @@ test("저장소의 사본은 허용하고 서버 코드, 설정, 마이그레이
   }
 });
 
-test("잠긴 SQL과 설명 주석은 허용하고 새 작업 지식 SQL 시드는 컬렉션이나 문서 key로 막는다", (t) => {
+test("잠긴 SQL과 설명 주석, 지우기는 허용하고 글을 넣거나 고치는 새 작업 지식 SQL 시드는 컬렉션이나 문서 key로 막는다", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "playbook-sql-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const locked = { "V1__old.sql": "locked" };
@@ -202,12 +213,22 @@ test("잠긴 SQL과 설명 주석은 허용하고 새 작업 지식 SQL 시드�
     "-- docs/features/memory/task-knowledge/design.md\nSELECT 1;",
   );
   checkPlaybookSql(directory, locked);
+  const deletion =
+    "DELETE FROM memory WHERE collection = 'task-knowledge' AND title = 'a;b';";
+  writeFileSync(file, `${deletion}\nUPDATE memory SET revision = 1;`);
+  checkPlaybookSql(directory, locked);
   for (const value of ["task-knowledge", "example-org--file--main"]) {
-    writeFileSync(file, `INSERT INTO memory VALUES ('${value}');`);
-    assert.throws(
-      () => checkPlaybookSql(directory, locked),
-      /새 playbook SQL 시드.*V2__new.sql/,
-    );
+    for (const seed of [
+      `INSERT INTO memory VALUES ('${value}');`,
+      `INSERT INTO memory VALUES ('첫 줄; 둘째 줄', '${value}');`,
+      `update memory set content = '새 글' where document_key = '${value}';`,
+    ]) {
+      writeFileSync(file, `${deletion}\n${seed}`);
+      assert.throws(
+        () => checkPlaybookSql(directory, locked),
+        /새 playbook SQL 시드.*V2__new.sql/,
+      );
+    }
   }
 });
 
