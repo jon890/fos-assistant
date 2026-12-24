@@ -10,6 +10,7 @@ ADR 은 그 결정을 지키는 코드가 있는 모듈의 `docs/adr/` 에 둔�
 | hermes | [`hermes/docs/adr/INDEX.md`](../../hermes/docs/adr/INDEX.md) |
 | career 플러그인 | [`connectors/career/docs/adr/INDEX.md`](../../connectors/career/docs/adr/INDEX.md) |
 | gmail 플러그인 | [`connectors/gmail/docs/adr/INDEX.md`](../../connectors/gmail/docs/adr/INDEX.md) |
+| google-calendar 플러그인 | [`connectors/google-calendar/docs/adr/INDEX.md`](../../connectors/google-calendar/docs/adr/INDEX.md) |
 | tossinvest 플러그인 | [`connectors/tossinvest/docs/adr/INDEX.md`](../../connectors/tossinvest/docs/adr/INDEX.md) |
 
 ## 둘 곳
