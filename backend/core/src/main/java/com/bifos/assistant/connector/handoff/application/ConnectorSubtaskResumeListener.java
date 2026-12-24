@@ -12,7 +12,9 @@ import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +37,12 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class ConnectorSubtaskResumeListener {
+
+    /**
+     * 다시 찾기의 새 검색이 대신하는 화면 확인이다. 로그인 카드는 진행 중인 로그인을 지키는 만료 경로({@code connector.workloop} 의
+     * {@code RetriedLoginCards})가 닫는다. 결제, 마지막 단추, 예상 밖 화면은 사람이 이미 주문했을 수 있어 닫지 않는다.
+     */
+    private static final Set<HandoffNeed> RETRY_REPLACES = EnumSet.of(HandoffNeed.CAPTCHA, HandoffNeed.DEVICE_CHECK, HandoffNeed.BOT_CHECK);
 
     private final ConnectorHandoffRepository actions;
     private final ProductOfferRepository offers;
@@ -68,12 +76,12 @@ class ConnectorSubtaskResumeListener {
         offerWaits.retriedHandoff(userId, offerId).flatMap(actionRows::findById)
             .filter(action -> action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null)
             .ifPresent(action -> handoffs.close(action, true, HandoffOutcome.SUPERSEDED));
-        // 마지막 선택 카드는 준비 기록이 없어 어느 넘기기를 남겼는지 모른다. 누르기 전에 이 하위 작업이 띄운 넘기기를 모두 본다.
-        // 승인 줄과 결제 묶음의 넘기기는 결제 쪽이 닫고, 누른 뒤 새 실행이 띄운 넘기기는 사용자가 지금 할 일이라 둔다
+        // 마지막 선택 카드는 준비 기록이 없어 누르기 전에 이 하위 작업이 띄운 넘기기를 본다. 누른 뒤 새 실행이 띄운 넘기기는 사용자가 지금 할 일이라 둔다
         Long subtaskId = subtaskExecutions.findSubtaskId(originExecutionId);
-        offerWaits.retriedAt(userId, offerId).ifPresent(retriedAt -> actions.findOpenOfSubtask(subtaskId).stream()
-            .filter(action -> action.status() == null && action.paymentRootId() == null && action.handoff().at().isBefore(retriedAt))
-            .forEach(action -> handoffs.close(action, true, HandoffOutcome.SUPERSEDED)));
+        actions.findOpenOfSubtask(subtaskId).stream()
+            .filter(action -> action.status() == null && action.paymentRootId() == null && RETRY_REPLACES.contains(action.handoff().need())
+                && offerWaits.retriedSince(subtaskId, action.handoff().at()))
+            .forEach(action -> handoffs.close(action, true, HandoffOutcome.SUPERSEDED));
     }
 
 

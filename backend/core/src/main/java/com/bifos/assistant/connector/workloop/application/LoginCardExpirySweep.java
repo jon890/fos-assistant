@@ -99,6 +99,12 @@ public class LoginCardExpirySweep {
     }
 
 
+    /** 다시 찾기를 누른 하위 작업의 로그인 카드를 바로 본다. 로그인이 진행 중이면 닫지 않고 다음 점검이 다시 본다. */
+    void closeRetried(ConnectorAction action) {
+        expire(action, clock.instant().minus(LIFETIME));
+    }
+
+
     /** @return 조건부 닫기와 관련 하위 작업 전이를 처음 적용했으면 참 */
     boolean expire(ConnectorAction action, Instant cutoff) {
         if (!gate.enterExpiry(action.userId())) {
@@ -117,15 +123,18 @@ public class LoginCardExpirySweep {
                 closed = subtasks.locked(action.userId(), now -> {
                     users.findByIdForUpdate(action.userId());
                     LoginExpiryResult result = expirations.classify(action);
-                    if (result == LoginExpiryResult.STALE_ACTIVE || result != LoginExpiryResult.INVALID_TERMINAL && !expired(action, cutoff)) {
+                    // 다시 찾기를 누른 일의 카드는 수명을 기다리지 않고 닫으며, 멈춘 일을 끝내지 않고 이어 가게 한다
+                    boolean retried = result == LoginExpiryResult.EXPIRED && expirations.retried(action);
+                    if (result == LoginExpiryResult.STALE_ACTIVE
+                        || result != LoginExpiryResult.INVALID_TERMINAL && !retried && !expired(action, cutoff)) {
                         return false;
                     }
                     HandoffOutcome outcome = result == LoginExpiryResult.INVALID_TERMINAL
-                        ? HandoffOutcome.INVALID : HandoffOutcome.LOGIN_EXPIRED;
+                        ? HandoffOutcome.INVALID : retried ? HandoffOutcome.SUPERSEDED : HandoffOutcome.LOGIN_EXPIRED;
                     if (handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null) == 0) {
                         return false;
                     }
-                    if (result == LoginExpiryResult.EXPIRED && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {
+                    if (result == LoginExpiryResult.EXPIRED && !retried && expirations.expire(action, now) != LoginExpiryResult.EXPIRED) {
                         throw new OptimisticLockingFailureException("로그인 만료 대상이 바뀌었다");
                     }
                     closer.finishClosed(action, true, outcome);

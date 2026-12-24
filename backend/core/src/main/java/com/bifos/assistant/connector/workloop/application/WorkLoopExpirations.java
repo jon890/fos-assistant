@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
@@ -27,6 +28,7 @@ public class WorkLoopExpirations {
     private final ConnectorHandoffRepository handoffs;
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks workSubtasks;
+    private final SubtaskOfferWaits offers;
 
 
     private List<DelegatedSubtask> waiting(ConnectorAction action) {
@@ -50,6 +52,14 @@ public class WorkLoopExpirations {
         }
         return rows.stream().filter(row -> !row.status().terminal()).allMatch(row -> row.status() == SubtaskStatus.PAUSED)
             ? LoginExpiryResult.EXPIRED : LoginExpiryResult.STALE_ACTIVE;
+    }
+
+
+    /** 카드를 띄운 뒤 그 하위 작업의 다시 찾기를 눌러 새 검색이 대신하는 카드인가. 다른 하위 작업도 이 로그인을 기다리면 아니다. */
+    public boolean retried(ConnectorAction action) {
+        Long id = executions.findSubtaskId(action.originExecutionId());
+        return id != null && action.paymentRootId() == null && offers.retriedSince(id, action.handoff().at())
+            && subtasks.loginFollowers(action.userId(), action.publicId(), action.originExecutionId()).stream().allMatch(row -> id.equals(row.id()));
     }
 
 

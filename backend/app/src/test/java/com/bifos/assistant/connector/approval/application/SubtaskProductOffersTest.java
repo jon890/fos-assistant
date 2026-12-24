@@ -1494,11 +1494,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var caller = withChoice("BUY");
         UUID id = committedChoice(caller);
         UUID login = openLogin(caller, "example.com");
-        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
-        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
-
-        assertThat(offers.retry(user, id).status()).isEqualTo("RETRIED");
-        background.awaitIdle(Duration.ofSeconds(10));
+        retryAfterExpiry(id);
 
         assertThat(actions.findByPublicId(login).orElseThrow().handoff().outcome()).as("새 검색이 앞 로그인 카드를 대신한다")
             .isEqualTo(HandoffOutcome.SUPERSEDED);
@@ -1507,23 +1503,65 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("다시 찾기는 결제 묶음의 넘기기와 다시 찾기를 누른 뒤 새로 열린 로그인 카드를 닫지 않는다")
-    void retryKeepsPaymentAndLaterHandoffs() throws Exception {
+    @DisplayName("다시 찾기는 결제 묶음, 승인 줄, 마지막 단추와 예상 밖 화면의 넘기기를 닫지 않는다")
+    void retryKeepsHandoffsThatMayHaveOrdered() throws Exception {
         var caller = withChoice("BUY");
         UUID id = committedChoice(caller);
         UUID payment = openLogin(caller, "example.com");
         jdbc.update("update connector_action set handoff_need = 'PAYMENT', payment_root_id = id where public_id = ?", bytes(payment));
-        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
-        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
-        assertThat(offers.retry(user, id).status()).isEqualTo("RETRIED");
-        background.awaitIdle(Duration.ofSeconds(10));
-        assertThat(actions.findByPublicId(payment).orElseThrow().handoff().closedAt()).as("결제 묶음은 결제 쪽이 닫는다").isNull();
+        UUID approval = openLogin(caller, "example.com");
+        jdbc.update("update connector_action set status = 'WAITING' where public_id = ?", bytes(approval));
+        UUID lastButton = openLogin(caller, "example.com");
+        jdbc.update("update connector_action set handoff_need = 'HUMAN_STEP' where public_id = ?", bytes(lastButton));
+        UUID unexpected = openLogin(caller, "example.com");
+        jdbc.update("update connector_action set handoff_need = 'UNEXPECTED_PAGE' where public_id = ?", bytes(unexpected));
+        retryAfterExpiry(id);
 
+        assertThat(List.of(payment, approval, lastButton, unexpected)).allSatisfy(handoff -> assertThat(closedAt(handoff)).isNull());
+    }
+
+
+    @Test
+    @DisplayName("다른 하위 작업도 기다리는 로그인 카드는 다시 찾기를 눌러도 닫지 않는다")
+    void retryKeepsLoginAnotherSubtaskWaitsFor() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        UUID login = openLogin(caller, "example.com");
+        Long other = newSubtask();
+        jdbc.update("update delegated_subtask set login_wait_handoff_id = ?, login_wait_execution_id = ? where id = ?", bytes(login), caller.id(), other);
+        retryAfterExpiry(id);
+
+        assertThat(closedAt(login)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다시 찾기를 누른 뒤 새로 열린 로그인 카드는 같은 상품 카드의 늦은 사건이 와도 닫지 않는다")
+    void lateOfferEventKeepsNewLogin() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        retryAfterExpiry(id);
         clock.set(clock.instant().plusSeconds(5));
         UUID later = openLogin(caller, "example.com");
-        tx().executeWithoutResult(status -> events.publishEvent(new ConnectorActionChanged(conversationId(), id)));
+
+        events.publishEvent(new ConnectorActionChanged(conversationId(), id));
         background.awaitIdle(Duration.ofSeconds(10));
-        assertThat(actions.findByPublicId(later).orElseThrow().handoff().closedAt()).as("같은 카드의 늦은 사건").isNull();
+
+        assertThat(closedAt(later)).isNull();
+    }
+
+
+    /** 카드의 기한이 지나 하위 작업이 멈춘 뒤 다시 찾기를 누르고, 뒤따르는 일이 끝나기를 기다린다. */
+    private void retryAfterExpiry(UUID offerId) throws Exception {
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        assertThat(offers.retry(user, offerId).status()).isEqualTo("RETRIED");
+        background.awaitIdle(Duration.ofSeconds(10));
+    }
+
+
+    private Instant closedAt(UUID handoff) {
+        return actions.findByPublicId(handoff).orElseThrow().handoff().closedAt();
     }
 
 

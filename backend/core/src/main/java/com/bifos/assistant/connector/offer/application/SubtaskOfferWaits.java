@@ -181,11 +181,11 @@ public class SubtaskOfferWaits {
     }
 
 
-    /** 사용자가 그 카드의 다시 찾기를 누른 시각이다. 다시 찾기로 바뀐 카드가 아니거나 결제 복구가 다시 연 카드면 비어 있다. */
+    /** 그 시각 뒤에 사용자가 그 하위 작업의 카드에서 다시 찾기를 눌렀는가. 결제 복구가 다시 연 카드는 누른 시각이 없어 세지 않는다. */
     @Transactional(readOnly = true)
-    public Optional<Instant> retriedAt(Long userId, UUID offerId) {
-        return offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> offer.status() == OfferStatus.RETRIED)
-            .map(offer -> at(offer, "retried_at"));
+    public boolean retriedSince(Long subtaskId, Instant openedAt) {
+        return offers.findOfSubtask(subtaskId).stream().filter(offer -> offer.status() == OfferStatus.RETRIED)
+            .map(offer -> at(offer, "retried_at")).anyMatch(retriedAt -> retriedAt != null && retriedAt.isAfter(openedAt));
     }
 
 
