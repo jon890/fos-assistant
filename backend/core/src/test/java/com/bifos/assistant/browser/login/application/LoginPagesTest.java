@@ -302,7 +302,7 @@ class LoginPagesTest {
         "{\"login\": true, \"stage\": \"done\", \"done\": true, \"pageError\": true} | LOGIN",
         "{\"login\": true, \"stage\": \"human\"} | LOGIN",
         "{\"login\": true, \"stage\": \"human\", \"pageError\": \"true\"} | LOGIN"})
-    @DisplayName("이미 로그인했다는 답이 오류 페이지라는 답보다 먼저이고, 오류 페이지 칸이 없거나 참거짓이 아니면 전처럼 로그인 화면이다")
+    @DisplayName("로그인했다는 답이면 오류 페이지로 읽지 않고, 오류 페이지 칸이 없거나 참거짓이 아니면 전처럼 로그인 화면이다")
     void loggedInWinsOverErrorPage(String answer, ScreenVerdict verdict) {
         when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/my/orders", "페이지를 찾을 수 없습니다")));
         judge.answer.set(answer);

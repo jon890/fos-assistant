@@ -213,7 +213,7 @@ public class LoginPages {
                 Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested() : ask, digest);
                 if (judgment.isPresent()) {
                     LoginJudgment read = judgment.get();
-                    // 로그인한 화면이라는 답이 오류 페이지라는 답보다 먼저다. 이미 로그인한 사람에게 카드를 다시 띄우지 않는다
+                    // 로그인했다는 답이면 오류 페이지로 읽지 않는다
                     boolean pageError = loginRequested && read.login() && !read.flow().done() && read.flow().pageError();
                     verdict = pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
                     judged.put(key, new Remembered(verdict, clock.instant()));
