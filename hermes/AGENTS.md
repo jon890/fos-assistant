@@ -18,5 +18,5 @@ Hermes 에 설치하는 plugin 과 profile 틀이다. 플러그인은 저장소 
 | --- | --- |
 | 새 내부 의존과 fake Hermes | [rule-64](../docs/code-rules/rule-64.md) |
 | 서비스별 플러그인과 범용 plugin | [rule-65](../docs/code-rules/rule-65.md) |
-| 전환 배포의 호환성 | [rule-66](../docs/code-rules/rule-66.md) |
+| plugin 과 Control Plane 의 짝 배포 | [rule-66](../docs/code-rules/rule-66.md) |
 | 묶음과 환경 값 입력 | [rule-46](../docs/code-rules/rule-46.md), [rule-67](../docs/code-rules/rule-67.md) |

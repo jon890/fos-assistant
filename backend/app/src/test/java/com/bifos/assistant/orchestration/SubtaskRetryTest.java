@@ -155,6 +155,58 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @ParameterizedTest
+    @ValueSource(strings = {"completed", "failed"})
+    @DisplayName("사이트가 막아 멈췄다고 보고한 하위 작업은 실행이 어떻게 끝나도 다시 하지 않고, 결과 답은 그 사이트를 다시 열거나 맡기지 말라는 안내를 받는다")
+    void doesNotRetrySiteBlockedReport(String runStatus) {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            SubtaskReport blocked = new SubtaskReport(null, null, "상품 화면을 열지 못했다", List.of(), null, null, null, null, false, null, true);
+            assertThat(views.recordReport(dad.id(), executionId, blocked).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), runStatus, "열지 못했다");
+        });
+
+        Long work = create(origin, step("[막힌 사이트]"), step("[뒤 작업]", 0));
+
+        eventually(() -> delivered(work), "막힌 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(FAILED, SKIPPED);
+        assertThat(attemptsOf("[막힌 사이트] 를 한다")).as("막힌 뒤에는 다시 하지 않는다").hasSize(1);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        assertThat(stub().received()).noneMatch(command -> command.input().contains(RETRY_HEADER));
+        assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result())
+            .as("도구로 바로 받는 결과에도 다시 열지 말라는 안내가 있다").contains("이 사이트를 직접 다시 열거나");
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input())
+                .containsSubsequence("그 사이트를 여는 새 일을 맡기지도 않는다", "다른 사이트로 하고", "그 밖의 실패는", "이 사이트를 직접 다시 열거나"));
+    }
+
+
+    @Test
+    @DisplayName("결과 글에 막혔다는 말이 있어도 막힘 칸이 없으면 지금처럼 한 번 더 하고, 결과 답에 사이트를 다시 열지 말라는 안내가 없다")
+    void doesNotGuessBlockFromText() {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> {
+            if (!command.input().contains(RESULT_ANSWER)) {
+                Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+                views.recordReport(dad.id(), executionId,
+                    new SubtaskReport(null, null, "사이트가 접근을 막았다", List.of(), null, null, null, null, false, false));
+            }
+            return result(command.sessionId(), "completed", "답");
+        });
+
+        Long work = create(origin, step("[칸 없는 막힘]"));
+
+        eventually(() -> delivered(work), "두 번 못 한 일의 결과 답이 열린다");
+        assertThat(retryCount(row(work, 0).id())).isEqualTo(1);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains("그 밖의 실패는").doesNotContain("그 사이트를 여는 새 일", "이 사이트를 직접 다시 열거나"));
+    }
+
+
+    @ParameterizedTest
     @ValueSource(strings = {"REJECTED", "EXPIRED"})
     @DisplayName("승인을 거절했거나 승인 기한이 지난 하위 작업은 실패해도 다시 하지 않는다")
     void doesNotRetryAfterDeclinedApproval(String decision) {

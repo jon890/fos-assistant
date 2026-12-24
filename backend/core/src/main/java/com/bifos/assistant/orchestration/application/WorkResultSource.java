@@ -53,8 +53,13 @@ public class WorkResultSource implements AutoTurnResultSource {
      * 실패한 줄이 있는 결과에 머리 뒤로 붙인다. 못 한 까닭을 받은 비서가 다른 방법을 쓰거나 다시 맡기게 하고, 다시 맡기기 상한을 알린다(설계 「실패한 하위 작업
      * 다시 하기」). 상한은 {@link WorkDelegations} 가 지킨다.
      */
-    static final String FAILED_NOTE = " 승인을 거절했거나 기한이 지난 동작은 다시 시도하거나 맡기지 않는다. 그 밖의 실패는 까닭을 보고 직접 다른 방법으로 하거나, 방법을 고친 지시로 새 일을 맡겨 다시 하게 한다. "
+    static final String FAILED_NOTE = " 승인을 거절했거나 기한이 지난 동작은 다시 시도하거나 맡기지 않는다.%s 그 밖의 실패는 까닭을 보고 직접 다른 방법으로 하거나, 방법을 고친 지시로 새 일을 맡겨 다시 하게 한다. "
         + "같은 지시를 그대로 다시 맡기지 않는다. 이렇게 다시 맡기기는 %d번까지이고, 거절되거나 또 실패하면 못 한 것과 까닭을 사용자에게 말한다.";
+
+    /** 사이트가 막아 멈춘 줄이 있으면 {@link #FAILED_NOTE} 의 「그 밖의 실패」 앞에 넣는다. 다른 사이트로 원래 일을 이루는 것은 막지 않는다. */
+    static final String SITE_BLOCKED_NOTE = " 브라우저로 열었을 때 사이트가 접근을 막아 멈춘 일은 어떤 도구로도 그 사이트를 다시 열지 않고, 그 사이트를 여는 새 일을 맡기지도 않는다. "
+        + "그 사이트가 아니어도 원래 요청을 이룰 수 있으면 다른 사이트로 하고, 아니면 사이트가 막아 하지 못했다고 사용자에게 알린다. "
+        + "서버가 페이지를 직접 읽는 도구만 막힌 일은 여기 들지 않으니 브라우저로 여는 방법을 쓸 수 있다.";
 
     static final String PURCHASE_RESULT_NOTE = " 구매 결과에서는 결제와 주문 상세 조회의 결과를 나누어 전한다. 하위 작업 상태가 실패여도 실제 결제완료 내역을 확인했다면 "
         + "구매나 결제가 실패했다고 답하지 않는다. 확인한 금액과 결제완료 사실을 먼저 말하고, 주문 상세만 확인하지 못했다면 그 사실과 까닭을 덧붙인다. "
@@ -219,7 +224,8 @@ public class WorkResultSource implements AutoTurnResultSource {
         Map<Long, Agent> owners = agents.byIds(rows.stream().map(DelegatedSubtask::agentId).distinct().toList());
         StringBuilder input = new StringBuilder(HEADER);
         if (rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED)) {
-            input.append(FAILED_NOTE.formatted(properties.current().maxRedelegations()));
+            boolean siteBlocked = rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED && views.siteBlocked(row));
+            input.append(FAILED_NOTE.formatted(siteBlocked ? SITE_BLOCKED_NOTE : "", properties.current().maxRedelegations()));
         }
         if (rows.stream().anyMatch(row -> row.purchaseScope() != null)) {
             input.append(PURCHASE_RESULT_NOTE);
