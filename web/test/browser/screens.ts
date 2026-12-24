@@ -17,6 +17,7 @@ export const SCREENS = {
   "설정과 에이전트": [
     "/settings",
     "/settings/profile",
+    "/settings/appearance",
     "/settings/notifications",
     "/settings/briefing",
     "/settings/work-log",

@@ -99,6 +99,92 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
 
     @Test
+    @DisplayName("계획을 먼저 보이는 구매도 결제가 확인되지 않은 사이트를 결과에 알린다")
+    void planTellsUnpaidSite() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        var steps = json.createArrayNode().add(step("shop", "컵 사기").put("purchase_scope", "BUY").set("purchase_sites", keys("example.com")));
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, steps, questions(1)), root));
+
+        assertThat(planned.path("purchase_reach").path("sites").get(0).path("site").asString()).isEqualTo("example.com");
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡기는 계획에는 결제가 확인되지 않은 사이트 안내가 없다")
+    void preparePlanDoesNotTellSite() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "PREPARE"), questions(1)), root));
+
+        assertThat(planned.path("work_id").asLong()).isPositive();
+        assertThat(planned.has("purchase_reach")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("계획이 거절되면 사이트 안내를 쓰지 않은 것으로 보고, 고쳐 다시 낸 계획의 결과에 알린다")
+    void refusedPlanTellsAgain() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        assertThat(refusal(call("agent_delegate_steps", plan(null, purchase("no-such-agent", "BUY"), questions(1)), root)).path("code").asString())
+            .isEqualTo("AGENT_UNAVAILABLE");
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(1)), root));
+
+        assertThat(planned.path("purchase_reach").path("sites")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("계획을 저장한 뒤 시작하다 실패하면 안내가 비서에게 가지 못했으므로, 다시 낸 계획의 결과에 알린다")
+    void planFailedToStartTellsAgain() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        var question = messages.saveAndFlush(ChatMessage.fromUser(origin.conversationId(), user.id(), "컵을 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), origin.id());
+        jdbc.execute("alter table delegated_subtask add constraint plan_start_failure check (start_requested_at is null)");
+        try {
+            var failed = json.readTree(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(0)), root).body());
+            assertThat(failed.has("error") || failed.path("result").path("isError").asBoolean()).as("시작이 실패했다: %s", failed).isTrue();
+            assertThat(subtasks.findAll()).as("계획은 저장됐다").isNotEmpty();
+        } finally {
+            jdbc.execute("alter table delegated_subtask drop constraint plan_start_failure");
+        }
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(1)), root));
+
+        assertThat(planned.path("purchase_reach").path("sites")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("알릴 사이트를 저장하지 못해도 계획은 안내 없이 그대로 만들어진다")
+    void planSucceedsWhenNoticeIsNotSaved() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.execute("alter table execution_context_source add constraint plan_notice_failure check (execution_id <> " + origin.id() + ")");
+        try {
+            JsonNode planned = result(call("agent_delegate_steps", plan(null, purchase(TARGET_CODE, "BUY"), questions(1)), root));
+
+            assertThat(planned.path("work_id").asLong()).isPositive();
+            assertThat(planned.has("purchase_reach")).isFalse();
+        } finally {
+            jdbc.execute("alter table execution_context_source drop constraint plan_notice_failure");
+        }
+    }
+
+
+    private ArrayNode purchase(String agentCode, String scope) {
+        return json.createArrayNode().add(step("shop", "컵 사기").put("agent_code", agentCode).put("purchase_scope", scope)
+            .set("purchase_sites", keys("example.com")));
+    }
+
+
+    @Test
     @DisplayName("계획 미리보기에서 알 수 없는 구매 범위는 일을 저장하기 전에 입력 오류로 거절한다")
     void invalidPurchaseScope() throws Exception {
         String root = McpCallSigner.newRoot();
@@ -336,7 +422,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         when(works.kindOf(origin)).thenReturn(WorkOrigin.WORK);
         when(starts.afterLogin(caller.user(), origin.conversationId(), 7L, origin.treeRootId()))
             .thenThrow(new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었다"));
-        var tool = new McpPlanTools(null, starts, works, null, null);
+        var tool = new McpPlanTools(null, starts, works, null, null, null);
 
         assertThat(tool.start(caller, 7L).toString()).contains("PLAN_CHANGED", "remaining_attempts", "agent_status");
         assertThat(tool.start(caller, 7L).toString()).contains("retry_exhausted");

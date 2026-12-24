@@ -74,6 +74,7 @@ import {
   withoutSlotArgument,
 } from "./config.ts";
 import {
+  type MemoryLimit,
   BROWSER_BUILD_UID,
   DockerHostError,
   currentDockerHost,
@@ -111,15 +112,15 @@ import {
 import {
   LOCAL_PROVIDERS,
   describeRoute,
-  readRested,
-  restBlocker,
+  routeBlocker,
+  routeCheck,
   restProblem,
   restSlotReport,
   setRested,
-  watchReadsRest,
   readStates,
   routeStatus,
   stopWatch,
+  syncPastStaleList,
   syncRoute,
   usesSubscription,
   watchAlive,
@@ -710,41 +711,29 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
-/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 운영자 값이 필요 없는 플러그인만 목록에 넣는다. */
-function installConnectors(image: string): Record<string, { root: string }> {
+/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 목록은 대시보드 plugin 이 이 폴더에서 스스로 만든다. */
+function installConnectors(image: string): void {
   const marker = join(PATHS.connectors, ".image");
-  if (!existsSync(marker) || readFileSync(marker, "utf-8") !== image) {
-    const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
-    const id = sh("docker", ["create", image, "/none"]);
-    try {
-      sh("docker", ["cp", `${id}:/bundle/.`, staging]);
-    } finally {
-      tryRun("docker", ["rm", "-f", id]);
-    }
-    // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
-    mkdirSync(PATHS.connectors, { recursive: true });
-    for (const entry of readdirSync(PATHS.connectors))
-      rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
-    cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
-      recursive: true,
-    });
-    rmSync(staging, { recursive: true, force: true });
-    // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
-    // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
-    removeSandboxContainers();
-    writeFileSync(marker, image);
+  if (existsSync(marker) && readFileSync(marker, "utf-8") === image) return;
+  const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
+  const id = sh("docker", ["create", image, "/none"]);
+  try {
+    sh("docker", ["cp", `${id}:/bundle/.`, staging]);
+  } finally {
+    tryRun("docker", ["rm", "-f", id]);
   }
-  const roots: Record<string, { root: string }> = {};
-  for (const name of readdirSync(PATHS.connectors)) {
-    const declaration = join(PATHS.connectors, name, "assistant.json");
-    if (!existsSync(declaration)) continue;
-    const parsed = JSON.parse(readFileSync(declaration, "utf-8")) as {
-      operator_env?: unknown[];
-    };
-    if ((parsed.operator_env ?? []).length > 0) continue;
-    roots[name] = { root: `/data/connectors/${name}` };
-  }
-  return roots;
+  // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
+  mkdirSync(PATHS.connectors, { recursive: true });
+  for (const entry of readdirSync(PATHS.connectors))
+    rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
+  cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
+    recursive: true,
+  });
+  rmSync(staging, { recursive: true, force: true });
+  // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
+  // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
+  removeSandboxContainers();
+  writeFileSync(marker, image);
 }
 
 /** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */
@@ -1285,7 +1274,6 @@ function prepare(services: string[] = []): Record<string, string> {
     ]),
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),
-    CONNECTOR_ROOTS: "{}",
   };
   values.SANDBOX_POLICY = JSON.stringify(
     localSandboxPolicy(PATHS, values.SANDBOX_NETWORK, values.SANDBOX_IMAGE),
@@ -1319,8 +1307,7 @@ function prepare(services: string[] = []): Record<string, string> {
           );
       });
   }
-  values.CONNECTOR_ROOTS = JSON.stringify(installConnectors(images.connectors));
-  writeComposeEnv(values);
+  installConnectors(images.connectors);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
   if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
   return values;
@@ -1478,26 +1465,115 @@ export async function ensureMcpReady(
 /** 슬롯 하나가 대화를 돌릴 때 쓰는 메모리의 실측 상한이다(backend, Hermes, MySQL 합계 2.5GiB 에 여유를 둔다). */
 export const SLOT_MEMORY_BYTES = 3 * 1024 ** 3;
 
-/** 이 메모리로 함께 돌릴 수 있는 슬롯 수다. 기본 슬롯도 하나로 센다. */
-export function slotCapacity(memoryBytes: number): number {
-  return Math.max(1, Math.floor(memoryBytes / SLOT_MEMORY_BYTES));
+/** 떠 있는 컨테이너다. `project` 는 슬롯의 compose 가 직접 띄운 컨테이너에만 있다. */
+export type RunningContainer = {
+  name: string;
+  project?: string;
+  bytes: number;
+};
+
+const LANGFUSE_PROJECT = "fos-local-langfuse";
+
+/**
+ * 컨테이너의 슬롯 프로젝트다. 브라우저와 실행 공간은 이미지에서 기본 슬롯의 프로젝트 라벨을 물려받아,
+ * compose 가 띄운 컨테이너에만 붙는 번호 라벨이 있을 때만 슬롯으로 본다.
+ */
+function slotProject(project = "", number = ""): string | undefined {
+  return number !== "" &&
+    isLocalProject(project) &&
+    project !== LANGFUSE_PROJECT
+    ? project
+    : undefined;
+}
+
+/** 떠 있는 컨테이너마다 ID, 이름, compose 프로젝트, compose 번호를 탭으로 나눈 줄이다. */
+function dockerPs(): string {
+  return sh("docker", [
+    "ps",
+    "--format",
+    '{{.ID}}\t{{.Names}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.container-number"}}',
+  ]);
+}
+
+function tabRows(text: string): string[][] {
+  return text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t"));
+}
+
+function runningProjects(): Set<string> {
+  return new Set(
+    tabRows(dockerPs())
+      .map(([, , project, number]) => slotProject(project, number))
+      .filter((project) => project !== undefined),
+  );
+}
+
+const MEMORY_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
+
+/** `docker stats` 의 "415.6MiB / 1.25GiB" 에서 쓰는 양이다. 막 끝난 컨테이너는 "--" 로 나와 0 으로 센다. */
+function usedBytes(usage: string): number {
+  const used = usage.split(" / ")[0];
+  if (used === "--") return 0;
+  const match = /^([\d.]+)([KMGT]iB|B)$/.exec(used);
+  if (!match)
+    throw new StackError(`컨테이너가 쓰는 메모리를 읽지 못했다: ${usage}`);
+  return Number(match[1]) * 1024 ** MEMORY_UNITS.indexOf(match[2]);
+}
+
+/** `dockerPs` 의 줄에 `docker stats` 의 ID 와 메모리 줄을 붙인다. 그사이 끝나 stats 에 없는 컨테이너는 0 으로 센다. */
+export function runningContainers(
+  ps: string,
+  stats: string,
+): RunningContainer[] {
+  const used = new Map(
+    tabRows(stats).map(([id, usage]) => [id, usedBytes(usage)] as const),
+  );
+  return tabRows(ps).map(([id, name, project, number]) => ({
+    name,
+    project: slotProject(project, number),
+    bytes: used.get(id) ?? 0,
+  }));
 }
 
 /**
- * 새 슬롯을 띄우면 Docker 가 쓸 수 있는 메모리를 넘는지 본다. 이미 이 슬롯이 떠 있으면 보지 않는다.
+ * 새 슬롯을 띄울 메모리가 모자라면 까닭과 켜져 있는 목록을 돌려준다. 이미 켜진 슬롯이면 보지 않는다.
+ * 켜진 슬롯은 막 떠서 아직 적게 쓰더라도 한 벌 몫으로 센다. 그 밖의 컨테이너는 지금 쓰는 만큼 센다.
  * 7.7GiB VM 에서 세 슬롯을 띄우자 Hermes 가 메모리 부족으로 멈추고 기본 슬롯이 깨졌다(실측).
  */
-function runningProjects(): Set<string> {
-  return new Set(
-    sh("docker", [
-      "ps",
-      "--filter",
-      "label=com.docker.compose.project",
-      "--format",
-      '{{.Label "com.docker.compose.project"}}',
-    ])
-      .split("\n")
-      .filter(isLocalProject),
+export function slotMemoryProblem(
+  project: string,
+  memory: MemoryLimit,
+  containers: RunningContainer[],
+): string | undefined {
+  const slots = new Map<string, number>();
+  const others: RunningContainer[] = [];
+  for (const it of containers)
+    if (it.project)
+      slots.set(it.project, (slots.get(it.project) ?? 0) + it.bytes);
+    else others.push(it);
+  if (slots.has(project)) return undefined;
+  const reserved = [...slots.values()].map((it) =>
+    Math.max(it, SLOT_MEMORY_BYTES),
+  );
+  const taken = [...reserved, ...others.map((it) => it.bytes)];
+  const left = memory.bytes - taken.reduce((sum, it) => sum + it, 0);
+  if (left >= SLOT_MEMORY_BYTES) return undefined;
+  const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)}GiB`;
+  const list = (items: [string, number][]) =>
+    items
+      .sort(([, a], [, b]) => b - a)
+      .map(([name, bytes]) => `${name}(${gib(bytes)})`)
+      .join(", ") || "없음";
+  const slotName = (it: string) =>
+    it === "fos-local" ? "default" : it.slice("fos-local-".length);
+  return (
+    `슬롯 한 벌에 ${gib(SLOT_MEMORY_BYTES)} 가 필요한데 ${memory.source} ${gib(memory.bytes)} 가운데 ${gib(Math.max(0, left))} 만 남아 띄우지 않는다. ` +
+    `켜진 슬롯은 적어도 ${gib(SLOT_MEMORY_BYTES)} 씩 쓴다고 센다.\n` +
+    `켜져 있는 슬롯: ${list([...slots].map(([it, bytes]) => [slotName(it), bytes]))}\n` +
+    `그 밖의 컨테이너: ${list(others.map((it) => [it.name, it.bytes]))}\n` +
+    "쓰지 않는 슬롯을 내리거나(--slot <이름> down) Docker 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다"
   );
 }
 
@@ -1609,15 +1685,33 @@ export function pyYamlProblem(
 
 function checkSlotMemory(): void {
   if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
-  const projects = runningProjects();
-  if (projects.has(SLOT.project)) return;
-  const memory = currentSlotMemory();
-  const capacity = slotCapacity(memory.bytes);
-  if (projects.size + 1 > capacity)
-    throw new StackError(
-      `${memory.source} ${(memory.bytes / 1024 ** 3).toFixed(1)}GiB 로는 슬롯을 ${capacity}개까지 함께 돌린다. 지금 ${[...projects].join(", ")} 이 떠 있다. ` +
-        "다른 슬롯을 내리거나 그 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다",
-    );
+  const stats = sh("docker", [
+    "stats",
+    "--no-stream",
+    "--format",
+    "{{.ID}}\t{{.MemUsage}}",
+  ]);
+  const problem = slotMemoryProblem(
+    SLOT.project,
+    currentSlotMemory(),
+    runningContainers(dockerPs(), stats),
+  );
+  if (problem) throw new StackError(problem);
+}
+
+/**
+ * 아직 뜨지 않은 슬롯은 메모리 확인부터 띄우기까지 슬롯끼리 한 번에 하나만 한다.
+ * 두 worker 가 함께 띄우면 둘 다 상대가 쓸 메모리를 보지 못하고 확인을 통과한다.
+ */
+function lockedStart(run: () => void): void {
+  withBuildLock(
+    "slot-start",
+    () => {
+      checkSlotMemory();
+      run();
+    },
+    SLOT_START_LOCK,
+  );
 }
 
 export function parseUpArgs(args: string[]): {
@@ -1700,19 +1794,9 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
       ]),
     );
   };
-  // 아직 뜨지 않은 슬롯은 메모리 검사부터 compose up 까지 슬롯끼리 한 번에 하나만 한다.
-  // 두 worker 가 새 슬롯을 함께 띄우면 둘 다 떠 있는 슬롯을 하나로 세어 검사를 통과한다
   startClaimed({
     running: projectRunning(SLOT.project),
-    locked: (run) =>
-      withBuildLock(
-        "slot-start",
-        () => {
-          checkSlotMemory();
-          run();
-        },
-        SLOT_START_LOCK,
-      ),
+    locked: lockedStart,
     claim: () => claimSlot(takeOver === true),
     work: start,
   });
@@ -1747,7 +1831,7 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   else await ensureModelRoute();
   if (services.length === 0) await restoreExistingSandboxDefaults();
   // 토큰을 넣을 화면이 떠 있어야 하므로 다 띄운 뒤에 멈춘다
-  const problem = restedModelProblem();
+  const problem = modelRouteProblem();
   if (problem)
     throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
   pruneImages(DOCKER_PRUNE_STEPS);
@@ -1933,7 +2017,7 @@ function startRouteWatch(): void {
   closeSync(out);
 }
 
-/** 한 번 맞춘다. 실패하면 까닭만 알린다. 쉬게 함이 맞춰지지 않은 것은 restedModelProblem 이 잡는다. */
+/** 한 번 맞춘다. 실패하면 까닭만 알린다. 돌면 안 되는 상태는 modelRouteProblem 이 잡는다. */
 async function trySyncModelRoute(): Promise<void> {
   try {
     await syncModelRoute(routePaths(), log);
@@ -1951,26 +2035,26 @@ async function trySyncModelRoute(): Promise<void> {
  * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
  */
 async function prepareModelRoute(): Promise<void> {
-  stopWatch(routePaths());
-  await trySyncModelRoute();
+  const paths = routePaths();
+  stopWatch(paths);
+  await syncPastStaleList(paths, log, trySyncModelRoute);
   startRouteWatch();
 }
 
 /**
  * 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다.
  * 쉬게 한 provider 가 있으면 감시의 다음 주기를 기다리지 않고 지금 맞추고, 그 설정을 모르는 옛 감시는 바꿔 띄운다.
+ * Claude 범주를 켜지 못한 까닭이 남았을 때도 바꿔 띄워, 고친 뒤의 `up hermes` 가 옛 까닭으로 실패하지 않게 한다.
  */
 export async function ensureModelRoute(): Promise<void> {
-  const paths = routePaths();
-  const resting = Object.keys(readRested(paths.rest)).length > 0;
-  if (!watchAlive(paths) || (resting && !watchReadsRest(paths)))
-    await prepareModelRoute();
-  else if (resting) await trySyncModelRoute();
+  const check = routeCheck(routePaths());
+  if (check === "restart") await prepareModelRoute();
+  else if (check === "sync") await trySyncModelRoute();
 }
 
-/** 쉬게 함 때문에 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
-export function restedModelProblem(): string | undefined {
-  return restBlocker(routePaths());
+/** 모델이 맞지 않아 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
+export function modelRouteProblem(): string | undefined {
+  return routeBlocker(routePaths());
 }
 
 /** 설정 파일은 모든 슬롯이 함께 쓴다. 읽기부터 이름 바꾸기까지 잠가, 겹친 `rest` 가 먼저 저장한 것을 지우지 않게 한다. */
@@ -2233,10 +2317,11 @@ async function resetDb(args: string[]): Promise<void> {
     throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
   const yaml = pyYamlProblem();
   if (yaml) throw new StackError(yaml);
-  // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다
+  // DB 를 비우기 전에 본다. 끝의 up 에서 멈추면 이미 다른 워크트리의 데이터를 지운 뒤다.
+  // 메모리도 여기서 확인한다. MySQL 이 먼저 떠서 끝의 up 은 이미 켜진 슬롯으로 본다
   startClaimed({
     running: projectRunning(SLOT.project),
-    locked: (run) => withBuildLock("slot-start", run, SLOT_START_LOCK),
+    locked: lockedStart,
     claim: () => claimSlot(args.includes("--take-over")),
     work: emptyDb,
   });
