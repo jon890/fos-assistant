@@ -315,6 +315,32 @@ class TaskAgentRequestsTest {
     }
 
 
+    @Test
+    @DisplayName("이름과 시각이 같은 작업이 있으면 준 시작 글을 저장하지 않았다고 알리고, 저장한 글과 같거나 글이 없으면 알리지 않는다")
+    void tellsUnsavedStartTextOfExistingTask() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner);
+        AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
+        requests.create(owner, origin.id(), withStartText("처음 글"));
+
+        TaskToolResult other = requests.create(owner, origin.id(), withStartText("다른 글"));
+        TaskToolResult same = requests.create(owner, origin.id(), withStartText("처음 글"));
+        TaskToolResult none = requests.create(owner, origin.id(), withStartText(null));
+
+        assertThat(other.error()).isFalse();
+        assertThat(other.body()).containsEntry("status", "exists");
+        assertThat(other.body().get("message")).asString().contains("start_text 는 저장하지 않았다", "task_update");
+        assertThat(same.body()).containsEntry("status", "exists").doesNotContainKey("message");
+        assertThat(none.body()).containsEntry("status", "exists").doesNotContainKey("message");
+        assertThat(only(owner).startText()).isEqualTo("처음 글");
+    }
+
+
+    private static TaskToolInput withStartText(String startText) {
+        return new TaskToolInput("주간 알림", "할 일을 남긴다", "0 9 * * 1", null, null, startText);
+    }
+
+
     private static TaskToolInput input(String title, String cron, String notify) {
         return new TaskToolInput(title, title + " 를 확인해 알린다", cron, null, notify, null);
     }

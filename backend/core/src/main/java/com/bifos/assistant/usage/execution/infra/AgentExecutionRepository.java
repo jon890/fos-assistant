@@ -28,10 +28,8 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
         Long userId, Long conversationId, Long questionMessageId);
 
 
-    /** 그 질문을 처리한 루트 실행의 상태다. 다시 시도와 로그인 뒤 이어 간 실행도 든다. */
-    @Query("select e.status from AgentExecution e where e.conversationId = :conversationId and e.questionMessageId = :questionMessageId")
-    List<ExecutionStatus> findStatusesOfQuestion(
-        @Param("conversationId") Long conversationId, @Param("questionMessageId") Long questionMessageId);
+    /** 그 질문에 이어진 실행이다. 다시 시도한 실행도 든다. 로그인 뒤 서버가 이어 간 실행은 질문이 없어 들지 않는다. */
+    List<AgentExecution> findByConversationIdAndQuestionMessageId(Long conversationId, Long questionMessageId);
 
 
     @Modifying

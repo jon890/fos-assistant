@@ -28,6 +28,8 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -79,6 +81,8 @@ class FollowUpStartTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
     private static final String START_TEXT = "평문-표식-7711 이번 달 명세서를 정리해 줘";
+    private static final String ASK_ANSWER = "기간을 골라 주세요.\n<ask>\n<question header=\"기간\">언제까지 볼까요?</question>\n"
+        + "<option>이번 달</option>\n<option>지난달</option>\n</ask>";
 
     @Autowired
     JdbcTemplate jdbc;
@@ -136,6 +140,9 @@ class FollowUpStartTest {
 
     @Autowired
     DataKeyService dataKeys;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
 
     @Autowired
     TestClock clock;
@@ -383,6 +390,91 @@ class FollowUpStartTest {
 
 
     @Test
+    @DisplayName("시작한 일이 로그인 카드를 띄우고 끝났으면 다시 눌러도 보내지 않고, 카드가 만료되면 다시 시작한다")
+    void waitsForLoginCard() {
+        UUID id = startable();
+        AgentExecution run = startedRun(id);
+        UUID card = fixture.handoff(run, Instant.now(), null, null);
+
+        assertThat(starts.start(owner, id)).isEqualTo(new FollowUpStart(false, room.publicId()));
+        assertThat(userTexts()).containsExactly(START_TEXT);
+
+        closeCard(card, "LOGIN_EXPIRED");
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+    }
+
+
+    @Test
+    @DisplayName("로그인 뒤 서버가 이어 간 실행이 돌거나 그 실행이 다시 카드를 띄웠으면 보내지 않고, 모두 끝나면 다시 시작한다")
+    void followsContinuationAfterLogin() {
+        UUID id = startable();
+        AgentExecution run = startedRun(id);
+        Instant closedAt = Instant.now();
+        fixture.handoff(run, closedAt, closedAt, "DONE");
+        AgentExecution continued = fixture.root(owner, agent, room, closedAt.plusMillis(5), null, ExecutionStatus.RUNNING);
+
+        assertThat(starts.start(owner, id).started()).as("이어 간 실행이 돈다").isFalse();
+        finish(continued);
+        UUID second = fixture.handoff(continued, Instant.now(), null, null);
+        assertThat(starts.start(owner, id).started()).as("이어 간 실행이 다시 띄운 카드").isFalse();
+        closeCard(second, "STOPPED");
+
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+    }
+
+
+    @Test
+    @DisplayName("답은 끝났지만 맡긴 실행이 돌거나 하위 작업이 차례를 기다리면 보내지 않고, 끝나면 다시 시작한다")
+    void waitsForDelegatedWork() {
+        UUID id = startable();
+        AgentExecution run = startedRun(id);
+        AgentExecution child = fixture.delegation(run, agent, Instant.now(), null, ExecutionStatus.RUNNING);
+
+        assertThat(starts.start(owner, id).started()).as("맡긴 실행이 돈다").isFalse();
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED', finished_at = started_at WHERE id = ?", child.id());
+        DelegatedSubtask queued = subtasks.save(DelegatedSubtask.waiting(null, 0, "start-" + UUID.randomUUID(), owner.id(), room.id(), run.id(),
+            null, agent.id(), "명세서 찾기", "명세서를 찾는다", List.of(), "fos-" + UUID.randomUUID(), null, Instant.now()));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id WHERE id = ?", queued.id());
+        assertThat(starts.start(owner, id).started()).as("차례를 기다리는 하위 작업").isFalse();
+        jdbc.update("UPDATE delegated_subtask SET status = 'STOPPED', work_stopped_at = ? WHERE id = ?", Timestamp.from(Instant.now()), queued.id());
+
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+    }
+
+
+    @Test
+    @DisplayName("시작한 일의 답이 선택 카드로 물으면 보내지 않고, 그 뒤에 다른 글을 보냈으면 다시 시작한다")
+    void waitsForAnswerToChoiceCard() {
+        UUID id = startable();
+        stub().willReturn(HermesRunResult.of("run", "session", "completed", ASK_ANSWER, "model", "provider", TokenUsage.empty()));
+        startedRun(id);
+
+        assertThat(starts.start(owner, id).started()).isFalse();
+        assertThat(userTexts()).containsExactly(START_TEXT);
+
+        fixture.said(room, owner, "그건 됐어", Instant.now());
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(3);
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 띄운 로그인 카드는 다시 시작하는 것을 막지 않는다")
+    void ignoresCardsOfOtherWork() {
+        UUID id = startable();
+        AgentExecution other = fixture.root(owner, agent, room, Instant.now().minusSeconds(60), Instant.now().minusSeconds(50), ExecutionStatus.SUCCEEDED);
+        fixture.handoff(other, Instant.now().minusSeconds(50), null, null);
+        startedRun(id);
+
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+    }
+
+
+    @Test
     @DisplayName("대기 말풍선을 취소하면 시작 표시가 지워져 다시 누르면 새로 시작한다")
     void cancelAllowsRestart() {
         UUID id = startable();
@@ -438,6 +530,20 @@ class FollowUpStartTest {
         open(run, "명세서 확인");
         finish(run);
         return row("명세서 확인").publicId();
+    }
+
+
+    /** 한 번 눌러 보낸 글의 끝난 실행이다. */
+    private AgentExecution startedRun(UUID id) {
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(1);
+        return executions.findByConversationIdAndQuestionMessageId(room.id(), sent().getLast().id()).getFirst();
+    }
+
+
+    private void closeCard(UUID card, String outcome) {
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = ? WHERE public_id = ?",
+            Timestamp.from(Instant.now()), outcome, FinishedWorkFixture.bytes(card));
     }
 
 
