@@ -266,10 +266,13 @@ test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 
     .filter({ hasText: "상품 비교해서 고르기" })
     .getByRole("button")
     .click();
+  const sending = page.waitForRequest("**/api/chat/stream");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "시작하기" })
     .click();
+  // 사용자가 직접 쓴 글로 세지 않게 표시해 보내되 말풍선은 그대로 그린다.
+  expect((await sending).postDataJSON()).toMatchObject({ button: true });
 
   const bubble = page.getByTestId("user-message");
   await expect(bubble).toHaveCount(1);
@@ -307,10 +310,15 @@ test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대
     .filter({ hasText: "상품 비교해서 고르기" })
     .getByRole("button")
     .click();
+  const queueing = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && request.url().endsWith("/pending"),
+  );
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "시작하기" })
     .click();
+  expect((await queueing).postDataJSON()).toMatchObject({ button: true });
 
   const queued = page.getByTestId("queued-bubble");
   await expect(queued).toHaveCount(1);
