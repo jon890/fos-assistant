@@ -28,7 +28,7 @@ class LocalBundlesTest {
 
 
     @Test
-    @DisplayName("로컬 전용 표시를 떼고 시나리오의 기대값을 덮어써도 모든 묶음을 읽는다")
+    @DisplayName("로컬 전용 표시를 떼고 시나리오의 기대값과 통과 기준을 덮어써도 모든 묶음을 읽는다")
     void loadsEveryLocalQuestion(@TempDir Path folder) throws IOException {
         var resolver = new PathMatchingResourcePatternResolver();
         List<ObjectNode> sources = new ArrayList<>();
@@ -47,7 +47,7 @@ class LocalBundlesTest {
         for (ObjectNode source : sources) {
             Files.writeString(folder.resolve(source.path("id").asString() + ".json"), source.toString());
             for (var scenario : source.path("localScenarios").properties()) {
-                writeOverrides(folder, sources, source, scenario.getKey(), scenario.getValue());
+                writeScenario(folder, sources, source, scenario.getKey(), scenario.getValue());
             }
         }
 
@@ -60,27 +60,46 @@ class LocalBundlesTest {
     }
 
 
-    /** 로컬 시나리오는 문항의 기대값 일부를 바꿔 쓸 수 있다. 바꾼 문항만 따로 묶어 읽는다. */
-    private static void writeOverrides(Path folder, List<ObjectNode> sources, ObjectNode owner, String name, JsonNode scenario) throws IOException {
-        for (JsonNode ref : scenario.path("questions")) {
-            if (!ref.path("expect").isObject()) {
-                continue;
-            }
-            String bundleId = ref.path("bundle").asString(owner.path("id").asString());
-            ObjectNode question = (ObjectNode)sources.stream().filter(source -> source.path("id").asString().equals(bundleId))
-                .flatMap(source -> source.path("questions").valueStream())
-                .filter(item -> item.path("id").asString().equals(ref.path("question").asString()))
-                .findFirst().orElseThrow().deepCopy();
-            ((ObjectNode)question.path("expect")).setAll((ObjectNode)ref.path("expect"));
-            ObjectNode bundle = JSON.createObjectNode();
-            String id = "local-" + name + "-" + question.path("id").asString();
-            bundle.put("id", id).put("title", name);
-            JsonNode pass = scenario.has("pass") ? scenario.path("pass") : owner.path("pass");
-            if (pass.isObject()) {
-                bundle.set("pass", pass);
-            }
-            bundle.putArray("questions").add(question);
-            Files.writeString(folder.resolve(id + ".json"), bundle.toString());
+    /** 로컬 실행기({@code quality-bundles.ts})처럼 고른 문항에 시나리오의 기대값과 통과 기준을 얹어 묶는다. */
+    private static void writeScenario(Path folder, List<ObjectNode> sources, ObjectNode owner, String name, JsonNode scenario) throws IOException {
+        if (!scenario.has("questions")) {
+            return;
         }
+        ObjectNode bundle = JSON.createObjectNode();
+        String id = "local-" + name;
+        bundle.put("id", id).put("title", scenario.path("title").asString());
+        for (String key : List.of("timeoutMinutes", "pass")) {
+            JsonNode value = scenario.has(key) ? scenario.path(key) : owner.path(key);
+            if (!value.isMissingNode()) {
+                bundle.set(key, value);
+            }
+        }
+        var questions = bundle.putArray("questions");
+        for (JsonNode ref : scenario.path("questions")) {
+            questions.add(selected(sources, owner, ref));
+        }
+        Files.writeString(folder.resolve(id + ".json"), bundle.toString());
+    }
+
+
+    private static ObjectNode selected(List<ObjectNode> sources, ObjectNode owner, JsonNode ref) {
+        String questionId = ref.isString() ? ref.asString() : ref.path("question").asString();
+        String bundleId = ref.path("bundle").asString(owner.path("id").asString());
+        ObjectNode question = (ObjectNode)sources.stream().filter(source -> source.path("id").asString().equals(bundleId))
+            .flatMap(source -> source.path("questions").valueStream())
+            .filter(item -> item.path("id").asString().equals(questionId))
+            .findFirst().orElseThrow().deepCopy();
+        for (String key : List.of("id", "tag")) {
+            if (ref.has(key)) {
+                question.set(key, ref.path(key));
+            }
+        }
+        if (ref.path("omitActions").asBoolean(false)) {
+            question.path("turns").forEach(turn -> ((ObjectNode)turn).remove("actions"));
+        }
+        if (ref.path("expect").isObject()) {
+            question.withObject("expect").setAll((ObjectNode)ref.path("expect"));
+        }
+        return question;
     }
 }

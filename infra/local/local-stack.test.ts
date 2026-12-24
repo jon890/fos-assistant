@@ -385,6 +385,46 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
   );
 });
 
+test("가짜 워크벤치는 새 확인일을 정해야 하는 가설의 확인일이 그대로이거나 오늘 뒤가 아니면 거절한다", (t) => {
+  const nodeId = "00000000-0000-4000-8000-000000000516";
+  const [{ node }] = callFake(t, "valuation-ontology", [
+    ["get_node", { id: nodeId }],
+  ]);
+  const before = node.properties.reason as string;
+  const today = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Asia/Seoul",
+  });
+  const submit = (date: string) => {
+    const reason = before.replace(
+      "다음 확인일: 2026-11-17",
+      `다음 확인일: ${date}`,
+    );
+    const proposal = {
+      kind: "UPDATE_NODE",
+      payload: { nodeId, expectedRevision: 1, properties: { reason } },
+      rationale: "사용자가 기록하자고 한 새 확인일입니다.",
+      dedupeKey: `hypothesis:update:${nodeId}:r1:date`,
+    };
+    // 거절한 가설의 제안은 잠시 받지 않으므로 날짜마다 새로 띄운다
+    const [answer] = callFake(t, "valuation-ontology", [
+      ["submit_proposals", { proposals: [proposal] }],
+    ]);
+    return answer.message ?? answer.results[0].status;
+  };
+  assert.equal(submit("2999-04-01"), "created");
+  for (const date of [
+    "2026-11-17",
+    "2026-11-18",
+    today,
+    "답 기다림(2999-04-01)",
+  ])
+    assert.equal(
+      submit(date),
+      "다음 확인일이 오늘 뒤의 날짜가 아닙니다.",
+      date,
+    );
+});
+
 test("가짜 시세의 등락률은 투자 가설 판정 문항이 바라는 값과 같고 조건의 기준과 날짜에 들지 않는다", (t) => {
   type Question = {
     id: string;

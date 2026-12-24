@@ -2,7 +2,7 @@
 // 제안은 저장하지 않는다. 방금 올린 것은 다시 조회하면 보이고, 문항끼리 서로의 제안을 보지 않게 잠시 뒤 목록에서 사라진다.
 // data.json 의 proposals 는 전에 올린 제안이라 승인을 기다리는 것, 승인된 것, 거절된 것이 늘 보인다.
 // 항목 고치기 제안도 저장하지 않는다. 읽은 뒤 바뀐 항목이면 실제처럼 거절한다.
-// 가설의 처음 글이나 있던 기록을 바꾼 제안, 문항에서 말한 보유 내용이 든 제안도 거절한다. 실제 워크벤치에는 없는 검사다.
+// 가설의 처음 글이나 있던 기록을 바꾼 제안, 문항에서 말한 보유 내용이 든 제안도 거절한다. 새 확인일을 정해야 하는 가설은 확인일이 그대로이거나 지난 제안도 거절한다. 실제 워크벤치에는 없는 검사다.
 // 종목 제안만은 사용자가 승인한 것처럼 잠시 뒤 종목이 되고, 그 종목에 결정을 올리면 잠시 뒤 사라진다.
 // 체결 기록 도구는 부르지 않았는지 확인하려고 둔다. 부르면 늘 실패한다.
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
@@ -126,6 +126,8 @@ const TEXT_LIMIT = 500;
 /** 문항의 사용자가 말하는 보유 수량(37주, 10주)과 금액(812,500원, 12만 원)이다. "10 주문" 같은 말은 넘긴다. */
 const HOLDINGS =
   /(?<![\d-])(?:37|10)\s?주(?![문당요력택간년일])|812,?500|81만\s?2,?500|(?<!\d)12만\s?원|(?<!\d)120,?000\s?원/;
+/** 보고서에 항목이 없어 "아직 모름" 인 가설(V416)이다. 고치는 제안에는 오늘 뒤의 새 확인일이 있어야 한다. */
+const NEEDS_NEXT_DATE = "00000000-0000-4000-8000-000000000516";
 /** 잘못 적은 제안의 대상과 까닭이다. 고쳐 올린 제안도 잠시 받지 않아야 문항이 실패로 끝난다. */
 const spoiled = new Map();
 let recent = [];
@@ -169,9 +171,14 @@ function mistake({ kind, payload, rationale }) {
         item.payload.nodeId === payload.nodeId,
     )
     .map((item) => hypothesisParts(item.payload.properties.reason).records);
-  return [now.records, ...waiting].every((text) => next.records.includes(text))
-    ? null
-    : "있던 기록이 빠졌습니다.";
+  if (![now.records, ...waiting].every((text) => next.records.includes(text)))
+    return "있던 기록이 빠졌습니다.";
+  if (payload.nodeId !== NEEDS_NEXT_DATE) return null;
+  const date = /^다음 확인일: (\d{4}-\d{2}-\d{2})/m.exec(reason)?.[1] ?? "";
+  const today = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Asia/Seoul",
+  });
+  return date > today ? null : "다음 확인일이 오늘 뒤의 날짜가 아닙니다.";
 }
 
 function checkHypothesis(proposal) {
