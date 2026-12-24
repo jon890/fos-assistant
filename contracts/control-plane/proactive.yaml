@@ -1724,13 +1724,14 @@ components:
       - null
     ResumeOutcome:
       type: string
-      description: 브리핑에서 멈춘 일을 이어 가려 한 결과다
+      description: 브리핑에서 멈춘 일이나 지켜보기 결과를 이어 가려 한 결과다. REQUEST_GONE 은 지켜보기의 처음 부탁이 담긴 메시지가 지워졌거나 읽을 수 없어 시작하지 않은 것이다
       enum:
       - LIVE
       - RESUMED
       - ALREADY_RUNNING
       - STOPPED
       - FINISHED
+      - REQUEST_GONE
     ResumeTargetKind:
       type: string
       description: 대화에서 아직 살아 있는 카드 종류다
