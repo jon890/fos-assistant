@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -86,19 +87,28 @@ class EvalUsageReader {
     /**
      * 판정까지 가지 못한 문항으로 바꿀 까닭이다. 바꾸지 않으면 null 이다.
      *
-     * <p>규칙을 모두 채웠든 미달이든 판정한 대화의 마지막 루트 실행이 실패했으면 {@link EvalRunner#RUN_FAILED} 다. 실행이 실패해도 보내기는 끝난 것으로 돌아와
-     * 규칙 판정까지 가므로, 무료 한도나 제공업체 장애가 품질 미달이나 통과로 섞이지 않게 한다. 고정한 모델과 다른 모델로 돈 실행이 있으면 {@link #MODEL_MISMATCH} 다.
+     * <p>통과했거나 규칙에 미달한 문항이라도 판정한 대화의 마지막 루트 실행이 실패했거나 성공하고도 답이 비었으면 {@link EvalRunner#RUN_FAILED} 다. 실행이 실패해도
+     * 보내기는 끝난 것으로 돌아와 규칙 판정까지 간다. 그대로 두면 무료 한도나 제공업체 장애가 품질 미달로 섞이고, 부르지 말아야 할 도구만 보는 문항은 답이 없어도
+     * 통과한다. 멈춘 실행은 답이 없어도 정상이라 그대로 둔다. 고정한 모델과 다른 모델로 돈 실행이 있으면 {@link #MODEL_MISMATCH} 다.
      *
-     * @param status 지금까지 정한 결과
+     * @param status 지금까지 정한 판정
      * @param reason 지금까지 정한 까닭
      * @param roots 판정한 대화의 루트 실행. 오래된 것부터다
+     * @param answerMissing 그 실행 번호가 남긴 답 글이 없는가
      */
-    static String unjudgedReason(EvalItemStatus status, String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage) {
+    static String unjudgedReason(EvalItemStatus status, String reason, List<AgentExecution> roots, PinnedModel pinned, ItemUsage usage,
+        Predicate<Long> answerMissing) {
         if (mismatched(pinned, usage)) {
             return MODEL_MISMATCH;
         }
-        boolean ended = status == EvalItemStatus.PASSED || EvalRunner.RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason);
-        return ended && !roots.isEmpty() && roots.getLast().status() == ExecutionStatus.FAILED ? EvalRunner.RUN_FAILED : null;
+        boolean judged = status == EvalItemStatus.PASSED || EvalRunner.RULES.equals(reason) || EvalJudge.NO_ANSWER.equals(reason);
+        if (!judged || roots.isEmpty()) {
+            return null;
+        }
+        AgentExecution last = roots.getLast();
+        boolean unanswered = last.status() == ExecutionStatus.SUCCEEDED && !EvalJudge.NO_ANSWER.equals(reason)
+            && answerMissing.test(last.id());
+        return last.status() == ExecutionStatus.FAILED || unanswered ? EvalRunner.RUN_FAILED : null;
     }
 
 

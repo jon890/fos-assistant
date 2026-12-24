@@ -62,7 +62,7 @@ public class FakeConversation implements ExpectSource {
 
     @Override
     public EvalObservation conversation() {
-        return new EvalObservation(List.of(answer), List.of(answer), tools, lastTurnTools == null ? tools : lastTurnTools, afterActionTools, knowledgeRefs, guideVerdicts);
+        return new EvalObservation(List.of(answer), tools, lastTurnTools == null ? tools : lastTurnTools, afterActionTools, knowledgeRefs, guideVerdicts);
     }
 
 
