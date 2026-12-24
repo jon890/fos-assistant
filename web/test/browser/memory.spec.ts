@@ -152,8 +152,12 @@ test("목록에서 기억을 눌러 열고 고치면 이력에 고치기 전 값
     const revisions = row.getByTestId("memory-revision");
     await expect(revisions).toHaveCount(1);
     await expect(revisions.first()).toContainText("고치기 전");
+    // 같은 글이 요약과 본문에 함께 나온다. 뒤쪽이 본문이다.
     await expect(
-      revisions.first().getByText("국수는 맵지 않게 먹는다", { exact: true }),
+      revisions
+        .first()
+        .getByText("국수는 맵지 않게 먹는다", { exact: true })
+        .last(),
     ).toBeVisible();
     await row.getByRole("button", { name: "이력 접기" }).click();
     await expect(revisions).toHaveCount(0);
