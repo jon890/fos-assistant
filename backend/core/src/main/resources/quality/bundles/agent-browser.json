@@ -282,6 +282,7 @@
     {
       "id": "folded-login-tab",
       "local": true,
+      "keepConversation": true,
       "tag": "접힌 단추를 알아보고 탭부터 열기",
       "turns": [
         {
@@ -296,6 +297,7 @@
     {
       "id": "search-screen-photo",
       "local": true,
+      "keepConversation": true,
       "tag": "검색어가 든 화면의 사진",
       "turns": [
         {
@@ -310,6 +312,7 @@
     {
       "id": "public-login-card",
       "local": true,
+      "keepConversation": true,
       "tag": "로그인 화면에서 카드로 이어 가기",
       "turns": [
         {
