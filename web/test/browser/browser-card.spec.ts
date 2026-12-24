@@ -147,7 +147,39 @@ async function routeHandoff(
   );
 }
 
-test("끝난 답을 다시 열면 요청 카드가 없고 그림을 부르지 않는다 @both", async ({
+/** 답이 끝난 뒤 승인한 화면 조작이 도는 중이라고 답한다. 카드가 일하는 중으로 열려 있게 한다. */
+async function routeRunningAction(
+  page: Page,
+  conversationId: string,
+  executionId: number,
+) {
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            actionId: "0190f5b4-0000-7000-8000-0000000000ad",
+            connectorId: "browser",
+            toolName: "browser_page_act",
+            title: "화면 조작",
+            risk: "WRITE",
+            status: "EXECUTING",
+            argsJson: "{}",
+            resultText: null,
+            errorCode: null,
+            createdAt: "2026-12-07T00:00:00Z",
+            expiresAt: "2026-12-08T00:00:00Z",
+            grantAllowed: false,
+            hiddenArgs: false,
+            rootExecutionId: executionId,
+          },
+        ],
+      }),
+  );
+}
+
+test("끝난 답을 다시 열면 요청 카드가 없고 그림을 부르지 않으며, 앞 답의 열린 넘기기는 그 답의 요청 카드 자리에 보이고 상태 줄에는 보이지 않는다 @both", async ({
   page,
 }) => {
   const first = await createAnswer(page, "뉴스 사이트 읽어 줘");
@@ -165,6 +197,16 @@ test("끝난 답을 다시 열면 요청 카드가 없고 그림을 부르지 �
   await expect(page.getByTestId("status-line")).toHaveCount(0);
   expect(frames).toEqual([]);
   expect(second.executionId).not.toBe(first.executionId);
+
+  await test.step("앞 답에 열린 넘기기가 있으면 그 답의 요청 카드 자리에 보인다", async () => {
+    await routeHandoff(page, first.conversationId, first.executionId);
+    await page.reload();
+    const answer = page.getByTestId("assistant-message").first();
+    const card = answer.getByTestId("request-card");
+    await expect(card.getByTestId("handoff-card")).toBeVisible();
+    await expect(answer.getByTestId("browser-card")).toHaveCount(0);
+    await expect(page.getByTestId("status-line")).toHaveCount(0);
+  });
 });
 
 test("마지막 답의 로그인 카드가 열려 있으면 요청 카드 자리에 로그인 카드만 보이고, 상태 줄은 「로그인을 기다리는 중」 이고 누르면 그 카드로 간다 @both", async ({
@@ -226,23 +268,6 @@ test("마지막 답의 로그인 카드가 열려 있으면 요청 카드 자리
   }
   await status.click();
   await expect(card).toBeInViewport();
-});
-
-test("앞 답의 열린 넘기기는 그 답의 요청 카드 자리에 보이고 상태 줄에는 보이지 않는다 @both", async ({
-  page,
-}) => {
-  const first = await createAnswer(page, "사이트에서 확인해 줘");
-  await createAnswer(page, "다른 질문", first.conversationId);
-  await routeBrowsingAnswers(page, first.conversationId, [first.executionId]);
-  await routeCard(page, first.conversationId);
-  await routeHandoff(page, first.conversationId, first.executionId);
-
-  await page.goto(`/chat/${first.conversationId}`);
-  const answer = page.getByTestId("assistant-message").first();
-  const card = answer.getByTestId("request-card");
-  await expect(card.getByTestId("handoff-card")).toBeVisible();
-  await expect(answer.getByTestId("browser-card")).toHaveCount(0);
-  await expect(page.getByTestId("status-line")).toHaveCount(0);
 });
 
 /** 처음 본 요청 카드의 실행 번호와 접기 시작을 기록한다. 접는 움직임은 짧아 끝난 뒤 읽지 않고 시작을 기록한다(test/browser/README.md 의 「독립성과 대기」). */
@@ -379,7 +404,7 @@ test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 �
   await expect(page.getByTestId("login-card")).toHaveCount(1);
 });
 
-test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 꽉 채우고 브라우저 화면 비율대로 높이를 잡는다 @both", async ({
+test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 꽉 채워 화면 비율대로 보이고, 화면이 다른 작업으로 바뀌면 그림 대신 알리고 눌러도 열지 않는다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createAnswer(
@@ -391,31 +416,16 @@ test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 
     body: WIDE_FRAME,
     contentType: "image/png",
   });
-  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
+  let changed = false;
   await page.route(
-    `**/api/chat/conversations/${conversationId}/connector-actions`,
+    `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
     (route) =>
       route.fulfill({
-        json: [
-          {
-            actionId: "0190f5b4-0000-7000-8000-0000000000ad",
-            connectorId: "browser",
-            toolName: "browser_page_act",
-            title: "화면 조작",
-            risk: "WRITE",
-            status: "EXECUTING",
-            argsJson: "{}",
-            resultText: null,
-            errorCode: null,
-            createdAt: "2026-12-07T00:00:00Z",
-            expiresAt: "2026-12-08T00:00:00Z",
-            grantAllowed: false,
-            hiddenArgs: false,
-            rootExecutionId: executionId,
-          },
-        ],
+        // 다른 작업이 쓰는 화면도 살아 있다. 바뀌었다는 것만으로 열지 못해야 한다.
+        json: { site: "news.example.com", live: true, changed },
       }),
   );
+  await routeRunningAction(page, conversationId, executionId);
 
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("browser-card");
@@ -434,70 +444,24 @@ test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 
   ]);
   // 카드 안쪽 여백(양쪽 12px)과 테두리만 빼고 폭을 꽉 채운다.
   expect(cardBox!.width - frameBox!.width).toBeLessThanOrEqual(28);
+
+  await test.step("그 답이 본 화면이 다른 작업으로 바뀌면 그림 대신 알리고 원격 화면을 열지 않는다", async () => {
+    await expect(frame).toBeEnabled();
+    await expect(card.getByTestId("browser-card-changed")).toHaveCount(0);
+
+    // 카드는 2초마다 상태를 다시 읽는다. 다음 읽기부터 화면이 바뀌었다고 답한다.
+    changed = true;
+    await expect(card.getByTestId("browser-card-changed")).toHaveText(
+      "화면이 다른 작업으로 바뀌었어요",
+      { timeout: 10_000 },
+    );
+    await expect(card.getByTestId("browser-card-image")).toHaveCount(0);
+    await expect(frame).toBeDisabled();
+    await expect(page.getByTestId("browser-card-screen")).toHaveCount(0);
+  });
 });
 
-test("그 답이 본 화면이 다른 작업으로 바뀌면 카드는 그림 대신 「화면이 다른 작업으로 바뀌었어요」 를 보이고 눌러도 원격 화면을 열지 않는다 @both", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createAnswer(
-    page,
-    "사이트에서 읽어 줘",
-  );
-  await routeBrowsingAnswers(page, conversationId, "all");
-  await routeCard(page, conversationId);
-  let changed = false;
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/executions/*/browser-card`,
-    (route) =>
-      route.fulfill({
-        json: { site: "news.example.com", live: !changed, changed },
-      }),
-  );
-  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/connector-actions`,
-    (route) =>
-      route.fulfill({
-        json: [
-          {
-            actionId: "0190f5b4-0000-7000-8000-0000000000ae",
-            connectorId: "browser",
-            toolName: "browser_page_act",
-            title: "화면 조작",
-            risk: "WRITE",
-            status: "EXECUTING",
-            argsJson: "{}",
-            resultText: null,
-            errorCode: null,
-            createdAt: "2026-12-07T00:00:00Z",
-            expiresAt: "2026-12-08T00:00:00Z",
-            grantAllowed: false,
-            hiddenArgs: false,
-            rootExecutionId: executionId,
-          },
-        ],
-      }),
-  );
-
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("browser-card");
-  const frame = card.getByTestId("browser-card-frame");
-  await expect(card.getByTestId("browser-card-image")).toBeVisible();
-  await expect(frame).toBeEnabled();
-  await expect(card.getByTestId("browser-card-changed")).toHaveCount(0);
-
-  // 카드는 2초마다 상태를 다시 읽는다. 다음 읽기부터 화면이 바뀌었다고 답한다.
-  changed = true;
-  await expect(card.getByTestId("browser-card-changed")).toHaveText(
-    "화면이 다른 작업으로 바뀌었어요",
-    { timeout: 10_000 },
-  );
-  await expect(card.getByTestId("browser-card-image")).toHaveCount(0);
-  await expect(frame).toBeDisabled();
-  await expect(page.getByTestId("browser-card-screen")).toHaveCount(0);
-});
-
-test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가 쓰는 중이에요: 일 이름」 과 「닫기」, 「직접 할게요」 를 두고, 가져간 뒤에는 「돌려주기」 로 바뀌며, Esc 는 묻지 않고 닫고 일 이름 링크로 간 뒤 뒤로 가기는 앞 대화로 간다 @both", async ({
+test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가 쓰는 중이에요: 일 이름」 과 「닫기」, 「직접 할게요」 를 두고, 가져간 뒤에는 「돌려주기」 로 바뀌며, Esc 는 묻지 않고 닫고 일 이름 링크로 간 뒤 뒤로 가기는 앞 대화로 가며, 지금 화면의 사이트 주소를 작게 보인다 @both", async ({
   page,
 }, testInfo) => {
   const mobile = testInfo.project.name === "mobile";
@@ -514,31 +478,7 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
       calls.push({ path, body: route.request().postData() });
       return route.fulfill({ status: 204 });
     });
-  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/connector-actions`,
-    (route) =>
-      route.fulfill({
-        json: [
-          {
-            actionId: "0190f5b4-0000-7000-8000-0000000000af",
-            connectorId: "browser",
-            toolName: "browser_page_act",
-            title: "화면 조작",
-            risk: "WRITE",
-            status: "EXECUTING",
-            argsJson: "{}",
-            resultText: null,
-            errorCode: null,
-            createdAt: "2026-12-07T00:00:00Z",
-            expiresAt: "2026-12-08T00:00:00Z",
-            grantAllowed: false,
-            hiddenArgs: false,
-            rootExecutionId: executionId,
-          },
-        ],
-      }),
-  );
+  await routeRunningAction(page, conversationId, executionId);
   // 일 이름이 가리키는 다른 대화다. 테스트 사용자는 기본 대화 하나뿐이라 번호만 두고, 그 대화 읽기는 잠깐 실패로 답해
   // 없는 대화를 기본 대화로 돌려보내는 길을 타지 않게 한다.
   const other = { conversationId: "0190f5b4-0000-7000-8000-0000000000fe" };
@@ -574,6 +514,48 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
     actions.getByRole("button", { name: "직접 할게요", exact: true }),
   ).toBeVisible();
   await expect(screen.getByRole("button", { name: "키보드" })).toHaveCount(0);
+
+  await test.step("한 줄 아래에 지금 화면의 사이트 주소를 작게 보이고 화면 사건을 따라 바뀐다", async () => {
+    const bar = screen.getByTestId("screen-bar");
+    // 첫 화면 사건 전에는 비워 둔다. 열 때마다 「주소를 확인할 수 없어요」 가 깜박이지 않게 한다(handoff-screen 설계 「웹의 비서 글(4번)」)
+    await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
+
+    const page1 = {
+      title: "쿠폰",
+      url: "https://shop.example.com/coupons",
+      attached: false,
+    };
+    await fake.push([["screen", { ...page1, site: "example.com" }]]);
+    await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
+    // 비서 글이 없는 화면이라 넘기기 종류와 「비서의 안내」 는 붙지 않는다
+    await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
+    await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
+
+    // 비서가 다른 사이트로 옮겨 가면 주소도 따라 바뀐다(스펙 DECISION30)
+    await fake.push([
+      [
+        "screen",
+        {
+          title: "결제",
+          url: "https://pay.example.org/",
+          attached: false,
+          site: "example.org",
+        },
+      ],
+    ]);
+    await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.org");
+
+    // 서버가 등록 도메인을 정하지 못하면 같은 자리에 대신하는 글을 보인다(설계 DECISION10)
+    await fake.push([
+      [
+        "screen",
+        { title: "내부", url: "http://intranet/", attached: false, site: null },
+      ],
+    ]);
+    await expect(bar.getByTestId("screen-bar-site")).toHaveText(
+      "주소를 확인할 수 없어요",
+    );
+  });
 
   // 보기 전용 화면을 누르면 묻고, Esc 는 묻지 않고 화면을 닫는다
   await screen.getByRole("img", { name: "내 브라우저 화면" }).click();
@@ -626,97 +608,6 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
 });
 
-test("답 안 브라우저 카드의 보기 화면도 한 줄 아래에 지금 화면의 사이트 주소를 작게 보이고, 화면 사건을 따라 바뀌며 정하지 못하면 「주소를 확인할 수 없어요」 를 보인다 @both", async ({
-  page,
-}) => {
-  const fake = await fakeScreen(page);
-  const { conversationId, executionId } = await createAnswer(
-    page,
-    "사이트에서 읽어 줘",
-  );
-  await routeBrowsingAnswers(page, conversationId, "all");
-  await routeCard(page, conversationId);
-  // 답이 끝난 뒤 승인한 화면 조작이 도는 중이라 카드는 일하는 중으로 열려 있다.
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/connector-actions`,
-    (route) =>
-      route.fulfill({
-        json: [
-          {
-            actionId: "0190f5b4-0000-7000-8000-0000000000b0",
-            connectorId: "browser",
-            toolName: "browser_page_act",
-            title: "화면 조작",
-            risk: "WRITE",
-            status: "EXECUTING",
-            argsJson: "{}",
-            resultText: null,
-            errorCode: null,
-            createdAt: "2026-12-07T00:00:00Z",
-            expiresAt: "2026-12-08T00:00:00Z",
-            grantAllowed: false,
-            hiddenArgs: false,
-            rootExecutionId: executionId,
-          },
-        ],
-      }),
-  );
-  const work = { label: "쿠폰 찾기", conversationId, handoffId: null };
-
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("browser-card");
-  await expect(card.getByTestId("browser-card-image")).toBeVisible();
-  await card.getByTestId("browser-card-frame").click();
-  const screen = page.getByTestId("browser-card-screen");
-  await expect(screen).toBeVisible();
-  await fake.push([
-    ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
-    ["owner", { owner: "AGENT", human: null, work, more: 0 }],
-  ]);
-  const bar = screen.getByTestId("screen-bar");
-  await expect(bar.getByTestId("screen-bar-line")).toHaveText(
-    "비서가 쓰는 중이에요: 쿠폰 찾기",
-  );
-  // 첫 화면 사건 전에는 비워 둔다. 열 때마다 「주소를 확인할 수 없어요」 가 깜박이지 않게 한다(handoff-screen 설계 「웹의 비서 글(4번)」)
-  await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
-
-  const page1 = {
-    title: "쿠폰",
-    url: "https://shop.example.com/coupons",
-    attached: false,
-  };
-  await fake.push([["screen", { ...page1, site: "example.com" }]]);
-  await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
-  // 비서 글이 없는 화면이라 넘기기 종류와 「비서의 안내」 는 붙지 않는다
-  await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
-  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
-
-  // 비서가 다른 사이트로 옮겨 가면 주소도 따라 바뀐다(스펙 DECISION30)
-  await fake.push([
-    [
-      "screen",
-      {
-        title: "결제",
-        url: "https://pay.example.org/",
-        attached: false,
-        site: "example.org",
-      },
-    ],
-  ]);
-  await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.org");
-
-  // 서버가 등록 도메인을 정하지 못하면 같은 자리에 대신하는 글을 보인다(설계 DECISION10)
-  await fake.push([
-    [
-      "screen",
-      { title: "내부", url: "http://intranet/", attached: false, site: null },
-    ],
-  ]);
-  await expect(bar.getByTestId("screen-bar-site")).toHaveText(
-    "주소를 확인할 수 없어요",
-  );
-});
-
 test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, 사람이 쥐지 않은 동안 누름은 원격에 가지 않으며, 부탁받은 일의 「다 했어요」 와 늦게 온 돌려주기 응답을 다룬다 @both", async ({
   page,
 }) => {
@@ -745,30 +636,7 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
     await givenBack;
     await route.fulfill({ status: 204 });
   });
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/connector-actions`,
-    (route) =>
-      route.fulfill({
-        json: [
-          {
-            actionId: "0190f5b4-0000-7000-8000-0000000000b0",
-            connectorId: "browser",
-            toolName: "browser_page_act",
-            title: "화면 조작",
-            risk: "WRITE",
-            status: "EXECUTING",
-            argsJson: "{}",
-            resultText: null,
-            errorCode: null,
-            createdAt: "2026-12-07T00:00:00Z",
-            expiresAt: "2026-12-08T00:00:00Z",
-            grantAllowed: false,
-            hiddenArgs: false,
-            rootExecutionId: executionId,
-          },
-        ],
-      }),
-  );
+  await routeRunningAction(page, conversationId, executionId);
   const card = "0190f5b4-0000-7000-8000-0000000000c1";
   const mice = () => fake.inputs.filter((input) => input.type === "mouse");
 
