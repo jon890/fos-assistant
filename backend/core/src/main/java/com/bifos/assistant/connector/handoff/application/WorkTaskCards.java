@@ -338,6 +338,7 @@ class WorkTaskCards {
             plan,
             planView == null ? null : planView.conditions(),
             plan != null ? null : movedAt(work),
+            null,
             null);
     }
 

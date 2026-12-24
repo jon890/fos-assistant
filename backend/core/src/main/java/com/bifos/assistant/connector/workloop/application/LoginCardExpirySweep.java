@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -55,6 +56,7 @@ public class LoginCardExpirySweep {
     private final HandoffLogins logins;
     private final AppUserRepository users;
     private final Subtasks subtasks;
+    private final CardBrowserKeys keys;
 
 
     @EventListener(ApplicationReadyEvent.class)
@@ -109,7 +111,7 @@ public class LoginCardExpirySweep {
             return false;
         }
         try {
-            if (LoginCardDispatch.CONFIRMED.equals(action.loginDispatch()) || loginFinish.loggedIn(action.userId(), action.publicId())) {
+            if (LoginCardDispatch.CONFIRMED.equals(action.loginDispatch()) || loginFinish.loggedIn(keys.of(action), action.publicId())) {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
@@ -117,7 +119,7 @@ public class LoginCardExpirySweep {
                 return false;
             }
             // 막힘 표시를 줄에 적지 못했어도 진행 기록에 남은 표시로 다시 열기를 막는다
-            String dispatch = loginFinish.siteBlocked(action.userId(), action.publicId()) ? LoginCardDispatch.BLOCKED : LoginCardDispatch.REOPENABLE;
+            String dispatch = loginFinish.siteBlocked(keys.of(action), action.publicId()) ? LoginCardDispatch.BLOCKED : LoginCardDispatch.REOPENABLE;
             Boolean closed;
             try {
                 closed = subtasks.locked(action.userId(), now -> {

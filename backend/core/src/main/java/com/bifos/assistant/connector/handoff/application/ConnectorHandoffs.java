@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -105,6 +106,7 @@ public class ConnectorHandoffs {
     private final HandoffLoginDisplays displays;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
     private final LoginReopens reopens;
+    private final CardBrowserKeys browserKeys;
     private final DelegatedSubtaskRepository subtasks;
 
 
@@ -438,7 +440,7 @@ public class ConnectorHandoffs {
         afterCommit(action);
         if (action.handoff().need() == HandoffNeed.LOGIN) {
             if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.RELOGGED) {
-                ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(action.userId(), action.publicId()))
+                ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(browserKeys.of(action), action.publicId()))
                     .ifPresent(site -> {
                         // 커밋하면 기다리던 하위 작업이 바로 이어 가며 기다림을 지운다. 그 전에 읽어 사건에 담는다
                         var waiting = subtasks.loginFollowers(action.userId(), action.publicId(), action.originExecutionId()).stream()
@@ -488,7 +490,7 @@ public class ConnectorHandoffs {
     private void releaseTab(ConnectorAction action, String tab) {
         try {
             if (!keptTabs.kept(action.userId(), tab, action.handoff().at())) {
-                leftTabs.close(action.userId(), tab, action.handoff().at());
+                leftTabs.close(browserKeys.of(action), tab, action.handoff().at());
             }
         } catch (RuntimeException ex) {
             log.warn("남긴 탭을 놓지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());

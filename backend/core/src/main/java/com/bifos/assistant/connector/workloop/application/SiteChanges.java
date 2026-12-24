@@ -49,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 선택은 사용자 잠금 안에서 한 번만 접수하고 로그인 화면은 커밋 뒤에 연다. */
@@ -57,7 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class SiteChanges {
     private static final String TOOL = "site_change";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 막힘 칸이 생기기 전에 봉인한 선택 카드에는 그 칸이 없다. 막히지 않은 것으로 읽는다. */
+    private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
     private final ConnectorActionRepository actions;
     private final SiteChangeRepository cards;
     private final ConnectorActionBodies bodies;

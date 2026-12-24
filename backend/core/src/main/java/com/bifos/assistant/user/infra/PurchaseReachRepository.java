@@ -18,6 +18,13 @@ public interface PurchaseReachRepository extends Repository<AppUser, Long> {
     List<String> lockAndReadJson(@Param("userId") Long userId);
 
 
+    /** 같은 그룹의 글이다. 평가 전용 사용자는 자기 글만 읽고, 다른 사용자가 읽을 때는 평가 전용 사용자의 글을 뺀다. */
+    @Query(nativeQuery = true, value = "SELECT peer.purchase_reach FROM app_user me JOIN app_user peer ON peer.group_id = me.group_id"
+        + " WHERE me.id = :userId AND peer.purchase_reach IS NOT NULL"
+        + " AND (peer.id = me.id OR (me.evaluation = FALSE AND peer.evaluation = FALSE))")
+    List<String> readGroupJson(@Param("userId") Long userId);
+
+
     /** 글을 쓴다. 고친 줄 수를 돌려준다. */
     @Modifying(flushAutomatically = true)
     @Query(nativeQuery = true, value = "UPDATE app_user SET purchase_reach = :json WHERE id = :userId")

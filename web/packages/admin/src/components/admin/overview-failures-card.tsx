@@ -13,6 +13,7 @@ import { useOverviewRead } from "./use-overview-read";
  * 사람 이름, 에이전트, 시각, 오류 코드를 한 줄로 적는다. 시각과 에이전트 대체 문구는 실행 기록 표와 같다.
  *
  * <p>오류 코드 없이 상태만 실패인 실행은 실행 기록의 배지처럼 「실패」 로 적는다.
+ * 오류 코드는 띄어쓰기가 없어 길면 줄 밖으로 나가므로, 이 글을 그리는 곳은 낱말 안에서도 줄을 바꾼다.
  */
 function lineText(line: OverviewFailureLine): string {
   return [

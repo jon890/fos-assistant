@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -12,6 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import java.util.List;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
@@ -70,7 +73,7 @@ class HandoffReloginsTest {
     private final SubtaskExecutionRepository subtaskExecutions = mock(SubtaskExecutionRepository.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
     private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, continuation, users,
-        subtaskExecutions, tasks, Clock.systemUTC());
+        subtaskExecutions, tasks, Clock.systemUTC(), cardKeys());
     private ConnectorAction action;
 
 
@@ -99,7 +102,7 @@ class HandoffReloginsTest {
     @Test
     @DisplayName("상한 안에 다시 로그인을 마치면 넘기기를 RELOGGED 로 닫고 카드와 알림은 내지 않는다")
     void reloggedInTime() {
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(done());
 
         assertThat(relogins.run(action, true, Instant.now())).isTrue();
 
@@ -115,13 +118,13 @@ class HandoffReloginsTest {
     @Test
     @DisplayName("저장한 제공자로 바로 로그인하면 카드 없이 이어 가고, 다른 방식도 실패하면 카드를 띄운다")
     void directLoginWithoutNotice() {
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null,
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null,
             false, List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.DONE))));
         assertThat(relogins.run(action, true, Instant.now())).isTrue();
 
         Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null, null,
             false, List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), ReloginTry.siteValues(ReloginTry.Result.STOP)));
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(stopped);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(stopped);
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
         relogins.run(action, true, Instant.now());
 
@@ -136,11 +139,11 @@ class HandoffReloginsTest {
         });
         LoginForm.Progress progress = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("password"), false);
         Relogin rejected = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.SITE_REJECTED, false, "naver.com", LoginStep.REJECTED, progress, tab);
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(rejected);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(rejected);
 
         assertThat(relogins.run(action, true, Instant.now())).isFalse();
 
-        verify(logins).adopt(HANDOFF, OWNER, rejected);
+        verify(logins).adopt(HANDOFF, browser(OWNER), rejected);
         verify(handoffs).announce(action);
     }
 
@@ -152,11 +155,11 @@ class HandoffReloginsTest {
         });
         Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
             new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("password"), false), tab);
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(settled);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(settled);
 
         assertThat(relogins.run(action, true, Instant.now())).isFalse();
 
-        verify(logins).adopt(HANDOFF, OWNER, settled);
+        verify(logins).adopt(HANDOFF, browser(OWNER), settled);
         verify(handoffs).announce(action);
         verify(handoffs, never()).close(any(), anyBoolean(), any());
         assertThat(relogins.cardShown(action)).as("카드가 떠 있어 fos-ctx 에 login_card 로 답한다").isTrue();
@@ -167,7 +170,7 @@ class HandoffReloginsTest {
     @DisplayName("상한을 넘기면 카드를 relogging 으로 띄우고, 뒤에서 마치면 대기 메시지 없이 카드가 있던 답을 잇는 이어 가는 turn 을 열며 그때 넘기기를 DONE 으로 닫는다")
     void overLimitContinuesWithoutUserMessage() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenAnswer(ignored -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenAnswer(ignored -> {
             release.await(5, TimeUnit.SECONDS);
             return done();
         });
@@ -201,7 +204,7 @@ class HandoffReloginsTest {
     void subtaskReloggedLaterClosesWithoutPendingMessage() throws Exception {
         when(subtaskExecutions.findSubtaskId(11L)).thenReturn(5L);
         CountDownLatch release = new CountDownLatch(1);
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenAnswer(ignored -> {
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenAnswer(ignored -> {
             release.await(5, TimeUnit.SECONDS);
             return done();
         });
@@ -220,7 +223,7 @@ class HandoffReloginsTest {
     @DisplayName("기다리지 않는 옛 fos-ctx 의 알림은 바로 돌아가고 뒤에서 다시 로그인하며, 막은 꺼내기는 알리고 카드를 띄운다")
     void oldFosCtxRunsInBackground() throws Exception {
         Relogin blocked = Relogin.blocked("naver.com", SavedLoginReason.NOT_LOGIN_PAGE, true);
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(blocked);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(blocked);
 
         assertThat(relogins.run(action, false, Instant.now())).isFalse();
         tasks.awaitIdle(Duration.ofSeconds(5));
@@ -241,7 +244,7 @@ class HandoffReloginsTest {
         assertThat(relogins.run(action, true, Instant.now())).isFalse();
 
         verify(handoffs, times(2)).announce(action);
-        verify(relogin, never()).attempt(anyLong(), anyString(), any());
+        verify(relogin, never()).attempt(any(), anyString(), any());
         assertThat(relogins.running(HANDOFF)).isFalse();
     }
 
@@ -252,15 +255,34 @@ class HandoffReloginsTest {
         Relogin wrong = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.WRONG_PASSWORD, false, "naver.com", LoginStep.WRONG, null,
             new LoginTab("LOGIN", "nid.naver.com", () -> {
             }));
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(wrong);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(wrong);
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.empty());
 
         assertThat(relogins.run(action, true, Instant.now())).isFalse();
 
-        verify(relogin).discard(OWNER, wrong);
+        verify(relogin).discard(browser(OWNER), wrong);
         verify(logins, never()).adopt(any(), any(), any());
         verify(handoffs, never()).announce(any());
         assertThat(relogins.cardShown(action)).as("닫힌 넘기기는 카드가 없어 login_card 로 답하지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("다시 로그인을 시작한 뒤 카드의 일을 다시 읽지 못해도 남은 로그인 탭을 닫는다")
+    void discardsWithoutReadingTheWorkAgain() {
+        CardBrowserKeys once = mock(CardBrowserKeys.class);
+        when(once.of(action)).thenReturn(browser(OWNER)).thenThrow(new IllegalStateException("db"));
+        HandoffRelogins checking = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, continuation, users,
+            subtaskExecutions, tasks, Clock.systemUTC(), once);
+        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
+            new LoginTab("LOGIN", "nid.naver.com", () -> {
+            }));
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(settled);
+        when(actions.findByPublicId(HANDOFF)).thenThrow(new IllegalStateException("db"));
+
+        assertThat(checking.run(action, true, Instant.now())).isFalse();
+
+        verify(relogin).discard(browser(OWNER), settled);
     }
 
 
@@ -270,12 +292,12 @@ class HandoffReloginsTest {
         Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "nid.naver.com", () -> {
             }));
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(settled);
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(settled);
         when(actions.findByPublicId(HANDOFF)).thenThrow(new IllegalStateException("db"));
 
         assertThat(relogins.run(action, true, Instant.now())).isFalse();
 
-        verify(relogin).discard(OWNER, settled);
+        verify(relogin).discard(browser(OWNER), settled);
         verify(logins, never()).adopt(any(), any(), any());
         assertThat(relogins.running(HANDOFF)).isFalse();
     }
@@ -284,7 +306,7 @@ class HandoffReloginsTest {
     @Test
     @DisplayName("뒤늦게 마쳤는데 이어 가는 turn 을 열 수 없으면(배포 중) 넘기기를 닫지 않고 카드와 알림을 낸다")
     void continuationRefusedKeepsCard() throws Exception {
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(done());
         when(continuation.resumeWhenIdle(any(), any())).thenThrow(new ApiException(ErrorCode.SERVICE_UPDATING, "updating"));
 
         assertThat(relogins.run(action, false, Instant.now())).isFalse();
@@ -298,7 +320,7 @@ class HandoffReloginsTest {
     @Test
     @DisplayName("대화가 바빠 미룬 이어 가기가 끝내 열리지 못하면 넘기기를 닫지 않고 카드와 알림을 낸다")
     void deferredContinuationFailureKeepsCard() throws Exception {
-        when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(done());
+        when(relogin.attempt(browser(OWNER), "TAB1", 11L)).thenReturn(done());
         when(continuation.resumeWhenIdle(any(), any())).thenAnswer(invocation -> {
             Runnable onClosed = invocation.getArgument(1);
             onClosed.run();

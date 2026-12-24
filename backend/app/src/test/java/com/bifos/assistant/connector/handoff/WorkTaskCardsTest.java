@@ -1006,6 +1006,22 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("/ 스킬로 맡긴 일 카드는 맡긴 시각까지 시작한 마지막 실행 번호를 순서로 주고, 뒤에 시작한 실행은 순서를 바꾸지 않는다. 답이 있는 카드는 순서가 비어 있다")
+    void questionCardCarriesOrder() {
+        Long workId = work(2, List.of(List.of(), List.of())).getFirst().workId();
+        assertThat(onlyCard().orderExecutionId()).isNull();
+
+        jdbc.update("UPDATE delegated_subtask SET origin_execution_id = NULL, question_message_id = 40 WHERE work_id = ?", workId);
+        execution(null, null, NOW.plusSeconds(10), NOW.plusSeconds(11), ExecutionStatus.SUCCEEDED);
+
+        assertThat(onlyCard()).satisfies(card -> {
+            assertThat(card.anchorMessageId()).isEqualTo(40L);
+            assertThat(card.orderExecutionId()).isEqualTo(answer.id());
+        });
+    }
+
+
+    @Test
     @DisplayName("하위 작업 하나인 일은 30초 전에는 카드가 아니고 일을 만든 시각 뒤 30초에 다시 읽게 한다")
     void singleSubtaskWorkWaitsThirtySeconds() {
         work(1, List.of(List.of()));

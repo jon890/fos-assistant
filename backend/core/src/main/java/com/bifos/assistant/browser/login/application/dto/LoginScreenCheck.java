@@ -13,9 +13,9 @@ import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
  */
 public record LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site, boolean siteBlocked) {
 
+
     /** 화면 요약을 읽지 못했다. */
     public static final LoginScreenCheck UNREADABLE = new LoginScreenCheck(ScreenVerdict.UNREADABLE, "", false, "");
-
 
     /** 막히지 않은 화면의 결과다. */
     public LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site) {

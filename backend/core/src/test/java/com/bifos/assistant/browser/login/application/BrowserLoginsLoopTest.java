@@ -1,10 +1,10 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -70,21 +70,21 @@ class BrowserLoginsLoopTest {
         logins = new BrowserLogins(driver, judging, new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class)), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
         finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), clock));
-        when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
+        when(driver.close(any(), anyString(), anySet())).thenReturn(true);
         screen(1);
     }
 
 
     /** 로그인 탭에 보일 화면이다. {@code origin} 을 바꾸면 다른 문서라 판단을 새로 부른다. */
     private void screen(double origin) {
-        when(elements.digest(OWNER, "T1")).thenReturn(Optional.of(new LoginScreenDigest(START, "로그인", origin, List.of(),
+        when(elements.digest(browser(OWNER), "T1")).thenReturn(Optional.of(new LoginScreenDigest(START, "로그인", origin, List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of())));
     }
 
 
     /** 값을 넣고 제출한 뒤의 로그인 탭 진행 기록이다. 작업 주소를 기억한 로그인 탭이다. */
     private static LoginEntry submittedEntry() {
-        LoginEntry entry = new LoginEntry(OWNER, Instant.parse("2026-12-14T00:00:00Z"));
+        LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-14T00:00:00Z"));
         entry.judgeOrigin = 11L;
         entry.site = "example.com";
         entry.tab = new LoginTab("T1", "login.example.com", () -> {
@@ -98,9 +98,9 @@ class BrowserLoginsLoopTest {
     /** 저장값 다시 로그인이 사람 할 일에서 멈춰 카드가 이어받은 진행 기록을 그 넘기기에 등록한다. */
     private LoginEntry adopted(UUID key) {
         LoginEntry entry = submittedEntry();
-        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "example.com", LoginStep.HUMAN,
+        logins.adopt(key, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "example.com", LoginStep.HUMAN,
             entry.progress, entry.tab, false, List.of()));
-        LoginEntry registered = logins.entry(OWNER, key).orElseThrow();
+        LoginEntry registered = logins.entry(browser(OWNER), key).orElseThrow();
         registered.judgeOrigin = 11L;
         registered.submits = 1;
         return registered;
@@ -118,14 +118,14 @@ class BrowserLoginsLoopTest {
     void judgedDoneFinishesWithoutWorkTabCheck() {
         answer.set("{\"login\": false, \"done\": true}");
         // 작업 주소를 열지 못해도 끝을 뒤집지 않는다. 비서가 다음 화면에서 로그인을 다시 보면 고리를 처음부터 연다
-        when(driver.resumeWork(anyLong(), any())).thenReturn(false);
+        when(driver.resumeWork(any(), any())).thenReturn(false);
         LoginEntry entry = submittedEntry();
 
         LoginCardState state = logins.applied(entry, moved(entry, LoginStep.UNKNOWN));
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(entry.finished).isTrue();
-        verify(driver, times(1)).resumeWork(OWNER, entry.tab);
+        verify(driver, times(1)).resumeWork(browser(OWNER), entry.tab);
     }
 
 
@@ -139,7 +139,7 @@ class BrowserLoginsLoopTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(entry.finished).isFalse();
-        verify(driver, never()).resumeWork(anyLong(), any());
+        verify(driver, never()).resumeWork(any(), any());
     }
 
 
@@ -179,18 +179,18 @@ class BrowserLoginsLoopTest {
         LoginEntry entry = adopted(key);
         answer.set("{\"login\": true, \"stage\": \"approval\", \"message\": \"앱에서 승인해 주세요\"}");
 
-        assertThatThrownBy(() -> finish.confirmApproval(OWNER, key, null, null)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, null, null)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(entry.finished).isFalse();
-        verify(driver, never()).resumeWork(anyLong(), any());
+        verify(driver, never()).resumeWork(any(), any());
 
         // 휴대폰에서 승인해 로그인 탭이 서비스 화면으로 넘어갔다
         screen(2);
         answer.set("{\"login\": false, \"done\": true}");
-        finish.confirmApproval(OWNER, key, null, null);
+        finish.confirmApproval(browser(OWNER), key, null, null);
 
         assertThat(entry.finished).isTrue();
-        verify(driver, times(1)).resumeWork(OWNER, entry.tab);
+        verify(driver, times(1)).resumeWork(browser(OWNER), entry.tab);
     }
 
 
@@ -216,6 +216,6 @@ class BrowserLoginsLoopTest {
         entry.shown = new JudgeSlot.Result(LoginJudgment.notLogin(), new LoginScreenDigest(START, "로그인", 1, List.of(), List.of(), List.of()),
             Instant.parse("2026-12-14T00:00:00Z"));
 
-        assertThatCode(() -> logins.screen(OWNER, key, "STUCK")).doesNotThrowAnyException();
+        assertThatCode(() -> logins.screen(browser(OWNER), key, "STUCK")).doesNotThrowAnyException();
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -47,7 +48,7 @@ class LoginCardExpirySweepTest {
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final Subtasks subtasks = mock(Subtasks.class);
     private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
-        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), mock(ConnectorHandoffs.class), mock(HandoffLogins.class), mock(AppUserRepository.class), subtasks);
+        LiveProperties.fixed(WorkLoopSettings.class, new WorkLoopSettings(true)), transactions, Clock.fixed(NOW, ZoneOffset.UTC), mock(ConnectorHandoffs.class), mock(HandoffLogins.class), mock(AppUserRepository.class), subtasks, cardKeys());
 
 
     @Test
@@ -94,7 +95,7 @@ class LoginCardExpirySweepTest {
             ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
             UUID card = action.publicId();
             when(gate.enterExpiry(action.userId())).thenReturn(true);
-            when(finishes.siteBlocked(7L, card)).thenReturn(blocked);
+            when(finishes.siteBlocked(any(), eq(card))).thenReturn(blocked);
             when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
             when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
             when(handoffs.expireLogin(anyLong(), anyLong(), any(), any(), any())).thenReturn(1);

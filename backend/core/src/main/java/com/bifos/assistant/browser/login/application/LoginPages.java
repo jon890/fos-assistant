@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
@@ -97,32 +98,32 @@ public class LoginPages {
      * @param httpsOnly 참이면 최상위 화면이 {@code https} 가 아닐 때 판단하지 않고 {@link ScreenVerdict#NOT_HTTPS} 다. 알림 도구가 쓴다
      * @throws ApiException 사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
-    public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
-        return screen(userId, originExecutionId, rootExecutionId, tab, httpsOnly, List.of());
+    public LoginScreenCheck screen(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
+        return screen(browserKey, originExecutionId, rootExecutionId, tab, httpsOnly, List.of());
     }
 
 
     /**
-     * {@link #screen(Long, Long, Long, String, boolean)} 와 같고, 화면 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 화면 요약에 꼭 담는다.
+     * {@link #screen(BrowserKey, Long, Long, String, boolean)} 와 같고, 화면 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 화면 요약에 꼭 담는다.
      * 대상이 기본 요약에 이미 들어 있으면 요약이 같아 같은 화면의 판단을 다시 쓴다(설계 「PR9 비서 도구 거절」).
      */
-    public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs) {
-        return screen(userId, originExecutionId, rootExecutionId, tab, httpsOnly, refs, false);
+    public LoginScreenCheck screen(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs) {
+        return screen(browserKey, originExecutionId, rootExecutionId, tab, httpsOnly, refs, false);
     }
 
 
-    /** {@link #screen(Long, Long, Long, String, boolean, List)} 와 같고, 비서가 로그인 카드를 요청한 일인지 판단 맥락에 보탠다. */
-    public LoginScreenCheck screenForLoginRequest(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
-        return screen(userId, originExecutionId, rootExecutionId, tab, httpsOnly, List.of(), true);
+    /** {@link #screen(BrowserKey, Long, Long, String, boolean, List)} 와 같고, 비서가 로그인 카드를 요청한 일인지 판단 맥락에 보탠다. */
+    public LoginScreenCheck screenForLoginRequest(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
+        return screen(browserKey, originExecutionId, rootExecutionId, tab, httpsOnly, List.of(), true);
     }
 
 
     /** 화면 조작 대상과 로그인 요청 맥락을 함께 요약에 넣는다. */
-    public LoginScreenCheck screen(Long userId, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs,
+    public LoginScreenCheck screen(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs,
         boolean loginRequested) {
         Optional<LoginScreenDigest> read;
         try {
-            read = elements.digest(userId, tab, refs);
+            read = elements.digest(browserKey, tab, refs);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 throw ex;
@@ -148,14 +149,14 @@ public class LoginPages {
             // 앞 이미지가 HTTP 읽기를 거절하면 주소만 남긴 요약은 판단에 보내지 않는다
             return LoginScreenCheck.UNREADABLE;
         }
-        Seen seen = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
+        Seen seen = verdict(browserKey, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
             loginRequested);
         return new LoginScreenCheck(seen.verdict(), digest.url(), digest.https(), site, seen.siteBlocked());
     }
 
 
     /** 입력값과 한 번에 읽은 값 없는 요약을 판단한다. 그 사이 바뀐 화면으로 다시 판단하면 읽어 둔 값이 로그인 화면의 것인지 알 수 없다. */
-    public Set<String> readableFields(Long userId, Long originExecutionId, Long rootExecutionId, ScreenRead screen) {
+    public Set<String> readableFields(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, ScreenRead screen) {
         if (originExecutionId == null || screen.loginContext() == null || BrowserTabControl.nonPublicAddress(screen.documentUrl())) {
             return Set.of();
         }
@@ -172,7 +173,7 @@ public class LoginPages {
                 return Set.of();
             }
             String input = fitted.get();
-            String key = userId + "\n" + screen.tabId() + "\n" + digest.timeOrigin() + "\n" + Sha256.hex(input);
+            String key = browserKey.userId() + "\n" + screen.tabId() + "\n" + digest.timeOrigin() + "\n" + Sha256.hex(input);
             Instant now = clock.instant();
             prune(now);
             ReadableFields cached = fieldJudgments.get(key);
@@ -182,7 +183,7 @@ public class LoginPages {
             if (!take(fieldCalls, Objects.requireNonNullElse(rootExecutionId, originExecutionId), now)) {
                 return Set.of();
             }
-            return judge.readableFields(userId, originExecutionId, input, fields).map(refs -> {
+            return judge.readableFields(browserKey.userId(), originExecutionId, input, fields).map(refs -> {
                 fieldJudgments.put(key, new ReadableFields(refs, clock.instant()));
                 return refs;
             }).orElseGet(Set::of);
@@ -192,16 +193,16 @@ public class LoginPages {
     }
 
 
-    private Seen verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
+    private Seen verdict(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
         Instant now = clock.instant();
         prune(now);
-        if (!loginRequested && elements.justEnded(userId, digest, now)) {
+        if (!loginRequested && elements.justEnded(browserKey.userId(), digest, now)) {
             // 방금 그 로그인의 끝을 이 화면에서 봤다. 이어 가는 실행이 같은 화면을 처음 본 화면으로 다시 판단하지 않는다. 비서가 로그인이 필요하다고 직접
             // 알렸으면 앞의 끝 판단이 틀렸을 수 있어 다시 판단한다
             log.info("login screen judge skipped reason=just_ended site={}", site);
             return Seen.of(ScreenVerdict.NOT_LOGIN);
         }
-        String key = key(userId, tab, loginRequested, digest);
+        String key = key(browserKey.userId(), tab, loginRequested, digest);
         Remembered known = judged.get(key);
         if (known != null) {
             return known.seen();
@@ -216,7 +217,7 @@ public class LoginPages {
             if (!take(calls, rootExecutionId, now)) {
                 seen = Seen.of(ScreenVerdict.LIMIT);
             } else {
-                LoginJudgeAsk ask = new LoginJudgeAsk(userId, originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
+                LoginJudgeAsk ask = new LoginJudgeAsk(browserKey.userId(), originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
                 Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested() : ask, digest);
                 if (judgment.isPresent()) {
                     boolean login = judgment.get().login();
@@ -224,7 +225,7 @@ public class LoginPages {
                     judged.put(key, new Remembered(seen, clock.instant()));
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
                     if (digest.https() && readable(judgment.get())) {
-                        driver.noteJudgedScreen(userId, tab, site, digest.host(), judgment.get());
+                        driver.noteJudgedScreen(browserKey, tab, site, digest.host(), judgment.get());
                     }
                 }
             }
@@ -246,11 +247,11 @@ public class LoginPages {
      *
      * @param site 카드의 사이트. 탭이 다른 사이트로 옮겨 갔으면 거짓이다. null 이면 보지 않는다
      */
-    public boolean siteBlocked(Long userId, String tab, String site) {
+    public boolean siteBlocked(BrowserKey browserKey, String tab, String site) {
         try {
-            return elements.digest(userId, tab, List.of())
+            return elements.digest(browserKey, tab, List.of())
                 .filter(digest -> site == null || site.equals(LoginSites.site(digest.host()).orElse(digest.host())))
-                .filter(digest -> remembersBlocked(key(userId, tab, true, digest)) || remembersBlocked(key(userId, tab, false, digest)))
+                .filter(digest -> remembersBlocked(key(browserKey.userId(), tab, true, digest)) || remembersBlocked(key(browserKey.userId(), tab, false, digest)))
                 .isPresent();
         } catch (RuntimeException ex) {
             log.debug("login screen read failed cause={}", FailureCause.trace(ex));
@@ -318,14 +319,14 @@ public class LoginPages {
      * 막 연 탭이 자리를 잡을 때까지 기다린 뒤 지금 주소다. 로그인 화면인지는 {@link #screen} 이 정한다. 읽지 못하면 빈 값이다. 사이트 연결이 쓴다(chat-service-connection 설계
      * 「PR2 연결 도구」 의 3). 던지지 않는다.
      */
-    public Optional<LoginPage> settle(Long userId, String tab) {
-        return judged(() -> driver.settle(userId, tab));
+    public Optional<LoginPage> settle(BrowserKey browserKey, String tab) {
+        return judged(() -> driver.settle(browserKey, tab));
     }
 
 
     /** 그 탭의 지금 주소다. 기다리지 않는다. 읽지 못하면 빈 값이다. 던지지 않는다. */
-    public Optional<LoginPage> read(Long userId, String tab) {
-        return judged(() -> driver.inspect(userId, tab));
+    public Optional<LoginPage> read(BrowserKey browserKey, String tab) {
+        return judged(() -> driver.inspect(browserKey, tab));
     }
 
 
