@@ -20,7 +20,6 @@ import java.util.Map;
 public record ConnectionFields(
     Map<String, String> values, Map<String, String> secretPrefixes, ConnectionAuth auth, Long homeAgent, Long detachedAgent) {
 
-
     public ConnectionFields {
         values = copy(values);
         secretPrefixes = copy(secretPrefixes);
