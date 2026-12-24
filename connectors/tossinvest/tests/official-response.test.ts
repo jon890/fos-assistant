@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { CURRENT_OPERATIONS, SCHEMAS } from "../src/api-contract.ts";
+import {
+  CURRENT_OPERATIONS,
+  SCHEMAS,
+  type PaginatedTransactionResponse,
+} from "../src/api-contract.ts";
+import { successExamples } from "./official-document.ts";
 import { officialFields } from "../src/official-response.ts";
 import { official as canonical } from "./official-fixture.ts";
 import {
@@ -31,12 +36,15 @@ test("공용 투영은 공식 조건조회 $ref·allOf·배열·nullable와 선�
 test("공용 투영은 고정한 공식 랭킹 응답 예시의 모든 알려진 값을 보존한다", () => {
   let count = 0;
   for (const [path, operations] of Object.entries(canonical.paths)) {
-    const read = (operations as any).get;
+    const read = operations.get;
     // 등록하지 않은 투자자별 매매 랭킹(getInvestorTradingRankings)은 도구가 없다.
-    if (!path.includes("ranking") || !CURRENT_OPERATIONS.has(read?.operationId))
+    if (
+      !path.includes("ranking") ||
+      !read ||
+      !CURRENT_OPERATIONS.has(read.operationId)
+    )
       continue;
-    const response = read?.responses?.["200"]?.content?.["application/json"];
-    for (const example of Object.values(response.examples) as any[]) {
+    for (const example of Object.values(successExamples(canonical, path))) {
       expect(
         officialFields(
           example.value.result,
@@ -73,10 +81,10 @@ test.each([
 });
 
 test("기본형 하나를 감싼 allOf 는 값을 그대로 두고, 객체를 감싼 allOf 는 공식 칸만 남긴다", () => {
-  const transaction =
-    canonical.paths["/api/v1/transactions"].get.responses["200"].content[
-      "application/json"
-    ].examples.trades.value.result.transactions[0];
+  const transaction = successExamples<PaginatedTransactionResponse>(
+    canonical,
+    "/api/v1/transactions",
+  ).trades!.value.result.transactions[0]!;
   expect(SCHEMAS.Transaction.properties!.currency!.allOf).toHaveLength(1);
   expect(
     officialFields(
