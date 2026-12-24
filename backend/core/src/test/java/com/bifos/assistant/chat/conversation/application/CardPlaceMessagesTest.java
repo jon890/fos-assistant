@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
@@ -27,7 +28,7 @@ class CardPlaceMessagesTest {
 
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
-    private final CardPlaceMessages places = new CardPlaceMessages(messages, executions);
+    private final CardPlaceMessages places = new CardPlaceMessages(messages, executions, new ExecutionAgentQuery(executions));
 
 
     @Test

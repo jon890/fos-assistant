@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorBrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
@@ -21,7 +22,6 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.dto.PaymentHandoffResult;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
-import com.bifos.assistant.connector.action.application.ConnectorActionRoots;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectorHandoffRequest;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
@@ -32,6 +32,7 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.time.Clock;
 import java.time.Duration;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -86,7 +87,8 @@ public class ConnectorHandoffs {
     private final TaskScheduler scheduler;
     private final ApplicationEventPublisher events;
     private final Clock clock;
-    private final ConnectorActionRoots actionRoots;
+    private final CardPlaceMessages places;
+    private final ExecutionAgentQuery trees;
     private final BrowserLogins logins;
     private final SimpleAuths simpleAuths;
     private final ConnectorActionRepository actionRows;
@@ -119,7 +121,7 @@ public class ConnectorHandoffs {
         if (!action.passed() || !action.hermesTool().equals(request.hermesTool())) {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
         }
-        if (action.originExecutionId() != null && checkGuard.isSuggestRoot(actionRoots.ofExecutions(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
+        if (action.originExecutionId() != null && checkGuard.isSuggestRoot(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
             // 비서 제안 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
             log.info("비서 제안 트리의 넘기기를 적지 않았다 actionId={}", action.id());
             return Optional.empty();
@@ -243,7 +245,7 @@ public class ConnectorHandoffs {
     @Transactional(readOnly = true)
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
-        Map<Long, Long> roots = actionRoots.ofExecutions(open.stream().map(ConnectorAction::originExecutionId).toList());
+        Map<Long, Long> roots = places.answersOf(open, ConnectorAction::originExecutionId);
         Set<Long> reopened = reopenedPayments(open);
         return open.stream().map(action -> {
             HandoffView view = view(action, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()));
@@ -269,7 +271,7 @@ public class ConnectorHandoffs {
         // 배포 전에 연 탭은 마침과 그만둠을 열린 카드로 해석한다. 기존 조회는 결과 종류와 범위를 유지한다.
         Pageable page = includeLoginResults ? PageRequest.of(0, CLOSED_LOGIN_LIMIT) : Pageable.unpaged();
         var closed = handoffs.closedLogins(user.id(), conversationId, includeLoginResults, page);
-        var roots = actionRoots.ofExecutions(closed.stream().map(ConnectorAction::originExecutionId).toList());
+        var roots = places.answersOf(closed, ConnectorAction::originExecutionId);
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
