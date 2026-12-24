@@ -5,8 +5,9 @@
 // 저장소의 Node 를 설치하기 전에 클라우드의 기본 Node 로 돈다. 그래서 패키지를 import 하지 않고,
 // 기본 Node 의 fetch 는 프록시 환경 변수를 따르지 않으므로 내려받기는 curl 과 npm, uv 에 맡긴다.
 // 도구마다 버전 이름의 폴더에 설치하고 끝나면 표시 파일을 남긴다. 표시가 있으면 다시 받지 않는다.
-// 실패해도 0 으로 끝나 세션을 막지 않고, 설치하지 못한 도구를 한 줄로 알린다.
-// 의존성(pnpm install, Gradle 라이브러리)은 받지 않는다. 쓰는 명령이 필요할 때 받는다.
+// 도구 다음에는 서버 테스트가 쓰는 Gradle 과 라이브러리를 받는다. 클라우드에서 Maven 받기가 가끔 끊겨 정한 횟수만 다시 받는다.
+// 실패해도 0 으로 끝나 세션을 막지 않고, 받지 못한 것을 한 줄로 알린다.
+// 웹 의존성(pnpm install)은 받지 않는다. 쓰는 명령이 필요할 때 받는다.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -22,8 +23,20 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-/** 명령 하나의 제한이다. settings.json 의 훅 제한보다 짧아야 실패를 알릴 수 있다. */
+/** 도구 설치 명령 하나의 제한이다. */
 const COMMAND_TIMEOUT_MS = 240_000;
+/** 전체 제한이다. settings.json 의 훅 제한보다 짧아야 실패를 알릴 수 있다. */
+const TOTAL_TIMEOUT_MS = 540_000;
+/** 라이브러리 받기를 부르는 횟수다. 받은 것은 Gradle 캐시에 남아 다음 번은 빠진 것만 받는다. */
+const LIBRARY_ATTEMPTS = 3;
+/** 이 파일들이 그대로면 라이브러리를 다시 받지 않는다. */
+export const LIBRARY_INPUTS = [
+  "backend/build.gradle.kts",
+  "backend/settings.gradle.kts",
+  "backend/gradle/libs.versions.toml",
+  "backend/gradle/wrapper/gradle-wrapper.properties",
+  "scripts/dev/cloud-server-libraries.init.gradle.kts",
+];
 const MARKER = ".installed";
 
 /** 명령을 실행하고 표준 출력을 돌려준다. 실패하면 던진다. */
@@ -31,6 +44,7 @@ export type Run = (
   command: string,
   args: string[],
   env?: Record<string, string>,
+  timeoutMs?: number,
 ) => Promise<string>;
 
 type Installer = {
@@ -41,19 +55,29 @@ type Installer = {
   homeVariable?: string;
 };
 
-const runCommand: Run = (command, args, env) =>
+const runCommand: Run = (command, args, env, timeoutMs = COMMAND_TIMEOUT_MS) =>
   new Promise((resolve, reject) => {
     execFile(
       command,
       args,
       {
         env: { ...process.env, ...env },
-        timeout: COMMAND_TIMEOUT_MS,
+        timeout: timeoutMs,
         maxBuffer: 16 * 1024 * 1024,
       },
       (error, stdout, stderr) => {
         if (!error) return resolve(stdout);
-        const reason = stderr.trim().split("\n").at(-1) || error.message;
+        if (error.killed)
+          return reject(new Error(`${command}: 제한 시간을 넘겼다`));
+        // Gradle 은 원인을 "> " 로 시작하는 줄에 적고 그 뒤에 안내를 더 붙인다.
+        // Gradle wrapper 의 접속 실패는 예외 뒤에 스택이 붙어 스택 줄은 뺀다.
+        const lines = stderr
+          .trim()
+          .split("\n")
+          .filter((line) => !/^\s+at /.test(line));
+        const reason =
+          lines.findLast((line) => /^\s*> /.test(line)) ??
+          (lines.at(-1) || error.message);
         reject(new Error(`${command}: ${reason}`));
       },
     );
@@ -169,17 +193,81 @@ export function parseToolVersions(text: string): [string, string][] {
 export type SetupOptions = {
   env: NodeJS.ProcessEnv;
   run: Run;
-  toolVersions: string;
+  root: string;
   toolsDir: string;
 };
 
-/** 설치하지 못한 도구를 알리는 한 줄을 돌려준다. 알릴 것이 없으면 null 이다. */
+const reasonOf = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ");
+
+/** 서버 라이브러리를 받고, 끝내 받지 못한 까닭을 돌려준다. 모두 받았으면 null 이다. */
+async function downloadLibraries(
+  options: SetupOptions,
+  toolEnv: Record<string, string>,
+  deadline: number,
+): Promise<string | null> {
+  const { root, run, toolsDir } = options;
+  const inputs = createHash("sha256");
+  for (const file of LIBRARY_INPUTS)
+    inputs.update(readFileSync(join(root, file)));
+  const marker = join(
+    toolsDir,
+    `server-libraries-${inputs.digest("hex").slice(0, 16)}`,
+  );
+  if (existsSync(marker)) return null;
+
+  let problem = "시간이 모자라 시작하지 못했다";
+  for (let attempt = 1; attempt <= LIBRARY_ATTEMPTS; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    try {
+      const output = await run(
+        join(root, "backend/gradlew"),
+        [
+          "--project-dir",
+          join(root, "backend"),
+          "--init-script",
+          join(root, "scripts/dev/cloud-server-libraries.init.gradle.kts"),
+          // backend/gradle.properties 의 긴 재시도 대기가 쌓이면 제한 시간을 다 써 빠진 이름을 알리지 못한다.
+          // 여기서는 명령 전체를 다시 부르므로 요청마다의 재시도는 짧게 둔다.
+          "-Dorg.gradle.internal.repository.max.tentatives=3",
+          "-Dorg.gradle.internal.repository.initial.backoff=1000",
+          "--no-daemon",
+          "--quiet",
+          "downloadLibraries",
+        ],
+        toolEnv,
+        remaining,
+      );
+      const missing = output
+        .split("\n")
+        .filter((line) => line.startsWith("MISSING "))
+        // "Could not download a.jar (그룹:이름:버전)" 처럼 온 문장에서 좌표만 남긴다.
+        .map(
+          (line) =>
+            /[\w.-]+:[\w.-]+:[\w.-]*\w/.exec(line)?.[0] ?? line.slice(8),
+        );
+      if (!missing.length) {
+        writeFileSync(marker, "");
+        return null;
+      }
+      problem = [...new Set(missing)].sort().join(", ");
+    } catch (error) {
+      problem = reasonOf(error);
+    }
+  }
+  return problem;
+}
+
+/** 받지 못한 도구와 라이브러리를 알리는 한 줄을 돌려준다. 알릴 것이 없으면 null 이다. */
 export async function setUp(options: SetupOptions): Promise<string | null> {
-  const { env, run, toolVersions, toolsDir } = options;
+  const { env, run, root, toolsDir } = options;
   if (env.CLAUDE_CODE_REMOTE !== "true") return null;
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+  const toolVersions = readFileSync(join(root, ".tool-versions"), "utf8");
 
   const paths: string[] = [];
-  const exports: string[] = [];
+  const homes: Record<string, string> = {};
   const failures: string[] = [];
   await Promise.all(
     parseToolVersions(toolVersions).map(async ([name, version]) => {
@@ -194,21 +282,29 @@ export async function setUp(options: SetupOptions): Promise<string | null> {
           writeFileSync(join(dir, MARKER), "");
         }
         paths.push(join(dir, installer.bin));
-        if (installer.homeVariable)
-          exports.push(`export ${installer.homeVariable}="${dir}"`);
+        if (installer.homeVariable) homes[installer.homeVariable] = dir;
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        failures.push(`${name} ${version}(${reason.replace(/\s+/g, " ")})`);
+        failures.push(`${name} ${version}(${reasonOf(error)})`);
       }
     }),
   );
 
-  if (paths.length)
-    exports.push(`export PATH="${paths.sort().join(delimiter)}:$PATH"`);
+  const path = paths.sort().join(delimiter);
+  const exports = Object.entries(homes).map(
+    ([name, dir]) => `export ${name}="${dir}"`,
+  );
+  if (path) exports.push(`export PATH="${path}:$PATH"`);
+  // 라이브러리를 받다가 훅이 끊겨도 도구는 쓸 수 있게 먼저 적는다.
   if (env.CLAUDE_ENV_FILE && exports.length)
     appendFileSync(env.CLAUDE_ENV_FILE, `${exports.join("\n")}\n`);
+
+  if (homes.JAVA_HOME) {
+    const toolEnv = { ...homes, PATH: `${path}${delimiter}${env.PATH ?? ""}` };
+    const problem = await downloadLibraries(options, toolEnv, deadline);
+    if (problem) failures.push(`서버 라이브러리(${problem})`);
+  }
   return failures.length
-    ? `클라우드 세션 준비에서 설치하지 못한 도구: ${failures.sort().join(", ")}`
+    ? `클라우드 세션 준비에서 받지 못한 것: ${failures.join(", ")}`
     : null;
 }
 
@@ -220,7 +316,7 @@ if (
     const notice = await setUp({
       env: process.env,
       run: runCommand,
-      toolVersions: readFileSync(join(ROOT, ".tool-versions"), "utf8"),
+      root: ROOT,
       toolsDir: join(homedir(), ".local/share/fos-assistant-tools"),
     });
     // systemMessage 는 사람에게, additionalContext 는 에이전트에게 보인다.

@@ -10,10 +10,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
   INSTALLERS,
+  LIBRARY_INPUTS,
   parseToolVersions,
   type Run,
   setUp,
@@ -21,6 +22,7 @@ import {
 
 const ROOT = join(import.meta.dirname, "../..");
 const TOOLS = "pnpm 1.2.3\npython 3.99 # 까닭\n";
+const JAVA = "temurin-25.0.1+8.0.LTS";
 
 function sandbox(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "cloud-session-"));
@@ -28,6 +30,12 @@ function sandbox(t: TestContext) {
   const calls: string[] = [];
   const envFile = join(dir, "env.sh");
   const toolsDir = join(dir, "tools");
+  const root = join(dir, "repo");
+  for (const file of LIBRARY_INPUTS) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), "");
+  }
+  writeFileSync(join(root, ".tool-versions"), TOOLS);
   const start = (remote: string | undefined, fail?: string) => {
     const run: Run = async (command) => {
       calls.push(command);
@@ -37,11 +45,32 @@ function sandbox(t: TestContext) {
     return setUp({
       env: { CLAUDE_CODE_REMOTE: remote, CLAUDE_ENV_FILE: envFile },
       run,
-      toolVersions: TOOLS,
+      root,
       toolsDir,
     });
   };
-  return { dir, calls, envFile, toolsDir, start };
+  /** Java 는 이미 설치된 것으로 두고, Gradle 을 부를 때마다 answers 의 다음 답을 준다. */
+  const startWithJava = async (answers: (string | Error)[]) => {
+    writeFileSync(join(root, ".tool-versions"), `java ${JAVA}\n`);
+    const java = join(toolsDir, `java-${JAVA}`);
+    mkdirSync(java, { recursive: true });
+    writeFileSync(join(java, ".installed"), "");
+    let count = 0;
+    const notice = await setUp({
+      env: { CLAUDE_CODE_REMOTE: "true", PATH: "/usr/bin" },
+      run: async (command, _args, env) => {
+        assert.equal(command, join(root, "backend/gradlew"));
+        assert.equal(env?.JAVA_HOME, java);
+        const answer = answers[count++];
+        if (answer instanceof Error) throw answer;
+        return answer ?? "";
+      },
+      root,
+      toolsDir,
+    });
+    return { notice, count };
+  };
+  return { dir, root, calls, envFile, toolsDir, start, startWithJava };
 }
 
 function sessionStartCommand(): string {
@@ -98,7 +127,7 @@ test("도구 하나가 실패하면 한 줄로 알리고, 나머지는 설치하
   const { calls, envFile, start } = sandbox(t);
   assert.equal(
     await start("true", "uv"),
-    "클라우드 세션 준비에서 설치하지 못한 도구: python 3.99(uv: 접속 거절)",
+    "클라우드 세션 준비에서 받지 못한 것: python 3.99(uv: 접속 거절)",
   );
   const env = readFileSync(envFile, "utf8");
   assert.match(env, /pnpm-1\.2\.3/);
@@ -109,7 +138,8 @@ test("도구 하나가 실패하면 한 줄로 알리고, 나머지는 설치하
 });
 
 test("내려받은 파일의 SHA-256 이 배포처의 값과 다르면 압축을 풀지 않는다", async (t) => {
-  const { toolsDir } = sandbox(t);
+  const { root, toolsDir } = sandbox(t);
+  writeFileSync(join(root, ".tool-versions"), "nodejs 9.9.9");
   const commands: string[] = [];
   const run: Run = async (command, args) => {
     commands.push(command);
@@ -120,11 +150,34 @@ test("내려받은 파일의 SHA-256 이 배포처의 값과 다르면 압축을
   const notice = await setUp({
     env: { CLAUDE_CODE_REMOTE: "true" },
     run,
-    toolVersions: "nodejs 9.9.9",
+    root,
     toolsDir,
   });
   assert.match(notice ?? "", /nodejs 9\.9\.9\(.*SHA-256 이 다르다\)/);
   assert.equal(commands.includes("tar"), false);
+});
+
+test("서버 라이브러리 받기가 끊기면 다시 받고, 다 받은 뒤에는 Gradle 을 부르지 않는다", async (t) => {
+  const { root, startWithJava } = sandbox(t);
+  assert.deepEqual(
+    await startWithJava([new Error("끊김"), "MISSING a (g:a:1)\n", ""]),
+    { notice: null, count: 3 },
+  );
+  assert.deepEqual(await startWithJava([]), { notice: null, count: 0 });
+  writeFileSync(join(root, "backend/gradle/libs.versions.toml"), "바뀜");
+  assert.deepEqual(await startWithJava([""]), { notice: null, count: 1 });
+});
+
+test("정한 횟수를 다 써도 못 받은 라이브러리는 이름을 한 줄로 알린다", async (t) => {
+  const { startWithJava } = sandbox(t);
+  const missing =
+    "MISSING Could not download b.jar (org.x:b:2.0)\nMISSING Could not resolve org.x:a:1.0.\n";
+  const answers = [missing, missing, missing, ""];
+  assert.deepEqual(await startWithJava(answers), {
+    notice:
+      "클라우드 세션 준비에서 받지 못한 것: 서버 라이브러리(org.x:a:1.0, org.x:b:2.0)",
+    count: 3,
+  });
 });
 
 test(".tool-versions 의 도구마다 설치 방법이 있다", () => {
