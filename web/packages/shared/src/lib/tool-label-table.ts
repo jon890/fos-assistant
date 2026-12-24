@@ -270,11 +270,6 @@ export const LABELS: Record<string, Label> = {
     running: "연결한 서비스를 확인하고 있어요",
     done: "연결한 서비스를 확인했어요",
   },
-  // 이미 붙어 있거나 붙이지 못해도 끝난다. 붙였다고 단정하지 않는다.
-  connector_attach: {
-    running: "서비스를 맡을 에이전트를 만들어 붙이고 있어요",
-    done: "서비스 붙이기를 마쳤어요",
-  },
   browser_tabs: {
     running: "브라우저 탭을 보고 있어요",
     done: "브라우저 탭을 봤어요",

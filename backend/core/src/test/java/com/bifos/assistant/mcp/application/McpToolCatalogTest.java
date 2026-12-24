@@ -13,7 +13,6 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
-import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
@@ -120,7 +119,6 @@ class McpToolCatalogTest {
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
-            new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
@@ -346,7 +344,6 @@ class McpToolCatalogTest {
             new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
-            new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
