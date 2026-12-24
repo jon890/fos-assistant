@@ -218,6 +218,57 @@ test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 
     await expect(line(page, id)).toHaveCount(1);
 });
 
+test("답 안의 대화 링크 둘을 차례로 누르면 같은 창에서 각각의 메시지로 가고 바깥 링크는 새 창으로 연다 @both", async ({
+  page,
+  context,
+}) => {
+  const conversationId = await createConversation(page);
+  const place = (id: number) => `/chat/${conversationId}?atMessage=${id}`;
+  const rows = (await longHistory(page, conversationId)).map((row) =>
+    row.id === 80
+      ? {
+          ...row,
+          content: `[11월 2일](${place(4)}) 과 [11월 9일](${place(38)}) 에 얘기했어요. [가게 안내](https://example.com/shop)`,
+        }
+      : row,
+  );
+  const requests = await servePages(page, conversationId, rows);
+  await page.goto(`/chat/${conversationId}`);
+  const answer = line(page, 80);
+  const first = answer.getByRole("link", { name: "11월 2일" });
+  await expect(answer.getByRole("link", { name: "가게 안내" })).toHaveAttribute(
+    "target",
+    "_blank",
+  );
+  await expect(first).not.toHaveAttribute("target");
+  // 화면을 새로 열면 사라지는 표시다. 대화 화면이 그대로 있는지 본다.
+  await page.evaluate(() => {
+    document.documentElement.dataset.samePage = "yes";
+  });
+
+  for (const [name, id] of [
+    ["11월 2일", 4],
+    ["11월 9일", 38],
+    ["11월 9일", 38],
+  ] as const) {
+    await test.step(`${name} 링크를 누른다`, async () => {
+      await answer.getByRole("link", { name }).click();
+      await expect(line(page, id)).toHaveAttribute("data-highlight", "true");
+      await expect(line(page, id)).toBeInViewport();
+      await expect(page).toHaveURL(`/chat/${conversationId}`);
+      await expect(line(page, id)).not.toHaveAttribute(
+        "data-highlight",
+        "true",
+      );
+    });
+  }
+
+  expect(requests).toContain("?around=4");
+  expect(requests).toContain("?around=38");
+  expect(context.pages()).toHaveLength(1);
+  await expect(page.locator("html")).toHaveAttribute("data-same-page", "yes");
+});
+
 test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 읽던 알림 줄이 제자리에 있고 새 메시지 단추가 켜지지 않는다 @both", async ({
   page,
 }) => {

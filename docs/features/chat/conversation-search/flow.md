@@ -4,11 +4,9 @@
 
 대조: 2026-12-24 (main 80eecbf5)
 
-5번부터 13번까지 구현했다. 14번은 링크가 새 창으로 열리고, 같은 창에서 그 자리로 가는 화면은 아직 없다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md)가 갖는다.
+요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md)가 갖는다.
 
 ## 지금 흐름
-
-회색 점선이 아직 만들지 않은 칸이다.
 
 ```mermaid
 ---
@@ -31,7 +29,7 @@ flowchart TD
   cited[11 날짜와 링크를 붙여 답한다]:::web
   choose[12 후보를 셋까지 날짜와 함께 보이고 묻는다]:::web
   missing[13 어디까지 찾았는지 말하고 단서를 묻는다]:::web
-  jump[14 링크를 누르면 그 메시지 자리로 간다]:::future
+  jump[14 링크를 누르면 그 메시지 자리로 간다]:::web
 
   ask --> input --> know
   know -- "있음: {답}" --> answer
@@ -50,7 +48,6 @@ flowchart TD
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c

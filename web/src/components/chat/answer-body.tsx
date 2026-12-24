@@ -5,6 +5,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { formatAnswers, type Ask } from "@/lib/ask";
 import { answeredFrom, askCardState } from "@/lib/ask-state";
 import { splitAnswer, type AnswerSegment } from "@/lib/answer-blocks";
+import { sameWindowLinks } from "@/components/markdown-links";
 import { AskCard } from "./ask-card";
 import {
   Markdown,
@@ -15,6 +16,9 @@ import type { PhotoMessage } from "./result-item-photo";
 import type { AnswerReveal, RevealFade, RevealSnapshot } from "./answer-reveal";
 import type { TailFade } from "@fos/shared/components/chat/reveal-fade.ts";
 import { useAskExpired } from "./use-ask-expired";
+
+/** 비서가 지난 대화를 찾아 붙인 링크다(conversation-search 설계 「대화로 가는 링크」). 다른 화면의 주소는 새 창 그대로다. */
+const answerLinks = sameWindowLinks(/^\/chat\/[0-9a-f-]{36}\?atMessage=\d+$/);
 
 const NOT_REVEALING: RevealSnapshot = { text: "", fades: [] };
 const noSubscription = () => () => {};
@@ -82,6 +86,7 @@ export function AnswerBody({
           <Markdown
             key={index}
             density={density}
+            components={answerLinks}
             bubbles={bubbles}
             fades={index === segments.length - 1 ? fades : undefined}
             streaming={streaming && index === segments.length - 1}
