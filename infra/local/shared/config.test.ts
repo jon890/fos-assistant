@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import "./test-slot.ts";
-import { claimSlotIndex, googleWebEnv, SOURCE_ROOT } from "./config.ts";
+import {
+  claimSlotIndex,
+  financialAccountEnv,
+  googleWebEnv,
+  SOURCE_ROOT,
+} from "./config.ts";
 import { sessionCookieName, sessionTarget } from "./web-session.ts";
 
 test("git 없이 쓰는 기준 root 는 infra/local 을 담은 저장소 root 다", () => {
@@ -43,6 +48,32 @@ test("Google 값이 비면 기본 슬롯을 포함해 자리표시자를 받아 
     assert.equal(value, "local-slot-placeholder");
   const filled = new Map([["AUTH_GOOGLE_ID", "real-id"]]);
   assert.equal(googleWebEnv(filled).AUTH_GOOGLE_ID, "real-id");
+});
+
+test("주문할 수 있는 계좌는 전용 슬롯에서 순번을 줄 때만 열고, 기본 슬롯에서는 거절한다", () => {
+  const email = "admin@example.com";
+  assert.deepEqual(financialAccountEnv(3, undefined, email), {});
+  assert.deepEqual(financialAccountEnv(0, undefined, email), {});
+  assert.deepEqual(financialAccountEnv(3, "1", email), {
+    ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS: `1:${email}`,
+  });
+  assert.throws(() => financialAccountEnv(0, "1", email), /기본 슬롯/);
+  assert.throws(() => financialAccountEnv(3, "1,2", email), /숫자/);
+});
+
+test("Hermes 는 금융 보호 상태를 물을 Control Plane 주소를 받는다", () => {
+  const compose = readFileSync(
+    join(SOURCE_ROOT, "infra/local/compose.yml"),
+    "utf-8",
+  );
+  const hermes = compose.split(/^  (?=[a-z-]+:$)/m).find((part) => {
+    return part.startsWith("hermes:");
+  });
+  // 코드가 뒤에 내부 경로를 붙이므로 주소만 준다
+  assert.match(
+    hermes ?? "",
+    /^ +FOS_CONNECTOR_EXECUTIONS_BASE_URL: http:\/\/[\w.-]+:\d+$/m,
+  );
 });
 
 test("open 은 이 슬롯의 localhost 주소와 경로만 받고 운영 주소와 다른 포트는 거절한다", () => {

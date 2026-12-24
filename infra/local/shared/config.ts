@@ -381,6 +381,25 @@ export function googleWebEnv(
   );
 }
 
+/**
+ * 주문을 준비할 수 있는 계좌다. 셸에서 계좌 순번을 줄 때만 로컬 관리자에게 연다.
+ * 기본 슬롯에는 사용자의 실제 연결이 있을 수 있어 열지 않는다.
+ */
+export function financialAccountEnv(
+  slotIndex: number,
+  account: string | undefined,
+  email: string,
+): Record<string, string> {
+  if (!account) return {};
+  if (slotIndex === 0)
+    throw new Error(
+      "FOS_LOCAL_FINANCIAL_ACCOUNT 는 기본 슬롯에서 쓰지 않는다. --slot 으로 만든 슬롯에서 대역 연결로 돌린다",
+    );
+  if (!/^[0-9]{1,19}$/.test(account))
+    throw new Error("FOS_LOCAL_FINANCIAL_ACCOUNT 는 계좌 순번(숫자)이다");
+  return { ASSISTANT_FINANCIAL_ALLOWED_ACCOUNTS: `${account}:${email}` };
+}
+
 /** `KEY=VALUE` 줄만 읽는다. 따옴표 하나로 감싼 값은 벗긴다. 주석과 빈 줄은 건너뛴다. */
 export function parseEnvFile(text: string): Map<string, string> {
   const values = new Map<string, string>();
