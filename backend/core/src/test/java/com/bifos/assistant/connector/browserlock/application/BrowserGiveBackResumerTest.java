@@ -29,6 +29,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,7 +71,7 @@ class BrowserGiveBackResumerTest {
     void enqueuesOnce() {
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueue(USER, 3L, TEXT);
+        verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, List.of(), true);
         verify(dispatcher).tryNext(3L);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
@@ -79,7 +80,7 @@ class BrowserGiveBackResumerTest {
     @Test
     @DisplayName("대기 메시지를 넣지 못하면 같은 글을 이어 가는 turn 으로 넣는다")
     void enqueueFailureContinuesByTurn() {
-        when(pending.enqueue(USER, 3L, TEXT)).thenThrow(new IllegalStateException("queue"));
+        when(pending.enqueue(USER, 3L, TEXT, false, null, List.of(), true)).thenThrow(new IllegalStateException("queue"));
 
         resumer.send(USER, card, TEXT);
 
@@ -94,7 +95,7 @@ class BrowserGiveBackResumerTest {
 
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueue(USER, 3L, TEXT);
+        verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, List.of(), true);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
 

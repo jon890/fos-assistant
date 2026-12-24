@@ -113,6 +113,17 @@ public class PendingMessageService {
     }
 
 
+    /** {@link #enqueue(CurrentUser, Long, String, boolean, Long, List)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
+    public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
+        List<PlanChoice> planChoices, boolean card) {
+        if (!card) {
+            return enqueue(user, conversationId, text, steerRequested, replyMessageId, planChoices);
+        }
+        // 카드가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다
+        return afterAppend(append(user, conversationId, text, false, null, null, List.of(), true));
+    }
+
+
     /**
      * 아침 브리핑의 [이어 하기] 가 정해 둔 글을 대기 줄에 더한다(resume-yesterday 설계 「다시 시키기(PR2)」). 끼워 넣지 않고 가리킨 메시지도 없다.
      * 도는 turn 이 없으면 곧바로 보내고, 있으면 대기 말풍선으로 두었다가 그 답이 끝난 뒤 보낸다.
@@ -127,7 +138,7 @@ public class PendingMessageService {
     private PendingQueue enqueue(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
         List<PlanChoice> planChoices) {
-        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planChoices);
+        PendingAppend appended = append(user, conversationId, text, steerRequested, replyMessageId, resume, planChoices, false);
         if (resume != null) {
             return afterResumeQueued(appended.conversation(), appended.queue());
         }
@@ -144,13 +155,13 @@ public class PendingMessageService {
      * @throws ApiException 가리킨 메시지가 이 대화에 없으면 {@code MESSAGE_NOT_FOUND}, 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
     public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId) {
-        return append(user, conversationId, text, false, replyMessageId, null, List.of());
+        return append(user, conversationId, text, false, replyMessageId, null, List.of(), false);
     }
 
 
     private PendingAppend append(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
-        List<PlanChoice> planChoices) {
+        List<PlanChoice> planChoices, boolean card) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
         if (replyMessageId != null) {
@@ -165,7 +176,7 @@ public class PendingMessageService {
                 if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }
-                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planChoices);
+                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planChoices, card);
                 judgedId.set(null);
                 if (target != null && !queue.held()) {
                     // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)

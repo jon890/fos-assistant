@@ -7,6 +7,14 @@ import {
 import type { MessagePage, PageCursor } from "../../lib/message-pages.ts";
 import type { Turn } from "./message-types";
 import { isSteerTurn } from "./steer.ts";
+import {
+  isCardOnly,
+  sentBubbles,
+  type SentBubble,
+  type SentPartLine,
+} from "../../lib/sent-bubbles.ts";
+
+export { isCardOnly, sentBubbles, type SentBubble, type SentPartLine };
 
 /**
  * 답이 도는 중 보낸 글을 대화 맨 아래 대기 말풍선으로 그리고, 차례가 열리면 행 말풍선으로 바꾸는 규칙이다(instant-bubble 설계 「화면」).
@@ -168,62 +176,11 @@ export function missingFrom(
     .map((item) => item.id);
 }
 
-/** 행 말풍선 하나다. `pendingId` 는 경계로 나눈 말풍선에만 있다 */
-export type SentBubble = {
-  text: string;
-  sentAt: string | undefined;
-  pendingId?: number;
-  /** 그 글이 가리킨 메시지 번호다. 경계로 나눈 말풍선에만 있다 */
-  replyMessageId?: number | null;
-  /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다(mid-turn-message 설계 「다음 차례의 질문 행 조각」) */
-  line?: SentPartLine | null;
-};
-
-/** 질문 행 조각의 판단 한 줄 값이다. 계약 `SentPart.line` 과 같다 */
-export type SentPartLine = "CARRIED_OVER" | "STOPPED";
-
 /** 조각의 한 줄 화면 글이다. 모르는 값이면 한 줄을 그리지 않는다 */
 export function partLineText(line: string | null | undefined): string | null {
   if (line === "CARRIED_OVER") return QUEUED_LINE_TEXT.CARRY;
   if (line === "STOPPED") return QUEUED_LINE_TEXT.STOPPED;
   return null;
-}
-
-/** 경계 사이의 구분자다. 서버의 `PendingMessages.SEPARATOR` 와 같다 */
-const SEPARATOR = "\n\n";
-
-/**
- * 사용자 행을 보낸 대로 말풍선 여럿으로 나눈다. 경계가 없거나 본문과 맞지 않으면 말풍선 하나다.
- *
- * <p>길이는 UTF-16 단위라 `string.length` 로 자른다. 각 말풍선의 시각은 보낸 시각이다(스펙 DECISION20).
- */
-export function sentBubbles(turn: Turn): SentBubble[] {
-  const whole = [{ text: turn.content, sentAt: turn.createdAt }];
-  const parts = turn.parts;
-  if (!parts || parts.length === 0) return whole;
-  const bubbles: SentBubble[] = [];
-  let offset = 0;
-  for (const [index, part] of parts.entries()) {
-    if (!Number.isInteger(part.length) || part.length < 0) return whole;
-    if (index > 0) {
-      if (turn.content.slice(offset, offset + SEPARATOR.length) !== SEPARATOR)
-        return whole;
-      offset += SEPARATOR.length;
-    }
-    const text = turn.content.slice(offset, offset + part.length);
-    if (text.length !== part.length) return whole;
-    bubbles.push({
-      text,
-      sentAt: part.sentAt,
-      pendingId: part.pendingId,
-      ...(part.replyMessageId != null
-        ? { replyMessageId: part.replyMessageId }
-        : {}),
-      ...(part.line != null ? { line: part.line } : {}),
-    });
-    offset += part.length;
-  }
-  return offset === turn.content.length ? bubbles : whole;
 }
 
 /** 한 번의 확인 읽기가 넘길 수 있는 페이지 수다. 다시 붙기 전에 쌓인 줄이 이보다 많을 일은 없다 */
@@ -317,7 +274,7 @@ export type ReadMarker =
  * "읽음" 을 붙일 자리를 고른다. 비서가 읽은 내 말 가운데 가장 최근 것이다(스펙 DECISION2, DECISION16).
  *
  * <p>확인 읽기로 읽음 표시한 대기 말풍선이 있으면 그 가운데 마지막 것이다. 없으면 보이는 줄 가운데 마지막 사용자 행이다. steer 말풍선은
- * 끼워 넣은 글이라 뺀다. 보통 보내기의 띄운 말풍선(`pending-`)은 차례가 열린 뒤(`tempStarted`)에만 고른다. 나눠 받은 기록은 맨 끝
+ * 끼워 넣은 글이라 빼고, 카드 글만 담긴 행은 그리지 않으므로 뺀다. 보통 보내기의 띄운 말풍선(`pending-`)은 차례가 열린 뒤(`tempStarted`)에만 고른다. 나눠 받은 기록은 맨 끝
  * 범위를 늘 갖고 있어 목록의 마지막 사용자 행이 가장 최근 내 말이다.
  */
 export function readMarkerTarget(
@@ -329,7 +286,7 @@ export function readMarkerTarget(
   if (readQueued) return { kind: "queued", id: readQueued.id };
   for (let index = turns.length - 1; index >= 0; index--) {
     const turn = turns[index];
-    if (turn.role !== "USER" || isSteerTurn(turn)) continue;
+    if (turn.role !== "USER" || isSteerTurn(turn) || isCardOnly(turn)) continue;
     if (
       typeof turn.id === "string" &&
       turn.id.startsWith("pending-") &&
