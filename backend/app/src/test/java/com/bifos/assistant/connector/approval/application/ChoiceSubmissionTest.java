@@ -1637,7 +1637,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var offerId = flow().choice().current().offerId();
         tx().executeWithoutResult(status -> {
             var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
-            lastChoices.recover(user.id(), offerId, root.id(), clock.instant(), clock.instant().plus(Duration.ofMinutes(20)));
+            lastChoices.recover(user.id(), offerId, root.id(), clock.instant(), clock.instant().plus(Duration.ofMinutes(20)),
+                new LastChoice.OrderCheck(UUID.randomUUID(), clock.instant(), true));
             codec.seal(root, codec.open(root).orElseThrow().withPhase(PaymentPhase.REOPENING), clock.instant());
         });
 

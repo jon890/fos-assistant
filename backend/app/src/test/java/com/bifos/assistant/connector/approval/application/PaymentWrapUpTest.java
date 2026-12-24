@@ -368,16 +368,16 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         PageRead popup = popupPage();
         doReturn(Optional.of("e2")).when(paymentScreens).declineTarget(any(), any(), any());
 
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e3")))).as("가입하기는 판단이 고른 단추가 아니다")
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e3")))).as("가입하기는 판단이 고른 단추가 아니다")
             .isEqualTo(Decision.REFUSE);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e4")))).as("사람 몫 요소는 받지 않는다")
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e4")))).as("사람 몫 요소는 받지 않는다")
             .isEqualTo(Decision.REFUSE);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2"), PageStep.click("e2")))).as("클릭 하나만 받는다")
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2"), PageStep.click("e2")))).as("클릭 하나만 받는다")
             .isEqualTo(Decision.REFUSE);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).as("네 번째는 거절한다").isEqualTo(Decision.REFUSE);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.ALLOW);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).as("네 번째는 거절한다").isEqualTo(Decision.REFUSE);
         assertThat(flowOf(waiting).wrapClicks()).isEqualTo(3);
     }
 
@@ -390,13 +390,13 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         PageRead popup = popupPage();
         doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
 
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.REFUSE);
-        assertThat(popups.decide(user.id(), conversationId(), tab + "X", popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.NONE);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.REFUSE);
+        assertThat(popups.decide(origin(), tab + "X", popup, List.of(PageStep.click("e2")))).isEqualTo(Decision.NONE);
 
         doReturn(UNREADABLE).when(paymentScreens).judge(any(), any(), any(), any(), any());
         endWrapTurn();
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
-        assertThat(popups.decide(user.id(), conversationId(), tab, popup, List.of(PageStep.click("e2")))).as("정리 중이 아니다").isEqualTo(Decision.NONE);
+        assertThat(popups.decide(origin(), tab, popup, List.of(PageStep.click("e2")))).as("정리 중이 아니다").isEqualTo(Decision.NONE);
     }
 
 
