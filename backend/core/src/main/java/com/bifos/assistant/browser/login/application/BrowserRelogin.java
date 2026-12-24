@@ -268,13 +268,13 @@ public class BrowserRelogin {
             }
             countAttempt(userId, site);
         };
-        Relogin result = judgedWays(base, tab, siteRow, atLoginUrl, started);
+        Relogin result = judgedWays(base, tab, form, siteRow, atLoginUrl, started);
         return base.siteBlocked.get() ? result.withSiteBlocked() : result;
     }
 
 
     /** 멈춘 탭이 로그인 화면인지 판단하고, 맞으면 정한 차례대로 방식을 해 본다. */
-    private Relogin judgedWays(LoginEntry base, String tab, ReloginOrder.Row siteRow, boolean atLoginUrl, Runnable started) {
+    private Relogin judgedWays(LoginEntry base, String tab, LoginForm form, ReloginOrder.Row siteRow, boolean atLoginUrl, Runnable started) {
         Long userId = base.userId;
         String site = base.site;
         LoginMethod known = siteRow == null ? null : siteRow.method();
