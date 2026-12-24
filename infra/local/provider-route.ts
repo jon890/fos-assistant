@@ -716,7 +716,8 @@ export async function syncRoute(
       problem =
         "Claude 범주를 켜지 못했다. Control Plane 이 처음 값의 저장을 거절했다 (HTTP 400)";
   }
-  // 한도 전환과 토큰 나누기는 이 문제와 상관없이 이어 간다. 멈추는 것은 이 기록을 보는 up 과 회귀 실행이다
+  // 공용 계정 사이의 전환은 이 문제와 상관없이 이어 간다. Claude 토큰은 범주가 꺼진 동안 Control Plane 이 받지 않는다(409).
+  // 멈추는 것은 이 기록을 보는 up 과 회귀 실행이다
   if (problem && problem !== state.categoryProblem) log(problem);
   state.categoryProblem = problem;
   save();
