@@ -120,7 +120,7 @@ Control Plane 이 권한을 확인한 에이전트에서 profile 과 접두와 k
 | --- | --- | --- | --- |
 | 실행 스레드 | 프로세스 | 상한 없음([`_UnboundedThreadExecutor`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/turn_executor.py#L38)) | 걸리지 않는다. event loop 의 기본 thread pool 을 쓰지 않으므로 pool 을 키우는 plugin 도 필요 없다 |
 | session 대기열 | session | 한 번에 하나 | 걸린다. 앞 실행이 끝날 때까지 `queued` 다 |
-| `gateway.max_concurrent_sessions` | 프로세스 | 기본 없음 | 값을 두면 걸린다. API 실행도 [같은 자리 판정](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_busy.py#L594)을 지나며, 429 가 아니라 받은 뒤 모델을 부르지 않고 끝난다. 두지 않는다 |
+| `max_concurrent_sessions`(없으면 `gateway.max_concurrent_sessions`) | 프로세스 | 기본 없음 | gateway 를 띄운 profile 의 설정에 값을 두면 걸린다. 이름 붙은 profile 의 값은 공유 listener 가 [읽지 않는다](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run.py#L3166). API 실행도 [같은 자리 판정](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_busy.py#L594)을 지나며, 429 가 아니라 받은 뒤 모델을 부르지 않고 끝난다. listener 주인 profile 에는 두지 않는다. profile 틀의 `2` 는 공유 listener 에서 쓰이지 않는 값이고, profile 별 gateway 로 되돌리면 세 번째 동시 실행부터 걸린다 |
 | httpx `max_connections` | client 하나 | 100 | 실행 120개가 동시에 LLM 호출 220개를 낸 측정에서 걸리지 않았다 |
 
 **profile 단위로 거는 한도는 없다.**

@@ -464,7 +464,7 @@ Java HTTP parser 검사는 이 공유 표본부터 쓴다.
 Hermes 는 도구를 실행했다는 로그를 남기지만 사건 스트림은 구독자가 있을 때만 읽힌다.
 Control Plane 은 한 번에 받는 경로에서도 스트림을 연다([ADR-090](../../../backend/docs/adr/ADR-090-스트리밍하지-않는-메시지-경로도-hermes-사건-스트림을-열어-도구-사건을-남긴다.md)).
 
-가짜 Hermes 는 허용된 플러그인 도구 호출을 위 모양(`run_id`, `timestamp`, 시작의 인자 `preview`, 완료의 결과 `preview`)으로 흘린다.
+가짜 Hermes 는 허용된 플러그인 도구 호출을 위 모양(`run_id`, `timestamp`, 시작의 인자 `preview`, 완료의 결과 `preview`)으로 흘린다. 완료의 `preview` 는 실제 Hermes 와 다르다. 실제로는 빈 문자열이라, 이 값에 기대는 동작은 가짜 Hermes 테스트를 통과해도 운영에서 돌지 않는다.
 
 ### session 을 지우는 경로
 

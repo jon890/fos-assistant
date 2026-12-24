@@ -125,7 +125,7 @@ callback 안의 예외는 호출을 막지만, plugin 을 읽지 못했거나 di
 | callback 여럿 | 차례로 돈다. 30초가 hook 전체의 상한은 아니다 |
 | 제한을 넘긴 callback | 스레드를 강제로 끝내지 않는다. 그 안의 HTTP 요청은 계속 갈 수 있다 |
 | 넘긴 뒤 | 그 callback 을 60초 동안 억제하고 그동안 사전 hook 은 막는다. 끝나지 않은 스레드가 3개 쌓이면 하나가 끝날 때까지 계속 막는다 |
-| run executor | API run 은 공유 thread pool 의 자리를 쥔다. hook 이 오래 기다리면 pool 과 run 한도가 준다 |
+| run 한도 | 오래 기다리는 hook 은 그 실행이 쥔 run 한도의 자리를 계속 쥔다. 실행 스레드에는 상한이 없다([동시 실행 한도](concurrency.md#실행에-걸리는-다른-한도)) |
 
 제한을 넘긴 뒤에도 요청이 서버에 도착할 수 있으므로, hook 이 부르는 쪽은 같은 호출이 두 번 와도 줄이 하나여야 한다.
 fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드"). 나머지 정책 질의는 시도마다 3초다. 연결 실패, 시간 초과, 5xx면 한 번 더 묻고 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일에서는 한 번만 묻는다. 이 상한 아래에 두어야 그 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).

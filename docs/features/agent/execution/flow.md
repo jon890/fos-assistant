@@ -218,6 +218,8 @@ URL 의 인증 정보, query 와 fragment 는 공개하지 않는다. 가려지�
 요약은 도구 내용 가리기와 요청자의 대화 소유자 확인을 거친 뒤 만들어 사용자 역할과 관계없이 같은 값이다.
 사용자 메시지와 알림 줄은 `sourceReads` 가 null 이다. 실행 번호가 없거나 그 실행을 찾지 못한 비서 답은 빈 주소와 0건, `observationComplete=false` 를 받는다.
 
+**지금 Hermes 에서는 `urls` 가 늘 비고 `requestedUrls` 만 남는다.** v1.0.8 은 완료 사건의 `preview` 를 빈 문자열로 보내([Hermes 계약](../../../../hermes/docs/contract/runs-api.md)) 성공한 열람이 모두 `unresolvedCount` 로 센다. `urls` 를 쓰는 확인 결과의 출처 판정도 읽은 주소를 받지 못한다. 위 결과 판정은 결과가 온 옛 기록에만 쓰인다.
+
 **요청 주소는 결과를 판정할 수 없을 때만 쓴다.** 긴 원문 결과는 preview 에서 잘리고, JSON 을 읽지 못하면 가리기 과정에서 통째로 가려질 수 있다.
 그때도 관측 상태가 `OBSERVED` 인 실행의 시작과 성공 완료 사건이 하나씩 명확히 짝일 때만 시작 preview 의 첫 URL 로 `requestedUrls` 를 만든다.
 같은 도구의 시작이 겹쳤거나 시작이 없으면 짝을 추측하지 않는다. SSE 에는 호출을 짝지을 ID 가 없다([시작 preview](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/agent/display.py#L429-L435), [Runs SSE](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py#L83-L118)).
