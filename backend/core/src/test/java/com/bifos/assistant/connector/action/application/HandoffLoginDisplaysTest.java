@@ -111,6 +111,31 @@ class HandoffLoginDisplaysTest {
 
 
     @Test
+    @DisplayName("로그인 탭이 다른 사이트로 옮겨 가 값을 넣지 않은 카드에는 원래 사이트의 공개 이름과 그림을 붙이지 않고, 원래 사이트로 돌아오면 다시 붙인다")
+    void movedAwayCardNeverShowsOriginalDisplay() {
+        open();
+        String moved = "other-login.com";
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("원래 이름", ICON));
+        when(current.forSite(moved, null)).thenReturn(new LoginSiteDisplay(moved, null));
+        when(tabs.url(browser(OWNER), "tab", OPENED)).thenReturn(Optional.of("https://" + HOST + "/login"));
+        HandoffLoginDisplays service = service();
+        assertThat(service.decorate(OWNER, CARD, card(null)).publicSiteName()).isEqualTo("원래 이름");
+
+        LoginCardState away = service.decorate(OWNER, CARD, new LoginCardState(moved, moved, LoginStep.UNKNOWN, List.of(), null, "tab")
+            .withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED));
+
+        assertThat(away.site()).isEqualTo(moved);
+        assertThat(away.siteName()).isEqualTo(moved);
+        assertThat(away.publicSiteName()).isNull();
+        assertThat(away.faviconDataUri()).isNull();
+        assertThat(away.refusedReason()).isEqualTo("site_changed");
+        LoginCardState back = service.decorate(OWNER, CARD, card(null));
+        assertThat(back.publicSiteName()).isEqualTo("원래 이름");
+        assertThat(back.faviconDataUri()).isEqualTo(ICON);
+    }
+
+
+    @Test
     @DisplayName("전용 탭이 없는 첫 카드는 인자의 로그인 호스트로 공개 이름과 그림을 보이고, 같은 호스트로 제출한 뒤와 재시작 뒤에도 그 표시를 유지한다")
     void firstCardWithoutDedicatedTabKeepsArgHostDisplay() {
         open();
