@@ -541,6 +541,12 @@ public class SimpleAuths {
     }
 
 
+    /** 요청이 갔는지 모른 채 끝난 카드인가. 사람은 휴대폰만 확인하면 되므로 브라우저를 쓰지 않는다. */
+    public boolean endedUnconfirmed(Long userId, UUID key) {
+        return known(userId, key).filter(card -> card.step() == Step.EXPIRED && UNSURE.equals(card.notice())).isPresent();
+    }
+
+
     /** 화면을 다시 읽지 않고 마지막으로 알던 카드 상태다. 요청한 적이 없거나 주인이 다르면 빈 값이다. */
     public Optional<SimpleAuthCardState> known(Long userId, UUID key) {
         return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId)).map(this::state);
