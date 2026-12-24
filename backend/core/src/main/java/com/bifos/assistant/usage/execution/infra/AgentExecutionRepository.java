@@ -28,7 +28,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
         Long userId, Long conversationId, Long questionMessageId);
 
 
-    /** 그 질문에 이어진 실행이다. 다시 시도한 실행도 든다. 로그인 뒤 서버가 이어 간 실행은 질문이 없어 들지 않는다. */
+    /** 그 질문에 이어진 실행이다. 다시 시도한 실행과, 원래 질문을 물려받는 로그인 뒤 이어 간 실행도 든다. 맡긴 일의 결과를 전하는 실행은 질문이 없어 들지 않는다. */
     List<AgentExecution> findByConversationIdAndQuestionMessageId(Long conversationId, Long questionMessageId);
 
 

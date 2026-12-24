@@ -16,6 +16,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpService;
@@ -143,6 +144,9 @@ class FollowUpStartTest {
 
     @Autowired
     DelegatedSubtaskRepository subtasks;
+
+    @Autowired
+    DelegatedTaskCards cards;
 
     @Autowired
     TestClock clock;
@@ -406,20 +410,78 @@ class FollowUpStartTest {
 
 
     @Test
-    @DisplayName("로그인 뒤 서버가 이어 간 실행이 돌거나 그 실행이 다시 카드를 띄웠으면 보내지 않고, 모두 끝나면 다시 시작한다")
+    @DisplayName("로그인 뒤 서버가 이어 간 실행이 돌거나 그 실행이 다시 카드를 띄웠으면 보내지 않고, 그 뒤의 관계없는 질문이 띄운 카드는 막지 않는다")
     void followsContinuationAfterLogin() {
         UUID id = startable();
         AgentExecution run = startedRun(id);
         Instant closedAt = Instant.now();
         fixture.handoff(run, closedAt, closedAt, "DONE");
         AgentExecution continued = fixture.root(owner, agent, room, closedAt.plusMillis(5), null, ExecutionStatus.RUNNING);
+        ask(continued, sent().getLast());
 
         assertThat(starts.start(owner, id).started()).as("이어 간 실행이 돈다").isFalse();
         finish(continued);
         UUID second = fixture.handoff(continued, Instant.now(), null, null);
         assertThat(starts.start(owner, id).started()).as("이어 간 실행이 다시 띄운 카드").isFalse();
         closeCard(second, "STOPPED");
+        AgentExecution unrelated = fixture.root(owner, agent, room, closedAt.plusMillis(20), null, ExecutionStatus.SUCCEEDED);
+        ask(unrelated, fixture.said(room, owner, "관계없는 질문", Instant.now()));
+        fixture.handoff(unrelated, Instant.now(), null, null);
 
+        assertThat(starts.start(owner, id).started()).as("관계없는 질문의 카드").isTrue();
+        awaitSent(3);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일이 실패해 결과를 전한 답이 새 일을 맡겼으면, 그 일이 끝날 때까지 보내지 않는다")
+    void followsAnswerOfFailedWork() {
+        UUID id = startable();
+        AgentExecution run = startedRun(id);
+        Instant longAgo = Instant.now().minusSeconds(120);
+        Long failed = work(run, "FAILED", longAgo);
+        AgentExecution answer = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+        delivered(failed, answer);
+        Long again = work(answer, "RUNNING", Instant.now());
+
+        assertThat(starts.start(owner, id).started()).as("결과 답이 다시 맡긴 일").isFalse();
+        end(again, "STOPPED");
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+    }
+
+
+    @Test
+    @DisplayName("카드 없이 빨리 끝난 일의 결과 답이 전해지는 중이거나 그 답이 띄운 로그인 카드가 열려 있으면 보내지 않는다")
+    void followsAnswerOfQuickWork() {
+        UUID id = startable();
+        AgentExecution run = startedRun(id);
+        Long quick = work(run, "SUCCEEDED", Instant.now());
+        assertThat(cards.cards(owner, room.id()).cards()).as("빨리 끝난 일은 카드가 없다").isEmpty();
+        AgentExecution answer = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+        delivered(quick, answer);
+        jdbc.update("UPDATE result_delivery SET status = 'DELIVERING' WHERE work_id = ?", quick);
+        assertThat(starts.start(owner, id).started()).as("결과를 전하는 중").isFalse();
+        jdbc.update("UPDATE result_delivery SET status = 'DELIVERED' WHERE work_id = ?", quick);
+        UUID card = fixture.handoff(answer, Instant.now(), null, null);
+
+        assertThat(starts.start(owner, id).started()).as("결과 답의 로그인 카드").isFalse();
+        closeCard(card, "LOGIN_EXPIRED");
+        assertThat(starts.start(owner, id).started()).isTrue();
+        awaitSent(2);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 지 얼마 안 된 하위 작업이 브라우저 차례를 기다리면 보내지 않고, 끝나면 다시 시작한다")
+    void waitsForBrowserTurn() {
+        UUID id = startable();
+        AgentExecution run = startedRun(id);
+        Long waiting = work(run, "BROWSER_WAIT", Instant.now());
+        assertThat(cards.cards(owner, room.id()).cards()).as("아직 카드가 없다").isEmpty();
+
+        assertThat(starts.start(owner, id).started()).isFalse();
+        end(waiting, "STOPPED");
         assertThat(starts.start(owner, id).started()).isTrue();
         awaitSent(2);
     }
@@ -538,6 +600,39 @@ class FollowUpStartTest {
         assertThat(starts.start(owner, id).started()).isTrue();
         awaitSent(1);
         return executions.findByConversationIdAndQuestionMessageId(room.id(), sent().getLast().id()).getFirst();
+    }
+
+
+    /** 그 실행이 맡긴 하위 작업 하나짜리 일이다. 끝 상태로 만들면 일도 함께 끝낸다. */
+    private Long work(AgentExecution origin, String status, Instant queuedAt) {
+        DelegatedSubtask line = subtasks.save(DelegatedSubtask.waiting(null, 0, "start-" + UUID.randomUUID(), owner.id(), room.id(), origin.id(),
+            null, agent.id(), "명세서 찾기", "명세서를 찾는다", List.of(), "fos-" + UUID.randomUUID(), null, queuedAt));
+        jdbc.update("UPDATE delegated_subtask SET work_id = id, created_at = ?, status = ? WHERE id = ?", Timestamp.from(queuedAt), status, line.id());
+        if ("SUCCEEDED".equals(status) || "FAILED".equals(status)) {
+            end(line.id(), status);
+        }
+        return line.id();
+    }
+
+
+    private void end(Long workId, String status) {
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("UPDATE delegated_subtask SET status = ?, ended_at = ?, work_finished_at = ? WHERE work_id = ?", status, now, now, workId);
+    }
+
+
+    /** 그 일의 결과를 전한 답이다. 결과를 전하는 실행에는 질문이 없다. */
+    private void delivered(Long workId, AgentExecution answer) {
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("INSERT INTO result_delivery (conversation_id, status, attempt_count, updated_at, items_json, last_attempt_status,"
+            + " last_attempt_execution_id, last_attempt_started_at, last_attempt_finished_at, work_id, created_at)"
+            + " VALUES (?, 'DELIVERED', 1, ?, '{\"version\":1,\"items\":[]}', 'SUCCEEDED', ?, ?, ?, ?, ?)",
+            room.id(), now, answer.id(), now, now, workId, now);
+    }
+
+
+    private void ask(AgentExecution run, ChatMessage question) {
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
     }
 
 
