@@ -161,6 +161,8 @@ export const RULES = [
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
   [/^infra\/local\//, NONE],
+  // 실제 서버 이미지의 파비콘 변환 검사는 backend-login-icon-image job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
+  [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
   [/^scripts\/(dev|pr)\//, NONE],
   // 알 수 없는 스크립트도 기본값 ALL 을 쓴다. 다른 스크립트에서 간접 호출해도 검사를 놓치지 않는다.
 ];
