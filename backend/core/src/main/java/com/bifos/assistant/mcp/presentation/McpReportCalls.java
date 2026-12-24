@@ -26,7 +26,7 @@ public class McpReportCalls {
 
     /** 받는 칸 수의 겉 상한이다. 보고의 상한(12개)을 넘는 목록은 도구가 "칸을 묶어" 로 거절하도록 여기서는 넉넉히 받는다. */
     private static final int FIELDS_PARSE_MAX = 50;
-    private static final Set<String> REPORT_FIELDS = Set.of("kind", "basis", "summary", "fields", "next_action", "view", "steps", "achieved");
+    private static final Set<String> REPORT_FIELDS = Set.of("kind", "basis", "summary", "fields", "next_action", "view", "steps", "achieved", "site_blocked");
     private static final Set<String> FIELD_FIELDS = Set.of("name", "before", "after", "state", "wait_label", "sensitive", "stage");
     private static final Set<String> ACTION_FIELDS = Set.of("label", "url");
     private static final Set<String> VIEW_FIELDS = Set.of("site", "url");
@@ -36,9 +36,11 @@ public class McpReportCalls {
     Map<String, Object> report(McpCaller caller, JsonNode id, JsonNode arguments) {
         JsonNode steps = arguments.get("steps");
         JsonNode achieved = arguments.get("achieved");
+        JsonNode siteBlocked = arguments.get("site_blocked");
         if (!REPORT_FIELDS.containsAll(arguments.propertyNames()) || !McpRpc.text(arguments, "summary")
             || !optionalText(arguments, "kind") || !optionalText(arguments, "basis")
             || achieved != null && !achieved.isNull() && !achieved.isBoolean()
+            || siteBlocked != null && !siteBlocked.isNull() && !siteBlocked.isBoolean()
             || steps != null && !steps.isNull() && !steps.isBoolean()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
@@ -50,7 +52,8 @@ public class McpReportCalls {
         }
         return response(id, tool.report(caller, new SubtaskReport(textOrNull(arguments, "kind"), textOrNull(arguments, "basis"),
             arguments.get("summary").asString(), fields.get(), nextAction.get().orElse(null), view.get().orElse(null), null, null,
-            steps != null && steps.asBoolean(false), achieved == null || achieved.isNull() ? null : achieved.asBoolean())));
+            steps != null && steps.asBoolean(false), achieved == null || achieved.isNull() ? null : achieved.asBoolean(),
+            siteBlocked != null && siteBlocked.asBoolean(false))));
     }
 
 
