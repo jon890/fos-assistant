@@ -85,10 +85,22 @@ public class TurnResponseTimes {
         }
         timing.executionId(executionId);
         running.put(executionId, timing);
-        if (timing.mode() == ResponseTimeMode.ANY_USER) {
-            recorder.open(executionId, timing.startedAt());
-        } else {
-            recorder.openEvaluation(executionId, timing.startedAt());
+        quietly("open", executionId, () -> {
+            if (timing.mode() == ResponseTimeMode.ANY_USER) {
+                recorder.open(executionId, timing.startedAt());
+            } else {
+                recorder.openEvaluation(executionId, timing.startedAt());
+            }
+        });
+    }
+
+
+    /** 측정을 적는다. 기록기는 저장 실패만 삼키므로, 트랜잭션을 열거나 커밋하지 못한 실패가 turn 을 막지 않게 여기서 삼킨다. */
+    private static void quietly(String what, Long executionId, Runnable write) {
+        try {
+            write.run();
+        } catch (RuntimeException ex) {
+            log.warn("응답 시간을 적지 못했다 what={} executionId={}", what, executionId, ex);
         }
     }
 
@@ -100,7 +112,8 @@ public class TurnResponseTimes {
         if (timing == null || submittedAt == null) {
             return;
         }
-        recorder.prep(timing.executionId(), timing.timer().breakdown(timing.startedAt(), timing.seatedAt(), submittedAt));
+        quietly("prep", timing.executionId(),
+            () -> recorder.prep(timing.executionId(), timing.timer().breakdown(timing.startedAt(), timing.seatedAt(), submittedAt)));
         recordInstructions(timing.executionId(), pending.command().instructions());
     }
 
@@ -131,7 +144,7 @@ public class TurnResponseTimes {
     void shown(PendingTurn pending) {
         ResponseTiming timing = running.get(pending.execution().id());
         if (timing != null && timing.markDisplayed()) {
-            recorder.firstDisplay(timing.executionId(), clock.instant());
+            quietly("firstDisplay", timing.executionId(), () -> recorder.firstDisplay(timing.executionId(), clock.instant()));
         }
     }
 
@@ -165,7 +178,7 @@ public class TurnResponseTimes {
             if (executionId != null) {
                 running.remove(executionId);
                 if (timing.answerCandidate() != null) {
-                    recorder.firstAnswer(executionId, timing.answerCandidate());
+                    quietly("firstAnswer", executionId, () -> recorder.firstAnswer(executionId, timing.answerCandidate()));
                 }
                 settle(executionId);
             }
@@ -187,6 +200,6 @@ public class TurnResponseTimes {
 
     /** 맡긴 일 카드를 처음 화면에 낸 때다. 그 일을 맡긴 실행의 첫 표시 후보다. */
     public void cardShown(Long delegatedExecutionId) {
-        recorder.firstDisplayOfParent(delegatedExecutionId, clock.instant());
+        quietly("firstDisplayOfParent", delegatedExecutionId, () -> recorder.firstDisplayOfParent(delegatedExecutionId, clock.instant()));
     }
 }

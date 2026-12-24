@@ -1,4 +1,6 @@
 import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
+import { successExamples, type OfficialDocument } from "./official-document.ts";
+import type { CandlePageResponse } from "../src/api-contract.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -8,6 +10,7 @@ import { RESPONSE_MAX_BYTES } from "../src/constants.ts";
 import {
   FakeToss,
   credentials,
+  record,
   json,
   apiError,
   tool,
@@ -18,7 +21,9 @@ import {
 
 useSkippedWaits();
 
-const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
+const canonical: OfficialDocument = JSON.parse(
+  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
+);
 const tools = [
   { name: "get_orderbook", id: "getOrderbook", path: "/api/v1/orderbook" },
   { name: "get_trades", id: "getTrades", path: "/api/v1/trades" },
@@ -29,9 +34,8 @@ const tools = [
   },
   { name: "get_candles", id: "getCandles", path: "/api/v1/candles" },
 ] as const;
-const examples = (path: string): Record<string, { value: any }> =>
-  canonical.paths[path].get.responses["200"].content["application/json"]
-    .examples;
+const examples = <Result = unknown>(path: string) =>
+  successExamples<Result>(canonical, path);
 const args = (name: string) =>
   name === "get_candles"
     ? { symbol: "005930", interval: "1d" }
@@ -161,7 +165,7 @@ test("캔들 두 페이지를 수동으로 읽고 nextBefore와 + 오프셋을 �
     });
     expect(fake.seen("GET")).toHaveLength(1);
     expect(page.body.result).toEqual(first.result);
-    const before = (page.body.result as any).nextBefore;
+    const before = String(record(page.body.result).nextBefore);
     const next = await tool(client, "get_candles", {
       symbol: "0101N0",
       interval: "1d",
@@ -170,7 +174,7 @@ test("캔들 두 페이지를 수동으로 읽고 nextBefore와 + 오프셋을 �
       adjusted: false,
     });
     expect(next.body.result).toEqual(last.result);
-    expect((next.body.result as any).nextBefore).toBeNull();
+    expect(record(next.body.result).nextBefore).toBeNull();
     expect(fake.seen("GET")).toHaveLength(2);
     const requests = fake.seen("GET");
     expect(requests[0]!.query.get("count")).toBe("200");
@@ -188,8 +192,10 @@ test("캔들 두 페이지를 수동으로 읽고 nextBefore와 + 오프셋을 �
 test("decimal의 끝자리와 null, 빈 배열, 미국 캔들 통화를 보존한다", async () => {
   const fake = new FakeToss(allowed(...tools.map((spec) => spec.id)));
   const decimal = "9007199254740993.9876543210987";
-  const candle = structuredClone(examples("/api/v1/candles").lastPage!.value);
-  Object.assign(candle.result.candles[0], {
+  const candle = structuredClone(
+    examples<CandlePageResponse>("/api/v1/candles").lastPage!.value,
+  );
+  Object.assign(candle.result.candles[0]!, {
     openPrice: decimal,
     highPrice: decimal,
     lowPrice: decimal,

@@ -21,7 +21,6 @@ const ROUTES: ReadonlyArray<{
   { method: "PUT", path: "/api/agents/browser/persona" },
   { method: "PUT", path: "/api/agents/browser/skills/json-body-check" },
   { method: "PUT", path: "/api/agents/browser/skills/json-body-check/enabled" },
-  { method: "PUT", path: "/api/agents/browser/tools" },
   { method: "PUT", path: "/api/agents/browser/tools/web/enabled" },
   { method: "POST", path: "/api/admin/agents" },
   { method: "PATCH", path: "/api/admin/agents/browser" },

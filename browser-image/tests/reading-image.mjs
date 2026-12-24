@@ -91,11 +91,11 @@ try {
     worldName: "probe-reference",
   });
   // 호스트에서 만든 식과 이미지 안에서 사용하는 상한도 같아야 한다.
-  assert.ok(process.env.PROBE_REFERENCE.includes(JSON.stringify(limits)));
-  const expected = await page.evaluate(
-    process.env.PROBE_REFERENCE,
-    executionContextId,
-  );
+  assert.ok(reference.includes(JSON.stringify(limits)));
+  const expected = await page.evaluate(reference, executionContextId);
+  // 끼워진 화면을 합쳐도 되는지 알리는 칸은 서비스가 쓰고 뺀다
+  assert.equal(typeof expected.mergeable, "boolean");
+  delete expected.mergeable;
   const read = await call("screen.read", rules);
   assert.equal(read.code, undefined);
   assert.equal(read.result.tabId, target.id);

@@ -43,6 +43,7 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -99,6 +100,7 @@ public class ChatTurnRunner {
     private final TurnSteers steers;
     private final ChatDeliveryInput deliveryInput;
     private final ReplyInput replyInput;
+    private final AgentRuntimes runtimes;
     private final PersonalRunFailures personalFailures;
     private final BackgroundTasks background;
     private final ConversationEventHub hub;
@@ -180,6 +182,8 @@ public class ChatTurnRunner {
         TurnHandle handle = existingHandle == null ? chatTurnRouting.openTurn(user, routed) : existingHandle;
         boolean closesHandle = existingHandle == null;
         ResponseTiming timing = responseTimes.begin(routed, intent, handle);
+        // 실행 줄은 만들었고 아직 Hermes 에 보내지 않은 turn 이다. 이 사이의 오류는 아래 catch 가 실행을 닫는다
+        PendingTurn unsent = null;
         try {
             turns.markIntent(handle, intent);
             boolean evaluation = evaluation(intent);
@@ -202,8 +206,10 @@ public class ChatTurnRunner {
             // 답장으로 집은 것은 사진 참조 뒤, 질문 앞에 넣고 이미지를 이번 사진과 한 예산으로 함께 넣는다(스펙 chat-reference REQ7)
             // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
             ReplySection reply = replyInput.section(user, conversation.id(), routed.reply(), partRepliesOf(intent, text), resumesOf(intent));
+            String asking = asked;
             AgentInput agentInput = attachments.agentInput(
-                conversation.id(), routed.attached(), stoppedQuestion + reply.text() + asked, reply.extras(), reply.labels());
+                conversation.id(), routed.attached(), embedded -> stoppedQuestion + reply.text().apply(embedded) + asking, reply.extras(), reply.labels(),
+                runtimes.maxImages(routed.agent().runtimeTarget()));
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
@@ -266,12 +272,12 @@ public class ChatTurnRunner {
                 // 실패한 실행에도 질문을 잇는다. 맡김이면 이 연결로 맡김 질문을 가리고 다음 turn 에 실패로 싣는다.
                 chatTurnLifecycle.recordQuestion(failed.execution().id(), questionId);
                 responseTimes.open(timing, failed.execution().id());
-                executions.fail(failed.execution(), code);
-                chatRunEvents.append(failed, ExecutionEventType.RUN_FAILED, code);
+                chatRunEvents.failBeforeRun(failed, ex, code);
                 throw ex;
             }
             ModelChoice choice = started.model().choice();
             PendingTurn pending = started.execution();
+            unsent = pending;
             if (command != null) {
                 skillUses.recordCommand(pending.execution().id(), command.name());
             }
@@ -317,6 +323,7 @@ public class ChatTurnRunner {
                         throw ex;
                     }
                 }
+                unsent = null; // 여기부터는 submit 이 스스로 닫는다
                 runId = chatRunEvents.submit(pending);
                 if (runId == null) {
                     return chatTurnStopper.stoppedTurn(handle, pending, null, choice, startedAt);
@@ -331,7 +338,7 @@ public class ChatTurnRunner {
                 result = chatRunEvents.askAgainIfEmpty(handle, pending, choice, first, streaming ? onEvent : null);
                 chatRunEvents.failIfStillEmpty(handle, pending, choice, result);
             } catch (RuntimeException ex) {
-                chatTurnStopper.cancelAndHoldIfStopConfirmed(handle, pending, choice);
+                chatTurnStopper.cancelIfStopConfirmed(handle, pending, choice);
                 throw ex;
             } finally {
                 turns.untrackRun(pending.execution().id(), runId);
@@ -362,6 +369,11 @@ public class ChatTurnRunner {
                 throw new ApiException(ErrorCode.MODEL_QUOTA_EXHAUSTED, "the usage limit of the chosen model is reached");
             }
             throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "the agent run did not complete");
+        } catch (RuntimeException ex) {
+            if (unsent != null) {
+                chatRunEvents.failBeforeRun(unsent, ex);
+            }
+            throw ex;
         } finally {
             // 끝난 방식대로 이 turn 의 steer 말풍선을 정리한다. 잠금을 풀기 전이다(ADR-20261116 / run-steer)
             steers.turnEnded(handle, routed.conversation().id());

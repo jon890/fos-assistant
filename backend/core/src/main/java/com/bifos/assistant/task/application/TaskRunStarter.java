@@ -296,7 +296,7 @@ public class TaskRunStarter {
                 skipCheck(runId, TaskRunReason.AGENT_UNAVAILABLE, now);
                 return false;
             }
-            proactiveChecks.startScheduled(prepared.owner(), prepared.agentCode(), check -> {
+            proactiveChecks.startScheduled(prepared.owner(), prepared.agentCode(), prepared.evaluation(), check -> {
                 Boolean marked = transactions.execute(
                     status -> markCheckRunning(runId, check.id(), check.conversationId(), now));
                 if (!Boolean.TRUE.equals(marked)) {

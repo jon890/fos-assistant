@@ -38,9 +38,8 @@ export function readStateFiles(
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true }))
-      entry.isDirectory()
-        ? walk(join(dir, entry.name))
-        : entry.name.endsWith(".json") && files.push(join(dir, entry.name));
+      if (entry.isDirectory()) walk(join(dir, entry.name));
+      else if (entry.name.endsWith(".json")) files.push(join(dir, entry.name));
   };
   walk(stateDir);
   return files.sort().map((path) => {
