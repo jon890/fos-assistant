@@ -564,7 +564,7 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
   }
 });
 
-test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서나 표시가 남거나 화면이 다 열리지 않으면 전용 창으로 두고, 모두 사라졌을 때만 일반 탭으로 바꾼다", async (t) => {
+test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서나 표시가 남거나 뒤로 가거나 새로 고친 화면이면 전용 창으로 두고, 모두 사라졌을 때만 일반 탭으로 바꾼다", async (t) => {
   const popups = new Map<string, string>();
   const targets = Object.assign(new EventEmitter(), {
     send: async () => ({
@@ -576,7 +576,9 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
     }),
   });
   let loaders = ["TOP", "FORM"];
-  let marked: boolean | null = false;
+  let marked = false;
+  let entries = [{ id: 1 }];
+  let currentIndex = 0;
   const history: string[] = [];
   const session = {
     send: async (method: string) => {
@@ -589,6 +591,8 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
               .map((loaderId) => ({ frame: { id: "F2", loaderId } })),
           },
         };
+      if (method === "Page.getNavigationHistory")
+        return { currentIndex, entries };
       if (method === "Page.createIsolatedWorld")
         return { executionContextId: 1 };
       if (method === "Runtime.callFunctionOn")
@@ -631,16 +635,24 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
     message: "invalid_login_request",
   });
   await kept("값을 넣은 기록이 없다");
-  windows.markFilled("auth", loaders);
+  windows.markFilled("auth", loaders, 1);
+  entries = [{ id: 1 }, { id: 2 }];
+  currentIndex = 1;
   await kept("값을 넣은 문서가 그대로다");
   loaders = ["NEXT", "FORM"];
   await kept("끼워진 문서에 값이 남았다");
   loaders = ["NEXT"];
   marked = true;
-  await kept("넣은 표시나 값이 남았다");
-  marked = null;
-  await kept("화면이 끝내 다 열리지 않는다");
+  await kept("넣은 표시가 남았다");
   marked = false;
+  currentIndex = 0;
+  await kept("값을 넣은 항목으로 뒤로 갔다");
+  entries = [{ id: 1 }];
+  await kept("값을 넣은 항목을 새로 고쳤다");
+  entries = [{ id: 1 }, { id: 3 }, { id: 4 }];
+  currentIndex = 1;
+  await kept("값을 넣은 뒤 주소만 바뀐 항목으로 뒤로 갔다");
+  currentIndex = 2;
   popups.set("popup", "auth");
   await kept("팝업이 남았다");
   popups.clear();
@@ -650,86 +662,160 @@ test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서
   await assert.rejects(release(), { message: "page_changed" });
 });
 
-test(
-  "실제 Chromium 에서 값을 넣은 화면은 일반 탭으로 바꾸지 않고, 뒤로 가서 값이 되살아난 새 문서도 바꾸지 않으며, 다음 문서로 넘어간 뒤에는 바꿔 같은 탭의 두 번째 인증 화면을 읽는다",
-  { skip: !executablePath, timeout: 20000 },
-  async (t) => {
-    const browser = await chromium.launch({
-      executablePath,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+/** 전용 로그인 창 하나를 실제 Chromium 으로 열고 서명한 요청을 보낸다. `html` 은 주소의 경로마다 보일 화면이다. */
+async function dedicatedTab(t, html: Record<string, string>) {
+  const browser = await chromium.launch({
+    executablePath,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route("**/*", (route) => {
+    const { pathname } = new URL(route.request().url());
+    // 끝나지 않는 그림이다. 답하지 않는다
+    if (pathname === "/slow.png") return;
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: html[pathname] ?? "<p>빈 문서</p>",
     });
-    t.after(() => browser.close());
-    const page = await browser.newPage();
-    await page.route("**/*", (route) =>
-      route.fulfill({
-        contentType: "text/html; charset=utf-8",
-        body: `<form onsubmit="event.preventDefault()"><input autocomplete="username"><input type="password"><button>인증 요청</button></form>`,
-      }),
+  });
+  const open = (path: string) =>
+    page.goto("https://id.example.test" + path, {
+      waitUntil: "domcontentloaded",
+    });
+  await open("/login");
+  const session = await page.context().newCDPSession(page);
+  const tabId = (await session.send("Target.getTargetInfo")).targetInfo
+    .targetId;
+  const windows = testWindows(
+    t,
+    {
+      create: async (url) => ({ id: tabId, url }),
+      pages: async () => [{ id: tabId, url: page.url() }],
+    },
+    {
+      get: async () => browser,
+      session: async () => ({ session, drop: async () => {} }),
+    },
+  );
+  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(15000)]);
+  await windows.temporary("dedicated", signal);
+  const service = new LoginService(windows);
+  const call = async (op, request = {}) => {
+    const parts = sealedRequest(op, { ...base, tabId, ...request });
+    const sealed = await service.run(op, key, parts, signal);
+    return openLogin(
+      key,
+      parts,
+      "response",
+      Buffer.from(JSON.stringify(sealed)),
     );
-    await page.goto("https://id.example.test/login");
-    const session = await page.context().newCDPSession(page);
-    const tabId = (await session.send("Target.getTargetInfo")).targetInfo
-      .targetId;
-    const windows = testWindows(
-      t,
-      {
-        create: async (url) => ({ id: tabId, url }),
-        pages: async () => [{ id: tabId, url: page.url() }],
-      },
-      {
-        get: async () => browser,
-        session: async () => ({ session, drop: async () => {} }),
-      },
-    );
-    const signal = AbortSignal.any([t.signal, AbortSignal.timeout(15000)]);
-    await windows.temporary("dedicated", signal);
-    const service = new LoginService(windows);
-    const call = async (op, request = {}) => {
-      const parts = sealedRequest(op, { ...base, tabId, ...request });
-      const sealed = await service.run(op, key, parts, signal);
-      return openLogin(
-        key,
-        parts,
-        "response",
-        Buffer.from(JSON.stringify(sealed)),
-      );
-    };
+  };
+  // 값은 실패 출력에 남기지 않는다
+  const fillForm = async () => {
     const { documents, frames } = await call("login.read");
-    const elements = frames[0].screen.elements;
+    const { frameId, screen } = frames.at(-1);
     await call("login.fill", {
       documents,
-      frameId: frames[0].frameId,
+      frameId,
       mode: "judged",
       submitted: false,
-      fields: elements
+      fields: screen.elements
         .filter((e) => e.basic)
         .map((e, i) => ({ ...e, kind: ["username", "password"][i] })),
       values: { username: "account", password: secret },
-      submit: elements.find((e) => e.tag === "button"),
+      submit: screen.elements.find((e) => e.tag === "button"),
     });
-    await assert.rejects(call("login.release"), { message: "page_changed" });
-    await assert.rejects(call("login.read", { purpose: "work" }), {
+  };
+  const refused = (why: string) =>
+    assert.rejects(call("login.release"), { message: "page_changed" }, why);
+  return { page, session, open, call, fillForm, refused };
+}
+
+const signForm = (submit = "event.preventDefault()") =>
+  `<form onsubmit="${submit}"><input autocomplete="username"><input type="password"><button>인증 요청</button></form>`;
+
+test(
+  "실제 Chromium 에서 다음 화면이 이름과 날짜를 스스로 채우고 숨긴 칸과 끝나지 않는 그림이 있어도 일반 탭으로 바꿔 두 번째 인증 화면을 읽는다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const tab = await dedicatedTab(t, {
+      "/login": signForm(),
+      "/apply": `${signForm()}<input id="day"><input id="name" style="display:none"><img src="/slow.png">
+        <script>day.value = "2026-12-25"; document.getElementById("name").value = "합성인물"</script>`,
+    });
+    await tab.fillForm();
+    await tab.refused("값을 넣은 화면");
+    await assert.rejects(tab.call("login.read", { purpose: "work" }), {
       message: "page_changed",
     });
 
-    await page.goto("https://id.example.test/apply");
-    await page.goBack();
-    assert.equal(
-      await page.locator("[autocomplete=username]").inputValue(),
-      "account",
-      "값이 되살아난 화면이어야 한다",
-    );
-    await assert.rejects(call("login.release"), { message: "page_changed" });
-
-    await page.goto("https://id.example.test/apply");
-    assert.deepEqual(await call("login.release"), { released: true });
-    const second = await call("login.read", { purpose: "work" });
+    await tab.open("/apply");
+    assert.deepEqual(await tab.call("login.release"), { released: true });
+    const second = await tab.call("login.read", { purpose: "work" });
     assert.equal(second.documents[0].url, "https://id.example.test/apply");
-    const { entries } = await session.send("Page.getNavigationHistory");
+    const { entries } = await tab.session.send("Page.getNavigationHistory");
     assert.deepEqual(
       entries.map((entry) => new URL(entry.url).pathname),
       ["/apply"],
+      "값을 넣은 화면으로 돌아갈 기록이 없다",
     );
+  },
+);
+
+test(
+  "실제 Chromium 에서 뒤로 가기와 새로 고침으로 돌아온 화면, 주소만 바뀐 뒤 돌아온 화면, 끼워진 화면으로 뒤로 간 화면은 일반 탭으로 바꾸지 않는다",
+  { skip: !executablePath, timeout: 30000 },
+  async (t) => {
+    const cases: [string, Record<string, string>, boolean][] = [
+      ["뒤로 가기", { "/login": signForm() }, false],
+      [
+        "주소만 바뀐 뒤 뒤로 가기",
+        {
+          "/login": signForm(
+            "event.preventDefault();history.pushState(null,'','/sent')",
+          ),
+          "/sent": signForm(),
+        },
+        false,
+      ],
+      ["새로 고침", { "/login": signForm() }, true],
+      [
+        "끼워진 화면",
+        {
+          "/login": '<iframe src="/form" width="600" height="300"></iframe>',
+          "/form": signForm(),
+        },
+        false,
+      ],
+    ];
+    for (const [why, html, reload] of cases) {
+      const tab = await dedicatedTab(t, html);
+      if (html["/form"]) await tab.page.waitForURL("**/login");
+      await tab.fillForm();
+      if (reload) await tab.page.reload();
+      else {
+        await tab.open("/next");
+        await tab.page.goBack();
+      }
+      const values = await Promise.all(
+        tab.page
+          .frames()
+          .map((frame) =>
+            frame.evaluate(
+              () =>
+                document.querySelector<HTMLInputElement>(
+                  "[autocomplete=username]",
+                )?.value,
+            ),
+          ),
+      );
+      t.diagnostic(`${why}: 되살아난 값 ${values.includes("account")}`);
+      await tab.refused(why);
+
+      await tab.open("/next");
+      assert.deepEqual(await tab.call("login.release"), { released: true });
+    }
   },
 );
 

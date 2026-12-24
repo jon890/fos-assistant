@@ -256,10 +256,20 @@ export async function clearDocument(
     });
 }
 
+/** 지금 보는 탐색 기록 항목이다. 뒤로 가기와 새로 고침은 같은 번호로 돌아오고, 뒤로 갔으면 앞으로 갈 항목이 남는다. */
+export async function historyEntry(session: LoginPage["session"]) {
+  const { currentIndex, entries } = await session.send(
+    "Page.getNavigationHistory",
+  );
+  const entry = entries[currentIndex];
+  check(entry);
+  return { id: entry.id, last: currentIndex === entries.length - 1 };
+}
+
 export async function fill(
   page: LoginPage,
   values: LoginBytes,
-  filling: (loaders: string[]) => void = () => {},
+  filling: (loaders: string[], history: number) => void = () => {},
 ) {
   const r = page.request;
   const auth = r.purpose !== "login";
@@ -286,7 +296,10 @@ export async function fill(
   const { context, document } = page.target;
   const written: string[] = [];
   // 값이 든 문서가 사라졌는지 나중에 확인할 수 있게 넣기 전에 적는다
-  filling(page.documents.map((doc) => doc.loader));
+  filling(
+    page.documents.map((doc) => doc.loader),
+    (await historyEntry(page.session)).id,
+  );
   // 표시는 남은 로그인 창을 찾아 닫는 데 쓴다. 결제 창은 사람이 이어 쓰므로 표시하지 않는다
   // 대신 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
   await invoke(page.session, page.top.context, loginScreen, {

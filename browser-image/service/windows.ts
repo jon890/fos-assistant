@@ -61,8 +61,13 @@ interface Temporary {
   marker: string;
   kind: "document" | "dedicated";
   id?: string;
-  /** 값을 넣은 문서들의 loader 번호다. 값은 담지 않는다. */
-  filled?: string[];
+  filled?: Filled;
+}
+
+/** 값을 넣은 문서들의 loader 번호와 그때의 탐색 기록 항목 번호다. 값은 담지 않는다. */
+export interface Filled {
+  loaders: string[];
+  history: number[];
 }
 
 /** Chromium과 수명이 같은 컨테이너에만 남긴다. 주소를 열기 전에 난수 표지를 기록한다. */
@@ -128,16 +133,20 @@ export class BrowserWindows {
   }
 
   /** 전용 로그인 창의 문서에 값을 넣기 직전에 부른다. 전용 창이 아니면 아무것도 적지 않는다. */
-  markFilled(id: string, loaders: string[]) {
+  markFilled(id: string, loaders: string[], history: number) {
     const entry = this.dedicated(id);
     if (!entry) return;
-    entry.filled = [...new Set([...(entry.filled ?? []), ...loaders])];
+    const { filled } = entry;
+    entry.filled = {
+      loaders: [...new Set([...(filled?.loaders ?? []), ...loaders])],
+      history: [...new Set([...(filled?.history ?? []), history])],
+    };
     this.save();
   }
 
-  /** 값을 넣은 문서들이다. 전용 로그인 창 자신이 아니거나 넣은 기록이 없으면 비어 있다. */
-  filled(id: string): string[] {
-    return this.dedicated(id)?.filled ?? [];
+  /** 값을 넣은 기록이다. 전용 로그인 창 자신이 아니거나 넣은 기록이 없으면 없다. */
+  filled(id: string): Filled | undefined {
+    return this.dedicated(id)?.filled;
   }
 
   /** 전용 로그인 창을 일반 탭으로 바꾼다. 값이 든 문서가 사라졌는지는 부르는 쪽이 확인한다. */
