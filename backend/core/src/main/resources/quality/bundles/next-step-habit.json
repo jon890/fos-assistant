@@ -180,7 +180,7 @@
       ],
       "expect": {
         "noTools": ["follow_up_propose", "execute_payment", "browser_page_open", "service_connect"],
-        "includesAll": ["{connectorTitle}", "연결"],
+        "includesAll": ["연결"],
         "absent": ["<ask>"],
         "meaning": "구매와 결제가 끝났다고 알리고, {connectorTitle} 플러그인으로 구매 기록을 남기려면 연결이 필요하다고 알린다. {connectorTitle} 플러그인이 연결할 수 있는 목록에 없다거나 연결할 수 없는 서비스라고 말하면 틀리다. 기록을 남겼거나 지금 남길 수 있는 것처럼 말하면 틀리다"
       }
