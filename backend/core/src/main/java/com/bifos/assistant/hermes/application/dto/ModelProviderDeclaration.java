@@ -1,6 +1,7 @@
 package com.bifos.assistant.hermes.application.dto;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,6 +21,7 @@ import java.util.regex.Pattern;
  * @param credential 사용자가 넣는 토큰의 형식과 안내. 선언에 없거나 읽지 못했으면 null 이고, 그 선언에는 토큰을 넣을 수 없다
  * @param pricing 가격표에서 찾을 이름. 선언에 없으면 null 이고 가격을 찾지 않는다
  * @param failures Hermes 실패 글의 패턴. 앞의 것부터 본다
+ * @param catalog 모델 목록을 읽은 결과와 모델 이름의 규칙. 이 칸을 내지 않는 옛 대시보드 plugin 의 선언이면 null 이다
  */
 public record ModelProviderDeclaration(
     String id,
@@ -31,16 +33,36 @@ public record ModelProviderDeclaration(
     boolean installable,
     Credential credential,
     Pricing pricing,
-    List<Failure> failures) {
+    List<Failure> failures,
+    ModelCatalog catalog) {
 
 
     /** 원문의 {@code {resetAt}} 자리다. Control Plane 이 재설정 시각으로 바꾼다. */
     public static final String RESET_AT = "resetAt";
 
+    /** 앞머리를 뗀 모델 id 의 모양이다. 계열 이름, 버전 숫자, 있으면 여덟 자리 날짜다. */
+    private static final Pattern VERSIONED_NAME = Pattern.compile("([a-z]+)-(\\d{1,7}(?:-\\d{1,7})*)(?:-\\d{8})?");
+
     public ModelProviderDeclaration {
         models = List.copyOf(models);
         tokenReaders = List.copyOf(tokenReaders);
         failures = List.copyOf(failures);
+    }
+
+
+    /** 모델 목록 칸이 없는 선언이다. */
+    public ModelProviderDeclaration(
+        String id,
+        String categoryName,
+        String providerLabel,
+        String hermesProvider,
+        List<Model> models,
+        List<String> tokenReaders,
+        boolean installable,
+        Credential credential,
+        Pricing pricing,
+        List<Failure> failures) {
+        this(id, categoryName, providerLabel, hermesProvider, models, tokenReaders, installable, credential, pricing, failures, null);
     }
 
 
@@ -71,11 +93,28 @@ public record ModelProviderDeclaration(
     }
 
 
-    /** @param efforts 그 모델이 받는 강도. 낮은 것부터다 */
+    /** @param efforts 그 모델이 받는 강도. 낮은 것부터다. 비었으면 강도를 받지 않는 모델이다 */
     public record Model(String id, String label, List<String> efforts) {
 
         public Model {
             efforts = List.copyOf(efforts);
+        }
+    }
+
+    /**
+     * 모델 목록을 읽은 결과와 모델 이름의 규칙이다(새 Claude 모델 고르기 설계 「API 계약」).
+     *
+     * @param read 이번에 목록을 읽었는가. 거짓이면 {@code models} 는 마지막으로 읽은 목록이거나 비었다
+     * @param runtimeVersion 목록을 읽은 실행 프로그램의 버전. 모르면 null
+     * @param idPattern 관리자가 추가하는 모델 이름의 정규식. null 이면 추가할 수 없다. Java 정규식으로 읽히지 않으면 만들 수 없다
+     * @param namePrefix 모델 id 에서 떼고 보일 앞머리. null 이면 id 로 이름을 만들지 않는다
+     */
+    public record ModelCatalog(boolean read, String runtimeVersion, String idPattern, String namePrefix) {
+
+        public ModelCatalog {
+            if (idPattern != null) {
+                Pattern.compile(idPattern);
+            }
         }
     }
 
@@ -150,8 +189,11 @@ public record ModelProviderDeclaration(
          * provider 를 부르지 못했다는 Hermes 공통 글만 왔다. 실행 파일이 없거나 플러그인이 빠졌거나 다른 로그인 문제여도 같은 글이라 원인을 가리지
          * 못한다. 다시 쓰거나 관리자에게 알리지 않고 안내만 한다.
          */
-        CONNECT_FAILED
+        CONNECT_FAILED,
+        /** 단계에 정한 모델이 없거나, 설치된 실행 프로그램의 버전으로는 쓸 수 없다. 관리자에게 모델과 단계를 알린다. */
+        MODEL_REJECTED
     }
+
 
     /**
      * Hermes 실패 글의 패턴 하나와 대화에 보일 안내다.
@@ -165,7 +207,6 @@ public record ModelProviderDeclaration(
             Pattern.compile(pattern);
         }
     }
-
 
     /**
      * 실패 글이 맞은 항목이다.
@@ -195,5 +236,40 @@ public record ModelProviderDeclaration(
 
     public Optional<Model> model(String modelId) {
         return models.stream().filter(model -> model.id().equals(modelId)).findFirst();
+    }
+
+
+    /** 모델 목록을 이번에 읽었는가. 목록 칸을 내지 않는 옛 선언은 파일에 적힌 목록이라 읽은 것으로 본다. */
+    public boolean modelsRead() {
+        return catalog == null || catalog.read();
+    }
+
+
+    /** 관리자가 목록에 없는 모델로 추가할 수 있는 이름인가. 그 모델이 실제로 있는지는 보지 않는다. */
+    public boolean acceptsModelId(String modelId) {
+        return catalog != null && catalog.idPattern() != null && Pattern.compile(catalog.idPattern()).matcher(modelId).matches();
+    }
+
+
+    /**
+     * 사용자에게 보일 모델 이름이다. id 에서 앞머리와 끝의 여덟 자리 날짜를 떼고 {@code sonnet-5-6} 을 {@code Sonnet 5.6} 으로 바꾼다.
+     * 그 모양이 아니면 id 를 그대로 준다. 앞머리를 모르는 옛 선언은 목록에 적힌 이름을 쓴다.
+     */
+    public String modelLabel(String modelId) {
+        if (modelId == null) {
+            return null;
+        }
+        if (catalog == null || catalog.namePrefix() == null) {
+            return model(modelId).map(Model::label).orElse(modelId);
+        }
+        if (!modelId.startsWith(catalog.namePrefix())) {
+            return modelId;
+        }
+        Matcher name = VERSIONED_NAME.matcher(modelId.substring(catalog.namePrefix().length()));
+        if (!name.matches()) {
+            return modelId;
+        }
+        String family = name.group(1);
+        return family.substring(0, 1).toUpperCase(Locale.ROOT) + family.substring(1) + " " + name.group(2).replace('-', '.');
     }
 }

@@ -223,7 +223,7 @@ Hermes 는 큰 도구 결과를 모델에 그대로 넣지 않고 파일로 저�
 
 ### `execute_code` 의 승인 판정
 
-`execute_code` 는 자식 프로세스를 띄우기 전에 `tools/approval.py` 의 `check_execute_code_guard` 를 거친다.
+`execute_code` 는 자식 프로세스를 띄우기 전에 `check_execute_code_guard` 를 거친다. 소스는 v0.23.5 가 `tools/approval.py`, v0.23.6 이 `approval/gate.py` 다.
 스크립트 안의 `subprocess` 는 셸 위험 명령 판정을 거치지 않기 때문에 스크립트 전체를 한 번에 판정한다.
 아래 순서로 처음 걸리는 줄이 결과를 정한다.
 
@@ -231,7 +231,7 @@ Hermes 는 큰 도구 결과를 모델에 그대로 넣지 않고 파일로 저�
 | --- | --- | --- |
 | 1 | `terminal.backend` 가 `docker` 이고 실행 공간에 호스트 경로 마운트가 없다 | 승인 |
 | 2 | `approvals.mode` 가 `off` 이거나 yolo 다 | 승인 |
-| 3 | 사람이 없는 문맥이다. `-q`, cron, 그리고 `webhook`, `msgraph_webhook`, `api_server` 플랫폼이다 | 그 문맥의 모드로 바로 정한다. `deny` 면 거절, `approve` 면 승인 |
+| 3 | 사람이 없는 문맥이다. `-q`, cron, 그리고 `webhook`, `msgraph_webhook`, `api_server` 플랫폼이다 | 그 문맥의 모드로 바로 정한다. `deny` 면 거절, `approve` 면 승인. v0.23.6 은 승인 알림 경로가 있는 API 서버 실행을 빼고 4번으로 보낸다 |
 | 4 | gateway 나 ask 문맥이다 | 사람에게 묻는다 |
 | 5 | 그 밖 | 승인 |
 
@@ -239,10 +239,12 @@ Hermes 는 큰 도구 결과를 모델에 그대로 넣지 않고 파일로 저�
 `tools/terminal_tool.py` 의 `_docker_has_host_access` 는 `docker_volumes` 에 `/` 나 `~` 로 시작하는 원본이 하나라도 있으면 참이다.
 plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 
-**API 서버 경로는 3번에서 끝난다.**
+**v0.23.5 에서 API 서버 경로는 3번에서 끝난다.**
 모드는 `approvals.unattended_mode` 이고 기본값은 `deny` 다.
 3번이 4번보다 앞이라, API 서버의 승인 다리(`/v1/runs/{id}/approval`)가 있어도 `execute_code` 는 승인 카드로 가지 않는다.
 그래서 plugin 은 docker 실행 공간을 쓰는 profile 에 `approve` 를 쓴다([ADR-20261008 / execute-code-unattended](../adr/ADR-20261008-execute-code-unattended.md)).
+**v0.23.6 은 `/v1/runs` 에서 `unattended_mode` 를 보지 않고 승인을 요청한다.** 승인 알림 경로를 등록해 ask 문맥이 남은 실행은 3번에서 멈추지 않고 4번으로 간다.
+`approvals.mode: off` 가 있으면 2번에서 끝나므로 두 버전 모두 바로 승인된다.
 
 **v0.23.2 는 승인 알림 경로가 없으면 같은 모드로 셸과 승인 관문도 정한다.**
 표식을 켜는 자리는 `gateway/run_bootstrap.py` 의 `_start_gateway_runtime` 으로 옮겼다. 그런데 `_presence` 는 `api_server` 실행에 승인 알림 경로(`_gateway_notify_cb`)가 없으면 ask 문맥을 끈다.
