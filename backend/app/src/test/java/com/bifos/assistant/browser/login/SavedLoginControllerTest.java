@@ -347,41 +347,12 @@ class SavedLoginControllerTest {
         SavedIdentities identities = identities(savedLogins);
         identities.save(owner.id(), "example.com", "auth.example.com", identity());
 
-        assertThat(identities.target(owner.id(), "example.com")).map(SavedIdentityTarget::loginHost).contains("auth.example.com");
+        assertThat(identities.target(owner.id(), "example.com")).contains("auth.example.com");
         assertThat(identities.target(owner.id(), "other.example")).isEmpty();
         assertThat(identities.open(owner.id(), null, "other.example")).isEmpty();
         assertThat(identities.open(other.id(), null, "example.com")).isEmpty();
         SimpleAuthValues opened = identities.open(owner.id(), null, "example.com").orElseThrow().values();
         assertThat(new String(opened.get("rrn_back").orElseThrow(), StandardCharsets.UTF_8)).isEqualTo(RRN_BACK);
-    }
-
-
-    @Test
-    @DisplayName("저장한 본인 정보의 시도는 1시간 상한까지만 잡히고, 상한에 닿은 뒤와 저장한 줄이 없는 사이트는 잡히지 않는다")
-    void reservesAttemptsOnlyUpToLimit() {
-        CurrentUser owner = user(UserRole.MEMBER);
-        SavedIdentities identities = identities(savedLogins);
-        identities.save(owner.id(), "example.com", "auth.example.com", identity());
-
-        assertThat(identities.reserveAttempt(owner.id(), "example.com", 2)).isTrue();
-        assertThat(identities.reserveAttempt(owner.id(), "example.com", 2)).isTrue();
-        assertThat(identities.reserveAttempt(owner.id(), "example.com", 2)).isFalse();
-        assertThat(identities.reserveAttempt(owner.id(), "other.example", 2)).isFalse();
-        assertThat(identities.target(owner.id(), "example.com")).map(SavedIdentityTarget::recentAttempts).contains(2);
-    }
-
-
-    @Test
-    @DisplayName("값을 꺼낸 뒤 끊은 본인 정보는 시도가 잡히지 않아 넣지 못한다")
-    void doesNotReserveAttemptOnDisconnectedIdentity() {
-        CurrentUser owner = user(UserRole.MEMBER);
-        SavedIdentities identities = identities(savedLogins);
-        identities.save(owner.id(), "example.com", "auth.example.com", identity());
-        assertThat(identities.open(owner.id(), null, "example.com")).isPresent();
-
-        savedLogins.delete(owner.id(), SavedLoginKind.SIMPLE_AUTH, "example.com");
-
-        assertThat(identities.reserveAttempt(owner.id(), "example.com", 3)).isFalse();
     }
 
 

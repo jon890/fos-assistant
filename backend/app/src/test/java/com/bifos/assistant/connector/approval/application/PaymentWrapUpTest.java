@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -90,6 +91,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     BrowserPageActs pageActs;
     @Autowired
     BrowserKeptTabs keptTabs;
+    @Autowired
+    CardBrowserKeys keys;
 
 
     @BeforeEach
@@ -453,7 +456,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         PaymentFlow.Scope scope = flowOf(waiting).scope();
         var own = new BrowserTabScope(scope.conversationId(), scope.subtaskId());
         var since = now.minus(Duration.ofHours(1));
-        assertThat(keptTabs.protection(user.id(), tab, since, own)).as("사람에게 넘긴 동안은 지킨다").isEqualTo(BrowserTabProtection.KEPT);
+        var browserKey = keys.of(waiting);
+        assertThat(keptTabs.protection(browserKey, tab, since, own)).as("사람에게 넘긴 동안은 지킨다").isEqualTo(BrowserTabProtection.KEPT);
 
         doReturn(Optional.empty()).when(paymentScreens).confirmTarget(any(), any(), any(), any(), any());
         doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
@@ -461,58 +465,33 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.WRAPPING);
         assertThat(reload(waiting).status()).as("정리 중에도 승인 줄은 인증 기다림이다").isEqualTo(ActionStatus.WAITING);
 
-        assertThat(keptTabs.protection(user.id(), tab, since, own)).isEqualTo(BrowserTabProtection.PURCHASE);
-        assertThat(keptTabs.keptTabs(user.id(), since, own)).as("확정 판단과 팝업 정리가 그 탭을 읽는다").doesNotContain(tab);
+        assertThat(keptTabs.protection(browserKey, tab, since, own)).isEqualTo(BrowserTabProtection.PURCHASE);
+        assertThat(keptTabs.keptTabs(browserKey, since, own)).as("확정 판단과 팝업 정리가 그 탭을 읽는다").doesNotContain(tab);
         var other = new BrowserTabScope(scope.conversationId() + 1000, null);
-        assertThat(keptTabs.protection(user.id(), tab, since, other)).as("다른 대화는 그 탭을 쓰지 못한다").isEqualTo(BrowserTabProtection.KEPT);
-        assertThat(keptTabs.keptTabs(user.id(), since, other)).contains(tab);
-        assertThat(keptTabs.kept(user.id(), tab, since)).as("탭 닫기는 그 탭을 닫지 않는다").isTrue();
+        assertThat(keptTabs.protection(browserKey, tab, since, other)).as("다른 대화는 그 탭을 쓰지 못한다").isEqualTo(BrowserTabProtection.KEPT);
+        assertThat(keptTabs.keptTabs(browserKey, since, other)).contains(tab);
+        assertThat(keptTabs.kept(browserKey, tab, since)).as("탭 닫기는 그 탭을 닫지 않는다").isTrue();
     }
 
 
     @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 돌려주기를 누르면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
+    @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 확인 창의 답으로 카드를 마치면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
     void giveBackNeverConfirms(boolean newMessage) throws Exception {
         var waiting = readyToConfirm();
         if (newMessage) {
             sayAfter(waiting);
         }
 
-        assertThat(handoffButtons.closeForGiveBack(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(handoffButtons.finish(user, waiting.publicId()).result()).isEqualTo(HandoffCloseResult.CHECKING);
 
         assertOnlyLooksUp(waiting);
-    }
-
-
-    @Test
-    @DisplayName("인증 카드 뒤에 새 글을 보냈으면 브라우저 띠의 다 했어요도 확정 단추를 누르지 않고 내역만 읽는다")
-    void bandFinishAfterNewMessageNeverConfirms() throws Exception {
-        var waiting = readyToConfirm();
-        sayAfter(waiting);
-
-        assertThat(handoffButtons.finishFromBand(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
-
-        assertOnlyLooksUp(waiting);
-    }
-
-
-    @Test
-    @DisplayName("새 글이 없으면 브라우저 띠의 다 했어요는 카드의 다 했어요처럼 확정 단추를 한 번 누른다")
-    void bandFinishConfirmsLikeCard() throws Exception {
-        var waiting = readyToConfirm();
-        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
-
-        handoffButtons.finishFromBand(user, reload(waiting));
-
-        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
-        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
     }
 
 
     @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("직접 결제하던 주문서에서 돌려주기를 누르면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
+    @DisplayName("직접 결제하던 주문서에서 확인 창의 답으로 카드를 마치면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
     void giveBackOfOrderSheetLooksUp(boolean newMessage) {
         Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
         paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
@@ -524,7 +503,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
             sayAfter(handoff);
         }
 
-        assertThat(handoffButtons.closeForGiveBack(user, reload(handoff)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(handoffButtons.finish(user, handoff.publicId()).result()).isEqualTo(HandoffCloseResult.CHECKING);
 
         assertOnlyLooksUp(handoff);
     }

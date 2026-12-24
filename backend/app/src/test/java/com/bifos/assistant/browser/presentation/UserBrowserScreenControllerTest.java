@@ -8,7 +8,7 @@ import com.bifos.assistant.browser.domain.BrowserUse;
 import java.time.Instant;
 import java.util.UUID;
 import static org.mockito.Mockito.when;
-import static com.bifos.assistant.testsupport.BrowserKeys.browser;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import java.util.Map;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;

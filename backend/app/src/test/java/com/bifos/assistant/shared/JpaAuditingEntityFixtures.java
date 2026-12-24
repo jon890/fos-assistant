@@ -92,7 +92,7 @@ final class JpaAuditingEntityFixtures {
 
         add(entityManager, rows, AllowedPerson.of(unique + "@audit.test", "허용", unique));
         add(entityManager, rows, AgentMemoryCollection.of(agent.id(), "core"));
-        add(entityManager, rows, UserBrowser.create(user.id(), unique, BUSINESS));
+        add(entityManager, rows, UserBrowser.seat(user.id(), 1, unique, BUSINESS));
         add(entityManager, rows, AgentToken.issueFor(unique, "f".repeat(64), "검사"));
         add(entityManager, rows, UserDataKey.wrapped(user.id(), "audit", "wrapped"));
         add(entityManager, rows, ServerSecret.named("audit-" + user.id()));

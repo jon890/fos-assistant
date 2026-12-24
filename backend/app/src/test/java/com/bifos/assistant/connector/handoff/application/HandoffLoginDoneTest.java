@@ -82,7 +82,7 @@ class HandoffLoginDoneTest {
     private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
-        mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()),
+        mock(ProviderLogins.class), turns, mock(SimpleAuths.class),
         mock(LoginCardFollow.class), mock(HandoffButtons.class), openings, mock(ConversationNotices.class), mock(AppUserRepository.class),
         transactions, new TrackingBackgroundTasks(), cardKeys(), displays);
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -98,7 +98,7 @@ class HandoffLoginDoneTest {
         when(action.conversationId()).thenReturn(CONVERSATION);
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
-        when(gate.enterCard(anyLong())).thenReturn(true);
+        when(gate.enterCard(any())).thenReturn(true);
         when(turns.touched(any())).thenReturn(true);
         when(displays.decorate(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         doAnswer(call -> {

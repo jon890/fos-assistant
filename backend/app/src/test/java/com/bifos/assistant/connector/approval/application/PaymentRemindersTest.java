@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,6 +102,8 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     DeployIntake intake;
     @Autowired
     UserBrowserRepository browserRows;
+    @Autowired
+    CardBrowserKeys keys;
     @Autowired
     DelegatedTaskCards taskCards;
 
@@ -242,7 +245,8 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     void browserOffDefersNeverOpenedAuthentication() throws Exception {
         ConnectorAction waiting = authenticationHanded();
         Instant started = now.minusSeconds(60);
-        var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
+        var browser = UserBrowser.seat(user.id(), 1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", started);
+        browser.assign(keys.of(waiting).work(), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", started);
         browser.beginStart(started);
         browser.markRunning("container-" + user.id(), started);
         browserRows.saveAndFlush(browser);

@@ -5,7 +5,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.BrowserKey;
-import static com.bifos.assistant.testsupport.BrowserKeys.browser;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;

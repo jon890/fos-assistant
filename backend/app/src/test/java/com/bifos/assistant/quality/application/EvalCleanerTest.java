@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.application.BrowserSeats;
 import com.bifos.assistant.quality.application.dto.DeployCheckItems;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -197,7 +199,7 @@ class EvalCleanerTest {
     BrowserTurns turns;
 
     @Autowired
-    BrowserTurnSeats seats;
+    BrowserSeats seats;
 
 
     @BeforeEach
@@ -278,7 +280,7 @@ class EvalCleanerTest {
 
 
     @Test
-    @DisplayName("문항을 비우면 그 대화의 결제 카드를 놓고 브라우저 차례 줄의 확인 대기 자리를 빼며, 다른 대화의 카드와 자리, 다른 사용자의 줄은 남긴다")
+    @DisplayName("문항을 비우면 그 대화의 결제 카드를 놓고 브라우저 자리를 비워 기다리던 다른 대화가 받으며, 다른 대화의 카드와 다른 사용자의 줄은 남긴다")
     void releasesBrowserHeldByTheQuestion() {
         CurrentUser evaluation = user();
         CurrentUser other = user();
@@ -290,27 +292,22 @@ class EvalCleanerTest {
         AgentExecution neighbourRun = execution(evaluation, agent, neighbour, ExecutionStatus.RUNNING);
         ConnectorAction questionCard = paymentCard(evaluation, questionRun);
         ConnectorAction neighbourCard = paymentCard(evaluation, neighbourRun);
-        String questionKey = BrowserTurnKeys.of(questionRun);
-        String neighbourKey = BrowserTurnKeys.of(neighbourRun);
-        turns.request(evaluation.id(), questionKey, question, false);
-        seats.release(evaluation.id(), questionKey);
-        turns.request(evaluation.id(), neighbourKey, neighbour, false);
-        // 다른 사용자의 줄에 같은 대화 번호로 선 자리다. 평가 사용자의 정리가 건드리지 않아야 한다
-        Agent otherAgent = agentOf(other);
-        String otherKey = BrowserTurnKeys.of(execution(other, otherAgent, conversationOf(other, otherAgent), ExecutionStatus.RUNNING));
-        turns.request(other.id(), otherKey, question, false);
-        seats.release(other.id(), otherKey);
-        // 정기 훑기가 이 사이에 돌아도 아직 도는 일의 자리는 남는다. 실행 줄이 없는 열쇠면 여기서 빠진다
-        turns.refresh(other.id());
+        BrowserKey questionKey = BrowserTurnKeys.browser(questionRun);
+        BrowserKey neighbourKey = BrowserTurnKeys.browser(neighbourRun);
+        // 평가 사용자는 모두 합쳐 하나만 쓰므로 다른 대화의 일은 뒤에서 기다린다
+        assertThat(turns.request(questionKey, false).granted()).isTrue();
+        assertThat(turns.request(neighbourKey, false).granted()).isFalse();
+        BrowserKey otherKey = BrowserTurnKeys.browser(execution(other, agentOf(other), conversationOf(other, agentOf(other)), ExecutionStatus.RUNNING));
+        turns.request(otherKey, false);
 
         boolean all = cleaner.cleanQuestion(evaluation, question, NOW.minusSeconds(60), null);
 
         assertThat(all).isTrue();
         assertThat(actions.findById(questionCard.id()).orElseThrow().handoff().closedAt()).as("문항 대화의 결제 카드").isNotNull();
         assertThat(actions.findById(neighbourCard.id()).orElseThrow().handoff().closedAt()).as("다른 대화의 결제 카드").isNull();
-        assertThat(turns.known(evaluation.id(), questionKey)).as("문항 대화의 자리").isFalse();
-        assertThat(turns.known(evaluation.id(), neighbourKey)).as("다른 대화의 자리").isTrue();
-        assertThat(turns.known(other.id(), otherKey)).as("다른 사용자의 자리").isTrue();
+        assertThat(seats.holds(questionKey)).as("문항 대화의 자리").isFalse();
+        assertThat(seats.holds(neighbourKey)).as("기다리던 다른 대화가 자리를 받는다").isTrue();
+        assertThat(turns.ahead(otherKey)).as("다른 사용자의 줄").isPresent();
     }
 
 

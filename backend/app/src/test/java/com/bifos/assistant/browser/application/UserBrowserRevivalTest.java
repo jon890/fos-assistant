@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.application.port.HumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;

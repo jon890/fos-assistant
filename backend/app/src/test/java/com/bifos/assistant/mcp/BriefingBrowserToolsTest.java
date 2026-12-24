@@ -1,6 +1,19 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.application.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -171,7 +184,10 @@ class BriefingBrowserToolsTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    BrowserHandovers handovers;
+    BrowserSeats seats;
+
+    @Autowired
+    UserBrowserRevival revival;
 
     @Autowired
     BriefingBrowserScope scope;
@@ -213,7 +229,6 @@ class BriefingBrowserToolsTest {
         briefings.ensure(dad.id()).orElseThrow();
         webSettings.add(current(dad), null, MAIL, "오늘 일정");
         // 사용자가 에이전트의 브라우저 사용을 켰고 브라우저는 꺼져 있다
-        browsers.create(dad.id());
         control.setUser(current(dad), true);
     }
 
@@ -388,7 +403,7 @@ class BriefingBrowserToolsTest {
 
         // 두 번째 열기는 마감까지 1분이 남게 시계를 돌려, 설정한 자리 기다림(20초) 동안 2초마다 다시 켜 본다. 느린 CI 에서도 자리가 난 뒤 다시 켜 볼 차례가 남는다
         clock.set(NOW.plus(Duration.ofMinutes(4)));
-        CompletableFuture.runAsync(() -> browsers.stop(others.get(0).id()), CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
+        CompletableFuture.runAsync(() -> browsers.vacate(BrowserKeys.browser(others.get(0).id())), CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
         JsonNode opened = call("browser_page_open", url(MAIL));
 
         assertThat(isError(opened)).as(text(opened)).isFalse();
@@ -397,11 +412,14 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("사람이 화면을 쥐고 있어 차례를 받지 못하면 브리핑 루트의 열기는 거절되고 그 서비스의 결과는 읽지 못함이다")
+    @DisplayName("이 일이 사람에게 넘긴 카드가 열려 있으면 브리핑 루트의 열기는 거절되고 그 서비스의 결과는 읽지 못함이다")
     void humanHeldScreenLeavesServiceUnread() throws Exception {
         briefing(CheckTrigger.BRIEFING);
-        browsers.start(dad.id());
-        handovers.takeOver(dad.id(), null);
+        turnOn();
+        ConnectorAction card = ConnectorAction.decided(dad.id(), "test-shop", run.agentId(), run, "mcp__test-shop__open", "open",
+            new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE), false, UUID.randomUUID().toString(), "a".repeat(64), NOW);
+        card.handOff(ActionHandoff.open(HandoffNeed.BOT_CHECK, "TAB1", NOW));
+        actions.saveAndFlush(card);
 
         JsonNode opened = call("browser_page_open", url(MAIL));
         JsonNode read = call("browser_page_read", json.createObjectNode());
@@ -439,7 +457,7 @@ class BriefingBrowserToolsTest {
         assertThat(text(needed)).contains("\"status\":\"login_required\"", "\"card\":false");
         assertThat(cdp.created).as("로그인 탭을 열지 않는다").hasSize(tabsBefore);
         assertThat(service.acts).isEmpty();
-        assertThat(savedLogins.rows(dad.id(), List.of("example.com")).get("example.com").recentAttempts()).as("시도를 세지 않는다").isZero();
+        assertThat(jdbc.queryForObject("SELECT browser_logins FROM agent_execution WHERE id = ?", String.class, run.id())).as("자동 로그인의 기회를 쓰지 않는다").isNull();
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -506,7 +524,7 @@ class BriefingBrowserToolsTest {
         String id = briefings.withConnectors(dad.id(), briefings.get(current(dad))).webServices().get(0).id();
         webSettings.delete(current(dad), id);
         briefing(CheckTrigger.BRIEFING);
-        browsers.start(dad.id());
+        turnOn();
 
         JsonNode opened = call("browser_page_open", url(MAIL));
         JsonNode read = call("browser_page_read", json.createObjectNode());
@@ -554,6 +572,13 @@ class BriefingBrowserToolsTest {
     }
 
 
+    private void turnOn() {
+        BrowserKey key = BrowserTurnKeys.browser(run);
+        assertThat(seats.assign(key)).isTrue();
+        revival.ensureUsable(key, BrowserUse.AUTOMATION);
+    }
+
+
     /** 그 실행을 루트로 둔 살펴보기 줄을 만든다. */
     private void briefing(CheckTrigger trigger) {
         ProactiveCheck started = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, true, NOW);
@@ -573,13 +598,12 @@ class BriefingBrowserToolsTest {
             AppUser other = users.save(AppUser.of("briefing-web-other-" + UUID.randomUUID() + "@example.com", "가족", 4474L, UserRole.MEMBER));
             // 허용 목록에 없으면 1분마다 도는 브라우저 정리가 허용이 꺼진 사용자로 보고 끈다. 그러면 자리가 저절로 나 기다림을 보지 못한다
             otherAccess.add(people.save(AllowedPerson.of(other.email(), other.displayName(), "briefing-other-" + UUID.randomUUID())));
-            browsers.create(other.id());
-            try {
-                browsers.start(other.id());
-                started.add(other);
-            } catch (ApiException full) {
+            BrowserKey key = BrowserKeys.browser(other.id());
+            if (!seats.assign(key)) {
                 break;
             }
+            revival.ensureUsable(key, BrowserUse.AUTOMATION);
+            started.add(other);
         }
         assertThat(started).as("상한까지 켰다").isNotEmpty();
         // 서비스의 마감(첫 열기 시도부터 5분)을 먼저 정하고 4분 59초를 보낸다. 자리 기다림은 마감보다 길지 않다

@@ -175,9 +175,6 @@ class ConnectorHandoffEndpointTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    BrowserHumanHold holds;
-
-    @Autowired
     HermesConnectorClient connector;
 
     @Autowired
@@ -529,33 +526,6 @@ class ConnectorHandoffEndpointTest {
             .containsExactly("사람 확인이 떴어요", "화면을 넘겼어요");
         assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.BOT_CHECK);
         assertThat(handoffs.open(user(), other.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.UNEXPECTED_PAGE);
-    }
-
-
-    @Test
-    @DisplayName("탭 없는 human_browser 를 적고, 그 대화의 패널에서 넘겨받았으면 알림 없이 카드만 내고 다른 대화면 알린다")
-    void recordsTablessHumanBrowserAndSkipsNoticeForWatchedConversation() throws Exception {
-        jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
-            + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "a".repeat(64), Timestamp.from(NOW), Timestamp.from(NOW),
-            Timestamp.from(NOW), Timestamp.from(NOW));
-        holds.takeOver(owner.id(), conversation.publicId().toString());
-        insertAction("root-20", "call-20", true, conversation.id());
-        insertAction("root-21", "call-21", true, other.id());
-
-        assertThat(post(McpCallSigner.handoffBody(
-            token, TOOL, "root-20", "root-20", "call-20", "DEMO_BROWSER_IN_USE", "human_browser", null)).statusCode())
-                .isEqualTo(200);
-        assertThat(post(McpCallSigner.handoffBody(
-            token, TOOL, "root-21", "root-21", "call-21", "DEMO_BROWSER_IN_USE", "human_browser", null)).statusCode())
-                .isEqualTo(200);
-
-        assertThat(handoffs.open(user(), conversation.id())).singleElement().satisfies(card -> {
-            assertThat(card.need()).isEqualTo(HandoffNeed.HUMAN_BROWSER);
-            assertThat(card.tab()).isNull();
-        });
-        assertThat(notifications.findAll()).singleElement()
-            .satisfies(notification -> assertThat(notification.targetPublicId()).isEqualTo(other.publicId()));
-        holds.giveBack(owner.id());
     }
 
 

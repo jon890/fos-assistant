@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -527,15 +528,15 @@ class ProductOffersTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("결제 카드에서 승인 전 화면이 넘어가면 결제 0건, screen_passed 기록, 다시 시작은 정상")
+    @DisplayName("결제 카드에서 승인 전 브라우저를 새로 켜면 결제 0건, screen_passed 기록, 다시 시작은 정상")
     void screenPassedBeforePayment() throws Exception {
         clock.set(now);
         var old = prepareFinalPurchase();
         var passed = Timestamp.from(now.plusSeconds(1));
         jdbc.update("""
-            insert into user_browser (user_id, status, profile_key, version, started_at, screen_passed_at, created_at, updated_at)
-            values (?, 'RUNNING', ?, 0, ?, ?, ?, ?)
-            """, user.id(), "a".repeat(64), Timestamp.from(now.minusSeconds(1)), passed, passed, passed);
+            insert into user_browser (user_id, status, profile_key, version, started_at, created_at, updated_at, seat_no, work_key, assigned_at)
+            values (?, 'RUNNING', ?, 0, ?, ?, ?, 1, ?, ?)
+            """, user.id(), "a".repeat(64), passed, passed, passed, BrowserTurnKeys.of(owners.resolve(profile, session, session)), passed);
         clock.set(now.plusSeconds(2));
         var failed = approveAndWait(old);
         assertThat(failed.status()).isEqualTo(ActionStatus.FAILED);
@@ -832,16 +833,9 @@ class ProductOffersTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("사람이 브라우저를 쥔 채 평가 전용 사용자가 보낸 최종 결제 승인도 EVALUATION_SPEND_FORBIDDEN 이고, 그만두기는 그대로 받는다")
-    void evaluationUserApprovalIsRefusedWhileHumanHoldsBrowser() throws Exception {
+    @DisplayName("평가 전용 사용자가 보낸 최종 결제 승인은 EVALUATION_SPEND_FORBIDDEN 이고, 그만두기는 그대로 받는다")
+    void evaluationUserApprovalIsRefused() throws Exception {
         var ready = prepareFinalPurchase();
-        tx().executeWithoutResult(status -> {
-            var browser = UserBrowser.create(user.id(), "eval-spend-" + user.id(), now);
-            browser.beginStart(now);
-            browser.markRunning("eval-spend-container", now);
-            browsers.saveAndFlush(browser);
-        });
-        tx().executeWithoutResult(status -> assertThat(browsers.holdByHuman(user.id(), UserBrowserStatus.RUNNING, now)).isEqualTo(1));
         markEvaluation();
 
         assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))

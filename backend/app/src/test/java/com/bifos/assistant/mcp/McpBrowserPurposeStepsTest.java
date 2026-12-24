@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.application.BrowserSeats;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -107,7 +111,10 @@ class McpBrowserPurposeStepsTest {
     DelegatedSubtaskRepository subtasks;
 
     @Autowired
-    UserBrowserService browsers;
+    BrowserSeats seats;
+
+    @Autowired
+    UserBrowserRevival revival;
 
     @Autowired
     BrowserAgentControl control;
@@ -146,8 +153,8 @@ class McpBrowserPurposeStepsTest {
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
         line = subtask(conversation);
-        browsers.create(dad.id());
-        browsers.start(dad.id());
+        assertThat(seats.assign(BrowserTurnKeys.browser(run))).isTrue();
+        revival.ensureUsable(BrowserTurnKeys.browser(run), BrowserUse.AUTOMATION);
         control.setUser(current(dad), true);
         cdp.pages.add(new CdpTarget("TAB1", "프로필", "https://www.linkedin.com/in/me"));
     }

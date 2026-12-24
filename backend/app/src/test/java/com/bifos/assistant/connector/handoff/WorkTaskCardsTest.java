@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.browser.application.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardProgress;
 
@@ -127,9 +129,6 @@ class WorkTaskCardsTest {
     BrowserTurns browserTurns;
 
     @Autowired
-    BrowserTurnSeats browserSeats;
-
-    @Autowired
     Subtasks transitions;
 
     private AppUser owner;
@@ -191,10 +190,26 @@ class WorkTaskCardsTest {
         OverridableLiveProperties.during(settings, new WorkLoopSettings(true));
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), NOW));
         answer = execution(null, null, NOW.minusSeconds(5), NOW.minusSeconds(1), ExecutionStatus.SUCCEEDED);
-        var browser = UserBrowser.create(owner.id(), UUID.randomUUID().toString(), NOW);
+    }
+
+
+    /** 카드를 띄운 일의 브라우저를 켜 둔다. 이미 켰으면 그대로 둔다. */
+    private void runningBrowser(BrowserKey browserKey) {
+        if (browsers.find(browserKey).isPresent()) {
+            return;
+        }
+        int seat = browsers.findByUserIdOrderBySeatNoAsc(owner.id()).size() + 1;
+        var browser = UserBrowser.seat(owner.id(), seat, UUID.randomUUID().toString(), NOW);
+        browser.assign(browserKey.work(), UUID.randomUUID().toString(), NOW);
         browser.beginStart(NOW);
-        browser.markRunning("test-browser", NOW);
+        browser.markRunning("test-browser-" + seat, NOW);
         browsers.saveAndFlush(browser);
+    }
+
+
+    /** 그 하위 작업의 지금 실행이다. 같은 일의 브라우저를 쓴다. */
+    private AgentExecution own(DelegatedSubtask row) {
+        return executions.findById(subtasks.findById(row.id()).orElseThrow().currentExecutionId()).orElseThrow();
     }
 
 
@@ -213,6 +228,7 @@ class WorkTaskCardsTest {
         jdbc.update("UPDATE connector_action SET connector_id = ?, tool_name = ?, hermes_tool = ?, handoff_tab = 'OLD', args_json = ?"
             + " WHERE origin_execution_id = ?", ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
             ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), new ServiceConnectArgs("example.org", true).json(), run.id());
+        runningBrowser(BrowserTurnKeys.browser(executions.findById(run.id()).orElseThrow()));
         return id;
     }
 
@@ -227,7 +243,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var id = loginCard(null);
         clock.advance(Duration.ofMinutes(9));
-        humanCharge.humanInput(owner.id());
+        humanCharge.humanInput(BrowserTurnKeys.browser(answer));
         clock.advance(Duration.ofMinutes(2));
         sweep.scheduledSweep();
         assertThat(loginTurns.touched(loginCards.findByPublicId(id).orElseThrow())).isTrue();
@@ -294,7 +310,7 @@ class WorkTaskCardsTest {
         var card = loginCard(row, child);
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
 
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), own(row), "example.net", "NEW", null).orElseThrow();
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
         assertThat(siteChanges.answer(user(), conversation.id(), choice, "SWITCH").choice()).isEqualTo("SWITCH");
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("STOPPED");
@@ -309,7 +325,7 @@ class WorkTaskCardsTest {
         var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         var card = loginCard(row, current);
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), own(row).id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var replacement = loginCards.findByPublicId(card).orElseThrow().loginReplacementId();
         assertThat(replacement).isNotNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(replacement);
@@ -336,7 +352,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var card = loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), own(row), "example.net", "NEW", null).orElseThrow();
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
 
         var view = siteChanges.answer(user(), conversation.id(), choice, "SWITCH");
@@ -398,7 +414,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var card = loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), own(row), "example.net", "NEW", null).orElseThrow();
         assertThat(siteChanges.answer(user(), conversation.id(), choice, "KEEP").choice()).isEqualTo("KEEP");
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("PAUSED");
@@ -411,7 +427,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), own(row), "example.net", "NEW", null).orElseThrow();
         var start = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var results = List.of("KEEP", "SWITCH").stream().map(value -> pool.submit(() -> {
@@ -445,12 +461,12 @@ class WorkTaskCardsTest {
         jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE id = ?", ControlPlaneActions.SERVICE_CONNECT,
             ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), original.id());
 
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), own(row).id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(previous.loginReplacementId()).isNotNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());
-        loginRequests.loggedIn(user(), "example.org");
+        loginRequests.loggedIn(user(), work(row), "example.org");
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).isEqualTo(clock.instant());
     }
@@ -462,13 +478,13 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), own(row).id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).isNull();
-        loginRequests.loggedIn(user(), "example.org");
+        loginRequests.loggedIn(user(), work(row), "example.org");
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(subtasks.findById(row.id()).orElseThrow().resumedAt()).isEqualTo(clock.instant());
         assertThat(loginCards.findByPublicId(previous.loginReplacementId()).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
@@ -480,12 +496,12 @@ class WorkTaskCardsTest {
     void persistsBusySuccess() {
         enableLoginLoop();
         var card = loginCard(null);
-        assertThat(gate.enterCard(owner.id())).isTrue();
+        assertThat(gate.enterCard(BrowserTurnKeys.browser(answer))).isTrue();
         try {
-            loginRequests.loggedIn(user(), "example.org");
+            loginRequests.loggedIn(user(), BrowserTurnKeys.browser(answer), "example.org");
             assertThat(loginCards.findByPublicId(card).orElseThrow().loginDispatch()).isEqualTo("CONFIRMED");
         } finally {
-            gate.leaveCard(owner.id());
+            gate.leaveCard(BrowserTurnKeys.browser(answer));
         }
         sweep.scheduledSweep();
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
@@ -863,42 +879,17 @@ class WorkTaskCardsTest {
         AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
         running(rows.getFirst(), run);
         jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(1).id());
-        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), conversation.id(), true);
-        browserTurns.enqueueBlocked(owner.id(), BrowserTurnKeys.subtask(rows.get(1).id()));
+        fillSeats();
+        browserTurns.request(work(rows.getFirst()), true);
+        browserTurns.request(work(rows.get(1)), true);
 
         TaskCardView card = onlyCard();
 
         assertThat(card.state()).isEqualTo(TaskCardState.RUNNING);
         SubtaskLineView waiting = card.subtasks().get(1);
         assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
-        assertThat(waiting.progress().text()).isEqualTo("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건");
-        assertThat(waiting.progress().browserWait()).isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.OTHER, 1, null));
-    }
-
-
-    @Test
-    @DisplayName("다른 대화의 일이 승인을 기다리며 화면을 붙잡았으면 브라우저 대기 줄은 HELD 와 그 대화의 공개 번호를 주고, 지운 대화면 번호를 뺀다")
-    void browserWaitLineShowsHeldConversation() {
-        List<DelegatedSubtask> rows = work(1, List.of(List.of()));
-        clock.advance(Duration.ofSeconds(31));
-        jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(clock.instant()), rows.getFirst().id());
-        Conversation holding = conversations.save(Conversation.startedBy(owner.id(), "승인을 기다리는 대화", agent.id(), NOW));
-        browserTurns.request(owner.id(), "turn:held-own", holding.id(), false);
-        browserSeats.release(owner.id(), "turn:held-own");
-        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), conversation.id(), true);
-
-        SubtaskLineView waiting = onlyCard().subtasks().getFirst();
-
-        assertThat(waiting.state()).isEqualTo(SubtaskLineState.BROWSER_WAIT);
-        assertThat(waiting.progress().text()).isEqualTo("다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요");
-        assertThat(waiting.progress().browserWait())
-            .isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, holding.publicId()));
-
-        // 붙잡은 대화를 지우면 열 수 없는 대화라 번호를 뺀다
-        jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(clock.instant()), holding.id());
-
-        assertThat(onlyCard().subtasks().getFirst().progress().browserWait())
-            .isEqualTo(new TaskCardProgress.BrowserWait(TaskCardProgress.BrowserWait.HELD, 0, null));
+        assertThat(waiting.progress().text()).isEqualTo("브라우저가 비기를 기다리고 있어요 · 앞에 1건");
+        assertThat(waiting.progress().browserWait()).isEqualTo(new TaskCardProgress.BrowserWait(1));
     }
 
 
@@ -909,18 +900,31 @@ class WorkTaskCardsTest {
         AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
         running(rows.getFirst(), run);
         jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT', paused_at = ? WHERE id = ?", Timestamp.from(NOW), rows.get(1).id());
-        browserTurns.request(owner.id(), BrowserTurnKeys.subtask(rows.getFirst().id()), conversation.id(), true);
-        String waitingKey = BrowserTurnKeys.subtask(rows.get(1).id());
-        browserTurns.keepBlocked(owner.id(), waitingKey, NOW);
+        fillSeats();
+        BrowserKey waitingKey = work(rows.get(1));
+        browserTurns.keepBlocked(waitingKey, NOW);
         assertThat(onlyCard().subtasks().get(1).timedOut()).isNull();
 
         clock.advance(Duration.ofMinutes(10));
-        browserTurns.keepBlocked(owner.id(), waitingKey, NOW);
+        browserTurns.keepBlocked(waitingKey, NOW);
 
         SubtaskLineView line = onlyCard().subtasks().get(1);
         assertThat(line.state()).isEqualTo(SubtaskLineState.TIMED_OUT);
         assertThat(line.timedOut()).isEqualTo(SubtaskLineView.TIMED_OUT_BROWSER);
-        assertThat(browserTurns.known(owner.id(), waitingKey)).isFalse();
+        assertThat(browserTurns.gaveUp(waitingKey)).isTrue();
+    }
+
+
+    /** 주인의 자리를 다른 하위 작업들로 모두 채운다. */
+    private void fillSeats() {
+        for (long other = 1; other <= BrowserSeats.PER_USER; other++) {
+            assertThat(browserTurns.request(new BrowserKey(owner.id(), BrowserTurnKeys.subtask(-other)), true).granted()).isTrue();
+        }
+    }
+
+
+    private BrowserKey work(DelegatedSubtask subtask) {
+        return new BrowserKey(owner.id(), BrowserTurnKeys.subtask(subtask.id()));
     }
 
 

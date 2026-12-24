@@ -10,7 +10,7 @@ import com.bifos.assistant.browser.domain.BrowserUse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.assertj.core.api.Assertions.assertThat;
-import static com.bifos.assistant.testsupport.BrowserKeys.browser;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.browser.application.TestBrowserOwners;

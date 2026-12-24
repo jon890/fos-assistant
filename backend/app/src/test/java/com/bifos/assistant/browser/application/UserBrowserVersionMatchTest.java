@@ -1,10 +1,11 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
-import static com.bifos.assistant.testsupport.BrowserKeys.browser;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
-import com.bifos.assistant.browser.application.port.HumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;

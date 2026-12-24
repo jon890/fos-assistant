@@ -155,7 +155,8 @@ class ApprovalBrowserUnavailableTest {
         service.approve(user(), action, null, false);
 
         assertThat(status(action)).isNotEqualTo("PENDING");
-        assertThat(browsers.findByUserId(owner.id()).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(browsers.findByUserIdOrderBySeatNoAsc(owner.id())).singleElement()
+            .satisfies(seat -> assertThat(seat.status()).isEqualTo(UserBrowserStatus.RUNNING));
     }
 
 
@@ -197,7 +198,7 @@ class ApprovalBrowserUnavailableTest {
 
         // 바인딩이 없는 대역 줄이라 실행하지 않고 끝나지만, 켜기 실패 대역에 걸리지 않고 승인 판정까지 갔다
         assertThat(status(action)).isNotEqualTo("PENDING");
-        assertThat(browsers.findByUserId(owner.id())).isEmpty();
+        assertThat(browsers.findByUserIdOrderBySeatNoAsc(owner.id())).isEmpty();
     }
 
 
@@ -209,7 +210,7 @@ class ApprovalBrowserUnavailableTest {
 
         assertThat(service.approve(user(), action, null, false).status().name()).isEqualTo("EXPIRED");
         assertThat(status(action)).isEqualTo("EXPIRED");
-        assertThat(browsers.findByUserId(owner.id())).isEmpty();
+        assertThat(browsers.findByUserIdOrderBySeatNoAsc(owner.id())).isEmpty();
     }
 
 

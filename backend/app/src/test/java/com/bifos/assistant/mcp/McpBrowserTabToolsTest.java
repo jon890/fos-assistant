@@ -1,5 +1,10 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.domain.BrowserUse;
+import com.bifos.assistant.browser.application.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -216,7 +221,10 @@ class McpBrowserTabToolsTest {
     BrowserLoginHold loginHold;
 
     @Autowired
-    BrowserHandovers handovers;
+    BrowserSeats seats;
+
+    @Autowired
+    UserBrowserRevival revival;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -301,7 +309,7 @@ class McpBrowserTabToolsTest {
             assertThat(text(off)).contains("user_off", "/connections#browser").doesNotContain("받은 편지함");
         }
 
-        assertThat(browsers.get(dad.id())).isEmpty();
+        assertThat(browsers.get(work(dad))).isEmpty();
         assertThat(notices()).singleElement().asString().contains("비서가 내 브라우저를 쓰지 않게 꺼 두셨어요", "[브라우저 설정](/connections#browser)");
     }
 
@@ -309,13 +317,13 @@ class McpBrowserTabToolsTest {
     @Test
     @DisplayName("기본 설정인 대화에서 화면 이동을 요청하면 브라우저를 만들고 켠다")
     void startsMissingBrowserToListTabs() throws Exception {
-        assertThat(browsers.get(dad.id())).isEmpty();
+        assertThat(browsers.get(work(dad))).isEmpty();
 
         JsonNode listed = call("browser_page_open", url("https://example.com/"));
 
         assertThat(isError(listed)).as(text(listed)).isFalse();
         assertThat(text(listed)).contains("example.com").doesNotContain("tab_id");
-        assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
+        assertThat(browsers.get(work(dad))).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
     }
 
 
@@ -332,7 +340,7 @@ class McpBrowserTabToolsTest {
         assertThat(isError(listed)).as(text(listed)).isFalse();
         assertThat(text(listed)).contains("browser_restarted", "열려 있던 화면은 사라졌고 로그인은 남아 있다");
         assertThat(containerOf(dad)).isNotNull().isNotEqualTo(dead);
-        assertThat(browsers.get(dad.id())).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
+        assertThat(browsers.get(work(dad))).hasValueSatisfying(browser -> assertThat(browser.status().name()).isEqualTo("RUNNING"));
     }
 
 
@@ -353,7 +361,7 @@ class McpBrowserTabToolsTest {
         action.handOff(ActionHandoff.tabOnly("TAB1", now));
         actions.saveAndFlush(action);
 
-        assertThat(tabControl.current(browser(dad.id()))).get().extracting(CdpTarget::id).isEqualTo("TAB1");
+        assertThat(tabControl.current(work(dad))).get().extracting(CdpTarget::id).isEqualTo("TAB1");
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("구매하기").doesNotContain("unknown_tab");
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).as(text(shot)).isFalse();
@@ -362,18 +370,18 @@ class McpBrowserTabToolsTest {
         assertThat(cdp.closed).isEmpty();
 
         for (BrowserTabScope scope : List.of(new BrowserTabScope(conversation.id() + 1, null), new BrowserTabScope(conversation.id(), 1L))) {
-            assertThat(tabControl.list(browser(dad.id()), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
-            assertThat(tabControl.read(browser(dad.id()), scope, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
+            assertThat(tabControl.list(work(dad), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
+            assertThat(tabControl.read(work(dad), scope, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         }
 
         // CDP 대역은 두 브라우저에 같은 탭 번호를 돌려준다.
-        assertThat(tabControl.list(browser(mom.id())).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
-        assertThat(tabControl.read(browser(mom.id()), null, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
+        assertThat(tabControl.list(work(mom)).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
+        assertThat(tabControl.read(work(mom), null, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
 
-        try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
+        try (var ignored = loginHold.guard(work(dad), "TAB1")) {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("page_changed");
         }
-        assertThat(tabControl.current(browser(dad.id()))).get().extracting(CdpTarget::id).isEqualTo("TAB1");
+        assertThat(tabControl.current(work(dad))).get().extracting(CdpTarget::id).isEqualTo("TAB1");
 
         action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", now));
         actions.saveAndFlush(action);
@@ -386,7 +394,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("로그인 카드가 끝나며 잠금을 곧 놓으면 화면 도구는 login_in_progress 로 거절하지 않고 풀리기를 기다렸다가 이어 간다(2026-12-16 실측의 경합)")
     void waitsForLoginHoldThenContinues() throws Exception {
         turnOn(dad);
-        var held = loginHold.hold(dad.id(), tabControl.running(browser(dad.id())).orElseThrow().browser().id());
+        var held = loginHold.hold(work(dad), tabControl.running(work(dad)).orElseThrow().browser().id());
         Thread release = Thread.ofVirtual().start(() -> {
             try {
                 Thread.sleep(300);
@@ -397,7 +405,7 @@ class McpBrowserTabToolsTest {
         });
         try {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).doesNotContain("login_in_progress");
-            assertThat(loginHold.held(dad.id())).isFalse();
+            assertThat(loginHold.held(work(dad))).isFalse();
         } finally {
             release.join();
             held.close();
@@ -453,7 +461,7 @@ class McpBrowserTabToolsTest {
             assertThat(actual).isEqualTo(base);
         }
         assertThat(service.calls).isEmpty();
-        assertThat(browsers.get(dad.id())).isEmpty();
+        assertThat(browsers.get(work(dad))).isEmpty();
     }
 
 
@@ -484,7 +492,6 @@ class McpBrowserTabToolsTest {
     @EnumSource(value = CheckTrigger.class, names = {"MANUAL"})
     @DisplayName("직접 돌린 먼저 살펴보기는 꺼진 브라우저도 켜고 화면을 읽지만 쓰기 조작은 거절한다")
     void checkTreeAcceptsBrowserTools(CheckTrigger trigger) throws Exception {
-        browsers.create(dad.id());
         control.setUser(current(dad), true);
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, trigger != CheckTrigger.MANUAL, Instant.now());
         check.attachRoot(run.id(), root);
@@ -513,7 +520,6 @@ class McpBrowserTabToolsTest {
     @Test
     @DisplayName("비서 제안 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
     void suggestRunReadsBrowserButRefusesLoginCard() throws Exception {
-        browsers.create(dad.id());
         control.setUser(current(dad), true);
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.TASK_SUGGEST, true, Instant.now());
         check.attachRoot(run.id(), root);
@@ -784,28 +790,6 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("묶음 조작의 첫 입력 뒤 사람이 가져오면 두 번째 입력을 보내지 않는다")
-    void humanTakesOverBetweenInputs() throws Exception {
-        turnOn(dad);
-        cdp.pageRead = page("https://mail.example.com/inbox", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"제목\",\"input_type\":\"text\",\"effect\":\"blocked\"}");
-        // 첫 입력을 한 뒤 사람이 가져온다. 서비스는 멈춤을 받은 조작을 한 단계에서 끝낸다
-        service.acting = act -> {
-            CompletableFuture.runAsync(() -> handovers.takeOver(dad.id(), null)).orTimeout(5, TimeUnit.SECONDS).join();
-            return new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 1, BrowserScreenLink.TAKEN));
-        };
-        var steps = act("e1", "type", "첫 입력");
-        ((ArrayNode)steps.get("steps")).addObject().put("ref", "e1").put("action", "type").put("text", "다음 입력");
-        readBeforeAction();
-        assertThat(text(call("browser_page_act", steps))).contains("taken_over");
-        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(BrowserScreenLink.ActStep::text)
-            .containsExactly("첫 입력", "다음 입력"));
-        // 멈춤은 따로 띄운 작업이 보낸다. 그 작업이 끝난 뒤에 본다
-        backgroundTasks.awaitIdle(Duration.ofSeconds(30));
-        assertThat(service.stops).containsExactly(service.acts.getFirst().actId());
-    }
-
-
-    @Test
     @DisplayName("승인 없이 글자를 넣고 사람 몫 단추 앞에서 멈춰, 넘기기 카드와 알림을 내고 그 탭을 지키며 「다 했어요」 로 이어 가고 알림을 읽음으로 바꾼다")
     void actTypesAndHandsOff() throws Exception {
         turnOn(dad);
@@ -840,7 +824,7 @@ class McpBrowserTabToolsTest {
 
         cdp.pages.removeIf(page -> page.id().equals("TAB1"));
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
-            .isEqualTo(HandoffCloseResult.CONTINUE);
+            .isEqualTo(HandoffCloseResult.RESUMED);
         assertThat(jdbc.queryForObject(unread, Integer.class, card.publicId())).isZero();
     }
 
@@ -935,7 +919,7 @@ class McpBrowserTabToolsTest {
 
         // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
-            .isIn(HandoffCloseResult.CONTINUE, HandoffCloseResult.RESUMED);
+            .isEqualTo(HandoffCloseResult.RESUMED);
     }
 
 
@@ -1266,14 +1250,17 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("다른 일이 브라우저 차례를 쥐었으면 그 일의 화면을 자기 대화의 카드로 넘기지 않고 차례를 기다리라고 거절한다")
+    @DisplayName("다른 일들이 브라우저를 모두 쓰면 그 화면을 자기 대화의 카드로 넘기지 않고 비기를 기다리라고 거절한다")
     void screenHandoffNeedsTurn() throws Exception {
         cdp.pageRead = page("https://mail.example.com/challenge", """
             {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
         turnOn(dad);
-        // 같은 사용자의 다른 대화 실행이 먼저 브라우저 차례를 쥐었다
-        AgentExecution other = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
-        assertThat(browserTurns.request(dad.id(), BrowserTurnKeys.of(other), conversation.id(), false).granted()).isTrue();
+        // 같은 사용자의 다른 일들이 자리를 모두 쓴다
+        jdbc.update("DELETE FROM user_browser");
+        for (int other = 1; other <= BrowserSeats.PER_USER; other++) {
+            AgentExecution busy = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+            assertThat(browserTurns.request(BrowserTurnKeys.browser(busy), false).granted()).isTrue();
+        }
         var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
 
         assertThat(text(call("browser_handoff", handoff))).contains("refused", "browser_turn_wait");
@@ -1667,9 +1654,15 @@ class McpBrowserTabToolsTest {
 
 
     private void turnOn(AppUser user) {
-        browsers.create(user.id());
-        browsers.start(user.id());
+        assertThat(seats.assign(work(user))).isTrue();
+        revival.ensureUsable(work(user), BrowserUse.AUTOMATION);
         control.setUser(current(user), true);
+    }
+
+
+    /** 아빠는 지금 도는 실행의 일이고, 엄마는 다른 사용자의 일이다. */
+    private BrowserKey work(AppUser user) {
+        return user == dad ? BrowserTurnKeys.browser(run) : BrowserKeys.browser(user.id());
     }
 
 

@@ -2,8 +2,8 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
-import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -55,9 +55,6 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
     BrowserTurnRequests requests;
 
     @Autowired
-    BrowserTurns turns;
-
-    @Autowired
     BrowserTurnHolders holders;
 
     @Autowired
@@ -71,16 +68,16 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("같은 사이트를 써도 로그인 카드를 유지하고 새 전이를 끈 뒤에만 카드를 닫아 하위 작업에 차례를 넘긴다")
+    @DisplayName("같은 사이트를 써도 로그인 카드를 유지하고 새 전이를 끈 뒤에만 카드를 닫아 앞 일의 자리를 비운다")
     void laterTurnOnSameSiteClosesEarlierLoginCard() {
-        runningBrowser();
         AgentExecution earlier = originTurn();
-        String earlierKey = BrowserTurnKeys.of(earlier);
+        BrowserKey earlierKey = BrowserTurnKeys.browser(earlier);
+        runningBrowser(earlierKey);
         assertThat(requests.refusal(earlier)).as("앞 turn 이 차례를 쥐고 로그인 화면을 만났다").isEmpty();
         UUID card = insertLogin(earlier, "naver.com");
-        turns.refresh(dad.id());
-        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).as("끝난 turn 이 사람 차지를 만드는 로그인 카드로 맡아 둔 자리를 지킨다").isEqualTo(HolderState.HANDED);
-        assertThat(turns.ahead(dad.id(), earlierKey)).contains(0);
+        turns.refresh(earlierKey);
+        assertThat(holders.state(earlierKey, charge.read(earlierKey))).as("끝난 turn 이 열린 로그인 카드로 자기 자리를 지킨다").isEqualTo(HolderState.WAITING);
+        assertThat(turns.ahead(earlierKey)).contains(0);
 
         AgentExecution later = originTurn();
         assertThat(later.conversationId()).isEqualTo(earlier.conversationId());
@@ -96,14 +93,14 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
         earlierLogins.siteUsed(later, "https://www.naver.com/");
 
         assertThat(outcomeOf(card)).as("사이트 사용만으로 로그인 대기를 끝내지 않는다").isNull();
-        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.HANDED);
+        assertThat(holders.state(earlierKey, charge.read(earlierKey))).isEqualTo(HolderState.WAITING);
 
         OverridableLiveProperties.during(settings, new WorkLoopSettings(false));
         earlierLogins.siteUsed(later, "https://www.naver.com/");
 
         assertThat(outcomeOf(card)).as("같은 사이트 키(등록 도메인)면 이어 가지 않는 닫힘으로 닫는다").isEqualTo("MOVED_ON");
-        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.GONE);
-        assertThat(requests.refusal(execution(subtask))).as("맡긴 하위 작업이 5분을 기다리지 않고 바로 차례를 받는다").isEmpty();
+        assertThat(holders.state(earlierKey, charge.read(earlierKey))).isEqualTo(HolderState.GONE);
+        assertThat(requests.refusal(execution(subtask))).as("맡긴 하위 작업은 자기 브라우저를 바로 받는다").isEmpty();
         release(mark);
     }
 
@@ -111,13 +108,13 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
     @Test
     @DisplayName("로그인 탭을 읽어도 카드와 차례를 유지하고 새 전이를 끈 뒤에만 카드를 닫아 차례를 놓는다")
     void readToolOnLeftTabClosesEarlierCard() {
-        runningBrowser();
         AgentExecution earlier = originTurn();
-        String earlierKey = BrowserTurnKeys.of(earlier);
+        BrowserKey earlierKey = BrowserTurnKeys.browser(earlier);
+        runningBrowser(earlierKey);
         assertThat(requests.refusal(earlier)).isEmpty();
         UUID card = insertLogin(earlier, "naver.com", "LOGIN-TAB", Instant.now());
-        turns.refresh(dad.id());
-        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.HANDED);
+        turns.refresh(earlierKey);
+        assertThat(holders.state(earlierKey, charge.read(earlierKey))).isEqualTo(HolderState.WAITING);
         AgentExecution later = originTurn();
         McpCaller caller = new McpCaller(dad, later, new McpCallContext("root-" + later.id(), "session-" + later.id(), "call_1"));
 
@@ -127,14 +124,14 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
         tabTools.read(caller, "LOGIN-TAB");
 
         assertThat(outcomeOf(card)).as("탭 읽기만으로 로그인 대기를 끝내지 않는다").isNull();
-        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.HANDED);
+        assertThat(holders.state(earlierKey, charge.read(earlierKey))).isEqualTo(HolderState.WAITING);
 
         OverridableLiveProperties.during(settings, new WorkLoopSettings(false));
         tabTools.read(caller, "LOGIN-TAB");
 
         assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
-        assertThat(holders.state(dad.id(), earlierKey, charge.read(dad.id()))).isEqualTo(HolderState.GONE);
-        assertThat(turns.ahead(dad.id(), earlierKey)).as("앞 turn 열쇠가 차례를 놓았다").isEmpty();
+        assertThat(holders.state(earlierKey, charge.read(earlierKey))).isEqualTo(HolderState.GONE);
+        assertThat(turns.ahead(earlierKey)).as("앞 turn 이 자리를 비웠다").isEmpty();
     }
 
 

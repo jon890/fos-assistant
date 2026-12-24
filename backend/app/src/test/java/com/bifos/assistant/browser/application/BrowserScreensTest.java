@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.application;
 
-import static com.bifos.assistant.testsupport.BrowserKeys.browser;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import java.util.UUID;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
@@ -69,7 +69,7 @@ class BrowserScreensTest {
         runtime = new FakeBrowserRuntime();
         service = service(repository);
         sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (browserKey, since) -> false,
-            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties()), Clock.systemUTC(), FakeBrowserService.ready(), mock(BrowserProfileStore.class), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 

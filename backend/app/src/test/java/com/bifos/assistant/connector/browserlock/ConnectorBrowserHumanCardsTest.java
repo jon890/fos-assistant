@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.browserlock;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -108,11 +110,11 @@ class ConnectorBrowserHumanCardsTest {
     void openPaymentCardHolds() {
         UUID card = card("PAYMENT", NOW.minusSeconds(30), null);
 
-        assertThat(cards.holding(owner.id(), STARTED, null)).isTrue();
+        assertThat(cards.holding(work(), STARTED, null)).isTrue();
 
         jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
             Timestamp.from(NOW), bytes(card));
-        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+        assertThat(cards.holding(work(), STARTED, null)).isFalse();
     }
 
 
@@ -123,7 +125,7 @@ class ConnectorBrowserHumanCardsTest {
         card("CONNECTION", NOW.minusSeconds(30), null);
         card("CAPTCHA", STARTED.minusSeconds(60), null);
 
-        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+        assertThat(cards.holding(work(), STARTED, null)).isFalse();
     }
 
 
@@ -132,11 +134,11 @@ class ConnectorBrowserHumanCardsTest {
     @DisplayName("로그인과 간편인증 카드는 띄운 뒤 10분 동안, 그 뒤에는 최근 원격 화면 입력이 있을 때 사람 차지다")
     void signInCardHoldsForTenMinutes(String need) {
         card(need, NOW.minus(Duration.ofMinutes(5)), null);
-        assertThat(cards.holding(owner.id(), STARTED, null)).isTrue();
+        assertThat(cards.holding(work(), STARTED, null)).isTrue();
 
         clock.set(NOW.plus(Duration.ofMinutes(6)));
-        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        assertThat(cards.holding(owner.id(), STARTED, NOW.plus(Duration.ofMinutes(4)))).isTrue();
+        assertThat(cards.holding(work(), STARTED, null)).isFalse();
+        assertThat(cards.holding(work(), STARTED, NOW.plus(Duration.ofMinutes(4)))).isTrue();
     }
 
 
@@ -145,10 +147,10 @@ class ConnectorBrowserHumanCardsTest {
     void viewingOldLoginDoesNotHold() {
         UUID key = card("LOGIN", NOW.minus(Duration.ofMinutes(11)), null);
 
-        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        logins.view(browser(owner.id()), key, null, origin.id());
+        assertThat(cards.holding(work(), STARTED, null)).isFalse();
+        logins.view(work(), key, null, origin.id());
 
-        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+        assertThat(cards.holding(work(), STARTED, null)).isFalse();
     }
 
 
@@ -159,14 +161,14 @@ class ConnectorBrowserHumanCardsTest {
         SimpleAuthPlan plan = new SimpleAuthPlan("example.com", List.of(new SimpleAuthPlan.Target("app", "인증 앱")), List.of(),
             new SimpleAuthPlan.Target("submit", "인증 요청"), null);
 
-        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        auths.view(browser(owner.id()), key, "example.com", plan);
+        assertThat(cards.holding(work(), STARTED, null)).isFalse();
+        auths.view(work(), key, "example.com", plan);
 
-        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
-        assertThat(auths.submit(browser(owner.id()), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
+        assertThat(cards.holding(work(), STARTED, null)).isFalse();
+        assertThat(auths.submit(work(), key, "example.com", plan, null, new SimpleAuthValues(Map.of()), origin.id()).step())
             .isEqualTo(Step.FORM);
 
-        assertThat(cards.holding(owner.id(), STARTED, null)).isFalse();
+        assertThat(cards.holding(work(), STARTED, null)).isFalse();
     }
 
 
@@ -176,6 +178,11 @@ class ConnectorBrowserHumanCardsTest {
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
         jdbc.update("DELETE FROM app_user WHERE email LIKE 'human-cards%@example.com'");
+    }
+
+
+    private BrowserKey work() {
+        return BrowserTurnKeys.browser(origin);
     }
 
 
