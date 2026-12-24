@@ -601,9 +601,16 @@ final class LoginEntry {
     /**
      * 카드를 닫기 전에 로그인 탭의 판단이 끝을 봐야 하는가. 로그인 탭이 있으면 값 칸을 보이는 단계만 빼고 모두 그렇다. 새 문서로 바뀐 직후에는 판단이 아직 없어
      * 판정 식의 단계({@code LEFT} 등)만 남으므로, 확인할 단계를 하나씩 고르지 않는다. 사람의 말만으로 닫으면 로그인하지 않은 채 일이 이어진다.
+     * 탭이 다른 사이트로 옮겨 갔으면({@link #strayed}) 단계가 값 칸이어도 카드는 칸을 가리고 보이므로 확인한다.
      */
     boolean unconfirmed() {
-        return tab != null && !finished && !reenter && !unsaved && (step == null || !VALUE_STEPS.contains(step));
+        return tab != null && !finished && !reenter && !unsaved && (strayed || !asksValues(step));
+    }
+
+
+    /** 카드가 값 칸을 보이는 단계인가. */
+    static boolean asksValues(LoginStep step) {
+        return step != null && VALUE_STEPS.contains(step);
     }
 
 

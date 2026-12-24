@@ -258,6 +258,45 @@ class LoginCardRepeatTest {
     }
 
 
+    /** 비서가 보던 탭이 로그인됐는지 알 수 없는 화면이다. {@code answer} 가 null 이면 판단이 실패한다. */
+    private void stuckIsUnclear(String answer) {
+        when(driver.inspect(browser(OWNER), STUCK)).thenReturn(Optional.of(form(SHOPPING, 7)));
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(Optional.of(
+            new LoginScreenDigest(SHOPPING, "쇼핑", 7, List.of(new LoginScreenDigest.Text(0, "로그인 회원가입")), List.of(), List.of())));
+        judge.answer.set(answer);
+    }
+
+
+    private void assertUnconfirmedUntilDone(LoginStep shown, String answer) {
+        UUID key = UUID.randomUUID();
+        stuckIsUnclear(answer);
+        LoginCardState card = viewed(key);
+        assertThat(card.step()).isEqualTo(shown);
+        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
+
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
+        assertThat(finish.continueUnconfirmed(browser(OWNER), key)).as("그대로 이어서 하기는 열려 있고, 확인된 마침은 아니다").isFalse();
+
+        stuckShowsOrders();
+        finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭 없이 비서가 보던 탭의 판단이 실패한 카드는 「로그인을 마쳤어요」 로 닫지 않고 확인하지 못했다고 알리며, 그대로 이어서 할 수 있다")
+    void doneIsUnconfirmedWhenStuckTabJudgingFails() {
+        assertUnconfirmedUntilDone(LoginStep.UNKNOWN, null);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭 없이 비서가 보던 탭이 로그인하지 않은 홈인 카드도 「로그인을 마쳤어요」 로 닫지 않고 확인하지 못했다고 알린다")
+    void doneIsUnconfirmedOnLoggedOutStuckTab() {
+        assertUnconfirmedUntilDone(LoginStep.NOT_LOGIN, "{\"login\": false, \"done\": false}");
+    }
+
+
     @Test
     @DisplayName("(c) 휴대폰 승인 뒤 비서가 보던 탭이 판단 입력 상한을 넘는 큰 쇼핑 화면으로 넘어가도 요소를 덜어 로그인 화면이 아님을 판단하고 카드가 스스로 끝난다")
     void approvalCardFinishesOnBigScreen() {

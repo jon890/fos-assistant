@@ -371,7 +371,7 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
-    @DisplayName("첫 제출 뒤 넘어가는 중에 화면이 다른 사이트로 가면 로그인 칸이 보여도 받은 값을 넣거나 저장하지 않고 지우며, 까닭을 카드에 단다")
+    @DisplayName("첫 제출 뒤 넘어가는 중에 화면이 다른 사이트로 가면 로그인 칸이 보여도 받은 값을 넣거나 저장하지 않고 지우며, 까닭을 카드에 달고 「로그인을 마쳤어요」 도 거절한다")
     void movingThenOtherSiteDropsHeldValues() {
         UUID key = UUID.randomUUID();
         firstSubmitMoving(key);
@@ -392,6 +392,9 @@ class BrowserLoginsUnjudgedTest {
         assertThat(held).containsOnly((byte)0);
         assertThat(card.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
         assertThat(card.fields()).as("옮겨 간 사이트의 칸은 보이지 않는다").isEmpty();
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+        assertStillOpen(key);
     }
 
 

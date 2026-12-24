@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
@@ -30,8 +31,7 @@ public class CardLoginFinish {
      * 수 있다({@link #continueUnconfirmed}, docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
      * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다. 값 칸을 보이는 단계는 사람의 말을 믿고 지나간다.
      *
-     * <p>카드가 보던 화면은 로그인 탭이 있으면 그 탭이고, 없으면 비서가 보던 멈춘 탭이다. 멈춘 탭에서는 판단이 아직 사람 할 일(승인 기다림)로 볼 때만 닫지
-     * 않는다. Control Plane 이 다시 떠 진행 기록이 없으면 카드를 읽을 때처럼 새로 만든다.
+     * <p>카드가 보던 화면은 로그인 탭이 있으면 그 탭이고, 없으면 비서가 보던 멈춘 탭이다. 멈춘 탭의 카드도 값 칸을 보이지 않으면 끝일 때만 지나간다. Control Plane 이 다시 떠 진행 기록이 없으면 카드를 읽을 때처럼 새로 만든다.
      *
      * @param stuckTab 넘기기가 남긴 탭. 없으면 null
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
@@ -42,10 +42,11 @@ public class CardLoginFinish {
             log.info("card login finish refused reason=following");
             throw BrowserLogins.busy();
         }
+        LoginCardState card = null;
         if (stuckTab != null && origin != null) {
             try {
                 // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
-                logins.view(browserKey, key, stuckTab, origin);
+                card = logins.view(browserKey, key, stuckTab, origin);
             } catch (ApiException ex) {
                 log.debug("card login view before finish skipped code={}", ex.code());
             }
@@ -73,11 +74,8 @@ public class CardLoginFinish {
                 return;
             }
             if (entry.tab == null) {
-                if (stuckTab != null && (entry.approvalSeen || entry.shown == null || entry.step == LoginStep.HUMAN)) {
-                    judging.forgetUnfinished(entry, stuckTab);
-                    if (judging.statusOn(entry, stuckTab).filter(JudgeStatus.HUMAN::equals).isPresent()) {
-                        throw entry.unclearHuman ? unconfirmed(entry, JudgeStatus.HUMAN) : notDone(entry, "human step");
-                    }
+                if (stuckTab != null) {
+                    requireStuckDone(entry, stuckTab, card);
                 }
                 return;
             }
@@ -121,9 +119,32 @@ public class CardLoginFinish {
     }
 
 
+    /**
+     * 로그인 탭이 없는 카드다. 비서가 보던 탭을 새로 판단해 끝이 아니면 거절한다. 값 칸을 보이는 카드면 사람의 말을 믿고, 승인을 기다리던 카드일 때만 아직 사람 할
+     * 일이 남았는지 본다. 이 카드의 단계는 진행 기록에 적지 않으므로 방금 읽은 카드로 안다.
+     *
+     * @param card 방금 읽은 카드. 읽지 못했으면 null 이다
+     */
+    private void requireStuckDone(LoginEntry entry, String stuckTab, LoginCardState card) {
+        boolean values = card != null && LoginEntry.asksValues(card.step());
+        if (values && !entry.approvalSeen && entry.shown != null) {
+            return;
+        }
+        judging.forgetUnfinished(entry, stuckTab);
+        JudgeStatus status = judging.statusOn(entry, stuckTab).orElse(null);
+        if (!values || status == JudgeStatus.HUMAN) {
+            requireDone(entry, status);
+        }
+    }
+
+
     /** 카드가 보던 화면을 새로 판단해 끝이 아니면 거절한다. */
     private void requireDone(LoginEntry entry) {
-        JudgeStatus status = logins.confirmApproval(entry).orElse(null);
+        requireDone(entry, logins.confirmApproval(entry).orElse(null));
+    }
+
+
+    private static void requireDone(LoginEntry entry, JudgeStatus status) {
         if (status == JudgeStatus.DONE) {
             return;
         }

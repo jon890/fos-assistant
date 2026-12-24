@@ -2397,6 +2397,24 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("열어 둔 로그인 탭이 다른 사이트의 로그인 화면으로 옮겨 가 낸 값을 넣지 않은 카드는 「로그인을 마쳤어요」 를 눌러도 닫지 않는다")
+    void doneIsRefusedOnMovedAwayTab() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+
+        assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+
+        assertThat(finish.loggedIn(browser(OWNER), KEY)).isFalse();
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("열어 둔 로그인 탭이 다른 사이트의 칸 없는 사람 할 일 화면으로 옮겨 간 뒤 낸 값은 넣지 않고, 카드를 확인했다는 줄로 접지 않고 까닭을 돌려준다")
     void submitAfterLoginTabMovedToHumanStepIsNotFolded() throws Exception {
         refusePress = true;
