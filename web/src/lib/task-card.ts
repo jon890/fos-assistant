@@ -66,7 +66,7 @@ export type TaskCard = {
   workId: number | null;
   /** 카드를 붙일 비서 답의 실행 번호다 */
   answerExecutionId: number | null;
-  /** `/` 스킬을 맡긴 질문 메시지다. 예약 작업과 브리핑에서 생긴 일 카드는 두 자리 값이 모두 비어 있다 */
+  /** `/` 스킬을 맡긴 질문 메시지다. 예약 작업과 브리핑에서 생긴 일 카드는 두 자리 값이 모두 비어 있어 끝나면 결과 답 아래로 간다 */
   anchorMessageId: number | null;
   /** 일의 하위 작업이 모두 끝나 결과 답을 기다리거나 쓰는 중이다 */
   summarizing: boolean;
@@ -156,6 +156,17 @@ export function taskStoppable(
     taskActive(card) ||
     (card.state === "TIMED_OUT" &&
       (!card.subtasks?.length || card.subtasks.some(subtaskOpen)))
+  );
+}
+
+/**
+ * 끝난 카드인가. 로그인 만료로 끝난 카드도 든다. 시작하지 않은 계획과 나중에 하기로 멈춘 카드는 끝나지 않았다.
+ */
+export function taskEnded(
+  card: Pick<TaskCard, "state"> & Partial<Pick<TaskCard, "subtasks">>,
+): boolean {
+  return (
+    card.state !== "PLAN" && card.state !== "DEFERRED" && !taskStoppable(card)
   );
 }
 
