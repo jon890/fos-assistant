@@ -425,14 +425,22 @@ describe("섹터 조회 모듈의 SDK와 HTTP", () => {
     });
     try {
       await session(async (fake, client) => {
+        const issueToken = fake.routes.get(
+          "POST /oauth2/token",
+        ) as () => Response;
+        fake.routes.set("POST /oauth2/token", () => {
+          // 토큰 발급에 20ms 가 걸린 것으로 한다.
+          skipped.skipped += 20;
+          return issueToken();
+        });
         fake.routes.set("GET /api/v1/sectors", () => {
           expire();
           return new Promise<Response>(() => {});
         });
         await expectFailure(client, "TOSSINVEST_NETWORK", "list_sectors");
         expect(fake.seen("GET")).toHaveLength(1);
-        // 토큰 발급과 섹터 요청이 같은 deadline 의 남은 시간을 받는다.
-        expect(limits).toEqual([50, 50]);
+        // 섹터 요청은 새 제한 시간이 아니라 토큰 발급이 쓰고 남은 시간을 받는다.
+        expect(limits).toEqual([50, 30]);
       }, 50);
     } finally {
       timeout.mockRestore();
