@@ -370,6 +370,18 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("포인트를 쓰면 쿠폰이 빠져 카드의 합계가 20,000원으로 커지면 기준 합계 18,000원만큼의 포인트도 그 카드의 줄로 읽은 것이고 2,000원을 청구한다")
+    void cardTotalAboveBaseCoversWholePoints() {
+        var preferred = new LastChoice.Preferred(CARD.id(), 18000L, null, false);
+        var read = gifted(new Terms(0L, 2000L, "집", true, 30000L, 30000L, true, List.of(CARD), true, 20000L, 18000L, 1, List.of(), null, null, preferred,
+            List.of(new Combination(null, 0L, 2000L, 18000L, null), new Combination(CARD.id(), null, 0L, 20000L, null))));
+        assertThat(read.quoted()).isTrue();
+        assertThat(read.selection()).isEqualTo(paying(18000, CARD.id()));
+        assertThat(read.choose(GIFT, paying(18000, CARD.id()), "BUY", NOW).price()).isEqualTo(new Price(20000, 2000));
+    }
+
+
+    @Test
     @DisplayName("18,000원 조합을 맡긴 뒤 주문서가 18,001원이면 기준 합계나 다른 조합이 아니라 맡긴 조합의 합계에서 오른 것으로 본다")
     void comparesWithChosenCombination() {
         var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(OTHER.id(), 0L, 500L, 19500L, null),

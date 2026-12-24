@@ -403,10 +403,10 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
         /**
          * 이 카드와 포인트의 줄을 읽었는가. 포인트가 그 줄의 합계보다 커서 고를 수 없어도, 다시 읽어 달라질 것이 없으므로 읽은 것이다.
-         * 기준 합계를 포인트로 모두 내는 것은 카드 없는 다른 조합이라, 카드로 결제한 합계만 읽었으면 읽은 것이 아니다.
+         * 기준 합계를 포인트로 모두 내는 것은 카드 없는 다른 조합이라, 카드로 낼 돈이 남지 않는 카드의 줄만 읽었으면 읽은 것이 아니다.
          */
         boolean covers(UUID cardId, long points) {
-            return nearest(cardId, points).filter(row -> !row.available() || !whole(points) || row(null, points).isPresent()).isPresent();
+            return combinationOf(cardId, points).isPresent() || nearest(cardId, points).isPresent() && (!whole(points) || row(null, points).isPresent());
         }
 
 
