@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -22,61 +23,61 @@ public class BrowserWorkPages {
 
 
     /** 비서가 그 탭에서 이 주소의 화면으로 일했다. {@code https} 공개 웹 주소만 적는다. 돌아가지 못했다는 표시는 어느 주소로 일했든 지운다. */
-    public void visit(Long userId, String tab, String url) {
-        if (userId == null || tab == null || url == null) {
+    public void visit(BrowserKey browserKey, String tab, String url) {
+        if (tab == null || url == null) {
             return;
         }
         boolean remembered = url.regionMatches(true, 0, "https://", 0, 8) && !BrowserTabControl.nonPublicAddress(url);
         synchronized (pages) {
-            notReturned.remove(key(userId, tab));
+            notReturned.remove(key(browserKey, tab));
             if (remembered) {
-                pages.put(key(userId, tab), url);
+                pages.put(key(browserKey, tab), url);
             }
         }
     }
 
 
     /** 로그인을 마쳤지만 그 탭이 작업 주소로 돌아가지 못하고 다른 화면({@code url})에 남았다. 보통 로그인 화면이다. 비서가 그 탭에서 화면을 다시 열면 지운다. */
-    public void notReturned(Long userId, String tab, String url) {
-        if (userId == null || tab == null || url == null) {
+    public void notReturned(BrowserKey browserKey, String tab, String url) {
+        if (tab == null || url == null) {
             return;
         }
         synchronized (pages) {
-            notReturned.put(key(userId, tab), url);
+            notReturned.put(key(browserKey, tab), url);
         }
     }
 
 
     /** 그 탭의 지금 화면({@code url})이 로그인을 마친 뒤 작업 주소로 돌아가지 못하고 남은 화면인가. 다른 화면으로 옮겨 갔으면 거짓이다. */
-    public boolean leftOnLogin(Long userId, String tab, String url) {
-        if (userId == null || tab == null || url == null) {
+    public boolean leftOnLogin(BrowserKey browserKey, String tab, String url) {
+        if (tab == null || url == null) {
             return false;
         }
         synchronized (pages) {
-            return url.equals(notReturned.get(key(userId, tab)));
+            return url.equals(notReturned.get(key(browserKey, tab)));
         }
     }
 
 
     /** 그 탭에서 비서가 마지막으로 일하던 주소다. 적은 것이 없으면 빈 값이다. */
-    public Optional<String> last(Long userId, String tab) {
-        if (userId == null || tab == null) {
+    public Optional<String> last(BrowserKey browserKey, String tab) {
+        if (tab == null) {
             return Optional.empty();
         }
         synchronized (pages) {
-            return Optional.ofNullable(pages.get(key(userId, tab)));
+            return Optional.ofNullable(pages.get(key(browserKey, tab)));
         }
     }
 
 
     /** 그 탭의 기억을 지운다. */
-    public void forget(Long userId, String tab) {
-        if (userId == null || tab == null) {
+    public void forget(BrowserKey browserKey, String tab) {
+        if (tab == null) {
             return;
         }
         synchronized (pages) {
-            pages.remove(key(userId, tab));
-            notReturned.remove(key(userId, tab));
+            pages.remove(key(browserKey, tab));
+            notReturned.remove(key(browserKey, tab));
         }
     }
 
@@ -91,7 +92,7 @@ public class BrowserWorkPages {
     }
 
 
-    private static String key(Long userId, String tab) {
-        return userId + "\n" + tab;
+    private static String key(BrowserKey browserKey, String tab) {
+        return browserKey.userId() + "\n" + tab;
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
@@ -92,6 +93,7 @@ public class PurchasePaymentExecutions {
     private final HandoffOpenings openings;
     /** 결제 묶음 전이다. {@code connector.payment} 가 이 클래스를 쓰므로 늦게 꺼낸다(설계 DECISION37). */
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
+    private final CardBrowserKeys browserKeys;
 
 
     /** 사용자와 카드 행을 잠근 승인 트랜잭션에서만 부른다. */
@@ -241,7 +243,7 @@ public class PurchasePaymentExecutions {
         }
         var evidence = paid.evidence();
         // 먼저 돌려받은 탭 화면을 판단 한 번으로 본다. 완료로 읽히지 않을 때만 결제 내역을 한 번 읽는다(설계 「인증 뒤 주문 확인」)
-        boolean onScreen = read && screens.completed(userId, paid.originExecutionId(), paid.productOfferId(), evidence);
+        boolean onScreen = read && screens.completed(browserKeys.of(userId, paid.originExecutionId(), actionId), paid.originExecutionId(), paid.productOfferId(), evidence);
         var receipt = read && !onScreen ? readReceipt(actionId, evidence, paid.consumedAt()) : null;
         tx.executeWithoutResult(status -> {
             users.findByIdForUpdate(userId).orElseThrow(ConnectorActionDetails::notFound);
