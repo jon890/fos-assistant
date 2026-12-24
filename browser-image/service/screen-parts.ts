@@ -68,6 +68,82 @@ export const screenParts = () => {
       : "";
   };
 
+  // 비밀 칸을 가리는 이름과 자동 완성 값이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
+  const SECRET_AUTOCOMPLETE =
+    /current-password|new-password|one-time-code|cc-/i;
+  const SECRET_LABEL =
+    /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
+  /** 이름이 비밀 칸의 이름인가. */
+  const secretName = (name) => SECRET_LABEL.test(name);
+  /** 비밀번호, 인증번호, 카드 칸인가. 값이 화면에 보이는지는 보지 않는다. */
+  const secretField = (el, name) =>
+    (el.getAttribute("type") || "").toLowerCase() === "password" ||
+    SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") ||
+    secretName(name);
+  /** 입력 칸의 이름이다. */
+  const fieldName = (el) =>
+    el.getAttribute("aria-label") ||
+    labelText(el) ||
+    el.getAttribute("placeholder") ||
+    el.getAttribute("name") ||
+    "";
+  /** 서버가 저장한 본인 정보를 넣은 결제 창인가(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다. */
+  const identityFilled = () =>
+    document.documentElement.hasAttribute("data-fos-identity") ||
+    performance.getEntriesByName("data-fos-identity").length > 0;
+
+  // 비밀번호 칸이던 칸을 이 문서가 열려 있는 동안 기억한다. "비밀번호 보기" 를 켜면 종류가 text 로 바뀌어 이름만으로는 모를 수 있다.
+  // 실행 공간마다 따로 남고 페이지 스크립트는 보지 못한다
+  const passwords = () =>
+    (globalThis.__fosPasswords ||= {
+      fields: new WeakSet(),
+      roots: new WeakSet(),
+    });
+  /** 지금 있는 비밀번호 칸을 기억하고, 뒤에 생기거나 종류가 바뀌는 칸도 지켜본다. */
+  const watchPasswords = () => {
+    const { fields, roots } = passwords();
+    const note = (root) => {
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) watch(el.shadowRoot);
+        if (el.localName === "input" && el.type === "password") fields.add(el);
+      }
+    };
+    const watch = (root) => {
+      note(root);
+      if (roots.has(root)) return;
+      roots.add(root);
+      new MutationObserver((records) => {
+        for (const { type, target, oldValue, addedNodes } of records) {
+          if (type === "attributes") {
+            if (
+              target.localName === "input" &&
+              (oldValue?.toLowerCase() === "password" ||
+                target.type === "password")
+            )
+              fields.add(target);
+            continue;
+          }
+          for (const node of addedNodes) {
+            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+            if (node.localName === "input" && node.type === "password")
+              fields.add(node);
+            note(node);
+            if (node.shadowRoot) watch(node.shadowRoot);
+          }
+        }
+      }).observe(root, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["type"],
+        attributeOldValue: true,
+      });
+    };
+    watch(document);
+  };
+  /** 지켜보는 동안 비밀번호 칸이었던 적이 있는가. */
+  const wasPassword = (el) => passwords().fields.has(el);
+
   // 누를 자리다. 여러 줄로 감긴 글은 전체 상자의 가운데가 글 밖일 수 있어 첫 줄의 가운데를 본다
   const pointOf = (el) => {
     const lines = Array.from(el.getClientRects()).filter(
@@ -268,6 +344,12 @@ export const screenParts = () => {
     listed,
     labelText,
     caption,
+    secretName,
+    secretField,
+    fieldName,
+    identityFilled,
+    watchPasswords,
+    wasPassword,
     topAt,
     shownPoint,
     blockOf,

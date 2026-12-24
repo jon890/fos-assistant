@@ -1,5 +1,6 @@
 import { limits } from "./read-values.ts";
 import { loginScreen } from "./login-screen.ts";
+import { photoSafe } from "./photo-check.ts";
 import { screenParts } from "./screen-parts.ts";
 
 // 일반 화면 이동과 조작은 주소에 들어 있는 낱말로 제한하지 않는다.
@@ -51,6 +52,8 @@ const readPage = (
 ) => {
   const parts = screenParts();
   const { visible, selector, labelText, topAt, blockOf } = parts;
+  // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
+  if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
@@ -62,13 +65,8 @@ const readPage = (
   // 고르기 칸 하나와 한 화면에서 돌려줄 선택지 이름 수의 상한이다
   const MAX_OPTIONS = limits.MAX_OPTIONS;
   const MAX_ALL_OPTIONS = limits.MAX_ALL_OPTIONS;
-  const SECRET_AUTOCOMPLETE =
-    /current-password|new-password|one-time-code|cc-/i;
-  // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
   // 요소 수 상한 뒤에 구매 준비 단추의 자리를 남길 때만 보는 이름이다. 사람 몫은 정하지 않는다(사용자 결정 2026-12-15)
   const PURCHASE_HINT = /구매|주문|buy|purchase|checkout/i;
-  const SECRET_LABEL =
-    /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
   // 글을 max 자(UTF-16 단위)까지 자른다. 이모지 같은 서로게이트 쌍이 상한에 걸리면 그 쌍 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로
   // 바꾼다. 짝 없는 서로게이트가 도구 답 JSON 에 들어가면 Hermes 가 해석하지 못한다. 서버(PageReadScript.clip)도 같은 규칙으로 자른다
   const LONE_SURROGATE =
@@ -102,11 +100,7 @@ const readPage = (
     const aria = el.getAttribute("aria-label");
     if (aria) return clip(aria);
     if (kind === "input" || kind === "select" || kind === "textarea") {
-      return clip(
-        labelText(el) ||
-          el.getAttribute("placeholder") ||
-          el.getAttribute("name"),
-      );
+      return clip(parts.fieldName(el));
     }
     if (el.tagName.toLowerCase() === "input")
       return clip(el.value || el.getAttribute("alt"));
@@ -131,27 +125,18 @@ const readPage = (
     ).get.call(form);
   const reasonOf = (el, kind, label) => {
     if (kind === "input" || kind === "select" || kind === "textarea") {
-      const type = (el.getAttribute("type") || "").toLowerCase();
-      if (
-        type === "password" ||
-        SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") ||
-        SECRET_LABEL.test(label)
-      )
-        return "secret";
-      return null;
+      return parts.secretField(el, label) ? "secret" : null;
     }
     return null;
   };
   const textField = (el) =>
     el.tagName === "TEXTAREA" ||
     (el.tagName === "INPUT" && ["text", "search", "url"].includes(el.type));
-  // 서버가 저장한 본인 정보를 넣은 결제 창이다(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다
-  const identityFilled =
-    document.documentElement.hasAttribute("data-fos-identity") ||
-    performance.getEntriesByName("data-fos-identity").length > 0;
+  const identityFilled = parts.identityFilled();
   const protectedValue = (el, row) =>
     identityFilled ||
     row.reason === "secret" ||
+    parts.wasPassword(el) ||
     ["password", "email", "tel"].includes(el.type) ||
     ["email", "tel"].includes(el.inputMode) ||
     /^(?:disc|circle|square)$/.test(getComputedStyle(el).webkitTextSecurity) ||
@@ -1668,7 +1653,7 @@ const readPage = (
       !reason &&
       (purchaseAssigned ||
         (!reserved.test(label) && !reserved.test(clip(el.innerText)))) &&
-      !(kind === "editor" && SECRET_LABEL.test(label))
+      !(kind === "editor" && parts.secretName(label))
     )
       row.delegatable = true;
     if (toggleOf(el, kind)) {
@@ -2169,57 +2154,6 @@ const readPage = (
   const raw = ((document.body && document.body.innerText) || "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  // 사진을 찍어도 되는지 본다(「PR4 화면 사진」). 사진은 끼워진 화면(iframe)과 shadow DOM 까지 담으므로 그 안도 본다.
-  // 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있는지만 보고 값은 돌려주지 않는다. 안을 볼 수 없는 다른 출처의 끼워진 화면은
-  // 주소(frames)를 돌려주어 서버가 탭 주소와 같은 판정을 한다
-  // 브라우저가 정리한 종류(el.type)로 본다. 모르는 type 값은 text 로 바뀐다. 값이 가려지거나 글로 보이지 않는 종류만 빼고
-  // 나머지(글자, 숫자, 날짜·달 같은)는 값이 화면에 보이므로 모두 본다
-  const HIDDEN_VALUE_TYPES = [
-    "password",
-    "hidden",
-    "checkbox",
-    "radio",
-    "button",
-    "submit",
-    "reset",
-    "image",
-    "file",
-    "range",
-    "color",
-  ];
-  const frames = [];
-  // 본인 정보를 넣은 결제 창은 칸이 글로 바뀌어도 값이 보일 수 있어 그 문서를 벗어날 때까지 찍지 않는다
-  let secretFilled = identityFilled;
-  let framesTruncated = false;
-  const inspect = (root, depth) => {
-    for (const el of root.querySelectorAll("*")) {
-      if (el.shadowRoot && depth < 5) inspect(el.shadowRoot, depth + 1);
-      else if (el.shadowRoot) framesTruncated = true;
-      const tag = el.tagName.toLowerCase();
-      if (
-        tag === "input" &&
-        !HIDDEN_VALUE_TYPES.includes(el.type) &&
-        el.value !== "" &&
-        visible(el) &&
-        reasonOf(el, "input", labelOf(el, "input")) === "secret"
-      )
-        secretFilled = true;
-      if ((tag === "iframe" || tag === "frame") && visible(el)) {
-        let inner = null;
-        try {
-          inner = el.contentDocument;
-        } catch (ignored) {
-          inner = null;
-        }
-        // 다섯 겹보다 깊거나 50개를 넘으면 다 보지 못했으므로 잘렸다고 알려 찍지 않게 한다
-        if (inner && depth < 5) inspect(inner, depth + 1);
-        else if (!inner && frames.length < 50)
-          frames.push(String(el.src || ""));
-        else framesTruncated = true;
-      }
-    }
-  };
-  inspect(document, 0);
   // SPA 에서 주소가 그대로인 채 로그인 창이 바뀔 수 있다. 값과 같은 실행에서 값 없는 로그인 판단 입력도 얻는다.
   // 요약을 만들지 못하면 빼고 돌려준다. 서버가 값만 가리고 본문과 요소는 그대로 준다
   const judged = () => {
@@ -2238,9 +2172,6 @@ const readPage = (
     // 끼워진 화면과 합쳐 읽어도 되는가. frames.ts 만 보고 응답에는 넣지 않는다
     mergeable: !purchaseAssigned && !authentication && !orderScreen(),
     authentication_required: authentication,
-    secret_filled: secretFilled,
-    frames,
-    frames_truncated: framesTruncated,
     url: location.href,
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),
@@ -2266,6 +2197,7 @@ export function selectorEngine(): string {
     readableAddress,
     submittableAddress,
     screenParts,
+    photoSafe,
   ) => {
     const find = (root, selector) => {
       const binary = atob(selector.replace(/-/g, "+").replace(/_/g, "/"));
@@ -2274,6 +2206,9 @@ export function selectorEngine(): string {
           Uint8Array.from(binary, (c) => c.charCodeAt(0)),
         ),
       );
+      // 사진을 찍어도 되는 문서면 그 뿌리를 돌려준다
+      if (command.op === "photo")
+        return photoSafe(screenParts) ? document.documentElement : null;
       const found = read(
         { ...command, op: "locate" },
         limits,
@@ -2291,7 +2226,7 @@ export function selectorEngine(): string {
       },
     };
   };
-  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()},${screenParts.toString()})`;
+  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()},${screenParts.toString()},${photoSafe.toString()})`;
 }
 
 /** 선택자 엔진에 넘길 선택자다. engine 은 그 연결에 등록한 엔진 이름이다. 본문에 선택자 문법의 글자가 남지 않게 base64url 로 싼다. */

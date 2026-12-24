@@ -74,8 +74,8 @@ class BrowserTabControlTest {
         "elements_truncated":false}}}
         """;
 
-    /** 사진을 찍어도 되는 화면의 판정 칸이다. 비밀 칸에 값이 없고 안을 볼 수 없는 끼워진 화면도 없다. */
-    private static final String SAFE_SHOT = "\"elements_truncated\":false,\"secret_filled\":false,\"frames\":[],\"frames_truncated\":false";
+    /** 사진을 찍어도 되는 화면이라고 가짜 서비스에 알리는 칸이다. */
+    private static final String SAFE_SHOT = "\"elements_truncated\":false,\"safe\":true";
 
     private final FakeCdp ownerCdp = new FakeCdp();
     private final FakeCdp otherCdp = new FakeCdp();

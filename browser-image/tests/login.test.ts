@@ -7,12 +7,11 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { frameNumber } from "../service/frames.ts";
 import { BrowserWindows } from "../service/windows.ts";
 import test from "node:test";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { connectBrowser, ScreenCdp } from "../service/stream-cdp.ts";
-import { chromium } from "playwright-core";
+import { selectors, chromium } from "playwright-core";
 import { safeClose } from "../service/dialogs.ts";
 import { LoginService } from "../service/login-service.ts";
 import { loginWatch } from "../service/login-watch.ts";
@@ -26,6 +25,8 @@ import {
 } from "../service/protocol.ts";
 import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { validateLogin, MAX_AUTH_APPS } from "../service/login-request.ts";
+import { frameNumber } from "../service/frames.ts";
+import { selectorEngine } from "../service/page-read.ts";
 import { loginScreenExpression } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
@@ -780,6 +781,11 @@ test(
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
     t.after(() => browser.close());
+    await selectors.register(
+      "foslogin",
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
     const context = await browser.newContext();
     const page = await context.newPage();
     const other = await context.newPage();
@@ -1861,7 +1867,7 @@ test(
         session,
         page.url(),
         { ownedSites: [] },
-        photo,
+        photo ? { engine: "foslogin" } : null,
         AbortSignal.timeout(5000),
       );
     const hidden = async (when: string) => {

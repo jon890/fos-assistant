@@ -221,7 +221,7 @@ final class PageReadScript {
         }
         return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
-            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value),
+            value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")),
             "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false),
             paymentRule(value.path("payment_rule").asString("")));
     }
@@ -290,14 +290,6 @@ final class PageReadScript {
         if (truncated) {
             element.put("options_truncated", true);
         }
-    }
-
-
-    /** 비밀 칸에 값이 있거나 검사하지 못한 프레임이 있으면 사진을 막는다. 판정이 누락되거나 잘린 경우도 같다. */
-    private static boolean shotUnsafe(JsonNode value) {
-        JsonNode frames = value.path("frames");
-        return !value.path("secret_filled").isBoolean() || value.path("secret_filled").asBoolean()
-            || !frames.isArray() || !frames.isEmpty() || value.path("frames_truncated").asBoolean(true);
     }
 
 
