@@ -136,7 +136,8 @@ test("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름
   state.handoffs = [];
   await done.click();
 
-  await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
+  // 단추가 보낸 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 보낸 글을 안다
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
   );
 });
