@@ -14,6 +14,7 @@ from unittest import mock
 from dashboard_profile_api_support import (DEMO, DEMO_VALUE, OTHER, OTHER_VALUE, REMOTE, REMOTE_URL, REMOTE_VALUE,
                                            remote_connector)
 import dashboard_profile_api_support as support
+from plugin_loading import patch_plugin
 from test_connector_launcher_relay import FAKE, Launched
 
 VALUES_URL = "http://127.0.0.1:9/internal/connector-values"
@@ -69,7 +70,7 @@ class RelayBindingTest(RelayFixture):
         self.assertIs(again.body["changed"], False)
 
     def test_vault_only_install_is_refused(self):
-        """보관 파일을 읽던 `bind.vault` 만의 설치는 로컬과 원격 모두 400 이고 아무것도 쓰지 않는다(설계 「PR3c 구현 개정」)."""
+        """보관 파일을 읽던 `bind.vault` 만의 설치는 로컬과 원격 모두 400 이고 아무것도 쓰지 않는다(설계 「구현하며 정한 것」)."""
         before = self.tree("alice")
         self.assertEqual(self.install().status_code, 400)
         self.assertEqual(self.install(REMOTE, "c3").status_code, 400)
@@ -258,12 +259,15 @@ class RemoteRelayBindingTest(RelayFixture):
         self.assertEqual(self.tree("alice"), before)
 
     def test_relay_definition_values_are_never_read_from_env(self):
-        """원격 중계 정의 바인딩의 값을 `.env` 에서 읽지 않는다. 실행 밖 호출은 Control Plane 이 본문에 넣는다."""
+        """원격 중계 정의 바인딩의 값을 `.env` 에서 읽지 않는다. 본문에 값이 없는 실행은 도구를 부르지 않고 멈춘다."""
         self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 200)
-        state = json.loads(self.state_path.read_text(encoding="utf-8"))
-        manifest = self.plugin._connector_manifest(REMOTE)
-        with self.assertRaises(ValueError):
-            self.plugin.connector_launch._binding_env(self.root / "alice", manifest, state[REMOTE])
+        (self.root / "alice/.env").write_text("REMOTE_TOKEN=%s\n" % REMOTE_VALUE, encoding="utf-8")
+        with patch_plugin(self.plugin, "_mcp_sdk_problem", return_value=None), \
+                patch_plugin(self.plugin, "_run_connector_execute") as runner:
+            response = self.request("/api/connectors/%s/execute" % REMOTE, "POST", token="valid", full_response=True,
+                                    body={"profile": "alice", "hermes_tool": "mcp__remote__list_items", "args": {}})
+            runner.assert_not_called()
+        self.assertEqual((response.status_code, response.body["ok"], response.body["error"]), (200, False, "unavailable"))
 
     def test_detaching_remote_relay_binding_removes_definition(self):
         """원격 중계 정의 바인딩을 떼면 서버와 이름 대응의 도구가 빠진다."""
