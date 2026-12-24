@@ -55,15 +55,17 @@ CONNECTOR_DETACHED = ".fos-connector-detached.json"
 POLICY_PLUGIN = "fos-ctx"
 
 
-def _left_server(plugin: str, manifest: dict | None, servers: dict, marks: dict) -> tuple[str, dict] | None:
+def _left_server(plugin: str, manifest: dict | None, servers: dict, marks: dict,
+                 taken: set[str]) -> tuple[str, dict] | None:
     """소유 기록 없이 설정에 남은 이 플러그인의 서버 이름과 켜진 정의다. 없으면 None 이다.
 
     붙이기는 설정을 소유 기록보다 먼저 쓰므로 그 사이에 멈추면 이렇게 남는다. 이 plugin 만 쓰는 모양인지 본다.
     이 플러그인 id 를 가리키는 실행기 정의, 선언한 이름의 Control Plane 중계 정의, 선언과 똑같은 원격 정의다.
     끈 채 설치하다 멈춘 정의는 끄기 기록이 있을 때만 이 plugin 이 끈 것으로 본다.
+    `taken` 은 다른 플러그인의 소유 기록이 쓰는 서버 이름이다. 원격 정의는 이름과 모양만으로 주인을 가릴 수 없어 건너뛴다.
     """
     for name, server in servers.items():
-        if not isinstance(server, dict):
+        if name in taken or not isinstance(server, dict):
             continue
         definition = {**server, "enabled": True}
         if server != definition and not _server_off(server, definition, marks, plugin):

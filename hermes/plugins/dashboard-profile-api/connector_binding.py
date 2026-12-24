@@ -183,6 +183,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
     platform = dict(saved.get("platform_toolsets") or {})
     allowed = platform.get("api_server")
     owned = state.get(plugin)
+    taken = {entry.get("mcp_server") for other, entry in state.items() if other != plugin}
     if not enabled and owned is not None:
         _bind_entry_shape(owned)
     manifest = _connector_manifest(plugin) if plugin in _connector_roots() else None
@@ -210,6 +211,8 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         name = manifest["mcp_server"]
         if owned is not None and owned["mcp_server"] != name:
             raise FileExistsError("설치한 MCP 서버 이름이 지금 connector 와 다르다")
+        if not owned and name in taken:
+            raise FileExistsError("다른 플러그인이 쓰는 MCP 서버 이름이다")
         if owned and name not in servers:
             raise FileExistsError("설치한 MCP 서버가 밖에서 지워졌다")
         field_env = [field["env"] for field in manifest["fields"]]
@@ -309,7 +312,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         desired = {skills_dir / skill / relative: data
                    for skill in skills for relative, data in manifest["skills"][skill].items()}
     else:
-        left = _left_server(plugin, manifest, servers, marks) if not owned else None
+        left = _left_server(plugin, manifest, servers, marks, taken) if not owned else None
         if left is not None:
             # 소유 기록을 쓰기 전에 멈춘 붙이기다. 그때는 스킬과 `.env` 를 아직 쓰지 않았으므로 서버와 이름만 지운다.
             owned = {"mcp_server": left[0], "server": left[1]}
