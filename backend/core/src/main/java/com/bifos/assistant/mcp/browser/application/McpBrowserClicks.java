@@ -145,6 +145,7 @@ public class McpBrowserClicks {
                 }
                 if (root == null && seen.read().authenticationRequired()) {
                     // 로그인도 결제도 아닌 본인 인증 화면은 일반 본인 인증 넘기기로 보낸다(화면 넘기기와 같은 판정)
+                    toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, seen.read()));
                     return McpBrowserActPlan.identityRequired();
                 }
                 // 누르기 직전의 화면을 작업 주소로 기억한다. 누른 뒤 로그인 화면으로 넘어가도 로그인이 끝나면 이 화면으로 돌아간다

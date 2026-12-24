@@ -23,12 +23,13 @@ import tools.jackson.databind.json.JsonMapper;
  * @param paymentScreen 결제 제출 단추나 결제 수단과 인증 영역이 보여 사용자에게 넘겨야 하는 화면인가
  * @param authenticationRequired 본인이 승인하거나 추가 인증해야 하는 화면인가
  * @param paymentRule 결제 화면으로 본 규칙의 정해 둔 코드. 결제 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
+ * @param authenticationRule 본인 인증 화면으로 본 규칙의 정해 둔 코드. 인증 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
     boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired,
-    String paymentRule) {
+    String paymentRule, String authenticationRule) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -74,7 +75,7 @@ public record PageRead(
 
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
         boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, authenticationRequired, "");
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, authenticationRequired, "", "");
     }
 
 

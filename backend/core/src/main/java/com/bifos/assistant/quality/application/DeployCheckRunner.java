@@ -412,7 +412,7 @@ class DeployCheckRunner {
         }
         // ONCE 는 지금보다 뒤여야 한다. 분 단위로 자른 뒤 2분을 더해 늘 1분 넘게 뒤가 되게 한다.
         LocalDateTime fireAt = LocalDateTime.now(clock.withZone(serviceTime.zone())).truncatedTo(ChronoUnit.MINUTES).plusMinutes(2);
-        TaskDetail created = tasks.create(evaluation, new TaskInput(
+        TaskDetail created = tasks.createForEvaluation(evaluation, new TaskInput(
             DeployCheckItems.TASK_TITLE,
             DeployCheckItems.TASK_INSTRUCTION,
             new ScheduleInput(TriggerType.ONCE, null, fireAt, serviceTime.zone().getId()),

@@ -52,7 +52,7 @@ final class PageReadScript {
     private static final String CHROME_ERROR = "chrome-error://";
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 화면을 잠근 규칙의 코드 모양이다. */
-    private static final Pattern PAYMENT_RULE = Pattern.compile("^[a-z_]{1,40}(?::[a-z_]{1,40}(?:,[a-z_]{1,40}){0,15})?$");
+    private static final Pattern SCREEN_RULE = Pattern.compile("^[a-z_]{1,40}(?::[a-z_]{1,40})?(?:,[a-z_]{1,40}){0,15}$");
     /** 식이 문서 차례대로 매긴 요소 번호다. 같은 등록 도메인의 끼워진 화면의 요소에는 화면 번호({@code f<화면>})가 앞에 붙는다. */
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final List<String> REASONS = List.of("secret", "payment", "blocked");
@@ -227,13 +227,13 @@ final class PageReadScript {
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")),
             "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false),
-            paymentRule(value.path("payment_rule").asString("")));
+            screenRule(value.path("payment_rule").asString("")), screenRule(value.path("authentication_rule").asString("")));
     }
 
 
     /** 서비스가 정해 둔 코드 모양만 받는다. 화면 글이 로그와 실행 기록에 섞이지 않게 한다. */
-    private static String paymentRule(String rule) {
-        return PAYMENT_RULE.matcher(rule).matches() ? rule : "";
+    private static String screenRule(String rule) {
+        return SCREEN_RULE.matcher(rule).matches() ? rule : "";
     }
 
 

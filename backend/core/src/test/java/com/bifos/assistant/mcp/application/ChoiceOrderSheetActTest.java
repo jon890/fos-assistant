@@ -134,7 +134,7 @@ class ChoiceOrderSheetActTest {
             element("e3", "button", "16,000원 결제하기", false, sheet, assigned));
         boolean locked = sheet && !assigned;
         return new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, elements, false, "S1", "", locked, false,
-            locked ? "payment_submit:due" : ""), null, "https://shop.example.com/order", "1");
+            locked ? "payment_submit:due" : "", ""), null, "https://shop.example.com/order", "1");
     }
 
 

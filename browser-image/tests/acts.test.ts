@@ -3297,6 +3297,206 @@ test(
 );
 
 test(
+  "공개 화면의 슬라이드 쪽 번호는 본인 인증으로 보지 않고, 본인 인증 화면과 인증을 말하는 제목 링크, 공개 화면 위에 뜬 인증 창은 그대로 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({ body: "<html></html>" }),
+      );
+      await page.goto(URL_NOW);
+      const key = (name: string | number, extra = "") =>
+        `<button ${extra} style="width:40px;height:40px;padding:0">${name}</button>`;
+      const pages = (from: number, to: number, extra = "") =>
+        Array.from({ length: to - from + 1 }, (_, index) =>
+          key(from + index, extra),
+        ).join("");
+      const row = (inner: string, extra = "") =>
+        `<div ${extra} style="display:flex">${inner}</div>`;
+      const arrows = key("") + key("");
+      const list = (titles: string[]) =>
+        `<ul>${titles.map((title, index) => `<li><h3><a href="/board/${index}">${title}</a></h3></li>`).join("")}</ul>`;
+      const news = [
+        "가을 특별전을 엽니다",
+        "전시 해설 신청",
+        "주차장 이용 안내",
+        "단체 관람 예약 방법",
+      ];
+      const slides = row(row(pages(1, 9, "role=tab"), "role=tablist") + arrows);
+      const site = (body: string) =>
+        `<title>가상 박물관</title><nav><a href="/reserve">통합예약</a><a href="/faq">자주하는 질문</a></nav>
+        <a href="/login">로그인</a><h2>소식</h2>${body}`;
+      const home = site(list(news) + slides);
+      const layer = (body: string) =>
+        `<div style="position:fixed;inset:40px;background:white">${body}</div>`;
+      const read = async (html: string) => {
+        await page.setContent("<!doctype html>" + html);
+        return (await page.evaluate(pageExpression())) as {
+          authentication_required: boolean;
+          authentication_rule?: string;
+          elements: { label: string; free_click?: boolean; reason?: string }[];
+        };
+      };
+
+      const open: [string, string][] = [
+        ["탭으로 밝힌 쪽 번호 아홉 개와 화살표", site(slides)],
+        ["열두 쪽까지 이어진 번호와 화살표", site(row(pages(1, 12) + arrows))],
+        ["글 목록과 쪽 번호가 함께 있는 첫 화면", home],
+      ];
+      for (const [name, html] of open) {
+        const result = await read(html);
+        assert.equal(result.authentication_required, false, name);
+        assert.equal(result.authentication_rule, undefined, name);
+        for (const label of ["통합예약", "자주하는 질문"])
+          assert.equal(
+            result.elements.find((each) => each.label === label)?.free_click,
+            true,
+            `${name} ${label}`,
+          );
+        assert.ok(
+          result.elements.every((each) => each.reason !== "secret"),
+          name,
+        );
+      }
+
+      const code = '<input aria-label="인증번호 6자리">';
+      const shuffled = Array.from("3817405926", (digit) => key(digit)).join("");
+      const closed: [string, string, string][] = [
+        [
+          "휴대폰 본인 확인",
+          `<title>휴대폰 본인확인</title><h1>본인확인</h1><input aria-label="휴대폰 번호">${code}<button>확인</button>`,
+          "field",
+        ],
+        [
+          "간편인증 승인 대기",
+          "<h1>간편인증</h1><h2>인증 앱에서 승인해 주세요</h2><button>인증 완료</button>",
+          "heading",
+        ],
+        [
+          "새 기기 인증",
+          '<h1>새로운 기기에서 로그인</h1><input autocomplete="one-time-code"><button>기기 등록</button>',
+          "one_time_code",
+        ],
+        [
+          "제목 링크가 결제 비밀번호 입력 하나인 화면",
+          '<h2><a href="/pay/password">결제 비밀번호 입력</a></h2>',
+          "heading",
+        ],
+        [
+          "인증번호 입력 안내와 도움말 제목 링크가 있는 화면",
+          `<p>문자로 받은 인증번호를 입력해 주세요</p><input><button>확인</button>
+          <h3><a href="/help/code">인증번호가 오지 않아요</a></h3>${list(["이용 안내", "자주 묻는 질문"])}`,
+          "heading",
+        ],
+        [
+          "공개 글 목록에 인증번호를 말하는 제목 링크가 있는 화면",
+          site(list([...news, "인증번호 문자가 오지 않아요"])),
+          "heading",
+        ],
+        [
+          "제목 링크로 인증 방법을 고르는 화면",
+          `<h1>본인 확인 방법</h1>${list(["OTP 인증", "휴대폰", "우편", "방문"])}`,
+          "heading",
+        ],
+        [
+          "화면 제목 없이 인증 방법만 늘어놓은 화면",
+          list(["OTP 인증", "휴대폰 인증", "공동인증서"]),
+          "heading",
+        ],
+        [
+          "0 이 있는 한 줄 키패드",
+          site(row(pages(1, 9) + key(0) + arrows)),
+          "keypad",
+        ],
+        [
+          "0 의 이름이 없는 한 줄 키패드",
+          site(row(pages(1, 9) + key(""))),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 와 같은 탭 묶음 안의 이름 없는 0 과 지움 단추",
+          site(row(pages(1, 9, "role=tab") + arrows, "role=tablist")),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 의 다음 줄에 놓인 이름 없는 0 과 지움 단추",
+          site(row(pages(1, 9, "role=tab"), "role=tablist") + row(arrows)),
+          "keypad",
+        ],
+        [
+          "탭으로 밝힌 1~9 옆에 단추가 있고 다음 줄에 0 이 있는 묶음",
+          site(
+            `<div>${row(row(pages(1, 9, "role=tab"), "role=tablist") + key(""))}</div>${row(key(0))}`,
+          ),
+          "keypad",
+        ],
+        [
+          "숫자를 섞은 키패드에 두 자리 수를 더한 묶음",
+          site(row(shuffled + pages(10, 12))),
+          "keypad",
+        ],
+        [
+          "여러 줄로 놓은 번호",
+          site(
+            `<div style="display:grid;grid-template-columns:repeat(3,40px)">${pages(1, 12)}${key("")}</div>`,
+          ),
+          "keypad",
+        ],
+        [
+          "쪽 번호와 비밀번호 입력 안내",
+          site(`<p>비밀번호를 입력해 주세요</p>${slides}`),
+          "keypad",
+        ],
+        // 공개 화면 위에 인증 창이 함께 떴다
+        [
+          "첫 화면 위의 인증번호 창",
+          home + layer(`<h2>휴대폰 본인확인</h2>${code}`),
+          "field",
+        ],
+        [
+          "첫 화면 위의 앱 승인 창",
+          home + layer("<h2>인증 앱에서 승인해 주세요</h2>"),
+          "heading",
+        ],
+        [
+          "첫 화면 위의 이름 붙은 인증 창",
+          home + '<div role="dialog" aria-label="인증번호 확인">확인</div>',
+          "dialog",
+        ],
+        [
+          "첫 화면 위의 링크 제목이 있는 인증 창",
+          home + layer('<h2><a href="/auth">인증번호로 본인 확인</a></h2>'),
+          "heading",
+        ],
+        [
+          "첫 화면 위의 키패드 창",
+          home +
+            layer(
+              `<div style="display:grid;grid-template-columns:repeat(3,40px)">${shuffled}</div>`,
+            ),
+          "keypad",
+        ],
+      ];
+      for (const [name, html, rule] of closed) {
+        const result = await read(html);
+        assert.equal(result.authentication_required, true, name);
+        assert.ok(
+          result.authentication_rule?.split(",").includes(rule),
+          `${name} ${result.authentication_rule}`,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "구매를 맡겨도 로그인 비밀번호와 결제 비밀번호, 카드번호, 키패드, 추가 인증은 직접 조작하지 않는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
