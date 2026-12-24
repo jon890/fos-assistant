@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { bundle, createConfig } from "@redocly/openapi-core";
 import openapiTS, { astToString, type OpenAPI3 } from "openapi-typescript";
+import { writeGenerated } from "./write-generated.mts";
 
 const entry = resolve(
   process.env.CONTRACTS_DIR ?? "../contracts",
@@ -25,24 +25,6 @@ const methods = [
   "trace",
 ] as const;
 const schemasPrefix = "#/components/schemas/";
-
-async function writeGenerated(directory: URL, name: string, source: string) {
-  const target = new URL(name, directory);
-  const current = await readFile(target, "utf8").catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-    },
-  );
-  if (current === source) return;
-
-  const temporary = new URL(`.${name}.${randomUUID()}.tmp`, directory);
-  try {
-    await writeFile(temporary, source);
-    await rename(temporary, target);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-}
 
 function sseEvents(api: OpenAPI3): string {
   const entries: string[] = [];

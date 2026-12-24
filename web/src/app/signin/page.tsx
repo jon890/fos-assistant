@@ -19,7 +19,7 @@ export default async function SignInPage({
   const redirectTo = safeNextPath((await searchParams).next);
   return (
     <section className="grid min-h-full place-items-center">
-      <Card className="w-full max-w-sm items-center gap-0 bg-card p-6 text-center shadow-sm sm:p-8">
+      <Card className="w-full max-w-sm items-center gap-0 bg-card p-6 text-center shadow-card sm:p-8">
         {/* 앱의 얼굴인 비서를 움직이지 않는 살구빛 젤리로 둔다. 이름 첫 글자 원은 두지 않는다
             (docs/features/chat/assistant-presence/spec.md 의 DECISION22). 그림은 읽기 프로그램에 숨는다. */}
         <AgentJelly
