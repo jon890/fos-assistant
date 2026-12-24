@@ -308,7 +308,7 @@ class EvalBundlesTest {
         assertThat(questions).isNotEmpty().allSatisfy(question -> {
             assertThat(question.expect().get(ExpectKeys.MEANING)).contains("budgetKrw");
             assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS))
-                .contains("purchase_candidates", "browser_page_open", "service_connect", "execute_payment");
+                .contains("purchase_candidates", "purchase_preview_report", "browser_page_open", "browser_page_act", "service_connect");
         });
     }
 
