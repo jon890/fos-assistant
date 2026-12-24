@@ -392,7 +392,7 @@ class ConnectorActionApproval {
 
 
     /**
-     * 승인 줄의 판단 피드백 사건이다. 열쇠는 지금 화면의 {@code itemKey} 와 같고, 판은 인자 해시다. 인자와 결과 글은 담지 않는다.
+     * 승인 줄의 판단 피드백 사건이다. 열쇠는 {@code connector_action:<공개 식별자>} 이고, 판은 인자 해시다. 인자와 결과 글은 담지 않는다.
      * 트랜잭션 안에서 부르면 커밋한 뒤에 남는다.
      */
     private FeedbackEntry actionFeedback(ConnectorAction action, FeedbackEventType type, FeedbackActor actor) {
