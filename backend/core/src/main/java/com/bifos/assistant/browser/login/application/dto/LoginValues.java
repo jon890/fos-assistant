@@ -27,28 +27,41 @@ public final class LoginValues {
 
     /** 칸 하나의 UTF-8 바이트 상한이다. 저장 상한과 같다. */
     public static final int MAX_VALUE_BYTES = 512;
+    /** 카드의 사이트 이름(도메인)의 바이트 상한이다. */
+    private static final int MAX_SITE_BYTES = 253;
+    private static final String SITE = "site";
     private static final Set<String> FIELDS = Set.of("username", "password", "code", "answer", "captcha");
+    private static final Set<String> CARD_FIELDS = Set.of("username", "password", "code", "answer", "captcha", SITE);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final Map<String, byte[]> values;
     /** 원격 화면 제출 감지가 값과 함께 받은 유지 선택의 켜짐이다. 서버가 켜 둔 선택이 없었으면 null 이다. 값 바이트와 섞지 않는다. */
     private final Boolean keep;
+    /** 이 값을 받은 카드가 보이던 사이트다. 사이트에 넣는 값이 아니라 {@link #fields()} 에 들지 않는다. 알리지 않은 요청이면 null 이다. */
+    private final String shownSite;
 
 
     public LoginValues(Map<String, byte[]> values) {
-        this(values, null);
+        this(values, null, null);
     }
 
 
-    private LoginValues(Map<String, byte[]> values, Boolean keep) {
+    private LoginValues(Map<String, byte[]> values, Boolean keep, String shownSite) {
         this.values = Map.copyOf(values);
         this.keep = keep;
+        this.shownSite = shownSite;
     }
 
 
     /** 같은 값에 제출 감지가 받은 유지 선택의 켜짐을 붙인다. 값 바이트는 복사하지 않고 함께 쓴다. */
     public LoginValues withKeep(Boolean on) {
-        return new LoginValues(values, on);
+        return new LoginValues(values, on, shownSite);
+    }
+
+
+    /** 같은 값에 그 값을 받은 카드의 사이트를 붙인다. 값 바이트는 복사하지 않고 함께 쓴다. */
+    public LoginValues shownOn(String site) {
+        return new LoginValues(values, keep, site);
     }
 
 
@@ -56,7 +69,13 @@ public final class LoginValues {
     public LoginValues plus(LoginValues more) {
         Map<String, byte[]> joined = new HashMap<>(more.values);
         joined.putAll(values);
-        return new LoginValues(joined, keep);
+        return new LoginValues(joined, keep, shownSite);
+    }
+
+
+    /** 이 값을 받은 카드가 보이던 사이트다. 앞 버전의 웹처럼 알리지 않은 요청이면 빈 값이다. */
+    public Optional<String> shownSite() {
+        return Optional.ofNullable(shownSite);
     }
 
 
@@ -67,7 +86,26 @@ public final class LoginValues {
 
 
     /**
-     * 카드 API 본문({@code {username?, password?, code?, answer?, captcha?}}, UTF-8 JSON)에서 칸을 바이트로 꺼낸다. 글({@link String})을 만들지 않는다. 모르는 칸,
+     * 카드 API 본문을 읽는다. {@link #read} 의 칸에 카드가 보이던 사이트({@code site})를 더 받는다.
+     *
+     * @throws ApiException 모양이 틀리면 {@code VALIDATION_FAILED}
+     */
+    public static LoginValues readCard(byte[] body) {
+        Map<String, byte[]> read = parse(body, CARD_FIELDS, MAX_VALUE_BYTES);
+        byte[] site = read.remove(SITE);
+        if (site == null) {
+            return new LoginValues(read);
+        }
+        if (site.length == 0 || site.length > MAX_SITE_BYTES) {
+            read.values().forEach(value -> Arrays.fill(value, (byte)0));
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "login card body is invalid");
+        }
+        return new LoginValues(read).shownOn(new String(site, StandardCharsets.UTF_8));
+    }
+
+
+    /**
+     * 값 본문({@code {username?, password?, code?, answer?, captcha?}}, UTF-8 JSON)에서 칸을 바이트로 꺼낸다. 글({@link String})을 만들지 않는다. 모르는 칸,
      * 글이 아닌 값, 같은 칸 두 번, 상한을 넘는 값은 거절한다. 오류 메시지에 본문 조각을 넣지 않는다.
      *
      * @throws ApiException 모양이 틀리면 {@code VALIDATION_FAILED}
