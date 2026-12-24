@@ -67,6 +67,27 @@ class LoginScreenDigestTest {
     }
 
 
+    @Test
+    @DisplayName("돌아가는 배너의 그림과 링크가 접혔다 보였다 해도 지문이 그대로이고, 갈 곳이 없어 단추처럼 쓰는 링크와 입력 칸이 접히면 지문이 바뀐다")
+    void rotatingBannerKeepsFingerprint() {
+        String first = banner(false, true, true).fingerprint();
+
+        assertThat(banner(true, true, true).fingerprint()).isEqualTo(first);
+        assertThat(banner(false, false, true).fingerprint()).isNotEqualTo(first);
+        assertThat(banner(false, true, false).fingerprint()).isNotEqualTo(first);
+    }
+
+
+    /** 배너 두 칸 가운데 하나만 보이는 로그인 화면이다. {@code next} 면 다음 칸으로 넘어갔다. */
+    private static LoginScreenDigest banner(boolean next, boolean social, boolean field) {
+        return digest(1, "", new Element(3, "a", "", "", "여름 행사", "", "", "", -1, "www.example.com", false, 0, !next),
+            new Element(4, "a", "", "", "가을 행사", "", "", "", -1, "ad.example.net", false, 0, next),
+            new Element(5, "img", "", "", "여름", "", "", "", -1, "", false, 0, !next),
+            new Element(6, "a", "", "", "네이버로 로그인", "", "", "", -1, "", false, 0, social),
+            new Element(7, "input", "text", "", "아이디", "username", "id", "id", 0, "", false, 0, field));
+    }
+
+
     private static Element button(int n, boolean pressable) {
         return new Element(n, "button", "button", "", "네이버", "", "", "", -1, "", false, 0, pressable);
     }

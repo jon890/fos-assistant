@@ -104,6 +104,33 @@ test(
     );
 
     await t.test(
+      "로그인 요약은 갈 곳이 없는 링크의 호스트를 비워 단추처럼 쓰는 링크를 구분하게 한다",
+      async () => {
+        await page.route("https://www.example.org/", (route) =>
+          route.fulfill({
+            contentType: "text/html; charset=utf-8",
+            body: `<a href="#none">네이버로 로그인</a><a href="#">카카오로 로그인</a><a href="javascript:void 0">구글로 로그인</a><a href="/event">행사</a><a href="https://ad.example.net/x">광고</a>`,
+          }),
+        );
+        await page.goto("https://www.example.org/");
+        const { elements } = (await page.evaluate(loginScreenExpression())) as {
+          elements: { label: string; href: string }[];
+        };
+        assert.deepEqual(
+          Object.fromEntries(elements.map((each) => [each.label, each.href])),
+          {
+            "네이버로 로그인": "",
+            "카카오로 로그인": "",
+            "구글로 로그인": "",
+            행사: "www.example.org",
+            광고: "ad.example.net",
+          },
+        );
+        await page.goto("about:blank");
+      },
+    );
+
+    await t.test(
       "넓은 팝업에 덮인 단추는 덮인 것으로, 팝업 위의 단추는 눌리는 것으로 알린다",
       async () => {
         await show(

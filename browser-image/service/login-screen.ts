@@ -264,7 +264,9 @@ export const loginScreen = (command, parts) => {
         (el.getAttribute("autocomplete") || "")
       ).slice(0, 40),
     });
+    // 링크가 가는 호스트다. 갈 곳 없이 스크립트로만 움직이는 링크(#none)는 비워 단추처럼 쓰는 것을 알 수 있게 한다
     const host = (href) => {
+      if (!href || href.trim().startsWith("#")) return "";
       try {
         return new URL(href, location.href).host;
       } catch {
