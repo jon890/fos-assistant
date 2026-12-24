@@ -223,7 +223,7 @@ Hermes 는 큰 도구 결과를 모델에 그대로 넣지 않고 파일로 저�
 
 ### `execute_code` 의 승인 판정
 
-`execute_code` 는 자식 프로세스를 띄우기 전에 `check_execute_code_guard` 를 거친다. 소스는 v0.23.5 가 `tools/approval.py`, v0.23.6 이 `approval/gate.py` 다.
+`execute_code` 는 자식 프로세스를 띄우기 전에 `check_execute_code_guard` 를 거친다. 소스는 v0.23.5 가 `tools/approval.py`, v0.23.6 부터 `approval/gate.py` 다.
 스크립트 안의 `subprocess` 는 셸 위험 명령 판정을 거치지 않기 때문에 스크립트 전체를 한 번에 판정한다.
 아래 순서로 처음 걸리는 줄이 결과를 정한다.
 
@@ -231,7 +231,7 @@ Hermes 는 큰 도구 결과를 모델에 그대로 넣지 않고 파일로 저�
 | --- | --- | --- |
 | 1 | `terminal.backend` 가 `docker` 이고 실행 공간에 호스트 경로 마운트가 없다 | 승인 |
 | 2 | `approvals.mode` 가 `off` 이거나 yolo 다 | 승인 |
-| 3 | 사람이 없는 문맥이다. `-q`, cron, 그리고 `webhook`, `msgraph_webhook`, `api_server` 플랫폼이다 | 그 문맥의 모드로 바로 정한다. `deny` 면 거절, `approve` 면 승인. v0.23.6 은 승인 알림 경로가 있는 API 서버 실행을 빼고 4번으로 보낸다 |
+| 3 | 사람이 없는 문맥이다. `-q`, cron, 그리고 `webhook`, `msgraph_webhook`, `api_server` 플랫폼이다 | 그 문맥의 모드로 바로 정한다. `deny` 면 거절, `approve` 면 승인. v0.23.6 부터는 승인 알림 경로가 있는 API 서버 실행을 빼고 4번으로 보낸다 |
 | 4 | gateway 나 ask 문맥이다 | 사람에게 묻는다 |
 | 5 | 그 밖 | 승인 |
 
@@ -243,17 +243,17 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 모드는 `approvals.unattended_mode` 이고 기본값은 `deny` 다.
 3번이 4번보다 앞이라, API 서버의 승인 다리(`/v1/runs/{id}/approval`)가 있어도 `execute_code` 는 승인 카드로 가지 않는다.
 그래서 plugin 은 docker 실행 공간을 쓰는 profile 에 `approve` 를 쓴다([ADR-20261008 / execute-code-unattended](../adr/ADR-20261008-execute-code-unattended.md)).
-**v0.23.6 은 `/v1/runs` 에서 `unattended_mode` 를 보지 않고 승인을 요청한다.** 승인 알림 경로를 등록해 ask 문맥이 남은 실행은 3번에서 멈추지 않고 4번으로 간다.
-`approvals.mode: off` 가 있으면 2번에서 끝나므로 두 버전 모두 바로 승인된다.
+**v0.23.6 부터는 `/v1/runs` 에서 `unattended_mode` 를 보지 않고 승인을 요청한다.** 승인 알림 경로를 등록해 ask 문맥이 남은 실행은 3번에서 멈추지 않고 4번으로 간다.
+`approvals.mode: off` 가 있으면 2번에서 끝나므로 어느 버전이든 바로 승인된다.
 
 **v0.23.2 는 승인 알림 경로가 없으면 같은 모드로 셸과 승인 관문도 정한다.**
-표식을 켜는 자리는 `gateway/run_bootstrap.py` 의 `_start_gateway_runtime` 으로 옮겼다. 그런데 `_presence` 는 `api_server` 실행에 승인 알림 경로(`_gateway_notify_cb`)가 없으면 ask 문맥을 끈다.
+표식을 켜는 자리는 `gateway/run_bootstrap.py` 의 gateway 기동 과정이다(v1.0.8 은 `_start_gateway_own_process_env`). 그런데 `_presence` 는 `api_server` 실행에 승인 알림 경로(`_gateway_notify_cb`)가 없으면 ask 문맥을 끈다.
 그러면 셸 위험 명령은 `check_all_command_guards` 가, 승인이 필요한 경로의 파일 쓰기(`~/.ssh/config`, 셸 시작 파일)와 `computer_use` 는 `_run_approval_gate` 가 `unattended_mode` 로 바로 정해, docker profile 에서는 사람 없이 열린다.
 `/v1/runs` 의 실행기는 `gateway/platforms/api_server_runs.py` 에서 알림 경로를 등록한다. 이때 `_presence` 는 ask 문맥을 유지하므로 `unattended_mode: approve` 만으로는 셸 위험 명령의 승인 대기를 없앨 수 없다.
 2026-12-21 에 운영과 로컬에서 `python -c` 의 `shutil.rmtree` 가 약 301초 동안 기다린 뒤 거절되는 것을 확인했다.
 
 대시보드 plugin 은 Docker 실행 공간 설정과 함께 `approvals.mode: off` 와 `approvals.unattended_mode: approve` 를 저장한다.
-`check_all_command_guards` 는 호스트 마운트가 있어도 강제 차단 검사(`_floor_block`) 뒤 `mode: off` 에서 바로 승인한다. 명령을 끝까지 읽지 못하면 거절한다.
+`check_all_command_guards` 는 호스트 마운트가 있어도 강제 차단 검사(`_floor_block`) 뒤 `mode: off` 에서 바로 승인한다(v1.0.8 은 `_command_guards` 가 이 판정을 한다). 명령을 끝까지 읽지 못하면 거절한다.
 파일 쓰기와 plugin 승인 판정(`_run_approval_gate`)도 ask 문맥을 확인하기 전에 같은 값을 읽는다. `approvals.deny` 와 강제 차단, 파일 경로 검사, fos-ctx 의 hook, Control Plane 도구 판정은 계속 적용된다.
 Docker 설정을 저장하는 경로에서만 이 값을 쓰며, 기존 profile 은 Control Plane 의 기동 시 실행 공간 다시 저장으로 반영된다.
 `mode` 와 `unattended_mode` 를 위 값으로 덮으며, `deny`, `timeout` 등 나머지 승인 설정은 유지한다.
@@ -272,13 +272,13 @@ Docker 설정을 저장하는 경로에서만 이 값을 쓰며, 기존 profile 
 
 **fos-ctx 의 `pre_tool_call` 은 실행 공간 밖의 위험 명령과 승인 경로 쓰기, 비밀값 경로, 호스트 화면 조작을 막는다.**
 2026-12-20 사용자 결정으로 Docker 실행 공간 안의 위험 명령과 승인 경로 쓰기는 Control Plane 도구 판정으로 넘긴다.
-`tools/terminal_scope.py` 의 `get_terminal_scope()` 가 돌려주는 현재 실행 정책의 `TERMINAL_ENV` 가 `docker` 일 때만 적용한다. 정책이 없거나 거절된 상태면 기존 판정을 따른다.
+`terminal_backends/terminal_scope.py` 의 `get_terminal_scope()` 가 돌려주는 현재 실행 정책의 `TERMINAL_ENV` 가 `docker` 일 때만 적용한다. 정책이 없거나 거절된 상태면 기존 판정을 따른다.
 컨테이너는 사용자나 profile 마다 유지하므로 공간 안에서 쓴 파일(`~/.bashrc` 등)은 같은 사용자의 이후 실행에도 남는다.
 
 | 도구 | 막는 조건 | 쓰는 Hermes 함수 |
 | --- | --- | --- |
-| `terminal` | 명시한 비밀값 경로가 있거나, 실행 공간 밖에서 `detect_dangerous_command(command)` 의 첫 값이 참이다. `command_allowlist` 는 보지 않는다 | `tools/approval_detection.py` |
-| `write_file`, `patch` | 대상 경로 가운데 하나라도 명시한 비밀값 경로이거나, 실행 공간 밖에서 `write_approval_key` 가 값을 준다. V4A 머리줄의 경로도 보고, 상대 경로는 hook 이 받은 `task_id` 로 푼다. 이 함수가 없거나 판정하지 못하면 막는다 | `agent/file_safety.py`, `tools/file_tools.py` 의 `_collect_v4a_header_paths`, `tools/file_tools_write_guards.py` 의 `_resolved_or_raw` |
+| `terminal` | 명시한 비밀값 경로가 있거나, 실행 공간 밖에서 `detect_dangerous_command(command)` 의 첫 값이 참이다. `command_allowlist` 는 보지 않는다 | `approval/detection/patterns.py` |
+| `write_file`, `patch` | 대상 경로 가운데 하나라도 명시한 비밀값 경로이거나, 실행 공간 밖에서 `write_approval_key` 가 값을 준다. V4A 머리줄의 경로도 보고, 상대 경로는 hook 이 받은 `task_id` 로 푼다. 이 함수가 없거나 판정하지 못하면 막는다 | `agent/file_safety.py`, `tools/builtin/files/tool.py` 의 `_collect_v4a_header_paths`, `tools/builtin/files/guards.py` 의 `_resolved_or_raw` |
 | `computer_use` | 모든 호출 | 없음 |
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다.
