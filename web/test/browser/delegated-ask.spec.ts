@@ -336,7 +336,11 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
     "보낸 뒤 두 번 다시 읽은 카드",
   );
   await expect(card.getByTestId("ask-answered")).toBeVisible();
-  await expect(card.getByRole("radio", { name: /국민카드/ })).toBeDisabled();
+  // 답한 질문은 한 줄로 줄고 누를 수 있는 선택지가 남지 않는다.
+  await expect(card.getByTestId("ask-answered-name")).toHaveText(
+    "결제 카드, 기간, 분류",
+  );
+  await expect(card.getByRole("radio")).toHaveCount(0);
   await expect(card.getByTestId("ask-submit")).toHaveCount(0);
 
   // 서버가 답함으로 읽으면 그 줄은 다시 진행 중이다(REQ4).
@@ -364,8 +368,32 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   ]);
   // 답은 비서를 거치지 않아 대화에 내 메시지가 생기지 않는다(REQ4).
   await expect(userMessages(page)).toHaveCount(turns);
+  // 긴 답은 카드 안에서 말줄임되고, 줄과 카드가 옆으로 넘치지 않는다.
+  const cardBox = (await inline.boundingBox())!;
+  const lineBox = (await card.getByTestId("ask-answered").boundingBox())!;
+  expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(
+    cardBox.x + cardBox.width,
+  );
   await page.screenshot({
     path: testInfo.outputPath("delegated-ask-answered.png"),
+  });
+
+  // 누르면 원래 질문과 고른 답을 글로 펼친다. 직접 입력한 답도 보인다.
+  await card.getByTestId("ask-answered").click();
+  await expect(card.getByTestId("ask-why")).toHaveCount(3);
+  await expect(
+    card.locator('[data-testid="ask-past-option"][data-chosen="true"]'),
+  ).toHaveText(["국민카드", "11월까지", "식비", "생활용품"]);
+  await expect(card.getByRole("button")).toHaveCount(1);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.screenshot({
+    path: testInfo.outputPath("delegated-ask-answered-open.png"),
   });
 });
 

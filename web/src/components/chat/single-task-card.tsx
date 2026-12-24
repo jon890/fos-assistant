@@ -342,7 +342,7 @@ function CardWaits({
 }) {
   return (
     <>
-      {/* 맡은 에이전트의 질문 카드다. 그때까지의 보고 아래에 둔다(multi-task-card spec DECISION42). 접힌 카드에도 그려 답한 답과 그만둔 질문을 보인다(delegated-ask 스펙 REQ4, REQ6) */}
+      {/* 맡은 에이전트의 질문 카드다. 그때까지의 보고 아래에 둔다(multi-task-card spec DECISION42). 접힌 카드에도 그려 답한 질문 한 줄과 그만둔 질문을 보인다(delegated-ask 스펙 REQ4, REQ6) */}
       {(card.asks ?? []).map((ask) => (
         <DelegatedAskCard
           key={ask.askId}
