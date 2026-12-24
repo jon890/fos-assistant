@@ -9,6 +9,7 @@
   - 플러그인은 `assistant.json` 의 `tools.<이름>.secret_arguments` 에 비밀 인자의 이름을 적는다. 경로가 아니라 칸 이름이고, 배열과 객체 안의 같은 이름을 모두 뜻한다.
   - Control Plane 은 쓰기 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 같은 실패를 적는 WARN 로그에서 그 칸의 값을 `[가림]` 으로 바꾼다. 길이와 앞뒤 글자를 남기지 않는다. 밑줄, 하이픈, 대소문자만 다른 이름도 가린다.
   - 실패한 플러그인 호출의 선언을 찾지 못하면 인자를 통째로 가린다. 카탈로그를 읽지 못한 때와 도구 정책을 선언하지 않는 플러그인도 같다.
+  - 작업 기록과 실행 기록은 등록 이름으로 같은 조회를 써 선언을 찾는다. 작업 기록은 도구의 선언을 찾지 못했을 때 그 플러그인이 비밀 인자를 하나라도 선언했거나 카탈로그를 읽지 못했으면 인자를 통째로 가리고, 플러그인이 비밀 인자를 하나도 선언하지 않았으면 지금 규칙으로만 가린다.
   - 선언한 이름이 서버의 입력 스키마에 없으면 패키지 검사가 실패한다. 읽을 수 없는 선언이 있는 플러그인은 카탈로그에 올리지 않는다.
 - **맥락**:
   - 카드 승인번호는 짧은 숫자라 모양으로 비밀인지 알아볼 수 없고, 칸 이름도 토큰이나 비밀번호의 규칙에 걸리지 않는다([카드 이용 내역 설계](../features/connectors/card-statement/design.md) 의 DECISION5).
@@ -22,4 +23,4 @@
   - 감당할 것: 선언이 없는 표준 플러그인과 카탈로그를 읽지 못한 동안의 실패는 인자로 원인을 볼 수 없다. 같은 이름의 칸이 비밀이 아닌 자리에 있어도 가려진다.
   - 감당할 것: 대시보드 plugin 과 Control Plane 을 배포한 뒤에 플러그인이 선언을 더해야 한다. 옛 대시보드 plugin 은 모르는 칸이 있는 플러그인을 카탈로그에서 뺀다.
   - 가리지 않는 곳: 승인 카드와 승인 줄, Hermes session, 플러그인 도구를 부르는 코드 실행과 셸 명령의 글.
-- **확인 방법**: `test_connector_manifest.py`(선언 검사), `test_connectors_contract.py`(입력 스키마와 대조), `DeclaredSecretArgumentsTest`(배열과 객체 안의 가림), `ConnectorPolicyWorkLogTest`(작업 기록), `RunTraceIntakeTest`(실패한 인자와 WARN 로그, 선언을 찾지 못한 실패), `ConnectorSecretArgumentLookupTest`(선언 찾기).
+- **확인 방법**: `test_connector_manifest.py`(선언 검사), `test_connectors_contract.py`(입력 스키마와 대조), `DeclaredSecretArgumentsTest`(배열과 객체 안의 가림), `ConnectorPolicyWorkLogTest`(작업 기록), `RunTraceIntakeTest`(실패한 인자와 WARN 로그, 선언을 찾지 못한 실패와 그 오류 글), `ConnectorSecretArgumentLookupTest`(선언 찾기와 작업 기록의 판정).
