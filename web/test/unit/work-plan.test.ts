@@ -7,6 +7,7 @@ import {
   planLook,
   planReady,
   safePlanChoices,
+  safePlanWorkId,
   safeStartBody,
   safeWorkPlan,
   type WorkPlanQuestion,
@@ -206,6 +207,14 @@ test("planChoices 는 없으면 undefined, 모양이 틀리면 null 이다", () 
     safePlanChoices(new Array(4).fill({ label: "a", value: "b" })),
     null,
   );
+});
+
+test("planWorkId 는 없으면 undefined, 양의 정수가 아니면 null 이다", () => {
+  assert.equal(safePlanWorkId(undefined), undefined);
+  assert.equal(safePlanWorkId(null), undefined);
+  assert.equal(safePlanWorkId(88), 88);
+  for (const wrong of [0, -1, 1.5, "88", {}])
+    assert.equal(safePlanWorkId(wrong), null);
 });
 
 test("계획 카드 자리는 읽기 전용 대화, 이전 버전 보기, 이전 버전 답에서 읽기 전용이다", () => {
