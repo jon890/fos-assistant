@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>기다림 시각({@code payment_wait_since})이 {@code wait-limit} 보다 앞선 첫 줄만 골라 묶음 상태를 풀고 {@code phase} 를 조건으로 닫는다(rule-68).
  * 서버가 쥔 {@code CHECKING} 과 {@code RESUBMITTING} 은 건너뛴다. 그 둘은 기동 정리와 실행 줄 정리가 맡는다. 할 일로 내린 {@code DEFERRED} 는 할 일 닫힘을 놓쳤는지
- * 본다({@link PaymentTodos#settleMissedClose}).
+ * 본다({@link PaymentTodos#settleMissedClose}). 사람이 카드에서 다시 고르거나 오른 금액을 확인하는 동안은 카드가 살아 있는 한 닫지 않는다.
  */
 @Slf4j
 @Component
@@ -70,7 +70,14 @@ public class PaymentWaitLimits {
         }
         PaymentFlow flow = locked.flow();
         switch (flow.phase()) {
-            case LOOKUP, WRAPPING, REOPENING -> close(locked, now);
+            case LOOKUP, WRAPPING -> close(locked, now);
+            case REOPENING -> {
+                // 사람이 오른 금액을 확인하는 동안은 카드 기한까지 기다리고, 받은 뒤에는 받은 때부터 다시 센다
+                if (flows.awaitingPrice(locked, now) || flows.reopenedAt(locked, now).filter(at -> !at.isBefore(before)).isPresent()) {
+                    return false;
+                }
+                close(locked, now);
+            }
             case RESUBMITTING -> {
                 if (flow.choice() != null) {
                     PaymentFlows.afterCommit(flows.startLookup(locked, PaymentEntry.FINISH, now));

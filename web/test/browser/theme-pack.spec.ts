@@ -1,7 +1,7 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { loadThemePacks } from "../../scripts/generate-theme-packs.mts";
 import { DEFAULT_THEME_PACK } from "../../src/themes/default-theme-pack.ts";
-import { PACK_COLORS } from "../../src/themes/theme-pack.ts";
+import { PACK_COLORS, PACK_WAVES } from "../../src/themes/theme-pack.ts";
 import { parseRgb } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -56,7 +56,8 @@ test("화면과 미리보기, 어두운 사진 보기의 색이 팩 파일에 �
 }) => {
   await page.goto("/");
   for (const pack of await loadThemePacks()) {
-    const colors = [...PACK_COLORS, "glass"];
+    // 카드는 불투명도를 준 색이라 채널 값만 비교한다. 불투명도는 생성한 CSS 의 단위 테스트가 본다.
+    const colors = [...PACK_COLORS, ...PACK_WAVES, "glass"];
     const places = await readPlaces(page, pack.name, colors);
     for (const [place, mode, values] of [
       ["화면", "light", places.screen.light],

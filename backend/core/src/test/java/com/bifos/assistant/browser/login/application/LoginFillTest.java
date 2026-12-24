@@ -52,7 +52,7 @@ class LoginFillTest {
     private static final String LOGIN = "https://accounts.example.com/login";
     private static final String USER = "synthetic-username";
     private static final String SECRET = "synthetic-password";
-    private static final String CREDENTIALS = "{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"password\":1,\"submit\":2}";
+    private static final String CREDENTIALS = "{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"passwordField\":1,\"submit\":2}";
     private static final Target TARGET = new Target("browser", URI.create("http://example.test"));
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -153,7 +153,7 @@ class LoginFillTest {
     void sendsInnerFieldsWithoutOuterSubmit() {
         inners = List.of(new Inner("INNER", "https://id.example.com/form", credentials()));
         elements = List.of(new LoginScreenDigest.Element(2, "button", "submit", "", "다른 단추"));
-        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":1000000,\"password\":1000001,\"submit\":2}");
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":1000000,\"passwordField\":1000001,\"submit\":2}");
 
         assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
         assertThat(service.requests(BrowserLoginLink.Action.FILL)).singleElement().satisfies(request -> assertThat(request).containsEntry("frameId", "INNER").containsEntry("submit", null));
@@ -296,7 +296,7 @@ class LoginFillTest {
     void keepsSubmitAlertWhenRequestIncludesRememberChoice() {
         elements = new ArrayList<>(credentials());
         elements.add(input(3, "checkbox", "로그인 유지"));
-        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"password\":1,\"submit\":2,\"keep\":3}");
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"passwordField\":1,\"submit\":2,\"keep\":3}");
         service.handler = (action, request) -> {
             assertThat(request).containsKey("keep");
             LoginSubmitWatch.dialog(JSON.valueToTree(Map.of("type", "alert", "message", "아이디 또는 비밀번호가 일치하지 않습니다")),
@@ -315,7 +315,7 @@ class LoginFillTest {
     void recordsKeepOnce() {
         elements = new ArrayList<>(credentials());
         elements.add(input(3, "checkbox", "로그인 유지"));
-        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"password\":1,\"submit\":2,\"keep\":3}");
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"passwordField\":1,\"submit\":2,\"keep\":3}");
         service.handler = (action, request) -> Map.of("submitted", true, "kept", Map.of("before", false, "after", request.containsKey("keep")));
 
         assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();

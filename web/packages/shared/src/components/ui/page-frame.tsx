@@ -74,7 +74,7 @@ export function PageFrame({
           <div
             data-slot="page-action"
             // 폭이 모자라 제목 아래 줄로 내려가도 오른쪽 끝에 붙는다.
-            className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2"
+            className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2"
           >
             {action}
           </div>
