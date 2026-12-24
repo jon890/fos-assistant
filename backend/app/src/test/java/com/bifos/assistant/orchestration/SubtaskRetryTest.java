@@ -154,6 +154,36 @@ class SubtaskRetryTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("담당이 까닭을 들어 멈추면 다시 하는 시도는 진행하지 않아도 된다는 안내를, 결과 답은 그 까닭과 사용자에게 물으라는 다음 행동을 함께 받는다")
+    void handsStoppedReasonToAssistantWithNextAction() {
+        AgentExecution origin = originTurn();
+        String reason = "일정이 그사이 14시로 바뀌었다. 그래도 옮길지 사용자에게 물어야 한다";
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            SubtaskReport stopped = new SubtaskReport(null, null, reason, List.of(), null, null, null, null, false, false);
+            assertThat(views.recordReport(dad.id(), executionId, stopped).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", "옮기지 않았다");
+        });
+
+        Long work = create(origin, step("[바뀐 일정]"));
+
+        eventually(() -> delivered(work), "멈춘 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(FAILED);
+        List<HermesRunCommand> attempts = stub().received().stream().filter(command -> !command.input().contains(RESULT_ANSWER)
+            && !command.input().contains("맡길 일을 정한다")).toList();
+        assertThat(attempts).hasSize(2);
+        assertThat(attempts.get(0).input()).as("보고 안내").contains("무엇을 물을지, 지금 다시 해도 같으면 그렇다고 summary 에");
+        assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", reason);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input())
+                .containsSubsequence(WorkResultSource.STOPPED_NOTE, "그 밖의 실패는", "<external-data>\n" + reason + "\n</external-data>"));
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"completed", "failed"})
     @DisplayName("사이트가 막아 멈췄다고 보고한 하위 작업은 실행이 어떻게 끝나도 다시 하지 않고, 결과 답은 그 사이트를 다시 열거나 맡기지 말라는 안내를 받는다")

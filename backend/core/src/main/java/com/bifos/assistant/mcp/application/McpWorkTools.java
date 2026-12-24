@@ -9,6 +9,7 @@ import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.orchestration.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.WorkResultSource;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.application.dto.DelegationResult;
@@ -280,12 +281,13 @@ public class McpWorkTools {
         boolean succeeded = lines.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED);
         if (waited.ended()) {
             if (lines.stream().anyMatch(line -> line.status() == SubtaskStatus.FAILED)) {
-                return Optional.of(waited.delivered() ? McpToolService.FAILED_NEXT : LATER_NOTE);
+                return Optional.of(waited.delivered() ? WorkResultSource.STOPPED_NOTE + "그 밖에는 " + McpToolService.FAILED_NEXT : LATER_NOTE);
             }
             if (!succeeded) {
                 return Optional.of(NO_RESULT_NOTE);
             }
-            return waited.delivered() ? Optional.empty() : Optional.of(LATER_NOTE);
+            // 담당이 보고 없이 글로만 멈추면 끝남으로 온다
+            return Optional.of(waited.delivered() ? WorkResultSource.STOPPED_NOTE.strip() : LATER_NOTE);
         }
         if (lines.stream().anyMatch(line -> line.asking() != null)) {
             return Optional.of(ASKED_NOTE);
@@ -512,7 +514,7 @@ public class McpWorkTools {
             + LOGIN_IN_WORK + McpAskTool.REMEMBERED_FOR_DELEGATE
             + "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다. 언제 무엇으로 확인받을지는 맡은 에이전트의 스킬과 도구가 정한다. "
             + "맡은 에이전트가 일 카드에 질문을 올리면 note 를 따르고 그 질문을 되풀이하지 않는다. 사용자가 이 대화에서 답하면 agent_ask_answer 로 넘긴다. "
-            + "그 밖에 맡긴 일의 결과 글이 사용자에게 물을 것으로 끝나면 그 질문을 선택 카드로 묻고, 답을 받으면 그 답을 붙여 같은 에이전트에게 이어서 맡긴다. "
+            + "그 밖에 맡긴 일의 결과 글이 사용자에게 물을 것으로 끝나면 그 질문을 선택 카드로 묻고, 답을 받으면 그 답과 멈춘 까닭을 붙여 같은 에이전트에게 이어서 맡긴다. "
             + "끝난 일의 하위 작업을 다시 맡겨 달라고 하면(예: 실행하지 못한 승인이 있던 하위 작업) 같은 에이전트에게 그 하위 작업 하나를 새 일로 맡긴다. 그 일이 아직 열려 있으면 이 도구가 아니라 agent_delegate_steps 의 replaces 로 다시 한다. 바로 답해야 하는 동안 맡긴 일을 계속 진행하게 하려면 wait 를 false 로 준다. 번호만 바로 돌아온다. "
             + "title 에는 맡긴 일 카드에 보일 짧은 작업 이름(예: 구매를 맡길 때 「두유 주문」, "
             + ExecutionProgress.TITLE_LIMIT + "자까지)을 줄 수 있다. "
