@@ -575,6 +575,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people'
   /api/v1/admin/people/{id}:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}'
+  /api/v1/admin/people/{id}/daily-quota:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1daily-quota'
   /api/v1/admin/people/{id}/purge-preview:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1people~1{id}~1purge-preview'
   /api/v1/admin/people/{id}/purge-schedule:

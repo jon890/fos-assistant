@@ -369,4 +369,43 @@ class CostEstimatorTest {
         assertThat(costs.estimate("anthropic", "claude-sonnet-x", tokens, CostMode.API).actualMicros()).isEqualTo(10_500L);
     }
 
+
+    @Test
+    @DisplayName("가격이 없거나 빈 가격만 있는 모델을 받은 순서로 골라내고, 0원으로 적힌 모델은 가격을 아는 것으로 본다")
+    void listsOnlyUnpricedModels() {
+        assertThat(estimator.unpricedModels("openai", List.of("no-such-model", "example-model", "gpt-free-tool", "gpt-zero")))
+            .contains(List.of("no-such-model", "gpt-free-tool"));
+    }
+
+
+    @Test
+    @DisplayName("가격표를 읽지 못했으면 모든 모델을 모른다고 하지 않고 판단할 수 없다고 답한다")
+    void unavailableCatalogIsNotJudged() {
+        CostEstimator costs = new CostEstimator(new ModelsDevPriceCatalog(pricing(null)));
+
+        assertThat(costs.unpricedModels("openai", List.of("example-model"))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("개인 구독 provider 는 선언의 가격 이름으로 찾고, 선언에 가격이 없으면 가격을 모르는 모델이다")
+    void personalWithoutPricingIsUnpriced() {
+        PriceCatalog catalog = mock(PriceCatalog.class);
+        when(catalog.isAvailable()).thenReturn(true);
+        when(catalog.find("anthropic", "claude-sonnet-x"))
+            .thenReturn(Optional.of(new CatalogPrice(new ModelPrice(new BigDecimal("3"), new BigDecimal("15"), null, List.of()), "models.dev@1")));
+        List<String> models = List.of("claude-sonnet-x");
+
+        assertThat(personalCosts(catalog, new ModelProviderDeclaration.Pricing("anthropic", List.of())).unpricedModels("personal-hermes", models))
+            .contains(List.of());
+        assertThat(personalCosts(catalog, null).unpricedModels("personal-hermes", models)).contains(models);
+    }
+
+
+    private static CostEstimator personalCosts(PriceCatalog catalog, ModelProviderDeclaration.Pricing pricing) {
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration(
+            "personal-sub", "Personal", "개인 구독", "personal-hermes",
+            List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true, null, pricing, List.of());
+        return new CostEstimator(catalog, new ModelProviderDeclarations(() -> List.of(declaration), Clock.systemUTC()));
+    }
 }
