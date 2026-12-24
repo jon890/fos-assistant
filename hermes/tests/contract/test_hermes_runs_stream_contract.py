@@ -322,6 +322,15 @@ class HermesModelCallsContractTest(unittest.TestCase):
         published = {n.name for n in events.body if isinstance(n, ast.FunctionDef)}
         self.assertLessEqual({"publish_attempt", "publish_micro", "publish_prune", "publish_provider_native"}, published)
 
+    def test_undelivered_tool_result_fires_hook_with_status(self):
+        """도구가 시간 초과나 취소로 끝나도 `post_tool_call` 이 그 `status` 로 온다. 빠지면 끊긴 화면 읽기 뒤에도 짧은 안내만 보낸다."""
+        executor = self.parse("agent/tool_executor.py")
+        statuses = {kw.value.value for n in ast.walk(executor) if isinstance(n, ast.Call) for kw in n.keywords
+                    if kw.arg == "status" and isinstance(kw.value, ast.Constant)}
+        self.assertLessEqual({"timeout", "cancelled", "error"}, statuses)
+        self.assertTrue(any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "emit_post"
+                            and any(kw.arg is None for kw in n.keywords) for n in ast.walk(executor)))
+
     def test_child_and_root_enter_the_same_conversation_loop(self):
         child = self.parse("agent/subagents/child_run.py")
         root = self.parse("gateway/platforms/api_server_runs.py")

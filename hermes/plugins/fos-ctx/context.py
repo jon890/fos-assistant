@@ -136,25 +136,37 @@ def top_level_session(session_id: str) -> bool | None:
         con.close()
 
 
-# session 마다 대화가 요약되거나 줄어든 횟수다. gateway 를 다시 시작하면 0 부터 세지만, 그때는 돌던 실행도 끝나 서버가 옛 횟수와 비교하지 않는다.
-MAX_COMPACTED_SESSIONS = 10_000
-_compactions: OrderedDict[str, int] = OrderedDict()
-_compactions_lock = threading.Lock()
+# session 마다, 모델이 앞에서 받은 글을 잃었을 수 있는 일을 센 횟수다. gateway 를 다시 시작하면 0 부터 세지만, 그때는 돌던 실행도 끝나 서버가 옛 횟수와 비교하지 않는다.
+MAX_LOSS_SESSIONS = 10_000
+# 결과에 온전한 안내문을 담는 도구다. 서버는 이 결과를 돌려줄 때 모델이 안내를 받았다고 적는다.
+PAGE_READ_TOOL = "mcp__fos_assistant__browser_page_read"
+_context_losses: OrderedDict[str, int] = OrderedDict()
+_context_losses_lock = threading.Lock()
+
+
+def _count_loss(session_id):
+    if not session_id:
+        return
+    with _context_losses_lock:
+        _context_losses[session_id] = _context_losses.pop(session_id, 0) + 1
+        while len(_context_losses) > MAX_LOSS_SESSIONS:
+            _context_losses.popitem(last=False)
 
 
 def post_compaction(session_id="", **_):
-    """모델이 볼 대화가 바뀐 횟수를 센다. 요약뿐 아니라 옛 도구 결과를 비운 것도 온다. 대화 내용은 받지 않는다."""
-    if not session_id:
-        return
-    with _compactions_lock:
-        _compactions[session_id] = _compactions.pop(session_id, 0) + 1
-        while len(_compactions) > MAX_COMPACTED_SESSIONS:
-            _compactions.popitem(last=False)
+    """모델이 볼 대화가 바뀌었다. 요약뿐 아니라 옛 도구 결과를 비운 것도 온다. 대화 내용은 받지 않는다."""
+    _count_loss(session_id)
 
 
-def compactions(session_id: str) -> int:
-    with _compactions_lock:
-        return _compactions.get(session_id, 0)
+def count_undelivered_read(tool_name, session_id, status):
+    """화면 읽기가 실패, 시간 초과, 취소로 끝났다. 서버는 결과를 돌려줬어도 모델은 안내문을 받지 못했을 수 있다."""
+    if tool_name == PAGE_READ_TOOL and status != "ok":
+        _count_loss(session_id)
+
+
+def context_losses(session_id: str) -> int:
+    with _context_losses_lock:
+        return _context_losses.get(session_id, 0)
 
 
 def build_context(tool: str, session_id: str, tool_call_id: str):
@@ -177,6 +189,6 @@ def build_context(tool: str, session_id: str, tool_call_id: str):
         "root_session_id": root,
         "tool_call_id": tool_call_id,
         # 서명에 들지 않는다. 서버는 안내문을 줄일지에만 쓴다.
-        "compactions": compactions(session_id),
+        "context_losses": context_losses(session_id),
         "sig": sign(signing_key(token), tool, root, session_id, tool_call_id),
     }

@@ -159,12 +159,26 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("요약 횟수를 모르면 읽을 때마다 온전한 안내를 보낸다")
-    void keepsWholeNoticeWithoutCompactionCount() {
+    @DisplayName("대화를 잃은 횟수를 모르면 읽을 때마다 온전한 안내를 보낸다")
+    void keepsWholeNoticeWithoutLossCount() {
         screenOn("A1", shopPage(""));
 
         assertThat(notice(reader(31L, "fos-root", "call_1", null))).isEqualTo(notice(reader(31L, "fos-root", "call_2", null)))
             .isEqualTo(RESOURCES.text(BrowserToolText.NOTICE_PAGE));
+    }
+
+
+    @Test
+    @DisplayName("온전한 안내를 담은 결과가 모델에 닿지 못했으면, 새 호출 번호로 다시 읽어도 온전한 안내를 보낸다")
+    void sendsWholeNoticeAgainAfterResultWasLost() {
+        screenOn("A1", shopPage(""));
+        String whole = RESOURCES.text(BrowserToolText.NOTICE_PAGE);
+        String again = RESOURCES.text(BrowserToolText.NOTICE_PAGE_AGAIN);
+
+        assertThat(notice(reader(31L, "fos-root", "call_lost", 0L))).isEqualTo(whole);
+        // 플러그인이 끊긴 읽기를 세어 횟수가 하나 오른다
+        assertThat(notice(reader(31L, "fos-root", "call_2", 1L))).as("유실 뒤 첫 읽기").isEqualTo(whole);
+        assertThat(notice(reader(31L, "fos-root", "call_3", 1L))).as("받은 뒤의 읽기").isEqualTo(again);
     }
 
 
@@ -184,11 +198,11 @@ class McpBrowserPageReadTest {
     }
 
 
-    private McpCaller reader(long executionId, String session, String call, Long compactions) {
+    private McpCaller reader(long executionId, String session, String call, Long contextLosses) {
         AgentExecution run = mock(AgentExecution.class);
         when(run.id()).thenReturn(executionId);
         when(run.treeRootId()).thenReturn(30L);
-        return new McpCaller(user, run, new McpCallContext("fos-root", session, call, compactions));
+        return new McpCaller(user, run, new McpCallContext("fos-root", session, call, contextLosses));
     }
 
 

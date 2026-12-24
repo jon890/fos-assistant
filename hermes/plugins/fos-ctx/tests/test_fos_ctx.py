@@ -265,7 +265,7 @@ class HookTest(PluginFixture):
                 "session_id": VECTOR_SESSION,
                 "root_session_id": VECTOR_ROOT,
                 "tool_call_id": VECTOR_CALL,
-                "compactions": 0,
+                "context_losses": 0,
                 "sig": VECTOR_SIG["agent_delegate"],
             }},
         )
@@ -274,7 +274,7 @@ class HookTest(PluginFixture):
         self.assertEqual(merged["_fos_ctx"]["session_id"], VECTOR_SESSION)
         self.assertEqual(merged["prompt"], "x")
 
-    def test_compaction_count_follows_the_session(self):
+    def test_compaction_counts_as_context_loss_of_that_session(self):
         """대화가 요약되면 그 session 의 횟수만 오르고 서명은 그대로다."""
         def context(session):
             return self.call("mcp__fos_assistant__browser_page_read", session=session)["args"]["_fos_ctx"]
@@ -283,9 +283,24 @@ class HookTest(PluginFixture):
         self.plugin.post_compaction(session_id=VECTOR_ROOT, kind="summarize")
         self.plugin.post_compaction(session_id="", kind="summarize")
         after = context(VECTOR_ROOT)
-        self.assertEqual((before["compactions"], after["compactions"]), (0, 1))
+        self.assertEqual((before["context_losses"], after["context_losses"]), (0, 1))
         self.assertEqual(before["sig"], after["sig"])
-        self.assertEqual(context(VECTOR_SESSION)["compactions"], 0)
+        self.assertEqual(context(VECTOR_SESSION)["context_losses"], 0)
+
+    def test_undelivered_page_read_counts_as_context_loss(self):
+        """화면 읽기가 실패, 시간 초과, 취소로 끝나면 그 session 의 횟수가 오른다. 성공한 읽기와 다른 도구의 실패는 세지 않는다."""
+        read = "mcp__fos_assistant__browser_page_read"
+
+        def losses(session=VECTOR_ROOT):
+            return self.call(read, session=session)["args"]["_fos_ctx"]["context_losses"]
+
+        for expected, status in enumerate(("error", "timeout", "cancelled"), 1):
+            self.plugin.post_tool_call(tool_name=read, session_id=VECTOR_ROOT, status=status)
+            self.assertEqual(losses(), expected, status)
+        self.plugin.post_tool_call(tool_name=read, session_id=VECTOR_ROOT, status="ok")
+        self.plugin.post_tool_call(tool_name="terminal", session_id=VECTOR_ROOT, status="error")
+        self.assertEqual(losses(), 3)
+        self.assertEqual(losses(VECTOR_SESSION), 0)
 
     def test_top_level_session_is_its_own_root(self):
         """최상위 session 은 스스로 root 가 된다."""

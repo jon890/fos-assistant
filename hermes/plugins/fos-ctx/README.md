@@ -569,7 +569,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 | `session_id` | 그 호출의 session |
 | `root_session_id` | `parent_session_id` 사슬의 처음 session |
 | `tool_call_id` | 그 도구 호출의 id. Hermes 의 재시도에도 같다 |
-| `compactions` | 그 session 의 대화가 요약되거나 줄어든 횟수. 0 이상의 정수다. 1.41.0 부터 보낸다 |
+| `context_losses` | 그 session 의 모델이 앞에서 받은 글을 잃었을 수 있는 일의 횟수. 0 이상의 정수다. 1.41.0 부터 보낸다 |
 | `sig` | 아래 서명의 소문자 16진수 |
 
 서명은 HMAC-SHA256 이다.
@@ -583,8 +583,9 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 - `v` 는 JSON 숫자 `1` 이다. 문자열 `"1"` 은 거절한다
 - `sig` 는 소문자 16진수 64자만 받는다. 대문자가 섞이면 거절한다
 - 서명할 글에 도구 인자는 넣지 않는다
-- `compactions` 도 서명할 글에 넣지 않는다. 이전 서버가 서명을 그대로 확인하게 하려는 것이다. 서버는 화면 읽기의 안내문을 줄일지에만 쓰고 권한 판정에 쓰지 않는다. 값이 없거나 틀리면 안내문을 온전히 보낸다
-- 횟수는 Hermes 의 `post_compaction` hook 이 부를 때마다 센다. `compression.in_place: true` 에서는 요약해도 session 이 바뀌지 않아 session 번호로는 알 수 없다
+- `context_losses` 도 서명할 글에 넣지 않는다. 이전 서버가 서명을 그대로 확인하게 하려는 것이다. 서버는 화면 읽기의 안내문을 줄일지에만 쓰고 권한 판정에 쓰지 않는다. 값이 없거나 틀리면 안내문을 온전히 보낸다
+- 횟수는 두 때에 오른다. Hermes 가 `post_compaction` hook 을 부를 때와, `browser_page_read` 의 `post_tool_call` 이 `ok` 가 아닌 `status`(`error`, `timeout`, `cancelled`, `blocked`)로 올 때다. 뒤의 것은 서버가 안내문을 돌려줬어도 연결이 끊기거나 제한 시간을 넘어 모델이 받지 못했을 수 있어서 센다
+- `compression.in_place: true` 에서는 요약해도 session 이 바뀌지 않아 session 번호로는 알 수 없다
 
 서명을 맞춰 보는 값이다. Python `hmac` 으로 계산했고 구현과 무관한 기대값이다. 토큰은 가짜 값이다.
 
