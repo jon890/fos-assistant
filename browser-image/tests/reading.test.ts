@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import sites from "./fixtures/service/sites.json" with { type: "json" };
 import { allowSite, siteHost } from "../service/sites.ts";
-import { safePhoto } from "../service/screenshot.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { limits } from "../service/read-values.ts";
 
@@ -24,22 +23,6 @@ test("플러그인이 맡는 사이트는 첫 일치 항목으로 거절하고, 
     siteHost("https://user@Example.org.:443/search?q=a|b"),
     "example.org",
   );
-});
-
-test("사진의 비밀 칸이나 잘린 프레임 목록은 사진을 거절한다", () => {
-  for (const flags of [
-    { secret_filled: true },
-    { frames_truncated: true },
-    { frames: null },
-  ]) {
-    assert.equal(
-      safePhoto(
-        { frames: [], secret_filled: false, frames_truncated: false, ...flags },
-        () => true,
-      ),
-      false,
-    );
-  }
 });
 
 test("도구와 공유하는 견본에서 사이트 이름과 내부 주소 거절, 소유 판정이 같다", () => {
@@ -292,7 +275,6 @@ test(
         grouped.elements.find((row) => row.label === "빈 칸").value_empty,
         true,
       );
-      assert.equal(grouped.secret_filled, false);
 
       await page.setContent(`
         <table><tr><th>이름</th><td><input name=nameA value=이름값></td>

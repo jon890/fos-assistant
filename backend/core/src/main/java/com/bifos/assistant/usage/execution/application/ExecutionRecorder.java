@@ -393,10 +393,18 @@ public class ExecutionRecorder {
     }
 
 
-    /** Hermes 제출 직전 시각을 실행 줄에 남긴다. */
+    /** Hermes 제출 직전 시각을 실행 줄에 남긴다. 처음 적는 시각을 저장하지 못하면 되돌려, 뒤에 실패로 닫는 저장이 제출 시각을 남기지 않게 한다. */
     public void markSubmitted(AgentExecution execution) {
+        boolean first = execution.submittedAt() == null;
         execution.markSubmitted(clock.instant());
-        executions.save(execution);
+        try {
+            executions.save(execution);
+        } catch (RuntimeException ex) {
+            if (first) {
+                execution.undoSubmitted();
+            }
+            throw ex;
+        }
     }
 
 
