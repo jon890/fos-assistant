@@ -304,6 +304,9 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 ### 로그인 화면
 
+넘기기 카드와 로그인 카드에서 연 화면은 카드 번호 `handoffId` 를 `GET /api/v1/browser/screen` 과 `POST /api/v1/browser/screen/input` 에 함께 보낸다. 서버는 `BrowserScreenCards` 로 그 카드를 띄운 일의 브라우저를 찾는다. 남의 카드이거나 닫힌 카드이면 `BROWSER_SCREEN_CLOSED` 이고 브라우저를 켜지 않는다. 입력은 같은 카드로 연 화면에만 들어간다. 답 안의 브라우저 카드를 크게 볼 때는 넘기기 카드가 없어 번호를 보내지 않는다.
+지금은 사용자마다 브라우저가 하나라 어느 카드든 같은 브라우저를 연다.
+
 `GET /api/v1/browser/screen` 의 `url` 은 `http`, `https` 만 받는다. 켜기 실패, 기능 꺼짐, 틀린 주소는 SSE 를 열기 전에 JSON 오류다. 탭에 붙지 못하면 `BROWSER_START_FAILED` 다.
 `UserBrowserDtos` 가 입력의 칸과 범위, 크기 상한을 확인한다. `BrowserScreenSession` 은 탭과 주인을 확인하고, 서비스가 보낸 사건을 웹에 전달한다. 웹이 보낸 글자와 좌표는 봉인한 연결을 거쳐 서비스 안에서 CDP 명령으로 바꾼다. 입력으로 명령이나 식을 정할 수 없다.
 입력 본문과 시작 주소, 확인 창 글을 로그와 오류 응답에 남기지 않는다. [브라우저 서비스 설계의 원격 화면](../browser-service/design.md#5단계-원격-화면)이 연결과 메시지 검증, 확인 창의 수명을 설명한다.

@@ -1,11 +1,16 @@
 package com.bifos.assistant.browser.presentation;
 
 import java.util.Map;
+import java.util.UUID;
+import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -84,6 +89,8 @@ class UserBrowserScreenControllerTest {
     private final FakeRemoteScreen remote = new FakeRemoteScreen();
     private BrowserScreens screens;
     private final BrowserHandovers holds = mock(BrowserHandovers.class);
+    private static final UUID CARD = UUID.fromString("0190f5b4-0000-7000-8000-0000000000ab");
+    private final BrowserScreenCards cards = mock(BrowserScreenCards.class);
 
 
     @BeforeEach
@@ -325,6 +332,45 @@ class UserBrowserScreenControllerTest {
     }
 
 
+    @Test
+    @DisplayName("카드 번호로 연 화면은 그 카드의 브라우저를 열고 같은 카드 번호의 입력만 받으며, 다른 카드나 번호 없는 입력은 닫힌 화면으로 답한다")
+    void opensScreenOfCard() throws Exception {
+        MockMvc mvc = mvc(true);
+        mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
+        when(cards.find(OWNER.id(), CARD)).thenReturn(Optional.of(BrowserKeys.browser(OWNER.id())));
+        mvc.perform(get("/api/v1/browser/screen").param("handoffId", CARD.toString())).andExpect(request().asyncStarted());
+
+        input(mvc, "{\"type\":\"reload\"}").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"));
+        cardInput(mvc, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(matchesContract("browser"));
+        assertThat(remote.inputs("reload")).isEmpty();
+
+        cardInput(mvc, CARD).andExpect(status().isNoContent()).andExpect(matchesContract("browser"));
+        assertThat(remote.inputs("reload")).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("남의 카드나 닫힌 카드의 번호로는 화면을 열지 않고 브라우저도 켜지 않는다")
+    void rejectsScreenOfClosedCard() throws Exception {
+        MockMvc mvc = mvc(true);
+        mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/browser/screen").param("handoffId", CARD.toString()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("BROWSER_SCREEN_CLOSED"))
+            .andExpect(matchesContract("browser"));
+
+        assertThat(repository.findByUserId(OWNER.id()).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+    }
+
+
+    private ResultActions cardInput(MockMvc mvc, UUID card) throws Exception {
+        return mvc.perform(post("/api/v1/browser/screen/input").param("handoffId", card.toString())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"type\":\"reload\"}"));
+    }
+
+
     private ResultActions input(MockMvc mvc, String body) throws Exception {
         return mvc.perform(post("/api/v1/browser/screen/input")
             .contentType(MediaType.APPLICATION_JSON)
@@ -345,7 +391,7 @@ class UserBrowserScreenControllerTest {
             screens);
         UserBrowserRevival revival = UserBrowserServiceTestFactory.revival(service, repository, runtime, mock(BrowserHumanHold.class));
         return MockMvcBuilders.standaloneSetup(new UserBrowserController(
-            service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown(), revival, TestBrowserOwners.nobody()))
+            service, new CurrentUserProvider(), holds, mock(BrowserAgentControl.class), new SseShutdown(), revival, TestBrowserOwners.nobody(), cards))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }
