@@ -22,6 +22,14 @@ import java.util.Set;
 public record SubmittedPayment(BrowserKey browser, String identitySite, String sheetTab, String sheetDocument, String sheetSite, String tab,
     Set<String> tabsBefore, Instant since) {
 
+    /** 그 호스트가 주문한 사이트가 아닌 것이 확실한가. 어느 쪽이든 사이트를 알 수 없으면 거짓이다. */
+    public boolean leftShop(String host) {
+        List<String> ordered = LoginSites.site(sheetSite).map(LoginSites::serviceDomains).orElse(List.of());
+        String site = LoginSites.site(host).orElse("");
+        return !ordered.isEmpty() && !site.isEmpty() && !ordered.contains(site);
+    }
+
+
     /**
      * 지금 문서가 이 제출로 새로 생긴 결제 문서인가. 결제 대행사에서 간편결제 회사로 넘어가듯 결제 창이 스스로 다른 사이트로 옮겨 가는 것은 따른다. 주문한 사이트의
      * 문서는 새로 열렸어도 받지 않는다. 결제가 실패하고 돌아온 주문서와 구분할 수 없다.
@@ -31,9 +39,7 @@ public record SubmittedPayment(BrowserKey browser, String identitySite, String s
      * @param host 지금 문서의 호스트
      */
     public boolean paymentDocument(String current, boolean child, String document, String host, Instant now) {
-        List<String> ordered = LoginSites.site(sheetSite).map(LoginSites::serviceDomains).orElse(List.of());
-        String site = LoginSites.site(host).orElse("");
-        if (ordered.isEmpty() || site.isEmpty() || ordered.contains(site) || document == null || document.isEmpty() || !since.equals(now)) {
+        if (!leftShop(host) || document == null || document.isEmpty() || !since.equals(now)) {
             return false;
         }
         if (current.equals(sheetTab)) {

@@ -28,6 +28,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.domain.SubmittedPayment;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
@@ -173,10 +174,26 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 승인한 제출이 연 결제 창을 아직 마치지 않았는가. 제출 결과, 다시 제출, 화면 읽기와 조작, 사람에게 넘기기가 다음 할 일을 고를 때 모두 이것을 본다. 참이면 주문
-     * 내역을 열거나 {@code browser_handoff} 로 넘기지 않고 그 창에 본인 정보를 넣거나 그 창을 넘기게 한다.
+     * 승인한 결제를 보낸 뒤 지금 화면에서 할 다음 일이다. 다시 제출, 화면 읽기와 조작, 사람에게 넘기기의 안내와, 본인 정보 도구가 그 화면을 받아 주는지가 모두 이
+     * 판정을 쓴다. 안내만 따로 고르면 받아 주지 않는 도구로 이끌어 비서가 맴돈다.
+     *
+     * <p>결제 대행 창이 늦게 열려 제출 기록에 없고 그 창이 또 연 인증 창이면 이 결제의 창인지 확인할 수 없어 값을 넣지 않고 {@code VERIFY} 로 사람에게 넘긴다.
+     * 새 창도 준비한 본인 정보도 없던 제출은 주문서가 그대로 남기도 하므로, 주문한 사이트를 벗어난 화면만 결제 창으로 본다.
      */
-    public boolean windowToFinish(McpCaller caller) {
+    public PaymentStep paymentStep(McpCaller caller, ScreenRead screen) {
+        if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
+            return PaymentStep.NONE;
+        }
+        if (screen.read().status() == PageReadStatus.OK && submittedTab(caller, screen.tabId())
+            && (windowToFinish(caller) || waitingPayment(caller).filter(payment -> payment.leftShop(screen.read().site())).isPresent())) {
+            return PaymentStep.IDENTITY;
+        }
+        return paymentAuthentication(caller, screen) ? PaymentStep.VERIFY : PaymentStep.ORDERS;
+    }
+
+
+    /** 보낸 제출이 새 창을 열었거나 본인 정보를 준비해 두어 마칠 결제 창이 있는가. 지금 화면이 그 창인지는 {@link #paymentStep} 이 본다. */
+    private boolean windowToFinish(McpCaller caller) {
         if (waitingPayment(caller).isEmpty()) {
             return false;
         }
@@ -519,16 +536,23 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말라는 결과다. 그 제출이 연 결제 창을 아직 마치지 않았으면 그 창으로, 아니면 주문 내역으로 이끈다.
+     * 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말라는 결과다. 지금 화면이 본인 정보 도구가 받아 주는 결제 창이면 그 창으로, 아니면 주문 내역으로 이끈다.
      * 기다리는 결제가 없으면 빈 값이다.
      */
-    public Optional<PurchaseActOutcome> checkingOrders(McpCaller caller) {
-        if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
+    public Optional<PurchaseActOutcome> checkingOrders(McpCaller caller, ScreenRead screen) {
+        PaymentStep step = paymentStep(caller, screen);
+        if (step == PaymentStep.NONE) {
             return Optional.empty();
         }
-        return Optional.of(new PurchaseActOutcome(true, windowToFinish(caller)
+        return Optional.of(new PurchaseActOutcome(true, step == PaymentStep.IDENTITY
             ? Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, McpBrowserActPlan.PAYMENT_WINDOW, true, "message", resources.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE))
             : Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message", resources.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE))));
+    }
+
+
+    /** 보낸 결제의 결과를 기다리는 중인가. 화면을 읽지 못한 답에 다시 누르지 말라고 덧붙일 때 쓴다. */
+    public boolean awaitingResult(McpCaller caller) {
+        return usesChoice(caller) && submissions.awaitingResult(caller.originExecution());
     }
 
 
@@ -536,7 +560,7 @@ public class BrowserPurchaseGrant {
     public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
         Order order, Function<String, ScreenRead> after) {
         // 보낸 결제는 구매 허락을 거둬 아래 대조에서 늘 어긋난다. 새 번호로 다시 누르라고 답하지 않게 먼저 본다
-        var checking = checkingOrders(caller);
+        var checking = checkingOrders(caller, view.seen());
         if (checking.isPresent()) {
             return checking.get();
         }

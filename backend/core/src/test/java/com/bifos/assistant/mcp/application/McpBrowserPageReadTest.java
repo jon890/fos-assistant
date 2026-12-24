@@ -1,8 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
-import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -511,7 +511,7 @@ class McpBrowserPageReadTest {
     void readOnDueScreenWhileCheckingAsksForOrders() {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
+        when(purchase.awaitingResult(caller)).thenReturn(true);
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due"));
 
         assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
@@ -525,8 +525,7 @@ class McpBrowserPageReadTest {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
-        when(purchase.windowToFinish(caller)).thenReturn(true);
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders", "payment_window", true))));
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         PageRead due = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due");
         PageRead other = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", true, false, "card_number");
         PageRead authentication = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", false, true);
@@ -546,7 +545,7 @@ class McpBrowserPageReadTest {
     void clickOnUnfinishedPaymentWindowLeadsToIdentityTool() {
         when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("A1", "", "https://pay.example.org/start")));
         when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.windowToFinish(caller)).thenReturn(true);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         screenOn("A1", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기")), false, "S1", true, "", true, false, "payment_submit:due"));
 

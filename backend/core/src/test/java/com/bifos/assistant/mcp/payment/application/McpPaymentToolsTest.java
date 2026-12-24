@@ -240,19 +240,11 @@ class McpPaymentToolsTest {
     void choiceOrderSheetPointsToCard() {
         McpCaller caller = caller(false, null);
         when(browser.usesChoice(caller)).thenReturn(true);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER).toString())
             .contains("refused", "purchase_candidates", "이미 승인받았으면");
-        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
         assertThat(tools.screen(caller, "user_asked", "current", null, null).toString())
             .as("다시 거절될 주문서 넘기기를 권하지 않는다").contains("purchase_candidates", "handoff_reason=payment").doesNotContain("ORDER_SHEET");
-        when(browser.paymentWindowNext(caller)).thenReturn(Optional.of("browser_payment_identity 로 마친다"));
-        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER).toString())
-            .as("제출이 연 결제 창을 마치지 않았으면 다시 제출하게 하지 않는다").contains("browser_payment_identity").doesNotContain("이미 승인받았으면");
-        for (var refusal : List.of(ScreenTarget.Refusal.PAYMENT_SCREEN, ScreenTarget.Refusal.PAYMENT_AUTH)) {
-            when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, refusal));
-            assertThat(tools.screen(caller, "user_asked", "current", null, null).toString()).contains("browser_payment_identity")
-                .doesNotContain("이미 승인받았으면", "VERIFY");
-        }
         verify(browser, never()).paymentTab(any(), any());
         verifyNoInteractions(handoffs);
     }

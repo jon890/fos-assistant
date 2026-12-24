@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -115,7 +116,9 @@ public class McpBrowserClicks {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
                 // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로 먼저 보낸다
-                if (root == null && (seen.read().paymentScreen() || seen.read().authenticationRequired()) && purchase.windowToFinish(caller)) {
+                PaymentStep step = root == null && (seen.read().paymentScreen() || seen.read().authenticationRequired())
+                    ? purchase.paymentStep(caller, seen) : PaymentStep.NONE;
+                if (step == PaymentStep.IDENTITY) {
                     return McpBrowserActPlan.windowToFinish(resources);
                 }
                 if (root == null && purchase.paymentAuthentication(caller, seen)) {
@@ -123,7 +126,7 @@ public class McpBrowserClicks {
                 }
                 if (seen.read().paymentScreen()) {
                     toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.paymentRule(caller, seen.read()));
-                    return McpBrowserActPlan.paymentRequired();
+                    return step == PaymentStep.ORDERS ? McpBrowserActPlan.ordersToCheck(resources) : McpBrowserActPlan.paymentRequired();
                 }
                 // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
                 Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(clickRef));
