@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { visibleTurns } from "../../src/components/chat/visible-turns.ts";
+import {
+  visibleTurns,
+  withoutQuietScheduled,
+} from "../../src/components/chat/visible-turns.ts";
 import { failedDeliveryPlaces } from "../../src/lib/task-card-slots.ts";
 import type { Turn } from "../../src/components/chat/message-types.ts";
 
@@ -107,4 +110,22 @@ test("실패한 뒤 사용자 메시지나 비서 답이 생기면 결과 전달
       later.content,
     );
   }
+});
+
+test("실패한 뒤 조용히 접히는 예약 작업만 끝났으면 결과 전달 실패를 계속 그린다", () => {
+  const turns = [
+    turn(1, "USER", "맡겨 줘"),
+    turn(2, "ASSISTANT", "맡겼어요"),
+    turn(3, "SYSTEM", "예약 작업 「뉴스」 을 시작했어요"),
+    turn(4, "USER", "오늘 뉴스를 정리해 줘"),
+    turn(5, "ASSISTANT", "[SILENT]", { status: "SUCCEEDED" }),
+  ];
+  const { visible } = visibleTurns(turns, {});
+  const places = failedDeliveryPlaces(
+    [{ deliveryId: 1, status: "FAILED", afterMessageId: 2 }],
+    turns,
+    visible,
+    withoutQuietScheduled(turns),
+  );
+  assert.deepEqual([...places.byMessage.keys()], [2]);
 });

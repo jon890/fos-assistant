@@ -23,7 +23,7 @@ import {
 import { cardNeedsCount } from "@/lib/work-card";
 import { useApprovalList } from "./approval-list";
 import type { ApprovalRetry } from "./use-approval-retry";
-import { visibleTurns } from "./visible-turns";
+import { visibleTurns, withoutQuietScheduled } from "./visible-turns";
 import type { SidePanelTarget } from "./conversation-session-types";
 import type { Turn } from "./message-types";
 import { useFlowEntry } from "./use-flow-entry";
@@ -200,6 +200,7 @@ export function useConversationTodo({
         tasks.failedDeliveries,
         turns,
         visibleTurns(turns, selectedVersions).visible,
+        withoutQuietScheduled(turns),
       ),
     [tasks.failedDeliveries, turns, selectedVersions],
   );
