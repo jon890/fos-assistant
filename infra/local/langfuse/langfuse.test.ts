@@ -18,7 +18,7 @@ import {
 } from "./langfuse.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, "../..");
+const ROOT = join(HERE, "../../..");
 
 test("profile 설정 틀의 plugins.enabled 에 langfuse 를 한 번만 더하고, 꼴이 다르면 멈춘다", () => {
   const template = readFileSync(
@@ -83,7 +83,7 @@ test("카탈로그와 SDK 버전이 고정값과 다르면 고칠 곳을 알린�
 
 test("hermes.Dockerfile 이 plugin 의 SDK 버전을 설치한다", () => {
   assert.ok(
-    dockerfileHasSdk(readFileSync(join(HERE, "hermes.Dockerfile"), "utf-8")),
+    dockerfileHasSdk(readFileSync(join(HERE, "../hermes.Dockerfile"), "utf-8")),
   );
 });
 

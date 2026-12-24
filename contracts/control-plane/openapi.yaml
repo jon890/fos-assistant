@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 44.0.0
+  version: 44.1.0
   description: |
+    44.1.0 은 내 정보 응답에 고른 테마 팩 이름 `themePack` 을 더하고, 요청자의 팩을 저장하는 `PUT /api/v1/me/theme-pack` 을 더한다.
     44.0.0 은 작업 지식 목록이 사이트별 overlay 줄과 내 검토 전 제안, 주제 요령을 나눠 내고 overlay 수정은 `lines` 를 받으며, 공용으로 제안하는 경로와 합치기를 없애고 제안을 거두는 `DELETE /api/v1/task-knowledge/proposals/{id}` 와 관리자 제안의 `sectionChanged` 를 더하며, 공용 정리 까닭에서 더 내지 않는 `OVERLAP` 을 뺀다.
     43.1.0 은 일 카드 응답에 `orderExecutionId` 를 더한다. `/` 스킬로 맡겨 답이 없는 카드를 다른 답의 카드와 만든 순서로 놓는 값이다.
     43.0.0 은 오래 열어 둔 화면이 새 값을 덮지 않게, 예약 작업 고치기는 `baseHash`, 기억 고치기는 `expectedRevision` 을 필수로 받고, 대화의 기억 기록 응답에 돌려보낼 버전 번호 `revision` 을 싣고, 도구 하나만 켜고 끄는 `PUT …/tools/{name}/enabled` 두 경로를 더한다.
@@ -684,6 +685,8 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile'
   /api/v1/me/profile/{field}/confirm:
     $ref: './platform.yaml#/paths/~1api~1v1~1me~1profile~1{field}~1confirm'
+  /api/v1/me/theme-pack:
+    $ref: './platform.yaml#/paths/~1api~1v1~1me~1theme-pack'
   /api/v1/notifications:
     $ref: './platform.yaml#/paths/~1api~1v1~1notifications'
   /api/v1/notifications/events:

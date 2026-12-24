@@ -1,5 +1,5 @@
 // 사용자가 기본 슬롯의 web 에 넣은 Claude 구독 토큰을, 로컬 슬롯의 판단 실행과 평가도 쓰게 나눠 넣는다.
-// 제품은 개인 구독을 본인 대화에만 쓴다. 로컬 검증만 예외로 한다(사용자 결정 2026-12-20). 까닭은 README.md 의 "모델 계정" 이 갖는다.
+// 제품은 개인 구독을 본인 대화에만 쓴다. 로컬 검증만 예외로 한다(사용자 결정 2026-12-20). 까닭은 infra/local/README.md 의 "모델 계정" 이 갖는다.
 //
 // 토큰 값은 출력하지 않고, 파일에 따로 남기지 않고, 명령 인자로 넘기지 않는다. 나눠 넣었는지는 값의 해시로만 기억한다.
 import { createHash } from "node:crypto";
@@ -7,9 +7,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { LocalApiError, type call } from "./api.ts";
+import { LocalApiError, type call } from "../shared/api.ts";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 /** 구독의 이름과 토큰 자리는 제품의 provider 선언이 원본이다. */
 const DECLARATION = JSON.parse(

@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { envelopeMetadata, operationFor } from "./api-contract.ts";
+import {
+  envelopeMetadata,
+  operationFor,
+  type ApiResponse,
+} from "./api-contract.ts";
 import type { Tossinvest } from "./client.ts";
 import { SYMBOL } from "./constants.ts";
 import type { RegisterTool } from "./tool-registration.ts";
@@ -57,11 +61,12 @@ export function registerStockStatisticsTools(
         const path = `/api/v1/stocks/${encodeURIComponent(symbol)}/${segment}`;
         const envelope = await client.request(path, { query });
         // 한 페이지 전체를 반환한다. 수치 문자열, null과 optional을 보존하며 다음 페이지는 호출자가 읽는다.
+        const { result } = officialFields(
+          envelope,
+          operationFor("GET", path).responses["200"],
+        ) as ApiResponse;
         return {
-          result: officialFields(
-            envelope,
-            operationFor("GET", path).responses["200"],
-          ).result,
+          result,
           metadata: envelopeMetadata(envelope),
         };
       },

@@ -7,6 +7,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { createTossinvestServer } from "../src/server.ts";
 import { registerIndicatorTools } from "../src/indicator-tools.ts";
 import { Tossinvest } from "../src/client.ts";
+import type { MarketIndicatorPriceResponse } from "../src/api-contract.ts";
+import { successExamples } from "./official-document.ts";
 import { official as canonical } from "./official-fixture.ts";
 import { FakeToss, credentials, tool, withMcp } from "./support.ts";
 
@@ -47,9 +49,8 @@ const invalid = [
   "KOSPI;DROP TABLE",
   Array(201).fill("KOSPI").join(", "),
 ];
-const example =
-  canonical.paths[path].get.responses["200"].content["application/json"]
-    .examples.bonds.value;
+const example = successExamples<MarketIndicatorPriceResponse[]>(canonical, path)
+  .bonds!.value;
 
 async function verify(client: Client, fake: FakeToss) {
   const listed = (await client.listTools()).tools;
@@ -90,7 +91,7 @@ async function verify(client: Client, fake: FakeToss) {
   expect(fake.requests).toHaveLength(0);
   fake.on("GET", path, {
     ...example,
-    result: example.result.map((row: any) => ({
+    result: example.result.map((row) => ({
       ...row,
       access_token: "synthetic-extra-secret",
     })),
@@ -163,10 +164,10 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
 
 test("직접 핸들러도 CSV를 검증해 HTTP 전에 거절하고 같은 순서로 정규화한다", async () => {
   const fake = new FakeToss();
-  let run!: (input: { symbols: string }) => Promise<unknown>;
+  let run!: (input: Record<string, unknown>) => Promise<unknown>;
   registerIndicatorTools(
     (registered, _schema, _annotations, handler) => {
-      if (registered === name) run = handler;
+      if (registered === name) run = handler as typeof run;
     },
     new Tossinvest({ apiBase: fake.url, env: credentials }),
   );

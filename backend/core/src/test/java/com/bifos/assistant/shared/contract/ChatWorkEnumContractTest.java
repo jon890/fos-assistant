@@ -154,6 +154,15 @@ class ChatWorkEnumContractTest {
 
 
     @Test
+    @DisplayName("로그인 값을 넣지 않은 까닭의 계약 값이 LoginCardState.RefusedReason 의 문자열 상수와 같다")
+    void loginRefusedReasonMatchesJava() {
+        Schema<?> reason = (Schema<?>)shared("LoginCardState").getProperties().get("refusedReason");
+
+        assertThat(values(reason)).containsExactlyInAnyOrderElementsOf(constants(LoginCardState.RefusedReason.class));
+    }
+
+
+    @Test
     @DisplayName("바꾼 칸 상태의 계약 값이 저장 전에 검사하는 SubtaskReport.STATES 와 같다")
     void subtaskReportFieldStateMatchesJava() {
         assertThat(values(shared("SubtaskReportFieldState"))).containsExactlyInAnyOrderElementsOf(SubtaskReport.STATES);
