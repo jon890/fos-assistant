@@ -50,8 +50,8 @@ from .connector_state import (
     _detached_servers,
     _entry_field_env,
     _entry_manifest_mismatches,
+    _left_server,
     _remove_backup_env_copies,
-    _recoverable_server,
     _skill_tree_files,
     _tool_map_bytes,
 )
@@ -254,11 +254,12 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
             server = _remote_relay_server(server, relay_url)
         previous = servers.get(name)
         # 이 plugin 이 끈 서버는 소유 기록의 정의로 본다. `enabled` 만 다르다(ADR-20261204 connector-apply).
-        off = owned is not None and _server_off(previous, owned["server"], marks, plugin)
+        # 설정은 소유 기록보다 먼저 쓴다. 설정이 이번에 쓸 정의와 완전히 같으면 그 사이에 멈춘 설치로 보고 이어서 쓴다.
+        recorded = owned["server"] if owned else server
+        off = any(_server_off(previous, definition, marks, plugin) for definition in (recorded, server))
         if off:
-            previous = owned["server"]
-        if name in servers and (not owned or (
-                previous != owned["server"] and not _recoverable_server(previous, owned["server"], server))):
+            previous = recorded
+        if name in servers and previous != recorded and previous != server:
             raise FileExistsError("운영자가 등록하거나 바꾼 MCP 서버가 있다")
         servers[name] = server
         allowed = [item for item in allowed if item != "no_mcp"]
@@ -308,6 +309,10 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         desired = {skills_dir / skill / relative: data
                    for skill in skills for relative, data in manifest["skills"][skill].items()}
     else:
+        left = _left_server(plugin, manifest, servers, marks) if not owned else None
+        if left is not None:
+            # 소유 기록을 쓰기 전에 멈춘 붙이기다. 그때는 스킬과 `.env` 를 아직 쓰지 않았으므로 서버와 이름만 지운다.
+            owned = {"mcp_server": left[0], "server": left[1]}
         if not owned:
             return {"changed": False, "restart_required": False, "plugin_updated": False, "reload_pending": False}
         restart = False
@@ -323,10 +328,10 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
                            if isinstance(value, str) and OWNER_OUTPUT_VALUE_RE.fullmatch(value)]
         if isinstance(allowed, list):
             allowed = [item for item in allowed if item != name]
-        field_env = _bind_entry_env(manifest, owned)
+        field_env = _bind_entry_env(manifest, owned) if left is None else set()
         kept = [line for line in env_lines if _env_line_key(line) not in field_env]
         new_env = "".join(kept).encode("utf-8") if originals[env_path] is not None else None
-        state.pop(plugin)
+        state.pop(plugin, None)
         saved = _sandbox_binding_terminal(profile_dir, saved, sandbox_owner, state)
         detached[plugin] = name
         skills, skipped_field = [], {}
@@ -356,7 +361,6 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
         elif enabled:
             raise FileExistsError("skills.disabled 를 고칠 수 없는 profile 이다")
         # 떼기는 표식 없이 뗀다. 운영자가 설정을 바꿔도 떼야 `.env` 에 비밀이 남지 않는다.
-    # 끄기 기록을 설정보다 먼저 쓴다. 그 사이 멈춰도 「설정은 꺼짐, 기록 없음」 이 남아 409 로 막히지 않는다.
     targets = {cycle_path: _cycle_bytes(marks),
                config_path: yaml.safe_dump(updated, sort_keys=False, allow_unicode=True).encode(),
                state_path: (json.dumps(state) + "\n").encode(), env_path: new_env,
@@ -364,6 +368,13 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
                # 마지막 바인딩을 떼도 대응 파일은 뗀 서버를 싣고 남는다. 떼기 전에 시작한 실행이 그 서버를 쥐고 있다.
                tool_map_path: _tool_map_bytes(_connector_tool_map(state, detached)) if state or detached else None,
                **desired, **{path: None for path in stale}}
+    # 쓰는 순서는 어디서 멈춰도 같은 요청으로 이어 갈 수 있게 정한다.
+    # 서버를 끌 때는 끄기 기록이 설정보다 먼저, 켜거나 뗄 때는 나중이다. 「설정은 꺼짐, 기록 없음」 이 남으면 409 로 막힌다.
+    if plugin not in marks:
+        targets[cycle_path] = targets.pop(cycle_path)
+    # 떼기는 소유 기록을 맨 나중에 쓴다. 먼저 지우면 멈춘 뒤 다시 떼도 할 일이 없다고 보아 `.env` 의 비밀과 스킬이 남는다.
+    if not enabled:
+        targets[state_path] = targets.pop(state_path)
     # plugin 파일은 맨 뒤에 쓴다. 앞의 쓰기가 실패하면 plugin 은 손대지 않은 채 남는다.
     targets.update(plugin_values)
     plugin_updated = any(originals[path] != value for path, value in plugin_values.items())

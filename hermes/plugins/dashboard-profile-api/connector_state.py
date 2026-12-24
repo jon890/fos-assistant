@@ -25,6 +25,7 @@ from .connector_policy import (
     _hermes_tool_name,
 )
 
+from .connector_cycle import _server_off
 from .connector_launch import _is_relay, _launcher_current, _launcher_inner, _launcher_parts
 from .connector_remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_record_ok
 
@@ -54,11 +55,27 @@ CONNECTOR_DETACHED = ".fos-connector-detached.json"
 POLICY_PLUGIN = "fos-ctx"
 
 
-def _recoverable_server(current: dict, recorded: dict, desired: dict) -> bool:
-    """설정이 새 정의이고 소유 기록과 tools.exclude만 다를 때만 복구한다."""
-    return (current == desired
-            and {key: value for key, value in current.items() if key != "tools"}
-            == {key: value for key, value in recorded.items() if key != "tools"})
+def _left_server(plugin: str, manifest: dict | None, servers: dict, marks: dict) -> tuple[str, dict] | None:
+    """소유 기록 없이 설정에 남은 이 플러그인의 서버 이름과 켜진 정의다. 없으면 None 이다.
+
+    붙이기는 설정을 소유 기록보다 먼저 쓰므로 그 사이에 멈추면 이렇게 남는다. 이 plugin 만 쓰는 모양인지 본다.
+    이 플러그인 id 를 가리키는 실행기 정의, 선언한 이름의 Control Plane 중계 정의, 선언과 똑같은 원격 정의다.
+    끈 채 설치하다 멈춘 정의는 끄기 기록이 있을 때만 이 plugin 이 끈 것으로 본다.
+    """
+    for name, server in servers.items():
+        if not isinstance(server, dict):
+            continue
+        definition = {**server, "enabled": True}
+        if server != definition and not _server_off(server, definition, marks, plugin):
+            continue
+        parts = _launcher_parts(definition)
+        if parts is not None:
+            if parts["connector"] == plugin:
+                return name, definition
+        elif (manifest is not None and name == manifest["mcp_server"] and manifest["transport"] == "http"
+              and (_is_remote_relay(definition) or definition == _connector_server(manifest))):
+            return name, definition
+    return None
 
 
 def _restore_binding_files(written: list, originals: dict, targets: dict, shared) -> None:
