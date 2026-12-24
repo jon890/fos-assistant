@@ -655,7 +655,7 @@ export const proactiveCheckScenario: Scenario = {
         .toolsets.filter((toolset) => toolset.enabled)
         .map((toolset) => toolset.name);
       expectStatus(
-        await call(context, `/agents/${AGENT}/tools`, {
+        await call(context, `/admin/agents/${AGENT}/tools`, {
           method: "PUT",
           token: context.tokens.dad,
           body: { enabled: ALLOWED_TOOLSETS },

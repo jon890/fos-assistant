@@ -66,11 +66,17 @@ public class LoginApprovals {
         }
         LoginEntry entry = waitLocked(found.get());
         try {
+            if (!entry.finished && entry.reenter) {
+                // 저장할 값을 다시 받는 동안은 단추를 누르거나 화면을 다시 판단하지 않는다. 판단이 끝을 보면 값을 받기 전에 로그인을 마쳐 저장하지 못한다
+                entry.refusedReason = null;
+                return LoginCards.reenter(entry);
+            }
             LoginEntry.Pick pick = entry.actions.get(actionId);
             // 카드에 올린 단추(승인 화면, 2단계 인증 요청, 그림 글자의 "다른 그림", 동의 허용, 계정 항목)만 누른다
             if (entry.finished || entry.tab == null || !PRESSABLE_STEPS.contains(entry.step) || pick == null) {
                 return LoginCards.state(entry, null);
             }
+            entry.refusedReason = null;
             int before = entry.presses;
             return logins.collapse(entry, before, pressedKind(entry.step), pressAndSettle(entry, pick));
         } finally {
@@ -92,10 +98,16 @@ public class LoginApprovals {
         }
         LoginEntry entry = waitLocked(found.get());
         try {
+            if (!entry.finished && entry.reenter) {
+                // 저장할 값을 다시 받는 동안은 로그인을 처음부터 다시 하지 않는다
+                entry.refusedReason = null;
+                return LoginCards.reenter(entry);
+            }
             Instant now = clock.instant();
             if (!entry.finished && entry.tab != null && entry.step == LoginStep.REJECTED
                 && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 entry.retriedAt = now;
+                entry.refusedReason = null;
                 entry.recordHumanActivity(now);
                 int before = entry.presses;
                 if (entry.provider != null) {
@@ -110,6 +122,7 @@ public class LoginApprovals {
                 return LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
+            entry.refusedReason = null;
             entry.recordHumanActivity(now);
             Optional<LoginEntry.Pick> resend = entry.resend();
             // 승인 기다림의 다시 요청은 사람이 다시 승인을 기다리는 단계로 돌아가므로 접지 않는다
@@ -203,7 +216,7 @@ public class LoginApprovals {
         LoginCardState offered = entry.provider != null || judged.form() == null ? state
             : cards.offer(entry.browserKey, entry.site, state, judged.form(), false, LoginJudging.providers(entry, entry.shown), true);
         // 앞서 본 판단은 승인 화면의 것이다. 다시 연 로그인 화면을 바로 판단해 그 화면의 단추로 선택지를 고른다
-        return judging.card(entry, entry.working().tab(), offered, true);
+        return judging.card(entry, entry.working().tab(), judged.form(), offered, true);
     }
 
 
@@ -278,7 +291,7 @@ public class LoginApprovals {
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         LoginCardState state = LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
-        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.judgedTab().tab(), state, true));
+        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.judgedTab().tab(), judged.form(), state, true));
     }
 
 

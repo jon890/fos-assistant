@@ -19,6 +19,7 @@ import java.util.List;
  * @param startedAt 도구가 시작한 시각. 플러그인 호출 뒤인지 확인하는 데 쓴다. 모르면 null
  * @param describedToolNames 도구 설명 읽기({@code tool_describe}) 기록이 보낸 설명을 요청한 도구 이름. 칸이 없던 기록은 null
  * @param arguments 실패한 도구의 인자 JSON 글 원문. 성공한 기록과 칸이 없던 옛 plugin 의 기록은 null
+ * @param handedOff 오류는 아니지만 연결이나 로그인처럼 사람이 할 일에서 멈춰 끝나지 않았는가. 성공한 MCP 도구의 기록만 뜻이 있다. plugin 이 끝났다고 알리지 않았으면 참이다
  */
 public record ToolTraceRecord(
     String rootSessionId,
@@ -31,7 +32,8 @@ public record ToolTraceRecord(
     String errorMessage,
     Instant startedAt,
     List<String> describedToolNames,
-    String arguments) {
+    String arguments,
+    boolean handedOff) {
 
     /** 실패한 인자 칸이 없는 기록이다. */
     public ToolTraceRecord(
@@ -45,7 +47,7 @@ public record ToolTraceRecord(
         String errorMessage,
         Instant startedAt,
         List<String> describedToolNames) {
-        this(rootSessionId, sessionId, toolCallId, toolName, durationMs, failed, errorType, errorMessage, startedAt, describedToolNames, null);
+        this(rootSessionId, sessionId, toolCallId, toolName, durationMs, failed, errorType, errorMessage, startedAt, describedToolNames, null, false);
     }
 
 
@@ -60,7 +62,7 @@ public record ToolTraceRecord(
         String errorType,
         String errorMessage,
         Instant startedAt) {
-        this(rootSessionId, sessionId, toolCallId, toolName, durationMs, failed, errorType, errorMessage, startedAt, null, null);
+        this(rootSessionId, sessionId, toolCallId, toolName, durationMs, failed, errorType, errorMessage, startedAt, null, null, false);
     }
 
 

@@ -353,7 +353,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 **전달 표시는 실행 줄의 저장이 덮어쓰지 않는다.** `agent_execution.result_delivered_at` 은 조건부 update 로만 채우고 엔티티 저장에서 빠진다. 위임 자식이 끝날 때 처음부터 들고 있던 엔티티를 저장해도 표시가 남게 하기 위해서다.
 
-**상한으로 멈춘 살펴보기는 대기 메시지를 멈추지 않는다.** 사용자가 아니라 Control Plane 이 멈춘 것이라 대기 메시지는 다음 turn 으로 보낸다. 사용자가 중지를 누르면 보통 turn 과 같이 대기 줄을 멈춘다.
+**멈춘 살펴보기는 대기 메시지를 멈추지 않는다.** 상한으로 멈췄든 사용자가 중지를 눌렀든 보통 turn 과 같이 대기 메시지를 다음 turn 으로 보낸다.
 
 **서버가 다시 뜨면 남은 살펴보기를 닫는다.**
 `ProactiveCheckRecovery` 가 `RUNNING` 줄을 `FAILED`, `INTERRUPTED` 로 적고 그 트리의 위임 결과를 전했다고 적는다. 대화에는 알림 줄을 남기지 않는다.

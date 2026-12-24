@@ -211,7 +211,9 @@ class LoginReads {
             if (frameId.isEmpty() || !read.https()) {
                 continue;
             }
-            addInner(inner, frameId, read, texts, elements);
+            Set<Integer> wanted = new HashSet<>();
+            frame.path("screen").path("refs").forEach(row -> wanted.add(row.path("n").asInt(-1)));
+            addInner(inner, frameId, read, texts, elements, wanted);
             picks(frame, inner.size(), picks);
             extras(frame, inner.size(), refs, authFields, options);
         }
@@ -314,7 +316,8 @@ class LoginReads {
                 elements.add(new LoginScreenDigest.Element(row.path("n").asInt(), cut(row.path("tag").asString(), 20), cut(row.path("type").asString(""), 20),
                     cut(row.path("role").asString(""), 20), cut(row.path("label").asString(""), ELEMENT_LABEL), cut(row.path("autocomplete").asString(""), 40),
                     cut(row.path("name").asString(""), 40), cut(row.path("id").asString(""), 40), row.path("form").asInt(-1),
-                    cut(row.path("href").asString(""), 253), row.path("disabled").asBoolean(false)));
+                    cut(row.path("href").asString(""), 253), row.path("disabled").asBoolean(false), 0,
+                    row.path("pressable").asBoolean(true) ? null : false));
             }
         }
         List<LoginScreenDigest.Frame> frames = new ArrayList<>();
@@ -328,14 +331,18 @@ class LoginReads {
     }
 
 
-    /** 끼워진 화면 하나를 요약에 더한다. 화면 번호는 지금까지 더한 화면 수의 다음이다. */
+    /**
+     * 끼워진 화면 하나를 요약에 더한다. 화면 번호는 지금까지 더한 화면 수의 다음이다.
+     *
+     * @param wanted 조작 도구가 노리는 요소의 그 화면 안 번호. 상한에 밀려 빠지지 않게 먼저 담는다
+     */
     static void addInner(List<LoginScreenDigest.Inner> inner, String frameId, LoginScreenDigest read, List<LoginScreenDigest.Text> texts,
-        List<LoginScreenDigest.Element> elements) {
+        List<LoginScreenDigest.Element> elements, Set<Integer> wanted) {
         int index = inner.size() + 1;
         inner.add(new LoginScreenDigest.Inner(index, frameId, read.url(), read.timeOrigin()));
         // 그림은 자르기가 최상위 좌표만 다뤄 담지 않는다. 많으면 글자 칸, 단추, 링크 차례로 남기고 문서 차례로 둔다
         read.elements().stream().filter(element -> !element.image() && element.n() >= 0 && element.n() < PICTURES)
-            .sorted(Comparator.comparingInt(LoginReads::rank)).limit(INNER_ELEMENTS)
+            .sorted(Comparator.comparingInt(element -> wanted.contains(element.n()) ? -1 : rank(element))).limit(INNER_ELEMENTS)
             .sorted(Comparator.comparingInt(LoginScreenDigest.Element::n)).map(element -> element.in(index)).forEach(elements::add);
         // 끼워진 화면 안의 틀림 글과 안내도 판단이 보게 글 덩어리를 더한다. 번호는 요약 전체의 차례다
         read.texts().stream().limit(INNER_TEXTS).forEach(text -> texts.add(text.in(index,

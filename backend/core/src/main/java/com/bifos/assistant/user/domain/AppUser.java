@@ -77,6 +77,11 @@ public class AppUser extends AuditedEntity {
     @Column(name = "purchase_reach", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String purchaseReach;
 
+    // 고른 화면의 테마 팩 이름이다(docs/features/platform/ui-redesign/design.md 「저장 API(2단계)」). 웹 푸시 기기와 같은 까닭으로 넣기와 고치기에서 빼고
+    // getter 를 두지 않는다. 읽기와 쓰기는 ThemePackRepository 의 전용 쿼리로만 한다.
+    @Column(name = "theme_pack", length = 32, insertable = false, updatable = false)
+    private String themePack;
+
     // 개인 구독 토큰 항목 JSON 이다(Claude 구독 설계 「토큰 보관」). 웹 푸시 기기와 같은 까닭으로 넣기와 고치기에서 빼고 getter 를 두지 않는다.
     // 읽기와 쓰기는 ProviderCredentialRepository 의 전용 쿼리로만 한다. 검사의 create-drop 스키마가 같은 칸을 갖도록 매핑한다.
     @Column(name = "provider_credentials", columnDefinition = "TEXT", insertable = false, updatable = false)
@@ -101,6 +106,11 @@ public class AppUser extends AuditedEntity {
     @ColumnDefault("false")
     @Column(name = "evaluation", nullable = false, insertable = false, updatable = false)
     private boolean evaluation;
+
+    // 관리자가 정한 하루 한도다. 백만분의 1달러 단위이고, 비면 서버 설정의 기본값이다(docs/features/admin/usage-daily-quota/design.md 의 "저장"). 먼저 읽어 둔
+    // 사용자를 저장해도 옛 한도로 덮지 않도록 넣기와 고치기에서 빼고 getter 를 두지 않는다. 읽기와 쓰기는 DailyQuotaRepository 의 전용 쿼리로만 한다.
+    @Column(name = "daily_quota_micros", insertable = false, updatable = false)
+    private Long dailyQuotaMicros;
 
 
     protected AppUser() {}

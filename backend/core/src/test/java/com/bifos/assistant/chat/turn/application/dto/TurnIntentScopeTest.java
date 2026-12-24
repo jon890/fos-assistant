@@ -38,7 +38,7 @@ class TurnIntentScopeTest {
         for (boolean retry : List.of(false, true)) {
             for (boolean unattended : List.of(false, true)) {
                 assertThat(TurnIntent.instructionFor(
-                    new TurnIntent.DelegationResults(null, retry, List.of(), unattended, false, true, false, true)))
+                    new TurnIntent.DelegationResults(null, retry, List.of(), unattended, false, true, false, false, true)))
                         .contains(TurnIntent.CHECK_SPOT_RULE, TurnIntent.RESULT_HANDLING_RULES)
                         .doesNotContain(TurnIntent.FULL_ANSWER_RULE)
                         .doesNotContain(TurnIntent.OWN_RESULT_RULE);

@@ -13,6 +13,12 @@ type Manifest = {
   connectors: Record<string, { entry: string; files: Record<string, string> }>;
 };
 
+type Answer = {
+  id?: number;
+  result?: { tools?: { name: string }[] };
+  error?: unknown;
+};
+
 function fail(message: string): never {
   throw new Error(message);
 }
@@ -38,7 +44,7 @@ async function listTools(
   });
   let stdout = "";
   let stderr = "";
-  const waiting = new Map<number, (message: any) => void>();
+  const waiting = new Map<number, (message: Answer) => void>();
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
     stdout += chunk;
     let index: number;
@@ -46,8 +52,8 @@ async function listTools(
       const line = stdout.slice(0, index).trim();
       stdout = stdout.slice(index + 1);
       if (!line) continue;
-      const message = JSON.parse(line);
-      waiting.get(message.id)?.(message);
+      const message: Answer = JSON.parse(line);
+      if (message.id !== undefined) waiting.get(message.id)?.(message);
     }
   });
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
@@ -59,7 +65,7 @@ async function listTools(
     ),
   );
   function request(id: number, method: string, params: object) {
-    const answer = new Promise<any>((resolve) => waiting.set(id, resolve));
+    const answer = new Promise<Answer>((resolve) => waiting.set(id, resolve));
     child.stdin.write(
       JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n",
     );
@@ -89,11 +95,9 @@ async function listTools(
           }) + "\n",
         );
         const tools = await request(2, "tools/list", {});
-        if (!tools.result)
+        if (!tools.result?.tools)
           fail(`tools/list 실패: ${JSON.stringify(tools.error)}`);
-        return (tools.result.tools as { name: string }[])
-          .map((tool) => tool.name)
-          .sort();
+        return tools.result.tools.map((tool) => tool.name).sort();
       })(),
       exited,
       timeout,

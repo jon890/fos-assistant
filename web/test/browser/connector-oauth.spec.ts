@@ -172,7 +172,6 @@ test("단추 연결은 칸을 되살려 다시 시작하고 해제와 방식, �
   });
 
   await test.step("연결하고 돌아오면 연결됨과 저장소 바꾸기 링크를 보이고, 다시 연결은 저장된 값으로 시작한다", async () => {
-    if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await serve(page, connected);
     // 앞 조건이 이 탭에 남긴 입력값이 있으면 저장된 값을 쓰지 않아도 통과한다. 앱 주소를 열어 지우고 시작한다.
@@ -262,7 +261,6 @@ test("단추 연결은 칸을 되살려 다시 시작하고 해제와 방식, �
   });
 
   await test.step("연결마다 연결한 방식과 다시 연결 안내를 보이고 칸 값은 보이지 않는다", async () => {
-    if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
     // 선택 token 칸을 비운 채 직접 입력으로 등록한 연결이다. 선언에서 빠진 옛 칸의 앞부분 기록이 남아 있다(커리어 연결의 운영 재현).
     const manual = {

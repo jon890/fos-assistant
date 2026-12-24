@@ -21,7 +21,7 @@ import { parseArgs } from "node:util";
 import { SERVICE_HEAP_MB } from "../entrypoint.ts";
 import { FIELDS } from "../service/action-log.ts";
 import { probeTls } from "./probe-tls.ts";
-import { loginScreen } from "../service/login-screen.ts";
+import { loginScreenSource } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { OPERATIONS } from "../service/protocol.ts";
 
@@ -160,6 +160,50 @@ const CGROUP =
   "const cpu = Object.fromEntries(r('cpu.stat').split('\\n').map(line => line.split(' ')));" +
   "console.log(JSON.stringify({ memory_current: Number(r('memory.current')), memory_peak: Number(r('memory.peak'))," +
   "pids_current: Number(r('pids.current')), cpu_usec: Number(cpu.usage_usec) }));";
+
+type ServiceProcess = {
+  pid: number;
+  rss_kb: number;
+  hwm_kb: number;
+  threads: number;
+  heap: Heap;
+};
+type Heap = { live: number; used: number; settled: number | null };
+/** INSIDE 가 동작마다 내는 값이다. */
+type InsideResults = {
+  downloads: boolean;
+  heap: Heap;
+  heap_settled: number;
+  key_present: boolean;
+  listeners: string[];
+  log: string[];
+  processes: number;
+  renderer_limit: string | null;
+  service: ServiceProcess | null;
+  stream_leak: boolean;
+};
+/** TABS 가 동작마다 내는 값이다. */
+type TabsResults = {
+  list: { id: string; url: string }[];
+  open: string[];
+  cookies: { name: string; value: string; domain: string }[];
+};
+/** 서비스 동작마다 이 검사가 읽는 결과 칸이다. */
+type ServiceResults = {
+  ready: { chromium: boolean; operations: string[] };
+  "startup.trim": { closed: number };
+  "screen.tabs": { currentTabId?: string };
+  "screen.read": { documentUrl: string; page?: { url?: string } };
+  "screen.screenshot": { imageBase64?: string };
+};
+/** SERVICE_CALL 의 출력이다. 닿지 못하면 error 만 있다. */
+type ServiceAnswer<Result> = {
+  status?: number;
+  body?: { code?: string; result?: Result };
+  signed?: boolean;
+  verified?: boolean;
+  error?: string;
+};
 
 // 측정 컨테이너의 로그는 남기지 않는다.
 const QUIET = ["--log-driver", "none"];
@@ -617,11 +661,11 @@ function main(): number {
     }
     return false;
   };
-  const inside = (
+  const inside = <Action extends keyof InsideResults>(
     identifier: string,
-    action: string,
+    action: Action,
     extra: string[] = [],
-  ): any =>
+  ): InsideResults[Action] =>
     JSON.parse(
       docker([
         "exec",
@@ -634,7 +678,10 @@ function main(): number {
         INSIDE,
       ]),
     );
-  const tabs = (action: string, extra: string[] = []): any =>
+  const tabs = <Action extends keyof TabsResults>(
+    action: Action,
+    extra: string[] = [],
+  ): TabsResults[Action] =>
     JSON.parse(
       docker(
         [
@@ -650,13 +697,13 @@ function main(): number {
         { input: TABS },
       ),
     );
-  const callService = (
-    op: string,
+  const callService = <Op extends keyof ServiceResults>(
+    op: Op,
     method: string,
     mode: string,
     key: string,
     body = {},
-  ): any =>
+  ): ServiceAnswer<ServiceResults[Op]> =>
     JSON.parse(
       docker(
         [
@@ -680,9 +727,12 @@ function main(): number {
         { input: SERVICE_CALL },
       ),
     );
-  const waitService = (key: string, ms: number): any => {
+  const waitService = (
+    key: string,
+    ms: number,
+  ): ServiceAnswer<ServiceResults["ready"]> | null => {
     const started = performance.now();
-    let answer: any = null;
+    let answer: ServiceAnswer<ServiceResults["ready"]> | null = null;
     while (performance.now() - started < ms) {
       answer = callService("ready", "GET", "signed", key);
       if (answer.status === 200 && answer.verified) return answer;
@@ -994,7 +1044,7 @@ function main(): number {
     if (serviceAtStart === null)
       problems.push("service process was not found after start");
 
-    const loginScript = `(${loginScreen.toString()})(__COMMAND__)`;
+    const loginScript = `(${loginScreenSource})(__COMMAND__)`;
     const loginProbe = readFileSync(
       new URL("../tests/login-screen.mjs", import.meta.url),
       "utf8",
@@ -1115,21 +1165,20 @@ function main(): number {
     if (siteDisplay.login_site_display !== true)
       problems.push("login site display did not run");
     emit(siteDisplay);
+    // 읽기 식은 리눅스의 인자 하나 상한(128KiB)을 넘어 환경 변수로 넘기지 못한다
     const readingProbe =
+      `const reference = ${JSON.stringify(pageExpression({ op: "read", fieldValues: true }))};\n` +
       client +
       readFileSync(
         new URL("../tests/reading-image.mjs", import.meta.url),
         "utf8",
       );
-    const reference = pageExpression({ op: "read", fieldValues: true });
     const reading = JSON.parse(
       docker(
         [
           ...mixed,
           "-e",
           `PROBE_KEY=${key}`,
-          "-e",
-          `PROBE_REFERENCE=${reference}`,
           "-e",
           `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
           identifier,
@@ -1243,7 +1292,7 @@ function main(): number {
 
     const tabsBefore = tabs("list");
     const cookiesBefore = tabs("cookies");
-    const killed = inside(identifier, "service").pid;
+    const killed = inside(identifier, "service")!.pid;
     const reconnect =
       client +
       readFileSync(
