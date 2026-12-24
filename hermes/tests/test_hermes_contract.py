@@ -199,7 +199,8 @@ class PluginDeclarationTest(unittest.TestCase):
 
     def test_stdout_quiet_loggers_match_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "stdout_log.py")
-        self.assertEqual(set(contract.STDOUT_LOG_QUIET_SOURCES), set(_module_constant(tree, "QUIET_INFO_LOGGERS")))
+        declared = set(contract.STDOUT_LOG_QUIET_SOURCES) | set(contract.STDOUT_LOG_QUIET_AHEAD)
+        self.assertEqual(declared, set(_module_constant(tree, "QUIET_INFO_LOGGERS")))
 
     def test_generic_tool_error_type_matches_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "run_trace.py")
@@ -1043,6 +1044,10 @@ class HermesSourceTest(unittest.TestCase):
         for name, source in contract.STDOUT_LOG_QUIET_SOURCES.items():
             with self.subTest(logger=name):
                 self.assertTrue((self.root / source).is_file(), "%s 의 소스 %s 가 없다" % (name, source))
+        relative, name, phrase = contract.STDOUT_LOG_ELICITATION
+        source = (self.root / relative).read_text(encoding="utf-8")
+        self.assertIn('getLogger("%s")' % name, source, "elicitation 글의 로거 이름이 바뀌었다")
+        self.assertIn(phrase, source)
 
     def handlers(self):
         """`hermes_cli` 의 경로 decorator 를 모아 `{(메서드, 경로): (처리기, 모듈)}` 로 돌려준다."""

@@ -1,6 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
