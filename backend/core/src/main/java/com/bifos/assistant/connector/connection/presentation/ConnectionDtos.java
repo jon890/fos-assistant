@@ -154,7 +154,8 @@ public final class ConnectionDtos {
 
 
     /** 등록과 「연결 다시 확인」 의 응답이다. 연결 뒤 전문 에이전트를 저절로 붙인 결과를 함께 준다. */
-    static ConnectionView connectionView(ConnectionSnapshot value, AutoSpecialistResult auto, List<ScheduledTaskStateView> states) {
+    static ConnectionView connectionView(
+        ConnectionSnapshot value, AutoSpecialistResult auto, List<ScheduledTaskStateView> states, boolean secretCopied) {
         return new ConnectionView(
             value.connectorId(),
             connectionStatus(value.status()),
@@ -169,7 +170,8 @@ public final class ConnectionDtos {
                 value.auth().usesOAuth() ? ConnectionAuthMethod.OAUTH : ConnectionAuthMethod.MANUAL, value.auth().provider(), value.auth().reconnectRequired()),
             oauthRevokeView(value.oauthRevoke()),
             autoSpecialistView(auto),
-            List.copyOf(states));
+            List.copyOf(states),
+            secretCopied);
     }
 
 

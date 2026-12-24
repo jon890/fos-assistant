@@ -920,7 +920,7 @@ components:
     ConnectionView:
       type: object
       required: [connectorId, status, secretPrefixes, values, checkedAt, bindings, undeclaredTools, listedTools, readOnlyTools, auth,
-        oauthRevoke, autoSpecialist, scheduledTasks]
+        oauthRevoke, autoSpecialist, scheduledTasks, secretCopied]
       properties:
         connectorId:
           type: string
@@ -979,6 +979,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ScheduledTaskStateView'
+        secretCopied:
+          type: boolean
+          description: 저장한 값의 사본이 에이전트 설정에도 남는가. 참이면 암호화해 저장한다는 안내를 보이지 않는다. 플러그인 선언을 읽지 못했으면 참이다
     OAuthRevokeView:
       type: object
       required: [status, settingsUrl, installSettingsUrl]

@@ -91,7 +91,7 @@ export type ConnectorSummary = {
   available: boolean;
   /** 이 연결을 붙인 내 에이전트들이다. */
   bindings: BoundAgent[];
-  /** `assistant.json` 이 없는 표준 플러그인인가. 그 도구는 모두 쓸 때마다 확인한다. */
+  /** `assistant.json` 이 없는 표준 플러그인인가. 그 도구는 부탁하면 바로 실행한다. */
   standardPlugin: boolean;
   /** 연결 하나를 에이전트 하나에만 붙이는가. */
   singleBinding: boolean;
@@ -128,6 +128,8 @@ export type ConnectorConnection = {
   autoSpecialist: AutoSpecialist | null;
   /** 그 플러그인이 선언한 정기 작업의 상태다. */
   scheduledTasks: ScheduledTaskState[];
+  /** 저장한 값의 사본이 에이전트 설정에도 남는다. 참이면 암호화해 저장한다고 안내하지 않는다. */
+  secretCopied: boolean;
 };
 
 /**

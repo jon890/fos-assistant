@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.domain;
 
+import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorField;
@@ -120,6 +121,36 @@ public final class ConnectorToolPolicies {
             }
         }
         return Set.copyOf(tools);
+    }
+
+
+    /**
+     * 도구를 실행하는 방식을 한 값으로 줄인다. 판정({@code ToolPolicyDecision})과 같은 구분이다(ADR-20261203 / money-only-approval).
+     *
+     * <p>돈이 나가는 도구는 보호 선언이 준비 도구와 승인 카드로 여는 것만 센다. 열지 않은 도구는 판정이 거절해 실행되지 않는다. 선언하지 않은 도구도
+     * 받는 manifest 는 그 도구가 무엇을 바꿀지 알 수 없어 바로 하는 쓰기가 있다고 본다.
+     */
+    public static ConnectionActionSummary actionSummary(ConnectorManifest manifest) {
+        if (!declaresTools(manifest)) {
+            return ConnectionActionSummary.UNDECLARED;
+        }
+        Set<String> guarded = guardedTools(manifest);
+        boolean direct = partialAsk(manifest);
+        boolean approved = false;
+        for (ConnectorTool tool : manifest.tools()) {
+            ToolRisk risk = policy(tool).map(ToolPolicy::risk).orElse(ToolRisk.READ);
+            switch (risk) {
+                case WRITE, DESTRUCTIVE -> direct = true;
+                case FINANCIAL, PURCHASE -> approved |= guarded.contains(tool.name());
+                case READ, SENSITIVE -> {
+                    // 바꾸지 않는 도구다
+                }
+            }
+        }
+        if (approved) {
+            return direct ? ConnectionActionSummary.MIXED : ConnectionActionSummary.APPROVED_ONLY;
+        }
+        return direct ? ConnectionActionSummary.DIRECT : ConnectionActionSummary.READ_ONLY;
     }
 
 

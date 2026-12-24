@@ -72,7 +72,7 @@ flowchart TD
 상세 화면은 도구마다 사람 말 이름(`title`)과 한두 문장의 요약(`summary`)을 위험도·승인 배지와 함께 보인다.
 **도구 목록에는 실제 도구 이름(`search_messages` 같은 것)과 모델이 읽는 설명이 보이지 않는다.** 승인 카드만 제목이 없는 도구에 원래 이름을 보인다.
 이름이 없거나 공백이면 「이름 없는 도구」 를 보이고, 요약이 없거나 불량이면 요약 줄을 그리지 않는다. 요약은 접거나 줄 수로 자르지 않고 개행을 유지한다. 목록 카드는 기존 도구 요약(도구 수)을 유지한다.
-`assistant.json` 이 없는 표준 플러그인(`standardPlugin`)은 선언한 도구가 없어, 목록 카드와 상세 화면이 「모든 도구를 쓸 때마다 확인해요.」 를 보이고 상세 화면은 마지막 연결 확인에서 받은 도구 수와 읽기 표시가 있는 도구 수(`listedTools`, `readOnlyTools`)를 더한다. 칸의 표시 이름은 env 이름이고 모든 칸을 가리는 입력으로 받는다.
+`assistant.json` 이 없는 표준 플러그인(`standardPlugin`)은 선언한 도구가 없어, 상세 화면이 "이 연결의 도구는 바로 실행해요." 를 보이고 마지막 연결 확인에서 받은 도구 수와 읽기 표시가 있는 도구 수(`listedTools`, `readOnlyTools`)를 더한다. 칸의 표시 이름은 env 이름이고 모든 칸을 가리는 입력으로 받는다.
 
 제목이 없을 때의 대체 문구는 그 자리가 다루는 말을 따른다.
 도구 목록은 도구를 나열하므로 「이름 없는 도구」 다.
@@ -655,6 +655,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - 카탈로그의 한 줄은 `startUseCase`(`{id, title, prompt}`, 고르지 않았으면 null)로 연결 완료 안내의 시작 단추를, `needsShell` 로 셸이 필요한 플러그인인지 알린다. 카탈로그에서 빠진 연결은 null 과 거짓이다
 - `bindings[]` 의 줄마다 `skippedSkills`(`{name, reasons}`)가 그 에이전트에 설치하지 못한 에이전트용 스킬과 까닭이다. 에이전트의 연결 목록과 같은 꼴이다
 - 단추 연결을 선언한 플러그인의 카탈로그는 `oauth` 에 제공자, 단추가 대신하는 칸, 제공자의 설정 주소를 낸다. `ready` 는 그 플러그인의 OAuth 앱 값이 모두 있고 토큰 통로 주소를 만들 수 있을 때 참이다. 수동 연결에 쓰는 입력 칸은 같이 준다
+- 연결 상태 응답의 `secretCopied` 는 저장한 값의 사본이 에이전트 설정에도 남는지 알린다. 판정은 [연결 설명 설계](../connection-explain/design.md#값의-사본) 가 갖는다
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다
 - `POST /api/v1/connections/{id}/specialist` 는 그 연결만 맡는 전문 에이전트를 만든다. 칸과 순서는 [에이전트 팀](../../agent/agent-team/flow.md) 의 "전문 에이전트 만들기" 가 갖는다
 - 등록(`POST /api/v1/connections/{id}`)과 확인(`.../check`) 응답에 `autoSpecialist`(`status`, `agentCode`, `agentName`, `reason`)가 있다. 뜻은 위 「연결 뒤 붙이기」 의 표다. 읽기 응답에는 다시 붙이기를 멈춘 연결에만 `FAILED` 로 있고 그 밖에는 null 이다. 단추 연결 완료(`oauth/complete`) 응답 모양은 그대로다

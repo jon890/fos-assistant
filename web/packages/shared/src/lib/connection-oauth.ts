@@ -385,5 +385,6 @@ export function safeConnectionExtras(item: Record<string, unknown>) {
     oauthRevoke: safeRevoke(item.oauthRevoke),
     autoSpecialist: safeAutoSpecialist(item.autoSpecialist),
     scheduledTasks: safeScheduledTasks(item.scheduledTasks),
+    secretCopied: item.secretCopied !== false,
   };
 }

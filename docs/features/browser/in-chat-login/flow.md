@@ -284,7 +284,7 @@ flowchart TD
 
 | 요청 | 하는 일 |
 | --- | --- |
-| `GET /api/v1/chat/conversations/{c}/handoffs/{h}/connection` | `{connectorId, connectorTitle, status, saved, available, oauth, fields}`. 주인의 대화에 열린 연결 넘기기일 때만 답하고, 아니면 없는 대화와 같은 404 다. 연결 값과 비밀 앞부분은 없다. `saved` 는 연결이 `READY` 이고 카드가 뜬 뒤 등록이나 단추 연결로 값을 저장했을 때 참이다. "연결 다시 확인" 은 세지 않는다 |
+| `GET /api/v1/chat/conversations/{c}/handoffs/{h}/connection` | `{connectorId, connectorTitle, status, saved, available, oauth, fields, examples, actionSummary, secretCopied}`. 주인의 대화에 열린 연결 넘기기일 때만 답하고, 아니면 없는 대화와 같은 404 다. 연결 값과 비밀 앞부분은 없다. `saved` 는 연결이 `READY` 이고 카드가 뜬 뒤 등록이나 단추 연결로 값을 저장했을 때 참이다. "연결 다시 확인" 은 세지 않는다. `examples`, `actionSummary`, `secretCopied` 의 뜻은 [연결 설명 설계](../../connectors/connection-explain/design.md) 가 갖는다 |
 | `POST /api/v1/chat/conversations/{c}/handoffs/{h}/connection/start` | 본문 없음. 칸이 없는 플러그인의 연결 카드에서 "연결하기" 를 누를 때 부른다. 연결 확인이 통과하면 저장하고, 로그인 화면에서 멈추면 그 카드를 로그인 카드로 바꾼다(`ConnectorHandoffController`) |
 
 ## 원격 화면으로 하는 로그인
