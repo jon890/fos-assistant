@@ -19,6 +19,8 @@ record LinkPath(boolean withheld, boolean identifies) {
     private static final LinkPath WITHHELD = new LinkPath(true, false);
     /** 개인 화면에서 상품 번호로 보기 어려운 자릿수다. 주문 번호는 날짜를 앞에 붙여 길다. */
     private static final Pattern ORDER_LIKE = Pattern.compile("\\d{12,}");
+    /** 날짜로 시작하는 긴 번호다. 주문 내역에서 눌러 들어온 화면은 앞 화면을 알 수 없어, 어느 화면에서든 주문 번호로 본다. */
+    private static final Pattern DATED_NUMBER = Pattern.compile("(?<!\\d)20\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])[-_]?\\d{4,}");
     private static final Pattern LONG_NUMBER = Pattern.compile("\\d{6,}");
     private static final int SHORT_CODE = 15;
 
@@ -85,7 +87,7 @@ record LinkPath(boolean withheld, boolean identifies) {
             // 상품명과 글 제목에는 주문이나 배송 같은 낱말이 흔하다
             boolean titled = title(name) && (item || (last && publicName(before)));
             if ((privateSegment(name) && !titled) || ONE_LETTER.matcher(before).matches() || !readable(name, item, content || group)
-                || (personalPage && orderLike(name, item)) || personalData(name, item)) {
+                || orderLike(name, item, personalPage) || personalData(name, item)) {
                 return WITHHELD;
             }
             boolean number = NUMBERED.matcher(name).matches();
@@ -119,9 +121,10 @@ record LinkPath(boolean withheld, boolean identifies) {
     }
 
 
-    /** 개인 화면에서 주문 번호로 볼 값인가. 상품 자리의 번호는 짧을 때만 상품으로 본다. */
-    static boolean orderLike(String value, boolean item) {
-        return ORDER_LIKE.matcher(value).find() || (!item && LONG_NUMBER.matcher(value).find());
+    /** 주문 번호로 볼 값인가. 개인 화면에서는 상품 자리의 번호도 짧을 때만 상품으로 본다. */
+    static boolean orderLike(String value, boolean item, boolean personalPage) {
+        return DATED_NUMBER.matcher(value).find()
+            || (personalPage && (ORDER_LIKE.matcher(value).find() || (!item && LONG_NUMBER.matcher(value).find())));
     }
 
 

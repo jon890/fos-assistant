@@ -200,6 +200,8 @@ class LinkAddressTest {
         "https://shop.example.com/refund/20261224000123",
         "https://shop.example.com/guestorder/20261224000123",
         "https://shop.example.com/trace/20261224000123",
+        "https://shop.example.com/view.do?itemNo=20261224000123",
+        "https://shop.example.com/products/20261224-0001234",
         "https://shop.example.com/unknown/20261224000123",
         "https://shop.example.com/parcel/123456789012",
         "https://shop.example.com/acct/110123456789",
@@ -212,10 +214,10 @@ class LinkAddressTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "https://shop.example.com/view.do?itemNo=20261224000123",
-        "https://shop.example.com/products/list/20261224000123",
-        "https://shop.example.com/products/20261224000123",
-        "https://shop.example.com/detail/20261224000123"})
+        "https://shop.example.com/view.do?itemNo=771234567890",
+        "https://shop.example.com/products/list/771234567890",
+        "https://shop.example.com/products/771234567890",
+        "https://shop.example.com/detail/771234567890"})
     @DisplayName("개인 화면에서는 상품 자리에 있어도 주문 번호처럼 긴 번호의 주소를 주지 않는다")
     void withholdsOrderNumberOnPersonalPage(String address) {
         assertThat(LinkAddress.shareable(address, true)).isEmpty();

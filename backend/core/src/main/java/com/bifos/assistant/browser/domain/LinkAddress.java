@@ -185,7 +185,7 @@ public final class LinkAddress {
                     if (value.isEmpty()) {
                         continue;
                     }
-                    if (!safe(name, value) || LinkPath.personalData(value, item) || (personalPage && LinkPath.orderLike(value, true))) {
+                    if (!safe(name, value) || LinkPath.personalData(value, item) || LinkPath.orderLike(value, true, personalPage)) {
                         return WITHHELD;
                     }
                     pairs.add(pair);

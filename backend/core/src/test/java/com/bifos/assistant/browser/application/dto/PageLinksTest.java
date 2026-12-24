@@ -83,7 +83,7 @@ class PageLinksTest {
     @Test
     @DisplayName("주문 내역 화면에서는 상품 자리에 있어도 주문 번호처럼 긴 번호의 링크를 주지 않고, 다른 화면에서는 준다")
     void stricterOnPersonalPage() {
-        String numbered = "https://shop.example.com/view.do?itemNo=20261224000123";
+        String numbered = "https://shop.example.com/view.do?itemNo=771234567890";
         ScreenRead orders = screen("https://shop.example.com/pc/history", false, false, List.of(link("e1", "상세", numbered), link("e2", "가상 머그컵", PRODUCT)));
 
         List<Map<String, Object>> personal = PageLinks.of(orders, orders.read().modelElements(), List.of()).elements();
@@ -98,7 +98,7 @@ class PageLinksTest {
     @DisplayName("연 화면이 개인 화면이면 그 주소의 긴 번호도 주지 않는다")
     void withholdsPersonalArrival() {
         Map<String, Object> body = new HashMap<>();
-        PageLinks.putAddress(body, "https://shop.example.com/view.do?itemNo=20261224000123&menu=orders");
+        PageLinks.putAddress(body, "https://shop.example.com/view.do?itemNo=771234567890&menu=orders");
 
         assertThat(body).isEqualTo(Map.of("url_withheld", true));
     }
