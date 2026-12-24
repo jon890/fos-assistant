@@ -99,7 +99,7 @@ function rankedItem(candidate: PostingCandidate, index: number) {
 }
 
 export const run = RecommendationRun.parse({
-  schemaVersion: 11,
+  schemaVersion: 12,
   reportDate: "2026-08-13",
   generatedAt: "2026-08-13T09:00:00+09:00",
   summary: ["지원 검토 가치가 있다."],
