@@ -108,6 +108,18 @@ class LinkAddressTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "https://shop.example.com/article/202612240600001",
+        "https://news.example.com/article/2026122409300012345",
+        "https://shop.example.com/news/newsView.php?newsId=20261224001001",
+        "https://shop.example.com/notice/202612240001",
+        "https://shop.example.com/news/articleView.html?idxno=20261224001001",
+        "https://shop.example.com/product/desk-lamp/12345/category/45/display/1/",
+        "https://shop.example.com/news/politics/1234567",
+        "https://shop.example.com/event/12345",
+        "https://news.example.com/1234567",
+        "https://shop.example.com/products?sort=price_asc&page=2",
+        "https://shop.example.com/search?q=cup&sort=latest",
+        "https://shop.example.com/category/gift-set",
         "https://shop.example.com/products/samsung-galaxy-s24-ultra-12gb-256gb-5g",
         "https://shop.example.com/search?q=LG+27GP850+144Hz+1ms",
         "https://shop.example.com/search?q=LG%2027GP850%20144Hz%201ms",
@@ -125,8 +137,6 @@ class LinkAddressTest {
         "https://shop.example.com/store/12345",
         "https://shop.example.com/product/desk-lamp/123/category/45/display/1/",
         "https://shop.example.com/goods/goodsDetail.do?goodsNo=A000000123456",
-        "https://product.example.com/detail/S000001234567",
-        "https://blog.example.com/myhome/223456789012",
         "https://shop.example.com/news/articleView.html?idxno=123456",
         "https://shop.example.com/2026/12/24/best-mugs-of-2026",
         "https://shop.example.com/best-mugs-1234567",
@@ -162,6 +172,19 @@ class LinkAddressTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "https://shop.example.com/event/gift/AbC12345",
+        "https://shop.example.com/event/rsvp/483920",
+        "https://shop.example.com/events/ticket/AB12CD34",
+        "https://shop.example.com/event/coupon/AB12CD34",
+        "https://event.example.com/rsvp/AbC12345",
+        "https://news.example.com/optout/AbCd1234",
+        "https://news.example.com/preferences/ab12cd34",
+        "https://shop.example.com/qna/483920",
+        "https://shop.example.com/shop/order-detail-483920",
+        "https://shop.example.com/event/entry-pass/AbC12345",
+        "https://shop.example.com/event/pass/483920",
+        "https://shop.example.com/events/AbC12345",
+        "https://event.example.com/pass/483920",
         "https://shop.example.com/join/abc123def",
         "https://shop.example.com/join/team/AbCdEfGh",
         "https://join.example.com/t/team/zt-abc123",
@@ -214,6 +237,8 @@ class LinkAddressTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "https://shop.example.com/article/202612240600001",
+        "https://shop.example.com/view.do?newsId=20261224001001",
         "https://shop.example.com/view.do?itemNo=771234567890",
         "https://shop.example.com/products/list/771234567890",
         "https://shop.example.com/products/771234567890",

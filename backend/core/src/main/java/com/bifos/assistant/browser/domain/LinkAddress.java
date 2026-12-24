@@ -32,8 +32,10 @@ public final class LinkAddress {
     /** 상품이나 글 하나를 가리키는 질의 이름이다. 구분 기호를 떼고 소문자로 본다. {@code id}, {@code no}, {@code pid} 처럼 뜻이 넓은 이름은 회원이나 주문 번호일 수 있어 넣지 않는다. */
     private static final Pattern ITEM_NAME = Pattern.compile(
         "(?:goods|product|prod|prd|prdt|pd|item|vendoritem|sku|article|news|post|isbn)" + NUMBER_SUFFIX + "|pcode|idxno");
-    /** 화면을 좁히지만 상품이나 글 하나를 가리키지는 않는 질의 이름이다. */
-    private static final Pattern GROUP_NAME = Pattern.compile("(?:option|brand|category|cate|cat|dispcat|board|bbs)" + NUMBER_SUFFIX);
+    /** 번호가 날짜로 시작하는 일이 많은 기사의 질의 이름이다. */
+    private static final Pattern NEWS_NAME = Pattern.compile("(?:article|news)" + NUMBER_SUFFIX + "|idxno");
+    /** 화면을 좁히거나 차례를 정하지만 상품이나 글 하나를 가리키지는 않는 질의 이름이다. */
+    private static final Pattern GROUP_NAME = Pattern.compile("(?:option|brand|category|cate|cat|dispcat|board|bbs)" + NUMBER_SUFFIX + "|sort");
     private static final Pattern SEARCH_NAME = Pattern.compile("q|query|kwd|keyword|search|searchword|searchkeyword|searchquery");
     private static final Pattern PAGE_NAME = Pattern.compile("p|pg|page|pageno|pagenum|pagenumber|pageindex");
     /** 지워도 같은 화면을 여는 질의 이름이다. 광고 추적과 세션 번호다. */
@@ -185,7 +187,7 @@ public final class LinkAddress {
                     if (value.isEmpty()) {
                         continue;
                     }
-                    if (!safe(name, value) || LinkPath.personalData(value, item) || LinkPath.orderLike(value, true, personalPage)) {
+                    if (!safe(name, value) || LinkPath.personalData(value, item) || LinkPath.orderLike(value, true, NEWS_NAME.matcher(name).matches(), personalPage)) {
                         return WITHHELD;
                     }
                     pairs.add(pair);
