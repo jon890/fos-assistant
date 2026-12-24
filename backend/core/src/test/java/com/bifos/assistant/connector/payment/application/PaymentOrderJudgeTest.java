@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentSites;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -72,6 +73,21 @@ class PaymentOrderJudgeTest {
             assertThat(verdict.result()).as(unclear).isEqualTo(Result.FOUND);
             assertThat(verdict.matchedSite()).as(unclear).isNull();
         }
+    }
+
+
+    @Test
+    @DisplayName("줄마다 가장 늦게 주문됐을 수 있는 시각을 준다. 분까지만 보이면 그 분의 끝, 날짜만 보이면 그날의 끝이고, 초까지 보이면 그대로다")
+    void latestOrderTime() {
+        var minute = new Line("삼다수", 11_900L, 1, Instant.parse("2026-12-13T05:34:00Z"), null, Source.ORDERS, "주문접수");
+        var second = new Line("삼다수", 11_900L, 1, Instant.parse("2026-12-13T05:34:10Z"), null, Source.ORDERS, "주문접수");
+        var day = new Line("삼다수", 11_900L, 1, null, LocalDate.of(2026, 12, 13), Source.ORDERS, "주문접수");
+        var hidden = new Line("삼다수", 11_900L, 1, null, null, Source.ORDERS, "주문접수");
+
+        String input = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(minute, second, day, hidden)), ZONE).orElseThrow();
+
+        assertThat(input).contains("\"latest\":\"2026-12-13T14:34:59+09:00\"", "\"latest\":\"2026-12-13T14:34:10+09:00\"",
+            "\"latest\":\"2026-12-13T23:59:59+09:00\"", "\"latest\":null");
     }
 
 
