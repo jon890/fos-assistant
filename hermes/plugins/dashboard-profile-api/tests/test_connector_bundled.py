@@ -5,6 +5,7 @@ import os
 import shutil
 from unittest import mock
 
+import shared_path  # noqa: F401
 from dashboard_profile_api_support import DEMO, OTHER
 import dashboard_profile_api_support as support
 
