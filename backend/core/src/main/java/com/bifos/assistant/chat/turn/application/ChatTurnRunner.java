@@ -182,7 +182,7 @@ public class ChatTurnRunner {
         try {
             turns.markIntent(handle, intent);
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
-            String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent));
+            String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent), carriesRequest(intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
@@ -430,18 +430,17 @@ public class ChatTurnRunner {
     /**
      * 대화방의 요약 단락이다. 사용자가 보낸 turn 과 예약 turn, 아침 브리핑은 날짜를 넘었으면 먼저 요약하고 새 session 으로 바꾼다.
      * 예약 turn 이나 브리핑이 그날 session 의 첫 성공이어도 요약이 Hermes 에 들어가게 단락도 붙인다(single-chat-ui 설계 DECISION6).
-     * 다시 시도는 판정하지 않고 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다.
+     * 그 밖의 turn 은 판정하지 않고 요약만 붙인다. 요약을 미리 만든 뒤에는 맡긴 결과를 전하는 turn 이 새 session 의 첫 turn 일 수 있다.
+     * 대화방이 아닌 대화는 빈 글이다.
      */
     private String roomLead(CurrentUser user, Routed routed, TurnIntent intent) {
         Conversation conversation = routed.conversation();
         boolean briefing = intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().rollsRoom();
-        boolean rolls = intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled || briefing;
-        if (!rolls && !(intent instanceof TurnIntent.RetryQuestion)) {
-            return "";
-        }
-        if (rolls) {
+        // 이 대화는 잠금을 잡기 전에 읽었다. 그 사이 예약 작업이 날을 넘겼으면 옛 session 으로 다시 요약하거나 답하지 않게 새로 읽는다
+        roomContext.refresh(conversation);
+        if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled || briefing) {
             roomContext.rollIfNewDay(
-                user, routed.agent(), conversation, text -> notices.post(conversation.id(), text));
+                user, routed.agent(), conversation, notice -> notices.publish(conversation.id(), notice));
         }
         return roomContext.carriedLead(conversation);
     }
@@ -459,10 +458,22 @@ public class ChatTurnRunner {
     }
 
 
-    /** 대화방 요약 단락 뒤에 맡김 단락을 잇는다. 요약만 있으면 그 뒤에 사용자 메시지 머리를 붙인다. 맡김 단락은 이미 그 머리로 끝난다. */
-    static String leadOf(String roomLead, String mentionLead) {
-        if (roomLead.isEmpty()) {
-            return mentionLead;
+    /** 입력이 사용자나 작업이 시킨 글인 turn 인가. 맡긴 결과 전달, 로그인 뒤 이어 가기, 마무리 답의 입력은 Control Plane 이 정한 글이다. */
+    private static boolean carriesRequest(TurnIntent intent) {
+        return !(intent instanceof TurnIntent.DelegationResults
+            || intent instanceof TurnIntent.LoginContinuation
+            || intent instanceof TurnIntent.StopReply);
+    }
+
+
+    /**
+     * 대화방 요약 단락 뒤에 맡김 단락을 잇는다. 요약만 있으면 그 뒤에 사용자 메시지 머리를 붙인다. 맡김 단락은 이미 그 머리로 끝난다.
+     *
+     * @param request 입력이 시킨 글이다. 거짓이면 Control Plane 의 글이 사용자 메시지로 읽히지 않게 머리를 붙이지 않는다
+     */
+    static String leadOf(String roomLead, String mentionLead, boolean request) {
+        if (roomLead.isEmpty() || !request) {
+            return roomLead + mentionLead;
         }
         return roomLead + (mentionLead.isEmpty() ? MentionInputs.USER_MESSAGE_LABEL : mentionLead);
     }

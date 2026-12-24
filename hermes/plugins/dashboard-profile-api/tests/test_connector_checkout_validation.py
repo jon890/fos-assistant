@@ -16,7 +16,7 @@ class ConnectorCheckoutValidationTest(ConnectorGateCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.validation = importlib.import_module(cls.plugin.__name__ + ".connector_guard_validation")
-        cls.guard = importlib.import_module(cls.plugin.__name__ + ".connector_guard")
+        cls.guard = importlib.import_module(cls.plugin.__name__ + ".connector.guard.core")
         cls.cases = json.loads((REPO / "test/resources/checkout-snapshot-v1.json").read_text())["cases"]
 
     def consume(self, case, manifest=MANIFEST):

@@ -14,8 +14,8 @@ import re
 from typing import Optional
 from urllib.parse import urlsplit
 
-from .connector_schema import REMOTE_FORBIDDEN_KEYS, REMOTE_HEADER_NAME_RE, REMOTE_HEADER_VALUE_RE
-from .connector_remote_body import _cap_remote_response
+from ...connector_schema import REMOTE_FORBIDDEN_KEYS, REMOTE_HEADER_NAME_RE, REMOTE_HEADER_VALUE_RE
+from .remote_body import _cap_remote_response
 
 
 # Hermes v0.21.6 agent/secret_scope.py 의 _GLOBAL_ENV_EXACT, _GLOBAL_ENV_PREFIXES 가 근거다.

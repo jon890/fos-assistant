@@ -113,7 +113,7 @@ class ConnectorOAuthLaunchTest(ProfileApiRouteTest):
         """본문 `values` 의 값과 통로 주소만 쓴다. `values` 가 없거나 모양이 틀리면 `ValueError` 다."""
         self.bound()
         manifest = self.plugin._connector_manifest(DEMO)
-        launch = self.plugin.connector_launch
+        launch = self.plugin.connector.binding.launch
         env = launch._binding_env(manifest, {"values": {"token": "demo_ok_9999999999", "gone": "x"}, "oauth_token_url": PENDING_URL})
         self.assertEqual(env, {"DEMO_TOKEN": "demo_ok_9999999999", "DEMO_SCOPE": "", TOKEN_ENV: PENDING_URL})
         self.assertEqual(launch._binding_env(manifest, {"values": {}})[TOKEN_ENV], "")

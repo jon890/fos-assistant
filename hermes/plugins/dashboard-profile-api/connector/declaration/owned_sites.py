@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .common import logger
+from ...common import logger
 
 # 소문자 호스트이고 라벨이 둘 이상이다.
 OWNED_SITE_RE = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")

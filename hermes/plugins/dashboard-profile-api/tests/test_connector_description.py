@@ -51,7 +51,7 @@ class ConnectorDescriptionTest(ConnectorGateCase):
         (self.connector_root / "connector.json").write_text(original)
 
     def test_legacy_missing_and_empty_catalog(self):
-        module = importlib.import_module(self.plugin.__name__ + ".connector_description")
+        module = importlib.import_module(self.plugin.__name__ + ".connector.declaration.description")
         self.assertEqual(module._tool_descriptions({"schema": 1}), {})
         self.assertEqual(module._tool_descriptions({"schema": 2, "tools": {"a": {"risk": "READ"}}}), {"a": None})
         self.assertEqual(module._tool_summaries({"schema": 1}), {})

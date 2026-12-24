@@ -1,6 +1,6 @@
 """본문 snapshot의 선언과 private process 경계를 검증한다."""
 
-from .connector_schema import TOOL_NAME_RE
+from ...connector_schema import TOOL_NAME_RE
 
 SNAPSHOT_FLAG = "--content-snapshot-operation"
 SNAPSHOT_ENV = frozenset({"FOS_CONTENT_SNAPSHOT_OPERATION", "FOS_CONTENT_SAVE_TICKET",

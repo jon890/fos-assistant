@@ -42,6 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -722,13 +723,22 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 브라우저 서비스로 그 탭의 판정이 이어질 때까지 기다린다. 값을 넣고 제출한 뒤 쓴다. */
-    Judged awaitOn(Long userId, Target target, String tab, LoginForm.Progress progress, double origin) {
-        return await(reader(userId, target, tab), tab, progress, origin, Double.NaN);
+    /**
+     * 브라우저 서비스로 그 탭의 판정이 이어질 때까지 기다린다. 값을 넣고 제출한 뒤 쓴다.
+     *
+     * @param answered 제출한 문서에 칸이 그대로 남은 동안 사이트가 답했는지 묻는다. 참이 이어지면 상한까지 기다리지 않는다
+     */
+    Judged awaitOn(Long userId, Target target, String tab, LoginForm.Progress progress, double origin, BooleanSupplier answered) {
+        return await(reader(userId, target, tab), tab, progress, origin, Double.NaN, answered);
     }
 
 
     private Judged await(FormReader reader, String tab, LoginForm.Progress progress, double origin, double staleOrigin) {
+        return await(reader, tab, progress, origin, staleOrigin, () -> false);
+    }
+
+
+    private Judged await(FormReader reader, String tab, LoginForm.Progress progress, double origin, double staleOrigin, BooleanSupplier answered) {
         Timing time = timing;
         long deadline = System.nanoTime() + time.limit().toNanos();
         Judged last = null;
@@ -754,8 +764,9 @@ public class BrowserLoginDriver {
             }
             seen = form;
             LoginStep step = form.step(progress);
-            boolean waiting = form.timeOrigin() == origin && progress.submitted().filter(submitted -> submitted == step).isPresent();
-            if (waiting || form.timeOrigin() == staleOrigin || form.url().isEmpty() || form.url().startsWith("about:")) {
+            // 제출한 문서에 칸이 그대로면 사이트가 아직 답하지 않은 것이다. 안내 창을 띄운 것처럼 답한 흔적이 있으면 그 화면이 이어지는지 본다
+            boolean unchanged = form.timeOrigin() == origin && progress.submitted().filter(submitted -> submitted == step).isPresent();
+            if ((unchanged && !answered.getAsBoolean()) || form.timeOrigin() == staleOrigin || form.url().isEmpty() || form.url().startsWith("about:")) {
                 last = null;
                 continue;
             }
@@ -764,11 +775,12 @@ public class BrowserLoginDriver {
                 since = System.nanoTime();
                 continue;
             }
-            // 제출 뒤 로그인 칸이 사라진 화면은 사이트가 다음 문서로 옮겨 가는 중일 수 있다. 판단에 넘기기 전에 더 오래 그대로인지 본다
-            boolean moving = progress.submitted().isPresent() && (step == LoginStep.UNKNOWN || step == LoginStep.LEFT);
+            // 제출 뒤 로그인 칸이 사라졌거나 칸을 둔 채 안내 창만 뜬 화면은 사이트가 다음 문서로 옮겨 가는 중일 수 있다. 판단에 넘기기 전에 더 오래 그대로인지 본다
+            boolean moving = unchanged || progress.submitted().isPresent() && (step == LoginStep.UNKNOWN || step == LoginStep.LEFT);
             Duration needed = moving ? time.settled() : time.stable();
             if (System.nanoTime() - since >= needed.toNanos()) {
-                return new Judged(step, form, progress);
+                // 칸이 그대로인 화면은 상한을 넘긴 때와 같게 단계를 정하지 않고 판단에 넘긴다
+                return new Judged(unchanged ? LoginStep.UNKNOWN : step, form, progress);
             }
         }
         return new Judged(LoginStep.UNKNOWN, Double.isNaN(staleOrigin) ? seen : null, progress);
