@@ -4,11 +4,16 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useState,
 } from "react";
-import { saveThemePack, saveTransparency } from "@/lib/appearance-api";
+import {
+  alignThemePack,
+  saveThemePack,
+  saveTransparency,
+} from "@/lib/appearance-api";
 import { createLatestSave, type LatestSaveState } from "@/lib/latest-save";
 import type { Appearance } from "@/themes/appearance";
 import type { ThemePackName } from "@/themes/generated/theme-packs";
@@ -24,7 +29,7 @@ type AppearanceContextValue = {
 
 const AppearanceContext = createContext<AppearanceContextValue | null>(null);
 
-function useLatestSave<T>(initial: T, send: (value: T) => Promise<boolean>) {
+function useLatestSave<T>(initial: T, send: (value: T) => Promise<T | null>) {
   const [state, setState] = useState<LatestSaveState<T>>({
     shown: initial,
     previous: null,
@@ -44,7 +49,7 @@ export function AppearanceProvider({
   initial,
   children,
 }: {
-  /** 레이아웃이 쿠키에서 읽어 첫 HTML 에 붙인 값이다 */
+  /** 레이아웃이 계정과 쿠키에서 읽어 첫 HTML 에 붙인 값이다 */
   initial: Appearance;
   children: React.ReactNode;
 }) {
@@ -54,7 +59,13 @@ export function AppearanceProvider({
     saveTransparency,
   );
 
-  // 화면을 새로 읽으면 레이아웃이 `<html>` 의 속성을 그때의 쿠키로 다시 쓸 수 있어, 그 값이 바뀔 때도 보이는 값으로 맞춘다.
+  // 이 기기의 쿠키가 계정과 다르면 화면이 뜬 뒤 한 번 맞춘다. 처음 읽은 값으로만 정한다. 화면을 옮길 때마다 부르지 않는다.
+  const [align] = useState(initial.align);
+  useEffect(() => {
+    if (align) packSave.align(alignThemePack);
+  }, [align, packSave]);
+
+  // 화면을 새로 읽으면 레이아웃이 `<html>` 의 속성을 그때의 계정과 쿠키로 다시 쓸 수 있어, 그 값이 바뀔 때도 보이는 값으로 맞춘다.
   useLayoutEffect(() => {
     document.documentElement.dataset.themePack = pack.shown;
   }, [pack.shown, initial.themePack]);

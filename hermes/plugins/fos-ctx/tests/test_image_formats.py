@@ -2,6 +2,7 @@
 import importlib
 import io
 import pathlib
+import random
 import struct
 import sys
 import threading
@@ -16,7 +17,7 @@ from plugin_loading import load_plugin
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[3] / "plugins" / "fos-ctx"
 sys.path.insert(0, str(PLUGIN))
-from image_conversion import convert, ResultLimit, LimitedWriter
+from image_conversion import convert, ResultLimit, LimitedWriter, MAX_OUTPUT
 from image_headers import preflight, MAX_INPUT
 
 
@@ -104,6 +105,19 @@ class ImageFormatsTest(unittest.TestCase):
             with self.assertRaises(OverflowError):
                 writer.write(b"d")
 
+    def test_oversized_result_becomes_jpeg_with_same_pixels(self):
+        """한도를 넘는 GIF, WebP 와 개요는 화소를 그대로 둔 JPEG 로 줄여 돌려준다"""
+        noise = Image.frombytes("RGB", (1600, 1200), random.Random(42).randbytes(1600 * 1200 * 3))
+        for mime, format, overview in [("image/webp", "WEBP", False), ("image/png", "PNG", True)]:
+            with self.subTest(mime=mime, overview=overview):
+                details = {}
+                options = {"lossless": True} if format == "WEBP" else {}
+                body = convert(encode(noise, format, **options), mime, None, overview, details)
+                self.assertEqual(details["mime"], "image/jpeg")
+                self.assertLessEqual(len(body), MAX_OUTPUT)
+                with Image.open(io.BytesIO(body)) as result:
+                    self.assertEqual((result.format, result.size), ("JPEG", (1600, 1200)))
+
     def test_runtime_survives_profile_namespace_and_reload(self):
         first = load_ctx(self.addCleanup)
         second = load_plugin("fos_second_profile_test", PLUGIN / "__init__.py", self.addCleanup)
@@ -160,7 +174,7 @@ class ImageFormatsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             preflight(bounded + b"x", "image/webp")
         with LimitedWriter() as writer:
-            self.assertEqual(writer.write(b"x" * (10 * 1024 * 1024 - 1)), 10 * 1024 * 1024 - 1)
+            self.assertEqual(writer.write(b"x" * (MAX_OUTPUT - 1)), MAX_OUTPUT - 1)
             self.assertEqual(writer.write(b"x"), 1)
             with self.assertRaises(OverflowError):
                 writer.write(b"x")
