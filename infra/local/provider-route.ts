@@ -297,6 +297,8 @@ export type RouteState = {
   shared?: Record<string, string>;
   /** 슬롯의 모델 목록에서 마지막으로 찾은 개인 구독의 Sonnet 이다. */
   subscriptionModel?: string;
+  /** Claude 범주를 처음 값으로 켜지 못한 까닭이다. 있으면 `up` 과 회귀 실행이 멈춘다. */
+  categoryProblem?: string;
   /** 참이면 설정이나 단계표를 쓰기 시작했고 맞추기를 끝내지 못했다. `notice` 가 지금 상태를 말하지 않는다. */
   dirty?: boolean;
   /** 마지막으로 남긴 로그 줄이다. 같은 줄을 주기마다 되풀이하지 않으려고 둔다. */
@@ -470,7 +472,7 @@ export function restProblem(paths: RoutePaths): string | undefined {
   return `${describeRoute(states)}. 단계표와 Hermes 설정은 그대로라 새 실행을 보내면 쉬게 한 provider 가 불릴 수 있다`;
 }
 
-/** `up` 과 회귀 실행을 멈출 까닭이다. 갈 곳이 없거나, 쉬게 함을 아직 단계표와 설정에 맞추지 못했을 때다. */
+/** 쉬게 함 때문에 멈출 까닭이다. 갈 곳이 없거나, 쉬게 함을 아직 단계표와 설정에 맞추지 못했을 때다. */
 export function restBlocker(paths: RoutePaths): string | undefined {
   const problem = restProblem(paths);
   if (problem || Object.keys(readRested(paths.rest)).length === 0)
@@ -482,6 +484,11 @@ export function restBlocker(paths: RoutePaths): string | undefined {
     : `쉬게 한 설정을 아직 맞추지 못해 쉬게 한 provider 가 불릴 수 있다. ${notice}. 데이터 자리의 logs/provider-route.log 를 본다`;
 }
 
+/** `up` 과 회귀 실행을 멈출 까닭이다. 쉬게 함의 문제와 Claude 범주를 켜지 못한 문제를 함께 본다. */
+export function routeBlocker(paths: RoutePaths): string | undefined {
+  return restBlocker(paths) ?? readRoute(paths).categoryProblem;
+}
+
 /** status 가 보일 줄이다. 지금 한도 기록대로 단계표와 설정을 모두 맞춘 적이 없으면 그것도 알린다. */
 export function routeStatus(paths: RoutePaths): string[] {
   const notice = routeNotice(readStates(paths));
@@ -491,6 +498,7 @@ export function routeStatus(paths: RoutePaths): string[] {
     lines.push(
       "아직 이 상태로 맞추지 못했다. 감시가 다음 주기에 맞춘다. 계속 이 줄이 보이면 데이터 자리의 logs/provider-route.log 를 본다",
     );
+  if (route.categoryProblem) lines.push(route.categoryProblem);
   const rested = readRested(paths.rest);
   for (const { provider, label, login } of LOCAL_PROVIDERS)
     if (rested[provider] !== undefined)
@@ -689,8 +697,10 @@ export async function syncRoute(
       );
     return saved.ok;
   };
-  const enable = categoryToEnable(view.personal);
-  if (enable) {
+  const category = categoryToEnable(view.personal);
+  let problem =
+    category && "problem" in category ? category.problem : undefined;
+  if (category && "enable" in category) {
     const tiers = view.tiers.map(
       ({ tier, provider, model, reasoningEffort }) => ({
         tier,
@@ -699,9 +709,18 @@ export async function syncRoute(
         reasoningEffort,
       }),
     );
+    const { enable } = category;
     if (await saveTiers({ tiers, defaultTier: view.groupDefaultTier }, enable))
       log("Claude 범주를 켰다");
+    else
+      problem =
+        "Claude 범주를 켜지 못했다. Control Plane 이 처음 값의 저장을 거절했다 (HTTP 400)";
   }
+  // 공용 계정 사이의 전환은 이 문제와 상관없이 이어 간다. Claude 토큰은 범주가 꺼진 동안 Control Plane 이 받지 않는다(409).
+  // 멈추는 것은 이 기록을 보는 up 과 회귀 실행이다
+  if (problem && problem !== state.categoryProblem) log(problem);
+  state.categoryProblem = problem;
+  save();
 
   // 토큰을 먼저 넣고 모델을 바꾼다. 거꾸로 하면 그 사이의 실행이 토큰 없이 Claude 로 간다
   const source = sourceToken(paths.sourceHome);
@@ -815,6 +834,41 @@ export function watchReadsRest(paths: RoutePaths): boolean {
     existsSync(file) ? readFileSync(file, "utf-8") : undefined;
   const pid = read(watchFile(paths));
   return pid !== undefined && read(restAwareFile(paths)) === pid;
+}
+
+/**
+ * 띄우기나 회귀 실행 앞에 할 일이다. `restart` 는 감시를 지금 코드로 바꿔 띄우며 맞추고, `sync` 는 맞추기만 한다.
+ * Claude 범주를 켜지 못한 까닭이 남았으면 바꿔 띄운다. 이미 고쳤을 수 있고, 도는 감시는 옛 처음 값을 들고 있을 수 있다.
+ */
+export function routeCheck(paths: RoutePaths): "restart" | "sync" | undefined {
+  const resting = Object.keys(readRested(paths.rest)).length > 0;
+  if (
+    !watchAlive(paths) ||
+    (resting && !watchReadsRest(paths)) ||
+    readRoute(paths).categoryProblem
+  )
+    return "restart";
+  return resting ? "sync" : undefined;
+}
+
+/** Control Plane 이 provider 선언을 다시 묻는 간격(ModelProviderDeclarations.REFRESH_INTERVAL 30초)보다 조금 길다. */
+const DECLARATION_REFRESH_MS = 31_000;
+
+/**
+ * 한 번 맞추고, Claude 범주를 켜지 못한 까닭이 남으면 선언을 다시 물을 때까지 기다려 한 번 더 맞춘다.
+ * Hermes 만 다시 만든 직후에는 Control Plane 이 그 전에 읽은 모델 목록을 주기 때문이다.
+ */
+export async function syncPastStaleList(
+  paths: RoutePaths,
+  log: (message: string) => void,
+  sync: () => Promise<void>,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<void> {
+  await sync();
+  if (!readRoute(paths).categoryProblem) return;
+  log("Control Plane 이 옛 모델 목록을 들고 있을 수 있어 31초 뒤 다시 맞춘다");
+  await wait(DECLARATION_REFRESH_MS);
+  await sync();
 }
 
 /** 감시를 멈춘다. 감시는 표식이 자기 것이 아니면 스스로 끝나므로 프로세스를 죽이지 않는다. */

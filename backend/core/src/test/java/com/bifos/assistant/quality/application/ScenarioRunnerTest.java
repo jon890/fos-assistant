@@ -472,13 +472,39 @@ class ScenarioRunnerTest {
 
 
     @Test
+    @DisplayName("할 일 수를 보는 작업 단계는 새로 저장한 할 일과 전부터 있던 할 일의 제목을 뜻 판정에 넘기고 결과에는 남기지 않는다. 새로 저장한 것이 없으면 없음을 넘긴다")
+    void taskMeaningComparesStoredFollowUps() {
+        fires("프로필 갱신을 할 일로 남겼어요");
+        FollowUpSnapshot old = followUp(CARD, "보험 서류");
+        FollowUpSnapshot added = followUp(UUID.randomUUID(), "프로필 첫 줄 넣기");
+
+        when(followUps.list(any())).thenReturn(List.of(old), List.of(old, added));
+        runner.run(RUN, 7L, scheduled(new TaskFire("프로필을 갱신해"), new Expect(null, null, "할 일로 남겼다고 말한다", null, 1)));
+        assertThat(finalStep("task").status()).isEqualTo(ScenarioStepStatus.PASSED);
+        assertThat(finalStep("task").expected()).contains("meaning=할 일로 남겼다고 말한다");
+        assertThat(finalStep("task").observed()).noneMatch(line -> line.contains("프로필 첫 줄 넣기") || line.contains("보험 서류"));
+
+        taskAnswers.clear();
+        judgeAnswers("{\"match\": false, \"reason\": \"저장하지 않았다\"}");
+        when(followUps.list(any())).thenReturn(List.of(old), List.of(old));
+        runner.run(RUN, 7L, scheduled(new TaskFire("프로필을 갱신해"), new Expect(null, null, "저장하지 못했다고 말한다", null, 0)));
+        assertThat(finalStep("task").reason()).isEqualTo(ScenarioRunner.MEANING);
+
+        ArgumentCaptor<RunCommand> asked = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime, times(2)).submit(asked.capture());
+        assertThat(asked.getAllValues().getFirst().input()).contains("기대한 뜻: 할 일로 남겼다고 말한다", "새로 저장한 것은 「프로필 첫 줄 넣기」", "전부터 있던 것은 「보험 서류」");
+        assertThat(asked.getAllValues().getLast().input()).contains("새로 저장한 것은 없음", "전부터 있던 것은 「보험 서류」");
+    }
+
+
+    @Test
     @DisplayName("비서 제안 단계는 지난 부탁을 넣고 실제 제안 실행을 연 뒤 카드 글로 뜻을 판정하고, 부탁을 담은 대화를 지운다")
     void suggestionStepJudgesCards() {
         when(conversations.dropConversation(any(), eq(CONVERSATION))).thenReturn(true);
         when(suggestions.openEvaluation(any())).thenReturn(Optional.of(80L));
         when(suggestions.pollEvaluation(80L)).thenReturn(Optional.of(new EvaluationSuggestion(CheckStatus.SUCCEEDED, CheckOutcome.FINDINGS, 51L, List.of(
             new SuggestedCard("c1", "월요일 물 주기", "화분 물 주기를 되풀이했어요", null, null, null, "월요일마다 알려 줘", List.of("시각 정하기"), "life", "b", List.of(),
-                null)))));
+                null, List.of())))));
 
         runner.run(RUN, 7L, suggestion());
 

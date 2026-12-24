@@ -17,6 +17,7 @@ const capture = (overrides: Partial<MemoryCapture>): MemoryCapture => ({
   title: "이사 준비",
   content: "다음 달 15일까지",
   alwaysInject: false,
+  revision: 1,
   createdAt: "2026-12-03T00:00:00Z",
   ...overrides,
 });

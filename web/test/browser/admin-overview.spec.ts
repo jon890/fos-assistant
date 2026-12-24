@@ -7,6 +7,7 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
 import { isolatedUser } from "./helpers.ts";
+import { largeTextProblems } from "./large-text.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
 
 const SUPPORT_PATH = `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/usage/executions`;
@@ -261,4 +262,31 @@ test("한 카드를 읽지 못하면 그 카드에만 안내가 보이고 다시
   fail = false;
   await failures.getByRole("button", { name: "다시 읽기" }).click();
   await expect(failures.getByTestId("overview-failure-total")).toBeVisible();
+});
+
+test("최근 실패의 긴 오류 코드는 글자를 200% 로 키운 360px 화면에서도 줄 안에서 바뀐다", async ({
+  page,
+}) => {
+  const line = {
+    userName: "브라우저 테스트",
+    agentName: "브라우저 비서",
+    startedAt: new Date().toISOString(),
+    errorCode: "EXTREMELY_LONG_ERROR_CODE_WITHOUT_ANY_SPACE",
+  };
+  await page.route("**/api/admin/overview/failures", (route) =>
+    route.fulfill({
+      json: {
+        total: 2,
+        recent: [
+          { ...line, id: 1, mine: true },
+          { ...line, id: 2, mine: false },
+        ],
+      },
+    }),
+  );
+  await page.goto("/admin");
+  const lines = page.getByTestId("overview-failure");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.first()).toContainText(line.errorCode);
+  expect(await largeTextProblems(page, "글자 200%")).toEqual([]);
 });

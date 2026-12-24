@@ -249,10 +249,7 @@ test("화면 코드가 글자 크기를 px 나 rem 으로 직접 적지 않는�
   assert.deepEqual(found, [], `팩 밖의 글자 크기: ${found.join(", ")}`);
 });
 
-/** 뒤를 흐려도 되는 클래스다. 비서 뒤의 두 흐림은 사용자가 고른 모양이라 예외다(assistant-presence 스펙 DECISION26). */
-const BLUR_CLASSES = [".glass", ".presence-halo", ".presence-veil"];
-
-test("뒤를 흐리는 일은 유리 클래스와 비서 뒤의 두 곳에서만 한다", async () => {
+test("뒤를 흐리는 일은 유리 클래스에서만 한다", async () => {
   // 다른 곳에서 흐리면 투명도 줄이기와 흐림을 못 쓰는 기기의 대체 면이 빠지고, 휴대폰에서 동시에 흐리는 면의 수를 넘길 수 있다.
   const found = await findInSources(/backdrop-(?:blur|filter)|backdropFilter/g);
   assert.deepEqual(found, [], `유리 클래스 밖의 흐림: ${found.join(", ")}`);
@@ -264,7 +261,19 @@ test("뒤를 흐리는 일은 유리 클래스와 비서 뒤의 두 곳에서만
   const selectors = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)]
     .filter(([, , body]) => /^\s*(?:-webkit-)?backdrop-filter:/m.test(body))
     .map(([, selector]) => selector.trim());
-  assert.deepEqual([...new Set(selectors)].sort(), BLUR_CLASSES);
+  assert.deepEqual([...new Set(selectors)], [".glass"]);
+});
+
+test("비서 얼굴 뒤와 화면 맨 위 84px 은 흐림 없이 바탕색 그러데이션만 깐다", async () => {
+  // 스크롤하는 대화 위에 늘 떠 있는 자리라 흐림이나 마스크를 두면 스크롤마다 다시 그린다.
+  const css = await readFile(GLOBALS_CSS, "utf-8");
+  for (const name of [".presence-veil", ".presence-halo"]) {
+    assert.equal(css.split(`${name} {`).length, 2, `${name} 규칙은 하나다`);
+    const rule = block(css, `\n${name}`);
+    assert.match(rule, /background: [\w-]+-gradient\(/, name);
+    assert.match(rule, /var\(--background\)/, name);
+    assert.doesNotMatch(rule, /filter|blur|mask|@apply/, name);
+  }
 });
 
 test("흐림을 쓸 수 없는 브라우저의 유리는 불투명한 면과 옅은 테두리다", async () => {

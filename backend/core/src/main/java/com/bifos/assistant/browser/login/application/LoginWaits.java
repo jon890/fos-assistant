@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginFollowing;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.shared.error.FailureCause;
@@ -68,11 +69,11 @@ public class LoginWaits {
 
 
     /** 그 탭이 그 사이트의 카드 로그인을 기다린다. 탭의 지금 주소를 읽지 못하면 두지 않는다. 던지지 않는다. */
-    public void waitOn(Long userId, String site, String tab) {
+    public void waitOn(BrowserKey browserKey, String site, String tab) {
         prune();
         try {
-            driver.inspect(userId, tab).map(LoginForm::url).filter(Objects::nonNull).ifPresent(url -> waits
-                .computeIfAbsent(key(userId, site), ignored -> new ConcurrentHashMap<>()).put(tab, new Waiting(url, clock.instant())));
+            driver.inspect(browserKey, tab).map(LoginForm::url).filter(Objects::nonNull).ifPresent(url -> waits
+                .computeIfAbsent(key(browserKey, site), ignored -> new ConcurrentHashMap<>()).put(tab, new Waiting(url, clock.instant())));
         } catch (RuntimeException ex) {
             log.warn("login wait record failed cause={}", FailureCause.trace(ex));
         }
@@ -83,30 +84,30 @@ public class LoginWaits {
      * 그 사이트의 로그인이 이미 끝난 뒤에 기다리기 시작한 탭을 새로 고친다. 앞 카드가 닫히며 한 새로 고침이 이 탭의 기록보다 먼저 지나간 때다(설계 「같은
      * 로그인을 기다리는 다른 하위 작업」). 주소가 그대로인 탭만 새로 고친다. 던지지 않는다.
      */
-    public void reloadLate(Long userId, String site) {
-        reload(userId, site, "");
+    public void reloadLate(BrowserKey browserKey, String site) {
+        reload(browserKey, site, "");
     }
 
 
     /** 그 사이트의 카드 로그인을 마쳤다. 기다리던 탭 가운데 {@code done} 이 아니고 주소가 그대로인 탭을 새로 고친 뒤 기록을 뺀다. 던지지 않는다. */
-    void reload(Long userId, String site, String done) {
-        Map<String, Waiting> tabs = waits.remove(key(userId, site));
+    void reload(BrowserKey browserKey, String site, String done) {
+        Map<String, Waiting> tabs = waits.remove(key(browserKey, site));
         if (tabs == null) {
             return;
         }
         tabs.forEach((tab, waiting) -> {
             if (!tab.equals(done)) {
-                reloadAt(userId, tab, waiting.url());
+                reloadAt(browserKey, tab, waiting.url());
             }
         });
     }
 
 
     /** 탭이 {@code url} 에 그대로 있을 때만 새로 고친다. 탭이 없어졌거나 주소가 바뀌었으면 아무것도 하지 않는다. 던지지 않는다. */
-    void reloadAt(Long userId, String tab, String url) {
+    void reloadAt(BrowserKey browserKey, String tab, String url) {
         try {
-            if (driver.inspect(userId, tab).filter(form -> url.equals(form.url())).isPresent()) {
-                driver.reload(userId, tab);
+            if (driver.inspect(browserKey, tab).filter(form -> url.equals(form.url())).isPresent()) {
+                driver.reload(browserKey, tab);
             }
         } catch (RuntimeException ex) {
             log.warn("card login stuck tab reload failed cause={}", FailureCause.trace(ex));
@@ -127,8 +128,8 @@ public class LoginWaits {
     }
 
 
-    private static String key(Long userId, String site) {
-        return userId + ":" + site;
+    private static String key(BrowserKey browserKey, String site) {
+        return browserKey.userId() + ":" + site;
     }
 
 
