@@ -852,7 +852,7 @@ class HermesSourceTest(unittest.TestCase):
             return False
 
         def callers_of(name):
-            """approval, tools, agent, gateway 의 `name` 호출을 가장 가까운 함수 이름으로 모은다. 함수 밖 호출은 `<함수 밖>` 이다."""
+            """시험을 뺀 소스 전체의 `name` 호출을 가장 가까운 함수 이름으로 모은다. 함수 밖 호출은 `<함수 밖>` 이다."""
             found = set()
 
             def visit(node, owner):
@@ -866,11 +866,12 @@ class HermesSourceTest(unittest.TestCase):
                     else:
                         visit(child, owner)
 
-            for top in ("approval", "tools", "agent", "gateway"):
-                for source in sorted((self.root / top).rglob("*.py")):
-                    if "tests" in source.relative_to(self.root).parts or name not in source.read_text(encoding="utf-8"):
-                        continue
-                    visit(self.tree(source), "<함수 밖>")
+            # 폴더를 골라 훑으면 Hermes 가 모듈을 옮겼을 때 새 호출자를 놓친다.
+            for source in sorted(self.root.rglob("*.py")):
+                if ("tests" in source.relative_to(self.root).parts
+                        or name not in source.read_text(encoding="utf-8", errors="replace")):
+                    continue
+                visit(self.tree(source), "<함수 밖>")
             return found
 
         points = contract.UNATTENDED_APPROVAL

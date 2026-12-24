@@ -29,7 +29,7 @@ PROVIDER_PLUGIN_COMMIT = "f8af18119e300bcc4bc6afaa49058ece21fc52d2"
 HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "tools", "plugins",
                              "agent"})
 # plugin 이 import 해도 되는 제3자 패키지다. 표준 라이브러리와 이것과 Hermes 밖의 import 가 생기면 시험이 실패한다.
-# Hermes 의 다른 최상위 패키지(`agent`, `tools` 등)를 쓰기 시작하면 HERMES_PACKAGES 에 더하고 지점을 선언한다.
+# Hermes 의 다른 최상위 패키지를 쓰기 시작하면 HERMES_PACKAGES 에 더하고 지점을 선언한다.
 # GIF/WebP helper는 Hermes core가 이미 고정한 Pillow를 쓴다. 새 의존성을 추가하지 않는다.
 NATIVE_IMAGE_PILLOW_VERSION = "13.0.0"
 # profile별 적재와 reload가 공유 FIFO의 module 이름을 지우지 않는다는 경계다.
@@ -363,7 +363,7 @@ UNATTENDED_APPROVAL = {
     "scan": ("approval/gate.py", "_unattended_scan", "_unattended_contexts"),
     # is_ask 를 그 환경 변수에서 계산하는 함수다
     "ask_source": ("approval/gate.py", "_presence", "is_ask", "HERMES_EXEC_ASK"),
-    # _unattended_contexts 를 부르는 함수 전부다. 첫 칸은 대표 정의 위치이며 호출을 찾는 범위는 tools, agent, gateway 전체다.
+    # _unattended_contexts 를 부르는 함수 전부다. 첫 칸은 대표 정의 위치이며 호출을 찾는 범위는 시험을 뺀 소스 전체다.
     # 늘면 그 함수가 ask 문맥을 먼저 보는지 확인하고 더한다
     "callers": ("approval/gate.py", "_unattended_contexts",
                 frozenset({"_command_guards", "_unattended_scan", "check_execute_code_guard"})),

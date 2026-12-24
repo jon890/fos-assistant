@@ -64,12 +64,12 @@ class BrowserLoginsLoopTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenReturn(Instant.parse("2026-12-14T00:00:00Z"));
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        LoginCards cards = BrowserLoginsTest.cards(driver, mock(SavedLogins.class), new LoginWaits(driver, clock));
+        LoginCards cards = BrowserLoginsTest.cards(driver, mock(SavedLogins.class), clock);
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.ofNullable(answer.get())), cards, JudgeDoubles.NOW,
             JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
         logins = new BrowserLogins(driver, judging, new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class)), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
-        finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), clock));
+        finish = new CardLoginFinish(logins, judging);
         when(driver.close(any(), anyString(), anySet())).thenReturn(true);
         screen(1);
     }
