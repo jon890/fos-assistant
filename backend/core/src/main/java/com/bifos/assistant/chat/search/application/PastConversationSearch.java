@@ -55,8 +55,8 @@ public class PastConversationSearch {
     /** 낱말 없이 기간만 줄 때의 건수와 발췌 길이다. */
     static final int RECENT_ITEMS = 40;
     static final int RECENT_EXCERPT = 100;
-    /** 질문 토큰 가운데 이 비율보다 적게 가진 글은 맞은 글로 보지 않는다. 기억 검색의 기본값과 같다. */
-    private static final double MIN_COVERAGE = 0.3;
+    /** 낱말이 하나라도 맞은 줄을 모두 준다. 비슷한 말을 여럿 넣은 질문에서 하나만 맞는 줄을 말없이 빼지 않게 하려는 것이다. 무엇이 맞는지는 비서가 읽고 고른다. */
+    private static final double ANY_MATCH = 0;
     private static final Instant BEGINNING = Instant.EPOCH;
     private static final Instant END = Instant.parse("9999-01-01T00:00:00Z");
 
@@ -231,7 +231,7 @@ public class PastConversationSearch {
         /** 점수가 높은 줄부터 번호다. 한 묶음에서는 하나만 준다. */
         private List<Long> ranked() {
             Set<Long> taken = new HashSet<>();
-            return bm25.scores(MIN_COVERAGE).stream()
+            return bm25.scores(ANY_MATCH).stream()
                 .sorted(Comparator.comparingDouble((Bm25.Score<Hit> score) -> score.bm25()).reversed()
                     .thenComparing(score -> score.key().message(), Comparator.reverseOrder()))
                 .filter(score -> taken.add(score.key().pair()))

@@ -54,6 +54,8 @@ class PastConversationSearchTest {
     private final Map<Long, ChatMessage> made = new HashMap<>();
     /** 찾는 낱말이 있는 줄이다. */
     private final Set<Long> matching = new HashSet<>();
+    /** 줄마다 따로 정한 글이다. */
+    private final Map<Long, String> written = new HashMap<>();
     private long total;
 
 
@@ -110,6 +112,24 @@ class PastConversationSearchTest {
 
         assertThat(pages).extracting(List::size).containsExactly(8, 8, 3, 2);
         assertThat(pages.stream().flatMap(List::stream).toList()).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(matching);
+    }
+
+
+    @Test
+    @DisplayName("비슷한 말을 여섯 넣어도 한 낱말만 맞는 줄이 나오고, 많이 맞은 줄이 먼저이며, 8건이 넘으면 이어 받는다")
+    void givesLinesMatchingAnyWord() {
+        total = 600;
+        for (long id = 101; id <= 117; id += 2) {
+            written.put(id, "냉면 이야기 ");
+        }
+        written.put(11L, "칼국수 맛집 추천 이야기 ");
+        written.put(21L, "식당 추천 이야기 ");
+
+        List<List<Long>> pages = pages(new PastSearchQuery("국수집 칼국수 냉면 식당 맛집 추천", null, null, null));
+
+        assertThat(pages).extracting(List::size).containsExactly(8, 3);
+        assertThat(pages.getFirst()).startsWith(11L, 21L);
+        assertThat(pages.stream().flatMap(List::stream).toList()).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(written.keySet());
     }
 
 
@@ -293,7 +313,7 @@ class PastConversationSearchTest {
         when(message.contentKeyId()).thenReturn(null);
         when(message.conversationId()).thenReturn(1L);
         when(message.role()).thenReturn(role(id));
-        when(message.content()).thenReturn((matching.contains(id) ? "달빛식당 이야기 " : "처음 하는 말 ") + "산책 준비물 ".repeat(20 + (int)(id % 7)));
+        when(message.content()).thenReturn(written.getOrDefault(id, matching.contains(id) ? "달빛식당 이야기 " : "처음 하는 말 ") + "산책 준비물 ".repeat(20 + (int)(id % 7)));
         when(message.createdAt()).thenReturn(NOW.minusSeconds(100_000 - id));
         return message;
     }
