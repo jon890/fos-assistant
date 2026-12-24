@@ -141,12 +141,6 @@ public class TaskRun {
     }
 
 
-    /** 도는 발화의 루트 실행을 적는다. 도는 중에 그 실행이 어느 작업의 것인지 찾는다. */
-    public void openedBy(Long rootExecutionId) {
-        this.executionId = Objects.requireNonNull(rootExecutionId, "rootExecutionId");
-    }
-
-
     /** turn 이 답을 마쳤다. */
     public void succeed(Long executionId, Instant now) {
         finish(TaskRunStatus.SUCCEEDED, null, executionId, now);

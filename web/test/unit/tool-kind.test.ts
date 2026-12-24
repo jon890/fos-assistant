@@ -160,3 +160,16 @@ test("지식 문서 도구는 기억 종류로 묶인다", () => {
   );
   assert.deepEqual(toolKind("knowledge_archive"), toolKind("memory_read"));
 });
+
+test("지난 대화 찾기와 읽기는 한 종류로 묶인다", () => {
+  assert.equal(
+    activitySummaryLabel(
+      [
+        tool("mcp__fos_assistant__conversation_search"),
+        tool("mcp__fos_assistant__conversation_read"),
+      ],
+      "done",
+    ),
+    "지난 대화 찾기",
+  );
+});

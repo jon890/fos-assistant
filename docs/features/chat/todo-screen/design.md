@@ -171,7 +171,7 @@ flowchart LR
 | 승인한 일 | 승인 줄 origin 실행의 루트 | 없음. 끝남과 실패 카드는 흐름에 남지 않는다(`approval-list.tsx` 의 `SHOWN`, 맡긴 일 카드 안은 `TaskActionRow.shownApproval`). 결과 모름 카드는 사람이 확인하기 전까지 `SHOWN` 에 들어 흐름에 남지만 답 아래에 있어 답 자리로 가면 보인다 |
 | 비서가 한 일 | 작업 기록 실행의 루트 | 없음 |
 
-웹은 `/chat/{conversationId}?at=<executionId>&card=<열쇠>` 로 간다. 메시지 번호면 `at` 대신 `atMessage=<messageId>` 다. `/` 를 거치지 않는다. 대화 화면은 처음 읽기가 끝난 뒤 한 번만 아래를 하고 주소에서 그 값들을 지운다.
+웹은 `/chat/{conversationId}?at=<executionId>&card=<열쇠>` 로 간다. 메시지 번호면 `at` 대신 `atMessage=<messageId>` 다. `/` 를 거치지 않는다. 대화 화면은 처음 읽기가 끝난 뒤 아래를 하고 주소에서 그 값들을 지운다. 같은 화면에서 주소에 값이 다시 생기면 다시 한다. 메시지를 받지 못하면 "원래 메시지를 불러오지 못했어요" 를 잠시 보이고, `card` 가 있으면 알리지 않고 카드로 간다.
 
 1. 받은 기록에 그 답이 없으면 지금 앞 기록 열기(`useMessagePages.openMessage`, 서버 `aroundExecution` 이나 `around`)로 주변을 받는다
 2. 그 답으로 간다(`jumpToMessage`). 다시 생성으로 숨은 이전 버전이면 그 버전으로 바꾸는 지금 동작을 그대로 쓴다
