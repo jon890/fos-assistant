@@ -148,9 +148,22 @@ public class ChatService {
     /** {@code source} 가 단추면 저장하는 질문에 그 표시를 남긴다. 실행 입력은 같다. */
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, PlanEdit planEdit, TextSource source, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, false, onEvent);
+    }
+
+
+    /** 품질 평가가 문항의 글을 보내는 길이다. 사람이 보낸 글과 같은 경로로 흐르고, 실행을 평가로 적어 하루 한도에서 뺀다. */
+    public void streamEvaluation(
+        CurrentUser user, Long conversationId, String text, List<Long> attachmentIds, ReplyPick reply, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, true, onEvent);
+    }
+
+
+    private void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        ReplyPick reply, PlanEdit planEdit, TextSource source, boolean evaluation, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
         planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
-        TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section(""));
+        TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section("")).withEvaluation(evaluation);
         SentParts pressed = SentParts.of(source, text, clock.instant());
         TurnIntent intent = pressed == null ? fresh : fresh.withParts(pressed);
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
@@ -271,15 +284,17 @@ public class ChatService {
      * <p>대화의 마지막 줄이 사용자 질문이면(그 질문의 답이 저장되기 전에 실행이 끝났다) 돌리지 않는다. 마무리 답이 그 질문 바로 뒤에 오면 서버와 화면이
      * 그 답을 질문의 답으로 읽어, 답을 받지 못한 질문의 다시 시도를 막는다.
      *
+     * @param originExecutionId 그만둔 카드를 띄운 실행. 이 답이 그 실행의 한도 구분을 잇는다
      * @return turn 을 돌렸으면 참. 거짓이면 아무것도 남기지 않았다
      */
-    public boolean runStopReply(CurrentUser owner, Long conversationId, TurnHandle handle, String text, Consumer<ChatEvent> onEvent) {
+    public boolean runStopReply(
+        CurrentUser owner, Long conversationId, TurnHandle handle, String text, Long originExecutionId, Consumer<ChatEvent> onEvent) {
         List<ChatMessage> answerable = chatTurnRouting.answerableMessages(conversationId);
         if (!answerable.isEmpty() && answerable.getLast().role() == MessageRole.USER) {
             return false;
         }
         Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
-        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(), onEvent, true, handle);
+        ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(originExecutionId), onEvent, true, handle);
         onEvent.accept(ChatEvent.ended(turn));
         return true;
     }
@@ -315,7 +330,7 @@ public class ChatService {
                 // 질문을 저장하면 대기 글이 사라진다. 다시 시도할 때도 앞 질문을 찾게 질문 줄에 그 번호를 남긴다
                 TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(),
                     parts == null ? null : parts.withStoppedQuestion(stopped),
-                    queue.firstSentAt()).withPlanEdit(queue.planEditSection());
+                    queue.firstSentAt()).withPlanEdit(queue.planEditSection()).withEvaluation(queue.evaluation());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle,
                     stoppedQuestionInput(owner, conversationId, stopped));
                 onEvent.accept(ChatEvent.ended(turn));
@@ -401,14 +416,19 @@ public class ChatService {
     }
 
 
+    /** 중지 단추다. 멈춘 뒤 대기하던 글을 다음 차례로 보낸다. */
     public void stop(CurrentUser user, Long executionId) {
-        chatTurnStopper.stop(user, executionId, false);
+        chatTurnStopper.stopByButton(user, executionId);
     }
 
 
-    /** 제출 중인 실행도 응답이 오면 멈출 수 있게 판단 스레드에서 중지 결과를 기다린다. */
-    public void stopBeforeRun(CurrentUser user, Long executionId) {
-        chatTurnStopper.stop(user, executionId, true);
+    /**
+     * 답 중에 보낸 「그만해」 글로 멈춘다. 먼저 기다리던 다른 글은 보내지 않고 멈춰 둔다(mid-turn-message 스펙 DECISION5).
+     *
+     * @param beforeRun 제출 전에 받은 글이다. 제출 중인 실행도 응답이 오면 멈출 수 있게 판단 스레드에서 중지 결과를 기다린다
+     */
+    public void stopByMessage(CurrentUser user, Long executionId, boolean beforeRun) {
+        chatTurnStopper.stopByMessage(user, executionId, beforeRun);
     }
 
 

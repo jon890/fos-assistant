@@ -148,7 +148,7 @@ public class SuggestionCards {
             return false;
         }
         try (Admission admission = admitted.get()) {
-            return launch(user);
+            return launch(user, false);
         } catch (ApiException ex) {
             log.info("비서 제안을 열지 못했다 userId={} code={}", user.id(), ex.code());
             return false;
@@ -159,14 +159,14 @@ public class SuggestionCards {
     }
 
 
-    /** 기본 비서와 맡길 곳을 골라 비서 제안 실행을 연다. 고르지 못하면 열지 않고 거짓이다. */
-    private boolean launch(CurrentUser user) {
+    /** 기본 비서와 맡길 곳을 골라 비서 제안 실행을 연다. 고르지 못하면 열지 않고 거짓이다. {@code evaluation} 이면 하루 한도에서 뺀다. */
+    private boolean launch(CurrentUser user, boolean evaluation) {
         Optional<SuggestTargetPick> picked = targets.of(user);
         if (picked.isEmpty()) {
             log.info("기본 비서가 없거나 판정 plugin 이 없어 비서 제안을 열지 않았다 userId={}", user.id());
             return false;
         }
-        checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user));
+        checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user), evaluation);
         log.info("비서 제안을 열었다 userId={} delegates={}", user.id(), picked.get().delegates().size());
         return true;
     }
@@ -174,7 +174,7 @@ public class SuggestionCards {
 
     /**
      * 평가 전용 사용자의 비서 제안을 지금 한 번 연다(docs/features/admin/scenario-checks/flow.md 의 "비서 제안 발화"). 입력과 실행은 {@link #open} 과 같고, 켜기 설정과
-     * 하루 한 번 제한만 보지 않는다. 앞 평가가 남긴 끝난 제안 줄은 열기 전에 지운다.
+     * 하루 한 번 제한을 보지 않으며 실행을 평가로 적어 하루 한도에서 뺀다. 앞 평가가 남긴 끝난 제안 줄은 열기 전에 지운다.
      *
      * @return 연 살펴보기 줄 번호. 배포 중이거나 기본 비서를 쓸 수 없으면 비어 있다
      * @throws IllegalArgumentException 평가 전용 사용자가 아니다. 이때 아무 줄도 지우지 않는다
@@ -190,7 +190,7 @@ public class SuggestionCards {
         }
         try (Admission admission = admitted.get()) {
             results.forgetEnded(user.id());
-            return launch(user) ? today(user.id()).map(ProactiveCheck::id) : Optional.empty();
+            return launch(user, true) ? today(user.id()).map(ProactiveCheck::id) : Optional.empty();
         }
     }
 

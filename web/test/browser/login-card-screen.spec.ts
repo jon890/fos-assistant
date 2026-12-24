@@ -119,6 +119,9 @@ test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내
       screen.getByRole("img", { name: "내 브라우저 화면" }),
     ).toBeVisible();
     expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
+    // 화면 열기와 입력 모두 이 로그인 카드의 번호를 붙인다.
+    expect(new URL((await fake.opens())[0]!).search).toBe(`?handoffId=${ID}`);
+    await expect.poll(fake.cards).toEqual([ID]);
     await screen.getByRole("button", { name: "다 했어요" }).click();
 
     await expect(page.getByTestId("login-card")).toHaveCount(0);

@@ -192,7 +192,7 @@ public class StarterSuggestionService {
         if (recentlyFailed(key)) {
             return none();
         }
-        if (launch(key, user, agent, entry -> entry == null)) {
+        if (launch(key, user, agent, false, entry -> entry == null)) {
             return generating();
         }
         // 확인한 사이에 다른 요청이 만들기를 시작했거나 끝냈다. 지금 상태를 다시 읽는다.
@@ -205,8 +205,10 @@ public class StarterSuggestionService {
      *
      * <p>추천이 없거나 에이전트가 꺼져 있으면 아무것도 하지 않는다. 처음 만드는 것은 화면이 읽을 때다.
      * turn 을 마치는 흐름을 실패시키지 않도록 예외를 밖으로 내지 않는다.
+     *
+     * @param evaluation 마친 turn 이 품질 평가다. 다시 만드는 실행도 평가로 적어 하루 한도에서 뺀다
      */
-    public void refreshIfStale(CurrentUser user, Agent agent) {
+    public void refreshIfStale(CurrentUser user, Agent agent, boolean evaluation) {
         try {
             if (!properties.current().enabled() || !agent.enabled()) {
                 return;
@@ -216,7 +218,7 @@ public class StarterSuggestionService {
             if (cached == null || !isStale(cached) || recentlyFailed(key)) {
                 return;
             }
-            launch(key, user, agent, entry -> entry != null && isStale(entry));
+            launch(key, user, agent, evaluation, entry -> entry != null && isStale(entry));
         } catch (RuntimeException ex) {
             log.warn("추천 질문을 다시 만들기 시작하지 못했다 userId={} agentId={}", user.id(), agent.id(), ex);
         }
@@ -230,7 +232,7 @@ public class StarterSuggestionService {
      *
      * @return 시작했으면 참
      */
-    private boolean launch(Key key, CurrentUser user, Agent agent, Predicate<Entry> shouldGenerate) {
+    private boolean launch(Key key, CurrentUser user, Agent agent, boolean evaluation, Predicate<Entry> shouldGenerate) {
         if (!generating.add(key)) {
             return false;
         }
@@ -249,7 +251,7 @@ public class StarterSuggestionService {
             try {
                 executor.execute(() -> {
                     try (admission) {
-                        generate(key, user, agent);
+                        generate(key, user, agent, evaluation);
                     }
                 });
             } catch (RuntimeException ex) {
@@ -265,7 +267,7 @@ public class StarterSuggestionService {
 
 
     /** 이력을 읽어 Hermes 실행 하나를 돌리고 답을 캐시에 넣는다. 어느 경우든 진행 중 표시를 지운다. */
-    private void generate(Key key, CurrentUser user, Agent agent) {
+    private void generate(Key key, CurrentUser user, Agent agent, boolean evaluation) {
         AgentExecution execution = null;
         try {
             String input = prompt(firstQuestions(user, agent));
@@ -274,9 +276,9 @@ public class StarterSuggestionService {
             try {
                 started = modelExecutionStart.start(user, agent,
                     current -> modelTiers.ownerDetachedChoice(user, current),
-                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier()));
+                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), resolved.quotaScope(evaluation)));
             } catch (ModelResolutionFailure failure) {
-                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null);
+                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
                 throw failure.failure();
             }
             execution = started.execution();

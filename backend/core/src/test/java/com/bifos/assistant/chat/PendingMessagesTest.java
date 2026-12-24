@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -43,7 +44,7 @@ class PendingMessagesTest {
         long existing = queue.items().getFirst().id();
 
         PendingMessages next = queue.prependCarried(
-            List.of(new PendingMessages.Carried(10L, "첫 말풍선"), new PendingMessages.Carried(11L, "둘째 말풍선")), NOW);
+            List.of(new PendingMessages.Carried(10L, "첫 말풍선", false), new PendingMessages.Carried(11L, "둘째 말풍선", false)), NOW);
 
         assertThat(next.items()).extracting(PendingMessage::content).containsExactly("첫 말풍선", "둘째 말풍선", "뒤 글");
         assertThat(next.items().get(0).id()).isGreaterThan(existing);
@@ -58,7 +59,7 @@ class PendingMessagesTest {
     @DisplayName("말풍선이 있는 글은 상한과 질문 글에서 빠지고 Hermes 에 보낼 글에는 들어간다")
     void carriedItemsAreNotCountedButMerged() {
         PendingMessages queue = PendingMessages.EMPTY.append("새 글", NOW)
-            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글")), NOW);
+            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글", false)), NOW);
 
         assertThat(queue.countable()).isEqualTo(1);
         assertThat(queue.questionText()).isEqualTo("새 글");
@@ -66,7 +67,7 @@ class PendingMessagesTest {
         assertThat(queue.mergedLength("더")).isEqualTo("새 글\n\n더".length());
 
         PendingMessages onlyCarried = PendingMessages.EMPTY.prependCarried(
-            List.of(new PendingMessages.Carried(10L, "돌아온 글")), NOW);
+            List.of(new PendingMessages.Carried(10L, "돌아온 글", false)), NOW);
         assertThat(onlyCarried.questionText()).isEmpty();
         assertThat(onlyCarried.mergedLength("더")).isEqualTo(1);
     }
@@ -92,7 +93,7 @@ class PendingMessagesTest {
         Instant later = NOW.plusSeconds(5);
         PendingMessages queue = PendingMessages.EMPTY.append("창가로", NOW)
             .append("2명\n\n아이 하나 😀", later)
-            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글")), NOW);
+            .prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 글", false)), NOW);
         List<PendingMessage> fresh = queue.items().stream().filter(item -> !item.carried()).toList();
 
         SentParts parts = queue.questionParts();
@@ -103,7 +104,7 @@ class PendingMessagesTest {
         int lengths = parts.parts().stream().mapToInt(SentParts.Part::length).sum();
         assertThat(lengths + (parts.parts().size() - 1) * PendingMessages.SEPARATOR.length())
             .isEqualTo(queue.questionText().length());
-        assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "글")), NOW).questionParts())
+        assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "글", false)), NOW).questionParts())
             .as("새 질문 글이 없으면 경계도 없다")
             .isNull();
     }
@@ -233,5 +234,18 @@ class PendingMessagesTest {
             + "\"judgment\":\"NEW_KIND\"}]}";
 
         assertThatThrownBy(() -> PendingMessageStore.decode(stored)).isInstanceOf(UnreadablePendingMessagesException.class);
+    }
+
+
+    @Test
+    @DisplayName("이번에 보낼 글이 모두 품질 평가의 글일 때만 그 turn 이 평가다")
+    void evaluatesOnlyWhenWholeBatchIsEvaluation() {
+        PendingMessages evaluation = PendingMessages.EMPTY.append("평가 글", NOW, null, null, PlanEdit.NONE, TextSource.PERSON, true);
+
+        assertThat(evaluation.evaluation()).isTrue();
+        assertThat(evaluation.append("사람 글", NOW).evaluation()).isFalse();
+        assertThat(PendingMessages.EMPTY.evaluation()).isFalse();
+        assertThat(PendingMessages.EMPTY.prependCarried(List.of(new PendingMessages.Carried(10L, "돌아온 평가 글", true)), NOW).evaluation())
+            .isTrue();
     }
 }

@@ -3,15 +3,15 @@ import { clock } from "./rate-limit.ts";
 import type { RegisterTool } from "./tool-registration.ts";
 import {
   BRIEFING_BUDGET,
-  isObject,
   kstDate,
   label,
   numberOf,
   optional,
   rows,
+  timeOf,
   type Line,
-  type Row,
 } from "./briefing-common.ts";
+import { isObject, objectResult, type JsonObject } from "./values.ts";
 import {
   dividendEntries,
   dividendSymbols,
@@ -69,7 +69,7 @@ export function baseTradingDay(
   const today = isObject(calendar.today) ? calendar.today : {};
   const sessions = market === "KR" ? today.integrated : today;
   const regular = isObject(sessions) ? sessions.regularMarket : null;
-  const end = isObject(regular) ? Date.parse(regular.endTime) : NaN;
+  const end = isObject(regular) ? timeOf(regular.endTime) : NaN;
   if (Number.isFinite(end) && end <= now && typeof today.date === "string")
     return today.date;
   const previous = calendar.previousBusinessDay;
@@ -80,7 +80,7 @@ export function baseTradingDay(
 
 async function assetLine(
   client: Tossinvest,
-  holdings: Row,
+  holdings: JsonObject,
   now: number,
   started: number,
 ): Promise<Line | null> {
@@ -131,9 +131,7 @@ async function assetLine(
         )
       : Promise.resolve(null),
   ]);
-  const usdKrw = numberOf(
-    isObject(exchange?.result) ? exchange.result.midRate : null,
-  );
+  const usdKrw = numberOf(objectResult(exchange)?.midRate);
 
   const rateText = dailyRate === null ? "" : `(${percent(dailyRate)})`;
   let total: string;
@@ -191,7 +189,7 @@ async function assetLine(
  */
 async function stockNames(
   client: Tossinvest,
-  holdings: Row,
+  holdings: JsonObject,
   symbols: string[],
   started: number,
 ): Promise<Map<string, string>> {
@@ -228,9 +226,7 @@ export function registerBriefingTools(
       client.request("/api/v1/holdings", { account: true }),
       recentOrders(client, now, started),
     ]);
-    const holdings = isObject(holdingsEnvelope.result)
-      ? holdingsEnvelope.result
-      : {};
+    const holdings = objectResult(holdingsEnvelope) ?? {};
     const [asset, { triggered, dividends, names }] = await Promise.all([
       assetLine(client, holdings, now, started),
       (async () => {

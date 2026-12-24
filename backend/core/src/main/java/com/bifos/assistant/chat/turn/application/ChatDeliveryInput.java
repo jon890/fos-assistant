@@ -265,10 +265,11 @@ class ChatDeliveryInput {
                 items.add(extra.item());
             }
         }
-        // 처음 전할 때와 다시 전할 때가 모두 여기를 지난다. 결과마다 그것을 만든 실행의 값을 읽고 하나라도 참이면 참이다
+        // 처음 전할 때와 다시 전할 때가 모두 여기를 지난다. 결과마다 그것을 만든 실행의 값을 읽고 하나라도 참이면 참이다. 평가인지는 모두 평가일 때만 참이다
         boolean fromUnattendedWork = origins.anyFromUnattendedWork(results) || extras.stream().anyMatch(AutoTurnResult::fromUnattendedWork);
         return new DeliveryInput(input.toString(), items, extras.stream().anyMatch(AutoTurnResult::memoryReadOnly), fromUnattendedWork,
-            origins.anyViewOnly(results) || extras.stream().anyMatch(AutoTurnResult::viewOnly));
+            origins.anyViewOnly(results) || extras.stream().anyMatch(AutoTurnResult::viewOnly),
+            !(results.isEmpty() && extras.isEmpty()) && origins.allEvaluation(results) && extras.stream().allMatch(AutoTurnResult::evaluation));
     }
 
 

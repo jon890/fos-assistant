@@ -169,11 +169,12 @@ public class SkillDelegations {
      * 예약 작업의 지시로 맡기고 끝날 때까지 그 스레드에서 돌린다. 에이전트는 이름으로 찾는다. 같은 이름이 둘이면 찾지 못한 것으로 본다. 실행은 사람이
      * 없는 실행으로 적는다.
      *
+     * @param evaluation 품질 평가가 만든 예약 작업이다
      * @return 끝난 실행의 상태와 답
      * @throws ApiException 에이전트가 없으면 {@code AGENT_NOT_FOUND}, 스킬이 켜져 있지 않으면 {@code SKILL_COMMAND_UNKNOWN}. 발화가
      * 실패로 닫힌다
      */
-    public SkillDelegationRun runScheduled(CurrentUser user, Long conversationId, String notice, String text, ModelTier tier) {
+    public SkillDelegationRun runScheduled(CurrentUser user, Long conversationId, String notice, String text, ModelTier tier, boolean evaluation) {
         DelegatedSkillCommand command = DelegatedSkillCommand.parse(text)
             .orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "the text must start with /<agent> · <skill>"));
         List<Agent> named = delegable(user).stream().filter(agent -> agent.name().equals(command.agentName())).toList();
@@ -182,7 +183,7 @@ public class SkillDelegations {
         }
         Agent agent = named.getFirst();
         requireSkill(agent, command);
-        return runScheduledFor(user, conversationId, notice, agent, text, command.command().hermesInput(), tier);
+        return runScheduledFor(user, conversationId, notice, agent, text, command.command().hermesInput(), tier, evaluation);
     }
 
 
@@ -194,16 +195,18 @@ public class SkillDelegations {
      * @throws ApiException 스킬이 켜져 있지 않으면 {@code SKILL_COMMAND_UNKNOWN}. 발화가 실패로 닫힌다
      */
     public SkillDelegationRun runScheduledOn(
-        CurrentUser user, Long conversationId, String notice, Agent agent, String skill, String question, String hermesInput, ModelTier tier) {
+        CurrentUser user, Long conversationId, String notice, Agent agent, String skill, String question, String hermesInput, ModelTier tier,
+        boolean evaluation) {
         if (!skillCommands.enabledNames(agent).contains(skill)) {
             throw new ApiException(ErrorCode.SKILL_COMMAND_UNKNOWN, "this agent has no enabled skill with that name");
         }
-        return runScheduledFor(user, conversationId, notice, agent, question, hermesInput, tier);
+        return runScheduledFor(user, conversationId, notice, agent, question, hermesInput, tier, evaluation);
     }
 
 
     private SkillDelegationRun runScheduledFor(
-        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String hermesInput, ModelTier tier) {
+        CurrentUser user, Long conversationId, String notice, Agent agent, String text, String hermesInput, ModelTier tier,
+        boolean evaluation) {
         DelegationRuns runs = delegations.runs();
         if (!runs.tryAcquire(properties.current().maxActive())) {
             throw new ApiException(ErrorCode.USER_BUSY, "too many delegations are running");
@@ -216,7 +219,7 @@ public class SkillDelegations {
             throw ex;
         }
         Handoff handoff = new Handoff();
-        runs.runUnparented(user, question.conversation(), agent, hermesInput, newKey(agent), tier, true, linkQuestion(question, true), handoff);
+        runs.runUnparented(user, question.conversation(), agent, hermesInput, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);
         }

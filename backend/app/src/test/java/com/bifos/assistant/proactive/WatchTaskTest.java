@@ -479,7 +479,7 @@ class WatchTaskTest extends ProactiveTestSupport {
         String started = "가상극장 표를 두 장 찾아 줘";
         messages.save(ChatMessage.fromUser(room, user.id(), started, now).withSentParts(SentParts.of(TextSource.BUTTON, started, now)));
         String retried = "실행하지 못한 \"가상극장 예매\"를 다시 해 줘";
-        PendingMessages queue = new PendingMessages(false, List.of()).append(retried, now, null, null, PlanEdit.NONE, TextSource.BUTTON);
+        PendingMessages queue = new PendingMessages(false, List.of()).append(retried, now, null, null, PlanEdit.NONE, TextSource.BUTTON, false);
         messages.save(ChatMessage.fromUser(room, user.id(), queue.questionText(), now)
             .withSentParts(PendingMessageStore.decode(PendingMessageStore.encode(queue)).questionParts()));
 

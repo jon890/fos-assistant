@@ -3,6 +3,9 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -49,8 +52,11 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -58,6 +64,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -245,7 +253,7 @@ class PendingMessageServiceTest {
     void keepsCardMarkThroughStoredQueue() {
         PendingMessages queue = PendingMessages.EMPTY
             .append("사람이 쓴 글", Instant.parse("2026-12-03T01:00:00Z"))
-            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, TextSource.CARD);
+            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, TextSource.CARD, false);
 
         PendingMessages read = PendingMessageStore.decode(PendingMessageStore.encode(queue));
 
@@ -364,91 +372,233 @@ class PendingMessageServiceTest {
 
 
     @Test
-    @DisplayName("도는 turn 을 중지하면 대기 줄을 멈춰 두고 풀면 합친 글이 간다")
-    void holdsQueueWhenTurnStoppedAndSendsAfterRelease() {
+    @DisplayName("도는 turn 을 중지하면 멈춘 뒤 대기하던 글을 합쳐 한 번만 보낸다")
+    void sendsQueuedMessagesOnceAfterStop() {
         stub().willReturnInOrder(cancelled("run-stop"), result("run-next", "다음 답"));
-        enqueueAndStopBeforeTurnCompletes("기다린 글");
-        List<ChatEvent> received = new CopyOnWriteArrayList<>();
-        AtomicReference<Long> pendingEventsBeforeClose = new AtomicReference<>();
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "첫 글");
+            pending.enqueue(dad, conversation.id(), "둘째 글");
+            chat.stop(dad, latestExecutionId());
+        });
         AtomicReference<Long> stoppedExecutionId = new AtomicReference<>();
-        Runnable unsubscribe = hub.subscribe(conversation.id(), received::add);
-        try {
-            chat.stream(dad, conversation.id(), "질문", null, event -> {
-                if ("stopped".equals(event.type())) {
-                    stoppedExecutionId.set(event.executionId());
-                    // stopped 는 잠금을 풀기 전에 온다. 이때까지 받은 것은 더할 때 나온 사건이다.
-                    pendingEventsBeforeClose.set(pendingEventsIn(received));
-                }
-            });
-        } finally {
-            unsubscribe.run();
-        }
-        awaitIdle(conversation.id());
-
-        assertThat(rowsOf(conversation))
-            .as("중지한 turn 뒤의 대기 행")
-            .extracting(PendingQueueFixtures.Row::held)
-            .containsExactly(true);
-        assertThat(pending.queue(dad, conversation.id()).held()).isTrue();
-        assertThat(executions.findById(stoppedExecutionId.get()).orElseThrow().status())
-            .as("중지한 turn 의 실행 줄")
-            .isEqualTo(ExecutionStatus.CANCELLED);
-        assertThat(stub().received()).as("중지 뒤에 새 turn 이 열리지 않았다").hasSize(1);
-        assertThat(pendingEventsBeforeClose.get())
-            .as("turn 이 닫히기 전에 받은 pending 사건")
-            .isEqualTo(1L);
-        assertThat(pendingEventsIn(received))
-            .as("중지로 닫힐 때 대기 줄이 멈췄다는 pending 사건이 하나 더 온다")
-            .isEqualTo(2L);
-
-        PendingQueue released = pending.release(dad, conversation.id());
-        awaitIdle(conversation.id());
-
-        assertThat(released.held()).isFalse();
-        assertThat(stub().received()).hasSize(2);
-        assertThat(stub().received().get(1).input()).endsWith("기다린 글");
-        assertThat(rowsOf(conversation)).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("중지한 turn 의 잠금이 풀리기 전에 대기 줄이 이미 멈춰 있어 그때 다음 turn 을 정해도 열리지 않는다")
-    void holdsQueueBeforeLockReleasedSoEarlyDispatchOpensNothing() {
-        stub().willReturnInOrder(cancelled("run-stop"), result("run-next", "다음 답"));
-        enqueueAndStopBeforeTurnCompletes("기다린 글");
-        AtomicReference<Boolean> lockHeldAtStop = new AtomicReference<>();
-        AtomicReference<List<Boolean>> heldAtStop = new AtomicReference<>();
 
         chat.stream(dad, conversation.id(), "질문", null, event -> {
             if ("stopped".equals(event.type())) {
-                // stopped 는 잠금을 풀기 전에 온다. 이때 읽은 값이 잠금 안에서 멈췄는지를 말한다.
-                lockHeldAtStop.set(turns.markOf(conversation.id()).running());
-                heldAtStop.set(rowsOf(conversation).stream()
-                    .map(PendingQueueFixtures.Row::held)
-                    .toList());
-                dispatcher.tryNext(conversation.id());
+                stoppedExecutionId.set(event.executionId());
             }
         });
         awaitIdle(conversation.id());
 
-        assertThat(lockHeldAtStop.get()).as("stopped 를 받은 때 turn 잠금").isTrue();
-        assertThat(heldAtStop.get()).as("잠금이 풀리기 전에 읽은 대기 행의 held").containsExactly(true);
-        assertThat(stub().received()).as("Hermes 에 보낸 것은 중지한 turn 하나다").hasSize(1);
-        assertThat(rowsOf(conversation)).extracting(PendingQueueFixtures.Row::held).containsExactly(true);
+        assertThat(executions.findById(stoppedExecutionId.get()).orElseThrow().status())
+            .as("중지한 turn 의 실행 줄")
+            .isEqualTo(ExecutionStatus.CANCELLED);
+        assertSentOnceAfterStop("첫 글\n\n둘째 글");
     }
 
 
     @Test
-    @DisplayName("중지가 확정된 turn 이 예외로 끝나도 잠금을 풀기 전에 대기 줄을 멈춰 둔다")
-    void holdsQueueWhenStopConfirmedTurnEndsWithException() {
-        AtomicBoolean done = new AtomicBoolean();
-        stub().beforeAwait(() -> {
-            if (!done.compareAndSet(false, true)) {
-                return;
+    @DisplayName("중지 요청이 겹쳐도 대기하던 글은 한 번만 보낸다")
+    void sendsQueuedMessageOnceWhenStopsOverlap() {
+        stub().willReturnInOrder(cancelled("run-stop"), result("run-next", "다음 답"));
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "기다린 글");
+            Long executionId = latestExecutionId();
+            CompletableFuture<Void> first = CompletableFuture.runAsync(() -> chat.stop(dad, executionId), Thread::startVirtualThread);
+            CompletableFuture<Void> second = CompletableFuture.runAsync(() -> chat.stop(dad, executionId), Thread::startVirtualThread);
+            CompletableFuture.allOf(first, second).join();
+        });
+
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+        });
+        awaitIdle(conversation.id());
+
+        assertSentOnceAfterStop("기다린 글");
+    }
+
+
+    @Test
+    @DisplayName("이미 멈춘 답에 중지를 다시 보내면 거절하고 이어서 보낸 글의 답은 멈추지 않는다")
+    void lateStopDoesNotTouchTheNextTurn() {
+        stub().willReturnInOrder(cancelled("run-stop"), result("run-next", "다음 답"));
+        AtomicReference<Long> stopped = new AtomicReference<>();
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "기다린 글");
+            stopped.set(latestExecutionId());
+            chat.stop(dad, stopped.get());
+        });
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+        });
+
+        assertThatCode(() -> chat.stop(dad, stopped.get()), ErrorCode.EXECUTION_NOT_RUNNING);
+        awaitIdle(conversation.id());
+
+        assertSentOnceAfterStop("기다린 글");
+        assertThat(executions.findById(latestExecutionId()).orElseThrow().status()).isEqualTo(ExecutionStatus.SUCCEEDED);
+    }
+
+
+    @Test
+    @DisplayName("중지에 실패하면 도는 답을 끝까지 받고 대기하던 글은 그 뒤에 한 번만 보낸다")
+    void sendsQueuedMessageOnceAfterAnswerWhenStopFails() {
+        stub().willReturnInOrder(result("run-first", "첫 답"), result("run-next", "다음 답"));
+        AtomicReference<Integer> submittedAtFailure = new AtomicReference<>();
+        stub().onStop(runId -> {
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+        });
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "기다린 글");
+            assertThatCode(() -> chat.stop(dad, latestExecutionId()), ErrorCode.HERMES_UNAVAILABLE);
+            submittedAtFailure.set(stub().received().size());
+        });
+
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+        });
+        awaitIdle(conversation.id());
+
+        assertThat(submittedAtFailure.get()).as("중지에 실패한 때 Hermes 에 보낸 것").isEqualTo(1);
+        assertSentOnceAfterStop("기다린 글");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content)
+            .containsExactly("질문", "첫 답", "기다린 글", "다음 답");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("겹친 중지 두 개 가운데 앞의 것이 실패하고 나중 것이 성공하든 둘 다 실패하든 대기하던 글은 빠지지 않고 한 번만 간다")
+    void sendsQueuedMessageOnceWhenOverlappingStopFails(boolean laterSucceeds) {
+        stub().willReturnInOrder(laterSucceeds ? cancelled("run-first") : result("run-first", "첫 답"), result("run-next", "다음 답"));
+        CountDownLatch bothRequested = new CountDownLatch(2);
+        // 두 요청 모두 취소 표시를 세운 뒤 run 이 있는지 본다
+        doAnswer(invocation -> {
+            bothRequested.countDown();
+            return invocation.callRealMethod();
+        }).when(turns).hasRuns(any());
+        AtomicReference<CompletableFuture<Void>> later = new AtomicReference<>();
+        AtomicInteger attempts = new AtomicInteger();
+        stub().onStop(runId -> {
+            if (attempts.getAndIncrement() == 0) {
+                Long executionId = latestExecutionId();
+                later.set(CompletableFuture.runAsync(() -> chat.stop(dad, executionId), Thread::startVirtualThread));
+                awaitUntil("나중 중지의 취소 표시", () -> bothRequested.getCount() == 0);
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
             }
+            if (!laterSucceeds) {
+                throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "stop refused");
+            }
+        });
+        AtomicReference<Integer> submittedAfterStops = new AtomicReference<>();
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "기다린 글");
+            try {
+                chat.stop(dad, latestExecutionId());
+            } catch (ApiException ex) {
+                assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
+            }
+            later.get().handle((done, ex) -> null).join();
+            assertThat(later.get().isCompletedExceptionally()).as("나중 중지의 실패").isEqualTo(!laterSucceeds);
+            submittedAfterStops.set(stub().received().size());
+        });
+
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+        });
+        awaitIdle(conversation.id());
+
+        assertThat(submittedAfterStops.get()).as("답이 닫히기 전에 Hermes 에 보낸 것").isEqualTo(1);
+        assertSentOnceAfterStop("기다린 글");
+    }
+
+
+    @Test
+    @DisplayName("중지가 Hermes 연결 실패가 아닌 예외로 끝나도 답을 끝까지 받고 대기하던 글은 그 뒤에 한 번만 보낸다")
+    void sendsQueuedMessageOnceAfterAnswerWhenStopThrows() {
+        stub().willReturnInOrder(result("run-first", "첫 답"), result("run-next", "다음 답"));
+        doThrow(new IllegalStateException("temporary database failure")).when(turns).hasRuns(any());
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "기다린 글");
+            assertThatThrownBy(() -> chat.stop(dad, latestExecutionId())).isInstanceOf(IllegalStateException.class);
+        });
+
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+        });
+        awaitIdle(conversation.id());
+
+        assertSentOnceAfterStop("기다린 글");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content)
+            .containsExactly("질문", "첫 답", "기다린 글", "다음 답");
+    }
+
+
+    @Test
+    @DisplayName("대기하던 글이 없으면 중지한 뒤 새 turn 을 열지 않는다")
+    void opensNothingAfterStopWithoutQueuedMessage() {
+        stub().willReturnInOrder(cancelled("run-stop"), result("run-next", "다음 답"));
+        onceBeforeTurnCompletes(() -> chat.stop(dad, latestExecutionId()));
+        List<ChatEvent> received = new CopyOnWriteArrayList<>();
+        Runnable unsubscribe = hub.subscribe(conversation.id(), received::add);
+
+        try {
+            chat.stream(dad, conversation.id(), "질문", null, event -> {
+            });
+            awaitIdle(conversation.id());
+        } finally {
+            unsubscribe.run();
+        }
+
+        assertThat(stub().received()).hasSize(1);
+        assertThat(rowsOf(conversation)).isEmpty();
+        assertThat(pendingEventsIn(received)).as("대기 줄이 바뀌었다는 사건").isZero();
+    }
+
+
+    @Test
+    @DisplayName("중지한 turn 의 잠금이 풀리기 전에 다음 turn 을 정해도 대기하던 글은 잠금이 풀린 뒤 한 번만 간다")
+    void sendsQueuedMessageOnceEvenWhenDispatchedBeforeLockReleased() {
+        stub().willReturnInOrder(cancelled("run-stop"), result("run-next", "다음 답"));
+        onceBeforeTurnCompletes(() -> {
             pending.enqueue(dad, conversation.id(), "기다린 글");
             chat.stop(dad, latestExecutionId());
-            stub().willFail(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "agent runtime is down"));
+        });
+        AtomicReference<Integer> submittedBeforeRelease = new AtomicReference<>();
+
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+            if ("stopped".equals(event.type())) {
+                // stopped 는 잠금을 풀기 전에 온다
+                dispatcher.tryNext(conversation.id());
+                submittedBeforeRelease.set(stub().received().size());
+            }
+        });
+        awaitIdle(conversation.id());
+
+        assertThat(submittedBeforeRelease.get()).as("잠금이 풀리기 전에 Hermes 에 보낸 것").isEqualTo(1);
+        assertSentOnceAfterStop("기다린 글");
+    }
+
+
+    @Test
+    @DisplayName("보내기 실패로 이미 멈춰 있던 대기 줄은 도는 답을 중지해도 멈춘 채로 남는다")
+    void keepsAlreadyHeldQueueAfterStop() {
+        stub().willReturnInOrder(cancelled("run-stop"), result("run-next", "다음 답"));
+        PendingQueueFixtures.queue(pendingRows, conversation.id(), "멈춘 글", true, QUEUED_AT);
+        onceBeforeTurnCompletes(() -> chat.stop(dad, latestExecutionId()));
+
+        chat.stream(dad, conversation.id(), "질문", null, event -> {
+        });
+        awaitIdle(conversation.id());
+
+        assertThat(rowsOf(conversation)).extracting(PendingQueueFixtures.Row::held).containsExactly(true);
+        assertThat(stub().received()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("중지가 확정된 turn 이 예외로 끝나도 대기하던 글을 한 번만 보낸다")
+    void sendsQueuedMessageOnceWhenStopConfirmedTurnEndsWithException() {
+        onceBeforeTurnCompletes(() -> {
+            pending.enqueue(dad, conversation.id(), "기다린 글");
+            chat.stop(dad, latestExecutionId());
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "agent runtime is down");
         });
 
         assertThatCode(
@@ -456,27 +606,15 @@ class PendingMessageServiceTest {
             }), ErrorCode.HERMES_UNAVAILABLE);
         awaitIdle(conversation.id());
 
-        assertThat(rowsOf(conversation))
-            .as("중지한 turn 이 예외로 끝난 뒤의 대기 행")
-            .extracting(PendingQueueFixtures.Row::held)
-            .containsExactly(true);
-        assertThat(stub().received()).as("Hermes 에 보낸 것은 중지한 turn 하나다").hasSize(1);
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
-            .extracting(ChatMessage::content)
-            .as("대기 글은 사용자 메시지가 되지 않았다")
-            .containsExactly("질문");
+        assertSentOnceAfterStop("기다린 글");
     }
 
 
     @Test
-    @DisplayName("중지가 확정된 turn 이 실행 줄을 닫지 않는 예외로 끝나도 실행은 취소로 남고 잠금이 풀리며 대기 줄은 멈춘다")
-    void cancelsExecutionAndReleasesLockWhenStopConfirmedTurnEndsWithUnrecordedException() {
-        AtomicBoolean done = new AtomicBoolean();
+    @DisplayName("중지가 확정된 turn 이 실행 줄을 닫지 않는 예외로 끝나도 실행은 취소로 남고 대기하던 글을 한 번만 보낸다")
+    void cancelsExecutionAndSendsQueuedMessageWhenStopConfirmedTurnEndsWithUnrecordedException() {
         AtomicReference<Long> executionId = new AtomicReference<>();
-        stub().beforeAwait(() -> {
-            if (!done.compareAndSet(false, true)) {
-                return;
-            }
+        onceBeforeTurnCompletes(() -> {
             pending.enqueue(dad, conversation.id(), "기다린 글");
             executionId.set(latestExecutionId());
             chat.stop(dad, executionId.get());
@@ -493,9 +631,7 @@ class PendingMessageServiceTest {
         assertThat(executions.findById(executionId.get()).orElseThrow().status())
             .as("중지를 확정한 실행 줄")
             .isEqualTo(ExecutionStatus.CANCELLED);
-        assertThat(turns.markOf(conversation.id()).running()).as("turn 잠금").isFalse();
-        assertThat(rowsOf(conversation)).extracting(PendingQueueFixtures.Row::held).containsExactly(true);
-        assertThat(stub().received()).as("Hermes 에 보낸 것은 중지한 turn 하나다").hasSize(1);
+        assertSentOnceAfterStop("기다린 글");
     }
 
 
@@ -698,16 +834,29 @@ class PendingMessageServiceTest {
     }
 
 
-    /** 앞 turn 이 완료를 기다리기 직전에 대기 메시지를 더하고 그 turn 을 중지하게 한다. 한 번만 한다. */
-    private void enqueueAndStopBeforeTurnCompletes(String text) {
+    /** 앞 turn 이 완료를 기다리기 직전에 {@code action} 을 한 번만 돌린다. 이어서 열린 turn 에서는 돌리지 않는다. */
+    private void onceBeforeTurnCompletes(Runnable action) {
         AtomicBoolean done = new AtomicBoolean();
         stub().beforeAwait(() -> {
-            if (!done.compareAndSet(false, true)) {
-                return;
+            if (done.compareAndSet(false, true)) {
+                action.run();
             }
-            pending.enqueue(dad, conversation.id(), text);
-            chat.stop(dad, latestExecutionId());
         });
+    }
+
+
+    /** 앞 질문 다음에 대기하던 글이 사용자 메시지 하나와 실행 하나로만 갔고, 줄은 비어 화면이 다시 읽어도 대기 글이 없다. */
+    private void assertSentOnceAfterStop(String text) {
+        assertThat(stub().received()).as("앞 질문과 대기하던 글").hasSize(2);
+        assertThat(stub().received().get(1).input()).endsWith(text);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .filteredOn(message -> message.role() == MessageRole.USER)
+            .extracting(ChatMessage::content)
+            .containsExactly("질문", text);
+        PendingQueue queue = pending.queue(dad, conversation.id());
+        assertThat(queue.items()).isEmpty();
+        assertThat(queue.held()).isFalse();
+        assertThat(turns.markOf(conversation.id()).running()).isFalse();
     }
 
 

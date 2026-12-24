@@ -82,6 +82,17 @@ public class ApprovalRetries {
      * {@code CONNECTOR_ACTION_NOT_FOUND}, 다시 시도할 수 없으면 {@code CONNECTOR_ACTION_NOT_RETRYABLE}, 대기 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
     public ApprovalRetryResult retry(CurrentUser user, UUID actionId, UUID conversationId) {
+        return retry(user, actionId, conversationId, false);
+    }
+
+
+    /** 품질 평가가 「다시 시도」 를 누른 것과 같다. 넣은 글을 평가로 표시해 이어지는 실행을 하루 한도에서 뺀다. */
+    public ApprovalRetryResult retryInEvaluation(CurrentUser user, UUID actionId, UUID conversationId) {
+        return retry(user, actionId, conversationId, true);
+    }
+
+
+    private ApprovalRetryResult retry(CurrentUser user, UUID actionId, UUID conversationId, boolean evaluation) {
         Conversation conversation = access.requireOwn(user, conversationId);
         entry.requireWritable(user, conversation.id());
         Committed committed = transactions.execute(status -> {
@@ -99,7 +110,7 @@ public class ApprovalRetries {
             // 작업 트리를 읽으며 대화를 이미 읽어 두었으므로 번호로만 잠그는 조회는 지우기 전 객체를 돌려줄 수 있다.
             access.requireOwnActiveForUpdate(user, conversation.id());
             // 글에는 모델이 쓴 인자 값이 들어간다. 사용자가 직접 쓴 글로 세지 않게 단추가 넣은 글로 표시한다
-            PendingAppend appended = pending.append(user, conversation.id(), text, replyOf(target, conversation), TextSource.BUTTON);
+            PendingAppend appended = pending.append(user, conversation.id(), text, replyOf(target, conversation), TextSource.BUTTON, evaluation);
             return new Committed(appended, acknowledgements.acknowledge(locked));
         });
         try {
