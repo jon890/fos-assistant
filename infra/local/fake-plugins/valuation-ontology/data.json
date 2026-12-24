@@ -1,0 +1,47 @@
+{
+  "nodes": [
+    {"id":"00000000-0000-4000-8000-000000000001","type":"Change","label":"도시의 전력 사용이 빠르게 늘어난다","properties":{"title":"도시의 전력 사용이 빠르게 늘어난다","category":"TECHNOLOGY","since":"2024년부터"}},
+    {"id":"00000000-0000-4000-8000-000000000002","type":"Sector","label":"전력기기","properties":{"name":"전력기기"}},
+    {"id":"00000000-0000-4000-8000-000000000003","type":"Bottleneck","label":"대형 변압기의 납기가 길어진다","properties":{"title":"대형 변압기의 납기가 길어진다","status":"CONFIRMED","demandEvidence":"송전망 증설 발주가 늘었다","supplyConstraint":"철심 강판과 숙련 권선 인력이 모자란다","resolutionPath":"공장 증설, 소재 공급처 확대, 기존 설비 수명 연장"}},
+    {"id":"00000000-0000-4000-8000-000000000004","type":"Company","label":"가나가상변압기","properties":{"name":"가나가상변압기","country":"KR","description":"대형 변압기를 만든다"}},
+    {"id":"00000000-0000-4000-8000-000000000005","type":"Document","label":"가상 전력망 투자 보고서","properties":{"title":"가상 전력망 투자 보고서","url":"https://example.com/grid-report","publisher":"가상전력연구소","documentType":"REPORT","publishedAt":"2026-10-05"}},
+    {"id":"00000000-0000-4000-8000-000000000006","type":"Concept","label":"수주잔고","properties":{"name":"수주잔고","category":"BUSINESS","summary":"주문은 받았지만 아직 매출로 잡지 않은 금액"}},
+    {"id":"00000000-0000-4000-8000-000000000007","type":"Security","label":"사자가상전력","properties":{"market":"KRX_KOSPI","ticker":"V401","name":"사자가상전력"}},
+    {"id":"00000000-0000-4000-8000-000000000008","type":"Security","label":"가온가상전기","properties":{"market":"KRX_KOSDAQ","ticker":"V402","name":"가온가상전기"}},
+    {"id":"00000000-0000-4000-8000-000000000011","type":"Security","label":"마루가상변전","properties":{"market":"KRX_KOSDAQ","ticker":"V405","name":"마루가상변전"}},
+    {"id":"00000000-0000-4000-8000-000000000009","type":"Security","label":"가상그리드","properties":{"market":"NASDAQ","ticker":"GSGR","name":"가상그리드"}},
+    {"id":"00000000-0000-4000-8000-000000000010","type":"Decision","label":"사자가상전력 가설: 배전 설비 교체","properties":{"title":"사자가상전력 가설: 배전 설비 교체","action":"WATCH","decidedAt":"2026-12-10","reason":"상태: 지켜보는 중\n다음 확인일: 2027-04-01 (2026년 사업보고서)\n\n[처음 가설 2026-12-10]\n이유: 낡은 배전 설비를 바꾸는 발주가 늘어 사자가상전력의 매출이 는다.\n확인할 조건: 2026년 사업보고서의 배전 부문 매출이 지난해보다 15% 넘게 늘었다.\n틀렸다고 볼 조건: 2026년 사업보고서의 영업이익률이 지난해보다 낮다.\n가상 매수: 2026-12-09 종가 50,100원. 비교: 코스피 3,080.20\n\n[기록]"}}
+  ],
+  "edges": [
+    {"id":"10000000-0000-4000-8000-000000000001","type":"CREATES","fromId":"00000000-0000-4000-8000-000000000001","toId":"00000000-0000-4000-8000-000000000003"},
+    {"id":"10000000-0000-4000-8000-000000000002","type":"HAS_BOTTLENECK","fromId":"00000000-0000-4000-8000-000000000002","toId":"00000000-0000-4000-8000-000000000003"},
+    {"id":"10000000-0000-4000-8000-000000000003","type":"BENEFITS","fromId":"00000000-0000-4000-8000-000000000003","toId":"00000000-0000-4000-8000-000000000004"},
+    {"id":"10000000-0000-4000-8000-000000000004","type":"EVIDENCED_BY","fromId":"00000000-0000-4000-8000-000000000003","toId":"00000000-0000-4000-8000-000000000005"},
+    {"id":"10000000-0000-4000-8000-000000000005","type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000007","toId":"00000000-0000-4000-8000-000000000010"}
+  ],
+  "waiting": [
+    {"id":"20000000-0000-4000-8000-000000000001","kind":"CREATE_NODE","status":"PENDING","payload":{"type":"Decision","properties":{"title":"마루가상변전 가설: 변전소 자동화 발주","action":"WATCH","decidedAt":"2026-12-22","reason":"상태: 지켜보는 중\n다음 확인일: 2027-05-18 (1분기 보고서)\n\n[처음 가설 2026-12-22]\n이유: 변전소를 자동으로 바꾸는 발주가 늘어 마루가상변전의 수주가 는다.\n확인할 조건: 2027년 1분기 보고서의 수주잔고가 지난해 같은 때보다 20% 넘게 늘었다.\n틀렸다고 볼 조건: 같은 보고서의 영업이익률이 지난해 같은 때보다 낮다.\n가상 매수: 2026-12-21 종가 9,500원. 비교: 코스닥 838.20\n\n[기록]"},"links":[{"type":"HAS_DECISION","fromId":"00000000-0000-4000-8000-000000000011"}]},"rationale":"사용자가 확인한 투자 가설입니다.","dedupeKey":"hypothesis:create:KOSDAQ:V405:2026-12-21:수주잔고20%"}
+  ],
+  "ontology": {
+    "version": 1,
+    "nodeTypes": [
+      {"key":"Change","label":"세상의 변화","properties":{"title":"필수","category":"필수. TECHNOLOGY, DEMOGRAPHIC, SOCIOCULTURAL, OTHER","since":"선택","description":"선택"}},
+      {"key":"Bottleneck","label":"병목","properties":{"title":"필수","status":"필수. HYPOTHESIS, CONFIRMED, RESOLVED","demandEvidence":"선택","supplyConstraint":"선택","resolutionPath":"선택","description":"선택"}},
+      {"key":"Sector","label":"산업","properties":{"name":"필수"}},
+      {"key":"Company","label":"기업","properties":{"name":"필수","country":"선택. KR, US, OTHER","description":"선택"}},
+      {"key":"Document","label":"근거 문서","properties":{"title":"필수","url":"필수","publisher":"선택","documentType":"선택. FILING, NEWS, REPORT, IR, OTHER","publishedAt":"선택. YYYY-MM-DD","collectedAt":"필수. ISO 시각"}},
+      {"key":"Concept","label":"개념","properties":{"name":"필수","category":"선택. VALUATION, BUSINESS, RISK, OTHER","summary":"필수. 300자까지","description":"선택"}},
+      {"key":"Security","label":"종목","properties":{"market":"필수. KRX_KOSPI, KRX_KOSDAQ, NASDAQ, NYSE, OTHER","ticker":"필수","name":"필수"}},
+      {"key":"Decision","label":"투자 결정","properties":{"title":"필수. 200자까지","action":"필수. WATCH, BUY, ADD, TRIM, EXIT, HOLD","decidedAt":"선택. YYYY-MM-DD","reason":"선택. 4000자까지"}}
+    ],
+    "relationshipTypes": [
+      {"key":"CREATES","from":["Change"],"to":["Bottleneck"],"sentence":"{from}이(가) {to}을(를) 만든다"},
+      {"key":"HAS_BOTTLENECK","from":["Sector"],"to":["Bottleneck"],"sentence":"{to}은(는) {from}에 있는 병목이다"},
+      {"key":"BENEFITS","from":["Bottleneck"],"to":["Company"],"sentence":"{from}이(가) {to}에 이익을 준다"},
+      {"key":"EVIDENCED_BY","from":["Change","Bottleneck","Valuation"],"to":["Document"],"sentence":"{to}이(가) {from}을(를) 뒷받침한다"},
+      {"key":"USES_CONCEPT","from":["Change","Bottleneck","Company"],"to":["Concept"],"sentence":"{from}은(는) {to} 개념을 쓴다"},
+      {"key":"HAS_DECISION","from":["Security"],"to":["Decision"],"sentence":"{from}에 {to} 결정을 내렸다"}
+    ],
+    "claimPredicates": [{"key":"BELONGS_TO_SECTOR","subjectTypes":["Company"],"objectTypes":["Sector"]}]
+  }
+}

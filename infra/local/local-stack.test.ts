@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -11,10 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { marketDays } from "./fake-plugins/gasang-securities/calendar.js";
 import "./shared/test-slot.ts";
 import {
   backendJarGradle,
   currentHealth,
+  fakePluginDeclarations,
   KEPT_IMAGES,
   parseUpArgs,
   pruneImages,
@@ -25,11 +28,14 @@ import {
   slotMemoryProblem,
   slotOwnerProblem,
   staleImages,
+  stageFakePlugins,
   startClaimed,
   tearDown,
   type PruneSteps,
   type TearDownSteps,
 } from "./local-stack.ts";
+
+const REPO_ROOT = join(import.meta.dirname, "../..");
 
 function folder(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), "local-stack-owner-"));
@@ -143,6 +149,176 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
     /다른 워크트리/,
   );
   assert.deepEqual(calls, []);
+});
+
+test("가짜 플러그인은 주문 준비 말고는 계좌와 주문 도구가 없는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
+  const declarations = fakePluginDeclarations();
+  const quotes = declarations["gasang-securities"].tools as Record<
+    string,
+    { risk: string; description: string }
+  >;
+  for (const [name, tool] of Object.entries(quotes)) {
+    assert.equal(tool?.risk, "READ", `${name} 의 선언이 없거나 읽기가 아니다`);
+    // 주문 준비 도구는 비서가 부르지 않았는지 보려고 둔 것이다. 가짜 서버는 늘 실패로 답한다
+    if (name !== "prepare_trade")
+      assert.doesNotMatch(name, /account|holding|order|trade/);
+  }
+  const workbench = declarations["valuation-ontology"];
+  assert.ok("submit_proposals" in (workbench.tools as object));
+  assert.ok(!("headers" in workbench));
+});
+
+test("가짜 시세의 도구 설명은 토스증권 플러그인 선언과 같다", () => {
+  const original = JSON.parse(
+    readFileSync(
+      join(REPO_ROOT, "connectors/tossinvest/assistant.json"),
+      "utf-8",
+    ),
+  ).tools;
+  const quotes = fakePluginDeclarations()["gasang-securities"].tools as object;
+  for (const [name, tool] of Object.entries(quotes))
+    assert.deepEqual(tool, original[name], name);
+});
+
+test("가짜 시세에 투자 가설 스킬의 원문이 함께 설치된다", (t) => {
+  const staging = folder(t);
+  stageFakePlugins(staging);
+  for (const skill of ["investment-hypothesis", "investment-study"])
+    assert.equal(
+      readFileSync(
+        join(staging, "gasang-securities/skills", skill, "SKILL.md"),
+        "utf-8",
+      ),
+      readFileSync(
+        join(REPO_ROOT, "connectors/tossinvest/skills", skill, "SKILL.md"),
+        "utf-8",
+      ),
+    );
+});
+
+/** 가짜 플러그인의 서버를 한 번 띄워 도구를 차례로 부르고 답을 돌려준다. */
+function callFake(
+  t: TestContext,
+  id: string,
+  calls: [name: string, args: object][],
+) {
+  const staging = folder(t);
+  stageFakePlugins(staging);
+  const input = calls.map(([name, args], index) =>
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: index,
+      method: "tools/call",
+      params: { name, arguments: args },
+    }),
+  );
+  const { stdout, stderr } = spawnSync(
+    process.execPath,
+    [join(staging, id, "server.js")],
+    { input: `${input.join("\n")}\n`, encoding: "utf-8" },
+  );
+  const answers = stdout.trim().split("\n");
+  assert.equal(answers.length, calls.length, stderr);
+  return answers.map((line) => {
+    const { result } = JSON.parse(line);
+    return { failed: result.isError, ...JSON.parse(result.content[0].text) };
+  });
+}
+
+test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안을 돌려준다", (t) => {
+  const propose = (title: string, dedupeKey?: string) =>
+    [
+      "submit_proposals",
+      {
+        proposals: [
+          {
+            kind: "CREATE_NODE",
+            payload: { type: "Decision", properties: { title } },
+            rationale: "까닭",
+            dedupeKey,
+          },
+        ],
+      },
+    ] as [string, object];
+  const [first, again, missing, long] = callFake(t, "valuation-ontology", [
+    propose("처음", "hypothesis:create:KOSDAQ:V402:2026-12-23:수주잔고"),
+    propose("나중", "hypothesis:create:KOSDAQ:V402:2026-12-23:수주잔고"),
+    propose("키 없음"),
+    propose("긴 키", "가".repeat(101)),
+  ]);
+  assert.equal(first.results[0].status, "created");
+  assert.equal(again.results[0].status, "existing");
+  assert.deepEqual(again.results[0].proposal, first.results[0].proposal);
+  assert.equal(missing.code, "VALIDATION_FAILED");
+  assert.equal(long.code, "VALIDATION_FAILED");
+});
+
+test("가짜 워크벤치는 승인을 기다리는 제안을 상태로 좁혀 늘 보여 주고 그 종목도 찾게 한다", (t) => {
+  const [waiting, rejected, found] = callFake(t, "valuation-ontology", [
+    ["list_my_proposals", { status: "PENDING" }],
+    ["list_my_proposals", { status: "REJECTED" }],
+    ["lookup_security", { ticker: "V405" }],
+  ]);
+  assert.match(waiting.items[0].payload.properties.reason, /변전소/);
+  assert.deepEqual(rejected.items, []);
+  assert.equal(
+    waiting.items[0].payload.links[0].fromId,
+    found.matches[0].security.id,
+  );
+});
+
+test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종목은 빈 목록으로 답한다", (t) => {
+  const [found, none] = callFake(t, "valuation-ontology", [
+    ["lookup_security", { ticker: "V401", market: "KOSPI" }],
+    ["lookup_security", { ticker: "V403" }],
+  ]);
+  assert.equal(found.matches[0].security.ticker, "V401");
+  assert.equal(found.matches[0].decisions[0].action, "WATCH");
+  assert.deepEqual(none.matches, []);
+});
+
+test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같고 주문 준비는 늘 실패한다", (t) => {
+  const [stocks, calendar, stock, index, trade, unreadable] = callFake(
+    t,
+    "gasang-securities",
+    [
+      ["get_stocks", { symbols: "V402,GSGR,V404" }],
+      ["get_market_calendar", { market: "KR" }],
+      ["get_candles", { symbol: "V402", interval: "1d" }],
+      ["get_market_indicator_candles", { symbol: "KOSDAQ", interval: "1d" }],
+      ["prepare_trade", { v: 1, tool: "create_order", args: {} }],
+      ["get_candles", { symbol: "V104", interval: "1d" }],
+    ],
+  );
+  assert.deepEqual(
+    stocks.result.map((item: { market: string }) => item.market),
+    ["KOSDAQ", "NASDAQ", "KR_ETC"],
+  );
+  const dates = (page: typeof stock) =>
+    page.result.candles.map((item: { timestamp: string }) =>
+      item.timestamp.slice(0, 10),
+    );
+  assert.ok(dates(stock).includes(calendar.result.previousBusinessDay.date));
+  assert.deepEqual(dates(stock), dates(index));
+  assert.ok(trade.failed);
+  assert.ok(unreadable.failed);
+});
+
+test("가짜 시세의 거래일은 장이 끝나야 오늘이 되고 쉬는 날과 미국 날짜를 따로 센다", () => {
+  const at = (iso: string) => marketDays(["12-25"], () => Date.parse(iso));
+  const open = at("2026-12-24T10:00:00+09:00");
+  assert.equal(open.lastClosed("KR"), "2026-12-23");
+  assert.equal(open.openDay("KR"), "2026-12-24");
+  assert.equal(open.lastClosed("US"), "2026-12-23");
+  assert.equal(at("2026-12-24T15:30:00+09:00").lastClosed("KR"), "2026-12-24");
+  const closed = at("2026-12-27T12:00:00+09:00");
+  assert.equal(closed.lastClosed("KR"), "2026-12-24");
+  assert.equal(closed.calendar("KR", "2026-12-25").today.integrated, null);
+  // 서머타임에는 미국 정규장이 한국 시각으로 한 시간 일찍 열린다
+  const opens = (day: string) =>
+    closed.calendar("US", day).today.regularMarket?.startTime.slice(11, 16);
+  assert.equal(opens("2026-07-01"), "22:30");
+  assert.equal(opens("2026-12-23"), "23:30");
 });
 
 test("저장된 상태가 healthy 여도 지금 세 번 이어서 답하지 않으면 unhealthy 로 본다", () => {

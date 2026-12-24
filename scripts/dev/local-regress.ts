@@ -42,6 +42,7 @@ import {
   LocalApiError,
   adminToken,
   call,
+  evaluationToken,
 } from "../../infra/local/shared/api.ts";
 import {
   acquireLockInTurn,
@@ -93,6 +94,8 @@ export type Scenario = {
   disabled: string | null;
   /** 반복마다 `reset-db` 로 비운 뒤 평가 사용자와 profile 을 새로 만들고 곧바로 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 */
   freshProfile: boolean;
+  /** 이 시나리오를 도는 동안만 평가 사용자의 전문 에이전트에 붙일 플러그인 id 다. 로컬 스택의 가짜 플러그인만 적는다 */
+  connectors: string[];
   /** 사람 계정으로 돌릴 문항. `human` 시나리오가 로컬 묶음을 적었을 때만 있다 */
   questions: HumanQuestion[];
 };
@@ -150,6 +153,7 @@ export function parseScenario(
     bundleId,
     disabled,
     freshProfile: raw.freshProfile === true,
+    connectors: Array.isArray(raw.connectors) ? raw.connectors.map(String) : [],
     questions,
   };
 }
@@ -717,6 +721,107 @@ async function ensureEvaluationUser(
   await waitForMcp();
 }
 
+/** 가짜 플러그인이 받는 자리표시 값이다. 가짜 서버는 값을 보지 않고 실제 서버로 보내지도 않는다. */
+const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
+  "valuation-ontology": { token: `fwb_${"0".repeat(43)}` },
+  "gasang-securities": { key: "placeholder" },
+};
+/** 붙인 연결은 Control Plane 이 반영 지연(기본 150초) 뒤에 스스로 확인해 준비됨으로 바꾼다. */
+const BINDING_WAIT_MS = 5 * 60_000;
+
+/** 두 연결을 모은 담당의 이름과 소개다. 기본 비서가 맡길 곳을 고를 때 읽는다. */
+const ATTACHED_AGENT = {
+  name: "투자 담당",
+  description:
+    "회사 찾기, 가격 반영 확인, 적정 가치 계산, 배운 것 남기기까지 맡아요",
+};
+
+/**
+ * 평가 사용자의 전문 에이전트 하나에 로컬 가짜 플러그인을 모두 붙이고, 되돌리는 함수를 돌려준다.
+ * 연결은 기본 비서에 붙지 않고 연결할 때마다 담당 에이전트가 생긴다. 사용자가 한 에이전트로 모은 상태를 만들려고 첫 담당에 나머지를 붙이고 남은 담당은 지운다.
+ * 다른 시나리오에 도구가 남지 않게 끝나면 연결과 에이전트를 함께 지운다.
+ */
+export async function attachConnectors(
+  token: () => string,
+  connectors: string[],
+  request = call,
+  wait = (ms: number) => new Promise((done) => setTimeout(done, ms)),
+): Promise<() => Promise<void>> {
+  const send = async (method: string, route: string, body?: unknown) => {
+    const response = await request(token(), method, route, body, {
+      timeoutMs: EVALUATION_USER_TIMEOUT_MS,
+    });
+    if (!response.ok)
+      throw new RegressError(
+        `${method} ${route} 실패: HTTP ${response.status}`,
+      );
+    return response;
+  };
+  if (connectors.length === 0) return async () => undefined;
+  for (const id of connectors)
+    if (!Object.hasOwn(FAKE_CONNECTION_VALUES, id))
+      throw new RegressError(`${id}: 로컬 가짜 플러그인만 붙일 수 있다`);
+  const codes = async () =>
+    ((await (await send("GET", "/agents")).json()) as { code: string }[]).map(
+      (agent) => agent.code,
+    );
+  const before = new Set(await codes());
+  const created = async () => (await codes()).filter((it) => !before.has(it));
+  const attached: string[] = [];
+  const detach = async () => {
+    for (const id of attached.splice(0))
+      await send("DELETE", `/connections/${id}`);
+    for (const code of await created()) await send("DELETE", `/agents/${code}`);
+  };
+  try {
+    let agent: string | undefined;
+    for (const id of connectors) {
+      attached.push(id);
+      await send("POST", `/connections/${id}`, {
+        values: FAKE_CONNECTION_VALUES[id],
+      });
+      const added = (await created()).filter((code) => code !== agent);
+      if (!agent) {
+        agent = added[0];
+        if (!agent)
+          throw new RegressError(`${id}: 담당 에이전트가 생기지 않았다`);
+        continue;
+      }
+      await send("PUT", `/agents/${agent}/connections/${id}`);
+      for (const code of added) await send("DELETE", `/agents/${code}`);
+    }
+    await send("PATCH", `/agents/${agent}/introduction`, ATTACHED_AGENT);
+    for (let waited = 0; ; waited += POLL_MS) {
+      // 컴퓨터가 바쁘면 Hermes 가 늦어 503 이 온다. 읽지 못했으면 준비 전으로 보고 다시 읽는다
+      const response = await request(
+        token(),
+        "GET",
+        `/agents/${agent}/connections`,
+        undefined,
+        { timeoutMs: EVALUATION_USER_TIMEOUT_MS },
+      );
+      const view = (
+        response.ok ? await response.json() : { connections: [] }
+      ) as {
+        connections: { connectorId: string; status: string | null }[];
+      };
+      const waiting = connectors.filter(
+        (id) =>
+          !view.connections.some(
+            (item) => item.connectorId === id && item.status === "READY",
+          ),
+      );
+      if (waiting.length === 0) return detach;
+      if (waited >= BINDING_WAIT_MS)
+        throw new RegressError("붙인 가짜 플러그인이 준비되지 않았다");
+      await wait(POLL_MS);
+    }
+  } catch (error) {
+    await detach().catch(() => undefined);
+    throw error;
+  }
+}
+
 /** DB 와 Control Plane 이 만든 profile 을 비우고 다시 띄운다. 끝나면 Control Plane 이 답할 때까지 기다린다. */
 async function resetStack(): Promise<void> {
   runStack(["reset-db"]);
@@ -1058,7 +1163,15 @@ async function main(argv: string[]): Promise<number> {
             if (scenario.freshProfile)
               await ensureEvaluationUser(adminToken(), true, values.provider);
             // 차례를 오래 기다려도 만료되지 않게 토큰은 잠금을 잡은 뒤 만든다
-            return runEval(adminToken(), scenario.bundleId!, pin);
+            const detach = await attachConnectors(
+              evaluationToken,
+              scenario.connectors,
+            );
+            try {
+              return await runEval(adminToken(), scenario.bundleId!, pin);
+            } finally {
+              await detach();
+            }
           },
         );
         addEval(cells, scenario.name, view, streak);
