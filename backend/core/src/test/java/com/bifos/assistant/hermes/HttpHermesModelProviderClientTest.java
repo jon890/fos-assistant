@@ -17,6 +17,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -140,4 +142,64 @@ class HttpHermesModelProviderClientTest {
         assertThat(declaration.classify("other")).isEmpty();
     }
 
+
+    @Test
+    @DisplayName("모델 목록이 비었거나 강도가 빈 모델이 있어도 선언을 버리지 않고, 읽었는지와 버전, 이름 규칙을 읽는다")
+    void readsModelCatalog() {
+        String catalog = "\"modelsRead\":true,\"runtimeVersion\":\"2.1.355\",\"modelIdPattern\":\"^claude-[a-z0-9]+(-[a-z0-9]+)*$\","
+            + "\"modelNamePrefix\":\"claude-\",\"pluginSettings\":{}";
+        String noEffort = CLAUDE.replace("[\"low\",\"medium\"]", "[]").replace("\"pluginSettings\":{}", catalog);
+        String unread = CLAUDE.replaceAll("\"models\":\\[\\{.*?\\}\\]", "\"models\":[]")
+            .replace("\"pluginSettings\":{}", catalog.replace("true", "false").replace("^claude-", "("));
+        server.expect(requestTo(URL)).andRespond(
+            withSuccess("{\"providers\":[" + noEffort + "," + unread + "," + CLAUDE + "]}", MediaType.APPLICATION_JSON));
+
+        List<ModelProviderDeclaration> providers = client.listProviders();
+
+        assertThat(providers).hasSize(3);
+        ModelProviderDeclaration read = providers.get(0);
+        assertThat(read.models().getFirst().efforts()).isEmpty();
+        assertThat(read.modelsRead()).isTrue();
+        assertThat(read.catalog().runtimeVersion()).isEqualTo("2.1.355");
+        assertThat(read.acceptsModelId("claude-sonnet-9-9")).isTrue();
+        assertThat(read.acceptsModelId("gpt-5")).isFalse();
+        // 목록을 읽지 못했고 이름 규칙도 깨졌으면 추가만 막는다
+        assertThat(providers.get(1).models()).isEmpty();
+        assertThat(providers.get(1).modelsRead()).isFalse();
+        assertThat(providers.get(1).acceptsModelId("claude-sonnet-9-9")).isFalse();
+        // 이 칸을 모르는 옛 plugin 의 선언이다
+        assertThat(providers.get(2).catalog()).isNull();
+        assertThat(providers.get(2).modelsRead()).isTrue();
+        assertThat(providers.get(2).acceptsModelId("claude-sonnet-9-9")).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "{0} 은 {1}")
+    @CsvSource({
+        "claude-sonnet-5-6, Sonnet 5.6",
+        "claude-haiku-4-5-20251001, Haiku 4.5",
+        "claude-opus-6, Opus 6",
+        "claude-3-5-sonnet-20241022, claude-3-5-sonnet-20241022",
+        "claude-sonnet, claude-sonnet",
+        "claude-sonnet-5-6[1m], claude-sonnet-5-6[1m]",
+        "other-1-2, other-1-2"})
+    @DisplayName("모델 id 로 읽기 쉬운 이름을 만들고, 버전 모양이 아니면 id 를 그대로 보인다")
+    void makesModelLabel(String id, String label) {
+        assertThat(declaration(new ModelProviderDeclaration.ModelCatalog(true, null, null, "claude-")).modelLabel(id)).isEqualTo(label);
+    }
+
+
+    @Test
+    @DisplayName("이름 규칙이 없는 옛 선언은 목록에 적힌 이름을 쓰고, 목록에 없으면 id 를 보인다")
+    void labelsWithoutPrefix() {
+        assertThat(declaration(null).modelLabel("m1")).isEqualTo("모델 하나");
+        assertThat(declaration(null).modelLabel("claude-sonnet-5-6")).isEqualTo("claude-sonnet-5-6");
+        assertThat(declaration(null).modelLabel(null)).isNull();
+    }
+
+
+    private static ModelProviderDeclaration declaration(ModelProviderDeclaration.ModelCatalog catalog) {
+        return new ModelProviderDeclaration("sub", "개인", "개인 구독", "sub-provider",
+            List.of(new ModelProviderDeclaration.Model("m1", "모델 하나", List.of("low"))), List.of(), true, null, null, List.of(), catalog);
+    }
 }
