@@ -1254,11 +1254,23 @@ class ProviderLoginsTest {
         openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
 
         closePopup(POPUP);
-        LoginCardState state = card();
+        LoginCardState found = card();
+        assertThat(found.tab()).isEqualTo("POP2");
+        assertThat(found.step()).as("그 팝업을 계정 로그인 탭으로 두기 전이라 칸을 보이지 않는다").isEqualTo(LoginStep.JUDGING);
+        assertThat(found.fields()).isEmpty();
 
+        LoginCardState state = card();
         assertThat(state.tab()).isEqualTo("POP2");
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(judgeInputs.getLast()).as("돌아온 화면의 물음이 아니다").doesNotContain(PROVIDER_RETURN);
+
+        typed.clear();
+        onFormSubmit = () -> {
+            closePopup("POP2");
+            loginTabReturns();
+        };
+        logins.submit(browser(OWNER), KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+        assertThat(typed).as("닫힌 팝업이 아니라 떠 있는 팝업에 넣는다").containsExactly("POP2:" + USER, "POP2:" + SECRET);
     }
 
 

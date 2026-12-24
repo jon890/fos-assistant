@@ -117,7 +117,7 @@ public record LoginCardState(
     /** 계정 사이트만 바꾼 카드다. */
     public LoginCardState withProvider(Provider opened) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, opened, method, screen, codeRequests, question,
-            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason);
+            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri, publicSiteName, unpressed, hint, refusedReason, refusedSite);
     }
 
 
