@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import time
 from .connector.guard.core import _guard_request_body, EXECUTION_ENV
 from .connector_prepare import _guard_offer, _guard_purchase_read, _guard_operation, _run_connector_prepare, _prepare_answer, _guard_result_safe
 from .connector_guard_validation import GuardRejected, _guard_stage
@@ -75,9 +76,9 @@ CONNECTOR_CALL_LIMIT = 4
 
 # 승인한 호출을 실행하는 경로의 시간 제한이다. 쓰기 도구는 확인 도구보다 오래 걸릴 수 있다.
 CONNECTOR_EXECUTE_TIMEOUT_SECONDS = 60
-# 상품 고르기 카드 도구(`execution_guard.offer_tool`)를 준비 경로로 부를 때의 한도다.
+# 상품 고르기 카드 도구(`execution_guard.offer_tool`)를 준비 경로로 부를 때의 한도다. 앞의 보호 확인 시간을 포함한다.
 CONNECTOR_OFFER_TIMEOUT_SECONDS = 20
-# 금융 준비 도구(`execution_guard.prepare_tool`)를 부를 때의 한도다. Control Plane 의 준비 읽기 제한(17초)보다 짧다.
+# 금융 준비 도구(`execution_guard.prepare_tool`)를 부를 때의 한도다. 앞의 보호 확인 시간을 포함한다. Control Plane 의 준비 읽기 제한(17초)보다 짧다.
 CONNECTOR_PREPARE_TIMEOUT_SECONDS = 15
 
 
@@ -289,6 +290,7 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         # 대시보드 프로세스의 PATH 를 물려주지 않는다. 실행 파일이 있는 디렉터리만 준다.
         env["PATH"] = os.path.dirname(server["command"])
     guarded_tool = None
+    guard_started = time.monotonic()
     try:
         if prepare or "execution" in body or manifest["schema"] == 2:
             guarded_tool = await _guard_operation(body["profile"], manifest, state[connector_id], body, env, prepare)
@@ -309,15 +311,21 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         return failed("unavailable", "busy")
     _connector_calls += 1
     progress = {"sent": False}
+    if prepare:
+        # 상품 고르기 카드는 판매처마다 상품 화면을 차례로 읽는다. fos-ctx 의 판정 대기(25초)와 Control Plane(22초) 안에 든다.
+        limit = (CONNECTOR_OFFER_TIMEOUT_SECONDS if _guard_offer(manifest, guarded_tool) or _guard_purchase_read(manifest, guarded_tool)
+                 else CONNECTOR_PREPARE_TIMEOUT_SECONDS)
+        # 앞의 보호 확인에 쓴 시간도 한도에 넣는다. 합이 Control Plane 의 읽기 제한을 넘으면 이쪽의 답을 잃는다.
+        limit = max(0, limit - (time.monotonic() - guard_started))
+    else:
+        limit = CONNECTOR_EXECUTE_TIMEOUT_SECONDS
     try:
         # 시간을 넘기면 취소가 SDK 의 정리 구간을 돌려 자식 프로세스나 원격 연결을 끝낸 뒤에 돌아온다.
         result = await asyncio.wait_for(
             _run_connector_prepare(manifest, guarded_tool, body["args"], env, profile_dir) if prepare else
             _run_connector_execute(manifest, hermes_tool, body["args"], env, progress, CONNECTOR_EXECUTE_TIMEOUT_SECONDS,
                                    profile_dir),
-            # 상품 고르기 카드는 판매처마다 상품 화면을 차례로 읽는다. fos-ctx 의 판정 대기(25초)와 Control Plane(22초) 안에 든다.
-            (CONNECTOR_OFFER_TIMEOUT_SECONDS if _guard_offer(manifest, guarded_tool) or _guard_purchase_read(manifest, guarded_tool) else CONNECTOR_PREPARE_TIMEOUT_SECONDS) if prepare
-            else CONNECTOR_EXECUTE_TIMEOUT_SECONDS)
+            limit)
         answer = (_prepare_answer(result, body["args"], manifest, guarded_tool, env) if prepare else
                   None if result is None else _connector_execute_answer(manifest, result))
         if "execution" in body:
