@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.mcp.application.PurchaseReachNotices;
-import com.bifos.assistant.mcp.application.PurchaseReachNotices.Notice;
+import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
+import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -169,13 +169,13 @@ class PurchaseReachNoticesTest {
         notices.keepIfAccepted(notices.claim(caller, List.of("example.com")), () -> WorkCreated.refused(Refusal.INVALID_STEPS, "고친다"));
         assertThat(notices.claim(caller, List.of("example.org")).sites()).isEmpty();
 
-        Notice again = notices.claim(caller, List.of("example.com"));
+        PurchaseReachNotice again = notices.claim(caller, List.of("example.com"));
         assertThat(again.sites()).containsExactly("example.com");
         assertThatThrownBy(() -> notices.keepIfAccepted(again, () -> {
             throw new IllegalStateException("저장 실패");
         })).isInstanceOf(IllegalStateException.class);
 
-        Notice last = notices.claim(caller, List.of("example.com"));
+        PurchaseReachNotice last = notices.claim(caller, List.of("example.com"));
         assertThat(last.sites()).containsExactly("example.com");
         notices.keepIfAccepted(last, () -> WorkCreated.saved(1L, List.of(1L)));
         assertThat(notices.claim(caller, List.of("example.com")).sites()).isEmpty();
@@ -200,7 +200,7 @@ class PurchaseReachNoticesTest {
     }
 
 
-    private static JsonNode body(Notice notice) {
+    private static JsonNode body(PurchaseReachNotice notice) {
         return JSON.readTree(JSON.writeValueAsString(notice.body()));
     }
 }

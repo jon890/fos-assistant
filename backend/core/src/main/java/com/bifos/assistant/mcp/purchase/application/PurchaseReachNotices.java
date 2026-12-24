@@ -1,6 +1,7 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.purchase.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
@@ -41,8 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class PurchaseReachNotices {
 
-    public static final String KEY = "purchase_reach";
-    static final String SOURCE = "PURCHASE_REACH_NOTICE";
+    private static final String SOURCE = "PURCHASE_REACH_NOTICE";
     private static final int ATTEMPTS = 2;
     private static final String INSTRUCTION;
 
@@ -61,35 +61,15 @@ public class PurchaseReachNotices {
 
 
     /**
-     * 이번에 알리기로 정한 사이트들이다.
-     *
-     * @param sites 출처 줄을 남긴 등록 도메인
-     * @param body 도구 결과에 넣을 값. 알릴 것이 없으면 비어 있다
-     */
-    public record Notice(Long executionId, List<String> sites, Map<String, Object> body) {
-
-        static final Notice NONE = new Notice(null, List.of(), Map.of());
-
-
-        /** 도구 결과에 항목을 넣는다. 알릴 것이 없으면 그대로 둔다. */
-        public void putInto(Map<String, Object> result) {
-            if (!sites.isEmpty()) {
-                result.put(KEY, body);
-            }
-        }
-    }
-
-
-    /**
      * 알릴 사이트를 정하고 출처 줄을 남긴다. 이미 이 대화에서 알렸거나 실제 결제가 확인된 사이트는 뺀다.
      *
      * @param written 도메인이나 주소. 등록 도메인으로 읽을 수 없는 값은 버린다
      */
-    public Notice claim(AgentExecution caller, Collection<String> written) {
+    public PurchaseReachNotice claim(AgentExecution caller, Collection<String> written) {
         Set<String> sites = new LinkedHashSet<>();
         written.forEach(value -> siteOf(value).ifPresent(sites::add));
         if (sites.isEmpty() || caller.conversationId() == null) {
-            return Notice.NONE;
+            return PurchaseReachNotice.NONE;
         }
         try {
             for (int attempt = 1;; attempt++) {
@@ -104,13 +84,13 @@ public class PurchaseReachNotices {
             }
         } catch (RuntimeException ex) {
             log.warn("purchase reach notice skipped executionId={} kind={}", caller.id(), ex.getClass().getSimpleName());
-            return Notice.NONE;
+            return PurchaseReachNotice.NONE;
         }
     }
 
 
     /** 맡기기를 저장한다. 거절되거나 저장에 실패하면 다시 맡길 때 알리도록 이번에 남긴 줄을 지운다. */
-    public WorkCreated keepIfAccepted(Notice notice, Supplier<WorkCreated> creation) {
+    public WorkCreated keepIfAccepted(PurchaseReachNotice notice, Supplier<WorkCreated> creation) {
         boolean kept = false;
         try {
             WorkCreated created = creation.get();
@@ -124,7 +104,7 @@ public class PurchaseReachNotices {
     }
 
 
-    private void release(Notice notice) {
+    private void release(PurchaseReachNotice notice) {
         if (notice.sites().isEmpty()) {
             return;
         }
@@ -136,17 +116,17 @@ public class PurchaseReachNotices {
     }
 
 
-    private Notice decide(AgentExecution caller, Set<String> sites) {
+    private PurchaseReachNotice decide(AgentExecution caller, Set<String> sites) {
         users.findByIdForUpdate(caller.userId()).orElseThrow();
         Set<String> open = new LinkedHashSet<>(sites);
         sources.refsInConversation(caller.conversationId(), SOURCE).forEach(open::remove);
         if (open.isEmpty()) {
-            return Notice.NONE;
+            return PurchaseReachNotice.NONE;
         }
         Map<String, PurchaseStage> farthest = reach.farthest(caller.userId());
         open.removeIf(site -> farthest.get(site) == PurchaseStage.PAID);
         if (open.isEmpty()) {
-            return Notice.NONE;
+            return PurchaseReachNotice.NONE;
         }
         Integer last = sources.lastPosition(caller.id());
         int position = last == null ? 0 : last + 1;
@@ -162,7 +142,7 @@ public class PurchaseReachNotices {
             items.add(item);
         }
         sources.saveAllAndFlush(rows);
-        return new Notice(caller.id(), List.copyOf(open), Map.of("sites", items, "instruction", INSTRUCTION));
+        return new PurchaseReachNotice(caller.id(), List.copyOf(open), Map.of("sites", items, "instruction", INSTRUCTION));
     }
 
 

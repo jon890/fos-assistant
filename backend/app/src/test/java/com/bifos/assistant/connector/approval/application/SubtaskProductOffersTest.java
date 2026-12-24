@@ -214,6 +214,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Test
     @DisplayName("결제까지 맡긴 일이 후보를 올리면 결제가 확인되지 않은 사이트를 한 번만 알리고, 후보를 다시 올려도 되풀이하지 않는다")
     void tellsUnpaidSiteWithCandidates() {
+        // 같은 그룹의 다른 검사 사용자가 남긴 실제 결제가 이 안내를 끄지 않게 한다
+        jdbc.update("update app_user set purchase_reach = null");
         var caller = withChoice("BUY");
 
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "\"purchase_reach\"", "\"site\":\"example.com\"");

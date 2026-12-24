@@ -16,7 +16,8 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.AgentTokenService;
-import com.bifos.assistant.mcp.application.PurchaseReachNotices;
+import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
+import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -143,7 +144,7 @@ class McpWorkWaitTest {
     void purchaseSiteBelongsToDelegatingAnswer() throws Exception {
         String root = McpCallSigner.newRoot();
         AgentExecution origin = turn(root);
-        var asked = new AtomicReference<PurchaseReachNotices.Notice>();
+        var asked = new AtomicReference<PurchaseReachNotice>();
         stub().willAnswer(command -> {
             AgentExecution child = executions.findAll().stream().filter(row -> row.subtaskId() != null && user.id().equals(row.userId())).findFirst().orElseThrow();
             assertThat(child.conversationId()).isEqualTo(origin.conversationId());

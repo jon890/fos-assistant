@@ -4,7 +4,7 @@ import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpWorkTools;
-import com.bifos.assistant.mcp.application.PurchaseReachNotices;
+import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.plan.application.dto.PlanLoginRequested;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;

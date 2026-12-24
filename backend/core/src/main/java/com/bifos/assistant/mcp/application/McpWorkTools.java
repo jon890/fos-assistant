@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.orchestration.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
