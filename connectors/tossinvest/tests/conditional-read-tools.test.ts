@@ -1,6 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type {
+  ConditionalOrderDetailResponse,
+  PaginatedConditionalOrderResponse,
+} from "../src/api-contract.ts";
+import { successExample } from "./official-document.ts";
 import { official as canonical } from "./official-fixture.ts";
 import { Tossinvest } from "../src/client.ts";
 import { clock } from "../src/rate-limit.ts";
@@ -11,19 +16,18 @@ import {
   credentials,
   expectFailure,
   json,
+  record,
   tool,
   withMcp,
 } from "./support.ts";
 
 const path = "/api/v1/conditional-orders";
 const account = "9223372036854775807";
-const detail =
-  canonical.paths["/api/v1/conditional-orders/{conditionalOrderId}"].get
-    .responses["200"].content["application/json"].example;
-const page =
-  canonical.paths["/api/v1/conditional-orders"].get.responses["200"].content[
-    "application/json"
-  ].example;
+const detail = successExample<ConditionalOrderDetailResponse>(
+  canonical,
+  "/api/v1/conditional-orders/{conditionalOrderId}",
+);
+const page = successExample<PaginatedConditionalOrderResponse>(canonical, path);
 const officialId = detail.result.conditionalOrderId;
 
 function setup(timeoutMs = 4000) {
@@ -208,9 +212,9 @@ test.each(["STOP", "PROFIT_RATE"])(
       });
       expect(body.result).toEqual(withoutExpiry);
       expect(Object.hasOwn(body.result as object, "expireDate")).toBe(false);
-      expect((body.result as any).status).toBe("WATCHING");
-      expect((body.result as any).first.status).toBe("ORDERED");
-      expect((body.result as any).second.status).toBe("HOLDING");
+      expect(record(body.result).status).toBe("WATCHING");
+      expect(record(record(body.result).first).status).toBe("ORDERED");
+      expect(record(record(body.result).second).status).toBe("HOLDING");
     });
   },
 );

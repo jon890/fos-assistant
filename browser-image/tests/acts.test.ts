@@ -3628,6 +3628,164 @@ test(
 );
 
 test(
+  "날짜가 이어지는 달력은 키패드로 보지 않고, 달력이라고 확실하지 않은 숫자와 이름 없는 단추 묶음은 키패드로 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({ body: "<html></html>" }),
+      );
+      await page.goto(URL_NOW);
+      const days = (from: number, to: number) =>
+        Array.from({ length: to - from + 1 }, (_, index) => `${from + index}`);
+      const button = (name: string) =>
+        `<button style="width:40px;height:40px;padding:0;font-size:12px">${name}</button>`;
+      const grid = (columns: number, names: string[]) =>
+        `<div style="display:grid;grid-template-columns:repeat(${columns},40px)">${names.map((name) => button(name)).join("")}</div>`;
+      const table = (names: string[]) => {
+        const rows = [];
+        for (let start = 0; start < names.length; start += 7)
+          rows.push(
+            `<tr>${names
+              .slice(start, start + 7)
+              .map((name) => `<td>${button(name)}</td>`)
+              .join("")}</tr>`,
+          );
+        return `<table><tbody>${rows.join("")}</tbody></table>`;
+      };
+      // 한 글자 날짜가 다음 달 첫머리까지 합쳐 18개다
+      const month = [...days(29, 30), ...days(1, 31), ...days(1, 9)];
+      const short = [...days(29, 30), ...days(1, 31), ...days(1, 2)];
+      const shuffled = [..."3817405926"];
+      const blank = Array.from({ length: 12 }, () => "");
+      const read = async (html: string) => {
+        await page.setContent("<!doctype html>" + html);
+        return (await page.evaluate(pageExpression())) as {
+          authentication_required: boolean;
+          elements: { kind: string; label: string; reason?: string }[];
+        };
+      };
+      const secrets = (result: Awaited<ReturnType<typeof read>>) =>
+        result.elements.filter((row) => row.reason === "secret").length;
+
+      const calendars: [string, string][] = [
+        ["앞뒤 달의 날짜가 있는 표 달력", table(month)],
+        ["다음 달 날짜가 이틀뿐인 표 달력", table(short)],
+        ["격자로 그린 달력", grid(7, month)],
+        [
+          "오늘 표시가 붙은 달력",
+          grid(
+            7,
+            month.map((day) => (day === "24" ? "24<br>오늘" : day)),
+          ),
+        ],
+        [
+          "이름 없는 이전 달과 다음 달 단추가 있는 달력",
+          `<div>${button("")}${button("")}${grid(7, days(1, 30))}</div>`,
+        ],
+        [
+          "두 달을 나란히 놓은 달력",
+          `<div style="display:flex">${grid(7, days(1, 31))}${grid(7, days(1, 28))}</div>`,
+        ],
+      ];
+      for (const [name, html] of calendars) {
+        const result = await read(html);
+        assert.ok(result.elements.length >= 28, name);
+        assert.equal(secrets(result), 0, name);
+        assert.equal(result.authentication_required, false, name);
+      }
+
+      // 한 글자 숫자와 이름 없는 단추가 모두 사람 몫으로 남아야 한다
+      const keypads: [string, string, number][] = [
+        ["숫자를 섞은 키패드", grid(3, shuffled), 10],
+        ["차례대로 놓은 키패드", grid(3, [...days(1, 9), "0"]), 10],
+        ["이름 없는 키패드", grid(3, blank), 12],
+        [
+          "두 자리 수를 몇 개 섞은 키패드",
+          grid(4, [...shuffled, "10", "11", "12"]),
+          10,
+        ],
+        [
+          "0 뒤에 두 자리 날짜를 모두 이은 키패드",
+          grid(7, ["0", ...days(1, 31)]),
+          10,
+        ],
+        [
+          "숫자를 섞고 두 자리 날짜를 모두 이은 키패드",
+          grid(7, [...shuffled, ...days(10, 31)]),
+          10,
+        ],
+        [
+          "날짜가 빠져 달력인지 확실하지 않은 묶음",
+          grid(7, [...days(1, 14), ...days(16, 31), ...days(1, 9)]),
+          18,
+        ],
+        ["달력처럼 이어지지만 일곱 칸 격자가 아닌 묶음", grid(5, month), 18],
+        [
+          "달력과 숫자를 섞은 키패드가 한 덩어리",
+          grid(7, [...month, ...shuffled]),
+          28,
+        ],
+        [
+          "달력과 이름 없는 키패드가 한 덩어리",
+          grid(7, [...month, ...blank]),
+          30,
+        ],
+        [
+          "이름 없는 단추가 세 개 붙은 달력",
+          grid(7, [...month, "", "", ""]),
+          21,
+        ],
+        [
+          "말일까지 가지 않는 일곱 칸 번호와 이름 없는 단추",
+          grid(7, [...days(1, 12), ""]),
+          10,
+        ],
+        [
+          "말일을 넘어 이어지는 일곱 칸 번호와 이름 없는 단추",
+          grid(7, [...days(1, 45), ""]),
+          10,
+        ],
+        [
+          "7일 뒤 날짜가 같은 칸의 위에 있는 묶음",
+          `<div style="display:flex;flex-wrap:wrap-reverse;width:280px">${month.map((day) => button(day)).join("")}</div>`,
+          18,
+        ],
+        [
+          "달력 바로 뒤에 1부터 9까지만 놓은 키패드",
+          `<div>${grid(7, days(1, 31))}${grid(3, days(1, 9))}</div>`,
+          18,
+        ],
+      ];
+      for (const [name, html, count] of keypads) {
+        const result = await read(html);
+        assert.equal(secrets(result), count, name);
+        assert.equal(result.authentication_required, true, name);
+      }
+
+      // 달력과 키패드가 따로 있으면 달력의 날짜만 풀고 키패드는 모두 막는다
+      for (const [name, keys] of [
+        ["섞은 숫자", grid(3, shuffled)],
+        ["이름 없음", grid(3, blank)],
+      ]) {
+        const result = await read(
+          `<section>${table(month)}</section><section>${keys}</section>`,
+        );
+        assert.equal(secrets(result), name === "섞은 숫자" ? 10 : 12, name);
+        assert.equal(result.authentication_required, true, name);
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "결제하기 링크가 단추처럼 동작하면 제목이 일반 글이어도 쿠폰과 결제 수단, 동의 칸을 함께 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {

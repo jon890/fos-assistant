@@ -8,7 +8,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `browser` 의 자동 중지가 새 포트 `BrowserWaitDemand` 로 「그 사용자가 사람을 기다리는가」 를 묻는다. 기다리면 유휴 기준을 `idle-timeout`(10분) 대신 새 설정 `wait-hold-timeout`(30분)으로 본다. 포트는 `connector` 가 구현해 열린 넘기기와 브라우저를 쓰는 플러그인의 기다리는 승인을 센다 |
+| REQ1 | `browser` 의 자동 중지가 새 포트 `BrowserWaitDemand` 로 「그 사용자가 사람을 기다리는가」 를 묻는다. 기다리면 유휴 기준을 `idle-timeout`(10분) 대신 새 설정 `wait-hold-timeout`(1시간)으로 본다. 포트는 `connector` 가 구현해 열린 넘기기와 브라우저를 쓰는 플러그인의 기다리는 승인을 센다 |
 | REQ2 | `connector` 의 새 부품 `ConnectorApprovalBrowser` 가 승인 트랜잭션보다 먼저 브라우저를 쓰는 플러그인의 줄이면 `UserBrowserService.ensureRunning` 으로 켠다. 켜지 못하면 줄을 건드리지 않고 `CONNECTOR_BROWSER_UNAVAILABLE` 로 거절하고, 웹이 그 코드에 정해 둔 문구를 카드에 보인다 |
 | REQ3 | PR2. 웹이 그 대화의 도는 도구 단계와 `EXECUTING` 승인 줄을 카탈로그의 `ownerBrowser` 로 걸러 단추를 보이고, 누르면 옆 패널의 「내 브라우저」 탭이 에이전트 탭을 연다. 아래 「PR2 에이전트 화면 보기」 |
 | REQ4 | PR2. `browser` 의 새 부품 `BrowserAgentTabs` 가 중계의 탭 연결과 `/json/new`, 그 탭이 연 새 탭으로 에이전트가 쥔 탭을 메모리에 두고, 화면이 그 탭의 입력을 버리며 `tabs` 사건에 쥔 쪽을 싣는다. 아래 「PR2 에이전트가 쥔 탭」 |
@@ -42,14 +42,16 @@ UserBrowserSweeper.stopIdle
   기준보다 앞서면 stopIfIdle(id, 그 기준) 으로 끈다. 아니면 건너뛴다
 ```
 
-- **포트** `browser.application.port.BrowserWaitDemand`: `boolean waiting(long userId, Instant since)`. `since` 는 그 브라우저가 이번에 켜진 시각(`user_browser.started_at`)이다. 구현은 `connector` 의 `action` 하위 기능에 두는 `ConnectorBrowserWaitDemand` 다. 판정 줄 저장소가 같은 하위 기능에 있고, manifest 는 아래 하위 기능 `connection` 의 `ConnectorCatalogCache` 로 읽는다.
+- **포트** `browser.application.port.BrowserWaitDemand`: `boolean waiting(long userId, Instant since)`. `since` 는 그 브라우저가 이번에 켜진 시각(`user_browser.started_at`)이다. 구현은 `connector` 의 `browserlock` 하위 기능에 두는 `ConnectorBrowserWaitDemand` 다. 판정 줄과 구매 카드를 갖는 하위 기능보다 위에 있어야 하고, manifest 는 아래 하위 기능 `connection` 의 `ConnectorCatalogCache` 로 읽는다.
 - **기다림의 뜻**(REQ1 의 넷 가운데 PR1 이 보는 둘):
   - 열린 넘기기: 그 사용자의 판정 줄 가운데 `handoff_need` 가 있고 `handoff_closed_at` 이 비었으며, 대화(`conversation_id`)가 있고 `handoff_at` 이 `since` 이후인 줄. 넘기기를 닫는 길은 그 대화의 사람 turn 뿐이라, 대화 밖 실행의 넘기기나 버려진 대화의 카드는 끝없이 열려 있다. 브라우저가 다시 켜졌으면 그 탭도 이미 없다. 이 둘을 빼야 기다림이 영구히 참이 되지 않는다. 넘기기는 「내 브라우저」 를 쓰는 플러그인만 낸다. 결제(`payment`)와 탭 확인 넘기기도 들어간다. 사람이 그 탭에서 결제해야 하기 때문이다
-  - 기다리는 승인: 그 사용자의 `PENDING` 이고 `expires_at` 이 지나지 않은 승인 줄 가운데, 그 플러그인의 manifest 가 `owner_browser_env` 를 선언한 줄(`ConnectorManifest#ownerBrowser`). 카탈로그를 읽지 못하면 기다리는 것으로 본다. 잘못 보아도 30분 뒤 꺼지므로 켜 두는 쪽이 안전하다
+  - 기다리는 승인: 그 사용자의 `PENDING` 이고 `expires_at` 이 지나지 않은 승인 줄 가운데, 그 플러그인의 manifest 가 `owner_browser_env` 를 선언한 줄(`ConnectorManifest#ownerBrowser`). 카탈로그를 읽지 못하면 기다리는 것으로 본다. 잘못 보아도 1시간 뒤 꺼지므로 켜 두는 쪽이 안전하다
+  - 질문과 구매 카드(2026-12-24 추가): 이번 켜기 뒤에 받고 답하지 않은 질문(끝났거나 그만둔 하위 작업의 질문과, 고쳐 다시 맡기기 전의 질문은 뺀다), 수명 안의 열린 상품과 구매 선택 카드, 이번 켜기의 화면에서 금액이 올라 다시 확인받는 구매 카드(수명은 봉인한 선택의 기한이고, 인증이 만료돼 다시 준비한 카드도 센다), 수명 안의 승인할 주문서. 화면을 붙잡는 `ConnectorBrowserTurnHolders` 와 같은 상태를 사용자 단위로 본다
+  - 끝나지 않은 결제(2026-12-24 추가): 가장 늦은 넘기기나 제출이 이번 켜기 뒤인 결제 묶음이 끝나지 않았거나 결과를 모르는(`UNKNOWN`) 상태다. 휴대폰 앱에서만 승인하면 넘기기 카드가 없거나 30분에 할 일로 내려가며 닫혀도 결제 창은 남아 있기 때문이다. 묶음을 시작한 시각으로 보지 않는 것은 브라우저를 다시 켠 뒤 이어 간 결제를 빠뜨리지 않으려는 것이다. 포트 `UnfinishedPayments` 로 묻고 `payment` 가 답한다
   - 사람 기다림 승인은 PR4 가 같은 포트에 더한다. 사람 잠금(PR3)은 `browser` 가 갖는 칸이라 포트를 거치지 않고 점검이 줄에서 직접 본다
-- **설정** `assistant.browser.wait-hold-timeout`, 기본 `30m`, `BrowserProperties` 에 더하고 `idle-timeout` 보다 짧으면 `idle-timeout` 으로 끌어올린다. 운영이 `idle-timeout` 만 늘려도 기동이 멈추지 않는다. 값은 사용자 결정(spec DECISION10)이다. 점검은 `LiveProperties<BrowserProperties>` 에서 직접 읽는다. `UserBrowserService` 는 그때의 파일 길이 상한(지금은 폐지)에 닿아 메서드를 더하지 않는다.
+- **설정** `assistant.browser.wait-hold-timeout`, 기본 `1h`, `BrowserProperties` 에 더하고 `idle-timeout` 보다 짧으면 `idle-timeout` 으로 끌어올린다. 운영이 `idle-timeout` 만 늘려도 기동이 멈추지 않는다. 값은 spec DECISION10 이 정한다. 점검은 `LiveProperties<BrowserProperties>` 에서 직접 읽는다. `UserBrowserService` 는 그때의 파일 길이 상한(지금은 폐지)에 닿아 메서드를 더하지 않는다.
 - **사람이 끄기·지우기, 관리자 끄기, 사용자 끄기**는 자동 중지를 거치지 않으므로 그대로 바로 끈다.
-- 데이터는 바꾸지 않는다. 기존 칸(`connector_action` 의 `status`, `expires_at`, `handoff_at`, `handoff_closed_at`, `user_browser.last_active_at`)만 읽는다.
+- 데이터는 바꾸지 않는다. 기존 칸(질문, 구매 카드, 결제 묶음의 상태와 `connector_action` 의 `status`, `expires_at`, `handoff_at`, `handoff_closed_at`, `user_browser.last_active_at`)만 읽는다.
 
 ### PR1 승인할 때 브라우저를 켜지 못하면(REQ2)
 
@@ -257,7 +259,7 @@ PR4 는 위 「PR4 이어 가기」 와 「PR4 열린 넘기기의 탭 지키기
 
 | ID | 경계 | 확인 |
 | --- | --- | --- |
-| REQ1 | `UserBrowserSweeper` 단위 | 기다림이 있으면 10분을 넘겨도 끄지 않고 30분을 넘기면 끈다. 기다림이 없으면 10분에 끈다. 포트 예외면 끄지 않는다 |
+| REQ1 | `UserBrowserSweeper` 단위 | 기다림이 있으면 10분을 넘겨도 끄지 않고 1시간을 넘기면 끈다. 기다림이 없으면 10분에 끈다. 포트 예외면 끄지 않는다 |
 | REQ1 | `ConnectorBrowserWaitDemand` 저장소 통합(H2) | 열린 넘기기, 닫힌 넘기기, 대화 없는 넘기기, 켜기 전의 넘기기, 기다리는 승인(브라우저 플러그인과 아닌 것), 시간이 지난 승인, 남의 줄을 가른다 |
 | REQ1 | `BrowserProperties` 단위 | `wait-hold-timeout` 이 `idle-timeout` 보다 작으면 `idle-timeout` 으로 끌어올린다 |
 | REQ2 | `ConnectorApprovalBrowser` 단위 | 브라우저 플러그인 줄에서 켜기 실패 코드마다 `CONNECTOR_BROWSER_UNAVAILABLE`, `BROWSER_DISABLED` 는 그대로, 성공하면 활동 기록, 아닌 플러그인과 끝난 줄은 켜지 않는다 |
@@ -294,9 +296,9 @@ PR3 은 플러그인 결과와 fos-ctx 알림을 바꾼다. 배포 뒤 실계정
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 기다림을 아는 쪽 | `browser` 의 포트를 `connector` 가 구현한다 | 작성자 | 승인과 넘기기는 `connector` 가 갖고 `browser` 는 그보다 아래다. 기존 `BrowserGrantOwners` 와 같은 방식이다 |
-| DECISION2 | 30분의 기준 | 브라우저의 마지막 활동(`last_active_at`) | 작성자 | 스펙 REQ1 이 「마지막 활동에서 30분」 이다. 새 칸이 필요 없다 |
-| DECISION3 | 30분 값을 두는 곳 | 설정 `assistant.browser.wait-hold-timeout`, 기본 30분 | 작성자 | 10분 값과 같은 자리라 운영에서 함께 본다. 값은 사용자 결정(spec DECISION10) |
-| DECISION4 | 카탈로그를 읽지 못할 때 | 기다리는 승인은 기다림으로 센다 | 작성자 | 잘못 세어도 30분 상한이 있고, 반대로 틀리면 승인 직전 꺼지는 2026-11-16 의 문제가 돌아온다 |
+| DECISION2 | 기다림 상한의 기준 | 브라우저의 마지막 활동(`last_active_at`) | 작성자 | 스펙 REQ1 이 「마지막 활동에서 1시간」 이다. 새 칸이 필요 없다 |
+| DECISION3 | 기다림 상한을 두는 곳 | 설정 `assistant.browser.wait-hold-timeout`, 기본 1시간 | 작성자 | 10분 값과 같은 자리라 운영에서 함께 본다. 값은 spec DECISION10 이 정한다 |
+| DECISION4 | 카탈로그를 읽지 못할 때 | 기다리는 승인은 기다림으로 센다 | 작성자 | 잘못 세어도 1시간 상한이 있고, 반대로 틀리면 승인 직전 꺼지는 2026-11-16 의 문제가 돌아온다 |
 | DECISION5 | 승인 때 켜는 자리 | 승인 트랜잭션보다 먼저, `ConnectorActionService.approve` 의 상한 변경 분기 뒤와 `ContentDraftSaveStart.start` 의 처음. 부품은 `connector/action/application` | 작성자 | 켜기가 30초까지 걸려 잠금을 쥔 채 기다리지 않는다. 브라우저를 쓰는 승인(금융, 구매, 일반 쓰기, 원고 저장)만 판정받고, 브라우저를 쓰지 않는 상한 변경은 빠진다. `action` 은 하위 기능 순서(rule-76)에서 `approval`, `contentdraft` 보다 아래라 두 곳에서 쓸 수 있다 |
 | DECISION6 | 켜지 못할 때의 응답 | 409 `CONNECTOR_BROWSER_UNAVAILABLE`. 웹이 정해 둔 문구를 보인다 | 작성자 | 기존 승인 오류처럼 웹이 코드로 문구를 고르고 원문을 보이지 않는다(`connector-action-error.ts`). 409 는 다시 시도할 수 있는 상태 충돌이라는 뜻이다 |
 | DECISION7 | PR1 의 웹 변경 | 오류 문구 표 한 줄을 더한다 | 작성자 | 스펙의 PR1 은 「backend 만」 이지만 REQ2 의 인수 조건(카드에 그 문구)을 지키려면 문구 표 한 줄이 필요하다. 화면 구조는 바꾸지 않는다 |

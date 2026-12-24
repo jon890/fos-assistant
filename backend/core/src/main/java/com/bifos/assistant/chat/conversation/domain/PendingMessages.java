@@ -74,6 +74,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /** 도는 답을 멈추는 중인 글이 있다. 답 중에 보낸 「그만해」 글로 멈추는 turn 이다. */
+    public boolean stopping() {
+        return items.stream().anyMatch(PendingMessage::stopping);
+    }
+
+
     /** 지금 여는 차례의 실행 번호를 기다리는 글을 뺀 줄이다. 그 글은 줄에 남아 번호가 생긴 뒤 판단을 받는다. */
     public PendingMessages withoutAwaitingRun() {
         return new PendingMessages(held, items.stream().filter(item -> !item.awaitsRun()).toList());
@@ -238,6 +244,18 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     public PendingMessages withSteering(Long id, boolean value) {
         return new PendingMessages(
             held, items.stream().map(item -> item.id().equals(id) ? item.withSteering(value) : item).toList());
+    }
+
+
+    /**
+     * 「지금 반영」 으로 {@code root} 의 답에 끼우는 중으로 바꾼다. 그 답을 멈추지 못한 순수한 중지 글이면 그 사실을 남긴다. 없는 번호면 그대로다.
+     */
+    public PendingMessages steeringAgain(Long id, Long root) {
+        return find(id)
+            .map(item -> item.failedStopOf(root)
+                ? withJudgment(id, null, root, item.judgedSince()).withSteering(id, true)
+                : withJudgment(id, null, null, null).withSteering(id, true))
+            .orElse(this);
     }
 
 
