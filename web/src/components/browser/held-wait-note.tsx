@@ -2,8 +2,8 @@ import Link from "next/link";
 import { cn } from "cn";
 
 /**
- * 다른 작업이 사용자의 확인을 기다리며 브라우저를 붙잡고 있을 때 기다리는 줄 아래에 붙는 안내다. 사람이 쥔 것이 아니라 「돌려주기」 는
- * 두지 않고, 그 작업의 대화로 가는 링크만 둔다(browser-single-screen 스펙 REQ6). 열 수 없는 대화면 링크를 그리지 않는다.
+ * 다른 작업이 사용자의 확인을 기다리며 브라우저를 붙잡고 있을 때 기다리는 줄 아래에 붙는 안내다. 그
+ * 작업의 대화로 가는 링크만 둔다(browser-single-screen 스펙 REQ6). 열 수 없는 대화면 링크를 그리지 않는다.
  */
 export function HeldWaitNote({
   conversationId,

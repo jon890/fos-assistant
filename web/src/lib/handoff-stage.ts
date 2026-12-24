@@ -19,7 +19,7 @@ const STAGE_TEXT: Record<
     join: "에서",
   },
   HUMAN_BROWSER: {
-    text: "직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요",
+    text: "직접 쓰는 동안 비서가 멈췄어요",
     join: "",
   },
   CONNECTION: { text: "서비스 연결이 필요해요", join: "" },

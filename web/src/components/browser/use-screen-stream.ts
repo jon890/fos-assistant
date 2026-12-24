@@ -9,6 +9,7 @@ import {
 } from "react";
 import { describeFailure } from "@/components/error-message";
 import { openBrowserScreen, sendScreenInput } from "@/lib/browser-api";
+import type { ScreenOwner } from "@/lib/screen-hold";
 import { readEventStream } from "@/lib/stream";
 import type { SseEvents } from "@/lib/contracts/generated/sse-events";
 import { resizeFor, type ScreenInput } from "@/components/browser/screen-input";
@@ -22,12 +23,6 @@ type ScreenEventData<Name extends ScreenEvent["event"]> = Extract<
 export type Frame = ScreenEventData<"frame">;
 /** 지금 화면의 제목과 주소, 딸린 창인지다. 뜻은 `docs/features/browser/browser-single-screen/design.md` 의 「원격 화면」 이 갖는다. */
 export type ScreenView = ScreenEventData<"screen">;
-
-/**
- * 브라우저의 주인이다. 서버의 `owner` 사건이고, 첫 `owner` 사건 전에는 null 이다.
- * 뜻은 `docs/features/browser/browser-lock/design.md` 의 「PR2 화면과 API」 가 갖는다.
- */
-export type ScreenOwnerEvent = ScreenEventData<"owner">;
 
 /** 붙은 탭에 뜬 확인 창이다. 사이트가 띄운 글을 그대로 보인다. */
 export type ScreenDialogView = Required<
@@ -45,18 +40,16 @@ const CLOSED: Record<string, string> = {
 const LOST = "화면 연결이 끊겼어요. 다시 열어 주세요.";
 
 /**
- * 로그인 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
- * 시작 주소 없이 지금 화면을 연다. 다시 열 때도 지금 화면을 그대로 본다. 탭을 고르지 않는다. 서버가 지금 화면을 따라가고 `screen` 사건으로 알린다.
+ * 카드가 넘긴 화면 SSE 의 수명과 입력 전송이다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「로그인 화면」 이 갖는다.
+ * 그 카드의 일이 쓰는 브라우저의 지금 화면을 연다. 다시 열 때도 지금 화면을 그대로 본다. 탭을 고르지 않는다. 서버가 지금 화면을 따라가고 `screen` 사건으로 알린다.
  */
 export function useScreenStream({
   handoffId,
-  onOpen,
   onScreen,
   areaRef,
 }: {
-  /** 화면을 넘긴 카드의 번호다. 화면 열기와 입력이 같은 번호를 보낸다. 카드 없이 열면 null 이다 */
-  handoffId: string | null;
-  onOpen: () => void;
+  /** 화면을 넘긴 카드의 번호다. 화면 열기와 입력이 같은 번호를 보낸다 */
+  handoffId: string;
   /** SSE 의 `screen` 사건을 받을 때마다 알린다. 넘기기 카드 자리 화면이 넘긴 화면의 주소를 본다. */
   onScreen?: (screen: ScreenView) => void;
   areaRef: RefObject<HTMLDivElement | null>;
@@ -67,9 +60,7 @@ export function useScreenStream({
   const [closed, setClosed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<ScreenDialogView | null>(null);
-  const [owner, setOwner] = useState<ScreenOwnerEvent | null>(null);
-  /** 받은 `owner` 사건 수다. 「직접 할게요」, 「돌려주기」 의 응답이 그 사이 온 더 새로운 사건을 덮지 않게 한다. */
-  const ownerSeq = useRef(0);
+  const [owner, setOwner] = useState<ScreenOwner | null>(null);
   /** 열린 연결이 있을 때만 참이다. 끊긴 동안의 입력은 버린다. */
   const open = useRef(false);
   /** 연결마다 하나씩 늘린다. 앞 연결에 보낸 입력의 오류는 화면을 닫지 않는다. */
@@ -145,10 +136,8 @@ export function useScreenStream({
       });
     const onEvent = (message: ScreenEvent) => {
       if (message.event === "frame") setFrame(message.data);
-      else if (message.event === "owner") {
-        ownerSeq.current += 1;
-        setOwner(message.data);
-      } else if (message.event === "dialog") {
+      else if (message.event === "owner") setOwner(message.data.owner);
+      else if (message.event === "dialog") {
         setDialog(
           message.data.open
             ? {
@@ -182,7 +171,6 @@ export function useScreenStream({
           connected = true;
           generation.current += 1;
           open.current = true;
-          onOpen();
           sentSize.current = "";
           resize();
           await readEventStream<ScreenEvent["data"]>(
@@ -207,7 +195,7 @@ export function useScreenStream({
       open.current = false;
       controller.abort();
     };
-  }, [attempt, onOpen, close, handoffId, resize, send]);
+  }, [attempt, close, handoffId, resize, send]);
 
   useEffect(() => {
     const area = areaRef.current;
@@ -244,7 +232,5 @@ export function useScreenStream({
     reopen,
     dialog,
     owner,
-    setOwner,
-    ownerSeq,
   };
 }

@@ -13,7 +13,7 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
     "이 승인은 지금 다시 시도할 수 없어요. 닫기를 눌러 주세요.",
   CONNECTOR_BROWSER_UNAVAILABLE:
     "브라우저를 켤 수 없어요. 잠시 뒤 다시 승인해 주세요.",
-  CONNECTOR_BROWSER_HELD: "직접 쓰고 계신 브라우저를 돌려준 뒤 승인해 주세요.",
+  CONNECTOR_BROWSER_HELD: "직접 쓰고 계신 화면을 마친 뒤 승인해 주세요.",
   CONVERSATION_BUSY: "답변이 끝나면 다시 눌러 주세요.",
   BROWSER_LOGIN_BUSY:
     "로그인 완료를 기다리고 있어요. 잠시 뒤 다시 눌러 주세요.",

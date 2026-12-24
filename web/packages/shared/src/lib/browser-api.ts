@@ -74,60 +74,29 @@ export function logOutBrowser(): Promise<Response> {
   return fetch("/api/browser", { method: "DELETE" });
 }
 
-/** 화면을 넘긴 카드의 번호를 붙인다. 카드 없이 연 화면이면 붙이지 않는다. */
-const screenQuery = (handoffId: string | null) =>
-  handoffId ? `?${new URLSearchParams({ handoffId })}` : "";
+const screenQuery = (handoffId: string) =>
+  new URLSearchParams({ handoffId }).toString();
 
-/** 원격 화면 SSE 를 연다. 끝나지 않는 응답이라 `signal` 로 끊는다. */
+/** 카드가 넘긴 화면의 SSE 를 연다. 끝나지 않는 응답이라 `signal` 로 끊는다. */
 export function openBrowserScreen(
-  handoffId: string | null,
+  handoffId: string,
   signal: AbortSignal,
 ): Promise<Response> {
-  return fetch(`/api/browser/screen${screenQuery(handoffId)}`, {
+  return fetch(`/api/browser/screen?${screenQuery(handoffId)}`, {
     cache: "no-store",
     signal,
   });
 }
 
-/** 같은 카드로 연 화면에 입력 하나를 보낸다. 본문 모양은 `components/browser/screen-input.ts` 가 정한다. */
+/** 그 카드로 연 화면에 입력 하나를 보낸다. 본문 모양은 `components/browser/screen-input.ts` 가 정한다. */
 export function sendScreenInput(
-  handoffId: string | null,
+  handoffId: string,
   body: object,
 ): Promise<Response> {
-  return fetch(`/api/browser/screen/input${screenQuery(handoffId)}`, {
+  return fetch(`/api/browser/screen/input?${screenQuery(handoffId)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
-}
-
-/** 「직접 할게요」 다. 대화 패널에서 누르면 그 대화의 공개 번호를 싣는다. */
-export function takeOverBrowser(
-  conversationId: string | null,
-): Promise<Response> {
-  return fetch("/api/browser/takeover", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(conversationId ? { conversationId } : {}),
-  });
-}
-
-/**
- * 「돌려주기」 다. 사람이 쥔 브라우저를 비서에게 돌려주고, 멈춘 일은 서버가 이어 간다(browser-lock 스펙 REQ7).
- * 멈춘 일의 카드에서 누르면 그 카드 번호를 함께 보낸다.
- */
-export function giveBackBrowser(handoffId?: string | null): Promise<Response> {
-  return fetch("/api/browser/give-back", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(handoffId ? { handoffId } : {}),
-  });
-}
-
-/** 화면 위 띠의 「다 했어요」 다. 띠에 보이는 부탁 카드 하나를 마치고 이어 가게 한다(browser-lock 설계 「PR2 화면과 API」). */
-export function finishHandoff(handoffId: string): Promise<Response> {
-  return fetch(`/api/handoffs/${encodeURIComponent(handoffId)}/finish`, {
-    method: "POST",
   });
 }
 

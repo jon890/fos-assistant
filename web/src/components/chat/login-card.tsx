@@ -50,8 +50,6 @@ import { LoginSheet, sheetField } from "./login-sheet";
 import { useLoginCard } from "./use-login-card";
 import type { LoginShared } from "./use-login-share";
 
-const noop = () => {};
-
 /**
  * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
  * 받는다. 칸을 알아보지 못하는 화면이면 큰 「화면 열기」 를 보이고, 원격 화면은 사람이 누를 때만 그 자리에 연다(스펙 DECISION64). 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
@@ -270,7 +268,6 @@ export function LoginCard({
           <LoginScreen
             handoffId={handoff.handoffId}
             screenKey={screenKey}
-            conversationId={conversationId}
             line={head.title}
             guide={stageGuide(handoff.guide, false)}
             kind={stageKind(handoff.need)}
@@ -448,7 +445,6 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
 export function LoginScreen({
   handoffId,
   screenKey,
-  conversationId,
   line,
   guide,
   kind,
@@ -465,7 +461,6 @@ export function LoginScreen({
    * 새 껍데기가 받아 화면이 접힌다
    */
   screenKey: number;
-  conversationId: string;
   /** 카드 머리의 제목이다 */
   line: string;
   /** 비서가 로그인 알림에 쓴 한 줄이다. 있으면 얇은 줄의 한 줄을 이 글로 바꾼다(handoff-screen 스펙 REQ7) */
@@ -490,8 +485,6 @@ export function LoginScreen({
       <BrowserScreen
         key={screenKey}
         handoffId={handoffId}
-        conversationId={conversationId}
-        onOpen={noop}
         onReopen={onReopen}
         fill
         bar={(ctx) => (
@@ -500,7 +493,6 @@ export function LoginScreen({
             line={line}
             guide={guide}
             kind={kind}
-            tools
             notice={error ? <Notice variant="error">{error}</Notice> : null}
             left={{
               label: left.label,

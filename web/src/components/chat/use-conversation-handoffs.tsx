@@ -15,6 +15,7 @@ import {
   handoffsInOrder,
   inChatHandoff,
   newHandoffs,
+  opensScreen,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
@@ -144,7 +145,7 @@ export function useConversationHandoffs({
    */
   const open = useCallback(
     (handoff: Handoff) => {
-      if (inChatHandoff(handoff.need)) return;
+      if (inChatHandoff(handoff.need) || !opensScreen(handoff.need)) return;
       if (screen !== handoff.handoffId) resetWatch(handoff);
       const opened = loaded?.handoffs.find((item) => item.handoffId === screen);
       if (opened) foldWatch(opened);
@@ -246,8 +247,10 @@ export function useConversationHandoffs({
     entered !== handoffKey(latest)
   ) {
     setEntered(handoffKey(latest));
-    if (screen !== latest.handoffId) watches.reset(latest);
-    setScreen(latest.handoffId);
+    if (opensScreen(latest.need)) {
+      if (screen !== latest.handoffId) watches.reset(latest);
+      setScreen(latest.handoffId);
+    }
     setEntrySeek(latest.handoffId);
   }
 
@@ -321,9 +324,6 @@ export function useConversationHandoffs({
     [cancelResume, conversationId, startResume, submit, writable],
   );
 
-  // 원격 화면의 「돌려주기」 다. 멈춘 일을 이어 가는 글은 서버가 넣는다(browser-lock 설계 DECISION17). 화면이 함께 보내면 글이 두 번 간다.
-  const givenBack = useCallback(() => {}, []);
-
   const clearEntrySeek = useCallback(() => setEntrySeek(null), []);
   /** 그 넘기기의 카드 자리에 그릴 원격 화면이다. 펼치지 않았으면 null 이다 */
   const screenFor = (handoff: Handoff): ReactNode => {
@@ -339,7 +339,6 @@ export function useConversationHandoffs({
         onReset={() => watches.reset(handoff)}
         onClose={() => closeScreen(handoff)}
         onDone={(action) => done(handoff, action)}
-        onGivenBack={givenBack}
       />
     );
   };
@@ -484,6 +483,5 @@ export function useConversationHandoffs({
     /** 알림 진입이 찾아갈 넘기기 번호다. 대화 화면이 그 카드로 스크롤한 뒤 `clearEntrySeek` 로 비운다 */
     entrySeek,
     clearEntrySeek,
-    givenBack,
   };
 }
