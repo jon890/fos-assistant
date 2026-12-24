@@ -419,10 +419,6 @@ paths:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen'
   /api/v1/browser/screen/input:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1screen~1input'
-  /api/v1/browser/start:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1start'
-  /api/v1/browser/stop:
-    $ref: './browser.yaml#/paths/~1api~1v1~1browser~1stop'
   /api/v1/browser/takeover:
     $ref: './browser.yaml#/paths/~1api~1v1~1browser~1takeover'
   /api/v1/chat/conversations/{conversationId}/memory-uses:

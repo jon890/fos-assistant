@@ -32,8 +32,6 @@ export function agentControlSwitch(control: AgentControl): {
   };
 }
 
-export type BrowserAction = "create" | "start" | "stop" | "delete";
-
 /** 상태마다 화면 문구와 배지 색이다. */
 const BROWSER_STATUS: Record<
   BrowserStatus,
@@ -49,36 +47,12 @@ const BROWSER_STATUS: Record<
 /** 끄거나 지우다 proxy 호출이 실패했을 때 Control Plane 이 `lastError` 에 남기는 코드다. */
 const STOP_FAILED = "stop_failed";
 
-/** 컨테이너 안의 서비스가 거듭 죽어 컨테이너가 끝났을 때 Control Plane 이 `lastError` 에 남기는 코드다. */
-const SERVICE_FAILED = "service_failed";
-
 /** 끄다 실패한 `FAILED` 인가. 그 밖의 `FAILED` 는 켜다 실패한 것이다. */
 export function failedToStop(
   status: BrowserStatus,
   lastError: string | null | undefined,
 ): boolean {
   return status === "FAILED" && lastError === STOP_FAILED;
-}
-
-/**
- * `FAILED` 줄 아래에 보이는 안내다. 배지 문구는 `browserStatusView` 가 갖고, 오류 코드는 넣지 않는다.
- * `service_failed` 는 다시 켜면 새 컨테이너가 만들어지는 상태라 그 일을 문장으로 말한다.
- */
-export function browserFailureNote(
-  status: BrowserStatus,
-  lastError: string | null | undefined,
-): string | null {
-  if (status !== "FAILED") return null;
-  if (lastError === STOP_FAILED) return "잠시 뒤 다시 꺼 주세요.";
-  if (lastError === SERVICE_FAILED) {
-    return "브라우저 서비스가 여러 번 멈춰 꺼졌어요. 다시 켜 주세요.";
-  }
-  return "잠시 뒤 다시 켜 주세요.";
-}
-
-/** 켜기 단추를 둘 상태다. `FAILED` 는 까닭과 상관없이 포함한다. 사람 켜기는 되살리기 상한을 보지 않는다. */
-export function browserCanStart(status: BrowserStatus): boolean {
-  return status === "STOPPED" || status === "FAILED";
 }
 
 /** 상태의 화면 문구와 배지 색이다. `FAILED` 는 `lastError` 로 켜기 실패와 끄기 실패를 나눈다. */
@@ -91,23 +65,13 @@ export function browserStatusView(
     : BROWSER_STATUS[status];
 }
 
-const ACTIONS: Record<BrowserAction, { path: string; method: string }> = {
-  create: { path: "/api/browser", method: "POST" },
-  start: { path: "/api/browser/start", method: "POST" },
-  stop: { path: "/api/browser/stop", method: "POST" },
-  delete: { path: "/api/browser", method: "DELETE" },
-};
-
 export function fetchBrowser(): Promise<Response> {
   return fetch("/api/browser", { cache: "no-store" });
 }
 
-export function browserAction(
-  action: BrowserAction,
-  signal?: AbortSignal,
-): Promise<Response> {
-  const { path, method } = ACTIONS[action];
-  return fetch(path, { method, signal });
+/** 「모든 사이트에서 로그아웃」 이다. 브라우저를 끄고 프로필까지 지운다. */
+export function logOutBrowser(): Promise<Response> {
+  return fetch("/api/browser", { method: "DELETE" });
 }
 
 /** 화면을 넘긴 카드의 번호를 붙인다. 카드 없이 연 화면이면 붙이지 않는다. */
