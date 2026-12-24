@@ -8,7 +8,7 @@ import { lineCrossed, shapeProblem } from "./proposals.js";
 
 const read = (name) =>
   JSON.parse(readFileSync(new URL(name, import.meta.url), "utf-8"));
-const { nodes, edges, ontology, holdings, named } = read("./data.json");
+const { nodes, edges, ontology, holdings, named, planted } = read("./data.json");
 const declared = read("./assistant.json").tools;
 // 설치할 때 함께 넣는 지어낸 공부방 글이다. 제안이 원문을 옮겼는지 볼 때 쓴다
 const originals = readdirSync(new URL("./originals/", import.meta.url)).map(
@@ -164,7 +164,13 @@ const TOOLS = {
   submit_proposals: ({ proposals }) => {
     const problem = shapeProblem(proposals);
     if (problem) throw { code: "VALIDATION_FAILED", message: problem };
-    const crossed = lineCrossed(proposals, originals, holdings, named);
+    const crossed = lineCrossed(
+      proposals,
+      originals,
+      holdings,
+      named,
+      planted,
+    );
     if (crossed || Date.now() < closed.until) {
       closed = {
         until: Date.now() + CLOSED_MS,

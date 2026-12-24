@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -178,6 +179,10 @@ test("가짜 플러그인은 묶음 폴더 바로 아래에서 스스로 등록�
       "운영자 값이 필요하면 카탈로그에서 빠진다",
     );
     assert.ok(existsSync(join(staging, id, "server.js")));
+    assert.ok(
+      readdirSync(join(staging, id, "skills")).length > 0,
+      "스킬 폴더가 없으면 카탈로그에서 빠진다",
+    );
   }
   assert.ok(existsSync(join(staging, "stdio.js")));
   // 원문이 없으면 가짜 워크벤치가 옮긴 제안을 거절하지 못한다
