@@ -11,6 +11,7 @@ const capture = (overrides: Partial<MemoryCapture>): MemoryCapture => ({
   id: 1,
   memoryId: 2,
   executionId: 3,
+  answerExecutionId: 3,
   kind: "CREATED",
   status: "ACCEPTED",
   title: "이사 준비",

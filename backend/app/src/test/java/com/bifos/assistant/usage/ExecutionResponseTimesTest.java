@@ -8,12 +8,17 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.responsetime.application.ExecutionResponseTimes;
+import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.Call;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.Session;
+import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime.ToolTime;
+import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +33,8 @@ class ExecutionResponseTimesTest {
 
     @Autowired
     ExecutionResponseTimes responseTimes;
+    @Autowired
+    ResponseTimeRecorder recorder;
     @Autowired
     AppUserRepository users;
     @Autowired
@@ -63,7 +70,7 @@ class ExecutionResponseTimesTest {
         ExecutionResponseTime view = responseTimes.of(userId, id);
 
         assertThat(view.measured()).isTrue();
-        assertThat(view.preparation()).isEqualTo(new ExecutionResponseTime.PrepTimes(0, 12, 30, 40, 5, 13, 100));
+        assertThat(view.preparation()).isEqualTo(new ExecutionResponseTime.PrepTimes(0, null, 12, 30, 40, 5, 13, 100));
         assertThat(view.sessions()).hasSize(1);
         Session root = view.sessions().getFirst();
         assertThat(root.child()).isFalse();
@@ -98,6 +105,36 @@ class ExecutionResponseTimesTest {
         assertThat(view.measured()).isFalse();
         assertThat(view.preparation()).isNull();
         assertThat(view.sessions()).isEmpty();
+        assertThat(view.tools()).isEqualTo(new ToolTime(0, 0));
+        assertThat(view.instructions()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("대화 요약 시간, 도구 시간의 합, 왕복마다의 추론과 캐시 쓰기 토큰, 보낸 지침의 절별 글자 수가 함께 나온다")
+    void readsAddedMeasurements() {
+        Long id = rows.root(userId, 9_205L, "CHAT", "SUCCEEDED", "HIGH", base, base.plusSeconds(30));
+        rows.prep(id, "{\"wait\":0,\"summary\":70,\"save\":0,\"context\":0,\"memory\":0,\"tier\":0,\"other\":30,\"total\":100}");
+        rows.modelCall(id, 1, 1000, 200L, 0L, base.plusSeconds(1));
+        rows.extras(id, 1, "{\"reasoningTokens\":64,\"cacheWriteTokens\":0,\"describeCalls\":2}");
+        rows.modelCall(id, 2, 1000, 200L, 0L, base.plusSeconds(2));
+        rows.toolTime(id, 1500L, null);
+        rows.toolTime(id, 2500L, "tool_error");
+        rows.toolTime(id, null, null);
+        rows.toolTime(id, 9000L, "policy_blocked");
+        SentInstructions sent = SentInstructions.of("# 첫 절\n\n글", Map.of("# 첫 절", "FIRST"));
+        recorder.instructions(id, sent);
+        recorder.instructions(id, SentInstructions.of("다른 글", Map.of()));
+
+        ExecutionResponseTime view = responseTimes.of(userId, id);
+
+        assertThat(view.preparation().summaryMs()).isEqualTo(70L);
+        assertThat(view.tools()).isEqualTo(new ToolTime(4000, 1));
+        List<Call> calls = view.sessions().getFirst().calls();
+        assertThat(calls).extracting(Call::reasoningTokens).containsExactly(64L, null);
+        assertThat(calls).extracting(Call::cacheWriteTokens).containsExactly(0L, null);
+        assertThat(calls).extracting(Call::describeCalls).containsExactly(2, null);
+        assertThat(view.instructions()).as("한 번 적은 값은 덮지 않는다").isEqualTo(sent);
     }
 
 

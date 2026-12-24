@@ -12,7 +12,8 @@ export type MemoryCapture = {
   id: number;
   memoryId: number;
   executionId: number;
-  answerExecutionId?: number | null;
+  /** 카드를 붙일 답의 실행 번호다. 맡긴 일의 기록이면 결과를 받은 답의 실행이다 */
+  answerExecutionId: number;
   kind:
     | "CREATED"
     | "UPDATED"

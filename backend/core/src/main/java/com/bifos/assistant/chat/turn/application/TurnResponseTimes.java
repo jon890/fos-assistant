@@ -4,14 +4,20 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
+import com.bifos.assistant.chat.turn.application.dto.TaskStepsGuide;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.port.OpenWorkSection;
+import com.bifos.assistant.chat.turn.domain.AskFormat;
+import com.bifos.assistant.context.application.InstructionHeadings;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeLedger;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeMode;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTiming;
 import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
+import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +39,7 @@ public class TurnResponseTimes {
     private final ResponseTimeRecorder recorder;
     private final ResponseTimeLedger ledger;
     private final ChatMessageRepository messages;
+    private final InstructionHeadings headings;
     private final Clock clock;
     private final Map<Long, ResponseTiming> running = new ConcurrentHashMap<>();
 
@@ -86,7 +93,7 @@ public class TurnResponseTimes {
     }
 
 
-    /** Hermes 에 제출했다. 준비 칸을 제출 시각으로 닫아 적는다. */
+    /** Hermes 에 제출했다. 준비 칸을 제출 시각으로 닫아 적고, 보내는 지침의 크기를 적는다. */
     void submitted(PendingTurn pending) {
         ResponseTiming timing = running.get(pending.execution().id());
         Instant submittedAt = pending.execution().submittedAt();
@@ -94,6 +101,29 @@ public class TurnResponseTimes {
             return;
         }
         recorder.prep(timing.executionId(), timing.timer().breakdown(timing.startedAt(), timing.seatedAt(), submittedAt));
+        recordInstructions(timing.executionId(), pending.command().instructions());
+    }
+
+
+    /** 런타임에 보내는 지침 그대로의 지문과 절별 글자 수를 적는다. 어떻게 실패해도 제출은 이어 간다. 로그에 지침 글을 남기지 않는다. */
+    private void recordInstructions(Long executionId, String instructions) {
+        try {
+            recorder.instructions(executionId, SentInstructions.of(instructions, keysByHeading()));
+        } catch (RuntimeException ex) {
+            log.warn("보낸 지침의 크기를 적지 못했다 executionId={} kind={}", executionId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 문맥 조립이 넣는 절에 대화 turn 이 덧붙이는 절을 더한 표다. */
+    private Map<String, String> keysByHeading() {
+        Map<String, String> keys = new HashMap<>(headings.keysByHeading());
+        keys.put(InstructionHeadings.headingOf(DelegationTargetsInstructions.HEADER), "DELEGATION_TARGETS");
+        keys.put(InstructionHeadings.headingOf(WaitingAsksInstructions.HEADER), "WAITING_ASKS");
+        keys.put(InstructionHeadings.headingOf(AskFormat.GUIDE), "ASK_FORMAT");
+        keys.put(InstructionHeadings.headingOf(TaskStepsGuide.GUIDE), "TASK_STEPS");
+        keys.put(OpenWorkSection.HEADING, "OPEN_WORK");
+        return keys;
     }
 
 
