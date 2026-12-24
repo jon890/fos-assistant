@@ -51,19 +51,25 @@ public interface BrowserScreenLink {
      * @param closesAlerts 떠 있는 알림창({@code alert})을 닫고 그 글을 받는가. 글을 비서에게 전하는 길에서만 참이다. 거짓이면 사람이 보게 남긴다
      */
     record Rules(List<OwnedSite> ownedSites, Set<String> excludedTabIds,
-        Set<String> busyRootTabIds, String assignedTab, boolean closesAlerts) {
+        Set<String> busyRootTabIds, String assignedTab, boolean closesAlerts, String find) {
         public Rules(List<OwnedSite> ownedSites, Set<String> excludedTabIds, Set<String> busyRootTabIds) {
-            this(ownedSites, excludedTabIds, busyRootTabIds, null, false);
+            this(ownedSites, excludedTabIds, busyRootTabIds, null, false, null);
         }
 
 
         public Rules assigned(String tab) {
-            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, tab, closesAlerts);
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, tab, closesAlerts, find);
         }
 
 
         public Rules closingAlerts() {
-            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, true);
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, true, find);
+        }
+
+
+        /** 요소가 많아 목록에서 빠진 것도 이 이름이면 담게 한다. 서비스가 그 문서의 뒤이은 읽기와 조작에서도 기억한다. */
+        public Rules finding(String name) {
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, assignedTab, closesAlerts, name);
         }
     }
 

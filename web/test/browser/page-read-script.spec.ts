@@ -81,12 +81,16 @@ test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 �
   expect(rest.every((row) => row.human_only === undefined)).toBe(true);
 });
 
+// 이름의 숫자만 다르면 되풀이 묶음으로 보므로 서로 다른 한글 이름을 쓴다
+const menuName = (index: number) =>
+  "메뉴" + String.fromCharCode(0xac00 + index * 29, 0xb098 + index * 13);
+
 test("요소가 상한을 넘어도 뒤쪽의 구매 준비 링크는 사람 몫이 아닌 위임 가능 요소로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다 @both", async ({
   page,
 }) => {
   const menu = Array.from(
     { length: 200 },
-    (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`,
+    (_, i) => `<a href="#m${i + 1}">${menuName(i + 1)}</a>`,
   ).join("");
   await page.setContent(
     `${menu}<button type="button">장바구니</button><a href="#buy">구매하기</a>`,
@@ -108,7 +112,10 @@ test("요소가 상한을 넘어도 뒤쪽의 구매 준비 링크는 사람 몫
 
   expect(value.elements_truncated).toBe(true);
   expect(value.elements).toHaveLength(151);
-  expect(value.elements[149]).toMatchObject({ ref: "e150", label: "메뉴 150" });
+  expect(value.elements[149]).toMatchObject({
+    ref: "e150",
+    label: menuName(150),
+  });
   // 구매를 맡긴 탭이 누를 수 있게 결제 단추 몫의 자리에 남긴다. 사람 몫은 아니다(사용자 결정 2026-12-15)
   expect(value.elements[150]).toMatchObject({
     ref: "e202",
@@ -127,21 +134,21 @@ test("요소가 상한을 넘어도 뒤쪽의 구매 준비 링크는 사람 몫
     await page.evaluate(command("e201", "click", "button", "장바구니")),
   ).toMatchObject({ ok: false });
   expect(
-    await page.evaluate(command("e3", "click", "link", "메뉴 3")),
+    await page.evaluate(command("e3", "click", "link", menuName(3))),
   ).toMatchObject({ ok: true });
   expect(
     await page.evaluate(
       () => (window as unknown as { clicked: string[] }).clicked,
     ),
-  ).toEqual(["구매하기", "메뉴 3"]);
+  ).toEqual(["구매하기", menuName(3)]);
 });
 
-test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 몫은 남고, 이름에 구매가 든 링크와 링크가 아닌 요소는 보지 않는다 @both", async ({
+test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 몫은 남고, 이름에 구매가 든 링크는 잠겨 눌리지 않으며 링크가 아닌 요소는 보지 않는다 @both", async ({
   page,
 }) => {
   const menu = Array.from(
     { length: 150 },
-    (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`,
+    (_, i) => `<a href="#m${i + 1}">${menuName(i + 1)}</a>`,
   ).join("");
   const reviews = Array.from(
     { length: 40 },
@@ -153,7 +160,14 @@ test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 �
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
   expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(0);
-  expect(rows.find((row) => row.label === "구매하기")).toBeUndefined();
+  // 되풀이되는 등록 단추 뒤의 링크는 목록에 남지만 결제 화면에서는 잠긴다
+  expect(rows.find((row) => row.label === "구매하기")).toMatchObject({
+    ref: "e192",
+    effect: "locked",
+  });
+  expect(
+    await page.evaluate(command("e192", "click", "link", "구매하기")),
+  ).toMatchObject({ ok: false });
   // 양식을 제출하는 확정 단추가 있으면 결제 화면이고, 그 단추는 결제 확정 몫으로 남는다
   expect(rows.find((row) => row.label === "결제하기")).toMatchObject({
     ref: "e193",
@@ -161,6 +175,31 @@ test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 �
     reason: "payment",
   });
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
+});
+
+test("되풀이되는 메뉴 뒤의 링크가 목록에 남아도 결제 화면에서는 잠겨 눌리지 않는다 @both", async ({
+  page,
+}) => {
+  const menu = Array.from(
+    { length: 150 },
+    (_, i) => `<a href="#m${i + 1}">메뉴 ${i + 1}</a>`,
+  ).join("");
+  await page.setContent(
+    `${menu}<input type="password" aria-label="비밀번호"><a href="#buy">구매하기</a><a>주소 없는 링크</a><form><button>결제하기</button></form>`,
+  );
+  const rows = ((await page.evaluate(read())) as { elements: Judged[] })
+    .elements;
+  expect(rows.find((row) => row.label === "결제하기")).toMatchObject({
+    human_only: true,
+    reason: "payment",
+  });
+  for (const label of ["구매하기", "주소 없는 링크"]) {
+    const row = rows.find((each) => each.label === label);
+    expect(row).toMatchObject({ effect: "locked" });
+    expect(
+      await page.evaluate(command(row!.ref, "click", "link", label)),
+    ).toMatchObject({ ok: false });
+  }
 });
 
 test("금융 사이트의 공개 화면과 일반 제출은 허용하고 실제 이체 확인은 사람에게 넘긴다 @both", async ({
