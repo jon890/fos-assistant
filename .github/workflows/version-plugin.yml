@@ -1,7 +1,7 @@
 name: 플러그인 버전
 
 # main 에 플러그인 바뀐 점 조각(plugin-changes/)이 들어오면 버전 PR 하나로 모은다.
-# 계약 버전(contract-version.yml)과 같은 App 과 같은 게시 스크립트를 쓴다.
+# 계약 버전(version-contract.yml)과 같은 App 과 같은 게시 스크립트를 쓴다.
 # 브랜치 plugin-version 은 이 봇만 쓰고, 돌 때마다 main 에서 다시 만든다.
 # 규칙은 connectors/README.md 의 「버전과 바뀐 점」 이 갖는다.
 on:
@@ -9,7 +9,7 @@ on:
     branches: [main]
     paths:
       - "plugin-changes/**"
-      - ".github/workflows/plugin-version.yml"
+      - ".github/workflows/version-plugin.yml"
   workflow_dispatch:
 
 # 쓰기는 App 토큰만 한다. 기본 GITHUB_TOKEN 으로 push 하면 다른 workflow 가 깨우지 않는다.
