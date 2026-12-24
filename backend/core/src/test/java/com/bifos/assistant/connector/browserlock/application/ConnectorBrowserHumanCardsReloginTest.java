@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.browserlock.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -55,7 +57,7 @@ class ConnectorBrowserHumanCardsReloginTest {
         when(queueProvider.getIfAvailable()).thenReturn(queue);
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
             mock(ObjectProvider.class), mock(ObjectProvider.class), reloginProvider, queueProvider, mock(ApplicationEventPublisher.class),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys());
 
         assertThat(cards.holding(OWNER, STARTED, null)).isTrue();
 
@@ -83,14 +85,14 @@ class ConnectorBrowserHumanCardsReloginTest {
         SimpleAuths auths = mock(SimpleAuths.class);
         ObjectProvider<SimpleAuths> authProvider = mock(ObjectProvider.class);
         when(authProvider.getIfAvailable()).thenReturn(auths);
-        when(auths.humanActivityAt(OWNER, id)).thenReturn(Optional.empty());
+        when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.empty());
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
             mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys());
 
         assertThat(cards.holding(OWNER, STARTED, null)).as("띄운 지 11분이고 요청이 없는 카드").isFalse();
 
-        when(auths.humanActivityAt(OWNER, id)).thenReturn(Optional.of(NOW.minus(Duration.ofMinutes(2))));
+        when(auths.humanActivityAt(browser(OWNER), id)).thenReturn(Optional.of(NOW.minus(Duration.ofMinutes(2))));
         assertThat(cards.holding(OWNER, STARTED, null)).as("2분 전에 카드에서 요청을 보냄").isTrue();
     }
 }
