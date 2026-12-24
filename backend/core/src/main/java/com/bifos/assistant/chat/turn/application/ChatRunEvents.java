@@ -102,6 +102,10 @@ class ChatRunEvents {
             return runId;
         } catch (RuntimeException ex) {
             // Hermes 가 받은 뒤의 저장 실패는 원격 실행이 돌고 있을 수 있어 닫지 않는다. 다음 기동의 정리가 결과를 물어 닫는다
+            if (!sent) {
+                // 제출 시각을 저장한 뒤 막혔을 수 있다. 실패로 닫는 저장이 그 시각을 지운다
+                pending.execution().undoSubmitted();
+            }
             if (!sent || ex instanceof ApiException) {
                 failBeforeRun(pending, ex);
             }

@@ -37,6 +37,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.ArrayList;
@@ -106,6 +107,28 @@ class ChatRunEventsBlockedToolTest {
 
         assertThatThrownBy(() -> events.submit(pending)).isSameAs(lost).hasSuppressedException(stillLost);
         verifyNoInteractions(runtimes);
+    }
+
+
+    @Test
+    @DisplayName("제출 시각을 저장한 뒤 보내기 전에 막혀도 보내지 않은 실행에 제출 시각을 남기지 않는다")
+    void clearsSubmittedTimeWhenNotSent() {
+        AgentExecution execution = AgentExecution.builder().status(ExecutionStatus.RUNNING).build();
+        PendingTurn pending = new PendingTurn(null, null, null, mock(RunCommand.class), execution, new SequenceCounter(), new StringBuilder(), null, null);
+        doAnswer(call -> {
+            execution.markSubmitted(Instant.EPOCH);
+            return null;
+        }).when(executions).markSubmitted(execution);
+        doThrow(new DataAccessResourceFailureException("관측 상태를 저장할 수 없다")).when(executions).beginEventObservation(execution);
+        List<Instant> closedWith = new ArrayList<>();
+        when(executions.fail(execution, "INTERNAL_ERROR")).thenAnswer(call -> {
+            closedWith.add(execution.submittedAt());
+            return execution;
+        });
+
+        assertThatThrownBy(() -> events.submit(pending)).isInstanceOf(DataAccessResourceFailureException.class);
+
+        assertThat(closedWith).containsExactly((Instant)null);
     }
 
 
