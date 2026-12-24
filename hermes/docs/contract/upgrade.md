@@ -333,7 +333,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
 | 결제 | `Billing or credits exhausted: HTTP 402: ...` |
 | 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...`. 플러그인이 로그인 없음만 알리면 `Claude Code isn't signed in ...` |
-| 없는 모델(404) | Hermes 가 스스로 세 번 시도하고 약 10초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, ..., upstream said: model: <모델>): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED ...` 로 끝난다. 뒤의 400 은 플러그인이 Claude Code 의 재시도를 막은 응답이라 까닭이 아니다. 2026-12-24 에 로컬 스택에서 실제 Claude 로 세 번 쟀다. `run.py` 의 가짜 CLI 는 이 글을 만들지 못해 공식 문서의 글로 종류만 보고, 실제 글은 `test_dashboard_profile_api_model_providers.py` 가 본다 |
+| 없는 모델(404) | Hermes 가 스스로 세 번 시도하고 약 10초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, ..., upstream said: model: <모델>): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED ...` 로 끝난다. 뒤의 400 은 플러그인이 Claude Code 의 재시도를 막은 응답이라 까닭이 아니다. 2026-12-24 에 로컬 스택에서 실제 Claude 로 세 번 쟀다. `run.py` 의 가짜 CLI 는 이 글을 만들지 못해 공식 문서의 글로 종류만 보고, 실제 글은 `test_model_providers.py` 가 본다 |
 | Claude Code 버전이 낮아 못 쓰는 모델(400) | 실제 Claude 로는 재지 못했다. 가짜 Claude Code 가 공식 문서의 글을 내게 하면 `Provider said: Native API error: API Error: 400 Claude Code <버전> does not support this model; ...` 로 온다. 없는 모델은 같은 방법으로 잰 글과 실제 글이 달랐으므로 이 글도 실제와 다를 수 있다 |
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
@@ -361,7 +361,7 @@ provider 플러그인을 다른 commit 으로 받으면 같은 파일의 `PROVID
 두 값은 배포 묶음의 `release.json` 에 들어가고, 운영 배포는 실행 중인 Hermes 와 다르면 멈춘다([ADR-20261201 / publish-images](../../../docs/adr/ADR-20261201-publish-images.md) 9절). 그래서 이 값을 바꾼 commit 은 운영 Hermes 를 올린 뒤에야 배포된다. 날짜를 운영 저장소와 맞춘다.
 
 관리자 화면의 Claude 모델 목록은 대시보드가 도는 곳에 설치된 Claude Code CLI 의 `initialize` 답에서 온다. 기대는 칸은 `models[].value`, `resolvedModel`, `supportedEffortLevels` 와 `claude_code_version` 이다. 로그인하지 않은 답에는 계열마다 최신 모델만 있다(2.1.355 와 2.1.357 로 확인).
-새 모델은 CLI 의 최소 버전이 있다. Opus 5.6 과 Sonnet 5.6 은 2.1.354 이상이어야 한다. `release.json` 은 CLI 버전을 담지 않으므로, 새 모델을 고르려면 운영 이미지의 CLI 를 올린다. CLI 를 올리면 `hermes/tests/claude_subscription_live/models.py` 가 답의 모양을 확인한다.
+새 모델은 CLI 의 최소 버전이 있다. Opus 5.6 과 Sonnet 5.6 은 2.1.354 이상이어야 한다. `release.json` 은 CLI 버전을 담지 않으므로, 새 모델을 고르려면 운영 이미지의 CLI 를 올린다. CLI 를 올리면 `hermes/tests/live/claude_subscription/models.py` 가 답의 모양을 확인한다.
 
 #### 바인딩 설치의 파일 복원과 소유 기록 복구
 
