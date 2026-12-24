@@ -123,4 +123,19 @@ class PrepareReloginsTest {
         verify(alerts).blocked(7L, blocked);
         verify(logins, never()).adopt(any(), any(), any());
     }
+
+
+    @Test
+    @DisplayName("저장한 로그인을 해 보다 사이트가 막았으면 넘길 탭이 없어도 로그인 카드에 막힘을 남긴다")
+    void marksCardWhenSiteBlockedWithoutTab() {
+        Relogin blocked = Relogin.skipped("naver.com").withSiteBlocked();
+        ConnectorAction card = mock(ConnectorAction.class);
+        UUID cardId = UUID.randomUUID();
+        when(card.publicId()).thenReturn(cardId);
+
+        relogins.handOver(browser(7L), () -> Optional.of(card), blocked);
+
+        verify(logins).adopt(cardId, browser(7L), blocked);
+        verify(relogin, never()).discard(any(), any());
+    }
 }

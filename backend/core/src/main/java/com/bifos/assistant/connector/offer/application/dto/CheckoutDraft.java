@@ -86,6 +86,16 @@ public record CheckoutDraft(long executionId, long rootId, long connectionId, St
     }
 
 
+    /**
+     * 넘기기가 끝난 뒤 이어 가는 실행의 준비로 옮긴다. 상품 탭 조작과 결제 승인은 이 실행 번호로 허락하므로, 앞 실행 번호를 두면 이어 가는 실행이 거절된다. 시작
+     * 시각은 그대로라 준비 권한(30분)이 늘지 않는다.
+     */
+    public CheckoutDraft movedTo(long executionId, long rootId) {
+        return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
+            checkoutPages, avoidLabels, revision, sheet, ended, handoffId, observedAt, paymentRootId);
+    }
+
+
     public CheckoutDraft handoff(Long id) {
         return new CheckoutDraft(executionId, rootId, connectionId, bindingUpdatedAt, connectionUpdatedAt, startedAt, productTab, productDocument,
             checkoutPages, avoidLabels, revision, sheet, ended, id, observedAt, paymentRootId);

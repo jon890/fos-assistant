@@ -198,6 +198,22 @@ public class SubtaskOfferWaits {
     }
 
 
+    /** 비서가 낸 로그인 카드를 기억한 주문서 준비다. 구매 준비가 낸 카드가 아니면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<PreparationHandoff> preparationOf(Long userId, Long actionId) {
+        for (ProductOffer offer : offers.findByUserIdAndSealedCheckoutDraftIsNotNullOrderByIdDesc(userId)) {
+            var found = draft(offer).filter(read -> offer.status() == OfferStatus.CHOSEN && Objects.equals(read.handoffId(), actionId));
+            if (found.isPresent()) {
+                Long assistant = executions.findById(found.get().rootId()).map(AgentExecution::agentId).orElse(null);
+                Long cardAgent = executions.findById(offer.originExecutionId()).map(AgentExecution::agentId).orElse(null);
+                String code = cardAgent == null || cardAgent.equals(assistant) ? null : agents.findById(cardAgent).map(Agent::code).orElse(null);
+                return Optional.of(new PreparationHandoff(offer.publicId(), clock.instant().isBefore(found.get().expiry()), code));
+            }
+        }
+        return Optional.empty();
+    }
+
+
     /** 다시 찾기를 받을 카드인가. 그 하위 작업의 가장 새 카드이고 시간 지남이어야 한다. 카드 줄을 잠근 트랜잭션에서 부른다. */
     boolean timedOut(ProductOffer offer, Long subtaskId, Instant now) {
         List<ProductOffer> found = offers.findOfSubtask(subtaskId);

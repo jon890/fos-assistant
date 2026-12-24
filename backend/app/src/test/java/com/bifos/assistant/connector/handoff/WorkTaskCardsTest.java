@@ -927,8 +927,27 @@ class WorkTaskCardsTest {
         assertThat(reopenOf(older)).isEqualTo(LoginReopen.BLOCKED);
         assertNotReopenable(older);
 
-        blocks.blocked(newer, owner.id(), "example.net");
-        assertThat(loginCards.findByPublicId(newer).orElseThrow().loginSite()).as("처음 적은 사이트가 남는다").isEqualTo("example.org");
+        blocks.blocked(newer, owner.id(), "");
+        assertThat(loginCards.findByPublicId(newer).orElseThrow().loginSite()).as("사이트를 모르는 막힘은 적힌 사이트를 지우지 않는다").isEqualTo("example.org");
+    }
+
+
+    @Test
+    @DisplayName("카드에 판매처의 사이트가 먼저 적혔어도 막힐 때 실제 로그인 사이트로 바꿔, 같은 로그인 사이트의 앞 카드를 다시 열 수 없다")
+    void blockedCardTakesActualLoginSite() {
+        enableLoginLoop();
+        var older = loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        var newer = withoutSite(loginCard(null));
+        assertThat(jdbc.update("UPDATE connector_action SET login_site = 'example.net' WHERE id = ?", loginCards.findByPublicId(newer).orElseThrow().id()))
+            .isOne();
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+
+        blocks.blocked(newer, owner.id(), "example.org");
+
+        assertThat(loginCards.findByPublicId(newer).orElseThrow().loginSite()).isEqualTo("example.org");
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(older);
     }
 
 

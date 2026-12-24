@@ -13,6 +13,7 @@ import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -34,8 +35,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LoginReopens {
 
+    private static final String PRESSED = "로그인 카드가 시간이 지나 닫혔고, 사용자가 방금 그 카드에서 \"다시 열기\" 를 눌렀다. 로그인을 마친 것은 아니다. ";
+
     /** 비서와 하위 작업의 이어 가는 실행에 함께 주는 글이다. 사용자가 넣은 값과 카드의 화면 글은 담지 않는다. */
-    public static final String INSTRUCTION = "로그인 카드가 시간이 지나 닫혔고, 사용자가 방금 그 카드에서 \"다시 열기\" 를 눌렀다. 로그인을 마친 것은 아니다. "
+    public static final String INSTRUCTION = PRESSED
         + "멈춘 일을 이어서 한다. 앞에서 읽은 화면과 요소 번호는 오래됐으니 쓰지 않고, 화면을 새로 열어 지금 로그인됐는지부터 본다. "
         + "이미 끝낸 단계는 되풀이하지 않는다. 그사이 대화에서 이 부탁을 이미 끝냈으면 다시 하지 않고 끝났다고 알린다. "
         + "로그인이 필요하면 browser_login_needed 를 로그인 주소(url)와 이 일의 계정 화면 주소(account)로 부른다. "
@@ -49,6 +52,29 @@ public class LoginReopens {
 
     /** 사이트가 막은 카드 하나의 번호와 사이트다. */
     private record Block(Long cardId, String site) {
+    }
+
+
+    /**
+     * 이어 가는 실행에 줄 글이다. 구매 준비가 낸 카드면 같은 상품 카드로 준비를 다시 하게 하고, 상품을 고른 지 30분이 지났으면 다시 고르게 한다.
+     *
+     * @param preparation 그 카드를 기억한 주문서 준비. 구매 준비가 낸 카드가 아니면 비어 있다
+     */
+    public static String instruction(Optional<PreparationHandoff> preparation) {
+        return preparation.map(LoginReopens::instruction).orElse(INSTRUCTION);
+    }
+
+
+    private static String instruction(PreparationHandoff found) {
+        String next = found.live()
+            ? "approval_resume 의 offer 에 그 카드 번호를 넣어 부른다. 서버가 상품 탭부터 다시 열고, 로그인이 필요하면 새 로그인 카드를 띄운다. 로그인 화면을 직접 열지 않는다. "
+                + "결제는 주문서를 읽은 뒤 뜨는 승인 카드에서 사용자가 정한다."
+            : "상품을 고른 지 30분이 지나 그 카드로는 이어 갈 수 없다. 사용자에게 그 까닭을 알리고, 같은 상품의 지금 판매처와 가격을 다시 읽어 prepare_offer 를 다시 부른다. "
+                + "대신 고르거나 주문하지 않는다.";
+        String own = PRESSED + "상품 카드 " + found.offerId() + " 의 주문서 준비가 로그인에서 멈춰 있었다. "
+            + "그사이 대화에서 이 부탁을 이미 끝냈으면 다시 하지 않고 끝났다고 알린다. " + next;
+        return found.cardAgent() == null ? own
+            : found.cardAgent() + " 에게 agent_delegate 로 맡긴다. task 에 카드 번호와 이 지시를 넣는다: " + own;
     }
 
 

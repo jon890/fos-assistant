@@ -1554,6 +1554,43 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("하위 작업의 구매 준비가 낸 로그인 카드가 만료된 뒤 다시 열면 다시 실행 입력에 카드 번호가 있고 상품 탭부터 다시 준비하며, 30분이 지났으면 상품을 다시 고르라고 한다")
+    void reopenExpiredPreparationLogin() throws Exception {
+        useFinalPurchase();
+        showCard(UUID.randomUUID().toString());
+        UUID offerId = onlyCard().offerId();
+        offers.choose(user, offerId, new OfferChoice(0, Map.of("색상", "빨강"), 2), true);
+        background.awaitIdle(Duration.ofSeconds(10));
+        resumeChosenWork();
+        doAnswer(invocation -> {
+            offerArgs.set(invocation.getArgument(3));
+            return CallResult.success(JSON.readTree("{\"status\":\"STOPPED\",\"need\":\"login\",\"tab\":\"TAB1\"}"));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+        var caller = owners.resolve(profile, session, session);
+        resumes.resume(user, caller, null, false, offerId);
+        Instant since = clock.instant();
+        clock.set(since.plusSeconds(1));
+        assertThat(jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = 'LOGIN_EXPIRED', login_dispatch = 'REOPENED'"
+            + " where user_id = ? and handoff_need = 'LOGIN'", Timestamp.from(clock.instant()), user.id())).isOne();
+        clock.set(since.plusSeconds(2));
+        jdbc.update("update delegated_subtask set resumed_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
+
+        assertThat(waits.of(subtaskId, since).inputs()).singleElement().asString()
+            .contains("다시 열기").contains("상품 카드 " + offerId).contains("approval_resume");
+        clock.set(since.plus(Duration.ofMinutes(31)));
+        assertThat(waits.of(subtaskId, since).inputs()).singleElement().asString().contains("30분이 지나").contains("prepare_offer");
+        assertThat(resumes.resume(user, caller, null, false, offerId)).contains("30분이 지나");
+        clock.set(since.plusSeconds(3));
+
+        offerArgs.set(null);
+        resumes.resume(user, caller, null, false, offerId);
+        assertThat(offerArgs.get()).as("상품 탭부터 다시 연다").contains("\"stage\":\"START\"");
+        assertThat(jdbc.queryForObject("select count(*) from connector_action where user_id = ? and handoff_need = 'LOGIN'", Long.class, user.id()))
+            .as("새 로그인 카드가 뜬다").isEqualTo(2);
+    }
+
+
+    @Test
     @DisplayName("준비 권한(30분)이 끝난 막힌 준비 넘기기의 다시 하기는 거절하고 넘기기를 열어 두며, 그 카드는 시간 지남이라 다시 찾기가 열린다")
     void retryAfterPreparationExpiredOpensRetrySearch() throws Exception {
         useFinalPurchase();

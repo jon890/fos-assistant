@@ -103,7 +103,7 @@ class LoginCardExpirySweepTest {
 
         assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isTrue();
 
-        verify(handoffs).noteLoginSite(card, owner, "example.org");
+        verify(handoffs).correctLoginSite(card, owner, "example.org");
     }
 
 

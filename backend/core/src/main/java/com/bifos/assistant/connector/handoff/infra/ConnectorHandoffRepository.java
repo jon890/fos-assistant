@@ -373,6 +373,19 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
 
     /**
+     * 로그인 진행 기록이 아는 실제 로그인 화면의 사이트로 바꾼다. 카드를 낼 때 적은 판매처나 선언의 사이트가 로그인 도메인과 다를 수 있다.
+     *
+     * @param site 등록 도메인
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginSite = :site
+        where a.publicId = :card and a.userId = :owner and a.handoff.need = LOGIN
+        """)
+    int correctLoginSite(@Param("card") UUID card, @Param("owner") Long owner, @Param("site") String site);
+
+
+    /**
      * 사이트가 로그인을 막았다는 표시를 카드에 남긴다. 성공을 먼저 확인했거나 이미 표시한 카드는 바꾸지 않는다. 판단이 만료보다 늦게 끝났으면 다시 열 수 있게 닫힌
      * 카드도 막힘으로 바꾼다. 이미 다시 연 카드는 그대로 둔다.
      */

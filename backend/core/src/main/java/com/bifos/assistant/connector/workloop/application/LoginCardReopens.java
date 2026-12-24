@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -43,6 +44,7 @@ public class LoginCardReopens {
     private final Subtasks subtasks;
     private final SubtaskScheduler scheduler;
     private final TransactionTemplate transactions;
+    private final SubtaskOfferWaits preparations;
 
 
     /** 이 요청이 바꾼 것이다. */
@@ -120,7 +122,8 @@ public class LoginCardReopens {
 
     /** 같은 대화에서 카드가 있던 답을 이어 간다. 대화가 답하는 중이거나 배포 중이면 끝날 때까지 미룬다. */
     private void continueConversation(CurrentUser user, ConnectorAction card) {
-        var request = new LoginContinuationRequest(user, card.conversationId(), card.originExecutionId(), LoginReopens.INSTRUCTION,
+        String text = LoginReopens.instruction(preparations.preparationOf(user.id(), card.id()));
+        var request = new LoginContinuationRequest(user, card.conversationId(), card.originExecutionId(), text,
             () -> move(card, LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED), null,
             () -> move(card, LoginCardDispatch.REOPENED, LoginCardDispatch.REOPENABLE));
         continuation.resumeWhenIdle(request, () -> giveBack(card));
