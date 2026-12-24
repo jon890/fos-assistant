@@ -62,7 +62,7 @@ class ModelTraceEndpointTest {
     private static final List<String> SIGNED = List.of("kind", "root_session_id", "session_id", "turn_id", "request_id",
         "sequence", "started_at", "ended_at", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens",
         "reasoning_tokens", "cache_write_tokens", "describe_calls", "expected");
-    /** {@code hermes/tests/test_fos_ctx_model_calls.py} 의 확인 값과 같다. */
+    /** {@code hermes/plugins/fos-ctx/tests/test_model_calls.py} 의 확인 값과 같다. */
     static final String VECTOR_KEY = "2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b";
     static final String VECTOR_SIG = "7e58dafa1750ee8d8083f262b6334d0422ec68d26cfb12d92ccd5749905cb3ce";
 
