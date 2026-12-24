@@ -31,6 +31,8 @@ final class PageReadScript {
     private static final int MAX_FIELD_VALUES = 16_000;
     /** 모델에 줄 요소 수의 상한이다. */
     static final int MAX_ELEMENTS = 150;
+    /** 끼워진 화면에서 더하는 요소 수의 상한이다. {@link #MAX_ELEMENTS} 와 따로 센다. */
+    static final int MAX_FRAME_ELEMENTS = 50;
     /**
      * 요소가 상한을 넘은 화면에서 더 넣을 사람만 할 단추와 링크 수의 상한이다. 구매·결제 단추가 긴 메뉴 뒤에 있어도 넘기기 카드를 띄울 수 있게 한다(「PR3
      * 사람 몫 자동 멈춤」).
@@ -51,8 +53,8 @@ final class PageReadScript {
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 화면을 잠근 규칙의 코드 모양이다. */
     private static final Pattern PAYMENT_RULE = Pattern.compile("^[a-z_]{1,40}(?::[a-z_]{1,40}(?:,[a-z_]{1,40}){0,15})?$");
-    /** 식이 문서 차례대로 매긴 요소 번호다. */
-    private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    /** 식이 문서 차례대로 매긴 요소 번호다. 같은 등록 도메인의 끼워진 화면의 요소에는 화면 번호({@code f<화면>})가 앞에 붙는다. */
+    private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final List<String> REASONS = List.of("secret", "payment", "blocked");
     /** 지금 눌리지 않는 까닭이다. 다른 요소가 덮음, 접힌 상자 안, 꺼짐 차례다. */
     private static final Set<String> BLOCKS = Set.of("covered", "folded", "disabled");
@@ -106,13 +108,19 @@ final class PageReadScript {
             && value.path("authentication_required").isBoolean() && !value.path("authentication_required").asBoolean();
         int payments = 0;
         int others = 0;
+        int framed = 0;
         for (JsonNode row : value.path("elements")) {
             String kind = row.path("kind").asString("");
             String ref = row.path("ref").asString("");
             if (!KINDS.contains(kind) || !REF.matcher(ref).matches()) {
                 continue;
             }
-            if (elements.size() >= MAX_ELEMENTS) {
+            if (ref.startsWith("f")) {
+                if (framed >= MAX_FRAME_ELEMENTS) {
+                    continue;
+                }
+                framed++;
+            } else if (elements.size() - framed >= MAX_ELEMENTS) {
                 // 상품 아래쪽의 구매 준비 단추(위임 가능하고 사람 몫이 아닌 단추)도 읽기 식에서 결제 단추와 같은 몫으로 남긴다.
                 boolean purchase = row.path("delegatable").asBoolean(false) && !row.path("human_only").asBoolean(false);
                 boolean payment = purchase || "payment".equals(row.path("reason").asString(""));

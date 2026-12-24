@@ -113,6 +113,25 @@ class LoginReadsTest {
 
 
     @Test
+    @DisplayName("끼워진 화면에 요소가 상한보다 많아도 비서가 누르려는 링크는 요약에 담아 로그인 화면인지 판단하게 한다")
+    void keepsWantedElementOfInnerFrame() {
+        String inner = "https://auth.shop.example.com/frame";
+        List<Map<String, Object>> rows = new ArrayList<>(IntStream.range(0, 70).mapToObj(LoginReadsTest::input).toList());
+        rows.add(Map.of("n", 70, "tag", "a", "type", "", "label", "간편 로그인"));
+        Map<String, Object> screen = screen(false, inner, 2000, rows, 1);
+        screen.put("refs", List.of(Map.of("ref", "f12e71", "n", 70)));
+        JsonNode result = JSON.valueToTree(Map.of("documents", List.of(Map.of("url", URL)), "frames", List.of(
+            Map.of("frameId", "TOP", "form", form(URL), "screen", screen(true, URL, 1000.5, List.of(input(0)), 1)),
+            Map.of("frameId", "F1", "form", form(inner), "screen", screen))));
+
+        LoginScreenDigest digest = LoginReads.digest(result);
+
+        assertThat(digest.elements()).filteredOn(element -> element.frame() == 1).hasSize(LoginReads.INNER_ELEMENTS)
+            .extracting(LoginScreenDigest.Element::label).contains("간편 로그인");
+    }
+
+
+    @Test
     @DisplayName("이력서 편집처럼 입력 칸이 상한보다 많은 화면도 요약을 읽고, 로그인 칸은 없는 것으로 본다")
     void readsScreenWithManyFields() {
         List<Map<String, Object>> fields = IntStream.rangeClosed(0, LoginReads.MAX_FIELDS)

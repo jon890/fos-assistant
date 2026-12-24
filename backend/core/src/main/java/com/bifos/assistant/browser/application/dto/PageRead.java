@@ -251,7 +251,15 @@ public record PageRead(
             || !state(found.get(0)).equals(state(target.get()))) {
             return Optional.empty();
         }
-        return Optional.of(String.valueOf(found.get(0).get("ref")));
+        String moved = String.valueOf(found.get(0).get("ref"));
+        // 앞 단계 뒤에 다른 화면에만 남은 같은 이름의 요소는 그 대상이 아니다
+        return frameOf(moved).equals(frameOf(ref)) ? Optional.of(moved) : Optional.empty();
+    }
+
+
+    /** 요소 번호에서 끼워진 화면의 번호 부분이다. 최상위 요소면 빈 글이다. */
+    private static String frameOf(String ref) {
+        return ref.substring(0, Math.max(0, ref.indexOf('e')));
     }
 
 

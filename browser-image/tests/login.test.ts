@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { frameNumber } from "../service/frames.ts";
 import { BrowserWindows } from "../service/windows.ts";
 import test from "node:test";
 import { StreamCodec } from "../service/stream-codec.ts";
@@ -1251,6 +1252,27 @@ test(
             (element) => element.type === "password",
           ),
         );
+      },
+    );
+    await t.test(
+      "비서의 읽기가 끼워진 화면에 붙인 번호는 그 화면의 요소만 가리키고, 그 화면이 새로 열린 뒤에는 아무것도 가리키지 않는다",
+      async () => {
+        html.set("/form", "<button>안쪽</button>");
+        const loaded = await load(
+          '<button>바깥</button><iframe src="/form"></iframe>'.repeat(2),
+        );
+        const refOf = (index: number) => {
+          const { id, loader } = loaded.documents[index];
+          return `f${frameNumber(id, loader)}e1`;
+        };
+        const refs = [refOf(1), refOf(2)];
+        const pointed = (result: typeof loaded) =>
+          result.frames.map((each) => each.screen.refs.map(({ ref }) => ref));
+        const again = await read("login", { refs });
+        assert.deepEqual(pointed(again), [[], [refs[0]], [refs[1]]]);
+        await page.frames()[1].goto(page.frames()[1].url());
+        const reopened = await read("login", { refs });
+        assert.deepEqual(pointed(reopened), [[], [], [refs[1]]]);
       },
     );
     await t.test(

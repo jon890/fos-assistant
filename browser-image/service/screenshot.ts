@@ -1,16 +1,16 @@
 import type { CDPSession, Page, Protocol } from "playwright-core";
+import { mergeFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 
 const expression = pageExpression();
 const maxEncoded = Math.floor((2 * 1024 * 1024 * 4) / 3);
-interface PageValue {
+type PageValue = Parameters<typeof mergeFrames>[2] & {
   url: string;
-  document: string;
   secret_filled: boolean;
   frames_truncated: boolean;
   frames: string[];
-}
+};
 
 export function safePhoto(
   value: Partial<PageValue>,
@@ -102,6 +102,7 @@ export async function readScreen(
   if (documentUrl?.startsWith("chrome-error://"))
     throw new ScreenFailure("page_unreachable");
   if (beforeUrl !== documentUrl) throw new ScreenFailure("page_changed");
+  if (!photo) await mergeFrames(session, frameTree, value);
   const readable = (url: string) => {
     try {
       allowSite(url, rules);

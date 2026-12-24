@@ -1846,6 +1846,8 @@ const readPage = (
     elements.forEach((row, index) => {
       const blocked = blockOf(nodes[index]);
       row.pressable = !blocked;
+      // 끼워진 화면이면 바깥 문서에서 그 자리가 덮였는지 frames.ts 가 다시 본다
+      if (command?.inner) row.at = parts.shownPoint(nodes[index]);
       if (blocked) row.blocked_by = blocked;
     });
   }
@@ -2115,7 +2117,9 @@ const readPage = (
     return { ok: document.activeElement === el, url: location.href };
   }
   const loginFields = [];
-  if (command?.fieldValues === true) {
+  // 끼워진 화면의 읽기다. 칸의 값은 주지 않고 값이 있는지만 알린다
+  const inner = command?.inner === true;
+  if (command?.fieldValues === true || inner) {
     // 요약이 보지 못하는 끼워진 문서나 shadow DOM 에 입력 칸이 있으면 값은 주지 않는다.
     const uninspected = (root, depth) =>
       Array.from(root.querySelectorAll("*")).some(
@@ -2129,6 +2133,7 @@ const readPage = (
               uninspected(el.shadowRoot, depth + 1))),
       );
     const hardBlocked =
+      inner ||
       authentication ||
       orderScreen() ||
       !submittableAddress(location.href) ||
@@ -2230,6 +2235,8 @@ const readPage = (
   return {
     payment_screen: paymentScreen,
     ...(paymentRule ? { payment_rule: paymentRule } : {}),
+    // 끼워진 화면과 합쳐 읽어도 되는가. frames.ts 만 보고 응답에는 넣지 않는다
+    mergeable: !purchaseAssigned && !authentication && !orderScreen(),
     authentication_required: authentication,
     secret_filled: secretFilled,
     frames,

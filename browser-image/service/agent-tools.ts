@@ -25,7 +25,7 @@ export const limits = {
 } as const;
 
 /** 읽기 결과의 요소 번호(ref) 모양이다. */
-const REF_PATTERN = "^e[1-9][0-9]{0,3}$";
+const REF_PATTERN = "^(f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$";
 
 /** 화면에서 사람에게 넘기는 동작과 조작 결과를 확인하는 방법이다. 설명과 안내 글이 함께 쓴다. */
 const SENSITIVE_ACTION =

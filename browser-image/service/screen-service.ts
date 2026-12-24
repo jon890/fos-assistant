@@ -654,6 +654,7 @@ export class ScreenService {
                 delegated === true && body.purchaseAssigned === true,
                 remaining,
                 ended,
+                body.purchaseAssigned !== true,
               ),
               () => ended.aborted,
             );

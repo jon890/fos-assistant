@@ -82,6 +82,17 @@ export const screenParts = () => {
       ? null
       : document.elementFromPoint(x, y);
 
+  /** 요소를 누를 자리다. 지금 보이는 영역 밖이면 null 이다. */
+  const shownPoint = (el) => {
+    const point = pointOf(el);
+    const inside =
+      point.x >= 0 &&
+      point.y >= 0 &&
+      point.x < innerWidth &&
+      point.y < innerHeight;
+    return inside ? point : null;
+  };
+
   const wide = (layer) => {
     const box = layer.getBoundingClientRect();
     return (
@@ -258,7 +269,7 @@ export const screenParts = () => {
     labelText,
     caption,
     topAt,
-    wide,
+    shownPoint,
     blockOf,
   };
 };

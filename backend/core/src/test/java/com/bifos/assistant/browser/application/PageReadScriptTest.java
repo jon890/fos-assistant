@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -252,6 +253,30 @@ class PageReadScriptTest {
     private static String row(int ref, String kind, String label, String reason) {
         String human = reason == null ? "" : ",\"human_only\":true,\"reason\":\"" + reason + "\"";
         return "{\"ref\":\"e" + ref + "\",\"kind\":\"" + kind + "\",\"label\":\"" + label + "\"" + human + "},";
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면의 요소는 최상위 요소의 상한과 따로 50개까지 담고, 앞 단계 뒤에 다른 화면에만 남은 같은 이름의 단추는 그 대상으로 보지 않는다")
+    void keepsFrameElementsApart() {
+        StringBuilder rows = new StringBuilder();
+        IntStream.rangeClosed(1, 160).forEach(n -> rows.append(row(n, "button", "바깥 " + n, null)));
+        IntStream.rangeClosed(1, 60).forEach(n -> rows.append(row(n, "button", "안쪽 " + n, null).replace("\"ref\":\"e", "\"ref\":\"f12e")));
+        PageRead many = read(page(rows.toString()));
+
+        assertThat(many.elements()).hasSize(200).filteredOn(element -> String.valueOf(element.get("ref")).startsWith("f")).hasSize(50);
+
+        PageRead before = read(page(row(1, "button", "확인", null)));
+        PageRead moved = read(page(row(2, "button", "확인", null)));
+        PageRead inner = read(page(row(1, "button", "확인", null).replace("\"ref\":\"e", "\"ref\":\"f12e")));
+        assertThat(before.locate(moved, "e1")).contains("e2");
+        assertThat(before.locate(inner, "e1")).isEmpty();
+    }
+
+
+    private static String page(String rows) {
+        return "{\"result\":{\"value\":{\"url\":\"https://a.example.com/\",\"document\":\"1\",\"text\":\"\",\"elements\":["
+            + rows.replaceAll(",$", "") + "]}}}";
     }
 
 
