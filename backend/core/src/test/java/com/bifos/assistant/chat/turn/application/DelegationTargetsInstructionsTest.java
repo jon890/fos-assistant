@@ -184,10 +184,24 @@ class DelegationTargetsInstructionsTest {
         assertThat(instructions.section(DAD, 10L))
             .contains("그 기록에 남길지 답의 마지막에 한 번 묻는다", "답하기 전에는 저장을 맡기지 않는다",
                 "이미 남겨 달라고 했거나 이 대화에서 남기지 않겠다고 했으면 묻지 않는다",
-                "남길 것은 두세 문장 요약과 자료의 링크다", "자료의 문장을 옮기거나 끝만 바꾸지 않고 새로 쓴다",
-                "표나 목록의 항목을 하나씩 적어 넘기지 않는다", "어느 기록에 붙였는지 그 기록의 이름을 적는다",
-                "저장하지 않은 것이 저장된 것처럼 읽히게 쓰지 않는다",
-                "요약 문장에도 사용자가 이름을 말하지 않은 회사나 항목의 이름과 수치를 넣지 않는다", "어디서 승인해야 반영되는지도 적는다");
+                "어느 기록에 붙였는지 그 기록의 이름을 적는다", "저장하지 않은 것이 저장된 것처럼 읽히게 쓰지 않는다",
+                "어디서 승인해야 반영되는지도 적는다");
+    }
+
+
+    @Test
+    @DisplayName("요약과 링크만 넘기는 규칙은 글에서 배운 점을 남길 때만 쓰고, 결제 내역이나 일정은 항목의 값을 모두 적어 맡기게 한다")
+    void summarizesOnlyLearningsAndHandsOverEveryItem() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "가계부 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .containsSubsequence(
+                "글이나 해설을 읽고 배운 점을 남길 때는 두세 문장 요약과 자료의 링크만 남긴다",
+                "자료의 문장을 옮기거나 끝만 바꾸지 않고 새로 쓰고",
+                "항목 자체를 옮기는 일에는 바로 앞의 요약 규칙을 쓰지 않는다",
+                "날짜, 이름, 금액 같은 값을 하나도 빼지 않고 모두 적어 맡긴다")
+            .doesNotContain("표나 목록의 항목을 하나씩 적어 넘기지 않는다");
     }
 
 
