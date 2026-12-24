@@ -564,12 +564,12 @@ claim 뒤 조회·auth·quota 대기와 금융 queue callback에서 만료 및 �
 claimApproval은 검증된 `ClaimedApproval={beforeSend:()=>void, deadlineMs:number}`를 반환한다. deadlineMs는 응답과 ticket expiresAt를 한 번 대조한 직후 `clock.now()+max(0,expiresAt-max(Date.now(),clock.now()))`로 변환한 절대 deadline이며 immutable이다.
 `financial(method,path,body,authorization:(()=>void)|ClaimedApproval)`은 기존 callback 인자를 계속 받는다. 새 일반/조건 호출부는 ClaimedApproval을 넘기며 `min(clock.now()+timeoutMs,deadlineMs)`를 auth·quota·fetch·본문 읽기에 적용한다. 다른 모듈은 ticket을 재파싱하지 않는다.
 큐 안에서 beforeSend와 deadline을 다시 검사한 뒤에만 started=true로 만들고 fetch를 호출한다. 잔여100ms 전송은 같은 deadline에 abort하고 시작 뒤 실패는 UNKNOWN이다. 만료 전에 끝내지 못한 본문 읽기도 abort/cancel하여 UNKNOWN으로 끝내며 추가 전송은 없다.
-Spring의 prepare 응답 읽기 제한2초는 여러 GET 각각의4초와 다르다. 실제 HttpHermesConnectorGuard.prepareClient의 read timeout을 재사용한다.
-cold auth·429 대기로 prepare 응답 읽기가2초를 넘거나1 MiB 초과 응답을 받으면 prepare 실패, snapshot 저장0회·금융0회다. 읽기 제한을 연결 시간을 포함한 전체 처리 deadline이나 모든 준비의2초 내 성공 보장으로 설명하지 않는다.
+Spring의 prepare 응답 읽기 제한17초는 여러 GET 각각의4초와 다르다. 실제 HttpHermesConnectorGuard.prepareClient의 read timeout을 재사용한다.
+cold auth·429 대기로 prepare 응답 읽기가17초를 넘거나1 MiB 초과 응답을 받으면 prepare 실패, snapshot 저장0회·금융0회다. 읽기 제한을 연결 시간을 포함한 전체 처리 deadline이나 모든 준비의17초 내 성공 보장으로 설명하지 않는다.
 
 | 구간 | 논리 호출 상한 | 재시도와 시간 경계 |
 | --- | --- | --- |
-| prepare CREATE | accounts·stocks 각 1, OCO만 prices 1 | READ는 기존 GET 최대 3회 전송 정책, 금융 0회; Spring prepare 읽기 제한 2초 |
+| prepare CREATE | accounts·stocks 각 1, OCO만 prices 1 | READ는 기존 GET 최대 3회 전송 정책, 금융 0회; Spring prepare 읽기 제한 17초 |
 | prepare MODIFY/CANCEL | 상세·accounts·stocks 각 1, MODIFY OCO만 prices 1 | 동일 READ 정책; CANCEL은 prices 0회 |
 | 실행 | claim 1, MODIFY/CANCEL 상세 1, CREATE/MODIFY OCO prices 1 | READ 재시도 예산을 금융 재시도와 분리한다 |
 | 금융 | CREATE/MODIFY POST 1 또는 CANCEL DELETE 1 | retry 0, noAuthRetry; 기존 REQUEST_TIMEOUT_MS와 ticket 남은 시간 중 짧은 deadline |
@@ -785,7 +785,7 @@ ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서
 검사가 지키는 결론이다.
 
 - 준비는 TX 밖에서 한 번 부르고, 사용자 잠금 아래에서 맥락을 다시 본 뒤 PENDING 줄, 암호화한 snapshot, 알림을 같은 TX 로 남긴다. 저장 summary 의 leg 와 단위는 open 한 실행 원문과 같다.
-- 준비 응답이 Spring 의 준비 읽기 제한(2초)을 넘으면 줄·snapshot·알림을 남기지 않고, 늦게 끝난 준비 결과도 저장하지 않는다.
+- 준비 응답이 2초를 넘겨도 읽기 제한 안이면 승인 줄 하나를 만든다. 제한이나 준비 기한을 넘으면 줄·snapshot·알림을 남기지 않고, 늦게 끝난 준비 결과도 저장하지 않는다. 제한과 기한의 값은 [이름 대응](../connector-policy/flow.md#이름-대응) 이 갖는다.
 - 승인은 저장 원문을 그대로 보내고 준비와 UUID 생성을 다시 하지 않는다. 생성·정정은 금융 POST 1회, 취소는 DELETE 1회이고 같은 ticket 의 replay 는 0회다.
 - 같은 의도는 clientOrderId 나 기대 원주문만 달라도 실제 `ConnectorFinancialConflicts` 가 PENDING·EXECUTING·UNKNOWN 으로 막는다. 다른 종목과 다른 대상 ID 는 막지 않는다. `supersedes_unknown_action_id` 는 NULL 이다. 막힌 새 요청도 읽기 전용 준비는 한 번 지난다.
 - 429·5xx·timeout·끊김·불량 2xx·allowlist 밖 code 는 UNKNOWN 이고 공식 거절은 FAILED 다. 생성 응답의 clientOrderId 가 빠지거나 null 이어도 성공이다. UNKNOWN 뒤 ticket 재발급과 추가 전송은 0회다.
