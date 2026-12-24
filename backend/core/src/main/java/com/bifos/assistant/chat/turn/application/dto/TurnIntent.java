@@ -137,6 +137,11 @@ public sealed interface TurnIntent {
         }
 
 
+        public Fresh withParts(SentParts value) {
+            return new Fresh(pendingIds, carriedMessageIds, questionText, value, savedQuestionId, cardInstruction, planChoices, firstSentAt);
+        }
+
+
         public Fresh withPlanChoices(String section) {
             return new Fresh(pendingIds, carriedMessageIds, questionText, parts, savedQuestionId, cardInstruction, section, firstSentAt);
         }
