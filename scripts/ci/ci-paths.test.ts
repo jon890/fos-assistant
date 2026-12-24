@@ -50,10 +50,12 @@ test("로컬 검증 스택은 예전 위치처럼 무거운 job 을 건너뛰고
   assert.deepEqual(running(["infra/other/example.yml"]), JOBS);
 });
 
-test("로컬 Hermes 이미지의 Claude Code 버전을 바꾸면 모델 목록을 읽어 보는 hermes 검사를 돌린다", () => {
-  assert.deepEqual(running(["infra/local/claude-code/package.json"]), [
-    "hermes",
-  ]);
+test("로컬 Hermes 이미지의 Dockerfile 이나 Claude Code 버전을 바꾸면 그 파일을 읽는 hermes 검사를 돌린다", () => {
+  for (const file of [
+    "infra/local/hermes.Dockerfile",
+    "infra/local/claude-code/package.json",
+  ])
+    assert.deepEqual(running([file]), ["hermes"], file);
 });
 
 test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", () => {
