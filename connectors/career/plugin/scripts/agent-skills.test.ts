@@ -351,7 +351,9 @@ test("공고 추천에서 저장을 고르면 역할 선호를 기억에 먼저 
   );
   expect(prepare).toContain("파일에 쓴 것은 기억에 저장한 것이 아니다");
   // 옛 본문을 그대로 다시 저장하면 도구가 이미 안다고 답해, 바꾼 기준이 빠졌는데도 저장했다고 알린다.
-  expect(prepare).toContain("기존 본문에 그 변경을 반영한 전체 본문을 준비한다");
+  expect(prepare).toContain(
+    "기존 본문에 그 변경을 반영한 전체 본문을 준비한다",
+  );
   expect(prepare).toContain("저장을 고르지 않았으면 기억에 남기지 않고");
   expect(prepare).toContain("`status=similar_found`");
   expect(prepare).toContain("`status=profile_field`");
