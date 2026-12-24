@@ -51,7 +51,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkViews {
 
     /** 사이트가 막아 멈춘 줄의 까닭 뒤에 붙인다. 맡은 에이전트의 글이 아니라 서버의 지시라 감싸지 않는다. */
-    static final String SITE_BLOCKED_NOTE = "브라우저로 연 화면에서 사이트가 접근을 막아 멈췄다. 이 사이트를 직접 다시 열거나 이 사이트를 여는 일을 다시 맡기지 않는다.";
+    static final String SITE_BLOCKED_NOTE = "브라우저로 열었을 때 사이트가 접근을 막아 멈췄다. 이 사이트를 직접 다시 열거나 이 사이트를 여는 일을 다시 맡기지 않는다.";
 
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
