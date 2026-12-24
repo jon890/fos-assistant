@@ -55,8 +55,8 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @RequiredArgsConstructor
 public class ContextAssembler implements OmittedMemories {
-    private static final String GROUP_HEADER = "# 우리 그룹이 함께 아는 것";
-    private static final String USER_HEADER = "# 지금 묻는 사람에 대해 아는 것";
+    static final String GROUP_HEADER = "# 우리 그룹이 함께 아는 것";
+    static final String USER_HEADER = "# 지금 묻는 사람에 대해 아는 것";
     static final String TOOL_CALL_INSTRUCTIONS = """
             # 도구 호출
 
@@ -93,7 +93,7 @@ public class ContextAssembler implements OmittedMemories {
      * 요약 구역의 머리 줄과 안내 글이다. 구역을 고르는 규칙은 {@code docs/features/memory/memory/flow.md} 의 「요약 구역」 이, 계획과 세금 답에 사정을 먼저 쓰라는 안내는
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION40 이 갖는다.
      */
-    private static final String FACTS_HEADER = """
+    static final String FACTS_HEADER = """
             # 지금 묻는 사람에 대해 기억한 것
 
             아래는 이 사람에 대해 기억한 것의 요약이다. 요약만으로 답할 수 있으면 그 줄의 상세를 읽는 memory_read 는 부르지 않는다. 상세가 필요하면 줄의 번호로 memory_read 를 불러 읽는다.
@@ -112,7 +112,7 @@ public class ContextAssembler implements OmittedMemories {
             이 실행이 읽고 남길 수 있는 기억 영역이다. 아래 줄의 괄호 안 key 가 그 기억이 있는 영역이다. 새로 남길 때는 주제에 맞는 영역의 key 를 collection 으로 준다.
             """.stripTrailing();
 
-    private static final String INDEX_HEADER = """
+    static final String INDEX_HEADER = """
             # 더 물어볼 수 있는 것
 
             아래는 제목만 적은 것이다. 필요하면 memory_read 도구로 본문을 읽는다.
