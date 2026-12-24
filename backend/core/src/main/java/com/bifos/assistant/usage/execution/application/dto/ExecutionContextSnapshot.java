@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.application.dto;
 
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.util.List;
 
 /**
@@ -17,6 +18,8 @@ import java.util.List;
  * <p>{@code fromUnattendedWork} 는 사람이 시작하지 않은 일에서 나온 실행인지다. 문맥을 이 값으로 조립했으므로 같은 값을 실행 줄에 적는다.
  *
  * <p>{@code viewOnly} 는 바깥 서비스를 보기만 하는 실행인지다. 뒤따르는 실행이 이 값을 물려받는다.
+ *
+ * <p>{@code quotaScope} 는 하루 한도의 어느 쪽에 드는 실행인지다. 모델을 정한 뒤에야 알 수 있어 {@link #withQuotaScope} 로 적는다.
  */
 public record ExecutionContextSnapshot(
     Long contextChars,
@@ -25,10 +28,26 @@ public record ExecutionContextSnapshot(
     Integer contextOmittedItems,
     List<ContextSourceRef> sources,
     Boolean fromUnattendedWork,
-    Boolean viewOnly) {
+    Boolean viewOnly,
+    QuotaScope quotaScope) {
 
     public ExecutionContextSnapshot {
         sources = sources == null ? List.of() : List.copyOf(sources);
+    }
+
+
+    /** 모델을 정하기 전의 상태다. */
+    public ExecutionContextSnapshot(
+        Long contextChars, String runtimeFingerprint, String instructionsHash, Integer contextOmittedItems, List<ContextSourceRef> sources,
+        Boolean fromUnattendedWork, Boolean viewOnly) {
+        this(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, null);
+    }
+
+
+    /** 하루 한도의 어느 쪽에 드는지를 적은 새 값을 낸다. */
+    public ExecutionContextSnapshot withQuotaScope(QuotaScope scope) {
+        return new ExecutionContextSnapshot(
+            contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, scope);
     }
 
 
@@ -41,7 +60,7 @@ public record ExecutionContextSnapshot(
 
     /** 사람이 시작하지 않은 일에서 나왔는지를 적은 새 값을 낸다. */
     public ExecutionContextSnapshot withOrigin(boolean fromUnattended) {
-        return new ExecutionContextSnapshot(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattended, viewOnly);
+        return new ExecutionContextSnapshot(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattended, viewOnly, quotaScope);
     }
 
 

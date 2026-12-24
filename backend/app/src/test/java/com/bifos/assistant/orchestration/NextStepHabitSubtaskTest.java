@@ -144,7 +144,7 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
         assertThat(asks.ask(dad.id(), askId, cardQuestion())).isEqualTo(AskOutcome.OPENED);
         ChatMessage said = messages.save(ChatMessage.fromUser(human.conversationId(), dad.id(), "국민카드로 해 줘", Instant.now().plusSeconds(1)));
 
-        assertThat(answers.reply(dad.id(), human.conversationId(), said.id(), new RunOrigin(retriedSchedule, false), workId, askId, List.of(List.of("국민카드")))).isTrue();
+        assertThat(answers.reply(dad.id(), human.conversationId(), said.id(), new RunOrigin(retriedSchedule, false, false), workId, askId, List.of(List.of("국민카드")))).isTrue();
         release("고르기");
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "첫 단계가 답을 받아 끝나고 뒤 단계도 끝난다");
 
