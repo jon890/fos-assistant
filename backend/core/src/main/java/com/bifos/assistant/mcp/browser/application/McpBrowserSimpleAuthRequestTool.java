@@ -19,6 +19,8 @@ import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,8 +51,9 @@ public class McpBrowserSimpleAuthRequestTool {
     /** 서버가 여는 항목을 대신 눌러 같은 사이트의 화면이 열렸다. 비서가 화면을 다시 읽는다. */
     public static final String ENTRY_OPENED = "entry_opened";
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
-    private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message");
+    private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "entry", "message", "phone_checked");
     private static final int MAX_APPS = 12;
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 간편인증을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다.";
     private static final String ASK_USER = "대화가 있으면 browser_handoff 에 type identity 로 지금 화면을 넘기고, 없으면 간편인증이 필요해 멈췄다고 짧게 알린다.";
@@ -86,9 +89,14 @@ public class McpBrowserSimpleAuthRequestTool {
         if (message != null && !message.isNull() && !message.isString()) {
             return Optional.empty();
         }
+        JsonNode phoneChecked = arguments.get("phone_checked");
+        if (phoneChecked != null && !phoneChecked.isNull() && !phoneChecked.isBoolean()) {
+            return Optional.empty();
+        }
+        boolean checked = phoneChecked != null && phoneChecked.asBoolean(false);
         String guide = message == null || message.isNull() ? null : message.asString();
         if (!arguments.has("apps") && !arguments.has("fields") && !arguments.has("submit")) {
-            return entry != null && ref(entry) ? Optional.of(new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, entry.asString()), guide))
+            return entry != null && ref(entry) ? Optional.of(new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, entry.asString()), guide, checked))
                 : Optional.empty();
         }
         if (!apps.isArray() || apps.isEmpty() || apps.size() > MAX_APPS || !fields.isArray() || fields.size() > SimpleAuthValues.KINDS.size()
@@ -110,7 +118,7 @@ public class McpBrowserSimpleAuthRequestTool {
             fieldRefs.add(new SimpleAuthRequest.Field(field.path("ref").asString(), field.path("kind").asString()));
         }
         return Optional.of(new SimpleAuthCall(new SimpleAuthRequest(appRefs, fieldRefs, arguments.path("submit").asString(),
-            entry == null || entry.isNull() ? null : entry.asString()), guide));
+            entry == null || entry.isNull() ? null : entry.asString()), guide, checked));
     }
 
 
@@ -143,7 +151,7 @@ public class McpBrowserSimpleAuthRequestTool {
         try {
             return tabs.current(caller.browserKey())
                 .map(page -> entryOnly(call.request()) ? openEntry(caller, page.id(), call)
-                    : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message())))
+                    : answer(caller, requests.request(caller.user(), caller.originExecution().id(), page.id(), call.request(), call.message(), call.phoneChecked())))
                 .orElseGet(() -> failure("browser_stopped", "브라우저가 꺼져 있어 간편인증 카드를 띄우지 않았다."));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
@@ -212,6 +220,13 @@ public class McpBrowserSimpleAuthRequestTool {
                 + " 요청했다고 말하지 않고, 확인하지 못했으니 휴대폰에 인증 요청이 왔는지 봐 달라고 알린다. 인증을 다시 요청하지 않는다.");
             case SimpleAuthRequests.UNCONFIRMED_ENDED -> body.put("message", "인증 요청이 갔는지 확인하지 못한 채 카드가 끝났다. 요청했다고 말하지 않고, "
                 + "휴대폰을 먼저 확인하고 온 요청이 없으면 다시 부탁해 달라고 알린다. 인증을 다시 요청하지 않는다.");
+            case SimpleAuthRequests.PREVIOUS_UNCONFIRMED -> {
+                body.put("previous_requested_at", result.previousAt().atZone(SEOUL).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
+                body.put("message", "이 사이트에 previous_requested_at 에 보낸 인증 요청이 갔는지 확인하지 못했다. 두 번 가지 않게 이번에는 보내지 않았고 카드도 띄우지 않았다. "
+                    + "그때 보낸 요청을 두고 사용자가 휴대폰에 온 것이 없다고 이미 말했으면 묻지 말고 phone_checked 를 true 로 적어 지금 다시 부른다. 더 앞선 요청을 두고 한 말은 세지 않는다. 말하지 않았으면 "
+                    + "앞 요청이 갔는지 확인하지 못했다고 알리고, 휴대폰에 인증 요청이 왔는지 한 번 묻고 답을 기다린다. 왔다고 하면 그 요청의 화면은 닫혔을 수 있다고 "
+                    + "알리고 새로 보낼지 묻는다.");
+            }
             case SimpleAuthRequests.EXPIRED -> body.put("message", "인증을 요청했지만 승인을 받지 못한 채 카드가 끝났다. 승인을 받지 못했다고 알리고, "
                 + "다시 하려면 한 번 더 부탁해 달라고 한다. 인증을 다시 요청하지 않는다.");
             case SimpleAuthRequests.ENDED -> body.put("message", "인증을 요청한 화면이 넘어가 카드가 곧 닫힌다. 끝났다고 말하지 않는다. 카드가 닫히면 이어 가라는 메시지가 온다.");
@@ -280,6 +295,9 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "apps, fields, submit 없이 entry 만 적어 부른다. 서버가 그 항목을 확인하고 한 번 대신 누른다(entry_opened). 그러면 화면을 다시 읽어 "
                 + "칸이 보일 때 apps, fields, submit 을 적어 다시 부른다. 서버가 누르지 못하면 화면에서 직접 하는 카드를 띄운다(remote_screen). "
                 + "주소를 열면 바로 보이는 화면이면 넣지 않는다."));
+        properties.put("phone_checked", Map.of("type", "boolean", "description",
+            "마지막으로 보낸 인증 요청이 휴대폰에 왔는지 사용자가 확인했는가. 그 요청을 보낸 뒤에 사용자가 휴대폰에 온 요청이 없다고 말했거나, 온 요청을 확인하고도 새로 보내 달라고 했을 때만 "
+                + "true 다. 다시 해 달라고만 했으면 넣지 않는다. 더 앞선 요청을 두고 한 말로 넣거나 짐작으로 넣지 않는다."));
         properties.put("message", Map.of("type", "string", "description", "사람이 무엇을 하면 되는지 한 문장(40자 안). 값을 적지 않는다."));
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
@@ -294,7 +312,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "브라우저에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
                 + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
                 + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "
-                + "하고 approval_requested 를 준다. 요청이 갔는지 모르면 approval_unconfirmed 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "
+                + "하고 approval_requested 를 준다. 요청이 갔는지 모르면 approval_unconfirmed 를 준다. 앞서 보낸 요청이 갔는지 모르면 보내지 않고 previous_unconfirmed 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "
                 + "인자에 적지 않는다. 카드가 떴으면 사용자가 마칠 때까지 그 화면을 다루지 않는다. isError 면 next 를 따르고, 재시도가 끝나면 message 의 까닭을 알린다.",
             "inputSchema", schema);
     }

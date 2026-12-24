@@ -67,6 +67,12 @@ public class SimpleAuths {
     /** 끝난 기록과 닫힌 표시를 두는 시간이다. 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
 
+    /**
+     * 요청이 갔는지 모른다는 사실을 기억하는 시간이다. 승인 기다림 5분이 끝난 뒤 사람이 알림을 보고 돌아와 다시 부탁할 때까지를 넉넉히 담는다. 그보다 오래된
+     * 요청은 휴대폰에서 이미 끝났다고 보고 묻지 않는다.
+     */
+    static final Duration UNCONFIRMED_LIMIT = Duration.ofMinutes(30);
+
     /** 요청이 갔는지 모른다는 카드 안내다. 승인 기다림부터 끝까지 남는다. */
     public static final String UNSURE = "unsure";
 
@@ -80,7 +86,12 @@ public class SimpleAuths {
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 인증 탭을 다시 열지 못하게 한다. */
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
+    /** 사용자와 사이트마다 마지막 요청이 갔는지 모르면 그 요청을 보낸 때다. 카드가 닫혀도 남아, 새 실행이 묻지 않고 다시 보내지 못하게 한다. */
+    private final Map<Target, Instant> unconfirmed = new ConcurrentHashMap<>();
 
+
+    private record Target(Long userId, String site) {
+    }
 
     /** 진행 기록 하나다. 잠금을 쥔 쪽만 칸을 바꾼다. */
     private static final class Entry {
@@ -287,8 +298,10 @@ public class SimpleAuths {
             entry.usedSaved = usedSaved;
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
             entry.pending = fresh ? merged.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8)) : null;
-            entry.step = Step.APPROVAL;
             entry.notice = requested.get().unsure() ? UNSURE : null;
+            // 단계를 마지막에 바꾼다. 잠금 없이 단계를 읽는 쪽이 보낸 때와 안내를 함께 본다
+            entry.step = Step.APPROVAL;
+            remember(entry);
             settled = true;
             return state(entry);
         } finally {
@@ -298,6 +311,36 @@ public class SimpleAuths {
             merged.wipe();
             saved.wipe();
         }
+    }
+
+
+    /** 방금 보낸 요청이 갔는지 모르면 보낸 때를 기억하고, 갔으면 앞 요청의 기억을 지운다. */
+    private void remember(Entry entry) {
+        Target target = new Target(entry.userId, entry.site);
+        if (entry.requested.unsure()) {
+            unconfirmed.put(target, entry.requestedAt);
+        } else {
+            unconfirmed.remove(target);
+        }
+    }
+
+
+    /** 그 사이트에 마지막으로 보낸 요청이 갔는지 모르면 보낸 때다. 다시 보냈거나 {@link #UNCONFIRMED_LIMIT} 이 지났으면 빈 값이다. */
+    public Optional<Instant> unconfirmedAt(Long userId, String site) {
+        return Optional.ofNullable(unconfirmed.get(new Target(userId, site))).filter(at -> at.plus(UNCONFIRMED_LIMIT).isAfter(clock.instant()));
+    }
+
+
+    /**
+     * 그 사이트에 이미 요청을 보내고 승인을 기다리는 그 사용자의 카드 상태다. 다른 실행이 띄운 카드도 찾는다. 기다릴 시간이 지났으면 빈 값이다. 앞 요청의 결과가
+     * 방금 정해졌어도 놓치지 않게 {@link #unconfirmedAt} 보다 나중에 부른다.
+     */
+    public Optional<SimpleAuthCardState> awaiting(Long userId, String site) {
+        Instant now = clock.instant();
+        return entries.values().stream()
+            .filter(entry -> Objects.equals(entry.userId, userId) && entry.site.equals(site))
+            .filter(entry -> entry.step == Step.APPROVAL && !entry.requestedAt.plus(APPROVAL_LIMIT).isBefore(now))
+            .findFirst().map(this::state);
     }
 
 
@@ -502,6 +545,7 @@ public class SimpleAuths {
             }
         });
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
+        unconfirmed.values().removeIf(at -> !at.plus(UNCONFIRMED_LIMIT).isAfter(now));
     }
 
 

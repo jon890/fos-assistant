@@ -32,6 +32,7 @@ import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -123,7 +124,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
         private Map<String, Object> run() {
-            return tool.request(caller, new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, "e5"), null));
+            return tool.request(caller, new SimpleAuthCall(new SimpleAuthRequest(List.of(), List.of(), null, "e5"), null, false));
         }
     }
 
@@ -219,9 +220,9 @@ class McpBrowserSimpleAuthRequestToolTest {
     void tellsUnconfirmedRequest() {
         EntryCall call = new EntryCall();
         var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
-        when(call.requests.request(call.user, 99L, "T1", request, null)).thenReturn(new SimpleAuthResult("approval_unconfirmed"));
+        when(call.requests.request(call.user, 99L, "T1", request, null, false)).thenReturn(new SimpleAuthResult("approval_unconfirmed"));
 
-        Map<String, Object> result = call.tool.request(call.caller, new SimpleAuthCall(request, null));
+        Map<String, Object> result = call.tool.request(call.caller, new SimpleAuthCall(request, null, false));
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(String.valueOf(result.get("content"))).contains("approval_unconfirmed", "확인하지 못했다", "휴대폰", "다시 요청하지 않는다")
@@ -235,12 +236,44 @@ class McpBrowserSimpleAuthRequestToolTest {
     void tellsUnconfirmedEndedCard() {
         EntryCall call = new EntryCall();
         var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
-        when(call.requests.request(call.user, 99L, "T1", request, null)).thenReturn(new SimpleAuthResult("approval_unconfirmed_ended"));
+        when(call.requests.request(call.user, 99L, "T1", request, null, false)).thenReturn(new SimpleAuthResult("approval_unconfirmed_ended"));
 
-        assertThat(call.tool.request(call.caller, new SimpleAuthCall(request, null)).toString())
+        assertThat(call.tool.request(call.caller, new SimpleAuthCall(request, null, false)).toString())
             .contains("isError=false", "카드가 끝났다", "휴대폰을 먼저 확인", "다시 부탁해 달라고", "요청했다고 말하지 않고")
             .doesNotContain("이어 가라는 메시지가 온다", "카드를 띄웠다");
         verify(call.details).recordSimpleAuth(99L, "call", "approval_unconfirmed_ended");
+    }
+
+
+    @Test
+    @DisplayName("앞 요청이 갔는지 몰라 보내지 않았으면, 이미 온 게 없다고 말한 사용자에게는 다시 묻지 말고 다시 부르고 아니면 휴대폰을 한 번 물으라고 한국 시간과 함께 알린다")
+    void tellsPreviousUnconfirmed() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null, false))
+            .thenReturn(new SimpleAuthResult("previous_unconfirmed", null, Instant.parse("2026-12-25T01:02:03.456Z")));
+
+        assertThat(call.tool.request(call.caller, new SimpleAuthCall(request, null, false)).toString())
+            .contains("isError=false", "previous_unconfirmed", "2026-12-25T10:02:03+09:00", "보내지 않았고 카드도 띄우지 않았다", "phone_checked 를 true", "더 앞선 요청을 두고 한 말은 세지 않는다", "한 번 묻고")
+            .doesNotContain("카드를 띄웠다", "이어 가라는 메시지가 온다");
+        verify(call.details).recordSimpleAuth(99L, "call", "previous_unconfirmed");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 휴대폰을 확인했다는 표시는 참과 거짓만 받고, 적지 않으면 확인하지 않은 것이며, 요청에 그대로 넘긴다")
+    void readsPhoneChecked() {
+        String base = "{\"apps\": [\"e1\"], \"fields\": [], \"submit\": \"e2\"";
+        assertThat(call(base + "}").orElseThrow().phoneChecked()).isFalse();
+        assertThat(call(base + ", \"phone_checked\": null}").orElseThrow().phoneChecked()).isFalse();
+        assertThat(call(base + ", \"phone_checked\": false}").orElseThrow().phoneChecked()).isFalse();
+        SimpleAuthCall checked = call(base + ", \"phone_checked\": true}").orElseThrow();
+        assertThat(checked.phoneChecked()).isTrue();
+        assertThat(call(base + ", \"phone_checked\": \"true\"}")).as("글은 거절").isEmpty();
+
+        EntryCall call = new EntryCall();
+        when(call.requests.request(call.user, 99L, "T1", checked.request(), null, true)).thenReturn(new SimpleAuthResult(SimpleAuthRequests.APPROVAL));
+        assertThat(call.tool.request(call.caller, checked).toString()).contains("approval_requested");
     }
 
 
@@ -249,9 +282,9 @@ class McpBrowserSimpleAuthRequestToolTest {
     void tellsEndedCard() {
         EntryCall call = new EntryCall();
         var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
-        when(call.requests.request(call.user, 99L, "T1", request, null))
+        when(call.requests.request(call.user, 99L, "T1", request, null, false))
             .thenReturn(new SimpleAuthResult("approval_expired"), new SimpleAuthResult("simple_auth_ended"), new SimpleAuthResult("remote_screen"));
-        var args = new SimpleAuthCall(request, null);
+        var args = new SimpleAuthCall(request, null, false);
 
         assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "승인을 받지 못했다고 알리고", "다시 요청하지 않는다");
         assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "끝났다고 말하지 않는다");
@@ -265,9 +298,9 @@ class McpBrowserSimpleAuthRequestToolTest {
         EntryCall call = new EntryCall();
         var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
         String reason = "unlisted_field type=password name=other";
-        when(call.requests.request(call.user, 99L, "T1", request, "비공개 안내"))
+        when(call.requests.request(call.user, 99L, "T1", request, "비공개 안내", false))
             .thenReturn(new SimpleAuthResult(SimpleAuthRequests.REMOTE, reason), new SimpleAuthResult(SimpleAuthRequests.REQUESTED));
-        var args = new SimpleAuthCall(request, "비공개 안내");
+        var args = new SimpleAuthCall(request, "비공개 안내", false);
 
         assertThat(call.tool.request(call.caller, args).toString()).contains(reason).doesNotContain("비공개 안내");
         verify(call.details).recordSimpleAuth(99L, "call", "remote_screen " + reason);
@@ -283,7 +316,7 @@ class McpBrowserSimpleAuthRequestToolTest {
         McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, requests, new SavedLoginProperties(true, false), null, null, null);
 
         Map<String, Object> result = tool.request(mock(McpCaller.class),
-            new SimpleAuthCall(new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null), null));
+            new SimpleAuthCall(new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null), null, false));
 
         assertThat(tool.enabled()).isFalse();
         assertThat(tool.definitions()).isEmpty();
@@ -321,8 +354,8 @@ class McpBrowserSimpleAuthRequestToolTest {
     void retriesCardOnce() {
         EntryCall call = new EntryCall();
         var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
-        when(call.requests.request(call.user, 99L, "T1", request, null)).thenThrow(new IllegalStateException("private-data"));
-        var args = new SimpleAuthCall(request, null);
+        when(call.requests.request(call.user, 99L, "T1", request, null, false)).thenThrow(new IllegalStateException("private-data"));
+        var args = new SimpleAuthCall(request, null, false);
 
         assertThat(call.tool.request(call.caller, args).toString()).contains("remaining_attempts").doesNotContain("private-data");
         assertThat(call.tool.request(call.caller, args).toString()).contains("retry_exhausted", "browser_handoff", "type identity", "tab current");

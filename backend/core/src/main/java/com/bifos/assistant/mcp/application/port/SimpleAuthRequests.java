@@ -18,6 +18,8 @@ public interface SimpleAuthRequests {
     String UNCONFIRMED = "approval_unconfirmed";
     /** 요청이 갔는지 모른 채 카드가 끝났다. 휴대폰을 먼저 확인하고, 온 요청이 없으면 사람이 다시 부탁한다. */
     String UNCONFIRMED_ENDED = "approval_unconfirmed_ended";
+    /** 이 사이트에 앞서 보낸 요청이 갔는지 모른다. 카드를 띄우지도 보내지도 않았다. 사람에게 휴대폰을 확인했는지 먼저 묻는다. */
+    String PREVIOUS_UNCONFIRMED = "previous_unconfirmed";
     /** 요청은 갔지만 승인을 받지 못한 채 카드가 끝났다. */
     String EXPIRED = "approval_expired";
     /** 카드가 화면이 넘어간 것을 봤다. 곧 닫혀 비서가 이어 간다. */
@@ -41,9 +43,10 @@ public interface SimpleAuthRequests {
      * 사이트에 저장한 본인 정보가 있으면 그것으로 요청까지 한다. 카드로 받지 못하는 화면이면 로그인 카드의 원격 화면으로 넘긴다.
      *
      * @param guide 사람이 무엇을 하면 되는지 비서가 쓴 원문. 없으면 null 이다
+     * @param phoneChecked 앞 요청이 휴대폰에 왔는지 사람이 확인했다고 비서가 대화로 판단했는가. 거짓이고 앞 요청이 갔는지 모르면 보내지 않고 {@link #PREVIOUS_UNCONFIRMED} 다
      * @return 이 인터페이스의 상태 가운데 하나. 원격 화면으로 넘긴 로그인 카드가 줄 없이 끝났으면 {@link BrowserLoginRequests} 의 그 상태다
      */
-    SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide);
+    SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide, boolean phoneChecked);
 
 
     /**

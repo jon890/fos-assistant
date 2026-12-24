@@ -333,6 +333,74 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("갔는지 모르는 요청은 카드를 닫아도 보낸 때부터 30분 동안 그 사용자와 그 사이트에서만 기억한다")
+    void remembersUnsureRequestPerUserAndSite() {
+        Instant sentAt = now;
+        submitUnsure();
+        auths.end(key, false);
+
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("카드를 닫은 뒤").contains(sentAt);
+        assertThat(auths.unconfirmedAt(OWNER, "other.example")).as("다른 사이트").isEmpty();
+        assertThat(auths.unconfirmedAt(8L, SITE)).as("다른 사용자").isEmpty();
+
+        now = sentAt.plus(Duration.ofMinutes(30)).minusSeconds(1);
+        auths.expire();
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("30분 직전").contains(sentAt);
+        now = sentAt.plus(Duration.ofMinutes(30));
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("30분").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다시 보낸 요청이 간 것이 확실하면 앞 요청의 기억을 지우고, 보내지 못했으면 남긴다")
+    void forgetsUnsureRequestOnceSentAgain() {
+        submitUnsure();
+        auths.end(key, false);
+
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).isEqualTo(Step.SCREEN);
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("보내지 못함").isPresent();
+
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1002, "https://" + HOST + "/simple", "F1", false)));
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null).step()).isEqualTo(Step.APPROVAL);
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).as("보냄").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인을 기다리는 카드는 다른 실행에서도 그 사용자와 사이트로 찾고, 5분이 지나거나 끝나면 찾지 않는다")
+    void findsCardAwaitingApproval() {
+        assertThat(auths.awaiting(OWNER, SITE)).as("요청 전").isEmpty();
+        submitUnsure();
+
+        assertThat(auths.awaiting(OWNER, SITE).orElseThrow().notice()).isEqualTo("unsure");
+        assertThat(auths.awaiting(OWNER, "other.example")).as("다른 사이트").isEmpty();
+        assertThat(auths.awaiting(8L, SITE)).as("다른 사용자").isEmpty();
+
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        assertThat(auths.awaiting(OWNER, SITE)).as("점검이 아직 끝내지 않은 카드").isEmpty();
+        assertThat(auths.endedUnconfirmed(OWNER, key)).as("아직 끝나지 않음").isFalse();
+        auths.expire();
+        assertThat(auths.awaiting(OWNER, SITE)).as("끝난 카드").isEmpty();
+        assertThat(auths.endedUnconfirmed(OWNER, key)).isTrue();
+        assertThat(auths.endedUnconfirmed(8L, key)).as("다른 사용자").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("승인을 받지 못한 것이 확실한 카드는 모른 채 끝난 카드로 보지 않는다")
+    void knownExpiryIsNotUnconfirmed() {
+        submit(full());
+        now = now.plus(Duration.ofMinutes(6));
+        auths.expire();
+
+        assertThat(auths.endedUnconfirmed(OWNER, key)).isFalse();
+        assertThat(auths.unconfirmedAt(OWNER, SITE)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("저장한 본인 정보로 요청하다 응답을 잃으면 모른다고 돌려주고, 화면이 넘어가도 작업 기록을 성공으로 적지 않는다")
     void autoReturnsUnsure() {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
