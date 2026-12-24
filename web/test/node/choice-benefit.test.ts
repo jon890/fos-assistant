@@ -117,6 +117,21 @@ test("비교한 수량과 옵션이 모두 같을 때만 그 결제 예상액과
   assert.equal(offerAt(old, ["lime"]).comparison, null);
 });
 
+test("두 명 예매는 한 명 값에 인원을 한 번만 곱하고, 비교한 전체 금액에는 다시 곱하지 않는다", () => {
+  const movie = { ...water, id: "movie", priceKrw: 30000, options: [] };
+  const comparison = compared({
+    candidateId: "movie",
+    optionIds: [],
+    expectedTotalKrw: 60000,
+  });
+  const booking = { candidates: [movie], quantity: 2, requestedQuantity: 2 };
+  assert.equal(offerAt(parsed(booking), [], 2).totalKrw, 60000);
+  assert.equal(
+    offerAt(parsed({ ...booking, comparisons: [comparison] }), [], 2).totalKrw,
+    60000,
+  );
+});
+
 test("옵션을 고르기 전에는 추천한 구성을, 추천이 없으면 살 수 있는 가장 싼 구성을 쓴다", () => {
   const comparisons = [
     compared(),

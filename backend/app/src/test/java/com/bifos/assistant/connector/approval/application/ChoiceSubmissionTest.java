@@ -909,7 +909,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
         jdbc.update("update delegated_subtask set status = 'FAILED' where id = ?", subtaskId);
         assertThat(views.work(user.id(), conversationId(), subtaskId, 500).orElseThrow().getFirst().result())
-            .contains("결제를 제출했고", "결과를 확인하지 못했다", "다시 구매하지 않는다");
+            .contains("결제를 제출했고", "결과를 확인하지 못했다", "다시 구매하지 않는다").doesNotContain("이어 간다");
         assertThat(clicks).hasValue(1);
     }
 
@@ -1514,7 +1514,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private long unknownNotices() {
         return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
-            .filter("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요."::equals).count();
+            .filter(text -> text.endsWith("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.")).count();
     }
 
 

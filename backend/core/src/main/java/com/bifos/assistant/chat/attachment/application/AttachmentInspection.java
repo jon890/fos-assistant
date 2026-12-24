@@ -18,6 +18,7 @@ import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -35,9 +36,15 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class AttachmentInspection {
-    public static final int MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
+    /**
+     * 돌려주는 이미지 한 장의 바이트 상한이다. 구독으로 부르는 Claude 는 base64 가 5MB 를 넘는 이미지가 한 장만 있어도 요청 전체를
+     * 거절한다(hermes/docs/contract/runs-api.md). plugin 의 {@code image_conversion.py} 도 같은 값을 쓴다.
+     */
+    public static final int MAX_OUTPUT_BYTES = 3_000_000;
     private static final int MAX_SOURCE_BYTES = 20 * 1024 * 1024;
     private static final long MAX_RESULT_PIXELS = 16_000_000;
+    /** 결과가 상한을 넘을 때 차례로 써 보는 JPEG 품질이다. 화소는 줄이지 않는다. 화소를 줄이면 작은 글자가 먼저 뭉개진다. */
+    private static final float[] JPEG_QUALITIES = {0.92f, 0.85f, 0.75f, 0.6f};
     private final AttachmentStore store;
     private final Semaphore decoding = new Semaphore(1, true);
 
@@ -179,55 +186,75 @@ public class AttachmentInspection {
                 if (decoded == null || warning[0]) {
                     throw invalid("original image is corrupt");
                 }
-                if (region == null && orientation == 1) {
-                    if (original.length > MAX_OUTPUT_BYTES) {
-                        throw limit();
-                    }
+                boolean upright = region == null && orientation == 1;
+                if (upright && original.length <= MAX_OUTPUT_BYTES) {
                     return new InspectedImage(mime, original);
                 }
                 BufferedImage display = AgentImageResizer.draw(decoded, orientation, Integer.MAX_VALUE);
-                ByteArrayOutputStream output = new ByteArrayOutputStream();
-                try (var encoded = new MemoryCacheImageOutputStream(output) {
-                    @Override
-                    public void write(int value) throws IOException {
-                        if (getStreamPosition() + 1 > MAX_OUTPUT_BYTES) {
-                            throw limit();
-                        }
-                        super.write(value);
-                    }
-
-
-                    @Override
-                    public void write(byte[] bytes, int offset, int length) throws IOException {
-                        if (getStreamPosition() + length > MAX_OUTPUT_BYTES) {
-                            throw limit();
-                        }
-                        super.write(bytes, offset, length);
-                    }
-                }) {
-                    var writer = ImageIO.getImageWritersByFormatName("png").next();
-                    try {
-                        writer.setOutput(encoded);
-                        writer.write(new IIOImage(display, null, null));
-                        encoded.flush();
-                    } finally {
-                        writer.dispose();
-                    }
-                }
-                return new InspectedImage("image/png", output.toByteArray());
+                Optional<byte[]> png = upright ? Optional.empty() : png(display);
+                return png.isPresent() ? new InspectedImage("image/png", png.get()) : new InspectedImage("image/jpeg", jpeg(display));
             } catch (IOException ex) {
-                Throwable cause = ex;
-                while (cause != null) {
-                    if (cause instanceof ApiException api) {
-                        throw api;
-                    }
-                    cause = cause.getCause();
-                }
                 throw invalid("original image is corrupt or region cannot be encoded");
             } finally {
                 reader.dispose();
             }
         }
+    }
+
+
+    /** 화소를 그대로 담은 PNG 다. 결과 한도를 넘으면 다 만들지 않고 빈 값을 돌려준다. */
+    private static Optional<byte[]> png(BufferedImage display) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        boolean[] exceeded = {false};
+        try (var encoded = new MemoryCacheImageOutputStream(output) {
+            @Override
+            public void write(int value) throws IOException {
+                requireRoom(1);
+                super.write(value);
+            }
+
+
+            @Override
+            public void write(byte[] bytes, int offset, int length) throws IOException {
+                requireRoom(length);
+                super.write(bytes, offset, length);
+            }
+
+
+            private void requireRoom(int length) throws IOException {
+                if (getStreamPosition() + length > MAX_OUTPUT_BYTES) {
+                    exceeded[0] = true;
+                    throw new IOException("png exceeds result limit");
+                }
+            }
+        }) {
+            var writer = ImageIO.getImageWritersByFormatName("png").next();
+            try {
+                writer.setOutput(encoded);
+                writer.write(new IIOImage(display, null, null));
+                encoded.flush();
+            } finally {
+                writer.dispose();
+            }
+        } catch (IOException ex) {
+            if (exceeded[0]) {
+                return Optional.empty();
+            }
+            throw ex;
+        }
+        return Optional.of(output.toByteArray());
+    }
+
+
+    /** 화소 수를 그대로 두고 결과 한도에 드는 첫 품질의 JPEG 다. 가장 낮은 품질도 넘으면 더 작은 영역을 고르게 한다. */
+    private static byte[] jpeg(BufferedImage display) throws IOException {
+        for (float quality : JPEG_QUALITIES) {
+            byte[] encoded = AgentImageResizer.encode(display, quality);
+            if (encoded.length <= MAX_OUTPUT_BYTES) {
+                return encoded;
+            }
+        }
+        throw limit();
     }
 
 

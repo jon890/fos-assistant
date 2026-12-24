@@ -91,6 +91,8 @@ class BrowserLoginDriverTest {
     private static final Long OWNER = 7L;
     private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
+    /** 값을 받은 사이트다. */
+    private static final String SITE = "naver.com";
     private static final String USER = "fos-test-user";
     private static final String SECRET = "fos-test-secret-7Kq";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -380,7 +382,7 @@ class BrowserLoginDriverTest {
         assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
         LoginTab loginTab = open();
         assertThat(loginTab.workUrl()).isEqualTo(workUrl);
-        Judged waiting = driver.fill(browser(OWNER), loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged waiting = driver.fill(browser(OWNER), loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
         SavedLogins saved = mock(SavedLogins.class);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved);
         // 판단은 처음에 휴대폰 승인을 기다린다고 보고, 승인 뒤에는 끝이라고 본다
@@ -640,7 +642,7 @@ class BrowserLoginDriverTest {
         assertThat(service.requests(Action.OPEN)).singleElement().satisfies(open -> assertThat(open).containsEntry("tabId", "STUCK").containsKey("opening"));
         assertThat(navigations).containsExactly(tab.tab() + " " + LOGIN);
 
-        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(judged.step()).isEqualTo(LoginStep.LEFT);
         assertThat(judged.submitted()).isTrue();
@@ -669,7 +671,7 @@ class BrowserLoginDriverTest {
         };
         LoginTab tab = open();
 
-        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(judged.step()).isEqualTo(LoginStep.WRONG);
         assertThat(pages.get(tab.tab()).values).containsOnly("");
@@ -682,7 +684,7 @@ class BrowserLoginDriverTest {
         onSubmit = page -> new Page(page.url, page.origin, List.of(), false);
         LoginTab tab = open();
 
-        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judged.submitted()).isTrue();
@@ -695,7 +697,7 @@ class BrowserLoginDriverTest {
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));
         LoginTab tab = open();
 
-        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judged.form()).isNotNull();
@@ -747,7 +749,7 @@ class BrowserLoginDriverTest {
     void sweepClosesOnlyMarkedTabs() {
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofMillis(200));
         LoginTab tab = open();
-        driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
         assertThat(driver.closeLeftLoginTabs(browser(OWNER), Set.of())).isZero();
 
@@ -854,12 +856,12 @@ class BrowserLoginDriverTest {
         onSubmit = page -> page("https://nid.naver.com/2fa", "code");
         LoginTab tab = open();
 
-        Judged first = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged first = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
         assertThat(first.step()).isEqualTo(LoginStep.CODE);
         assertThat(first.form().cardFields(LoginStep.CODE)).containsExactly("code");
 
         onSubmit = page -> page("https://www.naver.com/");
-        Judged second = driver.fill(browser(OWNER), tab, first.progress(), values("code", "123456"));
+        Judged second = driver.fill(browser(OWNER), tab, first.progress(), values("code", "123456"), SITE);
 
         assertThat(second.step()).isEqualTo(LoginStep.LEFT);
         assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET, "123456");
@@ -872,7 +874,7 @@ class BrowserLoginDriverTest {
         onSubmit = page -> page("https://nid.naver.com/approve");
         LoginTab tab = open();
 
-        assertThat(driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE).step()).isEqualTo(LoginStep.UNKNOWN);
     }
 
 
@@ -898,7 +900,7 @@ class BrowserLoginDriverTest {
         onSubmit = page -> page("https://www.bank.example/");
 
         LoginTab tab = open();
-        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), "bank.example");
 
         assertThat(tab.loginHost()).isEqualTo("login.bank.example");
         assertThat(judged.step()).isEqualTo(LoginStep.LEFT);
@@ -919,18 +921,18 @@ class BrowserLoginDriverTest {
         for (Map.Entry<String, Page> each : cases.entrySet()) {
             pages.put(tab.tab(), each.getValue());
 
-            Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+            Judged judged = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
 
             assertThat(typed).as(each.getKey()).isEmpty();
             assertThat(judged.submitted()).as(each.getKey()).isFalse();
             assertThat(judged.step()).as(each.getKey()).isNotEqualTo(LoginStep.DONE);
         }
         pages.put(tab.tab(), page(LOGIN, "username", "password"));
-        driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("password", SECRET));
+        driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("password", SECRET), SITE);
         assertThat(typed).as("받은 칸이 화면 칸과 다름").isEmpty();
 
         pages.put(tab.tab(), page("https://m.naver.com/login", "username", "password"));
-        Judged sameSite = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
+        Judged sameSite = driver.fill(browser(OWNER), tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET), SITE);
         assertThat(typed.get(tab.tab())).as("같은 등록 도메인의 다른 호스트").containsExactly(USER, SECRET);
         assertThat(sameSite.submitted()).isTrue();
         assertThat(sameSite.progress().loginHost()).isEqualTo("m.naver.com");

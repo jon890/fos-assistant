@@ -50,6 +50,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String APP_GUIDE = "휴대폰의 결제 앱에서 승인해 주세요.";
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
+    static final String STOPPED_PURCHASE = "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.";
+    static final String ANSWERED_REOPENING = "주문서를 다시 여는 동안 사용자가 이 결제를 마치거나 그만뒀다. 결제가 됐을 수 있으니 주문서를 다시 넘기지 말고 이 구매를 멈춘다. 주문 내역은 확인하라는 지시가 있을 때만 읽는다.";
     private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;
 
     private final AgentExecutionRepository executions;
@@ -73,8 +75,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (origin == null || origin.conversationId() == null || !Objects.equals(origin.userId(), userId)) {
                 return new Opened(false, NO_CONVERSATION);
             }
-            if (stage == Stage.ORDER_SHEET && flows.stoppedPurchase(origin)) {
-                return new Opened(false, "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.");
+            Optional<String> refusal = stage == Stage.ORDER_SHEET ? sheetRefusal(origin) : Optional.empty();
+            if (refusal.isPresent()) {
+                return new Opened(false, refusal.get());
             }
             Instant now = clock.instant();
             var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
@@ -100,23 +103,38 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
 
     @Override
-    public void humanStep(Long userId, Long originExecutionId, String tab) {
+    public Optional<String> humanStep(Long userId, Long originExecutionId, String tab) {
         // 화면 조작의 사람 몫 넘기기가 만든 줄이다. 같은 실행과 탭의 넘기기는 하나라 그 키로 찾는다
         String dedupeKey = Sha256.hex("fos-browser-handoff:" + userId + ":" + originExecutionId + ":" + tab);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
-            actions.findByDedupeKey(dedupeKey)
-                .filter(row -> row.handoff() != null && row.handoff().closedAt() == null && row.handoff().need() == HandoffNeed.HUMAN_STEP)
-                .filter(row -> row.paymentRootId() == null)
-                .ifPresent(row -> {
-                    var origin = executions.findById(originExecutionId).orElse(null);
-                    if (origin != null && flows.stoppedPurchase(origin)) {
-                        handoffs.close(row, true, HandoffOutcome.STOPPED);
-                        return;
-                    }
-                    flows.orderSheetHanded(row, null, clock.instant());
-                });
+            ConnectorAction row = actions.findByDedupeKey(dedupeKey).filter(found -> found.handoff() != null && found.handoff().closedAt() == null).orElse(null);
+            if (row != null && (row.handoff().need() != HandoffNeed.HUMAN_STEP || row.paymentRootId() != null)) {
+                return Optional.<String>empty();
+            }
+            AgentExecution origin = executions.findById(originExecutionId)
+                .filter(found -> found.conversationId() != null && Objects.equals(found.userId(), userId)).orElse(null);
+            Optional<String> refusal = origin == null ? Optional.empty() : sheetRefusal(origin);
+            if (row == null) {
+                // 앞서 거절해 닫은 카드는 다시 열지 않는다. 같은 탭에서 또 멈춰도 까닭을 준다
+                return refusal;
+            }
+            if (refusal.isPresent()) {
+                handoffs.close(row, true, refusal.get().equals(STOPPED_PURCHASE) ? HandoffOutcome.STOPPED : HandoffOutcome.MOVED_ON);
+                return refusal;
+            }
+            flows.orderSheetHanded(row, null, clock.instant());
+            return Optional.<String>empty();
         });
+    }
+
+
+    /** 사람이 이미 그만뒀거나 마친 구매면 주문서를 넘기지 않는 까닭이다. 사용자 줄을 잠근 트랜잭션 안에서 부른다. */
+    private Optional<String> sheetRefusal(AgentExecution origin) {
+        if (flows.stoppedPurchase(origin)) {
+            return Optional.of(STOPPED_PURCHASE);
+        }
+        return flows.answeredReopening(origin) ? Optional.of(ANSWERED_REOPENING) : Optional.empty();
     }
 
 
