@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import "./test-slot.ts";
 import { ensureDashboardToken, parseUpArgs } from "./local-stack.ts";
 import { ensureBrowserGateway, restoreSandboxDefaults } from "./api.ts";
 

@@ -34,7 +34,7 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.DeployCheckItems;
-import com.bifos.assistant.quality.application.dto.ToolObservation;
+import com.bifos.assistant.quality.domain.ToolObservation;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.checkmodel.application.CheckModelResolver;

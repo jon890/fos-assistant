@@ -290,6 +290,7 @@ public class ExecutionRecorder {
                 .runtimeFingerprint(context.runtimeFingerprint())
                 .instructionsHash(context.instructionsHash())
                 .fromUnattendedWork(context.fromUnattendedWork())
+                .viewOnly(context.viewOnly())
                 .status(ExecutionStatus.RUNNING)
                 .build())));
         contextSources.write(execution.id(), context.sources());

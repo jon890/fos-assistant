@@ -2,13 +2,13 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.expect.domain.EvalExpect;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.application.dto.UserProfileSnapshot;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileValues;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;

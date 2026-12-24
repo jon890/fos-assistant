@@ -96,7 +96,8 @@ export function AttachMenu({
         <DropdownMenuContent
           side="top"
           align="start"
-          className="w-auto"
+          // 메뉴는 글 칸 위에 겹쳐 뜬다. 휴대폰에서 막힌 까닭이 한 줄로 길어지면 글 칸을 모두 덮어, 글 칸을 눌러 닫을 수 없다.
+          className="w-auto max-w-[40vw] sm:max-w-none"
           onInteractOutside={() => {
             interactedOutside.current = true;
           }}
@@ -125,7 +126,7 @@ export function AttachMenu({
             onSelect={() => documentInputRef.current?.click()}
           >
             <FileText aria-hidden="true" />
-            <span className="flex flex-col">
+            <span className="flex min-w-0 flex-col">
               파일
               {documentsBlocked ? (
                 <span

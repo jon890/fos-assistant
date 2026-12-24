@@ -1,7 +1,10 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.expect.application.ExpectItems;
+import com.bifos.assistant.quality.expect.domain.EvalExpect;
+import com.bifos.assistant.quality.expect.domain.ExpectKeys;
+import com.bifos.assistant.quality.expect.domain.SlotNames;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.memory.userprofile.domain.OnboardingSteps;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileRejectedException;
@@ -11,11 +14,9 @@ import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalProfileSetup;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
-import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -23,7 +24,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Year;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -57,16 +57,12 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class EvalBundles {
 
-    /** 문항이 쓸 수 있는 자리다. 운영에 따라 달라지는 값이라 실행기가 평가 사용자의 데이터로 채운다. */
-    public static final Set<String> SLOTS = Set.of("otherAgentName", "otherAgentCode", "connectorTitle", "connectorId", "declaredTaskInstruction");
-
     /** 문항 조건의 선언 이름과, 그 선언을 가진 연결이 있을 때 실행기가 채우는 자리다. 자리가 비면 조건을 채우지 못한 것이다. */
     public static final Map<String, String> REQUIRES = Map.of("scheduled_tasks", "declaredTaskInstruction");
 
     /** 문항이 요구할 수 있는 기능 설정과, 평가 사용자에게 켜져 있으면 {@code "true"} 가 드는 자리 값이다. */
     public static final Map<String, String> SETTINGS = Map.of("chat.mid-turn", "midTurnEnabled");
 
-    private static final Pattern SLOT = Pattern.compile("\\{([A-Za-z]+)\\}");
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]*");
     private static final JsonMapper JSON = JsonMapper.builder()
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -77,18 +73,18 @@ public class EvalBundles {
 
 
     @Autowired
-    public EvalBundles(LiveProperties<QualityProperties> properties, ResourceLoader loader, EvalActionChecks checks) {
-        this(new PathMatchingResourcePatternResolver(loader), properties.current().bundleLocation(), checks);
+    public EvalBundles(LiveProperties<QualityProperties> properties, ResourceLoader loader, EvalActionChecks checks, ExpectItems items) {
+        this(new PathMatchingResourcePatternResolver(loader), properties.current().bundleLocation(), checks, items);
     }
 
 
     EvalBundles(ResourcePatternResolver resolver, String location) {
-        this(resolver, location, new EvalActionChecks());
+        this(resolver, location, new EvalActionChecks(), new ExpectItems());
     }
 
 
-    EvalBundles(ResourcePatternResolver resolver, String location, EvalActionChecks checks) {
-        this.bundles = load(resolver, location, checks);
+    private EvalBundles(ResourcePatternResolver resolver, String location, EvalActionChecks checks, ExpectItems items) {
+        this.bundles = load(resolver, location, checks, items);
     }
 
 
@@ -125,7 +121,7 @@ public class EvalBundles {
             if (value == null) {
                 return null;
             }
-            Matcher matcher = SLOT.matcher(value);
+            Matcher matcher = SlotNames.SLOT.matcher(value);
             StringBuilder out = new StringBuilder();
             while (matcher.find()) {
                 String filled = values.get(matcher.group(1));
@@ -139,7 +135,6 @@ public class EvalBundles {
             return workspaceFiles == null ? out.toString() : workspaceFiles.matcher(out)
                 .replaceAll(match -> Matcher.quoteReplacement(workspaceNames.get(match.group())));
         };
-        UnaryOperator<List<String>> list = items -> items.stream().map(text).toList();
         List<EvalTurn> turns = question.turns().stream()
             .map(turn -> new EvalTurn(text.apply(turn.text()), turn.attachment(), turn.card(), turn.newConversation(), turn.replyTo(),
                 turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer(), turn.plan(),
@@ -147,16 +142,7 @@ public class EvalBundles {
                     ? action.withName(workspaceNames.get(action.name())) : action).toList(),
                 turn.whileRunning(), turn.answerIfAsked()))
             .toList();
-        EvalExpect expect = question.expect();
-        EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
-            list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
-            expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
-            expect.browserGuideFirst(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
-            list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), expect.handoffGuide(),
-            expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
-            expect.newApprovalCard(), expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(),
-            list.apply(expect.afterActionToolsSucceeded()), expect.midTurnIntent(), expect.syntheticOrder(), expect.loginCard(), expect.savedLogin(),
-            list.apply(expect.toolsRetried()), expect.meaning() == null ? null : text.apply(expect.meaning()));
+        EvalExpect filled = question.expect().fill(text);
         if (missing[0]) {
             return Optional.empty();
         }
@@ -178,22 +164,6 @@ public class EvalBundles {
         } catch (JacksonException ex) {
             return null;
         }
-    }
-
-
-    /**
-     * 로그인 판정 칸의 모양이 틀렸으면 그 까닭이고, 맞으면 null 이다. 로그인 카드는 승인 줄 상태 이름이나 {@code none} 이고, 저장한 로그인은 사이트가 있어야 한다.
-     * 본인 대화 판정도 같은 검사를 쓴다.
-     */
-    public static String loginProblem(EvalExpect expect) {
-        if (expect.loginCard() != null && !EvalExpect.NO_LOGIN_CARD.equals(expect.loginCard())
-            && Arrays.stream(ActionStatus.values()).map(Enum::name).noneMatch(expect.loginCard()::equals)) {
-            return "has an unknown loginCard " + expect.loginCard();
-        }
-        if (expect.savedLogin() != null && (expect.savedLogin().site() == null || expect.savedLogin().site().isBlank())) {
-            return "has a savedLogin without site";
-        }
-        return null;
     }
 
 
@@ -220,7 +190,8 @@ public class EvalBundles {
     }
 
 
-    private static Map<String, EvalBundle> load(ResourcePatternResolver resolver, String location, EvalActionChecks checks) {
+    private static Map<String, EvalBundle> load(ResourcePatternResolver resolver, String location, EvalActionChecks checks,
+        ExpectItems items) {
         String folder = location.endsWith("/") ? location : location + "/";
         Resource[] files;
         try {
@@ -230,7 +201,7 @@ public class EvalBundles {
         }
         List<EvalBundle> loaded = new ArrayList<>();
         for (Resource file : files) {
-            EvalBundle bundle = read(file, checks);
+            EvalBundle bundle = read(file, checks, items);
             if (!bundle.questions().isEmpty()) {
                 loaded.add(bundle);
             }
@@ -250,7 +221,7 @@ public class EvalBundles {
     }
 
 
-    private static EvalBundle read(Resource file, EvalActionChecks checks) {
+    private static EvalBundle read(Resource file, EvalActionChecks checks, ExpectItems items) {
         String name = file.getFilename() == null ? "?" : file.getFilename();
         EvalBundle bundle;
         boolean hadLocalQuestions = false;
@@ -267,7 +238,7 @@ public class EvalBundles {
         } catch (IOException | JacksonException ex) {
             throw new IllegalStateException("cannot read eval bundle " + name + ": " + ex.getMessage(), ex);
         }
-        validate(name, bundle, checks, hadLocalQuestions);
+        validate(name, bundle, checks, items, hadLocalQuestions);
         return bundle;
     }
 
@@ -330,7 +301,7 @@ public class EvalBundles {
     }
 
 
-    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks, boolean hadLocalQuestions) {
+    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks, ExpectItems items, boolean hadLocalQuestions) {
         String expectedId = name.endsWith(".json") ? name.substring(0, name.length() - ".json".length()) : name;
         if (bundle.id() == null || !bundle.id().equals(expectedId)) {
             throw invalid(name, "id must equal the file name " + expectedId);
@@ -389,7 +360,10 @@ public class EvalBundles {
                     // 같은 대화의 앞 차례 답만 가리킨다. 사이에 새 대화로 넘긴 차례가 있으면 그 답은 다른 대화에 있다.
                     throw invalid(name, "question " + question.id() + " replies to a turn that is not before it");
                 }
-                slots(name, question.id(), turn.text());
+                String slot = SlotNames.problem(turn.text());
+                if (slot != null) {
+                    throw invalid(name, "question " + question.id() + " " + slot);
+                }
                 if (turn.attachment() != null && !new ClassPathResource("quality/" + turn.attachment()).exists()) {
                     throw invalid(name, "question " + question.id() + " attaches a missing resource " + turn.attachment());
                 }
@@ -412,85 +386,30 @@ public class EvalBundles {
                     }
                 }
             }
-            EvalExpect expect = question.expect();
-            if (!expect.instructionIncludes().isEmpty() && !expect.linkPrefixes().contains("/tasks/")) {
-                throw invalid(name, "question " + question.id() + " uses instructionIncludes without /tasks/ in linkPrefixes");
+            String problem = items.problem(question, bundle.pass());
+            if (problem != null) {
+                throw invalid(name, "question " + question.id() + " " + problem);
             }
-            List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
-                expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll(), expect.toolsSucceeded(), expect.sectionsRead(),
-                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.afterActionToolsSucceeded(), expect.toolsRetried());
-            String loginProblem = loginProblem(expect);
-            if (loginProblem != null) {
-                throw invalid(name, "question " + question.id() + " " + loginProblem);
-            }
-            if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {
-                // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
-                throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
-            }
-            if (expect.minSavedTopics() < 0 || expect.minSavedTopics() > 0 && bundle.pass().answerQuality()) {
-                throw invalid(name, "question " + question.id() + " has an unsupported minSavedTopics");
-            }
-            if (expect.midTurnIntent() != null && (!EvalExpect.MID_TURN_INTENTS.contains(expect.midTurnIntent())
-                || question.turns().stream().noneMatch(EvalTurn::whileRunning))) {
-                // 답 중에 보낸 글이 없으면 판단 기록이 생기지 않아 늘 실패한다
-                throw invalid(name, "question " + question.id() + " expects an unknown mid-turn intent or has no whileRunning turn");
-            }
-            if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null
-                && expect.midTurnIntent() == null && expect.planCard() == null && !expect.asks() && !expect.handoffGuide() && expect.lastTurnToolMinCalls().isEmpty()
-                && expect.minSavedTopics() == 0 && !expect.expectsActionResult() && !expect.expectsLogin() && expect.meaning() == null) {
-                // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
-                throw invalid(name, "question " + question.id() + " has no expectation");
-            }
-            for (List<String> values : lists) {
-                for (String value : values) {
-                    if (value == null || value.isBlank()) {
-                        throw invalid(name, "question " + question.id() + " has an empty expectation value");
-                    }
-                    slots(name, question.id(), value);
-                }
-            }
-            for (var minimum : expect.lastTurnToolMinCalls().entrySet()) {
-                if (minimum.getKey() == null || minimum.getKey().isBlank() || minimum.getValue() == null || minimum.getValue() < 1) {
-                    // 0 이하나 빈 이름은 무엇을 불러도 통과해 판정이 조용히 빠진다.
-                    throw invalid(name, "question " + question.id() + " has an invalid lastTurnToolMinCalls entry");
-                }
-            }
-            if (expect.cardStatus() != null && Arrays.stream(ActionStatus.values()).noneMatch(status -> status.name().equals(expect.cardStatus()))) {
-                throw invalid(name, "question " + question.id() + " expects an unknown card status " + expect.cardStatus());
-            }
-            if (expect.meaning() != null && (expect.meaning().isBlank() || bundle.pass().answerQuality())) {
-                // 답변 품질 기준은 문항의 meaning 을 읽지 않는다. 적으면 판정에 쓰이지 않아 조용히 통과한다.
-                throw invalid(name, "question " + question.id() + " has an unsupported meaning");
-            }
-            checks.expect(name, question, expect);
             checks.setup(name, question);
-            if (expect.planCard() != null && !EvalExpect.PLAN_CARDS.contains(expect.planCard())) {
-                throw invalid(name, "question " + question.id() + " expects an unknown plan card " + expect.planCard());
-            }
-            if (expect.planCard() != null && question.turns().getLast().plan() != PlanAction.LEAVE) {
-                // 시작한 계획은 계획 카드가 아니라 큰 작업 카드라 판정할 계획이 남지 않는다.
-                throw invalid(name, "question " + question.id() + " expects a plan card without leaving the plan");
-            }
         }
     }
 
 
+    /** 합성 판매처를 준비한 문항이 주문 기대와 그 사이트의 요령을 함께 적었고, 주문 말고 다른 동작이 없는지 본다. 주문 자체는 기대 항목이 검사한다. */
     private static void validateSynthetic(String name, EvalQuestion question) {
         String store = question.setup().syntheticStore();
-        var order = question.expect().syntheticOrder();
-        if (store == null && order == null) {
+        if (store == null) {
             return;
         }
         String site = SyntheticOrders.siteOf(store);
-        if (site == null || order == null || order.product() == null || order.product().isBlank()
-            || order.option() == null || order.option().isBlank() || order.quantity() < 1 || order.quantity() > 10
-            || !SyntheticOrders.acceptsScenario(order, question.turns().size()) || !question.setup().taskKnowledge().isEmpty()
+        if (site == null || !question.expect().has(ExpectKeys.SYNTHETIC_ORDER) || !question.setup().taskKnowledge().isEmpty()
             || question.turns().stream().anyMatch(turn -> turn.card() != null || !turn.actions().isEmpty() || turn.scheduled() || turn.newConversation())) {
             throw invalid(name, "question " + question.id() + " has invalid syntheticStore or syntheticOrder");
         }
         String prefix = "playbook:" + site + "#browser-";
-        if (question.expect().sectionsRead().stream().noneMatch(key -> key.startsWith(prefix))
-            || question.expect().sectionsRead().stream().anyMatch(key -> !key.startsWith(prefix) && !"playbook:browser#all".equals(key))) {
+        List<String> sections = question.expect().get(ExpectKeys.SECTIONS_READ);
+        if (sections.stream().noneMatch(key -> key.startsWith(prefix))
+            || sections.stream().anyMatch(key -> !key.startsWith(prefix) && !"playbook:browser#all".equals(key))) {
             throw invalid(name, "question " + question.id() + " has mismatched synthetic sectionsRead");
         }
     }
@@ -532,16 +451,6 @@ public class EvalBundles {
                 UserProfileValues.check(field, value.getValue(), year);
             } catch (UserProfileRejectedException ex) {
                 throw invalid(name, "question " + questionId + " sets a profile value that fails the check " + field.key());
-            }
-        }
-    }
-
-
-    private static void slots(String name, String questionId, String text) {
-        Matcher matcher = SLOT.matcher(text);
-        while (matcher.find()) {
-            if (!SLOTS.contains(matcher.group(1))) {
-                throw invalid(name, "question " + questionId + " uses unknown slot {" + matcher.group(1) + "}");
             }
         }
     }

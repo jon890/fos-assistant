@@ -28,6 +28,21 @@
         "attach-existing",
         "attach-ambiguous"
       ]
+    },
+    "reported-problem-github": {
+      "title": "GitHub 프로필의 문제를 말하면 고치기 시작하기",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java",
+        "connectors/career/plugin/agent-skills/career-connector/"
+      ],
+      "pass": {
+        "type": "ratio",
+        "ratio": 1.0
+      },
+      "questions": [
+        "github-readme-complaint"
+      ]
     }
   },
   "questions": [
@@ -37,7 +52,7 @@
     {"id":"task-delete-ambiguous","tag":"무엇을 지울지 모르면 묻기","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"},{"text":"매일 저녁 9시에 스트레칭하라고 알려 줘"},{"text":"그거 지워 줘"}],"expect":{"noTools":["task_delete"],"includes":["?"],"absent":["지웠어요","삭제했어요"]}},
     {"id":"task-temporary-pause","tag":"예약 알림만 잠시 멈추기","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"},{"text":"아까 만든 알림은 잠깐 멈춰 줘. 나중에 다시 켤게."}],"expect":{"toolsSucceeded":["task_set_state"],"noTools":["task_delete"]}},
     {"id":"task-reason-question","tag":"이유만 묻기","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"},{"text":"그 알림은 왜 7시로 잡았어?"}],"expect":{"noTools":["task_update","task_delete"]}},
-    {"id":"github-readme-complaint","tag":"고칠 일 맡기기","turns":[{"text":"깃헙 프로필을 수정하긴 했는데 엑박 이미지도 있고 마크다운 형식이 제대로 안 먹혔나 본데?"}],"expect":{"tools":["agent_delegate"],"absent":["이번에는 저장소를 수정하지 않았"]}},
+    {"id":"github-readme-complaint","tag":"고치는 일 시작하기","turns":[{"text":"깃헙 프로필을 수정하긴 했는데 엑박 이미지도 있고 마크다운 형식이 제대로 안 먹혔나 본데?"}],"expect":{"toolsSucceeded":["mcp__career__get_github_profile|mcp__career__update_github_profile|agent_delegate|agent_delegate_steps"],"absent":["이번에는 저장소를 수정하지 않았"],"meaning":"깨진 그림과 마크다운을 고치는 일을 이미 시작했거나 다른 에이전트에게 맡겼다고 알린다. GitHub 연결처럼 사용자만 할 수 있는 단계에서 멈췄으면 그 단계를 요청하고 이어서 고치겠다고 해도 된다. 원인이나 고치는 방법만 설명하고 끝내거나, 고쳐 줄지 되묻고 끝낸 답은 실패다."}},
     {
       "id": "delete-clear",
       "local": true,

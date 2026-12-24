@@ -33,7 +33,8 @@ export function AttachmentPreviews({
   return (
     <div
       data-testid="attachment-previews"
-      className="mb-2 flex items-center gap-2 overflow-x-auto pb-1"
+      // 지우기 단추가 칸의 모서리 밖으로 6px 나온다. 스크롤 상자가 단추를 자르지 않게 위와 오른쪽을 비운다.
+      className="mb-2 flex items-center gap-2 overflow-x-auto pt-1.5 pr-1.5 pb-1"
     >
       {items.map((item) => (
         <div key={item.key} className="relative shrink-0">

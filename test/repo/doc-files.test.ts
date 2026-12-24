@@ -79,13 +79,12 @@ export const EXCEPTIONS: Record<string, string> = {
     "리뷰할 때만 읽는 기준이라 AGENTS.md 에서 분리했다. Claude 리뷰 workflow 가 이 경로를 읽는다",
 };
 
-/** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. 스킬 묶음 사본은 참고 파일까지 스킬이 읽는다. */
+/** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. */
 const OUTSIDE_DOCS = [
   /^(?:.+\/)?README\.md$/,
   /^README\.en\.md$/,
   /^(?:.+\/)?(?:AGENTS|CLAUDE)\.md$/,
   /\/skills\/(?:.+\/)?SKILL\.md$/,
-  /^hermes\/skill-packages\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
   /^connectors\/[^/]+\/ICON-SOURCE\.md$/,
   // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
   /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
@@ -383,8 +382,6 @@ test("코드 옆 README 와 스킬, 계획서는 docs 밖에 둘 수 있다", ()
     "hermes/plugins/fos-ctx/README.md",
     "hermes/AGENTS.md",
     "connectors/gmail/skills/mail/SKILL.md",
-    "hermes/skill-packages/x/SKILL.md",
-    "hermes/skill-packages/x/references/y.md",
     ".claude/skills/x/SKILL.md",
     ".claude/skills/x/references/y.md",
     "tasks/plan1-x/phase-01.md",

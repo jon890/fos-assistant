@@ -19,7 +19,7 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `quality` | 차례 동작의 읽기와 검사(`EvalBundles`), 동작 실행과 대상 고르기(새 `EvalActions`. `quality.application` 이 클래스 상한(rule-75)에 닿아 하위 기능 `quality.screenaction` 에 둔다), 동작 뒤 기다림(`EvalRunner`, `TurnDriver`), 동작 결과 판정(`EvalJudge`), 만든 것의 기록과 비우기(`EvalCleaner`) |
+| `quality` | 차례 동작의 읽기와 검사(`EvalBundles`), 동작 실행과 대상 고르기(새 `EvalActions`. `quality.application` 이 클래스 상한(rule-75)에 닿아 하위 기능 `quality.screenaction` 에 둔다), 동작 뒤 기다림(`EvalRunner`, `TurnDriver`), 동작 결과 판정(`quality.expect` 의 기대 항목), 만든 것의 기록과 비우기(`EvalCleaner`) |
 | `connector.approval` | 실행하지 못한 승인 준비(새 메서드 하나, DECISION2). 닫기는 지금 확인 API 의 서비스(`ConnectorActionService.acknowledge`) 그대로. 다시 시도가 쓸 수 있게 확인을 상태 갱신과 커밋 뒤 신호로 나눈다 |
 | `chat.nextturn` | 대기 글 넣기(`PendingMessageService.enqueue`)를 줄에 더하기와 커밋 뒤 알림, turn 열기로 나눈다. 지금 부르는 쪽의 동작은 같다 |
 | `memory.taskknowledge` | 문항 준비 전용 개인 요령 만들기(새 메서드 하나, DECISION10) |
@@ -101,7 +101,7 @@
 
 ### 동작 결과 판정
 
-`EvalExpect` 에 아래 칸을 더한다. 모두 선택이고, 다르면 `failures` 에 고정 코드와 실제 값을 적는다.
+문항의 기대에 아래 칸을 더한다. 칸마다 `quality.expect` 의 모듈 하나가 형식 검사와 판정을 맡는다. 모두 선택이고, 다르면 `failures` 에 고정 코드와 실제 값을 적는다.
 
 | 칸 | 보는 것 | PR |
 | --- | --- | --- |
@@ -169,7 +169,7 @@
 | REQ1 | `EvalRunnerTest` 가 대역으로 `before`, `after` 동작의 순서와 기다림(질문 카드와 넘기기 카드에서 멈춘 뒤 동작), `actions` 가 없는 차례가 지금과 같은지 본다. `EvalBundlesTest` 가 동작 칸 검사와 운영 묶음 읽기를 본다 |
 | REQ2 | 동작마다 실행기가 부르는 서비스가 컨트롤러와 같은지 `EvalActionsTest` 단위 테스트가 본다. 다른 사용자의 카드와 파일에 동작하지 못하는 것은 서비스의 지금 통합 테스트가 지킨다 |
 | REQ3 | `EvalActionsTest` 가 대상 없음, 둘 이상, 서비스 거절에서 `ACTION_FAILED` 와 실패 문구를 보고, `EvalJudgeTest` 가 그 줄을 오류로 세는지 본다 |
-| REQ4 | `EvalJudgeTest` 에 새 기대 칸마다 통과와 미달 사례를 둔다 |
+| REQ4 | 기대 항목별 테스트(`ActionDoneItemTest`, `ActionStateItemTest`, `AskResumedItemTest`)에 칸마다 통과와 미달 사례를 둔다 |
 | REQ5 | `EvalCleanerTest` 통합 테스트가 `made` 의 종류마다 지우거나 되돌리는지, 다시 비우기가 같은 일을 하는지, 배포 뒤 확인의 것은 남는지 본다 |
 | REQ6 | `ApprovalRetriesTest` 통합 테스트가 세 글 모양과 가려진 글 덧붙임, 답장 대상, 대기 줄 판단, 다시 시도할 수 없는 줄의 409, 남의 줄 404, 확인이 실패하면 대기 글도 되돌려지고 커밋 전에는 turn 이 열리지 않는 것을 본다. 쉬는 대화에서 서버가 보낸 사용자 메시지의 글과 답장 연결(`reply` 칸)이 웹의 보통 보내기로 보낸 것과 같은지도 본다. 웹 node 테스트의 글 사례를 그대로 옮긴다. PR4 는 `approval-retry.spec.ts` 브라우저 테스트(데스크톱, 모바일)로 대화 카드와 보드 진입이 서버 API 를 부르고 지금과 같은 글이 가는지 본다 |
 | REQ7 | 배포 뒤 코디네이터가 PR 마다 고친 묶음을 `run-eval.ts --bundle <id>` 로 돌려 통과를 기능 완료 증거에 남긴다. README 고침은 리뷰가 본다 |

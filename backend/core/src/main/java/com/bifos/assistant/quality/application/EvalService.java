@@ -1,5 +1,9 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.application.dto.JudgedConversation;
+import com.bifos.assistant.quality.expect.application.ExpectItems;
+import com.bifos.assistant.quality.expect.domain.EvalExpect;
+import com.bifos.assistant.quality.expect.domain.ExpectKeys;
 import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
@@ -40,13 +44,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.env.Environment;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
-import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.application.dto.SelfJudgeView;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -72,7 +75,7 @@ public class EvalService {
     private final ModelTierService modelTiers;
     private final ChatService chat;
     private final EvalObservations observations;
-    private final EvalCards cards;
+    private final ExpectItems expectItems;
     private final Environment environment;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
@@ -309,20 +312,16 @@ public class EvalService {
         if (expect == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "expect is not a valid eval expectation");
         }
-        String problem = EvalBundles.loginProblem(expect);
+        String problem = expectItems.problem(expect, Set.of(ExpectKeys.LOGIN_CARD, ExpectKeys.SAVED_LOGIN));
         if (problem != null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "expect " + problem);
         }
-        if (expect.savedLogin() != null && since == null) {
+        if (expect.has(ExpectKeys.SAVED_LOGIN) && since == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "since is required for savedLogin");
         }
         Conversation conversation = chat.conversationOf(user, conversationPublicId);
         // 사람이 보낸 대화라 차례 경계를 모른다. 도구와 마지막 차례 기대 모두 대화 전체를 본다
-        EvalObservation observation = observations.observe(user, conversation.id(), null, 0, 0, null);
-        if (expect.expectsLogin()) {
-            observation = observation.withLogin(observations.login(user, conversation.id(), expect, since));
-        }
-        EvalVerdict verdict = cards.judge(user, conversation.id(), expect, observation);
+        EvalVerdict verdict = expectItems.judge(expect, observations.open(JudgedConversation.whole(user, conversation.id(), conversationPublicId, since)));
         return new SelfJudgeView(verdict.passed(), verdict.failures());
     }
 }

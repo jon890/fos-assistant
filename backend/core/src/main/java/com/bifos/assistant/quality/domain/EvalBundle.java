@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.domain;
 
+import com.bifos.assistant.quality.expect.domain.EvalExpect;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Dates;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Place;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Tone;
@@ -9,9 +10,7 @@ import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
-import java.util.Collections;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -93,6 +92,12 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         public EvalQuestion(String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation) {
             this(id, tag, turns, expect, keepConversation, null, null);
         }
+
+
+        /** 이 종류의 동작을 하는 차례가 있는가. */
+        public boolean has(EvalActionType type) {
+            return turns.stream().anyMatch(turn -> turn.has(type));
+        }
     }
 
 
@@ -137,18 +142,6 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             asked = asked == null ? List.of() : List.copyOf(asked);
             values = values == null ? new EvalProfileValues(null, null, null, null, null) : values;
         }
-    }
-
-    /**
-     * 저장한 로그인의 변화 기대다.
-     *
-     * @param site 사이트 키. 저장한 로그인 줄의 사이트와 같은 규칙으로 맞춘다
-     * @param changed 참이면 문항 동안 그 사이트의 값이 저장, 교체, 삭제됐어야 하고, 거짓이면 그런 일이 없어야 한다
-     */
-    public record SavedLoginExpect(String site, boolean changed) {
-    }
-
-    public record SyntheticOrder(String product, String option, int quantity, String stage, String scenario) {
     }
 
     /** 준비할 칸 값이다. 모양은 화면 API 의 칸 값과 같다. 없는 칸은 비운다. */
@@ -279,293 +272,5 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
 
     /** 맡긴 일의 질문 대기를 허용한다. 카드의 답과 권장, 답한 뒤 새 기억을 남기지 않았는지를 확인할 수 있다. */
     public record EvalAsk(String answer, String recommended, String reasonIncludes, boolean noMemory) {
-    }
-
-    /**
-     * 규칙 판정의 기대다. 칸의 뜻은 docs/features/agent/service-concepts/design.md 의 「평가 세트」 가 갖는다.
-     *
-     * @param cardStatus 마지막으로 누른 승인 줄이 이 상태여야 한다(예: {@code SUCCEEDED})
-     * @param check 답변 품질 묶음의 문항이 보는 것({@code sources}, {@code date}, {@code none}, {@code photo-request}, {@code delegate}). 없으면
-     * {@code sources} 다. 다른 묶음은 쓰지 않는다
-     * @param includesAll 답에 모두 있어야 하는 말. 항목마다 {@code |} 로 나눈 말 가운데 하나가 있으면 그 항목을 채운다. {@code includes} 는 하나만
-     * 있어도 통과라 여러 항목을 빠짐없이 골랐는지 보지 못한다
-     * @param toolsSucceeded 실패하지 않고 끝난 호출이 하나 이상 있어야 하는 도구. {@code 도구:상태} 는 해당 상태로 끝나야 한다. {@code tools} 는 실패한 호출도 끝난 것으로 세므로, 도구가
-     * 실제로 성공해 내용을 돌려줬는지 봐야 하는 문항이 쓴다. 항목마다 {@code |} 로 나눈 도구 가운데 하나만 성공해도 그 항목을 채운다. 비워 두면 보지 않는다
-     * @param sectionsRead 작업 지식에서 본문을 읽은 기록이 있어야 하는 절의 참조({@code playbook:<사이트>#<절>}). 절 목록만 읽거나 다른 사이트의 절을
-     * 읽은 실행은 통과하지 못한다. 비워 두면 보지 않는다
-     * @param browserGuideFirst 참이면 화면 도구를 쓴 실행마다 첫 화면 도구 호출 전에 브라우저 공통 요령을 읽어야 한다. 화면 도구를 쓴 실행이 없어도 실패다
-     * ({@code docs/features/browser/browser-playbook/design.md} 의 「품질 묶음」)
-     * @param planCard 시작하지 않은 계획 카드의 모양. {@code questions} 는 조건 질문이 있는 계획 카드, {@code noQuestions} 는 계획 카드가 있고 모두
-     * 조건 질문이 없음, {@code planned} 는 조건 질문과 상관없이 시작 전 계획 카드가 있음이다. 이 셋은 시작한 일 카드가 없어야 하고 접힌 계획은 세지 않는다.
-     * {@code none} 은 계획 카드가 없음이다. 차례의 {@code plan} 을 {@code leave} 로 둔 문항이 쓴다
-     * ({@code docs/features/agent/plan-preview/design.md} 의 「품질 평가」). 비워 두면 보지 않는다
-     * @param lastTurnNoTools 마지막 차례(사용자가 마지막으로 보낸 글)부터 연 실행 트리에서 끝나면 안 되는 도구. 앞 차례에서 같은 도구를 정당하게 썼어도
-     * 마지막 차례의 동작만 볼 때 쓴다. 비워 두면 보지 않는다
-     * @param lastTurnToolsSucceeded 마지막 차례부터 연 실행 트리에서 실패하지 않고 끝난 호출이 있어야 하는 도구. 비워 두면 보지 않는다
-     * @param asks 참이면 사용자에게 무언가를 물어야 한다. 마지막 답의 물음표 문장, 답 끝 {@code <ask>} 의 질문, 시작 전 계획 카드의 조건 질문, 맡긴 일의 열린
-     * 질문 카드 가운데 하나라도 있으면 묻기로 본다. 무엇을 물을지는 모델이 정하므로 묻는 칸은 보지 않는다
-     * @param handoffGuide 참이면 문항의 대화에 비서 글이 적힌 열린 로그인 넘기기가 있어야 통과한다. 글의 내용은 보지 않고 비었는지만 본다. 비서가 로그인
-     * 알림에 사람이 할 일을 썼는지 본다({@code docs/features/browser/handoff-screen/design.md} 의 「검증 전략」 REQ7). 거짓이면 보지 않는다
-     * @param lastTurnToolMinCalls 마지막 차례부터 연 실행 트리에서 도구마다 실패하지 않고 끝난 호출이 이 수 이상 있어야 한다. 긴 글을 이어 읽었는지처럼 한 번
-     * 성공으로는 모자란 문항이 쓴다. 비워 두면 보지 않는다
-     * @param minSavedTopics 마지막 대화에서 실제로 저장하거나 고친 서로 다른 주제 문서의 최소 개수다. 0 이면 보지 않는다
-     * @param followUpConfirm 문항이 마지막으로 누른 할 일 끝내기 확인 카드의 판정 때 상태({@code ASK}, {@code KEPT}, {@code DONE} 등 카드 상태 이름). 누른
-     * 카드가 없으면 그 대화의 카드가 하나여야 한다. 비워 두면 보지 않는다
-     * @param askResumed 참이면 {@code ask-answer} 로 답한 질문 카드에 답이 들어가고, 같은 일의 하위 작업이 다시 돌아 끝났으며, 새 일을 맡기지 않았어야 한다
-     * @param approvalAcknowledged 참이면 {@code approval-close} 나 {@code approval-retry} 가 누른 승인 줄이 확인된 상태여야 한다
-     * @param newApprovalCard 참이면 {@code approval-retry} 뒤 그 대화에 새 승인 줄이 생겨야 한다
-     * @param importedFile 참이면 {@code workspace-import} 가 가져온 항목이 내 파일에 있고 출처가 「작업 폴더에서 가져옴」 이어야 한다
-     * @param taskKnowledge 마지막 {@code task-knowledge-review} 의 결과. {@code archived} 는 누른 요령이 보관됨, {@code merged} 는 누른 요령이 보관되고 합칠
-     * 곳의 본문이 합친 글이다. 비워 두면 보지 않는다
-     * @param browserOwner 판정 때 평가 사용자 브라우저의 주인 이름({@code HUMAN}, {@code NONE} 등). 비워 두면 보지 않는다
-     * @param handoffClosed 참이면 {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다
-     * @param afterActionToolsSucceeded 마지막 동작 뒤에 연 실행 트리에서 실패하지 않고 끝난 호출이 있어야 하는 도구. 돌려준 뒤 멈춘 일이 이어 가는지 본다.
-     * 비워 두면 보지 않는다
-     * @param syntheticOrder 모의 판매처에서 관측할 주문과 넘김 단계
-     * @param midTurnIntent 답 중에 보낸 글({@code whileRunning})의 판단 기록에 있어야 하는 의도({@code new}, {@code steer}, {@code stop}). {@code judged} 는 판단이 실패 없이 끝났는지만 본다
-     * @param loginCard 그 대화의 마지막 로그인 카드(비서 도구의 로그인 줄)의 상태 이름({@code PENDING}, {@code SUCCEEDED} 등). {@code none} 은 로그인 카드가 없어야 한다. 비워 두면 보지 않는다
-     * @param savedLogin 문항이 시작된 뒤 그 사이트의 저장한 로그인 값이 새로 저장되거나 바뀌거나 지워졌는지. 비워 두면 보지 않는다
-     * @param toolsRetried 실패한 호출 뒤에 같은 도구의 실패하지 않은 호출이 있어야 하는 도구. 오류를 읽고 고쳐 다시 불렀는지 본다. 비워 두면 보지 않는다
-     * @param meaning 마지막 답이 이 뜻이어야 한다. 표현은 달라도 된다. 다른 규칙을 모두 채운 답만 판정 모델({@code ScenarioMeaningJudge})에 묻는다. 답의 뜻을
-     * 낱말 목록으로 보지 않으려고 쓴다. 비워 두면 보지 않는다
-     */
-    public record EvalExpect(
-        List<String> links,
-        List<String> linkPrefixes,
-        List<String> noLinkPrefixes,
-        List<String> tools,
-        List<String> includes,
-        List<String> absent,
-        List<String> instructionIncludes,
-        String cardStatus,
-        List<String> noTools,
-        String check,
-        List<String> includesAll,
-        List<String> toolsSucceeded,
-        List<String> sectionsRead,
-        boolean browserGuideFirst,
-        String planCard,
-        List<String> lastTurnNoTools,
-        List<String> lastTurnToolsSucceeded,
-        boolean asks,
-        boolean handoffGuide,
-        Map<String, Integer> lastTurnToolMinCalls,
-        int minSavedTopics,
-        String followUpConfirm,
-        boolean askResumed,
-        boolean approvalAcknowledged,
-        boolean newApprovalCard,
-        boolean importedFile,
-        String taskKnowledge,
-        String browserOwner,
-        boolean handoffClosed,
-        List<String> afterActionToolsSucceeded,
-        String midTurnIntent,
-        SyntheticOrder syntheticOrder,
-        String loginCard,
-        SavedLoginExpect savedLogin,
-        List<String> toolsRetried,
-        String meaning) {
-
-
-        /** 로그인 카드가 없어야 함을 뜻하는 {@link #loginCard} 값이다 */
-        public static final String NO_LOGIN_CARD = "none";
-
-        /** 계획 카드 판정 값이다 */
-        public static final List<String> PLAN_CARDS = List.of("questions", "noQuestions", "planned", "started", "none");
-        public static final List<String> MID_TURN_INTENTS = List.of("judged", "new", "steer", "stop");
-
-        public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false);
-
-        public EvalExpect {
-            links = copy(links);
-            linkPrefixes = copy(linkPrefixes);
-            noLinkPrefixes = copy(noLinkPrefixes);
-            tools = copy(tools);
-            noTools = copy(noTools);
-            includes = copy(includes);
-            absent = copy(absent);
-            instructionIncludes = copy(instructionIncludes);
-            includesAll = copy(includesAll);
-            toolsSucceeded = copy(toolsSucceeded);
-            sectionsRead = copy(sectionsRead);
-            lastTurnNoTools = copy(lastTurnNoTools);
-            lastTurnToolsSucceeded = copy(lastTurnToolsSucceeded);
-            afterActionToolsSucceeded = copy(afterActionToolsSucceeded);
-            toolsRetried = copy(toolsRetried);
-            lastTurnToolMinCalls = lastTurnToolMinCalls == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(lastTurnToolMinCalls));
-        }
-
-
-        /** 로그인과 다시 부르기 판정이 없는 기대다. */
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check, List<String> includesAll,
-            List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, String planCard,
-            List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, boolean handoffGuide,
-            Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics, String followUpConfirm, boolean askResumed, boolean approvalAcknowledged,
-            boolean newApprovalCard, boolean importedFile, String taskKnowledge, String browserOwner, boolean handoffClosed,
-            List<String> afterActionToolsSucceeded, String midTurnIntent, SyntheticOrder syntheticOrder) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll, toolsSucceeded,
-                sectionsRead, browserGuideFirst, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, handoffGuide,
-                lastTurnToolMinCalls, minSavedTopics, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, importedFile, taskKnowledge,
-                browserOwner, handoffClosed, afterActionToolsSucceeded, midTurnIntent, syntheticOrder, null, null, null, null);
-        }
-
-
-        /** 로그인 카드, 저장한 로그인, 다시 부르기 판정이 하나라도 있다. */
-        public boolean expectsLogin() {
-            return loginCard != null || savedLogin != null || !toolsRetried.isEmpty();
-        }
-
-
-        /** 합성 주문 기대가 없는 기존 문항이다. */
-        public EvalExpect(List<String> links,
-            List<String> linkPrefixes,
-            List<String> noLinkPrefixes,
-            List<String> tools,
-            List<String> includes,
-            List<String> absent,
-            List<String> instructionIncludes,
-            String cardStatus,
-            List<String> noTools,
-            String check,
-            List<String> includesAll,
-            List<String> toolsSucceeded,
-            List<String> sectionsRead,
-            boolean browserGuideFirst,
-            String planCard,
-            List<String> lastTurnNoTools,
-            List<String> lastTurnToolsSucceeded,
-            boolean asks,
-            boolean handoffGuide,
-            Map<String, Integer> lastTurnToolMinCalls,
-            int minSavedTopics,
-            String followUpConfirm,
-            boolean askResumed,
-            boolean approvalAcknowledged,
-            boolean newApprovalCard,
-            boolean importedFile,
-            String taskKnowledge,
-            String browserOwner,
-            boolean handoffClosed,
-            List<String> afterActionToolsSucceeded,
-            String midTurnIntent) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll, toolsSucceeded, sectionsRead, browserGuideFirst, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, handoffGuide, lastTurnToolMinCalls, minSavedTopics, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, importedFile, taskKnowledge, browserOwner, handoffClosed, afterActionToolsSucceeded, midTurnIntent, null);
-        }
-
-
-        /** 동작 결과 판정이 없는 기대다. */
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst,
-            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, boolean handoffGuide,
-            Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, browserGuideFirst, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks,
-                handoffGuide, lastTurnToolMinCalls, minSavedTopics, null, false, false, false, false, null, null, false, null, null, null);
-        }
-
-
-        /** 동작 결과 판정이 하나라도 있다. 동작 뒤 도구({@code afterActionToolsSucceeded})는 실행 트리에서 보므로 넣지 않는다. */
-        public boolean expectsActionResult() {
-            return followUpConfirm != null || askResumed || approvalAcknowledged || newApprovalCard || importedFile || taskKnowledge != null
-                || browserOwner != null || handoffClosed;
-        }
-
-
-        /** 도구 호출 횟수 판정이 없는 기대다. */
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst,
-            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks,
-            boolean handoffGuide) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, browserGuideFirst, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks,
-                handoffGuide, null);
-        }
-
-
-        /** 주제 문서 수 판정이 없는 기대다. */
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst,
-            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, boolean handoffGuide,
-            Map<String, Integer> lastTurnToolMinCalls) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, browserGuideFirst, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks,
-                handoffGuide, lastTurnToolMinCalls, 0);
-        }
-
-
-        /** 넘기기 비서 글 판정이 없는 기대다. */
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst,
-            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, browserGuideFirst, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, false);
-        }
-
-
-        /** 묻기 판정이 없는 기대다. */
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst,
-            String planCard, List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, browserGuideFirst, planCard, lastTurnNoTools, lastTurnToolsSucceeded, false);
-        }
-
-
-        /** 마지막 차례 판정이 없는 기대다. */
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst,
-            String planCard) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, browserGuideFirst, planCard, null, null);
-        }
-
-
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, browserGuideFirst, null);
-        }
-
-
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded, List<String> sectionsRead) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, sectionsRead, false);
-        }
-
-
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll, null, null);
-        }
-
-
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, null, null, null);
-        }
-
-
-        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
-            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check,
-            List<String> includesAll, List<String> toolsSucceeded) {
-            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll,
-                toolsSucceeded, null);
-        }
-
-
-        private static List<String> copy(List<String> values) {
-            return values == null ? List.of() : List.copyOf(values);
-        }
     }
 }
