@@ -176,6 +176,18 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
+    @DisplayName("읽은 자료를 맡은 에이전트의 기록과 비교했으면 남길지 한 번 묻고, 이미 부탁했거나 거절했으면 묻지 말라는 규칙을 넣는다")
+    void asksOnceBeforeKeepingNewFindings() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains("그 기록에 남길지 답의 마지막에 한 번 묻는다", "답하기 전에는 저장을 맡기지 않는다",
+                "이미 남겨 달라고 했거나 이 대화에서 남기지 않겠다고 했으면 묻지 않는다");
+    }
+
+
+    @Test
     @DisplayName("맡길 곳은 상한까지만 넣는다")
     void capsTargets() {
         List<Agent> many = IntStream.rangeClosed(1, DelegationTargetsInstructions.MAX_TARGETS + 5)
