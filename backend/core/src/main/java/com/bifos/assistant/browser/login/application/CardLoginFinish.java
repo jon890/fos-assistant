@@ -23,7 +23,6 @@ public class CardLoginFinish {
 
     private final BrowserLogins logins;
     private final LoginJudging judging;
-    private final LoginWaits follows;
 
 
     /**
@@ -38,13 +37,9 @@ public class CardLoginFinish {
      * @param stuckTab 넘기기가 남긴 탭. 없으면 null
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
      * @param stuckGone 넘기기가 남긴 탭이 닫혔는가. 닫혔으면 확인할 화면이 없어 지나가고, 부르는 쪽이 이어 갈 수 없다고 닫는다
-     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나, 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
+     * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
     public void confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin, BooleanSupplier stuckGone) {
-        if (follows.following(key).isPresent()) {
-            log.info("card login finish refused reason=following");
-            throw BrowserLogins.busy();
-        }
         if (stuckTab != null && origin != null) {
             prepare(browserKey, key, stuckTab, origin);
         }
@@ -110,12 +105,9 @@ public class CardLoginFinish {
      * 아니므로 {@link #loggedIn} 은 거짓 그대로다.
      *
      * @return 그사이 로그인이 확인돼 끝났으면 참. 부르는 쪽은 확인된 마침으로 다룬다
-     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나, 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
+     * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
     public boolean continueUnconfirmed(BrowserKey browserKey, UUID key) {
-        if (follows.following(key).isPresent()) {
-            throw BrowserLogins.busy();
-        }
         LoginEntry entry = logins.entry(browserKey, key).orElse(null);
         if (entry == null) {
             return false;

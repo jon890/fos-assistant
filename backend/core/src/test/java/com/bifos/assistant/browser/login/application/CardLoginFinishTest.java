@@ -14,7 +14,6 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -36,7 +35,7 @@ class CardLoginFinishTest {
 
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final LoginJudging judging = mock(LoginJudging.class);
-    private final CardLoginFinish finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+    private final CardLoginFinish finish = new CardLoginFinish(logins, judging);
 
 
     /** 카드가 확인할 화면이 있는 곳이다. */
