@@ -17,12 +17,22 @@ import java.util.List;
  * @param basis 정규화한 근거 글({@code <종류>:<값>}). 봉인한 칸에만 두고 사건 줄과 응답에는 두지 않는다
  * @param readIds 비서가 적은 읽은 기록. 봉인한 칸과 로그 줄의 번호에만 두고 응답에는 두지 않는다. 버전 1 카드는 빈 목록
  * @param readFrom 비서가 적은 읽은 곳 한 줄. 개인 맥락을 담을 수 있어 봉인한 칸에만 둔다. 없으면 null
+ * @param asks 예약 카드가 되풀이로 본 부탁의 메시지 번호. 오래된 순서다. 비어 있으면 예약 카드가 아니다
+ * (docs/features/proactive/repeat-schedule/design.md 의 「결과 검사와 저장」). 봉인한 칸에만 두고 응답에는 두지 않는다
  */
 public record SuggestedCard(String id, String title, String description, String evidence, String why, String offer, String goal,
-    List<String> steps, String category, String basis, List<String> readIds, String readFrom) {
+    List<String> steps, String category, String basis, List<String> readIds, String readFrom,
+    List<Long> asks) {
 
     public SuggestedCard {
         steps = List.copyOf(steps);
         readIds = List.copyOf(readIds);
+        asks = List.copyOf(asks);
+    }
+
+
+    /** 되풀이한 부탁의 예약을 권하는 카드인가. */
+    public boolean repeat() {
+        return !asks.isEmpty();
     }
 }

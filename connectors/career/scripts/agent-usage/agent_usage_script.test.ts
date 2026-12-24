@@ -52,7 +52,8 @@ function runScript(
     },
   );
   return {
-    exitCode: result.exitCode,
+    // 신호로 죽으면 종료 코드가 없다. 0 으로 읽히지 않게 -1 로 둔다
+    exitCode: result.exitCode ?? -1,
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
   };

@@ -203,6 +203,10 @@ export type RecommendationInputs = {
   positions: RecommendationPositionRow[];
   freshAnalyses: Map<string, RecommendationAnalysisRow>;
   analyses: PositionAnalysisRow[];
+  /** 이번 수집이 담은 version 이 본문 부족으로 보류된 공고. */
+  bodyMissingPositionIds: Set<string>;
+  /** 이번 분석 실행의 큐에 들었지만 분석이 실패한 공고. */
+  failedPositionIds: Set<string>;
   preferences: Map<string, CompanyPreference>;
   validAssessments: Map<string, StoredCompanyTierAssessment>;
   diagnostics: Array<{ source: string; status: string; failedCount: number }>;
@@ -1427,11 +1431,59 @@ export class PositionsRepository {
   }
 
   /**
+   * 본문 부족으로 보류한 공고 version 을 고르는 조각이다.
+   *
+   * 본문을 판단한 결과(분석 성공이나 본문 부족) 가운데 마지막 것이 본문 부족인 version 이다.
+   * 모델 호출 실패 같은 일시적인 실패는 본문을 판단한 것이 아니므로 보지 않는다.
+   * 본문이나 파서가 바뀌어 읽은 내용이 달라지면 version 이 새로 생겨 저절로 풀린다.
+   */
+  private bodyMissingVersionsSql(): SqlFragment {
+    return Sql.sql`
+      SELECT judged.position_version_id FROM (
+        SELECT position_version_id, failure_code,
+               ROW_NUMBER() OVER (
+                 PARTITION BY position_version_id ORDER BY completed_at DESC, rowid DESC
+               ) AS recency
+        FROM position_analysis_run_items
+        WHERE result_status IN ('created', 'reused')
+           OR (result_status = 'failed' AND failure_code = 'posting_body_missing')
+      ) judged
+      WHERE judged.recency = 1 AND judged.failure_code = 'posting_body_missing'
+    `;
+  }
+
+  /** 이번 수집이 담은 공고 가운데 본문 부족으로 보류한 것을 읽는다. */
+  async listBodyMissingPositionIds(
+    collectionRunId: string,
+    client: DbClient,
+  ): Promise<Set<string>> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT position_id FROM position_collection_items
+      WHERE run_id = ${collectionRunId}
+        AND position_version_id IN (${this.bodyMissingVersionsSql()})
+    `;
+    return new Set(rows.map((row) => String(row.position_id)));
+  }
+
+  /** 분석 실행의 큐에 들었지만 실패로 끝난 공고를 읽는다. */
+  async listFailedPositionIds(
+    analysisRunId: string,
+    client: DbClient,
+  ): Promise<Set<string>> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT position_id FROM position_analysis_run_items
+      WHERE analysis_run_id = ${analysisRunId} AND result_status = 'failed'
+    `;
+    return new Set(rows.map((row) => String(row.position_id)));
+  }
+
+  /**
    * 아직 분석이 필요한 공고를 회사 tier 와 함께 읽는 조각이다.
    *
    * 회사 tier 는 사람 override, 유효한 모델 평가, 정책 기본값 순으로 해결한다.
    * 그 순서를 `COALESCE` 와 `CASE` 로 표현해 애플리케이션이 다시 고르지 않게 한다.
    * 유효한 분석이 이미 있는 공고는 `NOT EXISTS` 로 여기서 빠진다.
+   * 본문 부족으로 보류한 version 도 여기서 빼야 두 슬롯을 다른 공고가 받는다.
    */
   private analysisCandidatesSql(spec: AnalysisQueueSpec): SqlFragment {
     return Sql.sql`
@@ -1481,6 +1533,7 @@ export class PositionsRepository {
             AND fresh.contract_version = ${spec.analysisContractVersion}
             AND fresh.valid_until >= ${spec.today}
         )
+        AND pci.position_version_id NOT IN (${this.bodyMissingVersionsSql()})
     `;
   }
 
@@ -1789,6 +1842,14 @@ export class PositionsRepository {
       ),
       analyses: await this.listAnalysesForCollection(
         run.collectionRunId,
+        client,
+      ),
+      bodyMissingPositionIds: await this.listBodyMissingPositionIds(
+        run.collectionRunId,
+        client,
+      ),
+      failedPositionIds: await this.listFailedPositionIds(
+        run.analysisRunId,
         client,
       ),
       preferences: await this.findPreferencesFor(companyKeys, client),

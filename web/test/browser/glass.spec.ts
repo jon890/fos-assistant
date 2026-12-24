@@ -150,10 +150,10 @@ test("360px 대화 화면에서 뒤를 흐리는 면이 네 개를 넘지 않고
   await page.setViewportSize({ width: 360, height: 780 });
   await openWorkingChat(page, testInfo);
   try {
-    // 살구 팩의 알약은 비치지 않아 비서 뒤의 두 흐림만 남는다.
-    expect(
-      (await blurredSurfaces(page)).map(({ name }) => name).sort(),
-    ).toEqual(["div.presence-veil", "span.presence-halo"]);
+    // 살구 팩의 알약은 비치지 않고, 비서 얼굴 뒤와 화면 맨 위는 바탕색만 깔아 흐리는 면이 없다.
+    for (const name of [".presence-veil", ".presence-halo"])
+      await expect(page.locator(name).filter({ visible: true })).toHaveCount(1);
+    expect(await blurredSurfaces(page)).toEqual([]);
 
     await useClearPack(page);
     // 두 알약까지 세어지는지 먼저 본다. 세지 못하면 상한을 늘 통과한다. 움직임 줄이기의 짧은 전환이 끝날 때까지 기다린다.

@@ -3,6 +3,7 @@ package com.bifos.assistant.proactive.check.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -195,6 +196,25 @@ class SuggestionBlockTest {
         assertThat(read.cards().get(1).readIds()).isEmpty();
         assertThat(read.cards().get(1).readFrom()).isNull();
         assertThat(read.skipped()).hasSize(10).startsWith("자유 글", "execution:0");
+    }
+
+
+    @Test
+    @DisplayName("부탁 번호가 있는 카드는 근거를 보지 않고 받아 근거 없이 두며, 여럿이어도 같은 근거로 보지 않는다. 번호가 없거나 비면 지금처럼 근거를 본다")
+    void readsAskCardsWithoutBasis() {
+        String cards = String.join(",",
+            card("예약 카드", "life", "").replace("}", ", \"asks\": [\"a2\", \"a9\", 7, \"a16\"]}"),
+            card("다른 예약 카드", "life", "knowledge:x").replace("}", ", \"asks\": [\"a1\"]}"),
+            card("빈 번호 카드", "life", "").replace("}", ", \"asks\": []}"),
+            card("근거 카드", "life", "knowledge:x"));
+
+        SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
+
+        assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("예약 카드", "다른 예약 카드", "근거 카드");
+        assertThat(read.cards()).extracting(SuggestionBlock.Card::basis).containsExactly(null, null, "knowledge:x");
+        assertThat(read.cards().getFirst().asks()).containsExactly("a2", "a9", "a16");
+        assertThat(read.cards().getLast().asks()).isEmpty();
+        assertThat(read.dropped()).containsOnly(Map.entry("BASIS", 1));
     }
 
 
