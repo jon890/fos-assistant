@@ -44,6 +44,8 @@ class ProactiveCheckInput {
     static final int OPEN_FOLLOW_UPS_MAX = 50;
     /** 입력에 싣는 이미 알린 발견의 최대 수다. 기간 안의 것을 모두 싣기 위한 값이고, 입력이 끝없이 길어지는 것만 막는다. */
     static final int REPORTED_FINDINGS_MAX = 200;
+    /** 입력에 싣는 사건 보고의 발견 최대 수다. 메일 알림이 많아도 살펴보기가 알린 발견이 밀려나지 않게 따로 센다. */
+    static final int REPORTED_EVENT_FINDINGS_MAX = 100;
     /** 입력에 싣는 받아들인 문제 키의 최대 수다. 발견과 따로 센다. */
     static final int REPORTED_PROBLEMS_MAX = 100;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
@@ -198,7 +200,7 @@ class ProactiveCheckInput {
      * {@code <external-data>} 로 감싼다. 제목과 사실, 문제 키가 모델이 쓴 글이기 때문이다.
      *
      * <p>이미 알렸는지는 모델이 이 목록만 보고 정하므로 기간 안의 것을 모두 싣는다. 주제 키와 원문 주소가 같은 발견과 같은 문제 키는 마지막에
-     * 알린 한 줄로 합친다. 발견과 문제 키의 상한은 따로 세고, 넘으면 싣지 못한 수를 적는다.
+     * 알린 한 줄로 합친다. 살펴보기의 발견, 사건 보고의 발견, 문제 키의 상한은 따로 세고, 넘으면 싣지 못한 수를 적는다.
      *
      * <p>메시지 수는 그 보고를 남긴 살펴보기가 끝난 뒤부터 센다. 같은 살펴보기의 발견은 한 번만 센다.
      */
@@ -220,14 +222,20 @@ class ProactiveCheckInput {
         if (findings.isEmpty() && problems.isEmpty()) {
             return NO_RECENT_REPORTED;
         }
+        Map<Boolean, List<Announced>> byEvent = findings.values().stream()
+            .collect(Collectors.partitioningBy(each -> each.check().trigger() == CheckTrigger.EVENT));
+        List<Announced> checked = byEvent.get(false);
+        List<Announced> events = byEvent.get(true);
         Map<Long, String> countsByCheck = new HashMap<>();
         String lines = Stream.concat(
-            findings.values().stream().limit(REPORTED_FINDINGS_MAX).map(each -> announcedLine(each, countsByCheck)),
+            Stream.concat(checked.stream().limit(REPORTED_FINDINGS_MAX), events.stream().limit(REPORTED_EVENT_FINDINGS_MAX))
+                .map(each -> announcedLine(each, countsByCheck)),
             problems.entrySet().stream().limit(REPORTED_PROBLEMS_MAX)
                 .map(each -> "- 받아들인 문제 키 · " + each.getKey() + " · 알린 날 " + DATE.format(each.getValue().startedAt())))
             .collect(Collectors.joining("\n"));
         return ExternalData.wrap(lines)
-            + omitted("알린 발견 ", findings.size() - REPORTED_FINDINGS_MAX)
+            + omitted("알린 발견 ", checked.size() - REPORTED_FINDINGS_MAX)
+            + omitted("사건에서 알린 발견 ", events.size() - REPORTED_EVENT_FINDINGS_MAX)
             + omitted("받아들인 문제 키 ", problems.size() - REPORTED_PROBLEMS_MAX);
     }
 

@@ -115,13 +115,34 @@ class ProactiveCheckReportHistoryTest {
     }
 
 
+    @Test
+    @DisplayName("더 최근의 사건 보고가 많아도 살펴보기가 알린 발견은 밀려나지 않고, 사건의 넘친 수를 따로 적는다")
+    void eventFindingsDoNotPushOutCheckFindings() {
+        List<ReportedFinding> events = IntStream.rangeClosed(1, ProactiveCheckInput.REPORTED_FINDINGS_MAX + 5)
+            .mapToObj(i -> new ReportedFinding("mail:" + i, "https://mail.example.com/" + i, "메일 " + i, null)).toList();
+
+        String section = reportedSection(List.of(
+            report(2L, CheckTrigger.EVENT, events, List.of()),
+            report(1L, List.of(finding(1, "마감 12월 31일")), List.of())));
+
+        assertThat(section.lines().filter(line -> line.startsWith("- topic:1 "))).hasSize(1);
+        assertThat(section.lines().filter(line -> line.startsWith("- mail:"))).hasSize(ProactiveCheckInput.REPORTED_EVENT_FINDINGS_MAX);
+        assertThat(section).endsWith("이 밖에 사건에서 알린 발견 105개는 싣지 않았다.").doesNotContain("이 밖에 알린 발견");
+    }
+
+
     private static ReportedFinding finding(int number, String fact) {
         return new ReportedFinding("topic:" + number, "https://example.com/" + number, "소식 " + number, fact);
     }
 
 
     private static ProactiveCheck report(long id, List<ReportedFinding> announced, List<String> problemKeys) {
-        ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.MANUAL, false, NOW.minusSeconds(60));
+        return report(id, CheckTrigger.MANUAL, announced, problemKeys);
+    }
+
+
+    private static ProactiveCheck report(long id, CheckTrigger trigger, List<ReportedFinding> announced, List<String> problemKeys) {
+        ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, trigger, false, NOW.minusSeconds(60));
         ReflectionTestUtils.setField(check, "id", id);
         check.succeed(CheckOutcome.FINDINGS,
             new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of(), announced, problemKeys), 0, 0, NOW);

@@ -44,6 +44,8 @@ class TurnIntentScopeTest {
                         .doesNotContain(TurnIntent.OWN_RESULT_RULE);
             }
         }
+        assertThat(TurnIntent.CHECK_SPOT_RULE).as("발견이 없어도 질문이나 제안이 있으면 블록을 둔다")
+            .contains("새로 나온 발견, 질문, 제안 가운데 하나라도 있을 때만");
         assertThat(TurnIntent.instructionFor(new TurnIntent.DelegationResults(null, false, List.of())))
             .contains(TurnIntent.FULL_ANSWER_RULE)
             .doesNotContain(TurnIntent.CHECK_SPOT_RULE);

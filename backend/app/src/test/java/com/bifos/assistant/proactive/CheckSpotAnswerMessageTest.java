@@ -113,6 +113,20 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("이어진 답의 블록에 새 발견 없이 제안만 있어도 제안 줄이 남고 제안 카드로 저장된다")
+    void suggestionOnlyBlockIsSaved() throws InterruptedException {
+        UUID action = checkWithPendingApproval();
+
+        Long autoRoot = approveAndContinue(action,
+            block("{\"version\":3,\"outcome\":\"NOTHING_NEW\"," + suggestions("하나") + "\"findings\":[]}"));
+
+        assertThat(continuedResult().lines()).extracting(Line::type, Line::text).containsExactly(tuple("SUGGESTIONS", "할 일 1건을 제안했어요"));
+        assertThat(jdbc.queryForObject(
+            "SELECT COUNT(*) FROM follow_up WHERE status = 'PROPOSED' AND proposed_by_execution_id = ?", Long.class, autoRoot)).isEqualTo(1L);
+    }
+
+
+    @Test
     @DisplayName("이어진 답에 결과 블록이 없으면 줄이 빈 CHECK_ANSWER 결과 메시지이고 자세히 보기가 답 글이며, 옮긴 줄은 없다")
     void plainAnswerBecomesCheckAnswer() throws InterruptedException {
         UUID action = checkWithPendingApproval();
@@ -141,7 +155,7 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("이어진 turn 은 앞 답을 다시 쓰지 말고 새로 나온 발견만 블록에 적으라는 지시를 받고, 고르지 않으면 새 결과 메시지를 남기지 않는다")
+    @DisplayName("이어진 turn 은 앞 답을 다시 쓰지 말고 새로 나온 것만 블록에 적으라는 지시를 받고, 고르지 않으면 새 결과 메시지를 남기지 않는다")
     void continuedTurnIsToldNotToRepeat() throws InterruptedException {
         UUID action = checkWithPendingApproval(findingOutput(""));
 
