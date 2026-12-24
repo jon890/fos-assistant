@@ -568,6 +568,35 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("동의 단추는 시도를 새로 적었을 때만 누르게 하고, 같은 조회나 수량을 바꾼 조회에서 다시 시도하면 결과만 확인하게 한다")
+    void allowsPressOnlyForNewTry() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var first = preview(id, 1);
+        var attempt = JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING");
+        assertThat(candidates.report(caller, consentReport(first, attempt))).contains("state=TRYING", "한 번 누르고");
+        assertThat(candidates.report(caller, consentReport(first, attempt))).contains("state=TRYING", "앞에서 시도한 기록", "누르지 않고").doesNotContain("한 번 누르고");
+        var second = preview(id, 2);
+        assertThat(candidates.report(caller, consentReport(second, attempt))).contains("state=TRYING", "앞에서 시도한 기록").doesNotContain("한 번 누르고");
+        assertThat(onlyCard().lastChoice().consents()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("동의와 함께 조건을 보내며 ready 를 빠뜨리면 조건을 저장하지 않았다고 알린다")
+    void tellsConditionsWithoutReadyAreDropped() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        var attempt = JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING");
+        assertThat(candidates.report(caller, consentReport(report, attempt))).doesNotContain("저장하지 않았다");
+        report.remove("ready");
+        report.set("consent", attempt);
+        assertThat(candidates.report(caller, report)).contains("consentId=", "조건은 저장하지 않았다");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("이미 소식을 받던 판매처는 응답에 넣지 않고, 지난 조회나 없는 기록 번호로는 동의를 새로 적지 못한다")
     void hidesAlreadySubscribedAndRefusesStaleTry() {
         var caller = withChoice("BUY");
