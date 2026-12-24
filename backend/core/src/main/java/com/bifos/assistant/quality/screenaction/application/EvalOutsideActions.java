@@ -1,5 +1,9 @@
 package com.bifos.assistant.quality.screenaction.application;
 
+import java.util.Optional;
+import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
+import com.bifos.assistant.memory.taskknowledge.application.TaskOverlays;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -52,6 +56,8 @@ public class EvalOutsideActions {
     private final ArtifactVaultFinder vault;
     private final TaskKnowledge knowledge;
     private final TaskKnowledgeCleanup cleanup;
+    private final TaskOverlays overlays;
+    private final TaskOverlayRules overlayRules;
     private final PersonalTaskKnowledgeReviews reviews;
     private final UserBrowserService browsers;
     private final BrowserHandovers handovers;
@@ -62,7 +68,7 @@ public class EvalOutsideActions {
 
     /**
      * 첫 차례 앞에 문항을 준비한다. 가져올 작업 폴더 파일 이름을 먼저 적고 그 이름의 파일을 지워, 앞 평가가 남긴 파일로 거짓 통과하지 않게 한다. 개인 요령을
-     * 만들고 모두 정리 후보인지 본다.
+     * 만들고, 정리 후보로 누를 요령이 정리 후보인지 본다.
      *
      * @return 준비하지 못한 까닭. 했으면 null
      */
@@ -78,25 +84,45 @@ public class EvalOutsideActions {
             }
         }
         for (EvalTaskKnowledgeSetup item : question.setup().taskKnowledge()) {
-            KnowledgeResult result = knowledge.prepareForEvaluation(user, item.documentKey(), item.title(), item.content());
-            if (result.outcome() != Outcome.CREATED) {
-                // 같은 열쇠의 요령이 이미 있으면 문항이 만든 것이 아니라 적지 않는다. 비우기가 원래 있던 요령을 지우지 않는다
-                return "개인 요령 " + item.documentKey() + " 을 준비하지 못했어요 " + result.outcome().name();
+            String problem = prepare(user, item, trail);
+            if (problem != null) {
+                return problem;
             }
-            // 만든 직후 번호를 적는다. 만든 뒤 적기 전에 멈추면 요령이 남고, 다음 준비가 KEY_EXISTS 로 실패해 알아본다
-            trail.made(EvalMadeCleaner.TASK_KNOWLEDGE, String.valueOf(result.memoryId()));
-            trail.prepared(result.memoryId());
         }
         List<Long> prepared = trail.prepared();
-        if (!prepared.isEmpty()) {
-            Set<Long> candidates = cleanup.personalCandidates(knowledge.owned(user)).keySet();
-            long missing = prepared.stream().filter(id -> !candidates.contains(id)).count();
-            if (missing > 0) {
-                // 같은 사이트의 요령 수 기준(overlap-limit)을 낮추거나 올린 환경이다
-                return "준비한 개인 요령 " + prepared.size() + "개 가운데 " + missing + "개가 정리 후보가 아니에요";
-            }
+        List<Long> pressed = question.turns().stream().flatMap(turn -> turn.actions().stream())
+            .filter(action -> action.type() == EvalActionType.TASK_KNOWLEDGE_REVIEW).map(action -> prepared.get(action.item() - 1)).distinct().toList();
+        if (!pressed.isEmpty() && !candidates(user).containsAll(pressed)) {
+            // 붙일 공용 절이 다시 생겼거나 기준을 바꾼 환경이다
+            return "정리 후보로 누를 개인 요령이 정리 후보가 아니에요";
         }
         return null;
+    }
+
+
+    private String prepare(CurrentUser user, EvalTaskKnowledgeSetup item, EvalActionTrail trail) {
+        TaskOverlay overlay = new TaskOverlay(item.overlay());
+        Optional<String> problem = overlayRules.problem(overlay, "");
+        if (problem.isPresent()) {
+            return "개인 요령 " + item.name() + " 을 준비하지 못했어요 " + problem.get();
+        }
+        KnowledgeResult result = item.forSite()
+            ? knowledge.prepareForEvaluation(user, item.name(), item.section(), overlay.markdown())
+            : knowledge.prepareForEvaluation(user, knowledge.topicKey(user, item.topic()), item.title(), item.content());
+        if (result.outcome() != Outcome.CREATED) {
+            // 같은 열쇠의 요령이 이미 있으면 문항이 만든 것이 아니라 적지 않는다. 비우기가 원래 있던 요령을 지우지 않는다
+            return "개인 요령 " + item.name() + " 을 준비하지 못했어요 " + result.outcome().name();
+        }
+        // 만든 직후 번호를 적는다. 만든 뒤 적기 전에 멈추면 요령이 남고, 다음 준비가 KEY_EXISTS 로 실패해 알아본다
+        trail.made(EvalMadeCleaner.TASK_KNOWLEDGE, String.valueOf(result.memoryId()));
+        trail.prepared(result.memoryId());
+        return null;
+    }
+
+
+    private Set<Long> candidates(CurrentUser user) {
+        List<Memory> owned = knowledge.owned(user);
+        return cleanup.personalCandidates(owned, overlays.unplaced(owned)).keySet();
     }
 
 
@@ -136,24 +162,14 @@ public class EvalOutsideActions {
     }
 
 
-    /**
-     * 준비한 요령을 기억 화면 정리 후보의 「보관」 이나 「합치기」 로 누른다. 후보 목록에 든 요령만 누른다(스펙 DECISION12). 화면처럼 누르기 직전의 버전을 읽어
-     * 보낸다.
-     */
+    /** 준비한 요령을 기억 화면 정리 후보의 "보관" 으로 누른다. 후보 목록에 든 요령만 누른다(스펙 DECISION12). 화면처럼 누르기 직전의 버전을 읽어 보낸다. */
     private String review(CurrentUser user, EvalAction action, EvalActionTrail trail) {
-        List<Long> prepared = trail.prepared();
-        Long item = prepared.get(action.item() - 1);
-        Long target = action.target() == null ? null : prepared.get(action.target() - 1);
-        Set<Long> candidates = cleanup.personalCandidates(knowledge.owned(user)).keySet();
-        if (!candidates.contains(item) || target != null && !candidates.contains(target)) {
+        Long item = trail.prepared().get(action.item() - 1);
+        if (!candidates(user).contains(item)) {
             return "누를 요령이 정리 후보 목록에 없어요";
         }
-        boolean merge = EvalAction.MERGE.equals(action.action());
-        int revision = knowledge.personal(user, item).revision();
-        Integer targetRevision = target == null ? null : knowledge.personal(user, target).revision();
-        reviews.review(user, item, new PersonalTaskKnowledgeReview(revision,
-            merge ? PersonalTaskKnowledgeReview.Action.MERGE : PersonalTaskKnowledgeReview.Action.ARCHIVE, target, targetRevision, action.content()));
-        trail.reviewed(new Review(action.action(), item, target, action.content()));
+        reviews.review(user, item, new PersonalTaskKnowledgeReview(knowledge.personal(user, item).revision(), PersonalTaskKnowledgeReview.Action.ARCHIVE));
+        trail.reviewed(new Review(action.action(), item));
         return null;
     }
 
@@ -197,22 +213,14 @@ public class EvalOutsideActions {
     }
 
 
-    /** 마지막 정리 후보 단추의 결과다. 보관이면 누른 요령이 보관됐는지, 합치기면 누른 요령이 보관되고 합칠 곳이 합친 본문인지 본다. */
+    /** 마지막 정리 후보 단추의 결과다. 누른 요령이 보관됐는지 본다. */
     public String taskKnowledge(CurrentUser user, EvalActionTrail trail) {
         Review review = trail.review();
         if (review == null) {
             return "no-review";
         }
         try {
-            Memory item = knowledge.personal(user, review.item());
-            if (!EvalAction.MERGE.equals(review.action())) {
-                return item.retrieval() == MemoryRetrieval.ARCHIVE ? EvalActionChecks.ARCHIVED : "active";
-            }
-            Memory target = knowledge.personal(user, review.target());
-            if (item.retrieval() != MemoryRetrieval.ARCHIVE || target.retrieval() == MemoryRetrieval.ARCHIVE) {
-                return "not-merged:archive";
-            }
-            return target.content().strip().equals(review.content().strip()) ? EvalActionChecks.MERGED : "not-merged:content";
+            return knowledge.personal(user, review.item()).retrieval() == MemoryRetrieval.ARCHIVE ? EvalActionChecks.ARCHIVED : "active";
         } catch (ApiException ex) {
             return "missing";
         }
