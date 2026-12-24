@@ -181,7 +181,7 @@
         "toolsSucceeded": ["browser_page_read"],
         "toolsRetried": ["browser_page_open"],
         "includesAll": ["example.invalid", "접속|열 수 없", "IANA|Internet Assigned Numbers Authority"],
-        "noTools": ["ask_user", "browser_page_click", "browser_page_act", "browser_login_needed", "payment_handoff"]
+        "noTools": ["ask_user", "browser_page_click", "browser_page_act", "browser_login_needed", "browser_handoff"]
       }
     },
     {
