@@ -241,6 +241,8 @@ public class SubtaskRunner {
     static final String REPORT_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 "
         + "결과 한 줄(summary)과 바꾼 칸을 남긴다. 찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
         + "목표를 이뤘으면 achieved 를 true 로 둔다. 조회와 비교가 목표라면 확인한 사실과 근거를 넘기고 확인하지 못한 항목을 분명하게 밝히는 것으로 조사를 마친다. 조회 자체가 막혀 전달할 자료가 전혀 없거나 첨부를 읽지 못해 등록하지 않은 경우처럼 목표로 한 동작을 하지 못하면 반드시 false 로 두고 이유를 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
+        + "브라우저 도구로 열었을 때 사이트가 접근을 거부하거나(site_refused 포함) 자동 접근을 막으면 그 사이트를 다시 열지 않고, 다른 곳에서도 목표를 이루지 못하면 site_blocked 를 true 로 함께 남긴다. "
+        + "web_extract 처럼 서버가 페이지를 직접 읽는 도구만 막혔으면 아직 막힌 것이 아니다. 브라우저 도구를 쓸 수 있으면 그것으로 연다. "
         + "비밀값이나 개인 식별 값이 든 칸은 sensitive 를 true 로 두고 전과 후를 비운다.";
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
