@@ -163,6 +163,7 @@ export function HandoffScreen({
     >
       <BrowserScreen
         key={screenKey}
+        handoffId={handoffId}
         conversationId={conversationId}
         onGivenBack={onGivenBack}
         onOpen={NOOP}

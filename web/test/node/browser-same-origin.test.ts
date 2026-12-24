@@ -4,8 +4,10 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
+import { ACTION_ID_PATTERN } from "../../src/lib/connector-action.ts";
 
 const HOST = "assistant.example.test";
+const CARD = "0190f5b4-0000-7000-8000-0000000000ab";
 const INPUT_URL = `https://${HOST}/api/browser/screen/input`;
 
 type Handler = (request: Request) => Promise<Response>;
@@ -46,6 +48,9 @@ async function loadRoutes() {
           response: new Response("data: {}\n\n", { status: 200 }),
         };
       },
+    },
+    "@/lib/connector-action-route": {
+      isActionId: (value: string) => ACTION_ID_PATTERN.test(value),
     },
     "@/lib/control-plane-result": {
       readControlPlaneResult: (status: number) => ({ ok: true, status }),
@@ -267,6 +272,37 @@ test("같은 출처에서 연 화면 GET 은 Origin 없이도 Control Plane 으�
   );
   assert.equal(response.status, 200);
   assert.deepEqual(routes.calls, ["/api/v1/browser/screen"]);
+});
+
+test("화면 열기와 입력은 카드 번호를 그대로 넘기고 모양이 틀린 번호는 400 이다", async () => {
+  const routes = await loadRoutes();
+  const open = (query: string) =>
+    routes.screen.GET(
+      new Request(`https://${HOST}/api/browser/screen${query}`, {
+        headers: { host: HOST },
+      }),
+    );
+  const type = (query: string) =>
+    routes.input.POST(
+      new Request(`${INPUT_URL}${query}`, {
+        method: "POST",
+        headers: { host: HOST },
+        body: "{}",
+      }),
+    );
+
+  for (const query of ["?handoffId=", "?handoffId=../admin"]) {
+    assert.equal((await open(query)).status, 400, query);
+    assert.equal((await type(query)).status, 400, query);
+  }
+  assert.deepEqual(routes.calls, []);
+
+  assert.equal((await open(`?handoffId=${CARD}`)).status, 200);
+  assert.equal((await type(`?handoffId=${CARD}`)).status, 204);
+  assert.deepEqual(routes.calls, [
+    `/api/v1/browser/screen?handoffId=${CARD}`,
+    `/api/v1/browser/screen/input?handoffId=${CARD}`,
+  ]);
 });
 
 test("돌려주기는 카드 번호가 든 본문만 넘기고, 빈 본문과 JSON 이 아닌 본문은 400 이다", async () => {
