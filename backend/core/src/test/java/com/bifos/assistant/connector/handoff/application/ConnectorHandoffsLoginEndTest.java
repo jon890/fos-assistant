@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
@@ -58,7 +59,7 @@ class ConnectorHandoffsLoginEndTest {
         scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
         mock(CardPlaceMessages.class), mock(ExecutionAgentQuery.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
         mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class),
-        mock(HandoffLoginDisplays.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), mock(DelegatedSubtaskRepository.class));
+        mock(HandoffLoginDisplays.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys(), mock(DelegatedSubtaskRepository.class));
 
 
     private ConnectorAction action(HandoffNeed need, UUID publicId) {

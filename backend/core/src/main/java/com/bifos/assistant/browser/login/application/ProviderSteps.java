@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
@@ -86,12 +87,12 @@ public class ProviderSteps {
      * @param userSelected 사용자가 이 흐름에서 카드의 제공자 선택지를 골랐는가
      */
     Optional<Judged> press(LoginEntry entry, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count, boolean userSelected) {
-        Long userId = entry.userId;
-        Optional<RunningBrowser> running = tabs.running(userId);
+        BrowserKey browserKey = entry.browserKey;
+        Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
             return Optional.empty();
         }
-        Optional<LoginScreenDigest.Element> button = elements.digest(userId, entry.tab.tab())
+        Optional<LoginScreenDigest.Element> button = elements.digest(browserKey, entry.tab.tab())
             .flatMap(digest -> LoginScreens.button(digest, chosen.name(), chosen.label()));
         boolean folded = button.isPresent() ? !open(button.get()) : entry.remembered != null;
         if (folded) {
@@ -129,7 +130,7 @@ public class ProviderSteps {
             if (presses == MAX_UNFOLDS || judging.autoPress(entry, entry.tab, shown.get()) == AutoPressResult.NONE) {
                 return Optional.empty();
             }
-            driver.settle(entry.userId, tab);
+            driver.settle(entry.browserKey, tab);
         }
     }
 
@@ -143,8 +144,8 @@ public class ProviderSteps {
     /** 지금 눌리는 간편 로그인 단추를 누르고 계정 로그인 탭을 따라간다. 뜻은 {@link #press} 와 같다. */
     private Optional<Judged> pressOpen(LoginEntry entry, RunningBrowser browser, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count,
         boolean userSelected) {
-        Long userId = entry.userId;
-        Optional<LoginForm> before = driver.inspect(userId, entry.tab.tab());
+        BrowserKey browserKey = entry.browserKey;
+        Optional<LoginForm> before = driver.inspect(browserKey, entry.tab.tab());
         if (before.isEmpty()) {
             return Optional.empty();
         }
@@ -156,7 +157,7 @@ public class ProviderSteps {
                 return Optional.empty();
             }
             entry.pressed();
-            if (!elements.pressLabel(userId, entry.tab, entry.site, chosen.name(), chosen.label())) {
+            if (!elements.pressLabel(browserKey, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
             entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected);
@@ -174,7 +175,7 @@ public class ProviderSteps {
         if (entry.provider == null) {
             return given;
         }
-        Optional<RunningBrowser> running = tabs.running(entry.userId);
+        Optional<RunningBrowser> running = tabs.running(entry.browserKey);
         if (running.isEmpty()) {
             return notEnded(given);
         }
@@ -206,7 +207,7 @@ public class ProviderSteps {
         if (entry.provider == null) {
             return given;
         }
-        if (tabs.running(entry.userId).isPresent()) {
+        if (tabs.running(entry.browserKey).isPresent()) {
             entry.provider.current = pick(entry);
         }
         return notEnded(given);
@@ -223,7 +224,7 @@ public class ProviderSteps {
         stage.popups.entrySet().removeIf(popup -> {
             boolean gone;
             try {
-                gone = driver.close(entry.userId, popup.getKey(), clear);
+                gone = driver.close(entry.browserKey, popup.getKey(), clear);
             } catch (RuntimeException ex) {
                 log.warn("provider popup close failed cause={}", FailureCause.trace(ex));
                 gone = false;
@@ -241,13 +242,13 @@ public class ProviderSteps {
      * 다시 닫기를 쥐게 한다. 던지지 않는다.
      */
     private void adoptLate(LoginEntry entry) {
-        Optional<RunningBrowser> running = tabs.running(entry.userId);
+        Optional<RunningBrowser> running = tabs.running(entry.browserKey);
         entry.provider.lateUnchecked = false;
         if (running.isEmpty() || entry.tab == null) {
             return;
         }
         try {
-            driver.loginOpeners(entry.userId, entry.tab.tab()).forEach((tab, opener) -> {
+            driver.loginOpeners(entry.browserKey, entry.tab.tab()).forEach((tab, opener) -> {
                 if (opener.equals(entry.tab.tab()) && !entry.provider.popups.containsKey(tab)) {
                     entry.provider.popups.put(tab, loginHold.guard(entry.userId, tab));
                 }
@@ -267,14 +268,14 @@ public class ProviderSteps {
     Optional<Judged> again(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         close(entry, Set.of("username", "password", "code"));
-        if (!stage.popups.isEmpty() || !driver.reopen(entry.userId, entry.tab)) {
+        if (!stage.popups.isEmpty() || !driver.reopen(entry.browserKey, entry.tab)) {
             return Optional.empty();
         }
         if (stage.account != null) {
             stage.account.release().close();
         }
         entry.provider = null;
-        entry.progress = driver.progress(entry.userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
+        entry.progress = driver.progress(entry.browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         return press(entry, new LoginMethod.Option(stage.name, stage.label, stage.site), stage.options, false, stage.userSelected);
     }
 
@@ -288,14 +289,14 @@ public class ProviderSteps {
         long deadline = deadline(timing.limit());
         while (System.nanoTime() < deadline) {
             sleep(timing.poll());
-            Set<String> alive = driver.loginPages(entry.userId, entry.tab.tab()).stream().map(CdpTarget::id).collect(Collectors.toSet());
+            Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(CdpTarget::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
                 if (alive.contains(popup) && !stage.popups.containsKey(popup)) {
                     stage.popups.put(popup, loginHold.guard(entry.userId, popup));
                 }
             }
             stage.accountStep |= watch.accountStep();
-            boolean newDocument = driver.inspect(entry.userId, entry.tab.tab()).map(form -> form.timeOrigin() != stage.pressOrigin).orElse(false);
+            boolean newDocument = driver.inspect(entry.browserKey, entry.tab.tab()).map(form -> form.timeOrigin() != stage.pressOrigin).orElse(false);
             if (stage.accountStep || newDocument || stage.popups.keySet().stream().anyMatch(alive::contains)) {
                 return track(entry, browser.browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), count);
             }
@@ -441,7 +442,7 @@ public class ProviderSteps {
         }
         if (first) {
             if (driver != null) {
-                entry.providerReturned(stage.returned, driver.progress(entry.userId, stage.returned.loginHost(), Optional.empty(), 0, Set.of()));
+                entry.providerReturned(stage.returned, driver.progress(entry.browserKey, stage.returned.loginHost(), Optional.empty(), 0, Set.of()));
             }
             log.info("provider login returned to site site={} row={}", entry.site, stage.returnedSite);
         }
@@ -463,7 +464,7 @@ public class ProviderSteps {
     private LoginTab pick(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         adoptLate(entry);
-        List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
+        List<CdpTarget> pages = driver.loginPages(entry.browserKey, entry.tab.tab());
         Set<String> alive = pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
         LoginTab picked = picked(entry, pages, alive);
         // 탭 목록을 읽지 못했으면(로그인 탭도 없음) 닫혔는지 모르므로 그대로 둔다
@@ -495,7 +496,7 @@ public class ProviderSteps {
     private boolean account(LoginEntry entry, LoginTab found, Long browserId) {
         ProviderStage stage = entry.provider;
         // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
-        String url = driver.loginPages(entry.userId, entry.tab.tab()).stream().filter(page -> page.id().equals(found.tab())).map(CdpTarget::url)
+        String url = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().filter(page -> page.id().equals(found.tab())).map(CdpTarget::url)
             .findFirst().orElse("");
         String host = WebHosts.host(url);
         if (host.isEmpty()) {
@@ -512,9 +513,9 @@ public class ProviderSteps {
         stage.accountStep = true;
         stage.returned = null;
         stage.returnedSite = null;
-        entry.progress = driver.progress(entry.userId, host, Optional.empty(), 0, Set.of());
+        entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
         log.info("provider login account tab site={}", stage.accountSite);
-        return driver.reopen(entry.userId, stage.account);
+        return driver.reopen(entry.browserKey, stage.account);
     }
 
 
@@ -525,7 +526,7 @@ public class ProviderSteps {
         stage.account = popup;
         stage.accountSite = entry.site;
         stage.sameSite = true;
-        entry.progress = driver.progress(entry.userId, popup.loginHost(), Optional.empty(), 0, Set.of());
+        entry.progress = driver.progress(entry.browserKey, popup.loginHost(), Optional.empty(), 0, Set.of());
     }
 
 
@@ -535,7 +536,7 @@ public class ProviderSteps {
      */
     private Optional<Judged> fillAccount(LoginEntry entry, Long browserId, long deadline, boolean count) {
         LoginTab account = entry.provider.account;
-        Judged form = driver.judge(entry.userId, account, entry.progress);
+        Judged form = driver.judge(entry.browserKey, account, entry.progress);
         if (form.form() == null || (form.step() != LoginStep.CREDENTIALS && form.step() != LoginStep.USERNAME)) {
             return Optional.empty();
         }

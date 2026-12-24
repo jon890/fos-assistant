@@ -140,6 +140,32 @@ test(
     );
 
     await t.test(
+      "본문을 품은 웹 컴포넌트의 로딩 막이 덮으면 막만 알리고 본문의 다른 단추를 닫기 후보로 주지 않으며, 본문에 뜬 팝업은 그 단추로 닫는다",
+      async () => {
+        const shell = (veil: string, light = "") =>
+          `<x-page><template shadowrootmode="open">${veil}<slot></slot></template>
+            <div style="height:100px"><button>상관없는 단추</button></div><div style="height:300px">${MORE}</div>${light}</x-page>`;
+        await open(
+          shell(
+            `<div role="status" aria-label="불러오는 중" style="position:fixed;left:0;top:100px;width:1000px;height:400px;z-index:5;background:#0008"></div>`,
+          ),
+        );
+        const veiled = await press("더보기");
+        assert.deepEqual(veiled.cover, {
+          role: "status",
+          name: "불러오는 중",
+          elements: [],
+        });
+        await open(shell("", POPUP));
+        const popped = await press("더보기");
+        assert.deepEqual(names(popped), ["오늘 그만 보기", "닫기"]);
+        assert.equal((await press("닫기")).done, 1);
+        assert.equal((await press("더보기")).done, 1);
+        assert.equal(await pressed(), 1);
+      },
+    );
+
+    await t.test(
       "덮은 요소의 역할과 이름을 알리고, 팝업이 겹치면 맨 위 팝업의 단추만 알린다",
       async () => {
         await open(`<main>${MORE}</main><div id="portal">

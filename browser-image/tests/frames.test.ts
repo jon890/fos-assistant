@@ -183,6 +183,79 @@ test(
     );
 
     await t.test(
+      "웹 컴포넌트(shadow root) 안의 끼워진 화면도 덮은 것이 없으면 눌리는 것으로, 덮이거나 접혔으면 눌리지 않는 것으로 알린다",
+      async () => {
+        const widget = (host = "", before = "") =>
+          `<div style="${host}"><x-widget><template shadowrootmode="open"><div>${before}${frame()}</div></template></x-widget></div>`;
+        const cover = (size: string) =>
+          `<div style="position:fixed;top:0;left:0;${size};z-index:9;background:#fff">안내</div>`;
+        // 덮개와 slot 을 함께 가진 바깥 웹 컴포넌트에 끼워진 화면을 품은 웹 컴포넌트를 넣는다
+        const slotted = (around: string, inner = widget()) =>
+          `<x-shell><template shadowrootmode="open">${around}<div><slot></slot></div></template>${inner}</x-shell>`;
+        const under = `<div style="position:absolute;top:0;left:0;width:300px;height:150px;z-index:-1">바탕</div>`;
+        const small = cover("width:300px;height:150px");
+        const cases: [string, string, string | undefined][] = [
+          ["slot 을 감싼 웹 컴포넌트", slotted(""), undefined],
+          ["slot 아래에 깔린 바탕", slotted(under), undefined],
+          [
+            "slot 옆의 전체 덮개",
+            slotted(cover("right:0;bottom:0")),
+            "covered",
+          ],
+          ["slot 옆의 작은 덮개", slotted(small), "covered"],
+          ["slot 옆의 작은 덮개와 바탕", slotted(small + under), "covered"],
+          [
+            "slot 에 바로 넣은 끼워진 화면의 덮개",
+            slotted(small, frame()),
+            "covered",
+          ],
+          [
+            "겹쳐 감싼 웹 컴포넌트의 덮개",
+            slotted(small, slotted("")),
+            "covered",
+          ],
+          [
+            "누르지 못하게 한(inert) 상자",
+            `<div inert>${widget()}</div>`,
+            "disabled",
+          ],
+          ["덮개 없음", widget(), undefined],
+          ["문서의 전체 덮개", widget() + cover("right:0;bottom:0"), "covered"],
+          [
+            "문서의 작은 덮개",
+            widget() + cover("width:300px;height:150px"),
+            "covered",
+          ],
+          [
+            "웹 컴포넌트 안의 덮개",
+            widget("", cover("width:300px;height:150px")),
+            "covered",
+          ],
+          ["접힌 상자", widget("height:0;overflow:hidden"), "folded"],
+        ];
+        await open(`<div aria-hidden="true">${widget()}</div>`, {
+          [INNER]: button("안쪽"),
+        });
+        assert.deepEqual(await labels(), [], "숨겼다고 표시한 상자");
+        const seen: typeof cases = [];
+        for (const [name, top] of cases) {
+          await open(top, { [INNER]: button("안쪽") });
+          const { elements } = await read();
+          assert.deepEqual(
+            elements.map((row) => row.label),
+            ["안쪽"],
+            name,
+          );
+          seen.push([name, top, elements[0].blocked_by]);
+        }
+        assert.deepEqual(
+          seen.map(([name, , blocked]) => [name, blocked]),
+          cases.map(([name, , blocked]) => [name, blocked]),
+        );
+      },
+    );
+
+    await t.test(
       "두 화면에 이름이 같은 단추가 있어도 고른 화면의 단추만 누른다",
       async () => {
         await open(`${button("확인")}${frame()}`, { [INNER]: button("확인") });
