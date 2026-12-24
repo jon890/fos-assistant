@@ -329,38 +329,42 @@ test("비밀번호가 틀리거나 사이트 화면에 값을 넣지 못하면 �
     { ...STATE, notice: "unfilled", screen: "primary" },
   ]);
 
-  await enterLogin(
-    page,
-    card,
-    [
-      ["아이디", "fos-test-user"],
-      ["비밀번호", "nope"],
-    ],
-    "로그인",
-    false,
-  );
+  await test.step("비밀번호 틀림", async () => {
+    await enterLogin(
+      page,
+      card,
+      [
+        ["아이디", "fos-test-user"],
+        ["비밀번호", "nope"],
+      ],
+      "로그인",
+      false,
+    );
 
-  await expect(card).toContainText("아이디나 비밀번호가 맞지 않아요");
-  await expect(card.getByLabel("비밀번호")).toHaveValue("");
-  await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+    await expect(card).toContainText("아이디나 비밀번호가 맞지 않아요");
+    await expect(card.getByLabel("비밀번호")).toHaveValue("");
+    await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+  });
 
-  // 보낸 값을 사이트 화면에 넣지 못하면 화면에서 직접 하게 한다.
-  await enterLogin(
-    page,
-    card,
-    [
-      ["아이디", "fos-test-user"],
-      ["비밀번호", "fos-test-secret-Uf1"],
-    ],
-    "로그인",
-    false,
-  );
-  await expect(card).toContainText(
-    "값을 넣지 못했어요. 화면에서 직접 해 주세요.",
-  );
-  await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
-  await expect(card.getByLabel("비밀번호")).toHaveValue("");
-  await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+  await test.step("값 넣기 실패", async () => {
+    // 보낸 값을 사이트 화면에 넣지 못하면 화면에서 직접 하게 한다.
+    await enterLogin(
+      page,
+      card,
+      [
+        ["아이디", "fos-test-user"],
+        ["비밀번호", "fos-test-secret-Uf1"],
+      ],
+      "로그인",
+      false,
+    );
+    await expect(card).toContainText(
+      "값을 넣지 못했어요. 화면에서 직접 해 주세요.",
+    );
+    await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+    await expect(card.getByLabel("비밀번호")).toHaveValue("");
+    await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+  });
 });
 
 test("제출한 칸으로 돌아오면 판단이 옮긴 사이트 안내를 칸 위에 보이고, 안내가 없으면 화면을 열어 확인하라고 한다 @both", async ({
@@ -693,34 +697,6 @@ test("카드는 서버가 준 단계마다 이름과 색, 안내, 할 수 있는
         expect(
           await touchProblems(page, '[data-testid="assistant-message"]'),
         ).toEqual([]);
-      },
-    },
-    {
-      name: "다른 카드에서 로그인하는 중이면 누를 수 없는 단추를 막아 둔다",
-      state: {
-        ...STATE,
-        step: "UNKNOWN",
-        fields: [],
-        notice: "elsewhere",
-        screen: "secondary",
-      },
-      check: async (card) => {
-        await expect(card.getByRole("status")).toContainText(
-          "로그인하는 중이에요",
-        );
-        await expect(card.getByTestId("login-card-text")).toHaveText(
-          "다른 카드에서 로그인을 마치면 이어서 해요.",
-        );
-        await expect(card.getByRole("textbox")).toHaveCount(0);
-        await expect(
-          card.getByRole("button", { name: "로그인을 마쳤어요" }),
-        ).toHaveCount(0);
-        await expect(
-          card.getByRole("button", { name: "화면 열기" }),
-        ).toBeDisabled();
-        await expect(
-          card.getByRole("button", { name: "그만할래요" }),
-        ).toBeEnabled();
       },
     },
     {

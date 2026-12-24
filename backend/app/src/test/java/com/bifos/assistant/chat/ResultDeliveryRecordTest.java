@@ -334,7 +334,7 @@ class ResultDeliveryRecordTest {
     void refusesReadOnlyTurnWhenAttachingExecutionFails() {
         doReturn(false).doCallRealMethod().when(recorder).attachExecution(any(), any());
         AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
-        testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true, true, false));
+        testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true, true, false, false));
 
         finished(done);
         awaitIdle(conversation.id());

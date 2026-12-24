@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { parseKakaoBankPosting } from "./kakaobank-careers.ts";
+import {
+  parseKakaoBankPosting,
+  readKakaoBankNotices,
+} from "./kakaobank-careers.ts";
 
 const notice = {
   recruitNoticeSn: 257562,
@@ -31,4 +34,49 @@ test("계약직 공고는 수집하지 않는다", () => {
       detailHtml,
     ),
   ).toBeNull();
+});
+
+test("공고 목록을 마지막 쪽까지 읽고 겹친 공고는 한 번만 담는다", async () => {
+  const pages = [
+    [1, 2],
+    [2, 3],
+  ];
+  const read = await readKakaoBankNotices(async (pageNumber) => ({
+    ok: true,
+    status: 200,
+    data: {
+      paging: { totalPages: 2 },
+      list: pages[pageNumber - 1].map((sn) => ({
+        ...notice,
+        recruitNoticeSn: sn,
+      })),
+    },
+  }));
+  expect(read.map((row) => row.recruitNoticeSn)).toEqual([1, 2, 3]);
+});
+
+test("목록이 404 이거나 꼴이 다르면 공고 0건으로 보지 않고 실패로 알린다", async () => {
+  await expect(
+    readKakaoBankNotices(async () => ({ ok: false, status: 404, data: {} })),
+  ).rejects.toThrow("HTTP 404");
+  await expect(
+    readKakaoBankNotices(async () => ({ ok: true, status: 200, data: {} })),
+  ).rejects.toThrow("꼴이 다르다");
+  await expect(
+    readKakaoBankNotices(async () => ({
+      ok: true,
+      status: 200,
+      data: { paging: { totalPages: 1 }, list: [{}] },
+    })),
+  ).rejects.toThrow("꼴이 다르다");
+});
+
+test("진행 중인 공고가 정말 없으면 실패 없이 0건이다", async () => {
+  expect(
+    await readKakaoBankNotices(async () => ({
+      ok: true,
+      status: 200,
+      data: { paging: { totalPages: 0 }, list: [] },
+    })),
+  ).toEqual([]);
 });

@@ -31,6 +31,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.LiveRunEvents;
@@ -79,6 +80,7 @@ class ChatRunEvents {
 
     /** 제출 준비 중 중지 요청이 들어오면 Hermes 를 부르지 않고 null 을 돌려준다. */
     String submit(PendingTurn pending) {
+        boolean sent = false;
         try {
             // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
             intake.checkSubmit("chat-turn");
@@ -89,6 +91,7 @@ class ChatRunEvents {
             executions.markSubmitted(pending.execution());
             responseTimes.submitted(pending);
             executions.beginEventObservation(pending.execution());
+            sent = true;
             String runId = runtimes.of(pending.command().target()).submit(pending.command());
             executions.attachRunId(pending.execution(), runId);
             append(pending, ExecutionEventType.RUN_STARTED, null);
@@ -97,10 +100,41 @@ class ChatRunEvents {
                 pending.command().target(),
                 runId);
             return runId;
-        } catch (ApiException ex) {
-            executions.fail(pending.execution(), ex.code().name());
-            append(pending, ExecutionEventType.RUN_FAILED, ex.code().name());
+        } catch (RuntimeException ex) {
+            // Hermes 가 받은 뒤의 저장 실패는 원격 실행이 돌고 있을 수 있어 닫지 않는다. 다음 기동의 정리가 결과를 물어 닫는다
+            if (!sent) {
+                // 제출 시각을 저장한 뒤 막혔을 수 있다. 실패로 닫는 저장이 그 시각을 지운다
+                pending.execution().undoSubmitted();
+            }
+            if (!sent || ex instanceof ApiException) {
+                failBeforeRun(pending, ex);
+            }
             throw ex;
+        }
+    }
+
+
+    /**
+     * Hermes 에 보내기 전에 막힌 실행을 실패로 닫는다. 닫지 않으면 다음 기동까지 {@code RUNNING} 으로 남아 사용자의 실행 자리를 차지한다. 이미 끝난 줄은 그대로 둔다.
+     *
+     * <p>예외를 올리지 않는다. 닫지 못한 까닭은 {@code cause} 에 붙이고, 부르는 쪽이 {@code cause} 를 그대로 올린다.
+     */
+    void failBeforeRun(PendingTurn pending, RuntimeException cause) {
+        failBeforeRun(pending, cause, cause instanceof ApiException api ? api.code().name() : ErrorCode.INTERNAL_ERROR.name());
+    }
+
+
+    /** 오류 코드를 따로 정해 {@link #failBeforeRun(PendingTurn, RuntimeException)} 처럼 닫는다. */
+    void failBeforeRun(PendingTurn pending, RuntimeException cause, String code) {
+        if (pending.execution().status() != ExecutionStatus.RUNNING) {
+            return;
+        }
+        try {
+            executions.fail(pending.execution(), code);
+            append(pending, ExecutionEventType.RUN_FAILED, code);
+        } catch (RuntimeException failure) {
+            // 줄이 RUNNING 으로 남아 다음 기동의 정리가 닫는다
+            cause.addSuppressed(failure);
         }
     }
 
