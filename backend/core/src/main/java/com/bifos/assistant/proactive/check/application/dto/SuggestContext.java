@@ -11,7 +11,7 @@ import java.util.stream.IntStream;
  * @param dayStart 그날 제안 하루가 시작한 때(서비스 시간대 04:00). 여는 자리의 잠금 안에서 그날 줄이 있는지 이 시각부터 본다
  * @param entrusted 이미 맡긴 일의 제목. 같은 일을 새 제안으로 내지 않게 한다
  * @param finished 최근 30일에 끝난 일의 제목과 끝난 날. 실패했거나 그만둔 일은 그렇게 적는다
- * @param past 지난 30일 제안 실행이 낸 카드와 지금 제어. 예약 카드는 넣지 않는다
+ * @param past 지난 30일 제안 실행이 낸 카드와 지금 제어. 예약 카드는 쉬는 예약 제안에 따로 있어 빼 달라고 한 것만 넣는다
  * @param pastComplete 지난 제안 줄을 모두 읽었는가. 거짓이면 숨기거나 시작한 카드가 {@code past} 에 빠져 있을 수 있다
  * @param categories 카드에 붙일 범주. 순서는 화면의 범주 표와 같고 마지막이 그 밖이다
  * @param asks 최근 30일에 본인이 대화에서 보낸 부탁. 최근 것부터다
