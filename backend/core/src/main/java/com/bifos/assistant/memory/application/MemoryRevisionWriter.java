@@ -52,9 +52,9 @@ public class MemoryRevisionWriter {
 
 
     Memory revise(CurrentUser user, Memory memory, String content, MemoryRetrieval retrieval) {
-        // 이관 전(NULL) 줄은 지금 요약이 빈 글이라 그대로 적으면 이관 대상에서 영영 빠진다. 이관 규칙으로 정한다
+        // 요약을 정한 적이 없는(NULL) 줄은 빈 글로 굳히지 않고 요약 규칙으로 정한다
         String summary = memory.storedSummary() == null
-            ? MemorySummaryBackfill.ruleSummary(memory, content, retrieval)
+            ? MemorySummaryRule.summaryOf(memory, content, retrieval)
             : memory.summary();
         return revise(user, memory, content, summary, retrieval);
     }
@@ -192,7 +192,7 @@ public class MemoryRevisionWriter {
 
 
     /**
-     * 지금 값을 revision 으로 남긴다. 지금 줄이 데이터 key 의 암호문이면 같은 AAD 라 그대로 옮긴다. 아직 이관하지 않은 줄이면 revision 은
+     * 지금 값을 revision 으로 남긴다. 지금 줄이 데이터 key 의 암호문이면 같은 AAD 라 그대로 옮긴다. 평문 줄이면 revision 은
      * 주인 데이터 key 로 암호화해 남긴다. 실행에 보낸 가린 글의 복사본({@link Memory#maskedView})은 받지 않는다. 고치기, 지우기, 보관이 모두 여기를 지나므로 가린
      * 글이 revision 이나 원문 자리에 쓰이지 않는다.
      *

@@ -93,7 +93,7 @@ flowchart TD
 ## 사용량 화면
 
 사용량 화면은 관리자 영역(`/admin/usage`)에만 두고 탭으로 나눈다. 고른 탭은 주소 `?tab=` 에 남아 새로 고쳐도 같은 탭이 열린다.
-탭과 절은 `web/src/components/usage/` 가 갖는다. "설정별 사용량", "응답 시간" 탭과 "사용량 내역", "먼저 알리기" 절은 `/admin/usage` 에만 있다.
+탭과 절은 `web/src/components/usage/` 가 갖는다. "설정별 사용량", "응답 시간" 탭과 "사용량 내역" 절은 `/admin/usage` 에만 있다.
 관리자 사용량 화면은 자기 실행만 읽는다. 여러 사용자의 실행을 모아 보는 별도 화면은 없다.
 실행 상세(`/executions/{id}`)는 대화와 지금 화면에서 계속 열 수 있고 대화 목록이 있는 틀을 쓴다. 금액과 모델과 토큰을 가리는 규칙은 유지하며, 도구 줄의 원본은 `/admin/executions/{id}` 에서만 보인다.
 
@@ -102,7 +102,6 @@ flowchart TD
 | 제목 없는 합계 칸 | 합계를 불러오지 못했을 때 |
 | 사용량 내역 | 첫 조회가 실패했을 때. 그 자리에 실패 문구만 그린다 |
 | 설정 차이 | 견줄 지문이 둘 미만일 때 |
-| 먼저 알리기 | 조회가 실패했을 때. 그 자리에 실패 문구만 그린다 |
 | 응답 시간 탭의 묶음과 품질 평가 비교 | 각 조회가 실패했을 때. 그 탭의 그 자리에만 실패 문구를 그린다. 단계를 바꾼 조회가 실패하면 앞 단계의 묶음을 그대로 둔다 |
 | 실행 기록 | 없다. 기록이 없으면 빈 상태를 그린다 |
 
@@ -120,11 +119,10 @@ flowchart TD
 
 두 금액은 금액을 확인한 실행과 하위 에이전트만 합친 값이다. 화면은 하위 에이전트를 "도우미" 라고 부른다.
 "금액을 확인하지 못한 도우미" 칸은 `ADMIN` 에게만 그리고, 세는 규칙은 "합계와 완전성" 에 있다.
-"먼저 알리기" 절의 세는 규칙은 [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "지표(먼저 알리기와 지금 화면의 판정)" 에 있다.
 
 ## 모델을 고를 때
 
-**단계를 고르는 곳에는 역할과 상관없이 칸마다 모델 이름과 강도를 보인다.** 입력창의 모델 선택과 예약 작업 화면의 모델 단계가 그곳이다. 강도는 저장된 값(`medium`, `xhigh` 등)을 그대로 보이고 provider 는 보이지 않는다. 닫힌 모델 단추는 칸 이름만 보인다. 그 밖의 사용자 화면에는 모델 이름이 없다. 결정은 [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 가 갖는다.
+**단계를 고르는 곳에는 역할과 상관없이 칸마다 모델 이름과 강도를 보인다.** 입력창의 모델 선택과 예약 작업 화면의 모델 단계가 그곳이다. 개인 구독 범주의 모델은 "Sonnet 5.6" 처럼 읽기 쉬운 이름으로 보이고, 이름을 만들 수 없으면 저장된 이름을 보인다. 강도는 저장된 값(`medium`, `xhigh` 등)을 그대로 보이고 provider 는 보이지 않는다. 닫힌 모델 단추는 칸 이름만 보인다. 그 밖의 사용자 화면에는 모델 이름이 없다. 결정은 [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 가 갖는다.
 보이는 강도는 관리자가 정한 값이다. Hermes 가 모델에 맞춰 강도를 낮춰 보내면 실제와 다를 수 있고, 실제 값은 관리자 영역의 실행 기록에 남는다.
 
 관리자 화면은 provider id 원문 대신 Hermes 목록이 준 표시 이름을 쓰고, 목록이 없는 화면은 `web/packages/shared/src/lib/provider-label.ts` 의 `providerLabel()` 이 준 이름을 쓴다.
@@ -232,7 +230,7 @@ flowchart TD
 숨긴 모델은 어느 경우에도 다른 모델로 바꾸지 않고 거절한다.
 
 관리자 "모델" 화면의 단계표는 범주로 나뉜다([Claude 구독](../claude-subscription/README.md)). 지금 단계표가 공용 범주이고, 관리자는 그 이름을 정한다. 이름을 정하지 않았으면 화면이 채운 첫 칸의 provider 표시 이름이나 "기본 모델" 을 채워 두고, 처음 저장하면 그 이름이 굳는다.
-Hermes 의 provider 선언마다 개인 구독 범주가 하나 있고, 관리자는 그 범주를 켜고 단계마다 선언의 모델과 강도를 고른다. 선언을 읽지 못했거나 Hermes 에 그 provider 플러그인을 설치할 수 없으면 켜지 못한다. 공용 범주의 그룹 목록에서는 선언의 provider 를 뺀다.
+Hermes 의 provider 선언마다 개인 구독 범주가 하나 있고, 관리자는 그 범주를 켜고 단계마다 모델과 강도를 고른다. 모델은 설치된 Claude Code 에서 읽은 목록과 직접 추가한 이름에서 고른다([모델 목록](../claude-model-list/README.md)). 선언을 읽지 못했거나 Hermes 에 그 provider 플러그인을 설치할 수 없으면 켜지 못한다. 공용 범주의 그룹 목록에서는 선언의 provider 를 뺀다.
 입력창은 그 대화에서 쓸 수 있는 범주가 둘 이상일 때 범주를 먼저 고르게 한다. 사용자는 설정 "AI 구독" 에서 자기 토큰을 넣고, 개인 구독 범주를 쓸 수 있는 조건은 [Claude 구독 흐름](../claude-subscription/flow.md) 의 "범주 고르기와 실행" 이 갖는다.
 
 단계 해석에 필요한 목록 조회가 실패하면 제출하지 않고 `FAILED` 실행 기록과 오류 코드를 남긴다. mapping 이 빈 단계는 목록을 조회하지 않는다.
@@ -379,7 +377,7 @@ provider 는 session 응답의 `provider`, 없으면 `billing_provider` 에서 �
 | 5xx 이거나 닿지 못했거나 200 의 본문이 JSON 객체가 아니다 | 자식이 끝난 뒤 짧은 기간(`SubagentUsageReconciler` 의 `PROVIDER_RETRY_WINDOW`) 안이면 줄을 `WAITING` 으로 두고 다음 조회 때 다시 부른다. 지났으면 provider 를 비운다 |
 
 **부모 실행의 provider 나 자식 모델 이름으로 provider 를 추정하지 않는다.** session 응답에 provider 가 있으면 대시보드를 부르지 않는다.
-v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/contract/delegation.md`](../../../../hermes/docs/contract/delegation.md)). 그래서 지금 native 자식의 provider 는 모두 대시보드에서 온다.
+Hermes 의 session 응답은 provider 를 주지 않는다([`hermes/docs/contract/delegation.md`](../../../../hermes/docs/contract/delegation.md)). 그래서 지금 native 자식의 provider 는 모두 대시보드에서 온다.
 
 금액은 그 provider 와 모델을 가격표에서 찾아 환산하고 가격표 버전을 함께 적는다.
 입력은 일반 입력, cache read, cache write 를 합친 값으로 부모 실행의 입력 정의와 맞춘다. cache read 는 cache 단가로, cache write 는 입력 단가로 센다.
@@ -435,19 +433,6 @@ v0.21.5 의 session 응답은 provider 를 주지 않는다([`hermes/docs/contra
 #### 첫 반응 시간
 
 생각하고 묻고 고치는 반복이 빠를수록 비서를 더 자주 쓰므로 첫 반응 시간을 제품 지표로 본다(#158).
-위 네 시각으로 아래 셋을 센다. 코드는 `FirstResponseLatencyService` 가 갖는다.
-
-| 지표 | 계산 | 무엇이 늘리는가 |
-| --- | --- | --- |
-| 첫 반응 시간 | `first_delta_at` − `request_received_at` | 아래 둘의 합 |
-| 제출까지 | `submitted_at` − `request_received_at` | Control Plane 이 문맥을 조립하고 실행 줄을 만드는 시간. 문맥 묶음([`docs/features/memory/memory/README.md`](../../memory/memory/README.md))이 여기에 든다 |
-| 첫 조각까지 | `first_delta_at` − `submitted_at` | Hermes 와 모델이 첫 조각을 내는 시간 |
-
-- **세는 실행은 사용자가 보낸 대화 turn 의 루트 실행이다.** `conversation_id` 가 있고 `parent_execution_id` 가 비어 있으며, 그 답 메시지보다 앞선 메시지 가운데 `ASSISTANT` 가 아닌 가장 최근 메시지의 `role` 이 `USER` 인 실행이다. 답 없는 질문의 다시 시도와 과거 다시 생성도 든다. 자동 turn 은 그 메시지가 `SYSTEM` 이라 빠진다. 자동 turn 은 요청 대신 내부 trigger 시각을 쓰기 때문이다
-- 예약 작업 turn 은 지시가 `USER` 메시지로 남지만 사람이 기다리지 않아 뺀다. `task_run.execution_id` 로 가린다
-- 한계가 하나 있다. 사용자 turn 이 도는 중에 승인 거절이나 만료 알림 줄이 저장되면 그 답은 자동 turn 으로 판정돼 빠진다
-- 집계는 사용량 분해와 같이 요청한 관리자 자신의 실행만 센다
-- 시각이 비어 있는 실행은 세지 않는다. 0 으로 채우지 않는다. 한 번에 받는 경로는 첫 반응 시간과 첫 조각까지에 들지 않는다
-- 날짜(`Asia/Seoul`)와 모델 단계별로 건수, 중앙값, 90번째 백분위를 낸다
-- 화면에는 더 그리지 않는다. 날짜별 표는 사용량 화면의 응답 시간 탭이 일의 종류마다 20건 묶음으로 대신한다([응답 시간 추이 스펙](../response-time-trends/spec.md) DECISION13). 경로 `LatencyAdminController` 는 지원하는 클라이언트가 남은 동안 둔다. 네 시각처럼 관리자 영역의 값이다([ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md))
-- 브라우저가 그리는 시간은 측정하지 않는다. 화면의 체감과 위 값의 차이는 네트워크와 그리기 시간이다
+지금은 사용량 화면의 응답 시간 탭이 일의 종류마다 20건씩 묶어 보인다. 요청을 받고 제출하기까지의 준비 시간과 모델 왕복도 그 기능이 센다([응답 시간 추이](../response-time-trends/README.md)).
+날짜별로 세던 집계와 그 API 는 부르는 화면이 없어 지웠다. 네 시각은 실행 줄에 그대로 남는다.
+브라우저가 그리는 시간은 측정하지 않는다. 화면의 체감과 센 값의 차이는 네트워크와 그리기 시간이다.
