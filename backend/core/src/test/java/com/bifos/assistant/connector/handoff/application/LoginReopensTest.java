@@ -80,6 +80,43 @@ class LoginReopensTest {
     }
 
 
+    /** 플러그인이나 구매 준비가 낸 카드다. 사이트가 인자에 없고 줄의 칸에만 있다. */
+    private static ConnectorAction plugin(ConnectorAction card, String site) {
+        when(card.connectorId()).thenReturn("sample-shopping");
+        when(card.toolName()).thenReturn("prepare_checkout");
+        when(card.hermesTool()).thenReturn("mcp_sample_prepare_checkout");
+        when(card.argsJson()).thenReturn("{}");
+        when(card.loginSite()).thenReturn(site);
+        return card;
+    }
+
+
+    @Test
+    @DisplayName("플러그인이 낸 뒤 카드가 막히면 같은 사이트의 앞 카드도 막히고, 플러그인이 낸 앞 카드도 뒤 카드의 막힘을 물려받는다")
+    void pluginCardSharesBlock() {
+        ConnectorAction assistant = card(1L, "example.org");
+        ConnectorAction plugin = plugin(card(2L, ""), "example.org");
+        when(handoffs.findBlockedLoginsAfter(OWNER, 1L)).thenReturn(List.of(plugin));
+        assertThat(reopens.siteBlocked(assistant)).isTrue();
+
+        ConnectorAction newer = card(3L, "example.org");
+        when(handoffs.findBlockedLoginsAfter(OWNER, 2L)).thenReturn(List.of(newer));
+        assertThat(reopens.siteBlocked(plugin)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("플러그인이 낸 카드도 사이트가 적혀 있으면 시간이 지나 닫힌 뒤 다시 열 수 있다")
+    void pluginCardWithSiteIsReopenable() {
+        ConnectorAction plugin = plugin(expired(1L, ""), "example.org");
+        when(executions.findSubtaskId(any())).thenReturn(null);
+        when(handoffs.findReopenable(any())).thenReturn(Set.of(1L));
+
+        assertThat(reopens.of(plugin)).isEqualTo(LoginReopen.AVAILABLE);
+        assertThat(reopens.of(List.of(plugin))).containsOnly(Map.entry(1L, LoginReopen.AVAILABLE));
+    }
+
+
     @Test
     @DisplayName("사이트가 적히지 않은 카드는 시간이 지나 닫혀도 다시 열기를 내지 않는다")
     void unknownSiteIsNotReopenable() {

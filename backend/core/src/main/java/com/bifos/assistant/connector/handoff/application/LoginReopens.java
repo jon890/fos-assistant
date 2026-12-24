@@ -83,7 +83,7 @@ public class LoginReopens {
     }
 
 
-    /** 카드에 로그인할 사이트가 적혀 있지 않은가. 플러그인이 낸 카드가 그렇다. 뒤에 같은 사이트가 막혔는지 알 수 없어 다시 열지 않는다. */
+    /** 카드의 사이트를 끝내 알아내지 못했는가. 뒤에 같은 사이트가 막혔는지 알 수 없어 다시 열지 않는다. */
     public boolean siteUnknown(ConnectorAction card) {
         return siteOf(card).isEmpty();
     }
@@ -124,8 +124,9 @@ public class LoginReopens {
     }
 
 
-    private static Optional<String> siteOf(ConnectorAction card) {
-        return ServiceConnectArgs.loginSiteOf(card).map(LoginSites::key);
+    /** 카드의 사이트다. 비서가 낸 카드는 봉인한 인자에, 플러그인과 구매 준비가 낸 카드는 줄의 칸에 있다. */
+    static Optional<String> siteOf(ConnectorAction card) {
+        return ServiceConnectArgs.loginSiteOf(card).or(() -> Optional.ofNullable(card.loginSite())).map(LoginSites::key);
     }
 
 
@@ -178,6 +179,6 @@ public class LoginReopens {
         return handoffs.findExpiredLogins(subtaskId).stream()
             .filter(card -> Objects.equals(handoffs.waitingLogin(subtaskId), card.publicId()) || handoffs.inCurrentAttempt(subtaskId, card.originExecutionId()))
             .findFirst()
-            .map(card -> new ExpiredLoginView(card.publicId(), ServiceConnectArgs.loginSiteOf(card).map(LoginSites::name).orElse(null), of(card)));
+            .map(card -> new ExpiredLoginView(card.publicId(), siteOf(card).map(LoginSites::name).orElse(null), of(card)));
     }
 }

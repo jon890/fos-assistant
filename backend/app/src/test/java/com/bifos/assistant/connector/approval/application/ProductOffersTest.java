@@ -894,6 +894,18 @@ class ProductOffersTest extends ProductOfferTestBase {
 
 
     @Test
+    @DisplayName("구매 준비가 로그인 화면에서 멈춰 낸 로그인 카드에는 고른 판매처의 사이트가 적힌다")
+    void loginCardOfPreparationKeepsSellerSite() throws Exception {
+        UUID id = chooseFinalPurchase("{\"status\":\"STOPPED\",\"need\":\"login\",\"tab\":\"TAB1\"}");
+
+        resumes.resume(user, owners.resolve(profile, session, session), null, false, id);
+
+        var site = jdbc.queryForList("select login_site from connector_action where user_id = ? and handoff_need = 'LOGIN'", String.class, user.id());
+        assertThat(site).containsExactly("naver.com");
+    }
+
+
+    @Test
     @DisplayName("권한을 소비한 실행이 끝나기 전에 서버가 재시작하면 결과 불명으로 정리하고 늦은 응답에 덮어쓰지 않는다")
     void settlesInterruptedPaymentWithoutResubmitting() throws Exception {
         var ready = prepareFinalPurchase();

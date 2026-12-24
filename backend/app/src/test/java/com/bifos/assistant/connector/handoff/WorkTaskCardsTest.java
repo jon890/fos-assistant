@@ -891,7 +891,7 @@ class WorkTaskCardsTest {
         assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
 
         var newer = loginCard(null);
-        blocks.blocked(newer, owner.id());
+        blocks.blocked(newer, owner.id(), null);
 
         assertThat(reopenOf(older)).as("뒤 카드가 아직 열려 있어도 막힌 사이트다").isEqualTo(LoginReopen.BLOCKED);
         assertNotReopenable(older);
@@ -911,13 +911,43 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("사이트 없이 뜬 뒤 카드가 막히면 로그인 기록이 아는 사이트를 카드에 남겨, 같은 사이트의 앞 카드를 다시 열 수 없다")
+    void blockedCardWithoutSiteClosesOlder() {
+        enableLoginLoop();
+        var older = loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+
+        var newer = withoutSite(loginCard(null));
+        blocks.blocked(newer, owner.id(), "");
+        assertThat(reopenOf(older)).as("사이트를 모르면 앞 카드와 견줄 수 없다").isEqualTo(LoginReopen.AVAILABLE);
+
+        blocks.blocked(newer, owner.id(), "example.org");
+        assertThat(loginCards.findByPublicId(newer).orElseThrow().loginSite()).as("막힘을 먼저 적은 카드에도 사이트를 남긴다").isEqualTo("example.org");
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(older);
+
+        blocks.blocked(newer, owner.id(), "example.net");
+        assertThat(loginCards.findByPublicId(newer).orElseThrow().loginSite()).as("처음 적은 사이트가 남는다").isEqualTo("example.org");
+    }
+
+
+    /** 플러그인이나 구매 준비가 낸 카드처럼 인자에서 사이트를 뺀다. */
+    private UUID withoutSite(UUID card) {
+        assertThat(jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("", true).json(),
+            loginCards.findByPublicId(card).orElseThrow().id())).isOne();
+        return card;
+    }
+
+
+    @Test
     @DisplayName("막힌 뒤 로그인됐는지 확인하지 못한 채 마침으로 닫은 카드는 앞 카드의 막힘을 풀지 않고, 서버가 성공을 확인한 카드는 푼다")
     void onlyConfirmedLoginLiftsBlock() {
         enableLoginLoop();
         var older = loginCard(work(1, List.of(List.of())).getFirst());
         expireLogins();
         var blocked = loginCard(null);
-        blocks.blocked(blocked, owner.id());
+        blocks.blocked(blocked, owner.id(), null);
         closeDone(blocked);
         assertThat(reopenOf(older)).as("막힌 카드 자신을 확인 없이 마침으로 닫았다").isEqualTo(LoginReopen.BLOCKED);
 
@@ -942,9 +972,7 @@ class WorkTaskCardsTest {
     void cardWithoutSiteIsNotReopenable() {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
-        var unknown = loginCard(row);
-        jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("", true).json(),
-            loginCards.findByPublicId(unknown).orElseThrow().id());
+        var unknown = withoutSite(loginCard(row));
         expireLogins();
 
         assertThat(statuses(row)).containsExactly("LOGIN_EXPIRED");
@@ -964,8 +992,8 @@ class WorkTaskCardsTest {
         expireLogins();
         reopenRows(reopened);
 
-        blocks.blocked(late, owner.id());
-        blocks.blocked(reopened, owner.id());
+        blocks.blocked(late, owner.id(), null);
+        blocks.blocked(reopened, owner.id(), null);
 
         assertThat(reopenOf(late)).isEqualTo(LoginReopen.BLOCKED);
         assertNotReopenable(late);

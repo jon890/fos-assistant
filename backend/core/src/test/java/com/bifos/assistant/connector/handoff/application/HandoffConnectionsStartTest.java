@@ -58,9 +58,10 @@ class HandoffConnectionsStartTest {
     private final ConnectionReadyFollowUps readyFollowUps = mock(ConnectionReadyFollowUps.class);
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final BrowserLogins logins = mock(BrowserLogins.class);
+    private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final HandoffConnections connections = new HandoffConnections(repository, mock(ConnectorCatalogCache.class),
         mock(ConnectionOAuth.class), mock(ConnectorConnectionRepository.class), service, handoffs, readyFollowUps, relogin, logins,
-        mock(SavedLoginAlerts.class), cardKeys());
+        mock(SavedLoginAlerts.class), cardKeys(), loginTurns);
     private final UUID id = UUID.randomUUID();
     private final ConnectorAction action = mock(ConnectorAction.class);
 
@@ -128,7 +129,7 @@ class HandoffConnectionsStartTest {
 
 
     @Test
-    @DisplayName("확인 도구가 로그인 화면에서 멈추면 카드 줄을 그 탭의 로그인 카드로 바꾼다")
+    @DisplayName("확인 도구가 로그인 화면에서 멈추면 카드 줄을 그 탭의 로그인 카드로 바꾸고 사이트를 적는다")
     void switchesToLoginWhenCheckStopsAtLogin() {
         ConnectorLoginRequired login = mock(ConnectorLoginRequired.class);
         when(login.tab()).thenReturn("TAB9");
@@ -137,6 +138,7 @@ class HandoffConnectionsStartTest {
         assertThat(connections.start(OWNER, 40L, id).result()).isEqualTo(ConnectionStartView.LOGIN);
 
         verify(handoffs).toLogin(action, "TAB9");
+        verify(loginTurns).noteSite(action, "TAB9");
     }
 
 

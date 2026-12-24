@@ -354,16 +354,33 @@ public class HandoffLoginTurns implements EarlierLoginCards {
         }
         return args.map(ServiceConnectArgs::site).flatMap(HandoffLoginTurns::siteOf)
             .or(() -> logins.site(keys.of(action), action.publicId()).flatMap(HandoffLoginTurns::siteOf))
-            .or(() -> tabSite(action));
+            .or(() -> tabSite(action, action.handoff().tab()));
     }
 
 
-    private Optional<String> tabSite(ConnectorAction action) {
-        String tab = action.handoff().tab();
+    private Optional<String> tabSite(ConnectorAction action, String tab) {
         if (tab == null) {
             return Optional.empty();
         }
         return tabs.url(keys.of(action), tab, action.handoff().at()).flatMap(HandoffLoginTurns::siteOf);
+    }
+
+
+    /**
+     * 방금 뜬 플러그인의 로그인 카드에 사이트를 적는다. 뒤에 같은 사이트가 막혔는지 알아야 만료된 카드를 다시 열 수 있다. 플러그인이 선언한 로그인 주소를 먼저
+     * 보고, 없으면 넘긴 탭의 지금 주소를 읽는다. 탭 주소는 CDP 로 읽으므로 트랜잭션 밖에서 부른다. 적지 못해도 카드는 그대로 뜬다.
+     *
+     * @param tab 넘긴 탭. 없으면 null
+     */
+    public void noteSite(ConnectorAction card, String tab) {
+        try {
+            if (ServiceConnectArgs.loginSiteOf(card).isPresent()) {
+                return;
+            }
+            pluginSite(ServiceConnectArgs.connectorOf(card)).or(() -> tabSite(card, tab)).ifPresent(site -> closer.noteLoginSite(card, site));
+        } catch (RuntimeException ex) {
+            log.warn("로그인 카드의 사이트를 적지 못했다 handoffId={} kind={}", card.publicId(), ex.getClass().getSimpleName());
+        }
     }
 
 

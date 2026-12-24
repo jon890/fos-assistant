@@ -148,14 +148,19 @@ public class PurchasePaymentExecutions {
     }
 
 
-    /** 준비가 막히면 실행 권한 없이 사람이 이어 할 화면만 기록한다. */
+    /**
+     * 준비가 막히면 실행 권한 없이 사람이 이어 할 화면만 기록한다.
+     *
+     * @param loginSite 로그인에서 멈췄을 때 그 판매처의 사이트. 로그인이 아니거나 모르면 null
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectorAction preparationHandoff(ConnectorBinding binding, AgentExecution origin, String tool, HandoffNeed need,
-        String tab, String explanation) {
+        String tab, String explanation, String loginSite) {
         Instant now = clock.instant();
         var action = ConnectorAction.decided(binding.connection(), binding.agent().id(), origin, HermesToolName.of(binding.mcpServer(), tool),
             tool, new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE), true,
             Sha256.hex(UUID.randomUUID().toString()), Sha256.hex("{}"), now);
+        action.rememberLoginSite(loginSite);
         openings.open(action, ActionHandoff.open(need, tab, now), NOTICE);
         bodies.noteHandoff(action, explanation);
         return action;

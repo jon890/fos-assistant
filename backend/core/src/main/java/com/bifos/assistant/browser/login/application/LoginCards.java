@@ -93,15 +93,15 @@ public class LoginCards {
         // 표시를 먼저 남긴다. 그사이 카드가 이 기록을 이어받으면 adopt 가 표시를 보고 적는다
         entry.siteBlocked.set(true);
         if (entry.card != null) {
-            siteBlocked(entry.card, entry.userId);
+            siteBlocked(entry.card, entry.userId, entry.site);
         }
     }
 
 
     /** 카드 줄에 막힘을 적는다. 적지 못해도 로그인은 계속하고, 만료로 닫을 때 진행 기록의 표시를 다시 본다. */
-    void siteBlocked(UUID card, Long userId) {
+    void siteBlocked(UUID card, Long userId, String site) {
         try {
-            blocks.blocked(card, userId);
+            blocks.blocked(card, userId, site);
         } catch (RuntimeException ex) {
             log.warn("login card block record failed handoffId={} kind={}", card, ex.getClass().getSimpleName());
         }

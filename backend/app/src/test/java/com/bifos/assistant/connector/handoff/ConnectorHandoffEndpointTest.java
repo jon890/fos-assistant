@@ -456,6 +456,21 @@ class ConnectorHandoffEndpointTest {
 
 
     @Test
+    @DisplayName("플러그인이 알린 로그인 카드에는 넘긴 탭에서 읽은 사이트가 적히고, 로그인 밖 넘기기에는 적히지 않는다")
+    void notesSiteOfPluginLoginCard() throws Exception {
+        doReturn(Optional.of("https://login.example.org/start")).when(tabs).url(any(), anyString(), any());
+        insertAction("root-43", "call-43", true, conversation.id());
+        insertAction("root-44", "call-44", true, other.id());
+
+        post(McpCallSigner.handoffBody(token, TOOL, "root-43", "root-43", "call-43", CODE, "login", "TAB1"));
+        post(McpCallSigner.handoffBody(token, TOOL, "root-44", "root-44", "call-44", "DEMO_CAPTCHA", "captcha", "TAB2"));
+
+        assertThat(jdbc.queryForList("SELECT login_site FROM connector_action WHERE handoff_need = 'LOGIN'", String.class)).containsExactly("example.org");
+        assertThat(jdbc.queryForObject("SELECT login_site FROM connector_action WHERE handoff_need = 'CAPTCHA'", String.class)).isNull();
+    }
+
+
+    @Test
     @DisplayName("통과한 같은 호출의 판정 줄에 넘기기를 한 번만 적고 알림 한 건을 남기며, 대화의 카드 목록에 보인다")
     void recordsOnceAndListsCard() throws Exception {
         insertAction("root-1", "call-1", true, conversation.id());

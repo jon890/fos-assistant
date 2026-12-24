@@ -30,6 +30,7 @@ import java.util.function.Function;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -84,6 +85,25 @@ class LoginCardExpirySweepTest {
         verify(expirations).expire(action, NOW);
         verify(finishes).release(action.publicId(), false);
         verify(turns).refresh(action.userId());
+    }
+
+
+    @Test
+    @DisplayName("만료로 닫기 전에 진행 기록이 아는 사이트를 카드에 남긴다")
+    void keepsSiteBeforeClosing() {
+        transactionRunsImmediately();
+        ConnectorAction action = action(NOW.minus(LoginCardExpirySweep.LIFETIME));
+        UUID card = action.publicId();
+        Long owner = action.userId();
+        when(gate.enterExpiry(owner)).thenReturn(true);
+        when(finishes.site(any(), eq(card))).thenReturn(Optional.of("example.org"));
+        when(expirations.classify(action)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(expirations.expire(action, NOW)).thenReturn(LoginExpiryResult.EXPIRED);
+        when(handoffs.expireLogin(anyLong(), anyLong(), any(), any(), any())).thenReturn(1);
+
+        assertThat(sweep.expire(action, NOW.minus(LoginCardExpirySweep.LIFETIME))).isTrue();
+
+        verify(handoffs).noteLoginSite(card, owner, "example.org");
     }
 
 

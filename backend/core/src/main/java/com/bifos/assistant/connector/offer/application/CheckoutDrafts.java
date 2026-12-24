@@ -2,7 +2,9 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
@@ -256,7 +258,7 @@ public class CheckoutDrafts {
             return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, draft.productTab() == null);
         }
         if (stuck != null && draft.sheet() == null && draft.productTab() != null) {
-            var handoff = payments.preparationHandoff(binding, caller, tool.prepare(), HandoffNeed.UNEXPECTED_PAGE, draft.productTab(), stuck);
+            var handoff = payments.preparationHandoff(binding, caller, tool.prepare(), HandoffNeed.UNEXPECTED_PAGE, draft.productTab(), stuck, null);
             draft = draft.handoff(handoff.id());
             seal(row, draft);
         }
@@ -301,13 +303,20 @@ public class CheckoutDrafts {
         HandoffNeed need = prep.started() && result != null && "login".equals(CheckoutSheetReader.text(result, "need"))
             ? HandoffNeed.LOGIN : HandoffNeed.UNEXPECTED_PAGE;
         if (tab != null) {
-            var handoff = payments.preparationHandoff(binding, caller, prepareTool, need, tab, "열린 주문서의 조건을 확인해 주세요.");
+            String site = need == HandoffNeed.LOGIN ? sellerSite(row) : null;
+            var handoff = payments.preparationHandoff(binding, caller, prepareTool, need, tab, "열린 주문서의 조건을 확인해 주세요.", site);
             seal(row, draft.handoff(handoff.id()));
         } else {
             seal(row, draft.end());
         }
         ProductOfferIntakeService.publishAfterCommit(events, row);
         return "조건을 확인할 수 없어 멈췄어요. 열린 탭에서 이어서 확인해 주세요.";
+    }
+
+
+    /** 고른 판매처의 사이트(등록 도메인)다. 주소에서 읽지 못하면 null 이다. */
+    private static String sellerSite(ProductOffer row) {
+        return LoginSites.site(WebHosts.host(JSON.readTree(row.choice()).path("url").asString(""))).orElse(null);
     }
 
 
