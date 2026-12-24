@@ -43,6 +43,8 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -203,8 +205,10 @@ class ProviderLoginsTest {
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
+        SiteDisplayRefresh displays = mock(SiteDisplayRefresh.class);
+        when(displays.start(any(), any(), any())).thenReturn(CompletableFuture.completedFuture(null));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, loginHold, new BrowserUsage(),
-            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service);
+            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, displays);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
@@ -227,7 +231,9 @@ class ProviderLoginsTest {
         });
         providers = new ProviderLogins(logins, driver, judging, steps, cards, saved, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
-            new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
+            new ProviderRelogin(driver, steps, logins, fill, saved,
+                new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),
+            Clock.systemUTC());
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), Clock.systemUTC());
         when(saved.anyReady(OWNER)).thenReturn(true);
         when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {
@@ -2568,6 +2574,23 @@ class ProviderLoginsTest {
 
         pages.put(POPUP, shown);
         return submitShownOn(site);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 다른 사이트로 옮겨 간 카드는 공개 이름과 그림을 찾을 호스트가 없고, 원래 사이트의 호스트를 그 사이트의 것으로 주지 않는다")
+    void movedAwayCardHasNoDisplayHost() {
+        refusePress = true;
+        choose(LABEL);
+        assertThat(card().site()).isEqualTo("example.com");
+        loginTabMovesTo(MOVED_LOGIN);
+        LoginCardState moved = submitShownOn("example.com");
+
+        assertMovedAway(moved);
+        assertThat(moved.publicSiteName()).isNull();
+        assertThat(moved.faviconDataUri()).isNull();
+        assertThat(logins.displayHost(OWNER, KEY, moved.site(), false)).isNull();
+        assertThat(logins.displayHost(OWNER, KEY, "example.com", false)).isEqualTo("www.shop.example.com");
     }
 
 

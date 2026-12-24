@@ -117,6 +117,34 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
     assert.equal(safeLoginCardState(broken), null, JSON.stringify(broken));
 });
 
+test("로그인 카드와 계정 제공자의 파비콘은 제한 안의 PNG 주소만 받는다", () => {
+  const provider = {
+    site: "example.com",
+    siteName: "계정 사이트",
+    name: "계정",
+  };
+  const accepted = safeLoginCardState({
+    ...STATE,
+    faviconDataUri: PNG,
+    provider: { ...provider, faviconDataUri: PNG },
+  });
+  assert.equal(accepted?.faviconDataUri, PNG);
+  assert.equal(accepted?.provider?.faviconDataUri, PNG);
+  for (const faviconDataUri of [
+    "https://example.com/icon.png",
+    "data:image/svg+xml;base64,PHN2Zz4=",
+    "data:image/png;base64," + "A".repeat(32_769),
+  ]) {
+    const kept = safeLoginCardState({
+      ...STATE,
+      faviconDataUri,
+      provider: { ...provider, faviconDataUri },
+    });
+    assert.equal(kept?.faviconDataUri, undefined);
+    assert.deepEqual(kept?.provider, provider);
+  }
+});
+
 test("승인 칸은 안내 3개, 남은 초 0~1800, 단추 4개와 정한 모양의 번호만 받고, 없으면 null 이다", () => {
   const settled = { ...STATE, step: "HUMAN", fields: [], approval: APPROVAL };
   assert.deepEqual(safeLoginCardState(settled)?.approval, APPROVAL);

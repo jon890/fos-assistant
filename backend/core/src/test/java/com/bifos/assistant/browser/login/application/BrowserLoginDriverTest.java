@@ -184,7 +184,7 @@ class BrowserLoginDriverTest {
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, screens);
-        return new BrowserLoginDriver(tabs, hold, new BrowserUsage(), agentTabs, work, reads, service);
+        return new BrowserLoginDriver(tabs, hold, new BrowserUsage(), agentTabs, work, reads, service, mock(SiteDisplayRefresh.class));
     }
 
 
