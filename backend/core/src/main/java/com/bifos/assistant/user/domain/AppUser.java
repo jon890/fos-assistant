@@ -107,6 +107,11 @@ public class AppUser extends AuditedEntity {
     @Column(name = "evaluation", nullable = false, insertable = false, updatable = false)
     private boolean evaluation;
 
+    // 관리자가 정한 하루 한도다. 백만분의 1달러 단위이고, 비면 서버 설정의 기본값이다(docs/features/admin/usage-daily-quota/design.md 의 "저장"). 먼저 읽어 둔
+    // 사용자를 저장해도 옛 한도로 덮지 않도록 넣기와 고치기에서 빼고 getter 를 두지 않는다. 읽기와 쓰기는 DailyQuotaRepository 의 전용 쿼리로만 한다.
+    @Column(name = "daily_quota_micros", insertable = false, updatable = false)
+    private Long dailyQuotaMicros;
+
 
     protected AppUser() {}
 

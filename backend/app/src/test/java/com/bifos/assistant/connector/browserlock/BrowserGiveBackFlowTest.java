@@ -167,7 +167,7 @@ class BrowserGiveBackFlowTest {
         remote.autoAck = false;
         try (var screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(),
             new BrowserAgentTabs(), owners, properties)) {
-            screens.open(browserId, owner.id(), null, new Target("test", URI.create("http://browser.test")), null, new RecordingScreenSink());
+            screens.open(browserId, owner.id(), null, new Target("test", URI.create("http://browser.test")), new RecordingScreenSink());
             assertThat(owners.owner(owner.id())).isEqualTo(BrowserOwner.HUMAN);
             var click = new BrowserScreenInput(Kind.MOUSE, "up", 1, 1, 0, null, null, null, 0, 0);
             screens.input(owner.id(), null, click);

@@ -288,7 +288,7 @@ public class HandoffButtons {
         stopJudges(user, action);
         HandoffNeed need = action.handoff().need();
         String stopped = stoppedNotice(site, need);
-        if (!stopReplies.start(user, action.conversationId(), siteNames.reference(action), need, stopped)) {
+        if (!stopReplies.start(user, action.conversationId(), action.originExecutionId(), siteNames.reference(action), need, stopped)) {
             notice(action.conversationId(), stopped);
         }
         return HandoffCloseResult.STOPPED;

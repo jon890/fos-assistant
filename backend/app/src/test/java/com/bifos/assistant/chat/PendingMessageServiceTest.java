@@ -252,7 +252,7 @@ class PendingMessageServiceTest {
     void keepsCardMarkThroughStoredQueue() {
         PendingMessages queue = PendingMessages.EMPTY
             .append("사람이 쓴 글", Instant.parse("2026-12-03T01:00:00Z"))
-            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, true);
+            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, true, false);
 
         PendingMessages read = PendingMessageStore.decode(PendingMessageStore.encode(queue));
 

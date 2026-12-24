@@ -207,6 +207,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+      # GitHub 실행기에 Chromium 이 쓰는 라이브러리가 이미 있어 `--with-deps` 를 붙이지 않는다.
+      # 붙이면 apt 가 글꼴까지 받아, 느린 날 job 의 시간 제한을 넘긴다. 라이브러리가 없다는 오류가 나면 실행기 이미지가 바뀐 것이다.
       - run: pnpm exec playwright install chromium
       - name: 서버 없는 브라우저 spec
         env:
@@ -271,6 +273,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+      # `--with-deps` 를 붙이지 않는 까닭은 위 `서버 없는 브라우저 spec` 앞의 설치 단계에 있다.
       - run: pnpm exec playwright install chromium
       - name: 웹 standalone 빌드 읽기
         id: web-build

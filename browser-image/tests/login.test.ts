@@ -11,7 +11,7 @@ import { BrowserWindows } from "../service/windows.ts";
 import test from "node:test";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { connectBrowser, ScreenCdp } from "../service/stream-cdp.ts";
-import { chromium } from "playwright-core";
+import { selectors, chromium } from "playwright-core";
 import { safeClose } from "../service/dialogs.ts";
 import { LoginService } from "../service/login-service.ts";
 import { loginWatch } from "../service/login-watch.ts";
@@ -25,7 +25,9 @@ import {
 } from "../service/protocol.ts";
 import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { validateLogin, MAX_AUTH_APPS } from "../service/login-request.ts";
-import { loginScreen } from "../service/login-screen.ts";
+import { frameNumber } from "../service/frames.ts";
+import { selectorEngine } from "../service/page-read.ts";
+import { loginScreenExpression } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import { readScreen } from "../service/screenshot.ts";
@@ -987,6 +989,11 @@ test(
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
     t.after(() => browser.close());
+    await selectors.register(
+      "foslogin",
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
     const context = await browser.newContext();
     const page = await context.newPage();
     const other = await context.newPage();
@@ -1461,6 +1468,27 @@ test(
             (element) => element.type === "password",
           ),
         );
+      },
+    );
+    await t.test(
+      "비서의 읽기가 끼워진 화면에 붙인 번호는 그 화면의 요소만 가리키고, 그 화면이 새로 열린 뒤에는 아무것도 가리키지 않는다",
+      async () => {
+        html.set("/form", "<button>안쪽</button>");
+        const loaded = await load(
+          '<button>바깥</button><iframe src="/form"></iframe>'.repeat(2),
+        );
+        const refOf = (index: number) => {
+          const { id, loader } = loaded.documents[index];
+          return `f${frameNumber(id, loader)}e1`;
+        };
+        const refs = [refOf(1), refOf(2)];
+        const pointed = (result: typeof loaded) =>
+          result.frames.map((each) => each.screen.refs.map(({ ref }) => ref));
+        const again = await read("login", { refs });
+        assert.deepEqual(pointed(again), [[], [refs[0]], [refs[1]]]);
+        await page.frames()[1].goto(page.frames()[1].url());
+        const reopened = await read("login", { refs });
+        assert.deepEqual(pointed(reopened), [[], [], [refs[1]]]);
       },
     );
     await t.test(
@@ -2231,7 +2259,7 @@ test(
         session,
         page.url(),
         { ownedSites: [] },
-        photo,
+        photo ? { engine: "foslogin" } : null,
         AbortSignal.timeout(5000),
       );
     const hidden = async (when: string) => {
@@ -2490,7 +2518,9 @@ test(
           "<button hidden>숨김</button><input disabled><details><summary>열기</summary><button>접힘</button></details><button>대상</button>",
         );
         const pageRead = await page.evaluate(pageExpression());
-        const digest = await page.evaluate(loginScreen, { refs: ["e3"] });
+        const digest = await page.evaluate(
+          loginScreenExpression({ refs: ["e3"] }),
+        );
         assert.equal(
           digest.elements.find((e) => e.n === digest.refs[0].n).label,
           "대상",
@@ -2523,9 +2553,11 @@ test(
             "요청",
           ],
         );
-        const digest = await page.evaluate(loginScreen, {
-          refs: elements.map((e) => e.ref),
-        });
+        const digest = await page.evaluate(
+          loginScreenExpression({
+            refs: elements.map((e) => e.ref),
+          }),
+        );
         assert.equal(digest.refs.length, elements.length);
         const labels = Object.fromEntries(
           digest.refs.map(({ ref, n }) => [
