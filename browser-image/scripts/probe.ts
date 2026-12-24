@@ -21,7 +21,7 @@ import { parseArgs } from "node:util";
 import { SERVICE_HEAP_MB } from "../entrypoint.ts";
 import { FIELDS } from "../service/action-log.ts";
 import { probeTls } from "./probe-tls.ts";
-import { loginScreen } from "../service/login-screen.ts";
+import { loginScreenSource } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { OPERATIONS } from "../service/protocol.ts";
 
@@ -994,7 +994,7 @@ function main(): number {
     if (serviceAtStart === null)
       problems.push("service process was not found after start");
 
-    const loginScript = `(${loginScreen.toString()})(__COMMAND__)`;
+    const loginScript = `(${loginScreenSource})(__COMMAND__)`;
     const loginProbe = readFileSync(
       new URL("../tests/login-screen.mjs", import.meta.url),
       "utf8",
@@ -1115,21 +1115,20 @@ function main(): number {
     if (siteDisplay.login_site_display !== true)
       problems.push("login site display did not run");
     emit(siteDisplay);
+    // 읽기 식은 리눅스의 인자 하나 상한(128KiB)을 넘어 환경 변수로 넘기지 못한다
     const readingProbe =
+      `const reference = ${JSON.stringify(pageExpression({ op: "read", fieldValues: true }))};\n` +
       client +
       readFileSync(
         new URL("../tests/reading-image.mjs", import.meta.url),
         "utf8",
       );
-    const reference = pageExpression({ op: "read", fieldValues: true });
     const reading = JSON.parse(
       docker(
         [
           ...mixed,
           "-e",
           `PROBE_KEY=${key}`,
-          "-e",
-          `PROBE_REFERENCE=${reference}`,
           "-e",
           `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
           identifier,

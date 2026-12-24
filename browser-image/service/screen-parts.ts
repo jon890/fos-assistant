@@ -1,0 +1,363 @@
+// 비서의 읽기(page-read.ts)와 로그인 요약(login-screen.ts)이 함께 쓰는 판정이다. 보이는지, 어떤 요소를 세는지, 이름의 재료, 지금 눌리는지를
+// 한 곳에서 정해 같은 화면을 두 식이 다르게 읽지 않게 한다(docs/features/browser/assistant-login/design.md 의 "화면 읽기").
+// 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않는다. 사이트 이름, 문구, 클래스 이름을 보지 않는다.
+export const screenParts = () => {
+  const visible = (el) => {
+    // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
+    const closed = el.closest("details:not([open])");
+    if (
+      closed &&
+      closed.querySelector(":scope > summary")?.contains(el) !== true
+    )
+      return false;
+    const box = el.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== "hidden" && style.display !== "none";
+  };
+
+  // 읽기가 번호(e<N>)를 매기는 요소다. 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
+  const selector =
+    "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+  // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
+  const deadAnchor = (el) => {
+    if (!el.matches("a:not([href])") || el.hasAttribute("role")) return false;
+    const name =
+      el.getAttribute("aria-label") ||
+      el.innerText ||
+      el.getAttribute("title") ||
+      el.getAttribute("alt") ||
+      "";
+    return (
+      !name.trim() ||
+      !!el.querySelector(selector) ||
+      (!!el.name && getComputedStyle(el).cursor !== "pointer")
+    );
+  };
+  // 번호를 매기는 차례의 요소다. N 번째가 e<N> 이다
+  const listed = function* () {
+    for (const el of document.querySelectorAll(selector)) {
+      // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
+      if (el.isContentEditable && el.parentElement?.isContentEditable) continue;
+      if (visible(el) && !deadAnchor(el)) yield el;
+    }
+  };
+
+  // 요소에 이어진 이름표(label)의 글이다. 끼워진 화면과 shadow DOM 의 칸은 그 문서 안에서 찾는다
+  const labelText = (el) => {
+    const root = el.getRootNode?.();
+    const scope = root?.querySelector ? root : document;
+    const byId = el.id
+      ? scope.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+      : null;
+    return byId?.innerText || el.closest("label")?.innerText || "";
+  };
+  // 아이콘만 있는 단추나 링크와 이름 문단이 한 쌍일 때 그 문단의 글이다. 후보가 하나로 정해지지 않으면 비워 둔다
+  const caption = (el) => {
+    const parent = el.parentElement;
+    if (
+      !parent ||
+      !el.matches("button, a, [role=button], [role=radio], input[type=radio]")
+    )
+      return "";
+    const names = parent.querySelectorAll(":scope > p");
+    return names.length === 1 &&
+      visible(names[0]) &&
+      parent.querySelectorAll(selector).length === 1
+      ? names[0].innerText
+      : "";
+  };
+
+  // 비밀 칸을 가리는 이름과 자동 완성 값이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
+  const SECRET_AUTOCOMPLETE =
+    /current-password|new-password|one-time-code|cc-/i;
+  const SECRET_LABEL =
+    /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
+  /** 이름이 비밀 칸의 이름인가. */
+  const secretName = (name) => SECRET_LABEL.test(name);
+  /** 비밀번호, 인증번호, 카드 칸인가. 값이 화면에 보이는지는 보지 않는다. */
+  const secretField = (el, name) =>
+    (el.getAttribute("type") || "").toLowerCase() === "password" ||
+    SECRET_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "") ||
+    secretName(name);
+  /** 입력 칸의 이름이다. */
+  const fieldName = (el) =>
+    el.getAttribute("aria-label") ||
+    labelText(el) ||
+    el.getAttribute("placeholder") ||
+    el.getAttribute("name") ||
+    "";
+  /** 서버가 저장한 본인 정보를 넣은 결제 창인가(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다. */
+  const identityFilled = () =>
+    document.documentElement.hasAttribute("data-fos-identity") ||
+    performance.getEntriesByName("data-fos-identity").length > 0;
+
+  // 비밀번호 칸이던 칸을 이 문서가 열려 있는 동안 기억한다. "비밀번호 보기" 를 켜면 종류가 text 로 바뀌어 이름만으로는 모를 수 있다.
+  // 실행 공간마다 따로 남고 페이지 스크립트는 보지 못한다
+  const passwords = () =>
+    (globalThis.__fosPasswords ||= {
+      fields: new WeakSet(),
+      roots: new WeakSet(),
+    });
+  /** 지금 있는 비밀번호 칸을 기억하고, 뒤에 생기거나 종류가 바뀌는 칸도 지켜본다. */
+  const watchPasswords = () => {
+    const { fields, roots } = passwords();
+    const note = (root) => {
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) watch(el.shadowRoot);
+        if (el.localName === "input" && el.type === "password") fields.add(el);
+      }
+    };
+    const watch = (root) => {
+      note(root);
+      if (roots.has(root)) return;
+      roots.add(root);
+      new MutationObserver((records) => {
+        for (const { type, target, oldValue, addedNodes } of records) {
+          if (type === "attributes") {
+            if (
+              target.localName === "input" &&
+              (oldValue?.toLowerCase() === "password" ||
+                target.type === "password")
+            )
+              fields.add(target);
+            continue;
+          }
+          for (const node of addedNodes) {
+            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+            if (node.localName === "input" && node.type === "password")
+              fields.add(node);
+            note(node);
+            if (node.shadowRoot) watch(node.shadowRoot);
+          }
+        }
+      }).observe(root, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["type"],
+        attributeOldValue: true,
+      });
+    };
+    watch(document);
+  };
+  /** 지켜보는 동안 비밀번호 칸이었던 적이 있는가. */
+  const wasPassword = (el) => passwords().fields.has(el);
+
+  // 누를 자리다. 여러 줄로 감긴 글은 전체 상자의 가운데가 글 밖일 수 있어 첫 줄의 가운데를 본다
+  const pointOf = (el) => {
+    const lines = Array.from(el.getClientRects()).filter(
+      (each) => each.width > 0 && each.height > 0,
+    );
+    const box = lines.length > 1 ? lines[0] : el.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  };
+  // 그 자리를 누르면 실제로 눌리는 요소다. 보이는 영역 밖이면 null 이다
+  const topAt = (el, { x, y } = pointOf(el)) =>
+    x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
+      ? null
+      : document.elementFromPoint(x, y);
+
+  /** 요소를 누를 자리다. 지금 보이는 영역 밖이면 null 이다. */
+  const shownPoint = (el) => {
+    const point = pointOf(el);
+    const inside =
+      point.x >= 0 &&
+      point.y >= 0 &&
+      point.x < innerWidth &&
+      point.y < innerHeight;
+    return inside ? point : null;
+  };
+
+  const wide = (layer) => {
+    const box = layer.getBoundingClientRect();
+    return (
+      (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) * 2 >
+        innerWidth &&
+      (Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) * 2 >
+        innerHeight
+    );
+  };
+
+  /**
+   * 지금 눌리지 않는 까닭이다. 눌리면 빈 글이다. 화면을 실제로 굴리지 않는다.
+   * disabled 는 꺼진 것, folded 는 접힌 상자 안이나 화면 밖이라 굴려도 보이지 않는 것, covered 는 다른 요소가 덮은 것이다.
+   * 굴리면 보이는 요소는 누르기가 굴려서 누르므로 눌리는 것으로 본다.
+   *
+   * @param point 요소의 가운데 대신 볼 자리. 끼워진 화면 안의 요소를 바깥 문서에서 볼 때 쓴다
+   * @param still 참이면 덮였는지만 본다. 꺼진 요소도 보고, 굴려서 피할 수 있는 덮개도 덮은 것으로 본다. 누르기가 실패한 뒤에 쓴다
+   */
+  const blockOf = (el, { point = pointOf(el), still = false } = {}) => {
+    if (
+      !still &&
+      (el.matches(":disabled") ||
+        el.getAttribute("aria-disabled") === "true" ||
+        el.closest("[inert]"))
+    )
+      return "disabled";
+    let { x, y } = point;
+    let moved = false;
+    // 요소가 보일 수 있는 세로 범위와, 굴려서 위아래로 옮길 수 있는 거리다
+    let [top, bottom, up, down] = [0, innerHeight, 0, 0];
+    // 자리를 보이는 범위 [low, high] 로 옮길 때 굴릴 거리다. 굴릴 수 있는 범위를 넘으면 null 이다
+    const shift = (at, low, high, now, [least, most]) => {
+      const by = at < low ? at - low : at > high ? at - high : 0;
+      return by && (now + by < least - 1 || now + by > most + 1) ? null : by;
+    };
+    const rangeOf = (box, style, axis) => {
+      const across = axis === "x";
+      if ((across ? style.overflowX : style.overflowY) === "clip")
+        return [0, 0];
+      const room = Math.max(
+        0,
+        across
+          ? box.scrollWidth - box.clientWidth
+          : box.scrollHeight - box.clientHeight,
+      );
+      const back = across
+        ? style.direction === "rtl"
+        : style.flexDirection === "column-reverse";
+      return back ? [-room, 0] : [0, room];
+    };
+    let position = getComputedStyle(el).position;
+    // html 의 overflow 가 visible 이면 body 의 값은 화면 전체에 쓰인다. 아니면 body 도 스스로 스크롤하는 상자다
+    const root = getComputedStyle(document.documentElement);
+    const last =
+      root.overflowX === "visible" && root.overflowY === "visible"
+        ? document.body
+        : document.documentElement;
+    for (
+      let outer = el.parentElement;
+      outer && outer !== last && outer !== document.documentElement;
+      outer = outer.parentElement
+    ) {
+      const style = getComputedStyle(outer);
+      if (style.display === "contents") continue;
+      const inline = style.display === "inline";
+      const anchors =
+        !inline &&
+        [style.transform, style.perspective, style.filter].some(
+          (value) => value !== "none",
+        );
+      // 띄운 요소는 자리의 기준이 아닌 상자에 잘리지 않는다. 변형한 상자는 고정한 요소에도 자리의 기준이다
+      if (
+        !anchors &&
+        (position === "fixed" ||
+          (position === "absolute" && style.position === "static"))
+      )
+        continue;
+      position = style.position;
+      if (inline) continue;
+      const box = outer.getBoundingClientRect();
+      if (style.overflowX !== "visible") {
+        const low = box.left + outer.clientLeft;
+        const by = shift(
+          x,
+          low,
+          low + outer.clientWidth,
+          outer.scrollLeft,
+          rangeOf(outer, style, "x"),
+        );
+        if (by === null || outer.clientWidth < 2) return "folded";
+        x -= by;
+        moved ||= by !== 0;
+      }
+      if (style.overflowY !== "visible") {
+        const low = box.top + outer.clientTop;
+        const range = rangeOf(outer, style, "y");
+        const by = shift(
+          y,
+          low,
+          low + outer.clientHeight,
+          outer.scrollTop,
+          range,
+        );
+        if (by === null || outer.clientHeight < 2) return "folded";
+        y -= by;
+        moved ||= by !== 0;
+        top = Math.max(top, low);
+        bottom = Math.min(bottom, low + outer.clientHeight);
+        up += Math.max(0, range[1] - outer.scrollTop);
+        down += Math.max(0, outer.scrollTop - range[0]);
+      }
+    }
+    const page = document.scrollingElement || document.documentElement;
+    const fixed = position === "fixed";
+    const roomX = fixed ? 0 : Math.max(0, page.scrollWidth - innerWidth);
+    const roomY = fixed ? 0 : Math.max(0, page.scrollHeight - innerHeight);
+    const rtl = getComputedStyle(page).direction === "rtl";
+    const byX = shift(
+      x,
+      0,
+      innerWidth - 1,
+      fixed ? 0 : page.scrollLeft,
+      rtl ? [-roomX, 0] : [0, roomX],
+    );
+    const byY = shift(y, 0, innerHeight - 1, fixed ? 0 : page.scrollTop, [
+      0,
+      roomY,
+    ]);
+    if (byX === null || byY === null) return "folded";
+    // 굴려야 보이는 요소가 그때 덮여 있을지는 굴려 보기 전에는 알 수 없다
+    if (moved || byX || byY) return "";
+    if (!fixed) {
+      up += Math.max(0, roomY - page.scrollTop);
+      down += page.scrollTop;
+    }
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || el.contains(hit) || hit.closest("label")?.control === el)
+      return "";
+    // 눌린 요소가 대상을 품은 조상이면 덮은 것이 아니다. 대상이 누르기를 받지 않거나 조상의 꾸밈이 덮은 것이다
+    const passive = getComputedStyle(el).pointerEvents === "none";
+    if (hit.contains(el)) return passive ? "disabled" : "";
+    if (still || wide(hit) || hit.closest("dialog:modal")) return "covered";
+    // 누르기를 받지 않는 요소의 자리에는 그 아래 요소가 잡힐 뿐이다
+    if (passive) return "disabled";
+    const typed =
+      el.matches("select, textarea, input") &&
+      !["button", "submit", "reset", "image"].includes(el.type);
+    // 전체 배경과 작은 상자가 나뉜 팝업은 맨 위의 상자만 보면 좁다. 대상에 이르기까지 그 위에 쌓인 층을 모두 본다
+    for (const layer of document.elementsFromPoint(x, y)) {
+      if (layer.contains(el) || el.contains(layer)) break;
+      if (wide(layer)) return "covered";
+      let float = null;
+      for (
+        let node = layer;
+        node && !node.contains(el) && !float;
+        node = node.parentElement
+      )
+        if (["fixed", "sticky"].includes(getComputedStyle(node).position))
+          float = node;
+      if (!float) {
+        // 입력 칸 위에 겹친 안내 글처럼 좁은 것은 글자를 넣는 데 걸리지 않는다
+        if (typed) continue;
+        return "covered";
+      }
+      // 고정 머리글처럼 떠 있는 좁은 것은 누르기가 화면을 굴려 피한다. 굴려도 그 밖으로 나오지 못하면 덮인 것이다
+      const box = float.getBoundingClientRect();
+      if (
+        Math.max(top, y - up) >= box.top &&
+        Math.min(bottom, y + down) <= box.bottom
+      )
+        return "covered";
+    }
+    return "";
+  };
+
+  return {
+    visible,
+    selector,
+    listed,
+    labelText,
+    caption,
+    secretName,
+    secretField,
+    fieldName,
+    identityFilled,
+    watchPasswords,
+    wasPassword,
+    topAt,
+    shownPoint,
+    blockOf,
+  };
+};
