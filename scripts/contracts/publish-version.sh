@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 실행 시점의 최신 main 에서 변경 조각을 버전 PR 로 올린다. 기본은 계약 조각이다.
-# 플러그인 바뀐 점 조각(plugin-version.yml)은 아래 VERSION_* 를 바꿔 같은 흐름을 쓴다.
+# 플러그인 바뀐 점 조각(version-plugin.yml)은 아래 VERSION_* 를 바꿔 같은 흐름을 쓴다.
 #   VERSION_BRANCH  봇만 쓰는 브랜치. 기본 contract-version
 #   VERSION_APPLY   `apply` 를 받는 Node 스크립트. 기본 이 폴더의 changes.ts
 #   VERSION_PATHS   커밋에 넣을 경로. 기본 contracts

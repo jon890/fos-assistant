@@ -69,11 +69,11 @@ class GeneratedImageEndpointTest {
     private static final String JWT_SECRET = "test-secret-test-secret-test-secret-test-secret";
     private static final String PROFILE = "generated-image-main";
     private static final Instant NOW = Instant.parse("2026-11-19T00:00:00Z");
-    /** `hermes/tests/test_generated_image.py` 의 `VECTOR_SIG` 와 같은 확인 값이다. */
+    /** `hermes/plugins/fos-ctx/tests/test_generated_image.py` 의 `VECTOR_SIG` 와 같은 확인 값이다. */
     private static final String VECTOR_SIG = "d5c850a5926fcf396a1e87367d88573994150da200a6ce78a4270388394d69ee";
-    /** `hermes/tests/test_generated_image.py` 의 `VECTOR_LINKS_SIG` 와 같은 확인 값이다. 참고한 링크 두 개의 여덟째 줄이 붙는다. */
+    /** `hermes/plugins/fos-ctx/tests/test_generated_image.py` 의 `VECTOR_LINKS_SIG` 와 같은 확인 값이다. 참고한 링크 두 개의 여덟째 줄이 붙는다. */
     private static final String VECTOR_LINKS_SIG = "83a6e8ece6d9e2216497754042c3bd80e85792e7136c95ee91ea4bfa44cefd9d";
-    /** `hermes/tests/test_generated_image.py` 의 `VECTOR_FOUND_SIG` 와 같은 확인 값이다. 둘째 링크를 찾은 주소로 아홉째 줄에 더한다. */
+    /** `hermes/plugins/fos-ctx/tests/test_generated_image.py` 의 `VECTOR_FOUND_SIG` 와 같은 확인 값이다. 둘째 링크를 찾은 주소로 아홉째 줄에 더한다. */
     private static final String VECTOR_FOUND_SIG = "17c5d8291617836751c5f1a4491fda52a7e186e9138809060ba56fa802e5f9fd";
     private static final List<String> LINKS = List.of("https://shop.example.com/goods/1", "https://img.example.com/p.png");
     private static final byte[] PNG = png(64);

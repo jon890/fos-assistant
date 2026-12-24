@@ -1,5 +1,10 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.runtime.domain.WithheldToolContent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.connector.payment.domain.PaymentSites;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
@@ -138,6 +143,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final Clock clock;
     private final TurnCancellation turns;
     private final AgentExecutionRepository executions;
+    private final ExecutionEventRepository events;
     private final DeployIntake intake;
     private final PaymentFollowUps followUps;
     private final DelegatedSubtaskRepository subtasks;
@@ -449,9 +455,10 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return ReportTarget.reply(PaymentContinuations.instruction(requested));
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
+            PaymentSites sites = choice ? sites(locked, executionId) : PaymentSites.NONE;
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, report);
-            return new ReportTarget(null, rootId, opened, settled.orElse(null), settled.isPresent() ? null
-                : PaymentOrderMatch.expected(locked.flow(), opened, serviceTime.zone()),
+            return new ReportTarget(null, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
+                : PaymentOrderMatch.expected(locked.flow(), opened, sites, serviceTime.zone()),
                 executionId != null ? executionId : locked.first().originExecutionId());
         });
         if (target.reply() != null) {
@@ -476,7 +483,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);
             String text = lookupId == null ? searchAgain(locked, result, now)
-                : lookedUp(locked, result, verdict.matchedOrder(), now, after);
+                : lookedUp(locked, result, target.sites().paidAttempt(result, verdict.matchedSite()), now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
             }
@@ -511,14 +518,15 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 내역 보고의 대상이다. {@code reply} 가 있으면 판정 없이 그 글로 끝낸다.
      *
      * @param approvals 판정 기대값을 만든 승인값. 판정 답의 번호가 이 목록을 가리킨다
+     * @param sites 마지막 선택의 시도와 내역 읽기의 사이트. 다른 묶음은 {@link PaymentSites#NONE}
      * @param settled 판정 없이 정해진 결과. 없으면 {@code expected} 로 판정 모델에 묻는다
      * @param judgeExecutionId 판정을 그 profile 로 돌릴 실행
      */
-    private record ReportTarget(String reply, Long rootId, List<PaymentApproval> approvals, PaymentOrderMatch.Result settled,
+    private record ReportTarget(String reply, Long rootId, List<PaymentApproval> approvals, PaymentSites sites, PaymentOrderMatch.Result settled,
         Map<String, Object> expected, Long judgeExecutionId) {
 
         static ReportTarget reply(String text) {
-            return new ReportTarget(text, null, List.of(), null, null, null);
+            return new ReportTarget(text, null, List.of(), PaymentSites.NONE, null, null, null);
         }
     }
 
@@ -577,32 +585,47 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * 마지막 선택으로 낸 결제를 내역에서 찾았다. 구매 단계 기록의 실제 결제다. 다른 사이트에서 다시 냈을 수 있어 마지막 시도가 아니라 찾은 주문의 시도로 남긴다.
-     * 번호가 시도 안에 있는지는 {@link PaymentOrderMatch#accepted} 가 확인했다.
+     * 마지막 선택으로 낸 결제를 내역에서 찾았다. 구매 단계 기록의 실제 결제다. 다른 사이트에서 다시 냈을 수 있어 마지막 시도로 정하지 않고, 어느 사이트의 결제인지
+     * 가릴 수 없으면 남기지 않는다({@link PaymentSites#paidAttempt}).
      */
-    private void choicePaid(PaymentRoot locked, Integer matchedOrder) {
+    private void choicePaid(PaymentRoot locked, Optional<Integer> paidAttempt) {
         if (locked.flow().kind() == PaymentKind.LAST_CHOICE) {
-            choices.paid(locked.first().userId(), locked.flow().choice().attempts().get(matchedOrder - 1).offerId());
+            paidAttempt.ifPresentOrElse(index -> choices.paid(locked.first().userId(), locked.flow().choice().attempts().get(index).offerId()),
+                () -> log.info("결제한 사이트를 가릴 수 없어 구매 단계를 남기지 않는다 rootId={}", locked.first().id()));
         }
+    }
+
+
+    /** 마지막 선택의 시도마다 낸 사이트와, 이번 내역 읽기에서 비서가 연 사이트다. */
+    private PaymentSites sites(PaymentRoot locked, Long executionId) {
+        PaymentFlow flow = locked.flow();
+        List<String> attempts = flow.choice().attempts().stream()
+            .map(attempt -> choices.site(locked.first().userId(), attempt.offerId()).orElse("")).toList();
+        // 브라우저 도구의 끝 줄에는 서버가 다룬 화면의 호스트를 적는다. 모델이 보고한 값이 아니다
+        Set<String> read = events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(List.of(executionId), ExecutionEventType.TOOL_COMPLETED)
+            .stream().filter(event -> WithheldToolContent.browser(event.toolName()) && !Boolean.TRUE.equals(event.failed())
+                && !event.occurredAt().isBefore(flow.lookup().startedAt()))
+            .flatMap(event -> LoginSites.site(event.detail()).stream()).collect(Collectors.toSet());
+        return new PaymentSites(attempts, read);
     }
 
 
     /**
      * 기다리던 내역 읽기의 결과를 들어온 길대로 적는다.
      *
-     * @param matchedOrder 내역에서 찾은 주문과 같다고 본 시도의 번호(1부터). 찾지 못했으면 null
+     * @param paidAttempt 내역에서 찾은 결제를 낸 시도의 자리. 찾지 못했거나 가릴 수 없으면 빈 값
      */
-    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, Integer matchedOrder, Instant now, Runnable[] after) {
+    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, Optional<Integer> paidAttempt, Instant now, Runnable[] after) {
         PaymentFlow flow = locked.flow();
         Long rootId = locked.first().id();
         if (result == PaymentOrderMatch.Result.FOUND) {
             close(locked, true, now);
-            choicePaid(locked, matchedOrder);
+            choicePaid(locked, paidAttempt);
             return REPORT_DONE;
         }
         if (result == PaymentOrderMatch.Result.PAYMENT_FOUND) {
             close(locked, PaymentPhase.PAYMENT_CONFIRMED, now);
-            choicePaid(locked, matchedOrder);
+            choicePaid(locked, paidAttempt);
             return REPORT_PAYMENT_CONFIRMED;
         }
         if (flow.kind() == PaymentKind.LAST_CHOICE) {

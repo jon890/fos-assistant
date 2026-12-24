@@ -11,7 +11,6 @@ import {
   type FollowUpConfirm,
 } from "@/lib/follow-up-api";
 import type { MemoryApiResult } from "@/lib/memory-api";
-import { touchTarget } from "./touch-target";
 
 /** 단추가 없는 상태의 글이다(follow-up-confirm-card design 「카드 상태」). */
 const SETTLED: Record<Exclude<FollowUpConfirm["state"], "ASK">, string> = {
@@ -83,13 +82,12 @@ export function FollowUpConfirmCard({ card }: { card: FollowUpConfirm }) {
         </p>
       ) : null}
       {card.state === "ASK" ? (
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap gap-x-2 gap-y-3">
           {ACTIONS.map((action, index) => (
             <Button
               key={action.label}
               size="sm"
               variant={index === 0 ? "default" : "outline"}
-              className={touchTarget}
               loading={pending === action.label}
               disabled={pending !== null}
               onClick={() => void press(action)}

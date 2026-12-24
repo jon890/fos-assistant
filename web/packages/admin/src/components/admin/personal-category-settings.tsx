@@ -1,15 +1,18 @@
 "use client";
 
-import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import type {
   GroupCategoryChanges,
   GroupModelTiers,
-  ModelTier,
   ModelTierCode,
   PersonalCategory,
 } from "@fos/shared/lib/model-tiers.ts";
 import { sharedCategoryName } from "@fos/shared/lib/provider-label.ts";
+import { AddedModels } from "./added-models.tsx";
+import {
+  PersonalTierFields,
+  type PersonalTierPatch,
+} from "./personal-tier-fields.tsx";
 
 /** 관리자가 고치는 중인 공용 범주 이름과 개인 구독 범주다 */
 export type CategoryDraft = {
@@ -32,7 +35,7 @@ export function categoryDraftOf(data: GroupModelTiers | null): CategoryDraft {
   };
 }
 
-/** 저장 본문에 넣을 공용 이름과 개인 구독 범주다 */
+/** 저장 본문에 넣을 공용 이름과 개인 구독 범주다. 추가한 모델 이름은 따로 저장하므로 보내지 않고, 서버가 저장된 이름을 그대로 둔다 */
 export function categoryChanges(draft: CategoryDraft): GroupCategoryChanges {
   return {
     sharedName: draft.sharedName,
@@ -64,7 +67,14 @@ export function categoryDraftIncomplete(draft: CategoryDraft): boolean {
 
 type DraftProps = {
   draft: CategoryDraft;
-  onChange(next: CategoryDraft): void;
+  /** 저장을 기다리는 동안 고친 값이 사라지지 않게 지금 값에서 다음 값을 만든다 */
+  onChange(update: (current: CategoryDraft) => CategoryDraft): void;
+};
+
+/** 이 화면의 저장을 한 번에 하나만 돌리는 잠금이다. 다른 저장이 도는 동안 부른 `run` 은 아무것도 하지 않는다 */
+export type SaveLock = {
+  busy: boolean;
+  run(work: () => Promise<void>): Promise<void>;
 };
 
 /** 공용 범주 이름 입력 칸이다 */
@@ -73,11 +83,14 @@ export function SharedNameField({ draft, onChange }: DraftProps) {
     <label className="grid gap-1 text-sm">
       공용 범주 이름
       <input
-        className="rounded-md border border-border bg-background px-3 py-2"
+        className="min-h-11 rounded-md border border-border bg-background px-3 py-2"
         value={draft.sharedName}
         maxLength={64}
         onChange={(event) =>
-          onChange({ ...draft, sharedName: event.target.value })
+          onChange((current) => ({
+            ...current,
+            sharedName: event.target.value,
+          }))
         }
       />
     </label>
@@ -88,7 +101,11 @@ export function SharedNameField({ draft, onChange }: DraftProps) {
  * 개인 구독 범주 목록이다. 범주 칸과 상관없이 선언을 읽지 못했거나 선언이 없다는 안내를 보인다. 문구에 서비스
  * 이름을 쓰지 않는다. 범주 이름은 선언이 갖는다.
  */
-export function PersonalCategoriesSection({ draft, onChange }: DraftProps) {
+export function PersonalCategoriesSection({
+  draft,
+  lock,
+  onChange,
+}: DraftProps & { lock: SaveLock }) {
   return (
     <section className="grid gap-2" aria-label="개인 구독 범주">
       <h3 className="text-sm font-medium">개인 구독 범주</h3>
@@ -106,13 +123,14 @@ export function PersonalCategoriesSection({ draft, onChange }: DraftProps) {
         <PersonalCategorySettings
           key={category.id}
           category={category}
-          onChange={(next) =>
-            onChange({
-              ...draft,
-              personal: draft.personal.map((item) =>
-                item.id === next.id ? next : item,
+          lock={lock}
+          onChange={(update) =>
+            onChange((current) => ({
+              ...current,
+              personal: current.personal.map((item) =>
+                item.id === category.id ? update(item) : item,
               ),
-            })
+            }))
           }
         />
       ))}
@@ -120,9 +138,32 @@ export function PersonalCategoriesSection({ draft, onChange }: DraftProps) {
   );
 }
 
+/** 모델 목록을 어디까지 믿을 수 있는지 알린다. 읽지 못해도 저장된 단계는 그대로 돈다 */
+function ModelListStatus({ category }: { category: PersonalCategory }) {
+  if (!category.declared) return null;
+  if (!category.modelsRead) {
+    const listed = category.models.some((row) => row.source === "LISTED");
+    return (
+      <Notice variant="warning">
+        모델 목록을 읽지 못했어요.{" "}
+        {listed
+          ? "마지막으로 읽은 목록을 보여 드려요."
+          : "저장된 모델과 직접 추가한 모델만 보여요."}{" "}
+        이미 정한 단계는 그대로 돌아요.
+      </Notice>
+    );
+  }
+  return category.runtimeVersion === null ? null : (
+    <p className="text-xs text-muted-foreground">
+      Hermes 에 설치된 버전 {category.runtimeVersion} 에서 읽은 목록이에요.
+    </p>
+  );
+}
+
 type Props = {
   category: PersonalCategory;
-  onChange(next: PersonalCategory): void;
+  lock: SaveLock;
+  onChange(update: (current: PersonalCategory) => PersonalCategory): void;
 };
 
 /** 켰는데 채운 단계가 없는가. 저장 단추를 끄는 데도 쓴다 */
@@ -130,29 +171,26 @@ export function personalCategoryIncomplete(
   category: PersonalCategory,
 ): boolean {
   return (
-    category.tiers.some(
-      (item) => (item.model === null) !== (item.reasoningEffort === null),
-    ) ||
-    (category.enabled && category.tiers.every((item) => item.model === null))
+    category.enabled && category.tiers.every((item) => item.model === null)
   );
 }
 
 /**
- * 개인 구독 범주 하나의 켜기와 단계표다. 모델은 provider 선언의 모델에서만 고르고 provider 는 정하지 않는다.
+ * 개인 구독 범주 하나의 켜기와 단계표다. 모델은 읽은 목록과 직접 추가한 이름에서 고르고 provider 는 정하지 않는다.
  *
  * <p>선언에 없거나 Hermes 에 설치할 수 없는 범주는 새로 켜지 못한다. 이미 켜진 범주는 끌 수 있다.
  */
-export function PersonalCategorySettings({ category, onChange }: Props) {
+export function PersonalCategorySettings({ category, lock, onChange }: Props) {
   const canTurnOn = category.declared && category.installable;
   const toggleDisabled = !category.enabled && !canTurnOn;
 
-  function updateTier(tier: ModelTierCode, patch: Partial<ModelTier>) {
-    onChange({
-      ...category,
-      tiers: category.tiers.map((item) =>
+  function updateTier(tier: ModelTierCode, patch: PersonalTierPatch) {
+    onChange((current) => ({
+      ...current,
+      tiers: current.tiers.map((item) =>
         item.tier === tier ? { ...item, ...patch } : item,
       ),
-    });
+    }));
   }
 
   return (
@@ -172,82 +210,44 @@ export function PersonalCategorySettings({ category, onChange }: Props) {
           Hermes 에 {category.categoryName} 구독 provider 가 없어요.
         </Notice>
       ) : null}
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={category.enabled}
           disabled={toggleDisabled}
           onChange={(event) =>
-            onChange({ ...category, enabled: event.target.checked })
+            onChange((current) => ({
+              ...current,
+              enabled: event.target.checked,
+            }))
           }
         />
         {category.categoryName} 켜기
       </label>
-      {category.tiers.map((item) => {
-        const model = category.models.find((row) => row.id === item.model);
-        const efforts = model?.efforts ?? [];
-        return (
-          <div key={item.tier} className="grid gap-1">
-            <p className="text-sm font-medium">{item.label}</p>
-            <label className="grid gap-1 text-sm">
-              {item.label} 모델
-              <NativeSelect
-                value={item.model ?? ""}
-                onChange={(event) => {
-                  const value = event.target.value || null;
-                  const picked = category.models.find(
-                    (row) => row.id === value,
-                  );
-                  updateTier(item.tier, {
-                    model: value,
-                    reasoningEffort:
-                      value === null
-                        ? null
-                        : picked?.efforts.includes(item.reasoningEffort ?? "")
-                          ? item.reasoningEffort
-                          : (picked?.efforts[0] ?? null),
-                  });
-                }}
-              >
-                <option value="">비워 두기</option>
-                {item.model !== null && model === undefined ? (
-                  <option value={item.model}>{item.model} (목록에 없음)</option>
-                ) : null}
-                {category.models.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-            <label className="grid gap-1 text-sm">
-              {item.label} 강도
-              <NativeSelect
-                value={item.reasoningEffort ?? ""}
-                disabled={item.model === null}
-                onChange={(event) =>
-                  updateTier(item.tier, {
-                    reasoningEffort: event.target.value || null,
-                  })
-                }
-              >
-                <option value="">고르지 않음</option>
-                {item.reasoningEffort !== null &&
-                !efforts.includes(item.reasoningEffort) ? (
-                  <option value={item.reasoningEffort}>
-                    {item.reasoningEffort}
-                  </option>
-                ) : null}
-                {efforts.map((effort) => (
-                  <option key={effort} value={effort}>
-                    {effort}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-          </div>
-        );
-      })}
+      <ModelListStatus category={category} />
+      {category.tiers.map((item) => (
+        <PersonalTierFields
+          key={item.tier}
+          item={item}
+          models={category.models}
+          onChange={(patch) => updateTier(item.tier, patch)}
+        />
+      ))}
+      {category.declared ? (
+        <AddedModels
+          category={category}
+          lock={lock}
+          onSaved={(saved) =>
+            onChange((current) => ({
+              ...current,
+              models: saved.models,
+              addedModels: saved.addedModels,
+              modelsRead: saved.modelsRead,
+              runtimeVersion: saved.runtimeVersion,
+            }))
+          }
+        />
+      ) : null}
       {category.enabled &&
       category.tiers.every((item) => item.model === null) ? (
         <p role="alert" className="text-sm text-destructive">

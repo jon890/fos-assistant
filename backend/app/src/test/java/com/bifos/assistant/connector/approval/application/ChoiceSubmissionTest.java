@@ -60,6 +60,9 @@ import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.sql.Timestamp;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import java.time.Instant;
@@ -114,6 +117,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentStartupSweep sweep;
     @Autowired
     FollowUpService followUps;
+    @Autowired
+    ExecutionEventRepository events;
     private Long subtaskId;
     private AgentExecution caller;
     private UUID id;
@@ -1050,12 +1055,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    @Test
-    @DisplayName("한 사이트에서 결제를 낸 뒤 다른 사이트에서 다시 냈는데 늦게 나타난 앞 주문을 찾으면 앞 사이트만 실제 결제로 남는다")
-    void recordsPaidSiteOfMatchedAttempt() {
+    /** example.com 에서 낸 결제가 만료되고 두 내역이 비어, example.net 에서 같은 상품을 같은 값에 다시 낸다. 주문 시각은 뒤 제출의 몇 분 뒤다. */
+    private PaymentOrderReport.Line paidAgainElsewhere() {
         choose(0);
         click(order("컵", 0, 18900, true), true);
-        var first = ordered("컵", 18900L);
         clock.advance(Duration.ofMinutes(30));
         empty(expired());
         assertThat(candidates.receive(caller, JSON.readTree(cupListing().toString().replace("example.com", "example.net")))).contains("사람이 고를 카드");
@@ -1063,12 +1066,68 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         choose(0);
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         assertThat(flow().choice().attempts()).hasSize(2);
+        clock.advance(Duration.ofMinutes(4));
+        return ordered("컵", 18900L);
+    }
 
-        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), expired(), new PaymentOrderReport(true, List.of(first), true, true));
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+
+    private void reportFound(UUID lookup, PaymentOrderReport.Line line, int matchedOrder, String matchedSite) {
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": " + matchedOrder + ", \"matchedSite\": "
+            + (matchedSite == null ? "null" : "\"" + matchedSite + "\"") + ", \"reason\": \"테스트 판정\"}");
+        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
+        assertThat(flow().phase()).as("어느 사이트인지와 상관없이 결제는 확인됐다").isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    /** 비서가 그 호스트의 화면을 열거나 읽은 도구 호출이다. */
+    private void opened(String host) {
+        int sequence = events.lastSequence(caller.id()) + 1;
+        events.save(ExecutionEvent.builder().executionId(caller.id()).sequence(sequence).eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName("browser_page_open").toolCallId("lookup-" + sequence).detail(host).failed(false).occurredAt(clock.instant()).build());
+    }
+
+
+    @Test
+    @DisplayName("두 사이트에서 같은 상품을 같은 값에 냈고 뒤 사이트의 내역만 읽었으면, 판정이 앞 시도를 골라도 뒤 사이트만 실제 결제로 남는다")
+    void recordsPaidSiteOfReadHistory() {
+        var line = paidAgainElsewhere();
+        var lookup = expired();
+        opened("order.example.net");
+
+        reportFound(lookup, line, 1, "example.com");
+
+        assertThat(reached("example.net")).isEqualTo("PAID");
+        assertThat(reached("example.com")).as("사지 않은 사이트").isEqualTo("PAY_CARD");
+    }
+
+
+    @Test
+    @DisplayName("한 사이트에서 결제를 낸 뒤 다른 사이트에서 다시 냈는데 늦게 나타난 앞 주문을 찾으면 앞 사이트만 실제 결제로 남는다")
+    void recordsPaidSiteOfEarlierAttempt() {
+        var line = paidAgainElsewhere();
+        var lookup = expired();
+        opened("www.example.com");
+        opened("www.example.net");
+
+        reportFound(lookup, line, 1, "example.com");
+
         assertThat(reached("example.com")).isEqualTo("PAID");
         assertThat(reached("example.net")).as("주문을 찾지 못한 마지막 시도의 사이트").isEqualTo("PAY_CARD");
+    }
+
+
+    @Test
+    @DisplayName("두 사이트의 내역을 모두 읽었고 판정도 어느 사이트인지 가리지 못하면, 결제는 확인하고 실제 결제는 어느 사이트에도 남기지 않는다")
+    void skipsPaidSiteWhenUnclear() {
+        var line = paidAgainElsewhere();
+        var lookup = expired();
+        opened("www.example.com");
+        opened("www.example.net");
+
+        reportFound(lookup, line, 1, null);
+
+        assertThat(reached("example.com")).isEqualTo("PAY_CARD");
+        assertThat(reached("example.net")).isEqualTo("PAY_CARD");
     }
 
 

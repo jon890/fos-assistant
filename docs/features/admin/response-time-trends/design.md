@@ -82,9 +82,9 @@ PR2 를 PR1 보다 먼저 한다(스펙 DECISION12, 사용자 2026-12-08). PR2 �
 
 | 입력 | 남기는 값과 근거 |
 | --- | --- |
-| `post_api_request` | 성공한 공급자 응답마다 `turn_id`, `api_request_id`, `started_at`, `ended_at`, `api_duration`, `usage`를 받는다. 끝 시각과 초 단위 길이는 밀리초로 변환한다. 최종 답만 받는 `post_llm_call`은 쓰지 않는다. 실패 시도와 제목, 압축 등 보조 호출은 이 보고에서 제외한다. 한 응답을 받기까지 Hermes 내부에서 재시도한 시간은 훅이 준 구간에 포함될 수 있다. [Hermes 응답 훅 구현](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/turn_response_intake.py#L59-L103) |
-| 토큰 | `usage.prompt_tokens`와 `usage.output_tokens`를 각각 전체 입력과 출력으로 읽는다. Hermes의 `usage.input_tokens`는 캐시 버킷을 더하기 전 값이다. `usage`가 없으면 토큰 값은 비워 둔다. [훅의 사용량 요약](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/api_request_hooks.py#L35-L49), [Hermes 토큰 정의](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/usage_pricing.py#L66-L86) |
-| 캐시 읽기 | 양수는 보고값으로 쓴다. 훅은 미보고도 0으로 정규화하므로, 사용량이 있고 아래 공급자와 API 모드 조합에 해당할 때만 0을 캐시를 읽지 않은 값으로 쓴다. 나머지 조합의 0은 미보고로 둔다. [Hermes 사용량 정규화](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/agent/usage_pricing.py#L667-L765) |
+| `post_api_request` | 성공한 공급자 응답마다 `turn_id`, `api_request_id`, `started_at`, `ended_at`, `api_duration`, `usage`를 받는다. 끝 시각과 초 단위 길이는 밀리초로 변환한다. 최종 답만 받는 `post_llm_call`은 쓰지 않는다. 실패 시도와 제목, 압축 등 보조 호출은 이 보고에서 제외한다. 한 응답을 받기까지 Hermes 내부에서 재시도한 시간은 훅이 준 구간에 포함될 수 있다. [Hermes 응답 훅 구현](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_response_intake.py#L97-L146) |
+| 토큰 | `usage.prompt_tokens`와 `usage.output_tokens`를 각각 전체 입력과 출력으로 읽는다. Hermes의 `usage.input_tokens`는 캐시 버킷을 더하기 전 값이다. `usage`가 없으면 토큰 값은 비워 둔다. [훅의 사용량 요약](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/api_request_hooks.py#L35-L49), [Hermes 토큰 정의](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/usage_pricing.py#L67-L87) |
+| 캐시 읽기 | 양수는 보고값으로 쓴다. 훅은 미보고도 0으로 정규화하므로, 사용량이 있고 아래 공급자와 API 모드 조합에 해당할 때만 0을 캐시를 읽지 않은 값으로 쓴다. 나머지 조합의 0은 미보고로 둔다. [Hermes 사용량 정규화](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/usage_pricing.py#L716-L782) |
 | `on_session_end` | 같은 turn에서 관측한 고유 응답 수를 마지막 표식으로 보낸다. 응답 수는 전송 성공 횟수와 별도로 센다. 중복 훅은 같은 순번을 쓴다. 워커가 호출 또는 종료를 보내지 못하면 비교 결과를 불완전으로 남긴다. [Hermes 확장 지점 계약](../../../../hermes/docs/contract/extension-points.md) |
 
 0을 집계하는 조합은 fos-ctx의 모델 호출 처리 코드에 상수로 둔다. 훅의 `provider`와 `api_mode`로 판단하고, 서버에는 결정된 캐시 수치만 보낸다. 중계 공급자는 같은 API 모드를 쓰더라도 확인된 조합을 상속하지 않는다. PR2에서 각 조합의 미적중 응답과 캐시 읽기 응답을 확인하고 해당 공급자 응답을 본뜬 테스트가 있는 경우에만 목록을 늘린다.
@@ -105,7 +105,7 @@ PR2 를 PR1 보다 먼저 한다(스펙 DECISION12, 사용자 2026-12-08). PR2 �
 ### PR3과 PR4의 조회와 화면
 
 - PR1에서 관리자 사용량 아래 응답 시간 조회(`GET /api/v1/admin/usage/response-times`)를 추가하고, PR2 를 먼저 했으므로 같은 응답에 왕복 지표와 누락 수도 PR1 이 넣는다. 사용량 조회는 서버의 현재 사용자만 받는다. 품질 비교는 기존 관리자 품질 API가 묶음과 그룹을 기준으로 조회한다. 구체 응답은 서버 PR이 [Control Plane 계약](../../../../contracts/README.md)에 먼저 추가한다.
-- PR3은 [사용량 화면](../../../../web/src/components/usage/usage-screen.tsx)에 응답 시간 탭을 붙인다. 탭의 단계 선택과 종류별 커서를 각각 유지하며, 단계 변경 시 모든 종류의 커서를 초기화한다. 비어 있는 종류는 “아직 실행이 없어요”로 보이고 조회 실패는 해당 탭에 표시한다. 기존 `LatencySection`과 이 화면의 날짜별 요청은 새 탭 전환이 끝날 때 제거한다. 지원하는 클라이언트가 남은 동안 기존 서버 API는 유지한다.
+- PR3은 [사용량 화면](../../../../web/src/components/usage/usage-screen.tsx)에 응답 시간 탭을 붙인다. 탭의 단계 선택과 종류별 커서를 각각 유지하며, 단계 변경 시 모든 종류의 커서를 초기화한다. 비어 있는 종류는 “아직 실행이 없어요”로 보이고 조회 실패는 해당 탭에 표시한다. 기존 `LatencySection`과 이 화면의 날짜별 요청은 새 탭 전환이 끝날 때 제거한다. 기존 서버 API와 집계는 부르는 화면이 없어 지웠다.
 - PR4는 관리자 상세에서 접근 가능한 실행의 준비 내역과 왕복을 읽는다. Hermes 내장 하위 에이전트의 왕복은 실제 session별로 표시하고, 다른 에이전트에 맡긴 실행은 그 실행을 열어 본다. 일반 사용량과 대화 실행 트리의 공용 DTO에는 준비 내역과 왕복을 넣지 않는다. 관리자의 품질 실행 상세는 기존 그룹과 평가 사용자 경계를 따른다. 이전 실행의 빈 기록, 보고가 불완전한 실행에 도착한 왕복, 캐시 칸이 비어 있는 왕복을 화면에서 구별한다. 두 조회 모두 관리 권한을 서버에서 검사한다.
   - 사용량 상세는 `GET /api/v1/admin/usage/executions/{executionId}/response-time` 으로 관리자 자신의 실행을, 품질 상세는 `GET /api/v1/admin/quality/executions/{executionId}/response-time` 으로 그룹 평가 전용 사용자의 실행을 읽는다. 그 밖의 실행은 실행 트리와 같은 404 다. 둘 다 `ExecutionResponseTimes` 가 준비 칸, 측정 여부, `ModelRoundTrips` 의 session 별 완전성과 왕복을 그대로 준다.
   - 화면은 공용 실행 상세의 관리자 전용 자리에 응답 시간 절을 붙인다. 측정하지 않았고 왕복도 없으면 "기록 없음", 완전하지 않은 session 은 받은 왕복과 함께 "끝 보고 없음" 이나 "받은 왕복 n / 예상 m", 캐시 읽기가 비어 있는 왕복은 0 대신 "미보고" 로 그린다. 다른 에이전트에 맡긴 실행은 관리자 상세의 트리 노드 링크로 그 실행의 상세(사용량은 `/admin/executions/{id}`, 품질은 `/admin/quality/executions/{id}`)를 열어 본다. 일반 사용자의 실행 상세에는 이 링크가 없다.

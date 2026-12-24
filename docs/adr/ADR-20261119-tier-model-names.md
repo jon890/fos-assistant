@@ -2,7 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-11-19
-- 개정 2026-12-23: 모델 이름은 저장된 값 대신 "Sonnet 5.6" 처럼 읽기 쉬운 이름으로 보인다. 강도는 저장된 값 그대로다. 이름을 만들 수 없는 모델은 저장된 값을 보이고, 관리자 화면에는 저장된 이름도 함께 보인다. 결정 표의 "보이는 값" 이 바뀐다(사용자 결정). 구현은 [새 Claude 모델을 코드 PR 없이 고르기](../features/admin/claude-model-list/spec.md) 가 갖고, 그 화면 PR 전까지는 저장된 값이 보인다.
+- 개정 2026-12-23: 모델 이름은 저장된 값 대신 "Sonnet 5.6" 처럼 읽기 쉬운 이름으로 보인다. 강도는 저장된 값 그대로다. 이름을 만들 수 없는 모델은 저장된 값을 보이고, 관리자 화면에는 저장된 이름도 함께 보인다. 결정 표의 "보이는 값" 이 바뀐다(사용자 결정). 구현은 [새 Claude 모델을 코드 PR 없이 고르기](../features/admin/claude-model-list/spec.md) 가 갖는다.
 - **decision-type**: `domain-policy`
 - **areas**: `security`
 - **현재 규칙의 원본**: 스펙 [`docs/features/admin/model-usage/spec.md`](../features/admin/model-usage/spec.md)(사용자 확인 2026-11-19), 빼는 값의 표는 [`docs/features/chat/chat/flow.md`](../features/chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값", 화면은 [`docs/features/admin/model-usage/flow.md`](../features/admin/model-usage/flow.md) 의 "모델을 고를 때"
