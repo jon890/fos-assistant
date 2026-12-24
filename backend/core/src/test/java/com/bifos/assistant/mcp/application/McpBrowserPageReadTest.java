@@ -866,6 +866,10 @@ class McpBrowserPageReadTest {
         assertThat(tools.screenTarget(caller, "current")).as("마지막 선택으로 맡긴 구매는 안내만 하지 않고 화면 카드를 연다").isEqualTo(new ScreenTarget("A1", null));
         when(purchase.awaitingPayment(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.dialogStep(caller, "A1")).thenReturn(PaymentStep.ORDERS);
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("새로 열린 주문서일 수 있다").isEqualTo(ScreenTarget.Refusal.PAYMENT_DIALOG_UNSURE);
+        assertThat(tools.choiceVerification(caller, "current").tabId()).as("새로 열린 주문서일 수 있다").isNull();
+        when(purchase.dialogStep(caller, "A1")).thenReturn(PaymentStep.VERIFY);
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
         when(purchase.handPaymentWindow(caller, "A1", false)).thenReturn(true);
         assertThat(tools.choiceVerification(caller, "current").tabId()).as("보낸 결제의 창은 결제 묶음으로 넘긴다").isEqualTo("A1");

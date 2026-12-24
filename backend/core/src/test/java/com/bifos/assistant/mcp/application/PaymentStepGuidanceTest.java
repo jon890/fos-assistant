@@ -84,6 +84,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -381,25 +382,25 @@ class PaymentStepGuidanceTest {
     }
 
 
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(value = State.class, names = {"OPENED", "SAME_TAB", "LATE_CHILD_PAYMENT", "SHOP_PAYMENT"})
-    @DisplayName("필수 약관을 켜 인증을 요청하거나, 결제를 한 번 더 묻는 확인을 누르거나, 확인 창을 수락해 다음 화면으로 넘어가도 할 다음 일은 그대로다")
-    void paymentPressesKeepNextStep(State state) {
-        for (String press : List.of("약관", "페이지 안 확인", "확인 창")) {
-            Fixture at = new Fixture(state);
-            at.recordActs(state);
-            switch (press) {
-                case "약관" -> at.identity("{\"fields\":[{\"ref\":\"e1\",\"kind\":\"phone\"}],\"submit\":\"e2\",\"agree\":[\"e3\"]}");
-                case "페이지 안 확인" -> assertThat(at.tools.purchase(at.caller, List.of(PageStep.click("e1")), true).toString()).contains("\"done\":1");
-                default -> {
-                    at.show(state, BLOCKED);
-                    assertThat(at.answer()).contains("accepted");
-                }
-            }
-            at.show(state, new PageRead(PageReadStatus.OK, state.page.site(), "다음 화면", "", false, List.of(), false, "다음 문서", true, "", state.page.paymentScreen(), false, ""));
-
-            assertThat(guided(at.read())).as(press).isEqualTo(state.step);
+    @ParameterizedTest(name = "{1}: {0}")
+    @CsvSource({"OPENED,약관,OPENED_AUTH,VERIFY", "SAME_TAB,약관,SAME_TAB,VERIFY",
+        "OPENED,페이지 안 확인,OPENED,IDENTITY", "SAME_TAB,페이지 안 확인,SAME_TAB,IDENTITY", "SUBDOMAIN_SAME_TAB,페이지 안 확인,SUBDOMAIN_SAME_TAB,VERIFY",
+        "UNPREPARED_SHEET,페이지 안 확인,SHOP_PAYMENT,VERIFY",
+        "CONFIRM,확인 창,OPENED,IDENTITY", "CONFIRM_SHEET,확인 창,SHOP_PAYMENT,VERIFY"})
+    @DisplayName("필수 약관을 켜 인증을 요청하거나, 결제를 한 번 더 묻는 확인을 누르거나, 확인 창을 수락해 넘어간 화면은 비서가 옮긴 것이 아니라 결제의 다음 단계다")
+    void paymentPressesKeepNextStep(State state, String press, State next, PaymentStep step) {
+        Fixture at = new Fixture(state);
+        at.recordActs(state);
+        switch (press) {
+            case "약관" -> assertThat(at.identity("{\"fields\":[{\"ref\":\"e1\",\"kind\":\"phone\"}],\"submit\":\"e2\",\"agree\":[\"e3\"]}")).contains("approval_requested");
+            case "페이지 안 확인" -> assertThat(at.tools.purchase(at.caller, List.of(PageStep.click("e1")), true).toString()).contains("\"done\":1");
+            default -> assertThat(at.answer()).contains("accepted");
         }
+        // 앱으로 요청한 뒤에는 승인을 기다리는 화면이 보인다
+        boolean waiting = press.equals("약관");
+        at.show(next, new PageRead(PageReadStatus.OK, next.page.site(), "다음 화면", "", false, List.of(), false, "다음 문서", true, "", !waiting, waiting, ""));
+
+        assertThat(guided(at.read())).isEqualTo(step);
     }
 
 

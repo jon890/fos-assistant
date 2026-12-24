@@ -1081,6 +1081,7 @@ class BrowserPurchaseGrantTest {
         var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
         var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
         var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
+        when(tabs.ledActs(any())).thenReturn(LedActs.NONE);
         when(preparation.usesChoice(execution)).thenReturn(true);
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(tabs.screenSince(caller.browserKey())).thenReturn(Optional.of(Instant.EPOCH));
@@ -1134,6 +1135,7 @@ class BrowserPurchaseGrantTest {
         var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
         var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "컵", "가게", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
         var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        when(tabs.ledActs(any())).thenReturn(LedActs.NONE);
         when(preparation.usesChoice(execution)).thenReturn(true);
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(tabs.screenSince(caller.browserKey())).thenReturn(Optional.of(Instant.EPOCH));
@@ -1240,7 +1242,7 @@ class BrowserPurchaseGrantTest {
             assertThat(again.body()).as("결제 창을 마치기 전에는 주문 내역으로 보내지 않는다").containsEntry("status", "checking_orders")
                 .containsEntry("payment_window", true).containsEntry("message", RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE));
         }
-        var paying = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S2", true, "", true, false), null, PRODUCT, "2");
+        var paying = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S2", true, "", true, false), null, "https://pay.example.org/pay", "2");
         assertThat(gate.checkingOrders(caller, paying).orElseThrow().body().get("message").toString()).as("확인을 받지 않는 인증 화면과 달리 결제 화면에서는 확인을 누르는 방법도 알린다")
             .startsWith(RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)).contains("submission 없이");
         verify(acts, times(1)).assigned(eq(browserKey), any(), any(), any(), any(), any(), any());

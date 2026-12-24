@@ -1243,11 +1243,12 @@ class McpBrowserTabToolsTest {
             assertThat(service.calls).contains("screen.dialog:TAB1:true");
             service.answer = null;
         } else if ("페이지 안 확인".equals(step)) {
+            cdp.pages.set(0, new CdpTarget("TAB1", "결제", "https://pay.example.org/start"));
             cdp.pageRead = document("https://pay.example.org/start", "2", """
                 {"ref":"e1","kind":"button","label":"결제 확인","human_only":true,"reason":"payment","effect":"locked","delegatable":true}""");
             readBeforeAction();
-            call("browser_page_act", act("e1", "click", null).put("purchase", true).put("confirms_payment", true));
-            assertThat(service.acts).hasSize(sent + 1);
+            var confirmed = call("browser_page_act", act("e1", "click", null).put("purchase", true).put("confirms_payment", true));
+            assertThat(service.acts).as(text(confirmed)).hasSize(sent + 1);
         } else if (!itself) {
             call("browser_page_click", click(step));
             assertThat(service.acts).hasSize(sent + 1);

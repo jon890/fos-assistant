@@ -396,7 +396,7 @@ class McpBrowserActGrantTest {
         when(purchase.confirm(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
 
         assertThat(tools.purchase(caller, steps, true).toString()).as("제출이 연 화면이 아니다").contains("checking_orders");
-        when(purchase.submittedTab(caller, "T1")).thenReturn(true);
+        when(purchase.confirmScreen(eq(caller), any())).thenReturn(true);
         assertThat(tools.purchase(caller, steps, false).toString()).contains("checking_orders");
         assertThat(tools.purchase(caller, steps, null).toString()).contains("checking_orders");
         assertThat(tools.submit(caller, steps, ORDER, true).toString()).contains("checking_orders");
@@ -420,7 +420,7 @@ class McpBrowserActGrantTest {
         choice(PAYMENT);
         awaitingPayment();
         when(purchase.awaitingPayment(caller)).thenReturn(true);
-        when(purchase.submittedTab(caller, "T1")).thenReturn(true);
+        when(purchase.confirmScreen(eq(caller), any())).thenReturn(true);
         when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         when(purchase.confirmationRead(eq(caller), any(), any(), eq(List.of("e1")))).thenReturn(new ScreenRead("T1", PAYMENT, null));
         when(purchase.confirm(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
