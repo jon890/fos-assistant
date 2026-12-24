@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
@@ -17,6 +19,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -149,23 +152,20 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
 
     /**
-     * 사람이 이번 지시에서 마치거나 그만둔 주문서 결제를 자동으로 다시 하지 않는 까닭이다. 다시 하면 새 주문서를 넘겨 같은 주문을 두 번 결제할 수 있다(스펙 DECISION4). 사람이
-     * 고쳐 다시 시키면 줄 선 시각이 응답보다 뒤라 걸리지 않는다.
+     * 이번 지시의 주문서 결제를 자동으로 다시 하지 않는 까닭이다. 다시 하면 새 주문서를 넘겨 같은 주문을 두 번 결제할 수 있다(스펙 DECISION4). 사람이 고쳐 다시 시키면 줄 선
+     * 시각이 더 뒤라 걸리지 않는다.
      */
     private Optional<String> sheetReason(Long subtaskId, Instant since) {
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
             PaymentFlow flow = codec.open(first).filter(found -> found.kind() == PaymentKind.ORDER_SHEET).orElse(null);
-            if (flow == null || !answeredSince(first, flow, since)) {
+            if (flow == null) {
                 continue;
             }
-            String reason = switch (flow.phase()) {
-                case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
-                case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
-                case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-                case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
-                case STOPPED -> "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
-                default -> null;
-            };
+            List<ActionHandoff> handed = actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().map(ConnectorAction::handoff)
+                .filter(Objects::nonNull).toList();
+            Instant answeredAt = answeredAt(flow, handed);
+            Instant at = answeredAt != null ? answeredAt : unansweredAt(flow, handed);
+            String reason = at == null || since != null && at.isBefore(since) ? null : answeredAt != null ? answeredReason(flow) : unansweredReason(flow);
             if (reason != null) {
                 return Optional.of(reason);
             }
@@ -174,10 +174,47 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    private boolean answeredSince(ConnectorAction first, PaymentFlow flow, Instant since) {
-        return Stream.concat(Stream.ofNullable(flow.stoppedAt()),
-            actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(PaymentFlows::answered).map(row -> row.handoff().closedAt()))
-            .anyMatch(at -> since == null || !at.isBefore(since));
+    /** 사람이 마지막으로 마치거나 그만둔 시각이다. 서버가 시간 제한이나 기동 정리로 닫은 {@code UNAVAILABLE} 은 응답이 아니다. 응답이 없으면 null 이다. */
+    private static Instant answeredAt(PaymentFlow flow, List<ActionHandoff> handed) {
+        return Stream.concat(Stream.ofNullable(flow.stoppedAt()), handed.stream()
+            .filter(row -> row.outcome() == HandoffOutcome.DONE || row.outcome() == HandoffOutcome.STOPPED).map(ActionHandoff::closedAt))
+            .max(Comparator.naturalOrder()).orElse(null);
+    }
+
+
+    /**
+     * 사람의 응답 없이 결제됐거나 결제됐을 수 있게 된 시각이다. 내역에 주문이 없어 주문서를 다시 여는 중에 서버가 닫은 결제는 새 주문서를 넘기기 전이라 결제되지 않았다. 이때는
+     * null 이라 다시 할 수 있다.
+     */
+    private static Instant unansweredAt(PaymentFlow flow, List<ActionHandoff> handed) {
+        if (flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null) {
+            return flow.lookup().startedAt();
+        }
+        boolean neverReopened = flow.phase() == PaymentPhase.UNKNOWN && flow.retried() && handed.size() == 1;
+        return neverReopened ? null : handed.stream().map(ActionHandoff::closedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
+    }
+
+
+    private static String answeredReason(PaymentFlow flow) {
+        return switch (flow.phase()) {
+            case WRAPPING -> "사용자가 결제를 마쳤다고 했고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
+            case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
+            case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
+            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
+            case STOPPED -> "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
+            default -> null;
+        };
+    }
+
+
+    private static String unansweredReason(PaymentFlow flow) {
+        return switch (flow.phase()) {
+            case LOOKUP -> "결제 화면이 만료돼 주문 내역을 확인하는 중이고 결제 결과를 아직 모른다. 다시 구매하지 않는다.";
+            case UNKNOWN -> "결제 화면이 닫힌 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
+            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            default -> null;
+        };
     }
 
 
