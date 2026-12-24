@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 모든 검사 job 의 결과를 이름마다 판정한다. 하나라도 틀리면 종료 코드가 1 이다.
+// 모든 검사 job 의 결과를 이름마다 판정한다. 하나라도 틀리면 종료 코드가 1 이다. Draft 의 가벼운 실행은 판정을 요약에만 쓰고 0 으로 끝난다.
 //
 //   node scripts/ci/ci-required.ts   NEEDS(toJSON(needs)) 와 GitHub Actions 기본 환경값, GH_TOKEN 을 읽는다
 //
@@ -189,7 +189,10 @@ async function main(): Promise<void> {
     );
   for (const verdict of verdicts)
     console.log(`${label(verdict)} ${verdict.name}: ${verdict.reason}`);
-  if (verdicts.some((verdict) => !verdict.pass)) process.exitCode = 1;
+  // Draft 의 가벼운 실행은 필수 체크를 만들지 않는다(ci.yml 의 required 이름 식). 여기서 실패로 끝내면 같은 커밋을
+  // Ready 로 바꿔 모두 통과해도 draft-checks 의 실패가 남아 머지 큐가 막는다. 실패는 검사 job 이 자기 이름으로 드러낸다.
+  const light = needs.changes?.outputs?.light === "true";
+  if (!light && verdicts.some((verdict) => !verdict.pass)) process.exitCode = 1;
 }
 
 if (
