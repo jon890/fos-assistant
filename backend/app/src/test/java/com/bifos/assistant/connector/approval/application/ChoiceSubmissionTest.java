@@ -41,6 +41,9 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
+import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant.Decision;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -114,6 +117,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentStartupSweep sweep;
     @Autowired
     FollowUpService followUps;
+    @Autowired
+    PaymentHandoffs paymentHandoffs;
+    @Autowired
+    PaymentPopupGrant popups;
     private Long subtaskId;
     private AgentExecution caller;
     private UUID id;
@@ -618,6 +625,64 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제 전에 넘겼던 화면을 마쳤다고 한 뒤 새로 승인한 구매는 같은 탭에서 옛 정리 기록에 막히지 않는다")
+    void approvedPurchaseComesBeforeOldWrapping() {
+        wrapped();
+        assertThat(popup("tab")).as("승인 전에는 정리 중인 탭이다").isEqualTo(Decision.REFUSE);
+        clock.advance(Duration.ofMinutes(1));
+        choose(0);
+        assertThat(popup("tab")).as("승인했어도 맡은 탭이 정해지기 전이다").isEqualTo(Decision.REFUSE);
+
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
+
+        assertThat(popup("tab")).isEqualTo(Decision.NONE);
+    }
+
+
+    @Test
+    @DisplayName("새로 승인한 구매가 다른 탭을 맡았으면 옛 정리 중인 탭은 그대로 거절 단추만 받는다")
+    void approvedPurchaseOnAnotherTabKeepsOldWrapping() {
+        wrapped();
+        clock.advance(Duration.ofMinutes(1));
+        choose(0);
+        assertThat(grants.bind(caller, "other", now, "doc", true)).isPresent();
+
+        assertThat(popup("tab")).isEqualTo(Decision.REFUSE);
+    }
+
+
+    @Test
+    @DisplayName("승인한 구매를 진행하다 넘긴 화면을 사람이 마쳤다고 하면 이미 결제했을 수 있어 그 승인으로 더 누르지 않는다")
+    void approvalBeforeWrappingDoesNotOpenPaidScreen() {
+        choose(0);
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
+        clock.advance(Duration.ofMinutes(1));
+        wrapped();
+
+        assertThat(popup("tab")).isEqualTo(Decision.REFUSE);
+    }
+
+
+    /** 화면을 넘기고 사람이 마쳤다고 해 정리 중인 묶음을 같은 하위 작업에 만든다. */
+    private void wrapped() {
+        doNothing().when(continuations).wrapUp(any());
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE)).when(screens).judge(any(), any(), any(), any(), any());
+        doReturn(Optional.empty()).when(screens).declineTarget(any(), any(), any());
+        paymentHandoffs.open(user.id(), caller.id(), "tab", PaymentHandoffs.Stage.ORDER_SHEET, null);
+        var handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab())).findFirst().orElseThrow();
+        flows.finished(handoff, true);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.WRAPPING);
+    }
+
+
+    private Decision popup(String tab) {
+        var read = new PageRead(PageReadStatus.OK, "shop.example", "주문", "시간을 연장할까요", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "확인")), false, "doc");
+        return popups.decide(caller, tab, read, List.of(PageStep.click("e1")));
+    }
+
+
+    @Test
     @DisplayName("구매를 맡겨도 마지막 선택 전에는 미리 읽은 탭에서 일반 조작으로 결제할 수 없다")
     void previewOnly() {
         preview(id, 1);
@@ -1086,7 +1151,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private ObjectNode preview(UUID id, long revision) {
         var view = offers.preview(user, id, revision, CUP);
         assertThat(view.lastChoice().loading()).isTrue();
-        String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
+        // 정리 중인 결제가 있으면 그 이어 갈 글이 앞에 온다
+        String input = waits.of(subtaskId, Instant.EPOCH).inputs().stream().filter(line -> line.contains("lookupId")).findFirst().orElseThrow();
         var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
         var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
             .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)

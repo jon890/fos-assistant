@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.payment.application.port;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 
 /**
@@ -14,16 +15,16 @@ public interface PaymentPopupGrant {
     /**
      * 그 탭의 조작을 판정한다.
      *
-     * @param conversationId 비서가 도는 대화. 그 대화의 묶음만 본다
+     * @param caller 조작을 부른 실행. 그 대화의 묶음만 보고, 정리를 시작한 뒤 승인한 구매나 다른 요청이면 정리 기록을 적용하지 않는다
      * @param read 비서가 조작하려는 탭을 방금 읽은 결과
      * @param steps 비서가 고른 조작 단계
      */
-    Decision decide(Long userId, Long conversationId, String tabId, PageRead read, List<PageStep> steps);
+    Decision decide(AgentExecution caller, String tabId, PageRead read, List<PageStep> steps);
 
 
     /** 판정이다. */
     enum Decision {
-        /** 정리 중인 묶음의 넘긴 탭이 아니다. 지금 순서대로 구매 탭 허락으로 간다 */
+        /** 정리 중인 묶음의 넘긴 탭이 아니거나, 그 뒤 승인한 구매나 새 요청이 다시 쓰는 탭이다. 지금 순서대로 구매 탭 허락으로 간다 */
         NONE,
         /** 판단이 고른 거절 단추와 같다. 카드 없이 한 번 누른다 */
         ALLOW,

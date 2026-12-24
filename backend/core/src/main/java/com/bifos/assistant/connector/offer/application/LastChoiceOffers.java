@@ -495,6 +495,26 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 사람이 {@code since} 부터 승인한 구매가 지금 이 탭을 맡고 있는가. 그 전에 승인한 구매는 아니다. */
+    @Transactional(readOnly = true)
+    public boolean approvedSince(AgentExecution caller, String tab, Instant since) {
+        if (caller.subtaskId() == null || since == null) {
+            return false;
+        }
+        var rows = offers.findOfSubtask(caller.subtaskId());
+        if (rows.isEmpty()) {
+            return false;
+        }
+        var row = rows.getLast();
+        if (!row.lastChoice() || !caller.userId().equals(row.userId()) || row.status() != OfferStatus.CHOSEN) {
+            return false;
+        }
+        var choice = cards.read(row);
+        return "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt()) && choice.resumeAt() != null
+            && !choice.resumeAt().isBefore(since) && choice.tab() != null && tab.equals(choice.tab().current());
+    }
+
+
     private record Locked(ProductOffer row, DelegatedSubtask task, Listing listing, LastChoice choice, Instant now) {
     }
 }

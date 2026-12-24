@@ -3,9 +3,12 @@ package com.bifos.assistant.connector.payment.application;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentPopupGrants implements PaymentPopupGrant {
     private final PaymentFlows flows;
     private final PaymentScreens screens;
+    private final LastChoiceOffers choices;
     private final PlatformTransactionManager transactionManager;
 
 
@@ -33,14 +37,26 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
     }
 
 
+    /**
+     * 정리를 시작한 뒤 다른 일이 다시 쓰는 탭인가. 정리가 시작된 뒤 사람이 승인한 구매가 맡았거나, 사용자의 다른 요청에서 온 조작이면 그렇다. 정리 전에 받은 승인은 사람이 넘긴
+     * 화면에서 이미 결제했을 수 있어 아니라고 본다. 제출한 결제의 인증을 넘겼던 화면도 아니라고 본다.
+     */
+    private boolean reused(PaymentRoot root, ConnectorAction row, AgentExecution caller, String tabId) {
+        return root.flow().kind() == PaymentKind.ORDER_SHEET && !flows.verification(row)
+            && (choices.approvedSince(caller, tabId, root.first().paymentWaitSince()) || flows.otherRequest(row, caller));
+    }
+
+
     @Override
-    public Decision decide(Long userId, Long conversationId, String tabId, PageRead read, List<PageStep> steps) {
+    public Decision decide(AgentExecution caller, String tabId, PageRead read, List<PageStep> steps) {
         if (tabId == null) {
             return Decision.NONE;
         }
-        Optional<Handed> handed = Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> flows.roots(userId, conversationId).stream()
+        Long userId = caller.userId();
+        Optional<Handed> handed = Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> flows.roots(userId, caller.conversationId()).stream()
             .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
             .flatMap(found -> flows.handedRow(found.first().id(), found.flow()).filter(row -> tabId.equals(row.handoff().tab()))
+                .filter(row -> !reused(found, row, caller, tabId))
                 .map(row -> new Handed(found, row)).stream())
             .findFirst()
             .orElse(null)));

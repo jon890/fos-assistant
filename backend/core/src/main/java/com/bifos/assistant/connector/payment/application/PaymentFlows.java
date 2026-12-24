@@ -169,6 +169,22 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 그 화면을 넘긴 요청과 다른 사용자 질문에서 온 실행인가. 어느 쪽이든 질문을 모르면 거짓이다. */
+    boolean otherRequest(ConnectorAction handed, AgentExecution caller) {
+        Long asked = handed.originExecutionId() == null ? null : executions.findById(handed.originExecutionId()).map(this::questionOf).orElse(null);
+        Long current = questionOf(caller);
+        return asked != null && current != null && !asked.equals(current);
+    }
+
+
+    private Long questionOf(AgentExecution execution) {
+        if (execution.questionMessageId() != null || Objects.equals(execution.treeRootId(), execution.id())) {
+            return execution.questionMessageId();
+        }
+        return executions.findById(execution.treeRootId()).map(AgentExecution::questionMessageId).orElse(null);
+    }
+
+
     /** 결제 뒤 정리를 이어 간 turn 이 끝나면 화면을 다시 판단한다. turn 을 닫는 스레드를 붙잡지 않게 판단 실행기에서 돈다. */
     @PostConstruct
     void listenToTurnClose() {
@@ -326,7 +342,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** 직접 결제 뒤의 추가 인증은 주문서 묶음에 속한다. 서버가 저장한 인증 안내로 구분한다. 안내를 풀지 못하면 제출 여부를 단정하지 않는다. */
-    private boolean verification(ConnectorAction row) {
+    boolean verification(ConnectorAction row) {
         String note = bodies.handoffNote(row);
         return PaymentHandoffService.VERIFY_NOTE.equals(note) || row.handoff().note() != null && note == null;
     }

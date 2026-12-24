@@ -128,7 +128,7 @@ public class McpBrowserActPlan {
             return Optional.empty();
         }
         PageRead read = view.seen().read();
-        PaymentPopupGrant.Decision decision = grant.decide(caller.user().id(), caller.originExecution().conversationId(), view.seen().tabId(), read,
+        PaymentPopupGrant.Decision decision = grant.decide(caller.originExecution(), view.seen().tabId(), read,
             handoff || rebound ? List.of() : steps);
         if (decision == PaymentPopupGrant.Decision.NONE) {
             return Optional.empty();
