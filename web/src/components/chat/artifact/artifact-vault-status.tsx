@@ -84,7 +84,7 @@ export function ArtifactVaultStatus({
   return (
     <span
       data-testid="artifact-auto-vault"
-      className="flex min-w-0 flex-wrap items-center gap-2 text-xs"
+      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3 text-xs"
     >
       <span role="alert" className="text-destructive">
         보관 실패: {message ?? failureText(status.error)}

@@ -40,7 +40,7 @@ import { SimpleAuthForm } from "./simple-auth-form";
 import { useSimpleAuthCard } from "./use-simple-auth-card";
 
 /** 접힌 카드와 한 줄 카드의 틀이다. 로그인 카드와 같다. */
-const BARE = "mt-2 space-y-2 border-0 bg-transparent p-0";
+const BARE = "mt-3 space-y-2 border-0 bg-transparent p-0";
 /** 누를 수 없는 작은 글 단추의 모양이다. 로그인 카드와 같다. */
 const DISABLED_LINK =
   "disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 disabled:hover:text-muted-foreground";
@@ -145,7 +145,7 @@ export function SimpleAuthCard({
     <ChatCardFrame
       {...frame}
       label={title}
-      className="mt-2 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
+      className="mt-3 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
       head={
         <LoginBand
           mark={mark}

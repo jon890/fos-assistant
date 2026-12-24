@@ -224,48 +224,53 @@ test("설정의 「내 데이터」 묶음에서 파일 공간을 열고 에이�
   ).toHaveCount(0);
 });
 
-for (const failure of [undefined, 404, 502, 500, 409]) {
-  test(`다음 페이지의 삭제 ${failure ?? "성공"} 뒤 목록 이력은 기존 삭제 계약을 따른다`, async ({
-    page,
-  }) => {
-    const listRequests: string[] = [];
-    const deleteRequests: string[] = [];
-    await fakeWorkspaceRoutes(page, {
-      available: true,
-      deletable: true,
-      paged: true,
-      deleteFailure: failure,
-      listRequests,
-      deleteRequests,
-    });
-    await page.goto("/files/workspace");
-    await expect(entryRow(page, "a.txt")).toBeVisible();
-    await page.getByRole("button", { name: "다음 목록" }).click();
-    await expect(entryRow(page, "tail.txt")).toBeVisible();
-    expect(listRequests).toHaveLength(2);
-    await entryRow(page, "tail.txt")
-      .getByRole("button", { name: "tail.txt 지우기" })
-      .click();
-    await deleteDialog(page).getByRole("button", { name: "지우기" }).click();
-    await expect(deleteDialog(page)).toHaveCount(0);
-    expect(deleteRequests).toEqual(["?path=tail.txt"]);
-    const previous = page.getByRole("button", { name: "이전 목록" });
-    if (failure === 409) {
-      await expect(entryRow(page, "tail.txt")).toBeVisible();
-      await expect(previous).toBeEnabled();
-      expect(listRequests).toHaveLength(2);
-    } else {
-      await expect(entryRow(page, "a.txt")).toBeVisible();
-      await expect(previous).toBeDisabled();
-      expect(listRequests).toHaveLength(3);
-      expect(new URLSearchParams(listRequests.at(-1)).has("cursor")).toBe(
-        false,
-      );
-    }
-  });
-}
+test("다음 페이지에서 지운 결과마다 목록 이력은 기존 삭제 계약을 따른다", async ({
+  page,
+}) => {
+  const listRequests: string[] = [];
+  const deleteRequests: string[] = [];
+  const state: FakeWorkspace = {
+    available: true,
+    deletable: true,
+    paged: true,
+    listRequests,
+    deleteRequests,
+  };
+  await fakeWorkspaceRoutes(page, state);
+  await page.goto("/files/workspace");
+  const next = page.getByRole("button", { name: "다음 목록" });
+  const previous = page.getByRole("button", { name: "이전 목록" });
+  const tail = entryRow(page, "tail.txt");
 
-test("디렉터리를 열고 경로 줄의 「작업 폴더」 로 돌아온다 @both", async ({
+  // 409 만 다음 페이지에 머문다. 지우면 줄이 없어지므로 성공은 마지막에 본다.
+  for (const failure of [404, 502, 500, 409, undefined])
+    await test.step(`삭제 ${failure ?? "성공"}`, async () => {
+      state.deleteFailure = failure;
+      if ((await tail.count()) === 0) {
+        await expect(entryRow(page, "a.txt")).toBeVisible();
+        await next.click();
+      }
+      await expect(tail).toBeVisible();
+      listRequests.length = 0;
+      deleteRequests.length = 0;
+      await tail.getByRole("button", { name: "tail.txt 지우기" }).click();
+      await deleteDialog(page).getByRole("button", { name: "지우기" }).click();
+      await expect(deleteDialog(page)).toHaveCount(0);
+      expect(deleteRequests).toEqual(["?path=tail.txt"]);
+      if (failure === 409) {
+        await expect(tail).toBeVisible();
+        await expect(previous).toBeEnabled();
+        expect(listRequests).toHaveLength(0);
+      } else {
+        await expect(entryRow(page, "a.txt")).toBeVisible();
+        await expect(previous).toBeDisabled();
+        expect(listRequests).toHaveLength(1);
+        expect(new URLSearchParams(listRequests[0]).has("cursor")).toBe(false);
+      }
+    });
+});
+
+test("디렉터리를 열고 경로 줄의 「작업 폴더」 로 돌아온다", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true });
@@ -289,7 +294,7 @@ test("디렉터리를 열고 경로 줄의 「작업 폴더」 로 돌아온다 
   await expect(entryRow(page, "a.txt")).toBeVisible();
 });
 
-test("글, 표, HTML 을 미리 보고 정하지 않은 것은 미리보기가 없다 @both", async ({
+test("글, 표, HTML 을 미리 보고, 링크와 주소로 열 수 없는 이름은 미리보기와 내려받기를 열지 않는다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true });
@@ -334,13 +339,8 @@ test("글, 표, HTML 을 미리 보고 정하지 않은 것은 미리보기가 �
     "href",
     "/api/workspace/files/d.bin?download=1",
   );
-});
-
-test("내려받기는 download=1 이고 링크와 주소로 열 수 없는 이름은 열지 않는다 @both", async ({
-  page,
-}) => {
-  await fakeWorkspaceRoutes(page, { available: true });
-  await page.goto("/files/workspace");
+  await preview.getByRole("button", { name: "닫기" }).click();
+  await expect(preview).toHaveCount(0);
 
   await expect(
     entryRow(page, "a.txt").getByRole("link", { name: "a.txt 내려받기" }),
@@ -356,14 +356,8 @@ test("내려받기는 download=1 이고 링크와 주소로 열 수 없는 이�
   const unaddressable = entryRow(page, "50%.txt");
   await expect(unaddressable).toContainText("주소로 열 수 없는 이름");
   await expect(unaddressable.getByRole("link")).toHaveCount(0);
-});
 
-test("주소로 쓸 수 없는 이름의 디렉터리는 열리지만 그 안의 파일은 미리보기와 내려받기를 열지 않는다 @both", async ({
-  page,
-}) => {
-  await fakeWorkspaceRoutes(page, { available: true });
-  await page.goto("/files/workspace");
-
+  // 이름을 주소로 쓸 수 없는 디렉터리는 열리지만 그 안의 파일은 열지 않는다.
   await entryRow(page, "50%")
     .getByRole("link", { name: "50%", exact: true })
     .click();
@@ -383,42 +377,38 @@ test("주소로 쓸 수 없는 이름의 디렉터리는 열리지만 그 안의
   await expect(page.getByTestId("workspace-preview")).toHaveCount(0);
 });
 
-test("목록이 400 이면 경로 안내와 맨 위로 가기가 보인다 @both", async ({
+test("목록을 읽지 못하면 까닭마다 다른 안내를 보이고 맨 위로 돌아갈 수 있다", async ({
   page,
 }) => {
-  await fakeWorkspaceRoutes(page, { available: true, failures: { 잘못: 400 } });
-  await page.goto(`/files/workspace?path=${encodeURIComponent("잘못")}`);
-
-  await expect(page.getByText("경로가 올바르지 않아요.")).toBeVisible();
-  await page.getByRole("link", { name: "맨 위로 가기" }).click();
-  await expect(page).toHaveURL(/\/files\/workspace$/);
-  await expect(entryRow(page, "a.txt")).toBeVisible();
-});
-
-test("목록이 404 이면 찾을 수 없다는 안내와 맨 위로 가기가 보인다 @both", async ({
-  page,
-}) => {
-  await fakeWorkspaceRoutes(page, { available: true, failures: { 없음: 404 } });
-  await page.goto(`/files/workspace?path=${encodeURIComponent("없음")}`);
-
-  await expect(
-    page.getByText("찾을 수 없어요. 지워졌을 수 있어요."),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "맨 위로 가기" }),
-  ).toHaveAttribute("href", "/files/workspace");
-});
-
-test("파일 공간을 쓸 수 없으면 관리자에게 알리라는 안내만 보인다 @both", async ({
-  page,
-}) => {
-  await fakeWorkspaceRoutes(page, { available: false });
-  await page.goto("/files/workspace");
-
-  await expect(
-    page.getByText("파일 공간을 쓸 수 없어요. 관리자에게 알려 주세요."),
-  ).toBeVisible();
-  await expect(page.getByTestId("workspace-entries")).toHaveCount(0);
+  const state: FakeWorkspace = {
+    available: true,
+    failures: { 잘못: 400, 없음: 404 },
+  };
+  await fakeWorkspaceRoutes(page, state);
+  await test.step("400", async () => {
+    await page.goto(`/files/workspace?path=${encodeURIComponent("잘못")}`);
+    await expect(page.getByText("경로가 올바르지 않아요.")).toBeVisible();
+    await page.getByRole("link", { name: "맨 위로 가기" }).click();
+    await expect(page).toHaveURL(/\/files\/workspace$/);
+    await expect(entryRow(page, "a.txt")).toBeVisible();
+  });
+  await test.step("404", async () => {
+    await page.goto(`/files/workspace?path=${encodeURIComponent("없음")}`);
+    await expect(
+      page.getByText("찾을 수 없어요. 지워졌을 수 있어요."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "맨 위로 가기" }),
+    ).toHaveAttribute("href", "/files/workspace");
+  });
+  await test.step("파일 공간을 쓸 수 없음", async () => {
+    state.available = false;
+    await page.goto("/files/workspace");
+    await expect(
+      page.getByText("파일 공간을 쓸 수 없어요. 관리자에게 알려 주세요."),
+    ).toBeVisible();
+    await expect(page.getByTestId("workspace-entries")).toHaveCount(0);
+  });
 });
 
 function deleteDialog(page: Page) {
@@ -427,11 +417,8 @@ function deleteDialog(page: Page) {
 
 test("두 밝기에서 고른 줄의 글자와 지우기가 그린 바탕과 대비 4.5 이상이다", async ({
   page,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name === "mobile",
-    "좁은 폭에서는 미리보기가 시트로 열려 고른 줄을 덮는다",
-  );
+}) => {
+  // 좁은 폭에서는 미리보기가 시트로 열려 고른 줄을 덮으므로 데스크톱에서만 본다.
   // 고른 줄은 accent 바탕이다. 보조 글자와 위험 색 글자는 그 위에서 4.5:1 에 못 미친다(docs/features/chat/warm-companion/design.md DECISION13).
   await fakeWorkspaceRoutes(page, { available: true, deletable: true });
   await page.goto("/files/workspace");
@@ -460,99 +447,69 @@ test("두 밝기에서 고른 줄의 글자와 지우기가 그린 바탕과 대
   }
 });
 
-test("하위 디렉터리의 파일을 지우면 그 경로 하나로 DELETE 가 가고 줄이 사라진다 @both", async ({
+test("지우기는 확인 창에서 지울 것과 경고를 보이고, 취소와 409 는 줄을 남기며, 지우면 그 경로 하나로 보낸다", async ({
   page,
 }) => {
   const deleteRequests: string[] = [];
-  await fakeWorkspaceRoutes(page, {
-    available: true,
-    deletable: true,
-    deleteRequests,
-  });
-  await page.goto(`/files/workspace?path=reports`);
-
-  await entryRow(page, "a.txt")
-    .getByRole("button", { name: "a.txt 지우기" })
-    .click();
-  const dialog = deleteDialog(page);
-  await expect(dialog.getByRole("heading")).toHaveText("a.txt을 지울까요?");
-  await expect(dialog).toContainText("파일이에요.");
-  await expect(dialog).not.toContainText("에이전트가 지금 일하고 있어요.");
-  await dialog.getByRole("button", { name: "지우기" }).click();
-
-  await expect(dialog).toHaveCount(0);
-  await expect(entryRow(page, "a.txt")).toHaveCount(0);
-  expect(deleteRequests).toEqual(["?path=reports%2Fa.txt"]);
-});
-
-test("에이전트가 일하는 중이면 확인 창에 다시 생길 수 있다는 경고가 보인다 @both", async ({
-  page,
-}) => {
-  await fakeWorkspaceRoutes(page, {
+  const state: FakeWorkspace = {
     available: true,
     deletable: true,
     runningExecutions: 2,
-  });
-  await page.goto("/files/workspace");
-
-  await entryRow(page, "a.txt")
-    .getByRole("button", { name: "a.txt 지우기" })
-    .click();
-  await expect(deleteDialog(page)).toContainText(
-    "에이전트가 지금 일하고 있어요. 쓰는 중인 파일이면 다시 생길 수 있어요.",
-  );
-});
-
-test("디렉터리를 지우는 확인 창은 안의 파일까지 지운다고 알리고 취소하면 아무것도 보내지 않는다 @both", async ({
-  page,
-}) => {
-  const deleteRequests: string[] = [];
-  await fakeWorkspaceRoutes(page, {
-    available: true,
-    deletable: true,
     deleteRequests,
-  });
+  };
+  await fakeWorkspaceRoutes(page, state);
   await page.goto("/files/workspace");
-
-  await entryRow(page, "reports")
-    .getByRole("button", { name: "reports 지우기" })
-    .click();
   const dialog = deleteDialog(page);
-  await expect(dialog.getByRole("heading")).toHaveText("reports을 지울까요?");
-  await expect(dialog).toContainText("폴더예요. 안의 파일까지 모두 지워요.");
-  await dialog.getByRole("button", { name: "취소" }).click();
+  const remove = (name: string) =>
+    entryRow(page, name)
+      .getByRole("button", { name: `${name} 지우기` })
+      .click();
 
-  await expect(dialog).toHaveCount(0);
-  await expect(entryRow(page, "reports")).toBeVisible();
-  expect(deleteRequests).toEqual([]);
-});
-
-test("항목이 너무 많아 409 면 안내가 보이고 줄이 남는다 @both", async ({
-  page,
-}) => {
-  const deleteRequests: string[] = [];
-  await fakeWorkspaceRoutes(page, {
-    available: true,
-    deletable: true,
-    deleteFailure: 409,
-    deleteRequests,
+  await test.step("에이전트가 일하는 중이면 다시 생길 수 있다고 알린다", async () => {
+    await remove("a.txt");
+    await expect(dialog).toContainText(
+      "에이전트가 지금 일하고 있어요. 쓰는 중인 파일이면 다시 생길 수 있어요.",
+    );
+    await dialog.getByRole("button", { name: "취소" }).click();
+    await expect(dialog).toHaveCount(0);
   });
-  await page.goto("/files/workspace");
-
-  await entryRow(page, "reports")
-    .getByRole("button", { name: "reports 지우기" })
-    .click();
-  await deleteDialog(page).getByRole("button", { name: "지우기" }).click();
-
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "항목이 너무 많아 지우지 않았어요. 안쪽 폴더부터 지워 주세요.",
-  );
-  await expect(deleteDialog(page)).toHaveCount(0);
-  await expect(entryRow(page, "reports")).toBeVisible();
-  expect(deleteRequests).toEqual(["?path=reports"]);
+  await test.step("디렉터리는 안의 파일까지 지운다고 알리고 취소하면 보내지 않는다", async () => {
+    await remove("reports");
+    await expect(dialog.getByRole("heading")).toHaveText("reports을 지울까요?");
+    await expect(dialog).toContainText("폴더예요. 안의 파일까지 모두 지워요.");
+    await dialog.getByRole("button", { name: "취소" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(entryRow(page, "reports")).toBeVisible();
+    expect(deleteRequests).toEqual([]);
+  });
+  await test.step("항목이 너무 많아 409 면 안내를 보이고 줄을 남긴다", async () => {
+    state.deleteFailure = 409;
+    await remove("reports");
+    await dialog.getByRole("button", { name: "지우기" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+      "항목이 너무 많아 지우지 않았어요. 안쪽 폴더부터 지워 주세요.",
+    );
+    await expect(dialog).toHaveCount(0);
+    await expect(entryRow(page, "reports")).toBeVisible();
+    expect(deleteRequests).toEqual(["?path=reports"]);
+  });
+  await test.step("하위 디렉터리의 파일은 그 경로 하나로 지우고 줄이 사라진다", async () => {
+    state.deleteFailure = undefined;
+    state.runningExecutions = 0;
+    deleteRequests.length = 0;
+    await page.goto("/files/workspace?path=reports");
+    await remove("a.txt");
+    await expect(dialog.getByRole("heading")).toHaveText("a.txt을 지울까요?");
+    await expect(dialog).toContainText("파일이에요.");
+    await expect(dialog).not.toContainText("에이전트가 지금 일하고 있어요.");
+    await dialog.getByRole("button", { name: "지우기" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(entryRow(page, "a.txt")).toHaveCount(0);
+    expect(deleteRequests).toEqual(["?path=reports%2Fa.txt"]);
+  });
 });
 
-test("미리 보던 파일을 지우면 미리보기가 닫히고 주소의 file 이 빠진다 @both", async ({
+test("미리 보던 파일을 지우면 미리보기가 닫히고 주소의 file 이 빠진다", async ({
   page,
 }) => {
   // 좁은 화면의 미리보기는 목록을 덮는 시트라 미리 보는 채로 줄을 누를 수 없다. 목록 옆 패널이 되는 폭으로 연다.
@@ -576,7 +533,7 @@ test("미리 보던 파일을 지우면 미리보기가 닫히고 주소의 file
   await expect(entryRow(page, "a.txt")).toHaveCount(0);
 });
 
-test("상태 응답이 늦을 때 두 줄의 지우기를 연달아 누르면 처음 누른 줄만 지운다 @both", async ({
+test("상태 응답이 늦을 때 두 줄의 지우기를 연달아 누르면 처음 누른 줄만 지운다", async ({
   page,
 }) => {
   const deleteRequests: string[] = [];

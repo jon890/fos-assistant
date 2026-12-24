@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
  * 있으면 {@link #WINDOW} 안에 그 profile 의 요청이 온다. Hermes 가 재연결을 다 써 연결을 쉬게 두면(parked) 요청이 끊기고, 그동안 모델은 Control Plane
  * 도구를 받지 못한다.
  *
- * <p>기록은 이 프로세스의 메모리에만 둔다. 이 서버는 MCP session 을 두지 않아 Hermes 는 서버가 다시 뜬 것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬
+ * <p>기록은 이 프로세스의 메모리에만 둔다. 이 서버는 MCP session 을 저장하지 않아 Hermes 는 서버가 다시 뜬 것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬
  * 뒤 {@link #STARTUP_GRACE} 동안은 기록이 없어도 끊겼는지 알 수 없다({@link #decidedFrom}). 근거와 판정에 쓰는 곳은
  * {@code docs/features/admin/agent-quality/design.md} 의 「평가 환경 오류」 가 갖는다.
  */

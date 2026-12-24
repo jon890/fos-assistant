@@ -342,6 +342,9 @@ test("job 이 부르는 스크립트는 그 job 을 돌린다", () => {
   assert.deepEqual(jobsFor("scripts/checks/check-mysql-migration.ts"), [
     "backend",
   ]);
+  assert.deepEqual(jobsFor("scripts/dev/check-login-icon-image.ts"), [
+    "backend",
+  ]);
   assert.deepEqual(jobsFor("scripts/ci/check-connector-package.ts"), [
     "hermes",
   ]);
