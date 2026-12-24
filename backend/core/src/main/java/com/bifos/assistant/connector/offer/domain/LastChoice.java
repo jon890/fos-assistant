@@ -16,7 +16,7 @@ import java.util.UUID;
 /** 마지막 선택의 봉인 원문이다. 조회 번호는 한 개정에서 한 번만 쓰며 사람의 선택을 대신하지 않는다. */
 public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened, Selection selection, UUID lookupId, Terms terms,
     Price price, String intent, Change change, Instant resumeAt, Tab tab, boolean reopening,
-    List<ChoiceConsent> consents, OrderCheck orderCheck) {
+    List<ChoiceConsent> consents, OrderCheck orderCheck, Approval approval) {
 
 
     /** 한 카드에 남기는 소식 받기 동의 기록의 한도다. 넘으면 새 동의를 받지 않는다. */
@@ -31,19 +31,45 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public static final Duration CHECKOUT_WINDOW = Duration.ofMinutes(30);
 
 
-    public LastChoice reopen(Instant now, Instant deadline) {
+    /** @param check 두 내역에 이 주문이 없음을 확인한 기록. 다시 제출하기 전에 같은 내역을 또 읽지 않게 이어 쓴다 */
+    public LastChoice reopen(Instant now, Instant deadline, OrderCheck check) {
         require("BUY".equals(intent) && now.isBefore(deadline));
-        return new LastChoice(revision + 1, deadline, optionsOpened, selection, null, terms, price, intent, null, now, null, true, consents, null);
+        return new LastChoice(revision + 1, deadline, optionsOpened, selection, null, terms, price, intent, null, now, null, true, consents, check, approval);
     }
 
 
     public LastChoice consumed() {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false, consents, orderCheck);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false, consents, orderCheck, approval);
     }
 
 
     public LastChoice prepareAgain(Instant now, boolean retry) {
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, change, now, tab, retry, consents, orderCheck);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, change, now, tab, retry, consents, orderCheck, approval);
+    }
+
+
+    /**
+     * 사람이 승인한 시각이다. 이어 갈 시각({@code resumeAt})은 서버도 바꾸므로 승인 시각으로 쓰지 않는다. 이 값은 사람이 누를 때만 바뀐다.
+     *
+     * @param chosenAt 마지막 선택으로 구매를 맡긴 때
+     * @param at 마지막으로 승인한 때. 오른 금액을 수락하면 그때로 바뀐다
+     */
+    public record Approval(Instant chosenAt, Instant at) {
+        Approval renewed(Instant now) {
+            return new Approval(chosenAt, now);
+        }
+    }
+
+
+    /** 사람이 구매를 맡긴 때다. 모르면 null 이다. */
+    public Instant chosenAt() {
+        return approval == null ? null : approval.chosenAt();
+    }
+
+
+    /** 사람이 마지막으로 승인한 때다. 모르면 null 이다. */
+    public Instant approvedAt() {
+        return approval == null ? null : approval.at();
     }
 
 
@@ -57,14 +83,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
         /** 그때 돌려받은 화면까지 주문이 없음을 확인했는가. */
         public boolean absentSince(Instant returned) {
-            return absent && !startedAt.isBefore(returned);
+            return absent && startedAt.isAfter(returned);
         }
     }
 
 
     /** 확인 기록만 바꾼다. 사람의 선택은 그대로라 개정은 올리지 않는다. */
     public LastChoice withOrderCheck(OrderCheck next) {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, consents, next);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, consents, next, approval);
     }
 
 
@@ -74,7 +100,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 동의 기록만 바꾼다. 비서가 받은 조회 번호로 이어서 보고할 수 있게 개정은 올리지 않는다. */
     public LastChoice withConsents(List<ChoiceConsent> next) {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, next, orderCheck);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, next, orderCheck, approval);
     }
 
 
@@ -103,7 +129,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public LastChoice withTab(Tab next) {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, next, reopening, consents, orderCheck);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, next, reopening, consents, orderCheck, approval);
     }
 
 
@@ -412,7 +438,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public static LastChoice open(Instant expiry) {
-        return new LastChoice(1, expiry, false, null, null, null, null, null, null, null, null, false, List.of(), null);
+        return new LastChoice(1, expiry, false, null, null, null, null, null, null, null, null, false, List.of(), null, null);
     }
 
 
@@ -424,7 +450,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             require(candidate.available() && item.pointsKrw() == 0 && item.cardId() == null);
             if (candidate.options().stream().map(Variant::group).distinct().count() < candidate.options().size()) {
                 Instant deadline = optionsOpened ? expiresAt : now.plus(Duration.ofMinutes(30));
-                return new LastChoice(revision + 1, deadline, true, item, null, null, null, null, null, null, null, false, consents, null);
+                return new LastChoice(revision + 1, deadline, true, item, null, null, null, null, null, null, null, false, consents, null, null);
             }
             item = new Selection(item.candidateId(), candidate.options().stream().map(Variant::id).toList(), item.quantity(), 0, null);
         }
@@ -435,7 +461,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 && selection.sameItem(item) && item.pointsKrw() <= terms.limit(price.orderTotalKrw())
                 && (cardId == null || terms.cards().stream().anyMatch(card -> card.id().equals(cardId))));
         }
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, selection != null && selection.sameItem(item) ? tab : null, false, consents, null);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, selection != null && selection.sameItem(item) ? tab : null, false, consents, null, null);
     }
 
 
@@ -448,7 +474,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         Terms checked = read.checked(total, "BUY".equals(listing.scope()));
         if (total == null) {
             Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, null);
-            return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, null, null, null, null, tab, false, consents, null);
+            return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, null, null, null, null, tab, false, consents, null, null);
         }
         Preferred preferred = checked.preferred();
         long points = preferred != null && preferred.pointsKrw() != null ? preferred.pointsKrw()
@@ -460,7 +486,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         // 기본값은 카드를 미리 채울 뿐이다. intent 는 사람이 마지막 단추를 누를 때만 생긴다.
         UUID cardId = checked.preferred() == null ? null : checked.preferred().cardId();
         Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), points, cardId);
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, new Price(total, total - points), null, null, null, tab, false, consents, null);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, new Price(total, total - points), null, null, null, tab, false, consents, null, null);
     }
 
 
@@ -496,7 +522,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
         // 선택 기한 막바지에 맡겨도 주문서 작성과 금액 확인, 제출 전에 기한이 지나지 않게 맡긴 때부터 다시 센다. 앞당기지는 않는다.
         Instant deadline = later(expiresAt, now.plus(CHECKOUT_WINDOW));
-        return new LastChoice(revision + 1, deadline, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false, consents, null);
+        return new LastChoice(revision + 1, deadline, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false, consents, null, new Approval(now, now));
     }
 
 
@@ -512,14 +538,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             return this;
         }
         boolean pending = Boolean.FALSE.equals(humanConfirms) && (observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw());
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null, tab, reopening, consents, orderCheck);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null, tab, reopening, consents, orderCheck, approval);
     }
 
 
     public LastChoice confirm(boolean accept, Instant now) {
         require(change != null && change.pending() && now.isBefore(expiresAt));
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, accept ? change.after() : price, intent,
-            new Change(change.before(), change.after(), false, !accept), accept ? now : null, tab, reopening, consents, orderCheck);
+            new Change(change.before(), change.after(), false, !accept), accept ? now : null, tab, reopening, consents, orderCheck, accept && approval != null ? approval.renewed(now) : approval);
     }
 
 

@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -405,11 +405,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /**
      * 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다.
      *
-     * @param handoffs 사람이 승인한 시각(모르면 null)과 결제 전 내역 확인 기록(없으면 null)을 받아, 승인한 뒤 사람에게 넘긴 화면 때문에 보내면 안 되면 예외를 던진다.
+     * @param handoffs 승인한 카드의 승인 시각과 결제 전 내역 확인 기록을 받아, 승인한 뒤 사람에게 넘긴 화면 때문에 보내면 안 되면 예외를 던진다.
      * 사용자 줄을 잠근 뒤에 부른다
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, BiConsumer<Instant, LastChoice.OrderCheck> handoffs) {
+    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order, Consumer<LastChoice> handoffs) {
         require(bound.offerId().equals(order.offerId()) && bound.revision() == order.revision());
         var state = lock(caller.userId(), bound.offerId(), bound.revision(), OfferStatus.CHOSEN);
         require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
@@ -417,7 +417,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var tab = choice.tab();
         require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
-        handoffs.accept(choice.resumeAt(), choice.orderCheck());
+        handoffs.accept(choice);
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
@@ -495,9 +495,16 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 이 카드를 사람이 마지막으로 승인한 때다. 모르면 비어 있다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Instant> approvedAt(Long userId, UUID id) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).map(row -> cards.read(row).approvedAt());
+    }
+
+
     /** 사용자와 결제 묶음을 잠근 쪽에서만 다시 연다. 만료된 카드의 선택 자체를 재사용하지 않는다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline) {
+    public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline, LastChoice.OrderCheck check) {
         var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
         require(row.lastChoice() && rootId.equals(row.actionId())
             && (row.status() == OfferStatus.CHOSEN || deadline == null && row.status() == OfferStatus.RETRIED));
@@ -506,7 +513,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 row.retry("{}");
             }
         } else {
-            cards.save(row, cards.read(row).reopen(now, deadline));
+            cards.save(row, cards.read(row).reopen(now, deadline, check));
         }
     }
 
@@ -552,7 +559,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 사람이 {@code since} 부터 승인한 구매가 지금 이 탭을 맡고 있는가. 그 전에 승인한 구매는 아니다. */
+    /** 사람이 {@code since} 보다 나중에 승인한 구매가 지금 이 탭을 맡고 있는가. 그 전이나 같은 때에 승인한 구매는 아니다. */
     @Transactional(readOnly = true)
     public boolean approvedSince(AgentExecution caller, String tab, Instant since) {
         if (caller.subtaskId() == null || since == null) {
@@ -567,8 +574,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return false;
         }
         var choice = cards.read(row);
-        return "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt()) && choice.resumeAt() != null
-            && !choice.resumeAt().isBefore(since) && choice.tab() != null && tab.equals(choice.tab().current());
+        return "BUY".equals(choice.intent()) && clock.instant().isBefore(choice.expiresAt()) && choice.approvedAt() != null
+            && choice.approvedAt().isAfter(since) && choice.tab() != null && tab.equals(choice.tab().current());
     }
 
 

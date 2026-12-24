@@ -35,7 +35,7 @@ flowchart TD
     already[결제하지 않고 이미 주문됐다고 알리며 마무리한다]:::web
     again[앞선 승인을 거두고 새 카드로 다시 승인받는다]:::web
   end
-  gate{마지막으로 돌려받은 뒤 내역을 확인한 기록이 필요한가}:::rule
+  gate{구매를 맡긴 뒤 돌려받은 화면이 있고 그 뒤 내역을 확인한 기록이 없는가}:::rule
   submit[비서가 최종 결제 단추를 누른다]:::future
   expired{인증 화면을 열 때 만료됐는가}:::future
   retry{결제와 주문 내역에 모두 없고 재시도 조건이 맞는가}:::future
@@ -61,6 +61,7 @@ flowchart TD
   fill -- 사람이 볼 화면이 나옴 --> plain --> back --> gate
   gate -- "필요함" --> orders --> same
   gate -- "필요 없거나 이미 확인함" --> submit
+  gate -- "마지막 승인 뒤 주문서를 돌려받음" --> anew[비서가 내역을 확인해 알리고 구매를 새로 요청받는다]:::web
   same -- "없음 {주문 줄, 읽었는지}: 앞선 승인 그대로" --> submit
   same -- "있음 {주문 줄, 읽었는지}" --> already
   same -- "못 읽거나 애매함 {주문 줄, 읽었는지}" --> again --> list

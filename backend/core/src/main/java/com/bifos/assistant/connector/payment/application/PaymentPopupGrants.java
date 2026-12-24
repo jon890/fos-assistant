@@ -38,12 +38,12 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
 
 
     /**
-     * 정리를 시작한 뒤 다른 일이 다시 쓰는 탭인가. 정리가 시작된 뒤 사람이 승인한 구매가 맡았거나, 사용자의 다른 요청에서 온 조작이면 그렇다. 정리 전에 받은 승인은 사람이 넘긴
+     * 돌려받은 뒤 다른 일이 다시 쓰는 탭인가. 넘긴 화면을 돌려받은 뒤(화면 판단을 기다리는 동안도 포함한다) 사람이 승인한 구매가 맡았거나, 사용자의 다른 요청에서 온 조작이면 그렇다. 돌려받기 전에 받은 승인은 사람이 넘긴
      * 화면에서 이미 결제했을 수 있어 아니라고 본다. 제출한 결제의 인증을 넘겼던 화면도 아니라고 본다.
      */
     private boolean reused(PaymentRoot root, ConnectorAction row, AgentExecution caller, String tabId) {
         return root.flow().kind() == PaymentKind.ORDER_SHEET && !flows.verification(row)
-            && (choices.approvedSince(caller, tabId, root.first().paymentWaitSince()) || flows.otherRequest(row, caller));
+            && (choices.approvedSince(caller, tabId, row.handoff().closedAt()) || flows.otherRequest(row, caller));
     }
 
 

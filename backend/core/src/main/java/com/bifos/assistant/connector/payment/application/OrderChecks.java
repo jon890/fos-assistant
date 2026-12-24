@@ -1,15 +1,17 @@
 package com.bifos.assistant.connector.payment.application;
 
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.dto.ApprovedPurchase;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
+import com.bifos.assistant.connector.payment.application.PaymentFlows.HandedScreen;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandedAfterApproval;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.HandoffOpen;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.OrdersUnchecked;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -29,7 +32,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 승인한 뒤 일반 카드(로그인, 본인 인증, 모르는 화면, 결제로 표시되지 않은 단추)로 화면을 넘겼다가 돌려받은 구매의 결제 전 내역 확인이다
+ * 구매를 맡긴 뒤 화면을 사람에게 넘겼다가 돌려받은 구매의 결제 전 내역 확인이다
  * (docs/features/connectors/purchase-flow/design.md 의 「화면을 돌려받은 뒤의 내역 확인」). 사람이 그 화면에서 이미 주문했을 수 있다.
  *
  * <p>주문이 있는지는 모델이 내역 화면을 읽고 판정 모델이 정한다. 여기서는 마지막으로 돌려받은 뒤에 시작한 확인 기록이 있는지만 본다. 대조와 판정은 결제 뒤 내역 확인의
@@ -53,13 +56,25 @@ class OrderChecks {
     private final Clock clock;
 
 
-    /** 제출을 기록하기 직전에 사용자 줄을 잠근 채 부른다. 아직 돌려받지 않았거나 마지막으로 돌려받은 뒤의 확인 기록이 없으면 제출하지 않는다. */
-    void require(AgentExecution caller, Instant approvedAt, OrderCheck check) {
-        var handed = handedSince(caller, approvedAt);
-        if (handed.stream().anyMatch(row -> row.handoff().closedAt() == null)) {
+    /**
+     * 승인한 구매를 이어 가거나 제출하기 직전에 사용자 줄을 잠근 채 부른다. 승인과 넘기기의 기록만 본다.
+     *
+     * <p>주문서를 마지막 승인보다 나중에 돌려받았으면 그 승인으로는 보내지 않는다. 구매를 맡긴 뒤 돌려받은 화면이 있으면 그 뒤에 시작한 확인 기록이 있어야 한다. 오른 금액의
+     * 수락은 금액에 대한 승인일 뿐이라 그 앞에 돌려받은 화면도 센다.
+     */
+    void require(AgentExecution caller, LastChoice choice) {
+        var sheets = flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller));
+        if (sheets.stream().anyMatch(sheet -> sheet.returnedAt() == null)) {
             throw new HandoffOpen();
         }
-        if (!handed.isEmpty() && (check == null || !check.absentSince(lastReturn(handed)))) {
+        if (sheets.stream().anyMatch(sheet -> sheet.returnedSince(choice.approvedAt()))) {
+            throw new HandedAfterApproval();
+        }
+        var handed = handedSince(caller, choice);
+        if (handed.stream().anyMatch(screen -> screen.returnedAt() == null)) {
+            throw new HandoffOpen();
+        }
+        if (!handed.isEmpty() && (choice.orderCheck() == null || !choice.orderCheck().absentSince(lastReturn(handed)))) {
             throw new OrdersUnchecked();
         }
     }
@@ -68,10 +83,10 @@ class OrderChecks {
     /** 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 이미 시작한 확인이 있으면 같은 번호를 다시 준다. */
     String request(AgentExecution caller) {
         return new TransactionTemplate(transactions).execute(status -> offers.approved(caller).map(approved -> {
-            var handed = handedSince(caller, approved.choice().resumeAt());
+            var handed = handedSince(caller, approved.choice());
             var check = approved.choice().orderCheck();
             Instant returned = lastReturn(handed);
-            if (check == null || check.absent() || returned != null && check.startedAt().isBefore(returned)) {
+            if (check == null || check.absent() || returned != null && !check.startedAt().isAfter(returned)) {
                 check = new OrderCheck(UUID.randomUUID(), clock.instant(), false);
                 offers.saveCheck(approved, check);
             }
@@ -137,7 +152,7 @@ class OrderChecks {
 
     /** 대조에만 쓰고 저장하지 않는다. 처음 넘긴 때부터의 주문을 이번 주문일 수 있다고 본다. */
     private PaymentFlow expected(AgentExecution caller, ApprovedPurchase approved) {
-        var from = firstHanded(handedSince(caller, approved.choice().resumeAt()), approved.choice().orderCheck());
+        var from = firstHanded(handedSince(caller, approved.choice()), approved.choice().orderCheck());
         return PaymentFlow.submitting(ChoiceSubmissions.scope(caller), ChoiceSubmissions.attempt(approved.order(), from));
     }
 
@@ -171,24 +186,26 @@ class OrderChecks {
         }
         Instant now = clock.instant();
         var locked = flows.lock(row.actionId()).orElseThrow();
-        offers.recover(row.userId(), row.publicId(), row.actionId(), now, null);
+        offers.recover(row.userId(), row.publicId(), row.actionId(), now, null, null);
         flows.seal(locked.first(), locked.flow().reapproving(), now);
     }
 
 
-    /** 승인한 뒤에 넘겼거나, 그 전에 넘겼어도 승인한 뒤에 돌려받은 일반 카드다. 승인한 때를 모르면 모두 센다. */
-    private List<ConnectorAction> handedSince(AgentExecution caller, Instant approvedAt) {
-        return actions.findPlainHandoffsOfSubtask(caller.userId(), caller.subtaskId()).stream()
-            .filter(row -> row.handoff().closedAt() == null || approvedAt == null || approvedAt.isBefore(row.handoff().closedAt())).toList();
+    /** 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. */
+    private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
+        var plain = actions.findPlainHandoffsOfSubtask(caller.userId(), caller.subtaskId()).stream()
+            .map(row -> new HandedScreen(row.handoff().at(), row.handoff().closedAt()));
+        return Stream.concat(plain, flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller)).stream())
+            .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt())).toList();
     }
 
 
-    private static Instant lastReturn(List<ConnectorAction> handed) {
-        return handed.stream().map(row -> row.handoff().closedAt()).filter(Objects::nonNull).max(Instant::compareTo).orElse(null);
+    private static Instant lastReturn(List<HandedScreen> handed) {
+        return handed.stream().map(HandedScreen::returnedAt).filter(Objects::nonNull).max(Instant::compareTo).orElse(null);
     }
 
 
-    private static Instant firstHanded(List<ConnectorAction> handed, OrderCheck check) {
-        return handed.stream().map(row -> row.handoff().at()).min(Instant::compareTo).orElse(check.startedAt());
+    private static Instant firstHanded(List<HandedScreen> handed, OrderCheck check) {
+        return handed.stream().map(HandedScreen::at).min(Instant::compareTo).orElse(check.startedAt());
     }
 }

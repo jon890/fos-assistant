@@ -55,12 +55,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Claim> claim(AgentExecution caller, Bound bound, Order order) {
         var scope = scope(caller);
-        var offer = offers.submitting(caller, bound, order, (approvedAt, check) -> {
-            if (flows.sheetHandedSince(caller.userId(), scope, approvedAt)) {
-                throw new HandedAfterApproval();
-            }
-            checks.require(caller, approvedAt, check);
-        });
+        var offer = offers.submitting(caller, bound, order, choice -> checks.require(caller, choice));
         if (offer.isEmpty()) {
             return Optional.empty();
         }

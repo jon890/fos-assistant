@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
@@ -186,14 +187,34 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * 그 범위에서 주문서를 사람에게 넘겼고, 아직 돌려받지 않았거나 {@code approvedAt} 뒤에 돌려받았는가. 사람이 거기서 결제했을 수 있어 내역 확인 중이든 결과를 모르고 닫혔든
-     * 그 승인으로 결제를 보내지 않는다. 돌려받은 뒤 사람이 새로 승인한 구매는 막지 않는다. 승인 시각을 모르면 앞선 승인으로 본다.
+     * 사람에게 넘긴 화면 하나다.
+     *
+     * @param at 처음 넘긴 때
+     * @param returnedAt 마지막으로 돌려받은 때. 아직 돌려받지 않았으면 null 이다
      */
-    boolean sheetHandedSince(Long userId, PaymentFlow.Scope scope, Instant approvedAt) {
+    record HandedScreen(Instant at, Instant returnedAt) {
+        /** 승인보다 나중에 돌려받았는가. 같은 때면 어느 쪽이 먼저인지 모르고, 승인 시각을 모르면 앞선 승인일 수 있어 나중으로 본다. */
+        boolean returnedSince(Instant approvedAt) {
+            return returnedAt != null && (approvedAt == null || !approvedAt.isAfter(returnedAt));
+        }
+    }
+
+
+    /** 그 범위에서 사람에게 넘긴 주문서다. 넘긴 줄을 찾지 못하면 언제 돌려받았는지 몰라 어느 승인보다도 나중으로 둔다. */
+    List<HandedScreen> sheets(Long userId, PaymentFlow.Scope scope) {
         return roots(userId, scope.conversationId()).stream()
             .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().scope().equals(scope))
-            .anyMatch(root -> handedRow(root.first().id(), root.flow()).map(row -> row.handoff().closedAt())
-                .map(returned -> approvedAt == null || approvedAt.isBefore(returned)).orElse(true));
+            .map(root -> new HandedScreen(root.flow().orderSince(),
+                handedRow(root.first().id(), root.flow()).map(row -> Optional.ofNullable(row.handoff().closedAt())).orElse(Optional.of(Instant.MAX)).orElse(null)))
+            .toList();
+    }
+
+
+    /** 앞선 승인으로 다시 제출하면 안 되는가. 그 범위에서 넘긴 주문서를 아직 돌려받지 않았거나 승인한 뒤에 돌려받았으면 사람이 거기서 결제했을 수 있다. */
+    private boolean sheetHanded(PaymentRoot locked) {
+        var flow = locked.flow();
+        var approvedAt = choices.approvedAt(locked.first().userId(), flow.choice().current().offerId()).orElse(null);
+        return sheets(locked.first().userId(), flow.scope()).stream().anyMatch(sheet -> sheet.returnedAt() == null || sheet.returnedSince(approvedAt));
     }
 
 
@@ -564,8 +585,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             return REPORT_UNKNOWN;
         }
         Instant deadline = handedAt(first.id(), flow).map(at -> at.plus(properties.resubmitWithin())).orElse(null);
-        boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline);
-        choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null);
+        boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
+            && !sheetHanded(locked);
+        choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
+            new LastChoice.OrderCheck(lookup.lookupId(), lookup.startedAt(), true));
         var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
         seal(first, next, now);
         return retry ? "인증이 만료됐고 두 내역에 주문이 없다. 같은 선택으로 주문서를 다시 준비하고 제출 직전에 금액을 대조한다."
