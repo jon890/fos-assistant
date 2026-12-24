@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -206,8 +207,26 @@ class SimpleAuthsTest {
         assertThat(saved.getValue().fields()).containsExactlyInAnyOrder("app", "name", "rrn_back", "carrier");
         assertThat(new String(saved.getValue().get("app").orElseThrow(), StandardCharsets.UTF_8)).isEqualTo("가짜패스");
         verify(screens, never()).clearAndClose(any(), any());
+        verify(screens).backToWork(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
         assertThat(JSON.writeValueAsString(state)).doesNotContain(SECRET_BACK);
+    }
+
+
+    @Test
+    @DisplayName("끝난 인증 탭은 잠금을 놓기 전에 일반 탭으로 바꾸고, 바꾸다 실패해도 잠금은 놓는다")
+    void returnsTabBeforeReleasing() {
+        submit(full());
+        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        doAnswer(call -> {
+            assertThat(released.get()).as("아직 잠겨 있다").isZero();
+            throw new IllegalStateException("실패");
+        }).when(screens).backToWork(eq(browser(OWNER)), any());
+
+        assertThat(view().step()).isEqualTo(Step.DONE);
+
+        verify(screens).backToWork(eq(browser(OWNER)), any());
+        assertThat(released.get()).isEqualTo(1);
     }
 
 

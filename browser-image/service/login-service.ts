@@ -145,6 +145,25 @@ async function cookies(
   return { cleared: true };
 }
 
+/** 값을 넣은 문서가 이 탭에 더는 없는가. 넣은 문서의 번호와 최상위에 남긴 표시를 함께 본다. */
+async function left(session: CDPSession, filled: string[]) {
+  const { frameTree } = await session.send("Page.getFrameTree");
+  const loaders: string[] = [];
+  const visit = (tree: typeof frameTree) => {
+    loaders.push(tree.frame.loaderId);
+    for (const child of tree.childFrames ?? []) visit(child);
+  };
+  visit(frameTree);
+  if (loaders.some((loader) => filled.includes(loader))) return false;
+  const { executionContextId } = await session.send(
+    "Page.createIsolatedWorld",
+    { frameId: frameTree.frame.id, worldName: "fos-login" },
+  );
+  return !(await invoke(session, executionContextId, () =>
+    document.documentElement.hasAttribute("data-fos-login"),
+  ));
+}
+
 export class LoginService {
   readonly windows: BrowserWindows;
   readonly watching = new Map<string, { tab: string; stop: () => void }>();
@@ -285,6 +304,21 @@ export class LoginService {
         active.drop(),
       );
       switch (op) {
+        case "login.release": {
+          // 팝업이 남았거나 값을 넣은 기록이 없으면 값이 어디 있는지 알 수 없다. 확인하지 못하면 전용 창으로 둔다
+          const filled = w.filled(tab.id);
+          check(
+            filled.length &&
+              !tabs.some((t) => w.order.ancestors(t.id).includes(tab.id)) &&
+              (await left(session, filled)),
+          );
+          // 뒤로 가기로 값이 든 문서가 되살아나지 않게 기록을 지우고, 그사이 돌아갔는지 다시 본다
+          await session.send("Page.resetNavigationHistory");
+          check(await left(session, filled));
+          signal.throwIfAborted();
+          w.release(tab.id);
+          return { released: true };
+        }
         case "login.reopen":
           check(dedicated);
           return navigate(page, r.url);
@@ -326,7 +360,9 @@ export class LoginService {
         case "login.fill":
         case "login.auth":
           this.watching.get(tab.id + ":human")?.stop();
-          return fill(page, values!);
+          return fill(page, values!, (loaders) =>
+            w.markFilled(tab.id, loaders),
+          );
         default:
           invalid();
       }

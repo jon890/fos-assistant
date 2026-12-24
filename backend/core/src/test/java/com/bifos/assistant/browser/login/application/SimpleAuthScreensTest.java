@@ -588,6 +588,22 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("끝난 인증 탭은 서비스에 일반 탭으로 바꿔 달라고 하고, 값이 든 문서가 남아 거절해도 던지거나 닫지 않는다")
+    void returnsTabToWork() {
+        service.handler = (action, request) -> Map.of("released", true);
+        screens.backToWork(browser(OWNER), tab());
+        service.handler = (action, request) -> {
+            throw new BrowserLoginLink.Refused("page_changed");
+        };
+        screens.backToWork(browser(OWNER), tab());
+
+        assertThat(service.requests(BrowserLoginLink.Action.RELEASE)).hasSize(2)
+            .allSatisfy(request -> assertThat(request).containsOnly(Map.entry("tabId", TAB), Map.entry("purpose", "login")));
+        assertThat(cdp.closed).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("판정한 요소 글과 예외 글에 넣은 값이 없다")
     void keepsValuesOutOfPlanText() {
         SimpleAuthPlan plan = plan();

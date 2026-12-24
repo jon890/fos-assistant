@@ -85,7 +85,13 @@ test("봉인은 컨테이너, 방향, 동작과 서명 머리가 맞아야 풀�
       assert.throws(() => openLogin(other, p, d, b), /invalid_login_request/);
   }
   assert.ok(RETRYABLE["login.read"] && RETRYABLE["login.picture"]);
-  for (const op of ["login.fill", "login.auth", "login.close", "cookies.clear"])
+  for (const op of [
+    "login.fill",
+    "login.auth",
+    "login.close",
+    "login.release",
+    "cookies.clear",
+  ])
     assert.equal(RETRYABLE[op], false);
 });
 
@@ -558,6 +564,164 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
   }
 });
 
+test("값을 넣은 기록이 없거나 팝업이 남았거나 값이 든 문서나 표시가 남으면 전용 창으로 두고, 모두 사라졌을 때만 일반 탭으로 바꾼다", async (t) => {
+  const popups = new Map<string, string>();
+  const targets = Object.assign(new EventEmitter(), {
+    send: async () => ({
+      targetInfos: [...popups].map(([targetId, openerId]) => ({
+        type: "page",
+        targetId,
+        openerId,
+      })),
+    }),
+  });
+  let loaders = ["TOP", "FORM"];
+  let marked = false;
+  const history: string[] = [];
+  const session = {
+    send: async (method: string) => {
+      if (method === "Page.getFrameTree")
+        return {
+          frameTree: {
+            frame: { id: "F1", loaderId: loaders[0] },
+            childFrames: loaders
+              .slice(1)
+              .map((loaderId) => ({ frame: { id: "F2", loaderId } })),
+          },
+        };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: 1 };
+      if (method === "Runtime.callFunctionOn")
+        return { result: { value: marked } };
+      history.push(method);
+      return {};
+    },
+  };
+  const windows = testWindows(
+    t,
+    {
+      create: async (url) => ({ id: "auth", url }),
+      pages: async () =>
+        ["auth", ...popups.keys()].map((id) => ({
+          id,
+          url: "https://id.example.test/",
+        })),
+    },
+    {
+      get: async () => ({ newBrowserCDPSession: async () => targets }),
+      session: async () => ({ session, drop: async () => {} }),
+    },
+  );
+  const { signal } = new AbortController();
+  await windows.temporary("dedicated", signal);
+  const service = new LoginService(windows);
+  const release = (extra = {}) =>
+    service.run(
+      "login.release",
+      key,
+      sealedRequest("login.release", { ...base, tabId: "auth", ...extra }),
+      signal,
+    );
+  const kept = async (why: string) => {
+    await assert.rejects(release(), { message: "page_changed" }, why);
+    assert.ok(windows.isLogin("auth"), why);
+    assert.deepEqual(history, [], why);
+  };
+  await assert.rejects(release({ purpose: "work" }), {
+    message: "invalid_login_request",
+  });
+  await kept("값을 넣은 기록이 없다");
+  windows.markFilled("auth", loaders);
+  await kept("값을 넣은 문서가 그대로다");
+  loaders = ["NEXT", "FORM"];
+  await kept("끼워진 문서에 값이 남았다");
+  loaders = ["NEXT"];
+  marked = true;
+  await kept("넣은 표시가 남았다");
+  marked = false;
+  popups.set("popup", "auth");
+  await kept("팝업이 남았다");
+  popups.clear();
+  await release();
+  assert.equal(windows.isLogin("auth"), false);
+  assert.deepEqual(history, ["Page.resetNavigationHistory"]);
+  await assert.rejects(release(), { message: "page_changed" });
+});
+
+test(
+  "실제 Chromium 에서 값을 넣은 화면은 일반 탭으로 바꾸지 않고, 다음 문서로 넘어간 뒤에는 바꿔 같은 탭의 두 번째 인증 화면을 읽으며 뒤로 가도 값이 든 화면이 없다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const browser = await chromium.launch({
+      executablePath,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: `<form onsubmit="event.preventDefault()"><input autocomplete="username"><input type="password"><button>인증 요청</button></form>`,
+      }),
+    );
+    await page.goto("https://id.example.test/login");
+    const session = await page.context().newCDPSession(page);
+    const tabId = (await session.send("Target.getTargetInfo")).targetInfo
+      .targetId;
+    const windows = testWindows(
+      t,
+      {
+        create: async (url) => ({ id: tabId, url }),
+        pages: async () => [{ id: tabId, url: page.url() }],
+      },
+      {
+        get: async () => browser,
+        session: async () => ({ session, drop: async () => {} }),
+      },
+    );
+    const signal = AbortSignal.any([t.signal, AbortSignal.timeout(15000)]);
+    await windows.temporary("dedicated", signal);
+    const service = new LoginService(windows);
+    const call = async (op, request = {}) => {
+      const parts = sealedRequest(op, { ...base, tabId, ...request });
+      const sealed = await service.run(op, key, parts, signal);
+      return openLogin(
+        key,
+        parts,
+        "response",
+        Buffer.from(JSON.stringify(sealed)),
+      );
+    };
+    const { documents, frames } = await call("login.read");
+    const elements = frames[0].screen.elements;
+    await call("login.fill", {
+      documents,
+      frameId: frames[0].frameId,
+      mode: "judged",
+      submitted: false,
+      fields: elements
+        .filter((e) => e.basic)
+        .map((e, i) => ({ ...e, kind: ["username", "password"][i] })),
+      values: { username: "account", password: secret },
+      submit: elements.find((e) => e.tag === "button"),
+    });
+    await assert.rejects(call("login.release"), { message: "page_changed" });
+    await assert.rejects(call("login.read", { purpose: "work" }), {
+      message: "page_changed",
+    });
+
+    await page.goto("https://id.example.test/apply");
+    assert.deepEqual(await call("login.release"), { released: true });
+    const second = await call("login.read", { purpose: "work" });
+    assert.equal(second.documents[0].url, "https://id.example.test/apply");
+    const { entries } = await session.send("Page.getNavigationHistory");
+    assert.deepEqual(
+      entries.map((entry) => new URL(entry.url).pathname),
+      ["/apply"],
+    );
+  },
+);
+
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {
   const calls = [];
   const session = {
@@ -1009,6 +1173,7 @@ test(
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
       isLogin: (id: string) => dedicated && id === tabId,
+      markFilled: () => {},
       session: async (id: string) =>
         id === tabId ? { page, session: connection } : null,
     };
