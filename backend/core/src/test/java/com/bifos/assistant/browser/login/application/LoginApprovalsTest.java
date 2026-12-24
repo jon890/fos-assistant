@@ -67,7 +67,7 @@ class LoginApprovalsTest {
     private static final Long ORIGIN = 41L;
     private static final LoginScreenDigest.Element OTHER = new LoginScreenDigest.Element(2, "button", "button", "", "다른 방법으로 인증");
     private static final LoginScreenDigest.Element RESEND = new LoginScreenDigest.Element(3, "button", "button", "", "다시 보내기");
-    private static final String CREDENTIALS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2}";
+    private static final String CREDENTIALS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2}";
     private static final LoginScreenDigest.Element ALLOW = new LoginScreenDigest.Element(1, "button", "button", "", "허용");
     private static final LoginScreenDigest.Element FIRST_ACCOUNT = new LoginScreenDigest.Element(1, "div", "", "link", "홍길동 a@example.com");
     private static final LoginScreenDigest.Element SECOND_ACCOUNT = new LoginScreenDigest.Element(2, "div", "", "link", "홍길동 b@example.com");
