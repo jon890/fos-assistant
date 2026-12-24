@@ -9,7 +9,7 @@ import java.util.List;
  */
 public interface BriefingDelegateGuides {
 
-    /** 지시 끝과 맡기는 글에 붙이는 사용자 지침 구역의 머리다. */
+    /** 브리핑 입력 끝과 맡기는 글에 붙이는 사용자 지침 구역의 머리다. */
     String HEADING = "사용자 지침(사용자가 이 브리핑에 바라는 것을 직접 쓴 글이다)";
 
 

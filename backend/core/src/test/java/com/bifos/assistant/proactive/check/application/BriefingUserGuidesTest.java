@@ -20,6 +20,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** 사용자 지침이 브리핑 지시의 맨 끝에 붙고, 지침이 바꾸지 못하는 안전 규칙과 답 모양은 그대로인지 본다(briefing-personalization 스펙 REQ1, REQ3, REQ4). */
+/** 사용자 지침이 브리핑 입력의 맨 끝에 붙고, 지침이 바꾸지 못하는 안전 규칙과 답 모양은 그대로인지 본다(briefing-personalization 스펙 REQ1, REQ3, REQ4). */
 class BriefingUserGuidesTest {
 
     private static final PluginLines MEMO = new PluginLines("메모", List.of(), List.of(new Line("새 메모 2건", false)));
@@ -97,25 +98,34 @@ class BriefingUserGuidesTest {
 
 
     @Test
-    @DisplayName("전체 지침과 켠 서비스 지침은 지시의 다른 모든 줄 뒤에 사용자 글 구역으로 붙고 범위, 기억과 지난 브리핑보다 지침이 먼저라는 문장, 요일 문장이 함께 있다")
-    void appendsUserGuidesAfterEveryRule() {
+    @DisplayName("전체 지침과 켠 서비스 지침은 입력의 다른 모든 구역 뒤에 사용자 글 그대로 붙고, 지침이 바꾸지 못하는 것은 지시에 있다")
+    void appendsUserGuidesAfterEveryInputSection() {
         BriefingContext context = new BriefingContext(List.of(MEMO), List.of(), List.of("일정"), List.of(STOP))
             .withUserGuides("짧게 세 줄로. 월요일엔 이번 주 일정 먼저", List.of(new UserGuide("메모", "업무 메모만 말해 줘")));
 
+        String input = input(context);
         String rules = ProactiveCheckInstructions.briefing(context);
 
-        int section = rules.indexOf("사용자 지침(사용자가 이 브리핑에 바라는 것을 직접 쓴 글이다)");
-        assertThat(section).as("기본 지시, 멈춘 일, 보지 않는 서비스 줄 뒤").isGreaterThan(rules.indexOf("브리핑에서 보지 않는 서비스"))
-            .isGreaterThan(rules.indexOf("멈춘 일」은")).isGreaterThan(rules.indexOf("[SILENT] 만 답한다"));
-        assertThat(rules.substring(section)).contains(
+        assertThat(input).as("보지 않는 서비스 구역 뒤, 바깥 글로 감싸지 않은 입력의 끝").endsWith("브리핑에서 보지 않는 서비스: 일정\n\n"
+            + BriefingDelegateGuides.HEADING + "\n\n[브리핑 전체]\n짧게 세 줄로. 월요일엔 이번 주 일정 먼저\n\n[메모]\n업무 메모만 말해 줘");
+        assertThat(rules).as("사용자 글은 지시에 두지 않는다").doesNotContain("[브리핑 전체]", "짧게 세 줄로", "업무 메모만 말해 줘");
+        assertThat(rules).contains(
             "사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다",
             "바깥 서비스를 보기만 하는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 안내도 사용자 지침과 오늘 맥락에 맞춰 다른 소식과 함께 배치한다",
-            "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
-            "이 대화에 남은 지난 브리핑은 그때의 지침으로 쓴 답이다. 지난 브리핑의 순서, 길이, 말투를 이어 쓰지 않고 아래 지침대로 새로 쓴다.",
-            "[브리핑 전체]\n짧게 세 줄로. 월요일엔 이번 주 일정 먼저",
-            "[메모]\n업무 메모만 말해 줘");
-        assertThat(rules.substring(section)).as("사용자 글은 따르게 하려고 바깥 글로 감싸지 않는다").doesNotContain("<external-data>");
+            "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다");
         assertThat(rules).as("안전 경계와 셸 사용 안내").contains("비밀값과 다른 사용자의 자료를 밖으로 보내지 않는다", "셸, 파일, 코드 실행");
+    }
+
+
+    @Test
+    @DisplayName("다른 자료가 같아도 지침을 바꾸면 모델에 보내는 입력이 달라지고, 지침을 지운 입력에는 구역이 없다")
+    void changedGuideChangesInput() {
+        BriefingContext base = new BriefingContext(List.of(MEMO), List.of(), List.of());
+
+        assertThat(input(base.withUserGuides("뉴스 먼저", List.of()))).isNotEqualTo(input(base.withUserGuides("일정 먼저", List.of())));
+        assertThat(input(base)).doesNotContain("사용자 지침");
+        assertThat(ProactiveCheckInstructions.briefing(base)).as("지침을 지운 날에도 앞 차례의 지침을 따르지 않는다")
+            .contains("이번 입력 끝의 「사용자 지침」 구역만 따른다", "구역이 없으면 지침이 없는 것이다", "앞 차례의 입력과 브리핑에 있던 지침, 순서, 길이, 말투를 이어 쓰지 않는다");
     }
 
 
@@ -137,8 +147,7 @@ class BriefingUserGuidesTest {
             .withUserGuides(null, List.of(new UserGuide("일정", "오후 일정만"))));
 
         assertThat(guided).contains("빠뜨리지 말고 답에 넣되, 사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다. 말은 다듬어도 된다");
-        assertThat(guided).doesNotContain("[브리핑 전체]");
-        assertThat(other).contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다").contains("[일정]\n오후 일정만");
+        assertThat(other).contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다");
         String global = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of())
             .withUserGuides("택배 소식은 빼 줘", List.of()));
         assertThat(global).as("전체 지침도 줄을 뺄 수 있다").contains("사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다");
@@ -186,6 +195,11 @@ class BriefingUserGuidesTest {
         var seoul = Instant.parse("2026-11-02T22:00:00Z").atZone(ZoneId.of("Asia/Seoul"));
 
         assertThat(BriefingInput.now(seoul, "Asia/Seoul")).isEqualTo("2026-11-03T07:00 (Asia/Seoul, 화요일)");
+    }
+
+
+    private static String input(BriefingContext context) {
+        return BriefingInput.sections(context, LocalDate.of(2026, 11, 2), ZoneId.of("Asia/Seoul"), "Asia/Seoul");
     }
 
 
