@@ -15,8 +15,10 @@ import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 /**
@@ -37,6 +39,9 @@ public class TaskNotices {
         NoticeBody.sentence("에이전트를 쓸 수 없어요. 작업의 에이전트를 확인해 주세요", "에이전트를 쓸 수 없어. 작업의 에이전트를 확인해 줘"),
         TaskRunReason.FAILED, NoticeBody.sentence("실행 중에 문제가 생겼어요", "실행 중에 문제가 생겼어"),
         TaskRunReason.INTERRUPTED, NoticeBody.sentence("서버가 다시 시작돼 실행이 끊겼어요", "서버가 다시 시작돼 실행이 끊겼어"));
+
+    /** 지켜보기에서 알리지 않는 건너뜀이다. 다음 시각에 다시 보므로 이어진 실패를 셀 때도 없는 회차로 본다. */
+    private static final Set<TaskRunReason> UNTOLD_SKIPS = Set.of(TaskRunReason.BUSY, TaskRunReason.MISSED, TaskRunReason.PAUSED);
 
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
@@ -136,16 +141,16 @@ public class TaskNotices {
     }
 
 
-    /** 지켜보기의 실패와 건너뜀은 바로 앞 회차가 같은 상태와 까닭이면 알리지 않는다. 자리가 없어 넘긴 회차는 다음 시각에 다시 보므로 알리지 않는다. */
+    /** 지켜보기의 실패와 건너뜀은 같은 까닭이 이어지는 동안 처음만 알린다. 성공한 회차가 있거나 사용자가 다시 켜면 처음부터 다시 센다(condition-watch 설계 「알리기」). */
     private void announceWatchProblem(Task task, TaskRun run) {
-        NoticeBody line = run.reason() == TaskRunReason.BUSY ? null : REASON_LINES.get(run.reason());
+        NoticeBody line = UNTOLD_SKIPS.contains(run.reason()) ? null : REASON_LINES.get(run.reason());
         boolean failed = run.status() == TaskRunStatus.FAILED;
         if (line == null || !failed && run.status() != TaskRunStatus.SKIPPED) {
             return;
         }
-        boolean repeated = runs.findFirstByTaskIdAndScheduledForBeforeOrderByScheduledForDesc(task.id(), run.scheduledFor())
-            .filter(before -> before.status() == run.status() && before.reason() == run.reason())
-            .isPresent();
+        boolean repeated = runs.findBeforeExcept(task.id(), run.scheduledFor(), UNTOLD_SKIPS, PageRequest.of(0, 1)).stream()
+            .filter(before -> task.resumedAt() == null || before.scheduledFor().isAfter(task.resumedAt()))
+            .anyMatch(before -> before.status() == run.status() && before.reason() == run.reason());
         if (!repeated) {
             notifications.notify(task.ownerUserId(), failed ? NotificationKind.TASK_FAILED : NotificationKind.TASK_SKIPPED,
                 "「" + task.title() + (failed ? "」 확인이 실패했어요" : "」 확인을 건너뛰었어요"), line, taskTarget(task));

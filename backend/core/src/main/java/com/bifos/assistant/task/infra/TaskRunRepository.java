@@ -22,8 +22,11 @@ public interface TaskRunRepository extends JpaRepository<TaskRun, Long> {
     List<TaskRun> findByTaskIdOrderByScheduledForDescIdDesc(Long taskId, Pageable pageable);
 
 
-    /** 그 작업의 그 시각 바로 앞 회차다. 이어진 실패를 한 번만 알리려고 본다. */
-    Optional<TaskRun> findFirstByTaskIdAndScheduledForBeforeOrderByScheduledForDesc(Long taskId, Instant scheduledFor);
+    /** 그 작업의 그 시각 앞 회차를 늦은 것부터 읽는다. 그 까닭으로 끝난 회차는 뺀다. 이어진 실패를 한 번만 알리려고 본다. 개수는 {@code pageable} 이 정한다. */
+    @Query("select r from TaskRun r where r.taskId = :taskId and r.scheduledFor < :before and (r.reason is null or r.reason not in :excluded)"
+        + " order by r.scheduledFor desc, r.id desc")
+    List<TaskRun> findBeforeExcept(
+        @Param("taskId") Long taskId, @Param("before") Instant before, @Param("excluded") Collection<TaskRunReason> excluded, Pageable pageable);
 
 
     /** 그 작업의 그 상태들 가운데 가장 늦은 발화다. 돌아 본 회차만 볼 때 쓴다. */

@@ -191,7 +191,7 @@ class TaskAgentRequestsTest {
         created.chooseModelTier(ModelTier.PRO);
         tasks.save(created);
 
-        TaskToolResult result = requests.update(owner, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never"));
+        TaskToolResult result = requests.update(owner, null, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never"), false);
 
         assertThat(result.error()).isFalse();
         Task updated = only(owner);

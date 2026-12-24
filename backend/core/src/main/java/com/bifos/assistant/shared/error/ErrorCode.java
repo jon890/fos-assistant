@@ -395,6 +395,8 @@ public enum ErrorCode {
     TASK_DAILY_LIMIT_REACHED(HttpStatus.CONFLICT),
     /** 사이트가 막아 멈춘 지켜보기를 사용자가 없는 실행이 다시 켜려 했다. 사용자만 켠다. */
     TASK_WATCH_BLOCKED(HttpStatus.CONFLICT),
+    /** 지켜보기의 지시문은 대화에서만 바꾼다. */
+    TASK_WATCH_INSTRUCTION_LOCKED(HttpStatus.CONFLICT),
     /** 예약 작업의 시각을 읽지 못했거나, 다음 시각이 없거나, 최소 간격보다 짧거나, 이미 지났다(ADR-079). */
     TASK_SCHEDULE_INVALID(HttpStatus.BAD_REQUEST),
     /** 아침 브리핑 줄의 서비스 지침 칸을 풀지 못해 고칠 수 없다(briefing-personalization 설계 「저장」). */

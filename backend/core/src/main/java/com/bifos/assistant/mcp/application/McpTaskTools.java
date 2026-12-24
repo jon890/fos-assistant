@@ -38,6 +38,10 @@ public class McpTaskTools {
     public static final int TITLE_MAX = 100;
     /** 지시문 글자 수 상한이다. 화면의 작업 지시와 같다. */
     public static final int INSTRUCTION_MAX = 8000;
+    /** 지켜보기 한 번에 인용하는 글 수의 상한이다. */
+    public static final int QUOTES_MAX = 3;
+    /** 지켜보기 하나에 저장하는 부탁 메시지 수의 상한이다. */
+    public static final int REQUESTS_MAX = 10;
     static final String UNAVAILABLE = "예약 작업을 지금 다루지 못했다. 했다고 말하지 않고, 잠시 뒤 다시 부탁하거나 /tasks 화면에서 하라고 안내한다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String FAILURE_RULE = "isError 면 하지 못한 것이다. 했다고 말하지 않고 next 를 따른다.";
@@ -55,7 +59,11 @@ public class McpTaskTools {
         + "지켜보기를 만들기 전에 지금 상태를 한 번 본다. 이미 조건이 맞으면 바로 알리고, 그래도 계속 볼지는 부탁에서 읽는다. 저장한 로그인으로 볼 수 없거나 사이트가 막으면 만들지 않고 까닭을 알린다. "
         + "간격은 조건이 얼마나 빨리 바뀌고 언제 볼 가치가 있는지로 정한다. 모든 되풀이 작업을 합쳐 하루 48번까지라 낮 12시간을 15분마다 보면 48번, 하루 종일 1시간마다 보면 24번이다. 15분마다 하루 종일은 볼 수 없다. "
         + "지켜보기의 instruction 에는 볼 곳(주소), 알릴 조건, 지금 본 상태, 조건이 맞으면 하려는 일을 적는다. 확인은 보기만 하고 하려는 일은 사용자가 알림에서 이어서 하기를 누를 때 한다. "
+        + "request_quotes 에는 이 부탁을 한 사용자의 글을 고치지 않고 그대로 옮긴다. 되물어 받은 답에 조건이 있으면 그 글도 넣고, 자리를 비우려고 받은 「다른 지켜보기는 멈춰」 같은 답은 넣지 않는다. 사용자가 이어서 하기를 누르면 instruction 이 아니라 이 글이 담긴 메시지를 부탁으로 읽는다. "
         + "만든 뒤 답에 확인 간격, 하루 횟수, 멈추는 방법, 밤에는 휴대폰 알림이 가지 않는다는 것을 적는다. status 가 daily_limit 이면 message 를 따른다. ";
+    private static final Map<String, Object> QUOTES_ARG = Map.of("type", "array", "minItems", 1, "maxItems", QUOTES_MAX,
+        "items", Map.of("type", "string", "minLength", 1, "maxLength", INSTRUCTION_MAX),
+        "description", "이 대화에서 사용자가 직접 쓴 글을 그대로 옮긴 인용. 지켜보기를 만들거나 지켜보기의 instruction 을 바꿀 때 꼭 준다. 보통 예약 작업에는 주지 않는다.");
     private final TaskRequests requests;
     private final ServiceTimeProperties serviceTime;
 
@@ -70,8 +78,8 @@ public class McpTaskTools {
     }
 
 
-    public Map<String, Object> update(McpCaller caller, String task, TaskToolInput changes) {
-        return guarded(caller, UPDATE, () -> requests.update(caller.user(), task, changes));
+    public Map<String, Object> update(McpCaller caller, String task, TaskToolInput changes, boolean unattended) {
+        return guarded(caller, UPDATE, () -> requests.update(caller.user(), caller.originExecution().id(), task, changes, unattended));
     }
 
 
@@ -89,7 +97,7 @@ public class McpTaskTools {
         return List.of(
             definition(LIST,
                 "요청자의 예약 작업 목록을 읽는다. 작업마다 id, title, state(ACTIVE 켜짐, PAUSED 멈춤), schedule, next_run, notify, link, daily_runs(하루 횟수)를 준다. "
-                    + "watch 가 true 인 조건 지켜보기는 created, last_checked, last_state, site_blocked(사이트가 막아 멈춤)도 준다. daily_used 와 daily_limit 은 켜진 되풀이 작업의 하루 합계와 한도다. "
+                    + "watch 가 true 인 조건 지켜보기는 created, last_checked, last_state, site_blocked(사이트가 막아 멈춤), request(저장한 사용자의 부탁. 글마다 id 와 text 이고 지워진 글은 deleted 다)도 준다. daily_used 와 daily_limit 은 켜진 되풀이 작업의 하루 합계와 한도다. "
                     + "에이전트의 매일 깨우기는 없다. 매일 깨우기를 바꿔 달라고 하면 그 에이전트 화면 /agents/<code> 링크로 안내한다. " + FAILURE_RULE,
                 Map.of(), List.of()),
             definition(CREATE,
@@ -106,11 +114,14 @@ public class McpTaskTools {
                     "cron", Map.of("type", "string"),
                     "fire_at", Map.of("type", "string"),
                     "notify", Map.of("type", "string", "enum", NOTIFY),
-                    "watch", Map.of("type", "boolean", "description", "조건이 맞는지 되풀이해 확인하는 지켜보기면 true. cron 이 있어야 하고 notify 는 주지 않는다.")),
+                    "watch", Map.of("type", "boolean", "description", "조건이 맞는지 되풀이해 확인하는 지켜보기면 true. cron 과 request_quotes 가 있어야 하고 notify 는 주지 않는다."),
+                    "request_quotes", QUOTES_ARG),
                 List.of("title", "instruction")),
             definition(UPDATE,
                 "사용자가 예약 작업의 이름, 할 일, 시각과 반복, 알림을 바꿔 달라고 하면 바로 고친다. 준 칸만 바뀐다. "
                     + "고치면 작업은 사용자의 기본 비서로 돈다. 모델 단계와 시간대는 고치지 못하므로 /tasks/<id> 화면에서 바꾸라고 안내한다. "
+                    + "watch 가 true 인 작업의 instruction 을 바꿀 때는 바꿔 달라는 사용자의 새 글을 request_quotes 에 그대로 옮긴다. 저장한 부탁은 남고 새 글이 뒤에 더해지므로 옛 글은 다시 옮기지 않는다. "
+                    + "task_list 의 request 를 보고 더는 맞지 않는 글만 그 id 를 drop_request_ids 로 뺀다. 저장한 글을 모두 빼지는 못한다. 이름이나 시각만 바꿀 때는 둘 다 주지 않는다. "
                     + VIEW_ONLY + TASK_INSTRUCTION + FAILURE_RULE,
                 Map.of(
                     "task", Map.of("type", "string", "description", TASK_ARG),
@@ -118,7 +129,10 @@ public class McpTaskTools {
                     "instruction", Map.of("type", "string", "minLength", 1, "maxLength", INSTRUCTION_MAX),
                     "cron", Map.of("type", "string"),
                     "fire_at", Map.of("type", "string"),
-                    "notify", Map.of("type", "string", "enum", NOTIFY)),
+                    "notify", Map.of("type", "string", "enum", NOTIFY),
+                    "request_quotes", QUOTES_ARG,
+                    "drop_request_ids", Map.of("type", "array", "minItems", 1, "maxItems", REQUESTS_MAX, "items", Map.of("type", "integer"),
+                        "description", "저장한 부탁에서 뺄 글의 id. 지켜보기에만 준다.")),
                 List.of("task")),
             definition(SET_STATE,
                 "사용자가 예약 작업의 일시 정지(paused)나 재개(active)를 요청하면 바로 한다. 앞으로 필요 없다는 말에는 task_delete 로 지운다. 다시 켜면 다음 시각부터 돈다. "
@@ -160,6 +174,9 @@ public class McpTaskTools {
             case "invalid", "invalid_schedule" -> ToolFailureText.alternative(status, "인자를 도구 설명의 형식에 맞게 고쳐 다시 부른다");
             case "not_found" -> ToolFailureText.alternative(status, "task_list 로 이름을 확인해 다시 부르고, 없으면 사용자에게 되묻는다");
             case "daily_limit" -> ToolFailureText.alternative(status, "간격을 넓혀 다시 부르고, 넓혀도 볼 수 없으면 무엇을 멈출지 사용자에게 묻는다");
+            case "request_quotes" -> ToolFailureText.alternative(status, "사용자의 글을 고치지 않고 그대로 옮겨 다시 부르고, 찾을 수 없으면 사용자에게 부탁을 다시 말해 달라고 한다");
+            case "request_ids" -> ToolFailureText.alternative(status, "task_list 의 request 에서 뺄 글의 id 를 확인해 다시 부른다");
+            case "user_only" -> ToolFailureText.alternative(status, "고치지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 고치겠다고 안내한다");
             case "unavailable" -> ToolFailureText.alternative(status, "다른 방법이 없으니 /tasks 화면에서 하라고 안내하고 잠시 뒤 다시 해 달라고 알린다");
             default -> ToolFailureText.askUser(status);
         };

@@ -1317,7 +1317,10 @@ action을 지우면 실행 내용도 지운다.
 
 **`check_owner_user_id`, `check_agent_id` 생성 열은 `CHECK` 일 때만 주인과 에이전트 번호를 채운다.** 두 칸의 유일 제약으로 깨우기 설정 하나를 강제한다. `TURN` 줄은 두 칸이 비어 있어 걸리지 않는다.
 **`briefing_owner_user_id` 생성 열은 `BRIEFING` 일 때만 주인 번호를 채운다.** 그 칸의 유일 제약(`uk_task_briefing_owner`)으로 사용자마다 브리핑 줄 하나를 강제한다. 기준 스냅샷의 스키마 파일이 갖는다.
-조건 지켜보기(`WATCH`)는 두 생성 열이 비어 있어 사용자마다 여러 줄을 둔다. `trigger_type` 은 `CRON`, `missed_policy` 는 `SKIP`, `notify` 는 `ALWAYS` 로 고정한다([설계](../../docs/features/proactive/condition-watch/design.md)).
+조건 지켜보기(`WATCH`)는 두 생성 열이 비어 있어 사용자마다 여러 줄을 둔다. `trigger_type` 은 `CRON`, `missed_policy` 는 `SKIP`, `notify` 는 `ALWAYS` 로 고정한다([설계](../../docs/features/proactive/condition-watch/design.md)). 아래 두 칸은 이 종류만 쓴다.
+
+- `resumed_at`: 멈춘 지켜보기를 사용자가 마지막으로 다시 켠 시각이다. 만들기, 발화, 멈추기, 사용자가 없는 실행은 적지 않는다. 비어 있으면 한 번도 다시 켜지 않은 것이다
+- `request_message_ids`: 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호의 JSON 배열이다. 10개까지 담는다. 원문은 복사하지 않고 읽을 때마다 `chat_message` 에서 읽는다. 메시지가 지워져도 번호는 남긴다
 `CHECK` 는 같은 설정 줄을 다시 쓰고, 점검 대화를 쓰므로 `conversation_mode`, `conversation_id` 로 대화를 만들지 않는다.
 
 일정은 작업 하나의 현재값이므로 같은 `task` 줄에 둔다. `trigger_type`은 `CRON` 또는 `ONCE`다.

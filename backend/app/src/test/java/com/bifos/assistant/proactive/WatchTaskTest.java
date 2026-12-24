@@ -5,11 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.conversation.domain.RoomResults;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.PendingResumeCancelled;
 import com.bifos.assistant.chat.reply.application.port.ResumeRecords;
@@ -19,12 +22,12 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.application.dto.TaskToolResult;
-import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskAgentRequests;
+import com.bifos.assistant.task.application.TaskNotices;
 import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.WatchResume;
@@ -44,12 +47,16 @@ import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,6 +74,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     private static final String TITLE = "가상극장 표";
     private static final String ASK = "가상극장 토요일 저녁 표가 나오면 알려 줘. 나오면 가운데 두 자리를 예매하려 한다";
+    private static final String INSTRUCTION = "가상극장 예매 화면에서 토요일 저녁 회차를 본다. 나오면 가운데 두 자리를 예매하려 한다";
     private static final String HOURLY = "0 * * * *";
 
     @Autowired
@@ -77,6 +85,9 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     @Autowired
     TaskRunStarter starter;
+
+    @Autowired
+    TaskNotices taskNotices;
 
     @Autowired
     WatchResume resumes;
@@ -172,9 +183,9 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThatThrownBy(() -> service.resume(user, first.publicId())).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_DAILY_LIMIT_REACHED));
         assertThat(state(first)).isEqualTo(TaskState.PAUSED);
-        TaskToolResult narrowed = requests.update(user, "다른 일", new TaskToolInput(null, null, "*/15 * * * *", null, null));
+        TaskToolResult narrowed = edit("다른 일", new TaskToolInput(null, null, "*/15 * * * *", null, null));
         assertThat(narrowed.body()).containsEntry("status", "daily_limit");
-        TaskToolResult once = requests.update(user, "다른 일", new TaskToolInput(null, null, null, "2027-01-02T09:00", null));
+        TaskToolResult once = edit("다른 일", new TaskToolInput(null, null, null, "2027-01-02T09:00", null));
         assertThat(once.body()).containsEntry("status", "invalid_schedule");
     }
 
@@ -193,7 +204,7 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(notificationCount(user)).isZero();
         assertThat(service.get(user, task.publicId()).lastSeen().state()).isEqualTo("표가 없다 9");
         HermesRunCommand sent = stub().received().getLast();
-        assertThat(sent.input()).contains(ASK, "표가 없다 8", "<external-data", "아직 알린 적이 없다");
+        assertThat(sent.input()).contains(INSTRUCTION, "표가 없다 8", "<external-data", "아직 알린 적이 없다");
         assertThat(sent.instructions()).contains("<watch-result>", "좌석을 잡거나");
         assertThat(checks.findAll().stream().filter(check -> check.userId().equals(user.id()))).allSatisfy(check -> {
             assertThat(check.trigger()).isEqualTo(CheckTrigger.WATCH);
@@ -232,7 +243,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("이어서 하기는 두 번 눌러도 한 번만 시작하고, 취소하면 다시 누를 수 있다. 화면에서 읽은 글만 바깥 자료로 감싼다")
+    @DisplayName("이어서 하기는 두 번 눌러도 한 번만 시작하고, 취소하면 다시 누를 수 있다. 사용자의 글은 그대로, 비서의 지시문과 화면에서 읽은 글은 바깥 자료로 감싼다")
     void resumesOnce() throws Exception {
         Task task = watch(TITLE, HOURLY);
         fire(task, 0, result("토요일 저녁 표가 두 장 있다", true, "표가 나왔어요", null));
@@ -246,8 +257,8 @@ class WatchTaskTest extends ProactiveTestSupport {
 
         String section = records.sectionOf(user, line.conversationId(), List.of(ResumeRef.watch(line.id())));
         String wrapped = section.substring(section.indexOf("<external-data"), section.lastIndexOf("</external-data"));
-        assertThat(wrapped).contains("토요일 저녁 표가 두 장 있다", "https://example.com/schedule").doesNotContain(ASK);
-        assertThat(section.substring(0, section.indexOf("<external-data"))).contains(ASK);
+        assertThat(wrapped).contains("토요일 저녁 표가 두 장 있다", "표가 나왔어요", "https://example.com/schedule", INSTRUCTION).doesNotContain(ASK);
+        assertThat(section.replace(wrapped, "")).contains(ASK).doesNotContain(INSTRUCTION);
         assertThat(section).contains("지금도 그런지 확인하고", "승인을 받는다");
 
         events.publishEvent(new PendingResumeCancelled(line.conversationId(), user.id(), ResumeRef.watch(line.id())));
@@ -337,29 +348,274 @@ class WatchTaskTest extends ProactiveTestSupport {
     }
 
 
-    private TaskToolResult create(String title, String cron) {
-        Long origin = jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM agent_execution WHERE user_id = ?", Long.class, user.id());
-        if (origin == 0) {
-            origin = originExecution();
+    @Test
+    @DisplayName("인용한 글이 이 대화에서 사용자가 직접 쓴 글에 없으면 만들지 않고, 있으면 그 메시지 번호를 보낸 순서로 저장한다")
+    void createsOnlyFromQuotedMessages() {
+        Long first = say("가상극장 표 나오면 알려 줘");
+        Long second = say("토요일 저녁, 가운데 자리로");
+        Long room = room();
+        Instant now = clock.instant();
+        messages.save(ChatMessage.fromUser(room, user.id(), "이어서 해 줘", now)
+            .withSentParts(new SentParts(List.of(new SentParts.Part(1L, 7, now, null, ResumeRef.watch(first))))));
+        messages.save(ChatMessage.fromUser(room, user.id(), "로그인을 마쳤어요", now).withSentParts(SentParts.ofCard("로그인을 마쳤어요", now)));
+        messages.save(ChatMessage.fromUser(room, user.id(), "예약해 둔 지시", now).withSentParts(SentParts.ofServer("예약해 둔 지시", now)));
+        messages.save(ChatMessage.fromAssistant(room, "비서가 한 말", null, now));
+
+        for (String quote : List.of("하지 않은 말", "이어서 해 줘", "로그인을 마쳤어요", "예약해 둔 지시", "비서가 한 말")) {
+            assertThat(create(TITLE, HOURLY, "표 나오면 알려 줘", quote).body()).as(quote).containsEntry("status", "request_quotes");
         }
-        return requests.create(user, origin, new TaskToolInput(title, ASK, cron, null, null, true));
+        assertThat(create(TITLE, HOURLY, new String[0]).body()).containsEntry("status", "request_quotes");
+        assertThat(service.overview(user).tasks()).isEmpty();
+
+        assertThat(create(TITLE, HOURLY, "토요일 저녁, 가운데 자리로", "표 나오면 알려 줘", "가상극장").body()).containsEntry("status", "created");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(first, second);
+        assertThat(onlyWatch().resumedAt()).as("만들기는 다시 켠 시각을 적지 않는다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 대화나 다른 대화의 글은 인용으로 인정하지 않는다")
+    void refusesQuotesFromElsewhere() {
+        say("이 대화의 말");
+        CurrentUser other = newUser();
+        primaries.make(other, newAgent(other));
+        messages.save(ChatMessage.fromUser(rooms.findOrCreate(other).id(), other.id(), ASK, clock.instant()));
+
+        assertThat(create(TITLE, HOURLY, ASK).body()).containsEntry("status", "request_quotes");
+    }
+
+
+    @Test
+    @DisplayName("조건을 바꾸면 처음 부탁이 최근 200개 밖이어도 남고 새 글이 뒤에 더해지며, 이어서 하기는 둘을 보낸 순서로 읽는다")
+    void appendsChangedRequest() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        Long first = task.requestMessageIds().getFirst();
+        messages.saveAll(IntStream.range(0, 200).mapToObj(n -> ChatMessage.fromUser(room(), user.id(), "다른 이야기 " + n, clock.instant())).toList());
+        assertThat(create("다른 일", "0 9 * * *", ASK).body()).as("200개 밖의 글은 새로 인용하지 못한다").containsEntry("status", "request_quotes");
+
+        assertThat(edit(TITLE, changed("세 자리를 본다", List.of(), List.of())).body()).containsEntry("status", "request_quotes");
+        assertThat(edit(TITLE, changed("세 자리를 본다", List.of("하지 않은 말"), List.of())).body()).containsEntry("status", "request_quotes");
+        assertThat(onlyWatch().instruction()).isEqualTo(INSTRUCTION);
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(first);
+
+        Long second = say("두 자리 말고 세 자리로");
+        assertThat(edit(TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of())).body()).containsEntry("status", "updated");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(first, second);
+        assertThat(edit(TITLE, changed("다시 두 자리를 본다", List.of("세 자리로"), List.of())).body()).as("이미 저장한 글만으로는 바꾸지 못한다")
+            .containsEntry("status", "request_quotes");
+
+        fire(task, 0, result("토요일 저녁 표가 세 장 있다", true, "표가 나왔어요", null));
+        ChatMessage line = onlyLine();
+        String section = records.sectionOf(user, line.conversationId(), List.of(ResumeRef.watch(line.id())));
+        assertThat(section).containsSubsequence("뒤의 글을 따른다", ASK, "두 자리 말고 세 자리로", "<external-data");
+    }
+
+
+    @Test
+    @DisplayName("이미 셋을 저장한 작업에도 더하고, 열 개를 넘거나 저장하지 않은 번호를 빼려 하면 거절하며, 뺄 번호를 주면 그 글만 뺀다")
+    void limitsStoredRequests() {
+        List<Long> stored = new ArrayList<>(List.of(say("부탁 하나"), say("부탁 둘"), say("부탁 셋")));
+        assertThat(create(TITLE, HOURLY, "부탁 하나", "부탁 둘", "부탁 셋").body()).containsEntry("status", "created");
+        for (int n = 4; n <= 10; n++) {
+            stored.add(say("조건 " + n + "번"));
+            assertThat(edit(TITLE, changed("지시 " + n, List.of("조건 " + n + "번"), List.of())).body()).containsEntry("status", "updated");
+        }
+        assertThat(onlyWatch().requestMessageIds()).isEqualTo(stored);
+
+        Long eleventh = say("조건 열하나");
+        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of())).body()).containsEntry("status", "request_ids");
+        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of(eleventh))).body()).containsEntry("status", "request_ids");
+        assertThat(onlyWatch().requestMessageIds()).isEqualTo(stored);
+
+        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of(stored.get(1)))).body()).containsEntry("status", "updated");
+        stored.remove(1);
+        stored.add(eleventh);
+        assertThat(onlyWatch().requestMessageIds()).isEqualTo(stored);
+    }
+
+
+    @Test
+    @DisplayName("빼기만 하는 요청은 남는 글이 있으면 받고, 목록이 비면 거절한다. 목록이 빈 작업은 이름만 고치는 것도 거절하고 이어서 하지 않는다")
+    void refusesEmptyRequests() throws Exception {
+        Long first = say("부탁 하나");
+        Long second = say("부탁 둘");
+        create(TITLE, HOURLY, "부탁 하나", "부탁 둘");
+
+        assertThat(edit(TITLE, dropped(List.of(first, second))).body()).containsEntry("status", "request_ids");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(first, second);
+        assertThat(edit(TITLE, dropped(List.of(first))).body()).containsEntry("status", "updated");
+        assertThat(onlyWatch().requestMessageIds()).containsExactly(second);
+        assertThat(onlyWatch().instruction()).isEqualTo(INSTRUCTION);
+        assertThat(edit(TITLE, dropped(List.of(second))).body()).containsEntry("status", "request_ids");
+
+        fire(onlyWatch(), 0, result("토요일 저녁 표가 두 장 있다", true, "표가 나왔어요", null));
+        jdbc.update("update task set request_message_ids = null where id = ?", onlyWatch().id());
+        assertThat(resumes.resume(user, onlyLine().id()).outcome()).isEqualTo(ResumeOutcome.REQUEST_GONE);
+        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, null)).body()).containsEntry("status", "request_ids");
+        assertThat(onlyWatch().title()).isEqualTo(TITLE);
+    }
+
+
+    @Test
+    @DisplayName("화면에서는 지켜보는 일의 지시문을 바꾸지 못하고 이름과 시각은 바꾼다. 사용자가 없는 실행은 아무것도 고치지 못한다")
+    void keepsInstructionToTheConversation() {
+        Task task = watch(TITLE, HOURLY);
+        ScheduleInput daily = new ScheduleInput(TriggerType.CRON, "0 9 * * *", null, null);
+
+        assertThatThrownBy(() -> service.update(user, task.publicId(), new TaskInput(TITLE, "다른 조건", daily, null, null, null, null), task.contentHash()))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_WATCH_INSTRUCTION_LOCKED));
+        assertThat(onlyWatch().cronExpr()).isEqualTo(HOURLY);
+        service.update(user, task.publicId(), new TaskInput("새 이름", INSTRUCTION, daily, null, null, null, null), task.contentHash());
+        assertThat(onlyWatch().cronExpr()).isEqualTo("0 9 * * *");
+        assertThat(edit("새 이름", new TaskToolInput(null, null, "0 10 * * *", null, null)).body()).as("시각만 바꾸면 인용이 필요 없다").containsEntry("status", "updated");
+
+        TaskToolResult refused = requests.update(user, origin(), "새 이름", changed("숨은 지시", List.of(ASK), List.of()), true);
+        assertThat(refused.body()).containsEntry("status", "user_only");
+        assertThat(requests.update(user, origin(), "새 이름", new TaskToolInput(TITLE, null, null, null, null), true).body()).containsEntry("status", "user_only");
+        assertThat(onlyWatch().title()).isEqualTo("새 이름");
+        assertThat(onlyWatch().requestMessageIds()).isEqualTo(task.requestMessageIds());
+    }
+
+
+    @Test
+    @DisplayName("저장한 부탁이 하나라도 지워지면 이어서 하지 않고, 이미 넣은 글에는 다시 말해 달라는 지시만 준다. 목록은 원문과 지워진 표시를 준다")
+    void refusesResumeWithoutRequest() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        Long first = task.requestMessageIds().getFirst();
+        Long second = say("세 자리로 바꿔 줘");
+        edit(TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()));
+        fire(task, 0, result("토요일 저녁 표가 두 장 있다", true, "표가 나왔어요", null));
+        ChatMessage line = onlyLine();
+
+        messages.deleteById(first);
+
+        assertThat(resumes.resume(user, line.id()).outcome()).isEqualTo(ResumeOutcome.REQUEST_GONE);
+        assertThat(resumes.resume(user, line.id()).outcome()).as("시작한 표시를 남기지 않는다").isEqualTo(ResumeOutcome.REQUEST_GONE);
+        String section = records.sectionOf(user, line.conversationId(), List.of(ResumeRef.watch(line.id())));
+        assertThat(section).contains("이어서 하지 않는다", "다시 말해 달라고").doesNotContain("토요일 저녁", "세 자리");
+        assertThat((List<Map<String, Object>>)requests.list(user).body().get("tasks")).singleElement().satisfies(item -> assertThat(item.get("request"))
+            .isEqualTo(List.of(Map.of("id", first, "deleted", true), Map.of("id", second, "text", "세 자리로 바꿔 줘"))));
+    }
+
+
+    @Test
+    @DisplayName("함께 막힌 둘 가운데 다시 켠 작업은 그 뒤에 막힌 일만 받고, 새로 만든 작업은 모두 받는다. 다시 켠 시각은 사용자가 켤 때만 바뀐다")
+    void passesOnlyBlocksAfterResume() throws Exception {
+        Task first = watch(TITLE, HOURLY);
+        Task second = watch("가상극장 다른 회차", "0 9 * * *");
+        fire(first, 0, result("보지 못했다", false, null, "첫 막힘 안내"));
+        fire(second, 0, result("보지 못했다", false, null, "둘째 막힘 안내"));
+        assertThat(resumedAt(first)).as("발화와 막힘은 적지 않는다").isNull();
+
+        clock.set(BASE.plus(Duration.ofHours(1)));
+        service.resume(user, first.publicId());
+        Instant resumed = resumedAt(first);
+        assertThat(resumed).isEqualTo(clock.instant());
+        fire(first, 2, result("표가 없다", false, null, null));
+        assertThat(stub().received().getLast().input()).doesNotContain("둘째 막힘 안내");
+
+        Task fresh = watch("새 지켜보기", "0 10 * * *");
+        fire(fresh, 3, result("열지 않았다", false, null, null));
+        assertThat(stub().received().getLast().input()).contains("둘째 막힘 안내");
+
+        service.pause(user, first.publicId());
+        clock.set(BASE.plus(Duration.ofHours(4)));
+        requests.setPaused(user, TITLE, false, true);
+        assertThat(state(first)).isEqualTo(TaskState.ACTIVE);
+        assertThat(resumedAt(first)).as("멈추기와 사용자가 없는 실행은 바꾸지 않는다").isEqualTo(resumed);
+
+        clock.set(BASE.plus(Duration.ofHours(5)));
+        service.resume(user, second.publicId());
+        fire(second, 6, result("보지 못했다", false, null, "다시 막힘 안내"));
+        fire(first, 7, result("표가 없다", false, null, null));
+        assertThat(stub().received().getLast().input()).as("다시 켠 뒤에 막힌 일은 받는다").contains("다시 막힘 안내");
+        assertThat(notices()).as("막혀 멈출 때마다 알린다").hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("실패 사이에 자리가 없던 회차가 끼어도 다시 알리지 않고, 사용자가 다시 켜면 처음부터 세어 알린다")
+    void countsFailuresAcrossBusyAndResume() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        fire(task, 0, "블록이 없는 답");
+        for (TaskRunReason silent : List.of(TaskRunReason.BUSY, TaskRunReason.MISSED, TaskRunReason.PAUSED)) {
+            Instant at = BASE.plus(Duration.ofMinutes(10L + silent.ordinal()));
+            TaskRun skipped = TaskRun.queued(task.id(), user.id(), at, at);
+            skipped.skip(silent, at);
+            taskNotices.announce(onlyWatch(), runs.save(skipped));
+        }
+        fire(task, 1, "블록이 없는 답");
+        assertThat(notificationCount(user)).isEqualTo(1);
+
+        service.pause(user, task.publicId());
+        clock.set(BASE.plus(Duration.ofMinutes(90)));
+        service.resume(user, task.publicId());
+        fire(task, 2, "블록이 없는 답");
+        fire(task, 3, "블록이 없는 답");
+        assertThat(notificationCount(user)).isEqualTo(2);
+    }
+
+
+    private Instant resumedAt(Task task) {
+        return tasks.findById(task.id()).orElseThrow().resumedAt();
+    }
+
+
+    private Task onlyWatch() {
+        List<Task> found = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(user.id(), TaskKind.WATCH, TaskState.ARCHIVED);
+        assertThat(found).hasSize(1);
+        return found.getFirst();
+    }
+
+
+    private static TaskToolInput changed(String instruction, List<String> quotes, List<Long> drops) {
+        return new TaskToolInput(null, instruction, null, null, null, false, quotes, drops);
+    }
+
+
+    private static TaskToolInput dropped(List<Long> drops) {
+        return new TaskToolInput(null, null, null, null, null, false, List.of(), drops);
+    }
+
+
+    private TaskToolResult edit(String title, TaskToolInput changes) {
+        return requests.update(user, origin(), title, changes, false);
+    }
+
+
+    private TaskToolResult create(String title, String cron) {
+        say(ASK);
+        return create(title, cron, ASK);
+    }
+
+
+    private TaskToolResult create(String title, String cron, String... quotes) {
+        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, true, List.of(quotes), List.of()));
     }
 
 
     private Task watch(String title, String cron) {
-        UUID id = service.createWatch(user, title, ASK, new ScheduleInput(TriggerType.CRON, cron, null, null)).task().publicId();
+        UUID id = service.createWatch(user, title, INSTRUCTION, new ScheduleInput(TriggerType.CRON, cron, null, null), List.of(say(ASK))).task().publicId();
         return tasks.findByPublicIdAndOwnerUserIdAndKind(id, user.id(), TaskKind.WATCH).orElseThrow();
     }
 
 
-    /** 만들기를 부른 실행이다. 매일 깨우기 한 번을 돌려 만든다. */
-    private Long originExecution() {
-        try {
-            Long checkId = wake(user, newAgent(user), nothingNewOutput());
-            return checks.findById(checkId).map(ProactiveCheck::rootExecutionId).orElseThrow();
-        } catch (InterruptedException ex) {
-            throw new IllegalStateException(ex);
-        }
+    /** 사용자가 기본 대화에 쓴 글이다. */
+    private Long say(String text) {
+        return messages.save(ChatMessage.fromUser(room(), user.id(), text, clock.instant())).id();
+    }
+
+
+    private Long room() {
+        return rooms.findOrCreate(user).id();
+    }
+
+
+    /** 기본 대화에서 도구를 부른 실행이다. */
+    private Long origin() {
+        Agent agent = agents.findById(rooms.findOrCreate(user).agentId()).orElseThrow();
+        return executions.save(AgentExecution.builder().userId(user.id()).agentId(agent.id()).conversationId(room()).profileName(agent.hermesProfile())
+            .costMode(agent.costMode()).status(ExecutionStatus.SUCCEEDED).startedAt(clock.instant()).build()).id();
     }
 
 
@@ -381,8 +637,10 @@ class WatchTaskTest extends ProactiveTestSupport {
     }
 
 
+    /** 기본 대화에 서버가 남긴 줄이다. 사용자의 글은 뺀다. */
     private List<ChatMessage> roomLines() {
-        return rooms.find(user.id()).map(Conversation::id).map(messages::findByConversationIdOrderByIdAsc).orElse(List.of());
+        return rooms.find(user.id()).map(Conversation::id).map(messages::findByConversationIdOrderByIdAsc).orElse(List.of()).stream()
+            .filter(message -> message.role() == MessageRole.SYSTEM).toList();
     }
 
 

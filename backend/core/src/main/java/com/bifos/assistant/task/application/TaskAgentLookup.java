@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -20,8 +21,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SortedMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +43,7 @@ class TaskAgentLookup {
     private final ServiceTimeProperties serviceTime;
     private final TaskRepository tasks;
     private final TaskService service;
+    private final TypedMessages typed;
 
 
     /** 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. */
@@ -93,8 +97,22 @@ class TaskAgentLookup {
         body.put("status", "ok");
         body.put("daily_used", overview.dailyUsed());
         body.put("daily_limit", overview.dailyLimit());
-        body.put("tasks", overview.tasks().stream().map(this::summary).toList());
+        SortedMap<Long, String> requests = typed.originals(user.id(),
+            overview.tasks().stream().flatMap(detail -> detail.task().requestMessageIds().stream()).collect(Collectors.toSet()));
+        body.put("tasks", overview.tasks().stream().map(detail -> {
+            Map<String, Object> item = summary(detail);
+            if (detail.task().kind() == TaskKind.WATCH) {
+                item.put("request", detail.task().requestMessageIds().stream().map(id -> requestItem(id, requests.get(id))).toList());
+            }
+            return item;
+        }).toList());
         return body;
+    }
+
+
+    /** 저장한 부탁 하나다. 사용자가 직접 쓴 글이라 감싸지 않는다. 지워졌거나 읽을 수 없으면 글 대신 그렇다고 적는다. */
+    private static Map<String, Object> requestItem(Long id, String text) {
+        return text == null ? Map.of("id", id, "deleted", true) : Map.of("id", id, "text", text);
     }
 
 

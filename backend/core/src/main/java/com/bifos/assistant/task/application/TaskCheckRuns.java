@@ -118,7 +118,7 @@ public class TaskCheckRuns {
     }
 
 
-    /** 지켜보기 한 번의 입력 재료다. 실패한 회차는 건너뛰고 끝까지 본 회차의 상태를 준다. */
+    /** 지켜보기 한 번의 입력 재료다. 실패한 회차는 건너뛰고 끝까지 본 회차의 상태를 준다. 사용자가 다시 켠 작업에는 그 뒤에 막힌 일만 준다. */
     WatchContext context(Long ownerUserId, Long taskId) {
         Task task = tasks.findById(taskId).orElseThrow();
         WatchContext.Past last = runs
@@ -129,7 +129,8 @@ public class TaskCheckRuns {
             .map(run -> past(run, true)).orElse(null);
         List<WatchContext.Blocked> blocked = tasks
             .findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(ownerUserId, TaskKind.WATCH, TaskState.ARCHIVED).stream()
-            .filter(other -> !other.id().equals(taskId) && blocked(other))
+            .filter(other -> !other.id().equals(taskId) && blockedRun(other)
+                .filter(run -> task.resumedAt() == null || run.finishedAt().isAfter(task.resumedAt())).isPresent())
             .map(other -> new WatchContext.Blocked(other.title(), lastSeen(other).map(LastSeen::state).orElse(null)))
             .toList();
         return new WatchContext(task.title(), task.instruction(), last, notified, blocked);
@@ -145,10 +146,13 @@ public class TaskCheckRuns {
 
     /** 사이트가 막아 멈춘 채인 지켜보기인가. 돌아 본 마지막 회차로 정한다. 멈춘 뒤 건너뛴 회차는 보지 않는다. */
     boolean blocked(Task task) {
-        return task.kind() == TaskKind.WATCH && task.state() == TaskState.PAUSED
-            && runs.findFirstByTaskIdAndStatusInOrderByScheduledForDescIdDesc(task.id(), RAN)
-                .filter(run -> run.reason() == TaskRunReason.SITE_BLOCKED)
-                .isPresent();
+        return blockedRun(task).isPresent();
+    }
+
+
+    private Optional<TaskRun> blockedRun(Task task) {
+        return task.kind() != TaskKind.WATCH || task.state() != TaskState.PAUSED ? Optional.empty()
+            : runs.findFirstByTaskIdAndStatusInOrderByScheduledForDescIdDesc(task.id(), RAN).filter(run -> run.reason() == TaskRunReason.SITE_BLOCKED);
     }
 
 

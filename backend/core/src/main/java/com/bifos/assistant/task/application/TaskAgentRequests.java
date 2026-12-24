@@ -2,6 +2,8 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
+import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.application.dto.TaskToolResult;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
@@ -29,11 +31,13 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Component;
@@ -54,6 +58,7 @@ public class TaskAgentRequests implements TaskRequests {
     private final TaskService tasks;
     private final TaskAgentLookup lookup;
     private final AgentExecutionRepository executions;
+    private final TypedMessages typed;
     private final TaskProperties properties;
     private final Clock clock;
 
@@ -82,7 +87,9 @@ public class TaskAgentRequests implements TaskRequests {
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
             if (input.watch()) {
-                return done("created", user, tasks.createWatch(user, input.title(), input.instruction(), schedule).task().publicId());
+                List<Long> request = typed.quoted(user.id(), origin.get().conversationId(), input.requestQuotes());
+                return request.isEmpty() ? unquoted("만들지")
+                    : done("created", user, tasks.createWatch(user, input.title(), input.instruction(), schedule, request).task().publicId());
             }
             Optional<TaskToolResult> tooMany = dailyLimit(schedule);
             if (tooMany.isPresent()) {
@@ -100,17 +107,35 @@ public class TaskAgentRequests implements TaskRequests {
 
     /**
      * 받은 칸만 바꾼다. 모델 단계, 시간대, 대화 방식, 놓친 실행 처리는 저장된 값 그대로다(스펙 DECISION23). 에이전트는 화면에서
-     * 고칠 때와 같게 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23).
+     * 고칠 때와 같게 기본 비서로 바뀐다(비서 중심 대화 스펙 DECISION23). 지켜보기는 사용자가 있는 실행만 고치고, 지시문을 바꾸면 바꿔 달라는 글을 인용으로
+     * 확인해 저장한 부탁에 더한다(condition-watch 설계 「만들기」, 「이어서 하기」).
      */
     @Override
-    public TaskToolResult update(CurrentUser user, String ref, TaskToolInput changes) {
+    public TaskToolResult update(CurrentUser user, Long originExecutionId, String ref, TaskToolInput changes, boolean unattended) {
         return withTarget(user, ref, taskId -> {
             TaskDetail current = tasks.get(user, taskId);
             Task task = current.task();
+            boolean watch = task.kind() == TaskKind.WATCH;
+            if (watch && unattended) {
+                return TaskToolResult.failed("user_only", "사람이 없는 실행에서는 지켜보는 일을 고칠 수 없다.");
+            }
+            List<Long> stored = task.requestMessageIds();
+            if (!stored.containsAll(changes.dropRequestIds())) {
+                return TaskToolResult.failed("request_ids", "drop_request_ids 에 이 작업에 저장하지 않은 번호가 있어 고치지 않았다.");
+            }
+            List<Long> quoted = watch && changes.instruction() != null ? quoted(user, originExecutionId, changes) : List.of();
+            if (watch && changes.instruction() != null && stored.containsAll(quoted)) {
+                return unquoted("고치지");
+            }
+            List<Long> request = Stream.concat(stored.stream().filter(id -> !changes.dropRequestIds().contains(id)), quoted.stream()).distinct().toList();
+            if (watch && (request.isEmpty() || request.size() > McpTaskTools.REQUESTS_MAX)) {
+                return TaskToolResult.failed("request_ids", "저장하는 부탁은 1개부터 " + McpTaskTools.REQUESTS_MAX + "개까지인데 고친 뒤에는 "
+                    + request.size() + "개라 고치지 않았다. 더는 맞지 않는 글만 빼고, 남는 글이 없으면 사용자의 새 글을 request_quotes 로 함께 준다.");
+            }
             ScheduleInput schedule = changes.cron() == null && changes.fireAt() == null
                 ? stored(task)
                 : schedule(changes.cron(), changes.fireAt(), serviceTime.zone());
-            if (task.kind() != TaskKind.WATCH && (changes.cron() != null || changes.fireAt() != null)) {
+            if (!watch && (changes.cron() != null || changes.fireAt() != null)) {
                 Optional<TaskToolResult> tooMany = dailyLimit(schedule);
                 if (tooMany.isPresent()) {
                     return tooMany.get();
@@ -124,7 +149,7 @@ public class TaskAgentRequests implements TaskRequests {
                 task.missedPolicy(),
                 changes.notifyPolicy() == null ? task.notifyPolicy() : notifyOf(changes.notifyPolicy()),
                 task.modelTier());
-            tasks.update(user, taskId, edited, task.contentHash());
+            tasks.update(user, taskId, edited, task.contentHash(), request);
             return done("updated", user, taskId);
         });
     }
@@ -159,6 +184,17 @@ public class TaskAgentRequests implements TaskRequests {
             }
             return TaskToolResult.ok(body);
         });
+    }
+
+
+    /** 이 실행의 대화에서 찾은 새 인용이다. 하나라도 찾지 못하면 빈 목록이다. */
+    private List<Long> quoted(CurrentUser user, Long originExecutionId, TaskToolInput changes) {
+        return typed.quoted(user.id(), executions.findById(originExecutionId).map(AgentExecution::conversationId).orElse(null), changes.requestQuotes());
+    }
+
+
+    private static TaskToolResult unquoted(String action) {
+        return TaskToolResult.failed("request_quotes", "새 글을 인용한 request_quotes 가 없거나, 이 대화에서 사용자가 직접 쓴 글에 그대로 들어 있지 않아 " + action + " 않았다.");
     }
 
 

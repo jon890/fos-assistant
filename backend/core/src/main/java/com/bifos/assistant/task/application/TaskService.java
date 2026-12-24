@@ -115,16 +115,17 @@ public class TaskService {
     /**
      * 조건 지켜보기를 만든다. 되풀이하는 시각만 받고, 켜진 되풀이 작업과 합친 하루 횟수가 상한을 넘으면 만들지 않는다(condition-watch 설계 「하루 한도」).
      *
+     * @param requestMessageIds 처음 부탁이 담긴 사용자 메시지 번호. 부르는 쪽이 확인했다
      * @throws ApiException 합계가 넘으면 {@code TASK_DAILY_LIMIT_REACHED}
      */
     @Transactional
-    public TaskDetail createWatch(CurrentUser user, String title, String instruction, ScheduleInput input) {
+    public TaskDetail createWatch(CurrentUser user, String title, String instruction, ScheduleInput input, List<Long> requestMessageIds) {
         lockForNewTask(user);
         Agent agent = requirePrimary(user);
         Schedule schedule = validated(input, clock.instant());
         requireRepeating(schedule);
         requireDailyRoom(user.id(), null, schedule.cron());
-        Task task = Task.watch(user.id(), agent.id(), title(title), instruction);
+        Task task = Task.watch(user.id(), agent.id(), title(title), instruction, requestMessageIds);
         task.reschedule(schedule.type(), schedule.cron(), null, schedule.next());
         return detailOf(tasks.save(task), agent);
     }
@@ -182,6 +183,19 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash) {
+        return update(user, taskId, input, baseHash, List.of());
+    }
+
+
+    /**
+     * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같되 지켜보기에 저장한 부탁도 바꾼다. 화면에서 고친 조건은 사용자가 보낸 메시지가 아니라 저장한
+     * 부탁과 어긋나므로, 부탁을 함께 주지 않으면 지켜보기의 지시문을 바꾸지 못한다(condition-watch 설계 「만들기」).
+     *
+     * @param requestMessageIds 새로 저장할 부탁 메시지 번호 전부. 부르는 쪽이 확인했다. 부탁을 바꾸지 않으면 빈 목록
+     * @throws ApiException 부탁 없이 지켜보기의 지시문을 바꾸면 {@code TASK_WATCH_INSTRUCTION_LOCKED}
+     */
+    @Transactional
+    public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash, List<Long> requestMessageIds) {
         Instant now = clock.instant();
         lockOwner(user);
         Task task = requireTaskForUpdate(user, taskId);
@@ -192,6 +206,11 @@ public class TaskService {
         boolean watch = task.kind() == TaskKind.WATCH;
         if (!watch) {
             requireRunnableCommand(agent, input.instruction());
+        }
+        if (watch && !requestMessageIds.isEmpty()) {
+            task.changeRequest(requestMessageIds);
+        } else if (watch && !input.instruction().equals(task.instruction())) {
+            throw new ApiException(ErrorCode.TASK_WATCH_INSTRUCTION_LOCKED, "the instruction of a watch changes only in the conversation");
         }
         // 지켜보기의 대화 방식, 알림, 놓친 실행은 종류가 정하므로 받은 값을 쓰지 않는다
         task.edit(agent.id(), title(input.title()), input.instruction(), watch ? task.conversationMode() : modeOf(input),
@@ -241,7 +260,8 @@ public class TaskService {
 
 
     /**
-     * {@link #resume(CurrentUser, UUID)} 와 같되 사용자가 없는 실행이면 사이트가 막아 멈춘 지켜보기를 켜지 않는다. 그 사이트에 다시 갈지는 사용자만 정한다.
+     * {@link #resume(CurrentUser, UUID)} 와 같되 사용자가 없는 실행이면 사이트가 막아 멈춘 지켜보기를 켜지 않는다. 그 사이트에 다시 갈지는 사용자만 정한다. 다시 켠 시각도
+     * 사용자가 켰을 때만 적는다.
      *
      * @param unattended 부른 것이 사용자가 없는 실행인가
      */
@@ -258,6 +278,9 @@ public class TaskService {
         }
         if (task.resume()) {
             task.moveNext(nextOf(task, now));
+            if (task.kind() == TaskKind.WATCH && !unattended) {
+                task.markResumed(now);
+            }
         }
         return detailOf(task);
     }

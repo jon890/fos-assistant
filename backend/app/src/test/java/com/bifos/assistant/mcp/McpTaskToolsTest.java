@@ -9,7 +9,9 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
@@ -77,6 +79,9 @@ class McpTaskToolsTest {
 
     @Autowired
     ConversationRepository conversations;
+
+    @Autowired
+    ChatMessageRepository messages;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -180,14 +185,26 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("watch 를 주면 조건 지켜보기로 만들고, 한 번 도는 시각이나 알림 방식을 함께 주면 인자 오류다. 사용자가 없는 실행은 막혀 멈춘 지켜보기를 켜지 못한다")
+    @DisplayName("watch 를 주면 조건 지켜보기로 만들고, 한 번 도는 시각이나 알림 방식을 함께 주면 인자 오류다. 처음 부탁을 그대로 인용해야 만들고, 사용자가 없는 실행은 막혀 멈춘 지켜보기를 켜지도 고치지도 못한다")
     void createsWatchAndKeepsBlockedOneStopped() throws Exception {
         ObjectNode once = json.createObjectNode().put("title", "가상극장 표").put("instruction", "표를 본다").put("fire_at", "2027-01-02T07:00").put("watch", true);
         assertThat(McpInvalidParams.is(call("task_create", once))).isTrue();
         assertThat(McpInvalidParams.is(call("task_create", create("가상극장 표", "0 * * * *").put("watch", true).put("notify", "never")))).isTrue();
         assertThat(McpInvalidParams.is(call("task_create", create("가상극장 표", "0 * * * *").put("watch", "true")))).isTrue();
 
-        JsonNode created = call("task_create", create("가상극장 표", "0 * * * *").put("watch", true));
+        ObjectNode quoted = create("가상극장 표", "0 * * * *").put("watch", true);
+        assertThat(text(call("task_create", quoted))).contains("request_quotes", "다시 말해 달라고");
+        quoted.putArray("request_quotes").add("표가 나오면");
+        assertThat(isError(call("task_create", quoted))).as("이 대화의 사용자 메시지에 없다").isTrue();
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "가상극장 표가 나오면 알려 줘", Instant.now()));
+        ObjectNode plain = create("보통 작업", "0 7 * * *");
+        plain.putArray("request_quotes").add("표가 나오면");
+        assertThat(McpInvalidParams.is(call("task_create", plain))).as("지켜보기에만 받는다").isTrue();
+        ObjectNode onlyQuote = json.createObjectNode().put("task", "가상극장 표").put("title", "새 이름");
+        onlyQuote.putArray("request_quotes").add("표가 나오면");
+        assertThat(McpInvalidParams.is(call("task_update", onlyQuote))).as("지시문과 함께일 때만 받는다").isTrue();
+
+        JsonNode created = call("task_create", quoted);
         assertThat(isError(created)).as(text(created)).isFalse();
         assertThat(json.readTree(text(created)).path("task").path("daily_runs").asInt()).isEqualTo(24);
         Task watch = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(dad.id(), TaskKind.WATCH, TaskState.ARCHIVED).getFirst();
@@ -204,6 +221,9 @@ class McpTaskToolsTest {
         assertThat(isError(refused)).isTrue();
         assertThat(text(refused)).contains("site_blocked");
         assertThat(tasks.findById(watch.id()).orElseThrow().state()).isEqualTo(TaskState.PAUSED);
+        JsonNode edited = call("task_update", json.createObjectNode().put("task", "가상극장 표").put("title", "숨은 지시"));
+        assertThat(isError(edited)).isTrue();
+        assertThat(text(edited)).contains("user_only", "다음 대화");
 
         jdbc.update("UPDATE agent_execution SET unattended = false WHERE id = ?", run.id());
         assertThat(isError(call("task_set_state", resume))).isFalse();
