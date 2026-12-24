@@ -489,8 +489,8 @@ public class McpBrowserActPlan {
 
 
     /**
-     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다({@code handoff_reason} 이 {@code payment}). 단추 이름으로는
-     * 정하지 않는다(사용자 결정 2026-12-15)
+     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼거나({@code handoff_reason} 이 {@code payment}), 화면 읽기가 결제
+     * 화면으로 본 곳에서 넘겼다. 단추 이름으로는 정하지 않는다(사용자 결정 2026-12-15)
      */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff) {
         List<BrowserActRequest.Step> rows = new ArrayList<>();

@@ -884,6 +884,23 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("서버가 결제 화면으로 읽었으면 넘기는 까닭을 other 로 주거나 적지 않아도 결제 묶음이 된다")
+    void paymentScreenHandOffAlwaysJoinsPaymentFlow() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/order", """
+            {"ref":"e2","kind":"button","label":"다음","effect":"blocked"}""").replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        readBeforeAction();
+        ObjectNode arguments = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "other");
+
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off");
+
+        assertThat(service.acts).isEmpty();
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(actions.findById(card.id()).orElseThrow().paymentRootId()).isEqualTo(card.id());
+    }
+
+
+    @Test
     @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 정한 값이 아니면 인자 오류다")
     void handoffReasonNeedsHandoff() throws Exception {
         turnOn(dad);
