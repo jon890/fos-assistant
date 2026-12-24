@@ -130,6 +130,19 @@ class CardLoginFinishTest {
     }
 
 
+    @ParameterizedTest(name = "화면 {0}")
+    @EnumSource(Screen.class)
+    @DisplayName("비서가 보던 탭이 닫혀 확인하지 않고 지나갔을 때만 그렇다고 알려, 닫는 쪽이 탭을 다시 묻지 않게 한다")
+    void tellsWhenPassedForGoneTab(Screen screen) {
+        entry(screen, LoginStep.UNKNOWN);
+        viewed(LoginStep.UNKNOWN, false);
+        judged(JudgeStatus.DONE);
+
+        assertThat(finish.confirmApproval(browser(OWNER), KEY, screen == Screen.NO_TAB ? null : STUCK, ORIGIN, () -> screen == Screen.STUCK_GONE))
+            .isEqualTo(screen == Screen.STUCK_GONE);
+    }
+
+
     static Stream<Object[]> verdicts() {
         return Stream.of(Screen.LOGIN_TAB, Screen.STUCK_TAB).flatMap(screen -> Stream.of(
             new Object[] {screen, JudgeStatus.DONE, false, null},

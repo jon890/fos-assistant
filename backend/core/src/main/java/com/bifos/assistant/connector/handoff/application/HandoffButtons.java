@@ -216,10 +216,10 @@ public class HandoffButtons {
             return HandoffCloseView.of(handoffs.close(action, false, closed)
                 ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
         }
-        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need() == HandoffNeed.LOGIN && proof == LoginProof.ASK) {
-            logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), () -> tabGone(action));
-        }
         HandoffNeed need = action.handoff().need();
+        // 탭이 닫혀 화면을 확인하지 않고 지나갔으면 아래에서 탭을 다시 묻지 않는다. 그사이 답이 바뀌면 확인하지 않은 로그인을 마친 것으로 닫는다
+        boolean passedGone = outcome == HandoffCloseOutcome.DONE && need == HandoffNeed.LOGIN && proof == LoginProof.ASK
+            && logins.confirmApproval(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId(), () -> tabGone(action));
         // 아래의 플러그인 확인이 로그인 기록을 끝내므로 그 전에 읽는다
         boolean loggedIn = outcome == HandoffCloseOutcome.DONE && need == HandoffNeed.LOGIN
             && (proof == LoginProof.CONFIRMED || logins.loggedIn(keys.of(action), handoffId));
@@ -240,7 +240,7 @@ public class HandoffButtons {
             // 이미 닫혔거나 그사이 이어 할 일이 생겼다. 줄을 다시 읽어 판정한다. 닫혔으면 이미 닫혔다고, then 이 참이 됐으면 지금 닫기 규칙대로 답한다
             return view(user, conversationId, handoffId, outcome);
         }
-        Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
+        Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action, passedGone) : Optional.empty();
         Optional<String> screenNote = outcome == HandoffCloseOutcome.DONE ? loginTurns.resumeNote(action) : Optional.empty();
         // 탭이 닫혀 로그인됐는지 볼 화면이 없으면, 이어 가더라도 로그인을 마친 것으로 남기지 않는다
         boolean unconfirmed = proof == LoginProof.UNCONFIRMED
@@ -450,6 +450,12 @@ public class HandoffButtons {
 
     /** 이어 갈 수 없는 까닭의 알림 줄이다. 이어 갈 수 있으면 비어 있다. 탭 확인이 CDP 를 부르므로 트랜잭션 밖에서 부른다. [이어 하기] 판정({@link StoppedWorkReads})도 쓴다. */
     Optional<String> blocked(ConnectorAction action) {
+        return blocked(action, false);
+    }
+
+
+    /** @param knownGone 남긴 탭이 닫힌 것을 이미 확인했다. 참이면 탭을 다시 묻지 않는다 */
+    private Optional<String> blocked(ConnectorAction action, boolean knownGone) {
         if (action.risk() == ToolRisk.PURCHASE && action.status() == ActionStatus.WAITING
             && action.handoff().tab() == null && action.handoff().need() != HandoffNeed.PAYMENT_AUTH) {
             return Optional.of(PURCHASE_SCREEN_MISSING);
@@ -461,7 +467,7 @@ public class HandoffButtons {
         if (!connected) {
             return Optional.of(CONNECTION_GONE);
         }
-        return tabGone(action) ? Optional.of(TAB_GONE) : Optional.empty();
+        return knownGone || tabGone(action) ? Optional.of(TAB_GONE) : Optional.empty();
     }
 
 

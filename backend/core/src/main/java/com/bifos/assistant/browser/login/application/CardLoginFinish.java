@@ -37,15 +37,17 @@ public class CardLoginFinish {
      * @param stuckTab 넘기기가 남긴 탭. 없으면 null
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
      * @param stuckGone 넘기기가 남긴 탭이 닫혔는가. 닫혔으면 확인할 화면이 없어 지나가고, 부르는 쪽이 이어 갈 수 없다고 닫는다
+     * @return 넘기기가 남긴 탭이 닫혀 화면을 확인하지 않고 지나갔으면 참. 탭이 닫혔는지는 다시 물으면 답이 달라질 수 있어(브라우저가 내려가는 중이면 모름이 거짓이다) 부르는
+     * 쪽은 이 답을 그대로 쓴다
      * @throws ApiException 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
-    public void confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin, BooleanSupplier stuckGone) {
+    public boolean confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin, BooleanSupplier stuckGone) {
         if (stuckTab != null && origin != null) {
             prepare(browserKey, key, stuckTab, origin);
         }
         LoginEntry entry = logins.entry(browserKey, key).orElse(null);
         if (entry == null || entry.finished) {
-            return;
+            return false;
         }
         if (!entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
             log.info("card login finish refused site={} reason=busy", entry.site);
@@ -55,22 +57,26 @@ public class CardLoginFinish {
             // 앞서 이어서 하기를 골랐지만 카드가 닫히지 않았을 수 있다. 다시 확인하는 길에서는 그 표시를 쓰지 않는다
             entry.trusted = false;
             if (entry.ended || entry.finished || entry.reenter || entry.unsaved) {
-                return;
+                return false;
             }
             if (entry.tab != null) {
                 if (returnedWithoutValues(entry) || entry.unconfirmed()) {
                     requireDone(entry, logins.confirmApproval(entry).orElse(null));
                 }
-                return;
+                return false;
             }
             if (returnedWithoutValues(entry)) {
                 throw notDone(entry, "provider returned without site credentials");
             }
-            if (stuckTab == null || LoginEntry.asksValues(entry.stuckStep) || stuckGone.getAsBoolean()) {
-                return;
+            if (stuckTab == null || LoginEntry.asksValues(entry.stuckStep)) {
+                return false;
+            }
+            if (stuckGone.getAsBoolean()) {
+                return true;
             }
             judging.forgetUnfinished(entry, stuckTab);
             requireDone(entry, judging.statusOn(entry, stuckTab).orElse(null));
+            return false;
         } finally {
             entry.lock.unlock();
         }
