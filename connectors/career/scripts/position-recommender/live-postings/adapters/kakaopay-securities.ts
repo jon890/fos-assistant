@@ -51,8 +51,11 @@ export async function readKakaopaySecuritiesUrls(
     if (typeof count !== "number" || !Array.isArray(results))
       throw new Error("목록 응답의 꼴이 다르다");
     read += results.length;
-    for (const { addressKey } of results)
-      if (addressKey) urls.add(`${HOST}/job_posting/${addressKey}`);
+    for (const { addressKey } of results) {
+      if (typeof addressKey !== "string" || !addressKey)
+        throw new Error("목록 응답의 꼴이 다르다");
+      urls.add(`${HOST}/job_posting/${addressKey}`);
+    }
     if (read >= count) return [...urls];
     if (results.length === 0)
       throw new Error(`전체 ${count}건 가운데 ${read}건만 왔다`);

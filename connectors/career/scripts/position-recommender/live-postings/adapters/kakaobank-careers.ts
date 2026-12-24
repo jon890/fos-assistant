@@ -65,7 +65,11 @@ export async function readKakaoBankNotices(
     };
     if (!Array.isArray(list) || typeof paging?.totalPages !== "number")
       throw new Error("목록 응답의 꼴이 다르다");
-    for (const notice of list) notices.set(notice.recruitNoticeSn, notice);
+    for (const notice of list) {
+      if (typeof notice.recruitNoticeSn !== "number")
+        throw new Error("목록 응답의 꼴이 다르다");
+      notices.set(notice.recruitNoticeSn, notice);
+    }
     if (pageNumber >= paging.totalPages) return [...notices.values()];
   }
   throw new Error(`목록이 ${MAX_PAGES}쪽을 넘는다`);

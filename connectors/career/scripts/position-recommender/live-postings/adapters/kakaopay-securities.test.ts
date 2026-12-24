@@ -32,3 +32,13 @@ test("목록이 404 이거나 중간에 끊기면 공고 0건으로 보지 않�
     readKakaopaySecuritiesUrls(async (n) => pages[n - 1]),
   ).rejects.toThrow("전체 3건 가운데 2건만 왔다");
 });
+
+test("공고 주소를 만들 칸이 없는 항목이 있으면 0건으로 보지 않고 실패로 알린다", async () => {
+  await expect(
+    readKakaopaySecuritiesUrls(async () => ({
+      ok: true,
+      status: 200,
+      text: JSON.stringify({ count: 1, results: [{}] }),
+    })),
+  ).rejects.toThrow("꼴이 다르다");
+});

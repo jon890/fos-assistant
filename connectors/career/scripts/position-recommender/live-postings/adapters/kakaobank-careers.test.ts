@@ -62,6 +62,13 @@ test("목록이 404 이거나 꼴이 다르면 공고 0건으로 보지 않고 �
   await expect(
     readKakaoBankNotices(async () => ({ ok: true, status: 200, data: {} })),
   ).rejects.toThrow("꼴이 다르다");
+  await expect(
+    readKakaoBankNotices(async () => ({
+      ok: true,
+      status: 200,
+      data: { paging: { totalPages: 1 }, list: [{}] },
+    })),
+  ).rejects.toThrow("꼴이 다르다");
 });
 
 test("진행 중인 공고가 정말 없으면 실패 없이 0건이다", async () => {
