@@ -231,19 +231,38 @@ async function readCurrent(
           entry?.site !== site ||
           !Number.isSafeInteger(entry.id) ||
           !Number.isSafeInteger(entry.revision) ||
-          typeof entry.content !== "string",
+          typeof entry.content !== "string" ||
+          [
+            entry.includesHeard,
+            entry.sectionChanged,
+            entry.rejectedBefore,
+          ].some((mark) => typeof mark !== "boolean"),
       )
     )
       throw new Error("조회 결과의 사이트, 경로와 버전을 확인한다.");
     return JSON.stringify(
       entries.map(
-        ({ id, revision, site, kind, filePath, section, content }) => ({
+        ({
           id,
           revision,
           site,
           kind,
           filePath,
           section,
+          includesHeard,
+          sectionChanged,
+          rejectedBefore,
+          content,
+        }) => ({
+          id,
+          revision,
+          site,
+          kind,
+          filePath,
+          section,
+          includesHeard,
+          sectionChanged,
+          rejectedBefore,
           content,
         }),
       ),
