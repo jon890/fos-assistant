@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { SCHEMAS, envelopeMetadata } from "./api-contract.ts";
+import {
+  SCHEMAS,
+  envelopeMetadata,
+  type InvestorTradingResponse,
+  type MarketIndicatorCandlePageResponse,
+} from "./api-contract.ts";
 import type { Tossinvest } from "./client.ts";
 import { TossinvestError } from "./errors.ts";
 import { officialFields } from "./official-response.ts";
@@ -87,13 +92,14 @@ export function registerIndicatorTools(
         `/api/v1/market-indicators/${encodeURIComponent(symbol)}/candles`,
         { query },
       );
+      const result = officialFields(
+        envelope.result,
+        SCHEMAS.MarketIndicatorCandlePageResponse,
+      ) as MarketIndicatorCandlePageResponse;
       return {
-        result: officialFields(
-          envelope.result,
-          SCHEMAS.MarketIndicatorCandlePageResponse,
-        ),
+        result,
         metadata: envelopeMetadata(envelope),
-        nextBefore: envelope.result.nextBefore,
+        nextBefore: result.nextBefore,
       };
     },
   );
@@ -122,13 +128,14 @@ export function registerIndicatorTools(
         `/api/v1/market-indicators/${encodeURIComponent(symbol)}/investor-trading`,
         { query },
       );
+      const result = officialFields(
+        envelope.result,
+        SCHEMAS.InvestorTradingResponse,
+      ) as InvestorTradingResponse;
       return {
-        result: officialFields(
-          envelope.result,
-          SCHEMAS.InvestorTradingResponse,
-        ),
+        result,
         metadata: envelopeMetadata(envelope),
-        nextUntil: envelope.result.nextUntil,
+        nextUntil: result.nextUntil,
       };
     },
   );

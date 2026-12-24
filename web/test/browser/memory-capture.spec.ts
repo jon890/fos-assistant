@@ -1,6 +1,10 @@
 import { expect, test } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
-import { clickAndWaitForResponse, seedTaskKnowledge } from "./helpers.ts";
+import {
+  clickAndWaitForResponse,
+  seedTaskKnowledge,
+  seedTaskProposal,
+} from "./helpers.ts";
 import {
   cleanupMemories,
   createMemory,
@@ -469,68 +473,109 @@ test("대화의 요령 줄에서 작업 지식을 열고 수정 이력을 확인
   }
 });
 
-test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 요령과 합친다", async ({
+test("사이트의 내 설정을 줄마다 고치고 검토 전 제안을 거두며 붙일 절이 없는 설정은 정리 후보에서 보관한다 @both", async ({
   page,
-}) => {
+}, testInfo) => {
+  const { conversationId } = await createConversation(page, "내 설정 검사");
+  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
+  const site = "example-org";
   const ids: number[] = [];
-  const entries = [
-    ["검색", "search", "검색 메뉴를 연다."],
-    ["상세", "details", "상세 메뉴를 연다."],
-    ["저장", "save", "저장 메뉴를 연다."],
-    ["이력", "history", "이력 메뉴를 연다."],
-  ] as const;
+  let proposalId: number | undefined;
   try {
-    for (const [title, section, content] of entries) {
-      const { conversationId } = await createConversation(
-        page,
-        `요령 정리 ${title}`,
-      );
-      ids.push(
-        await seedTaskKnowledge(TEST_EMAIL, conversationId, title, content, {
-          site: "example-org",
-          section,
-        }),
-      );
-    }
+    const setting = await seedTaskKnowledge(
+      TEST_EMAIL,
+      conversationId,
+      "배송 방법",
+      "묶음 배송을 고른다",
+      { site, section: "search" },
+    );
+    ids.push(setting);
+    const unplaced = await seedTaskKnowledge(
+      TEST_EMAIL,
+      conversationId,
+      "없어진 절",
+      "알림을 받지 않는다",
+      { site: "naver-shopping", section: `gone-${suffix}` },
+    );
+    ids.push(unplaced);
+    proposalId = await seedTaskProposal(TEST_EMAIL, {
+      site,
+      section: "search",
+      content: `위쪽 메뉴에서 검색을 연다. ${suffix}`,
+    });
+
     await page.goto("/memory?knowledge");
+    await page
+      .getByRole("button", { name: "example.org", exact: true })
+      .click();
+    const item = page.locator(`#task-knowledge-${setting}`);
+    await expect(item.getByTestId("overlay-lines")).toContainText(
+      "배송 방법: 묶음 배송을 고른다",
+    );
+    await item.getByRole("button", { name: "고치기" }).click();
+    const first = item.getByRole("group", { name: "1번째 줄" });
+    await first.getByLabel("종류").selectOption({ label: "하지 않기" });
+    await first.getByLabel("고른 것").fill("https://example.org 를 연다");
+    const path = new RegExp(`^/api/task-knowledge/${setting}$`);
+    const save = item.getByRole("button", { name: "저장", exact: true });
+    const refused = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        path.test(new URL(response.url()).pathname),
+    );
+    await save.click();
+    expect((await refused).status()).toBe(400);
+    await expect(item.getByRole("alert")).toContainText("웹 주소");
+    await first.getByLabel("고른 것").fill("빠른 배송을 고르지 않는다");
+    await item.getByRole("button", { name: "줄 더하기" }).click();
+    await expect(save).toBeDisabled();
+    const second = item.getByRole("group", { name: "2번째 줄" });
+    await second.getByLabel("무엇에 관한 것").fill("정렬");
+    await second.getByLabel("고른 것").fill("최신순을 고른다");
+    const saved = await clickAndWaitForResponse(page, save, "PATCH", path);
+    expect(saved.status()).toBe(200);
+    const lines = item.getByTestId("overlay-lines").getByRole("listitem");
+    await expect(lines).toHaveCount(2);
+    await expect(lines.nth(0)).toContainText("하지 않기");
+    await expect(lines.nth(0)).toContainText("빠른 배송을 고르지 않는다");
+    await expect(lines.nth(1)).toContainText("정렬: 최신순을 고른다");
+
+    const proposal = page
+      .getByTestId("own-proposal")
+      .filter({ hasText: `위쪽 메뉴에서 검색을 연다. ${suffix}` });
+    await expect(proposal).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const withdrawn = await clickAndWaitForResponse(
+      page,
+      proposal.getByRole("button", { name: "거두기" }),
+      "DELETE",
+      new RegExp(`^/api/task-knowledge/proposals/${proposalId}$`),
+    );
+    expect(withdrawn.status()).toBe(204);
+    proposalId = undefined;
+    await expect(proposal).toHaveCount(0);
+
     const candidates = page.getByRole("region", {
       name: "정리 후보",
       exact: true,
     });
-    const keep = candidates.getByRole("button", { name: "검색", exact: true });
-    await keep.click();
-    const kept = await clickAndWaitForResponse(
+    await expect(candidates).toContainText("붙일 절이 없음");
+    await candidates
+      .getByRole("button", { name: "없어진 절", exact: true })
+      .click();
+    const orphan = page.locator(`#task-knowledge-${unplaced}`);
+    const archived = await clickAndWaitForResponse(
       page,
-      page.getByRole("button", { name: "그대로 두기" }),
+      orphan.getByRole("button", { name: "보관", exact: true }),
       "POST",
-      new RegExp(`^/api/task-knowledge/${ids[0]}/review$`),
+      new RegExp(`^/api/task-knowledge/${unplaced}/review$`),
     );
-    expect(kept.status()).toBe(204);
-    await expect(keep).toHaveCount(0);
-
-    await candidates.getByRole("button", { name: "상세", exact: true }).click();
-    await page.getByRole("button", { name: "다른 요령과 합치기" }).click();
-    await page
-      .getByRole("combobox", { name: "합친 본문을 남길 요령" })
-      .selectOption(String(ids[2]));
-    const content = "상세 화면에서 저장 메뉴를 연다.";
-    await page.getByRole("textbox", { name: "합쳐서 남길 내용" }).fill(content);
-    const merged = await clickAndWaitForResponse(
-      page,
-      page.getByRole("button", { name: "합치고 이 요령 보관" }),
-      "POST",
-      new RegExp(`^/api/task-knowledge/${ids[1]}/review$`),
-    );
-    expect(merged.status()).toBe(204);
-    const archived = page.locator(`#task-knowledge-${ids[1]}`);
-    await expect(archived.getByText("보관됨", { exact: true })).toBeVisible();
-    await expect(
-      candidates.getByRole("button", { name: "상세", exact: true }),
-    ).toHaveCount(0);
-    const target = page.locator(`#task-knowledge-${ids[2]}`);
-    await target.getByRole("button", { name: "저장", exact: true }).click();
-    await expect(target.getByText(content, { exact: true })).toBeVisible();
+    expect(archived.status()).toBe(204);
+    await expect(orphan.getByText("보관됨", { exact: true })).toBeVisible();
+    await expect(candidates).toHaveCount(0);
   } finally {
+    if (proposalId)
+      await page.request.delete(`/api/task-knowledge/proposals/${proposalId}`);
     for (const id of ids)
       await page.request.delete(`/api/task-knowledge/${id}`);
   }
