@@ -418,8 +418,9 @@ test("도는 답을 다시 묻는 사이에 보낸 글이 거절돼도 도는 �
     await other.route("**/api/chat/stream", async (route) => {
       await held;
       await route.fulfill({
-        status: 503,
-        json: { code: "HERMES_UNAVAILABLE", message: "거절된 보내기" },
+        // 5xx 는 서버가 받았을 수도 있다고 보므로 확실한 거절인 4xx 로 답한다.
+        status: 400,
+        json: { code: "INVALID_REQUEST", message: "거절된 보내기" },
       });
     });
     const sent = other.waitForRequest("**/api/chat/stream");
