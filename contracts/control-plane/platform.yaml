@@ -577,6 +577,7 @@ components:
       - AI_SUBSCRIPTION
       - ADMIN_MODELS
       - EXECUTION
+      - RESULT_MESSAGE
       - null
     NotificationView:
       type: object
@@ -596,7 +597,7 @@ components:
         targetId:
           type: string
           nullable: true
-          description: 대화와 작업은 공개 식별자, 실행 기록은 루트 실행 번호를 십진수로 적은 문자열이다. 목록 화면이거나 갈 곳이 없으면 null 이다
+          description: 대화와 작업은 공개 식별자, 실행 기록과 결과 메시지는 루트 실행 번호를 십진수로 적은 문자열이다. 목록 화면이거나 갈 곳이 없으면 null 이다
         createdAt:
           type: string
           format: date-time
