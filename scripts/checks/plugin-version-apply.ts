@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 버전 봇(plugin-version.yml)이 VERSION_APPLY 로 부른다. 조각을 버전에 반영한 뒤 버전에서 나오는 계약 자료를 다시 만든다.
+// 버전 봇(version-plugin.yml)이 VERSION_APPLY 로 부른다. 조각을 버전에 반영한 뒤 버전에서 나오는 계약 자료를 다시 만든다.
 //
 //   node scripts/checks/plugin-version-apply.ts apply [--date YYYY-MM-DD]
 //
