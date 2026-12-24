@@ -68,6 +68,7 @@ const disconnected = {
   secretPrefixes: {},
   values: {},
   checkedAt: null,
+  lastUsedAt: null,
   bindings: [],
   undeclaredTools: 0,
 };
@@ -170,15 +171,25 @@ test("연결 다시 확인은 확인 시각을 갱신하고, 실패하면 준비
       /\/connections\/demo-notes\/check$/,
     );
 
-  await test.step("성공하면 확인 시각이 바뀐다", async () => {
-    reply = { json: { ...ready, checkedAt: "2026-10-01T12:00:00Z" } };
+  const lastUsed = page.getByTestId("connection-last-used");
+
+  await test.step("성공하면 확인 시각이 바뀌고, 비서가 쓴 연결에만 마지막 사용 시각이 보인다", async () => {
+    reply = {
+      json: {
+        ...ready,
+        checkedAt: "2026-10-01T12:00:00Z",
+        lastUsedAt: "2026-10-01T03:05:00Z",
+      },
+    };
     await page.goto(`/connections/${DEMO_ID}`);
     await expect(badge).toHaveText("연결됨");
     await expect(check).toHaveAttribute("data-variant", "outline");
+    await expect(lastUsed).toHaveCount(0);
     const before = await page.getByText(/마지막 확인:/).textContent();
     await press();
     expect(checks).toBe(1);
     await expect(page.getByText(/마지막 확인:/)).not.toHaveText(before!);
+    await expect(lastUsed).toHaveText(/^마지막 사용: .*12:05$/);
     await expect(badge).toHaveText("연결됨");
     await expect(check).toBeEnabled();
   });
