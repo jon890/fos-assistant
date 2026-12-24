@@ -16,6 +16,7 @@ import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,6 +66,7 @@ public class TaskSuggestResults {
     public static final Duration REPEAT_LOOKBACK = Duration.ofDays(31);
     /** 예약 카드의 근거 앞머리다. 뒤에 가장 오래된 부탁의 메시지 번호를 붙인다. 비서가 쓸 수 있는 근거 종류에는 없다. */
     private static final String REPEAT_BASIS = "repeat:";
+    private static final DateTimeFormatter ASKED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd E HH:mm", Locale.KOREAN);
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 로그에 찍을 수 있는 읽은 기록의 꼴이다. 번호라 사용자 글이 아니다. */
@@ -194,7 +196,7 @@ public class TaskSuggestResults {
 
     /**
      * 비서 제안 실행의 입력이다. 오늘 날짜와 요일, 이어서 하기에 있는 일, 최근 끝난 일, 지난 제안, 범주를 넣는다. 사용자 글과 모델이 쓴 값이 든 구역은 {@code <external-data>} 로
-     * 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 준다.
+     * 감싼다(rule-57). 기억 문맥은 지시문의 Memory 구역이 준다. 예약 카드의 재료가 있으면 지난 부탁, 반복 예약 작업, 쉬는 예약 제안도 넣는다.
      */
     static String input(SuggestContext context, Instant now, ZoneId zone, String zoneName) {
         var today = now.atZone(zone).toLocalDate();
@@ -206,6 +208,9 @@ public class TaskSuggestResults {
         section(input, "지난 제안", context.past().stream()
             .map(card -> "- " + card.title() + " (근거 " + card.basis() + ", " + pastState(card.state()) + ")")
             .toList());
+        if (context.repeats().present()) {
+            repeats(input, context.repeats(), zone);
+        }
         input.append("\n\n범주\n").append(context.categories().stream()
             .map(category -> "- " + category.id() + ": " + category.label())
             .collect(Collectors.joining("\n")));
@@ -213,9 +218,28 @@ public class TaskSuggestResults {
     }
 
 
+    /** 예약 카드의 재료 세 구역이다. 줄 수는 재료를 모은 쪽이 정해 여기서 자르지 않는다. */
+    private static void repeats(StringBuilder input, SuggestContext.Repeats repeats, ZoneId zone) {
+        whole(input, "지난 부탁", IntStream.range(0, repeats.asks().size()).mapToObj(index -> {
+            SuggestContext.Ask ask = repeats.asks().get(index);
+            return SuggestContext.Repeats.number(index) + " " + ASKED_AT.format(ask.at().atZone(zone)) + " " + ask.text();
+        }).toList());
+        whole(input, "반복 예약 작업", repeats.tasks().stream()
+            .map(task -> "- " + task.title() + " (cron " + task.cron() + (task.paused() ? ", 멈춤)" : ")"))
+            .toList());
+        whole(input, "쉬는 예약 제안", repeats.resting().stream()
+            .map(card -> "- " + card.title() + " (" + card.until().atZone(zone).toLocalDate() + " 까지)")
+            .toList());
+    }
+
+
     private static void section(StringBuilder input, String title, List<String> lines) {
-        List<String> shown = lines.stream().limit(SECTION_MAX).toList();
-        input.append("\n\n").append(title).append('\n').append(shown.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", shown)));
+        whole(input, title, lines.stream().limit(SECTION_MAX).toList());
+    }
+
+
+    private static void whole(StringBuilder input, String title, List<String> lines) {
+        input.append("\n\n").append(title).append('\n').append(lines.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", lines)));
     }
 
 

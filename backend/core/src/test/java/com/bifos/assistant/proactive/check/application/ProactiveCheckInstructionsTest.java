@@ -3,7 +3,10 @@ package com.bifos.assistant.proactive.check.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
+import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,6 +70,37 @@ class ProactiveCheckInstructionsTest {
 
 
     @Test
+    @DisplayName("예약 카드 지시의 예시 카드는 서버 해석으로 읽혀 부탁 번호 셋이 남고 근거 칸은 비어 있어도 받는다")
+    void repeatExampleCardParses() {
+        String rules = ProactiveCheckInstructions.REPEAT_RULES;
+        String example = rules.substring(rules.lastIndexOf('\n') + 1);
+
+        SuggestionBlock.Read read = SuggestionBlock.read("<task-suggestions>{\"cards\": [" + example + "]}</task-suggestions>", Set.of("life"));
+
+        assertThat(read.dropped()).isEmpty();
+        assertThat(read.cards()).singleElement().satisfies(card -> {
+            assertThat(card.asks()).hasSize(3);
+            assertThat(card.title()).endsWith("둘까요?");
+            assertThat(card.goal()).contains("매주 월요일 아침 8시", "예약 작업을 만들어 줘");
+        });
+    }
+
+
+    @Test
+    @DisplayName("예약 카드 지시는 지난 부탁이 있을 때만 붙고, 없으면 비서 제안 지시는 예전 글 그대로다")
+    void repeatRulesOnlyWithAsks() {
+        SuggestContext none = SuggestContext.EMPTY;
+        SuggestContext.Ask ask = new SuggestContext.Ask(1L, Instant.parse("2026-12-14T00:00:00Z"), "할 일 정리해 줘");
+        SuggestContext some = new SuggestContext(null, List.of(), List.of(), List.of(), List.of(),
+            new SuggestContext.Repeats(List.of(ask), List.of(), List.of()));
+
+        assertThat(ProactiveCheckInstructions.taskSuggest(none)).isEqualTo(ProactiveCheckInstructions.TASK_SUGGEST_RULES);
+        assertThat(ProactiveCheckInstructions.taskSuggest(some)).startsWith(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
+            .endsWith(ProactiveCheckInstructions.REPEAT_RULES);
+    }
+
+
+    @Test
     @DisplayName("제안 지시는 세 칸과 읽은 곳 기록, 건너뛴 기록의 칸 이름을 모두 담는다")
     void suggestRulesCarryGrounding() {
         assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES).contains("evidence", "why", "offer", "readIds", "readFrom", "skipped");
@@ -109,7 +143,7 @@ class ProactiveCheckInstructionsTest {
     @Test
     @DisplayName("제안 지시에는 특정 서비스나 사이트 이름을 조건으로 적지 않는다")
     void suggestRulesNameNoService() {
-        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES.toLowerCase())
+        assertThat((ProactiveCheckInstructions.TASK_SUGGEST_RULES + ProactiveCheckInstructions.REPEAT_RULES).toLowerCase())
             .doesNotContain("gmail", "naver", "네이버", "coupang", "쿠팡", "kakao", "카카오");
     }
 }

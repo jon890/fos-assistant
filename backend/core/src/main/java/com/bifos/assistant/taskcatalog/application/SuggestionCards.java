@@ -64,6 +64,7 @@ public class SuggestionCards {
     private final LiveProperties<TaskSuggestProperties> properties;
     private final TaskSuggestResults results;
     private final CatalogBasisLedger bases;
+    private final RepeatAskFacts repeatAsks;
     private final ResumeCards resumeCards;
     private final FinishedWorkService finishedWork;
     private final SuggestTargets targets;
@@ -238,7 +239,7 @@ public class SuggestionCards {
     }
 
 
-    /** 제안 실행의 입력 재료다. 이어서 하기와 끝난 일을 읽지 못하면 그 구역만 비운다. */
+    /** 제안 실행의 입력 재료다. 이어서 하기와 끝난 일을 읽지 못하면 그 구역만 비운다. 예약 카드는 쉬는 제안 구역이 따로 있어 지난 제안에서 뺀다. */
     private SuggestContext context(CurrentUser user) {
         Instant now = clock.instant();
         List<String> openWorks = quietly(() -> resumeCards.names(user), "이어서 하기", user.id());
@@ -250,7 +251,7 @@ public class SuggestionCards {
         List<SuggestContext.PastCard> past = new ArrayList<>();
         for (ProactiveCheck check : results.since(user.id(), now.minus(PAST)).reversed()) {
             if (check.status() == CheckStatus.SUCCEEDED && check.outcome() == CheckOutcome.FINDINGS) {
-                results.cardsOf(check).forEach(card -> past.add(
+                results.cardsOf(check).stream().filter(card -> !card.repeat()).forEach(card -> past.add(
                     new SuggestContext.PastCard(card.title(), card.basis(), CatalogBasisLedger.state(controls.get(card.id())))));
             }
         }
@@ -258,7 +259,7 @@ public class SuggestionCards {
             .mapToObj(index -> new SuggestContext.Category(UseCaseCategories.IDS.get(index), UseCaseCategories.LABELS.get(index)))
             .toList();
         return new SuggestContext(dayStart(now), openWorks, finished, past.stream().limit(PAST_MAX).toList(), categories,
-            SuggestContext.Repeats.NONE);
+            repeatAsks.of(user, now, controls));
     }
 
 

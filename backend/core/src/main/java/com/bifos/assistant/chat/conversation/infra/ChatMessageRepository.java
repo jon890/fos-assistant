@@ -167,6 +167,29 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
         Instant after);
 
 
+    /**
+     * 그 사람이 그 시각부터 보내 비서의 답을 연 메시지를 최근 것부터 읽는다. 개수는 {@code pageable} 이 정한다. 답을 다시 받아 실행이 여럿이어도 한 번이다.
+     *
+     * <p>예약 작업이 스킬로 맡긴 실행도 {@code question_message_id} 를 채우므로, 사람이 시작하지 않은 실행이 하나라도 이어진 메시지는 뺀다. 지운 대화도
+     * 뺀다.
+     */
+    @Query("""
+            select m from ChatMessage m
+            where m.senderUserId = :userId
+                and m.role = com.bifos.assistant.chat.conversation.domain.type.MessageRole.USER
+                and m.createdAt >= :since
+                and exists (select c.id from Conversation c
+                    where c.id = m.conversationId and c.userId = :userId and c.deletedAt is null)
+                and m.id in (select e.questionMessageId from AgentExecution e
+                    where e.userId = :userId and e.startedAt >= :since and e.questionMessageId is not null)
+                and m.id not in (select u.questionMessageId from AgentExecution u
+                    where u.userId = :userId and u.startedAt >= :since and u.questionMessageId is not null
+                        and (u.unattended = true or u.fromUnattendedWork = true))
+            order by m.createdAt desc, m.id desc
+            """)
+    List<ChatMessage> findAsksSince(@Param("userId") Long userId, @Param("since") Instant since, Pageable pageable);
+
+
     /** 그 실행이 남긴 메시지가 이미 있는지 본다. */
     boolean existsByExecutionId(Long executionId);
 
