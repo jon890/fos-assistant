@@ -19,6 +19,8 @@ import { useComposerInput } from "./use-composer-input";
 import { useComposerOutgoing } from "./use-composer-outgoing";
 import { useOutgoingNavigation } from "./use-outgoing-navigation";
 import {
+  DIRECT_PHOTOS,
+  isDocumentName,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
 } from "./composer-attachment-utils";
@@ -103,6 +105,9 @@ export function Composer(props: Props) {
   } = composerInput;
   const canAttachText = acceptsAttachments && readsDocuments !== false;
   const remaining = MAX_MESSAGE_LENGTH - value.length;
+  const photoCount = items.filter(
+    (item) => item.status !== "error" && !isDocumentName(item.file.name),
+  ).length;
 
   useEffect(() => {
     onBlockingChange?.(blocking);
@@ -147,6 +152,15 @@ export function Composer(props: Props) {
           className="mb-2 text-xs text-muted-foreground"
         >
           {pickNotice}
+        </p>
+      ) : null}
+
+      {photoCount > DIRECT_PHOTOS ? (
+        <p
+          data-testid="many-photos-notice"
+          className="mb-2 text-xs text-muted-foreground"
+        >
+          앞 {DIRECT_PHOTOS}장을 먼저 보고 나머지는 하나씩 열어 봐요
         </p>
       ) : null}
 
