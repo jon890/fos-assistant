@@ -241,12 +241,12 @@
 | `src/themes/packs/` | 테마 팩 파일. 팩마다 두 밝기의 색과 그림자, 유리, 글자 크기, 모서리, 기본 단추와 입력칸의 높이 |
 | `src/themes/theme-pack.ts` | 팩이 가져야 하는 값의 종류 |
 | `src/themes/default-theme-pack.ts` | 기본 팩의 이름. 물유리다 |
-| `src/themes/appearance.ts` | 고른 팩과 투명도 줄이기를 두는 쿠키의 이름과 읽는 규칙 |
+| `src/themes/appearance.ts` | 계정의 팩과 이 기기의 쿠키로 첫 화면의 팩과 투명도를 정하는 규칙 |
 | `src/components/shell/appearance.tsx` | 지금 보이는 팩과 투명도, 저장 중인 요청. 화면을 옮겨도 남게 화면 틀 위에 둔다 |
 | `src/themes/generated/` | 생성기가 팩 파일에서 만든 CSS 변수와 팩 목록. 커밋하지 않는다 |
 | `src/app/globals.css` | 팩의 변수와 Tailwind 클래스의 연결, 유리 클래스(`.glass`), 움직임, 비서 캐릭터와 에이전트의 색 |
 
-레이아웃이 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 쿠키는 `/api/appearance/` 의 라우트가 응답 헤더로 쓴다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
+레이아웃이 내 정보의 팩과 쿠키를 읽어 `<html>` 에 `data-theme-pack` 과 `data-transparency` 를 붙이고, 사용자가 고르면 `AppearanceProvider` 가 바로 바꾼다. 팩은 `/api/appearance/` 의 라우트가 계정에 저장한 뒤 쿠키에도 쓰고, 투명도는 쿠키에만 쓴다. 쿠키가 계정과 다르면 화면이 뜬 뒤 한 번 맞춘다. 밝기는 `dark` 클래스가 정한다. 속성은 레이아웃과 `AppearanceProvider`, "화면 모양" 의 미리보기만 쓴다. 다른 화면 코드는 팩의 이름과 속성을 쓰지 않는다.
 개발 서버를 띄운 채 팩을 고쳤으면 `pnpm theme-packs` 로 다시 만든다. 근거는 [ADR-20261224 / theme-packs](adr/ADR-20261224-theme-packs.md) 가 갖는다.
 
 토큰 이름은 shadcn 의 이름 체계를 쓴다. 옛 이름과의 대응표와 근거는 [ADR-023](adr/ADR-023-화면-컴포넌트는-shadcn-ui-를-저장소에-복사해-쓴다.md) 이 갖는다.

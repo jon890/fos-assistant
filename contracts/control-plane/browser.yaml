@@ -211,6 +211,13 @@ paths:
       - browser
       operationId: screen
       parameters:
+      - name: handoffId
+        in: query
+        required: false
+        description: 화면을 넘긴 카드의 번호다. 주면 그 카드가 가리키는 브라우저를 연다. 남의 카드이거나 닫힌 카드이면 BROWSER_SCREEN_CLOSED 다. 답 안의 화면 크게 보기처럼 카드가 없으면 뺀다
+        schema:
+          type: string
+          format: uuid
       - name: url
         in: query
         required: false
@@ -254,6 +261,14 @@ paths:
       tags:
       - browser
       operationId: input
+      parameters:
+      - name: handoffId
+        in: query
+        required: false
+        description: 화면을 열 때 준 카드의 번호다. 그 카드로 연 화면이 없으면 BROWSER_SCREEN_CLOSED 다. 카드 없이 연 화면이면 뺀다
+        schema:
+          type: string
+          format: uuid
       requestBody:
         content:
           application/json:
