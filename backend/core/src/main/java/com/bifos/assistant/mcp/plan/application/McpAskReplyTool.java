@@ -10,6 +10,7 @@ import com.bifos.assistant.orchestration.domain.AskContent;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +48,8 @@ public class McpAskReplyTool {
             return notAllowed();
         }
         try {
-            RunOrigin replier = new RunOrigin(caller.fromUnattendedWork(), Boolean.TRUE.equals(origin.viewOnly()));
+            RunOrigin replier = new RunOrigin(caller.fromUnattendedWork(), Boolean.TRUE.equals(origin.viewOnly()),
+                origin.quotaScope() == QuotaScope.EVALUATION);
             if (!replies.reply(caller.user().id(), origin.conversationId(), origin.questionMessageId(), replier, workId, askId, answers)) {
                 return notAllowed();
             }

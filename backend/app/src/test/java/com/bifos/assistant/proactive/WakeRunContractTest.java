@@ -237,7 +237,7 @@ class WakeRunContractTest extends ProactiveTestSupport {
 
     private ProactiveCheck startAndWait(CurrentUser user, Agent agent) {
         Long[] id = new Long[1];
-        checkService.startScheduled(user, agent.code(), saved -> id[0] = saved.id());
+        checkService.startScheduled(user, agent.code(), false, saved -> id[0] = saved.id());
         try {
             awaitIdle();
         } catch (InterruptedException ex) {
