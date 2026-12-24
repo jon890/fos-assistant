@@ -74,27 +74,49 @@ class SharedInstructionsComposeTest {
     void sectionsPerScope() {
         List<String> all = List.of(
             "답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능",
-            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "이어서 할 일", "작업 마무리");
+            "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "기억", "개인 지식", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
 
         assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).isEqualTo(all);
         assertThat(headings(shared.compose(GROUP, InstructionScope.SCHEDULED, false)))
-            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "이어서 할 일").contains(t)).toList());
+            .isEqualTo(all.stream().filter(t -> !List.of("최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "딸린 기록 맞추기", "이어서 할 일").contains(t)).toList());
         assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false))).isEqualTo(all.subList(0, all.indexOf("최신 정보와 출처")));
     }
 
 
     @Test
-    @DisplayName("이어서 할 일 절은 범위와 상관없이 사람이 시작한 일의 답이라고 할 때만 정해진 자리에 들고, 나머지 절은 그대로다")
-    void nextStepHabitSectionFollowsCaller() {
+    @DisplayName("딸린 기록 맞추기 절과 이어서 할 일 절은 범위와 상관없이 사람이 시작한 일의 답이라고 할 때만 정해진 자리에 함께 들고, 나머지 절은 그대로다")
+    void personStartedSectionsFollowCaller() {
+        List<String> personStarted = List.of("딸린 기록 맞추기", "이어서 할 일");
         for (InstructionScope scope : InstructionScope.values()) {
             List<String> without = headings(shared.compose(GROUP, scope, false));
             List<String> with = headings(shared.compose(GROUP, scope, true));
 
-            assertThat(without).doesNotContain("이어서 할 일");
-            assertThat(with).contains("이어서 할 일").filteredOn(title -> !"이어서 할 일".equals(title)).isEqualTo(without);
+            assertThat(without).doesNotContainAnyElementsOf(personStarted);
+            assertThat(with).containsAll(personStarted).filteredOn(title -> !personStarted.contains(title)).isEqualTo(without);
         }
-        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).containsSubsequence("개인 지식", "이어서 할 일", "작업 마무리");
-        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, true))).endsWith("이 서비스의 기능", "이어서 할 일");
+        assertThat(headings(shared.compose(GROUP, InstructionScope.CONVERSATION, true))).containsSubsequence("개인 지식", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리");
+        assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, true))).endsWith("이 서비스의 기능", "딸린 기록 맞추기", "이어서 할 일");
+    }
+
+
+    @Test
+    @DisplayName("딸린 기록 맞추기 절은 서버가 보는 key 앞머리, 고르기 전 쓰기 금지, 모르는 금액 묻기, 적지 않을 값을 정하고 서비스 이름을 적지 않는다")
+    void linkedRecordsSectionKeepsBoundaries() {
+        assertThat(MemoryInstructions.LINKED_RECORDS)
+            .contains("linked-record-", "next-step-linked-record", "사용자가 고르기 전에는 지출과 일정을 고치지도 지우지도 새로 넣지도 않는다",
+                "모르는 금액을 지어내지 않는다", "주문번호, 예매번호, 배송지, 연락처, 카드 번호, 결제 수단은 적지 않는다", "결제, 취소, 환불 요청, 다시 예매를 하지 않고")
+            .doesNotContain("쿠팡", "네이버", "토스", "타임트리", "구글", "CGV");
+        assertThat(InstructionSections.of(InstructionSectionKey.LINKED_RECORDS).qualityBundles()).containsExactly("linked-change");
+    }
+
+
+    @Test
+    @DisplayName("맞추기 카드가 있는 답에는 이어서 할 일 카드를 따로 두지 않고, 작업 마무리도 다른 일을 권하지 않으며 묶음을 남겼는지 본다")
+    void linkedRecordsComeBeforeNextStepHabit() {
+        assertThat(MemoryInstructions.LINKED_RECORDS).contains("이 카드가 이어서 할 일보다 먼저다", "맞추기는 이어서 할 일로 남기지 않는다");
+        assertThat(MemoryInstructions.NEXT_STEP_HABIT).contains("딸린 기록 맞추기 절의 카드가 있는 답에는 카드를 따로 두지 않는다",
+            "앞 예매를 대신하는 새 예매면 묻지 않고 하기로 적힌 습관도 바로 하지 않고 그 절을 따른다");
+        assertThat(MemoryInstructions.WORK_WRAPUP).contains("딸린 기록 맞추기나 이어서 할 일의 카드", "딸린 기록 묶음을 남겼는지 본다");
     }
 
 

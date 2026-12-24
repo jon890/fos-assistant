@@ -74,6 +74,8 @@ class NextStepHabitTurnTest {
     private static final String HABIT = "이어서 할 일: 장부 적기";
     private static final String OTHER = "장부를 두는 곳";
     private static final String SECTION = "# 이어서 할 일\n\n";
+    /** 이어서 할 일 절과 같은 답에만 드는 「딸린 기록 맞추기」 절이다(docs/features/proactive/linked-change/design.md 의 「두 절의 순서」). */
+    private static final String LINKED_SECTION = "# 딸린 기록 맞추기\n\n";
 
     @Autowired
     MemoryService memoryService;
@@ -266,7 +268,7 @@ class NextStepHabitTurnTest {
         List<HermesRunCommand> sent = stub().received();
         assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
         assertThat(sent).allSatisfy(command -> assertThat(command.instructions())
-            .contains(SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE)
+            .contains(LINKED_SECTION, SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE)
             .doesNotContain(TurnIntent.OWN_RESULT_RULE, "이어서 할 일이 있으면 진행한다")
             .as("기억을 쓰지 못하는 답이라 기억 절은 없다").doesNotContain("# 기억\n\n"));
         assertThat(sent.getLast().instructions()).contains("이 결과 때문에 일을 새로 맡기거나 같은 도구를 다시 부르지 않는다");
@@ -282,7 +284,7 @@ class NextStepHabitTurnTest {
         assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
         assertThat(sent).allSatisfy(command -> assertThat(command.instructions())
             .contains(TurnIntent.OWN_RESULT_RULE)
-            .doesNotContain(SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE));
+            .doesNotContain(LINKED_SECTION, SECTION, HABIT, TurnIntent.FULL_ANSWER_RULE));
     }
 
 
@@ -465,6 +467,7 @@ class NextStepHabitTurnTest {
         assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
         assertThat(sent).extracting(command -> command.instructions().contains(HABIT)).containsExactly(first, retried);
         assertThat(sent).as("이어서 할 일 절").extracting(command -> command.instructions().contains(SECTION)).containsExactly(first, retried);
+        assertThat(sent).as("딸린 기록 맞추기 절").extracting(command -> command.instructions().contains(LINKED_SECTION)).containsExactly(first, retried);
         assertThat(sent).allSatisfy(command -> assertThat(command.instructions()).contains(OTHER));
         assertThat(latest().startedFromUnattendedWork(executions::findById)).isEqualTo(!retried);
     }
@@ -474,6 +477,7 @@ class NextStepHabitTurnTest {
     private void assertHabit(boolean seen) {
         assertThat(lastInstructions().contains(HABIT)).as("지시문에 습관 문서가 드는지").isEqualTo(seen);
         assertThat(lastInstructions().contains(SECTION)).as("지시문에 이어서 할 일 절이 드는지").isEqualTo(seen);
+        assertThat(lastInstructions().contains(LINKED_SECTION)).as("지시문에 딸린 기록 맞추기 절이 드는지").isEqualTo(seen);
         assertThat(latest().startedFromUnattendedWork(id -> Optional.empty())).as("실행 줄에 적힌 값").isEqualTo(!seen);
     }
 

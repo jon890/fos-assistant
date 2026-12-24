@@ -8,6 +8,7 @@ import com.bifos.assistant.user.domain.GroupSetting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,9 @@ public class SharedInstructions {
      * 「# 작업 지식」 절에서 그룹이 고친 본문 뒤에 붙이는 줄이다. 관리자가 고치거나 지우지 못한다. 지우면 공통 요령을 먼저 읽은 비율 측정이 뜻을 잃는다
      * ({@code docs/features/browser/browser-playbook/spec.md} 의 DECISION2, DECISION3, DECISION5, DECISION20).
      */
+    /** 범위로 정하지 않고 사람이 시작한 일의 답에만 넣는 절이다. */
+    private static final Set<InstructionSectionKey> PERSON_STARTED = Set.of(InstructionSectionKey.LINKED_RECORDS, InstructionSectionKey.NEXT_STEP_HABIT);
+
     static final String BROWSER_GUIDE = """
         화면 도구(탭 열기, 화면 읽기, 화면 사진, 누르기, 화면 조작)를 이 실행에서 처음 쓰기 전에 task_knowledge_read 의 site 에 browser 를 주어 브라우저 공통 요령을 읽는다. 이 대화의 앞 답에서 이미 읽었으면 다시 읽지 않는다.
         요령이 서로 다르면 개인 사이트 요령, 사이트 playbook, 개인 공통 요령, 브라우저 공통 순으로 따른다.
@@ -42,15 +46,15 @@ public class SharedInstructions {
      *
      * <p>읽지 못한 줄은 그 절만 기본값으로 조립하고 경고를 남긴다. 실행을 멈추면 그 그룹의 모든 대화가 멈추고, 보호 문장은 기본값에 있다(설계 DECISION4).
      *
-     * <p>「이어서 할 일」 절은 범위만으로 정할 수 없어 부르는 쪽이 정한다. 사람이 맡긴 일이 질문을 올리면 그 결과 답은 {@code PROACTIVE} 범위로 돌고, 예약 작업에서
+     * <p>「딸린 기록 맞추기」 와 「이어서 할 일」 절은 범위만으로 정할 수 없어 부르는 쪽이 정한다. 사람이 맡긴 일이 질문을 올리면 그 결과 답은 {@code PROACTIVE} 범위로 돌고, 예약 작업에서
      * 이어진 로그인 뒤 답은 {@code CONVERSATION} 범위로 돈다({@code docs/features/proactive/next-step-habit/design.md} 의 「맡긴 일의 결과 답」).
      *
      * @param groupId 요청자의 그룹. null 이면 줄을 읽지 않고 모든 절이 기본값이다
-     * @param nextStepHabit 사람이 시작한 일의 대화 답이나 결과 답인가
+     * @param personStartedAnswer 사람이 시작한 일의 대화 답이나 결과 답인가
      */
-    public String compose(Long groupId, InstructionScope scope, boolean nextStepHabit) {
+    public String compose(Long groupId, InstructionScope scope, boolean personStartedAnswer) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
-        return compose(groupId, rows, scope, nextStepHabit);
+        return compose(groupId, rows, scope, personStartedAnswer);
     }
 
 
@@ -64,10 +68,10 @@ public class SharedInstructions {
     }
 
 
-    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean nextStepHabit) {
+    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
-            if (section.key() == InstructionSectionKey.NEXT_STEP_HABIT ? nextStepHabit : section.appliesTo(scope)) {
+            if (PERSON_STARTED.contains(section.key()) ? personStartedAnswer : section.appliesTo(scope)) {
                 String body = currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
                     body += "\n" + BROWSER_GUIDE + "\n공용 playbook: " + playbooks.all().stream()

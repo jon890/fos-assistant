@@ -26,6 +26,7 @@ public enum InstructionSectionKey {
     REPORTED_PROBLEM,
     MEMORY,
     PERSONAL_KNOWLEDGE,
+    LINKED_RECORDS,
     NEXT_STEP_HABIT,
     WORK_WRAPUP;
 
