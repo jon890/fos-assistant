@@ -383,12 +383,15 @@ class BrowserLoginsUnjudgedTest {
                 new LoginScreenDigest.Element(3, "button", "submit", "", "로그인")),
             List.of())));
         judge.answer.set(CREDENTIALS_ANSWER);
-        LoginCardState card = settled(key);
+        settled(key);
+        // 까닭은 카드가 나갈 때 붙으므로, 펼친 뒤 웹이 다시 읽는 카드로 본다
+        LoginCardState card = logins.view(browser(OWNER), key, STUCK, ORIGIN);
 
         assertThat(filled).isEmpty();
         assertThat(savedValues).isEmpty();
         assertThat(held).containsOnly((byte)0);
-        assertThat(card.refusedReason()).isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+        assertThat(card.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+        assertThat(card.fields()).as("옮겨 간 사이트의 칸은 보이지 않는다").isEmpty();
     }
 
 
