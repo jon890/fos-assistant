@@ -459,6 +459,35 @@ class ChildExecutionRunnerTest {
 
 
     @Test
+    @DisplayName("맡긴 실행과 부모 없이 맡긴 실행 모두 모델 지시에 자료가 없으면 묻지 않고 없다고 돌려주라는 안내가 들어간다")
+    void delegatedRunsAreToldToReportMissingDataInsteadOfAsking() {
+        CurrentUser dad = member("child-dad@example.com", "child-dad");
+        Conversation conversation = conversationOf(dad, "child-dad");
+        AgentExecution parent = parentOf(dad, conversation, "child-dad");
+        stub().willReturn(completed("run-child", "기존 할 일이 없다"));
+
+        child(dad, conversation, parent, "child-dad", "이번 주 할 일을 찾아라");
+        children.runUnparented(
+            dad,
+            conversation,
+            children.startableAgent(dad, "child-dad"),
+            "다음 주 할 일을 찾아라",
+            DelegationKey.of("child-dad", "session", "session", "call-unparented"),
+            null,
+            false,
+            execution -> {
+            },
+            (execution, runId) -> {
+            },
+            () -> false);
+
+        assertThat(stub().received()).hasSize(2).allSatisfy(command -> assertThat(command.instructions()).contains(
+            "사람에게 묻는 것은 사람만 할 수 있는 일이나 사용자가 정할 선택뿐이다",
+            "찾을 자료가 없으면 묻지 않고 없다고 결과로 돌려준다"));
+    }
+
+
+    @Test
     @DisplayName("자식이 실패해도 실행 줄이 FAILED로 남고 부모의 흐름을 끊지 않는다")
     void childFailureLeavesRunRowFailedWithoutBreakingParentFlow() {
         CurrentUser dad = member("child-dad@example.com", "child-dad");
