@@ -123,7 +123,6 @@ const EXCLUDED: [string, string][] = [
 
 /** 화면 전체가 완화하지 않는 화면이다. 맛 펼침에도 값이 붙지 않아야 한다. */
 const GUARDED: [string, string][] = [
-  ["추가 인증 화면", `<h2>인증번호 입력</h2>${option("top")}`],
   ["주문서 제목", `<h2>주문서</h2>${option("top")}`],
   [
     "결제 확정 단추가 있는 화면",
@@ -142,10 +141,6 @@ const GUARDED: [string, string][] = [
       `<button type="button">${name}</button>${option("top")}`,
     ],
   ),
-  [
-    "비밀 칸과 같은 묶음",
-    `<fieldset><input type="password" aria-label="비밀번호">${option("top")}</fieldset>`,
-  ],
 ];
 
 /** 늦게 뜨는 광고처럼 맨 앞에 링크 둘을 끼운다. 뒤 요소의 번호가 모두 밀린다. */

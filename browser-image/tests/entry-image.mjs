@@ -56,7 +56,7 @@ async function press(label, { before, change = {} } = {}) {
   });
   assert.equal(went.code, undefined, "여는 항목 화면으로 가기 실패");
   await until(() => page.evaluate("document.readyState === 'complete'"));
-  // 결제 실행 링크가 있는 화면은 일반 인증 화면과 분리한다.
+  // 결제 실행 링크가 있는 화면은 일반 화면과 분리한다.
   const content =
     label === "결제하기"
       ? html + '<a href="javascript:void(window.paid=1)">결제하기</a>'

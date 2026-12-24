@@ -57,7 +57,9 @@ const PERSON_ACTION =
   MONEY_HANDOFF +
   "주문 내역, 배송 조회처럼 보기만 하는 링크는 그대로 누른다. " +
   "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. " +
-  "추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로 넘긴다. " +
+  "비밀번호나 인증번호를 누르는 숫자 단추와 앱 승인을 기다리는 화면도 누르지 않고 사람에게 넘긴다. 틀리면 계정이 잠길 수 있어 시험 삼아 누르거나 되풀이하지 않는다. " +
+  "인원, 좌석, 날짜, 수량의 숫자 단추와 약관 체크 칸은 직접 누른다. " +
+  "결제를 보낸 뒤의 추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로, 그 밖의 본인 인증은 type identity 로 넘긴다. " +
   "사람 확인, 그림 글자, 본인 인증처럼 스스로 진행할 수 없는 화면이면 글로 안내하거나 다른 길을 권하지 말고 browser_handoff 로 지금 화면을 넘긴다. " +
   "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
   HANDOFF_CARD +
@@ -506,7 +508,7 @@ export const texts: Readonly<Record<string, string>> = {
   "purchase.not_granted.next":
     "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 조건이 갖춰지면 서버가 바로 주문 준비를 시작한다.",
   "purchase.verify.message":
-    "추가 인증이 필요하다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
+    "결제를 보냈다. 결제 단추를 다시 누르지 않는다. 지금 화면을 확인해 비밀번호, 인증번호, 앱 승인처럼 사람이 할 결제 인증이 남았으면 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다. 아니면 주문 내역으로 결과를 확인한다. 확인하기 전에는 완료로 알리지 않는다.",
   "purchase.checkout_page.message":
     "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
   "purchase.unverified.message":

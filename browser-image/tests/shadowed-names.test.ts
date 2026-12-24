@@ -100,8 +100,8 @@ const NAMES = [
   "checked",
 ];
 
-/** 열 개보다 적어 비밀 칸 옆에 있을 때만 키패드로 보는 단추 묶음이다. */
-const KEYPAD =
+/** 비밀 칸 옆에 놓는 숫자 단추 묶음이다. */
+const NUMBERS =
   '<div class="pad"><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">확인</button></div>';
 
 /** 이름을 줄 칸(hidden)을 양식에 넣은 화면이다. */
@@ -128,8 +128,8 @@ const SCREENS: Record<string, (field: string) => string> = {
     `<h3>이체</h3><ul><li><a href="/transfer">이체</a></li><li><form>${field}찾기</form></li></ul><h3>조회</h3><h3>카드</h3>`,
   "숨긴 라디오가 양식 바로 아래에 있는 주문서": (field) =>
     `<form action="/order">${field}<input type="radio" name="way" style="display:none">카드<p>합계 0원</p><button>결제하기</button></form>`,
-  "비밀번호 양식 앞뒤의 키패드": (field) =>
-    `<div>${KEYPAD}<form>${field}<input type="password" name="secret"></form>${KEYPAD}</div>`,
+  "비밀번호 양식 앞뒤의 숫자 단추": (field) =>
+    `<div>${NUMBERS}<form>${field}<input type="password" name="secret"></form>${NUMBERS}</div>`,
   "금액 단위가 옆 양식에 적힌 결제 화면": (field) =>
     `<div><p>합계 0원</p><button>결제하기</button></div><div><input name="due" value="12"><form>${field}만원</form></div>`,
   "결제 단추인 양식": (field) =>
@@ -138,7 +138,7 @@ const SCREENS: Record<string, (field: string) => string> = {
     `<form role="button" aria-expanded="false" aria-haspopup="listbox">${field}펼치기</form><form role="radio" aria-checked="true">${field}하나</form>
      <form role="switch" aria-checked="false">${field}알림</form><div role="tablist"><form role="tab">${field}첫째</form></div>
      <form role="link" onclick="void 0">${field}이동</form><form role="button">${field}닫기</form>`,
-  "키마다 양식인 키패드": (field) =>
+  "키마다 양식인 숫자 단추": (field) =>
     `<div>${Array.from({ length: 10 }, (_, key) => `<form role="button">${field}${key}</form>`).join("")}</div>`,
   "편집기인 양식과 편집기를 품은 양식": (field) =>
     `<form contenteditable="true" title="메모">${field}적은 글</form><form>${field}바로 적은 글<div contenteditable="true" title="본문">글</div><button type="button">첨부</button></form>`,
@@ -288,36 +288,6 @@ test(
   },
 );
 
-test(
-  "비밀번호 양식 옆의 키패드는 칸 이름이 이웃 요소의 속성 이름과 같아도 비서가 누르지 못한다",
-  { skip: !process.env.TEST_CHROMIUM, timeout: 30_000 },
-  async (t) => {
-    const session = await open(t);
-    for (const name of [
-      "plain",
-      "nextElementSibling",
-      "previousElementSibling",
-    ])
-      for (const side of ["뒤", "앞"]) {
-        const form = `<form><input type="hidden" name="${name}"><input type="password"></form>`;
-        await show(
-          session,
-          `<main>${side === "뒤" ? form + KEYPAD : KEYPAD + form}</main>`,
-        );
-        const { elements } = await run(session, READS["읽기"], name);
-        const keys = elements.filter(
-          (row: { kind: string }) => row.kind === "button",
-        );
-        assert.equal(keys.length, 4);
-        for (const { label, delegatable, effect } of keys)
-          assert.deepEqual(
-            { delegatable, effect },
-            { delegatable: undefined, effect: "locked" },
-            `${name}, 키패드가 양식 ${side}, ${label}`,
-          );
-      }
-  },
-);
 
 test(
   "읽은 뒤에 붙은 양식의 shadow DOM 비밀번호 칸이 글자로 바뀌면 칸 이름이 nodeType 이어도 사진을 찍지 않는다",

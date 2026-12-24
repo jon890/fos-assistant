@@ -219,14 +219,10 @@ test(
     );
 
     await t.test(
-      "팝업 안을 굴려야 보이는 단추는 알리고, 꺼진 단추와 비밀 키패드는 알리지 않는다",
+      "팝업 안을 굴려야 보이는 단추는 알리고, 꺼진 단추는 알리지 않는다",
       async () => {
-        const keys = Array.from(
-          { length: 10 },
-          (_, n) => `<button>${n}</button>`,
-        );
         await open(`<main>${MORE}</main><div class="pop" role="dialog" aria-label="안내" style="${DIM}">
-          <button disabled>꺼짐</button><button aria-disabled="true">흐림</button><div>${keys.join("")}</div>
+          <button disabled>꺼짐</button><button aria-disabled="true">흐림</button>
           <div style="height:200px;overflow:auto"><p style="height:900px">긴 안내</p>${CLOSE}</div></div>`);
         assert.deepEqual(names(await press("더보기")), ["닫기"]);
       },

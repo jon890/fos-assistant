@@ -209,7 +209,7 @@ async function visibleFrames(session: CDPSession, top: Tree, rules: SiteRules) {
 }
 
 /**
- * 최상위 화면의 읽기 값에 끼워진 화면의 글과 요소를 더한다. 어느 화면이든 결제, 주문, 이체, 인증 신호가 있거나 읽지 못한 화면이 있으면 더하지
+ * 최상위 화면의 읽기 값에 끼워진 화면의 글과 요소를 더한다. 어느 화면이든 결제, 주문, 이체 신호가 있거나 읽지 못한 화면이 있으면 더하지
  * 않는다. 바깥에 이체 금액이 있고 안쪽에 확인 단추만 있는 화면을 나눠 판정하면 잠글 단추를 놓치기 때문이다.
  */
 export async function mergeFrames(

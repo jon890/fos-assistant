@@ -130,7 +130,7 @@ export const screenParts = () => {
   const SECRET_AUTOCOMPLETE =
     /current-password|new-password|one-time-code|cc-/i;
   const SECRET_LABEL =
-    /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
+    /비밀\s*번호|결제\s*암호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
   /** 이름이 비밀 칸의 이름인가. */
   const secretName = (name) => SECRET_LABEL.test(name);
   /** 비밀번호, 인증번호, 카드 칸인가. 값이 화면에 보이는지는 보지 않는다. */

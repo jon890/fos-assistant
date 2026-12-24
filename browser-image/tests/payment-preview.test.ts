@@ -151,6 +151,95 @@ refused.push(
     "바로 주문",
   ]),
 );
+// 화면에 고정된 층 안의 관람 인원 네 줄(줄마다 1부터 8), 계열사 고르기 칸, 안내 글의 금액, 꺼진 0원 결제 단추가 한 화면에 있는 예매다.
+// 인원을 고른 뒤 "선택" 을 누르면 좌석표 창이 결제 단추를 덮고, 창에서 좌석을 누르면 가려진 결제 단추가 0원인 채로 켜지고,
+// "선택완료" 를 누르면 창이 닫히고 결제 단추에 금액이 생긴다
+const people = ["일반", "청소년", "우대", "경로"]
+  .map(
+    (kind) =>
+      `<li><strong>${kind}</strong><div>${Array.from({ length: 8 }, (_, i) => button(String(i + 1), `aria-label="${i + 1} 선택"`)).join("")}</div></li>`,
+  )
+  .join("");
+const idlePay = `<button type="button" id="pay" disabled onclick="${paid}">0원 결제하기</button>`;
+const seats = (hidden = "") =>
+  `<div id="map" role="dialog" aria-modal="true" aria-label="좌석 선택" ${hidden} style="position:fixed;inset:0;background:#fff">
+  <button type="button" onclick="${paid};done.disabled=false;pay.disabled=false">H10</button>${button("H11")}
+  <button type="button" id="done" disabled onclick="${paid};map.hidden=true;pay.textContent='13,000원 결제하기'">선택완료</button>${button("닫기")}${button("인원변경")}</div>`;
+const booking = (pay = idlePay, extra = "") =>
+  `<h2>인원/좌석</h2><div style="position:fixed;top:40px;left:0"><ul>${people}</ul><button type="button" onclick="${paid};map.hidden=false">선택</button></div>
+  <p>조조는 1,000원 할인됩니다</p>${extra}<div>${pay}</div>
+  <footer><select aria-label="계열사 바로가기"><option>계열사 바로가기</option><option>계열사 A</option></select></footer>`;
+refused.push(
+  [
+    "포인트로 다 내서 0원인 켜진 결제 단추",
+    booking(idlePay.replace(" disabled", "")),
+    "선택",
+  ],
+  [
+    "꺼졌지만 0원이라고 적지 않은 결제 단추",
+    booking(idlePay.replace("0원 ", "")),
+    "선택",
+  ],
+  [
+    "꺼진 0원 단추 옆에 켜진 결제 단추가 하나 더 있음",
+    booking(idlePay, button("결제하기")),
+    "선택",
+  ],
+  [
+    "꺼진 0원 단추가 있는 주문서",
+    booking(idlePay, "<h3>결제 수단</h3>"),
+    "선택",
+  ],
+  [
+    "꺼진 0원 단추와 비밀번호 칸",
+    booking(idlePay, '<input type="password" aria-label="비밀번호">'),
+    "선택",
+  ],
+  [
+    "켜진 0원 결제 단추를 덮은 확인 창의 확인",
+    booking(
+      idlePay.replace(" disabled", ""),
+      `<div role="dialog" style="position:fixed;inset:0;background:#fff">진행할까요?${button("확인")}</div>`,
+    ),
+    "확인",
+  ],
+  [
+    "금액이 생긴 결제 단추를 덮은 확인 창의 확인",
+    booking(
+      idlePay.replace(" disabled", "").replace("0원", "15,000원"),
+      `<div role="dialog" style="position:fixed;inset:0;background:#fff">15,000원을 결제하시겠습니까?${button("확인")}</div>`,
+    ),
+    "확인",
+  ],
+  [
+    "처음 읽을 때부터 켜진 0원 결제 단추를 덮은 좌석표 창",
+    booking(idlePay.replace(" disabled", ""), seats()),
+    "H10",
+  ],
+  [
+    "좌석표 창이 뜬 채 0원 결제 단추가 켜지고 확인 창이 새로 뜸",
+    booking(idlePay, seats()),
+    "H10",
+    (page) =>
+      page.evaluate(
+        "document.getElementById('pay').disabled = false; document.body.insertAdjacentHTML('beforeend', '<div role=dialog>0원을 결제하시겠습니까?</div>')",
+      ),
+  ],
+  [
+    "꺼진 0원 단추를 덮은 창 안의 비밀번호 칸 옆 단추",
+    booking(
+      idlePay,
+      `<div role="dialog" style="${layer}"><input type="password" aria-label="결제 비밀번호">${button("확인")}</div>`,
+    ),
+    "확인",
+  ],
+  [
+    "읽은 뒤 0원 결제 단추가 켜짐",
+    booking(),
+    "선택",
+    (page) => page.evaluate("document.getElementById('pay').disabled = false"),
+  ],
+);
 const allowed: Case[] = [
   ["좌석", `${button("F11")}${button("F12")}${empty}`, "F12"],
   ["인원 늘리기", `<p>성인 0명</p>${button("+")}${empty}`, "+"],
@@ -182,33 +271,53 @@ test(
       executablePath: process.env.TEST_CHROMIUM,
     });
     t.after(() => browser.close());
-    /** 구매를 맡지 않은 비서가 읽은 대로 누른 뒤 [끝낸 단계 수, 단추가 처리된 횟수] 를 준다. */
-    const press = async ([, html, label, later]: Case) => {
+    const open = async (html: string, assigned = false) => {
       const context = await browser.newContext({ offline: true });
-      try {
-        await context.route("**/*", (route) =>
-          route.fulfill({
-            contentType: "text/html; charset=utf-8",
-            body: `<!doctype html><title>예매</title>${html}`,
-          }),
-        );
-        const page = await context.newPage();
-        page.setDefaultTimeout(3000);
-        const driver = playwrightDriver(
-          page,
-          await context.newCDPSession(page),
-          engine,
-        );
-        await page.goto("https://tickets.example.org/booking");
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<!doctype html><title>예매</title>${html}`,
+        }),
+      );
+      const page = await context.newPage();
+      page.setDefaultTimeout(3000);
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+        assigned,
+      );
+      await page.goto("https://tickets.example.org/booking");
+      /** 비서가 읽은 대로 누른 뒤 [끝낸 단계 수, 단추가 처리된 횟수] 를 준다. */
+      const click = async (label: string, later?: Case[3]) => {
         const seen = await driver.read();
         const rows = screenRows(seen, () => true);
         const row = rows.find((each) => each.label === label) as ScreenRow;
         assert.ok(row, `목록에 없다: ${rows.map((each) => each.label)}`);
+        // 인원 단추처럼 이름이 같은 것이 여럿이면 Control Plane 처럼 읽은 목록을 함께 보내 번호로 고른다
+        const same = rows.filter((each) => each.label === label);
+        const target = {
+          ...targetRow(row),
+          ...(same.length > 1 && {
+            rows: rows.map((each) => [
+              each.ref,
+              each.kind,
+              each.label,
+              each.human,
+            ]),
+          }),
+        };
         await later?.(page);
         const act = parseAct({
           documentUrl: seen.url,
           document: seen.document,
-          steps: [{ action: "click", effect: "write", target: targetRow(row) }],
+          steps: [
+            {
+              action: "click",
+              effect: assigned ? "delegated" : "write",
+              target,
+            },
+          ],
         })!;
         const { done } = await runAct(
           driver,
@@ -218,8 +327,15 @@ test(
           () => 60_000,
         );
         return [done, await page.evaluate("window.paid ?? 0")];
+      };
+      return { click, close: () => context.close() };
+    };
+    const press = async ([, html, label, later]: Case) => {
+      const screen = await open(html);
+      try {
+        return await screen.click(label, later);
       } finally {
-        await context.close();
+        await screen.close();
       }
     };
     for (const each of refused)
@@ -230,5 +346,23 @@ test(
       await t.test(`합계가 0원이면 고를 수 있다: ${each[0]}`, async () => {
         assert.deepEqual(await press(each), [1, 1]);
       });
+    await t.test(
+      "구매를 맡긴 예매에서는 줄마다 1부터 8까지 있는 인원과 좌석표 창의 좌석, 선택완료를 차례로 누르고 인원을 다시 바꾼다",
+      async () => {
+        const screen = await open(booking(idlePay, seats("hidden")), true);
+        try {
+          for (const [index, label] of [
+            "2 선택",
+            "선택",
+            "H10",
+            "선택완료",
+            "3 선택",
+          ].entries())
+            assert.deepEqual(await screen.click(label), [1, index + 1], label);
+        } finally {
+          await screen.close();
+        }
+      },
+    );
   },
 );

@@ -33,7 +33,6 @@ const seconds = new Map([
  */
 export const PURE_SPECS = [
   "page-read-script.spec.ts",
-  "payment-keypad.spec.ts",
   "login-form-script.spec.ts",
   "login-keep-dialog.spec.ts",
   "login-keep-script.spec.ts",

@@ -1879,7 +1879,7 @@ test(
 );
 
 test(
-  "격리 Chromium에서 승인한 글 초안과 체크 칸, 브리핑 탭은 조작하고 인증 화면은 거절한다",
+  "격리 Chromium에서 승인한 글 초안과 체크 칸, 브리핑 탭은 조작하고, 뒤에 생긴 비밀번호 칸은 그 칸만 거절한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -1963,13 +1963,31 @@ test(
       await page.evaluate(() =>
         document
           .querySelector("form")!
-          .insertAdjacentHTML("beforeend", '<input type="password">'),
+          .insertAdjacentHTML(
+            "beforeend",
+            '<input type="password" aria-label="비밀번호">',
+          ),
       );
       assert.equal(
         (await perform([step(0, "type", { text: "바뀜" })])).done,
-        0,
+        1,
       );
-      assert.equal(await page.getByLabel("이름").inputValue(), "홍길동");
+      const secret = screenRows(await driver.read(), publicUrl).find(
+        (row) => row.label === "비밀번호",
+      )!;
+      const typeSecret = (human: boolean) =>
+        perform([
+          {
+            action: "type",
+            target: { ...targetRow(secret), human },
+            effect: "approved",
+            text: "1234",
+          },
+        ]);
+      assert.equal((await typeSecret(true)).done, 0);
+      // 사람 몫이 아니라고 속여 보내면 읽은 화면과 달라 거절한다
+      await assert.rejects(typeSecret(false), /page_changed/);
+      assert.equal(await page.getByLabel("비밀번호").inputValue(), "");
     } finally {
       await browser.close();
     }
@@ -2149,12 +2167,6 @@ test(
           "true",
         );
         assert.equal(await page.getByLabel("제목").inputValue(), "초안");
-        assert.equal(
-          await article.perform(
-            article.step("로그인", "click", { effect: "approved" }),
-          ),
-          0,
-        );
       }
       const auth = await read();
       assert.equal(
@@ -2202,7 +2214,7 @@ test(
       );
       await page.waitForLoadState("domcontentloaded");
       assert.equal(new URL(page.url()).pathname, "/product");
-      // 맡기지 않은 실행과 맡긴 실행에 같은 단추를 보여 준다. 인증 화면으로 바뀌면 예전 허락도 쓸 수 없다.
+      // 맡기지 않은 실행과 맡긴 실행에 같은 단추를 보여 준다.
       for (const label of ["구매하기", "구매하기구매하기", "다음 단계"]) {
         await page.setContent(`<button onclick="document.querySelector('select').hidden=false">${label}</button>
           <select hidden><option>라벤더</option></select>`);
@@ -2212,10 +2224,6 @@ test(
         const open = options.step(label, "click", { effect: "delegated" });
         assert.equal(await options.perform(open), 1);
         assert.equal(await page.locator("select").isVisible(), true);
-        await page.setContent(
-          `<button>${label}</button><input autocomplete="one-time-code">`,
-        );
-        assert.equal(await options.perform(open), 0);
       }
       // 합성 판매처가 옵션 창을 예고했지만 곧바로 같은 주소에 주문서를 그린다.
       await page.setContent(`<button type="button" aria-haspopup="dialog" onclick="this.hidden=true;document.querySelector('section').hidden=false">구매하기</button>
@@ -2277,7 +2285,7 @@ test(
 );
 
 test(
-  "격리 Chromium의 주문서에서 결제 전용 명령만 거절과 확정을 한 번씩 누르고, 일반 조작과 키패드는 거절한다",
+  "격리 Chromium의 주문서에서 결제 전용 명령만 거절과 확정을 한 번씩 누르고, 일반 조작은 거절한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2300,8 +2308,7 @@ test(
           contentType: "text/html; charset=utf-8",
           body: `<!doctype html><button>결제 확정</button>
           <div role="dialog"><button>혜택 포기하기</button><button>가입하기</button></div>
-          <form><input type="password"><button type="button">인증 완료</button></form>
-          <div>${Array.from({ length: 10 }, (_, n) => `<button>${n}</button>`).join("")}</div>
+          <form><input type="password"></form>
           <output></output><script>
             document.addEventListener("click", e => document.querySelector("output").textContent += e.target.textContent + "|");
           </script>`,
@@ -2347,8 +2354,6 @@ test(
       assert.equal(await perform(step("혜택 포기하기")), 0);
       // 결제 화면 안에서는 이름과 상관없이 판단이 고른 단추를 확정으로 받는다. 어느 단추인지는 Control Plane 의 판단과 일회 권한이 정한다
       assert.equal(await perform(step("결제 확정", "payment-dismiss")), 0);
-      assert.equal(await perform(step("7", "payment-confirm")), 0);
-      assert.equal(await perform(step("7", "payment-dismiss")), 0);
       assert.equal(await perform(confirm, confirm), 0);
       assert.equal(await perform(dismiss), 1);
       assert.equal(await perform(confirm), 1);
@@ -2449,7 +2454,7 @@ test(
 );
 
 test(
-  "격리 Chromium에서 비밀 칸과 그 양식, 양식 밖의 키패드를 승인 카드로 조작하지 못한다",
+  "비밀번호와 인증번호, 카드 칸에는 글을 넣지 못하고 값도 가리지만, 같은 양식의 약관 체크 칸과 옆의 숫자 단추는 누른다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2475,89 +2480,59 @@ test(
       );
       const page = await context.newPage();
       await page.goto("https://shop.example.org/cart/step2");
-      const driver = playwrightDriver(
-        page,
-        await context.newCDPSession(page),
-        engine,
-      );
-      const cases = [
+      const session = await context.newCDPSession(page);
+      for (const [field, assigned] of [
         'type="password"',
+        'autocomplete="current-password"',
         'autocomplete="one-time-code"',
         'autocomplete="cc-number"',
         'autocomplete="cc-name"',
         'aria-label="카드번호"',
-        'aria-label="인증번호"',
-      ].map((field) => {
-        const keys =
-          field === 'autocomplete="cc-name"'
-            ? "<button></button><button></button>"
-            : "<button>1</button><button>2</button>";
-        return [
-          field,
-          `<div><form id="auth"><input ${field}><label>이름<input></label>
-            <button>다음</button></form></div>
-            <section><div>${keys}<button>확인</button></div></section>
-            <button form="auth">제출</button>`,
-        ];
-      });
-      cases.push([
-        "양식 없는 로그인과 본문 끝 키패드",
-        `
-            <aside><label>비밀번호<input type="password"></label><button>로그인</button></aside>
-            <main><p>관련 없는 게시물</p></main>
-            <div style="position:fixed;bottom:0"><div><button>1</button><button>2</button></div><button>확인</button></div>`,
-      ]);
-      for (const [field, html] of cases) {
-        await page.setContent("<!doctype html>" + html);
-        const raw = (await driver.read()) as {
+        'aria-label="문자 인증번호"',
+        'aria-label="비밀 번호"',
+        'aria-label="결제 암호"',
+      ].flatMap((each) => [[each, false] as const, [each, true] as const])) {
+        const driver = playwrightDriver(page, session, engine, assigned);
+        const effect = assigned ? "delegated" : "approved";
+        await page.setContent(`<!doctype html><form id="auth"><input id="secret" value="9753" ${field}>
+          <label><input type="checkbox">필수 약관 동의</label><button type="button">다음</button></form>
+          <section>${Array.from("0123456789", (n) => `<button onclick="this.dataset.pressed='yes'">${n}</button>`).join("")}</section>`);
+        const raw = (await driver.read({
+          op: "read",
+          fieldValues: true,
+        })) as {
           url: string;
           document: string;
-          elements: Element[];
+          elements: (Element & { reason?: string })[];
         };
         const rows = screenRows(raw, publicUrl);
-        assert.ok(rows.length > 0, field);
-        for (const [idx, row] of rows.entries()) {
-          assert.equal(
-            raw.elements[idx].effect,
-            "locked",
-            field + " " + row.label,
-          );
-          const action =
-            row.kind === "select"
-              ? "select"
-              : row.kind === "input"
-                ? "type"
-                : "click";
-          const result = await run(driver, {
-            ...request([
-              {
-                action,
-                target: {
-                  ...targetRow(row),
-                  rows: rows.some(
-                    (other) =>
-                      other !== row &&
-                      other.kind === row.kind &&
-                      other.label === row.label,
-                  )
-                    ? rows.map(({ ref, kind, label, human }) => [
-                        ref,
-                        kind,
-                        label,
-                        human,
-                      ])
-                    : undefined,
-                },
-                effect: "approved",
-                option: "할인",
-                text: "8",
-              },
-            ]),
+        const perform = (row: ScreenRow, action: string) =>
+          run(driver, {
+            ...request([{ action, target: targetRow(row), effect, text: "8" }]),
             documentUrl: raw.url,
             document: raw.document,
           });
-          assert.equal(result.done, 0, field + " " + row.label);
+        assert.equal(raw.elements[0].reason, "secret", field);
+        assert.ok(!JSON.stringify(raw).includes("9753"), field);
+        assert.equal((await perform(rows[0], "type")).done, 0, field);
+        // 사람 몫이 아니라고 속여 보내면 읽은 화면과 달라 거절한다
+        await assert.rejects(
+          perform({ ...rows[0], human: false }, "type"),
+          /page_changed/,
+          field,
+        );
+        assert.equal(await page.locator("#secret").inputValue(), "9753");
+        for (const label of ["필수 약관 동의", "7"]) {
+          const row = rows.find((each) => each.label === label)!;
+          assert.equal((await perform(row, "click")).done, 1, field + label);
         }
+        assert.equal(await page.getByRole("checkbox").isChecked(), true);
+        assert.equal(
+          await page
+            .getByText("7", { exact: true })
+            .getAttribute("data-pressed"),
+          "yes",
+        );
       }
     } finally {
       await browser.close();
@@ -3221,7 +3196,7 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
 });
 
 test(
-  "맡긴 주문서에서만 문구가 다른 결제 단추를 누르고 인증과 비밀 양식은 다시 검사한다",
+  "맡긴 주문서에서만 문구가 다른 결제 단추를 누르고 비밀 칸은 그대로 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -3265,14 +3240,9 @@ test(
         await page.setContent(
           `<form><input type="password"><button>${label}</button></form>`,
         );
-        assert.ok((await read(true)).elements.every((row) => !row.delegatable));
-        await page.setContent(
-          `<h2>앱에서 승인해 주세요</h2><button>${label}</button>`,
-        );
-        assert.equal(
-          ((await page.evaluate(pageExpression(command))) as { ok: boolean })
-            .ok,
-          false,
+        assert.deepEqual(
+          (await read(true)).elements.map((row) => row.delegatable === true),
+          [false, true],
         );
       }
     } finally {
@@ -3282,7 +3252,7 @@ test(
 );
 
 test(
-  "공개 화면의 슬라이드 쪽 번호는 본인 인증으로 보지 않고, 본인 인증 화면과 인증을 말하는 제목 링크, 공개 화면 위에 뜬 인증 창은 그대로 막는다",
+  "인증 안내나 인증 창이 함께 보여도 메뉴와 닫기, 다른 방법 고르기는 누르고 인증번호 칸은 그대로 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -3295,185 +3265,48 @@ test(
         route.fulfill({ body: "<html></html>" }),
       );
       await page.goto(URL_NOW);
-      const key = (name: string | number, extra = "") =>
-        `<button ${extra} style="width:40px;height:40px;padding:0">${name}</button>`;
-      const pages = (from: number, to: number, extra = "") =>
-        Array.from({ length: to - from + 1 }, (_, index) =>
-          key(from + index, extra),
-        ).join("");
-      const row = (inner: string, extra = "") =>
-        `<div ${extra} style="display:flex">${inner}</div>`;
-      const arrows = key("") + key("");
-      const list = (titles: string[]) =>
-        `<ul>${titles.map((title, index) => `<li><h3><a href="/board/${index}">${title}</a></h3></li>`).join("")}</ul>`;
-      const news = [
-        "가을 특별전을 엽니다",
-        "전시 해설 신청",
-        "주차장 이용 안내",
-        "단체 관람 예약 방법",
-      ];
-      const slides = row(row(pages(1, 9, "role=tab"), "role=tablist") + arrows);
-      const site = (body: string) =>
-        `<title>가상 박물관</title><nav><a href="/reserve">통합예약</a><a href="/faq">자주하는 질문</a></nav>
-        <a href="/login">로그인</a><h2>소식</h2>${body}`;
-      const home = site(list(news) + slides);
-      const layer = (body: string) =>
-        `<div style="position:fixed;inset:40px;background:white">${body}</div>`;
-      const read = async (html: string) => {
-        await page.setContent("<!doctype html>" + html);
-        return (await page.evaluate(pageExpression())) as {
-          authentication_required: boolean;
-          authentication_rule?: string;
-          elements: { label: string; free_click?: boolean; reason?: string }[];
-        };
-      };
-
-      const open: [string, string][] = [
-        ["탭으로 밝힌 쪽 번호 아홉 개와 화살표", site(slides)],
-        ["열두 쪽까지 이어진 번호와 화살표", site(row(pages(1, 12) + arrows))],
-        ["글 목록과 쪽 번호가 함께 있는 첫 화면", home],
-      ];
-      for (const [name, html] of open) {
-        const result = await read(html);
-        assert.equal(result.authentication_required, false, name);
-        assert.equal(result.authentication_rule, undefined, name);
-        for (const label of ["통합예약", "자주하는 질문"])
-          assert.equal(
-            result.elements.find((each) => each.label === label)?.free_click,
-            true,
-            `${name} ${label}`,
-          );
-        assert.ok(
-          result.elements.every((each) => each.reason !== "secret"),
-          name,
-        );
-      }
-
-      const code = '<input aria-label="인증번호 6자리">';
-      const shuffled = Array.from("3817405926", (digit) => key(digit)).join("");
-      const closed: [string, string, string][] = [
-        [
-          "휴대폰 본인 확인",
-          `<title>휴대폰 본인확인</title><h1>본인확인</h1><input aria-label="휴대폰 번호">${code}<button>확인</button>`,
-          "field",
-        ],
-        [
-          "간편인증 승인 대기",
-          "<h1>간편인증</h1><h2>인증 앱에서 승인해 주세요</h2><button>인증 완료</button>",
-          "heading",
-        ],
-        [
-          "새 기기 인증",
-          '<h1>새로운 기기에서 로그인</h1><input autocomplete="one-time-code"><button>기기 등록</button>',
-          "one_time_code",
-        ],
-        [
-          "제목 링크가 결제 비밀번호 입력 하나인 화면",
-          '<h2><a href="/pay/password">결제 비밀번호 입력</a></h2>',
-          "heading",
-        ],
-        [
-          "인증번호 입력 안내와 도움말 제목 링크가 있는 화면",
-          `<p>문자로 받은 인증번호를 입력해 주세요</p><input><button>확인</button>
-          <h3><a href="/help/code">인증번호가 오지 않아요</a></h3>${list(["이용 안내", "자주 묻는 질문"])}`,
-          "heading",
-        ],
+      const press = (name: string) =>
+        `<button onclick="document.title='${name}'">${name}</button>`;
+      for (const [name, html, button] of [
         [
           "공개 글 목록에 인증번호를 말하는 제목 링크가 있는 화면",
-          site(list([...news, "인증번호 문자가 오지 않아요"])),
-          "heading",
+          `<h3><a href="/help">인증번호 문자가 오지 않아요</a></h3>${press("더보기")}`,
+          "더보기",
         ],
         [
-          "제목 링크로 인증 방법을 고르는 화면",
-          `<h1>본인 확인 방법</h1>${list(["OTP 인증", "휴대폰", "우편", "방문"])}`,
-          "heading",
+          "인증번호 창",
+          `<div role="dialog" aria-label="인증번호 확인"><input aria-label="인증번호 6자리">${press("닫기")}</div>`,
+          "닫기",
         ],
         [
-          "화면 제목 없이 인증 방법만 늘어놓은 화면",
-          list(["OTP 인증", "휴대폰 인증", "공동인증서"]),
-          "heading",
+          "앱 승인 대기",
+          `<h2>인증 앱에서 승인해 주세요</h2>${press("다른 방법으로 인증")}`,
+          "다른 방법으로 인증",
         ],
-        [
-          "0 이 있는 한 줄 키패드",
-          site(row(pages(1, 9) + key(0) + arrows)),
-          "keypad",
-        ],
-        [
-          "0 의 이름이 없는 한 줄 키패드",
-          site(row(pages(1, 9) + key(""))),
-          "keypad",
-        ],
-        [
-          "탭으로 밝힌 1~9 와 같은 탭 묶음 안의 이름 없는 0 과 지움 단추",
-          site(row(pages(1, 9, "role=tab") + arrows, "role=tablist")),
-          "keypad",
-        ],
-        [
-          "탭으로 밝힌 1~9 의 다음 줄에 놓인 이름 없는 0 과 지움 단추",
-          site(row(pages(1, 9, "role=tab"), "role=tablist") + row(arrows)),
-          "keypad",
-        ],
-        [
-          "탭으로 밝힌 1~9 옆에 단추가 있고 다음 줄에 0 이 있는 묶음",
-          site(
-            `<div>${row(row(pages(1, 9, "role=tab"), "role=tablist") + key(""))}</div>${row(key(0))}`,
-          ),
-          "keypad",
-        ],
-        [
-          "숫자를 섞은 키패드에 두 자리 수를 더한 묶음",
-          site(row(shuffled + pages(10, 12))),
-          "keypad",
-        ],
-        [
-          "여러 줄로 놓은 번호",
-          site(
-            `<div style="display:grid;grid-template-columns:repeat(3,40px)">${pages(1, 12)}${key("")}</div>`,
-          ),
-          "keypad",
-        ],
-        [
-          "쪽 번호와 비밀번호 입력 안내",
-          site(`<p>비밀번호를 입력해 주세요</p>${slides}`),
-          "keypad",
-        ],
-        // 공개 화면 위에 인증 창이 함께 떴다
-        [
-          "첫 화면 위의 인증번호 창",
-          home + layer(`<h2>휴대폰 본인확인</h2>${code}`),
-          "field",
-        ],
-        [
-          "첫 화면 위의 앱 승인 창",
-          home + layer("<h2>인증 앱에서 승인해 주세요</h2>"),
-          "heading",
-        ],
-        [
-          "첫 화면 위의 이름 붙은 인증 창",
-          home + '<div role="dialog" aria-label="인증번호 확인">확인</div>',
-          "dialog",
-        ],
-        [
-          "첫 화면 위의 링크 제목이 있는 인증 창",
-          home + layer('<h2><a href="/auth">인증번호로 본인 확인</a></h2>'),
-          "heading",
-        ],
-        [
-          "첫 화면 위의 키패드 창",
-          home +
-            layer(
-              `<div style="display:grid;grid-template-columns:repeat(3,40px)">${shuffled}</div>`,
-            ),
-          "keypad",
-        ],
-      ];
-      for (const [name, html, rule] of closed) {
-        const result = await read(html);
-        assert.equal(result.authentication_required, true, name);
-        assert.ok(
-          result.authentication_rule?.split(",").includes(rule),
-          `${name} ${result.authentication_rule}`,
-        );
+      ] as const) {
+        await page.setContent("<!doctype html>" + html);
+        const { elements } = (await page.evaluate(pageExpression())) as {
+          elements: {
+            ref: string;
+            kind: string;
+            label: string;
+            reason?: string;
+          }[];
+        };
+        for (const row of elements)
+          assert.equal(
+            row.reason,
+            row.kind === "input" ? "secret" : undefined,
+            name,
+          );
+        const { ref, kind, label } = elements.find(
+          (row) => row.label === button,
+        )!;
+        const clicked = (await page.evaluate(
+          pageExpression({ op: "click", ref, kind, label }),
+        )) as { ok: boolean };
+        assert.equal(clicked.ok, true, name);
+        assert.equal(await page.title(), button, name);
       }
     } finally {
       await browser.close();
@@ -3482,7 +3315,7 @@ test(
 );
 
 test(
-  "구매를 맡겨도 로그인 비밀번호와 결제 비밀번호, 카드번호, 키패드, 추가 인증은 직접 조작하지 않는다",
+  "구매를 맡기지 않은 탭에서 로그인 비밀번호와 결제 비밀번호, 카드번호, 인증번호 칸과 결제 확정 단추는 조작하지 않는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -3495,28 +3328,16 @@ test(
         route.fulfill({ body: "<html></html>" }),
       );
       await page.goto(URL_NOW);
-      for (const [html, verify] of [
-        ['<input type="password" autocomplete="current-password">', false],
-        ['<input autocomplete="cc-number">', false],
-        ['<input type="password" aria-label="결제 비밀번호">', true],
-        ['<input autocomplete="one-time-code">', true],
-        ['<input aria-label="문자 인증번호">', true],
-        ["<h2>앱에서 승인해 주세요</h2><button>계속</button>", true],
-        ["<h2>간편인증 승인</h2><button>계속</button>", true],
-        [
-          "<div>" +
-            Array.from(
-              "0123456789",
-              (digit) => `<button>${digit}</button>`,
-            ).join("") +
-            "</div>",
-          true,
-        ],
-        ['<button aria-label="구매하기">결제확정</button>', false],
-      ] as const) {
+      for (const html of [
+        '<input type="password" autocomplete="current-password">',
+        '<input autocomplete="cc-number">',
+        '<input type="password" aria-label="결제 비밀번호">',
+        '<input autocomplete="one-time-code">',
+        '<input aria-label="문자 인증번호">',
+        '<button aria-label="구매하기">결제확정</button>',
+      ]) {
         await page.setContent(html);
         const read = (await page.evaluate(pageExpression())) as {
-          authentication_required: boolean;
           elements: {
             kind: string;
             ref: string;
@@ -3524,7 +3345,6 @@ test(
             delegatable?: boolean;
           }[];
         };
-        assert.equal(read.authentication_required, verify, html);
         assert.ok(read.elements.length, html);
         for (const row of read.elements) {
           assert.ok(!row.delegatable, html);
@@ -3547,7 +3367,7 @@ test(
 );
 
 test(
-  "이름 없는 단추가 한 줄뿐이면 키패드로 보지 않고, 격자나 숫자 이름, 비밀 칸과 결제 신호가 있으면 키패드로 막는다",
+  "이름이 같은 빈 펼치기 단추와 숫자 단추가 많은 화면도 사람 몫으로 두지 않고, 구매를 맡겼는지와 상관없이 고른 하나를 누른다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -3560,448 +3380,40 @@ test(
         route.fulfill({ body: "<html></html>" }),
       );
       await page.goto(URL_NOW);
-      const key = (style = "", inner = "") =>
-        `<button style="width:60px;height:60px;flex:none;${style}">${inner}</button>`;
-      const keys = (count: number) =>
-        Array.from({ length: count }, () => key());
-      const line = (buttons: string[], width = 1280) =>
-        `<div style="display:flex;width:${width}px;overflow-x:auto">${buttons.join("")}</div>`;
-      const grid = (columns: number, buttons: string[]) =>
-        `<div style="display:grid;grid-template-columns:repeat(${columns},60px)">${buttons.join("")}</div>`;
-      const rows = (size: number, count: number) =>
-        `<div>${Array.from({ length: count }, () => line(keys(size))).join("")}</div>`;
-      const cases: [string, string, boolean][] = [
-        ["한 줄 그림 단추 14개", line(keys(14)), false],
-        ["화면 밖으로 이어진 가로 목록", line(keys(30), 400), false],
-        [
-          "한 줄이 조금 어긋남",
-          line(
-            keys(14).map((_, index) =>
-              key(`position:relative;top:${index % 2 ? 8 : 0}px`),
-            ),
-          ),
-          false,
-        ],
-        ["이름 없는 3×4 격자", grid(3, keys(12)), true],
-        ["이름 없는 4×3 격자", grid(4, keys(12)), true],
-        ["이름 없는 2×5 격자", grid(5, keys(10)), true],
-        ["행마다 감싼 10개짜리 두 줄", rows(10, 2), true],
-        [
-          "줄이 조금 어긋난 격자",
-          grid(
-            3,
-            keys(12).map((_, index) =>
-              key(`position:relative;top:${(index % 3) * 8}px`),
-            ),
-          ),
-          true,
-        ],
-        [
-          "한 줄 숫자 키패드",
-          line(Array.from("0123456789", (digit) => key("", digit))),
-          true,
-        ],
-        [
-          "그림의 대체 글이 숫자",
-          line(Array.from("0123456789", (d) => key("", `<img alt="${d}">`))),
-          true,
-        ],
-        [
-          "비밀 칸이 있는 화면",
-          `<div><input type="password"></div>${line(keys(14))}`,
-          true,
-        ],
-        ["인증 제목", `<h2>결제 비밀번호 입력</h2>${line(keys(14))}`, true],
-        ["결제 제목", `<h2>결제 수단</h2>${line(keys(14))}`, true],
-        ["이체 제목", `<h2>계좌 이체</h2>${line(keys(14))}`, true],
-        ...[
-          "<p>비밀번호를</p><p>입력해 주세요</p>",
-          "<p>비밀번호 6자리를</p><p>눌러 주세요</p>",
-          "<p>핀번호를 입력하세요</p>",
-          "<p>핀번호 6자리를 입력하세요</p>",
-          "<p>비밀번호 6자리</p>",
-          "<p>PIN 번호 6자리</p>",
-          "<div>인증번호</div>",
-          '<div role="textbox" aria-label="결제 비밀번호">&nbsp;</div>',
-        ].map((guide): [string, string, boolean] => [
-          `키와 떨어진 안내 ${guide}`,
-          `<div>${guide}</div><section><div><div>${line(keys(12))}</div></div></section>`,
-          true,
-        ]),
-        [
-          "상품 글의 비밀번호, 인증번호 낱말",
-          `<p>비밀번호 설정이 되는 도어록 특가</p><p>인증번호 문자 발송 서비스 상품</p>${line(keys(14))}`,
-          false,
-        ],
-        ...[
-          "<p>비밀번호 찾기</p><p>회원가입</p><p>검색어를 입력하세요</p>",
-          "<p>아이디/비밀번호 찾기</p><p>쿠폰 번호 입력</p>",
-          "<p>앱 다운로드</p><p>카드사 승인 안내</p>",
-          "<p>여행용 비밀번호 3자리 자물쇠 특가</p>",
-        ].map((text): [string, string, boolean] => [
-          `막지 않는 상품 글 ${text}`,
-          `${text}${line(keys(14))}`,
-          false,
-        ]),
-        [
-          "떨어진 곳의 작은 찜 단추 190개",
-          `${line(keys(14))}${'<div><div><div><button style="width:24px;height:24px"></button></div></div></div>'.repeat(190)}`,
-          false,
-        ],
-        ["한 묶음의 단추가 너무 많음", line(keys(201)), true],
-        [
-          "키 옆의 핀번호 낱말",
-          `<div><span>핀번호 확인</span>${line(keys(12))}</div>`,
-          true,
-        ],
-        [
-          "키 둘레의 암호화 키패드 글",
-          `<section><span>암호화 키패드</span>${line(keys(12))}</section>`,
-          true,
-        ],
-        [
-          "암호화 키패드 안내",
-          `<p>보안 암호화 키패드가 적용되었습니다</p>${line(keys(12))}`,
-          true,
-        ],
-        ...[
-          "키패드 0",
-          "버튼 1",
-          "숫자키 1",
-          "1 입력",
-          "btn 1",
-          "num_1",
-          "key-1",
-          "No.1",
-          "1.png",
-        ].map((name): [string, string, boolean] => [
-          `숫자 이름 ${name}`,
-          line(keys(12).map(() => key("", `<img alt="${name}">`))),
-          true,
-        ]),
-        ...[
-          ["36px 화면 네 개", 4, 36, 44],
-          ["낮은 화면 한 개", 1, 200, 18],
-        ].map(([name, count, width, height]): [string, string, boolean] => [
-          String(name),
-          `${`<iframe src="https://other.example.org/t" style="width:${width}px;height:${height}px;border:0"></iframe>`.repeat(Number(count))}${line(keys(12))}`,
-          true,
-        ]),
-        [
-          "한 겹 더 감싼 10개짜리 네 줄",
-          `<div>${Array.from(
-            { length: 4 },
-            () =>
-              `<ul style="display:flex;list-style:none;margin:0;padding:0">${keys(
-                10,
-              )
-                .map((button) => `<li><span>${button}</span></li>`)
-                .join("")}</ul>`,
-          ).join("")}</div>`,
-          true,
-        ],
-        [
-          "겹친 두 줄",
-          `<div style="position:relative;height:200px">${Array.from(
-            { length: 12 },
-            (_, index) =>
-              key(
-                `position:absolute;left:${Math.floor(index / 2) * 70}px;top:${(index % 2) * 25}px`,
-              ),
-          ).join("")}</div>`,
-          true,
-        ],
-        [
-          "상품 글에 결제와 네이버페이가 있는 한 줄 목록",
-          `<p>네이버페이로 결제하면 적립. 간편 결제 혜택, 비밀 특가</p>${line(keys(14))}`,
-          false,
-        ],
-        [
-          "크기와 높이가 다른 화살표 단추가 섞인 목록",
-          `<div>${line(keys(14))}<button style="width:32px;height:32px"></button></div>`,
-          false,
-        ],
-        [
-          "대체 글이 긴 상품 이름",
-          line(
-            keys(14).map(() =>
-              key("", `<img alt="무선 이어폰 2세대 블랙 모델">`),
-            ),
-          ),
-          false,
-        ],
-        ...["결제 비밀번호", "인증번호 입력"].flatMap((guide) =>
-          ["div", "strong", "h4", "p"].map((tag): [string, string, boolean] => [
-            `${tag} 안내 ${guide}`,
-            `<${tag}>${guide}</${tag}>${line(keys(12))}`,
-            true,
-          ]),
-        ),
-        [
-          "키 옆의 짧은 비밀번호 글",
-          `<div><span>비밀번호</span>${line(keys(12))}</div>`,
-          true,
-        ],
-        [
-          "alertdialog 이름",
-          `<div role="alertdialog" aria-label="결제 비밀번호 입력">${line(keys(12))}</div>`,
-          true,
-        ],
-        [
-          "숨긴 비밀번호 칸",
-          `<input type="password" style="display:none">${line(keys(12))}`,
-          true,
-        ],
-        [
-          "끼워진 화면 안의 비밀번호 칸",
-          `<iframe srcdoc="<input type=password>"></iframe>${line(keys(12))}`,
-          true,
-        ],
-        [
-          "shadow DOM 안의 비밀번호 칸",
-          `<div><template shadowrootmode="open"><input type="password"></template></div>${line(keys(12))}`,
-          true,
-        ],
-        [
-          "키 옆의 다른 출처 화면",
-          `<iframe src="https://other.example.org/pad"></iframe>${line(keys(12))}`,
-          true,
-        ],
-        ...[
-          ["title", "숫자 1"],
-          ["title", "1번"],
-          ["title", "１"],
-        ].map(([attribute, value]): [string, string, boolean] => [
-          `${attribute} ${value}`,
-          line(
-            keys(12).map((button, index) =>
-              index
-                ? button
-                : button.replace("<button", `<button ${attribute}="${value}"`),
-            ),
-          ),
-          true,
-        ]),
-        ...["<svg><title>1</title></svg>", '<span aria-label="1"></span>'].map(
-          (inner): [string, string, boolean] => [
-            `안쪽 이름 ${inner}`,
-            line([key("", inner), ...keys(11)]),
-            true,
-          ],
-        ),
-        [
-          "aria-labelledby 숫자",
-          `<span id="one" hidden>1</span>${line([
-            '<button aria-labelledby="one" style="width:60px;height:60px;flex:none"></button>',
-            ...keys(11),
-          ])}`,
-          true,
-        ],
-      ];
-      for (const [name, html, keypad] of cases) {
-        await page.setContent("<!doctype html>" + html);
-        const read = (await page.evaluate(pageExpression())) as {
-          authentication_required: boolean;
-          elements: { kind: string; reason?: string; effect: string }[];
-        };
-        const buttons = read.elements.filter((row) => row.kind === "button");
-        assert.ok(buttons.length >= 10, name);
-        assert.ok(
-          buttons.every((row) => (row.reason === "secret") === keypad),
-          name,
-        );
-        // 결제 제목만 있는 화면은 결제 화면 판정이 따로 있어 인증 여부는 키패드 표시를 따른다
-        assert.equal(read.authentication_required, keypad, name);
-      }
-      // 구매를 맡긴 탭에 결제 단추가 있으면 한 줄 키도 키패드로 본다
-      for (const [button, keypad] of [
-        ["<button>결제하기</button>", true],
-        ["<button>₩18,900 결제하기</button>", true],
-        ["<button>결제 완료하기</button>", true],
-        ['<a href="https://shop.example.org/pay">결제하기</a>', false],
-        ["<button>구매하기</button>", false],
-      ] as const) {
-        await page.setContent("<!doctype html>" + line(keys(12)) + button);
-        const read = (await page.evaluate(
-          pageExpression({ op: "read", purchaseAssigned: true }),
-        )) as { authentication_required: boolean };
-        assert.equal(read.authentication_required, keypad, button);
-      }
-      // 비밀 칸 바로 옆의 한 줄 키 묶음은 조작하지 못하게 잠근다
-      await page.setContent(
-        `<!doctype html><div><form><input type="password"></form></div>${line(keys(14))}`,
-      );
-      const locked = (await page.evaluate(pageExpression())) as {
-        elements: { kind: string; effect: string }[];
-      };
-      assert.ok(
-        locked.elements
-          .filter((row) => row.kind === "button")
-          .every((row) => row.effect === "locked"),
-      );
-    } finally {
-      await browser.close();
-    }
-  },
-);
-
-test(
-  "날짜가 이어지는 달력은 키패드로 보지 않고, 달력이라고 확실하지 않은 숫자와 이름 없는 단추 묶음은 키패드로 막는다",
-  { skip: !process.env.TEST_CHROMIUM },
-  async () => {
-    const { chromium } = await import("playwright-core");
-    const browser = await chromium.launch({
-      executablePath: process.env.TEST_CHROMIUM,
-    });
-    try {
-      const page = await browser.newPage({ offline: true });
-      await page.route("**/*", (route) =>
-        route.fulfill({ body: "<html></html>" }),
-      );
-      await page.goto(URL_NOW);
-      const days = (from: number, to: number) =>
-        Array.from({ length: to - from + 1 }, (_, index) => `${from + index}`);
-      const button = (name: string) =>
-        `<button style="width:40px;height:40px;padding:0;font-size:12px">${name}</button>`;
-      const grid = (columns: number, names: string[]) =>
-        `<div style="display:grid;grid-template-columns:repeat(${columns},40px)">${names.map((name) => button(name)).join("")}</div>`;
-      const table = (names: string[]) => {
-        const rows = [];
-        for (let start = 0; start < names.length; start += 7)
-          rows.push(
-            `<tr>${names
-              .slice(start, start + 7)
-              .map((name) => `<td>${button(name)}</td>`)
-              .join("")}</tr>`,
+      for (const purchaseAssigned of [false, true])
+        for (const name of [() => "", String]) {
+          await page.setContent(
+            `<h2>인증번호 안내</h2><div style="display:grid;grid-template-columns:repeat(4,60px)">${Array.from({ length: 12 }, (_, n) => `<button style="height:30px" onclick="document.title+='${n},'">${name(n)}</button>`).join("")}</div>`,
           );
-        return `<table><tbody>${rows.join("")}</tbody></table>`;
-      };
-      // 한 글자 날짜가 다음 달 첫머리까지 합쳐 18개다
-      const month = [...days(29, 30), ...days(1, 31), ...days(1, 9)];
-      const short = [...days(29, 30), ...days(1, 31), ...days(1, 2)];
-      const shuffled = [..."3817405926"];
-      const blank = Array.from({ length: 12 }, () => "");
-      const read = async (html: string) => {
-        await page.setContent("<!doctype html>" + html);
-        return (await page.evaluate(pageExpression())) as {
-          authentication_required: boolean;
-          elements: { kind: string; label: string; reason?: string }[];
-        };
-      };
-      const secrets = (result: Awaited<ReturnType<typeof read>>) =>
-        result.elements.filter((row) => row.reason === "secret").length;
-
-      const calendars: [string, string][] = [
-        ["앞뒤 달의 날짜가 있는 표 달력", table(month)],
-        ["다음 달 날짜가 이틀뿐인 표 달력", table(short)],
-        ["격자로 그린 달력", grid(7, month)],
-        [
-          "오늘 표시가 붙은 달력",
-          grid(
-            7,
-            month.map((day) => (day === "24" ? "24<br>오늘" : day)),
-          ),
-        ],
-        [
-          "이름 없는 이전 달과 다음 달 단추가 있는 달력",
-          `<div>${button("")}${button("")}${grid(7, days(1, 30))}</div>`,
-        ],
-        [
-          "두 달을 나란히 놓은 달력",
-          `<div style="display:flex">${grid(7, days(1, 31))}${grid(7, days(1, 28))}</div>`,
-        ],
-      ];
-      for (const [name, html] of calendars) {
-        const result = await read(html);
-        assert.ok(result.elements.length >= 28, name);
-        assert.equal(secrets(result), 0, name);
-        assert.equal(result.authentication_required, false, name);
-      }
-
-      // 한 글자 숫자와 이름 없는 단추가 모두 사람 몫으로 남아야 한다
-      const keypads: [string, string, number][] = [
-        ["숫자를 섞은 키패드", grid(3, shuffled), 10],
-        ["차례대로 놓은 키패드", grid(3, [...days(1, 9), "0"]), 10],
-        ["이름 없는 키패드", grid(3, blank), 12],
-        [
-          "두 자리 수를 몇 개 섞은 키패드",
-          grid(4, [...shuffled, "10", "11", "12"]),
-          10,
-        ],
-        [
-          "0 뒤에 두 자리 날짜를 모두 이은 키패드",
-          grid(7, ["0", ...days(1, 31)]),
-          10,
-        ],
-        [
-          "숫자를 섞고 두 자리 날짜를 모두 이은 키패드",
-          grid(7, [...shuffled, ...days(10, 31)]),
-          10,
-        ],
-        [
-          "날짜가 빠져 달력인지 확실하지 않은 묶음",
-          grid(7, [...days(1, 14), ...days(16, 31), ...days(1, 9)]),
-          18,
-        ],
-        ["달력처럼 이어지지만 일곱 칸 격자가 아닌 묶음", grid(5, month), 18],
-        [
-          "달력과 숫자를 섞은 키패드가 한 덩어리",
-          grid(7, [...month, ...shuffled]),
-          28,
-        ],
-        [
-          "달력과 이름 없는 키패드가 한 덩어리",
-          grid(7, [...month, ...blank]),
-          30,
-        ],
-        [
-          "이름 없는 단추가 세 개 붙은 달력",
-          grid(7, [...month, "", "", ""]),
-          21,
-        ],
-        [
-          "말일까지 가지 않는 일곱 칸 번호와 이름 없는 단추",
-          grid(7, [...days(1, 12), ""]),
-          10,
-        ],
-        [
-          "말일을 넘어 이어지는 일곱 칸 번호와 이름 없는 단추",
-          grid(7, [...days(1, 45), ""]),
-          10,
-        ],
-        [
-          "7일 뒤 날짜가 같은 칸의 위에 있는 묶음",
-          `<div style="display:flex;flex-wrap:wrap-reverse;width:280px">${month.map((day) => button(day)).join("")}</div>`,
-          18,
-        ],
-        [
-          "달력 바로 뒤에 1부터 9까지만 놓은 키패드",
-          `<div>${grid(7, days(1, 31))}${grid(3, days(1, 9))}</div>`,
-          18,
-        ],
-      ];
-      for (const [name, html, count] of keypads) {
-        const result = await read(html);
-        assert.equal(secrets(result), count, name);
-        assert.equal(result.authentication_required, true, name);
-      }
-
-      // 달력과 키패드가 따로 있으면 달력의 날짜만 풀고 키패드는 모두 막는다
-      for (const [name, keys] of [
-        ["섞은 숫자", grid(3, shuffled)],
-        ["이름 없음", grid(3, blank)],
-      ]) {
-        const result = await read(
-          `<section>${table(month)}</section><section>${keys}</section>`,
-        );
-        assert.equal(secrets(result), name === "섞은 숫자" ? 10 : 12, name);
-        assert.equal(result.authentication_required, true, name);
-      }
+          await page.evaluate(() => (document.title = ""));
+          const read = (await page.evaluate(
+            pageExpression({ op: "read", purchaseAssigned }),
+          )) as {
+            elements: (Element & { reason?: string; delegatable?: boolean })[];
+          };
+          assert.equal(read.elements.length, 12);
+          for (const row of read.elements)
+            assert.deepEqual([row.reason, row.delegatable], [undefined, true]);
+          const { ref, kind, label } = read.elements[5];
+          const clicked = (await page.evaluate(
+            pageExpression({
+              op: "click",
+              ref,
+              kind,
+              label,
+              effect: "delegated",
+              purchaseAssigned,
+            }),
+          )) as { ok: boolean };
+          assert.equal(clicked.ok, true);
+          assert.equal(await page.title(), "5,");
+        }
     } finally {
       await browser.close();
     }
   },
 );
+
 
 test(
   "결제하기 링크가 단추처럼 동작하면 제목이 일반 글이어도 쿠폰과 결제 수단, 동의 칸을 함께 잠근다",
@@ -4047,7 +3459,7 @@ test(
 );
 
 test(
-  "결제 내역의 메뉴 링크는 결제 확정을 막되 주문 상세 이동은 허용하고 주문서와 인증 화면은 보호한다",
+  "결제 내역의 메뉴 링크는 결제 확정을 막되 주문 상세 이동은 허용하고 주문서와 비밀번호 칸은 보호한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -4142,10 +3554,8 @@ test(
         '<h2>결제 비밀번호 입력</h2><input type="password" aria-label="결제 비밀번호">',
       );
       const authentication = (await driver.read()) as {
-        authentication_required: boolean;
         elements: Element[];
       };
-      assert.equal(authentication.authentication_required, true);
       assert.equal(
         authentication.elements.find((row) => row.label === "결제 비밀번호")
           ?.human_only,

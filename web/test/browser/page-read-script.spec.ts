@@ -62,23 +62,24 @@ test("인증번호 칸은 사람만 할 요소이고, 이름에 결제가 든 �
   );
 });
 
-test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람만 할 요소로 읽고, 흩어진 숫자 단추는 그대로 둔다 @both", async ({
+test("숫자 단추가 모여 있어도 키패드로 판정해 잠그지 않는다. 결제 비밀번호 화면인지는 비서가 정한다 @both", async ({
   page,
 }) => {
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", ""]
-    .map((key) => `<button class="key">${key}</button>`)
+    .map((key) => `<button>${key}</button>`)
     .join("");
-  await page.setContent(
-    `<div><div id="pad">${keys}</div></div><section><p><span><button>7</button></span></p></section><button>다음</button>`,
-  );
-  const value = (await page.evaluate(read())) as { elements: Row[] };
-  const pad = value.elements.slice(0, 12);
-  expect(pad.every((row) => row.human_only && row.reason === "secret")).toBe(
-    true,
-  );
-  const rest = value.elements.slice(12);
-  expect(rest.map((row) => row.label)).toEqual(["7", "다음"]);
-  expect(rest.every((row) => row.human_only === undefined)).toBe(true);
+  for (const title of ["인원 고르기", "결제 비밀번호 입력"]) {
+    await page.setContent(`<h1>${title}</h1><div>${keys}</div>`);
+    const value = (await page.evaluate(read())) as { elements: Row[] };
+    const two = value.elements.find((row) => row.label === "2") as Row;
+    expect(value.elements).toHaveLength(12);
+    expect(value.elements.every((row) => row.human_only === undefined)).toBe(
+      true,
+    );
+    expect(
+      await page.evaluate(command(two.ref, "click", "button", "2")),
+    ).toMatchObject({ ok: true });
+  }
 });
 
 // 이름의 숫자만 다르면 되풀이 묶음으로 보므로 서로 다른 한글 이름을 쓴다
