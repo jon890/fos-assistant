@@ -77,6 +77,7 @@ flowchart LR
 - 할 일 더하기는 대화를 고르지 않는다(대화 없는 할 일). 지금 패널의 더하기와 같은 요청이다
 - 두 요청은 따로 실패한다. 한 절이 실패하면 그 절에만 다시 읽기 안내를 보인다
 - 개정(2026-12-13, [결제 넘기기 설계](../../connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기"): 할 일 응답(`FollowUpView`)에 `paymentResumable` 칸이 있다. 결제를 나중에 하기로 내린 결제 할 일이고 그 결제가 아직 할 일로 내려가 있을 때만 참이다. 참인 줄은 끝냄 앞에 "지금 하기" 를 두고 `POST /api/follow-ups/{id}/resume-payment` 로 보낸다. 단추는 결제 넘기기의 화면 PR 이 더한다
+- 개정(2026-12-25, [카드 내역 설계](../../connectors/card-statement/design.md) 의 "할 일에서 시작하기"): 할 일 응답에 `startText` 칸이 있다. 글이 있는 줄은 제목 아래에 그 글을 모두 보이고 끝냄 앞에 "지금 하기" 를 둔다. 누르면 `POST /api/follow-ups/{id}/start` 로 보내고 응답의 대화로 간다. 결제 할 일의 단추와 함께 보이지 않는다
 
 ### 완료한 일 응답(PR1)
 
