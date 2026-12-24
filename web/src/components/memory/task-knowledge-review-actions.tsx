@@ -61,7 +61,7 @@ export function TaskKnowledgeReviewActions({
             합쳐서 남길 내용을 2000자 안으로 줄여 주세요.
           </p>
         ) : null}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-2 gap-y-3">
           <Button
             size="xs"
             disabled={
@@ -96,7 +96,7 @@ export function TaskKnowledgeReviewActions({
   }
 
   return (
-    <div className="mt-3 flex flex-wrap gap-2" aria-label="요령 정리">
+    <div className="mt-3 flex flex-wrap gap-x-2 gap-y-3" aria-label="요령 정리">
       <Button
         size="xs"
         variant="outline"

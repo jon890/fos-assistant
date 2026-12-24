@@ -13,6 +13,7 @@ import com.bifos.assistant.crypto.infra.ServerSecretRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Map;
+import java.util.function.IntSupplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +31,6 @@ class DatabaseServerSecretsWithoutKekTest {
         assertThatThrownBy(() -> secrets.write("browser_gateway", "value-without-kek-000", Map.of(), 1L))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.SECRET_STORE_UNAVAILABLE));
         verify(rows, never()).save(any());
-        assertThat(secrets.rewrapStale(Runnable::run)).isZero();
+        assertThat(secrets.rewrapStale(IntSupplier::getAsInt)).isZero();
     }
 }

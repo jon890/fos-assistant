@@ -18,7 +18,8 @@ const recordTime = new Intl.DateTimeFormat("ko-KR", {
   timeStyle: "medium",
 });
 const results = { DONE: "완료", FAILED: "실패", UNKNOWN: "결과 모름" };
-const linkClass = "rounded-sm text-primary underline-offset-4 hover:underline";
+const linkClass =
+  "touch-area rounded-sm text-primary underline-offset-4 hover:underline";
 
 export function WorkLogRow({ entry }: { entry: WorkLogEntry }) {
   return (

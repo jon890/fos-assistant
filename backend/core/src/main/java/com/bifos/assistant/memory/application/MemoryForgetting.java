@@ -200,7 +200,7 @@ public class MemoryForgetting {
 
     /**
      * 그 기억의 지우기를 되돌리기 시간과 상관없이 모두 확정한다. 지우기 대기 줄이면 값 없는 마지막 버전을 남기고 줄과 함께 대기로 바꾼 옛 대체 줄을 지운다. 그
-     * 밖이면 지운 때가 적힌 버전의 값만 지운다. 다시 기억하기, 평가 정리, 관리자 확정이 부른다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
+     * 밖이면 지운 때가 적힌 버전의 값만 지운다. 다시 기억하기와 평가 정리가 부른다. 다시 불러도 결과가 같고, 부르는 쪽의 트랜잭션이 있으면 그 안에서 돈다.
      */
     public void settle(Long memoryId) {
         transactions.executeWithoutResult(status -> {
@@ -283,18 +283,6 @@ public class MemoryForgetting {
         if (!ids.isEmpty() || merged > 0) {
             log.info("memory forgets settled count={} merges={}", ids.size(), merged);
         }
-    }
-
-
-    /** 그 사용자들의 지우기 대기와 지운 값이 남은 버전을 모두 바로 확정하고 확정한 기억 수를 낸다. 직전 이미지로 되돌리기 전에 관리자가 부른다. */
-    public int settleUsers(Collection<Long> userIds) {
-        if (userIds.isEmpty()) {
-            return 0;
-        }
-        Set<Long> ids = new LinkedHashSet<>(memories.findForgottenIdsOf(userIds));
-        ids.addAll(revisions.findErasedPendingMemoryIdsOf(userIds));
-        ids.forEach(this::settle);
-        return ids.size();
     }
 
 
