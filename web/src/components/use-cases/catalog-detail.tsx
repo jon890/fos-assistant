@@ -17,7 +17,7 @@ export type CatalogActions = {
   /** 「시작하기」 다. 그날 카드에 없는 제안이면 `gone`, 시작 기록을 적지 못했으면 `failed` 다 */
   start(card: SuggestionCard): Promise<"started" | "gone" | "failed">;
   hide(card: SuggestionCard): void;
-  /** 「이런 건 빼 줘」 다. 카드를 숨기고 기본 대화에 말을 보냈으면 참이다 */
+  /** 「이런 건 빼 줘」 다. 카드를 그날 목록에서 빼고 기본 대화에 말을 보냈으면 참이다 */
   exclude(card: SuggestionCard): Promise<boolean>;
 };
 
@@ -81,11 +81,17 @@ export function SuggestionDetail({
     pressing.current = true;
     setBusy(true);
     setFailed(null);
+    let leaving = false;
     try {
-      setFailed(await run());
+      const notice = await run();
+      leaving = notice === null;
+      setFailed(notice);
     } finally {
-      pressing.current = false;
-      setBusy(false);
+      // 성공하면 기본 대화로 넘어간다. 넘어가기 전에 다시 눌리지 않게 단추를 켜지 않는다.
+      if (!leaving) {
+        pressing.current = false;
+        setBusy(false);
+      }
     }
   }
 

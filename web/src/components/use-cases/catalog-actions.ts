@@ -1,4 +1,4 @@
-import { hideSuggestion, startSuggestion } from "@/lib/task-catalog-api";
+import { excludeSuggestion, startSuggestion } from "@/lib/task-catalog-api";
 import { excludeText } from "@/lib/task-catalog";
 import { startText } from "@/lib/use-cases";
 import type { CatalogActions } from "./catalog-detail";
@@ -10,7 +10,7 @@ import type { TaskCatalog } from "./use-task-catalog";
  * <ul>
  *   <li>「시작하기」: 시작 기록을 먼저 적고 돌려받은 목표 글과 단계를 템플릿과 같은 `startText` 로 보낸다(설계 「실패와 일관성」 의 시작 기록)
  *   <li>「숨기기」: 카드를 빼고 창을 닫는다. 화면 아래 안내가 「되돌리기」 를 보인다
- *   <li>「이런 건 빼 줘」: 그 카드를 숨기고 카드 제목이 든 말을 기본 대화에 보낸다. 숨기지 못했으면 보내지 않고 창에 알린다(custom-suggestion spec REQ6)
+ *   <li>「이런 건 빼 줘」: 그 카드를 그날 목록에서 빼고 카드 제목이 든 말을 기본 대화에 보낸다. 빼지 못했으면 보내지 않고 창에 알린다(custom-suggestion spec REQ6)
  * </ul>
  */
 export function catalogActions({
@@ -33,7 +33,7 @@ export function catalogActions({
       return "started";
     },
     async exclude(card) {
-      if (!(await hideSuggestion(card.id, crypto.randomUUID()))) return false;
+      if (!(await excludeSuggestion(card.id))) return false;
       catalog.drop(card.id);
       sendInChat(excludeText(card));
       return true;
