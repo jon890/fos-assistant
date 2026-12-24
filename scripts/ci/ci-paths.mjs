@@ -64,7 +64,7 @@ export const RULES = [
     /^\.github\/workflows\/(claude-architecture-audit|claude-review|pr-size)\.yml$/,
     NONE,
   ],
-  [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
+  [/^\.github\/prompts\//, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
@@ -163,6 +163,8 @@ export const RULES = [
   [/^infra\/local\/claude-code\/package\.json$/, ["hermes"]],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
   [/^infra\/local\//, NONE],
+  // 여기 적힌 테스트용 mcp SDK 버전을 hermes-python 의 테스트가 Hermes 의 고정 버전과 비교한다.
+  [/^scripts\/dev\/check-local-actions\.ts$/, ["hermes"]],
   [/^scripts\/(dev|pr)\//, NONE],
   // 알 수 없는 스크립트도 기본값 ALL 을 쓴다. 다른 스크립트에서 간접 호출해도 검사를 놓치지 않는다.
 ];
