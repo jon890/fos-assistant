@@ -327,6 +327,45 @@ class LoginApprovalsTest {
     }
 
 
+    /** 값을 다시 받는 동안 다른 사이트를 보이던 카드의 값을 내 거절 안내가 붙게 한다. */
+    private void refusedWhileReentering(UUID key) {
+        LoginCardState refused = logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8),
+            "password", "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8))).shownOn("example.com"));
+        assertThat(refused.refusedReason()).isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+        assertThat(logins.view(OWNER, key, STUCK).refusedReason()).isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 값을 넣지 않은 까닭이 보일 때 다른 창에 남은 승인 단추를 누르면, 까닭을 지우고 다음 카드 읽기에도 다시 보이지 않는다")
+    void actionWhileReenteringForgetsRefusedReason() {
+        UUID key = UUID.randomUUID();
+        String id = reentering(key);
+        refusedWhileReentering(key);
+
+        LoginCardState card = approvals.action(OWNER, key, STUCK, id);
+
+        assertThat(card.refusedReason()).isNull();
+        assertThat(logins.view(OWNER, key, STUCK)).as("다음 카드 읽기").isEqualTo(card);
+        assertStillReenters(key, card);
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 값을 넣지 않은 까닭이 보일 때 다른 창에 남은 승인 카드에서 다시 요청하면, 까닭을 지우고 다음 카드 읽기에도 다시 보이지 않는다")
+    void retryWhileReenteringForgetsRefusedReason() {
+        UUID key = UUID.randomUUID();
+        reentering(key);
+        refusedWhileReentering(key);
+
+        LoginCardState card = approvals.retry(OWNER, key, STUCK);
+
+        assertThat(card.refusedReason()).isNull();
+        assertThat(logins.view(OWNER, key, STUCK)).as("다음 카드 읽기").isEqualTo(card);
+        assertStillReenters(key, card);
+    }
+
+
     @Test
     @DisplayName("단추를 눌러 아이디와 비밀번호 화면으로 바뀌면 시간 지남이 아니라 그 화면의 칸을 보인다")
     void pressToLoginFormShowsFields() {

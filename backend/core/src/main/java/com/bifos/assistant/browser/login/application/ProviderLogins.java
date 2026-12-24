@@ -57,6 +57,7 @@ public class ProviderLogins {
             }
             if (entry.reenter) {
                 // 저장할 값을 다시 받는 동안은 화면을 다시 판단하지 않는다. 판단이 끝을 보면 값을 받기 전에 로그인을 마쳐 저장하지 못한다
+                entry.refusedReason = null;
                 return LoginCards.reenter(entry);
             }
             if (entry.provider != null) {

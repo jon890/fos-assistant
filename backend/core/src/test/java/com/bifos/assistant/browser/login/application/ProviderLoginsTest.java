@@ -2553,6 +2553,25 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("저장할 값을 다시 받는 동안 값을 넣지 않은 까닭이 보일 때 앞 카드의 간편 로그인을 누르면, 까닭을 지우고 다음 카드 읽기에도 다시 보이지 않는다")
+    void methodWhileReenteringForgetsRefusedReason() {
+        when(saved.available()).thenReturn(true);
+        String id = idOf(card(), LABEL);
+        logins.screen(OWNER, KEY, "STUCK");
+        loginTabReturns();
+        LoginCardState asked = logins.done(OWNER, KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+        assertThat(submitShownOn("other-login.com").refusedReason()).isEqualTo("site_changed");
+        assertThat(logins.view(OWNER, KEY, "STUCK").refusedReason()).isEqualTo("site_changed");
+
+        assertThat(providers.method(OWNER, KEY, "STUCK", id)).isEqualTo(asked);
+
+        assertThat(logins.view(OWNER, KEY, "STUCK")).as("다음 카드 읽기").isEqualTo(asked);
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("간편 로그인이 연 다른 사이트의 창을 판단이 원래 사이트라고 답해도, 그 창을 다시 판단하기 전에 낸 원래 사이트의 값을 넣지 않는다")
     void siteValuesNeverFillOtherSitePopup() {
         LoginCardState state = submitToUnjudgedPopup(MOVED_LOGIN, "example.com");

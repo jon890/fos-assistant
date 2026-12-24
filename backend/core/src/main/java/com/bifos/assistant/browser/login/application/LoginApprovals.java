@@ -67,6 +67,7 @@ public class LoginApprovals {
         try {
             if (!entry.finished && entry.reenter) {
                 // 저장할 값을 다시 받는 동안은 단추를 누르거나 화면을 다시 판단하지 않는다. 판단이 끝을 보면 값을 받기 전에 로그인을 마쳐 저장하지 못한다
+                entry.refusedReason = null;
                 return LoginCards.reenter(entry);
             }
             LoginEntry.Pick pick = entry.actions.get(actionId);
@@ -98,6 +99,7 @@ public class LoginApprovals {
         try {
             if (!entry.finished && entry.reenter) {
                 // 저장할 값을 다시 받는 동안은 로그인을 처음부터 다시 하지 않는다
+                entry.refusedReason = null;
                 return LoginCards.reenter(entry);
             }
             Instant now = clock.instant();
