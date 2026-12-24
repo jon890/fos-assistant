@@ -24,8 +24,10 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
@@ -36,6 +38,7 @@ import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
@@ -50,6 +53,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -462,6 +467,90 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         assertThat(keptTabs.protection(user.id(), tab, since, other)).as("다른 대화는 그 탭을 쓰지 못한다").isEqualTo(BrowserTabProtection.KEPT);
         assertThat(keptTabs.keptTabs(user.id(), since, other)).contains(tab);
         assertThat(keptTabs.kept(user.id(), tab, since)).as("탭 닫기는 그 탭을 닫지 않는다").isTrue();
+    }
+
+
+    @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("인증을 마쳐 확정 단추가 남은 화면에서 돌려주기를 누르면, 새 글이 있든 없든 확정 단추를 누르지 않고 내역만 읽는다")
+    void giveBackNeverConfirms(boolean newMessage) throws Exception {
+        var waiting = readyToConfirm();
+        if (newMessage) {
+            sayAfter(waiting);
+        }
+
+        assertThat(handoffButtons.closeForGiveBack(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+
+        assertOnlyLooksUp(waiting);
+    }
+
+
+    @Test
+    @DisplayName("인증 카드 뒤에 새 글을 보냈으면 브라우저 띠의 다 했어요도 확정 단추를 누르지 않고 내역만 읽는다")
+    void bandFinishAfterNewMessageNeverConfirms() throws Exception {
+        var waiting = readyToConfirm();
+        sayAfter(waiting);
+
+        assertThat(handoffButtons.finishFromBand(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+
+        assertOnlyLooksUp(waiting);
+    }
+
+
+    @Test
+    @DisplayName("새 글이 없으면 브라우저 띠의 다 했어요는 카드의 다 했어요처럼 확정 단추를 한 번 누른다")
+    void bandFinishConfirmsLikeCard() throws Exception {
+        var waiting = readyToConfirm();
+        doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
+
+        handoffButtons.finishFromBand(user, reload(waiting));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+    }
+
+
+    @ParameterizedTest(name = "카드 뒤에 새 글이 있음: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("직접 결제하던 주문서에서 돌려주기를 누르면 그만둔 것으로 끝내지 않고 주문 내역을 읽는다")
+    void giveBackOfOrderSheetLooksUp(boolean newMessage) {
+        Long origin = jdbc.queryForObject("select id from agent_execution where hermes_session_id = ? order by id limit 1", Long.class, session);
+        paymentHandoffs.open(user.id(), origin, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 15900L));
+        ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && "TAB7".equals(row.handoff().tab()))
+            .findFirst().orElseThrow();
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        if (newMessage) {
+            sayAfter(handoff);
+        }
+
+        assertThat(handoffButtons.closeForGiveBack(user, reload(handoff)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+
+        assertOnlyLooksUp(handoff);
+    }
+
+
+    /** 인증을 마쳐 승인값과 같은 확정 단추가 남은 화면이다. 마침 단추를 누르면 서버가 확정 단추를 누를 수 있다. */
+    private ConnectorAction readyToConfirm() throws Exception {
+        var waiting = authenticationHanded();
+        confirmTargetAs(confirmPage(waiting), new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        return waiting;
+    }
+
+
+    /** 카드가 뜬 뒤 사람이 그 대화에 글을 보냈다. */
+    private void sayAfter(ConnectorAction card) {
+        messages.save(ChatMessage.fromUser(conversationId(), user.id(), "역시 안 살래", reload(card).handoff().at().plusSeconds(1)));
+    }
+
+
+    /** 사람의 응답을 남기고 내역 읽기로만 갔는지 본다. */
+    private void assertOnlyLooksUp(ConnectorAction card) {
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        assertThat(flowOf(card).phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flowOf(card).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+        assertThat(reload(card).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
     }
 
 

@@ -267,6 +267,17 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     @Override
     public FinishResult finished(ConnectorAction handoff, boolean done) {
+        return finish(handoff, done ? Answer.DONE : Answer.STOP);
+    }
+
+
+    @Override
+    public FinishResult givenBack(ConnectorAction handoff) {
+        return finish(handoff, Answer.GIVEN_BACK);
+    }
+
+
+    private FinishResult finish(ConnectorAction handoff, Answer answer) {
         if (handoff.paymentRootId() == null) {
             return FinishResult.ALREADY_CLOSED;
         }
@@ -274,20 +285,31 @@ public class PaymentFlows implements PaymentFlowHooks {
         Admission admission = intake.admitFollowUp()
             .orElseThrow(() -> new ApiException(ErrorCode.SERVICE_UPDATING, "the service is updating"));
         try (admission) {
-            return finishAdmitted(handoff, done);
+            return finishAdmitted(handoff, answer);
         }
     }
 
 
-    private FinishResult finishAdmitted(ConnectorAction handoff, boolean done) {
+    /** 사람이 결제 넘기기를 닫은 방법이다. */
+    private enum Answer {
+        /** 끝냈다고 눌렀다. 화면을 판단하고 남은 확정 단추를 누를 수 있다. */
+        DONE,
+        /** 그만두겠다고 눌렀다. */
+        STOP,
+        /** 브라우저를 돌려줬다. 응답은 남기고 내역만 읽는다. */
+        GIVEN_BACK
+    }
+
+
+    private FinishResult finishAdmitted(ConnectorAction handoff, Answer answer) {
         Runnable[] after = new Runnable[1];
         FinishResult result = limiter.underUserLock(handoff.userId(), () -> new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(handoff.userId()).orElseThrow();
             PaymentRoot locked = lock(handoff.paymentRootId()).orElse(null);
             ConnectorAction row = actions.findById(handoff.id()).orElseThrow();
-            boolean stopSheet = !done && locked != null && locked.flow().kind() == PaymentKind.ORDER_SHEET
+            boolean stopSheet = answer == Answer.STOP && locked != null && locked.flow().kind() == PaymentKind.ORDER_SHEET
                 && !locked.flow().phase().ended() && row.handoff() != null && row.handoff().closedAt() == null && !verification(row);
-            boolean closed = handoffs.close(row, stopSheet, done ? HandoffOutcome.DONE : HandoffOutcome.STOPPED);
+            boolean closed = handoffs.close(row, stopSheet, answer == Answer.STOP ? HandoffOutcome.STOPPED : HandoffOutcome.DONE);
             if (!closed || locked == null) {
                 return FinishResult.ALREADY_CLOSED;
             }
@@ -304,10 +326,10 @@ public class PaymentFlows implements PaymentFlowHooks {
                 after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
                 return FinishResult.CHECKING;
             }
-            if (!done && (flow.kind() == PaymentKind.AUTH || flow.kind() == PaymentKind.ORDER_SHEET)
+            if (answer != Answer.DONE && (flow.kind() == PaymentKind.AUTH || flow.kind() == PaymentKind.ORDER_SHEET)
                 && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING
                     || flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.REOPENING)) {
-                // 제출한 결제는 인증을 그만둬도 결과를 확인한다. 확정 단추를 누르지 않는다.
+                // 제출한 결제는 인증을 그만둬도 결과를 확인하고, 돌려준 결제도 내역만 읽는다. 확정 단추를 누르지 않는다.
                 after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
                 return FinishResult.CHECKING;
             }
@@ -565,8 +587,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         Instant deadline = handedAt(first.id(), flow).map(at -> at.plus(properties.resubmitWithin())).orElse(null);
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline);
-        if (retry && answeredAttempt(first.id(), flow)) {
-            // 사람이 응답한 뒤 같은 시도의 인증 화면이 또 떴다. 새 화면이 만료됐어도 앞선 응답을 따라 다시 보내지 않는다
+        if (lookup.entry() == PaymentEntry.OPEN && answeredAttempt(first.id(), flow)) {
+            // 사람이 응답한 뒤 같은 시도의 인증 화면이 또 떴다. 새 화면이 만료됐어도 앞선 응답을 따라 다시 보내지 않고, 30분이 지났어도 새 선택을 저절로 띄우지 않는다
             close(locked, false, now);
             return REPORT_UNKNOWN;
         }

@@ -49,6 +49,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -611,9 +612,10 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
-    @Test
+    @ParameterizedTest(name = "띠의 다 했어요: {0}")
+    @ValueSource(booleans = {true, false})
     @DisplayName("화면을 판단하는 동안 대화에 글을 보낸 뒤 브라우저 띠의 다 했어요나 돌려주기로 인증 카드를 닫아도, 응답이 결제 묶음에 전달돼 내역이 비면 다시 누르지 않는다")
-    void finishFromBrowserBandAfterNewMessageDoesNotResubmit() throws Exception {
+    void finishFromBrowserBandAfterNewMessageDoesNotResubmit(boolean band) throws Exception {
         var waiting = authenticationHanded();
         reprepareAs(sheet -> sheet);
         List<Runnable> queued = new ArrayList<>();
@@ -622,7 +624,8 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         flows.view(user.id(), conversationId(), waiting.publicId(), true);
         messages.save(ChatMessage.fromUser(conversationId(), user.id(), "배송은 언제 와?", reload(waiting).handoff().at().plusSeconds(1)));
 
-        assertThat(handoffButtons.closeForGiveBack(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+        var closed = band ? handoffButtons.finishFromBand(user, reload(waiting)) : handoffButtons.closeForGiveBack(user, reload(waiting));
+        assertThat(closed.result()).isEqualTo(HandoffCloseResult.CHECKING);
         assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
 
         queued.removeFirst().run();
@@ -631,6 +634,22 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertUnknownPayment(reload(waiting));
+    }
+
+
+    @Test
+    @DisplayName("대화가 넘어간 것으로 이미 닫혀 저장된 인증 카드는 묶음이 아직 내역을 읽고 있어도, 내역이 비었다고 결제 단추를 다시 누르지 않는다")
+    void storedMovedOnCardDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(handoffCards.close(reload(waiting), false, HandoffOutcome.MOVED_ON)).isTrue();
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
     }
 
 

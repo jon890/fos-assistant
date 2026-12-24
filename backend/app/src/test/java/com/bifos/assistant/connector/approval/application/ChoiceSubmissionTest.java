@@ -1099,9 +1099,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         flows.finished(handoff(), true);
         clock.advance(Duration.ofMinutes(1));
         assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
-        clock.advance(Duration.ofMinutes(30));
-        empty(expired());
+        // 새 인증 카드를 열지 않아 할 일로 내려갔고, 사람이 지금 하기로 직접 다시 시작했다
+        reminders.remind(clock.instant().plusSeconds(90));
+        reminders.remind(clock.instant().plusSeconds(1800));
+        var pending = followUps.list(user).stream().filter(row -> row.title().contains("결제 마치기")).toList();
+        todos.resume(user.id(), pending.getFirst().publicId());
+        empty(flow().lookup().lookupId());
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        clock.advance(Duration.ofMinutes(1));
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
         id = offers.list(user, conversationId()).getLast().offerId();
         choose(0);
@@ -1112,6 +1117,24 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         assertThat(click(order("컵", 0, 18900, true), true)).as("새 선택의 한 번뿐인 재시도").isTrue();
         assertThat(clicks).hasValue(3);
+    }
+
+
+    @ParameterizedTest(name = "다 했어요: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다 했어요나 그만두기로 응답한 뒤 인증 화면이 또 떠서 30분이 지나 만료되고 내역이 비어도, 새 선택 카드를 저절로 띄우지 않고 결과 모름으로 닫는다")
+    void answeredAttemptDoesNotOfferNewChoiceAfterThirtyMinutes(boolean done) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        flows.finished(handoff(), done);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
+        clock.advance(Duration.ofMinutes(30));
+
+        empty(expired());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
     }
 
 
