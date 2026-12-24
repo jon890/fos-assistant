@@ -715,8 +715,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - `provider` 와 `model` 은 Hermes 의 session 이 답한 값이고, 읽지 못하면 요청한 값이다. 기본값으로 보냈고 둘 다 읽지 못하면 비어 있다. Hermes 가 아닌 런타임은 서버 설정(`assistant.runtime.acp.runtimes.<종류>.model`, `provider`)의 값이고 비면 `unknown` 이다
 - `reasoning_effort` 가 비면 기본값으로 보낸 것이다. `reasoning_defaults_checked_at` 은 그때 profile 기본값을 정상 응답으로 읽은 시각이고, 조회가 실패하면 비워 다시 시도한다. `reasoning_effort_source` 는 이 칸이 생기기 전의 실행에서 비어 있고 추정해 채우지 않는다
 - `instructions_hash` 는 공통 답변 지침과 Memory 문맥의 지문이다. 본문은 개인 Memory 를 담을 수 있어 저장하지 않는다. `runtime_fingerprint` 는 그 값을 주는 Hermes 경로가 아직 없어 늘 비어 있다
-- `cost_basis` 는 금액을 무엇으로 셌는지다. `TOTAL_USAGE` 는 Hermes 가 준 전체 사용량, `COMPLETE_CALLS` 는 빠짐없이 받은 모델 왕복, `PARTIAL_CALLS` 는 전체 사용량이 없거나 받은 왕복의 합보다 적어 받은 왕복만, `NO_USAGE` 는 둘 다 없음이다. 도는 중이거나 이 칸이 생기기 전에 끝난 실행은 비어 있다. 뒤의 것은 왕복이 와도 다시 계산하지 않는다
-- 토큰 네 칸, `estimated_cost_micros`, `actual_cost_micros`, `cost_currency`, `pricing_version`, `cost_basis` 는 `AgentExecutionRepository.updateSettlement` 로만 바꾼다. 엔티티에는 `updatable = false` 로 매핑해 다른 흐름의 엔티티 저장이 덮지 않는다. 종료와 늦은 왕복이 실행 줄을 잠그고 부른다([ADR-20261224 / cost-settlement](adr/ADR-20261224-cost-settlement.md))
+- `cost_basis` 는 금액을 무엇으로 셌는지다. `TOTAL_USAGE` 는 Hermes 가 준 전체 사용량, `COMPLETE_CALLS` 는 빠짐없이 받은 모델 왕복, `PARTIAL_CALLS` 는 전체 사용량이 없거나 받은 왕복의 합보다 적어 받은 왕복만, `NO_USAGE` 는 둘 다 없음이다. `AWAITING_CALLS` 는 확정 전이다. 전체 사용량에 캐시 양이 없고 왕복이 더 올 수 있어 금액은 받은 왕복만, 토큰은 전체 사용량이며, 끝나고 1분이 지나도 왕복이 모자라면 `WaitingCostCloser` 가 `TOTAL_USAGE` 로 확정한다. 도는 중이거나 이 칸이 생기기 전에 끝난 실행은 비어 있다. 뒤의 것은 왕복이 와도 다시 계산하지 않는다
+- 토큰 네 칸, `estimated_cost_micros`, `actual_cost_micros`, `cost_currency`, `pricing_version`, `cost_basis` 는 `AgentExecutionRepository.updateSettlement` 로만 바꾼다. 엔티티에는 `updatable = false` 로 매핑해 다른 흐름의 엔티티 저장이 덮지 않는다. 종료, 늦은 왕복, 기다림을 끝내는 작업이 실행 줄을 잠그고 부른다([ADR-20261224 / cost-settlement](adr/ADR-20261224-cost-settlement.md))
 - 입력·출력 토큰 중 하나라도 누락되면 환산액·실제 청구액·통화·가격표 버전은 비운다. 보고된 토큰과 실행 상태는 보존하며, 월 합계는 이 실행을 `unpricedExecutions`로 센다. 명시적인 0은 누락과 구분하고 캐시 수 누락은 입력 전체에 일반 단가를 적용한다
 - 토큰 칸은 provider 가 알려준 것만 채우고(왕복으로 셌으면 받은 왕복의 합), `actual_cost_micros` 는 구독 경로에서 비어 있다. 금액을 0 으로 채우지 않는다. 0 은 공짜라는 뜻으로 읽히기 때문이다([ADR-014](adr/ADR-014-실제-청구액과-환산액을-나눠-적는다.md))
 
