@@ -24,6 +24,7 @@ const CONTRAST_PAIRS: {
       "popover",
       "muted",
       "primary-soft",
+      "warning-soft",
       "accent",
     ],
     minimum: 7,
@@ -33,10 +34,10 @@ const CONTRAST_PAIRS: {
     backgrounds: ["background", "card", "popover", "muted"],
     minimum: 4.5,
   },
-  // 옅은 바탕(옅은 주색, 알약, 마우스를 올린 자리) 위의 설명과 시각은 foreground-soft 로 쓴다.
+  // 옅은 바탕(옅은 주색, 옅은 경고색, 알약, 마우스를 올린 자리) 위의 설명과 시각은 foreground-soft 로 쓴다.
   {
     foregrounds: ["foreground-soft"],
-    backgrounds: ["primary-soft", "pill", "accent"],
+    backgrounds: ["primary-soft", "warning-soft", "pill", "accent"],
     minimum: 4.5,
   },
   {
