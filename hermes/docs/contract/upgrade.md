@@ -181,7 +181,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
 | CLI 없음(소스와 함수 실행으로 확인, 2026-12-24) | `` Claude Code (subscription) needs the `claude` command, and Hermes can't find it. ... ``. **지금 선언의 어느 패턴에도 걸리지 않는다.** v0.23.6 까지는 아래 공통 안내였다 |
 | 그 밖에 provider 를 만들지 못함 | `I couldn't connect to the AI model service, so this message wasn't processed. ...` |
-| gateway 가 provider 를 모름(profile 에 플러그인 없음) | `Unknown provider 'claude-subscription-directsdk-experimental'. ...`. 연결 실패(`CONNECT_FAILED`)로 나눈다. 다른 provider 이름은 나누지 않는다 |
+| gateway 가 provider 를 모름(profile 에 플러그인 없음) | `Unknown provider 'claude-subscription-directsdk-experimental'. ...`. v0.23.6 부터의 글이고 v0.23.5 의 실행 답은 위 공통 안내였다. 연결 실패(`CONNECT_FAILED`)로 나눈다. 다른 provider 이름은 나누지 않는다 |
 | 토큰 없는 profile(로그인 격리) | `isolate_profile_logins` 가 든 글 |
 
 토큰 없는 profile 의 글은 쓸 수 없음(`UNAVAILABLE`)으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.

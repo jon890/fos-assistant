@@ -40,20 +40,27 @@ test("공개 이슈에 주소, 경로, 인증값, 인용값이 새지 않게 시
   );
 });
 
+type Label = { name: string };
+type Issue = { number: number; title: string; labels: string[]; body: string };
+type Comment = { body: string };
+
 function fakeApi() {
-  const issues: any[] = [];
-  const comments: any[] = [];
-  let labels: any[] = [];
-  const api = async (method: string, path: string, body?: any) => {
+  const issues: Issue[] = [];
+  const comments: Comment[] = [];
+  let labels: Label[] = [];
+  const api = async (method: string, path: string, body?: unknown) => {
     if (method === "GET") {
       if (path.includes("/labels?")) return labels;
       if (path.includes("/comments?")) return [...comments];
       return [...issues];
     }
-    if (path.endsWith("/labels")) labels = [body];
-    if (path.endsWith("/comments")) comments.push(body);
+    if (path.endsWith("/labels")) labels = [body as Label];
+    if (path.endsWith("/comments")) comments.push(body as Comment);
     if (path.endsWith("/issues")) {
-      const issue = { ...body, number: issues.length + 1 };
+      const issue = {
+        ...(body as Omit<Issue, "number">),
+        number: issues.length + 1,
+      };
       issues.push(issue);
       return issue;
     }

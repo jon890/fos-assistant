@@ -16,16 +16,18 @@ import java.util.Objects;
  * @param judgment 답 중 글의 판단 상태. 판단하지 않은 글은 null 이다(mid-turn-message 설계 「대기 글의 판단 상태」)
  * @param judgedExecutionId 판단 표시를 붙일 때 돌던 turn 의 루트 실행 번호. 판단 결과는 이 turn 에만 반영한다. 판단 상태가 null 인데 이 번호가
  * 있으면 제출하지 않고 멈춘 그 질문의 후속 요청이다
- * @param judgedSince 판단을 시작했거나 멈추는 중으로 바꾼 시각. 판단 차례를 기다리는 글은 null 이다
+ * @param judgedSince 판단을 시작했거나 멈추는 중으로 바꾼 시각. 판단 차례를 기다리는 글은 null 이다. 멈추지 못한 순수한 중지 글은 끼우는 중과
+ * 「나중에」 에서도 이 값을 남긴다({@link #failedStopOf})
  * @param beforeRun 글을 받을 때 루트 run 이 없어 자동으로 끼워 넣지 않는다
  * @param directQuestion 앞 질문을 사용자가 직접 썼다. 카드나 인용 글을 후속 요청의 지시로 넘기지 않는다.
  * @param planEdit 이 글을 보낼 때 실행 입력에 붙일, 고칠 계획과 고르던 조건이다
  * @param card 카드 단추가 만든 이어 가기 글이다. 화면이 저장한 뒤의 말풍선을 그리지 않는다
+ * @param evaluation 품질 평가가 넣었거나 평가 실행의 카드에서 이어진 글이다
  */
 public record PendingMessage(
     Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume,
     PendingJudgment judgment, Long judgedExecutionId, Instant judgedSince, PlanEdit planEdit, boolean beforeRun, boolean directQuestion,
-    boolean card) {
+    boolean card, boolean evaluation) {
 
     public PendingMessage {
         Objects.requireNonNull(id, "id");
@@ -38,7 +40,7 @@ public record PendingMessage(
     public PendingMessage(
         Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume,
         PlanEdit planEdit) {
-        this(id, content, createdAt, messageId, steering, replyMessageId, resume, null, null, null, planEdit, false, false, false);
+        this(id, content, createdAt, messageId, steering, replyMessageId, resume, null, null, null, planEdit, false, false, false, false);
     }
 
 
@@ -71,14 +73,21 @@ public record PendingMessage(
 
     public PendingMessage withSteering(boolean value) {
         return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume, judgment, judgedExecutionId, judgedSince,
-            planEdit, beforeRun, directQuestion, card);
+            planEdit, beforeRun, directQuestion, card, evaluation);
     }
 
 
     /** 카드 이어 가기 글로 표시한다. */
     public PendingMessage asCard() {
         return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, judgment, judgedExecutionId, judgedSince,
-            planEdit, beforeRun, directQuestion, true);
+            planEdit, beforeRun, directQuestion, true, evaluation);
+    }
+
+
+    /** 품질 평가의 글로 표시한다. */
+    public PendingMessage asEvaluation() {
+        return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, judgment, judgedExecutionId, judgedSince,
+            planEdit, beforeRun, directQuestion, card, true);
     }
 
 
@@ -90,34 +99,50 @@ public record PendingMessage(
 
     public PendingMessage withJudgment(PendingJudgment value, Long executionId, Instant since, boolean receivedBeforeRun) {
         return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, value, executionId, since, planEdit,
-            value == PendingJudgment.JUDGING && receivedBeforeRun, value == PendingJudgment.SEND_FIRST && directQuestion, card);
+            value == PendingJudgment.JUDGING && receivedBeforeRun, value == PendingJudgment.SEND_FIRST && directQuestion, card, evaluation);
     }
 
 
     /** 이번 글에 후속 요청이 있을 때만 멈추는 질문의 출처를 남긴다. */
     public PendingMessage stoppingThenSend(Long executionId, Instant since, boolean direct) {
         return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume,
-            PendingJudgment.STOPPING_THEN_SEND, executionId, since, planEdit, false, direct, card);
+            PendingJudgment.STOPPING_THEN_SEND, executionId, since, planEdit, false, direct, card, evaluation);
     }
 
 
     /** 판단하는 동안만 들고 다닐 앞 질문의 출처를 적는다. 차례가 닫히면 출처를 알 수 없어 판단을 시작할 때 읽어 둔다. */
     public PendingMessage withDirectQuestion(boolean direct) {
         return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, judgment, judgedExecutionId, judgedSince,
-            planEdit, beforeRun, direct, card);
+            planEdit, beforeRun, direct, card, evaluation);
     }
 
 
-    /** 자동으로 보내지 않는 보통 글로 두되, 사용자가 보낼 때 앞에 붙일 제출하지 않은 질문을 남긴다. */
+    /** 보통 글로 두되, 보낼 때 앞에 붙일 제출하지 않은 질문을 남긴다. */
     public PendingMessage keepingStoppedQuestion(Long executionId, boolean direct) {
         return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, null, executionId, null, planEdit,
-            false, direct, card);
+            false, direct, card, evaluation);
     }
 
 
     /** 이 글을 보낼 때 제출하지 않고 멈춘 앞 질문을 찾아 붙일 수 있다. 정말 제출하지 않았는지는 그 실행을 읽어 정한다. */
     public boolean followsStoppedQuestion() {
         return judgedExecutionId != null && (judgment == null || judgment == PendingJudgment.SEND_FIRST);
+    }
+
+
+    /** 이 글로 도는 답을 멈추는 중이다. */
+    public boolean stopping() {
+        return judgment == PendingJudgment.STOPPING || judgment == PendingJudgment.STOPPING_THEN_SEND;
+    }
+
+
+    /**
+     * {@code root} 의 답을 멈추지 못해 도는 답에 넣으려 한 순수한 중지 글이다. 그 답이 중지로 끝나면 비서에게 보내지 않는다(mid-turn-message 스펙
+     * DECISION28). 다른 글은 멈추려던 시각({@code judgedSince})을 지우므로 그 시각이 남은 것으로 안다.
+     */
+    public boolean failedStopOf(Long root) {
+        return judgedSince != null && judgedExecutionId != null && judgedExecutionId.equals(root)
+            && (judgment == null || judgment == PendingJudgment.LATER);
     }
 
 

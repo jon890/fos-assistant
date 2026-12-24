@@ -272,6 +272,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 소유 기록이 옛 정의였으면 `restart_required: true`로 답한다. gateway가 옛 서버를 쥐고 있을 수 있기 때문이다.
 설정이 새 정의와도 소유 기록과도 다르면 운영자의 변경으로 보고 계속 409다.
 소유 기록 없이 이 plugin이 쓴 모양의 서버만 남았으면 떼기도 그 서버와 도구 목록의 이름을 지운다. `.env`는 건드리지 않는다. 다른 모양의 서버는 그대로 두고 `changed: false`로 답한다.
+다른 플러그인의 소유 기록이 쓰는 서버 이름은 남은 서버로 보지 않는다. 소유 기록이 없는 플러그인이 그 이름으로 붙이면 설정이 새 정의와 같아도 409이고, 떼면 `changed: false`다.
 떼기는 소유 기록을 맨 나중에 써서, 멈춘 뒤 다시 떼면 나머지를 마친다.
 연결 확인과 관리자 반영 완료의 재설치, 재시작 대기 흐름은 [플러그인 설치](../../../docs/features/connectors/connector/flow.md) 의 "바인딩의 반영 맞추기" 가 갖는다.
 **플러그인은 바인딩으로만 붙인다.** 관리 표식이나 플러그인 표식이 있고, `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있고, `fos-ctx` 가 켜진 profile 이 받는다. `enabled: true` 요청은 로컬 플러그인이면 중계 정의를 쓰고 칸 값을 어디에도 복사하지 않는다. 원격 플러그인이면 `bind.relay_url` 일 때 그 Control Plane 중계 주소의 헤더 없는 정의를 쓰고 남은 사본 줄을 지우며, `bind.values` 일 때는 그 값을 profile `.env` 에 복사한다. 둘 다 서버 이름만 더한다. 다른 API 도구와 Control Plane MCP 등록은 그대로 두며, 스킬 디렉터리를 그 profile 의 `skills/` 로 복사한다. `SOUL.md` 는 읽지도 쓰지도 않는다.

@@ -128,6 +128,16 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         public Candidate candidate(String id) {
             return candidates.stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow(IllegalArgumentException::new);
         }
+
+
+        /** 카드가 후보 값에 수량을 곱하므로 후보 값은 한 개나 한 명의 금액이어야 한다. 새 보고만 확인하고 저장한 카드를 읽을 때는 보지 않는다. */
+        public void requireUnitPrices() {
+            for (Comparison row : comparisons) {
+                if (row.candidateId() != null) {
+                    candidate(row.candidateId()).requireUnitPrice(row, quantity);
+                }
+            }
+        }
     }
 
 
@@ -174,6 +184,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             amount(conditionalRewardKrw, "conditionalRewardKrw");
             field(expectedTotalKrw == null || expectedRewardKrw == null || expectedRewardKrw <= expectedTotalKrw, "expectedRewardKrw", "expectedTotalKrw 를 넘지 않는 정수");
         }
+
+
+        /** 결제 예상액이 이 금액이거나 확인한 할인을 뺀 금액인가. 후보 값에 할인이 이미 들어 있을 수 있어 둘 다 본다. */
+        boolean expects(long total) {
+            return expectedTotalKrw == total || discountKrw != null && expectedTotalKrw == total - discountKrw;
+        }
     }
 
     public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
@@ -205,6 +221,36 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             }
             var chosen = options.stream().filter(option -> optionIds.contains(option.id())).toList();
             return chosen.size() == optionIds.size() && chosen.stream().map(Variant::group).distinct().count() == chosen.size();
+        }
+
+
+        /**
+         * 결제 예상액이 수량을 곱하지 않은 금액과 같으면 거절한다. 배송비를 더한 값과 뺀 값을 모두 본다. 후보 값에 이미 수량을 곱했거나 예상액에 한 개 값만 적은 것이다.
+         * 여러 개를 사서 배송비가 없어졌거나 할인을 뺀 금액은 받고, 다른 까닭으로 어긋난 금액은 판단하지 않는다.
+         */
+        void requireUnitPrice(Comparison row, int quantity) {
+            if (quantity == 1 || row.expectedTotalKrw() == null) {
+                return;
+            }
+            long extra = comparedOptions(row).stream().filter(option -> option.extraKrw() != null).mapToLong(Variant::extraKrw).sum();
+            long shipping = shippingKrw == null ? 0 : shippingKrw;
+            long items = Math.multiplyExact(Math.addExact(priceKrw, extra), quantity);
+            long total = Math.addExact(items, shipping);
+            if (row.expects(total) || row.expects(items)) {
+                return;
+            }
+            long once = Math.addExact(priceKrw, extra);
+            long onceWithExtras = Math.addExact(priceKrw, Math.multiplyExact(extra, quantity));
+            if (row.expects(once) || row.expects(onceWithExtras) || row.expects(Math.addExact(once, shipping)) || row.expects(Math.addExact(onceWithExtras, shipping))) {
+                throw new UnitPriceMismatch(id, quantity, total, row.expectedTotalKrw());
+            }
+        }
+
+
+        /** 비교한 구성의 옵션이다. 화면의 {@code filledOptions} 처럼 값이 하나뿐인 묶음은 적지 않아도 고른 것으로 본다. */
+        private List<Variant> comparedOptions(Comparison row) {
+            return options.stream().filter(option -> row.optionIds() != null && row.optionIds().contains(option.id())
+                || options.stream().filter(other -> other.group().equals(option.group())).count() == 1).toList();
         }
 
 
@@ -404,6 +450,28 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 비교가 같은 보고에 없는 후보나 옵션을 가리킨다. */
     public static final class ComparisonMismatch extends IllegalArgumentException {
+    }
+
+    /** 후보 값이나 결제 예상액의 수량 기준이 다르다. 그대로 두면 카드가 수량을 두 번 곱하거나 한 개 값만 보인다. */
+    public static final class UnitPriceMismatch extends IllegalArgumentException {
+        private final String candidateId;
+        private final int quantity;
+        private final long calculatedKrw;
+        private final long expectedKrw;
+
+
+        UnitPriceMismatch(String candidateId, int quantity, long calculatedKrw, long expectedKrw) {
+            this.candidateId = candidateId;
+            this.quantity = quantity;
+            this.calculatedKrw = calculatedKrw;
+            this.expectedKrw = expectedKrw;
+        }
+
+
+        /** 비서가 어느 후보의 금액을 고칠지 아는 글이다. */
+        public String detail() {
+            return "후보 " + candidateId + " 는 보고한 값에 수량 " + quantity + " 을 곱하면 " + calculatedKrw + "원인데 결제 예상액은 " + expectedKrw + "원이다.";
+        }
     }
 
     /** 카드 이름에 숫자나 허용하지 않는 기호가 있거나 끝 네 자리가 네 숫자가 아니다. 카드 번호가 이름에 섞여 저장되지 않게 막는다. */

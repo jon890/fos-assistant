@@ -4,11 +4,14 @@ import { Tossinvest } from "../src/client.ts";
 import { GROUP_LIMITS } from "../src/rate-limit.ts";
 import { createToolRegistration } from "../src/tool-registration.ts";
 import { registerTransactionTools } from "../src/transaction-tools.ts";
+import type { PaginatedTransactionResponse } from "../src/api-contract.ts";
+import { successExamples } from "./official-document.ts";
 import { official } from "./official-fixture.ts";
 import {
   FakeToss,
   apiError,
   credentials,
+  record,
   expectFailure,
   tool,
   withMcp,
@@ -47,12 +50,10 @@ async function run(
   }
 }
 
-const examples: Record<string, { value: any }> =
-  official.paths[path].get.responses["200"].content["application/json"]
-    .examples;
+const examples = successExamples<PaginatedTransactionResponse>(official, path);
 
 /** 공식 칸 밖의 확장키를 객체마다 넣는다. 도구 결과에 남으면 안 된다. */
-function contaminated(value: any): any {
+function contaminated(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(contaminated);
   if (value && typeof value === "object")
     return {
@@ -194,7 +195,7 @@ describe("list_transactions", () => {
         result: { transactions: [row], nextCursor: null, hasNext: false },
       });
       const { body } = await tool(client, "list_transactions");
-      expect((body.result as any).transactions).toEqual([row]);
+      expect(record(body.result).transactions).toEqual([row]);
       expect(body.count).toBe(1);
     }));
 
