@@ -35,15 +35,20 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 실행의 끝과 답이 함께 커밋되는지 본다. 따로 커밋하면 그 사이 프로세스가 죽을 때 답이 사라지고, 기동 정리는 {@code RUNNING} 줄만 보므로 찾지 못한다.
@@ -143,6 +148,22 @@ class AnswerCommitTest {
         assertThat(executionEvents.findAll()).extracting(ExecutionEvent::eventType)
             .contains(ExecutionEventType.RUN_FAILED).doesNotContain(ExecutionEventType.RUN_COMPLETED);
         assertThat(messages.findAll()).extracting(ChatMessage::role).containsExactly(MessageRole.USER);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"completed", "cancelled"})
+    @DisplayName("실제로 돈 모델을 Hermes 에 묻는 조회는 DB 트랜잭션을 열기 전에 한다")
+    void sessionLookupRunsOutsideTransaction(String status) {
+        stub().willAnswer(command -> new HermesRunResult(
+            "run-0", command.sessionId(), status, "끝난 답", null, null, null, new TokenUsage(10L, null, 5L, 15L), null));
+        List<Boolean> inTransaction = new CopyOnWriteArrayList<>();
+        stub().onSessionRuntime(() -> inTransaction.add(TransactionSynchronizationManager.isActualTransactionActive()));
+
+        chat.stream(user, null, "질문", "answer-commit", event -> {
+        });
+
+        assertThat(inTransaction).isNotEmpty().containsOnly(false);
     }
 
 

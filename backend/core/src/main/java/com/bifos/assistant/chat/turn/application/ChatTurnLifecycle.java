@@ -231,8 +231,8 @@ class ChatTurnLifecycle {
      */
     private Finished saveAnswer(PendingTurn pending, RunResult result, ModelChoice requested, String answer) {
         try {
-            return transactions.execute(status -> {
-                Long executionId = executions.complete(pending.execution(), pending.agent(), result, requested).id();
+            return executions.completeWith(pending.execution(), pending.agent(), result, requested, execution -> {
+                Long executionId = execution.id();
                 ChatMessage lost = saveSessionLost(pending, result);
                 String text = siteNotices.append(pending.user().id(), pending.intent(), executionId, answer);
                 ChatMessage message = messages.save(answerMessage(pending, text, executionId));
@@ -340,11 +340,10 @@ class ChatTurnLifecycle {
     private Finished saveStopped(PendingTurn pending, RunResult result, ModelChoice requested, String stoppedNotice, String answer) {
         Long conversationId = pending.conversation().id();
         try {
-            return transactions.execute(status -> {
-                Long executionId = executions.cancel(pending.execution(), pending.agent(), result, requested).id();
+            return executions.cancelWith(pending.execution(), pending.agent(), result, requested, execution -> {
                 ChatMessage notice = stoppedNotice == null ? null
                     : messages.save(ChatMessage.fromSystem(conversationId, stoppedNotice, clock.instant()));
-                ChatMessage message = answer.isBlank() ? null : messages.save(answerMessage(pending, answer, executionId));
+                ChatMessage message = answer.isBlank() ? null : messages.save(answerMessage(pending, answer, execution.id()));
                 return new Finished(notice, message, answer);
             });
         } catch (RuntimeException ex) {
