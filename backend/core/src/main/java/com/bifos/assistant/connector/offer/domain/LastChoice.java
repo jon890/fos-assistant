@@ -205,7 +205,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
         /**
-         * 결제 예상액이 수량을 곱하지 않은 금액과 같으면 거절한다. 후보 값에 이미 수량을 곱했거나 예상액에 한 개 값만 적은 것이다.
+         * 결제 예상액이 수량을 곱하지 않은 금액과 같으면 거절한다. 배송비를 더한 값과 뺀 값을 모두 본다. 후보 값에 이미 수량을 곱했거나 예상액에 한 개 값만 적은 것이다.
          * 여러 개를 사서 배송비가 없어졌거나 할인을 뺀 금액은 받고, 다른 까닭으로 어긋난 금액은 판단하지 않는다.
          */
         void requireUnitPrice(Comparison row, int quantity) {
@@ -219,9 +219,9 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             if (row.expects(total) || row.expects(items)) {
                 return;
             }
-            long once = Math.addExact(Math.addExact(priceKrw, extra), shipping);
-            long onceWithExtras = Math.addExact(Math.addExact(priceKrw, Math.multiplyExact(extra, quantity)), shipping);
-            if (row.expects(once) || row.expects(onceWithExtras)) {
+            long once = Math.addExact(priceKrw, extra);
+            long onceWithExtras = Math.addExact(priceKrw, Math.multiplyExact(extra, quantity));
+            if (row.expects(once) || row.expects(onceWithExtras) || row.expects(Math.addExact(once, shipping)) || row.expects(Math.addExact(onceWithExtras, shipping))) {
                 throw new UnitPriceMismatch(id, quantity, total, row.expectedTotalKrw());
             }
         }

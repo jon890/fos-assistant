@@ -341,6 +341,18 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("무료배송이 된 주문에서도 이미 두 개 값인 후보나 한 개 값만 적은 결제 예상액은 거절한다")
+    void refusesUnmultipliedTotalWithFreeShipping() {
+        var gift = List.of(new Variant("gift", "포장", "선물", null, 1000L, false));
+        for (var wrong : List.of(compared(60000, 3000L, 60000L, List.of(), List.of()), compared(30000, 3000L, 30000L, List.of(), List.of()),
+            compared(60000, 3000L, 62000L, gift, List.of("gift")))) {
+            assertThatThrownBy(wrong::requireUnitPrices).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+        }
+        assertThatCode(() -> compared(30000, 3000L, 60000L, List.of(), List.of()).requireUnitPrices()).doesNotThrowAnyException();
+    }
+
+
+    @Test
     @DisplayName("값이 하나뿐인 옵션 묶음은 비교에 적지 않아도 추가 금액을 더해 수량을 곱했는지 확인한다")
     void fillsSingleOptionBeforeCheckingQuantity() {
         var seat = List.of(new Variant("seat", "좌석", "가운데", null, 1000L, false));
