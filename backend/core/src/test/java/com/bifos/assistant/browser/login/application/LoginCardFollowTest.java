@@ -143,7 +143,7 @@ class LoginCardFollowTest {
     private UUID collapsedOnCode() {
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS), true));
         LoginCardState state = logins.submit(browser(OWNER), key, STUCK, entered);
         assertThat(state.step()).isEqualTo(LoginStep.WORKING);
@@ -156,7 +156,7 @@ class LoginCardFollowTest {
     void submitCollapsesAndViewStaysWorking() {
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS), true));
 
         LoginCardState state = logins.submit(browser(OWNER), key, STUCK, entered);
@@ -277,7 +277,7 @@ class LoginCardFollowTest {
         when(elements.digest(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(codeScreen(5)));
         judge.answer.set(CODE_ANSWER);
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CREDENTIALS), true));
         LoginCardState first = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, entered, ORIGIN));
         int before = judge.runs.size();
@@ -328,7 +328,7 @@ class LoginCardFollowTest {
         UUID key = UUID.randomUUID();
         logins.view(browser(OWNER), key, STUCK, ORIGIN);
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CREDENTIALS), true));
         LoginCardState reopened = CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, entered, ORIGIN));
 
@@ -343,7 +343,7 @@ class LoginCardFollowTest {
     void unfilledDoesNotCollapse() {
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
         when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"),
             LoginForm.Progress.FRESH));
@@ -411,7 +411,7 @@ class LoginCardFollowTest {
             UUID key = UUID.randomUUID();
             LoginForm screen = step == LoginStep.CODE ? form(LOGIN, 1, "code") : form(LOGIN, 1, "username", "password");
             Judged result = new Judged(step, screen, submitted(LoginStep.CREDENTIALS), true);
-            when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any())).thenReturn(result);
+            when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any(), any())).thenReturn(result);
             // 판단이 고른 칸에 넣는 길도 같은 문서에 넣고 제출한 판정을 돌려준다
             doReturn(Optional.of(result)).when(fill).fill(any(), any());
 
@@ -434,7 +434,7 @@ class LoginCardFollowTest {
     void unfilledClearsWhenScreenOpens() {
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
         when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"),
             LoginForm.Progress.FRESH));
@@ -497,7 +497,7 @@ class LoginCardFollowTest {
         follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
         UUID key = UUID.randomUUID();
         LoginValues entered = values("username", USER, "password", SECRET);
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered)))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(entered), any()))
             .thenReturn(new Judged(LoginStep.UNKNOWN, after, submitted(LoginStep.CREDENTIALS), true));
         when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, after, submitted(LoginStep.CREDENTIALS)));
         when(driver.inspect(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(after));
