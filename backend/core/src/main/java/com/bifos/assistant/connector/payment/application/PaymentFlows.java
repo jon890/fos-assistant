@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
@@ -19,6 +20,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.approval.application.PurchasePaymentExecutions;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
+import com.bifos.assistant.connector.approval.domain.PaymentBundleHandoffs;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
 import com.bifos.assistant.connector.payment.application.port.PaymentSubmission;
@@ -113,7 +115,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     private static final String AMOUNT_CHANGED = "purchase_amount_changed";
     /** 한 {@code WRAPPING} 에서 카드 없이 누르는 팝업 거절 단추의 상한이다. */
     static final int MAX_WRAP_CLICKS = 3;
-    private static final Set<HandoffNeed> PAYMENT_NEEDS = EnumSet.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH, HandoffNeed.HUMAN_STEP);
+    /** 사람이 닫은 넘기기의 까닭이다. {@link #answered} 가 읽는다. */
+    private static final Set<HandoffOutcome> ANSWERED = EnumSet.of(HandoffOutcome.DONE, HandoffOutcome.STOPPED, HandoffOutcome.UNAVAILABLE,
+        HandoffOutcome.MOVED_ON);
 
     private final AppUserRepository users;
     private final LastChoiceOffers choices;
@@ -263,6 +267,17 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     @Override
     public FinishResult finished(ConnectorAction handoff, boolean done) {
+        return finish(handoff, done ? Answer.DONE : Answer.STOP);
+    }
+
+
+    @Override
+    public FinishResult givenBack(ConnectorAction handoff) {
+        return finish(handoff, Answer.GIVEN_BACK);
+    }
+
+
+    private FinishResult finish(ConnectorAction handoff, Answer answer) {
         if (handoff.paymentRootId() == null) {
             return FinishResult.ALREADY_CLOSED;
         }
@@ -270,20 +285,31 @@ public class PaymentFlows implements PaymentFlowHooks {
         Admission admission = intake.admitFollowUp()
             .orElseThrow(() -> new ApiException(ErrorCode.SERVICE_UPDATING, "the service is updating"));
         try (admission) {
-            return finishAdmitted(handoff, done);
+            return finishAdmitted(handoff, answer);
         }
     }
 
 
-    private FinishResult finishAdmitted(ConnectorAction handoff, boolean done) {
+    /** 사람이 결제 넘기기를 닫은 방법이다. */
+    private enum Answer {
+        /** 끝냈다고 눌렀다. 화면을 판단하고 남은 확정 단추를 누를 수 있다. */
+        DONE,
+        /** 그만두겠다고 눌렀다. */
+        STOP,
+        /** 브라우저를 돌려줬다. 응답은 남기고 내역만 읽는다. */
+        GIVEN_BACK
+    }
+
+
+    private FinishResult finishAdmitted(ConnectorAction handoff, Answer answer) {
         Runnable[] after = new Runnable[1];
         FinishResult result = limiter.underUserLock(handoff.userId(), () -> new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(handoff.userId()).orElseThrow();
             PaymentRoot locked = lock(handoff.paymentRootId()).orElse(null);
             ConnectorAction row = actions.findById(handoff.id()).orElseThrow();
-            boolean stopSheet = !done && locked != null && locked.flow().kind() == PaymentKind.ORDER_SHEET
+            boolean stopSheet = answer == Answer.STOP && locked != null && locked.flow().kind() == PaymentKind.ORDER_SHEET
                 && !locked.flow().phase().ended() && row.handoff() != null && row.handoff().closedAt() == null && !verification(row);
-            boolean closed = handoffs.close(row, stopSheet, done ? HandoffOutcome.DONE : HandoffOutcome.STOPPED);
+            boolean closed = handoffs.close(row, stopSheet, answer == Answer.STOP ? HandoffOutcome.STOPPED : HandoffOutcome.DONE);
             if (!closed || locked == null) {
                 return FinishResult.ALREADY_CLOSED;
             }
@@ -300,10 +326,10 @@ public class PaymentFlows implements PaymentFlowHooks {
                 after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
                 return FinishResult.CHECKING;
             }
-            if (!done && (flow.kind() == PaymentKind.AUTH || flow.kind() == PaymentKind.ORDER_SHEET)
+            if (answer != Answer.DONE && (flow.kind() == PaymentKind.AUTH || flow.kind() == PaymentKind.ORDER_SHEET)
                 && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING
                     || flow.kind() == PaymentKind.ORDER_SHEET && flow.phase() == PaymentPhase.REOPENING)) {
-                // 제출한 결제는 인증을 그만둬도 결과를 확인한다. 확정 단추를 누르지 않는다.
+                // 제출한 결제는 인증을 그만둬도 결과를 확인하고, 돌려준 결제도 내역만 읽는다. 확정 단추를 누르지 않는다.
                 after[0] = startLookup(new PaymentRoot(first, flow), PaymentEntry.FINISH, now);
                 return FinishResult.CHECKING;
             }
@@ -322,6 +348,30 @@ public class PaymentFlows implements PaymentFlowHooks {
             after[0].run();
         }
         return result;
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean abandoned(ConnectorAction handoff, boolean releaseTab, HandoffOutcome outcome) {
+        Long rootId = handoff.paymentRootId();
+        lockWithUser(rootId);
+        if (!handoffs.close(handoff, releaseTab, outcome)) {
+            return false;
+        }
+        // 닫기의 일괄 갱신이 영속성 문맥을 비웠다. 잠그기 전에 올라와 있던 옛 상태가 아니라 지금 상태를 본다
+        lock(rootId).filter(locked -> submittedVerification(locked.flow(), handoff)).ifPresent(locked -> {
+            close(locked, false, clock.instant());
+            log.info("인증을 기다리던 일을 그만둬 결제 묶음을 결과 모름으로 닫음 rootId={} phase={}", rootId, locked.flow().phase());
+        });
+        return true;
+    }
+
+
+    /** 이미 제출한 결제의 인증 화면을 사람이 쥐고 있거나, 그 화면을 연 직후의 판단이 도는 중인가. 승인 줄의 인증은 승인 줄을 끝내는 쪽이 묶음도 닫는다. */
+    private boolean submittedVerification(PaymentFlow flow, ConnectorAction handoff) {
+        boolean submitted = flow.kind() == PaymentKind.LAST_CHOICE || flow.kind() == PaymentKind.ORDER_SHEET && verification(handoff);
+        return submitted && (flow.phase() == PaymentPhase.HANDED || flow.phase() == PaymentPhase.CHECKING);
     }
 
 
@@ -364,7 +414,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             .filter(found -> Objects.equals(found.userId(), userId) && Objects.equals(found.conversationId(), conversationId))
             .filter(found -> found.handoff() != null && found.handoff().need() != null)
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "conversation not found"));
-        if (handoff.paymentRootId() == null || handoff.handoff().closedAt() != null || !PAYMENT_NEEDS.contains(handoff.handoff().need())) {
+        if (handoff.paymentRootId() == null || handoff.handoff().closedAt() != null || !PaymentBundleHandoffs.paymentStep(handoff)) {
             return;
         }
         // 배포가 끊길 일이 없다고 답한 뒤에는 판단을 시작하지 않고 HANDED 로 둔다. 다시 뜬 뒤 사람이 다시 열면 판단한다. 시계와 열었다는 표시는 그대로 적는다
@@ -537,6 +587,11 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         Instant deadline = handedAt(first.id(), flow).map(at -> at.plus(properties.resubmitWithin())).orElse(null);
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline);
+        if (lookup.entry() == PaymentEntry.OPEN && answeredAttempt(first.id(), flow)) {
+            // 사람이 응답한 뒤 같은 시도의 인증 화면이 또 떴다. 새 화면이 만료됐어도 앞선 응답을 따라 다시 보내지 않고, 30분이 지났어도 새 선택을 저절로 띄우지 않는다
+            close(locked, false, now);
+            return REPORT_UNKNOWN;
+        }
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null);
         var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
         seal(first, next, now);
@@ -553,6 +608,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             .filter(at -> now.isBefore(at.plus(properties.resubmitWithin()))).isEmpty()) {
             throw new IllegalStateException("retry expired");
         }
+        if (flow.phase() == PaymentPhase.REOPENING && answeredAttempt(rootId, flow)) {
+            // 다시 열기는 이전 선택을 그대로 쓴다. 사람이 그 시도의 화면을 하나라도 마쳤거나 그만뒀으면 새 선택 없이 다시 보내지 않는다
+            throw new IllegalStateException("handoff already answered");
+        }
         var next = flow.sendingAgain(attempt);
         openHandoffs(rootId).forEach(row -> handoffs.close(row, false, HandoffOutcome.SUPERSEDED));
         seal(actions.findById(rootId).orElseThrow(), next, now);
@@ -562,6 +621,28 @@ public class PaymentFlows implements PaymentFlowHooks {
     boolean awaitingChoice(PaymentRoot locked, Instant now) {
         var flow = locked.flow();
         return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionLive(flow.scope().subtaskId(), locked.first().id(), now);
+    }
+
+
+    /** 다시 준비한 주문서의 오른 금액을 사람이 확인하는 중인가. 그만둔 하위 작업의 카드는 받아도 이어 갈 실행이 없어 세지 않는다. */
+    boolean awaitingPrice(PaymentRoot locked, Instant now) {
+        return reopenedChoice(locked).filter(choice -> choice.awaitingPrice(now)).isPresent();
+    }
+
+
+    /** 다시 준비한 주문서를 비서가 이어 가기 시작한 때다. 사람이 오른 금액을 받았으면 받은 때다. 확인 중이거나 거절했으면 빈 값이다. */
+    Optional<Instant> reopenedAt(PaymentRoot locked, Instant now) {
+        return reopenedChoice(locked).filter(choice -> now.isBefore(choice.expiresAt())).map(LastChoice::resumeAt);
+    }
+
+
+    private Optional<LastChoice> reopenedChoice(PaymentRoot locked) {
+        var flow = locked.flow();
+        if (flow.kind() != PaymentKind.LAST_CHOICE || flow.phase() != PaymentPhase.REOPENING
+            || subtasks.findById(flow.scope().subtaskId()).filter(task -> !task.status().terminal()).isEmpty()) {
+            return Optional.empty();
+        }
+        return choices.reopened(locked.first().userId(), flow.choice().current().offerId(), locked.first().id());
     }
 
 
@@ -826,12 +907,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     void applyJudgement(Long rootId, PaymentJudgement judgement) {
         Runnable[] after = new Runnable[1];
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            ConnectorAction peek = actions.findById(rootId).orElse(null);
-            if (peek == null) {
-                return;
-            }
-            users.findByIdForUpdate(peek.userId()).orElseThrow();
-            PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.CHECKING).orElse(null);
+            PaymentRoot locked = lockWithUser(rootId).filter(found -> found.flow().phase() == PaymentPhase.CHECKING).orElse(null);
             if (locked == null) {
                 return;
             }
@@ -934,12 +1010,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     void wrapJudged(Long rootId, PaymentJudgement judgement, boolean continueIfActive) {
         Runnable[] after = new Runnable[1];
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            ConnectorAction peeked = actions.findById(rootId).orElse(null);
-            if (peeked == null) {
-                return;
-            }
-            users.findByIdForUpdate(peeked.userId()).orElseThrow();
-            PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
+            PaymentRoot locked = lockWithUser(rootId).filter(found -> found.flow().phase() == PaymentPhase.WRAPPING).orElse(null);
             if (locked == null) {
                 return;
             }
@@ -999,8 +1070,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 : actions.findById(flow.attemptActionId()).filter(row -> row.handoff() != null && row.handoff().tab() != null);
         }
         return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream()
-            .filter(row -> row.handoff() != null && row.handoff().need() != null && PAYMENT_NEEDS.contains(row.handoff().need()))
-            .filter(row -> row.handoff().tab() != null)
+            .filter(row -> PaymentBundleHandoffs.paymentStep(row) && row.handoff().tab() != null)
             .reduce((first, second) -> second);
     }
 
@@ -1229,9 +1299,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 묶음에 든 열린 넘기기 줄이다. */
     List<ConnectorAction> openHandoffs(Long rootId) {
         return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream()
-            .filter(row -> row.handoff() != null && row.handoff().need() != null && row.handoff().closedAt() == null)
-            .filter(row -> PAYMENT_NEEDS.contains(row.handoff().need()))
-            .filter(row -> !(row.handoff().need() == HandoffNeed.PAYMENT && row.productOfferId() != null))
+            .filter(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null)
             .toList();
     }
 
@@ -1317,6 +1385,25 @@ public class PaymentFlows implements PaymentFlowHooks {
                 task.run();
             }
         });
+    }
+
+
+    /**
+     * 사람이 닫은 넘기기인가. 마침 단추("다 했어요", "인증하지 않을래요")뿐 아니라, 이어 하기가 같은 일을 다시 시키려고 놓은 것({@code UNAVAILABLE})과 대화가
+     * 넘어가 닫은 것({@code MOVED_ON})도 든다. 이런 넘기기의 결제는 같은 승인이나 선택으로 다시 보내지 않는다(스펙 DECISION4).
+     */
+    static boolean answered(ConnectorAction row) {
+        return row.handoff() != null && row.handoff().outcome() != null && ANSWERED.contains(row.handoff().outcome());
+    }
+
+
+    /**
+     * 마지막 선택의 지금 시도에서 넘긴 화면 가운데 사람이 응답한 것이 있는가. 응답한 뒤 인증 화면이 또 떠 새 줄이 생겨도 앞선 응답은 남는다. 앞선 시도의 줄은 세지 않아 새로 고른
+     * 선택의 결제를 막지 않는다.
+     */
+    private boolean answeredAttempt(Long rootId, PaymentFlow flow) {
+        Instant sentAt = flow.choice().current().sentAt();
+        return actions.findByPaymentRootIdOrderByIdAsc(rootId).stream().anyMatch(row -> answered(row) && !row.handoff().at().isBefore(sentAt));
     }
 
 

@@ -8,15 +8,15 @@ import os
 
 from .common import (CONNECTOR_HOST_MARKER, MANAGED_MARKER, _env_line_key, _failure_kind,
                      _missing_profile, _profile_rejection, logger)
-from .connector_guard import _strict_json
-from .connector_diagnostics import snapshot_diagnostics_scope
+from .connector.guard.core import _strict_json
+from .connector.transport.diagnostics import snapshot_diagnostics_scope
 from .connector_guard_validation import _same_json
-from .connector_launch import REQUEST_VALUE_KEYS, _binding_env
+from .connector.binding.launch import REQUEST_VALUE_KEYS, _binding_env
 from .connector_manifest import _connector_manifest, _entry_mode
-from .connector_mcp import _mcp_sdk_problem
+from .connector.transport.mcp import _mcp_sdk_problem
 from .connector_run import _installed_server_env, _installed_owner_attachments
 from .connector_schema import BIND_MODE, CONNECTOR_ID_RE, CONNECTOR_STATE
-from .connector_snapshot_manifest import SNAPSHOT_ENV, SNAPSHOT_FLAG
+from .connector.declaration.snapshot import SNAPSHOT_ENV, SNAPSHOT_FLAG
 from .connector_snapshot_job import JOB_ERRORS, _job_args, _job_result, _authorize_url
 from .connector_state import _connector_state
 

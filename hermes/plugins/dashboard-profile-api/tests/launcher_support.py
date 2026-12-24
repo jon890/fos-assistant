@@ -34,7 +34,7 @@ def vault_definition_entry(case, profile, connector, vault="c1", entry=None):
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
     current = dict(entry if entry is not None else state[connector])
     manifest = plugin._connector_manifest(connector)
-    launch = sys.modules[plugin.__name__ + ".connector_launch"]
+    launch = sys.modules[plugin.__name__ + ".connector.binding.launch"]
     relay = launch._relay_server(manifest, launch._launcher_inner(current["server"]), vault, "http://127.0.0.1:9/values")
     field_env = {field["env"] for field in manifest["fields"]}
     env = {name: value for name, value in relay["env"].items()
@@ -68,7 +68,7 @@ def relay_entry(case, profile, connector, values_url, vault="c1"):
     state = json.loads(state_path.read_text(encoding="utf-8"))
     current = dict(state[connector])
     manifest = plugin._connector_manifest(connector)
-    launch = sys.modules[plugin.__name__ + ".connector_launch"]
+    launch = sys.modules[plugin.__name__ + ".connector.binding.launch"]
     current["server"] = launch._relay_server(manifest, launch._launcher_inner(current["server"]), vault, values_url)
     current["vault"] = vault
     state[connector] = current

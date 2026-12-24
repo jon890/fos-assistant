@@ -450,7 +450,7 @@ class ProfileApiRouteTest(unittest.TestCase):
         definition = yaml.safe_load((self.root / profile / "config.yaml").read_text(encoding="utf-8"))["mcp_servers"][server]
         self.assertEqual(definition["command"], sys.executable)
         self.assertEqual(definition["args"][0], "-I")
-        launch = self.plugin.connector_launch
+        launch = self.plugin.connector.binding.launch
         parts = launch._launcher_parts(definition)
         self.assertIsNotNone(parts)
         stored = getattr(self, "connection_values", {}).get(parts["vault"])

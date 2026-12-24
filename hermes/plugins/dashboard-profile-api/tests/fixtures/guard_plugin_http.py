@@ -138,7 +138,7 @@ class Fixture(ProfileApiRouteTest):
                 time.sleep(0.2)
         shutil.copytree(self.saved, self.workspace, symlinks=True, dirs_exist_ok=True)
         # guard 판정은 매번 Spring 에 묻지만, 다시 읽는 것으로 모듈에 남은 값이 없게 한다.
-        importlib.reload(importlib.import_module(self.plugin.__name__ + ".connector_guard"))
+        importlib.reload(importlib.import_module(self.plugin.__name__ + ".connector.guard.core"))
         type(self).deleted = []
         type(self).reloads = []
         type(self).list_fails = False
@@ -242,7 +242,7 @@ def main():
                     state[DEMO].pop("guard", None)
                     state_file.write_text(json.dumps(state))
                 if body["mode"] == "restart":
-                    module = importlib.import_module(fixture.plugin.__name__ + ".connector_guard")
+                    module = importlib.import_module(fixture.plugin.__name__ + ".connector.guard.core")
                     importlib.reload(module)
             elif parsed.path.startswith("/api/mcp/servers/"):
                 answer = asyncio.run(fixture.probe())
