@@ -75,10 +75,11 @@ class RemoteCallTest(base.ConnectorGateCase):
         path.write_text(json.dumps(value), encoding="utf-8")
 
     def install(self, token=REMOTE_VALUE):
-        """원격 플러그인을 바인딩으로 설치한 profile 의 파일을 만든다. 칸 값은 `.env` 에 있다."""
+        """원격 플러그인을 바인딩으로 설치한 profile 의 파일을 만든다. 칸 값은 실행 본문에 넣고 `.env` 에는 읽히면 안 되는 옛 사본을 둔다."""
+        self.token = token
         profile = self.profile_root / PROFILE
         profile.mkdir(exist_ok=True)
-        (profile / ".env").write_text("REMOTE_TOKEN=%s\n" % token, encoding="utf-8")
+        (profile / ".env").write_text("REMOTE_TOKEN=left_over\n", encoding="utf-8")
         (profile / self.plugin.MANAGED_MARKER).write_text("", encoding="utf-8")
         manifest = self.plugin._connector_manifest(REMOTE)
         entry = {"server": self.plugin._connector_server(manifest), "allowlist_added": True,
@@ -108,7 +109,8 @@ class RemoteCallTest(base.ConnectorGateCase):
 
     def execute(self, hermes_tool=WRITE_ITEM, args=None):
         return self.request(EXECUTE, "POST", {"profile": PROFILE, "hermes_tool": hermes_tool,
-                                              "args": {} if args is None else args})
+                                              "args": {} if args is None else args,
+                                              "values": {"token": self.token}})
 
     def received(self):
         return remote_mcp_server.received(self.server_base)
@@ -164,8 +166,8 @@ class RemoteCallTest(base.ConnectorGateCase):
         self.assertEqual(status, 400, body)
         self.assertEqual(self.received()["write_item"], 0, "읽기 전용이 아닌 도구가 불렸다")
 
-    def test_execute_runs_the_write_tool_with_the_profile_value(self):
-        """승인한 쓰기를 받은 인자로 부른다. 헤더의 칸 값은 그 profile 의 `.env` 에서 왔다."""
+    def test_execute_runs_the_write_tool_with_the_request_value(self):
+        """승인한 쓰기를 받은 인자로 부른다. 헤더의 칸 값은 본문 `values` 에서 왔고 `.env` 의 옛 사본이 아니다."""
         with call_base.collected_logs() as logs:
             status, body = self.execute(args={"text": "안녕"})
         self.assertEqual(status, 200, body)
@@ -181,12 +183,13 @@ class RemoteCallTest(base.ConnectorGateCase):
         self.assert_nothing_leaked(logs)
 
     def test_execute_with_a_header_breaking_value_does_not_run(self):
-        """profile `.env` 의 칸 값에 NUL 이 있으면 부르기 전에 까닭을 로그로 남기고 `{ok: false}` 다."""
+        """본문의 칸 값에 NUL 이 있으면 부르기 전에 막고 `{ok: false}` 다. 값은 로그에 없다."""
         self.install(token="remote_\x000123")
         with patch_plugin(self.plugin, "_run_connector_execute") as runner, call_base.collected_logs() as logs:
             self.assertEqual(self.execute(args={"text": "a"}), UNAVAILABLE)
         runner.assert_not_called()
-        self.assertTrue(any("헤더로 보낼 수 없는 글자" in line for line in logs), logs)
+        self.assertTrue(any("실행할 profile 을 확인하지 못했다: ValueError" in line for line in logs), logs)
+        self.assertFalse([line for line in logs if "0123" in line], logs)
         self.assertEqual(self.received()["write_item"], 0)
 
     def test_redirect_is_not_followed(self):

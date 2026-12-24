@@ -46,7 +46,7 @@ class ConnectorGuardCase(execute_base.ConnectorExecuteTest):
         (self.connector_root / "prepare-case.json").write_text(json.dumps(self.case))
         self.manifest = self.plugin._connector_manifest(base.DEMO)
         self.profile = self.profile_root / PROFILE
-        (self.profile / ".env").write_text("DEMO_TOKEN=demo_ok_0123456789\nDEMO_SCOPE=000007\n")
+        (self.profile / ".env").write_text("DEMO_TOKEN=left_over_0123456789\nDEMO_SCOPE=000009\n")
         self.guard = {"v": 1, "protocol": "approval-claim-v2", "bindingId": "14", "connectionId": "13",
                       "connectionUpdatedAt": "2026-10-10T00:00:00.123456Z",
                       "manifestSha256": self.manifest["execution_guard_manifest_sha256"]}
@@ -126,7 +126,8 @@ class ConnectorGuardCase(execute_base.ConnectorExecuteTest):
 
     def body(self, execution=False):
         args = json.loads(self.vector["argsJson"]) if execution else json.loads(self.case["modelArgsJson"])
-        body = {"profile": PROFILE, "hermes_tool": "mcp__demo__place_order", "args": args}
+        body = {"profile": PROFILE, "hermes_tool": "mcp__demo__place_order", "args": args,
+                "values": {"token": "demo_ok_0123456789", "scope": "000007"}}
         if execution:
             claims = json.loads(self.ticket_vector["payload"])
             claims["argsSha256"] = self.vector["argsSha256"]
@@ -138,6 +139,9 @@ class ConnectorGuardCase(execute_base.ConnectorExecuteTest):
             body["execution"] = {"v": 1, "protocol": "approval-claim-v2", "ticket": raw + "." + signature,
                                  "argsJson": self.vector["argsJson"], "argsSha256": self.vector["argsSha256"]}
         return body
+
+    def body_without_values(self):
+        return {key: value for key, value in self.body().items() if key != "values"}
 
 
 # unittest의 기반 테스트 상속을 피하면서 setup과 환경 복구만 재사용한다.
@@ -174,7 +178,7 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         launcher_support.use_vault_root(self, self.base / "hermes")
         self.entry = launcher_support.vault_definition_entry(self, self.profile, base.DEMO, entry=self.entry)
         (self.profile / ".env").write_text("", encoding="utf-8")
-        status, answer = self.request(PREPARE, "POST", self.body())
+        status, answer = self.request(PREPARE, "POST", self.body_without_values())
         self.assertEqual((status, answer), (200, {"ok": False, "error": "unavailable", "stage": "profile", "code": "-"}))
         self.assertEqual(self.claims, [])
 
@@ -195,7 +199,7 @@ class ConnectorGuardTransportTest(ConnectorGuardCase):
         # 비운 scope 칸은 scope 단계에서 거절한다.
         self.assertEqual(self.request(PREPARE, "POST", {**self.body(), "values": {**values, "scope": ""}})[0], 409)
         # 본문에 값이 없으면 Hermes 쪽에 읽을 자리가 없어 profile 단계에서 멈춘다.
-        status, answer = self.request(PREPARE, "POST", self.body())
+        status, answer = self.request(PREPARE, "POST", self.body_without_values())
         self.assertEqual((status, answer), (200, {"ok": False, "error": "unavailable", "stage": "profile", "code": "-"}))
         self.assertEqual(len(self.claims), 1)
 

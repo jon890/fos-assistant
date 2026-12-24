@@ -29,6 +29,8 @@ WRITE_NOTE = "mcp__demo__write_note"
 UNAVAILABLE = (200, {"ok": False, "error": "unavailable"})
 # 그 profile 의 `.env` 에 함께 있는 다른 값이다. 이 플러그인의 칸이 아니므로 자식에게 가면 안 된다.
 PROFILE_ONLY = {"API_SERVER_KEY": "profile-api-key", "OTHER_CONNECTOR_TOKEN": "profile-other"}
+# profile `.env` 에 남은 칸 값의 옛 사본이다. 어느 경로도 읽으면 안 된다. 시험 도구가 돌려주는 앞 4자가 실제 값과 다르다.
+ENV_LEFTOVER = "left_over_0123456789"
 
 
 class ConnectorExecuteTest(base.ConnectorGateCase):
@@ -54,17 +56,21 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         super().setUp()
         type(self).profile_root = self.base / "profiles"
         self.profile_root.mkdir()
+        self.tokens = {}
         self.install(PROFILE)
         self.addCleanup(self.assert_no_child_left)
 
     def install(self, name, token=call_base.OK_TOKEN, managed=True, installed=True, host=False, bind=True):
         """플러그인을 설치한 profile 의 파일을 만든다. 표식과 소유 기록은 빼고 만들 수 있다.
 
+        `token` 은 `execute` 가 그 profile 의 요청 본문에 넣을 값이다. `.env` 에는 읽히면 안 되는 옛 사본을 둔다.
+
         `host` 는 운영자가 사람이 만든 profile 에 두는 플러그인 표식이고, `bind` 는 소유 기록을 바인딩 항목으로 둔다.
         """
         profile = self.profile_root / name
         profile.mkdir()
-        lines = ["%s=%s" % item for item in {"DEMO_TOKEN": token, **PROFILE_ONLY}.items()]
+        self.tokens[name] = token
+        lines = ["%s=%s" % item for item in {"DEMO_TOKEN": ENV_LEFTOVER, **PROFILE_ONLY}.items()]
         (profile / ".env").write_text("\n".join(lines) + "\n", encoding="utf-8")
         if managed:
             (profile / self.plugin.MANAGED_MARKER).write_text("", encoding="utf-8")
@@ -121,8 +127,11 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         response = await self.gate(request, call_next)
         return response.status_code, json.loads(response.body)
 
-    def execute(self, hermes_tool=WRITE_NOTE, args=None, profile=PROFILE, **request):
+    def execute(self, hermes_tool=WRITE_NOTE, args=None, profile=PROFILE, with_values=True, **request):
+        """Control Plane 처럼 그 profile 의 칸 값을 본문 `values` 에 넣어 부른다. `with_values` 가 거짓이면 넣지 않는다."""
         body = {"profile": profile, "hermes_tool": hermes_tool, "args": {} if args is None else args}
+        if with_values:
+            body["values"] = {"token": self.tokens.get(profile, call_base.OK_TOKEN)}
         return self.request(EXECUTE, "POST", body, **request)
 
     def declare_schema_two(self):
@@ -134,23 +143,23 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         """설치한 profile 에서 쓰기 도구를 받은 인자로 부르고 결과를 그대로 돌려준다."""
         status, body = self.execute(args={"text": "안녕"})
         self.assertEqual(status, 200, body)
-        # 토큰은 그 profile 의 `.env` 에서 왔다. 시험 도구는 앞 4자만 돌려준다.
+        # 토큰은 본문 `values` 에서 왔다. 시험 도구는 앞 4자만 돌려준다.
         self.assertEqual(body, {"ok": True, "result": {"written": True, "text": "안녕", "token": "demo"}})
         self.assert_no_child_left()
 
     def test_old_vault_definition_binding_does_not_run_without_request_values(self):
-        """옛 보관 파일 정의의 바인딩은 보관 파일을 읽지 않는다. 본문에 값이 없으면 자식을 띄우지 않는다(설계 「PR3c 구현 개정」)."""
+        """옛 보관 파일 정의의 바인딩은 보관 파일을 읽지 않는다. 본문에 값이 없으면 자식을 띄우지 않는다(설계 「구현하며 정한 것」)."""
         launcher_support.use_vault_root(self, self.base / "hermes")
         profile = self.profile_root / PROFILE
         launcher_support.vault_definition_entry(self, profile, base.DEMO)
         (profile / ".env").write_text("".join("%s=%s\n" % item for item in PROFILE_ONLY.items()), encoding="utf-8")
         with call_base.collected_logs() as logs, patch_plugin(self.plugin, "_run_connector_execute") as runner:
-            self.assertEqual(self.execute(), UNAVAILABLE)
+            self.assertEqual(self.execute(with_values=False), UNAVAILABLE)
             runner.assert_not_called()
         self.assertFalse([line for line in logs if call_base.OK_TOKEN in line or str(self.base) in line])
 
     def test_child_receives_only_the_connector_fields_of_that_profile(self):
-        """자식이 받는 env 는 그 profile 의 칸 값, 운영자 env, MCP SDK 의 기본 env 뿐이다."""
+        """자식이 받는 env 는 본문으로 받은 칸 값, 운영자 env, MCP SDK 의 기본 env 뿐이다."""
         with mock.patch.dict(os.environ, call_base.PARENT_ONLY):
             inherited = call_base.SDK_DEFAULT_ENV & set(os.environ)
             status, body = self.execute("mcp__demo__env_view")
@@ -273,15 +282,19 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         """스냅샷은 옛 설치 기록에 브라우저 주소가 남아도 빈 값만 받는다."""
         self.install_owner_browser(PROFILE, "https://browser.example.test/binding")
         snapshot = sys.modules[self.plugin.__name__ + ".connector_snapshot"]
-        env = snapshot._snapshot_env(PROFILE, self.plugin._connector_manifest(base.DEMO))
+        env = snapshot._snapshot_env(PROFILE, self.plugin._connector_manifest(base.DEMO), {"values": {}})
         self.assertEqual(env["DEMO_BROWSER_URL"], "")
 
-    def test_token_comes_from_the_requested_profile(self):
-        """다른 profile 의 값으로 실행하지 않는다. 토큰이 거절되는 profile 은 그 오류를 받는다."""
+    def test_token_comes_only_from_the_request_values(self):
+        """칸 값은 본문 `values` 에서만 온다. 거절되는 토큰은 그 오류를 받고, 본문에 값이 없으면 `.env` 의 옛 사본으로 실행하지 않는다."""
         self.install("bob", token=call_base.BAD_TOKEN)
         self.assertEqual(self.execute("mcp__demo__list_scopes", profile="bob"),
                          (200, {"ok": False, "error": "credential_rejected", "code": "DEMO_UNAUTHORIZED"}))
         self.assertEqual(self.execute("mcp__demo__list_scopes"), (200, {"ok": True, "result": call_base.SCOPES}))
+        self.assertIn(ENV_LEFTOVER, (self.profile_root / PROFILE / ".env").read_text(encoding="utf-8"))
+        with patch_plugin(self.plugin, "_run_connector_execute") as runner:
+            self.assertEqual(self.execute("mcp__demo__list_scopes", with_values=False), UNAVAILABLE)
+            runner.assert_not_called()
 
     def test_unknown_registered_name_is_refused(self):
         """서버에 없는 도구의 등록 이름은 400 이다."""
@@ -530,7 +543,8 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
     def test_limit_is_shared_with_call(self):
         """`call` 이 한도를 다 쓰고 있으면 실행은 기다리지 않고 unavailable 이고, 자리가 나면 받는다."""
         call_body = {"tool": "list_scopes", "values": {"token": call_base.OK_TOKEN}}
-        execute_body = {"profile": PROFILE, "hermes_tool": WRITE_NOTE, "args": {"text": "a"}}
+        execute_body = {"profile": PROFILE, "hermes_tool": WRITE_NOTE, "args": {"text": "a"},
+                        "values": {"token": call_base.OK_TOKEN}}
 
         async def scenario():
             release = asyncio.Event()

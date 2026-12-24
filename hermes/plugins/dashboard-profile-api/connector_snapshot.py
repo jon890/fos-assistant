@@ -65,7 +65,7 @@ def _snapshot_args(args):
                 raise ValueError("asset 경로 상한 초과")
 
 
-def _snapshot_env(profile, manifest, body=None):
+def _snapshot_env(profile, manifest, body):
     from hermes_cli.profiles import get_profile_dir
     directory = get_profile_dir(profile)
     managed = (directory / MANAGED_MARKER).is_file()
@@ -83,8 +83,8 @@ def _snapshot_env(profile, manifest, body=None):
     if set(installed) & SNAPSHOT_ENV or {_env_line_key(line) for line in text.splitlines()} & SNAPSHOT_ENV:
         raise PermissionError
     server = manifest["server"]
-    # 본문 `values` 가 있으면 그 값, 없으면 실행기 정의는 보관 파일, 옛 정의는 `.env` 에서 칸 값을 읽는다.
-    env = dict(_binding_env(directory, manifest, state[manifest["id"]], body))
+    # 칸 값은 본문 `values` 에서만 받는다. 없으면 `ValueError` 다.
+    env = dict(_binding_env(manifest, body))
     env.update({name: server["env"][name] for name in manifest["operator_env"]})
     if manifest["owner_attachments_env"] is not None:
         env[manifest["owner_attachments_env"]] = _installed_owner_attachments(installed, manifest)

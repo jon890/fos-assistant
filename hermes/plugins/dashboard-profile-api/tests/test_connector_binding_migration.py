@@ -1,4 +1,4 @@
-"""기동 때 이미 붙은 로컬 바인딩의 중계 정의를 맞추는 이관을 검사한다(hermes/plugins/dashboard-profile-api/README.md 의 「기동 때 하는 일」)."""
+"""기동 때 이미 붙은 로컬 바인딩의 중계 정의를 맞추는 일을 검사한다(hermes/plugins/dashboard-profile-api/README.md 의 「기동 때 하는 일」)."""
 
 import contextlib
 import json
@@ -60,8 +60,8 @@ class ConnectorBindingMigrationTest(support.ProfileApiRouteTest):
             logging.getLogger().setLevel(previous)
             logging.disable(logging.CRITICAL)
 
-    def test_legacy_binding_is_left_for_the_control_plane_migration(self):
-        """옛 `${이름}` 바인딩은 보관 파일 정의로 바꾸지 않고 사본과 함께 남긴다(PR2). 원격은 그대로이고, 다시 돌려도 바뀌는 것이 없다."""
+    def test_legacy_binding_is_left_untouched(self):
+        """옛 `${이름}` 바인딩은 옮기지 않고 사본과 함께 남겨 센다. 원격은 그대로이고, 다시 돌려도 바뀌는 것이 없다."""
         self.make_legacy(DEMO, ["DEMO_TOKEN=" + DEMO_VALUE, "OPERATOR_NOTE=keep"])
         self.make_legacy(OTHER, ["OTHER_TOKEN=" + OTHER_VALUE, "OTHER_SCOPE=a"])
         before = self.tree("alice")
@@ -72,7 +72,7 @@ class ConnectorBindingMigrationTest(support.ProfileApiRouteTest):
         self.assertEqual(counts, {"moved": 0, "kept": 0, "left": 2, "remote": 1, "unreadable": 0})
         self.assertEqual(self.tree("alice"), before)
         text = "\n".join(logs)
-        self.assertIn("실행기로 옮김 0, 그대로 둔 실행기 바인딩 0, 남은 사본 2, 원격 1", text)
+        self.assertIn("다시 쓴 중계 정의 0, 그대로 둔 중계 정의 0, 맞추지 못한 정의 2, 원격 1", text)
         self.assertNotIn("gateway 재시작이 필요하다", text)
         for secret in (DEMO_VALUE, OTHER_VALUE, REMOTE_VALUE, "alice", str(self.root)):
             self.assertNotIn(secret, text)
@@ -114,6 +114,22 @@ class ConnectorBindingMigrationTest(support.ProfileApiRouteTest):
         self.assertNotIn("DEMO_TOKEN", self.env_text())
         self.assertEqual(self.alice_config()["mcp_servers"]["demo"], before)
         self.assertNotIn("gateway 재시작이 필요하다", "\n".join(logs))
+
+    def test_tool_map_left_behind_by_a_stop_is_restored(self):
+        """정의와 소유 기록만 바뀌고 이름 대응을 쓰기 전에 멈췄으면 다음 기동이 이름 대응의 `credential` 을 다시 쓴다."""
+        path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
+        current = path.read_bytes()
+        stopped = json.loads(current)
+        del stopped["servers"]["demo"]["credential"]
+        path.write_text(json.dumps(stopped), encoding="utf-8")
+        definition = self.alice_config()["mcp_servers"]["demo"]
+
+        counts = self.plugin._migrate_bindings()
+
+        self.assertEqual(counts, {"moved": 0, "kept": 2, "left": 0, "remote": 1, "unreadable": 0})
+        self.assertIs(self.tool_map()["servers"]["demo"]["credential"], True)
+        self.assertEqual(path.read_bytes(), current)
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"], definition)
 
     def test_unreadable_record_is_counted_and_migration_never_raises(self):
         """소유 기록을 읽지 못한 profile 은 세고 넘어간다. 이관 전체가 실패해도 기동은 잇는다."""
