@@ -69,7 +69,7 @@ async function open(
     captures: first.map((c) =>
       delegated
         ? { ...c, executionId: executionId + 1, answerExecutionId: executionId }
-        : { ...c, executionId },
+        : { ...c, executionId, answerExecutionId: executionId },
     ),
   };
   await holdEvents(page, conversationId);

@@ -758,9 +758,9 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 - 실행 엔티티에 두지 않고 같은 표를 보는 읽기 전용 모양 `ResponseTimeRecord` 로만 읽는다. 쓰기는 `ResponseTimeRepository` 의 조건부 UPDATE 로 칸마다 비어 있을 때 한 번만 한다. 다른 흐름의 엔티티 저장이 덮지 않는다
 - `response_scope` 는 측정을 열 때 정한다. 사람이 보낸 turn 과 답을 받지 못한 질문의 다시 시도는 `CHAT`, 실행의 사용자가 평가 전용(`app_user.evaluation`)이면 `EVAL` 이다. 비면 재지 않은 실행이다. `response_time_version` 은 측정 정의의 버전이다
 - `response_started_at` 은 사용자가 질문을 보낸 때, `response_first_display_at` 은 비서가 낸 첫 표시, `response_first_answer_at` 은 답 글의 첫 조각, `response_answered_at` 은 성공한 답을 저장한 때다. 시각이 없으면 비워 두고 0 으로 채우지 않는다
-- `response_prep_json` 은 제출까지 준비 시간 칸(`wait`, `save`, `context`, `memory`, `tier`, `other`, `total`, 밀리초)이고 칸 합이 `total` 이다. 제출하지 못한 실행은 비어 있다
+- `response_prep_json` 은 제출까지 준비 시간 칸(`wait`, `summary`, `save`, `context`, `memory`, `tier`, `other`, `total`, 밀리초)이고 칸 합이 `total` 이다. `summary` 는 하루 첫 메시지에서 앞 대화를 요약한 시간이고, 이 칸이 생기기 전 실행에는 없다. 제출하지 못한 실행은 비어 있다
 - `response_kind`, `response_outcome`, `response_done_at`, `response_seq_all`, `response_seq_tier` 는 묶음에 넣을 때 사용자 행 잠금 안에서 함께 적는다. `CHAT` 만 순번을 받는다. `(user_id, response_kind, response_seq_all)` 과 `(user_id, response_kind, model_tier, response_seq_tier)` 가 유일하다. `(response_scope, response_done_at)` 색인으로 아직 묶음에 넣지 않은 실행을 찾는다
-- `response_time_all_model_calls_json`, `response_time_tier_model_calls_json` 은 묶음의 20번째 실행에만, 마감 뒤 한 번 적는 그 묶음의 모델 왕복 집계다. 시각과 토큰 수만 담고 대화 내용은 담지 않는다. 대화를 지워도 남는다
+- `response_time_all_model_calls_json`, `response_time_tier_model_calls_json` 은 묶음의 20번째 실행에만, 마감 뒤 한 번 적는 그 묶음의 모델 왕복과 도구 시간 집계다. 도구 시간과 도구 설명을 읽은 왕복 수는 그 값이 생기기 전에 적은 집계에 없다. 시각과 토큰 수만 담고 대화 내용은 담지 않는다. 대화를 지워도 남는다
 
 토큰 수는 실행 한 번의 **합계**다. 자식 실행의 토큰은 부모의 합계에 들어 있지 않다([`hermes/docs/contract/delegation.md`](../../hermes/docs/contract/delegation.md#자식-session-으로-결과와-토큰을-보완한다) 의 "자식 session 으로 결과와 토큰을 보완한다").
 그래서 부모와 자식을 더한 합계는 실행 트리의 줄과, 실행 줄이 없는 native 자식의 `subagent_usage_job` 줄을 더해 만든다. 어느 줄도 두 번 세지 않는다.
@@ -816,8 +816,10 @@ Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocke
 **`MODEL_CALL`, `MODEL_TURN_END` 줄은 profile 플러그인이 보낸 모델 왕복과 턴 종료 표식이다.** 계약은 [fos-ctx 의 "모델 왕복을 보낸다"](../../hermes/plugins/fos-ctx/README.md#모델-왕복을-보낸다), 쓰임은 [응답 시간 추이 설계](../../docs/features/admin/response-time-trends/design.md) 가 갖는다.
 `hermes_session_id` 는 모델을 부른 실제 session 이고, `model_child_session` 은 등록된 Hermes 하위 에이전트 session 이면 참, 실행의 루트 session 이면 거짓이다. `model_turn_key` 와 `model_request_key` 는 Hermes 턴과 요청 ID 의 SHA-256 이고 종료 표식의 요청 키는 `end` 다. `(execution_id, hermes_session_id, model_turn_key, model_request_key)` 가 유일해 늦거나 겹쳐 온 기록을 한 번만 남기고, 받기는 실행 줄을 잠근 트랜잭션에서 한다.
 왕복 줄은 `model_call_sequence`, `occurred_at`(끝난 시각), `duration_ms`, `input_tokens`(캐시를 더한 전체 입력), `output_tokens`, `cache_read_tokens`(null 은 모름) 를, 종료 표식은 `model_calls_expected`(그 턴의 고유 응답 수, 0 포함) 를 적는다. `received_at` 은 Control Plane 이 받은 시각이라 묶음 마감과 비교한다.
+왕복 줄의 `detail` 은 따로 된 칸이 없는 수치의 JSON 이다. `reasoningTokens`(추론 토큰), `cacheWriteTokens`(캐시 쓰기 토큰), `describeCalls`(그 응답이 부른 `tool_describe` 수)이고 null 은 모름이다. 대화 내용이 없어 대화를 지워도 비우지 않는다.
 **이 줄의 `sequence` 는 0 아래로 하나씩 내려가는 음수다.** 실시간 사건은 스트림이 메모리에서 양수 번호를 매기므로, 실행 중에 도착한 이 줄이 양수를 먼저 쓰면 다음 사건 저장이 `uk_execution_event_seq` 에 걸린다. 작업 과정과 실행 트리를 읽는 `findByExecutionIdInOrderByExecutionIdAscSequenceAsc` 는 이 두 종류를 빼고 읽는다.
 **`LOGIN_KEPT` 줄은 그 실행이 넘긴 로그인에서 서버가 로그인 상태 유지를 켠 사이트 하나다.** `detail` 은 `{"site":"<등록 도메인>"}` 이고 사용자 값을 넣지 않는다. 쓰임은 [로그인 상태 오래 유지하기 설계](../../docs/features/browser/login-keep/design.md) 의 "켠 사실의 기록" 이 갖는다. 실행 중에 적을 수 있어 모델 왕복 줄과 같은 음수 `sequence` 를 실행 줄을 잠근 트랜잭션에서 받고, 작업 과정과 실행 트리 읽기와 마지막 트리 사건 번호(`lastTreeEventId`)에서 뺀다.
+**`INSTRUCTIONS_SENT` 줄은 응답 시간을 재는 대화 실행이 런타임에 보낸 지침 전체의 지문과 절별 글자 수다.** `detail` 은 `{"hash", "chars", "sections": [["<절 이름>", <글자 수>], ...]}` 이고 지침 본문과 사용자가 적은 제목을 넣지 않는다. 절은 코드가 아는 제목에서만 나누고, 모르는 제목과 제목 없이 덧붙은 글(오늘 날짜 줄 등)은 바로 앞 절에 든다. 한 줄이 `detail` 길이를 넘으면 절을 여러 줄로 나누고 지문과 전체 글자 수는 줄마다 같다. `LOGIN_KEPT` 와 같은 음수 `sequence` 를 쓰고 같은 읽기에서 뺀다. 대화를 지워도 비우지 않는다. 적지 못해도 실행은 그대로 간다.
 
 맡긴 자식 실행은 성공을 먼저 기록한 뒤에도 같은 실행의 시작 줄과 호출 번호가 맞는 도구 완료를 짧게 더 받는다. 이 완료 줄의 `sequence` 는 실행 종료 줄보다 뒤에 온다. 수집 범위는 [자식 실행 설계](../../docs/features/chat/assistant-hub/design.md#실패와-일관성)가 갖는다.
 

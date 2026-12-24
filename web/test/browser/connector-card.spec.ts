@@ -1,14 +1,27 @@
+import {
+  CONNECTION_DEFAULTS,
+  CONNECTOR_DEFAULTS,
+} from "./connector-fixture.ts";
 import { expect, test } from "./fixtures.ts";
 
 const SVG_ICON =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
 
 function tool(name: string, risk: string) {
-  return { name, title: null, risk, approval: "REQUIRED", grant: true };
+  return {
+    name,
+    title: null,
+    risk,
+    approval: "REQUIRED",
+    grant: true,
+    summary: null,
+    guarded: false,
+  };
 }
 
 function connector(id: string, change: Record<string, unknown> = {}) {
   return {
+    ...CONNECTOR_DEFAULTS,
     id,
     title: `검사용 ${id}`,
     description: `${id} 플러그인의 설명이에요.`,
@@ -128,7 +141,7 @@ test("본문에 그릴 줄이 없는 카드는 빈 본문을 그리지 않는다
 });
 
 test("사이트 로그인 안내와 로그인 링크를 그리지 않는다", async ({ page }) => {
-  // 로그인은 대화의 넘기기 카드와 로그인 카드가 맡는다. 옛 Control Plane 이 로그인 주소 칸을 내도 카드에 그리지 않는다.
+  // 로그인은 대화의 넘기기 카드와 로그인 카드가 맡는다. 계약에 없는 로그인 주소 칸이 와도 카드에 그리지 않는다.
   const loginUrl = "https://example.com/login";
   await listConnectors(page, [
     connector("site-new", { ownerBrowserLoginUrl: loginUrl }),
@@ -212,6 +225,7 @@ test("연결한 카드의 설명 글을 눌러도 상세 화면으로 간다 @bo
   await page.route("**/api/connections/rich-card", (route) =>
     route.fulfill({
       json: {
+        ...CONNECTION_DEFAULTS,
         connectorId: "rich-card",
         status: "READY",
         secretPrefixes: {},
@@ -255,6 +269,7 @@ test("상세 화면 머리에 아이콘과 링크가 보인다", async ({ page }
   await page.route("**/api/connections/rich-card", (route) =>
     route.fulfill({
       json: {
+        ...CONNECTION_DEFAULTS,
         connectorId: "rich-card",
         status: "DISCONNECTED",
         secretPrefixes: {},
@@ -641,6 +656,7 @@ for (const viewport of [
     await page.route("**/api/connections/description-card", (route) =>
       route.fulfill({
         json: {
+          ...CONNECTION_DEFAULTS,
           connectorId: "description-card",
           status: "DISCONNECTED",
           secretPrefixes: {},
@@ -730,6 +746,7 @@ async function openConnection(
   await page.route(`**/api/connections/${item.id}`, (route) =>
     route.fulfill({
       json: {
+        ...CONNECTION_DEFAULTS,
         connectorId: item.id,
         status: "DISCONNECTED",
         secretPrefixes: {},

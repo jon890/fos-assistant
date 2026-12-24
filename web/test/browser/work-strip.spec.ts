@@ -107,6 +107,7 @@ function work(
     subtasks: [
       {
         subtaskId: workId * 10,
+        asks: [],
         name: `일 ${workId}`,
         agent: SHOPPING,
         state: state === "NEEDS_ACTION" ? "NEEDS_ACTION" : "RUNNING",
