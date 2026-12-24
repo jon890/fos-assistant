@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.domain;
 
-import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
+import java.net.IDN;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
@@ -9,14 +9,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
  * 비서에게 줄 공개 웹 주소를 만든다(docs/features/browser/agent-browser/design.md 의 「링크 주소」).
  *
- * <p>질의 값은 기본으로 지우고 이름과 꼴로 안전하다고 볼 수 있는 값(상품과 분류 번호, 검색어, 쪽 번호)만 남긴다. 주소 자체가 권한이거나 개인 값이 들어 있을 수 있으면, 또는 값을 지워 다른 화면이 될 수 있으면
- * 주소를 주지 않는다. 여기 있는 이름은 비밀값과 개인 정보를 막는 안전 경계의 형식 목록이고 사이트를 구분하지 않는다.
+ * <p>뜻을 아는 값만 남긴다. 질의에서는 상품, 글, 분류 번호와 검색어, 쪽 번호만 남기고, 모르는 값을 지워 다른 화면이 될 수 있으면 주소를 주지 않는다. 경로는 {@link LinkPath} 가 본다. 여기 있는 이름은
+ * 비밀값과 개인 정보를 막는 안전 경계의 형식 목록이고 사이트를 구분하지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LinkAddress {
@@ -25,38 +27,27 @@ public final class LinkAddress {
     public static final int MAX_ADDRESS = 500;
     private static final Pattern WEB_ADDRESS = Pattern.compile("(?i)https?://[^/?#\\s]+");
     private static final int MAX_SEARCH = 80;
-    private static final int SHORT_CODE = 15;
 
-    /** 상품, 옵션, 분류, 글의 번호를 담는 질의 이름이다. 구분 기호를 떼고 소문자로 본다. {@code id}, {@code no}, {@code seq} 처럼 뜻이 넓은 이름은 회원이나 주문 번호일 수 있어 넣지 않는다. */
+    private static final String NUMBER_SUFFIX = "(?:id|no|num|number|code|cd|seq)?";
+    /** 상품이나 글 하나를 가리키는 질의 이름이다. 구분 기호를 떼고 소문자로 본다. {@code id}, {@code no}, {@code pid} 처럼 뜻이 넓은 이름은 회원이나 주문 번호일 수 있어 넣지 않는다. */
     private static final Pattern ITEM_NAME = Pattern.compile(
-        "(?:goods|product|prod|prd|prdt|item|vendoritem|sku|option|brand|category|cate|cat|dispcat|article|news|isbn)(?:id|no|num|number|code|cd|seq)|sku|isbn|pcode");
+        "(?:goods|product|prod|prd|prdt|pd|item|vendoritem|sku|article|news|post|isbn)" + NUMBER_SUFFIX + "|pcode|idxno");
+    /** 화면을 좁히지만 상품이나 글 하나를 가리키지는 않는 질의 이름이다. */
+    private static final Pattern GROUP_NAME = Pattern.compile("(?:option|brand|category|cate|cat|dispcat|board|bbs)" + NUMBER_SUFFIX);
     private static final Pattern SEARCH_NAME = Pattern.compile("q|query|kwd|keyword|search|searchword|searchkeyword|searchquery");
     private static final Pattern PAGE_NAME = Pattern.compile("p|pg|page|pageno|pagenum|pagenumber|pageindex");
     /** 지워도 같은 화면을 여는 질의 이름이다. 광고 추적과 세션 번호다. */
-    private static final Pattern IGNORED_NAME = Pattern.compile("utm.+|[a-z]*clid|gbraid|wbraid|jsessionid|phpsessid|aspsessionid.*");
+    private static final Pattern IGNORED_NAME = Pattern.compile(
+        "utm.+|[a-z]*clid|gbraid|wbraid|srsltid|igshid|spm|scm|icid|trackid|nt(?:source|medium|detail|keyword)|jsessionid|phpsessid|aspsessionid.*");
     /** 값이 권한인 질의 이름이다. 하나라도 있으면 그 값 없이는 열리지 않거나 남에게 보이면 안 되는 주소다. */
     private static final Pattern CREDENTIAL_NAME = Pattern.compile(
         ".*(?:token|(?<!de)sign|passw|otp|ticket|invit|auth(?!or)|secret|credential|hmac|apikey|accesskey|assertion|expires|nonce).*|sig|code|key|state|xamz.*");
 
-    /** 번호가 붙으면 상품으로 볼 경로 이름이다. */
-    private static final Pattern ITEM_PATH = Pattern.compile("dp|goods|products?|items?|prd|catalog");
-    /** 권한이나 개인 값이 따라오는 경로 낱말의 머리다. */
-    private static final Pattern PRIVATE_WORD = Pattern.compile(
-        "(?:order|myorder|mypage|myaccount|account|member|user|invoice|receipt|payment|checkout|billing|reserv|booking|deliver|shipment|tracking"
-            + "|passw|findpw|reset|invit|verif|confirm|activat|unsubscrib|magic|oauth|authoriz|authent|callback|share|signed|session|token).*|auth|sso|otp");
-    private static final Pattern PRIVATE_KOREAN = Pattern.compile("주문|결제|예약|배송조회|비밀번호|초대|인증|마이페이지");
-    /** 질의로 화면을 정하는 서버 파일 이름이다. */
-    private static final Pattern SCRIPT_FILE = Pattern.compile("(?i).*\\.(?:do|jsp|php|aspx?|nhn|action|html?)");
-
-    private static final Pattern UUID = Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
-    /** 글자 뒤에 숫자만 이어지는 상품 번호다. */
-    private static final Pattern NUMBERED = Pattern.compile("[A-Za-z]{0,6}\\d{1,20}");
-    private static final Pattern MIXED = Pattern.compile("(?=.*[A-Za-z])(?=.*\\d)[A-Za-z0-9]{16,}");
-    private static final Pattern LONG_RUN = Pattern.compile("\\d{21,}|[A-Za-z]{32,}");
-    /** 숫자와 글자, 소문자와 대문자가 바뀌는 자리다. 낱말 첫 글자의 대문자는 세지 않는다. */
-    private static final Pattern SWITCH = Pattern.compile("(?<=\\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\\d)|(?<=[a-z])(?=[A-Z])");
-    private static final int RANDOM_SWITCHES = 4;
-    private static final int MIN_RANDOM = 8;
+    /** 상품과 분류 번호로 받을 값이다. */
+    private static final Pattern NUMBER_VALUE = Pattern.compile("[A-Za-z]{0,6}\\d{1,20}|[A-Za-z0-9_-]{1,15}");
+    private static final Pattern PAGE_VALUE = Pattern.compile("\\d{1,5}");
+    /** 경로 조각 뒤에 붙은 값(;jsessionid=)이다. */
+    private static final Pattern PATH_VALUE = Pattern.compile(";([^/;]*)");
     /** 마크다운 링크를 끊거나 글로 읽힐 수 있는 글자다. */
     private static final Pattern UNSAFE = Pattern.compile("[()<>\"'`|\\\\^{}\\[\\]]");
 
@@ -67,10 +58,10 @@ public final class LinkAddress {
      * @return 비서에게 줄 주소. 줄 수 없으면 빈 값이다
      */
     public static Optional<String> shareable(String address, boolean personalPage) {
-        if (!WEB_ADDRESS.matcher(address.strip()).lookingAt()) {
+        String url = address.strip();
+        if (!WEB_ADDRESS.matcher(url).lookingAt()) {
             return Optional.empty();
         }
-        String url = address.strip();
         int hash = url.indexOf('#');
         String fragment = hash < 0 ? "" : url.substring(hash + 1);
         String whole = hash < 0 ? url : url.substring(0, hash);
@@ -83,17 +74,18 @@ public final class LinkAddress {
         String base = mark < 0 ? whole : whole.substring(0, mark);
         int slash = base.indexOf('/', base.indexOf("://") + "://".length());
         String origin = slash < 0 ? base : base.substring(0, slash);
-        // 경로 뒤에 붙은 세션 번호(;jsessionid=)를 뗀다
-        String rawPath = slash < 0 ? "/" : base.substring(slash).replaceAll(";[^/]*", "");
+        String fullPath = slash < 0 ? "/" : base.substring(slash);
+        String rawPath = PATH_VALUE.matcher(fullPath).replaceAll("");
         if (origin.contains("@") || privateHost(address)) {
             return Optional.empty();
         }
         try {
-            List<String> path = List.of(decode(rawPath.replace("+", "%2B")).split("/"));
-            Query kept = Query.of(query);
-            String readable = String.join("/", path) + " " + String.join(" ", kept.values());
-            if (kept.credential() || privatePath(path, personalPage) || PersonalDataPatterns.found(readable)
-                || (kept.dropped() && !kept.identifies() && !identifies(path))) {
+            LinkPath path = LinkPath.of(List.of(decode(rawPath.replace("+", "%2B")).split("/")), publicHost(address), personalPage);
+            Query kept = Query.of(query, personalPage);
+            // 경로 조각 뒤와 # 뒤의 값은 주소에서 떼므로, 화면을 정하는 값이면 다른 화면이 된다
+            Query cut = Query.of(cutValues(fullPath, fragment), personalPage);
+            boolean dropped = kept.dropped() || cut.dropped();
+            if (path.withheld() || kept.withheld() || cut.withheld() || !cut.pairs().isEmpty() || (dropped && !kept.identifies() && !path.identifies())) {
                 return Optional.empty();
             }
             String cleaned = escape(origin + rawPath + (kept.pairs().isEmpty() ? "" : "?" + String.join("&", kept.pairs())));
@@ -104,70 +96,48 @@ public final class LinkAddress {
     }
 
 
-    /** 주문 내역이나 계정처럼 개인 값이 놓이는 화면의 주소인가. */
+    /** 주문 내역이나 계정처럼 개인 값이 놓이는 화면의 주소인가. 뜻을 확인할 수 없는 주소도 개인 화면으로 본다. */
     public static boolean personalPage(String address) {
         int start = address.indexOf("://");
         int slash = start < 0 ? -1 : address.indexOf('/', start + "://".length());
         if (privateHost(address)) {
             return true;
         }
-        return slash >= 0 && List.of(address.substring(slash).split("[/?#;&=]")).stream().anyMatch(LinkAddress::privateSegment);
+        if (slash < 0) {
+            return false;
+        }
+        try {
+            return Stream.of(address.substring(slash).split("[/?#;&]")).filter(part -> !search(part))
+                .flatMap(part -> Stream.of(decode(part).split("[/?#;&=]"))).anyMatch(LinkPath::privateSegment);
+        } catch (IllegalArgumentException ex) {
+            return true;
+        }
+    }
+
+
+    /** 검색어는 화면의 종류가 아니라 찾는 글이다. */
+    private static boolean search(String pair) {
+        int equal = pair.indexOf('=');
+        return equal > 0 && SEARCH_NAME.matcher(pair.substring(0, equal).toLowerCase(Locale.ROOT)).matches();
     }
 
 
     private static boolean privateHost(String address) {
         List<String> labels = List.of(WebHosts.host(address).split("\\."));
-        return labels.stream().anyMatch(LinkAddress::random) || (labels.size() > 2 && privateSegment(labels.getFirst()));
+        return labels.stream().anyMatch(label -> !label.startsWith("xn--") && LinkPath.random(label))
+            || (labels.size() > 2 && LinkPath.privateSegment(IDN.toUnicode(labels.getFirst())));
     }
 
 
-    private static boolean privatePath(List<String> path, boolean personalPage) {
-        String before = "";
-        boolean item = false;
-        for (String segment : path) {
-            boolean code = ITEM_PATH.matcher(before).matches() && segment.length() <= SHORT_CODE;
-            if (privateSegment(segment) || (!code && random(segment)) || (personalPage && !item && segment.matches(".*\\d{6,}.*"))) {
-                return true;
-            }
-            before = segment.toLowerCase(Locale.ROOT);
-            item |= ITEM_PATH.matcher(before).matches();
-        }
-        return false;
+    private static boolean publicHost(String address) {
+        List<String> labels = List.of(WebHosts.host(address).split("\\."));
+        return labels.stream().limit(Math.max(0, labels.size() - 2)).anyMatch(LinkPath::publicHost);
     }
 
 
-    private static boolean privateSegment(String segment) {
-        if ("my".equalsIgnoreCase(segment) || PRIVATE_KOREAN.matcher(segment).find()) {
-            return true;
-        }
-        for (String word : segment.split("[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])")) {
-            if (PRIVATE_WORD.matcher(word.toLowerCase(Locale.ROOT)).matches()) {
-                return true;
-            }
-        }
-        // 대소문자를 섞지 않고 뜻으로 나눌 수 없는 이름(MyPage)도 붙여서 한 번 더 본다
-        return PRIVATE_WORD.matcher(segment.toLowerCase(Locale.ROOT)).matches();
-    }
-
-
-    /** 사람이 지은 이름이 아니라 만들어 낸 값처럼 보이는가. 공유 문서와 재설정 주소의 토큰이 이 꼴이다. */
-    private static boolean random(String segment) {
-        if (UUID.matcher(segment).find()) {
-            return true;
-        }
-        for (String chunk : segment.split("[^A-Za-z0-9]+")) {
-            if (LONG_RUN.matcher(chunk).matches() || (MIXED.matcher(chunk).matches() && !NUMBERED.matcher(chunk).matches())) {
-                return true;
-            }
-        }
-        return segment.length() >= MIN_RANDOM && SWITCH.matcher(segment).results().count() >= RANDOM_SWITCHES;
-    }
-
-
-    /** 질의 없이도 경로가 한 화면을 가리키는가. 마지막 이름에 번호가 있을 때만 그렇게 본다. */
-    private static boolean identifies(List<String> path) {
-        String last = path.isEmpty() ? "" : path.getLast();
-        return last.matches(".*\\d{3,}.*") && !SCRIPT_FILE.matcher(last).matches();
+    private static String cutValues(String path, String fragment) {
+        String values = PATH_VALUE.matcher(path).results().map(match -> match.group(1)).collect(Collectors.joining("&"));
+        return fragment.contains("=") && !fragment.startsWith(":~:") ? values + "&" + fragment : values;
     }
 
 
@@ -190,40 +160,43 @@ public final class LinkAddress {
      * 남긴 질의다.
      *
      * @param pairs 주소에 그대로 붙일 원문
-     * @param values 남긴 값을 푼 글. 개인 값인지 볼 때 쓴다
      * @param dropped 뜻을 모르는 값을 지웠는가
-     * @param identifies 남긴 값이 상품이나 검색 결과 하나를 가리키는가
-     * @param credential 값이 권한인 이름이 있는가
+     * @param identifies 남긴 값이 상품이나 글 하나를 가리키는가
+     * @param withheld 값이 권한인 이름이 있거나, 화면을 정하는 값을 줄 수 없는가
      */
-    private record Query(List<String> pairs, List<String> values, boolean dropped, boolean identifies, boolean credential) {
+    private record Query(List<String> pairs, boolean dropped, boolean identifies, boolean withheld) {
 
-        static Query of(String query) {
+
+        private static final Query WITHHELD = new Query(List.of(), true, false, true);
+
+        static Query of(String query, boolean personalPage) {
             List<String> pairs = new ArrayList<>();
-            List<String> values = new ArrayList<>();
             boolean dropped = false;
             boolean identifies = false;
             for (String pair : query.split("[&;]")) {
                 int equal = pair.indexOf('=');
                 String name = name(equal < 0 ? pair : pair.substring(0, equal));
-                String raw = equal < 0 ? "" : pair.substring(equal + 1);
                 if (pair.isEmpty() || IGNORED_NAME.matcher(name).matches()) {
                     continue;
                 }
-                boolean page = PAGE_NAME.matcher(name).matches();
-                if (page || ITEM_NAME.matcher(name).matches() || SEARCH_NAME.matcher(name).matches()) {
-                    Optional<String> value = value(name, raw);
-                    if (value.isPresent()) {
-                        pairs.add(pair);
-                        values.add(value.get());
-                        identifies |= !page;
+                boolean item = ITEM_NAME.matcher(name).matches();
+                if (item || GROUP_NAME.matcher(name).matches() || SEARCH_NAME.matcher(name).matches() || PAGE_NAME.matcher(name).matches()) {
+                    String value = equal < 0 ? "" : decode(pair.substring(equal + 1));
+                    if (value.isEmpty()) {
                         continue;
                     }
+                    if (!safe(name, value) || LinkPath.personalData(value, item) || (personalPage && LinkPath.orderLike(value, true))) {
+                        return WITHHELD;
+                    }
+                    pairs.add(pair);
+                    identifies |= item;
                 } else if (CREDENTIAL_NAME.matcher(name).matches()) {
-                    return new Query(List.of(), List.of(), true, false, true);
+                    return WITHHELD;
+                } else {
+                    dropped = true;
                 }
-                dropped = true;
             }
-            return new Query(pairs, values, dropped, identifies, false);
+            return new Query(pairs, dropped, identifies, false);
         }
 
 
@@ -232,16 +205,14 @@ public final class LinkAddress {
         }
 
 
-        private static Optional<String> value(String name, String raw) {
-            try {
-                String text = decode(raw);
-                boolean safe = PAGE_NAME.matcher(name).matches() ? text.matches("\\d{1,5}")
-                    : SEARCH_NAME.matcher(name).matches() ? !text.isBlank() && text.length() <= MAX_SEARCH && !random(text)
-                        : NUMBERED.matcher(text).matches() || (text.matches("[A-Za-z0-9_-]+") && text.length() <= SHORT_CODE);
-                return safe ? Optional.of(text) : Optional.empty();
-            } catch (IllegalArgumentException ex) {
-                return Optional.empty();
+        private static boolean safe(String name, String value) {
+            if (PAGE_NAME.matcher(name).matches()) {
+                return PAGE_VALUE.matcher(value).matches();
             }
+            if (SEARCH_NAME.matcher(name).matches()) {
+                return !value.isBlank() && value.length() <= MAX_SEARCH && !LinkPath.random(value);
+            }
+            return NUMBER_VALUE.matcher(value).matches();
         }
     }
 }

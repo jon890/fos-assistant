@@ -64,7 +64,7 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated) {
 
     /** 도착한 화면의 주소를 결과에 넣는다. 줄 수 없는 주소면 그 사실만 넣는다. */
     public static void putAddress(Map<String, Object> body, String address) {
-        LinkAddress.shareable(address, false).ifPresentOrElse(url -> body.put(URL, url), () -> body.put(URL_WITHHELD, true));
+        LinkAddress.shareable(address, LinkAddress.personalPage(address)).ifPresentOrElse(url -> body.put(URL, url), () -> body.put(URL_WITHHELD, true));
     }
 
 

@@ -93,6 +93,7 @@ class LinkAddressTest {
 
         assertThat(LinkAddress.personalPage("https://shop.example.com/my/orders")).isTrue();
         assertThat(LinkAddress.personalPage("https://shop.example.com/search?q=cup")).isFalse();
+        assertThat(LinkAddress.personalPage("https://shop.example.com/search?q=%EC%A3%BC%EB%AC%B8%EC%A0%9C%EC%9E%91")).isFalse();
         assertThat(LinkAddress.shareable(detail, true)).isEmpty();
         assertThat(LinkAddress.shareable(product, true)).contains(product);
     }
@@ -102,5 +103,144 @@ class LinkAddressTest {
     @DisplayName("상한보다 긴 주소는 자르지 않고 주지 않는다")
     void withholdsLongAddress() {
         assertThat(LinkAddress.shareable("https://shop.example.com/" + "cup-".repeat(LinkAddress.MAX_ADDRESS / 4) + "1234", false)).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://shop.example.com/products/samsung-galaxy-s24-ultra-12gb-256gb-5g",
+        "https://shop.example.com/search?q=LG+27GP850+144Hz+1ms",
+        "https://shop.example.com/search?q=LG%2027GP850%20144Hz%201ms",
+        "https://shop.example.com/products/orderly-desk-organizer",
+        "https://shop.example.com/category/delivery-food",
+        "https://xn--9d0bm53a1xi.example.com/products/123",
+        "https://xn--2n1bp39a0wfq1b.com/products/123",
+        "https://shop.example.com/view.do?goodsNo=123456&cateCd=1001&page=12",
+        "https://shop.example.com/view.do?product_no=12345&cate_no=123&page=12",
+        "https://shop.example.com/products/1234?brandNo=1234&cateNo=1234",
+        "https://shop.example.com/pd/pdr/SCR_PDR_0001?pdNo=1042894",
+        "https://shop.example.com/board/100?postId=77",
+        "https://shop.example.com/search?q=cup&category=123",
+        "https://shop.example.com/category/123?brand=5",
+        "https://shop.example.com/store/12345",
+        "https://shop.example.com/product/desk-lamp/123/category/45/display/1/",
+        "https://shop.example.com/goods/goodsDetail.do?goodsNo=A000000123456",
+        "https://product.example.com/detail/S000001234567",
+        "https://blog.example.com/myhome/223456789012",
+        "https://shop.example.com/news/articleView.html?idxno=123456",
+        "https://shop.example.com/2026/12/24/best-mugs-of-2026",
+        "https://shop.example.com/best-mugs-1234567",
+        "https://shop.example.com/brand/nike",
+        "https://shop.example.com/about",
+        "https://shop.example.com/m/products/123",
+        "https://shop.example.com/products/%EC%A3%BC%EB%AC%B8%EC%A0%9C%EC%9E%91-%EB%A8%B8%EA%B7%B8%EC%BB%B5"})
+    @DisplayName("흔한 상품, 글, 검색, 분류 주소는 값이 여럿이거나 이름에 숫자가 많아도 그대로 준다")
+    void keepsCommonAddress(String address) {
+        assertThat(LinkAddress.shareable(address, false)).contains(address);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://shop.example.com/view.do?keyword=%EC%BB%B5&id=999",
+        "https://shop.example.com/view.do?categoryNo=100&id=999",
+        "https://shop.example.com/store/12345?pid=999",
+        "https://shop.example.com/board/100?id=77",
+        "https://shop.example.com/category/123?x=5",
+        "https://shop.example.com/search?q=cup&x=123",
+        "https://shop.example.com/view.do;goodsNo=123",
+        "https://shop.example.com/view.do#product=123",
+        "https://shop.example.com/products/123;goodsNo=456",
+        "https://shop.example.com/products/123#product=456",
+        "https://shop.example.com/products/123/reviews?x=9",
+        "https://shop.example.com/products/123?goodsNo=abcdefghijklmnopqrst"})
+    @DisplayName("지운 값이 화면을 정할 수 있으면 분류나 검색어가 남아도 주소를 주지 않는다")
+    void withholdsWhenDroppedValueChoosesPage(String address) {
+        assertThat(LinkAddress.shareable(address, false)).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://shop.example.com/join/abc123def",
+        "https://shop.example.com/join/team/AbCdEfGh",
+        "https://join.example.com/t/team/zt-abc123",
+        "https://shop.example.com/o/gAbCdEfg",
+        "https://meet.example.com/abc-defg-hij",
+        "https://shop.example.com/recover/abc123def",
+        "https://shop.example.com/recovery/483920",
+        "https://shop.example.com/forgot/abc123",
+        "https://shop.example.com/pwreset/483920",
+        "https://shop.example.com/changepassword/abc123",
+        "https://shop.example.com/pw/change/483920",
+        "https://shop.example.com/emailverify/483920",
+        "https://shop.example.com/email/change/483920",
+        "https://shop.example.com/login/abc123def",
+        "https://shop.example.com/signup/abc123def",
+        "https://shop.example.com/services/T00000000/B00000000/abcdEFGHijklMNOPqrst",
+        "https://shop.example.com/welcome/abc123def",
+        "https://shop.example.com/x1/483920",
+        "https://shop.example.com/team/AbCdEfGh",
+        "https://shop.example.com/products/123#access_token=abc",
+        "https://shop.example.com/s/abcdefgh"})
+    @DisplayName("초대, 재설정, 확인, 로그인 주소와 무엇의 코드인지 모르는 주소는 주지 않는다")
+    void withholdsUnknownCode(String address) {
+        assertThat(LinkAddress.shareable(address, false)).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://shop.example.com/history/20261224000123",
+        "https://shop.example.com/pc/history/20261224000123",
+        "https://shop.example.com/purchase/20261224000123",
+        "https://shop.example.com/od/20261224000123",
+        "https://shop.example.com/ord/detail/20261224000123",
+        "https://shop.example.com/claim/detail/20261224000123",
+        "https://shop.example.com/refund/20261224000123",
+        "https://shop.example.com/guestorder/20261224000123",
+        "https://shop.example.com/trace/20261224000123",
+        "https://shop.example.com/unknown/20261224000123",
+        "https://shop.example.com/parcel/123456789012",
+        "https://shop.example.com/acct/110123456789",
+        "https://shop.example.com/customer/778899"})
+    @DisplayName("주문, 배송, 계좌, 고객 번호와 무엇의 번호인지 모르는 주소는 주지 않는다")
+    void withholdsUnknownNumber(String address) {
+        assertThat(LinkAddress.shareable(address, false)).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://shop.example.com/view.do?itemNo=20261224000123",
+        "https://shop.example.com/products/list/20261224000123",
+        "https://shop.example.com/products/20261224000123",
+        "https://shop.example.com/detail/20261224000123"})
+    @DisplayName("개인 화면에서는 상품 자리에 있어도 주문 번호처럼 긴 번호의 주소를 주지 않는다")
+    void withholdsOrderNumberOnPersonalPage(String address) {
+        assertThat(LinkAddress.shareable(address, true)).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://shop.example.com/pc/history",
+        "https://shop.example.com/purchase/list",
+        "https://shop.example.com/claim/list",
+        "https://shop.example.com/%EC%A3%BC%EB%AC%B8/list",
+        "https://shop.example.com/main.do?menu=%EC%A3%BC%EB%AC%B8",
+        "https://shop.example.com/%ZZ"})
+    @DisplayName("주문, 구매, 취소 내역과 뜻을 풀 수 없는 주소는 개인 화면으로 본다")
+    void recognizesPersonalPage(String address) {
+        assertThat(LinkAddress.personalPage(address)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("추적 값과 뜻을 모르는 값이 붙은 상품과 기사 주소는 번호가 길고 확장자가 있어도 그 값만 지워 준다")
+    void dropsValuesFromNumberedPath() {
+        assertThat(LinkAddress.shareable("https://shop.example.com/item/1005006123456789.html?spm=a2g0o.home", false))
+            .contains("https://shop.example.com/item/1005006123456789.html");
+        assertThat(LinkAddress.shareable("https://news.example.com/article/001/0012345678?sid=104", false)).contains("https://news.example.com/article/001/0012345678");
     }
 }
