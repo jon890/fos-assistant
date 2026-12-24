@@ -54,12 +54,6 @@ class CheckTurnTest {
         public String stoppedNotice() {
             return "";
         }
-
-
-        @Override
-        public boolean holdPendingOnStop() {
-            return false;
-        }
     };
 
 

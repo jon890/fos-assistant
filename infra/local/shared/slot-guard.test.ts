@@ -40,13 +40,13 @@ before(() => {
   main = join(root, "main");
   linked = join(root, "linked");
   script = join(root, "verify.mjs");
-  mkdirSync(join(main, "infra/local"), { recursive: true });
+  mkdirSync(join(main, "infra/local/shared"), { recursive: true });
   mkdirSync(join(root, "home"));
   writeFileSync(join(main, "package.json"), '{"type":"module"}');
   for (const name of ["config.ts", "api.ts"])
     copyFileSync(
       join(import.meta.dirname, name),
-      join(main, "infra/local", name),
+      join(main, "infra/local/shared", name),
     );
   git("init", "--quiet");
   git("add", ".");
@@ -55,7 +55,7 @@ before(() => {
   // worker 가 저장소 밖에 만드는 검증 스크립트처럼 api.ts 만 불러 쓴다
   writeFileSync(
     script,
-    `const { BASE_URL } = await import(process.argv[2] + "/infra/local/api.ts");
+    `const { BASE_URL } = await import(process.argv[2] + "/infra/local/shared/api.ts");
 console.log(BASE_URL);`,
   );
 });

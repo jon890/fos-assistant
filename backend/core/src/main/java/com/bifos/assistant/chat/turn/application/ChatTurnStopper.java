@@ -23,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-/** turn 을 중지하고 잠금을 풀기 전에 대기 메시지를 멈춘다. */
+/** turn 을 중지하고, 중지로 끝난 turn 을 잠금을 풀기 전에 적는다. */
 @Component
 @Slf4j
 @RequiredArgsConstructor
@@ -36,16 +36,31 @@ class ChatTurnStopper {
 
 
     /**
-     * 이 turn 이 중지로 끝났다고 적고 그 대화의 대기 줄을 멈춰 둔다.
+     * 중지로 끝난 turn 의 취소 기록을 남기고 중지로 끝났다고 적은 뒤 그 turn 을 돌려준다.
      *
-     * <p>turn 잠금을 풀기 전에 멈춘다. 잠금을 푼 뒤 닫기 리스너에서 멈추면 그 사이 다른 스레드가 아직 멈추지 않은
-     * 행으로 turn 을 연다.
-     *
-     * <p>대기 줄을 멈추다 실패해도 예외를 올리지 않고 경고 로그만 남긴다. 멈춤 때문에 중지한 turn 이 오류로 끝나거나
-     * 원래 예외가 가려지면 안 된다.
+     * <p>취소 기록이 실패해도 중지로 끝났다고 적는다. 둘 다 turn 잠금을 풀기 전이다.
      */
-    void markStoppedAndHoldPending(TurnHandle handle, Long conversationId) {
+    ChatTurn stoppedTurn(
+        TurnHandle handle, PendingTurn pending, RunResult result, ModelChoice choice, Instant startedAt) {
+        try {
+            return chatTurnLifecycle.recorded(chatTurnLifecycle.cancel(pending, result, choice), startedAt);
+        } finally {
+            markStopped(handle, pending.conversation().id());
+        }
+    }
+
+
+    /**
+     * 이 turn 이 중지로 끝났다고 적는다. 대기하던 글은 잠금을 푼 뒤 닫기 리스너가 다음 차례로 한 번 보낸다(mid-turn-message 스펙 DECISION28).
+     *
+     * <p>「그만해」 글로만 멈췄으면 그 전부터 기다리던 다른 글을 자동으로 보내지 않게 줄을 멈춘다(같은 스펙 DECISION5). 잠금을 푼 뒤 멈추면 그 사이
+     * 다른 스레드가 그 글로 turn 을 연다. 멈추다 실패해도 중지한 turn 이 오류로 끝나거나 원래 예외가 가려지지 않게 경고 로그만 남긴다.
+     */
+    private void markStopped(TurnHandle handle, Long conversationId) {
         turns.markStopped(handle);
+        if (!turns.holdsPendingOnStop(handle)) {
+            return;
+        }
         try {
             pendingMessages.hold(conversationId, true);
         } catch (RuntimeException ex) {
@@ -55,44 +70,12 @@ class ChatTurnStopper {
 
 
     /**
-     * 중지로 끝난 turn 의 취소 기록을 남긴 뒤 대기 줄을 멈추고 그 turn 을 돌려준다.
-     *
-     * <p>취소 기록이 먼저다. 대기 줄을 먼저 멈추다 실패하면 실행 줄이 {@code CANCELLED} 로 남지 않는다. 취소 기록이
-     * 실패해도 대기 줄은 멈춘다. 둘 다 turn 잠금을 풀기 전이다.
-     */
-    ChatTurn stoppedTurn(
-        TurnHandle handle, PendingTurn pending, RunResult result, ModelChoice choice, Instant startedAt) {
-        try {
-            return chatTurnLifecycle.recorded(chatTurnLifecycle.cancel(pending, result, choice), startedAt);
-        } finally {
-            markStoppedTurn(handle, pending);
-        }
-    }
-
-
-    /**
-     * 멈춘 turn 을 적는다. 상한으로 멈춘 살펴보기 turn 은 대기 줄을 멈추지 않고, 나머지는 {@link #markStoppedAndHoldPending} 과 같다.
-     *
-     * <p>상한으로 멈춘 것은 사용자가 아니라 Control Plane 이라, 살펴보기 동안 사용자가 보낸 대기 메시지를 그대로 다음 turn 으로
-     * 보낸다(ADR-080).
-     */
-    void markStoppedTurn(TurnHandle handle, PendingTurn pending) {
-        if (pending.intent() instanceof TurnIntent.ProactiveCheck proactive
-            && !proactive.check().holdPendingOnStop()) {
-            turns.markStopped(handle);
-            return;
-        }
-        markStoppedAndHoldPending(handle, pending.conversation().id());
-    }
-
-
-    /**
-     * 중지가 확정된 turn 이 예외로 끝날 때 실행 줄을 취소로 남기고 대기 줄을 멈춘다.
+     * 중지가 확정된 turn 이 예외로 끝날 때 실행 줄을 취소로 남기고 중지로 끝났다고 적는다.
      *
      * <p>사용자가 중지를 확정한 실행은 {@code RUNNING} 으로 남지 않는다. 예외가 실행 줄을 이미 {@code FAILED} 로 적은
-     * 뒤라면 그대로 둔다. 취소 기록이 실패해도 대기 줄은 멈추고, 어느 쪽 실패도 올리지 않아 원래 예외가 그대로 올라간다.
+     * 뒤라면 그대로 둔다. 취소 기록의 실패는 올리지 않아 원래 예외가 그대로 올라간다.
      */
-    void cancelAndHoldIfStopConfirmed(TurnHandle handle, PendingTurn pending, ModelChoice choice) {
+    void cancelIfStopConfirmed(TurnHandle handle, PendingTurn pending, ModelChoice choice) {
         if (!turns.isStopConfirmed(handle)) {
             return;
         }
@@ -106,12 +89,34 @@ class ChatTurnStopper {
                 pending.execution().id(),
                 ex);
         } finally {
-            markStoppedTurn(handle, pending);
+            markStopped(handle, pending.conversation().id());
         }
     }
 
 
-    void stop(CurrentUser user, Long executionId, boolean waitForSubmission) {
+    /** 중지 단추와 카드의 「그만두기」 처럼 사용자가 눌러서 멈춘다. 멈춘 뒤 대기하던 글을 보낸다. */
+    void stopByButton(CurrentUser user, Long executionId) {
+        TurnHandle handle = requireRunning(user, executionId);
+        turns.cancelByButton(handle);
+        stop(handle, executionId, null);
+    }
+
+
+    /**
+     * 답 중에 보낸 「그만해」 글로 멈춘다.
+     *
+     * @param waitForSubmission 제출 전에 받은 글이라 제출 중인 실행의 중지 결과까지 기다린다
+     */
+    void stopByMessage(CurrentUser user, Long executionId, boolean waitForSubmission) {
+        TurnHandle handle = requireRunning(user, executionId);
+        // 단추가 먼저 눌려 보통 글로 둔 후속 요청의 중지는 「멈추는 중」 글이 없어 줄을 멈추지 않는다
+        boolean holdPending = pendingMessages.read(handle.getConversationId()).stopping();
+        CompletableFuture<Boolean> submission = turns.cancelByMessage(handle, holdPending);
+        stop(handle, executionId, waitForSubmission ? submission : null);
+    }
+
+
+    private TurnHandle requireRunning(CurrentUser user, Long executionId) {
         TurnHandle handle = turns.find(executionId).orElseGet(() -> {
             AgentExecution execution = executionRepository
                 .findById(executionId)
@@ -124,10 +129,12 @@ class ChatTurnStopper {
         if (!handle.userId().equals(user.id())) {
             throw new ApiException(ErrorCode.EXECUTION_NOT_FOUND, "execution not found");
         }
-        var submission = waitForSubmission ? turns.cancelUntilSubmission(handle) : null;
-        if (submission == null) {
-            turns.cancel(handle);
-        }
+        return handle;
+    }
+
+
+    /** 취소 표시를 세운 중지 요청 하나를 보내고 끝낸다. */
+    private void stop(TurnHandle handle, Long executionId, CompletableFuture<Boolean> submission) {
         // 예기치 못한 예외도 실패다. 오류로 답하고 표시를 남기면 도는 turn 이 멈추지도 이어지지도 않는다.
         boolean failed = true;
         try {
