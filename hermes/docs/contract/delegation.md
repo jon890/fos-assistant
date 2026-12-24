@@ -170,7 +170,7 @@ Control Plane 이 내장 위임의 결과로 자동 turn 을 여는 근거다([A
 | `subagent_stop` 은 제한 시간 worker 로 옮기지 않고 부모의 마무리 잠금 안에서 부르는 스레드가 돈다. 그래서 fos-ctx 가 보내는 동안 결과 줄이 남지 않는다 | `hermes_cli/plugins_dispatch.py` 의 `_HOOK_CALLER_THREAD_HOOKS`, `tools/delegate_tool_results.py` 의 `_finalize_child_results` |
 
 **Hermes 를 올릴 때 이 표를 다시 확인한다.** hook 이름이나 인자가 바뀌면 내장 위임의 결과로 답이 열리지 않고, 자식은 1시간 뒤 알림 줄로 끝난다.
-hook 이름, 인자, 부르는 스레드는 `hermes/tests/test_hermes_contract.py` 의 `test_subagent_hooks` 가 소스로 본다(선언은 `hermes_contract.py` 의 `SUBAGENT_HOOKS`).
+hook 이름, 인자, 부르는 스레드는 `hermes/tests/contract/test_hermes_contract.py` 의 `test_subagent_hooks` 가 소스로 본다(선언은 `hermes_contract.py` 의 `SUBAGENT_HOOKS`).
 
 #### 자식 session 행은 등록 hook 보다 먼저 만든다
 

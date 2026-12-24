@@ -241,7 +241,7 @@ v0.23.5 의 소스와, 외부망을 끊은 컨테이너의 실측으로 확인�
 그 밖의 보조 호출은 기본 제공자를 쓰지 않는다. 제목 만들기와 하위 위임은 고른 제공자로 갔고(실측), 웹 본문 읽기는 모델을 부르지 않는다(`tools/web_tools_truncate.py`, 소스 확인).
 사진도 고른 제공자로 갔다. Claude 의 사진 지원 판정은 기본 제공자를 바꿔도 같았고, ChatGPT 와 Grok 은 외부망이 없어 판정을 확인하지 못했다.
 
-`hermes/tests/unselected_provider_live/run.py` 가 실제 gateway 로 이 절을 확인한다. 이름만 있는 제공자로 나간 모델 요청이 하나라도 있으면 실패한다.
+`hermes/tests/live/unselected_provider/run.py` 가 실제 gateway 로 이 절을 확인한다. 이름만 있는 제공자로 나간 모델 요청이 하나라도 있으면 실패한다.
 
 ### 조회 응답의 `model` 은 실제로 돈 모델이 아니다
 

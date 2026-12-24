@@ -176,7 +176,7 @@ E2E 의 가짜 Hermes(`test/e2e/fake-hermes`)에 v0.23.2 모양을 켜는 설정
 | REQ1, REQ2 | HTTP 대역 서버로 `HttpHermesRunsClient` 를 부르는 단위 테스트. 두 버전 응답 모양, 해제 요청 본문, 409·404 뒤 다시 조회, 5xx, `cancelled` 구분 네 경우, `releaseIfLost`. 미리 풀기의 실행 고르기는 저장소 테스트(H2). 재기동 정리와 turn 경로는 기존 `RestartReconciler`, `ChatTurnRunner` 테스트에 `NOT_FOUND`, `REMOTE_RUN_LOST` 예외 경우를 더한다 |
 | REQ3 | `HermesRunEventStream` 과 `HttpHermesRunsClient` 를 함께 쓰는 단위 테스트(스트림의 종료 사건, 보관분 다시 읽기, 보관분 없음). `SteerLedger` 정리는 `pendingSteerKnown=false` 경우를 더한다 |
 | REQ4 | `HermesRunEventStreamTest` 에 v0.23.2 합성 사건 fixture |
-| REQ5, REQ6 | `hermes/tests/test_fos_ctx.py` 와 tool guard 테스트, v0.23.2 소스로 돈 계약 테스트 |
+| REQ5, REQ6 | `hermes/plugins/fos-ctx/tests/test_fos_ctx.py` 와 tool guard 테스트, v0.23.2 소스로 돈 계약 테스트 |
 | REQ7, REQ8 | `check-hermes-contract.ts`(기준 버전)와 `check-hermes-contract.ts v0.23.2` |
 | REQ9 | 문서 검사와 리뷰 |
 | REQ11 | 운영 왕복. 코드 테스트로 대신하지 않는다 |

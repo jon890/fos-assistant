@@ -49,9 +49,9 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 
 `assistant.json` 은 설치되는 파일이라 [플러그인 버전](../plugin-version/design.md)의 검사가 다섯 플러그인 모두의 버전 올림과 `CHANGELOG.md` 항목을 요구한다. 항목 줄은 "플러그인 소개 문구를 다듬었어요" 처럼 사용자 말로 쓴다.
 
-**자동 생성 자료.** `test/resources/connector-argument-catalog.json` 과 `connector-argument-masked-catalog.json` 이 Gmail, 네이버 블로그의 `description` 원문과 카탈로그 칸 목록을 담는다. `hermes/tests/test_connector_argument_labels.py` 가 `export_argument_catalog.py --check` 로 대조하므로 PR1(설명)과 PR2(`tier` 칸) 모두 이 자료를 다시 만든다. PR2 는 `test_connector_manifest.py` 의 카탈로그 칸 집합 단언에도 `tier` 를 더한다.
+**자동 생성 자료.** `test/resources/connector-argument-catalog.json` 과 `connector-argument-masked-catalog.json` 이 Gmail, 네이버 블로그의 `description` 원문과 카탈로그 칸 목록을 담는다. `hermes/plugins/dashboard-profile-api/tests/test_connector_argument_labels.py` 가 `export_argument_catalog.py --check` 로 대조하므로 PR1(설명)과 PR2(`tier` 칸) 모두 이 자료를 다시 만든다. PR2 는 `test_connector_manifest.py` 의 카탈로그 칸 집합 단언에도 `tier` 를 더한다.
 
-**로그인 문구 검사.** `hermes/tests/test_connectors_contract.py` 가 저장소 플러그인의 `description` 에 `로그인` 과 `내 브라우저` 가 없는지 본다. 기준을 README 에만 두면 다음 플러그인이 같은 문구를 다시 쓴다.
+**로그인 문구 검사.** `connectors/tests/test_connectors_contract.py` 가 저장소 플러그인의 `description` 에 `로그인` 과 `내 브라우저` 가 없는지 본다. 기준을 README 에만 두면 다음 플러그인이 같은 문구를 다시 쓴다.
 
 ### PR2 등급 선언
 
@@ -145,7 +145,7 @@ PR2 는 안정 셋의 `assistant.json` 만 바꾸므로 그 셋의 버전을 올
 | ID | 경계와 환경 |
 | --- | --- |
 | REQ1 | `test_connectors_contract.py` 가 저장소 플러그인 `description` 의 로그인 문구를 본다. 다섯 문구는 diff 로 읽어 스펙 REQ1 의 기준(할 수 있는 일, 승인 범위, 네이버 쇼핑의 결제 범위)과 대조한다. 목록과 상세가 같은 칸을 그리는 것은 기존 웹 테스트가 본다. 로그인 카드는 PR1 이 바꾸지 않으므로 기존 대화 안 로그인 테스트가 계속 본다 |
-| REQ2 | 대시보드 plugin 테스트(`hermes/tests/test_connector_manifest.py` 쪽)가 `stable`, `experimental`, 없음, 틀린 값, 표준 플러그인을 보고, 계약 테스트가 저장소 플러그인의 선언 값이 두 값 가운데 하나인지 보고, 안정 셋의 선언은 diff 로 확인한다. 금융 워크벤치 사본(`hermes/tests/fixtures/valuation-ontology/`)이 실험으로 나오는지 `test_connector_workbench_plugin.py` 가 본다. Control Plane 의 decoder 테스트가 같은 입력을 다시 정규화하는지 본다 |
+| REQ2 | 대시보드 plugin 테스트(`hermes/plugins/dashboard-profile-api/tests/test_connector_manifest.py` 쪽)가 `stable`, `experimental`, 없음, 틀린 값, 표준 플러그인을 보고, 계약 테스트가 저장소 플러그인의 선언 값이 두 값 가운데 하나인지 보고, 안정 셋의 선언은 diff 로 확인한다. 금융 워크벤치 사본(`hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology/`)이 실험으로 나오는지 `test_connector_workbench_plugin.py` 가 본다. Control Plane 의 decoder 테스트가 같은 입력을 다시 정규화하는지 본다 |
 | REQ3 | 웹 컴포넌트 테스트가 두 구역의 순서, 빈 구역과 탭이 빠지는 것, 탭 이동 뒤 주소의 질의가 그대로인 것, 실험 구역의 "연결하기" 를 본다. 대화 연결 PR3 과 합친 뒤의 필터 조합은 나중에 머지되는 PR 의 웹 테스트가 본다 |
 | REQ4 | `UseCases` 단위 테스트가 실험 플러그인의 사례가 연결 여부와 관계없이 두 묶음에서 빠지는 것과, 플러그인이 필요 없는 사례가 남는 것을 본다 |
 | REQ5 | Control Plane 테스트가 카탈로그에서 빠진 연결이 실험으로 나오는지 본다. 도구 정책, 바인딩, 승인 코드가 `tier` 를 읽지 않는 것은 diff 로 확인한다(`git grep` 으로 `tier` 의 사용처를 위 "책임과 경계" 표와 대조) |

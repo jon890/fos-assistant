@@ -131,7 +131,7 @@ CI 의 `unit` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 부�
 
 ### 상태 검사
 
-새 테스트 `hermes/tests/test_plugin_versions.py` 가 저장소 플러그인 다섯(`connectors/*` 와 `package.ts` 의 `EXTERNAL_SOURCES` 가 가리키는 커리어)을 대시보드 plugin 의 실제 읽기 함수로 읽는다. 변경 기록의 꼴을 검사기와 대시보드가 따로 구현하지 않기 위해서다.
+새 테스트 `connectors/tests/test_plugin_versions.py` 가 저장소 플러그인 다섯(`connectors/*` 와 `package.ts` 의 `EXTERNAL_SOURCES` 가 가리키는 커리어)을 대시보드 plugin 의 실제 읽기 함수로 읽는다. 변경 기록의 꼴을 검사기와 대시보드가 따로 구현하지 않기 위해서다.
 
 | 보는 것 | 어긋나면 |
 | --- | --- |
@@ -160,10 +160,10 @@ CI 의 `unit` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 부�
 
 | ID | 경계와 환경 |
 | --- | --- |
-| REQ1 | `hermes/tests/test_plugin_versions.py` 가 다섯 플러그인의 버전 꼴과 0.x 를 본다. 네이버 쇼핑의 `0.1.0` 과 커리어의 `0.14.1` 은 diff 로 확인한다 |
+| REQ1 | `connectors/tests/test_plugin_versions.py` 가 다섯 플러그인의 버전 꼴과 0.x 를 본다. 네이버 쇼핑의 `0.1.0` 과 커리어의 `0.14.1` 은 diff 로 확인한다 |
 | REQ2 | 같은 테스트가 실제 읽기 함수로 `CHANGELOG.md` 를 읽는다. 첫 항목의 두 줄은 diff 로 확인한다 |
 | REQ3 | 검사 스크립트의 테스트(`scripts/checks/` 의 `*.test.ts`)가 임시 git 저장소로 경우마다 확인한다: 서버 코드만 바꿈(실패, 문구에 플러그인 이름), 버전도 올림(통과), 테스트와 README 와 `CHANGELOG.md` 만 바꿈(통과), 커리어 `scripts/`, `config/`, `public/` 의 파일 하나씩만 바꿈(각각 실패), 버전 내림(실패), base 에 `CHANGELOG.md` 가 없던 플러그인의 첫 기록(설치되는 파일을 바꾸고 버전 그대로, 버전 내림 모두 통과), 새 플러그인(통과). 항목 없는 올림은 REQ2 의 테스트가 실패하는지 본다 |
-| REQ4 | 대시보드 plugin 테스트(`hermes/tests/test_connector_manifest.py` 쪽)가 정의 파일 순서와 칸 넣기를, Control Plane 의 decoder 테스트가 다시 검사를, 웹 컴포넌트 테스트가 카드의 「자세히」 와 이름 아래 줄을 본다 |
+| REQ4 | 대시보드 plugin 테스트(`hermes/plugins/dashboard-profile-api/tests/test_connector_manifest.py` 쪽)가 정의 파일 순서와 칸 넣기를, Control Plane 의 decoder 테스트가 다시 검사를, 웹 컴포넌트 테스트가 카드의 「자세히」 와 이름 아래 줄을 본다 |
 | REQ5 | 대시보드 plugin 테스트가 변경 기록 꼴의 표마다 통과와 실패를, 웹 테스트가 3개 표시, 서식 없는 글자, 「전체 기록」 링크의 새 탭과 `rel` 을 본다 |
 | REQ6 | 대시보드와 Control Plane 테스트가 칸마다 틀린 값에서 그 칸만 비는지, 표준 플러그인과 이식형 root 정의 하나만 있는 플러그인의 버전을 본다. 웹 테스트가 칸이 없을 때 줄과 절이 없는지 본다 |
 | REQ7 | Control Plane 테스트가 운영 목록에서 빠진 연결의 응답에 버전이 없는지 본다. 연결 목록 응답에 역할 분기가 없다는 것은 diff 로 확인한다 |
