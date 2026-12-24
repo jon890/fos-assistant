@@ -86,7 +86,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     public String receive(AgentExecution caller, JsonNode input) {
         List<String> buying = new ArrayList<>();
         String answer = accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
-            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input), buying));
+            ChoiceReports.quantity(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input), buying));
         if (buying.isEmpty()) {
             return answer;
         }
@@ -108,6 +108,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return "comparisons 의 candidateId 와 optionIds 는 같은 보고의 candidates 에 넣은 후보와 그 옵션의 id 여야 한다. 후보에 넣지 않은 상품은 두 칸을 비우고 다시 보고한다.";
         } catch (LastChoice.CardNameMismatch ex) {
             return "카드의 issuer 는 글자, 공백, `.`, `&`, `-` 만 40자까지, lastFour 는 끝 네 자리 숫자만 받는다. 숫자, 밑줄, 괄호가 든 상품 이름 대신 발급사 이름만 적는다. cards, rewards, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
+        } catch (LastChoice.FieldMismatch ex) {
+            return "후보나 조회 결과의 형식을 확인해 주세요. 틀린 칸: " + (ex.getField().isEmpty() ? "보고 전체" : ex.getField()) + ". 받는 값: " + ex.getAccepted()
+                + ". 값은 실제로 읽거나 요청받은 것으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
         } catch (IllegalArgumentException | ArithmeticException ex) {
             return "후보나 조회 결과의 형식을 확인해 주세요.";
         }
