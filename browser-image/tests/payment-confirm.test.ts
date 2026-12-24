@@ -13,9 +13,10 @@ const DIM = "position:fixed;inset:0;background:#0008;z-index:7";
 const BOX =
   "position:fixed;left:250px;top:150px;width:500px;height:300px;background:#fff;z-index:8";
 const PAY = "12,000원 결제하기";
+const MODAL = 'role="dialog" aria-modal="true"';
 /** 제출한 뒤 뜨는 창이다. 배경과 상자가 형제로 나뉜 흔한 모양이다. */
-const layer = (label: string) =>
-  `<div style="${DIM}"></div><div style="${BOX}"><p>12,000원을 결제할까요?</p><button onclick="window.confirmed=(window.confirmed??0)+1">${label}</button></div>`;
+const layer = (label: string, attributes = MODAL, box = BOX) =>
+  `<div style="${DIM}"></div><div ${attributes} style="${box}"><p>12,000원을 결제할까요?</p><button onclick="window.confirmed=(window.confirmed??0)+1">${label}</button></div>`;
 /** 주문서다. submitted 는 결제 단추를 누르면 도는 페이지의 코드다. */
 const sheet = (submitted: string, extra = "") =>
   `<h1>주문서</h1><p>컵 1개</p><div id="pay"><button onclick="submitted()">${PAY}</button></div>${extra}
@@ -110,24 +111,37 @@ async function shop(t: TestContext) {
   };
 }
 
-test(
-  "제출한 뒤 새로 뜬 창의 확인만 누르고, 이름이 제출한 단추와 같아도 새 창의 것이면 누른다",
-  { skip: !executablePath },
-  async (t) => {
-    const { open, press, counts, confirmable } = await shop(t);
-    for (const [label, which] of [
-      ["확인", 0],
-      [PAY, 1],
-    ] as const) {
-      await open(sheet(`add(${JSON.stringify(layer(label))})`));
+const dialogs: [string, string][] = [
+  ["role=dialog 인 창", layer("확인")],
+  [
+    "role=alertdialog 인 창",
+    layer("확인", 'role="alertdialog" aria-modal="true"'),
+  ],
+  [
+    "dialog 요소의 창",
+    `<dialog id="native"><p>12,000원을 결제할까요?</p><button onclick="window.confirmed=(window.confirmed??0)+1">확인</button></dialog>`,
+  ],
+];
+for (const [name, html] of dialogs)
+  test(
+    `제출한 뒤 새로 뜬 ${name}의 확인은 누른다`,
+    { skip: !executablePath },
+    async (t) => {
+      const { open, press, counts, confirmable } = await shop(t);
+      await open(
+        sheet(
+          `add(${JSON.stringify(html)}); document.querySelector("#native")?.showModal()`,
+          // 창이 결제 단추를 덮도록 화면 가운데에 둔다
+          `<style>#pay{position:fixed;left:430px;top:340px}</style>`,
+        ),
+      );
       assert.deepEqual(await confirmable(), [], "제출 전에는 확인이 없다");
       assert.equal((await press(PAY, "submit")).done, 1);
-      assert.deepEqual(await confirmable(), [label]);
-      assert.equal((await press(label, "follow", which)).done, 1, label);
-      assert.deepEqual(await counts(), [1, 0, 1], label);
-    }
-  },
-);
+      assert.deepEqual(await confirmable(), ["확인"]);
+      assert.equal((await press("확인", "follow")).done, 1);
+      assert.deepEqual(await counts(), [1, 0, 1]);
+    },
+  );
 
 test(
   "제출할 때 숨어 있던 창이 열려도 그 확인을 누른다",
@@ -146,7 +160,69 @@ test(
   },
 );
 
+/** 제출한 결제 단추를 남긴 채 그 위를 덮는 다른 결제 단추다. */
+const other = (label: string) =>
+  `<button onclick="window.again=(window.again??0)+1">${label}</button>`;
+const BAR =
+  "position:fixed;left:0;right:0;bottom:0;height:120px;background:#fff;z-index:9";
+const LOW = "<style>#pay{position:fixed;left:450px;bottom:40px}</style>";
+const FULL = "position:fixed;inset:0;background:#fff;z-index:9";
 const again: [string, string, string, string?][] = [
+  // 제출한 단추가 남아 있고 이름이 같거나 금액만 다른 결제 단추가 덮는 모양이다
+  ...[PAY, "결제하기", "14,000원 결제하기", "주문하기"].flatMap(
+    (label): [string, string, string, string?][] => [
+      [
+        `숨어 있던 하단 고정 막대의 "${label}" 가 덮었다`,
+        `document.querySelector("#bar").hidden = false`,
+        label,
+        `${LOW}<div id="bar" hidden style="${BAR}">${other(label)}</div>`,
+      ],
+      [
+        `새로 그린 하단 고정 막대의 "${label}" 가 덮었다`,
+        `add(${JSON.stringify(`<div style="${BAR}">${other(label)}</div>`)})`,
+        label,
+        LOW,
+      ],
+      [
+        `옛 주문서 위에 다시 그린 주문서의 "${label}" 가 덮었다`,
+        `add(${JSON.stringify(`<div style="${FULL}"><h1>주문서</h1>${other(label)}</div>`)})`,
+        label,
+      ],
+      [
+        `대화 상자라고 적은 하단 막대의 "${label}" 가 덮었다`,
+        `add(${JSON.stringify(`<div ${MODAL} style="${BAR}">${other(label)}</div>`)})`,
+        label,
+        LOW,
+      ],
+      [
+        `대화 상자라고 적고 화면을 채운 주문서의 "${label}" 가 덮었다`,
+        `add(${JSON.stringify(`<div ${MODAL} style="${FULL}"><h1>주문서</h1>${other(label)}</div>`)})`,
+        label,
+      ],
+    ],
+  ),
+  ...["결제하기", "14,000원 결제하기", "다시 결제하기", "결제"].map(
+    (label): [string, string, string] => [
+      `새로 뜬 대화 상자의 단추 이름이 제출한 단추와 비슷한 "${label}" 다`,
+      `add(${JSON.stringify(layer(label))})`,
+      label,
+    ],
+  ),
+  [
+    "대화 상자의 단추가 이름표만 다르고 보이는 글은 결제 단추와 같다",
+    `add(${JSON.stringify(layer("결제하기").replace("<button", '<button aria-label="확인"'))})`,
+    "확인",
+  ],
+  [
+    "대화 상자라고 적지 않은 창이 떴다",
+    `add(${JSON.stringify(layer("확인", ""))})`,
+    "확인",
+  ],
+  [
+    "뒤를 막지 않는 대화 상자가 떴다",
+    `add(${JSON.stringify(layer("확인", 'role="dialog"'))})`,
+    "확인",
+  ],
   ["화면이 그대로 남았다", "", PAY],
   ["같은 단추를 새 노드로 다시 그렸다", `draw("${PAY}")`, PAY],
   [
