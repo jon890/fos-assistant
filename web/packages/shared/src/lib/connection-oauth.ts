@@ -15,7 +15,7 @@ import { safeScheduledTasks } from "./connection-scheduled-tasks.ts";
  */
 export type ConnectorOAuth = components["schemas"]["ConnectorOAuthSummaryView"];
 
-/** 연결 방식이다. 옛 Control Plane 은 내지 않고 직접 입력으로 읽는다. */
+/** 연결 방식이다. */
 export type ConnectionAuth = components["schemas"]["AuthView"];
 
 /** 단추 연결을 해제할 때 서비스 쪽 허락을 취소한 결과다. 해제 응답에만 있다. */
@@ -283,7 +283,7 @@ export function safeOAuth(value: unknown): ConnectorOAuth | null {
 }
 
 /**
- * 연결의 `auth` 다. 없거나 틀리면 직접 입력으로 읽는다.
+ * 연결의 `auth` 다. 모양이 틀리면 직접 입력으로 읽는다.
  * 직접 입력 연결도 값을 옮기지 못하면 다시 연결 필요가 된다(docs/features/platform/user-secret-store/design.md).
  */
 export function safeAuth(value: unknown): ConnectionAuth {
@@ -314,7 +314,7 @@ export function safeRevoke(value: unknown): ConnectionOAuthRevoke | null {
     status: item.status,
     settingsUrl: link(item.settingsUrl),
     installSettingsUrl: link(item.installSettingsUrl),
-    // 옛 Control Plane 은 이 칸을 내지 않는다. 참이 아니면 지금 안내를 보인다.
+    // 계약에서 선택 칸이다. 참이 아니면 지금 안내를 보인다.
     sharedApp: item.sharedApp === true,
   };
 }
@@ -351,7 +351,7 @@ const AUTO_REASON = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 /**
  * 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 확인 응답에만 있고, 없거나 모양이 틀리면 null 로 두어 화면이 연결을 다시 읽은
- * 바인딩으로 안내를 정하게 한다. 옛 Control Plane 은 이 칸을 내지 않는다.
+ * 바인딩으로 안내를 정하게 한다.
  */
 function safeAutoSpecialist(value: unknown): AutoSpecialist | null {
   if (value === null || typeof value !== "object" || Array.isArray(value))

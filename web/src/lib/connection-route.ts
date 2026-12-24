@@ -183,7 +183,6 @@ function safeBindings(value: unknown) {
       status: bindingStatus(item.status),
       restartRequired: bool(item.restartRequired),
       applyFailed: bool(item.applyFailed),
-      // 옛 Control Plane 은 이 칸을 내지 않는다.
       removed: item.removed === true,
       skippedSkills: safeSkippedSkills(item.skippedSkills),
     };
@@ -219,7 +218,7 @@ function safeSummary(value: unknown) {
     ),
     linkKind: linkKind(item.linkKind),
     tier: item.tier === "stable" ? "stable" : "experimental",
-    fields: list(item.fields ?? []).map(safeField),
+    fields: list(item.fields).map(safeField),
     tools: safeTools(item.tools),
     myStatus: status(item.myStatus),
     available: bool(item.available),
@@ -372,7 +371,7 @@ function safeAgentConnection(value: unknown): Agent.AgentConnectionView {
         : bindingStatus(item.status),
     restartRequired: bool(item.restartRequired),
     applyFailed: bool(item.applyFailed),
-    // 옛 Control Plane 과 관리자 응답은 이 칸을 내지 않는다.
+    // 관리자 응답은 이 칸을 내지 않는다.
     removed: item.removed === true,
     toolCount: count(item.toolCount),
     skills: list(item.skills).map(text),
@@ -395,7 +394,7 @@ function safeSpecialist(value: unknown) {
     agentCode: agentCode(item.agentCode),
     agentName: text(item.agentName),
     connection: safeAgentConnection(item.connection),
-    detachedFrom: list(item.detachedFrom ?? []).map((entry) => {
+    detachedFrom: list(item.detachedFrom).map((entry) => {
       const detached = record(entry);
       return {
         agentCode: agentCode(detached.agentCode),
