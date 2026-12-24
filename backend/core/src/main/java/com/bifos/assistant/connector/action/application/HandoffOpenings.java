@@ -23,7 +23,6 @@ import org.springframework.stereotype.Component;
  * <p>알리지 않는 때는 여기서만 정한다.
  * <ul>
  * <li>대화가 없거나 지워진 줄. 눌러 갈 곳이 없다
- * <li>부르는 쪽이 알리지 않는다고 정한 넘기기({@link HandoffNotice#quiet()})
  * <li>사람이 그 대화의 패널에서 브라우저를 넘겨받아 생긴 넘기기. 보고 있는 대화의 카드라 알림은 소음이다(spec DECISION18). 결제 경로는
  * {@link HandoffNotice#evenWhenWatching()} 로 이 규칙을 끈다
  * <li>미뤘다가 내는 알림({@link #announceDeferred})이 이미 나간 넘기기({@link #announced}). 미룬 로그인 알림을 여러 길(다시 로그인 실패, 이어 가기
@@ -61,7 +60,7 @@ public class HandoffOpenings {
      * 방금 넘기기를 적은 줄을 알리고 변경 사건을 낸다. 결과 판정이나 저장소 갱신이 넘기기를 적었을 때 쓴다. 알림 제목은 그 줄의 넘기기 종류가 정한다.
      */
     public void announce(ConnectorAction action, HandoffNotice notice) {
-        if (!notice.silent() && action.conversationId() != null) {
+        if (action.conversationId() != null) {
             notify(action, notice);
         }
         signals.publishAfterCommit(List.of(action));
@@ -70,7 +69,7 @@ public class HandoffOpenings {
 
     /** 알림을 미뤘던 넘기기를 알리고 변경 사건을 낸다. 이 넘기기의 알림이 이미 나갔으면 다시 알리지 않고 변경 사건만 낸다. */
     public void announceDeferred(ConnectorAction action, HandoffNotice notice) {
-        if (!notice.silent() && action.conversationId() != null && !announced(action)) {
+        if (action.conversationId() != null && !announced(action)) {
             notify(action, notice);
         }
         signals.publishAfterCommit(List.of(action));
@@ -82,7 +81,7 @@ public class HandoffOpenings {
      * 서버 단계」 의 포트, 스펙 DECISION106). 부르는 쪽의 트랜잭션 안에서 쓴다.
      */
     public void renotify(ConnectorAction action, HandoffNotice notice) {
-        if (!notice.silent() && action.conversationId() != null && action.handoff() != null && action.handoff().closedAt() == null) {
+        if (action.conversationId() != null && action.handoff() != null && action.handoff().closedAt() == null) {
             notify(action, notice);
         }
     }

@@ -94,35 +94,39 @@ test("작업 과정 패널은 끝난 답마다 실행 트리를 보이고 읽기
     // 접힌 줄이 먼저 읽은 뒤 가로채야 패널의 읽기만 센다.
     await block.getByTestId("activity-toggle").click();
     await expect(block.getByTestId("activity-scroll")).toBeVisible();
-    let calls = 0;
-    await page.route("**/api/usage/executions/*/tree", (route) => {
-      calls += 1;
-      return calls === 1
-        ? route.fulfill({ status: 502, body: "{}" })
-        : route.continue();
-    });
-    await block.getByTestId("activity-open-panel").click();
     const panel = page.getByTestId("activity-panel");
-    await expect(panel.getByTestId("execution-tree")).toBeVisible();
-    await expect(panel.getByText("작업 과정을 불러오지 못했어요")).toHaveCount(
-      0,
-    );
-    expect(calls).toBe(2);
+    await test.step("첫 읽기만 실패", async () => {
+      let calls = 0;
+      await page.route("**/api/usage/executions/*/tree", (route) => {
+        calls += 1;
+        return calls === 1
+          ? route.fulfill({ status: 502, body: "{}" })
+          : route.continue();
+      });
+      await block.getByTestId("activity-open-panel").click();
+      await expect(panel.getByTestId("execution-tree")).toBeVisible();
+      await expect(
+        panel.getByText("작업 과정을 불러오지 못했어요"),
+      ).toHaveCount(0);
+      expect(calls).toBe(2);
+    });
 
-    // 계속 실패하면 오류를 보이고, 누르면 다시 읽는다.
-    await page.unroute("**/api/usage/executions/*/tree");
-    await page.reload();
-    let failing = true;
-    await page.route("**/api/usage/executions/*/tree", (route) =>
-      failing ? route.fulfill({ status: 500, body: "{}" }) : route.continue(),
-    );
-    await openSavedPanel(page);
-    await expect(
-      panel.getByText("작업 과정을 불러오지 못했어요"),
-    ).toBeVisible();
-    failing = false;
-    await panel.getByRole("button", { name: "다시 읽기" }).click();
-    await expect(panel.getByTestId("execution-tree")).toBeVisible();
+    await test.step("계속 실패", async () => {
+      // 계속 실패하면 오류를 보이고, 누르면 다시 읽는다.
+      await page.unroute("**/api/usage/executions/*/tree");
+      await page.reload();
+      let failing = true;
+      await page.route("**/api/usage/executions/*/tree", (route) =>
+        failing ? route.fulfill({ status: 500, body: "{}" }) : route.continue(),
+      );
+      await openSavedPanel(page);
+      await expect(
+        panel.getByText("작업 과정을 불러오지 못했어요"),
+      ).toBeVisible();
+      failing = false;
+      await panel.getByRole("button", { name: "다시 읽기" }).click();
+      await expect(panel.getByTestId("execution-tree")).toBeVisible();
+    });
   });
 
   await test.step("다른 답에서 열면 같은 패널이 그 답의 트리로 바뀐다", async () => {
@@ -376,56 +380,57 @@ test("작업 과정 줄은 결과를 받지 못한 도우미와 맡긴 에이전
         },
       }),
     );
-    await send(page, "완료 누락 검사");
     const block = page
       .locator('[data-testid="activity-block"][data-mode="saved"]')
       .last();
-    await expect(block).toBeVisible({ timeout: 30_000 });
-    await block.getByTestId("activity-toggle").click();
-    const item = block.locator('[data-kind="subagent"]');
-    await expect(item).toHaveAttribute("data-state", "result-missing");
-    await expect(item).toContainText(goal);
-    await expect(item).toContainText("결과를 받지 못함");
-    await expect(item).toContainText("도우미");
-    // 도우미의 모델과 토큰은 대화에 그리지 않는다.
-    await expect(item).not.toContainText("child-model");
-    await expect(item).not.toContainText("입력 ");
-    await expect(item).not.toContainText("출력 ");
-    await block.getByTestId("activity-open-panel").click();
-    const panel = page.getByTestId("activity-panel");
-    await expect(
-      panel.getByText(`도우미: ${goal}`, { exact: true }),
-    ).toBeVisible();
-    await expect(panel).not.toContainText("이름 없음");
-    await page.reload();
-    const reloaded = page
-      .locator('[data-testid="activity-block"][data-mode="saved"]')
-      .last();
-    await expect(reloaded).toBeVisible();
-    await reloaded.getByTestId("activity-toggle").click();
-    await expect(reloaded.locator('[data-kind="subagent"]')).toHaveAttribute(
-      "data-state",
-      "result-missing",
-    );
+    await test.step("완료 사건 누락", async () => {
+      await send(page, "완료 누락 검사");
+      await expect(block).toBeVisible({ timeout: 30_000 });
+      await block.getByTestId("activity-toggle").click();
+      const item = block.locator('[data-kind="subagent"]');
+      await expect(item).toHaveAttribute("data-state", "result-missing");
+      await expect(item).toContainText(goal);
+      await expect(item).toContainText("결과를 받지 못함");
+      await expect(item).toContainText("도우미");
+      // 도우미의 모델과 토큰은 대화에 그리지 않는다.
+      await expect(item).not.toContainText("child-model");
+      await expect(item).not.toContainText("입력 ");
+      await expect(item).not.toContainText("출력 ");
+      await block.getByTestId("activity-open-panel").click();
+      const panel = page.getByTestId("activity-panel");
+      await expect(
+        panel.getByText(`도우미: ${goal}`, { exact: true }),
+      ).toBeVisible();
+      await expect(panel).not.toContainText("이름 없음");
+      await page.reload();
+      await expect(block).toBeVisible();
+      await block.getByTestId("activity-toggle").click();
+      await expect(block.locator('[data-kind="subagent"]')).toHaveAttribute(
+        "data-state",
+        "result-missing",
+      );
+    });
 
-    // 흐름에서는 루트 실행이 끝난 뒤 중지할 수 있어 답의 취소 상태도 읽어야 한다.
-    await page.route(
-      "**/api/chat/conversations/*/messages/page*",
-      async (route) => {
-        const response = await route.fetch();
-        const turns = (await response.json()).messages;
-        for (const turn of turns)
-          if (turn.role === "ASSISTANT") turn.status = "CANCELLED";
-        await route.fulfill({ response, json: asPage(turns) });
-      },
-    );
-    await page.reload();
-    await expect(reloaded).toBeVisible();
-    await reloaded.getByTestId("activity-toggle").click();
-    const stopped = reloaded.locator('[data-kind="subagent"]');
-    await expect(stopped).toHaveAttribute("data-state", "stopped");
-    await expect(stopped).toContainText(goal);
-    await expect(stopped).toContainText("중지됨");
+    await test.step("사용자가 중지함", async () => {
+      // 흐름에서는 루트 실행이 끝난 뒤 중지할 수 있어 답의 취소 상태도 읽어야 한다.
+      await page.route(
+        "**/api/chat/conversations/*/messages/page*",
+        async (route) => {
+          const response = await route.fetch();
+          const turns = (await response.json()).messages;
+          for (const turn of turns)
+            if (turn.role === "ASSISTANT") turn.status = "CANCELLED";
+          await route.fulfill({ response, json: asPage(turns) });
+        },
+      );
+      await page.reload();
+      await expect(block).toBeVisible();
+      await block.getByTestId("activity-toggle").click();
+      const stopped = block.locator('[data-kind="subagent"]');
+      await expect(stopped).toHaveAttribute("data-state", "stopped");
+      await expect(stopped).toContainText(goal);
+      await expect(stopped).toContainText("중지됨");
+    });
   });
 
   await test.step("ADMIN 역할도 대화 화면의 도구 줄에는 원본 보기가 없고, 맡기기 줄은 맡은 에이전트 이름으로 보인다", async () => {

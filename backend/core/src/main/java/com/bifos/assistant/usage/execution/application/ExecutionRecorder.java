@@ -13,6 +13,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.ExecutionConversation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionObservationRepository;
@@ -293,10 +294,19 @@ public class ExecutionRecorder {
                 .instructionsHash(context.instructionsHash())
                 .fromUnattendedWork(context.fromUnattendedWork())
                 .viewOnly(context.viewOnly())
+                .quotaScope(quotaScopeOf(context, parentExecutionId))
                 .status(ExecutionStatus.RUNNING)
                 .build())));
         contextSources.write(execution.id(), context.sources());
         return execution;
+    }
+
+
+    /** 부모가 평가면 맡긴 실행과 판단 실행도 평가다. 그 밖에는 이 실행이 쓰는 계정이다. */
+    private QuotaScope quotaScopeOf(ExecutionContextSnapshot context, Long parentExecutionId) {
+        QuotaScope parent = parentExecutionId == null ? null
+            : executions.findById(parentExecutionId).map(AgentExecution::quotaScope).orElse(null);
+        return QuotaScope.following(parent, context.quotaScope());
     }
 
 
@@ -319,15 +329,16 @@ public class ExecutionRecorder {
      *
      * @param requested Hermes 에 보낸 provider, 모델, effort
      * @param modelTier 사용자 기본 칸이나 그룹 기본 칸으로 정했으면 실제로 돈 칸이고, 칸이 모두 비어 profile 의 기본 모델로 돌면 null
+     * @param quotaScope 하루 한도의 어느 쪽에 드는지. 모델을 정하지 못했으면 null
      */
-    public AgentExecution startDetached(CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier) {
+    public AgentExecution startDetached(CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, QuotaScope quotaScope) {
         return start(
             user,
             null,
             agent,
             null,
             null,
-            detachedContext(),
+            detachedContext(quotaScope),
             requested,
             null,
             null,
@@ -342,24 +353,26 @@ public class ExecutionRecorder {
      * 사용자 실행 한도에 닿으면 {@code USER_BUSY} 를 던지고 줄을 만들지 않는다. 트랜잭션 밖에서 부른다.
      */
     public AgentExecution startDetached(
-        CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission) {
-        return record(user, null, agent, null, null, detachedContext(), requested, null, hermesSessionId, null, modelTier, null,
+        CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission,
+        QuotaScope quotaScope) {
+        return record(user, null, agent, null, null, detachedContext(quotaScope), requested, null, hermesSessionId, null, modelTier, null,
             effortSource(requested), null, admission);
     }
 
 
     /** 대화 없이 도는 실행의 상태다. 사람이 시작한 일이 아니라고 적는다. */
-    private static ExecutionContextSnapshot detachedContext() {
-        return ExecutionContextSnapshot.ofChars(0L).withOrigin(true);
+    private static ExecutionContextSnapshot detachedContext(QuotaScope quotaScope) {
+        return ExecutionContextSnapshot.ofChars(0L).withOrigin(true).withQuotaScope(quotaScope);
     }
 
 
     /** 로그인 판단은 원래 실행의 트리로 도구 권한을 정한다. 하위 작업의 실행 수와 결과 조회에는 판단 줄을 넣지 않는다. */
     public AgentExecution startJudgment(
-        CurrentUser user, Agent agent, ModelChoice requested, ModelTier tier, String session, ExecutionAdmission admission, AgentExecution origin) {
+        CurrentUser user, Agent agent, ModelChoice requested, ModelTier tier, String session, ExecutionAdmission admission, AgentExecution origin,
+        QuotaScope quotaScope) {
         return limiter.underUserLock(user.id(), () -> recordAdmitted(
             user, null, agent, origin.id(), origin.treeRootId(),
-            ExecutionContextSnapshot.ofChars(0L).withOrigin(origin.startedFromUnattendedWork(executions::findById)), requested, null, session,
+            ExecutionContextSnapshot.ofChars(0L).withOrigin(origin.startedFromUnattendedWork(executions::findById)).withQuotaScope(quotaScope), requested, null, session,
             null, tier, null, effortSource(requested), null, admission));
     }
 

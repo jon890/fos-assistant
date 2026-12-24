@@ -125,7 +125,7 @@ class ChatDeliveryTurns {
             routed,
             delivery.input(),
             new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras), delivery.memoryReadOnly(),
-                delivery.fromUnattendedWork(), delivery.viewOnly()),
+                delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation()),
             handle,
             onEvent));
     }
@@ -203,7 +203,7 @@ class ChatDeliveryTurns {
                 delivery.input(),
                 // 사용자가 단추로 다시 전하면 그 자리에서 보는 실행이라 보기만 하는 기준을 받지 않는다
                 new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly(), delivery.fromUnattendedWork(),
-                    false),
+                    false, delivery.evaluation()),
                 handle,
                 onEvent);
         } finally {

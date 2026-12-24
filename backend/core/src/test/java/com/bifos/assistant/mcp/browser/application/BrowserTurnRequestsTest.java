@@ -21,7 +21,6 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.mcp.application.port.BrowserTakenNotices;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
@@ -47,7 +46,7 @@ class BrowserTurnRequestsTest {
     private final BrowserTurnRequests requests = new BrowserTurnRequests(turns,
         LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5),
             Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15))),
-        mock(EarlierLoginCards.class), notices, new BrowserLoginHold(), charge, seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
+        notices, new BrowserLoginHold(), charge, seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     @Test
