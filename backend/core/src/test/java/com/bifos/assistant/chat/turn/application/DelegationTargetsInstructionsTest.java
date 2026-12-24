@@ -190,6 +190,18 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
+    @DisplayName("맡길 일에 맞는 스킬이 있으면 그 이름을 맡기는 글에 적게 하고, 수치만 옮길 때도 날짜와 출처를 적게 한다")
+    void namesTheSkillToReadFirst() {
+        when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "투자 담당", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains("task 첫 줄에 그 스킬 이름을 적고 먼저 읽게 한다",
+                "수치만 옮길 때도 기준 날짜와 자료를 준 서비스나 글의 이름을 함께 적는다");
+    }
+
+
+    @Test
     @DisplayName("요약과 링크만 넘기는 규칙은 글에서 배운 점을 남길 때만 쓰고, 결제 내역이나 일정은 항목의 값을 모두 적어 맡기게 한다")
     void summarizesOnlyLearningsAndHandsOverEveryItem() {
         when(agents.readableBy(DAD)).thenReturn(List.of(agent(11L, "a0000000002", "가계부 담당", null)));
