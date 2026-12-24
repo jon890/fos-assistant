@@ -28,6 +28,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import tools.jackson.databind.JsonNode;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
@@ -560,6 +561,38 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("맡기기 전에는 맡긴 표시가 없고, 맡긴 뒤에는 카드를 그만두어 닫혀도 맡긴 표시와 맡긴 합계가 남는다")
+    void keepsCommittedMark() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, comboReport(id, 1));
+        var ready = onlyCard().lastChoice();
+        assertThat(ready.committed()).isNull();
+        offers.commitChoice(user, id, ready.revision(), paying(0, ready.conditions().cards().getFirst().id()), ChoiceIntent.BUY);
+        assertThat(onlyCard().lastChoice().committed()).isTrue();
+        var closed = offers.cancel(user, id).lastChoice();
+        assertThat(closed.stage()).isEqualTo(ChoiceStage.CLOSED);
+        assertThat(closed.committed()).isTrue();
+        assertThat(closed.orderTotalKrw()).isEqualTo(18000);
+    }
+
+
+    @Test
+    @DisplayName("비서가 고른 카드와 포인트의 줄이 없으면 그 카드와 포인트를, 카드를 정하지 않았으면 포인트만 짚어 다시 보고하게 한다")
+    void namesMissingCombination() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var report = comboReport(id, 1);
+        report.putObject("preferred").put("pointsKrw", 1000).set("card", otherCard());
+        assertThat(candidates.report(caller, report)).contains("빠진 조합: 카드 다른카드 •••• 5678, 포인트 1000원");
+        report.putObject("preferred").put("pointsKrw", 1000);
+        report.withArray("combinations").remove(1);
+        assertThat(candidates.report(caller, report)).contains("빠진 조합: cards 의 카드 가운데 하나, 포인트 1000원");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("기억한 포인트가 카드 할인과 함께 쓸 수 없으면 포인트를 비우고 할인한 합계와 까닭을 응답한다")
     void clearsConflictingDefaultPoints() {
         var caller = withChoice("BUY");
@@ -595,7 +628,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         report.putArray("cards").add(familyCard("1234")).add(otherCard());
         report.putObject("preferred").put("pointsKrw", 0).put("reason", "늘 쓰는 카드예요").set("card", familyCard("1234"));
         report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 2000).put("orderTotalKrw", 18000).set("card", familyCard("1234"));
-        assertThat(candidates.report(caller, report)).contains("combinations", "다시 보고");
+        assertThat(candidates.report(caller, report)).contains("combinations", "다시 보고", "빠진 조합: 카드 다른카드 •••• 5678, 포인트 0원");
         assertThat(onlyCard().lastChoice().loading()).isTrue();
         report.withArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 500).put("orderTotalKrw", 19500).set("card", otherCard());
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");

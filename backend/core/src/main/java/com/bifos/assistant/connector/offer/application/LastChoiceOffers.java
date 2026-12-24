@@ -167,13 +167,23 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var saved = state.choice().report(state.listing(), lookupId, terms, state.now());
             if (terms.ready() && "BUY".equals(state.listing().scope()) && !saved.quoted()) {
-                return "미리 골라 둘 카드와 포인트의 합계가 combinations 에 없다. 입력에 card 나 pointsKrw 가 있으면 사람이 고른 그 조합을 읽는다. " + COMBINATION_RULE;
+                return "미리 골라 둘 카드와 포인트의 합계가 combinations 에 없다. 빠진 조합: " + selected(saved) + ". 입력에 card 나 pointsKrw 가 있으면 사람이 고른 그 조합을 읽는다. " + COMBINATION_RULE;
             }
             cards.save(state.row(), saved);
             return (terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
                 : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
                 + read.unsaved(saved, "BUY".equals(state.listing().scope()));
         });
+    }
+
+
+    /** 미리 골라 둘 카드와 포인트의 이름이다. 비서가 어느 줄이 빠졌는지 알고 그 줄만 더해 다시 보고하게 한다. */
+    private static String selected(LastChoice saved) {
+        var item = saved.selection();
+        var read = saved.terms().cards();
+        String card = read.stream().filter(row -> row.id().equals(item.cardId())).map(row -> "카드 " + row.label()).findFirst()
+            .orElse(read.isEmpty() ? "카드 없이" : "cards 의 카드 가운데 하나");
+        return card + ", 포인트 " + item.pointsKrw() + "원";
     }
 
 

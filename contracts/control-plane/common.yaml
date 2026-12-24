@@ -235,6 +235,9 @@ components:
           format: int32
           minimum: 1
           description: 후보를 보고할 때의 요청 수량이다. comparisons의 금액은 이 수량에만 맞는다. 지금 고른 수량은 quantity다
+        committed:
+          type: boolean
+          description: 사람이 마지막 선택으로 맡긴 카드면 true다. 닫히거나 시간이 지난 뒤에도 남는다. 이때 orderTotalKrw와 chargeKrw는 서버가 확정한 금액이다. 맡기지 않았으면 생략한다
         consents:
           type: array
           description: 이 구매에서 비서가 대신 한 판매처 소식 받기 동의다. 후보를 다시 고르거나 카드가 닫혀도 남는다. 이미 소식을 받던 판매처는 넣지 않는다. 없으면 생략한다

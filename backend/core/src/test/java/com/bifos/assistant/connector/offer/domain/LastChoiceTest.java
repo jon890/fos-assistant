@@ -320,6 +320,31 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("18,000원 조합을 맡긴 뒤 주문서가 18,001원이면 기준 합계나 다른 조합이 아니라 맡긴 조합의 합계에서 오른 것으로 본다")
+    void comparesWithChosenCombination() {
+        var ready = gifted(gift(null, new Combination(CARD.id(), 0L, 2000L, 18000L, null), new Combination(OTHER.id(), 0L, 500L, 19500L, null),
+            new Combination(OTHER.id(), 3200L, 0L, 20000L, null)));
+        var chosen = ready.choose(GIFT, paying(0, CARD.id()), "BUY", NOW);
+        assertThat(chosen.compare(new Price(18000, 18000), false)).isSameAs(chosen);
+
+        var raised = chosen.compare(new Price(18001, 18001), false);
+        assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18000, 18000), new Price(18001, 18001), true, false));
+        assertThat(raised.price()).isEqualTo(new Price(18000, 18000));
+        assertThat(raised.confirm(true, NOW).price()).isEqualTo(new Price(18001, 18001));
+        assertThat(raised.confirm(false, NOW).change().declined()).isTrue();
+
+        // 사람이 인증 화면에서 금액을 확인하는 결제는 멈추지 않고 바뀐 금액만 남긴다.
+        var shown = chosen.compare(new Price(18001, 18001), true);
+        assertThat(shown.change().pending()).isFalse();
+        assertThat(shown.price()).isEqualTo(new Price(18001, 18001));
+
+        // 같은 18,001원이라도 합계가 20,000원인 조합을 맡겼으면 내린 금액이라 확인을 묻지 않는다.
+        var other = ready.choose(GIFT, paying(3200, OTHER.id()), "BUY", NOW);
+        assertThat(other.compare(new Price(18001, 14801), false).change().pending()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("고른 카드의 줄을 카드 없는 줄보다, 같은 포인트의 줄을 모든 포인트의 줄보다 먼저 쓴다")
     void prefersNearestCombination() {
         var terms = gift(null, new Combination(null, 0L, 0L, 20000L, null), new Combination(null, null, 100L, 19900L, null),
