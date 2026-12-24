@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.DisplayName;
@@ -212,6 +213,36 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
             "mcp__tossinvest__create_order", "create_order", ARGS, waited))
                 .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
         assertThat(actions.count()).isEqualTo(count);
+    }
+
+
+    @ParameterizedTest(name = "준비 {0}초")
+    @DisplayName("지원 확인 세 번이 모두 3초를 써도 준비가 빠르면 카드를 만들고, 준비가 읽기 제한까지 걸리면 기한으로 멈춘다")
+    @ValueSource(longs = {3, 17})
+    void slowSupportChecksStayWithinDeadline(long prepareSeconds) {
+        // 준비 앞과 뒤의 확인은 각각 3초다. 가운데 확인은 준비 HTTP 안에서 돌아 준비 시간에 들어간다.
+        var checks = new AtomicInteger();
+        doAnswer(invocation -> {
+            checks.incrementAndGet();
+            clock.set(clock.instant().plusSeconds(3));
+            return client.readConnector(invocation.getArgument(0), invocation.getArgument(1));
+        }).when(hermes).readConnector(anyString(), anyString());
+        doAnswer(invocation -> {
+            var prepared = client.prepare(profile, "tossinvest", "mcp__tossinvest__create_order", ARGS);
+            clock.set(clock.instant().plusSeconds(prepareSeconds));
+            return prepared;
+        }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
+        long count = actions.count();
+        if (prepareSeconds == 3) {
+            assertThat(request().actionId()).isNotNull();
+            assertThat(actions.count()).isEqualTo(count + 1);
+        } else {
+            assertRejectedAt(FinancialPrepareStage.DEADLINE);
+            assertThat(actions.count()).isEqualTo(count);
+        }
+        assertThat(checks.get()).isEqualTo(2);
+        assertThat(counters().path("prepare").intValue()).isEqualTo(1);
+        assertThat(counters().path("financial").intValue()).isZero();
     }
 
 
