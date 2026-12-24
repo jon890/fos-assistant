@@ -47,6 +47,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 날짜가 바뀐 기본 대화의 요약을 개인 구독 범주로 돌릴 때의 실패 처리를 확인한다. */
 class RoomContextSummaryTest {
@@ -96,7 +97,7 @@ class RoomContextSummaryTest {
         ConversationSessions sessions = mock(ConversationSessions.class);
         RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), sessions, tiers,
             starts, failures, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), mock(LostRunRelease.class), clock, serviceTime,
-            mock(DeployIntake.class));
+            mock(DeployIntake.class), mock(TransactionTemplate.class));
 
         AtomicLong nanos = new AtomicLong();
         when(runtime.awaitCompletion(any(), eq("run"), eq(RunWait.CONVERSATION))).thenAnswer(call -> {

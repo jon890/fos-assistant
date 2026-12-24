@@ -1481,40 +1481,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/secrets
-  /api/v1/admin/secrets/browser-gateway:
-    delete:
-      tags:
-      - admin
-      operationId: deleteGateway
-      responses:
-        '204':
-          description: 본문 없이 처리했다
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: DELETE /api/v1/admin/secrets/browser-gateway
-  /api/v1/admin/secrets/browser-gateway/regenerate:
-    post:
-      tags:
-      - admin
-      operationId: regenerateGateway
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RegeneratedView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/admin/secrets/browser-gateway/regenerate
   /api/v1/admin/secrets/connector-oauth/apps:
     get:
       tags:
@@ -3203,52 +3169,6 @@ components:
         connectionCount:
           type: integer
           format: int32
-    BrowserGatewayView:
-      type: object
-      required: [set, prefix, updatedBy, updatedAt, gatewayUrlConfigured, bindingCount]
-      properties:
-        set:
-          type: boolean
-        prefix:
-          type: string
-          nullable: true
-        updatedBy:
-          $ref: '#/components/schemas/UpdatedBy'
-        updatedAt:
-          type: string
-          nullable: true
-          format: date-time
-        gatewayUrlConfigured:
-          type: boolean
-        bindingCount:
-          type: integer
-          nullable: true
-          format: int32
-    RegeneratedView:
-      type: object
-      required: [storeAvailable, browserGateway, reinstall]
-      properties:
-        storeAvailable:
-          type: boolean
-        browserGateway:
-          $ref: '#/components/schemas/BrowserGatewayView'
-        reinstall:
-          $ref: '#/components/schemas/ReinstallView'
-    ReinstallView:
-      type: object
-      required: [total, restartPending, failed, catalogUnavailable]
-      properties:
-        total:
-          type: integer
-          format: int32
-        restartPending:
-          type: integer
-          format: int32
-        failed:
-          type: integer
-          format: int32
-        catalogUnavailable:
-          type: boolean
     StartScenarioRequest:
       type: object
       properties:
@@ -4728,12 +4648,10 @@ components:
           format: int32
     OverviewView:
       type: object
-      required: [storeAvailable, browserGateway, vapid]
+      required: [storeAvailable, vapid]
       properties:
         storeAvailable:
           type: boolean
-        browserGateway:
-          $ref: '#/components/schemas/BrowserGatewayView'
         vapid:
           $ref: '#/components/schemas/VapidView'
     AppsView:

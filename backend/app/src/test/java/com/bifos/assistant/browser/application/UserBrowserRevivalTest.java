@@ -562,7 +562,6 @@ class UserBrowserRevivalTest {
             Duration.ofSeconds(5),
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
-            null,
             null, null);
         BrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
