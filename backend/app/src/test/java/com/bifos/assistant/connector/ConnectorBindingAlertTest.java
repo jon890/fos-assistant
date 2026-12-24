@@ -19,10 +19,10 @@ import com.bifos.assistant.connector.connection.application.ConnectorConnectionS
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -43,6 +43,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.shared.config.RemovedConnectors;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -217,6 +218,31 @@ class ConnectorBindingAlertTest {
         List<Notification> sent = notificationsOf(admin.id());
         assertThat(sent).hasSize(1);
         assertThat(sent.get(0).body()).contains("자동으로 반영하지 못했어요");
+    }
+
+
+    @Test
+    @DisplayName("없앤 플러그인의 바인딩은 반영 실패 표시가 있거나 24시간을 넘겨도 관리자에게 알리지 않는다")
+    void doesNotNotifyRemovedConnector() {
+        markFailed();
+        jdbc.update("UPDATE connector_connection SET connector_id = ? WHERE id = ?",
+            RemovedConnectors.ids().iterator().next(), binding().connection().id());
+        clock.set(T0.plus(DAY).plusSeconds(1));
+
+        assertThat(alerts.notifyDue()).isZero();
+
+        assertThat(notificationsOf(admin.id())).isEmpty();
+        assertThat(binding().applyFailedAt()).as("자동 경로가 다시 집지 않게 하는 표시는 남는다").isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("없앤 플러그인이 아닌데 선언 목록에서 빠진 바인딩은 지금처럼 실패를 알린다")
+    void notifiesFailureWhenConnectorIsOnlyMissingFromCatalog() {
+        when(connector.readCatalog()).thenReturn(List.of());
+        markFailed();
+
+        assertThat(alerts.notifyDue()).isEqualTo(1);
     }
 
 

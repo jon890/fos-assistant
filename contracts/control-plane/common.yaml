@@ -58,7 +58,7 @@ components:
       - enabled
     AgentConnectionResponse:
       type: object
-      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, toolCount, skills, skippedSkills]
+      required: [connectorId, title, connectionStatus, bound, status, restartRequired, applyFailed, removed, toolCount, skills, skippedSkills]
       properties:
         connectorId:
           type: string
@@ -75,6 +75,9 @@ components:
         applyFailed:
           type: boolean
           description: 자동 반영이 실패했는가. 관리자가 다시 확인할 때까지 상태가 유지된다
+        removed:
+          type: boolean
+          description: 없앤 플러그인인가. 참이면 붙었는지, 반영에 실패했는지와 상관없이 쓸 수 없고 떼기만 된다
         toolCount:
           type: integer
           format: int32
@@ -1399,7 +1402,7 @@ components:
         enum: [null]
     Tier:
       type: object
-      required: [tier, label, provider, model, reasoningEffort]
+      required: [tier, label, provider, model, modelLabel, reasoningEffort]
       properties:
         tier:
           $ref: '#/components/schemas/ModelTier'
@@ -1411,9 +1414,14 @@ components:
         model:
           type: string
           nullable: true
+        modelLabel:
+          type: string
+          nullable: true
+          description: 사용자에게 보일 모델 이름이다. 개인 구독 범주의 단계에만 있고, 없으면 model 을 그대로 보인다
         reasoningEffort:
           type: string
           nullable: true
+          description: 모델이 있는데 null 이면 강도를 보내지 않는 단계다
     SkillItemView:
       type: object
       required: [name, description, source, enabled]

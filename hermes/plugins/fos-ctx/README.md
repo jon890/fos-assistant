@@ -344,6 +344,8 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다. 예외 본문에 명령이나 경로가 섞일 수 있어 로그에는 종류만 남긴다.
 판정은 `approval_guard.py` 가 갖는다.
+`patch` 호출에 패치 본문(`patch`)이 있으면 `mode` 와 상관없이 머리줄의 경로를 검사한다. Hermes v0.23.6 부터는 `mode` 를 도구 인자에서 빼고 인자의 모양으로 편집 종류를 정하기 때문이다.
+예외로 `path` 나 `old_string` 이 본문과 함께 오면 Hermes 는 `mode` 로 고르고, `mode` 가 없으면 거절한다. plugin 은 그때도 본문의 머리줄 경로를 검사한다.
 
 ### 도구 판정
 
@@ -467,7 +469,7 @@ Hermes 는 공급자가 캐시 읽기를 보고하지 않아도 0 으로 정규�
 
 - **INFO 로 내린다.** root 에 붙은 정확히 `logging.StreamHandler` 타입인 handler 가 WARNING 이면 INFO 로 내린다. 이미 INFO 이하면 그대로 둔다. 파일 handler 와 profile 의 `logs/` 파일은 바꾸지 않는다
 - **줄 앞에 profile 이름을 붙인다.** `[profile=<이름>] <Hermes 의 원래 줄>` 이다. 이름은 Hermes 의 record factory 가 담는 `record.hermes_home` 이 `<root>/profiles/<이름>` 이면 그 이름, root home 이면 `default`, 칸이 없으면 `-` 다. 가리기(redact)는 원래 formatter 가 그대로 한다
-- **대화 내용을 찍는 로거는 WARNING 이상만 낸다.** `QUIET_INFO_LOGGERS` 의 로거(사용자 글 앞부분, 실패한 도구의 결과, 예약 작업 지시, 그림 설명, 검색어, 읽은 페이지 주소를 INFO 로 찍는 로거)는 이 handler 에서 WARNING 미만을 뺀다. 파일 로그에는 그대로 남는다. 목록 밖 로거가 INFO 로 대화 내용을 찍으면 표준 출력에 나간다
+- **대화 내용을 찍는 로거는 WARNING 이상만 낸다.** `QUIET_INFO_LOGGERS` 의 로거(사용자 글 앞부분, 실패한 도구의 결과, 예약 작업 지시, 그림 설명, 검색어, 읽은 페이지 주소, MCP 서버가 사용자에게 입력을 요청하는 글을 INFO 로 찍는 로거)는 이 handler 에서 WARNING 미만을 뺀다. MCP 로거는 연결 기록과 한 이름을 써서, MCP 가 붙었다는 INFO 줄도 표준 출력에서 빠지고 연결 실패 경고는 남는다. 파일 로그에는 그대로 남는다. 목록 밖 로거가 INFO 로 대화 내용을 찍으면 표준 출력에 나간다
 - 수준을 내리는 일과 로거를 빼는 일은 한 번에 하고 handler 에 표시를 남겨 다시 적재해도 두 번 감싸지 않는다
 
 plugin 이 gateway 의 로깅 설정보다 먼저 적재되면 바꿀 handler 가 없다. 그래서 `register` 와 매 `pre_tool_call` 에서 다시 본다. 바꾸기 전까지 표준 출력은 Hermes 기본인 WARNING 이다.

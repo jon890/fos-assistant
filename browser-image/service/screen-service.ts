@@ -20,7 +20,12 @@ import {
 } from "./acts.ts";
 import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
 import { DialogGuard, guardedDriver, type OtherTabs } from "./dialog-guard.ts";
-import { crashesOnClose, leftOpen, type OpenDialogs } from "./dialogs.ts";
+import {
+  crashesOnClose,
+  leftOpen,
+  type OpenDialogs,
+  type TabDialog,
+} from "./dialogs.ts";
 
 /** 창 정리가 확인 창 때문에 남기는 탭의 상한이다. 창을 거듭 띄우는 사이트가 탭을 끝없이 쌓지 못하게 한다. */
 export const MAX_LEFT = 3;
@@ -30,6 +35,7 @@ const MAX_CLOSE = 50;
 const RENDERER: ReadonlySet<Operation> = new Set([
   "screen.navigate",
   "screen.blank",
+  "screen.dialog",
   "screen.frame",
   "screen.read",
   "screen.screenshot",
@@ -49,6 +55,7 @@ const NO_DIALOGS: OpenDialogs = {
   moving: () => false,
   watch: () => () => {},
   dismiss: () => Promise.resolve(false),
+  reply: () => Promise.resolve(false),
 };
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -235,45 +242,43 @@ export class ScreenService {
     const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
     // 서로 연 창들은 렌더러를 함께 쓸 수 있어 다른 창의 확인 창도 이 탭의 답을 막는다
+    const family = (tabId: string) => {
+      const order = windows.order;
+      const root = (id: string) => order.ancestors(id).at(-1) ?? id;
+      return order.order.filter(
+        (each) => each !== tabId && root(each) === root(tabId),
+      );
+    };
+    // 비서가 읽어도 되는 탭의 alert 만 닫고 글을 준다. 로그인 창은 로그인 따라가기가, 남이 쓰는 탭은 그쪽이 맡는다.
+    // 동작이 탭을 옮길 수 있어 사이트는 창이 뜬 순간의 주소로 본다
+    const readable = (each: string, dialog: TabDialog) => {
+      if (
+        caller !== "tool" ||
+        body.closeAlerts !== true ||
+        !Array.isArray(body.excludedTabIds) ||
+        body.excludedTabIds.includes(each) ||
+        windows.isLogin(each) ||
+        !dialog.urls.length
+      )
+        return false;
+      try {
+        for (const url of dialog.urls) allowSite(url, rules(body));
+        return true;
+      } catch {
+        return false;
+      }
+    };
     const watchDialogs = (
       tabId: string,
       wait: OtherTabs["wait"] = READING.has(op) ? "judge" : undefined,
     ) => {
-      const order = windows.order;
-      const root = (id: string) => order.ancestors(id).at(-1) ?? id;
-      const family = order.order.filter(
-        (each) => each !== tabId && root(each) === root(tabId),
-      );
-      return dialogs.start(
-        tabId,
-        // 비서가 읽어도 되는 탭의 alert 만 닫고 글을 준다. 로그인 창은 로그인 따라가기가, 남이 쓰는 탭은 그쪽이 맡는다.
-        // 동작이 탭을 옮길 수 있어 사이트는 창이 뜬 순간의 주소로 본다
-        (each, dialog) => {
-          if (
-            caller !== "tool" ||
-            body.closeAlerts !== true ||
-            !Array.isArray(body.excludedTabIds) ||
-            body.excludedTabIds.includes(each) ||
-            windows.isLogin(each) ||
-            !dialog.urls.length
-          )
-            return false;
-          try {
-            for (const url of dialog.urls) allowSite(url, rules(body));
-            return true;
-          } catch {
-            return false;
-          }
-        },
-        signal,
-        {
-          tabs: family,
-          answered: (ended) => windows.connection.answered(tabId, ended),
-          wait,
-          // 카드 미리보기만 지금 탭이 아닌 탭도 찍는다
-          leads: op !== "screen.frame",
-        },
-      );
+      return dialogs.start(tabId, readable, signal, {
+        tabs: family(tabId),
+        answered: (ended) => windows.connection.answered(tabId, ended),
+        wait,
+        // 카드 미리보기만 지금 탭이 아닌 탭도 찍는다
+        leads: op !== "screen.frame",
+      });
     };
     // 마감이나 닫지 않는 창이 오면 브라우저에 남은 일을 끊는다
     const ended = AbortSignal.any([signal, dialogs.signal]);
@@ -394,6 +399,30 @@ export class ScreenService {
         } finally {
           ended.removeEventListener("abort", detach);
         }
+      }
+      case "screen.dialog": {
+        // 맡긴 구매의 비서가 읽은 confirm 에 고른 답을 전한다. 글이 같은 창이 지금도 떠 있을 때만이다. 창에 막힌 렌더러는 기다리지 않는다
+        const { tabId, message, accept } = body;
+        if (
+          !isString(tabId) ||
+          !isString(message) ||
+          !message ||
+          typeof accept !== "boolean"
+        )
+          invalid();
+        if (page?.id !== tabId) throw new ScreenFailure("page_changed");
+        for (const each of [tabId, ...family(tabId)]) {
+          const dialog = this.dialogs.current(each);
+          if (
+            dialog?.kind !== "confirm" ||
+            dialog.message !== message ||
+            !readable(each, dialog)
+          )
+            continue;
+          if (await this.dialogs.reply(each, dialog, accept)) return { tabId };
+          break;
+        }
+        throw new ScreenFailure("page_changed");
       }
       case "screen.frame": {
         if (!isString(body.tabId)) invalid();
@@ -554,6 +583,13 @@ export class ScreenService {
         const entry =
           op === "screen.entry" ? (parseEntry(body) ?? invalid()) : null;
         const changing = act !== null || entry !== null;
+        // 읽을 때 찾을 이름이다. 글자 그대로 비교에만 쓴다
+        const find = op === "screen.read" ? body.find : undefined;
+        if (
+          find !== undefined &&
+          (typeof find !== "string" || !find.trim() || find.length > 80)
+        )
+          invalid();
         // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
         if (!page || !id)
           throw new ScreenFailure(changing ? "page_changed" : "blocked_site");
@@ -773,6 +809,8 @@ export class ScreenService {
               op === "screen.screenshot",
               signal,
               op === "screen.read" && body.purchaseAssigned === true,
+              undefined,
+              find as string | undefined,
             ),
           );
           return { tabId: id, openerTabIds: ancestors, ...result };

@@ -7,7 +7,7 @@ import com.bifos.assistant.shared.util.Sha256;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.hermes.application.dto.ConnectorSnapshotDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotDeclaration;
 import com.bifos.assistant.hermes.application.dto.ContentDraftWorkerStamp;
 import java.net.URI;
 import java.net.http.HttpClient;

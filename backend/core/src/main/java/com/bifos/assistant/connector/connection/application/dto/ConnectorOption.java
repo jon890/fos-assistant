@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

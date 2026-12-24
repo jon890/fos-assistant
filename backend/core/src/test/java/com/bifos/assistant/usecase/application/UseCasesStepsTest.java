@@ -2,7 +2,7 @@ package com.bifos.assistant.usecase.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import com.bifos.assistant.usecase.application.dto.UseCaseCard;
 import com.bifos.assistant.usecase.domain.UseCaseCategories;
 import java.util.Arrays;

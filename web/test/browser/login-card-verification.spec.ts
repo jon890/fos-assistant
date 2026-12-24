@@ -291,7 +291,10 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
 
   await expect
     .poll(() => posts)
-    .toEqual([{ answer: "김선생" }, { captcha: "XK3P9" }]);
+    .toEqual([
+      { answer: "김선생", site: "naver.com" },
+      { captcha: "XK3P9", site: "naver.com" },
+    ]);
 });
 
 test("그림 보안문자 카드는 판단이 옮긴 화면의 물음을 띠가 아니라 그림 아래 답 칸 바로 위 Q 줄에 한 번만 보이고, 그 물음이 답 칸의 이름이며 그림을 카드 폭으로 그린다 @both", async ({

@@ -66,8 +66,10 @@ import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NoticeBody;
+import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.task.domain.TaskRun;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.bifos.assistant.task.domain.type.ConversationMode;
@@ -112,6 +114,9 @@ class EvalCleanerTest {
     private static final Instant NOW = Instant.parse("2026-11-21T01:00:00Z");
     /** 다른 테스트의 평가 사용자와 겹치지 않는 그룹이다. 실행기는 그룹의 첫 평가 사용자를 고른다. */
     private static final Long SETUP_GROUP = 77L;
+
+    @Autowired
+    NotificationRepository notificationRows;
 
     @Autowired
     TestPrimaryAgents primaries;
@@ -713,8 +718,8 @@ class EvalCleanerTest {
         fired.succeedQuietly(9_100L, NOW.minusSeconds(10));
         taskRuns.save(fired);
         transactions.executeWithoutResult(status -> {
-            notifications.notifyAt(evaluation.id(), NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요", NoticeBody.label("본문"),
-                NotificationTarget.execution(9_100L), NOW.plus(Duration.ofHours(10)));
+            notificationRows.saveAndFlush(Notification.of(evaluation.id(), NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요", "본문",
+                NotificationTarget.execution(9_100L)).deferredUntil(NOW.plus(Duration.ofHours(10))));
             // 배포 뒤 확인이 같은 평가 사용자로 남긴 다른 실행의 알림이다
             notifications.notify(evaluation.id(), NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요", NoticeBody.label("본문"),
                 NotificationTarget.execution(9_200L));

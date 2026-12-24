@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
-/** `globals.css` 가 두 밝기 모드에서 모두 값을 가져야 하는 색 토큰이다. 이름은 ADR-023 과 ADR-20261203 / warm-palette 의 표를 따른다. */
+/** 두 밝기 모드에서 모두 값을 가져야 하는 색 토큰이다. 값과 대비는 단위 테스트(`theme-packs.test.ts`)가 팩마다 본다. */
 const TOKENS = [
   "--background",
   "--foreground",
@@ -151,106 +151,6 @@ test("두 밝기 모드에서 destructive 가 그 위 글자와 화면 바탕 �
       contrast(destructive, background),
       `${theme}: ${destructive} 글자 / ${background} 바탕`,
     ).toBeGreaterThanOrEqual(4.5);
-  }
-});
-
-/**
- * 글자나 선, 그것이 놓이는 바탕, 넘어야 하는 대비다. 본문 글자는 7, 그 밖의 글자는 4.5, 입력칸 테두리와 초점 테두리는 3 이다.
- * 짝은 docs/features/chat/warm-companion/design.md 의 색 토큰 표가 정한다.
- */
-const CONTRAST_PAIRS: {
-  foregrounds: string[];
-  backgrounds: string[];
-  minimum: number;
-}[] = [
-  {
-    foregrounds: ["--foreground"],
-    backgrounds: [
-      "--background",
-      "--card",
-      "--muted",
-      "--primary-soft",
-      "--accent",
-    ],
-    minimum: 7,
-  },
-  {
-    foregrounds: ["--foreground-soft", "--muted-foreground"],
-    backgrounds: ["--background", "--card", "--muted"],
-    minimum: 4.5,
-  },
-  // 옅은 바탕(옅은 주색, 알약, 마우스를 올린 자리) 위의 설명과 시각은 foreground-soft 로 쓴다.
-  {
-    foregrounds: ["--foreground-soft"],
-    backgrounds: ["--primary-soft", "--pill", "--accent"],
-    minimum: 4.5,
-  },
-  {
-    foregrounds: ["--accent-foreground", "--secondary-foreground"],
-    backgrounds: ["--accent", "--secondary"],
-    minimum: 4.5,
-  },
-  {
-    foregrounds: ["--primary-foreground"],
-    backgrounds: ["--primary", "--primary-strong"],
-    minimum: 4.5,
-  },
-  {
-    foregrounds: ["--destructive-foreground"],
-    backgrounds: ["--destructive"],
-    minimum: 4.5,
-  },
-  {
-    foregrounds: ["--primary-soft-foreground"],
-    backgrounds: ["--primary-soft"],
-    minimum: 4.5,
-  },
-  ...["--success", "--warning", "--info", "--destructive"].map((name) => ({
-    foregrounds: [name],
-    backgrounds: [`${name}-soft`, "--background", "--card"],
-    minimum: 4.5,
-  })),
-  { foregrounds: ["--pill-foreground"], backgrounds: ["--pill"], minimum: 4.5 },
-  // 보조색은 진행 중을 알리는 점과 회전 표시다. 바탕과 면 위에 그린다.
-  {
-    foregrounds: ["--signal"],
-    backgrounds: ["--background", "--card"],
-    minimum: 4.5,
-  },
-  {
-    foregrounds: ["--input", "--ring"],
-    backgrounds: ["--background", "--card"],
-    minimum: 3,
-  },
-];
-
-test("두 밝기 모드에서 글자와 선이 제 바탕과 기준 대비를 넘는다", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const values = await readVariables(page, TOKENS);
-
-  for (const theme of ["light", "dark"] as const) {
-    const low = CONTRAST_PAIRS.flatMap(
-      ({ foregrounds, backgrounds, minimum }) =>
-        foregrounds.flatMap((foreground) =>
-          backgrounds
-            .map((background) => ({
-              foreground,
-              background,
-              ratio: contrast(
-                values[theme][foreground],
-                values[theme][background],
-              ),
-            }))
-            .filter(({ ratio }) => ratio < minimum)
-            .map(
-              ({ foreground, background, ratio }) =>
-                `${foreground} / ${background} = ${ratio.toFixed(2)} (기준 ${minimum})`,
-            ),
-        ),
-    );
-    expect(low, `${theme} 에서 대비가 모자란 짝`).toEqual([]);
   }
 });
 

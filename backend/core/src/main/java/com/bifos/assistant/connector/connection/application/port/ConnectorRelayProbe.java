@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application.port;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import java.util.Map;
 import java.util.Optional;
 

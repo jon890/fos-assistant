@@ -15,6 +15,7 @@ node scripts/checks/check-hermes-contract.ts v2026.10.1
 """
 
 import ast
+import enum
 import json
 import os
 import pathlib
@@ -199,7 +200,8 @@ class PluginDeclarationTest(unittest.TestCase):
 
     def test_stdout_quiet_loggers_match_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "stdout_log.py")
-        self.assertEqual(set(contract.STDOUT_LOG_QUIET_SOURCES), set(_module_constant(tree, "QUIET_INFO_LOGGERS")))
+        declared = set(contract.STDOUT_LOG_QUIET_SOURCES) | set(contract.STDOUT_LOG_QUIET_PREVIOUS)
+        self.assertEqual(declared, set(_module_constant(tree, "QUIET_INFO_LOGGERS")))
 
     def test_generic_tool_error_type_matches_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "run_trace.py")
@@ -319,6 +321,20 @@ class HermesSourceTest(unittest.TestCase):
                   if isinstance(key, ast.Constant) and key.value == "error" and isinstance(value, ast.Constant)}
         self.assertIn(text, errors, "reload-plugins 의 받지 않은 profile 거절 글이 바뀌었다. 대시보드 plugin 의 다시 묻기를 고친다")
 
+    def test_profile_name_taken_refusal(self):
+        """이미 있는 이름의 만들기 거절 글과 거절 종류가 Control Plane 이 이름 중복을 알아보는 기준과 같은지 본다."""
+        file, function, text = contract.PROFILE_NAME_TAKEN
+        source = (self.root / file).read_text(encoding="utf-8")
+        error = next(node for node in ast.walk(self.tree(self.root / file))
+                     if isinstance(node, ast.FunctionDef) and node.name == function)
+        self.assertIn(text, ast.get_source_segment(source, error),
+                      "이미 있는 profile 이름의 거절 글이 바뀌었다. HttpHermesDashboardClient 의 NAME_TAKEN_DETAIL 을 고친다")
+        file, name, refusal = contract.PROFILE_CREATE_REFUSALS
+        refusals = next(node.value for node in self.tree(self.root / file).body
+                        if isinstance(node, ast.AnnAssign) and node.target.id == name)
+        self.assertIn(refusal, {item.id for item in refusals.elts},
+                      "이미 있는 profile 이름이 400 으로 거절되지 않는다. HttpHermesDashboardClient 의 판정을 다시 본다")
+
     def test_provider_registration_check_points(self):
         """fos-ctx 가 provider 등록을 읽고 다시 훑는 함수의 모양과, 다시 훑기가 끝나는 시간이 그대로인지 본다."""
         for (file, name), shape in contract.PROVIDER_CHECK_CALLS.items():
@@ -431,7 +447,7 @@ class HermesSourceTest(unittest.TestCase):
         for call in steered:
             self.assertTrue({keyword.arg for keyword in call.keywords if keyword.arg}
                             <= samples["run.steered"].keys())
-        approval = self.tree(self.root / "tools/approval.py")
+        approval = self.tree(self.root / contract.APPROVAL_GUARD["gate"][0])
         dictionaries = [{key.value for key in node.keys if isinstance(key, ast.Constant)}
                         for node in ast.walk(approval) if isinstance(node, ast.Dict)]
         notified = [keys for keys in dictionaries if {"command", "pattern_key", "allow_session"} <= keys]
@@ -466,10 +482,46 @@ class HermesSourceTest(unittest.TestCase):
         self.assertIn("Discovery does not install dependencies", warnings[0][0])
         self.assertEqual("PyYAML==6.0.3", warnings[0][2])
 
-    def module_path(self, module):
+    def test_lazy_install_opt_out_blocks_default_plugins(self):
+        """이미지의 환경 값이 있으면 Hermes 가 설정과 상관없이 기본 plugin 을 받지 않는다."""
+        file, name, variable, denied = contract.DEFAULT_PLUGIN_FETCH_OPT_OUT
+        node = next(node for node in self.tree(self.root / file).body
+                    if isinstance(node, ast.FunctionDef) and node.name == name)
+        node.returns = None
+        for arg in node.args.args:
+            arg.annotation = None
+        namespace = {"os": os}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), file, "exec"), namespace)
+        with patch.dict(os.environ, {variable: "1"}):
+            self.assertEqual(denied, namespace[name](pathlib.Path("unused")))
+        dockerfile = pathlib.Path(__file__).resolve().parents[2] / "infra/local/hermes.Dockerfile"
+        self.assertIn("ENV %s=1\n" % variable, dockerfile.read_text(encoding="utf-8"))
+
+    def test_patch_body_alone_is_applied_as_v4a(self):
+        """`patch` 본문만 보낸 호출을 Hermes 가 `mode` 없이 V4A 패치로 적용한다. guard 는 그 인자를 검사해야 한다."""
+        file, shapes, name, body = contract.PATCH_SHAPE
+        nodes = [node for node in self.tree(self.root / file).body if getattr(node, "name", None) in (shapes, name)]
+        self.assertEqual([shapes, name], [node.name for node in nodes])
+        nodes[1].returns = None
+        for arg in nodes[1].args.args:
+            arg.annotation = None
+        namespace = {"Enum": enum.Enum}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), file, "exec"), namespace)
+        v4a = namespace[shapes].V4A
+        patch_body = "*** Begin Patch\n*** Add File: a\n+x\n*** End Patch"
+        for args in ({body: patch_body}, {body: patch_body, "mode": "replace"}):
+            with self.subTest(args=sorted(args)):
+                self.assertEqual(v4a, namespace[name](args))
+
+    def module_path(self, module, depth=0):
+        """모듈의 소스 파일이다. 옮긴 모듈의 옛 자리에 Hermes 가 남긴 연결 파일이면 옮긴 곳을 따라간다."""
         base = self.root.joinpath(*module.split("."))
         for candidate in (base.with_suffix(".py"), base / "__init__.py"):
             if candidate.is_file():
+                text = candidate.read_text(encoding="utf-8")
+                moved = re.search(r"moved to ``([\w.]+)``", text)
+                if "scripts/move/generate_shims.py" in text[:200] and moved and depth < 3:
+                    return self.module_path(moved.group(1), depth + 1)
                 return candidate
         return None
 
@@ -683,7 +735,7 @@ class HermesSourceTest(unittest.TestCase):
             return False
 
         def callers_of(name):
-            """tools, agent, gateway 의 `name` 호출을 가장 가까운 함수 이름으로 모은다. 함수 밖 호출은 `<함수 밖>` 이다."""
+            """approval, tools, agent, gateway 의 `name` 호출을 가장 가까운 함수 이름으로 모은다. 함수 밖 호출은 `<함수 밖>` 이다."""
             found = set()
 
             def visit(node, owner):
@@ -697,7 +749,7 @@ class HermesSourceTest(unittest.TestCase):
                     else:
                         visit(child, owner)
 
-            for top in ("tools", "agent", "gateway"):
+            for top in ("approval", "tools", "agent", "gateway"):
                 for source in sorted((self.root / top).rglob("*.py")):
                     if "tests" in source.relative_to(self.root).parts or name not in source.read_text(encoding="utf-8"):
                         continue
@@ -984,10 +1036,11 @@ class HermesSourceTest(unittest.TestCase):
         for call in calls:
             self.assertEqual(set(), set(keywords) - {keyword.arg for keyword in call.keywords},
                              "%s hook 이 fos-ctx 가 읽는 인자를 넘기지 않는다" % hook)
-        id_fields = {field.target.id for cls in ast.walk(tree)
-                     if isinstance(cls, ast.ClassDef) and cls.name == "_CallIds"
+        ids_file, ids_class = contract.TOOL_TRACE_IDS
+        id_fields = {field.target.id for cls in ast.walk(self.tree(self.root / ids_file))
+                     if isinstance(cls, ast.ClassDef) and cls.name == ids_class
                      for field in cls.body if isinstance(field, ast.AnnAssign) and isinstance(field.target, ast.Name)}
-        self.assertEqual(set(), set(ids) - id_fields, "post_tool_call 의 식별 칸이 _CallIds 에 없다")
+        self.assertEqual(set(), set(ids) - id_fields, "post_tool_call 의 식별 칸이 %s 에 없다" % ids_class)
         relative, function, generic = contract.TOOL_RESULT_ERROR_TYPE
         observer = [node for node in ast.walk(self.tree(self.root / relative))
                     if isinstance(node, ast.FunctionDef) and node.name == function]
@@ -1029,6 +1082,10 @@ class HermesSourceTest(unittest.TestCase):
         for name, source in contract.STDOUT_LOG_QUIET_SOURCES.items():
             with self.subTest(logger=name):
                 self.assertTrue((self.root / source).is_file(), "%s 의 소스 %s 가 없다" % (name, source))
+        relative, name, phrase = contract.STDOUT_LOG_ELICITATION
+        source = (self.root / relative).read_text(encoding="utf-8")
+        self.assertIn('getLogger("%s")' % name, source, "elicitation 글의 로거 이름이 바뀌었다")
+        self.assertIn(phrase, source)
 
     def handlers(self):
         """`hermes_cli` 의 경로 decorator 를 모아 `{(메서드, 경로): (처리기, 모듈)}` 로 돌려준다."""

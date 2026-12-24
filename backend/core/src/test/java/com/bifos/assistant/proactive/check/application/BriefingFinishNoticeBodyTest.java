@@ -14,14 +14,10 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NoticeVoice;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.proactive.check.application.port.CheckNotificationPolicy;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -33,10 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class BriefingFinishNoticeBodyTest {
 
-    private static final Instant NOW = Instant.parse("2026-11-02T21:00:00Z");
-
     private final NotificationService notifications = mock(NotificationService.class);
-    private final CheckNotificationPolicy policy = mock(CheckNotificationPolicy.class);
 
 
     @Test
@@ -59,18 +52,6 @@ class BriefingFinishNoticeBodyTest {
     }
 
 
-    @Test
-    @DisplayName("07시 전에 끝난 브리핑의 알림은 정책이 준 07시를 보낼 시각으로 둔다")
-    void briefingNoticeWaitsUntilSeven() {
-        Instant seven = Instant.parse("2026-11-02T22:00:00Z");
-        when(policy.unattendedNoticeAt(NOW)).thenReturn(seven);
-
-        answered(null);
-
-        verify(notifications).notifyAt(eq(7L), eq(NotificationKind.MORNING_BRIEFING), any(), any(NoticeBody.class), any(), eq(seven));
-    }
-
-
     @SuppressWarnings("unchecked")
     private NoticeBody answered(String summary) {
         ProactiveCheck check = mock(ProactiveCheck.class);
@@ -89,10 +70,10 @@ class BriefingFinishNoticeBodyTest {
             return null;
         }).when(transactions).executeWithoutResult(any());
 
-        new BriefingFinish(checks, notices, notifications, policy, transactions, Clock.fixed(NOW, ZoneOffset.UTC)).answered(check, summary);
+        new BriefingFinish(checks, notices, notifications, transactions).answered(check, summary);
 
         ArgumentCaptor<NoticeBody> body = ArgumentCaptor.forClass(NoticeBody.class);
-        verify(notifications).notifyAt(eq(7L), eq(NotificationKind.MORNING_BRIEFING), any(), body.capture(), any(), any());
+        verify(notifications).notifyAfterQuiet(eq(7L), eq(NotificationKind.MORNING_BRIEFING), any(), body.capture(), any(), any());
         return body.getValue();
     }
 }
