@@ -23,7 +23,7 @@ type Required = {
   name: string;
   // needs.changes.outputs 의 판정 값 이름. 없으면 경로와 상관없이 늘 도는 검사다.
   flag?: string;
-  // 함께 실행하거나 함께 건너뛰는 검사 job.
+  // 함께 실행하거나 함께 건너뛰는 ci.yml 의 job. 재사용 workflow 를 부르는 job 은 안의 job 을 모은 결과를 갖는다.
   works: string[];
   // works 의 job 결과 대신 쓰는 값. web 은 quality job 안의 웹 단계 결과로 판정한다.
   result?: (needs: Needs) => string | undefined;
@@ -35,27 +35,11 @@ type Required = {
 
 /** 화면 폭마다 브라우저 검사를 나누는 수다. 휴대폰 폭은 `@both` 테스트만 돌아 데스크톱의 절반이 안 된다. */
 export const SHARDS: Record<string, number> = { desktop: 2, mobile: 1 };
-export const BACKEND_JOBS = [
-  "backend-unit-core",
-  "backend-unit-connector",
-  "backend-unit-chat",
-  "backend-unit-rest",
-  "backend-mysql-1",
-  "backend-mysql-2",
-  "backend-login-icon-image",
-];
-export const BROWSER_SHARDS = Object.entries(SHARDS).flatMap(
-  ([project, length]) =>
-    Array.from(
-      { length },
-      (_, index) => `browser-${project}-shard-${index + 1}`,
-    ),
-);
 
 export const REQUIRED: Required[] = [
   { name: "unit", works: ["unit"] },
   { name: "quality", works: ["quality"] },
-  { name: "backend", flag: "backend", works: BACKEND_JOBS },
+  { name: "backend", flag: "backend", works: ["backend"] },
   {
     name: "web",
     flag: "web",
@@ -69,22 +53,18 @@ export const REQUIRED: Required[] = [
     flag: "browser-related",
     works: ["browser-related"],
   },
-  { name: "e2e", flag: "e2e", works: ["e2e-tests"] },
-  {
-    name: "hermes",
-    flag: "hermes",
-    works: ["hermes-connectors", "hermes-python"],
-  },
+  { name: "e2e", flag: "e2e", works: ["e2e"] },
+  { name: "hermes", flag: "hermes", works: ["hermes"] },
   {
     name: "browser-mobile",
     flag: "browser",
-    works: ["browser-backend", ...BROWSER_SHARDS],
+    works: ["browser"],
     shards: "mobile",
   },
   {
     name: "browser-desktop",
     flag: "browser",
-    works: ["browser-backend", ...BROWSER_SHARDS],
+    works: ["browser"],
     shards: "desktop",
   },
 ];
