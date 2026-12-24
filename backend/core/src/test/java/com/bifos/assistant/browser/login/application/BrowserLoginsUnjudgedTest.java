@@ -392,6 +392,7 @@ class BrowserLoginsUnjudgedTest {
         assertThat(savedValues).isEmpty();
         assertThat(held).containsOnly((byte)0);
         assertThat(card.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+        assertThat(card.refusedSite()).as("원래 사이트가 아니라 옮겨 간 사이트를 알린다").isEqualTo("example.org");
         assertThat(card.fields()).as("옮겨 간 사이트의 칸은 보이지 않는다").isEmpty();
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), key, STUCK, ORIGIN, () -> false)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
