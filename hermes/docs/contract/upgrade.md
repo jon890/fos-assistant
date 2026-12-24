@@ -54,6 +54,32 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 ### 버전을 올릴 때 달라지는 계약
 
+#### v1.0.8의 연동 기준
+
+기준을 v1.0.8(commit `a6a705983d77be85fa50121eb5f7768f4f6c321d`)로 올렸다. 미리 배포한 v1.1.0 은 대상이 아니다.
+
+| 대상 | 달라진 것과 적용 |
+| --- | --- |
+| 소스 위치 | v0.23.6 이 남긴 옛 모듈 파일 일부가 없어졌다. 옛 이름의 import 는 `hermes_agent/compat` 이 프로세스 안에서 새 모듈로 연결한다(v0.27.0 까지). 파일 도구는 `tools/builtin/files/`, MCP 는 `tools/mcp/` 의 여러 파일, 계정 한도는 `agent/credential_pool/` 이다. 계약 선언은 새 위치를 가리킨다 |
+| 승인 판정 | 셸 판정이 `_command_guards` 로 합쳐지고, 설정으로 바꿀 수 없는 차단은 `_floor_verdict` 가 먼저 본다. `approvals.mode: off` 의 결과는 같다. [실행 공간 승인 판정](sandbox.md#execute_code-의-승인-판정) |
+| `browser_exec` | 코드를 호스트에서 돌리는 도구라 같은 승인 판정을 거친다. `browser` toolset 은 열지 않아 영향이 없다 |
+| 원격 저장소 쓰기 | 사람이 시키지 않은 실행의 `main` push 와 PR 머지를, 그 문맥의 승인 모드가 `deny` 면 거절한다. `approvals.mode: off` 는 이 검사에 이르지 않아 지금 실행 공간의 판정은 같다(2026-12-24 판정 함수 실측) |
+| 로그인 잠금 | `auth.json` 이 링크면 가리키는 파일 옆의 `auth.lock` 을 잠근다. 링크 자리의 `auth.lock` 도 같은 파일을 가리키는 링크면 두 버전이 같은 파일을 잠근다. `auth.json` 만 링크한 배치는 두 버전을 함께 띄우지 않는다 |
+| 설정과 DB | 설정 버전이 56에서 60으로, session DB schema 가 34에서 35로 오른다. Hermes 는 내려가기를 지원하지 않으므로 올리기 전에 백업한다 |
+| PyYAML | 6.0.4 다. `mcp` 2.3.0 고정은 같다. 새 코드가 6.0.3 이미지에서 돌면 plugin 의존성 경고만 남는다 |
+
+공유 SSE 표본은 사건 이름과 칸을 v1.0.8 소스와 대조했고 내용은 그대로 쓴다.
+
+##### v1.0.8 의 기본값 변화
+
+| 바뀐 기본값 | 이 저장소의 선택 |
+| --- | --- |
+| 하위 에이전트의 250단계 제한이 없어졌다 | 새 기본값을 따른다(2026-12-24 결정). 단계 상한이 없다. 자식이 언제 끝나는지는 [위임](delegation.md) 의 "하위 에이전트의 단계 제한" 이 갖는다 |
+| plugin 자동 업데이트가 켜졌다 | 새 기본값을 따른다(2026-12-24 결정) |
+| 기본 plugin 을 스스로 설치한다 | 막는다. 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막으므로 설정은 고치지 않는다 |
+
+- 자동 업데이트는 Hermes 의 설치 기록과 `.git` 이 있는 plugin 을 대상으로 한다([plugins_provenance.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_provenance.py)). fos-ctx, 연결 plugin, Claude 구독 provider 는 폴더를 복사해 두어 대상이 아니다.
+
 #### v0.23.6의 연동 기준
 
 기준을 v0.23.6(commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`)으로 올렸다.
@@ -61,7 +87,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 | 대상 | 달라진 것과 적용 |
 | --- | --- |
-| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 옛 이름으로도 동작하며 v0.27.0 전에 바꾼다. 계약 선언은 새 위치를 가리키고, 계약 테스트는 연결 파일을 따라간다 |
+| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 새 이름을 먼저 부르고, 계약 테스트는 옛 이름의 선언을 실패로 본다. 계약 선언은 새 위치를 가리킨다 |
 | MCP 로거 | `tools.mcp_tool` 이 `tools.mcp.client` 가 됐다. 표준 출력 로그 정책은 두 이름을 모두 조용히 한다 |
 | 실패 글 | provider plugin 이 등록되지 않은 실행은 `Unknown provider` 로 답한다. 아래 실패 글 표가 갖는다 |
 | 내장 도구 | `feishu_doc`, `feishu_drive` toolset 이 core 에서 빠져 plugin 이 됐다 |
@@ -113,7 +139,7 @@ Control Plane은 `id:`, `seq`와 `replay.truncated`를 무시하고 기존 사�
 `events.sse` 에는 누락 안내가 없고, 파서가 안내를 건너뛰는지는 `unknown.sse` 가 본다.
 녹화한 운영 본문은 사용하지 않는다.
 
-dashboard plugin의 `python_dependencies`는 `PyYAML==6.0.3`을 선언한다.
+dashboard plugin의 `python_dependencies`는 `PyYAML==6.0.4`를 선언한다.
 upstream manifest reader는 이 칸을 검증하고 loader는 누락을 경고하지만, discovery에서 설치하지 않는다.
 따라서 운영 이미지 갱신 단계에서 plugin을 읽기 전에 이 의존성을 준비해야 한다.
 PyYAML이 없으면 plugin 진입점이 필요한 패키지와 버전을 오류로 남기고 적재를 중단한다.
@@ -193,7 +219,7 @@ Hermes 를 올리면 번들 스킬이 늘 수 있다. 같은 이름이면 profil
 
 **올린 Hermes 이미지의 `mcp` SDK 버전을 본다.**
 대시보드 plugin 의 플러그인 도구 호출은 Hermes 가 설치한 `mcp` Python SDK 를 쓰고, 지원 범위는 `mcp>=2.0,<3` 이다([플러그인 설치](../../../docs/features/connectors/connector/flow.md) 의 "MCP SDK 계약").
-Hermes 는 `mcp` 를 정확한 판 하나로 고정한다. v0.19.0 은 1.26.0, v0.20.0 부터 v0.20.2 까지는 1.28.1, v0.20.3 부터 v0.21.5 까지는 2.0.0 이다. 그래서 판은 이미지를 올릴 때만 바뀐다.
+Hermes 는 `mcp` 를 정확한 판 하나로 고정한다. v0.19.0 은 1.26.0, v0.20.0 부터 v0.20.2 까지는 1.28.1, v0.20.3 부터 v0.21.5 까지는 2.0.0, v0.23.5 는 2.3.0 이다. 그래서 판은 이미지를 올릴 때만 바뀐다.
 1.x 는 속성 이름이 camelCase(`readOnlyHint`, `structuredContent`, `isError`)라 plugin 의 모든 플러그인 도구 호출이 `unavailable` 이 된다. 2.0.0, 2.0.1, 2.1.1, 2.2.0 에서는 plugin 의 호출 순서가 같게 동작함을 2026-10-01 에 확인했다.
 올릴 때 확인할 것은 아래와 같다.
 
@@ -395,13 +421,13 @@ private 자식에만 `--content-snapshot-operation <operation>`을 붙인다. �
 설치 manifest와 profile은 private flag와 세 `FOS_CONTENT_*` snapshot env를 선언하지 못한다.
 기존 설치 소유 기록·profile 표식과 주인 첨부·브라우저 선택 규칙을 쓰며 dashboard 자식의 UID를 바꾸지 않는다.
 MCP 실제 목록에 그 operation의 도구 하나만 있고 `readOnlyHint`가 맞아야 호출한다. compile과 status는 true, start는 false다.
-Python mcp 2.0.0과 TypeScript SDK 1.32.2 stdio 왕복을 합성 입력으로 검사한다.
+Python mcp 2.3.0과 TypeScript SDK 1.32.2 stdio 왕복을 합성 입력으로 검사한다.
 세 operation은 기존 call·execute의 동시 실행 한도를 공유한다. 전체 왕복은 compile과 status가 5초, start가 60초다.
 start 자식에만 authorize 주소 `FOS_CONTENT_SAVE_AUTHORIZE_URL`을 넣는다. 기존 `FOS_CONNECTOR_EXECUTIONS_BASE_URL` 접두사에 고정 내부 경로를 붙인 값이며 요청·manifest·profile이 주소를 정하지 못한다.
 start·status 입력은 strict stamp와 profileHash를 자식 생성 전에 대조한다. 결과는 같은 stamp와 jobId를 돌려준 정해진 칸만 넘긴다.
 worker의 고정 오류 code(`invalid_input`, `not_found`, `start_unknown`, `unavailable`)는 isError 결과의 text 하나로 오며, plugin은 이 모양만 `ok:true` 결과의 `{"error": code}`로 넘긴다. 그 밖의 isError와 깨진 결과는 본문 없는 503이다.
 adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않으며 자식 stderr를 버린다. HTTP 오류 응답에도 본문을 넣지 않는다.
-세 operation의 Python MCP SDK 진단은 아래 source 계약에 따라 본문 없이 남긴다.
+세 operation의 Python MCP SDK 진단은 아래 계약에 따라 본문 없이 남긴다.
 입력, 출력 byte cap과 기존 renderer의 첨부 검사, golden 계약, stamp 칸과 job 결과 칸은 [원고 기능](../../../docs/features/chat/content-draft/flow.md#private-snapshot-내부-transport)이 갖는다.
 
 모델 호출 오류 때 요청 원문이 진단 파일에 남을 수 있다. 그 위험과 추적은 [본문 없는 요청 진단](runs-api.md#본문-없는-요청-진단)이 갖는다.
@@ -411,29 +437,26 @@ adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않�
 ### private snapshot SDK 진단
 
 `connector_diagnostics.py`의 내부 API는 `ensure_snapshot_diagnostics()`와 `snapshot_diagnostics_scope()`다.
-Python mcp 정확히 2.0.0의 전체 Python source 122개를 `connector_diagnostics_source.json`과 대조한다.
-최초 설치에서 파일 목록과 bytes SHA-256, import한 실행 module의 파일과 logger 객체·이름을 검사한다.
-공식 [PyPI mcp 2.0.0](https://pypi.org/project/mcp/2.0.0/) wheel SHA-256은 `1cb4c75d2d2c7b8c1d756355e5d82a39f2822cc7f13e22a2051d7ca3592349d6`다.
-logger는 `mcp.client.stdio`, `client`, `mcp.shared.jsonrpc_dispatcher`다.
-SDK source 계약 자료는 plugin 묶음에도 포함한다.
+설치된 SDK(`mcp`, `mcp_types`)의 로거를 모두 찾아 가린다. 이름을 고정하지 않으므로 SDK 가 로거를 늘리거나 바꿔도 보호가 이어지고, SDK 버전이 올랐다는 까닭만으로 기능이 멈추지 않는다.
+찾는 것은 이름이 `mcp`, `mcp_types` 패키지로 시작하는 로거와 그 패키지 모듈의 최상위 변수에 있는 로거뿐이다. 클래스 속성이나 함수 안에서 다른 이름으로 만든 로거는 찾지 못한다. 그래서 아래 표식 테스트가 필수다.
+본문이 남지 않는지는 고정 Hermes 가 쓰는 SDK 로 표식을 흘려 CI 에서 확인한다. 그 버전은 `hermes/tests/hermes_contract.py` 의 `MCP_SDK_VERSION` 이고, Hermes 의 고정이나 CI 가 설치하는 버전과 다르면 테스트가 실패한다.
 
 Filter와 그 ContextVar는 프로세스 수명 동안 logger 객체에 남기고 profile reload에서도 재사용한다.
 매 호출은 같은 정책과 첫 filter 부착 상태를 확인한 뒤 SDK task를 만든다.
-알 수 없는 앞선 filter, 다른 정책, 지원 source 불일치나 읽기 실패는 자식 생성 전 고정 unavailable 503으로 끝난다.
+처음 붙일 때 다른 filter 가 이미 있으면 맨 앞에 넣는다. 먼저 있던 filter(원격 플러그인 호출이 붙인 것 등)는 본문을 지운 record 만 본다.
+붙인 뒤에 우리 filter 가 빠지거나 그 앞에 다른 filter 가 끼어든 경우, 다른 정책, SDK 모듈에서 로거를 찾지 못한 경우는 자식 생성 전 고정 unavailable 503으로 끝난다.
 profile 관리 API 전체를 닫거나 unload에서 Filter를 제거하지 않는다.
-source 검사는 최초 설치 때 수행하며 설치된 source는 프로세스 실행 중 바뀌지 않는다는 계약을 전제로 한다.
+나중에 import 된 SDK 모듈의 로거는 다음 호출에서 더한다.
 
 scope는 stdio와 ClientSession context 전체 및 취소 뒤 정리를 감싼다.
 SDK child task는 ContextVar를 상속하며 호출 task는 정리 뒤 token을 reset한다.
 scope 안에서 msg, args, exc_info, exc_text, stack_info와 cached message를 제거한다.
 원문을 format하거나 예외의 str/repr를 호출하지 않고 `mcp diagnostic body omitted`만 기록한다.
 logger 이름, severity, record 수와 정상 RPC 결과는 유지한다.
-source logger Filter이므로 direct·ancestor handler에 모두 적용되며 다른 logger와 scope 밖 로그는 그대로다.
+로거마다 붙인 Filter이므로 direct·ancestor handler에 모두 적용되며 다른 logger와 scope 밖 로그는 그대로다.
 부모 logger Filter만으로는 descendant record를 보호하지 못한다.
 
-지원 SDK를 올리는 변경의 구현자가 새 공식 wheel 배포 SHA와 설치 source 전체의 byte 일치를 먼저 검증한다.
-그 뒤 source manifest를 갱신하고 reachable logger와 custom extra 사용을 검토하며 실제 표식 시험을 다시 통과시킨다.
-단순 version 갱신이나 세 emission 파일만의 hash 갱신으로 지원 source를 바꾸지 않는다.
+Hermes 를 올려 `MCP_SDK_VERSION` 이 바뀌면 CI 의 설치 버전도 함께 바꾸고 표식 테스트를 통과시킨다.
 필수 회귀는 `test_connector_diagnostics.py`와 `test_connector_diagnostics_transport.py`가 갖는다.
 
 이 보장은 compile SDK 진단에 한정된다.
