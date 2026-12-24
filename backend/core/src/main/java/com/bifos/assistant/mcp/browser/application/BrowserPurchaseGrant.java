@@ -29,6 +29,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.domain.SubmittedPayment;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
@@ -105,10 +106,10 @@ public class BrowserPurchaseGrant {
         + "칸과 요청 단추, 결제에 꼭 필요한 필수 약관을 적어 부르고, 다른 인증이 있거나 결제 창인지 분명하지 않으면 handoff=true 로 부른다. 광고나 이벤트 응모 화면에는 넣지 않는다. 결제 창이 없으면 주문 내역을 확인하기 전에는 완료로 알리지 않는다." + PAGE_CONFIRM;
     /** 승인한 제출이 연 결제 창을 읽었을 때의 안내다. */
     public static final String WINDOW_READ = "승인한 제출 뒤에 새로 열린 창이다. 결제할 곳의 이름과 승인한 금액이 보이고 휴대폰 번호나 생년월일을 물으면 browser_payment_identity 에 칸과 요청 단추, 결제에 꼭 필요한 필수 약관을 적어 부른다. "
-        + "광고나 이벤트 응모 화면이거나, 비밀번호나 인증번호 같은 다른 인증이면 값을 넣지 말고 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘긴다. 결제 단추를 다시 누르지 않는다." + PAGE_CONFIRM;
+        + "광고나 이벤트 응모 화면이거나, 비밀번호나 인증번호 같은 다른 인증이면 값을 넣지 말고 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘긴다. 결제 단추를 다시 누르지 않는다.";
     /** 제출한 화면이지만 그 제출로 새로 열린 결제 문서가 아닐 때의 안내다. 주문한 사이트가 스스로 연 결제 창과 주문서 안의 결제 창이 여기에 든다. */
     public static final String WINDOW_UNSURE = "승인한 제출을 보낸 화면이다. 그 제출로 새로 열린 결제 창인지 확실하지 않아 본인 정보를 넣을 수 없다. 결제 단추를 다시 누르지 않는다. "
-        + "결제를 마치려면 사람이 할 일이 남은 화면이면 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘기고, 아니면 주문 내역으로 결과를 확인한다." + PAGE_CONFIRM;
+        + "결제를 마치려면 사람이 할 일이 남은 화면이면 browser_payment_identity 를 handoff=true 로 불러 사람에게 넘기고, 아니면 주문 내역으로 결과를 확인한다.";
     /** 결제를 확정하는 확인 창을 아직 수락할 수 있는 실행이다. 승인한 제출 한 번이 수락 한 번을 준다. */
     private final Set<Long> confirmable = new LinkedHashSet<>();
 
@@ -200,10 +201,26 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 승인한 제출이 연 결제 창을 아직 마치지 않았는가. 제출 결과, 다시 제출, 화면 읽기와 조작, 사람에게 넘기기가 다음 할 일을 고를 때 모두 이것을 본다. 참이면 주문
-     * 내역을 열거나 {@code browser_handoff} 로 넘기지 않고 그 창에 본인 정보를 넣거나 그 창을 넘기게 한다.
+     * 승인한 결제를 보낸 뒤 지금 화면에서 할 다음 일이다. 다시 제출, 화면 읽기와 조작, 사람에게 넘기기의 안내와, 본인 정보 도구가 그 화면을 받아 주는지가 모두 이
+     * 판정을 쓴다. 안내만 따로 고르면 받아 주지 않는 도구로 이끌어 비서가 맴돈다.
+     *
+     * <p>결제 대행 창이 늦게 열려 제출 기록에 없고 그 창이 또 연 인증 창이면 이 결제의 창인지 확인할 수 없어 값을 넣지 않고 {@code VERIFY} 로 사람에게 넘긴다.
+     * 새 창도 준비한 본인 정보도 없던 제출은 주문서가 그대로 남기도 하므로, 주문한 사이트를 벗어난 화면만 결제 창으로 본다.
      */
-    public boolean windowToFinish(McpCaller caller) {
+    public PaymentStep paymentStep(McpCaller caller, ScreenRead screen) {
+        if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
+            return PaymentStep.NONE;
+        }
+        if (screen.read().status() == PageReadStatus.OK && submittedTab(caller, screen.tabId())
+            && (windowToFinish(caller) || waitingPayment(caller).filter(payment -> payment.leftShop(screen.read().site())).isPresent())) {
+            return PaymentStep.IDENTITY;
+        }
+        return paymentAuthentication(caller, screen) ? PaymentStep.VERIFY : PaymentStep.ORDERS;
+    }
+
+
+    /** 보낸 제출이 새 창을 열었거나 본인 정보를 준비해 두어 마칠 결제 창이 있는가. 지금 화면이 그 창인지는 {@link #paymentStep} 이 본다. */
+    private boolean windowToFinish(McpCaller caller) {
         if (waitingPayment(caller).isEmpty()) {
             return false;
         }
@@ -358,11 +375,11 @@ public class BrowserPurchaseGrant {
         if (!window && screen.read().element(refs.getFirst()).filter(row -> Boolean.TRUE.equals(row.get(PageRead.FOLLOWS_SUBMIT))).isEmpty()) {
             // 제출한 단추를 확인으로 알고 다시 누르면 두 번 결제된다. 새 창이 뜬 것이 확실하지 않으면 누르지 않고, 확인할 한 번도 쓰지 않는다
             refused(caller, "confirmation", "not_new");
-            return checkingOrders(caller).map(told -> notNew(resources, Boolean.TRUE.equals(told.body().get(McpBrowserActPlan.PAYMENT_WINDOW)))).orElseGet(this::pageChanged);
+            return checkingOrders(caller, screen).map(told -> notNew(resources, Boolean.TRUE.equals(told.body().get(McpBrowserActPlan.PAYMENT_WINDOW)))).orElseGet(this::pageChanged);
         }
         if (!claimConfirmation(caller)) {
             // 확인은 승인한 제출 한 번에 한 번이다. 이미 썼으면 다시 제출한 것과 같은 답을 준다
-            return checkingOrders(caller).orElseGet(this::pageChanged);
+            return checkingOrders(caller, screen).orElseGet(this::pageChanged);
         }
         var result = acts.assigned(caller.browserKey(), view, screen.read().screen(refs), steps, log, since.get(), window ? null : BrowserScreenLink.FOLLOW);
         // 덮은 요소를 알린 답은 브라우저 서비스가 마지막 시도까지 대상을 누르지 못했다고 본 것이다. 창이 떠 있으면 누르기가 띄운 것일 수 있어 돌리지 않는다
@@ -377,6 +394,17 @@ public class BrowserPurchaseGrant {
 
     private static boolean notPressed(PageActResult result) {
         return result.done() == 0 && NOT_PRESSED.contains(result.status());
+    }
+
+
+    /** 이 화면에서 결제를 한 번 더 묻는 확인을 누르면 받아 주는 동안의 안내다. 이미 썼거나 제출과 이어진 화면이 아니면 거절하므로 빈 값이다. */
+    public Optional<String> confirmationNext(McpCaller caller, ScreenRead screen) {
+        if (screen.read().status() != PageReadStatus.OK || screen.read().authenticationRequired() || !submittedTab(caller, screen.tabId())) {
+            return Optional.empty();
+        }
+        synchronized (this) {
+            return confirmable.contains(caller.executionId()) ? Optional.of(PAGE_CONFIRM) : Optional.empty();
+        }
     }
 
 
@@ -673,18 +701,15 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말라는 결과다. 그 제출이 연 결제 창을 아직 마치지 않았으면 그 창으로, 아니면 주문 내역으로 이끈다.
+     * 보낸 결제의 결과를 기다리는 중이면 화면이 어떻든 다시 누르지 말라는 결과다. 지금 화면이 본인 정보 도구가 받아 주는 결제 창이면 그 창으로, 아니면 주문 내역으로 이끈다.
      * 페이지 안의 확인을 아직 누를 수 있으면 그 방법도 알린다. 기다리는 결제가 없으면 빈 값이다.
      */
-    public Optional<PurchaseActOutcome> checkingOrders(McpCaller caller) {
-        if (!usesChoice(caller) || !submissions.awaitingResult(caller.originExecution())) {
+    public Optional<PurchaseActOutcome> checkingOrders(McpCaller caller, ScreenRead screen) {
+        PaymentStep step = paymentStep(caller, screen);
+        if (step == PaymentStep.NONE) {
             return Optional.empty();
         }
-        boolean window = windowToFinish(caller);
-        synchronized (this) {
-            boolean confirm = confirmable.contains(caller.executionId()) && submitted(caller).isPresent();
-            return Optional.of(checking(resources, window, confirm));
-        }
+        return Optional.of(checking(resources, step == PaymentStep.IDENTITY, confirmationNext(caller, screen).isPresent()));
     }
 
 
@@ -709,11 +734,17 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 보낸 결제의 결과를 기다리는 중인가. 화면을 읽지 못한 답에 다시 누르지 말라고 덧붙일 때 쓴다. */
+    public boolean awaitingResult(McpCaller caller) {
+        return usesChoice(caller) && submissions.awaitingResult(caller.originExecution());
+    }
+
+
     /** 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. */
     public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
         Order order, Function<String, ScreenRead> after) {
         // 보낸 결제는 구매 허락을 거둬 아래 대조에서 늘 어긋난다. 새 번호로 다시 누르라고 답하지 않게 먼저 본다
-        var checking = checkingOrders(caller);
+        var checking = checkingOrders(caller, view.seen());
         if (checking.isPresent()) {
             return checking.get();
         }

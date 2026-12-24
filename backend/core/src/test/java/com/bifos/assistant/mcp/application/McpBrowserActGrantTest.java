@@ -43,6 +43,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
@@ -266,7 +267,7 @@ class McpBrowserActGrantTest {
         }
         assertThat(tools.submit(caller, steps, ORDER, true).toString()).as("닫은 알림창의 글도 남긴다")
             .contains("checking_orders", "결제에 실패했습니다").doesNotContain("새 ref 로 조작한다");
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders", "payment_window", true,
+        when(purchase.checkingOrders(eq(caller), any())).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders", "payment_window", true,
             "message", RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)))));
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null));
         for (var result : List.of(tools.submit(caller, steps, ORDER, true), tools.purchase(caller, steps, false))) {
@@ -416,7 +417,7 @@ class McpBrowserActGrantTest {
         awaitingPayment();
         when(purchase.awaitingPayment(caller)).thenReturn(true);
         when(purchase.submittedTab(caller, "T1")).thenReturn(true);
-        when(purchase.windowToFinish(caller)).thenReturn(true);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         when(purchase.confirmationRead(eq(caller), any(), any(), eq(List.of("e1")))).thenReturn(new ScreenRead("T1", PAYMENT, null));
         when(purchase.confirm(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false, Map.of("status", "done", "done", 1)));
 
@@ -551,7 +552,8 @@ class McpBrowserActGrantTest {
 
     /** 앞서 보낸 결제의 결과를 주문 내역으로 확인하는 중으로 둔다. */
     private void awaitingPayment() {
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true,
+        when(purchase.awaitingResult(caller)).thenReturn(true);
+        when(purchase.checkingOrders(eq(caller), any())).thenReturn(Optional.of(new PurchaseActOutcome(true,
             Map.of("status", "checking_orders", "message", RESOURCES.text(BrowserToolText.PURCHASE_CHECKING_MESSAGE)))));
     }
 

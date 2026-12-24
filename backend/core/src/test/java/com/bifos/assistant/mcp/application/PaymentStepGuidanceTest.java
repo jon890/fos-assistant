@@ -1,0 +1,403 @@
+package com.bifos.assistant.mcp.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserWorkPages;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
+import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
+import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageActScreen;
+import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.dto.ReachableBrowser;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.dto.DialogAnswer;
+import com.bifos.assistant.browser.application.dto.PageClick;
+import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
+import com.bifos.assistant.mcp.application.dto.DialogAnswerCall;
+import com.bifos.assistant.mcp.payment.application.McpPurchaseDialogTool;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
+import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
+import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
+import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
+import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
+import com.bifos.assistant.mcp.payment.application.McpPaymentIdentityTool;
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.orchestration.application.DelegationOutput;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 결제를 보낸 뒤의 상태마다 비서에게 안내한 도구를 실제로 부르면 받아 주는지 본다(docs/features/connectors/purchase-flow/design.md). 안내를 고르는 쪽과 받아 주는
+ * 쪽을 따로 모의하면 둘이 어긋나도 드러나지 않으므로, 구매 판정과 화면 도구, 넘기기 도구, 본인 정보 도구는 모두 실제 코드다. 브라우저와 저장만 대역이다.
+ */
+class PaymentStepGuidanceTest {
+
+    private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
+    private static final PageRead DUE = page("pay.example.org", true, false, "payment_submit:due");
+    private static final PageRead CARD = page("pay.example.org", true, false, "card_number");
+    private static final PageRead AUTH = page("auth.example.net", false, true, "");
+    private static final PageRead PAID_AUTH = page("auth.example.net", true, true, "payment_submit:due");
+    private static final PageRead SHEET = page("shop.example.com", true, false, "payment_submit:due");
+    private static final PageRead BLOCKED = PageRead.failed(PageReadStatus.DIALOG_OPEN);
+
+
+    /** 제출한 뒤의 상태다. 주문서는 T1 이고, 제출이 바로 연 탭은 PAY 다. */
+    enum State {
+        OPENED("제출이 새 창을 열었다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
+        OPENED_CARD("제출이 연 창에 카드 번호 칸이 있다", true, "PAY", "PAY", null, CARD, PaymentStep.IDENTITY),
+        OPENED_AUTH("제출이 연 창이 인증을 묻는다", true, "PAY", "PAY", null, AUTH, PaymentStep.IDENTITY),
+        OPENED_UNPREPARED("본인 정보를 준비하지 않았는데 새 창이 열렸다", false, "PAY", "PAY", null, CARD, PaymentStep.IDENTITY),
+        CHILD("제출이 연 창이 또 창을 열었다", true, "PAY", "NEXT", "PAY", AUTH, PaymentStep.IDENTITY),
+        LATE("창이 늦게 열려 기록에는 주문서만 있다", true, null, "PAY", "T1", DUE, PaymentStep.IDENTITY),
+        LATE_CHILD_AUTH("늦게 열린 창이 인증 창을 또 열었다", true, null, "NEXT", "PAY", AUTH, PaymentStep.VERIFY),
+        LATE_CHILD_PAID_AUTH("늦게 열린 창이 연 인증 창에 결제 단추도 있다", true, null, "NEXT", "PAY", PAID_AUTH, PaymentStep.VERIFY),
+        LATE_CHILD_PAYMENT("늦게 열린 창이 인증 없는 결제 창을 또 열었다", true, null, "NEXT", "PAY", DUE, PaymentStep.ORDERS),
+        LATE_CHILD_CARD("늦게 열린 창이 카드 번호 칸이 있는 창을 또 열었다", true, null, "NEXT", "PAY", CARD, PaymentStep.ORDERS),
+        SAME_TAB("주문서 탭이 결제 문서로 옮겨 갔다", true, null, "T1", null, DUE, PaymentStep.IDENTITY),
+        SAME_TAB_UNPREPARED("본인 정보를 준비하지 않은 제출에서 주문서 탭이 옮겨 갔다", false, null, "T1", null, CARD, PaymentStep.IDENTITY),
+        UNPREPARED_AUTH("본인 정보를 준비하지 않은 제출에서 늦게 열린 창이 인증 창을 열었다", false, null, "NEXT", "PAY", AUTH, PaymentStep.VERIFY),
+        UNPREPARED_SHEET("본인 정보를 준비하지 않은 제출에서 주문서가 그대로 있다", false, null, "T1", null, SHEET, PaymentStep.ORDERS),
+        UNSURE("제출 뒤 비서가 화면을 옮겨 확실하지 않은 문서다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
+        UNSURE_UNPREPARED("준비하지 않은 제출에서 확실하지 않은 문서가 인증을 묻는다", false, null, "T1", null, AUTH, PaymentStep.IDENTITY),
+        SHEET_AUTH("본인 정보를 준비하지 않은 제출에서 주문서가 인증을 묻는다", false, null, "T1", null, page("shop.example.com", false, true, ""), PaymentStep.VERIFY),
+        BACK_ON_SHEET("새 창을 두고 주문서로 돌아왔다", true, "PAY", "T1", null, SHEET, PaymentStep.ORDERS),
+        PROMPT("결제 창이 글을 묻는 확인 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.VERIFY),
+        CONFIRM("결제 창이 확인과 취소를 고르는 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.VERIFY),
+        CONFIRM_SHEET("주문서가 확인과 취소를 고르는 창에 막혔다", false, null, "T1", null, BLOCKED, PaymentStep.VERIFY);
+
+
+        private final String text;
+        private final boolean prepared;
+        private final String opened;
+        private final String tab;
+        private final String opener;
+        private final PageRead page;
+        private final PaymentStep step;
+
+
+        State(String text, boolean prepared, String opened, String tab, String opener, PageRead page, PaymentStep step) {
+            this.text = text;
+            this.prepared = prepared;
+            this.opened = opened;
+            this.tab = tab;
+            this.opener = opener;
+            this.page = page;
+            this.step = step;
+        }
+
+
+        @Override
+        public String toString() {
+            return text;
+        }
+    }
+
+
+    /** 다음 할 일을 알려 주는 부름이다. */
+    private static final Map<String, Function<Fixture, Map<String, Object>>> GUIDES = Map.of(
+        "화면 읽기", at -> at.tools.read(at.caller),
+        "누르기", at -> at.tools.click(at.caller, "e1"),
+        "묶음 조작", at -> at.tools.act(at.caller, List.of(PageStep.click("e1")), false, false, false),
+        "구매 조작", at -> at.tools.purchase(at.caller, List.of(PageStep.click("e1")), false),
+        "다시 제출", at -> at.tools.submit(at.caller, List.of(PageStep.click("e1")), at.order, true),
+        "일반 넘기기", at -> at.payments.screen(at.caller, "identity", "current", null, null),
+        "주문서 넘기기", at -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, null));
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(State.class)
+    @DisplayName("결제를 보내고 끝나지 않은 상태마다, 어느 도구가 안내하든 안내한 도구를 부르면 실제로 받아 준다")
+    void guidedToolAccepts(State state) {
+        GUIDES.forEach((name, guide) -> {
+            Fixture at = new Fixture(state);
+            String told = guide.apply(at).toString();
+            if (state.page == BLOCKED && !name.endsWith("넘기기")) {
+                // 창에 막힌 화면은 먼저 화면 넘기기로 이끌고, 결제를 보낸 뒤면 그 도구가 결제 넘기기로 이끈다
+                assertThat(told).as(name).contains("unknown_screen").doesNotContain("browser_payment_identity");
+                told = at.payments.screen(at.caller, "unknown_screen", "current", "창에 답해 주세요", "확인 창에 막혔다").toString();
+            }
+            assertThat(guided(told)).as(name + ": " + told).isEqualTo(state.step);
+            String accepted = switch (state.step) {
+                case IDENTITY -> at.identity("{\"handoff\":true}");
+                case VERIFY -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString();
+                default -> "";
+            };
+            assertThat(accepted).as(name).doesNotContain("refused");
+            verify(at.submissions, state.step == PaymentStep.ORDERS ? never() : times(1)).handVerification(any(), eq(state.tab));
+        });
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(State.class)
+    @DisplayName("안내를 읽지 않고 본인 정보 도구를 바로 불러도 받아 주지 않는 화면이면 거절만 하지 않고 받아 주는 길을 알린다")
+    void refusalNamesAcceptedTool(State state) {
+        Fixture at = new Fixture(state);
+
+        String told = at.identity("{\"handoff\":true}");
+
+        if (state.step == PaymentStep.IDENTITY) {
+            assertThat(told).contains("handed_off");
+        } else {
+            assertThat(told).contains("refused", state.step == PaymentStep.VERIFY ? "VERIFY" : "browser_page_read");
+            verify(at.submissions, never()).handVerification(any(), anyString());
+        }
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(State.class)
+    @DisplayName("화면 읽기가 필수 약관까지 적으라고 하면 본인 정보 도구가 약관을 함께 받고, 넣을 수 없다고 하면 값도 약관도 보내지 않는다")
+    void guidedTermsAreAccepted(State state) {
+        Fixture at = new Fixture(state);
+        boolean guided = at.read().contains("결제에 꼭 필요한 필수 약관을 적어");
+
+        String told = at.identity("{\"fields\":[{\"ref\":\"e1\",\"kind\":\"phone\"}],\"submit\":\"e2\",\"agree\":[\"e3\"]}");
+
+        if (List.of(State.OPENED, State.OPENED_AUTH, State.CHILD, State.SAME_TAB).contains(state)) {
+            assertThat(guided).isTrue();
+        }
+        if (guided) {
+            assertThat(told).contains("approval_requested");
+        }
+        verify(at.identities, guided ? times(1) : never()).request(any(), any(), any(), any(), any(), eq(List.of("e3")), any());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(State.class)
+    @DisplayName("결제를 한 번 더 묻는 확인을 누르라고 안내한 화면에서만 그 확인을 받고, 한 번 누른 뒤에는 안내하지도 받지도 않는다")
+    void guidedConfirmationIsAcceptedOnce(State state) {
+        Fixture at = new Fixture(state);
+        List<PageStep> press = List.of(PageStep.click("e1"));
+        boolean guided = at.read().contains("confirms_payment=true");
+        if (List.of(State.OPENED, State.SAME_TAB, State.UNPREPARED_SHEET).contains(state)) {
+            assertThat(guided).isTrue();
+        }
+
+        String told = at.tools.purchase(at.caller, press, true).toString();
+
+        if (guided) {
+            assertThat(told).contains("\"done\":1");
+            assertThat(at.read()).as("확인을 쓴 뒤").doesNotContain("confirms_payment=true");
+            assertThat(at.tools.purchase(at.caller, press, true).toString()).as("확인을 쓴 뒤").contains("checking_orders").doesNotContain("\"done\":1");
+        }
+        // 한 번은 결제 제출이다
+        verify(at.acts, times(guided ? 2 : 1)).assigned(any(), any(), any(), any(), any(), any(), any());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = State.class, names = {"PROMPT", "CONFIRM", "CONFIRM_SHEET"})
+    @DisplayName("결제를 보낸 뒤 뜬 확인 창은 안내한 도구로 한 번 수락하고, 답할 수 없는 창이나 두 번째 수락은 거절하며 알린 결제 넘기기가 받아 준다")
+    void guidedDialogAnswerIsAcceptedOnce(State state) {
+        Fixture at = new Fixture(state);
+        assertThat(at.read()).contains("browser_dialog_answer");
+        boolean answerable = state != State.PROMPT;
+
+        if (answerable) {
+            assertThat(at.answer()).contains("accepted");
+        }
+
+        assertThat(at.answer()).contains("refused", "VERIFY");
+        assertThat(at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).doesNotContain("refused");
+        verify(at.tabs, answerable ? times(1) : never()).answerDialog(any(), any(), any(), any(), any(), anyBoolean());
+        verify(at.submissions, times(1)).handVerification(any(), eq(state.tab));
+    }
+
+
+    private static PaymentStep guided(String result) {
+        // 읽기 결과의 notice 는 어느 화면에나 붙는 글이다
+        String told = result.split("\"notice\"")[0];
+        boolean identity = told.contains("browser_payment_identity");
+        boolean verify = told.contains("VERIFY");
+        boolean orders = told.contains("주문 내역을 열어 결과를 확인한다");
+        assertThat(List.of(identity, verify, orders)).as("한 가지만 안내한다: " + told).containsOnlyOnce(true);
+        return identity ? PaymentStep.IDENTITY : verify ? PaymentStep.VERIFY : PaymentStep.ORDERS;
+    }
+
+
+    private static PageRead page(String site, boolean payment, boolean authentication, String rule) {
+        return new PageRead(PageReadStatus.OK, site, "화면", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "확인", "delegatable", true, PageRead.FOLLOWS_SUBMIT, true)), false, "S-" + site, true, "", payment, authentication, rule);
+    }
+
+
+    /** 결제를 보낸 뒤 그 상태의 화면을 한 번 읽은 비서다. */
+    private static final class Fixture {
+        private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+        private final PurchaseSubmissions submissions = mock(PurchaseSubmissions.class);
+        private final AgentExecution execution = mock(AgentExecution.class);
+        private final McpCaller caller = new McpCaller(new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER), execution,
+            new McpCallContext("fos-root", "fos-root", "call_1"));
+        private final PurchaseSubmissions.Order order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0,
+            "간편결제", null, 1000, 1000, true);
+        private final McpBrowserTabTools tools;
+        private final McpPaymentTools payments;
+        private final McpPaymentIdentityTool identity;
+        private final McpPurchaseDialogTool dialogs;
+        private final PaymentIdentities identities = mock(PaymentIdentities.class);
+        private final BrowserPageActs acts = mock(BrowserPageActs.class);
+
+
+        private Fixture(State state) {
+            var preparation = mock(PurchasePreparationGrants.class);
+            var sites = new BrowserToolSites();
+            var grant = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, sites);
+            when(execution.id()).thenReturn(31L);
+            when(execution.treeRootId()).thenReturn(30L);
+            when(execution.conversationId()).thenReturn(12L);
+            when(preparation.usesChoice(execution)).thenReturn(true);
+            when(preparation.registered(execution)).thenReturn(true);
+            when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
+            when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+            when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
+            when(tabs.tabIds(any())).thenReturn(Optional.of(Set.of("T1")));
+            when(tabs.ledMoves(any())).thenReturn(Optional.of(0L));
+            when(tabs.openedBy(any(), eq("T1"))).thenReturn(Optional.of(state.opened != null || !"T1".equals(state.tab) ? Set.of("PAY") : Set.of()));
+            submit(state, grant, preparation, acts);
+
+            if (state.name().startsWith("UNSURE")) {
+                when(tabs.ledMoves(any())).thenReturn(Optional.of(1L));
+            }
+            when(tabs.directlyOpenedBy(any(), any(), any()))
+                .thenAnswer(call -> state.tab.equals(call.getArgument(1)) && call.getArgument(2).equals(state.opener));
+            when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget(state.tab, "", "https://" + state.page.site() + "/")));
+            var screen = new ScreenRead(state.tab, state.page, null, "https://" + state.page.site() + "/", state.page == SHEET ? "1" : "2")
+                .with(state.page == BLOCKED ? new PageDialogs(dialog(state), List.of()) : PageDialogs.NONE);
+            when(tabs.readAssigned(any(), any(), any(), any(), any())).thenReturn(screen);
+            when(tabs.answerDialog(any(), any(), any(), any(), any(), anyBoolean())).thenReturn(DialogAnswer.ANSWERED);
+            when(submissions.handAppApproval(any(), any())).thenReturn(true);
+            when(identities.request(any(), any(), any(), any(), any(), any(), any())).thenReturn(PaymentIdentityOutcome.REQUESTED);
+            when(tabs.read(any(), any(), any())).thenReturn(screen);
+            when(tabs.readLeavingAlerts(any(), any(), any())).thenReturn(screen);
+
+            var ownedSites = mock(BrowserOwnedSites.class);
+            when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
+            when(ownedSites.owns(any())).thenReturn(url -> false);
+            var browsers = mock(UserBrowserRevival.class);
+            when(browsers.ensureReachable(7L)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container"), false));
+            var logs = mock(RunWorkLogs.class);
+            when(logs.of(any(AgentExecution.class))).thenReturn(new WorkLogContext(7L, 1L, "아빠", null, 31L));
+            var control = mock(BrowserAgentControl.class);
+            when(control.status(any())).thenReturn(AgentControlStatus.ALLOWED);
+            var access = new BrowserToolAccess(mock(BrowserStartPolicy.class), browsers, mock(BrowserRefusalNotices.class), mock(BrowserTurnRequests.class),
+                TestBrowserScopes.none(), RESOURCES);
+            var frames = mock(BrowserRunFrames.class);
+            var trail = mock(TaskKnowledgeTrail.class);
+            var guard = mock(LoginScreenGuard.class);
+            var pages = new BrowserWorkPages();
+            var requests = mock(BrowserTabRequests.class);
+            tools = new McpBrowserTabTools(control, tabs, requests, sites, frames, null, access, grant, logs, trail, ownedSites, mock(EarlierLoginCards.class), guard,
+                TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
+                RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages);
+            if (state.page == BLOCKED) {
+                // 브라우저 서비스는 창에 막힌 화면을 누르지 않고 창을 알려 준다
+                when(acts.click(any(), any(), any(), any(), anyBoolean())).thenReturn(new PageClick(PageClick.Status.PAGE_CHANGED, "",
+                    new PageDialogs(dialog(state), List.of()), false));
+            }
+            var executions = mock(AgentExecutionRepository.class);
+            when(executions.findById(any())).thenReturn(Optional.of(execution));
+            payments = new McpPaymentTools(tools, mock(PaymentHandoffs.class), requests, executions);
+            identity = new McpPaymentIdentityTool(tools, grant, identities, mock(SimpleAuthRequests.class));
+            dialogs = new McpPurchaseDialogTool(tools, tabs, grant, RESOURCES);
+            tools.read(caller);
+        }
+
+
+        private void submit(State state, BrowserPurchaseGrant grant, PurchasePreparationGrants preparation, BrowserPageActs acts) {
+            var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, SHEET.document());
+            when(preparation.bind(any(), any(), any(), any(), anyBoolean())).thenReturn(Optional.of(bound));
+            when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
+            when(submissions.handVerification(any(), any())).thenReturn(true);
+            when(acts.assigned(any(), any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", state.opened));
+            var sheet = new ScreenRead("T1", SHEET, null, "https://shop.example.com/", "1");
+            grant.remember(caller, sheet);
+            if (state.prepared) {
+                grant.identityReady(caller, "example.com");
+            }
+            var sent = grant.submit(caller, PageActScreen.seen(sheet, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
+            assertThat(sent.refused()).isFalse();
+            // 제출하면 구매 허락을 거두고 결과를 기다린다
+            when(submissions.awaitingResult(execution)).thenReturn(true);
+            when(preparation.bind(any(), any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
+        }
+
+
+        private static PageDialog dialog(State state) {
+            return new PageDialog(state == State.PROMPT ? "prompt" : "confirm", "결제를 진행할까요?", state.tab, false);
+        }
+
+
+        private String read() {
+            return tools.read(caller).toString();
+        }
+
+
+        private String answer() {
+            return dialogs.call(caller, new DialogAnswerCall("결제를 진행할까요?", true, true)).toString();
+        }
+
+
+        private String identity(String arguments) {
+            return identity.call(caller, McpPaymentIdentityTool.callOf(JsonMapper.builder().build().readTree(arguments)).orElseThrow()).toString();
+        }
+    }
+}

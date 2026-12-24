@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.application.dto.PaymentWindow;
@@ -1224,15 +1225,17 @@ class BrowserPurchaseGrantTest {
         assertThat(outcome.body()).containsEntry("status", "checking_orders");
         assertThat(outcome.body().get("message").toString()).contains("browser_payment_identity", "다시 누르지 않는다");
         verify(submissions).sent(execution, claim, null);
-        assertThat(gate.windowToFinish(caller)).as("제출이 연 창을 아직 마치지 않았다").isTrue();
+        assertThat(gate.paymentStep(caller, auth)).as("제출이 연 창을 아직 마치지 않았다").isEqualTo(PaymentStep.IDENTITY);
         assertThat(gate.paymentDocument(caller, auth)).contains("example.test");
         assertThat(gate.paymentDocument(caller, seen)).as("주문서").isEmpty();
-        for (var again : List.of(gate.checkingOrders(caller).orElseThrow(),
-            gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> auth))) {
+        for (var again : List.of(gate.checkingOrders(caller, auth).orElseThrow(),
+            gate.submit(caller, PageActScreen.seen(auth, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> auth))) {
             assertThat(again.body()).as("결제 창을 마치기 전에는 주문 내역으로 보내지 않는다").containsEntry("status", "checking_orders")
-                .containsEntry("payment_window", true).hasEntrySatisfying("message", told -> assertThat(told.toString())
-                    .startsWith(RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)).contains("submission 없이"));
+                .containsEntry("payment_window", true).containsEntry("message", RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE));
         }
+        var paying = new ScreenRead("PAY", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S2", true, "", true, false), null, PRODUCT, "2");
+        assertThat(gate.checkingOrders(caller, paying).orElseThrow().body().get("message").toString()).as("확인을 받지 않는 인증 화면과 달리 결제 화면에서는 확인을 누르는 방법도 알린다")
+            .startsWith(RESOURCES.text(BrowserToolText.PURCHASE_WINDOW_MESSAGE)).contains("submission 없이");
         verify(acts, times(1)).assigned(eq(browserKey), any(), any(), any(), any(), any(), any());
         assertThat(gate.submittedTab(caller, "PAY")).isTrue();
         assertThat(gate.submittedTab(caller, "OTHER")).isFalse();
@@ -1251,10 +1254,10 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.submittedTab(caller, "PAY")).isFalse();
         when(submissions.awaitingResult(execution)).thenReturn(true);
         assertThat(gate.handPaymentWindow(caller, "PAY", true)).isTrue();
-        assertThat(gate.windowToFinish(caller)).as("넘긴 뒤").isFalse();
+        assertThat(gate.paymentStep(caller, auth)).as("넘긴 뒤").isEqualTo(PaymentStep.VERIFY);
         assertThat(gate.paymentDocument(caller, auth)).as("넘긴 뒤").isEmpty();
         assertThat(gate.claimPaymentWindow(caller)).as("넘긴 뒤").isEmpty();
-        assertThat(gate.checkingOrders(caller).orElseThrow().body()).as("넘긴 뒤에는 주문 내역을 본다").doesNotContainKey("payment_window");
+        assertThat(gate.checkingOrders(caller, auth).orElseThrow().body()).as("넘긴 뒤에는 주문 내역을 본다").doesNotContainKey("payment_window");
     }
 
 

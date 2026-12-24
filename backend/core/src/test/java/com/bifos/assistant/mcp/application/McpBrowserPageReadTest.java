@@ -1,8 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.PaymentStep;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
-import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -511,12 +511,12 @@ class McpBrowserPageReadTest {
     void readOnDueScreenWhileCheckingAsksForOrders() {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
+        when(purchase.awaitingResult(caller)).thenReturn(true);
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due"));
 
         assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
             .doesNotContain("다음 구매 단계", "browser_handoff");
-        when(purchase.submittedTab(caller, "A1")).thenReturn(true);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         when(purchase.paymentDocument(any(), any())).thenReturn(Optional.of("example.com"));
         assertThat(message(tools.read(caller))).as("낼 금액과 단추가 함께 보여도 결제 창의 안내가 먼저다").contains("browser_payment_identity", "승인한 금액");
         when(purchase.paymentDocument(any(), any())).thenReturn(Optional.empty());
@@ -530,8 +530,7 @@ class McpBrowserPageReadTest {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
-        when(purchase.windowToFinish(caller)).thenReturn(true);
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders", "payment_window", true))));
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         PageRead due = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due");
         PageRead other = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", true, false, "card_number");
         PageRead authentication = new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false, List.of(), false, "S1", true, "", false, true);
@@ -539,7 +538,7 @@ class McpBrowserPageReadTest {
         for (PageRead window : List.of(due, other, authentication)) {
             screenOn("A1", window);
             var read = tools.read(caller);
-            assertThat(message(read)).as(window.paymentRule()).contains("browser_payment_identity", "handoff=true", "결제 단추는 다시 누르지 않는다")
+            assertThat(message(read)).as(window.paymentRule()).contains("browser_payment_identity", "handoff=true", "결제 단추를 다시 누르지 않는다")
                 .doesNotContain("browser_handoff", "주문 내역을 열어");
             assertThat(text(read)).as(window.paymentRule()).doesNotContain("payment_handoff_required");
         }
@@ -551,7 +550,7 @@ class McpBrowserPageReadTest {
     void clickOnUnfinishedPaymentWindowLeadsToIdentityTool() {
         when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("A1", "", "https://pay.example.org/start")));
         when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.windowToFinish(caller)).thenReturn(true);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         screenOn("A1", new PageRead(PageReadStatus.OK, "pay.example.org", "결제", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기")), false, "S1", true, "", true, false, "payment_submit:due"));
 
@@ -577,7 +576,7 @@ class McpBrowserPageReadTest {
     @DisplayName("승인한 제출이 연 결제 창을 읽으면 결제 화면이나 인증 화면으로 보여도 바로 넘기라고 하지 않고 본인 정보를 넣는 도구를 알린다")
     void paymentWindowReadPointsToIdentityTool() {
         when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("A1", "", "https://pay.example.com/")));
-        when(purchase.submittedTab(caller, "A1")).thenReturn(true);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.IDENTITY);
         when(purchase.paymentDocument(any(), any())).thenReturn(Optional.of("shop.example.com"));
         when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
         for (boolean payment : List.of(true, false)) {
@@ -588,7 +587,7 @@ class McpBrowserPageReadTest {
         when(purchase.paymentDocument(any(), any())).thenReturn(Optional.empty());
         assertThat(text(tools.read(caller))).as("새로 생긴 결제 문서인지 모르면 값을 넣으라고 하지 않고 넘길 길을 알린다")
             .contains("handoff=true", "본인 정보를 넣을 수 없다", "결제 단추를 다시 누르지 않는다").doesNotContain("승인한 제출 뒤에 새로 열린 창이다");
-        when(purchase.submittedTab(caller, "A1")).thenReturn(false);
+        when(purchase.paymentStep(any(), any())).thenReturn(PaymentStep.VERIFY);
         assertThat(text(tools.read(caller))).contains("payment_handoff_required", "VERIFY");
     }
 
