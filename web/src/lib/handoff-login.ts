@@ -1,5 +1,6 @@
 import { HANDOFF_TAB_PATTERN } from "./handoff.ts";
 import {
+  isLoginPngDataUri,
   safeStepParts,
   type LoginAccount,
   type LoginCaptcha,
@@ -71,6 +72,7 @@ export type LoginProvider = {
   site: string;
   siteName: string;
   name: string;
+  faviconDataUri?: string;
 };
 
 export type LoginCardState = {
@@ -78,6 +80,7 @@ export type LoginCardState = {
   /** 카드 색을 고르는 이름표의 주소다. 옛 서버에는 없다. */
   markSite?: string;
   siteName: string;
+  faviconDataUri?: string;
   step: LoginStep;
   fields: LoginField[];
   notice: LoginNotice | null;
@@ -315,14 +318,23 @@ function safeActions(value: unknown): LoginApprovalAction[] | undefined {
 function safeProvider(value: unknown): LoginProvider | null | undefined {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object") return undefined;
-  const { site, siteName, name } = value as Record<string, unknown>;
+  const { site, siteName, name, faviconDataUri } = value as Record<
+    string,
+    unknown
+  >;
   if (
     !isText(site, 253) ||
     !isText(siteName, 253) ||
     !isText(name, LOGIN_OPTION_LENGTH)
   )
     return undefined;
-  return { site, siteName, name };
+  return { site, siteName, name, ...safeFavicon(faviconDataUri) };
+}
+
+/** Control Plane의 PNG 24 KiB 상한을 base64 주소 길이로 검사한다. */
+function safeFavicon(value: unknown) {
+  const maxLength = "data:image/png;base64,".length + ((24 * 1024) / 3) * 4;
+  return isLoginPngDataUri(value, maxLength) ? { faviconDataUri: value } : {};
 }
 
 /** 응답의 모양을 보고 계약 안이면 그 값을, 아니면 `null` 을 돌려준다. */
@@ -380,6 +392,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     site: row.site,
     siteName: row.siteName,
     ...(typeof row.markSite === "string" ? { markSite: row.markSite } : {}),
+    ...safeFavicon(row.faviconDataUri),
     step: row.step as LoginStep,
     fields: fields as LoginField[],
     notice: notice as LoginNotice | null,

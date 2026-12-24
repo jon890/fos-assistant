@@ -4330,6 +4330,13 @@ components:
           description: 카드 색과 글자 아이콘을 찾을 이름표의 등록 도메인이다. 이름표가 없으면 site와 같다. 입력과 저장에 쓰지 않는다
         siteName:
           type: string
+          description: 지금 웹이 그리는 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다.
+        publicSiteName:
+          type: string
+          description: 공개로 확인한 사이트 이름이다. 확인하지 못했거나 지금 웹이 그리는 이름표나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다.
+        faviconDataUri:
+          type: string
+          description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
         step:
           type: string
           enum:
@@ -4505,6 +4512,13 @@ components:
           type: string
         siteName:
           type: string
+          description: 지금 웹이 그리는 제공자 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다.
+        publicSiteName:
+          type: string
+          description: 공개로 확인한 제공자 이름이다. 확인하지 못했거나 지금 웹이 그리는 이름표나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다.
+        faviconDataUri:
+          type: string
+          description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
         name:
           type: string
     HandoffCloseRequest:
@@ -4543,6 +4557,7 @@ components:
         siteName:
           type: string
           nullable: true
+          description: CONTINUE일 때 이어 가는 메시지에 쓰는 등록 도메인 또는 플러그인 이름
     AttachmentView:
       type: object
       required: [id, originalName, contentType, byteSize, visible, expiresAt]
@@ -5497,7 +5512,11 @@ components:
           type: string
           nullable: true
           maxLength: 100
-          description: Control Plane 이 낸 넘기기의 사이트 이름(사이트 연결 인자나 남긴 탭의 지금 주소로 정한다). 100자를 넘으면 서버가 앞 100자만 남긴다. 닫힌 로그인 카드는 카드를 띄울 때 확인한 사이트의 이름이다. 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
+          description: Control Plane 이 낸 넘기기의 이름표나 등록 도메인이다. 100자를 넘으면 서버가 앞 100자만 남긴다. 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
+        publicSiteName:
+          type: string
+          nullable: true
+          description: 공개로 확인한 사이트 이름이다. 확인하지 못했거나 siteName과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다
     ConnectionCardView:
       type: object
       required: [connectorId, connectorTitle, status, saved, available, oauth, fields]

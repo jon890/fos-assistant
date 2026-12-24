@@ -51,6 +51,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -169,6 +170,24 @@ class BrowserLoginsTest {
             credentials.wipe();
             return SaveOutcome.SAVED;
         });
+    }
+
+
+    @Test
+    @DisplayName("카드는 공개 표시를 750밀리초까지만 기다리고 시간이 지나도 공개 확인은 계속한다")
+    void limitsWaitForPublicDisplay() throws Exception {
+        UUID key = UUID.randomUUID();
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        @SuppressWarnings("unchecked")
+        CompletableFuture<Void> unfinished = mock(CompletableFuture.class);
+        when(unfinished.get(750, TimeUnit.MILLISECONDS)).thenThrow(new TimeoutException());
+        logins.entry(OWNER, key).orElseThrow().siteDisplayReads.put("nid.naver.com", unfinished);
+
+        logins.awaitSiteDisplay(OWNER, key, "nid.naver.com");
+
+        verify(unfinished).get(750, TimeUnit.MILLISECONDS);
+        verify(unfinished, never()).cancel(true);
+        verify(unfinished, never()).cancel(false);
     }
 
 

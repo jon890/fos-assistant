@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.SiteDisplayCandidate;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,6 +39,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -69,8 +71,11 @@ public class BrowserLoginDriver {
     private final BrowserWorkPages workPages;
     private final LoginReads reads;
     private final BrowserLoginLink service;
+    private final SiteDisplayRefresh siteDisplays;
     /** 닫지 않은 브라우저 확인 창이 떠 있는 로그인 탭이다. 화면 안정 기다림이 그 탭을 더 읽지 않는다. 로그인 탭의 확인 창 받기가 적는다. */
     private final Set<String> dialogTabs = ConcurrentHashMap.newKeySet();
+    /** 판단이 로그인 화면으로 본 호스트의 공개 확인이다. 같은 호스트에서 진행 중인 확인은 한 번만 둔다. */
+    private final Map<String, CompletableFuture<?>> judgedDisplays = new ConcurrentHashMap<>();
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
@@ -218,6 +223,68 @@ public class BrowserLoginDriver {
                 return null;
             }
         });
+    }
+
+
+    /**
+     * 기존 판단이 로그인 화면으로 본 탭의 공개 표시를 예약한다. 전용 로그인 창이 아니어도 그 판단이 본 탭이면 읽는다. 로그인 화면이 아니거나 호스트가 사이트의
+     * 것이 아니면 빈 값이다. 같은 호스트의 진행 중 확인이 있으면 그 확인을 돌려준다.
+     */
+    CompletableFuture<?> noteJudgedScreen(Long userId, String tabId, String site, String host, LoginJudgment judgment) {
+        if (userId == null || tabId == null || host == null || host.isBlank() || !LoginPages.readable(judgment) || !LoginSites.belongs(host, site)) {
+            return null;
+        }
+        CompletableFuture<?> current = judgedDisplays.get(host);
+        if (current != null && !current.isDone()) {
+            return current;
+        }
+        CompletableFuture<?> started = siteDisplays.start(site, host, () -> reads.with(userId, target -> judgedDisplay(userId, target, tabId, site, host)));
+        if (started.isDone()) {
+            return started;
+        }
+        judgedDisplays.put(host, started);
+        started.whenComplete((done, error) -> judgedDisplays.remove(host, started));
+        return started;
+    }
+
+
+    /** 그 호스트에서 아직 끝나지 않은 공개 확인이다. 없으면 빈 값이다. */
+    CompletableFuture<?> judgedDisplay(String host) {
+        if (host == null) {
+            return null;
+        }
+        CompletableFuture<?> current = judgedDisplays.get(host);
+        return current == null || current.isDone() ? null : current;
+    }
+
+
+    /** 판단이 본 탭의 후보를 읽는다. 전용 창이면 {@code login}, 그 판단의 작업 탭이면 {@code work} 다. */
+    private SiteDisplayCandidate judgedDisplay(Long userId, Target target, String tabId, String site, String host) {
+        String purpose = reads.purpose(userId, tabId, BrowserScreenLink.LOGIN);
+        JsonNode result = service.call(target, BrowserLoginLink.Action.SITE_DISPLAY,
+            Map.of("tabId", tabId, "purpose", purpose, "site", site, "host", host));
+        return candidate(result);
+    }
+
+
+    private static SiteDisplayCandidate candidate(JsonNode result) {
+        List<String> icons = new ArrayList<>();
+        JsonNode values = result.path("iconUrls");
+        if (values.isArray()) {
+            for (JsonNode value : values) {
+                if (value.isString() && value.asString().length() <= 2_048) {
+                    icons.add(value.asString());
+                    if (icons.size() == 3) {
+                        break;
+                    }
+                }
+            }
+        }
+        String name = result.path("siteName").asString(null);
+        if (name != null && name.codePointCount(0, name.length()) > 256) {
+            name = null;
+        }
+        return name == null && icons.isEmpty() ? null : new SiteDisplayCandidate(name, icons);
     }
 
 

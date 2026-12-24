@@ -24,6 +24,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -76,11 +77,12 @@ class HandoffLoginDoneTest {
     private final ReloginGate gate = mock(ReloginGate.class);
     private final HandoffLoginTurns turns = mock(HandoffLoginTurns.class);
     private final HandoffOpenings openings = mock(HandoffOpenings.class);
+    private final HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final HandoffLogins api = new HandoffLogins(actions, logins, gate, mock(HandoffRelogins.class), mock(LoginApprovals.class),
         mock(ProviderLogins.class), turns, mock(SimpleAuths.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()),
         mock(LoginCardFollow.class), mock(HandoffButtons.class), openings, mock(ConversationNotices.class), mock(AppUserRepository.class),
-        transactions, new TrackingBackgroundTasks());
+        transactions, new TrackingBackgroundTasks(), displays);
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final CountDownLatch judging = new CountDownLatch(1);
     private final CountDownLatch release = new CountDownLatch(1);
@@ -96,6 +98,7 @@ class HandoffLoginDoneTest {
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
         when(gate.enterCard(anyLong())).thenReturn(true);
         when(turns.touched(any())).thenReturn(true);
+        when(displays.decorate(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         doAnswer(call -> {
             call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
             return null;
