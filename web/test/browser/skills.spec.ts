@@ -465,11 +465,9 @@ test("규칙에 어긋난 스킬은 저장 요청을 보내지 않고 한국어 
     await page.getByRole("button", { name: "저장", exact: true }).click();
 
     await expect(
-      page
-        .getByRole("alert")
-        .filter({
-          hasText: "스킬은 에이전트마다 최대 30개까지 만들 수 있어요.",
-        }),
+      page.getByRole("alert").filter({
+        hasText: "스킬은 에이전트마다 최대 30개까지 만들 수 있어요.",
+      }),
     ).toBeVisible();
     expect(puts).toEqual([]);
   });
