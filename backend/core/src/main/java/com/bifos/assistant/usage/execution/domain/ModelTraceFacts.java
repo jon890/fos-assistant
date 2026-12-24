@@ -15,6 +15,7 @@ import java.time.Instant;
  * @param inputTokens 캐시 버킷까지 더한 전체 입력 토큰. 모르면 null
  * @param outputTokens 출력 토큰. 모르면 null
  * @param cacheReadTokens 캐시 읽기 토큰. 모르면 null
+ * @param extras 따로 된 칸이 없는 토큰과 도구 설명 읽기 수. 종료 표식은 모두 모름이다
  * @param occurredAt 왕복이 끝난 시각. 종료 표식과 끝을 모르는 왕복은 시작 시각
  */
 public record ModelTraceFacts(
@@ -28,6 +29,7 @@ public record ModelTraceFacts(
     Long inputTokens,
     Long outputTokens,
     Long cacheReadTokens,
+    ModelCallExtras extras,
     Instant occurredAt) {
 
     /** 같은 기록인지 가리는 요청 키다. 종료 표식은 {@link ExecutionEvent#MODEL_TURN_END_KEY} 다. */

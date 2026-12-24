@@ -425,6 +425,8 @@ function questionCard(answerExecutionId: number) {
   };
   const subtask: TaskCard["subtasks"][number] = {
     subtaskId: 1,
+    offerIds: [],
+    lastStepAt: null,
     name: "가계부에 넣기",
     agent: LEDGER,
     state: "NEEDS_ACTION",

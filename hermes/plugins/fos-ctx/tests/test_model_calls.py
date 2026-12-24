@@ -22,16 +22,18 @@ ORDINARY = "fos-00000000-0000-4000-8000-000000000003"
 QUALITY_PATH = "/internal/hermes/quality-model-calls"
 TRACE_PATH = "/internal/hermes/model-trace"
 # backend `ModelTraceEndpointTest.VECTOR_SIG` 와 같은 값이다. key 는 도구 판정 확인 값과 같다.
-TRACE_VECTOR_SIG = "f9ec837ed1ef53a5beec1180c534d2fa1bd59af53ed7a56f0e4a56a2172017db"
+TRACE_VECTOR_SIG = "7e58dafa1750ee8d8083f262b6334d0422ec68d26cfb12d92ccd5749905cb3ce"
 TRACE_FIELDS = {"kind", "root_session_id", "session_id", "turn_id", "request_id", "sequence", "started_at",
-                "ended_at", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens", "expected", "sig"}
+                "ended_at", "duration_ms", "input_tokens", "output_tokens", "cache_read_tokens",
+                "reasoning_tokens", "cache_write_tokens", "describe_calls", "expected", "sig"}
 
 
 def vector_record():
     return {"kind": "model_call", "root_session_id": base.POLICY_VECTOR_ROOT, "session_id": base.POLICY_VECTOR_SESSION,
             "turn_id": "a" * 64, "request_id": "b" * 64, "sequence": 2, "started_at": 1765000000000,
             "ended_at": 1765000001500, "duration_ms": 1500, "input_tokens": 1200, "output_tokens": 80,
-            "cache_read_tokens": 0, "expected": None}
+            "cache_read_tokens": 0, "reasoning_tokens": 30, "cache_write_tokens": 0, "describe_calls": 1,
+            "expected": None}
 
 
 class ModelCallsTest(base.PluginFixture):
@@ -139,6 +141,27 @@ class ModelCallsTest(base.PluginFixture):
         self.assertNotIn("저장하면 안 되는 글", json.dumps(server.bodies, ensure_ascii=False))
         self.assertEqual(server.headers[0]["Authorization"], "Bearer " + base.FAKE_MCP_CREDENTIAL)
 
+    def test_round_trip_carries_reasoning_cache_write_and_describe_calls(self):
+        """왕복 기록에 추론 토큰, 캐시 쓰기 토큰, 그 응답이 부른 도구 설명 읽기 수를 담고 도구 인자는 담지 않는다."""
+        server = FakeControlPlane()
+        self.addCleanup(server.close)
+        context = {"HERMES_SESSION_PLATFORM": "api_server", "HERMES_SESSION_CHAT_ID": ORDINARY}
+        env, modules = self.hermes(server, context, SimpleNamespace(active=False))
+        tool = lambda name: SimpleNamespace(name=name, arguments='{"q": "저장하면 안 되는 인자"}')
+        described = SimpleNamespace(tool_calls=[tool("tool_describe"), tool("terminal"), tool("tool_describe")])
+        with env, modules:
+            self.api(ORDINARY, "turn", "r1", assistant_message=described,
+                     usage={"prompt_tokens": 1200, "output_tokens": 90, "cache_read_tokens": 0, "cache_write_tokens": 700,
+                            "reasoning_tokens": 60})
+            self.api(ORDINARY, "turn", "r2", assistant_message=SimpleNamespace(tool_calls=None))
+            self.api(ORDINARY, "turn", "r3", usage=None)
+            records = self.trace_records(server, 3)
+
+        fields = ("reasoning_tokens", "cache_write_tokens", "describe_calls")
+        self.assertEqual([tuple(r[name] for name in fields) for r in records],
+                         [(60, 700, 2), (None, 0, 0), (None, None, None)])
+        self.assertNotIn("저장하면 안 되는 인자", json.dumps(server.bodies, ensure_ascii=False))
+
     def test_native_child_reports_its_own_session_under_the_root(self):
         """Hermes 하위 에이전트의 왕복은 루트와 함께 자식 session 으로 보낸다. 압축으로 바뀐 session 은 원래 루트로 보낸다."""
         server = FakeControlPlane()
@@ -182,7 +205,8 @@ class ModelCallsTest(base.PluginFixture):
         """왕복 기록의 서명이 backend 테스트와 같은 확인 값을 낸다."""
         self.assertEqual(self.model_calls.sign_record(base.POLICY_VECTOR_KEY, vector_record()), TRACE_VECTOR_SIG)
         message = "\n".join(["v1-model-trace", "model_call", base.POLICY_VECTOR_ROOT, base.POLICY_VECTOR_SESSION,
-                             "a" * 64, "b" * 64, "2", "1765000000000", "1765000001500", "1500", "1200", "80", "0", ""])
+                             "a" * 64, "b" * 64, "2", "1765000000000", "1765000001500", "1500", "1200", "80", "0",
+                             "30", "0", "1", ""])
         expected = hmac.new(base.POLICY_VECTOR_KEY.encode(), message.encode(), hashlib.sha256).hexdigest()
         self.assertEqual(TRACE_VECTOR_SIG, expected)
 
@@ -192,7 +216,9 @@ class CacheReadTest(base.PluginFixture):
 
     def setUp(self):
         super().setUp()
-        self.cache = sys.modules[self.plugin.__name__ + ".model_calls"].cache_read_tokens
+        module = sys.modules[self.plugin.__name__ + ".model_calls"]
+        self.cache = lambda usage, provider, mode: module._tokens(
+            usage, "cache_read_tokens", provider, mode, module.ZERO_CACHE_READ_ROUTES)
 
     def test_anthropic_messages_miss_and_hit(self):
         """Anthropic Messages 의 미적중 응답(캐시 읽기 0)은 0, 적중 응답은 읽은 토큰 수다."""
@@ -218,3 +244,14 @@ class CacheReadTest(base.PluginFixture):
         self.assertEqual(self.cache({"cache_read_tokens": 7}, "openrouter", "chat_completions"), 7)
         self.assertIsNone(self.cache(None, "anthropic", "anthropic_messages"))
         self.assertIsNone(self.cache({"cache_read_tokens": "0"}, "anthropic", "anthropic_messages"))
+
+    def test_reasoning_and_cache_write_trust_zero_on_their_own_routes(self):
+        """추론 0 은 OpenAI Responses 에서만, 캐시 쓰기 0 은 Anthropic Messages 에서만 0 이고 나머지는 모름이다."""
+        module = sys.modules[self.plugin.__name__ + ".model_calls"]
+        zero = {"reasoning_tokens": 0, "cache_write_tokens": 0}
+        for name, routes, trusted in [("reasoning_tokens", module.ZERO_REASONING_ROUTES, "openai-codex"),
+                                      ("cache_write_tokens", module.ZERO_CACHE_WRITE_ROUTES, "anthropic")]:
+            for provider, mode in [("anthropic", "anthropic_messages"), ("openai-codex", "codex_responses"),
+                                   ("openrouter", "anthropic_messages")]:
+                with self.subTest(name=name, provider=provider):
+                    self.assertEqual(module._tokens(zero, name, provider, mode, routes), 0 if provider == trusted else None)
