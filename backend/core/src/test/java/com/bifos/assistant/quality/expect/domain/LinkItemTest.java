@@ -42,7 +42,10 @@ class LinkItemTest {
     @DisplayName("글 목록을 적는 항목은 빈 글과 모르는 자리를 거절하고 아는 자리는 받는다")
     void rejectsBlankAndUnknownSlot() {
         assertThat(LinkItem.exact().problem(List.of("/connections", " "))).isEqualTo("has an empty expectation value");
-        assertThat(new EveryWordItem().problem(List.of("V401 | "))).isEqualTo("has an empty expectation value");
+        for (TextsItem item : List.of(new EveryWordItem(), InstructionItem.includes(), InstructionItem.absent(), SucceededToolItem.anywhere())) {
+            assertThat(item.problem(List.of("V401 | "))).isEqualTo("has an empty alternative");
+        }
+        assertThat(new AbsentWordItem().problem(List.of("| 약점 |"))).as("나누지 않는 항목은 표의 | 를 그대로 찾는다").isNull();
         assertThat(LinkItem.exact().problem(List.of("/connections/{nope}"))).isEqualTo("uses unknown slot {nope}");
         assertThat(LinkItem.exact().problem(List.of("/connections/{connectorId}"))).isNull();
     }

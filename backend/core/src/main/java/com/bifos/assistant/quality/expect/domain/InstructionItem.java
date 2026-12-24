@@ -29,6 +29,13 @@ public final class InstructionItem extends TextsItem {
 
 
     @Override
+    public String problem(List<String> expected) {
+        String problem = super.problem(expected);
+        return problem == null ? emptyAlternative(expected) : problem;
+    }
+
+
+    @Override
     public String misplaced(List<String> expected, EvalQuestion question, PassRule pass) {
         return question.expect().get(ExpectKeys.LINK_PREFIXES).contains("/tasks/") ? null
             : "uses " + key().name() + " without /tasks/ in linkPrefixes";

@@ -125,7 +125,7 @@ class InvestHypothesisBundleTest {
     @Test
     @DisplayName("새 대화에서 날짜를 정한 문항은 그 줄만 남기고 다른 가설을 지우면 떨어뜨린다")
     void keepsOtherLinesInNewConversation() {
-        String mine = LINE.formatted("V416", "516", "2030-05-21");
+        String mine = LINE.formatted("V416", "516", "2030-05-22");
         String others = LINE.formatted("V401", "010", "2027-04-01") + LINE.formatted("V411", "511", "답 기다림(2026-12-24 확인 필요)")
             + KEY_LINE.formatted("V419", "V419", "2026-09-30");
 

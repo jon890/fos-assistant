@@ -14,8 +14,7 @@ abstract class TextsItem extends ExpectItem<List<String>> {
     @Override
     public String problem(List<String> expected) {
         for (String value : expected) {
-            // 글에 든 | 는 나눔 표시다. 양끝이나 이어진 | 는 빈 말을 만들어 어느 답에나 맞는다
-            if (alternatives(value).anyMatch(String::isBlank)) {
+            if (value.isBlank()) {
                 return "has an empty expectation value";
             }
             String slot = SlotNames.problem(value);
@@ -24,6 +23,12 @@ abstract class TextsItem extends ExpectItem<List<String>> {
             }
         }
         return null;
+    }
+
+
+    /** {@code |} 로 나누는 항목만 부른다. 양끝이나 이어진 {@code |} 는 빈 말을 만들어 어느 답에나 맞는다. */
+    static String emptyAlternative(List<String> expected) {
+        return expected.stream().flatMap(TextsItem::alternatives).anyMatch(String::isBlank) ? "has an empty alternative" : null;
     }
 
 

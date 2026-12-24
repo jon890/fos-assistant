@@ -239,7 +239,7 @@ test("투자 가설의 예약 문항은 스킬의 예약 지시문을 그대로 
   const guide = readFileSync(
     join(
       REPO_ROOT,
-      "connectors/tossinvest/skills/investment-hypothesis/references/watch.md",
+      "connectors/tossinvest/skills/investment-hypothesis/references/record.md",
     ),
     "utf8",
   );
