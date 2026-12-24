@@ -17,6 +17,7 @@ export interface AttendeeResource {
 
 export interface EventResource {
   id?: unknown;
+  etag?: unknown;
   status?: unknown;
   summary?: unknown;
   description?: unknown;

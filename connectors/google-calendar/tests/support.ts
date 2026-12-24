@@ -214,6 +214,7 @@ export const timed = (
   to: string,
 ) => ({
   id,
+  etag: `"${id}-v1"`,
   status: "confirmed",
   summary,
   start: { dateTime: from },

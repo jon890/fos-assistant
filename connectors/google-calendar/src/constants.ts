@@ -35,6 +35,11 @@ export const LOCATION_MAX_CHARS = 300;
 export const MEMO_MAX_CHARS = 5_000;
 export const NAME_MAX_CHARS = 200;
 export const GUESTS_MAX = 30;
+/**
+ * 일정 목록 결과 전체의 상한이다. Hermes 가 재는 길이(JSON 으로 두 번 감싼 길이)로 센다.
+ * MCP 결과가 50,000자를 넘으면 Hermes 가 앞부분만 모델에 보이므로, 그 아래에 Hermes 가 감싸는 칸의 여유를 남긴다.
+ */
+export const EVENTS_RESULT_MAX_LENGTH = 40_000;
 
 /** 경로에 넣는 값이다. 캘린더 ID 는 이메일 모양이고 `#` 이 들 수 있어 넣을 때 인코딩한다. */
 export const CALENDAR_ID = /^[^\s/\\?%\x00-\x1f\x7f]{1,254}$/;

@@ -7,6 +7,7 @@ import {
   EVENT_ID,
   EVENTS_DEFAULT,
   EVENTS_MAX,
+  EVENTS_RESULT_MAX_LENGTH,
   PAGE_SIZE,
   QUERY_MAX_CHARS,
   TIME_ZONE,
@@ -21,6 +22,8 @@ import {
   eventDetail,
   eventSummary,
   type EventSummary,
+  fitEvents,
+  measuredLength,
   NOTICE,
   sortKey,
 } from "./events.ts";
@@ -191,15 +194,22 @@ export function registerReadTools(register: RegisterTool) {
         const [a, b] = [sortKey(left), sortKey(right)];
         return a === b ? 0 : a < b ? -1 : 1;
       });
-      return {
+      // 결과가 어디서 잘려 보이더라도 빠진 것이 있다는 표시를 먼저 읽게 `truncated` 와 `unread` 를 `events` 앞에 둔다.
+      const result = {
         start_date: input.start_date,
         end_date: input.end_date,
         time_zone: TIME_ZONE,
-        events: events.slice(0, input.max_results),
-        truncated: list.truncated || events.length > input.max_results,
+        truncated: false,
         unread,
+        events: [] as EventSummary[],
         notice: NOTICE,
       };
+      result.events = fitEvents(
+        events.slice(0, input.max_results),
+        EVENTS_RESULT_MAX_LENGTH - measuredLength(result),
+      );
+      result.truncated = list.truncated || result.events.length < events.length;
+      return result;
     },
   );
 
