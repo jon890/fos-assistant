@@ -466,8 +466,13 @@ describe("바꾸지 않는 일정", () => {
       );
       expect(body).toMatchObject({ updated: true, verified: true });
 
-      const { summary, location, description, ...hidden } = dentist;
-      const closed = store.put(FAMILY, { ...hidden, visibility: "private" });
+      const closed = store.put(FAMILY, {
+        ...dentist,
+        summary: undefined,
+        location: undefined,
+        description: undefined,
+        visibility: "private",
+      });
       const refused = await call(
         DELETE,
         target(closed.etag, { calendar_id: FAMILY, title: "" }),
