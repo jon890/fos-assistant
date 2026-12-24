@@ -34,12 +34,14 @@ env:
 # main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
 # 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
 # PR 재실행이 새 커밋의 검사를 취소하지 않도록 PR 도 head 커밋마다 묶는다.
-# Ready 로 바꾼 실행은 같은 커밋의 Draft 실행이 끝나기를 기다리지 않게 묶음을 따로 둔다.
+# push 와 Ready 전환이 겹치면 같은 커밋의 실행이 둘 생기고, 둘 다 지금 PR 상태를 읽어 전체 검사를 돌았다(2026-12-24).
+# 어느 이벤트가 먼저 오든 뒤 실행도 지금 상태로 판정하므로 앞 실행을 취소하고 뒤 실행 하나만 남긴다.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
-      (github.event_name == 'pull_request' && format('{0}-{1}{2}', github.event.pull_request.number, github.event.pull_request.head.sha, github.event.action == 'ready_for_review' && '-ready' || ''))
+      (github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha))
       || (github.event_name == 'push' && github.sha) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # 경로 판정과 짧은 공개 정보 검사가 checkout을 공유한다. 필수 이름은 유지한다.
@@ -153,7 +155,7 @@ jobs:
           python-version-file: .tool-versions
       - name: 실제 plugin 왕복 시험의 Python 의존성
         if: env.BACKEND_MODULE != 'app-rest'
-        run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.4'
+        run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4'
       # gradle/actions v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다.
       # 사용자 결정(2026-12-01)으로 받아들였다. 다른 job 의 setup-gradle 도 같은 커밋을 쓴다.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
@@ -780,7 +782,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions
-      - run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.4' 'Pillow==12.3.0'
+      - run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4' 'Pillow==12.3.0'
       - name: 합성 DOM 회귀용 Chrome 설치 확인
         run: |
           test -x /usr/bin/google-chrome || { echo '합성 DOM 회귀에 실제 Chrome 설치가 필요합니다.' >&2; exit 1; }
@@ -817,7 +819,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions
-      - run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.4' 'Pillow==12.3.0'
+      - run: python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4' 'Pillow==12.3.0'
       # Python 테스트가 커넥터의 생성 entry(dist)와 node_modules 를 읽는다. 예전에는 같은 job 의
       # 커넥터 묶음 검사가 남긴 것을 썼지만, job 을 나눈 뒤에는 새 checkout 에서 직접 만든다.
       - name: Python 테스트가 쓰는 커넥터 의존성과 entry 준비
