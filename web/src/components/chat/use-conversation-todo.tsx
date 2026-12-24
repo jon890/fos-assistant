@@ -345,7 +345,6 @@ export function useConversationTodo({
     shownAnswers,
     setPanelTarget,
     setDraft,
-    hasMessage: (messageId) => turns.some((turn) => turn.id === messageId),
     shownMessage: (messageId) =>
       visibleTurns(turns, selectedVersions).visible.some(
         ({ turn }) => turn.id === messageId,

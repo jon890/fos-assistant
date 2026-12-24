@@ -11,8 +11,8 @@ import java.util.UUID;
  */
 public record ChoiceConsent(UUID id, String store, String coupon, ConsentState state, UUID lookupId) {
     public ChoiceConsent {
-        LastChoice.text(store);
-        LastChoice.text(coupon);
+        LastChoice.text(store, "store");
+        LastChoice.text(coupon, "coupon");
         if (id == null || state == null || lookupId == null) {
             throw new IllegalArgumentException("invalid purchase consent");
         }

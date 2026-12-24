@@ -143,31 +143,11 @@ public class ChildExecutionRunner {
     /**
      * 부모 없이 다른 에이전트의 실행 하나를 끝까지 돌린다. 사람이 {@code /} 목록으로 전문 에이전트의 스킬을 맡긴 길이다(비서 중심 대화 스펙
      * REQ10). 대화 turn 을 열지 않고, 실행 줄은 지난 {@code @} 맡김과 같은 모양(부모 없음, 대화의 에이전트와 다름)에 위임 키를 적는다.
-     * 자식의 답처럼 {@code chat_message} 에 넣지 않고 그 결과는 깨우기가 대화에 전한다.
+     * 자식의 답처럼 {@code chat_message} 에 넣지 않고 그 결과는 깨우기가 대화에 전한다. 정해 둔 session 으로 돌고 Hermes 가 알려 준 session 을 함께
+     * 돌려준다.
      *
      * @param agent {@link #startableAgent} 를 지난 에이전트
-     */
-    public ChildResult runUnparented(
-        CurrentUser user,
-        Conversation conversation,
-        Agent agent,
-        String task,
-        DelegationKey delegationKey,
-        ModelTier tier,
-        boolean unattended,
-        Consumer<AgentExecution> onStarted,
-        BiConsumer<AgentExecution, String> onSubmitted,
-        BooleanSupplier cancelled) {
-        return runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onStarted, onSubmitted,
-            cancelled, false, null, new RunOrigin(unattended, unattended)).result();
-    }
-
-
-    /**
-     * {@link #runUnparented(CurrentUser, Conversation, Agent, String, DelegationKey, ModelTier, boolean, Consumer, BiConsumer, BooleanSupplier)}
-     * 와 같되 정해 둔 session 으로 돌고 Hermes 가 알려 준 session 을 함께 돌려준다. 맡긴 답이 없는 하위 작업({@code /} 스킬로 맡긴 일)이 쓴다.
-     *
-     * @param known 부르는 쪽이 아는 출처. 질문을 올린 뒤 재개하는 일은 {@code unattended} 가 거짓이어도 참일 수 있다
+     * @param known 부르는 쪽이 아는 출처. 이어받을 부모가 없어 평가인지도 이 값이 정한다. 질문을 올린 뒤 재개하는 일은 {@code unattended} 가 거짓이어도 참일 수 있다
      */
     public AgentRun runUnparented(
         CurrentUser user,

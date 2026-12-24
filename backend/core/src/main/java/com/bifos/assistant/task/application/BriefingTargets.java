@@ -144,7 +144,8 @@ class BriefingTargets implements BriefingDelegateGuides {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
                 return false;
             }
-            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context.withStops(stops), check -> {
+            boolean evaluation = briefing.map(Task::evaluation).orElse(false);
+            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context.withStops(stops), evaluation, check -> {
                 if (!link.test(check.id(), check.conversationId())) {
                     throw new IllegalStateException("morning briefing could not link its task run");
                 }

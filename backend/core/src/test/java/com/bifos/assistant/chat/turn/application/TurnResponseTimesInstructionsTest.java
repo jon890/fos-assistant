@@ -29,6 +29,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 /** 제출할 때 보낸 지침의 크기를 적고, 적지 못해도 제출을 막지 않는 것을 고정한다. */
 class TurnResponseTimesInstructionsTest {
@@ -38,6 +39,7 @@ class TurnResponseTimesInstructionsTest {
     private final ResponseTimeRecorder recorder = mock(ResponseTimeRecorder.class);
     private final TurnResponseTimes times = new TurnResponseTimes(recorder, mock(ResponseTimeLedger.class),
         mock(ChatMessageRepository.class), new InstructionHeadings(), Clock.systemUTC());
+    private ResponseTiming timing;
 
 
     @Test
@@ -65,6 +67,28 @@ class TurnResponseTimesInstructionsTest {
 
 
     @Test
+    @DisplayName("측정의 트랜잭션을 열거나 커밋하지 못해도 turn 을 막지 않고 원래 오류를 가리지 않는다")
+    void failedMeasurementDoesNotStopTurn() {
+        RuntimeException lost = new CannotCreateTransactionException("DB 연결을 얻을 수 없다");
+        doThrow(lost).when(recorder).open(any(), any());
+        doThrow(lost).when(recorder).prep(any(), any());
+        doThrow(lost).when(recorder).firstDisplay(any(), any());
+        doThrow(lost).when(recorder).firstAnswer(any(), any());
+        doThrow(lost).when(recorder).firstDisplayOfParent(any(), any());
+
+        assertThatCode(() -> {
+            PendingTurn pending = submit(ResponseTimeMode.ANY_USER, "지침");
+            times.streamed(pending);
+            times.end(timing);
+            times.cardShown(8L);
+        }).doesNotThrowAnyException();
+
+        verify(recorder).firstAnswer(eq(7L), any());
+        verify(recorder).firstDisplayOfParent(eq(8L), any());
+    }
+
+
+    @Test
     @DisplayName("응답 시간을 재지 않는 turn 은 지침의 크기도 적지 않는다")
     void untimedTurnRecordsNothing() {
         submit(ResponseTimeMode.NONE, "지침");
@@ -73,15 +97,18 @@ class TurnResponseTimesInstructionsTest {
     }
 
 
-    private void submit(ResponseTimeMode mode, String instructions) {
+    private PendingTurn submit(ResponseTimeMode mode, String instructions) {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(7L);
         when(execution.submittedAt()).thenReturn(SENT.plusSeconds(1));
         RunCommand command = mock(RunCommand.class);
         when(command.instructions()).thenReturn(instructions);
         try (PrepTimer timer = PrepTimer.begin()) {
-            times.open(new ResponseTiming(mode, SENT, null, timer), 7L);
-            times.submitted(new PendingTurn(null, null, null, command, execution, null, null, null, null));
+            timing = new ResponseTiming(mode, SENT, null, timer);
+            times.open(timing, 7L);
+            PendingTurn pending = new PendingTurn(null, null, null, command, execution, null, null, null, null);
+            times.submitted(pending);
+            return pending;
         }
     }
 }

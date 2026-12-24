@@ -72,6 +72,20 @@ function guests(event: EventResource) {
   );
 }
 
+/**
+ * 다른 사람이 함께하는 일정인가. 참석자 목록이 가려진 초대도 든다. 이때 나만 보이고 주최자는 내가 아니다.
+ */
+export function hasOtherGuests(event: EventResource) {
+  return (
+    guests(event).length > 0 ||
+    event.attendeesOmitted === true ||
+    (Array.isArray(event.attendees) &&
+      event.attendees.length > 0 &&
+      !!event.organizer &&
+      event.organizer.self !== true)
+  );
+}
+
 /** 목록과 상세가 함께 쓰는 칸이다. 뜻이 없는 칸은 빼서 목록을 짧게 한다. */
 export function eventSummary(event: EventResource, calendar: Calendar) {
   const busy = busyOnly(event, calendar);
@@ -80,7 +94,7 @@ export function eventSummary(event: EventResource, calendar: Calendar) {
     : undefined;
   return {
     id: typeof event.id === "string" ? event.id : null,
-    // 일정의 버전 값이다. 따옴표까지 값의 일부라 다듬지 않고 받은 그대로 준다.
+    // 일정의 버전 값이다. 고치기와 지우기에 그대로 돌려받아 읽은 뒤 바뀐 일정을 덮어쓰지 않는 조건으로 쓴다. 따옴표까지 값의 일부라 다듬지 않는다.
     etag: typeof event.etag === "string" ? event.etag : null,
     calendar_id: calendar.id,
     calendar: calendar.name,
@@ -95,7 +109,7 @@ export function eventSummary(event: EventResource, calendar: Calendar) {
     ...(typeof event.eventType === "string" && event.eventType !== "default"
       ? { type: cut(event.eventType, 40) }
       : {}),
-    ...(guests(event).length > 0 ? { has_other_guests: true } : {}),
+    ...(hasOtherGuests(event) ? { has_other_guests: true } : {}),
     ...(typeof self?.responseStatus === "string"
       ? { my_response: cut(self.responseStatus, 40) }
       : {}),
@@ -123,6 +137,8 @@ const LINK_PREFIXES = [
   "https://www.google.com/calendar/",
   "https://calendar.google.com/",
 ];
+
+export type EventDetail = ReturnType<typeof eventDetail>;
 
 /** 일정 하나의 상세다. */
 export function eventDetail(event: EventResource, calendar: Calendar) {
