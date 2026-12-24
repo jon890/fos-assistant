@@ -99,6 +99,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         Map<String, Object> body = new LinkedHashMap<>();
         judged(body, rules);
         boolean photo = operation == ServiceOperation.SCREEN_SCREENSHOT;
+        if (!photo && rules.find() != null) {
+            body.put("find", rules.find());
+        }
         return reply(operation, client.call(operation, target.containerId(), target.cdp(), DEADLINE, true, TOOL, json(body)),
             rules.ownedSites(), result -> readScreen(result, photo));
     }

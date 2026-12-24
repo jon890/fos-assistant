@@ -87,7 +87,7 @@ Control Plane 은 플러그인 이름이나 서비스를 모른다(`test/repo/co
 
 ### Control Plane
 
-`ConnectorAppearance` 에 `ConnectorRelease release` 를 더한다. `ConnectorRelease(String version, List<ConnectorChange> changes, String changelogUrl)` 이고 `ConnectorChange(String version, String date, List<String> items)` 다. 둘 다 `hermes/application/dto` 에 둔다.
+`ConnectorAppearance` 에 `ConnectorRelease release` 를 더한다. `ConnectorRelease(String version, List<ConnectorChange> changes, String changelogUrl)` 이고 `ConnectorChange(String version, String date, List<String> items)` 다. 둘 다 `hermes/domain` 에 둔다.
 버전과 바뀐 점은 카드에 보이는 겉모습이라 아이콘, 링크와 같은 길(`ConnectorManifest` → `ConnectorSummary` → `ConnectorView`)을 탄다. 운영 목록에서 빠진 연결이 받는 `NONE` 도 그대로 비어 있게 된다(REQ7).
 `hermes/infra` 의 새 `ConnectorReleases.read(item)` 이 위 표의 규칙을 다시 검사한다. 칸마다 틀리면 그 칸만 null 이고, 경고 로그에는 플러그인 번호와 칸 이름만 남긴다(`ConnectorAppearances.field` 와 같다). 날짜는 `LocalDate` 로 읽혀야 하고, 3개를 넘으면 틀린 것으로 본다.
 연결 목록 응답 `ConnectorView` 에 `version`, `changes`, `changelogUrl` 칸을 더한다. 없으면 null 이다.

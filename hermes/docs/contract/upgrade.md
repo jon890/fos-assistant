@@ -54,6 +54,25 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 ### 버전을 올릴 때 달라지는 계약
 
+#### v0.23.6의 연동 기준
+
+기준을 v0.23.6(commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`)으로 올렸다.
+이 버전은 여러 요청이 같은 순간에 provider plugin 을 읽을 때 등록이 지워지던 문제를 고쳤다. 저장소의 우회 코드는 되돌릴 수 있는 동안 남긴다.
+
+| 대상 | 달라진 것과 적용 |
+| --- | --- |
+| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 옛 이름으로도 동작하며 v0.27.0 전에 바꾼다. 계약 선언은 새 위치를 가리키고, 계약 테스트는 연결 파일을 따라간다 |
+| MCP 로거 | `tools.mcp_tool` 이 `tools.mcp.client` 가 됐다. 표준 출력 로그 정책은 두 이름을 모두 조용히 한다 |
+| 실패 글 | provider plugin 이 등록되지 않은 실행은 `Unknown provider` 로 답한다. 아래 실패 글 표가 갖는다 |
+| 내장 도구 | `feishu_doc`, `feishu_drive` toolset 이 core 에서 빠져 plugin 이 됐다 |
+| `execute_code` 승인 | `/v1/runs` 실행은 `approvals.unattended_mode` 를 보지 않고 승인을 요청한다. profile 에 `approvals.mode: off` 가 있으면 두 버전 모두 바로 승인된다. [실행 공간 승인 판정](sandbox.md#execute_code-의-승인-판정) |
+| `patch` 도구 | `mode` 가 인자에서 빠지고 인자 모양으로 편집 종류를 정한다. 본문만 있으면 V4A 패치다. fos-ctx 의 승인 guard 는 `mode` 를 보지 않고 본문의 경로를 검사하며, 계약 테스트가 이 판정을 본다 |
+| 기본 plugin | Hermes 가 `hermes-mobile-app-connector` 를 모든 profile 에 스스로 설치한다. 운영과 로컬 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막는다. 계약 테스트가 이 환경 값이 설치를 거절하는지 본다 |
+| 설정과 DB | 설정 버전이 54에서 56으로, session DB schema 가 33에서 34로 오른다. Hermes 는 내려가기를 지원하지 않으므로 올리기 전에 백업한다. 짧은 대화 하나로는 v0.23.5 로 되돌린 뒤에도 이어 가고 지울 수 있었다 |
+
+PyYAML 6.0.3 과 `mcp` 2.3.0 고정은 v0.23.5 와 같다.
+공유 SSE 표본은 사건 이름과 칸을 v0.23.6 소스와 대조했고 내용은 그대로 쓴다.
+
 #### v0.23.5의 연동 기준
 
 운영 버전에 맞춰 기준을 v0.23.5(commit `a428f5344f777ccafe389c79d5b09384abef1437`)로 올렸다.
@@ -277,7 +296,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | 보조 provider 를 명시한 작업만 기본 모델로 넘어간다 | `_try_main_agent_model_fallback` |
 | 사진 보조 호출은 실행 provider 로 만들지 못하면 다른 provider 를 찾는다. 그래서 토큰 쓰기와 실행 전에 사진 판정 둘을 부른다 | `_vision_auto_route`, `agent/vision_message_prep.py` 의 `_prepare_messages_for_non_vision_model` |
 | profile `.env` 의 토큰은 Anthropic 직접 호출이 읽는다. 그래서 토큰을 읽을 수 있는 profile 의 공용 실행에서 그 provider 를 막는다 | `agent/anthropic_credentials.py` 의 `resolve_anthropic_token` |
-| 위임 설정이 비면 하위 에이전트는 부모의 provider 와 모델을 이어받는다 | `tools/delegate_tool_config.py` 의 `_resolve_delegation_credentials` |
+| 위임 설정이 비면 하위 에이전트는 부모의 provider 와 모델을 이어받는다 | `agent/subagents/config.py` 의 `_resolve_delegation_credentials` |
 
 **provider 플러그인의 실패가 실행 결과에 오는 모양.** 실패한 실행의 글은 `GET /v1/runs/{id}` 의 `output` 에 오고 `error` 는 비어 있다. 고정 provider 플러그인과 가짜 Claude Code CLI 로 잰 글이다. Control Plane 은 선언(`hermes/model-providers/<id>/provider.json`)의 `failures` 패턴으로 이 글을 나눈다.
 
@@ -288,15 +307,18 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
 | 결제 | `Billing or credits exhausted: HTTP 402: ...` |
 | 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...`. 플러그인이 로그인 없음만 알리면 `Claude Code isn't signed in ...` |
+| 없는 모델(404) | Hermes 가 스스로 세 번 시도하고 약 10초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, ..., upstream said: model: <모델>): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED ...` 로 끝난다. 뒤의 400 은 플러그인이 Claude Code 의 재시도를 막은 응답이라 까닭이 아니다. 2026-12-24 에 로컬 스택에서 실제 Claude 로 세 번 쟀고 `run.py` 에는 아직 없다 |
+| Claude Code 버전이 낮아 못 쓰는 모델(400) | 실제 Claude 로는 재지 못했다. 가짜 Claude Code 가 공식 문서의 글을 내게 하면 `Provider said: Native API error: API Error: 400 Claude Code <버전> does not support this model; ...` 로 온다. 없는 모델은 같은 방법으로 잰 글과 실제 글이 달랐으므로 이 글도 실제와 다를 수 있다 |
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
 | CLI 없음, profile 에 플러그인 없음 | `I couldn't connect to the AI model service, so this message wasn't processed. ...` 둘이 같은 글이다 |
+| v0.23.6 이상에서 gateway 가 provider 를 모름(profile 에 플러그인 없음) | `Unknown provider 'claude-subscription-directsdk-experimental'. ...`. 연결 실패(`CONNECT_FAILED`)로 나눈다. 다른 provider 이름은 나누지 않는다 |
 | 토큰 없는 profile(로그인 격리) | `isolate_profile_logins` 가 든 글 |
 
 토큰 없는 profile 의 글은 쓸 수 없음(`UNAVAILABLE`)으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.
 `couldn't connect` 글은 Hermes 공통 `gateway.errors.no_credentials` 안내다. `gateway/run_turn_runner.py` 의 `_resolution_failure_reply` 가 provider 를 만들지 못한 실패를 원인과 상관없이 이 글로 바꾸므로, CLI 없음과 플러그인 없음 말고 다른 로그인 문제도 같은 글이다. 그래서 원인을 가리지 못한 연결 실패(`CONNECT_FAILED`)로 나누고 다시 쓰기와 관리자 알림을 연결하지 않는다.
 
-지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 쓸 수 없음의 실제 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`tools/delegate_tool_routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
+지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 쓸 수 없음의 실제 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`agent/subagents/routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
 
 겹친 조회가 provider 등록을 지우는 동작([확장 지점](extension-points.md) 의 "겹친 조회가 provider 등록을 지운다")은 `hermes/tests/claude_subscription_live/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다. gateway 를 다시 띄우는 상황(`restarted`)은 이름을 줄 때만 돌고, 반복 횟수만큼 다시 띄운다.
 
@@ -423,7 +445,7 @@ Filter 전에 본문을 저장하는 record factory, logging 자체의 실패를
 v0.23.2 소스로 확인했다. gateway 는 `-v` 수만큼 root 에 표준 오류 `StreamHandler` 하나를 단다(없으면 WARNING, `-v` 는 INFO, `-q` 는 handler 없음). 형식은 `%(asctime)s %(levelname)s %(name)s: %(message)s` 의 가리기 formatter 다.
 profile 의 `logs/` 파일은 대기열 뒤의 파일 handler 가 쓰고 root 에 직접 붙은 StreamHandler 와 따로다.
 record factory 가 모든 record 에 `hermes_home` 을 담는다. multiplex gateway 가 파일을 profile 마다 나누는 근거와 같다.
-INFO 로 대화 내용을 찍는 로거가 있다. 사용자 글 앞 80자(`agent.turn_context`), 실패한 도구 결과 앞 200자(`agent.tool_executor`), 예약 작업 지시(`cron.scheduler`), 그림 설명(`tools.image_generation_tool`), 웹 검색어(`tools.web_tools`, `plugins.web` 의 제공자), 읽은 페이지 주소(`tools.web_result_cache`)가 그 예다.
+INFO 로 대화 내용을 찍는 로거가 있다. 사용자 글 앞 80자(`agent.turn_context`), 실패한 도구 결과 앞 200자(`agent.tool_executor`), 예약 작업 지시(`cron.scheduler`), 그림 설명(`tools.image_generation_tool`), 웹 검색어(`tools.web_tools`, `plugins.web` 의 제공자), 읽은 페이지 주소(`tools.web_result_cache`), MCP 서버가 사용자에게 입력을 요청하는 글 앞 200자(`tools.mcp_tool`, v0.23.6 부터 `tools.mcp.client`)가 그 예다.
 fos-ctx 가 이 지점에 기대는 방식은 [fos-ctx README](../../plugins/fos-ctx/README.md) 의 "표준 출력 로그", Hermes 를 올릴 때 다시 볼 지점은 `hermes_contract.py` 의 `STDOUT_LOG_*` 가 갖는다.
 
 ### 플러그인 정책이 기대는 계약

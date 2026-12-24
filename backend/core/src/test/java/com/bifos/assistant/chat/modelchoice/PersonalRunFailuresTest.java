@@ -7,14 +7,15 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.PinnedRunFailed;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
-import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures.UnavailableOutcome;
+import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -190,5 +191,35 @@ class PersonalRunFailuresTest {
         return new ModelProviderDeclaration(root.get("id").asText(), root.get("categoryName").asText(),
             root.get("providerLabel").asText(), root.get("hermesProvider").asText(),
             List.of(new ModelProviderDeclaration.Model("sonnet", "Sonnet", List.of("low"))), List.of(), true, null, null, list);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+        없는 모델 | HTTP 404: Incomplete upstream response (first upstream attempt: status 404, capture incomplete, native retries denied: 4, upstream said: model: claude-sonnet-9-9): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED (request_id=req_1)
+        Claude Code 가 직접 낸 글 | Native API error: There's an issue with the selected model (claude-sonnet-9-9). It may not exist or you may not have access to it.
+        낮은 버전 | Native API error: API Error: 400 Claude Code 2.1.219 does not support this model; version 2.1.255 or newer is required.
+        """)
+    @DisplayName("거절된 모델은 관리자에게 알려 달라고 안내하고, port 에 모델 이름과 단계를 넘기며, 토큰을 의심하지 않는다")
+    void rejectedModelAsksToTellAdmin(String name, String provider) {
+        String notice = "이 모델을 지금 쓸 수 없어요. 관리자에게 알려 주세요.";
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration("claude-subscription", "Claude", "Claude 구독", "claude-provider",
+            List.of(), List.of(), true, null, null, List.of(new ModelProviderDeclaration.Failure(
+                ModelProviderDeclaration.FailureKind.MODEL_REJECTED,
+                "first upstream attempt: status 404[^)]*upstream said: model:|There's an issue with the selected model|does not support this model", notice)));
+        ModelProviderDeclarations declarations = mock(ModelProviderDeclarations.class);
+        when(declarations.find(declaration.id())).thenReturn(Optional.of(declaration));
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PersonalCredentialFailures> actions = mock(ObjectProvider.class);
+        when(actions.getIfAvailable()).thenReturn(port);
+        // 첫 글은 실제 Claude, 나머지는 가짜 Claude Code 로 잰 글이다(hermes/docs/contract/upgrade.md)
+        String output = "Claude Code (subscription) didn't answer after 3 attempts — it looks temporarily unavailable. "
+            + "Wait a minute and send /retry, or switch models with /model.\n\nProvider said: " + provider;
+
+        assertThat(new PersonalRunFailures(declarations, actions, new ServiceTimeProperties("Asia/Seoul"), publisher)
+            .handle(started, 7L, 31L, failed(output))).contains(notice);
+
+        verify(port).modelRejected(7L, "claude-subscription", "sonnet", ModelTier.MEDIUM);
+        verifyNoMoreInteractions(port);
     }
 }
