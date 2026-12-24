@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -46,6 +47,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final AppUserRepository users;
     private final HandoffLoginContinuation conversations;
     private final SubtaskScheduler subtasks;
+    private final BackgroundTasks tasks;
 
 
     @Override
@@ -67,15 +69,28 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 할 일이 닫혀 끝난 묶음의 하위 작업을 깨워 기다림을 다시 읽게 한다. 이어 갈 글은 없다. 하위 작업이 없는 대화 묶음은 할 일이 없다. */
+    /**
+     * 할 일이 닫혀 끝난 묶음의 하위 작업을 깨워 기다림을 다시 읽게 한다. 이어 갈 글은 없다. 하위 작업이 없는 대화 묶음은 할 일이 없다.
+     *
+     * <p>할 일이 닫힌 사건의 커밋 뒤 단계에서도 불린다. 그 자리는 끝난 트랜잭션이 아직 묶여 있어 활성 트랜잭션 밖에서만 도는 사용자 잠금이 거절하므로, 부르는 쪽과
+     * 상관없이 늘 새 스레드에서 한다.
+     */
     void wake(Long rootId) {
-        ConnectorAction first = actions.findById(rootId).orElse(null);
-        PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
-        if (flow == null || flow.scope().subtaskId() == null) {
-            return;
-        }
         try {
-            subtasks.requestResume(first.userId(), flow.scope().subtaskId());
+            tasks.start("payment-wake-" + rootId, () -> wakeSubtask(rootId));
+        } catch (RuntimeException | Error ex) {
+            log.warn("결제 할 일이 닫힌 하위 작업을 깨우는 스레드를 띄우지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private void wakeSubtask(Long rootId) {
+        try {
+            ConnectorAction first = actions.findById(rootId).orElse(null);
+            PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
+            if (flow != null && flow.scope().subtaskId() != null) {
+                subtasks.requestResume(first.userId(), flow.scope().subtaskId());
+            }
         } catch (RuntimeException ex) {
             log.warn("결제 할 일이 닫힌 하위 작업을 깨우지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
         }
