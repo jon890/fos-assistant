@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -35,10 +36,10 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.infra.NotificationRepository;
 import com.bifos.assistant.people.domain.AllowedPerson;
@@ -586,7 +587,7 @@ class ConnectorBindingDriftTest {
 
     private ConnectorBindingApplier applier(ConnectorBindingProperties settings) {
         return new ConnectorBindingApplier(
-            service, bindings, agents, connector, transactions, clock, settings, attempts, cycles, restarts, alerts);
+            service, bindings, agents, new ConnectorManifests(connector), connector, transactions, clock, settings, attempts, cycles, restarts, alerts);
     }
 
 

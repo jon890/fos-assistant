@@ -31,7 +31,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -85,6 +88,48 @@ public class MidTurnJudgeService {
     private final Map<Long, Thread> workers = new ConcurrentHashMap<>();
 
 
+    private record EarlyMessage(Long conversationId, Long pendingId, Instant createdAt) {
+    }
+
+
+    private final Map<EarlyMessage, CompletableFuture<Void>> early = new ConcurrentHashMap<>();
+
+
+    /** 요약이 끝나고 같은 차례의 질문이 저장되면 대기 글에 번호를 잇는다. 차례가 실패하면 글만 다음 차례로 돌린다. */
+    void whenRootReady(Long conversationId, PendingMessage item, JudgmentTarget target) {
+        EarlyMessage key = new EarlyMessage(conversationId, item.id(), item.createdAt());
+        early.put(key, target.judged());
+        target.rootReady().thenAccept(root -> {
+            try {
+                PendingMessages changed = pendingMessages.change(conversationId, queue -> queue.find(item.id())
+                    .filter(item::equals)
+                    .map(found -> queue.withJudgment(item.id(), root == null ? PendingJudgment.LATER : PendingJudgment.JUDGING, root, null))
+                    .orElse(queue));
+                if (root != null && changed.find(item.id()).filter(found -> root.equals(found.judgedExecutionId())).isPresent()) {
+                    // 판단 스레드가 저장소 오류로 중단돼도 원래 질문을 계속 붙잡지 않는다.
+                    target.judged().completeOnTimeout(null, limit().toMillis(), TimeUnit.MILLISECONDS)
+                        .thenRun(() -> early.remove(key, target.judged()));
+                    start(conversationId);
+                    return;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("판단할 글에 실행 번호를 잇지 못했다 conversationId={}", conversationId, ex);
+                scheduleSweep(conversationId, clock.instant());
+            }
+            finishEarly(conversationId, item);
+            dispatcher.getObject().tryNext(conversationId);
+        });
+    }
+
+
+    private void finishEarly(Long conversationId, PendingMessage item) {
+        CompletableFuture<Void> done = early.remove(new EarlyMessage(conversationId, item.id(), item.createdAt()));
+        if (done != null) {
+            done.complete(null);
+        }
+    }
+
+
     /** 그 대화에 판단 스레드가 없으면 띄운다. 띄우지 못하면 기다리는 글을 판단 실패로 보고 도는 답에 넣는다. */
     public void start(Long conversationId) {
         synchronized (workers) {
@@ -116,7 +161,11 @@ public class MidTurnJudgeService {
     private void drain(Long conversationId) {
         try {
             for (Optional<PendingMessage> next = claimNext(conversationId); next.isPresent(); next = claimNext(conversationId)) {
-                judgeOne(conversationId, next.get());
+                try {
+                    judgeOne(conversationId, next.get());
+                } finally {
+                    finishEarly(conversationId, next.get());
+                }
             }
         } finally {
             synchronized (workers) {
@@ -124,9 +173,16 @@ public class MidTurnJudgeService {
             }
         }
         // 비운 사이에 들어온 글이 있으면 이어서 판단한다
-        if (pendingMessages.read(conversationId).items().stream().anyMatch(MidTurnJudgeService::waitingForJudge)) {
+        if (nextReady(pendingMessages.read(conversationId)).isPresent()) {
             start(conversationId);
         }
+    }
+
+
+    /** 번호를 잇는 순서가 달라도 요약 중 도착한 앞 글을 건너뛰지 않는다. */
+    private static Optional<PendingMessage> nextReady(PendingMessages queue) {
+        return queue.items().stream().filter(MidTurnJudgeService::waitingForJudge).findFirst()
+            .filter(item -> item.judgedExecutionId() != null);
     }
 
 
@@ -139,9 +195,7 @@ public class MidTurnJudgeService {
     private Optional<PendingMessage> claimNext(Long conversationId) {
         Instant now = clock.instant();
         AtomicReference<PendingMessage> claimed = new AtomicReference<>();
-        pendingMessages.change(conversationId, queue -> queue.items().stream()
-            .filter(MidTurnJudgeService::waitingForJudge)
-            .findFirst()
+        pendingMessages.change(conversationId, queue -> nextReady(queue)
             .map(item -> {
                 claimed.set(item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now));
                 return queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now);
@@ -150,7 +204,8 @@ public class MidTurnJudgeService {
         if (claimed.get() != null) {
             scheduleSweep(conversationId, now);
         }
-        return Optional.ofNullable(claimed.get());
+        return Optional.ofNullable(claimed.get())
+            .map(item -> item.withDirectQuestion(item.beforeRun() && inputs.directQuestion(item.judgedExecutionId())));
     }
 
 
@@ -187,11 +242,10 @@ public class MidTurnJudgeService {
         if (action == Action.STOP_WORK) {
             return applyWorkStop(conversation, owner, item, verdict);
         }
-        MidTurnVerdict stop = action == Action.STOP_ANSWER ? verdict : null;
         // 표시는 turn 끝의 정리와 겹치지 않게 적는다. 끝났거나 정리한 turn 이면 끝난 turn 의 길로 간다
         Marked marked = steers.whileOpen(conversation.id(), item.judgedExecutionId(),
             () -> markOpen(conversation, item, verdict),
-            () -> new Marked(applyEnded(conversation, owner, item, stop), true));
+            () -> new Marked(applyEnded(conversation, owner, item, verdict), true));
         if (marked.done()) {
             return marked.applied();
         }
@@ -211,18 +265,38 @@ public class MidTurnJudgeService {
 
     /** 도는 turn 의 대기 글에 판단 결과의 표시를 적는다. {@code TurnSteers#whileOpen} 안에서 부른다. */
     private Marked markOpen(Conversation conversation, PendingMessage item, MidTurnVerdict verdict) {
-        switch (verdict.action()) {
+        // 제출 전에 보탠 글은 판단하는 사이 제출이 끝나도 자동으로 끼워 넣지 않는다.
+        Action action = verdict.action();
+        if (item.beforeRun() && action == Action.STEER) {
+            boolean uncertain = verdict.failure() != null || verdict.ambiguous();
+            if (!uncertain || steers.acceptingRoot(conversation.id()).filter(item.judgedExecutionId()::equals).isEmpty()) {
+                action = Action.LATER;
+            }
+        }
+        // 중지 단추가 먼저 눌렸다. 멈춘 답에 끼우거나, 이어서 할 요청을 「먼저 보낼 글」 로 두어 새 실행을 열지 않는다. 순수한 중지는 지금 길로 간다
+        boolean pureStop = action == Action.STOP_ANSWER && !verdict.followUp();
+        boolean stopRequested = !pureStop && steers.stopRequested(item.judgedExecutionId());
+        if (stopRequested) {
+            action = Action.LATER;
+        }
+        boolean keepsQuestion = stopRequested && followsQuestion(item, verdict);
+        switch (action) {
             case LATER -> {
-                if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
+                if (!mark(conversation.id(), item, queue -> keepsQuestion
+                    ? queue.keepingStoppedQuestion(item.id(), item.judgedExecutionId(), item.directQuestion())
+                    : queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
                     return new Marked(null, true);
                 }
                 // 대기 글 보기가 판단 중에서 나중에로 바뀐 것을 구독 중인 창이 다시 읽게 알린다
                 hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
-                return new Marked("LATER", true);
+                // 누른 단추의 중지가 실패했을 수 있다. 글은 보내지 않는 채로 두고 중지는 다시 요청한다
+                return verdict.action() == Action.STOP_ANSWER ? new Marked(null, false) : new Marked("LATER", true);
             }
             case STOP_ANSWER -> {
-                PendingJudgment stopping = verdict.followUp() ? PendingJudgment.STOPPING_THEN_SEND : PendingJudgment.STOPPING;
-                if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), stopping, item.judgedExecutionId(), clock.instant()))) {
+                Long root = item.judgedExecutionId();
+                if (!mark(conversation.id(), item, queue -> verdict.followUp()
+                    ? queue.stoppingThenSend(item.id(), root, clock.instant(), item.directQuestion())
+                    : queue.withJudgment(item.id(), PendingJudgment.STOPPING, root, clock.instant()))) {
                     return new Marked(null, true);
                 }
             }
@@ -239,7 +313,11 @@ public class MidTurnJudgeService {
     /** 중지 단추와 같은 길로 그 turn 을 멈춘다. 멈추지 못하면 도는 답에 넣는다(설계 DECISION9). 끝난 turn 의 정리가 그 글을 바꾼다. */
     private String stopAnswer(Conversation conversation, CurrentUser owner, PendingMessage item) {
         try {
-            chat.getObject().stop(owner, item.judgedExecutionId());
+            if (item.beforeRun()) {
+                chat.getObject().stopBeforeRun(owner, item.judgedExecutionId());
+            } else {
+                chat.getObject().stop(owner, item.judgedExecutionId());
+            }
             return "STOP_ANSWER";
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.HERMES_UNAVAILABLE) {
@@ -251,7 +329,7 @@ public class MidTurnJudgeService {
             log.warn("답 중 글의 중지 요청이 실패했다 conversationId={} kind={}", conversation.id(), ex.getClass().getSimpleName());
         }
         boolean steering = pendingMessages.change(conversation.id(), queue -> queue.find(item.id())
-            .filter(found -> found.judgment() == PendingJudgment.STOPPING || found.judgment() == PendingJudgment.STOPPING_THEN_SEND)
+            .filter(found -> waitsForStop(found, item.judgedExecutionId()))
             .map(found -> queue.withJudgment(item.id(), null, null, null).withSteering(item.id(), true))
             .orElse(queue)).find(item.id()).map(PendingMessage::steering).orElse(false);
         if (steering) {
@@ -259,6 +337,22 @@ public class MidTurnJudgeService {
             return STOP_FAILED_STEER;
         }
         return "STOP_ANSWER";
+    }
+
+
+    /** 제출하지 않은 질문에 이어지는 글이다. 같은 글도 「보탠 말」 이나 「그만하고 다른 요청」 으로 판단이 달라져, 별개의 새 요청으로 본 글만 뺀다. */
+    private static boolean followsQuestion(PendingMessage item, MidTurnVerdict verdict) {
+        return item.beforeRun() && verdict.action() != Action.LATER;
+    }
+
+
+    /** 멈추기를 기다리는 글이다. 중지 단추가 먼저 눌려 자동으로 보내지 않게 둔 후속 요청도 그렇다. 그 사이 끼우기 시작한 글은 아니다. */
+    private static boolean waitsForStop(PendingMessage found, Long root) {
+        PendingJudgment judgment = found.judgment();
+        if (judgment == PendingJudgment.STOPPING || judgment == PendingJudgment.STOPPING_THEN_SEND) {
+            return true;
+        }
+        return !found.steering() && root.equals(found.judgedExecutionId()) && (judgment == null || judgment == PendingJudgment.LATER);
     }
 
 
@@ -285,28 +379,29 @@ public class MidTurnJudgeService {
         if (applied == null) {
             return null;
         }
-        return stopped ? "STOP_WORK" : STOP_FAILED_STEER;
+        return stopped ? "STOP_WORK" : applied + MidTurnJudgeRecord.STOP_FAILED_SUFFIX;
     }
 
 
     /**
-     * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 보통 글로 두고, 아니면 다음 차례로 넘긴다. 순수한 중지는 보내지 않고 「멈췄어요」 나 「이미 답이
-     * 끝났어요」 행만 남긴다(스펙 DECISION26).
+     * 그 글을 보낼 때 돌던 turn 이 끝났다. 줄이 멈췄으면 이어서 할 요청이 있어도 보통 글로 두어 사용자가 고르게 하고, 아니면 다음 차례로 넘긴다. 제출하지
+     * 않은 질문의 후속 요청이면 보낼 때 앞 질문을 붙이도록 그 실행 번호를 남긴다. 순수한 중지는 보내지 않고 「멈췄어요」 나 「이미 답이 끝났어요」 행만 남긴다(스펙 DECISION26).
      *
-     * @param stop 지금 답을 멈추라는 판단이면 그 판단. 아니면 null
+     * @param verdict 이 글의 판단. 맡긴 일을 멈추라는 글이면 null
      */
-    private String applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict stop) {
+    private String applyEnded(Conversation conversation, CurrentUser owner, PendingMessage item, MidTurnVerdict verdict) {
         // 줄이 멈췄는지는 대화 줄 잠금 안에서 판단 표시와 함께 다시 읽는다(rule-68)
-        if (stop != null && !stop.followUp()) {
+        if (verdict != null && verdict.action() == Action.STOP_ANSWER && !verdict.followUp()) {
             return ledger.recordUnsent(conversation, item.id(), item.content(), owner.id(), item.judgedExecutionId(),
                 queue -> !sameJudgment(queue, item) ? null : queue.held() ? SteerState.STOPPED : SteerState.ALREADY_DONE)
                 .map(state -> state == SteerState.STOPPED ? "STOP_ANSWER" : "ALREADY_DONE")
                 .orElse(null);
         }
         boolean marked = mark(conversation.id(), item, current -> {
-            PendingJudgment next = stop != null
-                ? (current.held() ? PendingJudgment.SEND_FIRST : PendingJudgment.CARRY)
-                : (current.held() ? null : PendingJudgment.CARRY);
+            if (current.held() && verdict != null && followsQuestion(item, verdict)) {
+                return current.keepingStoppedQuestion(item.id(), item.judgedExecutionId(), item.directQuestion());
+            }
+            PendingJudgment next = current.held() ? null : PendingJudgment.CARRY;
             return current.withJudgment(item.id(), next, next == null ? null : item.judgedExecutionId(), null);
         });
         if (marked) {
@@ -340,11 +435,15 @@ public class MidTurnJudgeService {
         }
         Instant now = clock.instant();
         for (PendingMessage item : pendingMessages.read(conversationId).items()) {
-            if (waitingForJudge(item)) {
-                PendingMessage claimed = item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now);
-                if (mark(conversationId, item, queue -> queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now))) {
-                    MidTurnVerdict failed = MidTurnVerdict.failed("THREAD_FAILED");
-                    record(conversationId, new MidTurnJudged(failed, null, 0L), claimed, apply(conversation, owner, claimed, failed));
+            if (waitingForJudge(item) && item.judgedExecutionId() != null) {
+                try {
+                    PendingMessage claimed = item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now);
+                    if (mark(conversationId, item, queue -> queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now))) {
+                        MidTurnVerdict failed = MidTurnVerdict.failed("THREAD_FAILED");
+                        record(conversationId, new MidTurnJudged(failed, null, 0L), claimed, apply(conversation, owner, claimed, failed));
+                    }
+                } finally {
+                    finishEarly(conversationId, item);
                 }
             }
         }
@@ -360,7 +459,7 @@ public class MidTurnJudgeService {
             return;
         }
         PendingMessages queue = pendingMessages.read(conversationId);
-        if (queue.items().stream().anyMatch(MidTurnJudgeService::waitingForJudge)) {
+        if (nextReady(queue).isPresent()) {
             start(conversationId);
             return;
         }
@@ -369,7 +468,10 @@ public class MidTurnJudgeService {
         pendingMessages.change(conversationId, current -> {
             PendingMessages next = current;
             for (PendingMessage item : current.items()) {
-                if (item.judgedSince() == null || item.judgedSince().isAfter(cutoff)) {
+                // 번호 저장에 실패한 글에는 판단 시작 시각이 없다. 아직 요약 중인 차례의 글은 건드리지 않는다.
+                boolean orphan = waitingForJudge(item) && item.judgedExecutionId() == null && !item.createdAt().isAfter(cutoff)
+                    && !early.containsKey(new EarlyMessage(conversationId, item.id(), item.createdAt()));
+                if (!orphan && (item.judgedSince() == null || item.judgedSince().isAfter(cutoff))) {
                     continue;
                 }
                 if (item.judgment() == PendingJudgment.JUDGING) {

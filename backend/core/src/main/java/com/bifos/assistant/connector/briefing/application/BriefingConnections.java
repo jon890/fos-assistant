@@ -8,9 +8,8 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
@@ -31,12 +30,12 @@ public class BriefingConnections {
 
     private final ConnectorConnectionRepository connections;
     private final ConnectorVerifier verifier;
-    private final HermesConnectorClient dashboard;
+    private final ConnectorManifests connectorManifests;
 
 
     public Optional<Map<String, ConnectorManifest>> catalog() {
         try {
-            return Optional.of(ConnectorManifests.read(dashboard).stream()
+            return Optional.of(connectorManifests.read().stream()
                 .collect(Collectors.toUnmodifiableMap(ConnectorManifest::id, Function.identity(), (first, ignored) -> first)));
         } catch (ApiException ex) {
             return Optional.empty();

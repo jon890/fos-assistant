@@ -4,20 +4,19 @@ import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.approval.application.dto.CheckoutLoginStopped;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorPurchaseNavigation;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import static com.bifos.assistant.connector.approval.application.ConnectorFinancialProducer.require;
 
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionCurrent;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
@@ -36,12 +35,11 @@ import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -73,11 +71,11 @@ class ConnectorFinancialApproval {
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
     private final DecisionFeedbackRecorder feedback;
     private final LiveProperties<DelegationProperties> delegation;
-    private final NotificationService notifications;
-    private final ConversationNotices conversations;
+    private final ConnectorActionSignals signals;
     private final ApplicationEventPublisher events;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -94,7 +92,7 @@ class ConnectorFinancialApproval {
                 var locked = actions.findByPublicIdForUpdate(action.publicId()).orElseThrow(ConnectorActionDetails::notFound);
                 require(locked.status() == ActionStatus.PENDING && stoppedSubtasks.stopped(locked));
                 locked.refuse(ConnectorAction.TASK_STOPPED, clock.instant());
-                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(actions.save(locked)));
+                signals.publishAfterCommit(List.of(actions.save(locked)));
                 return Optional.of(ConnectorActionDetails.view(locked, Optional.empty()));
             });
         }
@@ -112,7 +110,7 @@ class ConnectorFinancialApproval {
         }
         ConnectorExecutionReadContext context = current.readContext(actionId);
         var catalog = current.readCatalog(context);
-        var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
+        var manifest = connectorManifests.find(context.connectorId()).orElseThrow(ConnectorFinancialProducer::rejected);
         require(catalog.guard().equals(guard.read(manifest)));
         ConnectorFinancialProducer.verified(hermes, manifest, context.profile(), context.bindingId(), context.connectionId(),
             context.connectionUpdatedAt());
@@ -124,7 +122,7 @@ class ConnectorFinancialApproval {
             if (stoppedSubtasks.stopped(action)) {
                 // 그만둔 하위 작업의 승인이 남았다. 실행하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
                 action.refuse(ConnectorAction.TASK_STOPPED, clock.instant());
-                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(actions.save(action)));
+                signals.publishAfterCommit(List.of(actions.save(action)));
                 return null;
             }
             var row = contents.findByActionIdForUpdate(action.id()).orElseThrow(ConnectorFinancialProducer::rejected);
@@ -233,7 +231,7 @@ class ConnectorFinancialApproval {
                     // 결과 판정이 넘긴 화면이다. 플러그인 알림이 낸 넘기기와 같은 종류와 갈 곳으로 알리고 변경 사건을 낸다. 결제 경로라 보고 있는 대화여도 알린다
                     openings.announce(action, HandoffNotice.of(manifest.title()).evenWhenWatching());
                 } else {
-                    new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(action));
+                    signals.publishAfterCommit(List.of(action));
                 }
             }
             return action;

@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
 import java.util.List;
 
 /** 연결 화면에서 단추를 그릴 때 쓰는 정보다. 앱 자격과 대시보드 내부 선언은 담지 않는다. */

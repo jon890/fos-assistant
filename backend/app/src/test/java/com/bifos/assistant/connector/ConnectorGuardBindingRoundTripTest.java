@@ -3,6 +3,7 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -20,7 +21,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.config.ConnectorProperties;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionGuard;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallResult;
@@ -40,7 +41,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -158,7 +159,7 @@ class ConnectorGuardBindingRoundTripTest {
         assertThat(remote.inspect()).as("앞 검사를 되돌린 뒤 Python 상태").isEqualTo(initialState);
         assertThat(catalogSha()).as("앞 검사를 되돌린 뒤 선언").isEqualTo(initialSha);
         remote.delegate(hermes);
-        concurrent = new ConnectorConnectionService(connections, bindings, users, bindingService, hermes, manager,
+        concurrent = new ConnectorConnectionService(connections, bindings, users, bindingService, new ConnectorManifests(hermes), manager,
             new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(hermes, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             Mockito.mock(ConnectionOAuth.class), secretStore, clock);
         target = new TransactionTemplate(manager).execute(status -> {

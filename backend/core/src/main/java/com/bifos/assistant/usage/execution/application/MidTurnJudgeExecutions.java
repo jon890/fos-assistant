@@ -27,6 +27,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class MidTurnJudgeExecutions {
 
+    /** 답 중 글 판단이 쓰는 Hermes session 번호의 앞머리다. Control Plane 만 정하므로 판단 줄을 이것으로 가린다. */
+    public static final String SESSION_PREFIX = "mid-turn-judge-";
+
     private final AgentExecutionRepository executions;
     private final LoginJudgeExecutionRepository judges;
     private final ExecutionEventRepository events;
@@ -65,6 +68,12 @@ public class MidTurnJudgeExecutions {
             judges.markJudge(saved.id());
             return saved;
         });
+    }
+
+
+    /** 답 중 글 판단 실행의 줄인가. 로그인 판단과 맡긴 실행은 아니다. */
+    public static boolean isJudge(AgentExecution execution) {
+        return execution.hermesSessionId() != null && execution.hermesSessionId().startsWith(SESSION_PREFIX);
     }
 
 

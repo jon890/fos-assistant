@@ -52,11 +52,13 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeRe
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient.HermesSkill;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
+import com.bifos.assistant.shared.config.RemovedConnectors;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -890,6 +892,32 @@ class ConnectorBindingServiceTest {
                 isNull());
         verify(connector, times(2))
             .bindConnector(agent.hermesProfile(), BROWSER, connection.vault(), agent.sandboxOwner());
+    }
+
+
+    @Test
+    @DisplayName("없앤 플러그인의 연결은 에이전트 화면과 연결 화면의 응답에 없앤 것으로 표시되고 뗄 수 있다")
+    void marksRemovedConnectorAndStillUnbinds() {
+        CurrentUser owner = user(UserRole.MEMBER, 1L);
+        connect(owner, DEMO, VALUES);
+        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        service.bind(owner, agent.code(), DEMO);
+        assertThat(service.listForAgent(owner, agent.code()).connections())
+            .extracting(AgentConnectionView::removed).containsExactly(false);
+        String removed = RemovedConnectors.ids().iterator().next();
+        jdbc.update("UPDATE connector_connection SET connector_id = ? WHERE user_id = ? AND connector_id = ?", removed, owner.id(), DEMO);
+
+        assertThat(service.listForAgent(owner, agent.code()).connections())
+            .extracting(AgentConnectionView::connectorId, AgentConnectionView::bound, AgentConnectionView::removed)
+            .containsExactly(tuple(removed, true, true));
+        assertThat(connectionService.read(owner, removed).bindings())
+            .extracting(BoundAgentSummary::agentCode, BoundAgentSummary::removed)
+            .containsExactly(tuple(agent.code(), true));
+
+        service.unbind(owner, agent.code(), removed);
+
+        assertThat(service.listForAgent(owner, agent.code()).connections())
+            .extracting(AgentConnectionView::bound, AgentConnectionView::removed).containsExactly(tuple(false, true));
     }
 
 

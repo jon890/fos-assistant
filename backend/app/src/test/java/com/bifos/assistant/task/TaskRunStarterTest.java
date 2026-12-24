@@ -86,7 +86,7 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.testsupport.TestClock;
-import com.bifos.assistant.usage.execution.application.TurnSlot;
+import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;

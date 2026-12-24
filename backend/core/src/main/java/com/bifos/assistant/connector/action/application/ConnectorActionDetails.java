@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionResult;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.application.dto.PendingApproval;
@@ -14,8 +14,8 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -34,10 +34,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
 /** 승인 줄의 조회와 결과 전달 표시, 지금 카탈로그로 만든 표시 값을 맡는다. */
 @Slf4j
+@Component
+@RequiredArgsConstructor
 public class ConnectorActionDetails {
     private static final String NOT_FOUND_MESSAGE = "this connector action does not exist";
 
@@ -54,33 +58,10 @@ public class ConnectorActionDetails {
     private final ConnectorActionRepository actions;
     private final ConnectorCatalogCache catalog;
     private final Clock clock;
-    /** 표준 플러그인 연결의 읽기 표시를 읽는다. null 이면 읽기 표시를 보지 않고 모든 선언 없는 도구의 상시 허락을 닫는다. */
+    /** 표준 플러그인 연결의 읽기 표시를 읽는다. */
     private final ConnectorConnectionRepository connections;
-    /** 「내 브라우저」 승인 카드의 결과를 이어 갈지 정한다. null 이면 Control Plane 줄은 모두 알림 줄로만 남긴다. */
+    /** 「내 브라우저」 승인 카드의 결과를 이어 갈지 정한다. */
     private final BrowserApprovalWake wake;
-
-
-    /** 읽기 표시를 보지 않는 조회다. 표준 플러그인을 다루지 않는 원고 저장 승인이 쓴다. */
-    public ConnectorActionDetails(
-        ConnectorActionRepository actions,
-        ConnectorCatalogCache catalog,
-        Clock clock) {
-        this(actions, catalog, clock, null, null);
-    }
-
-
-    public ConnectorActionDetails(
-        ConnectorActionRepository actions,
-        ConnectorCatalogCache catalog,
-        Clock clock,
-        ConnectorConnectionRepository connections,
-        BrowserApprovalWake wake) {
-        this.actions = actions;
-        this.catalog = catalog;
-        this.clock = clock;
-        this.connections = connections;
-        this.wake = wake;
-    }
 
 
     /**
@@ -89,13 +70,13 @@ public class ConnectorActionDetails {
      * 간다.
      */
     private boolean deliveredByTurn(ConnectorAction action) {
-        return !ControlPlaneActions.owns(action) || wake != null && wake.continues(action);
+        return !ControlPlaneActions.owns(action) || wake.continues(action);
     }
 
 
     /** 다시 전달할 수 있는 줄이다. 지금 깨우기 설정은 보지 않는다. 처음 전할 때 자동 turn 으로 갔으면 깨우기를 꺼도 다시 전달된다. */
     private boolean redeliverable(ConnectorAction action) {
-        return !ControlPlaneActions.owns(action) || wake != null && wake.continuable(action);
+        return !ControlPlaneActions.owns(action) || wake.continuable(action);
     }
 
 
@@ -264,7 +245,7 @@ public class ConnectorActionDetails {
             action.executedAt(),
             action.status() == null ? null : action.activeConversationGrantExpiresAt(Instant.now(clock)),
             ControlPlaneActions.owns(action),
-            ControlPlaneActions.owns(action) && wake != null ? wake.requester(action).orElse(null) : null);
+            ControlPlaneActions.owns(action) ? wake.requester(action).orElse(null) : null);
     }
 
 
@@ -288,7 +269,7 @@ public class ConnectorActionDetails {
      * @param manifest 그 줄의 커넥터 manifest. 읽지 못했으면 빈 값
      */
     public boolean readOnlyMarked(ConnectorAction action, Optional<ConnectorManifest> manifest) {
-        if (connections == null || action.toolName() == null
+        if (action.toolName() == null
             || manifest.filter(ConnectorToolPolicies::undeclaredAsk).isEmpty()) {
             return false;
         }

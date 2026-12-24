@@ -1,13 +1,14 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.config.RemovedConnectors;
 import java.util.List;
 import java.util.Optional;
-import lombok.AccessLevel;
-import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
 /**
  * 카탈로그가 낸 manifest 가운데 Control Plane 이 받는 것을 고른다.
@@ -16,8 +17,12 @@ import lombok.extern.slf4j.Slf4j;
  * 반대가 된다.
  */
 @Slf4j
-@NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class ConnectorManifests {
+@Component
+@RequiredArgsConstructor
+public class ConnectorManifests {
+    private final HermesConnectorClient connector;
+
+
     /** 이전 카탈로그, 승인과 카드에서 제거한 플러그인의 실행을 막는다. */
     public static boolean unavailable(String connectorId) {
         return RemovedConnectors.contains(connectorId);
@@ -29,7 +34,7 @@ public final class ConnectorManifests {
      *
      * @throws com.bifos.assistant.shared.error.ApiException {@code CONNECTOR_UNAVAILABLE}. 카탈로그를 읽지 못했을 때
      */
-    public static List<ConnectorManifest> read(HermesConnectorClient connector) {
+    public List<ConnectorManifest> read() {
         final List<ConnectorManifest> manifests;
         try {
             manifests = connector.readCatalog();
@@ -42,8 +47,8 @@ public final class ConnectorManifests {
 
 
     /** 그 번호의 manifest 다. 카탈로그에 없거나 받지 않는 선언이면 빈 값이다. */
-    public static Optional<ConnectorManifest> find(HermesConnectorClient connector, String connectorId) {
-        return read(connector).stream()
+    public Optional<ConnectorManifest> find(String connectorId) {
+        return read().stream()
             .filter(manifest -> manifest.id().equals(connectorId))
             .findFirst();
     }

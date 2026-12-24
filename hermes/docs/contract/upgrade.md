@@ -291,6 +291,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
 | CLI 없음, profile 에 플러그인 없음 | `I couldn't connect to the AI model service, so this message wasn't processed. ...` 둘이 같은 글이다 |
+| v0.23.6 이상에서 gateway 가 provider 를 모름(profile 에 플러그인 없음) | `Unknown provider 'claude-subscription-directsdk-experimental'. ...`. 연결 실패(`CONNECT_FAILED`)로 나눈다. 다른 provider 이름은 나누지 않는다 |
 | 토큰 없는 profile(로그인 격리) | `isolate_profile_logins` 가 든 글 |
 
 토큰 없는 profile 의 글은 쓸 수 없음(`UNAVAILABLE`)으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.
@@ -298,7 +299,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 
 지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 쓸 수 없음의 실제 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`tools/delegate_tool_routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
 
-겹친 조회가 provider 등록을 지우는 동작([확장 지점](extension-points.md) 의 "겹친 조회가 provider 등록을 지운다")은 `hermes/tests/claude_subscription_live/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다.
+겹친 조회가 provider 등록을 지우는 동작([확장 지점](extension-points.md) 의 "겹친 조회가 provider 등록을 지운다")은 `hermes/tests/claude_subscription_live/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다. gateway 를 다시 띄우는 상황(`restarted`)은 이름을 줄 때만 돌고, 반복 횟수만큼 다시 띄운다.
 
 ### 대시보드 plugin 이 기대는 내부 지점
 
@@ -423,7 +424,7 @@ Filter 전에 본문을 저장하는 record factory, logging 자체의 실패를
 v0.23.2 소스로 확인했다. gateway 는 `-v` 수만큼 root 에 표준 오류 `StreamHandler` 하나를 단다(없으면 WARNING, `-v` 는 INFO, `-q` 는 handler 없음). 형식은 `%(asctime)s %(levelname)s %(name)s: %(message)s` 의 가리기 formatter 다.
 profile 의 `logs/` 파일은 대기열 뒤의 파일 handler 가 쓰고 root 에 직접 붙은 StreamHandler 와 따로다.
 record factory 가 모든 record 에 `hermes_home` 을 담는다. multiplex gateway 가 파일을 profile 마다 나누는 근거와 같다.
-INFO 로 대화 내용을 찍는 로거가 있다. 사용자 글 앞 80자(`agent.turn_context`), 실패한 도구 결과 앞 200자(`agent.tool_executor`), 예약 작업 지시(`cron.scheduler`), 그림 설명(`tools.image_generation_tool`), 웹 검색어(`tools.web_tools`, `plugins.web` 의 제공자), 읽은 페이지 주소(`tools.web_result_cache`)가 그 예다.
+INFO 로 대화 내용을 찍는 로거가 있다. 사용자 글 앞 80자(`agent.turn_context`), 실패한 도구 결과 앞 200자(`agent.tool_executor`), 예약 작업 지시(`cron.scheduler`), 그림 설명(`tools.image_generation_tool`), 웹 검색어(`tools.web_tools`, `plugins.web` 의 제공자), 읽은 페이지 주소(`tools.web_result_cache`), MCP 서버가 사용자에게 입력을 요청하는 글 앞 200자(`tools.mcp_tool`, v0.23.6 부터 `tools.mcp.client`)가 그 예다.
 fos-ctx 가 이 지점에 기대는 방식은 [fos-ctx README](../../plugins/fos-ctx/README.md) 의 "표준 출력 로그", Hermes 를 올릴 때 다시 볼 지점은 `hermes_contract.py` 의 `STDOUT_LOG_*` 가 갖는다.
 
 ### 플러그인 정책이 기대는 계약

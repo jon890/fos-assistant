@@ -6,7 +6,7 @@ import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.port.AutoTurnResultSource;
 import com.bifos.assistant.chat.nextturn.config.DelegationWakeProperties;
 import com.bifos.assistant.chat.purge.application.port.ConversationNativeResultPurge;
-import com.bifos.assistant.context.application.ResultHeader;
+import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.domain.type.NativeResultStatus;
@@ -179,7 +179,8 @@ public class NativeDelegationResultSource implements AutoTurnResultSource, Conve
             input(row, status, goal, body, now),
             null,
             unattended,
-            status.name()).withOrigin(unattendedOrigins.fromUnattendedWork(row.originExecutionId()));
+            status.name()).withOrigin(
+                unattendedOrigins.fromUnattendedWork(row.originExecutionId()), unattendedOrigins.viewOnly(row.originExecutionId()));
     }
 
 

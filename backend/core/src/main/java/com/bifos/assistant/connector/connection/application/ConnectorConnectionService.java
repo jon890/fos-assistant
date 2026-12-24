@@ -1,7 +1,9 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionApprovals;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
@@ -22,11 +24,10 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -65,7 +66,7 @@ public class ConnectorConnectionService {
     private final ConnectorBindingRepository bindings;
     private final AppUserRepository users;
     private final ConnectorBindingService bindingService;
-    private final HermesConnectorClient connector;
+    private final ConnectorManifests connectorManifests;
     private final TransactionTemplate transactions;
     private final ConnectorCallLimiter limiter;
     private final ConnectionApprovals approvals;
@@ -104,7 +105,7 @@ public class ConnectorConnectionService {
         ConnectorBindingRepository bindings,
         AppUserRepository users,
         ConnectorBindingService bindingService,
-        HermesConnectorClient connector,
+        ConnectorManifests connectorManifests,
         PlatformTransactionManager transactionManager,
         ConnectorCallLimiter limiter,
         ConnectionApprovals approvals,
@@ -116,7 +117,7 @@ public class ConnectorConnectionService {
         this.bindings = bindings;
         this.users = users;
         this.bindingService = bindingService;
-        this.connector = connector;
+        this.connectorManifests = connectorManifests;
         this.transactions = new TransactionTemplate(transactionManager);
         this.limiter = limiter;
         this.approvals = approvals;
@@ -135,7 +136,7 @@ public class ConnectorConnectionService {
      */
     @Transactional(readOnly = true)
     public List<ConnectorSummary> catalog(CurrentUser user) {
-        List<ConnectorManifest> manifests = ConnectorManifests.read(connector);
+        List<ConnectorManifest> manifests = connectorManifests.read();
         Map<String, ConnectorConnection> mine = connections.findByUserId(user.id()).stream()
             .collect(Collectors.toMap(ConnectorConnection::connectorId, connection -> connection));
         List<ConnectorSummary> result = new ArrayList<>();
@@ -147,7 +148,7 @@ public class ConnectorConnectionService {
                 manifest.description(),
                 manifest.appearance(),
                 manifest.fields().stream().map(ConnectorFieldSummary::from).toList(),
-                ConnectorToolPolicies.summaries(manifest),
+                ConnectorToolSummary.listOf(manifest),
                 connection == null ? ConnectionStatus.DISCONNECTED : connection.status(),
                 true,
                 connection == null ? List.of() : bindingService.boundAgents(connection),
@@ -296,7 +297,7 @@ public class ConnectorConnectionService {
      * 옛 읽기 스냅샷이 가린다. 이 메서드에 {@code @Transactional} 을 붙이지 않는다.
      */
     public ConnectionSnapshot disconnect(CurrentUser user, String connectorId) {
-        Optional<ConnectorManifest> manifest = ConnectorManifests.find(connector, connectorId);
+        Optional<ConnectorManifest> manifest = connectorManifests.find(connectorId);
         long id = requireConnection(user.id(), connectorId, manifest.isPresent()).id();
         return Optional.ofNullable(oauth.underRefreshLock(id, () -> transactions.execute(s -> disconnectLocked(user, connectorId, manifest))))
             .orElseThrow(ConnectorOperationFailure::new);
@@ -345,7 +346,7 @@ public class ConnectorConnectionService {
      */
     public ConnectionSnapshot check(CurrentUser user, String connectorId) {
         return limiter.call(user.id(), () -> {
-            Optional<ConnectorManifest> manifest = ConnectorManifests.find(connector, connectorId);
+            Optional<ConnectorManifest> manifest = connectorManifests.find(connectorId);
             Prepared prepared = transactions.execute(status -> prepare(user, connectorId, manifest.isPresent()));
             if (prepared == null) {
                 throw new ConnectorOperationFailure();
@@ -448,7 +449,12 @@ public class ConnectorConnectionService {
     }
 
 
-    /** 관리자가 보는 같은 그룹 사용자의 바인딩들이다. 반영 완료는 바인딩마다 누른다. */
+    /**
+     * 관리자가 보는 같은 그룹 사용자의 바인딩들이다. 반영 완료는 바인딩마다 누른다.
+     *
+     * <p>없앤 플러그인의 바인딩은 다시 확인해도 반영할 수 없어 뺀다. 그 바인딩은 사용자가 연결을 해제할 때 지워진다. 선언 목록을 읽지 못했거나
+     * 목록에서만 빠진 플러그인의 바인딩은 남긴다.
+     */
     @Transactional(readOnly = true)
     public List<AdminConnectionSnapshot> listForAdmin(CurrentUser admin) {
         if (!admin.isAdmin()) {
@@ -459,6 +465,7 @@ public class ConnectorConnectionService {
             .collect(Collectors.toMap(AppUser::id, AppUser::displayName));
         Instant now = now();
         return bindings.findByConnectionUserIdIn(List.copyOf(names.keySet())).stream()
+            .filter(binding -> !ConnectorManifests.unavailable(binding.connection().connectorId()))
             .map(binding -> AdminConnectionSnapshot.from(
                 binding, names.get(binding.connection().userId()), now))
             .toList();
@@ -471,7 +478,7 @@ public class ConnectorConnectionService {
 
 
     private ConnectorManifest requireManifest(String connectorId) {
-        return ConnectorManifests.find(connector, connectorId).orElseThrow(ConnectorErrors::notFound);
+        return connectorManifests.find(connectorId).orElseThrow(ConnectorErrors::notFound);
     }
 
 

@@ -16,6 +16,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -50,14 +51,15 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.Connect
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
-import com.bifos.assistant.hermes.application.dto.ConnectorFieldOptions;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.shared.config.RemovedConnectors;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -1164,6 +1166,27 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
+    @DisplayName("관리자 목록은 없앤 플러그인의 바인딩만 빼고, 선언 목록에서 빠졌을 뿐인 플러그인의 반영 실패는 남긴다")
+    void adminListHidesOnlyRemovedConnectors() {
+        CurrentUser removedOwner = user(UserRole.MEMBER, 1L);
+        CurrentUser missingOwner = user(UserRole.MEMBER, 1L);
+        CurrentUser admin = user(UserRole.ADMIN, 1L);
+        service.register(removedOwner, DEMO, VALUES);
+        service.register(missingOwner, DEMO, VALUES);
+        ConnectorBinding removed = failedBinding(removedOwner);
+        failedBinding(missingOwner);
+        jdbc.update("UPDATE connector_connection SET connector_id = ? WHERE id = ?",
+            RemovedConnectors.ids().iterator().next(), stored(removedOwner).id());
+        when(connector.readCatalog()).thenReturn(List.of());
+
+        assertThat(service.listForAdmin(admin))
+            .extracting(AdminConnectionSnapshot::userId, AdminConnectionSnapshot::applyFailed)
+            .containsExactly(tuple(missingOwner.id(), true));
+        assertThat(bindings.existsById(removed.id())).as("남은 바인딩은 지우지 않는다").isTrue();
+    }
+
+
+    @Test
     @DisplayName("호출 제한을 넘은 선택지 조회는 도구를 부르지 않고 거절되며 해제는 제한과 관계없이 된다")
     void rejectsOptionsOverLimitWithoutCallingToolAndStillDisconnects() {
         CurrentUser user = user(UserRole.MEMBER, 1L);
@@ -1295,7 +1318,7 @@ class ConnectorConnectionServiceTest {
             bindings,
             users,
             bindingService,
-            connector,
+            new ConnectorManifests(connector),
             transactionManager,
             new ConnectorCallLimiter(
                 new ConnectorProperties(maxConcurrentCalls, callsPerMinute),
@@ -1358,6 +1381,13 @@ class ConnectorConnectionServiceTest {
         ConnectorConnection connection = ConnectorConnection.pending(owner.id(), DEMO, NOW);
         connection.ready(NOW);
         return connections.save(connection);
+    }
+
+
+    private ConnectorBinding failedBinding(CurrentUser owner) {
+        ConnectorBinding binding = pendingBinding(agent(owner), stored(owner));
+        binding.markApplyFailed(NOW);
+        return bindings.save(binding);
     }
 
 

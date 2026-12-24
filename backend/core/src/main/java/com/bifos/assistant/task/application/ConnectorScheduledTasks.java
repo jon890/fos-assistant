@@ -23,9 +23,8 @@ import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledTask;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
@@ -80,7 +79,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
     private final AppUserRepository users;
     private final SignInRevocation revocation;
     private final PrimaryAgents primaryAgents;
-    private final HermesConnectorClient connector;
+    private final ConnectorManifests connectorManifests;
     private final ConnectorBindingLookup connections;
     private final SkillDelegations skillDelegations;
     private final SkillCommandCatalog skillCommands;
@@ -96,7 +95,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
     public void ready(CurrentUser user, String connectorId) {
         final List<ConnectorScheduledTask> declared;
         try {
-            declared = ConnectorManifests.find(connector, connectorId).map(ConnectorManifest::scheduledTasks).orElse(List.of());
+            declared = connectorManifests.find(connectorId).map(ConnectorManifest::scheduledTasks).orElse(List.of());
         } catch (RuntimeException ex) {
             log.warn("플러그인 카탈로그를 읽지 못해 정기 작업을 만들지 않았다. 매일 돌기가 다시 만든다 connector={}", connectorId);
             return;
@@ -123,7 +122,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
     public List<ScheduledTaskStateView> of(CurrentUser user, String connectorId) {
         final List<ConnectorScheduledTask> declared;
         try {
-            declared = ConnectorManifests.find(connector, connectorId).map(ConnectorManifest::scheduledTasks).orElse(List.of());
+            declared = connectorManifests.find(connectorId).map(ConnectorManifest::scheduledTasks).orElse(List.of());
         } catch (ApiException ex) {
             return List.of();
         }
@@ -177,7 +176,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
     public void sweep() {
         final Map<String, List<ConnectorScheduledTask>> declared;
         try {
-            declared = ConnectorManifests.read(connector).stream()
+            declared = connectorManifests.read().stream()
                 .filter(manifest -> !manifest.scheduledTasks().isEmpty())
                 .collect(Collectors.toMap(ConnectorManifest::id, ConnectorManifest::scheduledTasks, (left, right) -> left));
         } catch (ApiException ex) {
@@ -307,7 +306,7 @@ public class ConnectorScheduledTasks implements ConnectionLifecycleListener, Sch
      */
     public Optional<ConnectorTaskRoute> route(CurrentUser owner, String connectorId, String taskKey) {
         try {
-            Optional<ConnectorScheduledTask> declared = ConnectorManifests.find(connector, connectorId)
+            Optional<ConnectorScheduledTask> declared = connectorManifests.find(connectorId)
                 .flatMap(manifest -> manifest.scheduledTasks().stream().filter(task -> task.id().equals(taskKey)).findFirst());
             return declared.map(task -> routeOf(owner, connectorId, task.skill()));
         } catch (RuntimeException ex) {

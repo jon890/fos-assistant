@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,14 +10,17 @@ import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.testsupport.MysqlCase;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.Map;
 import java.util.List;
@@ -49,6 +52,8 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
     ConnectorActionResultSource resultSource;
     @Autowired
     ConnectorFinancialSummaries summaries;
+    @Autowired
+    QuietHoursService quietHours;
 
 
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
@@ -513,6 +518,25 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
         assertThat(contents.findById(action(requested).id()).orElseThrow().consumedAt()).isNull();
         assertThat(counters().path("financial").intValue()).isZero();
         assertThat(counters().path("deletes").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("조용한 시간에 도는 아침 브리핑이 승인 카드를 만들면 승인 요청 알림을 목록에 남긴다. 앞에서는 알림을 만들지 않았다")
+    void briefingApprovalKeepsNoticeDuringQuietHours() {
+        // 플러그인 프로세스가 실제 시각을 쓰므로 시계를 옮기지 않고 지금을 조용한 시간으로 정한다
+        var local = clock.instant().atZone(ZoneId.of("Asia/Seoul")).toLocalTime().truncatedTo(ChronoUnit.MINUTES);
+        quietHours.change(user, true, local.minusHours(1).toString(), local.plusHours(1).toString());
+        Long checkId = checkTree(true);
+        jdbc.update("update proactive_check set trigger_type = 'BRIEFING' where id = ?", checkId);
+        try {
+            assertThat(request().actionId()).isNotNull();
+            assertThat(jdbc.queryForObject("select count(*) from notification where user_id = ? and kind = 'APPROVAL_REQUESTED'"
+                + " and deliver_after is null", Long.class, user.id())).isEqualTo(1);
+        } finally {
+            jdbc.update("delete from notification where user_id = ?", user.id());
+            checks.deleteById(checkId);
+        }
     }
 
 

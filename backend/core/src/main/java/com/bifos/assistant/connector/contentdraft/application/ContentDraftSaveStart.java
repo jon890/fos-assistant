@@ -7,7 +7,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.contentdraft.application.port.ContentDraftJobStarter;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
@@ -29,7 +29,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -42,11 +42,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
-import com.bifos.assistant.notification.application.NotificationService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -81,9 +78,7 @@ public class ContentDraftSaveStart implements ContentDraftSaveRequests {
     private final ContentDraftJobLocks locks;
     private final ContentDraftSaveTicket tickets;
     private final ObjectProvider<ContentDraftJobStarter> starters;
-    private final ApplicationEventPublisher events;
-    private final NotificationService notifications;
-    private final ConversationNotices conversations;
+    private final ConnectorActionSignals signals;
     private final PlatformTransactionManager transactionManager;
     private final ConnectorApprovalBrowser approvalBrowser;
     /** 원고 저장 job 을 worker 에게 물어 갱신한다. 서로 부르는 쪽이라 늦게 꺼낸다 */
@@ -139,8 +134,8 @@ public class ContentDraftSaveStart implements ContentDraftSaveRequests {
 
     private ConnectorActionView startNow(CurrentUser user, UUID actionId) {
         ConnectorAction finished = startPrepared(user, prepare(user, actionId));
-        new ConnectorActionSignals(events, notifications, conversations).publish(finished);
-        return new ConnectorActionDetails(actions, catalog, clock).view(finished);
+        signals.publish(finished);
+        return ConnectorActionDetails.view(finished, ConnectorActionDetails.readManifest(catalog, finished.connectorId()));
     }
 
 

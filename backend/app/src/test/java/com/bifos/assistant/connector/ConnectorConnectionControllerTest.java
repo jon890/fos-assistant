@@ -48,9 +48,9 @@ import com.bifos.assistant.admin.connector.presentation.AdminAgentConnectionCont
 import com.bifos.assistant.connector.connection.presentation.ConnectionDtos;
 import com.bifos.assistant.admin.connector.presentation.ConnectorConnectionAdminController;
 import com.bifos.assistant.connector.connection.presentation.ConnectorConnectionController;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorChange;
-import com.bifos.assistant.hermes.application.dto.ConnectorRelease;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorChange;
+import com.bifos.assistant.hermes.domain.ConnectorRelease;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -60,7 +60,7 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import java.time.Duration;
 import java.time.Instant;
 import com.bifos.assistant.connector.connection.domain.SkippedSkill;
-import com.bifos.assistant.hermes.application.dto.ConnectorUseCase;
+import com.bifos.assistant.hermes.domain.ConnectorUseCase;
 import com.bifos.assistant.testsupport.ConnectorsResponseContract;
 import java.util.List;
 import java.util.Map;
@@ -84,7 +84,7 @@ class ConnectorConnectionControllerTest {
     private static final String ICON = "data:image/svg+xml;base64,PHN2Zy8+";
     private static final String LINK = "https://notes.example.test/";
     private static final List<BoundAgentSummary> BINDINGS = List.of(new BoundAgentSummary(
-        AGENT, "비서", BindingStatus.PENDING, true, true,
+        AGENT, "비서", BindingStatus.PENDING, true, true, true,
         List.of(new SkippedSkill("memo-skill", List.of("sandbox_env_missing")))));
 
     private final ConnectorConnectionService service = mock(ConnectorConnectionService.class);
@@ -514,7 +514,7 @@ class ConnectorConnectionControllerTest {
     void adminConfirmUsesAgentPathAndHidesPrefixesAndValues() throws Exception {
         when(bindingService.confirmApplied(ADMIN, AGENT, DEMO, SHOWN))
             .thenReturn(new AgentConnectionView(
-                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, 3, List.of(), List.of()));
+                DEMO, "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, false, 3, List.of(), List.of()));
 
         mvc.perform(post("/api/v1/admin/agents/" + AGENT + "/connections/" + DEMO + "/confirm")
             .contentType(MediaType.APPLICATION_JSON)

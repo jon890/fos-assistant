@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.secret.infra;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorRemote;
+import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.FilterInputStream;

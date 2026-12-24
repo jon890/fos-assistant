@@ -6,14 +6,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorScheduledTask;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorScheduledTask;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -30,7 +31,7 @@ class EvalSlotsTest {
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final HermesConnectorClient connector = mock(HermesConnectorClient.class);
-    private final EvalSlots slots = new EvalSlots(evaluationUsers, connections, connector, mock(MidTurnSwitch.class));
+    private final EvalSlots slots = new EvalSlots(evaluationUsers, connections, new ConnectorManifests(connector), mock(MidTurnSwitch.class));
 
 
     @BeforeEach

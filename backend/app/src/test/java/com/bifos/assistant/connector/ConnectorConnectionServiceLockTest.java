@@ -11,6 +11,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.application.AgentPurgeWriter;
 import com.bifos.assistant.agent.application.dto.AgentPurgeOutcome;
@@ -39,7 +40,7 @@ import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ProbeResult;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -140,7 +141,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     /** 공용 컨텍스트를 나누지 않고 기존 서비스 생성자에 동시 호출 두 자리를 주어 실제 DB 경쟁을 만든다. */
     @BeforeEach
     void configureConcurrentRequests() {
-        requests = new ConnectorConnectionService(connections, bindings, users, service, connector,
+        requests = new ConnectorConnectionService(connections, bindings, users, service, new ConnectorManifests(connector),
             transactionManager, new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(connector, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             Mockito.mock(ConnectionOAuth.class), secretStore, clock);
     }

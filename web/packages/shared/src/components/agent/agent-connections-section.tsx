@@ -35,7 +35,10 @@ import {
   installedSkills,
   skippedSkillMessages,
 } from "../../lib/skipped-skill.ts";
-import { boundReadiness } from "../../lib/connector-onboarding.ts";
+import {
+  boundReadiness,
+  CONNECTOR_REMOVED_MESSAGE,
+} from "../../lib/connector-onboarding.ts";
 
 type Props = {
   code: string;
@@ -125,7 +128,10 @@ function stateVariant(view: AgentConnectionView) {
     : ("warning" as const);
 }
 
-/** 연결 한 줄이다. 붙일 수 없는 에이전트와 준비되지 않은 연결에는 붙이기 단추가 없다. */
+/**
+ * 연결 한 줄이다. 붙일 수 없는 에이전트와 준비되지 않은 연결에는 붙이기 단추가 없다.
+ * 없앤 플러그인은 쓸 수 없다는 안내만 보이고, 붙어 있으면 떼기만 할 수 있다.
+ */
 function ConnectionRow({
   view,
   pending,
@@ -157,18 +163,24 @@ function ConnectionRow({
             {boundReadiness(view)}
           </p>
         ) : null}
-        {!view.bound && !ready && !blocked ? (
+        {!view.bound && view.removed ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {CONNECTOR_REMOVED_MESSAGE}
+          </p>
+        ) : null}
+        {!view.bound && !view.removed && !ready && !blocked ? (
           <p className="mt-1 text-xs text-muted-foreground">
             외부 서비스 연결에서 연결을 확인해 주세요.
           </p>
         ) : null}
-        {installedSkills(view.skills, view.skippedSkills).length > 0 &&
+        {!view.removed &&
+        installedSkills(view.skills, view.skippedSkills).length > 0 &&
         skillsOff ? (
           <p className="mt-1 text-xs text-muted-foreground">
             지침을 쓰려면 스킬 도구를 켜세요.
           </p>
         ) : null}
-        {view.skippedSkills.map((skipped) => (
+        {(view.removed ? [] : view.skippedSkills).map((skipped) => (
           <div
             key={skipped.name}
             data-testid="agent-connection-skipped-skill"
@@ -202,7 +214,7 @@ function ConnectionRow({
           >
             떼기
           </Button>
-        ) : !blocked && ready ? (
+        ) : !blocked && ready && !view.removed ? (
           <Button
             size="sm"
             variant="outline"

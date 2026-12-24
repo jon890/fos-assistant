@@ -44,6 +44,7 @@ public class PushDispatcher {
     private final WebPushEncryptor encryptor;
     private final WebPushClient client;
     private final BackgroundTasks background;
+    private final QuietHoursService quietHours;
     private final Clock clock;
     private final PushEndpointPolicy policy;
     private final List<Duration> retryDelays;
@@ -58,6 +59,7 @@ public class PushDispatcher {
         WebPushEncryptor encryptor,
         WebPushClient client,
         BackgroundTasks background,
+        QuietHoursService quietHours,
         Clock clock,
         PushProperties properties) {
         this.devices = devices;
@@ -67,6 +69,7 @@ public class PushDispatcher {
         this.encryptor = encryptor;
         this.client = client;
         this.background = background;
+        this.quietHours = quietHours;
         this.clock = clock;
         this.policy = new PushEndpointPolicy(properties.allowedEndpointHosts());
         this.retryDelays = properties.retryDelays();
@@ -91,6 +94,10 @@ public class PushDispatcher {
 
     private void deliver(NotificationCreated event) {
         try {
+            // 종류를 가리지 않는다. 알림은 이미 저장돼 목록에 남고 나중에 다시 보내지 않는다(알림 스펙 REQ11)
+            if (!event.quietChecked() && quietHours.quiet(event.userId(), clock.instant())) {
+                return;
+            }
             List<PushDevice> targets = devices.devicesOf(event.userId()).newestFirst();
             if (targets.isEmpty()) {
                 return;

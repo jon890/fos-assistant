@@ -6,9 +6,8 @@ import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthAppStat
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Credentials;
 import com.bifos.assistant.crypto.domain.ServerSecretRecord;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorOAuthDeclaration.AppScope;
-import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Collection;
@@ -30,7 +29,7 @@ public class ConnectorOAuthApps {
     private static final String APP_SLUG = "appSlug";
 
     private final ServerSecrets secrets;
-    private final HermesConnectorClient connectors;
+    private final ConnectorManifests connectorManifests;
     private final ConnectorOAuthAlerts alerts;
     private final Object writes = new Object();
 
@@ -42,7 +41,7 @@ public class ConnectorOAuthApps {
 
     public List<ConnectorOAuthAppStatus> list() {
         Map<String, ConnectorManifest> apps = new LinkedHashMap<>();
-        for (ConnectorManifest manifest : ConnectorManifests.read(connectors)) {
+        for (ConnectorManifest manifest : connectorManifests.read()) {
             if (manifest.oauth() != null) {
                 apps.putIfAbsent(secretName(manifest), manifest);
             }
@@ -94,7 +93,7 @@ public class ConnectorOAuthApps {
      */
     public Map<String, String> clientIds(Collection<String> connectorIds) {
         Map<String, String> found = new LinkedHashMap<>();
-        for (ConnectorManifest manifest : ConnectorManifests.read(connectors)) {
+        for (ConnectorManifest manifest : connectorManifests.read()) {
             if (manifest.oauth() == null || !connectorIds.contains(manifest.id())) {
                 continue;
             }
@@ -118,7 +117,7 @@ public class ConnectorOAuthApps {
 
 
     private Optional<ConnectorManifest> declaredApp(String connectorId) {
-        return ConnectorManifests.find(connectors, connectorId)
+        return connectorManifests.find(connectorId)
             .filter(manifest -> manifest.oauth() != null);
     }
 

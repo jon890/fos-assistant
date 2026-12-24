@@ -113,6 +113,17 @@ class BrowserServiceScreensTest {
 
 
     @Test
+    @DisplayName("찾을 이름은 화면을 읽을 때만 보내고 사진에는 보내지 않는다")
+    void sendsFindOnlyWhenReading() {
+        screens.read(TARGET, RULES);
+        screens.read(TARGET, RULES.finding("H11").closingAlerts());
+        screens.screenshot(TARGET, RULES.finding("H11"));
+
+        assertThat(service.bodies()).extracting(body -> body.path("find").asString("")).containsExactly("", "H11", "");
+    }
+
+
+    @Test
     @DisplayName("사진은 요청 한 번으로 JPEG base64 를 돌려주고 화면 글은 담지 않는다")
     void screenshotReturnsImage() {
         assertThat(screens.screenshot(TARGET, RULES)).isInstanceOfSatisfying(Done.class, done -> {

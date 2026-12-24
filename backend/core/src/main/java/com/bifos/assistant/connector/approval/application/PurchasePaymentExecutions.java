@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
@@ -25,15 +24,15 @@ import com.bifos.assistant.connector.connection.domain.HermesToolName;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionCurrent;
-import com.bifos.assistant.connector.financial.application.ConnectorExecutionSnapshot;
+import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialConflicts;
 import com.bifos.assistant.connector.financial.application.ConnectorFinancialGate;
 import com.bifos.assistant.connector.financial.application.FinalPurchaseGate;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
-import com.bifos.assistant.connector.financial.application.dto.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -51,7 +50,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -83,10 +81,10 @@ public class PurchasePaymentExecutions {
     private final AppUserRepository users;
     private final ConnectorExecutionCurrent current;
     private final ConnectorExecutionTicket tickets;
+    private final ConnectorManifests connectorManifests;
     private final HermesConnectorClient hermes;
-    private final ApplicationEventPublisher events;
+    private final ConnectorActionSignals signals;
     private final NotificationService notifications;
-    private final ConversationNotices conversations;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ConnectorApprovalBrowser browsers;
@@ -114,7 +112,7 @@ public class PurchasePaymentExecutions {
         conflicts.requireUnsubmitted(row.requestKey(), null);
         contents.save(row);
         action.beginExecution(now);
-        signals().publishAfterCommit(List.of(action));
+        signals.publishAfterCommit(List.of(action));
         return action;
     }
 
@@ -131,7 +129,7 @@ public class PurchasePaymentExecutions {
             bodies.fail(action, "purchase_manual", "열린 주문서에서 직접 결제해 주세요.", now);
             action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT, manualTab, now));
         }
-        signals().publishAfterCommit(List.of(action));
+        signals.publishAfterCommit(List.of(action));
         return action;
     }
 
@@ -143,7 +141,7 @@ public class PurchasePaymentExecutions {
         var action = action(binding, origin, tool, offerId, expiresAt, Sha256.hex("{}"), now);
         action.beginExecution(now);
         bodies.fail(action, "screen_passed", "그사이 다른 작업이 브라우저 화면을 썼어요. 주문서를 다시 준비해 주세요.", now);
-        signals().publishAfterCommit(List.of(action));
+        signals.publishAfterCommit(List.of(action));
         return action;
     }
 
@@ -199,7 +197,7 @@ public class PurchasePaymentExecutions {
                 if (action.handoff() != null) {
                     openings.announce(action, NOTICE);
                 } else {
-                    signals().publishAfterCommit(List.of(action));
+                    signals.publishAfterCommit(List.of(action));
                 }
                 return ConnectorCheckoutOutcome.AMOUNT_CHANGED.equals(action.errorCode());
             }
@@ -261,7 +259,7 @@ public class PurchasePaymentExecutions {
                 action.handOff(ActionHandoff.open(HandoffNeed.TAB_CHECK, evidence.tab(), now));
             }
             actions.reopenDelivery(action.id());
-            signals().publishAfterCommit(List.of(action));
+            signals.publishAfterCommit(List.of(action));
         });
     }
 
@@ -359,7 +357,7 @@ public class PurchasePaymentExecutions {
         if (openAuth) {
             notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
         }
-        signals().publishAfterCommit(List.of(action));
+        signals.publishAfterCommit(List.of(action));
     }
 
 
@@ -374,7 +372,7 @@ public class PurchasePaymentExecutions {
     private CallResult readReceipt(UUID actionId, PurchasePaymentEvidence evidence, Instant since) {
         try {
             var context = current.readContext(actionId);
-            var manifest = ConnectorManifests.find(hermes, context.connectorId()).orElseThrow();
+            var manifest = connectorManifests.find(context.connectorId()).orElseThrow();
             String prepare = manifest.executionGuard().path("purchase_prepare_tool").stringValue();
             var args = JSON.createObjectNode().put("v", 1).put("stage", "CONFIRM").put("tab", evidence.tab()).put("document", evidence.document()).put("checkoutRef", evidence.checkoutRef())
                 .put("product", evidence.product()).put("chargeKrw", evidence.chargeKrw()).put("sinceMs", since.toEpochMilli());
@@ -417,10 +415,5 @@ public class PurchasePaymentExecutions {
             log.warn("결제 실행 응답을 확인하지 못했다 actionId={} kind={}", actionId, ex.getClass().getSimpleName());
             return null;
         }
-    }
-
-
-    private ConnectorActionSignals signals() {
-        return new ConnectorActionSignals(events, notifications, conversations);
     }
 }

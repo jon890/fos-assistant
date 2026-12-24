@@ -57,6 +57,27 @@ class ExecutionFailedArgumentsTest {
 
 
     @Test
+    @DisplayName("거절한 까닭의 코드가 있는 저장된 줄에 plugin 기록이 늦게 와도 코드는 남고 오류 종류와 가린 인자만 채운다")
+    void lateTraceKeepsRefusalCode() {
+        Long executionId = execution(null).id();
+        ExecutionEvent refused = completed(executionId, 1, true);
+        refused.recordToolTrace(null, null, "click_observation:href");
+        Long refusedId = events.save(refused).id();
+        Long plainId = events.save(completed(executionId, 2, true)).id();
+
+        for (Long id : new Long[] {refusedId, plainId}) {
+            inTransaction(() -> events.recordToolTrace(id, "terminal", null, null, 10L, "page_changed", "[오류 글 없음]", ARGUMENTS));
+        }
+
+        ExecutionEvent kept = events.findById(refusedId).orElseThrow();
+        assertThat(kept.errorSummary()).isEqualTo("click_observation:href");
+        assertThat(kept.errorType()).isEqualTo("page_changed");
+        assertThat(kept.failedArguments()).isEqualTo(ARGUMENTS);
+        assertThat(events.findById(plainId).orElseThrow().errorSummary()).as("코드가 없는 줄은 plugin 요약을 받는다").isEqualTo("[오류 글 없음]");
+    }
+
+
+    @Test
     @DisplayName("막은 줄의 엔티티에 가린 인자를 적으려 해도 적히지 않는다")
     void entityIgnoresArgumentsOnBlockedRow() {
         ExecutionEvent blocked = completed(1L, 1, true);

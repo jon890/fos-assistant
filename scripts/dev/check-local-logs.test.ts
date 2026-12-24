@@ -41,6 +41,16 @@ function runCheck(fail: boolean, failPublicSafe = false) {
     new URL("../ci/ci-paths.mjs", import.meta.url),
     join(directory, "scripts/ci/ci-paths.mjs"),
   );
+  mkdirSync(join(directory, "scripts/lib"), { recursive: true });
+  copyFileSync(
+    new URL("../lib/gradle-java.ts", import.meta.url),
+    join(directory, "scripts/lib/gradle-java.ts"),
+  );
+  // gradlew 대역에 넘길 Java 다. 이 머신에 설치한 JDK 에 기대지 않는다.
+  writeFileSync(join(directory, ".tool-versions"), "java temurin-25.0.0\n");
+  mkdirSync(join(directory, "jdk/bin"), { recursive: true });
+  writeFileSync(join(directory, "jdk/bin/javac"), "");
+  writeFileSync(join(directory, "jdk/release"), 'JAVA_VERSION="25"\n');
   const stdout = Array.from(
     { length: 65 },
     (_, index) => `output-${index + 1}\n`,
@@ -72,7 +82,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
     mode: 0o755,
   });
   const run = (
-    args = ["--fast"],
+    args = ["--no-ci"],
     env: Record<string, string> = {},
     timeout = RUN_TIMEOUT_MS,
   ) => {
@@ -87,6 +97,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
           TMPDIR: "temporary logs",
           // 이 테스트가 대기열 안에서 돌아도 바깥에서 부른 것과 같게 한다.
           HEAVY_SLOT_HELD: "",
+          JAVA_HOME: join(directory, "jdk"),
           ...env,
         },
         encoding: "utf8",
@@ -108,7 +119,11 @@ function runCheck(fail: boolean, failPublicSafe = false) {
 test("사용법이나 Node 버전 오류에서는 로그 폴더를 만들지 않는다", () => {
   const fixture = runCheck(false);
   try {
-    for (const args of [["--bogus"], ["--fast", "browser.spec.ts"]]) {
+    for (const args of [
+      ["--bogus"],
+      ["--fast", "browser.spec.ts"],
+      ["--no-ci", "browser.spec.ts"],
+    ]) {
       assert.equal(fixture.run(args).status, 2);
       assert.deepEqual(readdirSync(fixture.logs), []);
     }
@@ -204,7 +219,7 @@ test("PR 크기 스크립트가 오류로 끝나면 뒤 검사와 로그를 남�
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stdout, /pr-size\s+실패/);
     assert.match(result.stdout, /quality\s+통과/);
-    assert.match(result.stderr, /나머지 빠른 검사를 통과했다/);
+    assert.match(result.stderr, /나머지 검사를 통과했다/);
     assert.equal(result.stderr.trimEnd().split("\n").at(-1), "실패: pr-size");
     const [runDirectory] = readdirSync(fixture.logs);
     assert.equal(
@@ -240,7 +255,7 @@ test("로컬 크기 단계는 main·공통 조상 없음만 건너뛰고 스크�
       ["topic", 1, 0],
       ["topic", 0, 1],
     ] as const) {
-      const result = fixture.run(["--fast"], {
+      const result = fixture.run(["--no-ci"], {
         BRANCH: branch,
         ANCESTOR: String(ancestor),
       });
@@ -409,7 +424,13 @@ test("가벼운 단계가 실패하면 대기열에 줄을 서지 않는다", ()
 });
 
 test("대기열에 넘기든, 이미 자리를 쥐었든, orch 가 없든 같은 단계를 한 번씩 돈다", () => {
-  for (const args of [["--fast"], ["--skip-browser"], []]) {
+  for (const args of [
+    ["--no-ci"],
+    ["--no-ci", "--all"],
+    ["--fast", "--all"],
+    ["--skip-browser"],
+    [],
+  ]) {
     const fixture = runCheck(false);
     try {
       for (const name of ["check-mysql-migration", "check-connectors"])
@@ -437,7 +458,7 @@ test("대기열에 넘기든, 이미 자리를 쥐었든, orch 가 없든 같은
       assert.equal(queued.status, 0, queued.stderr);
       assert.deepEqual(stepNames(queued.stdout), steps);
       assert.equal(calls().length, 1);
-      // 대기열이 명령줄로 전체 검사와 빠른 검사를 나누므로 인자를 바꾸지 않고 넘긴다.
+      // 대기열이 명령줄의 옵션으로 전체 검사와 나머지를 나누므로 인자를 바꾸지 않고 넘긴다.
       assert.ok(
         calls()[0].endsWith(["check-local.ts", ...args].join(" ")),
         calls()[0],
@@ -530,5 +551,79 @@ test("시간 제한에 걸리면 단언 실패가 아니라 제한에 걸렸다�
     );
   } finally {
     rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("--fast 는 가벼운 단계만 돌고 대기열, 의존성 설치, 무거운 단계를 부르지 않는다", () => {
+  const fixture = runCheck(false);
+  try {
+    const calls = putOrch(fixture);
+    // 부르면 안 되는 도구는 부른 기록을 남기고 실패한다.
+    const used = join(fixture.directory, "heavy-tools");
+    const forbidden = `#!/bin/bash\necho "$0 $@" >> '${used}'\nexit 1\n`;
+    for (const tool of ["pnpm", "npm", "bun", "python3"])
+      writeFileSync(join(fixture.bin, tool), forbidden, { mode: 0o755 });
+    writeFileSync(join(fixture.directory, "backend/gradlew"), forbidden, {
+      mode: 0o755,
+    });
+    const result = fixture.run(["--fast"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(stepNames(result.stdout)[0], "public-safe");
+    assert.ok(!stepNames(result.stdout).includes("unit"));
+    // 대역 git 은 공통 조상을 내지 않는다. 빠른 검사까지 돈 것처럼 알리지 않는다.
+    assert.match(result.stdout, /가벼운 단계를 모두 돌린다/);
+    assert.ok(!result.stdout.includes("빠른 검사를 모두 돌린다"));
+    assert.ok(!existsSync(used), "무거운 단계의 도구를 불렀다");
+    assert.deepEqual(calls(), []);
+    assert.match(
+      result.stdout.trimEnd().split("\n").at(-1) ?? "",
+      /나머지는 push 뒤 PR CI 가 확인한다/,
+    );
+    assert.deepEqual(readdirSync(fixture.logs), []);
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("--fast 의 단계는 --no-ci 가 대기열 앞에서 도는 단계와 같다", () => {
+  const fixture = runCheck(false);
+  try {
+    const light = fixture.run(["--fast"]);
+    assert.equal(light.status, 0, light.stderr);
+    putOrch(fixture);
+    const queued = fixture.run(["--no-ci"]);
+    assert.equal(queued.status, 0, queued.stderr);
+    const [before] = queued.stdout.split("나머지 단계는 대기열에서 돈다.");
+    assert.deepEqual(stepNames(light.stdout), stepNames(before));
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test("--fast 의 가벼운 단계가 실패하면 그 단계 이름과 함께 실패로 끝난다", () => {
+  for (const failed of ["public-safe", "pr-size", "doc-length"]) {
+    const fixture = runCheck(false, failed === "public-safe");
+    try {
+      const script = {
+        "public-safe": "",
+        "pr-size": "*pr-size.mjs",
+        "doc-length": "*check-doc-length.mjs",
+      }[failed];
+      if (script)
+        writeFileSync(
+          join(fixture.bin, "node"),
+          `#!/bin/bash\n[[ "$1" != ${script} ]]\n`,
+          { mode: 0o755 },
+        );
+      const result = fixture.run(["--fast"]);
+      assert.equal(result.status, 1, result.stderr);
+      assert.equal(
+        result.stderr.trimEnd().split("\n").at(-1),
+        `실패: ${failed}`,
+      );
+      assert.ok(!result.stdout.includes("가벼운 검사를 통과했다"));
+    } finally {
+      rmSync(fixture.directory, { recursive: true, force: true });
+    }
   }
 });

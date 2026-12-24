@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
 import java.time.Instant;

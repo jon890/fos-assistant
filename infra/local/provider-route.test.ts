@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import "./test-slot.ts";
 import {
   CONFIG_WRITE,
   LOCAL_MODEL_TIERS,

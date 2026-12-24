@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
-import com.bifos.assistant.context.application.dto.ContextFreshness;
+import com.bifos.assistant.context.domain.ContextFreshness;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.ContextTrust;
@@ -44,7 +44,7 @@ class AutoTurnResultTest {
 
         assertThat(text)
             .isEqualTo("AutoTurnResult[key=result-key, noticeChars=" + NOTICE.length() + ", inputChars="
-                + INPUT.length() + ", item=CONNECTOR_RESULT:connector_action:41, unattended=false, noticeStatus=null, fromUnattendedWork=true]")
+                + INPUT.length() + ", item=CONNECTOR_RESULT:connector_action:41, unattended=false, noticeStatus=null, fromUnattendedWork=true, viewOnly=false]")
             .doesNotContain(NOTICE)
             .doesNotContain(INPUT);
     }

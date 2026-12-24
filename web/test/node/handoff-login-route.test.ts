@@ -17,6 +17,7 @@ const STATE = {
   step: "CODE",
   fields: ["code"],
   notice: null,
+  unpressed: null,
   tab: "ABC123",
   approval: null,
   providers: [],
