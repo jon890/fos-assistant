@@ -77,7 +77,9 @@ function runCheck(fail: boolean, failPublicSafe = false) {
   // 비교 기준이 없으면 인자 카탈로그 단계도 돈다. 플러그인 하나와 테스트 폴더를 둔다.
   mkdirSync(join(directory, "connectors/demo"), { recursive: true });
   writeFileSync(join(directory, "connectors/demo/assistant.json"), "{}\n");
-  mkdirSync(join(directory, "hermes/tests"), { recursive: true });
+  mkdirSync(join(directory, "hermes/plugins/dashboard-profile-api/tests"), {
+    recursive: true,
+  });
   writeFileSync(join(directory, "backend/gradlew"), "#!/bin/bash\nexit 0\n", {
     mode: 0o755,
   });

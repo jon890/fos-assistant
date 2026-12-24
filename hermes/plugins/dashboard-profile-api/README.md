@@ -55,7 +55,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 
 - 결과는 실행 파일이 바뀔 때까지 메모리에 둔다. 목록이 아직 없는 요청은 최대 2초 기다리고, 넘으면 `modelsRead: false` 로 답한다. 읽기 자체의 제한은 10초다.
 - 실행 파일이 없거나, 시간이 넘거나, 답의 모양이 다르면 마지막 목록과 `modelsRead: false` 를 내고 1분 뒤 요청부터 다시 읽는다. 선언은 빼지 않는다. 빼면 이미 정한 단계의 실행까지 막힌다.
-- 실제 Claude Code 의 답은 CI 가 `hermes/tests/claude_subscription_live/models.py` 로 확인한다.
+- 실제 Claude Code 의 답은 CI 가 `hermes/tests/live/claude_subscription/models.py` 로 확인한다.
 
 ### provider 등록 확인
 

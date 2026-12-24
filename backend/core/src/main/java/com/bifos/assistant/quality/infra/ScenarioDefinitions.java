@@ -1,7 +1,9 @@
 package com.bifos.assistant.quality.infra;
 
 import com.bifos.assistant.quality.domain.ScenarioDefinition;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.PastAsk;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
+import com.bifos.assistant.quality.domain.ScenarioDefinition.TaskFire;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
@@ -30,6 +32,9 @@ public class ScenarioDefinitions {
 
     static final String LOCATION = "classpath*:quality/scenarios/";
 
+    /** 지난 부탁은 비서 제안이 보는 30일 안에 둔다. */
+    private static final int PAST_ASK_MAX_DAYS = 29;
+    private static final Pattern TIME = Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final JsonMapper JSON = JsonMapper.builder()
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -116,8 +121,12 @@ public class ScenarioDefinitions {
             if (step.task() != null) {
                 validateTask(name, step);
             }
-            if (step.expect().writes() != null && (step.brief() == null || step.expect().writes() != 0)) {
-                throw invalid(name, "step " + step.id() + " may expect writes only on a brief step and only 0");
+            boolean scheduled = step.task() != null && step.task().suggest() == null;
+            if (step.expect().writes() != null && (step.brief() == null && !scheduled || step.expect().writes() != 0)) {
+                throw invalid(name, "step " + step.id() + " may expect writes only on a brief or scheduled task step and only 0");
+            }
+            if (step.expect().newFollowUps() != null && (!scheduled || step.expect().newFollowUps() < 0)) {
+                throw invalid(name, "step " + step.id() + " may expect newFollowUps only on a scheduled task step and not below 0");
             }
             if (step.brief() != null && (step.brief().news().isEmpty() || step.brief().news().stream().anyMatch(line -> line == null || line.isBlank())
                 || step.expect().card() != null || step.expect().cardStatus() != null)) {
@@ -133,11 +142,33 @@ public class ScenarioDefinitions {
     }
 
 
-    /** 작업 단계는 빈 지시를 받지 않고 기대를 두지 않는다. 판정은 셸 알림이 없는지로 정한다. */
+    /**
+     * 작업 단계는 빈 지시를 받지 않고 카드를 기대하지 않는다. 기대가 없으면 셸 알림이 없는지로 판정한다. 비서 제안은 지시와 스킬 대신 지난 부탁을 받고 뜻을 꼭 기대한다.
+     */
     private static void validateTask(String name, Step step) {
-        if (step.task().prompt() == null || step.task().prompt().isBlank() || !step.expect().equals(ScenarioDefinition.Expect.NONE)) {
-            throw invalid(name, "step " + step.id() + " must give a non-blank task prompt and no expectation");
+        TaskFire task = step.task();
+        if (step.expect().card() != null || step.expect().cardStatus() != null) {
+            throw invalid(name, "step " + step.id() + " is a task step and must not expect a card");
         }
+        if (task.suggest() == null) {
+            if (blank(task.prompt()) || task.skill() != null && (blank(task.skill()) || step.expect().equals(ScenarioDefinition.Expect.NONE))) {
+                throw invalid(name, "step " + step.id() + " must give a non-blank task prompt, and a delegated skill needs an expectation");
+            }
+            return;
+        }
+        if (task.prompt() != null || task.skill() != null || blank(step.expect().meaning())) {
+            throw invalid(name, "step " + step.id() + " suggests, so it takes no prompt or skill and must expect a meaning");
+        }
+        for (PastAsk ask : task.suggest().asks()) {
+            if (ask.daysAgo() < 1 || ask.daysAgo() > PAST_ASK_MAX_DAYS || blank(ask.text()) || ask.at() == null || !TIME.matcher(ask.at()).matches()) {
+                throw invalid(name, "step " + step.id() + " has a past ask without text, HH:mm or daysAgo from 1 to " + PAST_ASK_MAX_DAYS);
+            }
+        }
+    }
+
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
 

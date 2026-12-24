@@ -3,25 +3,23 @@
 import { spawn } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
 import { cpus } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hermesTestDirs } from "./hermes-test-dirs.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const tests = join(root, "hermes/tests");
 const timeout = 300_000;
 let jobs = Math.min(4, cpus().length || 1);
 const selected: string[] = [];
 for (let index = 2; index < process.argv.length; index++) {
   const arg = process.argv[index];
   if (arg === "--") {
-    selected.push(
-      ...process.argv.slice(index + 1).map((name) => basename(name)),
-    );
+    selected.push(...process.argv.slice(index + 1));
     break;
   }
   if (arg === "--help" || arg === "-h") {
     console.log(
-      "사용법: node scripts/checks/run-hermes-python-tests.ts [-j 동시수] [모듈 파일 이름...]\n모듈별 별도 Python 프로세스로 실행한다. 기본 동시 수는 CPU 수와 4 중 작은 값이다. 모듈당 제한은 300초다.",
+      "사용법: node scripts/checks/run-hermes-python-tests.ts [-j 동시수] [모듈 파일 이름이나 경로...]\n모듈별 별도 Python 프로세스로 실행한다. 기본 동시 수는 CPU 수와 4 중 작은 값이다. 모듈당 제한은 300초다.",
     );
     process.exit(0);
   }
@@ -40,23 +38,30 @@ for (let index = 2; index < process.argv.length; index++) {
   } else if (arg.startsWith("-")) {
     console.error(`알 수 없는 옵션: ${arg}`);
     process.exit(2);
-  } else selected.push(basename(arg));
+  } else selected.push(arg);
 }
-const found = readdirSync(tests)
-  .filter((name) => /^test.*\.py$/.test(name))
-  .sort();
+// 모듈은 저장소 root 기준 경로로 다룬다. 폴더가 달라도 파일 이름이 같을 수 있다.
+const found = hermesTestDirs(root).flatMap((dir) =>
+  readdirSync(join(root, dir))
+    .filter((name) => /^test.*\.py$/.test(name))
+    .sort()
+    .map((name) => `${dir}/${name}`),
+);
+// 이름만 주면 그 이름의 모듈을 모두, 경로를 주면 그 모듈만 고른다.
+const chosen = (arg: string) =>
+  arg.includes("/")
+    ? found.filter((file) => file === relative(root, resolve(arg)))
+    : found.filter((file) => basename(file) === arg);
 const missing = [...new Set(selected)]
-  .filter((name) => !found.includes(name))
+  .filter((arg) => chosen(arg).length === 0)
   .sort();
 if (missing.length) {
   console.error(`없는 모듈이다: ${missing.join(", ")}`);
   process.exit(1);
 }
-const targets = found
-  .filter((name) => !selected.length || selected.includes(name))
-  .sort(
-    (a, b) => statSync(join(tests, b)).size - statSync(join(tests, a)).size,
-  );
+const targets = (
+  selected.length ? [...new Set(selected.flatMap(chosen))] : [...found]
+).sort((a, b) => statSync(join(root, b)).size - statSync(join(root, a)).size);
 if (!targets.length) {
   console.error("돌릴 모듈이 없다");
   process.exit(1);
@@ -76,7 +81,15 @@ async function run(name: string) {
   let expired = false;
   const child = spawn(
     "python3",
-    ["-m", "unittest", "discover", "-s", tests, "-p", name],
+    [
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      join(root, dirname(name)),
+      "-p",
+      basename(name),
+    ],
     { cwd: root },
   );
   children.add(child);
