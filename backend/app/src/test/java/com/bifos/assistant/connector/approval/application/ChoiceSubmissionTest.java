@@ -378,7 +378,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         if (order == null) {
             return !gate.delegated(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class)).refused();
         }
-        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", true, "", true, auth);
+        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
         return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> new ScreenRead(next, after, null)).refused();
     }
@@ -390,7 +390,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-2"));
-        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", true, "", false, true);
+        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", "", false, true);
         var auth = new ScreenRead("GRAND", authRead, null, "https://card.example/auth", "1");
         assertThat(gate.paymentAuthentication(actor, auth)).as("보낸 결제가 없으면 구매와 무관한 본인 인증이다").isFalse();
 
@@ -441,7 +441,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-3"));
-        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", true, "", false, true);
+        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", "", false, true);
         var auth = new ScreenRead("OLD", authRead, null, "https://card.example/auth", "1");
         choose(2000);
         assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
@@ -791,7 +791,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
         jdbc.update("update delegated_subtask set status = 'FAILED' where id = ?", subtaskId);
         assertThat(views.work(user.id(), conversationId(), subtaskId, 500).orElseThrow().getFirst().result())
-            .contains("결제를 제출했고", "결과를 확인하지 못했다", "다시 구매하지 않는다");
+            .contains("결제를 제출했고", "결과를 확인하지 못했다", "다시 구매하지 않는다").doesNotContain("이어 간다");
         assertThat(clicks).hasValue(1);
     }
 
@@ -1396,7 +1396,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private long unknownNotices() {
         return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
-            .filter("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요."::equals).count();
+            .filter(text -> text.endsWith("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.")).count();
     }
 
 

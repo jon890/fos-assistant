@@ -33,14 +33,6 @@ public interface SiteChangeRequests {
     void loggedIn(CurrentUser user, String site);
 
 
-    /** 새 카드 전이를 쓸 화면 계약이 준비됐는가. */
-    default boolean enabled() {
-        return false;
-    }
-
-
     /** 같은 사이트의 새 로그인에 연결하기 전에 앞 카드와 기다리던 작업을 새 카드로 옮긴다. */
-    default boolean replaceSameSite(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement) {
-        return false;
-    }
+    boolean replaceSameSite(CurrentUser user, ConnectorAction earlier, ConnectorAction replacement);
 }

@@ -94,7 +94,7 @@ class BrowserLoginsUnjudgedTest {
     void setUp() {
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
-        cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        cards = BrowserLoginsTest.cards(driver, saved, clock);
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "login.coupang.com", () -> {
@@ -572,6 +572,34 @@ class BrowserLoginsUnjudgedTest {
         assertThat(filled).isEmpty();
         assertThat(savedValues).isEmpty();
         assertThat(done.notice()).as("새 사이트의 값을 다시 받는다").isEqualTo("reenter");
+        assertThat(done.refusedReason()).as("화면을 연 뒤에는 앞 거절을 알리지 않는다").isNull();
+        LoginCardState again = logins.submit(browser(OWNER), key, STUCK, values().shownOn("shop.example"), ORIGIN);
+        assertThat(savedValues).isEmpty();
+        assertThat(again.notice()).isEqualTo("reenter");
+        assertThat(again.refusedReason()).as("다시 넣어 달라는 칸에 앞 사이트의 값을 내도 까닭을 알린다").isEqualTo("site_changed");
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).as("카드를 다시 읽어도").isEqualTo("site_changed");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 연 채 낸 값이 다른 사이트라 거절된 뒤 다 했어요를 누르면, 로그인이 끝나지 않아 칸이 다시 보여도 앞 거절의 까닭은 사라진다")
+    void doneForgetsRefusedReason() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, browser(OWNER), "coupang.com");
+        when(watcher.watch(eq(browser(OWNER)), any(), any())).thenReturn(() -> {
+        });
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"),
+            LoginForm.Progress.FRESH));
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        assertThat(logins.submit(browser(OWNER), key, STUCK, values().shownOn("shop.example"), ORIGIN).refusedReason()).isEqualTo("site_changed");
+
+        LoginCardState done = logins.done(browser(OWNER), key);
+
+        assertThat(done.fields()).containsExactly("username", "password");
+        assertThat(done.refusedReason()).isNull();
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).as("카드를 다시 읽어도").isNull();
     }
 
 
@@ -654,6 +682,77 @@ class BrowserLoginsUnjudgedTest {
         assertThat(refused.step()).isNotEqualTo(LoginStep.WORKING);
         assertThat(refused.working()).isNull();
         assertThat(filled).isEmpty();
+        assertThat(refused.refusedReason()).as("사람이 누른 것이 아니라 까닭이 남는다").isEqualTo("site_changed");
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).as("카드를 다시 읽어도").isEqualTo("site_changed");
+    }
+
+
+    @Test
+    @DisplayName("값을 넣기 직전에 다른 사이트로 바뀌어 넣지 않으면 첫 제출이든 다음 제출이든 응답에 까닭이 있고, 다시 내서 넣으면 접히지 않은 카드에서도 까닭이 사라진다")
+    void reasonFoundWhileFillingIsShownUntilFilled() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, browser(OWNER), "coupang.com");
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        Judged unsent = new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"), LoginForm.Progress.FRESH);
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(unsent);
+        doAnswer(call -> {
+            LoginEntry filling = call.getArgument(0);
+            filling.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+            return Optional.of(unsent);
+        }).when(fill).fill(any(), any());
+
+        assertThat(logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN).refusedReason()).as("첫 제출").isEqualTo("site_changed");
+        assertThat(logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN).refusedReason()).as("다음 제출").isEqualTo("site_changed");
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.lock.lock();
+        try {
+            LoginCardState locked = CompletableFuture.supplyAsync(() -> logins.view(browser(OWNER), key, STUCK, ORIGIN)).join();
+            assertThat(locked.refusedReason()).as("다른 요청이 처리 중인 사이의 읽기").isEqualTo("site_changed");
+            assertThat(locked.fields()).containsExactly("username", "password");
+        } finally {
+            entry.lock.unlock();
+        }
+
+        doAnswer(call -> Optional.of(unsent)).when(fill).fill(any(), any());
+        LoginCardState again = logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN);
+
+        assertThat(again.step()).as("접히지 않은 카드").isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(again.refusedReason()).isNull();
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).as("카드를 다시 읽어도").isNull();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣기 직전에 다른 사이트로 바뀐 화면이 칸 없는 사람 할 일이어도, 카드를 접지 않고 까닭을 돌려주며 까닭을 지운 뒤 처리 중인 사이의 읽기에 다시 나오지 않는다")
+    void reasonFoundWhileFillingIsShownOnHumanStep() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, browser(OWNER), "coupang.com");
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        Judged human = new Judged(LoginStep.HUMAN, form(LOGIN), LoginForm.Progress.FRESH);
+        doAnswer(call -> {
+            LoginEntry filling = call.getArgument(0);
+            filling.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+            judge.answer.set("{\"login\": true, \"stage\": \"human\", \"method\": \"사람 확인\", \"message\": \"사람인지 확인해 주세요\"}");
+            loginTabShows("사람 확인");
+            return Optional.of(human);
+        }).when(fill).fill(any(), any());
+
+        LoginCardState refused = logins.submit(browser(OWNER), key, STUCK, values(), ORIGIN);
+
+        assertThat(refused.step()).isNotEqualTo(LoginStep.WORKING);
+        assertThat(refused.refusedReason()).isEqualTo("site_changed");
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        assertThat(entry.folded).isNull();
+        assertThat(entry.viewed.refusedReason()).as("기록에 둔 마지막 카드에는 까닭을 복사하지 않는다").isNull();
+        entry.refusedReason = null;
+        entry.lock.lock();
+        try {
+            assertThat(CompletableFuture.supplyAsync(() -> logins.view(browser(OWNER), key, STUCK, ORIGIN)).join().refusedReason()).isNull();
+        } finally {
+            entry.lock.unlock();
+        }
     }
 
 

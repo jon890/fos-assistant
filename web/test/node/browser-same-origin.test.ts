@@ -4,8 +4,10 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "../../node_modules/typescript/lib/typescript.js";
+import { ACTION_ID_PATTERN } from "../../src/lib/connector-action.ts";
 
 const HOST = "assistant.example.test";
+const CARD = "0190f5b4-0000-7000-8000-0000000000ab";
 const INPUT_URL = `https://${HOST}/api/browser/screen/input`;
 
 type Handler = (request: Request) => Promise<Response>;
@@ -47,6 +49,9 @@ async function loadRoutes() {
         };
       },
     },
+    "@/lib/connector-action-route": {
+      isActionId: (value: string) => ACTION_ID_PATTERN.test(value),
+    },
     "@/lib/control-plane-result": {
       readControlPlaneResult: (status: number) => ({ ok: true, status }),
     },
@@ -85,8 +90,6 @@ async function loadRoutes() {
       isSameOrigin: (request: Request) => boolean;
     },
     browser: await load(`${base}route.ts`),
-    start: await load(`${base}start/route.ts`),
-    stop: await load(`${base}stop/route.ts`),
     screen: await load(`${base}screen/route.ts`),
     input: await load(`${base}screen/input/route.ts`),
     giveBack: await load(`${base}give-back/route.ts`),
@@ -145,7 +148,7 @@ test("Origin 이 없으면 넘기되 Sec-Fetch-Site 가 다른 사이트를 알�
 test("Origin 은 x-forwarded-host 나 Host 중 하나와 맞으면 된다", async () => {
   const { sameOrigin } = await loadRoutes();
   const request = (headers: Record<string, string>) =>
-    new Request("http://internal/api/browser/start", {
+    new Request("http://internal/api/browser", {
       method: "POST",
       headers,
     });
@@ -232,10 +235,7 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
         ),
       cross("DELETE", `https://${HOST}/api/browser/saved-logins/naver.com`),
     ],
-    [routes.browser.POST, cross("POST", `https://${HOST}/api/browser`)],
     [routes.browser.DELETE, cross("DELETE", `https://${HOST}/api/browser`)],
-    [routes.start.POST, cross("POST", `https://${HOST}/api/browser/start`)],
-    [routes.stop.POST, cross("POST", `https://${HOST}/api/browser/stop`)],
     [
       routes.screen.GET,
       new Request(`https://${HOST}/api/browser/screen`, {
@@ -248,14 +248,14 @@ test("상태를 바꾸는 브라우저 라우트는 모두 다른 출처를 막�
   }
   assert.deepEqual(routes.calls, []);
 
-  const same = await routes.start.POST(
-    new Request(`https://${HOST}/api/browser/start`, {
-      method: "POST",
+  const same = await routes.browser.DELETE(
+    new Request(`https://${HOST}/api/browser`, {
+      method: "DELETE",
       headers: { host: HOST, origin: `https://${HOST}` },
     }),
   );
   assert.equal(same.status, 204);
-  assert.deepEqual(routes.calls, ["/api/v1/browser/start"]);
+  assert.deepEqual(routes.calls, ["/api/v1/browser"]);
 });
 
 test("같은 출처에서 연 화면 GET 은 Origin 없이도 Control Plane 으로 간다", async () => {
@@ -267,6 +267,37 @@ test("같은 출처에서 연 화면 GET 은 Origin 없이도 Control Plane 으�
   );
   assert.equal(response.status, 200);
   assert.deepEqual(routes.calls, ["/api/v1/browser/screen"]);
+});
+
+test("화면 열기와 입력은 카드 번호를 그대로 넘기고 모양이 틀린 번호는 400 이다", async () => {
+  const routes = await loadRoutes();
+  const open = (query: string) =>
+    routes.screen.GET(
+      new Request(`https://${HOST}/api/browser/screen${query}`, {
+        headers: { host: HOST },
+      }),
+    );
+  const type = (query: string) =>
+    routes.input.POST(
+      new Request(`${INPUT_URL}${query}`, {
+        method: "POST",
+        headers: { host: HOST },
+        body: "{}",
+      }),
+    );
+
+  for (const query of ["?handoffId=", "?handoffId=../admin"]) {
+    assert.equal((await open(query)).status, 400, query);
+    assert.equal((await type(query)).status, 400, query);
+  }
+  assert.deepEqual(routes.calls, []);
+
+  assert.equal((await open(`?handoffId=${CARD}`)).status, 200);
+  assert.equal((await type(`?handoffId=${CARD}`)).status, 204);
+  assert.deepEqual(routes.calls, [
+    `/api/v1/browser/screen?handoffId=${CARD}`,
+    `/api/v1/browser/screen/input?handoffId=${CARD}`,
+  ]);
 });
 
 test("돌려주기는 카드 번호가 든 본문만 넘기고, 빈 본문과 JSON 이 아닌 본문은 400 이다", async () => {

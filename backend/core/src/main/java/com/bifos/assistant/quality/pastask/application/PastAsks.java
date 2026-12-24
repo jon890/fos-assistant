@@ -9,6 +9,7 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -66,6 +67,7 @@ public class PastAsks {
                 .costMode(agent.costMode())
                 .status(ExecutionStatus.SUCCEEDED)
                 .fromUnattendedWork(false)
+                .quotaScope(QuotaScope.EVALUATION)
                 .timing(at, at.plus(ANSWERED_IN))
                 .build());
             questions.link(execution.id(), message.id());

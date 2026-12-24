@@ -83,7 +83,7 @@ class RoomContextSummaryTest {
         when(agent.id()).thenReturn(5L);
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(91L);
-        when(executions.startDetached(any(), any(), any(), any())).thenReturn(execution);
+        when(executions.startDetached(any(), any(), any(), any(), any())).thenReturn(execution);
         when(tiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(
             ModelChoice.of("personal-provider", "personal-model", "medium"), ModelTier.MEDIUM, "personal-sub"));
         when(starts.start(eq(USER), eq(agent), any(), any())).thenAnswer(call -> {
@@ -105,7 +105,7 @@ class RoomContextSummaryTest {
             return failed;
         });
         try (PrepTimer timer = PrepTimer.begin(nanos::get)) {
-            room.rollIfNewDay(USER, agent, conversation, notice -> {
+            room.rollIfNewDay(USER, agent, conversation, false, notice -> {
             });
             assertThat(timer.breakdown(NOW, NOW, NOW.plusSeconds(5)).part(PrepPart.SUMMARY)).as("실패한 요약도 기다린 시간이다").isEqualTo(4000);
         }

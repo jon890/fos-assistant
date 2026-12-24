@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -52,7 +53,7 @@ public class LoginCards {
 
     private final BrowserLoginDriver driver;
     private final SavedLogins savedLogins;
-    private final LoginWaits waits;
+    private final Clock clock;
     /**
      * "판단 전" 인 넘기기와 그 사이트다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드). 받은 값의 10분과 따로 첫 제출, 원격 화면 열기, 카드 닫힘에서 빠지고,
      * 재시작에서만 없어진다. 재시작 뒤의 줄은 지금처럼 판단한다.
@@ -92,7 +93,7 @@ public class LoginCards {
             return;
         }
         if (judgment != null && judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
-            Instant now = waits.now();
+            Instant now = clock.instant();
             humanTabs.values().removeIf(mark -> mark.at().isBefore(now.minus(BrowserLogins.LIFETIME)));
             // 카드에 보일 글이라 사이트 문구처럼 줄을 펴고 길이를 자른다. 판단은 이미 넣은 값을 가린 요약으로 했다
             humanTabs.put(tab, new HumanTab(browserKey, LoginScreenDigest.siteMessage(judgment.message(), List.of()).orElse(null),
@@ -122,7 +123,7 @@ public class LoginCards {
             return Optional.empty();
         }
         HumanTab human = stuckTab == null ? null : humanTabs.get(stuckTab);
-        if (human != null && Objects.equals(human.browserKey().userId(), browserKey.userId()) && !human.at().isBefore(waits.now().minus(BrowserLogins.LIFETIME))) {
+        if (human != null && Objects.equals(human.browserKey().userId(), browserKey.userId()) && !human.at().isBefore(clock.instant().minus(BrowserLogins.LIFETIME))) {
             // 같은 탭이 이미 사람이 풀어야 하는 화면으로 판단됐다. 아이디 칸을 먼저 받지 않고 무엇이 떴는지 알린다
             return Optional.of(human(waiting.site(), stuckTab, human.message(), human.method()));
         }
@@ -447,8 +448,7 @@ public class LoginCards {
 
     /**
      * 로그인 탭 없이 비서가 보던 멈춘 탭을 보는 카드다. 그 탭에서 휴대폰 승인을 기다리는 화면을 보인 뒤 판단이 그 사이트에 로그인됐다고 하면 끝으로
-     * 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않고, 그 사이트의
-     * 로그인을 기다리던 다른 탭만 새로 고친다. 그 밖에는 받은 카드 그대로다.
+     * 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않는다. 그 밖에는 받은 카드 그대로다.
      */
     LoginCardState watched(LoginEntry entry, LoginCardState state) {
         boolean done = entry.shown != null && entry.shown.found().filter(judgment -> LoginJudgment.statusOf(judgment, true) == JudgeStatus.DONE)
@@ -459,15 +459,13 @@ public class LoginCards {
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
         entry.step = LoginStep.DONE;
         entry.finished = true;
-        waits.reload(entry.browserKey, entry.site, state.tab());
         log.info("card login finished on the stuck tab site={}", entry.site);
         return state(entry, null);
     }
 
 
     /**
-     * 로그인을 마친 카드의 멈춘 탭을 로그인을 시작할 때 기억한 작업 주소로 돌리고({@link BrowserLoginDriver#resumeWork}), 그 사이트의 로그인을 기다리던
-     * 탭({@link LoginWaits})을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로
+     * 로그인을 마친 카드의 멈춘 탭을 로그인을 시작할 때 기억한 작업 주소로 돌린다({@link BrowserLoginDriver#resumeWork}). 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로
      * 본다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 둔다. 던지지 않는다.
      */
     void reloadStuck(BrowserKey browserKey, String site, LoginTab tab, boolean reloadStuck) {
@@ -475,7 +473,6 @@ public class LoginCards {
         if (reloadStuck && stuck != null && !driver.resumeWork(browserKey, tab)) {
             log.info("card login could not return to the work page site={}", site);
         }
-        waits.reload(browserKey, site, stuck);
     }
 
 
@@ -562,7 +559,7 @@ public class LoginCards {
 
     /** 원격 화면으로 끝난 로그인의 아이디와 비밀번호를 다시 받는 카드다. */
     static LoginCardState reenter(LoginEntry entry) {
-        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), "reenter", null);
+        return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.DONE, List.of("username", "password"), LoginCardMarks.REENTER, null);
     }
 
 
@@ -577,8 +574,10 @@ public class LoginCards {
             return null;
         }
         LoginCardState seen = entry.viewed;
-        if (!entry.finished && !entry.submitting && entry.unpressed != null && seen != null && entry.unpressed.equals(seen.unpressed())) {
-            // 고른 단추를 누르지 못한 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
+        boolean noticed = seen != null && (entry.unpressed != null || entry.refusedReason != null)
+            && Objects.equals(seen.unpressed(), entry.unpressed);
+        if (!entry.finished && !entry.submitting && noticed) {
+            // 고른 단추를 누르지 못했거나 낸 값을 넣지 않은 안내가 잠금을 쥔 읽기가 도는 사이에도 사라지지 않게 마지막 카드를 그대로 돌려준다
             return seen;
         }
         if (!entry.finished && entry.step == LoginStep.HUMAN && seen != null && seen.step() == LoginStep.HUMAN) {
@@ -594,8 +593,43 @@ public class LoginCards {
         }
         // 칸이나 그림 글자처럼 사람이 넣을 단계는 칸 없이 다시 그리지 않고, 잠금을 쥔 읽기가 마지막으로 돌려준 같은 단계의 카드를 그대로 돌려준다
         LoginCardState viewed = entry.viewed;
-        // 다시 누르거나 화면을 열어 지운 누르지 못한 안내는 앞 카드로 다시 보이지 않는다
+        // 다시 누르거나 화면을 열어 지운 안내는 앞 카드로 다시 보이지 않는다
         return viewed != null && viewed.step() == entry.step && Objects.equals(viewed.unpressed(), entry.unpressed) ? viewed : null;
+    }
+
+
+    /** 화면의 호스트가 {@code site} 밖의 다른 등록 도메인이면 그 도메인이다. 화면을 읽지 못했거나({@code null}) 도메인을 정할 수 없으면 빈 값이다. */
+    static Optional<String> movedTo(String host, String site) {
+        return host == null || LoginSites.belongs(host, site) ? Optional.empty() : LoginSites.site(host);
+    }
+
+
+    /**
+     * 로그인 탭이 스스로 다른 사이트로 옮겨 가 낸 값을 넣지 않은 뒤의 카드면, 옮겨 간 사이트만 보이고 칸과 단추 없이 "화면 열기" 를 큰 단추로 둔다. 비서가
+     * 요청한 로그인이 아니라 화면이 데려간 사이트라 카드로 값을 더 받지 않는다. 기록의 사이트는 바꾸지 않으므로 이 사이트 이름으로 온 제출도 넣지 않는다. 사람이
+     * 단추나 화면을 눌러 까닭을 지운 뒤에도 탭이 그 사이트에 있으면 칸은 보이지 않고, 칸 없는 단계면 그 단계의 카드를 보인다. 탭이 원래 사이트로 돌아오면
+     * 받은 카드 그대로다. 칸을 정하는 {@link LoginJudging} 한 곳에서만 부른다.
+     *
+     * @param host 카드의 칸을 정한 화면의 호스트. 읽지 못했으면 null 이다
+     */
+    static LoginCardState movedAway(LoginEntry entry, String host, LoginCardState state) {
+        if (entry.finished || entry.tab == null || state.step() == LoginStep.DONE || !entry.judgedTab().tab().equals(entry.working().tab())) {
+            return state;
+        }
+        Optional<String> moved = movedTo(host, entry.workingSite());
+        if (host != null && LoginSites.belongs(host, entry.workingSite())) {
+            entry.strayedSite = null;
+        }
+        if (moved.isPresent() && (entry.strayedSite != null || entry.refusedReason != null)) {
+            entry.strayedSite = moved.get();
+        }
+        if (entry.strayedSite == null || entry.refusedReason == null && state.fields().isEmpty()) {
+            return state;
+        }
+        return moved
+            .map(site -> new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), state.notice(), state.tab())
+                .withScreen(LoginCardState.PRIMARY).withUnpressed(state.unpressed()))
+            .orElse(state);
     }
 
 
