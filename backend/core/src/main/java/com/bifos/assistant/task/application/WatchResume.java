@@ -57,7 +57,10 @@ public class WatchResume {
     static final String ASK_AGAIN = "처음 부탁이 담긴 메시지가 지워졌거나 읽을 수 없다. 이어서 하지 않는다. 무엇이었는지 짐작하지도 않는다. 무엇을 할지 다시 말해 달라고 사용자에게 알린다.";
     /** 처음 부탁을 줄 수 없을 때 넣는 구역이다. */
     static final String ASK_AGAIN_SECTION = HEADER + "\n" + ASK_AGAIN + "\n\n";
+    /** 외부 화면을 읽은 turn 은 구매로 등록하지 못해({@code PurchaseRequests#register}) 돈이 드는 일은 확인까지 함께 맡기게 한다. */
     static final String INSTRUCTION = "먼저 위에서 본 상태가 지금도 그런지 확인하고, 그대로면 처음 부탁에 적힌 다음 일을 이어서 한다. 달라졌으면 이어서 하지 않고 무엇이 달라졌는지 알린다. "
+        + "다음 일이 예매나 구매처럼 돈을 내는 일이면 이 확인도 직접 하지 않는다. 화면을 열거나 읽기 전에 agent_delegate_steps 의 BUY 단계 하나에 purchase_scope 를 적어 맡긴다. "
+        + "그 단계의 task 에는 볼 곳과 처음 부탁의 조건(날짜, 좌석, 수량)을 빠짐없이 적고, 상태가 지금도 그런지 먼저 확인해 달라졌으면 아무것도 잡지 말고 알리라고 적는다. "
         + "예매와 결제는 지금처럼 승인을 받는다. 지켜보기는 켜진 채다. 하려던 일이 끝나면 지켜보기를 멈추는 방법을 한 줄로 알리고 스스로 멈추지 않는다.";
     private static final String MARK = "r1";
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
