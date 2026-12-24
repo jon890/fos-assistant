@@ -81,6 +81,17 @@ public class ApprovalRetries {
      * {@code CONNECTOR_ACTION_NOT_FOUND}, 다시 시도할 수 없으면 {@code CONNECTOR_ACTION_NOT_RETRYABLE}, 대기 줄이 가득 차면 {@code PENDING_QUEUE_FULL}
      */
     public ApprovalRetryResult retry(CurrentUser user, UUID actionId, UUID conversationId) {
+        return retry(user, actionId, conversationId, false);
+    }
+
+
+    /** 품질 평가가 「다시 시도」 를 누른 것과 같다. 넣은 글을 평가로 표시해 이어지는 실행을 하루 한도에서 뺀다. */
+    public ApprovalRetryResult retryInEvaluation(CurrentUser user, UUID actionId, UUID conversationId) {
+        return retry(user, actionId, conversationId, true);
+    }
+
+
+    private ApprovalRetryResult retry(CurrentUser user, UUID actionId, UUID conversationId, boolean evaluation) {
         Conversation conversation = access.requireOwn(user, conversationId);
         entry.requireWritable(user, conversation.id());
         Committed committed = transactions.execute(status -> {
@@ -97,7 +108,7 @@ public class ApprovalRetries {
             // 대화 줄은 승인 줄 다음에 잠근다. 잠그는 SQL 이 지운 대화를 걸러, 그 사이 대화 지우기가 커밋됐으면 글도 확인도 남기지 않는다.
             // 작업 트리를 읽으며 대화를 이미 읽어 두었으므로 번호로만 잠그는 조회는 지우기 전 객체를 돌려줄 수 있다.
             access.requireOwnActiveForUpdate(user, conversation.id());
-            PendingAppend appended = pending.append(user, conversation.id(), text, replyOf(target, conversation));
+            PendingAppend appended = pending.append(user, conversation.id(), text, replyOf(target, conversation), evaluation);
             return new Committed(appended, acknowledgements.acknowledge(locked));
         });
         try {

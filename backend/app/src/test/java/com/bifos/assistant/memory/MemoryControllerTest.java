@@ -29,6 +29,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.time.Instant;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,13 @@ class MemoryControllerTest {
         repository.deleteAll();
         controller = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges, executionReads);
         when(currentUser.require()).thenReturn(ADMIN);
+    }
+
+
+    /** 남긴 그룹 기억은 같은 그룹의 다른 검사가 읽는다. */
+    @AfterEach
+    void tearDown() {
+        repository.deleteAll();
     }
 
 

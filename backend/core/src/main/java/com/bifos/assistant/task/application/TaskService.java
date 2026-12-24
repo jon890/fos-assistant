@@ -132,6 +132,15 @@ public class TaskService {
     }
 
 
+    /** 품질 평가가 쓸 작업을 만든다. 검사는 {@link #create(CurrentUser, TaskInput)} 와 같고, 발화한 실행을 하루 한도에서 빼도록 표시한다. */
+    @Transactional
+    public TaskDetail createForEvaluation(CurrentUser user, TaskInput input) {
+        TaskDetail created = create(user, input, null);
+        tasks.markEvaluation(created.task().id());
+        return created;
+    }
+
+
     /**
      * 작업을 고친다. 작업 수 상한은 보지 않는다.
      *

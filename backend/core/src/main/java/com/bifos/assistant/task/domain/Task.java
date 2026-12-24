@@ -31,6 +31,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
@@ -113,6 +114,11 @@ public class Task extends AuditedEntity {
 
     @Column(name = "briefing_items_key_id", insertable = false, updatable = false)
     private Long briefingItemsKeyId;
+
+    /** 품질 평가가 만들어 발화하는 작업인가. 참이면 그 실행을 하루 한도에서 뺀다. {@code TaskRepository.markEvaluation} 으로만 바꾼다. */
+    @ColumnDefault("false")
+    @Column(name = "evaluation", nullable = false, insertable = false, updatable = false)
+    private boolean evaluation;
 
     /** 푼 제목이다. 처음 꺼낼 때 채운다. 저장하지 않는다. */
     @Transient

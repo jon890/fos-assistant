@@ -99,13 +99,20 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
     /**
      * 요소 하나다. {@code tag} 는 소문자 태그, {@code type} 은 입력 칸과 단추의 소문자 {@code type} 이고 없으면 빈 글이다. {@code role} 은
-     * {@code role} 속성이고 없으면 빈 글이다. {@code form} 은 그 문서 양식의 차례이고 양식 밖이면 -1, {@code href} 는 링크의 호스트다.
+     * {@code role} 속성이고 없으면 빈 글이다. {@code form} 은 그 문서 양식의 차례이고 양식 밖이면 -1, {@code href} 는 링크의 호스트이고 갈 곳이 없는 링크면 빈 글이다.
      * {@code frame} 은 요소가 든 같은 등록 도메인 끼워진 화면의 번호이고 최상위면 0 이다. 모델 입력에서 빈 속성과 최상위 화면 번호를 생략해 요약 한도 안에
-     * 요소를 더 많이 보낸다.
+     * 요소를 더 많이 보낸다. {@code pressable} 은 다른 요소에 덮이거나 접힌 곳 안에 있거나 꺼져 지금 눌리지 않을 때만 거짓이고, 눌리면 null 이다.
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form,
-        String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame) {
+        String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean pressable) {
+
+        /** 지금 눌리는 요소다. */
+        public Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form, String href,
+            boolean disabled, int frame) {
+            this(n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frame, null);
+        }
+
 
         public Element(int n, String tag, String type, String role, String label) {
             this(n, tag, type, role, label, "", "", "", -1, "", false);
@@ -127,7 +134,8 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
         /** 끼워진 화면에서 읽은 요소를 그 화면 번호와 요약 번호로 옮긴 요소다. */
         public Element in(int frameIndex) {
-            return new Element(frameIndex * FRAME_STEP + n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frameIndex);
+            return new Element(frameIndex * FRAME_STEP + n, tag, type, role, label, autocomplete, name, id, form, href, disabled, frameIndex,
+                pressable);
         }
 
 
@@ -158,6 +166,12 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         /** 링크인가. */
         public boolean link() {
             return tag.equals("a") || role.equals("link");
+        }
+
+
+        /** 입력 칸이거나 단추처럼 쓰는 요소인가. 그림과 다른 화면으로 가는 링크는 들지 않는다. 갈 곳이 없는 링크({@code href="#none"})는 단추처럼 쓰는 것이다. */
+        public boolean control() {
+            return !image() && (button() || !link() || href.isEmpty());
         }
 
 
@@ -348,7 +362,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
 
     /**
-     * 요약의 지문이다. 주소, 문서 시각, 끼워진 화면의 주소와 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명으로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
+     * 요약의 지문이다. 주소, 문서 시각, 끼워진 화면의 주소와 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명, 눌리지 않는 칸과 단추({@link Element#control})의 서명으로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
      * 부르지 않는다.
      */
     public String fingerprint() {
@@ -370,7 +384,15 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     private String print(StringBuilder all) {
         texts.forEach(text -> all.append(text.text().replaceAll("\\d", "")).append('\n'));
         // "다시 받기 (02:59)" 처럼 매초 바뀌는 단추 글로도 흔들리지 않게 서명에서도 숫자를 뺀다.
-        signatures().values().stream().map(signature -> signature.replaceAll("\\d", "")).sorted().forEach(signature -> all.append(signature).append('\n'));
+        Map<Integer, String> signatures = signatures();
+        signatures.values().stream().map(signature -> signature.replaceAll("\\d", "")).sorted().forEach(signature -> all.append(signature).append('\n'));
+        // 사용자가 탭을 열거나 창을 닫은 뒤에는 앞 판단을 다시 쓰지 않는다. 모두 눌리는 화면의 지문은 그대로다
+        // 광고가 요소 번호를 밀어도 그대로이게 번호 대신 서명을 쓴다. 이름이 같은 단추는 서명 끝의 차례로 구분한다
+        // 돌아가는 배너는 넘어갈 때마다 그림과 링크가 접혔다 보였다 하므로 칸과 단추만 본다
+        elements.stream().filter(element -> Boolean.FALSE.equals(element.pressable()) && element.control()).map(element -> signatures.get(element.n())).map(signature -> {
+            int order = signature.lastIndexOf('\n');
+            return "blocked " + signature.substring(0, order).replaceAll("\\d", "") + signature.substring(order);
+        }).sorted().forEach(blocked -> all.append(blocked).append('\n'));
         return Sha256.hex16(all.toString());
     }
 
@@ -389,7 +411,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         List<Text> maskedTexts = texts.stream().map(text -> new Text(text.n(), mask(text.text(), held), text.within(), text.frame(), text.dialog())).toList();
         List<Element> maskedElements = elements.stream()
             .map(element -> new Element(element.n(), element.tag(), element.type(), element.role(), mask(element.label(), held), element.autocomplete(),
-                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame()))
+                element.name(), element.id(), element.form(), mask(element.href(), held), element.disabled(), element.frame(), element.pressable()))
             .toList();
         return new LoginScreenDigest(mask(url, held), mask(title, held), timeOrigin, maskedTexts, maskedElements, frames, inner);
     }
