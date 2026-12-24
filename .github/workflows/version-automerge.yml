@@ -1,0 +1,55 @@
+name: 버전 PR 머지
+
+# 버전 봇이 연 계약 버전 PR 과 플러그인 버전 PR 을 CI 가 통과하면 머지한다.
+# 조건과 까닭은 scripts/contracts/version-automerge.ts 와 docs/features/platform/api-contracts/design.md 가 갖는다.
+# workflow_run 은 늘 main 의 workflow 로 돈다. PR 의 코드는 받거나 실행하지 않고 git 객체로만 읽는다.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [contract-version, plugin-version]
+
+# 쓰기는 App 토큰만 한다. 기본 GITHUB_TOKEN 으로 머지하면 이미지 게시와 main 의 CI 가 돌지 않는다.
+permissions:
+  contents: read
+
+concurrency:
+  group: version-automerge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: version-automerge
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 조각이 main 에 들어온 순서를 첫 부모 이력으로 읽으므로 깊이를 제한하지 않는다.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: App 토큰
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.CONTRACT_BOT_APP_ID }}
+          private-key: ${{ secrets.CONTRACT_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: 조건을 확인하고 머지
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          CI_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_ACTOR: ${{ github.event.workflow_run.actor.login }}
+        run: node scripts/contracts/version-automerge.ts
