@@ -210,7 +210,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
         Duration waited = ConnectorFinancialProducer.PREPARE_DEADLINE.minusSeconds(1);
         assertThatThrownBy(() -> producer.request(profile, session, session, UUID.randomUUID().toString(),
             "mcp__tossinvest__create_order", "create_order", ARGS, waited))
-            .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
+                .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
         assertThat(actions.count()).isEqualTo(count);
     }
 
@@ -222,7 +222,7 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
         Duration waited = ConnectorFinancialProducer.PREPARE_DEADLINE.plusMillis(1);
         assertThatThrownBy(() -> producer.request(profile, session, session, UUID.randomUUID().toString(),
             "mcp__tossinvest__create_order", "create_order", ARGS, waited))
-            .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
+                .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
         assertThat(actions.count()).isEqualTo(count);
         assertThat(counters().path("prepare").intValue()).isZero();
     }
