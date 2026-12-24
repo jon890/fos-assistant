@@ -186,6 +186,9 @@ class McpMemoryRememberToolTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
+        // 그룹 기억은 주인 칸이 비어 위에서 지워지지 않는다. 남으면 같은 그룹의 다른 검사가 읽는다
+        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
+        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", dad.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", dad.id());
