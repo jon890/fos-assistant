@@ -54,6 +54,32 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 ### 버전을 올릴 때 달라지는 계약
 
+#### v1.0.8의 연동 기준
+
+기준을 v1.0.8(commit `a6a705983d77be85fa50121eb5f7768f4f6c321d`)로 올렸다. 미리 배포한 v1.1.0 은 대상이 아니다.
+
+| 대상 | 달라진 것과 적용 |
+| --- | --- |
+| 소스 위치 | v0.23.6 이 남긴 옛 모듈 파일 일부가 없어졌다. 옛 이름의 import 는 `hermes_agent/compat` 이 프로세스 안에서 새 모듈로 연결한다(v0.27.0 까지). 파일 도구는 `tools/builtin/files/`, MCP 는 `tools/mcp/` 의 여러 파일, 계정 한도는 `agent/credential_pool/` 이다. 계약 선언은 새 위치를 가리킨다 |
+| 승인 판정 | 셸 판정이 `_command_guards` 로 합쳐지고, 설정으로 바꿀 수 없는 차단은 `_floor_verdict` 가 먼저 본다. `approvals.mode: off` 의 결과는 같다. [실행 공간 승인 판정](sandbox.md#execute_code-의-승인-판정) |
+| `browser_exec` | 코드를 호스트에서 돌리는 도구라 같은 승인 판정을 거친다. `browser` toolset 은 열지 않아 영향이 없다 |
+| 원격 저장소 쓰기 | 사람이 시키지 않은 실행의 `main` push 와 PR 머지를, 그 문맥의 승인 모드가 `deny` 면 거절한다. `approvals.mode: off` 는 이 검사에 이르지 않아 지금 실행 공간의 판정은 같다(2026-12-24 판정 함수 실측) |
+| 로그인 잠금 | `auth.json` 이 링크면 가리키는 파일 옆의 `auth.lock` 을 잠근다. 링크 자리의 `auth.lock` 도 같은 파일을 가리키는 링크면 두 버전이 같은 파일을 잠근다. `auth.json` 만 링크한 배치는 두 버전을 함께 띄우지 않는다 |
+| 설정과 DB | 설정 버전이 56에서 60으로, session DB schema 가 34에서 35로 오른다. Hermes 는 내려가기를 지원하지 않으므로 올리기 전에 백업한다 |
+| PyYAML | 6.0.4 다. `mcp` 2.3.0 고정은 같다. 새 코드가 6.0.3 이미지에서 돌면 plugin 의존성 경고만 남는다 |
+
+공유 SSE 표본은 사건 이름과 칸을 v1.0.8 소스와 대조했고 내용은 그대로 쓴다.
+
+##### v1.0.8 의 기본값 변화
+
+| 바뀐 기본값 | 이 저장소의 선택 |
+| --- | --- |
+| 하위 에이전트의 250단계 제한이 없어졌다 | 새 기본값을 따른다(2026-12-24 결정). 단계 상한이 없다. 자식이 언제 끝나는지는 [위임](delegation.md) 의 "하위 에이전트의 단계 제한" 이 갖는다 |
+| plugin 자동 업데이트가 켜졌다 | 새 기본값을 따른다(2026-12-24 결정) |
+| 기본 plugin 을 스스로 설치한다 | 막는다. 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막으므로 설정은 고치지 않는다 |
+
+- 자동 업데이트는 Hermes 의 설치 기록과 `.git` 이 있는 plugin 을 대상으로 한다([plugins_provenance.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_provenance.py)). fos-ctx, 연결 plugin, Claude 구독 provider 는 폴더를 복사해 두어 대상이 아니다.
+
 #### v0.23.6의 연동 기준
 
 기준을 v0.23.6(commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141`)으로 올렸다.
@@ -61,7 +87,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 | 대상 | 달라진 것과 적용 |
 | --- | --- |
-| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 옛 이름으로도 동작하며 v0.27.0 전에 바꾼다. 계약 선언은 새 위치를 가리키고, 계약 테스트는 연결 파일을 따라간다 |
+| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 새 이름을 먼저 부르고, 계약 테스트는 옛 이름의 선언을 실패로 본다. 계약 선언은 새 위치를 가리킨다 |
 | MCP 로거 | `tools.mcp_tool` 이 `tools.mcp.client` 가 됐다. 표준 출력 로그 정책은 두 이름을 모두 조용히 한다 |
 | 실패 글 | provider plugin 이 등록되지 않은 실행은 `Unknown provider` 로 답한다. 아래 실패 글 표가 갖는다 |
 | 내장 도구 | `feishu_doc`, `feishu_drive` toolset 이 core 에서 빠져 plugin 이 됐다 |
@@ -113,7 +139,7 @@ Control Plane은 `id:`, `seq`와 `replay.truncated`를 무시하고 기존 사�
 `events.sse` 에는 누락 안내가 없고, 파서가 안내를 건너뛰는지는 `unknown.sse` 가 본다.
 녹화한 운영 본문은 사용하지 않는다.
 
-dashboard plugin의 `python_dependencies`는 `PyYAML==6.0.3`을 선언한다.
+dashboard plugin의 `python_dependencies`는 `PyYAML==6.0.4`를 선언한다.
 upstream manifest reader는 이 칸을 검증하고 loader는 누락을 경고하지만, discovery에서 설치하지 않는다.
 따라서 운영 이미지 갱신 단계에서 plugin을 읽기 전에 이 의존성을 준비해야 한다.
 PyYAML이 없으면 plugin 진입점이 필요한 패키지와 버전을 오류로 남기고 적재를 중단한다.
