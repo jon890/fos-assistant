@@ -12,6 +12,7 @@ from email.message import Message
 from urllib.parse import urljoin, urlsplit
 
 from .context import _read_token, logger
+from .moved_modules import moved_module
 from .next_step import alternative
 from .product_page_photos import MAX_URL_CHARS, photos
 from .tool_guard import guard_url
@@ -116,10 +117,10 @@ def _provider_order():
 
 
 async def _check_url(url, *, redirect=False):
-    from tools.url_safety import async_is_safe_url
     from tools.web_tools_extract import _validate_extract_urls
     from tools.website_policy import check_website_access
 
+    url_safety = moved_module("utils.url_safety", "tools.url_safety")
     code = "redirect_blocked" if redirect else "url_blocked"
     detail = "이동한 주소를 읽을 수 없다" if redirect else "읽을 수 없는 주소다"
     if not valid_https_url(url):
@@ -128,7 +129,7 @@ async def _check_url(url, *, redirect=False):
     if blocked or not urls:
         raise ReadFailure(code, detail, stop=True)
     checked = url if redirect else urls[0]
-    if not valid_https_url(checked) or not await async_is_safe_url(checked) or check_website_access(checked):
+    if not valid_https_url(checked) or not await url_safety.async_is_safe_url(checked) or check_website_access(checked):
         raise ReadFailure(code, detail, stop=True)
     return checked
 

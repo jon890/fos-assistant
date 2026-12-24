@@ -85,11 +85,18 @@ function cardPlace(page: Page, title: string) {
   return page.locator("[data-flow-todo]").filter({ hasText: title });
 }
 
-test("예상 밖 화면의 카드는 열기 전에도 멈춘 까닭과 다음 행동을 보여 준다 @both", async ({
+test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 인증 단계, 확인 못 한 주문서, 채운 주문서를 구분해 안내한다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
   const conversationId = await createConversation(page);
+  const payment = {
+    ...HANDOFF,
+    need: "PAYMENT",
+    finalAmountKrw: null as number | null,
+    expectedTotalKrw: null as number | null,
+  };
+  const id = (last: string) => `0190f5b4-0000-7000-8000-0000000000${last}`;
   await routeHandoffs(page, conversationId, () => [
     {
       ...HANDOFF,
@@ -97,17 +104,62 @@ test("예상 밖 화면의 카드는 열기 전에도 멈춘 까닭과 다음 �
       note: "옵션 창이 닫혀 묶음 선택을 확인하지 못했어요.",
       guide: "묶음 선택을 확인해 주세요.",
     },
+    {
+      ...payment,
+      handoffId: id("c1"),
+      note: "추가 인증은 직접 진행해 주세요.",
+    },
+    { ...payment, handoffId: id("c2") },
+    {
+      ...payment,
+      handoffId: id("c3"),
+      finalAmountKrw: 12000,
+      expectedTotalKrw: 13000,
+    },
   ]);
   await page.goto(`/chat/${conversationId}`);
-  await expect(page.getByTestId("handoff-card")).toContainText(
-    "묶음 선택을 확인해 주세요.",
-  );
-  await expect(page.getByTestId("handoff-note")).toContainText(
-    "옵션 창이 닫혀 묶음 선택을 확인하지 못했어요.",
-  );
+  const cards = page.getByTestId("handoff-card");
+  await expect(cards).toHaveCount(4);
+  const cardOf = (handoffId: string) =>
+    cards.filter({
+      has: page.locator(`[data-handoff-open="${handoffId}"]`),
+    });
+
+  await test.step("예상 밖 화면은 멈춘 까닭과 비서의 안내를 보인다", async () => {
+    const card = cardOf(HANDOFF.handoffId);
+    await expect(card).toContainText("묶음 선택을 확인해 주세요.");
+    await expect(card.getByTestId("handoff-note")).toContainText(
+      "옵션 창이 닫혀 묶음 선택을 확인하지 못했어요.",
+    );
+  });
+
+  await test.step("추가 인증 단계에서는 주문서를 채웠다고 알리지 않고 인증을 안내한다", async () => {
+    const card = cardOf(id("c1"));
+    await expect(card).toContainText("결제 인증 화면이 떴어요");
+    await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
+    await expect(card).not.toContainText("결제 차례예요");
+    await expect(card).toContainText("추가 인증은 직접 진행해 주세요");
+    await expect(card).not.toContainText("주문서까지 채웠고");
+  });
+
+  await test.step("주문서 화면을 확인하지 못했으면 지금 화면을 확인하라고 안내한다", async () => {
+    const card = cardOf(id("c2"));
+    await expect(card).toContainText("결제 전 화면이에요");
+    await expect(card).toContainText("주문서의 내용을 확인해 주세요");
+    await expect(card).not.toContainText("주문서까지 채웠고");
+    await expect(card).not.toContainText("추가 인증");
+  });
+
+  await test.step("주문서의 최종 금액을 확인했으면 결제 단추 앞에서 멈췄다고 안내한다", async () => {
+    const card = cardOf(id("c3"));
+    await expect(card).toContainText(
+      "주문서까지 채웠고 결제 단추는 누르지 않았어요",
+    );
+    await expect(card.getByTestId("handoff-amounts")).toContainText("12,000원");
+  });
 });
 
-test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전체 화면으로, 데스크톱은 창 오른쪽에 펼치며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면을 닫고 정해 둔 글을 보낸다 @both", async ({
+test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전체 화면으로, 데스크톱은 창 오른쪽에 펼치며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면을 닫고 정해 둔 글을 보내며, 휴대폰의 뒤로 가기는 화면만 접는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -116,6 +168,7 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
   let open: unknown[] = [HANDOFF];
   await routeHandoffs(page, conversationId, () => open);
   const closes = await routeClose(page, () => "CONTINUE");
+  await page.goto("/connections");
   await page.goto(`/chat/${conversationId}`);
 
   // 처음 연 대화에 이미 있던 카드는 화면을 저절로 펼치지 않고 대화 맨 아래에 보인다(chat-flow-only spec REQ1).
@@ -180,6 +233,15 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
     else expect(box?.width).toBeGreaterThan(full / 2);
     expect(box?.height).toBe(page.viewportSize()?.height);
     await expect(tabBar).toBeHidden();
+    // 원격 화면 칸이 화면 높이의 절반을 넘고, 얇은 줄은 그 아래 화면 안에 남는다.
+    if (isMobile) {
+      const remote = (await image.locator("..").boundingBox())!;
+      const bar = (await screen.getByTestId("screen-bar").boundingBox())!;
+      const height = page.viewportSize()!.height;
+      expect(remote.height).toBeGreaterThan(height / 2);
+      expect(bar.y + bar.height).toBeLessThanOrEqual(height);
+      expect(remote.y + remote.height).toBeLessThanOrEqual(bar.y);
+    }
     // 원격 브라우저 크기는 그림 칸 크기에 맞춘다.
     const area = image.locator("..");
     const size = await area.evaluate((element) => ({
@@ -203,163 +265,188 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
     await expect(tabBar).toBeVisible();
     await opener.click();
     await expect(screen).toBeVisible();
+
+    // 뒤로 가기는 넘겨받은 화면만 접고 카드를 남긴다.
+    await page.goBack();
+    await expect(screen).toHaveCount(0);
+    await expect(card).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+    await opener.click();
+    await expect(screen).toBeVisible();
+  } else {
+    // 1024px 경계의 양쪽 모두 문서 위에 고정해 펼친다.
+    const wide = page.viewportSize()!;
+    const position = () =>
+      screen.evaluate((element) => getComputedStyle(element).position);
+    for (const width of [1024, 1023]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(position, `${width}px`).toBe("fixed");
+      await expect(tabBar).toBeHidden();
+    }
+    await page.setViewportSize(wide);
   }
 
   open = [];
+  const written = await page.getByTestId("user-message").count();
   await actions.getByRole("button", { name: "다 했어요", exact: true }).click();
   await expect(screen).toHaveCount(0);
-  await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
+  // 단추가 보낸 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 보낸 글을 안다
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     DEVICE_DONE,
   );
+  await expect(page.getByTestId("user-message")).toHaveCount(written);
   await expect(summary).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "DONE" }]);
+  if (!isMobile) return;
+
+  await test.step("휴대폰에서 「다 했어요」 로 닫은 뒤 뒤로 가기 한 번은 앞 화면으로 간다", async () => {
+    // 화면이 내려간 뒤 넣은 이력 칸을 한 박자 늦게 뺀다. 그 칸이 빠지기를 기다린다
+    await expect
+      .poll(() => page.evaluate(() => "__backToClose" in (history.state ?? {})))
+      .toBe(false);
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/connections$/);
+  });
 });
 
-test("비서 글이 없는 넘기기의 화면은 정해 둔 글 그대로이고 「비서의 안내」 와 넘기기 종류 없이 지금 화면의 사이트 주소만 작게 보이며, 서버가 준 사이트 이름은 정해 둔 글에 붙는다 @both", async ({
+test("얇은 줄은 비서 글이 없으면 정해 둔 글, 있으면 비서의 안내를 보이고, 넘긴 화면의 주소가 바뀌면 「화면이 바뀌었어요」 로 바뀌며 딸린 창과 다시 열기로는 바뀌지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
   const fake = await fakeScreen(page);
   const conversationId = await createConversation(page);
   // 사람 몫 단추 넘기기는 Control Plane 이 낸 것이라 플러그인 이름이 공용 이름이고, 사이트 이름은 서버가 탭 주소로 정해 준다(설계 DECISION6).
-  const step = {
+  const human = {
     ...HANDOFF,
+    handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
     connectorId: "browser-agent",
     connectorTitle: "에이전트의 브라우저 조작",
     need: "HUMAN_STEP",
     guide: null,
     siteName: "쿠팡",
   };
-  await routeHandoffs(page, conversationId, () => [step]);
-  await page.goto(`/chat/${conversationId}`);
-
-  const card = page.getByTestId("handoff-card");
-  // 카드 제목은 지금처럼 정해 둔 글이다(handoff-screen 스펙 DECISION22).
-  await expect(card).toContainText("마지막 단추 앞에서 멈췄어요");
-  await card.getByRole("button", { name: "화면 열기" }).click();
-  const bar = page.getByTestId("handoff-screen").getByTestId("screen-bar");
-  await expect(bar.getByTestId("screen-bar-line")).toHaveText(
-    "쿠팡에서 마지막 단계를 직접 해 주세요",
-  );
-  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
-  await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
-  await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
-
-  await fake.push([
-    ["frame", { data: FRAME, width: 400, height: 600 }],
-    [
-      "screen",
-      { ...view("https://cart.coupang.com/checkout"), site: "coupang.com" },
-    ],
-  ]);
-  // 비서 글이 없어도 사이트 주소는 보인다(스펙 DECISION21).
-  await expect(bar.getByTestId("screen-bar-site")).toHaveText("coupang.com");
-  await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
-});
-
-test("비서 글이 있는 넘기기도 넘긴 화면의 주소가 바뀌면 한 줄이 「화면이 바뀌었어요」 로 바뀌고 「비서의 안내」 와 넘기기 종류는 사라지며 사이트 주소는 남는다 @both", async ({
-  page,
-}, testInfo) => {
-  await narrowToPhone(page, testInfo.project.name);
-  const fake = await fakeScreen(page);
-  const conversationId = await createConversation(page);
   const guide = "보안 문자를 그림대로 넣어 주세요";
   await routeHandoffs(page, conversationId, () => [
+    human,
     { ...NEWER, guide, siteName: null },
+    HANDOFF,
   ]);
   await page.goto(`/chat/${conversationId}`);
-
-  await page
-    .getByTestId("handoff-card")
-    .getByRole("button", { name: "화면 열기" })
-    .click();
-  const bar = page.getByTestId("handoff-screen").getByTestId("screen-bar");
-  await fake.push([
-    ["frame", { data: FRAME, width: 400, height: 600 }],
-    [
-      "screen",
-      { ...view("https://captcha.example.com/check"), site: "example.com" },
-    ],
-  ]);
-  await expect(bar.getByTestId("screen-bar-line")).toHaveText(guide);
-  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveText(
-    "비서의 안내",
-  );
-  await expect(bar.getByTestId("screen-bar-kind")).toHaveText("보안 확인");
-
-  // 다 마쳤는지 알리는 글(handoff-screen 스펙 REQ6)을 비서 글이 가리지 않는다.
-  await fake.push([
-    [
-      "screen",
-      { ...view("https://shop.example.com/done"), site: "example.com" },
-    ],
-  ]);
-  await expect(bar.getByTestId("screen-bar-line")).toHaveText(
-    /화면이 바뀌었어요/,
-  );
-  await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
-  await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
-  await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
-});
-
-test("1024px 이상과 1023px 이하 모두 문서 위에 고정해 펼친다 @both", async ({
-  page,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "desktop",
-    "폭을 직접 바꾸는 경계 검사라 한 번만 돈다",
-  );
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => [HANDOFF]);
-  await page.setViewportSize({ width: 1024, height: 800 });
-  await page.goto(`/chat/${conversationId}`);
-  await page
-    .getByTestId("handoff-card")
-    .getByRole("button", { name: "화면 열기" })
-    .click();
   const screen = page.getByTestId("handoff-screen");
-  await expect(screen).toBeVisible();
-  const position = () =>
-    screen.evaluate((element) => getComputedStyle(element).position);
-  expect(await position()).toBe("fixed");
+  const bar = screen.getByTestId("screen-bar");
+  const fold = async () => {
+    await page.keyboard.press("Escape");
+    await expect(screen).toHaveCount(0);
+  };
 
-  await page.setViewportSize({ width: 1023, height: 800 });
-  await expect.poll(position).toBe("fixed");
-  await expect(page.locator("[data-tab-bar]")).toBeHidden();
-});
+  await test.step("비서 글이 없으면 사이트 이름을 붙인 정해 둔 글이고, 「비서의 안내」 와 넘기기 종류 없이 사이트 주소만 보인다", async () => {
+    const card = cardPlace(page, "마지막 단추 앞에서 멈췄어요");
+    // 카드 제목은 지금처럼 정해 둔 글이다(handoff-screen 스펙 DECISION22).
+    await expect(card).toContainText("마지막 단추 앞에서 멈췄어요");
+    await card.getByRole("button", { name: "화면 열기" }).click();
+    await expect(bar.getByTestId("screen-bar-line")).toHaveText(
+      "쿠팡에서 마지막 단계를 직접 해 주세요",
+    );
+    await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
+    await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
+    await expect(bar.getByTestId("screen-bar-site")).toHaveCount(0);
 
-test("휴대폰 폭 전체 화면에서 원격 화면은 남는 높이를 채우고 얇은 줄은 화면 아래에 남는다 @both", async ({
-  page,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "mobile",
-    "좁은 화면의 전체 화면 동작만 확인한다",
-  );
-  await narrowToPhone(page, testInfo.project.name);
-  const fake = await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => [HANDOFF]);
-  await page.goto(`/chat/${conversationId}`);
-  await page
-    .getByTestId("handoff-card")
-    .getByRole("button", { name: "화면 열기" })
-    .click();
-  const screen = page.getByTestId("handoff-screen");
-  await expect(screen).toBeVisible();
-  await fake.push([
-    ["frame", { data: FRAME, width: 400, height: 600 }],
-    ["screen", view("https://nid.example.com/login")],
-  ]);
-  const image = screen.getByRole("img", { name: "내 브라우저 화면" });
-  await expect(image).toBeVisible();
-  const viewport = page.viewportSize()!;
-  // 원격 화면 칸이 화면 높이의 절반을 넘고, 얇은 줄은 그 아래 화면 안에 남는다.
-  const area = (await image.locator("..").boundingBox())!;
-  expect(area.height).toBeGreaterThan(viewport.height / 2);
-  const bar = (await screen.getByTestId("screen-bar").boundingBox())!;
-  expect(bar.y + bar.height).toBeLessThanOrEqual(viewport.height);
-  expect(area.y + area.height).toBeLessThanOrEqual(bar.y);
+    await fake.push([
+      ["frame", { data: FRAME, width: 400, height: 600 }],
+      [
+        "screen",
+        { ...view("https://cart.coupang.com/checkout"), site: "coupang.com" },
+      ],
+    ]);
+    // 비서 글이 없어도 사이트 주소는 보인다(스펙 DECISION21).
+    await expect(bar.getByTestId("screen-bar-site")).toHaveText("coupang.com");
+    await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
+    await fold();
+  });
+
+  await test.step("비서 글이 있어도 주소가 바뀌면 한 줄이 바뀌고 「비서의 안내」 와 넘기기 종류는 사라진다", async () => {
+    await cardPlace(page, CAPTCHA_TITLE)
+      .getByRole("button", { name: "화면 열기" })
+      .click();
+    await fake.push([
+      ["frame", { data: FRAME, width: 400, height: 600 }],
+      [
+        "screen",
+        { ...view("https://captcha.example.com/check"), site: "example.com" },
+      ],
+    ]);
+    await expect(bar.getByTestId("screen-bar-line")).toHaveText(guide);
+    await expect(bar.getByTestId("screen-bar-guide-label")).toHaveText(
+      "비서의 안내",
+    );
+    await expect(bar.getByTestId("screen-bar-kind")).toHaveText("보안 확인");
+
+    // 다 마쳤는지 알리는 글(handoff-screen 스펙 REQ6)을 비서 글이 가리지 않는다.
+    await fake.push([
+      [
+        "screen",
+        { ...view("https://shop.example.com/done"), site: "example.com" },
+      ],
+    ]);
+    await expect(bar.getByTestId("screen-bar-line")).toHaveText(
+      /화면이 바뀌었어요/,
+    );
+    await expect(bar.getByTestId("screen-bar-guide-label")).toHaveCount(0);
+    await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
+    await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
+    await fold();
+  });
+
+  await test.step("딸린 창으로는 바뀌지 않고, 다시 열면 원래 글로 돌아가 그때 주소를 새 기준으로 삼는다", async () => {
+    const opener = cardPlace(page, DEVICE_TITLE).getByRole("button", {
+      name: "화면 열기",
+    });
+    await opener.click();
+    const line = screen.getByTestId("screen-bar-line");
+    const original = "네이버 쇼핑에서 본인 인증을 마쳐 주세요";
+    const changed = "화면이 바뀌었어요. 다 마치셨으면 다 했어요를 눌러 주세요";
+
+    // 딸린 창이 아닌 첫 화면의 주소가 기준이다. # 뒤만 바뀐 것은 같은 화면이다.
+    await fake.push([["screen", view("https://nid.example.com/login")]]);
+    await fake.push([["screen", view("https://nid.example.com/login#otp")]]);
+    // 간편 로그인 팝업 같은 딸린 창이 뜨고 닫혀 바탕 화면으로 돌아와도 바뀐 것이 아니다(browser-single-screen 스펙 DECISION26).
+    await fake.push([["screen", view("https://sso.example.com/popup", true)]]);
+    await fake.push([["screen", view("https://nid.example.com/login")]]);
+    await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
+    await expect(
+      screen.getByRole("img", { name: "내 브라우저 화면" }),
+    ).toBeVisible();
+    await expect(line).toHaveText(original);
+
+    await fake.push([["screen", view("https://nid.example.com/otp")]]);
+    await expect(line).toHaveText(changed);
+    // 단추는 둘 그대로이고 「아직이에요」 는 없다. 저절로 보내지 않는다(DECISION9).
+    await expect(
+      screen.getByRole("button", { name: "아직이에요" }),
+    ).toHaveCount(0);
+    await expect(
+      screen.getByRole("button", { name: "다 했어요", exact: true }),
+    ).toBeVisible();
+    await expect(
+      screen.getByRole("button", { name: "그만할래요", exact: true }),
+    ).toBeVisible();
+
+    // 다시 열면 원래 한 줄이고, 그때 받은 주소가 새 기준이다(DECISION31).
+    await page.keyboard.press("Escape");
+    await expect(screen).toHaveCount(0);
+    await opener.click();
+    await expect(line).toHaveText(original);
+    await fake.push([["screen", view("https://nid.example.com/otp")]]);
+    await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
+    await expect(
+      screen.getByRole("img", { name: "내 브라우저 화면" }),
+    ).toBeVisible();
+    await expect(line).toHaveText(original);
+    await fake.push([["screen", view("https://shop.example.com/done")]]);
+    await expect(line).toHaveText(changed);
+    expect(ofType(fake.inputs, "tab")).toEqual([]);
+  });
 });
 
 test("넘겨받은 화면이 열린 동안 입력창의 Esc 는 화면만 접고 도는 답을 멈추지 않으며, 접은 뒤의 Esc 는 답을 멈춘다 @both", async ({
@@ -416,48 +503,7 @@ test("넘겨받은 화면이 열린 동안 입력창의 Esc 는 화면만 접고
   }
 });
 
-test("휴대폰의 뒤로 가기는 넘겨받은 화면만 접고 카드를 남기며, 「다 했어요」 로 닫은 뒤 뒤로 가기 한 번은 앞 화면으로 간다 @both", async ({
-  page,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "mobile",
-    "뒤로 가기 이력 칸은 휴대폰 폭에서만 넣는다",
-  );
-  await narrowToPhone(page, testInfo.project.name);
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  let open: unknown[] = [HANDOFF];
-  await routeHandoffs(page, conversationId, () => open);
-  await routeClose(page, () => "CONTINUE");
-  await page.goto("/connections");
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("handoff-card");
-  const opener = card.getByRole("button", { name: "화면 열기" });
-  const screen = page.getByTestId("handoff-screen");
-
-  await opener.click();
-  await expect(screen).toBeVisible();
-  await page.goBack();
-  await expect(screen).toHaveCount(0);
-  await expect(card).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
-
-  // 단추로 내려도 넣은 이력 칸을 빼서, 다음 뒤로 가기 한 번이 대화 앞 화면으로 간다.
-  await opener.click();
-  await expect(screen).toBeVisible();
-  open = [];
-  await screen.getByRole("button", { name: "다 했어요", exact: true }).click();
-  await expect(screen).toHaveCount(0);
-  // 화면이 내려간 뒤 넣은 이력 칸을 한 박자 늦게 뺀다. 그 칸이 빠지기를 기다린다
-  await expect
-    .poll(() => page.evaluate(() => "__backToClose" in (history.state ?? {})))
-    .toBe(false);
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
-  await page.goBack();
-  await expect(page).toHaveURL(/\/connections$/);
-});
-
-test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거나 이어 갈 수 없거나 이미 닫힌 카드는 글을 보내지 않는다 @both", async ({
+test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거나 이어 갈 수 없거나 이미 닫힌 카드는 글을 보내지 않으며, 카드가 둘이면 누른 카드만 닫는다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -509,183 +555,58 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거
     { outcome: "DONE" },
     { outcome: "STOP" },
   ]);
-});
 
-test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만 닫고 글을 보내지 않으며, 다른 카드의 「다 했어요」 는 그 사이트 이름을 붙여 보낸다 @both", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  const linkedin = {
-    ...NEWER,
-    connectorId: "linkedin",
-    connectorTitle: "LinkedIn",
-  };
-  let open: unknown[] = [linkedin, HANDOFF];
-  await routeHandoffs(page, conversationId, () => open);
-  const closed: { handoffId: string; outcome: string }[] = [];
-  await page.route(
-    "**/api/chat/conversations/*/handoffs/*/close",
-    (route: Route) => {
-      const handoffId = route.request().url().split("/").at(-2) ?? "";
-      const { outcome } = route.request().postDataJSON() as {
-        outcome: string;
-      };
-      closed.push({ handoffId, outcome });
-      open = open.filter(
-        (handoff) => (handoff as { handoffId: string }).handoffId !== handoffId,
-      );
-      // 이어 가는 글의 사이트 이름은 서버가 답한 것을 쓴다(Control Plane 이 낸 로그인 카드는 플러그인 이름이 같다).
-      return route.fulfill({
-        json:
-          outcome === "STOP"
-            ? { result: "STOPPED" }
-            : { result: "CONTINUE", siteName: "링크드인" },
-      });
-    },
-  );
-  await page.goto(`/chat/${conversationId}`);
-  const cards = page.getByTestId("handoff-card");
-  await expect(cards).toHaveCount(2);
-  const messages = page.getByTestId("user-message");
-  const sent = await messages.count();
+  await test.step("한 카드의 「그만할래요」 는 그 카드만 닫고, 다른 카드의 「다 했어요」 는 그 사이트 이름을 붙여 보낸다", async () => {
+    const linkedin = {
+      ...NEWER,
+      connectorId: "linkedin",
+      connectorTitle: "LinkedIn",
+    };
+    open = [linkedin, HANDOFF];
+    const closed: { handoffId: string; outcome: string }[] = [];
+    await page.route(
+      "**/api/chat/conversations/*/handoffs/*/close",
+      (route: Route) => {
+        const handoffId = route.request().url().split("/").at(-2) ?? "";
+        const { outcome } = route.request().postDataJSON() as {
+          outcome: string;
+        };
+        closed.push({ handoffId, outcome });
+        open = open.filter(
+          (handoff) =>
+            (handoff as { handoffId: string }).handoffId !== handoffId,
+        );
+        // 이어 가는 글의 사이트 이름은 서버가 답한 것을 쓴다(Control Plane 이 낸 로그인 카드는 플러그인 이름이 같다).
+        return route.fulfill({
+          json:
+            outcome === "STOP"
+              ? { result: "STOPPED" }
+              : { result: "CONTINUE", siteName: "링크드인" },
+        });
+      },
+    );
+    await page.reload();
+    const cards = page.getByTestId("handoff-card");
+    await expect(cards).toHaveCount(2);
 
-  const naver = cards.filter({ hasText: "네이버 쇼핑 화면에" });
-  await naver.getByRole("button", { name: "그만할래요" }).click();
-  await expect.poll(() => closed.length).toBe(1);
-  await expect(naver).toHaveCount(0);
-  const other = cards.filter({ hasText: "LinkedIn 화면에" });
-  await expect(other).toBeVisible();
+    const naver = cards.filter({ hasText: "네이버 쇼핑 화면에" });
+    await naver.getByRole("button", { name: "그만할래요" }).click();
+    await expect.poll(() => closed.length).toBe(1);
+    await expect(naver).toHaveCount(0);
+    const other = cards.filter({ hasText: "LinkedIn 화면에" });
+    await expect(other).toBeVisible();
 
-  // 남은 카드를 마치면 그 글만 보낸다. 앞선 그만두기가 글을 보냈다면 메시지가 둘 늘어난다.
-  await other.getByRole("button", { name: "다 했어요", exact: true }).click();
-  await expect(messages.last().locator("p")).toHaveText(
-    "[링크드인] 그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
-  );
-  await expect(messages).toHaveCount(sent + 1);
-  expect(closed).toEqual([
-    { handoffId: HANDOFF.handoffId, outcome: "STOP" },
-    { handoffId: linkedin.handoffId, outcome: "DONE" },
-  ]);
-});
-
-test("넘긴 화면의 주소가 바뀌면 한 줄이 「다 했어요를 눌러 주세요」 로 바뀌고, 딸린 창으로는 바뀌지 않으며, 다시 열면 원래 글로 돌아가 그때 주소를 새 기준으로 삼는다 @both", async ({
-  page,
-}, testInfo) => {
-  await narrowToPhone(page, testInfo.project.name);
-  const fake = await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => [HANDOFF]);
-  await page.goto(`/chat/${conversationId}`);
-  const opener = page
-    .getByTestId("handoff-card")
-    .getByRole("button", { name: "화면 열기" });
-  await opener.click();
-  const screen = page.getByTestId("handoff-screen");
-  const line = screen.getByTestId("screen-bar-line");
-  const original = "네이버 쇼핑에서 본인 인증을 마쳐 주세요";
-  const changed = "화면이 바뀌었어요. 다 마치셨으면 다 했어요를 눌러 주세요";
-
-  // 딸린 창이 아닌 첫 화면의 주소가 기준이다. # 뒤만 바뀐 것은 같은 화면이다.
-  await fake.push([["screen", view("https://nid.example.com/login")]]);
-  await fake.push([["screen", view("https://nid.example.com/login#otp")]]);
-  // 간편 로그인 팝업 같은 딸린 창이 뜨고 닫혀 바탕 화면으로 돌아와도 바뀐 것이 아니다(browser-single-screen 스펙 DECISION26).
-  await fake.push([["screen", view("https://sso.example.com/popup", true)]]);
-  await fake.push([["screen", view("https://nid.example.com/login")]]);
-  await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
-  await expect(
-    screen.getByRole("img", { name: "내 브라우저 화면" }),
-  ).toBeVisible();
-  await expect(line).toHaveText(original);
-
-  await fake.push([["screen", view("https://nid.example.com/otp")]]);
-  await expect(line).toHaveText(changed);
-  // 단추는 둘 그대로이고 「아직이에요」 는 없다. 저절로 보내지 않는다(DECISION9).
-  await expect(screen.getByRole("button", { name: "아직이에요" })).toHaveCount(
-    0,
-  );
-  await expect(
-    screen.getByRole("button", { name: "다 했어요", exact: true }),
-  ).toBeVisible();
-  await expect(
-    screen.getByRole("button", { name: "그만할래요", exact: true }),
-  ).toBeVisible();
-
-  // 다시 열면 원래 한 줄이고, 그때 받은 주소가 새 기준이다(DECISION31).
-  await page.keyboard.press("Escape");
-  await expect(screen).toHaveCount(0);
-  await opener.click();
-  await expect(line).toHaveText(original);
-  await fake.push([["screen", view("https://nid.example.com/otp")]]);
-  await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
-  await expect(
-    screen.getByRole("img", { name: "내 브라우저 화면" }),
-  ).toBeVisible();
-  await expect(line).toHaveText(original);
-  await fake.push([["screen", view("https://shop.example.com/done")]]);
-  await expect(line).toHaveText(changed);
-  expect(ofType(fake.inputs, "tab")).toEqual([]);
-});
-
-test("추가 인증 단계에서는 주문서를 채웠다고 알리지 않고 인증을 안내한다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => [
-    {
-      ...HANDOFF,
-      need: "PAYMENT",
-      finalAmountKrw: null,
-      expectedTotalKrw: null,
-      note: "추가 인증은 직접 진행해 주세요.",
-    },
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText("결제 인증 화면이 떴어요");
-  await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
-  await expect(card).not.toContainText("결제 차례예요");
-  await expect(card).toContainText("추가 인증은 직접 진행해 주세요");
-  await expect(card).not.toContainText("주문서까지 채웠고");
-});
-
-test("주문서 화면 표시를 확인하지 못하면 현재 화면을 확인하라고 안내한다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => [
-    {
-      ...HANDOFF,
-      need: "PAYMENT",
-      finalAmountKrw: null,
-      expectedTotalKrw: null,
-    },
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText("결제 전 화면이에요");
-  await expect(card).toContainText("주문서의 내용을 확인해 주세요");
-  await expect(card).not.toContainText("주문서까지 채웠고");
-  await expect(card).not.toContainText("추가 인증");
-});
-
-test("주문서의 최종 금액을 확인하면 결제 단추 앞에서 멈췄다고 안내한다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => [
-    {
-      ...HANDOFF,
-      need: "PAYMENT",
-      finalAmountKrw: 12000,
-      expectedTotalKrw: 13000,
-    },
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText(
-    "주문서까지 채웠고 결제 단추는 누르지 않았어요",
-  );
-  await expect(card.getByTestId("handoff-amounts")).toContainText("12,000원");
+    // 남은 카드를 마치면 그 글만 보낸다. 앞선 그만두기가 글을 보냈다면 메시지가 둘 늘어난다.
+    await other.getByRole("button", { name: "다 했어요", exact: true }).click();
+    await expect(page.getByTestId("assistant-message").last()).toContainText(
+      "[링크드인] 그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+    );
+    await expect(messages).toHaveCount(sent);
+    expect(closed).toEqual([
+      { handoffId: HANDOFF.handoffId, outcome: "STOP" },
+      { handoffId: linkedin.handoffId, outcome: "DONE" },
+    ]);
+  });
 });
 
 test("결제 화면을 새로 띄운 넘기기는 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 로 정해 둔 글과 비서 글보다 앞서고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄로 돌아간다 @both", async ({
@@ -759,81 +680,92 @@ const AUTH_AGAIN = {
   reopened: true,
 };
 
-for (const folds of [true, false])
-  test(`만료된 인증 화면을 ${folds ? "접어 둔" : "펼쳐 둔"} 사이 두 번째 인증 화면이 뜨면 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 이고 카드의 확인 안내는 그대로다 @both`, async ({
-    page,
-  }, testInfo) => {
-    /** 두 번째 인증 화면이 앞 화면의 닫음이나 주소 바뀜 표시를 물려받거나, 확인 안내를 덮으면 깨진다(payment-handoff 스펙 DECISION25). */
-    await narrowToPhone(page, testInfo.project.name);
-    const fake = await fakeScreen(page);
-    const conversationId = await createConversation(page);
-    let open: unknown[] = [AUTH];
-    await routeHandoffs(page, conversationId, () => open);
-    await page.route(
-      `**/api/chat/conversations/${conversationId}/handoffs/*/view`,
-      (route: Route) => route.fulfill({ status: 204 }),
-    );
-    const events = await routeHandoffEvents(page, conversationId);
-    await page.goto(`/chat/${conversationId}`);
-    const card = page.getByTestId("handoff-card");
-    const opener = card.getByRole("button", { name: "화면 열기" });
-    const screen = page.getByTestId("handoff-screen");
-    const line = screen.getByTestId("screen-bar-line");
-    const show = (url: string) =>
-      fake.push([
-        ["frame", { data: FRAME, width: 400, height: 600 }],
-        ["screen", view(url)],
-      ]);
-
-    await opener.click();
-    await show("https://pay.example.com/auth/1");
-    await expect(line).toHaveText("네이버 쇼핑에서 결제 인증을 마쳐 주세요");
-    if (folds) {
-      await page.keyboard.press("Escape");
-      await expect(screen).toHaveCount(0);
-    } else {
-      // 비서가 결제를 다시 준비하는 동안 같은 화면의 주소가 먼저 바뀐다.
-      await show("https://shop.example.com/order");
-      await expect(line).toHaveText(/화면이 바뀌었어요/);
-      // 서버는 새 인증 화면을 본 뒤에 넘기기를 적는다. 새 주소가 카드 목록보다 먼저 온다.
-      await show("https://pay.example.com/auth/2");
-    }
-
-    open = [AUTH_AGAIN];
-    await events.bump();
-    if (folds) {
-      await expect(async () => {
-        // 새 목록을 읽기 전에 펼쳤으면 접고 다시 펼친다.
-        if ((await screen.count()) === 0) await opener.click();
-        await expect(line).toHaveText(AUTH_REOPENED, { timeout: 1_000 });
-      }).toPass();
-    }
-    await expect(line).toHaveText(AUTH_REOPENED);
-    await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
-    if (folds) {
-      await show("https://pay.example.com/auth/2");
-      await expect(line).toHaveText(AUTH_REOPENED);
-    }
-
-    // 펼쳐 둔 화면은 새 목록 뒤에 처음 온 주소가 인증을 마친 뒤의 주소여도 바뀐 것으로 안다.
+test("만료된 인증 화면을 접어 두거나 펼쳐 둔 사이 새 인증 화면이 뜨면 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 이고 카드의 확인 안내는 그대로다 @both", async ({
+  page,
+}, testInfo) => {
+  /** 새 인증 화면이 앞 화면의 닫음이나 주소 바뀜 표시를 물려받거나, 확인 안내를 덮으면 깨진다(payment-handoff 스펙 DECISION25). */
+  await narrowToPhone(page, testInfo.project.name);
+  const fake = await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  let open: unknown[] = [AUTH];
+  await routeHandoffs(page, conversationId, () => open);
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs/*/view`,
+    (route: Route) => route.fulfill({ status: 204 }),
+  );
+  // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
+  await page.clock.install();
+  const events = await routeHandoffEvents(page, conversationId, {
+    clock: true,
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("handoff-card");
+  const opener = card.getByRole("button", { name: "화면 열기" });
+  const screen = page.getByTestId("handoff-screen");
+  const line = screen.getByTestId("screen-bar-line");
+  const show = (url: string) =>
+    fake.push([
+      ["frame", { data: FRAME, width: 400, height: 600 }],
+      ["screen", view(url)],
+    ]);
+  const fold = async () => {
+    await page.keyboard.press("Escape");
+    await expect(screen).toHaveCount(0);
+  };
+  const original = "네이버 쇼핑에서 결제 인증을 마쳐 주세요";
+  /** 새 인증 화면에서 인증을 마친 주소가 오면 바뀐 것으로 알고, 닫았다 다시 열면 원래 한 줄로 돌아간다. */
+  const finishAndReopen = async () => {
     await show("https://pay.example.com/done");
     await expect(line).toHaveText(
       "화면이 바뀌었어요. 다 마치셨으면 인증을 마쳤어요를 눌러 주세요",
     );
-    await page.keyboard.press("Escape");
-    await expect(screen).toHaveCount(0);
+    await fold();
     await opener.click();
     await show("https://pay.example.com/auth/2");
-    await expect(line).toHaveText("네이버 쇼핑에서 결제 인증을 마쳐 주세요");
+    await expect(line).toHaveText(original);
+  };
+
+  await opener.click();
+  await show("https://pay.example.com/auth/1");
+  await expect(line).toHaveText(original);
+
+  await test.step("접어 둔 사이 새 인증 화면이 뜬다", async () => {
+    await fold();
+    open = [AUTH_AGAIN];
+    await events.bump();
+    await expect(async () => {
+      // 새 목록을 읽기 전에 펼쳤으면 접고 다시 펼친다.
+      if ((await screen.count()) === 0) await opener.click();
+      await expect(line).toHaveText(AUTH_REOPENED, { timeout: 1_000 });
+    }).toPass();
+    await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+    await show("https://pay.example.com/auth/2");
+    await expect(line).toHaveText(AUTH_REOPENED);
+    await finishAndReopen();
   });
 
-test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번에 하나만 펼치며, 새 답과 다른 넘기기의 판정은 넘어오지 않고, 넘기기가 닫히면 화면도 접힌다 @both", async ({
+  await test.step("펼쳐 둔 사이 새 인증 화면이 뜬다", async () => {
+    // 비서가 결제를 다시 준비하는 동안 같은 화면의 주소가 먼저 바뀐다.
+    await show("https://shop.example.com/order");
+    await expect(line).toHaveText(/화면이 바뀌었어요/);
+    // 서버는 새 인증 화면을 본 뒤에 넘기기를 적는다. 새 주소가 카드 목록보다 먼저 온다.
+    await show("https://pay.example.com/auth/3");
+    open = [{ ...AUTH_AGAIN, createdAt: "2026-11-10T00:20:00Z" }];
+    await events.bump();
+    await expect(line).toHaveText(AUTH_REOPENED);
+    await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+    // 새 목록 뒤에 처음 온 주소가 인증을 마친 뒤의 주소여도 바뀐 것으로 안다.
+    await finishAndReopen();
+  });
+});
+
+test("새 넘기기가 생겨도 화면을 저절로 펼치거나 작업 과정 패널을 닫지 않고, 한 번에 하나만 펼치며, 다른 넘기기의 판정은 넘어오지 않고, 넘기기가 닫히면 화면도 접힌다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
   const fake = await fakeScreen(page);
   const conversationId = await createConversation(page);
-  let open: unknown[] = [HANDOFF];
+  let open: unknown[] = [];
   await routeHandoffs(page, conversationId, () => open);
   // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
   await page.clock.install();
@@ -841,9 +773,28 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번�
     clock: true,
   });
   await page.goto(`/chat/${conversationId}`);
-  await expect(progressLine(page)).toHaveText("확인할 일 1건");
   const screen = page.getByTestId("handoff-screen");
-  await expect(screen).toHaveCount(0);
+  const activity = page.getByTestId("activity-panel");
+
+  await test.step("넘기기가 생기거나 닫혀도 열어 둔 작업 과정 패널은 그대로다", async () => {
+    const block = page
+      .locator('[data-testid="activity-block"][data-mode="saved"]')
+      .last();
+    await block.getByTestId("activity-toggle").click();
+    await block.getByTestId("activity-open-panel").click();
+    await expect(activity).toBeVisible();
+    open = [HANDOFF];
+    await events.bump();
+    await expect(progressLine(page)).toHaveText("확인할 일 1건");
+    await expect(activity).toBeVisible();
+    await expect(screen).toHaveCount(0);
+    open = [];
+    await events.bump();
+    await expect(progressLine(page)).toHaveCount(0, { timeout: 15_000 });
+    await expect(activity).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(activity).toHaveCount(0);
+  });
 
   open = [NEWER, HANDOFF];
   await events.bump();
@@ -875,8 +826,6 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번�
     "네이버 쇼핑에서 본인 인증을 마쳐 주세요",
   );
 
-  // 펼친 동안 새 답이 와도 화면은 펼친 채다. 넓은 화면만 입력창을 함께 쓴다.
-
   // 사람이 입력창에 직접 답해 서버가 넘기기를 닫았다.
   open = [NEWER];
   await events.bump();
@@ -884,74 +833,29 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번�
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
 });
 
-test("펼친 화면은 다른 곳에 갔다 돌아오면 접혀 있다 @both", async ({
-  page,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "desktop",
-    "옆 막대로 곳을 옮기는 넓은 화면에서 본다",
-  );
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => [HANDOFF]);
-  await page.goto(`/chat/${conversationId}`);
-  await page
-    .getByTestId("handoff-card")
-    .getByRole("button", { name: "화면 열기" })
-    .click();
-  const screen = page.getByTestId("handoff-screen");
-  await expect(screen).toBeVisible();
-
-  // 휴대폰은 화면이 탭 바를 덮으므로 두 폭 모두 주소로 다른 곳에 간다.
-  await page.goto("/connections");
-  await expect(page).toHaveURL(/\/connections$/);
-  await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
-  await expect(page.getByTestId("handoff-card")).toBeVisible();
-  await expect(screen).toHaveCount(0);
-});
-
-test("새 넘기기가 생기거나 닫혀도 열어 둔 작업 과정 패널은 그대로다 @both", async ({
-  page,
-}) => {
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  let open: unknown[] = [];
-  await routeHandoffs(page, conversationId, () => open);
-  // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
-  await page.clock.install();
-  const events = await routeHandoffEvents(page, conversationId, {
-    clock: true,
-  });
-  await page.goto(`/chat/${conversationId}`);
-  const block = page
-    .locator('[data-testid="activity-block"][data-mode="saved"]')
-    .last();
-  await block.getByTestId("activity-toggle").click();
-  await block.getByTestId("activity-open-panel").click();
-  const activity = page.getByTestId("activity-panel");
-  await expect(activity).toBeVisible();
-
-  open = [HANDOFF];
-  await events.bump();
-  await expect(progressLine(page)).toHaveText("확인할 일 1건");
-  await expect(activity).toBeVisible();
-  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
-
-  open = [];
-  await events.bump();
-  await expect(progressLine(page)).toHaveCount(0, {
-    timeout: 15_000,
-  });
-  await expect(activity).toBeVisible();
-});
-
-test("알림에서 들어오면 가장 최근 넘기기 카드로 가서 그 자리에 화면을 펼치고 주소에서 표시를 지우며, 휴대폰 뒤로 가기는 화면만 접고 다시 펼치지 않는다 @both", async ({
+test("알림에서 들어오면 가장 최근 넘기기 카드에 화면을 펼치고 주소에서 표시를 지우며, 뒤로 가면 다시 펼치지 않고, 넘기기가 없으면 대화만 연다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
   await fakeScreen(page);
   const conversationId = await createConversation(page);
+
+  await test.step("넘기기가 없는 대화에는 카드를 그리지 않는다", async () => {
+    // 계약 밖의 줄을 버리는 것은 웹 서버 라우트다. 브라우저의 요청 대역은 그 뒤라 web/test/node/handoff-route.test.ts 가 본다.
+    await page.goto(`/chat/${conversationId}`);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("handoff-card")).toHaveCount(0);
+  });
+
+  await test.step("열린 넘기기가 없는 대화에 알림으로 들어오면 대화만 연다", async () => {
+    await routeHandoffs(page, conversationId, () => []);
+    await page.goto(`/chat/${conversationId}?handoff=open`);
+
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+    await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
+  });
+
   await routeHandoffs(page, conversationId, () => [NEWER, HANDOFF]);
   for (const value of [conversationId, "open"]) {
     await page.goto(`/chat/${conversationId}?handoff=${value}`);
@@ -965,34 +869,23 @@ test("알림에서 들어오면 가장 최근 넘기기 카드로 가서 그 자
     if (testInfo.project.name === "desktop")
       await expect(place.getByTestId("handoff-card")).toBeInViewport();
   }
-  if (testInfo.project.name !== "mobile") return;
-  // 검색어를 지운 뒤에 넣은 이력 칸이라 뒤로 가기가 화면만 접고, 검색어가 남은 앞 칸으로 가 화면을 다시 펼치지 않는다.
-  await page.goBack();
-  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
-  await expect(
-    cardPlace(page, CAPTCHA_TITLE).getByTestId("handoff-card"),
-  ).toBeVisible();
-});
-
-test("열린 넘기기가 없는 대화에 알림으로 들어오면 대화만 연다 @both", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => []);
-  await page.goto(`/chat/${conversationId}?handoff=open`);
-
-  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
-});
-
-test("넘기기가 없는 대화에는 카드를 그리지 않는다 @both", async ({ page }) => {
-  // 계약 밖의 줄을 버리는 것은 웹 서버 라우트다. 브라우저의 요청 대역은 그 뒤라 web/test/node/handoff-route.test.ts 가 본다.
-  const conversationId = await createConversation(page);
-  await page.goto(`/chat/${conversationId}`);
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  await expect(page.getByTestId("handoff-card")).toHaveCount(0);
+  if (testInfo.project.name === "mobile") {
+    // 검색어를 지운 뒤에 넣은 이력 칸이라 뒤로 가기가 화면만 접고, 검색어가 남은 앞 칸으로 가 화면을 다시 펼치지 않는다.
+    await page.goBack();
+    await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+    await expect(
+      cardPlace(page, CAPTCHA_TITLE).getByTestId("handoff-card"),
+    ).toBeVisible();
+  } else {
+    // 펼친 화면은 다른 곳에 갔다 돌아오면 접혀 있다.
+    await page.goto("/connections");
+    await expect(page).toHaveURL(/\/connections$/);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+    await expect(page.getByTestId("handoff-card")).toHaveCount(2);
+    await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
+  }
 });
 
 test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치고, 보기 전용 화면을 누르면 묻고 넘겨받으며 대화 번호를 보내고, 화면의 「돌려주기」 는 글을 보내지 않고 그 카드를 서버에서 닫는다 @both", async ({

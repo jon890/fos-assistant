@@ -49,7 +49,7 @@ test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같�
   await page.keyboard.press("Tab");
   for (const field of [name, select, save]) {
     await field.focus();
-    await expect(field).toHaveCSS("height", "40px");
+    await expect(field).toHaveCSS("height", "44px");
     await expect(field).toHaveCSS("border-top-left-radius", "8px");
     await expect(field).toHaveCSS("outline-style", "solid");
     await expect(field).toHaveCSS("outline-width", "2px");

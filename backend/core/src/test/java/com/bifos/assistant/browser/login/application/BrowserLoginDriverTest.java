@@ -64,6 +64,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
@@ -182,7 +183,7 @@ class BrowserLoginDriverTest {
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, screens);
-        return new BrowserLoginDriver(tabs, hold, new BrowserUsage(), agentTabs, work, reads, service);
+        return new BrowserLoginDriver(tabs, hold, new BrowserUsage(), agentTabs, work, reads, service, mock(SiteDisplayRefresh.class));
     }
 
 
@@ -676,6 +677,30 @@ class BrowserLoginDriverTest {
         assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judged.form()).isNotNull();
         assertThat(pages.get(tab.tab()).values).containsOnly("");
+    }
+
+
+    @Test
+    @DisplayName("같은 문서에 값이 남았어도 사이트가 안내 창으로 답했으면 상한까지 기다리지 않고, 답한 흔적이 없으면 상한까지 기다린다")
+    void answeredSiteEndsAwaitBeforeLimit() {
+        driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(3));
+        LoginTab tab = open();
+        pages.get(tab.tab()).values.set(0, USER);
+        pages.get(tab.tab()).values.set(1, SECRET);
+        LoginForm form = driver.inspect(OWNER, tab.tab()).orElseThrow();
+        LoginForm.Progress progress = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), form.timeOrigin(), Set.of("username", "password"), false);
+
+        // 상한이 넉넉해 답한 흔적을 보지 않으면 뚜렷하게 늦는다
+        assertThat(awaited(tab, form, progress, () -> true)).isLessThan(Duration.ofSeconds(2));
+        assertThat(awaited(tab, form, progress, () -> false)).isGreaterThanOrEqualTo(Duration.ofSeconds(3));
+    }
+
+
+    private Duration awaited(LoginTab tab, LoginForm form, LoginForm.Progress progress, BooleanSupplier answered) {
+        long started = System.nanoTime();
+        assertThat(driver.onService(OWNER, target -> driver.awaitOn(OWNER, target, tab.tab(), progress, form.timeOrigin(), answered)))
+            .hasValueSatisfying(judged -> assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN));
+        return Duration.ofNanos(System.nanoTime() - started);
     }
 
 

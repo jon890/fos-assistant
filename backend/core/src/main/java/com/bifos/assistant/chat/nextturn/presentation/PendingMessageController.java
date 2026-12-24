@@ -50,7 +50,7 @@ public class PendingMessageController {
         // 비서가 아닌 대화는 읽기 전용이다(스펙 REQ5). 이미 쌓인 대기 줄의 실행은 막지 않는다.
         entry.requireWritable(user, id);
         return PendingQueueView.from(pending.enqueue(user, id, request.text(), Boolean.TRUE.equals(request.steer()), request.replyMessageId(),
-            request.planChoices()));
+            request.planChoices(), Boolean.TRUE.equals(request.card())));
     }
 
 

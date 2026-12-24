@@ -25,9 +25,7 @@ import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
@@ -382,39 +380,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         requireText(body, PROFILE, profile);
         requireText(body, "key", key);
         return requiredBoolean(body, RESTART_REQUIRED);
-    }
-
-
-    @Override
-    public boolean deleteEnv(String profile, String key) {
-        try {
-            ResponseEntity<String> response = client.method(HttpMethod.DELETE)
-                .uri(baseUrl + "/api/env")
-                .header(AUTHORIZATION, bearer())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of(PROFILE, profile, "key", key))
-                .retrieve()
-                .onStatus(status -> status.value() == 404, (request, ignored) -> {
-                })
-                .toEntity(String.class);
-            if (response.getStatusCode().value() == 404) {
-                return false;
-            }
-            if (response.getBody() == null) {
-                throw DashboardCallFailed.emptyBody();
-            }
-            JsonNode body = MAPPER.readTree(response.getBody());
-            requireText(body, PROFILE, profile);
-            requireText(body, "key", key);
-            return requiredBoolean(body, RESTART_REQUIRED);
-        } catch (DashboardCallFailed ex) {
-            throw ex;
-        } catch (RestClientException ex) {
-            throw HermesCallFailure.dashboard(ex);
-        } catch (RuntimeException ex) {
-            // 본문 JSON 을 읽지 못한 것이다. 원문이 섞일 수 있어 cause 를 넘기지 않는다.
-            throw DashboardCallFailed.malformed("body");
-        }
     }
 
 

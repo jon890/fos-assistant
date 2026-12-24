@@ -167,14 +167,13 @@ test.describe("휴대폰", () => {
     await page.goto(`/chat/${conversationId}`);
     const body = page.getByTestId("assistant-body").first();
     const rect = (await body.boundingBox())!;
-    // 길게 누르기는 터치 포인터로 본다. 손가락을 떼지 않은 채 0.7초 기다린다.
+    // 길게 누르기는 터치 포인터로 본다. 손가락을 떼지 않은 채 메뉴가 열리기를 기다린다.
     await body.dispatchEvent("pointerdown", {
       pointerType: "touch",
       bubbles: true,
       clientX: rect.x + 10,
       clientY: rect.y + rect.height / 2,
     });
-    await page.waitForTimeout(700);
 
     const menu = page.getByTestId("reply-menu");
     await expect(menu.getByRole("menuitem")).toHaveText(["답장", "복사"]);
@@ -228,6 +227,7 @@ async function withPhotoAndReply(
         {
           id: 990001,
           originalName: "신발.png",
+          contentType: "image/png",
           byteSize: PNG.length,
           visible: true,
           expiresAt: "2999-01-01T00:00:00Z",
@@ -258,6 +258,7 @@ async function withPhotoAndReply(
   );
 }
 
+/** 손가락을 떼지 않은 채 메뉴가 열릴 때까지 누른다. */
 async function longPress(
   page: Page,
   target: ReturnType<Page["getByTestId"]>,
@@ -278,7 +279,7 @@ async function longPress(
       pointerId: 1,
       bubbles: true,
     });
-  await page.waitForTimeout(700);
+  await expect(page.getByTestId("reply-menu")).toHaveCount(1);
 }
 
 test.describe("휴대폰 사진과 메뉴", () => {
@@ -293,12 +294,13 @@ test.describe("휴대폰 사진과 메뉴", () => {
     );
     const conversationId = await openConversation(page);
     await withPhotoAndReply(page, conversationId);
+    // 메뉴가 바깥 누르기를 무시하는 시간은 가상 시계로 넘긴다.
+    await page.clock.install();
     await page.goto(`/chat/${conversationId}`);
 
     await longPress(page, page.getByTestId("message-attachment").first());
-    await expect(page.getByTestId("reply-menu")).toHaveCount(1);
     // 손가락을 뗄 때의 클릭은 열린 직후 0.4초 동안 무시한다. 그 뒤의 바깥 누르기만 닫는다.
-    await page.waitForTimeout(500);
+    await page.clock.runFor(500);
     await page
       .getByTestId("reply-menu-backdrop")
       .click({ position: { x: 5, y: 5 } });

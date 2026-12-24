@@ -103,12 +103,14 @@ export type SentPart = {
   length: number;
   /** 서버가 그 글을 받은 시각이다 */
   sentAt: string;
-  /** 그 글이 가리킨 메시지 번호다. 지난 선택 카드에 한 답이면 그 카드가 든 답이다(open-ask-cards 설계). 옛 응답에는 없다 */
+  /** 그 글이 가리킨 메시지 번호다. 지난 선택 카드에 한 답이면 그 카드가 든 답이다(open-ask-cards 설계). 가리킨 메시지가 없으면 없다 */
   replyMessageId?: number | null;
   /** [이어 하기] 로 보낸 글이면 그 브리핑 답의 항목이나 할 일 보드 대기 카드의 멈춘 일이다. 아니면 없다 */
   resume?: components["schemas"]["ResumeRef"];
   /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. `CARRIED_OVER` 나 `STOPPED`, 아니면 없다(mid-turn-message 설계) */
   line?: "CARRIED_OVER" | "STOPPED" | null;
+  /** 카드 단추가 만든 이어 가기 글이다. 말풍선을 그리지 않는다. 바로 보낸 글이면 `pendingId` 는 0 이다 */
+  card?: boolean | null;
 };
 
 /** Hermes 내장 위임 결과 알림 줄의 상태다(ADR-20261117 / native-delegation-wake) */
@@ -132,8 +134,8 @@ export type ActivitySummary = {
   toolCount: number;
   subagentCount: number;
   durationMs: number | null;
-  /** 쓴 도구와 도우미를 처음 쓴 차례로 한 번씩. 옛 Control Plane 은 보내지 않는다 */
-  uses?: ActivityUse[];
+  /** 쓴 도구와 도우미를 처음 쓴 차례로 한 번씩 */
+  uses: ActivityUse[];
 };
 
 type Schemas = components["schemas"];

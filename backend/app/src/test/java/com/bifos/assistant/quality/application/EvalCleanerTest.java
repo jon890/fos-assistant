@@ -28,6 +28,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
@@ -144,6 +145,9 @@ class EvalCleanerTest {
 
     @Autowired
     ConversationRepository conversations;
+
+    @Autowired
+    RoomConversations rooms;
 
     @Autowired
     TaskService taskService;
@@ -293,8 +297,12 @@ class EvalCleanerTest {
         seats.release(evaluation.id(), questionKey);
         turns.request(evaluation.id(), neighbourKey, neighbour, false);
         // 다른 사용자의 줄에 같은 대화 번호로 선 자리다. 평가 사용자의 정리가 건드리지 않아야 한다
-        turns.request(other.id(), "turn:999999", question, false);
-        seats.release(other.id(), "turn:999999");
+        Agent otherAgent = agentOf(other);
+        String otherKey = BrowserTurnKeys.of(execution(other, otherAgent, conversationOf(other, otherAgent), ExecutionStatus.RUNNING));
+        turns.request(other.id(), otherKey, question, false);
+        seats.release(other.id(), otherKey);
+        // 정기 훑기가 이 사이에 돌아도 아직 도는 일의 자리는 남는다. 실행 줄이 없는 열쇠면 여기서 빠진다
+        turns.refresh(other.id());
 
         boolean all = cleaner.cleanQuestion(evaluation, question, NOW.minusSeconds(60), null);
 
@@ -303,7 +311,7 @@ class EvalCleanerTest {
         assertThat(actions.findById(neighbourCard.id()).orElseThrow().handoff().closedAt()).as("다른 대화의 결제 카드").isNull();
         assertThat(turns.known(evaluation.id(), questionKey)).as("문항 대화의 자리").isFalse();
         assertThat(turns.known(evaluation.id(), neighbourKey)).as("다른 대화의 자리").isTrue();
-        assertThat(turns.known(other.id(), "turn:999999")).as("다른 사용자의 자리").isTrue();
+        assertThat(turns.known(other.id(), otherKey)).as("다른 사용자의 자리").isTrue();
     }
 
 
@@ -741,6 +749,29 @@ class EvalCleanerTest {
 
 
     @Test
+    @DisplayName("다시 비우기는 작업 단계가 적은 대화 가운데 지난 부탁을 담은 대화만 지우고 기본 대화는 남긴다")
+    void recleanDropsOnlySeededAsks() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(saved);
+        Agent agent = primaries.make(evaluation, agentOf(evaluation));
+        Long room = rooms.findOrCreate(evaluation).id();
+        Long seeded = conversationOf(evaluation, agent);
+        QualityRun run = runningScenario(saved.groupId(), room, NOW.plus(Duration.ofHours(1)));
+        run.recordScenario(run.scenarioResult()
+            .withStep(new StepResult("ask", "task", ScenarioStepStatus.PASSED, null, List.of(), List.of(), NOW.minusSeconds(30), NOW, room, null))
+            .withStep(new StepResult("accept", "task", ScenarioStepStatus.RUNNING, null, List.of(), List.of(), NOW, null, seeded, null)));
+        Long runId = runs.save(run).id();
+        evalRuns.interruptRunningScenarios();
+
+        cleaner.recleanFinished();
+
+        assertThat(deleted(seeded)).as("지난 부탁을 담은 대화").isTrue();
+        assertThat(deleted(room)).as("기본 대화").isFalse();
+        assertThat(runs.findById(runId).orElseThrow().scenarioResult().cleaned()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("마감으로 끝낸 시나리오에 실행기가 늦게 단계와 끝을 적어도 끊김과 실패가 그대로이고 기록은 거절된다")
     void lateRunnerCannotOverwriteExpiredScenario() {
         AppUser saved = evaluationUserIn(freshGroup());
@@ -758,6 +789,11 @@ class EvalCleanerTest {
         assertThat(expired.scenarioResult().steps()).extracting(StepResult::status)
             .containsExactly(ScenarioStepStatus.INTERRUPTED, ScenarioStepStatus.NOT_RUN);
         assertThat(expired.holdsSlot()).isFalse();
+    }
+
+
+    private boolean deleted(Long conversationId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM conversation WHERE id = ? AND deleted_at IS NOT NULL", Long.class, conversationId) == 1;
     }
 
 

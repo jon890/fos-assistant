@@ -43,6 +43,8 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -201,8 +203,10 @@ class ProviderLoginsTest {
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
+        SiteDisplayRefresh displays = mock(SiteDisplayRefresh.class);
+        when(displays.start(any(), any(), any())).thenReturn(CompletableFuture.completedFuture(null));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, loginHold, new BrowserUsage(),
-            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service);
+            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, displays);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
@@ -225,7 +229,9 @@ class ProviderLoginsTest {
         });
         providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
-            new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
+            new ProviderRelogin(driver, steps, logins, fill, saved,
+                new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),
+            Clock.systemUTC());
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), Clock.systemUTC());
         when(saved.anyReady(OWNER)).thenReturn(true);
         when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {
@@ -334,7 +340,7 @@ class ProviderLoginsTest {
         }
         int username = page.kinds.indexOf("username");
         int password = page.kinds.indexOf("password");
-        return "{\"login\": true, \"stage\": \"credentials\", \"username\": " + (username < 0 ? "null" : username) + ", \"password\": "
+        return "{\"login\": true, \"stage\": \"credentials\", \"username\": " + (username < 0 ? "null" : username) + ", \"passwordField\": "
             + (password < 0 ? "null" : password) + ", \"submit\": " + (page.kinds.isEmpty() ? "null" : page.kinds.size() + page.providers.size())
             + ", \"providers\": [" + String.join(", ", found) + "]}";
     }

@@ -142,6 +142,7 @@ function SubscriptionCard({
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const title = row.name ?? "이전에 넣은 구독";
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -173,11 +174,12 @@ function SubscriptionCard({
   async function remove() {
     setRemoving(true);
     setError(null);
+    setRemoveError(null);
     try {
       const response = await removeAiSubscriptionToken(row.provider);
       if (!response.ok) {
         const payload = await errorOf(response);
-        setError(
+        setRemoveError(
           describeError(
             payload.code ?? "INTERNAL_ERROR",
             "토큰을 지우지 못했어요.",
@@ -188,7 +190,7 @@ function SubscriptionCard({
       setConfirming(false);
       onChange(row.offered ? { ...row, credential: null } : null);
     } catch {
-      setError("토큰을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      setRemoveError("토큰을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {
       setRemoving(false);
     }
@@ -271,7 +273,11 @@ function SubscriptionCard({
       {confirming ? (
         <RemoveTokenDialog
           removing={removing}
-          onCancel={() => setConfirming(false)}
+          error={removeError}
+          onCancel={() => {
+            setConfirming(false);
+            setRemoveError(null);
+          }}
           onConfirm={() => void remove()}
         />
       ) : null}
@@ -305,10 +311,12 @@ function CredentialSummary({
 
 function RemoveTokenDialog({
   removing,
+  error,
   onCancel,
   onConfirm,
 }: {
   removing: boolean;
+  error: string | null;
   onCancel(): void;
   onConfirm(): void;
 }) {
@@ -327,6 +335,11 @@ function RemoveTokenDialog({
             때까지 답하지 않아요.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {error ? (
+          <Notice variant="error" role="alert">
+            {error}
+          </Notice>
+        ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel asChild>
             <Button variant="outline" disabled={removing}>

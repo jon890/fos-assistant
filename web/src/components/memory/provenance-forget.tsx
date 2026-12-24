@@ -106,7 +106,7 @@ export function ProvenanceForget({
   return (
     <section className="mb-6" aria-label="출처별로 지우기">
       {shown.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-x-2 gap-y-3">
           {shown.map((kind) => (
             <Button
               key={kind}

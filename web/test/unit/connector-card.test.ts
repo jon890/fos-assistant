@@ -65,7 +65,15 @@ test("https 가 아니거나 깨진 링크는 null 이다", () => {
 });
 
 function tool(name: string, risk: ConnectorTool["risk"]): ConnectorTool {
-  return { name, title: null, risk, approval: "REQUIRED", grant: true };
+  return {
+    name,
+    title: null,
+    risk,
+    approval: "REQUIRED",
+    grant: true,
+    summary: null,
+    guarded: false,
+  };
 }
 
 test("도구 요약은 위험도 순서를 지키고 0개인 위험도를 뺀다", () => {
