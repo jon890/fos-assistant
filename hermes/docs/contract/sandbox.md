@@ -272,13 +272,13 @@ Docker 설정을 저장하는 경로에서만 이 값을 쓰며, 기존 profile 
 
 **fos-ctx 의 `pre_tool_call` 은 실행 공간 밖의 위험 명령과 승인 경로 쓰기, 비밀값 경로, 호스트 화면 조작을 막는다.**
 2026-12-20 사용자 결정으로 Docker 실행 공간 안의 위험 명령과 승인 경로 쓰기는 Control Plane 도구 판정으로 넘긴다.
-`tools/terminal_scope.py` 의 `get_terminal_scope()` 가 돌려주는 현재 실행 정책의 `TERMINAL_ENV` 가 `docker` 일 때만 적용한다. 정책이 없거나 거절된 상태면 기존 판정을 따른다.
+`terminal_backends/terminal_scope.py` 의 `get_terminal_scope()` 가 돌려주는 현재 실행 정책의 `TERMINAL_ENV` 가 `docker` 일 때만 적용한다. 정책이 없거나 거절된 상태면 기존 판정을 따른다.
 컨테이너는 사용자나 profile 마다 유지하므로 공간 안에서 쓴 파일(`~/.bashrc` 등)은 같은 사용자의 이후 실행에도 남는다.
 
 | 도구 | 막는 조건 | 쓰는 Hermes 함수 |
 | --- | --- | --- |
-| `terminal` | 명시한 비밀값 경로가 있거나, 실행 공간 밖에서 `detect_dangerous_command(command)` 의 첫 값이 참이다. `command_allowlist` 는 보지 않는다 | `tools/approval_detection.py` |
-| `write_file`, `patch` | 대상 경로 가운데 하나라도 명시한 비밀값 경로이거나, 실행 공간 밖에서 `write_approval_key` 가 값을 준다. V4A 머리줄의 경로도 보고, 상대 경로는 hook 이 받은 `task_id` 로 푼다. 이 함수가 없거나 판정하지 못하면 막는다 | `agent/file_safety.py`, `tools/file_tools.py` 의 `_collect_v4a_header_paths`, `tools/file_tools_write_guards.py` 의 `_resolved_or_raw` |
+| `terminal` | 명시한 비밀값 경로가 있거나, 실행 공간 밖에서 `detect_dangerous_command(command)` 의 첫 값이 참이다. `command_allowlist` 는 보지 않는다 | `approval/detection/patterns.py` |
+| `write_file`, `patch` | 대상 경로 가운데 하나라도 명시한 비밀값 경로이거나, 실행 공간 밖에서 `write_approval_key` 가 값을 준다. V4A 머리줄의 경로도 보고, 상대 경로는 hook 이 받은 `task_id` 로 푼다. 이 함수가 없거나 판정하지 못하면 막는다 | `agent/file_safety.py`, `tools/builtin/files/tool.py` 의 `_collect_v4a_header_paths`, `tools/builtin/files/guards.py` 의 `_resolved_or_raw` |
 | `computer_use` | 모든 호출 | 없음 |
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다.

@@ -60,7 +60,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 | 대상 | 달라진 것과 적용 |
 | --- | --- |
-| 소스 위치 | v0.23.6 이 남긴 옛 모듈 파일이 없어졌다. 옛 이름의 import 는 `hermes_agent/compat` 이 프로세스 안에서 새 모듈로 연결한다(v0.27.0 까지). 파일 도구는 `tools/builtin/files/`, MCP 는 `tools/mcp/` 의 여러 파일, 계정 한도는 `agent/credential_pool/` 이다. 계약 선언은 새 위치를 가리킨다 |
+| 소스 위치 | v0.23.6 이 남긴 옛 모듈 파일 일부가 없어졌다. 옛 이름의 import 는 `hermes_agent/compat` 이 프로세스 안에서 새 모듈로 연결한다(v0.27.0 까지). 파일 도구는 `tools/builtin/files/`, MCP 는 `tools/mcp/` 의 여러 파일, 계정 한도는 `agent/credential_pool/` 이다. 계약 선언은 새 위치를 가리킨다 |
 | 승인 판정 | 셸 판정이 `_command_guards` 로 합쳐지고, 설정으로 바꿀 수 없는 차단은 `_floor_verdict` 가 먼저 본다. `approvals.mode: off` 의 결과는 같다. [실행 공간 승인 판정](sandbox.md#execute_code-의-승인-판정) |
 | `browser_exec` | 코드를 호스트에서 돌리는 도구라 같은 승인 판정을 거친다. `browser` toolset 은 열지 않아 영향이 없다 |
 | 원격 저장소 쓰기 | 사람이 시키지 않은 실행의 `main` push 와 PR 머지를, 그 문맥의 승인 모드가 `deny` 면 거절한다. `approvals.mode: off` 는 이 검사에 이르지 않아 지금 실행 공간의 판정은 같다(2026-12-24 판정 함수 실측) |
@@ -90,7 +90,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 | 대상 | 달라진 것과 적용 |
 | --- | --- |
-| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. plugin 의 import 는 옛 이름으로도 동작하며 v0.27.0 전에 바꾼다. 계약 선언은 새 위치를 가리키고, 계약 테스트는 연결 파일을 따라간다 |
+| 소스 위치 | 큰 모듈을 `agent/`, `tools/`, `approval/`, `terminal_backends/`, `utils/` 아래로 옮겼다. 옛 모듈 이름은 v0.27.0 까지 `hermes_agent/compat` 이 연결한다. fos-ctx 의 import 는 새 이름을 먼저 부르고(`moved_modules.py`), `FOS_CTX_IMPORTS` 의 계약 테스트는 연결 파일을 실패로 본다. `dashboard-profile-api` 의 `toolsets` import 는 옛 이름으로 남아 있어 v0.27.0 전에 바꾼다. 다른 계약 선언은 새 위치를 가리킨다 |
 | MCP 로거 | `tools.mcp_tool` 이 `tools.mcp.client` 가 됐다. 표준 출력 로그 정책은 두 이름을 모두 조용히 한다 |
 | 실패 글 | provider plugin 이 등록되지 않은 실행은 `Unknown provider` 로 답한다. 아래 실패 글 표가 갖는다 |
 | 내장 도구 | `feishu_doc`, `feishu_drive` toolset 이 core 에서 빠져 plugin 이 됐다 |
