@@ -670,6 +670,32 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
+    @ParameterizedTest(name = "놓은 때={0}")
+    @ValueSource(strings = {"만료 판단 중", "다시 준비 중"})
+    @DisplayName("만료를 판단하거나 주문서를 다시 준비하는 사이에 이어 하기가 인증 카드를 놓아도, 내역이 비었다고 앞선 승인으로 결제 단추를 다시 누르지 않는다")
+    void releasedWhileCheckingDoesNotResubmit(String when) throws Exception {
+        var waiting = authenticationHanded();
+        doAnswer(invocation -> {
+            if (when.equals("다시 준비 중")) {
+                assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+            }
+            return CallResult.success(JSON.readTree(SHEET));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+        doAnswer(invocation -> {
+            if (when.equals("만료 판단 중")) {
+                assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+            }
+            return PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED);
+        }).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
     /** 화면을 여니 만료였고, 비서가 읽은 내역 줄에 판정 모델이 이 판정을 답한다. */
     private String openExpiredAndReport(ConnectorAction waiting, String verdict, PaymentOrderReport.Line... lines) {
         judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
