@@ -333,7 +333,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 | 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
 | 결제 | `Billing or credits exhausted: HTTP 402: ...` |
 | 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...`. 플러그인이 로그인 없음만 알리면 `Claude Code isn't signed in ...` |
-| 없는 모델(404) | Hermes 가 스스로 세 번 시도하고 약 10초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, ..., upstream said: model: <모델>): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED ...` 로 끝난다. 뒤의 400 은 플러그인이 Claude Code 의 재시도를 막은 응답이라 까닭이 아니다. 2026-12-24 에 로컬 스택에서 실제 Claude 로 세 번 쟀고 `run.py` 에는 아직 없다 |
+| 없는 모델(404) | Hermes 가 스스로 세 번 시도하고 약 10초 뒤 `... didn't answer after 3 attempts ...` 와 `Provider said: HTTP 404: Incomplete upstream response (first upstream attempt: status 404, ..., upstream said: model: <모델>): API Error: 400 HERMES_MODEL_ADMISSION_CONSUMED ...` 로 끝난다. 뒤의 400 은 플러그인이 Claude Code 의 재시도를 막은 응답이라 까닭이 아니다. 2026-12-24 에 로컬 스택에서 실제 Claude 로 세 번 쟀다. `run.py` 의 가짜 CLI 는 이 글을 만들지 못해 공식 문서의 글로 종류만 보고, 실제 글은 `test_dashboard_profile_api_model_providers.py` 가 본다 |
 | Claude Code 버전이 낮아 못 쓰는 모델(400) | 실제 Claude 로는 재지 못했다. 가짜 Claude Code 가 공식 문서의 글을 내게 하면 `Provider said: Native API error: API Error: 400 Claude Code <버전> does not support this model; ...` 로 온다. 없는 모델은 같은 방법으로 잰 글과 실제 글이 달랐으므로 이 글도 실제와 다를 수 있다 |
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | 실행을 시작하는 도중 provider 등록이 사라짐 | `OpenAI.__init__() got an unexpected keyword argument 'command'`. 연결 실패(`CONNECT_FAILED`)로 나눈다 |
@@ -344,7 +344,7 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 토큰 없는 profile 의 글은 쓸 수 없음(`UNAVAILABLE`)으로 나눈다. 데이터베이스에 토큰이 있는데 profile 에 아직 쓰이지 않은 경우라 다시 쓰기가 고친다.
 `couldn't connect` 글은 Hermes 공통 `gateway.errors.no_credentials` 안내다. `gateway/run_turn_runner.py` 의 `_resolution_failure_reply` 가 provider 를 만들지 못한 실패를 원인과 상관없이 이 글로 바꾸므로, CLI 없음과 플러그인 없음 말고 다른 로그인 문제도 같은 글이다. 그래서 원인을 가리지 못한 연결 실패(`CONNECT_FAILED`)로 나누고 다시 쓰기와 관리자 알림을 연결하지 않는다.
 
-지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 쓸 수 없음의 실제 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`agent/subagents/routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
+지키는 검사는 셋이다. 틀 검사(`hermes/tests/test_claude_subscription_template.py`)가 넘김 설정이 빈 것을 본다. 계약 검사(`test_claude_subscription_routing_contract.py`)가 위 표의 함수와 상수를 본다. 실측(`hermes/tests/claude_subscription_live/run.py`)이 한도에 가까워도 요청을 보내고, 사용량 답이 없어도 요청을 보내고, 한도, 결제, 인증, 모델 거절, 쓸 수 없음의 글이 선언대로 나뉘고 실패 중 외부 요청이 없는 것, 위임 경로가 부모를 이어받는 것, 토큰을 쓴 profile 에서 공용 provider 의 압축 보조 호출이 공용 대역에 요청을 보내고 Anthropic 은 부르지 않는 것을 본다. gateway 의 공용 실행은 공용 대역이 실패하면 Hermes 가 몇 분 동안 스스로 다시 시도해 실측에 넣지 않는다. 위임은 가짜 CLI 로 위임 도구를 일으킬 수 없어 고정 Hermes 의 경로 함수(`agent/subagents/routes.py` 의 `resolve_task_routes`)를 직접 부른다. 과부하는 다시 시도 시간 때문에 실측에 넣지 않는다.
 
 겹친 조회가 provider 등록을 지우는 동작([확장 지점](extension-points.md) 의 "겹친 조회가 provider 등록을 지운다")은 `hermes/tests/claude_subscription_live/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다. gateway 를 다시 띄우는 상황(`restarted`)은 이름을 줄 때만 돌고, 반복 횟수만큼 다시 띄운다.
 
@@ -360,7 +360,8 @@ Hermes 를 올리기 전에 새 판의 tag 로 `node scripts/checks/check-hermes
 provider 플러그인을 다른 commit 으로 받으면 같은 파일의 `PROVIDER_PLUGIN_COMMIT` 을 바꾼다.
 두 값은 배포 묶음의 `release.json` 에 들어가고, 운영 배포는 실행 중인 Hermes 와 다르면 멈춘다([ADR-20261201 / publish-images](../../../docs/adr/ADR-20261201-publish-images.md) 9절). 그래서 이 값을 바꾼 commit 은 운영 Hermes 를 올린 뒤에야 배포된다. 날짜를 운영 저장소와 맞춘다.
 
-Claude 선언의 모델은 Claude Code CLI 의 최소 버전이 있다. 지금 선언의 Opus 5.6 과 Sonnet 5.6 은 2.1.354 이상이어야 한다. `release.json` 은 CLI 버전을 담지 않아 배포가 막지 못하므로, 플러그인을 올릴 때 운영 이미지의 CLI 도 함께 올린다.
+관리자 화면의 Claude 모델 목록은 대시보드가 도는 곳에 설치된 Claude Code CLI 의 `initialize` 답에서 온다. 기대는 칸은 `models[].value`, `resolvedModel`, `supportedEffortLevels` 와 `claude_code_version` 이다. 로그인하지 않은 답에는 계열마다 최신 모델만 있다(2.1.355 와 2.1.357 로 확인).
+새 모델은 CLI 의 최소 버전이 있다. Opus 5.6 과 Sonnet 5.6 은 2.1.354 이상이어야 한다. `release.json` 은 CLI 버전을 담지 않으므로, 새 모델을 고르려면 운영 이미지의 CLI 를 올린다. CLI 를 올리면 `hermes/tests/claude_subscription_live/models.py` 가 답의 모양을 확인한다.
 
 #### 바인딩 설치의 파일 복원과 소유 기록 복구
 

@@ -1,4 +1,4 @@
-// 코드 규칙: rule-55, rule-59. oxlint 가 JS 플러그인으로 읽는 이 저장소의 규칙이다.
+// 코드 규칙: rule-55, rule-56, rule-59, rule-60. oxlint 가 JS 플러그인으로 읽는 이 저장소의 규칙이다.
 // oxlint 에 없는 규칙만 둔다. 설정은 저장소 root 의 oxlint.config.ts 가 갖고, 잡아야 할 위반은 web/test/node/lint-rules.test.ts 가 지킨다.
 import { workspaceImportRule } from "./workspace-import-rule.mjs";
 
@@ -319,6 +319,33 @@ const noDeprecatedReactRule = {
   },
 };
 
+// rule-56: 화면 코드가 문자열에 직접 적은 색을 막는다. Tailwind 의 흰색과 검은색 클래스도 토큰이 아니다.
+const HEX_COLOR =
+  /(?<![\w&/-])#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})(?![\w-])/i;
+const FIXED_COLOR_CLASS =
+  /(?<![\w-])(?:bg|text|border|ring|outline|fill|stroke|from|via|to|divide|decoration|caret|accent)-(?:white|black)(?![\w-])/;
+
+const themeColorsRule = {
+  create(context) {
+    function check(node, text) {
+      const found = HEX_COLOR.exec(text) ?? FIXED_COLOR_CLASS.exec(text);
+      if (found)
+        context.report({
+          node,
+          message: `색 \`${found[0]}\` 를 직접 적지 않고 테마 토큰을 쓴다. 토큰으로 바꿀 수 없으면 \`oxlint-disable-next-line fos/theme-colors -- 까닭\` 을 단다.`,
+        });
+    }
+    return {
+      Literal(node) {
+        if (typeof node.value === "string") check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.cooked ?? node.value.raw);
+      },
+    };
+  },
+};
+
 const plugin = {
   meta: { name: "fos" },
   rules: {
@@ -326,6 +353,7 @@ const plugin = {
     "no-restricted-syntax": restrictedSyntaxRule,
     "no-location-assign-relative-destination": locationAssignRule,
     "no-deprecated-react": noDeprecatedReactRule,
+    "theme-colors": themeColorsRule,
   },
 };
 
