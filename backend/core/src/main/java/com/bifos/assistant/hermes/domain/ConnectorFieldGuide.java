@@ -1,4 +1,4 @@
-package com.bifos.assistant.hermes.application.dto;
+package com.bifos.assistant.hermes.domain;
 
 /**
  * 입력 칸 값을 사람이 서비스에서 만드는 방법이다. 대화의 연결 카드가 「만드는 방법」 으로 보인다

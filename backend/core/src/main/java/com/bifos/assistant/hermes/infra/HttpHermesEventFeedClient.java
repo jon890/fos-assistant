@@ -1,6 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
 import com.bifos.assistant.hermes.application.port.ConnectorRequestValuesSource;
 import com.bifos.assistant.hermes.application.port.HermesEventFeedClient;

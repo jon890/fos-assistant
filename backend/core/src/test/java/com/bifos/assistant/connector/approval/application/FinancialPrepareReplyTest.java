@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.approval.application.dto.FinancialPrepareStage;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
-import com.bifos.assistant.hermes.application.dto.ConnectorErrorDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorRecovery;
+import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
+import com.bifos.assistant.hermes.domain.ConnectorRecovery;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.EnumSet;
 import java.util.Map;

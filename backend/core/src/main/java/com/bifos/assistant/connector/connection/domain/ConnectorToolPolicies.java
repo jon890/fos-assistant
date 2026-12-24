@@ -1,22 +1,13 @@
-package com.bifos.assistant.connector.connection.application;
+package com.bifos.assistant.connector.connection.domain;
 
-import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
-import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyAnswer;
-import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
-import com.bifos.assistant.connector.connection.domain.HermesToolName;
-import com.bifos.assistant.shared.util.ToolFailureText;
-import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.hermes.application.dto.ConnectorField;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
-import java.util.ArrayList;
+import com.bifos.assistant.hermes.domain.ConnectorField;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -36,6 +27,12 @@ public final class ConnectorToolPolicies {
 
     /** {@code assistant.json} 이 없는 표준 플러그인의 schema 값이다. 도구를 선언하지 않고 확인 도구가 없다. */
     public static final int STANDARD_SCHEMA = 3;
+
+
+    /** 도구마다 정책을 선언하는 manifest 인가. 거짓이면 카탈로그의 도구는 대시보드가 부르는 것만 담고 있다. */
+    public static boolean declaresTools(ConnectorManifest manifest) {
+        return manifest.schema() == DECLARING_SCHEMA;
+    }
 
 
     /**
@@ -107,28 +104,11 @@ public final class ConnectorToolPolicies {
     }
 
 
-    /** 화면에 낼 도구 선언이다. 도구를 선언하지 않는 판은 대시보드가 부르는 도구만 담고 있어 내지 않는다. */
-    static List<ConnectorToolSummary> summaries(ConnectorManifest manifest) {
-        if (manifest.schema() != DECLARING_SCHEMA) {
-            return List.of();
-        }
-        Set<String> guarded = guardedTools(manifest);
-        List<ConnectorToolSummary> summaries = new ArrayList<>();
-        for (ConnectorTool tool : manifest.tools()) {
-            policy(tool)
-                .map(policy -> new ConnectorToolSummary(tool.name(), policy.title(), policy.risk(), policy.approval(),
-                    policy.grantable(), tool.summary(), guarded.contains(tool.name())))
-                .ifPresent(summaries::add);
-        }
-        return List.copyOf(summaries);
-    }
-
-
     /**
      * 금융 보호 선언({@code execution_guard})이 준비 도구와 승인 카드로 여는 도구다(ADR-20261013 / financial-order-opening). 선언의
      * {@code operations} 에 있는 도구가 모두 든다. 화면의 실행 방식 문구에만 쓰고, 호출을 열지는 금융 준비가 선언 전체를 검증해 다시 정한다.
      */
-    static Set<String> guardedTools(ConnectorManifest manifest) {
+    public static Set<String> guardedTools(ConnectorManifest manifest) {
         JsonNode guard = manifest.executionGuard();
         if (guard == null || !guard.isObject() || !guard.path("prepare_tool").isString() || !guard.path("operations").isObject()) {
             return Set.of();
@@ -140,19 +120,6 @@ public final class ConnectorToolPolicies {
             }
         }
         return Set.copyOf(tools);
-    }
-
-
-    /**
-     * MCP 서버가 낸 도구 이름 가운데 manifest 가 선언하지 않은 수다. 도구를 선언하지 않는 판은 세지 않는다.
-     * {@code default_tool_policy: ask} 는 선언하지 않은 도구를 거절하지 않고 호출마다 물으므로 세지 않는다.
-     */
-    static int undeclared(ConnectorManifest manifest, List<String> toolNames) {
-        if (manifest.schema() != DECLARING_SCHEMA || partialAsk(manifest)) {
-            return 0;
-        }
-        Set<String> declared = manifest.tools().stream().map(ConnectorTool::name).collect(Collectors.toSet());
-        return (int)toolNames.stream().filter(name -> !declared.contains(name)).count();
     }
 
 
@@ -175,7 +142,7 @@ public final class ConnectorToolPolicies {
      * 있다(ADR-20261012 / conversation-grant). 그 칸을 내지 않는 옛 대시보드 plugin 이나 선언하지 않은 도구는 닫힌 것으로 읽는다.
      * plugin 이 같은 조건을 먼저 검사하고, 여기서 밖으로 나가는 도구를 한 번 더 거른다.
      */
-    private static Optional<ToolPolicy> policy(ConnectorTool tool) {
+    public static Optional<ToolPolicy> policy(ConnectorTool tool) {
         ToolApproval approval = ToolApproval.fromWord(tool.approval());
         if (approval == null) {
             return Optional.empty();
@@ -242,19 +209,5 @@ public final class ConnectorToolPolicies {
             return null;
         }
         return toolName;
-    }
-
-
-    public static Optional<ConnectorPolicyAnswer> internalTool(ConnectorManifest manifest, String hermesTool) {
-        var guard = manifest.executionGuard();
-        boolean offerPreparation = guard != null && guard.path("offer_tool").isString() && guard.path("prepare_tool").isString()
-            && HermesToolName.of(manifest.mcpServer(), guard.path("prepare_tool").stringValue()).equals(hermesTool);
-        if (offerPreparation) {
-            return Optional.of(ConnectorPolicyAnswer.blocked(ToolFailureText.alternative(
-                "이 도구는 시스템만 부를 수 있다.", "구매를 시작하려면 상품 고르기 카드를 띄운다").text(), null));
-        }
-        boolean internal = manifest.tools().stream().anyMatch(tool -> tool.controlPlaneOnly()
-            && HermesToolName.of(manifest.mcpServer(), tool.name()).equals(hermesTool));
-        return internal ? Optional.of(ConnectorPolicyAnswer.blocked(ToolFailureText.askUser("이 도구는 시스템만 부를 수 있다.").text(), null)) : Optional.empty();
     }
 }
