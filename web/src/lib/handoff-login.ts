@@ -75,6 +75,8 @@ export type LoginCardState = {
   step: LoginStep;
   fields: LoginField[];
   notice: LoginNotice | null;
+  /** 사람이 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 없으면 `null` 이다. 옛 웹이 모르는 `notice` 를 받지 않게 따로 온다. */
+  unpressed: string | null;
   /** 서버가 늘 비워 보낸다. 웹은 이 값을 쓰지 않고 모양만 본다. */
   tab: string | null;
   /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
@@ -361,6 +363,10 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     step: row.step as LoginStep,
     fields: fields as LoginField[],
     notice: notice as LoginNotice | null,
+    // 안내만 바꾸는 칸이라 모양이 달라도 카드를 버리지 않고 안내 없이 그린다
+    unpressed: isText(row.unpressed, LOGIN_OPTION_LENGTH)
+      ? row.unpressed
+      : null,
     tab: tab as string | null,
     approval,
     provider,
@@ -401,6 +407,13 @@ export const LOGIN_ERROR_MESSAGES: Record<string, string> = {
 /** 오류 코드의 화면 문구다. */
 export function loginErrorMessage(code: string): string {
   return LOGIN_ERROR_MESSAGES[code] ?? LOGIN_ERROR_MESSAGES.INTERNAL_ERROR;
+}
+
+/** 고른 간편 로그인 단추를 누르지 못했다는 안내다. 머리 띠의 단계 안내를 가리지 않게 칸 위에서만 쓴다. */
+export function unpressedText(state: LoginCardState): string | null {
+  return state.unpressed
+    ? `${state.unpressed} 단추를 누르지 못했어요. 화면을 열어 직접 로그인해 주세요.`
+    : null;
 }
 
 /** 단계와 직전 결과로 카드에 보일 안내다. 모델이 쓴 글로 그리지 않는다(설계 DECISION19). */
@@ -455,11 +468,19 @@ export type LoginCallResult =
   | { ok: true; state: LoginCardState }
   | { ok: false; code: string; message: string };
 
-/** 로그인 카드의 상태를 읽거나(`values` 없음) 값을 넣어 제출한다. 오류 문구는 코드로 정한다. */
+/** 카드가 값을 받는다고 보이는 사이트다. 간편 로그인의 계정 화면이면 계정 사이트다. */
+export function shownLoginSite(state: LoginCardState): string {
+  return state.provider?.site ?? state.site;
+}
+
+/**
+ * 로그인 카드의 상태를 읽거나(`values` 없음) 값을 넣어 제출한다. `values.site` 는 그 값을 받은 카드의 사이트다. 로그인 탭이 다른 사이트로
+ * 옮겨 갔으면 서버가 값을 넣지 않고 새 사이트의 카드를 돌려준다. 오류 문구는 코드로 정한다.
+ */
 export function callLoginCard(
   conversationId: string,
   handoffId: string,
-  values?: Partial<Record<LoginField, string>>,
+  values?: Partial<Record<LoginField | "site", string>>,
 ): Promise<LoginCallResult> {
   return loginRequest(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/login`,

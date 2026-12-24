@@ -140,23 +140,59 @@ export function targetRow(row: TargetRow): TargetRow {
 
 const sameName = (one: TargetRow, other: TargetRow) =>
   one.kind === other.kind && one.label === other.label;
-const sameRows = (now: ScreenRow[], rows: NameRow[]) =>
-  rows.length === now.length &&
-  now.every((row, index) => {
-    const [ref, kind, label, human] = rows[index];
+const sameRow = (row: ScreenRow, [ref, kind, label, human]: NameRow) =>
+  row.ref === ref &&
+  row.kind === kind &&
+  row.label === label &&
+  row.human === human;
+
+/**
+ * 화면의 요소 줄이 승인 때와 같은가. 요소가 상한보다 많으면 번호는 그대로여도 읽을 때마다 목록에 담긴 줄이 조금씩 다르다. 일반
+ * 누르기({@code drift})는 그때 두 목록에 함께 있는 번호의 줄이 모두 같고, 대상과 이름이 같은 요소의 번호도 모두 같아야 한다. 앞에 요소가 생기거나 사라지면 뒤 번호의
+ * 줄이 달라져 받지 않는다.
+ */
+function sameRows(
+  now: ScreenRow[],
+  rows: NameRow[],
+  target: Target,
+  drift: boolean,
+): boolean {
+  if (!drift || Math.min(now.length, rows.length) < limits.MAX_ELEMENTS)
     return (
-      row.ref === ref &&
-      row.kind === kind &&
-      row.label === label &&
-      row.human === human
+      rows.length === now.length &&
+      now.every((row, index) => sameRow(row, rows[index]))
     );
-  });
+  const before = new Map(rows.map((row) => [row[0], row]));
+  const common = now.filter((row) => before.has(row.ref));
+  const refs = now
+    .filter((row) => sameName(row, target))
+    .map((row) => row.ref)
+    .join();
+  return (
+    // 겹치는 번호가 적으면 같은 화면인지 알 수 없다
+    common.length * 2 > now.length &&
+    common.every((row) => sameRow(row, before.get(row.ref)!)) &&
+    refs ===
+      rows
+        .filter(([, kind, label]) =>
+          sameName({ ...target, kind, label }, target),
+        )
+        .map(([ref]) => ref)
+        .join()
+  );
+}
 
 /**
  * 같은 번호의 요소가 승인 때와 같은가. 종류, 이름, 사람 몫 여부, 켜짐 상태가 같아야 하고, 이름이 같은 요소가 여럿이면 화면 전체의
- * 요소 줄도 같아야 한다. 번호가 밀린 것은 받지 않는다. 승인 지문과 같은 엄격한 비교다.
+ * 요소 줄도 같아야 한다({@link sameRows}). 번호가 밀린 것은 받지 않는다. 승인 지문과 같은 엄격한 비교다.
+ *
+ * @param drift 상한을 넘은 화면에서 담긴 줄이 조금 달라도 받는가. 승인, 구매, 결제의 조작에는 참을 주지 않는다
  */
-export function unchanged(now: ScreenRow[], target: Target): ScreenRow | null {
+export function unchanged(
+  now: ScreenRow[],
+  target: Target,
+  drift = false,
+): ScreenRow | null {
   const row = now.find((each) => each.ref === target.ref);
   if (
     !row ||
@@ -167,7 +203,9 @@ export function unchanged(now: ScreenRow[], target: Target): ScreenRow | null {
     return null;
   const several = now.filter((each) => sameName(each, target)).length > 1;
   if (several !== (target.rows !== undefined)) return null;
-  return !several || sameRows(now, target.rows!) ? row : null;
+  return !several || sameRows(now, target.rows!, target, drift && !target.human)
+    ? row
+    : null;
 }
 
 /**

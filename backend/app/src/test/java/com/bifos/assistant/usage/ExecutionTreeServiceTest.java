@@ -482,7 +482,7 @@ class ExecutionTreeServiceTest {
             .failed(true)
             .occurredAt(Instant.now())
             .build();
-        failed.recordToolTrace(null, "tool_error", "명령을 찾지 못했다");
+        failed.recordToolTrace(null, "tool_error", null);
         events.save(completed);
         events.save(failed);
         // 막은 뒤 plugin 이 같은 호출의 기록(blocked)을 보내도 막힌 줄의 두 칸은 그대로다.

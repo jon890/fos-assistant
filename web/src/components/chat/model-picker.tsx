@@ -231,7 +231,7 @@ export function ModelTierPicker({
               target?.focus({ preventScroll: true });
             }}
             data-testid="model-tier-list"
-            className="z-50 w-[min(22rem,calc(100vw-1rem))] rounded-lg border bg-popover p-4 text-popover-foreground shadow-md outline-none"
+            className="z-50 w-[min(22rem,calc(100vw-1rem))] rounded-lg border bg-popover p-4 text-popover-foreground shadow-float outline-none"
           >
             <p
               id={`${groupName}-title`}

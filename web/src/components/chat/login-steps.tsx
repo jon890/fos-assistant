@@ -110,7 +110,7 @@ function LoginQuestion({
   inputId: string;
 }) {
   return (
-    <div className="flex items-baseline gap-2.5 text-[17px] leading-snug font-bold text-foreground">
+    <div className="flex items-baseline gap-2.5 text-lg leading-snug font-bold text-foreground">
       <span aria-hidden="true" className="font-extrabold text-(--mark)">
         Q
       </span>
