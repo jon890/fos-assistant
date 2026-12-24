@@ -14,18 +14,20 @@ import java.util.stream.IntStream;
  * @param past 지난 30일 제안 실행이 낸 카드와 지금 제어. 예약 카드는 넣지 않는다
  * @param categories 카드에 붙일 범주. 순서는 화면의 범주 표와 같고 마지막이 그 밖이다
  * @param repeats 예약 카드의 재료. 예약 카드를 고르지 않는 실행이면 {@link Repeats#NONE}
+ * @param services 기본 비서가 연결 도구로 직접 읽을 서비스의 이름. 비어 있으면 연결 서비스를 읽지 않는다
  */
 public record SuggestContext(Instant dayStart, List<String> openWorks, List<String> finished, List<PastCard> past, List<Category> categories,
-    Repeats repeats) {
+    Repeats repeats, List<String> services) {
 
 
-    public static final SuggestContext EMPTY = new SuggestContext(null, List.of(), List.of(), List.of(), List.of(), Repeats.NONE);
+    public static final SuggestContext EMPTY = new SuggestContext(null, List.of(), List.of(), List.of(), List.of(), Repeats.NONE, List.of());
 
     public SuggestContext {
         openWorks = List.copyOf(openWorks);
         finished = List.copyOf(finished);
         past = List.copyOf(past);
         categories = List.copyOf(categories);
+        services = List.copyOf(services);
     }
 
 
@@ -82,7 +84,6 @@ public record SuggestContext(Instant dayStart, List<String> openWorks, List<Stri
         }
     }
 
-
     /**
      * 사람이 보내 비서의 답을 연 부탁 하나다.
      *
@@ -90,6 +91,7 @@ public record SuggestContext(Instant dayStart, List<String> openWorks, List<Stri
      */
     public record Ask(Long messageId, Instant at, String text) {
     }
+
 
     /** 반복 예약 작업 하나다. */
     public record RepeatTask(String title, String cron, boolean paused) {

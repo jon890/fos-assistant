@@ -1,4 +1,4 @@
-# 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+# 코드 규칙: rule-63. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """Control Plane 이 MCP 연결마다 목록 변경 알림을 보내며 기대는 Hermes 의 동작이 그대로인지 본다.
 
 근거와 흐름은 `hermes/docs/contract/mcp-connectors.md` 의 "도구 정의의 갱신" 이 갖는다.

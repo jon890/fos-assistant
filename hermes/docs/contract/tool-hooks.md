@@ -129,7 +129,7 @@ callback 안의 예외는 호출을 막지만, plugin 을 읽지 못했거나 di
 | run 한도 | 오래 기다리는 hook 은 그 실행이 쥔 run 한도의 자리를 계속 쥔다. 실행 스레드에는 상한이 없다([동시 실행 한도](concurrency.md#실행에-걸리는-다른-한도)) |
 
 제한을 넘긴 뒤에도 요청이 서버에 도착할 수 있으므로, hook 이 부르는 쪽은 같은 호출이 두 번 와도 줄이 하나여야 한다.
-fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드"). 나머지 정책 질의는 시도마다 3초다. 연결 실패, 시간 초과, 5xx면 한 번 더 묻고 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일에서는 한 번만 묻는다. 이 상한 아래에 두어야 그 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
+fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)와 금융 준비 도구(`prepare_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드", [도구 호출 판정](../../../docs/features/connectors/connector-policy/flow.md#이름-대응) 의 "이름 대응"). 나머지 정책 질의는 시도마다 3초다. 연결 실패, 시간 초과, 5xx면 한 번 더 묻고 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일, 금융 준비 도구에서는 한 번만 묻는다. 이 상한 아래에 두어야 그 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
 profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 동안 다른 쪽은 기다리지 않았다.
 
 근거: [callback 차단과 시간 제한](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_dispatch.py#L352-L503),

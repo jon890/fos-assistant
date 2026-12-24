@@ -108,11 +108,11 @@ class LoginCardRepeatTest {
 
     /** 진행 기록을 새로 만든다. Control Plane 이 다시 뜬 것과 같다. */
     private void build() {
-        LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
+        LoginCards cards = BrowserLoginsTest.cards(driver, saved, clock);
         judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(),
             clock);
-        finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        finish = new CardLoginFinish(logins, judging);
     }
 
 
