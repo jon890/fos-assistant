@@ -535,18 +535,15 @@ export function routeConfigs(
     if (!current) continue;
     // 바꾼 동안 만든 profile 은 바꾼 root 설정을 물려받는다. root 의 원래 값으로 되돌려야 한다
     const record = state.files[name] ?? state.files["config.yaml"];
-    // 토큰을 받지 못한 profile 은 Claude 로 보내지 않는다. root 에서 물려받았으면 원래 모델로 돌린다
-    const ready = readyForSubscription(hermesHome, name);
-    const routed: { model: Model; replaced?: Replaced } =
-      !ready && current.provider === SUBSCRIPTION.provider && record
-        ? { model: record.before }
-        : routeModel(
-            current,
-            record,
-            ready
-              ? states
-              : new Map(states).set(SUBSCRIPTION.provider, { kind: "login" }),
-          );
+    // 토큰을 받지 못한 profile 은 Claude 로 바꾸지 않는다. root 에서 물려받았으면 원래 모델을 쓸 수 있을 때 돌린다.
+    // 쓸 수 없는 모델로 돌리면, 토큰이 몇 초 뒤에 오는 새 에이전트의 첫 실행이 로그인 없는 계정으로 가서 실패한다
+    const routed = routeModel(
+      current,
+      record,
+      readyForSubscription(hermesHome, name)
+        ? states
+        : new Map(states).set(SUBSCRIPTION.provider, { kind: "login" }),
+    );
     if (routed.replaced) kept[name] = routed.replaced;
     if (same(routed.model, current)) continue;
     texts[name] = { from: text, to: withModelSection(text, routed.model) };
