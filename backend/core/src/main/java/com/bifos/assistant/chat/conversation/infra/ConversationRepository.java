@@ -273,6 +273,34 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     int replaceSessions(@Param("id") Long id, @Param("sessionId") String sessionId);
 
 
+    /**
+     * 루트 session 이 아직 {@code expectedRoot} 일 때만 두 session 을 같은 새 값으로 바꾼다. 바꿨으면 1 이다. 기본 대화의 날을 넘길 때 쓰고, 같은 날을 두
+     * 번 넘기지 않게 한다. {@code updatedAt} 은 바꾸지 않는다. 트랜잭션은 {@code ConversationWriter} 가 연다.
+     */
+    @Modifying
+    @Query("""
+            update Conversation c set c.hermesSessionId = :sessionId, c.hermesRootSessionId = :sessionId
+             where c.id = :id and c.hermesRootSessionId = :expectedRoot and c.deletedAt is null
+            """)
+    int replaceSessionsIfRoot(@Param("id") Long id, @Param("expectedRoot") String expectedRoot, @Param("sessionId") String sessionId);
+
+
+    /**
+     * 지금 루트 session 으로 {@code from} 부터 {@code before} 앞까지 시작한 루트 실행이 있는, 지우지 않은 그 목적의 대화 번호다. 어제 쓴 기본 대화의 요약을
+     * 미리 만들 때 쓴다. 이미 새 session 으로 넘어간 대화는 들지 않는다.
+     */
+    @Query("""
+            select c.id from Conversation c
+             where c.purpose = :purpose and c.deletedAt is null and c.hermesSessionId is not null
+               and exists (select e.id from AgentExecution e
+                            where e.conversationId = c.id and e.hermesSessionId = c.hermesRootSessionId
+                              and e.parentExecutionId is null and e.startedAt >= :from and e.startedAt < :before)
+             order by c.id
+            """)
+    List<Long> findIdsRunBetween(
+        @Param("purpose") ConversationPurpose purpose, @Param("from") Instant from, @Param("before") Instant before);
+
+
     /** 사용자의 질문 없이 연 turn 의 수를 0 으로 돌린다. 이미 0 이면 줄을 건드리지 않고 0 을 돌려준다. 트랜잭션은 {@code ConversationWriter} 가 연다. */
     @Modifying
     @Query("update Conversation c set c.autoTurnCount = 0 where c.id = :id and c.autoTurnCount <> 0")

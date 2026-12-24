@@ -37,6 +37,16 @@ public interface ConversationSessionExecutions extends Repository<AgentExecution
     Long findFirstRootQuestionMessageId(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
 
 
+    /** 그 대화에서 그 session 으로 돈 루트 실행의 상태를 최근 것부터 준다. 첫 줄이 다시 시도할 수 있는 마지막 답의 상태다. */
+    @Query("""
+            select e.status from AgentExecution e
+             where e.hermesSessionId = :sessionId and e.conversationId = :conversationId and e.parentExecutionId is null
+             order by e.id desc
+            """)
+    List<ExecutionStatus> findRootStatusesLatestFirst(
+        @Param("conversationId") Long conversationId, @Param("sessionId") String sessionId, Pageable page);
+
+
     /**
      * 그 대화의 루트 실행 가운데 {@code before} 앞에 시작했고 {@code currentSessionId} 가 아닌 session 으로 돈 것의 session 이다. 늦게 시작한
      * 것부터 준다. 첫 줄이 기본 대화의 바로 앞 session 이다(follow-up-confirm-card 설계 「실행 나누기」). 실행 줄의 session 은 압축 교체와

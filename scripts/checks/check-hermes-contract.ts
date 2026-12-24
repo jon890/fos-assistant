@@ -44,6 +44,8 @@ export const CONTRACT_TESTS = [
   "test_account_limit_contract.py",
   // 이름만 있는 기본 제공자가 기대는 답하기 전 요약 함수와 요약 설정 이름, 한도 실패 글이다(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저 준비된다」).
   "test_unselected_provider.py",
+  // 모델이 JSON 으로 답하는 칸의 이름이 Hermes 의 비밀값 가리기에 걸리지 않는지다(hermes/docs/contract/runs-api.md 「마지막 답의 비밀값을 가린다」).
+  "test_answer_redaction_contract.py",
 ];
 
 class Exit extends Error {

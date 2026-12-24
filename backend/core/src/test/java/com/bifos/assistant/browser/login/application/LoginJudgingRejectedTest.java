@@ -170,7 +170,7 @@ class LoginJudgingRejectedTest {
         LoginScreenDigest same = screen("로그인");
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(same));
         List<String> inputs = new ArrayList<>();
-        LoginJudging judging = judging(elements, inputs, "{\"login\": true, \"stage\": \"credentials\", \"password\": 1}", REJECTED);
+        LoginJudging judging = judging(elements, inputs, "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1}", REJECTED);
         LoginEntry entry = entry(false);
 
         assertThat(judging.card(entry, "T1", FORM, true).step()).isEqualTo(LoginStep.CREDENTIALS);

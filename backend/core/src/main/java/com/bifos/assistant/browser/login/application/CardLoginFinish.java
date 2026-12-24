@@ -33,7 +33,7 @@ public class CardLoginFinish {
      *
      * @param stuckTab 넘기기가 남긴 탭. 없으면 null
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
-     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나 요청이 겹치면 {@code BROWSER_LOGIN_BUSY}
+     * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나, 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
     public void confirmApproval(Long userId, UUID key, String stuckTab, Long origin) {
         if (follows.following(key).isPresent()) {
@@ -52,7 +52,7 @@ public class CardLoginFinish {
         if (entry == null || entry.finished) {
             return;
         }
-        if (!entry.lockSoon()) {
+        if (!entry.lockSettled(LoginEntry.CLOSE_WAIT)) {
             log.info("card login finish refused site={} reason=busy", entry.site);
             throw BrowserLogins.busy();
         }

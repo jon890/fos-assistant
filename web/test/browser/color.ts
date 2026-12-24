@@ -6,7 +6,7 @@ import type { Locator } from "../../node_modules/@playwright/test/index.js";
  * <p>spec 파일끼리 import 하면 그 파일의 검사가 두 번 등록되므로 계산만 여기에 둔다.
  */
 
-/** `#rgb`, `#rrggbb`, `rgb(...)` 를 세 채널 값으로 읽는다. */
+/** `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(...)` 를 세 채널 값으로 읽는다. 불투명도는 버린다. */
 export function parseRgb(color: string): [number, number, number] {
   if (/^#[\da-f]{3}$/i.test(color)) {
     return color
@@ -18,9 +18,9 @@ export function parseRgb(color: string): [number, number, number] {
       number,
     ];
   }
-  if (/^#[\da-f]{6}$/i.test(color)) {
+  if (/^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(color)) {
     return color
-      .slice(1)
+      .slice(1, 7)
       .match(/.{2}/g)!
       .map((channel) => Number.parseInt(channel, 16)) as [
       number,
