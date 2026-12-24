@@ -62,6 +62,8 @@ public class StubHermesRunsClient implements HermesRunsClient {
 
     /** 세션 조회가 답할 값이다. 비어 있으면 읽지 못한 것으로 본다. */
     private volatile SessionRuntime sessionRuntime;
+    private volatile Runnable onSessionRuntime = () -> {
+    };
 
     private final List<SessionLookup> sessionLookups = new CopyOnWriteArrayList<>();
 
@@ -153,6 +155,12 @@ public class StubHermesRunsClient implements HermesRunsClient {
     /** 세션 조회가 실제로 돈 provider 와 모델을 이렇게 답하게 한다. */
     public void willReportSessionRuntime(SessionRuntime runtime) {
         this.sessionRuntime = runtime;
+    }
+
+
+    /** 세션 조회를 받을 때마다 부른 스레드에서 돌린다. */
+    public void onSessionRuntime(Runnable action) {
+        this.onSessionRuntime = action;
     }
 
 
@@ -297,6 +305,8 @@ public class StubHermesRunsClient implements HermesRunsClient {
         beforeAwait = () -> {
         };
         sessionRuntime = null;
+        onSessionRuntime = () -> {
+        };
         sessionLookups.clear();
         subagentUsageLookups.clear();
         subagentUsages.clear();
@@ -449,6 +459,7 @@ public class StubHermesRunsClient implements HermesRunsClient {
             sessionRuntimeProfiles.put(sessionId, profileName);
         }
         sessionLookups.add(new SessionLookup(apiBaseUrl, profileName, sessionId));
+        onSessionRuntime.run();
         return sessionRuntime;
     }
 
