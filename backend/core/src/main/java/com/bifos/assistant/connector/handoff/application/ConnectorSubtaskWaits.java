@@ -330,7 +330,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             return Optional.of(handoff.need().done());
         }
         if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
-            return reopened(action, subtaskId) ? Optional.of(LoginReopens.INSTRUCTION) : Optional.empty();
+            return reopened(action, subtaskId) ? Optional.of(LoginReopens.instruction(offerWaits.offerOfHandoff(subtaskId, action.id()))) : Optional.empty();
         }
         return handoff.outcome() == HandoffOutcome.UNAVAILABLE ? Optional.of(UNAVAILABLE) : Optional.empty();
     }

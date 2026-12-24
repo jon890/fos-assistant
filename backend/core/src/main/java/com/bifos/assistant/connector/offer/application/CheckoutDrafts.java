@@ -10,6 +10,7 @@ import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -66,6 +67,10 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class CheckoutDrafts {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    static final String CHOOSE_AGAIN = "상품을 고른 지 30분이 지나 이 카드로는 주문서를 준비할 수 없어요. 사용자에게 그 까닭을 알리고, 같은 상품의 지금 판매처와 가격을 "
+        + "다시 읽어 prepare_offer 로 새 상품 카드를 띄워 주세요. 대신 고르거나 주문하지 마세요.";
+    static final String LOGIN_BLOCKED = "사이트가 로그인을 막아 주문서 준비를 멈췄어요. 같은 사이트에 다시 로그인하지 말고 멈춘 까닭을 사용자에게 알려 주세요.";
+    static final String LOGIN_EXPIRED = "로그인 카드가 시간이 지나 닫혀 주문서 준비를 멈췄어요. 사용자가 그 카드에서 \"다시 열기\" 를 누르면 이어 갈 수 있다고 알려 주세요.";
     private final ProductOfferRepository offers;
     private final ConnectorBindingRepository bindings;
     private final PurchaseOrigins origins;
@@ -149,6 +154,9 @@ public class CheckoutDrafts {
         if (prep == null) {
             return "주문서 준비를 끝냈어요. 다시 하려면 새 상품 카드에서 시작해 주세요.";
         }
+        if (prep.notice() != null) {
+            return prep.notice();
+        }
         if (prep.draft().handoffId() != null) {
             return "열린 탭을 사용자에게 넘겼어요. 사용자가 그 화면을 확인한 뒤 이어 갈 수 있어요.";
         }
@@ -177,7 +185,7 @@ public class CheckoutDrafts {
         var read = outcome;
         String reply;
         try {
-            reply = tx.execute(status -> saveRead(user, caller, offer.publicId(), prepared, read.ok() ? read.result() : null, tool.prepare()));
+            reply = tx.execute(status -> saveRead(user, caller, offer.publicId(), prepared, read.ok() ? read.result() : null, tool.prepare(), relogged.site()));
         } catch (RuntimeException ex) {
             relogins.discard(BrowserTurnKeys.browser(caller), relogged);
             throw ex;
@@ -200,7 +208,7 @@ public class CheckoutDrafts {
 
 
     private static boolean needsBrowser(Preparation prep) {
-        return prep != null && prep.draft().sheet() == null && prep.draft().handoffId() == null
+        return prep != null && prep.notice() == null && prep.draft().sheet() == null && prep.draft().handoffId() == null
             && (prep.started() || prep.draft().productTab() != null);
     }
 
@@ -230,8 +238,20 @@ public class CheckoutDrafts {
         }
         boolean sameTask = caller.subtaskId() != null && executions.findById(draft.executionId())
             .filter(origin -> Objects.equals(caller.subtaskId(), origin.subtaskId())).isPresent();
-        if (!matches(draft, binding) || !Objects.equals(draft.rootId(), caller.treeRootId()) && !sameTask
-            || draft.ended() || !now.isBefore(draft.expiry())) {
+        ConnectorAction card = draft.handoffId() == null ? null : actions.findById(draft.handoffId()).orElse(null);
+        boolean loginEnded = loginEnded(card);
+        if (!matches(draft, binding) || !Objects.equals(draft.rootId(), caller.treeRootId()) && !sameTask && !(loginEnded && continues(caller, draft))
+            || draft.ended()) {
+            throw unavailable();
+        }
+        if (card != null && card.handoff() != null && card.handoff().closedAt() != null && LoginCardDispatch.BLOCKED.equals(card.loginDispatch())) {
+            // 서버가 로그인 성공을 확인했으면 막힘 표시가 이미 바뀌었다. 남아 있으면 준비를 다시 시작해 로그인을 또 해 보지 않는다
+            return Preparation.stopped(draft, LOGIN_BLOCKED);
+        }
+        if (!now.isBefore(draft.expiry())) {
+            if (loginEnded) {
+                return Preparation.stopped(draft, CHOOSE_AGAIN);
+            }
             throw unavailable();
         }
         if (end && draft.sheet() == null) {
@@ -239,19 +259,23 @@ public class CheckoutDrafts {
             return null;
         }
         if (draft.handoffId() != null) {
-            var handoff = actions.findById(draft.handoffId()).map(action -> action.handoff()).orElse(null);
-            if (handoff != null && handoff.outcome() == HandoffOutcome.RETRY) {
-                // 사람이 막힌 준비를 처음부터 다시 하라고 했다. 새 권한을 만들지 않고 같은 초안을 비워 상품 탭부터 다시 연다
-                draft = draft.restart();
+            var handoff = card == null ? null : card.handoff();
+            HandoffOutcome outcome = handoff == null ? null : handoff.outcome();
+            if (outcome == HandoffOutcome.LOGIN_EXPIRED && !loginEnded) {
+                return Preparation.stopped(draft, LOGIN_EXPIRED);
+            }
+            if (outcome == HandoffOutcome.RETRY || outcome == HandoffOutcome.LOGIN_EXPIRED) {
+                // 사람이 막힌 준비를 처음부터 다시 하라고 했거나 만료된 로그인 카드를 다시 열었다. 새 권한을 만들지 않고 같은 초안을 비워 상품 탭부터 다시 연다
+                draft = draft.restart().movedTo(caller.id(), caller.treeRootId());
                 if (granted) {
                     seal(row, draft);
                 }
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, true);
             }
-            if (handoff == null || handoff.outcome() != HandoffOutcome.DONE) {
+            if (outcome != HandoffOutcome.DONE) {
                 return new Preparation(binding.agent().hermesProfile(), binding.mcpServer(), draft, false);
             }
-            draft = draft.handoff(null);
+            draft = draft.handoff(null).movedTo(caller.id(), caller.treeRootId());
             if (granted) {
                 seal(row, draft);
             }
@@ -266,7 +290,32 @@ public class CheckoutDrafts {
     }
 
 
-    private String saveRead(CurrentUser user, AgentExecution caller, UUID offerId, Preparation prep, JsonNode result, String prepareTool) {
+    /** 이어 가는 실행을 여는 로그인 카드인가. 사용자가 마쳤다고 했거나, 시간이 지나 닫힌 뒤 다시 열었다. */
+    private static boolean loginEnded(ConnectorAction card) {
+        if (card == null || card.handoff() == null || card.handoff().need() != HandoffNeed.LOGIN) {
+            return false;
+        }
+        return card.handoff().outcome() == HandoffOutcome.DONE || card.handoff().outcome() == HandoffOutcome.LOGIN_EXPIRED
+            && (LoginCardDispatch.REOPENING.equals(card.loginDispatch()) || LoginCardDispatch.REOPENED.equals(card.loginDispatch()));
+    }
+
+
+    /**
+     * 비서가 낸 로그인 카드를 마치거나 다시 열어 이어 가는 실행인가. 그 실행은 새 트리지만 카드를 띄운 실행의 질문을 물려받는다. 사용자가 새로 보낸 글의 실행은 질문이
+     * 달라 받지 않는다. 사용자와 대화가 같은지는 부르는 쪽이 이미 확인했다.
+     */
+    private boolean continues(AgentExecution caller, CheckoutDraft draft) {
+        if (caller.subtaskId() != null || executions.findById(draft.executionId()).filter(origin -> origin.subtaskId() == null).isEmpty()) {
+            return false;
+        }
+        var question = questions.messageIdOf(draft.rootId());
+        return question.isPresent() && question.equals(questions.messageIdOf(caller.treeRootId()));
+    }
+
+
+    /** @param loginSite 저장한 로그인을 해 보며 읽은 로그인 화면의 사이트. 읽지 못했으면 빈 글 */
+    private String saveRead(CurrentUser user, AgentExecution caller, UUID offerId, Preparation prep, JsonNode result, String prepareTool,
+        String loginSite) {
         var row = locked(user, offerId);
         var draft = read(row).filter(prep.draft()::equals).orElseThrow(CheckoutDrafts::unavailable);
         var binding = binding(row);
@@ -303,7 +352,7 @@ public class CheckoutDrafts {
         HandoffNeed need = prep.started() && result != null && "login".equals(CheckoutSheetReader.text(result, "need"))
             ? HandoffNeed.LOGIN : HandoffNeed.UNEXPECTED_PAGE;
         if (tab != null) {
-            String site = need == HandoffNeed.LOGIN ? sellerSite(row) : null;
+            String site = need != HandoffNeed.LOGIN ? null : loginSite == null || loginSite.isBlank() ? sellerSite(row) : loginSite;
             var handoff = payments.preparationHandoff(binding, caller, prepareTool, need, tab, "열린 주문서의 조건을 확인해 주세요.", site);
             seal(row, draft.handoff(handoff.id()));
         } else {
@@ -624,6 +673,16 @@ public class CheckoutDrafts {
     private record Refresh(CheckoutDraft draft, String connector, String profile, String server, String choice) {
     }
 
-    private record Preparation(String profile, String server, CheckoutDraft draft, boolean started) {
+    /** @param notice 준비를 더 하지 않고 돌려줄 글. 이어 가면 null */
+    private record Preparation(String profile, String server, CheckoutDraft draft, boolean started, String notice) {
+
+        Preparation(String profile, String server, CheckoutDraft draft, boolean started) {
+            this(profile, server, draft, started, null);
+        }
+
+
+        static Preparation stopped(CheckoutDraft draft, String notice) {
+            return new Preparation(null, null, draft, false, notice);
+        }
     }
 }
