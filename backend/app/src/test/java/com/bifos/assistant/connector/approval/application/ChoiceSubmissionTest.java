@@ -66,6 +66,9 @@ import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.sql.Timestamp;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import java.time.Instant;
@@ -129,6 +132,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     ControlPlaneApprovals screenApprovals;
     private Long subtaskId;
+    @Autowired
+    AgentExecutionRepository executionRows;
     private AgentExecution caller;
     private UUID id;
     private final AtomicInteger clicks = new AtomicInteger();
@@ -926,7 +931,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 결제로 표시하지 않은 화면을 일반 카드로 넘겼다가 1분 뒤 돌려받는다. */
     private void plainReturned(HandoffNeed need) {
-        screenApprovals.handOffScreen(user, caller.id(), "tab", need, "화면을 확인해 주세요", null, true);
+        plainReturned(caller, need);
+    }
+
+
+    private void plainReturned(AgentExecution origin, HandoffNeed need) {
+        screenApprovals.handOffScreen(user, origin.id(), "tab", need, "화면을 확인해 주세요", null, true);
         var card = actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab()) && row.handoff().closedAt() == null)
             .findFirst().orElseThrow();
         clock.advance(Duration.ofMinutes(1));
@@ -1049,6 +1059,42 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
 
         assertThat(popup("tab")).isEqualTo(Decision.NONE);
+        var nextMessage = mock(AgentExecution.class);
+        when(nextMessage.id()).thenReturn(-1L);
+        when(nextMessage.treeRootId()).thenReturn(-1L);
+        when(nextMessage.userId()).thenReturn(user.id());
+        when(nextMessage.conversationId()).thenReturn(conversationId());
+        when(nextMessage.questionMessageId()).thenReturn(-1L);
+        assertThat(popup(nextMessage, "tab")).as("새로 승인하지 않은 다음 말의 조작").isEqualTo(Decision.REFUSE);
+        assertThat(pay()).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("승인한 구매의 탭을 하위 작업 밖의 비서가 주문서로 넘겼다가 돌려받아도 앞선 승인으로 결제하지 않는다")
+    void sheetHandedByConversationAssistantCounts() {
+        approvedOnTab();
+        handStep(conversationRun(), "tab");
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE)).when(screens).judge(any(), any(), any(), any(), any());
+        flows.finished(handoff(), true);
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("승인한 구매의 탭을 하위 작업 밖의 비서가 일반 카드로 넘겼다가 돌려받아도 내역을 확인한 뒤에만 결제한다")
+    void plainScreenHandedByConversationAssistantCounts() {
+        approvedOnTab();
+        plainReturned(conversationRun(), HandoffNeed.UNEXPECTED_PAGE);
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
         assertThat(pay()).isTrue();
         assertThat(clicks).hasValue(1);
     }
@@ -1075,8 +1121,21 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 화면 조작이 사람 몫 단추 앞에서 멈췄을 때와 같은 길로 결제 단추 앞의 주문서를 넘긴다. */
     private void handStep(String tab) {
-        assertThat(screenApprovals.handOffBrowser(user, caller.id(), tab)).isTrue();
-        paymentHandoffs.humanStep(user.id(), caller.id(), tab);
+        handStep(caller, tab);
+    }
+
+
+    private void handStep(AgentExecution origin, String tab) {
+        assertThat(screenApprovals.handOffBrowser(user, origin.id(), tab)).isTrue();
+        paymentHandoffs.humanStep(user.id(), origin.id(), tab);
+    }
+
+
+    /** 같은 대화에서 하위 작업 밖으로 도는 비서의 실행이다. */
+    private AgentExecution conversationRun() {
+        return executionRows.save(AgentExecution.builder().userId(user.id()).agentId(caller.agentId()).conversationId(conversationId())
+            .profileName(caller.profileName()).hermesSessionId("fos-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
     }
 
 
@@ -1100,9 +1159,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private Decision popup(String tab) {
+        return popup(caller, tab);
+    }
+
+
+    private Decision popup(AgentExecution actor, String tab) {
         var read = new PageRead(PageReadStatus.OK, "shop.example", "주문", "시간을 연장할까요", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "확인")), false, "doc");
-        return popups.decide(caller, tab, read, List.of(PageStep.click("e1")));
+        return popups.decide(actor, tab, read, List.of(PageStep.click("e1")));
     }
 
 

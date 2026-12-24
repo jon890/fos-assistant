@@ -177,16 +177,22 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 그 하위 작업이 결제 묶음 없이 사람에게 넘긴 화면이다(로그인, 본인 인증, 모르는 화면, 결제로 표시되지 않은 단추 등). 닫힌 것도 읽는다. 종류로 거르지 않는다. 사람이
+     * 그 하위 작업이 넘겼거나 그 탭에서 누구든 넘긴 화면 가운데 결제 묶음이 없는 것이다(로그인, 본인 인증, 모르는 화면, 결제로 표시되지 않은 단추 등). 닫힌 것도 읽는다. 종류로 거르지 않는다. 사람이
      * 화면을 받았으면 거기서 무엇을 했는지 종류로는 알 수 없다.
      */
     @Query("""
             select a from ConnectorAction a
             where a.userId = :userId and a.paymentRootId is null and a.handoff.need is not null
-              and exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId)
+              and (a.handoff.tab in :tabs
+                or exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId))
             order by a.id
             """)
-    List<ConnectorAction> findPlainHandoffsOfSubtask(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId);
+    List<ConnectorAction> findPlainHandoffs(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId, @Param("tabs") Collection<String> tabs);
+
+
+    /** 그 탭에서 넘긴 결제 묶음의 첫 줄 번호다. 어느 대화나 하위 작업이 넘겼는지 가리지 않는다. */
+    @Query("select distinct a.paymentRootId from ConnectorAction a where a.userId = :userId and a.paymentRootId is not null and a.handoff.tab in :tabs")
+    List<Long> findPaymentRootIdsOnTabs(@Param("userId") Long userId, @Param("tabs") Collection<String> tabs);
 
 
     /** 결제 묶음에 든 줄을 번호 순으로 읽는다. 승인값을 모으고 지금 넘기기를 찾는 데 쓴다. */

@@ -5,7 +5,7 @@ import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.dto.ApprovedPurchase;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
-import com.bifos.assistant.connector.payment.application.PaymentFlows.HandedScreen;
+import com.bifos.assistant.connector.payment.application.dto.HandedScreen;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
@@ -63,7 +63,7 @@ class OrderChecks {
      * 수락은 금액에 대한 승인일 뿐이라 그 앞에 돌려받은 화면도 센다.
      */
     void require(AgentExecution caller, LastChoice choice) {
-        var sheets = flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller));
+        var sheets = flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), choice);
         if (sheets.stream().anyMatch(sheet -> sheet.returnedAt() == null)) {
             throw new HandoffOpen();
         }
@@ -193,9 +193,9 @@ class OrderChecks {
 
     /** 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
-        var plain = actions.findPlainHandoffsOfSubtask(caller.userId(), caller.subtaskId()).stream()
+        var plain = actions.findPlainHandoffs(caller.userId(), caller.subtaskId(), PaymentFlows.tabsOf(choice)).stream()
             .map(row -> new HandedScreen(row.handoff().at(), row.handoff().closedAt()));
-        return Stream.concat(plain, flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller)).stream())
+        return Stream.concat(plain, flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), choice).stream())
             .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt())).toList();
     }
 

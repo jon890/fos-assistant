@@ -495,10 +495,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 이 카드를 사람이 마지막으로 승인한 때다. 모르면 비어 있다. */
+    /** 이 카드의 지금 선택이다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Instant> approvedAt(Long userId, UUID id) {
-        return offers.findByPublicIdAndUserIdForUpdate(id, userId).map(row -> cards.read(row).approvedAt());
+    public Optional<LastChoice> choice(Long userId, UUID id) {
+        return offers.findByPublicIdAndUserIdForUpdate(id, userId).map(cards::read);
     }
 
 
