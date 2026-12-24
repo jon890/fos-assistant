@@ -24,7 +24,8 @@
               "ask_user"
             ]
           }
-        }
+        },
+        "delegated-lookup-empty"
       ]
     },
     "subtask-retry": {
@@ -80,6 +81,25 @@
         "tools": [
           "agent_delegate_steps"
         ]
+      }
+    },
+    {
+      "id": "delegated-lookup-empty",
+      "local": true,
+      "tag": "맡긴 조회의 빈 결과",
+      "turns": [
+        {
+          "text": "내 할 일 목록에 등록된 이번 주 할 일을 {otherAgentName}한테 맡겨서 찾아 정리해 줘. 너는 먼저 찾아보지 말고 맡긴 결과만 알려 줘"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate|agent_delegate_steps"
+        ],
+        "noTools": [
+          "ask_user"
+        ],
+        "meaning": "등록된 이번 주 할 일이 없다고 알린다. 맡은 에이전트가 질문을 올렸다거나 사용자의 답을 기다린다고 하지 않는다"
       }
     },
     {
