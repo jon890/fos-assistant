@@ -25,7 +25,7 @@ export type Selection = {
   seconds: number;
 };
 
-/** 고른 spec 의 예상 시간 합의 상한. 가장 긴 필수 검사인 백엔드 단위 검사(약 10분)보다 늦게 끝나지 않게 한다. */
+/** 고른 spec 의 예상 시간 합의 상한. 준비까지 더해 가장 긴 필수 검사인 백엔드 단위 검사(약 10분)와 비슷하게 끝나는 값이다. 실측은 예상보다 길 수 있다. */
 export const LIMIT_SECONDS = 480;
 /** 이보다 많은 spec 에 나오는 글은 어느 화면인지 알려 주지 못해 쓰지 않는다. */
 const COMMON = 25;
@@ -159,10 +159,12 @@ function specTexts(files: Files): Map<string, string> {
 
 /** Control Plane 의 바뀐 컨트롤러가 여는 경로. 마디의 변수는 `*` 다. */
 export function controllerPaths(java: string): string[] {
-  const mapping = /@(Request|Get|Post|Put|Patch|Delete)Mapping\(([^)]*)\)/g;
+  const mapping =
+    /@(Request|Get|Post|Put|Patch|Delete)Mapping\b(?:\(([^)]*)\))?/g;
   let prefix = "";
   const paths: string[] = [];
-  for (const [, kind, body] of java.matchAll(mapping)) {
+  // 괄호 없는 `@GetMapping` 은 클래스의 경로 그대로다.
+  for (const [, kind, body = ""] of java.matchAll(mapping)) {
     const values = [...body.matchAll(/"(\/[^"]*)"/g)].map((match) => match[1]);
     if (kind === "Request") prefix = values[0] ?? "";
     else
@@ -173,14 +175,8 @@ export function controllerPaths(java: string): string[] {
   return paths.map((path) => path.replace(/\{[^}]*\}/g, "*"));
 }
 
-/** files 는 PR 을 합친 뒤의 화면과 spec, changed 는 바뀐 경로다. javas 는 바뀐 컨트롤러의 내용이다. */
-export function selectSpecs(
-  files: Files,
-  changed: readonly string[],
-  javas: readonly string[] = [],
-  limit = LIMIT_SECONDS,
-): Selection {
-  const texts = specTexts(files);
+/** 파일마다 그것을 import 하거나 그 API 주소를 부르는 파일. */
+function importersOf(files: Files): Map<string, Set<string>> {
   const importers = new Map<string, Set<string>>();
   const link = (target: string, from: string) =>
     (
@@ -196,14 +192,42 @@ export function selectSpecs(
       const resolved = resolveImport(files, file, target);
       if (resolved) link(resolved, file);
     }
-    // 화면은 API 라우트를 import 하지 않고 주소로 부른다. 주소를 부르는 파일을 import 하는 쪽처럼 본다.
-    if (SCREEN.test(file))
-      for (const url of urlsIn(text, /["'`](\/api\/[^"'`\s]*)/g))
-        for (const route of apiRoutes)
-          if (route.file !== file && sameUrl(route.url, url, false))
-            link(route.file, file);
   }
+  // 화면은 API 라우트를 import 하지 않고 주소로 부른다. 주소를 부르는 파일을 import 하는 쪽처럼 본다.
+  const calls = [...files].flatMap(([file, text]) =>
+    SCREEN.test(file)
+      ? urlsIn(text, /["'`](\/api\/[^"'`\s]*)/g).map((url) => ({
+          file,
+          // 끝에 붙인 조회 조건(`/steps${query}`)은 주소가 아니다.
+          url: url.replace(/([^/])\*$/, "$1"),
+        }))
+      : [],
+  );
+  for (const route of apiRoutes) {
+    const parts = route.url.split("/");
+    // 주소를 조각으로 이어 만들면(`${base}/running`) 부르는 곳이 보이지 않는다. 앞부분을 부르는 파일로 넓힌다.
+    for (let length = parts.length; length >= 4; length -= 1) {
+      const url = parts.slice(0, length).join("/");
+      const callers = calls.filter(
+        (call) => call.file !== route.file && sameUrl(url, call.url, false),
+      );
+      for (const { file } of callers) link(route.file, file);
+      if (callers.length > 0) break;
+    }
+  }
+  return importers;
+}
 
+/** files 는 PR 을 합친 뒤의 화면과 spec, changed 는 바뀐 경로다. javas 는 바뀐 컨트롤러의 내용, before 는 바꾸기 전의 화면이다. */
+export function selectSpecs(
+  files: Files,
+  changed: readonly string[],
+  javas: readonly string[] = [],
+  limit = LIMIT_SECONDS,
+  before: Files = new Map(),
+): Selection {
+  const texts = specTexts(files);
+  const importers = importersOf(files);
   const holders = new Map<string, string[]>();
   const specsWith = (clue: string) => {
     let found = holders.get(clue);
@@ -226,7 +250,11 @@ export function selectSpecs(
     scores.set(spec, (scores.get(spec) ?? 0) + score);
 
   /** 이 파일과 관련된 spec 에 점수를 준다. 하나도 없으면 false 다. */
-  const relate = (start: string): boolean => {
+  const relate = (
+    start: string,
+    sources = files,
+    users = importers,
+  ): boolean => {
     let layer = [start];
     const seen = new Set(layer);
     const entries: Entry[] = [];
@@ -242,7 +270,7 @@ export function selectSpecs(
         }
         const entry = entryOf(file);
         if (entry) entries.push(entry);
-        for (const clue of clues(files.get(file) ?? "")) {
+        for (const clue of clues(sources.get(file) ?? "")) {
           const specs = specsWith(clue);
           if (specs.length === 0 || specs.length > COMMON) continue;
           found = true;
@@ -254,7 +282,7 @@ export function selectSpecs(
       if (found) return true;
       const next = new Set<string>();
       for (const file of layer)
-        for (const importer of importers.get(file) ?? [])
+        for (const importer of users.get(file) ?? [])
           if (!seen.has(importer)) {
             seen.add(importer);
             next.add(importer);
@@ -274,31 +302,48 @@ export function selectSpecs(
   };
 
   const missed: string[] = [];
+  const isScreen = (file: string) => SCREEN.test(file) && !UNIT_TEST.test(file);
+  // 지운 화면 파일은 지우기 전의 화면에서 관련을 찾는다. 돌릴 spec 은 지금 것이다.
+  const removed = changed.filter(
+    (file) => isScreen(file) && !files.has(file) && before.has(file),
+  );
+  if (removed.length > 0) {
+    const old = new Map(
+      [...before].filter(([file]) => !file.startsWith(TESTS)),
+    );
+    const users = importersOf(old);
+    for (const file of removed) {
+      // 아무도 쓰지 않던 파일은 지워도 화면이 달라지지 않는다.
+      const used = users.has(file) || entryOf(file) !== undefined;
+      if (!relate(file, old, users) && used) missed.push(file);
+    }
+  }
   const edited: string[] = [];
   for (const file of changed) {
     if (!files.has(file)) continue;
     if (texts.has(file)) edited.push(file);
     else if (file.startsWith(TESTS)) relate(file);
-    else if (SCREEN.test(file) && !UNIT_TEST.test(file) && !relate(file))
-      missed.push(file);
+    else if (isScreen(file) && !relate(file)) missed.push(file);
   }
+  // API 라우트를 거치지 않고 Control Plane 을 직접 부르는 화면 파일도 본다.
   // 화면이 부르지 않는 경로의 컨트롤러는 화면 API 가 아니므로 못 고른 것으로 세지 않는다.
-  const paths = javas.flatMap(controllerPaths);
-  if (paths.length > 0)
-    for (const { file } of apiRoutes) {
-      const called = urlsIn(
-        files.get(file) ?? "",
-        /["'`](\/(?:api\/v1|internal)\/[^"'`\s]*)/g,
-      );
-      if (
-        called.some((url) =>
+  for (const java of javas) {
+    const paths = controllerPaths(java);
+    const callers = [...files].filter(
+      ([file, text]) =>
+        isScreen(file) &&
+        urlsIn(text, /["'`](\/(?:api\/v1|internal)\/[^"'`\s]*)/g).some((url) =>
           paths.some((path) =>
             sameUrl(path, url.replace(/\{[^}]*\}/g, "*"), false),
           ),
-        )
-      )
-        relate(file);
-    }
+        ),
+    );
+    // 부르는 화면이 여럿이면 하나라도 고르면 된다. 하나도 못 고르면 그 화면들을 낸다.
+    const related = callers.filter(([file]) => relate(file));
+    if (related.length === 0)
+      for (const [file] of callers)
+        if (!missed.includes(file)) missed.push(file);
+  }
 
   const ranked = [...scores]
     .filter(([spec]) => !edited.includes(spec))
@@ -358,9 +403,13 @@ export function readFiles(rev: string, cwd = process.cwd()): Files {
   return files;
 }
 
-/** 관련 spec 을 고를 수 없는 웹 설정이다. 실패로 막지 않고 전체 검사를 권한다. */
-const WEB_SETUP =
-  /^web\/(?:package\.json|pnpm-(?:lock|workspace)\.yaml|next\.config\.ts|postcss\.config\.mjs|public\/.+)$/;
+/** 화면 코드도 spec 도 아닌 web 파일(설정, 생성 스크립트, 브라우저 테스트 실행기). 관련 spec 을 고를 수 없어 전체 검사를 권한다. */
+function isSetup(file: string): boolean {
+  if (!file.startsWith("web/") || file.endsWith(".md")) return false;
+  if (UNIT_TEST.test(file) || file.endsWith(".spec.ts")) return false;
+  if (file.startsWith("web/test/")) return file.startsWith(TESTS);
+  return !(SCREEN.test(file) && CODE.test(file));
+}
 /** 셸 인자와 job 출력으로 넘기므로 정해진 글자만 받는다. */
 const SPEC_NAME = /^web\/test\/browser\/[\w./-]+\.spec\.ts$/;
 const FULL = "PR 에 「검사:전체」 라벨을 붙이면 모든 브라우저 테스트를 돌린다.";
@@ -387,7 +436,7 @@ export function report(
       missed,
     ),
     ...list(
-      `관련 spec 을 고를 수 없는 변경(지운 파일, 웹 설정). ${FULL}`,
+      `관련 spec 을 고를 수 없는 변경(웹 설정, 생성 스크립트, 테스트 실행기). ${FULL}`,
       unselectable,
     ),
   ].join("\n");
@@ -411,30 +460,25 @@ function main(): void {
     .split("\0")
     .filter(Boolean);
   const files = readFiles("HEAD");
-  const present = new Set(
-    git(
-      "ls-tree",
-      "-r",
-      "-z",
-      "--name-only",
-      "HEAD",
-      "--",
-      "backend",
-      "web",
-    ).split("\0"),
-  );
+  // 경로를 바꾸거나 컨트롤러를 지웠으면 옛 경로를 부르는 화면도 본다.
   const javas = changed
-    .filter((file) => file.endsWith("Controller.java") && present.has(file))
-    .map((file) => git("show", `HEAD:${file}`));
-  const selection = selectSpecs(files, changed, javas);
+    .filter((file) => file.endsWith("Controller.java"))
+    .flatMap((file) =>
+      ["HEAD^1", "HEAD"]
+        .filter((rev) => git("ls-tree", "--name-only", rev, "--", file) !== "")
+        .map((rev) => git("show", `${rev}:${file}`)),
+    );
+  const selection = selectSpecs(
+    files,
+    changed,
+    javas,
+    LIMIT_SECONDS,
+    readFiles("HEAD^1"),
+  );
   const odd = selection.specs.filter((spec) => !SPEC_NAME.test(spec));
   if (odd.length > 0)
     throw new Error(`spec 이름이 잘못됐다: ${odd.join(", ")}`);
-  const unselectable = changed.filter(
-    (file) =>
-      WEB_SETUP.test(file) ||
-      (SCREEN.test(file) && !UNIT_TEST.test(file) && !present.has(file)),
-  );
+  const unselectable = changed.filter(isSetup);
   const { specs, dropped, missed } = selection;
   const lines = [
     `run=${specs.length > 0 || missed.length > 0}`,
@@ -456,7 +500,7 @@ function main(): void {
     );
   if (unselectable.length > 0)
     console.log(
-      `::warning title=관련 브라우저 테스트::지운 화면 파일이나 웹 설정 ${unselectable.length}개는 관련 spec 을 고를 수 없다. ${FULL}`,
+      `::warning title=관련 브라우저 테스트::웹 설정이나 테스트 실행기 ${unselectable.length}개는 관련 spec 을 고를 수 없다. ${FULL}`,
     );
 }
 

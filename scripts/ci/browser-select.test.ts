@@ -72,6 +72,13 @@ test("화면이 부르는 API 라우트와 그 뒤의 컨트롤러를 바꾸면 
   assert.deepEqual(names(selectSpecs(files(), [], [java]).specs), [
     "memo.spec.ts",
   ]);
+  // 괄호 없는 매핑은 클래스의 경로 그대로다.
+  assert.deepEqual(
+    controllerPaths(
+      '@RequestMapping("/api/v1/me")\nclass MeController {\n  @GetMapping\n  void read() {}\n}\n',
+    ),
+    ["/api/v1/me"],
+  );
   // 화면이 부르지 않는 경로는 화면 API 가 아니다.
   assert.deepEqual(
     selectSpecs(files(), [], [java.replace("/memos", "/hidden")]),
@@ -99,6 +106,53 @@ test("관련 spec 이 없는 화면 파일은 통과로 넘기지 않고 이름�
   ]);
   assert.deepEqual(result.missed, ["web/src/lib/alone.ts"]);
   assert.match(report(result), /찾지 못한 화면 파일[\s\S]*alone\.ts/);
+});
+
+test("화면이 주소를 조각으로 이어 만들어도 앞부분 주소를 부르는 화면의 spec 을 고른다", () => {
+  const { specs, missed } = selectSpecs(
+    files({
+      "web/src/app/api/memos/[id]/running/route.ts":
+        "export const GET = () => null;\n",
+    }),
+    ["web/src/app/api/memos/[id]/running/route.ts"],
+  );
+  assert.deepEqual(names(specs), ["memo.spec.ts"]);
+  assert.deepEqual(missed, []);
+});
+
+test("컨트롤러를 라우트 없이 직접 부르는 화면도 고르고, 부르는 화면에 관련 spec 이 없으면 이름을 낸다", () => {
+  const java = (path: string) =>
+    `@RequestMapping("${path}")\nclass AnyController {\n  @GetMapping\n  void read() {}\n}\n`;
+  const screens = files({
+    "web/src/app/budget/page.tsx":
+      'export default function Page() { controlPlane("/api/v1/budgets"); return <p>이번 달 예산</p>; }\n',
+    "web/src/app/api/silent/route.ts":
+      'export const GET = () => callContract("get", "/api/v1/silent");\n',
+  });
+  assert.deepEqual(
+    names(selectSpecs(screens, [], [java("/api/v1/budgets")]).specs),
+    ["budget.spec.ts"],
+  );
+  assert.deepEqual(selectSpecs(screens, [], [java("/api/v1/silent")]).missed, [
+    "web/src/app/api/silent/route.ts",
+  ]);
+});
+
+test("지운 화면 파일은 지우기 전의 화면으로 고르고, 관련 spec 이 없으면 이름을 내며, 아무도 쓰지 않던 파일은 넘어간다", () => {
+  const before = files({
+    "web/src/app/quiet/page.tsx":
+      "export default function Page() { return null; }\n",
+  });
+  const after = new Map(before);
+  const removed = [
+    "web/src/app/budget/page.tsx",
+    "web/src/app/quiet/page.tsx",
+    "web/src/lib/alone.ts",
+  ];
+  for (const file of removed) after.delete(file);
+  const result = selectSpecs(after, removed, [], LIMIT_SECONDS, before);
+  assert.deepEqual(names(result.specs), ["budget.spec.ts"]);
+  assert.deepEqual(result.missed, ["web/src/app/quiet/page.tsx"]);
 });
 
 test("PR 이 고친 spec 을 먼저 돌리고, 예상 시간이 상한을 넘으면 관련이 작은 spec 부터 빼서 이름을 남긴다", () => {
@@ -142,6 +196,8 @@ test("명령은 merge 커밋의 첫 부모와 비교해 job 출력에 spec 의 �
   write("web/src/lib/memo-order.ts", "export const order = () => 2;\n");
   write("web/src/lib/alone.ts", "export const alone = 2;\n");
   rmSync(join(cwd, "web/src/app/budget/page.tsx"));
+  write("web/test/browser/web-server.ts", "export {};\n");
+  write("web/scripts/generate.mts", "export {};\n");
   git("add", "-A");
   git("commit", "-qm", "pr");
   git("switch", "-q", "main");
@@ -163,10 +219,10 @@ test("명령은 merge 커밋의 첫 부모와 비교해 job 출력에 spec 의 �
   );
   assert.equal(
     readFileSync(output, "utf8"),
-    "run=true\nspecs=/test/browser/memo\\.spec\\.ts\nmissed=web/src/lib/alone.ts\n",
+    "run=true\nspecs=/test/browser/budget\\.spec\\.ts /test/browser/memo\\.spec\\.ts\nmissed=web/src/lib/alone.ts\n",
   );
   assert.match(
     readFileSync(summary, "utf8"),
-    /고를 수 없는 변경[\s\S]*budget\/page\.tsx/,
+    /고를 수 없는 변경[\s\S]*generate\.mts[\s\S]*web-server\.ts/,
   );
 });
