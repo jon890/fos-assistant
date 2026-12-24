@@ -112,6 +112,20 @@ class McpToolListSessionsTest {
 
 
     @Test
+    @DisplayName("기억하는 연결이 상한을 넘으면 가장 오래 쓰지 않은 연결부터 잊고, 잊은 연결에는 한 번 더 알린다")
+    void oldestConnectionIsForgottenOverTheLimit() {
+        String oldest = refreshed();
+        String next = refreshed();
+        for (int i = 0; i < McpToolListSessions.MAX_REMEMBERED - 1; i++) {
+            sessions.open();
+        }
+
+        assertThat(sessions.notifyChange(next, false)).as("상한 안의 연결").isFalse();
+        assertThat(sessions.notifyChange(oldest, false)).as("상한을 넘어 잊은 연결").isTrue();
+    }
+
+
+    @Test
     @DisplayName("세션이 없거나 이 서버가 만들지 않은 모양이면 알리지 않는다")
     void foreignSessionsAreIgnored() {
         assertThat(sessions.notifyChange(null, true)).isFalse();
