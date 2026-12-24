@@ -233,10 +233,8 @@ class SimpleAuthScreensTest {
     }
 
 
-    @Test
-    @DisplayName("최상위의 여는 단추를 다시 눌러야 하는 끼워진 인증 화면은 원격 화면으로 넘긴다")
-    void usesRemoteWhenEmbeddedAppNeedsTopOpener() {
-        elements = simpleAuthPage();
+    /** 화면의 요소를 모두 최상위가 아니라 같은 출처의 끼워진 화면에 둔다. */
+    private void embedElements() {
         String frameUrl = "https://auth.example.com/embedded";
         var mapper = JsonMapper.builder().build();
         service.handler = (action, request) -> {
@@ -252,12 +250,46 @@ class SimpleAuthScreensTest {
                 .put("timeOrigin", origin).put("loader", "L2");
             return response;
         };
+    }
+
+
+    @Test
+    @DisplayName("최상위의 여는 단추를 다시 눌러야 하는 끼워진 인증 화면은 원격 화면으로 넘긴다")
+    void usesRemoteWhenEmbeddedAppNeedsTopOpener() {
+        elements = simpleAuthPage();
+        embedElements();
 
         assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
 
         pressedEntries.put(PAGE, new SimpleAuthPlan.Target(signature(button(9, "간편인증 열기")), "간편인증 열기"));
         assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
         assertThat(service.calls).allMatch(call -> call.action() == BrowserLoginLink.Action.READ);
+    }
+
+
+    @Test
+    @DisplayName("비서가 앱, 칸, 요청 단추와 함께 끼워진 화면 안의 여는 항목을 적으면 잘못된 요청으로 거절하지 않고 원격 화면으로 넘긴다")
+    void usesRemoteWhenEntryIsEmbedded() {
+        elements = new ArrayList<>(simpleAuthPage());
+        elements.add(button(7, "간편인증 열기"));
+        embedElements();
+
+        SimpleAuthVerdict verdict = screens.judge(OWNER, TAB, new SimpleAuthRequest(request().apps(), request().fields(), request().submit(), "e8"));
+
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(verdict.reason()).isEqualTo("split_frames");
+    }
+
+
+    @Test
+    @DisplayName("끼워진 화면 안의 여는 항목은 서버가 대신 누르지 않게 빈 값으로 돌려준다")
+    void doesNotReadEmbeddedEntryToPress() {
+        elements = List.of(button(0, "아이디 로그인"), button(1, "간편인증"));
+        assertThat(screens.entry(OWNER, TAB, "e2")).as("최상위").isPresent();
+
+        embedElements();
+
+        assertThat(screens.entry(OWNER, TAB, "e2")).as("끼워진 화면").isEmpty();
     }
 
 
