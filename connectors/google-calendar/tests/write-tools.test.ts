@@ -529,6 +529,28 @@ describe("바꾸지 않는 일정", () => {
     }),
   );
 
+  test("주최자가 아니라고 구글이 거절하면 다시 보내지 않고 까닭과 링크를 준다", () =>
+    withCalendar(async ({ fake, call }) => {
+      const { etag } = new Store(fake).put(MINE, dentist);
+      const path = `${eventsPath(MINE)}/dentist`;
+      const refusal = googleError(403, "forbiddenForNonOrganizer");
+      for (const [route, method] of [
+        [path, "PATCH"],
+        [`${path}/move`, "POST"],
+        [path, "DELETE"],
+      ] as const)
+        fake.route(route, refusal, method);
+      for (const [tool, input] of CHANGES) {
+        const { body } = await call(tool, target(etag, input));
+        expect(body.error).toEqual({
+          code: "GOOGLE_CALENDAR_EVENT_NOT_EDITABLE",
+          reason: "not_organizer",
+          link: LINK,
+        });
+      }
+      expect(fake.writes()).toHaveLength(CHANGES.length);
+    }));
+
   test("반복 일정 전체를 가리키는 ID 는 거절한다", () =>
     withCalendar(async ({ fake, call }) => {
       const { etag } = new Store(fake).put(MINE, {
@@ -702,6 +724,37 @@ describe("옮기기", () => {
       });
       expect([...store.items.keys()]).toEqual([`${FAMILY} dentist`]);
       expect(fake.writes()[0]!.query.get("destination")).toBe(FAMILY);
+    }));
+
+  test("답이 끊기면 새 캘린더에서 읽힐 때만 옮겼다고 답하고, 아니면 모른다고 답한다", () =>
+    withCalendar(async ({ fake, call }) => {
+      const store = new Store(fake);
+      const { etag } = store.put(MINE, dentist);
+      const path = `${eventsPath(MINE)}/dentist/move`;
+      const change = target(etag, { to_calendar_id: FAMILY });
+      fake.route(path, googleError(502, "backendError"), "POST");
+      const unknown = await call(MOVE, change);
+      expect(unknown.isError).toBe(true);
+      expect(unknown.body.error).toEqual({
+        code: "GOOGLE_CALENDAR_WRITE_UNKNOWN",
+      });
+      expect([...store.items.keys()]).toEqual([`${MINE} dentist`]);
+
+      fake.route(
+        path,
+        () => {
+          store.items.delete(`${MINE} dentist`);
+          store.put(FAMILY, dentist);
+          return googleError(502, "backendError");
+        },
+        "POST",
+      );
+      expect((await call(MOVE, change)).body).toMatchObject({
+        moved: true,
+        verified: true,
+        event: { calendar_id: FAMILY, title: "치과" },
+      });
+      expect(fake.writes()).toHaveLength(2);
     }));
 
   test("반복 일정의 그날 것과 같은 캘린더로는 옮기지 않는다", () =>
