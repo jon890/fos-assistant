@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.offer.domain;
 
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import lombok.Getter;
 
 /** 마지막 선택의 봉인 원문이다. 조회 번호는 한 개정에서 한 번만 쓰며 사람의 선택을 대신하지 않는다. */
 public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened, Selection selection, UUID lookupId, Terms terms,
@@ -21,6 +23,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 한 카드에 남기는 소식 받기 동의 기록의 한도다. 넘으면 새 동의를 받지 않는다. */
     static final int CONSENTS_MAX = 50;
+    /** 요청 수량과 주문 수량으로 받는 값이다. 거절한 답에도 이 글을 그대로 쓴다. */
+    public static final String QUANTITY_RANGE = "1부터 99까지의 정수";
+    /** 한 줄 글과 주소로 받는 값이다. 보고를 읽는 곳도 같은 글로 거절해, 첫 답만 보고 고칠 수 있게 한다. */
+    public static final String TEXT_RANGE = "비어 있지 않은 한 줄 글, 200자까지";
+    public static final String LINK_RANGE = "https 로 시작하는 전체 주소, 2048자까지";
+    private static final String AMOUNT_RANGE = "0 이상의 정수";
 
     /** 동의 기록이 없던 카드도 읽는다. */
     public LastChoice {
@@ -92,17 +100,27 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             candidates = List.copyOf(candidates);
             comparisons = comparisons == null ? List.of() : List.copyOf(comparisons);
             require(questionId != null && workId != null && subtaskId != null && Set.of("PREPARE", "BUY").contains(scope));
-            require(!candidates.isEmpty() && candidates.stream().map(Candidate::id).distinct().count() == candidates.size());
-            require(quantity > 0 && quantity <= 99 && (budgetKrw == null || budgetKrw >= 0));
+            field(!candidates.isEmpty() && candidates.stream().map(Candidate::id).distinct().count() == candidates.size(), "candidates", "id 가 서로 다른 후보 하나 이상");
+            field(quantity > 0 && quantity <= 99, "quantity", QUANTITY_RANGE);
+            amount(budgetKrw, "budgetKrw");
             for (Comparison row : comparisons) {
                 if (row.candidateId() != null && candidates.stream().noneMatch(candidate -> candidate.id().equals(row.candidateId()) && candidate.offers(row.optionIds()))) {
                     throw new ComparisonMismatch();
                 }
             }
             if (recommendation != null) {
-                var selected = new Selection(recommendation.candidateId(), recommendation.optionIds(), quantity, 0, null);
-                candidates.stream().filter(candidate -> candidate.id().equals(selected.candidateId())).findFirst()
-                    .orElseThrow(IllegalArgumentException::new).subtotal(selected);
+                recommended(candidates, recommendation, quantity);
+            }
+        }
+
+
+        private static void recommended(List<Candidate> candidates, Recommendation recommendation, int quantity) {
+            var candidate = candidates.stream().filter(row -> row.available() && row.id().equals(recommendation.candidateId())).findFirst()
+                .orElseThrow(() -> new FieldMismatch("recommendation.candidateId", "같은 보고의 candidates 에서 available=true 인 후보의 id"));
+            try {
+                candidate.subtotal(new Selection(recommendation.candidateId(), recommendation.optionIds(), quantity, 0, null));
+            } catch (IllegalArgumentException ex) {
+                throw new FieldMismatch("recommendation.optionIds", "추천한 후보의 옵션 묶음마다 하나씩, 품절이 아니고 extraKrw 가 있는 옵션의 id. 옵션이 없으면 빈 목록");
             }
         }
 
@@ -126,8 +144,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /** 모델이 추천한 후보와 옵션, 표시할 이유 한 줄이다. 사람의 선택과 별도로 저장한다. */
     public record Recommendation(String candidateId, List<String> optionIds, String reason) {
         public Recommendation {
-            text(candidateId);
-            text(reason);
+            text(candidateId, "candidateId");
+            text(reason, "reason");
             optionIds = List.copyOf(optionIds);
         }
     }
@@ -145,26 +163,26 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         Long expectedTotalKrw, Long expectedRewardKrw, Long conditionalRewardKrw, String rewardConditions, String excludedReason,
         String candidateId, List<String> optionIds, Long discountKrw, Long consentCouponKrw) {
         public Comparison {
-            text(title);
-            for (String value : new String[] {store, configuration, unitLabel, rewardConditions, excludedReason}) {
-                if (value != null) {
-                    text(value);
-                }
-            }
-            require(unitCount == null || unitCount > 0);
-            if (candidateId != null) {
-                text(candidateId);
-            }
+            text(title, "title");
+            givenText(store, "store");
+            givenText(configuration, "configuration");
+            givenText(unitLabel, "unitLabel");
+            givenText(rewardConditions, "rewardConditions");
+            givenText(excludedReason, "excludedReason");
+            field(unitCount == null || unitCount > 0, "unitCount", "1 이상의 정수");
+            givenText(candidateId, "candidateId");
             if (optionIds != null) {
                 if (candidateId == null) {
                     throw new ComparisonMismatch();
                 }
                 optionIds = List.copyOf(optionIds);
             }
-            require((discountKrw == null || discountKrw >= 0) && (consentCouponKrw == null || consentCouponKrw >= 0));
-            require((expectedTotalKrw == null || expectedTotalKrw >= 0) && (expectedRewardKrw == null || expectedRewardKrw >= 0)
-                && (conditionalRewardKrw == null || conditionalRewardKrw >= 0));
-            require(expectedTotalKrw == null || expectedRewardKrw == null || expectedRewardKrw <= expectedTotalKrw);
+            amount(discountKrw, "discountKrw");
+            amount(consentCouponKrw, "consentCouponKrw");
+            amount(expectedTotalKrw, "expectedTotalKrw");
+            amount(expectedRewardKrw, "expectedRewardKrw");
+            amount(conditionalRewardKrw, "conditionalRewardKrw");
+            field(expectedTotalKrw == null || expectedRewardKrw == null || expectedRewardKrw <= expectedTotalKrw, "expectedRewardKrw", "expectedTotalKrw 를 넘지 않는 정수");
         }
 
 
@@ -177,20 +195,22 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
         Long shippingKrw, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
         public Candidate {
-            text(id);
-            text(title);
-            text(store);
-            link(url);
+            text(id, "id");
+            text(title, "title");
+            text(store, "store");
+            link(url, "url");
             if (imageUrl != null) {
-                link(imageUrl);
+                link(imageUrl, "imageUrl");
             }
             if (compareUrl != null) {
-                link(compareUrl);
+                link(compareUrl, "compareUrl");
             }
-            require(priceKrw >= 0 && (!available || priceKrw > 0) && (shippingKrw == null || shippingKrw >= 0) && (lastPriceKrw == null || lastPriceKrw >= 0));
+            field(priceKrw >= 0 && (!available || priceKrw > 0), "priceKrw", "0 이상의 정수. available=true 이면 1 이상");
+            amount(shippingKrw, "shippingKrw");
+            amount(lastPriceKrw, "lastPriceKrw");
             options = List.copyOf(options);
-            require(options.stream().map(Variant::id).distinct().count() == options.size());
-            require(options.stream().map(o -> List.of(o.group(), o.label())).distinct().count() == options.size());
+            field(options.stream().map(Variant::id).distinct().count() == options.size()
+                && options.stream().map(o -> List.of(o.group(), o.label())).distinct().count() == options.size(), "options", "id 도, group 과 label 의 짝도 서로 다른 옵션 목록");
         }
 
 
@@ -260,11 +280,11 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     public record Variant(String id, String group, String label, String imageUrl, Long extraKrw, boolean soldOut) {
         public Variant {
-            text(id);
-            text(group);
-            text(label);
+            text(id, "id");
+            text(group, "group");
+            text(label, "label");
             if (imageUrl != null) {
-                link(imageUrl);
+                link(imageUrl, "imageUrl");
             }
         }
 
@@ -276,7 +296,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     public record Selection(String candidateId, List<String> optionIds, int quantity, long pointsKrw, UUID cardId) {
         public Selection {
-            text(candidateId);
+            text(candidateId, "candidateId");
             optionIds = List.copyOf(optionIds);
             require(optionIds.stream().distinct().count() == optionIds.size() && quantity > 0 && quantity <= 99 && pointsKrw >= 0);
         }
@@ -332,9 +352,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         public Reward {
             require(pointsKrw >= 0 && (expectedRewardKrw != null || conditionalRewardKrw != null));
             require((expectedRewardKrw == null || expectedRewardKrw >= 0) && (conditionalRewardKrw == null || conditionalRewardKrw >= 0));
-            if (rewardConditions != null) {
-                text(rewardConditions);
-            }
+            givenText(rewardConditions, "rewardConditions");
         }
     }
 
@@ -348,9 +366,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public record Preferred(UUID cardId, Long pointsKrw, String reason, boolean leaveCardEmpty) {
         public Preferred {
             cardId = leaveCardEmpty ? null : cardId;
-            if (reason != null) {
-                text(reason);
-            }
+            givenText(reason, "reason");
         }
     }
 
@@ -371,23 +387,27 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             rewards = rewards == null ? List.of() : List.copyOf(rewards);
             cards = List.copyOf(cards);
             options = options == null ? null : List.copyOf(options);
-            require(quantity == null || quantity > 0 && quantity <= 99);
+            field(quantity == null || quantity > 0 && quantity <= 99, "quantity", QUANTITY_RANGE);
             if (options != null) {
-                require(options.stream().allMatch(option -> !option.isBlank() && option.length() <= 401 && option.chars().noneMatch(Character::isISOControl)));
+                field(options.stream().allMatch(option -> !option.isBlank() && option.length() <= 401 && option.chars().noneMatch(Character::isISOControl)),
+                    "options", "받은 options 이름의 목록. 하나마다 비어 있지 않은 한 줄 401자까지");
             }
-            require((shippingKrw == null || shippingKrw >= 0) && (discountKrw == null || discountKrw >= 0) && (balanceKrw == null || balanceKrw >= 0)
-                && (usableKrw == null || usableKrw >= 0) && (pointsSupported || balanceKrw == null && usableKrw == null));
-            require((orderSubtotalKrw == null || orderSubtotalKrw >= 0) && (orderTotalKrw == null || orderTotalKrw >= 0));
-            if (failureReason != null) {
-                text(failureReason);
-            }
+            amount(shippingKrw, "shippingKrw");
+            amount(discountKrw, "discountKrw");
+            amount(balanceKrw, "balanceKrw");
+            amount(usableKrw, "usableKrw");
+            field(pointsSupported || balanceKrw == null && usableKrw == null, "pointsSupported", "balanceKrw 나 usableKrw 를 보냈으면 true");
+            amount(orderSubtotalKrw, "orderSubtotalKrw");
+            amount(orderTotalKrw, "orderTotalKrw");
+            givenText(failureReason, "failureReason");
             if (shippingKrw != null && discountKrw != null && orderSubtotalKrw != null && orderTotalKrw != null) {
                 if (Math.subtractExact(Math.addExact(orderSubtotalKrw, shippingKrw), discountKrw) != orderTotalKrw) {
                     throw new OrderTotalMismatch();
                 }
             }
-            require((cardsSupported || cards.isEmpty()) && cards.stream().map(Card::id).distinct().count() == cards.size()
-                && cards.stream().map(Card::label).distinct().count() == cards.size());
+            field(cardsSupported || cards.isEmpty(), "cardsSupported", "cards 에 카드를 넣었으면 true");
+            field(cards.stream().map(Card::id).distinct().count() == cards.size() && cards.stream().map(Card::label).distinct().count() == cards.size(),
+                "cards", "issuer 와 lastFour 의 짝이 서로 다른 카드 목록");
         }
 
 
@@ -482,6 +502,27 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 카드 이름에 숫자나 허용하지 않는 기호가 있거나 끝 네 자리가 네 숫자가 아니다. 카드 번호가 이름에 섞여 저장되지 않게 막는다. */
     public static final class CardNameMismatch extends IllegalArgumentException {
+    }
+
+    /** 보고의 한 칸이 받는 값과 다르다. 비서가 그 칸만 고치도록 칸의 자리와 받는 값을 갖고, 틀린 값은 담지 않는다. */
+    @Getter
+    public static final class FieldMismatch extends IllegalArgumentException {
+        /** 보고 안의 자리다. {@code candidates[0].url} 처럼 적고, 보고 자체이면 빈 글이다. */
+        private final String field;
+        private final String accepted;
+
+
+        public FieldMismatch(String field, String accepted) {
+            super("invalid purchase choice field");
+            this.field = field;
+            this.accepted = accepted;
+        }
+
+
+        /** 바깥 칸의 이름을 앞에 붙인다. */
+        public FieldMismatch under(String parent) {
+            return new FieldMismatch(field.isEmpty() ? parent : parent + "." + field, accepted);
+        }
     }
 
 
@@ -603,15 +644,42 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    private static void link(String value) {
-        require(value != null && value.length() <= 2048);
-        URI uri = URI.create(value);
-        require("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getRawUserInfo() == null);
+    private static void link(String value, String name) {
+        field(value != null && value.length() <= 2048 && https(value), name, LINK_RANGE);
     }
 
 
-    static void text(String value) {
-        require(value != null && !value.isBlank() && value.length() <= 200 && value.chars().noneMatch(Character::isISOControl));
+    private static boolean https(String value) {
+        try {
+            URI uri = new URI(value);
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getRawUserInfo() == null;
+        } catch (URISyntaxException ex) {
+            return false;
+        }
+    }
+
+
+    static void text(String value, String name) {
+        field(value != null && !value.isBlank() && value.length() <= 200 && value.chars().noneMatch(Character::isISOControl), name, TEXT_RANGE);
+    }
+
+
+    private static void givenText(String value, String name) {
+        if (value != null) {
+            text(value, name);
+        }
+    }
+
+
+    private static void amount(Long value, String name) {
+        field(value == null || value >= 0, name, AMOUNT_RANGE);
+    }
+
+
+    private static void field(boolean valid, String name, String accepted) {
+        if (!valid) {
+            throw new FieldMismatch(name, accepted);
+        }
     }
 
 
