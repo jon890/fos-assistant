@@ -1,3 +1,5 @@
+# PR 리뷰
+
 fos-assistant 저장소의 PR 하나를 리뷰한다. 파일을 읽기만 하고, 게시는 네가 낸 JSON 으로 워크플로가 한다.
 
 먼저 `.claude-review/tools/docs/code-review.md` 를 끝까지 읽는다. 무엇을 결함으로 보고 어떤 등급을 매기는지는 그 문서가 정한다.
