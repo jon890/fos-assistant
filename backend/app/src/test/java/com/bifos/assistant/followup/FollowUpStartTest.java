@@ -241,7 +241,10 @@ class FollowUpStartTest {
 
         assertThat(started).isEqualTo(new FollowUpStart(true, room.publicId()));
         assertThat(userTexts()).containsExactly(START_TEXT);
-        assertThat(stub().received().getLast().input()).contains(START_TEXT).doesNotContain("[멈춘 일 기록]");
+        assertThat(stub().received().getLast().input())
+            .as("비서가 일을 마친 뒤 끝낼 할 일을 안다")
+            .contains(START_TEXT, "[할 일에서 시작한 일]", "follow-up:" + row("명세서 확인").publicId(), "follow_up_done")
+            .doesNotContain("[멈춘 일 기록]");
         AgentExecution opened = executions.findAll().stream()
             .filter(execution -> sent().getLast().id().equals(execution.questionMessageId())).findFirst().orElseThrow();
         assertThat(jdbc.queryForMap("SELECT unattended, view_only, from_unattended_work FROM agent_execution WHERE id = ?", opened.id()).values())
