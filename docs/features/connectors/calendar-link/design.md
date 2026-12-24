@@ -1,6 +1,6 @@
 # 타임트리와 구글 캘린더를 함께 읽고 쓰기 기술 설계
 
-스펙: [`spec.md`](spec.md). 아직 구현하지 않았다. 스펙의 미결정 세 항목은 권장안을 따라 썼고, 사용자가 다르게 정하면 이 문서를 먼저 고친다.
+스펙: [`spec.md`](spec.md). 아직 구현하지 않았다.
 
 서버는 일정을 읽고 쓰는 길과 안전 경계만 준다. 어느 캘린더에 넣을지, 무엇이 비슷한 일정인지, 두 일정이 같은 것인지는 비서가 정한다.
 
@@ -200,7 +200,7 @@ flowchart TD
 | `verify.tool` | `list_google_calendars` |
 | `owned_sites` | 적지 않는다(스펙 DECISION14) |
 
-권한 두 개는 구글 API 명세에서 고른 가장 작은 조합이다. `calendar.events` 하나로는 캘린더 목록을 읽지 못한다. 미결정 3 이 "내 소유에만 쓰기" 로 정해지면 `calendar.events.owned` 와 `calendar.events.readonly` 로 바꾼다.
+권한 두 개는 구글 API 명세에서 고른 가장 작은 조합이다. `calendar.events` 하나로는 캘린더 목록을 읽지 못한다. 공유받은 캘린더에도 쓰므로(스펙 DECISION19) 내 소유 캘린더로 좁힌 권한은 쓰지 않는다.
 
 ### 도구
 
@@ -211,7 +211,7 @@ flowchart TD
 | `list_google_calendars` | READ | 캘린더의 ID, 이름, 내 것인지 공유받은 것인지, 쓸 수 있는지, 시간만 보이는지 |
 | `list_google_calendar_events` | READ | 날짜 범위(필수)와 낱말, 캘린더(선택, 없으면 모두)로 찾는다. 반복 일정은 날짜마다 펼친다. 읽지 못한 캘린더는 `unread`, 다 싣지 못했으면 `truncated` 로 알린다 |
 | `get_google_calendar_event` | READ | 일정 하나의 상세. 지운 일정도 읽는다 |
-| `create_google_calendar_event` | WRITE | 캘린더, 제목, 시작과 끝, 장소, 메모. 참석자와 반복 인자는 없다 |
+| `create_google_calendar_event` | WRITE | 캘린더, 제목, 시작과 끝, 장소, 메모. 참석자와 반복 인자는 없다(스펙 DECISION4, DECISION17) |
 | `update_google_calendar_event` | WRITE | 준 칸만 바꾼다. 바꾸기 전 값도 돌려준다 |
 | `move_google_calendar_event` | WRITE | 구글 안의 다른 캘린더로 옮긴다. 보통 일정만 되고 반복 일정은 거절한다 |
 | `delete_google_calendar_event` | WRITE | 일정 하나나 반복 일정의 그날 것 하나를 지우고 지운 값을 돌려준다 |
@@ -234,7 +234,7 @@ flowchart TD
 
 1. 일정 ID 와 함께 비서가 읽은 제목과 시작 시각을 받는다. 지금 값과 다르면 쓰지 않는다. 읽은 때와 쓰는 때 사이의 변경은 구글의 버전 값(`etag`)을 조건으로 보내 막는다
 2. 반복 일정 전체를 가리키는 ID 는 거절한다. 그날 것의 ID 만 받는다
-3. 다른 참석자가 있는 일정은 거절하고 링크를 돌려준다(미결정 2 의 권장안)
+3. 다른 참석자가 있는 일정은 거절하고 링크를 돌려준다(스펙 DECISION18)
 4. 생일이나 Gmail 이 만든 일정처럼 보통 일정이 아닌 것은 거절한다
 5. 쓴 뒤 다시 읽어 확인한다. 답을 받지 못했을 때도 다시 읽어 됐는지 본다
 
