@@ -31,6 +31,7 @@ public class ProviderLogins {
 
     private final BrowserLogins logins;
     private final BrowserLoginDriver driver;
+    private final LoginJudging judging;
     private final ProviderSteps steps;
     private final LoginCards cards;
     private final SavedLogins savedLogins;
@@ -55,7 +56,8 @@ public class ProviderLogins {
                 return LoginCards.state(entry, null);
             }
             if (entry.provider != null) {
-                return LoginCards.state(entry, driver.judge(userId, entry.working(), entry.progress).form());
+                // 이미 간편 로그인을 따라가는 중이다. 다시 누르지 않고 지금 카드를 읽은 것과 같은 카드를 돌려준다
+                return shown(entry, userId);
             }
             entry.unfilled = false;
             entry.unpressed = null;
@@ -91,8 +93,9 @@ public class ProviderLogins {
             Judged judged = driver.judge(userId, entry.tab, entry.progress);
             entry.step = judged.step();
             LoginCardState state = LoginCards.state(entry, judged.form());
-            return judged.form() == null ? state
-                : cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), LoginJudging.providers(entry, entry.shown), true);
+            // 선택지를 바로 다시 보이려고 새 판단을 기다리지 않는다
+            return judged.form() == null ? state : judging.formCard(entry, judged.form(),
+                cards.offer(userId, entry.site, state, judged.form(), entry.progress.submitted().isPresent(), LoginJudging.providers(entry, entry.shown), true));
         } finally {
             entry.lock.unlock();
         }
@@ -107,6 +110,15 @@ public class ProviderLogins {
         entry.shown = null;
         entry.unpressed = name;
         entry.viewed = new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.JUDGING, List.of(), null, null).withUnpressed(name);
+        return shown(entry, userId);
+    }
+
+
+    /**
+     * 누르지 않고 돌려줄 지금 탭의 카드다. 카드 읽기와 같은 길로 만들어, 탭이 다른 사이트로 옮겨 갔으면 그 사이트의 칸을 원래 사이트 이름으로 보이지 않는다. 다른 요청이 잠금을 쥔 동안의
+     * 읽기도 이 카드를 받는다.
+     */
+    private LoginCardState shown(LoginEntry entry, Long userId) {
         entry.viewed = logins.viewTab(entry, userId);
         return entry.viewed;
     }

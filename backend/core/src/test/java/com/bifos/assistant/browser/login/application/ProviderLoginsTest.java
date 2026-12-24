@@ -225,7 +225,7 @@ class ProviderLoginsTest {
             return (Runnable)() -> {
             };
         });
-        providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
+        providers = new ProviderLogins(logins, driver, judging, steps, cards, saved, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
         approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), Clock.systemUTC());
@@ -2453,6 +2453,54 @@ class ProviderLoginsTest {
         LoginCardState back = logins.done(OWNER, KEY);
         assertThat(back.site()).isEqualTo("example.com");
         assertThat(back.fields()).containsExactly("username", "password");
+    }
+
+
+    /** 까닭은 지웠지만 탭이 아직 다른 사이트에 있어, 칸 없이 그 사이트와 "화면 열기" 만 크게 보인 카드인지 본다. */
+    private static void assertFieldsHidden(LoginCardState state) {
+        assertThat(state.refusedReason()).isNull();
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.providers()).isEmpty();
+        assertThat(state.method()).isNull();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트로 옮겨 간 뒤 앞 카드에 남은 기억한 간편 로그인을 누르면, 그 사이트의 칸을 원래 사이트 이름으로 보이지 않는다")
+    void rememberedMethodOnMovedAwayTabKeepsFieldsHidden() throws Exception {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
+        refusePress = true;
+        String remembered = card().method().id();
+        providers.method(OWNER, KEY, "STUCK", remembered);
+        assertThat(card().fields()).containsExactly("username", "password");
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+
+        assertFieldsHidden(providers.method(OWNER, KEY, "STUCK", remembered));
+
+        assertFieldsHidden(card());
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 계정 화면이 다른 사이트로 옮겨 간 뒤 앞 카드의 간편 로그인을 다시 누르면, 그 사이트의 칸을 계정 사이트 이름으로 보이지 않는다")
+    void methodAgainOnMovedAwayAccountTabKeepsFieldsHidden() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        String id = idOf(card(), LABEL);
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        pages.put(POPUP, page(MOVED_LOGIN, List.of("username", "password"), List.of()));
+        replaceTarget(POPUP, MOVED_LOGIN);
+        assertMovedAway(submitShownOn("momo-id.net"));
+
+        LoginCardState again = providers.method(OWNER, KEY, "STUCK", id);
+
+        assertThat(again.site()).isEqualTo("other-login.com");
+        assertThat(again.fields()).isEmpty();
+        assertThat(again.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(typed).isEmpty();
     }
 
 

@@ -89,9 +89,15 @@ public class LoginJudging {
     }
 
 
+    /** 새로 판단하지 않고 판정 식이 읽은 화면({@code form})의 칸을 그대로 보일 카드다. 옮겨 간 다른 사이트의 칸은 {@link #card} 와 같이 가린다. */
+    LoginCardState formCard(LoginEntry entry, LoginForm form, LoginCardState formState) {
+        return LoginCards.movedAway(entry, form.host(), formState);
+    }
+
+
     /**
-     * 화면 요약을 읽어 {@code judge} 로 카드를 만든다. 카드에 보일 칸은 모두 여기를 거치므로, 옮겨 간 다른 사이트의 칸을 가리는 비교
-     * ({@link LoginCards#movedAway})도 여기서만 한다. 칸을 정한 화면의 호스트로 비교하고, 요약을 읽지 않았으면 판정 식이 읽은 화면의 호스트로 한다.
+     * 화면 요약을 읽어 {@code judge} 로 카드를 만든다. 카드에 보일 화면의 칸은 모두 여기나 {@link #formCard} 를 거치므로, 옮겨 간 다른 사이트의 칸을 가리는 비교
+     * ({@link LoginCards#movedAway})도 이 클래스에서만 한다. 칸을 정한 화면의 호스트로 비교하고, 요약을 읽지 않았으면 판정 식이 읽은 화면의 호스트로 한다.
      */
     private LoginCardState judged(LoginEntry entry, String tab, LoginForm form, LoginCardState formState,
         Function<LoginScreenDigest, LoginCardState> judge) {
