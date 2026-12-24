@@ -186,6 +186,8 @@ class ConnectorFinancialProducer {
         if (!contract.checkout()) {
             at(FinancialPrepareStage.ACCOUNTS, () -> gate.requireAccounts(before.user(), scope.values()));
         }
+        // 앞에서 이미 기한을 넘겼으면 저장할 수 없는 준비를 보내지 않는다.
+        require(!clock.instant().isAfter(deadline), FinancialPrepareStage.DEADLINE);
         // prepare는 재호출하지 않는다. DB 잠금과 연결을 놓은 뒤 읽기 전용 HTTP를 한 번 보낸다.
         var prepared = at(FinancialPrepareStage.PREPARE_HTTP, () -> hermes.prepare(profileName, before.connector(), hermesTool, argsJson));
         requirePrepared(prepared);

@@ -2,6 +2,8 @@ package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -43,6 +45,7 @@ import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +58,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** 공개 진입점(정책 판정과 승인 API)이 금융 준비와 금융 승인으로 이어지는지 실제 plugin 왕복으로 본다. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -124,6 +128,27 @@ class FinancialOrderOpeningTest extends FinancialConnectorTestBase {
         assertThat(rows()).isEqualTo(1);
         assertThat(counters().path("prepare").intValue()).isEqualTo(1);
         assertThat(counters().path("financial").intValue()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("정책 요청을 받은 뒤 금융 준비에 넘기기까지 기한을 넘겼으면 준비 HTTP 와 승인 줄 없이 deadline 으로 거절한다")
+    void timeSpentInPolicyDecisionCountsTowardDeadline(CapturedOutput output) {
+        // decide 가 요청을 받은 시각만 now 이고, 그 뒤에 읽는 시각은 모두 기한을 넘긴 뒤다.
+        Clock slow = mock(Clock.class);
+        when(slow.instant()).thenReturn(now, now.plus(ConnectorFinancialProducer.PREPARE_DEADLINE).plusMillis(1));
+        Object original = ReflectionTestUtils.getField(publicPolicy, "clock");
+        ReflectionTestUtils.setField(publicPolicy, "clock", slow);
+        try {
+            var answer = prepare(UUID.randomUUID().toString(), trade("create_order", ARGS));
+            assertThat(answer.allowed()).isFalse();
+            assertThat(answer.actionId()).isNull();
+        } finally {
+            ReflectionTestUtils.setField(publicPolicy, "clock", original);
+        }
+        assertThat(output.getOut()).contains("금융 준비를 거절했다 stage=deadline");
+        assertThat(rows()).isZero();
+        assertThat(counters().path("prepare").intValue()).isZero();
     }
 
 

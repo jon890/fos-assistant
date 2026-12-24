@@ -216,6 +216,19 @@ class FinancialConnectorProducerTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("준비를 보내기 전에 이미 기한을 넘겼으면 준비 HTTP 를 보내지 않고 거절한다")
+    void expiredDeadlineSkipsPrepareHttp() {
+        long count = actions.count();
+        Duration waited = ConnectorFinancialProducer.PREPARE_DEADLINE.plusMillis(1);
+        assertThatThrownBy(() -> producer.request(profile, session, session, UUID.randomUUID().toString(),
+            "mcp__tossinvest__create_order", "create_order", ARGS, waited))
+            .isInstanceOfSatisfying(FinancialPrepareRejected.class, rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.DEADLINE));
+        assertThat(actions.count()).isEqualTo(count);
+        assertThat(counters().path("prepare").intValue()).isZero();
+    }
+
+
+    @Test
     @DisplayName("준비가 도는 동안 같은 호출을 다시 물어도 승인 카드는 하나이고 두 답의 번호가 같다")
     void repeatedCallDuringPreparationSharesOneCard() {
         String call = UUID.randomUUID().toString();

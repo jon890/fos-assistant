@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ class HttpHermesConnectorPrepareTimeoutTest {
     @DisplayName("대시보드가 답하지 않으면 읽기 제한에서 끊어 실패하고 다시 보내지 않는다")
     void silentDashboardIsCutAtReadTimeout() throws Exception {
         var release = new CountDownLatch(1);
+        var releasedByCap = new AtomicBoolean();
         var calls = new AtomicInteger();
         var executor = Executors.newCachedThreadPool();
         var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -31,7 +33,10 @@ class HttpHermesConnectorPrepareTimeoutTest {
         server.createContext("/", exchange -> {
             calls.incrementAndGet();
             try {
-                release.await();
+                // 읽기 제한이 사라져도 테스트가 멈추지 않게 상한을 둔다. 상한으로 풀리면 아래 단언이 실패한다.
+                if (!release.await(5, TimeUnit.SECONDS)) {
+                    releasedByCap.set(true);
+                }
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
             } finally {
@@ -45,8 +50,7 @@ class HttpHermesConnectorPrepareTimeoutTest {
             var client = HttpHermesConnectorGuard.prepareClient(RestClient.create(), properties, Duration.ofMillis(300));
             var result = HttpHermesConnectorGuard.prepare(client, url, "test-dashboard-token", "demo",
                 HttpHermesConnectorGuard.body("test-profile", "tool", "{}"));
-            // 서버를 풀기 전에 돌아왔다. 서버의 답이 아니라 읽기 제한이 끝낸 것이다.
-            assertThat(release.getCount()).isEqualTo(1);
+            assertThat(releasedByCap).as("서버가 상한까지 기다린 뒤 끊은 것이 아니라 읽기 제한이 먼저 끊었다").isFalse();
             assertThat(result.error()).isEqualTo(ConnectorCallError.UNAVAILABLE);
             assertThat(calls.get()).isEqualTo(1);
         } finally {
