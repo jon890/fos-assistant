@@ -1,10 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 
-import type {
-  CompanyEvidence,
-  CompanyPreference,
-} from "../../../lib/career-store/positions/schema.ts";
+import type { CompanyEvidence } from "../../../lib/career-store/positions/schema.ts";
 import type { CompanyEvidenceCollector, EvidenceFetcher } from "./types.ts";
 import { compactSummary, dateAfter } from "./types.ts";
 
