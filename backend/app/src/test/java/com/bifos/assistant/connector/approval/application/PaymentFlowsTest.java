@@ -34,6 +34,7 @@ import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -402,6 +403,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "STOP"})
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @DisplayName("만료로 본 화면 판단을 적으려고 기다리는 사이 인증을 마쳤어요나 인증하지 않을래요가 먼저 커밋되면, 그 응답을 덮어쓰지 않고 내역이 비어도 같은 승인으로 다시 누르지 않는다")
     void answerCommittedWhileJudgementWaitsIsKept(HandoffCloseOutcome answer) throws Exception {
         var waiting = authenticationHanded();

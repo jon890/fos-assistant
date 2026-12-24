@@ -9,6 +9,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,8 +22,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class PaymentLockRace {
-    private static final String WAITING = "select count(*) from information_schema.sessions where blocker_id is not null"
-        + " and lower(executing_statement) like ? and lower(executing_statement) like '%for update%'";
+    private static final String H2_WAITING = "select count(*) from information_schema.sessions where blocker_id is not null"
+        + " and lower(executing_statement) like concat('%', ?, '%') and lower(executing_statement) like '%for update%'";
+    private static final String MYSQL_WAITING = "select count(*) from performance_schema.data_lock_waits w"
+        + " join performance_schema.data_locks l on l.engine_lock_id = w.requesting_engine_lock_id"
+        + " where l.object_schema = database() and l.object_name = ?";
 
 
     /** 늦은 요청이 사용자 줄을 기다리는 동안 앞선 요청이 커밋하게 한다. */
@@ -39,9 +43,9 @@ final class PaymentLockRace {
             try {
                 assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
                 var first = pool.submit(earlier);
-                awaitLock(jdbc, "%connector_action%", first);
+                awaitLock(jdbc, "connector_action", first);
                 var second = pool.submit(late);
-                awaitLock(jdbc, "%app_user%", second);
+                awaitLock(jdbc, "app_user", second);
                 release.countDown();
                 first.get(30, TimeUnit.SECONDS);
                 second.get(30, TimeUnit.SECONDS);
@@ -54,9 +58,11 @@ final class PaymentLockRace {
 
 
     private static void awaitLock(JdbcTemplate jdbc, String table, Future<?> request) throws Exception {
+        boolean mysql = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>)connection -> "MySQL".equals(connection.getMetaData().getDatabaseProductName())));
+        String waiting = mysql ? MYSQL_WAITING : H2_WAITING;
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
-            if (LockWaitQuery.count(jdbc, WAITING, table) > 0) {
+            if (LockWaitQuery.count(jdbc, waiting, table) > 0) {
                 return;
             }
             if (request.isDone()) {
