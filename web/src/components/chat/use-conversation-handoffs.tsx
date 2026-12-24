@@ -12,6 +12,7 @@ import {
   handoffCloseSends,
   handoffDoneText,
   handoffKey,
+  handoffsInOrder,
   inChatHandoff,
   newHandoffs,
   type Handoff,
@@ -342,19 +343,21 @@ export function useConversationHandoffs({
       />
     );
   };
-  const others = shown.filter((handoff) => !inChatHandoff(handoff.need));
+  const others = handoffsInOrder(shown).filter(
+    (handoff) => !inChatHandoff(handoff.need),
+  );
   const loose = others.filter((handoff) => !attached.has(handoff.handoffId));
   // 보관함 대화의 로그인과 연결 카드도 그 대화에 그린다. 기본 대화의 「다른 대화에서 기다리는 것」 줄이 이리로 온다(chat-flow-only spec REQ3).
   const leavingNow =
     leaving !== null && leaving.conversationId === conversationId
       ? leaving.handoffs
       : NO_LEAVING;
-  const logins = [
+  const logins = handoffsInOrder([
     ...shown.filter((handoff) => inChatHandoff(handoff.need)),
     ...[...leavingNow.values()].filter(
       (handoff) => !shown.some((item) => item.handoffId === handoff.handoffId),
     ),
-  ];
+  ]);
   // 다 접힌 카드를 숨김에 넣고 접히는 목록에서 뺀다
   const gone = (id: string) => {
     if (conversationId === null) return;
@@ -472,7 +475,10 @@ export function useConversationHandoffs({
           handoff.originExecutionId == null ||
           !shownAnswers.has(handoff.originExecutionId),
       )
-      .map(otherCard),
+      .map((handoff) => ({
+        answer: handoff.originExecutionId ?? null,
+        node: otherCard(handoff),
+      })),
     othersVersion: loose.map((handoff) => handoff.handoffId).join(","),
     screenFor,
     /** 알림 진입이 찾아갈 넘기기 번호다. 대화 화면이 그 카드로 스크롤한 뒤 `clearEntrySeek` 로 비운다 */

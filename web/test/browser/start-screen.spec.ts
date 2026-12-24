@@ -5,7 +5,8 @@ import {
   PERSONA_AGENT_CODE,
   test,
 } from "./fixtures.ts";
-import { waitForStartComposer } from "./helpers.ts";
+import { startNextCondition } from "./next-condition.ts";
+import { readRoom, waitForStartComposer } from "./helpers.ts";
 import type {
   Locator,
   Page,
@@ -43,103 +44,108 @@ async function expectImageLoaded(locator: Locator): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-test("새 대화 화면에 인사와 추천 질문이 보이고 에이전트 카드는 없다 @both", async ({
+test("새 대화 화면은 인사와 추천 질문만 보이고 에이전트를 고르지 않는다 @both", async ({
   page,
-}) => {
-  await page.goto("/");
+}, testInfo) => {
+  await test.step("새 대화 화면에 인사와 추천 질문이 보이고 에이전트 카드는 없다", async () => {
+    await page.goto("/");
 
-  await expect(
-    page.getByRole("heading", { level: 1, name: /님, 무엇을 도와드릴까요\?$/ }),
-  ).toBeVisible();
-  await waitForStartComposer(page);
-  // 에이전트 카드(radio 묶음)가 없다. 새 대화는 늘 기본 비서다(스펙 assistant-hub REQ4).
-  await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: PROMPT, exact: true }),
-  ).toBeVisible({ timeout: 15_000 });
-  await expect(composer(page)).toHaveAttribute(
-    "placeholder",
-    "무엇이든 물어보세요",
-  );
-  await composer(page).focus();
-  const gap = await page.getByTestId("composer-shell").evaluate((shell) => {
-    const bounds = shell.getBoundingClientRect();
-    let space = Math.min(bounds.left, window.innerWidth - bounds.right);
-    for (
-      let parent = shell.parentElement;
-      parent;
-      parent = parent.parentElement
-    ) {
-      if (getComputedStyle(parent).overflowX === "visible") continue;
-      const clip = parent.getBoundingClientRect();
-      space = Math.min(
-        space,
-        bounds.left - clip.left,
-        clip.right - bounds.right,
-      );
-    }
-    return space;
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: /님, 무엇을 도와드릴까요\?$/,
+      }),
+    ).toBeVisible();
+    await waitForStartComposer(page);
+    // 에이전트 카드(radio 묶음)가 없다. 새 대화는 늘 기본 비서다(스펙 assistant-hub REQ4).
+    await expect(page.getByRole("radio")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: PROMPT, exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(composer(page)).toHaveAttribute(
+      "placeholder",
+      "무엇이든 물어보세요",
+    );
+    await composer(page).focus();
+    const gap = await page.getByTestId("composer-shell").evaluate((shell) => {
+      const bounds = shell.getBoundingClientRect();
+      let space = Math.min(bounds.left, window.innerWidth - bounds.right);
+      for (
+        let parent = shell.parentElement;
+        parent;
+        parent = parent.parentElement
+      ) {
+        if (getComputedStyle(parent).overflowX === "visible") continue;
+        const clip = parent.getBoundingClientRect();
+        space = Math.min(
+          space,
+          bounds.left - clip.left,
+          clip.right - bounds.right,
+        );
+      }
+      return space;
+    });
+    expect(
+      gap,
+      "스크롤 영역이 입력창 양옆의 키보드 초점 선을 자르지 않는다",
+    ).toBeGreaterThanOrEqual(4);
+    await expectNoHorizontalScroll(page);
   });
-  expect(
-    gap,
-    "스크롤 영역이 입력창 양옆의 키보드 초점 선을 자르지 않는다",
-  ).toBeGreaterThanOrEqual(4);
-  await expectNoHorizontalScroll(page);
-});
 
-test("추천 질문을 누르면 그 글로 바로 보내고 입력창의 글은 그대로 둔다", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await composer(page).fill("쓰던 글");
+  await test.step("추천 질문을 누르면 그 글로 바로 보내고 입력창의 글은 그대로 둔다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    await page.goto("/");
+    await composer(page).fill("쓰던 글");
 
-  await page
-    .getByRole("button", { name: PROMPT, exact: true })
-    .click({ timeout: 15_000 });
+    await page
+      .getByRole("button", { name: PROMPT, exact: true })
+      .click({ timeout: 15_000 });
 
-  await expect(page.getByTestId("user-message").last()).toContainText(PROMPT);
-  await expect(page).toHaveURL(CONVERSATION_URL);
-  await expect(page.getByTestId("assistant-message").last()).toBeVisible({
-    timeout: 30_000,
+    await expect(page.getByTestId("user-message").last()).toContainText(PROMPT);
+    await expect(page).toHaveURL(CONVERSATION_URL);
+    await expect(page.getByTestId("assistant-message").last()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(composer(page)).toHaveValue("쓰던 글");
+    // 첫 메시지 뒤에는 새 대화 화면이 사라지고 입력창이 아래로 간다.
+    await expect(
+      page.getByRole("button", { name: PROMPT, exact: true }),
+    ).toHaveCount(0);
   });
-  await expect(composer(page)).toHaveValue("쓰던 글");
-  // 첫 메시지 뒤에는 새 대화 화면이 사라지고 입력창이 아래로 간다.
-  await expect(
-    page.getByRole("button", { name: PROMPT, exact: true }),
-  ).toHaveCount(0);
-});
 
-test("주소에 다른 에이전트를 붙여 열어도 기본 비서의 새 대화다", async ({
-  page,
-}) => {
-  await page.goto(`/?agent=${PERSONA_AGENT_CODE}`);
-  await waitForStartComposer(page);
+  await test.step("주소에 다른 에이전트를 붙여 열어도 기본 비서의 새 대화다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    await page.goto(`/?agent=${PERSONA_AGENT_CODE}`);
+    await waitForStartComposer(page);
 
-  await composer(page).fill("주소의 에이전트 검사");
-  await page.getByRole("button", { name: "보내기" }).click();
-  await expect(page).toHaveURL(CONVERSATION_URL);
-  await expect(page.getByTestId("assistant-message").last()).toBeVisible({
-    timeout: 30_000,
+    await composer(page).fill("주소의 에이전트 검사");
+    await page.getByRole("button", { name: "보내기" }).click();
+    await expect(page).toHaveURL(CONVERSATION_URL);
+    await expect(page.getByTestId("assistant-message").last()).toBeVisible({
+      timeout: 30_000,
+    });
+    const conversationId = new URL(page.url()).pathname.split("/").at(-1);
+    // 보낸 대화는 기본 대화다. 대화 목록은 기본 대화를 빼므로 기본 대화를 따로 읽는다.
+    const room = await readRoom();
+    expect(room?.id).toBe(conversationId);
+    expect(room?.agentCode).toBe("browser");
   });
-  const conversationId = new URL(page.url()).pathname.split("/").at(-1);
-  // 보낸 대화는 기본 대화다. 대화 목록은 기본 대화를 빼므로 기본 대화를 따로 읽는다.
-  const room = await (await page.request.get("/api/chat/room")).json();
-  expect(room.id).toBe(conversationId);
-  expect(room.agentCode).toBe("browser");
-});
 
-test("새 대화 화면에서 @ 를 쳐도 에이전트를 고르는 목록이 뜨지 않는다", async ({
-  page,
-}) => {
-  await page.goto("/");
+  await test.step("새 대화 화면에서 @ 를 쳐도 에이전트를 고르는 목록이 뜨지 않는다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    await page.goto("/");
 
-  await composer(page).fill("@빈");
+    await composer(page).fill("@빈");
 
-  await expect(composer(page)).toHaveValue("@빈");
-  await expect(
-    page.getByRole("listbox", { name: "에이전트 고르기" }),
-  ).toHaveCount(0);
-  await waitForStartComposer(page);
+    await expect(composer(page)).toHaveValue("@빈");
+    await expect(
+      page.getByRole("listbox", { name: "에이전트 고르기" }),
+    ).toHaveCount(0);
+    await waitForStartComposer(page);
+  });
 });
 
 test("unmount 뒤 도착한 목록 응답은 새 화면의 선택을 덮어쓰지 않는다", async ({
@@ -263,100 +269,107 @@ test("Strict Mode의 이전 요청과 finally는 다음 요청의 읽는 중 상
   await waitForStartComposer(page);
 });
 
-test("새 대화에서 사진을 먼저 올려 빈 대화가 생겨도 인사가 그대로 보인다", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await waitForStartComposer(page);
-
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([
-      { name: "lock.png", mimeType: "image/png", buffer: PNG_1X1 },
-    ]);
-  await expect(
-    page.getByTestId("attachment-previews").locator("> div"),
-  ).toHaveCount(1);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-
-  // 빈 대화가 생겨도 메시지가 없는 동안은 새 대화 화면 모양 그대로다.
-  await expect(page).toHaveURL(CONVERSATION_URL);
-  await expect(
-    page.getByRole("heading", { level: 1, name: /무엇을 도와드릴까요\?$/ }),
-  ).toBeVisible();
-  await waitForStartComposer(page);
-});
-
-test("새 대화 화면에서 사진과 글을 보내면 입력창이 아래로 가도 사진이 메시지에 남는다 @both", async ({
+test("새 대화에 올린 사진은 인사를 지우지 않고 보내거나 화면을 벗어나도 남는다 @both", async ({
   page,
 }, testInfo) => {
-  await page.goto("/");
-  await waitForStartComposer(page);
+  await test.step("새 대화 화면에서 사진과 글을 보내면 입력창이 아래로 가도 사진이 메시지에 남는다", async () => {
+    await page.goto("/");
+    await waitForStartComposer(page);
 
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([
-      { name: "start.png", mimeType: "image/png", buffer: PNG_1X1 },
-    ]);
-  await expect(
-    page.getByTestId("attachment-previews").locator("> div"),
-  ).toHaveCount(1);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    await page
+      .getByTestId("attachment-input")
+      .setInputFiles([
+        { name: "start.png", mimeType: "image/png", buffer: PNG_1X1 },
+      ]);
+    await expect(
+      page.getByTestId("attachment-previews").locator("> div"),
+    ).toHaveCount(1);
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
 
-  await composer(page).fill(`새 대화 화면 사진 검사 ${testInfo.project.name}`);
-  await page.getByRole("button", { name: "보내기" }).click();
+    await composer(page).fill(
+      `새 대화 화면 사진 검사 ${testInfo.project.name}`,
+    );
+    await page.getByRole("button", { name: "보내기" }).click();
 
-  const userMessage = page.getByTestId("user-message").last();
-  await expectImageLoaded(userMessage.getByTestId("message-attachment"));
-  await expect(page.getByTestId("assistant-message").last()).toBeVisible({
-    timeout: 30_000,
+    const userMessage = page.getByTestId("user-message").last();
+    await expectImageLoaded(userMessage.getByTestId("message-attachment"));
+    await expect(page.getByTestId("assistant-message").last()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
+
+    // 새로 읽어도 사진이 남아 있어야 한다. 입력창이 새로 만들어졌다면 정리가 그 사진을 서버에서 지운다.
+    await page.reload();
+    await expectImageLoaded(
+      page.getByTestId("user-message").last().getByTestId("message-attachment"),
+    );
   });
-  await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
 
-  // 새로 읽어도 사진이 남아 있어야 한다. 입력창이 새로 만들어졌다면 정리가 그 사진을 서버에서 지운다.
-  await page.reload();
-  await expectImageLoaded(
-    page.getByTestId("user-message").last().getByTestId("message-attachment"),
-  );
-});
+  await test.step("새 대화에서 사진을 먼저 올려 빈 대화가 생겨도 인사가 그대로 보인다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    await page.goto("/");
+    await waitForStartComposer(page);
 
-test("사진을 올려 두고 추천 질문으로 새 대화 화면을 벗어나도 사진이 입력창에 남는다", async ({
-  page,
-}, testInfo) => {
-  await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: PROMPT, exact: true }),
-  ).toBeVisible({ timeout: 15_000 });
+    await page
+      .getByTestId("attachment-input")
+      .setInputFiles([
+        { name: "lock.png", mimeType: "image/png", buffer: PNG_1X1 },
+      ]);
+    await expect(
+      page.getByTestId("attachment-previews").locator("> div"),
+    ).toHaveCount(1);
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
 
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([
-      { name: "kept.png", mimeType: "image/png", buffer: PNG_1X1 },
-    ]);
-  const previews = page.getByTestId("attachment-previews").locator("> div");
-  await expect(previews).toHaveCount(1);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-
-  // 추천 질문은 첨부를 싣지 않는다. 새 대화 화면이 사라질 때 입력창이 새로 만들어지면 정리가 사진을 지운다.
-  await page.getByRole("button", { name: PROMPT, exact: true }).click();
-  await expect(page.getByTestId("assistant-message").last()).toBeVisible({
-    timeout: 30_000,
+    // 빈 대화가 생겨도 메시지가 없는 동안은 새 대화 화면 모양 그대로다.
+    await expect(page).toHaveURL(CONVERSATION_URL);
+    await expect(
+      page.getByRole("heading", { level: 1, name: /무엇을 도와드릴까요\?$/ }),
+    ).toBeVisible();
+    await waitForStartComposer(page);
   });
-  await expect(
-    page.getByTestId("user-message").first().getByTestId("message-attachment"),
-  ).toHaveCount(0);
-  await expect(previews).toHaveCount(1);
 
-  await composer(page).fill(`남은 사진 검사 ${testInfo.project.name}`);
-  await page.getByRole("button", { name: "보내기" }).click();
-  await expectImageLoaded(
-    page.getByTestId("user-message").last().getByTestId("message-attachment"),
-  );
-  await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
+  await test.step("사진을 올려 두고 추천 질문으로 새 대화 화면을 벗어나도 사진이 입력창에 남는다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await startNextCondition(page);
+    await page.goto("/");
+    await expect(
+      page.getByRole("button", { name: PROMPT, exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
 
-  await page.reload();
-  await expect(page.getByTestId("user-message")).toHaveCount(2);
-  await expectImageLoaded(
-    page.getByTestId("user-message").last().getByTestId("message-attachment"),
-  );
+    await page
+      .getByTestId("attachment-input")
+      .setInputFiles([
+        { name: "kept.png", mimeType: "image/png", buffer: PNG_1X1 },
+      ]);
+    const previews = page.getByTestId("attachment-previews").locator("> div");
+    await expect(previews).toHaveCount(1);
+    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+
+    // 추천 질문은 첨부를 싣지 않는다. 새 대화 화면이 사라질 때 입력창이 새로 만들어지면 정리가 사진을 지운다.
+    await page.getByRole("button", { name: PROMPT, exact: true }).click();
+    await expect(page.getByTestId("assistant-message").last()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(
+      page
+        .getByTestId("user-message")
+        .first()
+        .getByTestId("message-attachment"),
+    ).toHaveCount(0);
+    await expect(previews).toHaveCount(1);
+
+    await composer(page).fill(`남은 사진 검사 ${testInfo.project.name}`);
+    await page.getByRole("button", { name: "보내기" }).click();
+    await expectImageLoaded(
+      page.getByTestId("user-message").last().getByTestId("message-attachment"),
+    );
+    await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByTestId("user-message")).toHaveCount(2);
+    await expectImageLoaded(
+      page.getByTestId("user-message").last().getByTestId("message-attachment"),
+    );
+  });
 });

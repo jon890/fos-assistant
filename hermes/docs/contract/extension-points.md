@@ -133,7 +133,7 @@ LLM 호출마다 모델과 사용량을 구분해야 하면 plugin hook 을 쓴�
 
 [`normalize_model_response`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_response_intake.py#L201)와 [`_fire_post_api_request_hook`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_response_intake.py#L97)은 도구 반복 중 공급자가 준 응답마다 실행된다. [`await_child`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/child_run.py#L1096)는 자식으로도 같은 `run_conversation`을 호출한다. `on_session_end`는 [`finalize_turn`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_finalizer.py#L698)이 일반 턴과 자식 턴을 마칠 때 호출한다. 같은 파일의 `_apply_output_hooks`가 호출하는 `post_llm_call`은 최종 답 하나에 대응한다. 소스 계약 검사는 부모와 자식의 경로 및 한 턴에서 여러 요청 번호가 나오는 모양을 확인한다.
 
-이 hook은 응답을 정규화하는 경로를 관측한다. 별도 보조 호출, 실패한 요청 시도와 정규화 전에 끝난 실행은 이 신호로 셀 수 없다. 평가에 한해 [fos-ctx](../../plugins/fos-ctx/README.md#평가의-모델-호출을-보낸다)가 호출 순번과 종료 수를 보내고, Control Plane 이 시작한 모든 턴의 왕복 시간과 토큰은 [모델 왕복을 보낸다](../../plugins/fos-ctx/README.md#모델-왕복을-보낸다)가 보낸다. 소스 계약 검사는 hook 이 넘기는 칸과, 공급자 응답을 실제 사용량 요약에 넣었을 때의 캐시 읽기 값을 확인한다.
+이 hook은 응답을 정규화하는 경로를 관측한다. 별도 보조 호출, 실패한 요청 시도와 정규화 전에 끝난 실행은 이 신호로 셀 수 없다. 답을 끝낸 뒤 도는 되돌아보기(background review)도 같은 session 으로 두 hook 을 부른다. [`detached_fork_origin`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/turn_facade.py#L22)이 그 턴에서만 `background_review` 를 돌려주고, fos-ctx 는 이 값으로 그 턴을 건너뛴다. 스스로 도는 되돌아보기는 [profile 설정으로 끈다](settings-api.md#대화-뒤의-되돌아보기). 평가에 한해 [fos-ctx](../../plugins/fos-ctx/README.md#평가의-모델-호출을-보낸다)가 호출 순번과 종료 수를 보내고, Control Plane 이 시작한 모든 턴의 왕복 시간과 토큰은 [모델 왕복을 보낸다](../../plugins/fos-ctx/README.md#모델-왕복을-보낸다)가 보낸다. 소스 계약 검사는 hook 이 넘기는 칸과, 공급자 응답을 실제 사용량 요약에 넣었을 때의 캐시 읽기 값을 확인한다.
 
 ### gateway 는 s6 가 감독한다
 

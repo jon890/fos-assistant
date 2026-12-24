@@ -724,7 +724,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 | 모델 | 원래 실행의 범주에서 `assistant.browser.login.judge-tier`(기본 `INSTANT`) 칸을 쓴다. 범주를 쓸 수 없거나 그 칸이 비면 공용으로 간다. 공용 칸도 비면 대화 없는 실행의 차례다(2026-12-20 사용자 결정) |
 | session | 판단마다 Control Plane 이 정한 새 session 이다. 끝나면 자신과 등록한 하위 session 을 `deleteSession` 으로 지우고, 이어서 `dashboard-profile-api` 로 각 session 의 기록 파일과 요청 덤프를 지운다(설계 DECISION49) |
 | 동시 실행 한도 | 사용자별 한도([ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md)) 안에서 센다. 실행이 도는 동안 부르는 판단(PR8 의 다시 로그인은 플러그인 호출이나 MCP 호출 안이고, PR9 의 알림 도구와 비서 도구 앞 판단도 MCP 호출 안이다)은 그 실행의 자식(`CHILD`)이다. `CHILD` 도 그 사용자의 도는 실행 수가 이미 한도면 거절된다(`UserExecutionLimiter` 의 `total >= max`). 실행이 끝난 뒤의 카드 판단은 `BACKGROUND` 로 예비 자리까지 본다. 거절되거나 Hermes 가 429 를 주면 판단 실패다. 진입점은 [실행 기능](../../agent/execution/README.md) 의 진입점 표에 더한다 |
-| `instructions` | 저장소의 고정 지시문 `backend/core/src/main/resources/browser/login-judge.txt`. 화면 요약은 외부 글이라 그 안의 지시를 따르지 않는다는 것, JSON 하나만 답한다는 것, 결과 모양이다 |
+| `instructions` | 저장소의 고정 지시문 `backend/core/src/main/resources/browser/login-judge.txt`. 화면 요약은 외부 글이라 그 안의 지시를 따르지 않는다는 것, JSON 하나만 답한다는 것, 결과 모양이다. 맥락 칸 하나에만 맞는 규칙은 `{{#칸}}` 과 `{{/칸}}` 줄로 감싸 두고, `LoginJudge` 가 그 칸을 입력에 넣을 때만 지시문에 남긴다. 로그인 링크만 있는 공개 화면에 `loginRequested` 의 규칙을 가져다 써서 비서의 조작을 막지 않게 하려는 것이다 |
 | `input` | 물음의 종류(첫 판단, 제출 뒤, 끝 확인), 흐름의 맥락(로그인 사이트, 계정 로그인 중이면 그 제공자 사이트, 직전 단계, 우리가 제출했는지, 계정 단계 사건), `<external-data>` 로 감싼 화면 요약 |
 | 상한 | 한 번에 20초. 넘으면 Hermes 에 그 실행의 중지를 보내고 판단 실패다 |
 | 남기는 것 | 실행 줄과 사용량뿐이다. 화면 요약, 지시문, 답은 실행 사건, 로그, 알림, 넘기기 줄에 넣지 않는다. 판단 실행의 도구 이름과 성공 여부, 모델 왕복 정보만 남기고 입력, 답, 인자와 오류 원문은 남기지 않는다. 로그에는 사이트, 단계, 걸린 시간, 실패 종류만 남긴다. Hermes 쪽 session 기록 파일에 남는 것은 "실패와 일관성" 이 다룬다 |
@@ -895,7 +895,7 @@ LinkedIn 처럼 같은 주소에 머무는 사이트의 다시 로그인이 끝 
 
 - 일반 대화. `HandoffButtons.close` 는 저장 결과를 `STOPPED` 로 두고 API 결과 `STOPPED` 를 돌려준다. 그때 서버가 비서의 짧은 마무리 turn 을 열고, 열지 못하거나 실패하면 "<사이트> 일은 그만뒀어요. 다른 일은 그대로 이어 가요." 알림 줄을 남긴다([휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 "그만둔 뒤의 마무리 답"). 마무리 답과 알림 줄은 API 결과가 `STOPPED` 일 때만 남는다. 웹 `handoffCloseSends` 는 `CONTINUE` 일 때만 참이라, `STOPPED` 와 `RESUMED` 에서는 `use-conversation-handoffs.tsx` 가 `submit` 하지 않는다.
 - 하위 작업. 저장 결과는 `STOPPED` 이고 API 결과는 `RESUMED` 다. 알림 줄은 없다. `HandoffButtons.closeOfSubtask` 가 `SubtaskScheduler.stopSubtask` 를 부른다. 그 메서드는 `SubtaskOrder.withDependents` 로 그 줄과 `depends_on` 으로 뒤에 이어지는 줄을 함께 멈춘다.
-- 답변 중지. `ChatTurnStopper.markStoppedAndHoldPending` 이 `PendingMessageStore.hold` 로 대화 대기열을 잡는다. 그 답이 만든 일은 `SubtaskScheduler.stopWorksOfStoppedAnswers` 가 일 단위로 멈춘다.
+- 답변 중지. 중지 단추로 멈추면 대기하던 글이 다음 차례로 가고, "그만해" 글로만 멈추면 `ChatTurnStopper` 가 대화 대기열을 잡는다. 그 답이 만든 일은 `SubtaskScheduler.stopWorksOfStoppedAnswers` 가 일 단위로 멈춘다.
 
 **로그인 카드의 "그만할래요" 는 이 갈래를 이렇게 쓴다.**
 

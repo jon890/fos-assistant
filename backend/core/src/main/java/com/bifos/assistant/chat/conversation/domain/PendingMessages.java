@@ -74,6 +74,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /** 도는 답을 멈추는 중인 글이 있다. 답 중에 보낸 「그만해」 글로 멈추는 turn 이다. */
+    public boolean stopping() {
+        return items.stream().anyMatch(PendingMessage::stopping);
+    }
+
+
     /** 지금 여는 차례의 실행 번호를 기다리는 글을 뺀 줄이다. 그 글은 줄에 남아 번호가 생긴 뒤 판단을 받는다. */
     public PendingMessages withoutAwaitingRun() {
         return new PendingMessages(held, items.stream().filter(item -> !item.awaitsRun()).toList());
@@ -125,12 +131,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
-    public String planChoicesSection() {
+    public String planEditSection() {
         List<PendingMessage> batch = nextBatch();
         StringBuilder section = new StringBuilder();
         for (int index = 0; index < batch.size(); index++) {
             String heading = batch.size() == 1 ? "" : " (보낸 글 " + (index + 1) + ")";
-            section.append(PlanChoice.section(batch.get(index).planChoices(), heading));
+            section.append(batch.get(index).planEdit().section(heading));
         }
         return section.toString();
     }
@@ -199,20 +205,20 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
     /** {@link #append(String, Instant, Long)} 와 같고, 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목을 함께 둔다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume) {
-        return append(content, now, replyMessageId, resume, List.of());
+        return append(content, now, replyMessageId, resume, PlanEdit.NONE);
     }
 
 
-    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, List<PlanChoice> planChoices) {
-        return append(content, now, replyMessageId, resume, planChoices, false);
+    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit) {
+        return append(content, now, replyMessageId, resume, planEdit, false);
     }
 
 
-    /** {@link #append(String, Instant, Long, ResumeRef, List)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
-    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, List<PlanChoice> planChoices,
+    /** {@link #append(String, Instant, Long, ResumeRef, PlanEdit)} 와 같고, 카드 단추가 만든 이어 가기 글인지 함께 둔다. */
+    public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit,
         boolean card) {
         List<PendingMessage> next = new ArrayList<>(items);
-        PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planChoices);
+        PendingMessage added = new PendingMessage(nextId(now), content, now, null, false, replyMessageId, resume, planEdit);
         next.add(card ? added.asCard() : added);
         return new PendingMessages(held, next);
     }
@@ -238,6 +244,18 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     public PendingMessages withSteering(Long id, boolean value) {
         return new PendingMessages(
             held, items.stream().map(item -> item.id().equals(id) ? item.withSteering(value) : item).toList());
+    }
+
+
+    /**
+     * 「지금 반영」 으로 {@code root} 의 답에 끼우는 중으로 바꾼다. 그 답을 멈추지 못한 순수한 중지 글이면 그 사실을 남긴다. 없는 번호면 그대로다.
+     */
+    public PendingMessages steeringAgain(Long id, Long root) {
+        return find(id)
+            .map(item -> item.failedStopOf(root)
+                ? withJudgment(id, null, root, item.judgedSince()).withSteering(id, true)
+                : withJudgment(id, null, null, null).withSteering(id, true))
+            .orElse(this);
     }
 
 

@@ -217,11 +217,11 @@ class LoginKeepNoticeTurnTest {
 
 
     @Test
-    @DisplayName("답의 범위 밖 실행(하위 작업 시도처럼 결과 참조가 없는 실행)에서 켠 유지는 안내하지 않고 site_notices 에도 적지 않아, 뒤 대화에서 그 사이트를 켜면 한 번 안내한다")
+    @DisplayName("답을 저장한 뒤 켜져 어느 답의 범위에도 들지 않은 유지는 안내하지 않고 site_notices 에도 적지 않아, 뒤 대화에서 그 사이트를 켜면 한 번 안내한다")
     void outOfScopeKeepIsNotMarkedAsNotified() {
         stub().willReturn(result("run-1", "맡겼어요"));
         ChatTurn root = chat.send(dad, room(), "쿠팡 나눠 조사해 줘", "dad");
-        // 답을 저장한 뒤 어느 답도 결과를 전하지 않는 실행에 유지 기록이 남았다(하위 작업 결과 묶음은 실행 참조가 없다, issue #1811)
+        // 답을 저장한 뒤 어느 답도 결과를 전하지 않는 실행에 유지 기록이 남았다
         keptRecords.kept(dad.id(), root.executionId(), List.of("coupang.com"));
         assertThat(answerOf(root.executionId()).content()).as("범위 밖 사이트는 붙지 않는다").isEqualTo("맡겼어요");
         assertThat(keptJson()).as("안내하지 않은 사이트는 적지 않는다").isNull();
@@ -548,12 +548,6 @@ class LoginKeepNoticeTurnTest {
             @Override
             public String stoppedNotice() {
                 return null;
-            }
-
-
-            @Override
-            public boolean holdPendingOnStop() {
-                return false;
             }
         };
     }

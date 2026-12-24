@@ -1,6 +1,6 @@
 import { NAME_MAX_CHARS } from "./constants.ts";
 import { withDeadline } from "./rate-limit.ts";
-import { truncateCodePoints } from "./values.ts";
+import { isObject, truncateCodePoints, type JsonObject } from "./values.ts";
 
 /** 브리핑 줄 도구(`briefing-tools.ts`, `briefing-orders.ts`)가 함께 쓰는 값과 도우미다. */
 
@@ -16,16 +16,17 @@ export const PAGE_LIMIT = "100";
 /** Control Plane 이 플러그인 하나의 줄에 두는 글자 수 상한이다(connectors/README.md 의 「브리핑 선언」). */
 export const LINES_MAX_CHARS = 2_000;
 export type Line = string | { text: string; reference: true };
-export type Row = Record<string, any>;
 
-export const isObject = (value: unknown): value is Row =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
-export const rows = (value: unknown): Row[] =>
+export const rows = (value: unknown): JsonObject[] =>
   Array.isArray(value) ? value.filter(isObject) : [];
 export const numberOf = (raw: unknown): number | null => {
   const parsed = typeof raw === "string" ? Number(raw) : raw;
   return typeof parsed === "number" && Number.isFinite(parsed) ? parsed : null;
 };
+
+/** 시각 글의 epoch ms 다. 글이 아니거나 시각이 아니면 NaN 이다. */
+export const timeOf = (raw: unknown): number =>
+  typeof raw === "string" ? Date.parse(raw) : NaN;
 
 /** 서비스가 준 종목 이름을 한 줄 글로 다듬는다. */
 export const label = (raw: unknown, fallback: string) =>

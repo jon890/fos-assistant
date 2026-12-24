@@ -186,7 +186,10 @@ class ResponseTimeBundlesTest {
         Long traced = run("CHAT", null, 2, null, "SUCCEEDED", PREP);
         rows.modelCall(traced, 1, 4000, 1000L, 500L, started(2).plusSeconds(3));
         rows.modelCall(traced, 2, 2000, 1000L, null, started(2).plusSeconds(5));
+        rows.extras(traced, 1, "{\"reasoningTokens\":null,\"cacheWriteTokens\":null,\"describeCalls\":2}");
         rows.turnEnd(traced, 2, started(2).plusSeconds(6));
+        rows.toolTime(traced, 3000L, null);
+        rows.toolTime(traced, 5000L, null);
 
         ResponseTimeBundle bundle = chat(null, null).bundles().getFirst();
 
@@ -195,6 +198,9 @@ class ResponseTimeBundlesTest {
         assertThat(bundle.roundTrips().durationMedianMs()).isEqualTo(3000L);
         assertThat(bundle.roundTrips().cacheReadRatio()).isEqualTo(0.5);
         assertThat(bundle.roundTrips().cacheUnknownCalls()).isEqualTo(1);
+        assertThat(bundle.roundTrips().toolTimeMedianMs()).as("도구를 부르지 않은 실행은 0 으로 든다").isEqualTo(4000L);
+        assertThat(bundle.roundTrips().toolTimeUnknownCalls()).isZero();
+        assertThat(bundle.roundTrips().describeRoundTrips()).isEqualTo(1);
     }
 
 

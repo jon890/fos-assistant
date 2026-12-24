@@ -215,7 +215,7 @@ class ProactiveCheckRun implements CheckTurn {
             return ProactiveCheckInstructions.PROFILE_SEED_RULES;
         }
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
-            return ProactiveCheckInstructions.TASK_SUGGEST_RULES;
+            return ProactiveCheckInstructions.taskSuggest(suggestContext);
         }
         String base = ProactiveCheckInstructions.instructions(viewOnly());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
@@ -415,13 +415,6 @@ class ProactiveCheckRun implements CheckTurn {
             return TOOL_LIMIT_NOTICE;
         }
         return briefing() ? BRIEFING_STOPPED_NOTICE : STOPPED_NOTICE;
-    }
-
-
-    /** 상한으로 멈췄으면 거짓이다. Control Plane 이 멈춘 것이라 대기 메시지를 그대로 보낸다. */
-    @Override
-    public boolean holdPendingOnStop() {
-        return limits.stopReason() == null;
     }
 
 

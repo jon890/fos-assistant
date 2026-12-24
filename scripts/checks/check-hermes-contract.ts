@@ -40,12 +40,14 @@ export const CONTRACT_TESTS = [
   "test_mcp_park_log_contract.py",
   // Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 목록 다시 읽기다(hermes/docs/contract/mcp-connectors.md 「도구 정의의 갱신」).
   "test_mcp_list_changed_contract.py",
-  // 로컬 검증 스택이 공용 모델 계정의 한도를 로그인 파일에서 읽으며 기대는 상태 값과 시각 형식이다(infra/local/provider-route.ts 의 providerStates).
+  // 로컬 검증 스택이 공용 모델 계정의 한도를 로그인 파일에서 읽으며 기대는 상태 값과 시각 형식이다(infra/local/model-account/provider-route.ts 의 providerStates).
   "test_account_limit_contract.py",
   // 이름만 있는 기본 제공자가 기대는 답하기 전 요약 함수와 요약 설정 이름, 한도 실패 글이다(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저 준비된다」).
   "test_unselected_provider.py",
   // 모델이 JSON 으로 답하는 칸의 이름이 Hermes 의 비밀값 가리기에 걸리지 않는지다(hermes/docs/contract/runs-api.md 「마지막 답의 비밀값을 가린다」).
   "test_answer_redaction_contract.py",
+  // 대화 뒤에 혼자 도는 되돌아보기 호출을 끄는 설정 이름과 그 설정을 보는 자리다(hermes/docs/contract/settings-api.md 「대화 뒤의 되돌아보기」).
+  "test_background_review_contract.py",
 ];
 
 class Exit extends Error {

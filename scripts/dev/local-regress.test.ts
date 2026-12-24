@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { createServer } from "node:net";
 import test from "node:test";
 
-import "../../infra/local/test-slot.ts";
+import "../../infra/local/shared/test-slot.ts";
 import {
   addEval,
   latestCells,
@@ -53,15 +53,15 @@ import {
   MAX_SLOTS,
   BUILD_LOCK,
   SLOT_START_LOCK,
-} from "../../infra/local/config.ts";
+} from "../../infra/local/shared/config.ts";
 import {
   allowed,
   allowedCreate,
   containerId,
   scopedListUrl,
   withBackendAddress,
-} from "../../infra/local/docker-proxy.ts";
-import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
+} from "../../infra/local/docker/docker-proxy.ts";
+import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
   envText,
   linkSharedCodexAuth,
@@ -71,7 +71,6 @@ import {
   syncPolicyPluginProfiles,
   removeStaleGatewaySocket,
   hermesNeedsFreshStart,
-  slotCapacity,
   staleJars,
   upTouchesBackend,
   withBuildLock,
@@ -807,12 +806,6 @@ test("Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않�
       if (a !== b) assert.ok(!b.startsWith(a), `${b} 가 ${a} 안에 있다`);
 });
 
-test("Docker VM 메모리로 함께 돌릴 슬롯 수를 정하고, 7.7GiB VM 에서는 두 슬롯까지만 띄운다", () => {
-  assert.equal(slotCapacity(8_319_000_000), 2);
-  assert.equal(slotCapacity(20 * 1024 ** 3), 6);
-  assert.equal(slotCapacity(1024 ** 3), 1);
-});
-
 test("두 슬롯이 같은 시각에 시작해도 결과 폴더가 겹치지 않고, 이름순이 시간순으로 남는다", () => {
   const at = "2026-12-15T08:20:21.933Z";
   assert.equal(resultDirName(at, "default"), "2026-12-15T08-20-21-933Z");
@@ -905,7 +898,8 @@ test("평가 profile 의 agent.log 로 MCP 연결이 끊긴 것과 reload-plugin
 test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async () => {
   const { spawn } = await import("node:child_process");
   const { readdirSync, readFileSync } = await import("node:fs");
-  const config = new URL("../../infra/local/config.ts", import.meta.url).href;
+  const config = new URL("../../infra/local/shared/config.ts", import.meta.url)
+    .href;
   for (let round = 0; round < 5; round++) {
     const root = mkdtempSync(join(tmpdir(), "slots-race-"));
     const script = `const { claimSlotIndex } = await import(${JSON.stringify(config)}); console.log(claimSlotIndex("same", ${JSON.stringify(root)}));`;

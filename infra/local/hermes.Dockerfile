@@ -8,8 +8,6 @@
 FROM oven/bun:1.4.5-slim AS bun
 
 FROM hermes-base
-# Claude Code 의 버전. provider 플러그인 README 가 모델별 최소 버전을 적는다
-ARG CLAUDE_CODE_VERSION=2.1.355
 USER root
 ENV DISABLE_AUTOUPDATER=1
 ENV HERMES_DISABLE_LAZY_INSTALLS=1
@@ -23,7 +21,10 @@ RUN /opt/hermes/tools/uv-*/uv pip install --python /opt/hermes/.venv/bin/python 
     && /opt/hermes/.venv/bin/python -c "import langfuse"
 # 설치 스크립트가 플랫폼 실행 파일을 놓는다. npm 이 기본으로 막으므로 이 패키지만 허락한다.
 # 상류 이미지의 npm prefix 는 PATH 밖이라 플러그인이 찾는 /usr/local/bin 에 링크를 둔다
-RUN npm install -g --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+# 버전은 Dependabot 이 읽는 claude-code/package.json 이 갖는다. provider 플러그인 README 가 모델별 최소 버전을 적는다
+COPY claude-code/package.json /opt/fos/claude-code/package.json
+RUN version="$(node -p 'require("/opt/fos/claude-code/package.json").dependencies["@anthropic-ai/claude-code"]')" \
+    && npm install -g --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@${version}" \
     && ln -sf "$(npm config get prefix)/bin/claude" /usr/local/bin/claude \
     && claude --version
 RUN install -d -m 0755 /etc/hermes \

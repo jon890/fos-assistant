@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
@@ -24,6 +25,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -54,6 +56,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /** 문항 보내기가 끝남, 시간 초과, 한도 거절, 그 밖의 거절을 나눠 돌려주는지 본다. Hermes 와 DB 없이 대역으로 본다. */
 class TurnDriverTest {
@@ -130,7 +133,7 @@ class TurnDriverTest {
             return null;
         }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
         when(steer.runningRoot(CONVERSATION)).thenReturn(Optional.of(90L));
-        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), List.of(), false, false, false);
+        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, false);
         when(pending.enqueue(EVALUATION, CONVERSATION, "그만해", true)).thenAnswer(invocation -> {
             enqueued.countDown();
             return new PendingQueue(false, List.of(added), added);
@@ -150,7 +153,7 @@ class TurnDriverTest {
     @Test
     @DisplayName("답 중 글이 대기 줄에서 빠졌어도 판단 스레드가 기록을 저장하는 중이면 끝나지 않음이고, 줄이 비고 스레드도 끝나야 끝남이다")
     void midTurnSettlesOnlyAfterJudgeRecords() {
-        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), List.of(), false, false, false);
+        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, false);
         when(pending.queue(EVALUATION, CONVERSATION))
             .thenReturn(new PendingQueue(false, List.of(waiting), null))
             .thenReturn(new PendingQueue(false, List.of(), null));
@@ -271,5 +274,18 @@ class TurnDriverTest {
 
         assertThat(outcome).isEqualTo(TurnOutcome.TIMED_OUT);
         verify(chat, atLeastOnce()).stop(EVALUATION, 99L);
+    }
+
+
+    @Test
+    @DisplayName("평가 대화를 멈출 때는 대기 글이 새 차례를 열지 않게 중지보다 먼저 대기 줄을 멈춘다")
+    void holdsPendingQueueBeforeStopping() {
+        when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
+
+        driver.stopConversation(EVALUATION, CONVERSATION);
+
+        InOrder order = inOrder(pending, chat);
+        order.verify(pending).hold(EVALUATION, CONVERSATION);
+        order.verify(chat).stop(EVALUATION, 99L);
     }
 }

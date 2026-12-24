@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -15,6 +17,11 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -86,6 +93,10 @@ import tools.jackson.databind.node.ObjectNode;
  */
 class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Autowired
+    PurchasePreparationGrants preparation;
+    @Autowired
+    SubtaskOfferWaits offerWaits;
+    @Autowired
     ConnectorPolicyService publicPolicy;
     @Autowired
     ProductOffers offers;
@@ -107,6 +118,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     OfferApprovals offerApprovals;
     @Autowired
     HandoffButtons buttons;
+    @Autowired
+    ConnectorHandoffs handoffs;
     @Autowired
     ConnectorExecutionClaims claims;
     /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 판매처가 최종 결제 승인을 쓰지 못해 버린 답이다({@code ProductOfferIntakeService}). */
@@ -183,6 +196,151 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("구매 단계는 후보를 올린 때가 아니라 고른 때 상품 선택으로 남고, 상품 화면만 읽은 보고로는 오르지 않으며, 주문서를 열어 결제할 수 있는 카드가 뜨면 결제 카드가 된다")
+    void recordsPurchaseStages() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        assertThat(reached("example.com")).isEmpty();
+
+        var productOnly = preview(id, 1).put("orderSheet", false);
+        assertThat(reached("example.com")).isEqualTo("ITEM");
+        assertThat(candidates.report(caller, productOnly)).contains("조건을 카드에");
+        assertThat(reached("example.com")).isEqualTo("ITEM");
+
+        var unread = preview(id, 3).put("orderSheet", true).put("ready", false).put("failureReason", "배송비를 읽지 못했다");
+        unread.remove("shippingKrw");
+        assertThat(candidates.report(caller, unread)).contains("확인하지 못한 조건");
+        assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
+
+        assertThat(candidates.report(caller, preview(id, 5).put("orderSheet", true))).contains("조건을 카드에");
+        assertThat(reached("example.com")).isEqualTo("PAY_CARD");
+    }
+
+
+    @Test
+    @DisplayName("결제까지 맡긴 일이 후보를 올리면 결제가 확인되지 않은 사이트를 한 번만 알리고, 후보를 다시 올려도 되풀이하지 않는다")
+    void tellsUnpaidSiteWithCandidates() {
+        // 같은 그룹의 다른 검사 사용자가 남긴 실제 결제가 이 안내를 끄지 않게 한다
+        jdbc.update("update app_user set purchase_reach = null");
+        var caller = withChoice("BUY");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "\"purchase_reach\"", "\"site\":\"example.com\"");
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+    }
+
+
+    @Test
+    @DisplayName("알릴 사이트를 저장하지 못해도 후보 카드는 안내 없이 그대로 열린다")
+    void opensCardWhenNoticeIsNotSaved() {
+        jdbc.update("update app_user set purchase_reach = null");
+        var caller = withChoice("BUY");
+        jdbc.execute("alter table execution_context_source add constraint offer_notice_failure check (execution_id <> " + caller.id() + ")");
+        try {
+            assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+        } finally {
+            jdbc.execute("alter table execution_context_source drop constraint offer_notice_failure");
+        }
+        assertThat(onlyCard().lastChoice()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡긴 일의 후보에는 사이트 안내가 없다")
+    void doesNotTellSiteWhenPreparing() {
+        assertThat(candidates.receive(withChoice("PREPARE"), cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡긴 일은 조건을 모두 읽어도 결제 카드가 아니라 주문서 단계로 남는다")
+    void preparedOrderStopsAtOrderSheet() {
+        var caller = withChoice("PREPARE");
+        UUID id = openChoice(caller);
+        assertThat(candidates.report(caller, preview(id, 1).put("orderSheet", true))).contains("조건을 카드에");
+        assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
+    }
+
+
+    @Test
+    @DisplayName("구매 단계 기록이 깨져 있어도 상품을 고르고 조건을 받는 일은 그대로 된다")
+    void brokenReachDoesNotStopPurchase() {
+        jdbc.update("update app_user set purchase_reach = '{' where id = ?", user.id());
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        assertThat(candidates.report(caller, preview(id, 1).put("orderSheet", true))).contains("조건을 카드에");
+        assertThat(onlyCard().lastChoice().conditions()).isNotNull();
+        assertThat(jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id())).isEqualTo("{");
+    }
+
+
+    @Test
+    @DisplayName("로그인 넘기기를 마침으로 닫으면 구매를 맡은 하위 작업의 사이트만 로그인 단계로 남고, 그만두거나 조회만 맡긴 일의 로그인은 남지 않는다")
+    void recordsLoginOfPurchaseOnly() {
+        var caller = withChoice("LOOKUP");
+        closeLogin(caller, "example.net", HandoffOutcome.DONE);
+        assertThat(reached("example.net")).isEmpty();
+
+        withChoice("BUY");
+        closeLogin(caller, "example.org", HandoffOutcome.STOPPED);
+        assertThat(reached("example.org")).isEmpty();
+        closeLogin(caller, "example.org", HandoffOutcome.DONE);
+        assertThat(reached("example.org")).isEqualTo("LOGIN");
+        closeLogin(caller, "example.edu", HandoffOutcome.RELOGGED);
+        assertThat(reached("example.edu")).isEqualTo("LOGIN");
+
+        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where id = ?", caller.id());
+        closeLogin(caller, "example.net", HandoffOutcome.DONE);
+        assertThat(reached("example.net")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서가 띄운 로그인 카드를 구매 하위 작업이 함께 기다렸으면 로그인 단계가 남고, 조회만 맡은 일이 기다렸으면 남지 않는다")
+    void recordsLoginThatPurchaseWaitedFor() {
+        var caller = withChoice("BUY");
+        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where id = ?", caller.id());
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        closeLogin(caller, "example.org", HandoffOutcome.DONE, subtaskId);
+        assertThat(reached("example.org")).isEqualTo("LOGIN");
+
+        jdbc.update("update delegated_subtask set status = 'PAUSED', purchase_scope = 'LOOKUP' where id = ?", subtaskId);
+        closeLogin(caller, "example.net", HandoffOutcome.DONE, subtaskId);
+        assertThat(reached("example.net")).isEmpty();
+    }
+
+
+    private void closeLogin(AgentExecution origin, String site, HandoffOutcome outcome) {
+        closeLogin(origin, site, outcome, null);
+    }
+
+
+    /** 비서가 띄운 로그인 카드 한 줄을 넣고, 함께 기다릴 하위 작업이 있으면 연결한 뒤 그 까닭으로 닫는다. */
+    private void closeLogin(AgentExecution origin, String site, HandoffOutcome outcome, Long waiting) {
+        String key = Sha256.hex(UUID.randomUUID().toString());
+        UUID publicId = UUID.randomUUID();
+        byte[] bytes = ByteBuffer.allocate(16).putLong(publicId.getMostSignificantBits()).putLong(publicId.getLeastSignificantBits()).array();
+        String args = new ServiceConnectArgs(site, true).json();
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, created_at, handoff_need, handoff_tab, handoff_at)"
+            + " values (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', true, ?, ?, ?, ?, ?, ?, 'LOGIN', 'TAB', ?)",
+            bytes, user.id(), origin.agentId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), origin.id(), origin.conversationId(), key, args, Sha256.hex(args), now, now);
+        if (waiting != null) {
+            jdbc.update("update delegated_subtask set login_wait_handoff_id = ?, login_wait_execution_id = ? where id = ?", bytes, origin.id(), waiting);
+        }
+        assertThat(handoffs.close(actions.findByPublicId(publicId).orElseThrow(), false, outcome)).isTrue();
+    }
+
+
+    /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
+    private String reached(String site) {
+        String json = jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id());
+        return json == null ? "" : JSON.readTree(json).path(site).path("stage").asString("");
+    }
+
+
+    @Test
     @DisplayName("서버가 대조한 인상만 한 번 수락하며 수락해도 결제 승인을 만들지 않는다")
     void confirmPriceOnce() {
         var caller = withChoice("BUY");
@@ -205,6 +363,35 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> lastChoices.compare(caller, id, 6, new LastChoice.Price(19900, 19900), false))
             .isInstanceOf(RuntimeException.class);
         assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("오른 금액을 다시 확인받는 구매 카드는 그 화면을 연 브라우저에서만 사람을 기다리는 것이고, 확인했거나 기한이 지나면 아니다")
+    void raisedPriceWaitsForPerson() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        var card = onlyCard().lastChoice().conditions().cards().getFirst();
+        clock.set(clock.instant().plus(Duration.ofMinutes(29)));
+        var chosen = offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+        // 카드를 띄운 뒤 브라우저가 다시 켜졌고, 그 브라우저의 화면에서 금액을 대조한다.
+        clock.advance(Duration.ofMinutes(2));
+        Instant screen = clock.instant();
+        assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
+
+        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
+
+        Instant now = clock.instant();
+        clock.set(chosen.lastChoice().expiresAt());
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("기한이 지난 카드").isFalse();
+        clock.set(now);
+        offers.confirmPrice(user, id, 5, true);
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("확인한 카드").isFalse();
     }
 
 

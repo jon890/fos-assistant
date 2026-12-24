@@ -156,7 +156,7 @@ export function progressLine(page: Page): Locator {
 }
 
 /**
- * 설정의 「계정」 묶음을 연다. 화면 밝기, 관리자 화면, 로그아웃이 이 묶음에 있다(docs/features/chat/single-chat-ui/spec.md 의 REQ4).
+ * 설정의 「계정」 묶음을 연다. 관리자 화면과 로그아웃이 이 묶음에 있다(docs/features/chat/single-chat-ui/spec.md 의 REQ4).
  * 휴대폰은 묶음 목록이 `/settings` 에서만 보인다.
  */
 export async function openAccountMenu(
@@ -169,13 +169,41 @@ export async function openAccountMenu(
   return group;
 }
 
+/** 설정의 "화면 모양" 을 열고 본문을 돌려준다. 테마 팩, 화면 밝기, 투명도 줄이기가 있다. */
+export async function openAppearance(page: Page): Promise<Locator> {
+  await page.goto("/settings/appearance");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { name: "화면 모양", level: 1 }),
+  ).toBeVisible();
+  return main;
+}
+
+/** 모서리가 지금 팩의 그 크기인지 본다. 값은 팩마다 달라 숫자로 적지 않는다. */
+export async function expectCorner(
+  target: Locator,
+  corner: "top-left" | "bottom-left" | "bottom-right",
+  size: "md" | "lg" | "2xl",
+) {
+  const expected = await target.page().evaluate((name) => {
+    const probe = document.createElement("div");
+    probe.style.borderRadius = `var(--corner-${name})`;
+    document.body.append(probe);
+    const radius = getComputedStyle(probe).borderTopLeftRadius;
+    probe.remove();
+    return radius;
+  }, size);
+  expect(expected, "팩이 모서리 값을 갖는다").not.toBe("0px");
+  await expect(target).toHaveCSS(`border-${corner}-radius`, expected);
+}
+
 /** 기본 비서 목록을 읽고 새 대화에 글을 쓸 수 있을 때까지 기다린다. */
 export async function waitForStartComposer(page: Page) {
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeEnabled();
 }
 
-/** 그 사용자의 메일로 서명한 Control Plane 토큰으로 test-support 경로를 부른다. */
-async function testSupport(
+/** 그 사용자의 메일로 서명한 토큰으로 Control Plane 의 `/api/v1/` 아래 경로를 부른다. */
+async function controlPlane(
   email: string,
   method: string,
   path: string,
@@ -187,7 +215,7 @@ async function testSupport(
     .setIssuedAt()
     .setExpirationTime("2m")
     .sign(new TextEncoder().encode(JWT_SECRET));
-  return fetch(`${CONTROL_PLANE_BASE_URL}/api/v1/test-support/${path}`, {
+  return fetch(`${CONTROL_PLANE_BASE_URL}/api/v1/${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -195,6 +223,26 @@ async function testSupport(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+/** 그 사용자의 토큰으로 test-support 경로를 부른다. */
+function testSupport(
+  email: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Response> {
+  return controlPlane(email, method, `test-support/${path}`, body);
+}
+
+/** 그 사용자의 기본 대화를 읽는다. 아직 열지 않았으면 null 이다. 화면이 부르는 웹 라우트가 없어 Control Plane 에서 바로 읽는다. */
+export async function readRoom(
+  email = TEST_EMAIL,
+): Promise<{ id: string; agentCode: string } | null> {
+  const response = await controlPlane(email, "GET", "chat/conversations/room");
+  if (response.status === 404) return null;
+  expect(response.status, "기본 대화를 읽지 못했다").toBe(200);
+  return (await response.json()) as { id: string; agentCode: string };
 }
 
 /** 가짜 Hermes 가 남긴 개인 요령을 실제 기억 화면에서 읽을 수 있게 준비한다. */
@@ -214,6 +262,25 @@ export async function seedTaskKnowledge(
   if (!result.ok) {
     throw new Error(
       `개인 요령을 준비하지 못했다: ${result.status} ${await result.text()}`,
+    );
+  }
+  return ((await result.json()) as { id: number }).id;
+}
+
+/** 그 사용자가 말해 준 사이트의 사실로 검토 전 공용 제안을 낸다. */
+export async function seedTaskProposal(
+  email: string,
+  proposal: { site: string; section: string; content: string },
+): Promise<number> {
+  const result = await testSupport(
+    email,
+    "POST",
+    "task-knowledge/proposals",
+    proposal,
+  );
+  if (!result.ok) {
+    throw new Error(
+      `공용 제안을 준비하지 못했다: ${result.status} ${await result.text()}`,
     );
   }
   return ((await result.json()) as { id: number }).id;

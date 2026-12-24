@@ -19,7 +19,7 @@ const LIGHT_JOBS = ["web", "quality"];
 // PR 과 main push 에서 건너뛰는 느린 검사. 정기 실행(6시간마다), 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
 export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
-// 서버 없는 브라우저 spec(web/test/browser/playwright.pure.config.ts)을 돌릴지 내는 출력 이름.
+// 서버 없는 브라우저 spec(web/test/browser/shard-files.ts 의 PURE_SPECS)을 돌릴지 내는 출력 이름.
 export const PURE_OUTPUT = "browser-pure";
 // quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
 export const JS_QUALITY_OUTPUT = "js-quality";
@@ -67,6 +67,8 @@ export const RULES = [
   [/^\.github\/prompts\//, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
+  // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
   // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 unit 이 돌린다.
@@ -159,8 +161,11 @@ export const RULES = [
     NONE,
   ],
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
-  // hermes job 이 이 파일의 Claude Code 버전을 설치해 모델 목록을 읽어 본다.
-  [/^infra\/local\/hermes\.Dockerfile$/, ["hermes"]],
+  // hermes job 이 package.json 의 Claude Code 버전을 설치해 모델 목록을 읽어 보고, Hermes 계약 테스트가 Dockerfile 의 설정을 읽는다.
+  [
+    /^infra\/local\/(?:hermes\.Dockerfile|claude-code\/package\.json)$/,
+    ["hermes"],
+  ],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
   [/^infra\/local\//, NONE],
   // 실제 서버 이미지의 파비콘 변환 검사는 backend-login-icon-image job 이 부른다. 아래 넓은 규칙보다 위에 둔다.

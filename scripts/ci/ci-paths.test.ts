@@ -50,8 +50,12 @@ test("로컬 검증 스택은 예전 위치처럼 무거운 job 을 건너뛰고
   assert.deepEqual(running(["infra/other/example.yml"]), JOBS);
 });
 
-test("로컬 Hermes 이미지의 Claude Code 버전을 바꾸면 모델 목록을 읽어 보는 hermes 검사를 돌린다", () => {
-  assert.deepEqual(running(["infra/local/hermes.Dockerfile"]), ["hermes"]);
+test("로컬 Hermes 이미지의 Dockerfile 이나 Claude Code 버전을 바꾸면 그 파일을 읽는 hermes 검사를 돌린다", () => {
+  for (const file of [
+    "infra/local/hermes.Dockerfile",
+    "infra/local/claude-code/package.json",
+  ])
+    assert.deepEqual(running([file]), ["hermes"], file);
 });
 
 test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", () => {
@@ -94,10 +98,11 @@ test("운영 평가의 단위 테스트는 폴더 깊이와 상관없이 무거�
   assert.deepEqual(running(["test/model-eval/shared.ts"]), JOBS);
 });
 
-test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
+test("main 에서만 도는 이미지 게시와 캐시 정리 workflow, 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
   assert.deepEqual(
     running([
       ".github/workflows/publish-images.yml",
+      ".github/workflows/trim-gradle-cache.yml",
       "scripts/ci/release-bundle.ts",
       "scripts/ci/release-bundle.Dockerfile",
     ]),
@@ -1215,16 +1220,21 @@ test("건너뛴 검사도 이름에 식이 보이지 않고 각 브라우저 sha
 });
 
 test("브라우저 실행 명령과 폭별 필수 검사가 같은 shard 수를 쓴다", () => {
-  const work = workflowJobs().get(BROWSER_SHARDS[0])!;
-  const shard = "\${{ env.BROWSER_SHARD_NUMBER }}/" + SHARDS;
+  const jobs = workflowJobs();
+  const work = jobs.get(BROWSER_SHARDS[0])!;
+  const shard =
+    "\${{ env.BROWSER_SHARD_NUMBER }}/\${{ env.BROWSER_SHARD_COUNT }}";
   assert.ok(work.includes(`BROWSER_SHARD: ${shard}\n`));
   assert.ok(work.includes(`--shard=${shard}\n`));
   for (const { shards } of REQUIRED.filter((entry) => entry.shards)) {
-    assert.equal(
-      BROWSER_SHARDS.filter((job) => job.startsWith(`browser-${shards}-`))
-        .length,
-      SHARDS,
+    const ids = [...jobs.keys()].filter((job) =>
+      job.startsWith(`browser-${shards}-shard-`),
     );
+    assert.equal(ids.length, SHARDS[shards!]);
+    for (const [index, id] of ids.entries()) {
+      const env = `      BROWSER_PROJECT: ${shards}\n      BROWSER_SHARD_NUMBER: "${index + 1}"\n      BROWSER_SHARD_COUNT: "${SHARDS[shards!]}"\n`;
+      assert.ok(jobs.get(id)!.includes(env), `${id} 의 폭과 번호, 나눈 수`);
+    }
   }
 });
 
@@ -1514,6 +1524,21 @@ test("main 의 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job �
     [...backend.matchAll(/env\.BACKEND_SAVE_CACHE [!=]= 'true'/g)].length,
     2,
   );
+});
+
+// 실패한 Gradle 빌드가 하나라도 있으면 setup-gradle 이 저장 전 청소를 건너뛰어 쓰지 않는 빌드 결과가 push 마다 쌓인다.
+test("일부러 실패하는 포맷 회귀 테스트의 Gradle 결과는 캐시 청소 판단에 넣지 않는다", () => {
+  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+  const step =
+    /- run: node test\/spotless-jdt\.test\.ts\n((?: {8}.*\n)+)/.exec(ci)?.[1] ??
+    assert.fail("포맷 회귀 테스트 단계가 없다");
+  assert.match(step, /GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE: "true"/);
+  // 다른 단계까지 빼면 실제 빌드가 실패해도 청소가 돌아 라이브러리 캐시가 빠진 채 저장될 수 있다.
+  assert.equal(
+    ci.match(/GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE/g)?.length,
+    1,
+  );
+  assert.doesNotMatch(ci, /^ +cache-cleanup:/m);
 });
 
 test("정기와 수동 실행의 main E2E 실패만 이슈로 모으고, 실패한 시나리오 이름을 올린다", () => {

@@ -3644,6 +3644,11 @@ components:
           description: 사용자가 계획 카드에서 고르던 조건. 실행 입력에만 넣는다
           items:
             $ref: "#/components/schemas/PlanChoice"
+        planWorkId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 사용자가 「고칠게요」 를 누른 계획 카드의 일 번호(카드의 `workId`). 실행 입력에만 넣는다. 이 대화의 계획이 아니면 CONVERSATION_NOT_FOUND 다
         card:
           type: boolean
           description: 카드 단추가 만든 이어 가기 글이다. 저장한 글에 표시만 남기고 실행 입력은 같다
@@ -3814,7 +3819,7 @@ components:
           description: HELD 일 때 확인을 기다리며 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이거나 다른 까닭이면 null 이다
     TaskCardView:
       type: object
-      required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId]
+      required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId, orderExecutionId]
       description: 예약 작업과 아침 브리핑의 질문으로 생긴 일 카드는 workId만으로 식별한다. answerExecutionId와 anchorMessageId가 모두 비어 있으므로 대화 끝에 표시한다.
       properties:
         taskId:
@@ -3915,6 +3920,11 @@ components:
           format: int64
           nullable: true
           description: movedAt 에 대화의 마지막이던 메시지 번호. 답은 그 답을 만든 실행이 시작한 시각으로 본다. 화면은 이 메시지가 카드의 원래 자리보다 뒤면 카드를 이 메시지 아래로 옮긴다. movedAt 이 없으면 null 이다
+        orderExecutionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: anchorMessageId 가 있는 일 카드를 맡긴 시각까지 그 대화에서 시작한 마지막 실행 번호. 화면이 다른 답의 카드와 순서를 견준다. 그런 실행이 없거나 다른 카드면 null 이다
     WorkPlanCard:
       type: object
       required: [state, plannedAt, expiresAt, questions, known, steps]
@@ -4260,6 +4270,11 @@ components:
           description: 사용자가 계획 카드에서 고르던 조건. 실행 입력에만 넣는다
           items:
             $ref: "#/components/schemas/PlanChoice"
+        planWorkId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 사용자가 「고칠게요」 를 누른 계획 카드의 일 번호(카드의 `workId`). 실행 입력에만 넣는다. 이 대화의 계획이 아니면 CONVERSATION_NOT_FOUND 다
         card:
           type: boolean
           description: 카드 단추가 만든 이어 가기 글이다. 저장한 글에 표시만 남기고 실행 입력은 같다
@@ -5345,7 +5360,7 @@ components:
           nullable: true
     MemoryCaptureView:
       type: object
-      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable]
+      required: [id, memoryId, executionId, answerExecutionId, kind, status, title, content, alwaysInject, revision, externalRead, createdAt, replacedTitles, document, taskKnowledge, documentKey, archive, undoable]
       properties:
         id:
           type: integer
@@ -5369,6 +5384,11 @@ components:
           type: string
         alwaysInject:
           type: boolean
+        revision:
+          type: integer
+          format: int32
+          nullable: true
+          description: 기억의 지금 버전 번호다. 카드에서 고칠 때 expectedRevision 으로 돌려보낸다. 지우기가 확정되어 기억이 없으면 null 이다
         externalRead:
           type: boolean
         createdAt:
