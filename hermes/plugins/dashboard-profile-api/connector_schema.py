@@ -6,12 +6,17 @@ import re
 
 
 # 요청은 이름만 받는다. 실행 정의는 플러그인 checkout 의 manifest 가 소유한다.
-# 플러그인 이름과 plugin 디렉터리를 묶은 JSON 을 대시보드 프로세스의 환경 변수로 받는다. 근거는 ADR-041 이 갖는다.
+# 플러그인 이름과 plugin 디렉터리를 묶은 JSON 을 대시보드 프로세스의 환경 변수로 받는다. 묶음 루트의 플러그인보다 앞선다.
+# 근거는 ADR-041 이 갖는다.
 CONNECTOR_ROOTS_ENV = "FOS_ASSISTANT_CONNECTOR_ROOTS"
 
 
 # 플러그인 MCP 서버를 실행할 파일의 절대 경로다. 운영 목록 항목에 `command` 가 없을 때 쓴다.
 CONNECTOR_COMMAND_ENV = "FOS_ASSISTANT_CONNECTOR_COMMAND"
+
+
+# 배포한 플러그인 묶음의 루트다. 바로 아래 디렉터리가 플러그인 하나이고, 환경 변수 목록에 없어도 운영 목록에 든다.
+CONNECTOR_AGENT_ROOT_ENV = "FOS_ASSISTANT_CONNECTOR_AGENT_ROOT"
 
 
 CONNECTOR_STATE = ".fos-connectors.json"

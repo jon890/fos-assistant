@@ -779,6 +779,7 @@ test(
         await go("");
         const { answer: seen } = await read();
         await live.inject(tab, `setTimeout(()=>${ways.alert},0)`);
+        await live.shown(tab);
         const refused = await act(seen, ["다음"]);
         quick(refused);
         assert.equal(refused.answer.code, "page_changed");
@@ -842,8 +843,9 @@ test(
       async () => {
         const tab = await fresh();
         await go("");
-        live.person(tab, "watch");
         await live.inject(tab, `setTimeout(()=>${ways.alert},0)`);
+        await live.shown(tab);
+        live.person(tab, "watch");
         const seen = await read();
         quick(seen);
         assert.equal(seen.answer.code, "dialog_open");
@@ -860,10 +862,13 @@ test(
         const child = "window.child=window.open('/')";
         await go("");
         await live.inject(tab, child);
-        await until(async () => (await live.tabs()).length === 2);
-        await loaded("기본 화면");
+        const opened = await until(async () =>
+          (await live.tabs()).find(({ id }) => id !== tab),
+        );
+        await loaded("기본 화면", opened.id);
         // 부모 탭의 창이 같은 렌더러를 쓰는 앞 탭의 답을 막는다
         await live.inject(tab, `setTimeout(()=>${ways.alert},0)`);
+        await live.shown(tab);
         const hidden = { kind: "alert", message: "" };
         for (const seen of [
           await read({ ...RULES, excludedTabIds: [tab] }),
@@ -965,6 +970,7 @@ test(
           tab,
           `setTimeout(()=>{${ways.alert};for(const end=Date.now()+3000;Date.now()<end;);},0)`,
         );
+        await live.shown(tab);
         const { answer } = await timed("screen.read", RULES, {
           deadline: 1500,
         });
@@ -1076,13 +1082,16 @@ test(
         const tab = await fresh();
         await go("");
         // 열리는 중인 탭은 주소가 비어 마감 직전에야 창을 처리한다. 다 열린 것을 보고 창을 띄운다
-        for (const [count, opening, text] of [
-          [2, "window.a=open('/pay')", "주문서"],
-          [3, "window.b=open('/')", "기본 화면"],
+        for (const [opening, text] of [
+          ["window.a=open('/pay')", "주문서"],
+          ["window.b=open('/')", "기본 화면"],
         ] as const) {
+          const before = (await live.tabs()).map(({ id }) => id);
           await live.inject(tab, opening);
-          await until(async () => (await live.tabs()).length === count);
-          await loaded(text);
+          const opened = await until(async () =>
+            (await live.tabs()).find(({ id }) => !before.includes(id)),
+          );
+          await loaded(text, opened.id);
         }
         await live.inject(
           tab,
@@ -1240,8 +1249,9 @@ test(
           // 서버의 응답을 기다리는 동안 읽기를 시작한다
           plain(await go("item"));
           const child = (await live.tabs()).find(({ id }) => id !== tab)!.id;
+          const requested = live.requested("/slow");
           await live.inject(child, "setTimeout(()=>location.href='/slow',0)");
-          await new Promise((done) => setTimeout(done, 300));
+          await requested;
           const { answer: early } = await read();
           assert.equal(early.code, "page_changed", "창이 없을 때와 같다");
           assert.ok(!JSON.stringify(early).includes(PRIVATE));
