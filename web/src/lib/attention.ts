@@ -71,8 +71,6 @@ const REASONS: Record<
   PROACTIVE_REPORT_TRIGGER: [{ signal: null, text: "새 보고가 있어요" }],
 };
 
-/** 이유 줄을 그릴지다. 「이어서 하기」 카드의 항목은 이유가 모두 같은 말이라 줄을 감춘다. */
-
 /**
  * 항목의 이유 한 줄이다. `signals` 가 여럿이면 표의 위쪽 줄을, 표에 없는 조합은 그 `trigger` 의 「없음」 줄을 쓴다.
  *
@@ -88,30 +86,6 @@ export function reasonText(why: AttentionWhy): string {
     return why.signals.includes(candidate.signal);
   });
   return row?.text ?? "";
-}
-
-const CARD_TITLES: Record<AttentionCardKey, string> = {
-  failures: "실패",
-  needs_me: "내 차례",
-  delegated: "맡긴 일",
-  continue: "이어서 하기",
-  reports: "보고",
-};
-
-const CARD_EMPTY_TEXTS: Record<AttentionCardKey, string> = {
-  failures: "실패한 일이 없어요",
-  needs_me: "확인할 것이 없어요",
-  delegated: "맡긴 일이 없어요",
-  continue: "최근 대화가 없어요",
-  reports: "새 보고가 없어요",
-};
-
-export function cardTitle(key: AttentionCardKey): string {
-  return CARD_TITLES[key];
-}
-
-export function cardEmptyText(key: AttentionCardKey): string {
-  return CARD_EMPTY_TEXTS[key];
 }
 
 /** 다섯 카드가 모두 읽혔고 모두 비었는가. 하나라도 읽지 못했으면 거짓이다 */

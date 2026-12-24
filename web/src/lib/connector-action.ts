@@ -82,18 +82,6 @@ export function browserQueueText(queue: BrowserQueue): string {
     : "브라우저를 쓸 수 없어 실행하지 못했어요. 다시 승인해 주세요";
 }
 
-/** 이 대화에서 계속 허용 중인 도구 한 개다. 화면에는 `title` 을 보인다. */
-export type ConversationGrant = components["schemas"]["ConversationGrantView"];
-
-/** 묻지 않고 실행하게 허락한 도구 한 개다. 화면에는 `title` 을 보인다. */
-export type ConnectorGrant = {
-  grantId: number;
-  connectorId: string;
-  toolName: string;
-  title: string | null;
-  expiresAt: string;
-};
-
 export const ACTION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -368,23 +356,3 @@ export const rejectConnectorAction = (actionId: string) =>
   call<ConnectorAction>(`/api/connector-actions/${actionId}/reject`, {
     method: "POST",
   });
-
-export const readConnectorGrants = () =>
-  call<ConnectorGrant[]>("/api/connector-grants");
-
-export const revokeConnectorGrant = (grantId: number) =>
-  call<null>(`/api/connector-grants/${grantId}`, { method: "DELETE" });
-
-export const readConversationGrants = (conversationId: string) =>
-  call<ConversationGrant[]>(
-    `/api/chat/conversations/${conversationId}/connector-conversation-grants`,
-  );
-
-export const revokeConversationGrant = (
-  conversationId: string,
-  grantId: number,
-) =>
-  call<null>(
-    `/api/chat/conversations/${conversationId}/connector-conversation-grants/${grantId}`,
-    { method: "DELETE" },
-  );
