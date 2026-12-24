@@ -144,6 +144,7 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
     { ...STATE, step: "PASSWORD" },
     { ...STATE, fields: ["username", "otp"] },
     { ...STATE, notice: "re-logging" },
+    { ...STATE, notice: "elsewhere" },
     { ...STATE, tab: "../tab" },
     { ...STATE, site: 1 },
     null,

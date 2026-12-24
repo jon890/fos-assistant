@@ -384,6 +384,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             body.put("message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE));
             available = false;
         } else if (available && read.authenticationRequired() && !read.paymentScreen()) {
+            toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, read));
             return McpBrowserActPlan.identityRequired();
         } else if (read.paymentScreen()) {
             available = false;
@@ -597,6 +598,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return login.get();
             }
             if (read.authenticationRequired() && !read.paymentScreen() && purchase.available(caller, screen)) {
+                toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, read));
                 return McpBrowserActPlan.identityRequired();
             }
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)

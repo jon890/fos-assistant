@@ -295,6 +295,7 @@ public class BriefingSchedules implements FirstSignInListener {
         task.reschedule(TriggerType.CRON, ProactiveScheduleService.cron(ProactiveScheduleService.parseTime(DEFAULT_TIME)), null, null);
         task.changeCheckEnabled(true);
         Task saved = tasks.saveAndFlush(task);
+        tasks.markEvaluation(saved.id());
         return taskRuns.saveAndFlush(TaskRun.queued(saved.id(), userId, now, now)).id();
     }
 
@@ -348,7 +349,9 @@ public class BriefingSchedules implements FirstSignInListener {
             task.presetConversation(room.id());
             task.reschedule(TriggerType.CRON, ProactiveScheduleService.cron(LocalTime.of(7, 0)), null, null);
             task.changeMissedPolicy(MissedPolicy.SKIP);
-            return tasks.saveAndFlush(task).id();
+            Long taskId = tasks.saveAndFlush(task).id();
+            tasks.markEvaluation(taskId);
+            return taskId;
         });
     }
 
