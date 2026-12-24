@@ -227,6 +227,7 @@ async function withPhotoAndReply(
         {
           id: 990001,
           originalName: "신발.png",
+          contentType: "image/png",
           byteSize: PNG.length,
           visible: true,
           expiresAt: "2999-01-01T00:00:00Z",

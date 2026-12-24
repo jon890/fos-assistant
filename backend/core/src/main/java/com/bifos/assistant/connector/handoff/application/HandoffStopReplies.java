@@ -91,8 +91,7 @@ class HandoffStopReplies {
      * 「다 했어요」 글과 같은 모양이다.
      */
     static String replyText(String site, HandoffNeed need) {
-        String stopped = need == HandoffNeed.PAYMENT ? "사용자가 카드에서 결제하지 않고 이 일을 그만뒀어요." : "사용자가 카드에서 이 일을 그만뒀어요.";
-        return "[" + site + "] " + stopped + " " + REPLY_GUIDE;
+        return "[" + site + "] " + need.stoppedReply() + " " + REPLY_GUIDE;
     }
 
 

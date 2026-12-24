@@ -1,3 +1,7 @@
+import {
+  CONNECTION_DEFAULTS,
+  CONNECTOR_DEFAULTS,
+} from "./connector-fixture.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
 import { asPage } from "./message-pages.ts";
@@ -15,6 +19,7 @@ function plugin(
   extra: Record<string, unknown> = {},
 ) {
   return {
+    ...CONNECTOR_DEFAULTS,
     id,
     title,
     description: `${title} 설명`,
@@ -223,6 +228,7 @@ test("연결한 플러그인의 끊기는 확인 창을 거쳐 연결 해제를 
     );
     return route.fulfill({
       json: {
+        ...CONNECTION_DEFAULTS,
         connectorId: "demo-ready",
         status: "DISCONNECTED",
         secretPrefixes: {},
@@ -491,40 +497,35 @@ async function openRoomWithLine(page: Page, content: string) {
   await page.goto(`/chat/${conversationId}`);
 }
 
-for (const suffix of [
-  "[브라우저 설정](/connections#browser)",
-  "[내 브라우저 설정](/browser)",
-]) {
-  test(`브라우저를 꺼 둔 알림 줄(${suffix})의 「브라우저 설정」 은 목록을 늦게 읽어도 연결 화면의 브라우저 칸을 보인다 @both`, async ({
-    page,
-  }) => {
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route("**/api/connectors", async (route) => {
-      await held;
-      await route.fulfill({ json: CONNECTORS });
-    });
-    await page.route("**/api/browser/saved-logins", (route) =>
-      route.fulfill({ json: SAVED }),
-    );
-    await page.route("**/api/browser", (route) =>
-      route.fulfill({ json: BROWSER }),
-    );
-    await openRoomWithLine(
-      page,
-      `비서가 내 브라우저를 쓰지 않게 꺼 두셨어요. ${suffix}`,
-    );
-
-    const link = page.getByTestId("room-notice-link");
-    await expect(link).toHaveText("브라우저 설정");
-    await link.click();
-    await expect(page).toHaveURL(/\/connections#browser$/);
-    release();
-    await expect(page.getByTestId("connector-card")).toHaveCount(4);
-    await expect(
-      page
-        .getByTestId("browser-section")
-        .getByRole("heading", { name: "브라우저" }),
-    ).toBeInViewport();
+test("브라우저를 꺼 둔 알림 줄의 「브라우저 설정」 은 목록을 늦게 읽어도 연결 화면의 브라우저 칸을 보인다 @both", async ({
+  page,
+}) => {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/connectors", async (route) => {
+    await held;
+    await route.fulfill({ json: CONNECTORS });
   });
-}
+  await page.route("**/api/browser/saved-logins", (route) =>
+    route.fulfill({ json: SAVED }),
+  );
+  await page.route("**/api/browser", (route) =>
+    route.fulfill({ json: BROWSER }),
+  );
+  await openRoomWithLine(
+    page,
+    "비서가 내 브라우저를 쓰지 않게 꺼 두셨어요. [브라우저 설정](/connections#browser)",
+  );
+
+  const link = page.getByTestId("room-notice-link");
+  await expect(link).toHaveText("브라우저 설정");
+  await link.click();
+  await expect(page).toHaveURL(/\/connections#browser$/);
+  release();
+  await expect(page.getByTestId("connector-card")).toHaveCount(4);
+  await expect(
+    page
+      .getByTestId("browser-section")
+      .getByRole("heading", { name: "브라우저" }),
+  ).toBeInViewport();
+});

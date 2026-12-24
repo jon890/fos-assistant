@@ -106,6 +106,8 @@ function line(
 ): Line {
   return {
     subtaskId,
+    offerIds: [],
+    lastStepAt: null,
     name,
     agent: SHOPPING,
     state,
@@ -134,7 +136,7 @@ function workCard(
     startedAt: "2026-12-06T00:00:00Z",
     workTitle: "이번 달 가계부 정리",
     subtasks,
-    asks: subtasks.flatMap((row) => row.asks ?? []),
+    asks: subtasks.flatMap((row) => row.asks),
   });
 }
 

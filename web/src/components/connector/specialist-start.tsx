@@ -54,9 +54,9 @@ export function SpecialistStart({
   binding: {
     status: BindingStatus | null;
     restartRequired: boolean;
-    applyFailed?: boolean;
-    removed?: boolean;
-    skippedSkills?: readonly SkippedSkill[];
+    applyFailed: boolean;
+    removed: boolean;
+    skippedSkills: readonly SkippedSkill[];
   };
   startUseCase: StartUseCase | null;
   needsShell: boolean;
@@ -64,7 +64,7 @@ export function SpecialistStart({
   const router = useRouter();
   const terminalOn = useTerminalOn(agentCode, needsShell);
   const limits = specialistLimits({
-    skipped: binding.skippedSkills ?? [],
+    skipped: binding.skippedSkills,
     terminalOn,
   });
 

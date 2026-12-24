@@ -3,7 +3,7 @@ import type { SkippedSkill } from "../../packages/shared/src/lib/skipped-skill.t
 
 /**
  * 연결 응답에서 연결 완료 안내의 시작 단추와 셸 안내가 쓰는 칸만 옮긴다(docs/features/connectors/career-evidence/design.md 의
- * 「시작 단추」, 「전문 에이전트의 셸」). 옛 Control Plane 은 칸을 내지 않아 null, 거짓, 빈 목록이다. 모양이 틀린 목록은 던진다.
+ * 「시작 단추」, 「전문 에이전트의 셸」). 시작 사례는 고르지 않았으면 null 이다. 모양이 틀린 목록은 던진다.
  */
 export function safeStartFields(item: Record<string, unknown>): {
   startUseCase: StartUseCase | null;

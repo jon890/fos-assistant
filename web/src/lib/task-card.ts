@@ -83,24 +83,23 @@ export type TaskCard = {
   progress: TaskProgress | null;
   /**
    * 이 카드가 보는 맡긴 실행 번호다. 그 실행들의 도구 사건으로 맡은 에이전트 캐릭터의 모습을 고른다
-   * (docs/features/chat/agent-avatar/design.md 의 DECISION11). 옛 서버 응답에는 없어 카드 번호 하나로 본다.
-   * 화면은 라우트가 읽은 값을 그대로 받으므로 없을 수 있다고 보고 `taskDelegationIds` 로 꺼낸다.
+   * (docs/features/chat/agent-avatar/design.md 의 DECISION11). 일 카드는 기준 실행이 없어 비어 있을 수 있다
    */
-  delegationIds?: number[];
+  delegationIds: number[];
   /**
-   * 맡길 때 모델이 준 작업 이름(예: 「두유 주문」)이다. 있으면 카드 머리에 맡은 에이전트 이름 대신 보인다. 옛 서버 응답과 이름 없이
-   * 맡긴 카드에는 없다(docs/features/connectors/purchase-flow/design.md 의 「PR5 진행 표시」)
+   * 맡길 때 모델이 준 작업 이름(예: 「두유 주문」)이다. 있으면 카드 머리에 맡은 에이전트 이름 대신 보인다. 이름 없이
+   * 맡긴 카드는 null 이다(docs/features/connectors/purchase-flow/design.md 의 「PR5 진행 표시」)
    */
-  title?: string | null;
+  title: string | null;
   /**
-   * 일 카드의 하위 작업 줄이다. 맡긴 일 카드와 옛 서버 응답은 비어 있다. 둘 이상이면 큰 작업 카드로 그린다
+   * 일 카드의 하위 작업 줄이다. 맡긴 일 카드는 비어 있다. 둘 이상이면 큰 작업 카드로 그린다
    * (docs/features/agent/multi-task-card/design.md 의 「카드 응답」)
    */
   subtasks: SubtaskLine[];
   /** 큰 작업 카드의 일 이름이다. 비서가 붙인 이름이라 평문으로만 그린다. 없으면 null 이다 */
   workTitle: string | null;
-  /** 일 카드의 질문 카드다(delegated-ask design 「카드 응답」). 화면은 라우트의 값을 그대로 받아 없을 수 있으니 `?? []` 로 꺼낸다 */
-  asks?: DelegatedAsk[];
+  /** 일 카드의 질문 카드다(delegated-ask design 「카드 응답」) */
+  asks: DelegatedAsk[];
   /** 끝난 일 카드의 끝남인 줄 보고에 반영하지 않은 칸이 남았다. 머리가 「일부 끝남」 이다 */
   partial: boolean;
   /** 계획으로 만든 일의 단계와 조건이다(plan-preview design 「카드 응답」) */
@@ -109,7 +108,7 @@ export type TaskCard = {
   conditions: string | null;
   /**
    * 카드가 마지막으로 사람 차례가 된 시각이다. 사람 차례가 끝나도 남는다. 없으면 옮기지 않는다
-   * (docs/features/agent/work-in-view/design.md 의 "옮길 자리 계산"). 옛 서버 응답에는 없어 null 이다
+   * (docs/features/agent/work-in-view/design.md 의 "옮길 자리 계산")
    */
   movedAt: string | null;
   /** `movedAt` 에 대화의 마지막이던 메시지 번호다. 이 메시지가 원래 자리보다 뒤면 카드를 이 메시지 아래에 그린다. 없으면 null 이다 */
@@ -133,12 +132,6 @@ export type TaskCards = {
   /** 기본 대화를 물었을 때만 차는 다른 대화의 기다리는 것이다(single-chat-ui design 「위 막대 한 줄(PR1)」) */
   elsewhere: ElsewhereWaiting[];
 };
-
-/** 카드가 보는 맡긴 실행 번호다. 칸이 없으면 카드 번호 하나다 */
-export function taskDelegationIds(card: TaskCard): number[] {
-  // 일 카드는 기준 실행이 없다. 서버가 `delegationIds` 를 주지 않으면 맡긴 실행이 없는 것으로 본다.
-  return card.delegationIds ?? (card.taskId === null ? [] : [card.taskId]);
-}
 
 /**
  * 「맡긴 일 N건」 에 세는 카드인가. 끝난 카드는 한 줄로 접혀 수에서 빠진다(spec DECISION5). 시간이 지난 카드도 세지 않는다
@@ -427,9 +420,7 @@ export function safeTaskCard(value: unknown): TaskCard | null {
       ? (row.delegationIds as unknown[]).filter(
           (id): id is number => typeof id === "number",
         )
-      : taskId === null
-        ? []
-        : [taskId],
+      : [],
   };
 }
 
