@@ -41,6 +41,7 @@ public enum BrowserToolText {
     COVERED_PURCHASE_NEXT("covered.purchase.next"),
     NOTICE_COVER("notice.cover"),
     NOTICE_OPEN_DIALOG("notice.open_dialog"),
+    NOTICE_OPEN_DIALOG_OTHER_TAB("notice.open_dialog.other_tab"),
     NOTICE_ALERTS("notice.alerts"),
     READ_FAILURE_NEXT("read_failure.next"),
     SHOT_FAILURE_NEXT("shot_failure.next"),

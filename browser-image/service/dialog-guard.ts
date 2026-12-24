@@ -266,16 +266,25 @@ export class DialogGuard {
     return Promise.race([work, this.failed.promise]);
   }
 
-  /** 응답에 붙이는 선택 칸이다. 창이 없었으면 비어 있다. */
-  report(): { dialog?: DialogView; dialogs?: DialogView[] } {
+  /**
+   * 응답에 붙이는 선택 칸이다. 창이 없었으면 비어 있다.
+   * dialogTabId 는 남긴 창이 실제로 뜬 탭이다. 고른 탭이 다른 탭의 창에 막혔으면 고른 탭과 다르다.
+   */
+  report(): {
+    dialog?: DialogView;
+    dialogTabId?: string;
+    dialogs?: DialogView[];
+  } {
     return {
-      ...(this.left ? { dialog: view(this.left) } : {}),
+      ...(this.left
+        ? { dialog: view(this.left), dialogTabId: this.leftTabId }
+        : {}),
       ...(this.closed.length ? { dialogs: this.closed.map(view) } : {}),
     };
   }
 
   /** 실패 응답에 붙이는 칸이다. 글을 어느 탭에서 봤는지도 담아 Control Plane 이 지킬 탭의 글을 버리게 한다. */
-  detail(): { tabId?: string; dialog?: DialogView; dialogs?: DialogView[] } {
+  detail(): { tabId?: string } & ReturnType<DialogGuard["report"]> {
     const report = this.report();
     return Object.keys(report).length ? { tabId: this.tabId, ...report } : {};
   }

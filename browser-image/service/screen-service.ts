@@ -405,29 +405,32 @@ export class ScreenService {
       }
       case "screen.dialog": {
         // 비서가 읽은 창에 고른 답을 전한다. 창에 막힌 렌더러는 기다리지 않는다.
-        // 맡긴 구매의 confirm 은 글이 같은 창이 지금도 떠 있을 때만이다. 떠나기 확인(beforeunload)은 글이 늘 같아 종류만 본다
-        const { tabId, kind, message, accept } = body;
+        // tabId 는 지금 탭이고 dialogTabId 는 그 창이 뜬 탭이다. 다른 탭에 글이 같은 창이 떠 있어도 dialogTabId 의 창에만 답한다.
+        // confirm 은 글이 같은 창이 지금도 떠 있을 때만이다. 떠나기 확인(beforeunload)은 글이 늘 같아 종류만 본다
+        const { tabId, dialogTabId, kind, message, accept } = body;
         const leaving = kind === "beforeunload";
         if (
           !isString(tabId) ||
+          !isString(dialogTabId) ||
           (!leaving &&
             (kind !== "confirm" || !isString(message) || !message)) ||
           typeof accept !== "boolean"
         )
           invalid();
-        if (page?.id !== tabId) throw new ScreenFailure("page_changed");
-        for (const each of [tabId, ...family(tabId)]) {
-          const dialog = this.dialogs.current(each);
-          if (
-            dialog?.kind !== kind ||
-            (!leaving && dialog.message !== message) ||
-            !readable(each, dialog)
-          )
-            continue;
-          if (await this.dialogs.reply(each, dialog, accept)) return { tabId };
-          break;
-        }
-        throw new ScreenFailure("page_changed");
+        const dialog = this.dialogs.current(dialogTabId);
+        if (
+          page?.id !== tabId ||
+          (dialogTabId !== tabId && !family(tabId).includes(dialogTabId)) ||
+          dialog?.kind !== kind ||
+          (!leaving && dialog.message !== message) ||
+          !readable(dialogTabId, dialog)
+        )
+          throw new ScreenFailure("page_changed");
+        const answered = await this.dialogs.reply(dialogTabId, dialog, accept);
+        // 보낸 뒤 끝을 보지 못했으면 답이 됐을 수 있다. 마감을 넘긴 것과 같이 모르는 결과로 알린다
+        if (answered === "unsure") throw new ScreenFailure("timeout");
+        if (!answered) throw new ScreenFailure("page_changed");
+        return { tabId };
       }
       case "screen.frame": {
         if (!isString(body.tabId)) invalid();

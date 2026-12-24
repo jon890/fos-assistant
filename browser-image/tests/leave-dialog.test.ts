@@ -72,6 +72,7 @@ test(
       timed("screen.dialog", {
         ...RULES,
         tabId,
+        dialogTabId: tabId,
         kind: "beforeunload",
         accept,
         ...more,

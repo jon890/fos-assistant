@@ -55,6 +55,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 @RequiredArgsConstructor
 public class BrowserTabControl {
+    /** 확인 창에 답을 보내기 전에 끝난 것이 확실한 원인 code 다. 이 밖의 실패는 답했는지 모른다. */
+    private static final Set<String> DIALOG_NOT_SENT = Set.of("page_changed", "unknown_operation");
 
     /** 연 탭을 따라 올라가는 깊이의 상한이다. */
     static final int MAX_LOGIN_OPENER_DEPTH = 5;
@@ -303,20 +305,21 @@ public class BrowserTabControl {
     /**
      * 지금 화면을 막은 확인 창에 답한다. 답해도 되는 창인지와 무엇을 고를지는 부르는 쪽이 정한다. 사람이 쥐었거나 지킬 창을 모르면 보내지 않는다.
      *
-     * @param dialog 방금 읽은 창. 서비스는 이 창이 지금도 떠 있을 때만 답한다
+     * @param tab 지금 탭
+     * @param dialog 방금 읽은 창. 서비스는 이 창이 그 탭에 지금도 떠 있을 때만 답한다
      */
     public DialogAnswer answerDialog(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites, String tab, BrowserScreenLink.PageDialog dialog, boolean accept) {
         requireNotHeld(browserKey);
         RunningBrowser browser = running(browserKey).orElse(null);
         BrowserScreenLink.Rules rules = browser == null ? null : rules(browserKey, browser, scope, ownedSites).orElse(null);
-        if (rules == null || rules.excludedTabIds().contains(tab)) {
+        if (rules == null || dialog.tabId() == null || rules.excludedTabIds().contains(tab) || rules.excludedTabIds().contains(dialog.tabId())) {
             return DialogAnswer.NOT_ANSWERED;
         }
         BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
             return switch (service.answer(target, tab, dialog, accept, rules.closingAlerts())) {
                 case BrowserScreenLink.Done<Void> done -> DialogAnswer.ANSWERED;
-                case BrowserScreenLink.Refused<Void> refused -> "timeout".equals(refused.code()) ? DialogAnswer.UNSURE : DialogAnswer.NOT_ANSWERED;
+                case BrowserScreenLink.Refused<Void> refused -> DIALOG_NOT_SENT.contains(refused.code()) ? DialogAnswer.NOT_ANSWERED : DialogAnswer.UNSURE;
                 case BrowserScreenLink.Unreachable<Void> unreachable -> DialogAnswer.UNSURE;
             };
         }
@@ -330,7 +333,9 @@ public class BrowserTabControl {
         if (PageDialogs.NONE.equals(read.dialogs())) {
             return read;
         }
-        boolean allowed = rules(browserKey, browser, scope, ownedSites).filter(latest -> !latest.excludedTabIds().contains(refused.tabId())).isPresent();
+        String asking = read.dialogs().open() == null ? null : read.dialogs().open().tabId();
+        boolean allowed = rules(browserKey, browser, scope, ownedSites).filter(latest -> !latest.excludedTabIds().contains(refused.tabId())
+            && (asking == null || !latest.excludedTabIds().contains(asking))).isPresent();
         return allowed ? read : ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
     }
 

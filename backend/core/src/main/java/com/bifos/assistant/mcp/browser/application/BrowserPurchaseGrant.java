@@ -217,10 +217,16 @@ public class BrowserPurchaseGrant {
                 return Optional.empty();
             }
         }
-        boolean child = !screen.tabId().equals(payment.tab()) && tabs.directlyOpenedBy(caller.browserKey(), screen.tabId(), payment.tab());
         Instant now = tabs.screenSince(caller.browserKey()).orElse(null);
-        return payment.paymentDocument(screen.tabId(), child, tabs.openedBy(caller.browserKey(), payment.sheetTab()).orElse(null), screen.documentOpened(), screen.read().site(), now)
+        return payment.paymentDocument(screen.tabId(), openedBySubmission(caller, payment, screen.tabId()), screen.documentOpened(), screen.read().site(), now)
             ? Optional.of(payment.identitySite()) : Optional.empty();
+    }
+
+
+    /** 제출이 새로 연 하나뿐인 창이거나 그 창이 직접 연 창인가. 주문서의 탭은 아니다. */
+    private boolean openedBySubmission(McpCaller caller, SubmittedPayment payment, String tab) {
+        boolean child = !tab.equals(payment.tab()) && tabs.directlyOpenedBy(caller.browserKey(), tab, payment.tab());
+        return payment.opened(tab, child, tabs.openedBy(caller.browserKey(), payment.sheetTab()).orElse(null));
     }
 
 
@@ -283,9 +289,15 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 확인 창에 막힌 지금 탭이 사람이 승인해 맡긴 주문서이거나 그 승인한 제출이 연 결제 창인가. 이런 탭의 창에만 비서가 답한다. */
+    /**
+     * 확인 창이 뜬 탭이 사람이 승인해 맡긴 주문서이거나 그 승인한 제출이 새로 연 창인가. 이런 탭의 창에만 비서가 답한다. 주문서가 제출 전에 연 광고 창이나 함께 열려 어느
+     * 것이 결제 창인지 모르는 창에는 답하지 않는다.
+     *
+     * @param tab 창이 실제로 뜬 탭. 지금 탭은 다른 탭의 창에 함께 막히므로 지금 탭으로 판단하지 않는다. 모르면 null 이다
+     */
     public boolean answersDialog(McpCaller caller, String tab) {
-        return usesChoice(caller) && attended(caller) && (submittedTab(caller, tab)
+        return tab != null && usesChoice(caller) && attended(caller) && (waitingPayment(caller)
+            .filter(payment -> tab.equals(payment.sheetTab()) || openedBySubmission(caller, payment, tab)).isPresent()
             || tabs.screenSince(caller.browserKey()).filter(since -> preparation.assigned(caller.originExecution(), tab, since)).isPresent());
     }
 

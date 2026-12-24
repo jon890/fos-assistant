@@ -177,6 +177,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     public Reply<Void> answer(Target target, String tabId, PageDialog dialog, boolean accept, Rules rules) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("tabId", tabId);
+        body.put("dialogTabId", dialog.tabId());
         body.put("kind", dialog.kind());
         body.put("message", dialog.message());
         body.put("accept", accept);
@@ -414,7 +415,11 @@ public class BrowserServiceScreens implements BrowserScreenLink {
                 readDialog(each).ifPresent(closed::add);
             }
         }
-        return new PageDialogs(readDialog(node.path("dialog")).orElse(null), List.copyOf(closed));
+        String current = tabId(node.path("tabId")).orElse(null);
+        String asking = tabId(node.path("dialogTabId")).orElse(null);
+        PageDialog open = readDialog(node.path("dialog"))
+            .map(each -> new PageDialog(each.kind(), each.message(), asking, asking != null && !asking.equals(current))).orElse(null);
+        return new PageDialogs(open, List.copyOf(closed));
     }
 
 

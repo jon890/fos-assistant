@@ -37,7 +37,7 @@
     {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e1", "kind": "input", "label": "이름", "human": false, "state": ""}}]}}},
   "screen.act_dialog": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "failed", "steps": [
     {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e2", "kind": "button", "label": "저장", "human": false, "state": ""}}],
-    "dialog": {"kind": "confirm", "message": "저장할까요?"}}}},
+    "dialog": {"kind": "confirm", "message": "저장할까요?"}, "dialogTabId": "A"}}},
   "screen.act_covered": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "failed", "steps": [
     {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e2", "kind": "button", "label": "저장", "human": false, "state": ""}}],
     "cover": {"role": "dialog", "name": "오늘의 광고", "elements": [{"ref": "e7", "kind": "button", "label": "닫기"}]}}}},
@@ -54,7 +54,7 @@
   "tab_in_use": {"status": 409, "signed": true, "body": {"ok": false, "code": "tab_in_use"}},
   "page_changed": {"status": 409, "signed": true, "body": {"ok": false, "code": "page_changed"}},
   "tab_crashed": {"status": 409, "signed": true, "body": {"ok": false, "code": "tab_crashed", "tabId": "A"}},
-  "dialog_open": {"status": 409, "signed": true, "body": {"ok": false, "code": "dialog_open", "tabId": "A", "dialog": {"kind": "confirm", "message": "주문을 취소할까요?"}}},
+  "dialog_open": {"status": 409, "signed": true, "body": {"ok": false, "code": "dialog_open", "tabId": "A", "dialog": {"kind": "confirm", "message": "주문을 취소할까요?"}, "dialogTabId": "B"}},
   "secret_visible": {"status": 409, "signed": true, "body": {"ok": false, "code": "secret_visible"}},
   "too_large": {"status": 413, "signed": true, "body": {"ok": false, "code": "too_large"}},
   "page_unreachable": {"status": 502, "signed": true, "body": {"ok": false, "code": "page_unreachable"}}

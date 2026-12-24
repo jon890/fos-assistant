@@ -8,6 +8,7 @@ export class ScreenFailure extends Error {
     connectorId?: string;
     tabId?: string;
     dialog?: DialogView;
+    dialogTabId?: string;
     dialogs?: DialogView[];
   };
   constructor(code: ErrorCode, detail = {}) {

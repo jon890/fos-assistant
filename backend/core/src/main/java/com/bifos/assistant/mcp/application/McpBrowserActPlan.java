@@ -272,8 +272,11 @@ public class McpBrowserActPlan {
         }
         Map<String, Object> result = new LinkedHashMap<>(body);
         if (dialogs.open() != null) {
-            result.put("open_dialog", Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
-            result.put("open_dialog_notice", resources.text(BrowserToolText.NOTICE_OPEN_DIALOG));
+            PageDialog open = dialogs.open();
+            String notice = resources.text(BrowserToolText.NOTICE_OPEN_DIALOG);
+            result.put("open_dialog", open.otherTab() ? Map.of("kind", open.kind(), "text", open.message(), "other_tab", true)
+                : Map.of("kind", open.kind(), "text", open.message()));
+            result.put("open_dialog_notice", open.otherTab() ? notice + resources.text(BrowserToolText.NOTICE_OPEN_DIALOG_OTHER_TAB) : notice);
         }
         if (!dialogs.closed().isEmpty()) {
             List<Object> alerts = new ArrayList<>(body.get("closed_alerts") instanceof List<?> earlier ? earlier : List.of());

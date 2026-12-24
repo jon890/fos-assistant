@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.application.dto.DialogAnswer;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -518,6 +519,27 @@ class BrowserTabControlTest {
 
         screens.unreachable = true;
         assertThatThrownBy(() -> control.current(browser(OWNER))).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("확인 창의 답은 보내기 전에 거절된 것이 확실할 때만 답하지 않았다고 보고, 그 밖의 실패는 답했는지 모르는 것으로 보며, 어느 탭의 창인지 모르면 보내지 않는다")
+    void unknownDialogAnswerIsUnsure() {
+        var dialog = new PageDialog("confirm", "연장할까요?", "A2", true);
+        assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", new PageDialog("confirm", "연장할까요?"), true)).isEqualTo(DialogAnswer.NOT_ANSWERED);
+        assertThat(screens.calls).isEmpty();
+        assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).isEqualTo(DialogAnswer.ANSWERED);
+        assertThat(screens.calls).containsExactly("screen.dialog:A2:true");
+        for (String code : List.of("page_changed", "unknown_operation")) {
+            screens.dialogAnswer = new BrowserScreenLink.Refused<>(code, "", "", "");
+            assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).as(code).isEqualTo(DialogAnswer.NOT_ANSWERED);
+        }
+        for (String code : List.of("timeout", "chromium_unreachable", "internal")) {
+            screens.dialogAnswer = new BrowserScreenLink.Refused<>(code, "", "", "");
+            assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).as(code).isEqualTo(DialogAnswer.UNSURE);
+        }
+        screens.unreachable = true;
+        assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).isEqualTo(DialogAnswer.UNSURE);
     }
 
 

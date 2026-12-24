@@ -214,7 +214,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * 맡긴 구매의 화면을 막은 확인 창을 방금 다시 읽어 넘겨준다. 창이 없거나 이 실행이 다룰 화면이 아니면 빈 값이다. 답해도 되는 탭인지는 {@code answer} 가 본다.
+     * 맡긴 구매의 화면을 막은 확인 창을 방금 다시 읽어 넘겨준다. 만난 창이 없거나 이 실행이 다룰 화면이 아니면 빈 값이다. 답해도 되는 탭인지는 {@code answer} 가 본다.
+     * 글을 비서에게 전하는 읽기라 알림창은 닫는다. 닫지 않는 읽기에는 서비스가 창의 글을 주지 않는다. 닫은 알림창만 있으면 남은 창 없이 넘긴다.
      *
      * @param answer 창을 본 화면과 지금 플러그인이 맡는 사이트로 답을 정하고 보낸다. 화면 작업 안에서 돈다
      */
@@ -227,8 +228,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (access.turn(caller).isPresent() || ready(caller).isPresent() || sites.isEmpty()) {
                 return Optional.empty();
             }
-            ScreenRead screen = dialogScreen(caller, sites.get());
-            return screen == null || screen.dialogs().open() == null ? Optional.empty() : Optional.of(answer.apply(screen, sites.get()));
+            ScreenRead read = tabs.read(caller.browserKey(), caller.browserTabScope(), sites.get());
+            ScreenRead screen = blockedNow(caller, read) ? read : read.with(read.dialogs().closedOnly());
+            return PageDialogs.NONE.equals(screen.dialogs()) ? Optional.empty() : Optional.of(answer.apply(screen, sites.get()));
         });
     }
 
@@ -236,8 +238,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 확인 창에 막혀 읽지 못하는 지금 화면이다. 창에 막힌 것이 아니거나 그 사이 화면이 바뀌었으면 null 이다. */
     private ScreenRead dialogScreen(McpCaller caller, List<OwnedSite> sites) {
         ScreenRead screen = tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites);
+        return blockedNow(caller, screen) ? screen : null;
+    }
+
+
+    private boolean blockedNow(McpCaller caller, ScreenRead screen) {
         return screen.read().status() == PageReadStatus.DIALOG_OPEN && screen.tabId() != null
-            && tabs.current(caller.browserKey()).filter(page -> page.id().equals(screen.tabId())).isPresent() ? screen : null;
+            && tabs.current(caller.browserKey()).filter(page -> page.id().equals(screen.tabId())).isPresent();
     }
 
 

@@ -91,8 +91,13 @@ public interface BrowserScreenLink {
      *
      * @param kind {@code alert}, {@code confirm}, {@code prompt}, {@code beforeunload} 가운데 하나
      * @param message 창의 글. 비서가 읽으면 안 되는 탭의 창이거나 글이 없으면 빈 글이다
+     * @param tabId 창이 실제로 뜬 탭. 서비스가 알리지 않았거나 닫은 창이면 null 이고, 그런 창에는 비서가 답하지 않는다
+     * @param otherTab 지금 탭이 아니라 함께 멈춘 다른 탭이 띄운 창인가
      */
-    record PageDialog(String kind, String message) {
+    record PageDialog(String kind, String message, String tabId, boolean otherTab) {
+        public PageDialog(String kind, String message) {
+            this(kind, message, null, false);
+        }
     }
 
     /**
@@ -366,7 +371,8 @@ public interface BrowserScreenLink {
      * 지금 화면을 막은 창에 답한다. 서비스는 종류가 같은 창이 지금도 떠 있을 때만 답하고 아니면 {@code page_changed} 로 거절한다. {@code confirm} 은 글까지 같아야 하고, 글이 늘
      * 같은 {@code beforeunload} 는 종류만 본다. 다른 종류에는 답하지 않는다. 닿지 못해도 다시 보내지 않는다. 답했을 수 있다.
      *
-     * @param dialog 비서가 방금 읽은 창
+     * @param tabId 지금 탭
+     * @param dialog 비서가 방금 읽은 창. 서비스는 이 창이 뜬 탭 하나에만 답한다
      */
     Reply<Void> answer(Target target, String tabId, PageDialog dialog, boolean accept, Rules rules);
 

@@ -347,7 +347,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | --- | --- | --- | --- |
 | `screen.navigate` | `{ url, ownedSites }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
 | `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
-| `screen.dialog` | `{ tabId, kind, message, accept, closeAlerts, ownedSites, excludedTabIds }` | `{ tabId }`. 지금 화면을 막은 `confirm` 이나 `beforeunload` 가운데 `kind` 로 가리킨 창에 답한다. `closeAlerts` 가 참이어야 하고, [`alert` 를 닫는 조건](#사이트가-띄운-창)과 같은 탭과 사이트에서만 답한다. `busyRootTabIds` 는 와도 읽지 않으므로 지킬 창은 `excludedTabIds` 로 준다. `confirm` 은 창 글의 앞 500자까지 비교하고, 글이 늘 같은 `beforeunload` 는 종류만 본다. 다르거나 창이 없으면 `page_changed` 로 거절한다. `confirm` 에 답해도 되는지는 Control Plane 이 [구매 흐름의 설계](../../connectors/purchase-flow/design.md#주문서-작성과-제출)로 정한다. `beforeunload` 에 답을 보내는 비서 도구는 아직 없다. 이 동작이 없는 이미지로도 브라우저는 켜진다 | 다시 보내지 않는다 |
+| `screen.dialog` | `{ tabId, dialogTabId, kind, message, accept, closeAlerts, ownedSites, excludedTabIds }` | `{ tabId }`. 지금 화면을 막은 `confirm` 이나 `beforeunload` 가운데 `kind` 로 가리킨 창에 답한다. `tabId` 는 지금 탭이고 `dialogTabId` 는 창이 뜬 탭이다. 글이 같은 창이 다른 탭에 있어도 `dialogTabId` 의 창 하나에만 답한다. `closeAlerts` 가 참이어야 하고, [`alert` 를 닫는 조건](#사이트가-띄운-창)과 같은 탭과 사이트에서만 답한다. `busyRootTabIds` 는 와도 읽지 않으므로 지킬 창은 `excludedTabIds` 로 준다. `confirm` 은 창 글의 앞 500자까지 비교하고, 글이 늘 같은 `beforeunload` 는 종류만 본다. 다르거나 창이 없으면 `page_changed` 로 거절한다. 답을 보낸 뒤 연결이 끊겨 결과를 모르면 `timeout` 이다. `confirm` 에 답해도 되는지는 Control Plane 이 [구매 흐름의 설계](../../connectors/purchase-flow/design.md#주문서-작성과-제출)로 정한다. `beforeunload` 에 답을 보내는 비서 도구는 아직 없다. 이 동작이 없는 이미지로도 브라우저는 켜진다 | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
 | `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
@@ -574,7 +574,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | 창 | 비서의 읽기, 누르기, 열기가 하는 것 |
 | --- | --- |
 | `alert` | 확인으로 닫고 이어서 하며, 글을 응답의 `dialogs` 에 담는다. 동작 하나가 5개까지 닫고 그 뒤는 아래처럼 남긴다 |
-| `confirm`, `prompt`, `beforeunload` | 답하지 않고 바로 끝낸다. 시작한 단계가 없으면 `dialog_open`, 누르는 도중이면 `stopped: failed` 이고, 둘 다 `dialog` 에 종류와 글을 담는다. `beforeunload` 는 Chromium 이 글을 비워 보내므로, 확인하면 떠나며 입력이 사라지고 취소하면 남는다는 글을 대신 담는다 |
+| `confirm`, `prompt`, `beforeunload` | 답하지 않고 바로 끝낸다. 시작한 단계가 없으면 `dialog_open`, 누르는 도중이면 `stopped: failed` 이고, 둘 다 `dialog` 에 종류와 글을, `dialogTabId` 에 창이 실제로 뜬 탭을 담는다. 지금 탭이 다른 탭의 창에 막혔으면 `tabId` 와 다르다. `beforeunload` 는 Chromium 이 글을 비워 보내므로, 확인하면 떠나며 입력이 사라지고 취소하면 남는다는 글을 대신 담는다 |
 
 - **창을 아는 방법**: 시작 프로세스의 탭별 연결(DECISION40)이 열린 창을 서비스에 모두 알리고, `alert` 를 닫는 것도 그 연결이 한다. 창이 열리기 전부터 붙은 연결만 답할 수 있기 때문이다.
 - **다른 탭의 창**: 서로 연 탭이라도 `noopener` 로 열었거나 사이트가 다르면 렌더러가 달라 멈추지 않는다. 주소나 연 관계로는 알 수 없어, 다른 탭에 창이 떠 있으면 지금 탭의 렌더러에 `Page.getFrameTree` 를 보내 답이 없는지 본다. `Inspector.enable` 은 렌더러가 멈춰 있어도 브라우저 프로세스가 답해 쓸 수 없다(2026-12-22 실측). 1초 넘게 답이 없으면 막힌 것으로 보고 그 창을 처리하며, 그 전에는 닫지도 알리지도 않는다.

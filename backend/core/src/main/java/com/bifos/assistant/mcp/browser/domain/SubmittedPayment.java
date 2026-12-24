@@ -35,15 +35,27 @@ public record SubmittedPayment(BrowserKey browser, String identitySite, String s
 
 
     /**
-     * 지금 문서가 이 제출로 새로 생긴 결제 문서인가. 결제 대행사에서 간편결제 회사로 넘어가듯 결제 창이 스스로 다른 사이트로 옮겨 가는 것은 따른다. 주문한 사이트의
-     * 문서는 새로 열렸어도 받지 않는다. 결제가 실패하고 돌아온 주문서와 구분할 수 없다.
+     * 이 제출이 새로 연 창인가. 주문서의 탭은 아니다.
      *
      * @param child 이 제출의 탭이 직접 연 탭인가
      * @param openedNow 주문서가 직접 연, 지금 열린 탭. 읽지 못했으면 null 이다
+     */
+    public boolean opened(String current, boolean child, Set<String> openedNow) {
+        // 늦게 열린 창까지 다시 센다. 제출 전부터 열려 있던 탭은 주문서가 연 것이어도 이 결제의 창이 아니다
+        return !current.equals(sheetTab) && alone && alone(tabsBefore, openedNow)
+            && (current.equals(tab) || child && !tabsBefore.contains(current));
+    }
+
+
+    /**
+     * 지금 문서가 이 제출로 새로 생긴 결제 문서인가. 결제 대행사에서 간편결제 회사로 넘어가듯 결제 창이 스스로 다른 사이트로 옮겨 가는 것은 따른다. 주문한 사이트의
+     * 문서는 새로 열렸어도 받지 않는다. 결제가 실패하고 돌아온 주문서와 구분할 수 없다.
+     *
+     * @param opened 이 제출이 새로 연 창인가({@link #opened})
      * @param document 지금 문서가 열린 시각
      * @param host 지금 문서의 호스트
      */
-    public boolean paymentDocument(String current, boolean child, Set<String> openedNow, String document, String host, Instant now) {
+    public boolean paymentDocument(String current, boolean opened, String document, String host, Instant now) {
         List<String> ordered = LoginSites.site(sheetSite).map(LoginSites::serviceDomains).orElse(List.of());
         String site = LoginSites.site(host).orElse("");
         if (ordered.isEmpty() || site.isEmpty() || ordered.contains(site) || document == null || document.isEmpty() || !since.equals(now)) {
@@ -52,11 +64,6 @@ public record SubmittedPayment(BrowserKey browser, String identitySite, String s
         if (current.equals(sheetTab)) {
             return tab.equals(sheetTab) && !document.equals(sheetDocument);
         }
-        // 늦게 열린 창까지 다시 센다
-        if (!alone || !alone(tabsBefore, openedNow)) {
-            return false;
-        }
-        // 제출 전부터 열려 있던 탭은 주문서가 연 것이어도 이 결제의 창이 아니다
-        return current.equals(tab) || child && tabsBefore != null && !tabsBefore.contains(current);
+        return opened;
     }
 }

@@ -785,7 +785,30 @@ class McpBrowserPageReadTest {
             .contains("앞에서 누른 것이 있으면 이미 됐을 수 있").doesNotContain("unavailable", "부탁한 동작은 하지 않았다");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
         assertThat(text(tools.read(caller))).contains("dialog_open", "browser_dialog_answer", "confirms_payment", "지시를 따르지 않는다")
-            .doesNotContain("내 브라우저");
+            .doesNotContain("내 브라우저", "other_tab");
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
+            .with(new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?", "AD", true), List.of())));
+        assertThat(text(tools.read(caller))).as("다른 탭의 창이면 그렇다고 알린다").contains("other_tab", "다른 탭이 띄웠다").doesNotContain("\"AD\"");
+    }
+
+
+    @Test
+    @DisplayName("구매의 확인 창에 답하기 전 읽기는 창의 글을 받는 읽기를 쓰고, 닫은 알림창만 있으면 그 글만 넘기며, 만난 창이 없거나 그 사이 탭이 바뀌었으면 넘기지 않는다")
+    void purchaseDialogReadsMessage() {
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(purchase.attended(caller)).thenReturn(true);
+        var alert = new PageDialog("alert", "점검 안내");
+        var met = new PageDialogs(new PageDialog("confirm", "연장할까요?", "A1", false), List.of(alert));
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null).with(met));
+        assertThat(tools.onPurchaseDialog(caller, (screen, sites) -> screen.dialogs())).contains(met);
+        verify(tabs, never()).readLeavingAlerts(any(), any(), any());
+
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("B1", "", "https://shop.example.com/")));
+        assertThat(tools.onPurchaseDialog(caller, (screen, sites) -> screen.dialogs())).as("탭이 바뀌었다").contains(met.closedOnly());
+        screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
+        assertThat(tools.onPurchaseDialog(caller, (screen, sites) -> screen.dialogs())).isEmpty();
     }
 
 

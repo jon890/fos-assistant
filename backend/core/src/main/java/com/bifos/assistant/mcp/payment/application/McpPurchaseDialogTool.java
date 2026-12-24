@@ -3,7 +3,10 @@ package com.bifos.assistant.mcp.payment.application;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.DialogAnswer;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.OwnedSite;
+import com.bifos.assistant.mcp.application.McpBrowserActPlan;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.DialogAnswerCall;
@@ -35,9 +38,12 @@ public class McpPurchaseDialogTool {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String TO_HUMAN = "답할 수 없으면 browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 넘긴다. 결제를 이미 보냈으면 type 을 payment, stage 를 VERIFY 로 준다.";
 
+    private static final String NO_DIALOG = "맡긴 구매의 화면에 답할 확인 창이 없다. browser_page_read 로 지금 화면을 다시 확인한다.";
+
     private final McpBrowserTabTools browser;
     private final BrowserTabControl tabs;
     private final BrowserPurchaseGrant purchase;
+    private final McpBrowserTabDefinitions resources;
 
 
     public static Optional<DialogAnswerCall> callOf(JsonNode arguments) {
@@ -56,15 +62,19 @@ public class McpPurchaseDialogTool {
         if (readOnly.isPresent()) {
             return readOnly.get();
         }
-        return browser.onPurchaseDialog(caller, (screen, sites) -> answer(caller, call, screen, sites))
-            .orElseGet(() -> refused("맡긴 구매의 화면에 답할 확인 창이 없다. browser_page_read 로 지금 화면을 다시 확인한다."));
+        return browser.onPurchaseDialog(caller, (screen, sites) -> result(answer(caller, call, screen, sites), screen.dialogs().closedOnly()))
+            .orElseGet(() -> result(refused(NO_DIALOG), PageDialogs.NONE));
     }
 
 
-    private Map<String, Object> answer(McpCaller caller, DialogAnswerCall call, ScreenRead screen, List<OwnedSite> sites) {
+    private Reply answer(McpCaller caller, DialogAnswerCall call, ScreenRead screen, List<OwnedSite> sites) {
         var dialog = screen.dialogs().open();
-        if (!purchase.answersDialog(caller, screen.tabId())) {
-            return refused("사람이 구매를 승인해 맡긴 탭의 창이 아니라 답하지 않았다. " + TO_HUMAN);
+        if (dialog == null) {
+            return refused(NO_DIALOG);
+        }
+        if (!purchase.answersDialog(caller, dialog.tabId())) {
+            return refused((dialog.otherTab() ? "지금 화면이 아니라 함께 멈춘 다른 탭이 띄운 창이고, 그 탭은 " : "이 창이 뜬 탭은 ")
+                + "사람이 구매를 승인해 맡긴 탭이나 그 제출이 연 창이 아니라 답하지 않았다. " + TO_HUMAN);
         }
         if (!"confirm".equals(dialog.kind())) {
             return refused("확인과 취소를 고르는 창이 아니라 답하지 않았다. " + TO_HUMAN);
@@ -85,8 +95,8 @@ public class McpPurchaseDialogTool {
         }
         log.info("purchase dialog answered executionId={} accept={} confirmsPayment={} result={}", caller.executionId(), call.accept(), call.confirmsPayment(), result);
         return switch (result) {
-            case ANSWERED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", call.accept() ? "accepted" : "dismissed", "message",
-                "확인 창에 답했다. browser_page_read 로 화면을 다시 읽고 이어 간다." + (purchase.awaitingPayment(caller) ? " 결제 단추는 다시 누르지 않는다." : ""))));
+            case ANSWERED -> new Reply(true, Map.of("status", call.accept() ? "accepted" : "dismissed", "message",
+                "확인 창에 답했다. browser_page_read 로 화면을 다시 읽고 이어 간다." + (purchase.awaitingPayment(caller) ? " 결제 단추는 다시 누르지 않는다." : "")));
             case NOT_ANSWERED -> refused("확인 창에 답하지 못했다. browser_page_read 로 다시 읽어 창이 남아 있으면 되풀이하지 말고 넘긴다. " + TO_HUMAN);
             case UNSURE -> refused("확인 창에 답이 갔는지 모른다. 같은 답을 다시 보내지 않는다. browser_page_read 로 화면을 확인하고 창이 남아 있으면 넘긴다. " + TO_HUMAN);
         };
@@ -101,12 +111,28 @@ public class McpPurchaseDialogTool {
 
     /** 합성 화면으로 도는 평가 실행의 답이다. */
     public static Map<String, Object> unavailable() {
-        return refused("이 실행에서는 확인 창에 답할 수 없다. " + TO_HUMAN);
+        return failed(refused("이 실행에서는 확인 창에 답할 수 없다. " + TO_HUMAN).body());
     }
 
 
-    private static Map<String, Object> refused(String message) {
-        return McpToolService.jsonFailure(Map.of("status", "refused", "message", message), ToolFailureText.alternative("refused", message));
+    /** 창을 읽으며 닫은 알림창의 글을 잃지 않게 결과에 함께 담는다. */
+    private Map<String, Object> result(Reply reply, PageDialogs alerts) {
+        Map<String, Object> body = McpBrowserActPlan.withDialogs(resources, reply.body(), alerts);
+        return reply.answered() ? McpToolService.success(JSON.writeValueAsString(body)) : failed(body);
+    }
+
+
+    private static Map<String, Object> failed(Map<String, Object> body) {
+        return McpToolService.jsonFailure(body, ToolFailureText.alternative("refused", body.get("message").toString()));
+    }
+
+
+    private static Reply refused(String message) {
+        return new Reply(false, Map.of("status", "refused", "message", message));
+    }
+
+
+    private record Reply(boolean answered, Map<String, Object> body) {
     }
 
 

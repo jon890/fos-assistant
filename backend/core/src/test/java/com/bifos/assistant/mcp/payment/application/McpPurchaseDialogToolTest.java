@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.OwnedSite;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -42,7 +43,7 @@ class McpPurchaseDialogToolTest {
     private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
-    private final McpPurchaseDialogTool tool = new McpPurchaseDialogTool(browser, tabs, purchase);
+    private final McpPurchaseDialogTool tool = new McpPurchaseDialogTool(browser, tabs, purchase, new McpBrowserTabDefinitions());
     private final McpCaller caller = mock(McpCaller.class);
     private static final BrowserKey BROWSER = BrowserKeys.browser(7L);
 
@@ -59,7 +60,12 @@ class McpPurchaseDialogToolTest {
 
 
     private void shows(String kind, String message) {
-        var screen = new ScreenRead("PAY", PageRead.failed(PageReadStatus.DIALOG_OPEN), null).with(new PageDialogs(new PageDialog(kind, message), List.of()));
+        shows(new PageDialogs(new PageDialog(kind, message, "PAY", false), List.of()));
+    }
+
+
+    private void shows(PageDialogs dialogs) {
+        var screen = new ScreenRead("PAY", PageRead.failed(PageReadStatus.DIALOG_OPEN), null).with(dialogs);
         when(browser.onPurchaseDialog(eq(caller), any())).thenAnswer(call -> {
             BiFunction<ScreenRead, List<OwnedSite>, Object> answer = call.getArgument(1);
             return Optional.of(answer.apply(screen, List.of()));
@@ -83,7 +89,7 @@ class McpPurchaseDialogToolTest {
     void extendsPaymentTime() {
         assertThat(call("결제 가능 시간이 1분 남았습니다. 5분 연장하시겠습니까?", true, false)).contains("accepted", "browser_page_read");
 
-        verify(tabs).answerDialog(eq(BROWSER), any(), any(), eq("PAY"), eq(new PageDialog("confirm", EXTEND)), eq(true));
+        verify(tabs).answerDialog(eq(BROWSER), any(), any(), eq("PAY"), eq(new PageDialog("confirm", EXTEND, "PAY", false)), eq(true));
         verify(purchase, never()).claimConfirmation(any());
     }
 
@@ -131,6 +137,27 @@ class McpPurchaseDialogToolTest {
         neverAnswered();
         when(browser.onPurchaseDialog(eq(caller), any())).thenReturn(Optional.empty());
         assertThat(call(EXTEND, true, false)).contains("refused", "답할 확인 창이 없다");
+    }
+
+
+    @Test
+    @DisplayName("지금 화면이 맡긴 탭이어도 광고 탭이 띄운 같은 글의 창이면 답하지 않고 다른 탭의 창이라고 알린다")
+    void refusesDialogOfAnotherTab() {
+        shows(new PageDialogs(new PageDialog("confirm", EXTEND, "AD", true), List.of()));
+        assertThat(call(EXTEND, true, true)).contains("refused", "다른 탭이 띄운 창", "browser_handoff");
+        verify(purchase, never()).claimConfirmation(any());
+        neverAnswered();
+    }
+
+
+    @Test
+    @DisplayName("창을 읽으며 닫은 알림창의 글은 답했을 때도, 남은 창이 없을 때도 결과에 남긴다")
+    void keepsClosedAlerts() {
+        var alert = List.of(new PageDialog("alert", "쿠폰이 만료됐습니다"));
+        shows(new PageDialogs(new PageDialog("confirm", EXTEND, "PAY", false), alert));
+        assertThat(call(EXTEND, true, false)).contains("accepted", "쿠폰이 만료됐습니다").doesNotContain("open_dialog");
+        shows(new PageDialogs(null, alert));
+        assertThat(call(EXTEND, true, false)).contains("답할 확인 창이 없다", "쿠폰이 만료됐습니다");
     }
 
 
