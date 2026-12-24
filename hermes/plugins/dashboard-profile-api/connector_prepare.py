@@ -54,14 +54,12 @@ async def _guard_operation(profile, manifest, entry, body, env, prepare=False):
         _require(current.get(manifest["id"]) == entry and latest is not None
                  and latest["execution_guard_manifest_sha256"] == manifest["execution_guard_manifest_sha256"])
     fields = {field["key"]: field for field in manifest["fields"]}
-    from .connector_launch import _binding_env
     with _stage("scope"):
-        # 값이 본문으로 왔으면 값의 자리가 하나라 다시 읽지 않는다(docs/features/platform/user-secret-store/design.md).
-        # 아니면 옛 정의는 `.env` 를 다시 읽어 그 사이에 값이 바뀌지 않았는지 본다. 실행기 정의는 값이 Hermes 쪽에 없어 실패한다.
-        fresh_env = env if "values" in body else _binding_env(get_profile_dir(profile), manifest, entry)
+        # 값은 본문 `values` 하나에서만 온다. 없으면 이 앞의 `_binding_env` 가 막지만 여기서도 한 번 더 본다.
+        _require("values" in body)
         for scope in guard["scope_fields"]:
             name = fields[scope["field"]]["env"]
-            _require(bool(env.get(name)) and fresh_env.get(name) == env[name])
+            _require(bool(env.get(name)))
             if not prepare:
                 _require(body["args"].get(scope["arg"]) == env[name], "scope_arg")
     if not prepare:
