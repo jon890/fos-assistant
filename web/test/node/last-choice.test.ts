@@ -7,9 +7,11 @@ import {
   hasSelectableOptions,
   initialPick,
   liveStage,
+  missingOptionText,
   needsOptionStep,
   personStage,
   pointsLimit,
+  prefilledOptions,
   safeCommitBody,
   safeConfirmBody,
   safeLastChoice,
@@ -411,4 +413,84 @@ test("보여 주기만 하는 칸은 모양이 틀리면 그 칸만 버리고 �
   assert.throws(() =>
     parsed({ candidates: [...many, { ...many[0], id: "c20" }] }),
   );
+});
+
+/** 좌석이 여럿이고 관람권은 하나뿐인 영화 회차다 */
+const seats = (soldOut: Partial<Record<string, boolean>> = {}) =>
+  parsed({
+    candidates: [
+      {
+        ...view().candidates[0],
+        options: [
+          { id: "g7", group: "좌석", label: "G7" },
+          { id: "g8", group: "좌석", label: "G8" },
+          { id: "adult", group: "관람권", label: "성인" },
+        ].map((option) => ({
+          ...option,
+          extraKrw: 0,
+          soldOut: soldOut[option.id] ?? false,
+        })),
+      },
+    ],
+    optionIds: [],
+  }).candidates[0];
+const recommend = (optionIds: string[], candidateId = "c1") => ({
+  candidateId,
+  optionIds,
+  reason: "가운데 자리예요",
+});
+
+test("추천한 후보는 추천한 옵션을 미리 고르고 값이 하나뿐인 옵션은 추천이 없어도 고른다", () => {
+  const candidate = seats();
+  assert.deepEqual(prefilledOptions(candidate, recommend(["g8", "adult"])), {
+    좌석: "g8",
+    관람권: "adult",
+  });
+  assert.deepEqual(prefilledOptions(candidate, undefined), {
+    관람권: "adult",
+  });
+  // 다른 후보의 추천은 이 후보의 옵션을 고르지 않는다.
+  assert.deepEqual(prefilledOptions(candidate, recommend(["g8"], "c2")), {
+    관람권: "adult",
+  });
+});
+
+test("추천한 구성이 품절이거나 옵션 값과 맞지 않으면 추천한 옵션을 하나도 고르지 않는다", () => {
+  const onlyTicket = { 관람권: "adult" };
+  assert.deepEqual(
+    prefilledOptions(seats({ g8: true }), recommend(["g8", "adult"])),
+    onlyTicket,
+  );
+  assert.deepEqual(
+    prefilledOptions(seats(), recommend(["없는 좌석", "adult"])),
+    onlyTicket,
+  );
+  // 한 묶음에서 둘을 추천하면 어느 쪽인지 알 수 없다.
+  assert.deepEqual(
+    prefilledOptions(seats(), recommend(["g7", "g8", "adult"])),
+    onlyTicket,
+  );
+  // 하나뿐인 값도 품절이면 고르지 않고, 그 값이 든 추천의 좌석도 고르지 않는다.
+  assert.deepEqual(
+    prefilledOptions(seats({ adult: true }), recommend(["g8", "adult"])),
+    {},
+  );
+});
+
+test("아직 고르지 않은 옵션 묶음의 이름을 알맞은 조사로 알리고 모두 골랐으면 알리지 않는다", () => {
+  const candidate = seats();
+  assert.equal(
+    missingOptionText(candidate, { 관람권: "adult" }),
+    "좌석을 골라 주세요",
+  );
+  assert.equal(missingOptionText(candidate, {}), "좌석, 관람권을 골라 주세요");
+  assert.equal(
+    missingOptionText(candidate, { 좌석: "g7", 관람권: "adult" }),
+    null,
+  );
+  const sizes = {
+    ...candidate,
+    options: candidate.options.map((option) => ({ ...option, group: "크기" })),
+  };
+  assert.equal(missingOptionText(sizes, {}), "크기를 골라 주세요");
 });

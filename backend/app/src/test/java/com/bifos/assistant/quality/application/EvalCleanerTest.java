@@ -293,8 +293,12 @@ class EvalCleanerTest {
         seats.release(evaluation.id(), questionKey);
         turns.request(evaluation.id(), neighbourKey, neighbour, false);
         // 다른 사용자의 줄에 같은 대화 번호로 선 자리다. 평가 사용자의 정리가 건드리지 않아야 한다
-        turns.request(other.id(), "turn:999999", question, false);
-        seats.release(other.id(), "turn:999999");
+        Agent otherAgent = agentOf(other);
+        String otherKey = BrowserTurnKeys.of(execution(other, otherAgent, conversationOf(other, otherAgent), ExecutionStatus.RUNNING));
+        turns.request(other.id(), otherKey, question, false);
+        seats.release(other.id(), otherKey);
+        // 정기 훑기가 이 사이에 돌아도 아직 도는 일의 자리는 남는다. 실행 줄이 없는 열쇠면 여기서 빠진다
+        turns.refresh(other.id());
 
         boolean all = cleaner.cleanQuestion(evaluation, question, NOW.minusSeconds(60), null);
 
@@ -303,7 +307,7 @@ class EvalCleanerTest {
         assertThat(actions.findById(neighbourCard.id()).orElseThrow().handoff().closedAt()).as("다른 대화의 결제 카드").isNull();
         assertThat(turns.known(evaluation.id(), questionKey)).as("문항 대화의 자리").isFalse();
         assertThat(turns.known(evaluation.id(), neighbourKey)).as("다른 대화의 자리").isTrue();
-        assertThat(turns.known(other.id(), "turn:999999")).as("다른 사용자의 자리").isTrue();
+        assertThat(turns.known(other.id(), otherKey)).as("다른 사용자의 자리").isTrue();
     }
 
 
