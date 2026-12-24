@@ -8,7 +8,10 @@ import { createPositionStore } from "./position-store.ts";
 
 type PreparationClient = Pick<
   PositionStore,
-  "saveCollection" | "createPositionAnalysisRun"
+  | "saveCollection"
+  | "createPositionAnalysisRun"
+  | "hasAnalysisPolicy"
+  | "getAnalysisPolicy"
 >;
 type ClientFactory = () => PreparationClient;
 
@@ -16,6 +19,7 @@ export async function preparePositionAnalysis(
   candidatesPath: string,
   companyTierQueueOutputPath: string,
   analysisQueueOutputPath: string,
+  candidateContextVersion: string,
   contractVersion = 1,
   companyTierContractVersion = 1,
   createClient: ClientFactory = createPositionStore,
@@ -25,11 +29,16 @@ export async function preparePositionAnalysis(
     JSON.parse(readFileSync(resolvedCandidates, "utf8")) as unknown,
   );
   const client = createClient();
+  /** 사용자가 정책을 정한 적이 없어 이번 실행이 쓴 기본값이다. 정했으면 `null` 이다. */
+  const defaultPolicy = (await client.hasAnalysisPolicy())
+    ? null
+    : await client.getAnalysisPolicy();
   const preparation = await client.saveCollection(
     {
       schemaVersion: 2,
       analysisContractVersion: contractVersion,
       companyTierContractVersion,
+      candidateContextVersion,
       pool,
     },
     `collection:${pool.collectionRunId}`,
@@ -51,6 +60,7 @@ export async function preparePositionAnalysis(
   return {
     passed: true,
     collectionRunId: pool.collectionRunId,
+    defaultPolicy,
     companyTierRunId: companyTierQueue.companyTierRunId,
     companyTierQueuedCount: companyTierQueue.companies.length,
     analysisRunId: analysisQueue?.analysisRunId ?? null,
@@ -75,6 +85,10 @@ const spec: CliSpec = {
       value: true,
       description: "회사 tier 큐가 비었을 때 남길 분석 큐 JSON 출력",
     },
+    "--candidate-context-version": {
+      value: true,
+      description: "이번 실행의 기준 버전(candidate-context.json 의 값)",
+    },
     "--contract-version": {
       value: true,
       description: "분석 계약 버전",
@@ -95,19 +109,22 @@ if (import.meta.main) {
     const candidatesPath = options["--candidates"];
     const companyTierQueueOutputPath = options["--company-tier-queue-output"];
     const analysisQueueOutputPath = options["--analysis-queue-output"];
+    const candidateContextVersion = options["--candidate-context-version"];
     if (
       typeof candidatesPath !== "string" ||
       typeof companyTierQueueOutputPath !== "string" ||
-      typeof analysisQueueOutputPath !== "string"
+      typeof analysisQueueOutputPath !== "string" ||
+      typeof candidateContextVersion !== "string"
     ) {
       throw new Error(
-        "--candidates, --company-tier-queue-output과 --analysis-queue-output이 필요합니다.",
+        "--candidates, --company-tier-queue-output, --analysis-queue-output과 --candidate-context-version이 필요합니다.",
       );
     }
     return preparePositionAnalysis(
       candidatesPath,
       companyTierQueueOutputPath,
       analysisQueueOutputPath,
+      candidateContextVersion,
       Number(options["--contract-version"]),
       Number(options["--company-tier-contract-version"]),
     );

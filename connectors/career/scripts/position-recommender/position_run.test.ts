@@ -242,12 +242,22 @@ function analysisResult(positionId: string) {
   };
 }
 
+function candidateContext(candidateContextVersion: string) {
+  return {
+    candidateContextVersion,
+    basisKey: "position-preferences" as const,
+    basisEmpty: false,
+    applicationStateReceived: false,
+    reused: false,
+  };
+}
+
 function operations(
   overrides: Partial<PositionRunOperations> = {},
 ): PositionRunOperations {
   return {
     async prepareCandidateContext() {
-      return { candidateContextVersion: "position-preferences:v1" };
+      return candidateContext("position-preferences:v1");
     },
     async collect() {
       return 0;
@@ -257,6 +267,7 @@ function operations(
       return {
         passed: true,
         collectionRunId: "collection-1",
+        defaultPolicy: null,
         companyTierRunId: "company-tier-1",
         companyTierQueuedCount: 0,
         analysisRunId: "analysis-1",
@@ -330,7 +341,7 @@ test("collect는 후보자 맥락 확인이 실패하면 이유를 알리고 수
   const exitCode = await runPositionCommand(["collect", "--run", directory], {
     operations: operations({
       async prepareCandidateContext() {
-        throw new Error("후보자 맥락 문서가 없다: position-preferences");
+        throw new Error("--preferences 파일을 읽지 못했다");
       },
       async collect() {
         collected = true;
@@ -343,12 +354,49 @@ test("collect는 후보자 맥락 확인이 실패하면 이유를 알리고 수
 
   expect(exitCode).toBe(1);
   expect(collected).toBe(false);
-  // 스킬은 실패를 표준 오류 첫 줄로 전한다. 이유가 표준 출력으로만 나오면 어느 문서가 없는지 전하지 못한다.
+  // 스킬은 실패를 표준 오류 첫 줄로 전한다. 이유가 표준 출력으로만 나오면 어느 파일이 문제인지 전하지 못한다.
   expect(errors).toEqual([
-    "수집 전 확인 실패: 후보자 맥락 문서가 없다: position-preferences",
+    "수집 전 확인 실패: --preferences 파일을 읽지 못했다",
   ]);
-  expect(lines.join("\n")).not.toContain("후보자 맥락 문서가 없다");
+  expect(lines.join("\n")).not.toContain("--preferences");
   expect(existsSync(runDirectoryPaths(directory).analysisUpdates)).toBe(false);
+});
+
+test.each([
+  {
+    args: ["--preferences", "a.md", "--run-basis", "b.md"],
+    message: "하나만",
+  },
+  { args: ["--preferences"], message: "파일 경로가 필요" },
+  {
+    args: ["--application-state", "a.md", "--application-state", "b.md"],
+    message: "한 번만",
+  },
+])(
+  "collect는 기준 인자가 잘못되면 실행 폴더를 만들기 전에 거절한다: $args",
+  async ({ args, message }) => {
+    let created = false;
+    await expect(
+      runPositionCommand(["collect", ...args], {
+        operations: operations(),
+        createRunDirectory: () => {
+          created = true;
+          return workspace();
+        },
+        writeLine: () => undefined,
+      }),
+    ).rejects.toThrow(message);
+    expect(created).toBe(false);
+  },
+);
+
+test("기준 인자는 collect 만 받는다", async () => {
+  await expect(
+    runPositionCommand(
+      ["finalize", "--run", workspace(), "--preferences", "a.md"],
+      { operations: operations(), writeLine: () => undefined },
+    ),
+  ).rejects.toBeInstanceOf(PositionRunUsageError);
 });
 
 test("collect는 후보자 맥락 확인이 통과하면 수집한다", async () => {
@@ -361,7 +409,7 @@ test("collect는 후보자 맥락 확인이 통과하면 수집한다", async ()
     operations: operations({
       async prepareCandidateContext(paths) {
         preparedPath = paths.candidateContext;
-        return { candidateContextVersion: "position-preferences:v4" };
+        return candidateContext("position-preferences:v4");
       },
       async collect() {
         collected = true;
@@ -417,6 +465,7 @@ test.each([
           return {
             passed: true,
             collectionRunId: "collection-1",
+            defaultPolicy: null,
             companyTierRunId: "company-tier-1",
             companyTierQueuedCount: current.companyCount,
             analysisRunId: current.companyCount === 0 ? "analysis-1" : null,
@@ -458,6 +507,7 @@ test("collect는 회사 판정 큐의 실행 ID로 결과 틀을 만들고 대�
         return {
           passed: true,
           collectionRunId: "collection-1",
+          defaultPolicy: null,
           companyTierRunId: "company-tier-1",
           companyTierQueuedCount: 1,
           analysisRunId: null,
@@ -495,6 +545,7 @@ test("collect는 실패한 수집기를 진단 코드별로 알리고 판정을 
         return {
           passed: true,
           collectionRunId: "collection-1",
+          defaultPolicy: null,
           companyTierRunId: "company-tier-1",
           companyTierQueuedCount: 1,
           analysisRunId: null,

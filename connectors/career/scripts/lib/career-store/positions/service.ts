@@ -28,6 +28,7 @@ import {
   companyPreferenceSchema,
   companyTierQueueResponseSchema,
   companyTierResultsResponseSchema,
+  DEFAULT_ANALYSIS_POLICY,
   companyTierEvidenceSchema,
   companyTierSignalSchema,
   positionPreparationResponseSchema,
@@ -200,11 +201,7 @@ function groupAnalyses(
  * 쓰기는 하나의 transaction 안에서 자기 실행 행을 먼저 잠근 뒤에 진행한다.
  */
 export class PositionsService {
-  constructor(
-    private readonly repository: PositionsRepository,
-    /** 공고 분석의 기준 버전을 돌려준다. 문서가 없으면 `CANDIDATE_CONTEXT_MISSING` 으로 던진다. */
-    private readonly readContextVersion: () => string,
-  ) {}
+  constructor(private readonly repository: PositionsRepository) {}
 
   async configurePolicy(
     policy: AnalysisPolicy,
@@ -217,9 +214,16 @@ export class PositionsService {
     return policy;
   }
 
-  /** 저장된 정책을 그대로 돌려준다. 없으면 409 다. */
+  /** 실행이 쓰는 정책을 돌려준다. 정한 적이 없으면 기본값이고, 저장된 줄이 깨졌으면 409 다. */
   getPolicy(): Promise<AnalysisPolicy> {
     return this.requirePolicy(this.repository.reader());
+  }
+
+  /** 사용자가 정책을 정한 적이 있는지 알려 준다. 줄이 깨졌어도 정한 것이다. */
+  async hasPolicy(): Promise<boolean> {
+    return (
+      (await this.repository.findPolicy(this.repository.reader())) !== undefined
+    );
   }
 
   async listCompanyPreferences(): Promise<CompanyPreference[]> {
@@ -384,7 +388,7 @@ export class PositionsService {
           tx,
         );
       if (existingRun) {
-        // 재전송은 문서를 다시 읽지 않고 처음 저장할 때 tier 실행에 적은 기준 버전으로 응답한다.
+        // 재전송은 처음 저장할 때 tier 실행에 적은 기준 버전으로 응답한다.
         return this.preparationResponse(
           tx,
           existingRun.candidateContextVersion,
@@ -392,7 +396,7 @@ export class PositionsService {
           now,
         );
       }
-      const contextVersion = await this.requireContextVersion(tx);
+      const contextVersion = request.candidateContextVersion;
 
       const upserted = await this.storeCandidates(request, tx);
       await this.repository.upsertDiagnostics(
@@ -598,7 +602,7 @@ export class PositionsService {
       }
 
       // 문서를 다시 읽지 않고 같은 수집의 tier 실행 기준 버전을 이어 쓴다.
-      // 사이에 position-preferences 가 바뀌어도 회사 평가를 같은 버전으로 찾는다.
+      // 사이에 다른 기준으로 수집해도 회사 평가를 같은 버전으로 찾는다.
       const contextVersion = tierRun.candidateContextVersion;
       const selected = await this.repository.selectAnalysisQueue(
         {
@@ -783,7 +787,7 @@ export class PositionsService {
         return this.storedRecommendationResponse(stored!, tx);
       }
       // 실행 조회는 정책을 읽지 않는다. 집계에 필요한 두 버전이 실행 행에 있다.
-      // 정책을 읽으면 정책 미설정 상태의 조회가 409 로 끝나 전환 전과 달라진다.
+      // 정책이 깨져 있어도 지난 실행은 조회할 수 있어야 한다.
       const stored = await this.repository.findAnalysisRunWithItems(
         found.analysisRunId,
         tx,
@@ -800,22 +804,18 @@ export class PositionsService {
   // ------------------------------------------------------------------ 내부 흐름
 
   private async requirePolicy(tx: DbClient): Promise<AnalysisPolicy> {
-    const parsed = analysisPolicySchema.safeParse(
-      await this.repository.findPolicy(tx),
-    );
+    const stored = await this.repository.findPolicy(tx);
+    // 줄이 없을 때만 기본값을 쓴다. 깨진 줄은 사용자가 정한 값이므로 조용히 무시하지 않는다.
+    if (stored === undefined) return DEFAULT_ANALYSIS_POLICY;
+    const parsed = analysisPolicySchema.safeParse(stored);
     if (!parsed.success) {
       throw new ApiError(
         409,
         "POLICY_NOT_CONFIGURED",
-        "포지션 분석 정책이 준비되지 않았습니다.",
+        "저장된 포지션 분석 정책을 읽지 못했습니다. configure-policy 로 다시 저장합니다.",
       );
     }
     return parsed.data;
-  }
-
-  /** 공고 분석의 기준 버전은 position-preferences 문서 본문에서 계산한다. ADR-146 을 따른다. */
-  private async requireContextVersion(_tx: DbClient): Promise<string> {
-    return this.readContextVersion();
   }
 
   /** 제외 회사를 뺀 공고를 저장하고, 이번 수집에서 보이지 않은 공고를 내린다. */
@@ -1076,10 +1076,7 @@ export class PositionsService {
     const applied = items.map((item) => ({ ...item }));
     const appliedById = new Map(applied.map((item) => [item.positionId, item]));
 
-    // 정책은 새 분석의 보관 기한을 정할 때만 필요하다.
-    // 실패만 온 요청에서도 읽으면 정책 미설정 상태의 반영이 409 로 끝나 전환 전과 달라진다.
-    // 정책은 새 분석의 보관 기한을 정할 때만 필요하다.
-    // 실패만 온 요청에서도 읽으면 정책 미설정 상태의 반영이 409 로 끝나 전환 전과 달라진다.
+    // 정책은 새 분석의 보관 기한을 정할 때만 필요하다. 실패만 온 요청은 정책이 깨져 있어도 반영한다.
     const staleAfterDays =
       request.results.length === 0
         ? 0

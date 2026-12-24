@@ -27,7 +27,11 @@ import { createPositionStore } from "./position-store.ts";
 import { resolveCareerStoreRoot } from "../lib/career-store/database.ts";
 import { careerStoreFailureLine } from "../lib/career-store/errors.ts";
 import { formatSeoulIsoDate } from "../lib/date-format.ts";
-import { prepareCandidateContext } from "./candidate-context.ts";
+import {
+  prepareCandidateContext,
+  type CandidateContextInputs,
+  type CandidateContextSummary,
+} from "./candidate-context.ts";
 import { withPeriodicGc } from "./memory-relief.ts";
 import {
   isPositionSettingsCommand,
@@ -87,12 +91,16 @@ type AnalysisCommitClient = Pick<
 >;
 
 export type PositionRunOperations = {
-  /** 후보자 맥락 문서를 읽어 실행 디렉터리에 둔다. 문서가 없으면 던진다. */
+  /** 이번 명령에 준 기준과 지원 이력을 실행 디렉터리에 옮긴다. 준 파일을 읽지 못하면 던진다. */
   prepareCandidateContext(
     paths: RunDirectoryPaths,
-  ): Promise<{ candidateContextVersion: string }>;
+    inputs: CandidateContextInputs,
+  ): Promise<CandidateContextSummary>;
   collect(paths: RunDirectoryPaths): Promise<number>;
-  prepare(paths: RunDirectoryPaths): Promise<PreparationResult>;
+  prepare(
+    paths: RunDirectoryPaths,
+    candidateContextVersion: string,
+  ): Promise<PreparationResult>;
   collectEvidence?(
     paths: RunDirectoryPaths,
   ): Promise<EvidenceCollectionSummary>;
@@ -121,7 +129,7 @@ const HELP = `position_run.ts
 포지션 추천 일일 실행을 실행 디렉터리 하나로 이어 간다.
 
 Usage:
-  position_run.ts collect [--run <RUN_DIR>]
+  position_run.ts collect [--run <RUN_DIR>] [--preferences <파일> | --run-basis <파일>] [--application-state <파일>]
   position_run.ts commit-company-tiers --run <RUN_DIR>
   position_run.ts commit-analyses --run <RUN_DIR>
   position_run.ts finalize --run <RUN_DIR>
@@ -137,7 +145,7 @@ Commands:
   finalize                추천 JSON과 HTML을 만든다
   cleanup                 검증과 전달이 끝난 임시 실행 디렉터리를 정리한다
   schema                  회사 판정이나 공고 분석 결과 파일의 JSON Schema 를 출력한다
-  configure-policy        분석 정책을 저장한다. 새 저장소는 정책이 있어야 수집을 받는다
+  configure-policy        분석 정책을 저장한다. 정한 적이 없으면 기본값으로 돌고 저장하지 않는다
   configure-companies     회사별 tier 와 제외 여부를 저장한다
   exclusions              개인 공고 제외 규칙을 읽거나(get) 목록 전체를 바꾼다(put)
   check-exclusions        찾은 공고가 개인 제외 규칙과 제외 회사에 걸리는지 판정한다. 입력은 { "postings": [{ url, company, title, source?, identityHash? }] }
@@ -145,8 +153,21 @@ Commands:
 데이터는 CAREER_WORKSPACE_ROOT(없으면 /workspace/career) 아래 state/career.sqlite 에 있다.
 
 Options:
-  --run <RUN_DIR>  실행별 파일을 둘 디렉터리
-  --help           이 도움말을 보여준다`;
+  --run <RUN_DIR>             실행별 파일을 둘 디렉터리
+  --preferences <파일>        확정된 선호의 글. 이번에 바꾼 조건이 없을 때 쓴다
+  --run-basis <파일>          이번에 따를 기준 전체의 글. --preferences 와 함께 쓰지 않는다
+  --application-state <파일>  지원 이력의 글
+  --help                      이 도움말을 보여준다
+
+collect 는 작업 폴더 inputs/ 아래 position-* 폴더의 보통 파일만 받고, 실행 디렉터리에 옮긴 뒤 그 폴더를 지운다.
+파일 없이 --run 만 주면 그 실행 디렉터리에 남은 기준과 지원 이력을 다시 쓴다. 파일을 하나라도 주면 모두 새로 받은 것으로 바꾼다.`;
+
+/** `collect` 만 받는 파일 인자다. */
+const INPUT_OPTIONS = {
+  "--preferences": "preferences",
+  "--run-basis": "runBasis",
+  "--application-state": "applicationState",
+} as const satisfies Record<string, keyof CandidateContextInputs>;
 
 export function positionRunHelp(): string {
   return HELP;
@@ -156,6 +177,7 @@ function parsePositionRunArgs(argv: string[]): {
   command: PositionRunCommand | "help";
   runDirectory?: string;
   schemaName?: ResultSchemaName;
+  inputs?: CandidateContextInputs;
 } {
   if (argv.length === 0)
     throw new PositionRunUsageError("하위 명령이 필요합니다.");
@@ -176,8 +198,25 @@ function parsePositionRunArgs(argv: string[]): {
   }
 
   let runDirectory: string | undefined;
+  const inputs: CandidateContextInputs = {};
   for (let index = 1; index < argv.length; index++) {
-    const argument = argv[index];
+    const argument = argv[index]!;
+    if (command === "collect" && Object.hasOwn(INPUT_OPTIONS, argument)) {
+      const name = INPUT_OPTIONS[argument as keyof typeof INPUT_OPTIONS];
+      if (inputs[name] !== undefined) {
+        throw new PositionRunUsageError(
+          `${argument}은 한 번만 지정할 수 있습니다.`,
+        );
+      }
+      const file = argv[++index];
+      if (!file?.trim() || file.startsWith("--")) {
+        throw new PositionRunUsageError(
+          `${argument}에 파일 경로가 필요합니다.`,
+        );
+      }
+      inputs[name] = file;
+      continue;
+    }
     if (argument !== "--run") {
       throw new PositionRunUsageError(`모르는 옵션입니다: ${argument}`);
     }
@@ -196,13 +235,18 @@ function parsePositionRunArgs(argv: string[]): {
       `${command}에는 --run <RUN_DIR>이 필요합니다.`,
     );
   }
-  return { command: command as PositionRunCommand, runDirectory };
+  if (inputs.preferences !== undefined && inputs.runBasis !== undefined) {
+    throw new PositionRunUsageError(
+      "--preferences와 --run-basis는 하나만 지정할 수 있습니다. 이번에 바꾼 조건이 있으면 확정된 선호까지 합친 글을 --run-basis로 넘깁니다.",
+    );
+  }
+  return { command: command as PositionRunCommand, runDirectory, inputs };
 }
 
 /** 실제 수집과 작업 폴더 저장소를 쓰는 기본 동작이다. 테스트는 수집만 대역으로 바꿔 쓴다. */
 export const defaultOperations: PositionRunOperations = {
-  async prepareCandidateContext(paths) {
-    return prepareCandidateContext(paths, resolveCareerStoreRoot());
+  async prepareCandidateContext(paths, inputs) {
+    return prepareCandidateContext(paths, resolveCareerStoreRoot(), inputs);
   },
   async collect(paths) {
     return collectLivePostings({
@@ -214,11 +258,12 @@ export const defaultOperations: PositionRunOperations = {
       maxFailedSources: DEFAULT_MAX_FAILED_SOURCES,
     });
   },
-  async prepare(paths) {
+  async prepare(paths, candidateContextVersion) {
     return preparePositionAnalysis(
       paths.postingCandidates,
       paths.companyTierQueue,
       paths.analysisQueue,
+      candidateContextVersion,
     );
   },
   collectEvidence: collectEvidenceForRun,
@@ -333,6 +378,20 @@ export async function commitAnalysesForRun(
   return result;
 }
 
+/** 기준을 넘기는 것을 잊은 실행이 드러나게, 무엇을 받았는지 알린다. 글 내용은 내지 않는다. */
+function candidateContextLines(context: CandidateContextSummary): string[] {
+  const received = context.basisEmpty
+    ? "받지 않음. 빈 기준으로 이어 간다"
+    : context.basisKey === "position-preferences"
+      ? "확정된 선호"
+      : "이번에 따를 기준";
+  const source = context.reused ? "(이 실행 폴더에 남은 글을 다시 쓴다)" : "";
+  return [
+    `후보자 기준: ${received}${source}`,
+    `지원 이력: ${context.applicationStateReceived ? "받음" : "받지 않음"}`,
+  ];
+}
+
 export async function runPositionCommand(
   argv: string[],
   options: PositionRunOptions = {},
@@ -405,11 +464,15 @@ export async function runPositionCommand(
     rmSync(paths.companyTierQueue, { force: true });
     rmSync(paths.companyEvidence, { force: true });
     rmSync(paths.analysisQueue, { force: true });
-    rmSync(paths.candidateContext, { force: true });
     writeLine(paths.directory);
-    // 후보자 맥락 문서가 없으면 수집하지 않는다.
+    // 준 기준 파일을 읽지 못하면 수집하지 않는다. 기준을 주지 않은 것은 빈 기준으로 이어 간다.
+    let context: CandidateContextSummary;
     try {
-      const context = await operations.prepareCandidateContext(paths);
+      context = await operations.prepareCandidateContext(
+        paths,
+        parsed.inputs ?? {},
+      );
+      for (const line of candidateContextLines(context)) writeLine(line);
       writeLine(`후보자 맥락 기준 버전: ${context.candidateContextVersion}`);
     } catch (error) {
       (options.writeError ?? console.error)(
@@ -419,7 +482,14 @@ export async function runPositionCommand(
     }
     const exitCode = await withPeriodicGc(() => operations.collect(paths));
     if (exitCode !== 0) return exitCode;
-    const result = await operations.prepare(paths);
+    const result = await operations.prepare(
+      paths,
+      context.candidateContextVersion,
+    );
+    if (result.defaultPolicy)
+      writeLine(
+        `분석 정책: 정한 적이 없어 기본값을 썼다. 공고 분석 ${result.defaultPolicy.dailyAnalysisLimit}건, 회사 판정 ${result.defaultPolicy.dailyCompanyTierLimit}곳`,
+      );
     if (result.companyTierQueuedCount > 0) {
       if (operations.collectEvidence) {
         const collectEvidence = operations.collectEvidence;

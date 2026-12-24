@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { readContextDocument } from "../context.ts";
 import type { CareerDatabase } from "../database.ts";
 import { CareerStoreError } from "../errors.ts";
 import { runWithReceipt } from "../receipts.ts";
@@ -47,10 +46,7 @@ export class PositionStore {
   private readonly service: PositionsService;
 
   constructor(private readonly db: CareerDatabase) {
-    this.service = new PositionsService(
-      new PositionsRepository(db),
-      () => readContextDocument(db.root, "position-preferences").version,
-    );
+    this.service = new PositionsService(new PositionsRepository(db));
   }
 
   /** `POST /collection-runs` */
@@ -162,6 +158,11 @@ export class PositionStore {
   /** `GET /analysis-policy` */
   async getAnalysisPolicy(): Promise<AnalysisPolicy> {
     return analysisPolicySchema.parse(await this.service.getPolicy());
+  }
+
+  /** 사용자가 분석 정책을 정한 적이 있는지 알려 준다. 없으면 실행은 기본값을 쓴다. */
+  hasAnalysisPolicy(): Promise<boolean> {
+    return this.service.hasPolicy();
   }
 
   /** `GET /company-preferences` */

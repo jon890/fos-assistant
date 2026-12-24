@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { POSITION_BASIS_KEYS } from "../context.ts";
 import {
   postingCandidatePoolSchema,
   postingCandidateSchema,
@@ -33,6 +34,18 @@ export const analysisPolicySchema = z
       });
     }
   });
+
+/** 사용자가 정책을 정한 적이 없을 때만 쓰는 값이다. 저장하지 않는다. */
+export const DEFAULT_ANALYSIS_POLICY: z.infer<typeof analysisPolicySchema> = {
+  schemaVersion: 2,
+  dailyAnalysisLimit: 5,
+  prioritySlots: 3,
+  agingSlots: 2,
+  staleAfterDays: 30,
+  defaultCompanyTier: 2,
+  dailyCompanyTierLimit: 5,
+  companyTierStaleAfterDays: 90,
+};
 
 export const companyPreferenceSchema = z
   .object({
@@ -100,6 +113,12 @@ export const collectionRequestSchema = z
     schemaVersion: z.literal(2),
     analysisContractVersion: z.number().int().positive(),
     companyTierContractVersion: z.number().int().positive().default(1),
+    /** 이번 실행의 기준 버전이다. 회사 판정과 공고 분석의 재사용을 이 값으로 나눈다. */
+    candidateContextVersion: z
+      .string()
+      .regex(
+        new RegExp(`^(${POSITION_BASIS_KEYS.join("|")}):sha256:[0-9a-f]{64}$`),
+      ),
     pool: postingCandidatePoolSchema,
   })
   .strict();

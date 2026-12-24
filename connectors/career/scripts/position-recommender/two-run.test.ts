@@ -1,5 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { openCareerStore } from "../lib/career-store/database.ts";
 import {
@@ -104,8 +111,25 @@ type Queue = {
   }>;
 };
 
+/** 스킬처럼 `inputs/position-*` 폴더에 기준 파일을 쓰고 `collect` 의 인자를 돌려준다. */
+function writeInputs(root: string, inputs: Record<string, string>): string[] {
+  if (Object.keys(inputs).length === 0) return [];
+  mkdirSync(join(root, "inputs"), { recursive: true });
+  const directory = mkdtempSync(join(root, "inputs", "position-"));
+  return Object.entries(inputs).flatMap(([option, body]) => {
+    const file = join(directory, `${option.slice(2)}.md`);
+    writeFileSync(file, body);
+    return [option, file];
+  });
+}
+
 /** 실행 폴더 하나로 수집부터 리포트까지 돌리고, 분석 큐와 추천 결과를 돌려준다. */
-async function runOnce(root: string, name: string, postings: Posting[]) {
+async function runOnce(
+  root: string,
+  name: string,
+  postings: Posting[],
+  inputs: Record<string, string> = { "--preferences": "- AI 서비스 백엔드" },
+) {
   const directory = join(root, "runs", `position-recommendation-${name}`);
   mkdirSync(directory, { recursive: true });
   const paths = runDirectoryPaths(directory);
@@ -114,15 +138,15 @@ async function runOnce(root: string, name: string, postings: Posting[]) {
     operations: operationsWith(postings),
     writeLine: (line: string) => lines.push(line),
   };
-  const run = async (command: string) => {
+  const run = async (command: string, args: string[] = []) => {
     const code = await runPositionCommand(
-      [command, "--run", directory],
+      [command, "--run", directory, ...args],
       options,
     );
     expect(`${command}:${code}`, lines.join("\n")).toBe(`${command}:0`);
   };
 
-  await run("collect");
+  await run("collect", writeInputs(root, inputs));
   const companyCount = existsSync(paths.companyTierQueue)
     ? readJson<{ companies: Array<{ companyKey: string }> }>(
         paths.companyTierQueue,
@@ -171,10 +195,7 @@ async function runOnce(root: string, name: string, postings: Posting[]) {
 }
 
 test("두 번째 실행은 바뀌지 않은 공고를 다시 분석하지 않고 제외한 공고를 후보에 넣지 않는다", async () => {
-  const root = useCareerWorkspaceEnv({
-    "position-preferences": "- AI 서비스 백엔드",
-    "application-state": "- 지원 중인 곳 없음",
-  });
+  const root = useCareerWorkspaceEnv();
   const settings = join(root, "settings");
   mkdirSync(settings);
   writeJson(join(settings, "policy.json"), POLICY);
@@ -283,4 +304,79 @@ test("두 번째 실행은 바뀌지 않은 공고를 다시 분석하지 않고
   expect(db.get("SELECT COUNT(*) AS n FROM company_tier_assessments")).toEqual({
     n: 2,
   });
+});
+
+test("역할 선호와 분석 정책이 없는 새 저장소도 수집부터 리포트까지 끝나고 기본값을 알린다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const run = await runOnce(root, "new", [listing("a", "회사 A")], {});
+  expect(run.recommendation.ranking.map((entry) => entry.company)).toEqual([
+    "회사 A",
+  ]);
+  expect(run.lines).toContain("후보자 기준: 받지 않음. 빈 기준으로 이어 간다");
+  expect(run.lines).toContain("지원 이력: 받지 않음");
+  expect(run.lines).toContain(
+    "분석 정책: 정한 적이 없어 기본값을 썼다. 공고 분석 5건, 회사 판정 5곳",
+  );
+  expect(
+    openCareerStore().get("SELECT COUNT(*) AS n FROM position_analysis_policy"),
+  ).toEqual({ n: 0 });
+});
+
+test("확정, 이번 기준, 확정 순서로 돌면 마지막은 첫 분석만 다시 쓰고 기준 글은 HTML 에 없다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const postings = [listing("a", "회사 A")];
+  const confirmed = { "--preferences": "- 표지확정선호 백엔드" };
+  const first = await runOnce(root, "first", postings, confirmed);
+  const assumed = await runOnce(root, "assumed", postings, {
+    "--run-basis": "- 표지이번기준 백엔드와 프론트엔드",
+    "--application-state": "- 표지지원이력",
+  });
+  const last = await runOnce(root, "last", postings, confirmed);
+
+  expect(
+    [first, assumed, last].map((run) => run.queue.candidates.length),
+  ).toEqual([1, 1, 0]);
+  expect(last.companyCount).toBe(0);
+  expect(last.recommendation.analysisSummary).toMatchObject({
+    analyzedNowCount: 0,
+    reusedCount: 1,
+  });
+  const versions = openCareerStore()
+    .all<{ version: string }>(
+      "SELECT candidate_context_version AS version FROM position_analyses ORDER BY rowid",
+    )
+    .map((row) => row.version.split(":")[0]);
+  expect(versions).toEqual(["position-preferences", "position-run-basis"]);
+  for (const run of [first, assumed, last]) {
+    const html = readFileSync(run.paths.report, "utf8");
+    expect(html).not.toContain("표지");
+  }
+  expect(readdirSync(join(root, "inputs"))).toEqual([]);
+});
+
+test("수집이 실패한 실행 폴더를 파일 없이 다시 부르면 같은 기준으로 이어 간다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const directory = join(root, "runs", "position-recommendation-retry");
+  const lines: string[] = [];
+  const collect = (args: string[], operations: PositionRunOperations) =>
+    runPositionCommand(["collect", "--run", directory, ...args], {
+      operations,
+      writeLine: (line) => lines.push(line),
+    });
+  const operations = operationsWith([listing("a", "회사 A")]);
+  expect(
+    await collect(writeInputs(root, { "--run-basis": "- 판교" }), {
+      ...operations,
+      collect: async () => 1,
+    }),
+  ).toBe(1);
+  expect(await collect([], operations)).toBe(0);
+  const versions = lines.filter((line) =>
+    line.startsWith("후보자 맥락 기준 버전: position-run-basis:sha256:"),
+  );
+  expect(versions).toHaveLength(2);
+  expect(versions[0]).toBe(versions[1]!);
+  expect(lines).toContain(
+    "후보자 기준: 이번에 따를 기준(이 실행 폴더에 남은 글을 다시 쓴다)",
+  );
 });

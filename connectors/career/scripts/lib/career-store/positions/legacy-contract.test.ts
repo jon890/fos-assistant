@@ -25,6 +25,9 @@ const HTTP_ONLY = new Set([
   "err-07-unknown-path",
 ]);
 
+/** 기록 뒤에 결정이 바뀐 case 다. 정책이 없으면 이제 기본값으로 수집한다. `store.test.ts` 가 지금 동작을 본다. */
+const SUPERSEDED = new Set(["err-10-policy-not-configured"]);
+
 function expectedBody(path: string, body: unknown): unknown {
   if (
     path !== ANALYSIS_POLICY_PATH ||
@@ -190,18 +193,19 @@ async function send(
 afterEach(cleanupCareerWorkspaces);
 
 describe("전환 전 HTTP 계약 기록을 저장 모듈에 다시 돌린다", () => {
-  test("HTTP 계층만 보는 case 목록이 기록에 실제로 있다", () => {
+  test("돌리지 않는 case 목록이 기록에 실제로 있다", () => {
     const ids = new Set(cases.map((entry) => entry.id));
-    expect([...HTTP_ONLY].filter((id) => !ids.has(id))).toEqual([]);
+    expect([...HTTP_ONLY, ...SUPERSEDED].filter((id) => !ids.has(id))).toEqual(
+      [],
+    );
   });
 
   for (const entry of cases.filter(
-    (candidate) => !HTTP_ONLY.has(candidate.id),
+    (candidate) =>
+      !HTTP_ONLY.has(candidate.id) && !SUPERSEDED.has(candidate.id),
   )) {
     test(entry.id, async () => {
-      const { db } = createCareerWorkspace({
-        "position-preferences": "예시 선호 문장",
-      });
+      const { db } = createCareerWorkspace();
       const store = new PositionStore(db);
       for (const given of entry.given) {
         if (given.kind === "sql") {
