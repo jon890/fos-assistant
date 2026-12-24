@@ -44,9 +44,13 @@ public class TaskKnowledgeTrail {
     }
 
 
-    /** 그 대화가 읽은 참조를 중지되거나 실패한 실행의 것까지 낸다. 다음 답이 그 맥락을 이어받아 새 제안에 옮겨 적었을 수 있는지 볼 때 쓴다. */
-    public Set<String> allReadsInConversation(Long conversationId) {
-        return new HashSet<>(recorded.refsInConversationOfAnyStatus(conversationId, READ));
+    /**
+     * 그 대화가 읽은 참조를 중지되거나 실패한 실행의 것까지 낸다. 다음 답이 그 맥락을 이어받아 새 제안에 옮겨 적었을 수 있는지 볼 때 쓴다.
+     *
+     * @param since 이 시각부터 본다. null 이면 대화 전체다
+     */
+    public Set<String> allReadsInConversation(Long conversationId, Instant since) {
+        return new HashSet<>(recorded.refsInConversationOfAnyStatus(conversationId, READ, since == null ? Instant.EPOCH : since));
     }
 
 

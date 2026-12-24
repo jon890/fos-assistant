@@ -610,7 +610,8 @@ class TaskKnowledgeAdminApiTest {
 
     /** 사용자가 말해 준 사이트의 사실로 제안을 낸다. */
     private void propose(AppUser user, String site, String section, String content) {
-        assertThat(writer.submitFromExecution(current(user), new ProposalRequest(-1L, null, site, section, content, true, true))).isEqualTo(ProposalSubmission.STORED);
+        assertThat(writer.submitFromExecution(current(user), new ProposalRequest(-1L, null, null, site, section, content, true, true)))
+            .isIn(ProposalSubmission.STORED, ProposalSubmission.STORED_NOT_RETURNED);
     }
 
 

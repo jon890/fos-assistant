@@ -493,6 +493,32 @@ class McpTaskOverlayTest {
 
 
     @Test
+    @DisplayName("기본 대화에서 읽은 들은 제안의 표시는 요약이 붙는 바로 다음 session 의 새 제안까지 남고, 그다음 session 에서 확인한 제안에는 붙지 않는다")
+    void carriesHeardMarkOnlyToNextSession() throws Exception {
+        Conversation talk = conversation;
+        Conversation room = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), Instant.now()));
+        int day = 0;
+        for (int later : List.of(1, 2)) {
+            conversation = talk;
+            submit(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."), true);
+            Long id = open().getFirst().id();
+            conversation = room;
+            nextSession(++day);
+            read(site(SECTION));
+            assertThat(result("failed", null, "proposal:" + id + "@r" + memories.findById(id).orElseThrow().revision())).contains("1개");
+            for (int session = 0; session < later; session++) {
+                nextSession(++day);
+            }
+            trail.visitHost(run.id(), "https://www.coupang.com");
+
+            assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("이 사용자에게만 돌아온다");
+            assertThat(open()).singleElement().satisfies(row -> assertThat(row.includesHeard()).as("읽은 뒤 " + later + "번째 session").isEqualTo(later == 1));
+            jdbc.update("DELETE FROM memory WHERE scope = 'SERVICE' AND task_proposal IS NOT NULL");
+        }
+    }
+
+
+    @Test
     @DisplayName("사이트에서 일한 실행도 확인하지 않은 내용이 있다고 알리면 표시가 붙고, 사이트에 가지 않은 실행은 확인했다고 알려도 표시가 붙는다")
     void marksUnverifiedProposal() throws Exception {
         submit(proposal(SECTION, "위쪽 메뉴에서 내역을 연다.").put("includes_unverified", true), false);
@@ -569,7 +595,7 @@ class McpTaskOverlayTest {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         String pending = "proposal:" + open().getFirst().id() + "@r1";
         read(site(SECTION));
         assertThat(result("failed", null, pending)).contains("1개");
@@ -589,13 +615,13 @@ class McpTaskOverlayTest {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         Long id = open().getFirst().id();
         read(site(SECTION));
 
         assertThat(result("failed", null, "proposal:" + id + "@r1")).contains("1개");
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.proposerCount()).isEqualTo(1));
-        assertThat(write(proposal)).contains("공용 제안을 저장했다");
+        assertThat(write(proposal)).contains("공용 제안을 저장했다", "이 사용자에게도 돌아오지 않는다").doesNotContain("이 사용자에게만");
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.proposerCount()).isEqualTo(2));
         assertThat(read(site(SECTION))).doesNotContain("위쪽 메뉴에서");
         assertThat(readAs(other, site(SECTION))).contains("위쪽 메뉴에서");
@@ -972,6 +998,14 @@ class McpTaskOverlayTest {
     private void nextRun() {
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
+    }
+
+
+    /** 기본 대화가 그날 새 Hermes session 으로 바뀐 뒤의 첫 답이다. */
+    private void nextSession(int day) {
+        nextRun();
+        jdbc.update("UPDATE agent_execution SET started_at = TIMESTAMPADD(DAY, ?, started_at) WHERE id = ?", day, run.id());
+        jdbc.update("UPDATE conversation SET hermes_root_session_id = ? WHERE id = ?", root, conversation.id());
     }
 
 

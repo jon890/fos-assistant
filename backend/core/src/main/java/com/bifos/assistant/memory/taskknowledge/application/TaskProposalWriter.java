@@ -81,7 +81,7 @@ public class TaskProposalWriter {
         Set<String> reads = trail.readsOf(request.root());
         Set<String> seen = new HashSet<>(reads);
         if (request.conversationId() != null) {
-            seen.addAll(trail.allReadsInConversation(request.conversationId()));
+            seen.addAll(trail.allReadsInConversation(request.conversationId(), request.readsSince()));
         }
         return store(user, proposal, content.strip(), null, new Reads(reads, OwnTaskProposals.ids(seen)));
     }
@@ -203,14 +203,16 @@ public class TaskProposalWriter {
         // 확인하지 않은 내용이 든 제안을 읽었거나 대신한 글에는 그 내용이 옮겨 적혔을 수 있다. 읽은 제안이 막힘으로 닫혔어도 표시를 잇는다.
         boolean carried = replaced.stream().anyMatch(row -> row.taskProposal().includesHeard()) || readUnverified(reads, proposal);
         TaskProposal next = proposal.withHeard(proposal.heard(), proposal.includesHeard() || carried);
+        TaskProposal stored;
         if (existing == null) {
-            String base = read.isPresent() ? read.get().base() : current;
-            memories.saveAndFlush(Memory.proposedForService(next.withBase(base), content, key, clock.instant()));
+            stored = next.withBase(read.isPresent() ? read.get().base() : current);
+            memories.saveAndFlush(Memory.proposedForService(stored, content, key, clock.instant()));
         } else {
             join(existing, next, content, proposer, readCurrent ? current : existing.taskProposal().baseSection());
+            stored = existing.taskProposal();
         }
         replaced.forEach(row -> OwnTaskProposals.leave(row, proposer, clock));
-        return ProposalSubmission.STORED;
+        return OwnTaskProposals.usable(stored, now, proposer) ? ProposalSubmission.STORED : ProposalSubmission.STORED_NOT_RETURNED;
     }
 
 
@@ -243,7 +245,7 @@ public class TaskProposalWriter {
 
     /**
      * @param tree 같은 실행 트리가 읽은 참조
-     * @param proposals 같은 대화가 읽은 제안의 번호. 앞 답에서 읽은 것도 있다
+     * @param proposals 같은 대화가 {@link ProposalRequest#readsSince} 뒤에 읽은 제안의 번호. 앞 답에서 읽은 것도 있다
      */
     private record Reads(Set<String> tree, Set<Long> proposals) {
         private static final Reads NONE = new Reads(Set.of(), Set.of());

@@ -19,6 +19,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlays;
 import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
+import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -31,6 +32,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,6 +83,7 @@ public class McpTaskKnowledgeWrites {
     private final TaskKnowledge knowledge;
     private final TaskKnowledgeTrail trail;
     private final McpCaptureJudge judge;
+    private final TurnQuestions turnQuestions;
     private final TaskProposalWriter proposals;
 
 
@@ -325,10 +328,14 @@ public class McpTaskKnowledgeWrites {
                 return Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 이 실행에 보이는 절이 아니다. 절 목록: " + sections(visible.orElseThrow()),
                     "그 화면을 다루는 절의 key 로 다시 부르고, 맞는 절이 없으면 공용에 없는 새 key 를 쓴다"));
             }
+            // 기본 대화는 끝없이 이어지므로 대화 전체를 보면 한 번 읽은 표시가 영영 붙는다. 앞 session 은 요약이 지금 입력에 있어 함께 본다.
+            Instant readsSince = origin.conversationId() == null ? null : turnQuestions.followUpReadSince(origin.conversationId()).orElse(null);
             ProposalSubmission sent = proposals.submitFromExecution(caller.user(), new ProposalRequest(origin.treeRootId(), origin.conversationId(),
-                site, section, args.path("proposal").asString(), judge.spoken(caller, origin), args.path(UNVERIFIED).asBoolean()));
+                readsSince, site, section, args.path("proposal").asString(), judge.spoken(caller, origin), args.path(UNVERIFIED).asBoolean()));
             return switch (sent) {
                 case STORED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. 그 전에는 이 사용자에게만 돌아온다.");
+                case STORED_NOT_RETURNED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. "
+                    + "이 사용자가 막혔던 글이거나, 관리자가 버린 적이 있거나, 읽은 뒤 공용 절이 바뀌어서 그 전에는 이 사용자에게도 돌아오지 않는다. 그때까지 공용 절을 따른다.");
                 case EVALUATION -> Part.done("이 실행의 공용 제안은 저장하지 않았다.");
                 case ALREADY_ACCEPTED -> Part.done("같은 제안이 이미 처리됐다. 지금 공용 절을 따른다.");
                 case NOT_ALLOWED -> Part.failed(ToolFailureText.alternative("공용 제안을 저장하지 않았다. 이 실행은 그 사이트에서 일하지 않았고, 바깥 글을 읽었거나 사용자가 직접 시킨 실행이 아니다.",
