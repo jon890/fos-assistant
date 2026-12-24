@@ -49,8 +49,6 @@ import { LoginSheet, sheetField } from "./login-sheet";
 import { useLoginCard } from "./use-login-card";
 import type { LoginShared } from "./use-login-share";
 
-const noop = () => {};
-
 /**
  * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
  * 받는다. 칸을 알아보지 못하는 화면이면 큰 「화면 열기」 를 보이고, 원격 화면은 사람이 누를 때만 그 자리에 연다(스펙 DECISION64). 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
@@ -215,26 +213,6 @@ export function LoginCard({
       </ChatCardFrame>
     );
 
-  // 다른 카드에서 같은 사이트에 로그인하는 중이다. 이 카드로는 로그인하지 않으므로 누를 수 없는 단추는 막아 두고 그만두기만 받는다
-  if (state?.notice === "elsewhere")
-    return (
-      <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
-        {shown ? <Notice variant="error">{shown}</Notice> : null}
-        <LoginLine
-          mark={mark}
-          tone="busy"
-          title={`${name} 로그인하는 중이에요`}
-          sub={loginCardText(state)}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <FootLink disabled className={DISABLED_LINK}>
-            화면 열기
-          </FootLink>
-          <FootLink onClick={stopCard}>{stop.label}</FootLink>
-        </div>
-      </ChatCardFrame>
-    );
-
   if (!expanded && !screenOpen)
     return (
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
@@ -269,7 +247,6 @@ export function LoginCard({
           <LoginScreen
             handoffId={handoff.handoffId}
             screenKey={screenKey}
-            conversationId={conversationId}
             line={head.title}
             guide={stageGuide(handoff.guide, false)}
             kind={stageKind(handoff.need)}
@@ -366,10 +343,6 @@ const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "REJECTED",
 ];
 
-/** 누를 수 없는 작은 글 단추의 모양이다. */
-const DISABLED_LINK =
-  "disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50 disabled:hover:text-muted-foreground";
-
 /** 접힌 카드와 한 줄 카드의 틀이다. 테두리와 바탕은 안쪽 부품이 그린다. */
 const BARE = "mt-2 space-y-2 border-0 bg-transparent p-0";
 
@@ -445,7 +418,6 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
 export function LoginScreen({
   handoffId,
   screenKey,
-  conversationId,
   line,
   guide,
   kind,
@@ -462,7 +434,6 @@ export function LoginScreen({
    * 새 껍데기가 받아 화면이 접힌다
    */
   screenKey: number;
-  conversationId: string;
   /** 카드 머리의 제목이다 */
   line: string;
   /** 비서가 로그인 알림에 쓴 한 줄이다. 있으면 얇은 줄의 한 줄을 이 글로 바꾼다(handoff-screen 스펙 REQ7) */
@@ -486,8 +457,7 @@ export function LoginScreen({
     >
       <BrowserScreen
         key={screenKey}
-        conversationId={conversationId}
-        onOpen={noop}
+        handoffId={handoffId}
         onReopen={onReopen}
         fill
         bar={(ctx) => (
@@ -496,7 +466,6 @@ export function LoginScreen({
             line={line}
             guide={guide}
             kind={kind}
-            tools
             notice={error ? <Notice variant="error">{error}</Notice> : null}
             left={{
               label: left.label,

@@ -9,7 +9,8 @@ import {
   RETRY_INVALID,
 } from "@/lib/handoff-retry";
 import {
-  HANDOFF_TEXT,
+  HANDOFF_TITLE,
+  opensScreen,
   USER_ASKED_NOTE,
   handoffActions,
   handoffDoneHint,
@@ -58,10 +59,10 @@ export function HandoffCard({
 }) {
   // 승인 카드 없는 결제의 인증 단계와 금액을 모르는 주문서도 무엇이 떴는지를 제목으로 쓴다
   const title = needsVerification(handoff)
-    ? HANDOFF_TEXT.PAYMENT_AUTH.title
+    ? HANDOFF_TITLE.PAYMENT_AUTH
     : uncertainPaymentStage(handoff)
       ? "결제 전 화면이에요"
-      : HANDOFF_TEXT[handoff.need].title;
+      : HANDOFF_TITLE[handoff.need];
   if (onStop)
     return (
       <ChatCardFrame
@@ -94,16 +95,18 @@ export function HandoffCard({
         status={handoffSiteName(handoff) ?? "브라우저 화면"}
         actions={
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              className={touchTarget}
-              data-handoff-open={handoff.handoffId}
-              aria-expanded={screen !== null}
-              onClick={() => onOpen?.()}
-            >
-              화면 열기
-            </Button>
+            {opensScreen(handoff.need) ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className={touchTarget}
+                data-handoff-open={handoff.handoffId}
+                aria-expanded={screen !== null}
+                onClick={() => onOpen?.()}
+              >
+                화면 열기
+              </Button>
+            ) : null}
             {handoffActions(handoff.need).map((action) => (
               <Button
                 key={action.label}
@@ -234,7 +237,7 @@ function handoffLead(handoff: Handoff): string {
         : (handoff.guide ??
             "비서가 이 화면에서 더 진행하지 못했어요. 화면을 열어 비서의 설명을 보고 필요한 것을 해 주세요.");
     case "HUMAN_BROWSER":
-      return "다 쓰시면 「돌려주기」 를 눌러 주세요.";
+      return "먼저 뜬 카드에서 부탁한 일을 해 주세요.";
     // 사람이 직접 결제하는 지금 동작의 문구다. 신규 접수 전환(PR4) 뒤에는 비서가 결제 단추까지 누르고 결제 카드 대신 결제 인증 카드만 쓴다(사용자 결정 2026-12-16)
     case "PAYMENT":
       if (needsVerification(handoff))

@@ -82,70 +82,20 @@ export type Handoff = {
  */
 export const USER_ASKED_NOTE = "말씀하신 대로 화면을 넘겼어요.";
 
-/**
- * 「돌려주기」 가 그 대화의 열린 넘기기가 있을 때 보내는 글이다. `HUMAN_BROWSER` 카드의 「다 했어요」 와 같다.
- * 동작은 `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
- */
-export const HUMAN_BROWSER_DONE =
-  "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
-
-/**
- * 단계마다 카드 제목과 「다 했어요」 가 보내는 글의 가운데 문장이다. 보낼 때는 `handoffDoneText` 가 사이트 이름과 끝 말을 붙인다. 제목은 Control Plane 의 `HandoffNeed.title()` 과 같다.
- * 어휘는 `docs/adr/ADR-20261111-connector-handoff.md` 의 「결정」 이 갖는다.
- */
-export const HANDOFF_TEXT: Record<
-  HandoffNeed,
-  { title: string; done: string }
-> = {
-  LOGIN: {
-    title: "로그인 화면이 떴어요",
-    done: "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  CAPTCHA: {
-    title: "그림 글자 확인이 떴어요",
-    done: "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  DEVICE_CHECK: {
-    title: "본인 인증이 떴어요",
-    done: "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  BOT_CHECK: {
-    title: "사람 확인이 떴어요",
-    done: "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  UNEXPECTED_PAGE: {
-    title: "화면을 넘겼어요",
-    done: "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  HUMAN_BROWSER: {
-    title: "직접 쓰시는 동안 비서가 멈췄어요",
-    done: HUMAN_BROWSER_DONE,
-  },
-  CONNECTION: {
-    title: "서비스 연결이 필요해요",
-    done: "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  // 간편인증을 마친 화면은 새로 연 인증 탭에 남아 비서가 지금 화면을 다시 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
-  SIMPLE_AUTH: {
-    title: "간편인증이 필요해요",
-    done: "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.",
-  },
-  PAYMENT: {
-    title: "결제 차례예요",
-    done: "결제를 마쳤어요. 주문을 확인해 주세요.",
-  },
-  PAYMENT_AUTH: {
-    title: "결제 인증 화면이 떴어요",
-    done: "결제 인증을 마쳤어요. 주문을 확인해 주세요.",
-  },
-  TAB_CHECK: {
-    title: "주문서 결과를 확인하지 못했어요",
-    done: "탭을 확인했어요.",
-  },
-  HUMAN_STEP: {
-    title: "마지막 단추 앞에서 멈췄어요",
-    done: "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.",
-  },
+/** 단계마다 카드 제목이다. Control Plane 의 `HandoffNeed.title()` 과 같다. */
+export const HANDOFF_TITLE: Record<HandoffNeed, string> = {
+  LOGIN: "로그인 화면이 떴어요",
+  CAPTCHA: "그림 글자 확인이 떴어요",
+  DEVICE_CHECK: "본인 인증이 떴어요",
+  BOT_CHECK: "사람 확인이 떴어요",
+  UNEXPECTED_PAGE: "화면을 넘겼어요",
+  HUMAN_BROWSER: "직접 쓰시는 동안 비서가 멈췄어요",
+  CONNECTION: "서비스 연결이 필요해요",
+  SIMPLE_AUTH: "간편인증이 필요해요",
+  PAYMENT: "결제 차례예요",
+  PAYMENT_AUTH: "결제 인증 화면이 떴어요",
+  TAB_CHECK: "주문서 결과를 확인하지 못했어요",
+  HUMAN_STEP: "마지막 단추 앞에서 멈췄어요",
 };
 
 /**
@@ -155,9 +105,8 @@ export const HANDOFF_TEXT: Record<
  */
 export type HandoffOutcome = "DONE" | "STOP" | "RETRY";
 
-/** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. `CHECKING` 은 결제 넘기기를 닫고 서버가 결제 화면을 확인하는 중이다. */
+/** 닫기 API 의 답이다. 이어 가는 일은 서버가 시작한다(`RESUMED`). `CHECKING` 은 결제 넘기기를 닫고 서버가 결제 화면을 확인하는 중이다. */
 export type HandoffCloseResult =
-  | "CONTINUE"
   | "RESUMED"
   | "CONNECTED"
   | "STOPPED"
@@ -166,7 +115,6 @@ export type HandoffCloseResult =
   | "ALREADY_CLOSED";
 
 const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
-  "CONTINUE",
   "RESUMED",
   "CONNECTED",
   "STOPPED",
@@ -176,8 +124,7 @@ const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
 ];
 
 /**
- * 카드의 단추 하나다. 누르면 서버가 그 카드를 닫는다. `DONE` 은 처음 닫은 때만 `handoffDoneText` 의 글을 다음 메시지로 보낸다. `STOP` 은 글을
- * 보내지 않는다. 서버가 그 사이트 이름을 앞에 둔 안내로 비서의 짧은 마무리 답을 열고, 열지 못하면 알림 줄을 남긴다. 대화에 다른 일이 함께 있을 때 비서가
+ * 카드의 단추 하나다. 누르면 서버가 그 카드를 닫는다. `DONE` 은 처음 닫은 때만 서버가 멈춘 일을 이어 간다. `STOP` 은 서버가 그 사이트 이름을 앞에 둔 안내로 비서의 짧은 마무리 답을 열고, 열지 못하면 알림 줄을 남긴다. 대화에 다른 일이 함께 있을 때 비서가
  * "이 일" 을 다른 일로 읽고 멈추던 것을 막는다.
  */
 export type HandoffAction = {
@@ -202,41 +149,14 @@ export function handoffActions(need: HandoffNeed): HandoffAction[] {
       { label: "결제했어요", outcome: "DONE" },
       { label: "사지 않을래요", outcome: "STOP" },
     ];
-  // 사람이 가져가서 멈춘 일의 카드다. 「돌려주기」 는 서버가 그 카드로 하는 돌려주기이고 멈춘 일을 이어 간다(browser-lock 스펙 REQ7, 설계 DECISION17)
-  if (need === "HUMAN_BROWSER")
-    return [
-      { label: "돌려주기", outcome: "DONE" },
-      { label: "그만할래요", outcome: "STOP" },
-    ];
   return [
     { label: "다 했어요", outcome: "DONE" },
     { label: "그만할래요", outcome: "STOP" },
   ];
 }
 
-/** 이어 가는 글의 끝 말이다. 그 사이트의 일만 이어 가고 대화의 다른 일은 건드리지 않게 한다. */
+/** 서버가 이어 가며 대화에 남기는 글의 끝 말이다. Control Plane 의 `HandoffLoginContinuation` 과 같다. */
 export const HANDOFF_OTHERS_KEPT = "다른 일은 그대로 두세요.";
-
-/**
- * 「다 했어요」 와 「결제했어요」 가 보내는 글이다. 단계의 글 앞에 사이트 이름을 붙이고 끝에 다른 일은 두라는 말을 붙인다. 대화에 멈춘 일이 여럿이어도
- * 비서가 "멈춘 단계" 를 그 사이트의 일로 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 이 같은 모양으로 쓴다. 사이트 이름은 닫기 답의
- * `siteName` 이 있으면 그것이다. Control Plane 이 낸 로그인 카드는 플러그인 이름이 모두 같아 서버가 사이트 연결의 사이트나 남긴 탭의 주소로 정한다.
- */
-export function handoffDoneText(
-  handoff: Handoff,
-  siteName: string | null = null,
-): string {
-  return `[${siteName ?? handoff.connectorTitle}] ${HANDOFF_TEXT[handoff.need].done} ${HANDOFF_OTHERS_KEPT}`;
-}
-
-/** 닫기 답의 사이트 이름을 읽는다. 없거나 글이 아니면 null 이다. */
-export function safeHandoffCloseSite(value: unknown): string | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const siteName = (value as Record<string, unknown>).siteName;
-  return typeof siteName === "string" && siteName.trim()
-    ? siteName.trim().slice(0, 100)
-    : null;
-}
 
 /** 닫기 API 의 응답을 읽는다. 모양이 틀리면 null 이다. */
 export function safeHandoffClose(value: unknown): HandoffCloseResult | null {
@@ -248,19 +168,17 @@ export function safeHandoffClose(value: unknown): HandoffCloseResult | null {
 }
 
 /**
- * 닫기 답을 받고 이어 가는 글을 보낼지다. 이 요청이 닫았고 이어 갈 수 있을 때(`CONTINUE`)만 보낸다. 그만뒀으면(`STOPPED`) 서버가 비서의
- * 마무리 답이나 알림 줄을 남기고, 다른 창이 먼저 닫았거나 이어 갈 수 없으면 보내지 않는다.
+ * 카드에서 원격 화면을 여는 단계인가. `HUMAN_BROWSER` 는 같은 일의 다른 카드를 사람이 처리하는 동안 멈춘 것이라 열 화면이 없다. 먼저 뜬 카드를
+ * 마치면 된다.
  */
-export function handoffCloseSends(result: HandoffCloseResult): boolean {
-  return result === "CONTINUE";
+export function opensScreen(need: HandoffNeed): boolean {
+  return need !== "HUMAN_BROWSER" && need !== "CONNECTION";
 }
 
 /** 카드 본문 끝의 안내다. 단추 이름을 그대로 쓴다. */
 export function handoffDoneHint(need: HandoffNeed): string {
   if (need === "PAYMENT_AUTH")
     return "인증을 마쳤으면 「인증을 마쳤어요」를, 결제하지 않을 거면 「인증하지 않을래요」를 눌러 주세요. 결제 결과는 주문 내역으로 확인해 알려 드려요.";
-  if (need === "HUMAN_BROWSER")
-    return "직접 하던 일을 마쳤으면 「돌려주기」를, 그만둘 거면 「그만할래요」를 눌러 주세요. 돌려주면 멈춘 단계부터 이어서 해요.";
   return need === "PAYMENT"
     ? "결제했으면 「결제했어요」를, 사지 않을 거면 「사지 않을래요」를 눌러 주세요."
     : "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.";

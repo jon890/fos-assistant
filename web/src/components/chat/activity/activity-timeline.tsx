@@ -4,14 +4,8 @@ import { useState } from "react";
 import { ChevronRight, LoaderCircle } from "lucide-react";
 import { cn } from "cn";
 import type { MemoryUse } from "@/lib/memory-use-api";
-import { GiveBackButton } from "@/components/browser/give-back-button";
-import {
-  HELD_WAIT_TEXT,
-  HeldWaitNote,
-} from "@/components/browser/held-wait-note";
 import { ActivityKindIcon } from "./activity-icon";
 import { memoryLines } from "./activity-memory";
-import { giveBackKey, heldWaitOf } from "./activity-browser-wait";
 import { groupActivityItems, type ActivityGroup } from "./activity-group";
 import {
   ActivityTimelineItem,
@@ -37,8 +31,6 @@ export function ActivityTimeline({
   memoryUseActions?: MemoryUseActions;
 }) {
   const memories = memoryLines(items, memoryUses ?? []);
-  const giveBack = giveBackKey(items);
-  const held = heldWaitOf(items);
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -59,10 +51,6 @@ export function ActivityTimeline({
             item={row.item}
             memoryUses={memories.byItem.get(row.item.key)}
             memoryUseActions={memoryUseActions}
-            giveBack={row.item.key === giveBack}
-            heldConversationId={
-              held?.key === row.item.key ? held.conversationId : undefined
-            }
           />
         ) : (
           <GroupRow
@@ -72,8 +60,6 @@ export function ActivityTimeline({
             onToggle={() => toggle(row.key)}
             memories={memories.byItem}
             memoryUseActions={memoryUseActions}
-            giveBack={giveBack}
-            held={held}
           />
         ),
       )}
@@ -120,27 +106,16 @@ function GroupRow({
   onToggle,
   memories,
   memoryUseActions,
-  giveBack,
-  held,
 }: {
   row: ActivityGroup;
   open: boolean;
   onToggle(): void;
   memories: Map<string, MemoryUse[]>;
   memoryUseActions?: MemoryUseActions;
-  giveBack: string | null;
-  held: { key: string; conversationId: string | null } | null;
 }) {
   const hidesChildren = row.shown.length !== row.items.length;
   const combined = row.items.flatMap((item) => memories.get(item.key) ?? []);
   const showCombined = combined.length > 0 && (hidesChildren || !open);
-  const shownKeys = new Set(open ? row.shown.map((item) => item.key) : []);
-  const contains = (key: string | null) =>
-    key !== null && row.items.some((item) => item.key === key);
-  const showGiveBack =
-    giveBack !== null && contains(giveBack) && !shownKeys.has(giveBack);
-  const showHeld =
-    held !== null && contains(held.key) && !shownKeys.has(held.key);
   const running = row.items.some(
     (item) => item.state === "running" || item.state === "handed-off",
   );
@@ -179,13 +154,6 @@ function GroupRow({
       {showCombined ? (
         <MemoryUseList uses={combined} actions={memoryUseActions} />
       ) : null}
-      {showGiveBack ? <GiveBackButton /> : null}
-      {showHeld ? (
-        <HeldWaitNote
-          text={HELD_WAIT_TEXT}
-          conversationId={held?.conversationId ?? null}
-        />
-      ) : null}
       {open ? (
         <ol className="mt-1 flex min-w-0 flex-col gap-2">
           {row.shown.map((item) => (
@@ -194,10 +162,6 @@ function GroupRow({
               item={item}
               memoryUses={hidesChildren ? undefined : memories.get(item.key)}
               memoryUseActions={memoryUseActions}
-              giveBack={item.key === giveBack}
-              heldConversationId={
-                held?.key === item.key ? held.conversationId : undefined
-              }
             />
           ))}
         </ol>
