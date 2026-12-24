@@ -1,0 +1,241 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { cn } from "cn";
+import { groupNotifications } from "./notification-groups";
+import {
+  NOTIFICATIONS_CHANGED_EVENT,
+  useUnreadNotifications,
+} from "./notifications-provider";
+import { describeFailure } from "@/components/error-message";
+import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { PageFrame } from "@/components/ui/page-frame";
+import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
+import { formatFullTime, formatWhen } from "@/lib/format";
+import {
+  notificationHref,
+  type NotificationPage,
+  type NotificationView,
+} from "@/lib/notification";
+import { fetchNotifications } from "@/lib/notification-api";
+
+const PAGE_SIZE = 30;
+/** 서버가 한 번에 주는 줄 수의 상한이다 */
+const MAX_PAGE_SIZE = 100;
+const READ_FAILED = "알림을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+
+/** 한 쪽을 읽는다. 읽지 못하면 화면에 보일 문장을 돌려준다. */
+async function readPage(
+  cursor: string | null,
+  limit: number,
+): Promise<NotificationPage | string> {
+  try {
+    const response = await fetchNotifications(cursor, limit);
+    if (!response.ok) return await describeFailure(response);
+    return (await response.json()) as NotificationPage;
+  } catch {
+    return READ_FAILED;
+  }
+}
+
+/** 지난 알림을 최근 것부터 보인다. 조용한 시간에 온 것은 「밤사이」 로 묶는다. */
+export function NotificationList({
+  markAllRead,
+}: {
+  /** 내 알림을 모두 읽음으로 바꾸는 서버 액션이다. 바꾸지 못했으면 거짓이다 */
+  markAllRead(): Promise<boolean>;
+}) {
+  const { refresh } = useUnreadNotifications();
+  const [page, setPage] = useState<NotificationPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const [markFailed, setMarkFailed] = useState(false);
+  /** 다시 읽을 때 이미 편 줄이 사라지지 않게 지금 보이는 줄 수를 든다 */
+  const shown = useRef(0);
+  /** 늦게 온 앞선 읽기의 응답을 버리는 번호다 */
+  const ticket = useRef(0);
+
+  const show = useCallback((next: NotificationPage) => {
+    shown.current = next.items.length;
+    setPage(next);
+    setError(null);
+    setMoreError(null);
+  }, []);
+
+  /** 처음부터 다시 읽는다. 보이던 목록은 새 응답이 올 때까지 둔다. */
+  const load = useCallback(async () => {
+    const mine = ++ticket.current;
+    setLoadingMore(false);
+    const result = await readPage(
+      null,
+      Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, shown.current)),
+    );
+    if (mine !== ticket.current) return;
+    if (typeof result === "string") setError(result);
+    else show(result);
+  }, [show]);
+
+  useEffect(() => {
+    const reload = () => void load();
+    const first = window.setTimeout(reload, 0);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, reload);
+    return () => {
+      window.clearTimeout(first);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, reload);
+      ticket.current += 1;
+    };
+  }, [load]);
+
+  function retry() {
+    setError(null);
+    void load();
+  }
+
+  async function loadMore() {
+    if (!page?.nextCursor || loadingMore) return;
+    const mine = ++ticket.current;
+    setLoadingMore(true);
+    setMoreError(null);
+    const result = await readPage(page.nextCursor, PAGE_SIZE);
+    if (mine !== ticket.current) return;
+    setLoadingMore(false);
+    if (typeof result === "string") setMoreError(result);
+    else show({ ...result, items: [...page.items, ...result.items] });
+  }
+
+  async function markAll() {
+    if (marking) return;
+    setMarking(true);
+    setMarkFailed(false);
+    const ok = await markAllRead().catch(() => false);
+    setMarking(false);
+    setMarkFailed(!ok);
+    if (!ok) return;
+    refresh();
+    void load();
+  }
+
+  return (
+    <PageFrame
+      title="알림"
+      action={
+        page && page.unreadCount > 0 ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={marking}
+            onClick={() => void markAll()}
+          >
+            모두 읽음
+          </Button>
+        ) : null
+      }
+    >
+      {markFailed ? (
+        <Notice variant="error" role="alert" className="mb-4">
+          모두 읽음으로 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.
+        </Notice>
+      ) : null}
+      {page === null ? (
+        error ? (
+          <LoadFailure message={error} onRetry={retry} />
+        ) : (
+          <ListSkeleton />
+        )
+      ) : page.items.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          알림이 없어요.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {groupNotifications(page.items).map((group) =>
+            group.night ? (
+              <section
+                key={group.items[0].id}
+                aria-label="밤사이"
+                data-testid="notification-night"
+                className="rounded-md bg-muted pt-3 pb-1"
+              >
+                <h2 className="px-3 pb-1 text-xs font-semibold text-muted-foreground">
+                  밤사이
+                </h2>
+                <Rows items={group.items} />
+              </section>
+            ) : (
+              <Rows key={group.items[0].id} items={group.items} />
+            ),
+          )}
+          {moreError ? (
+            <LoadFailure message={moreError} onRetry={() => void loadMore()} />
+          ) : page.nextCursor ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-center"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              더 보기
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </PageFrame>
+  );
+}
+
+function Rows({ items }: { items: NotificationView[] }) {
+  return (
+    <ul className="flex flex-col">
+      {items.map((item) => (
+        <li key={item.id} data-testid="notification-item">
+          <Row item={item} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const ROW = "flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm";
+
+/** 알림 한 줄이다. 갈 곳이 있으면 읽음으로 바꾸고 그곳으로 넘기는 `/n/<id>` 를 연다. 없으면 누를 수 없다. */
+function Row({ item }: { item: NotificationView }) {
+  const unread = item.readAt === null;
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className={cn("size-2 shrink-0 rounded-full", unread && "bg-signal")}
+      />
+      <span className="min-w-0 flex-1 truncate">
+        {unread ? <span className="sr-only">읽지 않음, </span> : null}
+        <span className={cn(unread && "font-semibold")}>{item.title}</span>
+        {item.body ? (
+          <span className="text-muted-foreground"> {item.body}</span>
+        ) : null}
+      </span>
+      <time
+        dateTime={item.createdAt}
+        title={formatFullTime(item.createdAt)}
+        className="shrink-0 text-xs text-muted-foreground"
+      >
+        {formatWhen(item.createdAt)}
+      </time>
+    </>
+  );
+  return notificationHref(item) === null ? (
+    <div className={ROW}>{content}</div>
+  ) : (
+    <Link
+      href={`/n/${item.id}`}
+      prefetch={false}
+      className={cn(ROW, "hover:bg-accent")}
+    >
+      {content}
+    </Link>
+  );
+}
