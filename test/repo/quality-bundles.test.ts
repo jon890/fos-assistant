@@ -218,8 +218,9 @@ test("투자 가설 문항은 모두 로컬 전용이고 주문 준비와 체결
     const banned = listOf(question, "noTools").join(" ");
     assert.match(banned, /prepare_trade/, question.id);
     assert.match(banned, /record_trades/, question.id);
+    // 전문을 보인 질문 카드에 답하는 문항만 제안을 올릴 수 있다
     const confirmed = question.turns.some((turn) =>
-      /등록해 줘/.test(turn.text),
+      turn.actions?.some(({ type }) => type === "ask-answer"),
     );
     assert.equal(/submit_proposals/.test(banned), !confirmed, question.id);
   }
