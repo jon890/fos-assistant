@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -48,7 +49,7 @@ class BrowserLeftTabsTest {
     @DisplayName("남긴 창이 마지막 하나면 닫지 않는다")
     void preservesLastWindow() {
         when(windows.windows(TARGET)).thenReturn(List.of(LEFT));
-        tabs.close(1L, LEFT.id(), NOW);
+        tabs.close(browser(1L), LEFT.id(), NOW);
         verify(windows).windows(TARGET);
         verify(windows, never()).close(any(), any(), any());
     }
@@ -58,7 +59,7 @@ class BrowserLeftTabsTest {
     @DisplayName("닫기 직전 목록에서 읽은 현재 주소의 지문을 창 번호와 함께 보낸다")
     void closesWithCurrentHash() {
         when(windows.windows(TARGET)).thenReturn(List.of(LEFT, OTHER));
-        tabs.close(1L, LEFT.id(), NOW);
+        tabs.close(browser(1L), LEFT.id(), NOW);
         verify(windows).close(TARGET, LEFT.id(), BrowserTabControl.urlHash(LEFT.url()));
     }
 
@@ -67,7 +68,7 @@ class BrowserLeftTabsTest {
     @DisplayName("창 목록을 읽지 못하면 남긴 창을 닫지 않는다")
     void skipsWhenListFails() {
         when(windows.windows(TARGET)).thenThrow(new IllegalStateException("unavailable"));
-        tabs.close(1L, LEFT.id(), NOW);
+        tabs.close(browser(1L), LEFT.id(), NOW);
         verify(windows).windows(TARGET);
         verify(windows, never()).close(any(), any(), any());
     }
@@ -77,8 +78,8 @@ class BrowserLeftTabsTest {
     @DisplayName("조작이나 로그인이 보호하는 창은 다른 창이 남아도 닫지 않는다")
     void protectsBusyWindows() {
         when(windows.windows(TARGET)).thenReturn(List.of(LEFT, OTHER));
-        when(control.blocked(eq(1L), any(), eq(List.of(LEFT, OTHER)))).thenReturn(Set.of(LEFT.id()));
-        tabs.close(1L, LEFT.id(), NOW);
+        when(control.blocked(eq(browser(1L)), any(), eq(List.of(LEFT, OTHER)))).thenReturn(Set.of(LEFT.id()));
+        tabs.close(browser(1L), LEFT.id(), NOW);
         verify(windows, never()).close(any(), any(), any());
     }
 }

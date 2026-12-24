@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.domain;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,7 +23,19 @@ public final class BrowserTurnKeys {
 
     /** 그 실행이 브라우저 차례 줄에 서는 열쇠다. */
     public static String of(AgentExecution execution) {
-        return execution.subtaskId() != null ? subtask(execution.subtaskId()) : TURN + execution.treeRootId();
+        return execution.subtaskId() != null ? subtask(execution.subtaskId()) : root(execution.treeRootId());
+    }
+
+
+    /** 그 실행의 일이 쓰는 브라우저다. */
+    public static BrowserKey browser(AgentExecution execution) {
+        return new BrowserKey(execution.userId(), of(execution));
+    }
+
+
+    /** 하위 작업이 아닌 실행 트리의 열쇠다. */
+    public static String root(Long rootExecutionId) {
+        return TURN + rootExecutionId;
     }
 
 
