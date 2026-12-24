@@ -3,11 +3,13 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.PersonaService;
+import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.application.dto.PersonaSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.AutoSpecialistResult;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
@@ -42,8 +44,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>자기 트랜잭션을 두지 않는다. 부르는 단계가 저마다 잠그고 커밋하고, profile 만들기와 설치는 트랜잭션 밖의 외부 호출이다.
  * 하나로 묶으면 외부 호출 동안 잠금을 쥔다.
  *
- * <p>연결을 마친 뒤 붙은 곳이 없으면 저절로 만드는 {@link #createIfUnbound} 도 여기 있다(docs/features/connectors/connector/flow.md 의
- * 「연결 뒤 전문 에이전트에 붙이기」).
+ * <p>독립 기능 플러그인의 연결을 마친 뒤 저절로 붙이는 {@link #createIfUnbound} 도 여기 있다(docs/features/connectors/connector/flow.md 의
+ * 「연결 뒤 붙이기」).
  */
 @Slf4j
 @Service
@@ -51,6 +53,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SpecialistAgentCreator {
 
     private final AgentLifecycleService lifecycle;
+    private final AgentRepository agents;
+    private final PrimaryAgents primaryAgents;
     private final PersonaService personas;
     private final AgentDefaultToolsets toolsets;
     private final ConnectorBindingService bindingService;
@@ -63,13 +67,15 @@ public class SpecialistAgentCreator {
 
 
     /**
-     * 연결이 준비됐고 어느 에이전트에도 붙지 않았으면 「<서비스> 담당」 을 만들어 붙인다. 값 등록과 「연결 다시 확인」 은 커밋한 뒤 연결 화면의
-     * 컨트롤러가 직접 부르고, 단추 연결의 돌아오기와 대화 카드의 칸 없는 플러그인 연결은 {@link ConnectionReadyFollowUps} 가 부른다. 등록 서비스
-     * 안에서 부르지 않는 것은 그 서비스를 직접 쓰는 다른 흐름이 에이전트를 만들지 않게 하려는 것이다.
+     * 독립 기능 플러그인의 연결이 준비됐고 어느 에이전트에도 붙지 않았으면 그 기능의 에이전트에 붙인다. 어느 플러그인이 여기 오는지와 부르는 때는
+     * {@link ConnectionAttachments} 가 정한다.
+     *
+     * <p>이 연결을 떼기 전에 쓰던 에이전트가 남아 있으면 그 에이전트에 다시 붙이고, 없을 때만 「<서비스> 담당」 을 만든다. 끊었다 다시 연결할
+     * 때마다 에이전트가 늘지 않게 하려는 것이다. 다시 붙이지 못하면 새로 만들지 않고 실패로 돌려준다.
      *
      * <p>같은 연결로 두 길이 거의 같이 불려도 둘이 생기지 않게 JVM 잠금 안에서 바인딩을 다시 읽고 만든다. 외부 호출 동안 DB 잠금을 쥐지
-     * 않는다. 대화의 붙이기({@link #createOnce})도 같은 잠금을 쓴다. 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
-     * 기본 비서에만 붙은 배포 전 연결도 건너뛴다. 실패해도 연결은 그대로이고 예외를 던지지 않는다.
+     * 않는다. 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
+     * 실패해도 연결은 그대로이고 예외를 던지지 않는다.
      */
     public AutoSpecialistResult createIfUnbound(CurrentUser user, String connectorId) {
         ReentrantLock lock = autoLocks.computeIfAbsent(user.id() + ":" + connectorId, key -> new ReentrantLock());
@@ -81,6 +87,11 @@ public class SpecialistAgentCreator {
             }
             if (!unbound) {
                 return AutoSpecialistResult.skipped(AutoSpecialistResult.ALREADY_BOUND);
+            }
+            Optional<Agent> former = formerAgent(user, connectorId);
+            if (former.isPresent()) {
+                bindingService.bind(user, former.get().code(), connectorId);
+                return AutoSpecialistResult.attached(former.get().code(), former.get().name());
             }
             ConnectorManifest manifest = connectorManifests.find(connectorId).orElseThrow(ConnectorErrors::notFound);
             String name = SpecialistIntroductions.name(manifest.title());
@@ -98,32 +109,27 @@ public class SpecialistAgentCreator {
     }
 
 
-    /**
-     * 대화에서 부탁한 붙이기다. {@link #createIfUnbound} 와 같은 잠금 안에서 어디에도 붙지 않은 것을 다시 보고 만들어, 같은 부탁이 겹쳐도 하나만
-     * 생긴다.
-     *
-     * @return 그사이 연결이 풀렸거나 다른 에이전트에 붙었으면 빈 값
-     * @throws ApiException 만들거나 붙이지 못했을 때. 만든 것은 거둔 뒤다
-     */
-    public Optional<SpecialistAgent> createOnce(CurrentUser user, String connectorId, AgentIntroduction introduction) {
-        ReentrantLock lock = autoLocks.computeIfAbsent(user.id() + ":" + connectorId, key -> new ReentrantLock());
-        lock.lock();
-        try {
-            return Boolean.TRUE.equals(unbound(user, connectorId))
-                ? Optional.of(create(user, connectorId, introduction, false))
-                : Optional.empty();
-        } finally {
-            lock.unlock();
-        }
-    }
-
-
     /** 준비된 연결이 어느 에이전트에도 붙지 않았는가. 연결이 준비되지 않았으면 null 이다. */
     private Boolean unbound(CurrentUser user, String connectorId) {
         return transactions.execute(status -> connections.findByUserIdAndConnectorId(user.id(), connectorId)
             .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
             .map(found -> bindings.findByConnectionId(found.id()).isEmpty())
             .orElse(null));
+    }
+
+
+    /** 이 연결을 뗀 에이전트 가운데 지금도 붙일 수 있는 가장 최근 것이다. 기본 비서는 독립 기능의 자리가 아니라 뺀다. */
+    private Optional<Agent> formerAgent(CurrentUser user, String connectorId) {
+        List<Long> former = connections.findByUserIdAndConnectorId(user.id(), connectorId)
+            .map(ConnectorConnection::formerAgents)
+            .orElse(List.of());
+        Long primary = primaryAgents.of(user).map(Agent::id).orElse(null);
+        return former.stream()
+            .filter(id -> !id.equals(primary))
+            .map(agents::findById)
+            .flatMap(Optional::stream)
+            .filter(agent -> !agent.isDeleted() && user.id().equals(agent.ownerUserId()) && agent.visibility() == AgentVisibility.PRIVATE)
+            .findFirst();
     }
 
 

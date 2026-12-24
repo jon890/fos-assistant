@@ -1,10 +1,11 @@
 package com.bifos.assistant.connector.connection.application.dto;
 
 /**
- * 연결을 마친 뒤 전문 에이전트를 저절로 만들어 붙인 결과다(docs/features/connectors/connector/flow.md 의 「연결 뒤 전문 에이전트에 붙이기」).
+ * 연결을 마친 뒤 그 서비스를 쓸 에이전트에 저절로 붙인 결과다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」).
+ * 보통은 기본 비서이고, 독립 기능 플러그인이면 그 기능의 에이전트다.
  *
- * @param agentCode 만든 에이전트의 번호. {@code ATTACHED} 가 아니면 null
- * @param agentName 만든 에이전트의 이름. {@code ATTACHED} 가 아니면 null
+ * @param agentCode 붙인 에이전트의 번호. {@code ATTACHED} 가 아니면 null
+ * @param agentName 붙인 에이전트의 이름. {@code ATTACHED} 가 아니면 null
  * @param reason 건너뛰거나 실패한 까닭. 건너뛰면 {@code NOT_READY} 나 {@code ALREADY_BOUND}, 실패하면 오류 코드 이름이다. {@code ATTACHED}
  * 면 null
  */
@@ -13,7 +14,7 @@ public record AutoSpecialistResult(Status status, String agentCode, String agent
 
     /** 건너뛴 까닭이다. 연결이 준비되지 않았다. */
     public static final String NOT_READY = "NOT_READY";
-    /** 건너뛴 까닭이다. 그 연결이 이미 어느 에이전트에 붙었다. 기본 비서에만 붙은 배포 전 연결도 여기다. */
+    /** 건너뛴 까닭이다. 붙일 에이전트에 이미 붙었거나, 하나에만 붙는 연결이 다른 에이전트에 붙어 있다. */
     public static final String ALREADY_BOUND = "ALREADY_BOUND";
 
     public enum Status {

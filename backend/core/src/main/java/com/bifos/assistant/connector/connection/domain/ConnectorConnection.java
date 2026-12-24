@@ -237,7 +237,7 @@ public class ConnectorConnection extends CreatedAtEntity {
         if (!fields.values().equals(this.fields.values()) || !fields.secretPrefixes().equals(this.fields.secretPrefixes())) {
             this.settingsChangedAt = now;
         }
-        this.fields = fields;
+        this.fields = fields.withFormerAgentsOf(this.fields);
         this.vaultStored = vaultWritten || this.vaultStored;
         this.undeclaredTools = 0;
         this.listedTools = null;
@@ -283,7 +283,7 @@ public class ConnectorConnection extends CreatedAtEntity {
     public void reconnectRequired(Instant now) {
         now = nextRevision(now);
         this.fields = new ConnectionFields(
-            fields.values(), fields.secretPrefixes(), new ConnectionAuth(fields.auth().provider(), true));
+            fields.values(), fields.secretPrefixes(), new ConnectionAuth(fields.auth().provider(), true), fields.formerAgents());
         this.status = ConnectionStatus.PENDING;
         this.updatedAt = now;
     }
@@ -295,7 +295,22 @@ public class ConnectorConnection extends CreatedAtEntity {
      */
     public void reconnectResolved() {
         this.fields = new ConnectionFields(
-            fields.values(), fields.secretPrefixes(), new ConnectionAuth(fields.auth().provider(), false));
+            fields.values(), fields.secretPrefixes(), new ConnectionAuth(fields.auth().provider(), false), fields.formerAgents());
+    }
+
+
+    /**
+     * 이 연결을 뗀 에이전트를 적는다. 독립 기능 플러그인을 끊었다 다시 연결하면 새 에이전트를 만들지 않고 쓰던 에이전트에 다시 붙이려고
+     * 쓴다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」). 값이 바뀐 것이 아니라 revision 은 그대로 둔다.
+     */
+    public void detachedFrom(Long agentId) {
+        this.fields = fields.withDetached(agentId);
+    }
+
+
+    /** 이 연결을 뗀 에이전트의 번호다. 최근에 뗀 것이 앞이다. 지운 에이전트가 섞일 수 있다. */
+    public List<Long> formerAgents() {
+        return fields.formerAgents();
     }
 
 
@@ -331,14 +346,14 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * 바인딩을 모두 떼고 보관 파일을 지웠다. 행은 이력을 위해 남기고 칸 값과 비밀 앞부분을 비운다.
+     * 바인딩을 모두 떼고 보관 파일을 지웠다. 행은 이력을 위해 남기고 칸 값과 비밀 앞부분을 비운다. 뗀 에이전트 번호는 남긴다.
      *
      * <p>재시작 대기는 바인딩이 갖고, 뗀 바인딩은 행이 지워지므로 여기 남길 대기가 없다.
      */
     public void disconnected(Instant now) {
         now = nextRevision(now);
         this.status = ConnectionStatus.DISCONNECTED;
-        this.fields = ConnectionFields.empty();
+        this.fields = ConnectionFields.empty().withFormerAgentsOf(this.fields);
         this.vaultStored = false;
         this.undeclaredTools = 0;
         this.listedTools = null;

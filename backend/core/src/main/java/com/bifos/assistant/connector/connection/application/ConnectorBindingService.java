@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorBinding
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionsView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
+import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -196,6 +197,26 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     }
 
 
+    /**
+     * 첫 설치 호출이 실패해 남은 바인딩에 설치를 다시 보낸다({@link ConnectorBinding#installStalled}). 자동 시도라 실패하면 실패 표시를 남긴다.
+     *
+     * @return 적용한 결과. 그사이 떼어졌거나 다른 길이 이어 보냈으면 빈 값
+     */
+    Optional<ResyncOutcome> resumeInstall(CurrentUser user, String agentCode, ConnectorManifest manifest) {
+        ConnectorBindingAttempt attempt = attempts.start(() -> {
+            attempts.lockOwner(user.id());
+            Agent agent = requireOwned(user, agentCode, true);
+            return connections.findByUserIdAndConnectorId(user.id(), manifest.id())
+                .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
+                .flatMap(found -> bindings.findByAgentIdAndConnectionId(agent.id(), found.id()))
+                .filter(binding -> binding.installStalled(now()))
+                .map(binding -> attempts.begin(binding, Optional.of(manifest), true, false, false, now(), true, CycleStep.NONE))
+                .orElse(null);
+        });
+        return attempt == null ? Optional.empty() : attempts.execute(attempt);
+    }
+
+
     /** 소유자와 에이전트를 잠근 뒤 새 바인딩과 설치 입력을 함께 커밋한다. */
     private Bound bindLocked(CurrentUser user, String agentCode, String connectorId,
         Optional<ConnectorManifest> manifest, String profile, Set<String> taken) {
@@ -379,7 +400,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     /**
      * 바인딩을 profile 에서 떼고 행을 지운다. 외부 호출이 실패하면 예외를 그대로 던지고 행은 남는다.
      *
-     * <p>카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다.
+     * <p>카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다. 뗀 에이전트는 연결에 적어 다시 연결할 때 찾는다.
      */
     public void detach(ConnectorBinding binding) {
         Agent agent = binding.agent();
@@ -387,6 +408,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         String connectorId = binding.connection().connectorId();
         connector.unbindConnector(profile, connectorId, agent.sandboxOwner());
         bindings.delete(binding);
+        binding.connection().detachedFrom(agent.id());
     }
 
 

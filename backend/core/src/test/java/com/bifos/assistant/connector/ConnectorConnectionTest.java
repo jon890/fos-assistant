@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectionFieldsConverter;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -120,6 +121,38 @@ class ConnectorConnectionTest {
 
         assertThat(connection.fields().auth()).isEqualTo(ConnectionAuth.MANUAL);
         assertThat(converter.convertToDatabaseColumn(connection.fields())).doesNotContain("\"auth\"");
+    }
+
+
+    @Test
+    @DisplayName("뗀 에이전트는 JSON 왕복 뒤 최근에 뗀 순서로 남고, 해제하고 다시 등록해도 이어 간다")
+    void remembersDetachedAgentsAcrossReconnect() {
+        ConnectionFieldsConverter converter = new ConnectionFieldsConverter();
+        ConnectorConnection connection = ConnectorConnection.pending(1L, "demo-notes", CREATED);
+        connection.connected(FIELDS, LATER);
+
+        connection.detachedFrom(11L);
+        connection.detachedFrom(12L);
+        connection.detachedFrom(11L);
+        connection.disconnected(LATER);
+        connection.connected(FIELDS, LATER);
+
+        assertThat(connection.formerAgents()).containsExactly(11L, 12L);
+        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(connection.fields()))).isEqualTo(connection.fields());
+    }
+
+
+    @Test
+    @DisplayName("뗀 에이전트를 더해 열 길이를 넘으면 그 기록만 빼고 연결 값을 저장한다")
+    void dropsDetachedAgentsWhenColumnIsFull() {
+        ConnectionFieldsConverter converter = new ConnectionFieldsConverter();
+        String empty = converter.convertToDatabaseColumn(new ConnectionFields(Map.of("scope", ""), Map.of()));
+        ConnectionFields full = new ConnectionFields(
+            Map.of("scope", "x".repeat(ConnectorConnection.FIELDS_LENGTH - empty.length())), Map.of(), ConnectionAuth.MANUAL, List.of(11L));
+
+        String stored = converter.convertToDatabaseColumn(full);
+
+        assertThat(stored).hasSize(ConnectorConnection.FIELDS_LENGTH).doesNotContain("formerAgents");
     }
 
 

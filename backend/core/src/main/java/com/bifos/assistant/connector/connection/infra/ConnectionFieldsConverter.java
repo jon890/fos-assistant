@@ -4,11 +4,15 @@ import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -26,6 +30,7 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
     private static final String METHOD = "method";
     private static final String PROVIDER = "provider";
     private static final String RECONNECT_REQUIRED = "reconnectRequired";
+    private static final String FORMER_AGENTS = "formerAgents";
 
 
     @Override
@@ -42,7 +47,15 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
             // 옮기지 못한 직접 입력 연결만 표시를 둔다. 표시가 없는 직접 입력 연결은 옛 모양 그대로다.
             root.putObject(AUTH).put(METHOD, "manual").put(RECONNECT_REQUIRED, true);
         }
-        return MAPPER.writeValueAsString(root);
+        String column = MAPPER.writeValueAsString(root);
+        if (fields.formerAgents().isEmpty()) {
+            return column;
+        }
+        ArrayNode former = root.putArray(FORMER_AGENTS);
+        fields.formerAgents().forEach(former::add);
+        String remembered = MAPPER.writeValueAsString(root);
+        // 칸 값이 이미 열을 채웠으면 뗀 에이전트를 버린다. 그 기록 때문에 연결을 저장하지 못하면 안 된다.
+        return remembered.length() > ConnectorConnection.FIELDS_LENGTH ? column : remembered;
     }
 
 
@@ -53,7 +66,8 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
         }
         try {
             JsonNode root = MAPPER.readTree(column);
-            return new ConnectionFields(texts(root.get(VALUES)), texts(root.get(SECRET_PREFIXES)), auth(root.get(AUTH)));
+            return new ConnectionFields(texts(root.get(VALUES)), texts(root.get(SECRET_PREFIXES)), auth(root.get(AUTH)),
+                numbers(root.get(FORMER_AGENTS)));
         } catch (JacksonException ex) {
             // 열의 원문에는 사용자가 넣은 값이 있으므로 예외에 싣지 않는다.
             throw new IllegalStateException("connector_connection.fields is not valid JSON");
@@ -74,6 +88,19 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
             throw new IllegalStateException("connector_connection.fields.auth has an unexpected shape");
         }
         return new ConnectionAuth(provider, reconnect.booleanValue());
+    }
+
+
+    private static List<Long> numbers(JsonNode node) {
+        List<Long> result = new ArrayList<>();
+        if (node == null || node.isNull()) {
+            return result;
+        }
+        if (!node.isArray()) {
+            throw new IllegalStateException("connector_connection.fields.formerAgents has an unexpected shape");
+        }
+        node.forEach(value -> result.add(value.longValue()));
+        return result;
     }
 
 
