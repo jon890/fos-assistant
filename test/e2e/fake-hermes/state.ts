@@ -291,7 +291,7 @@ export type FakeConnectorField = {
  * 대역이 흉내 내는 플러그인 선언이다. 칸, 확인 도구, 서버 이름, 도구 이름, MCP 서버 방식만 본다.
  *
  * <p>`transport` 는 실제 대시보드 카탈로그처럼 늘 낸다. 로컬은 `stdio`, 원격은 `http` 다. 이 칸이 없으면 Control Plane 은 옛
- * 대시보드로 보고 보관 파일로 설치하므로 실제와 다른 길을 탄다(rule-64).
+ * 대시보드로 보고 보관 파일로 설치하므로 실제와 다른 길을 탄다(rule-63).
  */
 export type FakeConnector = {
   id: string;

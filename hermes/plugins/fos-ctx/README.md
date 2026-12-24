@@ -197,7 +197,7 @@ hook 은 등록 이름이 대응 파일의 `tools` 에 있는 서버를 먼저 �
 | --- | --- |
 | 주소 | 위 「운영 값」 의 플러그인 정책 주소. 운영이 준다 |
 | 인증 | 그 profile 의 MCP 토큰 |
-| 제한 시간 | 시도마다 3초(`POLICY_TIMEOUT`). 이름 대응의 `offer_tools` 에 있는 상품 고르기 카드 도구만 25초(`OFFER_POLICY_TIMEOUT`)다. Control Plane 이 판정 안에서 판매처 화면을 다시 읽기 때문이고, Hermes 의 hook callback 상한(기본 30초)보다 짧다. 연결 실패, 시간 초과, 5xx 에만 같은 판정을 한 번 더 묻는다. 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일에서는 한 번만 묻는다. 판정이 없으면 남은 횟수 0을 알리고 막는다 |
+| 제한 시간 | 시도마다 3초(`POLICY_TIMEOUT`). 이름 대응의 `offer_tools`(상품 고르기 카드)와 `prepare_tools`(금융 준비)에 있는 도구만 25초(`SLOW_POLICY_TIMEOUT`)다. Control Plane 이 판정 안에서 외부 서비스를 읽기 때문이고, Hermes 의 hook callback 상한(기본 30초)보다 짧다. 연결 실패, 시간 초과, 5xx 에만 같은 판정을 한 번 더 묻는다. 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일, `prepare_tools` 의 도구는 한 번만 묻는다. 판정이 없으면 남은 횟수 0을 알리고 막는다. `prepare_tools` 의 도구는 대신 승인 카드가 만들어졌는지 모른다는 글(`PREPARE_UNKNOWN_MESSAGE`)로 막는다 |
 | 로그 | 상태 코드나 예외 종류만 남긴다. 토큰, 서명, 인자, 응답 본문은 남기지 않는다 |
 
 막을 때는 늘 글이 든 `block` 을 돌려준다. Hermes 는 글이 없는 `block` 을 통과로 읽는다. 예외의 본문을 글에 넣지 않는다.
@@ -571,6 +571,7 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 | `session_id` | 그 호출의 session |
 | `root_session_id` | `parent_session_id` 사슬의 처음 session |
 | `tool_call_id` | 그 도구 호출의 id. Hermes 의 재시도에도 같다 |
+| `context_losses` | 그 session 의 모델이 앞에서 받은 글을 잃었을 수 있는 일의 횟수. 0 이상의 정수다. 1.42.0 부터 보낸다 |
 | `sig` | 아래 서명의 소문자 16진수 |
 
 서명은 HMAC-SHA256 이다.
@@ -584,6 +585,9 @@ hook 은 Control Plane MCP 의 모든 도구 인자에 `_fos_ctx` 를 덮어쓴�
 - `v` 는 JSON 숫자 `1` 이다. 문자열 `"1"` 은 거절한다
 - `sig` 는 소문자 16진수 64자만 받는다. 대문자가 섞이면 거절한다
 - 서명할 글에 도구 인자는 넣지 않는다
+- `context_losses` 도 서명할 글에 넣지 않는다. 이전 서버가 서명을 그대로 확인하게 하려는 것이다. 서버는 화면 읽기의 안내문을 줄일지에만 쓰고 권한 판정에 쓰지 않는다. 값이 없거나 틀리면 안내문을 온전히 보낸다
+- 횟수는 두 때에 오른다. Hermes 가 `post_compaction` hook 을 부를 때와, `browser_page_read` 의 `post_tool_call` 이 `ok` 가 아닌 `status`(`error`, `timeout`, `cancelled`, `blocked`)로 올 때다. 뒤의 것은 서버가 안내문을 돌려줬어도 연결이 끊기거나 제한 시간을 넘어 모델이 받지 못했을 수 있어서 센다. 연결이 쉬던 도구는 hook 에 이름이 `tool_call` 로 오므로 그때는 인자 안의 도구 이름을 본다
+- `compression.in_place: true` 에서는 요약해도 session 이 바뀌지 않아 session 번호로는 알 수 없다
 
 서명을 맞춰 보는 값이다. Python `hmac` 으로 계산했고 구현과 무관한 기대값이다. 토큰은 가짜 값이다.
 
@@ -655,7 +659,7 @@ v1.0.8 소스를 읽어 확인했다. 실제 실행으로 확인하는 절차는
 | `subagent_start` hook 은 자식을 만드는 `_build_children` 안에서 부모 스레드가 부른다. 인자는 `parent_session_id`, `parent_turn_id`, `parent_subagent_id`, `child_session_id`, `child_subagent_id`, `child_role`, `child_goal` 이다 | [`agent/subagents/spawn.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/subagents/spawn.py) 의 `_build_child_agent` 끝. `_build_children` 이 자식마다 부른다 |
 | 그 hook 은 제한 시간 목록에 없어 끝날 때까지 기다린다. 자식은 `_build_children` 이 모든 자식을 만든 뒤에야 `_run_batch` 로 돌기 시작한다 | [`hermes_cli/plugins_dispatch.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_dispatch.py) 의 `_HOOK_TIMEOUT_BOUNDED_HOOKS`, `delegate_task` 의 호출 순서 |
 | hook 이 예외를 던져도 Hermes 는 삼키고 자식을 그대로 돌린다 | 같은 자리의 `_quiet("subagent_start hook invocation failed")` |
-| 압축 뒤에 관찰용 hook `post_compaction` 이 새 session 과 옛 session 번호를 준다. fos-ctx 는 아직 쓰지 않는다 | [`hermes_cli/plugins.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins.py) 의 `VALID_HOOKS` |
+| 요약, 옛 도구 결과 비우기, 공급자가 한 압축이 끝날 때마다 관찰용 hook `post_compaction` 을 부른다. `session_id` 는 지금 대화를 가진 session 이고 `old_session_id` 는 압축으로 session 이 바뀌었을 때의 옛 번호다 | [`agent/compaction_events.py`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/compaction_events.py) 의 `fire_post_compaction` |
 
 Control Plane 은 `/v1/runs` 에 `session_id` 만 보낸다. 그래서 **모델이 부른 하위 에이전트는 부모 FOS 실행이 끝난 뒤에도 돈다.**
 부모 실행의 `RUNNING` 으로 요청자를 찾으면 그 뒤의 호출은 거절되거나 같은 대화의 다음 turn 에 붙는다.
