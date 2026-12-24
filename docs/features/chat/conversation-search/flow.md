@@ -4,36 +4,11 @@
 
 대조: 2026-12-24 (main 80eecbf5)
 
-아직 구현하지 않았다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md)가 갖는다.
+5번부터 13번까지 구현했다. 14번은 링크가 새 창으로 열리고, 같은 창에서 그 자리로 가는 화면은 아직 없다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md)가 갖는다.
 
-## 지금
+## 지금 흐름
 
-```mermaid
----
-config:
-  look: handDrawn
----
-flowchart TD
-  ask[1 지난번에 얘기한 그 식당 어디였지]:::human
-  input[2 지금 session 과 어제까지의 요약, 기억을 넣는다]:::cp
-  know{3 가진 것으로 답할 수 있나}:::llm
-  answer[4 답한다]:::web
-  lost[5 모른다고 하거나 다시 설명해 달라고 한다]:::web
-  scroll[6 사용자가 화면을 위로 올려 직접 찾는다]:::human
-
-  ask --> input --> know
-  know -- "있음: {답}" --> answer
-  know -- "없음: {되묻는 글}" --> lost --> scroll
-
-  classDef web fill:#dbeafe,stroke:#1d4ed8
-  classDef cp fill:#dcfce7,stroke:#15803d
-  classDef llm fill:#ffedd5,stroke:#c2410c
-  classDef human fill:#f5f5f4,stroke:#44403c
-```
-
-## 바꿀 흐름
-
-회색 점선이 새로 만드는 칸이다.
+회색 점선이 아직 만들지 않은 칸이다.
 
 ```mermaid
 ---
@@ -46,16 +21,16 @@ flowchart TD
   know{3 가진 것으로 답할 수 있나}:::llm
   answer[4 답한다]:::web
   gate{5 요청자의 비서 대화나 예약 작업인가}:::rule
-  refuse[거절한다. 대화를 읽지 않는다]:::future
-  search[6 요청자의 대화만 최근 것부터 풀어 가며 찾는다]:::future
+  refuse[거절한다. 대화를 읽지 않는다]:::cp
+  search[6 요청자의 대화만 최근 것부터 풀어 가며 찾는다]:::cp
   pick{7 맞는 이야기가 있나}:::llm
   own{8 지금도 요청자의 지우지 않은 메시지인가}:::rule
-  none[없는 번호와 같은 응답을 준다]:::future
-  read[9 그 자리 앞뒤의 글을 자료로 돌려준다]:::future
+  none[없는 번호와 같은 응답을 준다]:::cp
+  read[9 그 자리 앞뒤의 글을 자료로 돌려준다]:::cp
   enough{10 하나로 정할 수 있나}:::llm
-  cited[11 날짜와 링크를 붙여 답한다]:::future
-  choose[12 후보를 셋까지 날짜와 함께 보이고 묻는다]:::future
-  missing[13 어디까지 찾았는지 말하고 단서를 묻는다]:::future
+  cited[11 날짜와 링크를 붙여 답한다]:::web
+  choose[12 후보를 셋까지 날짜와 함께 보이고 묻는다]:::web
+  missing[13 어디까지 찾았는지 말하고 단서를 묻는다]:::web
   jump[14 링크를 누르면 그 메시지 자리로 간다]:::future
 
   ask --> input --> know
@@ -81,7 +56,7 @@ flowchart TD
   classDef human fill:#f5f5f4,stroke:#44403c
 ```
 
-파랑은 화면, 초록은 지금의 Control Plane, 남색은 서버 규칙, 주황은 모델의 판단, 회색 실선은 사람이다.
+파랑은 화면, 초록은 Control Plane, 남색은 서버 규칙, 주황은 모델의 판단, 회색 실선은 사람이다.
 
 | 단계 | 맡는 층 | 자세한 절 |
 | --- | --- | --- |

@@ -13,6 +13,7 @@ flowchart TD
   ask[1 사용자가 대화에서 질문하거나 부탁한다]:::web
   assemble[2 요약 구역, 질문과 관련된 기억, 색인을 골라 실행에 넣는다]:::cp
   run[3 비서가 답하며 필요한 기억 본문을 찾아 읽는다]:::hermes
+  past[3-1 그래도 없고 앞 이야기를 가리키면 지난 대화를 찾아 읽는다]:::cp
   site[4 사이트 일이면 개인 요령과 공용 playbook 을 읽는다]:::cp
   keep{5 앞으로도 쓸 사실이나 작업 방식이 생겼나}:::hermes
   write[6 기억, 지식 문서, 개인 요령 쓰기 도구를 부른다]:::hermes
@@ -29,6 +30,7 @@ flowchart TD
   seed[처음 채우기. 예약을 멈췄다]:::future
 
   ask --> assemble --> run
+  run <--> past
   run <--> site
   run --> keep
   keep -- 아니오 --> shown
@@ -63,6 +65,7 @@ flowchart TD
 | 1 대화에서 질문하기 | 화면 | [기본 대화](../features/chat/single-chat-ui/README.md) |
 | 2 기억 고르고 넣기 | Control Plane | [기억 흐름의 범위와 조립](../features/memory/memory/flow.md#범위와-조립), [요약 구역](../features/memory/memory/flow.md#요약-구역), [질문과 관련된 기억 구역](../features/memory/memory/flow.md#질문과-관련된-기억-구역) |
 | 3 본문 찾고 읽기 | Hermes, Control Plane | [기억 흐름의 Memory 본문을 읽는 길](../features/memory/memory/flow.md#memory-본문을-읽는-길), [지식 문서](../features/memory/memory/flow.md#지식-문서) |
+| 3-1 지난 대화 찾기 | Control Plane, Hermes | [지난 대화 찾기 흐름](../features/chat/conversation-search/flow.md#지금-흐름) |
 | 4 작업 지식 읽기 | Control Plane | [작업 지식 흐름의 개인 요령 남기고 다시 쓰기](../features/memory/task-knowledge/flow.md#개인-요령-남기고-다시-쓰기) |
 | 5 남길 것 고르기 | Hermes | [기억 저장 기준과 자동 정리](../features/memory/memory-capture-rules/README.md#지금-동작), [개인 지식 그래프 흐름의 지금 동작](../features/proactive/personal-knowledge/flow.md#지금-동작) |
 | 6 쓰기 도구 부르기 | Hermes, Control Plane | [기억 흐름의 에이전트가 기억을 남기는 길](../features/memory/memory/flow.md#에이전트가-기억을-남기는-길), [지식 문서](../features/memory/memory/flow.md#지식-문서), [작업 지식 흐름의 개인 요령 남기고 다시 쓰기](../features/memory/task-knowledge/flow.md#개인-요령-남기고-다시-쓰기) |
