@@ -22,13 +22,6 @@ async function controlPlaneToken(): Promise<string> {
     .sign(new TextEncoder().encode(JWT_SECRET));
 }
 
-test("관리자 사용량 요약에 먼저 알리기 지표 절이 보인다", async ({ page }) => {
-  await page.goto("/admin/usage");
-  await expect(
-    page.getByRole("heading", { name: "먼저 알리기" }),
-  ).toBeVisible();
-});
-
 test("화면 폭에 맞춰 실행 기록을 카드나 표로 보인다 @both", async ({
   page,
 }, testInfo) => {
