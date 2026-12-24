@@ -4,7 +4,7 @@ import asyncio
 import json
 
 from .common import _failure_kind, logger
-from .connector_guard import _strict_json
+from .connector.guard.core import _strict_json
 from .connector_manifest import _connector_manifest
 from .connector_schema import CONNECTOR_STATE
 from .connector_state import PROFILE_SKILLS_DIR, _connector_state

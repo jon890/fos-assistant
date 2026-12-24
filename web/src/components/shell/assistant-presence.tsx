@@ -10,9 +10,10 @@ const PILL = "glass rounded-full";
  * 떠 있는 묶음 아래에서 대화 첫 줄이 시작하는 여백이다(assistant-presence 스펙 DECISION26). 대화 화면에 달면 메시지 스크롤 상자가
  * 위 안쪽 여백(12px)에 더한다. 위 막대가 없어 스크롤 상자는 화면 맨 위에서 시작한다. 묶음은 얼굴 위 끝 4px, 60px 얼굴,
  * 8px 겹친 26px 이름 알약, 5px 아래 24px 한 줄 알약이라 바닥이 111px 이고, 8px 를 더한 119px 에 첫 줄이 온다.
+ * 브라우저의 글자 크기를 키우면 묶음도 커지므로 rem 으로 적는다(px 값은 글자 크기 16px 일 때다).
  * 한 줄 알약이 있을 때를 기준으로 고정해 한 줄이 생기고 사라져도 첫 줄이 튀지 않는다. 휴대폰과 넓은 화면이 같다.
  */
-export const PRESENCE_INSET = "[--presence-inset:107px]";
+export const PRESENCE_INSET = "[--presence-inset:6.6875rem]";
 
 /**
  * 위쪽에 떠 있는 비서 묶음이다(docs/features/chat/assistant-presence/spec.md 의 REQ1, REQ3, DECISION26).
@@ -57,7 +58,7 @@ export function AssistantPresence({
           data-testid={titleTestId}
           className={cn(
             PILL,
-            "relative -mt-2 block h-[26px] max-w-full min-w-0 truncate px-3 text-sm leading-[26px] font-semibold text-foreground",
+            "relative -mt-2 block h-[1.625rem] max-w-full min-w-0 truncate px-3 text-sm leading-[1.625rem] font-semibold text-foreground",
           )}
         >
           {title}
