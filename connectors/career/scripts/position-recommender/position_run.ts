@@ -507,7 +507,7 @@ export async function runPositionCommand(
     queueAnalysisRunId(paths.analysisQueue),
   );
   writeLine(
-    `최종화 완료: 순위 ${result.rankingCount}건, 이번 실행 분석 ${result.analyzedNowCount}건, 재사용 ${result.reusedCount}건, 대기 ${result.pendingCount}건`,
+    `최종화 완료: 순위 ${result.rankingCount}건, 이번 실행 분석 ${result.analyzedNowCount}건, 재사용 ${result.reusedCount}건, 대기 ${result.pendingSummary}`,
   );
   for (const warning of result.collectionWarnings) writeLine(warning);
   writeLine(
