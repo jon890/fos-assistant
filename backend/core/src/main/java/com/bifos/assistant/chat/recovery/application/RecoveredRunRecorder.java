@@ -233,6 +233,12 @@ public class RecoveredRunRecorder {
 
     private Written settleChatTurn(AgentExecution row, Agent agent, RunResult result, ModelChoice requested) {
         Conversation conversation = liveConversation(row);
+        if (failsWithoutAnswer(row, result)) {
+            String code = ErrorCode.EMPTY_ANSWER.name();
+            AgentExecution saved = executions.fail(row, agent, result, requested, code);
+            ChatEvent notice = conversation == null ? null : ChatEvent.error(code, "the agent finished without an answer");
+            return new Written(saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_FAILED, code, null, notice);
+        }
         if (result.succeeded()) {
             AgentExecution saved = executions.complete(row, agent, result, requested);
             if (conversation == null) {
@@ -273,6 +279,15 @@ public class RecoveredRunRecorder {
         AgentExecution saved = executions.fail(row, agent, result, requested, code);
         ChatEvent notice = conversation == null ? null : failureNotice(result);
         return new Written(saved, RecoveredRunKind.CHAT_TURN, ExecutionEventType.RUN_FAILED, code, null, notice);
+    }
+
+
+    /**
+     * 사람이 연 turn 이 답 없이 성공으로 끝났는가. 보통 turn 은 한 번 다시 묻고도 비면 실패로 남긴다(answer-quality 스펙 REQ21). 여기서는 다시 물을 turn 이
+     * 없어 바로 실패로 적고, 질문을 다시 시도할 수 있게 한다. 사람이 없는 실행과, 끼우지 못한 글이 돌아와 다음 차례를 여는 turn 은 보통 때처럼 성공으로 둔다.
+     */
+    private static boolean failsWithoutAnswer(AgentExecution row, RunResult result) {
+        return result.succeededWithoutAnswer() && !row.unattended() && blankToNull(result.pendingSteer()) == null;
     }
 
 

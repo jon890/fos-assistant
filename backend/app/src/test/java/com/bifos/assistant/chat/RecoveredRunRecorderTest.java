@@ -405,6 +405,44 @@ class RecoveredRunRecorderTest {
 
 
     @Test
+    @DisplayName("이어받은 사람이 연 turn 의 답이 비면 EMPTY_ANSWER 실패로 적고 질문만 남겨 다시 시도할 수 있게 한다")
+    void recoveredEmptyAnswerFailsLikeOrdinaryTurn() {
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "질문", Instant.now()));
+        AgentExecution row = chatTurn(conversation, chief);
+
+        assertThat(recorder.settle(row.id(), TestAgentRuntimes.result(result("completed", " \n ")))).isTrue();
+
+        AgentExecution saved = executions.findById(row.id()).orElseThrow();
+        assertThat(saved.status()).isEqualTo(ExecutionStatus.FAILED);
+        assertThat(saved.errorCode()).isEqualTo("EMPTY_ANSWER");
+        assertThat(saved.totalTokens()).as("받은 사용량은 남긴다").isEqualTo(1_500L);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::role)
+            .containsExactly(MessageRole.USER);
+        assertThat(eventsOf(row))
+            .extracting(ExecutionEvent::eventType, ExecutionEvent::detail)
+            .containsExactly(tuple(ExecutionEventType.RUN_FAILED, "EMPTY_ANSWER"));
+        assertThat(received).extracting(ChatEvent::type, ChatEvent::code).containsExactly(tuple("error", "EMPTY_ANSWER"));
+    }
+
+
+    @Test
+    @DisplayName("빈 답이어도 예약 turn 과 끼운 글이 돌아온 turn 은 보통 때처럼 성공으로 남는다")
+    void recoveredEmptyAnswerKeepsOrdinaryExceptions() {
+        AgentExecution scheduled = scheduledTurn(RuntimeKind.HERMES);
+        AgentExecution steered = chatTurn(conversation, chief);
+
+        recorder.settle(scheduled.id(), TestAgentRuntimes.result(result("completed", "")));
+        recorder.settle(steered.id(), TestAgentRuntimes.result(
+            new HermesRunResult("run-1", "sess-1", "completed", "", null, null, null, USAGE, PRICED_RUNTIME, "이것도 봐 줘")));
+
+        assertThat(executions.findAllById(List.of(scheduled.id(), steered.id())))
+            .extracting(AgentExecution::status)
+            .containsOnly(ExecutionStatus.SUCCEEDED);
+    }
+
+
+    @Test
     @DisplayName("실행이 시작한 뒤 대화 폴더에 생긴 HTML 을 새 답에 묶는다")
     void bindsHtmlWrittenAfterExecutionStartToNewAnswer() throws IOException {
         AgentExecution row = chatTurn(conversation, chief);
