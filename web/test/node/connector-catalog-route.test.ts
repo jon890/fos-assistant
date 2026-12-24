@@ -99,7 +99,7 @@ test("웹 카탈로그 라우트는 SVG와 PNG 아이콘, 링크를 유지하고
 });
 
 test("웹 카탈로그 라우트는 로그인 안내 주소와 선언하지 않은 칸을 브라우저로 보내지 않는다", async () => {
-  // 로그인 안내는 연결 화면에서 지웠다. 옛 Control Plane 이 그 칸을 내도 옮기지 않는다.
+  // 로그인 안내는 연결 화면에서 지웠다. 계약에 없는 그 칸이 와도 옮기지 않는다.
   const response = await getCatalog([
     summary({
       ownerBrowserLoginUrl: "https://example.com/login?return_to=%2Fblog",

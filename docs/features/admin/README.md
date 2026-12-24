@@ -9,7 +9,7 @@
 | [관리자 영역](admin-area/README.md) | 일부 구현 | [스펙](admin-area/spec.md), [설계](admin-area/design.md) |
 | [관리자 코드 모듈 분리](admin-module-split/README.md) | 구현됨 | [스펙](admin-module-split/spec.md), [설계](admin-module-split/design.md) |
 | [에이전트 품질](agent-quality/README.md) | 일부 구현 | [스펙](agent-quality/spec.md), [설계](agent-quality/design.md) |
-| [새 Claude 모델을 코드 PR 없이 고르기](claude-model-list/README.md) | 일부 구현 | [스펙](claude-model-list/spec.md), [설계](claude-model-list/design.md) |
+| [새 Claude 모델을 코드 PR 없이 고르기](claude-model-list/README.md) | 구현됨 | [스펙](claude-model-list/spec.md), [설계](claude-model-list/design.md) |
 | [Claude 구독으로 에이전트 돌리기](claude-subscription/README.md) | 일부 구현 | [스펙](claude-subscription/spec.md), [설계](claude-subscription/design.md) |
 | [개발 현황](dev-overview/README.md) | 구현됨 | [스펙](dev-overview/spec.md), [설계](dev-overview/design.md) |
 | [평가 문항이 화면 단추를 누르기](eval-screen-actions/README.md) | 구현됨 | [스펙](eval-screen-actions/spec.md), [설계](eval-screen-actions/design.md) |

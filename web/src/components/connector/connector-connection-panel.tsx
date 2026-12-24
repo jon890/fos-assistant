@@ -102,7 +102,7 @@ export function ConnectorConnectionPanel({
   const { connector, connection } = loaded;
   const available = connector?.available === true;
   const fields = available ? connector.fields : [];
-  const oauth = available ? (connector.oauth ?? null) : null;
+  const oauth = available ? connector.oauth : null;
   const auth = safeAuth(connection.auth);
   // 단추를 쓸 수 있으면 단추가 대신하는 칸을 「직접 입력」 아래 접는다.
   const folded = new Set(oauth?.ready ? oauth.fields : []);
@@ -216,7 +216,7 @@ export function ConnectorConnectionPanel({
     if (next.status === "READY" && connection.status !== "READY") {
       setJustConnected(true);
     }
-    setAutoSpecialist(next.autoSpecialist ?? null);
+    setAutoSpecialist(next.autoSpecialist);
     setNoticeClosed(false);
     const unchanged =
       next.autoSpecialist?.status === "SKIPPED" &&
@@ -274,7 +274,7 @@ export function ConnectorConnectionPanel({
     if (!result.ok) return setError(result.message);
     if (kind === "check") showConnected(result.data);
     else {
-      notices.setRevoke(result.data.oauthRevoke ?? null);
+      notices.setRevoke(result.data.oauthRevoke);
       setAutoSpecialist(null);
       setJustConnected(false);
       setNoticeRound((round) => round + 1);
