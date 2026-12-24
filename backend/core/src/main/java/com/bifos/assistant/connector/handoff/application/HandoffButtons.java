@@ -320,8 +320,7 @@ public class HandoffButtons {
 
     /** 그만둔 넘기기의 알림 줄이다. 어느 사이트의 일인지 이름으로 적어 다른 일과 섞이지 않게 한다. */
     static String stoppedNotice(String site, HandoffNeed need) {
-        String stopped = need == HandoffNeed.PAYMENT ? site + " 결제는 하지 않고 그만뒀어요." : site + " 일은 그만뒀어요.";
-        return stopped + " " + OTHERS_KEPT;
+        return site + " " + need.stoppedNotice() + " " + OTHERS_KEPT;
     }
 
 
