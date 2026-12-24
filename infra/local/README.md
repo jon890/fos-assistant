@@ -281,7 +281,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 | 모델을 부르는 길 | 모델을 정하는 곳 | 전환 |
 | --- | --- | --- |
 | 대화, 로그인 화면과 답 중 글의 판단 실행, 평가 사용자 실행 | 그룹 모델 단계표 | 바꾼다 |
-| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | root 와, 공용 provider 를 적은 옛 profile 만 바꾼다. 새 profile 의 기본 제공자는 `fos-unselected` 이고, 모델을 정하지 않은 실행은 Control Plane 이 거절한다 |
+| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | 바꾼다. 새 profile 의 기본 제공자 `fos-unselected` 는 공용 계정을 쓸 수 없고 그 profile 에 Claude 토큰이 있을 때만 Claude 로 바꾼다 |
 | `local-regress.ts --provider` 로 고정한 실행 | 명령 인자 | 바꾸지 않는다. 그 provider 를 쓸 수 없으면 돌기 전에 멈춘다 |
 | Claude 를 고른 대화 | 그 사용자의 구독 | 바꾸지 않는다 |
 

@@ -659,6 +659,31 @@ test("토큰을 받지 못하는 그룹 에이전트는 Claude 로 바꾸지 않
     assert.equal(s.text(name), original);
 });
 
+test("설정 틀의 이름만 있는 기본 제공자는 공용 계정이 없을 때만 토큰이 있는 profile 에서 Claude 로 바꾸고, 풀리면 되돌린다", async (t) => {
+  const s = slot(t, ["local-admin", "group-agent"]);
+  const unselected = withModelSection(s.text("root"), {
+    provider: "fos-unselected",
+    model: "fos-unselected",
+  });
+  for (const name of ["local-admin", "group-agent"])
+    s.addProfile(name, unselected);
+  const provider = (name: string) => readModelSection(s.text(name))?.provider;
+  s.source(TOKEN);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.equal(provider("local-admin"), "fos-unselected");
+
+  s.auth(pool([limited(inAnHour())], [limited(inAnHour())]));
+  await s.sync();
+  assert.equal(provider("local-admin"), SUBSCRIPTION.provider);
+  assert.equal(provider("group-agent"), "fos-unselected");
+
+  s.auth(pool([{}], [{}]));
+  await s.sync();
+  for (const name of ["local-admin", "group-agent"])
+    assert.equal(s.text(name), unselected);
+});
+
 test("Claude 구독은 앞선 공용 계정이 모두 막혔을 때만 쓰는 차례다", () => {
   const uses = (auth: object, token: boolean) =>
     usesSubscription(providerStates(auth, NOW, token));

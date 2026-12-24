@@ -178,6 +178,18 @@ const EMPTY: Model = { provider: "", model: "" };
 const same = (a: Model, b: Model) =>
   a.provider === b.provider && a.model === b.model;
 
+const UNSELECTED = "fos-unselected";
+
+/** 설정 틀의 이름만 있는 기본 제공자다. 공용 provider 가 하나라도 쓸 만하면 그대로 두고, 없을 때만 개인 구독으로 바꿀 대상이다. */
+function unselectedState(states: Map<string, ProviderState>): ProviderState {
+  const shared = LOCAL_PROVIDERS.some(
+    ({ provider }) =>
+      provider !== SUBSCRIPTION.provider &&
+      states.get(provider)?.kind === "ready",
+  );
+  return { kind: shared ? "ready" : "login" };
+}
+
 /**
  * 한 자리(단계 하나나 설정 파일 하나)가 지금 가리킬 모델을 정한다.
  * 원래 모델의 provider 를 쓸 수 있으면 원래 모델이고, 아니면 앞선 차례의 쓸 수 있는 provider 다.
@@ -196,7 +208,10 @@ export function routeModel(
     ? replaced
     : undefined;
   const before = kept?.before ?? current;
-  const state = states.get(before.provider);
+  const state =
+    before.provider === UNSELECTED
+      ? unselectedState(states)
+      : states.get(before.provider);
   if (!state || state.kind === "ready") return { model: before };
   const next = LOCAL_PROVIDERS.find(
     (it) => states.get(it.provider)?.kind === "ready",
