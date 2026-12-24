@@ -88,6 +88,41 @@ class LoginJudgeTest {
     }
 
 
+    private static LoginJudgeAsk first(String remembered) {
+        return new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, remembered, List.of());
+    }
+
+
+    @Test
+    @DisplayName("맥락 칸이 없는 첫 물음의 지시문에는 그 칸의 규칙과 구간 표시가 없고, 공개 화면의 로그인 링크는 로그인 화면이 아니라는 기준이 있다")
+    void leavesOutRulesOfAbsentContext() {
+        judge(null).judgeScreen(first(null), SCREEN);
+
+        assertThat(runs.getFirst().instructions()).doesNotContain("`loginRequested`", "로그인 진입 단추를 열어 달라고", "`savedSiteLogin`",
+            "`rememberedProvider`", "`rememberedAccount` 가 있으면", "`providerReturned`", "`blockedBefore", "{{")
+            .contains("로그인으로 가는 링크나 단추만 있으면", "봇 확인", "`after_submit` 물음에서 로그인 칸");
+    }
+
+
+    @Test
+    @DisplayName("맥락 칸이 있으면 그 칸의 규칙만 지시문에 넣고 구간 표시는 보내지 않는다")
+    void addsRulesOfGivenContext() {
+        Map<LoginJudgeAsk, String> rules = Map.of(
+            first(null).withLoginRequested(), "로그인 진입 단추를 열어 달라고",
+            first(null).withSavedSiteLogin(true), "`savedSiteLogin` 이 true",
+            first("간편 로그인"), "`rememberedProvider` 가 있으면",
+            first(null).withRememberedAccount(2), "`rememberedAccount` 가 있으면",
+            first(null).withProviderReturned(true), "`providerReturned` 가 true",
+            first(null).withBlocked(Map.of("reason", "element_missing")), "`blockedBefore` 가 있으면");
+
+        rules.forEach((ask, rule) -> {
+            String instructions = LoginJudge.instructions(ask);
+            assertThat(instructions).doesNotContain("{{");
+            assertThat(rules.values()).filteredOn(instructions::contains).as(rule).containsExactly(rule);
+        });
+    }
+
+
     @Test
     @DisplayName("기억한 간편 로그인 글이 있으면 판단 맥락에 넣는다")
     void rememberedLabelInContext() {
