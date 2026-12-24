@@ -8,6 +8,7 @@ import { bindingStateLabel } from "../../packages/shared/src/lib/connection.ts";
 import {
   NO_SHELL_MESSAGE,
   boundReadiness,
+  isAwaitingAttach,
   connectedNotice,
   specialistLimits,
   startReady,
@@ -80,7 +81,7 @@ test("비서에 붙었으면 비서가 바로 쓴다고 알리고 사용 시점�
     }),
     {
       kind: "connected",
-      text: "연결한 서비스는 비서가 바로 써요. 몇 분 안에 자동으로 반영돼요.",
+      text: "연결한 서비스는 비서가 직접 써요. 몇 분 안에 자동으로 반영돼요.",
       binding: chief,
     },
   );
@@ -113,6 +114,22 @@ test("붙은 곳이 없으면 곧 붙는다고 알리고, 저절로 붙이지 �
   assert.equal(connectedNotice({ ...empty, needsShell: true }), null);
 });
 
+test("붙은 곳이 없어 저절로 붙기를 기다릴 때만 다시 읽는다", () => {
+  const empty = { ...READY, autoSpecialist: null, bindings: [] };
+  assert.equal(isAwaitingAttach(empty), true);
+  assert.equal(isAwaitingAttach({ ...empty, needsShell: true }), false);
+  assert.equal(isAwaitingAttach({ ...empty, status: "PENDING" }), false);
+  assert.equal(isAwaitingAttach({ ...empty, available: false }), false);
+  assert.equal(
+    isAwaitingAttach({ ...empty, autoSpecialist: auto("FAILED") }),
+    false,
+  );
+  assert.equal(
+    isAwaitingAttach({ ...empty, bindings: [bound("chief")] }),
+    false,
+  );
+});
+
 test("결과 없이 막 연결했으면 비서를 먼저 알리고, 막 연결하지 않았으면 안내가 없다", () => {
   const input = {
     ...READY,
@@ -121,7 +138,7 @@ test("결과 없이 막 연결했으면 비서를 먼저 알리고, 막 연결�
   };
   assert.deepEqual(connectedNotice({ ...input, justConnected: true }), {
     kind: "connected",
-    text: "연결한 서비스는 비서가 바로 써요. 바로 쓸 수 있어요.",
+    text: "연결한 서비스는 비서가 직접 써요. 바로 쓸 수 있어요.",
     binding: bound("chief"),
   });
   assert.equal(connectedNotice(input), null);

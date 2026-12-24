@@ -37,6 +37,7 @@ function bound(change: Partial<BoundAgent> = {}): BoundAgent {
     applyFailed: false,
     removed: false,
     skippedSkills: [],
+    installStalled: false,
     ...change,
   };
 }
@@ -104,6 +105,36 @@ test("독립 기능은 그 기능의 에이전트에 붙은 상태를 따르고,
   assert.equal(
     view({ needsShell: true, bindings: [], autoSpecialist: autoFailed })?.[2],
     "이 서비스를 쓸 에이전트를 준비하지 못했어요.",
+  );
+});
+
+test("붙이기가 실패했으면 반영을 기다리는 바인딩이 함께 와도 기다리라고 하지 않는다", () => {
+  const pending = [bound({ status: "PENDING" })];
+  assert.deepEqual(
+    view({ needsShell: true, bindings: pending, autoSpecialist: autoFailed }),
+    [
+      "FAILED",
+      "지금은 할 수 없는 일",
+      "이 서비스를 쓸 에이전트를 준비하지 못했어요.",
+    ],
+  );
+  assert.equal(
+    view({ bindings: pending, autoSpecialist: autoFailed })?.[2],
+    "비서에 붙이지 못했어요.",
+  );
+  assert.equal(view({ autoSpecialist: autoFailed })?.[0], "READY");
+});
+
+test("실패 기록이 없어도 멈춘 설치면 기다리라고 하지 않고, 다른 곳이 반영 중이면 기다린다", () => {
+  const stalled = bound({ status: "PENDING", installStalled: true });
+  assert.deepEqual(view({ needsShell: true, bindings: [stalled] }), [
+    "FAILED",
+    "지금은 할 수 없는 일",
+    "붙이지 못했어요. 「연결 다시 확인」 을 눌러 주세요.",
+  ]);
+  assert.equal(
+    view({ bindings: [stalled, bound({ status: "PENDING" })] })?.[0],
+    "WAITING",
   );
 });
 

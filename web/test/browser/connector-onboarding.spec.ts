@@ -83,7 +83,7 @@ test("연결을 마치면 새 에이전트 없이 비서에 붙었다고 알리�
   await page.goto("/connections/demo-notes");
   await connect(page);
 
-  await expect(notice(page)).toContainText("연결한 서비스는 비서가 바로 써요.");
+  await expect(notice(page)).toContainText("연결한 서비스는 비서가 직접 써요.");
   await expect(page.getByTestId("connection-binding")).toHaveCount(1);
   await expect(page.getByTestId("connection-binding")).toContainText(CHIEF);
   const agents = (await (await page.request.get("/api/agents")).json()) as {
@@ -150,16 +150,19 @@ test("다시 붙이기를 멈춘 연결을 열면 까닭을 보이고 「다시 
   await expect(page.getByTestId("connection-binding")).toContainText(CHIEF);
 });
 
-test("준비됐는데 붙은 곳이 없는 연결을 열면 몇 분 안에 자동으로 붙는다고 알린다", async ({
+test("준비됐는데 붙은 곳이 없는 연결을 열면 몇 분 안에 자동으로 붙는다고 알리고, 붙으면 새로 고치지 않아도 바뀐다", async ({
   page,
 }, testInfo) => {
   await connectDemoConnector(ownerOf(testInfo).email);
+  await page.clock.install();
+  let attached = false;
   await page.route(`**${CONNECTOR_PATH}`, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
+    const connection = await response.json();
     return route.fulfill({
       response,
-      json: { ...(await response.json()), bindings: [] },
+      json: attached ? connection : { ...connection, bindings: [] },
     });
   });
 
@@ -171,6 +174,11 @@ test("준비됐는데 붙은 곳이 없는 연결을 열면 몇 분 안에 자�
   await expect(
     page.getByRole("button", { name: "만들기", exact: true }),
   ).toHaveCount(0);
+
+  attached = true;
+  await page.clock.runFor(BINDING_POLL_MS);
+  await expect(page.getByTestId("connection-binding")).toContainText(CHIEF);
+  await expect(notice(page)).toHaveCount(0);
 });
 
 test("단추 연결로 돌아온 화면은 결과가 응답에 없어도 비서가 쓴다고 알리고, 다시 열면 안내가 없다", async ({
@@ -179,7 +187,7 @@ test("단추 연결로 돌아온 화면은 결과가 응답에 없어도 비서�
   await connectDemoConnector(ownerOf(testInfo).email);
 
   await page.goto("/connections/demo-notes?oauth=CONNECTED");
-  await expect(notice(page)).toContainText("연결한 서비스는 비서가 바로 써요.");
+  await expect(notice(page)).toContainText("연결한 서비스는 비서가 직접 써요.");
 
   await page.goto("/connections/demo-notes");
   await expect(page.getByTestId("connection-binding")).toContainText(CHIEF);
@@ -387,6 +395,6 @@ test("시작 사례를 고르지 않은 플러그인의 안내에는 시작 단�
   await page.goto("/connections/demo-notes");
   await connect(page);
 
-  await expect(notice(page)).toContainText("연결한 서비스는 비서가 바로 써요.");
+  await expect(notice(page)).toContainText("연결한 서비스는 비서가 직접 써요.");
   await expect(notice(page).getByTestId("specialist-start")).toHaveCount(0);
 });

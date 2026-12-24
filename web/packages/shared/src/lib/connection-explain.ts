@@ -75,7 +75,8 @@ const WAITING: Abilities = {
 
 /**
  * 연결의 지금 상태에서 할 수 있는 일의 머리 글을 정한다. 결과를 저장하지 않고 그릴 때마다 부른다.
- * 쓸 수 있는 바인딩이 하나라도 있으면 쓸 수 있다. 운영 목록에서 빠진 플러그인은 null 이고 그리지 않는다.
+ * 쓸 수 있는 바인딩이 하나라도 있으면 쓸 수 있다. 없으면 붙이지 못한 까닭을 기다림보다 먼저 본다. 멈춘 붙이기는 기다려도 풀리지 않는다.
+ * 운영 목록에서 빠진 플러그인은 null 이고 그리지 않는다.
  */
 export function abilities(input: {
   available: boolean;
@@ -109,14 +110,15 @@ export function abilities(input: {
     )
   )
     return { state: "READY", heading: "할 수 있는 일", reason: null };
-  if (live.some((binding) => !binding.applyFailed)) return WAITING;
-  if (live.length > 0) return failed(boundReadiness(live[0]));
   if (input.autoSpecialist?.status === "FAILED")
     return failed(
       input.needsShell
         ? "이 서비스를 쓸 에이전트를 준비하지 못했어요."
         : "비서에 붙이지 못했어요.",
     );
+  if (live.some((binding) => !binding.applyFailed && !binding.installStalled))
+    return WAITING;
+  if (live.length > 0) return failed(boundReadiness(live[0]));
   // 독립 기능은 저절로 다시 붙지 않으므로 기다리라고 하지 않는다.
   return input.needsShell
     ? failed("이 서비스를 쓰는 에이전트가 없어요. 에이전트에 붙여 주세요.")

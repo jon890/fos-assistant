@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -31,6 +31,7 @@ import {
 
 import { AGENT_CONNECTION_BLOCK_MESSAGES } from "../../lib/agent-connections-block.ts";
 import { isAwaitingApply } from "../../lib/binding-poll.ts";
+import { readConnectors } from "../../lib/connection.ts";
 import {
   installedSkills,
   skippedSkillMessages,
@@ -131,13 +132,13 @@ function stateVariant(view: AgentConnectionView) {
 /**
  * 연결 한 줄이다. 붙일 수 없는 에이전트와 준비되지 않은 연결에는 붙이기 단추가 없다.
  * 없앤 플러그인은 쓸 수 없다는 안내만 보이고, 붙어 있으면 떼기만 할 수 있다.
- * 기본 비서에서는 없앤 플러그인만 뗀다. 그 밖의 서비스는 서버가 다시 붙이므로 연결을 끊어야 그만 쓴다.
+ * 기본 비서에서는 없앤 플러그인과 비서에 붙은 옛 독립 기능 연결만 뗀다. 그 밖의 서비스는 서버가 다시 붙이므로 연결을 끊어야 그만 쓴다.
  */
 function ConnectionRow({
   view,
   pending,
   blocked,
-  primary,
+  kept,
   skillsOff,
   onBind,
   onUnbind,
@@ -145,8 +146,8 @@ function ConnectionRow({
   view: AgentConnectionView;
   pending: string | null;
   blocked: boolean;
-  /** 기본 비서의 상세다. */
-  primary: boolean;
+  /** 서버가 이 에이전트에 붙여 두어 떼도 다시 붙는 연결이다. */
+  kept: boolean;
   skillsOff: boolean;
   onBind(): void;
   onUnbind(): void;
@@ -207,7 +208,7 @@ function ConnectionRow({
         >
           {agentConnectionLabel(view)}
         </Badge>
-        {view.bound && (!primary || view.removed) ? (
+        {view.bound && !kept ? (
           <Button
             size="sm"
             variant="outline"
@@ -261,6 +262,18 @@ export function AgentConnectionsSection({
       : visibility === GROUP_VISIBILITY
         ? "AGENT_NOT_PRIVATE"
         : null;
+  const primary = blockedReason === "PRIMARY_AGENT";
+  // 비서에 붙은 옛 독립 기능 연결은 서버가 떼기를 받는다. 읽지 못하면 떼기를 보이지 않는다.
+  const [standalone, setStandalone] = useState<readonly string[]>([]);
+  useEffect(() => {
+    if (!primary) return;
+    void readConnectors().then((catalog) => {
+      if (catalog.ok)
+        setStandalone(
+          catalog.data.filter((item) => item.needsShell).map((item) => item.id),
+        );
+    });
+  }, [primary]);
   // 도구 조회가 실패하면 활성 상태를 모르므로 연결 고르기와 같은 위험 안내를 보인다.
   const shellOrFile = toolState === null || toolState.shellOrFileEnabled;
   const skillsOff = toolState !== null && !toolState.skillsEnabled;
@@ -370,7 +383,11 @@ export function AgentConnectionsSection({
                 view={view}
                 pending={pending}
                 blocked={blockedReason !== null}
-                primary={blockedReason === "PRIMARY_AGENT"}
+                kept={
+                  primary &&
+                  !view.removed &&
+                  !standalone.includes(view.connectorId)
+                }
                 skillsOff={skillsOff}
                 onUnbind={() => void unbind(view)}
                 onBind={() => {

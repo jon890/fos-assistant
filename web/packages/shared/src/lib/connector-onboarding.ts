@@ -47,16 +47,14 @@ export function connectedNotice(input: {
         : "비서에 붙이지 못했어요",
       reason: auto.reason,
     };
+  if (isAwaitingAttach(input))
+    return {
+      kind: "waiting",
+      text: "아직 비서에 붙지 않았어요. 몇 분 안에 자동으로 붙어요.",
+      binding: null,
+    };
   const [first] = input.bindings;
-  if (!first)
-    // 독립 기능 플러그인은 다음 주기에 저절로 붙이지 않으므로 기다리라고 하지 않는다.
-    return input.needsShell
-      ? null
-      : {
-          kind: "waiting",
-          text: "아직 비서에 붙지 않았어요. 몇 분 안에 자동으로 붙어요.",
-          binding: null,
-        };
+  if (!first) return null;
   const attached = auto?.status === "ATTACHED";
   if (!attached && !input.justConnected) return null;
   const binding =
@@ -68,6 +66,26 @@ export function connectedNotice(input: {
   return { kind: "connected", text: connectedText(input, binding), binding };
 }
 
+/**
+ * 준비된 연결이 붙은 곳이 없어 서버가 다음 주기에 비서에 붙이기를 기다리는가. 화면은 이동안 연결을 다시 읽는다.
+ * 독립 기능 플러그인은 서버가 저절로 붙이지 않으므로 기다리지 않는다.
+ */
+export function isAwaitingAttach(input: {
+  status: ConnectionStatus;
+  available: boolean;
+  autoSpecialist: AutoSpecialist | null;
+  bindings: readonly BoundAgent[];
+  needsShell: boolean;
+}): boolean {
+  return (
+    input.status === "READY" &&
+    input.available &&
+    input.autoSpecialist?.status !== "FAILED" &&
+    input.bindings.length === 0 &&
+    !input.needsShell
+  );
+}
+
 /** 누가 이 서비스를 쓰는지와 언제 쓸 수 있는지를 잇는다. */
 function connectedText(
   input: { primaryCode: string | null },
@@ -75,7 +93,7 @@ function connectedText(
 ): string {
   const readiness = boundReadiness(binding);
   if (binding.agentCode === input.primaryCode)
-    return `연결한 서비스는 비서가 바로 써요. ${readiness}`;
+    return `연결한 서비스는 비서가 직접 써요. ${readiness}`;
   const user = `「${binding.agentName}」에서 이 서비스를 써요.`;
   return input.primaryCode === null
     ? `${user} ${readiness}`
@@ -88,16 +106,19 @@ export const CONNECTOR_REMOVED_MESSAGE = "지금은 쓸 수 없어요.";
 /**
  * 붙인 직후 언제 쓸 수 있는지를 화면 말로 바꾼다. 반영은 모두 자동이고 관리자를 기다린다고 말하지 않는다.
  * 없앤 플러그인은 반영되지 않으므로 다른 조건보다 먼저 쓸 수 없다고 알린다.
- * 자동 반영이 실패했으면 그 사실을 알리고, 재시작 대기는 대화가 없는 틈을 기다려 조금 걸린다고 알린다.
+ * 자동 반영이 실패했거나 첫 설치가 실패해 멈췄으면 그 사실을 알리고, 재시작 대기는 대화가 없는 틈을 기다려 조금 걸린다고 알린다.
  */
 export function boundReadiness(view: {
   status: BindingStatus | null;
   restartRequired: boolean;
   applyFailed: boolean;
   removed?: boolean;
+  installStalled?: boolean;
 }): string {
   if (view.removed) return CONNECTOR_REMOVED_MESSAGE;
   if (view.applyFailed) return "반영하지 못했어요. 관리자에게 알렸어요.";
+  if (view.installStalled)
+    return "붙이지 못했어요. 「연결 다시 확인」 을 눌러 주세요.";
   if (view.restartRequired)
     return "자동으로 반영하고 있어요. 대화가 없는 틈에 반영돼서 조금 걸릴 수 있어요.";
   return view.status === "READY"

@@ -65,6 +65,7 @@ const BOUND = {
   applyFailed: false,
   removed: false,
   skippedSkills: [],
+  installStalled: false,
 };
 
 const READY = {
