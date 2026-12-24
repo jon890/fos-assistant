@@ -191,12 +191,12 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
                 self.deleted.clear()
                 self.assert_rolled_back(self.create())
 
-    def refused_shared_env(self, names):
+    def refused_shared_env(self, names, declarations=support.ROOT / "model-providers"):
         """허용 목록이 `names` 일 때 만들기가 되돌려지는지 보고, 남은 오류 로그를 돌려준다."""
         profiles = sys.modules[self.plugin.__name__ + ".profiles"]
         self.deleted.clear()
         with mock.patch.dict(os.environ, {SHARED_ENV: names}), \
-                mock.patch.object(profiles, "DECLARATION_ROOT", support.ROOT / "model-providers"), \
+                mock.patch.object(profiles, "DECLARATION_ROOT", declarations), \
                 mock.patch.object(profiles.logger, "error") as error:
             self.assert_rolled_back(self.create())
         return "\n".join(call.args[0] % call.args[1:] for call in error.call_args_list)
@@ -223,6 +223,79 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         for names in (DEMO_FIELD_ENV, "TAVILY_API_KEY"):
             with self.subTest(names=names):
                 self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env(names))
+
+    def bundled_connector(self, name="bundled-notes"):
+        """묶음 루트에 manifest 만 있는 플러그인 디렉터리를 두고 그 루트를 환경 변수로 준다."""
+        bundle = self.root.parent / "connector-bundle"
+        manifest = bundle / name / ".claude-plugin/plugin.json"
+        manifest.parent.mkdir(parents=True)
+        environ = mock.patch.dict(os.environ, {"FOS_ASSISTANT_CONNECTOR_AGENT_ROOT": str(bundle)})
+        environ.start()
+        self.addCleanup(environ.stop)
+        return manifest
+
+    def test_create_refuses_shared_env_when_bundled_manifest_is_unreadable(self):
+        """묶음의 plugin.json 이 깨졌거나 이름이 디렉터리와 다르면 만들기를 거절하고, 카탈로그 목록은 그 플러그인만 뺀다."""
+        self.connector_environment({support.DEMO: str(support.DEMO_CONNECTOR)})
+        manifest = self.bundled_connector()
+        for label, text in (("broken", "{"), ("other name", '{"name": "another"}')):
+            with self.subTest(label):
+                manifest.write_text(text, encoding="utf-8")
+                self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env("TAVILY_API_KEY"))
+                self.assertEqual(set(self.plugin._connector_roots()), {support.DEMO})
+
+    def test_create_refuses_shared_env_when_bundled_directory_is_linked(self):
+        """묶음의 플러그인 디렉터리가 링크라 목록에서 빠지면 만들기를 거절한다."""
+        directory = self.bundled_connector().parents[1]
+        outside = self.root.parent / "outside"
+        directory.rename(outside)
+        directory.symlink_to(outside, target_is_directory=True)
+        self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env("TAVILY_API_KEY"))
+
+    def test_create_refuses_shared_env_when_connector_list_is_unreadable(self):
+        """플러그인 목록 전체가 JSON 이 아니거나, 항목 하나의 모양이 틀리거나, 묶음 루트를 열지 못하면 거절한다."""
+        for label, values in (
+            ("not json", {"FOS_ASSISTANT_CONNECTOR_ROOTS": "not json"}),
+            ("bad entry", {"FOS_ASSISTANT_CONNECTOR_ROOTS": '{"x": "relative"}'}),
+            ("missing bundle", {"FOS_ASSISTANT_CONNECTOR_AGENT_ROOT": str(self.root.parent / "missing")}),
+        ):
+            with self.subTest(label), mock.patch.dict(os.environ, values):
+                self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env("TAVILY_API_KEY"))
+
+    def test_create_refuses_shared_env_when_standard_connector_is_unusable(self):
+        """선언 파일이 없는 플러그인은 MCP 정의가 깨졌거나 디렉터리가 없으면 칸을 알 수 없어 거절한다."""
+        standard = self.root.parent / "standard-notes"
+        (standard / ".claude-plugin").mkdir(parents=True)
+        (standard / ".claude-plugin/plugin.json").write_text('{"name": "standard-notes"}', encoding="utf-8")
+        (standard / ".mcp.json").write_text("{", encoding="utf-8")
+        for label, root in (("broken mcp", standard), ("missing directory", self.root.parent / "gone")):
+            with self.subTest(label), mock.patch.dict(
+                    os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps({"standard-notes": str(root)})}):
+                self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env("TAVILY_API_KEY"))
+
+    def test_create_refuses_shared_env_when_provider_declaration_is_unreadable(self):
+        """provider.json 이 깨졌거나 모양이 틀리거나 선언 디렉터리가 없으면 토큰 이름을 알 수 없어 거절한다."""
+        declarations = self.root.parent / "declarations"
+        path = declarations / "claude-subscription/provider.json"
+        path.parent.mkdir(parents=True)
+        source = json.loads((support.ROOT / "model-providers/claude-subscription/provider.json").read_text(encoding="utf-8"))
+        del source["modelIdPattern"]
+        for label, root, text in (("broken", declarations, "{"), ("malformed", declarations, json.dumps(source)),
+                                  ("missing", self.root.parent / "no-declarations", "{")):
+            with self.subTest(label):
+                path.write_text(text, encoding="utf-8")
+                self.assertIn("제공자 선언을 읽지 못해", self.refused_shared_env("CLAUDE_CODE_OAUTH_TOKEN", root))
+
+    def test_create_accepts_shared_env_when_every_declaration_is_read(self):
+        """목록과 묶음의 플러그인, 제공자 선언을 모두 읽으면 허용한 이름을 옮기고 만들기에 성공한다."""
+        self.connector_environment({support.DEMO: str(support.DEMO_CONNECTOR)})
+        manifest = self.bundled_connector()
+        manifest.write_text('{"name": "bundled-notes"}', encoding="utf-8")
+        (manifest.parents[1] / "assistant.json").write_text(
+            '{"fields": [{"env": "BUNDLED_TOKEN"}]}', encoding="utf-8")
+        with mock.patch.dict(os.environ, {SHARED_ENV: "TAVILY_API_KEY"}):
+            self.assertEqual(self.create(), 200)
+        self.assertEqual([name for name, _ in self.created_env()], ["TAVILY_API_KEY"])
 
     def test_create_ignores_unreadable_connector_declaration_without_shared_env(self):
         """허용 목록이 비어 있으면 읽지 못한 플러그인 선언이 새 profile 만들기를 막지 않는다."""
