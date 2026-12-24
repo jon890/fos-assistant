@@ -110,6 +110,16 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         public Candidate candidate(String id) {
             return candidates.stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow(IllegalArgumentException::new);
         }
+
+
+        /** 카드가 후보 값에 수량을 곱하므로 후보 값은 한 개나 한 명의 금액이어야 한다. 새 보고만 확인하고 저장한 카드를 읽을 때는 보지 않는다. */
+        public void requireUnitPrices() {
+            for (Comparison row : comparisons) {
+                if (row.candidateId() != null && candidate(row.candidateId()).skipsQuantity(row, quantity)) {
+                    throw new UnitPriceMismatch();
+                }
+            }
+        }
     }
 
 
@@ -156,6 +166,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 && (conditionalRewardKrw == null || conditionalRewardKrw >= 0));
             require(expectedTotalKrw == null || expectedRewardKrw == null || expectedRewardKrw <= expectedTotalKrw);
         }
+
+
+        /** 결제 예상액이 이 금액이거나 확인한 할인을 뺀 금액인가. 후보 값에 할인이 이미 들어 있을 수 있어 둘 다 본다. */
+        boolean expects(long total) {
+            return expectedTotalKrw == total || discountKrw != null && expectedTotalKrw == total - discountKrw;
+        }
     }
 
     public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
@@ -185,6 +201,24 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             }
             var chosen = options.stream().filter(option -> optionIds.contains(option.id())).toList();
             return chosen.size() == optionIds.size() && chosen.stream().map(Variant::group).distinct().count() == chosen.size();
+        }
+
+
+        /**
+         * 결제 예상액이 수량을 곱한 금액과 다르고 곱하지 않은 금액과 같은가. 후보 값에 이미 수량을 곱했거나 예상액에 한 개 값만 적은 것이다.
+         * 묶음 할인처럼 다른 까닭으로 어긋난 금액은 판단하지 않는다.
+         */
+        boolean skipsQuantity(Comparison row, int quantity) {
+            if (quantity == 1 || row.expectedTotalKrw() == null) {
+                return false;
+            }
+            long extra = row.optionIds() == null ? 0 : options.stream().filter(option -> row.optionIds().contains(option.id()) && option.extraKrw() != null)
+                .mapToLong(Variant::extraKrw).sum();
+            long shipping = shippingKrw == null ? 0 : shippingKrw;
+            long times = Math.addExact(Math.multiplyExact(Math.addExact(priceKrw, extra), quantity), shipping);
+            long once = Math.addExact(Math.addExact(priceKrw, extra), shipping);
+            long onceWithExtras = Math.addExact(Math.addExact(priceKrw, Math.multiplyExact(extra, quantity)), shipping);
+            return !row.expects(times) && (row.expects(once) || row.expects(onceWithExtras));
         }
 
 
@@ -384,6 +418,10 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 비교가 같은 보고에 없는 후보나 옵션을 가리킨다. */
     public static final class ComparisonMismatch extends IllegalArgumentException {
+    }
+
+    /** 후보 값이나 결제 예상액의 수량 기준이 다르다. 그대로 두면 카드가 수량을 두 번 곱하거나 한 개 값만 보인다. */
+    public static final class UnitPriceMismatch extends IllegalArgumentException {
     }
 
     /** 카드 이름에 숫자나 허용하지 않는 기호가 있거나 끝 네 자리가 네 숫자가 아니다. 카드 번호가 이름에 섞여 저장되지 않게 막는다. */

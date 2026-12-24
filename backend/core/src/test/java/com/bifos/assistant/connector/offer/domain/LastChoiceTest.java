@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.offer.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
@@ -310,6 +311,33 @@ class LastChoiceTest {
     private static Listing compared(String candidateId, List<String> optionIds) {
         return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, LISTING.candidates(), null, List.of(
             new LastChoice.Comparison("컵", "가게", "파랑", 2, "개", 18900L, 700L, null, null, null, candidateId, optionIds, 500L, 1000L)));
+    }
+
+
+    @Test
+    @DisplayName("후보 값과 결제 예상액이 수량을 곱하지 않은 채 같으면 거절하고, 한 개 값에 수량을 곱한 예상액과 묶음 할인은 받는다")
+    void refusesPriceAlreadyMultiplied() {
+        // 이미 두 개 값인 후보 16,000원, 추가금과 배송비까지 더해도 수량을 곱하지 않은 금액이다.
+        for (var wrong : List.of(priced(16000, 0, 2, 16000L, null), priced(16000, 500, 2, 18500L, null), priced(16000, 500, 2, 19000L, null),
+            priced(16000, 0, 2, 15000L, 1000L), priced(8000, 0, 2, 8000L, null))) {
+            assertThatThrownBy(wrong::requireUnitPrices).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+        }
+        for (var right : List.of(priced(8000, 0, 2, 16000L, null), priced(8000, 500, 2, 19000L, null), priced(8000, 0, 2, 15000L, 1000L),
+            // 하나를 사면 하나를 더 주어 할인을 뺀 금액이 한 개 값과 같다.
+            priced(8000, 0, 2, 8000L, 8000L),
+            // 수량이 하나면 곱할 것이 없고, 예상액을 읽지 못했으면 비교할 값이 없다.
+            priced(8000, 0, 1, 8000L, null), priced(8000, 0, 2, null, null))) {
+            assertThatCode(right::requireUnitPrices).doesNotThrowAnyException();
+        }
+    }
+
+
+    /** 추가금이 있으면 배송비 2,000원도 붙는 후보 하나와 그 비교다. */
+    private static Listing priced(long price, long extra, int quantity, Long expected, Long discount) {
+        var candidate = new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, price, extra == 0 ? null : 2000L, null, null, null, true,
+            List.of(new Variant("blue", "색", "파랑", null, extra, false)));
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, quantity, List.of(candidate), null, List.of(
+            new LastChoice.Comparison("컵", "가게", "파랑", null, null, expected, null, null, null, null, "cup", List.of("blue"), discount, null)));
     }
 
 
