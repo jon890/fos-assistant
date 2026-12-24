@@ -118,7 +118,7 @@ test("모양이 틀린 질문과 단계는 버리고 빈 known 은 뺀다", () =
   assert.equal(plan?.steps[1].summary, null);
 });
 
-test("카드 모양은 읽기 전용, 접힘, 시작 중, 열림 순으로 정한다", () => {
+test("카드 모양은 읽기 전용, 시작, 접힘, 열림 순으로 정한다", () => {
   const before = Date.parse("2026-12-08T12:00:00Z");
   const after = Date.parse("2026-12-09T00:00:01Z");
   const plan = { state: "PLANNED" as const, expiresAt: PLAN.expiresAt };
@@ -138,10 +138,6 @@ test("카드 모양은 읽기 전용, 접힘, 시작 중, 열림 순으로 정�
   assert.equal(
     planLook({ ...plan, state: "EXPIRED" }, false, before),
     "folded",
-  );
-  assert.equal(
-    planLook({ ...plan, state: "STARTING" }, false, before),
-    "starting",
   );
 });
 

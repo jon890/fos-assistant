@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.login.domain;
+package com.bifos.assistant.browser.loginattempt.domain;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.simpleauth.application;
+package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.BrowserWorkPages;

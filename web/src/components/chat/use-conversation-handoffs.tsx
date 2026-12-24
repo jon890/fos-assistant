@@ -9,11 +9,10 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  handoffCloseSends,
-  handoffDoneText,
   handoffKey,
   inChatHandoff,
   newHandoffs,
+  opensScreen,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
@@ -75,14 +74,12 @@ function stopFollowing(conversationId: string | null) {
 export function useConversationHandoffs({
   conversationId,
   refreshKey,
-  submit,
   attached,
   shownAnswers,
   writable,
 }: {
   conversationId: string | null;
   refreshKey: string;
-  submit: (text: string) => void;
   /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
@@ -143,7 +140,7 @@ export function useConversationHandoffs({
    */
   const open = useCallback(
     (handoff: Handoff) => {
-      if (inChatHandoff(handoff.need)) return;
+      if (inChatHandoff(handoff.need) || !opensScreen(handoff.need)) return;
       if (screen !== handoff.handoffId) resetWatch(handoff);
       const opened = loaded?.handoffs.find((item) => item.handoffId === screen);
       if (opened) foldWatch(opened);
@@ -245,8 +242,10 @@ export function useConversationHandoffs({
     entered !== handoffKey(latest)
   ) {
     setEntered(handoffKey(latest));
-    if (screen !== latest.handoffId) watches.reset(latest);
-    setScreen(latest.handoffId);
+    if (opensScreen(latest.need)) {
+      if (screen !== latest.handoffId) watches.reset(latest);
+      setScreen(latest.handoffId);
+    }
     setEntrySeek(latest.handoffId);
   }
 
@@ -260,8 +259,8 @@ export function useConversationHandoffs({
     router.replace(query ? `${pathname}?${query}` : pathname);
   }, [entry, ready, router, pathname, searchParams]);
 
-  // 카드의 단추다. 서버가 그 카드 하나만 닫고, 처음 닫은 「다 했어요」 일 때만 사이트 이름을 붙인 이어 가는 글을 보낸다(mobile-default-chat spec REQ3, REQ4).
-  // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남기므로 여기서는 보내지 않는다. 그만두는 글을 보내면 비서가 다른 일을 멈출 수 있다.
+  // 카드의 단추다. 서버가 그 카드 하나만 닫고, 멈춘 일을 이어 간다(mobile-default-chat spec REQ3, REQ4).
+  // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남긴다. 화면은 글을 보내지 않는다.
   // 로그인과 연결 카드는 닫기 응답을 받을 때까지 감추지 않는다. 감췄다가 거절되어 다시 보이면 카드가 새로 그려져 깜박이고, 새 카드가 끝난 상태를
   // 이어받아 마침을 다시 보낸다. 대신 응답을 기다리는 동안 같은 카드의 닫기를 한 번만 보낸다
   const closing = useRef(new Set<string>());
@@ -310,18 +309,11 @@ export function useConversationHandoffs({
               [id, handoff],
             ]),
           }));
-        // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
-        const sends = writable && handoffCloseSends(result.data.result);
-        if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
-        if (sends)
-          submit(handoffDoneText(handoff, result.data.siteName ?? null));
+        if (result.data.result !== "RESUMED") cancelResume(handoff);
       });
     },
-    [cancelResume, conversationId, startResume, submit, writable],
+    [cancelResume, conversationId, startResume],
   );
-
-  // 원격 화면의 「돌려주기」 다. 멈춘 일을 이어 가는 글은 서버가 넣는다(browser-lock 설계 DECISION17). 화면이 함께 보내면 글이 두 번 간다.
-  const givenBack = useCallback(() => {}, []);
 
   const clearEntrySeek = useCallback(() => setEntrySeek(null), []);
   /** 그 넘기기의 카드 자리에 그릴 원격 화면이다. 펼치지 않았으면 null 이다 */
@@ -338,7 +330,6 @@ export function useConversationHandoffs({
         onReset={() => watches.reset(handoff)}
         onClose={() => closeScreen(handoff)}
         onDone={(action) => done(handoff, action)}
-        onGivenBack={givenBack}
       />
     );
   };
@@ -478,6 +469,5 @@ export function useConversationHandoffs({
     /** 알림 진입이 찾아갈 넘기기 번호다. 대화 화면이 그 카드로 스크롤한 뒤 `clearEntrySeek` 로 비운다 */
     entrySeek,
     clearEntrySeek,
-    givenBack,
   };
 }

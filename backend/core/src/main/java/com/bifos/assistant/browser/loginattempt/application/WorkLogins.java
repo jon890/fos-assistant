@@ -1,10 +1,10 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.loginattempt.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.login.application.dto.WorkLoginAttempt;
-import com.bifos.assistant.browser.login.application.port.WorkLoginRecords;
+import com.bifos.assistant.browser.loginattempt.application.dto.WorkLoginAttempt;
+import com.bifos.assistant.browser.loginattempt.application.port.WorkLoginRecords;
 import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.browser.login.domain.WorkLoginLog;
+import com.bifos.assistant.browser.loginattempt.domain.WorkLoginLog;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;

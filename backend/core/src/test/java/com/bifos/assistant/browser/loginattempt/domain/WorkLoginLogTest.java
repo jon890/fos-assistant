@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.login.domain;
+package com.bifos.assistant.browser.loginattempt.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

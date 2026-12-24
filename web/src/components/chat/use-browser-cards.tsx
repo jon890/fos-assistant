@@ -58,7 +58,6 @@ export function useBrowserCards({
   handoffs,
   resumes = [],
   approvals,
-  onGivenBack,
 }: {
   conversationId: string | null;
   turns: Turn[];
@@ -72,12 +71,8 @@ export function useBrowserCards({
   /** 이 화면에서 「다 했어요」 로 닫은 넘기기다. 그 뒤 처음 보이는 실행을 그 넘기기를 띄운 요청 카드에 묶는다 */
   resumes?: readonly ResumeEvent[];
   approvals: ConnectorAction[];
-  /** 카드의 원격 화면에서 「돌려주기」 를 누른 뒤 부른다. 열린 넘기기가 있으면 대화를 이어 간다 */
-  onGivenBack?: () => void;
 }) {
   const [catalog, setCatalog] = useState<BrowserCatalog | null>(null);
-  // 원격 화면을 연 카드의 실행 번호다. 카드가 다시 만들어져도 열린 화면을 지킨다.
-  const [openScreen, setOpenScreen] = useState<number | null>(null);
   // 이 화면에서 끝나지 않은 상태로 본 답이다. 끝난 채로 처음 본 답은 접는 움직임 없이 그리지 않는다.
   const opened = useRef(new Set<number>());
   // 접기를 마친 답이다.
@@ -246,9 +241,6 @@ export function useBrowserCards({
             conversationId={conversationId}
             executionId={last.id}
             state={state}
-            screenOpen={openScreen === executionId}
-            onScreenChange={(open) => setOpenScreen(open ? executionId : null)}
-            onGivenBack={onGivenBack}
             name={named?.site ?? named?.service ?? null}
             lastTool={last.use.name}
           />
@@ -300,6 +292,6 @@ export function useBrowserCards({
   return {
     cardFor,
     status,
-    version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}:${openScreen}:${closed.size}:${follows.size}:${waitingKey}`,
+    version: `${catalog === null}:${key}:${handoffs.length}:${approvals.length}:${closed.size}:${follows.size}:${waitingKey}`,
   };
 }

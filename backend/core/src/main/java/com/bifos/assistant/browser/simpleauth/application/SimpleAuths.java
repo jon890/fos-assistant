@@ -1,10 +1,11 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
-import com.bifos.assistant.browser.login.application.WorkLogins;
+import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
+import com.bifos.assistant.browser.loginattempt.application.WorkLogins;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 
-import com.bifos.assistant.browser.login.application.dto.WorkLoginAttempt;
+import com.bifos.assistant.browser.loginattempt.application.dto.WorkLoginAttempt;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;

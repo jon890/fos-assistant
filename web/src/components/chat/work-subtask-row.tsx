@@ -1,7 +1,6 @@
 "use client";
 
 import { loginExpiredText } from "@/lib/closed-login";
-import { BrowserWaitRow } from "./browser-wait-row";
 import { ChevronRight } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/agent/agent-avatar";
@@ -199,7 +198,6 @@ function RowState({ line }: { line: SubtaskLine }) {
       {line.timedOut === "LOGIN" && (
         <p className="mt-1 pl-7 text-muted-foreground">{loginExpiredText}</p>
       )}
-      <BrowserWaitRow line={line} className="mt-1 pl-7" />
     </>
   );
 }

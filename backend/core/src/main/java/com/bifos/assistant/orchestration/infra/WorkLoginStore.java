@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.infra;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.login.application.port.WorkLoginRecords;
+import com.bifos.assistant.browser.loginattempt.application.port.WorkLoginRecords;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import java.util.List;
 import java.util.Optional;

@@ -183,9 +183,7 @@ export function useLoginCard(
   }, []);
 
   const settled = state?.step === "HUMAN";
-  // 다른 카드의 로그인을 기다리는 동안도 다시 로그인 중처럼 사람이 할 것 없이 끝나기를 되풀이해 읽는다
-  const relogging =
-    state?.notice === "relogging" || state?.notice === "elsewhere";
+  const relogging = state?.notice === "relogging";
   // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다. 서버가 누른 일을 하는 동안(`WORKING`)은 대화를
   // 새로 열어 카드가 접혀 있어도 화면을 읽는 중처럼 1초마다 읽는다. 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면
   // 「다 했어요」 가 받은 값을 저장하지 못한다

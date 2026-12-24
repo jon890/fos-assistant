@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.simpleauth.application;
+package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -6,9 +6,6 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
-import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
-import com.bifos.assistant.browser.login.application.LoginFill;
-import com.bifos.assistant.browser.login.application.LoginReads;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;

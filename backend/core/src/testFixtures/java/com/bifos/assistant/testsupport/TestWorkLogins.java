@@ -1,7 +1,7 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.login.application.WorkLogins;
+import com.bifos.assistant.browser.loginattempt.application.WorkLogins;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;

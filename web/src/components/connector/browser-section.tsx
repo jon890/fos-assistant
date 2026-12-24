@@ -7,16 +7,13 @@ import { describeFailure } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import {
-  browserAction,
   fetchBrowser,
+  logOutBrowser,
   type BrowserView,
 } from "@/lib/browser-api";
 
 /** 칸의 요소 id 다. 알림 줄의 「브라우저 설정」 링크(`/connections#browser`)가 이 자리로 온다. */
 export const BROWSER_SECTION_ID = "browser";
-
-/** 켜거나 끄는 중일 때 상태를 다시 읽는 간격이다. */
-const POLL_MS = 2_000;
 
 /**
  * 상태를 읽는다. 읽지 못하면 `null` 이다.
@@ -48,22 +45,6 @@ export function BrowserSection({ ready }: { ready: boolean }) {
     void readView().then(setView);
   }, []);
 
-  const status = view?.exists ? view.status : undefined;
-  const moving = status === "STARTING" || status === "STOPPING";
-
-  // 비서가 켜거나 저절로 끄는 중에 열면 끝날 때까지 다시 읽는다. 읽지 못한 번은 앞 상태를 둔다.
-  useEffect(() => {
-    if (!moving) return;
-    const timer = setTimeout(
-      () =>
-        void readView().then((next) => {
-          if (next !== null) setView(next);
-        }),
-      POLL_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [moving, view]);
-
   useEffect(() => {
     if (moved.current || !ready || view === undefined) return;
     if (window.location.hash !== `#${BROWSER_SECTION_ID}`) return;
@@ -75,7 +56,7 @@ export function BrowserSection({ ready }: { ready: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const response = await browserAction("delete");
+      const response = await logOutBrowser();
       if (!response.ok) setError(await describeFailure(response));
     } catch {
       setError("요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.");
@@ -123,7 +104,7 @@ export function BrowserSection({ ready }: { ready: boolean }) {
           <div className="space-y-1">
             <Button
               variant="outline"
-              disabled={!view.exists || moving || busy}
+              disabled={!view.exists || busy}
               onClick={() => setConfirming(true)}
             >
               모든 사이트에서 로그아웃

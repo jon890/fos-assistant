@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.simpleauth.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.testsupport.TestWorkLogins;
+import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;

@@ -17,13 +17,13 @@ export const readHandoffs = (conversationId: string) =>
     { method: "GET", headers: { "X-Include-Login-Results": "true" } },
   );
 
-/** 넘기기 카드 하나를 닫는다. 답이 단추의 글을 보낼지 정한다(`handoffCloseSends`). */
+/** 넘기기 카드 하나를 닫는다. 이어 가는 일은 서버가 한다. */
 export const closeHandoff = (
   conversationId: string,
   handoffId: string,
   outcome: HandoffOutcome,
 ) =>
-  callConnectorApi<{ result: HandoffCloseResult; siteName?: string }>(
+  callConnectorApi<{ result: HandoffCloseResult }>(
     `/api/chat/conversations/${conversationId}/handoffs/${handoffId}/close`,
     { method: "POST", body: { outcome } },
   );

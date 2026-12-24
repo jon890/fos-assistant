@@ -2,18 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   HANDOFF_NEEDS,
-  HANDOFF_TEXT,
-  handoffCloseSends,
+  HANDOFF_TITLE,
+  opensScreen,
   handoffActions,
-  handoffDoneText,
   handoffDoneHint,
   inChatHandoff,
-  HUMAN_BROWSER_DONE,
   handoffKey,
   newHandoffs,
   safeHandoff,
   safeHandoffClose,
-  safeHandoffCloseSite,
   watchHandoffScreen,
   type Handoff,
 } from "../../src/lib/handoff.ts";
@@ -98,8 +95,8 @@ test("봇 탐지와 예상 밖 화면 줄도 카드로 읽고 정해 둔 제목�
     "UNEXPECTED_PAGE",
   );
   assert.equal(safeHandoff({ ...row, need: "bot_check" }), null);
-  assert.equal(HANDOFF_TEXT.BOT_CHECK.title, "사람 확인이 떴어요");
-  assert.equal(HANDOFF_TEXT.UNEXPECTED_PAGE.title, "화면을 넘겼어요");
+  assert.equal(HANDOFF_TITLE.BOT_CHECK, "사람 확인이 떴어요");
+  assert.equal(HANDOFF_TITLE.UNEXPECTED_PAGE, "화면을 넘겼어요");
 });
 
 test("결제 넘기기는 두 금액을 읽고, 탭 번호가 비어 온 줄도 카드로 읽는다", () => {
@@ -124,20 +121,11 @@ test("결제 넘기기는 두 금액을 읽고, 탭 번호가 비어 온 줄도 
   );
 });
 
-test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화면의 글은 이어 가 달라는 말로 끝난다", () => {
+test("단계마다 카드 제목이 있고 갈 곳이 아니라 무엇이 떴는지를 말한다", () => {
   for (const need of HANDOFF_NEEDS) {
     // 카드는 갈 곳(「내 브라우저」)이 아니라 무엇이 떴는지를 말한다(사용자 결정 2026-12-16)
-    assert.ok(!HANDOFF_TEXT[need].title.includes("내 브라우저"));
-    if (
-      need === "PAYMENT" ||
-      need === "PAYMENT_AUTH" ||
-      need === "TAB_CHECK" ||
-      need === "HUMAN_STEP"
-    )
-      continue;
-    assert.ok(
-      HANDOFF_TEXT[need].done.endsWith("멈춘 단계부터 이어서 해 주세요."),
-    );
+    assert.ok(HANDOFF_TITLE[need].length > 0);
+    assert.ok(!HANDOFF_TITLE[need].includes("내 브라우저"));
   }
 });
 
@@ -242,70 +230,13 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
   assert.ok(handoffDoneHint("PAYMENT").includes("「사지 않을래요」"));
 });
 
-test("사람이 가져가서 멈춘 일의 카드는 「다 했어요」 대신 「돌려주기」 이고 안내도 돌려주기를 말한다", () => {
-  assert.deepEqual(handoffActions("HUMAN_BROWSER"), [
-    { label: "돌려주기", outcome: "DONE" },
-    { label: "그만할래요", outcome: "STOP" },
-  ]);
-  assert.ok(handoffDoneHint("HUMAN_BROWSER").includes("「돌려주기」"));
-});
-
-test("이어 가는 글은 그 카드의 사이트 이름을 앞에 두고 다른 일은 그대로 두라고 끝낸다", () => {
-  const naver = {
-    ...row,
-    connectorTitle: "네이버 쇼핑",
-    need: "LOGIN",
-  } as Handoff;
-  for (const need of ["LOGIN", "PAYMENT"] as const) {
-    const text = handoffDoneText({ ...naver, need });
-    assert.ok(text.startsWith("[네이버 쇼핑] "), text);
-    assert.ok(text.endsWith("다른 일은 그대로 두세요."), text);
-  }
-  for (const need of HANDOFF_NEEDS)
-    assert.ok(
-      handoffDoneText({ ...naver, need }).includes(HANDOFF_TEXT[need].done),
-    );
-  // Control Plane 이 낸 로그인 카드는 플러그인 이름이 같아 서버가 준 사이트 이름을 쓴다.
-  assert.ok(handoffDoneText(naver, "네이버").startsWith("[네이버] "));
-  assert.equal(
-    safeHandoffCloseSite({ result: "CONTINUE", siteName: " 네이버 " }),
-    "네이버",
-  );
-  assert.equal(
-    safeHandoffCloseSite({ result: "CONTINUE", siteName: " " }),
-    null,
-  );
-  assert.equal(safeHandoffCloseSite({ result: "CONTINUE" }), null);
-});
-
-test("닫기 답은 계약 안의 값만 읽고, 처음 닫은 이어 가기만 글을 보낸다. 그만두기는 서버의 알림 줄만 남는다", () => {
-  assert.equal(safeHandoffClose({ result: "CONTINUE" }), "CONTINUE");
-  assert.equal(safeHandoffClose({ result: "RESUMED" }), "RESUMED");
-  assert.equal(handoffCloseSends("RESUMED"), false);
-  assert.equal(safeHandoffClose({ result: "CONNECTED" }), "CONNECTED");
-  assert.equal(handoffCloseSends("CONNECTED"), false);
-  assert.equal(safeHandoffClose({ result: "DONE" }), null);
-  assert.equal(safeHandoffClose(null), null);
-  assert.equal(safeHandoffClose([]), null);
-  assert.deepEqual(
-    (["CONTINUE", "STOPPED", "UNAVAILABLE", "ALREADY_CLOSED"] as const).map(
-      handoffCloseSends,
-    ),
-    [true, false, false, false],
-  );
-});
-
 test("사람이 브라우저를 쓰는 중 넘기기는 탭 없이도 카드로 읽는다", () => {
   const held = safeHandoff({ ...row, need: "HUMAN_BROWSER", tab: null });
   assert.equal(held?.tab, null);
   assert.equal(held?.need, "HUMAN_BROWSER");
-  assert.equal(HANDOFF_TEXT.HUMAN_BROWSER.done, HUMAN_BROWSER_DONE);
-});
-
-test("화면 조작이 멈춘 카드의 「다 했어요」 는 사람이 마지막 단추를 눌렀다고 알려 다시 누르지 않게 한다", () => {
-  assert.equal(HANDOFF_TEXT.HUMAN_STEP.title, "마지막 단추 앞에서 멈췄어요");
-  assert.ok(HANDOFF_TEXT.HUMAN_STEP.done.includes("직접 눌렀어요"));
-  assert.ok(safeHandoff({ ...row, need: "HUMAN_STEP" }));
+  // 먼저 뜬 카드에서 부탁한 일을 마치면 되므로 이 카드에서는 화면을 열지 않는다
+  assert.equal(opensScreen("HUMAN_BROWSER"), false);
+  assert.equal(opensScreen("BOT_CHECK"), true);
 });
 
 test("연결 넘기기는 탭 없이 받고 로그인과 함께 답 아래 카드로 그린다", () => {
@@ -326,10 +257,6 @@ test("연결 넘기기는 탭 없이 받고 로그인과 함께 답 아래 카�
   assert.equal(inChatHandoff("LOGIN"), true);
   assert.equal(inChatHandoff("SIMPLE_AUTH"), true);
   assert.equal(inChatHandoff("CAPTCHA"), false);
-  assert.equal(
-    HANDOFF_TEXT.CONNECTION.done,
-    "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  );
 });
 
 test("닫힌 로그인 카드의 이유와 새 카드 번호를 보존한다", () => {
@@ -350,4 +277,13 @@ test("닫힌 로그인 카드의 이유와 새 카드 번호를 보존한다", (
     safeHandoff({ ...closed, closedReason: null })?.closedReason,
     null,
   );
+});
+
+test("닫기 답은 계약 안의 값만 읽는다", () => {
+  assert.equal(safeHandoffClose({ result: "RESUMED" }), "RESUMED");
+  assert.equal(safeHandoffClose({ result: "CONNECTED" }), "CONNECTED");
+  assert.equal(safeHandoffClose({ result: "CONTINUE" }), null);
+  assert.equal(safeHandoffClose({ result: "DONE" }), null);
+  assert.equal(safeHandoffClose(null), null);
+  assert.equal(safeHandoffClose([]), null);
 });

@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.login.application.port;
+package com.bifos.assistant.browser.loginattempt.application.port;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.Optional;

@@ -87,9 +87,8 @@ export function PlanCardView({
   const name = card.workTitle ?? card.title ?? "이렇게 할게요";
   const open = look === "open";
   const blocked = place === "streaming" || busy;
-  const canStop = !readonly && (open || look === "starting") && actions.onStop;
-  const canEdit =
-    open || look === "starting" || (look === "started" && taskActive(card));
+  const canStop = !readonly && open && actions.onStop;
+  const canEdit = open || (look === "started" && taskActive(card));
   const ready = planReady(plan.questions, choices);
 
   async function start() {
@@ -137,8 +136,7 @@ export function PlanCardView({
       </section>
     );
 
-  const questionStep =
-    plan.questions.length > 0 && (open || look === "starting");
+  const questionStep = plan.questions.length > 0 && open;
   return (
     <section
       aria-label="이렇게 할게요"
@@ -281,11 +279,7 @@ function PlanHead({ state }: { state: PlanLook | null }) {
             data-testid="plan-card-state"
             className="shrink-0 text-muted-foreground"
           >
-            {state === "starting"
-              ? "시작 중"
-              : state === "started"
-                ? "시작했어요"
-                : "시작 전"}
+            {state === "started" ? "시작했어요" : "시작 전"}
           </span>
         </>
       )}

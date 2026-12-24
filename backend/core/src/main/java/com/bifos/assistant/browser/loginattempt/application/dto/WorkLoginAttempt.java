@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.login.application.dto;
+package com.bifos.assistant.browser.loginattempt.application.dto;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 
