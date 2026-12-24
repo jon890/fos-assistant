@@ -44,13 +44,13 @@ import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.mcp.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.application.McpMemoryRemember;
-import com.bifos.assistant.mcp.application.McpConnectorAttachTool;
 import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.mcp.presentation.McpArtifactCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
@@ -104,8 +104,8 @@ class McpContentDraftSnapshotsTest {
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
             mock(McpArtifactCalls.class), mock(McpFileSpaceCalls.class), callers, mock(McpMediaObservationTools.class), drafts, tool,
             mock(McpApprovalResumeTool.class), mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class), mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class),
-            mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class), mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class),
+            mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), mock(McpConversationTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(41L);

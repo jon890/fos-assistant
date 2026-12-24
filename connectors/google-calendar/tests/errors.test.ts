@@ -102,6 +102,19 @@ test("허용 목록 밖의 경로는 요청을 보내지 않고 실패한다", a
       await expect(google.call().get(path)).rejects.toMatchObject({
         diagnostic: { reason: "call_not_allowed" },
       });
+    // 캘린더 지우기와 비우기, 공유 설정 바꾸기, 초대 가져오기는 쓰기 길로도 부르지 못한다.
+    const etag = '"1"';
+    for (const write of [
+      { method: "DELETE", path: "/calendars/primary", etag },
+      { method: "POST", path: "/calendars/primary/clear", body: {} },
+      { method: "POST", path: "/calendars/primary/acl", body: {} },
+      { method: "POST", path: "/calendars/primary/events/import", body: {} },
+      { method: "DELETE", path: "/users/me/calendarList/primary", etag },
+      { method: "PATCH", path: "/calendars/primary", body: {}, etag },
+    ] as const)
+      await expect(google.call().write(write)).rejects.toMatchObject({
+        diagnostic: { reason: "call_not_allowed" },
+      });
     expect(fake.requests).toHaveLength(0);
   } finally {
     fake.stop();

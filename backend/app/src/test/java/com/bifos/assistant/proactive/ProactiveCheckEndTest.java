@@ -233,7 +233,7 @@ class ProactiveCheckEndTest {
 
         service.startTaskSuggest(owner, agent.code(), List.of(new BriefingContext.Delegate(connector.id(), connector.code())),
             new SuggestContext(Instant.now().minusSeconds(60), SuggestContext.Entrusted.NONE, SuggestContext.Facts.none(), List.of(), true,
-                List.of(new SuggestContext.Category("life", "생활과 서류")), SuggestContext.Facts.none(), SuggestContext.Repeats.NONE),
+                List.of(new SuggestContext.Category("life", "생활과 서류")), SuggestContext.Facts.none(), SuggestContext.Repeats.NONE, List.of()),
             false);
         awaitIdle();
 

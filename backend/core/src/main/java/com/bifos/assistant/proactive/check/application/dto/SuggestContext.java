@@ -16,17 +16,19 @@ import java.util.stream.IntStream;
  * @param categories 카드에 붙일 범주. 순서는 화면의 범주 표와 같고 마지막이 그 밖이다
  * @param asks 최근 30일에 본인이 대화에서 보낸 부탁. 최근 것부터다
  * @param repeats 예약 카드의 재료. 예약 카드를 고르지 않는 실행이면 {@link Repeats#NONE}
+ * @param services 기본 비서가 연결 도구로 직접 읽을 서비스의 이름. 비어 있으면 연결 서비스를 읽지 않는다
  */
 public record SuggestContext(Instant dayStart, Entrusted entrusted, Facts<String> finished, List<PastCard> past, boolean pastComplete,
-    List<Category> categories, Facts<Ask> asks, Repeats repeats) {
+    List<Category> categories, Facts<Ask> asks, Repeats repeats, List<String> services) {
 
 
     public static final SuggestContext EMPTY = new SuggestContext(null, Entrusted.NONE, Facts.none(), List.of(), true, List.of(), Facts.none(),
-        Repeats.NONE);
+        Repeats.NONE, List.of());
 
     public SuggestContext {
         past = List.copyOf(past);
         categories = List.copyOf(categories);
+        services = List.copyOf(services);
     }
 
 
@@ -127,6 +129,7 @@ public record SuggestContext(Instant dayStart, Entrusted entrusted, Facts<String
      */
     public record Ask(Long messageId, Instant at, String text) {
     }
+
 
     /** 반복 예약 작업 하나다. */
     public record RepeatTask(String title, String cron, boolean paused) {

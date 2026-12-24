@@ -6,6 +6,7 @@ import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -46,9 +47,21 @@ class TaskSuggestResultsTest {
     }
 
 
+    @Test
+    @DisplayName("기본 비서에 붙은 서비스가 있으면 입력에 직접 읽을 서비스를 넣고, 없으면 그 구역이 없다")
+    void listsServicesToReadDirectly() {
+        Instant now = Instant.parse("2026-12-24T00:00:00Z");
+        SuggestContext withMail = new SuggestContext(null, SuggestContext.Entrusted.NONE, SuggestContext.Facts.none(), List.of(), true, List.of(),
+            SuggestContext.Facts.none(), SuggestContext.Repeats.NONE, List.of("검사용 메일"));
+
+        assertThat(TaskSuggestResults.input(withMail, now, ZoneOffset.UTC, "UTC")).contains("직접 읽을 서비스\n- 검사용 메일");
+        assertThat(TaskSuggestResults.input(SuggestContext.EMPTY, now, ZoneOffset.UTC, "UTC")).doesNotContain("직접 읽을 서비스");
+    }
+
+
     private static String input(List<String> finished) {
         SuggestContext context = new SuggestContext(null, SuggestContext.Entrusted.NONE, SuggestContext.Facts.of(finished), List.of(), true,
-            List.of(), SuggestContext.Facts.none(), SuggestContext.Repeats.NONE);
+            List.of(), SuggestContext.Facts.none(), SuggestContext.Repeats.NONE, List.of());
         return TaskSuggestResults.input(context, Instant.parse("2026-11-02T00:00:00Z"), ZoneId.of("Asia/Seoul"), "Asia/Seoul");
     }
 

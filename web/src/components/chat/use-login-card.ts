@@ -183,9 +183,7 @@ export function useLoginCard(
   }, []);
 
   const settled = state?.step === "HUMAN";
-  // 다른 카드의 로그인을 기다리는 동안도 다시 로그인 중처럼 사람이 할 것 없이 끝나기를 되풀이해 읽는다
-  const relogging =
-    state?.notice === "relogging" || state?.notice === "elsewhere";
+  const relogging = state?.notice === "relogging";
   // 접힌 카드와 보내는 중에는 읽지 않는다. 다시 로그인하는 중은 아래 따로 읽는다. 서버가 누른 일을 하는 동안(`WORKING`)은 대화를
   // 새로 열어 카드가 접혀 있어도 화면을 읽는 중처럼 1초마다 읽는다. 원격 화면이 열려 있으면 읽지 않는다. 읽은 끝으로 카드가 닫히면
   // 「다 했어요」 가 받은 값을 저장하지 못한다
@@ -292,9 +290,14 @@ export function useLoginCard(
       ? workingLineText(state, pressedProvider)
       : null;
 
-  useRememberedMethod(state, approvalCalls.chooseProvider, expanded);
+  const asksMethod = useRememberedMethod(
+    state,
+    approvalCalls.chooseProvider,
+    expanded,
+  );
 
   return {
+    asksMethod,
     ...approvalCalls,
     state,
     values,
@@ -367,20 +370,24 @@ function useStepFailure(step: LoginCardState["step"] | undefined) {
 
 /**
  * 기억한 간편 로그인이면 카드를 펼친 뒤 카드마다 한 번만 고른다. 접힌 카드는 고르지 않아 대화를 열기만 해도 승인 요청이 가지 않는다. 서버가
- * 그 번호의 단추를 못 찾으면 선택지를 돌려준다(설계 「PR7 로그인 방식 저장」).
+ * 그 번호의 단추를 못 찾으면 선택지를 돌려준다(설계 「PR7 로그인 방식 저장」). 다른 사이트라 값을 넣지 않은 카드면 고르지 않고
+ * 사람이 까닭을 보고 누르게 `true` 를 돌려준다. 화면을 열어 까닭이 지워진 뒤에도 저절로 고르지 않게 그 카드에서는 계속 `true` 다.
  */
 function useRememberedMethod(
   state: LoginCardState | null,
   chooseProvider: (option: LoginChoice) => void,
   expanded: boolean,
-) {
+): boolean {
   const remembered = state?.method ?? null;
+  const [asks, setAsks] = useState(false);
+  if (state?.refusedReason && !asks) setAsks(true);
   const chosen = useRef(false);
   useEffect(() => {
-    if (remembered === null || !expanded || chosen.current) return;
+    if (remembered === null || asks || !expanded || chosen.current) return;
     chosen.current = true;
     chooseProvider(remembered);
-  }, [remembered, chooseProvider, expanded]);
+  }, [remembered, asks, chooseProvider, expanded]);
+  return asks;
 }
 
 /**

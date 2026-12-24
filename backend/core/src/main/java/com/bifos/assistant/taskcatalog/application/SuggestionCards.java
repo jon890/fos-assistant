@@ -167,7 +167,7 @@ public class SuggestionCards {
             log.info("기본 비서가 없거나 판정 plugin 이 없어 비서 제안을 열지 않았다 userId={}", user.id());
             return false;
         }
-        checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user), evaluation);
+        checks.startTaskSuggest(user, picked.get().primary().code(), picked.get().delegates(), context(user, picked.get().services()), evaluation);
         log.info("비서 제안을 열었다 userId={} delegates={}", user.id(), picked.get().delegates().size());
         return true;
     }
@@ -308,7 +308,7 @@ public class SuggestionCards {
      * 제안 실행의 입력 재료다. 읽지 못한 구역은 읽지 못한 것으로 남기고 연다. 예약 카드는 쉬는 제안 구역이 따로 있어 지난 제안에서 빼되, 빼 달라고 한 것은 쉬지 않으므로 넣는다. 지난 제안은 최근 것부터이되 시작한
      * 카드를 먼저 두어, 이미 맡긴 일이 {@link #PAST_MAX} 에 밀려 빠지지 않게 한다.
      */
-    private SuggestContext context(CurrentUser user) {
+    private SuggestContext context(CurrentUser user, List<String> services) {
         Instant now = clock.instant();
         Facts<Ask> asks = repeatAsks.asks(user, now);
         Map<String, ReactionRecord> controls = bases.controls(user.id());
@@ -331,7 +331,7 @@ public class SuggestionCards {
             .toList();
         past.sort(Comparator.comparing(card -> !"STARTED".equals(card.state())));
         return new SuggestContext(dayStart(now), entrustedWorks.of(user), entrustedWorks.finished(user, now), past.stream().limit(PAST_MAX).toList(),
-            pastComplete, categories, asks, repeatAsks.of(user, now, asks, controls));
+            pastComplete, categories, asks, repeatAsks.of(user, now, asks, controls), services);
     }
 
 

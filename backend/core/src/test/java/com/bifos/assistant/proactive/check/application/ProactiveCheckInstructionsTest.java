@@ -209,6 +209,6 @@ class ProactiveCheckInstructionsTest {
 
     private static SuggestContext withAsk(SuggestContext.Ask ask, SuggestContext.Repeats repeats) {
         return new SuggestContext(null, SuggestContext.Entrusted.NONE, SuggestContext.Facts.none(), List.of(), true, List.of(),
-            SuggestContext.Facts.of(List.of(ask)), repeats);
+            SuggestContext.Facts.of(List.of(ask)), repeats, List.of());
     }
 }
