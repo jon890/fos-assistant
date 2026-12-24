@@ -12,7 +12,7 @@ import {
   QUERY_MAX_CHARS,
   TIME_ZONE,
 } from "./constants.ts";
-import { dateRange } from "./dates.ts";
+import { dateRange, outsideRange } from "./dates.ts";
 import {
   describeFailure,
   GoogleCalendarError,
@@ -85,13 +85,7 @@ async function readEvents(
       const event = item as EventResource;
       if (event.status === "cancelled") continue;
       const read = eventSummary(event, calendar);
-      // 종일 일정은 캘린더의 시간대로 걸린다. 시간대가 다른 캘린더에서 앞뒤 날의 종일 일정이 섞이지 않게 날짜로 다시 본다.
-      if (
-        read.all_day &&
-        ((read.end ?? "") < search.startDate ||
-          (read.start ?? "") > search.endDate)
-      )
-        continue;
+      if (outsideRange(read, search.startDate, search.endDate)) continue;
       events.push(read);
     }
     pageToken =
