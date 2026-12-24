@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -94,6 +96,7 @@ class McpBrowserSimpleAuthRequestToolTest {
         private final CurrentUser user = new CurrentUser(7L, "u@example.com", "u", 1L, UserRole.MEMBER);
         private final SimpleAuthEntryChecked checked = new SimpleAuthEntryChecked(null, new ScreenRead("T1", PageRead.failed(PageReadStatus.OK), null),
             "e5", new BrowserScreenLink.ActTarget("e5", "link", "간편인증", true, "", null), "example.com", List.of(), url -> true);
+        private final BrowserKey browserKey = browser(7L);
         private final McpBrowserSimpleAuthRequestTool tool;
 
 
@@ -110,7 +113,8 @@ class McpBrowserSimpleAuthRequestToolTest {
             when(origin.conversationId()).thenReturn(10L);
             when(control.status(user)).thenReturn(AgentControlStatus.ALLOWED);
             when(access.turn(caller)).thenReturn(Optional.empty());
-            when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
+            when(caller.browserKey()).thenReturn(browserKey);
+            when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
             when(entryCheck.check(caller, "T1", "e5")).thenReturn(checked);
             when(requests.entryCard(user, 99L, "T1")).thenReturn(Optional.empty());
             when(requests.openEntry(user, 99L, "T1", null)).thenReturn(SimpleAuthRequests.REMOTE);
@@ -128,7 +132,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     @DisplayName("여는 항목 확인이 지나면 서버가 그 항목을 대신 누르고, 열렸으면 원격 화면 카드를 띄우지 않고 화면을 다시 읽어 카드를 청하라고 답한다")
     void pressesEntryAndAsksToReadAgain() {
         EntryCall call = new EntryCall();
-        when(call.entryOpener.open(7L, call.checked)).thenReturn(EntryPress.OPENED);
+        when(call.entryOpener.open(call.browserKey, call.checked)).thenReturn(EntryPress.OPENED);
 
         Map<String, Object> result = call.run();
 
@@ -143,7 +147,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     void handsEntryOverToRemoteScreen() {
         for (EntryPress pressed : List.of(EntryPress.NOT_PRESSED, EntryPress.LEFT, EntryPress.UNSURE)) {
             EntryCall call = new EntryCall();
-            when(call.entryOpener.open(7L, call.checked)).thenReturn(pressed);
+            when(call.entryOpener.open(call.browserKey, call.checked)).thenReturn(pressed);
 
             Map<String, Object> result = call.run();
 
@@ -160,7 +164,7 @@ class McpBrowserSimpleAuthRequestToolTest {
     void tellsWhenPersonHoldsTheBrowser() {
         for (EntryPress pressed : List.of(EntryPress.TAKEN, EntryPress.TAKEN_AFTER)) {
             EntryCall call = new EntryCall();
-            when(call.entryOpener.open(7L, call.checked)).thenReturn(pressed);
+            when(call.entryOpener.open(call.browserKey, call.checked)).thenReturn(pressed);
 
             Map<String, Object> result = call.run();
 

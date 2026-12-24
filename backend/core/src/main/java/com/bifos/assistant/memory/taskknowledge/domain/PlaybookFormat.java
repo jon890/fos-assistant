@@ -183,6 +183,20 @@ public final class PlaybookFormat {
     }
 
 
+    /** 저장된 파일 한 버전에서 그 절의 본문만 꺼낸다. 그 버전에 절이 없으면 빈 값이다. */
+    public static Optional<String> sectionBody(String site, String path, String content, String key) {
+        String source = content.replace("\r\n", "\n");
+        if (MAIN.equals(path)) {
+            String[] main = source.split("(?m)^---[ \\t]*\\n", 3);
+            require(main.length == 3, site);
+            source = main[2];
+        }
+        Map<String, Section> sections = new LinkedHashMap<>();
+        readSections(site, path, source, sections);
+        return Optional.ofNullable(sections.get(key)).map(Section::body);
+    }
+
+
     private static void readSections(String site, String file, String source, Map<String, Section> sections) {
         var matcher = HEADING.matcher(source);
         require(matcher.find() && source.substring(0, matcher.start()).isBlank(), site + "/" + file);

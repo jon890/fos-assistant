@@ -4,14 +4,12 @@ import { guard } from "./errors.ts";
 import { z } from "zod";
 import manifest from "../assistant.json";
 
-/** 도구마다 모양이 다른 입력이다. zod 스키마에서 타입을 잇는 것은 남은 일이다. */
-type ToolInput = any;
-
-export type RegisterTool = (
+/** `run` 의 입력 타입은 등록하는 zod 스키마에서 나온다. */
+export type RegisterTool = <Shape extends z.ZodRawShape>(
   name: string,
-  schema: z.ZodRawShape,
+  schema: Shape,
   annotations: ToolAnnotations,
-  run: (input: ToolInput) => Promise<unknown>,
+  run: (input: z.output<z.ZodObject<Shape>>) => Promise<unknown>,
 ) => void;
 
 export function createToolRegistration(server: McpServer) {
@@ -43,17 +41,25 @@ export function createToolRegistration(server: McpServer) {
       "준비한 조건주문 전체 재설정의 원문과 일회성 권한, 현재 원주문을 검증한 뒤 한 번 정정합니다." +
       noReplay,
   };
-  const register: RegisterTool = (name, schema, annotations, run) =>
+  const register: RegisterTool = <Shape extends z.ZodRawShape>(
+    name: string,
+    schema: Shape,
+    annotations: ToolAnnotations,
+    run: (input: z.output<z.ZodObject<Shape>>) => Promise<unknown>,
+  ) => {
+    const inputSchema: z.ZodObject = z.strictObject(schema);
     server.registerTool(
       name,
       {
         description:
           (manifest.tools as Record<string, { description: string }>)[name]
             ?.description ?? descriptions[name],
-        inputSchema: z.strictObject(schema),
+        inputSchema,
         annotations,
       },
-      (input) => guard(name, () => run(input)),
+      // SDK 가 바로 위 스키마로 확인한 값만 넘긴다. SDK 의 조건부 타입은 제네릭 스키마를 잇지 못한다.
+      (input) => guard(name, () => run(input as z.output<z.ZodObject<Shape>>)),
     );
+  };
   return register;
 }

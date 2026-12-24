@@ -1,11 +1,7 @@
 import { z } from "zod";
 import { SYMBOL } from "./constants.ts";
-import {
-  canonicalDecimal,
-  country,
-  reject,
-  type Args,
-} from "./trading-body.ts";
+import { canonicalDecimal, country, matches, reject } from "./trading-body.ts";
+import type { JsonObject } from "./values.ts";
 
 /** 조건주문 쓰기 도구와 manifest operation 이다. 운영 server 는 정정을 등록하지 않는다. */
 export const CONDITIONAL_OPERATIONS = {
@@ -103,6 +99,7 @@ export const conditionalDetailSchema = z.strictObject({
       /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/,
     ),
 });
+export type ConditionalDetail = z.output<typeof conditionalDetailSchema>;
 const scope = {
   account_seq: text,
   market: z.enum([
@@ -141,6 +138,13 @@ export const CONDITIONAL_EXECUTION_SCHEMAS = {
     expected_conditional_order: conditionalDetailSchema,
   }),
 };
+
+export type ConditionalWrite = z.output<
+  (typeof CONDITIONAL_EXECUTION_SCHEMAS)[
+    | "create_conditional_order"
+    | "modify_conditional_order"]
+>;
+type ConditionalLeg = ConditionalWrite["first"];
 
 /** canonical decimal 두 개를 Number 변환 없이 비교한다. */
 export function compareDecimal(left: string, right: string): number {
@@ -188,8 +192,10 @@ export function checkExpireDate(value: string, now = Date.now()) {
 }
 
 /** 원주문 투영의 schema 밖 관계를 확인한다. 상태만으로 거절하지 않는다. */
-export function checkDetail(detail: Args) {
-  if (!conditionalDetailSchema.safeParse(detail).success) reject();
+export function checkDetail(
+  detail: unknown,
+): asserts detail is ConditionalDetail {
+  if (!matches(conditionalDetailSchema, detail)) reject();
   canonicalDecimal(detail.quantity);
   if (
     (detail.type === "SINGLE") !==
@@ -198,9 +204,8 @@ export function checkDetail(detail: Args) {
     reject();
   if (detail.second && detail.second.type !== detail.first.type) reject();
   for (const item of [detail.first, detail.second])
-    for (const field of ["triggerPrice", "orderPrice"])
-      if (item?.[field] !== undefined && item?.[field] !== null)
-        canonicalDecimal(item[field]);
+    for (const value of [item?.triggerPrice, item?.orderPrice])
+      if (value !== undefined && value !== null) canonicalDecimal(value);
 }
 
 /** canonical 값이어야 하며 KR 은 원 단위, US 는 1달러 미만 4자리·이상 2자리다. */
@@ -212,20 +217,15 @@ function checkPrice(value: string, region: "KR" | "US") {
 }
 
 /** 새 쓰기의 공식 분기와 정확한 decimal 관계다. */
-export function checkWrite(args: Args, region: "KR" | "US") {
+export function checkWrite(args: ConditionalWrite, region: "KR" | "US") {
   if (canonicalDecimal(args.quantity) !== args.quantity) reject();
-  const legs = [
-    args.first,
-    ...(Object.hasOwn(args, "second") ? [args.second] : []),
-  ];
-  if ((args.type === "SINGLE") !== (legs.length === 1)) reject();
+  const { first, second } = args;
+  if ((args.type === "SINGLE") !== !Object.hasOwn(args, "second")) reject();
   if (args.type !== "SINGLE") {
-    if (args.orderType !== "LIMIT" || args.second.orderSide !== "SELL")
-      reject();
-    if (args.first.orderSide !== (args.type === "OCO" ? "SELL" : "BUY"))
-      reject();
+    if (args.orderType !== "LIMIT" || second?.orderSide !== "SELL") reject();
+    if (first.orderSide !== (args.type === "OCO" ? "SELL" : "BUY")) reject();
   }
-  for (const item of legs) {
+  for (const item of second ? [first, second] : [first]) {
     if (canonicalDecimal(item.triggerPrice) !== item.triggerPrice) reject();
     if ((args.orderType === "LIMIT") !== Object.hasOwn(item, "orderPrice"))
       reject();
@@ -233,24 +233,27 @@ export function checkWrite(args: Args, region: "KR" | "US") {
   }
   if (
     args.type === "OCO" &&
-    compareDecimal(args.first.triggerPrice, args.second.triggerPrice) <= 0
+    (!second || compareDecimal(first.triggerPrice, second.triggerPrice) <= 0)
   )
     reject();
   checkExpireDate(args.expireDate);
 }
 
 /** OCO 는 first.triggerPrice > 현재가 > second.triggerPrice 여야 한다. */
-export function checkOcoPrice(args: Args, lastPrice: unknown) {
+export function checkOcoPrice(
+  args: { type?: string; first?: ConditionalLeg; second?: ConditionalLeg },
+  lastPrice: unknown,
+) {
   if (args.type !== "OCO") return;
-  if (typeof lastPrice !== "string") reject();
+  if (typeof lastPrice !== "string" || !args.first || !args.second) reject();
   if (
-    compareDecimal(args.first.triggerPrice, lastPrice as string) <= 0 ||
-    compareDecimal(lastPrice as string, args.second.triggerPrice) <= 0
+    compareDecimal(args.first.triggerPrice, lastPrice) <= 0 ||
+    compareDecimal(lastPrice, args.second.triggerPrice) <= 0
   )
     reject();
 }
 
-const legBody = (item: Args) => ({
+const legBody = (item: ConditionalLeg) => ({
   orderSide: item.orderSide,
   triggerPrice: item.triggerPrice,
   ...(item.orderPrice !== undefined ? { orderPrice: item.orderPrice } : {}),
@@ -261,32 +264,63 @@ const legBody = (item: Args) => ({
  * 동의는 승인한 실행 원문에 참이 있을 때만 참이고 나머지는 거짓을 명시한다.
  * 취소는 본문이 없다. scope·시장·통화·현재 원주문과 정정의 symbol·clientOrderId 는 보내지 않는다.
  */
-export function conditionalBody(tool: ConditionalTool, args: Args): Args {
-  const schema = CONDITIONAL_EXECUTION_SCHEMAS[tool];
-  if (!schema || !schema.safeParse(args).success) reject();
-  const region = country(args.market, args.currency);
-  if (tool !== "create_conditional_order") {
-    const expected = args.expected_conditional_order;
-    checkDetail(expected);
-    if (
-      expected.conditionalOrderId !== args.conditionalOrderId ||
-      expected.market !== region
-    )
-      reject();
+export function conditionalBody(
+  tool: ConditionalTool,
+  args: unknown,
+): JsonObject {
+  if (!Object.hasOwn(CONDITIONAL_EXECUTION_SCHEMAS, tool)) reject();
+  if (tool === "cancel_conditional_order") {
+    if (!matches(CONDITIONAL_EXECUTION_SCHEMAS[tool], args)) reject();
+    checkTarget(args);
+    return {};
   }
-  if (tool === "cancel_conditional_order") return {};
-  const create = tool === "create_conditional_order";
-  if (create && args.symbol !== args.symbol.toUpperCase()) reject();
-  checkWrite(args, region);
+  if (tool === "modify_conditional_order") {
+    if (!matches(CONDITIONAL_EXECUTION_SCHEMAS[tool], args)) reject();
+    checkWrite(args, checkTarget(args));
+    return {
+      type: args.type,
+      quantity: args.quantity,
+      orderType: args.orderType,
+      expireDate: args.expireDate,
+      ...legsBody(args),
+      confirmHighValueOrder: false,
+    };
+  }
+  if (!matches(CONDITIONAL_EXECUTION_SCHEMAS[tool], args)) reject();
+  if (args.symbol !== args.symbol.toUpperCase()) reject();
+  checkWrite(args, country(args.market, args.currency));
   return {
-    ...(create ? { symbol: args.symbol } : {}),
+    symbol: args.symbol,
     type: args.type,
     quantity: args.quantity,
     orderType: args.orderType,
-    ...(create ? { clientOrderId: args.clientOrderId } : {}),
+    clientOrderId: args.clientOrderId,
     expireDate: args.expireDate,
-    first: legBody(args.first),
-    ...(Object.hasOwn(args, "second") ? { second: legBody(args.second) } : {}),
-    confirmHighValueOrder: create && args.confirmHighValueOrder === true,
+    ...legsBody(args),
+    confirmHighValueOrder: args.confirmHighValueOrder === true,
   };
+}
+
+const legsBody = ({ first, second }: ConditionalWrite) => ({
+  first: legBody(first),
+  ...(second ? { second: legBody(second) } : {}),
+});
+
+/** 정정과 취소의 대상이 승인한 원주문과 같은 주문, 같은 시장인지 확인한다. */
+function checkTarget(
+  args: z.output<
+    (typeof CONDITIONAL_EXECUTION_SCHEMAS)[
+      | "modify_conditional_order"
+      | "cancel_conditional_order"]
+  >,
+) {
+  const region = country(args.market, args.currency);
+  const expected = args.expected_conditional_order;
+  checkDetail(expected);
+  if (
+    expected.conditionalOrderId !== args.conditionalOrderId ||
+    expected.market !== region
+  )
+    reject();
+  return region;
 }
