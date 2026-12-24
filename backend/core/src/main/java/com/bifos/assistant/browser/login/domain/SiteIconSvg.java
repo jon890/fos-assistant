@@ -23,19 +23,24 @@ import java.io.StringReader;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import javax.xml.XMLConstants;
+import javax.xml.stream.XMLEventFactory;
 import javax.xml.stream.XMLEventReader;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.events.Attribute;
 import javax.xml.stream.events.StartElement;
 import javax.xml.stream.events.XMLEvent;
+import javax.xml.stream.util.EventReaderDelegate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -76,9 +81,8 @@ final class SiteIconSvg {
     static Optional<BufferedImage> draw(byte[] body, int side, LongSupplier nanoTime) {
         var deadline = new Deadline(nanoTime, nanoTime.getAsLong() + MAX_NANOS);
         try {
-            String text = checked(body, deadline);
-            // 훑을 때와 같은 해석기로 같은 글을 다시 읽어, 확인한 내용과 그리는 내용이 갈리지 않는다.
-            SVGDocument document = new SVGLoader().load(() -> reader(text), null, LoaderContext.builder()
+            List<XMLEvent> checked = checked(body, deadline);
+            SVGDocument document = new SVGLoader().load(() -> new CheckedEvents(checked.iterator()), null, LoaderContext.builder()
                 .externalResourcePolicy(ResourcePolicy.DENY_ALL).documentLimits(LIMITS).build());
             if (document == null) {
                 return Optional.empty();
@@ -105,11 +109,13 @@ final class SiteIconSvg {
     }
 
 
-    /** 라이브러리에 넘겨도 되는 글을 준다. 받지 않는 문서는 여기서 예외로 끝나 라이브러리가 읽지 않는다. */
-    static String checked(byte[] body, Deadline deadline) throws CharacterCodingException, XMLStreamException {
-        String text = decode(body);
-        check(text, deadline);
-        return text;
+    /**
+     * 확인한 요소와 속성만 담아 준다. 라이브러리는 원문을 다시 읽지 않고 이것만 받는다.
+     *
+     * <p>받지 않는 문서는 여기서 예외로 끝난다. 그리기 도구가 남긴 다른 이름공간의 요소(하위 포함)와 속성, 글자, 주석은 빼고 담는다.
+     */
+    static List<XMLEvent> checked(byte[] body, Deadline deadline) throws CharacterCodingException, XMLStreamException {
+        return check(decode(body), deadline);
     }
 
 
@@ -131,11 +137,13 @@ final class SiteIconSvg {
     }
 
 
-    private static void check(String text, Deadline deadline) throws XMLStreamException {
+    private static List<XMLEvent> check(String text, Deadline deadline) throws XMLStreamException {
         // 그리기 도구가 흔히 남기는 DOCTYPE 은 받되 해석기가 풀지 않는다. 엔티티를 선언한 문서는 쓰는지 보지 않고 버린다.
         require(!text.contains("<!ENTITY"));
         XMLEventReader events = reader(text);
         var values = new SiteIconSvgValues();
+        var checked = new ArrayList<XMLEvent>();
+        XMLEventFactory factory = XMLEventFactory.newDefaultFactory();
         int elements = 0;
         int depth = 0;
         int foreign = 0;
@@ -148,7 +156,6 @@ final class SiteIconSvg {
                 depth++;
                 require(++elements <= MAX_ELEMENTS && depth <= MAX_DEPTH);
                 String space = element.getName().getNamespaceURI();
-                // 그리기 도구가 남긴 다른 이름공간의 자료는 그리는 쪽도 통째로 건너뛴다.
                 if (foreign > 0 || !space.isEmpty() && !SVG.equals(space)) {
                     require(depth > 1);
                     foreign++;
@@ -156,27 +163,37 @@ final class SiteIconSvg {
                 }
                 String tag = element.getName().getLocalPart().toLowerCase(Locale.ROOT);
                 require(depth == 1 ? "svg".equals(tag) : SHAPES.contains(tag) || STRUCTURE.contains(tag));
-                checkAttributes(element, values);
+                checked.add(factory.createStartElement(element.getName(), checkedAttributes(element, values).iterator(), null));
             } else if (event.isEndElement()) {
                 depth--;
-                foreign = Math.max(0, foreign - 1);
+                if (foreign > 0) {
+                    foreign--;
+                } else {
+                    checked.add(event);
+                }
+            } else if (event.isStartDocument() || event.isEndDocument()) {
+                checked.add(event);
             }
         }
+        return checked;
     }
 
 
-    /** 라이브러리가 읽는 이름으로 확인한다. 다른 이름공간의 속성은 접두어까지 붙은 이름이 되어 읽히지 않는다. */
-    private static void checkAttributes(StartElement element, SiteIconSvgValues values) {
+    /** 값을 확인한 속성만 준다. 다른 이름공간의 속성은 뺀다. */
+    private static List<Attribute> checkedAttributes(StartElement element, SiteIconSvgValues values) {
+        var checked = new ArrayList<Attribute>();
         for (var attributes = element.getAttributes(); attributes.hasNext();) {
             Attribute attribute = attributes.next();
             String space = attribute.getName().getNamespaceURI();
             String name = attribute.getName().getLocalPart();
             if (space.isEmpty() || SVG.equals(space) || XLINK.equals(space) && "href".equals(name)) {
                 require(values.attribute(name, attribute.getValue()));
+                checked.add(attribute);
             } else {
                 require(XLINK.equals(space) || !"xlink".equals(attribute.getName().getPrefix()));
             }
         }
+        return checked;
     }
 
 
@@ -201,6 +218,35 @@ final class SiteIconSvg {
 
         void check() {
             require(nanoTime.getAsLong() - nanos < 0 && !Thread.currentThread().isInterrupted());
+        }
+    }
+
+    /** 확인한 것만 차례로 넘긴다. 라이브러리가 쓰지 않는 나머지 메서드는 원문이 없어 예외로 끝난다. */
+    private static final class CheckedEvents extends EventReaderDelegate {
+
+        private final Iterator<XMLEvent> events;
+
+
+        CheckedEvents(Iterator<XMLEvent> events) {
+            this.events = events;
+        }
+
+
+        @Override
+        public boolean hasNext() {
+            return events.hasNext();
+        }
+
+
+        @Override
+        public XMLEvent nextEvent() {
+            return events.next();
+        }
+
+
+        @Override
+        public void close() {
+            // 닫을 원문이 없다.
         }
     }
 

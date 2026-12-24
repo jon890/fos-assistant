@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.events.XMLEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -324,6 +325,44 @@ class SiteIconSvgTest {
     @DisplayName("다른 주소에 xlink 접두어를 붙인 href 는 라이브러리에 넘기지 않고 버린다")
     void rejectsDisguisedLink() {
         rejectsBeforeLibrary(svg(RED + "<use xmlns:xlink='https://example.org/other' xlink:href='https://example.org/a.svg#x'/>"));
+    }
+
+
+    static Stream<Arguments> foreignContent() {
+        String blue = "M0 0h16v16H0z";
+        return Stream.of(
+            Arguments.of("끝나지 않는 path 요소", "<x:path d='M0 0z5'/>"),
+            Arguments.of("그릴 수 있는 path 요소", "<x:path d='" + blue + "' fill='blue'/>"),
+            Arguments.of("스타일시트 요소", "<x:style>rect{fill:blue}</x:style>"),
+            Arguments.of("자르기 요소", "<x:clipPath id='c'><x:path d='M0 0z5'/></x:clipPath>"),
+            Arguments.of("요소 안의 이름공간 없는 path", "<x:g><path xmlns='' d='M0 0z5'/><path xmlns='' d='" + blue + "' fill='blue'/></x:g>"),
+            Arguments.of("요소 안의 SVG path", "<x:g><x:g/><path d='M0 0z5'/><path d='" + blue + "' fill='blue'/></x:g>"),
+            Arguments.of("기본 이름공간을 바꾼 path", "<path xmlns='urn:a' d='M0 0z5'/>"),
+            Arguments.of("path 의 끝나지 않는 속성", "<path x:d='M0 0z5'/>"),
+            Arguments.of("path 의 그릴 수 있는 속성", "<path x:d='" + blue + "' fill='blue'/>"),
+            Arguments.of("그리는 path 에 덧붙인 속성", "<path d='" + blue + "' fill='red' x:d='M0 0z5' x:fill='blue' x:style='fill:blue' x:transform='scale('/>"),
+            Arguments.of("편집기 메타데이터",
+                "<x:namedview pagecolor='#ffffff' x:zoom='1.5'><x:grid type='xygrid'/></x:namedview><g x:groupmode='layer' x:label='레이어 1'/>"));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("foreignContent")
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("다른 이름공간의 요소와 속성은 라이브러리에 넘기지 않고, 나머지 그림만 멈추지 않고 그린다")
+    void dropsForeignContent(String name, String content) throws Exception {
+        String document = svg("<g xmlns:x='urn:a'>" + RED + content + "</g>");
+
+        BufferedImage image = converted(document);
+
+        assertThat(image.getRGB(0, 0, 64, 64, null, 0, 64)).containsOnly(0xffff0000);
+        for (XMLEvent event : SiteIconSvg.checked(document.getBytes(StandardCharsets.UTF_8), new SiteIconSvg.Deadline(() -> 0, 1))) {
+            assertThat(event.isCharacters()).isFalse();
+            if (event.isStartElement()) {
+                assertThat(event.asStartElement().getName().getNamespaceURI()).isEqualTo("http://www.w3.org/2000/svg");
+                event.asStartElement().getAttributes().forEachRemaining(attribute -> assertThat(attribute.getName().getNamespaceURI()).isEmpty());
+            }
+        }
     }
 
 
