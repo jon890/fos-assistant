@@ -175,6 +175,14 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 본인 인증 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
+    public static String identityRule(McpCaller caller, PageRead read) {
+        String rule = read.authenticationRule().isEmpty() ? "unknown" : read.authenticationRule();
+        log.info("브라우저 본인 인증 화면 판정 executionId={} rule={}", caller.executionId(), rule);
+        return "identity_screen:" + rule;
+    }
+
+
     public static Map<String, Object> paymentRequired() {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
             ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
