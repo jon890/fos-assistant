@@ -15,8 +15,10 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +34,9 @@ class CardLoginFinishTest {
     private static final Long ORIGIN = 41L;
     private static final String STUCK = "STUCK";
     private static final UUID KEY = UUID.randomUUID();
+    /** 설계 문서의 표가 값 칸으로 적은 단계다. */
+    private static final Set<LoginStep> VALUE_STEPS = Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG, LoginStep.CODE,
+        LoginStep.QUESTION, LoginStep.CAPTCHA);
 
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final LoginJudging judging = mock(LoginJudging.class);
@@ -97,11 +102,13 @@ class CardLoginFinishTest {
 
 
     static Stream<Object[]> cells() {
-        return Stream.of(Screen.values()).flatMap(screen -> Stream.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG, LoginStep.CODE,
-            LoginStep.QUESTION, LoginStep.CAPTCHA, LoginStep.HUMAN, LoginStep.NOT_LOGIN, LoginStep.UNKNOWN, LoginStep.JUDGING, null).flatMap(step -> {
-                boolean asks = !LoginEntry.asksValues(step) && (screen == Screen.LOGIN_TAB || screen == Screen.STUCK_TAB);
-                return Stream.of(false, true).map(busy -> new Object[] {screen, step, busy, asks ? Answer.JUDGE : Answer.PASS});
-            }));
+        // 단계를 하나씩 고르지 않는다. 새 단계가 생기면 값 칸으로 적지 않는 한 새로 판단하는 쪽이어야 한다. null 은 아직 보인 단계가 없는 카드다
+        List<LoginStep> steps = new ArrayList<>(List.of(LoginStep.values()));
+        steps.add(null);
+        return Stream.of(Screen.values()).flatMap(screen -> steps.stream().flatMap(step -> {
+            boolean asks = (step == null || !VALUE_STEPS.contains(step)) && (screen == Screen.LOGIN_TAB || screen == Screen.STUCK_TAB);
+            return Stream.of(false, true).map(busy -> new Object[] {screen, step, busy, asks ? Answer.JUDGE : Answer.PASS});
+        }));
     }
 
 
@@ -161,5 +168,8 @@ class CardLoginFinishTest {
         judged(null);
 
         assertThat(press(Screen.STUCK_TAB)).isEqualTo(step == LoginStep.HUMAN ? ErrorCode.BROWSER_LOGIN_UNCONFIRMED : null);
+
+        judged(JudgeStatus.DONE);
+        assertThat(press(Screen.STUCK_TAB)).as("로그인을 마치고 다시 누르면 지나간다").isNull();
     }
 }
