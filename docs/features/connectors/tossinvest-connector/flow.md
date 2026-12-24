@@ -768,7 +768,7 @@ ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서
 취소는 본문 없는 DELETE 와 빈 204 만 성공이며 결과는 `{conditionalOrderId, canceled: true}` 다. 공식 JSON 응답이 있었다고 표시하지 않는다.
 전송 뒤 실패는 위 allowlist 의 operation+status+code 와 유효한 ErrorResponse 만 FAILED 이고 나머지는 UNKNOWN 이다.
 
-이 증거는 실제 SDK bundle, 실제 Python 준비·실행 처리기, 합성 claim 대역과 loopback 목적지의 왕복이다(`hermes/tests/test_connector_conditional_sdk.py`).
+이 증거는 실제 SDK bundle, 실제 Python 준비·실행 처리기, 합성 claim 대역과 loopback 목적지의 왕복이다(`hermes/plugins/dashboard-profile-api/tests/test_connector_conditional_sdk.py`).
 합성 ticket 은 실제 서명 인증·DB 일회 소비를 검증하지 않는다. 그 몫은 아래 「실제 DB producer 왕복」 이 갖는다.
 
 ### 실제 DB producer 왕복
@@ -780,7 +780,7 @@ ClaimResponse·codec·claims·MVC 테스트와 직접 대조하지만 실제 서
 | --- | --- |
 | `backend/src/test/.../connector/approval/application/FinancialConditionalProducerRoundTripTest.java` | H2 에서 저장·승인·claim·전송과 실패 주입을 본다 |
 | `FinancialConditionalProducerMysqlRoundTripTest.java` (같은 패키지) | 위 검사 가운데 `@MysqlCase` 를 단 claim 소비, 같은 의도 차단, 동시 승인을 실제 MySQL 에서 다시 돈다 |
-| `hermes/tests/fixtures/conditional_plugin_http.py` | `conditional-entry.ts --generate` 의 설치 원본을 실제 plugin 으로 띄우고, support·claim 은 Spring 으로 보낸다. 금융 목적지와 현재 원주문을 바꾸는 대역도 맡는다 |
+| `hermes/plugins/dashboard-profile-api/tests/fixtures/conditional_plugin_http.py` | `conditional-entry.ts --generate` 의 설치 원본을 실제 plugin 으로 띄우고, support·claim 은 Spring 으로 보낸다. 금융 목적지와 현재 원주문을 바꾸는 대역도 맡는다 |
 
 검사가 지키는 결론이다.
 

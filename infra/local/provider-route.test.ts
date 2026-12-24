@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import "./test-slot.ts";
@@ -21,6 +21,7 @@ import {
 } from "./local-stack.ts";
 import {
   LOCAL_PROVIDERS,
+  PROFILE_TEMPLATE,
   describeRoute,
   providerStates,
   readModelSection,
@@ -187,8 +188,12 @@ function slot(t: TestContext, profiles: string[]) {
     onRead: undefined as (() => void) | undefined,
     /** 설정 파일을 바꾸기 바로 앞에 부른다. 그 사이 대시보드가 쓴 것을 흉내 낸다. */
     onWrite: undefined as (() => void) | undefined,
+    /** 단계를 모두 비운 표를 저장하기 바로 앞에 부른다. */
+    onClear: undefined as (() => void) | undefined,
     enabled: undefined as unknown,
   };
+  /** 새 에이전트 profile 이 받는 설치 묶음의 설정 틀이다. 실제 틀을 쓴다. */
+  const template = join(paths.hermesHome, PROFILE_TEMPLATE);
   const judgeCalls: [string, Record<string, string>][] = [];
   /** 토큰을 받은 profile 에 대시보드 plugin 이 남기는 표식이다. */
   const mark = (name: string, on: boolean) => {
@@ -260,6 +265,7 @@ function slot(t: TestContext, profiles: string[]) {
       server.refusals += 1;
       return new Response(null, { status: 400 });
     }
+    if (!saved.tiers.some((it) => "model" in it)) server.onClear?.();
     server.puts += 1;
     server.enabled = saved.personal ?? server.enabled;
     server.table = {
@@ -276,6 +282,20 @@ function slot(t: TestContext, profiles: string[]) {
     logs,
     judgeCalls,
     addProfile,
+    /** 설치 묶음을 두고 틀의 원문을 돌려준다. `up` 이 묶음을 다시 두는 것도 이것이다. */
+    installTemplate: () => {
+      const source = join(
+        import.meta.dirname,
+        "../../hermes/profile-template/config.yaml.template",
+      );
+      const text = readFileSync(source, "utf-8");
+      mkdirSync(dirname(template), { recursive: true });
+      writeFileSync(template, text);
+      return text;
+    },
+    /** 대시보드 plugin 처럼 틀을 그대로 써서 새 에이전트를 만든다. */
+    createAgent: (name: string) =>
+      addProfile(name, readFileSync(template, "utf-8")),
     /** 사용자가 기본 슬롯에 넣거나 지운 토큰이다. */
     source: (value: string | undefined) => {
       const admin = join(paths.sourceHome, "profiles/local-admin");
@@ -761,6 +781,84 @@ test("방금 만든 에이전트에 구독 토큰이 도착하기 전에는 로�
   );
   await s.sync();
   assert.equal(provider("new-agent"), SUBSCRIPTION.provider);
+});
+
+test("단계표 저장이 거절돼 비면 새 에이전트도 처음부터 공용 모델을 갖고, 단계가 채워지면 틀의 기본값으로 되돌린다", async (t) => {
+  const s = slot(t, []);
+  const original = s.installTemplate();
+  const section = (name: string) => readModelSection(s.text(name));
+  const first = { provider: FIRST.provider, model: FIRST.model };
+  s.createAgent("before-refusal");
+  s.auth(pool([{}], []));
+  s.server.refused = FIRST.model;
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), []);
+  assert.deepEqual(section("before-refusal"), first);
+  s.createAgent("after-refusal");
+  assert.deepEqual(section("after-refusal"), first);
+
+  // 거절된 표를 다시 보내지 않는 주기와 up 이 묶음을 다시 둔 뒤에도 같다
+  s.installTemplate();
+  await s.sync(LOCAL_MODEL_TIERS);
+  s.createAgent("after-up");
+  await s.sync(LOCAL_MODEL_TIERS);
+  for (const name of ["before-refusal", "after-refusal", "after-up"])
+    assert.deepEqual(section(name), first);
+
+  // 단계가 채워지면 틀과, 틀에서 받은 profile 을 모두 되돌린다
+  s.server.refused = undefined;
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 11 * 60_000 });
+  s.createAgent("just-before-fill");
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  s.createAgent("after-fill");
+  for (const name of [
+    "before-refusal",
+    "after-refusal",
+    "after-up",
+    "just-before-fill",
+    "after-fill",
+  ])
+    assert.equal(s.text(name), original);
+});
+
+test("쓰던 단계표를 비울 때는 새 에이전트가 쓸 모델을 먼저 넣는다", async (t) => {
+  const s = slot(t, []);
+  s.installTemplate();
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  s.server.refused = SECOND.model;
+  let seen: string | undefined;
+  s.server.onClear = () => {
+    s.createAgent("during-clear");
+    seen = readModelSection(s.text("during-clear"))?.provider;
+  };
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), []);
+  assert.equal(seen, SECOND.provider);
+});
+
+test("구독으로 도는 차례에 만든 비공개 에이전트는 감시를 기다리지 않고 Claude 로 시작하고, 풀리면 틀의 기본값으로 되돌린다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  const original = s.installTemplate();
+  const provider = (name: string) => readModelSection(s.text(name))?.provider;
+  s.source(TOKEN);
+  s.auth(pool([limited(inAnHour())], []));
+  await s.sync(LOCAL_MODEL_TIERS);
+  s.createAgent("new-agent");
+  assert.equal(provider("new-agent"), SUBSCRIPTION.provider);
+  // 토큰의 표식이 오기 전에 감시가 돌아도 모델을 잃지 않는다
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.equal(provider("new-agent"), SUBSCRIPTION.provider);
+
+  s.auth(pool([{}], []));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  s.createAgent("after-fill");
+  for (const name of ["new-agent", "after-fill"])
+    assert.equal(s.text(name), original);
+  assert.equal(provider("local-admin"), FIRST.provider);
 });
 
 test("Claude 구독은 앞선 공용 계정이 모두 막혔을 때만 쓰는 차례다", () => {

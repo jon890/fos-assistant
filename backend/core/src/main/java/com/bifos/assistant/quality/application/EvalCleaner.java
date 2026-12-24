@@ -13,6 +13,8 @@ import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.quality.config.QualityProperties;
@@ -77,6 +79,7 @@ class EvalCleaner {
     private final StoppedWorkRelease stoppedWork;
     private final BrowserTurnSeats browserSeats;
     private final EvalMadeCleaner madeCleaner;
+    private final RoomConversations rooms;
 
 
     /**
@@ -282,7 +285,14 @@ class EvalCleaner {
                 boolean all = true;
                 if (evaluation.isPresent()) {
                     CurrentUser user = EvaluationUserService.asCurrentUser(evaluation.get());
+                    // 작업 단계가 기본 대화 밖에 적은 대화는 비서 제안에 넣은 지난 부탁이다. 남으면 다음 비서 제안에 섞이므로 지운다
+                    Set<Long> seeded = run.scenarioResult().taskConversationIds();
+                    rooms.find(user.id()).map(Conversation::id).ifPresent(seeded::remove);
                     for (Long conversationId : run.scenarioResult().conversationIds()) {
+                        if (seeded.contains(conversationId)) {
+                            all &= deployCheckCleaner.dropConversation(user, conversationId);
+                            continue;
+                        }
                         // 작업 단계의 미룬 셸 사용 알림이 다음 날 나가지 않게, 이 실행이 그 대화에 미리 적은 작업의 발화 알림만 지운다
                         notifications.deleteOfExecutions(user.id(),
                             briefings.turnRoots(user.id(), conversationId, run.startedAt(), run.finishedAt()));

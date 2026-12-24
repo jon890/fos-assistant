@@ -106,13 +106,13 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 
 ## API 계약
 
-`contracts/control-plane/` 를 먼저 고친다. 경로는 늘리지 않는다.
+`contracts/control-plane/` 를 먼저 고친다. 늘리는 경로는 이름 하나를 더하고 빼는 `PATCH` 하나다.
 
 | 자리 | 변경 |
 | --- | --- |
 | `admin.yaml` 의 `PersonalCategoryView` | `modelsRead`(이번에 읽었는가), `runtimeVersion`(읽은 Claude Code 버전, nullable), `addedModels` 를 추가한다 |
 | `admin.yaml` 의 `Model` | `source`(`LISTED`, `ADDED`)를 추가한다. `efforts` 는 빌 수 있다 |
-| `chat.yaml` 의 `PersonalCategoryRequest` | `addedModels` 를 추가한다. 없으면 저장된 값을 그대로 둔다 |
+| `admin.yaml` 의 `PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models` | `change`(`ADD`, `REMOVE`)와 `model` 을 받아 저장된 목록에서 이름 하나만 더하거나 뺀다. 단계표 저장은 `addedModels` 를 받지 않고 저장된 이름을 그대로 둔다. 화면이 앞서 읽은 단계표를 다시 저장하지 않아 그사이의 다른 저장이 남는다 |
 | `common.yaml` 의 `Tier` | `modelLabel`(nullable)을 추가한다 |
 | 대시보드 `GET /api/model-providers` | `models` 의 모양은 그대로 두고 `modelsRead`, `runtimeVersion`, `modelIdPattern`, `modelNamePrefix` 를 추가한다 |
 | 대시보드 `PUT /api/model-provider-credentials` | 선택 칸 `models` 를 추가한다. 받는 plugin 을 먼저 배포한다(위 "사진 지원 표시") |
@@ -138,7 +138,7 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 | 실제 CLI | CI 가 고정 버전을 로그인 없이 실행한다(REQ9) |
 | 저장과 되돌리기 | `ModelSettingStore`, `GroupModelSettingService` 테스트. 직접 추가, 쓰는 이름의 삭제 거절, 강도 없음, 목록에 없는 값 유지, 마이그레이션 전후를 본다. 꺼진 빈 범주에 이름만 추가하고 다시 읽어 남는지도 본다 |
 | 토큰 요청의 `models` | 선언에 `modelsRead` 가 없으면 네 칸만, 있으면 단계의 모델도 보내는지 Control Plane 테스트로 본다. PR2 는 `models` 가 있는 요청과 없는 요청을 모두 받는지 본다 |
-| 모델 거절 | `hermes/tests/claude_subscription_live/run.py` 의 가짜 CLI 에 404 와 400 을 추가해 안내 종류를 본다 |
+| 모델 거절 | `hermes/tests/live/claude_subscription/run.py` 의 가짜 CLI 에 404 와 400 을 추가해 안내 종류를 본다 |
 | 화면 | 관리자 모델 화면과 모델 단추의 브라우저 테스트를 데스크톱과 모바일에서 돌린다 |
 | 로컬 실제 검증 | 바꿀 흐름의 칸마다 로컬 스택에서 돌린다. Claude Code 2.1.352 와 2.1.355 를 바꿔 끼워 REQ1 과 REQ7 을, 없는 모델 이름으로 REQ3 을 본다. LLM 이 판단하는 칸이 없어 세 번 반복하는 조건은 해당하지 않는다 |
 

@@ -366,7 +366,4 @@ public interface HermesConnectorClient {
 
 
     boolean putEnv(String profile, String key, String value);
-
-
-    boolean deleteEnv(String profile, String key);
 }

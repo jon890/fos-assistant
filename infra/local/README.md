@@ -148,6 +148,7 @@ node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - 기본 슬롯이 아닌 슬롯의 web 은 로그인 쿠키 이름 앞머리(`AUTH_COOKIE_PREFIX`)를 슬롯 이름으로 받는다. 쿠키는 포트를 가리지 않아 슬롯끼리 localhost 의 쿠키를 덮고, 슬롯마다 비밀값이 달라 덮인 슬롯이 쿠키를 풀지 못했다(2026-12-16 실측). 기본 슬롯과 운영은 Auth.js 기본 이름을 그대로 쓴다.
 - `up` 은 compose 전에 이미 있는 에이전트 profile 마다 `plugins/fos-ctx` 를 지금 브랜치의 설치 묶음과 맞춘다. profile 은 만들 때만 plugin 을 받아, 다른 브랜치가 쓰던 슬롯을 다시 쓰면 옛 파일이 남고 플러그인의 정책 hook 확인이 거짓이 되어 제안이 열리지 않는다. 덮어쓴 profile 이 있는데 compose 가 Hermes 를 그대로 두었으면 Hermes 를 한 번 다시 띄운다. 기본 슬롯도 같다.
 - `up` 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면, 끝에 에이전트 profile 마다 `logs/agent.log` 에서 Control Plane MCP(`fos-assistant`)가 붙을 때까지 기다린다(단계마다 5분, Hermes 를 다시 띄우면 최대 약 10분). Hermes 는 Control Plane 보다 먼저 떠야 해서 처음 연결이 실패하면 다시 연결을 요청받을 때까지 쉬고 스스로 붙지 않는다. 그래서 쉬는 profile 이 보이면 Hermes 를 한 번 다시 띄우고, 그래도 안 붙거나 상한을 넘으면 그 profile 이름과 볼 곳을 알리고 멈춘다. 이 확인 때문에 `up hermes` 처럼 Hermes 만 다시 만드는 up 도 Control Plane 이 떠 있지 않으면 MCP 가 붙지 않아 실패로 끝난다. 그때는 `up` 으로 Control Plane 까지 띄운다. 2026-12-15 에 슬롯 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
+- Control Plane 의 도구 설명이나 인자를 바꾸고 `up backend` 로 backend 만 다시 띄우면, Hermes 는 다시 연결했더라도 다음 keepalive(최대 3분 남짓)나 첫 도구 호출 때 새 정의를 받는다([도구 정의의 갱신](../../hermes/docs/contract/mcp-connectors.md#도구-정의의-갱신)). 바꾼 정의를 바로 검증하려면 backend 로그에서 "목록을 다시 읽으라고 알린다" 줄을 확인한 뒤 대화를 시작한다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
 
@@ -282,9 +283,18 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 | 모델을 부르는 길 | 모델을 정하는 곳 | 전환 |
 | --- | --- | --- |
 | 대화, 로그인 화면과 답 중 글의 판단 실행, 평가 사용자 실행 | 그룹 모델 단계표 | 바꾼다 |
-| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | 바꾼다. 새 profile 의 기본 제공자 `fos-unselected` 는 공용 계정을 쓸 수 없고 그 profile 에 Claude 토큰이 있을 때만 Claude 로 바꾼다 |
+| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | 바꾼다. 새 profile 의 기본 제공자 `fos-unselected` 는 아래 "단계표가 빈 동안의 새 에이전트" 를 따른다 |
 | `local-regress.ts --provider` 로 고정한 실행 | 명령 인자 | 바꾸지 않는다. 그 provider 를 쓸 수 없으면 돌기 전에 멈춘다 |
 | Claude 를 고른 대화 | 그 사용자의 구독 | 바꾸지 않는다 |
+
+#### 단계표가 빈 동안의 새 에이전트
+
+단계표가 모두 비면 Control Plane 은 에이전트 profile 의 기본 모델을 보내고, 그 자리가 `fos-unselected` 면 실행을 `MODEL_NOT_CONFIGURED` 로 거절한다. 로컬에서는 모델이 목록에 없어 저장이 거절됐을 때와 Claude 구독으로 도는 동안 단계표가 빈다.
+
+- 그동안 감시는 `fos-unselected` 인 profile 과, 새 profile 이 받는 설정 틀(Hermes 집에 설치한 `dashboard-profile-api` 묶음의 `default-config.yaml.template`)의 `model` 절을 지금 쓰는 provider 로 바꾼다. 새 에이전트는 다음 주기를 기다리지 않고 그 모델로 시작한다. 저장소의 틀은 바꾸지 않는다.
+- 이미 있는 profile 은 Claude 토큰이 있을 때만 Claude 로 바꾼다. 틀은 토큰과 상관없이 바꾸므로, 구독으로 도는 동안 만든 그룹 공개 에이전트는 토큰이 없어 Claude 실행에서 실패한다.
+- 단계표가 채워지면 틀과 profile 을 `fos-unselected` 로 되돌린다.
+- `up` 은 묶음을 새로 두므로 틀이 원래 값으로 돌아간다. `up` 끝의 맞추기나 감시의 다음 주기가 다시 바꾼다.
 
 #### 공용 계정 쉬게 하기
 

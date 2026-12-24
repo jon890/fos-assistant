@@ -12,8 +12,6 @@ import os
 import pathlib
 import sys
 
-from .common import _env_value
-
 from .connector_schema import VAULT_ID_RE
 
 
@@ -195,26 +193,13 @@ def _request_field_env(manifest: dict, body: dict) -> dict | None:
     return env
 
 
-def _binding_env(profile_dir: pathlib.Path, manifest: dict, entry: dict, body: dict | None = None) -> dict:
+def _binding_env(manifest: dict, body: dict) -> dict:
     """바인딩의 칸 env 값이다. `{env 이름: 값}` 이고 비운 칸은 빈 문자열이다.
 
-    요청 본문(`body`)에 `values` 가 있으면 그 값이다(`_request_field_env`). Control Plane 이 실행 밖 호출에 넣는다.
-    없으면 옛 `${이름}` 정의와 사본 정의 원격 바인딩만 그 profile 의 `.env` 에서 읽는다.
-    중계 정의와 옛 보관 파일 정의는 Hermes 쪽에 값이 없어 `ValueError` 다. 메시지에 값과 경로가 없다.
+    Control Plane 이 요청 본문(`body`)에 넣은 `values` 만 쓴다(`_request_field_env`). Hermes 쪽에서 값을 읽지 않는다.
+    본문에 `values` 가 없으면 정의의 종류와 관계없이 `ValueError` 다. 메시지에 값과 경로가 없다.
     """
-    fields = manifest["fields"]
-    requested = _request_field_env(manifest, body) if body is not None else None
-    if requested is not None:
-        return requested
-    from .connector_remote import _is_remote_relay
-
-    if _is_relay(entry.get("server")) or _is_remote_relay(entry.get("server")):
-        # 중계 정의의 값은 Hermes 쪽에 없다. Control Plane 이 요청 본문에 넣어야 한다. 원격 중계 정의도 같다.
-        raise ValueError("중계 정의 바인딩의 값은 요청 본문으로만 받는다")
-    if _is_launcher(entry.get("server")):
-        # 옛 보관 파일 정의다. 보관 파일은 읽지 않는다(설계 「PR3c 구현 개정」).
-        raise ValueError("옛 보관 파일 정의 바인딩의 값은 요청 본문으로만 받는다")
-    env_path = profile_dir / ".env"
-    text = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
-    return {field["env"]: _env_value(text, field["env"]) for field in fields}
-
+    requested = _request_field_env(manifest, body)
+    if requested is None:
+        raise ValueError("바인딩의 값은 요청 본문으로만 받는다")
+    return requested
