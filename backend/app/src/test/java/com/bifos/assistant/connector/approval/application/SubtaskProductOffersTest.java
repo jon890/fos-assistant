@@ -554,7 +554,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @DisplayName("비서가 두 명 값을 이미 곱해 보내면 카드를 만들지 않고 한 명 값으로 고치게 하며, 고친 60,000원이 카드와 승인한 금액에 한 번만 곱해져 남는다")
     void multipliesPeopleOnce() {
         var caller = withChoice("BUY");
-        assertThat(candidates.receive(caller, movieForTwo(60000, 60000))).contains("priceKrw", "expectedTotalKrw", "다시 보고");
+        assertThat(candidates.receive(caller, movieForTwo(60000, 60000))).contains("후보 movie", "120000원", "60000원", "priceKrw", "expectedTotalKrw", "다시 보고");
         assertThat(offers.list(user, conversationId())).isEmpty();
         assertThat(candidates.receive(caller, movieForTwo(30000, 60000))).contains("사람이 고를 카드");
 

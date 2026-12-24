@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice.Terms;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -329,6 +330,32 @@ class LastChoiceTest {
             priced(8000, 0, 1, 8000L, null), priced(8000, 0, 2, null, null))) {
             assertThatCode(right::requireUnitPrices).doesNotThrowAnyException();
         }
+    }
+
+
+    @Test
+    @DisplayName("한 개면 배송비가 붙지만 두 개를 사서 무료배송이 된 결제 예상액은 한 개 값과 배송비의 합과 같아도 받는다")
+    void acceptsFreeShippingByQuantity() {
+        assertThatCode(() -> compared(3000, 3000L, 6000L, List.of(), List.of()).requireUnitPrices()).doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @DisplayName("값이 하나뿐인 옵션 묶음은 비교에 적지 않아도 추가 금액을 더해 수량을 곱했는지 확인한다")
+    void fillsSingleOptionBeforeCheckingQuantity() {
+        var seat = List.of(new Variant("seat", "좌석", "가운데", null, 1000L, false));
+        for (var missing : Arrays.<List<String>>asList(null, List.of())) {
+            assertThatThrownBy(() -> compared(60000, null, 61000L, seat, missing).requireUnitPrices()).isInstanceOf(LastChoice.UnitPriceMismatch.class);
+            assertThatCode(() -> compared(30000, null, 62000L, seat, missing).requireUnitPrices()).doesNotThrowAnyException();
+        }
+    }
+
+
+    /** 두 개를 요청한 후보 하나와, 그 후보를 가리키는 비교다. */
+    private static Listing compared(long price, Long shipping, Long expected, List<Variant> options, List<String> optionIds) {
+        var candidate = new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, price, shipping, null, null, null, true, options);
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(candidate), null, List.of(
+            new LastChoice.Comparison("컵", "가게", null, null, null, expected, null, null, null, null, "cup", optionIds, null, null)));
     }
 
 

@@ -115,8 +115,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         /** 카드가 후보 값에 수량을 곱하므로 후보 값은 한 개나 한 명의 금액이어야 한다. 새 보고만 확인하고 저장한 카드를 읽을 때는 보지 않는다. */
         public void requireUnitPrices() {
             for (Comparison row : comparisons) {
-                if (row.candidateId() != null && candidate(row.candidateId()).skipsQuantity(row, quantity)) {
-                    throw new UnitPriceMismatch();
+                if (row.candidateId() != null) {
+                    candidate(row.candidateId()).requireUnitPrice(row, quantity);
                 }
             }
         }
@@ -205,20 +205,32 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
         /**
-         * 결제 예상액이 수량을 곱한 금액과 다르고 곱하지 않은 금액과 같은가. 후보 값에 이미 수량을 곱했거나 예상액에 한 개 값만 적은 것이다.
-         * 묶음 할인처럼 다른 까닭으로 어긋난 금액은 판단하지 않는다.
+         * 결제 예상액이 수량을 곱하지 않은 금액과 같으면 거절한다. 후보 값에 이미 수량을 곱했거나 예상액에 한 개 값만 적은 것이다.
+         * 여러 개를 사서 배송비가 없어졌거나 할인을 뺀 금액은 받고, 다른 까닭으로 어긋난 금액은 판단하지 않는다.
          */
-        boolean skipsQuantity(Comparison row, int quantity) {
+        void requireUnitPrice(Comparison row, int quantity) {
             if (quantity == 1 || row.expectedTotalKrw() == null) {
-                return false;
+                return;
             }
-            long extra = row.optionIds() == null ? 0 : options.stream().filter(option -> row.optionIds().contains(option.id()) && option.extraKrw() != null)
-                .mapToLong(Variant::extraKrw).sum();
+            long extra = comparedOptions(row).stream().filter(option -> option.extraKrw() != null).mapToLong(Variant::extraKrw).sum();
             long shipping = shippingKrw == null ? 0 : shippingKrw;
-            long times = Math.addExact(Math.multiplyExact(Math.addExact(priceKrw, extra), quantity), shipping);
+            long items = Math.multiplyExact(Math.addExact(priceKrw, extra), quantity);
+            long total = Math.addExact(items, shipping);
+            if (row.expects(total) || row.expects(items)) {
+                return;
+            }
             long once = Math.addExact(Math.addExact(priceKrw, extra), shipping);
             long onceWithExtras = Math.addExact(Math.addExact(priceKrw, Math.multiplyExact(extra, quantity)), shipping);
-            return !row.expects(times) && (row.expects(once) || row.expects(onceWithExtras));
+            if (row.expects(once) || row.expects(onceWithExtras)) {
+                throw new UnitPriceMismatch(id, quantity, total, row.expectedTotalKrw());
+            }
+        }
+
+
+        /** 비교한 구성의 옵션이다. 화면의 {@code filledOptions} 처럼 값이 하나뿐인 묶음은 적지 않아도 고른 것으로 본다. */
+        private List<Variant> comparedOptions(Comparison row) {
+            return options.stream().filter(option -> row.optionIds() != null && row.optionIds().contains(option.id())
+                || options.stream().filter(other -> other.group().equals(option.group())).count() == 1).toList();
         }
 
 
@@ -422,6 +434,24 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 후보 값이나 결제 예상액의 수량 기준이 다르다. 그대로 두면 카드가 수량을 두 번 곱하거나 한 개 값만 보인다. */
     public static final class UnitPriceMismatch extends IllegalArgumentException {
+        private final String candidateId;
+        private final int quantity;
+        private final long calculatedKrw;
+        private final long expectedKrw;
+
+
+        UnitPriceMismatch(String candidateId, int quantity, long calculatedKrw, long expectedKrw) {
+            this.candidateId = candidateId;
+            this.quantity = quantity;
+            this.calculatedKrw = calculatedKrw;
+            this.expectedKrw = expectedKrw;
+        }
+
+
+        /** 비서가 어느 후보의 금액을 고칠지 아는 글이다. */
+        public String detail() {
+            return "후보 " + candidateId + " 는 보고한 값에 수량 " + quantity + " 을 곱하면 " + calculatedKrw + "원인데 결제 예상액은 " + expectedKrw + "원이다.";
+        }
     }
 
     /** 카드 이름에 숫자나 허용하지 않는 기호가 있거나 끝 네 자리가 네 숫자가 아니다. 카드 번호가 이름에 섞여 저장되지 않게 막는다. */
