@@ -47,15 +47,15 @@ test("필수 검사는 각 폭의 모든 shard 가 성공했을 때만 통과한
 });
 
 test("각 화면 폭에서 마지막 shard가 실패하거나 누락되면 통과하지 않는다", () => {
-  for (const project of ["mobile", "desktop"]) {
-    const jobs = Array.from({ length: SHARDS }, (_, index) => ({
+  for (const [project, total] of Object.entries(SHARDS)) {
+    const jobs = Array.from({ length: total }, (_, index) => ({
       name: `browser-${project}-shard-${index + 1}`,
       conclusion: "success",
     }));
-    checkShards(jobs, project, SHARDS);
-    assert.throws(() => checkShards(jobs.slice(0, -1), project, SHARDS));
-    jobs[SHARDS - 1].conclusion = "failure";
-    assert.throws(() => checkShards(jobs, project, SHARDS));
+    checkShards(jobs, project, total);
+    assert.throws(() => checkShards(jobs.slice(0, -1), project, total));
+    jobs[total - 1].conclusion = "failure";
+    assert.throws(() => checkShards(jobs, project, total));
   }
 });
 
@@ -133,6 +133,37 @@ test("failure 와 timed_out 만 이슈로 모으고 취소와 건너뜀은 모�
   assert.deepEqual(
     await collectJobFailures(jobs.slice(0, 1), async () => report()),
     [],
+  );
+});
+
+test("서버 없는 spec 의 실패는 보고서가 적은 폭으로 모으고 보고서가 없어도 남긴다", async () => {
+  const jobs = [{ name: "browser-pure", conclusion: "failure" }];
+  const pure = report();
+  Object.assign(pure.suites[0].suites[0].specs[0].tests[0], {
+    projectName: "mobile",
+  });
+  const read: string[] = [];
+  const failures = await collectJobFailures(jobs, async (filename: string) => {
+    read.push(filename);
+    return pure;
+  });
+  assert.deepEqual(read, ["browser-report-pure.json"]);
+  assert.deepEqual(
+    failures.map((failure: { file: string; project: string }) => [
+      failure.file,
+      failure.project,
+    ]),
+    [["chat.spec.ts", "mobile"]],
+  );
+  const missing = await collectJobFailures(jobs, async () => {
+    throw new Error("missing");
+  });
+  assert.deepEqual(
+    missing.map((failure: { file: string; project: string }) => [
+      failure.file,
+      failure.project,
+    ]),
+    [["pure-setup", "pure"]],
   );
 });
 

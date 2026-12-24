@@ -19,7 +19,7 @@ const LIGHT_JOBS = ["web", "quality"];
 // PR 과 main push 에서 건너뛰는 느린 검사. 정기 실행(6시간마다), 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
 export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
-// 서버 없는 브라우저 spec(web/test/browser/playwright.pure.config.ts)을 돌릴지 내는 출력 이름.
+// 서버 없는 브라우저 spec(web/test/browser/shard-files.ts 의 PURE_SPECS)을 돌릴지 내는 출력 이름.
 export const PURE_OUTPUT = "browser-pure";
 // quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
 export const JS_QUALITY_OUTPUT = "js-quality";

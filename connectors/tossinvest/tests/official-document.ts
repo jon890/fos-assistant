@@ -11,21 +11,29 @@ export interface OfficialDocument {
   components: {
     schemas: Record<string, ContractSchema>;
     parameters: Record<string, OfficialParameter>;
+    responses: Record<string, OfficialResponse>;
   };
 }
 
 /** `required` 를 적지 않으면 선택 값이라는 뜻이다. */
 type OfficialParameter = Omit<Parameter, "required"> & { required?: boolean };
 
-interface OfficialOperation {
+export interface OfficialOperation {
   operationId: string;
   description: string;
   parameters?: ({ $ref: string } | OfficialParameter)[];
-  responses: Record<string, { content: Record<string, OfficialContent> }>;
+  requestBody?: { content: Record<string, OfficialContent> };
+  responses: Record<string, OfficialResponse>;
+}
+
+interface OfficialResponse {
+  $ref?: string;
+  content: Record<string, OfficialContent>;
 }
 
 export interface OfficialExample {
   result?: unknown;
+  error?: { code: string };
 }
 
 interface OfficialContent {
@@ -39,6 +47,26 @@ export function successContent(document: OfficialDocument, path: string) {
   return document.paths[path]!.get!.responses["200"]!.content[
     "application/json"
   ]!;
+}
+
+/** GET 의 200 예시다. `Result` 는 생성한 계약 타입에서 고르고, 고르지 않으면 `result` 는 모르는 값이다. */
+export function successExamples<Result = unknown>(
+  document: OfficialDocument,
+  path: string,
+) {
+  return successContent(document, path).examples as Record<
+    string,
+    { value: { result: Result } }
+  >;
+}
+
+/** GET 의 200 예시 하나다. `example` 이 없으면 `examples` 의 첫 값이다. */
+export function successExample<Result = unknown>(
+  document: OfficialDocument,
+  path: string,
+) {
+  const { example, examples = {} } = successContent(document, path);
+  return (example ?? Object.values(examples)[0]!.value) as { result: Result };
 }
 
 /** 예시의 `result` 가 객체 목록인지 확인하고 돌려준다. */

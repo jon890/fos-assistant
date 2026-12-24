@@ -164,7 +164,7 @@ export const SCHEMAS: Record<string, ContractSchema> = {
 
 export type ApiResponse = { "result": unknown };
 export type ErrorResponse = { "error": ApiError };
-export type ApiError = { "requestId": string; "code": string; "message": string; "data"?: {  } | null };
+export type ApiError = { "requestId": string; "code": string; "message": string; "data"?: Record<string, unknown> | null };
 export type Currency = string;
 export type MarketCountry = string;
 export type OAuth2TokenRequest = { "grant_type": string; "client_id": string; "client_secret": string };
