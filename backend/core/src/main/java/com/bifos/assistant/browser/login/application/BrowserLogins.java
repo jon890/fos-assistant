@@ -200,9 +200,12 @@ public class BrowserLogins {
     }
 
 
-    /** 기다리다 돌아간 「다 했어요」 의 확인이 늦게 끝났는데 로그인이 끝나지 않은 뒤의 카드면 {@code not_done} 안내를 단다. 끝난 카드에는 달지 않는다. */
+    /**
+     * 기다리다 돌아간 「다 했어요」 의 확인이 늦게 끝났는데 로그인이 끝나지 않은 뒤의 카드면 {@code not_done} 안내를 단다. 끝난 카드와 화면을 아직 읽는 카드에는
+     * 달지 않는다. 확인이 실패했을 뿐 로그인은 됐을 수 있어, 다시 읽은 결과가 끝이 아닐 때 단다.
+     */
     private static LoginCardState notDone(LoginEntry entry, LoginCardState state) {
-        return entry.notDone && !entry.finished && state.step() != LoginStep.DONE ? state.withHint(LoginCardMarks.NOT_DONE) : state;
+        return entry.notDone && !entry.finished && state.step() != LoginStep.DONE && state.step() != LoginStep.JUDGING ? state.withHint(LoginCardMarks.NOT_DONE) : state;
     }
 
 

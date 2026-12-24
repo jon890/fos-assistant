@@ -544,6 +544,26 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
+    @DisplayName("「다 했어요」 의 확인이 늦게 실패한 뒤 화면을 다시 읽는 동안은 로그인이 안 됐다고 하지 않고, 읽은 결과가 끝이 아닐 때 안내를 단다")
+    void lateFailureWaitsForTheNextJudgment() {
+        UUID key = UUID.randomUUID();
+        submitted(key, screen(5, SITE_TEXT, true), cameBack("잠시 뒤 다시 하래요"));
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        logins.markNotDone(OWNER, key);
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(6, "새 화면", false)));
+
+        LoginCardState reading = logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        LoginCardState read = logins.view(OWNER, key, STUCK, ORIGIN);
+
+        assertThat(reading.step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(reading.hint()).isNull();
+        assertThat(read.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(read.hint()).isEqualTo(LoginCardMarks.NOT_DONE);
+    }
+
+
+    @Test
     @DisplayName("늦게 끝난 「다 했어요」 가 로그인의 끝이 아니면 카드 읽기마다 안내를 달고, 원격 화면을 다시 열거나 값을 다시 내면 지운다")
     void lateNotDoneStaysUntilTheNextAct() {
         UUID key = UUID.randomUUID();
