@@ -25,11 +25,11 @@ type Request = Selection &
     | { type: "watch" | "forget" }
     | { type: "answer"; id: number; accept: boolean }
   );
-// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받는다. 스스로는 alert 만 닫고, confirm 은 맡긴 구매의 답(reply)만 전한다.
+// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받는다. 스스로는 alert 만 닫고, confirm 은 맡긴 구매의 답(reply)만, beforeunload 는 비서가 고른 답(leave)만 전한다.
 type ToolRequest =
   | { type: "sync" }
   | { type: "dismiss"; tabId: string; id: number }
-  | { type: "reply"; tabId: string; id: number; accept: boolean };
+  | { type: "reply" | "leave"; tabId: string; id: number; accept: boolean };
 type Notice = Selection &
   (
     | { type: "dialog"; dialog?: Dialog }
@@ -270,6 +270,8 @@ export class Dialogs {
         return this.settle(m.tabId, m.id, "alert", true);
       if (m.type === "reply")
         return this.settle(m.tabId, m.id, "confirm", m.accept);
+      if (m.type === "leave")
+        return this.settle(m.tabId, m.id, "beforeunload", m.accept);
       const { tabId, watch } = m;
       if (m.type === "watch") {
         this.selected = { tabId, watch };
@@ -303,11 +305,11 @@ export class Dialogs {
         );
     });
   }
-  // 닫기는 답이 하나뿐인 alert 에만, 답 전하기는 confirm 에만 한다. 사람이 원격 화면으로 보는 탭의 창은 사람이 답한다.
+  // 닫기는 답이 하나뿐인 alert 에만, 답 전하기는 요청이 가리킨 종류(confirm, beforeunload)의 창에만 한다. 사람이 원격 화면으로 보는 탭의 창은 사람이 답한다.
   private settle(
     tabId: string,
     id: number,
-    kind: "alert" | "confirm",
+    kind: "alert" | "confirm" | "beforeunload",
     accept: boolean,
   ) {
     const child = this.child;
@@ -340,7 +342,7 @@ export interface OpenDialogs {
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
   dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
-  /** 맡긴 구매의 비서가 고른 답을 confirm 에 전한다. 시작 프로세스가 거절하면 false 다. */
+  /** 비서가 고른 답을 confirm 이나 beforeunload 에 전한다. 시작 프로세스가 거절하면 false 다. */
   reply(tabId: string, dialog: Dialog, accept: boolean): Promise<boolean>;
 }
 
@@ -408,7 +410,13 @@ export function openDialogs(): OpenDialogs {
       return () => void listeners.delete(changed);
     },
     dismiss: (tabId, { id }) => ask({ type: "dismiss", tabId, id }),
-    reply: (tabId, { id }, accept) => ask({ type: "reply", tabId, id, accept }),
+    reply: (tabId, { id, kind }, accept) =>
+      ask({
+        type: kind === "beforeunload" ? "leave" : "reply",
+        tabId,
+        id,
+        accept,
+      }),
   };
 }
 

@@ -207,6 +207,7 @@ from .connector_vault import (
 )
 
 from .connector_binding_migration import _migrate_bindings, _migrate_connectors
+from .background_review import _migrate_background_review
 from .product_page_toolset import _migrate_product_page_toolset
 
 from .env import _check_env_update
@@ -344,9 +345,10 @@ def register(ctx) -> None:
         )
         return
 
-    # 붙은 로컬 바인딩의 중계 정의를 맞추고 상품 페이지 toolset 을 web 에 맞춘다. 경로를 감싸기 전이라 요청과 겹치지 않고, 실패해도 기동은 잇는다.
+    # 붙은 로컬 바인딩의 중계 정의를 맞추고 상품 페이지 toolset 을 web 에 맞추고 되돌아보기를 끈다. 경로를 감싸기 전이라 요청과 겹치지 않고, 실패해도 기동은 잇는다.
     _migrate_connectors()
     _migrate_product_page_toolset()
+    _migrate_background_review()
 
     if not _install_gate():
         logger.error(

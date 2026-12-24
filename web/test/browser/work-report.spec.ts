@@ -267,89 +267,6 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
   ]);
 });
 
-test("승인을 기다리는 일 카드는 그때까지의 보고 아래에 승인 카드가 있고 행동 단추가 없다 @both", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createConversation(
-    page,
-    `소개 저장 승인 ${Date.now()}`,
-  );
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/connector-actions`,
-    (route: Route) =>
-      route.fulfill({
-        json: [
-          {
-            actionId: ACTION_ID,
-            connectorId: "demo-notes",
-            toolName: "write_note",
-            title: "소개 저장",
-            risk: "WRITE",
-            status: "PENDING",
-            argsJson: JSON.stringify({ title: "소개" }),
-            resultText: null,
-            errorCode: null,
-            createdAt: "2026-12-06T00:00:00Z",
-            expiresAt: "2026-12-07T00:00:00Z",
-            grantAllowed: true,
-            hiddenArgs: false,
-          },
-        ],
-      }),
-  );
-  await routeTasks(page, conversationId, () => [
-    singleWork(executionId, "NEEDS_ACTION", "NEEDS_ACTION", LINKEDIN, {
-      approvalIds: [ACTION_ID],
-    }),
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-
-  const card = page.getByTestId("task-card");
-  await expect(card.getByTestId("task-card-state")).toHaveText("확인 필요");
-  // 확인 필요인 카드는 지난 시간 대신 상태 글만 보인다(DECISION56).
-  await expect(card.getByTestId("task-card-elapsed")).toHaveCount(0);
-  await expect(card.getByTestId("work-report-field")).toHaveCount(3);
-  await expect(card.getByTestId("work-report-links")).toHaveCount(0);
-  const approval = card.getByTestId("approval-card");
-  await expect(approval).toHaveCount(1);
-  const fields = await card.getByTestId("work-report-fields").boundingBox();
-  const approvalBox = await approval.boundingBox();
-  expect(fields && approvalBox && approvalBox.y > fields.y).toBeTruthy();
-});
-
-test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 보고가 없는 끝난 일은 지금처럼 한 줄로 접힌다", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createConversation(
-    page,
-    `진행 중 일 ${Date.now()}`,
-  );
-  const startedAt = new Date(Date.now() - 3 * 60_000 - 5_000).toISOString();
-  let cards: unknown[] = [
-    singleWork(executionId, "RUNNING", "RUNNING", LINKEDIN, { startedAt }),
-  ];
-  await routeTasks(page, conversationId, () => cards);
-  await page.goto(`/chat/${conversationId}`);
-
-  const card = page.getByTestId("task-card");
-  await expect(card.getByTestId("task-card-state")).toHaveText("진행 중");
-  await expect(card.getByTestId("task-card-elapsed")).toHaveText("3분째");
-  // 다시 진행 중인 동안에는 옛 보고의 칸이 보이고 단추는 없다(DECISION54).
-  await expect(card.getByTestId("work-report-field")).toHaveCount(3);
-  await expect(card.getByTestId("work-report-links")).toHaveCount(0);
-
-  cards = [
-    singleWork(executionId, "SUCCEEDED", "SUCCEEDED", null, {
-      resultExecutionId: executionId,
-    }),
-  ];
-  await page.reload();
-  await expect(card.getByTestId("task-card-state")).toHaveText("끝났어요");
-  await expect(card.getByTestId("work-report")).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "결과 보기" })).toBeVisible();
-  await expect(card).toHaveClass(/px-3 py-2/);
-});
-
 test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 수가 늘면 접지 않고 새로 읽어 셈과 목록을 맞춘다", async ({
   page,
 }) => {
@@ -406,58 +323,143 @@ test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 �
   expect(calls).toBe(2);
 });
 
-test("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 보이고, 그만둔 카드는 접힌 채 펼치면 보고 칸이 단추 없이 보인다", async ({
+test("일 카드의 보고는 승인을 기다리거나 도는 중이거나 한 줄뿐일 때 저마다 맞게 보인다 @both", async ({
   page,
-}) => {
-  const { conversationId, executionId } = await createConversation(
-    page,
-    `찾아보기 일 ${Date.now()}`,
-  );
-  const research: NonNullable<Line["report"]> = {
-    kind: "research",
-    steps: false,
-    basis: null,
-    summary: "봄 제철 과일 세 가지를 찾았어요",
-    fields: [],
-    nextAction: null,
-    view: null,
-  };
-  let cards: unknown[] = [
-    singleWork(executionId, "SUCCEEDED", "SUCCEEDED", research, {
-      resultExecutionId: executionId,
-    }),
-  ];
-  await routeTasks(page, conversationId, () => cards);
-  await page.goto(`/chat/${conversationId}`);
+}, testInfo) => {
+  await test.step("승인을 기다리는 일 카드는 그때까지의 보고 아래에 승인 카드가 있고 행동 단추가 없다", async () => {
+    const { conversationId, executionId } = await createConversation(
+      page,
+      `소개 저장 승인 ${Date.now()}`,
+    );
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/connector-actions`,
+      (route: Route) =>
+        route.fulfill({
+          json: [
+            {
+              actionId: ACTION_ID,
+              connectorId: "demo-notes",
+              toolName: "write_note",
+              title: "소개 저장",
+              risk: "WRITE",
+              status: "PENDING",
+              argsJson: JSON.stringify({ title: "소개" }),
+              resultText: null,
+              errorCode: null,
+              createdAt: "2026-12-06T00:00:00Z",
+              expiresAt: "2026-12-07T00:00:00Z",
+              grantAllowed: true,
+              hiddenArgs: false,
+            },
+          ],
+        }),
+    );
+    await routeTasks(page, conversationId, () => [
+      singleWork(executionId, "NEEDS_ACTION", "NEEDS_ACTION", LINKEDIN, {
+        approvalIds: [ACTION_ID],
+      }),
+    ]);
+    await page.goto(`/chat/${conversationId}`);
 
-  const card = page.getByTestId("task-card");
-  await expect(card.getByTestId("task-card-state")).toHaveText("끝났어요");
-  await expect(card.getByTestId("work-kind-icon")).toHaveAttribute(
-    "data-kind",
-    "research",
-  );
-  await expect(card.getByTestId("work-report-summary")).toHaveText(
-    "봄 제철 과일 세 가지를 찾았어요",
-  );
-  await expect(card.getByTestId("work-report-basis")).toHaveCount(0);
-  await expect(card.getByTestId("work-report-fields")).toHaveCount(0);
-  // 끝나도 접지 않는다(DECISION52).
-  await expect(card).not.toHaveClass(/px-3 py-2/);
+    const card = page.getByTestId("task-card");
+    await expect(card.getByTestId("task-card-state")).toHaveText("확인 필요");
+    // 확인 필요인 카드는 지난 시간 대신 상태 글만 보인다(DECISION56).
+    await expect(card.getByTestId("task-card-elapsed")).toHaveCount(0);
+    await expect(card.getByTestId("work-report-field")).toHaveCount(3);
+    await expect(card.getByTestId("work-report-links")).toHaveCount(0);
+    const approval = card.getByTestId("approval-card");
+    await expect(approval).toHaveCount(1);
+    const fields = await card.getByTestId("work-report-fields").boundingBox();
+    const approvalBox = await approval.boundingBox();
+    expect(fields && approvalBox && approvalBox.y > fields.y).toBeTruthy();
+  });
 
-  cards = [singleWork(executionId, "STOPPED", "STOPPED", LINKEDIN)];
-  await page.reload();
-  await expect(card.getByTestId("task-card-state")).toHaveText("그만뒀어요");
-  // 접힌 동안에도 보고를 그려 두어 미끄러지듯 접히고 펼쳐진다(work-in-view design "접힘 움직임"). 접힌 보고는 보이지 않는다.
-  await expect(card.getByTestId("work-report-fold")).toHaveAttribute(
-    "data-open",
-    "false",
-  );
-  await expect(card.getByTestId("work-report")).toBeHidden();
-  await card.getByRole("button", { name: "바뀐 내용 보기" }).click();
-  await expect(card.getByTestId("work-report-fold")).toHaveAttribute(
-    "data-open",
-    "true",
-  );
-  await expect(card.getByTestId("work-report-field")).toHaveCount(3);
-  await expect(card.getByTestId("work-report-links")).toHaveCount(0);
+  await test.step("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 보고가 없는 끝난 일은 지금처럼 한 줄로 접힌다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const { conversationId, executionId } = await createConversation(
+      page,
+      `진행 중 일 ${Date.now()}`,
+    );
+    const startedAt = new Date(Date.now() - 3 * 60_000 - 5_000).toISOString();
+    let cards: unknown[] = [
+      singleWork(executionId, "RUNNING", "RUNNING", LINKEDIN, { startedAt }),
+    ];
+    await routeTasks(page, conversationId, () => cards);
+    await page.goto(`/chat/${conversationId}`);
+
+    const card = page.getByTestId("task-card");
+    await expect(card.getByTestId("task-card-state")).toHaveText("진행 중");
+    await expect(card.getByTestId("task-card-elapsed")).toHaveText("3분째");
+    // 다시 진행 중인 동안에는 옛 보고의 칸이 보이고 단추는 없다(DECISION54).
+    await expect(card.getByTestId("work-report-field")).toHaveCount(3);
+    await expect(card.getByTestId("work-report-links")).toHaveCount(0);
+
+    cards = [
+      singleWork(executionId, "SUCCEEDED", "SUCCEEDED", null, {
+        resultExecutionId: executionId,
+      }),
+    ];
+    await page.reload();
+    await expect(card.getByTestId("task-card-state")).toHaveText("끝났어요");
+    await expect(card.getByTestId("work-report")).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "결과 보기" })).toBeVisible();
+    await expect(card).toHaveClass(/px-3 py-2/);
+  });
+
+  await test.step("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 보이고, 그만둔 카드는 접힌 채 펼치면 보고 칸이 단추 없이 보인다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const { conversationId, executionId } = await createConversation(
+      page,
+      `찾아보기 일 ${Date.now()}`,
+    );
+    const research: NonNullable<Line["report"]> = {
+      kind: "research",
+      steps: false,
+      basis: null,
+      summary: "봄 제철 과일 세 가지를 찾았어요",
+      fields: [],
+      nextAction: null,
+      view: null,
+    };
+    let cards: unknown[] = [
+      singleWork(executionId, "SUCCEEDED", "SUCCEEDED", research, {
+        resultExecutionId: executionId,
+      }),
+    ];
+    await routeTasks(page, conversationId, () => cards);
+    await page.goto(`/chat/${conversationId}`);
+
+    const card = page.getByTestId("task-card");
+    await expect(card.getByTestId("task-card-state")).toHaveText("끝났어요");
+    await expect(card.getByTestId("work-kind-icon")).toHaveAttribute(
+      "data-kind",
+      "research",
+    );
+    await expect(card.getByTestId("work-report-summary")).toHaveText(
+      "봄 제철 과일 세 가지를 찾았어요",
+    );
+    await expect(card.getByTestId("work-report-basis")).toHaveCount(0);
+    await expect(card.getByTestId("work-report-fields")).toHaveCount(0);
+    // 끝나도 접지 않는다(DECISION52).
+    await expect(card).not.toHaveClass(/px-3 py-2/);
+
+    cards = [singleWork(executionId, "STOPPED", "STOPPED", LINKEDIN)];
+    await page.reload();
+    await expect(card.getByTestId("task-card-state")).toHaveText("그만뒀어요");
+    // 접힌 동안에도 보고를 그려 두어 미끄러지듯 접히고 펼쳐진다(work-in-view design "접힘 움직임"). 접힌 보고는 보이지 않는다.
+    await expect(card.getByTestId("work-report-fold")).toHaveAttribute(
+      "data-open",
+      "false",
+    );
+    await expect(card.getByTestId("work-report")).toBeHidden();
+    await card.getByRole("button", { name: "바뀐 내용 보기" }).click();
+    await expect(card.getByTestId("work-report-fold")).toHaveAttribute(
+      "data-open",
+      "true",
+    );
+    await expect(card.getByTestId("work-report-field")).toHaveCount(3);
+    await expect(card.getByTestId("work-report-links")).toHaveCount(0);
+  });
 });

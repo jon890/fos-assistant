@@ -63,6 +63,26 @@ API 경로에서 새 승인 설정을 읽는 것과는 별개다.
 도구, 스킬, 승인 설정과 `command_allowlist`, MCP 연결은 모두 요청 profile 의 것을 쓴다.
 gateway 재시작만 그 listener 가 제공하는 모든 profile 의 실행에 영향을 준다.
 
+#### 대화 뒤의 되돌아보기
+
+Hermes 는 답을 끝낸 뒤 기억이나 스킬을 돌아볼 때가 됐으면 같은 대화를 모델에 한 번 더 보낸다(background review).
+**profile 설정의 `auxiliary.background_review.enabled` 가 `false` 면 스스로 시작하지 않는다.** 사용자가 시킨 답이 아니라 모든 profile 에서 끈다(사용자 결정 2026-12-24).
+
+| 무엇 | 동작 | 근거 |
+| --- | --- | --- |
+| 기본값 | 켜짐 | [config_defaults.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/config_defaults.py#L790) |
+| 값을 읽는 함수 | 값이 없거나, 객체가 아니거나, 설정을 읽지 못하면 켜진 것으로 본다. 그래서 값을 꼭 적는다 | [load_background_review_settings](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/background_review.py#L307) |
+| 값을 보는 자리 | 호출을 시작하기 직전에 요청 profile 의 설정을 읽는다. 다음 답부터 적용되고 gateway 재시작이 필요 없다 | [_spawn_background_review](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/run_agent.py#L793) |
+| 미뤄 둔 호출 | 로컬 모델이라 쉴 때까지 미룬 호출도 시작할 때 값을 다시 본다 | [_still_enabled](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/review_idle_queue.py#L195) |
+| 끄지 못하는 것 | 사람이 직접 부르는 `/refine` 은 이 값을 보지 않는다 | 위 `_spawn_background_review` 의 `explicit` |
+
+`memory.nudge_interval` 과 `skills.creation_nudge_interval` 은 되돌아볼 때를 세는 간격이다. 끄는 데는 쓰지 않는다.
+스킬을 정리하는 curator 는 따로 돌지만 기본값(`curator.consolidate: false`)에서는 모델을 부르지 않아 고치지 않는다([config_defaults.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/config_defaults.py#L1439)).
+
+새 profile 은 두 profile 틀이 끄고, 이미 있는 profile 은 대시보드 plugin 의 `background_review.py` 가 기동 때 끈다. 우리 `PUT /api/config` 는 이 칸을 받지 않아 저장으로 다시 켜지지 않는다.
+managed scope 가 이 칸을 `true` 로 두면 profile 의 값보다 우선하므로 거기에는 적지 않는다.
+소스 대조는 `hermes/tests/contract/test_background_review_contract.py`, 기동 때 끄기는 `test_background_review.py` 가 본다.
+
 #### toolset 의 목록과 접근 범위
 
 [TOOLSETS](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/toolsets.py#L91) 와 [CONFIGURABLE_TOOLSETS](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/toolsets.py#L699) 를 대조한 결과다.

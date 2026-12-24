@@ -98,10 +98,11 @@ test("운영 평가의 단위 테스트는 폴더 깊이와 상관없이 무거�
   assert.deepEqual(running(["test/model-eval/shared.ts"]), JOBS);
 });
 
-test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
+test("main 에서만 도는 이미지 게시와 캐시 정리 workflow, 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
   assert.deepEqual(
     running([
       ".github/workflows/publish-images.yml",
+      ".github/workflows/trim-gradle-cache.yml",
       "scripts/ci/release-bundle.ts",
       "scripts/ci/release-bundle.Dockerfile",
     ]),
@@ -1518,6 +1519,21 @@ test("main 의 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job �
     [...backend.matchAll(/env\.BACKEND_SAVE_CACHE [!=]= 'true'/g)].length,
     2,
   );
+});
+
+// 실패한 Gradle 빌드가 하나라도 있으면 setup-gradle 이 저장 전 청소를 건너뛰어 쓰지 않는 빌드 결과가 push 마다 쌓인다.
+test("일부러 실패하는 포맷 회귀 테스트의 Gradle 결과는 캐시 청소 판단에 넣지 않는다", () => {
+  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+  const step =
+    /- run: node test\/spotless-jdt\.test\.ts\n((?: {8}.*\n)+)/.exec(ci)?.[1] ??
+    assert.fail("포맷 회귀 테스트 단계가 없다");
+  assert.match(step, /GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE: "true"/);
+  // 다른 단계까지 빼면 실제 빌드가 실패해도 청소가 돌아 라이브러리 캐시가 빠진 채 저장될 수 있다.
+  assert.equal(
+    ci.match(/GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE/g)?.length,
+    1,
+  );
+  assert.doesNotMatch(ci, /^ +cache-cleanup:/m);
 });
 
 test("정기와 수동 실행의 main E2E 실패만 이슈로 모으고, 실패한 시나리오 이름을 올린다", () => {

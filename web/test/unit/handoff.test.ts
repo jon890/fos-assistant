@@ -8,6 +8,7 @@ import {
   handoffDoneHint,
   inChatHandoff,
   handoffKey,
+  handoffsInOrder,
   newHandoffs,
   safeHandoff,
   safeHandoffClose,
@@ -286,4 +287,17 @@ test("닫기 답은 계약 안의 값만 읽는다", () => {
   assert.equal(safeHandoffClose({ result: "DONE" }), null);
   assert.equal(safeHandoffClose(null), null);
   assert.equal(safeHandoffClose([]), null);
+});
+
+test("서버가 최신 것부터 준 넘기기를 만든 차례로 놓고, 시각이 같으면 먼저 만든 것이 위다", () => {
+  const rows = [
+    { id: "지금", createdAt: "2026-12-24T03:00:00Z" },
+    { id: "같은 시각 뒤", createdAt: "2026-12-24T01:00:00Z" },
+    { id: "같은 시각 앞", createdAt: "2026-12-24T01:00:00Z" },
+    { id: "소수 초", createdAt: "2026-12-24T00:59:59.900Z" },
+  ];
+  assert.deepEqual(
+    handoffsInOrder(rows).map((row) => row.id),
+    ["소수 초", "같은 시각 앞", "같은 시각 뒤", "지금"],
+  );
 });

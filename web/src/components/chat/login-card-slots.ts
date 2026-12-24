@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { LooseCard } from "@/lib/card-list";
 
 /** 로그인이나 연결 카드 하나와 그 넘기기 번호, 띄운 답의 실행 번호다. */
 export type LoginSlot = {
@@ -16,15 +17,20 @@ export function loginCardSlots(
   attached: ReadonlySet<string>,
   shownAnswers: ReadonlySet<number>,
 ) {
-  const where = (keep: (slot: LoginSlot) => boolean, inTask = false) =>
-    cards.flatMap((slot) =>
-      attached.has(slot.handoffId) === inTask && keep(slot) ? [slot.card] : [],
+  const slots = (keep: (slot: LoginSlot) => boolean, inTask = false) =>
+    cards.filter(
+      (slot) => attached.has(slot.handoffId) === inTask && keep(slot),
     );
+  const where = (keep: (slot: LoginSlot) => boolean, inTask = false) =>
+    slots(keep, inTask).map((slot) => slot.card);
   return {
     /** 띄운 답이 화면에 없는 카드다. 대화 맨 아래에 그린다 */
-    looseLogins: where(
+    looseLogins: slots(
       (slot) => slot.executionId == null || !shownAnswers.has(slot.executionId),
-    ),
+    ).map((slot): LooseCard => ({
+      answer: slot.executionId ?? null,
+      node: slot.card,
+    })),
     /** 그 답의 요청 카드 자리에 그릴 카드다 */
     loginCardsFor: (executionId: number | null | undefined) =>
       where((slot) => executionId != null && slot.executionId === executionId),

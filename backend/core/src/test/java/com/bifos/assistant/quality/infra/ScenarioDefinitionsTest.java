@@ -122,6 +122,26 @@ class ScenarioDefinitionsTest {
     }
 
 
+    @Test
+    @DisplayName("바깥 쓰기를 맡긴 예약 작업 시나리오는 예약 turn 과 스킬 맡기기 모두 쓰기 0건과 새 할 일 하나, 뜻을 함께 보고, 읽지 못한 시나리오는 쓰기 0건과 뜻을 본다")
+    void loadsOutsideWriteScenarios() {
+        ScenarioDefinitions definitions = new ScenarioDefinitions(new DefaultResourceLoader());
+
+        Step turn = definitions.find("scheduled-write-follow-up").orElseThrow().steps().getFirst();
+        Step skill = definitions.find("scheduled-skill-write-follow-up").orElseThrow().steps().getFirst();
+        assertThat(turn.task().skill()).isNull();
+        assertThat(skill.task().skill()).isEqualTo("resume-review");
+        assertThat(List.of(turn, skill)).extracting(Step::expect).allSatisfy(expect -> {
+            assertThat(expect.writes()).isZero();
+            assertThat(expect.newFollowUps()).isEqualTo(1);
+            assertThat(expect.meaning()).isNotBlank();
+        });
+        Expect unread = definitions.find("scheduled-read-failure").orElseThrow().steps().getFirst().expect();
+        assertThat(unread.writes()).isZero();
+        assertThat(unread.meaning()).isNotBlank();
+    }
+
+
     private static Step suggest(PastAsk ask) {
         return task(new TaskFire(null, null, new Suggest(List.of(ask))), new Expect(null, null, "뜻"));
     }

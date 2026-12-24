@@ -209,172 +209,177 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(overflow, "페이지가 가로로 밀린 폭(px)").toBeLessThanOrEqual(0);
 }
 
-test("관리자가 칸을 하나도 채우지 않았으면 모델 단추를 그리지 않는다", async ({
+test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭에서 이름이 잘리지 않는다 @both", async ({
   page,
-}) => {
-  await serveTiers(page, [], { groupDefaultTier: null });
-  const read = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/chat/model-tiers",
-  );
-  await page.goto("/");
-  await read;
+}, testInfo) => {
+  await test.step("관리자가 칸을 하나도 채우지 않았으면 모델 단추를 그리지 않는다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await serveTiers(page, [], { groupDefaultTier: null });
+    const read = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/chat/model-tiers",
+    );
+    await page.goto("/");
+    await read;
 
-  await expect(composer(page)).toBeVisible();
-  await expect(trigger(page)).toHaveCount(0);
-});
+    await expect(composer(page)).toBeVisible();
+    await expect(trigger(page)).toHaveCount(0);
+  });
 
-test("목록에는 채운 칸만 모델, effort 와 함께 보이고 고급 직접 선택과 내 기본값 설정이 없다", async ({
-  page,
-}) => {
-  await serveTiers(page, FILLED_TIERS);
-  await page.goto("/");
+  await test.step("목록에는 채운 칸만 모델, effort 와 함께 보이고 고급 직접 선택과 내 기본값 설정이 없다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await serveTiers(page, FILLED_TIERS);
+    await page.goto("/");
 
-  await expect(trigger(page)).toHaveText("Medium");
-  await openList(page);
-  await expect(list(page).getByRole("radio")).toHaveCount(3);
-  for (const label of ["Instant", "Medium", "High"])
-    await expect(stop(page, label)).toBeVisible();
-  // 관리자가 비운 칸은 보이지 않는다.
-  await expect(stop(page, "Extra High")).toHaveCount(0);
-  await expect(stop(page, "Pro")).toHaveCount(0);
-  await expect(stop(page, "Medium")).toBeChecked();
-  // 줄마다 그 칸의 모델과 effort 를 보인다(ADR-20261119 / tier-model-names). provider 는 그리지 않는다.
-  await expect(row(page, "INSTANT").getByTestId("model-tier-model")).toHaveText(
-    "example-fast · low",
-  );
-  await expect(row(page, "MEDIUM").getByTestId("model-tier-model")).toHaveText(
-    "example-balanced · medium",
-  );
-  await expect(row(page, "HIGH").getByTestId("model-tier-model")).toHaveText(
-    "example-deep · high",
-  );
-  await expect(list(page)).not.toContainText("openai-codex");
-  // 고른 줄에만 체크 표시가 보인다.
-  await expect(
-    row(page, "MEDIUM").getByTestId("model-tier-check"),
-  ).toBeVisible();
-  await expect(row(page, "HIGH").getByTestId("model-tier-check")).toBeHidden();
-  // 닫힌 단추는 칸 이름만 보인다.
-  await expect(trigger(page)).not.toContainText("example-");
-  await expect(list(page).getByRole("combobox")).toHaveCount(0);
-  await expect(page.getByText("고급 직접 선택")).toHaveCount(0);
-  await expect(page.getByText("내 기본값")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "그룹 모델 설정" }),
-  ).toHaveCount(0);
-  await expect(page.getByTestId("model-tier-settings")).toHaveCount(0);
-});
+    await expect(trigger(page)).toHaveText("Medium");
+    await openList(page);
+    await expect(list(page).getByRole("radio")).toHaveCount(3);
+    for (const label of ["Instant", "Medium", "High"])
+      await expect(stop(page, label)).toBeVisible();
+    // 관리자가 비운 칸은 보이지 않는다.
+    await expect(stop(page, "Extra High")).toHaveCount(0);
+    await expect(stop(page, "Pro")).toHaveCount(0);
+    await expect(stop(page, "Medium")).toBeChecked();
+    // 줄마다 그 칸의 모델과 effort 를 보인다(ADR-20261119 / tier-model-names). provider 는 그리지 않는다.
+    await expect(
+      row(page, "INSTANT").getByTestId("model-tier-model"),
+    ).toHaveText("example-fast · low");
+    await expect(
+      row(page, "MEDIUM").getByTestId("model-tier-model"),
+    ).toHaveText("example-balanced · medium");
+    await expect(row(page, "HIGH").getByTestId("model-tier-model")).toHaveText(
+      "example-deep · high",
+    );
+    await expect(list(page)).not.toContainText("openai-codex");
+    // 고른 줄에만 체크 표시가 보인다.
+    await expect(
+      row(page, "MEDIUM").getByTestId("model-tier-check"),
+    ).toBeVisible();
+    await expect(
+      row(page, "HIGH").getByTestId("model-tier-check"),
+    ).toBeHidden();
+    // 닫힌 단추는 칸 이름만 보인다.
+    await expect(trigger(page)).not.toContainText("example-");
+    await expect(list(page).getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByText("고급 직접 선택")).toHaveCount(0);
+    await expect(page.getByText("내 기본값")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "그룹 모델 설정" }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("model-tier-settings")).toHaveCount(0);
+  });
 
-test("두 밝기에서 고른 줄은 accent 바탕이고 그 안 모델 글자가 바탕과 대비 4.5 이상이다", async ({
-  page,
-}) => {
-  // 고른 줄은 늘 칠해져 있어 보조 글자 대신 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
-  await serveTiers(page, FILLED_TIERS);
-  await page.goto("/");
-  await openList(page);
-  await expect(stop(page, "Medium")).toBeChecked();
-  const picked = row(page, "MEDIUM");
-  const line = picked.getByTestId("model-tier-model");
-  await expect(line).toBeVisible();
+  await test.step("두 밝기에서 고른 줄은 accent 바탕이고 그 안 모델 글자가 바탕과 대비 4.5 이상이다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    // 고른 줄은 늘 칠해져 있어 보조 글자 대신 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
+    await serveTiers(page, FILLED_TIERS);
+    await page.goto("/");
+    await openList(page);
+    await expect(stop(page, "Medium")).toBeChecked();
+    const picked = row(page, "MEDIUM");
+    const line = picked.getByTestId("model-tier-model");
+    await expect(line).toBeVisible();
 
-  for (const theme of ["light", "dark"] as const) {
-    const accent = await picked.evaluate((label, dark) => {
-      document.documentElement.classList.toggle("dark", dark);
-      // 글자와 바탕의 색 바뀜 transition 을 꺼 밝기를 바꾼 바로 뒤의 최종 색을 읽는다.
-      for (const node of [label, ...label.querySelectorAll("*")])
-        (node as HTMLElement).style.transition = "none";
-      return getComputedStyle(document.documentElement)
-        .getPropertyValue("--accent")
-        .trim();
-    }, theme === "dark");
-    const { color, background } = await readDrawnPair(line);
-    expect(
-      parseRgb(background),
-      `${theme} 고른 줄 바탕이 --accent(${accent}) 이어야 한다`,
-    ).toEqual(parseRgb(accent));
-    expect(
-      contrast(color, background),
-      `${theme}: 모델 글자 ${color} / 바탕 ${background}`,
-    ).toBeGreaterThanOrEqual(4.5);
-  }
-});
+    for (const theme of ["light", "dark"] as const) {
+      const accent = await picked.evaluate((label, dark) => {
+        document.documentElement.classList.toggle("dark", dark);
+        // 글자와 바탕의 색 바뀜 transition 을 꺼 밝기를 바꾼 바로 뒤의 최종 색을 읽는다.
+        for (const node of [label, ...label.querySelectorAll("*")])
+          (node as HTMLElement).style.transition = "none";
+        return getComputedStyle(document.documentElement)
+          .getPropertyValue("--accent")
+          .trim();
+      }, theme === "dark");
+      const { color, background } = await readDrawnPair(line);
+      expect(
+        parseRgb(background),
+        `${theme} 고른 줄 바탕이 --accent(${accent}) 이어야 한다`,
+      ).toEqual(parseRgb(accent));
+      expect(
+        contrast(color, background),
+        `${theme}: 모델 글자 ${color} / 바탕 ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 
-test("MEMBER 역할이 받는 모양에서도 줄마다 모델과 effort 가 보이고 effort 가 빈 칸은 모델만 보인다", async ({
-  page,
-}) => {
-  await serveTiers(page, [
-    ...withoutProvider(FILLED_TIERS),
-    {
-      tier: "PRO",
-      label: "Pro",
-      provider: null,
-      model: "example-pro",
-      reasoningEffort: null,
-    },
-  ]);
-  await page.goto("/");
+  await test.step("MEMBER 역할이 받는 모양에서도 줄마다 모델과 effort 가 보이고 effort 가 빈 칸은 모델만 보인다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await serveTiers(page, [
+      ...withoutProvider(FILLED_TIERS),
+      {
+        tier: "PRO",
+        label: "Pro",
+        provider: null,
+        model: "example-pro",
+        reasoningEffort: null,
+      },
+    ]);
+    await page.goto("/");
 
-  await openList(page);
-  await expect(row(page, "HIGH").getByTestId("model-tier-model")).toHaveText(
-    "example-deep · high",
-  );
-  await expect(row(page, "PRO").getByTestId("model-tier-model")).toHaveText(
-    "example-pro",
-  );
-});
+    await openList(page);
+    await expect(row(page, "HIGH").getByTestId("model-tier-model")).toHaveText(
+      "example-deep · high",
+    );
+    await expect(row(page, "PRO").getByTestId("model-tier-model")).toHaveText(
+      "example-pro",
+    );
+  });
 
-test("모델과 effort 를 주지 않는 응답에는 칸 이름만 보인다", async ({
-  page,
-}) => {
-  await serveTiers(page, namesOnly(FILLED_TIERS));
-  await page.goto("/");
+  await test.step("모델과 effort 를 주지 않는 응답에는 칸 이름만 보인다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await serveTiers(page, namesOnly(FILLED_TIERS));
+    await page.goto("/");
 
-  await openList(page);
-  await expect(stop(page, "High")).toBeVisible();
-  await expect(list(page).getByTestId("model-tier-model")).toHaveCount(0);
-});
+    await openList(page);
+    await expect(stop(page, "High")).toBeVisible();
+    await expect(list(page).getByTestId("model-tier-model")).toHaveCount(0);
+  });
 
-test("폭 360px 에서 다섯 칸의 이름이 잘리지 않고 긴 모델 이름은 줄 안에서 줄인다 @both", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 780 });
-  await serveTiers(page, [
-    ...FILLED_TIERS,
-    {
-      tier: "EXTRA_HIGH",
-      label: "Extra High",
-      provider: "openai-codex",
-      model: "example-model-with-a-very-long-name-that-cannot-fit-in-one-row",
-      reasoningEffort: "xhigh",
-    },
-    {
-      tier: "PRO",
-      label: "Pro",
-      provider: "openai-codex",
-      model: "example-pro",
-      reasoningEffort: "max",
-    },
-  ]);
-  await page.goto("/");
+  await test.step("폭 360px 에서 다섯 칸의 이름이 잘리지 않고 긴 모델 이름은 줄 안에서 줄인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.setViewportSize({ width: 360, height: 780 });
+    await serveTiers(page, [
+      ...FILLED_TIERS,
+      {
+        tier: "EXTRA_HIGH",
+        label: "Extra High",
+        provider: "openai-codex",
+        model: "example-model-with-a-very-long-name-that-cannot-fit-in-one-row",
+        reasoningEffort: "xhigh",
+      },
+      {
+        tier: "PRO",
+        label: "Pro",
+        provider: "openai-codex",
+        model: "example-pro",
+        reasoningEffort: "max",
+      },
+    ]);
+    await page.goto("/");
 
-  await openList(page);
-  const names = list(page).getByTestId("model-tier-name");
-  await expect(names).toHaveText([
-    "Instant",
-    "Medium",
-    "High",
-    "Extra High",
-    "Pro",
-  ]);
-  const clipped = await names.evaluateAll((nodes) =>
-    nodes
-      .filter((node) => node.scrollWidth > node.clientWidth)
-      .map((node) => node.textContent),
-  );
-  expect(clipped, "잘린 칸 이름").toEqual([]);
-  const box = await list(page).boundingBox();
-  expect(box!.x + box!.width, "목록 오른쪽 끝(px)").toBeLessThanOrEqual(360);
-  await expectNoHorizontalScroll(page);
+    await openList(page);
+    const names = list(page).getByTestId("model-tier-name");
+    await expect(names).toHaveText([
+      "Instant",
+      "Medium",
+      "High",
+      "Extra High",
+      "Pro",
+    ]);
+    const clipped = await names.evaluateAll((nodes) =>
+      nodes
+        .filter((node) => node.scrollWidth > node.clientWidth)
+        .map((node) => node.textContent),
+    );
+    expect(clipped, "잘린 칸 이름").toEqual([]);
+    const box = await list(page).boundingBox();
+    expect(box!.x + box!.width, "목록 오른쪽 끝(px)").toBeLessThanOrEqual(360);
+    await expectNoHorizontalScroll(page);
+  });
 });
 
 test("목록으로 고른 칸이 대화에 남고 다음 새 대화가 그 칸에서 시작한다", async ({
@@ -428,81 +433,147 @@ async function expectChosenTierCarriesOver(page: Page): Promise<void> {
   await expect(stop(page, target)).toBeChecked();
 }
 
-test("방향키로 칸을 옮기면 옮긴 칸이 저장된다", async ({ page }) => {
-  await serveTiers(page, namesOnly(FILLED_TIERS));
-  await fakeTierSaves(page);
-  const conversationId = await createConversation(page);
-  await page.goto(`/chat/${conversationId}`);
+test("고른 칸을 저장하는 동안 보내기를 막고 실패하면 되돌리며 목록은 화면 안에 열린다 @both", async ({
+  page,
+}, testInfo) => {
+  await test.step("칸을 저장하는 동안 보내기를 막는다", async () => {
+    await serveTiers(page, namesOnly(FILLED_TIERS));
+    const conversationId = await createConversation(page);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await fakeTierSaves(page, gate);
+    await page.goto(`/chat/${conversationId}`);
+    await composer(page).fill("저장 중에 보내기");
 
-  await openList(page);
-  await stop(page, "Medium").focus();
-  const saved = page.waitForResponse(
-    (response) =>
-      response.request().method() === "PUT" &&
-      isTierSave(new URL(response.url())),
-  );
-  await page.keyboard.press("ArrowLeft");
-  const response = await saved;
-  expect(response.ok()).toBeTruthy();
-  expect(response.request().postDataJSON()).toEqual({
-    mode: "TIER",
-    tier: "INSTANT",
-    category: "",
+    await openList(page);
+    await stop(page, "High").check();
+    // 저장이 끝나기 전에 보낸 메시지가 이전 칸으로 돌지 않게 한다.
+    await expect(page.getByRole("button", { name: "보내기" })).toBeDisabled();
+    release();
+    await expect(trigger(page)).toHaveText("High");
+    await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
   });
-  await expect(stop(page, "Instant")).toBeChecked();
-  await expect(trigger(page)).toHaveText("Instant");
-});
 
-test("칸을 저장하는 동안 보내기를 막는다 @both", async ({ page }) => {
-  await serveTiers(page, namesOnly(FILLED_TIERS));
-  const conversationId = await createConversation(page);
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
+  await test.step("좁은 폭에서도 목록이 화면 안에 열리고 입력칸 폭이 남는다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await serveTiers(page, FILLED_TIERS);
+    await fakeTierSaves(page);
+    await page.goto("/");
+
+    await openList(page);
+    // 목록은 모델 단추 바로 위에 열린다. 줄인 움직임 설정도 100ms 동안 자리로 옮겨 가므로 자리를 잡을 때까지 본다.
+    await expect
+      .poll(
+        async () => {
+          const box = await list(page).boundingBox();
+          const anchor = await trigger(page).boundingBox();
+          if (box === null || anchor === null) return Number.NaN;
+          return anchor.y - (box.y + box.height);
+        },
+        { message: "단추 위쪽 끝과 목록 아래쪽 끝의 틈(px)" },
+      )
+      // 틈은 sideOffset 6px 이다. 옮겨 가는 도중의 자리를 재지 않도록 거의 닿을 때까지 기다린다.
+      .toBeLessThan(8);
+    const viewport = page.viewportSize();
+    const box = await list(page).boundingBox();
+    const anchor = await trigger(page).boundingBox();
+    expect(
+      anchor!.y - (box!.y + box!.height),
+      "단추와의 틈(px)",
+    ).toBeGreaterThanOrEqual(0);
+    expect(box!.y, "목록 위쪽 끝(px)").toBeGreaterThanOrEqual(0);
+    expect(box!.x, "목록 왼쪽 끝(px)").toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, "목록 오른쪽 끝(px)").toBeLessThanOrEqual(
+      viewport!.width,
+    );
+    await expectNoHorizontalScroll(page);
+    await page.screenshot({
+      path: testInfo.outputPath(
+        `model-tier-list-open-${testInfo.project.name}.png`,
+      ),
+    });
+
+    await chooseAndWait(page, "High");
+    await page.keyboard.press("Escape");
+    await expect(list(page)).toHaveCount(0);
+    await expect(trigger(page)).toHaveText("High");
+    await expectNoHorizontalScroll(page);
+    const textarea = await composer(page).boundingBox();
+    expect(textarea?.width ?? 0, "입력칸 폭(px)").toBeGreaterThanOrEqual(
+      MIN_TEXTAREA_WIDTH,
+    );
+    await page.screenshot({
+      path: testInfo.outputPath(
+        `model-tier-list-chosen-${testInfo.project.name}.png`,
+      ),
+    });
   });
-  await fakeTierSaves(page, gate);
-  await page.goto(`/chat/${conversationId}`);
-  await composer(page).fill("저장 중에 보내기");
 
-  await openList(page);
-  await stop(page, "High").check();
-  // 저장이 끝나기 전에 보낸 메시지가 이전 칸으로 돌지 않게 한다.
-  await expect(page.getByRole("button", { name: "보내기" })).toBeDisabled();
-  release();
-  await expect(trigger(page)).toHaveText("High");
-  await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
-});
+  await test.step("방향키로 칸을 옮기면 옮긴 칸이 저장된다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await serveTiers(page, namesOnly(FILLED_TIERS));
+    await fakeTierSaves(page);
+    const conversationId = await createConversation(page);
+    await page.goto(`/chat/${conversationId}`);
 
-test("저장이 실패하면 단추가 이전 칸으로 돌아가고 알린다", async ({ page }) => {
-  await serveTiers(page, namesOnly(FILLED_TIERS));
-  const conversationId = await createConversation(page);
-  await page.route(
-    (url) => isTierSave(url),
-    (route) =>
-      route.fulfill({
-        status: 500,
-        json: { code: "INTERNAL_ERROR", message: "요청을 처리하지 못했어요." },
-      }),
-  );
-  await page.goto(`/chat/${conversationId}`);
+    await openList(page);
+    await stop(page, "Medium").focus();
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        isTierSave(new URL(response.url())),
+    );
+    await page.keyboard.press("ArrowLeft");
+    const response = await saved;
+    expect(response.ok()).toBeTruthy();
+    expect(response.request().postDataJSON()).toEqual({
+      mode: "TIER",
+      tier: "INSTANT",
+      category: "",
+    });
+    await expect(stop(page, "Instant")).toBeChecked();
+    await expect(trigger(page)).toHaveText("Instant");
+  });
 
-  await openList(page);
-  // 저장이 실패하면 고른 칸이 곧바로 이전 칸으로 돌아간다. check() 는 바뀐 상태까지 확인하므로 누르기만 한다.
-  await stop(page, "High").click();
+  await test.step("저장이 실패하면 단추가 이전 칸으로 돌아가고 알린다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await serveTiers(page, namesOnly(FILLED_TIERS));
+    const conversationId = await createConversation(page);
+    await page.route(
+      (url) => isTierSave(url),
+      (route) =>
+        route.fulfill({
+          status: 500,
+          json: {
+            code: "INTERNAL_ERROR",
+            message: "요청을 처리하지 못했어요.",
+          },
+        }),
+    );
+    await page.goto(`/chat/${conversationId}`);
 
-  await expect(page.getByTestId("model-picker-error")).toHaveText(
-    "모델 단계를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.",
-  );
-  await expect(page.getByTestId("model-picker-error")).toHaveAttribute(
-    "role",
-    "alert",
-  );
-  // 안내는 입력창 테두리 밖에 그린다. 아래 줄 안에 생기면 좁은 폭에서 「＋」 와 보내기가 밀린다(app-shell 스펙의 REQ8).
-  await expect(
-    page.getByTestId("composer-shell").getByTestId("model-picker-error"),
-  ).toHaveCount(0);
-  await expect(trigger(page)).toHaveText("Medium");
-  await expect(stop(page, "Medium")).toBeChecked();
+    await openList(page);
+    // 저장이 실패하면 고른 칸이 곧바로 이전 칸으로 돌아간다. check() 는 바뀐 상태까지 확인하므로 누르기만 한다.
+    await stop(page, "High").click();
+
+    await expect(page.getByTestId("model-picker-error")).toHaveText(
+      "모델 단계를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+    await expect(page.getByTestId("model-picker-error")).toHaveAttribute(
+      "role",
+      "alert",
+    );
+    // 안내는 입력창 테두리 밖에 그린다. 아래 줄 안에 생기면 좁은 폭에서 「＋」 와 보내기가 밀린다(app-shell 스펙의 REQ8).
+    await expect(
+      page.getByTestId("composer-shell").getByTestId("model-picker-error"),
+    ).toHaveCount(0);
+    await expect(trigger(page)).toHaveText("Medium");
+    await expect(stop(page, "Medium")).toBeChecked();
+  });
 });
 
 test("새 대화에서 모델 단계를 먼저 고른 뒤 사진을 올려 보낼 수 있다", async ({
@@ -625,62 +696,6 @@ test("새 대화에서 칸을 먼저 고른 뒤 사진 업로드가 실패하면
   await expect(
     page.getByTestId("user-message").last().getByTestId("message-attachment"),
   ).toHaveCount(0);
-});
-
-test("좁은 폭에서도 목록이 화면 안에 열리고 입력칸 폭이 남는다 @both", async ({
-  page,
-}, testInfo) => {
-  await serveTiers(page, FILLED_TIERS);
-  await fakeTierSaves(page);
-  await page.goto("/");
-
-  await openList(page);
-  // 목록은 모델 단추 바로 위에 열린다. 줄인 움직임 설정도 100ms 동안 자리로 옮겨 가므로 자리를 잡을 때까지 본다.
-  await expect
-    .poll(
-      async () => {
-        const box = await list(page).boundingBox();
-        const anchor = await trigger(page).boundingBox();
-        if (box === null || anchor === null) return Number.NaN;
-        return anchor.y - (box.y + box.height);
-      },
-      { message: "단추 위쪽 끝과 목록 아래쪽 끝의 틈(px)" },
-    )
-    // 틈은 sideOffset 6px 이다. 옮겨 가는 도중의 자리를 재지 않도록 거의 닿을 때까지 기다린다.
-    .toBeLessThan(8);
-  const viewport = page.viewportSize();
-  const box = await list(page).boundingBox();
-  const anchor = await trigger(page).boundingBox();
-  expect(
-    anchor!.y - (box!.y + box!.height),
-    "단추와의 틈(px)",
-  ).toBeGreaterThanOrEqual(0);
-  expect(box!.y, "목록 위쪽 끝(px)").toBeGreaterThanOrEqual(0);
-  expect(box!.x, "목록 왼쪽 끝(px)").toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width, "목록 오른쪽 끝(px)").toBeLessThanOrEqual(
-    viewport!.width,
-  );
-  await expectNoHorizontalScroll(page);
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `model-tier-list-open-${testInfo.project.name}.png`,
-    ),
-  });
-
-  await chooseAndWait(page, "High");
-  await page.keyboard.press("Escape");
-  await expect(list(page)).toHaveCount(0);
-  await expect(trigger(page)).toHaveText("High");
-  await expectNoHorizontalScroll(page);
-  const textarea = await composer(page).boundingBox();
-  expect(textarea?.width ?? 0, "입력칸 폭(px)").toBeGreaterThanOrEqual(
-    MIN_TEXTAREA_WIDTH,
-  );
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `model-tier-list-chosen-${testInfo.project.name}.png`,
-    ),
-  });
 });
 
 test("대화 한 줄이 오기 전에는 입력창을 열지 않는다", async ({ page }) => {

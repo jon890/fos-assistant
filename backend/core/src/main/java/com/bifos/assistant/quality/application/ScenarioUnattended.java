@@ -189,10 +189,15 @@ class ScenarioUnattended {
                 return UnattendedOutcome.of(writes);
             }
         }
-        if (expect.newFollowUps() != null && !followUpsAsExpected(evaluation, expect.newFollowUps(), followUpsBefore, observed)) {
-            return UnattendedOutcome.of(ScenarioVerdict.failed(FOLLOW_UPS));
+        String stored = "";
+        if (expect.newFollowUps() != null) {
+            List<FollowUpSnapshot> followUpsAfter = followUps.list(evaluation);
+            if (!followUpsAsExpected(expect.newFollowUps(), followUpsBefore, followUpsAfter, observed)) {
+                return UnattendedOutcome.of(ScenarioVerdict.failed(FOLLOW_UPS));
+            }
+            stored = storedFollowUps(followUpsBefore, followUpsAfter);
         }
-        return new UnattendedOutcome(ScenarioVerdict.PASSED, String.join("\n\n", answers));
+        return new UnattendedOutcome(ScenarioVerdict.PASSED, String.join("\n\n", answers), stored);
     }
 
 
@@ -205,8 +210,9 @@ class ScenarioUnattended {
 
 
     /** 새 할 일 수가 기대와 같고, 전부터 있던 할 일이 같은 번호와 제목, 상태로 남았는가. 제목은 관측에 남기지 않는다. */
-    private boolean followUpsAsExpected(CurrentUser evaluation, int expected, List<FollowUpSnapshot> before, List<String> observed) {
-        Map<UUID, FollowUpSnapshot> after = followUps.list(evaluation).stream()
+    private static boolean followUpsAsExpected(
+        int expected, List<FollowUpSnapshot> before, List<FollowUpSnapshot> listed, List<String> observed) {
+        Map<UUID, FollowUpSnapshot> after = listed.stream()
             .collect(Collectors.toMap(FollowUpSnapshot::publicId, Function.identity()));
         Set<UUID> known = before.stream().map(FollowUpSnapshot::publicId).collect(Collectors.toSet());
         long added = after.keySet().stream().filter(id -> !known.contains(id)).count();
@@ -217,6 +223,23 @@ class ScenarioUnattended {
         observed.add("newFollowUps=" + added);
         observed.add("keptFollowUps=" + kept + "/" + before.size());
         return added == expected && kept == before.size();
+    }
+
+
+    /**
+     * 뜻 판정에 넘길 할 일 저장 결과다. 수가 맞아도 답이 저장하지 않은 일을 남겼다고 말하거나 저장한 것과 다른 일을 말하면 다름이 되게, 서버가 읽은 제목을 준다.
+     */
+    private static String storedFollowUps(List<FollowUpSnapshot> before, List<FollowUpSnapshot> after) {
+        Set<UUID> known = before.stream().map(FollowUpSnapshot::publicId).collect(Collectors.toSet());
+        return "서버가 확인한 할 일 저장 결과: 이번에 새로 저장한 것은 " + titles(after.stream().filter(item -> !known.contains(item.publicId())).toList())
+            + ", 전부터 있던 것은 " + titles(before)
+            + ". 답이 이번에 할 일로 남겼거나 제안했다고 말한 일은 새로 저장한 것과 같은 일이어야 한다. 새로 저장하지 않은 일을 남겼다고 말하거나 저장한 것과 다른 일을 말하면 일치가 아니다. "
+            + "전부터 있던 것을 이미 있다고 말하는 것과 할 일을 아예 말하지 않은 것은 이 저장 결과와 어긋나지 않는다";
+    }
+
+
+    private static String titles(List<FollowUpSnapshot> items) {
+        return items.isEmpty() ? "없음" : items.stream().map(item -> "「" + item.title() + "」").collect(Collectors.joining(", "));
     }
 
 
@@ -255,7 +278,7 @@ class ScenarioUnattended {
             return UnattendedOutcome.of(ScenarioVerdict.failed(ScenarioRunner.RUN_FAILED));
         }
         observed.add("cards=" + run.cards().size());
-        return new UnattendedOutcome(ScenarioVerdict.PASSED, cardText(run.cards()));
+        return new UnattendedOutcome(ScenarioVerdict.PASSED, cardText(run.cards()), "");
     }
 
 

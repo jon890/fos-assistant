@@ -158,6 +158,43 @@ def _atomic_private_write(path: pathlib.Path, value: bytes) -> None:
         temp.unlink(missing_ok=True)
 
 
+def _rewrite_profile_configs(label: str, convert) -> dict:
+    """기동 때 모든 profile 의 `config.yaml` 을 `convert(이름, 설정)` 이 돌려준 설정으로 맞춘다. 수를 담은 dict 를 돌려준다.
+
+    `register` 가 경로를 감싸기 전에 부른다. 그래서 요청과 겹치지 않는다. 값이 같으면 파일을 쓰지 않는다.
+    예외를 밖으로 내지 않는다. 다루지 못한 profile 은 세고 나머지와 기동은 이어 간다.
+    """
+    counts = {"changed": 0, "kept": 0, "unreadable": 0}
+    try:
+        import yaml
+        from hermes_cli.profiles import get_profile_dir, list_profile_names
+
+        names = sorted(list_profile_names())
+    except Exception as error:
+        logger.warning("dashboard-profile-api: %s: profile 목록을 읽지 못했다: %s", label, type(error).__name__)
+        return counts
+    for name in names:
+        try:
+            path = get_profile_dir(name) / "config.yaml"
+            if path.is_symlink() or not path.is_file():
+                continue
+            saved = yaml.safe_load(path.read_bytes()) or {}
+            if not isinstance(saved, dict):
+                raise ValueError("profile 설정이 객체가 아니다")
+            updated = convert(name, saved)
+            if updated == saved:
+                counts["kept"] += 1
+                continue
+            _atomic_private_write(path, yaml.safe_dump(updated, sort_keys=False, allow_unicode=True).encode())
+            counts["changed"] += 1
+        except Exception as error:
+            logger.warning("dashboard-profile-api: %s: profile 설정을 다루지 못했다: %s", label, type(error).__name__)
+            counts["unreadable"] += 1
+    logger.info("dashboard-profile-api: %s: 바꿈 %d, 그대로 %d, 읽지 못함 %d",
+                label, counts["changed"], counts["kept"], counts["unreadable"])
+    return counts
+
+
 def _env_line_key(line: str) -> str:
     """`.env` 한 줄이 값을 주는 이름이다. Hermes 의 `.env` 읽기처럼 `export` 와 `=` 둘레의 공백을 받는다."""
     stripped = line.strip()

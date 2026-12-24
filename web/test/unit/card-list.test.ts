@@ -5,6 +5,7 @@ import {
   awaitRead,
   cardList,
   joinCardLists,
+  looseInOrder,
   NO_READS,
   placeCards,
   readFor,
@@ -153,9 +154,9 @@ test("여러 종류를 합치면 준 차례대로 놓고 셈을 더하며, 어�
   const joined = joinCardLists([one, two]);
   assert.deepEqual(joined.forAnswer(3), ["one:under", "two:under"]);
   assert.deepEqual(joined.loose, [
-    "one:hidden",
-    "one:no-answer",
-    "two:no-answer",
+    { answer: 9, node: "one:hidden" },
+    { answer: null, node: "one:no-answer" },
+    { answer: null, node: "two:no-answer" },
   ]);
   assert.equal(joined.count, 3);
   assert.notEqual(
@@ -169,4 +170,23 @@ test("합친 목록은 알림 진입이 기다리는 종류를 모두 읽어야 
   assert.equal(joinCardLists([list]).ready, true);
   assert.equal(joinCardLists([list, { ...list, ready: true }]).ready, true);
   assert.equal(joinCardLists([list, { ...list, ready: false }]).ready, false);
+});
+
+test("맨 아래에 모인 여러 종류의 카드는 띄운 답이 오래된 것부터 놓고, 답을 모르는 카드는 뒤에 둔다", () => {
+  assert.deepEqual(
+    looseInOrder([
+      { answer: 30, node: "지금 로그인" },
+      { answer: null, node: "답을 모르는 카드" },
+      { answer: 10, node: "옛 상품 고르기" },
+      { answer: 20, node: "구매 일" },
+      { answer: 20, node: "같은 답의 승인" },
+    ]),
+    [
+      "옛 상품 고르기",
+      "구매 일",
+      "같은 답의 승인",
+      "지금 로그인",
+      "답을 모르는 카드",
+    ],
+  );
 });

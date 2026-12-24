@@ -1,0 +1,40 @@
+name: Gradle 캐시 정리
+
+# main 의 CI 가 저장할 때마다 새 이름으로 쌓이는 Gradle 캐시를 최근 것만 남긴다. 저장소 한도 10GB 를 넘으면 GitHub 이
+# 라이브러리 캐시까지 지워 Maven Central 의 429 를 부른다. 까닭과 크기는 ADR-20261202 의 "Gradle 캐시의 크기" 가 갖는다.
+# CI 안에 두면 이 실행을 기다리는 이미지 게시가 늦어지고 검사 job 이 쓰기 권한을 갖게 되어, CI 가 끝난 뒤 따로 돈다.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: trim-gradle-cache
+
+jobs:
+  trim:
+    name: trim-gradle-cache
+    # 포크의 main 브랜치에서 연 PR 도 branches 조건에 맞아 이벤트로 거른다.
+    if: github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # 셋을 남기는 것은 방금 앞 캐시의 이름을 읽은 PR job 이 받는 도중에 지우지 않기 위해서다.
+      # 정기 실행처럼 두 job 이 저장해도 지금 쓰는 것이 남도록 만든 시각이 아니라 마지막으로 쓴 시각으로 고른다.
+      - name: 최근에 쓴 세 개만 남기고 지우기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          for prefix in gradle-build-cache- gradle-home-; do
+            ids=$(gh cache list --key "$prefix" --ref refs/heads/main --sort last_accessed_at --order desc --limit 100 --json id --jq '.[3:][].id')
+            for id in $ids; do
+              gh cache delete "$id"
+            done
+          done

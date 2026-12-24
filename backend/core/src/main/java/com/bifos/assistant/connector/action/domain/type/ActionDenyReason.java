@@ -12,12 +12,15 @@ public enum ActionDenyReason {
     NOT_READY,
     /** 그 커넥터의 MCP 서버가 낸 도구가 아니거나, 도구를 선언하는 manifest 에 그 도구의 선언이 없다 */
     UNDECLARED,
-    /** 위험도가 {@code DESTRUCTIVE}, {@code FINANCIAL}, {@code PURCHASE} 가운데 하나다. 직접 호출로는 열지 않는다 */
+    /**
+     * 위험도가 {@code FINANCIAL} 이나 {@code PURCHASE} 다. 돈이 나가는 도구라 직접 호출로는 열지 않는다. {@code DESTRUCTIVE} 는 이 까닭으로
+     * 거절하지 않고 일반 쓰기처럼 승인 카드 없이 실행한다(ADR-20261203 / money-only-approval)
+     */
     RISK_NOT_OPEN,
     /** 사람이 연 대화에서만 부르라고 선언한 도구를 사람이 없는 실행(먼저 살펴보기, 예약 작업)이 불렀다 */
     ATTENDED_ONLY,
     /** 인자 글이 승인 줄에 원문으로 둘 수 있는 상한({@code ToolPolicyDecision.MAX_ARGS_BYTES})을 넘는다 */
     ARGS_TOO_LARGE,
-    /** 먼저 살펴보기 트리 안의 호출인데 위험도가 {@code READ} 이고 승인 방식이 {@code none} 인 도구가 아니다(ADR-080) */
+    /** 먼저 살펴보기 트리 안의 호출인데 승인 방식이 {@code none} 인 도구가 아니다(ADR-080) */
     READ_ONLY_RUN
 }

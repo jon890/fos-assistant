@@ -107,47 +107,6 @@ function imported(path: string, already = false): Exclude<Answer, "abort"> {
   };
 }
 
-test("가져올 수 있는 줄에만 「내 파일로 가져오기」 가 있고 누르면 그 경로를 보내 가져왔다는 안내와 내 파일 링크가 보인다", async ({
-  page,
-}) => {
-  const imports = await fakeRoutes(page, (path) => imported(path));
-  await page.goto("/files/workspace");
-
-  await expect(importButton(page, "성적.csv")).toBeVisible();
-  await expect(importButton(page, "메모.txt")).toBeVisible();
-  // 서버가 importable 을 거짓으로 답한 스크립트, 폴더, 읽을 수 없는 파일, 링크에는 단추가 없다.
-  for (const name of ["run.sh", "reports", "비밀.txt", "바로가기"])
-    await expect(
-      row(page, name).getByRole("button", { name: /내 파일로 가져오기/ }),
-    ).toHaveCount(0);
-
-  await importButton(page, "성적.csv").click();
-  const notice = page
-    .getByRole("main")
-    .getByRole("status")
-    .filter({ hasText: "가져왔어요" });
-  await expect(notice).toHaveText(/성적\.csv 파일을 내 파일로 가져왔어요\./);
-  await expect(
-    notice.getByRole("link", { name: "내 파일에서 보기" }),
-  ).toHaveAttribute("href", "/files?item=41");
-  expect(imports).toEqual([{ path: "성적.csv" }]);
-  // 원본은 작업 폴더에 남으므로 줄도 그대로다.
-  await expect(row(page, "성적.csv")).toBeVisible();
-});
-
-test("하위 폴더의 파일은 폴더 경로를 붙여 보내고 이미 가져온 파일이면 이미 있다는 안내가 보인다", async ({
-  page,
-}) => {
-  const imports = await fakeRoutes(page, (path) => imported(path, true));
-  await page.goto("/files/workspace?path=reports");
-
-  await importButton(page, "1월.csv").click();
-  await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "1월.csv 파일은 이미 내 파일에 있어요.",
-  );
-  expect(imports).toEqual([{ path: "reports/1월.csv" }]);
-});
-
 const FAILURES: { code: string; status: number; text: string }[] = [
   {
     code: "WORKSPACE_IMPORT_TOO_LARGE",
@@ -176,86 +135,129 @@ const FAILURES: { code: string; status: number; text: string }[] = [
   },
 ];
 
-for (const failure of FAILURES) {
-  test(`가져오기가 ${failure.code} 로 거절되면 오류 코드 대신 사용자 말로 안내한다`, async ({
-    page,
-  }) => {
-    await fakeRoutes(page, () => ({
-      status: failure.status,
-      body: { code: failure.code, message: "서버 원문" },
-    }));
+test("가져오는 동안 다른 줄을 막고 같은 단추를 두 번 눌러도 한 번만 보낸다", async ({
+  page,
+}) => {
+  await test.step("가져오는 동안 다른 줄의 가져오기를 누를 수 없고 끝나면 다시 누를 수 있으며 다른 폴더로 가면 안내가 사라진다", async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const imports = await fakeRoutes(page, async (path) => {
+      await held;
+      return imported(path);
+    });
     await page.goto("/files/workspace");
 
     await importButton(page, "성적.csv").click();
-    const alert = page.getByRole("main").getByRole("alert");
-    await expect(alert).toHaveText(failure.text);
-    await expect(alert).not.toContainText(failure.code);
-    // 거절된 뒤에도 다시 누를 수 있다.
-    await expect(importButton(page, "성적.csv")).toBeEnabled();
-  });
-}
+    await expect(importButton(page, "성적.csv")).toHaveText("가져오는 중…");
+    await expect(importButton(page, "메모.txt")).toBeDisabled();
+    release();
+    await expect(page.getByRole("main").getByRole("status")).toContainText(
+      "가져왔어요",
+    );
+    await expect(importButton(page, "메모.txt")).toBeEnabled();
+    expect(imports).toHaveLength(1);
 
-test("가져오는 동안 다른 줄의 가져오기를 누를 수 없고 끝나면 다시 누를 수 있으며 다른 폴더로 가면 안내가 사라진다", async ({
+    await row(page, "reports").getByRole("link", { name: "reports" }).click();
+    await expect(row(page, "1월.csv")).toBeVisible();
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("status")
+        .filter({ hasText: "가져왔어요" }),
+    ).toHaveCount(0);
+  });
+
+  await test.step("같은 단추를 두 번 빠르게 눌러도 가져오기 요청은 한 번만 간다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const imports = await fakeRoutes(page, async (path) => {
+      await held;
+      return imported(path);
+    });
+    await page.goto("/files/workspace");
+
+    await importButton(page, "성적.csv").dblclick();
+    await expect(importButton(page, "성적.csv")).toHaveText("가져오는 중…");
+    release();
+    await expect(page.getByRole("main").getByRole("status")).toContainText(
+      "가져왔어요",
+    );
+    expect(imports).toHaveLength(1);
+  });
+});
+
+test("작업 폴더의 파일을 내 파일로 가져오고 거절되거나 끊기면 사용자 말로 안내한다", async ({
   page,
 }) => {
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const imports = await fakeRoutes(page, async (path) => {
-    await held;
-    return imported(path);
-  });
-  await page.goto("/files/workspace");
+  await test.step("가져올 수 있는 줄에만 「내 파일로 가져오기」 가 있고 누르면 그 경로를 보내 가져왔다는 안내와 내 파일 링크가 보인다", async () => {
+    const imports = await fakeRoutes(page, (path) => imported(path));
+    await page.goto("/files/workspace");
 
-  await importButton(page, "성적.csv").click();
-  await expect(importButton(page, "성적.csv")).toHaveText("가져오는 중…");
-  await expect(importButton(page, "메모.txt")).toBeDisabled();
-  release();
-  await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "가져왔어요",
-  );
-  await expect(importButton(page, "메모.txt")).toBeEnabled();
-  expect(imports).toHaveLength(1);
+    await expect(importButton(page, "성적.csv")).toBeVisible();
+    await expect(importButton(page, "메모.txt")).toBeVisible();
+    // 서버가 importable 을 거짓으로 답한 스크립트, 폴더, 읽을 수 없는 파일, 링크에는 단추가 없다.
+    for (const name of ["run.sh", "reports", "비밀.txt", "바로가기"])
+      await expect(
+        row(page, name).getByRole("button", { name: /내 파일로 가져오기/ }),
+      ).toHaveCount(0);
 
-  await row(page, "reports").getByRole("link", { name: "reports" }).click();
-  await expect(row(page, "1월.csv")).toBeVisible();
-  await expect(
-    page
+    await importButton(page, "성적.csv").click();
+    const notice = page
       .getByRole("main")
       .getByRole("status")
-      .filter({ hasText: "가져왔어요" }),
-  ).toHaveCount(0);
-});
-
-test("같은 단추를 두 번 빠르게 눌러도 가져오기 요청은 한 번만 간다", async ({
-  page,
-}) => {
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
+      .filter({ hasText: "가져왔어요" });
+    await expect(notice).toHaveText(/성적\.csv 파일을 내 파일로 가져왔어요\./);
+    await expect(
+      notice.getByRole("link", { name: "내 파일에서 보기" }),
+    ).toHaveAttribute("href", "/files?item=41");
+    expect(imports).toEqual([{ path: "성적.csv" }]);
+    // 원본은 작업 폴더에 남으므로 줄도 그대로다.
+    await expect(row(page, "성적.csv")).toBeVisible();
   });
-  const imports = await fakeRoutes(page, async (path) => {
-    await held;
-    return imported(path);
+
+  await test.step("하위 폴더의 파일은 폴더 경로를 붙여 보내고 이미 가져온 파일이면 이미 있다는 안내가 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const imports = await fakeRoutes(page, (path) => imported(path, true));
+    await page.goto("/files/workspace?path=reports");
+
+    await importButton(page, "1월.csv").click();
+    await expect(page.getByRole("main").getByRole("status")).toContainText(
+      "1월.csv 파일은 이미 내 파일에 있어요.",
+    );
+    expect(imports).toEqual([{ path: "reports/1월.csv" }]);
   });
-  await page.goto("/files/workspace");
 
-  await importButton(page, "성적.csv").dblclick();
-  await expect(importButton(page, "성적.csv")).toHaveText("가져오는 중…");
-  release();
-  await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "가져왔어요",
-  );
-  expect(imports).toHaveLength(1);
-});
+  for (const failure of FAILURES) {
+    await test.step(`가져오기가 ${failure.code} 로 거절되면 오류 코드 대신 사용자 말로 안내한다`, async () => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await fakeRoutes(page, () => ({
+        status: failure.status,
+        body: { code: failure.code, message: "서버 원문" },
+      }));
+      await page.goto("/files/workspace");
 
-test("연결이 끊기면 가져오지 못했다는 안내가 보인다", async ({ page }) => {
-  await fakeRoutes(page, () => "abort");
-  await page.goto("/files/workspace");
+      await importButton(page, "성적.csv").click();
+      const alert = page.getByRole("main").getByRole("alert");
+      await expect(alert).toHaveText(failure.text);
+      await expect(alert).not.toContainText(failure.code);
+      // 거절된 뒤에도 다시 누를 수 있다.
+      await expect(importButton(page, "성적.csv")).toBeEnabled();
+    });
+  }
 
-  await importButton(page, "성적.csv").click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "가져오지 못했어요.",
-  );
+  await test.step("연결이 끊기면 가져오지 못했다는 안내가 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await fakeRoutes(page, () => "abort");
+    await page.goto("/files/workspace");
+
+    await importButton(page, "성적.csv").click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+      "가져오지 못했어요.",
+    );
+  });
 });

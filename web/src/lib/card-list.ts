@@ -118,12 +118,24 @@ export function placeCards<T>(
   };
 }
 
+/** 대화 맨 아래에 그릴 것 하나와, 그것을 띄운 답의 실행 번호다. 번호를 모르면 null 이다. */
+export type LooseCard = { answer: number | null; node: ReactNode };
+
+/**
+ * 여러 종류의 맨 아래 카드를 띄운 답의 차례대로 놓는다. 오래된 답의 카드가 위다. 실행 번호는 만든 차례대로 커지므로 시각 대신 쓴다.
+ * 번호를 모르는 카드는 뒤에 두고, 같은 답의 카드는 준 차례를 지킨다.
+ */
+export function looseInOrder(cards: readonly LooseCard[]): ReactNode[] {
+  const place = (card: LooseCard) => card.answer ?? Number.MAX_SAFE_INTEGER;
+  return [...cards].sort((a, b) => place(a) - place(b)).map(({ node }) => node);
+}
+
 /** 대화 화면이 카드 종류를 가리지 않고 놓는 목록이다. */
 export type CardList = {
   /** 그 답 아래에 그릴 카드다 */
   forAnswer: (executionId: number | null | undefined) => ReactNode[];
   /** 대화 맨 아래에 그릴 카드다 */
-  loose: ReactNode[];
+  loose: LooseCard[];
   /** 위 막대의 「확인할 일」 에 더할 수다 */
   count: number;
   version: string;
@@ -144,7 +156,10 @@ export function cardList<T>(
   );
   return {
     forAnswer: (executionId) => under(executionId).map(render),
-    loose: loose.map(render),
+    loose: loose.map((card) => ({
+      answer: placing.answerOf(card) ?? null,
+      node: render(card),
+    })),
     count,
     version,
   };

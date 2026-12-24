@@ -26,6 +26,10 @@ public interface TaskExecutionRepository extends Repository<AgentExecution, Long
         Long userId, Long conversationId, Instant since);
 
 
+    /** 그 대화에서 그 시각까지 시작한 마지막 실행이다. 답이 없는 카드의 순서를 정한다. */
+    Optional<AgentExecution> findFirstByConversationIdAndStartedAtLessThanEqualOrderByIdDesc(Long conversationId, Instant until);
+
+
     /** 그 사용자가 {@code [since, until)} 에 시작한 실행의 대화 번호다. 완료한 일이 카드를 계산할 대화를 고른다. 색인 {@code ix_execution_user_started} 를 탄다. */
     @Query("select distinct e.conversationId from AgentExecution e where e.userId = :userId and e.startedAt >= :since"
         + " and e.startedAt < :until and e.conversationId is not null")
