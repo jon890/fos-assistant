@@ -32,6 +32,8 @@ export async function fakeScreen(
   onInput?: (input: Input) => Promise<void>,
 ) {
   const inputs: Input[] = [];
+  /** 입력이 붙여 보낸 카드 번호다. 카드 없이 연 화면의 입력은 null 이다. */
+  const cards = new Set<string | null>();
   const state: { reply: Reply } = { reply: { status: 204 } };
   await page.addInitScript(() => {
     const encoder = new TextEncoder();
@@ -94,8 +96,11 @@ export async function fakeScreen(
       }),
     }),
   );
-  await page.route("**/api/browser/screen/input", async (route) => {
+  // 카드에서 연 화면은 입력 주소에 카드 번호를 붙이므로 물음표 앞까지만 비교한다
+  const isInput = (url: URL) => url.pathname === "/api/browser/screen/input";
+  await page.route(isInput, async (route) => {
     const input = route.request().postDataJSON() as Input;
+    cards.add(new URL(route.request().url()).searchParams.get("handoffId"));
     inputs.push(input);
     await onInput?.(input);
     const { status, body } = state.reply;
@@ -111,6 +116,7 @@ export async function fakeScreen(
   });
   return {
     inputs,
+    cards: () => [...cards],
     state,
     opens: () =>
       page.evaluate(() => (window as unknown as FakeWindow).__screen.opens),
