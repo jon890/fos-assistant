@@ -162,6 +162,18 @@ export function pagedVisibleTurns(
   return { visible, latestView, gapAfter };
 }
 
+/** 화면이 알림 줄 한 줄로 접는 조용한 예약 묶음의 지시와 답을 뺀 줄이다. 그 줄들은 대화가 이어진 것으로 세지 않는다 */
+export function withoutQuietScheduled(turns: Turn[]): Turn[] {
+  // 예약 turn 이 도는 동안 끼어든 줄은 지시와 답 사이에 저장된다. 화면처럼 먼저 빼고 접는다
+  const folded = turns.filter((turn) => !isRoomInterjection(turn));
+  const kept = new Set(
+    quietScheduled(folded.map((turn) => ({ turn }))).map(
+      (line) => line.turn.id,
+    ),
+  );
+  return turns.filter((turn) => isRoomInterjection(turn) || kept.has(turn.id));
+}
+
 /**
  * 예약 작업이 알릴 것 없이 끝난 묶음(시작 알림 줄, 지시, `[SILENT]` 답)을 시작 알림 줄 한 줄로 접는다. 알아보는 근거는 메시지 글이다
  * (single-chat-ui 설계 DECISION5). 서버는 그 대화를 숨기지 않는다.

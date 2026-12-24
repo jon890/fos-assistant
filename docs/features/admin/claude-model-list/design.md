@@ -71,7 +71,7 @@ plugin 은 받은 id 와 자동 목록을 합쳐 표시한다. 직접 추가한 
 ### 모델 거절
 
 - 실패 종류 `MODEL_REJECTED` 를 추가한다. 대화에는 선언의 안내 글을 보이고, 관리자에게 모델 이름과 단계를 알린다. 같은 모델의 알림은 하루 한 번만 보낸다.
-- 없는 모델(404)과 Claude Code 버전이 낮은 경우(400)를 이 종류로 나눈다. 고정 Hermes 와 가짜 Claude Code 로 측정하니 둘 다 `Provider said: Native API error: ` 뒤에 Claude Code 의 글이 그대로 왔다. PR2 가 선언에 넣을 패턴은 `There's an issue with the selected model|does not support this model` 이다.
+- 없는 모델(404)과 Claude Code 버전이 낮은 경우(400)를 이 종류로 나눈다. 로컬 스택에서 없는 모델을 실제 Claude 로 돌리니 `Provider said: HTTP 404: ... (first upstream attempt: status 404, ..., upstream said: model: <모델>)` 이 왔다. 버전이 낮은 경우는 가짜 Claude Code 로만 측정했다. PR2 가 선언에 넣을 패턴은 `first upstream attempt: status 404[^)]*upstream said: model:|There's an issue with the selected model|does not support this model` 이다. PR2 는 이 패턴으로 관리자 알림까지 실제 Claude 로 확인한다. 측정한 글은 [Hermes 계약 목록](../../../../hermes/docs/contract/upgrade.md) 이 갖는다.
 - Control Plane 은 다시 시도하거나 다른 모델로 넘기지 않는다. Hermes 는 스스로 같은 모델로 세 번까지 시도한 뒤 실패로 끝낸다.
 
 ### 옛 이름 변환

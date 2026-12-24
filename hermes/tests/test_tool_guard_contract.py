@@ -13,7 +13,6 @@ Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/che
 import ast
 import os
 import pathlib
-import runpy
 import unittest
 
 import hermes_contract as contract
@@ -41,6 +40,23 @@ class SafeListTest(unittest.TestCase):
         self.assertEqual(tools, contract.HERMES_BUILTIN_TOOLS)
 
 
+def _tool_tables(path):
+    """모듈의 `TOOLSETS` 까지의 함수 정의와 이름 대입만 실행해 도구 표를 읽는다.
+
+    v0.23.6 부터 이 모듈은 Hermes 의 다른 패키지를 import 해 통째로 실행할 수 없다. 표를 만드는 데 필요한 것만 실행한다.
+    """
+    body = ast.parse(path.read_text(encoding="utf-8")).body
+    end = next(index for index, node in enumerate(body) if isinstance(node, ast.Assign)
+               and any(isinstance(target, ast.Name) and target.id == "TOOLSETS" for target in node.targets))
+    picked = [node for node in body[:end + 1]
+              if isinstance(node, ast.FunctionDef) and node.name in {"_ts", "_bundle", "_core_without"}
+              or isinstance(node, ast.Assign) and all(isinstance(target, ast.Name) and target.id != "logger"
+                                                     for target in node.targets)]
+    namespace = {}
+    exec(compile(ast.Module(body=picked, type_ignores=[]), str(path), "exec"), namespace)
+    return namespace
+
+
 class HermesToolSourceTest(unittest.TestCase):
     """`HERMES_SOURCE` 의 Hermes 소스에서 도구 목록과 코드 실행 안의 호출 지점을 대조한다."""
 
@@ -51,8 +67,7 @@ class HermesToolSourceTest(unittest.TestCase):
                 raise AssertionError("%s 가 없다" % SOURCE_ENV)
             raise unittest.SkipTest("%s 가 없어 Hermes 도구 목록을 확인하지 않는다" % SOURCE_ENV)
         cls.root = pathlib.Path(os.environ[SOURCE_ENV]).resolve()
-        # `toolsets.py` 는 표준 라이브러리만 import 한다. 다른 import 가 생기면 여기서 실패해 다시 보게 한다.
-        cls.toolsets = runpy.run_path(str(cls.root / "toolsets.py"))
+        cls.toolsets = _tool_tables(cls.root / "tools/toolsets.py")
 
     def test_builtin_tool_names_match(self):
         """Hermes 의 내장 도구 이름 전체가 계약의 목록과 같다. 새 도구는 안전 목록에 넣을지 정한 뒤 목록을 고친다."""

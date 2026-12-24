@@ -126,20 +126,20 @@ class HermesModelCallsContractTest(unittest.TestCase):
             and isinstance(n.func, ast.Attribute) and n.func.attr == "_bind_api_server_session")
         bind_turn = compile(ast.Expression(body=bind_call), "api_server_runs.py", "eval")
 
-        child_tree = self.parse("tools/delegate_tool_child_run.py")
+        child_tree = self.parse("agent/subagents/child_run.py")
         child_runner = next(n for n in ast.walk(child_tree) if isinstance(n, ast.FunctionDef)
             and n.name == "_run_with_thread_capture")
         submit_child = next(n.value for n in ast.walk(child_tree) if isinstance(n, ast.Assign)
             and any(isinstance(target, ast.Name) and target.id == "future" for target in n.targets)
             and any(isinstance(arg, ast.Name) and arg.id == child_runner.name for arg in getattr(n.value, "args", ())))
-        submit = compile(ast.Expression(body=submit_child), "delegate_tool_child_run.py", "eval")
+        submit = compile(ast.Expression(body=submit_child), "child_run.py", "eval")
 
         with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=1) as executor:
             modules = {
                 context.__name__: context,
                 delegation.__name__: delegation,
                 "hermes_constants": SimpleNamespace(get_hermes_home=lambda: Path(directory)),
-                "tools.delegate_tool_routes": SimpleNamespace(child_profile_scope=lambda agent: nullcontext()),
+                "agent.subagents.routes": SimpleNamespace(child_profile_scope=lambda agent: nullcontext()),
             }
             with patch.dict(sys.modules, modules), patch.dict(os.environ):
                 root = "fos-quality-00000000-0000-4000-8000-000000000001-00000000-0000-4000-8000-000000000002"
@@ -251,7 +251,7 @@ class HermesModelCallsContractTest(unittest.TestCase):
                               "usage", "provider", "api_mode"}, {kw.arg for kw in call.keywords})
 
     def test_child_and_root_enter_the_same_conversation_loop(self):
-        child = self.parse("tools/delegate_tool_child_run.py")
+        child = self.parse("agent/subagents/child_run.py")
         root = self.parse("gateway/platforms/api_server_runs.py")
         loop = self.parse("agent/conversation_loop.py")
         intake = self.parse("agent/turn_response_intake.py")
