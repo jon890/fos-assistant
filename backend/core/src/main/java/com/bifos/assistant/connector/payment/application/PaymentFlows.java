@@ -114,6 +114,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     /** 한 {@code WRAPPING} 에서 카드 없이 누르는 팝업 거절 단추의 상한이다. */
     static final int MAX_WRAP_CLICKS = 3;
     private static final Set<HandoffNeed> PAYMENT_NEEDS = EnumSet.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH, HandoffNeed.HUMAN_STEP);
+    /** 사람이 닫은 넘기기의 까닭이다. {@link #answered} 가 읽는다. */
+    private static final Set<HandoffOutcome> ANSWERED = EnumSet.of(HandoffOutcome.DONE, HandoffOutcome.STOPPED, HandoffOutcome.UNAVAILABLE,
+        HandoffOutcome.MOVED_ON);
 
     private final AppUserRepository users;
     private final LastChoiceOffers choices;
@@ -1319,9 +1322,12 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 사람이 마침 단추("다 했어요", "인증하지 않을래요")로 닫은 넘기기인가. 이런 넘기기의 결제는 같은 승인이나 선택으로 다시 보내지 않는다(스펙 DECISION4). */
+    /**
+     * 사람이 닫은 넘기기인가. 마침 단추("다 했어요", "인증하지 않을래요")뿐 아니라, 이어 하기가 같은 일을 다시 시키려고 놓은 것({@code UNAVAILABLE})과 대화가
+     * 넘어가 닫은 것({@code MOVED_ON})도 든다. 이런 넘기기의 결제는 같은 승인이나 선택으로 다시 보내지 않는다(스펙 DECISION4).
+     */
     static boolean answered(ConnectorAction row) {
-        return row.handoff() != null && (row.handoff().outcome() == HandoffOutcome.DONE || row.handoff().outcome() == HandoffOutcome.STOPPED);
+        return row.handoff() != null && row.handoff().outcome() != null && ANSWERED.contains(row.handoff().outcome());
     }
 
 

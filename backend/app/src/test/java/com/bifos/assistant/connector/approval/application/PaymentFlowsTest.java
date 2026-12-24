@@ -18,7 +18,10 @@ import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
@@ -79,6 +82,8 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     PaymentHandoffGuards guards;
     @Autowired
     AgentExecutionRepository executions;
+    @Autowired
+    StoppedWorkRelease stoppedWork;
 
 
     @BeforeEach
@@ -603,6 +608,46 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
         verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("화면을 판단하는 동안 대화에 글을 보낸 뒤 브라우저 띠의 다 했어요나 돌려주기로 인증 카드를 닫아도, 응답이 결제 묶음에 전달돼 내역이 비면 다시 누르지 않는다")
+    void finishFromBrowserBandAfterNewMessageDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(judges).submit(any());
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        messages.save(ChatMessage.fromUser(conversationId(), user.id(), "배송은 언제 와?", reload(waiting).handoff().at().plusSeconds(1)));
+
+        assertThat(handoffButtons.closeForGiveBack(user, reload(waiting)).result()).isEqualTo(HandoffCloseResult.CHECKING);
+        assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+
+        queued.removeFirst().run();
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+        queued.forEach(Runnable::run);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+    }
+
+
+    @Test
+    @DisplayName("내역을 읽는 동안 이어 하기가 인증 카드를 놓고 같은 일을 다시 시키면, 내역이 비어도 앞선 승인으로 결제 단추를 다시 누르지 않는다")
+    void releasedForResumeDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.LOOKUP);
+
+        assertThat(stoppedWork.release(user, waiting.publicId())).isEqualTo(StopReleaseResult.CLOSED);
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of()));
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
     }
 
 

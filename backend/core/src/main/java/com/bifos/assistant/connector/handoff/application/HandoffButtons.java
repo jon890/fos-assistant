@@ -131,6 +131,7 @@ public class HandoffButtons {
     /**
      * 돌려주기가 그 카드를 「다 했어요」 와 같은 길로 닫는다(browser-lock 설계의 「돌려주기와 이어 가기」). 대화의 답 카드(하위 작업이 아닌 카드)이고 카드 뒤에
      * 사람이 그 대화에 글을 보냈으면 이어 가지 않고 {@code MOVED_ON} 으로 닫는다(스펙 DECISION32). 사람이 쓰는 중 카드도 돌려주기로 다시 넘기지 않는다.
+     * 결제 묶음의 카드는 글을 보냈어도 마침 단추로 닫는다. 넘어간 것으로만 닫으면 사람의 응답이 묶음에 전달되지 않아 같은 결제를 다시 제출할 수 있다.
      *
      * @return 닫은 결과. {@code CONTINUE} 면 부르는 쪽이 그 카드의 글을 넣는다
      */
@@ -138,7 +139,7 @@ public class HandoffButtons {
         if (card.handoff() == null || card.handoff().closedAt() != null || !Objects.equals(card.userId(), user.id())) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
-        if (subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card)) {
+        if (!paymentCard(card) && subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card)) {
             handoffs.close(card, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
@@ -155,9 +156,7 @@ public class HandoffButtons {
     /** @param giveBack 돌려주기가 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다 */
     private HandoffCloseView close(CurrentUser user, Long conversationId, UUID handoffId, ConnectorAction action, HandoffCloseOutcome outcome,
         boolean giveBack) {
-        if (action.paymentRootId() != null && PAYMENT_NEEDS.contains(action.handoff().need())
-            && !(action.handoff().need() == HandoffNeed.PAYMENT && action.productOfferId() != null)) {
-            // 승인 줄의 「직접 마치세요」 넘기기는 묶음에 든 줄이어도 묶음 없는 넘기기로 닫는다(결제 넘기기 설계 「새 승인 카드를 묶음에 붙이는 길」)
+        if (paymentCard(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
             return HandoffCloseView.of(switch (paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE)) {
                 case CHECKING -> HandoffCloseResult.CHECKING;
@@ -308,6 +307,17 @@ public class HandoffButtons {
                 .filter(connection -> connection.status() == ConnectionStatus.READY).isPresent();
         }
         return logins.loggedIn(user.id(), handoffId);
+    }
+
+
+    /**
+     * 결제 묶음의 마침 단추로 닫을 카드인가. 승인 줄의 「직접 마치세요」 넘기기는 묶음에 든 줄이어도 묶음 없는 넘기기로 닫는다(결제 넘기기 설계 「새 승인 카드를
+     * 묶음에 붙이는 길」).
+     */
+    private static boolean paymentCard(ConnectorAction action) {
+        HandoffNeed need = action.handoff().need();
+        return action.paymentRootId() != null && PAYMENT_NEEDS.contains(need)
+            && !(need == HandoffNeed.PAYMENT && action.productOfferId() != null);
     }
 
 

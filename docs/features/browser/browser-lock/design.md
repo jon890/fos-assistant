@@ -171,7 +171,8 @@ connector 의 BrowserGiveBackResumer 가 듣는다. 고르는 카드는
   사람 차지를 만드는 열린 브라우저 넘기기 카드(스펙 DECISION31)
 카드마다
   1. 대화의 답 카드(하위 작업이 아닌 카드)이고 그 카드 뒤에 사람이 그 대화에 글을 보냈으면: 이어 가지 않고 MOVED_ON 으로 닫는다
-     (스펙 DECISION32. 지금 HandoffButtons.movedOn 처럼 subtaskId 가 빈 카드에만 쓴다. 하위 작업 카드는 스펙 REQ7 대로 2번으로 간다)
+     (스펙 DECISION32. 지금 HandoffButtons.movedOn 처럼 subtaskId 가 빈 카드에만 쓴다. 하위 작업 카드는 스펙 REQ7 대로 2번으로 간다.
+     결제 묶음의 카드도 2번으로 간다. 넘어간 것으로만 닫으면 사람의 응답이 결제 묶음에 전달되지 않아 같은 결제를 다시 제출할 수 있다)
   2. 아니면 그 카드의 "다 했어요" 와 같은 길(HandoffButtons)로 닫는다
      답이 RESUMED(하위 작업, 대화 답의 로그인과 연결 넘기기): 이미 서버가 이어 간다
      답이 CONTINUE(대화 답의 그 밖의 카드, HUMAN_BROWSER): 그 카드의 "다 했어요" 글을 서버가 넣는다
