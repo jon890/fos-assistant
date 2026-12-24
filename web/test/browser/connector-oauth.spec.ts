@@ -1,3 +1,7 @@
+import {
+  CONNECTION_DEFAULTS,
+  CONNECTOR_DEFAULTS,
+} from "./connector-fixture.ts";
 import { expect, setSession, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
 
@@ -14,6 +18,7 @@ function connector(
   tokenRequired = true,
 ) {
   return {
+    ...CONNECTOR_DEFAULTS,
     id: ID,
     title: "검사용 커리어",
     description: "단추 연결 검사용 플러그인입니다.",
@@ -56,6 +61,7 @@ const OAUTH = {
 };
 
 const disconnected = {
+  ...CONNECTION_DEFAULTS,
   connectorId: ID,
   status: "DISCONNECTED",
   secretPrefixes: {},
@@ -63,8 +69,6 @@ const disconnected = {
   checkedAt: null,
   bindings: [],
   undeclaredTools: 0,
-  auth: { method: "manual", provider: null, reconnectRequired: false },
-  oauthRevoke: null,
 };
 const connected = {
   ...disconnected,

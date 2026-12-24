@@ -107,6 +107,8 @@ function startedCard(answerExecutionId: number, conditions: string): TaskCard {
     state: Line["state"],
   ): Line => ({
     subtaskId,
+    offerIds: [],
+    lastStepAt: null,
     name,
     agent: SHOPPING,
     state,
