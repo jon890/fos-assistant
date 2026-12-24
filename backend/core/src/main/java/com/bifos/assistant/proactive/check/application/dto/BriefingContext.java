@@ -100,29 +100,18 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
      *
      * @param id 답의 결과 블록 항목에 적을 번호({@code r1} 부터)
      * @param name 이름 후보. 사용자가 쓴 글에서 왔다
-     * @param place 모델 입력과 이어 하기 기록의 멈춘 자리. 이름표나 등록 도메인만 쓴다
-     * @param screen 브리핑 화면에 보이는 멈춘 자리. 사이트는 이름과 주소를 함께 적고, 없으면 {@code place} 와 같다
+     * @param place 브리핑 모델과 답에 저장하는 멈춘 일 줄의 자리. 이름표와 주소를 함께 적고, 없으면 주소만 적는다. 사이트가 밝힌 이름은 넣지 않는다
      * @param defaultChat 그 일이 기본 대화에서 멈췄는지
      * @param keys 그 일의 멈춤 열쇠. 기록할 때 모두 적는다
      * @param lead 대표 멈춤(가장 이른 것)의 열쇠
      * @param conversationId 대표 멈춤의 대화
      * @param work 일 열쇠
      */
-    public record Stop(String id, String name, String place, String screen, Instant stoppedAt, boolean defaultChat, List<String> keys,
+    public record Stop(String id, String name, String place, Instant stoppedAt, boolean defaultChat, List<String> keys,
         String lead, Long conversationId, String work) {
 
         public Stop {
             keys = List.copyOf(keys);
-            if (screen == null) {
-                screen = place;
-            }
-        }
-
-
-        /** 화면 자리를 따로 두지 않는 멈춘 일이다. 화면 자리는 {@code place} 와 같다. */
-        public Stop(String id, String name, String place, Instant stoppedAt, boolean defaultChat, List<String> keys, String lead,
-            Long conversationId, String work) {
-            this(id, name, place, place, stoppedAt, defaultChat, keys, lead, conversationId, work);
         }
     }
 }

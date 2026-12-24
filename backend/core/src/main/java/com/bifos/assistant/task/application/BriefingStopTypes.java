@@ -44,10 +44,10 @@ final class BriefingStopTypes {
 
 
     /** 묶은 일 하나를 {@code r<번호>} 의 멈춘 일로 바꾼다. */
-    static Stop stop(int number, Picked work, String place, String screen) {
+    static Stop stop(int number, Picked work, String place) {
         Found lead = work.lead();
-        return new Stop("r" + number, work.name(), place, screen, lead.at(), work.defaultChat(), work.keys(), lead.key(),
-            lead.conversationId(), lead.work());
+        return new Stop("r" + number, work.name(), place, lead.at(), work.defaultChat(), work.keys(), lead.key(), lead.conversationId(),
+            lead.work());
     }
 
 

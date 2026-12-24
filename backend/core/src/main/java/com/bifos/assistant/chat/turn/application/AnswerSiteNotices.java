@@ -1,6 +1,5 @@
 package com.bifos.assistant.chat.turn.application;
 
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
@@ -45,7 +44,6 @@ public class AnswerSiteNotices {
     private final TaskKnowledgeTrail visits;
     private final ServicePlaybooks playbooks;
     private final PurchaseRequests purchases;
-    private final LoginSiteDisplays displays;
 
 
     /**
@@ -87,8 +85,8 @@ public class AnswerSiteNotices {
         }
         List<String> lines = new ArrayList<>();
         for (String site : notices.addKeep(userId, sites)) {
-            String named = displays.name(userId, site);
-            lines.add(LoginSites.withAddress(named == null || named.isBlank() ? LoginSites.name(site) : named, site) + KEEP_LINE);
+            // 이 줄은 비서 답에 저장되고 답장 인용으로 모델에 다시 들어간다. 사이트가 밝힌 이름은 넣지 않는다.
+            lines.add(LoginSites.withAddress(LoginSites.name(site), site) + KEEP_LINE);
         }
         return lines;
     }

@@ -87,10 +87,10 @@ final class BriefingStopLines {
     }
 
 
-    /** 모델이 쓰지 않은 멈춘 일의 정해 둔 줄이다. */
+    /** 모델이 쓰지 않은 멈춘 일의 정해 둔 줄이다. 답에 저장되므로 모델에 준 자리만 쓰고, 사이트가 밝힌 이름은 넣지 않는다. */
     static String defaultLine(Stop stop) {
         String name = limited(stop.name(), AnswerBlocks.MAX_LABEL);
-        String place = oneLine(stop.screen());
+        String place = oneLine(stop.place());
         String note = place.isEmpty() ? "사람을 기다리다 멈췄어요" : place + "에서 멈췄어요";
         return "<item emoji=\"⏸\" note=\"" + AnswerBlocks.escape(AnswerBlocks.fitNote(note)) + "\" " + RESUME
             + "=\"" + AnswerBlocks.escape(stop.id()) + "\">" + AnswerBlocks.escape(name.isEmpty() ? NEW_BLOCK_TITLE : name)

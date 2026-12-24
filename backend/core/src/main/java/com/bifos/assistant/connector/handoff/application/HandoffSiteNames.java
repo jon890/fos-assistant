@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>어디서 이름을 정할지는 {@link HandoffSite} 가 정한다. 플러그인의 넘기기는 카탈로그의 플러그인 이름이다. Control Plane 이 낸 넘기기(사이트 연결,
  * 에이전트의 브라우저 로그인, 화면 조작)는 플러그인 번호가 모두 같아 사이트를 구분하지 못하므로, 사이트 연결이 적은 사이트를 먼저 쓰고 없으면 남긴 탭의
- * 지금 주소에서 사이트를 읽는다. 둘 다 없으면 플러그인 이름이다. {@link #label} 은 모델 입력과 이어 하기 기록에 쓰는 이름표나 등록 도메인이다.
+ * 지금 주소에서 사이트를 읽는다. 둘 다 없으면 플러그인 이름이다. {@link #addressed} 는 브리핑 모델과 비서 답에 저장하는 이름표와 주소다.
  * {@link #shown} 은 사용자에게 보이는 글이고 이름과 주소를 함께 적는다. 탭 주소는 CDP 를 부르므로 트랜잭션 밖에서 읽고, 읽은 호스트만 이름 결정에 넘긴다.
  */
 @Component
@@ -27,12 +27,16 @@ public class HandoffSiteNames {
     private final HandoffLoginDisplays displays;
 
 
-    /** 모델 입력과 이어 하기 기록에 쓰는 이름이다. 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 플러그인은 카탈로그 이름이다. */
-    public String label(ConnectorAction action) {
+    /**
+     * 브리핑 모델과 비서 답에 저장하는 글이다. 이름표와 주소를 함께 적고, 사이트가 밝힌 이름은 넣지 않는다. 이름표가 없거나 주소와 같으면 주소만
+     * 남긴다. 플러그인은 카탈로그 이름이다.
+     */
+    public String addressed(ConnectorAction action) {
         return switch (HandoffSite.of(action)) {
             case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
-            case HandoffSite.Named named -> LoginSites.name(named.site());
-            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since()).flatMap(LoginSites::urlSite).map(LoginSites::name)
+            case HandoffSite.Named named -> LoginSites.withAddress(LoginSites.name(named.site()), named.site());
+            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since()).flatMap(LoginSites::urlSite)
+                .map(site -> LoginSites.withAddress(LoginSites.name(site), site))
                 .orElseGet(() -> handoffs.titleOf(action));
             case HandoffSite.Unknown unknown -> handoffs.titleOf(action);
         };

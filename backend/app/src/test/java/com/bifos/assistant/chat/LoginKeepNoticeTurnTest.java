@@ -318,7 +318,7 @@ class LoginKeepNoticeTurnTest {
 
 
     @Test
-    @DisplayName("카카오에서 켠 유지는 카카오 로그인 상태 유지를 켜 두었어요 로 알린다")
+    @DisplayName("카카오에서 켠 유지는 카카오 (kakao.com) 로그인 상태 유지를 켜 두었어요 로 알린다")
     void namesKakaoSite() {
         stub().willReturn(result("run-1", "카카오 일정을 확인했어요"));
         keepDuringRun("kakao.com");
