@@ -26,6 +26,7 @@ function line(
     offerIds: [],
     report: null,
     stepCount: 0,
+    asks: [],
     lastStepAt: null,
     ...extra,
   };
@@ -59,6 +60,8 @@ function work(
     conditions: null,
     movedAt: null,
     movedAfterMessageId: null,
+    delegationIds: [],
+    asks: [],
     ...extra,
   };
 }

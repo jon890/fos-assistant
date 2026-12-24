@@ -52,6 +52,19 @@ export const loginForm = (command) => {
       .slice(0, 300);
   };
   const MARK = "data-fos-login";
+  // 비밀번호 칸을 알아볼 정보다. 아이디 없는 제출이 앞 제출과 같은 칸인지, 2차 비밀번호나 PIN 칸인지 받는 쪽이 가리게 제출 감지가 값과 함께 보낸다.
+  // name 과 id 가 없으면 칸의 이름표 글을 쓰고, 그것도 없으면 빈 글이다
+  const fieldOf = (el) => {
+    const own = [el.getAttribute("name") || "", el.id];
+    const label = own.some(Boolean) ? "" : nameOf(el).trim();
+    if (!label && !own.some(Boolean)) return "";
+    const rest = ["autocomplete", "inputmode", "maxlength"].map(
+      (each) => el.getAttribute(each) || "",
+    );
+    return JSON.stringify(
+      [...own, label, ...rest].map((each) => each.slice(0, 300)),
+    );
+  };
   // 원격 화면으로 사람이 로그인할 때의 제출 감지다(설계 「PR2 저장」 의 원격 화면 예외). 양식 제출, 단추 누르기, 칸에서 Enter 를 볼 때마다 칸을
   // 다시 읽어, 판정 표의 CREDENTIALS 조건(비밀번호 칸 하나, 새 비밀번호 표시 없음, 아이디 칸은 없거나 하나, 다른 글자 칸 없음)에 맞을 때만 아이디와
   // 비밀번호 값을 같은 격리 공간에만 연 바인딩으로 보낸다. 페이지 스크립트는 그 바인딩을 부르지 못한다. 최상위 문서에서만 보내고, 첫 줄에 그 문서의
@@ -83,7 +96,8 @@ export const loginForm = (command) => {
         count("username") > 1
       )
         return;
-      const password = inputs[kinds.indexOf("password")].value;
+      const passwordInput = inputs[kinds.indexOf("password")];
+      const password = passwordInput.value;
       const user = kinds.indexOf("username");
       // 서버가 켜고 표시(data-fos-keep)를 남긴 유지 선택이 있으면 주소 다음 줄에 제출할 때의 켜짐을 붙인다(login-keep 설계의 원격 화면 길).
       // 사람이 원격 화면에서 끌 수 있으므로 제출할 때 다시 읽는다. 표시가 없으면 줄을 붙이지 않는다
@@ -95,6 +109,7 @@ export const loginForm = (command) => {
       const values = JSON.stringify({
         username: user >= 0 ? inputs[user].value : "",
         password,
+        field: fieldOf(passwordInput),
       });
       if (password && typeof window[binding] === "function")
         window[binding](`${location.href}\n${keepLine}${values}`);
