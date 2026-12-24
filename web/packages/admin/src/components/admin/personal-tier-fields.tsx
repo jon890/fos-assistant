@@ -1,20 +1,17 @@
 "use client";
 
+import { useId } from "react";
 import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
-import type {
-  ModelTier,
-  PersonalCategory,
+import {
+  modelNameWithId,
+  type ModelTier,
+  type PersonalCategory,
 } from "@fos/shared/lib/model-tiers.ts";
 
 type CategoryModel = PersonalCategory["models"][number];
 export type PersonalTierPatch = Partial<
   Pick<ModelTier, "model" | "modelLabel" | "reasoningEffort">
 >;
-
-/** 읽기 쉬운 이름과 원래 이름을 함께 보인다. 둘이 같으면 하나만 보인다 */
-function modelText(label: string | null, id: string): string {
-  return label === null || label === id ? id : `${label} (${id})`;
-}
 
 /** 강도를 비운 채 저장할 수 없는 모델인가. 강도를 받는 목록의 모델만 그렇다 */
 function needsEffort(model: CategoryModel | undefined): boolean {
@@ -86,12 +83,12 @@ export function PersonalTierFields({ item, models, onChange }: Props) {
           <option value="">비워 두기</option>
           {missing ? (
             <option value={item.model ?? ""}>
-              {modelText(item.modelLabel, item.model ?? "")} · 목록에 없음
+              {modelNameWithId(item.modelLabel, item.model ?? "")} · 목록에 없음
             </option>
           ) : null}
           {models.map((row) => (
             <option key={row.id} value={row.id}>
-              {modelText(row.label, row.id)}
+              {modelNameWithId(row.label, row.id)}
               {row.source === "ADDED" ? " · 직접 추가" : ""}
             </option>
           ))}
@@ -111,6 +108,9 @@ function EffortField({
   model: CategoryModel | undefined;
   onChange(patch: PersonalTierPatch): void;
 }) {
+  const helpId = useId();
+  // 목록에 없는 모델은 어떤 강도를 받는지 몰라 서버가 바뀐 강도를 거절한다. 저장된 강도만 그대로 둔다
+  const locked = item.model !== null && model === undefined;
   const efforts = model?.efforts ?? [];
   if (
     item.model !== null &&
@@ -120,12 +120,13 @@ function EffortField({
     return (
       <p className="text-sm text-muted-foreground">{item.label} 강도 없음</p>
     );
-  return (
+  const field = (
     <label className="grid gap-1 text-sm">
       {item.label} 강도
       <NativeSelect
         value={item.reasoningEffort ?? ""}
-        disabled={item.model === null}
+        disabled={item.model === null || locked}
+        aria-describedby={locked ? helpId : undefined}
         onChange={(event) =>
           onChange({ reasoningEffort: event.target.value || null })
         }
@@ -146,5 +147,16 @@ function EffortField({
         ))}
       </NativeSelect>
     </label>
+  );
+  return locked ? (
+    <div className="grid gap-1">
+      {field}
+      <p id={helpId} className="text-xs text-muted-foreground">
+        목록에 없는 모델이라 강도를 바꿀 수 없어요. 그대로 두거나 다른 모델을
+        골라 주세요.
+      </p>
+    </div>
+  ) : (
+    field
   );
 }

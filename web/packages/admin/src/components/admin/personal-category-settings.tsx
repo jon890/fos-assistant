@@ -72,6 +72,12 @@ type DraftProps = {
   onChange(update: (current: CategoryDraft) => CategoryDraft): void;
 };
 
+/** 이 화면의 저장을 한 번에 하나만 돌리는 잠금이다. 다른 저장이 도는 동안 부른 `run` 은 아무것도 하지 않는다 */
+export type SaveLock = {
+  busy: boolean;
+  run(work: () => Promise<void>): Promise<void>;
+};
+
 /** 공용 범주 이름 입력 칸이다 */
 export function SharedNameField({ draft, onChange }: DraftProps) {
   return (
@@ -96,7 +102,11 @@ export function SharedNameField({ draft, onChange }: DraftProps) {
  * 개인 구독 범주 목록이다. 범주 칸과 상관없이 선언을 읽지 못했거나 선언이 없다는 안내를 보인다. 문구에 서비스
  * 이름을 쓰지 않는다. 범주 이름은 선언이 갖는다.
  */
-export function PersonalCategoriesSection({ draft, onChange }: DraftProps) {
+export function PersonalCategoriesSection({
+  draft,
+  lock,
+  onChange,
+}: DraftProps & { lock: SaveLock }) {
   return (
     <section className="grid gap-2" aria-label="개인 구독 범주">
       <h3 className="text-sm font-medium">개인 구독 범주</h3>
@@ -114,6 +124,7 @@ export function PersonalCategoriesSection({ draft, onChange }: DraftProps) {
         <PersonalCategorySettings
           key={category.id}
           category={category}
+          lock={lock}
           onChange={(update) =>
             onChange((current) => ({
               ...current,
@@ -152,6 +163,7 @@ function ModelListStatus({ category }: { category: PersonalCategory }) {
 
 type Props = {
   category: PersonalCategory;
+  lock: SaveLock;
   onChange(update: (current: PersonalCategory) => PersonalCategory): void;
 };
 
@@ -172,7 +184,7 @@ export function personalCategoryIncomplete(
  *
  * <p>선언에 없거나 Hermes 에 설치할 수 없는 범주는 새로 켜지 못한다. 이미 켜진 범주는 끌 수 있다.
  */
-export function PersonalCategorySettings({ category, onChange }: Props) {
+export function PersonalCategorySettings({ category, lock, onChange }: Props) {
   const canTurnOn = category.declared && category.installable;
   const toggleDisabled = !category.enabled && !canTurnOn;
 
@@ -228,6 +240,7 @@ export function PersonalCategorySettings({ category, onChange }: Props) {
       {category.declared ? (
         <AddedModels
           category={category}
+          lock={lock}
           onSaved={(saved) =>
             onChange((current) => ({
               ...current,
