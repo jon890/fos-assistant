@@ -12,7 +12,7 @@
 | REQ4 | 웹 `pnpm contracts` 가 `openapi-typescript` 로 진입 파일에서 타입을 만든다. 서버 쪽 호출은 경로 틀로 응답 타입을 고르는 새 호출 함수를 쓰고, 중계된 응답을 읽는 브라우저 코드는 생성된 스키마 타입을 쓴다. 영역 PR 이 그 영역의 `unknown` 과 직접 쓴 응답 타입을 바꾼다 |
 | REQ5 | 백엔드 테스트 `ContractPathsTest` 가 Spring 의 요청 매핑 목록과 계약의 경로, 메서드 목록이 같은지 본다. PR1 에 넣는다 |
 | REQ6 | 모든 영역의 1단계가 끝난 뒤 OpenAPI Generator Gradle 플러그인이 영역 파일마다 record 를 만든다. 패키지와 이름은 "인터페이스와 데이터" 의 2단계 절이 정한다 |
-| REQ7 | PR 은 `contracts/changes/<이름>.<등급>.md` 조각을 더한다. CI 의 `unit` 잡이 조각 누락과 버전 직접 수정을 막는다. main 에 조각이 들어오면 `contract-version` workflow 가 GitHub App 토큰으로 버전 PR 을 열거나 고친다 |
+| REQ7 | PR 은 `contracts/changes/<이름>.<등급>.md` 조각을 더한다. CI 의 `unit` 잡이 조각 누락과 버전 직접 수정을 막는다. main 에 조각이 들어오면 `version-contract` workflow 가 GitHub App 토큰으로 버전 PR 을 열거나 고친다 |
 
 ## 책임과 경계
 
@@ -171,7 +171,7 @@ contracts/
 - 첫 계약(PR1)은 base 에 계약이 없을 때만 조각 없이 들어올 수 있다. 이 예외도 테스트에 둔다.
 - 테스트는 조각 누락, 버전 직접 수정, 기존 조각 삭제, 봇이 아닌 계정의 `contract-version` 브랜치, 버전 PR 의 계약 본문 변경, base 가 움직인 버전 PR, 첫 계약 예외를 각각 넣는다.
 - `scripts/contracts/changes.ts apply` 가 조각을 main 에 들어온 순서(main 의 첫 부모 이력에서 조각을 더한 커밋의 순서)로 읽어 등급마다 버전을 올리고 기록 줄을 더한 뒤 조각을 지운다. 같은 경로를 버전 PR 이 지운 뒤 다시 더하면 그 경로의 가장 최근 추가 커밋을 쓴다.
-- `.github/workflows/contract-version.yml` 은 main push 에서 `contracts/changes/**` 나 이 workflow 파일이 바뀌었을 때, 그리고 수동 실행(`workflow_dispatch`)으로 돈다. workflow 파일이 트리거에 들어 있어 PR2 머지 때도 한 번 돌고, 그 사이 쌓인 조각을 적용한다.
+- `.github/workflows/version-contract.yml` 은 main push 에서 `contracts/changes/**` 나 이 workflow 파일이 바뀌었을 때, 그리고 수동 실행(`workflow_dispatch`)으로 돈다. workflow 파일이 트리거에 들어 있어 PR2 머지 때도 한 번 돌고, 그 사이 쌓인 조각을 적용한다.
   - 남은 조각이 없으면 아무것도 하지 않고 끝난다. 버전 PR 머지도 조각을 지워 이 workflow 를 깨우지만, 남은 조각이 없으므로 새 PR 을 열지 않는다.
   - `actions/create-github-app-token` 으로 App 토큰을 받는다. 기본 `GITHUB_TOKEN` 으로 push 한 커밋은 다른 workflow 를 깨우지 않고, 그 토큰으로 연 PR 의 CI 는 사람이 실행을 승인할 때까지 기다릴 수 있다. 어느 쪽이든 사람 없이 필수 검사가 채워지지 않는다.
   - 브랜치 `contract-version` 을 실행 시점의 최신 main 에서 새로 만들어 `apply` 결과를 커밋하고 push 한다. 트리거된 커밋이 아니라 `git fetch origin main` 으로 받은 main 을 쓴다. 푸시 직전에 main 이 바뀌면 그 main 으로 다시 적용하고, 세 번을 넘기면 푸시하지 않고 실패한다. 이 브랜치는 봇만 쓰므로 매번 main 에서 다시 만든다.
@@ -219,7 +219,7 @@ CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, 
 | PR | 담는 것 |
 | --- | --- |
 | PR1 | 전체 계약, `contracts/README.md`, Redocly lint, springdoc 제거, `ContractPathsTest`, `ErrorCodeContractTest`, CI 경로 판정, 조각 검사(`changes.ts check`). 첫 계약은 1.0.0 이고 조각이 필요 없다. 크기 경고가 나면 본문에 까닭을 적는다 |
-| PR2 | 버전 봇(`changes.ts apply`, `contract-version.yml`)과 머지 전 재검사 묶음(orch 머지 큐 설정의 `contracts`). 계약 변경이 시작되는 PR3 보다 먼저 들어가야 조각이 쌓이지 않는다 |
+| PR2 | 버전 봇(`changes.ts apply`, `version-contract.yml`)과 머지 전 재검사 묶음(orch 머지 큐 설정의 `contracts`). 계약 변경이 시작되는 PR3 보다 먼저 들어가야 조각이 쌓이지 않는다 |
 | PR3 | `OpenApiResponseContract`, 웹 생성 스크립트와 빌드 연결, Dockerfile. 경로가 적은 기억 영역에 처음 적용한다 |
 | PR4~ | 영역마다 하나. 응답 검사와 웹 타입을 함께 옮긴다. 응답 모양이 빈 `{}` 를 채운다 |
 | 그 뒤 | 2단계 record 생성. 영역마다 하나 |
