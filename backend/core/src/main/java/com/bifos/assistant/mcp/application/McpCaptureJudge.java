@@ -139,14 +139,19 @@ public class McpCaptureJudge {
 
 
     /**
-     * 사이트의 절에 덧대는 overlay 에 남길 출처 표시다. {@link #originOf} 와 같고, {@code task_knowledge_read} 만 무엇을 돌려줬는지로 센다. 남기기 전에
-     * 읽기를 먼저 부르므로 그대로 세면 모든 overlay 에 표시가 붙는다({@code docs/features/memory/task-knowledge/design.md} 의 "바깥 글을 읽었는지
-     * 세는 법").
+     * 사이트의 절에 덧대는 overlay 에 남길 출처 표시다. {@link #originOf} 와 두 가지가 다르다. 사건을 다 받지 못한 실행이 있으면 바깥 글을 읽은 것으로 보고,
+     * {@code task_knowledge_read} 는 무엇을 돌려줬는지로 센다. 남기기 전에 읽기를 먼저 부르므로 그대로 세면 모든 overlay 에 표시가 붙는다
+     * ({@code docs/features/memory/task-knowledge/design.md} 의 "바깥 글을 읽었는지 세는 법").
      */
     public CaptureOrigin siteOriginOf(McpCaller caller, AgentExecution origin) {
         Long conversation = origin.conversationId();
-        return originOf(caller, origin, conversation != null && (externalRead(conversation, TOOLS_AROUND_SITE_WRITE)
-            || !knowledgeTrail.readOnlyInternal(conversation, turnQuestions.externalReadSince(conversation).orElse(null))));
+        if (conversation == null) {
+            return originOf(caller, origin, false);
+        }
+        Instant since = turnQuestions.externalReadSince(conversation).orElse(null);
+        return originOf(caller, origin, externalRead(conversation, TOOLS_AROUND_SITE_WRITE)
+            || executionEvents.existsMissedEventsInConversation(conversation, since == null ? Instant.EPOCH : since)
+            || !knowledgeTrail.readOnlyInternal(conversation, since));
     }
 
 

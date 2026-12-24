@@ -111,6 +111,12 @@ public class RecoveredRunRecorder {
     }
 
 
+    /** 사건을 받던 프로세스가 사라졌다. 이 실행이 도는 동안에도 받지 못한 도구 사건이 있을 수 있음을 남긴다. */
+    public void interruptObservation(Long executionId) {
+        transactions.executeWithoutResult(status -> executions.interruptEventObservation(executionId));
+    }
+
+
     /** Hermes 의 결과 없이 FAILED 로 적는다. 이미 끝난 줄이면 거짓이다. 끝 사건의 detail 은 그 오류 코드다. */
     public boolean failWithout(Long executionId, String errorCode) {
         boolean finished = finishOnce(executionId, row -> failLocked(row, errorCode));

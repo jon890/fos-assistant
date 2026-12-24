@@ -184,6 +184,14 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
         @Param("internalTools") Collection<String> internalTools);
 
 
+    /** 그 대화에서 그 시각 뒤에 시작한 실행 가운데 사건을 다 받지 못한 것이 있는가. 그 실행이 무슨 도구를 썼는지는 사건으로 알 수 없다. */
+    @Query("""
+            select case when count(e) > 0 then true else false end from AgentExecution e
+            where e.conversationId = :conversationId and e.startedAt >= :since and e.eventObservation = 'INCOMPLETE'
+            """)
+    boolean existsMissedEventsInConversation(@Param("conversationId") Long conversationId, @Param("since") Instant since);
+
+
     /** 그 대화에서 그 시각 뒤에 시작한 실행이 그 도구를 시작한 사건이다. 같은 호출 id 가 겹쳐도 사건마다 한 줄이다. */
     @Query("""
             select event from ExecutionEvent event, AgentExecution e

@@ -503,6 +503,51 @@ class McpTaskOverlayTest {
 
 
     @Test
+    @DisplayName("도구 사건을 다 받지 못한 실행이 있는 대화에서는 말로 들은 사실을 받지 않고, 다 받은 실행과 받는 중인 실행은 막지 않는다")
+    void countsMissedEventsAsOutside() throws Exception {
+        ObjectNode fact = proposal("returns", "아래쪽에서 반품을 연다.");
+        observed(false);
+        nextRun();
+        asked("반품은 아래쪽에 있어");
+        assertThat(write(fact)).contains("저장하지 않았다");
+        assertThat(open()).isEmpty();
+
+        nextConversation();
+        observed(true);
+        nextRun();
+        asked("반품은 아래쪽에 있어");
+        run.beginEventObservation();
+        run = executions.save(run);
+        assertThat(write(fact)).contains("공용 제안을 저장했다");
+    }
+
+
+    @Test
+    @DisplayName("브라우저 절이 있는 사이트에서 이 실행에 보이지 않는 공용 절로 낸 제안은 저장하지 않고 보이는 절 목록을 알리며, 보이는 절과 새 절은 저장해 돌려준다")
+    void refusesProposalToHiddenSection() throws Exception {
+        var main = edits.read(SITE, PlaybookFormat.MAIN).file();
+        jdbc.update("UPDATE memory SET content = ? WHERE id = ?", main.content() + "\n## 주문 열기 {#browser-orders}\n주문 목록을 연다.\n", main.id());
+        try {
+            trail.visitHost(run.id(), "https://www.coupang.com");
+            for (String text : List.of("오른쪽 위 메뉴에서 결제 내역을 연다.", "왼쪽 아래 메뉴에서 결제 내역을 연다.")) {
+                assertThat(write(proposal(SECTION, text))).contains("보이는 절이 아니다", "browser-orders(주문 열기)")
+                    .doesNotContain(SECTION + "(", "검토 전 제안이 있다");
+            }
+            assertThat(open()).isEmpty();
+
+            for (String section : List.of("browser-orders", "gift-card")) {
+                String text = section + " 화면은 왼쪽 메뉴에서 연다.";
+                assertThat(write(proposal(section, text))).contains("공용 제안을 저장했다");
+                assertThat(read(site(section))).contains("\"pending\"", text);
+            }
+            assertThat(open()).hasSize(2);
+        } finally {
+            jdbc.update("UPDATE memory SET content = ? WHERE id = ?", main.content(), main.id());
+        }
+    }
+
+
+    @Test
     @DisplayName("공용 원문이 없는 사이트는 낸 사람의 제안과 overlay 만으로 다음 읽기를 답하고 다른 사용자에게는 없다")
     void readsUnregisteredSite() throws Exception {
         trail.visitHost(run.id(), "https://문서예시.com");
@@ -627,6 +672,14 @@ class McpTaskOverlayTest {
     private void asked(String text) {
         ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), text, Instant.now()));
         questions.link(run.id(), question.id());
+    }
+
+
+    /** 지금 실행의 사건을 끝까지 받았는지를 남긴다. */
+    private void observed(boolean complete) {
+        run.beginEventObservation();
+        run.finishEventObservation(complete);
+        run = executions.save(run);
     }
 
 
