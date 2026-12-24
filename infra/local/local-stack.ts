@@ -90,8 +90,8 @@ import {
 } from "../../scripts/lib/gradle-java.ts";
 import {
   LocalApiError,
+  waitForFirstAdmin,
   adminToken,
-  ensureBrowserGateway,
   restoreSandboxDefaults,
 } from "./api.ts";
 import {
@@ -1719,20 +1719,11 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   if (hermesStarted || backendStarted)
     await ensureMcpReady(logOffsets, hermesStarted);
   if (services.length === 0 || services.includes("backend") || backendStarted) {
-    const release = acquireLock(
-      "브라우저 중계 서명 비밀 준비",
-      join(PATHS.run, "browser-gateway.lock"),
-    );
     try {
-      if (await ensureBrowserGateway(adminToken()))
-        log("브라우저 중계 서명 비밀을 만들었다");
+      await waitForFirstAdmin(adminToken());
     } catch (error) {
       if (!(error instanceof LocalApiError)) throw error;
-      throw new StackError(
-        `브라우저 중계 서명 비밀 준비 실패. ${error.message}`,
-      );
-    } finally {
-      release();
+      throw new StackError(`첫 관리자 확인 실패. ${error.message}`);
     }
   }
   if (services.length === 0 || services.includes("backend"))
