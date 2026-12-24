@@ -236,6 +236,38 @@ class TaskFiringTest {
 
 
     @Test
+    @DisplayName("SKIP 이어도 밀린 회차 가운데 가장 늦은 것이 유예 안이면 그 회차를 연다")
+    void skipFiresLatestMissedRunWithinGrace() {
+        Fixture fixture = hourlySkip();
+
+        int created = firing.fireDue(Instant.parse("2026-11-01T01:01:00Z"));
+
+        assertThat(created).isEqualTo(1);
+        assertThat(runsOf(fixture.task())).singleElement().satisfies(run -> {
+            assertThat(run.status()).isEqualTo(TaskRunStatus.QUEUED);
+            assertThat(run.scheduledFor()).isEqualTo(Instant.parse("2026-11-01T01:00:00Z"));
+        });
+        assertThat(tasks.findById(fixture.task().id()).orElseThrow().nextFireAt()).isEqualTo(Instant.parse("2026-11-01T02:00:00Z"));
+    }
+
+
+    @Test
+    @DisplayName("SKIP 은 가장 늦은 회차도 유예를 넘겼으면 첫 회차로 MISSED 하나만 남긴다")
+    void skipRecordsOneMissedWhenLatestIsLateToo() {
+        Fixture fixture = hourlySkip();
+
+        firing.fireDue(Instant.parse("2026-11-01T01:02:01Z"));
+
+        assertThat(runsOf(fixture.task())).singleElement().satisfies(run -> {
+            assertThat(run.status()).isEqualTo(TaskRunStatus.SKIPPED);
+            assertThat(run.reason()).isEqualTo(TaskRunReason.MISSED);
+            assertThat(run.scheduledFor()).isEqualTo(NOVEMBER_FIRST);
+        });
+        assertThat(tasks.findById(fixture.task().id()).orElseThrow().nextFireAt()).isEqualTo(Instant.parse("2026-11-01T02:00:00Z"));
+    }
+
+
+    @Test
     @DisplayName("멈춘 작업은 예정 시각이 지나도 발화하지 않는다")
     void doesNotFirePausedTask() {
         Fixture fixture = monthly(MissedPolicy.RUN_ONCE, NOVEMBER_FIRST);
@@ -352,6 +384,17 @@ class TaskFiringTest {
         Task task = task(owner, agent, NotifyPolicy.ALWAYS);
         task.reschedule(TriggerType.CRON, "0 9 * * *", null, NOVEMBER_FIRST);
         task.changeMissedPolicy(missed);
+        tasks.save(task);
+        return new Fixture(task);
+    }
+
+
+    /** 매시 정각 작업이고 놓친 발화를 건너뛴다. 다음 예정 시각은 11월 1일 서울 9시에 멈춰 있다. */
+    private Fixture hourlySkip() {
+        AppUser owner = owner();
+        Task task = task(owner, agentOf(owner), NotifyPolicy.ALWAYS);
+        task.reschedule(TriggerType.CRON, "0 * * * *", null, NOVEMBER_FIRST);
+        task.changeMissedPolicy(MissedPolicy.SKIP);
         tasks.save(task);
         return new Fixture(task);
     }
