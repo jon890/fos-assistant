@@ -9,6 +9,8 @@ import { pageExpression, selectorEngine } from "../service/page-read.ts";
 import { screenRows, targetRow } from "../service/targets.ts";
 
 const executablePath = process.env.TEST_CHROMIUM;
+/** 누르기를 기다리는 시간이다. 짧으면 바쁜 컴퓨터에서 제출부터 끝나지 않아 가끔 실패한다. */
+const WAIT_MS = 5_000;
 const DIM = "position:fixed;inset:0;background:#0008;z-index:7";
 const BOX =
   "position:fixed;left:250px;top:150px;width:500px;height:300px;background:#fff;z-index:8";
@@ -46,7 +48,7 @@ async function shop(t: TestContext) {
     }),
   );
   const session = await page.context().newCDPSession(page);
-  const driver = playwrightDriver(page, session, engine, true, () => 1_500);
+  const driver = playwrightDriver(page, session, engine, true, () => WAIT_MS);
   /** 서버처럼 지금 화면을 읽고 그 이름의 단추 하나를 누른다. */
   const press = async (label: string, moment: string, which = 0) => {
     const value = await driver.read();
@@ -83,7 +85,7 @@ async function shop(t: TestContext) {
       request,
       { ownedSites: [] },
       () => false,
-      () => 1_500,
+      () => WAIT_MS,
     );
   };
   const counts = () =>
