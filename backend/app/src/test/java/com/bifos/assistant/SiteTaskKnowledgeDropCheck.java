@@ -28,6 +28,9 @@ final class SiteTaskKnowledgeDropCheck {
         List<Long> kept = List.of(insert(jdbc, "USER", owner, "task-knowledge", "topic-" + mark, "SEARCH", "ACCEPTED"),
             insert(jdbc, "USER", owner, "knowledge", "note-" + mark + "--draft", "SEARCH", "ACCEPTED"),
             insert(jdbc, "SERVICE", null, "task-knowledge", null, "SEARCH", "PROPOSED"));
+        // 화면에서 이미 지운 요령은 memory 줄 없이 이력과 저장 기록만 남아 있다
+        Long droppedHistory = forgotten(jdbc, insert(jdbc, "USER", owner, "task-knowledge", "site-" + mark + "--deleted", "SEARCH", "ACCEPTED"));
+        Long keptHistory = forgotten(jdbc, insert(jdbc, "USER", owner, "task-knowledge", "topic-gone-" + mark, "SEARCH", "ACCEPTED"));
         long files = publicFiles(jdbc);
         try {
             new ResourceDatabasePopulator(new ClassPathResource(FILE)).execute(jdbc.getDataSource());
@@ -36,13 +39,22 @@ final class SiteTaskKnowledgeDropCheck {
             assertThat(kept).allSatisfy(id -> assertThat(counts(jdbc, id)).containsExactly(1L, 1L, 1L));
             assertThat(files).isPositive();
             assertThat(publicFiles(jdbc)).isEqualTo(files);
+            assertThat(counts(jdbc, droppedHistory)).as("이미 지운 사이트 요령의 이력").containsExactly(0L, 0L, 0L);
+            assertThat(counts(jdbc, keptHistory)).as("이미 지운 주제 요령의 이력").containsExactly(0L, 1L, 1L);
         } finally {
-            for (Long id : List.of(dropped, kept).stream().flatMap(List::stream).toList()) {
+            for (Long id : List.of(dropped, kept, List.of(droppedHistory, keptHistory)).stream().flatMap(List::stream).toList()) {
                 jdbc.update("DELETE FROM memory_capture WHERE memory_id = ?", id);
                 jdbc.update("DELETE FROM memory_revision WHERE memory_id = ?", id);
                 jdbc.update("DELETE FROM memory WHERE id = ?", id);
             }
         }
+    }
+
+
+    private static Long forgotten(JdbcTemplate jdbc, Long id) {
+        jdbc.update("UPDATE memory_revision SET change_type = 'DELETED' WHERE memory_id = ?", id);
+        jdbc.update("DELETE FROM memory WHERE id = ?", id);
+        return id;
     }
 
 
@@ -55,10 +67,10 @@ final class SiteTaskKnowledgeDropCheck {
             """, scope, owner, collection, key, title, retrieval, status);
         Long id = jdbc.queryForObject("SELECT id FROM memory WHERE title = ?", Long.class, title);
         jdbc.update("""
-            INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, collection, entry_type, status, title, content, retrieval,
-                                         changed_at)
-            VALUES (?, 1, 'UPDATED', ?, ?, ?, 'DOCUMENT', 'ACCEPTED', '제목', '옛 본문', 'SEARCH', CURRENT_TIMESTAMP)
-            """, id, scope, owner, collection);
+            INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, collection, entry_type, document_key, status, title,
+                                         content, retrieval, changed_at)
+            VALUES (?, 1, 'UPDATED', ?, ?, ?, 'DOCUMENT', ?, 'ACCEPTED', '제목', '옛 본문', 'SEARCH', CURRENT_TIMESTAMP)
+            """, id, scope, owner, collection, key);
         jdbc.update("""
             INSERT INTO memory_capture (memory_id, user_id, execution_id, kind, external_read, created_at)
             VALUES (?, ?, -1, 'CREATED', FALSE, CURRENT_TIMESTAMP)
