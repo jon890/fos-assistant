@@ -88,6 +88,14 @@ test("투자 가설 스킬은 사용자가 확인하기 전에 제안을 올리�
   );
 });
 
+test("투자 가설 스킬은 긴 전문을 화면에 보이는 순서대로 why 와 text 에 나눠 쓰게 한다", () => {
+  const section = sectionOf("확인받기");
+  expect(section).toContain(
+    "제목부터 앞부분을 `why` 에, 이어지는 부분과 묻는 말을 `text` 에 쓴다",
+  );
+  expect(section).toContain("두 칸에도 담기지 않거나 `ask_user` 를 쓸 수 없으면");
+});
+
 test("투자 가설 스킬은 체결, 금액, 수량, 보유 여부, 계좌를 적지 않게 한다", () => {
   expect(hypothesis).toContain(
     "실제 체결, 금액, 수량, 보유 여부, 계좌를 가설과 제안 까닭(`rationale`)에 적지 않는다",
