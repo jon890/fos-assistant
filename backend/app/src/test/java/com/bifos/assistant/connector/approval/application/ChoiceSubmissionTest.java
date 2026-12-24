@@ -975,6 +975,35 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("다른 일의 구매가 결제 단추를 누르는 중이면 이 구매는 누르지 않고 선택도 그대로 두며, 그 제출이 끝나면 같은 요청으로 한 번 누른다")
+    void waitsForOtherPurchaseSubmission() {
+        choose(0);
+        Long other = otherPurchaseSubmitting();
+
+        assertThat(click(order("컵", 0, 18900, true), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+        assertThat(onlyCard().lastChoice().stage()).isNotEqualTo(ChoiceStage.PAID);
+        assertThatThrownBy(() -> submissions.claim(caller, grants.bound(caller).orElseThrow(), order("컵", 0, 18900, true)))
+            .isInstanceOf(PurchaseSubmissions.AnotherSubmitting.class);
+
+        jdbc.update("update connector_action set status = 'FAILED' where id = ?", other);
+        assertThat(click(order("컵", 0, 18900, true), false)).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    /** 같은 사용자의 다른 일이 결제를 보내는 중인 승인 줄이다. */
+    private Long otherPurchaseSubmitting() {
+        var row = actions.save(ConnectorAction.decided(user.id(), "other-shop", caller.agentId(), caller, "mcp__other-shop__pay_order", "pay_order",
+            new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS), false, UUID.randomUUID().toString(),
+            "a".repeat(64), now));
+        jdbc.update("update connector_action set status = 'EXECUTING', product_offer_id = (select id from product_offer where user_id = ? limit 1) where id = ?",
+            user.id(), row.id());
+        return row.id();
+    }
+
+
+    @Test
     @DisplayName("인증이 만료되고 두 내역이 비었을 때만 한 번 더 눌러 총 두 번 제출하며 두 번째 만료 뒤에는 멈춘다")
     void retriesOnlyOnce() {
         choose(0);

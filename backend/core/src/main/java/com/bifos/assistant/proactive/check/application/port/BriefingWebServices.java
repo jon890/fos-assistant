@@ -30,7 +30,6 @@ public interface BriefingWebServices {
     void readAgain(Long userId, String webId);
 
 
-    /** 서비스마다의 시간 상한과 자리 기다림이다. */
     /** 브리핑이 읽은 결과로 「로그인 필요」 표시를 고친다. 값이 참이면 켜고 거짓이면 끈다. 그사이 지운 항목은 건너뛴다. */
     void markLogin(Long userId, Map<String, Boolean> loginRequired);
 
