@@ -318,6 +318,18 @@ class ConnectorConnectionControllerTest {
 
 
     @Test
+    @DisplayName("연결 응답은 비서가 마지막으로 성공해 쓴 시각을 싣고, 쓴 적이 없으면 null 이다")
+    void connectionCarriesLastUse() throws Exception {
+        when(service.read(MEMBER, DEMO))
+            .thenReturn(new ConnectionSnapshot(DEMO, ConnectionStatus.READY, Map.of(), Map.of(), null, SHOWN, List.of(), 0, null, null, null, null))
+            .thenReturn(snapshot(ConnectionStatus.READY));
+
+        mvc.perform(get("/api/v1/connections/" + DEMO)).andExpect(status().isOk()).andExpect(jsonPath("$.lastUsedAt").value(SHOWN.toString()));
+        mvc.perform(get("/api/v1/connections/" + DEMO)).andExpect(status().isOk()).andExpect(jsonPath("$.lastUsedAt").value((Object)null));
+    }
+
+
+    @Test
     @DisplayName("겹친 다른 요청이 먼저 붙여 건너뛰었으면 붙기 전 모습 대신 연결을 다시 읽어 붙은 에이전트를 준다")
     void alreadyBoundByConcurrentRequestRereadsConnection() throws Exception {
         when(service.check(MEMBER, DEMO)).thenReturn(new ConnectionSnapshot(

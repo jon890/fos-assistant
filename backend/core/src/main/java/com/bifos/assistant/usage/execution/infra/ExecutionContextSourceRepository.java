@@ -75,6 +75,14 @@ public interface ExecutionContextSourceRepository
     List<String> refsInConversation(@Param("conversationId") Long conversationId, @Param("source") String source);
 
 
+    /** 그 대화에서 그 시각 뒤에 시작한 실행이 그 출처로 남긴 참조를 실행 상태와 상관없이 낸다. 중지한 뒤의 답도 앞 맥락을 이어받으므로, 읽은 글이 섞였을 수 있는지 볼 때 쓴다. */
+    @Query("select distinct source.sourceRef from ExecutionContextSource source, AgentExecution execution"
+        + " where execution.id = source.id.executionId and execution.conversationId = :conversationId and source.source = :source"
+        + " and execution.startedAt >= :since")
+    List<String> refsInConversationOfAnyStatus(@Param("conversationId") Long conversationId, @Param("source") String source,
+        @Param("since") Instant since);
+
+
     /** 그 실행이 그 출처로 남긴 줄 가운데 그 참조들만 지운다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from ExecutionContextSource source"
