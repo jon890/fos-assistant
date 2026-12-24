@@ -50,9 +50,9 @@ export function PersonalTierFields({ item, models, onChange }: Props) {
   const model = models.find((row) => row.id === item.model);
   const missing = item.model !== null && model === undefined;
   return (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
       <p className="text-sm font-medium">{item.label}</p>
-      <label className="grid min-w-0 gap-1 text-sm">
+      <label className="grid min-w-0 grid-cols-1 gap-1 text-sm">
         {item.label} 모델
         <NativeSelect
           value={item.model ?? ""}
@@ -109,7 +109,7 @@ function EffortField({
       <p className="text-sm text-muted-foreground">{item.label} 강도 없음</p>
     );
   const field = (
-    <label className="grid gap-1 text-sm">
+    <label className="grid grid-cols-1 gap-1 text-sm">
       {item.label} 강도
       <NativeSelect
         value={item.reasoningEffort ?? ""}
@@ -138,7 +138,7 @@ function EffortField({
     </label>
   );
   return locked ? (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
       {field}
       <p id={helpId} className="text-xs text-muted-foreground">
         목록에 없는 모델이라 강도를 바꿀 수 없어요. 그대로 두거나 다른 모델을

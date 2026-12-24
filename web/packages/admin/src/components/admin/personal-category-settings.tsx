@@ -80,10 +80,10 @@ export type SaveLock = {
 /** 공용 범주 이름 입력 칸이다 */
 export function SharedNameField({ draft, onChange }: DraftProps) {
   return (
-    <label className="grid gap-1 text-sm">
+    <label className="grid grid-cols-1 gap-1 text-sm">
       공용 범주 이름
       <input
-        className="min-h-11 rounded-md border border-border bg-background px-3 py-2"
+        className="min-h-11 w-full min-w-0 rounded-md border border-border bg-background px-3 py-2"
         value={draft.sharedName}
         maxLength={64}
         onChange={(event) =>
@@ -107,7 +107,7 @@ export function PersonalCategoriesSection({
   onChange,
 }: DraftProps & { lock: SaveLock }) {
   return (
-    <section className="grid gap-2" aria-label="개인 구독 범주">
+    <section className="grid grid-cols-1 gap-2" aria-label="개인 구독 범주">
       <h3 className="text-sm font-medium">개인 구독 범주</h3>
       {!draft.providersRead ? (
         <Notice variant="warning">
@@ -196,7 +196,7 @@ export function PersonalCategorySettings({ category, lock, onChange }: Props) {
   return (
     <fieldset
       aria-label={category.categoryName}
-      className="grid gap-3 rounded-md border border-border p-3"
+      className="grid min-w-0 grid-cols-1 gap-3 rounded-md border border-border p-3"
     >
       <legend className="px-1 text-sm font-medium">
         {category.categoryName}

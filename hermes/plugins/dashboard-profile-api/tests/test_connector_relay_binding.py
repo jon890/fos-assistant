@@ -250,6 +250,35 @@ class RemoteRelayBindingTest(RelayFixture):
         self.assertEqual(self.plugin._connector_manifest(REMOTE)["fields"], [])
         self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 400)
 
+    def test_another_remote_plugin_with_the_same_server_name_never_takes_the_server(self):
+        """같은 서버 이름을 선언한 다른 원격 플러그인은 붙은 서버를 떼지도 가져가지도 못한다."""
+        roots = json.loads(os.environ["FOS_ASSISTANT_CONNECTOR_ROOTS"])
+        twin = remote_connector(self.root.parent / "remote-twin")
+        for name, key in ((".claude-plugin/plugin.json", "name"), ("assistant.json", "id")):
+            declared = json.loads((twin / name).read_text(encoding="utf-8"))
+            declared[key] = "remote-twin"
+            (twin / name).write_text(json.dumps(declared), encoding="utf-8")
+        for root in (pathlib.Path(roots[REMOTE]["root"]), twin):
+            # 칸이 없으면 env 겹침 검사가 막지 않고 두 정의가 똑같다.
+            declared = json.loads((root / "assistant.json").read_text(encoding="utf-8"))
+            declared["fields"] = []
+            (root / "assistant.json").write_text(json.dumps(declared), encoding="utf-8")
+            mcp = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
+            mcp["mcpServers"]["remote"].pop("headers")
+            (root / ".mcp.json").write_text(json.dumps(mcp), encoding="utf-8")
+        roots["remote-twin"] = {"root": str(twin), "url": REMOTE_URL}
+        with mock.patch.dict(os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps(roots)}):
+            self.assertEqual(self.install(REMOTE, "c3", values={}).status_code, 200)
+            before = self.tree("alice")
+
+            detached = self.bind("remote-twin", "c4", enabled=False)
+            self.assertEqual(detached.status_code, 200, detached.body)
+            self.assertIs(detached.body["changed"], False)
+            self.assertEqual(self.tree("alice"), before)
+
+            self.assertEqual(self.install("remote-twin", "c4", values={}).status_code, 409)
+            self.assertEqual(self.tree("alice"), before)
+
     def test_startup_migration_keeps_remote_definitions(self):
         """기동 이관은 원격 중계 정의를 손대지 않는다."""
         self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 200)

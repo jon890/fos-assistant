@@ -8,7 +8,6 @@ import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
-import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RunWait;
@@ -19,8 +18,10 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
-import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.usage.execution.application.ModelAskRuns;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
+import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
+import com.bifos.assistant.usage.execution.application.dto.UnfinishedRun;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -29,6 +30,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -60,10 +62,9 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     private final LoginJudgeExecutions judges;
     /** 실행 기록은 넘기기와 로그인 진행 기록을 거쳐 이 판단으로 돌아오는 빈 순환이 있어 부를 때 꺼낸다. */
     private final ObjectProvider<ExecutionRecorder> recorders;
-    private final AgentRuntimes runtimes;
+    private final ModelAskRuns asks;
     private final LoginJudgePurge purge;
     private final LoginJudgeProperties properties;
-    private final UserExecutionLimiter limiter;
     /** 보내는 중이거나 결과를 기다리는 판단이다. 키는 판단 실행 번호다. */
     private final Map<Long, RunningJudge> running = new ConcurrentHashMap<>();
 
@@ -160,24 +161,14 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             .forEach(judge -> {
                 String runId = judge.stop();
                 if (runId != null) {
-                    stopRun(judge.target, runId);
+                    asks.stopQuietly(judge.target, runId);
                 }
             });
     }
 
 
-    private void stopRun(RuntimeTarget target, String runId) {
-        try {
-            runtimes.of(target).stop(target, runId);
-        } catch (RuntimeException ex) {
-            log.warn("login judge stop failed kind={}", ex.getClass().getSimpleName());
-        }
-    }
-
-
     private Optional<String> submit(ExecutionRecorder recorder, AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
-        String runId = null;
-        boolean awaited = false;
+        RunResult result = null;
         RunningJudge judge = new RunningJudge(run.originExecutionId(), agent.runtimeTarget());
         running.put(execution.id(), judge);
         try {
@@ -192,36 +183,27 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             }
             RunCommand command = new RunCommand(agent.runtimeTarget(), run.input(), run.instructions(), execution.hermesSessionId(),
                 resolved.choice().provider(), resolved.choice().model(), resolved.choice().reasoningEffort());
-            runId = runtimes.of(command.target()).submit(command);
-            if (judge.started(runId)) {
-                // 보내는 동안 사람이 로그인을 그만뒀다. 기다리는 쪽이 멈춘 결과를 받는다
-                stopRun(agent.runtimeTarget(), runId);
-            }
-            recorder.attachRunId(execution, runId);
-            RunResult result = runtimes.of(command.target()).awaitCompletion(command, runId, RunWait.LOGIN_JUDGMENT);
-            awaited = true;
+            // 결과를 받지 못하면 멈추라고 보내고 끝날 때까지 사용자 자리를 쥔다(ADR-069)
+            result = asks.run(new ModelAsk(execution, command, RunWait.LOGIN_JUDGMENT, UnfinishedRun.HOLD_SLOT), runId -> {
+                if (judge.started(runId)) {
+                    // 보내는 동안 사람이 로그인을 그만뒀다. 기다리는 쪽이 멈춘 결과를 받는다
+                    asks.stopQuietly(command.target(), runId);
+                }
+            }, Supplier::get);
             if (!result.succeeded()) {
-                recorder.fail(execution, agent, result, resolved.choice(), result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase());
+                recorder.fail(execution, agent, result, resolved.choice(), ModelAskRuns.failureCode(result));
                 return Optional.empty();
             }
             // 답은 실행 줄에 적지 않는다. 사용량과 모델만 남긴다
             recorder.complete(execution, agent, result, resolved.choice());
             return Optional.ofNullable(result.output());
         } catch (RuntimeException ex) {
-            if (runId != null && !awaited) {
-                // 결과를 받지 못한 판단 run 은 대화가 없어 대화 멈추기로 멈추지 않는다. 멈추라고 보내고 끝날 때까지 사용자 자리를 쥔다(ADR-069)
-                limiter.holdUntilRemoteEnds(user.id(), execution.id(), agent.runtimeTarget(), runId, false);
-            }
-            try {
-                recorder.fail(execution, ex instanceof ApiException api ? api.code().name() : "LOGIN_JUDGE_FAILED");
-            } catch (RuntimeException failure) {
-                log.warn("login judge row fail failed executionId={} kind={}", execution.id(), failure.getClass().getSimpleName());
-            }
+            asks.failQuietly(execution, ex instanceof ApiException api ? api.code().name() : "LOGIN_JUDGE_FAILED");
             log.info("login judge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return Optional.empty();
         } finally {
             running.remove(execution.id());
-            if (awaited) {
+            if (result != null) {
                 purge.purgeNow(execution, agent);
             }
         }
