@@ -8,9 +8,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import "../../infra/local/test-slot.ts";
+import "../../infra/local/shared/test-slot.ts";
 import { fakePluginDeclarations } from "../../infra/local/local-stack.ts";
-import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
+import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const JAVA = "backend/core/src/main/java/com/bifos/assistant/mcp";

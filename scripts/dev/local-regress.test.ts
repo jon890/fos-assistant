@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { createServer } from "node:net";
 import test from "node:test";
 
-import "../../infra/local/test-slot.ts";
+import "../../infra/local/shared/test-slot.ts";
 import {
   addEval,
   attachConnectors,
@@ -54,15 +54,15 @@ import {
   MAX_SLOTS,
   BUILD_LOCK,
   SLOT_START_LOCK,
-} from "../../infra/local/config.ts";
+} from "../../infra/local/shared/config.ts";
 import {
   allowed,
   allowedCreate,
   containerId,
   scopedListUrl,
   withBackendAddress,
-} from "../../infra/local/docker-proxy.ts";
-import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
+} from "../../infra/local/docker/docker-proxy.ts";
+import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import {
   envText,
   linkSharedCodexAuth,
@@ -899,7 +899,8 @@ test("평가 profile 의 agent.log 로 MCP 연결이 끊긴 것과 reload-plugin
 test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async () => {
   const { spawn } = await import("node:child_process");
   const { readdirSync, readFileSync } = await import("node:fs");
-  const config = new URL("../../infra/local/config.ts", import.meta.url).href;
+  const config = new URL("../../infra/local/shared/config.ts", import.meta.url)
+    .href;
   for (let round = 0; round < 5; round++) {
     const root = mkdtempSync(join(tmpdir(), "slots-race-"));
     const script = `const { claimSlotIndex } = await import(${JSON.stringify(config)}); console.log(claimSlotIndex("same", ${JSON.stringify(root)}));`;

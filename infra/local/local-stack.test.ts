@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { marketDays } from "./fake-plugins/gasang-securities/calendar.js";
-import "./test-slot.ts";
+import "./shared/test-slot.ts";
 import {
   backendJarGradle,
   currentHealth,

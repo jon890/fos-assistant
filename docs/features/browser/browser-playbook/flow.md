@@ -14,7 +14,7 @@ config:
 flowchart TD
   start[비서가 화면 도구를 쓰려 한다]:::hermes
   earlier{같은 대화의 앞 루트 실행에서 읽었나}:::hermes
-  read[개인 공통 요령과 공용 본문을 돌려주고 읽기를 기록한다]:::cp
+  read[공용 본문에 내 overlay 를 붙여 돌려주고 읽기를 기록한다]:::cp
   work[비서가 요령을 참고해 화면에서 일한다]:::hermes
   visit[성공한 화면 도구가 공통 항목의 방문을 기록한다]:::cp
   propose[비서가 새로 알아낸 요령이 있으면 공용 고침을 제안한다]:::hermes

@@ -36,14 +36,14 @@ import {
   DATA_ROOT,
   EVAL_LOCK,
   SLOT,
-} from "../../infra/local/config.ts";
+} from "../../infra/local/shared/config.ts";
 import {
   BASE_URL,
   LocalApiError,
   adminToken,
   call,
   evaluationToken,
-} from "../../infra/local/api.ts";
+} from "../../infra/local/shared/api.ts";
 import {
   acquireLockInTurn,
   ensureModelRoute,
@@ -53,7 +53,7 @@ import {
   shareWithEvaluationUser,
   writeBundles,
 } from "../../infra/local/local-stack.ts";
-import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
+import { readQualityBundles } from "../../infra/local/shared/quality-bundles.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -1015,7 +1015,7 @@ async function main(argv: string[]): Promise<number> {
       tier: { type: "string" },
       nightly: { type: "boolean" },
       "reset-db": { type: "boolean" },
-      // 값은 infra/local/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
+      // 값은 infra/local/shared/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
       slot: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
