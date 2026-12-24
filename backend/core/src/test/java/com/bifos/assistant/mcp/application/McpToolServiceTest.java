@@ -205,7 +205,7 @@ class McpToolServiceTest {
         when(delegations.list(user)).thenReturn(List.of(shopper, train));
         when(capabilities.read(List.of(shopper, train))).thenReturn(Map.of(
             1L, new AgentCapabilities(List.of("네이버 쇼핑"), List.of(), false, List.of("예시 메모")),
-            2L, new AgentCapabilities(List.of(), List.of(), true)));
+            2L, new AgentCapabilities(List.of(), List.of(), true, List.of())));
         McpCaller caller = mock(McpCaller.class);
         when(caller.user()).thenReturn(user);
         McpToolService service = new McpToolService(

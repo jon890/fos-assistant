@@ -66,14 +66,16 @@ public class ConnectorNameLookup implements AgentConnectorNames {
     }
 
 
-    /** 보통 플러그인은 직접 떼어도 기본 비서에 저절로 붙으므로 독립 기능({@link ConnectorManifest#needsShell()})만 센다. */
+    /** 보통 플러그인은 직접 떼어도 기본 비서에 저절로 붙으므로 독립 기능({@link ConnectorManifest#needsShell()})만 센다. 준비되지 않은 연결은 다시 붙일 수 없어 뺀다. */
     @Override
-    public Map<Long, List<String>> detachedConnectorNames(Collection<Long> ownerUserIds) {
-        if (ownerUserIds.isEmpty()) {
+    public Map<Long, List<String>> detachedConnectorNames(Map<Long, Long> ownerByAgentId) {
+        if (ownerByAgentId.isEmpty()) {
             return Map.of();
         }
-        List<ConnectorConnection> detached = connections.findByUserIdIn(List.copyOf(ownerUserIds)).stream()
-            .filter(connection -> connection.detachedAgent().isPresent()).toList();
+        List<ConnectorConnection> detached = connections.findByUserIdIn(ownerByAgentId.values().stream().distinct().toList()).stream()
+            .filter(connection -> connection.status() == ConnectionStatus.READY)
+            .filter(connection -> connection.detachedAgent().map(ownerByAgentId::get).filter(connection.userId()::equals).isPresent())
+            .toList();
         if (detached.isEmpty()) {
             return Map.of();
         }

@@ -108,7 +108,7 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, shopping, train));
         when(capabilities.read(List.of(shopping, train))).thenReturn(Map.of(
             shopping.id(), new AgentCapabilities(List.of("네이버 쇼핑"), List.of()),
-            train.id(), new AgentCapabilities(List.of(), List.of(), true)));
+            train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
 
         String section = instructions.section(DAD, assistant.id());
 
@@ -123,7 +123,7 @@ class DelegationTargetsInstructionsTest {
         Agent train = agent(12L, "a0000000003", "기차 담당", null);
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, train));
         when(capabilities.read(List.of(train)))
-            .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true)));
+            .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
         AssembledContext context = new AssembledContext("공통 지침", 5);
 
         assertThat(instructions.appendTo(context, DAD, assistant.id())).isSameAs(context);

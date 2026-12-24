@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.connection.application;
 
+import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Service;
 public class ConnectionSecretCopies {
     private final ConnectorCatalogCache catalog;
     private final ConnectorConnectionRepository connections;
+    private final ConnectorBindingRepository bindings;
 
 
     public boolean copied(CurrentUser user, String connectorId) {
@@ -31,14 +34,16 @@ public class ConnectionSecretCopies {
             // 읽기 실패는 캐시가 이미 로그로 남긴다
             return true;
         }
-        return manifest.map(found -> found.copiesValues() || found.relayed() && installedBeforeRelay(user, connectorId)).orElse(true);
+        return manifest.map(found -> found.copiesValues() || found.relayed() && mayHoldOldCopy(user, connectorId)).orElse(true);
     }
 
 
-    private boolean installedBeforeRelay(CurrentUser user, String connectorId) {
+    /** 중계 목록은 중계 설치가 성공하기 전에 저장된다. 그래서 반영을 확인하지 못한 바인딩이 하나라도 있으면 옛 사본이 남았을 수 있다고 본다. */
+    private boolean mayHoldOldCopy(CurrentUser user, String connectorId) {
         return connections.findByUserIdAndConnectorId(user.id(), connectorId)
             .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED && connection.valuesStored())
-            .filter(connection -> connection.relayTools() == null)
+            .filter(connection -> connection.relayTools() == null || bindings.findByConnectionId(connection.id()).stream()
+                .anyMatch(binding -> binding.status() != BindingStatus.READY))
             .isPresent();
     }
 }

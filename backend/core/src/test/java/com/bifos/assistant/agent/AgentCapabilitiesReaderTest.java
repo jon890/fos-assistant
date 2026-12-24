@@ -48,7 +48,7 @@ class AgentCapabilitiesReaderTest {
     void carriesDetachedConnectorsOnlyOnTheirAgent() {
         Agent shop = agent(1L, "shop");
         Agent plain = agent(2L, "plain");
-        when(connectorNames.detachedConnectorNames(List.of(1L))).thenReturn(Map.of(1L, List.of("예시 쇼핑")));
+        when(connectorNames.detachedConnectorNames(Map.of(1L, 1L, 2L, 1L))).thenReturn(Map.of(1L, List.of("예시 쇼핑")));
 
         Map<Long, AgentCapabilities> read = reader.read(List.of(shop, plain));
 
