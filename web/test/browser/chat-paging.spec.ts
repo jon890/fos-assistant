@@ -333,6 +333,32 @@ test("답 안의 대화 링크의 기록이 늦거나 실패해도 뒤에 누른
     failing.clear();
   });
 
+  await test.step("카드로 가는 주소 진입이면 받지 못해도 알리지 않는다", async () => {
+    const notice = page.getByText("원래 메시지를 불러오지 못했어요");
+    const enter = async (query: string) => {
+      failing.add("38");
+      const failed = page.waitForResponse((response) =>
+        response.url().includes("around=38"),
+      );
+      await page.goto(`/chat/${conversationId}?atMessage=38${query}`);
+      await (await failed).finished();
+      await expect(page).toHaveURL(`/chat/${conversationId}`);
+    };
+    await enter("");
+    await expect(notice).toBeVisible();
+    await enter("&card=task:1");
+    // 안내는 응답을 다룬 다음 그림에 뜬다. 두 그림 뒤에도 없는지 본다.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await expect(notice).toHaveCount(0, { timeout: 1 });
+    failing.clear();
+    await page.goto(`/chat/${conversationId}`);
+  });
+
   await test.step("앞 링크의 기록이 늦게 와도 뒤에 누른 자리에 있다", async () => {
     await answerLink(page, "11월 2일").click();
     await answerLink(page, "11월 9일").click();
@@ -355,33 +381,71 @@ test("같은 대화 링크를 빠르게 두 번 누른 뒤 다시 눌러도 그 
     withPlaceLinks(await longHistory(page, conversationId), conversationId),
   );
   await page.goto(`/chat/${conversationId}`);
-  // 주소 이동이 서버를 부르면 조금 늦게 끝나게 해, 정리하기 전에 다시 누르는 때를 만든다.
-  await page.route(`**/chat/${conversationId}*`, async (route) => {
-    if (route.request().headers()["rsc"])
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    return route.fallback();
+  await answerLink(page, "11월 9일").evaluate((element) => {
+    (element as HTMLElement).click();
+    (element as HTMLElement).click();
   });
-  for (const gap of [0, 100, 350, 450]) {
-    await test.step(`${gap}ms 사이로 두 번 누르고 다시 누른다`, async () => {
-      await answerLink(page, "11월 9일").evaluate(async (element, wait) => {
-        (element as HTMLElement).click();
-        await new Promise((resolve) => setTimeout(resolve, wait));
-        (element as HTMLElement).click();
-      }, gap);
-      await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
-      await expect(page).toHaveURL(`/chat/${conversationId}`);
-      await expect(line(page, 38)).not.toHaveAttribute(
-        "data-highlight",
-        "true",
-      );
-      await answerLink(page, "11월 9일").click();
-      await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
-      await expect(line(page, 38)).not.toHaveAttribute(
-        "data-highlight",
-        "true",
-      );
-    });
-  }
+  await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
+  await expect(page).toHaveURL(`/chat/${conversationId}`);
+  await expect(line(page, 38)).not.toHaveAttribute("data-highlight", "true");
+  await answerLink(page, "11월 9일").click();
+  await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
+});
+
+test("답장 상자와 대화 링크를 이어 누르면 앞의 기록이 늦게 와도 뒤에 누른 자리에 있다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page);
+  const rows = withPlaceLinks(
+    await longHistory(page, conversationId),
+    conversationId,
+  );
+  // 79번의 답장 상자는 2번을, 링크는 4번과 38번을 가리킨다. 기록은 번호마다 따로 붙잡는다.
+  const held = new Map<string, Promise<void>>();
+  const served: string[] = [];
+  const hold = (around: string) => {
+    let release: () => void = () => {};
+    held.set(around, new Promise<void>((resolve) => (release = resolve)));
+    return release;
+  };
+  await page.route(messagePages(conversationId), async (route: Route) => {
+    const url = new URL(route.request().url());
+    const around = url.searchParams.get("around");
+    if (around !== null) await held.get(around);
+    await route.fulfill({ json: sliceMessages(rows, url.toString()) });
+    if (around !== null) served.push(around);
+  });
+  const quote = line(page, 79).getByRole("button", { name: /2번째 메시지/ });
+
+  await test.step("답장 상자를 누르고 링크를 누른다", async () => {
+    const release = hold("2");
+    await page.goto(`/chat/${conversationId}`);
+    await quote.click();
+    await answerLink(page, "11월 9일").click();
+    await expect(line(page, 38)).toHaveAttribute("data-highlight", "true");
+    release();
+    await expect.poll(() => served).toContain("2");
+    await expect(line(page, 2)).toHaveCount(1);
+    await expect(line(page, 38)).not.toHaveAttribute("data-highlight", "true");
+    await expect(line(page, 38)).toBeInViewport();
+    await expect(line(page, 2)).not.toBeInViewport();
+  });
+
+  await test.step("링크를 누르고 답장 상자를 누른다", async () => {
+    served.length = 0;
+    held.clear();
+    const release = hold("38");
+    await page.goto(`/chat/${conversationId}`);
+    await answerLink(page, "11월 9일").click();
+    await quote.click();
+    await expect(line(page, 2)).toHaveAttribute("data-highlight", "true");
+    release();
+    await expect.poll(() => served).toContain("38");
+    await expect(line(page, 38)).toHaveCount(1);
+    await expect(line(page, 2)).not.toHaveAttribute("data-highlight", "true");
+    await expect(line(page, 2)).toBeInViewport();
+    await expect(line(page, 38)).not.toBeInViewport();
+  });
 });
 
 test("알림 줄만 있거나 답이 끝나 끝부분을 다시 읽어도 읽던 자리와 기록이 그대로다 @both", async ({

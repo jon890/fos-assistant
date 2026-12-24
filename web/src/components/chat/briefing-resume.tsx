@@ -94,10 +94,8 @@ export function useResumeBriefing(
 /** 선택 카드가 든 답을 받지 않았으면 주변을 받아 열고 그 답과 카드로 간다 */
 function answerOpener(pages: MessagePaging) {
   return (id: number, askIndex: number | null) => {
-    void pages.openMessage({ messageId: id }).then((loaded) => {
-      if (!loaded) return;
-      pages.jumpTo(id);
-      if (askIndex !== null) seekAskCard(id, askIndex);
+    void pages.moveTo({ messageId: id }, { notify: false }).then((result) => {
+      if (result === "moved" && askIndex !== null) seekAskCard(id, askIndex);
     });
   };
 }

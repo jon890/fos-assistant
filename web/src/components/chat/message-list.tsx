@@ -192,10 +192,7 @@ export function MessageList({
   // 답장 상자를 누르면 원래 메시지로 간다(스펙 chat-reference REQ6). 받지 않은 원문은 주변을 받아 연다(chat-paging REQ4).
   const jumpTo = useStableHandler((messageId: number, card?: ReplyQuote) => {
     cards.setJumpAsk(card ?? null);
-    void paging.openMessage({ messageId }).then((loaded) => {
-      if (loaded) return paging.jumpTo(messageId);
-      paging.notifyOpenFailed();
-    });
+    void paging.moveTo({ messageId });
   });
   return (
     <div className="relative min-h-0 flex-1">
