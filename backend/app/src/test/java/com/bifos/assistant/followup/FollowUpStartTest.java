@@ -452,14 +452,19 @@ class FollowUpStartTest {
 
 
     @Test
-    @DisplayName("카드 없이 빨리 끝난 일의 결과 답이 전해지는 중이거나 그 답이 띄운 로그인 카드가 열려 있으면 보내지 않는다")
+    @DisplayName("카드 없이 빨리 끝난 일의 결과를 아직 전하지 않았거나 전하는 중이거나 그 답이 띄운 로그인 카드가 열려 있으면 보내지 않는다")
     void followsAnswerOfQuickWork() {
         UUID id = startable();
         AgentExecution run = startedRun(id);
         Long quick = work(run, "SUCCEEDED", Instant.now());
+        AgentExecution child = fixture.delegation(run, agent, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+        jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", quick, child.id());
         assertThat(cards.cards(owner, room.id()).cards()).as("빨리 끝난 일은 카드가 없다").isEmpty();
+        assertThat(starts.start(owner, id).started()).as("일은 끝났고 전달 기록이 아직 없다").isFalse();
+        assertThat(sent()).as("다시 보내지 않는다").hasSize(1);
         AgentExecution answer = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
         delivered(quick, answer);
+        jdbc.update("UPDATE agent_execution SET result_delivered_at = ? WHERE id = ?", Timestamp.from(Instant.now()), child.id());
         jdbc.update("UPDATE result_delivery SET status = 'DELIVERING' WHERE work_id = ?", quick);
         assertThat(starts.start(owner, id).started()).as("결과를 전하는 중").isFalse();
         jdbc.update("UPDATE result_delivery SET status = 'DELIVERED' WHERE work_id = ?", quick);
