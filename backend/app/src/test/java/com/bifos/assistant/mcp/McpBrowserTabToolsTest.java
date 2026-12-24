@@ -125,7 +125,7 @@ class McpBrowserTabToolsTest {
     private static final String TITLE_OF_CHAT = "브라우저 탭 대화";
     /** 구매 단추가 있는 상품 화면이다. */
     private static final String PRODUCT = """
-        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","secret_filled":false,"frames":[],"frames_truncated":false,"elements":[
+        {"result":{"value":{"url":"https://mail.example.com/inbox","title":"상품","text":"구매하기 장바구니","safe":true,"elements":[
         {"ref":"e1","kind":"link","label":"홈"},
         {"ref":"e2","kind":"button","label":"장바구니"},
         {"ref":"e3","kind":"link","label":"구매하기","human_only":true,"reason":"payment"}]}}}""";
@@ -691,7 +691,7 @@ class McpBrowserTabToolsTest {
 
         cdp.pageRead = """
             {"result":{"value":{"url":"https://bank.example.com/quics","title":"인터넷 뱅킹","text":"계좌 내역","elements":[],
-            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            "safe":true}}}
             """;
         JsonNode bank = call("browser_page_read", json.createObjectNode());
         assertThat(isError(bank)).isFalse();
@@ -758,7 +758,7 @@ class McpBrowserTabToolsTest {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://mail.example.com/inbox","title":"받은 편지함","text":"새 메일","elements":[],
-            "secret_filled":false,"frames":[],"frames_truncated":false}}}
+            "safe":true}}}
             """;
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).isFalse();

@@ -67,7 +67,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     private static final int MAX_COVER_ELEMENTS = 20;
     private static final int MAX_COVER_TEXT = 80;
     private static final Set<String> COVER_KINDS = Set.of("button", "link");
-    private static final Pattern COVER_REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    private static final Pattern COVER_REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     private static final String JPEG = "image/jpeg";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
