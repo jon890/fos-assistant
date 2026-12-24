@@ -16,7 +16,7 @@ ENV HERMES_DISABLE_LAZY_INSTALLS=1
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 # 대시보드 plugin(hermes/plugins/dashboard-profile-api/plugin.yaml)이 요구하는 PyYAML 버전과, 도구가 import 하는 패키지다. 버전을 고정한다
 RUN /opt/hermes/tools/uv-*/uv pip install --python /opt/hermes/.venv/bin/python \
-      "PyYAML==6.0.3" "beautifulsoup4==4.15.0" "soupsieve==4.1.4" "numpy==2.5.5" "pandas==3.1.2" \
+      "PyYAML==6.0.4" "beautifulsoup4==4.15.0" "soupsieve==4.1.4" "numpy==2.5.5" "pandas==3.1.2" \
     && /opt/hermes/.venv/bin/python -c "import yaml, mcp, cryptography, bs4, numpy, pandas"
 # Langfuse plugin(카탈로그 plugin, local-stack/langfuse.ts 의 LANGFUSE_PLUGIN)이 쓰는 SDK 다. 켰을 때만 plugin 이 부른다
 RUN /opt/hermes/tools/uv-*/uv pip install --python /opt/hermes/.venv/bin/python "langfuse==4.15.2" \

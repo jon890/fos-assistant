@@ -151,11 +151,11 @@ Naver 실행 선언의 `--no-env-file`로 Bun이 dashboard의 작업 디렉터�
 compile·status MCP 왕복은 5초, start는 세션 확인과 spawn 대기를 포함해 60초다. 기존 call·execute와 동시 호출 4개 한도를 공유한다. 자동 재전송은 없다.
 adapter 자체는 원고와 인자·결과를 파일이나 로그에 남기지 않으며 자식 stderr를 버린다. HTTP 오류 응답에도 본문을 넣지 않는다.
 Python MCP SDK의 compile·start·status 진단은 `connector_diagnostics.py`가 호출별 ContextVar로 가린다. 본문과 ticket에 같은 정책을 적용한다.
-실제 emission logger 세 곳에 영구 Filter를 설치하고 stdio와 session 정리가 끝난 뒤 scope를 해제한다.
+설치된 SDK 의 로거를 모두 찾아 영구 Filter를 설치하고 stdio와 session 정리가 끝난 뒤 scope를 해제한다.
 scope 안에서는 msg, args, 예외, stack과 formatter의 cached message를 제거해 고정 문자열만 남긴다.
 logger 이름, ERROR/WARNING 등급과 record 수, 정상 RPC 결과는 유지하며 scope 밖 로그는 바꾸지 않는다.
-지원 source와 필터 상태를 확인하지 못하면 자식 생성 전 고정 unavailable 503으로 끝난다.
-정확한 SDK source 계약과 갱신 절차는 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md#private-snapshot-sdk-진단)이 갖는다.
+SDK 로거와 필터 상태를 확인하지 못하면 자식 생성 전 고정 unavailable 503으로 끝난다.
+보호 범위와 SDK 를 올릴 때의 확인은 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md#private-snapshot-sdk-진단)이 갖는다.
 framework, 기존 gateway task, trajectory와 session 저장, 공개 A1 request_dump writer는 이 보호의 범위 밖이다.
 renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거나 반환하지 않는다.
 
@@ -170,7 +170,7 @@ renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거�
 
 기존 본문 20,000 code point 상한과 golden의 두 해시, caption·notes·반복 사진·미사용 asset 허용은 보존한다.
 사진의 권한과 지문 대응은 호출자가 검증한다. compile의 파일 검사만으로 실제 provider의 사진 identity를 증명하지 않는다.
-합성 stdio·HTTP 검사는 Python mcp 2.0.0과 TypeScript SDK 1.32.2으로 수행한다.
+합성 stdio·HTTP 검사는 Python mcp 2.3.0과 TypeScript SDK 1.32.2으로 수행한다.
 
 로컬 합성 테스트는 잘못된 stdout과 JSONRPC·notification validation, callback 예외의 전후 본문 노출을 검사한다.
 요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 이 위험을 감수한다. 본문 없는 writer 는 운영에 연결하지 않은 채 2026-12-02 에 지웠고, 공식 설정 추적은 [본문 없는 요청 진단](../../../../hermes/docs/contract/runs-api.md#본문-없는-요청-진단)과 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
