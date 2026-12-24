@@ -158,7 +158,7 @@ export class LiveBrowser {
       ],
       { stdio: "ignore" },
     );
-    await until(() =>
+    await this.started("Chromium", this.chromium, () =>
       fetch(`http://127.0.0.1:${this.cdpPort}/json/version`).then(
         (r) => r.ok,
         () => false,
@@ -166,10 +166,38 @@ export class LiveBrowser {
     );
     this.dialogs = Dialogs.start(this.key, this.cdpPort);
     this.serve();
-    await until(async () => {
-      const ready = await this.call("ready", undefined).catch(() => null);
-      return ready?.result?.attached === true;
-    });
+    let last = "없음";
+    await this.started(
+      "서비스",
+      this.service,
+      async () => {
+        const ready = await this.call("ready", undefined).catch(() => null);
+        if (ready) last = JSON.stringify(ready);
+        return ready?.result?.attached === true;
+      },
+      () => ` 마지막 준비 답: ${last}, 오류 출력: ${this.output}`,
+    );
+  }
+
+  /**
+   * 띄운 프로세스가 준비될 때까지 기다린다. 뜨는 시간은 이 테스트가 보는 동작이 아니고 맥이 바쁘면 10초를 넘긴다.
+   * 살아 있는 동안은 넉넉히 기다리고, 죽었으면 바로 실패한다.
+   */
+  private started(
+    name: string,
+    child: ChildProcess,
+    ready: () => Promise<boolean>,
+    detail = () => "",
+  ) {
+    return until(
+      async () => {
+        if (child.exitCode !== null || child.signalCode !== null)
+          throw new Error(`${name}가 준비 전에 끝났다.${detail()}`);
+        return ready();
+      },
+      30_000,
+      () => `${name}의 준비(${detail()})`,
+    );
   }
 
   private serve() {
