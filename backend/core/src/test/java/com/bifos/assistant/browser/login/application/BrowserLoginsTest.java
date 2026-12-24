@@ -66,6 +66,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 넘기기마다 하나인 카드 로그인 진행 기록이 단계를 잇고, 끝나면 묻지 않고 저장하며, 값을 언제 지우는지 본다(docs/features/browser/in-chat-login/design.md
@@ -987,6 +989,90 @@ class BrowserLoginsTest {
 
         assertThat(done.notice()).isEqualTo("saved");
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 로그인한 뒤 2차 비밀번호나 PIN 처럼 다른 비밀번호 칸만 제출하면 앞서 낸 아이디와 비밀번호, 켠 유지를 그대로 저장한다")
+    void otherPasswordFieldKeepsEarlierValues() {
+        UUID key = UUID.randomUUID();
+        Consumer<JsonNode> screen = screenWatch(key);
+
+        screen.accept(submittedEvent(USER, SECRET, "login-field", true));
+        screen.accept(submittedEvent("", "482913", "pin-field", null));
+        // 어느 칸인지 모르는 제출도 같은 칸으로 보지 않는다
+        screen.accept(submittedEvent("", "482913", null, null));
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
+        assertSaved("다른 칸의 값이 앞서 낸 값을 바꿨다");
+        verify(keepRecords).kept(OWNER, ORIGIN, List.of("naver.com"));
+    }
+
+
+    @Test
+    @DisplayName("원격 화면에서 틀린 값을 낸 뒤 비밀번호 칸만 있는 재입력 화면에서 다시 내면 앞서 낸 아이디와 새 비밀번호를 저장한다")
+    void samePasswordFieldKeepsUsername() {
+        UUID key = UUID.randomUUID();
+        Consumer<JsonNode> screen = screenWatch(key);
+
+        screen.accept(submittedEvent(USER, "wrong", "login-field", null));
+        screen.accept(submittedEvent("", "wrong-again", "login-field", null));
+        screen.accept(submittedEvent("", SECRET, "login-field", null));
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
+        assertSaved("재입력한 비밀번호나 앞서 낸 아이디를 잃었다");
+    }
+
+
+    @Test
+    @DisplayName("카드로 아이디를 넣고 비밀번호를 원격 화면에서 낸 뒤 PIN 화면에서 제출해도 PIN 을 비밀번호로 저장하지 않는다")
+    void pinNeverReplacesPasswordOfCardUsername() {
+        UUID key = UUID.randomUUID();
+        LoginValues username = values("username", USER);
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), eq(username)))
+            .thenReturn(submittedJudged(LoginStep.UNKNOWN, form("https://nid.naver.com/pw", 2), submitted(LoginStep.USERNAME)));
+        CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, username));
+        Consumer<JsonNode> screen = screenWatch(key);
+
+        screen.accept(submittedEvent("", SECRET, "login-field", null));
+        screen.accept(submittedEvent("", "482913", "pin-field", null));
+
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("saved");
+        assertSaved("PIN 이 비밀번호를 바꿨다");
+    }
+
+
+    /** 원격 화면을 열고, 브라우저 서비스가 보낸 제출 사건을 그 감지에 넘기는 것을 돌려준다. 「다 했어요」 의 판단은 끝이다. */
+    private Consumer<JsonNode> screenWatch(UUID key) {
+        AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
+        when(watcher.watch(eq(browser(OWNER)), eq(tab), any())).thenAnswer(call -> {
+            onSubmit.set(call.getArgument(2));
+            return (Runnable)() -> {
+            };
+        });
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        return event -> LoginSubmitWatch.submitted(event, tab.loginHost(), onSubmit.get());
+    }
+
+
+    /** 브라우저 서비스가 보내는 제출 사건이다. {@code field} 와 {@code keep} 은 모르면 null 이다. */
+    private JsonNode submittedEvent(String username, String password, String field, Boolean keep) {
+        Map<String, Object> event = new HashMap<>(Map.of("type", "submitted", "host", tab.loginHost(),
+            "values", Map.of("username", username, "password", password)));
+        if (field != null) {
+            event.put("field", field);
+        }
+        if (keep != null) {
+            event.put("keep", keep);
+        }
+        return JsonMapper.builder().build().valueToTree(event);
+    }
+
+
+    /** 저장한 값이 {@link #USER} 와 {@link #SECRET} 하나인지 본다. 실패 출력에 값을 남기지 않는다. */
+    private void assertSaved(String failure) {
+        assertThat(savedValues.equals(List.of(USER + "/" + SECRET))).as(failure).isTrue();
     }
 
 

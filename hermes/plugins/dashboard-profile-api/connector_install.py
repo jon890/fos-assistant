@@ -1,7 +1,7 @@
 """플러그인 조회, 설치, 떼기와 MCP 서버 probe 요청을 검사한다."""
 
 from __future__ import annotations
-from .connector_guard import _binding_guard, _guard_support, _guard_hide_financial
+from .connector.guard.core import _binding_guard, _guard_support, _guard_hide_financial
 
 import asyncio
 import json
@@ -22,12 +22,12 @@ from .common import (
     logger,
 )
 
-from .connector_binding import (
+from .connector.binding.config import (
     _connector_bind_config,
 )
 
-from .connector_launch import _values_url_ok
-from .connector_remote import _remote_relay_url_ok
+from .connector.binding.launch import _values_url_ok
+from .connector.transport.remote import _remote_relay_url_ok
 
 from .connector_manifest import (
     _connector_manifest,
@@ -77,7 +77,7 @@ from .profiles import (
     _check_skills_list,
 )
 
-from .connector_output import (
+from .connector.binding.output import (
     _sandbox_connector_output_directory,
     _sandbox_prepare_connector_output,
 )

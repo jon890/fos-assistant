@@ -12,14 +12,6 @@ export function fetchNotifications(
   return fetch(`/api/notifications?${query}`, { cache: "no-store" });
 }
 
-export function markNotificationRead(id: string): Promise<Response> {
-  return fetch(`/api/notifications/${id}/read`, { method: "POST" });
-}
-
-export function markAllNotificationsRead(): Promise<Response> {
-  return fetch("/api/notifications/read-all", { method: "POST" });
-}
-
 /** 사용자 단위 SSE 를 연다. 끝나지 않는 응답이라 `signal` 로 끊는다. */
 export function openNotificationEvents(signal: AbortSignal): Promise<Response> {
   return fetch("/api/notifications/events", { cache: "no-store", signal });

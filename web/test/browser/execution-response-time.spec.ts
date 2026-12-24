@@ -76,12 +76,13 @@ const FULL = {
   measured: true,
   preparation: {
     waitMs: 0,
+    summaryMs: 250,
     saveMs: 12,
     contextMs: 30,
     memoryMs: 40,
     tierMs: 5,
     otherMs: 13,
-    totalMs: 100,
+    totalMs: 350,
   },
   sessions: [
     {
@@ -116,7 +117,9 @@ test("관리자 실행 상세에 준비 칸과 왕복 네 줄이 보이고 불�
   const prep = section.getByTestId("response-prep");
   await expect(prep).toContainText("기억 검색");
   await expect(prep).toContainText("40ms");
-  await expect(prep).toContainText("100ms");
+  await expect(prep).toContainText("대화 요약");
+  await expect(prep).toContainText("250ms");
+  await expect(prep).toContainText("350ms");
 
   const sessions = section.getByTestId("response-session");
   await expect(sessions).toHaveCount(2);

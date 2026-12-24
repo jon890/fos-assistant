@@ -424,6 +424,7 @@ test("입력창 위의 스킬 목록은 떠 있는 최근 대화로 단추보다
           agentCode: "career-fake",
           agentName: "커리어",
           skills: ["one", "two", "three", "four", "five"],
+          skillDescriptions: {},
         },
       ],
     }),
