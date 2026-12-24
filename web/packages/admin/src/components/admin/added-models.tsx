@@ -81,11 +81,6 @@ export function AddedModels({ category, lock, onSaved }: Props) {
         return;
       }
       onSaved(result.category);
-      // 이 칸을 모르는 앞 버전의 서버는 이름을 버리고도 성공으로 답한다
-      if (!result.category.addedModels.includes(added)) {
-        setMessage({ kind: "FAILED", text: FAILED });
-        return;
-      }
       setName("");
       setMessage({ kind: "DONE", text: `${added} 모델을 추가했어요.` });
     });

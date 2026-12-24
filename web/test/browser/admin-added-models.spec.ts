@@ -41,8 +41,6 @@ type Server = {
   hold: Promise<void> | null;
   /** 저장한 뒤의 읽기만 실패시킨다 */
   readFails: boolean;
-  /** 모델 이름 직접 추가를 모르는 앞 버전의 서버처럼 새 칸을 빼고 답한다 */
-  legacy: boolean;
 };
 
 const SONNET = {
@@ -112,22 +110,6 @@ function viewOf(server: Server) {
   };
 }
 
-/** 앞 버전의 서버가 내는 모양이다 */
-function legacyViewOf(server: Server) {
-  const added = new Set([
-    "modelLabel",
-    "source",
-    "modelsRead",
-    "runtimeVersion",
-    "addedModels",
-  ]);
-  return JSON.parse(
-    JSON.stringify(viewOf(server), (key, value) =>
-      added.has(key) ? undefined : value,
-    ),
-  );
-}
-
 function gate() {
   let open = () => {};
   const held = new Promise<void>((resolve) => {
@@ -145,7 +127,6 @@ async function serve(page: Page, initial: Partial<Server>): Promise<Server> {
     saves: [],
     hold: null,
     readFails: false,
-    legacy: false,
     ...initial,
   };
   await page.route(
@@ -154,7 +135,7 @@ async function serve(page: Page, initial: Partial<Server>): Promise<Server> {
       server.readFails
         ? route.fulfill({ status: 502, json: { code: "HERMES_UNAVAILABLE" } })
         : route.fulfill({
-            json: server.legacy ? legacyViewOf(server) : viewOf(server),
+            json: viewOf(server),
           }),
   );
   await page.route(
@@ -386,26 +367,6 @@ test("저장은 됐는데 다시 읽지 못하면 저장하지 못했다고 하�
     "저장했지만 바뀐 목록을 다시 읽지 못했어요. 화면을 새로고침해 주세요.",
   );
   expect(server.added).toEqual(["claude-opus-5-5"]);
-});
-
-test("새 칸을 모르는 앞 버전의 서버가 답해도 화면이 그려지고 단계를 저장할 수 있다", async ({
-  page,
-}) => {
-  const server = await serve(page, { legacy: true, listed: [SONNET] });
-  await page.goto("/admin/models");
-  const group = claude(page);
-  await expect(
-    group.getByLabel("Instant 모델").locator("option:checked"),
-  ).toHaveText("Sonnet 5.6 (claude-sonnet-5-6)");
-  await expect(
-    group.getByText("모델 목록을 읽지 못했어요.", { exact: false }),
-  ).toHaveCount(0);
-
-  await group.getByLabel("Instant 강도").selectOption("");
-  await expect(saveAll(page)).toBeDisabled();
-  await group.getByLabel("Instant 강도").selectOption("medium");
-  await saveAll(page).click();
-  await expect.poll(() => server.tiers[0].reasoningEffort).toBe("medium");
 });
 
 test("강도를 받지 않는 모델을 고르면 강도 칸 대신 강도 없음이 보이고 그대로 저장된다", async ({
