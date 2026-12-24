@@ -106,11 +106,19 @@ class HttpHermesConnectorUseTest {
         주문서 준비가 로그인에서 멈춤 | {"status":"HANDOFF","tab":"TAB1","need":"login"} | false
         주문서 준비가 예상 밖 화면에서 멈춤 | {"status":"HANDOFF","tab":"TAB1","need":"unexpected_page"} | false
         승인한 결제가 본인 인증에서 멈춤 | {"status":"AUTH_REQUIRED"} | false
+        누른 뒤 결과를 모름 | {"status":"UNKNOWN","tab":"TAB1"} | false
+        처음 보는 상태 | {"status":"SOMETHING_NEW"} | false
+        글이 아닌 상태 | {"status":null} | false
+        주문서를 읽음 | {"status":"READY","tab":"TAB1"} | true
+        주문서까지 채움 | {"status":"ORDER_SHEET_READY","tab":"TAB1"} | true
+        다른 주문서가 열림 | {"status":"SHEET_MISMATCH","tab":"TAB1"} | true
+        주문을 확인함 | {"status":"CONFIRMED","orderRef":"ORDER1"} | true
+        상태 칸이 없는 결과 | {"orderId":"ORDER1"} | true
         사이트의 값이 바뀜 | {"status":"CHANGED"} | true
         아직 주문서가 아님 | {"status":"NOT_SHEET","tab":"TAB1"} | true
         다른 화면으로 가야 함 | {"status":"NAVIGATE","tab":"TAB1"} | true
         """)
-    @DisplayName("상품 고르기와 승인한 실행은 사람이 할 화면에서 멈추면 알리지 않고, 사이트의 답을 읽었으면 알린다")
+    @DisplayName("상품 고르기와 승인한 실행은 사람이 할 화면에서 멈추거나 결과를 모르면 알리지 않고, 사이트의 답을 읽었으면 알린다")
     void purchaseStopsAreSilent(String scenario, String result, boolean used) {
         server.expect(ExpectedCount.times(2), anything())
             .andRespond(withSuccess("{\"ok\":true,\"result\":" + result + "}", MediaType.APPLICATION_JSON));

@@ -205,7 +205,7 @@ class RunTraceTest(base.PluginFixture):
         self.assertNotIn("합성결과표식", json.dumps([r["error_type"] for r in records], ensure_ascii=False))
 
     def test_stopped_for_human_is_sent_without_the_result(self):
-        """연결 거절과 로그인에서 멈춘 플러그인 호출은 넘겼다고 보내고, 정상 성공은 아니라고 보낸다. 결과 본문은 보내지 않는다."""
+        """연결 거절과 로그인에서 멈춘 플러그인 호출은 넘겼다고 보내고, 정상 성공은 아니라고 보낸다. 알 수 없으면 칸을 뺀다. 결과 본문은 보내지 않는다."""
         rejected = {"status": "HUMAN_ACTION_REQUIRED", "message": "합성결과표식",
                     "handoff": {"code": "TOKEN_REJECTED", "need": "connection"}}
         login = {"status": "HUMAN_ACTION_REQUIRED", "message": "합성결과표식",
@@ -226,6 +226,10 @@ class RunTraceTest(base.PluginFixture):
             ("정상 성공", hermes(done), False),
             ("감싼 정상 성공", wrap(hermes(done)), False),
             ("JSON 이 아닌 성공", "합성결과표식", False),
+            ("아주 긴 정상 성공", hermes({"text": "합성결과표식" + "x" * 70_000}), False),
+            ("아주 긴 연결 거절", hermes({**rejected, "message": "합성결과표식" + "x" * 70_000}), None),
+            ("잘려서 풀 수 없는 연결 거절", hermes(rejected)[:-5], None),
+            ("글이 아닌 결과", {"content": "합성결과표식"}, None),
         ]
         server = self.serve()
         for _, result, _ in cases:
@@ -239,8 +243,8 @@ class RunTraceTest(base.PluginFixture):
         self.assertEqual(len(records), len(cases))
         for (name, _, expected), record in zip(cases, records):
             with self.subTest(name):
-                self.assertEqual(set(record), BODY_FIELDS | {"handed_off"})
-                self.assertIs(record["handed_off"], expected)
+                self.assertEqual(set(record), BODY_FIELDS | (set() if expected is None else {"handed_off"}))
+                self.assertIs(record.get("handed_off"), expected)
         self.assertNotIn("합성결과표식", json.dumps(server.bodies, ensure_ascii=False))
 
     def test_tool_describe_sends_the_described_tool_names(self):

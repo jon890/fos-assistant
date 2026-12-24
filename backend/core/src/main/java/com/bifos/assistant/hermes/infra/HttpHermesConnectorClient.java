@@ -53,8 +53,9 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private static final String ENABLED = "enabled";
     private static final String RESTART_REQUIRED = "restart_required";
     private static final String TOOL = "tool";
-    /** 주문서 준비가 로그인이나 예상 밖 화면에서, 승인한 결제가 본인 인증에서 멈춘 결과의 {@code status} 다. */
-    private static final Set<String> PURCHASE_STOPS = Set.of("HANDOFF", "AUTH_REQUIRED");
+    /** 구매 도구가 사이트에 접속해 답을 읽었다는 뜻의 {@code status} 다. 여기 없는 상태는 끝났는지 알 수 없는 것으로 본다. */
+    private static final Set<String> PURCHASE_ANSWERS = Set.of(
+        "READY", "NAVIGATE", "NOT_SHEET", "CHANGED", "SHEET_MISMATCH", "ORDER_SHEET_READY", "CONFIRMED");
     private static final int HTTP_CONFLICT = 409;
     private static final int HTTP_UNAUTHORIZED = 401;
     /** 실행 경로의 읽기 제한이다. 대시보드의 실행 제한 60초보다 길어야 대시보드가 내는 시간 초과 응답을 받는다. */
@@ -201,13 +202,14 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
 
     /**
-     * 구매 도구의 결과를 알린다. 주문서 준비와 승인한 결제는 사람이 할 화면에서 멈추면 {@link CallResult#handedOff} 와 다른 모양
-     * ({@link #PURCHASE_STOPS})을 낸다. 다른 도구의 {@code status} 는 뜻이 달라 이 두 경로에서만 본다. {@code CHANGED},
-     * {@code NOT_SHEET}, {@code NAVIGATE} 는 사이트에 접속해 답을 읽은 것이라 사용이다.
+     * 구매 도구의 결과를 알린다. 주문서 준비와 승인한 결제는 멈추거나 결과를 모를 때도 오류가 아닌 {@code status}({@code HANDOFF},
+     * {@code AUTH_REQUIRED}, {@code UNKNOWN})를 낸다. 새 상태를 잘못 세지 않게 {@link #PURCHASE_ANSWERS} 만 사용으로 본다.
+     * 상품 카드 원문과 증권 주문처럼 {@code status} 칸이 없는 성공도 사용이다. 다른 도구의 {@code status} 는 뜻이 달라 이 두 경로에서만 본다.
      */
     private CallResult usedInPurchase(String profile, String connectorId, CallResult result) {
-        boolean stopped = result.ok() && result.result() != null && PURCHASE_STOPS.contains(result.result().path("status").asString(""));
-        return stopped ? result : used(profile, connectorId, result);
+        boolean answered = result.result() == null || !result.result().has("status")
+            || PURCHASE_ANSWERS.contains(result.result().path("status").asString(""));
+        return answered ? used(profile, connectorId, result) : result;
     }
 
 

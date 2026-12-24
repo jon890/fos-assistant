@@ -394,7 +394,7 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 
 **성공한 도구에서도 보내는 예외는 도구 설명 읽기의 이름 목록이다.** 1.31.0 부터다. `tool_describe` 기록에만 `names` 인자의 도구 이름을 `described_tool_names` 로 보낸다. Hermes 처럼 글 하나는 한 개짜리 목록으로 보고, 앞뒤 공백을 지우고 겹친 이름은 한 번만 둔다. 모델이 넣은 인자라 `[A-Za-z0-9_.:-]` 128자까지의 이름만 보내고 나머지 글은 버린다. 앞에서부터 10개(Hermes 가 한 번에 받는 수)까지 보낸다. 다른 도구의 기록에는 이 칸이 없다.
 
-**성공한 MCP 도구의 기록에는 사람에게 넘기고 멈췄는지를 `handed_off` 로 보낸다.** 1.41.0 부터다. 플러그인은 연결 거절, 로그인, 보안문자에서 멈추면 오류가 아닌 결과를 내므로 `status` 만으로는 끝난 호출과 구분되지 않는다. 결과의 `status` 가 `HUMAN_ACTION_REQUIRED` 이거나 `handoff` 객체가 있으면 참이고, 로그인 안내(`[다시 로그인]`, `[로그인 카드]`)로 바뀐 결과도 참이다. 참과 거짓만 보내고 결과 본문은 보내지 않는다. Control Plane 은 이 칸이 거짓일 때만 연결의 [마지막 사용 시각](../../../docs/features/connectors/connector/flow.md#마지막-사용-시각)으로 센다. 칸이 없으면 끝났는지 알 수 없어 세지 않으므로, 이 버전을 올리기 전에는 대화의 사용 시각이 남지 않는다.
+**성공한 MCP 도구의 기록에는 사람에게 넘기고 멈췄는지를 `handed_off` 로 보낸다.** 1.41.0 부터다. 플러그인은 연결 거절, 로그인, 보안문자에서 멈추면 오류가 아닌 결과를 내므로 `status` 만으로는 끝난 호출과 구분되지 않는다. 결과의 `status` 가 `HUMAN_ACTION_REQUIRED` 이거나 `handoff` 객체가 있으면 참이고, 로그인 안내(`[다시 로그인]`, `[로그인 카드]`)로 바뀐 결과도 참이다. 결과가 글이 아니거나, 두 글자(`HUMAN_ACTION_REQUIRED`, `handoff`) 가운데 하나가 있는데 65,536자를 넘거나 JSON 으로 풀 수 없으면 칸을 보내지 않는다. 참과 거짓만 보내고 결과 본문은 보내지 않는다. Control Plane 은 이 칸이 거짓일 때만 연결의 [마지막 사용 시각](../../../docs/features/connectors/connector/flow.md#마지막-사용-시각)으로 센다. 칸이 없으면 끝났는지 알 수 없어 세지 않으므로, 이 버전을 올리기 전에는 대화의 사용 시각이 남지 않는다.
 
 **그 밖에 결과는 오류 종류를 고를 때만 본다.** 1.20.0 부터다. Hermes 는 결과로 판정한 실패의 종류를 모두 `tool_error` 로 넘긴다. 그래서 종류가 비었거나 `tool_error` 이면 아래 칸에서 코드를 찾아 오류 종류로 보낸다. 코드는 영문자로 시작하는 64자까지의 `[A-Za-z0-9_.:-]` 만 받는다. 모양이 틀리면 Hermes 의 값을 그대로 둔다. 예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 바꾸지 않는다.
 
@@ -414,7 +414,7 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `run-trace` 로 바꾼 것(`/internal/hermes/run-trace`). http(s) 가 아니거나 없으면 보내지 않는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>`. 토큰이 없으면 보내지 않는다 |
 | 본문 | `{"v": 1, "records": [...]}`. 한 요청에 기록 100개, 오류 글과 인자 합 UTF-8 256KB 까지. 그보다 큰 기록 하나는 혼자 보낸다 |
-| 기록 | `kind`(`"tool"`), `session_id`, `root_session_id`, `tool_call_id`(코드 실행 안의 호출처럼 없으면 빈 글), `tool_name`, `duration_ms`(0 이면 null), `status`, `error_type`, `error_message`(실패한 기록만, 65,537자까지), `ended_at`(초 단위 실수), `sig`. `tool_describe` 기록에는 `described_tool_names`(읽은 도구 이름 목록, 비면 빈 목록)가 더 붙는다. 성공한 MCP 도구의 기록에는 `handed_off`(참이나 거짓)가 더 붙는다 |
+| 기록 | `kind`(`"tool"`), `session_id`, `root_session_id`, `tool_call_id`(코드 실행 안의 호출처럼 없으면 빈 글), `tool_name`, `duration_ms`(0 이면 null), `status`, `error_type`, `error_message`(실패한 기록만, 65,537자까지), `ended_at`(초 단위 실수), `sig`. `tool_describe` 기록에는 `described_tool_names`(읽은 도구 이름 목록, 비면 빈 목록)가 더 붙는다. 성공한 MCP 도구의 기록에는 `handed_off`(참이나 거짓, 알 수 없으면 칸이 없다)가 더 붙는다 |
 | 서명할 글 | `v1-run-trace`, `kind`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. key 는 `_fos_ctx` 와 같다 |
 | 답 | 202 와 `{"accepted": n}`. 틀린 기록만 버린다. plugin 은 답을 읽지 않는다 |
 | 제한 시간 | `SEND_TIMEOUT`(3초). 한 번만 보낸다 |

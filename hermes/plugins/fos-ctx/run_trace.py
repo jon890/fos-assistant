@@ -132,7 +132,8 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
     """hook 인자에서 보낼 칸만 뽑는다. 루트 session 과 서명은 보내는 스레드가 채운다.
 
     `tool_describe` 기록에만 `described_tool_names` 를 더한다. 실패한 기록에는 인자를 JSON 글로 `arguments` 에 더한다.
-    성공한 기록의 인자는 읽지 않는다. 성공한 MCP 도구의 기록에는 넘기고 멈췄는지를 `handed_off` 로 더한다. 결과 본문은 넣지 않는다.
+    성공한 기록의 인자는 읽지 않는다. 성공한 MCP 도구의 기록에는 넘기고 멈췄는지를 `handed_off` 로 더하고,
+    알 수 없으면 칸을 뺀다. 결과 본문은 넣지 않는다.
     """
     status = status if isinstance(status, str) and status else "ok"
     failed = status != "ok"
@@ -161,26 +162,29 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
         if arguments is not None:
             record["arguments"] = arguments
     elif isinstance(tool_name, str) and tool_name.startswith(MCP_PREFIX):
-        record["handed_off"] = stopped_for_human(result)
+        handed_off = stopped_for_human(result)
+        if handed_off is not None:
+            record["handed_off"] = handed_off
     return record
 
 
-def stopped_for_human(result) -> bool:
-    """오류가 아닌 결과가 사람에게 넘기고 멈춘 것인가. 요청한 일은 끝나지 않았다.
+def stopped_for_human(result):
+    """오류가 아닌 결과가 사람에게 넘기고 멈춘 것인가. 요청한 일은 끝나지 않았다. 알 수 없으면 None 이다.
 
     Control Plane 의 `CallResult.handedOff` 와 같은 기준이다. 에이전트 루프는 `transform_tool_result` 가 바꾼 결과를 주고
     그 밖의 호출은 원래 결과를 주므로, 감싼 글과 로그인 안내로 바뀐 글도 읽는다.
     """
-    if not isinstance(result, str) or len(result) > RESULT_SCAN_LIMIT:
-        return False
+    if not isinstance(result, str):
+        return None
     if result in (RELOGGED_RESULT, LOGIN_CARD_RESULT):
         return True
     # 성공한 결과는 대부분 여기서 끝난다. JSON 을 매번 풀지 않는다.
     if HUMAN_ACTION_REQUIRED not in result and "handoff" not in result:
         return False
-    outer = _json_object(_unwrap_external_data(result))
+    # 넘기기로 보이는 글자가 있는데 너무 길거나 풀 수 없으면 끝났다고 보지 않는다.
+    outer = _json_object(_unwrap_external_data(result)) if len(result) <= RESULT_SCAN_LIMIT else None
     if outer is None:
-        return False
+        return None
     payload = _json_object(outer["result"]) if isinstance(outer.get("result"), str) else outer
     return payload is not None and (payload.get("status") == HUMAN_ACTION_REQUIRED or isinstance(payload.get("handoff"), dict))
 
