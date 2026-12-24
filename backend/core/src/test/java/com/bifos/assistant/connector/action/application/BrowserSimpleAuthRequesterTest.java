@@ -14,6 +14,8 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
@@ -202,5 +204,33 @@ class BrowserSimpleAuthRequesterTest {
         assertThat(requester.request(USER, 99L, TAB, REQUEST, null).status()).isEqualTo(SimpleAuthRequests.REQUESTED);
 
         verify(screens, never()).judge(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("열린 카드로 도구를 다시 부르면 카드의 지금 단계로 답해, 이미 요청한 카드에 본인 정보를 넣어 달라고 하지 않는다")
+    void answersWithCurrentCardStep() {
+        ConnectorAction existing = mock(ConnectorAction.class);
+        when(existing.handoff()).thenReturn(mock(ActionHandoff.class));
+        when(existing.userId()).thenReturn(7L);
+        when(existing.publicId()).thenReturn(handoff);
+        when(actions.findByDedupeKey(anyString())).thenReturn(Optional.of(existing));
+
+        assertThat(statusAt(Step.FORM, null)).isEqualTo("simple_auth_requested");
+        assertThat(statusAt(Step.APPROVAL, null)).isEqualTo("approval_requested");
+        assertThat(statusAt(Step.APPROVAL, "unsure")).isEqualTo("approval_unconfirmed");
+        assertThat(statusAt(Step.EXPIRED, "unsure")).isEqualTo("approval_unconfirmed");
+        assertThat(statusAt(Step.EXPIRED, "expired")).isEqualTo("approval_expired");
+        assertThat(statusAt(Step.DONE, "saved")).isEqualTo("simple_auth_ended");
+        assertThat(statusAt(Step.SCREEN, null)).isEqualTo("remote_screen");
+
+        verify(auths, never()).auto(any(), any(), any(), any(), any(), any());
+    }
+
+
+    private String statusAt(Step step, String notice) {
+        when(auths.known(7L, handoff)).thenReturn(Optional.of(
+            new SimpleAuthCardState("example.com", "예시", step, List.of(), List.of(), null, false, notice, null)));
+        return requester.request(USER, 99L, TAB, REQUEST, null).status();
     }
 }

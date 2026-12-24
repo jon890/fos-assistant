@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -131,9 +132,23 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
-    /** 같은 실행과 탭으로 적은 줄이 있으면 그 카드의 상태다. */
+    /** 같은 실행과 탭으로 적은 줄이 있으면 그 카드의 지금 상태다. */
     private Optional<String> existing(String dedupeKey) {
-        return actions.findByDedupeKey(dedupeKey).map(action -> action.handoff() != null && action.handoff().closedAt() == null ? REQUESTED : CLOSED);
+        return actions.findByDedupeKey(dedupeKey).map(action -> action.handoff() != null && action.handoff().closedAt() == null
+            ? auths.known(action.userId(), action.publicId()).map(BrowserSimpleAuthRequester::statusOf).orElse(REQUESTED) : CLOSED);
+    }
+
+
+    /** 열린 카드의 지금 단계에 맞는 상태다. 이미 요청한 카드에 본인 정보를 넣어 달라고 하지 않게 한다. */
+    private static String statusOf(SimpleAuthCardState card) {
+        boolean unsure = SimpleAuths.UNSURE.equals(card.notice());
+        return switch (card.step()) {
+            case FORM -> REQUESTED;
+            case APPROVAL -> unsure ? UNCONFIRMED : APPROVAL;
+            case EXPIRED -> unsure ? UNCONFIRMED : EXPIRED;
+            case DONE -> ENDED;
+            case SCREEN -> REMOTE;
+        };
     }
 
 

@@ -12,10 +12,14 @@ import java.util.Optional;
 public interface SimpleAuthRequests {
     /** 카드를 띄웠거나 같은 실행이 같은 탭으로 띄운 카드가 아직 열려 있다. */
     String REQUESTED = "simple_auth_requested";
-    /** 카드를 띄우고 저장한 본인 정보로 인증 요청까지 했다. 사람은 휴대폰에서 승인만 하면 된다. */
+    /** 카드에서 인증 요청까지 했다. 사람은 휴대폰에서 승인만 하면 된다. */
     String APPROVAL = "approval_requested";
-    /** 카드를 띄우고 저장한 본인 정보로 요청하다 응답을 잃어 요청이 갔는지 모른다. 다시 요청하지 않고 사람이 휴대폰을 확인한다. */
+    /** 카드에서 요청하다 응답을 잃어 요청이 갔는지 모른다. 다시 요청하지 않고 사람이 휴대폰을 확인한다. */
     String UNCONFIRMED = "approval_unconfirmed";
+    /** 요청은 갔지만 승인을 받지 못한 채 카드가 끝났다. */
+    String EXPIRED = "approval_expired";
+    /** 카드가 화면이 넘어간 것을 봤다. 곧 닫혀 비서가 이어 간다. */
+    String ENDED = "simple_auth_ended";
     /** 화면에 카드가 받지 못하는 칸이 있어 원격 화면의 로그인 카드를 띄웠다. */
     String REMOTE = "remote_screen";
     /** 비서가 적은 요소가 그 화면에 없거나 종류가 맞지 않는다. */
@@ -41,7 +45,7 @@ public interface SimpleAuthRequests {
 
 
     /**
-     * 같은 실행이 같은 탭으로 띄운 간편인증 카드가 있으면 그 카드의 상태({@link #REQUESTED} 나 {@link #CLOSED})다. 여는 항목을 서버가 대신 누르기 전에 본다.
+     * 같은 실행이 같은 탭으로 띄운 간편인증 카드가 있으면 그 카드의 지금 단계에 맞는 상태다. 닫혔으면 {@link #CLOSED} 다. 여는 항목을 서버가 대신 누르기 전에 본다.
      * 카드가 이미 있으면 누르지 않는다.
      */
     Optional<String> entryCard(CurrentUser user, Long originExecutionId, String tabId);
@@ -51,7 +55,7 @@ public interface SimpleAuthRequests {
      * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목을 서버가 대신 눌러 열지 못했을 때의 요청이다(chat-service-connection 설계 「PR8 간편인증
      * 카드」 의 「여는 항목 요청」, 설계 DECISION14). 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘긴다.
      *
-     * @return {@link #REQUESTED}, {@link #CLOSED}, {@link #REMOTE}, {@link #NO_CONVERSATION} 이나 원격 화면 카드가 줄 없이 끝난 {@link BrowserLoginRequests} 의 상태
+     * @return 이미 있는 카드의 상태({@link #entryCard}), {@link #REMOTE}, {@link #NO_CONVERSATION} 이나 원격 화면 카드가 줄 없이 끝난 {@link BrowserLoginRequests} 의 상태
      */
     String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide);
 }

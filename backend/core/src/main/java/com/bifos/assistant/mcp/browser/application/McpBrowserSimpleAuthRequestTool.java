@@ -207,12 +207,17 @@ public class McpBrowserSimpleAuthRequestTool {
         body.put("status", status);
         switch (status) {
             case SimpleAuthRequests.REQUESTED -> body.put("message", "대화에 간편인증 카드를 띄웠다. " + WAIT + " 카드에서 본인 정보를 넣고 휴대폰 앱에서 승인해 달라고 알린다.");
-            case SimpleAuthRequests.APPROVAL -> body.put("message", "저장한 본인 정보로 인증을 요청했고 대화에 카드를 띄웠다. " + WAIT + " 휴대폰 앱에서 승인해 달라고 알린다.");
-            case SimpleAuthRequests.UNCONFIRMED -> body.put("message", "저장한 본인 정보로 인증을 요청하다 응답이 끊겨 요청이 갔는지 확인하지 못했다. 대화에 카드를 띄웠다. " + WAIT
+            case SimpleAuthRequests.APPROVAL -> body.put("message", "인증을 요청했고 대화에 카드를 띄웠다. " + WAIT + " 휴대폰 앱에서 승인해 달라고 알린다.");
+            case SimpleAuthRequests.UNCONFIRMED -> body.put("message", "인증을 요청하다 응답이 끊겨 요청이 갔는지 확인하지 못했다. 대화에 카드를 띄웠다. " + WAIT
                 + " 요청했다고 말하지 않고, 확인하지 못했으니 휴대폰에 인증 요청이 왔는지 봐 달라고 알린다. 인증을 다시 요청하지 않는다.");
+            case SimpleAuthRequests.EXPIRED -> body.put("message", "인증을 요청했지만 승인을 받지 못한 채 카드가 끝났다. 승인을 받지 못했다고 알리고, "
+                + "다시 하려면 한 번 더 부탁해 달라고 한다. 인증을 다시 요청하지 않는다.");
+            case SimpleAuthRequests.ENDED -> body.put("message", "인증을 요청한 화면이 넘어가 카드가 곧 닫힌다. 끝났다고 말하지 않는다. 카드가 닫히면 이어 가라는 메시지가 온다.");
             case SimpleAuthRequests.REMOTE, BrowserLoginRequests.REQUESTED -> {
                 body.put("message", "화면에서 직접 하는 로그인 카드를 띄웠다. " + WAIT + " 카드에서 화면을 열어 직접 인증해 달라고 알린다.");
-                body.put("reason", result.reason());
+                if (result.reason() != null) {
+                    body.put("reason", result.reason());
+                }
             }
             case BrowserLoginRequests.RELOGGED, BrowserLoginRequests.REFRESHED -> body.put("message",
                 "화면을 새로 고쳤다. browser_page_read 로 지금 화면을 다시 읽고 이어 간다.");

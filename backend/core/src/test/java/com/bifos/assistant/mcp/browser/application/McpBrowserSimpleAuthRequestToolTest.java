@@ -227,6 +227,21 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("이미 끝난 카드로 다시 부르면 실패가 아니라 카드의 상태를 알리고, 마쳤다고 하거나 다시 요청하게 하지 않는다")
+    void tellsEndedCard() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null))
+            .thenReturn(new SimpleAuthResult("approval_expired"), new SimpleAuthResult("simple_auth_ended"), new SimpleAuthResult("remote_screen"));
+        var args = new SimpleAuthCall(request, null);
+
+        assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "승인을 받지 못했다고 알리고", "다시 요청하지 않는다");
+        assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "끝났다고 말하지 않는다");
+        assertThat(call.tool.request(call.caller, args).toString()).contains("isError=false", "remote_screen").doesNotContain("reason");
+    }
+
+
+    @Test
     @DisplayName("간편인증 도구 응답과 실행 기록에 카드 상태와 원격 판정만 남기고 안내 원문을 빼둔다")
     void recordsOnlyCardDecision() {
         EntryCall call = new EntryCall();
