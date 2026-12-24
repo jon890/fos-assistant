@@ -14,7 +14,7 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
 3. 공용 모델 계정(Codex, Grok)을 연결한다(아래 "모델 계정"). `up` 을 다시 돌리지 않아도 된다.
 4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면은 `node infra/local/local-stack.ts open` 으로 연다. Google 로 로그인하려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
-5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣고 관리자 "모델" 화면에서 Claude 범주를 켠다.
+5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣는다. Claude 범주는 `up` 이 켜 둔다(아래 표).
 
 `up` 은 빈 DB 에서도 실제 모델로 돌 수 있게 아래를 맞춘다. 이미 있는 값은 건드리지 않는다.
 
@@ -22,6 +22,7 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 | --- | --- |
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 에이전트 profile 은 이 절을 물려받지 않고 설정 틀의 `fos-unselected` 를 쓴다 |
 | 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. 쓸 수 있는 공용 계정이 없으면 비워 두고, 로그인하거나 한도가 풀리면 감시가 채운다(아래 "모델 계정") |
+| Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
 Control Plane 이 뜬 뒤 첫 관리자가 등록될 때까지 기다린다. 관리 API 를 끝내 부르지 못하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
@@ -265,7 +266,9 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
   node infra/local/local-stack.ts login grok
   ```
 
-- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 기본 슬롯 web 설정의 "AI 구독" 에 넣는다. 한 번도 정하지 않은 Claude 범주는 감시가 켠다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)).
+- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 기본 슬롯 web 설정의 "AI 구독" 에 넣는다. 한 번도 정하지 않은 Claude 범주는 `up` 이나 감시가 켜고 단계를 채운다. 관리자 화면에서 정한 값은 다시 덮지 않는다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)).
+  - 화면과 결제 내역 판정은 이 범주의 Instant 를 쓴다. 운영과 다른 모델이면 로컬에서 통과한 판정이 운영에서 틀릴 수 있어 이름을 고정한다.
+  - 슬롯에 설치한 Claude Code 의 모델 목록에 그 이름이 없으면 다른 모델로 채우지 않는다. `up` 은 스택을 띄운 뒤 까닭을 알리며 실패로 끝나고, 회귀 실행은 돌기 전에 멈춘다. `up` 이 끝날 때까지 목록을 읽지 못했으면 감시가 다음 주기에 다시 보고, 까닭은 `status` 와 데이터 자리의 `logs/provider-route.log` 에 남긴다.
 
 ### 한도에 걸리거나 쉬게 하면 다른 provider 로 바꾼다
 

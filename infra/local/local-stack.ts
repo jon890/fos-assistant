@@ -113,7 +113,7 @@ import {
   LOCAL_PROVIDERS,
   describeRoute,
   readRested,
-  restBlocker,
+  routeBlocker,
   restProblem,
   restSlotReport,
   setRested,
@@ -1845,7 +1845,7 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   else await ensureModelRoute();
   if (services.length === 0) await restoreExistingSandboxDefaults();
   // 토큰을 넣을 화면이 떠 있어야 하므로 다 띄운 뒤에 멈춘다
-  const problem = restedModelProblem();
+  const problem = modelRouteProblem();
   if (problem)
     throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
   pruneImages(DOCKER_PRUNE_STEPS);
@@ -2031,7 +2031,7 @@ function startRouteWatch(): void {
   closeSync(out);
 }
 
-/** 한 번 맞춘다. 실패하면 까닭만 알린다. 쉬게 함이 맞춰지지 않은 것은 restedModelProblem 이 잡는다. */
+/** 한 번 맞춘다. 실패하면 까닭만 알린다. 돌면 안 되는 상태는 modelRouteProblem 이 잡는다. */
 async function trySyncModelRoute(): Promise<void> {
   try {
     await syncModelRoute(routePaths(), log);
@@ -2066,9 +2066,9 @@ export async function ensureModelRoute(): Promise<void> {
   else if (resting) await trySyncModelRoute();
 }
 
-/** 쉬게 함 때문에 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
-export function restedModelProblem(): string | undefined {
-  return restBlocker(routePaths());
+/** 모델이 맞지 않아 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
+export function modelRouteProblem(): string | undefined {
+  return routeBlocker(routePaths());
 }
 
 /** 설정 파일은 모든 슬롯이 함께 쓴다. 읽기부터 이름 바꾸기까지 잠가, 겹친 `rest` 가 먼저 저장한 것을 지우지 않게 한다. */
