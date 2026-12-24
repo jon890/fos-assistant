@@ -779,6 +779,72 @@ test("큰 보기에서 지우면 목록에서 빠지고 다음 사진, 마지막
   await expect(page.getByText("아직 사진이 없어요")).toBeVisible();
 });
 
+test("지우지 못한 까닭은 확인 창 안에 보이고, 다시 누르거나 창을 닫으면 사라진다", async ({
+  page,
+}) => {
+  await fixBrowserTime(page, NOW);
+  const { deleted } = await fakeList(page, {
+    items: [photo(40, { title: "첫째" }), photo(39, { title: "둘째" })],
+  });
+  let failure: "server" | "network" | null = "server";
+  let hold: Promise<void> | null = null;
+  await page.route(/\/api\/artifact-vault\/\d+$/, async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    await hold;
+    if (failure === "network") return route.abort("internetdisconnected");
+    if (failure === "server")
+      return route.fulfill({
+        status: 503,
+        json: { code: "ARTIFACT_VAULT_UNAVAILABLE", message: "x" },
+      });
+    return route.fallback();
+  });
+  await page.goto("/files?view=photos");
+  await photos(page).first().getByRole("button").click();
+  await viewer(page).getByRole("button", { name: "지우기" }).click();
+  const dialog = page.getByRole("alertdialog");
+  const confirm = dialog.getByRole("button", { name: "지우기" });
+  // 창 뒤의 화면은 aria-hidden 이라 역할로 찾히지 않는다. 숨은 것까지 세어 옛 안내가 남지 않았는지 본다.
+  const behind = page
+    .getByTestId("my-files")
+    .getByRole("alert", { includeHidden: true });
+
+  await test.step("서버 오류", async () => {
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(behind).toHaveCount(0);
+  });
+
+  await test.step("다시 누르면 앞 안내를 비우고, 연결 실패도 창 안에 보인다", async () => {
+    failure = "network";
+    const canRespond = Promise.withResolvers<void>();
+    hold = canRespond.promise;
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    canRespond.resolve();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "지우지 못했어요. 다시 시도해 주세요.",
+    );
+  });
+
+  await test.step("취소하고 다시 열면 앞 안내가 없다", async () => {
+    await dialog.getByRole("button", { name: "취소" }).click();
+    await expect(dialog).toHaveCount(0);
+    await viewer(page).getByRole("button", { name: "지우기" }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+
+  await test.step("성공하면 창이 닫히고 옛 안내가 목록에 남지 않는다", async () => {
+    failure = null;
+    await confirm.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(photos(page)).toHaveCount(1);
+    await expect(behind).toHaveCount(0);
+    expect(deleted).toEqual([40]);
+  });
+});
+
 test("링크로 들어오면 그림은 사진 탭의 큰 보기, PDF 는 파일 탭의 미리보기로 열리고 그 탭을 기억하지 않는다", async ({
   page,
 }) => {
