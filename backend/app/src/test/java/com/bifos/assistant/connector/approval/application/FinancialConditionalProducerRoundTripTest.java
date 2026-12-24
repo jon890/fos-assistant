@@ -62,7 +62,7 @@ class FinancialConditionalProducerRoundTripTest extends UntimedPrepareTestBase {
 
     @Override
     String pluginScript() {
-        return "conditional_plugin_http.py";
+        return "untimed_conditional_plugin.py";
     }
 
 
@@ -259,7 +259,7 @@ class FinancialConditionalProducerRoundTripTest extends UntimedPrepareTestBase {
     void slowPrepareStoresNothing() throws Exception {
         restoreReadTimeout();
         configure("slow-prepare");
-        // 준비 제한이 없으면 대역 SDK 의 요청 제한이 뒤늦게 걸려 PREPARE_TOOL 로 끝난다.
+        // 읽기 제한이 없으면 대역 SDK 의 요청 제한이 뒤늦게 걸려 PREPARE_TOOL 로 끝난다.
         assertThatThrownBy(() -> request(CREATE, model(CREATE))).isInstanceOfSatisfying(FinancialPrepareRejected.class,
             rejected -> assertThat(rejected.stage()).isEqualTo(FinancialPrepareStage.PREPARE_HTTP));
         // 늦게 끝난 준비 결과도 받을 쪽이 없다. 대역이 답을 마칠 때까지 기다린 뒤 다시 센다.

@@ -8,14 +8,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestClient;
 
 /**
- * 준비에 걸린 시간과 관계없는 금융 왕복 검사의 준비다. 준비 HTTP 가 제품의 읽기 제한 2초를 넘겨도 결과가 같게 한다.
+ * 준비에 걸린 시간과 관계없는 금융 왕복 검사의 준비다. 느린 컴퓨터에서 준비가 제품의 2초 제한을 넘겨도 결과가 같게 한다.
  *
- * <p>제품의 읽기 제한은 밖에서 값을 받지 않아 이 검사의 클라이언트에서만 늘린다. 대시보드 plugin 이 준비 자식에 거는 2초는 늘리지 않으므로
- * 자식이 2초를 넘기면 여전히 실패한다. 제품의 두 제한은 {@link FinancialPrepareTimeLimitTest} 가 본다.
+ * <p>제한은 Control Plane 의 준비 HTTP 와 대시보드 plugin 두 곳에 있고, 둘 다 밖에서 값을 받지 않는다. 제품 코드를 바꾸지 않고 이 검사의
+ * 클라이언트와 plugin 프로세스({@code untimed_prepare.py})에서만 늘린다. 제품의 두 제한은 {@link FinancialPrepareTimeLimitTest} 가 본다.
  */
 abstract class UntimedPrepareTestBase extends FinancialConnectorTestBase {
     private static final String PREPARE_CLIENT = "prepareClient";
-    private static final Duration UNTIMED = Duration.ofSeconds(30);
+    private static final Duration UNTIMED = Duration.ofSeconds(35);
     private Object productPrepareClient;
 
 
@@ -28,7 +28,13 @@ abstract class UntimedPrepareTestBase extends FinancialConnectorTestBase {
     }
 
 
-    /** 준비 HTTP 의 읽기 제한을 늘린다. */
+    @Override
+    String pluginScript() {
+        return "untimed_producer_plugin.py";
+    }
+
+
+    /** 준비 HTTP 의 읽기 제한을 plugin 쪽 제한(30초)보다 길게 늘린다. */
     static void liftReadTimeout(HttpHermesConnectorClient client) {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));
@@ -37,7 +43,7 @@ abstract class UntimedPrepareTestBase extends FinancialConnectorTestBase {
     }
 
 
-    /** 이 검사만 준비 HTTP 를 제품의 읽기 제한으로 되돌린다. */
+    /** 이 검사만 준비 HTTP 를 제품의 읽기 제한으로 되돌린다. plugin 쪽 제한은 늘린 그대로라 읽기 제한만 걸린다. */
     void restoreReadTimeout() {
         ReflectionTestUtils.setField(client, PREPARE_CLIENT, productPrepareClient);
     }
