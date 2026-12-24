@@ -91,7 +91,7 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated, L
     }
 
 
-    /** 읽은 화면의 주소를 결과에 넣는다. 결제 화면과 본인 확인 화면의 주소는 주지 않는다. */
+    /** 읽은 화면의 주소를 결과에 넣는다. 결제 화면의 주소는 주지 않는다. */
     public static void putScreen(Map<String, Object> body, ScreenRead screen) {
         if (closed(screen.read())) {
             body.put(URL_WITHHELD, true);
@@ -108,7 +108,7 @@ public record PageLinks(List<Map<String, Object>> elements, boolean truncated, L
 
 
     private static boolean closed(PageRead read) {
-        return read.paymentScreen() || read.authenticationRequired();
+        return read.paymentScreen();
     }
 
 

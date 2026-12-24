@@ -299,7 +299,7 @@ class McpBrowserActGrantTest {
         when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
         assertThat(tools.paymentTab(caller, "current").refusal()).isNotNull();
-        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
+        assertThat(tools.screenTarget(caller, "current", false).refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
         when(purchase.usesChoice(caller)).thenReturn(true);
         assertThat(tools.choiceVerification(caller, "current").refusal()).isNotNull();
         verify(tabs, atLeast(3)).readLeavingAlerts(eq(browserKey), any(), any());

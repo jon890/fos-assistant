@@ -383,30 +383,33 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         if (order == null) {
             return !gate.delegated(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class)).refused();
         }
-        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
-        return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
+        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true);
+        boolean sent = !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> new ScreenRead(next, after, null)).refused();
+        if (sent && auth) {
+            // 누른 뒤 화면이 결제 인증이면 비서가 읽고 그 결제 묶음으로 넘긴다
+            assertThat(gate.handChoiceVerification(actor, "tab")).isTrue();
+        }
+        return sent;
     }
 
 
     @Test
-    @DisplayName("맡긴 구매의 결제를 보내기 전에는 다른 창의 본인 인증을 결제 인증으로 보지 않고, 보낸 뒤 결과를 기다리는 동안 다른 창에 늦게 뜬 인증은 결제 인증으로 보아 같은 결제 묶음의 인증 넘기기로 넘긴다")
+    @DisplayName("맡긴 구매의 결제를 보내기 전에는 본인 인증을 결제 인증으로 넘기지 못하고, 보낸 뒤 결과를 기다리는 동안에는 비서가 다른 창의 결제 인증을 같은 결제 묶음으로 넘긴다")
     void lateVerificationAfterSubmit() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-2"));
-        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", "", false, true);
-        var auth = new ScreenRead("GRAND", authRead, null, "https://card.example/auth", "1");
-        assertThat(gate.paymentAuthentication(actor, auth)).as("보낸 결제가 없으면 구매와 무관한 본인 인증이다").isFalse();
+        assertThat(gate.awaitingPayment(actor)).as("보낸 결제가 없다").isFalse();
 
         choose(2000);
-        var assignedAuth = new ScreenRead("tab", authRead, null, "https://example.org/adult-check", "1");
-        assertThat(gate.paymentAuthentication(actor, assignedAuth)).as("결제를 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다").isFalse();
+        assertThat(gate.awaitingPayment(actor)).as("결제를 보내기 전의 인증(결제 전 성인 인증 등)은 일반 넘기기다").isFalse();
+        assertThat(gate.handChoiceVerification(actor, "tab")).isFalse();
         assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
 
-        assertThat(gate.paymentAuthentication(actor, auth)).as("결과를 기다리는 결제 뒤의 인증").isTrue();
-        assertThat(gate.handChoiceVerification(actor, auth)).isTrue();
+        assertThat(gate.awaitingPayment(actor)).as("결과를 기다리는 결제").isTrue();
+        assertThat(gate.handChoiceVerification(actor, "GRAND")).isTrue();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
         var verify = handoff();
         assertThat(verify.handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
@@ -441,13 +444,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("새 승인 카드를 기다리거나 다시 보내거나 다시 여는 동안과 결과가 나온 뒤에는 예전 시도 창의 인증을 결제 인증으로 보지 않고 넘기기도 거절해 묶음 상태를 바꾸지 않는다")
+    @DisplayName("새 승인 카드를 기다리거나 다시 보내거나 다시 여는 동안과 결과가 나온 뒤에는 예전 시도 창의 인증을 결제 인증으로 넘기지 못하고 묶음 상태를 바꾸지 않는다")
     void verificationOnlyWhileCheckingSentPayment() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-3"));
-        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", "", false, true);
-        var auth = new ScreenRead("OLD", authRead, null, "https://card.example/auth", "1");
         choose(2000);
         assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
         var sent = flow();
@@ -455,7 +456,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
             codec.seal(root, waiting, now);
             actions.saveAndFlush(root);
-            assertThat(gate.paymentAuthentication(actor, auth)).as(waiting.phase().name()).isFalse();
+            assertThat(gate.awaitingPayment(actor)).as(waiting.phase().name()).isFalse();
             assertThat(submissions.handVerification(caller, "OLD")).as(waiting.phase().name()).isFalse();
             assertThat(flow().phase()).as("묶음 상태는 그대로다").isEqualTo(waiting.phase());
         }
@@ -464,7 +465,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         actions.saveAndFlush(root);
         flows.report(user.id(), conversationId(), caller.id(), sent.lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, false));
         assertThat(flow().phase().ended()).as("결과가 나왔다").isTrue();
-        assertThat(gate.paymentAuthentication(actor, auth)).as("결과가 나온 뒤의 인증은 일반 넘기기다").isFalse();
+        assertThat(gate.awaitingPayment(actor)).as("결과가 나온 뒤의 인증은 일반 넘기기다").isFalse();
         assertThat(submissions.handVerification(caller, "OLD")).isFalse();
     }
 
@@ -557,6 +558,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(changed(order("컵", 0, 18900, true))).isFalse();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         assertThat(flow().choice().attempts()).containsExactly(original);
+        clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         assertThat(flow().retried()).isTrue();
         assertThat(clicks).hasValue(2);
@@ -935,7 +937,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("전송 기록 뒤 서버가 재시작하면 재전송 없이 두 내역만 조회한다")
     void lostResponse() {
         choose(0);
-        click(order("컵", 0, 18900, true), true, sweep::sweep);
+        click(order("컵", 0, 18900, true), false, sweep::sweep);
         assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
         empty(flow().lookup().lookupId());
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);

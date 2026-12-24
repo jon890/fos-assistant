@@ -26,7 +26,7 @@ class PageReadScriptTest {
     @DisplayName("허용한 글 칸만 공개하고 민감한 형식은 글의 일부만 가린다")
     void publishesOnlyAllowedFieldValues() {
         PageRead read = PageReadScript.parseValue(JSON.readTree("""
-            {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
+            {"url":"https://example.com/","payment_screen":false,"elements":[
             {"ref":"e1","kind":"textarea","label":"자기소개","value":"작성한 글","value_truncated":true},
             {"ref":"e2","kind":"input","label":"보호 칸","value_withheld":true,"value":"숨긴 글","value_truncated":true},
             {"ref":"e3","kind":"input","label":"기타","value":"2019 2020 2021 견본 4111-1111-1111-1111"},
@@ -47,7 +47,7 @@ class PageReadScriptTest {
     @DisplayName("끼워진 화면의 라디오는 무엇을 골랐는지 없이 골랐는지만 모델에 알린다")
     void tellsInnerRadioIsAnsweredWithoutChoice() {
         PageRead read = PageReadScript.parseValue(JSON.readTree("""
-            {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
+            {"url":"https://example.com/","payment_screen":false,"elements":[
             {"ref":"f12e1","kind":"input","label":"여","toggle":true,"radio":true,"value_withheld":true,"value_present":true},
             {"ref":"f12e2","kind":"button","label":"남","toggle":true,"radio":true,"value_withheld":true,"value_present":true},
             {"ref":"f12e3","kind":"button","label":"견본 인증","toggle":true,"radio":true,"value_withheld":true}]}
@@ -63,10 +63,9 @@ class PageReadScriptTest {
 
 
     @Test
-    @DisplayName("결제와 인증 화면, 판정 표시가 빠진 화면은 일반 칸의 값도 버린다")
+    @DisplayName("결제 화면과 판정 표시가 빠진 화면은 일반 칸의 값도 버린다")
     void withholdsFieldValuesWhenScreenIsUnsafe() {
-        for (String flags : List.of("\"payment_screen\":true,\"authentication_required\":false,",
-            "\"payment_screen\":false,\"authentication_required\":true,", "\"payment_screen\":false,")) {
+        for (String flags : List.of("\"payment_screen\":true,", "")) {
             PageRead read = PageReadScript.parseValue(JSON.readTree("""
                 {"url":"https://example.com/",%s"elements":[{"ref":"e1","kind":"input","value":"보호할 글","value_truncated":true}]}
                 """.formatted(flags)), "example.com", url -> true);

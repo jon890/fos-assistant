@@ -542,34 +542,29 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("사람에게 넘길 화면은 결제 경계라 확인하지 못하면 막는다: 읽기가 실패하거나 예외가 나면 다시 읽으라고 거절하고, 주문서면 결제 넘기기로 보내며, 구매를 맡기지 않은 탭의 인증 칸은 일반 넘기기로 둔다")
+    @DisplayName("사람에게 넘길 화면은 결제 경계라 확인하지 못하면 막는다: 읽기가 실패하거나 예외가 나면 다시 읽으라고 거절하고, 주문서면 결제 넘기기로 보낸다. 본인 인증은 보낸 결제의 결과를 기다리는 동안에만 결제 넘기기로 보낸다")
     void screenTargetFailsClosed() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
 
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
-        assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 실패").isEqualTo(ScreenTarget.Refusal.NO_TAB);
+        assertThat(tools.screenTarget(caller, "current", true).refusal()).as("읽기 실패").isEqualTo(ScreenTarget.Refusal.NO_TAB);
 
         when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new IllegalStateException("cdp"));
-        assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 예외").isEqualTo(ScreenTarget.Refusal.NO_TAB);
+        assertThat(tools.screenTarget(caller, "current", true).refusal()).as("읽기 예외").isEqualTo(ScreenTarget.Refusal.NO_TAB);
 
         reset(tabs);
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
-        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1", "", true, false));
-        assertThat(tools.screenTarget(caller, "current").refusal()).as("주문서 화면").isEqualTo(ScreenTarget.Refusal.PAYMENT_SCREEN);
-
-        screenOn("A1", new PageRead(PageReadStatus.OK, "bank.example.com", "본인 확인", "", false, List.of(), false, "S1", "", false, true));
-        assertThat(tools.screenTarget(caller, "current")).as("구매를 맡기지 않은 탭의 인증 칸은 결제 인증이 아니라 일반 넘기기다")
-            .isEqualTo(new ScreenTarget("A1", null));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1", "", true));
+        assertThat(tools.screenTarget(caller, "current", true).refusal()).as("주문서 화면").isEqualTo(ScreenTarget.Refusal.PAYMENT_SCREEN);
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "확인", "", false, List.of(), false, "S1"));
-        assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
+        assertThat(tools.screenTarget(caller, "current", true)).isEqualTo(new ScreenTarget("A1", null));
 
-        PageRead auth = new PageRead(PageReadStatus.OK, "pay.example.com", "결제 인증", "", false, List.of(), false, "S1", "", false, true);
-        screenOn("A1", auth);
-        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
-        assertThat(tools.screenTarget(caller, "current").refusal()).as("구매 상태로 본 결제 인증").isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
+        when(purchase.awaitingPayment(caller)).thenReturn(true);
+        assertThat(tools.screenTarget(caller, "current", true).refusal()).as("보낸 결제의 결과를 기다리는 동안의 본인 인증").isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
+        assertThat(tools.screenTarget(caller, "current", false)).as("인증이 아닌 화면은 넘긴다").isEqualTo(new ScreenTarget("A1", null));
     }
 
 
@@ -597,12 +592,12 @@ class McpBrowserPageReadTest {
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
         List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12",
             PageRead.DESTINATION, "https://tickets.example.com/next"));
-        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due", ""));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, "payment_submit:due"));
         assertThat(message(tools.read(caller))).contains("사용자가 구매를 요청했을 때만", "browser_handoff", "조회만 맡았으면");
         assertThat(text(tools.read(caller))).doesNotContain("tickets.example.com/next");
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
 
-        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due,dialog", ""));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, "payment_submit:due,dialog"));
         assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain("조회만 맡았으면");
     }
 
@@ -612,7 +607,7 @@ class McpBrowserPageReadTest {
     void readOnDueScreenLeavesNextToolToInstruction() {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        PageRead due = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", "");
+        PageRead due = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, "payment_submit:due");
 
         when(execution.subtaskId()).thenReturn(5L);
         screenOn("A1", due);
@@ -638,7 +633,7 @@ class McpBrowserPageReadTest {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
-        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", ""));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, "payment_submit:due"));
 
         assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
             .doesNotContain("다음 구매 단계", "browser_handoff");
@@ -646,17 +641,16 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
-    void clickOnAuthenticationScreenHandsOff() {
+    @DisplayName("보낸 결제의 결과를 기다리는 동안 화면을 읽으면 결제 인증인지 비서가 보고 정하도록 넘기는 방법을 알리고, 기다리지 않으면 알리지 않는다")
+    void readWhileAwaitingPaymentTellsHowToHandOff() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "본인 인증", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", "", false, true, "", "heading,keypad"));
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", "", false, ""));
 
-        assertThat(text(tools.click(caller, "e1"))).contains("identity_handoff_required", "type 은 identity").doesNotContain("keypad");
-        assertThat(sites.rule(31L, "call_1")).contains("identity_screen:heading,keypad");
-        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
-        assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required", "VERIFY");
+        assertThat(text(tools.read(caller))).doesNotContain("VERIFY");
+        when(purchase.awaitingPayment(caller)).thenReturn(true);
+        assertThat(text(tools.read(caller))).contains("사람이 할 결제 인증이 남았으면", "VERIFY");
     }
 
 
@@ -898,14 +892,14 @@ class McpBrowserPageReadTest {
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
             .with(new PageDialogs(new PageDialog("confirm", ""), List.of())));
 
-        assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
+        assertThat(tools.screenTarget(caller, "current", true)).isEqualTo(new ScreenTarget("A1", null));
         verify(tabs, never()).read(any(), any(), any());
 
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.PAYMENT_DIALOG);
+        assertThat(tools.screenTarget(caller, "current", true).refusal()).isEqualTo(ScreenTarget.Refusal.PAYMENT_DIALOG);
 
         screenOn(new ScreenRead("B1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
-        assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
+        assertThat(tools.screenTarget(caller, "current", true).refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
     }
 
 

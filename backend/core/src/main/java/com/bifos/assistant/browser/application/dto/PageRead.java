@@ -21,15 +21,12 @@ import tools.jackson.databind.json.JsonMapper;
  * @param elements 요소마다 {@code ref}, {@code kind}, {@code label} 과, 사람만 할 요소면 {@code human_only}, {@code reason}
  * @param document 문서 지문. 주소와 그 문서가 열린 시각의 SHA-256 이다. 모델에 주지 않는다. 승인 지문은 {@link #screen(List)} 다
  * @param paymentScreen 결제 제출 단추나 결제 수단과 인증 영역이 보여 사용자에게 넘겨야 하는 화면인가
- * @param authenticationRequired 본인이 승인하거나 추가 인증해야 하는 화면인가
  * @param paymentRule 결제 화면으로 본 규칙의 정해 둔 코드. 결제 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
- * @param authenticationRule 본인 인증 화면으로 본 규칙의 정해 둔 코드. 인증 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-    boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired,
-    String paymentRule, String authenticationRule) {
+    boolean elementsTruncated, String document, String image, boolean paymentScreen, String paymentRule) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -72,14 +69,8 @@ public record PageRead(
 
 
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-        boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, authenticationRequired, "", "");
-    }
-
-
-    public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
         boolean elementsTruncated, String document, String image, boolean paymentScreen) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, false);
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, "");
     }
 
 
@@ -216,7 +207,7 @@ public record PageRead(
 
     /** 일반 단일 클릭에만 현재 읽은 대상의 식별 근거를 붙인다. 이름이 같은 단추 수가 늘면 다시 찾지 않는다. */
     public BrowserScreenLink.ActTarget clickTarget(BrowserScreenLink.ActTarget target) {
-        if (paymentScreen || authenticationRequired || target.human() || !"button".equals(target.kind()) || !"".equals(target.state())) {
+        if (paymentScreen || target.human() || !"button".equals(target.kind()) || !"".equals(target.state())) {
             return target;
         }
         Map<String, Object> selected = element(target.ref()).orElseThrow();

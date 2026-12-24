@@ -78,25 +78,15 @@ public class BrowserPurchaseGrant {
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
 
 
-    /**
-     * 그 인증 화면이 결제 인증인가. 인증 칸은 결제와 무관한 본인 확인에도 뜨므로 접수 방식이 아니라 그 실행의 구매 상태로 본다. 예전 흐름은 맡긴 탭이나 그 탭이 직접 연 탭이면, 마지막 선택
-     * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
-     */
-    public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
-        if (!screen.read().authenticationRequired()) {
-            return false;
-        }
-        if (usesChoice(caller)) {
-            // 마지막 선택 흐름은 결제를 보낸 뒤 결과를 확인하는 동안의 인증만 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다
-            return attended(caller) && submissions.awaitingResult(caller.originExecution());
-        }
-        return available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
+    /** 마지막 선택으로 맡긴 구매에서 보낸 결제의 결과를 기다리는가. 이때 비서가 본 사람 몫의 인증은 그 결제에 이어 넘긴다. */
+    public boolean awaitingPayment(McpCaller caller) {
+        return usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution());
     }
 
 
-    /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
-    public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
-        return usesChoice(caller) && paymentAuthentication(caller, screen) && submissions.handVerification(caller.originExecution(), screen.tabId());
+    /** 보낸 결제의 결과를 기다리는 동안 비서가 결제 인증이라고 본 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
+    public boolean handChoiceVerification(McpCaller caller, String tab) {
+        return awaitingPayment(caller) && submissions.handVerification(caller.originExecution(), tab);
     }
 
 
@@ -175,7 +165,7 @@ public class BrowserPurchaseGrant {
     private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
         PageRead read = screen.read();
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
-            read.paymentScreen() || read.authenticationRequired(),
+            read.paymentScreen(),
             read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
         if (reads.size() > 1024) {
             Long expired = reads.keySet().iterator().next();
@@ -302,7 +292,7 @@ public class BrowserPurchaseGrant {
             }
             return new PurchaseActOutcome(true, Map.of("status", "purchase_not_granted", "message", resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_MESSAGE)));
         }
-        if (allowed.bound() == null || read.paymentScreen() || read.authenticationRequired() || steps.isEmpty()
+        if (allowed.bound() == null || read.paymentScreen() || steps.isEmpty()
             || steps.stream().anyMatch(step -> read.element(step.ref()).filter(PageRead::delegatable).isEmpty())) {
             return pageChanged();
         }
@@ -338,7 +328,7 @@ public class BrowserPurchaseGrant {
             return pageChanged();
         }
         var refs = steps.stream().map(PageStep::ref).toList();
-        if (steps.isEmpty() || !observedSteps(caller, screen, steps) || read.authenticationRequired()
+        if (steps.isEmpty() || !observedSteps(caller, screen, steps)
             || refs.stream().anyMatch(ref -> read.element(ref).filter(PageRead::delegatable).isEmpty())) {
             return pageChanged();
         }
@@ -376,7 +366,7 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. */
+    /** 한 번의 전송만 해당 시도에 연결한다. 뒤에 뜬 화면이 결제 인증인지는 비서가 읽고 정해 넘긴다. */
     public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
         Order order, Function<String, ScreenRead> after) {
         // 보낸 결제는 구매 허락을 거둬 아래 대조에서 늘 어긋난다. 새 번호로 다시 누르라고 답하지 않게 먼저 본다
@@ -388,7 +378,7 @@ public class BrowserPurchaseGrant {
         var grant = bound(caller, screen, false).orElse(null);
         var refs = steps.stream().map(PageStep::ref).toList();
         if (grant == null || !observed(caller, grant) || !grant.offerId().equals(order.offerId()) || grant.revision() != order.revision()
-            || stale(caller, screen, refs) || screen.read().authenticationRequired() || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK
+            || stale(caller, screen, refs) || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return pageChanged();
         }
@@ -405,7 +395,6 @@ public class BrowserPurchaseGrant {
         if (claim.isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));
         }
-        String verify = null;
         PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
         try {
@@ -433,23 +422,17 @@ public class BrowserPurchaseGrant {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
                 var read = after.apply(next);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
-                if (read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
-                    && tabs.screenSince(caller.browserKey()).filter(grant.since()::equals).isPresent()) {
-                    verify = next;
-                }
             }
         } finally {
             if (notSent) {
                 submissions.notSent(caller.originExecution(), claim.get());
             } else {
-                submissions.sent(caller.originExecution(), claim.get(), verify);
+                submissions.sent(caller.originExecution(), claim.get());
             }
         }
         // 누른 뒤 뜬 창은 제출이 됐는지 정하지 못한다. 결과 확인은 그대로 하고 창의 글만 더 알린다
-        return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? McpBrowserActPlan.CHECKING_ORDERS
-            : "verification_required", "message",
-            dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
-                : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
+        return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", McpBrowserActPlan.CHECKING_ORDERS, "message",
+            resources.text(dialogs.open() != null ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.PURCHASE_VERIFY_MESSAGE)),
             dialogs));
     }
 
@@ -488,7 +471,7 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 읽은 기록의 단일 클릭을 현재 화면의 번호로 옮긴다. 결제와 인증 화면에서는 엄격한 대조를 쓴다. 맡긴 구매 화면과 링크는
+     * 읽은 기록의 단일 클릭을 현재 화면의 번호로 옮긴다. 결제 화면에서는 엄격한 대조를 쓴다. 맡긴 구매 화면과 링크는
      * 번호가 밀리면 옮기지 않고 다시 읽게 한다. 이름과 주소, 둘레 글이 같아도 다른 상품의 것일 수 있다. 결제 제출({@link #submit})은 이 길을 쓰지 않고 읽은 때 그대로인 단추만 누른다.
      */
     public synchronized Optional<ObservedClick> clickRef(McpCaller caller, ScreenRead screen, String ref) {
@@ -498,7 +481,7 @@ public class BrowserPurchaseGrant {
             PageRead read = screen.read();
             boolean exact = unchanged(seen, read, ref);
             ObservedElement target = seen.elements().get(ref);
-            boolean guarded = target == null || read.paymentScreen() || read.authenticationRequired();
+            boolean guarded = target == null || read.paymentScreen();
             if (!guarded && (seen.bound() != null || target.link())) {
                 var same = read.elements().stream().filter(row -> target.shown().equals(ObservedElement.shownOf(row.get("kind"), row.get("label")))).toList();
                 long before = seen.elements().values().stream().filter(each -> target.shown().equals(each.shown())).count();

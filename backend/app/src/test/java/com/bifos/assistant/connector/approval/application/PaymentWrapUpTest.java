@@ -316,8 +316,8 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("판단이 확정 단추로 키패드 숫자 같은 비밀 칸 단추를 골라도 확정 claim 을 적지 않고 누르지 않는다")
-    void refusesSecretKeypadAsConfirmTarget() throws Exception {
+    @DisplayName("판단이 확정 단추로 비밀 칸 표시가 붙은 단추를 골라도 확정 claim 을 적지 않고 누르지 않는다")
+    void refusesSecretButtonAsConfirmTarget() throws Exception {
         var waiting = authenticationHanded();
         PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "7", "human_only", true, "reason", "secret"));
         confirmTargetAs(page, new Values(true, true, 2, 15900L));

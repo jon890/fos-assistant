@@ -212,6 +212,7 @@ class ChoiceCards {
                     + "submission의 quantity는 실제 주문 수량, options는 화면 표기, matchedOptions는 실제 확인한 옵션을 받은 options 이름에 대응시킨 목록이다. "
                     + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. "
                     + "browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
+                    + "제출 뒤 결제 비밀번호, 인증번호, 결제 앱 승인은 사람이 한다. 그런 화면이 보이면 누르지 말고 browser_handoff 에 type=payment, stage=VERIFY 로 넘긴다. "
                     + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 일반 준비 동작으로는 결제를 제출하지 않는다."
                 : "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
         }

@@ -135,7 +135,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
             return false;
         }
         Instant now = clock.instant();
-        // 결제 단추를 누른 직후의 인증 넘기기와 같은 줄을 만든다. 인증을 마치면 같은 묶음의 결과 확인으로 이어 간다
+        // 인증을 마치면 같은 묶음의 결과 확인으로 이어 간다
         var row = action(caller, "last-choice-verify:" + locked.first().id() + ":" + now, tab, now);
         row.joinPayment(locked.first().id());
         openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
@@ -148,23 +148,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void sent(AgentExecution caller, Claim claim, String verificationTab) {
-        var locked = claimed(caller, claim).orElse(null);
-        if (locked == null) {
-            return;
-        }
-        Instant now = clock.instant();
-        if (verificationTab == null) {
-            PaymentFlows.afterCommit(flows.startLookup(locked, PaymentEntry.FINISH, now));
-            return;
-        }
-        var row = action(caller, "last-choice-verify:" + claim.attempt(), verificationTab, now);
-        row.joinPayment(claim.rootId());
-        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
-        if (locked.flow().retried()) {
-            bodies.noteHandoff(row, PaymentHandoffService.REOPENED_NOTE);
-        }
-        flows.seal(locked.first(), locked.flow().handed(null), now);
-        locked.first().restartPaymentClock(now);
+    public void sent(AgentExecution caller, Claim claim) {
+        claimed(caller, claim).ifPresent(locked -> PaymentFlows.afterCommit(flows.startLookup(locked, PaymentEntry.FINISH, clock.instant())));
     }
 }

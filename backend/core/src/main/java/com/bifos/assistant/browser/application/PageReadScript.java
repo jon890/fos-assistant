@@ -104,8 +104,7 @@ final class PageReadScript {
         List<Map<String, Object>> elements = new ArrayList<>();
         int[] options = {0};
         int remainingValues = MAX_FIELD_VALUES;
-        boolean allowValues = value.path("payment_screen").isBoolean() && !value.path("payment_screen").asBoolean()
-            && value.path("authentication_required").isBoolean() && !value.path("authentication_required").asBoolean();
+        boolean allowValues = value.path("payment_screen").isBoolean() && !value.path("payment_screen").asBoolean();
         int payments = 0;
         int others = 0;
         int framed = 0;
@@ -223,8 +222,7 @@ final class PageReadScript {
         return new PageRead(PageReadStatus.OK, documentSite, clip(value.path("title").asString(""), MAX_TITLE), clip(text, MAX_TEXT),
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")),
-            "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false),
-            screenRule(value.path("payment_rule").asString("")), screenRule(value.path("authentication_rule").asString("")));
+            "", value.path("payment_screen").asBoolean(false), screenRule(value.path("payment_rule").asString("")));
     }
 
 

@@ -161,32 +161,11 @@ public class McpBrowserActPlan {
     }
 
 
-    public static Map<String, Object> verificationRequired(McpBrowserTabDefinitions resources) {
-        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "추가 인증은 사용자가 직접 한다."),
-            ToolFailureText.alternative("payment_handoff_required", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE)));
-    }
-
-
-    /** 결제와 무관한 본인 인증 화면이다. 누르지 않고 사람에게 넘긴다. */
-    public static Map<String, Object> identityRequired() {
-        return McpToolService.jsonFailure(Map.of("status", "identity_handoff_required", "message", "본인 인증 화면은 사용자가 직접 한다."),
-            ToolFailureText.alternative("identity_handoff_required", "browser_handoff 에 type 은 identity, tab 은 current 로 주어 사용자에게 넘긴다."));
-    }
-
-
     /** 결제 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
     public static String paymentRule(McpCaller caller, PageRead read) {
         String rule = read.paymentRule().isEmpty() ? "unknown" : read.paymentRule();
         log.info("브라우저 결제 화면 판정 executionId={} rule={}", caller.executionId(), rule);
         return "payment_screen:" + rule;
-    }
-
-
-    /** 본인 인증 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
-    public static String identityRule(McpCaller caller, PageRead read) {
-        String rule = read.authenticationRule().isEmpty() ? "unknown" : read.authenticationRule();
-        log.info("브라우저 본인 인증 화면 판정 executionId={} rule={}", caller.executionId(), rule);
-        return "identity_screen:" + rule;
     }
 
 
@@ -641,9 +620,9 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 구매 중 주문서나 추가 인증 화면에 닿으면 그 탭을 즉시 넘긴다. */
-    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
-        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
+    /** 구매 중 주문서에 닿으면 그 탭을 즉시 넘긴다. */
+    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
             return paymentRefused(opened.message(), outcome.body());
         }
