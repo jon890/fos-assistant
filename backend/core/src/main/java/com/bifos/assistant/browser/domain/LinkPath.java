@@ -52,6 +52,9 @@ record LinkPath(boolean withheld, boolean identifies) {
     private static final Pattern EXTENSION = Pattern.compile("(?i)\\.[a-z]{2,6}$");
     private static final Pattern SEPARATOR = Pattern.compile("[^\\p{L}\\d]+");
     private static final Pattern WORD = Pattern.compile("[A-Za-z]{3,}|[가-힣]{2,}");
+    /** 블로그처럼 계정 이름 바로 뒤에 글의 긴 번호가 오는 두 조각 경로다. */
+    private static final Pattern BLOG_NAME = Pattern.compile("[a-z\\d]+");
+    private static final Pattern BLOG_POST = Pattern.compile("\\d{10,}");
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*[A-Za-z])[A-Za-z\\d]+");
     /** 글자와 숫자가 섞여도 코드로 보지 않을 짧은 이름(v2, top10)이다. */
     private static final Pattern SHORT_NAME = Pattern.compile("[a-z]{1,6}\\d{1,2}");
@@ -84,6 +87,7 @@ record LinkPath(boolean withheld, boolean identifies) {
      */
     static LinkPath of(List<String> segments, boolean personalPage) {
         List<String> names = segments.stream().filter(each -> !each.isBlank()).map(each -> EXTENSION.matcher(each).replaceFirst("")).toList();
+        boolean blog = names.size() == 2 && BLOG_NAME.matcher(names.getFirst()).matches() && BLOG_POST.matcher(names.getLast()).matches();
         String before = "";
         boolean article = false;
         boolean identifies = false;
@@ -91,7 +95,7 @@ record LinkPath(boolean withheld, boolean identifies) {
             String name = names.get(at);
             boolean item = ITEM.matcher(before).matches();
             boolean goodsTitle = (item || CATEGORY.matcher(before).matches()) && title(name) && !NUMBER_IN_TITLE.matcher(name).find() && !code(name);
-            if (blocked(name, goodsTitle) || unknownCode(name, before, item) || orderLike(name, item, false, personalPage)
+            if (blocked(name, goodsTitle) || unknownCode(name, before, item, blog) || orderLike(name, item, false, personalPage)
                 || personalData(name, item || STARTS_WITH_DATE.matcher(name).matches())) {
                 return WITHHELD;
             }
@@ -159,11 +163,11 @@ record LinkPath(boolean withheld, boolean identifies) {
 
 
     /** 무엇의 코드인지 모르는 값이 들었는가. 상품 이름 바로 뒤의 코드는 상품 번호다. */
-    private static boolean unknownCode(String name, String before, boolean item) {
+    private static boolean unknownCode(String name, String before, boolean item, boolean blog) {
         if (item) {
             return name.length() > SHORT_CODE && random(name);
         }
-        return random(name) || code(name) || (ONE_LETTER.matcher(before).matches() && !name.matches("\\d+"));
+        return random(name) || (!blog && code(name)) || (ONE_LETTER.matcher(before).matches() && !name.matches("\\d+"));
     }
 
 
