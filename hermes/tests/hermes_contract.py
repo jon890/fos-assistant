@@ -629,14 +629,14 @@ MCP_LAZY_CONNECT_LOG = ("tools/mcp/registration.py", "MCP server '%s' (lazy): re
 
 # Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 지점이다(McpToolListSessions).
 # 알림을 받으면 목록을 다시 읽어 같은 이름의 도구도 새 정의로 바꾼다. 재연결은 이미 등록한 도구의 정의를 바꾸지 않는다.
-MCP_LIST_CHANGED = ("tools/mcp_tool_health.py", {
+MCP_LIST_CHANGED = ("tools/mcp/health.py", {
     "_make_message_handler": ("isinstance(payload, _core.ToolListChangedNotification)", "self._schedule_tools_refresh()"),
     "_refresh_tools": ("_paginate_full_list(session.list_tools, 'tools', self.name)",
                        "_registration._register_server_tools(self.name, self, self._config)"),
 })
-MCP_RECONNECT_KEEPS_TOOLS = ("tools/mcp_tool_transport.py", "_register_discovered_tools_if_needed", "if self._registered_tool_names:")
+MCP_RECONNECT_KEEPS_TOOLS = ("tools/mcp/transport.py", "_register_discovered_tools_if_needed", "if self._registered_tool_names:")
 # 알린 뒤 목록을 다시 읽기를 기다리는 시간(60초)이 이 기본 간격보다 짧아야 keepalive 를 알림의 답으로 잘못 보지 않는다.
-MCP_KEEPALIVE_SECONDS = ("tools/mcp_tool.py", "_DEFAULT_KEEPALIVE_INTERVAL", 180)
+MCP_KEEPALIVE_SECONDS = ("tools/mcp/client.py", "_DEFAULT_KEEPALIVE_INTERVAL", 180)
 
 # 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
 ACCOUNT_STATUS_VALUES = ("agent/credential_pool.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
