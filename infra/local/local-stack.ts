@@ -97,7 +97,6 @@ import {
   catalogMismatch,
   composeEnvText,
   dockerfileHasSdk,
-  fileLength,
   fillSecrets,
   hermesEnvText,
   langfuseEnabled,
@@ -1164,6 +1163,29 @@ export function fosMcpState(log: string): "connected" | "down" | "unknown" {
 /** up 끝에 Control Plane MCP 가 붙기를 기다리는 단계마다의 상한이다. Hermes 를 한 번 다시 띄우면 그때부터 다시 재므로 최대 약 10분이다. */
 const MCP_READY_MS = 5 * 60_000;
 
+/** 로그를 어디까지 봤는지다. 같은 경로에 새로 만든 파일을 알아보려고 길이와 함께 파일의 식별자를 둔다. */
+export interface LogMark {
+  length: number;
+  id: string;
+}
+
+export function logMark(file: string): LogMark {
+  const stat = statSync(file, { throwIfNoEntry: false });
+  return stat === undefined
+    ? { length: 0, id: "" }
+    : { length: stat.size, id: `${stat.ino}:${stat.birthtimeMs}` };
+}
+
+/** 표시한 뒤 덧붙은 부분이다. Control Plane 이 profile 을 지우고 다시 만들어 파일이 바뀌었으면 처음부터 읽는다. */
+function readSince(file: string, mark: LogMark): string {
+  if (!existsSync(file)) return "";
+  const now = logMark(file);
+  const same = now.id === mark.id && now.length >= mark.length;
+  return readFileSync(file)
+    .subarray(same ? mark.length : 0)
+    .toString("utf-8");
+}
+
 function restartHermes(): void {
   longRun("restart-hermes", "docker", composeArgs(["restart", "hermes"]));
   longRun(
@@ -1182,11 +1204,11 @@ function restartHermes(): void {
  * Hermes 를 다시 띄우지 않은 up(Control Plane 만 다시 만듦)은 연결이 끊기지 않았으면 기록이 없을 수 있어 unknown 을 붙은 것으로 본다.
  */
 export async function ensureMcpReady(
-  offsets: Map<string, number>,
+  offsets: Map<string, LogMark>,
   hermesStarted: boolean,
   deps: {
     restart: () => void;
-    currentOffsets: () => Map<string, number>;
+    currentOffsets: () => Map<string, LogMark>;
     sleep?: (ms: number) => Promise<void>;
     now?: () => number;
     limitMs?: number;
@@ -1202,10 +1224,8 @@ export async function ensureMcpReady(
   let deadline = now() + limitMs;
   const profileOf = (file: string) => file.split("/").at(-3) ?? file;
   for (;;) {
-    const states = [...since].map(([file, offset]) => {
-      const added = existsSync(file)
-        ? readFileSync(file).subarray(offset).toString("utf-8")
-        : "";
+    const states = [...since].map(([file, mark]) => {
+      const added = readSince(file, mark);
       return { file, state: fosMcpState(added) };
     });
     const down = states.filter((s) => s.state === "down").map((s) => s.file);
@@ -2279,14 +2299,14 @@ function containerStartedAt(name: string): string {
 }
 
 /** 에이전트 profile 마다 agent.log 의 지금 길이다. 다시 띄운 뒤 덧붙은 부분만 읽는다. */
-function agentLogOffsets(): Map<string, number> {
-  const offsets = new Map<string, number>();
+function agentLogOffsets(): Map<string, LogMark> {
+  const offsets = new Map<string, LogMark>();
   const profilesDir = join(PATHS.hermesHome, "profiles");
   if (!existsSync(profilesDir)) return offsets;
   for (const name of readdirSync(profilesDir)) {
     if (!existsSync(join(profilesDir, name, "plugins/fos-ctx"))) continue;
     const file = join(profilesDir, name, "logs/agent.log");
-    offsets.set(file, fileLength(file));
+    offsets.set(file, logMark(file));
   }
   return offsets;
 }

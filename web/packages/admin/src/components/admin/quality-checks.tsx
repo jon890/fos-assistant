@@ -11,6 +11,7 @@ import {
 } from "@fos/shared/components/ui/page-state.tsx";
 import { describeAdminError } from "@fos/shared/components/error-message.ts";
 import { EvaluationUserPanel } from "./evaluation-user-panel.tsx";
+import { QualityCheckModel } from "./quality-check-model.tsx";
 import { QualityCheckRow } from "./quality-check-row.tsx";
 import { QualityEvals } from "./quality-evals.tsx";
 import { QualityScenarios } from "./quality/quality-scenarios.tsx";
@@ -242,6 +243,7 @@ export function QualityChecks() {
                 <h2 id="deploy-checks" className="text-base font-semibold">
                   배포 뒤 확인
                 </h2>
+                <QualityCheckModel />
                 {message ? (
                   <Notice
                     variant={message.error ? "error" : "info"}

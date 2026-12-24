@@ -471,6 +471,58 @@ test("운영 목록에서 빠진 연결은 쓸 수 없다고 알리고 해제만
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
 });
 
+test("없앤 플러그인을 붙인 에이전트는 반영 실패 대신 쓸 수 없음으로 보이고 해제만 된다 @both", async ({
+  page,
+}) => {
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...demoConnector,
+          description: "",
+          fields: [],
+          available: false,
+          myStatus: "READY",
+        },
+      ],
+    }),
+  );
+  await page.route(`**/api/connections/${DEMO_ID}`, async (route) => {
+    if (route.request().method() === "DELETE") {
+      return route.fulfill({ json: disconnected });
+    }
+    return route.fulfill({
+      json: {
+        ...ready,
+        bindings: [
+          {
+            agentCode: "agent-old",
+            agentName: "예전 담당",
+            status: "PENDING",
+            restartRequired: false,
+            applyFailed: true,
+            removed: true,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(`/connections/${DEMO_ID}`);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("status")).toContainText(
+    "지금은 쓸 수 없어요. 연결을 해제할 수만 있어요.",
+  );
+  await expect(main.getByTestId("connection-binding")).toContainText(
+    "쓸 수 없음",
+  );
+  await expect(main.getByText("반영 실패")).toHaveCount(0);
+  await expect(
+    main.getByRole("button", { name: "연결 다시 확인" }),
+  ).toHaveCount(0);
+  await main.getByRole("button", { name: "연결 해제" }).click();
+  await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
+});
+
 test("서비스가 없으면 빈 상태를 보인다", async ({ page }) => {
   await page.route("**/api/connectors", (route) => route.fulfill({ json: [] }));
   await page.goto("/connections");
