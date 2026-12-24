@@ -214,7 +214,8 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
 
         HermesRunCommand sent = briefingCommand();
         assertThat(sent.input()).contains("지금 시각: 2026-11-03T07:00 (Asia/Seoul, 화요일)");
-        assertThat(sent.instructions()).doesNotContain("사용자 지침").contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다");
+        assertThat(sent.instructions()).as("순서 안내의 낱말이 아니라 지침 구역의 제목을 본다").doesNotContain("사용자 지침(사용자가")
+            .contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다");
     }
 
 
