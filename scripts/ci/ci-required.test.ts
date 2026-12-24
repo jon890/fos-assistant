@@ -92,14 +92,14 @@ test("건너뛰기로 한 검사는 생략만 통과다. 판정 job 이 실패�
 
 test("브라우저는 판정을 통과해도 폭별 shard 가 모두 한 번씩 성공해야 통과한다", () => {
   const shards = (project: string, failing = 0) =>
-    Array.from({ length: SHARDS }, (_, index) => ({
+    Array.from({ length: SHARDS[project] }, (_, index) => ({
       name: `browser-${project}-shard-${index + 1}`,
       run_attempt: 1,
       conclusion: index + 1 === failing ? "failure" : "success",
     }));
   const verdicts = withShards(judge(allRan), allRan, [
     ...shards("mobile"),
-    ...shards("desktop", 3),
+    ...shards("desktop", SHARDS.desktop),
   ]);
   const browser = verdicts.filter((verdict) =>
     ["browser-mobile", "browser-desktop"].includes(verdict.name),
