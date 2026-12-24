@@ -23,6 +23,14 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.ConversationMode;
+import com.bifos.assistant.task.domain.type.MissedPolicy;
+import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.TriggerType;
+import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
@@ -98,6 +106,12 @@ class McpConversationToolTest {
     ExecutionQuestions questions;
 
     @Autowired
+    TaskRepository tasks;
+
+    @Autowired
+    TaskRunRepository taskRuns;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -111,7 +125,7 @@ class McpConversationToolTest {
     private String token;
     private String root;
     private AgentExecution run;
-    /** 거짓이면 예약 작업처럼 실행에 질문을 잇지 않는다. */
+    /** 거짓이면 예약 작업이나 결과를 전하는 turn 처럼 실행에 질문을 잇지 않는다. */
     private boolean asksFirst = true;
 
 
@@ -251,7 +265,7 @@ class McpConversationToolTest {
     @DisplayName("질문을 잇지 않는 예약 작업의 실행은 받고, 그 작업의 지시 자신은 결과에서 뺀다")
     void acceptsScheduledRunWithoutItsOwnInstruction() throws Exception {
         ChatMessage decided = user(dadRoom, 2, "가족 회의는 토요일 열 시로 정했어");
-        asksFirst = false;
+        scheduled(Task.create(dad.id(), agent.id(), "한 주 정리", "이번 주에 정한 것을 정리해 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER));
         user(dadRoom, 0, "이번 주 이야기에서 정한 것을 정리해 줘. 가족 회의도 넣어 줘");
 
         JsonNode byWord = search("가족 회의");
@@ -259,6 +273,74 @@ class McpConversationToolTest {
 
         assertThat(ids(byWord)).containsExactly(decided.id());
         assertThat(ids(byWeek)).containsExactly(decided.id());
+    }
+
+
+    @Test
+    @DisplayName("질문도 사용자의 예약 작업도 없는 루트 실행(결과를 전하는 turn), 플러그인이 만든 작업, 아침 브리핑 작업의 실행은 글 없이 거절한다")
+    void refusesRootRunsNobodyAsked() throws Exception {
+        ChatMessage line = assistant(dadRoom, 5, "은방울꽃집은 골목 안에 있어요");
+        asksFirst = false;
+        List<JsonNode> refused = new ArrayList<>(List.of(search("은방울꽃집"), read(line.id())));
+        for (Task task : List.of(Task.fromConnector(dad.id(), agent.id(), "sample", "weekly", "소비 돌아보기", "돌아봐 줘"),
+            Task.briefing(dad.id(), agent.id(), "아침 브리핑"))) {
+            newRun();
+            scheduled(task);
+            refused.addAll(List.of(search("은방울꽃집"), read(line.id())));
+        }
+
+        assertThat(refused).allSatisfy(result -> {
+            assertThat(isError(result)).isTrue();
+            assertThat(text(result)).contains("NOT_ALLOWED").doesNotContain("골목");
+        });
+    }
+
+
+    @Test
+    @DisplayName("뺄 줄의 번호로 읽으면 없는 번호와 응답이 같고, 앞뒤 세 줄은 뺀 줄이 길게 끼어도 건너뛰고 세며 버린 답과 저장 JSON 이 없다")
+    void readsAroundWithSameExclusions() throws Exception {
+        ChatMessage first = user(dadRoom, 9, "첫 물음");
+        ChatMessage replaced = assistant(dadRoom, 9, "버린답 입니다");
+        ChatMessage current = assistant(dadRoom, 9, "고친 답이에요");
+        jdbc.update("UPDATE chat_message SET replaces_message_id = ? WHERE id = ?", replaced.id(), current.id());
+        ChatMessage summary = messages.save(ChatMessage.fromSystem(dadRoom.id(), "어제까지 이야기를 요약해 이어요\n요약한글", ago(8)));
+        ChatMessage unsent = messages.save(ChatMessage.fromSteer(dadRoom.id(), dad.id(), "안보낸글", run.id(), SteerState.STOPPED, null, ago(8)));
+        ChatMessage chosen = user(dadRoom, 7, "고른 물음");
+        for (int i = 0; i < 45; i++) {
+            messages.save(ChatMessage.fromSystem(dadRoom.id(), "안내줄 " + i, ago(6)));
+        }
+        ChatMessage result = messages.save(ChatMessage.fromSystem(dadRoom.id(), RoomResults.content(new RoomResult(
+            RoomResult.VERSION, null, null, List.of(new RoomResult.Line("FINDING", "전시가 곧 끝나요", null, null)), null, null)), ago(5)));
+        ChatMessage last = assistant(dadRoom, 4, "마지막 답");
+
+        JsonNode around = read(chosen.id());
+
+        assertThat(numbers(body(around).path("lines"))).containsExactly(first.id(), current.id(), chosen.id(), result.id(), last.id());
+        assertThat(text(around)).contains("전시가 곧 끝나요").doesNotContain("버린답", "요약한글", "안보낸글", "안내줄", "FINDING", "[결과 메시지]");
+        String missing = text(read(999_999_999L));
+        for (ChatMessage excluded : List.of(replaced, summary, unsent)) {
+            assertThat(text(read(excluded.id()))).isEqualTo(missing);
+        }
+    }
+
+
+    @Test
+    @DisplayName("같은 낱말이 9건 이상 맞으면 이어 볼 자리로 나머지를 받고, 그사이 새 글이 들어와도 빠짐과 겹침이 없다")
+    void pagesThroughMatchesWhileMessagesArrive() throws Exception {
+        List<Long> matched = new ArrayList<>();
+        for (int i = 0; i < 19; i++) {
+            matched.add(user(dadRoom, 30 - i, "은하수캠핑 이야기 " + "준비 ".repeat(i)).id());
+        }
+        JsonNode page = search("은하수캠핑");
+        List<Long> found = new ArrayList<>(ids(page));
+        while (body(page).has("nextCursor")) {
+            newRun();
+            user(dadRoom, 0, "은하수캠핑 새 글");
+            page = call(SEARCH, json.createObjectNode().put("query", "은하수캠핑").put("cursor", body(page).path("nextCursor").asString()));
+            found.addAll(ids(page));
+        }
+
+        assertThat(found).hasSize(19).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(matched);
     }
 
 
@@ -284,12 +366,12 @@ class McpConversationToolTest {
 
 
     @Test
-    @DisplayName("낱말 없이 기간만 주면 내 말을 최근 것부터 여덟씩 주고, 이어 보면 빠짐과 겹침 없이 끝난다")
+    @DisplayName("낱말 없이 기간만 주면 내 말을 최근 것부터 40건씩 주고, 이어 보면 빠짐과 겹침 없이 끝난다")
     void listsRecentTalkByPeriod() throws Exception {
         List<Long> asked = new ArrayList<>();
-        for (int i = 0; i < 19; i++) {
-            asked.addFirst(user(dadRoom, 20 - i, "이야기 " + i).id());
-            assistant(dadRoom, 20 - i, "답 " + i);
+        for (int i = 0; i < 95; i++) {
+            asked.addFirst(user(dadRoom, 20 - i / 5, "이야기 " + i).id());
+            assistant(dadRoom, 20 - i / 5, "답 " + i);
         }
         user(dadRoom, 60, "기간 밖의 이야기");
         String from = now.minus(30, ChronoUnit.DAYS).toString().substring(0, 10);
@@ -308,6 +390,7 @@ class McpConversationToolTest {
         } while (cursor != null);
 
         assertThat(seen).containsExactlyElementsOf(asked);
+        assertThat(ids(page)).hasSize(15);
         assertThat(body(page).path("searchedFrom").asString()).isEqualTo(from);
     }
 
@@ -464,8 +547,8 @@ class McpConversationToolTest {
     @Test
     @DisplayName("사용자나 대화를 가리키는 칸, 낱말과 첫날이 모두 없는 호출, 거꾸로 된 기간, 다른 질문의 이어 볼 자리는 인자 오류다")
     void rejectsInvalidArguments() throws Exception {
-        for (int i = 0; i < 9; i++) {
-            user(dadRoom, 9 - i, "말 " + i);
+        for (int i = 0; i < 41; i++) {
+            user(dadRoom, 9, "말 " + i);
         }
         String from = now.minus(30, ChronoUnit.DAYS).toString().substring(0, 10);
         String cursor = body(call(SEARCH, json.createObjectNode().put("from", from))).path("nextCursor").asString();
@@ -521,6 +604,17 @@ class McpConversationToolTest {
 
     private void delete(Conversation conversation) {
         jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(now), conversation.id());
+    }
+
+
+    /** 지금 실행을 그 작업의 도는 발화로 적는다. */
+    private void scheduled(Task task) {
+        asksFirst = false;
+        task.reschedule(TriggerType.CRON, "0 9 * * 5", null, now.plus(7, ChronoUnit.DAYS));
+        task.changeMissedPolicy(MissedPolicy.RUN_ONCE);
+        TaskRun fired = TaskRun.queued(tasks.save(task).id(), dad.id(), now, now);
+        fired.start(now);
+        jdbc.update("UPDATE task_run SET execution_id = ? WHERE id = ?", run.id(), taskRuns.saveAndFlush(fired).id());
     }
 
 
