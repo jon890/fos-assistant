@@ -8,7 +8,9 @@ import {
   CURRENT_OPERATIONS,
   OPERATIONS,
   matchesOperation,
+  type Account,
 } from "../src/api-contract.ts";
+import { successExample } from "./official-document.ts";
 import { official as canonical } from "./official-fixture.ts";
 import manifest from "../assistant.json";
 import { FakeToss, credentials, tool } from "./support.ts";
@@ -37,22 +39,19 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
     const fake = new FakeToss(expected);
     const directory = await mkdtemp(join(tmpdir(), "toss-read-union-"));
     const client = new Client({ name: "read-union", version: "1.0" });
-    const examples = new Map<string, any>();
+    const examples = new Map<string, { result: unknown }>();
     for (const call of readUnionCases) {
       for (const id of call.operations) {
         const operation = OPERATIONS.find((operation) => operation.id === id)!;
         const path = operation.path.replace(/\{(\w+)\}/g, (_, key) =>
           encodeURIComponent(String(call.args[key])),
         );
-        const content = (canonical.paths as any)[operation.path].get.responses[
-          "200"
-        ].content["application/json"];
-        const example =
-          content.example ?? (Object.values(content.examples)[0] as any).value;
+        const example = successExample(canonical, operation.path);
         examples.set(id, example);
         fake.on("GET", path, example);
       }
     }
+    const exampleResult = (id: string) => examples.get(id)!.result;
     try {
       const preload = join(directory, "loopback.ts");
       await writeFile(
@@ -90,7 +89,12 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
         Object.keys(manifest.tools).sort(),
       );
       for (const item of listed) {
-        const declared = (manifest.tools as Record<string, any>)[item.name];
+        const declared = (
+          manifest.tools as Record<
+            string,
+            { risk: string; approval?: string; description: string }
+          >
+        )[item.name]!;
         const read = !financial.includes(item.name);
         expect(declared.risk).toBe(read ? "READ" : "FINANCIAL");
         expect(declared.approval ?? "none").toBe(read ? "none" : "always");
@@ -130,9 +134,9 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
             ),
         ).toEqual(call.operations);
         if (call.name === "list_accounts") {
-          const rows = response.body.result as Array<any>;
-          expect(rows).toEqual(
-            examples.get("getAccounts").result.map((row: any) => ({
+          const accounts = exampleResult("getAccounts") as Account[];
+          expect(response.body.result).toEqual(
+            accounts.map((row) => ({
               ...row,
               accountSeq: String(row.accountSeq),
               accountNo: `****${row.accountNo.slice(-4)}`,
@@ -140,17 +144,17 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
           );
         } else if (call.name === "get_quotes") {
           expect(response.body.result).toEqual({
-            prices: examples.get("getPrices").result,
-            stocks: examples.get("getStocks").result,
+            prices: exampleResult("getPrices"),
+            stocks: exampleResult("getStocks"),
           });
         } else if (call.name === "get_buying_power") {
           expect(response.body.result).toEqual({
-            buyingPower: examples.get("getBuyingPower").result,
-            sellableQuantity: examples.get("getSellableQuantity").result,
+            buyingPower: exampleResult("getBuyingPower"),
+            sellableQuantity: exampleResult("getSellableQuantity"),
           });
         } else {
           expect(response.body.result).toEqual(
-            examples.get(call.operations[0]!).result,
+            exampleResult(call.operations[0]!),
           );
         }
       }
@@ -175,10 +179,9 @@ for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
         const operation = OPERATIONS.find((operation) =>
           matchesOperation(operation, request.method, request.path),
         )!;
-        const account = (canonical.paths as any)[
-          operation.path
-        ].get.parameters?.some(
-          (parameter: any) =>
+        const account = canonical.paths[operation.path]!.get!.parameters?.some(
+          (parameter) =>
+            "$ref" in parameter &&
             parameter.$ref === "#/components/parameters/AccountSeq",
         );
         expect(request.headers.get("x-tossinvest-account")).toBe(
