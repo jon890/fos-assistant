@@ -9,27 +9,24 @@ import { skippedSkillMessages, type SkippedSkill } from "./skipped-skill.ts";
 /**
  * 연결 화면 맨 위의 안내다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」).
  *
- * - `attached`: 방금 등록이나 확인으로 새 전문 에이전트를 만들어 붙였다
- * - `using`: 막 연결했고 그 연결을 쓰는 전문 에이전트가 있다. 새로 붙였는지 알 수 없어 「붙였어요」 라고 하지 않는다
- * - `failed`: 저절로 만들기가 실패했다. 「다시 만들기」 를 둔다
- * - `offer`: 전문 에이전트가 없다(붙은 곳이 없거나 기본 비서뿐). 전문 에이전트 만들기를 권한다
+ * - `connected`: 방금 붙였거나 막 연결했다. 비서가 쓰는지, 다른 에이전트가 쓰는지와 사용 시점을 알린다
+ * - `waiting`: 준비됐는데 붙은 곳이 없다. 서버가 다음 주기에 붙인다
+ * - `failed`: 붙이지 못했다. 까닭과 다시 붙이는 단추를 둔다
  */
 export type ConnectedNotice =
   | {
-      kind: "attached" | "using";
-      agentName: string;
-      readiness: string;
+      kind: "connected";
+      text: string;
       /** 안내가 가리키는 바인딩이다. 시작 단추와 셸 안내가 쓴다. */
       binding: BoundAgent;
     }
-  | { kind: "failed" }
-  | { kind: "offer" };
+  | { kind: "waiting"; text: string; binding: null }
+  | { kind: "failed"; title: string; reason: string | null };
 
 /**
- * 막 연결했는지와 상관없이 준비된 연결마다 안내를 정한다. 배포 전 연결, 사용자가 뗀 연결, 기본 비서에만 붙은 연결이 막다른 화면이 되지
- * 않게 하려는 것이다(docs/features/chat/single-chat-ui/design.md 의 DECISION39).
+ * 준비된 연결의 안내를 정한다. 붙은 곳이 있으면 방금 붙였거나 막 연결했을 때만 보인다.
  *
- * @param primaryCode 요청자의 기본 비서 번호. 없거나 읽지 못했으면 null 이고, 그때는 모든 바인딩을 전문 에이전트로 본다
+ * @param primaryCode 요청자의 기본 비서 번호. 없거나 읽지 못했으면 null 이고, 그때는 붙은 에이전트를 이름으로만 알린다
  */
 export function connectedNotice(input: {
   status: ConnectionStatus;
@@ -38,33 +35,51 @@ export function connectedNotice(input: {
   bindings: readonly BoundAgent[];
   primaryCode: string | null;
   justConnected: boolean;
+  needsShell: boolean;
 }): ConnectedNotice | null {
   if (input.status !== "READY" || !input.available) return null;
-  if (input.autoSpecialist?.status === "FAILED") return { kind: "failed" };
-  const specialists = input.bindings.filter(
-    (binding) => binding.agentCode !== input.primaryCode,
-  );
-  const made =
-    input.autoSpecialist?.status === "ATTACHED"
-      ? specialists.find(
-          (binding) => binding.agentCode === input.autoSpecialist?.agentCode,
-        )
-      : undefined;
-  if (made)
+  const auto = input.autoSpecialist;
+  if (auto?.status === "FAILED")
     return {
-      kind: "attached",
-      agentName: made.agentName,
-      readiness: boundReadiness(made),
-      binding: made,
+      kind: "failed",
+      title: input.needsShell
+        ? "이 서비스를 쓸 에이전트를 준비하지 못했어요"
+        : "비서에 붙이지 못했어요",
+      reason: auto.reason,
     };
-  if (specialists.length === 0) return { kind: "offer" };
-  if (!input.justConnected) return null;
-  return {
-    kind: "using",
-    agentName: specialists[0].agentName,
-    readiness: boundReadiness(specialists[0]),
-    binding: specialists[0],
-  };
+  const [first] = input.bindings;
+  if (!first)
+    // 독립 기능 플러그인은 다음 주기에 저절로 붙이지 않으므로 기다리라고 하지 않는다.
+    return input.needsShell
+      ? null
+      : {
+          kind: "waiting",
+          text: "아직 비서에 붙지 않았어요. 몇 분 안에 자동으로 붙어요.",
+          binding: null,
+        };
+  const attached = auto?.status === "ATTACHED";
+  if (!attached && !input.justConnected) return null;
+  const binding =
+    (attached
+      ? input.bindings.find((item) => item.agentCode === auto.agentCode)
+      : undefined) ??
+    input.bindings.find((item) => item.agentCode === input.primaryCode) ??
+    first;
+  return { kind: "connected", text: connectedText(input, binding), binding };
+}
+
+/** 누가 이 서비스를 쓰는지와 언제 쓸 수 있는지를 잇는다. */
+function connectedText(
+  input: { primaryCode: string | null },
+  binding: BoundAgent,
+): string {
+  const readiness = boundReadiness(binding);
+  if (binding.agentCode === input.primaryCode)
+    return `연결한 서비스는 비서가 바로 써요. ${readiness}`;
+  const user = `「${binding.agentName}」에서 이 서비스를 써요.`;
+  return input.primaryCode === null
+    ? `${user} ${readiness}`
+    : `${user} 비서에게 부탁하면 이 에이전트에게 맡겨요. ${readiness}`;
 }
 
 /** 없앤 플러그인의 연결에 보이는 안내다. 연결 목록의 카드와 같은 문구다. */

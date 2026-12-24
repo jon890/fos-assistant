@@ -165,8 +165,8 @@ test("연결 다시 확인은 확인 시각을 갱신하고, 실패하면 준비
     return route.fulfill({ status: reply.status ?? 200, json: reply.json });
   });
   const badge = page.getByTestId("connection-status");
-  // 붙은 곳이 없는 준비된 연결이라 전문 에이전트 만들기를 권한다.
-  const offer = page.getByTestId("specialist-agent-offer");
+  // 붙은 곳이 없는 준비된 연결이라 곧 붙는다고 알린다.
+  const waiting = page.getByTestId("connector-connected-notice");
   const check = page.getByRole("button", { name: "연결 다시 확인" });
   const press = () =>
     clickAndWaitForResponse(
@@ -211,12 +211,12 @@ test("연결 다시 확인은 확인 시각을 갱신하고, 실패하면 준비
         after: pending,
       };
       await expect(badge).toHaveText("연결됨");
-      await expect(offer).toBeVisible();
+      await expect(waiting).toBeVisible();
       await expect(page.getByLabel("토큰", { exact: true })).toBeHidden();
       await check.click();
       await expect(badge).toHaveText("준비 중");
       await expect(badge).toHaveAttribute("data-variant", "warning");
-      await expect(offer).toHaveCount(0);
+      await expect(waiting).toHaveCount(0);
       await expect(page.getByRole("main").getByRole("alert")).toHaveText(
         message,
       );

@@ -179,7 +179,7 @@ test("기본 비서에서 연결을 뗀 뒤 다시 읽으면 기본 비서 안�
   assert.equal(data.blockedReason, "PRIMARY_AGENT");
   assert.match(
     connectionBlock.AGENT_CONNECTION_BLOCK_MESSAGES[data.blockedReason],
-    /^비서에는 연결을 붙이지 않아요\./,
+    /^연결한 서비스는 비서가 바로 써요\./,
   );
 });
 

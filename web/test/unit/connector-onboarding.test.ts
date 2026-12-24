@@ -46,72 +46,84 @@ const READY = {
   available: true,
   primaryCode: "chief",
   justConnected: false,
+  needsShell: false,
 };
 
-test("저절로 만들기가 실패했으면 다시 만들기를 보인다", () => {
-  assert.deepEqual(
-    connectedNotice({
-      ...READY,
-      autoSpecialist: auto("FAILED"),
-      bindings: [],
-      justConnected: true,
-    }),
-    { kind: "failed" },
-  );
+test("붙이지 못했으면 까닭과 함께 알리고, 독립 기능이면 제목이 다르다", () => {
+  const failed = {
+    ...READY,
+    autoSpecialist: auto("FAILED"),
+    // 옛 담당에 붙어 있어도 비서에 붙이지 못한 것을 알린다.
+    bindings: [bound("old")],
+  };
+  assert.deepEqual(connectedNotice(failed), {
+    kind: "failed",
+    title: "비서에 붙이지 못했어요",
+    reason: "AGENT_LIMIT_REACHED",
+  });
+  assert.deepEqual(connectedNotice({ ...failed, needsShell: true }), {
+    kind: "failed",
+    title: "이 서비스를 쓸 에이전트를 준비하지 못했어요",
+    reason: "AGENT_LIMIT_REACHED",
+  });
 });
 
-test("새로 붙였으면 그 에이전트를 붙였다고 알리고 사용 시점을 붙인다", () => {
+test("비서에 붙었으면 비서가 바로 쓴다고 알리고 사용 시점을 붙인다", () => {
+  const chief = bound("chief", { status: "PENDING" });
   assert.deepEqual(
     connectedNotice({
       ...READY,
-      autoSpecialist: auto("ATTACHED", "made"),
-      bindings: [bound("made", { status: "PENDING" })],
+      autoSpecialist: auto("ATTACHED", "chief"),
+      bindings: [bound("old"), chief],
       justConnected: true,
     }),
     {
-      kind: "attached",
-      agentName: "made 이름",
-      readiness: "몇 분 안에 자동으로 반영돼요.",
-      binding: bound("made", { status: "PENDING" }),
+      kind: "connected",
+      text: "연결한 서비스는 비서가 바로 써요. 몇 분 안에 자동으로 반영돼요.",
+      binding: chief,
     },
   );
 });
 
-test("전문 에이전트가 없으면 막 연결하지 않았어도 만들기를 권한다(기본 비서에만 붙은 연결 포함)", () => {
-  assert.deepEqual(
-    connectedNotice({ ...READY, autoSpecialist: null, bindings: [] }),
-    { kind: "offer" },
-  );
+test("독립 기능의 에이전트에 붙었으면 그 에이전트에게 맡긴다고 알린다", () => {
   assert.deepEqual(
     connectedNotice({
       ...READY,
-      autoSpecialist: auto("SKIPPED"),
-      bindings: [bound("chief")],
-    }),
-    { kind: "offer" },
-  );
-});
-
-test("막 연결했고 쓰는 전문 에이전트가 있으면 그 에이전트에서 쓴다고 알리고, 아니면 안내가 없다", () => {
-  const bindings = [bound("chief"), bound("shop")];
-  assert.deepEqual(
-    connectedNotice({
-      ...READY,
-      autoSpecialist: null,
-      bindings,
+      needsShell: true,
+      autoSpecialist: auto("ATTACHED", "career"),
+      bindings: [bound("career")],
       justConnected: true,
     }),
     {
-      kind: "using",
-      agentName: "shop 이름",
-      readiness: "바로 쓸 수 있어요.",
-      binding: bound("shop"),
+      kind: "connected",
+      text: "「career 이름」에서 이 서비스를 써요. 비서에게 부탁하면 이 에이전트에게 맡겨요. 바로 쓸 수 있어요.",
+      binding: bound("career"),
     },
   );
-  assert.equal(
-    connectedNotice({ ...READY, autoSpecialist: null, bindings }),
-    null,
-  );
+});
+
+test("붙은 곳이 없으면 곧 붙는다고 알리고, 저절로 붙이지 않는 독립 기능이면 안내가 없다", () => {
+  const empty = { ...READY, autoSpecialist: null, bindings: [] };
+  assert.deepEqual(connectedNotice(empty), {
+    kind: "waiting",
+    text: "아직 비서에 붙지 않았어요. 몇 분 안에 자동으로 붙어요.",
+    binding: null,
+  });
+  assert.equal(connectedNotice({ ...empty, needsShell: true }), null);
+});
+
+test("결과 없이 막 연결했으면 비서를 먼저 알리고, 막 연결하지 않았으면 안내가 없다", () => {
+  const input = {
+    ...READY,
+    autoSpecialist: null,
+    bindings: [bound("shop"), bound("chief")],
+  };
+  assert.deepEqual(connectedNotice({ ...input, justConnected: true }), {
+    kind: "connected",
+    text: "연결한 서비스는 비서가 바로 써요. 바로 쓸 수 있어요.",
+    binding: bound("chief"),
+  });
+  assert.equal(connectedNotice(input), null);
 });
 
 test("준비되지 않았거나 목록에서 빠진 연결에는 안내가 없다", () => {
@@ -135,15 +147,20 @@ test("준비되지 않았거나 목록에서 빠진 연결에는 안내가 없�
   );
 });
 
-test("기본 비서를 읽지 못했으면 모든 바인딩을 전문 에이전트로 본다", () => {
-  assert.equal(
+test("기본 비서를 읽지 못했으면 맡긴다는 말 없이 에이전트 이름으로만 알린다", () => {
+  assert.deepEqual(
     connectedNotice({
       ...READY,
       primaryCode: null,
       autoSpecialist: null,
       bindings: [bound("chief")],
+      justConnected: true,
     }),
-    null,
+    {
+      kind: "connected",
+      text: "「chief 이름」에서 이 서비스를 써요. 바로 쓸 수 있어요.",
+      binding: bound("chief"),
+    },
   );
 });
 

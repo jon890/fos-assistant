@@ -81,6 +81,7 @@ PR1 만 배포된 동안에는 비서에 붙은 연결에도 옛 화면의 만�
 | REQ1-REQ3 | `ConnectionAttachmentsTest`, `ConnectorConnectionControllerTest`, `ConnectorOAuthCompleteAutoSpecialistTest` |
 | REQ4, REQ5 | `AgentConnectionControllerTest` |
 | REQ7 | `ServiceConceptsInstructionsTest` 와 실제 모델 확인 |
+| REQ3, REQ4, REQ8 의 화면 | `connector-onboarding.test.ts`, 브라우저 `connector-onboarding.spec.ts`, `skill-delegation.spec.ts` |
 | REQ6 | 실제 모델 확인. Control Plane, GitHub, Gmail, 토스증권을 비서에 모두 붙인 상태에서 칸마다 3번 돌린다 |
 
 ## 결정 기록 연결

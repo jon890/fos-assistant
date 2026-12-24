@@ -131,11 +131,13 @@ function stateVariant(view: AgentConnectionView) {
 /**
  * 연결 한 줄이다. 붙일 수 없는 에이전트와 준비되지 않은 연결에는 붙이기 단추가 없다.
  * 없앤 플러그인은 쓸 수 없다는 안내만 보이고, 붙어 있으면 떼기만 할 수 있다.
+ * 기본 비서에서는 없앤 플러그인만 뗀다. 그 밖의 서비스는 서버가 다시 붙이므로 연결을 끊어야 그만 쓴다.
  */
 function ConnectionRow({
   view,
   pending,
   blocked,
+  primary,
   skillsOff,
   onBind,
   onUnbind,
@@ -143,6 +145,8 @@ function ConnectionRow({
   view: AgentConnectionView;
   pending: string | null;
   blocked: boolean;
+  /** 기본 비서의 상세다. */
+  primary: boolean;
   skillsOff: boolean;
   onBind(): void;
   onUnbind(): void;
@@ -203,7 +207,7 @@ function ConnectionRow({
         >
           {agentConnectionLabel(view)}
         </Badge>
-        {view.bound ? (
+        {view.bound && (!primary || view.removed) ? (
           <Button
             size="sm"
             variant="outline"
@@ -214,7 +218,7 @@ function ConnectionRow({
           >
             떼기
           </Button>
-        ) : !blocked && ready && !view.removed ? (
+        ) : !view.bound && !blocked && ready && !view.removed ? (
           <Button
             size="sm"
             variant="outline"
@@ -366,6 +370,7 @@ export function AgentConnectionsSection({
                 view={view}
                 pending={pending}
                 blocked={blockedReason !== null}
+                primary={blockedReason === "PRIMARY_AGENT"}
                 skillsOff={skillsOff}
                 onUnbind={() => void unbind(view)}
                 onBind={() => {

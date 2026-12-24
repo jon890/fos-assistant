@@ -75,7 +75,7 @@ function connectionHref(id: string): string {
   return `/connections/${id}`;
 }
 
-/** 연결됐는데 쓰는 에이전트가 없는 카드다. 눌러 들어가면 전문 에이전트 만들기를 권한다. */
+/** 연결됐는데 쓰는 에이전트가 없는 카드다. 서버가 다음 주기에 붙이고, 멈췄으면 상세 화면이 까닭을 보인다. */
 function unused(connector: ConnectorSummary): boolean {
   return (
     connector.available &&
@@ -233,7 +233,7 @@ export function ConnectorCard({
           )}
           {unused(connector) ? (
             <p className="line-clamp-2 break-words text-sm text-foreground">
-              아직 쓰는 에이전트가 없어요. 눌러서 전문 에이전트를 만들어 주세요.
+              아직 쓰는 에이전트가 없어요. 눌러서 상태를 확인해 주세요.
             </p>
           ) : null}
           {hasDetails(connector) ? (
