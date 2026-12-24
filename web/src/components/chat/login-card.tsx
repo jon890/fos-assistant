@@ -22,6 +22,7 @@ import {
   type HandoffAction,
 } from "@/lib/handoff";
 import {
+  hintText,
   loginCardText,
   rejectedText,
   unpressedText,
@@ -414,7 +415,7 @@ function bandText(
   };
 }
 
-/** 칸 위에 둘 안내다. 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
+/** 칸 위에 둘 안내다. 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
   const unpressed = unpressedText(state);
@@ -425,6 +426,8 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
       text: rejectedText(state.siteName, state.siteMessage),
       tone: "error",
     };
+  const hint = hintText(state);
+  if (hint) return { text: hint, tone: "error" };
   const text = loginCardText(state);
   if (!text) return null;
   if (reenter || state.step === "NOT_LOGIN") return { text, tone: "info" };

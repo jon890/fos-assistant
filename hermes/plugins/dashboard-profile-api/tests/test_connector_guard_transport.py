@@ -31,7 +31,7 @@ class ConnectorGuardCase(execute_base.ConnectorExecuteTest):
     # 기반의 기존 테스트를 새 fixture로 재실행하지 않는다.
     def setUp(self):
         super().setUp()
-        self.guard_module = importlib.import_module(self.plugin.__name__ + ".connector_guard")
+        self.guard_module = importlib.import_module(self.plugin.__name__ + ".connector.guard.core")
         self.validation = importlib.import_module(self.plugin.__name__ + ".connector_guard_validation")
         self.vector = json.loads((REPO / "test/resources/financial-transport-v1.json").read_text())
         self.ticket_vector = json.loads((REPO / "test/resources/financial-ticket-v1.json").read_text())

@@ -21,6 +21,8 @@ import {
   pyYamlProblem,
   readSlotOwner,
   recentStackImages,
+  runningContainers,
+  slotMemoryProblem,
   slotOwnerProblem,
   staleImages,
   startClaimed,
@@ -350,4 +352,71 @@ test("이미지 삭제나 목록 읽기가 실패해도 up 을 실패시키지 �
     "lock",
     "log 옛 이미지를 정리하지 못했다. 스택에는 영향이 없다: docker 가 답하지 않는다",
   ]);
+});
+
+const GIB = 1024 ** 3;
+const memory = (gib: number) => ({
+  bytes: gib * GIB,
+  source: "Docker 전체 메모리",
+});
+
+test("막 띄운 슬롯은 아직 적게 써도 한 벌 몫으로 세어, 남은 메모리가 모자라면 까닭과 켜진 목록을 알린다", () => {
+  const running = [
+    { name: "fos-local-mysql", project: "fos-local", bytes: 0.5 * GIB },
+    { name: "fos-local-a-mysql", project: "fos-local-a", bytes: 0.1 * GIB },
+  ];
+  assert.equal(slotMemoryProblem("fos-local-b", memory(9), running), undefined);
+  const problem = slotMemoryProblem("fos-local-b", memory(8.9), running);
+  assert.ok(problem);
+  assert.match(problem, /3\.0GiB.*8\.9GiB.*2\.9GiB/);
+  assert.match(problem, /default\(0\.5GiB\), a\(0\.1GiB\)/);
+});
+
+test("한 벌 몫보다 많이 쓰는 슬롯과 슬롯 밖의 컨테이너는 실제로 쓰는 만큼 뺀다", () => {
+  const running = [
+    { name: "fos-local-hermes", project: "fos-local", bytes: 2 * GIB },
+    { name: "fos-local-backend", project: "fos-local", bytes: 2 * GIB },
+    { name: "browser-1", bytes: 1 * GIB },
+  ];
+  assert.equal(slotMemoryProblem("fos-local-b", memory(8), running), undefined);
+  assert.match(
+    slotMemoryProblem("fos-local-b", memory(7.9), running) ?? "",
+    /browser-1\(1\.0GiB\)/,
+  );
+});
+
+test("이미 켜진 슬롯을 다시 띄우는 것은 메모리가 모자라도 막지 않는다", () => {
+  const running = [
+    { name: "fos-local-a-web", project: "fos-local-a", bytes: 4 * GIB },
+  ];
+  assert.equal(slotMemoryProblem("fos-local-a", memory(4), running), undefined);
+  assert.ok(slotMemoryProblem("fos-local-b", memory(4), running));
+});
+
+test("이미지에서 슬롯 라벨을 물려받은 브라우저와 실행 공간, Langfuse 는 켜진 슬롯으로 세지 않는다", () => {
+  const ps = [
+    "a1\tfos-local-a-web\tfos-local-a\t1",
+    "b1\thermes-1\tfos-local\t",
+    "c1\tfos-local-langfuse-web\tfos-local-langfuse\t1",
+    "d1\tother-db",
+  ].join("\n");
+  const stats = [
+    "a1\t512MiB / 1GiB",
+    "b1\t1.5GiB / 2GiB",
+    "c1\t100KiB / 1GiB",
+    "d1\t-- / --",
+  ].join("\n");
+  assert.deepEqual(runningContainers(ps, stats), [
+    { name: "fos-local-a-web", project: "fos-local-a", bytes: 0.5 * GIB },
+    { name: "hermes-1", project: undefined, bytes: 1.5 * GIB },
+    { name: "fos-local-langfuse-web", project: undefined, bytes: 100 * 1024 },
+    { name: "other-db", project: undefined, bytes: 0 },
+  ]);
+});
+
+test("모르는 꼴의 메모리 값은 0 으로 세지 않고 멈춘다", () => {
+  assert.throws(
+    () => runningContainers("a1\tx\t\t", "a1\t많음 / 1GiB"),
+    /메모리.*많음/,
+  );
 });

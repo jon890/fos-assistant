@@ -21,9 +21,9 @@ from .common import (
     logger,
 )
 
-from .connector_launch import _launcher_current, _launcher_inner, _relay_server, _relay_values_url
+from .connector.binding.launch import _launcher_current, _launcher_inner, _relay_server, _relay_values_url
 from .connector_manifest import _connector_manifest, _connector_roots, _server_matches
-from .connector_remote import _is_remote
+from .connector.transport.remote import _is_remote
 from .connector_schema import CONNECTOR_STATE, OWNER_BROWSER_VALUE_RE
 from .connector_state import (CONNECTOR_DETACHED, CONNECTOR_TOOL_MAP, _bind_entry_env, _connector_state,
                               _connector_tool_map, _detached_servers, _restore_binding_files, _tool_map_bytes)

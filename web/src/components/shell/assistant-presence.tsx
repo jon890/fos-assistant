@@ -17,7 +17,7 @@ export const PRESENCE_INSET = "[--presence-inset:6.6875rem]";
 
 /**
  * 위쪽에 떠 있는 비서 묶음이다(docs/features/chat/assistant-presence/spec.md 의 REQ1, REQ3, DECISION26).
- * 60px 얼굴, 얼굴 아래쪽에 8px 겹친 이름 알약, 그 아래 한 줄 알약을 세로로 쌓고 얼굴 뒤에만 작은 원형 흐림을 깐다.
+ * 60px 얼굴, 얼굴 아래쪽에 8px 겹친 이름 알약, 그 아래 한 줄 알약을 세로로 쌓고 얼굴 뒤에만 바탕색 원을 옅게 깐다.
  *
  * <p>묶음은 레이아웃 흐름 밖에서 대화 위에 떠 대화 영역을 밀어내지 않는다. 묶음 자리 가운데 얼굴, 이름, 한 줄이 아닌 빈 곳은
  * 누르기를 아래 대화로 통과시킨다. 한 줄은 그릴 것이 있을 때만 알약이 보인다. 스크롤해도 접지 않고 늘 펼친다.
@@ -74,7 +74,7 @@ export function AssistantPresence({
         className,
       )}
     >
-      {/* 얼굴 뒤에만 까는 작은 원형 흐림이다. 얼굴과 이름이 뒤의 글에 묻히지 않는다 */}
+      {/* 얼굴 뒤에만 까는 바탕색 원이다. 얼굴과 이름이 뒤의 글에 묻히지 않는다 */}
       <span
         aria-hidden="true"
         className="presence-halo absolute -top-[18px] left-1/2 -z-10 size-28 -translate-x-1/2"
@@ -109,8 +109,8 @@ export function AssistantPresence({
 }
 
 /**
- * 위쪽 약 84px 만 옅게 덮는 흐림이다(assistant-presence 스펙 DECISION26). 대화는 화면 맨 위까지 올라가고, 이 자리에서만
- * 흐림과 바탕색 그러데이션으로 옅어진다. 흐림을 못 쓰는 기기는 바탕색 그러데이션만 남는다(`globals.css` 의 `.presence-veil`).
+ * 위쪽 약 84px 만 덮는 바탕색 그러데이션이다(assistant-presence 스펙 DECISION26, `globals.css` 의 `.presence-veil`).
+ * 대화는 화면 맨 위까지 올라가고, 이 자리에서만 옅어진다.
  * 누르기는 통과시킨다.
  */
 export function PresenceVeil() {

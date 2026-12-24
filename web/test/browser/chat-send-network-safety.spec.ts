@@ -1,5 +1,10 @@
 import { conversationIdOf, expect, setSession, test } from "./fixtures.ts";
-import { advanceClockUntil, clearPrimary, usePrimary } from "./helpers.ts";
+import {
+  advanceClockUntil,
+  clearPrimary,
+  readRoom,
+  usePrimary,
+} from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 type LossMode = "before" | "accepted" | "headers" | "started";
@@ -254,10 +259,8 @@ for (const existing of [false, true]) {
       } finally {
         await hermes.releaseHeldRun();
         if (mode !== "before") {
-          const room = await page.request.get("/api/chat/room");
-          const listing = {
-            items: room.ok() ? [(await room.json()) as { id: string }] : [],
-          };
+          const room = await readRoom(isolatedMember.email);
+          const listing = { items: room ? [room] : [] };
           await expect
             .poll(async () => {
               const running = await Promise.all(

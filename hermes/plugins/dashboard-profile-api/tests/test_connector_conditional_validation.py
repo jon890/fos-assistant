@@ -21,7 +21,7 @@ class ConnectorConditionalValidationTest(ConnectorGateCase):
         super().setUpClass()
         plugin = cls.plugin
         cls.validation = importlib.import_module(plugin.__name__ + '.connector_guard_validation')
-        cls.guard = importlib.import_module(plugin.__name__ + '.connector_guard')
+        cls.guard = importlib.import_module(plugin.__name__ + '.connector.guard.core')
         cls.cases = json.loads((REPO / 'test/resources/conditional-snapshot-v1.json').read_text())['cases']
 
     def consume(self, case):
@@ -150,7 +150,7 @@ class ConnectorConditionalValidationTest(ConnectorGateCase):
             if case.get('officialExample'):
                 self.assertEqual(json.loads(case['summaryJson'])['original'], official)
                 self.consume(case)
-        conditional = importlib.import_module(self.plugin.__name__ + '.connector_conditional_validation')
+        conditional = importlib.import_module(self.plugin.__name__ + '.connector.guard.conditional_validation')
         case = self.cases[0]
         payload = {'v': 1, 'executionArgs': json.loads(case['executionArgsJson']), 'summary': json.loads(case['summaryJson'])}
         model = json.loads(case['modelArgsJson'])

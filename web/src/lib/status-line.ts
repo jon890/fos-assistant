@@ -22,7 +22,7 @@ const BROWSER_TOOLS: readonly string[] = [
 export type BrowserCatalog = { tools: ReadonlySet<string> };
 
 type CatalogItem = {
-  ownerBrowser?: boolean;
+  ownerBrowser: boolean;
   tools: { name: string }[];
 };
 
@@ -30,7 +30,7 @@ export function browserCatalog(items: CatalogItem[]): BrowserCatalog {
   return {
     tools: new Set(
       items
-        .filter((item) => item.ownerBrowser === true)
+        .filter((item) => item.ownerBrowser)
         .flatMap((item) => item.tools.map((tool) => tool.name)),
     ),
   };

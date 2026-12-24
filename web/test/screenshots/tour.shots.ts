@@ -396,9 +396,16 @@ test("Memory", async ({ page }) => {
 });
 
 test("문서와 영역", async ({ page }) => {
-  const collections = (await (
-    await page.request.get("/api/memory-collections")
-  ).json()) as { key: string; displayName: string }[];
+  // 화면이 부르는 웹 라우트가 없어 Control Plane 에서 바로 읽는다.
+  const listed = await fetch(
+    `${CONTROL_PLANE_BASE_URL}/api/v1/memory-collections`,
+    { headers: { Authorization: `Bearer ${await controlPlaneToken()}` } },
+  );
+  expect(listed.ok).toBeTruthy();
+  const collections = (await listed.json()) as {
+    key: string;
+    displayName: string;
+  }[];
   const keyOf = (displayName: string) =>
     collections.find((collection) => collection.displayName === displayName)!
       .key;
