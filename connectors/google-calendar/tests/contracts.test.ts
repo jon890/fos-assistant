@@ -120,6 +120,9 @@ test("스킬이 일정이 바뀌었으면 카드로 묻게 하고, 됐는지 모
     /다시 `GOOGLE_CALENDAR_TARGET_CHANGED` 가 나오면.*`ask_user` 로 한 번 더 묻는다/,
   );
   expect(skill).not.toMatch(/일정을 다시 읽어 그 `etag` 로/);
+  // 글로만 물으면 맡긴 비서가 사용자 대신 답해 다시 맡긴다.
+  expect(delegated).toContain("**다른 것보다 먼저 `ask_user` 를 부른다.**");
+  expect(delegated).toContain("답의 글로 묻지 않는다");
   const unknown = skill
     .split("\n")
     .find((line) => line.startsWith("- 됐는지 모르면"));
