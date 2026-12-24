@@ -447,6 +447,39 @@ describe("대상 대조", () => {
 });
 
 describe("바꾸지 않는 일정", () => {
+  test("비공개 내용이 가려진 공유 캘린더: 보이는 일정은 고치고, 내용이 가려진 일정은 쓰지 않는다", () =>
+    withCalendar(async ({ fake, call }) => {
+      const store = new Store(fake);
+      fake.on(LIST, {
+        items: [
+          {
+            id: FAMILY,
+            summary: "가족",
+            accessRole: "writerWithoutPrivateAccess",
+          },
+        ],
+      });
+      const open = store.put(FAMILY, dentist);
+      const { body } = await call(
+        UPDATE,
+        target(open.etag, { calendar_id: FAMILY, new_title: "안과" }),
+      );
+      expect(body).toMatchObject({ updated: true, verified: true });
+
+      const { summary, location, description, ...hidden } = dentist;
+      const closed = store.put(FAMILY, { ...hidden, visibility: "private" });
+      const refused = await call(
+        DELETE,
+        target(closed.etag, { calendar_id: FAMILY, title: "" }),
+      );
+      expect(refused.body.error).toEqual({
+        code: "GOOGLE_CALENDAR_EVENT_NOT_EDITABLE",
+        reason: "private_event",
+        link: LINK,
+      });
+      expect(fake.writes()).toHaveLength(1);
+    }));
+
   test.each([
     [
       "다른 참석자가 있다",
@@ -509,6 +542,23 @@ describe("바꾸지 않는 일정", () => {
 });
 
 describe("고치기", () => {
+  test("잘려서 온 긴 메모는 새 글로 덮지 않고, 다른 칸은 고친다", () =>
+    withCalendar(async ({ fake, call }) => {
+      const store = new Store(fake);
+      const { etag } = store.put(MINE, {
+        ...dentist,
+        description: "가".repeat(5_001),
+      });
+      const refused = await call(UPDATE, target(etag, { new_memo: "덧붙임" }));
+      expect(refused.body.error).toMatchObject({
+        code: "GOOGLE_CALENDAR_EVENT_NOT_EDITABLE",
+        reason: "long_memo",
+      });
+      expect(fake.writes()).toHaveLength(0);
+      const { body } = await call(UPDATE, target(etag, { new_title: "안과" }));
+      expect(body).toMatchObject({ updated: true, verified: true });
+    }));
+
   test("시작만 받으면 길이를 지키고 말하지 않은 칸은 보내지 않는다", () =>
     withCalendar(async ({ fake, call }) => {
       const store = new Store(fake);
@@ -700,6 +750,65 @@ describe("지우기와 되살리기", () => {
         status: "confirmed",
       });
     }));
+
+  describe("반복 일정에서 지운 하루가 내용 없이 올 때", () => {
+    const bare = {
+      id: "dentist",
+      status: "cancelled",
+      recurringEventId: "weekly",
+      originalStartTime: { dateTime: "2027-01-09T15:00:00+09:00" },
+    };
+    const weekly = {
+      ...dentist,
+      id: "weekly",
+      recurrence: ["RRULE:FREQ=WEEKLY"],
+    };
+
+    test.each([
+      ["지운 결과의 제목과 시작", {}],
+      ["빈 제목과 시작", { title: "", start: "" }],
+    ])("%s을 넘겨도 버전이 같으면 되살린다", (_name, given) =>
+      withCalendar(async ({ fake, call }) => {
+        const store = new Store(fake);
+        store.put(MINE, weekly);
+        const { etag } = store.put(MINE, bare);
+        const { body } = await call(RESTORE, target(etag, given));
+        expect(body).toMatchObject({ restored: true, verified: true });
+        expect(JSON.parse(fake.writes()[0]!.body)).toEqual({
+          status: "confirmed",
+        });
+      }),
+    );
+
+    test("버전이 다르거나 반복 일정에 다른 참석자가 있으면 되살리지 않는다", () =>
+      withCalendar(async ({ fake, call }) => {
+        const store = new Store(fake);
+        store.put(MINE, weekly);
+        const { etag } = store.put(MINE, bare);
+        const stale = await call(RESTORE, target('"1"'));
+        expect(stale.body.error?.code).toBe("GOOGLE_CALENDAR_TARGET_CHANGED");
+        store.put(MINE, {
+          ...weekly,
+          attendees: [{ email: "guest@example.com" }],
+        });
+        const invited = await call(RESTORE, target(etag));
+        expect(invited.body.error).toMatchObject({
+          code: "GOOGLE_CALENDAR_EVENT_NOT_EDITABLE",
+          reason: "other_guests",
+        });
+        expect(fake.writes()).toHaveLength(0);
+      }));
+
+    test("반복 일정 전체가 지워졌으면 되살리지 못한다고 알린다", () =>
+      withCalendar(async ({ fake, call }) => {
+        const store = new Store(fake);
+        store.put(MINE, { ...weekly, status: "cancelled" });
+        const { etag } = store.put(MINE, bare);
+        const { body } = await call(RESTORE, target(etag));
+        expect(body.error?.code).toBe("GOOGLE_CALENDAR_RESTORE_UNAVAILABLE");
+        expect(fake.writes()).toHaveLength(0);
+      }));
+  });
 
   test("이미 지운 일정은 다시 지우지 않고, 살아 있는 일정은 되살리지 않는다", () =>
     withCalendar(async ({ fake, call }) => {

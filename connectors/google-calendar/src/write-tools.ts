@@ -115,7 +115,8 @@ function targetChanged(changed: Change[], event?: EventDetail) {
     "GOOGLE_CALENDAR_TARGET_CHANGED",
     undefined,
     undefined,
-    event ? { changed, event, notice: NOTICE } : undefined,
+    // Hermes 는 도구 오류의 앞부분을 로그에 남긴다. 제목이 든 칸을 뒤에 둔다.
+    event ? { notice: NOTICE, event, changed } : undefined,
   );
 }
 
@@ -144,6 +145,7 @@ function changesBetween(before: EventDetail, after: EventDetail): Change[] {
 /**
  * 대상 일정을 읽어 바꿔도 되는지 본다. 하나라도 어긋나면 쓰기 요청을 보내지 않는다.
  * 받은 `etag` 는 읽은 뒤에 바뀐 일정을, 제목과 시작은 모델이 ID 를 잘못 고른 것을 알아낸다.
+ * 반복 일정에서 지운 하루는 Google 이 내용을 빼고 줄 수 있다. 이때는 `etag` 만 대조하고, 참석자는 반복 전체에서 본다.
  */
 async function readTarget(
   call: GoogleCalendarCall,
@@ -153,7 +155,9 @@ async function readTarget(
   const id = input.event_id;
   if (!EVENT_ID.test(id)) invalid();
   const etag = etagArg(input.etag);
-  const start = momentArg(input.start);
+  // 내용 없이 온 지운 일정에는 시작이 없어 빈 값으로 되돌아올 수 있다.
+  const start =
+    deleted && !input.start.trim() ? null : momentArg(input.start).value;
   const { calendars } = await readCalendars(call);
   const calendar = writableCalendar(calendars, input.calendar_id);
   const event = await readEvent(call, calendar, id);
@@ -169,16 +173,29 @@ async function readTarget(
   // 생일이나 Gmail 이 만든 일정처럼 보통 일정이 아닌 것이다.
   if (before.type) throw notEditable("event_type", before);
   if (before.has_other_guests) throw notEditable("other_guests", before);
-  if (deleted && before.deleted && before.start === null)
-    throw new GoogleCalendarError("GOOGLE_CALENDAR_RESTORE_UNAVAILABLE");
+  if (before.busy_only) throw notEditable("private_event", before);
+  const bare = deleted && before.deleted && before.start === null;
+  if (bare) {
+    const seriesId = event.recurringEventId;
+    if (typeof seriesId !== "string" || !EVENT_ID.test(seriesId))
+      throw new GoogleCalendarError("GOOGLE_CALENDAR_RESTORE_UNAVAILABLE");
+    const series = eventDetail(
+      await readEvent(call, calendar, seriesId),
+      calendar,
+    );
+    if (series.deleted)
+      throw new GoogleCalendarError("GOOGLE_CALENDAR_RESTORE_UNAVAILABLE");
+    if (series.has_other_guests) throw notEditable("other_guests", series);
+    if (series.busy_only) throw notEditable("private_event", series);
+  }
 
   const changed: Change[] = [];
   if (before.deleted !== deleted)
     changed.push({ field: "deleted", before: deleted, after: before.deleted });
-  if (!sameText(input.title, before.title))
+  if (!bare && !sameText(input.title, before.title))
     changed.push({ field: "title", before: input.title, after: before.title });
-  if (start.value !== before.start)
-    changed.push({ field: "start", before: start.value, after: before.start });
+  if (!bare && start !== before.start)
+    changed.push({ field: "start", before: start, after: before.start });
   if (changed.length || event.etag !== etag)
     throw targetChanged(changed, before);
   return { calendar, calendars, id, etag, before };
@@ -389,6 +406,9 @@ export function registerWriteTools(register: RegisterTool) {
       )
         invalid();
       const target = await readTarget(call, input);
+      // 읽은 메모가 잘렸으면 덧붙인 글로 바꿀 때 뒷부분이 사라진다.
+      if (memo && target.before.memo_truncated)
+        throw notEditable("long_memo", target.before);
       const { start, end } = newTimes(
         target.before,
         input.new_start,
