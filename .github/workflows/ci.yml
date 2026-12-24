@@ -793,14 +793,23 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
+      # 문서만 바꾼 PR 은 문서를 읽는 테스트만 돌린다. 출력이 없으면 전체를 돌린다.
+      - name: 문서만 바꿨는지 보기
+        id: docs
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci/docs-only.ts HEAD^1
+      - name: 문서 테스트
+        if: steps.docs.outputs.docs-only == 'true'
+        run: node --test 'test/repo/**/*.test.ts' scripts/ci/feature-covers.test.ts
       # spec 출력은 그대로 두고, 파일별 시간을 JUnit XML 로도 남긴다(scripts/ci/node-test-times-reporter.ts).
       - name: 저장소 단위 테스트
+        if: steps.docs.outputs.docs-only != 'true'
         run: >-
           node --test --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=./scripts/ci/node-test-times-reporter.ts --test-reporter-destination="$RUNNER_TEMP/test-times-unit.xml"
           'test/**/*.test.ts' 'scripts/**/*.test.ts' 'infra/local/**/*.test.ts'
       - name: 테스트 시간 기록
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.docs.outputs.docs-only != 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -810,6 +819,7 @@ jobs:
           retention-days: 7
       # 사용자 브라우저 이미지의 시작 스크립트와 CDP 중계다. 프로필 잠금 테스트는 runner 의 perl 을 쓴다.
       - name: 브라우저 이미지 단위 테스트
+        if: steps.docs.outputs.docs-only != 'true'
         run: |
           npm ci --prefix browser-image --omit=dev --ignore-scripts
           node --test 'browser-image/**/*.test.ts'

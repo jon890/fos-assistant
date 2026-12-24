@@ -6,6 +6,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 
 import com.tngtech.archunit.core.domain.Dependency;
+import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaMethod;
@@ -15,7 +16,9 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
+import jakarta.persistence.MappedSuperclass;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
@@ -29,6 +32,7 @@ import java.util.TreeSet;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -52,6 +56,7 @@ final class PackageLayoutRules {
 
     private static final Set<String> ROLE_PACKAGES = Set.of("application", "domain", "infra", "presentation", "config");
     private static final String ADMIN = "admin";
+    private static final String ADMIN_PATH = "/api/v1/admin/";
     private static final String CURRENT_USER_PROVIDER = ".shared.auth.CurrentUserProvider";
 
 
@@ -175,6 +180,74 @@ final class PackageLayoutRules {
                 }
             })
             .as("ConfigurationProperties 는 config 패키지에 둔다");
+    }
+
+
+    /** rule-74: config 에는 설정과 그 값, {@code @Configuration} 만 둔다. */
+    static ArchRule configHoldsOnlyConfiguration(String root) {
+        return classes()
+            .that()
+            .resideInAPackage(root + "..")
+            .should(new ArchCondition<JavaClass>("config 패키지에 설정과 @Configuration 만 둔다") {
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    List<String> segments = segments(root, item);
+                    if (!segments.contains("config") || segments.get(0).equals("shared") || item.getSimpleName().equals("package-info")) {
+                        return;
+                    }
+                    boolean configuration = item.isAnnotatedWith(Configuration.class);
+                    boolean otherRole = isBean(item) && !configuration || isPersistent(item);
+                    boolean unrelated = item.getEnclosingClass().isEmpty() && !configuration && !item.isAnnotatedWith(ConfigurationProperties.class);
+                    if (otherRole || unrelated) {
+                        report(item, events, item.getName() + " 는 config 패키지에 있지만 설정이 아니다. config 에는 @ConfigurationProperties 와 "
+                            + "그 안의 값, @Configuration 만 둔다. 빈은 application 이나 infra 로, 엔티티와 값은 domain 이나 application.dto 로 옮긴다.");
+                    }
+                }
+            })
+            .as("config 패키지에는 설정과 Configuration 만 둔다");
+    }
+
+
+    /**
+     * rule-74: 설정 prefix 하나는 한 타입만 선언한다.
+     *
+     * @param sharedPrefixes 여러 타입이 함께 쓰기로 정한 prefix 와 그 타입의 전체 이름. 적힌 타입끼리만 겹칠 수 있다
+     */
+    static ArchRule configurationPrefixesAreUnique(String root, Map<String, Set<String>> sharedPrefixes) {
+        return classes()
+            .that()
+            .resideInAPackage(root + "..")
+            .should(new ArchCondition<JavaClass>("설정 prefix 하나를 한 타입만 선언한다") {
+                private final Map<String, Set<String>> byPrefix = new TreeMap<>();
+
+
+                @Override
+                public void init(Collection<JavaClass> allObjectsToTest) {
+                    byPrefix.clear();
+                }
+
+
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    if (item.isAnnotatedWith(ConfigurationProperties.class)) {
+                        ConfigurationProperties properties = item.getAnnotationOfType(ConfigurationProperties.class);
+                        String prefix = properties.prefix().isEmpty() ? properties.value() : properties.prefix();
+                        byPrefix.computeIfAbsent(prefix, ignored -> new TreeSet<>()).add(item.getName());
+                    }
+                }
+
+
+                @Override
+                public void finish(ConditionEvents events) {
+                    byPrefix.forEach((prefix, owners) -> {
+                        if (owners.size() > 1 && !sharedPrefixes.getOrDefault(prefix, Set.of()).containsAll(owners)) {
+                            events.add(SimpleConditionEvent.violated(prefix, "설정 prefix " + prefix + " 를 " + String.join(", ", owners)
+                                + " 가 함께 선언한다. 한 타입으로 합치거나 prefix 를 나눈다."));
+                        }
+                    });
+                }
+            })
+            .as("설정 prefix 는 한 타입만 선언한다");
     }
 
 
@@ -456,6 +529,36 @@ final class PackageLayoutRules {
     }
 
 
+    /** rule-82: 관리자 경로는 requireAdmin 을 검사하는 admin 의 presentation 에서만 선언한다. */
+    static ArchRule adminPathsOnlyInAdmin(String root) {
+        return classes()
+            .that()
+            .resideInAPackage(root + "..")
+            .should(new ArchCondition<JavaClass>("관리자 경로를 admin 의 presentation 에서만 선언한다") {
+                @Override
+                public void check(JavaClass item, ConditionEvents events) {
+                    if (isAdmin(root, item) && item.getPackageName().endsWith(".presentation")) {
+                        return;
+                    }
+                    Set<String> prefixes = mappedPaths(item.getAnnotations());
+                    Set<String> suffixes = new TreeSet<>(Set.of(""));
+                    item.getMethods().forEach(method -> suffixes.addAll(mappedPaths(method.getAnnotations())));
+                    for (String prefix : prefixes.isEmpty() ? Set.of("") : prefixes) {
+                        for (String suffix : suffixes) {
+                            String path = ("/" + prefix + "/" + suffix + "/").replaceAll("/+", "/");
+                            if (path.startsWith(ADMIN_PATH)) {
+                                report(item, events, item.getName() + " 가 관리자 경로 " + path.substring(0, path.length() - 1)
+                                    + " 를 선언한다. " + ADMIN_PATH + " 아래의 경로는 admin.<하위 기능>.presentation 에서만 선언한다. "
+                                    + "거기서만 requireAdmin 호출을 검사한다.");
+                            }
+                        }
+                    }
+                }
+            })
+            .as("관리자 경로는 admin 의 presentation 에서만 선언한다");
+    }
+
+
     /** rule-83: requireAdmin 은 admin 안에서만 부른다. */
     static ArchRule requireAdminOnlyInAdmin(String root) {
         return classes()
@@ -486,6 +589,11 @@ final class PackageLayoutRules {
     }
 
 
+    private static boolean isPersistent(JavaClass item) {
+        return item.isAnnotatedWith(Entity.class) || item.isAnnotatedWith(Embeddable.class) || item.isAnnotatedWith(MappedSuperclass.class);
+    }
+
+
     private static boolean isAdmin(String root, JavaClass item) {
         return item.getPackageName().equals(root + "." + ADMIN) || item.getPackageName().startsWith(root + "." + ADMIN + ".");
     }
@@ -502,6 +610,28 @@ final class PackageLayoutRules {
 
     private static boolean mapped(JavaMethod method) {
         return method.isAnnotatedWith(RequestMapping.class) || method.isMetaAnnotatedWith(RequestMapping.class);
+    }
+
+
+    /** {@code @RequestMapping} 계열 주석이 적은 경로다. 경로 없이 붙은 주석은 빈 문자열을 낸다. */
+    private static Set<String> mappedPaths(Set<? extends JavaAnnotation<?>> annotations) {
+        Set<String> paths = new TreeSet<>();
+        for (JavaAnnotation<?> annotation : annotations) {
+            JavaClass type = annotation.getRawType();
+            if (!type.isEquivalentTo(RequestMapping.class) && !type.isMetaAnnotatedWith(RequestMapping.class)) {
+                continue;
+            }
+            Set<String> declared = new TreeSet<>();
+            for (String property : List.of("path", "value")) {
+                if (annotation.get(property).orElse(null) instanceof Object[] values) {
+                    for (Object value : values) {
+                        declared.add(value.toString());
+                    }
+                }
+            }
+            paths.addAll(declared.isEmpty() ? Set.of("") : declared);
+        }
+        return paths;
     }
 
 

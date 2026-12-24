@@ -437,6 +437,20 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("config 패키지에 설정과 Configuration 만 있다")
+    void configHoldsOnlyConfiguration() {
+        ArchitectureRules.CONFIG_HOLDS_ONLY_CONFIGURATION.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("설정 prefix 하나를 두 타입이 선언하지 않는다")
+    void configurationPrefixesAreUnique() {
+        ArchitectureRules.CONFIGURATION_PREFIXES_ARE_UNIQUE.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("application 직하의 클래스 수가 상한을 새로 넘지 않는다")
     void applicationPackageSize() {
         ArchitectureRules.APPLICATION_PACKAGE_SIZE.check(mainClasses);
@@ -482,6 +496,13 @@ class ArchitectureRulesTest {
     @DisplayName("admin 의 엔드포인트가 requireAdmin 을 부른다")
     void adminEndpointsRequireAdmin() {
         ArchitectureRules.ADMIN_ENDPOINTS_REQUIRE_ADMIN.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("관리자 경로를 admin 의 presentation 밖에서 선언하지 않는다")
+    void adminPathsOnlyInAdmin() {
+        ArchitectureRules.ADMIN_PATHS_ONLY_IN_ADMIN.check(mainClasses);
     }
 
 
@@ -707,46 +728,6 @@ class ArchitectureRulesTest {
     void checksMemoryPlacement() {
         ArchitectureRules.ENTITIES_IN_OWNED_ENTITY_PACKAGE.check(mainClasses);
         ArchitectureRules.EMBEDDED_IDS_WITH_ENTITIES.check(mainClasses);
-    }
-
-
-    @Test
-    @DisplayName("운영 루트 전체에서 정리 소유 타입 네 개를 각각 하나 선택하고 raw 규칙을 통과한다")
-    void checksAgentPurgerOwnership() {
-        JavaClasses production = mainClasses;
-        for (String name : AgentPurgerPlacementTest.NAMES) {
-            assertThat(production.stream()
-                .filter(type -> type.getEnclosingClass().isEmpty() && type.getSimpleName().equals(name))
-                .toList()).as("운영 소유 타입 %s", name).hasSize(1);
-        }
-        ArchitectureRules.AGENT_PURGE_CONTRACT_PLACEMENT.check(production);
-    }
-
-
-    @Test
-    @DisplayName("실제 운영 소스의 관리자 타입 8개가 각각 하나이고 raw 배치 검사를 통과한다")
-    void checksAgentAdminOwnership() {
-        JavaClasses production = mainClasses;
-        assertThat(production.stream()
-            .filter(type -> AgentAdminServicePlacementTest.OWNED_NAMES.contains(type.getSimpleName()))
-            .toList())
-                .hasSize(8);
-        for (String name : AgentAdminServicePlacementTest.OWNED_NAMES) {
-            assertThat(production.stream()
-                .filter(type -> type.getSimpleName().equals(name))
-                .toList())
-                    .as("운영 타입 %s 의 선택 수", name)
-                    .hasSize(1);
-        }
-        ArchitectureRules.AGENT_ADMIN_APPLICATION_PLACEMENT.check(production);
-        ArchitectureRules.AGENT_ADMIN_HTTP_CONTRACT.check(production);
-    }
-
-
-    @Test
-    @DisplayName("운영 설정 두 타입과 config 역할을 기준 파일 없이 검사한다")
-    void checksAgentPropertiesOwnership() {
-        ArchitectureRules.FEATURE_CONFIG_PLACEMENT.check(mainClasses);
     }
 
 
