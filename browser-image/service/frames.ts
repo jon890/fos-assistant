@@ -7,6 +7,7 @@ import { pageExpression } from "./page-read.ts";
 import { sha256Hex } from "./protocol.ts";
 import { limits } from "./read-values.ts";
 import { screenParts } from "./screen-parts.ts";
+import { allowSite, type SiteRules } from "./sites.ts";
 
 type Tree = Protocol.Page.FrameTree;
 type Point = { x: number; y: number } | null;
@@ -174,8 +175,20 @@ async function fromParent(
   }
 }
 
-/** 읽을 화면을 문서 차례(깊이 우선)로 고른다. 다른 사이트이거나 보이지 않는 화면은 그 안까지 보지 않는다. */
-async function visibleFrames(session: CDPSession, top: Tree) {
+function allowed(url: string, rules: SiteRules): boolean {
+  try {
+    allowSite(url, rules);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 읽을 화면을 문서 차례(깊이 우선)로 고른다. 다른 사이트이거나 보이지 않는 화면, 최상위로 열어도 거절되는 화면(플러그인이 맡는 사이트)은 그
+ * 안까지 보지 않는다.
+ */
+async function visibleFrames(session: CDPSession, top: Tree, rules: SiteRules) {
   const found: { tree: Tree; chain: { id: string; parent: string }[] }[] = [];
   const visit = async (
     parent: Tree,
@@ -183,7 +196,7 @@ async function visibleFrames(session: CDPSession, top: Tree) {
   ): Promise<void> => {
     for (const tree of parent.childFrames ?? []) {
       if (found.length >= MAX_FRAMES) return;
-      if (!sameSite(top, tree)) continue;
+      if (!sameSite(top, tree) || !allowed(tree.frame.url, rules)) continue;
       const link = { id: tree.frame.id, parent: parent.frame.id };
       if (!(await fromParent(session, link.id, link.parent, []))) continue;
       const chain = [link, ...above];
@@ -203,6 +216,7 @@ export async function mergeFrames(
   session: CDPSession,
   top: Tree,
   value: PageValue,
+  rules: SiteRules,
 ): Promise<InnerFrame[]> {
   const inner: InnerFrame[] = [];
   const { mergeable } = value;
@@ -210,7 +224,7 @@ export async function mergeFrames(
   if (!mergeable || !top.childFrames?.length) return inner;
   const reads: { frame: InnerFrame; page: PageValue }[] = [];
   try {
-    for (const { tree, chain } of await visibleFrames(session, top)) {
+    for (const { tree, chain } of await visibleFrames(session, top, rules)) {
       const { id, loaderId } = tree.frame;
       const page = (await evaluateIn(
         session,
@@ -254,6 +268,9 @@ export async function mergeFrames(
       const copy: Row = { ...row, ref: `f${frame.number}${row.ref}` };
       delete copy.at;
       for (const name of RELAXED) delete copy[name];
+      // 무엇을 골랐는지는 주지 않고 골랐는지만 알린다. 체크 칸의 checked 는 켜졌는지만 뜻해 그대로 준다
+      delete copy.selected;
+      if (copy.radio) delete copy.checked;
       // 이름이 붙은 안전 동작(검색, 수량)도 최상위 문서만 보고 정한 것이다
       if (copy.effect !== "locked") copy.effect = "write";
       return copy;

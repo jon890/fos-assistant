@@ -2129,8 +2129,27 @@ const readPage = (
       ).some(visible) ||
       uninspected(document, 0);
     let remaining = limits.MAX_FIELD_VALUES;
+    // 라디오는 묶음에서 하나라도 골랐는지 본다
+    const answered = (el) =>
+      el.localName !== "input"
+        ? !!el
+            .closest("[role=radiogroup]")
+            ?.querySelector("[role=radio][aria-checked=true]")
+        : el.checked ||
+          (el.name !== "" &&
+            Array.from(document.getElementsByName(el.name)).some(
+              (each) =>
+                each.type === "radio" && each.form === el.form && each.checked,
+            ));
     for (const [index, row] of elements.entries()) {
       const el = nodes[index];
+      // 고른 값은 통신사나 성별처럼 본인 정보일 수 있다. 고른 이름과 라디오의 checked 는 frames.ts 가 응답에서 뺀다
+      if (inner && el && (row.kind === "select" || row.radio)) {
+        row.value_withheld = true;
+        if (row.radio ? answered(el) : el.value !== "")
+          row.value_present = true;
+        continue;
+      }
       if (!el || !["input", "textarea", "select"].includes(row.kind)) continue;
       const secretValue = protectedValue(el, row);
       if (!hardBlocked) loginFields.push(fieldContext(el, row));

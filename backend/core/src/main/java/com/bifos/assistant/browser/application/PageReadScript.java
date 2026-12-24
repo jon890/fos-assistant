@@ -195,7 +195,8 @@ final class PageReadScript {
                 }
             }
             states(row, kind, element, options);
-            if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind)) {
+            // role=radio 로 만든 라디오는 종류가 단추로 온다. 끼워진 화면이면 골랐는지 표시가 있다
+            if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind) || row.path("radio").asBoolean(false)) {
                 remainingValues -= fieldValue(row, kind, element, allowValues, remainingValues);
             }
             // 읽기 식이 펼치기 요소로 본 것에만 온다. 서비스가 번호가 밀린 그 요소를 다시 찾을 때 읽은 때와 같은지 본다

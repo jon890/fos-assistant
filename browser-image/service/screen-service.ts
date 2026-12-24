@@ -652,7 +652,7 @@ export class ScreenService {
                 delegated === true && body.purchaseAssigned === true,
                 remaining,
                 ended,
-                body.purchaseAssigned !== true,
+                body.purchaseAssigned === true ? null : siteRules,
               ),
               () => ended.aborted,
             );

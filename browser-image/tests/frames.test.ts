@@ -8,6 +8,7 @@ import { playwrightDriver, runAct } from "../service/acts.ts";
 import { frameNumber, frameRef } from "../service/frames.ts";
 import { selectorEngine } from "../service/page-read.ts";
 import { readScreen } from "../service/screenshot.ts";
+import type { SiteRules } from "../service/sites.ts";
 import { screenRows } from "../service/targets.ts";
 
 const TOP = "https://www.example.org/";
@@ -24,6 +25,10 @@ type Row = {
   blocked_by?: string;
   value?: string;
   value_present?: boolean;
+  value_withheld?: boolean;
+  selected?: string;
+  options?: string[];
+  checked?: boolean;
   human_only?: boolean;
 };
 
@@ -65,7 +70,7 @@ test(
       bodies = { [TOP]: top, ...inner };
       await page.goto(TOP);
     };
-    const rules = { ownedSites: [] };
+    let rules: SiteRules = { ownedSites: [] };
     const read = async (purchaseAssigned = false) =>
       (
         await readScreen(
@@ -96,6 +101,8 @@ test(
         "fosframes",
         false,
         () => 1_500,
+        undefined,
+        rules,
       );
       const value = (await driver.read()) as unknown as {
         url: string;
@@ -199,6 +206,100 @@ test(
         );
         const [row] = (await read()).elements;
         assert.deepEqual([row.value, row.value_present], [undefined, true]);
+      },
+    );
+
+    await t.test(
+      "끼워진 화면의 고르기 칸과 라디오는 고른 값을 주지 않고 골랐는지만 알리며, 체크 칸은 켜졌는지 알린다",
+      async () => {
+        const fields = `<select aria-label="통신사"><option value="">고르세요</option><option value="a" selected>가나통신</option></select>
+          <select aria-label="출생 연도"><option value="">고르세요</option><option value="1990">1990</option></select>
+          <label><input type="radio" name="sex" checked>여</label><label><input type="radio" name="sex">남</label>
+          <label><input type="radio" name="app">다라인증</label><label><input type="checkbox" checked>필수 동의</label>`;
+        await open(frame(), { [INNER]: fields });
+        const seen = async () =>
+          (await read()).elements.map((row) => [
+            row.label,
+            row.selected,
+            row.checked,
+            row.value_withheld,
+            row.value_present,
+          ]);
+        assert.deepEqual(await seen(), [
+          ["통신사", undefined, undefined, true, true],
+          ["출생 연도", undefined, undefined, true, undefined],
+          ["여", undefined, undefined, true, true],
+          ["남", undefined, undefined, true, true],
+          ["다라인증", undefined, undefined, true, undefined],
+          ["필수 동의", undefined, true, undefined, undefined],
+        ]);
+        assert.deepEqual((await read()).elements[0].options, [
+          "고르세요",
+          "가나통신",
+        ]);
+        // 고른 값을 몰라도 라디오와 체크 칸을 누를 수 있다
+        const press = (label: string) =>
+          act((rows) => rows.find((row) => row.label === label)!);
+        assert.equal((await press("남")).done, 1);
+        assert.equal((await press("필수 동의")).done, 1);
+        assert.deepEqual(
+          await page
+            .frames()[1]
+            .locator("input")
+            .evaluateAll((all) =>
+              all.map((each) => (each as HTMLInputElement).checked),
+            ),
+          [false, true, false, false],
+        );
+        // 최상위 화면의 고른 값은 전처럼 알린다
+        await open(fields);
+        const top = (await read()).elements;
+        assert.deepEqual([top[0].selected, top[2].checked], ["가나통신", true]);
+      },
+    );
+
+    await t.test(
+      "플러그인이 맡는 사이트가 끼워져 있으면 그 화면만 빼고 읽고, 그 안의 단추를 누르지 않는다",
+      async () => {
+        const mail = "https://mail.example.org/";
+        const inner = {
+          [INNER]: button("안쪽"),
+          [mail]: `<p>받은 메일</p>${button("답장")}`,
+        };
+        await open(`${button("바깥")}${frame(mail)}${frame()}`, inner);
+        assert.deepEqual(await labels(), ["바깥", "답장", "안쪽"]);
+        const reply = (await read()).elements[1].ref;
+        rules = {
+          ownedSites: [{ host: "mail.example.org", connectorId: "mail" }],
+        };
+        try {
+          const value = await read();
+          assert.deepEqual(
+            value.elements.map((row) => row.label),
+            ["바깥", "안쪽"],
+          );
+          assert.doesNotMatch(value.text, /받은 메일/);
+          // 조작이 스스로 읽은 목록에도 없어 앞에서 받은 번호로 누를 수 없다
+          const driver = playwrightDriver(
+            page,
+            session,
+            "fosframes",
+            false,
+            () => 1_500,
+            undefined,
+            rules,
+          );
+          const rows = ((await driver.read()) as unknown as { elements: Row[] })
+            .elements;
+          assert.equal(
+            rows.some((row) => row.ref === reply),
+            false,
+          );
+          assert.equal((await act(inside)).done, 1);
+          assert.deepEqual(await titles(), ["", "", "안쪽|"]);
+        } finally {
+          rules = { ownedSites: [] };
+        }
       },
     );
 

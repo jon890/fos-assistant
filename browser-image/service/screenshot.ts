@@ -87,7 +87,7 @@ export async function readScreen(
   if (documentUrl?.startsWith("chrome-error://"))
     throw new ScreenFailure("page_unreachable");
   if (beforeUrl !== documentUrl) throw new ScreenFailure("page_changed");
-  if (!photo) await mergeFrames(session, frameTree, value);
+  if (!photo) await mergeFrames(session, frameTree, value, rules);
   const readable = (url: string) => {
     try {
       allowSite(url, rules);

@@ -44,6 +44,25 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("끼워진 화면의 라디오는 무엇을 골랐는지 없이 골랐는지만 모델에 알린다")
+    void tellsInnerRadioIsAnsweredWithoutChoice() {
+        PageRead read = PageReadScript.parseValue(JSON.readTree("""
+            {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
+            {"ref":"f12e1","kind":"input","label":"여","toggle":true,"radio":true,"value_withheld":true,"value_present":true},
+            {"ref":"f12e2","kind":"button","label":"남","toggle":true,"radio":true,"value_withheld":true,"value_present":true},
+            {"ref":"f12e3","kind":"button","label":"견본 인증","toggle":true,"radio":true,"value_withheld":true}]}
+            """), "example.com", url -> true);
+
+        var elements = read.modelElements();
+        assertThat(elements).hasSize(3)
+            .allSatisfy(each -> assertThat(each).containsEntry("radio", true).containsEntry("value_withheld", true).doesNotContainKey("checked"));
+        assertThat(elements.get(0)).containsEntry("value_present", true);
+        assertThat(elements.get(1)).containsEntry("value_present", true);
+        assertThat(elements.get(2)).doesNotContainKey("value_present");
+    }
+
+
+    @Test
     @DisplayName("결제와 인증 화면, 판정 표시가 빠진 화면은 일반 칸의 값도 버린다")
     void withholdsFieldValuesWhenScreenIsUnsafe() {
         for (String flags : List.of("\"payment_screen\":true,\"authentication_required\":false,",
