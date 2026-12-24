@@ -50,7 +50,6 @@ class CardLoginFinishTest {
         NO_TAB
     }
 
-
     /** 표의 답이다. */
     enum Answer {
         /** 화면을 새로 판단하지 않고 지나간다. 닫을지 이어 갈 수 없다고 할지는 닫는 쪽이 정한다 */

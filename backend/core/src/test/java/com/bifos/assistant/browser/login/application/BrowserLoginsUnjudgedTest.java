@@ -501,7 +501,8 @@ class BrowserLoginsUnjudgedTest {
         assertThat(judge.runs).as("다시 판단하지 않는다").hasSize(runs);
         // 판단 없이 보인 카드라 진행 기록이 없다. 그래도 마침 단추는 비서가 보던 탭을 새로 판단한다
         assertThat(logins.entry(browser(OWNER), again)).isEmpty();
-        when(elements.digest(browser(OWNER), STUCK)).thenReturn(elements.digest(browser(OWNER), "LOGIN1"));
+        Optional<LoginScreenDigest> blocked = elements.digest(browser(OWNER), "LOGIN1");
+        when(elements.digest(browser(OWNER), STUCK)).thenReturn(blocked);
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), again, STUCK, ORIGIN, () -> false)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).as("사람 확인 화면이 그대로면 확인 없이 닫지 않는다").isEqualTo(ErrorCode.BROWSER_LOGIN_UNCONFIRMED));
         UUID other = UUID.randomUUID();
