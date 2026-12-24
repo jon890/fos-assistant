@@ -254,7 +254,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             .thenReturn(new SimpleAuthResult("previous_unconfirmed", null, Instant.parse("2026-12-25T01:02:03.456Z")));
 
         assertThat(call.tool.request(call.caller, new SimpleAuthCall(request, null, false)).toString())
-            .contains("isError=false", "previous_unconfirmed", "2026-12-25T10:02:03+09:00", "보내지 않았고 카드도 띄우지 않았다", "previous_settled 를 true", "앞 인증이 끝난 것", "화면에서 확인했거나", "더 앞선 요청을 두고 한 말은 세지 않는다", "한 번 묻고")
+            .contains("isError=false", "previous_unconfirmed", "2026-12-25T10:02:03+09:00", "보내지 않았고 카드도 띄우지 않았다", "previous_settled 를 true", "로그인된 화면이나 인증이 끝났다는 표시를 화면에서 봤거나", "승인 대기 화면과 오류 화면은 아니다", "더 앞선 요청을 두고 한 말은 세지 않는다", "한 번 묻고")
             .doesNotContain("카드를 띄웠다", "이어 가라는 메시지가 온다");
         verify(call.details).recordSimpleAuth(99L, "call", "previous_unconfirmed");
     }
@@ -334,7 +334,7 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         assertThat(tool.enabled()).isTrue();
         assertThat(definition).contains("\"additionalProperties\":false", "rrn_back", "carrier").doesNotContain("\"value\"");
-        assertThat(definition).as("앞 요청이 정리된 세 경우").contains("previous_settled", "온 요청이 없다고 말했거나", "새로 보내 달라고 했거나", "그 인증이 끝난 것을 화면에서 확인");
+        assertThat(definition).as("앞 요청이 정리된 세 경우").contains("previous_settled", "온 요청이 없다고 말했거나", "새로 보내 달라고 했거나", "로그인된 화면이나 인증이 끝났다는 표시를 화면에서 보고", "승인 대기나 오류로 넘어간 것은 끝난 것이 아니다");
     }
 
 

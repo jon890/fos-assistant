@@ -426,20 +426,43 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("인증 탭을 끝내 닫지 못하면 카드가 차례를 쥘 수 있는 10분까지만 다시 닫고, 카드를 닫을 때 한 번 더 닫는다")
-    void stopsClosingAuthTabAfterLifetime() {
+    @DisplayName("닫지 못한 인증 탭은 10분이 지나거나 카드를 닫아도 점검이 이어서 닫고, 닫혔거나 탭이 없다는 답이 오면 멈춘다")
+    void keepsClosingAuthTabUntilGone() {
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false);
         submitUnsure();
         now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
         auths.expire();
-        now = now.plus(Duration.ofMinutes(5));
+        now = now.plus(Duration.ofMinutes(20));
         auths.expire();
-        auths.expire();
-        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+        verify(screens, times(2)).clearAndClose(eq(browser(OWNER)), any());
 
         auths.end(key, false);
+        auths.expire();
+        verify(screens, times(4)).clearAndClose(eq(browser(OWNER)), any());
 
-        verify(screens, times(2)).clearAndClose(eq(browser(OWNER)), any());
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
+        auths.expire();
+        auths.expire();
+        verify(screens, times(5)).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("승인을 받지 못한 것이 확실한 카드도 인증 탭이 닫힐 때까지 기록을 두고 다시 닫은 뒤에 뺀다")
+    void keepsKnownEntryUntilAuthTabCloses() {
+        when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(false, false, true);
+        submit(full());
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        auths.expire();
+        now = now.plus(Duration.ofMinutes(20));
+        auths.expire();
+        assertThat(auths.known(OWNER, key)).as("아직 닫지 못함").isPresent();
+
+        auths.expire();
+        auths.expire();
+
+        assertThat(auths.known(OWNER, key)).isEmpty();
+        verify(screens, times(3)).clearAndClose(eq(browser(OWNER)), any());
     }
 
 

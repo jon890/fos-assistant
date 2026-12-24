@@ -223,7 +223,7 @@ public class McpBrowserSimpleAuthRequestTool {
             case SimpleAuthRequests.PREVIOUS_UNCONFIRMED -> {
                 body.put("previous_requested_at", result.previousAt().atZone(SEOUL).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString());
                 body.put("message", "이 사이트에 previous_requested_at 에 보낸 인증 요청이 갔는지 확인하지 못했다. 두 번 가지 않게 이번에는 보내지 않았고 카드도 띄우지 않았다. "
-                    + "묻기 전에 previous_settled 가 참인 경우인지 본다. 앞 인증이 끝난 것(로그인된 화면, 다음 단계로 넘어감)을 화면에서 확인했거나, 그때 보낸 요청을 두고 "
+                    + "묻기 전에 previous_settled 가 참인 경우인지 본다. 앞 인증 뒤 로그인된 화면이나 인증이 끝났다는 표시를 화면에서 봤거나(승인 대기 화면과 오류 화면은 아니다), 그때 보낸 요청을 두고 "
                     + "사용자가 휴대폰에 온 것이 없다고 이미 말했으면 묻지 말고 previous_settled 를 true 로 적어 지금 다시 부른다. 더 앞선 요청을 두고 한 말은 세지 않는다. "
                     + "둘 다 아니면 앞 요청이 갔는지 확인하지 못했다고 알리고, 휴대폰에 인증 요청이 왔는지 한 번 묻고 답을 기다린다. 왔다고 하면 그 요청의 화면은 닫혔을 수 "
                     + "있다고 알리고 새로 보낼지 묻는다.");
@@ -298,7 +298,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "주소를 열면 바로 보이는 화면이면 넣지 않는다."));
         properties.put("previous_settled", Map.of("type", "boolean", "description",
             "마지막으로 보낸 인증 요청이 정리됐는가. 그 요청을 보낸 뒤에 (1) 사용자가 휴대폰에 온 요청이 없다고 말했거나, (2) 온 요청을 확인하고도 새로 보내 달라고 했거나, "
-                + "(3) 그 인증이 끝난 것을 화면에서 확인하고 다음 인증을 하는 때만 true 다. 다시 해 달라고만 했으면 넣지 않는다. 더 앞선 요청을 두고 한 말로 넣거나 "
+                + "(3) 로그인된 화면이나 인증이 끝났다는 표시를 화면에서 보고 다음 인증을 하는 때만 true 다. 화면이 승인 대기나 오류로 넘어간 것은 끝난 것이 아니다. 다시 해 달라고만 했으면 넣지 않는다. 더 앞선 요청을 두고 한 말로 넣거나 "
                 + "짐작으로 넣지 않는다."));
         properties.put("message", Map.of("type", "string", "description", "사람이 무엇을 하면 되는지 한 문장(40자 안). 값을 적지 않는다."));
         Map<String, Object> schema = new LinkedHashMap<>();
