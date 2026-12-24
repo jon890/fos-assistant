@@ -331,7 +331,7 @@ public class ChatTurnRunner {
                 result = chatRunEvents.askAgainIfEmpty(handle, pending, choice, first, streaming ? onEvent : null);
                 chatRunEvents.failIfStillEmpty(handle, pending, choice, result);
             } catch (RuntimeException ex) {
-                chatTurnStopper.cancelAndHoldIfStopConfirmed(handle, pending, choice);
+                chatTurnStopper.cancelIfStopConfirmed(handle, pending, choice);
                 throw ex;
             } finally {
                 turns.untrackRun(pending.execution().id(), runId);

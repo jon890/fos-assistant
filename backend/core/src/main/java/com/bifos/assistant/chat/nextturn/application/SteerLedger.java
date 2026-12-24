@@ -16,6 +16,7 @@ import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
 import com.bifos.assistant.chat.turn.application.dto.SteerView;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.RunningDelegationQueries;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
@@ -52,6 +53,7 @@ public class SteerLedger implements TurnSteerLedger {
     private final Clock clock;
     private final RunningDelegationQueries delegations;
     private final UnattendedOrigins origins;
+    private final AgentExecutionRepository executions;
 
 
     /**
@@ -61,7 +63,8 @@ public class SteerLedger implements TurnSteerLedger {
     @Override
     public void settle(Long rootExecutionId, Long conversationId, SteerSettlement settlement) {
         List<ChatMessage> changed = transactions.execute(status -> {
-            List<ChatMessage> unsent = settleStopping(rootExecutionId, conversationId, settlement.kind() == SteerSettlement.Kind.STOPPED);
+            List<ChatMessage> unsent = settleStopping(
+                rootExecutionId, conversationId, settlement.kind() == SteerSettlement.Kind.STOPPED || stopped(rootExecutionId));
             List<ChatMessage> delivered = messages.findBySteerExecutionIdAndSteerStateOrderByIdAsc(rootExecutionId, SteerState.DELIVERED);
             if (delivered.isEmpty()
                 || settlement.kind() == SteerSettlement.Kind.COMPLETED && settlement.pendingSteer() == null) {
@@ -93,8 +96,9 @@ public class SteerLedger implements TurnSteerLedger {
     /**
      * 그 turn 을 멈추려던 답 중 글을 turn 끝에서 정리한다(mid-turn-message 설계 「중지」). 트랜잭션 안에서 부른다.
      *
-     * <p>중지로 끝났거나 줄이 멈췄으면 순수한 중지 글은 그 turn 안의 「멈췄어요」 행이 되고, 이어서 할 요청이 있는 글은 멈춘 줄에서 먼저 보낼 글이 된다. 중지가 아닌
-     * 끝이면 순수한 중지 글은 「이미 답이 끝났어요」 행이고, 이어서 할 요청이 있는 글은 다음 차례로 넘긴다. 행은 답 행보다 뒤에 저장되므로 멈춘 답 아래에 온다.
+     * <p>중지로 끝났거나 줄이 멈췄으면 순수한 중지 글은 그 turn 안의 「멈췄어요」 행이 되고, 이어서 할 요청이 있는 글은 줄이 멈췄어도 먼저 보낼 글이 된다. 중지가 아닌
+     * 끝이면 순수한 중지 글은 「이미 답이 끝났어요」 행이고, 이어서 할 요청이 있는 글은 다음 차례로 넘긴다. 멈추지 못해 끼우려다 거절된 순수한 중지 글은 중지로 끝났을 때만
+     * 「멈췄어요」 행이 된다. 행은 답 행보다 뒤에 저장되므로 멈춘 답 아래에 온다.
      *
      * @return 새로 만든 행
      */
@@ -108,7 +112,14 @@ public class SteerLedger implements TurnSteerLedger {
                 if (!rootExecutionId.equals(item.judgedExecutionId())) {
                     continue;
                 }
-                if (item.judgment() == PendingJudgment.STOPPING) {
+                if (item.failedStopOf(rootExecutionId)) {
+                    // 끼우기 응답을 기다리는 글은 그 응답이 정한다. 답이 중지로 끝나지 않았으면 전처럼 다음 차례로 간다
+                    if (stopped && !item.steering()) {
+                        saved.add(messages.save(ChatMessage.fromSteer(conversationId, ownerId, item.content(), rootExecutionId, SteerState.STOPPED,
+                            null, clock.instant())));
+                        next = next.without(List.of(item.id()));
+                    }
+                } else if (item.judgment() == PendingJudgment.STOPPING) {
                     saved.add(messages.save(ChatMessage.fromSteer(conversationId, ownerId, item.content(), rootExecutionId,
                         halted ? SteerState.STOPPED : SteerState.ALREADY_DONE, null, clock.instant())));
                     next = next.without(List.of(item.id()));
@@ -119,6 +130,12 @@ public class SteerLedger implements TurnSteerLedger {
             return next;
         });
         return saved;
+    }
+
+
+    /** 그 루트 실행이 중지로 끝났다. 실행 줄은 turn 잠금을 풀기 전에 취소로 적히므로 끝난 turn 에서는 값이 바뀌지 않는다. */
+    boolean stopped(Long rootExecutionId) {
+        return executions.findById(rootExecutionId).filter(row -> row.status() == ExecutionStatus.CANCELLED).isPresent();
     }
 
 
@@ -263,7 +280,7 @@ public class SteerLedger implements TurnSteerLedger {
                 if (item.judgment() == PendingJudgment.JUDGING) {
                     next = next.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null);
                     changed[0] = true;
-                } else if (item.judgment() == PendingJudgment.STOPPING || item.judgment() == PendingJudgment.STOPPING_THEN_SEND) {
+                } else if (item.stopping()) {
                     next = next.withJudgment(item.id(), null, null, null).withHeld(true);
                     changed[0] = true;
                 }
@@ -308,12 +325,34 @@ public class SteerLedger implements TurnSteerLedger {
     /**
      * Hermes 가 받지 않았다. 「끼우는 중」 표시를 지우고 「나중에」 로 두어 그 글이 답이 끝난 뒤 다음 차례로 가게 한다. 답이 아직 돌면 「지금 반영」 으로 다시
      * 넣을 수 있다(mid-turn-message 스펙 DECISION17).
+     *
+     * <p>멈추지 못한 순수한 중지 글은 그 사실을 남겨 turn 끝의 정리가 보게 한다. 그 답이 이미 중지로 끝났으면 정리가 지나갔으므로 여기서 「멈췄어요」 행으로 바꾼다.
      */
     @Override
     public void reject(Conversation conversation, Long pendingId) {
-        pendingMessages.change(conversation.id(), queue -> queue.find(pendingId)
-            .map(item -> queue.withSteering(pendingId, false).withJudgment(pendingId, PendingJudgment.LATER, item.judgedExecutionId(), null))
-            .orElse(queue));
+        ChatMessage saved = transactions.execute(status -> {
+            ChatMessage[] row = {null};
+            pendingMessages.change(conversation.id(), queue -> {
+                PendingMessage item = queue.find(pendingId).orElse(null);
+                if (item == null) {
+                    return queue;
+                }
+                Long root = item.judgedExecutionId();
+                boolean failedStop = item.failedStopOf(root);
+                // 정리와 엇갈리지 않게 대화 줄 잠금 안에서 읽는다(rule-68)
+                if (failedStop && stopped(root)) {
+                    row[0] = messages.save(ChatMessage.fromSteer(
+                        conversation.id(), conversation.userId(), item.content(), root, SteerState.STOPPED, null, clock.instant()));
+                    return queue.without(List.of(pendingId));
+                }
+                return queue.withSteering(pendingId, false)
+                    .withJudgment(pendingId, PendingJudgment.LATER, root, failedStop ? item.judgedSince() : null);
+            });
+            return row[0];
+        });
+        if (saved != null) {
+            publishSteer(conversation, saved);
+        }
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
     }
 

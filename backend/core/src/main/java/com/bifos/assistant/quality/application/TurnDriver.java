@@ -199,9 +199,16 @@ class TurnDriver {
     /**
      * 도는 turn 을 멈추고, 대화의 루트마다 부모 없이 맡긴 실행과 도는 위임 자식을 멈춘다. 이미 끝났으면 아무것도 하지 않는다.
      *
+     * <p>중지한 뒤에는 대기하던 글이 저절로 가므로, 남은 대기 글이 새 turn 을 열지 않게 먼저 대기 줄을 멈춘다.
+     *
      * <p>turn 을 열었지만 실행 번호가 붙기 전이면 취소 표시만 켠다. Hermes run 이 제출되는 즉시 그 표시를 보고 멈춘다.
      */
     void stopConversation(CurrentUser evaluation, Long conversationId) {
+        try {
+            pending.hold(evaluation, conversationId);
+        } catch (RuntimeException ex) {
+            log.warn("평가 대화의 대기 줄을 멈추지 못했다 conversationId={}", conversationId, ex);
+        }
         TurnMark mark = turns.markOf(conversationId);
         if (mark.running() && mark.executionId() == null) {
             turns.findByConversation(conversationId).ifPresent(turns::cancel);

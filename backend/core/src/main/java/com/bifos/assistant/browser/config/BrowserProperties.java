@@ -29,7 +29,7 @@ import org.springframework.validation.annotation.Validated;
  * @param idleTimeout 화면도 중계 연결도 없이 이만큼 지나면 자동으로 멈춘다
  * @param startTimeout 켠 뒤 브라우저 서비스가 답하기를 기다리는 시간
  * @param screenTimeout 로그인 화면 하나가 열려 있을 수 있는 시간. 넘으면 화면을 닫는다
- * @param waitHoldTimeout 사람을 기다리는 일(열린 화면 넘기기, 기다리는 승인)이 있을 때 자동 중지까지의 유휴 시간. {@code idleTimeout}
+ * @param waitHoldTimeout 사람을 기다리는 일(질문, 구매 카드, 열린 화면 넘기기, 끝나지 않은 결제, 기다리는 승인)이 있을 때 자동 중지까지의 유휴 시간. {@code idleTimeout}
  * 보다 짧으면 {@code idleTimeout} 으로 끌어올린다
  * @param gatewayBaseUrl 플러그인 값 조회와 OAuth 주소를 계산하는 기존 설정. {@code http} 나 {@code https} 이고 끝이 {@code /internal/browser-gateway} 다.
  * 비어 있으면 그 주소를 만들지 않는다

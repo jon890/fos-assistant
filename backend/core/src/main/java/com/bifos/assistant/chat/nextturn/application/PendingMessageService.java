@@ -304,7 +304,7 @@ public class PendingMessageService {
                 return queue;
             }
             chosen.set(item);
-            return queue.withJudgment(pendingId, null, null, null).withSteering(pendingId, true);
+            return queue.steeringAgain(pendingId, root);
         });
         if (chosen.get() != null) {
             hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
@@ -327,6 +327,12 @@ public class PendingMessageService {
         hub.publish(conversation.id(), ChatEvent.pending(conversation.publicId()));
         dispatcher.tryNext(conversation.id());
         return queueOf(conversation.id());
+    }
+
+
+    /** 대기 줄을 멈춘다. 자동으로 묻는 평가가 대화를 정리할 때 남은 글로 새 turn 이 열리지 않게 한다. */
+    public void hold(CurrentUser user, Long conversationId) {
+        pendingMessages.hold(access.requireOwn(user, conversationId).id(), true);
     }
 
 
