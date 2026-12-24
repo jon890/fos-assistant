@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
+import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.AccountItems;
@@ -556,7 +557,19 @@ public class LoginJudging {
             entry.judges.again(entry.movingStuck);
             entry.movingStuck = null;
         }
-        return nowOn(entry, tab).map(JudgeSlot.Result::judgment).map(judgment -> LoginJudgment.statusOf(judgment, acted(entry)));
+        return nowOn(entry, tab).filter(result -> result.judgment() != null).map(result -> {
+            JudgeStatus status = LoginJudgment.statusOf(result.judgment(), acted(entry));
+            entry.doneScreen = status == JudgeStatus.DONE ? result.digest() : null;
+            return status;
+        });
+    }
+
+
+    /** 로그인이 끝났다. 끝을 본 화면을 알려, 이어 가는 실행이 같은 화면을 처음 본 화면으로 다시 판단하지 않게 한다. */
+    void ended(LoginEntry entry) {
+        if (entry.doneScreen != null) {
+            elements.ended(entry.userId, entry.doneScreen, clock.instant());
+        }
     }
 
 
@@ -628,6 +641,7 @@ public class LoginJudging {
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;
         }
+        entry.doneScreen = status == JudgeStatus.DONE ? result.digest() : null;
         if (pressedStale(entry, tab, result)) {
             // 사람이 방금 고른 계정이나 동의 단추의 화면이 아직 넘어가지 않았다. 지나간 화면의 카드를 다시 열지 않고 바뀐 화면을 다시 판단한다
             entry.judges.again(printOf(entry, result.digest()));
@@ -1063,6 +1077,13 @@ public class LoginJudging {
     }
 
 
+    /** 마지막으로 넣고 제출한 칸을 그대로 다시 묻는 화면인가. 아이디를 먼저 받는 사이트의 다음 비밀번호 칸처럼 아직 내지 않은 칸이 있으면 거짓이다. */
+    private static boolean cameBack(LoginEntry entry, List<String> fields) {
+        List<String> asked = fields.stream().filter(field -> !"captcha".equals(field)).toList();
+        return entry.progress.submitted().isPresent() && !asked.isEmpty() && entry.lastFilled.containsAll(asked);
+    }
+
+
     private LoginCardState credentials(LoginEntry entry, LoginJudgment judgment, JudgeSlot.Result result, LoginCardState formState) {
         List<String> fields = new ArrayList<>();
         if (judgment.username() != null) {
@@ -1090,6 +1111,16 @@ public class LoginJudging {
         if (!wrong && entry.retryMessage != null) {
             // 사이트 거부 카드에서 다시 해 볼 값이 없어 칸을 다시 보인다. 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
             state = state.withSite(entry.retryMessage, entry.savedAs);
+        } else if (wrong || cameBack(entry, fields)) {
+            // 낸 칸으로 돌아왔다. 판단이 옮긴 사이트 안내를 칸 위에 보이고, 안내가 없으면 다음 할 일을 알린다
+            String reason = siteMessage(entry, result, judgment.message() != null ? judgment.message()
+                : result.masked().text(judgment.error()).map(LoginScreenDigest.Text::text).orElse(null));
+            log.info("login card came back site={}, stage={}, reason={}", entry.site, judgment.stage(), reason == null ? "none" : "shown");
+            state = state.withSite(reason, entry.savedAs);
+            if (!wrong && reason == null && !entry.screenUsed) {
+                // 원격 화면을 연 뒤면 카드로 낸 값의 결과인지 알 수 없어 달지 않는다. 화면에서 아무것도 내지 않고 돌아온 때도 그렇다
+                state = state.withHint(LoginCardMarks.NOT_ACCEPTED).withScreen(LoginCardState.PRIMARY);
+            }
         }
         if (fields.contains("captcha")) {
             // 아이디, 비밀번호와 함께 받는 그림 글자다. 그림을 자르지 못하면 카드로 할 수 없는 화면이다

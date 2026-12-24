@@ -343,6 +343,19 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int expirePlans(@Param("userId") Long userId, @Param("cutoff") Instant cutoff, @Param("now") Instant now);
 
 
+    /**
+     * 그 대화에 {@code since} 부터 만들거나 고친, 아직 접히지 않은 계획이 있는가. 기한은 {@link #expirePlans} 와 같은 {@code cutoff} 로 본다. 기본 대화의
+     * 날을 미리 넘길지 정할 때 쓴다.
+     */
+    @Query("""
+            select count(s) > 0 from DelegatedSubtask s
+            where s.userId = :userId and s.conversationId = :conversationId and s.status = 'PLANNED'
+              and s.plannedAt >= :since and coalesce(s.startRequestedAt, s.plannedAt) > :cutoff
+            """)
+    boolean existsOpenPlan(@Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("since") Instant since,
+        @Param("cutoff") Instant cutoff);
+
+
     /** 고친 계획에서 남는 단계를 지운다. 실행이 없는 계획 줄만 지운다(설계 DECISION11). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from DelegatedSubtask s where s.id in :ids and s.status = 'PLANNED'")

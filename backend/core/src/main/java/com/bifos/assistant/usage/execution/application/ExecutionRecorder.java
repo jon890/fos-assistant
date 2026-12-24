@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -453,6 +454,13 @@ public class ExecutionRecorder {
     }
 
 
+    /** 끝난 실행을 SUCCEEDED 로 갱신하며 {@code together} 가 적는 것을 같은 트랜잭션에 둔다. 트랜잭션 밖에서 부른다. */
+    public <T> T completeWith(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, Function<AgentExecution, T> together) {
+        return completion.completeWith(execution, agent, result, requested, together);
+    }
+
+
     /**
      * 이 번호들 중 자식을 가진 것만 낸다.
      *
@@ -505,6 +513,13 @@ public class ExecutionRecorder {
     public AgentExecution cancel(
         AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, String outputText) {
         return completion.cancel(execution, agent, result, requested, outputText);
+    }
+
+
+    /** 실행을 취소로 남기며 {@code together} 가 적는 것을 같은 트랜잭션에 둔다. 트랜잭션 밖에서 부른다. */
+    public <T> T cancelWith(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, Function<AgentExecution, T> together) {
+        return completion.cancelWith(execution, agent, result, requested, together);
     }
 
 
