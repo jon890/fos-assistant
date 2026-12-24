@@ -607,6 +607,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .put("orderTotalKrw", 60000).put("quantity", 2).put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
         report.putArray("options");
         report.putArray("cards").add(familyCard("1234"));
+        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 60000).set("card", familyCard("1234"));
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         var ready = onlyCard().lastChoice();
         assertThat(ready.orderTotalKrw()).isEqualTo(60000);
