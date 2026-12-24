@@ -54,6 +54,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTiming;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -185,8 +186,9 @@ public class ChatTurnRunner {
         PendingTurn unsent = null;
         try {
             turns.markIntent(handle, intent);
+            boolean evaluation = evaluation(intent);
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
-            String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent), carriesRequest(intent));
+            String lead = leadOf(roomLead(user, routed, intent, evaluation), mentionInputs.lead(conversation, intent), carriesRequest(intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
@@ -258,11 +260,13 @@ public class ChatTurnRunner {
                         ? modelTiers.resolve(user, conversation, current)
                         : modelTiers.resolveAutomatic(user, conversation, current, tierOf(intent))),
                     (current, resolved) -> chatTurnLifecycle.begin(
-                        user, routed.withAgent(current), input, agentInput.images(), launchContext, snapshot,
+                        user, routed.withAgent(current), input, agentInput.images(), launchContext,
+                        snapshot.withQuotaScope(resolved.quotaScope(evaluation)),
                         resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
             } catch (ModelResolutionFailure failure) {
                 RuntimeException ex = failure.failure();
-                PendingTurn failed = chatTurnLifecycle.begin(user, routed, input, agentInput.images(), context, snapshot,
+                PendingTurn failed = chatTurnLifecycle.begin(user, routed, input, agentInput.images(), context,
+                    snapshot.withQuotaScope(evaluation ? QuotaScope.EVALUATION : null),
                     ModelChoice.defaults(), null, intent, requestReceivedAt, onEvent);
                 String code = ex instanceof ApiException api ? api.code().name() : "MODEL_TIER_RESOLVE_FAILED";
                 // 실패한 실행에도 질문을 잇는다. 맡김이면 이 연결로 맡김 질문을 가리고 다음 turn 에 실패로 싣는다.
@@ -424,6 +428,23 @@ public class ChatTurnRunner {
     }
 
 
+    /**
+     * 품질 평가의 turn 인가. 참이면 어느 계정으로 돌든 하루 한도에서 뺀다. 평가 실행기가 적은 표시나 이어 가는 원래 실행만 보고, 사용자가 평가용인지는 보지
+     * 않는다. 평가용 사용자가 화면에서 직접 한 대화와 다시 시도는 한도에 든다(docs/features/admin/usage-daily-quota/design.md 의 "저장").
+     */
+    private boolean evaluation(TurnIntent intent) {
+        return switch (intent) {
+            case TurnIntent.Fresh fresh -> fresh.evaluation();
+            case TurnIntent.RetryQuestion ignored -> false;
+            case TurnIntent.DelegationResults results -> results.evaluation();
+            case TurnIntent.LoginContinuation continuation -> origins.evaluation(continuation.originExecutionId());
+            case TurnIntent.StopReply reply -> origins.evaluation(reply.originExecutionId());
+            case TurnIntent.Scheduled scheduled -> scheduled.evaluation();
+            case TurnIntent.ProactiveCheck proactive -> proactive.check().evaluation();
+        };
+    }
+
+
     /** 예약 turn 이 이 turn 에만 쓸 모델 단계다. 다른 turn 과 단계를 고르지 않은 작업은 null 이다. */
     private static ModelTier tierOf(TurnIntent intent) {
         return intent instanceof TurnIntent.Scheduled scheduled ? scheduled.tier() : null;
@@ -445,14 +466,14 @@ public class ChatTurnRunner {
      * 그 밖의 turn 은 판정하지 않고 요약만 붙인다. 요약을 미리 만든 뒤에는 맡긴 결과를 전하는 turn 이 새 session 의 첫 turn 일 수 있다.
      * 대화방이 아닌 대화는 빈 글이다.
      */
-    private String roomLead(CurrentUser user, Routed routed, TurnIntent intent) {
+    private String roomLead(CurrentUser user, Routed routed, TurnIntent intent, boolean evaluation) {
         Conversation conversation = routed.conversation();
         boolean briefing = intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().rollsRoom();
         // 이 대화는 잠금을 잡기 전에 읽었다. 그 사이 예약 작업이 날을 넘겼으면 옛 session 으로 다시 요약하거나 답하지 않게 새로 읽는다
         roomContext.refresh(conversation);
         if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled || briefing) {
             roomContext.rollIfNewDay(
-                user, routed.agent(), conversation, notice -> notices.publish(conversation.id(), notice));
+                user, routed.agent(), conversation, evaluation, notice -> notices.publish(conversation.id(), notice));
         }
         return roomContext.carriedLead(conversation);
     }
