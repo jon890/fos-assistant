@@ -93,27 +93,25 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("사람이 보내 답을 연 본인의 글만 부탁이다. 무인 실행이 이은 글, 답을 열지 않은 글, 다른 사용자의 글, 지운 대화와 30일 전 글은 빠지고 다시 받은 답은 한 번이다")
+    @DisplayName("사람이 보내 답을 연 본인의 글만 부탁이다. 예약에서 나온 실행의 글과 출처가 빈 실행의 글, 답을 열지 않은 글, 다른 사용자의 글, 지운 대화와 30일 전 글은 빠지고 다시 받은 답은 한 번이다")
     void picksOnlyOwnAsks() throws Exception {
         Instant now = clock.instant();
         ask("이번 주 할 일 정리해 줘", now.minus(Duration.ofDays(14)));
         Long again = ask("월요일이니까\n할 일 정리 부탁해", now.minus(Duration.ofDays(7)));
-        run(user, primary, conversationId, again, now.minus(Duration.ofDays(7)), null);
+        run(user, primary, conversationId, again, now.minus(Duration.ofDays(7)), false);
         ask("이번 주 일정이랑 할 일 좀 정리해 줘", now.minus(Duration.ofHours(1)));
 
         ask("30일이 지난 글", now.minus(Duration.ofDays(30)).minusSeconds(1));
         messages.save(ChatMessage.fromUser(conversationId, user.id(), "답을 열지 않은 글", now.minusSeconds(60)));
-        run(user, primary, conversationId, say(conversationId, user, "예약이 스킬에 맡긴 글", now.minusSeconds(50)), now.minusSeconds(50), true);
-        Long flagged = say(conversationId, user, "무인 표시가 붙은 글", now.minusSeconds(40));
-        AgentExecution unattended = run(user, primary, conversationId, flagged, now.minusSeconds(40), null);
-        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", unattended.id());
+        run(user, primary, conversationId, say(conversationId, user, "예약 지시를 다시 시도한 글", now.minusSeconds(50)), now.minusSeconds(50), true);
+        run(user, primary, conversationId, say(conversationId, user, "출처를 적기 전의 글", now.minusSeconds(40)), now.minusSeconds(40), null);
         Long deleted = conversation(user, primary);
-        run(user, primary, deleted, say(deleted, user, "지운 대화의 글", now.minusSeconds(30)), now.minusSeconds(30), null);
+        run(user, primary, deleted, say(deleted, user, "지운 대화의 글", now.minusSeconds(30)), now.minusSeconds(30), false);
         jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(now), deleted);
         CurrentUser stranger = newUser();
         Agent theirs = primaries.make(stranger, newAgent(stranger));
         Long elsewhere = conversation(stranger, theirs);
-        run(stranger, theirs, elsewhere, say(elsewhere, stranger, "다른 사용자의 글", now.minusSeconds(20)), now.minusSeconds(20), null);
+        run(stranger, theirs, elsewhere, say(elsewhere, stranger, "다른 사용자의 글", now.minusSeconds(20)), now.minusSeconds(20), false);
 
         String input = open();
 
@@ -291,7 +289,7 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
     /** 사람이 보내 답을 연 글이다. */
     private Long ask(String text, Instant at) {
         Long id = say(conversationId, user, text, at);
-        run(user, primary, conversationId, id, at, null);
+        run(user, primary, conversationId, id, at, false);
         return id;
     }
 
