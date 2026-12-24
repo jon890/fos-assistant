@@ -47,8 +47,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @BackendIntegrationTest
 class ExecutionTreeServiceTest {
 
-    private static final Long OWNER_ID = 4_301L;
-    private static final Long STRANGER_ID = 4_302L;
+    private static final Long OWNER_ID = 4_311L;
+    private static final Long STRANGER_ID = 4_312L;
 
     /** 서비스가 올라가고 내려가는 길에 두는 상한이다. 값을 바꾸면 이 테스트가 함께 알려야 한다. */
     private static final int MAX_DEPTH = 8;
@@ -82,14 +82,12 @@ class ExecutionTreeServiceTest {
         logs = new ListAppender<>();
         logs.start();
         serviceLogger().addAppender(logs);
-        events.deleteAll();
-        executions.deleteAll();
         agent = agents.findByCode("tree-dad")
             .orElseGet(() -> agents.save(Agent.of(
                 "tree-dad",
                 "트리 아빠",
-                "dad",
-                "http://127.0.0.1:1/p/dad",
+                "tree-dad",
+                "http://127.0.0.1:1/p/tree-dad",
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
                 AgentVisibility.PRIVATE,
@@ -101,6 +99,18 @@ class ExecutionTreeServiceTest {
     void tearDown() {
         serviceLogger().detachAppender(logs);
         logs.stop();
+        deleteOwnRows();
+    }
+
+
+    /** 데이터베이스를 함께 쓰는 다른 테스트의 줄은 건드리지 않고 이 테스트가 만든 줄만 지운다. */
+    private void deleteOwnRows() {
+        jdbc.update(
+            "delete from execution_event where execution_id in (select id from agent_execution where user_id in (?, ?))",
+            OWNER_ID, STRANGER_ID);
+        jdbc.update("delete from agent_execution where user_id in (?, ?)", OWNER_ID, STRANGER_ID);
+        List.of("tree-dad", "tree-career", "tree-gone")
+            .forEach(code -> agents.findByCode(code).ifPresent(agents::delete));
     }
 
 
@@ -179,7 +189,7 @@ class ExecutionTreeServiceTest {
             .agentId(agent.id())
             .parentExecutionId(root.id())
             .rootExecutionId(root.id())
-            .profileName("dad")
+            .profileName("tree-dad")
             .costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.RUNNING)
             .delegationKey("tree-delegated-" + root.id())
@@ -200,7 +210,7 @@ class ExecutionTreeServiceTest {
     void delegateToolEventsCarryDelegatedAgentName() {
         Agent career = agents.findByCode("tree-career")
             .orElseGet(() -> agents.save(Agent.of(
-                "tree-career", "트리 커리어", "career", "http://127.0.0.1:1/p/career", CostMode.SUBSCRIPTION,
+                "tree-career", "트리 커리어", "tree-career", "http://127.0.0.1:1/p/tree-career", CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER_ID)));
         AgentExecution root = execution(OWNER_ID, null, null);
         Instant at = Instant.parse("2026-11-23T01:00:00Z");
@@ -215,7 +225,7 @@ class ExecutionTreeServiceTest {
             .agentId(career.id())
             .parentExecutionId(root.id())
             .rootExecutionId(root.id())
-            .profileName("career")
+            .profileName("tree-career")
             .costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.SUCCEEDED)
             .delegationKey("tree-delegated-name-" + root.id())
@@ -236,7 +246,7 @@ class ExecutionTreeServiceTest {
     void delegatedAgentNameOnlyWhenPairIsCertain() {
         Agent career = agents.findByCode("tree-career")
             .orElseGet(() -> agents.save(Agent.of(
-                "tree-career", "트리 커리어", "career", "http://127.0.0.1:1/p/career", CostMode.SUBSCRIPTION,
+                "tree-career", "트리 커리어", "tree-career", "http://127.0.0.1:1/p/tree-career", CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER_ID)));
         AgentExecution root = execution(OWNER_ID, null, null);
         Instant at = Instant.parse("2026-11-23T02:00:00Z");
@@ -270,8 +280,8 @@ class ExecutionTreeServiceTest {
         Agent gone = agents.save(Agent.of(
             "tree-gone",
             "지운 아빠",
-            "gone",
-            "http://127.0.0.1:1/p/gone",
+            "tree-gone",
+            "http://127.0.0.1:1/p/tree-gone",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
@@ -281,7 +291,7 @@ class ExecutionTreeServiceTest {
             .agentId(gone.id())
             .parentExecutionId(root.id())
             .rootExecutionId(root.id())
-            .profileName("gone")
+            .profileName("tree-gone")
             .costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.SUCCEEDED)
             .startedAt(Instant.now())
@@ -642,7 +652,7 @@ class ExecutionTreeServiceTest {
             .userId(OWNER_ID)
             .conversationId(7L)
             .agentId(agent.id())
-            .profileName("dad")
+            .profileName("tree-dad")
             .provider("example-provider")
             .model("example-model-large")
             .reasoningEffort("high")
@@ -718,7 +728,7 @@ class ExecutionTreeServiceTest {
             .agentId(agent.id())
             .parentExecutionId(parentId)
             .rootExecutionId(rootId)
-            .profileName("dad")
+            .profileName("tree-dad")
             .costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.SUCCEEDED)
             .startedAt(Instant.now())

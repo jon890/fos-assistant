@@ -37,11 +37,11 @@ export type Mark = {
 };
 
 // 표시는 docs/code-review.md 의 등급 표가 정한다.
-const BADGES: Record<Severity, string> = {
+export const BADGES: Record<Severity, string> = {
   P0: "🔴 **P0**",
-  P1: "🟠 **P1**",
-  P2: "🟡 **P2**",
-  P3: "🔵 **P3**",
+  P1: "🔴 **P1**",
+  P2: "🟠 **P2**",
+  P3: "🟡 **P3**",
 };
 const STATUS: Record<PreviousStatus, string> = {
   fixed: "반영됨",
@@ -181,7 +181,10 @@ export function buildReview(input: {
   // 해결로 닫혔지만 코드에 남은 결함은 새 댓글로 다시 연다. 열린 스레드는 이미 머지를 막고 있다.
   for (const { status, note, thread } of previous) {
     if (status !== "open" || !thread.resolved) continue;
-    const badge = thread.body.split("\n")[0];
+    // 등급은 색이 아니라 글자로 읽는다. 표시의 색이 바뀌기 전에 달린 지적도 지금 표시로 다시 연다.
+    const first = thread.body.split("\n")[0];
+    const severity = SEVERITIES.find((grade) => first.includes(`**${grade}**`));
+    const badge = severity ? BADGES[severity] : first;
     attach(
       thread.path,
       thread.line,

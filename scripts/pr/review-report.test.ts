@@ -32,7 +32,7 @@ const thread = (over: Partial<Thread> = {}): Thread => ({
   path: "a.ts",
   line: 2,
   resolved: false,
-  body: "🟠 **P1**\n\n**문제**: 앞 지적",
+  body: "🔴 **P1**\n\n**문제**: 앞 지적",
   replies: [],
   ...over,
 });
@@ -64,11 +64,11 @@ test("막는 지적은 줄 댓글로 달고 P3 은 머지를 막지 않게 본�
   assert.equal(comments.length, 1);
   assert.deepEqual(
     { ...comments[0], body: comments[0].body.split("\n")[0] },
-    { path: "a.ts", side: "RIGHT", line: 2, body: "🟠 **P1**" },
+    { path: "a.ts", side: "RIGHT", line: 2, body: "🔴 **P1**" },
   );
   assert.match(comments[0].body, /\*\*문제\*\*: \[rule-34\]\[rule-45\] 값이/);
   assert.match(body, /P0 0건, P1 1건, P2 0건, P3 1건/);
-  assert.match(body, /🔵 \*\*P3\*\* `a\.ts:2`\n\n이름을 바꾼다/);
+  assert.match(body, /🟡 \*\*P3\*\* `a\.ts:2`\n\n이름을 바꾼다/);
 });
 
 test("PR 에 없는 줄의 막는 지적은 가까운 줄에 달고 원래 위치를 적는다", () => {
@@ -112,8 +112,21 @@ test("해결로 닫혔지만 남아 있는 앞 지적은 새 댓글로 다시 �
     [3, 7],
     "다음 실행이 원래 스레드를 또 열지 않는다",
   );
-  assert.match(comments[0].body, /^🟠 \*\*P1\*\*\n/);
+  assert.match(comments[0].body, /^🔴 \*\*P1\*\*\n/);
   assert.match(comments[0].body, /아직 비어 있다/);
+});
+
+test("옛 색으로 달린 앞 지적은 등급 글자로 읽어 지금 표시로 다시 연다", () => {
+  for (const [old, badge] of [
+    ["🟠 **P1**", "🔴 **P1**"],
+    ["🟡 **P2**", "🟠 **P2**"],
+  ]) {
+    const { comments } = review(
+      { previous: [{ id: 7, status: "open", note: "남았다" }] },
+      [thread({ resolved: true, body: `${old}\n\n**문제**: 앞 지적` })],
+    );
+    assert.equal(comments[0].body.split("\n")[0], badge);
+  }
 });
 
 test("확인이 끝난 앞 지적과 리뷰한 커밋을 다음 실행이 읽게 남긴다", () => {

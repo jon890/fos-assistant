@@ -18,6 +18,22 @@ from test_connector_diagnostics import fresh_install
 from test_connector_remote_call import remote_mcp_server
 
 MARK = "SYNTHETIC_BODY_79X"
+# 준비 신호나 요청의 끝이 오지 않을 때의 상한이다. 제품은 요청을 5초 안에 끊고 SDK 는 자식을 몇 초 안에 정리한다.
+WAIT_LIMIT_SECONDS = 15
+
+
+async def wait_until_ready(ready, task):
+    """준비 신호를 기다린다. 요청이 신호보다 먼저 끝나면 신호는 오지 않으므로 바로 실패한다."""
+    waiter = asyncio.create_task(ready.wait())
+    try:
+        await asyncio.wait({waiter, task}, timeout=WAIT_LIMIT_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+        if ready.is_set():
+            return
+        if task.done():
+            raise AssertionError(f"준비 신호 전에 요청이 끝났다: {task.result()}")
+        raise AssertionError(f"{WAIT_LIMIT_SECONDS}초 안에 준비 신호가 오지 않았다")
+    finally:
+        waiter.cancel()
 
 
 def from_sdk(record):
@@ -195,7 +211,7 @@ console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));});"""
                     yield streams
             with mock.patch.object(mcp.client.stdio, "stdio_client", transport):
                 task = asyncio.create_task(self.http())
-                await ready.wait()
+                await wait_until_ready(ready, task)
                 logging.getLogger("client").warning(MARK)
                 self.assertFalse(self.diagnostics.ensure_snapshot_diagnostics().active.get())
                 proceed.set()
@@ -252,9 +268,11 @@ console.log(JSON.stringify({jsonrpc:'2.0',id:q.id,result}));});"""
 
         async def run():
             task = asyncio.create_task(self.http())
-            await ready.wait()
+            await wait_until_ready(ready, task)
             await asyncio.sleep(.05)
             task.cancel()
+            done, _ = await asyncio.wait({task}, timeout=WAIT_LIMIT_SECONDS)
+            self.assertTrue(done, "취소한 요청이 끝나지 않는다")
             with self.assertRaises(asyncio.CancelledError):
                 await task
             self.assertFalse(self.diagnostics.ensure_snapshot_diagnostics().active.get())

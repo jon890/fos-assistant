@@ -150,12 +150,7 @@ class DelegationLinesTest {
         ((StubHermesRunsClient)hermes).reset();
         ((StubHermesRunsClient)hermes).willReturn(
             HermesRunResult.of("auto", "session", "completed", "정리한 답", "model", "provider", TokenUsage.empty()));
-        deliveries.deleteAll();
-        executionEvents.deleteAll();
-        executions.deleteAll();
-        messages.deleteAll();
-        agents.deleteAll();
-        users.deleteAll();
+        deleteRows();
 
         AppUser user = users.save(AppUser.of("dad@example.com", "dad", 1L, UserRole.MEMBER));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
@@ -168,9 +163,30 @@ class DelegationLinesTest {
 
     @AfterEach
     void tearDown() {
-        awaitIdle();
-        cleanups.reversed().forEach(Runnable::run);
-        cleanups.clear();
+        try {
+            awaitIdle();
+            cleanups.reversed().forEach(Runnable::run);
+        } finally {
+            cleanups.clear();
+            deleteRows();
+            conversations.deleteById(conversation.id());
+        }
+    }
+
+
+    /**
+     * 이 테스트가 쓰는 표를 비운다.
+     *
+     * <p>끝난 뒤에도 비운다. 데이터베이스를 함께 쓰는 다음 클래스가 도는 중으로 남은 실행을 기다리다 실패하고, 남은 에이전트의
+     * profile 과 부딪쳐 준비하다 실패하기 때문이다.
+     */
+    private void deleteRows() {
+        deliveries.deleteAll();
+        executionEvents.deleteAll();
+        executions.deleteAll();
+        messages.deleteAll();
+        agents.deleteAll();
+        users.deleteAll();
     }
 
 
