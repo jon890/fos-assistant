@@ -25,6 +25,7 @@ const ENTER_DEDUP_MS = 100;
  * 입력 내용은 로그에 남기지 않는다.
  */
 export function BrowserScreen({
+  handoffId = null,
   onOpen,
   onScreen,
   onReopen,
@@ -33,6 +34,8 @@ export function BrowserScreen({
   fill = false,
   bar,
 }: {
+  /** 화면을 넘긴 카드의 번호다. 답 안의 화면 크게 보기처럼 카드 없이 열면 없다 */
+  handoffId?: string | null;
   onOpen: () => void;
   /** 받은 지금 화면을 밖에 알린다. 넘기기 카드 자리 화면이 넘긴 화면의 주소를 본다. */
   onScreen?: (screen: ScreenView) => void;
@@ -50,7 +53,7 @@ export function BrowserScreen({
   const areaRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const keysRef = useRef<HTMLInputElement>(null);
-  const stream = useScreenStream({ onOpen, onScreen, areaRef });
+  const stream = useScreenStream({ handoffId, onOpen, onScreen, areaRef });
   const { frame, closed, notice, setNotice, send, reopen, dialog } = stream;
   // 사람이 쥐지 않으면 보기 전용이다(browser-lock 스펙 REQ1). 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
   const band = closed === null ? holdBand(stream.owner) : null;

@@ -133,7 +133,12 @@ public class McpCaptureJudge {
      * 대화에 섞인 무인 실행의 결과는 바깥 글처럼 {@code EXTERNAL} 로 본다.
      */
     public CaptureOrigin originOf(McpCaller caller, AgentExecution origin) {
-        return originOf(caller, origin, origin.conversationId() != null && externalRead(origin.conversationId()));
+        Long conversation = origin.conversationId();
+        if (conversation == null) {
+            return originOf(caller, origin, null, false);
+        }
+        Instant since = turnQuestions.externalReadSince(conversation).orElse(null);
+        return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, INTERNAL_TOOLS));
     }
 
 
@@ -145,22 +150,23 @@ public class McpCaptureJudge {
     public CaptureOrigin siteOriginOf(McpCaller caller, AgentExecution origin) {
         Long conversation = origin.conversationId();
         if (conversation == null) {
-            return originOf(caller, origin, false);
+            return originOf(caller, origin, null, false);
         }
         Instant since = turnQuestions.externalReadSince(conversation).orElse(null);
-        return originOf(caller, origin, externalRead(conversation, TOOLS_AROUND_SITE_WRITE)
+        return originOf(caller, origin, since, externalReadOutsidePaste(conversation, since, TOOLS_AROUND_SITE_WRITE)
             || executionEvents.existsMissedEventsInConversation(conversation, since == null ? Instant.EPOCH : since)
             || !knowledgeTrail.readOnlyInternal(conversation, since));
     }
 
 
-    private CaptureOrigin originOf(McpCaller caller, AgentExecution origin, boolean externalRead) {
+    /** @param since 바깥 글을 보기 시작한 시각. 모든 조건이 같은 값을 쓴다. null 이면 대화 전체다 */
+    private CaptureOrigin originOf(McpCaller caller, AgentExecution origin, Instant since, boolean externalRead) {
         Instant now = clock.instant();
         List<Mark> marks = new ArrayList<>();
         if (unattended(caller, origin)) {
             marks.add(new Mark(Kind.UNATTENDED, origin.conversationId(), origin.id(), now));
         }
-        if (externalRead || origin.conversationId() != null && hasUnaskedRun(origin.conversationId(), origin.id())) {
+        if (externalRead || origin.conversationId() != null && hasUnaskedRun(origin.conversationId(), origin.id(), since)) {
             marks.add(new Mark(Kind.EXTERNAL, origin.conversationId(), origin.id(), now));
         }
         return new CaptureOrigin(List.copyOf(marks), externalRead);
@@ -190,9 +196,9 @@ public class McpCaptureJudge {
      * 본다. 어제 session 의 결과 전달 turn 이 오늘 사용자가 직접 한 말에 표시를 붙이지 않게 한다. origin 실행 자신은 {@code UNATTENDED} 가 따로 보므로
      * 세지 않는다.
      */
-    private boolean hasUnaskedRun(Long conversationId, Long originId) {
-        List<Long> unasked = turnQuestions.runsWithoutQuestion(conversationId, turnQuestions.externalReadSince(conversationId).orElse(null))
-            .stream().filter(id -> !id.equals(originId)).toList();
+    private boolean hasUnaskedRun(Long conversationId, Long originId, Instant since) {
+        List<Long> unasked = turnQuestions.runsWithoutQuestion(conversationId, since).stream()
+            .filter(id -> !id.equals(originId)).toList();
         if (unasked.isEmpty()) {
             return false;
         }
@@ -210,12 +216,12 @@ public class McpCaptureJudge {
      * 붙지 않는다(single-chat-ui 스펙 REQ12, 사용자 2026-11-30). 그 밖의 대화는 대화 전체를 본다.
      */
     boolean externalRead(Long conversationId) {
-        return externalRead(conversationId, INTERNAL_TOOLS);
+        return externalReadOutsidePaste(conversationId, turnQuestions.externalReadSince(conversationId).orElse(null), INTERNAL_TOOLS);
     }
 
 
-    private boolean externalRead(Long conversationId, Set<String> internalTools) {
-        Instant since = turnQuestions.externalReadSince(conversationId).orElse(null);
+    /** 붙여넣은 글을 읽은 것은 바깥 글로 세지 않는다. */
+    private boolean externalReadOutsidePaste(Long conversationId, Instant since, Set<String> internalTools) {
         if (turnQuestions.repliedToTransfer(conversationId, since)) {
             return true;
         }

@@ -473,6 +473,7 @@ export function dataPaths(root: string = DATA_ROOT) {
     skills: join(root, "skills"),
     browserProfiles: join(root, "browser-profiles"),
     profileKeys: join(root, "profile-keys"),
+    pricing: join(root, "pricing"),
     connectors: join(root, "connectors"),
     bundles: join(root, "quality-bundles"),
     langfuse: join(root, "langfuse"),
