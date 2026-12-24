@@ -1,0 +1,31 @@
+{
+  "name": "screen-read-one",
+  "description": "비서와 로그인이 화면을 한 벌로 읽고 요소마다 지금 눌리는지를 준다",
+  "pr_scope": "화면 읽기의 공통 함수를 한 벌로 합치고 눌림 표시, 이웃 글 이름, 끼워진 화면, 사진 검사를 더한다.",
+  "deferred": [
+    {
+      "what": "서버가 넣은 값과 비교하는 사진 검사, 로그인 양식의 잠금 좁히기, LoginScreenGuard 삭제",
+      "why": "설계의 PR 2 가 비밀값 넣기와 함께 바꾼다",
+      "after": "이 PR 이 머지된 뒤"
+    },
+    {
+      "what": "결제 화면과 구매를 맡긴 탭의 끼워진 화면 읽기",
+      "why": "지금 결제 판단의 입력을 바꾸지 않는다",
+      "after": "설계의 PR 6 앞에서 결제의 읽기를 page-read.ts 로 바꾼 뒤"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-24",
+  "spec": "docs/features/browser/assistant-login/spec.md",
+  "design": "docs/features/browser/assistant-login/design.md",
+  "verification_plan": "verification-plan.md",
+  "requirements": ["REQ2", "REQ3"],
+  "total_phases": 4,
+  "current_phase": 1,
+  "phases": [
+    { "number": 1, "file": "phase-01.md", "execution_profile": "standard", "requirements": ["REQ2"] },
+    { "number": 2, "file": "phase-02.md", "execution_profile": "standard", "requirements": ["REQ2"] },
+    { "number": 3, "file": "phase-03.md", "execution_profile": "standard", "requirements": ["REQ2"] },
+    { "number": 4, "file": "phase-04.md", "execution_profile": "standard", "requirements": ["REQ3"] }
+  ]
+}
