@@ -22,8 +22,8 @@
 | REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호나 제목. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다, 개정 2026-12-08)로 찾아 끝낸다. 바로 끝내는 조건은 REQ11 과 같은 판정이다. 바깥 글을 읽은 대화의 사람 메시지 실행은 끝내지 않고 확인 카드를 만든다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md), 개정 2026-12-10) |
 | REQ13 | PR3(2026-12-06 대체: 아래 "기억 지우기 승인 카드" 의 대체 줄). `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
 | REQ14 | PR3. 개념 목록의 기억 줄과 할 일 줄이 화면을 설명하고 새 도구를 가리킨다. 평가 세트에 직접 처리 문항을 더한다 |
-| REQ15 | 아래 "PR4 연결 붙이기". `mcp` 의 port `ConnectorAttachRequests` 를 `connector.action` 의 `ConnectorAttachRequester` 가 구현하고, `SpecialistAgentCreator.createOnce` 로 새 전문 에이전트를 만들어 바로 붙인다 |
-| REQ16 | `ConnectorAttachRequester` 가 만들기 전에 플러그인, 연결 상태, 이미 붙은 에이전트를 보고 까닭과 링크를 돌려준다 |
+| REQ15 | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
+| REQ16 | 2026-12-24 에 붙이기 도구와 함께 없앴다 |
 | REQ17 | 각 PR 의 도구가 `McpCaller.user()` 만으로 대상을 찾고, 실패는 `isError` 결과와 까닭으로 돌려준다. 지금 `file_space_put` 의 실패 결과 모양을 따른다 |
 | REQ18 | REQ17 행과 같다 |
 
@@ -42,8 +42,6 @@
 | `followup`(PR3) | 바로 챙기는 줄 만들기, 한 실행의 상한, 끝낼 대상 찾기(`FollowUpAgentRequests`) |
 | `memory`(PR3) | 지울 수 있는 기억의 판정과 지우기(`MemoryForgetting`). 화면의 지우기와 같은 권한이다 |
 | `connector.action`(PR3) | 기억 지우기 승인 줄의 요청(`MemoryForgetRequester`)과 승인 뒤 실행(`MemoryForgetRunner`). `memory` 는 `connector` 보다 아래 층이라 승인 줄을 직접 만들지 못한다 |
-| `mcp`(PR4) | `connector_attach` 의 인자 검사와 결과 글. port `ConnectorAttachRequests` 로 부른다 |
-| `connector.action`(PR4) | 붙일 수 있는지 판단과 붙이기(`ConnectorAttachRequester`). 만들고 붙이는 일은 `connector.connection` 의 `SpecialistAgentCreator` 가 한다 |
 | `connector.action`(PR2) | Control Plane 승인 줄(`ControlPlaneActions`, `ControlPlaneApprovals`)의 저장, 카드 표시 값, 승인과 결과 알림 줄. 지금은 범용 "내 브라우저" 의 화면 조작이 쓴다. `connector.approval` 의 공개 승인 API 가 이 줄을 먼저 나눈다 |
 
 지시문은 실행 입력의 앞 단락(`ArtifactService.agentPreamble`)이 아니라 `instructions` 에 둔다.
@@ -153,7 +151,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | `task_delete` | 사용자의 요청이 필요한 도구라 거절하며 승인 카드도 만들지 않는다(DECISION32) |
 | `task_create`, `task_update`, `task_set_state` | 승인 없는 동작이라 받는다. 요청자의 권한을 확인한다. 만든 작업의 결과는 위 「만들 때 정하는 값」 대로 그 실행의 대화(점검 대화)에 쌓인다 |
 
-예약 작업 지우기, 연결 붙이기와 원고 임시저장은 현재 실행과 트리 루트를 모두 검사해 사람이 없는 실행이면 거절한다. 사람이 대화에서 맡긴 일은 허용한다(DECISION10). 맡긴 실행이 만든 작업은 맡겨진 에이전트로 돌고 매번 새 대화다.
+예약 작업 지우기와 원고 임시저장은 현재 실행과 트리 루트를 모두 검사해 사람이 없는 실행이면 거절한다. 사람이 대화에서 맡긴 일은 허용한다(DECISION10). 맡긴 실행이 만든 작업은 맡겨진 에이전트로 돌고 매번 새 대화다.
 
 ## PR3 할 일과 기억 도구
 
@@ -214,12 +212,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 ## PR4 연결 붙이기
 
-2026-12-20 개정: 붙이기는 승인 카드 없이 바로 한다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)). 붙일 곳을 고르는 차례와 결과 값은 [비서 중심 대화 설계](../../chat/assistant-hub/design.md) 의 "PR3" 이 갖는다.
-
-- `connector_attach` 의 인자는 `connector_list` 의 `id` 인 `connector` 하나다.
-- 붙이기는 Hermes 대시보드에 설치를 보내므로 트랜잭션 안에서 부르지 않는다.
-- 배포 때 기다리던 카드는 마이그레이션이 만료로 닫고, 지난 줄은 `ControlPlaneActions` 의 정책으로 보인다.
-- 먼저 살펴보기는 쓰기를 켰어도 이 도구를 받지 않는다. 사람이 없는 실행이 새 에이전트를 만들어 권한을 넓히지 않게 한다(스펙 DECISION32 의 개정).
+2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) 가 지금 구조를 갖는다. 지난 승인 줄은 `ControlPlaneActions` 의 정책으로 보인다.
 
 ## 실패와 일관성
 
@@ -240,7 +233,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | REQ6 | 판정의 단위 테스트와 문항 형식 테스트가 CI 에서 돈다. 실제 모델 결과는 아래 「평가를 돌리는 때」 |
 | REQ7-REQ10(PR2) | `TaskAgentRequestsTest` 가 기본값, 하루 발화 수 거절, 이름이 겹칠 때의 후보, 남의 작업, 매일 깨우기 제외, 승인 카드 없는 지우기를 본다. `McpTaskToolsTest` 가 HTTP 경계에서 인자 오류와 살펴보기의 쓰기 조건(지우기 포함)을 본다 |
 | REQ11-REQ14(PR3) | `McpFollowUpDirectToolTest` 가 HTTP 경계에서 실행 출처마다의 상태(사람이 보낸 메시지, 바깥 글을 읽은 대화, 예약 작업의 실행, 맡긴 실행, 살펴보기 트리), 제안 받아들이기, 끝내기와 후보, 남의 할 일을 본다. `McpMemoryForgetToolTest` 가 카드 줄과 내용, 승인 뒤 지움과 알림 줄, 거절, 그룹 기억의 권한, 남의 기억과 문서, 살펴보기에서 받는 것을 본다. 모델이 따르는지는 평가 세트의 할 일과 기억 문항이 본다 |
-| REQ15-REQ16(PR4) | `McpConnectorAttachToolTest` 가 HTTP 경계에서 승인 카드 없는 붙이기, 사용 시점 안내, 설치 실패 때 거두기, 준비되지 않은 연결의 링크, 이미 붙은 연결, 없는 플러그인, 남의 연결, 살펴보기의 거절을 본다 |
+| REQ15-REQ16(PR4) | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
 | DECISION18 | 저장소 테스트가 `ServiceConceptsInstructions` 의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
 
 **평가를 돌리는 때.** 평가는 운영 Control Plane 과 실제 모델을 거친다. 바뀐 지침은 배포한 뒤에야 운영에 있으므로 PR 이 머지되기 전에는 바뀐 지침으로 돌릴 수 없다. 구현자는 실제 provider 와 운영에 닿지 않는다. 그래서 PR 에는 평가 틀과 문항을 넣는다. 머지 전에 코디네이터가 이 브랜치의 문항과 실행기로 지금 운영(바뀌기 전 지침)을 돌려 기준선을 PR 본문에 남기고, 머지·배포 뒤 다시 돌려 기능 완료 증거와 PR 댓글에 남긴다(스펙 DECISION33).

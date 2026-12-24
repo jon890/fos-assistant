@@ -17,9 +17,10 @@ flowchart TD
   ok{확인 도구가 통과했는가}:::cp
   reject[연결을 저장하지 않고 까닭을 보인다]:::web
   ready[연결 READY. 값은 암호문 칸에 감싸 쓴다]:::cp
-  auto{어느 에이전트에도 붙지 않았는가}:::cp
-  specialist[서비스 담당 전문 에이전트를 만들어 붙인다]:::cp
-  bind[사용자가 에이전트 상세에서 연결을 붙인다]:::web
+  auto{독립 기능 플러그인인가}:::cp
+  specialist[그 기능의 에이전트를 만들거나 쓰던 에이전트에 붙인다]:::cp
+  primary[기본 비서에 붙인다. 없으면 주기마다 다시 붙인다]:::cp
+  bind[사용자가 다른 에이전트의 상세에서도 붙인다]:::web
   install[대시보드에 바인딩 설치를 보낸다]:::cp
   kind{대시보드 답}:::plugin
   pending[반영 예정 시각이 지나면 다시 설치하고 probe 한다]:::cp
@@ -32,7 +33,8 @@ flowchart TD
   ok -- 아니오 --> reject
   ok -- 예 --> ready --> auto
   auto -- 예 --> specialist --> install
-  auto -- 아니오 --> bind --> install
+  auto -- 아니오 --> primary --> install
+  ready -.-> bind --> install
   install --> kind
   kind -- reload_pending --> pending --> bready
   kind -- restart_required --> restart --> bready
@@ -52,7 +54,7 @@ flowchart TD
 | --- | --- | --- |
 | 화면에서 연결하기 | 화면 | [도구 이름과 요약](#도구-이름과-요약), [화면](#화면) |
 | 등록, 확인, 해제 | Control Plane, 대시보드 plugin | [연결의 등록, 확인, 해제](#연결의-등록-확인-해제), [단추 연결(OAuth)](#단추-연결oauth) |
-| 전문 에이전트에 붙이기 | Control Plane, 화면 | [연결 뒤 전문 에이전트에 붙이기](#연결-뒤-전문-에이전트에-붙이기), [에이전트 사용 시작 안내](#에이전트-사용-시작-안내) |
+| 저절로 붙이기 | Control Plane, 화면 | [연결 뒤 붙이기](#연결-뒤-붙이기), [에이전트 사용 시작 안내](#에이전트-사용-시작-안내) |
 | 붙이기와 반영 | Control Plane, 대시보드 plugin | [붙이기와 떼기](#붙이기와-떼기), [바인딩의 반영 맞추기](#바인딩의-반영-맞추기), [반영 예정 확인](#반영-예정-확인), [껐다 켜기](#껐다-켜기), [재시작 감지](#재시작-감지) |
 | 실패와 관리자 | Control Plane | [관리자 알림](#관리자-알림), [관리자 다시 확인](#관리자-다시-확인), [정의 어긋남 점검](#정의-어긋남-점검) |
 | 대시보드와 MCP 계약 | 대시보드 plugin | [대시보드 plugin 계약](#대시보드-plugin-계약), [MCP SDK 계약](#mcp-sdk-계약) |
@@ -63,7 +65,7 @@ flowchart TD
 - 확인 도구가 통과하지 않으면 연결은 `READY` 가 되지 않는다.
 - 바인딩이 `READY` 가 되기 전의 호출은 판정이 `NOT_READY` 로 막는다. 그 에이전트의 다른 도구는 그대로 돈다.
 - 자동 반영이 실패했거나 하루 넘게 끝나지 않은 바인딩은 관리자에게 알리고, 관리자 "다시 확인" 으로 다시 맞춘다.
-- 전문 에이전트 만들기가 실패해도 연결은 `READY` 그대로이고, 화면이 "다시 만들기" 를 보인다.
+- 저절로 붙이기가 실패해도 연결은 `READY` 그대로다. 기본 비서에 붙이기는 다음 주기에 다시 하고, 연속 세 번 실패하면 멈추고 까닭을 연결 응답에 낸다.
 
 ## 도구 이름과 요약
 
@@ -97,7 +99,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 플러그인은 따로 도는 실행 주체가 아니라 에이전트가 쓰는 외부 서비스의 MCP 도구 묶음이다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
 
 - 사용자는 「외부 서비스 연결」 화면에서 플러그인마다 계정을 한 번 연결한다. 이것이 **연결**이고 사용자와 플러그인마다 하나다
-- 그 연결을 자기 에이전트의 상세에서 붙이고 뗀다. 이것이 **바인딩**이고 에이전트와 연결은 다대다다
+- 연결하면 기본 비서나 독립 기능의 에이전트에 저절로 붙는다. 다른 에이전트에는 그 에이전트의 상세에서 붙이고 뗀다. 이것이 **바인딩**이고 에이전트와 연결은 다대다다
 - 붙인 에이전트는 그 플러그인의 도구를 같은 turn 에서 직접 부른다. 호출의 판정과 승인은 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다
 - 붙이고 떼는 사람은 그 에이전트의 주인이고 자기 연결만 붙인다. 관리자도 남의 에이전트에 붙이거나 떼지 못하고 「다시 확인」 만 누른다
 - 어떤 플러그인이 있고 무엇을 입력받는지는 plugin 의 `assistant.json` 이 선언하고, Control Plane 은 연결의 공통 흐름을 맡는다. 원격 서버 주소는 대시보드 카탈로그에서 받는다([ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md))
@@ -144,8 +146,6 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 셸은 사용자별 실행 공간에서만 돈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), [ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)).
 READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../connector-policy/flow.md#플러그인-read-데이터의-흐름)이 갖는다.
 
-대화에서 에이전트에게 부탁해도 붙일 수 있다. 승인 카드 없이 그 서비스를 맡는 새 전문 에이전트를 만들어 붙인다([서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR4 연결 붙이기").
-
 「바인딩」 은 화면에 보이지 않는다. 「붙이기」, 「떼기」, 「이 에이전트가 쓰는 연결」, 「붙이는 중」 이라 쓴다.
 
 **"외부 서비스 연결" 화면**은 연결한 플러그인과 저장한 로그인을 한 목록에서 보고 끊는 관리 화면이다. 떼기는 에이전트 화면에서 한다([대화로 하는 서비스 연결 스펙](../chat-service-connection/spec.md) REQ4, 구조는 [설계](../chat-service-connection/design.md) 의 "PR3 연결 관리 화면").
@@ -191,21 +191,34 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 화면은 연결된 상태에서 앞부분이 없는 필수 비밀 칸을 "입력됨" 으로만 보인다. 앞부분이 없는 선택 비밀 칸은 입력 여부를 응답으로 알 수 없어 보이지 않는다. 단, 단추 연결이 대신하는 선택 칸은 직접 입력한 연결에서 "입력 안 함" 을 보인다.
 브라우저는 등록을 제출한 직후 비밀 칸 입력을 비우고 다시 표시하지 않는다. 선택지를 고르는 동안은 작성 중인 입력을 쓰고, 조회가 실패해도 입력을 비운다.
 
-### 연결 뒤 전문 에이전트에 붙이기
+### 연결 뒤 붙이기
 
-연결을 마치면 고르는 화면 없이 그 연결만 맡는 「<서비스> 담당」 전문 에이전트에 저절로 붙는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION48, DECISION54). 에이전트를 고르는 영역은 없다.
+연결을 마치면 고르는 화면 없이 저절로 붙는다. 보통 플러그인은 기본 비서에, 독립 기능 플러그인은 그 기능의 에이전트에 붙는다([ADR-20261224 / primary-uses-connections](../../../adr/ADR-20261224-primary-uses-connections.md)). 독립 기능인지는 셸이 필요한 플러그인인지(`needsShell`)로 정한다.
 
-**서버.** 값 등록과 "연결 다시 확인" 이 끝나면 연결 화면의 컨트롤러가 `SpecialistAgentCreator.createIfUnbound` 를 부른다. 단추 연결의 돌아오기와, 대화 카드에서 칸 없는 플러그인을 직접 등록하거나 로그인 뒤 다시 확인해 연결이 `READY` 가 된 때는 `ConnectionReadyFollowUps` 가 같은 메서드를 부른다. 연결이 `READY` 이고 어느 에이전트에도 붙지 않았을 때만 "<서비스> 담당", "<서비스> 일을 맡아요", 🤖 의 비공개 전문 에이전트를 만들어 붙인다. 만들기와 거두기는 아래 [에이전트 팀](../../agent/agent-team/flow.md) 의 "전문 에이전트 만들기" 와 같다.
+**서버.** 값 등록과 "연결 다시 확인" 이 끝나면 연결 화면의 컨트롤러가 `ConnectionAttachments.attachReady` 를 부른다. 단추 연결의 돌아오기와, 대화 카드에서 칸 없는 플러그인을 직접 등록하거나 로그인 뒤 다시 확인해 연결이 `READY` 가 된 때는 `ConnectionReadyFollowUps` 가 같은 메서드를 부른다.
 
 | 상황 | 하는 일 | `autoSpecialist` |
 | --- | --- | --- |
-| 붙은 곳이 없다 | 만들어 붙인다 | `ATTACHED` 와 그 에이전트 번호, 이름 |
-| 이미 어느 에이전트에 붙었다. 기본 비서에만 붙은 배포 전 연결도 여기다 | 하지 않는다 | `SKIPPED`, `ALREADY_BOUND` |
+| 보통 플러그인이고 기본 비서에 없다 | 기본 비서에 붙인다. 다른 에이전트에 붙어 있어도 붙인다 | `ATTACHED` 와 비서의 번호, 이름 |
+| 보통 플러그인이고 기본 비서에 있다 | 하지 않는다. 첫 설치 호출이 실패해 줄만 남았으면 설치를 다시 보낸다 | `SKIPPED`, `ALREADY_BOUND`. 다시 보냈으면 `ATTACHED` |
+| 하나에만 붙는 플러그인이 다른 에이전트에 붙어 있다 | 하지 않는다. 그 에이전트에서 떨어지면 다음 주기에 비서에 붙는다 | `SKIPPED`, `ALREADY_BOUND` |
+| 독립 기능 플러그인이고 붙은 곳이 없다 | 이 연결이 전에 붙었던 에이전트가 남아 있으면 거기에 다시 붙인다. 없으면 "<서비스> 담당", "<서비스> 일을 맡아요", 🤖 의 비공개 에이전트를 만들어 붙인다([에이전트 팀](../../agent/agent-team/flow.md) 의 "전문 에이전트 만들기") | `ATTACHED` 와 그 에이전트 번호, 이름 |
+| 독립 기능 플러그인이고 이미 어느 에이전트에 붙었다 | 하지 않는다 | `SKIPPED`, `ALREADY_BOUND` |
 | 연결이 준비되지 않았다 | 하지 않는다 | `SKIPPED`, `NOT_READY` |
-| 만들기가 거절되거나 실패했다(개수 상한, profile 만들기 실패 등) | 연결은 `READY` 그대로다. 경고 로그를 남긴다 | `FAILED` 와 오류 코드 |
+| 붙이기나 만들기가 실패했다 | 연결은 `READY` 그대로다. 경고 로그를 남긴다 | `FAILED` 와 오류 코드 |
 
-같은 연결로 두 요청이 함께 와도 사용자와 플러그인마다 JVM 잠금 안에서 바인딩을 다시 읽고 만들어 하나만 생긴다. Control Plane 한 대 전제다. 응답의 연결은 `ATTACHED` 와 `ALREADY_BOUND` 이면 잠금 뒤에 다시 읽은 것이라, 잠금을 기다린 요청도 먼저 붙은 에이전트를 받는다. 승인 카드의 만들기와 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
+**다시 붙이기.** `ConnectionAttachments` 가 정의 어긋남 점검과 같은 주기(`assistant.connector.binding.drift-cron`)로 준비된 연결을 모두 읽어, 기본 비서에 없는 보통 플러그인의 연결을 붙인다. 배포 전에 담당에만 붙은 연결도 이때 비서에 붙는다.
+
+- 연속 세 번 실패하면 멈춘다. 멈춘 연결은 연결 읽기 응답의 `autoSpecialist` 가 `FAILED` 와 마지막 까닭이다. "연결 다시 확인" 을 누르거나 다시 등록하면 처음부터 센다
+- 카탈로그를 읽지 못했거나, 접근이 철회됐거나, 기본 비서가 없으면 세지 않고 건너뛴다
+- 끊은 연결은 준비된 연결이 아니라 다시 붙지 않는다
+- 실패 횟수와 까닭은 JVM 메모리에 둔다. Control Plane 을 다시 띄우면 처음부터 센다
+
+같은 연결로 두 요청이 함께 오거나 예약과 겹쳐도 사용자와 플러그인마다 JVM 잠금 안에서 바인딩을 다시 읽어 한 번만 붙인다. Control Plane 한 대 전제다. 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 에이전트가 둘 생길 수 있고, 그때는 사용자가 하나를 지운다.
+전에 붙었던 에이전트의 번호는 연결이 떨어질 때 `connector_connection.fields` 의 `formerAgents` 에 최근 것부터 남긴다. 지웠거나 내 것이 아니거나 공개로 바뀐 에이전트는 쓰지 않는다.
 서비스(`ConnectorConnectionService`, `ConnectorOAuthFlows`) 안에서 부르지 않는다. 그 서비스를 직접 부르는 다른 흐름이 에이전트를 만들지 않게 하려는 것이다.
+
+아래 화면은 아직 옛 흐름의 문구와 만들기 제안을 보인다. 바꾸는 일은 [설계](../primary-connections/design.md) 의 「PR 나눔」 의 PR2 다.
 
 **화면.** `components/connector/connector-connected-notice.tsx` 가 연결 하나의 화면 맨 위에 그린다. 막 연결했는지와 상관없이 준비된 연결마다 정한다(`lib/connector-onboarding.ts` 의 `connectedNotice`).
 
@@ -297,7 +310,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 | --- | --- |
 | 이미 붙어 있다 | 지금 상태를 돌려준다 |
 | 읽을 수 없는 에이전트다. 읽을 수 있어도 주인이 아니다 | `AGENT_NOT_FOUND`, `FORBIDDEN` |
-| 화면의 붙이기이고 그 에이전트가 요청자의 기본 비서다 | `PRIMARY_AGENT_NO_CONNECTIONS`. 전문 에이전트 만들기가 실패해 비서에서 뗀 연결을 되돌려 붙이는 길은 막지 않는다 |
+| 화면의 붙이기이고 그 에이전트가 요청자의 기본 비서다 | `PRIMARY_AGENT_NO_CONNECTIONS`. 비서에는 서버가 저절로 붙인다. 화면의 떼기도 저절로 붙는 플러그인이면 같은 오류다 |
 | 에이전트가 `PRIVATE` 가 아니다 | `AGENT_CONNECTIONS_REQUIRE_PRIVATE` |
 | 내 연결이 `READY` 가 아니거나 암호문 칸에 값이 없다 | `CONNECTOR_NOT_CONNECTED` |
 | 플러그인이 카탈로그에 없다 | `CONNECTOR_NOT_FOUND` |
@@ -640,7 +653,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - 단추 연결을 선언한 플러그인의 카탈로그는 `oauth` 에 제공자, 단추가 대신하는 칸, 제공자의 설정 주소를 낸다. `ready` 는 그 플러그인의 OAuth 앱 값이 모두 있고 토큰 통로 주소를 만들 수 있을 때 참이다. 수동 연결에 쓰는 입력 칸은 같이 준다
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다
 - `POST /api/v1/connections/{id}/specialist` 는 그 연결만 맡는 전문 에이전트를 만든다. 칸과 순서는 [에이전트 팀](../../agent/agent-team/flow.md) 의 "전문 에이전트 만들기" 가 갖는다
-- 등록(`POST /api/v1/connections/{id}`)과 확인(`.../check`) 응답에만 `autoSpecialist`(`status`, `agentCode`, `agentName`, `reason`)가 있다. 뜻은 위 「연결 뒤 전문 에이전트에 붙이기」 의 표다. 그 밖의 연결 응답에서는 null 이고, 단추 연결 완료(`oauth/complete`) 응답 모양은 그대로다
+- 등록(`POST /api/v1/connections/{id}`)과 확인(`.../check`) 응답에 `autoSpecialist`(`status`, `agentCode`, `agentName`, `reason`)가 있다. 뜻은 위 「연결 뒤 붙이기」 의 표다. 읽기 응답에는 다시 붙이기를 멈춘 연결에만 `FAILED` 로 있고 그 밖에는 null 이다. 단추 연결 완료(`oauth/complete`) 응답 모양은 그대로다
 - `GET /api/v1/use-cases` 는 템플릿 묶음 `{available, connectable}` 이다. 할 일 화면의 "추천" 탭이 `available` 을, 연결 화면의 서비스 카드 예시가 두 묶음을 쓴다. 카드는 `{connectorId, connectorTitle, id, title, prompt, description, category, icon, steps}` 이고 플러그인이 필요 없는 사례는 `connectorId`, `connectorTitle` 이 null 이다. 나누는 기준은 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사용 사례(PR1, PR2)" 가 갖는다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 있다
 
 ### 단추 연결(OAuth)

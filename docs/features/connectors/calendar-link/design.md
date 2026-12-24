@@ -127,7 +127,7 @@ flowchart TD
 | --- | --- | --- |
 | 부탁을 읽고 어디에 넣을지, 대상이 무엇인지 정한다 | 비서(LLM) | 이 문서의 「캘린더를 고르는 근거」 |
 | 쓰는 캘린더와 일정을 둔 곳의 기억을 읽고 남긴다 | Control Plane | [기억](../../memory/memory/README.md) |
-| 구글 일을 "구글 캘린더 담당" 에게 맡긴다 | Control Plane | [연결 뒤 전문 에이전트에 붙이기](../connector/flow.md#연결-뒤-전문-에이전트에-붙이기) |
+| 구글 일을 "구글 캘린더 담당" 에게 맡긴다 | Control Plane | [연결 뒤 붙이기](../connector/flow.md#연결-뒤-붙이기) |
 | 구글 일정을 읽고 쓴다 | 새 플러그인 | 이 문서의 「구글 캘린더 플러그인」 |
 | 타임트리 화면을 읽고 누른다 | 내 브라우저와 작업 지식 | [에이전트 브라우저](../../browser/agent-browser/flow.md), [작업 지식](../../memory/task-knowledge/README.md) |
 | 쓰기를 작업 기록에 남긴다 | Control Plane | [작업 기록](../../agent/open-agent-tools/flow.md#작업-기록) |
