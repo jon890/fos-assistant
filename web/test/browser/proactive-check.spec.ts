@@ -118,131 +118,37 @@ async function restore(page: Page) {
   });
 }
 
-test("미등록 MCP 서버가 켜져 있으면 까닭을 알리고 단추를 끈다 @both", async ({
+test("미등록 MCP 서버가 켜져 있으면 살펴보기를 막되 켜진 깨우기는 끌 수 있다 @both", async ({
   page,
   hermes,
 }) => {
-  try {
-    await prepare(page);
-    await hermes.setUnknownMcp(AGENT_CODE);
-    await page.goto(`/agents/${AGENT_CODE}`);
+  await test.step("미등록 MCP 서버가 켜져 있으면 까닭을 알리고 단추를 끈다", async () => {
+    try {
+      await prepare(page);
+      await hermes.setUnknownMcp(AGENT_CODE);
+      await page.goto(`/agents/${AGENT_CODE}`);
 
-    const check = section(page);
-    await expect(
-      check.getByRole("button", { name: "지금 살펴보기" }),
-    ).toBeDisabled();
-    await expect(
-      check
-        .getByText("도구가 켜져 있어서 살펴볼 수 없어요.", { exact: false })
-        .first(),
-    ).toBeVisible();
-    await expect(
-      check.getByText("위 도구 절에서 꺼 주세요.", { exact: false }).first(),
-    ).toBeVisible();
-    await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
-  } finally {
-    await hermes.setUnknownMcp();
-    await restore(page);
-  }
-});
+      const check = section(page);
+      await expect(
+        check.getByRole("button", { name: "지금 살펴보기" }),
+      ).toBeDisabled();
+      await expect(
+        check
+          .getByText("도구가 켜져 있어서 살펴볼 수 없어요.", { exact: false })
+          .first(),
+      ).toBeVisible();
+      await expect(
+        check.getByText("위 도구 절에서 꺼 주세요.", { exact: false }).first(),
+      ).toBeVisible();
+      await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
+    } finally {
+      await hermes.setUnknownMcp();
+      await restore(page);
+    }
+  });
 
-test("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각을 저장한다", async ({
-  page,
-}) => {
-  try {
-    await prepare(page);
-    await page.goto(`/agents/${AGENT_CODE}`);
-
-    const check = section(page);
-    const enabled = check.getByRole("switch", { name: "매일 깨우기 사용" });
-    await expect(enabled).toHaveAttribute("aria-checked", "false");
-    await expect(check.getByLabel("시각", { exact: true })).toHaveValue(
-      "09:00",
-    );
-    await expect(check.getByLabel("시간대", { exact: true })).toHaveCount(0);
-    await expect(check.getByText("한국 시간 기준")).toBeVisible();
-
-    await enabled.click();
-    await check.getByLabel("시각", { exact: true }).fill("08:30");
-    const saved = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PUT" &&
-        new URL(response.url()).pathname ===
-          `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
-    );
-    await check.getByRole("button", { name: "저장" }).click();
-    const savedResponse = await saved;
-    expect(savedResponse.request().postDataJSON()).toEqual({
-      enabled: true,
-      time: "08:30",
-    });
-    expect(
-      savedResponse.ok(),
-      "매일 깨우기 설정을 저장하지 못했다",
-    ).toBeTruthy();
-
-    const schedule = await page.request.get(
-      `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
-    );
-    expect(schedule.ok(), "저장한 매일 깨우기 설정을 읽지 못했다").toBeTruthy();
-    await expect(enabled).toHaveAttribute("aria-checked", "true");
-    const body = await schedule.json();
-    expect(body).toMatchObject({ enabled: true, time: "08:30" });
-    // 서비스 시간대로만 해석해 응답에 시간대 칸이 없다(service-timezone 설계 「API」, PR3)
-    expect(body).not.toHaveProperty("timezone");
-  } finally {
-    await restore(page);
-  }
-});
-
-test("켜진 깨우기가 미등록 MCP 서버 때문에 막혀도 사용자가 끌 수 있다 @both", async ({
-  page,
-  hermes,
-}) => {
-  try {
-    await prepare(page);
-    const enabled = await page.request.put(
-      `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
-      { data: { enabled: true, time: "08:30" } },
-    );
-    expect(enabled.ok()).toBeTruthy();
-    await hermes.setUnknownMcp(AGENT_CODE);
-    await page.goto(`/agents/${AGENT_CODE}`);
-
-    const check = section(page);
-    await expect(
-      check.getByRole("button", { name: "지금 살펴보기" }),
-    ).toBeDisabled();
-    const toggle = check.getByRole("switch", { name: "매일 깨우기 사용" });
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
-    await expect(toggle).toBeEnabled();
-    await toggle.click();
-    const saved = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PUT" &&
-        new URL(response.url()).pathname ===
-          `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
-    );
-    await check.getByRole("button", { name: "저장" }).click();
-    expect((await saved).ok()).toBeTruthy();
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
-  } finally {
-    await hermes.setUnknownMcp();
-    await restore(page);
-  }
-});
-
-for (const outage of ["busy", "unavailable", "timeout"] as const) {
-  test(`Hermes ${outage} 장애 중에도 켜진 매일 깨우기를 읽고 끌 수 있다`, async ({
-    page,
-    hermes,
-  }, testInfo) => {
-    // 실제 시간 초과를 기다리는 timeout 은 화면 폭과 무관해 데스크톱에서만 돈다. 모바일은 busy, unavailable 로 같은 화면을 본다.
-    test.skip(
-      outage === "timeout" && testInfo.project.name === "mobile",
-      "timeout 장애는 데스크톱에서만 확인한다",
-    );
-    test.setTimeout(90_000);
+  await test.step("켜진 깨우기가 미등록 MCP 서버 때문에 막혀도 사용자가 끌 수 있다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     try {
       await prepare(page);
       const enabled = await page.request.put(
@@ -250,29 +156,53 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
         { data: { enabled: true, time: "08:30" } },
       );
       expect(enabled.ok()).toBeTruthy();
-
-      await hermes.setReadinessOutage(outage);
+      await hermes.setUnknownMcp(AGENT_CODE);
       await page.goto(`/agents/${AGENT_CODE}`);
 
       const check = section(page);
+      await expect(
+        check.getByRole("button", { name: "지금 살펴보기" }),
+      ).toBeDisabled();
       const toggle = check.getByRole("switch", { name: "매일 깨우기 사용" });
-      await expect(toggle).toHaveAttribute("aria-checked", "true", {
-        timeout: 15_000,
-      });
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+      await expect(toggle).toBeEnabled();
+      await toggle.click();
+      const saved = page.waitForResponse(
+        (response) =>
+          response.request().method() === "PUT" &&
+          new URL(response.url()).pathname ===
+            `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
+      );
+      await check.getByRole("button", { name: "저장" }).click();
+      expect((await saved).ok()).toBeTruthy();
+      await expect(toggle).toHaveAttribute("aria-checked", "false");
+    } finally {
+      await hermes.setUnknownMcp();
+      await restore(page);
+    }
+  });
+});
+
+test("매일 깨우기는 시각을 저장하고 Hermes 장애 중에도 끌 수 있다", async ({
+  page,
+  hermes,
+}, testInfo) => {
+  await test.step("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각을 저장한다", async () => {
+    try {
+      await prepare(page);
+      await page.goto(`/agents/${AGENT_CODE}`);
+
+      const check = section(page);
+      const enabled = check.getByRole("switch", { name: "매일 깨우기 사용" });
+      await expect(enabled).toHaveAttribute("aria-checked", "false");
       await expect(check.getByLabel("시각", { exact: true })).toHaveValue(
-        "08:30",
+        "09:00",
       );
       await expect(check.getByLabel("시간대", { exact: true })).toHaveCount(0);
       await expect(check.getByText("한국 시간 기준")).toBeVisible();
-      await expect(
-        check.getByText(
-          "지금 준비 상태를 확인하지 못했어요. 매일 깨우기는 끌 수 있어요. 다시 켜려면 설정 화면을 새로 열어 주세요.",
-        ),
-      ).toBeVisible();
 
-      await toggle.click();
-      await expect(toggle).toHaveAttribute("aria-checked", "false");
-      await expect(check.getByRole("button", { name: "저장" })).toBeEnabled();
+      await enabled.click();
+      await check.getByLabel("시각", { exact: true }).fill("08:30");
       const saved = page.waitForResponse(
         (response) =>
           response.request().method() === "PUT" &&
@@ -281,42 +211,116 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
       );
       await check.getByRole("button", { name: "저장" }).click();
       const savedResponse = await saved;
-      expect(savedResponse.ok()).toBeTruthy();
-      expect(await savedResponse.json()).toMatchObject({
-        enabled: false,
+      expect(savedResponse.request().postDataJSON()).toEqual({
+        enabled: true,
         time: "08:30",
-        schedulingAvailable: false,
-        blockers: [{ code: "READINESS_UNKNOWN" }],
       });
-      await expect(toggle).toHaveAttribute("aria-checked", "false");
-      await expect(toggle).toBeDisabled();
+      expect(
+        savedResponse.ok(),
+        "매일 깨우기 설정을 저장하지 못했다",
+      ).toBeTruthy();
 
-      const whileOutage = await page.request.get(
+      const schedule = await page.request.get(
         `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
       );
-      expect(whileOutage.ok()).toBeTruthy();
-      expect(await whileOutage.json()).toMatchObject({
-        enabled: false,
-        time: "08:30",
-        schedulingAvailable: false,
-        blockers: [{ code: "READINESS_UNKNOWN" }],
-      });
-
-      await hermes.setReadinessOutage(undefined);
-      const persisted = await page.request.get(
-        `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
-      );
-      expect(persisted.ok()).toBeTruthy();
-      expect(await persisted.json()).toMatchObject({
-        enabled: false,
-        time: "08:30",
-      });
+      expect(
+        schedule.ok(),
+        "저장한 매일 깨우기 설정을 읽지 못했다",
+      ).toBeTruthy();
+      await expect(enabled).toHaveAttribute("aria-checked", "true");
+      const body = await schedule.json();
+      expect(body).toMatchObject({ enabled: true, time: "08:30" });
+      // 서비스 시간대로만 해석해 응답에 시간대 칸이 없다(service-timezone 설계 「API」, PR3)
+      expect(body).not.toHaveProperty("timezone");
     } finally {
-      await hermes.setReadinessOutage(undefined);
       await restore(page);
     }
   });
-}
+
+  for (const outage of ["busy", "unavailable", "timeout"] as const) {
+    await test.step(`Hermes ${outage} 장애 중에도 켜진 매일 깨우기를 읽고 끌 수 있다`, async () => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      // 실제 시간 초과를 기다리는 timeout 은 화면 폭과 무관해 데스크톱에서만 돈다. 모바일은 busy, unavailable 로 같은 화면을 본다.
+      // timeout 장애는 데스크톱에서만 확인한다
+      if (outage === "timeout" && testInfo.project.name === "mobile") return;
+      test.setTimeout(90_000);
+      try {
+        await prepare(page);
+        const enabled = await page.request.put(
+          `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
+          { data: { enabled: true, time: "08:30" } },
+        );
+        expect(enabled.ok()).toBeTruthy();
+
+        await hermes.setReadinessOutage(outage);
+        await page.goto(`/agents/${AGENT_CODE}`);
+
+        const check = section(page);
+        const toggle = check.getByRole("switch", { name: "매일 깨우기 사용" });
+        await expect(toggle).toHaveAttribute("aria-checked", "true", {
+          timeout: 15_000,
+        });
+        await expect(check.getByLabel("시각", { exact: true })).toHaveValue(
+          "08:30",
+        );
+        await expect(check.getByLabel("시간대", { exact: true })).toHaveCount(
+          0,
+        );
+        await expect(check.getByText("한국 시간 기준")).toBeVisible();
+        await expect(
+          check.getByText(
+            "지금 준비 상태를 확인하지 못했어요. 매일 깨우기는 끌 수 있어요. 다시 켜려면 설정 화면을 새로 열어 주세요.",
+          ),
+        ).toBeVisible();
+
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-checked", "false");
+        await expect(check.getByRole("button", { name: "저장" })).toBeEnabled();
+        const saved = page.waitForResponse(
+          (response) =>
+            response.request().method() === "PUT" &&
+            new URL(response.url()).pathname ===
+              `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
+        );
+        await check.getByRole("button", { name: "저장" }).click();
+        const savedResponse = await saved;
+        expect(savedResponse.ok()).toBeTruthy();
+        expect(await savedResponse.json()).toMatchObject({
+          enabled: false,
+          time: "08:30",
+          schedulingAvailable: false,
+          blockers: [{ code: "READINESS_UNKNOWN" }],
+        });
+        await expect(toggle).toHaveAttribute("aria-checked", "false");
+        await expect(toggle).toBeDisabled();
+
+        const whileOutage = await page.request.get(
+          `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
+        );
+        expect(whileOutage.ok()).toBeTruthy();
+        expect(await whileOutage.json()).toMatchObject({
+          enabled: false,
+          time: "08:30",
+          schedulingAvailable: false,
+          blockers: [{ code: "READINESS_UNKNOWN" }],
+        });
+
+        await hermes.setReadinessOutage(undefined);
+        const persisted = await page.request.get(
+          `/api/agents/${AGENT_CODE}/proactive-check/schedule`,
+        );
+        expect(persisted.ok()).toBeTruthy();
+        expect(await persisted.json()).toMatchObject({
+          enabled: false,
+          time: "08:30",
+        });
+      } finally {
+        await hermes.setReadinessOutage(undefined);
+        await restore(page);
+      }
+    });
+  }
+});
 
 test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머물고 결과는 기본 대화의 결과 메시지로 남는다", async ({
   page,
