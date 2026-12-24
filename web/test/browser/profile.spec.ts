@@ -1,7 +1,7 @@
 import { shoot } from "./warm-screenshot.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, setSession, test } from "./fixtures.ts";
-import { clickAndWaitForResponse } from "./helpers.ts";
+import { clickAndWaitForResponse, expectCorner } from "./helpers.ts";
 
 // 설정의 「내 프로필」 이 다섯 칸을 저장하고 다시 열어 보이며, 확인 전 칸을 확인하고, 꺼진 사용자에게는 고치지 못한다고 알린다
 // (docs/features/memory/user-profile/spec.md 의 REQ1, REQ7, design.md 의 「화면(PR3)」).
@@ -49,8 +49,8 @@ test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같�
   await page.keyboard.press("Tab");
   for (const field of [name, select, save]) {
     await field.focus();
-    await expect(field).toHaveCSS("height", "40px");
-    await expect(field).toHaveCSS("border-top-left-radius", "8px");
+    await expect(field).toHaveCSS("height", "44px");
+    await expectCorner(field, "top-left", "md");
     await expect(field).toHaveCSS("outline-style", "solid");
     await expect(field).toHaveCSS("outline-width", "2px");
     await expect(field).toHaveCSS("outline-offset", "2px");

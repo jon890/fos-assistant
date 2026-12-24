@@ -1,11 +1,9 @@
 "use client";
 
-import { Check } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AskLayout, AskOption, AskQuestion } from "@/lib/ask";
-import type { AskCardState } from "./ask-card";
 
 // 선택 카드(ask-card.tsx)가 쓰는 작은 부품이다. 카드 파일이 길이 상한을 넘지 않게 나눴다.
 
@@ -53,33 +51,18 @@ export function CustomAnswer({
   ) : null;
 }
 
-/** 카드 아래의 한 줄이다. 답한 카드는 고른 답, 닫힌 카드는 닫힘 문구, 보내지 못했으면 그 까닭이다 */
+/** 카드 아래의 한 줄이다. 닫힌 카드는 닫힘 문구, 보내지 못했으면 그 까닭이다 */
 export function AskCardFooter({
-  state,
-  answered,
   closedText,
   error,
 }: {
-  state: AskCardState;
-  answered: string[][] | null;
-  closedText: string;
+  /** 닫힌 카드의 문구다. 닫히지 않았으면 null 이다 */
+  closedText: string | null;
   error: string | null;
 }) {
   return (
     <>
-      {state === "answered" && answered ? (
-        <p
-          data-testid="ask-answered"
-          className="flex min-w-0 items-center gap-1.5 text-sm"
-        >
-          <Check aria-hidden className="size-4 shrink-0 text-success" />
-          <span className="shrink-0 font-medium">선택했어요</span>
-          <span className="min-w-0 truncate text-muted-foreground">
-            {answered.map((answer) => answer.join(", ")).join(" / ")}
-          </span>
-        </p>
-      ) : null}
-      {state === "closed" ? (
+      {closedText !== null ? (
         <p data-testid="ask-closed" className="text-sm text-muted-foreground">
           {closedText}
         </p>

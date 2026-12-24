@@ -1,6 +1,6 @@
 "use client";
 
-import type { PlanChoice } from "@/lib/work-plan";
+import type { PlanEdit } from "@/lib/work-plan";
 import { useEffect, useRef, useState } from "react";
 import {
   cancelPending,
@@ -31,7 +31,7 @@ export type PendingQueueControl = {
     steer: boolean,
     onAccepted?: () => void,
     replyMessageId?: number | null,
-    planChoices?: PlanChoice[],
+    planEdit?: PlanEdit,
     card?: boolean,
   ): Promise<PendingResult<PendingQueue>>;
   /** 성공하면 취소한 글을 돌려준다. 입력창에 되돌릴 글이다. 화면이 그 줄을 모르면 빈 글이다 */
@@ -210,7 +210,7 @@ export function usePendingQueue(
     queue,
     known,
     reload,
-    enqueue: (text, steer, onAccepted, replyMessageId, planChoices, card) =>
+    enqueue: (text, steer, onAccepted, replyMessageId, planEdit, card) =>
       replaceWith(
         (id) =>
           enqueuePending(
@@ -218,7 +218,7 @@ export function usePendingQueue(
             text,
             steer,
             replyMessageId ?? null,
-            planChoices,
+            planEdit,
             card,
           ),
         onAccepted,

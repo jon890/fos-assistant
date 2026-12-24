@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.Collection;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
@@ -136,7 +137,7 @@ public class PendingMessageStore {
         if (!steer && !judgment) {
             List<StoredItem> items = queue.items().stream()
                 .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume(),
-                    nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()), item.planChoices().isEmpty() ? null : item.planChoices(), item.beforeRun() ? true : null,
+                    nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()), choicesOf(item.planEdit()), item.planEdit().workId(), item.beforeRun() ? true : null,
                     item.directQuestion() ? true : null, item.card() ? true : null))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
@@ -145,7 +146,7 @@ public class PendingMessageStore {
             .map(item -> new StoredSteerItem(
                 item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null,
                 item.replyMessageId(), item.resume(), nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()),
-                item.planChoices().isEmpty() ? null : item.planChoices(), item.beforeRun() ? true : null, item.directQuestion() ? true : null,
+                choicesOf(item.planEdit()), item.planEdit().workId(), item.beforeRun() ? true : null, item.directQuestion() ? true : null,
                 item.card() ? true : null))
             .toList();
         return JSON.writeValueAsString(new StoredSteer(judgment ? JUDGMENT_VERSION : STEER_VERSION, queue.held(), items));
@@ -190,7 +191,7 @@ public class PendingMessageStore {
                     judgmentOf(item.judgment()),
                     item.judgedExecutionId(),
                     item.judgedSince() == null ? null : Instant.parse(item.judgedSince()),
-                    item.planChoices(), Boolean.TRUE.equals(item.beforeRun()), Boolean.TRUE.equals(item.directQuestion()),
+                    new PlanEdit(item.planWorkId(), item.planChoices()), Boolean.TRUE.equals(item.beforeRun()), Boolean.TRUE.equals(item.directQuestion()),
                     Boolean.TRUE.equals(item.card())))
                 .toList();
             return new PendingMessages(stored.held(), items);
@@ -202,6 +203,12 @@ public class PendingMessageStore {
 
     private static String nameOf(PendingJudgment judgment) {
         return judgment == null ? null : judgment.name();
+    }
+
+
+    /** 비어 있는 칸은 쓰지 않는다. */
+    private static List<PlanChoice> choicesOf(PlanEdit edit) {
+        return edit.choices().isEmpty() ? null : edit.choices();
     }
 
 
@@ -230,7 +237,7 @@ public class PendingMessageStore {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredItem(
         Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume, String judgment, Long judgedExecutionId,
-        String judgedSince, List<PlanChoice> planChoices, Boolean beforeRun, Boolean directQuestion, Boolean card) {
+        String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion, Boolean card) {
     }
 
     /** 버전 2 와 3 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
@@ -241,7 +248,7 @@ public class PendingMessageStore {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredSteerItem(
         Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume,
-        String judgment, Long judgedExecutionId, String judgedSince, List<PlanChoice> planChoices, Boolean beforeRun, Boolean directQuestion,
+        String judgment, Long judgedExecutionId, String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion,
         Boolean card) {
 
         boolean incomplete() {

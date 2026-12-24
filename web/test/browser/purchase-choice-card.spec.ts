@@ -1,5 +1,11 @@
 import { expect, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
+import {
+  LARGE_TEXT_WAYS,
+  largeTextProblems,
+  type LargeTextWay,
+} from "./large-text.ts";
+import { touchProblems } from "./touch-targets.ts";
 import type {
   Locator,
   Page,
@@ -146,6 +152,18 @@ function offer(
     ...overrides,
   };
 }
+
+/** 상품 사진은 합성 주소라 작은 그림으로 대역한다. 대역하지 않으면 읽기에 실패한 때부터 사진 칸이 사라져 배치가 바뀐다 */
+const servePhotos = (page: Page) =>
+  page.route("https://images.example/**", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    }),
+  );
 
 /** 대화를 만들고 카드 목록과 승인 줄 읽기를 대역한 뒤 연다 */
 async function openWith(page: Page, cards: Record<string, unknown>[]) {
@@ -388,6 +406,9 @@ test("후보를 고르는 단계의 카드는 살 수 있는 후보만 고르게
         await expect(
           card.getByTestId("purchase-choice-options-done"),
         ).toBeEnabled();
+        expect(
+          await touchProblems(page, '[data-testid="purchase-choice-card"]'),
+        ).toEqual([]);
       },
     },
   ]);
@@ -396,16 +417,7 @@ test("후보를 고르는 단계의 카드는 살 수 있는 후보만 고르게
 test("옵션 보기를 누르면 옵션 사진과 추가 금액, 품절을 보이고 고른 옵션과 수량으로 조건 읽기를 청한다", async ({
   page,
 }) => {
-  // 옵션 사진은 합성 주소라 작은 그림으로 대역한다.
-  await page.route("https://images.example/**", (route) =>
-    route.fulfill({
-      contentType: "image/png",
-      body: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
-        "base64",
-      ),
-    }),
-  );
+  await servePhotos(page);
   await openWith(page, [offer(choice())]);
   const card = page.getByTestId("purchase-choice-card");
   let stage: Record<string, unknown> = choice({
@@ -1765,3 +1777,36 @@ test("화면에서 기한이 지났는데 서버가 아직 기한 지남을 주�
   await expect(card.getByTestId("purchase-choice-terms")).toHaveCount(0);
   await expect(lines).toHaveText([text]);
 });
+
+for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
+  test(`${way}: 구매 고르기 카드의 후보, 옵션, 결제 조건 단추 글자가 360px 에서 잘리지 않고 가로로 넘치지 않는다`, async ({
+    page,
+  }) => {
+    const card = page.getByTestId("purchase-choice-card");
+    await servePhotos(page);
+    // 사진이 있으면 옆의 단추 자리가 좁아진다. 후보와 고른 후보에도 사진을 두고 다 읽은 뒤 잰다.
+    const candidates = [{ ...mug, imageUrl: PHOTO }, cup, pricey, elsewhere];
+    const stages = {
+      후보: choice({ candidates }),
+      옵션: choice({ candidates, stage: "OPTIONS", candidateId: "mug" }),
+      "결제 조건": ready({ candidates }),
+    };
+    for (const [name, stage] of Object.entries(stages)) {
+      await openWith(page, [offer(stage)]);
+      await expect(card.getByRole("button").first()).toBeVisible();
+      await expect
+        .poll(() =>
+          card
+            .getByTestId("product-offer-image")
+            .evaluateAll(
+              (images) =>
+                images.length > 0 &&
+                images.every(
+                  (image) => (image as HTMLImageElement).naturalWidth > 0,
+                ),
+            ),
+        )
+        .toBe(true);
+      expect.soft(await largeTextProblems(page, way), name).toEqual([]);
+    }
+  });

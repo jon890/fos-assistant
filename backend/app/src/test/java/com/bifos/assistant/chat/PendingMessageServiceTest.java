@@ -22,6 +22,7 @@ import com.bifos.assistant.chat.turn.application.dto.PendingQueue;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
@@ -251,7 +252,7 @@ class PendingMessageServiceTest {
     void keepsCardMarkThroughStoredQueue() {
         PendingMessages queue = PendingMessages.EMPTY
             .append("사람이 쓴 글", Instant.parse("2026-12-03T01:00:00Z"))
-            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, List.of(), true);
+            .append("카드가 만든 글", Instant.parse("2026-12-03T01:00:01Z"), null, null, PlanEdit.NONE, true);
 
         PendingMessages read = PendingMessageStore.decode(PendingMessageStore.encode(queue));
 

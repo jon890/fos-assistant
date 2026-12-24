@@ -18,6 +18,7 @@ import {
   OptionFace,
   optionClass,
 } from "./ask-option";
+import { AnsweredAsk } from "./ask-answered";
 import {
   AskCardFooter,
   CustomAnswer,
@@ -34,7 +35,7 @@ type Choice = string | typeof CUSTOM;
  * 카드 상태다(warm-companion 설계 "선택 카드(PR2)").
  *
  * - `open`: 답할 수 있다. 답이 저장된 지 하루가 지나지 않았다(open-ask-cards 설계)
- * - `answered`: 이 카드의 답 꼴인 내 글을 찾았다
+ * - `answered`: 이 카드의 답 꼴인 내 글을 찾았다. 한 줄로 줄고 누르면 원래 질문을 펼친다(`AnsweredAsk`)
  * - `closed`: 답하지 않은 채 하루가 지났다
  * - `readonly`: 답할 수 없는 자리(보관함 대화, 이전 버전, 흐르는 답). 열림 모양에서 누를 수만 없다
  */
@@ -84,7 +85,6 @@ export function AskCard({
   // 두면 전송이 실패해 그 글이 치워졌을 때 카드가 꺼진 채 남는다.
   const enabled = state === "open" && !sending;
   const quick = quickAnswer(ask);
-  const restored = state === "answered" ? answered : null;
 
   const answers = ask.questions.map((question, index) =>
     answerOf(question, choices[index], custom[index]),
@@ -117,6 +117,19 @@ export function AskCard({
 
   const onlyMultiple = ask.questions.length === 1 && ask.questions[0].multiple;
 
+  // 보내지 못하면 다시 열림으로 돌아오므로, 고른 값(`choices`)을 이 부품이 계속 갖게 여기서 가른다.
+  if (state === "answered")
+    return (
+      <div
+        data-testid="ask-card"
+        data-state={state}
+        data-ask-index={askIndex}
+        className="my-2 rounded-lg border border-border text-card-foreground data-[highlight=true]:ring-2 data-[highlight=true]:ring-ring"
+      >
+        <AnsweredAsk ask={ask} answered={answered} />
+      </div>
+    );
+
   return (
     <form
       data-testid="ask-card"
@@ -136,45 +149,25 @@ export function AskCard({
           state === "closed" && "opacity-50",
         )}
       >
-        {ask.questions.map((question, index) => {
-          const memory = restored?.[index];
-          const typed =
-            memory?.find(
-              (value) =>
-                !question.options.some((option) => option.label === value),
-            ) ?? "";
-          const memoryChoices: Choice[] =
-            memory?.filter((value) =>
-              question.options.some((option) => option.label === value),
-            ) ?? [];
-          if (typed) memoryChoices.push(CUSTOM);
-          return (
-            <QuestionField
-              key={index}
-              question={question}
-              quick={quick}
-              enabled={enabled}
-              dimUnchosen={state === "answered"}
-              // 닫힌 카드는 답하지 않은 카드라, 처음 골라 둔 추천을 고른 것처럼 보이지 않는다.
-              chosen={
-                memory
-                  ? memoryChoices
-                  : state === "closed"
-                    ? []
-                    : choices[index]
-              }
-              customText={memory ? typed : custom[index]}
-              inputMaxLength={inputMaxLength}
-              onToggle={(choice) => toggle(index, choice)}
-              onPick={pick}
-              onCustomChange={(text) =>
-                setCustom((previous) =>
-                  previous.map((value, at) => (at === index ? text : value)),
-                )
-              }
-            />
-          );
-        })}
+        {ask.questions.map((question, index) => (
+          <QuestionField
+            key={index}
+            question={question}
+            quick={quick}
+            enabled={enabled}
+            // 닫힌 카드는 답하지 않은 카드라, 처음 골라 둔 추천을 고른 것처럼 보이지 않는다.
+            chosen={state === "closed" ? [] : choices[index]}
+            customText={custom[index]}
+            inputMaxLength={inputMaxLength}
+            onToggle={(choice) => toggle(index, choice)}
+            onPick={pick}
+            onCustomChange={(text) =>
+              setCustom((previous) =>
+                previous.map((value, at) => (at === index ? text : value)),
+              )
+            }
+          />
+        ))}
         {state === "open" && !quick ? (
           <div className="flex justify-end">
             <Button
@@ -193,9 +186,7 @@ export function AskCard({
         ) : null}
       </div>
       <AskCardFooter
-        state={state}
-        answered={answered}
-        closedText={closedText}
+        closedText={state === "closed" ? closedText : null}
         error={error}
       />
     </form>
@@ -206,7 +197,6 @@ function QuestionField({
   question,
   quick,
   enabled,
-  dimUnchosen,
   chosen,
   customText,
   inputMaxLength,
@@ -217,8 +207,6 @@ function QuestionField({
   question: AskQuestion;
   quick: boolean;
   enabled: boolean;
-  /** 답한 카드다. 고른 것만 강조하고 나머지를 흐린다 */
-  dimUnchosen: boolean;
   chosen: Choice[];
   customText: string;
   inputMaxLength?: number;
@@ -268,7 +256,6 @@ function QuestionField({
               const className = optionClass({
                 layout,
                 selected,
-                dimmed: dimUnchosen && !selected,
                 wide:
                   layout === "tiles" &&
                   options.length % 2 === 1 &&
@@ -280,7 +267,6 @@ function QuestionField({
                   layout={layout}
                   selected={selected}
                   showCheck={selected}
-                  dimmed={dimUnchosen && !selected}
                 />
               );
               const note =
@@ -328,7 +314,6 @@ function QuestionField({
             type={type}
             name={name}
             selected={chosen.includes(CUSTOM)}
-            dimmed={dimUnchosen && !chosen.includes(CUSTOM)}
             onToggle={() => onToggle(CUSTOM)}
           />
         )}

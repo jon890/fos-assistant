@@ -44,6 +44,8 @@ import {
   type CompanyTierResultsRequest,
   type CompanyTierResultsResponse,
   type ExclusionsRequest,
+  type PendingAnalysisStatus,
+  type PendingReason,
   type PositionExclusion,
   recommendationResponseSchema,
   type PositionPreparationResponse,
@@ -134,6 +136,36 @@ function analysisStatusOf(
   if (!analyses.some((analysis) => analysis.contentHash === contentHash))
     return "changed";
   return "stale";
+}
+
+/** 유효한 분석이 없는 공고의 상태를 정한다. 날짜 만료와 기준 버전이 다른 것을 나눈다. */
+function pendingAnalysisStatusOf(
+  contentHash: string,
+  analyses: PositionAnalysisRow[],
+  contextVersion: string,
+  contractVersion: number,
+): PendingAnalysisStatus {
+  if (analyses.length === 0) return "new";
+  const sameContent = analyses.filter(
+    (analysis) => analysis.contentHash === contentHash,
+  );
+  if (sameContent.length === 0) return "changed";
+  return sameContent.some(
+    (analysis) =>
+      analysis.candidateContextVersion === contextVersion &&
+      analysis.contractVersion === contractVersion,
+  )
+    ? "stale"
+    : "basis_changed";
+}
+
+function pendingReasonOf(
+  inputs: RecommendationInputs,
+  positionId: string,
+): PendingReason {
+  if (inputs.bodyMissingPositionIds.has(positionId)) return "body_missing";
+  if (inputs.failedPositionIds.has(positionId)) return "analysis_failed";
+  return "not_selected";
 }
 
 /** 회사마다 하나씩 고른 tier 출처를 추천 응답의 집계로 바꾼다. */
@@ -1302,13 +1334,13 @@ export class PositionsService {
         postingUrl: entry.position.posting.url,
         companyTier: entry.tier,
         ...companyTierProvenanceFields(entry.source, entry.assessment),
-        analysisStatus: analysisStatusOf(
+        analysisStatus: pendingAnalysisStatusOf(
           entry.position.contentHash,
           analyses.get(entry.position.positionId) ?? [],
           run.candidateContextVersion,
           run.contractVersion,
-          now,
         ),
+        pendingReason: pendingReasonOf(inputs, entry.position.positionId),
       }));
     const ranking = ranked.map((entry) => ({
       candidateId: entry.position.posting.id,

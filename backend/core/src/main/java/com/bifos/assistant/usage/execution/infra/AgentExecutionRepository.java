@@ -1,7 +1,7 @@
 package com.bifos.assistant.usage.execution.infra;
 
+import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.ConversationDelivery;
 import com.bifos.assistant.usage.execution.application.dto.CostByAgent;
 import com.bifos.assistant.usage.execution.domain.DailyCostRow;
 import com.bifos.assistant.usage.execution.application.dto.CostByFingerprint;
@@ -64,6 +64,33 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from AgentExecution e where e.id = :id")
     Optional<AgentExecution> lockById(@Param("id") Long id);
+
+
+    /**
+     * 정산한 토큰과 금액을 적는다. 이 칸들을 바꾸는 하나뿐인 자리이며 엔티티 저장은 바꾸지 못한다.
+     *
+     * <p>{@link #lockById} 로 줄을 잠근 {@code ExecutionCostSettlement} 만 부른다(ADR-20261224 / cost-settlement).
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update AgentExecution e set e.costBasis = :basis,
+                e.inputTokens = :inputTokens, e.cachedInputTokens = :cachedInputTokens,
+                e.outputTokens = :outputTokens, e.totalTokens = :totalTokens,
+                e.estimatedCostMicros = :estimatedCostMicros, e.actualCostMicros = :actualCostMicros,
+                e.costCurrency = :costCurrency, e.pricingVersion = :pricingVersion
+             where e.id = :id
+            """)
+    int updateSettlement(
+        @Param("id") Long id,
+        @Param("basis") CostBasis basis,
+        @Param("inputTokens") Long inputTokens,
+        @Param("cachedInputTokens") Long cachedInputTokens,
+        @Param("outputTokens") Long outputTokens,
+        @Param("totalTokens") Long totalTokens,
+        @Param("estimatedCostMicros") Long estimatedCostMicros,
+        @Param("actualCostMicros") Long actualCostMicros,
+        @Param("costCurrency") String costCurrency,
+        @Param("pricingVersion") String pricingVersion);
 
 
     @Query("""
@@ -217,45 +244,6 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
                         where p.id = e.parentExecutionId and p.parentExecutionId is null))
             """)
     List<Long> findConversationsWithUndeliveredResults();
-
-
-    /**
-     * 그 사용자의 대화 turn 루트 실행 가운데 {@code since} 뒤에 실패했고 아직 다시 돌려 성공하지 않은 것을 최근 순으로 읽는다.
-     *
-     * <p>같은 대화에 그 뒤 성공한 루트 실행이 있으면 해결된 실패라 뺀다. 먼저 알리기의 실패 카드가 읽는다.
-     */
-    @Query("""
-            select e from AgentExecution e
-            where e.userId = :userId
-                and e.conversationId is not null
-                and e.parentExecutionId is null
-                and e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.FAILED
-                and e.finishedAt >= :since
-                and not exists (select s.id from AgentExecution s
-                    where s.conversationId = e.conversationId
-                        and s.id > e.id
-                        and s.parentExecutionId is null
-                        and s.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.SUCCEEDED)
-            order by e.id desc
-            """)
-    List<AgentExecution> findUnresolvedFailedTurns(@Param("userId") Long userId, @Param("since") Instant since);
-
-
-    /**
-     * 그 사용자의 위임 실행 가운데 도는 중이거나 {@code finishedSince} 뒤에 끝난 것을 최근 순으로 읽는다.
-     *
-     * <p>먼저 알리기의 맡긴 일 카드가 읽는다.
-     */
-    @Query("""
-            select e from AgentExecution e
-            where e.userId = :userId
-                and e.delegationKey is not null
-                and (e.status = com.bifos.assistant.usage.execution.domain.type.ExecutionStatus.RUNNING
-                    or e.finishedAt >= :finishedSince)
-            order by e.id desc
-            """)
-    List<AgentExecution> findDelegationsForAttention(
-        @Param("userId") Long userId, @Param("finishedSince") Instant finishedSince);
 
 
     /** 루트와 그 자손을 한 번에 읽는다. 루트 자신은 rootExecutionId 가 null 이라 따로 읽는다. */
@@ -424,24 +412,6 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
             """)
     List<CostByFingerprint> sumByFingerprintBetween(
         @Param("userId") Long userId, @Param("from") Instant from, @Param("to") Instant to);
-
-
-    /**
-     * 대화마다 위임 실행의 결과를 전한 가장 늦은 시각이다. 전한 실행이 없는 대화는 나오지 않는다.
-     *
-     * <p>{@code delegation_key} 가 없는 실행(대화 turn 의 루트, 흐름의 하위 실행)은 세지 않는다. 대화를 이어 가며 생기는
-     * 실행이 결과 도착으로 보이면 안 된다. 먼저 알리기가 할 일에 연결한 대화의 결과 도착을 볼 때 쓴다.
-     */
-    @Query("""
-            select new com.bifos.assistant.usage.execution.domain.ConversationDelivery(
-                e.conversationId, max(e.resultDeliveredAt))
-            from AgentExecution e
-            where e.conversationId in :conversationIds
-                and e.delegationKey is not null and e.resultDeliveredAt is not null
-            group by e.conversationId
-            """)
-    List<ConversationDelivery> findLastDeliveredByConversation(
-        @Param("conversationIds") Collection<Long> conversationIds);
 
 
     /** 그 대화에 그 상태의 실행이 있는가. 지운 대화의 정리가 도는 실행을 기다릴 때 쓴다. */

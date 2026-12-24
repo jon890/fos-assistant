@@ -89,7 +89,7 @@ export function ViewTabs({
             role="tab"
             aria-selected={view === tab.value}
             onClick={() => onView(tab.value)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${view === tab.value ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}
+            className={`-mb-px min-h-11 border-b-2 px-3 py-2 text-sm font-medium ${view === tab.value ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}
           >
             {tab.label}
           </button>
@@ -121,7 +121,7 @@ export function FileFilters({
   onKind(value: FileTabKind): void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
       <Input
         type="search"
         value={text}
@@ -129,7 +129,7 @@ export function FileFilters({
         placeholder="제목, 설명, 파일 이름, 대화 제목으로 찾기"
         aria-label="내 파일 찾기"
         maxLength={100}
-        className="min-w-48 flex-1 sm:max-w-sm"
+        className="min-w-[min(100%,12rem)] flex-1 sm:max-w-sm"
       />
       {kind !== null ? (
         <div role="group" aria-label="종류" className="flex shrink-0 gap-1">
@@ -163,7 +163,7 @@ export function ConversationFilter({
   return (
     <div
       data-testid="my-files-conversation-filter"
-      className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm"
+      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3 rounded-md border border-border bg-muted px-3 py-2 text-sm"
     >
       <span className="min-w-0 flex-1 truncate">
         「{title}」 에서 나온 파일
@@ -171,7 +171,7 @@ export function ConversationFilter({
       <Link
         href={`/chat/${id}`}
         prefetch={false}
-        className="shrink-0 underline underline-offset-4"
+        className="touch-area shrink-0 underline underline-offset-4"
       >
         대화 열기
       </Link>

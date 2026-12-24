@@ -408,7 +408,7 @@ PR3a 는 위험도 값과 직접 호출 거절, 모델 목록 숨김, 일반 실
 | `ConnectorActionBodies` | 암호화가 꺼지면 금융 줄과 구매 줄을 막는다 |
 | `ConnectorActionService` | 구매 줄도 금융 승인으로 보내고 허락을 거절한다 |
 | `ConnectorFinancialIntake.owns` | 같은 키의 구매 줄도 금융 준비가 맡는다 |
-| `ConnectorExecutionGuard`, 대시보드 `connector_guard.py`, `connector_prepare.py` | `CHECKOUT` 선언이면 `operations` 도구가 `PURCHASE` 다 |
+| `ConnectorExecutionGuard`, 대시보드 `connector/guard/core.py`, `connector_prepare.py` | `CHECKOUT` 선언이면 `operations` 도구가 `PURCHASE` 다 |
 | `ConnectorExecutionSnapshot`, `ConnectorExecutionCurrent` | 선언이 `CHECKOUT` 이면 승인 줄과 도구가 `PURCHASE` 여야 한다 |
 | `ConnectorConversationActionPurge` | 대화 삭제 뒤 당일 성공한 주문서 실행의 본문은 KST 날짜가 바뀔 때까지 보존한다 |
 | `ConnectorActionController`, `ConnectorFinancialSummaries` | 구매 줄에는 금융 요약 대신 주문서 요약(`checkout`)을 붙인다 |

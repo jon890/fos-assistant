@@ -18,6 +18,7 @@ const STATE = {
   fields: ["code"],
   notice: null,
   unpressed: null,
+  hint: null,
   tab: "ABC123",
   approval: null,
   providers: [],

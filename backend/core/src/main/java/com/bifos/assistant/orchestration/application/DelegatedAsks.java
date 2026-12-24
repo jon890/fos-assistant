@@ -228,7 +228,7 @@ public class DelegatedAsks implements WaitingAsksSource {
                     continue;
                 }
                 content(ask).ifPresent(content -> found.add(new WaitingAsk(row.workId(), ask.getExecutionId(), texts.name(row),
-                    agents.findById(ask.getAgentId()).map(Agent::name).orElse("맡은 에이전트"),
+                    agents.findById(ask.getAgentId()).map(Agent::name).orElse("맡은 에이전트"), ask.getAskedAt(),
                     content.questions().stream().map(question -> new WaitingAsk.Question(question.header(), question.text(),
                         question.options().stream().map(AskContent.Option::label).toList())).toList())));
             }
