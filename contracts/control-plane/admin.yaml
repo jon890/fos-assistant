@@ -4952,8 +4952,8 @@ components:
             $ref: '#/components/schemas/PersonalCategoryView'
     Model:
       type: object
-      description: 개인 구독 범주의 단계에서 고를 수 있는 선언 모델이다
-      required: [id, label, efforts]
+      description: 개인 구독 범주의 단계에서 고를 수 있는 모델이다
+      required: [id, label, efforts, source]
       properties:
         id:
           type: string
@@ -4961,12 +4961,22 @@ components:
           type: string
         efforts:
           type: array
-          description: 이 모델에서 고를 수 있는 reasoning 강도다
+          description: >-
+            이 모델에서 고를 수 있는 reasoning 강도다. LISTED 모델이 비었으면 강도를 받지 않아 null 만 저장한다.
+            ADDED 모델은 지원하는 강도를 몰라 아는 강도를 모두 내고 null 도 받는다
           items:
             type: string
+        source:
+          $ref: '#/components/schemas/ModelSource'
+    ModelSource:
+      type: string
+      description: LISTED 는 provider 선언의 목록에서 읽은 모델, ADDED 는 관리자가 이름으로 추가했고 목록에 없는 모델이다
+      enum: [LISTED, ADDED]
     PersonalCategoryView:
       type: object
-      required: [id, categoryName, declared, installable, enabled, tiers, models, tokenReaders]
+      required:
+        [id, categoryName, declared, installable, enabled, tiers, models, tokenReaders, modelsRead, runtimeVersion,
+         addedModels]
       properties:
         id:
           type: string
@@ -4990,6 +5000,18 @@ components:
         tokenReaders:
           type: array
           description: 이 범주의 토큰을 읽는 다른 provider 다. 공용 단계 옆 안내에 쓴다
+          items:
+            type: string
+        modelsRead:
+          type: boolean
+          description: 이번에 모델 목록을 읽었는가. 거짓이면 models 의 LISTED 는 마지막으로 읽은 목록이거나 비었다
+        runtimeVersion:
+          type: string
+          nullable: true
+          description: 모델 목록을 읽은 실행 프로그램의 버전이다. 모르면 null 이다
+        addedModels:
+          type: array
+          description: 관리자가 추가한 모델 이름이다. 목록에 나타나 models 에서 LISTED 로 보이는 이름도 남는다
           items:
             type: string
     CatalogView:

@@ -2,6 +2,7 @@ package com.bifos.assistant.hermes.application.port;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
 import com.bifos.assistant.shared.error.ApiException;
+import java.util.List;
 
 /** 대시보드 plugin 으로 profile 에 개인 구독 토큰을 쓰고 지운다({@code /api/model-provider-credentials}). */
 public interface HermesModelProviderCredentialClient {
@@ -14,6 +15,13 @@ public interface HermesModelProviderCredentialClient {
      * @throws ApiException {@code HERMES_UNAVAILABLE}. 부르지 못했거나 성공으로 답하지 않았을 때
      */
     ModelProviderCredentialWrite putCredential(String profile, String provider, String value, String revision);
+
+
+    /**
+     * 토큰과 함께 단계가 쓰는 모델을 보낸다. plugin 은 자동 목록에 없는 모델에도 사진 지원을 표시한다. 옛 plugin 은 모르는 칸이 있는 요청을
+     * 거절하므로 선언에 모델 목록 칸({@code catalog})이 있을 때만 부른다.
+     */
+    ModelProviderCredentialWrite putCredential(String profile, String provider, String value, String revision, List<String> models);
 
 
     /**
