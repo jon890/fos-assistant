@@ -1,8 +1,12 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 39.7.0
+  version: 39.11.0
   description: |
+    39.11.0 은 보내기와 대기 메시지 요청, 사용자 메시지의 글 경계에 카드 단추가 만든 이어 가기 글을 표시하는 선택 칸 `card` 를 더합니다.
+    39.10.0 은 관리자가 개인 구독 범주에 모델 이름을 추가하는 요청 칸 `addedModels` 를 더하고, 범주 응답에 `modelsRead`, `runtimeVersion`, `addedModels` 와 모델의 `source` 를, 단계 응답에 보일 이름 `modelLabel` 을 더한다. 모델의 `efforts` 는 비어 있을 수 있다.
+    39.9.0 은 로그인 카드의 제출 요청에 값을 받은 카드의 사이트(site)를 선택 항목으로 추가한다.
+    39.8.0 은 로그인 카드 응답에 누르지 못한 간편 로그인 단추의 이름(unpressed)을 선택 항목으로 추가한다.
     39.7.0 은 알림을 기기로 보내지 않는 조용한 시간(켜짐, 시작, 끝)을 사용자마다 읽고 정하는 `/api/v1/push/settings` 의 GET 과 PUT 을 더한다. 켤 때 시작과 끝이 같으면 VALIDATION_FAILED 로 거절한다.
     39.6.0 은 에이전트의 연결과 연결을 붙인 에이전트 응답에 없앤 플러그인인지 알리는 `removed` 칸을 더한다. 참이면 쓸 수 없고 떼거나 해제할 수만 있다.
     39.5.0 은 배포 뒤 확인이 돌 모델의 범주와 단계를 읽고 정하고 비우는 `/api/v1/admin/quality/check-model` 을 더하고, 확인 응답에 고정한 모델 `model` 과 기능마다 실제로 돈 모델 `servedModels` 를 더했다. 기능 결과의 상태에 건너뜀 `SKIPPED` 를 더했다.
