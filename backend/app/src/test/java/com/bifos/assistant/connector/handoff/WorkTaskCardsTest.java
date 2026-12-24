@@ -874,12 +874,10 @@ class WorkTaskCardsTest {
 
 
     @Test
-    @DisplayName("닫힌 로그인 카드가 늘어도 다시 열기 상태를 읽는 질의 수는 같고, 카드마다 읽은 상태와 같다")
+    @DisplayName("닫힌 로그인 카드가 여럿이어도 다시 열기 상태는 질의 두 번으로 함께 읽고, 카드마다 읽은 상태와 같다")
     void readsReopenStatesTogether() {
         enableLoginLoop();
         loginCard(work(1, List.of(List.of())).getFirst());
-        expireLogins();
-        long one = closedLoginQueries();
         var stopped = work(1, List.of(List.of())).getFirst();
         loginCard(work(1, List.of(List.of())).getFirst());
         loginCard(stopped);
@@ -890,8 +888,11 @@ class WorkTaskCardsTest {
         var views = closedCards.closedLogins(user(), conversation.id(), true);
         assertThat(views).hasSize(4).allSatisfy(view -> assertThat(view.reopen()).isEqualTo(reopenOf(view.handoffId())));
         assertThat(views).filteredOn(view -> view.reopen() == LoginReopen.AVAILABLE).hasSize(3);
-        // 이어 갈 일이 없는 카드가 섞이면 다시 맡긴 실행의 카드인지 한 번 더 묻는다
-        assertThat(closedLoginQueries()).isLessThanOrEqualTo(one + 1);
+        // 카드마다 읽는 다른 값(사이트의 공개 이름)이 섞이지 않게, 상태가 없는 같은 카드들의 질의 수와 견준다.
+        // 이어 갈 일이 있는 카드를 찾는 질의 하나와, 이어 갈 일이 없는 카드가 다시 맡긴 실행의 것인지 묻는 질의 하나다
+        long withStates = closedLoginQueries();
+        assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = NULL WHERE login_dispatch = 'REOPENABLE'")).isEqualTo(4);
+        assertThat(withStates - closedLoginQueries()).isEqualTo(2);
     }
 
 
