@@ -345,33 +345,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/admin/agents/{code}/tools
-  /api/v1/admin/attention/metrics:
-    get:
-      tags:
-      - admin
-      operationId: metrics
-      parameters:
-      - name: days
-        in: query
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 30
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MetricsResponse'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/admin/attention/metrics
   /api/v1/admin/browsers:
     get:
       tags:
@@ -5099,50 +5072,6 @@ components:
           format: date-time
         recheckable:
           type: boolean
-    MetricRow:
-      type: object
-      required:
-        [trigger, shown, hidden, snoozed, acted, nowShown, nowHiddenWithoutAction, staleShown,
-         medianSecondsToFirstAction]
-      properties:
-        trigger:
-          type: string
-        shown:
-          type: integer
-          format: int64
-        hidden:
-          type: integer
-          format: int64
-        snoozed:
-          type: integer
-          format: int64
-        acted:
-          type: integer
-          format: int64
-        nowShown:
-          type: integer
-          format: int64
-        nowHiddenWithoutAction:
-          type: integer
-          format: int64
-        staleShown:
-          type: integer
-          format: int64
-        medianSecondsToFirstAction:
-          type: integer
-          nullable: true
-          format: int64
-    MetricsResponse:
-      type: object
-      required: [days, rows]
-      properties:
-        days:
-          type: integer
-          format: int32
-        rows:
-          type: array
-          items:
-            $ref: '#/components/schemas/MetricRow'
     TokenResponse:
       type: object
       required: [id, profileName, label, createdAt, lastUsedAt, revokedAt]

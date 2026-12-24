@@ -55,8 +55,6 @@ flowchart TD
 | 제안 카드와 받아들이기 | 화면, Control Plane | [상태](#상태), [API(할 일)](#api할-일) |
 | 알림 만들기 | Control Plane | [알림 종류](#알림-종류), [갈리는 지점(알림)](#갈리는-지점알림) |
 | 알림 보내기와 보이기 | Control Plane, 화면 | [웹 푸시](#웹-푸시), [API(알림)](#api알림), [화면(알림)](#화면알림) |
-| 지금 화면의 판정 | Control Plane | [후보와 trigger](#후보와-trigger), [억제 신호](#억제-신호), [API(먼저 알리기와 지금 화면의 판정)](#api먼저-알리기와-지금-화면의-판정) |
-| 노출과 제어 기록, 지표 | Control Plane | [저장](#저장), [지표(먼저 알리기와 지금 화면의 판정)](#지표먼저-알리기와-지금-화면의-판정) |
 
 받아들이기 전의 제안은 그 답 아래 카드나, 그 답이 화면에 없으면 대화 맨 아래에 보이고 위 막대 한 줄에는 세지 않는다.
 
@@ -65,48 +63,22 @@ flowchart TD
 - 대화가 없는 실행에서 부른 제안 도구는 거절한다. 대화가 없거나 지운 대화의 승인 줄은 알림을 만들지 않는다.
 - 알림 저장이 실패하면 원인의 저장(승인 줄, 만료)도 되돌린다.
 - 화면이 하나도 열려 있지 않으면 SSE 사건은 버린다. 웹 푸시가 실패하면 정한 횟수만 다시 보낸다. 어느 쪽이든 알림 줄은 남는다.
-- 판정은 원래 기록을 읽지 못한 source 의 카드만 `UNAVAILABLE` 로 낸다. 숨기기와 미루기를 읽지 못하면 판정 응답이 통째로 실패한다.
 
 ## 요구
 
-"지금 볼 것" 화면과 알림 목록은 없다. 할 일과 제안은 기본 대화의 카드와 메인 내비게이션의 [할 일 화면](../../chat/todo-screen/README.md), 새 알림은 기본 대화의 알림 줄로 보이고, 대화로 가는 알림은 모두 기본 대화를 연다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION7, DECISION43, DECISION47). 판정 층(`attention`)과 그 API 는 관리자 지표가 노출 사건을 읽어 남겨 두었고 부르는 화면은 없다([설계](../../chat/single-chat-ui/design.md) DECISION25).
+"지금 볼 것" 화면과 알림 목록은 없다. 할 일과 제안은 기본 대화의 카드와 메인 내비게이션의 [할 일 화면](../../chat/todo-screen/README.md), 새 알림은 기본 대화의 알림 줄로 보이고, 대화로 가는 알림은 모두 기본 대화를 연다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) DECISION7, DECISION43, DECISION47).
 
-- **지금 화면의 판정**은 요청자 자신의 Control Plane 기록에서 지금 볼 항목을 골라 정해진 카드에 모은다. 판정은 Hermes 를 부르지 않고 실행, 플러그인 호출, Memory 쓰기, 할 일 만들기를 시작하지 않는다. 기본값이 알리지 않음인 까닭은 [ADR-072](../../../adr/ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md), 원래 기록을 읽어 만든 view 인 까닭은 [ADR-074](../../../../web/docs/adr/archive/ADR-074-지금-화면은-원래-기록을-읽어-만든-view-이고-정해진-카드-넷만-그린다.md) 가 갖는다
-- 항목마다 왜 보였는지를 정해진 문구로 보인다. 모델이 쓴 글로 이유를 만들지 않는다
-- 사용자는 항목을 숨기거나 미룬다. 제어는 원래 기록을 바꾸지 않는다
 - **할 일**은 에이전트가 제안하고 사람이 받아들인 것만 챙긴다. 무엇과 다른지와 결정은 [ADR-073](../../../adr/ADR-073-할-일은-에이전트가-제안하고-사람이-받아들인-것만-챙긴다.md) 에 있다. 예외로 사용자가 직접 시킨 할 일은 바로 챙긴다(아래 「할 일」, [ADR-20261120 / agent-service-writes](../../../../backend/docs/adr/ADR-20261120-agent-service-writes.md))
 - **알림**은 `notification` 표의 줄이고 사용자 단위 SSE 로 어느 화면에든 온다. 근거와 서버 한 대 전제는 [ADR-070](../../../adr/ADR-070-알림은-control-plane-의-notification-테이블이-원장이고-웹은-사용자-단위-sse-로-받는다.md) 이 갖는다. 대화 안에 끼우는 안내 줄(`SYSTEM` 메시지)은 "알림 줄" 이라 부르고 둘을 섞지 않는다
-- 충족은 아래 「지표(먼저 알리기와 지금 화면의 판정)」 로 관측한다
 
 ### 주소와 화면
 
 - `/now` 와 전의 알림 주소 `/notifications` 는 `/` 로 넘겨 기본 대화를 연다. 북마크와 홈 화면 앱의 주소가 막다른 길이 되지 않게 남긴다
-- 판정 API(`GET /api/v1/attention`, `/summary`)와 숨기기·미루기·사건 API 는 Control Plane 에 남았다. 웹에는 그것을 부르는 화면과 경로가 없다
-- 아래 「이유 문구」 는 관리자 지표가 판정의 종류를 그릴 때 쓴다
-
-### 카드
-
-판정 응답과 제어 API 의 계약이다. 이 응답을 그리던 「지금 볼 것」 화면은 없다(위 「주소와 화면」).
-
-| 열쇠 | 제목 | 비었을 때 |
-| --- | --- | --- |
-| `failures` | 실패 | 「실패한 일이 없어요」 |
-| `needs_me` | 내 차례 | 「확인할 것이 없어요」 |
-| `delegated` | 맡긴 일 | 「맡긴 일이 없어요」 |
-| `continue` | 빈 카드. 기존 카드 열쇠를 유지한다 | |
-| `reports` | 보고 | 「새 보고가 없어요」 |
-
-- "맡긴 일" 칸은 대화를 가리지 않고 도는 위임과 최근 끝난 위임을 보인다. 대화 안의 맡긴 일 카드([채팅](../../chat/chat/flow.md) 의 "맡긴 일 카드")는 그 대화의 맡긴 일을 그 답 아래에 보이는 따로 만든 view 다. 둘은 같은 실행 줄을 읽지만 서로의 수를 쓰지 않는다
-- 카드 순서는 서버가 정해 응답에 담는다([ADR-074](../../../../web/docs/adr/archive/ADR-074-지금-화면은-원래-기록을-읽어-만든-view-이고-정해진-카드-넷만-그린다.md) 의 3번. 화면을 지워 그 ADR 은 퇴역했다)
-- 건수(`nowCount`, `moreCount`)와 `status: UNAVAILABLE` 은 아래 「API(먼저 알리기와 지금 화면의 판정)」 가 정한다
-
-**보고 카드**는 매일 깨우기나 단추로 연 살펴보기의 보고를 원래 `proactive_check` 기록에서 읽는다.
-보고는 `LATER` 라 건수가 늘지 않고, 보고 안의 남은 승인은 「내 차례」 카드에서 센다.
-보고를 열거나 점검 대화, 기본 대화를 읽으면 보고를 연 것으로 기록되어 다음에 읽을 때 카드가 사라진다.
-
-할 일의 출처 「대화에서」 와 「직접 더함」 은 `followUp.agentProposed` 로 정하고, 에이전트 제안을 받아들인 뒤에도 「대화에서」 를 유지한다.
+- 지금 볼 항목을 고르던 판정과 그 API 는 지웠다([후보와 trigger](#후보와-trigger))
 
 ### 이유 문구
+
+판정을 지워 지금 이 문구를 그리는 화면은 없다. `web/src/lib/attention.ts` 의 `reasonText` 와 그 단위 테스트가 이 표를 아직 읽어 표만 남긴다.
 
 | `trigger` | `signals` | 문구 |
 | --- | --- | --- |
@@ -131,30 +103,10 @@ flowchart TD
 | `PROACTIVE_REPORT_TRIGGER` | 없음 | 새 보고가 있어요 |
 
 `signals` 가 여럿이면 표의 위쪽 줄을 쓴다. 표에 없는 조합은 그 `trigger` 의 「없음」 줄을 쓴다.
-모든 `trigger` 에 「없음」 줄이 있다. 관리자 지표 표의 종류 열은 이 「없음」 줄의 문구로 `trigger` 를 그린다.
 
 ### 동작
 
-판정 응답과 제어 API 의 계약이다. 이 응답을 그리던 「지금 볼 것」 화면은 없다(위 「주소와 화면」).
-
-| 항목 | 단추 |
-| --- | --- |
-| 실패한 turn | 「대화 열기」 |
-| 결과 전달 실패 | "대화 열기". 다시 전달은 그 대화의 알림 줄 아래 "결과 다시 전달"([`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "결과 다시 전달")이 한다 |
-| 승인 대기 | 「대화에서 보기」 |
-| Memory 제안 | 「기억에서 보기」 |
-| 할 일 제안 | 「받아들이기」, 「거절」, 「고치기」 |
-| 열린 할 일 | 「끝냄」, 「그만둠」, 「고치기」 |
-| 맡긴 일 | 「작업 과정 보기」 |
-
-원래 기록으로 가는 것은 `OPENED`, 받아들이기와 끝냄 같은 동작은 `ACTED` 사건이다. 사건을 남기지 못해도 동작은 그대로 한다.
-
-### 사용자 제어
-
-- **숨기기**: 그 항목에 새 변화(`stateKey` 가 바뀜)가 올 때까지 숨긴다
-- **미루기**: 「내일 아침」 은 다음 날 오전 9시(`Asia/Seoul`), 「일주일 뒤」 는 7일 뒤 같은 시각이다. 부르는 쪽이 기한을 계산해 보낸다
-- 제어는 원래 기록을 바꾸지 않는다. 숨긴 승인 대기도 그 대화의 승인 카드에는 그대로 있고, 웹 알림의 읽음 상태도 바뀌지 않는다
-- 제어는 카드마다 따로 걸린다
+지금 화면의 단추는 화면과 함께 지웠다. 할 일의 단추는 [상태](#상태)를, 승인 대기의 단추는 대화의 승인 카드를 본다.
 
 ### 화면(알림)
 
@@ -164,174 +116,14 @@ flowchart TD
 
 ## 먼저 알리기와 지금 화면의 판정
 
-사용자가 묻지 않았는데 보일 항목의 후보, 억제와 중복 규칙, 사용자 제어, 지표를 갖는다.
-판정은 최상위 패키지 `attention` 이 맡고, 읽기만 하며 다른 패키지의 기록을 고치지 않는다. 고치는 동작은 카드의 단추가 각 패키지의 기존 API 로 보낸다.
-**`attention` 은 다른 패키지의 `infra` 를 import 하지 않는다.** 원래 기록은 그 패키지의 `application` 에 둔 읽기 메서드로 읽는다. 저장 방식이 바뀌어도 판정을 고치지 않게 하려는 것이다.
-
 ### 후보와 trigger
 
-판정 셋(`NOW`, `LATER`, `SUPPRESSED`)의 뜻과 기본값이 `SUPPRESSED` 인 까닭은 ADR-072 가 갖는다. 아래 표의 후보 조건을 채운 기록만 판정을 받는다.
-`stateKey` 는 숨긴 항목이 다시 보이게 하는 변화다. 재료가 바뀌어야 숨긴 항목이 다시 보인다.
-
-| `trigger` | 카드 | 원래 기록 | 후보 조건 | `NOW` 조건 | 해결된 상태 | `stateKey` 의 재료 | 확신도 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `EXECUTION_FAILED` | `failures` | 사용자가 보낸 대화 turn 의 루트 실행. 자동 turn 의 실패는 `DELIVERY_FAILED` 가 맡는다 | `FAILED` 이고 `finished_at` 이 `failure-window` 안 | 늘 | 같은 대화에 그 뒤 `SUCCEEDED` 루트 실행이 있다. 대화를 지웠다 | 그 대화의 마지막 실패 실행 번호 | `CONTROL_PLANE` |
-| `DELIVERY_FAILED` | `failures` | 결과 전달 묶음 `result_delivery`([ADR-075](../../../adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md)) | `FAILED` 이고 `updated_at` 이 `failure-window` 안. `DELIVERING` 은 시도가 도는 중이라 후보가 아니다 | 늘 | `DELIVERED`, `STOPPED`. 대화를 지웠다 | 묶음 번호와 `attempt_count`. 실패한 turn 과 합치면 그 실행 번호도 함께 | `CONTROL_PLANE` |
-| `APPROVAL_PENDING` | `needs_me` | `connector_action` | `PENDING` 이고 `expires_at` 전. 요청자의 지우지 않은 대화에 속한다 | 늘 | 승인, 거절, 만료 | `status` | `CONTROL_PLANE` |
-| `MEMORY_PROPOSED` | `needs_me` | 주인의 `USER` Memory | `PROPOSED` | 아니다 | 받아들임, 거절 | `revision` | `MODEL_INFERRED` |
-| `MEMORY_SUPERSEDE_PROPOSED` | 없음 | 대체 제안 기능을 지워([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md)) 후보를 내지 않는다. 이미 저장된 사건을 읽으려고 이름만 남긴다 | 없음 | 없음 | 없음 | 없음 | 없음 |
-| `FOLLOW_UP_PROPOSED` | `needs_me` | `follow_up`. 제안 카드이고 `SuggestionCandidates` 가 낸다 | `PROPOSED` 이고 `expires_at` 전 | 아니다 | 받아들임, 거절, 만료 | `updated_at` | `MODEL_INFERRED` |
-| `FOLLOW_UP_OPEN` | `needs_me` | `follow_up` | `OPEN` | 기한이 `due-soon` 안이거나 지났다. 또는 연결한 대화에 결과가 도착했다 | 끝냄, 그만둠 | `updated_at`, 기한 구간(없음, `DUE_SOON`, `OVERDUE`), 연결한 대화의 마지막 결과 전달 시각 | `USER_CONFIRMED` |
-| `DELEGATION_RUNNING` | `delegated` | 주인의 위임 실행 | `RUNNING`. 요청자의 지우지 않은 대화에 속한다 | 시작한 지 `long-running-after` 를 넘었다 | 끝남 | `status` | `CONTROL_PLANE` |
-| `DELEGATION_FINISHED` | `delegated` | 주인의 위임 실행 | 끝났고 `finished_at` 이 `delegated-window` 안. 요청자의 지우지 않은 대화에 속한다 | 아니다 | 없다 | `status` | `CONTROL_PLANE` |
-| `PROACTIVE_REPORT_TRIGGER` | `reports` | 요청자의 `proactive_check` | 검사를 거친 보고가 있고 점검 대화가 지워지지 않았다 | 아니다 | 보고 열람 | `proactive_check` 번호 | `CONTROL_PLANE` |
-
-기간과 개수 이름은 `assistant.attention` 설정이고 기본값은 `application.yml` 과 `AttentionProperties` 가 갖는다.
-
-제안 카드는 「먼저 다룰 문제」(`PROBLEM_SURFACED`) 자리를 대신한다([ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md)). 먼저 살펴보기의 제안과 대화 중 에이전트가 낸 할 일 제안이 모두 같은 `PROPOSED` 줄이다. 받아들이면 같은 줄이 `OPEN` 이 되어 `FOLLOW_UP_OPEN` 후보가 되고, 받아들임은 쓰기 승인이 아니다. `PROBLEM_SURFACED` 값은 옛 사건을 읽으려고 enum 에만 남고 후보를 내지 않는다.
-
-**같은 대화에 실패한 turn 과 결과 전달 실패가 함께 있으면 한 항목으로 합친다.**
-`trigger` 는 둘 가운데 더 최근 쪽이고, `signals` 와 `sources` 는 둘을 함께 담는다.
-`stateKey` 는 둘이 함께 있으면 두 재료를 모두 담는다. 더 최근인 쪽만 바뀌어서는 `stateKey` 가 바뀌지 않아 숨긴 항목이 다시 보이지 않는다.
-
-승인 대기와 맡긴 일은 요청자의 지우지 않은 대화에 속한 것만 후보가 된다.
-대화 없이 생긴 승인 대기는 보이지 않는다. 승인 카드가 대화 안에만 있어 「대화에서 보기」 로 갈 곳이 없기 때문이다.
-
-「사용자가 보낸 turn」 은 그 실행의 `started_at` 전에 그 대화에 저장된 메시지 가운데 `ASSISTANT` 가 아닌 가장 최근 메시지가 `USER` 라는 뜻이다.
-실패한 turn 에는 답 메시지가 없을 수 있어 실행의 시작 시각으로 질문을 찾는다. 답 없는 질문의 다시 시도도 들고, 자동 turn 은 그 메시지가 `SYSTEM` 이라 빠진다.
-예약 작업의 turn 도 든다. 지시를 `USER` 메시지로 저장하고, 사용자가 맡긴 일이 실패한 것이라 화면에 올린다.
-
-「연결한 대화에 결과가 도착했다」 는 그 대화의 맡긴 일이나 승인한 동작의 결과가 할 일의 `accepted_at` 보다 뒤에 전해졌다는 뜻이다.
-`SYSTEM` 메시지로 판정하지 않는다. 자동 turn 한도 안내와 승인 거절이나 만료 알림도 `SYSTEM` 메시지라 결과 도착과 구분하지 못한다.
-사용자가 그 대화에서 주고받는 답은 세지 않는다. 대화하는 동안 할 일이 계속 `NOW` 가 되지 않게 하려는 것이다.
-연결한 대화를 지웠으면 그 할 일은 남고 `conversationId` 는 `null` 이며 결과 도착을 보지 않는다.
-
-`MEMORY_PROPOSED` 는 기억 메뉴의 제안 건수에 이미 센다. 지금 화면의 건수에는 세지 않는다.
-`MEMORY_SUPERSEDE_PROPOSED` 는 대체 제안을 지우기 전에 저장한 사건을 읽으려고 이름만 남겼다([`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "기억의 대체").
-`DELIVERY_FAILED` 는 결과 전달 묶음의 상태를 읽기만 한다. 그 상태를 저장하고 다시 전달하는 일은 `chat` 의 `ResultDeliveryRecorder` 가 갖는다.
-
-### 억제 신호
-
-후보 조건의 기간을 벗어난 기록은 후보를 읽을 때 빠진다. 후보가 된 뒤에는 아래를 위에서부터 보고 하나라도 맞으면 `SUPPRESSED` 다.
-
-| 순서 | 신호 | 맞는 경우 |
-| --- | --- | --- |
-| 1 | 숨김 | 사용자가 같은 카드의 같은 `itemKey` 와 같은 `stateKey` 를 숨겼다 |
-| 2 | 미룸 | 사용자가 같은 카드의 그 항목을 미룬 기한이 아직 지나지 않았다 |
-| 3 | 해결됨 | 위 표의 「해결된 상태」 다 |
-| 4 | 중복 | 같은 `itemKey` 가 앞선 카드에 이미 있다. 앞선 카드는 `CardKey` 의 선언 순서다. 같은 카드 안에 같은 열쇠가 둘 오면 먼저 온 후보만 남긴다. 제안과 할 일의 두 소스가 따로 읽는 사이에 받아들인 줄이 그렇다 |
-
-`MODEL_INFERRED` 항목은 위에 걸리지 않아도 `NOW` 가 되지 못하고 `LATER` 다.
-
-**원래 기록을 읽지 못한 source 는 추정하지 않는다.** 그 source 의 카드만 `status: UNAVAILABLE` 로 내고 다른 카드는 그대로 낸다.
-
-### 왜 보였는가
-
-항목마다 `why` 칸을 낸다. 칸의 모양은 `AttentionDtos.WhyView` 가 갖고, 아래 두 표는 그 값의 뜻이다. 화면은 이 코드를 위 「이유 문구」 로 그린다.
-
-| `signals` 의 값 | 뜻 |
-| --- | --- |
-| `NOT_RETRIED` | 실패 뒤 같은 대화에서 다시 돌리지 않았다 |
-| `DELIVERY_NOT_DONE` | 결과는 저장됐지만 부모 답을 만들지 못했다 |
-| `EXPIRES_SOON` | 승인 기한이 `ApprovalCandidates.EXPIRES_SOON_WITHIN` 안이다 |
-| `DUE_SOON`, `OVERDUE` | 할 일의 기한이 다가왔다, 지났다 |
-| `LINKED_UPDATE` | 할 일에 연결한 대화에 결과가 도착했다 |
-| `WAITING` | 할 일이 기다리는 중이다. 제안에도 붙는다 |
-| `LONG_RUNNING` | 맡긴 일이 오래 돌고 있다 |
-
-「출처 이름」 은 `sources[].source` 의 글이다. 아래 표가 전부다.
-`EXECUTION_STATE` 와 `FOLLOW_UP` 은 [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) "참여하는 source" 의 이름이고, 나머지는 판정에만 쓰는 이름이다.
-`ref` 는 문맥 묶음의 참조와 같은 형식이다([`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "항목의 칸").
-
-| `source` | `asOf` | 쓰는 trigger |
-| --- | --- | --- |
-| `EXECUTION_STATE` | 판정 시각(`readAt`) | `EXECUTION_FAILED`, `DELEGATION_RUNNING`, `DELEGATION_FINISHED` |
-| `APPROVAL_REQUEST` | 승인 줄의 `created_at` | `APPROVAL_PENDING` |
-| `MEMORY_PROPOSAL` | Memory 의 `updated_at` | `MEMORY_PROPOSED` |
-| `FOLLOW_UP` | 할 일의 `updated_at` | `FOLLOW_UP_PROPOSED`, `FOLLOW_UP_OPEN` |
-| `RESULT_DELIVERY` | 묶음의 `updated_at` | `DELIVERY_FAILED` |
-| `PROACTIVE_CHECK` | 살펴보기의 `finished_at` | `PROACTIVE_REPORT_TRIGGER` |
-
-응답에 실행의 오류 코드, 모델, 금액을 싣지 않는 까닭은 [ADR-063](../../../adr/ADR-063-관리자-전용-표시와-동작은-관리자-영역에만-두고-일반-경로의-응답은-서버가-역할에-따라-줄인다.md) 이 갖는다.
-
-### 카드의 단추와 승인 경계
-
-먼저 알리기는 보이기만 한다. 단추는 이미 있는 경로로 보내고, 사용자가 누를 때만 돈다.
-
-- 실패한 turn과 결과 전달 실패는 `/chat/{대화 공개 식별자}` 로 간다. 다시 보낼지는 사람이 대화에서 정하고, 결과 전달 실패의 응답에서 묶음 번호는 빠진다
-- 승인 대기는 그 대화의 승인 카드로 가고, 승인과 거절은 기존 플러그인 승인 경로다. Memory 제안은 `/memory`, 맡긴 일은 `/executions/{번호}`, 할 일은 아래 「API(할 일)」 로 간다
-
-### API(먼저 알리기와 지금 화면의 판정)
-
-경로와 본문, 응답 칸은 `AttentionController`, `AttentionAdminController`, `AttentionDtos`, `AttentionAdminDtos` 가 갖는다.
-모두 웹 JWT 로 부르고 요청자 자기 것만 읽고 쓴다. `GET /api/v1/attention` 만 응답에 실린 `NOW` 와 `LATER` 항목마다 `SHOWN` 사건을 한 번 남기고, `summary` 는 사건을 남기지 않는다.
-
-`itemKey` 에 `:` 와 UUID 가 들어 있어 경로 대신 본문으로 받는다.
-**제어 사건을 남기지 못하면 숨기기, 미루기, 되돌리기도 실패한다.** 현재 숨김과 미루기를 그 사건에서 구하므로, 사건 없이 성공한 응답은 사용자가 숨긴 항목을 다시 보이게 한다.
-**제어는 카드마다 따로 둔다.** 한 카드에서 숨긴 것이 다른 카드의 제어를 덮어쓰지 않는다.
-`hide`, `snooze`, `restore`, `events` 는 같은 요청을 다시 보내도 같은 성공 응답이다.
-`hide`, `snooze`, `restore` 는 선택 칸 `requestKey`(1자부터 100자)를 받는다. 같은 사용자의 같은 동작, 카드, 항목, `requestKey` 는 사건 하나로 합친다. 키가 없으면 지금 마지막 제어가 이미 같은 결과(같은 상태로 숨김, 같은 기한으로 미룸, 이미 복원)일 때만 사건을 더하지 않는다.
-
-| 상황 | 응답 |
-| --- | --- |
-| `itemKey` 나 `stateKey` 가 비었거나 칸 길이를 넘는다 | 후보를 읽기 전에 400 |
-| `hide`, `snooze` 의 `itemKey` 가 지금 요청자의 후보에 없다 | 404. 남의 항목과 없는 항목을 같은 응답으로 숨긴다 |
-| 카드의 출처를 모두 읽지 못했다 | 그 카드의 후보가 비어 `hide` 와 `snooze` 도 404 |
-| 여러 출처 가운데 일부만 실패해 카드가 `UNAVAILABLE` 이다 | 읽은 출처의 후보는 받는다 |
-| `events` 의 항목이 지금 후보에 없지만 같은 `itemKey` 와 `stateKey` 의 `SHOWN` 사건이 있다 | 받는다. 받아들이기와 끝냄이 성공하면 항목이 후보에서 빠지므로, 그 뒤의 `ACTED` 를 잃지 않게 하려는 것이다 |
-| `restore` 할 것이 없다 | 성공 |
-
-**숨기기와 미루기를 읽지 못하면 두 `GET` 이 통째로 실패한다.** 반응 기록의 마지막 제어 사건을 읽지 못한 채 판정하면 숨긴 항목이 다시 보이기 때문이다. 출처 하나를 읽지 못했을 때 그 카드만 `UNAVAILABLE` 로 내는 것과 다르다.
-
-**건수는 서버가 한 가지로 센다.** 카드의 `nowCount` 는 그 카드에서 `NOW` 인 항목 수이고 상한으로 자르기 전에 센다. 응답 맨 위와 `summary` 의 `nowCount` 는 카드 `nowCount` 의 합이다.
-상한 때문에 보이지 않는 `NOW` 항목은 `moreCount` 에 함께 든다.
-
-`title` 은 대화 제목이나 할 일 제목이나 승인 줄의 동작 이름이다. 제안이면 모델이 쓴 제안 제목이다. 화면은 평문으로 그린다(ADR-009).
-항목 종류에 따라 `execution`, `followUp`, `report`, `actionId` 중 해당하는 필드를 더 채운다. 화면이 `itemKey` 를 잘라 식별자를 얻지 않게 하려는 것이다.
-
-### 저장
-
-표의 칸과 유일 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「decision_feedback_event」 가 갖는다. 노출, 열기, 동작, 숨김, 미루기, 복원을 모두 이 표의 사건으로 남긴다([ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 의 순서 5).
-
-| 사건 | 종류 | 쓰기 계약 | 열쇠 |
-| --- | --- | --- | --- |
-| 응답에 실림 | `SHOWN` | 관측용. 줄마다 새 트랜잭션이고 실패해도 응답을 낸다 | `shown:<해시>` |
-| 열기, 단추 동작 | `OPENED`, `ACTED` | 관측용 | `opened:<해시>`, `acted:<해시>` |
-| 숨김 | `DISMISSED`, 까닭 `ATTENTION_HIDE` | **필수.** 부르는 쪽의 짧은 트랜잭션에서 저장하고 실패하면 요청도 실패한다 | `control:<해시>`(요청 키가 있을 때) |
-| 미루기 | `POSTPONED`, 까닭 `ATTENTION_SNOOZE` | 필수 | 위와 같다 |
-| 복원 | `RESTORED`, 까닭 `ATTENTION_RESTORE` | 필수 | 위와 같다 |
-
-- 제안 항목(할 일과 제안, Memory, 승인 줄. 옛 사건에는 먼저 다룰 문제도 있다)의 숨김과 미루기는 그 제안의 열쇠와 종류로 남기고 제안한 대화와 실행을 채운다. 대화를 지우면 그 제안의 사건과 함께 지워진다. 그 밖의 항목(실패한 대화, 맡긴 일, 보고, 최근 대화)과 노출, 열기, 복원은 `ATTENTION_ITEM` 이다
-- 제어 사건에는 `card_key` 가 있다. 숨김은 숨긴 상태의 지문을 `subject_version` 에, 미루기는 끝나는 시각을 `until_at` 에 둔다. 미루기의 `subject_version` 은 그때 후보의 상태다
-- **현재 제어는 카드와 항목마다 마지막 제어 사건(`DISMISSED`, `POSTPONED`, `RESTORED`)이다.** `(user_id, card_key, subject_key, id)` 색인으로 읽고, 가장 큰 `id` 를 마지막으로 본다. `RESTORED` 가 마지막이면 제어가 없다
-- 노출, 열기, 동작의 `reason_code` 는 `<계기>@<판정>` 이다. 같은 항목, 상태, 판정, 종류는 `event_key` 로 한 줄이 된다
-- 동시에 같은 요청 키가 오면 유일 제약이 한쪽을 거절하고, 그 키의 사건이 이미 있으면 성공으로 본다. 사용자 줄을 잠그지는 않는다. 사건 순서가 `id` 라 마지막 사건이 하나로 정해지고, 어느 요청이 먼저 들어가도 현재 제어는 마지막 사건과 같다
-- **마지막 제어 사건은 보관 기간이 지나도 지우지 않는다.** `DecisionFeedbackCleaner` 가 제안 단위로 지울 때 카드마다 항목마다 마지막 숨김과 기한이 안 지난 미루기를 남긴다. 복원과 만료된 미루기는 지운다. 대화에 묶인 제안은 대화를 지울 때 함께 지운다. 그 밖의 항목은 원래 기록을 지워도 제어가 남는다. 열쇠가 가리키는 기록이 없으면 판정 후보가 되지 않아 보이지 않는다
-- 노출, 열기, 동작 사건은 `AttentionEventCleaner` 가 `event-retention` 이 지난 것을 하루 한 번 지운다
-
-옛 `attention_control` 과 `attention_event` 테이블은 지웠다.
-
-**옛 표의 값은 지우기 전에 마이그레이션이 한 번 복사했다.** 옛 현재값 한 줄은 처음 제어 사건 하나가 된다(`event_key` 는 `legacy:attention_control:<번호>`). 숨김은 상태 지문을, 미루기는 기한을 그대로 옮겨 이관 전에 숨기거나 미룬 항목이 이관 뒤에도 같은 상태로 숨고 미뤄지며 그 시각에 풀린다. 노출, 열기, 동작 사건도 `legacy:attention_event:<번호>` 로 옮긴다. 옛 숨김과 미루기 사건, 판정(`attention` 컬럼), 신선도는 옮기지 않는다. 판정이 없는 옮긴 노출은 `NOW` 로 보인 항목에 들지 않아 이관 전 구간의 `NOW` 헛보임은 비어 있다.
+지금 볼 항목을 고르던 판정(`NOW`, `LATER`, `SUPPRESSED`)과 노출·숨김·미루기 기록, 그 지표는 부르는 화면이 없어 지웠다. 읽던 원래 기록(실행, 결과 전달 묶음, 승인 줄, 할 일, 살펴보기 보고)은 그대로이고, 기다리는 것과 진행 중인 것은 [작업 트리](../../agent/work-tree/flow.md)의 보드와 대화의 카드가 보인다.
+판정이 남긴 사건은 `decision_feedback_event` 에 남아 있다. 보관 기간이 지나면 `DecisionFeedbackCleaner` 가 다른 반응 사건과 같은 규칙으로 지우고, 항목마다 마지막 숨김은 남긴다.
 
 ### 지표(먼저 알리기와 지금 화면의 판정)
 
-#160 의 알림 피로와 #161 의 UX 지표를 반응 기록의 지금 화면 사건(노출, 열기, 동작, 카드가 있는 숨김과 미루기)으로 센다.
-`GET /api/v1/admin/attention/metrics` 는 비율을 내지 않고 아래 계산의 분자와 분모를 센 수로 낸다.
-
-| 지표 | 계산 |
-| --- | --- |
-| 숨김 비율 | `HIDDEN` 이 있는 항목 수 ÷ `SHOWN` 항목 수 |
-| 미루기 비율 | `SNOOZED` ÷ `SHOWN` |
-| 행동 비율 | `OPENED` 나 `ACTED` 가 있는 항목 ÷ `SHOWN` |
-| `NOW` 의 헛보임 | `NOW` 로 보였다가 행동 없이 숨긴 항목 ÷ `NOW` 로 보인 항목. false positive 의 대리값이다 |
-| 첫 행동까지 시간 | 같은 항목의 첫 `SHOWN` 에서 첫 `OPENED` 나 `ACTED` 까지의 중앙값 |
-| 오래된 항목 비율 | `SHOWN` 때 출처의 신선도가 `STALE` 이던 항목 ÷ `SHOWN` |
-
-**항목 하나는 `(사용자, itemKey, stateKey)` 다.** 기간 안에 `SHOWN` 이 있는 항목만 세고, 그 항목의 `trigger` 는 기간 안의 첫 `SHOWN` 의 것이다.
-지금의 후보는 모두 판정할 때 읽은 기록이라 신선도가 늘 `FRESH` 다. 오래된 항목 비율은 결과 source 가 후보에 들어오기 전까지 0 이다.
-
-**아직 재지 않는 것**: 지금 화면을 본 뒤 같은 것을 찾으려고 대화나 검색으로 돌아간 비율이다. 화면 사이의 이동을 기록하는 길이 없다.
-첫 반응 시간은 [`docs/features/admin/model-usage/flow.md`](../../admin/model-usage/flow.md) 의 "첫 반응 시간" 이 갖는다.
+숨김, 미루기, 행동 비율을 세던 관리자 지표와 그 API 는 지웠다.
 
 ## 할 일
 

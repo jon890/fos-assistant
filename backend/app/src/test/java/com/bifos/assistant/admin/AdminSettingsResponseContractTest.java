@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bifos.assistant.admin.attention.presentation.AttentionAdminController;
 import com.bifos.assistant.admin.memory.presentation.AgentMemorySettingController;
 import com.bifos.assistant.admin.memory.presentation.MemorySettingAdminController;
 import com.bifos.assistant.admin.toolset.presentation.AgentToolAdminController;
@@ -21,9 +20,6 @@ import com.bifos.assistant.agent.application.ToolsetVisibilityService;
 import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
 import com.bifos.assistant.agent.application.dto.EnabledToolsetAgent;
 import com.bifos.assistant.agent.application.dto.ToolsetCatalogView;
-import com.bifos.assistant.attention.application.AttentionMetricsService;
-import com.bifos.assistant.attention.application.dto.AttentionMetric;
-import com.bifos.assistant.attention.domain.type.AttentionTrigger;
 import com.bifos.assistant.chat.conversation.application.FirstResponseLatencyService;
 import com.bifos.assistant.chat.conversation.application.dto.LatencyRow;
 import com.bifos.assistant.chat.conversation.application.dto.LatencyStat;
@@ -61,19 +57,14 @@ class AdminSettingsResponseContractTest {
 
 
     @Test
-    @DisplayName("관리자 지표에 반응이 없으면 걸린 시간과 백분위가 null 로 온다")
-    void metricsAndLatencyIncludeNullableStatistics() throws Exception {
-        var attention = mock(AttentionMetricsService.class);
+    @DisplayName("첫 반응 시간의 표본이 없으면 백분위가 null 로 온다")
+    void latencyIncludesNullablePercentiles() throws Exception {
         var latency = mock(FirstResponseLatencyService.class);
-        when(attention.metrics(30)).thenReturn(List.of(new AttentionMetric(
-            AttentionTrigger.EXECUTION_FAILED, 1, 0, 0, 0, 1, 0, 0, null)));
         var empty = new LatencyStat(0, null, null);
         when(latency.summarize(ADMIN.id(), 30)).thenReturn(new LatencySummary(30, List.of(
             new LatencyRow(LocalDate.of(2026, 12, 1), null, 1, empty, empty, empty))));
-        var mvc = mvc(new AttentionAdminController(attention, currentUser),
-            new LatencyAdminController(currentUser, latency));
+        var mvc = mvc(new LatencyAdminController(currentUser, latency));
 
-        mvc.perform(get("/api/v1/admin/attention/metrics")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/admin/usage/latency")).andExpect(status().isOk());
     }
 

@@ -1,21 +1,56 @@
-import type { components } from "@/lib/contracts/generated/control-plane";
 import {
   serviceLocalDateTime,
   serviceWallTimeToIso,
 } from "../../packages/shared/src/lib/service-time.ts";
 /**
- * 지금 화면의 판정과 할 일에 쓰는 문구와 시각 변환이다.
+ * 할 일의 기한 입력에 쓰는 시각 변환과, 지운 지금 화면의 문구다.
  *
- * <p>응답의 모양은 OpenAPI 계약이 정한다. 문구는 `docs/features/proactive/attention/flow.md` 의 「카드」 와 「이유 문구」 표 그대로다.
- * 이유 문구를 서버가 보내지 않고 여기서 정하는 것은 모델이 쓴 글로 이유를 만들지 않기 위해서다.
+ * <p>화면이 쓰는 것은 `isoToSeoulInput` 과 `seoulInputToIso` 뿐이다. 나머지는 판정 API 를 지워 부르는 화면이 없고 단위 테스트
+ * `test/repo/attention.test.ts` 만 읽는다. 이유 문구는 `docs/features/proactive/attention/flow.md` 의 「이유 문구」 표 그대로다.
  *
  * <p>단위 테스트가 `node --test` 로 직접 읽으므로 상대 경로로 import 한다.
  */
 
-export type AttentionCardKey = components["schemas"]["AttentionCardKey"];
-export type AttentionWhy = components["schemas"]["AttentionWhyView"];
-export type AttentionItem = components["schemas"]["AttentionItemView"];
-export type AttentionCard = components["schemas"]["CardView"];
+export type AttentionCardKey =
+  | "failures"
+  | "needs_me"
+  | "delegated"
+  | "continue"
+  | "reports";
+export type AttentionWhy = {
+  trigger: string;
+  signals: string[];
+  confidence: string;
+  sources: { source: string; ref: string; asOf: string | null }[];
+};
+export type AttentionItem = {
+  itemKey: string;
+  stateKey: string;
+  attention: "NOW" | "LATER";
+  channel: "IN_APP";
+  title: string;
+  conversationId: string | null;
+  agentName: string | null;
+  at: string;
+  why: AttentionWhy;
+  execution: { id: number; status: string } | null;
+  actionId: string | null;
+  followUp: {
+    id: string;
+    dueAt: string | null;
+    waiting: boolean;
+    proposed: boolean;
+    agentProposed: boolean;
+  } | null;
+  report: null;
+};
+export type AttentionCard = {
+  key: AttentionCardKey;
+  status: "OK" | "UNAVAILABLE";
+  nowCount: number;
+  moreCount: number;
+  items: AttentionItem[];
+};
 
 /**
  * `trigger` 마다 문구 표다. 위쪽 줄이 먼저다. `signals` 가 `null` 인 줄이 그 `trigger` 의 「없음」 줄이다.
@@ -71,8 +106,6 @@ const REASONS: Record<
   PROACTIVE_REPORT_TRIGGER: [{ signal: null, text: "새 보고가 있어요" }],
 };
 
-/** 이유 줄을 그릴지다. 「이어서 하기」 카드의 항목은 이유가 모두 같은 말이라 줄을 감춘다. */
-
 /**
  * 항목의 이유 한 줄이다. `signals` 가 여럿이면 표의 위쪽 줄을, 표에 없는 조합은 그 `trigger` 의 「없음」 줄을 쓴다.
  *
@@ -120,7 +153,7 @@ export function allCardsEmpty(cards: AttentionCard[]): boolean {
 }
 
 /**
- * 제목 링크가 갈 원래 기록이다. `docs/features/proactive/attention/flow.md` 의 「카드의 단추와 승인 경계」 를 따른다.
+ * 제목 링크가 갈 원래 기록이다.
  *
  * @returns 갈 곳이 없으면 `null`
  */
@@ -285,7 +318,7 @@ export type ItemAction = {
 };
 
 /**
- * 항목의 단추다. `docs/features/proactive/attention/flow.md` 의 「동작」 표를 `trigger` 로 고른다.
+ * 항목의 단추다. `trigger` 로 고른다.
  *
  * <p>결과 전달 실패도 「대화 열기」 뿐이다. 다시 전달은 그 대화의 알림 줄이 한다.
  * `link` 단추는 갈 곳(`itemHref`)이 없으면 내지 않는다. 할 일 단추는 보낼 식별자(`followUp`)가 없으면 내지 않는다.
