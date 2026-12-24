@@ -76,7 +76,7 @@ test(
     const elements = async () =>
       (
         (await driver.read()) as unknown as {
-          elements: { ref: string; label: string; covered?: boolean }[];
+          elements: { ref: string; label: string; blocked_by?: string }[];
         }
       ).elements;
     const press = async (label: string, effect = "write") => {
@@ -133,6 +133,32 @@ test(
           (await elements()).find((each) => each.ref === close.ref)?.label,
           "닫기",
         );
+        assert.equal((await press("닫기")).done, 1);
+        assert.equal((await press("더보기")).done, 1);
+        assert.equal(await pressed(), 1);
+      },
+    );
+
+    await t.test(
+      "본문을 품은 웹 컴포넌트의 로딩 막이 덮으면 막만 알리고 본문의 다른 단추를 닫기 후보로 주지 않으며, 본문에 뜬 팝업은 그 단추로 닫는다",
+      async () => {
+        const shell = (veil: string, light = "") =>
+          `<x-page><template shadowrootmode="open">${veil}<slot></slot></template>
+            <div style="height:100px"><button>상관없는 단추</button></div><div style="height:300px">${MORE}</div>${light}</x-page>`;
+        await open(
+          shell(
+            `<div role="status" aria-label="불러오는 중" style="position:fixed;left:0;top:100px;width:1000px;height:400px;z-index:5;background:#0008"></div>`,
+          ),
+        );
+        const veiled = await press("더보기");
+        assert.deepEqual(veiled.cover, {
+          role: "status",
+          name: "불러오는 중",
+          elements: [],
+        });
+        await open(shell("", POPUP));
+        const popped = await press("더보기");
+        assert.deepEqual(names(popped), ["오늘 그만 보기", "닫기"]);
         assert.equal((await press("닫기")).done, 1);
         assert.equal((await press("더보기")).done, 1);
         assert.equal(await pressed(), 1);
@@ -222,15 +248,15 @@ test(
     });
 
     await t.test(
-      "읽기는 넓은 덮개 아래의 단추에만 덮였다고 표시한다",
+      "읽기는 덮개를 피해 누를 수 없는 요소에만 덮였다고 표시한다",
       async () => {
         const link = `<a href="https://shop.example.org/news">소식</a>`;
         const covered = async () =>
           (await elements())
-            .filter((each) => each.covered)
+            .filter((each) => each.blocked_by === "covered")
             .map((each) => each.label);
         await open(`<main>${MORE}${link}</main>${POPUP}`);
-        assert.deepEqual(await covered(), ["더보기"]);
+        assert.deepEqual(await covered(), ["더보기", "소식"]);
         // 목록 상자 밖으로 밀린 단추의 자리에는 본문이 있을 뿐이다. 굴리면 바로 눌린다
         const list = (count: number, name: string, style = "") =>
           Array.from(
@@ -273,7 +299,8 @@ test(
         await open(
           `<div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">머리글</div><main>${MORE}</main>`,
         );
-        assert.deepEqual(await covered(), []);
+        // 굴릴 수 없는 화면이라 머리글을 피하지 못한다. 실제로도 눌리지 않는다
+        assert.deepEqual(await covered(), ["더보기"]);
         assert.deepEqual(names(await press("더보기")), []);
       },
     );
@@ -290,18 +317,24 @@ test(
             await open(`<main>${buttons}</main>${popup}`);
             assert.deepEqual(
               (await elements())
-                .filter((each) => each.covered)
+                .filter((each) => each.blocked_by === "covered")
                 .map((each) => each.label)
                 .sort(),
               ["배경 아래", "상자 아래"],
               popup + buttons,
             );
           }
-        // 배경 없이 작은 상자만 떠 있으면 표시하지 않는다. 단추 뒤에 깔린 넓은 요소는 덮은 것이 아니다
-        await open(
-          `<div style="position:absolute;inset:0;background:#eee"></div><main>${under}${beside}</main>${box}`,
-        );
-        assert.ok((await elements()).every((each) => !each.covered));
+        // 배경 없이 작은 상자만 떠 있으면, 굴려서 피할 수 있는 단추는 덮인 것으로 보지 않는다. 단추 뒤에 깔린 넓은 요소도 덮은 것이 아니다
+        const small = `<div style="position:absolute;inset:0;background:#eee"></div><main>${under}${beside}</main>${box}`;
+        const covered = async () =>
+          (await elements())
+            .filter((each) => each.blocked_by)
+            .map((each) => each.label);
+        await open(small);
+        assert.deepEqual(await covered(), ["상자 아래"]);
+        await open(`${small}<p style="height:3000px"></p>`);
+        assert.deepEqual(await covered(), []);
+        assert.equal((await press("상자 아래")).done, 1);
       },
     );
 
