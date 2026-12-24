@@ -24,6 +24,8 @@ const ROW = {
   need: "LOGIN",
   tab: "ABCDEF0123456789",
   createdAt: "2026-11-10T00:00:00Z",
+  guide: null,
+  siteName: null,
 };
 
 /** 실제 GET 라우트를 실행한다. 세션이 필요한 Control Plane 호출과 오류 응답 도우미만 바꾼다. */
