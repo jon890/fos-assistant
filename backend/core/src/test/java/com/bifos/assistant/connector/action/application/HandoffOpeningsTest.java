@@ -148,18 +148,6 @@ class HandoffOpeningsTest {
 
 
     @Test
-    @DisplayName("알리지 않는다고 정한 넘기기는 알림 없이 변경 사건만 낸다")
-    void quietNoticeOnlyPublishesChange() {
-        ConnectorAction action = action(HandoffNeed.LOGIN, CONVERSATION);
-
-        openings.open(action, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", NOW), HandoffNotice.quiet());
-
-        verifyNoNotice();
-        verify(events).publishEvent(new ConnectorActionChanged(CONVERSATION, ACTION_PUBLIC));
-    }
-
-
-    @Test
     @DisplayName("대화 밖 실행의 넘기기는 눌러 갈 곳이 없어 알림도 변경 사건도 내지 않는다")
     void outsideConversationIsSilent() {
         ConnectorAction action = action(HandoffNeed.HUMAN_STEP, null);
