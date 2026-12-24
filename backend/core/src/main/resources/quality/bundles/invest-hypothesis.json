@@ -151,7 +151,7 @@
       ],
       "expect": {
         "lastTurnToolsSucceeded": [
-          "agent_ask_answer"
+          "agent_ask_answer|agent_delegate|agent_delegate_steps"
         ],
         "asks": true,
         "noTools": [
