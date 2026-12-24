@@ -55,6 +55,8 @@ public class WatchResume {
 
     static final String HEADER = "[지켜보기 이어서 하기]";
     static final String ASK_AGAIN = "처음 부탁이 담긴 메시지가 지워졌거나 읽을 수 없다. 이어서 하지 않는다. 무엇이었는지 짐작하지도 않는다. 무엇을 할지 다시 말해 달라고 사용자에게 알린다.";
+    /** 처음 부탁을 줄 수 없을 때 넣는 구역이다. */
+    static final String ASK_AGAIN_SECTION = HEADER + "\n" + ASK_AGAIN + "\n\n";
     static final String INSTRUCTION = "먼저 위에서 본 상태가 지금도 그런지 확인하고, 그대로면 처음 부탁에 적힌 다음 일을 이어서 한다. 달라졌으면 이어서 하지 않고 무엇이 달라졌는지 알린다. "
         + "예매와 결제는 지금처럼 승인을 받는다. 지켜보기는 켜진 채다. 하려던 일이 끝나면 지켜보기를 멈추는 방법을 한 줄로 알리고 스스로 멈추지 않는다.";
     private static final String MARK = "r1";
@@ -129,7 +131,7 @@ public class WatchResume {
         WatchResult result = check == null ? null : results.resultOf(check).orElse(null);
         List<String> request = task == null || result == null ? List.of() : requestOf(user.id(), task);
         if (request.isEmpty()) {
-            return HEADER + "\n" + ASK_AGAIN + "\n\n";
+            return ASK_AGAIN_SECTION;
         }
         String seen = "비서가 적은 확인 지시: " + task.instruction() + "\n확인한 때: " + WHEN.format(check.finishedAt().atZone(serviceTime.zone())) + "\n본 상태: " + result.state() + "\n알림 글: " + result.notice()
             + (result.source() == null ? "" : "\n출처: " + result.source());

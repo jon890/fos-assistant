@@ -121,7 +121,7 @@ public class McpTaskTools {
                 "사용자가 예약 작업의 이름, 할 일, 시각과 반복, 알림을 바꿔 달라고 하면 바로 고친다. 준 칸만 바뀐다. "
                     + "고치면 작업은 사용자의 기본 비서로 돈다. 모델 단계와 시간대는 고치지 못하므로 /tasks/<id> 화면에서 바꾸라고 안내한다. "
                     + "watch 가 true 인 작업의 instruction 을 바꿀 때는 바꿔 달라는 사용자의 새 글을 request_quotes 에 그대로 옮긴다. 저장한 부탁은 남고 새 글이 뒤에 더해지므로 옛 글은 다시 옮기지 않는다. "
-                    + "task_list 의 request 를 보고 더는 맞지 않는 글만 그 id 를 drop_request_ids 로 뺀다. 저장한 글을 모두 빼지는 못한다. 이름이나 시각만 바꿀 때는 둘 다 주지 않는다. "
+                    + "task_list 의 request 를 보고 더는 맞지 않는 글만 그 id 를 drop_request_ids 로 뺀다. 새 글을 함께 주면 저장한 글을 모두 뺄 수 있지만, 고친 뒤 부탁이 하나도 남지 않으면 거절한다. 이름이나 시각만 바꿀 때는 둘 다 주지 않는다. "
                     + VIEW_ONLY + TASK_INSTRUCTION + FAILURE_RULE,
                 Map.of(
                     "task", Map.of("type", "string", "description", TASK_ARG),

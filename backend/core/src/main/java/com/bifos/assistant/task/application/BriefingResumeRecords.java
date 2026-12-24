@@ -91,6 +91,10 @@ public class BriefingResumeRecords implements ResumeRecords {
                 record(user, conversationId, ref).ifPresent(text -> body.append(body.isEmpty() ? "" : "\n\n").append(text));
             } catch (RuntimeException ex) {
                 log.warn("멈춘 일 기록을 만들지 못했다 messageId={} kind={}", ref.messageId(), ex.getClass().getSimpleName());
+                if (ref.watch()) {
+                    // 부탁 없이 「이어서 해 줘」 만 받은 모델이 할 일을 짐작하지 않게 한다
+                    web.append(WatchResume.ASK_AGAIN_SECTION);
+                }
             }
         }
         if (body.isEmpty()) {
