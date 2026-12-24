@@ -551,7 +551,7 @@ Hermes 처리기가 목록을 통째로 바꾸므로 조용히 지워지는 길�
 MCP 서버가 `type: http` 이면 자식 프로세스 대신 그 원격 서버에 붙고, 연결의 칸 값은 헤더로만 간다([ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Control Plane 이 보는 카탈로그, 연결, 바인딩, 승인의 흐름은 전송과 무관하게 같다.
 도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 선언한 코드와 복구 계약을 넘긴다. `upstream: true` 를 선언한 코드는 제한한 외부 오류도 전한다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
-읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
+배포한 묶음 루트의 플러그인은 운영 목록에 저절로 들고, 다른 저장소의 플러그인과 운영자 값이 필요한 플러그인은 환경 변수에 적는다. 읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 다른 저장소의 원격 플러그인을 받은 예는 [금융 워크벤치 플러그인](../financial-workbench/README.md) 이다.
 
 **`assistant.json` 이 없는 표준 플러그인도 카탈로그에 `schema: 3` 으로 오른다**([ADR-20261101 / plugin-without-assistant-json](../../../../hermes/docs/adr/ADR-20261101-plugin-without-assistant-json.md)).
