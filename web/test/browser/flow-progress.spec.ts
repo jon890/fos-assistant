@@ -29,6 +29,8 @@ async function pausedToolScript(input: string) {
 test("연결이 끊기면 실패 줄은 남고 자식의 결과 누락을 보인다", async ({
   page,
 }) => {
+  // 끝난 줄의 시간이 멈췄는지는 가상 시계를 넘겨 본다.
+  await page.clock.install();
   await page.goto("/");
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill("첫 답");
@@ -73,7 +75,7 @@ test("연결이 끊기면 실패 줄은 남고 자식의 결과 누락을 보인
     "false",
   );
   const stoppedTitle = await block.getByTestId("activity-toggle").textContent();
-  await page.waitForTimeout(1_200);
+  await page.clock.runFor(1_200);
   expect(await block.getByTestId("activity-toggle").textContent()).toBe(
     stoppedTitle,
   );
