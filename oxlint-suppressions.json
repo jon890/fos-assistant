@@ -3,10 +3,5 @@
     "no-unused-vars": {
       "count": 1
     }
-  },
-  "scripts/ci/browser-ci.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 6
-    }
   }
 }
