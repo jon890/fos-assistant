@@ -350,9 +350,9 @@ public class McpController {
                 && MEMORY_JOB_TOOLS.contains(toolName)) {
                 caller = caller.organizing(run.organizeCollections());
             }
-            boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
+            boolean askingUser = (run.trigger() == CheckTrigger.TASK_SUGGEST || run.trigger() == CheckTrigger.WATCH)
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+            if (askingUser || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
                 return response(id, tools.notAllowedInCheck());
             }
         }

@@ -26,8 +26,11 @@ public interface TaskRequests {
     TaskToolResult update(CurrentUser user, String task, TaskToolInput changes);
 
 
-    /** @param paused 참이면 멈추고 거짓이면 다시 켠다 */
-    TaskToolResult setPaused(CurrentUser user, String task, boolean paused);
+    /**
+     * @param paused 참이면 멈추고 거짓이면 다시 켠다
+     * @param unattended 사용자가 없는 실행이 불렀는가. 사이트가 막아 멈춘 지켜보기는 그 실행이 켜지 못한다
+     */
+    TaskToolResult setPaused(CurrentUser user, String task, boolean paused, boolean unattended);
 
 
     /** 승인 카드 없이 바로 지운다. */

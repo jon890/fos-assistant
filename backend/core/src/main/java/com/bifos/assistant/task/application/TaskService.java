@@ -16,7 +16,9 @@ import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.application.dto.TaskInput;
+import com.bifos.assistant.task.application.dto.TaskOverview;
 import com.bifos.assistant.task.application.dto.TaskRunDetail;
+import com.bifos.assistant.task.domain.DailyRuns;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.ConversationMode;
@@ -33,6 +35,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,6 +72,7 @@ public class TaskService {
     private final ConversationPublicIdLookup conversations;
     private final TaskProperties properties;
     private final TaskContents contents;
+    private final TaskCheckRuns checkRuns;
     private final Clock clock;
 
 
@@ -91,12 +95,7 @@ public class TaskService {
     @Transactional
     public TaskDetail create(CurrentUser user, TaskInput input, Long conversationId) {
         Instant now = clock.instant();
-        users.findByIdForUpdate(user.id())
-            .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED, "sign in first"));
-        if (tasks.countByOwnerUserIdAndKindAndStateNot(user.id(), TaskKind.TURN, TaskState.ARCHIVED) >= properties.maxPerUser()) {
-            throw new ApiException(
-                ErrorCode.TASK_LIMIT_REACHED, "a task limit of " + properties.maxPerUser() + " was reached");
-        }
+        lockForNewTask(user);
         Agent agent = requirePrimary(user);
         requireRunnableCommand(agent, input.instruction());
         Schedule schedule = validated(input.schedule(), now);
@@ -109,7 +108,67 @@ public class TaskService {
         MissedPolicy missed = missedOf(input);
         task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.next());
         task.changeMissedPolicy(missed);
-        return new TaskDetail(tasks.save(task), agent);
+        return detailOf(tasks.save(task), agent);
+    }
+
+
+    /**
+     * 조건 지켜보기를 만든다. 되풀이하는 시각만 받고, 켜진 되풀이 작업과 합친 하루 횟수가 상한을 넘으면 만들지 않는다(condition-watch 설계 「하루 한도」).
+     *
+     * @throws ApiException 합계가 넘으면 {@code TASK_DAILY_LIMIT_REACHED}
+     */
+    @Transactional
+    public TaskDetail createWatch(CurrentUser user, String title, String instruction, ScheduleInput input) {
+        lockForNewTask(user);
+        Agent agent = requirePrimary(user);
+        Schedule schedule = validated(input, clock.instant());
+        requireRepeating(schedule);
+        requireDailyRoom(user.id(), null, schedule.cron());
+        Task task = Task.watch(user.id(), agent.id(), title(title), instruction);
+        task.reschedule(schedule.type(), schedule.cron(), null, schedule.next());
+        return detailOf(tasks.save(task), agent);
+    }
+
+
+    /** 주인 행을 잠그고 작업 수를 센다. */
+    private void lockForNewTask(CurrentUser user) {
+        lockOwner(user);
+        if (tasks.countByOwnerUserIdAndKindInAndStateNot(user.id(), TaskKind.USER_KINDS, TaskState.ARCHIVED) >= properties.maxPerUser()) {
+            throw new ApiException(
+                ErrorCode.TASK_LIMIT_REACHED, "a task limit of " + properties.maxPerUser() + " was reached");
+        }
+    }
+
+
+    /** 하루 합계를 세기 전에 잠근다. 작업 줄보다 먼저 잠가야 동시에 온 두 요청이 함께 상한을 넘지 않는다. */
+    private void lockOwner(CurrentUser user) {
+        users.findByIdForUpdate(user.id())
+            .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED, "sign in first"));
+    }
+
+
+    private static void requireRepeating(Schedule schedule) {
+        if (schedule.type() != TriggerType.CRON) {
+            throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "a condition watch must repeat");
+        }
+    }
+
+
+    /** @param excluded 고치거나 다시 켜는 작업. 켜진 합계에서 빼고 새 시각으로 더한다. 새로 만들면 null */
+    private void requireDailyRoom(Long ownerUserId, Long excluded, String cron) {
+        List<String> crons = new ArrayList<>(activeCrons(ownerUserId, excluded));
+        crons.add(cron);
+        if (DailyRuns.busiest(crons, serviceTime.zone(), clock) > properties.maxRunsPerDay()) {
+            throw new ApiException(ErrorCode.TASK_DAILY_LIMIT_REACHED, "a daily run limit of " + properties.maxRunsPerDay() + " would be exceeded");
+        }
+    }
+
+
+    private List<String> activeCrons(Long ownerUserId, Long excluded) {
+        return tasks.findByOwnerUserIdAndTypeAndStateAndKindNot(ownerUserId, TriggerType.CRON, TaskState.ACTIVE, TaskKind.BRIEFING).stream()
+            .filter(task -> !task.id().equals(excluded))
+            .map(Task::cronExpr)
+            .toList();
     }
 
 
@@ -124,25 +183,39 @@ public class TaskService {
     @Transactional
     public TaskDetail update(CurrentUser user, UUID taskId, TaskInput input, String baseHash) {
         Instant now = clock.instant();
+        lockOwner(user);
         Task task = requireTaskForUpdate(user, taskId);
         if (!task.contentHash().equals(baseHash)) {
             throw new ApiException(ErrorCode.TASK_STALE, "the task has changed since it was read");
         }
         Agent agent = requirePrimary(user);
-        requireRunnableCommand(agent, input.instruction());
-        task.edit(agent.id(), title(input.title()), input.instruction(), modeOf(input), notifyOf(input));
+        boolean watch = task.kind() == TaskKind.WATCH;
+        if (!watch) {
+            requireRunnableCommand(agent, input.instruction());
+        }
+        // 지켜보기의 대화 방식, 알림, 놓친 실행은 종류가 정하므로 받은 값을 쓰지 않는다
+        task.edit(agent.id(), title(input.title()), input.instruction(), watch ? task.conversationMode() : modeOf(input),
+            watch ? task.notifyPolicy() : notifyOf(input));
         // 고친 글이 평문으로 flush 되기 전에 바로 암호화한다. 같은 트랜잭션이다.
         contents.seal(task);
-        task.chooseModelTier(input.modelTier());
+        if (!watch) {
+            task.chooseModelTier(input.modelTier());
+        }
         if (!sameSchedule(task, input.schedule())) {
             Schedule schedule = validated(input.schedule(), now);
+            if (watch) {
+                requireRepeating(schedule);
+                if (task.state() == TaskState.ACTIVE) {
+                    requireDailyRoom(user.id(), task.id(), schedule.cron());
+                }
+            }
             task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.next());
         }
-        MissedPolicy missed = missedOf(input);
+        MissedPolicy missed = watch ? task.missedPolicy() : missedOf(input);
         if (task.missedPolicy() != missed) {
             task.changeMissedPolicy(missed);
         }
-        return new TaskDetail(task, agent);
+        return detailOf(task, agent);
     }
 
 
@@ -163,8 +236,26 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail resume(CurrentUser user, UUID taskId) {
+        return resume(user, taskId, false);
+    }
+
+
+    /**
+     * {@link #resume(CurrentUser, UUID)} 와 같되 사용자가 없는 실행이면 사이트가 막아 멈춘 지켜보기를 켜지 않는다. 그 사이트에 다시 갈지는 사용자만 정한다.
+     *
+     * @param unattended 부른 것이 사용자가 없는 실행인가
+     */
+    @Transactional
+    public TaskDetail resume(CurrentUser user, UUID taskId, boolean unattended) {
         Instant now = clock.instant();
+        lockOwner(user);
         Task task = requireTaskForUpdate(user, taskId);
+        if (unattended && checkRuns.blocked(task)) {
+            throw new ApiException(ErrorCode.TASK_WATCH_BLOCKED, "only the user can restart a watch that a site blocked");
+        }
+        if (task.kind() == TaskKind.WATCH && task.state() == TaskState.PAUSED) {
+            requireDailyRoom(user.id(), task.id(), task.cronExpr());
+        }
         if (task.resume()) {
             task.moveNext(nextOf(task, now));
         }
@@ -182,14 +273,21 @@ public class TaskService {
     /** 내 보관하지 않은 작업을 만든 순서의 역순으로 읽는다. */
     @Transactional(readOnly = true)
     public List<TaskDetail> list(CurrentUser user) {
-        List<Task> found = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(user.id(), TaskKind.TURN, TaskState.ARCHIVED);
+        List<Task> found = tasks.findByOwnerUserIdAndKindInAndStateNotOrderByIdDesc(user.id(), TaskKind.USER_KINDS, TaskState.ARCHIVED);
         if (found.isEmpty()) {
             return List.of();
         }
         Map<Long, Agent> byAgent = agents.byIds(found.stream().map(Task::agentId).distinct().toList());
         return found.stream()
-            .map(task -> new TaskDetail(task, byAgent.get(task.agentId())))
+            .map(task -> detailOf(task, byAgent.get(task.agentId())))
             .toList();
+    }
+
+
+    /** 목록과 하루 합계다. 화면과 도구가 같은 값을 쓴다. */
+    @Transactional(readOnly = true)
+    public TaskOverview overview(CurrentUser user) {
+        return new TaskOverview(list(user), DailyRuns.busiest(activeCrons(user.id(), null), serviceTime.zone(), clock), properties.maxRunsPerDay());
     }
 
 
@@ -232,21 +330,27 @@ public class TaskService {
 
 
     private Task requireTask(CurrentUser user, UUID taskId) {
-        return tasks.findByPublicIdAndOwnerUserIdAndKind(taskId, user.id(), TaskKind.TURN)
+        return tasks.findByPublicIdAndOwnerUserIdAndKindIn(taskId, user.id(), TaskKind.USER_KINDS)
             .filter(task -> !task.archived())
             .orElseThrow(() -> new ApiException(ErrorCode.TASK_NOT_FOUND, NOT_FOUND_MESSAGE));
     }
 
 
     private Task requireTaskForUpdate(CurrentUser user, UUID taskId) {
-        return tasks.findByPublicIdAndOwnerUserIdAndKindForUpdate(taskId, user.id(), TaskKind.TURN)
+        return tasks.findByPublicIdAndOwnerUserIdAndKindInForUpdate(taskId, user.id(), TaskKind.USER_KINDS)
             .filter(task -> !task.archived())
             .orElseThrow(() -> new ApiException(ErrorCode.TASK_NOT_FOUND, NOT_FOUND_MESSAGE));
     }
 
 
     private TaskDetail detailOf(Task task) {
-        return new TaskDetail(task, agents.findById(task.agentId()).orElse(null));
+        return detailOf(task, agents.findById(task.agentId()).orElse(null));
+    }
+
+
+    private TaskDetail detailOf(Task task, Agent agent) {
+        Integer daily = task.type() == TriggerType.CRON ? DailyRuns.busiest(List.of(task.cronExpr()), serviceTime.zone(), clock) : null;
+        return new TaskDetail(task, agent, daily, task.kind() == TaskKind.WATCH ? checkRuns.lastSeen(task).orElse(null) : null);
     }
 
 

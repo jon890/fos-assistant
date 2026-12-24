@@ -510,12 +510,13 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("비서 제안 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
-    void suggestRunReadsBrowserButRefusesLoginCard() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = CheckTrigger.class, names = {"TASK_SUGGEST", "WATCH"})
+    @DisplayName("비서 제안과 지켜보기 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
+    void suggestAndWatchRunReadsBrowserButRefusesLoginCard(CheckTrigger trigger) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.TASK_SUGGEST, true, Instant.now());
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, true, Instant.now());
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {

@@ -278,6 +278,12 @@ public class ChatMessage {
     }
 
 
+    /** 기본 대화의 결과 메시지다. 알림이 그 메시지를 찾게 결과를 낸 루트 실행을 적는다. */
+    public static ChatMessage fromResult(Long conversationId, String content, Long rootExecutionId, Instant now) {
+        return new ChatMessage(conversationId, MessageRole.SYSTEM, content, null, rootExecutionId, now);
+    }
+
+
     /** 알림 하나를 기본 대화에 옮긴 알림 줄이다. 응답이 그 알림의 갈 곳을 붙인다. */
     public static ChatMessage fromNotification(Long conversationId, String content, Long notificationId, Instant now) {
         ChatMessage message = fromSystem(conversationId, content, now);

@@ -54,9 +54,10 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 루트 실행이 비서 제안 turn 인가. 실행 줄 대신 루트 번호를 든 입구(플러그인 넘기기 기록)가 쓴다. */
-    public boolean isSuggestRoot(Long rootExecutionId) {
-        return rootExecutionId != null && checks.existsByRootExecutionIdAndTrigger(rootExecutionId, CheckTrigger.TASK_SUGGEST);
+    /** 그 루트 실행이 사람에게 넘기는 카드를 남기지 않는 계기(비서 제안, 지켜보기)인가. 실행 줄 대신 루트 번호를 든 입구(플러그인 넘기기 기록)가 쓴다. */
+    public boolean raisesNoHandoff(Long rootExecutionId) {
+        return rootExecutionId != null
+            && checks.existsByRootExecutionIdAndTriggerIn(rootExecutionId, Set.of(CheckTrigger.TASK_SUGGEST, CheckTrigger.WATCH));
     }
 
 

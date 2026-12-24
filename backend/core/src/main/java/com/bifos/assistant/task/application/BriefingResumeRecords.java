@@ -69,6 +69,7 @@ public class BriefingResumeRecords implements ResumeRecords {
     private final ServiceTimeProperties serviceTime;
     private final Clock clock;
     private final BriefingWebReads webReads;
+    private final WatchResume watches;
 
 
     @Override
@@ -77,6 +78,10 @@ public class BriefingResumeRecords implements ResumeRecords {
         StringBuilder web = new StringBuilder();
         for (ResumeRef ref : refs) {
             try {
+                if (ref.watch()) {
+                    web.append(watches.section(user, conversationId, ref));
+                    continue;
+                }
                 Optional<ResumeItems.Item> webItem = ref.briefing() ? briefingItem(user, conversationId, ref).filter(item -> item.web() != null)
                     : Optional.empty();
                 if (webItem.isPresent()) {

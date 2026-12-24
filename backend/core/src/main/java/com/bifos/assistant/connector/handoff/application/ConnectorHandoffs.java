@@ -128,9 +128,9 @@ public class ConnectorHandoffs {
         if (!action.passed() || !action.hermesTool().equals(request.hermesTool())) {
             throw ConnectorHandoffRequest.reject("통과한 같은 도구의 판정 줄이 아니다");
         }
-        if (action.originExecutionId() != null && checkGuard.isSuggestRoot(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
-            // 비서 제안 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
-            log.info("비서 제안 트리의 넘기기를 적지 않았다 actionId={}", action.id());
+        if (action.originExecutionId() != null && checkGuard.raisesNoHandoff(trees.treeRootIdsOf(List.of(action.originExecutionId())).get(action.originExecutionId()))) {
+            // 비서 제안과 지켜보기 트리는 넘기기 줄을 만들지 않는다. 모델은 플러그인 결과를 보고 그 서비스를 건너뛴다(ADR-20261208 / task-suggestions)
+            log.info("비서 제안이나 지켜보기 트리의 넘기기를 적지 않았다 actionId={}", action.id());
             return Optional.empty();
         }
         if (handoffs.record(action.id(), request.need(), request.tab(), clock.instant()) == 0) {

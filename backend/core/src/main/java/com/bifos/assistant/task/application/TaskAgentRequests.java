@@ -16,6 +16,7 @@ import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
+import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -59,7 +60,7 @@ public class TaskAgentRequests implements TaskRequests {
 
     @Override
     public TaskToolResult list(CurrentUser user) {
-        return TaskToolResult.ok(Map.of("status", "ok", "tasks", lookup.list(user)));
+        return TaskToolResult.ok(lookup.list(user));
     }
 
 
@@ -73,13 +74,16 @@ public class TaskAgentRequests implements TaskRequests {
         if (origin.isEmpty()) {
             return TaskToolResult.failed("agent_unavailable", "이 실행을 찾지 못해 만들지 않았다. /tasks/new 화면에서 만들라고 안내한다.");
         }
-        Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt());
+        Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt(), input.watch());
         if (same.isPresent()) {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
             return done("exists", user, same.get());
         }
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), serviceTime.zone());
+            if (input.watch()) {
+                return done("created", user, tasks.createWatch(user, input.title(), input.instruction(), schedule).task().publicId());
+            }
             Optional<TaskToolResult> tooMany = dailyLimit(schedule);
             if (tooMany.isPresent()) {
                 return tooMany.get();
@@ -89,7 +93,7 @@ public class TaskAgentRequests implements TaskRequests {
             TaskDetail detail = tasks.create(user, created);
             return done("created", user, detail.task().publicId());
         } catch (ApiException ex) {
-            return failure(ex);
+            return failure(user, ex);
         }
     }
 
@@ -106,7 +110,7 @@ public class TaskAgentRequests implements TaskRequests {
             ScheduleInput schedule = changes.cron() == null && changes.fireAt() == null
                 ? stored(task)
                 : schedule(changes.cron(), changes.fireAt(), serviceTime.zone());
-            if (changes.cron() != null || changes.fireAt() != null) {
+            if (task.kind() != TaskKind.WATCH && (changes.cron() != null || changes.fireAt() != null)) {
                 Optional<TaskToolResult> tooMany = dailyLimit(schedule);
                 if (tooMany.isPresent()) {
                     return tooMany.get();
@@ -127,12 +131,12 @@ public class TaskAgentRequests implements TaskRequests {
 
 
     @Override
-    public TaskToolResult setPaused(CurrentUser user, String ref, boolean paused) {
+    public TaskToolResult setPaused(CurrentUser user, String ref, boolean paused, boolean unattended) {
         return withTarget(user, ref, taskId -> {
             if (paused) {
                 tasks.pause(user, taskId);
             } else {
-                tasks.resume(user, taskId);
+                tasks.resume(user, taskId, unattended);
             }
             return done(paused ? "paused" : "active", user, taskId);
         });
@@ -173,7 +177,7 @@ public class TaskAgentRequests implements TaskRequests {
         try {
             return action.apply(found.taskId());
         } catch (ApiException ex) {
-            return failure(ex);
+            return failure(user, ex);
         }
     }
 
@@ -245,8 +249,13 @@ public class TaskAgentRequests implements TaskRequests {
 
 
     /** 화면이 내는 오류를 도구의 까닭으로 바꾼다. 모르는 오류는 그대로 내 도구가 일시 장애로 답한다. */
-    private static TaskToolResult failure(ApiException ex) {
+    private TaskToolResult failure(CurrentUser user, ApiException ex) {
         return switch (ex.code()) {
+            case TASK_DAILY_LIMIT_REACHED -> new TaskToolResult(true, lookup.dailyRoom(user,
+                "켜진 되풀이 작업과 합쳐 하루 발화 한도를 넘어 하지 않았다. 남은 횟수 안이면 간격을 넓혀 다시 부르고 넓힌 간격을 알린다. "
+                    + "남은 횟수로 볼 수 없으면 watches 를 보이고 무엇을 멈출지 사용자에게 묻는다. 스스로 골라 멈추지 않는다."));
+            case TASK_WATCH_BLOCKED -> TaskToolResult.failed("site_blocked",
+                "사이트가 접근을 막아 멈춘 지켜보기라 켜지 않았다. 사용자만 다시 켤 수 있다. 다시 부르지 않는다.");
             case TASK_NOT_FOUND -> TaskToolResult.failed("not_found", "그런 예약 작업이 없다. task_list 로 확인한다.");
             case TASK_STALE -> TaskToolResult.failed("stale", "그사이 작업이 바뀌어 고치지 않았다. task_list 로 다시 확인하고 부른다.");
             case TASK_LIMIT_REACHED -> TaskToolResult.failed("task_limit",

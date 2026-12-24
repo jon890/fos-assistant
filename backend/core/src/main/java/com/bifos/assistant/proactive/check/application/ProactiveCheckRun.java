@@ -34,6 +34,7 @@ import java.time.Duration;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestReceipt;
+import com.bifos.assistant.proactive.check.application.dto.WatchContext;
 import java.time.Instant;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices;
@@ -110,6 +111,8 @@ class ProactiveCheckRun implements CheckTurn {
     private final BriefingContext briefingContext;
     /** 비서 제안의 입력 재료다. 다른 계기는 비어 있다. */
     private final SuggestContext suggestContext;
+    /** 지켜보기의 입력 재료다. 다른 계기는 null 이다. */
+    private final WatchContext watchContext;
 
     private volatile String input;
     /** 멈춤 알림 줄의 글을 내줬다. 그 줄은 부르는 쪽이 저장했다. */
@@ -152,6 +155,7 @@ class ProactiveCheckRun implements CheckTurn {
         MemoryOrganizing organizing,
         TaskSuggestResults taskSuggests,
         ProfileSeedTurns profileSeeds,
+        WatchResults watchResults,
         BriefingWebOutcomes webOutcomes,
         BriefingWebServices webServices) {
     }
@@ -169,11 +173,14 @@ class ProactiveCheckRun implements CheckTurn {
         boolean renewSession,
         EventBatch event,
         Deps deps) {
-        this(owner, agentId, check, renewSession, event, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, deps);
+        this(owner, agentId, check, renewSession, event, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, null, deps);
     }
 
 
-    /** @param delegates 아침 브리핑과 비서 제안이 맡길 수 있는 에이전트 code. 다른 계기는 비어 있다 */
+    /**
+     * @param delegates 아침 브리핑과 비서 제안이 맡길 수 있는 에이전트 code. 다른 계기는 비어 있다
+     * @param watchContext 지켜보기의 입력 재료. 다른 계기는 null
+     */
     ProactiveCheckRun(
         CurrentUser owner,
         Long agentId,
@@ -183,10 +190,12 @@ class ProactiveCheckRun implements CheckTurn {
         List<String> delegates,
         BriefingContext briefingContext,
         SuggestContext suggestContext,
+        WatchContext watchContext,
         Deps deps) {
         this.delegates = List.copyOf(delegates);
         this.briefingContext = briefingContext;
         this.suggestContext = suggestContext;
+        this.watchContext = watchContext;
         this.check = check;
         this.renewSession = renewSession;
         this.event = event;
@@ -217,6 +226,9 @@ class ProactiveCheckRun implements CheckTurn {
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
             return ProactiveCheckInstructions.taskSuggest(suggestContext);
         }
+        if (check.trigger() == CheckTrigger.WATCH) {
+            return ProactiveCheckInstructions.WATCH_RULES;
+        }
         String base = ProactiveCheckInstructions.instructions(viewOnly());
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
     }
@@ -231,7 +243,8 @@ class ProactiveCheckRun implements CheckTurn {
                 : check.trigger() == CheckTrigger.MEMORY_ORGANIZE ? organizeInput(now)
                     : check.trigger() == CheckTrigger.PROFILE_SEED ? deps.profileSeeds().input(check)
                         : check.trigger() == CheckTrigger.TASK_SUGGEST ? TaskSuggestResults.input(suggestContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
-                            : checkInput.buildInput(now);
+                            : check.trigger() == CheckTrigger.WATCH ? WatchResults.input(watchContext, now, deps.serviceTime().zone(), deps.serviceTime().name())
+                                : checkInput.buildInput(now);
         }
         return input;
     }
@@ -378,6 +391,11 @@ class ProactiveCheckRun implements CheckTurn {
             // 비서 제안은 답 대신 그 살펴보기 줄의 봉인 칸에 카드를 남긴다(task-catalog 설계 「제안 결과 받기(PR3)」)
             SuggestReceipt receipt = deps.taskSuggests().receive(check, output, suggestContext);
             return results.quietAnswer(receipt.outcome(), receipt.invalid());
+        }
+        if (check.trigger() == CheckTrigger.WATCH) {
+            // 지켜보기도 답 대신 봉인 칸에 결과를 남긴다. 알림은 예약 작업이 회차를 닫을 때 정한다
+            SuggestReceipt watched = deps.watchResults().receive(check, output);
+            return results.quietAnswer(watched.outcome(), watched.invalid());
         }
         if (check.trigger() == CheckTrigger.PROFILE_SEED) {
             SuggestReceipt seeded = deps.profileSeeds().receive(check, output);

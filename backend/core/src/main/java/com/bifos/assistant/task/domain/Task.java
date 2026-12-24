@@ -388,6 +388,15 @@ public class Task extends AuditedEntity {
     }
 
 
+    /** 조건 지켜보기다. 늘 알리고, 놓친 회차는 몰아서 하지 않는다. 시각은 부르는 쪽이 정한다(condition-watch 설계 「데이터의 자리」). */
+    public static Task watch(Long ownerUserId, Long agentId, String title, String instruction) {
+        Task task = create(ownerUserId, agentId, title, instruction, ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+        task.kind = TaskKind.WATCH;
+        task.missedPolicy = MissedPolicy.SKIP;
+        return task;
+    }
+
+
     /**
      * 결과를 쌓을 대화를 처음 저장하기 전에 정한다. 에이전트가 대화에서 만든 작업이 부탁한 그 대화에 이어 쌓이게 한다(스펙
      * service-concepts DECISION29). {@code SINGLE} 작업만 정할 수 있다.

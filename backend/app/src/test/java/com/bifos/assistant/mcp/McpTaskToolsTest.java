@@ -18,6 +18,9 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.task.domain.Task;
+import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.infra.TaskRepository;
@@ -173,6 +176,38 @@ class McpTaskToolsTest {
         JsonNode missing = call("task_delete", json.createObjectNode().put("task", "없는 작업"));
         assertThat(isError(missing)).isTrue();
         assertThat(text(missing)).contains("not_found");
+    }
+
+
+    @Test
+    @DisplayName("watch 를 주면 조건 지켜보기로 만들고, 한 번 도는 시각이나 알림 방식을 함께 주면 인자 오류다. 사용자가 없는 실행은 막혀 멈춘 지켜보기를 켜지 못한다")
+    void createsWatchAndKeepsBlockedOneStopped() throws Exception {
+        ObjectNode once = json.createObjectNode().put("title", "가상극장 표").put("instruction", "표를 본다").put("fire_at", "2027-01-02T07:00").put("watch", true);
+        assertThat(McpInvalidParams.is(call("task_create", once))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_create", create("가상극장 표", "0 * * * *").put("watch", true).put("notify", "never")))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_create", create("가상극장 표", "0 * * * *").put("watch", "true")))).isTrue();
+
+        JsonNode created = call("task_create", create("가상극장 표", "0 * * * *").put("watch", true));
+        assertThat(isError(created)).as(text(created)).isFalse();
+        assertThat(json.readTree(text(created)).path("task").path("daily_runs").asInt()).isEqualTo(24);
+        Task watch = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(dad.id(), TaskKind.WATCH, TaskState.ARCHIVED).getFirst();
+        Instant at = Instant.parse("2026-11-20T00:00:00Z");
+        TaskRun blocked = TaskRun.queued(watch.id(), dad.id(), at, at);
+        blocked.start(at);
+        blocked.fail(TaskRunReason.SITE_BLOCKED, at);
+        runs.save(blocked);
+        call("task_set_state", json.createObjectNode().put("task", "가상극장 표").put("state", "paused"));
+
+        ObjectNode resume = json.createObjectNode().put("task", "가상극장 표").put("state", "active");
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", run.id());
+        JsonNode refused = call("task_set_state", resume);
+        assertThat(isError(refused)).isTrue();
+        assertThat(text(refused)).contains("site_blocked");
+        assertThat(tasks.findById(watch.id()).orElseThrow().state()).isEqualTo(TaskState.PAUSED);
+
+        jdbc.update("UPDATE agent_execution SET unattended = false WHERE id = ?", run.id());
+        assertThat(isError(call("task_set_state", resume))).isFalse();
+        assertThat(tasks.findById(watch.id()).orElseThrow().state()).isEqualTo(TaskState.ACTIVE);
     }
 
 

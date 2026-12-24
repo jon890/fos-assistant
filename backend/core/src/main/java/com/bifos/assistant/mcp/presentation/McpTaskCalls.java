@@ -4,6 +4,7 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
+import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpTaskTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
@@ -21,11 +22,12 @@ import tools.jackson.databind.JsonNode;
 @Component
 @RequiredArgsConstructor
 public class McpTaskCalls {
-    private static final Set<String> CREATE_FIELDS = Set.of("title", "instruction", "cron", "fire_at", "notify");
+    private static final Set<String> CREATE_FIELDS = Set.of("title", "instruction", "cron", "fire_at", "notify", "watch");
     private static final Set<String> UPDATE_FIELDS = Set.of("task", "title", "instruction", "cron", "fire_at", "notify");
     private static final Set<String> STATE_FIELDS = Set.of("task", "state");
     private static final Set<String> DELETE_FIELDS = Set.of("task");
     private final McpTaskTools tools;
+    private final McpCallerResolver callers;
 
 
     Map<String, Object> list(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -39,7 +41,8 @@ public class McpTaskCalls {
     Map<String, Object> create(McpCaller caller, JsonNode id, JsonNode arguments) {
         Optional<TaskToolInput> input = input(arguments, CREATE_FIELDS);
         if (input.isEmpty() || input.get().title() == null || input.get().instruction() == null
-            || (input.get().cron() == null) == (input.get().fireAt() == null)) {
+            || (input.get().cron() == null) == (input.get().fireAt() == null)
+            || (input.get().watch() && (input.get().cron() == null || input.get().notifyPolicy() != null))) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         return response(id, tools.create(caller, input.get()));
@@ -64,7 +67,7 @@ public class McpTaskCalls {
             || !McpTaskTools.STATES.contains(state.get())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.setState(caller, task.get(), state.get()));
+        return response(id, tools.setState(caller, task.get(), state.get(), callers.unattended(caller)));
     }
 
 
@@ -98,7 +101,11 @@ public class McpTaskCalls {
         if (values[4] != null && !McpTaskTools.NOTIFY.contains(values[4])) {
             return Optional.empty();
         }
-        return Optional.of(new TaskToolInput(values[0], values[1], values[2], values[3], values[4]));
+        JsonNode watch = arguments.get("watch");
+        if (watch != null && !watch.isBoolean()) {
+            return Optional.empty();
+        }
+        return Optional.of(new TaskToolInput(values[0], values[1], values[2], values[3], values[4], watch != null && watch.booleanValue()));
     }
 
 
