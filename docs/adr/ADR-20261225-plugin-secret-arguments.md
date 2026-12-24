@@ -1,0 +1,25 @@
+## ADR-20261225 / plugin-secret-arguments: 플러그인이 비밀로 선언한 도구 인자를 기록과 로그에서 가리고, 선언을 찾지 못한 실패는 인자를 통째로 가린다
+
+- **status**: `accepted`
+- Date: 2026-12-25
+- **decision-type**: `security-policy`
+- **areas**: `connector`, `work-log`, `run-trace`
+- **현재 규칙의 원본**: [`connectors/README.md`](../../connectors/README.md) 의 "도구 정책", [실행 추적 설계](../features/agent/run-trace/design.md) 의 "실패한 호출의 인자"
+- **결정**:
+  - 플러그인은 `assistant.json` 의 `tools.<이름>.secret_arguments` 에 비밀 인자의 이름을 적는다. 경로가 아니라 칸 이름이고, 배열과 객체 안의 같은 이름을 모두 뜻한다.
+  - Control Plane 은 쓰기 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 같은 실패를 적는 WARN 로그에서 그 칸의 값을 `[가림]` 으로 바꾼다. 길이와 앞뒤 글자를 남기지 않는다. 밑줄, 하이픈, 대소문자만 다른 이름도 가린다.
+  - 실패한 플러그인 호출의 선언을 찾지 못하면 인자를 통째로 가린다. 카탈로그를 읽지 못한 때와 도구 정책을 선언하지 않는 플러그인도 같다.
+  - 선언한 이름이 서버의 입력 스키마에 없으면 패키지 검사가 실패한다. 읽을 수 없는 선언이 있는 플러그인은 카탈로그에 올리지 않는다.
+- **맥락**:
+  - 카드 승인번호는 짧은 숫자라 모양으로 비밀인지 알아볼 수 없고, 칸 이름도 토큰이나 비밀번호의 규칙에 걸리지 않는다([카드 이용 내역 설계](../features/connectors/card-statement/design.md) 의 DECISION5).
+  - 무엇이 비밀인지는 그 도구를 만든 플러그인이 안다. Control Plane 은 서비스별 동작을 갖지 않는다([rule-65](../code-rules/rule-65.md)).
+- **대안 기각**:
+  - **Control Plane 에 가릴 칸 이름을 적는다.** 플러그인이 늘 때마다 코드를 고쳐야 하고 rule-65 의 경계를 넘는다.
+  - **`transactions[].approvalNumber` 처럼 경로로 선언한다.** 모델이 인자의 모양을 틀리게 만들어 실패한 호출에서 경로가 맞지 않아 값이 남는다. 실패한 호출이 바로 가려야 할 자리다.
+  - **선언을 찾지 못하면 지금 규칙으로만 가린다.** 카탈로그를 잠시 읽지 못한 동안의 실패에 비밀이 남는다.
+- **결과**:
+  - 얻는 것: 플러그인은 선언만으로 값을 기록에서 뺀다.
+  - 감당할 것: 선언이 없는 표준 플러그인과 카탈로그를 읽지 못한 동안의 실패는 인자로 원인을 볼 수 없다. 같은 이름의 칸이 비밀이 아닌 자리에 있어도 가려진다.
+  - 감당할 것: 대시보드 plugin 과 Control Plane 을 배포한 뒤에 플러그인이 선언을 더해야 한다. 옛 대시보드 plugin 은 모르는 칸이 있는 플러그인을 카탈로그에서 뺀다.
+  - 가리지 않는 곳: 승인 카드와 승인 줄, Hermes session, 플러그인 도구를 부르는 코드 실행과 셸 명령의 글.
+- **확인 방법**: `test_connector_manifest.py`(선언 검사), `test_connectors_contract.py`(입력 스키마와 대조), `DeclaredSecretArgumentsTest`(배열과 객체 안의 가림), `ConnectorPolicyWorkLogTest`(작업 기록), `RunTraceIntakeTest`(실패한 인자와 WARN 로그, 선언을 찾지 못한 실패), `ConnectorSecretArgumentLookupTest`(선언 찾기).
