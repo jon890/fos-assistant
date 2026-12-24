@@ -681,6 +681,35 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/model-tiers
+  /api/v1/admin/model-tiers/personal/{categoryId}/added-models:
+    patch:
+      tags:
+      - admin
+      operationId: changeAddedModel
+      description: 개인 구독 범주에 모델 이름 하나만 추가하거나 지운다. 단계표와 다른 이름은 그대로 둔다. 이미 있는 이름을 추가하거나 없는 이름을 지우면 바꾸지 않고 204 다
+      parameters:
+      - name: categoryId
+        in: path
+        required: true
+        description: 범주 응답의 id 다
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeAddedModelRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다. 이름의 형식이 틀렸거나 20개를 넘거나 단계가 쓰는 이름을 지우면 VALIDATION_FAILED 다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models
   /api/v1/admin/overview/failures:
     get:
       tags:
@@ -4972,6 +5001,19 @@ components:
       type: string
       description: LISTED 는 provider 선언의 목록에서 읽은 모델, ADDED 는 관리자가 이름으로 추가했고 목록에 없는 모델이다
       enum: [LISTED, ADDED]
+    ChangeAddedModelRequest:
+      type: object
+      required: [change, model]
+      properties:
+        change:
+          $ref: '#/components/schemas/AddedModelChange'
+        model:
+          type: string
+          description: 추가하거나 지울 모델 이름 하나다
+    AddedModelChange:
+      type: string
+      description: ADD 는 이름을 추가하고 REMOVE 는 지운다
+      enum: [ADD, REMOVE]
     PersonalCategoryView:
       type: object
       required:
