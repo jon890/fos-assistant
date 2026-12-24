@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
@@ -35,7 +36,7 @@ public class CardLoginFinish {
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
      * @throws ApiException 다른 카드의 로그인을 따라가는 넘기기이거나, 앞선 판단이 {@link LoginEntry#CLOSE_WAIT} 안에 끝나지 않으면 {@code BROWSER_LOGIN_BUSY}
      */
-    public void confirmApproval(Long userId, UUID key, String stuckTab, Long origin) {
+    public void confirmApproval(BrowserKey browserKey, UUID key, String stuckTab, Long origin) {
         if (follows.following(key).isPresent()) {
             log.info("card login finish refused reason=following");
             throw BrowserLogins.busy();
@@ -43,12 +44,12 @@ public class CardLoginFinish {
         if (stuckTab != null && origin != null) {
             try {
                 // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
-                logins.view(userId, key, stuckTab, origin);
+                logins.view(browserKey, key, stuckTab, origin);
             } catch (ApiException ex) {
                 log.debug("card login view before finish skipped code={}", ex.code());
             }
         }
-        LoginEntry entry = logins.entry(userId, key).orElse(null);
+        LoginEntry entry = logins.entry(browserKey, key).orElse(null);
         if (entry == null || entry.finished) {
             return;
         }
@@ -100,7 +101,7 @@ public class CardLoginFinish {
 
 
     /** 그 주인의 그 넘기기 카드 로그인이 끝났는가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
-    public boolean loggedIn(Long userId, UUID key) {
-        return logins.entry(userId, key).filter(entry -> entry.finished || entry.step == LoginStep.DONE).isPresent();
+    public boolean loggedIn(BrowserKey browserKey, UUID key) {
+        return logins.entry(browserKey, key).filter(entry -> entry.finished || entry.step == LoginStep.DONE).isPresent();
     }
 }

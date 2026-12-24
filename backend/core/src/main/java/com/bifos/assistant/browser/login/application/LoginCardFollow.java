@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCardTick;
 import com.bifos.assistant.browser.login.application.dto.LoginCardTick.Kind;
@@ -38,26 +39,26 @@ public class LoginCardFollow {
 
 
     /** 그 넘기기의 접힌 카드를 뒤에서 따라가기 시작한다. 결과는 {@code signals} 로 알린다. */
-    public void start(Long userId, UUID key, LoginCardSignals signals) {
-        tasks.start("login-card-follow", () -> run(userId, key, signals));
+    public void start(BrowserKey browserKey, UUID key, LoginCardSignals signals) {
+        tasks.start("login-card-follow", () -> run(browserKey, key, signals));
     }
 
 
-    private void run(Long userId, UUID key, LoginCardSignals signals) {
+    private void run(BrowserKey browserKey, UUID key, LoginCardSignals signals) {
         try {
             LoginCardTick seen = LoginCardTick.of(Kind.WAIT);
             while (seen.kind() == Kind.WAIT) {
                 BrowserLoginDriver.sleep(TICK);
-                seen = tick(userId, key);
+                seen = tick(browserKey, key);
             }
             if (seen.kind() == Kind.DONE) {
-                signals.finished(key, userId);
+                signals.finished(key, browserKey);
             } else if (seen.kind() == Kind.REOPENED) {
-                signals.reopened(key, userId, seen.state());
+                signals.reopened(key, browserKey, seen.state());
             }
         } catch (RuntimeException ex) {
             log.warn("login card follow failed cause={}", FailureCause.trace(ex));
-            giveUp(userId, key);
+            giveUp(browserKey, key);
         }
     }
 
@@ -66,8 +67,8 @@ public class LoginCardFollow {
      * 따라가기가 예상 밖 예외로 멈췄다. 접힌 카드가 기록이 닫힐 때까지 바쁨으로 남지 않게 120초가 지난 때처럼 {@code UNKNOWN} 으로 펼친다. 알림은 보내지
      * 않는다. 웹이 다음 읽기에서 펼친 카드를 본다.
      */
-    void giveUp(Long userId, UUID key) {
-        Optional<LoginEntry> found = logins.entry(userId, key);
+    void giveUp(BrowserKey browserKey, UUID key) {
+        Optional<LoginEntry> found = logins.entry(browserKey, key);
         if (found.isEmpty()) {
             return;
         }
@@ -93,8 +94,8 @@ public class LoginCardFollow {
 
 
     /** 접힌 진행 기록을 한 번 본다. 잠금을 잡을 수 없으면 기다린다. */
-    LoginCardTick tick(Long userId, UUID key) {
-        Optional<LoginEntry> found = logins.entry(userId, key);
+    LoginCardTick tick(BrowserKey browserKey, UUID key) {
+        Optional<LoginEntry> found = logins.entry(browserKey, key);
         if (found.isEmpty()) {
             return LoginCardTick.of(Kind.GONE);
         }
@@ -118,7 +119,7 @@ public class LoginCardFollow {
             // 접은 요청이 이번 누르기의 판단으로 만든 카드가 있으면 그대로 쓰고, 판단 중이었으면 카드 읽기와 같은 코드로 다시 본다
             LoginCardState folded = entry.folded;
             entry.folded = null;
-            LoginCardState state = folded != null && folded.step() != LoginStep.JUDGING ? folded : logins.followTab(entry, userId);
+            LoginCardState state = folded != null && folded.step() != LoginStep.JUDGING ? folded : logins.followTab(entry, browserKey);
             if (entry.finished || state.step() == LoginStep.DONE) {
                 entry.unfold();
                 return new LoginCardTick(Kind.DONE, LoginCards.state(entry, null));

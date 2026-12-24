@@ -49,7 +49,7 @@ import {
   ensureModelRoute,
   fosMcpState,
   pinnedModelProblem,
-  restedModelProblem,
+  modelRouteProblem,
   shareWithEvaluationUser,
   writeBundles,
 } from "../../infra/local/local-stack.ts";
@@ -1114,8 +1114,8 @@ async function main(argv: string[]): Promise<number> {
       `--provider ${values.provider} 를 지금 쓸 수 없다. 지금 쓰는 모델은 ${pinProblem}. 모델 고정 없이 돌리면 쓸 수 있는 provider 로 돈다`,
     );
   await ensureModelRoute();
-  const restProblem = restedModelProblem();
-  if (restProblem) throw new RegressError(restProblem);
+  const modelProblem = modelRouteProblem();
+  if (modelProblem) throw new RegressError(modelProblem);
   await ensureEvaluationUser(adminToken(), false, values.provider);
 
   const cells = new Map<string, Cell>();

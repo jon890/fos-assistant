@@ -112,15 +112,15 @@ import {
 import {
   LOCAL_PROVIDERS,
   describeRoute,
-  readRested,
-  restBlocker,
+  routeBlocker,
+  routeCheck,
   restProblem,
   restSlotReport,
   setRested,
-  watchReadsRest,
   readStates,
   routeStatus,
   stopWatch,
+  syncPastStaleList,
   syncRoute,
   usesSubscription,
   watchAlive,
@@ -711,7 +711,6 @@ export function upTouchesBackend(services: string[]): boolean {
   );
 }
 
-const FAKE_PLUGINS_DIR = "fake-plugins-";
 /** 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 읽기 도구다. 계좌와 주문 도구는 없다. */
 const FAKE_QUOTE_TOOLS = [
   "get_quotes",
@@ -777,53 +776,45 @@ export function fakePluginDeclarations(): Record<
   };
 }
 
-/**
- * 로컬에서만 쓰는 가짜 플러그인(infra/local/fake-plugins)을 데이터 자리에 두고 플러그인마다의 자리를 돌려준다.
- * 내용이 바뀌면 폴더 이름이 바뀌어 compose 가 Hermes 를 다시 만든다.
- */
-function installFakePlugins(): Record<string, { root: string }> {
-  const staging = mkdtempSync(join(tmpdir(), "fos-local-plugins-"));
-  try {
-    cpSync(join(LOCAL_DIR, "fake-plugins"), staging, { recursive: true });
-    const declarations = fakePluginDeclarations();
-    for (const [id, declared] of Object.entries(declarations))
-      writeFileSync(
-        join(staging, id, "assistant.json"),
-        JSON.stringify(declared),
+/** 가짜 플러그인의 서버, 선언, 스킬을 한 폴더에 모으고 플러그인 id 를 돌려준다. */
+export function stageFakePlugins(staging: string): string[] {
+  cpSync(join(LOCAL_DIR, "fake-plugins"), staging, { recursive: true });
+  const declarations = fakePluginDeclarations();
+  for (const [id, declared] of Object.entries(declarations))
+    writeFileSync(
+      join(staging, id, "assistant.json"),
+      JSON.stringify(declared),
+    );
+  // 가짜 워크벤치가 제안이 원문을 옮겼는지 비교할 지어낸 글이다
+  for (const file of readdirSync(join(LOCAL_DIR, "fake-study-site")))
+    if (file.endsWith(".txt"))
+      cpSync(
+        join(LOCAL_DIR, "fake-study-site", file),
+        join(staging, "valuation-ontology/originals", file),
       );
-    // 가짜 워크벤치가 제안이 원문을 옮겼는지 비교할 지어낸 글이다
-    for (const file of readdirSync(join(LOCAL_DIR, "fake-study-site")))
-      if (file.endsWith(".txt"))
-        cpSync(
-          join(LOCAL_DIR, "fake-study-site", file),
-          join(staging, "valuation-ontology/originals", file),
-        );
-    // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
-    cpSync(
-      join(ROOT, "connectors/tossinvest/skills/investment-study"),
-      join(staging, "gasang-securities/skills/investment-study"),
-      { recursive: true },
-    );
-    const name = FAKE_PLUGINS_DIR + treeHash(staging);
-    for (const entry of readdirSync(PATHS.connectors))
-      if (entry.startsWith(FAKE_PLUGINS_DIR) && entry !== name)
-        rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
-    cpSync(staging, join(PATHS.connectors, name), { recursive: true });
-    return Object.fromEntries(
-      Object.keys(declarations).map((id) => [
-        id,
-        { root: `/data/connectors/${name}/${id}` },
-      ]),
-    );
-  } finally {
-    rmSync(staging, { recursive: true, force: true });
-  }
+  // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
+  cpSync(
+    join(ROOT, "connectors/tossinvest/skills/investment-study"),
+    join(staging, "gasang-securities/skills/investment-study"),
+    { recursive: true },
+  );
+  return Object.keys(declarations);
 }
 
-/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 운영자 값이 필요 없는 플러그인만 목록에 넣는다. */
-function installConnectors(image: string): Record<string, { root: string }> {
-  const marker = join(PATHS.connectors, ".image");
-  if (!existsSync(marker) || readFileSync(marker, "utf-8") !== image) {
+/**
+ * 플러그인 묶음 이미지의 설치본과 로컬에서만 쓰는 가짜 플러그인(infra/local/fake-plugins)을 데이터 자리에 둔다.
+ * 목록은 대시보드 plugin 이 이 폴더에서 스스로 만든다. 가짜까지 담은 표시가 달라지면 폴더를 비우고 다시 둔다.
+ * 가짜의 내용 해시를 돌려준다. compose 라벨에 넣어, 가짜만 바뀌어도 Hermes 를 다시 만들게 한다.
+ */
+function installConnectors(image: string): string {
+  const fakes = mkdtempSync(join(tmpdir(), "fos-local-plugins-"));
+  try {
+    stageFakePlugins(fakes);
+    const fakeTag = treeHash(fakes);
+    const marker = join(PATHS.connectors, ".image");
+    const installed = `${image} ${fakeTag}`;
+    if (existsSync(marker) && readFileSync(marker, "utf-8") === installed)
+      return fakeTag;
     const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
     const id = sh("docker", ["create", image, "/none"]);
     try {
@@ -838,25 +829,16 @@ function installConnectors(image: string): Record<string, { root: string }> {
     cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
       recursive: true,
     });
+    cpSync(fakes, PATHS.connectors, { recursive: true });
     rmSync(staging, { recursive: true, force: true });
     // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
     // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
     removeSandboxContainers();
-    writeFileSync(marker, image);
+    writeFileSync(marker, installed);
+    return fakeTag;
+  } finally {
+    rmSync(fakes, { recursive: true, force: true });
   }
-  const fakes = installFakePlugins();
-  const roots: Record<string, { root: string }> = {};
-  for (const name of readdirSync(PATHS.connectors)) {
-    const declaration = join(PATHS.connectors, name, "assistant.json");
-    if (!existsSync(declaration)) continue;
-    const parsed = JSON.parse(readFileSync(declaration, "utf-8")) as {
-      operator_env?: unknown[];
-    };
-    if ((parsed.operator_env ?? []).length > 0) continue;
-    roots[name] = { root: `/data/connectors/${name}` };
-  }
-  // 연결하지 않은 첫 플러그인을 고르는 문항이 전과 같은 플러그인을 보게 가짜를 끝에 둔다
-  return { ...roots, ...fakes };
 }
 
 /** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */
@@ -1397,7 +1379,8 @@ function prepare(services: string[] = []): Record<string, string> {
     ]),
     QUALITY_BUNDLES_TAG: writeBundles(),
     HERMES_BUNDLE_TAG: installHermesBundle(),
-    CONNECTOR_ROOTS: "{}",
+    // 묶음 이미지를 만든 뒤 installConnectors 가 채운다
+    FAKE_PLUGINS_TAG: "",
   };
   values.SANDBOX_POLICY = JSON.stringify(
     localSandboxPolicy(PATHS, values.SANDBOX_NETWORK, values.SANDBOX_IMAGE),
@@ -1431,7 +1414,7 @@ function prepare(services: string[] = []): Record<string, string> {
           );
       });
   }
-  values.CONNECTOR_ROOTS = JSON.stringify(installConnectors(images.connectors));
+  values.FAKE_PLUGINS_TAG = installConnectors(images.connectors);
   writeComposeEnv(values);
   // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
   if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
@@ -1956,7 +1939,7 @@ async function up(args: string[], beforePrepare?: () => void): Promise<void> {
   else await ensureModelRoute();
   if (services.length === 0) await restoreExistingSandboxDefaults();
   // 토큰을 넣을 화면이 떠 있어야 하므로 다 띄운 뒤에 멈춘다
-  const problem = restedModelProblem();
+  const problem = modelRouteProblem();
   if (problem)
     throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
   pruneImages(DOCKER_PRUNE_STEPS);
@@ -2142,7 +2125,7 @@ function startRouteWatch(): void {
   closeSync(out);
 }
 
-/** 한 번 맞춘다. 실패하면 까닭만 알린다. 쉬게 함이 맞춰지지 않은 것은 restedModelProblem 이 잡는다. */
+/** 한 번 맞춘다. 실패하면 까닭만 알린다. 돌면 안 되는 상태는 modelRouteProblem 이 잡는다. */
 async function trySyncModelRoute(): Promise<void> {
   try {
     await syncModelRoute(routePaths(), log);
@@ -2160,26 +2143,26 @@ async function trySyncModelRoute(): Promise<void> {
  * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
  */
 async function prepareModelRoute(): Promise<void> {
-  stopWatch(routePaths());
-  await trySyncModelRoute();
+  const paths = routePaths();
+  stopWatch(paths);
+  await syncPastStaleList(paths, log, trySyncModelRoute);
   startRouteWatch();
 }
 
 /**
  * 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다.
  * 쉬게 한 provider 가 있으면 감시의 다음 주기를 기다리지 않고 지금 맞추고, 그 설정을 모르는 옛 감시는 바꿔 띄운다.
+ * Claude 범주를 켜지 못한 까닭이 남았을 때도 바꿔 띄워, 고친 뒤의 `up hermes` 가 옛 까닭으로 실패하지 않게 한다.
  */
 export async function ensureModelRoute(): Promise<void> {
-  const paths = routePaths();
-  const resting = Object.keys(readRested(paths.rest)).length > 0;
-  if (!watchAlive(paths) || (resting && !watchReadsRest(paths)))
-    await prepareModelRoute();
-  else if (resting) await trySyncModelRoute();
+  const check = routeCheck(routePaths());
+  if (check === "restart") await prepareModelRoute();
+  else if (check === "sync") await trySyncModelRoute();
 }
 
-/** 쉬게 함 때문에 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
-export function restedModelProblem(): string | undefined {
-  return restBlocker(routePaths());
+/** 모델이 맞지 않아 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
+export function modelRouteProblem(): string | undefined {
+  return routeBlocker(routePaths());
 }
 
 /** 설정 파일은 모든 슬롯이 함께 쓴다. 읽기부터 이름 바꾸기까지 잠가, 겹친 `rest` 가 먼저 저장한 것을 지우지 않게 한다. */
