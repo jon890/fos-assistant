@@ -122,7 +122,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
      * {@inheritDoc}
      *
      * <p>저장한 로그인이 있으면 {@link BrowserRelogin#attemptAtLoginUrl} 로 그 탭을 판단하고 해 본 뒤 지금 길과 같게 끝낸다(설계 「PR10 저장한 로그인 먼저」 의
-     * 3). 첫 판단이 로그인 화면이 아니면 줄 없이 {@link #NOT_LOGIN} 이다. 없으면 같은 대화와 사이트의 열린 카드를 가리키거나, 판단 없이 줄을 적고 진행 기록을
+     * 3). 첫 판단이 로그인 화면이 아니면 줄 없이 {@link #NOT_LOGIN} 이다. 없으면 같은 사이트의 열린 카드를 새 카드로 바꾸거나 새 줄을 적고, 판단 없이 진행 기록을
      * "판단 전" 으로 둔다(같은 절의 4). CDP 를 부르므로 트랜잭션 밖에서 돈다.
      */
     @Override
@@ -340,8 +340,8 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
 
     /**
-     * 다시 로그인의 결과로 끝낸다. 마쳤으면 탭을 새로 고치고, 새로 연 탭에 로그인 칸이 없었으면 탭만 새로 고치며, 그 밖에는 열린 카드를
-     * 이어받거나 줄을 적는다.
+     * 다시 로그인의 결과로 끝낸다. 마쳤으면 탭을 새로 고치고, 새로 연 탭에 로그인 칸이 없었으면 탭만 새로 고치며, 그 밖에는 같은 사이트의
+     * 열린 카드를 새 카드로 바꾸거나 새 줄을 적는다. 다시 로그인이 남긴 로그인 탭은 그 카드가 이어받는다.
      */
     private LoginCardResult settle(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
         String guide, Relogin result) {
