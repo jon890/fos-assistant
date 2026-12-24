@@ -72,16 +72,13 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 ##### v1.0.8 의 기본값 변화
 
-아래 값은 지금 동작을 지키려고 적는다. 새 profile 은 profile 틀이 갖는다.
+| 바뀐 기본값 | 이 저장소의 선택 |
+| --- | --- |
+| 하위 에이전트의 250단계 제한이 없어졌다 | 새 기본값을 따른다(2026-12-24 결정). 단계 상한이 없다. 자식이 언제 끝나는지는 [위임](delegation.md) 의 "하위 에이전트의 단계 제한" 이 갖는다 |
+| plugin 자동 업데이트가 켜졌다 | 새 기본값을 따른다(2026-12-24 결정) |
+| 기본 plugin 을 스스로 설치한다 | 막는다. 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막으므로 설정은 고치지 않는다 |
 
-| 바뀐 기본값 | 지키는 값 | 이미 만든 profile |
-| --- | --- | --- |
-| 하위 에이전트의 250단계 제한이 없어졌다 | `delegation.max_iterations: 250` | 관리용 설정에 적는다 |
-| plugin 자동 업데이트가 켜졌다 | `plugins.auto_apply: false` | 관리용 설정에 적는다 |
-| 기본 plugin 을 스스로 설치한다 | 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` | 같은 값이 막는다. 설정은 고치지 않는다 |
-
-- 관리용 설정(`HERMES_MANAGED_DIR` 의 `config.yaml`)은 profile 값보다 우선하고, 한 번 적으면 모든 profile 에 적용된다. v0.23.5, v0.23.6, v1.0.8 이 모두 읽는다(2026-12-24 실측).
-- profile 의 `config.yaml` 에 직접 적은 250 은, `_config_version` 이 57 미만으로 적힌 설정을 이관할 때 지워진다. 틀과 dashboard plugin 의 저장은 이 표기를 붙이지 않아 남는다.
+- 자동 업데이트는 Hermes 의 설치 기록과 `.git` 이 있는 plugin 을 대상으로 한다([plugins_provenance.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/hermes_cli/plugins_provenance.py)). fos-ctx, 연결 plugin, Claude 구독 provider 는 폴더를 복사해 두어 대상이 아니다.
 
 #### v0.23.6의 연동 기준
 
