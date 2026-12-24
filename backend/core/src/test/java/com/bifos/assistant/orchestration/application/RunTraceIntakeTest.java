@@ -36,6 +36,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -125,16 +126,26 @@ class RunTraceIntakeTest {
 
 
     @Test
-    @DisplayName("플러그인이 비밀로 선언한 인자는 배열 안에 있어도 실행 기록과 WARN 로그 어디에도 남지 않는다")
+    @DisplayName("플러그인이 비밀 인자를 선언한 도구의 실패는 인자의 모양이 맞든 틀리든 값을 실행 기록과 WARN 로그 어디에도 남기지 않는다")
     void hidesDeclaredSecretArgumentsInRecordAndLog() {
         when(secretArguments.of("mcp__mail__submit")).thenReturn(Optional.of(Set.of("approvalNumber")));
 
-        List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(failedWith("mcp__mail__submit",
-            "{\"transactions\":[{\"merchant\":\"지어낸 가게\",\"approvalNumber\":\"00112233\"}]}"))));
+        Map<String, String> expectedByArgs = Map.of(
+            "{\"transactions\":[{\"merchant\":\"지어낸 가게\",\"approvalNumber\":\"00112233\"}]}",
+            "{\"transactions\":[{\"merchant\":\"[가림]\",\"approvalNumber\":\"[가림]\"}]}",
+            "{\"transactions[0].approvalNumber\":\"00112233\"}",
+            "{\"transactions[0].approvalNumber\":\"[가림]\"}",
+            "{\"approvalNumbers\":[\"00112233\"]}",
+            "{\"approvalNumbers\":[\"[가림]\"]}",
+            "{\"columns\":[\"approvalNumber\"],\"rows\":[[\"00112233\"]]}",
+            "{\"columns\":[\"[가림]\"],\"rows\":[[\"[가림]\"]]}");
 
-        String expected = "{\"transactions\":[{\"merchant\":\"지어낸 가게\",\"approvalNumber\":\"[가림]\"}]}";
-        assertThat(captured().failedArguments()).isEqualTo(expected);
-        assertThat(logs).singleElement().asString().contains(expected).doesNotContain("00112233");
+        expectedByArgs.forEach((args, expected) -> {
+            List<String> logs = warnLogs(() -> intake.receive(PROFILE, List.of(failedWith("mcp__mail__submit", args))));
+
+            assertThat(captured().failedArguments()).as(args).isEqualTo(expected);
+            assertThat(logs).as(args).singleElement().asString().contains(expected).doesNotContain("00112233", "지어낸 가게");
+        });
     }
 
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -268,6 +269,19 @@ class ConnectorPolicyWorkLogTest {
 
 
     @Test
+    @DisplayName("승인 카드로 실행한 쓰기도 원래 인자로 실행하고 작업 기록에는 비밀로 선언한 인자의 표시만 남긴다")
+    void declaredSecretArgumentIsHiddenInApprovedWorkLog() {
+        String args = "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}";
+
+        service.approve(me, askForApproval(SUBMIT, args), null, false);
+
+        verify(connector).execute(anyString(), anyString(), anyString(), contains("00112233"));
+        assertThat(rows()).singleElement().satisfies(row -> assertThat(opened(row))
+            .contains("점심", "approvalNumber", "[가림]").doesNotContain("00112233"));
+    }
+
+
+    @Test
     @DisplayName("ask 플러그인에서 도구의 원래 이름이 비어도 등록 이름으로 선언을 찾아 가리고, 선언에 없는 도구는 인자를 통째로 가린다")
     void askPluginWithoutToolNameHidesSecretArgument() {
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(DEMO, "검사용 메모", "", List.of(), "list_scopes", "demo", 2,
@@ -356,6 +370,11 @@ class ConnectorPolicyWorkLogTest {
 
 
     private UUID askForApproval() {
+        return askForApproval(WRITE, "{\"text\":\"안녕\"}");
+    }
+
+
+    private UUID askForApproval(String tool, String args) {
         AgentExecution run = startRun();
         String session = run.hermesSessionId();
         var check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
@@ -365,12 +384,11 @@ class ConnectorPolicyWorkLogTest {
         var connection = connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow();
         Instant now = Instant.now();
         var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
-        String args = "{\"text\":\"안녕\"}";
-        var row = ConnectorAction.decided(connection, run.agentId(), run, "mcp__demo__" + WRITE, WRITE,
+        var row = ConnectorAction.decided(connection, run.agentId(), run, "mcp__demo__" + tool, tool,
             decision, false, Sha256.hex(UUID.randomUUID().toString()), Sha256.hex(args), now);
         row.awaitApproval(now.plus(Duration.ofHours(24)));
         return new TransactionTemplate(transactionManager)
-            .execute(status -> approvalRows.storePending(row, args, ConnectorToolPolicies.find(DECLARING, WRITE), now))
+            .execute(status -> approvalRows.storePending(row, args, ConnectorToolPolicies.find(DECLARING, tool), now))
             .publicId();
     }
 

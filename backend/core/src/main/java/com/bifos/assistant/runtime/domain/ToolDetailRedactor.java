@@ -319,9 +319,10 @@ public final class ToolDetailRedactor {
 
 
     /**
-     * {@link #redactFailedArguments(String, String)} 와 같고, 플러그인이 비밀이라고 선언한 이름의 칸을 먼저 배열과 객체 안까지 가린다.
+     * {@link #redactFailedArguments(String, String)} 와 같다. 도구가 비밀 인자를 선언했으면 모양을 틀려 실패했을 수 있어 칸 이름과 배열의 모양만 남기고 값을 모두
+     * 가린다.
      *
-     * @param secretArguments 그 도구가 비밀로 선언한 인자 이름
+     * @param secretArguments 그 도구가 비밀로 선언한 인자 이름. 비어 있으면 지금 규칙으로만 가린다
      */
     public static String redactFailedArguments(String argsJson, String toolName, Set<String> secretArguments) {
         if (argsJson == null || argsJson.isBlank()) {
@@ -334,7 +335,7 @@ public final class ToolDetailRedactor {
             return "[긴 도구 내용 가림]";
         }
         try {
-            String redacted = redactFailedContent(DeclaredSecretArguments.mask(argsJson, secretArguments));
+            String redacted = redactFailedContent(secretArguments.isEmpty() ? argsJson : DeclaredSecretArguments.shapeOnly(argsJson));
             // 주소의 사용자 정보는 개인 정보 모양보다 먼저 가린다. 이메일 모양이 값의 뒷부분과 호스트를 먼저 잡으면 앞부분이 남는다.
             String userInfoMasked = URL_USER_INFO.matcher(redacted).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
             return truncate(maskCommandSecrets(PersonalDataPatterns.mask(userInfoMasked)), FAILED_ARGUMENTS_LIMIT);

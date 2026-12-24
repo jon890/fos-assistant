@@ -21,7 +21,32 @@ class DeclaredSecretArgumentsTest {
             + "\"box\":{\"in\":[{\"transactionNumber\":\"[가림]\"}]}}";
 
         assertThat(ToolDetailRedactor.redactArguments(args, Set.of(), DECLARED)).isEqualTo(expected);
-        assertThat(ToolDetailRedactor.redactFailedArguments(args, "mcp__demo__submit", DECLARED)).isEqualTo(expected);
+    }
+
+
+    @Test
+    @DisplayName("실패한 호출은 값의 종류와 상관없이 모두 가리고 칸 이름과 배열의 모양만 남긴다")
+    void failedCallKeepsOnlyShape() {
+        String args = """
+            {"approvalNumber":"00112233","rows":[{"memo":"점심","amount":12000},[true,null]],"empty":[],"box":{},
+             "text":"[{\\"approvalNumber\\":\\"00112233\\"}]"}""";
+
+        assertThat(ToolDetailRedactor.redactFailedArguments(args, "mcp__demo__submit", DECLARED)).isEqualTo(
+            "{\"approvalNumber\":\"[가림]\",\"rows\":[{\"memo\":\"[가림]\",\"amount\":\"[가림]\"},[\"[가림]\",\"[가림]\"]],"
+                + "\"empty\":[],\"box\":{},\"text\":\"[가림]\"}");
+        assertThat(ToolDetailRedactor.redactFailedArguments("{\"memo\":\"점심\"}", "mcp__demo__submit", Set.of())).isEqualTo("{\"memo\":\"점심\"}");
+    }
+
+
+    @Test
+    @DisplayName("실패한 호출의 칸 이름 자리에 번호가 들어가면 이름도 가리고 순번은 남기며, 읽지 못한 인자는 통째로 가린다")
+    void failedCallHidesNumberInName() {
+        assertThat(DeclaredSecretArguments.shapeOnly("{\"00112233\":1}")).isEqualTo("{\"[가림]\":\"[가림]\"}");
+        assertThat(DeclaredSecretArguments.shapeOnly("{\"no 0011-2233\":{\"a\":1}}")).isEqualTo("{\"[가림]\":{\"a\":\"[가림]\"}}");
+        assertThat(DeclaredSecretArguments.shapeOnly("{\"rows[1024].memo\":1}")).isEqualTo("{\"rows[1024].memo\":\"[가림]\"}");
+        for (String args : new String[] {"{\"approvalNumber\":\"0011", "00112233", "{\"a\":1} 00112233"}) {
+            assertThat(DeclaredSecretArguments.shapeOnly(args)).as(args).isEqualTo("[가림]");
+        }
     }
 
 
