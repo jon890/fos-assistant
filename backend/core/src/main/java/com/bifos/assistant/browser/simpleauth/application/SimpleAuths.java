@@ -66,6 +66,9 @@ public class SimpleAuths {
     /** 끝난 기록과 닫힌 표시를 두는 시간이다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
 
+    /** 요청이 갔는지 모른다는 카드 안내다. 승인 기다림부터 끝까지 남는다. */
+    private static final String UNSURE = "unsure";
+
     private final BrowserLoginDriver driver;
     private final SimpleAuthScreens screens;
     private final SavedIdentities identities;
@@ -282,6 +285,7 @@ public class SimpleAuths {
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
             entry.pending = fresh ? merged.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8)) : null;
             entry.step = Step.APPROVAL;
+            entry.notice = requested.get().unsure() ? UNSURE : null;
             settled = true;
             return state(entry);
         } finally {
@@ -350,9 +354,20 @@ public class SimpleAuths {
     }
 
 
-    /** 간편인증을 마쳤다. 카드에서 받은 값이 있으면 저장하고, 인증 탭은 남긴 채 잠금만 놓는다. */
+    /**
+     * 간편인증을 마쳤다. 카드에서 받은 값이 있으면 저장하고, 인증 탭은 남긴 채 잠금만 놓는다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만으로 마쳤다고 보지
+     * 않는다. 값을 저장하지 않고 탭을 남겨 이어 가는 비서가 화면을 읽고 판단한다.
+     */
     private void finish(Entry entry) {
         entry.step = Step.DONE;
+        if (entry.requested.unsure()) {
+            entry.wipe();
+            recordEnd(entry, WorkLogResult.UNKNOWN);
+            release(entry.userId, entry.tab, false);
+            entry.tab = null;
+            log.info("simple auth moved without confirmation site={}", entry.site);
+            return;
+        }
         SaveOutcome outcome = null;
         try {
             if (entry.pending != null) {
@@ -365,7 +380,7 @@ public class SimpleAuths {
         } finally {
             entry.wipe();
             entry.notice = outcome == null ? null : outcome.notice().orElse(null);
-            recordEnd(entry, true);
+            recordEnd(entry, WorkLogResult.DONE);
             release(entry.userId, entry.tab, false);
             entry.tab = null;
         }
@@ -390,22 +405,23 @@ public class SimpleAuths {
     /** 승인을 받지 못했다. 칸을 비우고 인증 탭을 닫는다. */
     private void expire(Entry entry) {
         entry.step = Step.EXPIRED;
-        entry.notice = "expired";
+        entry.notice = entry.requested.unsure() ? UNSURE : "expired";
         entry.wipe();
-        recordEnd(entry, false);
+        recordEnd(entry, entry.requested.unsure() ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
         release(entry.userId, entry.tab, true);
         entry.tab = null;
     }
 
 
     /** 저장값을 쓴 요청의 끝을 기록한다. 기록이 실패해도 인증 탭 정리와 잠금 놓기가 이어지게 던지지 않는다. */
-    private void recordEnd(Entry entry, boolean done) {
+    private void recordEnd(Entry entry, WorkLogResult result) {
         if (!entry.usedSaved) {
             return;
         }
+        boolean done = result == WorkLogResult.DONE;
         try {
             identities.record(entry.userId, entry.site, done ? SavedLoginEvent.USED : SavedLoginEvent.FAILED, done ? null : SavedLoginReason.TIMEOUT);
-            Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, done ? WorkLogResult.DONE : WorkLogResult.FAILED));
+            Optional.ofNullable(entry.workLogId).ifPresent(id -> workLogs.finished(id, result));
         } catch (RuntimeException ex) {
             log.warn("saved identity end record failed kind={}", ex.getClass().getSimpleName());
         }

@@ -38,9 +38,10 @@ class HandoffNeedTest {
 
 
     @Test
-    @DisplayName("간편인증의 마침 글은 새로 연 인증 탭에 남은 지금 화면을 다시 읽으라고 하고, 멈춘 탭이 닫혀도 이어 간다")
+    @DisplayName("간편인증의 마침 글은 마쳤다고 단정하지 않고 새로 연 인증 탭에 남은 지금 화면을 읽어 확인하라고 하고, 멈춘 탭이 닫혀도 이어 간다")
     void simpleAuthReadsTheScreenAgain() {
-        assertThat(HandoffNeed.SIMPLE_AUTH.done()).contains("간편인증을 마쳤어요", "지금 화면을 다시 읽고");
+        assertThat(HandoffNeed.SIMPLE_AUTH.done()).contains("지금 화면을 다시 읽고", "끝났는지 확인", "다시 요청하지 말고")
+            .doesNotContain("간편인증을 마쳤어요");
         assertThat(HandoffNeed.SIMPLE_AUTH.needsTab()).isFalse();
     }
 

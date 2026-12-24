@@ -142,7 +142,7 @@ test("앱을 고르고 화면이 묻는 칸을 채워 인증을 요청하면 승
   await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "DONE" }]);
   await expect(page.getByTestId("assistant-message").last()).toContainText(
-    "간편인증을 마쳤어요",
+    "간편인증 카드를 마쳤어요",
   );
 });
 
@@ -255,6 +255,22 @@ test("승인을 받지 못했으면 다시 부탁하라고 알리고 칸 없이 
   await expect(card).toContainText("승인을 받지 못했어요. 다시 부탁해 주세요.");
   await expect(card.getByRole("button", { name: "인증 요청" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeEnabled();
+});
+
+test("요청이 갔는지 모르면 승인 기다림과 끝에서 요청했다고 하지 않고 휴대폰을 먼저 보라고 알린다 @both", async ({
+  page,
+}) => {
+  /** 갔는지 모르는 요청을 다시 보내게 이끌거나 승인만 하면 된다고 보이면 깨진다. */
+  const unsure = { ...APPROVAL, notice: "unsure" };
+  const { card, posts, set } = await cardWith(page, unsure);
+  await expect(card.getByRole("status")).toContainText(
+    "요청이 갔는지 확인하지 못했어요",
+  );
+  set({ ...unsure, step: "EXPIRED" });
+  await expect(card).toContainText("휴대폰을 먼저 확인");
+  await expect(card).not.toContainText("승인을 받지 못했어요");
+  await expect(card.getByRole("button", { name: "인증 요청" })).toHaveCount(0);
+  expect(posts).toHaveLength(0);
 });
 
 test("끝난 카드의 저절로 닫기가 실패하면 오류와 함께 다시 닫을 단추를 두고, 누르면 닫혀 이어 간다 @both", async ({

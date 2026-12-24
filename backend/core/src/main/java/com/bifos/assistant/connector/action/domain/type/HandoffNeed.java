@@ -52,7 +52,9 @@ public enum HandoffNeed {
      */
     SIMPLE_AUTH("simple_auth", false, "간편인증이 필요해요",
         "간편인증", Place.WITH_SITE,
-        "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.", AfterDone.SERVER_TURN, Tab.NOT_NEEDED),
+        "간편인증 카드를 마쳤어요. 지금 화면을 다시 읽고 인증이 끝났는지 확인해 주세요. "
+            + "끝나지 않았으면 인증을 다시 요청하지 말고 저에게 알리고, 끝났으면 멈춘 단계부터 이어서 해 주세요.",
+        AfterDone.SERVER_TURN, Tab.NOT_NEEDED),
     /**
      * 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). 결제한 뒤 탭을 닫아도 주문 확인을
      * 이어 간다.

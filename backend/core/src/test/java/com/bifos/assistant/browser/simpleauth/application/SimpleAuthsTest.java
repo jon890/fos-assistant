@@ -234,16 +234,21 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("응답을 잃은 요청이 실제로 갔으면 다시 누르지 않고 화면을 다시 읽어 간편인증을 마친다")
-    void finishesUnsureRequestThatWasSent() {
+    @DisplayName("응답을 잃은 요청 뒤 화면이 넘어가면 다시 누르지 않고, 마쳤다고 하거나 본인 정보를 저장하지 않은 채 탭을 남겨 비서가 읽게 한다")
+    void leavesUnsureScreenToTheAssistant() {
         submitUnsure();
         when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD, SimpleAuthWatch.WAITING, SimpleAuthWatch.DONE);
 
         assertThat(view().step()).as("서비스가 아직 답하지 않음").isEqualTo(Step.APPROVAL);
         assertThat(submit(full()).step()).as("카드를 다시 눌러도 기다린다").isEqualTo(Step.APPROVAL);
-        assertThat(view().step()).isEqualTo(Step.APPROVAL);
-        assertThat(view().step()).isEqualTo(Step.DONE);
+        assertThat(view().notice()).as("요청했다고 하지 않는다").isEqualTo("unsure");
+        SimpleAuthCardState moved = view();
+        assertThat(moved.step()).isEqualTo(Step.DONE);
+        assertThat(moved.notice()).isEqualTo("unsure");
 
+        verify(identities, never()).save(any(), any(), any(), any());
+        verify(screens, never()).clearAndClose(any(), any());
+        assertThat(released.get()).as("비서가 읽게 잠금을 놓는다").isEqualTo(1);
         verify(screens).request(any(), any(), any(), any(), any());
         verify(events, never()).publishEvent(any(Object.class));
     }
@@ -257,7 +262,7 @@ class SimpleAuthsTest {
 
         assertThat(view().step()).isEqualTo(Step.EXPIRED);
         auths.expire();
-        view();
+        assertThat(view().notice()).as("승인을 받지 못했다고 하지 않는다").isEqualTo("unsure");
 
         verify(events).publishEvent(new SimpleAuthUnconfirmed(key));
         verify(screens).request(any(), any(), any(), any(), any());
@@ -293,7 +298,7 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("저장한 본인 정보로 요청하다 응답을 잃으면 요청했다고 하지 않고 모른다고 돌려준다")
+    @DisplayName("저장한 본인 정보로 요청하다 응답을 잃으면 모른다고 돌려주고, 화면이 넘어가도 작업 기록을 성공으로 적지 않는다")
     void autoReturnsUnsure() {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
         when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
@@ -302,6 +307,11 @@ class SimpleAuthsTest {
             .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", true)));
 
         assertThat(auths.auto(OWNER, key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.UNSURE);
+
+        when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        view();
+        verify(workLogs).finished(55L, WorkLogResult.UNKNOWN);
+        verify(identities, never()).record(OWNER, SITE, SavedLoginEvent.USED, null);
     }
 
 
