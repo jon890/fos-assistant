@@ -158,8 +158,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
+    /**
+     * 비서가 화면에서 읽은 구매 후보다.
+     *
+     * @param shippingKrw 0 이면 무료배송이고, 배송이 있는데 읽지 못했으면 null
+     * @param noShipping 비서가 배송이 없는 상품이라고 알렸으면 참, 아니면 null. 알리지 않은 후보는 배송이 있는 것으로 본다
+     */
     public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
-        Long shippingKrw, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+        Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
         public Candidate {
             text(id);
             text(title);
@@ -172,6 +178,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 link(compareUrl);
             }
             require(priceKrw >= 0 && (!available || priceKrw > 0) && (shippingKrw == null || shippingKrw >= 0) && (lastPriceKrw == null || lastPriceKrw >= 0));
+            noShipping = Boolean.TRUE.equals(noShipping) ? true : null;
+            require(noShipping == null || shippingKrw == null || shippingKrw == 0);
             options = List.copyOf(options);
             require(options.stream().map(Variant::id).distinct().count() == options.size());
             require(options.stream().map(o -> List.of(o.group(), o.label())).distinct().count() == options.size());

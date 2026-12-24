@@ -22,7 +22,7 @@ class LastChoiceTest {
     private static final Instant NOW = Instant.parse("2026-12-14T00:00:00Z");
     private static final Card CARD = new Card(UUID.randomUUID(), "가족카드", "1234");
     private static final Listing LISTING = new Listing(1L, 2L, 3L, null, null, null, "BUY", 18900L, 2, List.of(
-        new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, 8000L, null, null, null, null, true, List.of(
+        new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, 8000L, null, null, null, null, null, true, List.of(
             new Variant("blue", "색", "파랑", null, 500L, false), new Variant("red", "색", "빨강", null, 0L, true)))),
         null, List.of());
     private static final Terms TERMS = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"), null);
@@ -73,8 +73,8 @@ class LastChoiceTest {
         var known = new Variant("plain", "구성", "플레인 20병", null, 0L, false);
         var open = LastChoice.open(NOW.plusSeconds(1800));
         var selection = new Selection("water", List.of(), 1, 0, null);
-        var uncertain = new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 12900, 0L, null, null, null, true, List.of(unknown));
-        var verified = new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 12900, 0L, null, null, null, true, List.of(known));
+        var uncertain = new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 12900, 0L, null, null, null, null, true, List.of(unknown));
+        var verified = new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 12900, 0L, null, null, null, null, true, List.of(known));
         var uncertainListing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(uncertain), null, List.of());
         var verifiedListing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(verified), null, List.of());
 
@@ -88,7 +88,7 @@ class LastChoiceTest {
     @Test
     @DisplayName("옵션 없는 후보를 먼저 살펴봐도 별도 옵션 단계를 처음 연 때부터 30분이며 다시 열어도 연장하지 않는다")
     void firstOptionStepSetsDeadlineOnce() {
-        var plain = new Candidate("plain", "무지 컵", "가게", "https://example.com/plain", null, null, 8000, null, null, null, null, true, List.of());
+        var plain = new Candidate("plain", "무지 컵", "가게", "https://example.com/plain", null, null, 8000, null, null, null, null, null, true, List.of());
         var listing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(plain, LISTING.candidates().getFirst()), null, List.of());
         var noOptions = new Selection("plain", List.of(), 1, 0, null);
         var expand = new Selection("cup", List.of(), 1, 0, null);
@@ -121,7 +121,7 @@ class LastChoiceTest {
     @DisplayName("할인된 후보가와 주문서의 할인 전 금액이 다르면 실제 주문 합계를 표시하고 이중 차감하지 않는다")
     void usesActualOrderTotal() {
         var listing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(
-            new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 9400L, 0L, null, null, null, true, List.of())), null, List.of());
+            new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 9400L, 0L, null, null, null, null, true, List.of())), null, List.of());
         var selection = new Selection("water", List.of(), 1, 0, null);
         var waiting = LastChoice.open(NOW.plusSeconds(1800)).preview(listing, selection, NOW);
         var report = new Terms(0L, 2600L, "집", true, null, 0L, true, List.of(CARD), true, 12000L, 9400L, 1, List.of(), null);
@@ -329,6 +329,7 @@ class LastChoiceTest {
             "price":{"orderTotalKrw":18900,"chargeKrw":18900},"reopening":false}
             """.formatted(CARD.id()), LastChoice.class);
         assertThat(listing.comparisons().getFirst().candidateId()).isNull();
+        assertThat(listing.candidates().getFirst().noShipping()).as("알리지 않았으면 배송이 있는 상품이다").isNull();
         assertThat(choice.consents()).isEmpty();
         assertThat(choice.terms().rewards()).isEmpty();
         assertThat(choice.terms().preferred()).isNull();

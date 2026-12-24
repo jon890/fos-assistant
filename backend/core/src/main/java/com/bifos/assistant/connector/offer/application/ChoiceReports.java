@@ -33,7 +33,7 @@ final class ChoiceReports {
         fields(source, "candidates", "budgetKrw", "quantity", "recommendation", "comparisons");
         List<Candidate> candidates = new ArrayList<>();
         for (JsonNode candidate : array(source, "candidates", CANDIDATES_MAX)) {
-            fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
+            fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "noShipping", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
             List<Variant> variants = new ArrayList<>();
             for (JsonNode option : array(candidate, "options", OPTIONS_MAX)) {
                 fields(option, "id", "group", "label", "imageUrl", "extraKrw", "soldOut");
@@ -42,7 +42,7 @@ final class ChoiceReports {
             }
             candidates.add(new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url"),
                 givenText(candidate, "imageUrl"), givenText(candidate, "compareUrl"), number(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
-                givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants));
+                given(candidate, "noShipping") ? flag(candidate, "noShipping") : null, givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants));
         }
         return candidates;
     }
