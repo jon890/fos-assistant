@@ -68,6 +68,15 @@ class BrowserServiceGateTest {
 
 
     @Test
+    @DisplayName("파비콘 읽기 동작이 없는 기존 브라우저 이미지도 자동 조작을 시작할 수 있다")
+    void displayIsOptionalForAutomation() {
+        transport = readyAnswering("null", true, OPERATIONS);
+
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+    }
+
+
+    @Test
     @DisplayName("동작은 모두 있는데 Chromium 이 답하지 않으면 Chromium 이 죽은 것으로 본다")
     void chromiumDownWhenServiceSaysSo() {
         service.chromium(false);
