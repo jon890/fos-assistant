@@ -328,10 +328,10 @@ export function useApprovalList({
   return {
     list: {
       forAnswer,
-      // 줄을 도구별로 묶어 한 영역에 그리므로 영역은 가장 새 줄의 자리에 놓는다. 승인 줄이 없는 원고와 오류는 지금 것이라 뒤에 둔다.
+      // 줄을 도구별로 묶어 한 영역에 그리므로 영역은 가장 새 줄의 자리에 놓는다. 원고나 오류가 함께 있어도 줄의 자리를 지키고,
+      // 승인 줄 없이 원고나 오류만 있으면 지금 것이라 뒤에 둔다.
       loose: loose.map((node) => ({
-        answer:
-          flowJobs.length > 0 || looseError ? null : newestAnswer(placed.loose),
+        answer: placed.loose.length === 0 ? null : newestAnswer(placed.loose),
         node,
       })),
       count: placed.count + flowJobs.length,
