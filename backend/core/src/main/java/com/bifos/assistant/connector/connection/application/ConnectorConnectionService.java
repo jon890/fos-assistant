@@ -315,6 +315,7 @@ public class ConnectorConnectionService {
         try {
             for (ConnectorBinding binding : bindings.findByConnectionId(connection.id())) {
                 bindingService.detach(binding);
+                connection.leftByDisconnect(binding.agent().id());
             }
             // 바인딩 떼기가 실패했을 때 허락만 사라지지 않게 모두 뗀 뒤에 취소한다. 취소가 실패해도 해제는 잇는다(스펙 REQ8).
             revoke = oauth.revoke(connection, manifest);

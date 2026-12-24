@@ -255,7 +255,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
      * 내 에이전트에서 연결을 뗀다. 붙어 있지 않으면 아무것도 하지 않는다.
      *
      * <p>그 에이전트가 판정한 승인 줄만 끝낸다. 상시 허락은 사용자와 커넥터에 묶여 다른 에이전트의 바인딩에도 걸리므로 두고,
-     * 떼기는 도구 목록에서 이름을 빼므로 재시작을 기다리지 않는다.
+     * 떼기는 도구 목록에서 이름을 빼므로 재시작을 기다리지 않는다. 일부러 뗀 것이라, 다시 연결해도 이 에이전트에 저절로 붙이지 않는다.
      */
     @Transactional
     public void unbind(CurrentUser user, String agentCode, String connectorId) {
@@ -273,6 +273,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             ConnectorBindingInstalls.warn(STEP_DETACH, connectorId, ex);
             throw new ConnectorOperationFailure();
         }
+        connection.get().detachedByOwner(agent.id());
     }
 
 
@@ -392,7 +393,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
 
     List<BoundAgentSummary> boundAgents(ConnectorConnection connection) {
         return bindings.findByConnectionId(connection.id()).stream()
-            .map(BoundAgentSummary::from)
+            .map(binding -> BoundAgentSummary.from(binding, now()))
             .toList();
     }
 
@@ -400,7 +401,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     /**
      * 바인딩을 profile 에서 떼고 행을 지운다. 외부 호출이 실패하면 예외를 그대로 던지고 행은 남는다.
      *
-     * <p>카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다. 뗀 에이전트는 연결에 적어 다시 연결할 때 찾는다.
+     * <p>카탈로그에서 빠진 커넥터도 대시보드가 소유 기록으로 서버와 env를 지운다.
      */
     public void detach(ConnectorBinding binding) {
         Agent agent = binding.agent();
@@ -408,7 +409,6 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         String connectorId = binding.connection().connectorId();
         connector.unbindConnector(profile, connectorId, agent.sandboxOwner());
         bindings.delete(binding);
-        binding.connection().detachedFrom(agent.id());
     }
 
 
@@ -447,6 +447,17 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     /** 연결과 설치 시작에서 소유자 잠금과 접근 철회 검사를 공유한다. */
     public AppUser lockOwner(Long ownerId) {
         return attempts.lockOwner(ownerId);
+    }
+
+
+    /** 이 연결을 맡기려고 만든 에이전트를 적는다. 다시 연결할 때 사용자가 따로 붙인 에이전트보다 먼저 고른다. */
+    void recordMadeAgent(CurrentUser user, String agentCode, String connectorId) {
+        attempts.start(() -> {
+            attempts.lockOwner(user.id());
+            Agent agent = requireOwned(user, agentCode, false);
+            connections.findByUserIdAndConnectorId(user.id(), connectorId).ifPresent(connection -> connection.agentMade(agent.id()));
+            return null;
+        });
     }
 
 

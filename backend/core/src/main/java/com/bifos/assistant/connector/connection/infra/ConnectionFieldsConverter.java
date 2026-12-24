@@ -31,6 +31,7 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
     private static final String PROVIDER = "provider";
     private static final String RECONNECT_REQUIRED = "reconnectRequired";
     private static final String FORMER_AGENTS = "formerAgents";
+    private static final String MADE_AGENT = "madeAgent";
 
 
     @Override
@@ -48,13 +49,18 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
             root.putObject(AUTH).put(METHOD, "manual").put(RECONNECT_REQUIRED, true);
         }
         String column = MAPPER.writeValueAsString(root);
-        if (fields.formerAgents().isEmpty()) {
+        if (fields.formerAgents().isEmpty() && fields.madeAgent() == null) {
             return column;
         }
-        ArrayNode former = root.putArray(FORMER_AGENTS);
-        fields.formerAgents().forEach(former::add);
+        if (!fields.formerAgents().isEmpty()) {
+            ArrayNode former = root.putArray(FORMER_AGENTS);
+            fields.formerAgents().forEach(former::add);
+        }
+        if (fields.madeAgent() != null) {
+            root.put(MADE_AGENT, fields.madeAgent());
+        }
         String remembered = MAPPER.writeValueAsString(root);
-        // 칸 값이 이미 열을 채웠으면 뗀 에이전트를 버린다. 그 기록 때문에 연결을 저장하지 못하면 안 된다.
+        // 칸 값이 이미 열을 채웠으면 붙었던 에이전트의 기록을 버린다. 그 기록 때문에 연결을 저장하지 못하면 안 된다.
         return remembered.length() > ConnectorConnection.FIELDS_LENGTH ? column : remembered;
     }
 
@@ -67,7 +73,7 @@ public class ConnectionFieldsConverter implements AttributeConverter<ConnectionF
         try {
             JsonNode root = MAPPER.readTree(column);
             return new ConnectionFields(texts(root.get(VALUES)), texts(root.get(SECRET_PREFIXES)), auth(root.get(AUTH)),
-                numbers(root.get(FORMER_AGENTS)));
+                numbers(root.get(FORMER_AGENTS)), root.hasNonNull(MADE_AGENT) ? root.get(MADE_AGENT).longValue() : null);
         } catch (JacksonException ex) {
             // 열의 원문에는 사용자가 넣은 값이 있으므로 예외에 싣지 않는다.
             throw new IllegalStateException("connector_connection.fields is not valid JSON");

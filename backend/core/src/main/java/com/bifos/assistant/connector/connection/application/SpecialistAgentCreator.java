@@ -70,8 +70,9 @@ public class SpecialistAgentCreator {
      * 독립 기능 플러그인의 연결이 준비됐고 어느 에이전트에도 붙지 않았으면 그 기능의 에이전트에 붙인다. 어느 플러그인이 여기 오는지와 부르는 때는
      * {@link ConnectionAttachments} 가 정한다.
      *
-     * <p>이 연결을 떼기 전에 쓰던 에이전트가 남아 있으면 그 에이전트에 다시 붙이고, 없을 때만 「<서비스> 담당」 을 만든다. 끊었다 다시 연결할
-     * 때마다 에이전트가 늘지 않게 하려는 것이다. 다시 붙이지 못하면 새로 만들지 않고 실패로 돌려준다.
+     * <p>연결을 끊을 때 붙어 있던 에이전트가 남아 있으면 그 에이전트에 다시 붙이고, 없을 때만 「<서비스> 담당」 을 만든다. 끊었다 다시 연결할
+     * 때마다 에이전트가 늘지 않게 하려는 것이다. 여럿이면 서버가 만든 에이전트가 먼저다. 사용자가 일부러 뗀 에이전트에는 붙이지 않는다. 다시 붙이지
+     * 못하면 새로 만들지 않고 실패로 돌려준다.
      *
      * <p>같은 연결로 두 길이 거의 같이 불려도 둘이 생기지 않게 JVM 잠금 안에서 바인딩을 다시 읽고 만든다. 외부 호출 동안 DB 잠금을 쥐지
      * 않는다. 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
@@ -118,7 +119,7 @@ public class SpecialistAgentCreator {
     }
 
 
-    /** 이 연결을 뗀 에이전트 가운데 지금도 붙일 수 있는 가장 최근 것이다. 기본 비서는 독립 기능의 자리가 아니라 뺀다. */
+    /** 연결을 끊을 때 붙어 있던 에이전트 가운데 지금도 붙일 수 있는 첫째다. 기본 비서는 독립 기능의 자리가 아니라 뺀다. */
     private Optional<Agent> formerAgent(CurrentUser user, String connectorId) {
         List<Long> former = connections.findByUserIdAndConnectorId(user.id(), connectorId)
             .map(ConnectorConnection::formerAgents)
@@ -156,6 +157,7 @@ public class SpecialistAgentCreator {
                 detachFrom(user, connectorId, others, detached);
             }
             AgentConnectionView view = bindingService.bind(user, agent.code(), connectorId);
+            bindingService.recordMadeAgent(user, agent.code(), connectorId);
             if (detach && !manifest.singleBinding()) {
                 // 붙인 뒤에 떼야 붙이기가 실패해도 쓰던 에이전트가 그대로다.
                 detachFrom(user, connectorId, others, detached);

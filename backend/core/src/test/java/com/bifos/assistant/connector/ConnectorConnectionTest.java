@@ -125,34 +125,39 @@ class ConnectorConnectionTest {
 
 
     @Test
-    @DisplayName("뗀 에이전트는 JSON 왕복 뒤 최근에 뗀 순서로 남고, 해제하고 다시 등록해도 이어 간다")
-    void remembersDetachedAgentsAcrossReconnect() {
+    @DisplayName("끊을 때 떨어진 에이전트는 JSON 왕복 뒤에도 만든 에이전트가 앞, 나머지는 최근 순서로 남고, 직접 뗀 에이전트는 빠진다")
+    void remembersAgentsAcrossReconnect() {
         ConnectionFieldsConverter converter = new ConnectionFieldsConverter();
         ConnectorConnection connection = ConnectorConnection.pending(1L, "demo-notes", CREATED);
         connection.connected(FIELDS, LATER);
 
-        connection.detachedFrom(11L);
-        connection.detachedFrom(12L);
-        connection.detachedFrom(11L);
+        connection.agentMade(12L);
+        connection.leftByDisconnect(11L);
+        connection.leftByDisconnect(12L);
+        connection.leftByDisconnect(13L);
+        connection.leftByDisconnect(11L);
         connection.disconnected(LATER);
         connection.connected(FIELDS, LATER);
 
-        assertThat(connection.formerAgents()).containsExactly(11L, 12L);
+        assertThat(connection.formerAgents()).containsExactly(12L, 11L, 13L);
         assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(connection.fields()))).isEqualTo(connection.fields());
+
+        connection.detachedByOwner(12L);
+        assertThat(connection.formerAgents()).containsExactly(11L, 13L);
     }
 
 
     @Test
-    @DisplayName("뗀 에이전트를 더해 열 길이를 넘으면 그 기록만 빼고 연결 값을 저장한다")
+    @DisplayName("붙었던 에이전트를 더해 열 길이를 넘으면 그 기록만 빼고 연결 값을 저장한다")
     void dropsDetachedAgentsWhenColumnIsFull() {
         ConnectionFieldsConverter converter = new ConnectionFieldsConverter();
         String empty = converter.convertToDatabaseColumn(new ConnectionFields(Map.of("scope", ""), Map.of()));
         ConnectionFields full = new ConnectionFields(
-            Map.of("scope", "x".repeat(ConnectorConnection.FIELDS_LENGTH - empty.length())), Map.of(), ConnectionAuth.MANUAL, List.of(11L));
+            Map.of("scope", "x".repeat(ConnectorConnection.FIELDS_LENGTH - empty.length())), Map.of(), ConnectionAuth.MANUAL, List.of(11L), 11L);
 
         String stored = converter.convertToDatabaseColumn(full);
 
-        assertThat(stored).hasSize(ConnectorConnection.FIELDS_LENGTH).doesNotContain("formerAgents");
+        assertThat(stored).hasSize(ConnectorConnection.FIELDS_LENGTH).doesNotContain("formerAgents", "madeAgent");
     }
 
 
