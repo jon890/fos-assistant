@@ -109,6 +109,8 @@ class ProviderLoginsTest {
     private static final String ACCOUNT_REJECTED = "https://accounts.momo-id.net/rejected";
     /** 새로 연 로그인 탭이 옮겨 가는 다른 등록 도메인의 로그인 화면이다. */
     private static final String MOVED_LOGIN = "https://sso.other-login.com/login";
+    /** 로그인 탭이 옮겨 간 다른 사이트의 칸 없는 사람 할 일 화면이다. */
+    private static final String MOVED_CHECK = "https://sso.other-login.com/check";
     private static final String LOGIN_TAB = "NEW1";
     /** 접힌 간편 로그인 단추를 여는 탭의 번호다. */
     private static final int TAB_N = 50;
@@ -234,7 +236,7 @@ class ProviderLoginsTest {
             return (Runnable)() -> {
             };
         });
-        providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
+        providers = new ProviderLogins(logins, driver, judging, steps, cards, saved, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved,
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class))),
@@ -337,6 +339,9 @@ class ProviderLoginsTest {
         }
         if (page.url.equals(ACCOUNT_PICK) || page.url.equals(SITE_NEXT)) {
             return "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 0, \"use\": \"continue\"}], \"auto\": 0}";
+        }
+        if (page.url.equals(MOVED_CHECK)) {
+            return "{\"login\": true, \"stage\": \"human\", \"method\": \"사람 확인\", \"message\": \"사람인지 확인해 주세요\"}";
         }
         if (page.url.equals(SITE_LINK)) {
             return "{\"login\": true, \"stage\": \"human\", \"method\": \"계정 연결\", \"message\": \"사이트 계정 연결을 화면에서 마쳐 주세요\"}";
@@ -2268,6 +2273,7 @@ class ProviderLoginsTest {
         assertThat(savedSites).isEmpty();
         assertThat(state.site()).isEqualTo("other-login.com");
         assertThat(state.step()).isNotEqualTo(LoginStep.WORKING);
+        assertThat(state.refusedReason()).as("값을 넣지 않은 까닭").isEqualTo("site_changed");
         assertThat(sent.get("password")).get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
     }
 
@@ -2340,6 +2346,357 @@ class ProviderLoginsTest {
         LoginCardState state = logins.submit(browser(OWNER), KEY, "STUCK", sent, 41L);
 
         assertRefused(state, sent);
+    }
+
+
+    /** 다른 사이트로 옮겨 간 뒤 앞 사이트 카드의 값을 내 거절된 카드를 만든다. */
+    private void refusedOnOtherSite() {
+        providers.method(browser(OWNER), KEY, "STUCK", movesWhilePressing());
+        assertThat(card().refusedReason()).as("값을 내기 전에는 까닭이 없다").isNull();
+        assertThat(submitShownOn("example.com").refusedReason()).isEqualTo("site_changed");
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 카드를 다시 읽어도, 다른 요청이 처리 중이어도 남고, 새 사이트의 카드에서 다시 내면 사라진다")
+    void refusedReasonStaysUntilNextSubmit() throws Exception {
+        refusedOnOtherSite();
+
+        for (int i = 0; i < 2; i++) {
+            LoginCardState later = card();
+            assertThat(later.refusedReason()).isEqualTo("site_changed");
+            assertThat(later.fields()).containsExactly("username", "password");
+        }
+        LoginCardState locked = viewWhileLocked(LoginStep.UNKNOWN);
+        assertThat(locked.refusedReason()).isEqualTo("site_changed");
+        assertThat(locked.site()).isEqualTo("other-login.com");
+
+        LoginCardState again = submitShownOn("other-login.com");
+
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+        assertThat(again.refusedReason()).isNull();
+        assertThat(card().refusedReason()).as("카드를 다시 읽어도").isNull();
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().refusedReason).as("접힌 카드가 펼쳐질 때 알릴 까닭").isNull();
+    }
+
+
+    /** 열려 있는 로그인 탭이 스스로 그 주소의 로그인 화면으로 옮겨 간다. */
+    private void loginTabMovesTo(String url) {
+        pages.put(LOGIN_TAB, page(url, List.of("username", "password"), List.of()));
+        replaceTarget(LOGIN_TAB, url);
+    }
+
+
+    /** 값을 넣지 않은 까닭과 옮겨 간 사이트만 알리고, 넣을 칸 없이 "화면 열기" 를 크게 보인 카드인지 본다. */
+    private static void assertMovedAway(LoginCardState state) {
+        assertThat(state.refusedReason()).isEqualTo("site_changed");
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.providers()).isEmpty();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("열어 둔 로그인 탭이 스스로 다른 사이트로 옮겨 간 뒤 낸 값은 넣지 않고 까닭과 그 사이트만 알리며, 그 사이트 이름으로 다시 내도 넣지 않고, 원래 사이트로 돌아오면 다시 받는다")
+    void submitAfterLoginTabMovedAwayIsExplained() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        LoginCardState shown = card();
+        assertThat(shown.site()).isEqualTo("example.com");
+        assertThat(shown.fields()).containsExactly("username", "password");
+        loginTabMovesTo(MOVED_LOGIN);
+
+        assertMovedAway(submitShownOn("example.com"));
+
+        assertMovedAway(card());
+        assertMovedAway(viewWhileLocked(LoginStep.CREDENTIALS));
+        assertMovedAway(submitShownOn("other-login.com"));
+        assertThat(typed).as("옮겨 간 사이트에는 어떤 제출도 넣지 않는다").isEmpty();
+        assertThat(savedSites).isEmpty();
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = card();
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
+        submitShownOn("example.com");
+        assertThat(typed).containsExactly(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("열어 둔 로그인 탭이 다른 사이트의 칸 없는 사람 할 일 화면으로 옮겨 간 뒤 낸 값은 넣지 않고, 카드를 확인했다는 줄로 접지 않고 까닭을 돌려준다")
+    void submitAfterLoginTabMovedToHumanStepIsNotFolded() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        assertThat(card().site()).isEqualTo("example.com");
+        pages.put(LOGIN_TAB, page(MOVED_CHECK, List.of(), List.of()));
+        replaceTarget(LOGIN_TAB, MOVED_CHECK);
+
+        assertMovedAway(submitShownOn("example.com"));
+
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        assertThat(entry.pressedKind).as("뒤 따라가기가 다시 펼칠 접힌 카드가 없다").isNull();
+        assertThat(entry.folded).isNull();
+        assertMovedAway(card());
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("탭이 다른 사이트로 옮겨 가 넣지 않은 까닭을 지운 뒤에도, 탭이 그 사이트에 있는 동안은 넣을 칸을 다시 보이지 않고 원래 사이트로 돌아오면 보인다")
+    void movedAwayTabKeepsFieldsHiddenAfterReasonIsCleared() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+
+        logins.entry(browser(OWNER), KEY).orElseThrow().refusedReason = null;
+
+        LoginCardState cleared = card();
+        assertThat(cleared.refusedReason()).isNull();
+        assertThat(cleared.site()).isEqualTo("other-login.com");
+        assertThat(cleared.fields()).isEmpty();
+        assertThat(cleared.screen()).isEqualTo(LoginCardState.PRIMARY);
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = card();
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 넣지 않은 뒤 화면을 열고 탭이 아직 그 사이트일 때 다 했어요를 누르면, 그 사이트의 칸을 원래 사이트 이름으로 보이지 않는다")
+    void doneOnMovedAwayTabKeepsFieldsHidden() throws Exception {
+        refusePress = true;
+        providers.method(browser(OWNER), KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+        logins.screen(browser(OWNER), KEY, "STUCK");
+
+        LoginCardState done = logins.done(browser(OWNER), KEY);
+
+        assertThat(done.refusedReason()).isNull();
+        assertThat(done.site()).isEqualTo("other-login.com");
+        assertThat(done.fields()).isEmpty();
+        assertThat(done.screen()).isEqualTo(LoginCardState.PRIMARY);
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = logins.done(browser(OWNER), KEY);
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
+    }
+
+
+    /** 까닭은 지웠지만 탭이 아직 다른 사이트에 있어, 칸 없이 그 사이트와 "화면 열기" 만 크게 보인 카드인지 본다. */
+    private static void assertFieldsHidden(LoginCardState state) {
+        assertThat(state.refusedReason()).isNull();
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.providers()).isEmpty();
+        assertThat(state.method()).isNull();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트로 옮겨 간 뒤 앞 카드에 남은 기억한 간편 로그인을 누르면, 그 사이트의 칸을 원래 사이트 이름으로 보이지 않는다")
+    void rememberedMethodOnMovedAwayTabKeepsFieldsHidden() throws Exception {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
+        refusePress = true;
+        String remembered = card().method().id();
+        providers.method(browser(OWNER), KEY, "STUCK", remembered);
+        assertThat(card().fields()).containsExactly("username", "password");
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+
+        assertFieldsHidden(providers.method(browser(OWNER), KEY, "STUCK", remembered));
+
+        assertFieldsHidden(card());
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인의 계정 화면이 다른 사이트로 옮겨 간 뒤 앞 카드의 간편 로그인을 다시 누르면, 그 사이트의 칸을 계정 사이트 이름으로 보이지 않고 값을 넣지 않은 까닭도 계속 보인다")
+    void methodAgainOnMovedAwayAccountTabKeepsFieldsHidden() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        String id = idOf(card(), LABEL);
+        assertThat(choose(LABEL).fields()).containsExactly("username", "password");
+        pages.put(POPUP, page(MOVED_LOGIN, List.of("username", "password"), List.of()));
+        replaceTarget(POPUP, MOVED_LOGIN);
+        assertMovedAway(submitShownOn("momo-id.net"));
+
+        LoginCardState again = providers.method(browser(OWNER), KEY, "STUCK", id);
+
+        assertThat(again.site()).isEqualTo("other-login.com");
+        assertThat(again.fields()).isEmpty();
+        assertThat(again.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(again.refusedReason()).as("새로 누른 단추가 없어 까닭이 남는다").isEqualTo("site_changed");
+        assertThat(card().refusedReason()).as("카드를 다시 읽어도").isEqualTo("site_changed");
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 넣어 달라는 카드가 떠 있을 때 다른 창에 남은 앞 카드의 간편 로그인을 누르면, 다시 넣는 칸이 그대로 남고 다시 낸 값을 저장한다")
+    void methodWhileReenteringKeepsReenterCard() {
+        when(saved.available()).thenReturn(true);
+        onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
+        String id = idOf(card(), LABEL);
+        choose(LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        pages.put(POPUP, page("https://login.shop.example.com/home", List.of(), List.of()));
+        replaceTarget(POPUP, "https://login.shop.example.com/home");
+        LoginCardState asked = logins.done(browser(OWNER), KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+
+        assertThat(providers.method(browser(OWNER), KEY, "STUCK", id)).isEqualTo(asked);
+
+        submitShownOn("example.com");
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
+        assertThat(savedUsernames).containsExactly("example.com:" + USER);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인을 누르지 않고 원격 화면으로 마쳐 값을 다시 받는 동안, 앞 카드의 간편 로그인을 눌러도 단추를 누르지 않고 다시 낸 값을 저장한다")
+    void methodWhileReenteringWithoutProviderKeepsReenterCard() {
+        when(saved.available()).thenReturn(true);
+        String id = idOf(card(), LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        loginTabReturns();
+        LoginCardState asked = logins.done(browser(OWNER), KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().provider).isNull();
+
+        assertThat(providers.method(browser(OWNER), KEY, "STUCK", id)).isEqualTo(asked);
+
+        assertThat(service.requests(Action.PRESS)).isEmpty();
+        submitShownOn("example.com");
+        assertThat(savedSites).containsExactly("example.com@www.shop.example.com");
+        assertThat(savedUsernames).containsExactly("example.com:" + USER);
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 값을 넣지 않은 까닭이 보일 때 앞 카드의 간편 로그인을 누르면, 까닭을 지우고 다음 카드 읽기에도 다시 보이지 않는다")
+    void methodWhileReenteringForgetsRefusedReason() {
+        when(saved.available()).thenReturn(true);
+        String id = idOf(card(), LABEL);
+        logins.screen(browser(OWNER), KEY, "STUCK");
+        loginTabReturns();
+        LoginCardState asked = logins.done(browser(OWNER), KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+        assertThat(submitShownOn("other-login.com").refusedReason()).isEqualTo("site_changed");
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK").refusedReason()).isEqualTo("site_changed");
+
+        assertThat(providers.method(browser(OWNER), KEY, "STUCK", id)).isEqualTo(asked);
+
+        assertThat(logins.view(browser(OWNER), KEY, "STUCK")).as("다음 카드 읽기").isEqualTo(asked);
+        assertThat(savedSites).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 연 다른 사이트의 창을 판단이 원래 사이트라고 답해도, 그 창을 다시 판단하기 전에 낸 원래 사이트의 값을 넣지 않는다")
+    void siteValuesNeverFillOtherSitePopup() {
+        LoginCardState state = submitToUnjudgedPopup(MOVED_LOGIN, "example.com");
+
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).isEmpty();
+        assertThat(state.refusedReason()).isEqualTo("site_changed");
+        assertThat(state.fields()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 연 창이 같은 사이트의 다른 호스트이면, 그 창을 다시 판단하기 전에 낸 값도 넣는다")
+    void siteValuesFillSameSitePopupBeforeJudged() {
+        submitToUnjudgedPopup("https://login.shop.example.com/form", "example.com");
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+    }
+
+
+    @Test
+    @DisplayName("간편 로그인이 연 계정 창이면, 그 창을 다시 판단하기 전에 낸 계정 사이트의 값도 넣는다")
+    void accountValuesFillAccountPopupBeforeJudged() {
+        submitToUnjudgedPopup(ACCOUNT_LOGIN, "momo-id.net");
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+    }
+
+
+    /** 간편 로그인이 연 창이 새로 열리는 중이라 읽지 못할 때 값을 내고, 창이 다시 보이면 카드를 읽기 전에 한 번 더 낸다. */
+    private LoginCardState submitToUnjudgedPopup(String popup, String site) {
+        onProviderPress = () -> openPopup(POPUP, page(popup, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        Page shown = pages.get(POPUP);
+        pages.put(POPUP, page("about:blank", List.of(), List.of()));
+        submitShownOn(site);
+        assertThat(typed).isEmpty();
+        assertThat(logins.entry(browser(OWNER), KEY).orElseThrow().shown).as("다시 열린 창의 판단이 아직 없다").isNull();
+
+        pages.put(POPUP, shown);
+        return submitShownOn(site);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 다른 사이트로 옮겨 간 카드는 공개 이름과 그림을 찾을 호스트가 없고, 원래 사이트의 호스트를 그 사이트의 것으로 주지 않는다")
+    void movedAwayCardHasNoDisplayHost() {
+        refusePress = true;
+        choose(LABEL);
+        assertThat(card().site()).isEqualTo("example.com");
+        loginTabMovesTo(MOVED_LOGIN);
+        LoginCardState moved = submitShownOn("example.com");
+
+        assertMovedAway(moved);
+        assertThat(moved.publicSiteName()).isNull();
+        assertThat(moved.faviconDataUri()).isNull();
+        assertThat(logins.displayHost(OWNER, KEY, moved.site(), false)).isNull();
+        assertThat(logins.displayHost(OWNER, KEY, "example.com", false)).isEqualTo("www.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("다시 낸 값도 앞 사이트를 보이던 카드의 것이면 또 넣지 않고 까닭을 다시 알린다")
+    void refusedReasonIsShownAgain() {
+        refusedOnOtherSite();
+
+        assertThat(submitShownOn("example.com").refusedReason()).isEqualTo("site_changed");
+
+        assertThat(card().refusedReason()).isEqualTo("site_changed");
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 원격 화면을 열면 사라진다")
+    void openedScreenForgetsRefusedReason() throws Exception {
+        refusedOnOtherSite();
+
+        logins.screen(browser(OWNER), KEY, "STUCK");
+
+        assertThat(viewWhileLocked(LoginStep.CREDENTIALS).refusedReason()).isNull();
+        assertThat(card().refusedReason()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트라 값을 넣지 않은 까닭은 간편 로그인을 고르면 사라진다")
+    void pressedProviderForgetsRefusedReason() {
+        refusedOnOtherSite();
+        refusePress = false;
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        assertThat(choose(LABEL).refusedReason()).isNull();
+        assertThat(card().refusedReason()).isNull();
     }
 
 

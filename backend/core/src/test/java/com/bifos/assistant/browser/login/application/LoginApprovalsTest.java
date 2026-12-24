@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
@@ -44,6 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -154,7 +156,7 @@ class LoginApprovalsTest {
 
     /** 아이디와 비밀번호를 넣어 휴대폰 승인을 기다리고, 그 화면을 판단한 기록을 만든다. 처음 본 화면은 1초 뒤에 판단해 두 번 읽는다. 카드 상태를 돌려준다. */
     private LoginCardState settled(UUID key, LoginScreenDigest digest, String answer) {
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any()))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any(), any()))
             .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted(), true));
         CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8), "password",
             "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8)))));
@@ -274,6 +276,97 @@ class LoginApprovalsTest {
     }
 
 
+    /** 원격 화면에서 휴대폰 승인을 기다리는 카드를 본 뒤 로그인을 마쳐, 저장할 값을 다시 받는 카드가 뜬 기록을 만든다. 앞 카드의 단추 번호를 돌려준다. */
+    private String reentering(UUID key) {
+        when(saved.available()).thenReturn(true);
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH));
+        logins.screen(browser(OWNER), key, STUCK, ORIGIN);
+        LoginEntry entry = logins.entry(browser(OWNER), key).orElseThrow();
+        entry.watch = () -> {
+        };
+        screenShows(approvalDigest(5, OTHER), approvalAnswer(OTHER));
+        String id = logins.done(browser(OWNER), key).approval().actions().getFirst().id();
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.UNKNOWN, form("https://www.naver.com/", 9), LoginForm.Progress.FRESH));
+        screenShows(new LoginScreenDigest("https://www.naver.com/", "네이버", 9, List.of(), List.of(), List.of()), "{\"login\": false, \"done\": true}");
+        assertThat(logins.done(browser(OWNER), key).notice()).isEqualTo("reenter");
+        return id;
+    }
+
+
+    /** 다시 넣는 카드가 그대로이고, 다시 낸 값이 저장되는지 본다. */
+    private void assertStillReenters(UUID key, LoginCardState state) {
+        assertThat(state.notice()).isEqualTo("reenter");
+        assertThat(state.fields()).containsExactly("username", "password");
+        verify(elements, never()).attempt(any(), any(), any(), any());
+        verify(driver, never()).reopen(any(), any());
+        LoginCardState stored = logins.submit(browser(OWNER), key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8),
+            "password", "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8))));
+        assertThat(stored.notice()).isEqualTo("saved");
+        verify(saved).save(eq(OWNER), eq("naver.com"), anyString(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 다른 창에 남은 승인 카드의 단추를 누르면, 단추를 누르지 않고 다시 넣는 칸을 보이며 다시 낸 값을 저장한다")
+    void actionWhileReenteringKeepsReenterCard() {
+        UUID key = UUID.randomUUID();
+        String id = reentering(key);
+
+        assertStillReenters(key, approvals.action(browser(OWNER), key, STUCK, id));
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 다른 창에 남은 승인 카드에서 다시 요청하면, 로그인을 처음부터 다시 하지 않고 다시 넣는 칸을 보이며 다시 낸 값을 저장한다")
+    void retryWhileReenteringKeepsReenterCard() {
+        UUID key = UUID.randomUUID();
+        reentering(key);
+
+        assertStillReenters(key, approvals.retry(browser(OWNER), key, STUCK));
+    }
+
+
+    /** 값을 다시 받는 동안 다른 사이트를 보이던 카드의 값을 내 거절 안내가 붙게 한다. */
+    private void refusedWhileReentering(UUID key) {
+        LoginCardState refused = logins.submit(browser(OWNER), key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8),
+            "password", "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8))).shownOn("example.com"));
+        assertThat(refused.refusedReason()).isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+        assertThat(logins.view(browser(OWNER), key, STUCK).refusedReason()).isEqualTo(LoginCardState.RefusedReason.SITE_CHANGED);
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 값을 넣지 않은 까닭이 보일 때 다른 창에 남은 승인 단추를 누르면, 까닭을 지우고 다음 카드 읽기에도 다시 보이지 않는다")
+    void actionWhileReenteringForgetsRefusedReason() {
+        UUID key = UUID.randomUUID();
+        String id = reentering(key);
+        refusedWhileReentering(key);
+
+        LoginCardState card = approvals.action(browser(OWNER), key, STUCK, id);
+
+        assertThat(card.refusedReason()).isNull();
+        assertThat(logins.view(browser(OWNER), key, STUCK)).as("다음 카드 읽기").isEqualTo(card);
+        assertStillReenters(key, card);
+    }
+
+
+    @Test
+    @DisplayName("저장할 값을 다시 받는 동안 값을 넣지 않은 까닭이 보일 때 다른 창에 남은 승인 카드에서 다시 요청하면, 까닭을 지우고 다음 카드 읽기에도 다시 보이지 않는다")
+    void retryWhileReenteringForgetsRefusedReason() {
+        UUID key = UUID.randomUUID();
+        reentering(key);
+        refusedWhileReentering(key);
+
+        LoginCardState card = approvals.retry(browser(OWNER), key, STUCK);
+
+        assertThat(card.refusedReason()).isNull();
+        assertThat(logins.view(browser(OWNER), key, STUCK)).as("다음 카드 읽기").isEqualTo(card);
+        assertStillReenters(key, card);
+    }
+
+
     @Test
     @DisplayName("단추를 눌러 아이디와 비밀번호 화면으로 바뀌면 시간 지남이 아니라 그 화면의 칸을 보인다")
     void pressToLoginFormShowsFields() {
@@ -284,11 +377,62 @@ class LoginApprovalsTest {
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 6, "username", "password"), submitted()));
         screenShows(loginDigest(6), CREDENTIALS);
 
+        logins.entry(browser(OWNER), key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(browser(OWNER), key, STUCK, id));
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(state.approval()).isNull();
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).as("사람이 단추를 눌렀으면 앞 거절의 까닭은 사라진다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트로 옮겨 간 화면의 단추를 눌러 칸이 있는 화면이 나와도, 뒤 따라가기가 펼친 카드는 그 칸을 원래 사이트 이름으로 보이지 않는다")
+    void pressOnMovedAwayTabKeepsFieldsHidden() {
+        UUID key = UUID.randomUUID();
+        settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
+        String check = "https://sso.other-login.com/check";
+        String login = "https://sso.other-login.com/login";
+        when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.HUMAN, form(check, 8), submitted()));
+        String id = shown(key, new LoginScreenDigest(check, "", 8, List.of(new LoginScreenDigest.Text(0, "확인해 주세요")), List.of(OTHER), List.of()),
+            approvalAnswer(OTHER)).approval().actions().getFirst().id();
+        logins.entry(browser(OWNER), key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).site()).isEqualTo("other-login.com");
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(browser(OWNER), tab, new LoginScreenDigest.Doc(null, 8), OTHER);
+        when(driver.settle(eq(browser(OWNER)), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(login, 9, "username", "password"), submitted()));
+        screenShows(new LoginScreenDigest(login, "", 9, List.of(), loginDigest(9).elements(), List.of()), CREDENTIALS);
+
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(browser(OWNER), key, STUCK, id));
+
+        verify(elements).attempt(browser(OWNER), tab, new LoginScreenDigest.Doc(null, 8), OTHER);
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("값을 넣지 않은 까닭이 붙은 사람 할 일 카드의 단추를 누르면, 누르기를 처리하는 동안 읽은 카드에도 옛 까닭이 다시 나오지 않는다")
+    void pressedReasonDoesNotReturnWhileLocked() {
+        UUID key = UUID.randomUUID();
+        String id = settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER)).approval().actions().getFirst().id();
+        logins.entry(browser(OWNER), key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).isEqualTo("site_changed");
+        List<LoginCardState> during = new ArrayList<>();
+        doAnswer(call -> {
+            during.add(CompletableFuture.supplyAsync(() -> logins.view(browser(OWNER), key, STUCK, ORIGIN)).get(5, TimeUnit.SECONDS));
+            return PressOutcome.PRESSED;
+        }).when(elements).attempt(browser(OWNER), tab, new LoginScreenDigest.Doc(null, 5), OTHER);
+        when(driver.settle(eq(browser(OWNER)), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
+
+        approvals.action(browser(OWNER), key, STUCK, id);
+
+        assertThat(during).hasSize(1);
+        assertThat(during.getFirst().step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(during.getFirst().refusedReason()).isNull();
     }
 
 
@@ -351,7 +495,7 @@ class LoginApprovalsTest {
         assertThat(approvals.action(browser(8L), key, STUCK, "0123456789abcdef").tab()).as("남의 기록은 보지 않는다").isEqualTo(STUCK);
 
         UUID code = UUID.randomUUID();
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any()))
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any(), any()))
             .thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 6, "code"), submitted(), true));
         CardFollows.unfold(logins, OWNER, code, logins.submit(browser(OWNER), code, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2}))));
         assertThat(CardFollows.unfold(logins, OWNER, code, approvals.action(browser(OWNER), code, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.CODE);
@@ -448,6 +592,7 @@ class LoginApprovalsTest {
         when(driver.reopen(browser(OWNER), tab)).thenReturn(true);
         when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS))).thenReturn(Optional.empty());
         screenShows(loginDigest(10), CREDENTIALS);
+        logins.entry(browser(OWNER), key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
 
         LoginCardState state = approvals.retry(browser(OWNER), key, STUCK);
 
@@ -457,6 +602,7 @@ class LoginApprovalsTest {
         verify(driver).reopen(browser(OWNER), tab);
         verify(fill).card(any(), eq(login), eq(LoginStep.CREDENTIALS));
         verify(saved, never()).markAttempt(anyLong(), anyString());
+        assertThat(logins.view(browser(OWNER), key, STUCK, ORIGIN).refusedReason()).as("사람이 다시 요청했으면 앞 거절의 까닭은 사라진다").isNull();
     }
 
 
@@ -548,7 +694,7 @@ class LoginApprovalsTest {
 
     /** 아이디와 비밀번호를 넣어 그 판정의 화면으로 가고, 1초 뒤 그 화면을 판단한 카드 상태다. */
     private LoginCardState submittedTo(UUID key, LoginStep step, String url, LoginScreenDigest digest, String answer) {
-        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted(), true));
+        when(driver.fill(eq(browser(OWNER)), eq(tab), any(), any(), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted(), true));
         screenShows(digest, answer);
         CardFollows.unfold(logins, OWNER, key, logins.submit(browser(OWNER), key, STUCK, new LoginValues(Map.of("username", new byte[] {1}, "password", new byte[] {2}))));
         when(driver.judge(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(step, form(url, digest.timeOrigin(), "code"), submitted()));
