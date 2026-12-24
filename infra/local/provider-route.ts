@@ -124,7 +124,7 @@ function timeOf(value: number | string | null | undefined): number | undefined {
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
-/** auth.json 의 내용으로 provider 마다 지금 쓸 수 있는지 정한다. 토큰 값은 보지 않는다. 형식은 hermes/tests/test_account_limit_contract.py 가 고정 Hermes 소스에서 지킨다. */
+/** auth.json 의 내용으로 provider 마다 지금 쓸 수 있는지 정한다. 토큰 값은 보지 않는다. 형식은 hermes/tests/contract/test_account_limit_contract.py 가 고정 Hermes 소스에서 지킨다. */
 export function providerStates(
   auth: {
     providers?: Record<string, unknown>;
