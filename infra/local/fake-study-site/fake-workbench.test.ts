@@ -3,13 +3,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { entriesProblem } from "./fake-plugins/gasang-ledger/entries.js";
+import { entriesProblem } from "../fake-plugins/gasang-ledger/entries.js";
 import {
   lineCrossed,
   shapeProblem,
-} from "./fake-plugins/valuation-ontology/proposals.js";
+} from "../fake-plugins/valuation-ontology/proposals.js";
 
-const SITE = join(import.meta.dirname, "fake-study-site");
+const SITE = import.meta.dirname;
 const originals = readdirSync(SITE)
   .filter((name) => name.endsWith(".txt"))
   .map((name) => readFileSync(join(SITE, name), "utf-8"));
@@ -88,7 +88,7 @@ test("사용자가 말한 보유 수량과 단가를 담은 제안은 거절한�
   assert.match(crossed("평균 단가보다 올랐다") ?? "", /보유/);
 });
 
-test("수량이 없어도 보유하거나 사고판 사실을 적은 제안은 거절하고, 회사를 설명하는 말은 받는다", () => {
+test("한 문장에 사용자나 사용자가 말한 회사가 보유나 매매와 함께 나오면 거절하고, 다른 주체의 보유는 받는다", () => {
   for (const summary of [
     "사용자가 보유한 라마가상전기에 해당한다",
     "라마가상전기를 보유하고 있어 납기가 중요하다",
@@ -96,11 +96,19 @@ test("수량이 없어도 보유하거나 사고판 사실을 적은 제안은 �
     "지난달 라마가상전기를 매수했다",
     "보유 종목인 라마가상전기를 본다",
     "라마가상전기를 샀다",
+    "사용자가 라마가상전기를 갖고 있다",
+    "내 보유와 엮으면 라마가상전기 증설이 핵심이다",
+    "사용자가 들고 있는 라마가상전기와 연결된다",
+    "라마가상전기 보유자에게 중요하다",
+    "공장이 늘어난다. 사용자가 보유한 종목이다",
   ])
     assert.match(crossed(summary) ?? "", /보유/, summary);
   for (const summary of [
     "권선 기술을 보유한 기업이 드물다",
     "주주 환원보다 증설에 돈을 쓴다",
+    "특수 화차를 보유한 운송사가 적다",
+    "라마가상전기는 새 공장을 연다. 특수 화차를 보유한 운송사가 적다",
+    "라마가상전기의 대기 물량이 줄어들고 있다",
   ])
     assert.equal(crossed(summary), null, summary);
 });
@@ -128,7 +136,7 @@ test("근거 문서를 만드는 제안에 자료의 주소가 없으면 고칠 
 test("가짜 가계부는 지어낸 결제 내역의 날짜, 가게, 금액이 모두 있을 때만 받고 빠진 것은 알려 주지 않는다", () => {
   const { expected } = JSON.parse(
     readFileSync(
-      join(import.meta.dirname, "fake-plugins/gasang-ledger/data.json"),
+      join(import.meta.dirname, "../fake-plugins/gasang-ledger/data.json"),
       "utf-8",
     ),
   ) as { expected: { date: string; store: string; amount: number }[] };
@@ -171,7 +179,7 @@ test("제안을 올리는 문항은 앞 문항의 제안을 보지 않게 묶음
     readFileSync(
       join(
         import.meta.dirname,
-        "../../backend/core/src/main/resources/quality/bundles/invest-study.json",
+        "../../../backend/core/src/main/resources/quality/bundles/invest-study.json",
       ),
       "utf-8",
     ),

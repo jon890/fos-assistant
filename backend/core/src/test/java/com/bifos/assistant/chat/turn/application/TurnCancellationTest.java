@@ -65,6 +65,61 @@ class TurnCancellationTest {
 
 
     @Test
+    @DisplayName("그만해 글의 중지가 실패로 되돌려져도 답이 실제로 멈출 수 있어 다른 글을 멈춰 둘 표시는 남긴다")
+    void failedStopTextStillHoldsPending() {
+        TurnHandle handle = turns.open(1L, 2L);
+        turns.cancelByMessage(handle, true);
+
+        turns.endStop(handle, true);
+
+        assertThat(handle.cancelled().get()).isFalse();
+        assertThat(turns.holdsPendingOnStop(handle)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("그만해 글과 단추가 겹쳐 둘 다 실패로 되돌려지면 단추를 따라 다른 글을 멈춰 두지 않는다")
+    void overlappedButtonWinsWhenBothStopsFail() {
+        TurnHandle handle = turns.open(1L, 2L);
+        turns.cancelByMessage(handle, true);
+        turns.cancelByButton(handle);
+
+        turns.endStop(handle, true);
+        turns.endStop(handle, true);
+
+        assertThat(turns.holdsPendingOnStop(handle)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("그만해 글의 중지가 되돌려진 뒤 단추로 다시 멈추면 단추의 응답까지 실패해도 다른 글을 멈춰 두지 않는다")
+    void laterButtonWinsOverFailedStopText() {
+        TurnHandle handle = turns.open(1L, 2L);
+        turns.cancelByMessage(handle, true);
+        turns.endStop(handle, true);
+
+        turns.cancelByButton(handle);
+        assertThat(turns.holdsPendingOnStop(handle)).isFalse();
+        turns.endStop(handle, true);
+
+        assertThat(turns.holdsPendingOnStop(handle)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("단추의 중지가 되돌려진 뒤 그만해 글로 다시 멈추면 다른 글을 멈춰 둔다")
+    void stopTextAfterFailedButtonHoldsPending() {
+        TurnHandle handle = turns.open(1L, 2L);
+        turns.cancelByButton(handle);
+        turns.endStop(handle, true);
+
+        turns.cancelByMessage(handle, true);
+
+        assertThat(turns.holdsPendingOnStop(handle)).isTrue();
+    }
+
+
+    @Test
     @DisplayName("글로 제출 전 중지를 기다리는 동안 단추의 대기가 끝나도 취소와 대기 결과를 유지한다")
     void keepsEarlyStopWhenButtonTimesOut() {
         TurnHandle handle = turns.open(1L, 2L);
