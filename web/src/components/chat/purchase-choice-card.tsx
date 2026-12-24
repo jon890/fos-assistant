@@ -15,7 +15,9 @@ import {
   chargeOf,
   commitBlocked,
   commitLabel,
+  missingOptionText,
   needsOptionStep,
+  prefilledOptions,
   selectableOption,
   variantGroups,
   won,
@@ -339,13 +341,16 @@ function CandidateSection({
   ) : null;
 }
 
-/** 저장한 값이 지금 개정의 것이면 그 값을, 아니면 서버 값으로 처음 값을 만든다 */
+/** 저장한 값이 지금 개정의 것이면 그 값을, 아니면 서버 값으로 처음 값을 만든다. 옵션 단계가 열리면 추천한 옵션과 하나뿐인 옵션을 골라 둔다 */
 function currentDraft(choice: LastChoice, stored: ChoiceDraft | null) {
   if (stored && stored.revision === choice.revision) return stored;
   const candidate = choice.candidates.find(
     (row) => row.id === choice.candidateId,
   );
-  const options: Record<string, string> = {};
+  const options: Record<string, string> =
+    candidate && choice.stage === "OPTIONS"
+      ? prefilledOptions(candidate, choice.recommendation)
+      : {};
   if (candidate)
     for (const option of candidate.options)
       if (choice.optionIds.includes(option.id))
@@ -471,7 +476,10 @@ function CardActions({
   );
 }
 
-/** 옵션 묶음마다 사진과 이름, 추가 금액과 품절을 보이고 하나씩 고른다. 사진을 읽지 못한 옵션은 상품 화면을 안내한다(스펙 「마지막 선택」) */
+/**
+ * 옵션 묶음마다 사진과 이름, 추가 금액과 품절을 보이고 하나씩 고른다. 사진이 하나도 없는 묶음은 글자 단추로 작게 보이고, 일부만 읽지 못한
+ * 묶음이 있으면 상품 화면을 안내한다(스펙 「마지막 선택」). 덜 골랐으면 단추 바로 위에 남은 묶음을 알린다.
+ */
 function OptionPicker({
   candidate,
   draft,
@@ -486,12 +494,7 @@ function OptionPicker({
   onSubmit: () => void;
 }) {
   const groups = variantGroups(candidate);
-  const done = groups.every((group) =>
-    group.values.some(
-      (option) =>
-        option.id === draft.options[group.name] && selectableOption(option),
-    ),
-  );
+  const missing = missingOptionText(candidate, draft.options);
   return (
     <div className="space-y-3.5 pb-1" data-testid="purchase-choice-options">
       {groups.map((group) => (
@@ -499,7 +502,13 @@ function OptionPicker({
           <legend className="text-xs text-muted-foreground">
             {group.name}
           </legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div
+            className={
+              hasPhoto(group)
+                ? "grid grid-cols-2 gap-2 sm:grid-cols-3"
+                : "flex flex-wrap gap-2"
+            }
+          >
             {group.values.map((option) => (
               <OptionTile
                 key={option.id}
@@ -507,6 +516,7 @@ function OptionPicker({
                 disabled={disabled || !selectableOption(option)}
                 label={option.label}
                 photo={option.imageUrl ?? null}
+                textOnly={!hasPhoto(group)}
                 note={
                   option.soldOut
                     ? "품절"
@@ -526,7 +536,9 @@ function OptionPicker({
           </div>
         </fieldset>
       ))}
-      {groups.some((group) => group.values.some((o) => !o.imageUrl)) ? (
+      {groups.some(
+        (group) => hasPhoto(group) && group.values.some((o) => !o.imageUrl),
+      ) ? (
         <p className="text-xs text-muted-foreground">
           사진을 읽지 못한 옵션은{" "}
           <a
@@ -545,17 +557,31 @@ function OptionPicker({
         disabled={disabled}
         onChange={(quantity) => onChange({ quantity })}
       />
-      <Button
-        type="button"
-        size="sm"
-        disabled={disabled || !done}
-        data-testid="purchase-choice-options-done"
-        onClick={onSubmit}
-      >
-        이 옵션으로 조건 보기
-      </Button>
+      <div className="space-y-1">
+        {missing ? (
+          <p
+            className="text-xs text-muted-foreground"
+            data-testid="purchase-choice-options-missing"
+          >
+            {missing}
+          </p>
+        ) : null}
+        <Button
+          type="button"
+          size="sm"
+          disabled={disabled || missing !== null}
+          data-testid="purchase-choice-options-done"
+          onClick={onSubmit}
+        >
+          이 옵션으로 조건 보기
+        </Button>
+      </div>
     </div>
   );
+}
+
+function hasPhoto(group: ReturnType<typeof variantGroups>[number]): boolean {
+  return group.values.some((option) => option.imageUrl);
 }
 
 function OptionTile({
@@ -563,6 +589,7 @@ function OptionTile({
   disabled,
   label,
   photo,
+  textOnly,
   note,
   onSelect,
 }: {
@@ -570,6 +597,8 @@ function OptionTile({
   disabled: boolean;
   label: string;
   photo: string | null;
+  /** 묶음에 사진이 하나도 없어 사진 칸 없이 글자만 보인다 */
+  textOnly: boolean;
   note: string | null;
   onSelect: () => void;
 }) {
@@ -581,11 +610,12 @@ function OptionTile({
       data-testid="purchase-choice-option"
       onClick={onSelect}
       className={cn(
-        "flex min-w-0 flex-col items-center gap-1 rounded-md border border-border p-2 text-xs disabled:opacity-50",
+        "flex min-w-0 items-center gap-1 rounded-md border border-border text-xs disabled:opacity-50",
+        textOnly ? "min-h-11 max-w-full px-3 py-1.5" : "flex-col p-2",
         selected && "border-primary ring-1 ring-primary",
       )}
     >
-      {photo ? (
+      {textOnly ? null : photo ? (
         <OfferImage key={photo} url={photo} />
       ) : (
         <span
@@ -595,8 +625,16 @@ function OptionTile({
           사진 없음
         </span>
       )}
-      <span className="max-w-full truncate">{label}</span>
-      {note ? <span className="text-muted-foreground">{note}</span> : null}
+      <span
+        className={
+          textOnly ? "min-w-0 text-left break-words" : "max-w-full truncate"
+        }
+      >
+        {label}
+      </span>
+      {note ? (
+        <span className="shrink-0 text-muted-foreground">{note}</span>
+      ) : null}
     </button>
   );
 }

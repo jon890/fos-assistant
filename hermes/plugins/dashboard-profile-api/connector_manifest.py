@@ -344,15 +344,6 @@ def _connector_catalog() -> dict[str, dict]:
     return {name: manifest for name, manifest in manifests.items() if manifest is not None}
 
 
-def _connector_env_keys() -> tuple[frozenset, frozenset]:
-    """카탈로그 manifest 의 칸 env 이름과 운영자 env 이름이다. 칸 이름과 겹치는 운영자 이름은 칸으로 본다."""
-    fields, operator = set(), set()
-    for manifest in _connector_catalog().values():
-        fields.update(field["env"] for field in manifest["fields"])
-        operator.update(manifest["operator_env"])
-    return frozenset(fields), frozenset(operator - fields)
-
-
 def _entry_mode(entry) -> str | None:
     """소유 기록 항목의 설치 방식이다."""
     return entry.get("mode") if isinstance(entry, dict) else None
