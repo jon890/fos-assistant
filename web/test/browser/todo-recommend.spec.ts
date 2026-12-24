@@ -47,11 +47,11 @@ const SUGGESTIONS = [
   suggestion(2, "프린터 잉크 다시 찾아 드릴게요", "shopping"),
 ];
 
-/** 그날 제안이 5장인 경우다. 쇼핑이 셋이라 칩을 고르면 셋이 모두 보인다 */
+/** 그날 제안이 5장인 경우다. 쇼핑이 처음 보이는 3장보다 많은 넷이라 칩을 고르면 넷이 모두 보인다 */
 const FIVE = [
   ...SUGGESTIONS,
   suggestion(3, "세제 다시 찾아 드릴게요", "shopping"),
-  suggestion(4, "주말 날씨 챙겨 드릴게요", "daily"),
+  suggestion(4, "휴지 다시 찾아 드릴게요", "shopping"),
   suggestion(5, "생수 다시 찾아 드릴게요", "shopping"),
 ];
 
@@ -315,7 +315,7 @@ test("할 일 화면은 처음에 진행 상황과 대기 수를 보이고, 추�
     await expect(
       page.getByRole("heading", { name: "비서의 제안" }),
     ).toBeVisible();
-    await expect(cards).toHaveText([/프린터 잉크/, /세제/, /생수/]);
+    await expect(cards).toHaveText([/프린터 잉크/, /세제/, /휴지/, /생수/]);
     await expect(
       page.getByTestId("task-catalog-suggestions").getByRole("button", {
         name: /더 보기/,
