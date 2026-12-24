@@ -360,6 +360,19 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
 
     /**
+     * 로그인 카드의 사이트를 적는다. 처음 적은 값만 남는다. 막힘 판단이 만료보다 늦게 끝날 수 있어 닫힌 카드에도 적는다.
+     *
+     * @param site 등록 도메인
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update ConnectorAction a set a.loginSite = :site
+        where a.publicId = :card and a.userId = :owner and a.handoff.need = LOGIN and a.loginSite is null
+        """)
+    int noteLoginSite(@Param("card") UUID card, @Param("owner") Long owner, @Param("site") String site);
+
+
+    /**
      * 사이트가 로그인을 막았다는 표시를 카드에 남긴다. 성공을 먼저 확인했거나 이미 표시한 카드는 바꾸지 않는다. 판단이 만료보다 늦게 끝났으면 다시 열 수 있게 닫힌
      * 카드도 막힘으로 바꾼다. 이미 다시 연 카드는 그대로 둔다.
      */

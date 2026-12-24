@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -97,6 +98,12 @@ public class CardLoginFinish {
      */
     public void release(UUID key, boolean done) {
         logins.end(key, done);
+    }
+
+
+    /** 그 주인의 그 넘기기에서 로그인하던 사이트다. 진행 기록이 없거나 아직 사이트를 모르면 빈 값이다. */
+    public Optional<String> site(BrowserKey browserKey, UUID key) {
+        return logins.site(browserKey, key);
     }
 
 

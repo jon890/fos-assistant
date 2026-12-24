@@ -217,6 +217,34 @@ class HandoffLoginTurnsMovedOnTest {
 
 
     @Test
+    @DisplayName("플러그인이 낸 로그인 카드에는 선언한 로그인 주소의 사이트를 적고, 선언이 없으면 넘긴 탭의 주소에서 읽어 적는다")
+    void notesPluginCardSite() {
+        ConnectorAction declared = card("naver-shopping", execution(100L, null), "T1");
+        pluginDeclares("naver-shopping", NAVER_LOGIN);
+        moved.noteSite(declared, "T1");
+        verify(closer).noteLoginSite(declared, "naver.com");
+        verify(tabs, never()).url(any(), any(), any());
+
+        ConnectorAction undeclared = card("sample-shopping", execution(101L, null), "T2");
+        when(tabs.url(browser(USER), "T2", undeclared.handoff().at())).thenReturn(Optional.of("https://login.example.org/start"));
+        moved.noteSite(undeclared, "T2");
+        verify(closer).noteLoginSite(undeclared, "example.org");
+    }
+
+
+    @Test
+    @DisplayName("사이트를 알 수 없거나 읽다가 실패하면 적지 않고 카드는 그대로 뜬다")
+    void leavesUnknownSiteEmpty() {
+        ConnectorAction action = card("sample-shopping", execution(100L, null), "T1");
+        moved.noteSite(action, null);
+        when(tabs.url(any(), any(), any())).thenThrow(new IllegalStateException("cdp down"));
+        moved.noteSite(action, "T1");
+
+        verify(closer, never()).noteLoginSite(any(), any());
+    }
+
+
+    @Test
     @DisplayName("닫다가 실패해도 부르는 도구로 예외를 내지 않는다")
     void neverThrows() {
         when(handoffs.findOpen(CONVERSATION, USER)).thenThrow(new IllegalStateException("db down"));

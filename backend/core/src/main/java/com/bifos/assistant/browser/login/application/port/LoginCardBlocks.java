@@ -12,6 +12,7 @@ public interface LoginCardBlocks {
      * 열린 로그인 카드에 막힘을 남긴다. 이미 닫혔거나 로그인을 확인한 카드는 바꾸지 않는다. 여러 번 불러도 결과가 같다.
      *
      * @param handoffId 넘기기 공개 번호
+     * @param site 로그인 진행 기록이 아는 사이트. 카드에 사이트가 없을 때 함께 적는다. 모르면 null 이나 빈 글이다
      */
-    void blocked(UUID handoffId, Long userId);
+    void blocked(UUID handoffId, Long userId, String site);
 }

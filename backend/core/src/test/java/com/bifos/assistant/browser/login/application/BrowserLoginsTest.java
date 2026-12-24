@@ -1172,16 +1172,16 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("저장한 로그인을 해 보다 사이트가 막았으면 넘길 탭이 있든 없든 이어받는 카드에 막힘을 남긴다")
+    @DisplayName("저장한 로그인을 해 보다 사이트가 막았으면 넘길 탭이 있든 없든 이어받는 카드에 막힘과 그 사이트를 남긴다")
     void adoptMarksBlockedCard() {
         UUID withoutTab = UUID.randomUUID();
         logins.adopt(withoutTab, browser(OWNER), Relogin.skipped("naver.com").withSiteBlocked());
-        verify(blocks).blocked(withoutTab, OWNER);
+        verify(blocks).blocked(withoutTab, OWNER, "naver.com");
 
         UUID withTab = UUID.randomUUID();
         logins.adopt(withTab, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
             LoginForm.Progress.FRESH, tab).withSiteBlocked());
-        verify(blocks).blocked(withTab, OWNER);
+        verify(blocks).blocked(withTab, OWNER, "naver.com");
         assertThat(logins.entry(browser(OWNER), withTab).orElseThrow().siteBlocked).as("만료 점검이 다시 볼 표시가 이어받은 기록에 남는다").isTrue();
     }
 
@@ -1193,7 +1193,7 @@ class BrowserLoginsTest {
         logins.adopt(card, browser(OWNER), new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
             LoginForm.Progress.FRESH, tab));
 
-        verify(blocks, never()).blocked(any(), anyLong());
+        verify(blocks, never()).blocked(any(), anyLong(), any());
         assertThat(logins.entry(browser(OWNER), card).orElseThrow().siteBlocked).isFalse();
     }
 
@@ -1201,7 +1201,7 @@ class BrowserLoginsTest {
     @Test
     @DisplayName("카드 줄에 막힘을 적지 못해도 로그인은 계속하고 진행 기록의 표시는 남는다")
     void keepsBlockMarkWhenRecordFails() {
-        doThrow(new IllegalStateException("db")).when(blocks).blocked(any(), anyLong());
+        doThrow(new IllegalStateException("db")).when(blocks).blocked(any(), anyLong(), any());
         LoginEntry entry = new LoginEntry(browser(OWNER), Instant.parse("2026-12-12T00:00:00Z"));
         entry.card = UUID.randomUUID();
         new LoginCards(driver, saved, waits, blocks).siteBlocked(entry);

@@ -120,6 +120,8 @@ public class LoginCardExpirySweep {
             }
             // 막힘 표시를 줄에 적지 못했어도 진행 기록에 남은 표시로 다시 열기를 막는다
             String dispatch = loginFinish.siteBlocked(keys.of(action), action.publicId()) ? LoginCardDispatch.BLOCKED : LoginCardDispatch.REOPENABLE;
+            // 진행 기록은 닫으면 없어진다. 카드에 사이트가 없으면 아는 사이트를 함께 남긴다
+            String site = loginFinish.site(keys.of(action), action.publicId()).orElse(null);
             Boolean closed;
             try {
                 closed = subtasks.locked(action.userId(), now -> {
@@ -130,6 +132,9 @@ public class LoginCardExpirySweep {
                     }
                     HandoffOutcome outcome = result == LoginExpiryResult.INVALID_TERMINAL
                         ? HandoffOutcome.INVALID : HandoffOutcome.LOGIN_EXPIRED;
+                    if (site != null) {
+                        handoffs.noteLoginSite(action.publicId(), action.userId(), site);
+                    }
                     int changed = outcome == HandoffOutcome.INVALID
                         ? handoffs.closeLogin(action.id(), action.userId(), action.loginActivityAt(), now, outcome, null)
                         : handoffs.expireLogin(action.id(), action.userId(), action.loginActivityAt(), now, dispatch);

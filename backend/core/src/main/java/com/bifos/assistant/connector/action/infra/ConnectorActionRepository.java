@@ -428,7 +428,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             update ConnectorAction a
             set a.storedArgsJson = null, a.argsKeyId = null, a.storedResultText = null, a.resultKeyId = null,
                 a.handoff.note = null, a.handoff.noteKeyId = null,
-                a.handoff.guide = null, a.handoff.guideKeyId = null, a.loginSiteDisplay = null,
+                a.handoff.guide = null, a.handoff.guideKeyId = null, a.loginSiteDisplay = null, a.loginSite = null,
                 a.paymentFlow = null, a.paymentFlowKeyId = null, a.paymentWaitSince = null, a.bodyErasedAt = :now
             where a.id in :ids and a.bodyErasedAt is null
             """)

@@ -39,6 +39,7 @@ import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.ElsewhereWaits;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.HandoffConnections;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginTurns;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.HandoffViewSites;
@@ -138,7 +139,7 @@ class WorkResponseContractTest {
             new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class), cardKeys(),
                 new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
                 mock(ConnectorActionRepository.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
-                currentUser, Clock.systemUTC(), loginDisplays()),
+                currentUser, Clock.systemUTC(), loginDisplays(), mock(HandoffLoginTurns.class)),
             new WorkSubtaskController(reads, access, currentUser),
             new DelegatedAskController(answers, access, currentUser),
             new ArtifactVaultController(null, currentUser, access, autoVault, null, null))

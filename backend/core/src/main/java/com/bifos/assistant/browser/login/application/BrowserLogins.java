@@ -90,7 +90,7 @@ public class BrowserLogins {
 
     /** 카드를 내기 전에 그 화면을 판단한 모델이 사이트가 로그인을 막았다고 보았다. 카드에 남긴다. */
     public void siteBlocked(UUID key, Long userId) {
-        cards.siteBlocked(key, userId);
+        cards.siteBlocked(key, userId, null);
     }
 
 
@@ -864,7 +864,7 @@ public class BrowserLogins {
     public void adopt(UUID key, BrowserKey browserKey, Relogin result) {
         if (result.siteBlocked()) {
             // 카드가 서기 전에 저장한 로그인을 해 보다 막혔다. 넘길 탭이 없어도 카드에 남긴다
-            cards.siteBlocked(key, browserKey.userId());
+            cards.siteBlocked(key, browserKey.userId(), result.site());
         }
         if (result.tab() == null) {
             return;
