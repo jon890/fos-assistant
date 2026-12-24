@@ -1,6 +1,10 @@
 import { expect, test } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
-import { clickAndWaitForResponse, seedTaskKnowledge } from "./helpers.ts";
+import {
+  clickAndWaitForResponse,
+  seedTaskKnowledge,
+  seedTaskProposal,
+} from "./helpers.ts";
 import { expectNoHorizontalOverflow } from "./memory-page.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
@@ -372,7 +376,9 @@ test("사이트의 내 설정을 줄마다 고치고 검토 전 제안을 거두
     });
 
     await page.goto("/memory?knowledge");
-    await page.getByRole("button", { name: site, exact: true }).click();
+    await page
+      .getByRole("button", { name: "example.org", exact: true })
+      .click();
     const item = page.locator(`#task-knowledge-${setting}`);
     await expect(item.getByTestId("overlay-lines")).toContainText(
       "배송 방법: 묶음 배송을 고른다",
@@ -383,8 +389,13 @@ test("사이트의 내 설정을 줄마다 고치고 검토 전 제안을 거두
     await first.getByLabel("고른 것").fill("https://example.org 를 연다");
     const path = new RegExp(`^/api/task-knowledge/${setting}$`);
     const save = item.getByRole("button", { name: "저장", exact: true });
-    const refused = await clickAndWaitForResponse(page, save, "PATCH", path);
-    expect(refused.status()).toBe(400);
+    const refused = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        path.test(new URL(response.url()).pathname),
+    );
+    await save.click();
+    expect((await refused).status()).toBe(400);
     await expect(item.getByRole("alert")).toContainText("웹 주소");
     await first.getByLabel("고른 것").fill("빠른 배송을 고르지 않는다");
     await item.getByRole("button", { name: "줄 더하기" }).click();
