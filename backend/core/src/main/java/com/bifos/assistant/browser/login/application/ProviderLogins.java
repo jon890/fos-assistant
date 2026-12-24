@@ -55,6 +55,10 @@ public class ProviderLogins {
             if (entry.finished) {
                 return LoginCards.state(entry, null);
             }
+            if (entry.reenter) {
+                // 저장할 값을 다시 받는 동안은 화면을 다시 판단하지 않는다. 판단이 끝을 보면 값을 받기 전에 로그인을 마쳐 저장하지 못한다
+                return LoginCards.reenter(entry);
+            }
             if (entry.provider != null) {
                 // 이미 간편 로그인을 따라가는 중이다. 다시 누르지 않고 지금 카드를 읽은 것과 같은 카드를 돌려준다
                 return shown(entry, userId);

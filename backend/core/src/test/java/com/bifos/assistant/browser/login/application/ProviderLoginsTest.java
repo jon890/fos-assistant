@@ -2505,6 +2505,28 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("저장할 값을 다시 넣어 달라는 카드가 떠 있을 때 다른 창에 남은 앞 카드의 간편 로그인을 누르면, 다시 넣는 칸이 그대로 남고 다시 낸 값을 저장한다")
+    void methodWhileReenteringKeepsReenterCard() {
+        when(saved.available()).thenReturn(true);
+        onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));
+        String id = idOf(card(), LABEL);
+        choose(LABEL);
+        logins.screen(OWNER, KEY, "STUCK");
+        pages.put(POPUP, page("https://login.shop.example.com/home", List.of(), List.of()));
+        replaceTarget(POPUP, "https://login.shop.example.com/home");
+        LoginCardState asked = logins.done(OWNER, KEY);
+        assertThat(asked.notice()).isEqualTo("reenter");
+
+        assertThat(providers.method(OWNER, KEY, "STUCK", id)).isEqualTo(asked);
+
+        submitShownOn("example.com");
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).containsExactly("example.com@login.shop.example.com");
+        assertThat(savedUsernames).containsExactly("example.com:" + USER);
+    }
+
+
+    @Test
     @DisplayName("다시 낸 값도 앞 사이트를 보이던 카드의 것이면 또 넣지 않고 까닭을 다시 알린다")
     void refusedReasonIsShownAgain() {
         refusedOnOtherSite();
