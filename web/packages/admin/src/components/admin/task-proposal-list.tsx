@@ -101,6 +101,11 @@ export function TaskProposalList({
                       <span className="text-xs text-muted-foreground">
                         {KIND[proposal.kind]} · {proposal.proposerCount}명
                       </span>
+                      {proposal.sectionChanged ? (
+                        <span className="text-xs text-destructive">
+                          대상 절이 바뀜
+                        </span>
+                      ) : null}
                     </Button>
                   </li>
                 ))}
@@ -195,6 +200,12 @@ function ProposalDetails({
         {proposal.rejectedBefore ? (
           <p className="break-words text-sm text-muted-foreground">
             이전에 버린 제안이에요. {proposal.rejectedReason}
+          </p>
+        ) : null}
+        {proposal.sectionChanged ? (
+          <p className="break-words text-sm text-destructive">
+            제안한 뒤 대상 절이 바뀌었어요. 지금 원문과 견줘 반영하거나 버려
+            주세요.
           </p>
         ) : null}
         <h3 className="text-sm font-medium">제안 원문</h3>
