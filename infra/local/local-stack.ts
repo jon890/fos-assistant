@@ -112,15 +112,15 @@ import {
 import {
   LOCAL_PROVIDERS,
   describeRoute,
-  readRested,
   routeBlocker,
+  routeCheck,
   restProblem,
   restSlotReport,
   setRested,
-  watchReadsRest,
   readStates,
   routeStatus,
   stopWatch,
+  syncPastStaleList,
   syncRoute,
   usesSubscription,
   watchAlive,
@@ -2035,21 +2035,21 @@ async function trySyncModelRoute(): Promise<void> {
  * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
  */
 async function prepareModelRoute(): Promise<void> {
-  stopWatch(routePaths());
-  await trySyncModelRoute();
+  const paths = routePaths();
+  stopWatch(paths);
+  await syncPastStaleList(paths, log, trySyncModelRoute);
   startRouteWatch();
 }
 
 /**
  * 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다.
  * 쉬게 한 provider 가 있으면 감시의 다음 주기를 기다리지 않고 지금 맞추고, 그 설정을 모르는 옛 감시는 바꿔 띄운다.
+ * Claude 범주를 켜지 못한 까닭이 남았을 때도 바꿔 띄워, 고친 뒤의 `up hermes` 가 옛 까닭으로 실패하지 않게 한다.
  */
 export async function ensureModelRoute(): Promise<void> {
-  const paths = routePaths();
-  const resting = Object.keys(readRested(paths.rest)).length > 0;
-  if (!watchAlive(paths) || (resting && !watchReadsRest(paths)))
-    await prepareModelRoute();
-  else if (resting) await trySyncModelRoute();
+  const check = routeCheck(routePaths());
+  if (check === "restart") await prepareModelRoute();
+  else if (check === "sync") await trySyncModelRoute();
 }
 
 /** 모델이 맞지 않아 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */

@@ -30,10 +30,12 @@ import {
   restProblem,
   restSlotReport,
   routeBlocker,
+  routeCheck,
   setRested,
   readRoute,
   routeModel,
   routeStatus,
+  syncPastStaleList,
   syncRoute,
   usesSubscription,
   stopWatch,
@@ -624,6 +626,62 @@ test("처음 값의 모델이 목록에 없으면 다른 모델로 채우지 않
   await s.sync();
   assert.match(JSON.stringify(s.server.enabled), /claude-haiku-5-5/);
   assert.equal(routeBlocker(s.paths), undefined);
+});
+
+test("켜지 못한 까닭이 남았으면 감시가 살아 있어도 다시 맞추고, 옛 목록이 오면 선언을 다시 물을 때까지 기다려 풀린다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], []));
+  const category = (...models: string[]) => [
+    {
+      id: SUBSCRIPTION.id,
+      installable: true,
+      enabled: false,
+      models: claudeModels(...models),
+      tiers: LOCAL_MODEL_TIERS.tiers.map(({ tier }) => ({ tier })),
+    },
+  ];
+  let watching = true;
+  await watchRoute(
+    s.paths,
+    () => {},
+    async () => {},
+    async () => {
+      if (!watching) return;
+      watching = false;
+      assert.equal(routeCheck(s.paths), undefined, "문제가 없으면 그대로 둔다");
+      s.server.table.personal = category("claude-sonnet-5-6");
+      await s.sync();
+      assert.equal(routeCheck(s.paths), "restart");
+      stopWatch(s.paths);
+    },
+  );
+
+  const waits: number[] = [];
+  const settle = (after: string[]) =>
+    syncPastStaleList(
+      s.paths,
+      () => {},
+      () => s.sync(),
+      async (ms) => {
+        waits.push(ms);
+        s.server.table.personal = category(...after);
+      },
+    );
+  await settle(["claude-sonnet-5-6"]);
+  assert.match(
+    routeBlocker(s.paths) ?? "",
+    /claude-haiku-5-5/,
+    "새 목록에도 없으면 그대로 멈춘다",
+  );
+  await settle(["claude-haiku-5-5", "claude-sonnet-5-6"]);
+  assert.equal(routeBlocker(s.paths), undefined);
+  assert.equal(waits.length, 2);
+  assert.ok(
+    waits.every((ms) => ms > 30_000),
+    "Control Plane 이 선언을 들고 있는 30초보다 오래 기다린다",
+  );
+  await settle([]);
+  assert.equal(waits.length, 2, "문제가 없으면 기다리지 않는다");
 });
 
 test("Control Plane 이 Claude 범주의 처음 값을 거절하면 조용히 넘기지 않고 까닭을 남겨 멈춘다", async (t) => {

@@ -836,6 +836,41 @@ export function watchReadsRest(paths: RoutePaths): boolean {
   return pid !== undefined && read(restAwareFile(paths)) === pid;
 }
 
+/**
+ * 띄우기나 회귀 실행 앞에 할 일이다. `restart` 는 감시를 지금 코드로 바꿔 띄우며 맞추고, `sync` 는 맞추기만 한다.
+ * Claude 범주를 켜지 못한 까닭이 남았으면 바꿔 띄운다. 이미 고쳤을 수 있고, 도는 감시는 옛 처음 값을 들고 있을 수 있다.
+ */
+export function routeCheck(paths: RoutePaths): "restart" | "sync" | undefined {
+  const resting = Object.keys(readRested(paths.rest)).length > 0;
+  if (
+    !watchAlive(paths) ||
+    (resting && !watchReadsRest(paths)) ||
+    readRoute(paths).categoryProblem
+  )
+    return "restart";
+  return resting ? "sync" : undefined;
+}
+
+/** Control Plane 이 provider 선언을 다시 묻는 간격(ModelProviderDeclarations.REFRESH_INTERVAL 30초)보다 조금 길다. */
+const DECLARATION_REFRESH_MS = 31_000;
+
+/**
+ * 한 번 맞추고, Claude 범주를 켜지 못한 까닭이 남으면 선언을 다시 물을 때까지 기다려 한 번 더 맞춘다.
+ * Hermes 만 다시 만든 직후에는 Control Plane 이 그 전에 읽은 모델 목록을 주기 때문이다.
+ */
+export async function syncPastStaleList(
+  paths: RoutePaths,
+  log: (message: string) => void,
+  sync: () => Promise<void>,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<void> {
+  await sync();
+  if (!readRoute(paths).categoryProblem) return;
+  log("Control Plane 이 옛 모델 목록을 들고 있을 수 있어 31초 뒤 다시 맞춘다");
+  await wait(DECLARATION_REFRESH_MS);
+  await sync();
+}
+
 /** 감시를 멈춘다. 감시는 표식이 자기 것이 아니면 스스로 끝나므로 프로세스를 죽이지 않는다. */
 export function stopWatch(paths: RoutePaths): void {
   rmSync(watchFile(paths), { force: true });
