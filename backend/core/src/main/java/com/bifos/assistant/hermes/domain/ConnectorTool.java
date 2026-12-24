@@ -29,17 +29,29 @@ import java.util.Map;
  * "replace"}). 대시보드 plugin 은 선언한 도구에만 내고, 응답에 없거나 {@code "replace"} 가 아니면 거짓이다. 거짓이면 앞 줄이 저마다
  * 남을 뿐이다
  * @param controlPlaneOnly Control Plane 에서만 부를 수 있는 도구인가
+ * @param secretArguments 기록과 로그에서 값을 가릴 인자의 이름(ADR-20261225 / plugin-secret-arguments). 배열과 객체 안의 같은 이름도
+ * 뜻한다. 선언하지 않았으면 빈 목록이고, 선언을 읽을 수 없으면 null 이다
  */
 public record ConnectorTool(
     String name, String risk, String approval, String title, Boolean grant, List<String> identifiers, String description,
     Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant, boolean attendedOnly,
-    boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly) {
+    boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly, List<String> secretArguments) {
 
     public ConnectorTool {
         description = ConnectorToolDescription.read(description);
         summary = ConnectorToolDescription.read(summary);
         identifiers = identifiers == null ? List.of() : List.copyOf(identifiers);
         argLabels = ConnectorArgumentLabels.read(argLabels);
+        secretArguments = secretArguments == null ? null : List.copyOf(secretArguments);
+    }
+
+
+    /** 비밀 인자를 선언하지 않은 도구다. */
+    public ConnectorTool(String name, String risk, String approval, String title, Boolean grant, List<String> identifiers,
+        String description, Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant,
+        boolean attendedOnly, boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly) {
+        this(name, risk, approval, title, grant, identifiers, description, argLabels, summary, outbound, conversationGrant,
+            attendedOnly, paymentContext, replacesPending, controlPlaneOnly, List.of());
     }
 
 

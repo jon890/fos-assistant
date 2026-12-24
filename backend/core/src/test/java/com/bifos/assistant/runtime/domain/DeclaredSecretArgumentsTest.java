@@ -1,0 +1,56 @@
+package com.bifos.assistant.runtime.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 플러그인이 비밀로 선언한 인자가 작업 기록과 실패한 인자의 가림에서 사라지는지 본다. 값은 모두 지어낸 것이다. */
+class DeclaredSecretArgumentsTest {
+    private static final Set<String> DECLARED = Set.of("approvalNumber", "transactionNumber");
+
+
+    @Test
+    @DisplayName("이름이 같은 칸을 맨 위와 배열, 객체 안에서 모두 가리고 값의 종류와 상관없이 표시만 남긴다")
+    void masksEveryDepth() {
+        String args = """
+            {"approvalNumber":"00112233","rows":[{"memo":"점심","approvalNumber":44556677}],
+             "box":{"in":[{"transactionNumber":["9988"]}]}}""";
+        String expected = "{\"approvalNumber\":\"[가림]\",\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"[가림]\"}],"
+            + "\"box\":{\"in\":[{\"transactionNumber\":\"[가림]\"}]}}";
+
+        assertThat(ToolDetailRedactor.redactArguments(args, Set.of(), DECLARED)).isEqualTo(expected);
+        assertThat(ToolDetailRedactor.redactFailedArguments(args, "mcp__demo__submit", DECLARED)).isEqualTo(expected);
+    }
+
+
+    @Test
+    @DisplayName("밑줄이나 대소문자가 다른 이름과 글로 넣은 JSON 안의 칸도 가린다")
+    void masksMisspelledAndStringifiedArguments() {
+        assertThat(DeclaredSecretArguments.mask("{\"approval_number\":\"00112233\"}", DECLARED)).isEqualTo("{\"approval_number\":\"[가림]\"}");
+        assertThat(DeclaredSecretArguments.mask("{\"rows\":\"[{\\\"approvalNumber\\\":\\\"00112233\\\"}]\"}", DECLARED))
+            .contains("approvalNumber", "[가림]").doesNotContain("00112233");
+        assertThat(DeclaredSecretArguments.mask("{\"rows\":\"[{approvalNumber: 00112233\"}", DECLARED)).isEqualTo("{\"rows\":\"[가림]\"}");
+    }
+
+
+    @Test
+    @DisplayName("JSON 으로 끝까지 읽지 못한 인자는 통째로 가린다")
+    void masksUnreadableArguments() {
+        for (String args : new String[] {"{\"approvalNumber\":\"0011", "00112233", "{\"a\":1} 00112233", ""}) {
+            assertThat(DeclaredSecretArguments.mask(args, DECLARED)).as(args).isEqualTo("[가림]");
+        }
+    }
+
+
+    @Test
+    @DisplayName("선언이 없으면 받은 글을 그대로 두고, 선언이 있어도 다른 칸은 바꾸지 않는다")
+    void keepsOtherArguments() {
+        String args = "{ \"memo\" : \"점심\" }";
+
+        assertThat(DeclaredSecretArguments.mask(args, Set.of())).isSameAs(args);
+        assertThat(DeclaredSecretArguments.mask(null, DECLARED)).isNull();
+        assertThat(DeclaredSecretArguments.mask("{\"memo\":\"[1, 2]\",\"n\":1}", DECLARED)).isEqualTo("{\"memo\":\"[1, 2]\",\"n\":1}");
+    }
+}

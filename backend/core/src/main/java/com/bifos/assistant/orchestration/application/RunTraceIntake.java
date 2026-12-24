@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
+import com.bifos.assistant.orchestration.application.port.PluginSecretArguments;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
@@ -39,7 +40,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>오류 글은 받을 때 그 실행의 가림 범위로 가린다. 범위는 맡긴 실행의 사건 스트림({@code ChildRunEvents.detailScope})과 같다.
  * 실패한 호출의 인자는 범위와 상관없이 비밀값, 식별자, 개인 식별 값 형식만 가린다({@link ToolDetailRedactor#redactFailedArguments}). 원문은 로그에도
- * 남기지 않는다(스펙 run-trace REQ6). 실행에 붙인 실패는 가린 인자와 오류 요약을 WARN 한 줄로 남긴다.
+ * 남기지 않는다(스펙 run-trace REQ6). 플러그인 도구는 비밀이라고 선언한 인자도 가리고, 선언을 찾지 못하면 인자를 통째로 가린다(ADR-20261225 /
+ * plugin-secret-arguments). 실행에 붙인 실패는 가린 인자와 오류 요약을 WARN 한 줄로 남긴다.
  *
  * <p>호출 번호가 있는 기록은 실행을 찾기 전에 {@link PluginCallEnded} 사건으로도 낸다. 하위 에이전트 session 의 기록도 낸다. 화면 넘기기가
  * 그 플러그인의 다음 호출이 끝났는지 본다(docs/features/chat/mobile-default-chat/design.md 「플러그인 성공으로 닫기」).
@@ -61,11 +63,18 @@ public class RunTraceIntake {
     private final ApplicationEventPublisher events;
     private final LoginJudgeExecutions judges;
     private final ModelTraceWriter modelTraces;
+    private final PluginSecretArguments secretArguments;
 
     /**
      * Hermes 와 Control Plane 의 시계 차이를 감안하는 폭이다. turn 경계에 걸린 기록은 후보가 둘이 되어 버려진다.
      */
     static final Duration CLOCK_TOLERANCE = Duration.ofSeconds(1);
+
+    /** Hermes 가 MCP 도구의 등록 이름에 붙이는 앞부분이다. */
+    private static final String MCP_PREFIX = "mcp__";
+
+    /** Control Plane 자신의 MCP 도구가 갖는 등록 이름의 앞부분이다. 플러그인 도구가 아니다. */
+    private static final String CONTROL_PLANE_PREFIX = "mcp__fos_assistant__";
 
     private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
@@ -220,14 +229,38 @@ public class RunTraceIntake {
         }
         ToolDetailScope scope = ToolDetailScope.prefixes(prefixes(execution));
         String summary = ToolDetailRedactor.redactError(
-            record.errorMessage(), record.toolName(), scope, afterConnector(execution, scope, record));
+            record.errorMessage(), record.toolName(), pluginTool(record.toolName(), scope) ? ToolDetailScope.ALL : scope,
+            afterConnector(execution, scope, record));
         return new ToolTrace(
             record.toolName(),
             record.durationMs(),
             errorType(record.errorType()),
             summary,
             record.describedToolNames(),
-            ToolDetailRedactor.redactFailedArguments(record.arguments(), record.toolName()));
+            failedArguments(record, scope));
+    }
+
+
+    /**
+     * 실패한 호출의 가린 인자다. 저장과 WARN 로그가 이 값 하나를 함께 쓴다.
+     *
+     * <p>중계 도구({@code tool_call})의 인자에는 어느 플러그인의 것인지 확인하지 못한 안쪽 인자가 들어 있어 선언을 찾지 못한 것으로 다룬다.
+     */
+    private String failedArguments(ToolTraceRecord record, ToolDetailScope scope) {
+        String tool = record.toolName();
+        boolean bridge = ExecutionEvent.BRIDGE_TOOL.equals(tool);
+        if (record.arguments() == null || record.arguments().isBlank() || !bridge && !pluginTool(tool, scope)) {
+            return ToolDetailRedactor.redactFailedArguments(record.arguments(), tool);
+        }
+        return (bridge ? Optional.<Set<String>>empty() : secretArguments.of(tool))
+            .map(secrets -> ToolDetailRedactor.redactFailedArguments(record.arguments(), tool, secrets))
+            .orElse(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN);
+    }
+
+
+    /** 플러그인 도구인가. 플러그인을 뗀 뒤에 온 기록도 가리도록 붙은 플러그인만 보지 않고 Control Plane 밖의 MCP 도구를 모두 센다. */
+    private static boolean pluginTool(String tool, ToolDetailScope scope) {
+        return scope.hides(tool) || tool != null && tool.startsWith(MCP_PREFIX) && !tool.startsWith(CONTROL_PLANE_PREFIX);
     }
 
 

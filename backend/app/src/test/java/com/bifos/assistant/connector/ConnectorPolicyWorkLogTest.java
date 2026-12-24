@@ -94,6 +94,7 @@ class ConnectorPolicyWorkLogTest {
     private static final String DEMO = "demo-notes";
     private static final String WRITE = "write_note";
     private static final String MAIL = "mail_note";
+    private static final String SUBMIT = "submit_rows";
     private static final String ARGS = "{\"text\":\"안녕\",\"password\":\"hunter2-secret\"}";
 
     private static final ConnectorManifest DECLARING = new ConnectorManifest(
@@ -107,7 +108,9 @@ class ConnectorPolicyWorkLogTest {
         List.of(
             new ConnectorTool("list_scopes", "READ", "none", null, null, List.of(), null, Map.of(), false),
             new ConnectorTool(WRITE, "WRITE", "required", "메모 쓰기", true, List.of(), null, Map.of(), false, true),
-            new ConnectorTool(MAIL, "WRITE", "required", "메모 보내기", false, List.of(), null, Map.of(), true)));
+            new ConnectorTool(MAIL, "WRITE", "required", "메모 보내기", false, List.of(), null, Map.of(), true),
+            new ConnectorTool(SUBMIT, "WRITE", "none", "거래 넣기", null, List.of(), null, Map.of(), null, false, null, false, false, false, false,
+                List.of("approvalNumber"))));
 
     @Autowired
     ConnectorPolicyService policies;
@@ -247,6 +250,19 @@ class ConnectorPolicyWorkLogTest {
         events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, true));
 
         assertThat(resultOf(hooked.getFirst())).isEqualTo("DONE");
+    }
+
+
+    @Test
+    @DisplayName("플러그인이 비밀로 선언한 인자는 배열 안에 있어도 쓰기 작업 기록에 표시만 남는다")
+    void declaredSecretArgumentIsHiddenInWorkLog() {
+        String args = "{\"rows\":[{\"memo\":\"점심\",\"approvalNumber\":\"00112233\"}]}";
+
+        ConnectorPolicyAnswer allowed = policies.decide(PROFILE, root, root, "call_" + UUID.randomUUID(), "mcp__demo__" + SUBMIT, SUBMIT, args);
+
+        assertThat(allowed.allowed()).isTrue();
+        assertThat(rows()).singleElement().satisfies(row -> assertThat(opened(row))
+            .contains("점심", "approvalNumber", "[가림]").doesNotContain("00112233"));
     }
 
 
