@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ScreenCdp, connectBrowser } from "../service/stream-cdp.ts";
-import { lastWords, LiveBrowser, SHOP } from "./live-browser.ts";
+import { lastWords, LiveBrowser, SHOP, until } from "./live-browser.ts";
 
 test("종료 까닭의 오류 출력에는 주소의 계정과 쿼리, 조각을 담지 않는다", () => {
   assert.equal(
@@ -57,6 +57,15 @@ test(
     live.pages.set("/frame", "<iframe></iframe>");
     const tab = await live.create(SHOP + "frame");
     await live.create("about:blank");
+    await until(
+      () =>
+        live.evaluate(
+          tab,
+          "location.pathname === '/frame' && document.readyState === 'complete' && frames.length === 1",
+        ) as Promise<boolean>,
+      10_000,
+      "끼운 화면까지 열림",
+    );
     await live.inject(tab, "setTimeout(()=>frames[0].alert('x'),0)");
     await live.shown(tab);
     await live.close(tab);
