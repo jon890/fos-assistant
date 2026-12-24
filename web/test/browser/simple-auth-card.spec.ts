@@ -141,7 +141,7 @@ test("앱을 고르고 화면이 묻는 칸을 채워 인증을 요청하면 승
   await expect(card).toContainText("본인 정보를 저장했어요");
   await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "DONE" }]);
-  await expect(page.getByTestId("user-message").last()).toContainText(
+  await expect(page.getByTestId("assistant-message").last()).toContainText(
     "간편인증을 마쳤어요",
   );
 });

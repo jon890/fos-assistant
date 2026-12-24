@@ -84,7 +84,6 @@ function PreviewBody({ item, name }: { item: VaultItem; name: string }) {
   const kind = filePreview(item.path, item.byteSize);
   if (kind === "html")
     return (
-      // 에이전트가 만든 HTML 은 흰 바탕을 전제로 하므로 토큰이 아니라 bg-white 를 그대로 둔다.
       // 보관본 안의 파일 주소로 열어 HTML 이 상대 주소로 부르는 사진과 스타일도 같은 보관본에서 읽는다.
       <iframe
         key={item.id}
@@ -92,6 +91,7 @@ function PreviewBody({ item, name }: { item: VaultItem; name: string }) {
         sandbox={FRAME_SANDBOX}
         src={vaultFileUrl(item.id, item.path)}
         data-testid="my-file-frame"
+        // oxlint-disable-next-line fos/theme-colors -- 에이전트가 만든 HTML 은 흰 바탕을 전제로 한다
         className="min-h-0 w-full flex-1 border-0 bg-white"
       />
     );

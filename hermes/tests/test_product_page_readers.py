@@ -37,7 +37,7 @@ class ProductPageReadersTest(PluginFixture):
                 _extract_scrape_payload=lambda result: result.get("data", result),
             ),
             "plugins.web.keyless_mcp": self.keyless,
-            "tools.url_safety": SimpleNamespace(async_is_safe_url=self.safe),
+            "utils.url_safety": SimpleNamespace(async_is_safe_url=self.safe),
             "tools.web_tools_extract": SimpleNamespace(_validate_extract_urls=self.validate),
             "tools.website_policy": SimpleNamespace(check_website_access=self.website_policy),
             "httpx": SimpleNamespace(AsyncClient=self.client, RequestError=OSError, TimeoutException=TimeoutError),
@@ -64,6 +64,15 @@ class ProductPageReadersTest(PluginFixture):
             yield json.dumps(body).encode()
 
         yield SimpleNamespace(status_code=status, headers={}, aiter_raw=raw)
+
+    def test_address_check_calls_the_old_name_when_the_new_one_is_absent(self):
+        """새 이름이 없는 버전에서는 주소 안전 검사가 옛 이름의 모듈을 부른다."""
+        old = AsyncMock(return_value=True)
+        with patch.dict(sys.modules, {"utils.url_safety": None,
+                                      "tools.url_safety": SimpleNamespace(async_is_safe_url=old)}):
+            self.assertEqual(PAGE, asyncio.run(self.tool._check_url(PAGE)))
+        old.assert_awaited_once_with(PAGE)
+        self.safe.assert_not_awaited()
 
     def firecrawl(self, *, url=FINAL, status=200):
         return 200, {"success": True, "data": {"metadata": {"url": url, "statusCode": status}, "rawHtml": HTML}}

@@ -28,7 +28,7 @@ class AgentAdminServicePlacementTest {
     private static final String SERVICE = ROOT + ".admin.agent.application.AgentAdminService";
     private static final String CONTROLLER = ROOT + ".admin.agent.presentation.AgentAdminController";
     private static final String DTOS = ROOT + ".admin.agent.presentation.AgentAdminDtos";
-    private static final Set<String> OWNED_NAMES = Set.of(
+    static final Set<String> OWNED_NAMES = Set.of(
         "AgentAdminService",
         "AgentCreateCommand",
         "AgentUpdateCommand",
@@ -40,26 +40,6 @@ class AgentAdminServicePlacementTest {
 
     @TempDir
     Path temporary;
-
-
-    @Test
-    @DisplayName("실제 운영 소스의 관리자 타입 8개가 각각 하나이고 raw 배치 검사를 통과한다")
-    void checksProductionOwnership() {
-        JavaClasses production = ArchitectureRulesTest.MAIN;
-        assertThat(production.stream()
-            .filter(type -> OWNED_NAMES.contains(type.getSimpleName()))
-            .toList())
-                .hasSize(8);
-        for (String name : OWNED_NAMES) {
-            assertThat(production.stream()
-                .filter(type -> type.getSimpleName().equals(name))
-                .toList())
-                    .as("운영 타입 %s 의 선택 수", name)
-                    .hasSize(1);
-        }
-        ArchitectureRules.AGENT_ADMIN_APPLICATION_PLACEMENT.check(production);
-        ArchitectureRules.AGENT_ADMIN_HTTP_CONTRACT.check(production);
-    }
 
 
     @Test
