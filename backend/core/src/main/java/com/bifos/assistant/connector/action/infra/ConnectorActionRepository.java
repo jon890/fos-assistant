@@ -91,6 +91,14 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     boolean existsOpenHandoffSince(@Param("userId") Long userId, @Param("since") Instant since);
 
 
+    /** 그 사용자가 {@code since} 뒤에 시작한 결제 묶음의 첫 줄이다. 브라우저 자동 중지가 끝나지 않은 결제가 있는지 볼 때 쓴다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.paymentRootId = a.id and a.paymentFlow is not null and a.createdAt >= :since
+            """)
+    List<ConnectorAction> findPaymentRootsSince(@Param("userId") Long userId, @Param("since") Instant since);
+
+
     /**
      * 그 사용자의 살아 있는 사람 기다림 승인이 {@code since} 뒤에 처음 멈춘 것이 있는가. 브라우저 자동 중지가 사람을 기다리는지 볼 때
      * 쓴다(browser-cowork spec REQ1). 그 전에 멈춘 줄의 탭은 다시 켜진 브라우저에 없다.

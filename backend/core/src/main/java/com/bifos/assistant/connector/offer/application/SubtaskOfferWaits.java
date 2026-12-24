@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -76,12 +77,25 @@ public class SubtaskOfferWaits {
     /** 이 일이 읽은 주문서가 아직 같은 화면에서 결제 승인을 기다리는가. */
     @Transactional(readOnly = true)
     public boolean waitingForPayment(Long userId, Long subtaskId, Long rootId, Instant since) {
+        return waitingSheets(userId, since)
+            .anyMatch(draft -> rootId != null ? rootId.equals(draft.rootId())
+                : executions.findById(draft.executionId()).filter(origin -> Objects.equals(origin.subtaskId(), subtaskId)).isPresent());
+    }
+
+
+    /** 그 사용자가 고를 상품이나 구매 선택 카드, 승인할 주문서가 {@code since} 뒤에 생겨 기다리는가. 브라우저 자동 중지가 쓴다. */
+    @Transactional(readOnly = true)
+    public boolean waitingForPerson(Long userId, Instant since) {
+        return offers.existsByUserIdAndStatusAndExpiresAtAfterAndCreatedAtGreaterThanEqual(userId, OfferStatus.OPEN, clock.instant(), since)
+            || waitingSheets(userId, since).findAny().isPresent();
+    }
+
+
+    private Stream<CheckoutDraft> waitingSheets(Long userId, Instant since) {
         return offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
             .flatMap(offer -> draft(offer).stream())
             .filter(draft -> draft.sheet() != null && !draft.ended() && clock.instant().isBefore(draft.expiry())
-                && !draft.screenObservedAt().isBefore(since))
-            .anyMatch(draft -> rootId != null ? rootId.equals(draft.rootId())
-                : executions.findById(draft.executionId()).filter(origin -> Objects.equals(origin.subtaskId(), subtaskId)).isPresent());
+                && !draft.screenObservedAt().isBefore(since));
     }
 
 

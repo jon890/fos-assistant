@@ -30,6 +30,16 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
         @Param("since") Instant since);
 
 
+    /** 그 사용자가 {@code since} 뒤에 받고 아직 답하지 않은 질문이 있는가. 그만뒀거나 끝난 하위 작업의 질문은 답할 수 없어 세지 않는다. */
+    @Query("""
+            select count(e) > 0 from AgentExecution e
+            where e.userId = :userId and e.status <> 'FAILED' and e.ask.askedAt >= :since and e.ask.answeredAt is null and e.ask.text is not null
+              and (e.subtaskId is null or exists (select s.id from DelegatedSubtask s
+                    where s.id = e.subtaskId and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT')))
+            """)
+    boolean existsOpenSince(@Param("userId") Long userId, @Param("since") Instant since);
+
+
     /** 질문을 적는다. 이미 질문을 올린 실행이면 바꾸지 않고 0 이다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
