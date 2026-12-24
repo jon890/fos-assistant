@@ -379,11 +379,6 @@ public enum ErrorCode {
     CONNECTOR_APPLY_SCHEDULED(HttpStatus.CONFLICT),
     /** 없는 알림과 남의 알림을 같은 응답으로 숨긴다. 번호를 훑어 남의 것이 있는지 알아낼 수 없게 한다(ADR-070). */
     NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND),
-    /**
-     * 지금 화면에서 숨기거나 미루거나 사건을 남기려 한 항목이 요청자의 지금 후보에 없다. 남의 항목과 없는 항목을 같은 응답으로
-     * 숨긴다. 볼 수 있던 것만 숨길 수 있다.
-     */
-    ATTENTION_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 없는 할 일과 남의 할 일을 같은 응답으로 숨긴다(ADR-073). */
     FOLLOW_UP_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 할 일 화면 추천 탭에서 시작하려는 비서 제안이 요청자의 그날 카드에 없다. 남의 번호와 없는 번호를 같은 응답으로 숨긴다(ADR-20261208 / task-suggestions). */

@@ -190,20 +190,6 @@ public class IntegrationTestDoubles {
     }
 
 
-    /** 후보를 내지 않는다. 기본은 읽기도 실패하지 않는다. */
-    @Bean
-    AttentionTestCandidates.FailingCandidates failingAttentionCandidates() {
-        return new AttentionTestCandidates.FailingCandidates();
-    }
-
-
-    /** 후보를 내지 않고 읽은 횟수만 센다. */
-    @Bean
-    AttentionTestCandidates.ReadCountingCandidates readCountingAttentionCandidates() {
-        return new AttentionTestCandidates.ReadCountingCandidates();
-    }
-
-
     /** 링크 사진 받기의 바깥 웹이다. 테스트마다 비운다. */
     @Bean
     FakeLinkImageWeb fakeLinkImageWeb() {
