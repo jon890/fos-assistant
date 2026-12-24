@@ -229,14 +229,14 @@ class UserBrowserSweeperTest {
 
 
     @Test
-    @DisplayName("사람을 기다리면 식사하고 돌아올 1시간이 지나도 끄지 않고 2시간이 지나면 끈다(2026-12-24 결제 창이 사라진 일)")
+    @DisplayName("사람을 기다리면 50분을 쓰지 않아도 끄지 않고 1시간이 지나면 끈다(2026-12-24 결제 창이 사라진 일)")
     void holdsBrowserWhileWaitingForPerson() {
         Long held = running(201L);
         Long expired = running(202L);
         waiting.add(201L);
         waiting.add(202L);
-        ageActivity(held, Duration.ofMinutes(60));
-        ageActivity(expired, Duration.ofMinutes(121));
+        ageActivity(held, Duration.ofMinutes(50));
+        ageActivity(expired, Duration.ofMinutes(61));
 
         sweeper.sweep();
 

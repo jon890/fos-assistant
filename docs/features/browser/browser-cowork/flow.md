@@ -75,7 +75,7 @@ flowchart TD
 
 ## 사람을 기다리는 동안 브라우저 유지
 
-브라우저 자동 중지가 끄기 전에 그 사용자가 사람을 기다리는지 묻는다. 기다리면 유휴 기준을 `assistant.browser.idle-timeout` 대신 `assistant.browser.wait-hold-timeout`(기본 2시간)으로 본다.
+브라우저 자동 중지가 끄기 전에 그 사용자가 사람을 기다리는지 묻는다. 기다리면 유휴 기준을 `assistant.browser.idle-timeout` 대신 `assistant.browser.wait-hold-timeout`(기본 1시간)으로 본다.
 규칙의 원본은 [사용자 브라우저 흐름](../user-browser/flow.md) 의 "상태 전이" 다.
 
 | 기다림 | 세는 조건 |
