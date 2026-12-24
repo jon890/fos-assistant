@@ -446,23 +446,29 @@ public class MemoryMerges {
     /**
      * 되돌리기가 복원할 본문의 {@code [[key]]} 가운데 합쳐 지워진 문서를 가리키는 것을 지금 문서의 key 로 바꿔 낸다. 지금 풀리는 key 와 이을 문서를 찾지 못한 key 는 그대로
      * 둔다. 버전 기록의 본문은 고치지 않는다.
+     *
+     * @param retiredAt 그 본문이 쓰이지 않게 된 때. 이보다 앞서 확정된 합치기는 따라가지 않는다. 확정할 때 쓰던 본문의 연결은 {@link #relink} 가 이미 고쳤으므로, 그
+     * 뒤에도 남은 옛 key 는 같은 key 를 다시 쓴 다른 문서를 가리킨다
      */
-    String followMergedKeys(Long userId, String content) {
+    String followMergedKeys(Long userId, String content, Instant retiredAt) {
         return KnowledgeDocuments.LINK.matcher(content).replaceAll(link -> Matcher.quoteReplacement(
-            settledKeyOf(userId, link.group(1)).map(key -> "[[" + key + "]]").orElse(link.group())));
+            settledKeyOf(userId, link.group(1), retiredAt).map(key -> "[[" + key + "]]").orElse(link.group())));
     }
 
 
-    /** 그 옛 key 의 문서가 합쳐 지워졌으면 이어지는 문서의 key 를 낸다. 그 key 를 쓰는 문서나 되돌릴 수 있는 합치기 대기가 있으면 비어 있다. */
-    private Optional<String> settledKeyOf(Long userId, String oldKey) {
+    /**
+     * 그 옛 key 의 문서가 그 시각 뒤에 합쳐 지워졌으면 이어지는 문서의 key 를 낸다. 같은 key 의 문서가 여러 번 합쳐 지워졌으면 그 시각 바로 다음 것이 본문이 가리키던
+     * 문서다. 그 key 를 쓰는 문서나 되돌릴 수 있는 합치기 대기가 있으면 비어 있다.
+     */
+    private Optional<String> settledKeyOf(Long userId, String oldKey, Instant retiredAt) {
         boolean resolvable = memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, userId, oldKey).stream()
             .anyMatch(row -> MemoryTopics.personal(row) || mergedInto(row).isPresent());
         if (resolvable) {
             return Optional.empty();
         }
         return texts.mergedKeyFingerprint(userId, oldKey)
-            .flatMap(fingerprint -> revisions.findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithOrderByChangedAtDescIdMemoryIdDesc(
-                userId, MemoryChangeType.DELETED, OLD_KEY_INFIX + fingerprint))
+            .flatMap(fingerprint -> revisions.findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithAndChangedAtAfterOrderByChangedAtAscIdMemoryIdAsc(
+                userId, MemoryChangeType.DELETED, OLD_KEY_INFIX + fingerprint, retiredAt))
             .flatMap(MemoryMerges::targetIdOf)
             .flatMap(this::keyedDocumentFrom)
             .map(Memory::documentKey);

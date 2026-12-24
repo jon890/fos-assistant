@@ -24,9 +24,9 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     long countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(Long ownerUserId, String reason, Instant since);
 
 
-    /** 그 사용자의 그 종류 버전 가운데 까닭이 그 글로 끝나는 가장 최근 것이다. 합쳐 지운 옛 key 가 어느 문서로 이어졌는지 지문으로 찾는다. */
-    Optional<MemoryRevision> findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithOrderByChangedAtDescIdMemoryIdDesc(
-        Long ownerUserId, MemoryChangeType changeType, String reason);
+    /** 그 사용자의 그 종류 버전 가운데 까닭이 그 글로 끝나고 그 시각 뒤에 남은 첫 번째 것이다. 합쳐 지운 옛 key 가 어느 문서로 이어졌는지 지문으로 찾는다. */
+    Optional<MemoryRevision> findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithAndChangedAtAfterOrderByChangedAtAscIdMemoryIdAsc(
+        Long ownerUserId, MemoryChangeType changeType, String reason, Instant after);
 
 
     /**

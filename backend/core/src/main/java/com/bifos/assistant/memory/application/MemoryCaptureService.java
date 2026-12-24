@@ -306,7 +306,7 @@ public class MemoryCaptureService {
             throw conflict("an unreadable revision is not restored here");
         }
         // 이전 버전을 남긴 뒤 합쳐 지워진 문서의 연결은 지금 문서로 잇는다
-        memoryService.revise(user, memory, merges.followMergedKeys(user.id(), before.content()), before.summary(), before.retrieval());
+        memoryService.revise(user, memory, merges.followMergedKeys(user.id(), before.content(), before.changedAt()), before.summary(), before.retrieval());
         for (MemoryCapture row : rows) {
             row.undo(clock.instant());
             captures.save(row);
@@ -378,7 +378,7 @@ public class MemoryCaptureService {
             throw conflict("an unreadable revision is not restored here");
         }
         // 이전 버전을 남긴 뒤 합쳐 지워진 문서의 연결은 지금 문서로 잇는다
-        memoryService.revise(user, memory, merges.followMergedKeys(user.id(), before.content()), before.summary(), before.retrieval());
+        memoryService.revise(user, memory, merges.followMergedKeys(user.id(), before.content(), before.changedAt()), before.summary(), before.retrieval());
     }
 
 
