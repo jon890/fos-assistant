@@ -84,11 +84,6 @@
       "count": 4
     }
   },
-  "connectors/tossinvest/src/briefing-common.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
   "connectors/tossinvest/src/financial-transport.ts": {
     "typescript/no-explicit-any": {
       "count": 1
@@ -99,19 +94,9 @@
       "count": 1
     }
   },
-  "connectors/tossinvest/tests/account-tools.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
   "connectors/tossinvest/tests/conditional-boundary-fixture.ts": {
     "typescript/no-explicit-any": {
       "count": 4
-    }
-  },
-  "connectors/tossinvest/tests/conditional-read-tools.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 3
     }
   },
   "connectors/tossinvest/tests/conditional-response-boundary.test.ts": {
@@ -144,16 +129,6 @@
       "count": 7
     }
   },
-  "connectors/tossinvest/tests/order-read-stdio.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "connectors/tossinvest/tests/order-read-tools.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 9
-    }
-  },
   "connectors/tossinvest/tests/trading-review.test.ts": {
     "typescript/no-explicit-any": {
       "count": 4
@@ -162,11 +137,6 @@
   "connectors/tossinvest/tests/trading.test.ts": {
     "typescript/no-explicit-any": {
       "count": 11
-    }
-  },
-  "connectors/tossinvest/tests/transaction-tools.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 4
     }
   },
   "scripts/ci/browser-ci.test.ts": {
