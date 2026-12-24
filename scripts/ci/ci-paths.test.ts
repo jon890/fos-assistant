@@ -1220,16 +1220,21 @@ test("건너뛴 검사도 이름에 식이 보이지 않고 각 브라우저 sha
 });
 
 test("브라우저 실행 명령과 폭별 필수 검사가 같은 shard 수를 쓴다", () => {
-  const work = workflowJobs().get(BROWSER_SHARDS[0])!;
-  const shard = "\${{ env.BROWSER_SHARD_NUMBER }}/" + SHARDS;
+  const jobs = workflowJobs();
+  const work = jobs.get(BROWSER_SHARDS[0])!;
+  const shard =
+    "\${{ env.BROWSER_SHARD_NUMBER }}/\${{ env.BROWSER_SHARD_COUNT }}";
   assert.ok(work.includes(`BROWSER_SHARD: ${shard}\n`));
   assert.ok(work.includes(`--shard=${shard}\n`));
   for (const { shards } of REQUIRED.filter((entry) => entry.shards)) {
-    assert.equal(
-      BROWSER_SHARDS.filter((job) => job.startsWith(`browser-${shards}-`))
-        .length,
-      SHARDS,
+    const ids = [...jobs.keys()].filter((job) =>
+      job.startsWith(`browser-${shards}-shard-`),
     );
+    assert.equal(ids.length, SHARDS[shards!]);
+    for (const [index, id] of ids.entries()) {
+      const env = `      BROWSER_PROJECT: ${shards}\n      BROWSER_SHARD_NUMBER: "${index + 1}"\n      BROWSER_SHARD_COUNT: "${SHARDS[shards!]}"\n`;
+      assert.ok(jobs.get(id)!.includes(env), `${id} 의 폭과 번호, 나눈 수`);
+    }
   }
 });
 

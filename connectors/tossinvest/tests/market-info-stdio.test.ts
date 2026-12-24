@@ -1,4 +1,5 @@
 import { OFFICIAL_OPENAPI_URL } from "../scripts/official-openapi.ts";
+import { successExamples, type OfficialDocument } from "./official-document.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -15,7 +16,9 @@ import { FakeToss, credentials, expectFailure, json, tool } from "./support.ts";
 const buildBundle = (outdir: string) =>
   buildPluginBundle(join(import.meta.dir, ".."), outdir);
 
-const canonical = JSON.parse(readFileSync(OFFICIAL_OPENAPI_URL, "utf8"));
+const canonical: OfficialDocument = JSON.parse(
+  readFileSync(OFFICIAL_OPENAPI_URL, "utf8"),
+);
 const cases = [
   [
     "/api/v1/exchange-rate",
@@ -50,23 +53,19 @@ test("빌드한 stdio 서버는 SDK와 raw JSON-RPC에서 시세·시장 7 opera
   const bundle = join(directory, "tossinvest-mcp.js");
   const client = new Client({ name: "market-stdio-test", version: "1.0" });
   const responses = cases.map(
-    ([path]) =>
-      Object.values(
-        canonical.paths[path].get.responses["200"].content["application/json"]
-          .examples as Record<string, { value: any }>,
-      )[0]!.value,
+    ([path]) => Object.values(successExamples(canonical, path))[0]!.value,
   );
   const missingRate =
-    canonical.paths[cases[0][0]].get.responses["404"].content[
+    canonical.paths[cases[0][0]]!.get!.responses["404"]!.content[
       "application/json"
-    ].examples.exchangeRateNotFound.value;
+    ]!.examples!.exchangeRateNotFound!.value;
   const historical = { ...cases[0][2], dateTime: "2020-01-01T00:00:00Z" };
   for (const [i, [path]] of cases.entries())
     fake.routes.set(`GET ${path}`, (request) =>
       request.query.get("dateTime") === historical.dateTime
         ? json(missingRate, 404)
         : json({
-            ...responses[i],
+            ...responses[i]!,
             metadata: { upstream: "노출하지 않을 확장 필드" },
           }),
     );
@@ -114,7 +113,7 @@ test("빌드한 stdio 서버는 SDK와 raw JSON-RPC에서 시세·시장 7 opera
       });
       const { result, body } = await tool(client, name, args);
       expect(result.isError).toBeUndefined();
-      expect(body).toEqual({ result: responses[i].result, metadata: {} });
+      expect(body).toEqual({ result: responses[i]!.result, metadata: {} });
       expect(result.structuredContent).toEqual(body);
     }
     await expectFailure(
@@ -215,14 +214,14 @@ test("빌드한 stdio 서버는 SDK와 raw JSON-RPC에서 시세·시장 7 opera
       expect(
         replies
           .find((r) => r.id === 2)
-          .result.tools.map((t: any) => t.name)
+          .result.tools.map((t: { name: string }) => t.name)
           .sort(),
       ).toEqual(Object.keys(manifest.tools).sort());
       for (const [i] of cases.entries()) {
         const result = replies.find((r) => r.id === i + 3).result;
         expect(result.isError).toBeUndefined();
         expect(JSON.parse(result.content[0].text)).toEqual({
-          result: responses[i].result,
+          result: responses[i]!.result,
           metadata: {},
         });
       }
