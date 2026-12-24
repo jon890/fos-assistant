@@ -126,7 +126,7 @@ class KnowledgeDocumentsTest {
     private Long leftoverProposal(String key, String title, String content, Memory target, MemoryRetrieval retrieval) {
         long execution = EXECUTIONS.incrementAndGet();
         Memory saved = repository.save(Memory.proposed(DAD.id(), title, content,
-            new MemoryPlacement(MemoryCollection.KNOWLEDGE.key(), retrieval), execution, null, Instant.now()).asDocument(key));
+            new MemoryPlacement(MemoryCollection.KNOWLEDGE.key(), retrieval), execution, Instant.now()).asDocument(key));
         captures.save(MemoryCapture.of(saved.id(), DAD.id(), 77L, execution, MemoryCaptureKind.PROPOSED,
             target == null ? null : target.revision(), null, false).replacing(target == null ? List.of() : List.of(target.id())));
         return saved.id();

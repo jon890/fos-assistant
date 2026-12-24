@@ -253,7 +253,7 @@ public class MemoryService {
     @Transactional
     public Memory proposeUser(CurrentUser user, String title, String content, Long proposedByExecutionId) {
         Instant now = clock.instant();
-        Memory proposed = texts.insert(Memory.proposedUser(user.id(), title, content, proposedByExecutionId, null, now));
+        Memory proposed = texts.insert(Memory.proposedUser(user.id(), title, content, proposedByExecutionId, now));
         feedback.record(
             MemoryProposalFeedback.of(user, proposed, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
         return proposed;

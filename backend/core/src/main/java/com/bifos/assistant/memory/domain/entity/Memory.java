@@ -235,18 +235,15 @@ public class Memory extends CreatedAtEntity implements Cloneable {
 
 
     /** core collection 의 색인 항목으로 둔 {@link #proposed} 다. */
-    public static Memory proposedUser(
-        Long ownerUserId, String title, String content, Long proposedByExecutionId, String proposalDedupKey, Instant now) {
-        return proposed(ownerUserId, title, content, MemoryPlacement.core(MemoryRetrieval.SEARCH), proposedByExecutionId, proposalDedupKey, now);
+    public static Memory proposedUser(Long ownerUserId, String title, String content, Long proposedByExecutionId, Instant now) {
+        return proposed(ownerUserId, title, content, MemoryPlacement.core(MemoryRetrieval.SEARCH), proposedByExecutionId, now);
     }
 
 
     /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
-    public static Memory proposed(Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId,
-        String proposalDedupKey, Instant now) {
-        Memory memory = new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
-        memory.proposalDedupKey = proposalDedupKey;
-        return memory;
+    public static Memory proposed(
+        Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId, Instant now) {
+        return new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
     }
 
 

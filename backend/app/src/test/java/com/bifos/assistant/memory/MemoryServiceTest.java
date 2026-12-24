@@ -15,6 +15,7 @@ import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
+import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
@@ -195,12 +196,13 @@ class MemoryServiceTest {
 
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @Test
-    @DisplayName("저장소도 동시에 들어온 중복 제안을 막는다")
+    @DisplayName("저장소도 동시에 들어온 중복 공용 제안을 막는다")
     void repositoryAlsoBlocksConcurrentDuplicateProposals() {
         String key = "a".repeat(64);
-        repository.saveAndFlush(Memory.proposedUser(ADMIN.id(), "제안", "내용", 99L, key, NOW));
+        TaskProposal proposal = new TaskProposal(TaskProposal.Kind.FIX, "example.com", null, "제안", List.of(), null, false, null, false);
+        repository.saveAndFlush(Memory.proposedForService(proposal, "내용", key, NOW));
 
-        assertThatThrownBy(() -> repository.saveAndFlush(Memory.proposedUser(ADMIN.id(), "제안", "내용", 100L, key, NOW)))
+        assertThatThrownBy(() -> repository.saveAndFlush(Memory.proposedForService(proposal, "내용", key, NOW)))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
