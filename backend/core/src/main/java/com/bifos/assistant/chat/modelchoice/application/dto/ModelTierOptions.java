@@ -29,7 +29,17 @@ public record ModelTierOptions(
     }
 
 
-    public record Tier(ModelTier tier, String label, String provider, String model, String reasoningEffort) {
+    /**
+     * @param modelLabel 사용자에게 보일 모델 이름. 개인 구독 범주의 단계에만 있고, 없으면 화면이 {@code model} 을 그대로 보인다
+     * @param reasoningEffort 모델이 있는데 null 이면 강도를 보내지 않는 단계다
+     */
+    public record Tier(
+        ModelTier tier, String label, String provider, String model, String modelLabel, String reasoningEffort) {
+
+        /** 보일 이름이 따로 없는 단계다. */
+        public Tier(ModelTier tier, String label, String provider, String model, String reasoningEffort) {
+            this(tier, label, provider, model, null, reasoningEffort);
+        }
     }
 
     /**
