@@ -272,13 +272,14 @@ public class ConnectorHandoffs {
         Pageable page = includeLoginResults ? PageRequest.of(0, CLOSED_LOGIN_LIMIT) : Pageable.unpaged();
         var closed = handoffs.closedLogins(user.id(), conversationId, includeLoginResults, page);
         var roots = actionRoots.ofExecutions(closed.stream().map(ConnectorAction::originExecutionId).toList());
+        var states = reopens.of(closed);
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
-            LoginReopen reopen = reopens.of(action);
+            LoginReopen reopen = states.get(action.id());
             String note = "LOGIN_EXPIRED".equals(reason) && reopen == null ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
             String connector = ServiceConnectArgs.connectorOf(action);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),

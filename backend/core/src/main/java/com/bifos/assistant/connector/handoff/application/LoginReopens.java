@@ -13,9 +13,12 @@ import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -62,7 +65,7 @@ public class LoginReopens {
 
     /** 닫힌 로그인 카드의 다시 열기 상태다. 시간이 지나 닫힌 카드가 아니거나 이어 갈 일이 없으면 null 이다. */
     public LoginReopen of(ConnectorAction card) {
-        if (card.handoff() == null || card.handoff().outcome() != HandoffOutcome.LOGIN_EXPIRED || card.loginDispatch() == null) {
+        if (!expired(card) || card.loginDispatch() == null) {
             return null;
         }
         return switch (card.loginDispatch()) {
@@ -72,6 +75,32 @@ public class LoginReopens {
             case LoginCardDispatch.REOPENABLE -> ofSubtask(card) && rows(card).isEmpty() ? null : LoginReopen.AVAILABLE;
             default -> null;
         };
+    }
+
+
+    /**
+     * 카드 여럿의 다시 열기 상태를 줄 번호로 찾게 돌려준다. 값은 {@link #of(ConnectorAction)} 와 같고, 상태가 없는 카드는 넣지 않는다. 지난 카드가 많아도 질의 수가 늘지
+     * 않게 다시 열 수 있는지를 한꺼번에 읽는다. 하위 작업이 다시 맡긴 실행의 만료된 카드만 하나씩 본다.
+     */
+    Map<Long, LoginReopen> of(List<ConnectorAction> cards) {
+        var pending = cards.stream().filter(card -> expired(card) && LoginCardDispatch.REOPENABLE.equals(card.loginDispatch())).map(ConnectorAction::id).toList();
+        Set<Long> open = pending.isEmpty() ? Set.of() : handoffs.findReopenable(pending);
+        var rest = pending.stream().filter(id -> !open.contains(id)).toList();
+        Set<Long> nested = rest.isEmpty() ? Set.of() : handoffs.nestedLoginExpired(rest);
+        var states = new HashMap<Long, LoginReopen>();
+        for (ConnectorAction card : cards) {
+            LoginReopen state = open.contains(card.id()) ? LoginReopen.AVAILABLE
+                : rest.contains(card.id()) && !nested.contains(card.id()) ? null : of(card);
+            if (state != null) {
+                states.put(card.id(), state);
+            }
+        }
+        return states;
+    }
+
+
+    private static boolean expired(ConnectorAction card) {
+        return card.handoff() != null && card.handoff().outcome() == HandoffOutcome.LOGIN_EXPIRED;
     }
 
 

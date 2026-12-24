@@ -344,6 +344,11 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     int confirmLogin(@Param("card") UUID card, @Param("owner") Long owner);
 
 
+    /** 카드 줄에 지금 적힌 로그인 진행 값이다. 비어 있으면 null 이다. */
+    @Query("select a.loginDispatch from ConnectorAction a where a.id = :id")
+    String loginDispatch(@Param("id") Long id);
+
+
     /** 사이트가 로그인을 막았다는 표시를 열린 카드에 남긴다. 성공을 먼저 확인했거나 이미 표시한 카드는 바꾸지 않는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -433,6 +438,29 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         and a.handoff.closedAt is not null and a.handoff.outcome = LOGIN_EXPIRED and a.loginDispatch = 'REOPENING'
         """)
     int recoverReopening();
+
+
+    /**
+     * 그 카드들 가운데 다시 열면 이어 갈 일이 있는 카드다. 비서가 띄운 카드와, 카드를 띄운 실행이 지금 시도이거나 그 카드를 기다리던 줄이 만료로 끝난 카드다. 하위 작업이
+     * 다시 맡긴 실행이 띄운 카드는 {@link #nestedLoginExpired} 로 따로 찾는다.
+     */
+    @Query("""
+        select a.id from ConnectorAction a where a.id in :ids and (
+            not exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId is not null)
+            or exists (select s.id from DelegatedSubtask s where s.userId = a.userId and s.status = LOGIN_EXPIRED and s.workStoppedAt is null
+                and (s.currentExecutionId = a.originExecutionId
+                    or s.loginWaitHandoffId = a.publicId and s.loginWaitExecutionId = a.originExecutionId)))
+        """)
+    Set<Long> findReopenable(@Param("ids") Collection<Long> ids);
+
+
+    /** 그 카드들 가운데 하위 작업의 지금 실행이 아닌 실행이 띄웠고 그 줄이 만료로 끝난 카드다. 지금 시도에 든 실행인지는 부르는 쪽이 본다. */
+    @Query("""
+        select a.id from ConnectorAction a where a.id in :ids
+        and exists (select s.id from DelegatedSubtask s, AgentExecution e where e.id = a.originExecutionId and s.id = e.subtaskId
+            and s.userId = a.userId and s.status = LOGIN_EXPIRED and s.workStoppedAt is null and s.currentExecutionId <> e.id)
+        """)
+    Set<Long> nestedLoginExpired(@Param("ids") Collection<Long> ids);
 
 
     /** 카드 자리에 결과 한 줄을 남길 닫힌 로그인이다. 카드 없이 같은 실행이 이어 간 다시 로그인({@code RELOGGED})은 넣지 않는다. */

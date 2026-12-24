@@ -4,7 +4,7 @@ import java.util.UUID;
 
 /**
  * 로그인 화면을 판단한 모델이 사이트가 로그인을 막았다고 본 카드를 알리는 포트다(docs/features/browser/login-card-reopen/design.md 의 "사이트가 막은 카드").
- * {@code connector.handoff} 가 구현한다. 백그라운드 스레드에서도 불리므로 구현이 필요한 트랜잭션을 스스로 연다.
+ * {@code connector.workloop} 이 구현한다. 백그라운드 스레드에서도 불리므로 구현이 필요한 트랜잭션을 스스로 연다.
  */
 public interface LoginCardBlocks {
 

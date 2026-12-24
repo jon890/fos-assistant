@@ -72,6 +72,7 @@ import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.testsupport.ThreadSqlCounter;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -849,6 +850,55 @@ class WorkTaskCardsTest {
         assertNotReopenable(blocked);
         assertNotReopenable(legacy);
         assertThat(statuses(rows.getFirst())).containsExactly("LOGIN_EXPIRED", "LOGIN_EXPIRED");
+    }
+
+
+    @Test
+    @DisplayName("사이트가 막은 카드를 같은 사이트의 새 카드가 대신해도 막힘이 남아, 새 카드가 만료된 뒤 다시 열 수 없다")
+    void replacementKeepsBlocked() {
+        enableLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var old = loginCard(row);
+        assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?",
+            loginCards.findByPublicId(old).orElseThrow().id())).isOne();
+
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        var moved = loginCards.findByPublicId(old).orElseThrow().loginReplacementId();
+        assertThat(loginCards.findByPublicId(moved).orElseThrow().loginDispatch()).isEqualTo("BLOCKED");
+
+        expireLogins();
+        assertThat(reopenOf(moved)).isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(moved);
+        assertThat(statuses(row)).containsExactly("LOGIN_EXPIRED");
+    }
+
+
+    @Test
+    @DisplayName("닫힌 로그인 카드가 늘어도 다시 열기 상태를 읽는 질의 수는 같고, 카드마다 읽은 상태와 같다")
+    void readsReopenStatesTogether() {
+        enableLoginLoop();
+        loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        long one = closedLoginQueries();
+        var stopped = work(1, List.of(List.of())).getFirst();
+        loginCard(work(1, List.of(List.of())).getFirst());
+        loginCard(stopped);
+        loginCard(null);
+        expireLogins();
+        jdbc.update("UPDATE delegated_subtask SET work_stopped_at = ? WHERE id = ?", Timestamp.from(clock.instant()), stopped.id());
+
+        var views = closedCards.closedLogins(user(), conversation.id(), true);
+        assertThat(views).hasSize(4).allSatisfy(view -> assertThat(view.reopen()).isEqualTo(reopenOf(view.handoffId())));
+        assertThat(views).filteredOn(view -> view.reopen() == LoginReopen.AVAILABLE).hasSize(3);
+        // 이어 갈 일이 없는 카드가 섞이면 다시 맡긴 실행의 카드인지 한 번 더 묻는다
+        assertThat(closedLoginQueries()).isLessThanOrEqualTo(one + 1);
+    }
+
+
+    private long closedLoginQueries() {
+        ThreadSqlCounter.start();
+        closedCards.closedLogins(user(), conversation.id(), true);
+        return ThreadSqlCounter.stop();
     }
 
 
