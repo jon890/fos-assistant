@@ -75,10 +75,11 @@ def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathli
 
 # 대시보드 profile 의 `.env` 를 흉내 낸 가짜 값이다.
 LAUNCH_ENV = ("OPENAI_API_KEY=fake-ai\nTAVILY_API_KEY='fake search#1'\nGITHUB_TOKEN=fake-tool\n"
-              "EXA_API_KEY=fake-exa # 사람이 적은 메모\n")
+              "EXA_API_KEY=fake-exa # 사람이 적은 메모\n"
+              "REFERENCE_KEY=prefix-${OPENAI_API_KEY}\n")
 # Hermes 의 `load_env` 가 위 파일을 읽은 결과다. 따옴표와 줄 끝 주석이 풀려 있다.
 LAUNCH_VALUES = {"OPENAI_API_KEY": "fake-ai", "TAVILY_API_KEY": "fake search#1", "GITHUB_TOKEN": "fake-tool",
-                 "EXA_API_KEY": "fake-exa"}
+                 "EXA_API_KEY": "fake-exa", "REFERENCE_KEY": "prefix-${OPENAI_API_KEY}"}
 
 
 def fake_platform_tools(config, platform):

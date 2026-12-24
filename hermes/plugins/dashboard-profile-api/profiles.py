@@ -80,6 +80,9 @@ from .common import (
     _write_managed_marker,
     logger,
 )
+from .connector_manifest import _connector_env_keys
+from .connector_manifest_io import _connector_roots, _read_assistant_json
+from .model_providers import DECLARATION_ROOT, _load_declarations
 from .judge_profile import _apply_judge_template
 
 
@@ -178,14 +181,33 @@ async def _disable_credential_copy(request) -> None:
     request._body = json.dumps({**body, "mirror_credentials": False}).encode("utf-8")
 
 
+class _ProvisionRefused(ValueError):
+    """만들기를 거절한 까닭이다. 로그에 그대로 남으므로 고정 문구만 넣고 이름이나 값은 넣지 않는다."""
+
+
 def _require_no_credentials(profile_dir: pathlib.Path) -> None:
     """처리기가 만든 profile 에 다른 profile 의 key 나 로그인이 있으면 예외를 낸다. 이름과 값은 적지 않는다."""
     env_path = profile_dir / ".env"
     lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
     if any(_env_line_key(line) for line in lines if not line.lstrip().startswith("#")):
-        raise ValueError("새 profile 의 .env 에 값이 있다")
+        raise _ProvisionRefused("새 profile 의 .env 에 값이 있다")
     if (profile_dir / "auth.json").exists():
-        raise ValueError("새 profile 에 로그인 파일이 있다")
+        raise _ProvisionRefused("새 profile 에 로그인 파일이 있다")
+
+
+def _credential_env_names() -> frozenset:
+    """제공자 선언의 토큰 이름과 플러그인 선언의 칸 이름이다. 사용자마다 따로 받는 값이라 새 profile 에 함께 넣지 않는다.
+
+    카탈로그에 더해 선언 파일도 읽는다. 운영자 값이 빠져 카탈로그에 없는 플러그인의 칸도 막는다.
+    """
+    fields, _ = _connector_env_keys()
+    names = fields | {value["credential"]["env"] for value in _load_declarations(DECLARATION_ROOT)}
+    for plugin, entry in _connector_roots().items():
+        try:
+            names |= {field["env"] for field in (_read_assistant_json(entry["root"]) or {}).get("fields") or []}
+        except Exception as error:
+            logger.warning("dashboard-profile-api: 플러그인 %r 의 칸 이름을 읽지 못했다: %s", plugin, _failure_kind(error))
+    return names
 
 
 def _write_shared_env(profile_dir: pathlib.Path) -> None:
@@ -197,14 +219,15 @@ def _write_shared_env(profile_dir: pathlib.Path) -> None:
     if not names:
         return
     if any(not SHARED_ENV_NAME_RE.fullmatch(name) or name in BASE_ENV_KEYS
-           or name.startswith(SHARED_ENV_REFUSED_PREFIXES) for name in names):
-        raise ValueError("%s 에 넣을 수 없는 이름이 있다" % SHARED_ENV)
+           or name.startswith(SHARED_ENV_REFUSED_PREFIXES) for name in names) or _credential_env_names() & set(names):
+        raise _ProvisionRefused("%s 에 넣을 수 없는 이름이 있다" % SHARED_ENV)
     from hermes_cli.config import load_env
 
     source = load_env()
     values = {name: source.get(name) or "" for name in names}
-    if any(ch in value for value in values.values() for ch in "\r\n\0"):
-        raise ValueError("%s 의 값에 `.env` 한 줄로 옮길 수 없는 글자가 있다" % SHARED_ENV)
+    # `${이름}` 은 새 profile 에서 그 profile 의 값으로 풀린다. 가리키는 이름이 없어 빈 값이 된다.
+    if any(part in value for value in values.values() for part in ("\r", "\n", "\0", "${")):
+        raise _ProvisionRefused("%s 의 값에 줄바꿈이나 다른 이름의 참조가 있어 옮길 수 없다" % SHARED_ENV)
     missing = [name for name, value in values.items() if not value]
     if missing:
         logger.warning("dashboard-profile-api: %s 의 %s 는 대시보드 profile 에 값이 없어 건너뛰었다",
@@ -332,7 +355,8 @@ def _provision(created, kind=None, mcp_token=None) -> bool:
         else:
             _apply_template(next(iter(created)), mcp_token)
     except Exception as error:
-        logger.error("dashboard-profile-api: 새 profile 에 설정 틀을 쓰지 못했다: %s", _failure_kind(error))
+        reason = str(error) if isinstance(error, _ProvisionRefused) else _failure_kind(error)
+        logger.error("dashboard-profile-api: 새 profile 에 설정 틀을 쓰지 못했다: %s", reason)
         _remove_created(created)
         return False
     _reload_profile_plugins(next(iter(created)))

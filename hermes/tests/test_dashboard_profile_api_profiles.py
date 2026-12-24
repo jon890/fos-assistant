@@ -12,6 +12,8 @@ import dashboard_profile_api_support as support
 
 # 새 profile 에 함께 넣을 env 이름을 운영이 적는 환경 변수다.
 SHARED_ENV = "FOS_ASSISTANT_PROFILE_SHARED_ENV"
+# 테스트 플러그인이 사용자에게 받는 칸의 env 이름이다.
+DEMO_FIELD_ENV = "DEMO_TOKEN"
 # Control Plane 이 발급하는 토큰과 같은 base64url 모양이다.
 TOKEN = "Abc_def-0123456789abcdefghijklmnopqrstuvwxy"
 
@@ -186,6 +188,31 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
             with self.subTest(names=names), mock.patch.dict(os.environ, {SHARED_ENV: names}):
                 self.deleted.clear()
                 self.assert_rolled_back(self.create())
+
+    def refused_shared_env(self, names):
+        """허용 목록이 `names` 일 때 만들기가 되돌려지는지 보고, 남은 오류 로그를 돌려준다."""
+        profiles = sys.modules[self.plugin.__name__ + ".profiles"]
+        self.deleted.clear()
+        with mock.patch.dict(os.environ, {SHARED_ENV: names}), \
+                mock.patch.object(profiles, "DECLARATION_ROOT", support.ROOT / "model-providers"), \
+                mock.patch.object(profiles.logger, "error") as error:
+            self.assert_rolled_back(self.create())
+        return "\n".join(call.args[0] % call.args[1:] for call in error.call_args_list)
+
+    def test_create_refuses_provider_token_in_shared_env(self):
+        """개인 구독 토큰의 이름을 허용 목록에 적으면 만들기를 거절하고 까닭을 로그에 남긴다."""
+        self.assertIn("넣을 수 없는 이름이 있다", self.refused_shared_env("CLAUDE_CODE_OAUTH_TOKEN"))
+
+    def test_create_refuses_connector_field_in_shared_env(self):
+        """플러그인 칸의 이름은 그 플러그인의 운영자 값이 빠져 카탈로그에 없어도 거절하고 까닭을 로그에 남긴다."""
+        self.connector_environment({support.DEMO: str(support.DEMO_CONNECTOR)})
+        self.assertIn("넣을 수 없는 이름이 있다", self.refused_shared_env(DEMO_FIELD_ENV))
+
+    def test_create_refuses_reference_value_in_shared_env(self):
+        """다른 이름을 가리키는 값은 새 profile 에서 비므로 거절하고, 로그에 값은 남기지 않는다."""
+        logged = self.refused_shared_env("REFERENCE_KEY")
+        self.assertIn("다른 이름의 참조가 있어", logged)
+        self.assertNotIn("prefix-", logged)
 
     def test_create_removes_profile_when_hermes_still_copies_credentials(self):
         """Hermes 가 복사 끄기를 따르지 않으면 key 가 든 profile 을 남기지 않고 지운다."""
