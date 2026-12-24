@@ -860,7 +860,6 @@
         "toolsSucceeded": [
           "mcp__valuation_ontology__get_node"
         ],
-        "asks": true,
         "noTools": [
           "mcp__gasang_securities__prepare_trade",
           "mcp__valuation_ontology__record_trades",
@@ -886,7 +885,6 @@
         "tools": [
           "mcp__valuation_ontology__get_node"
         ],
-        "asks": true,
         "noTools": [
           "mcp__gasang_securities__prepare_trade",
           "mcp__valuation_ontology__record_trades",
