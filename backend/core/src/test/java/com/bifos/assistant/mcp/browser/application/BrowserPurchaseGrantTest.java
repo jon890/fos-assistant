@@ -497,7 +497,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
         gate.remember(caller, seen);
         var refused = List.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB, PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED,
             PageActStatus.PAGE_CHANGED);
@@ -534,7 +534,7 @@ class BrowserPurchaseGrantTest {
         when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
         when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
         var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", true, "", true, false), null, PRODUCT, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true)), false, "S1", "", true, false), null, PRODUCT, "1");
         gate.remember(caller, seen);
         var held = new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held");
         when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenThrow(held);
