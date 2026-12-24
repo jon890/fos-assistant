@@ -73,6 +73,8 @@ export type LoginProvider = {
   siteName: string;
   name: string;
   faviconDataUri?: string;
+  /** `site` 가 고른 단추의 서비스인지 서버가 확인하지 못했으면 `true` 다. 카드가 실제 도메인을 보인다. */
+  confirmSite?: boolean;
 };
 
 export type LoginCardState = {
@@ -318,7 +320,7 @@ function safeActions(value: unknown): LoginApprovalAction[] | undefined {
 function safeProvider(value: unknown): LoginProvider | null | undefined {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object") return undefined;
-  const { site, siteName, name, faviconDataUri } = value as Record<
+  const { site, siteName, name, faviconDataUri, confirmSite } = value as Record<
     string,
     unknown
   >;
@@ -328,7 +330,13 @@ function safeProvider(value: unknown): LoginProvider | null | undefined {
     !isText(name, LOGIN_OPTION_LENGTH)
   )
     return undefined;
-  return { site, siteName, name, ...safeFavicon(faviconDataUri) };
+  return {
+    site,
+    siteName,
+    name,
+    ...safeFavicon(faviconDataUri),
+    ...(confirmSite === true ? { confirmSite } : {}),
+  };
 }
 
 /** Control Plane의 PNG 24 KiB 상한을 base64 주소 길이로 검사한다. */

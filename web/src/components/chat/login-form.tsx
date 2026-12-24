@@ -89,6 +89,8 @@ export function LoginForm({
     >
       <FormNotice text={text} />
       {state?.step === "JUDGING" ? <JudgingLine /> : null}
+      {/* 실제 도메인을 확인하라는 줄이 동의와 계정 단추보다 먼저 보여야 한다 */}
+      {provider ? <ProviderHead provider={provider} /> : null}
       <ProviderPick
         state={state}
         busy={sending}
@@ -105,7 +107,6 @@ export function LoginForm({
           }
         />
       ) : null}
-      {provider ? <ProviderHead provider={provider} /> : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1.5">
           <StepHead
