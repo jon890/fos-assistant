@@ -61,6 +61,9 @@ VALUES (900000001, 'coverage-900000001', '{}');
 INSERT INTO server_secret (name, created_at)
 VALUES ('900000001', '2020-01-01 00:00:00');
 
+INSERT INTO browser_login_site_display (site, display_name, name_host, name_read_at)
+VALUES ('900000001', 'coverage-900000001', '900000001', '2020-01-01 00:00:00');
+
 -- 닫힌 줄이다. 열린 줄을 넣으면 그 검사의 실행을 여는 요청을 모두 거절한다.
 INSERT INTO deploy_pause (id, forced, started_at, drained_at, closed_at, close_reason, open_slot)
 VALUES (900000001, FALSE, '2020-01-01 00:00:00', '2020-01-01 00:00:00', '2020-01-01 00:01:00', 'RELEASED', NULL);
