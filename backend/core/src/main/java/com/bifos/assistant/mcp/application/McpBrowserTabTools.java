@@ -748,6 +748,18 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 단계를 고른 비서는 방금 닫은 알림창의 글을 보지 못했다
             return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, screen.dialogs());
         }
+        // 비서가 읽을 때와 같은 읽기로 견준다. purchase 를 붙였는지에 따라 읽는 방식이 다르면 그대로인 화면을 바뀌었다고 답한다
+        ScreenRead observed = delegated || expectedTab != null ? screen : observedView(caller, screen, sites.get());
+        if (observed != screen) {
+            if (observed.read().status() != PageReadStatus.OK || !observed.dialogs().closed().isEmpty()
+                || !BrowserPurchaseGrant.sameTargets(observed.read(), screen.read(), McpBrowserActPlan.refs(requested))) {
+                return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
+            }
+            // 결제 단추 하나를 사람에게 넘기는 것은 누르지 않으므로 아래의 넘기기가 맡는다
+            if (screen.read().paymentScreen() && !(handoff && requested.size() == 1)) {
+                return orderSheet(caller, observed, requested, handoff);
+            }
+        }
         if (paying && order == null && !confirming && !purchase.available(caller, screen)) {
             return McpToolService.jsonFailure(Map.of("status", "purchase_page_changed",
                 "message", "구매 허락이 있는 화면이 아니다. 조건을 미리 읽는 단계에서는 purchase 없이 결제와 주문 확정이 없는 조작만 한다."),
@@ -777,14 +789,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!confirming && !handoff && !paymentHandoff && (!delegated || choiceTab) && order == null && !read.paymentScreen() && !read.authenticationRequired()
             && requested.size() == 1 && requested.getFirst().action() == PageStep.Action.CLICK
             && (choiceTab || !purchase.restrictFreeClick(caller, tabId, screen.documentUrl()))) {
-            var click = purchase.clickRef(caller, screen, requested.getFirst().ref());
+            var click = purchase.clickRef(caller, observed, requested.getFirst().ref());
             if (click.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
             }
             steps = List.of(PageStep.click(click.get().ref()));
             rebound = click.get().rebound();
         } else {
-            if (!confirming && purchase.stale(caller, screen, McpBrowserActPlan.refs(requested))) {
+            if (!confirming && purchase.stale(caller, observed, McpBrowserActPlan.refs(requested))) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
             }
             steps = requested;
@@ -867,6 +879,37 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
                 ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
         }
+    }
+
+
+    @Override
+    public ScreenRead observedView(McpCaller caller, ScreenRead screen, List<OwnedSite> sites) {
+        return !screen.read().authenticationRequired() && purchase.usesChoice(caller) && purchase.available(caller, screen)
+            ? assignedRead(caller, screen, sites) : screen;
+    }
+
+
+    /**
+     * 맡은 구매의 주문서에서는 체크 칸과 고르기, 글자 넣기만 purchase 없이도 한다. 어느 단추가 결제를 확정하는지는 서버가 이름으로 정하지 못하므로, 단추는 누르지
+     * 않고 결제를 확정하는지 적어 다시 부르게 한다. 하는 단계도 구매 조작과 같은 검사를 지난다.
+     */
+    @Override
+    public Map<String, Object> orderSheet(McpCaller caller, ScreenRead observed, List<PageStep> steps, boolean handoff) {
+        Optional<Map<String, Object>> readOnly = refuseWrite(caller);
+        if (readOnly.isPresent()) {
+            return readOnly.get();
+        }
+        if (purchase.stale(caller, observed, McpBrowserActPlan.refs(steps))) {
+            return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
+        }
+        boolean settles = handoff || steps.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
+            && observed.read().element(step.ref()).filter(row -> Boolean.TRUE.equals(row.get("toggle"))).isEmpty());
+        if (settles) {
+            return confirmationRefused("purchase_required", "맡은 구매의 주문서라 purchase 가 빠진 단추 누르기는 하지 않는다. 화면이 바뀐 것이 아니다. 아무것도 하지 않았다.",
+                "결제나 주문을 확정하는 단추면 그 클릭 하나에 purchase=true, confirms_payment=true 와 submission 을 넣어 browser_page_act 로 제출한다. 확정하지 않는 단추면 purchase=true, "
+                    + "confirms_payment=false 를 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다. " + CONFIRMS_RULE);
+        }
+        return actPage(caller, null, steps, false, false, true, null, false);
     }
 
 

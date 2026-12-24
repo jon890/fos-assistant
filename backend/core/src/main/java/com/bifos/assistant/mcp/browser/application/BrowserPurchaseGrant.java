@@ -363,6 +363,13 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 일반 읽기와 구매용 읽기의 같은 번호가 같은 요소인가. 두 읽기는 요소에 붙는 표시만 다르다. */
+    public static boolean sameTargets(PageRead one, PageRead other, List<String> refs) {
+        return refs.stream().allMatch(ref -> sameName(one, other, ref) && Stream.of("toggle", "checked")
+            .allMatch(field -> Objects.equals(one.element(ref).orElseThrow().get(field), other.element(ref).orElseThrow().get(field))));
+    }
+
+
     private static boolean sameName(PageRead before, PageRead after, String ref) {
         return before.element(ref).flatMap(old -> after.element(ref).filter(now -> Objects.equals(old.get("kind"), now.get("kind"))
             && Objects.equals(old.get("label"), now.get("label")))).isPresent();
