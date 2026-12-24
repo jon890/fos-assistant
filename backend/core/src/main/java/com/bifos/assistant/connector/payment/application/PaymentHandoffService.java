@@ -103,15 +103,17 @@ public class PaymentHandoffService implements PaymentHandoffs {
         String dedupeKey = Sha256.hex("fos-browser-handoff:" + userId + ":" + originExecutionId + ":" + tab);
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
-            ConnectorAction row = actions.findByDedupeKey(dedupeKey)
-                .filter(found -> found.handoff() != null && found.handoff().closedAt() == null && found.handoff().need() == HandoffNeed.HUMAN_STEP)
-                .filter(found -> found.paymentRootId() == null)
-                .orElse(null);
-            if (row == null) {
+            ConnectorAction row = actions.findByDedupeKey(dedupeKey).filter(found -> found.handoff() != null && found.handoff().closedAt() == null).orElse(null);
+            if (row != null && (row.handoff().need() != HandoffNeed.HUMAN_STEP || row.paymentRootId() != null)) {
                 return Optional.<String>empty();
             }
-            AgentExecution origin = executions.findById(originExecutionId).orElse(null);
+            AgentExecution origin = executions.findById(originExecutionId)
+                .filter(found -> found.conversationId() != null && Objects.equals(found.userId(), userId)).orElse(null);
             Optional<String> refusal = origin == null ? Optional.empty() : sheetRefusal(origin);
+            if (row == null) {
+                // 앞서 거절해 닫은 카드는 다시 열지 않는다. 같은 탭에서 또 멈춰도 까닭을 준다
+                return refusal;
+            }
             if (refusal.isPresent()) {
                 handoffs.close(row, true, refusal.get().equals(STOPPED_PURCHASE) ? HandoffOutcome.STOPPED : HandoffOutcome.MOVED_ON);
                 return refusal;

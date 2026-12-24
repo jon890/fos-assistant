@@ -165,7 +165,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 주문서를 다시 여는 중에 사람이 마쳤거나 그만둔 구매인가. 다시 열라는 지시를 받고 이미 돌던 답이 주문서를 또 넘기면 같은 주문을 두 번 결제할 수 있어 거절한다(스펙 DECISION4).
-     * 내역을 읽는 중이거나 결과를 모르거나 그만뒀으면 같은 구매를 모두 거절하고, 결제를 마친 것으로 닫힌 뒤에는 그 전에 시작한 실행만 거절한다. 새 메시지로 부탁했거나 사람이 고쳐 다시
+     * 내역으로 결제를 확인하기 전이거나 그만뒀으면 같은 구매를 모두 거절하고, 내역으로 확인해 닫힌 뒤에는 그 전에 시작한 실행만 거절한다. 새 메시지로 부탁했거나 사람이 고쳐 다시
      * 시킨 구매는 막지 않는다.
      */
     boolean answeredReopening(AgentExecution origin) {
@@ -181,7 +181,9 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (origin.subtaskId() != null && correctedAfter(origin, answeredAt)) {
             return false;
         }
-        return phase == PaymentPhase.LOOKUP || phase == PaymentPhase.UNKNOWN || phase == PaymentPhase.STOPPED || !origin.startedAt().isAfter(answeredAt);
+        // 할 일 끝냄은 사람의 말로만 닫은 것이라 결과 모름과 같이 다룬다
+        boolean confirmed = phase == PaymentPhase.DONE || phase == PaymentPhase.PAYMENT_CONFIRMED;
+        return !confirmed || !origin.startedAt().isAfter(answeredAt);
     }
 
 

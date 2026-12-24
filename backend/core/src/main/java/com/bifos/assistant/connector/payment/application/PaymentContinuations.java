@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -143,6 +144,44 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
 
     private Optional<String> paymentReason(Long subtaskId, Instant since, boolean includeLookup) {
+        return choiceReason(subtaskId, since, includeLookup).or(() -> sheetReason(subtaskId, since));
+    }
+
+
+    /**
+     * 사람이 이번 지시에서 마치거나 그만둔 주문서 결제를 자동으로 다시 하지 않는 까닭이다. 다시 하면 새 주문서를 넘겨 같은 주문을 두 번 결제할 수 있다(스펙 DECISION4). 사람이
+     * 고쳐 다시 시키면 줄 선 시각이 응답보다 뒤라 걸리지 않는다.
+     */
+    private Optional<String> sheetReason(Long subtaskId, Instant since) {
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            PaymentFlow flow = codec.open(first).filter(found -> found.kind() == PaymentKind.ORDER_SHEET).orElse(null);
+            if (flow == null || !answeredSince(first, flow, since)) {
+                continue;
+            }
+            String reason = switch (flow.phase()) {
+                case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
+                case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
+                case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+                case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
+                case STOPPED -> "사용자가 결제를 그만뒀다. 다시 구매하지 않는다.";
+                default -> null;
+            };
+            if (reason != null) {
+                return Optional.of(reason);
+            }
+        }
+        return Optional.empty();
+    }
+
+
+    private boolean answeredSince(ConnectorAction first, PaymentFlow flow, Instant since) {
+        return Stream.concat(Stream.ofNullable(flow.stoppedAt()),
+            actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(PaymentFlows::answered).map(row -> row.handoff().closedAt()))
+            .anyMatch(at -> since == null || !at.isBefore(since));
+    }
+
+
+    private Optional<String> choiceReason(Long subtaskId, Instant since, boolean includeLookup) {
         return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
             .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && flow.choice() != null)
             .filter(flow -> flow.choice().current().sentAt() != null

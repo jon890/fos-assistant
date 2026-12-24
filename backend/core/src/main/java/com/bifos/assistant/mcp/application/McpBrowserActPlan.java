@@ -629,8 +629,8 @@ public class McpBrowserActPlan {
      */
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment, Map<String, Object> met) {
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
-        if (requested && payment && payments != null) {
-            // 사람이 이미 마쳤거나 그만둔 구매면 카드를 닫고 까닭을 준다. 카드를 띄웠다고 답하지 않는다
+        if (payment && payments != null) {
+            // 사람이 이미 마쳤거나 그만둔 구매면 카드를 닫고 까닭을 준다. 카드를 새로 띄우지 못했을 때도 넘겼다고 답하지 않는다
             Optional<String> refusal = payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
             if (refusal.isPresent()) {
                 return paymentRefused(refusal.get(), met);

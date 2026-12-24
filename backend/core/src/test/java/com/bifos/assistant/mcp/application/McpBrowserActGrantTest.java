@@ -71,6 +71,8 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 
 /** 화면 조작 도구가 구매 탭 허락이 있으면 카드 없이 그 결과를, 없으면 지금처럼 카드를 돌려주는지 본다(purchase-flow 설계 「PR1 구매 탭 허락」). */
@@ -317,14 +319,15 @@ class McpBrowserActGrantTest {
     }
 
 
-    @Test
+    @ParameterizedTest(name = "카드를 새로 띄움={0}")
+    @ValueSource(booleans = {true, false})
     @DisplayName("이미 마쳤거나 그만둔 구매라 넘긴 카드를 닫았으면 카드를 띄웠다고 하지 않고 넘기기 거절로 답한다")
-    void refusedPaymentHandoffIsNotReportedAsHandedOff() {
+    void refusedPaymentHandoffIsNotReportedAsHandedOff(boolean requested) {
         PaymentHandoffs payments = mock(PaymentHandoffs.class);
         @SuppressWarnings("unchecked")
         ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(payments);
-        when(requests.handOff(user, 31L, "T1")).thenReturn(true);
+        when(requests.handOff(user, 31L, "T1")).thenReturn(requested);
         when(payments.humanStep(7L, 31L, "T1")).thenReturn(Optional.of("주문서를 다시 넘기지 않는다."));
         when(caller.originExecution().id()).thenReturn(31L);
 
