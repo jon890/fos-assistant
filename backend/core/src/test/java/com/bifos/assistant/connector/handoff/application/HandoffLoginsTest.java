@@ -222,6 +222,7 @@ class HandoffLoginsTest {
     @DisplayName("값을 다시 받는 카드를 돌려줄 때는 로그인이 끝난 넘기기로 적지 않아 서버가 카드를 먼저 닫지 않고, 정말 끝난 카드를 돌려줄 때만 적는다")
     void reenterCardIsNotConfirmed() {
         ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
+        when(action.publicId()).thenReturn(HANDOFF);
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
         LoginCardState reenter = new LoginCardState("naver.com", "네이버", LoginStep.DONE, List.of("username", "password"), "reenter", null);
         when(approvals.retry(browser(OWNER.id()), HANDOFF, "TAB1")).thenReturn(reenter);
