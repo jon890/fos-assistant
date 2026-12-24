@@ -229,6 +229,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | `ChatTurnRunner` | 첫 run 을 기다린 직후 `ChatRunEvents.askAgainIfEmpty` 를 부른다. 그 뒤의 성공, 중지, 실패 갈래는 지금과 같다 |
 | 화면 | 새 오류 코드의 문구와 실행 상태 이름만 더한다. 오류 줄과 질문 아래 "다시 시도" 는 시작한 turn 이 실패할 때의 지금 동작이다 |
 
+- 서버가 다시 뜬 뒤 이어받은 turn 은 다시 묻지 않는다. 다시 물을 `PendingTurn` 이 없어서다. 답이 비었으면 `RecoveredRunRecorder` 가 바로 `EMPTY_ANSWER` 로 실패시킨다. 사람이 연 turn 만이고, 끼우지 못한 글이 돌아왔으면 완료로 둔다.
 - 다시 묻기 전과 다시 묻는 동안 중지가 확인되면 다시 묻지 않거나 중지로 끝난다.
 - 첫 run 이 끼워 넣지 못한 글을 돌려주면 다시 묻지 않는다. 다시 물으면 두 run 의 돌아온 글이 섞여 steer 정리가 이미 넣은 글까지 다음 차례로 넘길 수 있다.
 - 다시 물어도 비면 두 run 의 결과를 `TurnSteers` 에 알린 뒤 `ChatRunEvents.failIfStillEmpty` 가 실패시킨다.

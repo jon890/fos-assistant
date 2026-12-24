@@ -71,6 +71,13 @@ public class ResultDeliveryReads {
     }
 
 
+    /** 그 실행이 결과 전달 묶음의 마지막 시도인가. 서버가 다시 뜬 뒤 이어받은 실행에서 예약 turn 과 결과를 전하는 자동 turn 을 가를 때 쓴다. */
+    @Transactional(readOnly = true)
+    public boolean isDeliveryTurn(Long executionId) {
+        return deliveries.existsByLastAttemptExecutionId(executionId);
+    }
+
+
     /** 그 실행이 마지막으로 전하려 한 일의 번호다. 일반 결과 답과 일반 대화에는 일 번호가 없다. */
     @Transactional(readOnly = true)
     public Optional<Long> workOfAttempt(Long executionId) {
