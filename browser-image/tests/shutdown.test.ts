@@ -116,7 +116,7 @@ function chromiumPid(profile: string): number {
 
 describe(
   "이미지의 Chromium 끄기",
-  { skip: !process.env.TEST_CHROMIUM, concurrency: true, timeout: 90_000 },
+  { skip: !process.env.TEST_CHROMIUM, timeout: 90_000 },
   () => {
     test("로그인 쿠키를 받은 직후 브라우저를 꺼도 다시 켜면 유지 쿠키와 세션 쿠키가 남아 있다", async (t) => {
       const site = createServer((_, response) => {
