@@ -14,7 +14,8 @@ import { pathToFileURL } from "node:url";
 export const JOBS = ["backend", "web", "browser", "e2e", "hermes", "quality"];
 const ALL = JOBS;
 // main push 에서 돌리는 가벼운 검사. quality job 이 웹 테스트, typecheck, 빌드를 함께 돈다.
-const PUSH_JOBS = ["web", "quality"];
+// Draft PR 도 이것만 돈다.
+const LIGHT_JOBS = ["web", "quality"];
 // PR 과 main push 에서 건너뛰는 느린 검사. 정기 실행(6시간마다), 수동 실행, 전체 검사 라벨이 붙은 PR 에서만 돈다.
 export const SLOW_JOBS = ["browser", "e2e"];
 export const FULL_LABEL = "검사:전체";
@@ -23,6 +24,8 @@ export const PURE_OUTPUT = "browser-pure";
 // quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
 export const JS_QUALITY_OUTPUT = "js-quality";
 export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
+// Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 판정 job 이 필수 체크 이름을 쓰지 않는다.
+export const LIGHT_OUTPUT = "light";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -266,6 +269,21 @@ export function withoutSlow(result, full) {
   return next;
 }
 
+/** Draft PR 의 판정에서 가벼운 검사가 아닌 것을 뺀다. Ready 로 바꾸면 새 실행이 경로 판정대로 모두 돌린다. */
+export function lightOnly(result) {
+  return Object.fromEntries(
+    Object.entries(result).map(([job, judged]) => [
+      job,
+      judged.run && !LIGHT_JOBS.includes(job)
+        ? {
+            run: false,
+            because: "(Draft 에서는 건너뜀. Ready 로 바꾸면 돌린다)",
+          }
+        : judged,
+    ]),
+  );
+}
+
 /** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일. 이름 변경은 옛 경로와 새 경로를 모두 낸다. */
 function changedFiles() {
   const parents = execFileSync(
@@ -298,32 +316,44 @@ function main() {
     let pure;
     let jsQuality = true;
     let gradleQuality = true;
+    let light = false;
     if (event === "pull_request") {
       const files = changedFiles();
       const classified = classify(files);
       jsQuality = needsJsQuality(files);
       gradleQuality = needsGradleQuality(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
-      result = withoutSlow(classified, process.env.FULL_LABEL === "true");
+      const full = process.env.FULL_LABEL === "true";
+      result = withoutSlow(classified, full);
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
       pure = classified.browser.run;
+      // 전체 검사 라벨이 있으면 Draft 여도 모두 돌린다.
+      light = process.env.PR_DRAFT === "true" && !full;
+      if (light) {
+        result = lightOnly(result);
+        pure = false;
+      }
     } else {
       result = Object.fromEntries(
         JOBS.map((job) => [
           job,
           event === "push"
-            ? { run: PUSH_JOBS.includes(job), because: "(main push 빠른 검사)" }
+            ? {
+                run: LIGHT_JOBS.includes(job),
+                because: "(main push 빠른 검사)",
+              }
             : { run: true, because: `(${event || "PR 밖"} 실행)` },
         ]),
       );
       pure = result.browser.run;
     }
-    // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 orch 머지 큐가 머지를 막는다.
+    // browser-pure 는 browser 의 경로 규칙을 그대로 써 따로 JOBS 에 두지 않는다. 판정은 ci-required.ts 가 한다.
     const lines = [
       ...JOBS.map((job) => `${job}=${result[job].run}`),
       `${PURE_OUTPUT}=${pure}`,
       `${JS_QUALITY_OUTPUT}=${jsQuality}`,
       `${GRADLE_QUALITY_OUTPUT}=${gradleQuality}`,
+      `${LIGHT_OUTPUT}=${light}`,
     ];
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);

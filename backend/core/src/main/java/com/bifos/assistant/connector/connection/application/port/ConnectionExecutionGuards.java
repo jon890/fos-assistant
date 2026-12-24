@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.connection.application.port;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 
 /**
  * 설치할 때 카탈로그의 최소 보호 선언을 검사하고 그 protocol 을 읽는다.

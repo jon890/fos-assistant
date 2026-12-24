@@ -1,4 +1,4 @@
-package com.bifos.assistant.hermes.application.dto;
+package com.bifos.assistant.hermes.domain;
 
 /**
  * 선택지 칸이 고를 값을 어디서 읽는지다.

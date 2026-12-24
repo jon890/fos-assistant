@@ -17,7 +17,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>읽을 때 바꾸는 코드는 이 파일과 함께 없앴다. 남겨 두면 관리자가 추가한 {@code claude-opus-5-5} 도 5.6 으로 바뀐다. 다른 범주와
  * 공용 단계는 건드리지 않고, 읽지 못하는 줄은 그대로 둔다. 표의 이름은 이 파일이 만들어진 때의 값이라 새 모델이 나와도 고치지 않는다.
  */
-public class V20261223151219__ClaudeModelNames extends BaseJavaMigration {
+public class V20261224030800__ClaudeModelNames extends BaseJavaMigration {
 
     private static final String CATEGORY = "claude-subscription";
     private static final Map<String, String> NAMES = Map.of(

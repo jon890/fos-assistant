@@ -18,3 +18,4 @@
 | [응답 시간 추이](response-time-trends/README.md) | 구현됨 | [스펙](response-time-trends/spec.md), [설계](response-time-trends/design.md) |
 | [시나리오 검증](scenario-checks/README.md) | 일부 구현 | [스펙](scenario-checks/spec.md), [설계](scenario-checks/design.md) |
 | [관리자가 화면에서 보고 고치는 공통 지침](shared-instructions/README.md) | 구현됨 | [스펙](shared-instructions/spec.md), [설계](shared-instructions/design.md) |
+| [공용 사용량의 사용자별 하루 한도](usage-daily-quota/README.md) | 스펙만 | [스펙](usage-daily-quota/spec.md) |
