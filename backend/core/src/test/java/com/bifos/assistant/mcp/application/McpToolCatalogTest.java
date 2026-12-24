@@ -19,6 +19,7 @@ import com.bifos.assistant.mcp.application.port.TaskRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -82,10 +83,11 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("작업 지식 읽기는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
+    @DisplayName("작업 지식 읽기와 지난 대화 도구는 외부 출처 판단에서 안쪽 도구로 보지 않는다")
     void classifiesTaskKnowledgeAsExternalReading() {
         assertThat(McpCaptureJudge.INTERNAL_TOOLS)
             .doesNotContain("mcp__fos_assistant__task_knowledge_read")
+            .doesNotContain("mcp__fos_assistant__conversation_search", "mcp__fos_assistant__conversation_read")
             .contains("mcp__fos_assistant__task_knowledge_write", "mcp__fos_assistant__task_knowledge_result");
     }
 
@@ -123,7 +125,7 @@ class McpToolCatalogTest {
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
 
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
@@ -357,7 +359,7 @@ class McpToolCatalogTest {
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), null, null, null, null, null, null),
-            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
+            new McpUserProfileTools(null, null), new McpWorkTreeTools(null), new McpConversationTools(null, null, null), RESOURCES);
     }
 
 

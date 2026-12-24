@@ -7,7 +7,7 @@ import { describeFailure } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import {
-  browserAction,
+  logOutBrowser,
   fetchBrowser,
   type BrowserView,
 } from "@/lib/browser-api";
@@ -75,7 +75,7 @@ export function BrowserSection({ ready }: { ready: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const response = await browserAction("delete");
+      const response = await logOutBrowser();
       if (!response.ok) setError(await describeFailure(response));
     } catch {
       setError("요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.");

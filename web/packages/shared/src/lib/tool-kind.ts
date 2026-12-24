@@ -155,7 +155,10 @@ const KINDS: Record<
   todo: { name: "작업 목록", tools: ["todo_list"] },
   clarify: { name: "되묻기", tools: ["clarify"] },
   speech: { name: "음성 만들기", tools: ["text_to_speech"] },
-  history: { name: "지난 대화 찾기", tools: ["session_search"] },
+  history: {
+    name: "지난 대화 찾기",
+    tools: ["session_search", "conversation_search", "conversation_read"],
+  },
   discord: { name: "Discord", tools: ["discord", "discord_admin"] },
   agents: {
     name: "다른 에이전트",
