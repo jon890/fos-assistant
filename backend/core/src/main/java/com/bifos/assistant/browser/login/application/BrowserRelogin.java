@@ -145,7 +145,7 @@ public class BrowserRelogin {
 
 
     /**
-     * {@link #attempt(Long, String, Long)} 와 같고, 판단 실행을 도는 실행의 자식으로 셀지 정한다. 승인 뒤 주문서 채우기처럼 실행 밖에서 부르면 거짓이다.
+     * {@link #attempt(BrowserKey, String, Long)} 와 같고, 판단 실행을 도는 실행의 자식으로 셀지 정한다. 승인 뒤 주문서 채우기처럼 실행 밖에서 부르면 거짓이다.
      *
      * @param inRun 플러그인 호출이나 MCP 호출처럼 그 실행이 도는 동안 부르는가
      */

@@ -187,7 +187,7 @@ public class BrowserTabControl {
 
 
     /**
-     * 비서 도구의 열기다. {@link #navigate(Long, String, boolean)} 와 같고, 떠나는 화면에 뜬 알림창을 서비스가 닫게 해 그 글도 돌려준다. 사람에게 넘겼거나 다른 일이
+     * 비서 도구의 열기다. {@link #navigate(BrowserKey, String, boolean)} 와 같고, 떠나는 화면에 뜬 알림창을 서비스가 닫게 해 그 글도 돌려준다. 사람에게 넘겼거나 다른 일이
      * 쥔 화면의 창은 닫지 않는다.
      *
      * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다

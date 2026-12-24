@@ -96,7 +96,7 @@ public class LoginPages {
 
 
     /**
-     * {@link #screen(Long, Long, Long, String, boolean)} 와 같고, 화면 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 화면 요약에 꼭 담는다.
+     * {@link #screen(BrowserKey, Long, Long, String, boolean)} 와 같고, 화면 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 화면 요약에 꼭 담는다.
      * 대상이 기본 요약에 이미 들어 있으면 요약이 같아 같은 화면의 판단을 다시 쓴다(설계 「PR9 비서 도구 거절」).
      */
     public LoginScreenCheck screen(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly, List<String> refs) {
@@ -104,7 +104,7 @@ public class LoginPages {
     }
 
 
-    /** {@link #screen(Long, Long, Long, String, boolean, List)} 와 같고, 비서가 로그인 카드를 요청한 일인지 판단 맥락에 보탠다. */
+    /** {@link #screen(BrowserKey, Long, Long, String, boolean, List)} 와 같고, 비서가 로그인 카드를 요청한 일인지 판단 맥락에 보탠다. */
     public LoginScreenCheck screenForLoginRequest(BrowserKey browserKey, Long originExecutionId, Long rootExecutionId, String tab, boolean httpsOnly) {
         return screen(browserKey, originExecutionId, rootExecutionId, tab, httpsOnly, List.of(), true);
     }

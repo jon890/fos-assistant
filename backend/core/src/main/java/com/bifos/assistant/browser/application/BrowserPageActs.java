@@ -512,7 +512,7 @@ public class BrowserPageActs {
 
 
     /**
-     * {@link #click(Long, PageActScreen, String, Predicate)} 와 같고, {@code wide} 가 참이면 넓힌 누르기({@link PageRead#wideClick}, {@link WriteClickNames})도 카드 없이 받는다.
+     * {@link #click(BrowserKey, PageActScreen, String, Predicate)} 와 같고, {@code wide} 가 참이면 넓힌 누르기({@link PageRead#wideClick}, {@link WriteClickNames})도 카드 없이 받는다.
      * 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)가 쓴다. 탭과 선택지 모양, 정할 수 없는 단추와 제자리 링크를 누르되 이름이 쓰기 낱말을 담으면 받지 않는다. 넓힌
      * 누르기는 링크도 옮기지 않고 요소를 누르며, 단계에 넓힌 표시를 보내 서비스가 누르기 직전에 넓힌 누르기 종류를 다시 보게 한다(briefing-personalization 설계
      * 「브리핑 트리의 브라우저 경계(PR3)」). 넓힌 표시를 모르는 옛 서비스는 그 누르기를 받지 않는다.

@@ -337,7 +337,7 @@ public class BrowserLogins {
     }
 
 
-    /** {@link #fillAndApply(LoginEntry, Long, LoginValues)} 와 같다. {@code hold} 가 거짓이면 넣은 값을 저장 후보로 쥐지 않는다. 저장 값을 다시 넣을 때다. */
+    /** {@link #fillAndApply(LoginEntry, BrowserKey, LoginValues)} 와 같다. {@code hold} 가 거짓이면 넣은 값을 저장 후보로 쥐지 않는다. 저장 값을 다시 넣을 때다. */
     private LoginCardState fillAndApply(LoginEntry entry, BrowserKey browserKey, LoginValues given, boolean holdGiven) {
         Optional<Joined> joined = joinCredentials(entry, given);
         LoginValues values = joined.map(found -> given.plus(found.values())).orElse(given);
