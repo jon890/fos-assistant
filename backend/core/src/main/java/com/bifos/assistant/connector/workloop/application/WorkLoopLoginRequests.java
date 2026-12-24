@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -66,6 +67,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskTexts texts;
     private final BrowserLogins logins;
+    private final CardLoginFinish loginFinish;
     private final ConnectorActionBodies bodies;
     private final SiteChanges changes;
     private final ConnectorHandoffs handoffs;
@@ -313,7 +315,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
             return false;
         }
         // 진행 기록은 카드를 마무리하며 지워지므로 먼저 읽는다
-        boolean remembered = logins.siteBlocked(earlier.publicId(), user.id());
+        boolean remembered = loginFinish.siteBlocked(user.id(), earlier.publicId());
         if (handoffRows.closeLogin(earlier.id(), user.id(), earlier.loginActivityAt(), clock.instant(), HandoffOutcome.SUPERSEDED, replacement.publicId()) != 1) {
             return false;
         }
