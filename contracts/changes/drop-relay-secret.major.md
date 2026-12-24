@@ -1,1 +1,0 @@
-쓰는 곳이 없는 브라우저 중계 서명 비밀을 뺀다. `GET /api/v1/admin/secrets` 응답에서 `browserGateway` 칸을 지우고, `POST /api/v1/admin/secrets/browser-gateway/regenerate` 와 `DELETE /api/v1/admin/secrets/browser-gateway` 경로와 그 스키마를 지운다.

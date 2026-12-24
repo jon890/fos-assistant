@@ -295,7 +295,7 @@ function lineOfferList(
   line: Pick<SubtaskLine, "offerIds">,
   actions: TaskCardActions,
 ): ProductOffer[] {
-  return (line.offerIds ?? []).flatMap((id) => {
+  return line.offerIds.flatMap((id) => {
     const offer = actions.offerOf?.(id) ?? null;
     return offer === null ? [] : [offer];
   });

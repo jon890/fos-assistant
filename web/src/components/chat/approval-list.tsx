@@ -309,7 +309,11 @@ export function useApprovalList({
     return (
       <ContentDraftSaveCard
         key={job.actionId}
-        action={{ actionId: job.actionId, status: "PENDING" }}
+        action={{
+          actionId: job.actionId,
+          status: "PENDING",
+          acknowledgedAt: null,
+        }}
         draft={{
           ...job,
           conversationId: conversationId ?? "",

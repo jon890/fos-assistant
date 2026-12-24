@@ -14,7 +14,12 @@ import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
 import { scrollToFlowTodo, useFlowTodoSeek } from "./todo-entry-focus";
-import { taskActive, taskCardKey, type TaskCard } from "@/lib/task-card";
+import {
+  taskActive,
+  taskCardKey,
+  taskEnded,
+  type TaskCard,
+} from "@/lib/task-card";
 import { cardNeedsCount } from "@/lib/work-card";
 import { useApprovalList } from "./approval-list";
 import type { ApprovalRetry } from "./use-approval-retry";
@@ -44,6 +49,7 @@ import { lineOfferSets, useProductOffers } from "./use-product-offers";
 import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
   drawnLooseCards,
+  endedTaskPlaces,
   failedDeliveryPlaces,
   looseTaskOrder,
   movedTaskPlaces,
@@ -171,11 +177,30 @@ export function useConversationTodo({
     refreshKey: `${refreshKey}:${taskRefresh}`,
     shownAnswers: todoAnswers,
   });
+  // 예약 작업과 아침 브리핑의 일 카드가 끝난 뒤의 자리다. 결과 답 아래, 결과 답이 없으면 마지막으로 사람 차례가 된 메시지 아래다.
+  const ended = useMemo(
+    () =>
+      endedTaskPlaces(
+        tasks.cards,
+        turns,
+        visibleTurns(turns, selectedVersions).visible,
+        shownAnswers,
+        taskEnded,
+      ),
+    [tasks.cards, turns, selectedVersions, shownAnswers],
+  );
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const places = useMemo(
     // 시간이 지난 카드는 끝난 카드처럼 답이 화면에 있을 때만 그린다. 새로 고친 뒤 옛 카드가 지금 카드보다 아래로 내려오지 않게 한다.
-    () => taskCardPlaces(tasks.cards, shownAnswers, shownQuestions, taskActive),
-    [tasks.cards, shownAnswers, shownQuestions],
+    () =>
+      taskCardPlaces(
+        tasks.cards,
+        shownAnswers,
+        shownQuestions,
+        taskActive,
+        ended,
+      ),
+    [tasks.cards, shownAnswers, shownQuestions, ended],
   );
   // 사람 차례가 되어 맨 아래로 옮긴 카드와 옮길 메시지다(work-in-view design "옮길 자리 계산"). 옮긴 카드는 원래 자리에 한 줄만 남는다.
   const moves = useMemo(
@@ -420,6 +445,7 @@ export function useConversationTodo({
   /** 그 답 아래에 그릴 맡긴 일 카드다. */
   const tasksFor = answerTaskSlots({
     cards: tasks.cards,
+    results: ended.byAnswer,
     offered,
     todos,
     taskView: slotView,
@@ -449,9 +475,13 @@ export function useConversationTodo({
       renderTasks: tasksFor,
       renderQuestionTasks: (messageId: number | string) =>
         questionTaskCards(tasks.cards, messageId).map(slotView),
-      movedVersion: [...moves.moved]
-        .map((card) => `${taskCardKey(card)}>${card.movedAfterMessageId}`)
-        .join(","),
+      // 끝난 카드가 대화 끝에서 결과 답 아래로 갈 때도 읽던 위치를 다시 맞춘다.
+      movedVersion: [
+        ...[...moves.moved].map(
+          (card) => `${taskCardKey(card)}>${card.movedAfterMessageId}`,
+        ),
+        ...[...ended.placed].map((card) => `${taskCardKey(card)}:ended`),
+      ].join(","),
       renderMovedTasks: (messageId: number | string) =>
         typeof messageId === "number"
           ? [
@@ -461,6 +491,7 @@ export function useConversationTodo({
                 deliveryRetrying,
               ),
               ...(moves.byMessage.get(messageId) ?? []).map(movedView),
+              ...(ended.byMessage.get(messageId) ?? []).map(taskView),
             ]
           : [],
       // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).

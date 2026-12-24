@@ -95,6 +95,7 @@ function finished(
     agent: null,
     detail: detail(),
     chat: null,
+    files: [],
     ...extra,
   };
 }

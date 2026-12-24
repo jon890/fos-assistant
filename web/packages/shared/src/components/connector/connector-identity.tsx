@@ -119,19 +119,20 @@ export function ConnectorLinks({
   className?: string;
 }) {
   if (
-    !connectorAppearanceLinkHref(connector?.link) &&
-    !connectorAppearanceLinkHref(connector?.readmeUrl)
+    !connector ||
+    (!connectorAppearanceLinkHref(connector.link) &&
+      !connectorAppearanceLinkHref(connector.readmeUrl))
   )
     return null;
   return (
     <div className={cn("flex min-w-0 flex-wrap gap-x-3 gap-y-6", className)}>
       <ConnectorLink
-        link={connector?.link}
+        link={connector.link}
         title={title}
-        label={linkLabel(connector?.linkKind)}
+        label={linkLabel(connector.linkKind)}
       />
       <ConnectorLink
-        link={connector?.readmeUrl}
+        link={connector.readmeUrl}
         title={title}
         label="플러그인 README"
         readme

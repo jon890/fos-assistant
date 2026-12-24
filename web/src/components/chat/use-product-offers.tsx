@@ -169,15 +169,13 @@ export function useProductOffers({
 export function lineOfferSets(cards: readonly TaskCard[]) {
   const lines = cards.flatMap((card) => card.subtasks);
   return {
-    inLines: new Set(lines.flatMap((line) => line.offerIds ?? [])),
+    inLines: new Set(lines.flatMap((line) => line.offerIds)),
     expiredLogins: new Set(
-      lines.flatMap((line) =>
-        line.timedOut === "LOGIN" ? (line.offerIds ?? []) : [],
-      ),
+      lines.flatMap((line) => (line.timedOut === "LOGIN" ? line.offerIds : [])),
     ),
     timedOut: new Set(
       lines.flatMap((line) => {
-        const latest = line.offerIds?.at(-1);
+        const latest = line.offerIds.at(-1);
         return line.state === "TIMED_OUT" && line.timedOut !== "LOGIN" && latest
           ? [latest]
           : [];
