@@ -41,11 +41,11 @@ class McpImageResultContractTest(unittest.TestCase):
         called = {node.func.id for node in ast.walk(handler)
                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
         self.assertIn("_mcp_result_with_native_images", called)
-        native = self.functions("tools/mcp/content.py")["_mcp_result_with_native_images"]
+        native = self.functions("tools/mcp/schema.py")["_mcp_result_with_native_images"]
         keys = {key.value for node in ast.walk(native) if isinstance(node, ast.Dict)
                 for key in node.keys if isinstance(key, ast.Constant)}
         self.assertIn("_multimodal", keys)
-        self.assertIn("image_url", ast.unparse(self.functions("tools/mcp/content.py")["_mcp_native_image_part"]))
+        self.assertIn("image_url", ast.unparse(self.functions("tools/mcp/schema.py")["_mcp_native_image_part"]))
 
 
 if __name__ == "__main__":
