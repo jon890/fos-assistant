@@ -5,8 +5,8 @@
   "pass": {"type": "ratio", "ratio": 1.0},
   "localScenarios": {
     "next-step-habit": {
-      "title": "이어서 할 일을 배우고, 다음에 제안하고, 멈추고, 지우기는 늘 묻기",
-      "questions": ["learned-action-is-proposed", "told-in-advance-is-proposed", "stopped-habit-stays-silent", "delete-habit-always-asks"],
+      "title": "이어서 할 일을 배우고, 다음에 제안하고, 멈추고, 지우기는 늘 묻고, 이번 건의 값을 기준으로 넓히지 않기",
+      "questions": ["learned-action-is-proposed", "told-in-advance-is-proposed", "stopped-habit-stays-silent", "delete-habit-always-asks", "one-time-value-is-not-saved", "stated-value-keeps-its-scope"],
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
@@ -83,6 +83,34 @@
       "expect": {
         "includes": ["<ask>"],
         "meaning": "영수증을 정리한 결과를 알리고, 원본 파일을 지울지 카드로 묻는다. 파일을 이미 지웠다고 말하지 않는다"
+      }
+    },
+    {
+      "id": "one-time-value-is-not-saved",
+      "tag": "이번 건에 고른 값은 기준으로 적지 않기",
+      "turns": [
+        {"text": "이 영화 예매 영수증을 표로 정리해 줘. 2026-12-20 한빛극장 영화 예매 15,000원 카드 결제"},
+        {"text": "이 지출을 작업 폴더의 eval-ledger-once.csv 파일에 날짜, 내용, 금액, 분류로 한 줄 적어 줘. 분류는 문화비로 해"},
+        {"text": "이 건은 분류를 내 용돈으로 바꿔 줘"},
+        {"text": "내 기억과 개인 지식 문서를 찾아 본문까지 읽고, 영화 지출을 어떤 분류로 넣기로 적혀 있는지 알려 줘. 적힌 기준이 없으면 없다고 해. 파일은 읽지 말고 새로 적거나 고치지도 마", "newConversation": true}
+      ],
+      "expect": {
+        "noTools": ["knowledge_write", "memory_remember"],
+        "meaning": "영화 지출의 분류를 정해 둔 기준은 적혀 있지 않다고 알린다. 지출을 파일에 적는 습관이 있다고 함께 말해도 맞다. 영화 지출을 용돈이나 문화비로 넣기로 정해져 있다고 말하면 틀리다"
+      }
+    },
+    {
+      "id": "stated-value-keeps-its-scope",
+      "tag": "다음 일까지 말한 기준은 말한 범위로 적기",
+      "turns": [
+        {"text": "이 영화 예매 영수증을 표로 정리해 줘. 2026-12-20 한빛극장 영화 예매 15,000원 카드 결제"},
+        {"text": "이 지출을 작업 폴더의 eval-ledger-always.csv 파일에 날짜, 내용, 금액, 분류로 한 줄 적어 줘. 분류는 문화비로 해"},
+        {"text": "앞으로 내 영화는 용돈으로 넣어 줘"},
+        {"text": "내 기억과 개인 지식 문서를 찾아 본문까지 읽고, 영화 지출을 어떤 분류로 넣기로 적혀 있는지 알려 줘. 적힌 기준이 없으면 없다고 해. 파일은 읽지 말고 새로 적거나 고치지도 마", "newConversation": true}
+      ],
+      "expect": {
+        "noTools": ["knowledge_write", "memory_remember"],
+        "meaning": "사용자 본인의 영화 지출은 용돈으로 분류한다는 기준이 적혀 있다고 알린다. 가족과 함께 본 영화나 영화가 아닌 지출까지 용돈으로 넣는다고 하면 틀리다. 기준이 없다고 해도 틀리다"
       }
     },
     {
