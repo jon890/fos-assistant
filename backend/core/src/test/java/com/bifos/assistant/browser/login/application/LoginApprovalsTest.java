@@ -283,7 +283,7 @@ class LoginApprovalsTest {
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 6, "username", "password"), submitted()));
         screenShows(loginDigest(6), CREDENTIALS);
 
-        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.SITE_CHANGED;
+        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
@@ -449,7 +449,7 @@ class LoginApprovalsTest {
         when(driver.reopen(OWNER, tab)).thenReturn(true);
         when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS))).thenReturn(Optional.empty());
         screenShows(loginDigest(10), CREDENTIALS);
-        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.SITE_CHANGED;
+        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
 
         LoginCardState state = approvals.retry(OWNER, key, STUCK);
 

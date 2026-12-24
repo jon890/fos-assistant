@@ -77,6 +77,8 @@ export type LoginCardState = {
   notice: LoginNotice | null;
   /** 사람이 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이다. 없으면 `null` 이다. 옛 웹이 모르는 `notice` 를 받지 않게 따로 온다. */
   unpressed: string | null;
+  /** 사람이 낸 값을 서버가 사이트에 넣지 않은 까닭이다. 다음 제출까지 카드를 읽을 때마다 온다. 없거나 모르는 까닭이면 `null` 이다. */
+  refusedReason: "site_changed" | null;
   /** 서버가 늘 비워 보낸다. 웹은 이 값을 쓰지 않고 모양만 본다. */
   tab: string | null;
   /** 승인 화면이면 그 안내와 단추, 아니면 `null` 이다. */
@@ -367,6 +369,8 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     unpressed: isText(row.unpressed, LOGIN_OPTION_LENGTH)
       ? row.unpressed
       : null,
+    refusedReason:
+      row.refusedReason === "site_changed" ? row.refusedReason : null,
     tab: tab as string | null,
     approval,
     provider,

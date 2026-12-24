@@ -411,6 +411,28 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
+    @DisplayName("원격 화면을 연 채 낸 값이 다른 사이트라 거절된 뒤 다 했어요를 누르면, 로그인이 끝나지 않아 칸이 다시 보여도 앞 거절의 까닭은 사라진다")
+    void doneForgetsRefusedReason() {
+        UUID key = UUID.randomUUID();
+        logins.unjudged(key, OWNER, "coupang.com");
+        when(watcher.watch(eq(OWNER), any(), any())).thenReturn(() -> {
+        });
+        loginTabShows("로그인");
+        judge.answer.set(CREDENTIALS_ANSWER);
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"),
+            LoginForm.Progress.FRESH));
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        assertThat(logins.submit(OWNER, key, STUCK, values().shownOn("shop.example"), ORIGIN).refusedReason()).isEqualTo("site_changed");
+
+        LoginCardState done = logins.done(OWNER, key);
+
+        assertThat(done.fields()).containsExactly("username", "password");
+        assertThat(done.refusedReason()).isNull();
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).refusedReason()).as("카드를 다시 읽어도").isNull();
+    }
+
+
+    @Test
     @DisplayName("첫 제출에서 로그인 탭을 열지 못한 뒤 곧바로 화면 열기로 다른 사이트의 탭이 열리면, 로그인을 마쳐도 앞 사이트에서 받은 값을 새 사이트에 저장하지 않는다")
     void heldValuesAreNotSavedToOtherSiteOpenedOnScreen() {
         UUID key = firstSubmitWithoutTab("shop.example");
@@ -505,7 +527,7 @@ class BrowserLoginsUnjudgedTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(unsent);
         doAnswer(call -> {
             LoginEntry entry = call.getArgument(0);
-            entry.refusedReason = LoginCardState.SITE_CHANGED;
+            entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
             return Optional.of(unsent);
         }).when(fill).fill(any(), any());
 

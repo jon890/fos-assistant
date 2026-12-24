@@ -337,9 +337,9 @@ public class BrowserLogins {
      * 값을 확인했다고 접지 않는다. 요청의 값은 {@link #submit} 이 지운다.
      */
     LoginCardState refuse(LoginEntry entry, Long userId) {
-        log.info("login card submit refused reason={} site={}", LoginCardState.SITE_CHANGED, LoginCards.shownSite(entry));
+        log.info("login card submit refused reason={} site={}", LoginCardState.RefusedReason.SITE_CHANGED, LoginCards.shownSite(entry));
         entry.refused = true;
-        entry.refusedReason = LoginCardState.SITE_CHANGED;
+        entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
         // 다른 요청이 잠금을 쥔 동안의 읽기도 앞 사이트의 카드가 아니라 까닭이 붙은 이 카드를 받는다
         entry.viewed = entry.reenter ? refusal(entry, LoginCards.reenter(entry)) : viewTab(entry, userId);
         return entry.viewed;
@@ -693,6 +693,8 @@ public class BrowserLogins {
             if (entry.finished) {
                 return LoginCards.state(entry, null);
             }
+            // 사람이 화면을 돌려줬다. 그 전에 낸 값을 넣지 않은 까닭은 그만 보인다
+            entry.refusedReason = null;
             // 받은 값은 판정이 끝난 뒤에 꺼낸다. 판정이 예외(사람 잠금 등)로 끝나거나 탭을 읽지 못하면 값을 그대로 두고 다시 누르게 한다.
             // 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면으로 끝을 본다
             // 사이트가 로그인 뒤 유지 질문을 띄웠으면 사람이 화면을 돌려준 지금 판단이 고른 유지 단추를 누른다(login-keep 스펙 REQ4)

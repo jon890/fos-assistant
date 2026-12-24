@@ -196,7 +196,7 @@ class WorkResponseContractTest {
         when(logins.retry(USER, 10L, HANDOFF)).thenReturn(expiredApproval());
         when(logins.action(USER, 10L, HANDOFF, "a1a1a1a1")).thenReturn(full);
         when(logins.method(USER, 10L, HANDOFF, "c1c1c1c1")).thenReturn(full.withUnpressed("네이버"));
-        when(logins.submit(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(full.withRefusedReason(LoginCardState.SITE_CHANGED));
+        when(logins.submit(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(full.withRefusedReason(LoginCardState.RefusedReason.SITE_CHANGED));
 
         String login = "/api/v1/chat/conversations/{id}/handoffs/{handoffId}/login";
         mvc.perform(get(login, CONVERSATION, HANDOFF)).andExpect(status().isOk()).andExpect(jsonPath("$.unpressed").doesNotExist())

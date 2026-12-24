@@ -5,6 +5,8 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * 로그인 카드가 그릴 상태다. 칸 뜻은 docs/features/browser/in-chat-login/design.md 의 「PR1 카드 API」 가 갖는다. 값은 없고, 문구는 웹이
@@ -25,7 +27,7 @@ import java.util.List;
  * 단추(금지 쓰임 제외)이고 사람이 고르면 {@code action} 입구로 누른다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
  * {@code HUMAN}, {@code NOT_LOGIN}, {@code CAPTCHA} 면 판단이 쓴 안내 한 줄(그림 보안문자면 화면의 물음을 옮긴 글)을 넣은 값으로 가린 것이다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
  * {@code unpressed} 는 사람이 고른 간편 로그인 단추를 누르지 못했으면 그 방식의 이름이고, 아니면 null 이며 응답에서 뺀다.
- * {@code refusedReason} 은 사람이 낸 값을 사이트에 넣지 않은 까닭의 code({@link #SITE_CHANGED})이고, 아니면 null 이며 응답에서 뺀다.
+ * {@code refusedReason} 은 사람이 낸 값을 사이트에 넣지 않은 까닭의 code({@link RefusedReason#SITE_CHANGED})이고, 아니면 null 이며 응답에서 뺀다.
  */
 public record LoginCardState(
     String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
@@ -37,8 +39,6 @@ public record LoginCardState(
 
     public static final String PRIMARY = "primary";
     public static final String SECONDARY = "secondary";
-    /** 값을 받은 카드가 보이던 사이트와 지금 로그인 화면의 사이트가 달라 값을 넣지 않았다. */
-    public static final String SITE_CHANGED = "site_changed";
 
     /** 입력과 저장에 쓰는 사이트를 바꾸지 않고 이름표의 등록 도메인을 화면에 준다. */
     @JsonProperty("markSite")
@@ -244,5 +244,13 @@ public record LoginCardState(
 
     /** 고른 간편 로그인의 계정 사이트와 그 이름, 고른 단추에서 뗀 이름이다. */
     public record Provider(String site, String siteName, String name) {
+    }
+
+    /** 사람이 낸 값을 사이트에 넣지 않은 까닭의 code 다. {@code refusedReason} 칸의 값 목록이고 계약의 enum 과 같다. */
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
+    public static final class RefusedReason {
+
+        /** 값을 받은 카드가 보이던 사이트와 지금 로그인 화면의 사이트가 달라 값을 넣지 않았다. */
+        public static final String SITE_CHANGED = "site_changed";
     }
 }

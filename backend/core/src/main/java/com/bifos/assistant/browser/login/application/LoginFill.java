@@ -159,10 +159,10 @@ public class LoginFill {
         for (int round = 1;; round++) {
             Blocked blocked;
             if (!site.equals(entry.workingSite())) {
-                blocked = new Blocked(LoginCardState.SITE_CHANGED, null, null, false);
+                blocked = new Blocked(LoginCardState.RefusedReason.SITE_CHANGED, null, null, false);
                 if (entry.submitting) {
                     // 저장한 값을 서버가 넣던 때가 아니라 사람이 낸 값일 때만 카드에 까닭을 알린다
-                    entry.refusedReason = LoginCardState.SITE_CHANGED;
+                    entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
                 }
             } else if (picks.isEmpty()) {
                 blocked = new Blocked(missed, null, null, true);

@@ -474,7 +474,7 @@ class BrowserLoginsRejectedTest {
         when(fill.card(any(), any(), any(), eq(true))).thenReturn(Optional.empty());
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(9, null, false)));
         judge.answer.set(CREDENTIALS);
-        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.SITE_CHANGED;
+        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
 
         LoginCardState card = CardFollows.unfold(logins, OWNER, key, approvals.retry(OWNER, key, STUCK));
 
