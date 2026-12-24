@@ -118,7 +118,7 @@ PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은
 **enum 값은 지우지 않는다.** `subject_type` 은 enum 이름으로 저장되므로(`@Enumerated(STRING)`) 이 값을 지운 코드는 남은 카드 줄을 읽다 실패한다. 기능을 되돌릴 때는 옛 `AUTONOMY_DECISION` 처럼 값을 남기거나, 카드 줄을 먼저 지운 뒤 값을 지운다.
 
 **보관 기간 정리에서 뺀다.** 판단 피드백 사건은 365일 뒤 지우는데(`DecisionFeedbackCleaner`), 마지막 사건이 카드가 생김인 카드를 지우면 누르지 않은 카드가 대화에서 사라진다. 스펙 DECISION4(카드는 계속 남는다)를 지키려 이 종류는 정리하지 않는다. 카드 사건은 대화를 지울 때(`conversation_id` 로 지우는 지금 길)와 사용자를 지울 때(외래 키 `ON DELETE CASCADE`) 지워진다. 기본 대화는 지우지 않으므로(`requireNotRoom`) 기본 대화의 카드 사건은 사용자를 지울 때만 지워진다. 이 규칙은 [ADR-20261007 / decision-feedback](../../../../backend/docs/adr/ADR-20261007-decision-feedback.md) 의 보관 규칙(마지막 사건이 365일보다 오래된 제안은 지운다)의 예외라 PR1 이 그 ADR 에 개정 줄을 단다.
-**제안의 반응 읽기와 섞이지 않는다.** 반응 읽기는 `follow_up:` 같은 제안 열쇠로만 읽으므로 `follow_up_confirm:` 열쇠는 섞이지 않는다. 지금 화면의 판정은 모르는 카드 열쇠를 읽지 않고, 지표 조회는 까닭 코드로 대상을 고르므로 그대로 둠의 `DISMISSED` 도 섞이지 않는다.
+**제안의 반응 읽기와 섞이지 않는다.** 반응 읽기는 `follow_up:` 같은 제안 열쇠로만 읽으므로 `follow_up_confirm:` 열쇠는 섞이지 않는다.
 
 ### 카드 상태
 
