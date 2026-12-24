@@ -14,6 +14,7 @@ import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
+import com.bifos.assistant.hermes.application.dto.ConnectorCallSucceeded;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
@@ -25,6 +26,7 @@ import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -65,11 +67,14 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     private final SandboxAttachmentDirectory attachmentDirectory;
     /** 실행 밖 호출의 본문에 넣을 연결 값을 찾는다. 없으면 값 없이 보낸다. */
     private final ObjectProvider<ConnectorRequestValuesSource> requestValues;
+    /** 성공한 호출을 알린다({@link ConnectorCallSucceeded}). */
+    private final ApplicationEventPublisher events;
 
 
-    /** 연결 값을 넣지 않는 클라이언트다. 대시보드 응답만 보는 테스트가 쓴다. */
+    /** 연결 값을 넣지 않고 성공을 알리지 않는 클라이언트다. 대시보드 응답만 보는 테스트가 쓴다. */
     public HttpHermesConnectorClient(HermesProperties properties, SandboxAttachmentDirectory attachmentDirectory) {
-        this(properties, attachmentDirectory, null);
+        this(properties, attachmentDirectory, null, event -> {
+        });
     }
 
 
@@ -77,7 +82,8 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
     public HttpHermesConnectorClient(
         HermesProperties properties,
         SandboxAttachmentDirectory attachmentDirectory,
-        ObjectProvider<ConnectorRequestValuesSource> requestValues) {
+        ObjectProvider<ConnectorRequestValuesSource> requestValues,
+        ApplicationEventPublisher events) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.connectTimeout());
         factory.setReadTimeout(properties.readTimeout());
@@ -93,6 +99,7 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         this.token = properties.dashboardToken();
         this.attachmentDirectory = attachmentDirectory;
         this.requestValues = requestValues;
+        this.events = events;
     }
 
 
@@ -163,30 +170,43 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         body.put("hermes_tool", hermesTool);
         body.set("args", args);
         HermesConnectorBodies.putValues(body, HermesConnectorBodies.lookup(requestValues, profile, connectorId));
-        return HttpHermesConnectorGuard.execute(executeClient, baseUrl, token, connectorId, body);
+        return used(profile, connectorId, HttpHermesConnectorGuard.execute(executeClient, baseUrl, token, connectorId, body));
     }
 
 
     @Override
     public CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson) {
-        return HttpHermesConnectorGuard.prepare(
-            prepareClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId));
+        return used(profile, connectorId, HttpHermesConnectorGuard.prepare(
+            prepareClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId)));
     }
 
 
     @Override
     public CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson) {
-        return HttpHermesConnectorGuard.offer(
-            offerClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId));
+        return used(profile, connectorId, HttpHermesConnectorGuard.offer(
+            offerClient, baseUrl, token, connectorId, withValues(HttpHermesConnectorGuard.body(profile, hermesTool, argsJson), profile, connectorId)));
     }
 
 
     @Override
     public CallResult executeApproved(
         String profile, String connectorId, String hermesTool, ConnectorApprovedExecution execution) {
-        return HttpHermesConnectorGuard.execute(
+        return used(profile, connectorId, HttpHermesConnectorGuard.execute(
             executeClient, baseUrl, token, connectorId,
-            withValues(HttpHermesConnectorGuard.approved(profile, hermesTool, execution), profile, connectorId));
+            withValues(HttpHermesConnectorGuard.approved(profile, hermesTool, execution), profile, connectorId)));
+    }
+
+
+    /** 성공한 호출만 알리고 결과를 그대로 돌려준다. 이미 실행된 호출의 결과를 알림 실패로 잃지 않게 예외는 종류만 남긴다. */
+    private CallResult used(String profile, String connectorId, CallResult result) {
+        if (result.ok()) {
+            try {
+                events.publishEvent(new ConnectorCallSucceeded(profile, connectorId));
+            } catch (RuntimeException ex) {
+                log.warn("커넥터 호출의 성공을 알리지 못했다 profile={} connector={} reason={}", profile, connectorId, ex.getClass().getSimpleName());
+            }
+        }
+        return result;
     }
 
 

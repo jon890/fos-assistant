@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.application.dto.PluginCallEnded;
+import com.bifos.assistant.orchestration.application.dto.ToolCallSucceeded;
 import com.bifos.assistant.orchestration.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
@@ -44,6 +45,9 @@ import org.springframework.stereotype.Service;
  * <p>호출 번호가 있는 기록은 실행을 찾기 전에 {@link PluginCallEnded} 사건으로도 낸다. 하위 에이전트 session 의 기록도 낸다. 화면 넘기기가
  * 그 플러그인의 다음 호출이 끝났는지 본다(docs/features/chat/mobile-default-chat/design.md 「플러그인 성공으로 닫기」).
  *
+ * <p>성공한 MCP 도구의 기록은 호출 번호가 없어도 {@link ToolCallSucceeded} 사건으로 낸다. 연결 화면의 마지막 사용 시각이 코드 실행 안의 호출도
+ * 센다(docs/features/connectors/connector/flow.md 의 「마지막 사용 시각」).
+ *
  * <p>모델 왕복({@link #receiveModelTrace})도 같은 규칙으로 실행을 푼다(docs/features/admin/response-time-trends/design.md
  * 「PR2에서 모델 왕복을 보낸다」). 다만 등록된 하위 에이전트 session 의 기록은 버리지 않고, 등록의 루트가 서명한 루트와 같을 때 그 origin
  * 실행에 자식 session 의 줄로 남긴다. 등록이 없으면 루트의 보고로 되돌려 붙이지 않는다.
@@ -66,6 +70,9 @@ public class RunTraceIntake {
      * Hermes 와 Control Plane 의 시계 차이를 감안하는 폭이다. turn 경계에 걸린 기록은 후보가 둘이 되어 버려진다.
      */
     static final Duration CLOCK_TOLERANCE = Duration.ofSeconds(1);
+
+    /** Hermes 가 MCP 도구의 등록 이름 앞에 붙이는 글이다. */
+    private static final String MCP_PREFIX = "mcp__";
 
     private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
@@ -97,6 +104,7 @@ public class RunTraceIntake {
 
 
     private boolean receive(String profileName, ToolTraceRecord record) {
+        announceSuccess(profileName, record);
         if (record.toolCallId() == null || record.toolCallId().isBlank()) {
             return false;
         }
@@ -196,6 +204,19 @@ public class RunTraceIntake {
                 profileName, record.rootSessionId(), record.sessionId(), record.toolCallId(), record.failed()));
         } catch (RuntimeException ex) {
             log.warn("도구 호출의 끝을 알리지 못했다 profile={} reason={}", profileName, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 성공한 MCP 도구만 알린다. 듣는 쪽의 실패를 다루는 방식은 {@link #announce} 와 같다. */
+    private void announceSuccess(String profileName, ToolTraceRecord record) {
+        if (record.failed() || record.toolName() == null || !record.toolName().startsWith(MCP_PREFIX)) {
+            return;
+        }
+        try {
+            events.publishEvent(new ToolCallSucceeded(profileName, record.toolName()));
+        } catch (RuntimeException ex) {
+            log.warn("도구 호출의 성공을 알리지 못했다 profile={} reason={}", profileName, ex.getClass().getSimpleName());
         }
     }
 
