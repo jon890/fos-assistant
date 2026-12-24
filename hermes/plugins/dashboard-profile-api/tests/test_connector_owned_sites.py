@@ -11,7 +11,7 @@ class ConnectorOwnedSitesTest(ConnectorGateCase):
         self.rewrite("connector.json", lambda value: value.update(owned_sites=sites))
 
     def owned(self):
-        return sys.modules[self.plugin.__name__ + ".connector_owned_sites"]
+        return sys.modules[self.plugin.__name__ + ".connector.declaration.owned_sites"]
 
     def test_valid_declaration_reaches_the_catalog(self):
         """바른 선언은 중복을 빼고 선언 순서대로 카탈로그에 나온다."""

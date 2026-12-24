@@ -266,10 +266,9 @@ Chrome 은 정상 종료에서도 잠금을 남기고, 잠금에 앞 컨테이�
 
 키와 env, 기본값은 `application.yml` 의 `assistant.browser` 와 그 주석이 갖는다.
 이미지, 망, 자원, 프로필 루트는 proxy 정책이 강제한다. Control Plane 은 같은 값을 운영 설정으로 받아 생성 요청에 싣는다.
-켜져 있는데 기본값이 없는 값이 비어 있으면 기동을 멈춘다. 이전 중계 주소와 서명 비밀은 비어 있어도 된다.
+켜져 있는데 기본값이 없는 값이 비어 있으면 기동을 멈춘다. 이전 중계 주소는 비어 있어도 된다.
 플러그인 값 조회와 OAuth 주소는 이전 주소 설정을 함께 쓴다. 주소 형식은 `BrowserProperties`가 검사한다.
 `service-restart-wait` 는 닿지 못한 브라우저 서비스가 다시 뜨기를 기다리는 시간이다. 서비스 요청을 서명하는 열쇠는 설정이 아니라 서버 비밀값 `browser_service` 에서 나오고, 줄이 없으면 처음 쓸 때 서버가 만든다.
-서명 비밀은 설정이 아니라 서버 비밀값 `browser_gateway` 에 있고 관리자 화면의 「서버 비밀값」 에서 서버가 새로 만든다([ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md)). 옛 설정 `gateway-secret` 은 그 줄이 없을 때 기동하며 한 번 가져오는 데만 쓴다.
 
 Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작은 제어 요청의 본문을 버퍼링해 실제 바이트 수를 `Content-Length` 로 보낸다.
 
