@@ -96,6 +96,8 @@ class PaymentStepGuidanceTest {
     private static final PageRead AUTH = page("auth.example.net", false, true, "");
     private static final PageRead PAID_AUTH = page("auth.example.net", true, true, "payment_submit:due");
     private static final PageRead SHEET = page("shop.example.com", true, false, "payment_submit:due");
+    private static final PageRead SUBDOMAIN = page("pay.shop.example.com", true, false, "payment_submit:due");
+    private static final PageRead COMPLETE = page("shop.example.com", false, false, "");
     private static final PageRead BLOCKED = PageRead.failed(PageReadStatus.DIALOG_OPEN);
 
 
@@ -109,18 +111,24 @@ class PaymentStepGuidanceTest {
         LATE("창이 늦게 열려 기록에는 주문서만 있다", true, null, "PAY", "T1", DUE, PaymentStep.IDENTITY),
         LATE_CHILD_AUTH("늦게 열린 창이 인증 창을 또 열었다", true, null, "NEXT", "PAY", AUTH, PaymentStep.VERIFY),
         LATE_CHILD_PAID_AUTH("늦게 열린 창이 연 인증 창에 결제 단추도 있다", true, null, "NEXT", "PAY", PAID_AUTH, PaymentStep.VERIFY),
-        LATE_CHILD_PAYMENT("늦게 열린 창이 인증 없는 결제 창을 또 열었다", true, null, "NEXT", "PAY", DUE, PaymentStep.ORDERS),
-        LATE_CHILD_CARD("늦게 열린 창이 카드 번호 칸이 있는 창을 또 열었다", true, null, "NEXT", "PAY", CARD, PaymentStep.ORDERS),
+        LATE_CHILD_PAYMENT("늦게 열린 창이 인증 없는 결제 창을 또 열었다", true, null, "NEXT", "PAY", DUE, PaymentStep.VERIFY),
+        LATE_CHILD_CARD("늦게 열린 창이 카드 번호 칸이 있는 창을 또 열었다", true, null, "NEXT", "PAY", CARD, PaymentStep.VERIFY),
         SAME_TAB("주문서 탭이 결제 문서로 옮겨 갔다", true, null, "T1", null, DUE, PaymentStep.IDENTITY),
         SAME_TAB_UNPREPARED("본인 정보를 준비하지 않은 제출에서 주문서 탭이 옮겨 갔다", false, null, "T1", null, CARD, PaymentStep.IDENTITY),
         UNPREPARED_AUTH("본인 정보를 준비하지 않은 제출에서 늦게 열린 창이 인증 창을 열었다", false, null, "NEXT", "PAY", AUTH, PaymentStep.VERIFY),
         UNPREPARED_SHEET("본인 정보를 준비하지 않은 제출에서 주문서가 그대로 있다", false, null, "T1", null, SHEET, PaymentStep.ORDERS),
+        PREPARED_SHEET("본인 정보를 준비한 제출에서도 주문서가 그대로 있다", true, null, "T1", null, SHEET, PaymentStep.ORDERS),
+        SUBDOMAIN_SAME_TAB("준비하지 않은 제출에서 주문서 탭이 같은 사이트의 하위 도메인 결제 화면으로 갔다", false, null, "T1", null, SUBDOMAIN, PaymentStep.VERIFY),
+        SUBDOMAIN_LATE("준비하지 않은 제출에서 늦게 열린 창이 같은 사이트의 하위 도메인 결제 화면이다", false, null, "PAY", "T1", SUBDOMAIN, PaymentStep.VERIFY),
+        SUBDOMAIN_PREPARED("준비한 제출에서 주문서 탭이 하위 도메인 결제 화면으로 갔다", true, null, "T1", null, SUBDOMAIN, PaymentStep.IDENTITY),
+        COMPLETED("주문서 탭이 주문 완료 화면으로 갔다", false, null, "T1", null, COMPLETE, PaymentStep.ORDERS),
         UNSURE("제출 뒤 비서가 화면을 옮겨 확실하지 않은 문서다", true, "PAY", "PAY", null, DUE, PaymentStep.IDENTITY),
         UNSURE_UNPREPARED("준비하지 않은 제출에서 확실하지 않은 문서가 인증을 묻는다", false, null, "T1", null, AUTH, PaymentStep.IDENTITY),
         SHEET_AUTH("본인 정보를 준비하지 않은 제출에서 주문서가 인증을 묻는다", false, null, "T1", null, page("shop.example.com", false, true, ""), PaymentStep.VERIFY),
         BACK_ON_SHEET("새 창을 두고 주문서로 돌아왔다", true, "PAY", "T1", null, SHEET, PaymentStep.ORDERS),
         PROMPT("결제 창이 글을 묻는 확인 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.VERIFY),
         CONFIRM("결제 창이 확인과 취소를 고르는 창에 막혔다", true, "PAY", "PAY", null, BLOCKED, PaymentStep.VERIFY),
+        PROMPT_CHILD("늦게 열린 창이 또 연 인증 창이 글을 묻는 창에 막혔다", true, null, "NEXT", "PAY", BLOCKED, PaymentStep.VERIFY),
         CONFIRM_SHEET("주문서가 확인과 취소를 고르는 창에 막혔다", false, null, "T1", null, BLOCKED, PaymentStep.VERIFY);
 
 
@@ -167,6 +175,10 @@ class PaymentStepGuidanceTest {
     @DisplayName("결제를 보내고 끝나지 않은 상태마다, 어느 도구가 안내하든 안내한 도구를 부르면 실제로 받아 준다")
     void guidedToolAccepts(State state) {
         GUIDES.forEach((name, guide) -> {
+            if (state == State.COMPLETED && !name.equals("구매 조작") && !name.equals("다시 제출")) {
+                // 결제 화면이 아니라서 다른 도구는 여느 화면처럼 다룬다
+                return;
+            }
             Fixture at = new Fixture(state);
             String told = guide.apply(at).toString();
             if (state.page == BLOCKED && !name.endsWith("넘기기")) {
@@ -175,6 +187,9 @@ class PaymentStepGuidanceTest {
                 told = at.payments.screen(at.caller, "unknown_screen", "current", "창에 답해 주세요", "확인 창에 막혔다").toString();
             }
             assertThat(guided(told)).as(name + ": " + told).isEqualTo(state.step);
+            if (state.step != PaymentStep.ORDERS) {
+                assertThat(told).as(name + " 은 지금 탭을 옮기게 하지 않는다").doesNotContain("browser_page_open", "주문 내역을 열어");
+            }
             String accepted = switch (state.step) {
                 case IDENTITY -> at.identity("{\"handoff\":true}");
                 case VERIFY -> at.payments.handoff(at.caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString();
@@ -183,6 +198,16 @@ class PaymentStepGuidanceTest {
             assertThat(accepted).as(name).doesNotContain("refused");
             verify(at.submissions, state.step == PaymentStep.ORDERS ? never() : times(1)).handVerification(any(), eq(state.tab));
         });
+    }
+
+
+    @Test
+    @DisplayName("주문 완료 화면을 읽으면 결제 창으로 보고 사람에게 넘기라고 하지 않는다")
+    void completedOrderIsReadAsOrdinaryScreen() {
+        Fixture at = new Fixture(State.COMPLETED);
+
+        assertThat(at.tools.read(at.caller).toString().split("\"notice\"")[0]).contains("ok")
+            .doesNotContain("payment_handoff_required", "browser_payment_identity", "VERIFY");
     }
 
 
@@ -228,17 +253,30 @@ class PaymentStepGuidanceTest {
     void guidedConfirmationIsAcceptedOnce(State state) {
         Fixture at = new Fixture(state);
         List<PageStep> press = List.of(PageStep.click("e1"));
-        boolean guided = at.read().contains("confirms_payment=true");
-        if (List.of(State.OPENED, State.SAME_TAB, State.UNPREPARED_SHEET).contains(state)) {
+        boolean guided = at.tools.purchase(at.caller, press, false).toString().contains("confirms_payment=true");
+        boolean ordinary = state == State.COMPLETED;
+        if (!ordinary) {
+            // 결제 신호가 없는 화면의 읽기는 여느 화면과 같아 확인을 따로 알리지 않는다
+            assertThat(at.read().contains("confirms_payment=true")).as("화면 읽기와 구매 조작의 안내가 같다").isEqualTo(guided);
+        }
+        if (List.of(State.OPENED, State.SAME_TAB, State.UNPREPARED_SHEET, State.BACK_ON_SHEET, State.SUBDOMAIN_SAME_TAB).contains(state)) {
             assertThat(guided).isTrue();
+        }
+        if (state.step == PaymentStep.ORDERS && !(state.page == SHEET && "T1".equals(state.tab))) {
+            assertThat(guided).as("주문 내역을 볼 화면은 제출한 주문서 그대로일 때만 확인을 받는다").isFalse();
         }
 
         String told = at.tools.purchase(at.caller, press, true).toString();
 
         if (guided) {
             assertThat(told).contains("\"done\":1");
-            assertThat(at.read()).as("확인을 쓴 뒤").doesNotContain("confirms_payment=true");
-            assertThat(at.tools.purchase(at.caller, press, true).toString()).as("확인을 쓴 뒤").contains("checking_orders").doesNotContain("\"done\":1");
+            String again = at.tools.purchase(at.caller, press, true).toString();
+            assertThat(again).as("확인을 쓴 뒤").doesNotContain("\"done\":1", "confirms_payment=true");
+            assertThat(guided(again)).as("확인을 써도 다음 일은 그대로다").isEqualTo(state.step);
+            if (!ordinary) {
+                assertThat(at.read()).as("확인을 쓴 뒤").doesNotContain("confirms_payment=true");
+                assertThat(guided(at.read())).as("확인을 써도 다음 일은 그대로다").isEqualTo(state.step);
+            }
         }
         // 한 번은 결제 제출이다
         verify(at.acts, times(guided ? 2 : 1)).assigned(any(), any(), any(), any(), any(), any(), any());
@@ -246,12 +284,12 @@ class PaymentStepGuidanceTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = State.class, names = {"PROMPT", "CONFIRM", "CONFIRM_SHEET"})
+    @EnumSource(value = State.class, names = {"PROMPT", "PROMPT_CHILD", "CONFIRM", "CONFIRM_SHEET"})
     @DisplayName("결제를 보낸 뒤 뜬 확인 창은 안내한 도구로 한 번 수락하고, 답할 수 없는 창이나 두 번째 수락은 거절하며 알린 결제 넘기기가 받아 준다")
     void guidedDialogAnswerIsAcceptedOnce(State state) {
         Fixture at = new Fixture(state);
         assertThat(at.read()).contains("browser_dialog_answer");
-        boolean answerable = state != State.PROMPT;
+        boolean answerable = !state.name().startsWith("PROMPT");
 
         if (answerable) {
             assertThat(at.answer()).contains("accepted");
@@ -281,6 +319,7 @@ class PaymentStepGuidanceTest {
         assertThat(answered.answer()).contains("accepted");
         answered.show(state, SHEET);
         assertThat(answered.read()).doesNotContain("confirms_payment=true");
+        assertThat(guided(answered.read())).isEqualTo(PaymentStep.ORDERS);
         assertThat(answered.tools.purchase(answered.caller, press, true).toString()).contains("checking_orders").doesNotContain("\"done\":1");
         // 제출한 한 번뿐이다
         verify(answered.acts, times(1)).assigned(any(), any(), any(), any(), any(), any(), any());
@@ -412,7 +451,7 @@ class PaymentStepGuidanceTest {
 
 
         private static PageDialog dialog(State state) {
-            return new PageDialog(state == State.PROMPT ? "prompt" : "confirm", "결제를 진행할까요?", state.tab, false);
+            return new PageDialog(state.name().startsWith("PROMPT") ? "prompt" : "confirm", "결제를 진행할까요?", state.tab, false);
         }
 
 

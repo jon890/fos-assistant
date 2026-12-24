@@ -574,6 +574,56 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    /** 두 명이 보면 60,000원인 예매를 비서가 보고한 후보 값과 결제 예상액이다. */
+    private static ObjectNode movieForTwo(long priceKrw, long expectedTotalKrw) {
+        var listing = (ObjectNode)JSON.readTree("""
+            {"quantity":2,"candidates":[{"id":"movie","title":"합성 영화 19:30","store":"합성극장","url":"https://example.com/movie","available":true,"options":[]}]}
+            """);
+        ((ObjectNode)listing.path("candidates").get(0)).put("priceKrw", priceKrw);
+        listing.putArray("comparisons").addObject().put("title", "합성 영화 19:30").put("candidateId", "movie").put("expectedTotalKrw", expectedTotalKrw);
+        return listing;
+    }
+
+
+    @Test
+    @DisplayName("비서가 두 명 값을 이미 곱해 보내면 카드를 만들지 않고 한 명 값으로 고치게 하며, 고친 60,000원이 카드와 승인한 금액에 한 번만 곱해져 남는다")
+    void multipliesPeopleOnce() {
+        var caller = withChoice("BUY");
+        assertThat(candidates.receive(caller, movieForTwo(60000, 60000))).contains("후보 movie", "120000원", "60000원", "priceKrw", "expectedTotalKrw", "다시 보고");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+        assertThat(candidates.receive(caller, movieForTwo(30000, 60000))).contains("사람이 고를 카드");
+
+        var listed = onlyCard();
+        var candidate = listed.lastChoice().candidates().getFirst();
+        assertThat(candidate.priceKrw() * listed.lastChoice().quantity()).isEqualTo(60000);
+        assertThat(listed.lastChoice().comparisons().getFirst().expectedTotalKrw()).isEqualTo(60000);
+        UUID id = listed.offerId();
+        offers.preview(user, id, 1, new LastChoice.Selection("movie", List.of(), 2, 0, null));
+        String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
+        var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
+        var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
+            .put("revision", data.path("revision").longValue()).put("shippingKrw", 0).put("discountKrw", 0).put("orderSubtotalKrw", 60000)
+            .put("orderTotalKrw", 60000).put("quantity", 2).put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
+        report.putArray("options");
+        report.putArray("cards").add(familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var ready = onlyCard().lastChoice();
+        assertThat(ready.orderTotalKrw()).isEqualTo(60000);
+        var approved = offers.commitChoice(user, id, ready.revision(),
+            new LastChoice.Selection("movie", List.of(), 2, 0, ready.conditions().cards().getFirst().id()), ChoiceIntent.BUY).lastChoice();
+        assertThat(approved.orderTotalKrw()).isEqualTo(60000);
+        assertThat(approved.chargeKrw()).isEqualTo(60000);
+    }
+
+
+    @Test
+    @DisplayName("비서가 결제 예상액에 한 명 값만 적으면 카드를 만들지 않고 두 명 전체 금액으로 고치게 한다")
+    void refusesTotalForOnePerson() {
+        assertThat(candidates.receive(withChoice("BUY"), movieForTwo(30000, 30000))).contains("priceKrw", "expectedTotalKrw", "다시 보고");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+    }
+
+
     @Test
     @DisplayName("비교가 후보에 없는 상품을 가리키면 카드를 만들지 않고 어느 칸을 고칠지 알린다")
     void refusesComparisonOfUnknownCandidate() {

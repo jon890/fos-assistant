@@ -272,7 +272,7 @@
     "purchase.action.message": "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 browser_handoff 에 type payment 로 넘긴다.",
     "purchase.not_granted.message": "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
     "purchase.not_granted.next": "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 조건이 갖춰지면 서버가 바로 주문 준비를 시작한다.",
-    "purchase.verify.message": "추가 인증이 필요하다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
+    "purchase.verify.message": "추가 인증이나 남은 결제 단계는 사람이 마친다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
     "purchase.checkout_page.message": "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
     "purchase.unverified.message": "이 조작이 주문서만 여는지 확인할 수 없어 직접 확인이 필요해요.",
     "purchase.human_only.message": "{step}번째 단계는 사람이 할 요소다. 구매 탭 허락에서도 누르지 않는다.",

@@ -113,6 +113,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return "할인 전 상품 합계에 배송비를 더하고 할인을 뺀 금액이 실제 주문 합계와 다르다. 주문서를 다시 읽어 네 값을 확인하고 보고한다.";
         } catch (LastChoice.ComparisonMismatch ex) {
             return "comparisons 의 candidateId 와 optionIds 는 같은 보고의 candidates 에 넣은 후보와 그 옵션의 id 여야 한다. 후보에 넣지 않은 상품은 두 칸을 비우고 다시 보고한다.";
+        } catch (LastChoice.UnitPriceMismatch ex) {
+            return ex.detail() + " 카드가 후보 값에 수량을 곱하므로 candidates 의 priceKrw 와 extraKrw 는 한 개나 한 명의 금액으로, comparisons 의 expectedTotalKrw 는 요청 수량 전체의 금액으로 고쳐 다시 보고한다. "
+                + "묶음 상품이면 priceKrw 는 묶음 하나의 금액이고 expectedTotalKrw 는 그 묶음을 요청 수량만큼 산 금액이다. "
+                + "묶음 할인으로 금액이 같아졌으면 그 할인을 discountKrw 에 적는다.";
         } catch (LastChoice.CardNameMismatch ex) {
             return "카드의 issuer 는 글자, 공백, `.`, `&`, `-` 만 40자까지, lastFour 는 끝 네 자리 숫자만 받는다. 토스페이 같은 간편결제는 lastFour 를 빼고 issuer 에 이름만 적는다. 숫자, 밑줄, 괄호가 든 상품 이름 대신 발급사 이름만 적는다. cards, rewards, preferred 의 카드를 같은 값으로 고치고 나머지 칸은 빼지 말고 그대로 다시 보고한다.";
         } catch (IllegalArgumentException | ArithmeticException ex) {
@@ -144,6 +148,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons);
+        listing.requireUnitPrices();
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
             "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));

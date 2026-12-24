@@ -393,7 +393,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (step == PaymentStep.IDENTITY) {
                     return ScreenTarget.Refusal.PAYMENT_WINDOW;
                 }
-                if (screen.read().paymentScreen() && step != PaymentStep.VERIFY) {
+                if (step == PaymentStep.VERIFY) {
+                    return ScreenTarget.Refusal.PAYMENT_AUTH;
+                }
+                if (screen.read().paymentScreen()) {
                     return step == PaymentStep.ORDERS ? ScreenTarget.Refusal.PAYMENT_CHECKING : ScreenTarget.Refusal.PAYMENT_SCREEN;
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
@@ -494,9 +497,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         boolean available = canUsePurchase && purchase.available(caller, screen);
         if (window) {
             available = false;
-        } else if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
+        } else if (step == PaymentStep.VERIFY || canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
             body.put("payment_handoff_required", true);
-            body.put("message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE));
+            body.put("message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE) + purchase.confirmationNext(caller, screen).orElse(""));
             available = false;
         } else if (available && read.authenticationRequired() && !read.paymentScreen()) {
             return McpBrowserActPlan.identityRequired();
@@ -723,7 +726,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         boolean paying = delegated && purchase.usesChoice(caller) && !purchase.paymentAuthentication(caller, screen);
         // 승인한 제출 뒤 페이지 안에서 결제를 한 번 더 묻는 확인이다. 제출하면 맡긴 주문서가 닫히므로 그 제출이 연 화면에서만 따로 받는다
         boolean confirming = paying && order == null && Boolean.TRUE.equals(confirms) && purchase.awaitingPayment(caller)
-            && purchase.submittedTab(caller, screen.tabId());
+            && purchase.confirmScreen(caller, screen);
         if (delegated && !confirming && !purchase.paymentAuthentication(caller, screen) && (order != null || !purchase.available(caller, screen))) {
             // 보낸 결제의 결과를 기다리는 동안은 화면이 바뀌었어도 새 번호로 다시 누르라고 답하지 않는다. 인증 화면은 아래에서 사람에게 넘긴다
             var checking = purchase.checkingOrders(caller, screen);
@@ -792,7 +795,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!confirming && step == PaymentStep.IDENTITY) {
             return McpBrowserActPlan.windowToFinish(resources);
         }
-        if (purchase.paymentAuthentication(caller, screen)) {
+        if (!confirming && step == PaymentStep.VERIFY || purchase.paymentAuthentication(caller, screen)) {
             return McpBrowserActPlan.verificationRequired(resources);
         }
         Optional<Map<String, Object>> invalid = delegated ? actPlan.refusal(read, steps, handoff, true) : actPlan.refusal(read, steps, handoff);

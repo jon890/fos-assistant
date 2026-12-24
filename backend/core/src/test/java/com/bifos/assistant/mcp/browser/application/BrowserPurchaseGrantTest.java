@@ -1146,7 +1146,7 @@ class BrowserPurchaseGrantTest {
         when(submissions.awaitingResult(execution)).thenReturn(true);
 
         assertThat(gate.submit(caller, PageActScreen.seen(assigned, List.of()), click, mock(PageActLog.class), order, next -> null))
-            .as("제출 조건을 또 붙이면 누르지 않고 빼는 방법을 알린다").isEqualTo(BrowserPurchaseGrant.checking(RESOURCES, false, true))
+            .as("제출 조건을 또 붙이면 누르지 않고 빼는 방법을 알린다").isEqualTo(BrowserPurchaseGrant.checking(RESOURCES, PaymentStep.ORDERS, BrowserPurchaseGrant.PAGE_CONFIRM))
             .satisfies(told -> assertThat(told.body().toString()).contains("submission 없이", "누르지 않았다"));
         verify(acts, times(1)).assigned(any(), any(), any(), any(), any(), any(), any());
         gate.remember(caller, plain);
@@ -1167,10 +1167,10 @@ class BrowserPurchaseGrantTest {
             .thenReturn(new PageActResult(PageActStatus.NOT_LOGGED, 0, "T1")).thenReturn(PageActResult.covered(0, "T1", null, new Cover("dialog", "광고", List.of())))
             .thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1"));
         for (String untouched : List.of("누르기 전에 바뀜", "기록하지 못함", "다른 요소에 가림", "눌렀는지 모름")) {
-            assertThat(gate.confirm(caller, view, click, mock(PageActLog.class)).body()).as(untouched).isNotEqualTo(BrowserPurchaseGrant.checking(RESOURCES, false, false).body());
+            assertThat(gate.confirm(caller, view, click, mock(PageActLog.class)).body()).as(untouched).isNotEqualTo(BrowserPurchaseGrant.checking(RESOURCES, PaymentStep.ORDERS, "").body());
         }
         assertThat(gate.confirm(caller, view, click, mock(PageActLog.class)).body()).as("한 번을 썼으면 확인을 더 권하지 않는다")
-            .isEqualTo(BrowserPurchaseGrant.checking(RESOURCES, false, false).body());
+            .isEqualTo(BrowserPurchaseGrant.checking(RESOURCES, PaymentStep.ORDERS, "").body());
         assertThat(gate.claimConfirmation(caller)).as("브라우저 확인 창도 더 수락하지 않는다").isFalse();
         verify(acts, times(4)).assigned(any(), any(), any(), any(), any(), any(), eq("follow"));
     }
