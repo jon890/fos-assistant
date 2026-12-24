@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
@@ -29,7 +30,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,7 +71,7 @@ class BrowserGiveBackResumerTest {
     void enqueuesOnce() {
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, List.of(), true);
+        verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true);
         verify(dispatcher).tryNext(3L);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
@@ -80,7 +80,7 @@ class BrowserGiveBackResumerTest {
     @Test
     @DisplayName("대기 메시지를 넣지 못하면 같은 글을 이어 가는 turn 으로 넣는다")
     void enqueueFailureContinuesByTurn() {
-        when(pending.enqueue(USER, 3L, TEXT, false, null, List.of(), true)).thenThrow(new IllegalStateException("queue"));
+        when(pending.enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true)).thenThrow(new IllegalStateException("queue"));
 
         resumer.send(USER, card, TEXT);
 
@@ -95,7 +95,7 @@ class BrowserGiveBackResumerTest {
 
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, List.of(), true);
+        verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
 
