@@ -149,6 +149,21 @@ public class MemoryTexts implements MemoryTextOpener {
     }
 
 
+    /**
+     * 합쳐 지운 옛 문서의 key 를 원문 없이 다시 찾는 지문이다. 데이터 key 를 풀지 못하면 비어 있다. 지문이 없어도 옛 문서의 확정은 막지 않는다.
+     */
+    Optional<String> mergedKeyFingerprint(Long ownerUserId, String documentKey) {
+        try {
+            return Optional.of(cipher.mac(KeyOwner.user(ownerUserId), "memory:merged_key", documentKey)
+                .map(HexFormat.of()::formatHex)
+                .orElseGet(() -> Sha256.hex(ownerUserId + "\u0000" + documentKey)));
+        } catch (IllegalStateException e) {
+            log.warn("합친 옛 key 의 지문을 만들지 못했다 ownerUserId={} reason={}", ownerUserId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+
     /** 개인 작업 지식의 주제 key 에 쓰는 지문이다. 암호화가 꺼진 설치에서도 같은 주제를 찾을 수 있다. */
     public String taskTopicFingerprint(Long userId, String topic) {
         try {

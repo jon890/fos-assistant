@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.infra;
 
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
+import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -21,6 +22,11 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
 
     /** 그 사용자의 버전 기록 가운데 그 까닭으로 시작하고 그 시각부터 남은 것의 수다. 하루 정리의 그날 알림이 코드 단계의 바뀜을 센다. */
     long countByOwnerUserIdAndReasonStartingWithAndChangedAtGreaterThanEqual(Long ownerUserId, String reason, Instant since);
+
+
+    /** 그 사용자의 그 종류 버전 가운데 까닭이 그 글로 끝나는 가장 최근 것이다. 합쳐 지운 옛 key 가 어느 문서로 이어졌는지 지문으로 찾는다. */
+    Optional<MemoryRevision> findFirstByOwnerUserIdAndChangeTypeAndReasonEndingWithOrderByChangedAtDescIdMemoryIdDesc(
+        Long ownerUserId, MemoryChangeType changeType, String reason);
 
 
     /**

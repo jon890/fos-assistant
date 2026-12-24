@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
@@ -175,7 +176,8 @@ public class MemoryForgetting {
             if (before.blanked() || !before.readable()) {
                 throw conflict("the previous revision cannot be restored");
             }
-            revisionWriter.revise(user, memory, before.title(), before.content(), before.summary(), before.retrieval());
+            revisionWriter.revise(user, memory, before.title(), merges.followMergedKeys(user.id(), before.content()), before.summary(),
+                before.retrieval());
             revisions.unmarkErased(memory.id(), at);
         }
         // 이번 지우기가 함께 대기로 둔 옛 줄만 되돌린다. 앞선 다른 지우기가 둔 줄은 그대로 둔다
@@ -449,8 +451,16 @@ public class MemoryForgetting {
     }
 
 
+    /** 지우기 대기 줄을 다시 쓰는 중으로 돌린다. 대기 중에 합쳐 지워진 문서의 연결이 본문에 있으면 버전을 하나 더 남기고 지금 문서로 잇는다. */
     private void restore(Long userId, Memory memory, Instant at) {
         revisionWriter.restorePending(userId, memory, at);
+        // 버전 쿼리가 영속성 컨텍스트를 비워 줄이 떨어져 나간다. 새로 읽어 고친다
+        memories.findByIdForUpdate(memory.id()).filter(row -> MemoryTopics.personal(row) && row.readable()).ifPresent(row -> {
+            String content = merges.followMergedKeys(userId, row.content());
+            if (!content.equals(row.content())) {
+                revisionWriter.revise(userId, row, row.title(), content, row.summary(), row.retrieval(), null);
+            }
+        });
     }
 
 

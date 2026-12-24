@@ -305,7 +305,8 @@ public class MemoryCaptureService {
         if (!before.readable()) {
             throw conflict("an unreadable revision is not restored here");
         }
-        memoryService.revise(user, memory, before.content(), before.summary(), before.retrieval());
+        // 이전 버전을 남긴 뒤 합쳐 지워진 문서의 연결은 지금 문서로 잇는다
+        memoryService.revise(user, memory, merges.followMergedKeys(user.id(), before.content()), before.summary(), before.retrieval());
         for (MemoryCapture row : rows) {
             row.undo(clock.instant());
             captures.save(row);
@@ -376,7 +377,8 @@ public class MemoryCaptureService {
         if (!before.readable()) {
             throw conflict("an unreadable revision is not restored here");
         }
-        memoryService.revise(user, memory, before.content(), before.summary(), before.retrieval());
+        // 이전 버전을 남긴 뒤 합쳐 지워진 문서의 연결은 지금 문서로 잇는다
+        memoryService.revise(user, memory, merges.followMergedKeys(user.id(), before.content()), before.summary(), before.retrieval());
     }
 
 

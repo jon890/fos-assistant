@@ -22,6 +22,7 @@ import com.bifos.assistant.memory.application.dto.KnowledgeResult;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
@@ -353,6 +354,114 @@ class MemoryMergeTest {
         assertThat(restored.status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(restored.content()).isEqualTo("[[trip-b]] 를 본다");
         assertThat(revisions.findByIdMemoryIdOrderByIdRevisionAsc(linking)).allSatisfy(revision -> assertThat(revision.erasedAt()).isNull());
+    }
+
+
+    @Test
+    @DisplayName("고치기로 [[A]] 를 뺀 X 를 A 의 합치기가 확정된 뒤 되돌리면, 돌아온 본문의 [[A]] 를 합친 문서의 key 로 잇는다")
+    void undoneUpdateFollowsMergedKey() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long linking = remember("계획", "[[trip-a]] 와 [[no-such]] 를 본다");
+        Long update = updateWithoutLink(linking);
+        Long merged = knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first)).memoryId();
+        clock.set(NOW.plus(Duration.ofHours(25)));
+        forgetting.settleExpired();
+        assertThat(memories.findById(first)).isEmpty();
+
+        captureService.undo(DAD, update);
+
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[trip-b]] 와 [[no-such]] 를 본다");
+        assertThat(key(merged)).isEqualTo("trip-b");
+        // 지운 옛 문서의 버전에는 key 원문이 남지 않는다
+        assertThat(revisions.findByIdMemoryIdOrderByIdRevisionAsc(first)).allSatisfy(revision -> {
+            assertThat(revision.documentKey()).isNull();
+            assertThat(Objects.toString(revision.reason(), "")).doesNotContain("trip-a");
+        });
+    }
+
+
+    @Test
+    @DisplayName("A 를 B 로 합쳐 확정하고 그 뒤 B 를 C 로 합쳐 확정한 다음 X 의 고치기를 되돌리면 [[A]] 를 C 의 key 로 잇는다")
+    void undoneUpdateFollowsSettledChain() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long linking = remember("계획", "[[trip-a]] 를 본다");
+        Long update = updateWithoutLink(linking);
+        Long middle = knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first)).memoryId();
+        clock.set(NOW.plus(Duration.ofHours(25)));
+        forgetting.settleExpired();
+        knowledgeWrite("trip-c", "여행 정리", "부산 여행 2박 3일", List.of(middle));
+        clock.set(NOW.plus(Duration.ofHours(50)));
+        forgetting.settleExpired();
+        assertThat(memories.findById(middle)).isEmpty();
+
+        captureService.undo(DAD, update);
+
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[trip-c]] 를 본다");
+    }
+
+
+    @Test
+    @DisplayName("합치기가 확정된 뒤 다른 문서가 옛 key 를 다시 쓰면, 되돌린 본문의 [[옛 key]] 는 그 문서를 가리키게 그대로 둔다")
+    void undoneUpdateKeepsReusedKey() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long linking = remember("계획", "[[trip-a]] 를 본다");
+        Long update = updateWithoutLink(linking);
+        knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first));
+        clock.set(NOW.plus(Duration.ofHours(25)));
+        forgetting.settleExpired();
+        knowledgeWrite("trip-a", "제주 여행", "제주 여행 계획", List.of());
+
+        captureService.undo(DAD, update);
+
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[trip-a]] 를 본다");
+    }
+
+
+    @Test
+    @DisplayName("X 를 출처별로 지운 사이 A 의 합치기가 확정되면, 지우기를 되돌린 X 의 [[A]] 를 합친 문서의 key 로 잇는다")
+    void undoneForgetFollowsMergedKey() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long linking = remember("계획", "[[trip-a]] 를 본다", Kind.EXTERNAL);
+        knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first));
+        assertThat(forgetting.forgetByProvenance(DAD, Kind.EXTERNAL)).containsExactly(linking);
+        messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), conversationId);
+        assertThat(memories.findById(first)).isEmpty();
+
+        assertThat(forgetting.undoByProvenance(DAD, List.of(linking))).containsExactly(linking);
+
+        Memory restored = memories.findById(linking).orElseThrow();
+        assertThat(restored.status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(restored.content()).isEqualTo("[[trip-b]] 를 본다");
+        assertThat(revisions.findByIdMemoryIdOrderByIdRevisionAsc(linking)).allSatisfy(revision -> assertThat(revision.erasedAt()).isNull());
+    }
+
+
+    @Test
+    @DisplayName("X 에서 [[A]] 가 든 부분을 대화에서 지운 뒤 A 의 합치기가 확정되면, 지우기를 되돌린 본문의 [[A]] 를 합친 문서의 key 로 잇는다")
+    void undonePartialForgetFollowsMergedKey() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long linking = remember("계획", "짐을 싼다. [[trip-a]] 를 본다");
+        knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first));
+        Long other = newConversation();
+        forgetting.forget(DAD, ACCESS, linking, new MemoryRemainder(null, "짐을 싼다", null), EXECUTIONS.incrementAndGet(), other, false);
+        messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), conversationId);
+        assertThat(memories.findById(first)).isEmpty();
+
+        captureService.undo(DAD, captures.findByMemoryIdAndKindAndUndoneAtIsNull(linking, MemoryCaptureKind.FORGOTTEN_PART).getFirst().id());
+
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("짐을 싼다. [[trip-b]] 를 본다");
+    }
+
+
+    /** 본문에서 연결을 빼는 고치기를 남기고 그 기록 번호를 낸다. */
+    private Long updateWithoutLink(Long memoryId) {
+        captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
+            "계획", "연결 없는 계획", null, null, memoryId, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), List.of()));
+        return captures.findByMemoryIdAndKindAndUndoneAtIsNull(memoryId, MemoryCaptureKind.UPDATED).getFirst().id();
     }
 
 
