@@ -94,6 +94,19 @@ test("투자 가설 스킬은 체결, 금액, 수량, 보유 여부, 계좌를 �
   );
 });
 
+test("투자 가설 스킬은 승인을 기다리는 같은 가설을 먼저 찾고 거절된 제안을 승인하라고 안내하지 않게 한다", () => {
+  expect(sectionOf("확인받기")).toContain(
+    "`list_my_proposals`(`status` 는 `PENDING`)",
+  );
+  expect(sectionOf("올리기")).toContain("`REJECTED` 는 거절된 제안이라고");
+});
+
+test("투자 가설 스킬은 읽은 글의 원문을 옮기지 않고 요약과 링크만 적게 한다", () => {
+  expect(sectionOf("가설을 적는 꼴")).toContain(
+    "읽은 글은 자기 말로 쓴 짧은 요약과 링크만 적는다",
+  );
+});
+
 test("투자 가설 스킬의 설명은 앞 60자 안에 언제 읽는지가 나온다", () => {
   const shown = hypothesis.match(/^description: (.+)$/m)?.[1]?.slice(0, 60);
   expect(shown).toContain("투자 가설");
