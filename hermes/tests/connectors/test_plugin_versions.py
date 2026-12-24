@@ -11,10 +11,10 @@ import shutil
 import sys
 import tempfile
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "hermes/plugins/dashboard-profile-api/tests"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "hermes/plugins/dashboard-profile-api/tests"))
 from test_connector_manifest import ConnectorGateCase
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[3] / "connectors"
 REPO = ROOT.parent
 CONNECTORS = REPO / "connectors"
 

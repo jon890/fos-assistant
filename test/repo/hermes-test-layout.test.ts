@@ -49,7 +49,7 @@ export function destination(file: string, text: string): string {
     )
   )
     return `${DASHBOARD}/${inside}`;
-  return `그 테스트가 보는 plugin 의 hermes/plugins/<plugin>/tests/${inside}(여러 플러그인에 걸친 계약이면 connectors/tests/)`;
+  return `그 테스트가 보는 plugin 의 hermes/plugins/<plugin>/tests/${inside}(여러 플러그인에 걸친 계약이면 hermes/tests/connectors/)`;
 }
 
 /** 자리를 어긴 파일마다 옮길 곳을 적은 문구를 돌려준다. */
@@ -63,6 +63,7 @@ export function misplacedHermesTests(
       const inside = file.slice(SHARED.length + 1);
       if (inside.startsWith("live/") || Object.hasOwn(SHARED_FILES, inside))
         return [];
+      if (/^connectors\/test_[^/]+\.py$/.test(inside)) return [];
       if (/^contract\/[^/]+$/.test(inside)) {
         if (
           inside === "contract/shared_path.py" ||
@@ -120,6 +121,7 @@ test("옛 자리에 들어온 테스트는 새 자리를 알려 준다", () => {
     "hermes/plugins/fos-ctx/tests/test_right.py": "",
     "hermes/tests/live/claude_subscription/run.py": "",
     "hermes/tests/plugin_loading.py": "",
+    "hermes/tests/connectors/test_right.py": "",
   };
   const problems = misplacedHermesTests(
     Object.keys(texts),

@@ -4,7 +4,7 @@
 
 "외부 서비스 연결"에서 플러그인의 설명을 읽고 안정 또는 실험 구역에서 연결할 서비스를 찾는 기능이다. 합의한 요구와 결정은 [스펙](spec.md), 구현 구조와 PR 나눔은 [설계](design.md)에 있다.
 
-저장소 플러그인의 `assistant.json` `description` 은 할 수 있는 일과 승인 범위를 쓰고 로그인 문구를 쓰지 않는다. 쓰는 기준은 [`connectors/README.md`](../../../../connectors/README.md) 의 "assistant.json" 표가 갖고, `connectors/tests/test_connectors_contract.py` 가 로그인 문구를 막는다.
+저장소 플러그인의 `assistant.json` `description` 은 할 수 있는 일과 승인 범위를 쓰고 로그인 문구를 쓰지 않는다. 쓰는 기준은 [`connectors/README.md`](../../../../connectors/README.md) 의 "assistant.json" 표가 갖고, `hermes/tests/connectors/test_connectors_contract.py` 가 로그인 문구를 막는다.
 
 플러그인은 `assistant.json` 의 `tier` 로 등급을 정한다. `"stable"` 이면 안정이고, 선언이 없거나 그 밖의 값이면 실험이다. 지금 안정은 Gmail, 네이버 블로그, 네이버 쇼핑, GitHub 이고, 토스증권, 커리어, 금융 워크벤치와 표준 플러그인은 실험이다. 운영 목록에서 빠진 연결도 실험으로 보인다.
 

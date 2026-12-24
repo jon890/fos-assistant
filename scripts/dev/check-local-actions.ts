@@ -229,7 +229,7 @@ export function actions(ROOT: string) {
       () =>
         checkHermes(
           HERMES_REQUIREMENTS,
-          "connectors/tests",
+          "hermes/tests/connectors",
           "-p",
           "test_connectors_contract.py",
         )(out),

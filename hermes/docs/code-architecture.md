@@ -66,10 +66,11 @@ hermes/
   tests/                     plugin 하나에 속하지 않는 것만. 설치 묶음과 profile 틀의 테스트, 두 plugin 이 함께 쓰는 도우미
     hermes_contract.py       기대는 Hermes 지점의 선언. 배포 묶음, 로컬 스택, E2E 대역도 읽는다
     contract/                그 선언을 Hermes 소스와 대조하는 테스트
+    connectors/              저장소 플러그인 여럿에 걸친 계약의 테스트
     live/                    실제 gateway 로 도는 검사
 ```
 
-테스트의 자리는 `test/repo/hermes-test-layout.test.ts` 가 본다. 여러 플러그인에 걸친 계약은 `connectors/tests/` 에 둔다.
+테스트의 자리는 `test/repo/hermes-test-layout.test.ts` 가 본다.
 
 플러그인은 이 모듈 밖, 저장소 루트의 `connectors/` 에 둔다. 범용 플러그인(`connectors/<플러그인 이름>/`)과 커리어처럼 별도 실행기와 운영 설정을 쓰는 서비스 전용 모듈(`connectors/career/`)이 함께 있다. 커리어는 [커리어 플러그인 이전 설계](../../docs/features/connectors/connector/flow.md#커리어-플러그인-이전-설계)를 따른다.
 `connectors/` 루트의 `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`는 [플러그인 만들기의 배포 묶음 계약](../../connectors/README.md#배포-묶음)을 따른다. 묶음 안 자리는 옮기기 전 그대로 `hermes/connectors/<id>/` 다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->

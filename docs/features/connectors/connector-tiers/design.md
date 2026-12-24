@@ -51,7 +51,7 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 
 **자동 생성 자료.** `test/resources/connector-argument-catalog.json` 과 `connector-argument-masked-catalog.json` 이 Gmail, 네이버 블로그의 `description` 원문과 카탈로그 칸 목록을 담는다. `hermes/plugins/dashboard-profile-api/tests/test_connector_argument_labels.py` 가 `export_argument_catalog.py --check` 로 대조하므로 PR1(설명)과 PR2(`tier` 칸) 모두 이 자료를 다시 만든다. PR2 는 `test_connector_manifest.py` 의 카탈로그 칸 집합 단언에도 `tier` 를 더한다.
 
-**로그인 문구 검사.** `connectors/tests/test_connectors_contract.py` 가 저장소 플러그인의 `description` 에 `로그인` 과 `내 브라우저` 가 없는지 본다. 기준을 README 에만 두면 다음 플러그인이 같은 문구를 다시 쓴다.
+**로그인 문구 검사.** `hermes/tests/connectors/test_connectors_contract.py` 가 저장소 플러그인의 `description` 에 `로그인` 과 `내 브라우저` 가 없는지 본다. 기준을 README 에만 두면 다음 플러그인이 같은 문구를 다시 쓴다.
 
 ### PR2 등급 선언
 

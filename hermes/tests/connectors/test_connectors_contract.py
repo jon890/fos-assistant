@@ -14,10 +14,10 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "hermes/plugins/dashboard-profile-api/tests"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "hermes/plugins/dashboard-profile-api/tests"))
 import test_connector_manifest as base
 
-REPO = pathlib.Path(__file__).resolve().parents[2]
+REPO = pathlib.Path(__file__).resolve().parents[3]
 CONNECTORS = REPO / "connectors"
 SECRET_WORDS = ("TOKEN", "SECRET", "PASSWORD", "KEY")
 ALLOWED_IMPORTS = {"mcp", "mcp_types", "anyio"}
@@ -42,9 +42,9 @@ DESCRIPTION_BANNED_WORDS = ("로그인", "내 브라우저")
 
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
-    """바로 아래 플러그인 디렉터리다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈(커리어)과 여러 플러그인의 검사를 둔 `tests/` 는 이 계약 밖이다."""
+    """바로 아래 플러그인 디렉터리다. 안에 `plugin/assistant.json` 을 둔 서비스 전용 모듈(커리어)은 이 계약 밖이다."""
     return sorted(p for p in connectors.iterdir()
-                  if p.is_dir() and not p.name.startswith(".") and p.name != "tests"
+                  if p.is_dir() and not p.name.startswith(".")
                   and ((p / "assistant.json").exists() or not (p / "plugin/assistant.json").is_file()))
 
 

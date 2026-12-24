@@ -121,9 +121,9 @@ test("파일 이름만 주면 plugin 과 플러그인의 테스트 폴더에서�
     assert.deepEqual(
       calls.map((args) => `${args[4]}/${args.at(-1)}`).sort(),
       [
-        "connectors/tests/test_plugin_versions.py",
         "hermes/plugins/dashboard-profile-api/tests/test_routes.py",
         "hermes/plugins/fos-ctx/tests/test_fos_ctx.py",
+        "hermes/tests/connectors/test_plugin_versions.py",
       ].map((file) => join(root, file)),
     );
     // 옮기기 전 자리를 주면 이름이 같은 다른 모듈로 넘어가지 않는다.
