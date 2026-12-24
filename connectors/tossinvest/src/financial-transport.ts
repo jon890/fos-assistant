@@ -13,6 +13,7 @@ import {
   financialResult,
 } from "./trading-body.ts";
 import type { Exchange } from "./transport.ts";
+import type { JsonObject } from "./values.ts";
 
 /** client 가 넘기는 금융 전송 수단이다. 토큰 identity 와 quota 는 client 안에 남는다. */
 export interface FinancialContext {
@@ -42,7 +43,7 @@ export async function executeFinancial(
   path: string,
   body: unknown,
   authorization: FinancialAuthorization,
-): Promise<any> {
+): Promise<JsonObject> {
   const conditional = isConditionalWrite(method, path);
   const operation = conditional
     ? conditionalOperation(method, path)

@@ -1,5 +1,7 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
+import com.bifos.assistant.quality.expect.domain.KnowledgeLeft;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.quality.domain.MidTurnJudgment;
@@ -45,6 +47,7 @@ class EvalObservations {
     private final TaskService tasks;
     private final ConnectorActionRepository connectorActions;
     private final EvalCards cards;
+    private final EvalKnowledge knowledge;
     private final EvalActions actions;
     private final EvalLinkOpener linkOpener;
     private final ServiceTimeProperties serviceTime;
@@ -194,6 +197,12 @@ class EvalObservations {
         @Override
         public long savedTopics() {
             return cards.savedTopicCount(target.user(), target.id());
+        }
+
+
+        @Override
+        public KnowledgeLeft knowledgeLeft() {
+            return knowledge.left(target.user(), target.id());
         }
 
 

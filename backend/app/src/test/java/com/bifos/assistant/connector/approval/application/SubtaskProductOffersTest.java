@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -90,6 +92,10 @@ import tools.jackson.databind.node.ObjectNode;
  * 하위 작업 실행으로 만든다.
  */
 class SubtaskProductOffersTest extends FinancialConnectorTestBase {
+    @Autowired
+    PurchasePreparationGrants preparation;
+    @Autowired
+    SubtaskOfferWaits offerWaits;
     @Autowired
     ConnectorPolicyService publicPolicy;
     @Autowired
@@ -359,6 +365,35 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThatThrownBy(() -> lastChoices.compare(caller, id, 6, new LastChoice.Price(19900, 19900), false))
             .isInstanceOf(RuntimeException.class);
         assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("오른 금액을 다시 확인받는 구매 카드는 그 화면을 연 브라우저에서만 사람을 기다리는 것이고, 확인했거나 기한이 지나면 아니다")
+    void raisedPriceWaitsForPerson() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        var card = onlyCard().lastChoice().conditions().cards().getFirst();
+        clock.set(clock.instant().plus(Duration.ofMinutes(29)));
+        var chosen = offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+        // 카드를 띄운 뒤 브라우저가 다시 켜졌고, 그 브라우저의 화면에서 금액을 대조한다.
+        clock.advance(Duration.ofMinutes(2));
+        Instant screen = clock.instant();
+        assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
+
+        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
+        assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
+
+        Instant now = clock.instant();
+        clock.set(chosen.lastChoice().expiresAt());
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("기한이 지난 카드").isFalse();
+        clock.set(now);
+        offers.confirmPrice(user, id, 5, true);
+        assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("확인한 카드").isFalse();
     }
 
 
