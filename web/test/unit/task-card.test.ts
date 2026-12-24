@@ -121,10 +121,29 @@ test("「다시 맡기기」 의 원래 요청은 카드 단추가 만든 글을
   const turns = [
     { role: "USER", content: "운동화 찾아 줘" },
     { role: "ASSISTANT", content: "로그인해 주세요", executionId: 2 },
-    { role: "USER", content: "마쳤어요", parts: [{ card: true }] },
+    {
+      role: "USER",
+      content: "마쳤어요",
+      parts: [{ pendingId: 1, length: 4, sentAt: "", card: true }],
+    },
     { role: "ASSISTANT", content: "맡겼어요", executionId: 3 },
   ];
   assert.equal(originalRequest(turns, 3), "운동화 찾아 줘");
+});
+
+test("「다시 맡기기」 의 원래 요청은 사람 글과 카드 글이 한 행에 섞였으면 사람 글만이다", () => {
+  const turns = [
+    {
+      role: "USER",
+      content: "마쳤어요\n\n검은색으로 해 줘",
+      parts: [
+        { pendingId: 1, length: 4, sentAt: "", card: true },
+        { pendingId: 2, length: 9, sentAt: "" },
+      ],
+    },
+    { role: "ASSISTANT", content: "맡겼어요", executionId: 3 },
+  ];
+  assert.equal(originalRequest(turns, 3), "검은색으로 해 줘");
 });
 
 test("카드의 한 줄은 중간 안내가 있으면 그 글, 없으면 마지막 도구의 도는 문구다", () => {

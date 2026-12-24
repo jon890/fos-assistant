@@ -272,6 +272,7 @@ class BrowserGiveBackFlowTest {
         // 화면이 말풍선을 그리지 않도록 저장한 글에 카드 표시가 남는다
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .filteredOn(message -> message.role() == MessageRole.USER && message.content().contains(GIVEN_BACK))
+            .hasSize(1)
             .allSatisfy(message -> assertThat(message.sentParts().parts()).allMatch(part -> Boolean.TRUE.equals(part.card())));
     }
 
