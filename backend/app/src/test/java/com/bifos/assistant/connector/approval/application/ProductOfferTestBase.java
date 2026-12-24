@@ -300,8 +300,9 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
 
     /** 차례를 기다리는 예약을 한 번 돌리고, 그 예약이 요청 밖에 넘긴 일까지 끝낸다. */
     void lookForSubmissionTurn() throws InterruptedException {
-        assertThat(scheduler.startTimes()).as("다른 구매를 기다리는 예약이 있다").isNotEmpty();
-        scheduler.drain().forEach(Runnable::run);
+        var looks = scheduler.drain();
+        assertThat(looks).as("다른 구매를 기다리는 예약이 있다").isNotEmpty();
+        looks.forEach(Runnable::run);
         background.awaitIdle(Duration.ofSeconds(20));
     }
 

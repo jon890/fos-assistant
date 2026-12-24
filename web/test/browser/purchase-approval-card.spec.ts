@@ -202,6 +202,26 @@ test("다른 결제를 기다리는 카드는 기다린다고 알리고 고르�
   expect(state.decisions.at(-1)).toEqual({ revision: 1, decision: "STOP" });
 });
 
+test("다른 결제를 기다리는 사이 주문서의 수명이 지나면 서버를 다시 부르지 않아도 만료로 바뀐다", async ({
+  page,
+}) => {
+  const expiresAt = new Date(Date.now() + 8_000).toISOString();
+  await openWith(
+    page,
+    offer(approval({ status: "WAITING", expiresAt })),
+    () => ({ status: 500, json: {} }),
+  );
+  const section = page.getByTestId("purchase-approval");
+  await expect(section).toHaveAttribute("data-status", "WAITING");
+  await expect(section).toHaveAttribute("data-status", "EXPIRED", {
+    timeout: 12_000,
+  });
+  await expect(section.getByTestId("purchase-approval-status")).toContainText(
+    "다시 찾아 달라고 말씀해 주세요",
+  );
+  await expect(section.getByTestId("purchase-approval-stop")).toHaveCount(0);
+});
+
 test("결제 확인 카드는 주문서 조건과 고른 포인트, 카드로만 승인하고 금액이 바뀌면 다시 묻는다 @both", async ({
   page,
 }) => {

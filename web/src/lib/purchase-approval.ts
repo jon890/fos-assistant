@@ -162,6 +162,17 @@ export function purchaseApprovalOpen(approval: PurchaseApproval, now: number) {
   return approval.status === "READY" && Date.parse(approval.expiresAt) > now;
 }
 
+/** 화면에 보일 상태다. 승인 전이거나 다른 결제를 기다리는 카드는 수명이 지나면 만료로 본다. */
+export function purchaseApprovalStatus(
+  approval: PurchaseApproval,
+  now: number,
+): PurchaseApproval["status"] {
+  const pending = approval.status === "READY" || approval.status === "WAITING";
+  return pending && Date.parse(approval.expiresAt) <= now
+    ? "EXPIRED"
+    : approval.status;
+}
+
 export const decidePurchaseApproval = <T>(
   offerId: string,
   body: PurchaseDecisionBody,

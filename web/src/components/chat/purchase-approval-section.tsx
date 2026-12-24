@@ -10,6 +10,7 @@ import {
   initialPurchaseChoice,
   pointChoice,
   purchaseApprovalOpen,
+  purchaseApprovalStatus,
   type PurchaseApproval,
   type PurchaseChoiceGroup,
   type PurchaseDecisionBody,
@@ -77,11 +78,7 @@ export function PurchaseApprovalSection({
   const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const open = purchaseApprovalOpen(approval, now);
-  const status = open
-    ? "READY"
-    : approval.status === "READY"
-      ? "EXPIRED"
-      : approval.status;
+  const status = purchaseApprovalStatus(approval, now);
   const chosen = pointsMode === null ? null : pointChoice(approval, pointsMode);
   const body = approveBody(approval, pointsMode, cardId);
   const needsCard = chosen !== null && chosen.chargeKrw > 0;

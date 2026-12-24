@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.offer.application;
 
-import com.bifos.assistant.connector.approval.application.PurchaseSubmissionRetries;
 import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
 import com.bifos.assistant.connector.offer.application.PurchaseApprovalWaits.Waiting;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
@@ -90,7 +89,6 @@ public class ProductOffers {
     private final Clock clock;
     private final CheckoutDrafts drafts;
     private final PurchaseApprovalWaits waits;
-    private final PurchaseSubmissionRetries retries;
     private final AppUserRepository users;
     private final BackgroundTasks background;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -367,10 +365,7 @@ public class ProductOffers {
         approvals.enter(user.id(), BrowserTurnKeys.offer(offerId), () -> {
             payNow(user, offerId, decision, tool, own);
             return true;
-        }, () -> {
-            log.info("browser turn wait gave up for purchase offerId={}", offerId);
-            endWait(user, offerId, own);
-        });
+        }, () -> log.info("browser turn wait gave up for purchase offerId={}", offerId));
     }
 
 
@@ -379,50 +374,35 @@ public class ProductOffers {
             // 같은 승인을 거의 동시에 두 번 눌렀다. 앞 요청이 이미 기다린다
             return;
         }
+        PurchaseDecided decided;
         try {
-            var started = decide(user, offerId, decision, tool, own).started();
-            endWait(user, offerId, own);
+            decided = decide(user, offerId, decision, tool, own);
+        } catch (AnotherPurchaseSubmitting ex) {
+            // 이미 기다리던 승인이면 표시가 남아 있으므로 다음 확인이 다시 부른다
+            if (own == null) {
+                waits.start(user.id(), offerId, decision, clock.instant().plus(SUBMIT_WAIT), waiting -> payInTurn(user, offerId, decision, tool, waiting),
+                    () -> announce(user, offerId));
+                announce(user, offerId);
+            }
+            return;
+        } catch (ApiException ex) {
+            if (own == null) {
+                throw ex;
+            }
+            log.info("기다린 승인을 받을 수 없어 결제하지 않음 offerId={} code={}", offerId, ex.code());
+            waits.end(own);
+            return;
+        }
+        var started = decided.started();
+        try {
             if (started != null) {
                 approvals.handOff(user.id(), BrowserTurnKeys.offer(offerId), "purchase-payment-" + started.actionId(),
                     () -> drafts.execute(user.id(), started));
             }
-        } catch (AnotherPurchaseSubmitting ex) {
-            payAfterOthers(user, offerId, decision, tool, own);
-        } catch (RuntimeException ex) {
-            if (own == null) {
-                throw ex;
+        } finally {
+            if (own != null) {
+                waits.end(own);
             }
-            log.info("기다린 승인을 받을 수 없어 결제하지 않음 offerId={} kind={}", offerId, ex.getClass().getSimpleName());
-            endWait(user, offerId, own);
-        }
-    }
-
-
-    /**
-     * 다른 구매의 제출이 끝나면 처음부터 다시 결정한다. 브라우저 차례와 스레드를 쥐지 않고 기다린다. {@link #SUBMIT_WAIT} 안에 끝나지 않으면 승인하지 않은 카드로
-     * 두어 사람이 다시 누를 수 있게 한다.
-     */
-    private void payAfterOthers(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision, String tool, Waiting own) {
-        Waiting waiting = own != null ? own : new Waiting(decision, clock.instant().plus(SUBMIT_WAIT));
-        if (own == null) {
-            waits.put(offerId, waiting);
-            announce(user, offerId);
-        }
-        retries.later(user.id(), null, waiting.until(), () -> background.start("purchase-wait-" + offerId, () -> {
-            if (waits.holds(offerId, waiting)) {
-                payInTurn(user, offerId, decision, tool, waiting);
-            }
-        }), () -> {
-            log.info("다른 구매의 제출이 끝나지 않아 승인을 적지 않음 offerId={}", offerId);
-            endWait(user, offerId, waiting);
-        });
-    }
-
-
-    private void endWait(CurrentUser user, UUID offerId, Waiting waiting) {
-        if (waiting != null) {
-            waits.remove(offerId, waiting);
-            announce(user, offerId);
         }
     }
 
@@ -446,7 +426,7 @@ public class ProductOffers {
             }
             var decided = drafts.decide(offer, decision, tool);
             if (stop && waiting != null) {
-                waits.remove(offerId, waiting);
+                waits.end(waiting);
             }
             return decided;
         });

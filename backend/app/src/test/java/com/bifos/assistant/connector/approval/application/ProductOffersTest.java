@@ -1,6 +1,9 @@
 package com.bifos.assistant.connector.approval.application;
 
 import static org.mockito.Mockito.times;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -63,6 +66,9 @@ import tools.jackson.databind.node.ObjectNode;
  * 카드 원문은 공유 사례 표의 첫 줄이고, 주문서 준비 응답은 주문서 사례 표의 첫 줄이다.
  */
 class ProductOffersTest extends ProductOfferTestBase {
+    @Autowired
+    BrowserQueuedApprovals queued;
+
 
     @Test
     @DisplayName("카드 도구 호출은 플러그인 원문으로 30분짜리 열린 카드를 만들고 같은 호출이 다시 와도 카드는 하나다")
@@ -786,6 +792,46 @@ class ProductOffersTest extends ProductOfferTestBase {
 
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(onlyCard().purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.FINISHED);
+    }
+
+
+    @Test
+    @DisplayName("기다린 승인의 차례가 났는데 같은 카드의 앞일이 아직 브라우저를 쥐고 있으면, 기다림을 잃지 않고 앞일이 끝난 뒤 한 번 결제한다")
+    void retriesWhenSameCardIsStillRunning() throws Exception {
+        var ready = prepareFinalPurchase();
+        waitForPaymentAuthentication();
+        Long other = otherPurchaseSubmitting();
+        scheduler.capture();
+        offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval()));
+        String key = BrowserTurnKeys.offer(ready.offerId());
+        var release = new CountDownLatch(1);
+        queued.enter(user.id(), key, () -> {
+            queued.handOff(user.id(), key, "still-running", () -> {
+                try {
+                    release.await(20, TimeUnit.SECONDS);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            return true;
+        }, () -> {
+        });
+
+        otherPurchaseEnded(other);
+        scheduler.drain().forEach(Runnable::run);
+        // 예약 시각은 쌓이므로 처음 확인과 그 뒤의 다음 확인까지 둘이 된다
+        for (int i = 0; i < 200 && scheduler.startTimes().size() < 2; i++) {
+            Thread.sleep(50);
+        }
+        assertThat(scheduler.startTimes()).as("다음 확인이 남아 있다").hasSize(2);
+        assertThat(onlyCard().purchaseApproval().status()).isEqualTo(PurchaseApprovalStatus.WAITING);
+        verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+
+        release.countDown();
+        background.awaitIdle(Duration.ofSeconds(20));
+        lookForSubmissionTurn();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+        assertThat(scheduler.drain()).as("결제한 뒤에는 남은 확인이 없다").isEmpty();
     }
 
 
