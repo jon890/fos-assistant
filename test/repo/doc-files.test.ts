@@ -1,4 +1,4 @@
-// 코드 규칙: rule-53. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-52. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -119,7 +119,7 @@ export function problemOf(file: string): string | undefined {
   if (inDocs) {
     const rest = inDocs[2];
     if (rest.startsWith("images/")) return undefined;
-    // rule-53: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
+    // rule-52: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
     if (!inDocs[1] && /^code-rules\/(?:INDEX|rule-[1-9]\d*)\.md$/.test(rest))
       return undefined;
     if (!inDocs[1] && rest.startsWith("features/"))
