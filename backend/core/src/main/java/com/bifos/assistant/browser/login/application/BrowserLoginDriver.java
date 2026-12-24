@@ -498,7 +498,7 @@ public class BrowserLoginDriver {
     public boolean reload(BrowserKey browserKey, String tab) {
         return onService(browserKey, target -> {
             LoginTopRead now = reads.top(target, tab, WORK, BrowserScreenLink.LOGIN);
-            resume(target, tab, now.tabUrl(), now.tabUrl());
+            resume(browserKey, target, tab, now.tabUrl(), now.tabUrl());
             return true;
         }).orElse(false);
     }
@@ -524,11 +524,11 @@ public class BrowserLoginDriver {
                 return false;
             }
             try {
-                resume(target, tab.stuckTab(), tab.startUrl(), url);
+                resume(browserKey, target, tab.stuckTab(), tab.startUrl(), url);
                 return true;
             } catch (BrowserLoginLink.Refused refused) {
                 log.warn("login work page resume refused code={}", refused.code());
-                left.set(refreshLeft(target, tab, url));
+                left.set(refreshLeft(browserKey, target, tab, url));
                 // 이동한 뒤에 거절됐으면 이미 작업 주소에 있을 수 있다
                 return tab.workUrl() != null && url.equals(left.get());
             }
@@ -544,12 +544,12 @@ public class BrowserLoginDriver {
      * 작업 주소로 돌아가지 못한 탭에 로그인 전 화면이 남지 않게 지금 주소를 새로 고친다. 방금 거절된 주소가 지금 주소면 되풀이하지 않는다.
      * 새로 고침이 다른 주소로 옮길 수 있어, 도착한 화면의 주소를 돌려준다. 모르면 처음 주소다.
      */
-    private String refreshLeft(Target target, LoginTab tab, String refusedUrl) {
+    private String refreshLeft(BrowserKey browserKey, Target target, LoginTab tab, String refusedUrl) {
         if (tab.startUrl().equals(refusedUrl)) {
             return tab.startUrl();
         }
         try {
-            String arrived = resume(target, tab.stuckTab(), tab.startUrl(), tab.startUrl()).path("documents").path(0).path("url").asString("");
+            String arrived = resume(browserKey, target, tab.stuckTab(), tab.startUrl(), tab.startUrl()).path("documents").path(0).path("url").asString("");
             return arrived.isEmpty() ? tab.startUrl() : arrived;
         } catch (BrowserLoginLink.Refused refused) {
             log.warn("login page refresh refused code={}", refused.code());
@@ -673,8 +673,12 @@ public class BrowserLoginDriver {
      * 작업 탭이 {@code url} 에 그대로 있을 때 {@code originalUrl} 로 돌린다({@code login.resume}). 같은 주소면 새로 고침이다. 탭이 옮겨 갔으면 서비스가 읽기만
      * 한다. {@code originalUrl} 은 서버가 기억한 주소({@link BrowserWorkPages})나 그 탭의 지금 주소만 준다. 서비스는 같은 등록 도메인의 공개 {@code https} 주소인지만
      * 보고, 탐색 기록에 있는지는 보지 않는다. 사이트가 {@code location.replace} 로 로그인 화면에 옮기면 작업 주소가 기록에 남지 않기 때문이다. 도착한 화면의 판정을 돌려주고, 실패하면 던진다.
+     * 다른 주소로 돌리면 비서가 옮긴 화면으로 적는다({@link BrowserTabControl#led}).
      */
-    private JsonNode resume(Target target, String tab, String url, String originalUrl) {
+    private JsonNode resume(BrowserKey browserKey, Target target, String tab, String url, String originalUrl) {
+        if (!url.equals(originalUrl)) {
+            tabs.led(browserKey);
+        }
         String host = LoginReads.host(url);
         return service.call(target, BrowserLoginLink.Action.RESUME, Map.of("tabId", tab, "purpose", WORK, "site",
             LoginReads.site(host), "host", host, "url", url, "originalUrl", originalUrl));

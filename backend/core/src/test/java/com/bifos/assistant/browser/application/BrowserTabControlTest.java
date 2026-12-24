@@ -195,6 +195,24 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("주소로 가기는 도구의 열기와 서비스 연결의 이동 모두 비서가 옮긴 것으로 세고, 응답을 잃어도 센다. 읽기와 보내지 않은 이동, 다른 사용자의 이동은 세지 않는다")
+    void countsEveryNavigationAsLedMove() {
+        control.read(browser(OWNER), null, List.of());
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "file:///etc/passwd", false)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(control.ledMoves(browser(OWNER))).isZero();
+
+        control.navigate(browser(OWNER), "https://example.com/", false);
+        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(1);
+        control.open(browser(OWNER), null, "https://example.com/", false, List.of());
+        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(2);
+        screens.navigateAnswer = new BrowserScreenLink.Unreachable<>();
+        assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", false)).isInstanceOf(IllegalStateException.class);
+        assertThat(control.ledMoves(browser(OWNER))).isEqualTo(3);
+        assertThat(control.ledMoves(browser(OTHER))).isZero();
+    }
+
+
+    @Test
     @DisplayName("현재 화면 이동은 로그인과 사람 차지를 먼저 확인하고 서비스 준비 실패 시 주소를 열지 않는다")
     void navigationRespectsLocksAndServiceReadiness() {
         try (var ignored = loginHold.hold(OWNER, 11L)) {
@@ -573,6 +591,19 @@ class BrowserTabControlTest {
         ScreenRead kept = control.read(browser(OWNER), null, List.of());
         assertThat(kept.read().status()).as("읽는 사이 지킬 창이 됐으면 글을 버린다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
         assertThat(kept.dialogs()).isEqualTo(PageDialogs.NONE);
+    }
+
+
+    @Test
+    @DisplayName("확인 창의 수락과 취소는 답을 잃어도 비서가 화면을 옮긴 것으로 세지 않아, 결제 확인을 수락한 뒤 스스로 넘어간 결제 창을 이어서 쓴다")
+    void answeringDialogIsNotLedMove() {
+        var dialog = new PageDialog("confirm", "결제하시겠습니까?", "A1", false);
+        for (boolean accept : List.of(true, false)) {
+            assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, accept)).isEqualTo(DialogAnswer.ANSWERED);
+        }
+        screens.unreachable = true;
+        assertThat(control.answerDialog(browser(OWNER), null, List.of(), "A1", dialog, true)).isEqualTo(DialogAnswer.UNSURE);
+        assertThat(control.ledMoves(browser(OWNER))).isZero();
     }
 
 

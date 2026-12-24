@@ -124,6 +124,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         entering = entry -> new Done<>(entered(entry, true, null, 0, 0, entry.documentUrl()));
         navigateAnswer = null;
         actAnswer = null;
+        dialogAnswer = new Done<>(null);
         acting = FakeBrowserScreens::allDone;
         rules.clear();
         documents.clear();

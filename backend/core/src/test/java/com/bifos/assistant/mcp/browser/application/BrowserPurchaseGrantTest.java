@@ -1254,7 +1254,7 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("새 창이 열리지 않은 제출에서는 주문서가 아니라 옮겨 간 결제 문서만 받고, 비서가 주소를 열거나 다른 사이트의 링크를 누른 뒤의 화면은 받지 않는다")
+    @DisplayName("새 창이 열리지 않은 제출에서는 주문서가 아니라 옮겨 간 결제 문서만 받고, 제출 뒤 비서가 화면을 옮긴 브라우저의 문서는 다시 제출할 때까지 받지 않는다")
     void paymentDocumentOnlyFollowsTheSite() {
         var execution = mock(AgentExecution.class);
         var submissions = mock(PurchaseSubmissions.class);
@@ -1288,15 +1288,13 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.submittedTab(caller, "T1")).as("사람에게 넘길 수는 있다").isTrue();
         assertThat(gate.paymentDocument(caller, redrawn)).as("새 창이 열리지 않은 주문서").isEmpty();
         assertThat(gate.paymentDocument(caller, moved)).contains("example.com");
-        gate.linksPressed(caller, moved, List.of(PageStep.click("e2")));
-        assertThat(gate.paymentDocument(caller, moved)).as("같은 사이트의 다음 단계").isPresent();
-        gate.linksPressed(caller, moved, List.of(PageStep.click("e3")));
-        assertThat(gate.paymentDocument(caller, moved)).as("다른 사이트의 링크를 눌렀다").isEmpty();
+        when(tabs.ledMoves(browserKey)).thenReturn(1L);
+        assertThat(gate.paymentDocument(caller, moved)).as("제출 뒤 비서가 화면을 옮겼다").isEmpty();
 
         submit.run();
-        assertThat(gate.paymentDocument(caller, moved)).isPresent();
-        gate.addressOpened(caller);
-        assertThat(gate.paymentDocument(caller, moved)).as("비서가 주소를 열었다").isEmpty();
+        assertThat(gate.paymentDocument(caller, moved)).as("제출 전에 옮긴 것은 세지 않는다").isPresent();
+        when(tabs.ledMoves(browserKey)).thenReturn(2L);
+        assertThat(gate.paymentDocument(caller, moved)).isEmpty();
         var click = List.of(PageStep.click("e1"));
         assertThat(gate.confirm(caller, PageActScreen.seen(moved, List.of()), click, mock(PageActLog.class)).body().toString())
             .as("결제 창에서 이어진 화면인지 모르면 확인도 누르지 않는다").contains("제출한 단추일 수 있다");
