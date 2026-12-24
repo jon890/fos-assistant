@@ -30,6 +30,11 @@ export type ModelSelectionMode = "TIER";
 
 export type ModelTier = components["schemas"]["Tier"];
 
+/** 관리자 화면에 보이는 모델 이름이다. 읽기 쉬운 이름과 원래 이름을 함께 보이고, 둘이 같거나 이름이 없으면 원래 이름만 보인다 */
+export function modelNameWithId(label: string | null, id: string): string {
+  return label === null || label === id ? id : `${label} (${id})`;
+}
+
 /**
  * 단계를 고르는 곳에 보이는 `<모델> · <강도>` 다. 강도가 비면 모델만이고, 모델이 비면 null 이다.
  * 서버가 보일 이름을 함께 보내면 그 이름을 쓰고, 없으면 모델 id 를 그대로 보인다.
@@ -107,6 +112,26 @@ export async function getModelTiers(
 export type PersonalCategory = components["schemas"]["PersonalCategoryView"];
 export type GroupModelTiers = components["schemas"]["GroupModelTiers"];
 
+/** 앞 버전의 서버는 모델 이름 직접 추가와 표시 이름, 목록 상태 칸을 보내지 않는다. 화면보다 서버가 먼저 되돌아가도 읽게 기본값을 채운다 */
+function withCategoryDefaults(category: PersonalCategory): PersonalCategory {
+  return {
+    ...category,
+    tiers: category.tiers.map(withTierDefaults),
+    models: category.models.map((row) => ({
+      ...row,
+      source: row.source ?? "LISTED",
+    })),
+    // 앞 버전의 목록은 선언 파일의 것이라 읽기에 실패하지 않는다
+    modelsRead: category.modelsRead ?? true,
+    runtimeVersion: category.runtimeVersion ?? null,
+    addedModels: category.addedModels ?? [],
+  };
+}
+
+function withTierDefaults(tier: ModelTier): ModelTier {
+  return { ...tier, modelLabel: tier.modelLabel ?? null };
+}
+
 /** 저장 본문의 공용 이름과 개인 구독 범주다. 빈 이름은 이름을 지우고, 보내지 않은 칸은 저장된 값을 그대로 둔다 */
 export type GroupCategoryChanges = {
   sharedName?: string;
@@ -133,7 +158,8 @@ export async function getGroupModelTiers(): Promise<
           sharedName: result.data.sharedName ?? null,
           nameSource: result.data.nameSource ?? null,
           providersRead: result.data.providersRead ?? false,
-          personal: result.data.personal ?? [],
+          tiers: result.data.tiers.map(withTierDefaults),
+          personal: (result.data.personal ?? []).map(withCategoryDefaults),
         },
       }
     : {

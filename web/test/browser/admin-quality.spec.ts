@@ -101,6 +101,8 @@ function personalCategory(
       label: tier,
       provider: model === null ? null : "anthropic",
       model,
+      // 이름을 만들지 못한 모델은 비어 온다. 한 단계만 읽기 쉬운 이름을 둔다.
+      modelLabel: model === "claude-example-high" ? "Example High" : null,
       reasoningEffort,
     })),
     models: [],
@@ -974,7 +976,7 @@ test("확인 모델 칸은 켠 구독의 모델이 있는 단계만 보이고, �
   await expect(select.locator("option")).toHaveText([
     "공용 모델로",
     "Claude · Medium · claude-example-medium · medium",
-    "Claude · High · claude-example-high · high",
+    "Claude · High · Example High (claude-example-high) · high",
   ]);
   await expect(box).toContainText("지금은 공용 모델로 확인해요.");
 
@@ -983,7 +985,7 @@ test("확인 모델 칸은 켠 구독의 모델이 있는 단계만 보이고, �
   release();
   await expect(select).toBeEnabled();
   await expect(box).toContainText(
-    "지금 고른 값: Claude · High · claude-example-high · high",
+    "지금 고른 값: Claude · High · Example High (claude-example-high) · high",
   );
 
   await select.selectOption("");
