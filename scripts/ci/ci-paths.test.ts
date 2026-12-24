@@ -103,6 +103,10 @@ test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무�
   assert.ok(running(["hermes/bundle.sh"]).includes("hermes"));
 });
 
+test("테스트용 mcp SDK 버전을 적은 파일을 바꾸면 그 버전을 비교하는 hermes 검사를 돌린다", () => {
+  assert.deepEqual(running(["scripts/dev/check-local-actions.ts"]), ["hermes"]);
+});
+
 test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리지 않는다", () => {
   assert.deepEqual(
     running([
