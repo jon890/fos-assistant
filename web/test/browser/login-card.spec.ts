@@ -329,38 +329,42 @@ test("비밀번호가 틀리거나 사이트 화면에 값을 넣지 못하면 �
     { ...STATE, notice: "unfilled", screen: "primary" },
   ]);
 
-  await enterLogin(
-    page,
-    card,
-    [
-      ["아이디", "fos-test-user"],
-      ["비밀번호", "nope"],
-    ],
-    "로그인",
-    false,
-  );
+  await test.step("비밀번호 틀림", async () => {
+    await enterLogin(
+      page,
+      card,
+      [
+        ["아이디", "fos-test-user"],
+        ["비밀번호", "nope"],
+      ],
+      "로그인",
+      false,
+    );
 
-  await expect(card).toContainText("아이디나 비밀번호가 맞지 않아요");
-  await expect(card.getByLabel("비밀번호")).toHaveValue("");
-  await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+    await expect(card).toContainText("아이디나 비밀번호가 맞지 않아요");
+    await expect(card.getByLabel("비밀번호")).toHaveValue("");
+    await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+  });
 
-  // 보낸 값을 사이트 화면에 넣지 못하면 화면에서 직접 하게 한다.
-  await enterLogin(
-    page,
-    card,
-    [
-      ["아이디", "fos-test-user"],
-      ["비밀번호", "fos-test-secret-Uf1"],
-    ],
-    "로그인",
-    false,
-  );
-  await expect(card).toContainText(
-    "값을 넣지 못했어요. 화면에서 직접 해 주세요.",
-  );
-  await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
-  await expect(card.getByLabel("비밀번호")).toHaveValue("");
-  await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+  await test.step("값 넣기 실패", async () => {
+    // 보낸 값을 사이트 화면에 넣지 못하면 화면에서 직접 하게 한다.
+    await enterLogin(
+      page,
+      card,
+      [
+        ["아이디", "fos-test-user"],
+        ["비밀번호", "fos-test-secret-Uf1"],
+      ],
+      "로그인",
+      false,
+    );
+    await expect(card).toContainText(
+      "값을 넣지 못했어요. 화면에서 직접 해 주세요.",
+    );
+    await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+    await expect(card.getByLabel("비밀번호")).toHaveValue("");
+    await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+  });
 });
 
 test("제출한 칸으로 돌아오면 판단이 옮긴 사이트 안내를 칸 위에 보이고, 안내가 없으면 화면을 열어 확인하라고 한다 @both", async ({
