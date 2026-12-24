@@ -434,18 +434,33 @@ export function stackImages(values: Record<string, string>) {
 
 export type LocalImage = { name: string; created: number };
 
-/** 지울 이미지 이름이다. 종류마다 최근 것과 `used` 에 있는 것을 뺀 나머지다. */
+/** `stackImages` 가 지은 이름에서 그 이미지를 만들 때 쓴 바탕 이미지의 이름을 꺼낸다. 바탕이 없으면 빈 배열이다. */
+function baseImage(name: string): string[] {
+  const hermes = /^fos-local-hermes:([^-]+)-/.exec(name);
+  if (hermes) return [`fos-local-hermes-base:${hermes[1]}`];
+  const browser = /^(fos-local-browser:.+)-u\d+$/.exec(name);
+  return browser ? [browser[1]] : [];
+}
+
+/**
+ * 지울 이미지 이름이다. 종류마다 최근 것과 `used` 에 있는 것, 그 둘의 바탕 이미지를 뺀 나머지다.
+ * 바탕은 컨테이너가 직접 쓰지 않지만, 없으면 그 슬롯의 다음 `up` 이 다시 만든다. hermes-base 는 5~9분이 걸린다.
+ */
 export function staleImages(images: LocalImage[], used: string[]): string[] {
-  return Object.entries(KEPT_IMAGES).flatMap(([kind, keep]) =>
-    images
+  const kinds = Object.entries(KEPT_IMAGES).map(([kind, keep]) => {
+    const names = images
       .filter(
         ({ name }) => name.startsWith(`${kind}:`) && !name.endsWith(":<none>"),
       )
       .sort((a, b) => b.created - a.created)
-      .slice(keep)
-      .map(({ name }) => name)
-      .filter((name) => !used.includes(name)),
-  );
+      .map(({ name }) => name);
+    return { recent: names.slice(0, keep), old: names.slice(keep) };
+  });
+  const kept = [...used, ...kinds.flatMap(({ recent }) => recent)];
+  const keptOrBase = new Set([...kept, ...kept.flatMap(baseImage)]);
+  return kinds
+    .flatMap(({ old }) => old)
+    .filter((name) => !keptOrBase.has(name));
 }
 
 /** compose.env 를 적고 이 시간이 지나지 않은 슬롯은 아직 `up` 이 도는 중일 수 있다고 본다. 첫 빌드 30분과 빌드 차례를 기다리는 시간보다 넉넉하게 둔다. */
@@ -942,19 +957,57 @@ function hermesRunning(): boolean {
   return result.status === 0 && result.stdout.trim() === "true";
 }
 
-/** 이 슬롯 Hermes 컨테이너의 상태 검사 결과(healthy, unhealthy, starting)다. 컨테이너가 없거나 검사가 없으면 빈 값이다. */
+/** 이 슬롯 Hermes 컨테이너의 지금 상태(healthy, unhealthy, starting)다. 컨테이너가 없거나 검사가 없으면 빈 값이다. */
 function hermesHealth(): string {
+  const name = `${CONTAINER_PREFIX}hermes`;
   const result = spawnSync(
     "docker",
     [
       "inspect",
       "-f",
-      "{{if .State.Health}}{{.State.Health.Status}}{{end}}",
-      `${CONTAINER_PREFIX}hermes`,
+      '{{if .State.Health}}{{.State.Health.Status}}{{"\\n"}}{{json .Config.Healthcheck.Test}}{{end}}',
+      name,
     ],
     { encoding: "utf-8" },
   );
-  return result.status === 0 ? result.stdout.trim() : "";
+  const [saved = "", test] =
+    result.status === 0 ? result.stdout.trim().split("\n") : [];
+  if (!test) return saved;
+  const command = (JSON.parse(test) as string[]).slice(1);
+  return currentHealth(
+    saved,
+    () =>
+      spawnSync("docker", ["exec", name, ...command], {
+        stdio: "ignore",
+        timeout: 10_000,
+      }).status === 0,
+    () =>
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        PROBE_GAP_MS,
+      ),
+  );
+}
+
+const PROBE_GAP_MS = 5_000;
+
+/**
+ * 정상이 된 뒤의 상태 검사는 60초마다 돌아, 저장된 healthy 는 이미 고장 난 Hermes 의 것일 수 있다.
+ * 그래서 healthy 면 같은 검사를 지금 한 번 돌린다. 잠깐 답하지 못한 것과 구분하려고 세 번 이어서 실패할 때만 unhealthy 로 본다.
+ */
+export function currentHealth(
+  saved: string,
+  probe: () => boolean,
+  pause: () => void,
+): string {
+  if (saved !== "healthy" || probe()) return saved;
+  for (let retry = 0; retry < 2; retry++) {
+    pause();
+    if (probe()) return saved;
+  }
+  return "unhealthy";
 }
 
 /**

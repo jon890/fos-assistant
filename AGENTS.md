@@ -41,7 +41,9 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
   제목만 주입한 항목은 Control Plane 이 응답을 고르는 MCP 도구로만 읽는다.
   실행 밖의 서비스에 Memory 문서를 읽는 경로는 두지 않는다.
 - 실행 기록은 실패해도 남긴다.
-- 공용 playbook 은 [작업 지식 관리자 기능](docs/features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)으로만 만들고 고친다. 실측한 요령은 코디네이터가 보드에서 사용자 승인을 받은 뒤 반영한다. 실행은 DB 원문을 읽고, `playbook-history/` 사본은 Git 이력에 쓴다.
+- **하위 호환을 만들지 않는다.** 아직 운영 단계가 아니라 빨리 만드는 것이 먼저다(사용자 결정 2026-12-24). 옛 데이터를 옮기는 코드, 옛 방식과 새 방식을 함께 돌리는 기간, 옛 API 와 칸을 두지 않고 새 구조로 바로 바꾼다. 옛 코드는 같은 PR 에서 지운다.
+  이미 적용된 Flyway 파일은 그대로 두고, 저장된 데이터가 지워지면 PR 본문 맨 위에 적는다. 결제 승인, 비밀값과 개인 정보 보호는 줄이지 않는다.
+- 공용 playbook 은 [작업 지식 관리자 기능](docs/features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)으로만 만들고 고친다. 실측한 요령은 코디네이터가 보드에서 사용자 승인을 받은 뒤 반영한다. 실행은 DB 원문을 읽고, `playbook/` 사본은 Git 이력에 쓴다.
 
 ## 공개 저장소
 
@@ -83,12 +85,13 @@ Hermes 의 동작 계약은 [Hermes 계약 목록](hermes/docs/contract/INDEX.md
 
 JavaScript 와 TypeScript 의 lint 와 포맷 범위, 고치는 명령은 [`web/AGENTS.md`](web/AGENTS.md) 가 갖는다.
 
-가벼운 검사, push, Draft PR, CI 통과, Ready 순서로 올린다.
+대상 테스트, push 와 Draft PR, 가벼운 CI, 필요한 독립 verify, Ready, 전체 CI 와 자동 리뷰, 머지 순서로 올린다.
 
-1. 개발하면서 고친 모듈의 대상 테스트를 돌린다. 동작을 바꾸면 PR 을 열기 전에 아래 "동작을 바꾸는 개발의 순서" 에 따라 로컬 실제 검증도 마친다. 화면 PR 의 브라우저 테스트는 아래 규칙대로 로컬에서 돌린다.
+1. 개발하면서 고친 모듈의 대상 테스트를 돌린다. 백엔드와 Hermes 검사는 Draft 의 CI 에서 돌지 않으므로, 백엔드나 Hermes 를 바꾼 PR 은 Ready 로 바꾸기 전에 그 모듈의 대상 테스트를 로컬에서 통과시킨다. 동작을 바꾸면 PR 을 열기 전에 아래 "동작을 바꾸는 개발의 순서" 에 따라 로컬 실제 검증도 마친다. 화면 PR 의 브라우저 테스트는 아래 규칙대로 로컬에서 돌린다.
 2. push 전에 `node scripts/dev/check-local.ts --fast` 를 돌린다. 공개 정보 검사를 포함한 가벼운 단계만 돈다.
-3. push 하고 Draft PR 을 연다. 타입, 단위 테스트, 구조 규칙, lint, 포맷은 CI 가 확인한다. 실패하면 고쳐 다시 push 한다.
-4. CI 를 통과하고 필요한 독립 verify 를 마치면 Ready 로 바꾼다.
+3. push 하고 Draft PR 을 연다. Draft 의 CI 는 공개 정보, 저장소 단위 테스트, `quality`(코드 규칙, lint, 포맷, 웹 타입과 테스트)만 돈다. 실패하면 고쳐 다시 push 한다.
+4. 가벼운 CI 를 통과하고 필요한 독립 verify 를 마치면 Ready 로 바꾼다. 이때 백엔드와 Hermes 를 포함한 전체 CI 가 바뀐 경로대로 돌고 자동 리뷰가 함께 시작된다. 필수 체크 `required` 는 이 실행에서만 나온다.
+5. 전체 CI 와 자동 리뷰를 통과하면 머지한다. 실패를 고치려고 다시 Draft 로 바꾸면 다음 커밋부터 가벼운 검사만 돈다.
 
 공개 정보 검사는 추적 파일의 지금 내용만 보므로, 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 CI 가 돌지 못할 때는 `--fast` 대신 `--no-ci` 로 CI 가 맡던 빠른 검사까지 로컬에서 돌린다. 가벼운 단계 뒤의 나머지를 스스로 맥 공용 대기열에 넣으므로 `orch slot heavy` 로 감싸지 않는다.

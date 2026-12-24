@@ -59,6 +59,8 @@ export function UserMessageRow({
   const attachments = turn.attachments ?? [];
   const bubbles = sentBubbles(turn);
   const split = bubbles.length > 1;
+  // 카드 단추가 만든 조각은 그리지 않는다. 인용 상자가 조각 번호를 쓰므로 목록에서 빼지 않고 그릴 때 건너뛴다
+  const lastShown = bubbles.findLastIndex((bubble) => !bubble.card);
   const replyRow = canReply && !streaming ? () => pick() : undefined;
   // 맡김 질문은 글 그대로 맡겼으므로 스킬 칩으로 그리지 않는다. 칩은 본문 머리를 읽으므로 첫 말풍선에 둔다.
   const command =
@@ -67,7 +69,8 @@ export function UserMessageRow({
       : null;
   const quoteAt = { conversationId, onJump };
   const rendered = bubbles.map((bubble, index) => {
-    const last = index === bubbles.length - 1;
+    if (bubble.card) return null;
+    const last = index === lastShown;
     const box = (
       <UserBubbleBox
         sentAt={bubble.sentAt}

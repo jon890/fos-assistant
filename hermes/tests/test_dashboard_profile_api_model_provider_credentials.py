@@ -8,6 +8,7 @@ import asyncio
 import json
 import os
 import pathlib
+import shutil
 import sys
 import threading
 import types
@@ -324,6 +325,49 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertNotIn("providers", self.profile_config())
         self.assertFalse(list(self.home.glob(".fos-model-provider-*")))
 
+    def test_interrupted_delete_is_finished_by_the_next_one(self):
+        """지우다 어느 단계에서 멈춰도 토큰을 가장 먼저 지우고, 그사이 선언이 사라졌어도 다시 지우면 쓴 것이 모두 지워진다"""
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        empty = pathlib.Path(self.tmp.name).resolve() / "no-declarations"
+        steps = (("토큰 줄", module, "_atomic_private_write", True), ("설정", module, "_write_yaml", False),
+                 ("플러그인 폴더", shutil, "rmtree", False))
+        for step, target, name, token_left in steps:
+            with self.subTest(step=step):
+                self.assertEqual(self.put().status_code, 200)
+                with mock.patch.object(module, "DECLARATION_ROOT", empty):
+                    with mock.patch.object(target, name, side_effect=OSError("디스크 오류")):
+                        self.assertEqual(self.delete().status_code, 500)
+                    self.assertEqual(TOKEN in self.env(), token_left)
+
+                    self.assertTrue(self.delete().body["changed"])
+
+                    self.assertEqual(self.env(), "OTHER_SETTING=kept\n")
+                    self.assertFalse(self.plugin_dir().exists())
+                    self.assertFalse((self.home / "claude-subscription-login").exists())
+                    self.assertNotIn("providers", self.profile_config())
+                    self.assertFalse(list(self.home.glob(".fos-model-provider-*")))
+                    self.assertFalse(self.delete().body["changed"])
+
+    def test_same_revision_is_written_again_after_an_interrupted_delete(self):
+        """지우다 멈춘 profile 에 같은 번호로 다시 저장해도 빠진 토큰과 플러그인을 모두 다시 쓴다"""
+        self.put()
+        rmtree = shutil.rmtree
+
+        def fail_after_plugin(path, *args, **kwargs):
+            rmtree(path, *args, **kwargs)
+            raise OSError("디스크 오류")
+
+        with mock.patch.object(shutil, "rmtree", fail_after_plugin):
+            self.assertEqual(self.delete().status_code, 500)
+        self.assertNotIn(TOKEN, self.env())
+        self.assertFalse(self.plugin_dir().exists())
+
+        self.assertTrue(self.put().body["changed"])
+
+        self.assertIn(TOKEN, self.env())
+        self.assertTrue(self.plugin_dir().is_dir())
+        self.assertIn(self.provider, self.profile_config()["providers"])
+
     def gateway_answers(self, *states):
         """gateway 의 등록 확인이 차례로 이 값을 답하게 하고, 뒤에서 도는 확인이 끝난 뒤에 응답을 받게 한다.
 
@@ -461,6 +505,73 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
             asyncio.run(scenario())
         self.assertFalse(self.plugin_dir().exists())
         self.assertNotIn(TOKEN, self.env())
+
+    def test_delete_request_waits_for_the_copy_before_stopping_the_check(self):
+        """새 사본으로 바꾸는 도중에 온 지우기 요청은 확인을 먼저 끊지 않아, 뒤늦게 끝난 바꾸기가 지운 플러그인을 되살리지 않는다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        replacing, deleted, replaced = threading.Event(), threading.Event(), threading.Event()
+        states, replace, delete = [False, True], os.replace, module._delete
+
+        def slow_replace(source, target):
+            if pathlib.Path(target) != self.plugin_dir():
+                return replace(source, target)
+            replacing.set()
+            deleted.wait(0.3)
+            try:
+                return replace(source, target)
+            finally:
+                replaced.set()
+
+        def seen_delete(*args):
+            try:
+                return delete(*args)
+            finally:
+                deleted.set()
+
+        async def scenario():
+            lock = asyncio.Lock()
+            await module._put_and_check("alice", self.listed_declaration(), TOKEN, "r1", lock)
+            self.assertTrue(await asyncio.to_thread(replacing.wait, 5))
+            await module._delete_and_stop("alice", self.declaration["id"], self.listed_declaration(), lock)
+            self.assertTrue(await asyncio.to_thread(replaced.wait, 5))
+
+        self.put()
+        with mock.patch.object(loading, "registered", lambda *args: states.pop(0)), \
+                mock.patch.object(loading, "_CHECKS", {}), mock.patch.object(loading, "RECHECK_SECONDS", ()), \
+                mock.patch.object(module, "_delete", seen_delete), mock.patch.object(os, "replace", slow_replace):
+            asyncio.run(scenario())
+        self.assertFalse(self.plugin_dir().exists())
+        self.assertNotIn(TOKEN, self.env())
+
+    def test_check_started_while_deleting_is_stopped_too(self):
+        """토큰을 지우는 도중에 gateway 가 다시 떠서 시작한 확인도, 지우기가 끝날 때 함께 끝난다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        deleting, started, delete = threading.Event(), threading.Event(), module._delete
+
+        def slow_delete(*args):
+            deleting.set()
+            self.assertTrue(started.wait(5))
+            return delete(*args)
+
+        async def scenario():
+            lock = asyncio.Lock()
+            request = asyncio.create_task(
+                module._delete_and_stop("alice", self.declaration["id"], self.listed_declaration(), lock))
+            self.assertTrue(await asyncio.to_thread(deleting.wait, 5))
+            loading.start("alice", self.home, self.provider, False, None, restarted=True)
+            check = loading._CHECKS["alice", self.provider]
+            started.set()
+            await request
+            await asyncio.wait([check.task], timeout=5)
+            self.assertTrue(check.task.cancelled())
+            self.assertEqual(loading._CHECKS, {})
+
+        self.put()
+        with mock.patch.object(loading, "registered", lambda home, provider, changed, stopped: stopped.wait(5) and None), \
+                mock.patch.object(loading, "_CHECKS", {}), mock.patch.object(module, "_delete", slow_delete):
+            asyncio.run(scenario())
 
     def test_refused_or_deleted_profile_is_not_checked(self):
         """토큰을 쓰지 않은 profile 과 지운 profile 은 gateway 에 묻지 않는다"""

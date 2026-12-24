@@ -56,6 +56,7 @@ public final class ChatDtos {
      * @param delegateTo 옛 화면이 {@code @} 로 고른 에이전트의 코드. {@code @} 맡기기는 없앴으므로(비서 중심 대화 스펙 REQ6) 있으면
      * {@code VALIDATION_FAILED} 로 거절한다
      * @param reply 답장으로 집은 것(스펙 chat-reference). 흐르는 보내기만 받는다. 답장이 아니면 null
+     * @param card 카드 단추가 만든 이어 가기 글이면 참. 흐르는 보내기만 받는다. 화면이 저장한 말풍선을 그리지 않는 데만 쓴다
      */
     public record SendMessageRequest(
         UUID conversationId,
@@ -64,7 +65,8 @@ public final class ChatDtos {
         List<Long> attachmentIds,
         @Size(max = 64) String delegateTo,
         @Valid ReplyRequest reply,
-        @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices) {
+        @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices,
+        Boolean card) {
 
         public SendMessageRequest {
             attachmentIds = attachmentIds == null ? List.of() : attachmentIds;
@@ -72,13 +74,13 @@ public final class ChatDtos {
 
 
         public SendMessageRequest(UUID conversationId, String text, String agentCode, List<Long> attachmentIds) {
-            this(conversationId, text, agentCode, attachmentIds, null, null, null);
+            this(conversationId, text, agentCode, attachmentIds, null, null, null, null);
         }
 
 
         public SendMessageRequest(
             UUID conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo) {
-            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null);
+            this(conversationId, text, agentCode, attachmentIds, delegateTo, null, null, null);
         }
 
 
@@ -231,15 +233,16 @@ public final class ChatDtos {
         @NotBlank @Size(max = 8000) String text,
         Boolean steer,
         Long replyMessageId,
-        @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices) {
+        @Size(max = 3) List<@NotNull @Valid PlanChoice> planChoices,
+        Boolean card) {
 
         public PendingMessageRequest(String text) {
-            this(text, null, null, null);
+            this(text, null, null, null, null);
         }
 
 
         public PendingMessageRequest(String text, Boolean steer) {
-            this(text, steer, null, null);
+            this(text, steer, null, null, null);
         }
     }
 

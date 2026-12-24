@@ -344,6 +344,9 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다. 예외 본문에 명령이나 경로가 섞일 수 있어 로그에는 종류만 남긴다.
 판정은 `approval_guard.py` 가 갖는다.
+Hermes 가 옮긴 모듈은 `moved_modules.py` 로 새 이름을 먼저 부르고, 새 이름이 없는 버전에서만 옛 이름을 쓴다. 옛 이름의 연결은 v0.27.0 에서 없어진다. fos-ctx 가 부르는 Hermes 이름의 목록은 `hermes/tests/hermes_contract.py` 의 `FOS_CTX_IMPORTS` 가 갖고, 소스 계약 테스트가 정의까지 따라간다.
+`patch` 호출에 패치 본문(`patch`)이 있으면 `mode` 와 상관없이 머리줄의 경로를 검사한다. Hermes v0.23.6 부터는 `mode` 를 도구 인자에서 빼고 인자의 모양으로 편집 종류를 정하기 때문이다.
+예외로 `path` 나 `old_string` 이 본문과 함께 오면 Hermes 는 `mode` 로 고르고, `mode` 가 없으면 거절한다. plugin 은 그때도 본문의 머리줄 경로를 검사한다.
 
 ### 도구 판정
 

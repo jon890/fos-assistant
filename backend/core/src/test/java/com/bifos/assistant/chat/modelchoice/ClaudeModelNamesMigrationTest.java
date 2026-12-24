@@ -17,7 +17,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /** 저장된 Claude 별칭과 5.5 이름을 한 번 고쳐 쓰는 마이그레이션을 본다. 읽을 때 바꾸던 코드가 없어져도 실행 모델이 그대로여야 한다. */
 class ClaudeModelNamesMigrationTest {
 
-    private static final String VERSION = "20261223151219";
+    private static final String VERSION = "20261224030800";
     private static final String TIERS = "[{\"tier\":\"INSTANT\",\"provider\":null,\"model\":\"haiku\",\"reasoningEffort\":\"low\"},"
         + "{\"tier\":\"MEDIUM\",\"provider\":null,\"model\":\"claude-sonnet-5-5\",\"reasoningEffort\":\"high\"},"
         + "{\"tier\":\"HIGH\",\"provider\":null,\"model\":\"opus\",\"reasoningEffort\":\"max\"},"

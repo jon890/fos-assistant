@@ -9,7 +9,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 개인 구독 범주는 모델 설정 JSON 의 `personal` 칸에 켜짐과 단계표가 있을 때만 생긴다. 칸이 없는 설정(지금 모든 그룹)은 공용 범주 하나라 응답과 실행이 지금과 같다. 켜기 저장은 대시보드 plugin 의 provider 선언 조회가 그 선언을 「설치할 수 있음」 으로 답할 때만 받는다. 아래 「provider 선언」 과 「모델 설정 JSON」 |
-| REQ16 | `ModelSettingStore` 가 v1 JSON 을 읽으면 공용 범주 하나로 옮긴 v2 로 본다. 공용 범주 이름은 저장 전에는 비어 있고, 화면이 채운 첫 칸의 provider 표시 이름이나 「기본 모델」 을 보인다. 개인 구독 범주의 모델 검증은 Hermes 그룹 목록이 아니라 선언의 모델 목록으로 한다. 관리자 검사는 지금 `saveGroup` 과 같다 |
+| REQ16 | `ModelSettingStore` 가 v1 JSON 을 읽으면 공용 범주 하나로 옮긴 v2 로 본다. 공용 범주 이름은 저장 전에는 비어 있고, 화면이 채운 첫 칸의 provider 표시 이름이나 「기본 모델」 을 보인다. 개인 구독 범주의 모델 검증은 Hermes 그룹 목록이 아니라 설치된 Claude Code 에서 읽은 목록과 관리자가 이름으로 추가한 모델로 한다. 관리자 검사는 지금 `saveGroup` 과 같다 |
 | REQ14 | 단계 목록 응답(`GET /api/v1/chat/model-tiers`)에 그 대화에서 쓸 수 있는 범주 목록과 범주마다의 단계를 더한다. 고르기 경로(`PUT /conversations/{id}/model-tier`)가 범주를 받고, 범주를 바꾸면 그 자리에서 이어 쓸 단계를 정해 대화와 사용자 기본에 한 트랜잭션으로 저장한다. 「아래 범주 고르기」 |
 | REQ5 | `ModelTierService` 의 해석이 단계 대신 (범주, 단계) 짝을 정하고 그 범주의 단계표로 provider 와 모델을 만든다. 공용 범주는 지금 코드 경로 그대로이고, 개인 구독 범주만 빈 단계를 그 범주의 기본 단계로 바꾼다 |
 | REQ17 | 범주를 쓸 수 있는지는 「범주를 쓸 수 있는 조건」 표 하나로 정하고, 목록과 실행이 같은 판정을 부른다. 토큰을 지운 대화는 Hermes 를 부르기 전에 실행 줄을 실패로 남긴다. 관리자가 끈 범주는 해석에서 그룹 기본 범주로 바꾸고 저장된 값은 건드리지 않는다 |
@@ -109,7 +109,7 @@ flowchart LR
 | 경로 | 하는 일 |
 | --- | --- |
 | `GET /api/model-providers` | 선언 목록과 선언마다 `installable`(고정 원본에 그 플러그인 폴더가 있는가)을 낸다. Control Plane 은 30초마다 다시 읽고, 읽지 못하면 마지막으로 읽은 목록을 쓴다 |
-| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision}`. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "등록 확인"). 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
+| `PUT /api/model-provider-credentials` | 본문 `{profile, provider, value, revision, models?}`. `models` 는 단계가 쓰는 모델 id 다. 관리 표식이 있는 profile 에만 provider 플러그인 폴더 복사, 그 설정, 토큰 줄, `revision` 표식을 쓴다. 플러그인 폴더, 렌더된 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 `pluginSettings` 가 들어 있어 토큰과 번호가 같아도 그 값이 다르면 다시 쓴다. Control Plane 맞추기는 번호가 같아도 PUT 을 보내므로, 이미 토큰이 있는 profile 도 다음 10분 주기에 새 선언 값으로 다시 쓰인다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "등록 확인"). 답은 `{changed, refused, reason}` 이다. `refused` 가 참이면 아무것도 쓰지 않았고 `reason` 은 `PROVIDER_READS_TOKEN`(기본 provider 가 `tokenReaders` 에 있음)이나 `IMAGE_NOT_NATIVE`(아래 사진 입력의 두 판정 가운데 하나라도 원본 전달이 아님)다. 값은 로그와 답에 남기지 않는다 |
 | `POST /api/model-provider-credentials/image-check` | 본문 `{profile, provider, model}`. 그 profile 의 지금 설정으로 Hermes 의 두 사진 판정을 불러 `{mode, supportsVision}` 을 답한다. `mode` 는 `native` 나 `text`, `supportsVision` 은 참, 거짓, 모름이다. 아래 「사진 입력」 의 실행 전 확인이 쓴다 |
 | `DELETE /api/model-provider-credentials` | 본문 `{profile, provider}`. 토큰 줄, provider 플러그인 설정과 폴더를 지운다. 없으면 성공으로 답한다 |
 
@@ -303,14 +303,14 @@ v0.23.2 소스를 읽어 확인한 것이다. 스펙 「Hermes 와 플러그인�
 | 입력 모드 | 사진을 받을 때(`agent/image_routing.py` 의 `decide_image_input_mode`) | `agent.image_input_mode` 가 `auto` 가 아니면 그 값이다. 명시한 보조 vision 설정(`auxiliary.vision` 의 provider, 모델, 주소 가운데 하나)이 있으면 `text` 다. 그다음 아래 모델 지원 판정이 참이면 `native` 다 |
 | 모델 지원 | 요청을 만들 때(`agent/vision_message_prep.py` 의 `_prepare_messages_for_non_vision_model`, `chat_completion_helpers.py` 의 `_build_chat_completions_kwargs` 가 부름) | 실제 요청의 provider 와 모델로 `_lookup_supports_vision` 을 부른다. `model.supports_vision`, `providers.<provider>.models.<모델>.supports_vision`, 모델 카탈로그 차례다. 참이 아니면 입력 모드가 `native` 로 고정돼 있어도 사진을 보조 vision 설명으로 바꾼다 |
 
-설정 칸을 하나씩 막아서는 빠지는 칸이 생기므로, 두 판정 함수 자체를 부르는 두 자리를 둔다. 원본 전달은 입력 모드가 `native` 이고 모델 지원이 참일 때만이다. 판정에 넘기는 provider 와 모델은 실제 요청이 쓰는 값, 곧 선언의 `hermesProvider` 와 실행 해석이 정한 선언 모델이다.
+설정 칸을 하나씩 막아서는 빠지는 칸이 생기므로, 두 판정 함수 자체를 부르는 두 자리를 둔다. 원본 전달은 입력 모드가 `native` 이고 모델 지원이 참일 때만이다. 판정에 넘기는 provider 와 모델은 실제 요청이 쓰는 값, 곧 선언의 `hermesProvider` 와 실행 해석이 정한 모델이다.
 
 | 자리 | 하는 일 |
 | --- | --- |
-| 토큰 쓰기 | 대시보드 plugin 이 선언의 모델마다 모델별 `supports_vision: true` 를 쓴 뒤의 설정으로 두 판정을 부른다. 어느 모델에서든 원본 전달이 아니면 `refused`(`IMAGE_NOT_NATIVE`)로 답하고 아무것도 쓰지 않는다. 이미 쓴 토큰은 Control Plane 이 맞추기 규칙대로 지운다 |
+| 토큰 쓰기 | 대시보드 plugin 이 읽은 목록과 요청의 `models`(단계가 쓰는 모델)를 합친 모델마다 `supports_vision: true` 를 쓴 뒤의 설정으로 두 판정을 부른다. 어느 모델에서든 원본 전달이 아니면 `refused`(`IMAGE_NOT_NATIVE`)로 답하고 아무것도 쓰지 않는다. 이미 쓴 토큰은 Control Plane 이 맞추기 규칙대로 지운다 |
 | 실행 전 확인 | 개인 구독 범주로 해석한 실행이 사진을 실을 때, Control Plane 은 Hermes 에 보내기 전에 그 실행의 provider 와 모델로 `image-check` 를 부른다. `mode` 가 `native` 이고 `supportsVision` 이 참일 때만 보낸다. 그 밖의 답이거나 답을 받지 못하면 Hermes 를 부르지 않고 실행 줄을 실패로 남긴다. 대화에는 「이 대화에서는 지금 사진을 보낼 수 없어요」 안내가 보인다. 토큰을 쓴 뒤 설정이 바뀌어 지우기를 기다리는 동안과 인증됨 표시가 사라진 기존 Claude 대화도 이 확인을 지난다 |
 
-선언에는 사진을 받는 모델만 두므로 판정이 맞으면 Claude 실행의 사진은 원본 그대로 Claude provider 로만 간다. 모델별 설정은 그 provider 이름에만 걸려 같은 profile 의 공용 범주 실행은 바뀌지 않는다. 두 판정 함수 이름과 요청을 만들 때 모델 지원을 다시 보는 호출은 Hermes 계약 검사에 더한다. 실측 검사는 OpenRouter, Nous, DeepInfra 에 가짜 자격증명을 넣은 profile 에서 네 경우에 사진을 붙인 Claude 실행을 돌려 그 가짜 endpoint 가 요청을 하나도 받지 않는지 본다.
+모든 Claude 모델이 사진을 받는다고 보고, 모델마다 확인하지 않고 표시한다. 그래서 판정이 맞으면 Claude 실행의 사진은 원본 그대로 Claude provider 로만 간다. 모델별 설정은 그 provider 이름에만 걸려 같은 profile 의 공용 범주 실행은 바뀌지 않는다. 두 판정 함수 이름과 요청을 만들 때 모델 지원을 다시 보는 호출은 Hermes 계약 검사에 더한다. 실측 검사는 OpenRouter, Nous, DeepInfra 에 가짜 자격증명을 넣은 profile 에서 네 경우에 사진을 붙인 Claude 실행을 돌려 그 가짜 endpoint 가 요청을 하나도 받지 않는지 본다.
 
 - 처음부터 보조 vision 이 지정된 profile. 토큰 쓰기가 거절된다.
 - 토큰을 쓴 뒤 `agent.image_input_mode` 를 `text` 로 바꾸고 지우기를 기다리는 profile. 실행 전 확인이 막는다.
@@ -432,7 +432,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | DECISION15 | 실행 종류별 범주 | 사람 없는 실행은 그 사용자의 기본 범주로, 로그인 판단과 답 중 글 판단은 원래 실행의 범주에 정한 판단 단계로 돈다. 쓸 수 없거나 단계 칸이 비면 공용이다. 모델 고정이 없는 평가는 공용이다. "실행 종류별 범주" | 사용자 2026-12-20 개정 | 토큰을 넣고 범주를 고른 사용자의 실행은 사람이 없어도 같은 범주를 써야 한다 |
 | DECISION16 | 사용자 기본에서 온 범주를 쓸 수 없을 때 | 공용으로 시작한다. 대화에 저장된 범주만 실패시킨다 | 작성자 | 스펙 REQ17 의 「사용자 기본 범주를 그 대화에서 쓸 수 없으면 그룹 기본 범주로 시작한다」. 사용자가 그 대화에서 고른 적이 없으므로 말없이 바꾸는 것이 아니다 |
 | DECISION17 | 공용 실행이 사용자 토큰으로 가는 길 | 공용 범주의 실행 해석과 토큰 쓰기 두 곳에서 Anthropic 직접 호출 provider 를 막는다. 막는 범위는 DECISION21 이 정한다 | 작성자 | 독립 verify(2026-12-01)의 지적이다. 목록에서 빼는 것만으로는 이미 저장된 단계와 profile 기본값이 남는다 |
-| DECISION18 | 사진 입력의 보조 vision 호출 | 선언에는 사진을 받는 모델만 두고, 토큰 쓰기가 profile 설정의 모델별 `supports_vision` 을 참으로 쓴다. Hermes core 는 고치지 않는다. 모델별 설정만으로는 보조 호출을 다 막지 못하므로 막는 판정은 DECISION22 가 정한다 | 작성자 | 독립 verify(2026-12-01)의 지적이다. 앞서는 칸(강제 입력 모드, 명시한 보조 vision, `model.supports_vision`)이 있다는 것은 세 번째와 네 번째 검증이 찾았다 |
+| DECISION18 | 사진 입력의 보조 vision 호출 | 모든 Claude 모델이 사진을 받는다고 보고, 토큰 쓰기가 profile 설정의 모델별 `supports_vision` 을 참으로 쓴다. Hermes core 는 고치지 않는다. 모델별 설정만으로는 보조 호출을 다 막지 못하므로 막는 판정은 DECISION22 가 정한다 | 작성자 | 독립 verify(2026-12-01)의 지적이다. 앞서는 칸(강제 입력 모드, 명시한 보조 vision, `model.supports_vision`)이 있다는 것은 세 번째와 네 번째 검증이 찾았다 |
 | DECISION19 | 실행 시작과 지우기의 경합 | 개인 구독 범주 실행은 에이전트 잠금 안에서 자격을 다시 읽고 실행 줄을 만든다. 지우기 반영과 공개 전환은 에이전트의 `RUNNING` 실행 줄로 판단한다 | 작성자 | 독립 verify(2026-12-01)의 지적이다. 사용자 단위 `UserExecutionLimiter` 대신 에이전트 단위로 본다 |
 | DECISION20 | 옛 토큰의 인증 실패 | profile 에 반영됐다고 확인한 `revision` 을 실행이 시작할 때 들고, 그 값이 지금 항목과 같고 다시 맞추기가 같은 번호를 확인했을 때만 사용자 줄 잠금 안에서 거절과 알림을 함께 쓴다. 인증 실패 처리는 토큰을 지우지 않는다 | 작성자 | 독립 verify 와 다시 검증(2026-12-01)의 지적이다. 실행 중에 바꾼 새 토큰을 옛 실패로 거절 표시하지 않고, 다른 실행이 도는 동안 토큰을 지우지 않는다 |
 | DECISION21 | 공용 실행 막기의 범위 | 사용자 토큰을 읽을 수 있는 profile(비공개이고 주인에게 항목이 있음)의 공용 실행만 막는다. 공용 목록과 관리자 저장은 구독과 상관없이 지금 그대로 두고 안내만 보인다 | 작성자 | 다시 검증과 세 번째 검증(2026-12-01)의 지적이고, 공용 모델은 늘 고를 수 있게 둔다는 코디네이터 결정이다. 기능을 켜지 않은 설치와 토큰이 없는 profile 은 지금 실행과 목록을 지킨다(스펙 REQ1). 토큰이 남은 profile 은 켜짐과 상관없이 막아 사용자 토큰이 공용 실행에 쓰이지 않게 한다 |

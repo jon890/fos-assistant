@@ -1,7 +1,7 @@
 package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;

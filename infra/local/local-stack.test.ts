@@ -14,6 +14,7 @@ import { test, type TestContext } from "node:test";
 import "./test-slot.ts";
 import {
   backendJarGradle,
+  currentHealth,
   KEPT_IMAGES,
   parseUpArgs,
   pruneImages,
@@ -142,6 +143,39 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
   assert.deepEqual(calls, []);
 });
 
+test("저장된 상태가 healthy 여도 지금 세 번 이어서 답하지 않으면 unhealthy 로 본다", () => {
+  const answers = (list: boolean[]) => {
+    let pauses = 0;
+    const health = currentHealth(
+      "healthy",
+      () => list.shift() ?? assert.fail("검사를 더 불렀다"),
+      () => pauses++,
+    );
+    return { health, pauses };
+  };
+  assert.deepEqual(answers([true]), { health: "healthy", pauses: 0 });
+  assert.deepEqual(answers([false, false, true]), {
+    health: "healthy",
+    pauses: 2,
+  });
+  assert.deepEqual(answers([false, false, false]), {
+    health: "unhealthy",
+    pauses: 2,
+  });
+});
+
+test("저장된 상태가 healthy 가 아니면 다시 검사하지 않고 그대로 쓴다", () => {
+  for (const saved of ["starting", "unhealthy", ""])
+    assert.equal(
+      currentHealth(
+        saved,
+        () => assert.fail("검사를 불렀다"),
+        () => assert.fail("기다렸다"),
+      ),
+      saved,
+    );
+});
+
 test("Control Plane jar 는 셸과 사용자 Gradle 설정이 다른 Java 를 가리켜도 저장소가 정한 Java 로 만들고, 없으면 부르기 전에 멈춘다", (t) => {
   const dir = folder(t);
   const jdk = (name: string, version: string) => {
@@ -194,6 +228,32 @@ test("컨테이너가 쓰는 이미지는 오래됐어도 지울 목록에 넣�
     staleImages(webImages(KEPT_WEB + 2), ["fos-local-web:0", "mysql:8.4"]),
     ["fos-local-web:1"],
   );
+});
+
+test("쓰는 이미지의 바탕 이미지는 더 최근 것이 여럿 있어도 남기고, 아무도 쓰지 않는 바탕만 지운다", () => {
+  const bases = ["old", "used", "new1", "new2"].map((tag, created) => ({
+    name: `fos-local-hermes-base:${tag}`,
+    created,
+  }));
+  assert.deepEqual(staleImages(bases, ["fos-local-hermes:used-d0cf11e0"]), [
+    "fos-local-hermes-base:old",
+  ]);
+  assert.deepEqual(
+    staleImages(bases, ["fos-local-hermes:used-d0cf11e0-root"]),
+    ["fos-local-hermes-base:old"],
+  );
+});
+
+test("사용자 번호를 바꾼 브라우저 이미지를 남기면 쓰는 중이든 최근 것이든 그 바탕도 함께 남긴다", () => {
+  const images = ["a", "b", "c", "d"].flatMap((tag, at) => [
+    { name: `fos-local-browser:${tag}`, created: at * 2 },
+    { name: `fos-local-browser:${tag}-u1000`, created: at * 2 + 1 },
+  ]);
+  // 최근 셋은 d-u1000, d, c-u1000 이고 a-u1000 은 컨테이너가 쓴다
+  assert.deepEqual(staleImages(images, ["fos-local-browser:a-u1000"]), [
+    "fos-local-browser:b-u1000",
+    "fos-local-browser:b",
+  ]);
 });
 
 test("로컬 스택이 만들지 않은 이름의 이미지와 태그 없는 이미지는 아무리 많아도 고르지 않는다", () => {

@@ -76,7 +76,8 @@ class HermesWebResultTest(unittest.TestCase):
         tools = self.source("tools/web_tools.py")
         self.assertIn('name="web_search"', tools)
         self.assertIn('{"success": bool, "data": {"web": [{"title", "url", "description", "position"}', tools)
-        self.assertIn('response_data.get("data", {}).get("web", [])', tools)
+        self.assertIn('data_block = response_data.get("data")', tools)
+        self.assertIn('data_block.get("web", [])', tools)
         self.assertIn('json.dumps({"success": False, "error": error_text}', tools)
 
     def test_extract_result_is_results_with_url_and_content(self):
@@ -90,15 +91,15 @@ class HermesWebResultTest(unittest.TestCase):
 
     def test_result_hook_receives_the_whole_result(self):
         """결과 hook 은 자르지 않은 결과 글과 호출 번호를 받는다."""
-        model_tools = self.source("model_tools.py")
-        self.assertIn('invoke_hook("transform_tool_result", tool_name=function_name, args=function_args,', model_tools)
-        self.assertIn("result=result, **ids.hook_kwargs()", model_tools)
+        calls = self.source("tools/calls.py")
+        self.assertIn('invoke_hook("transform_tool_result", tool_name=function_name, args=function_args,', calls)
+        self.assertIn("result=result, **ids.hook_kwargs()", calls)
 
     def test_product_reader_uses_hermes_web_url_guards_and_free_scrape_transport(self):
         """상품 전용 읽기는 원래 페이지와 이동한 주소를 확인하고 무료 스크레이프의 형식을 지정한다."""
         extract = self.source("tools/web_tools_extract.py")
         self.assertIn("def _validate_extract_urls(", extract)
-        self.assertIn("async def async_is_safe_url(", self.source("tools/url_safety.py"))
+        self.assertIn("async def async_is_safe_url(", self.source("utils/url_safety.py"))
         self.assertIn("def check_website_access(", self.source("tools/website_policy.py"))
         firecrawl = self.source("plugins/web/firecrawl/provider.py")
         for contract_part in ("_FIRECRAWL_CLOUD_API_URL", "class _KeylessFirecrawlClient:",
@@ -108,23 +109,26 @@ class HermesWebResultTest(unittest.TestCase):
         self.assertIn("def keyless_enabled(", self.source("plugins/web/keyless_mcp.py"))
         self.assertIn("def provider_tier(", self.source("plugins/web/keyless_mcp.py"))
         self.assertIn("is_async: bool", self.source("hermes_cli/plugins_context.py"))
-        self.assertIn("registry.get_tool_names_for_toolset(name)", self.source("toolsets.py"))
+        self.assertIn("registry.get_tool_names_for_toolset(ts_name)", self.source("tools/toolsets.py"))
 
     def test_product_reader_receives_context_added_by_pre_tool_hook(self):
         """상품 읽기는 스키마 밖에 있는 서명 맥락과 원래 주소를 함께 받는다."""
         for name in ("modify_merge", "closed_schema"):
             relative, text = contract.CONNECTOR_CREDENTIAL_POINTS[name]
             self.assertIn(text, self.source(relative))
-        self.assertIn("function_args = modified_args", self.source("model_tools.py"))
-        self.assertIn("_run_async(entry.handler(args, **kwargs))", self.source("tools/registry.py"))
+        self.assertIn("function_args = modified_args", self.source("tools/calls.py"))
+        registry = self.source("tools/registry.py")
+        self.assertIn("return entry.handler(args, **kwargs)", registry)
+        self.assertIn("result = run_async(invoke_async()) if entry.is_async else invoke()", registry)
 
     def test_unknown_plugin_toolset_is_enabled_by_default(self):
         """plugin toolset 은 그 platform 의 `known_plugin_toolsets` 에 없으면 허용 목록과 상관없이 켜진다.
 
         그래서 profile 틀과 대시보드 plugin 이 `fos-product-page` 를 알려진 이름으로 적어 둔다.
         """
-        tools = self.source("hermes_cli/tools_config.py")
+        tools = self.source("tools/toolsets.py")
         self.assertIn('known_for_platform = set((config.get("known_plugin_toolsets", {}) or {}).get(platform, []) or [])',
                       tools)
-        self.assertIn("if pts in toolset_names or (pts not in _DEFAULT_OFF_TOOLSETS and pts not in known_for_platform)",
-                      tools)
+        self.assertIn("if pts in toolset_names or (", tools)
+        self.assertIn("pts not in _DEFAULT_OFF_TOOLSETS and pts not in known_for_platform "
+                      "and platform in scoped.get(pts, {platform})", tools)

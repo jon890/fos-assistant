@@ -37,6 +37,10 @@ type Server = {
   added: string[];
   tiers: StoredTier[];
   saves: Body[];
+  /** 저장 응답을 붙잡아 두 저장이 겹친 순간을 만든다 */
+  hold: Promise<void> | null;
+  /** 저장한 뒤의 읽기만 실패시킨다 */
+  readFails: boolean;
 };
 
 const SONNET = {
@@ -106,6 +110,14 @@ function viewOf(server: Server) {
   };
 }
 
+function gate() {
+  let open = () => {};
+  const held = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { held, open };
+}
+
 async function serve(page: Page, initial: Partial<Server>): Promise<Server> {
   const server: Server = {
     listed: [SONNET, PLAIN],
@@ -113,11 +125,18 @@ async function serve(page: Page, initial: Partial<Server>): Promise<Server> {
     added: [],
     tiers: tiersWith({ model: SONNET.id, reasoningEffort: "low" }),
     saves: [],
+    hold: null,
+    readFails: false,
     ...initial,
   };
   await page.route(
     (url) => url.pathname === "/api/admin/model-tiers",
-    (route) => route.fulfill({ json: viewOf(server) }),
+    (route) =>
+      server.readFails
+        ? route.fulfill({ status: 502, json: { code: "HERMES_UNAVAILABLE" } })
+        : route.fulfill({
+            json: viewOf(server),
+          }),
   );
   await page.route(
     (url) => url.pathname === "/api/admin/model-catalog",
@@ -128,9 +147,10 @@ async function serve(page: Page, initial: Partial<Server>): Promise<Server> {
   );
   await page.route(
     (url) => url.pathname === "/api/chat/model-tiers/group",
-    (route) => {
+    async (route) => {
       const body = route.request().postDataJSON() as Body;
       server.saves.push(body);
+      if (server.hold !== null) await server.hold;
       const next = body.personal[CATEGORY];
       const names = next.addedModels ?? server.added;
       const wrongName = names.some((id) => !/^claude-[a-z0-9-]+$/.test(id));
@@ -182,6 +202,9 @@ test("모델 이름을 추가하면 바로 저장돼 후보에 직접 추가로 
   const remove = group.getByRole("button", { name: "claude-opus-5-5 지우기" });
   await expect(remove).toBeEnabled();
   await expect(group.getByLabel("추가할 모델 이름")).toHaveValue("");
+  await expect(group.getByRole("status")).toHaveText(
+    "claude-opus-5-5 모델을 추가했어요.",
+  );
   expect(server.saves).toHaveLength(1);
   expect(server.saves[0].personal[CATEGORY]).toMatchObject({
     addedModels: ["claude-opus-5-5"],
@@ -234,6 +257,7 @@ test("형식이 틀린 이름은 Enter 로 넣어도 추가되지 않고 까닭�
       .filter({ hasText: "이름 형식이 맞지 않아" }),
   ).toBeVisible();
   await expect(name).toHaveValue("gpt-5");
+  await expect(name).toHaveAttribute("aria-invalid", "true");
   expect(server.added).toEqual([]);
   expect(server.saves).toHaveLength(1);
 
@@ -259,16 +283,141 @@ test("쓰지 않는 추가 이름은 지우면 후보에서도 사라지고, 저
   await expect(
     group.getByLabel("Instant 모델").locator('option[value="claude-opus-4-1"]'),
   ).toHaveCount(0);
+  // 누른 단추가 사라지므로 초점은 입력칸으로 간다.
+  const name = group.getByLabel("추가할 모델 이름");
+  await expect(name).toBeFocused();
+  await expect(group.getByRole("status")).toHaveText(
+    "claude-opus-4-1 모델을 지웠어요.",
+  );
 
   // 화면에서만 단계를 비우고 저장하지 않았으면 서버에는 아직 쓰는 이름이다.
   await group.getByLabel("Instant 모델").selectOption(SONNET.id);
-  await group.getByRole("button", { name: "claude-opus-5-5 지우기" }).click();
+  const remove = group.getByRole("button", { name: "claude-opus-5-5 지우기" });
+  await remove.click();
   await expect(
     group.getByText("저장된 단계에서 쓰고 있어 지우지 못했어요.", {
       exact: false,
     }),
   ).toBeVisible();
   expect(server.added).toEqual(["claude-opus-5-5"]);
+  // 입력한 이름의 문제가 아니므로 입력칸을 틀린 것으로 알리지 않는다.
+  await expect(name).toHaveAttribute("aria-invalid", "false");
+  await expect(remove).toBeFocused();
+});
+
+test("이름 추가와 단계 저장은 서로 끝날 때까지 막아, 저장한 단계가 옛 값으로 돌아가지 않는다", async ({
+  page,
+}) => {
+  const server = await serve(page, { added: ["claude-opus-4-1"] });
+  await page.goto("/admin/models");
+  const group = claude(page);
+  const name = group.getByLabel("추가할 모델 이름");
+  const add = group.getByRole("button", { name: "추가", exact: true });
+  const remove = group.getByRole("button", { name: "claude-opus-4-1 지우기" });
+  await group.getByLabel("Instant 강도").selectOption("medium");
+
+  const adding = gate();
+  server.hold = adding.held;
+  await name.fill("claude-opus-5-5");
+  await add.click();
+  await expect.poll(() => server.saves.length).toBe(1);
+  await expect(saveAll(page)).toBeDisabled();
+  // 단추를 거치지 않는 Enter 저장도 나가지 않는다.
+  await page.getByLabel("공용 범주 이름").press("Enter");
+  adding.open();
+  await expect(saveAll(page)).toBeEnabled();
+  expect(server.saves).toHaveLength(1);
+
+  const saving = gate();
+  server.hold = saving.held;
+  await name.fill("claude-opus-4-5");
+  await saveAll(page).click();
+  await expect.poll(() => server.saves.length).toBe(2);
+  await expect(add).toBeDisabled();
+  await expect(remove).toBeDisabled();
+  await name.press("Enter");
+  saving.open();
+  await expect(page.getByText("저장했어요")).toBeVisible();
+  expect(server.saves).toHaveLength(2);
+
+  await add.click();
+  await expect.poll(() => server.added).toContain("claude-opus-4-5");
+  expect(server.tiers[0]).toEqual({
+    tier: "INSTANT",
+    model: SONNET.id,
+    reasoningEffort: "medium",
+  });
+});
+
+test("저장은 됐는데 다시 읽지 못하면 저장하지 못했다고 하지 않고 새로고침을 안내한다", async ({
+  page,
+}) => {
+  const server = await serve(page, {});
+  await page.goto("/admin/models");
+  const group = claude(page);
+  const adding = gate();
+  server.hold = adding.held;
+  await group.getByLabel("추가할 모델 이름").fill("claude-opus-5-5");
+  await group.getByRole("button", { name: "추가", exact: true }).click();
+  await expect.poll(() => server.saves.length).toBe(1);
+  server.readFails = true;
+  adding.open();
+
+  await expect(group.getByRole("alert")).toHaveText(
+    "저장했지만 바뀐 목록을 다시 읽지 못했어요. 화면을 새로고침해 주세요.",
+  );
+  expect(server.added).toEqual(["claude-opus-5-5"]);
+});
+
+test("강도 없이 저장한 추가 모델이 나중에 목록에 올라와도 저장이 막히지 않고, 새로 고를 때는 강도를 비울 수 없다", async ({
+  page,
+}) => {
+  const listed = {
+    id: "claude-opus-5-5",
+    label: "Opus 5.5",
+    efforts: ["low", "high"],
+  };
+  const server = await serve(page, {
+    listed: [SONNET, listed],
+    added: [listed.id],
+    tiers: tiersWith({ model: listed.id, reasoningEffort: null }),
+  });
+  await page.goto("/admin/models");
+  const group = claude(page);
+  const effort = group.getByLabel("Instant 강도");
+  await expect(effort.locator("option:checked")).toHaveText("강도 없음");
+  await saveAll(page).click();
+  await expect(page.getByText("저장했어요")).toBeVisible();
+  expect(server.tiers[0]).toEqual({
+    tier: "INSTANT",
+    model: listed.id,
+    reasoningEffort: null,
+  });
+
+  await effort.selectOption("high");
+  await expect(effort.locator("option")).toHaveText(["low", "high"]);
+  await group.getByLabel("Medium 모델").selectOption(listed.id);
+  await expect(group.getByLabel("Medium 강도")).toHaveValue("low");
+});
+
+test("이름을 저장하는 동안 넣은 다음 이름은 저장이 끝나도 남는다", async ({
+  page,
+}) => {
+  const saving = gate();
+  const server = await serve(page, { hold: saving.held });
+  await page.goto("/admin/models");
+  const group = claude(page);
+  const name = group.getByLabel("추가할 모델 이름");
+  await name.fill("claude-opus-5-5");
+  await name.press("Enter");
+  await expect.poll(() => server.saves.length).toBe(1);
+  await name.fill("claude-haiku-5-5");
+  saving.open();
+
+  await expect(group.getByRole("status")).toHaveText(
+    "claude-opus-5-5 모델을 추가했어요.",
+  );
+  await expect(name).toHaveValue("claude-haiku-5-5");
 });
 
 test("강도를 받지 않는 모델을 고르면 강도 칸 대신 강도 없음이 보이고 그대로 저장된다", async ({
@@ -303,6 +452,14 @@ test("목록을 읽지 못하면 까닭을 알리고, 목록에서 사라진 저
   await expect(
     group.getByLabel("Instant 모델").locator("option:checked"),
   ).toHaveText("Sonnet 5.6 (claude-sonnet-5-6) · 목록에 없음");
+  // 바꾼 강도는 서버가 거절하고 되돌릴 값도 화면에 없으므로 고치지 못한다.
+  await expect(group.getByLabel("Instant 강도")).toBeDisabled();
+  await expect(group.getByLabel("Instant 강도")).toHaveValue("low");
+  await expect(
+    group.getByText("목록에 없는 모델이라 강도를 바꿀 수 없어요.", {
+      exact: false,
+    }),
+  ).toBeVisible();
 
   await group.getByLabel("Medium 모델").selectOption("claude-opus-5-5");
   await group.getByLabel("Medium 강도").selectOption("high");
