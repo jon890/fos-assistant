@@ -244,7 +244,7 @@ export class LoginService {
       return { tabId: opened.id };
     }
     const dedicated = w.isLogin(tab.id);
-    check(dedicated === (r.purpose !== "work"));
+    check(dedicated === ["login", "auth"].includes(r.purpose));
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
