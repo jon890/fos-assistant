@@ -118,7 +118,7 @@ function CardVersion({
       aria-expanded={open}
       aria-controls={changesPanelId(connector.id)}
       onClick={onToggle}
-      className={`${className} relative z-10 cursor-pointer rounded-sm underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring`}
+      className={`${className} touch-area z-10 cursor-pointer rounded-sm underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring`}
     >
       {label}
       <span className="sr-only"> 바뀐 점</span>
@@ -298,7 +298,7 @@ function CardActions({
     <>
       {/* 연결 확인은 카드를 눌러 들어간 연결 화면에서 한다. 카드 아래에는 대화로 가는 연결하기, 끊기, 직접 만든 서비스 열기만 둔다. */}
       {connectable || connected || serviceHref ? (
-        <CardFooter className="mt-auto flex-wrap gap-2">
+        <CardFooter className="mt-auto flex-wrap gap-x-2 gap-y-3">
           {serviceHref ? (
             <Button asChild variant="outline" className="relative z-10 flex-1">
               <a

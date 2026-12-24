@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import { cn } from "cn";
 import { taskActive, taskCardKey, type TaskCard } from "@/lib/task-card";
 import { workStrip, workStripLabel } from "@/lib/work-strip";
-import { touchTarget } from "./touch-target";
 import { useMinuteClock } from "./use-minute-clock";
 
 /**
@@ -57,8 +56,7 @@ export function WorkStripBar({
         aria-label={`${workStripLabel(strip)}, 카드로 가기`}
         onClick={() => target && onGo(target)}
         className={cn(
-          touchTarget,
-          "mx-auto mb-2 flex w-full max-w-3xl min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+          "touch-area mx-auto mb-2 flex w-full max-w-3xl min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
           strip.needsAction
             ? "border-warning/40 bg-warning/10 hover:bg-warning/15"
             : "border-border bg-card hover:bg-accent",

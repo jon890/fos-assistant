@@ -18,7 +18,6 @@ import { DeliveryRetry } from "./delivery-retry";
 import { useMinuteClock, type TaskCardActions } from "./task-card";
 import { WorkConditions } from "./work-conditions";
 import { TaskCardMenu } from "./task-card-menu";
-import { touchTarget } from "./touch-target";
 import { WorkSubtaskRow } from "./work-subtask-row";
 
 /**
@@ -115,7 +114,8 @@ export function WorkCardView({
           size="xs"
           aria-expanded={rowsShown}
           aria-controls={rowsId}
-          className={cn(touchTarget, "mt-1 px-0")}
+          // 아래 접히는 묶음이 넓힌 자리 위에 그려지지 않게 한 겹 올린다.
+          className="relative z-1 mt-1 px-0"
           onClick={() => setChosen(!rowsShown)}
         >
           <ChevronDown
@@ -227,13 +227,14 @@ function WorkCardHead({
           type="button"
           variant="link"
           size="xs"
-          className={touchTarget}
+          className="relative z-1"
           onClick={() => actions.onResult(card)}
         >
           결과 보기
         </Button>
       ) : null}
-      <div className="ml-auto flex items-center">
+      {/* 아래 접히는 묶음이 메뉴 단추의 넓힌 자리 위에 그려지지 않게 한 겹 올린다. */}
+      <div className="relative z-1 ml-auto flex items-center">
         <TaskCardMenu
           card={card}
           onHistory={actions.onHistory}
