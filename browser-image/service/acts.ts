@@ -399,7 +399,9 @@ export async function runAct(
       // 승인 지문과 같은 엄격한 비교다. 모든 단계의 대상이 그대로여야 첫 단계를 시작한다
       if (
         !match &&
-        !request.steps.every((each) => unchanged(rows, each.target))
+        !request.steps.every((each) =>
+          unchanged(rows, each.target, drifts(each)),
+        )
       ) {
         if (
           request.steps.length === 1 &&
@@ -419,7 +421,7 @@ export async function runAct(
       : expander
         ? expander.row
         : index === 0
-          ? unchanged(rows, step.target)
+          ? unchanged(rows, step.target, drifts(step))
           : locate(rows, step.target);
     // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
     // 확정은 결제 화면 안에서 판단이 고른 단추다. 사람 몫이면 결제 확정류만 받고 비밀 칸과 키패드는 받지 않는다
@@ -557,9 +559,15 @@ function refusedChanged(fields: string): never {
   throw new ScreenFailure("page_changed");
 }
 
+/** 담긴 줄이 조금 달라도 받는 단계인가. 일반 쓰기의 누르기만이다. 승인 카드, 맡긴 구매, 결제의 누르기는 목록 전체가 같아야 한다. */
+const drifts = (step: ActStep) =>
+  step.action === "click" && step.effect === "write" && !step.allowHuman;
+
 /** 첫 단계 전 대조가 어디서 어긋났는지 고정 낱말로만 알린다. */
 function mismatch(rows: ScreenRow[], steps: ActStep[]): string {
-  const step = steps.find((each) => !unchanged(rows, each.target));
+  const step = steps.find(
+    (each) => !unchanged(rows, each.target, drifts(each)),
+  );
   if (!step) return "none";
   const row = rows.find((each) => each.ref === step.target.ref);
   if (!row) return "ref";
@@ -608,6 +616,8 @@ export function playwrightDriver(
   remaining: () => number = () => STEP_TIMEOUT_MS,
   signal?: AbortSignal,
 ): ActDriver {
+  // 비서가 읽을 때 찾은 이름이다. 선택자 엔진은 읽기와 다른 공간에서 돌아 읽기가 돌려준 값을 넘긴다
+  let find = "";
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string) {
     const { frameTree } = await session.send("Page.getFrameTree");
@@ -630,7 +640,7 @@ export function playwrightDriver(
     intent: "click" | "focus",
     work: (selector: string) => Promise<void>,
   ): Promise<Outcome> {
-    const element = { ...command, purchaseAssigned, intent };
+    const element = { ...command, purchaseAssigned, intent, find };
     const selector = elementSelector(engine, element);
     const started = Date.now();
     try {
@@ -668,12 +678,15 @@ export function playwrightDriver(
     }
   }
   return {
-    read: () =>
-      evaluate(
+    read: async () => {
+      const value = await evaluate(
         pageExpression(
           purchaseAssigned ? { op: "read", purchaseAssigned } : null,
         ),
-      ),
+      );
+      find = typeof value.find === "string" ? value.find : "";
+      return value;
+    },
     click: (command, timeout) =>
       settle(command, "click", (selector) =>
         page.locator(selector).click({ timeout, signal }),
@@ -684,7 +697,7 @@ export function playwrightDriver(
       ),
     insert: (text) => page.keyboard.insertText(text),
     command: (command) =>
-      evaluate(pageExpression({ ...command, purchaseAssigned })),
+      evaluate(pageExpression({ ...command, purchaseAssigned, find })),
     goto: async (url, timeout) =>
       void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
   };
