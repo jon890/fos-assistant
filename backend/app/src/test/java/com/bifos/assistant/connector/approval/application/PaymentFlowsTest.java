@@ -380,6 +380,26 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
+    @Test
+    @DisplayName("다시 누르기로 바뀐 뒤 봉인 전에 인증을 마쳤어요를 누르면 결제 단추를 다시 누르지 않고 결과 모름으로 닫는다")
+    void finishBeforeResubmitSealDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        doAnswer(invocation -> {
+            assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+            handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+            assertThat(reload(waiting).handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+            return CallResult.success(JSON.readTree(SHEET));
+        }).when(hermes).prepareOffer(anyString(), anyString(), anyString(), anyString());
+
+        openExpiredAndFindNothing(waiting);
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitEvidence()).as("새 증거를 봉인하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "STOP"})
     @DisplayName("만료로 본 화면 판단을 적으려고 기다리는 사이 인증을 마쳤어요나 인증하지 않을래요가 먼저 커밋되면, 그 응답을 덮어쓰지 않고 내역이 비어도 같은 승인으로 다시 누르지 않는다")

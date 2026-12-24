@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -74,6 +75,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
@@ -1035,6 +1037,24 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(answered.lookup().entry()).as("사람의 응답이 남는다").isEqualTo(PaymentEntry.FINISH);
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = HandoffOutcome.class, names = {"DONE", "STOPPED"})
+    @DisplayName("다시 여는 중으로 남은 결제라도 마지막 인증 카드를 사람이 다 했어요나 그만둠으로 닫았으면 이전 선택으로 다시 제출하지 않는다")
+    void answeredCardBlocksReopening(HandoffOutcome outcome) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var card = handoff();
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        jdbc.update("update connector_action set handoff_closed_at = ?, handoff_outcome = ? where id = ?", Timestamp.from(now), outcome.name(), card.id());
+
+        assertThatThrownBy(() -> click(order("컵", 0, 18900, true), true)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(flow().choice().attempts()).as("새 시도를 남기지 않는다").hasSize(1);
         assertThat(clicks).hasValue(1);
     }
 
