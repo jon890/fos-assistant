@@ -96,15 +96,26 @@ test("연결을 마치면 새 에이전트 없이 비서에 붙었다고 알리�
 
   await notice(page).getByRole("button", { name: "닫기" }).click();
   await expect(notice(page)).toHaveCount(0);
+
+  // 담당을 직접 만들던 입구도 없다.
+  await page.goto("/agents");
+  await expect(page.getByRole("button", { name: "새 에이전트" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "전문 에이전트 만들기" }),
+  ).toHaveCount(0);
 });
 
 test("다시 붙이기를 멈춘 연결을 열면 까닭을 보이고 「다시 붙이기」 가 연결을 다시 확인해 비서에 붙인다", async ({
   page,
 }, testInfo) => {
   await connectDemoConnector(ownerOf(testInfo).email);
-  // 연속 세 번 실패해 멈춘 연결의 읽기 응답을 흉내 낸다. 다시 확인은 실제 경로로 간다.
+  // 연속 세 번 실패해 멈춘 연결의 읽기 응답을 흉내 낸다. 다시 확인은 실제 경로로 가고, 그 뒤의 읽기는 바꾸지 않는다.
+  let stopped = true;
+  page.on("request", (request) => {
+    if (request.url().endsWith(`${CONNECTOR_PATH}/check`)) stopped = false;
+  });
   await page.route(`**${CONNECTOR_PATH}`, async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
+    if (route.request().method() !== "GET" || !stopped) return route.fallback();
     const response = await route.fetch();
     return route.fulfill({
       response,
@@ -173,16 +184,6 @@ test("단추 연결로 돌아온 화면은 결과가 응답에 없어도 비서�
   await page.goto("/connections/demo-notes");
   await expect(page.getByTestId("connection-binding")).toContainText(CHIEF);
   await expect(notice(page)).toHaveCount(0);
-});
-
-test("에이전트 목록에는 「전문 에이전트 만들기」 가 없고 「새 에이전트」 만 있다", async ({
-  page,
-}) => {
-  await page.goto("/agents");
-  await expect(page.getByRole("button", { name: "새 에이전트" })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "전문 에이전트 만들기" }),
-  ).toHaveCount(0);
 });
 
 test("붙인 뒤 서버가 반영을 마치면 새로 고치지 않아도 사용 시점 안내가 바뀐다", async ({
