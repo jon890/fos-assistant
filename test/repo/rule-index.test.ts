@@ -229,6 +229,35 @@ test("모든 ArchRule은 목록에 한 번씩 연결된다", () => {
   assert.deepEqual(links, declarations);
 });
 
+/**
+ * 도구로 지킬 방법을 찾지 못해 리뷰로만 보는 규칙이다. 늘리지 않는다.
+ * 새 조건은 있는 규칙에 합치거나 모듈 문서에 둔다(INDEX.md 의 "채택 기준").
+ */
+const REVIEW_ONLY = new Set([63, 66, 84]);
+
+/** 검사 칸이 리뷰뿐인 번호다. */
+function reviewOnlyOf(index: string): number[] {
+  return rowsOf(tableOf(index, RULE_HEADER) ?? [])
+    .filter((row) => /^\[리뷰\]\([^)]+\)$/.test(row.checks.trim()))
+    .map((row) => row.number);
+}
+
+test("리뷰로만 지키는 규칙은 정해진 번호뿐이고 새로 늘지 않는다", () => {
+  assert.deepEqual(
+    reviewOnlyOf(readSource(`${DIRECTORY}/INDEX.md`)!),
+    [...REVIEW_ONLY],
+    "정적 검사를 연결하거나 있는 규칙, 모듈 문서로 옮긴다. 줄었으면 REVIEW_ONLY 에서도 뺀다",
+  );
+});
+
+test("리뷰뿐인 규칙만 세고 도구가 함께 보는 규칙은 세지 않는다", () => {
+  const withTool = ROW.replaceAll("rule-1", "rule-2").replace(
+    "[리뷰]",
+    "[검사](../../tool.txt), [리뷰]",
+  );
+  assert.deepEqual(reviewOnlyOf(HEADER + ROW + withTool), [1]);
+});
+
 const HEADER = "| 번호 | 규칙 한 문장 | 검사 |\n| --- | --- | --- |\n";
 const ROW =
   "| [rule-1](rule-1.md) | 기존 동작을 지킨다. | [리뷰](../../review.txt) |\n";

@@ -17,12 +17,13 @@ import java.util.List;
  * @param executionId 보고를 부른 실행
  * @param reportedAt 보고를 저장한 시각
  * @param achieved 맡은 목표를 이뤘는지. 진행 중이거나 이전 형식의 보고면 비어 있다
+ * @param siteBlocked 사이트가 접근을 막아 목표를 이루지 못하고 멈췄는지. 참이면 서버가 다시 시키지 않는다. 이전 형식의 보고에는 없고 거짓이다
  * @param steps 칸이 차례로 하는 단계다. 화면이 칸 목록 대신 단계 줄로 그린다(docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계
  * 보기(2026-12-07)」)
  */
 public record SubtaskReport(
     String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId,
-    Instant reportedAt, Boolean steps, Boolean achieved) {
+    Instant reportedAt, Boolean steps, Boolean achieved, Boolean siteBlocked) {
 
 
     /** 화면이 아이콘을 고르는 일 종류 코드다(docs/features/agent/multi-task-card/spec.md 의 DECISION39). */
@@ -40,10 +41,19 @@ public record SubtaskReport(
      */
     public static final List<String> STAGES = List.of("find", "pick", "options", "seller", "checkout", "review", "approve", "result");
 
-    /** {@code steps} 가 없는 옛 저장 보고도 읽는다. 없으면 거짓이다. */
+    /** {@code steps} 나 {@code siteBlocked} 가 없는 옛 저장 보고도 읽는다. 없으면 거짓이다. */
     public SubtaskReport {
         fields = fields == null ? List.of() : List.copyOf(fields);
         steps = Boolean.TRUE.equals(steps);
+        siteBlocked = Boolean.TRUE.equals(siteBlocked);
+    }
+
+
+    /** 사이트가 막지 않은 보고다. */
+    public SubtaskReport(
+        String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId, Instant reportedAt,
+        Boolean steps, Boolean achieved) {
+        this(kind, basis, summary, fields, nextAction, view, executionId, reportedAt, steps, achieved, false);
     }
 
 
@@ -62,7 +72,7 @@ public record SubtaskReport(
 
     /** 보고를 부른 실행과 저장 시각을 적은 값이다. */
     public SubtaskReport recorded(Long byExecutionId, Instant at) {
-        return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at, steps, achieved);
+        return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at, steps, achieved, siteBlocked);
     }
 
 
