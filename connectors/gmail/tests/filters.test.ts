@@ -407,6 +407,61 @@ describe("Gmail 라벨과 필터", () => {
     }
   });
 
+  test.each([
+    "userRateLimitExceeded",
+    "rateLimitExceeded",
+    "dailyLimitExceeded",
+  ])(
+    "403 본문의 까닭이 %s이면 권한 문제가 아니라 잠시 뒤 다시 할 일로 답한다",
+    async (reason) => {
+      const { fake, server } = setup();
+      const limited = {
+        error: {
+          code: 403,
+          message: "private upstream details",
+          errors: [{ domain: "usageLimits", reason, message: "limit" }],
+        },
+      };
+      fake.on("GET", "/gmail/profile", limited, 403);
+      fake.on("GET", "/gmail/settings/filters", limited, 403);
+      fake.on("POST", "/gmail/settings/filters", limited, 403);
+      fake.on("DELETE", "/gmail/settings/filters/filter-1", limited, 403);
+      try {
+        await withMcp(server, async (client) => {
+          for (const [name, args] of [
+            ["get_profile", {}],
+            ["list_filters", {}],
+            ["create_filter", { from: "a@example.com", add_labels: "INBOX" }],
+            ["delete_filter", { filter_id: "filter-1" }],
+          ] as const)
+            await expectFailure(client, "GMAIL_UNAVAILABLE", name, args);
+        });
+      } finally {
+        fake.stop();
+      }
+    },
+  );
+
+  test("403 본문의 까닭이 권한 부족이거나 모양이 다르면 계속 권한 문제다", async () => {
+    const { fake, server } = setup();
+    try {
+      await withMcp(server, async (client) => {
+        for (const errors of [
+          [{ domain: "global", reason: "insufficientPermissions" }],
+          [null],
+          "rateLimitExceeded",
+        ]) {
+          fake.on("GET", "/gmail/profile", { error: { errors } }, 403);
+          await expectFailure(client, "GMAIL_FORBIDDEN", "get_profile");
+        }
+        fake.on("GET", "/gmail/profile", { error: "forbidden" }, 403);
+        await expectFailure(client, "GMAIL_FORBIDDEN", "get_profile");
+      });
+    } finally {
+      fake.stop();
+    }
+  });
+
   test("일반 403의 Google 오류 본문은 결과에 싣지 않고 코드만 돌려준다", async () => {
     const { fake, server } = setup();
     fake.on(

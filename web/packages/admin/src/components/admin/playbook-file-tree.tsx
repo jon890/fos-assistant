@@ -168,12 +168,14 @@ export function PlaybookFileTree({
     <div className="space-y-2">
       <Button
         variant="outline"
-        className="w-full justify-between lg:hidden"
+        className="h-auto min-h-(--control-height) w-full flex-wrap justify-between lg:hidden"
         aria-expanded={!collapsed}
         aria-controls="playbook-file-tree"
         onClick={() => setCollapsed(!collapsed)}
       >
-        <span className="truncate font-mono text-xs">{selected.path}</span>
+        <span className="max-w-full truncate font-mono text-xs">
+          {selected.path}
+        </span>
         <span className="shrink-0">
           {collapsed ? "파일 목록 펼치기" : "파일 목록 접기"}
         </span>

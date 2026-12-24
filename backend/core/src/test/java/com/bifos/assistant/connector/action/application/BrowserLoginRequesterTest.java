@@ -260,7 +260,7 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 일을 맡겨 주세요.");
+        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 (naver.com) 일을 맡겨 주세요.");
         verify(conversations, times(1)).post(anyLong(), anyString());
         verify(actions, never()).saveAndFlush(any());
     }
@@ -761,6 +761,34 @@ class BrowserLoginRequesterTest {
         verify(relogin, never()).attempt(anyLong(), anyString(), any());
         verify(relogin, never()).attemptAtLoginUrl(anyLong(), anyString(), any());
         verify(pages, never()).screen(anyLong(), anyLong(), any(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("사이트 변경이 켜져 있으면 줄을 적기 전에 같은 등록 도메인의 로그인 화면 호스트를 인자 끝에 넣는다")
+    void writesLoginHostWhenScreenMatchesSite() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(relogin.worthTrying(OWNER.id(), "naver.com")).thenReturn(false);
+        when(pages.read(OWNER.id(), "TAB1")).thenReturn(Optional.of(new LoginPage("https://nid.naver.com/nidlogin.login", "nid.naver.com")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).withLoginHost("nid.naver.com").json());
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면의 등록 도메인이 카드 사이트와 다르면 인자 끝에 호스트를 넣지 않는다")
+    void omitsLoginHostWhenScreenSiteDiffers() {
+        when(siteChanges.enabled()).thenReturn(true);
+        when(relogin.worthTrying(OWNER.id(), "naver.com")).thenReturn(false);
+        when(pages.read(OWNER.id(), "TAB1")).thenReturn(Optional.of(new LoginPage("https://accounts.google.com/", "accounts.google.com")));
+        when(actions.findOpenHandoffsOfTool(anyLong(), anyString(), anyString())).thenReturn(List.of());
+
+        requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "naver.com", null);
+
+        verify(bodies).sealArgs(saved.get(), new ServiceConnectArgs("naver.com", true).json());
     }
 
 

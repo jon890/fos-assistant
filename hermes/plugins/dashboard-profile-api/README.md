@@ -262,10 +262,11 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 교체 직후 예외가 난 파일도 복원하고, 한 파일의 복원이 실패해도 나머지 파일을 계속 복원한다.
 복원 실패 로그에는 예외 종류만 남긴다. 여러 파일 전체의 교체는 원자적이지 않으며 프로세스 강제 종료나 지속적인 디스크 오류는 복원을 막을 수 있다.
 
-설정만 새 정의로 남았으면 재설치가 소유 기록을 복구할 수 있다.
-기존 바인딩 소유 기록이 있고, 현재 서버 설정이 이번 요청으로 만들 새 정의와 정확히 같으며, 기록과의 차이가 plugin이 관리하는 `tools.exclude`뿐인 경우다.
-이때 `restart_required: true`로 답한다. gateway가 옛 서버를 쥐고 있을 수 있기 때문이다.
-소유 기록 부재나 command, args, env, enabled, 다른 tools 설정의 차이는 계속 409다.
+설정을 소유 기록보다 먼저 쓰므로, 그 사이에 멈추면 설정에만 새 정의가 남는다. 현재 서버 설정이 이번 요청으로 만들 새 정의와 정확히 같으면 재설치가 이어서 쓴다. 소유 기록이 없거나 옛 정의여도 받는다.
+소유 기록이 옛 정의였으면 `restart_required: true`로 답한다. gateway가 옛 서버를 쥐고 있을 수 있기 때문이다.
+설정이 새 정의와도 소유 기록과도 다르면 운영자의 변경으로 보고 계속 409다.
+소유 기록 없이 이 plugin이 쓴 모양의 서버만 남았으면 떼기도 그 서버와 도구 목록의 이름을 지운다. `.env`는 건드리지 않는다. 다른 모양의 서버는 그대로 두고 `changed: false`로 답한다.
+떼기는 소유 기록을 맨 나중에 써서, 멈춘 뒤 다시 떼면 나머지를 마친다.
 연결 확인과 관리자 반영 완료의 재설치, 재시작 대기 흐름은 [플러그인 설치](../../../docs/features/connectors/connector/flow.md) 의 "바인딩의 반영 맞추기" 가 갖는다.
 **플러그인은 바인딩으로만 붙인다.** 관리 표식이나 플러그인 표식이 있고, `platform_toolsets.api_server` 목록에 Control Plane MCP 가 있고, `fos-ctx` 가 켜진 profile 이 받는다. `enabled: true` 요청은 로컬 플러그인이면 중계 정의를 쓰고 칸 값을 어디에도 복사하지 않는다. 원격 플러그인이면 `bind.relay_url` 일 때 그 Control Plane 중계 주소의 헤더 없는 정의를 쓰고 남은 사본 줄을 지우며, `bind.values` 일 때는 그 값을 profile `.env` 에 복사한다. 둘 다 서버 이름만 더한다. 다른 API 도구와 Control Plane MCP 등록은 그대로 두며, 스킬 디렉터리를 그 profile 의 `skills/` 로 복사한다. `SOUL.md` 는 읽지도 쓰지도 않는다.
 
@@ -297,7 +298,7 @@ client secret, refresh token, access token, 서비스 응답 원문은 파일과
 
 최종 구매 승인을 지원하는 플러그인은 `execution_guard.purchase_prepare_tool` 에 Control Plane 전용 읽기 도구를 선언한다. 기존 준비 경로가 상품 탭 시작, 주문서 읽기, 결제 결과 읽기를 구분해서 호출한다. `execution_guard.kinds` 가 `PAYMENT` 인 결제 도구도 Control Plane 전용이다. 준비 경로에서는 실행하지 않고, 승인 ticket 과 같은 실행 원문이 있는 호출만 받는다.
 
-`GET /api/connectors` 는 `policy_hook` 을 함께 낸다. `fos-ctx` 가 켜져 있고 묶음의 판과 같고 대응 파일의 모양(서버 목록, `connector`, `prefix`)이 지금 manifest 로 계산한 것과 맞을 때만 참이다. 계산한 대응에 서버가 없고(연결이 하나도 없고) 설정에 플러그인 서버도 남아 있지 않으면 대응 파일이 없어도 참이다. 서버 정의의 `tools.exclude` 와 대응 파일의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이며, 조건은 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/flow.md) 의 "hook 이 켜져 있는지" 가 갖는다.
+`GET /api/connectors` 는 `policy_hook` 을 함께 낸다. `fos-ctx` 가 켜져 있고 묶음의 판과 같고 대응 파일의 모양(서버 목록, `connector`, `prefix`)이 지금 manifest 로 계산한 것과 맞을 때만 참이다. 계산한 대응에 서버가 없으면(연결이 하나도 없으면) 대응 파일이 없어도 참이다. 설정에 대응에 없는 플러그인 서버가 남아 있으면 대응 파일이 있어도 거짓이다. 서버 정의의 `tools.exclude` 와 대응 파일의 서버별 `tools` 가 어긋나면 그 플러그인 항목만 `configured` 가 거짓이며, 조건은 [플러그인 도구 정책](../../../docs/features/connectors/connector-policy/flow.md) 의 "hook 이 켜져 있는지" 가 갖는다.
 
 **한 배포 동안 옛 소유 기록의 필드 모양·운영자 env 표현을 받는다**([ADR-041](../../../docs/adr/ADR-041-hermes-에-설치하는-plugin-과-profile-틀은-이-저장소가-소유한다.md)). 바인딩은 위 재설치 경로로 새 정의를 적용한다.
 

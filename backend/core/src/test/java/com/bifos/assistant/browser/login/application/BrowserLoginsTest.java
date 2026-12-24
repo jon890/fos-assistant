@@ -49,11 +49,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicReference;
@@ -166,6 +168,24 @@ class BrowserLoginsTest {
             credentials.wipe();
             return SaveOutcome.SAVED;
         });
+    }
+
+
+    @Test
+    @DisplayName("카드는 공개 표시를 750밀리초까지만 기다리고 시간이 지나도 공개 확인은 계속한다")
+    void limitsWaitForPublicDisplay() throws Exception {
+        UUID key = UUID.randomUUID();
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        @SuppressWarnings("unchecked")
+        CompletableFuture<Void> unfinished = mock(CompletableFuture.class);
+        when(unfinished.get(750, TimeUnit.MILLISECONDS)).thenThrow(new TimeoutException());
+        logins.entry(OWNER, key).orElseThrow().siteDisplayReads.put("nid.naver.com", unfinished);
+
+        logins.awaitSiteDisplay(OWNER, key, "nid.naver.com");
+
+        verify(unfinished).get(750, TimeUnit.MILLISECONDS);
+        verify(unfinished, never()).cancel(true);
+        verify(unfinished, never()).cancel(false);
     }
 
 
@@ -913,7 +933,7 @@ class BrowserLoginsTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 3, "username", "password"), LoginForm.Progress.FRESH));
         logins.screen(OWNER, key, STUCK, ORIGIN);
         onSubmit.get().accept(values("username", USER, "password", "wrong"));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2}");
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", 3, List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")),
             List.of())));
@@ -1355,7 +1375,7 @@ class BrowserLoginsTest {
             List.of());
         when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(page));
         judge.answer.set("""
-            {"login": true, "stage": "credentials", "username": 1, "password": 2, "submit": 3, "providers": [{"n": 4, "site": "kakao.com"}]}""");
+            {"login": true, "stage": "credentials", "username": 1, "passwordField": 2, "submit": 3, "providers": [{"n": 4, "site": "kakao.com"}]}""");
         UUID key = UUID.randomUUID();
         logins.view(OWNER, key, STUCK, ORIGIN);
         now = now.plusSeconds(1);
