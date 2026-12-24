@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "google-calendar": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/google-calendar-mcp.js"],
+      "env": {
+        "GOOGLE_CALENDAR_OAUTH_CLIENT_ID": "${GOOGLE_CALENDAR_OAUTH_CLIENT_ID}",
+        "GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET": "${GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET}",
+        "GOOGLE_CALENDAR_OAUTH_REFRESH_TOKEN": "${GOOGLE_CALENDAR_OAUTH_REFRESH_TOKEN}",
+        "GOOGLE_CALENDAR_OAUTH_TOKEN_URL": "${GOOGLE_CALENDAR_OAUTH_TOKEN_URL}"
+      }
+    }
+  }
+}
