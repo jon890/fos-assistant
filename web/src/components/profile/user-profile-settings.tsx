@@ -214,7 +214,7 @@ function ProfileFieldSection<K extends ProfileFieldKey>({
           </Notice>
         ) : null}
         {view.active ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
             {state === "PENDING" && !changed ? (
               <Button
                 type="button"

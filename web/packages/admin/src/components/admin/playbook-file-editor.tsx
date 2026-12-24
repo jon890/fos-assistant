@@ -166,7 +166,7 @@ export function FileEditor({
         }}
         className="h-72 min-h-56 resize-y font-mono leading-relaxed lg:h-[27rem]"
       />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
         <Button
           disabled={
             (!applyProposal && !dirty) ||
@@ -257,7 +257,7 @@ function FileRevisions({
   if (reviewing)
     return (
       <details className="text-sm">
-        <summary className="cursor-pointer">편집 전 원문</summary>
+        <summary className="touch-area cursor-pointer">편집 전 원문</summary>
         <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words">
           {file.content}
         </pre>
@@ -279,7 +279,7 @@ function FileRevisions({
           data-revision={entry.revision}
           className="rounded-md border border-border px-3 py-2"
         >
-          <summary className="cursor-pointer text-sm">
+          <summary className="touch-area cursor-pointer text-sm">
             버전 {entry.revision}{" "}
             {entry.changedBy
               ? ` · ${entry.changedBy}`

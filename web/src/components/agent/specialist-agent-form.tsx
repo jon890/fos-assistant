@@ -178,7 +178,7 @@ export function SpecialistAgentForm({
           {error}
         </Notice>
       ) : null}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-x-2 gap-y-3">
         <Button
           type="submit"
           loading={creating}
@@ -214,7 +214,7 @@ function DetachField({
 }) {
   return (
     <div className="grid gap-1 text-sm">
-      <label className="flex items-center gap-2">
+      <label className="flex min-h-11 items-center gap-2">
         <input
           type="checkbox"
           className="accent-primary"

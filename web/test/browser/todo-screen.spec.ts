@@ -1,6 +1,11 @@
 import { taskCardFixture } from "./task-card-fixture.ts";
 import { expect, setSession, test } from "./fixtures.ts";
 import { clickAndWaitForResponse, isolatedUser } from "./helpers.ts";
+import {
+  LARGE_TEXT_WAYS,
+  largeTextProblems,
+  type LargeTextWay,
+} from "./large-text.ts";
 import { messagePages, sliceMessages } from "./message-pages.ts";
 import type {
   Locator,
@@ -1298,3 +1303,20 @@ test("같은 일이 승인을 기다리면 대기에, 실행을 시작하면 진
   await task.getByRole("link", { name: "대화에서 보기" }).click();
   await expect(state).toHaveText("진행 중");
 });
+
+for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
+  test(`${way}: 할 일 보드의 대기와 완료 카드 단추 글자가 360px 에서 잘리지 않고 가로로 넘치지 않는다`, async ({
+    page,
+    context,
+  }, testInfo) => {
+    await setSession(context, isolatedUser(testInfo, "todo-large"));
+    expect((await page.request.get("/api/me")).ok()).toBeTruthy();
+    await addFollowUp(page, "치과 예약 시간 확인하기");
+    await routeFinished(page, [
+      finished("장보기 목록 정리", "FOLLOW_UP", "2026-12-04"),
+    ]);
+    await page.goto("/todo");
+    await expect(openSection(page)).toContainText("치과 예약 시간 확인하기");
+    await expect(finishedSection(page)).toContainText("장보기 목록 정리");
+    expect(await largeTextProblems(page, way)).toEqual([]);
+  });

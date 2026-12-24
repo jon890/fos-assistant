@@ -17,7 +17,6 @@ import {
   type HandoffAction,
   paymentHandoff,
 } from "@/lib/handoff";
-import { touchTarget } from "./touch-target";
 import { ChatCardFrame } from "./chat-card-frame";
 
 /**
@@ -70,12 +69,7 @@ export function HandoffCard({
         title={handoffTitle(handoff, title)}
         status={handoffSiteName(handoff) ?? "브라우저 화면"}
         actions={
-          <Button
-            size="sm"
-            variant="outline"
-            className={touchTarget}
-            onClick={onStop}
-          >
+          <Button size="sm" variant="outline" onClick={onStop}>
             그만할래요
           </Button>
         }
@@ -97,7 +91,6 @@ export function HandoffCard({
             <Button
               size="sm"
               variant="outline"
-              className={touchTarget}
               data-handoff-open={handoff.handoffId}
               aria-expanded={screen !== null}
               onClick={() => onOpen?.()}
@@ -109,7 +102,6 @@ export function HandoffCard({
                 key={action.label}
                 size="sm"
                 variant={action.outcome === "DONE" ? "default" : "outline"}
-                className={touchTarget}
                 onClick={() => onDone?.(action)}
               >
                 {action.label}
@@ -119,7 +111,6 @@ export function HandoffCard({
               <Button
                 size="sm"
                 variant="outline"
-                className={touchTarget}
                 data-testid="handoff-search-again"
                 onClick={onSearchAgain}
               >
@@ -131,7 +122,6 @@ export function HandoffCard({
               <Button
                 size="sm"
                 variant="outline"
-                className={touchTarget}
                 data-testid="handoff-retry"
                 onClick={() => onDone?.(HANDOFF_RETRY)}
               >
