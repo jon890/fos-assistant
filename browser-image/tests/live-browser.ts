@@ -128,6 +128,8 @@ export class LiveBrowser {
   });
   private chromium!: ChildProcess;
   private service!: ChildProcess;
+  /** 사람의 답을 시작 프로세스가 전했다고 알려 오면 부른다. */
+  private answered = () => {};
   private dialogs?: Dialogs;
   cdpPort = 0;
   private port = 0;
@@ -487,10 +489,13 @@ export class LiveBrowser {
     await this.asPerson(tabId, (id) => this.reply(tabId, id, accept));
   }
 
+  /** 창이 닫힌 뒤에 끝난다. 닫히기 전에 탭을 닫으면 이미지의 Chromium 이 죽는다. */
   private async reply(tabId: string, id: number, accept: boolean) {
+    const answered = Promise.withResolvers<void>();
+    this.answered = answered.resolve;
     const answer = { type: "answer", tabId, watch: "person", id, accept };
     this.service.emit("message", answer);
-    await pause(50);
+    await within(answered.promise, () => `${this.ended}창의 답(${tabId})`);
   }
 
   /** @param wait 창이 없으면 뜰 때까지 기다린다. 아니면 하지 않고 끝낸다 */
@@ -513,6 +518,7 @@ export class LiveBrowser {
       if (message.watch !== "person") return send(message, ...rest);
       if (message.type === "dialog" && (message.dialog || !wait))
         told.resolve(message.dialog?.id);
+      else if (message.type === "answered") this.answered();
       return true;
     }) as typeof service.send;
     try {
