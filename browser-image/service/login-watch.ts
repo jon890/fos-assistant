@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import type { ServiceOptions } from "./server.ts";
 import { StreamCodec } from "./stream-codec.ts";
@@ -203,9 +203,10 @@ export function loginWatch(
           check(
             allowed(url, { ...m, purpose: "auth", site: m.host }) === m.host,
           );
-          const values = JSON.parse(body ?? line);
+          const { field, ...values } = JSON.parse(body ?? line);
           check(
-            typeof values.username === "string" &&
+            typeof field === "string" &&
+              typeof values.username === "string" &&
               typeof values.password === "string" &&
               values.password &&
               Buffer.byteLength(values.username) <= 512 &&
@@ -215,6 +216,10 @@ export function loginWatch(
             type: "submitted",
             host: m.host,
             values,
+            // 칸 이름은 넘기지 않고 같은 칸인지 견줄 해시만 넘긴다. 알아볼 정보가 없는 칸이면 뺀다
+            ...(field
+              ? { field: createHash("sha256").update(field).digest("hex") }
+              : {}),
             ...(body ? { keep: line === "keep:1" } : {}),
           });
         } catch {

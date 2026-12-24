@@ -116,9 +116,10 @@ public class LoginSubmitWatch {
             return;
         }
         Boolean keep = event.path("keep").isBoolean() ? event.path("keep").asBoolean() : null;
+        String field = event.path("field").asString("");
         byte[] payload = JSON.writeValueAsBytes(event.path("values"));
         try {
-            onSubmit.accept(LoginValues.read(payload).withKeep(keep));
+            onSubmit.accept(LoginValues.read(payload).withKeep(keep).fromPasswordField(field.isEmpty() ? null : field));
         } catch (RuntimeException ex) {
             log.debug("login submit payload ignored cause={}", FailureCause.trace(ex));
         } finally {
