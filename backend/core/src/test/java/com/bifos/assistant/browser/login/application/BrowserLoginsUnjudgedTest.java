@@ -69,7 +69,7 @@ class BrowserLoginsUnjudgedTest {
     private static final String USER = "fos-test-user";
     private static final String SECRET = "fos-test-secret-Zx9";
     private static final String LOGIN = "https://login.coupang.com/login/login.pang";
-    private static final String CREDENTIALS_ANSWER = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}";
+    private static final String CREDENTIALS_ANSWER = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
@@ -296,7 +296,7 @@ class BrowserLoginsUnjudgedTest {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");
         loginTabShows("로그인");
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}");
         LoginForm.Progress submitted = new LoginForm.Progress("login.coupang.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"),
             false);
         doAnswer(call -> {
@@ -331,7 +331,7 @@ class BrowserLoginsUnjudgedTest {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");
         loginTabShows("로그인");
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"submit\": 3}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2, \"submit\": 3}");
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "password"), LoginForm.Progress.FRESH));
 
         LoginCardState first = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
@@ -354,7 +354,7 @@ class BrowserLoginsUnjudgedTest {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "shop.example");
         loginTabShows("로그인");
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}");
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, "username", "password"),
             LoginForm.Progress.FRESH));
 
@@ -678,7 +678,7 @@ class BrowserLoginsUnjudgedTest {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");
         loginTabShows("로그인");
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"submit\": 3}");
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}");
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
@@ -701,7 +701,7 @@ class BrowserLoginsUnjudgedTest {
             }
             // 아이디 뒤 화면의 판단은 카드가 판단 중을 본 뒤에 끝난다
             LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
-            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2}");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 1, \"submit\": 2}");
         };
         BackgroundTasks threads = new BackgroundTasks() {
             @Override
