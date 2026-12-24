@@ -1,67 +1,17 @@
 // 코드 규칙: rule-56. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import {
+  PACK_COLORS,
+  PACK_SHADOWS,
+  PACK_SIZES,
+} from "../../src/themes/theme-pack.ts";
+import { findInSources, WEB_ROOT } from "./source-scan.ts";
 
-const WEB_ROOT = join(import.meta.dirname, "../..");
 const GLOBALS_CSS = join(WEB_ROOT, "src/app/globals.css");
-
-/**
- * ADR-023 과 ADR-20261203 / warm-palette 의 표가 정한 색 토큰 이름이다.
- *
- * Tailwind v4 는 쓰지 않는 유틸리티를 만들지 않아, 아직 아무 화면도 `bg-popover` 를 쓰지 않으면
- * `--color-popover` 가 빠져도 브라우저 검사가 알아채지 못한다. 그래서 소스를 직접 읽는다.
- */
-const TOKENS = [
-  "background",
-  "foreground",
-  "muted",
-  "muted-foreground",
-  "accent",
-  "accent-foreground",
-  "secondary",
-  "secondary-foreground",
-  "card",
-  "card-foreground",
-  "popover",
-  "popover-foreground",
-  "border",
-  "input",
-  "ring",
-  "primary",
-  "primary-foreground",
-  "primary-strong",
-  "primary-soft",
-  "destructive",
-  "destructive-foreground",
-  "foreground-soft",
-  "primary-soft-foreground",
-  "signal",
-  "pill",
-  "pill-foreground",
-  "destructive-soft",
-  "success",
-  "success-soft",
-  "warning",
-  "warning-soft",
-  "info",
-  "info-soft",
-  "code-keyword",
-  "code-string",
-  "code-number",
-  "code-function",
-  "code-type",
-  "code-comment",
-];
 
 /** 옮기기 전의 이름이다. 새 이름의 별칭으로도 남기지 않는다. */
 const RETIRED_TOKENS = [
@@ -102,9 +52,11 @@ function declared(body: string): Set<string> {
   );
 }
 
-test("@theme inline 이 새 토큰마다 --color-X: var(--X) 를 선언한다", async () => {
+test("@theme inline 이 팩의 색마다 --color-X: var(--X) 를 선언한다", async () => {
+  // Tailwind v4 는 쓰지 않는 유틸리티를 만들지 않아, 아직 아무 화면도 `bg-popover` 를 쓰지 않으면
+  // `--color-popover` 가 빠져도 브라우저 검사가 알아채지 못한다. 그래서 소스를 직접 읽는다.
   const theme = block(await readFile(GLOBALS_CSS, "utf-8"), "@theme inline");
-  const missing = TOKENS.filter(
+  const missing = PACK_COLORS.filter(
     (name) =>
       !new RegExp(`--color-${name}:\\s*var\\(--${name}\\);`).test(theme),
   );
@@ -113,19 +65,6 @@ test("@theme inline 이 새 토큰마다 --color-X: var(--X) 를 선언한다", 
     [],
     `@theme inline 에 빠진 --color-*: ${missing.join(", ")}`,
   );
-});
-
-test(":root 와 .dark 가 새 토큰을 모두 값으로 선언한다", async () => {
-  const source = await readFile(GLOBALS_CSS, "utf-8");
-  for (const selector of [":root", ".dark"]) {
-    const variables = declared(block(source, selector));
-    const missing = TOKENS.filter((name) => !variables.has(`--${name}`));
-    assert.deepEqual(
-      missing,
-      [],
-      `${selector} 에 빠진 토큰: ${missing.join(", ")}`,
-    );
-  }
 });
 
 test("젤리 캐릭터의 색을 라이트와 다크에서 모두 hex 로 선언한다", async () => {
@@ -162,7 +101,7 @@ test("옛 토큰 이름이 globals.css 어디에도 남지 않는다", async () 
   assert.deepEqual(left, [], `남아 있는 옛 토큰: ${left.join(", ")}`);
 });
 
-test("떠 있는 상자의 그림자 토큰을 @theme inline 과 두 밝기에서 선언한다", async () => {
+test("떠 있는 상자의 그림자 토큰을 @theme inline 에서 선언한다", async () => {
   // 입력창의 그림자다(docs/features/chat/warm-companion/design.md 의 그림자 토큰 표). 쓰는 화면이 없어도 선언은 남아야 한다.
   const source = await readFile(GLOBALS_CSS, "utf-8");
   assert.match(
@@ -170,12 +109,6 @@ test("떠 있는 상자의 그림자 토큰을 @theme inline 과 두 밝기에�
     /--shadow-float:\s*var\(--float-shadow\);/,
     "@theme inline 에 --shadow-float 가 없다",
   );
-  for (const selector of [":root", ".dark"]) {
-    assert.ok(
-      declared(block(source, selector)).has("--float-shadow"),
-      `${selector} 에 --float-shadow 가 없다`,
-    );
-  }
 });
 
 test("줄인 움직임 설정을 따르는 블록이 globals.css 에 있다", async () => {
@@ -238,28 +171,14 @@ test("한국어 낱말 가운데서 줄을 바꾸지 않는다", async () => {
   );
 });
 
-test("색 변수 값은 모두 hex 로 적는다", async () => {
+test("globals.css 가 팩의 값을 직접 선언하지 않는다", async () => {
+  // 여기에 다시 적으면 어떤 팩을 골라도 바뀌지 않는 값이 생긴다.
   const source = await readFile(GLOBALS_CSS, "utf-8");
-  assert.equal(
-    source.includes("oklch("),
-    false,
-    "globals.css 에 oklch( 가 남아 있다",
+  const names = [...PACK_COLORS, ...PACK_SHADOWS, ...PACK_SIZES];
+  const left = names.filter((name) =>
+    new RegExp(`^\\s*--${name}\\s*:`, "m").test(source),
   );
-  for (const selector of [":root", ".dark"]) {
-    const body = block(source, selector);
-    const notHex = TOKENS.filter(
-      (name) =>
-        !new RegExp(
-          `^\\s*--${name}:\\s*#(?:[\\da-f]{3}|[\\da-f]{6});`,
-          "im",
-        ).test(body),
-    );
-    assert.deepEqual(
-      notHex,
-      [],
-      `${selector} 에서 hex 가 아닌 색: ${notHex.join(", ")}`,
-    );
-  }
+  assert.deepEqual(left, [], `팩 파일로 옮길 값: ${left.join(", ")}`);
 });
 
 const RADIUS_PATTERN = /rounded-3xl|rounded-\[/g;
@@ -268,60 +187,6 @@ test("화면 코드가 토큰 밖의 모서리 값을 쓰지 않는다", async (
   const found = await findInSources(RADIUS_PATTERN);
   assert.deepEqual(found, [], `토큰 밖의 모서리 값: ${found.join(", ")}`);
 });
-
-async function sourceFiles(webRoot: string): Promise<string[]> {
-  const packages = join(webRoot, "packages");
-  const members = await readdir(packages, { withFileTypes: true });
-  const roots = [
-    join(webRoot, "src"),
-    ...members
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(packages, entry.name, "src")),
-  ];
-  return (
-    await Promise.all(
-      roots.map(async (root) => {
-        const entries = await readdir(root, {
-          recursive: true,
-          withFileTypes: true,
-        });
-        const files = entries
-          .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
-          .map((entry) => join(entry.parentPath, entry.name));
-        assert.notEqual(
-          files.length,
-          0,
-          `${relative(webRoot, root)} 에서 .ts 와 .tsx 파일을 찾지 못했다`,
-        );
-        return files;
-      }),
-    )
-  ).flat();
-}
-
-/** 앱과 패키지의 TypeScript 소스를 줄 단위로 검사한다. `allowed` 는 걸린 낱말과 그 바로 윗줄을 받는다. */
-async function findInSources(
-  pattern: RegExp,
-  {
-    allowed = () => false,
-    webRoot = WEB_ROOT,
-  }: {
-    allowed?: (match: RegExpMatchArray, previousLine: string) => boolean;
-    webRoot?: string;
-  } = {},
-): Promise<string[]> {
-  const found: string[] = [];
-  for (const file of await sourceFiles(webRoot)) {
-    const lines = (await readFile(file, "utf-8")).split("\n");
-    lines.forEach((line, index) => {
-      for (const match of line.matchAll(pattern)) {
-        if (!allowed(match, lines[index - 1] ?? ""))
-          found.push(`${relative(webRoot, file)}:${index + 1} ${match[0]}`);
-      }
-    });
-  }
-  return found;
-}
 
 test("웹 패키지에 토큰 밖의 모서리 값이 있으면 경로와 줄을 보고한다", async (t) => {
   const webRoot = await mkdtemp(join(tmpdir(), "design-tokens-"));

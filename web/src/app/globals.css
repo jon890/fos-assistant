@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* 화면의 색, 그림자와 크기 값이다. `src/themes/packs/` 의 팩 파일에서 만든다(`pnpm theme-packs`). */
+@import "../themes/generated/theme-packs.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -98,53 +100,9 @@
 }
 
 :root {
-  --control-height: 2.5rem;
   --focus-width: 2px;
   --focus-offset: 2px;
   --radius: 0.5rem;
-  --background: #fff8f0;
-  --foreground: #3a2e28;
-  --foreground-soft: #5b4c43;
-  --muted: #fdf5ec;
-  --muted-foreground: #7d6e65;
-  --accent: #f5e7d9;
-  --accent-foreground: #3a2e28;
-  --secondary: #f5e7d9;
-  --secondary-foreground: #3a2e28;
-  --card: #ffffff;
-  --card-foreground: #3a2e28;
-  --popover: #ffffff;
-  --popover-foreground: #3a2e28;
-  --border: #ebdccd;
-  --input: #a08c7e;
-  --ring: #b4501f;
-  --primary: #b4501f;
-  --primary-foreground: #ffffff;
-  --primary-strong: #9a4318;
-  --primary-soft: #ffe6d6;
-  --primary-soft-foreground: #3a2e28;
-  --signal: #437672;
-  --pill: #e6f2f0;
-  --pill-foreground: #2f5d59;
-  --destructive: #c2412f;
-  --destructive-foreground: #ffffff;
-  --destructive-soft: #feefeb;
-  --success: #357a54;
-  --success-soft: #eaf6ee;
-  --warning: #946118;
-  --warning-soft: #fff4e0;
-  --info: #5b4c43;
-  --info-soft: #fdf5ec;
-  --card-shadow:
-    0 1px 2px rgba(80, 50, 30, 0.08), 0 6px 18px rgba(80, 50, 30, 0.06);
-  /* 입력창처럼 바탕 위에 떠 있는 상자의 그림자다. */
-  --float-shadow: 0 6px 18px -10px rgba(120, 60, 20, 0.35);
-  --code-keyword: #6d28d9;
-  --code-string: #166534;
-  --code-number: #9a3412;
-  --code-function: #0369a1;
-  --code-type: #9f1239;
-  --code-comment: #5f6b7a;
   /* 에이전트 이름표의 색이다. 이름은 backend 의 AgentColor 와 공용 패키지의 agent-badge.ts 가 같이 갖는다 */
   --agent-violet-soft: #ece6ff;
   --agent-violet: #4c2fc9;
@@ -172,47 +130,6 @@
 }
 
 .dark {
-  --background: #1f1a17;
-  --foreground: #f6ebe1;
-  --foreground-soft: #dccdc0;
-  --muted: #26201c;
-  --muted-foreground: #b5a598;
-  --accent: #352d28;
-  --accent-foreground: #f6ebe1;
-  --secondary: #352d28;
-  --secondary-foreground: #f6ebe1;
-  --card: #2a2420;
-  --card-foreground: #f6ebe1;
-  --popover: #2a2420;
-  --popover-foreground: #f6ebe1;
-  --border: #3d342e;
-  --input: #85766b;
-  --ring: #f2976a;
-  --primary: #f2976a;
-  --primary-foreground: #1f1a17;
-  --primary-strong: #f6b08d;
-  --primary-soft: #4a2e20;
-  --primary-soft-foreground: #f6ebe1;
-  --signal: #82bdb8;
-  --pill: #1e3533;
-  --pill-foreground: #a6d6d1;
-  --destructive: #f08a78;
-  --destructive-foreground: #1f1a17;
-  --destructive-soft: #3d211c;
-  --success: #7cc79a;
-  --success-soft: #1d3326;
-  --warning: #e3b35c;
-  --warning-soft: #3a2c14;
-  --info: #dccdc0;
-  --info-soft: #26201c;
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
-  --float-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.6);
-  --code-keyword: #c4b5fd;
-  --code-string: #86efac;
-  --code-number: #fdba74;
-  --code-function: #7dd3fc;
-  --code-type: #fda4af;
-  --code-comment: #94a3b8;
   --agent-violet-soft: #2b2350;
   --agent-violet: #cbbeff;
   --agent-blue-soft: #172a4a;
@@ -583,7 +500,8 @@ html[data-keyboard="open"] [data-start-assistant] {
 
 /*
  * 전문 에이전트 젤리의 색과 배지다(agent-avatar 설계 「캐릭터 색과 배지(PR3)」). 부품은 components/agent/agent-avatar.tsx 다.
- * 이름표와 같은 색 토큰으로 젤리 토큰을 덮는다. 깊은 색은 라이트에서 글자 색 쪽으로, 다크에서 배경 쪽으로 섞는다.
+ * 이름표와 같은 색 토큰으로 젤리 토큰을 덮는다. 깊은 색은 라이트에서 글자 색 쪽으로, 다크에서 짙은 갈색 쪽으로 섞는다.
+ * 캐릭터의 색은 테마 팩을 바꿔도 그대로여야 해서 짙은 갈색은 화면 바탕 토큰이 아니라 값으로 적는다.
  */
 .agent-avatar {
   position: relative;
@@ -633,11 +551,7 @@ html[data-keyboard="open"] [data-start-assistant] {
   --jelly-blush: var(--jelly-tint);
 }
 .dark .agent-avatar[class*="jelly-tint-"] {
-  --jelly-deep: color-mix(
-    in oklab,
-    var(--jelly-tint-soft) 62%,
-    var(--background)
-  );
+  --jelly-deep: color-mix(in oklab, var(--jelly-tint-soft) 62%, #1f1a17);
 }
 /* 배지는 소품이 없는 왼쪽 위에 둔다. 글자 크기는 캐릭터 크기에 비례해 20px 에서도 같은 비율이다. */
 .agent-avatar-badge {
