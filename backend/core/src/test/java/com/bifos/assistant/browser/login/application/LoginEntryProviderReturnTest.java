@@ -3,9 +3,11 @@ package com.bifos.assistant.browser.login.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -102,4 +104,26 @@ class LoginEntryProviderReturnTest {
         assertThat(entry.submittedInFlow()).isTrue();
     }
 
+
+    @Test
+    @DisplayName("간편 로그인 단추를 누르고 계정 사이트를 아직 모르면 누른 단추를 판단에 알리고, 계정 사이트를 알았거나 돌아왔으면 알리지 않는다")
+    void tellsPressedProviderUntilAccountSiteIsKnown() {
+        entry.site = "example.com";
+        entry.tab = site;
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST).pressedProvider()).isNull();
+
+        LoginMethod.Option pressed = new LoginMethod.Option("모모", "모모로 계속", "momo-id.net");
+        entry.provider = new ProviderStage(pressed, List.of(), 1.0, true);
+        LoginJudgeAsk first = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT);
+        assertThat(first.pressedProvider()).isEqualTo(pressed);
+        assertThat(first.providerSite()).isNull();
+
+        entry.provider.returned = site;
+        assertThat(LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT).pressedProvider()).isNull();
+
+        accountStep();
+        LoginJudgeAsk known = LoginJudging.ask(entry, JudgeQuestion.AFTER_SUBMIT);
+        assertThat(known.pressedProvider()).isNull();
+        assertThat(known.providerSite()).isEqualTo("momo-id.net");
+    }
 }

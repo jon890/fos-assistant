@@ -575,7 +575,8 @@ public class LoginJudging {
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
             held).withProviderReturned(entry.provider != null && entry.provider.returned != null)
                 .withLoginRequested(entry.loginRequested)
-                .withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
+                .withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted)
+                .withPressedProvider(entry.provider == null ? null : entry.provider.pressed());
     }
 
 

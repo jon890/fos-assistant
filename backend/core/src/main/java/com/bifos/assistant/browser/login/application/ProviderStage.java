@@ -92,6 +92,15 @@ final class ProviderStage {
     }
 
 
+    /**
+     * 계정 사이트를 아직 모를 때 판단에 알릴 누른 단추다. 알려 주지 않으면 판단은 다른 서비스로 로그인하는 중인지 몰라 그 서비스의 로그인 화면을 원래 사이트의
+     * 화면으로 본다. 계정 사이트를 알았거나 원래 사이트로 돌아왔으면 null 이다.
+     */
+    LoginMethod.Option pressed() {
+        return accountSite == null && returned == null ? new LoginMethod.Option(name, label, site) : null;
+    }
+
+
     /** 계정 단계를 거친 간편 로그인인가. 끝나면 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」 의 언제 기록하나). */
     boolean viaAccount() {
         return !sameSite && (account != null || accountStep);

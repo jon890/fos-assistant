@@ -274,6 +274,12 @@ public class LoginJudge {
         context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
         context.put("site", ask.site());
         context.put("providerSite", ask.providerSite());
+        if (ask.pressedProvider() != null) {
+            Map<String, Object> pressed = new LinkedHashMap<>();
+            pressed.put("label", ask.pressedProvider().label());
+            pressed.put("site", ask.pressedProvider().site());
+            context.put("pressedProvider", pressed);
+        }
         if (ask.providerReturned()) {
             context.put("providerReturned", true);
         }
