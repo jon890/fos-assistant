@@ -9,8 +9,7 @@ import { bindingStateLabel, connectionCall } from "./connection.ts";
 export type AgentConnectionView =
   components["schemas"]["AgentConnectionResponse"];
 
-/** 붙일 수 없는 에이전트의 까닭이다. 연결은 비공개 에이전트에만 붙인다. */
-/** 붙일 수 없는 까닭이다. 기본 비서는 연결을 붙이지 않고 떼기만 한다(docs/features/chat/assistant-hub/spec.md 의 REQ9). */
+/** 붙일 수 없는 까닭이다. 연결은 비공개 에이전트에만 붙인다. 기본 비서에는 서버가 저절로 붙이고 화면에서 붙이거나 떼지 않는다(docs/features/connectors/primary-connections/spec.md 의 REQ4). */
 export type AgentConnectionBlock = NonNullable<
   AgentConnectionsList["blockedReason"]
 >;

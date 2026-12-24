@@ -186,7 +186,7 @@ test("작업 화면의 지시 칸 아래에 /스킬 과 /에이전트 이름 · 
   );
 });
 
-test("비서 상세의 연결 절에는 붙이기와 「외부 서비스 연결하기」 가 없고 비서는 맡긴다고 알린다(스펙 assistant-hub REQ9)", async ({
+test("비서 상세의 연결 절은 붙은 서비스를 비서가 바로 쓴다고 알리고 붙이기와 떼기가 없으며 서버도 거절한다(스펙 primary-connections REQ4)", async ({
   page,
   context,
   isolatedMember,
@@ -201,17 +201,17 @@ test("비서 상세의 연결 절에는 붙이기와 「외부 서비스 연결�
     const section = page.getByRole("region", {
       name: "이 에이전트가 쓰는 연결",
     });
-    await expect(section).toContainText("비서에는 연결을 붙이지 않아요");
-    await expect(section.getByRole("button", { name: "붙이기" })).toHaveCount(
-      0,
-    );
+    await expect(section).toContainText("연결한 서비스는 비서가 바로 써요");
+    await expect(section.getByTestId("agent-connection")).toHaveCount(1);
+    await expect(
+      section.getByRole("button", { name: /붙이기|떼기/ }),
+    ).toHaveCount(0);
     await expect(
       section.getByRole("link", { name: "외부 서비스 연결하기" }),
     ).toHaveCount(0);
-    const refused = await page.request.put(
-      `/api/agents/${chief}/connections/${DEMO_CONNECTOR.id}`,
-    );
-    expect(refused.status()).toBe(409);
+    const path = `/api/agents/${chief}/connections/${DEMO_CONNECTOR.id}`;
+    expect((await page.request.put(path)).status()).toBe(409);
+    expect((await page.request.delete(path)).status()).toBe(409);
   } finally {
     await disconnectDemoConnector(isolatedMember.email);
     await clearPrimary(isolatedMember.email);

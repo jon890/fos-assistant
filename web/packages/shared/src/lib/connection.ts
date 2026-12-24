@@ -18,7 +18,7 @@ export type ConnectionStatus = S["ConnectionStatusView"];
  */
 export type BindingStatus = S["BoundAgentView"]["status"];
 
-/** 연결 뒤 전문 에이전트를 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에만 있다. */
+/** 연결 뒤 저절로 붙인 결과다. 등록과 「연결 다시 확인」 응답에 있고, 읽기 응답에는 다시 붙이기를 멈춘 연결에만 있다. */
 export type AutoSpecialist = {
   status: S["AutoSpecialistView"]["status"];
   agentCode: string | null;
@@ -124,7 +124,7 @@ export type ConnectorConnection = {
   readOnlyTools: number | null;
   auth: ConnectionAuth;
   oauthRevoke: ConnectionOAuthRevoke | null;
-  /** 등록과 「연결 다시 확인」 응답에만 있고 그 밖에는 null 이다. */
+  /** 등록과 「연결 다시 확인」 응답, 다시 붙이기를 멈춘 연결의 읽기 응답에 있고 그 밖에는 null 이다. */
   autoSpecialist: AutoSpecialist | null;
   /** 그 플러그인이 선언한 정기 작업의 상태다. */
   scheduledTasks: ScheduledTaskState[];

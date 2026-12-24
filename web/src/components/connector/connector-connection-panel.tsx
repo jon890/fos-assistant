@@ -67,7 +67,7 @@ export function ConnectorConnectionPanel({
   const [options, setOptions] = useState<Record<string, ConnectorOption[]>>({});
   const [pending, setPending] = useState<Pending>(null);
   const [error, setError] = useState<string | ConnectionFailure | null>(null);
-  // 단추 연결을 마치고 돌아왔으면 막 연결한 것으로 보고 저절로 붙은 전문 에이전트를 알린다.
+  // 단추 연결을 마치고 돌아왔으면 막 연결한 것으로 보고 저절로 붙은 곳을 알린다.
   const [justConnected, setJustConnected] = useState(
     oauthResult?.outcome === "CONNECTED",
   );
@@ -76,9 +76,6 @@ export function ConnectorConnectionPanel({
     null,
   );
   const [noticeClosed, setNoticeClosed] = useState(false);
-  // 새 등록·확인 결과나 해제가 오면 안내를 새로 그려 앞선 「다시 만들기」 결과나 만든 결과가 남지 않게 한다.
-  // 준비된 연결을 그대로 두고 건너뛴 결과면 새로 그리지 않는다. 작성 중인 전문 에이전트 입력이 사라지지 않게 한다.
-  const [noticeRound, setNoticeRound] = useState(0);
   // 저장에 성공할 때마다 입력 칸 접기를 새로 그려, 펼쳐 둔 「값 바꾸기」 도 다시 접는다.
   const [saveRound, setSaveRound] = useState(0);
   const busy = pending !== null;
@@ -218,18 +215,7 @@ export function ConnectorConnectionPanel({
     }
     setAutoSpecialist(next.autoSpecialist);
     setNoticeClosed(false);
-    const unchanged =
-      next.autoSpecialist?.status === "SKIPPED" &&
-      connection.status === "READY" &&
-      next.status === "READY";
-    if (!unchanged) setNoticeRound((round) => round + 1);
     setLoaded({ kind: "ready", connector, connection: next });
-  }
-
-  async function refreshBindings() {
-    const fresh = await readConnection(id);
-    if (fresh.ok)
-      setLoaded({ kind: "ready", connector, connection: fresh.data });
   }
 
   async function act(kind: "check" | "disconnect") {
@@ -277,7 +263,6 @@ export function ConnectorConnectionPanel({
       notices.setRevoke(result.data.oauthRevoke);
       setAutoSpecialist(null);
       setJustConnected(false);
-      setNoticeRound((round) => round + 1);
       setLoaded({ kind: "ready", connector, connection: result.data });
     }
   }
@@ -311,18 +296,16 @@ export function ConnectorConnectionPanel({
     <PageFrame title={title} back={CONNECTION_BACK}>
       {noticeClosed ? null : (
         <ConnectorConnectedNotice
-          key={noticeRound}
-          connectorId={id}
-          title={title}
           status={status}
           available={available}
-          singleBinding={connector?.singleBinding === true}
           bindings={connection.bindings}
-          autoSpecialist={autoSpecialist}
+          autoSpecialist={autoSpecialist ?? connection.autoSpecialist}
           justConnected={justConnected}
           startUseCase={connector?.startUseCase ?? null}
           needsShell={connector?.needsShell === true}
-          onBindingsChanged={() => void refreshBindings()}
+          busy={busy}
+          checking={pending === "check"}
+          onRetry={() => void act("check")}
           onClose={() => {
             setNoticeClosed(true);
             setJustConnected(false);

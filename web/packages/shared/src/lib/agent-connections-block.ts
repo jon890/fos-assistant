@@ -6,7 +6,7 @@ export const AGENT_CONNECTION_BLOCK_MESSAGES: Record<
 > = {
   AGENT_NOT_PRIVATE: "비공개 에이전트에만 붙일 수 있어요.",
   PRIMARY_AGENT:
-    "비서에는 연결을 붙이지 않아요. 연결은 전문 에이전트에 붙이고 비서가 맡겨요. 이미 붙은 연결은 뗄 수 있어요.",
+    "연결한 서비스는 비서가 바로 써요. 그만 쓰려면 연결을 끊어 주세요.",
 };
 
 export function isAgentConnectionBlock(
