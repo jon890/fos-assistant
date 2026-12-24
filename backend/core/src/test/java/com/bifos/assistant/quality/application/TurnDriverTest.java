@@ -130,7 +130,7 @@ class TurnDriverTest {
             return null;
         }).when(chat).stream(any(), anyLong(), any(), any(), anyList(), any(), any(), any());
         when(steer.runningRoot(CONVERSATION)).thenReturn(Optional.of(90L));
-        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), List.of(), false, false);
+        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), List.of(), false, false, false);
         when(pending.enqueue(EVALUATION, CONVERSATION, "그만해", true)).thenAnswer(invocation -> {
             enqueued.countDown();
             return new PendingQueue(false, List.of(added), added);
@@ -150,7 +150,7 @@ class TurnDriverTest {
     @Test
     @DisplayName("답 중 글이 대기 줄에서 빠졌어도 판단 스레드가 기록을 저장하는 중이면 끝나지 않음이고, 줄이 비고 스레드도 끝나야 끝남이다")
     void midTurnSettlesOnlyAfterJudgeRecords() {
-        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), List.of(), false, false);
+        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), List.of(), false, false, false);
         when(pending.queue(EVALUATION, CONVERSATION))
             .thenReturn(new PendingQueue(false, List.of(waiting), null))
             .thenReturn(new PendingQueue(false, List.of(), null));
@@ -211,6 +211,7 @@ class TurnDriverTest {
 
         driver.settle(EVALUATION, CONVERSATION, true);
         verify(delegations).stopRunningChildrenOf(5L);
+        verify(delegations).stopUnparented(5L);
     }
 
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
@@ -24,6 +24,7 @@ import {
   categoryDraftOf,
   readsToken,
   type CategoryDraft,
+  type SaveLock,
 } from "./personal-category-settings.tsx";
 
 type Load =
@@ -200,6 +201,45 @@ function GroupDefaultTierField({
   );
 }
 
+function SaveResult({ failed, saved }: { failed: boolean; saved: boolean }) {
+  if (failed)
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        그룹 모델 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.
+      </p>
+    );
+  return saved ? <Notice variant="success">저장했어요</Notice> : null;
+}
+
+/**
+ * 단계 저장과 모델 이름 저장이 겹치지 않게 한 번에 하나만 돌린다. 이름 저장은 읽은 단계표를 함께 보내므로, 겹치면 방금
+ * 저장한 단계를 옛 값으로 덮는다.
+ */
+function useOneSave(): SaveLock {
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  async function run(work: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await work();
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  return { busy, run };
+}
+
+/** 양식의 제출을 잠금 안에서 돌린다 */
+function submitWith(lock: SaveLock, save: () => Promise<void>) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void lock.run(save);
+  };
+}
+
 type Props = {
   /**
    * 「목록 새로 읽기」 뒤에 부모가 다시 읽은 그룹 목록이다. 있으면 처음 읽은 목록 대신 쓴다. 부모가 이 값만 바꾸므로
@@ -219,6 +259,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     useState<ModelTierCode | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [saved, setSaved] = useState(false);
+  const lock = useOneSave();
   const [categories, setCategories] = useState<CategoryDraft>(
     categoryDraftOf(null),
   );
@@ -253,9 +294,9 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     );
   });
 
-  function changeCategories(next: CategoryDraft) {
+  function changeCategories(update: (current: CategoryDraft) => CategoryDraft) {
     setSaved(false);
-    setCategories(next);
+    setCategories(update);
   }
 
   function updateDraft(tierCode: ModelTierCode, patch: TierPatch) {
@@ -267,8 +308,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
     );
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save() {
     setSaveFailed(false);
     setSaved(false);
     const result = await saveGroupTiers(
@@ -299,7 +339,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
 
   return (
     <form
-      onSubmit={(event) => void save(event)}
+      onSubmit={submitWith(lock, save)}
       className="mt-3 grid grid-cols-1 gap-4"
     >
       <p className="text-sm text-muted-foreground">
@@ -345,6 +385,7 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
       </section>
       <PersonalCategoriesSection
         draft={categories}
+        lock={lock}
         onChange={changeCategories}
       />
       {hasIncompleteTierMapping ? (
@@ -352,17 +393,14 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
           모델과 강도는 함께 골라 주세요.
         </p>
       ) : null}
-      {saveFailed ? (
-        <p role="alert" className="text-sm text-destructive">
-          그룹 모델 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.
-        </p>
-      ) : null}
-      {saved ? <Notice variant="success">저장했어요</Notice> : null}
+      <SaveResult failed={saveFailed} saved={saved} />
       <div>
         <Button
           type="submit"
           disabled={
-            hasIncompleteTierMapping || categoryDraftIncomplete(categories)
+            lock.busy ||
+            hasIncompleteTierMapping ||
+            categoryDraftIncomplete(categories)
           }
         >
           저장

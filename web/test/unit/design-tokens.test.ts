@@ -302,6 +302,14 @@ test("motion-reduce: 는 끝없이 도는 움직임을 끄고 대체 문장으�
   );
 });
 
+test("직접 적은 색을 허용하는 주석은 까닭을 단다", async () => {
+  // 색 자체는 oxlint 의 fos/theme-colors 가 막는다.
+  const found = await findInSources(
+    /lint-disable[^\n]*theme-colors(?!\s*--\s*[^\s*])/g,
+  );
+  assert.deepEqual(found, [], `까닭 없는 색 예외: ${found.join(", ")}`);
+});
+
 test("화면 코드가 까닭 주석 없이 인라인 스타일을 쓰지 않는다", async () => {
   // 값이 이어지는 수라서 클래스로 만들 수 없는 곳만 예외다. 그 줄 바로 위에 까닭을 주석으로 남긴다.
   const found = await findInSources(/style=\{\{/g, {

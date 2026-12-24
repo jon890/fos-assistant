@@ -24,3 +24,22 @@ for (const [name, urls] of Object.entries(SCREENS))
       await page.setViewportSize({ width: 360, height: 800 });
     for (const url of urls) await measure(page, url);
   });
+
+test("답을 받지 못한 질문 아래의 다시 시도와 복사, 답장 단추는 누르는 자리가 44px 이상이고 서로 덮지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "메시지" }).fill("빈 답 두 번 검사");
+  await page.getByRole("button", { name: "보내기" }).click();
+  const noAnswer = page.getByTestId("no-answer");
+  await expect(noAnswer).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+  ).toHaveCount(0, { timeout: 30_000 });
+  // 넓은 화면의 복사, 답장 단추는 말풍선에 마우스를 올려야 보인다. 보이는 상태로 함께 잰다.
+  await page.getByTestId("user-message").hover();
+
+  expect(await touchProblems(page), "답 없음 줄의 누르는 자리").toEqual([]);
+});

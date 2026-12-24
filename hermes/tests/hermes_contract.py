@@ -17,16 +17,17 @@ from dataclasses import dataclass
 
 
 # 연동 기준 Hermes 버전이다. 상류 저장소의 tag 이름이다. CI 가 이 버전의 소스로 계약을 확인한다.
-HERMES_VERSION = "v0.23.6"
+HERMES_VERSION = "v1.0.8"
 # 그 tag 가 가리키는 commit 이다. 상류가 tag 를 옮기면 확인이 실패한다.
-HERMES_COMMIT = "a6d60eda2aa6d0bf59189a79647ca8e35600a141"
+HERMES_COMMIT = "a6a705983d77be85fa50121eb5f7768f4f6c321d"
 HERMES_REPOSITORY = "https://github.com/NousResearch/hermes-agent"
 # Claude 구독 실측이 받는 상류 provider 플러그인 저장소와 그 commit 이다. 배포 묶음의 `provider_plugin_commit` 도 이 값을 낸다.
 PROVIDER_PLUGIN_REPOSITORY = "https://github.com/NousResearch/hermes-official-plugins"
 PROVIDER_PLUGIN_COMMIT = "f8af18119e300bcc4bc6afaa49058ece21fc52d2"
 
 # plugin 이 import 하는 최상위 이름 중 Hermes 의 것이다. 이 이름으로 시작하는 import 는 모두 아래 표에 있어야 한다.
-HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "plugins", "agent"})
+HERMES_PACKAGES = frozenset({"hermes_cli", "hermes_constants", "hermes_state", "gateway", "toolsets", "tools", "plugins",
+                             "agent"})
 # plugin 이 import 해도 되는 제3자 패키지다. 표준 라이브러리와 이것과 Hermes 밖의 import 가 생기면 시험이 실패한다.
 # Hermes 의 다른 최상위 패키지(`agent`, `tools` 등)를 쓰기 시작하면 HERMES_PACKAGES 에 더하고 지점을 선언한다.
 # GIF/WebP helper는 Hermes core가 이미 고정한 Pillow를 쓴다. 새 의존성을 추가하지 않는다.
@@ -34,6 +35,10 @@ NATIVE_IMAGE_PILLOW_VERSION = "13.0.0"
 # profile별 적재와 reload가 공유 FIFO의 module 이름을 지우지 않는다는 경계다.
 NATIVE_IMAGE_PLUGIN_LOADER = ("hermes_cli/plugins_loader.py", "_directory_module_name", "_evict_modules")
 
+# Hermes 가 고정한 `mcp` SDK 다. 원고 전달의 본문 없는 진단은 이 버전으로 표식을 흘려 확인한다(connector_diagnostics.py).
+MCP_SDK_VERSION = "2.3.0"
+# 테스트용 SDK 를 설치하는 파일이다. 위 버전과 다르면 test_connector_diagnostics.py 가 실패한다.
+MCP_SDK_INSTALLERS = (".github/workflows/ci.yml", ".github/workflows/version-plugin.yml", "scripts/dev/check-local-actions.ts")
 # `httpx2` 는 `mcp` SDK 2 가 함께 설치하는 HTTP 클라이언트다. 원격 MCP 플러그인의 클라이언트를 redirect 없이 직접 만든다.
 THIRD_PARTY_PACKAGES = frozenset({"yaml", "mcp", "httpx2", "starlette", "PIL"})
 
@@ -99,6 +104,7 @@ SYMBOLS = {
     ("hermes_cli.profiles", "delete_profile"): Call(positional=1, keywords=("yes",)),
     ("hermes_cli.profiles", "NO_BUNDLED_SKILLS_MARKER"): Value(),
     ("hermes_cli.config", "save_config"): Call(positional=1, keywords=("strip_defaults",)),
+    ("hermes_cli.config", "load_env"): Call(),
     ("hermes_constants", "get_default_hermes_root"): Call(),
     ("hermes_constants", "set_hermes_home_override"): Call(positional=1),
     ("hermes_constants", "reset_hermes_home_override"): Call(positional=1),
@@ -114,7 +120,7 @@ SYMBOLS = {
     ("hermes_cli.tools_config", "_coerce_platform_toolsets_value"): Call(positional=2),
     ("hermes_cli.tools_config", "PLATFORMS"): Value(),
     ("hermes_cli.web_server_profiles", "_config_profile_scope"): Call(positional=1),
-    ("toolsets", "TOOLSETS"): Value(),
+    ("tools.toolsets", "TOOLSETS"): Value(),
     # 개인 구독 토큰을 쓰기 전에 쓸 설정으로 사진 두 판정을 부른다(Claude 구독 설계 「보조 호출과 하위 에이전트」 의 사진 입력).
     # 둘 가운데 하나라도 원본 전달이 아니면 Hermes 가 사진을 보조 vision 호출로 다른 provider 에 보낸다.
     ("agent.image_routing", "decide_image_input_mode"): Call(positional=3, returns="str"),
@@ -173,7 +179,7 @@ IMPLICIT_ENV_VARS = ("hermes_cli/auth.py", "_IMPLICIT_ENV_VARS")
 # 함수가 이 키를 쓰지 않거나 글이 바뀌면 계약 문서(hermes/docs/contract/upgrade.md 「보조 호출과 하위 에이전트의 provider」)를 다시 확인한다.
 RESOLUTION_FAILURE_COPY = ("gateway/run_turn_runner.py", "_resolution_failure_reply", "gateway.errors.no_credentials")
 # 이름만 있는 기본 제공자(fos-unselected)가 기대는 자리다. 함수나 글이 바뀌면 계약 문서(hermes/docs/contract/runs-api.md 「기본 제공자가 먼저
-# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/unselected_provider_live/run.py 가 실제 gateway 로 본다.
+# 준비된다」)를 다시 확인한다. 동작은 hermes/tests/live/unselected_provider/run.py 가 실제 gateway 로 본다.
 # 파일마다 있어야 하는 함수와 그 파일에 적혀 있어야 하는 글이다.
 UNSELECTED_PROVIDER = {
     # 답하기 전 요약이 기본 제공자로 가는 자리와 그것을 거는 메시지 수 설정이다.
@@ -189,7 +195,7 @@ READ_FILE_PREVIEW = ("agent/display.py", "_preview_read_file", ("_read_file_line
 # Control Plane MCP 의 화면 사진(browser_page_screenshot)이 기대는 처리다. MCP 그림 조각을 미디어 캐시에 쓰고, 지금 모델이 받으면
 # 같은 그림을 native 이미지로 붙인다. 앞 파일의 함수를 뒤 파일의 등록 handler 가 부른다(hermes/docs/contract/tool-hooks.md 「MCP 서버의 tools/call 결과 모양」).
 MCP_NATIVE_IMAGE_FUNCTIONS = {
-    "tools/mcp/content.py": ("_cache_mcp_image_block", "_mcp_result_with_native_images", "_mcp_native_image_part"),
+    "tools/mcp/schema.py": ("_cache_mcp_image_block", "_mcp_result_with_native_images", "_mcp_native_image_part"),
     "tools/mcp/handlers.py": ("_make_tool_handler",),
 }
 # 셋째 칸이 있으면 그 상수의 lambda 가 부르는 같은 파일의 함수 이름이다.
@@ -262,7 +268,7 @@ STDOUT_LOG_QUIET_SOURCES = {
     "cron.suggestions": "cron/suggestions.py",
     "tools.image_generation_tool": "tools/image_generation_tool.py",
     "tools.vision_tools": "tools/vision_tools.py",
-    "tools.mcp.client": "tools/mcp/sampling.py",
+    "tools.mcp.client": "tools/mcp/elicitation.py",
     "tools.web_tools": "tools/web_tools.py",
     "tools.web_tools_extract": "tools/web_tools_extract.py",
     "tools.web_result_cache": "tools/web_result_cache.py",
@@ -274,7 +280,7 @@ STDOUT_LOG_QUIET_SOURCES = {
 # v0.23.5 의 MCP 로거 이름이다. 지금 고정한 소스에는 없지만, Hermes 만 v0.23.5 로 되돌려도 그 글이 나가지 않게 목록에 남긴다.
 STDOUT_LOG_QUIET_PREVIOUS = ("tools.mcp_tool",)
 # MCP 서버가 사용자에게 입력을 요청하는 글(elicitation)을 찍는 소스, 로거, 문구다. 로거 이름이 바뀌면 그 글이 표준 출력에 나간다.
-STDOUT_LOG_ELICITATION = ("tools/mcp/sampling.py", "tools.mcp.client", "MCP server '%s' elicitation request:")
+STDOUT_LOG_ELICITATION = ("tools/mcp/elicitation.py", "tools.mcp.client", "MCP server '%s' elicitation request:")
 # 운영과 로컬 이미지가 주는 이 환경 값이 Hermes 의 기본 plugin 자동 설치를 막는다. 막지 못하면 모든 profile 에
 # 우리가 고르지 않은 plugin 이 설치된다. 설치 여부를 정하는 함수의 소스, 이름, 환경 값, 막았을 때의 답이다.
 DEFAULT_PLUGIN_FETCH_OPT_OUT = ("hermes_cli/default_plugins.py", "fetch_policy", "HERMES_DISABLE_LAZY_INSTALLS", "denied")
@@ -291,7 +297,6 @@ HERMES_ROUTES = frozenset({
     ("GET", "/api/profiles/{}/soul"),
     ("PUT", "/api/profiles/{}/soul"),
     ("PUT", "/api/env"),
-    ("DELETE", "/api/env"),
     ("GET", "/api/tools/toolsets"),
     ("PUT", "/api/config"),
     ("GET", "/api/skills"),
@@ -302,10 +307,9 @@ HERMES_ROUTES = frozenset({
 # 감싸는 경로마다 plugin 이 검사하고 보내는 칸이다. 처리기의 인자나 본문 model 의 칸에 있어야 한다.
 # 이름이 바뀌면 pydantic 이 모르는 칸을 버려, plugin 이 검사한 profile 과 처리기가 쓰는 profile 이 갈라진다.
 HANDLER_FIELDS = {
-    ("POST", "/api/profiles"): ("name", "no_skills", "description"),
+    ("POST", "/api/profiles"): ("name", "no_skills", "description", "mirror_credentials"),
     ("PUT", "/api/profiles/{}/soul"): ("name", "content"),
     ("PUT", "/api/env"): ("profile", "key", "value"),
-    ("DELETE", "/api/env"): ("profile", "key"),
     ("PUT", "/api/config"): ("profile", "config"),
     ("GET", "/api/skills"): ("profile",),
     ("PUT", "/api/skills/toggle"): ("profile", "name", "enabled"),
@@ -319,8 +323,6 @@ OWN_ROUTES = frozenset({
     ("GET", "/api/connectors/catalog"),
     ("POST", "/api/connectors/{}/call"),
     ("POST", "/api/connectors/{}/execute"),
-    ("POST", "/api/connector-secrets/export"),
-    ("POST", "/api/connector-secrets/purge"),
     ("GET", "/api/profiles/{}/model-defaults"),
     ("GET", "/api/profiles/{}/sessions/{}/provider"),
     ("GET", "/api/model-providers"),
@@ -345,16 +347,22 @@ LIVE_RELOAD = {
 # 실패하면 ADR-20261008 execute-code-unattended 를 다시 본다.
 UNATTENDED_APPROVAL = {
     # gateway 가 프로세스 환경에 켜는 ask 표식이다
-    "exec_ask": ("gateway/run_bootstrap.py", "_start_gateway_runtime", "HERMES_EXEC_ASK"),
-    # ask 문맥에서는 unattended 모드를 보지 않는 판정 함수들이다
-    "ask_first": ("approval/gate.py", ("check_all_command_guards", "_run_approval_gate"),
-                  "_unattended_contexts", "is_ask"),
+    # 켜는 함수, 환경 이름, 그 함수를 gateway 기동에서 부르는 함수다
+    "exec_ask": ("gateway/run_bootstrap.py", "_start_gateway_own_process_env", "HERMES_EXEC_ASK", "_start_gateway_runtime"),
+    # ask 문맥에서는 unattended 모드를 보지 않는 판정 함수들이다. 셸 판정은 첫 함수가 하고 `check_all_command_guards` 가 부른다
+    "ask_first": ("approval/gate.py",
+                  (("_command_guards", "_unattended_contexts"), ("_run_approval_gate", "_unattended_scan")), "is_ask"),
+    # `_unattended_scan` 이 unattended 문맥을 읽는 함수를 부른다
+    "scan": ("approval/gate.py", "_unattended_scan", "_unattended_contexts"),
     # is_ask 를 그 환경 변수에서 계산하는 함수다
     "ask_source": ("approval/gate.py", "_presence", "is_ask", "HERMES_EXEC_ASK"),
     # _unattended_contexts 를 부르는 함수 전부다. 첫 칸은 대표 정의 위치이며 호출을 찾는 범위는 tools, agent, gateway 전체다.
     # 늘면 그 함수가 ask 문맥을 먼저 보는지 확인하고 더한다
     "callers": ("approval/gate.py", "_unattended_contexts",
-                frozenset({"check_all_command_guards", "_run_approval_gate", "check_execute_code_guard"})),
+                frozenset({"_command_guards", "_unattended_scan", "check_execute_code_guard"})),
+    # _unattended_scan 을 부르는 함수 전부다. 문맥을 읽는 길이 하나 더 생긴 것이라 같은 방식으로 본다
+    "scan_callers": ("approval/gate.py", "_unattended_scan",
+                     frozenset({"_run_approval_gate", "check_execute_code_guard"})),
     # 컨테이너 예외를 unattended 판정보다 먼저 보는 execute_code 판정이다
     "execute_code": ("approval/gate.py", "check_execute_code_guard",
                      "_should_skip_container_guards", "_unattended_contexts"),
@@ -372,6 +380,8 @@ SANDBOX_APPROVAL = {
     "valid_modes": "_VALID_MODES",
     "guards": ("approval/gate.py", "check_all_command_guards", "_run_approval_gate", "_approved",
                "_should_skip_container_guards"),
+    # 위 셸 판정이 부르는 함수다. 실제 판정은 `_command_guards` 가 하고, 설정으로 바꿀 수 없는 차단은 `_floor_verdict` 가 먼저 본다
+    "guard_helpers": ("_command_guards", "_floor_verdict"),
 }
 
 # mode=off 가 영향을 주는 호출자를 출처와 함께 확인한다. 새 실행 경로가 생기면 권한 경계를 다시 본다.
@@ -384,15 +394,14 @@ SANDBOX_APPROVAL_CALLERS = {
         ("hermes_cli/approvals_test.py", "evaluate_command"),
         ("hermes_cli/cli_session_mixin.py", "_show_session_status"),
         ("approval/gate.py", "_run_approval_gate"),
-        ("approval/gate.py", "check_all_command_guards"),
-        ("approval/gate.py", "check_dangerous_command"),
+        ("approval/gate.py", "_command_guards"),
         ("approval/gate.py", "check_execute_code_guard"),
         ("approval/gate.py", "is_approval_bypass_active_for_session"),
         ("tui_gateway/agent_factory.py", "_load_approval_mode"),
     }),
     "is_approval_bypass_active": frozenset({
         ("agent/codex_runtime.py", "_ensure_codex_session"),
-        ("tools/mcp/handlers.py", "_trust_granted"),
+        ("tools/mcp/policy.py", "_trust_granted"),
     }),
     "is_approval_bypass_active_for_session": frozenset({
         ("hermes_cli/cli_session_mixin.py", "_show_session_status"),
@@ -478,24 +487,56 @@ TOOL_GUARD_SAFE_TOOLSETS = {
 TOOL_GUARD_BRIDGE = ("tools/tool_search_catalog.py", "BRIDGE_TOOL_NAMES", frozenset({"tool_search", "tool_describe", "tool_call"}))
 # 코드 실행 안의 도구 호출이 session 을 달고 `handle_function_call` 을 부르는 자리다.
 TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
+# 위 두 곳이 부르는 함수다. 받은 식별 칸을 그대로 `handle_function_call` 에 넘긴다.
+TOOL_GUARD_CODE_DISPATCH = ("tools/code_execution_rpc.py", "dispatch_sandbox_call")
 
+
+# fos-ctx 가 import 하는 Hermes 모듈과 이름이다. plugin 검사는 이 표가 코드와 같은지 보고,
+# 소스 계약 테스트는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다.
+FOS_CTX_IMPORTS = {
+    "agent.delegation_context": ("is_delegated_child_context",),
+    "agent.file_safety": ("write_approval_key",),
+    "agent.secret_scope": ("get_secret",),
+    "approval.detection.patterns": ("detect_dangerous_command",),
+    "gateway.session_context": ("get_session_env",),
+    "gateway.status": ("get_running_pid",),
+    "hermes_constants": ("get_default_hermes_root", "get_hermes_home", "reset_hermes_home_override",
+                         "set_hermes_home_override"),
+    "plugins.web.firecrawl.provider": ("_FIRECRAWL_CLOUD_API_URL", "_extract_scrape_payload"),
+    "plugins.web.keyless_mcp": ("keyless_enabled", "provider_tier"),
+    "providers": ("get_provider_profile", "provider_source", "refresh_bound_home"),
+    "terminal_backends.terminal_scope": ("get_terminal_scope",),
+    "tools.builtin.files.guards": ("_resolved_or_raw",),
+    "tools.builtin.files.tool": ("_collect_v4a_header_paths",),
+    "tools.web_tools_extract": ("_validate_extract_urls",),
+    "tools.website_policy": ("check_website_access",),
+    "utils.url_safety": ("async_is_safe_url",),
+}
+# Hermes 가 옮긴 모듈의 {새 이름: 옛 이름} 이다. fos-ctx 는 `moved_modules.moved_module` 로 새 이름을 먼저 부르고,
+# 새 이름이 없는 버전에서만 옛 이름을 쓴다. 옛 이름의 연결은 v0.27.0 에서 없어진다.
+FOS_CTX_MOVED = {
+    "approval.detection.patterns": "tools.approval_detection",
+    "terminal_backends.terminal_scope": "tools.terminal_scope",
+    "tools.builtin.files.guards": "tools.file_tools_write_guards",
+    "tools.builtin.files.tool": "tools.file_tools",
+    "utils.url_safety": "tools.url_safety",
+}
 
 # fos-ctx 가 Hermes 승인 관문(`_run_approval_gate`)이 여는 동작을 hook 에서 먼저 막는 데 기대는 지점이다(스펙 hermes-upgrade REQ5).
 # Docker profile 은 `approvals.mode: off` 로 사람 승인 대기를 없앤다.
 # fos-ctx 는 실행 공간 밖의 승인 동작과 호스트 화면 조작을 막는다.
 APPROVAL_GUARD = {
     "terminal_scope": ("terminal_backends/terminal_scope.py", "get_terminal_scope", Call()),
-    "terminal_backend_key": ("hermes_cli/config.py", "TERMINAL_CONFIG_ENV_MAP", "backend", "TERMINAL_ENV"),
+    "terminal_backend_key": ("hermes_cli/terminal_env.py", "TERMINAL_CONFIG_ENV_MAP", "backend", "TERMINAL_ENV"),
     # 셸 위험 명령 분류. fos-ctx 가 부르는 함수와, 같은 함수로 관문 대상을 고르는 Hermes 판정 함수다.
     "dangerous": ("approval/detection/patterns.py", "detect_dangerous_command", Call(positional=1)),
     "dangerous_user": ("approval/gate.py", "detect_dangerous_command"),
     # 관문을 부르는 함수와 그 동작을 fos-ctx 의 어느 막기가 맡는지다. 함수가 늘면 fos-ctx 가 그 동작을 막는지 보고 더한다.
     # `request_tool_approval` 은 plugin 의 `approve` 답에서만 불린다. fos-ctx 는 `approve` 를 돌려주지 않는다.
     # 운영의 `terminal` 은 `check_all_command_guards` 에서 판정한다. `SANDBOX_APPROVAL` 이 그 경로를 확인한다.
-    # `check_dangerous_command` 를 부르는 운영 코드는 없다(평가와 테스트만).
+    # `check_dangerous_command` 는 `_run_approval_gate` 를 직접 부르지 않고 `check_all_command_guards` 와 같은 `_command_guards` 를 쓴다.
     "gate": ("approval/gate.py", "_run_approval_gate"),
     "gate_callers": {
-        "check_dangerous_command": "terminal (운영 경로 밖)",
         "request_tool_approval": "plugin approve",
         "_check_approval_required_write": "file write",
         "_request_approval": "computer_use",
@@ -504,15 +545,15 @@ APPROVAL_GUARD = {
 # 승인이 필요한 파일 쓰기 판정이다. 함수를 읽지 못하거나 판정하지 못하면 fos-ctx 가 막는다.
 APPROVAL_WRITE_POINTS = {
     "key": ("agent/file_safety.py", "write_approval_key", Call(positional=1)),
-    "v4a": ("tools/file_tools.py", "_collect_v4a_header_paths", Call(positional=1)),
-    "resolve": ("tools/file_tools_write_guards.py", "_resolved_or_raw", Call(positional=2)),
+    "v4a": ("tools/builtin/files/tool.py", "_collect_v4a_header_paths", Call(positional=1)),
+    "resolve": ("tools/builtin/files/guards.py", "_resolved_or_raw", Call(positional=2)),
 }
 # Hermes 가 `patch` 호출의 편집 종류를 인자 모양으로 정하는 소스, 종류를 담은 클래스, 함수, V4A 본문을 받는 인자 이름이다.
 # 본문만 있으면 `mode` 없이도 V4A 패치다. fos-ctx 의 승인 guard 는 그 인자의 머리줄 경로를 검사하므로,
 # 인자 이름이나 판정이 바뀌면 비밀값 경로와 승인 경로 검사가 빠진다.
-PATCH_SHAPE = ("tools/patch_parser.py", "PatchShape", "patch_shape", "patch")
+PATCH_SHAPE = ("tools/builtin/files/v4a.py", "PatchShape", "patch_shape", "patch")
 # 플러그인 의존성 경고가 클래스 메서드 밖에서 부르는 모듈 함수다.
-PLUGIN_DEPENDENCY_HELPERS = ("missing_python_dependencies", "_missing", "_declared_requirements")
+PLUGIN_DEPENDENCY_HELPERS = ("missing_python_dependencies", "unsatisfied_python_requirements", "_declared_requirements")
 
 
 # 만든 그림 올리기가 기대는 지점이다(fos-assistant ADR-20261119 / generated-image). plugin 은 이 이름들을 import 하지 않고 동작에만 기댄다.
@@ -585,7 +626,8 @@ CONNECTOR_CREDENTIAL_POINTS = {
     # 비내장 도구는 모르는 인자 경고를 붙이지 않는다. 경고는 내장 도구의 닫힌 인자 목록에만 붙는다.
     "builtin_only_warning": ("tools/arg_validation.py", "if entry is None or not registry.is_builtin(entry):"),
     # MCP 도구 인자를 그대로 서버에 보낸다.
-    "mcp_args": ("tools/mcp/handlers.py", "server.session.call_tool(tool_name, arguments=args"),
+    "mcp_args": ("tools/mcp/handlers.py", "_call_tool_answering_input(server.session, server_name, tool_name, args,"),
+    "mcp_args_sent": ("tools/mcp/handlers.py", "session.call_tool(tool_name, arguments=args,"),
 }
 # `handle_function_call` 안에서 hook 이 도구 실행보다 먼저 돈다.
 CONNECTOR_CREDENTIAL_ORDER = ("tools/calls.py", "handle_function_call", "_pre_dispatch_guards", "_execute_tool")
@@ -600,8 +642,9 @@ MCP_RESULT_LIMIT = ("tools/results.py", "DEFAULT_MCP_RESULT_SIZE_CHARS", 50_000,
 MCP_RESULT_SIZE_CHECK = ("tools/results.py", "maybe_persist_tool_result", "len(content) <= threshold")
 
 # 로컬 실제 검증 스택의 슬롯들이 Codex 로그인 파일 한 벌을 링크로 함께 쓰며 기대는 지점이다(infra/local/README.md 「모델 계정」).
-# 로그인 잠금은 auth.json 경로의 접미사만 바꾼 이웃 파일이다. 그 이웃도 링크라 슬롯끼리 같은 파일을 잠근다.
-AUTH_STORE_LOCK = ("hermes_cli/auth.py", "_auth_store_lock", 'with_suffix(".lock")')
+# 로그인 잠금 파일을 정하는 함수와 그것을 부르는 곳이다. auth.json 이 링크면 가리키는 파일 옆의 auth.lock 을 잠근다.
+# v0.23.6 까지는 링크 자리의 auth.lock 을 열었고 그것도 같은 파일을 가리키는 링크라, 두 버전이 섞여도 같은 파일을 잠근다.
+AUTH_STORE_LOCK = ("hermes_cli/auth_store_paths.py", "store_lock_path", ("hermes_cli/auth.py", "_auth_store_lock"))
 # 원자적 저장은 링크를 따라 진짜 파일 자리에 쓰고 링크를 남긴다. 임시 파일도 진짜 파일 옆에 둔다.
 ATOMIC_PUBLISH_PATH = ("utils/files.py", "_publish_path")
 ATOMIC_WRITE = ("utils/files.py", "_atomic_write", ("mkstemp_beside", "atomic_replace"))
@@ -609,33 +652,47 @@ ATOMIC_WRITE = ("utils/files.py", "_atomic_write", ("mkstemp_beside", "atomic_re
 # 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(infra/local/local-stack.ts 의 fosMcpState).
 # 쉬게 두는 기록은 "parking" 을 쓰고, 다시 붙은 기록은 "revived" 를 쓴다.
 MCP_PARK_LOGS = (
-    "tools/mcp/server_run.py",
+    "tools/mcp/connection.py",
     (
         "failed initial connection after %d attempts, parking",
         "failed after %d reconnection attempts, parking",
     ),
 )
-MCP_REVIVE_LOG = ("tools/mcp/health.py", "MCP server '%s': revived")
+MCP_REVIVE_LOG = ("tools/mcp/connection.py", "MCP server '%s': revived")
 # 붙은 기록과 연결 실패 기록이다. 연결해 붙은 줄은 서버 이름 뒤 괄호에 전송 방식(HTTP, stdio)이 온다.
 # 스키마 캐시로 붙은 줄은 다른 파일에서 괄호에 lazy 를 쓴다. fosMcpState 는 괄호 안을 가리지 않고 읽는다.
 MCP_CONNECT_LOGS = (
-    "tools/mcp/discovery.py",
+    "tools/mcp/manager.py",
     (
         "MCP server '%s' (%s): registered %d tool(s)",
         "Failed to connect to MCP server '%s'",
     ),
 )
-MCP_LAZY_CONNECT_LOG = ("tools/mcp/registration.py", "MCP server '%s' (lazy): registered %d tool(s)")
+MCP_LAZY_CONNECT_LOG = ("tools/mcp/handlers.py", "MCP server '%s' (lazy): registered %d tool(s)")
+
+# Control Plane 이 연결마다 목록 변경 알림을 보내며 기대는 지점이다(McpToolListSessions).
+# 알림을 받으면 목록을 다시 읽어 같은 이름의 도구도 새 정의로 바꾼다. 재연결은 이미 등록한 도구의 정의를 바꾸지 않는다.
+MCP_LIST_CHANGED = ("tools/mcp/connection.py", {
+    "_make_message_handler": ("isinstance(payload, globals()['ToolListChangedNotification'])", "self._schedule_tools_refresh()"),
+    "_refresh_tools": ("_paginate_full_list(session.list_tools, 'tools', self.name)",
+                       "_registration._register_server_tools(self.name, self, self._config)"),
+})
+MCP_RECONNECT_KEEPS_TOOLS = ("tools/mcp/connection.py", "_register_discovered_tools_if_needed", "if self._registered_tool_names:")
+# 알린 뒤 목록을 다시 읽기를 기다리는 시간(60초)이 이 기본 간격보다 짧아야 keepalive 를 알림의 답으로 잘못 보지 않는다.
+MCP_KEEPALIVE_SECONDS = ("tools/mcp/models.py", "_DEFAULT_KEEPALIVE_INTERVAL", 180)
 
 # 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
-ACCOUNT_STATUS_VALUES = ("agent/credential_pool.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
+ACCOUNT_STATUS_VALUES = ("agent/credential_pool/entries.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
 ACCOUNT_LIMIT_RECORD = (
-    "agent/credential_pool.py",
+    "agent/credential_pool/pool.py",
     "_mark_exhausted",
-    {"last_status_at": "time.time()", "last_error_reset_at": "normalized_error.get('reset_at')"},
+    {"last_status_at": "time.time()", "last_error_reset_at": "reset_at"},
 )
+# 위 `reset_at` 을 만드는 함수다. provider 가 알려 준 시각을 쓰고, 일시적 제한으로 본 것은 먼 시각을 버릴 수 있다.
+ACCOUNT_LIMIT_RESET_SOURCE = (
+    "agent/credential_pool_errors.py", "bench_fields", 'normalized_error.get(\'reset_at\')')
 ACCOUNT_LIMIT_FIELDS = (
-    "agent/credential_pool.py", "PooledCredential", ("last_status", "last_status_at", "last_error_reset_at"))
+    "agent/credential_pool/entries.py", "PooledCredential", ("last_status", "last_status_at", "last_error_reset_at"))
 ACCOUNT_POOL_WRITE = (
     "hermes_cli/auth.py",
     "write_credential_pool",

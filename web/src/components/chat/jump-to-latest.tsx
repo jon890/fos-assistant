@@ -23,7 +23,8 @@ export function JumpToLatest({
       aria-label={hasNewMessage ? undefined : "최근 대화로"}
       title={hasNewMessage ? undefined : "최근 대화로"}
       className={cn(
-        "absolute bottom-3 left-1/2 -translate-x-1/2",
+        // 대화 안에서 한 겹 올린 단추 줄(z-1)보다 위에 둔다. 입력창의 스킬 목록은 같은 층이고 뒤에 그려져 이 단추를 덮는다.
+        "absolute bottom-3 left-1/2 z-10 -translate-x-1/2",
         "rounded-full border border-border bg-background shadow-float",
         hasNewMessage
           ? "min-h-11 px-3 py-1.5 text-xs"

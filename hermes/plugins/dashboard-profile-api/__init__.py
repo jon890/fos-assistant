@@ -16,7 +16,6 @@ profile 관리 경로는 등록돼 있지 않다.
 | `POST /api/profiles` | profile 을 만든다. `profiles.py` 의 「만든 자리에서 설정 틀을 쓴다」 를 거친다 |
 | `DELETE /api/profiles/<이름>` | 관리 표식이 있는 profile 을 지운다 |
 | `PUT /api/env` | 그 profile 의 `.env` 에 정해 둔 key 한 줄을 쓴다 |
-| `DELETE /api/env` | 관리 profile 의 플러그인 칸 key 만 지운다 |
 | `GET /api/connectors/catalog` | 운영 목록에 있고 검증을 통과한 플러그인의 manifest 를 낸다. `schema` 와 도구마다의 위험도와 승인 방식(`tools`)을 함께 낸다 |
 | `POST /api/connectors/<id>/call` | Control Plane 이 본문에 넣은 값으로 그 플러그인의 선택지 도구나 확인 도구를 한 번 부른다 |
 | `POST /api/connectors/<id>/execute` | Control Plane 이 승인한 호출을 그 profile 의 값과 받은 인자로 한 번 실행한다 |
@@ -66,7 +65,7 @@ try:
     import yaml
 except ModuleNotFoundError as exc:
     raise RuntimeError(
-        "dashboard-profile-api에는 PyYAML==6.0.3이 필요하다. "
+        "dashboard-profile-api에는 PyYAML==6.0.4이 필요하다. "
         "상류 경고가 안내하는 `hermes pm repair`에 기대지 말고 이미지 빌드에 PyYAML을 넣는다"
     ) from exc
 
@@ -152,7 +151,6 @@ from .connector_manifest import (
     _connector_catalog,
     _connector_catalog_response,
     _connector_command,
-    _connector_env_keys,
     _connector_errors,
     _connector_fields,
     _connector_manifest,
@@ -204,20 +202,14 @@ from .connector_schema import VAULT_ID_RE
 
 from .connector_vault import (
     CONNECTOR_VAULT_DIR,
-    _count_vault_leftovers,
     _field_values,
-    _remove_vault_files,
     _vault_dir,
 )
 
 from .connector_binding_migration import _migrate_bindings, _migrate_connectors
 from .product_page_toolset import _migrate_product_page_toolset
 
-from .env import (
-    _check_env_delete,
-    _check_env_update,
-    _operator_env_ignored,
-)
+from .env import _check_env_update
 
 from .judge_profile import JUDGE_TEMPLATE_PATH, _apply_judge_template, _judge_readiness_response
 from .common import _write_managed_marker
@@ -352,7 +344,7 @@ def register(ctx) -> None:
         )
         return
 
-    # 보관 파일과 붙은 로컬 바인딩을 옮기고 상품 페이지 toolset 을 web 에 맞춘다. 경로를 감싸기 전이라 요청과 겹치지 않고, 실패해도 기동은 잇는다.
+    # 붙은 로컬 바인딩의 중계 정의를 맞추고 상품 페이지 toolset 을 web 에 맞춘다. 경로를 감싸기 전이라 요청과 겹치지 않고, 실패해도 기동은 잇는다.
     _migrate_connectors()
     _migrate_product_page_toolset()
 

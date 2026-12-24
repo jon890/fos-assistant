@@ -452,8 +452,8 @@ test("에이전트 상세", async ({ page }) => {
     .getByRole("button", { name: "저장" })
     .click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  // 진행 중인 전환은 `shot` 이 끝 모양으로 넘겨 찍으므로 기다리지 않는다.
   await page.mouse.move(0, 0);
-  await page.waitForTimeout(500);
   await shot(page, "tour-06-agent");
 });
 

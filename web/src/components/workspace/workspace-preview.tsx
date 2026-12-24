@@ -95,13 +95,13 @@ function PreviewBody({
   if (kind === "html") {
     return (
       // 에이전트가 만든 HTML 은 제 배경을 적지 않는 일이 많다. 어두운 테마에서도 글이 읽히도록 흰 바탕에 띄운다.
-      // 에이전트가 만든 HTML 은 흰 바탕을 전제로 하므로 토큰이 아니라 bg-white 를 그대로 둔다.
       <iframe
         key={path}
         title={name}
         sandbox={FRAME_SANDBOX}
         src={fileUrl(path)}
         data-testid="workspace-frame"
+        // oxlint-disable-next-line fos/theme-colors -- 에이전트가 만든 HTML 은 흰 바탕을 전제로 한다
         className="min-h-0 w-full flex-1 border-0 bg-white"
       />
     );

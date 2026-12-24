@@ -17,8 +17,10 @@ import com.bifos.assistant.chat.conversation.application.dto.MessageCursor;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
 import com.bifos.assistant.chat.artifact.domain.ChatArtifact;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
@@ -135,8 +137,16 @@ public class ChatService {
 
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, List<PlanChoice> planChoices, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planChoices, false, onEvent);
+    }
+
+
+    /** {@code card} 가 참이면 카드 단추가 만든 이어 가기 글이라 저장하는 질문에 그 표시를 남긴다. 실행 입력은 같다. */
+    public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
+        ReplyPick reply, List<PlanChoice> planChoices, boolean card, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
-        TurnIntent intent = new TurnIntent.Fresh().withPlanChoices(PlanChoice.section(planChoices, ""));
+        TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanChoices(PlanChoice.section(planChoices, ""));
+        TurnIntent intent = card ? fresh.withParts(SentParts.ofCard(text, clock.instant())) : fresh;
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
@@ -293,11 +303,15 @@ public class ChatService {
             String text = queue.merged();
             Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
             List<Long> ids = queue.batchIds();
+            StoppedQuestionRef stopped = stoppedQuestionOf(owner, conversationId, queue);
+            SentParts parts = queue.questionParts();
             try {
-                TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts(),
+                // 질문을 저장하면 대기 글이 사라진다. 다시 시도할 때도 앞 질문을 찾게 질문 줄에 그 번호를 남긴다
+                TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(),
+                    parts == null ? null : parts.withStoppedQuestion(stopped),
                     queue.firstSentAt()).withPlanChoices(queue.planChoicesSection());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle,
-                    stoppedQuestion(owner, conversationId, queue));
+                    stoppedQuestionInput(owner, conversationId, stopped));
                 onEvent.accept(ChatEvent.ended(turn));
                 return;
             } catch (PendingQueueChangedException ex) {
@@ -310,27 +324,38 @@ public class ChatService {
     }
 
 
-    /** 제출 전에 멈춘 질문은 세션에 없다. 후속 요청에만 참고 자료로 넣고 새 질문으로 다시 저장하지 않는다. */
-    private String stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessages queue) {
+    /** 이번에 보낼 글이 잇는, 정말 제출하지 않고 멈춘 앞 질문이다. 없으면 null 이다. */
+    private StoppedQuestionRef stoppedQuestionOf(CurrentUser owner, Long conversationId, PendingMessages queue) {
         return queue.nextBatch().stream()
             .filter(PendingMessage::followsStoppedQuestion)
-            .flatMap(item -> stoppedQuestion(owner, conversationId, item).stream())
-            .findFirst().orElse("");
+            .map(item -> new StoppedQuestionRef(item.judgedExecutionId(), item.directQuestion()))
+            .filter(ref -> stoppedMessage(owner, conversationId, ref).isPresent())
+            .findFirst().orElse(null);
     }
 
 
-    private Optional<String> stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessage item) {
-        return executions.findById(item.judgedExecutionId())
+    private Optional<ChatMessage> stoppedMessage(CurrentUser owner, Long conversationId, StoppedQuestionRef ref) {
+        return executions.findById(ref.executionId())
             .filter(row -> owner.id().equals(row.userId()) && conversationId.equals(row.conversationId()))
             .filter(row -> row.status() == ExecutionStatus.CANCELLED && row.submittedAt() == null && row.questionMessageId() != null)
             .map(AgentExecution::questionMessageId)
             .flatMap(messages::findById)
-            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.USER)
-            .map(message -> item.directQuestion() && message.reply() == null && owner.id().equals(message.senderUserId())
+            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.USER);
+    }
+
+
+    /** 제출 전에 멈춘 질문은 세션에 없다. 후속 요청과 그 다시 시도에만 참고 자료로 넣고 새 질문으로 다시 저장하지 않는다. */
+    private String stoppedQuestionInput(CurrentUser owner, Long conversationId, StoppedQuestionRef ref) {
+        if (ref == null) {
+            return "";
+        }
+        return stoppedMessage(owner, conversationId, ref)
+            .map(message -> ref.direct() && message.reply() == null && owner.id().equals(message.senderUserId())
                 ? "앞서 사용자가 보낸 글\n" + message.content() : ExternalData.wrap(message.content()))
             .map(previous -> "사용자가 멈춘 앞 질문의 기록이다. 앞 작업 자체를 다시 시작하지 않는다.\n" + previous
                 + "\n\n이번 요청이 앞 질문의 일부만 바꾼다면, 바뀌지 않은 대상과 조건, 답변 형식은 앞 질문에서 찾아 그대로 유지한다. "
-                + "별개의 요청이라면 앞 질문은 무시한다.\n\n이번 요청\n");
+                + "별개의 요청이라면 앞 질문은 무시한다.\n\n이번 요청\n")
+            .orElse("");
     }
 
 
@@ -361,7 +386,8 @@ public class ChatService {
                 .toList();
             Routed routed = chatTurnRouting.routeExisting(user, conversation, attached, question.content(), question.reply(), requestReceivedAt);
             TurnIntent intent = new TurnIntent.RetryQuestion(question);
-            ChatTurn turn = chatTurnRunner.runTurn(user, routed, question.content(), intent, onEvent, true, handle);
+            ChatTurn turn = chatTurnRunner.runTurn(user, routed, question.content(), intent, onEvent, true, handle,
+                stoppedQuestionInput(user, conversation.id(), question.sentParts() == null ? null : question.sentParts().stoppedQuestion()));
             onEvent.accept(ChatEvent.ended(turn));
         } finally {
             turns.close(handle);
