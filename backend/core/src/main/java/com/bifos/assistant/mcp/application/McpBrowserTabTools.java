@@ -28,7 +28,6 @@ import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserClickReplies;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
-import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.browser.domain.WriteClickNames;
@@ -125,7 +124,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final RunWorkLogs runWorkLogs;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
-    private final EarlierLoginCards earlierLogins;
     private final LoginScreenGuard loginGuard;
     private final BriefingBrowserScope briefingScope;
     private final McpBrowserClicks clicks;
@@ -333,7 +331,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> read(McpCaller caller, String tabId) {
-        earlierLogins.tabUsed(caller.originExecution(), tabId);
         return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root, null)));
     }
 
@@ -443,7 +440,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> screenshot(McpCaller caller, String tabId) {
-        earlierLogins.tabUsed(caller.originExecution(), tabId);
         return scoped(caller, true, root -> ready(caller).orElseGet(() -> screenshotPage(caller, tabId, root)));
     }
 
@@ -498,7 +494,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps, boolean handoff) {
-        earlierLogins.tabUsed(caller.originExecution(), tabId);
         return runTool(caller, ACT, () -> ready(caller).orElseGet(() -> actPage(caller, tabId, steps, handoff, false, false, null)));
     }
 
@@ -776,10 +771,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 briefingScope.read(root, caller, screen.tabId(), read.site());
             }
         }
-        if (read.status() == PageReadStatus.OK) {
-            // 로그인 화면이면 앞 turn 의 카드를 이어받지 않고 이 turn 의 카드를 띄우게 먼저 닫는다
-            earlierLogins.siteUsed(caller.originExecution(), read.site());
-        }
         if (read.status() != PageReadStatus.OK) {
             // 공개 웹 주소가 아니라서 읽지 못했을 때만 아직 아무 주소도 열지 않은 빈 화면인지 묻는다. 읽기가 성공하는 길에서는 묻지 않는다
             Optional<Map<String, Object>> blank = read.status() != PageReadStatus.NON_PUBLIC_ADDRESS ? Optional.empty()
@@ -806,7 +797,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     public Map<String, Object> click(McpCaller caller, String tabId, String ref) {
-        earlierLogins.tabUsed(caller.originExecution(), tabId);
         Optional<Map<String, Object>> paymentHeld = actPlan.paymentHeld(caller);
         if (paymentHeld.isPresent()) {
             return paymentHeld.get();
@@ -861,7 +851,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return exhausted.get();
             }
         }
-        Optional<Map<String, Object>> off = off(caller, url);
+        Optional<Map<String, Object>> off = off(caller);
         if (off.isPresent()) {
             return off.get();
         }
@@ -994,12 +984,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private Optional<Map<String, Object>> off(McpCaller caller, String address) {
+    private Optional<Map<String, Object>> off(McpCaller caller) {
         AgentControlStatus status = control.status(caller.user());
         if (status.allowed()) {
-            if (address != null) {
-                earlierLogins.siteUsed(caller.originExecution(), address);
-            }
             if (tabs.loginInProgress(caller.browserKey()) && !tabs.awaitLoginReleased(caller.browserKey())) {
                 return Optional.of(actPlan.loginInProgress());
             }
@@ -1010,7 +997,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Optional<Map<String, Object>> ready(McpCaller caller) {
-        return off(caller, null).or(() -> start(caller));
+        return off(caller).or(() -> start(caller));
     }
 
 
