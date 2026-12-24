@@ -107,13 +107,7 @@
 
 ## 설계
 
-아직 하지 않았다. technical-design 이 아래를 정한다.
-
-- 종류를 저장하는 칸. 새 테이블을 만들지 않고 기억 줄에 둔다. 칸을 더하는 마이그레이션이 필요하다.
-- 종류 목록을 두는 자리. Control Plane 이 커리어 플러그인의 이름으로 갈라지지 않게 한다([rule-65](../../../code-rules/rule-65.md)).
-- 종류로 찾고 붙이는 도구의 인자와 결과, 결과가 많을 때 이어 읽는 방법. 저장과 저장하지 않음을 가르는 결과의 모양도 정한다.
-- 역할 선호 문서 없이 실행기를 돌리는 방법. 가정이 저장된 분석의 기준 버전을 바꿔, 확정된 선호로 만든 분석과 섞이지 않게 한다(REQ9).
-- 품질 묶음 문항. 종류로 모으기, 문서 없이 추천하기, 저장과 고치기, 저장 실패의 네 칸을 실제 모델로 반복해 확인한다.
+[기술 설계](design.md) 가 종류의 저장과 목록, 도구 계약, 저장 결과, 실행기의 기준 버전, 품질 문항과 PR 순서를 갖는다.
 
 ## 미결정
 
@@ -127,6 +121,6 @@
 
 | 결정 | 종류 | ADR | 함께 고칠 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2 | domain-policy | ADR 없음. 종류를 어디에 고정할지는 technical-design 이 정하며 ADR 이 필요한지 본다 | [개인 지식 그래프 스펙](../../proactive/personal-knowledge/spec.md) DECISION3 에 예외를 적었다 |
+| DECISION1, DECISION2 | domain-policy | [ADR-20261225 / career-document-kinds](../../../adr/ADR-20261225-career-document-kinds.md) 가 목록을 두는 자리를 정한다 | [개인 지식 그래프 스펙](../../proactive/personal-knowledge/spec.md) DECISION3 에 예외를 적었다 |
 | DECISION3, DECISION12 | domain-policy | ADR 없음 | [커리어 근거 스펙](../../connectors/career-evidence/spec.md) 의 REQ5, DECISION13, DECISION28 과 커리어 스킬. 구현 PR 이 고친다 |
 | DECISION13 | domain-policy | [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) 의 예외다. 개정 줄은 구현 PR 이 단다 | [기억 저장 기준 스펙](../memory-capture-rules/spec.md) 머리에 예외를 적었다 |

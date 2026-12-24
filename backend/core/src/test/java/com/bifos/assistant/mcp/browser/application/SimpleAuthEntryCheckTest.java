@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -66,12 +67,14 @@ class SimpleAuthEntryCheckTest {
 
     private void screen(Map<String, Object> element) {
         PageRead read = new PageRead(PageReadStatus.OK, "www.example.com", "로그인", "", false, List.of(element), false, "");
-        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
     }
 
 
     private void verdict(ScreenVerdict verdict) {
-        when(pages.screen(7L, 31L, 30L, TAB, false, List.of("e2")))
+        BrowserKey browserKey = caller.browserKey();
+        when(pages.screen(browserKey, 31L, 30L, TAB, false, List.of("e2")))
             .thenReturn(new LoginScreenCheck(verdict, "https://www.example.com/login", true, "example.com"));
     }
 
@@ -133,7 +136,8 @@ class SimpleAuthEntryCheckTest {
     @Test
     @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 일반 거절로 바꾸지 않고 그 오류를 그대로 던져 도구가 까닭을 알리게 한다")
     void rethrowsHumanHeld() {
-        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
         assertThatThrownBy(() -> check.check(caller, TAB, "e2")).isInstanceOf(ApiException.class);
     }
@@ -158,7 +162,7 @@ class SimpleAuthEntryCheckTest {
 
             assertThat(text(check.check(caller, TAB, "e2").refusal().orElseThrow())).contains(SimpleAuthEntryCheck.REFUSED, "사람만 할 요소");
         }
-        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
+        verify(pages, never()).screen(any(), anyLong(), anyLong(), anyString(), anyBoolean(), any());
     }
 
 
@@ -194,13 +198,14 @@ class SimpleAuthEntryCheckTest {
     @DisplayName("지금 화면이 다른 탭이거나 요소가 없거나 플러그인이 맡는 화면이면 받지 않는다")
     void refusesWhenScreenDoesNotMatch() {
         PageRead read = new PageRead(PageReadStatus.OK, "www.example.com", "로그인", "", false, List.of(element("button", "간편인증", Map.of())), false, "");
-        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenReturn(new ScreenRead("T2", read, null));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T2", read, null));
         assertThat(check.check(caller, TAB, "e2").refusal()).isPresent();
 
-        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, "plugin-a"));
+        when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenReturn(new ScreenRead(TAB, read, "plugin-a"));
         assertThat(check.check(caller, TAB, "e2").refusal()).isPresent();
 
-        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
+        when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
         assertThat(check.check(caller, TAB, "e9").refusal()).isPresent();
     }
 }

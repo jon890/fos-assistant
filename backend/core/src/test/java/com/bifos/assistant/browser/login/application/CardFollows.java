@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.dto.LoginCardTick;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -22,7 +23,7 @@ final class CardFollows {
         }
         LoginCardFollow follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
         for (int i = 0; i < MAX_TICKS; i++) {
-            LoginCardTick seen = follow.tick(userId, key);
+            LoginCardTick seen = follow.tick(browser(userId), key);
             if (seen.kind() == LoginCardTick.Kind.GONE) {
                 return state;
             }

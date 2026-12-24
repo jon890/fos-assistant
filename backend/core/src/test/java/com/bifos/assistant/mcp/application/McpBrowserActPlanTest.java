@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -125,7 +126,8 @@ class McpBrowserActPlanTest {
         assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, false, log).orElseThrow()))
             .contains("payment_popup", "done");
         var scope = caller(7L).browserTabScope();
-        Mockito.verify(acts).dismissPaymentPopup(7L, view, "e3", log, scope);
+        BrowserKey browserKey = caller(7L).browserKey();
+        Mockito.verify(acts).dismissPaymentPopup(browserKey, view, "e3", log, scope);
     }
 
 
