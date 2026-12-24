@@ -13,9 +13,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: version-automerge-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: false
+# 묶음(concurrency)을 두지 않는다. 취소되거나 실패한 CI 의 건너뛸 실행이 기다리던 정상 실행을 밀어낼 수 있다.
+# 겹쳐 돌아도 머지한 PR 은 열린 PR 목록에 없고, 확인한 커밋이 head 가 아니면 머지하지 않는다.
 
 jobs:
   merge:

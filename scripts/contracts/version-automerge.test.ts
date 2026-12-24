@@ -101,6 +101,9 @@ function moveMain(repo: Repo, files: Record<string, string>): void {
 type Options = {
   actor?: string;
   author?: string;
+  committer?: string;
+  /** 봇이 연 PR 의 head 저장소. */
+  headRepository?: string;
   draft?: boolean;
   prHead?: string;
   /** 이미 남긴 댓글의 번호. */
@@ -138,12 +141,15 @@ function judge(repo: Repo, options: Options = {}) {
             user: { login: BOT },
             head: {
               sha: options.prHead ?? headSha,
-              repo: { full_name: REPOSITORY },
+              repo: { full_name: options.headRepository ?? REPOSITORY },
             },
           },
         ]);
       if (args[1]?.includes("/commits/"))
-        return JSON.stringify([options.author ?? BOT, BOT]);
+        return JSON.stringify([
+          options.author ?? BOT,
+          options.committer ?? BOT,
+        ]);
       if (args.includes("--paginate")) return options.commentId ?? "";
       if (args[1] === "merge" && options.mergeFails) throw new Error("405");
       return "";
@@ -254,6 +260,9 @@ test("커밋을 만든 계정이나 CI 를 시작한 계정이 봇이 아니면 
   apply(repo, "contract-version");
   repo.commit("버전");
   assertRefused(judge(repo, { author: "someone" }), /봇이 만들지 않은 커밋/);
+  // 작성자는 누구나 봇으로 적을 수 있다. 커미터만 사람이어도 막는다.
+  repo.git("switch", "-q", "contract-version");
+  assertRefused(judge(repo, { committer: "someone" }), /봇이 만들지 않은 커밋/);
   repo.git("switch", "-q", "contract-version");
   assertRefused(judge(repo, { actor: "someone" }), /봇이 아닌 계정/);
 });
@@ -276,6 +285,15 @@ test("CI 뒤에 새 커밋이 올라왔거나 Draft 면 아무것도 쓰지 않�
     assert.equal(outcome.action, "skipped");
     assert.deepEqual(writes, []);
   }
+});
+
+test("다른 저장소에서 온 PR 은 봇이 열었어도 아무것도 쓰지 않는다", (context) => {
+  const repo = repository(context);
+  apply(repo, "contract-version");
+  repo.commit("버전");
+  const { outcome, writes } = judge(repo, { headRepository: "fork/repo" });
+  assert.equal(outcome.action, "skipped");
+  assert.deepEqual(writes, []);
 });
 
 test("까닭을 다시 남길 때는 앞 댓글을 고쳐 쓴다", (context) => {
@@ -314,4 +332,6 @@ test("workflow 는 PR 코드를 받지 않고 기본 브랜치의 스크립트�
     /workflow_run\.head_repository\.id == github\.event\.repository\.id/,
   );
   assert.doesNotMatch(text, /--admin/);
+  // 묶음을 두면 건너뛸 실행이 기다리던 정상 실행을 취소한다.
+  assert.doesNotMatch(text, /^ *concurrency:/m);
 });
