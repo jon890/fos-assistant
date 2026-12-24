@@ -238,11 +238,11 @@ public class HandoffButtons {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
-            : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.DONE;
+            : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : unconfirmed ? HandoffOutcome.DONE_UNCONFIRMED : HandoffOutcome.DONE;
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
-        if (closed == HandoffOutcome.DONE && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
+        if (HandoffOutcome.continues(closed) && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
             String siteReference = siteNames.reference(action);
             String text = screenNote.map(note -> "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note
@@ -263,7 +263,7 @@ public class HandoffButtons {
             return HandoffCloseView.of(loginContinuation.resume(request));
         }
         // 이어 가는 글이 새 turn 을 열 때까지 그 일의 브라우저 차례 자리를 붙잡는다(browser-lock 설계의 「카드를 닫기 전의 표시」)
-        Optional<String> held = closed == HandoffOutcome.DONE ? loginTurns.hold(user.id(), action.originExecutionId()) : Optional.empty();
+        Optional<String> held = HandoffOutcome.continues(closed) ? loginTurns.hold(user.id(), action.originExecutionId()) : Optional.empty();
         if (!handoffs.close(action, false, closed)) {
             held.ifPresent(key -> loginTurns.release(user.id(), key));
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);

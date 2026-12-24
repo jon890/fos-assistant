@@ -507,7 +507,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         // 이 넘기기도 닫히고 그만둔 카드면 따라가기가 풀리게 한다
         Optional<ConnectorAction> closed = actions.findById(leader.id()).filter(now -> now.handoff() != null && now.handoff().closedAt() != null);
         if (closed.isPresent()) {
-            if (closed.get().handoff().outcome() == HandoffOutcome.DONE) {
+            if (HandoffOutcome.continues(closed.get().handoff().outcome())) {
                 // 앞 카드가 닫히며 한 탭 새로 고침도 이 탭의 기록보다 먼저 지나갔다. 옛 로그인 화면으로 이어 가지 않게 여기서 새로 고친다
                 site.ifPresent(found -> waits.reloadLate(BrowserTurnKeys.browser(origin), found));
             }

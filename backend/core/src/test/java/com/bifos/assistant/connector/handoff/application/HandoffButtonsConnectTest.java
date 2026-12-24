@@ -129,6 +129,8 @@ class HandoffButtonsConnectTest {
         ArgumentCaptor<LoginContinuationRequest> request = ArgumentCaptor.forClass(LoginContinuationRequest.class);
         verify(continuation).resume(request.capture());
         assertThat(request.getValue().text()).contains(HandoffButtons.LOGIN_UNCONFIRMED).doesNotContain(HandoffNeed.LOGIN.done());
+        request.getValue().close().getAsBoolean();
+        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE_UNCONFIRMED));
     }
 
 
