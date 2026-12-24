@@ -159,6 +159,56 @@ test("멈추기와 다시 켜기가 배지를 바꾼다", async ({ page }) => {
   await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
 });
 
+test("화면을 연 뒤 다른 곳에서 시각이 바뀌면 이름만 고친 저장을 거절하고 쓰던 글을 남긴다", async ({
+  page,
+}) => {
+  const id = await createTaskByApi(page, "아침 요약");
+  await page.goto(`/tasks/${id}`);
+  const title = page.getByLabel("이름", { exact: true });
+  await expect(title).toHaveValue("아침 요약");
+  const opened = (await (
+    await page.request.get(`/api/tasks/${id}`)
+  ).json()) as { contentHash: string };
+  const moved = await page.request.put(`/api/tasks/${id}`, {
+    data: {
+      title: "아침 요약",
+      instruction: "오늘 할 일을 정리해 줘",
+      schedule: { type: "CRON", cron: "0 7 * * *" },
+      baseHash: opened.contentHash,
+    },
+  });
+  expect(moved.ok()).toBeTruthy();
+
+  // 멈추기로 화면이 최신 작업을 다시 받아도 폼은 연 때의 값으로 저장을 판정해야 한다.
+  await page.getByRole("button", { name: "멈추기" }).click();
+  await expect(page.getByText("멈춤", { exact: true })).toBeVisible();
+  await title.fill("고친 이름");
+  await page.getByRole("button", { name: "저장" }).click();
+
+  await expect(page.locator("form").getByRole("alert")).toHaveText(
+    "그사이 작업이 바뀌었어요. 쓰던 내용을 복사하고 화면을 새로 고쳐 주세요.",
+  );
+  await expect(title).toHaveValue("고친 이름");
+  const stored = (await (
+    await page.request.get(`/api/tasks/${id}`)
+  ).json()) as { title: string; schedule: { cron: string } };
+  expect(stored.title).toBe("아침 요약");
+  expect(stored.schedule.cron).toBe("0 7 * * *");
+});
+
+test("이어서 두 번 고쳐 저장할 수 있다", async ({ page }) => {
+  const id = await createTaskByApi(page, "아침 요약");
+  await page.goto(`/tasks/${id}`);
+  const title = page.getByLabel("이름", { exact: true });
+  for (const next of ["첫 이름", "둘째 이름"]) {
+    await title.fill(next);
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(
+      page.getByRole("heading", { name: next, exact: true }),
+    ).toBeVisible();
+  }
+});
+
 test("지우기를 확인하면 목록에서 사라진다", async ({ page }) => {
   const id = await createTaskByApi(page, "지울 작업");
   await page.goto(`/tasks/${id}`);

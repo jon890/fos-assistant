@@ -262,6 +262,9 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 부르는 쪽은 넘기기 종류와 탭, 알림 본문(`HandoffNotice`)만 정한다. 넘기기를 여는 하위 기능(`action`, `approval`, `handoff`, `browserlock`) 가운데 `action` 이 가장 아래라 여기에 둔다.
 알림 없이 넘기기만 적는 곳은 지금처럼 승인 줄에 직접 적는다. 준비 중 예상 밖 화면의 멈춤 카드, 직접 결제와 결제 뒤 탭 확인, 연결 카드를 로그인 카드로 바꾸기가 그렇다.
 
+넘기기 종류마다 다른 글과 규칙(제목, 마침 글, 그만둔 글, 이어 가는 길, 비서가 스스로 넘길 수 있는지, 플러그인 알림의 탭)은 `connector.action.domain.type.HandoffNeed` 한 표가 갖는다. 다른 클래스는 종류의 묶음을 따로 만들지 않고 이 표의 메서드를 부른다.
+결제 묶음이 어느 넘기기를 닫는지는 결제의 안전 규칙이라 표에 넣지 않고 `connector.approval.domain.PaymentBundleHandoffs` 가 갖는다. 마침 단추(`HandoffButtons`)와 묶음의 상태 전이(`PaymentFlows`)가 함께 읽는다.
+
 대화 카드를 그릴 자리는 `chat.conversation.application` 의 `CardPlaceMessages` 가 정한다. 승인, 넘기기, 상품 고르기, 사이트 변경, 할 일 카드 목록은 카드를 띄운 실행만 넘기고, 아래에 그릴 답을 실행 한 번 읽기로 받는다. 카드 종류를 더할 때 실행 트리를 직접 읽어 자리를 셈하지 않는다.
 대화의 주인 확인은 `ConversationAccess` 가 맡는다. 받은 답 아래나 대화 맨 아래에 카드를 놓는 규칙은 웹의 `web/src/lib/card-list.ts` 가 갖는다.
 
@@ -278,7 +281,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 5. `HermesProfileKeyStore` 가 그 profile 이름의 key 파일을 읽는다. 없으면 거기서 끝난다.
 6. `AgentRuntimes` 로 고른 런타임 구현(Hermes 는 `HermesAgentRuntime` 안의 `HttpHermesRunsClient`)이 실행을 제출하고 받은 `run_id` 를 그 자리에서 실행 줄에 적는다. 보내는 모델과 effort 는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/flow.md) 의 "모델 선택" 이 정한다.
 7. 스트림으로 오는 사건을 화면으로 중계하면서 `execution_event` 로도 옮겨 적는다.
-8. `CostEstimator` 가 토큰을 models.dev 가격표로 환산한다. 환산은 이 자리에서 한 번만 하고 쓴 가격표를 함께 적는다([ADR-004](adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md)).
+8. `CostEstimator` 가 토큰을 models.dev 가격표로 환산한다. 받은 모델 왕복이 완전하면 호출마다, 아니면 실행 전체로 환산하고 쓴 가격표를 함께 적는다. 어느 쪽인지는 `ExecutionCostSettlement` 가 고르고, 끝난 뒤에 왕복이 오면 다시 정산한다([ADR-20261224 / cost-settlement](adr/ADR-20261224-cost-settlement.md)).
 9. `ExecutionRecorder` 가 완료 기록 서비스에 위임해 4번에서 만든 줄을 끝난 상태로 갱신한다. 실패해도 그 줄은 남는다. 합계 규칙은 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/flow.md) 의 "합계와 완전성" 이 갖는다.
 
 ## 합계 질의는 다른 도메인의 엔티티를 조인해도 된다

@@ -27,6 +27,7 @@ import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
 import java.time.Instant;
@@ -183,7 +184,7 @@ class RunTraceIntakeTest {
     @DisplayName("로그인 판단 실행의 모델 왕복에는 입력과 답 없이 사용량과 시각을 기록한다")
     void recordsJudgeModelTrace() {
         ModelTraceRecord root = new ModelTraceRecord("root-1", Instant.parse("2026-12-08T00:00:00Z"),
-            new ModelTraceFacts("root-1", "a".repeat(64), "b".repeat(64), false, 1, null, 1_500L, 1_200L, 80L, 0L,
+            new ModelTraceFacts("root-1", "a".repeat(64), "b".repeat(64), false, 1, null, 1_500L, 1_200L, 80L, 0L, ModelCallExtras.UNKNOWN,
                 Instant.parse("2026-12-08T00:00:01.500Z")));
         when(modelTraces.receive(anyLong(), any(), eq(false))).thenReturn(true);
         when(judges.judgeSession(PROFILE, "root-1", "root-1")).thenReturn(true);
