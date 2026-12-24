@@ -72,6 +72,8 @@ export function useConversationSessionState({
   /** 보는 중일 때만 채운다. `observing` 을 비우는 자리에서 함께 비운다. */
   const observedTurnFilter = useRef<ObservedTurnFilter | null>(null);
   const autoTurn = useRef<AutoTurn | null>(null);
+  /** 닿지 않은 도는 turn 조회를 뒤에서 다시 묻는 차례의 번호다. 마지막 차례만 이어 묻는다(`follow-server-turn.ts`) */
+  const followAttempt = useRef(0);
   /**
    * 이 창이 보낸 turn(보내기, 다시 시도)이 도는 동안 그 turn 의 임시 식별자를 담는다.
    *
@@ -204,6 +206,7 @@ export function useConversationSessionState({
     setObserving,
     observedTurnFilter,
     autoTurn,
+    followAttempt,
     sentTurnToken,
     conversationTasks,
     drainingConversationTasks,

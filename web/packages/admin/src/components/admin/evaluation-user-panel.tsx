@@ -89,7 +89,7 @@ export function EvaluationUserPanel({
         </Notice>
       )}
       <div className="flex flex-wrap items-end gap-x-2 gap-y-3">
-        <div className="min-w-48 flex-1 space-y-1">
+        <div className="min-w-[min(100%,12rem)] flex-1 space-y-1">
           <Label htmlFor="evaluation-profile">Hermes profile</Label>
           <Input
             id="evaluation-profile"

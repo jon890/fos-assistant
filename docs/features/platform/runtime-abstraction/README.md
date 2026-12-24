@@ -20,7 +20,7 @@ ACP 구현의 계약과 배포 조건은 [설계](design.md)의 「ACP 구현」
 | 런타임 | 하는 일 |
 | --- | --- |
 | ACP 로 뜬다 | 코드를 고치지 않는다. 서버 설정 `assistant.runtime.acp.runtimes.acp` 에 띄우는 명령, 작업 디렉터리, 모델과 provider, 사진 설정을 적고 `assistant.runtime.acp.enabled` 를 켠다. 칸마다 뜻은 설계의 「띄우기와 설정」 표가 갖는다. 띄우는 곳과 로그인, 끌 기능은 설계의 「띄우기와 설정」 의 배포 조건을 따른다 |
-| ACP 로 뜨지 않는다 | `RuntimeKind` 에 값 하나와 그 런타임의 `AgentRuntime` 구현 하나를 더한다. 구현은 `acp` 처럼 `runtime` 만 기대는 새 최상위 패키지에 두고 층 순서(`TopLevelPackageOrder`)에 넣는다. rule-90 처럼 그 패키지 밖이 이 구현을 기대지 않게 막는 구조 규칙을 더하고, `docs/code-rules/` 의 규칙 문서와 목록, [backend 코드 구조](../../../../backend/docs/code-architecture.md)의 패키지 표와 층 순서 설명을 함께 고친다. `AgentRuntimeContractTest` 를 상속한 계약 테스트를 통과시킨다 |
+| ACP 로 뜨지 않는다 | `RuntimeKind` 에 값 하나와 그 런타임의 `AgentRuntime` 구현 하나를 더한다. 구현은 `acp` 처럼 `runtime` 만 기대는 새 최상위 패키지에 두고 층 순서(`TopLevelPackageOrder`)에 넣는다. rule-11 처럼 그 패키지 밖이 이 구현을 기대지 않게 막는 구조 규칙을 더하고, `docs/code-rules/` 의 규칙 문서와 목록, [backend 코드 구조](../../../../backend/docs/code-architecture.md)의 패키지 표와 층 순서 설명을 함께 고친다. `AgentRuntimeContractTest` 를 상속한 계약 테스트를 통과시킨다 |
 
 어느 쪽이든 설계의 「port 규약」 대로 답하고, 규약에 없는 차이는 부르는 쪽 분기 대신 port 에 값을 더한다.
 에이전트를 그 런타임으로 바꾸는 것은 관리자 에이전트 수정 요청(`PATCH /api/v1/admin/agents/{code}`)의 런타임 칸이다. 바꾼 뒤 첫 turn 은 새 세션으로 돈다(스펙 DECISION11). 바꿀 수 있는 것은 관리자 자신과 평가 전용 사용자의 비공개 에이전트뿐이라(스펙 DECISION18), 운영 에이전트를 옮기려면 그 제한을 먼저 다시 정한다.
