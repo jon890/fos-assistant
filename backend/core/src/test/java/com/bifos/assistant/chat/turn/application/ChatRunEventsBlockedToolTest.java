@@ -1,7 +1,12 @@
 package com.bifos.assistant.chat.turn.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +21,7 @@ import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -28,18 +34,22 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 /** 대화 turn 이 막힌 도구 사건을 화면에 막힘 표시로 흘리는지 본다. */
 class ChatRunEventsBlockedToolTest {
 
+    private final AgentRuntimes runtimes = mock(AgentRuntimes.class, RETURNS_DEEP_STUBS);
     private final BrowserToolSites sites = new BrowserToolSites();
     private final ConversationAccess conversations = mock(ConversationAccess.class);
     private final LostRunRelease release = mock(LostRunRelease.class);
@@ -50,7 +60,7 @@ class ChatRunEventsBlockedToolTest {
         mock(AgentConnectorBindings.class),
         mock(ExecutionConnectorCalls.class),
         mock(ConnectorToolNames.class),
-        mock(AgentRuntimes.class),
+        runtimes,
         sites,
         conversations,
         release,
@@ -80,6 +90,66 @@ class ChatRunEventsBlockedToolTest {
 
         assertThat(events.submit(pending)).isNull();
         verify(executions, never()).markSubmitted(execution);
+    }
+
+
+    @Test
+    @DisplayName("Hermes 에 보내기 전의 저장이 실패하면 실행을 실패로 닫고 원래 오류를 올린다. 닫는 저장도 실패하면 그 까닭을 원래 오류에 붙인다")
+    void closesExecutionWhenSaveFailsBeforeSubmission() {
+        PendingTurn pending = running();
+        RuntimeException lost = new DataAccessResourceFailureException("제출 시각을 저장할 수 없다");
+        RuntimeException stillLost = new DataAccessResourceFailureException("실패도 저장할 수 없다");
+        doThrow(lost).when(executions).markSubmitted(pending.execution());
+        when(executions.fail(pending.execution(), "INTERNAL_ERROR")).thenReturn(pending.execution()).thenThrow(stillLost);
+
+        assertThatThrownBy(() -> events.submit(pending)).isSameAs(lost).hasNoSuppressedExceptions();
+        verify(executions).fail(pending.execution(), "INTERNAL_ERROR");
+
+        assertThatThrownBy(() -> events.submit(pending)).isSameAs(lost).hasSuppressedException(stillLost);
+        verifyNoInteractions(runtimes);
+    }
+
+
+    @Test
+    @DisplayName("제출 시각을 저장한 뒤 보내기 전에 막혀도 보내지 않은 실행에 제출 시각을 남기지 않는다")
+    void clearsSubmittedTimeWhenNotSent() {
+        AgentExecution execution = AgentExecution.builder().status(ExecutionStatus.RUNNING).build();
+        PendingTurn pending = new PendingTurn(null, null, null, mock(RunCommand.class), execution, new SequenceCounter(), new StringBuilder(), null, null);
+        doAnswer(call -> {
+            execution.markSubmitted(Instant.EPOCH);
+            return null;
+        }).when(executions).markSubmitted(execution);
+        doThrow(new DataAccessResourceFailureException("관측 상태를 저장할 수 없다")).when(executions).beginEventObservation(execution);
+        List<Instant> closedWith = new ArrayList<>();
+        when(executions.fail(execution, "INTERNAL_ERROR")).thenAnswer(call -> {
+            closedWith.add(execution.submittedAt());
+            return execution;
+        });
+
+        assertThatThrownBy(() -> events.submit(pending)).isInstanceOf(DataAccessResourceFailureException.class);
+
+        assertThat(closedWith).containsExactly((Instant)null);
+    }
+
+
+    @Test
+    @DisplayName("Hermes 가 받은 뒤의 저장이 실패하면 원격 실행이 돌 수 있어 실패로 닫지 않는다")
+    void leavesSubmittedExecutionOpen() {
+        PendingTurn pending = running();
+        when(runtimes.of(any()).submit(any())).thenReturn("run-1");
+        doThrow(new DataAccessResourceFailureException("실행 번호를 저장할 수 없다")).when(executions).attachRunId(pending.execution(), "run-1");
+
+        assertThatThrownBy(() -> events.submit(pending)).isInstanceOf(DataAccessResourceFailureException.class);
+
+        verify(executions, never()).fail(any(), any());
+    }
+
+
+    private static PendingTurn running() {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(17L);
+        when(execution.status()).thenReturn(ExecutionStatus.RUNNING);
+        return new PendingTurn(null, null, null, mock(RunCommand.class), execution, new SequenceCounter(), new StringBuilder(), null, null);
     }
 
 

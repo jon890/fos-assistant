@@ -26,8 +26,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class AgentToolControllerTest {
 
     @Test
-    @DisplayName("에이전트 도구를 읽고 저장하면 도구 목록과 활성 상태를 계약대로 돌려준다")
-    void toolsetReadAndWriteMatchContract() throws Exception {
+    @DisplayName("에이전트 도구를 읽고 하나를 켜면 도구 목록과 활성 상태를 계약대로 돌려준다")
+    void toolsetReadAndToggleMatchContract() throws Exception {
         var user = new CurrentUser(7L, "kid@example.com", "아이", 1L, UserRole.MEMBER);
         var currentUser = mock(CurrentUserProvider.class);
         var agents = mock(AgentService.class);
@@ -39,7 +39,6 @@ class AgentToolControllerTest {
         when(currentUser.require()).thenReturn(user);
         when(agents.requireReadable(user, "home")).thenReturn(agent);
         when(tools.read(user, agent)).thenReturn(view);
-        when(tools.writeReadable(user, "home", List.of("skills"))).thenReturn(view);
         when(tools.toggleReadable(user, "home", "skills", true)).thenReturn(view);
 
         var mvc = MockMvcBuilders.standaloneSetup(new AgentToolController(agents, tools, currentUser))
@@ -48,10 +47,6 @@ class AgentToolControllerTest {
             .build();
 
         mvc.perform(get("/api/v1/agents/{code}/tools", "home")).andExpect(status().isOk());
-        mvc.perform(put("/api/v1/agents/{code}/tools", "home")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"enabled\":[\"skills\"]}"))
-            .andExpect(status().isOk());
         mvc.perform(put("/api/v1/agents/{code}/tools/{name}/enabled", "home", "skills")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":true}"))

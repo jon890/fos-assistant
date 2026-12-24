@@ -101,7 +101,7 @@ class PageReadSurrogateTest {
     /** 읽기 식이 돌려준 모양의 CDP 답이다. 짝 없는 서로게이트는 Chrome 처럼 이스케이프로 적는다. */
     private static JsonNode answer(String text, String title, String label) {
         String json = "{\"result\":{\"value\":{\"url\":\"https://example.com/\",\"title\":" + quote(title) + ",\"text\":" + quote(text)
-            + ",\"secret_filled\":false,\"frames\":[],\"frames_truncated\":false,"
+            + ","
             + "\"elements\":[{\"ref\":\"e1\",\"kind\":\"button\",\"label\":" + quote(label) + "}]}}}";
         return JSON.readTree(json);
     }

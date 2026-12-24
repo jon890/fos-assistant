@@ -16,7 +16,7 @@ import java.util.Map;
  * @param providerSite 다른 서비스 계정으로 로그인하는 중이면 그 등록 도메인. 아니면 null 이다
  * @param previous 직전 카드 단계. 없으면 null 이다
  * @param submitted 우리가 값을 넣고 제출했는가
- * @param remembered 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글
+ * @param remembered 기억한 간편 로그인 단추의 글. 없으면 null 이다
  * @param held 진행 기록이 쥔 값. 요약에서 가린다
  * @param blocked 앞 고르기로 값을 넣지 못한 까닭. 없으면 null 이다
  * @param rememberedAccount 제공자 화면에서 사용자가 전에 고른 계정과 맞는 요소 번호
