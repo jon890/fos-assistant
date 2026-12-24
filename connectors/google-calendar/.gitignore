@@ -1,0 +1,3 @@
+node_modules/
+# 생성 entry 만 제외한다. 다른 dist 파일은 추적할 수 있다.
+/dist/google-calendar-mcp.js
