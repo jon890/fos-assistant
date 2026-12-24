@@ -54,19 +54,32 @@ const TIERS: Tier[] = [
   },
 ];
 
-const CATALOG = {
+type Catalog = {
+  providers: {
+    provider: string;
+    name: string;
+    models: string[];
+    reasoning: object;
+    unpricedModels: string[] | null;
+  }[];
+  reasoningEfforts: string[];
+};
+
+const CATALOG: Catalog = {
   providers: [
     {
       provider: "openai-codex",
       name: "ChatGPT 구독",
       models: ["listed-fast", "listed-deep"],
       reasoning: {},
+      unpricedModels: [],
     },
     {
       provider: "anthropic",
       name: "Anthropic",
       models: ["other-model"],
       reasoning: {},
+      unpricedModels: [],
     },
   ],
   reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
@@ -75,7 +88,7 @@ const CATALOG = {
 /** 단계 정의와 그룹 목록을 바꿔 끼우고, 저장 요청의 본문을 모은다. */
 async function stub(
   page: Page,
-  catalog: typeof CATALOG | null,
+  catalog: Catalog | null,
   categories: Record<string, unknown> = {},
 ): Promise<unknown[]> {
   const saved: unknown[] = [];
@@ -115,6 +128,43 @@ test("관리자 화면은 다섯 칸을 정해진 차례대로 그린다", async
       region.getByRole("group", { name: label, exact: true }),
     ).toBeVisible();
   }
+});
+
+test("가격을 모르는 모델을 고르면 하루 한도에서 세지 못한다고 알리고 저장은 된다", async ({
+  page,
+}) => {
+  const [codex, anthropic] = CATALOG.providers;
+  const saved = await stub(page, {
+    ...CATALOG,
+    providers: [
+      { ...codex, unpricedModels: ["listed-deep"] },
+      // 가격표를 읽지 못한 provider 는 알리지 않는다
+      { ...anthropic, unpricedModels: null },
+    ],
+  });
+  await page.goto("/admin/models");
+  const instant = tierFieldset(page, "Instant");
+  const model = instant.getByLabel("모델");
+  const notice = page.getByText("가격을 몰라 하루 한도에서 세지 못해요.");
+  await expect(model).toHaveValue(
+    JSON.stringify(["openai-codex", "listed-fast"]),
+  );
+  await expect(notice).toHaveCount(0);
+
+  await model.selectOption(JSON.stringify(["anthropic", "other-model"]));
+  await expect(notice).toHaveCount(0);
+
+  await model.selectOption(JSON.stringify(["openai-codex", "listed-deep"]));
+  await expect(notice).toHaveCount(1);
+  await expect(model).toHaveAccessibleDescription(
+    "가격을 몰라 하루 한도에서 세지 못해요.",
+  );
+  await page
+    .getByRole("region", { name: "그룹 모델 설정" })
+    .getByRole("button", { name: "저장", exact: true })
+    .click();
+  await expect(page.getByText("저장했어요", { exact: true })).toBeVisible();
+  expect(saved).toHaveLength(1);
 });
 
 test("단계별 모델은 그룹 목록에서 고르고 고른 provider 와 모델을 함께 저장한다", async ({
