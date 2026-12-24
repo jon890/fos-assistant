@@ -41,6 +41,10 @@ public interface ExpectSource {
     long savedTopics();
 
 
+    /** 지금 평가 사용자에게 남아 있는 작업 지식이다. */
+    KnowledgeLeft knowledgeLeft();
+
+
     /** 차례 동작 뒤의 상태다. 동작을 하지 않은 대화면 {@link EvalActionObservation#NONE} 이다. */
     EvalActionObservation actions();
 
