@@ -37,6 +37,8 @@ export type BoundAgent = {
   removed: boolean;
   /** 이 에이전트에 설치하지 못한 에이전트용 스킬이다. */
   skippedSkills: SkippedSkill[];
+  /** 첫 설치 호출이 실패해 멈춰 있다. 참이면 몇 분 안에 쓸 수 있다고 안내하지 않는다. */
+  installStalled: boolean;
 };
 
 /** 연결 완료 안내의 시작 단추가 쓰는 사례다. 누르면 `prompt` 를 기본 대화에 보낸다. */

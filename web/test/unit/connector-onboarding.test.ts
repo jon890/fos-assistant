@@ -25,6 +25,7 @@ function bound(
     applyFailed: false,
     removed: false,
     skippedSkills: [],
+    installStalled: false,
     ...overrides,
   };
 }

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -583,6 +584,33 @@ class ConnectionAttachmentsTest {
 
         bindingService.bind(owner, plainAgent(owner, "내가 만든 에이전트").code(), SHELL);
         assertThat(attachments.stopped(owner, SHELL)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("독립 기능을 끊었다 다시 연결할 때 설치가 실패하면 연결 응답이 멈춘 설치로 알리고, 실패 기록이 없어도 그대로다")
+    void reconnectWithFailedInstallReportsStalledBinding() {
+        CurrentUser owner = member();
+        primary(owner);
+        connect(owner, SHELL);
+        String made = attachments.attachReady(owner, SHELL).agentCode();
+        assertThat(connectionService.read(owner, SHELL).bindings()).singleElement()
+            .satisfies(binding -> assertThat(binding.installStalled()).as("설치가 나간 바인딩").isFalse());
+        connectionService.disconnect(owner, SHELL);
+        connect(owner, SHELL);
+        String profile = agents.findByCode(made).orElseThrow().hermesProfile();
+        doThrow(new IllegalStateException("응답이 끊겼다")).when(connector)
+            .bindConnector(eq(profile), anyString(), anyString(), anyString());
+
+        assertThat(attachments.attachReady(owner, SHELL).status()).isEqualTo(Status.FAILED);
+        // 실패 기록은 JVM 메모리에만 있어 Control Plane 을 다시 띄우면 사라진다.
+        attachments.forgetFailures(owner, SHELL);
+
+        assertThat(attachments.stopped(owner, SHELL)).isEmpty();
+        assertThat(connectionService.read(owner, SHELL).bindings()).singleElement().satisfies(binding -> {
+            assertThat(binding.agentCode()).isEqualTo(made);
+            assertThat(binding.installStalled()).isTrue();
+        });
     }
 
 

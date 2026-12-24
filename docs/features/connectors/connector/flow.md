@@ -683,6 +683,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - 카탈로그의 한 줄은 `singleBinding` 으로 연결 하나를 에이전트 하나에만 붙이는지 알린다
 - 카탈로그의 한 줄은 `startUseCase`(`{id, title, prompt}`, 고르지 않았으면 null)로 연결 완료 안내의 시작 단추를, `needsShell` 로 셸이 필요한 플러그인인지 알린다. 카탈로그에서 빠진 연결은 null 과 거짓이다
 - `bindings[]` 의 줄마다 `skippedSkills`(`{name, reasons}`)가 그 에이전트에 설치하지 못한 에이전트용 스킬과 까닭이다. 에이전트의 연결 목록과 같은 꼴이다
+- `bindings[]` 의 줄마다 `installStalled` 가 첫 설치 호출이 실패해 멈춘 바인딩인지 알린다. 독립 기능의 바인딩은 저절로 다시 보내지 않으므로 화면은 기다리면 된다고 말하지 않는다
 - 단추 연결을 선언한 플러그인의 카탈로그는 `oauth` 에 제공자, 단추가 대신하는 칸, 제공자의 설정 주소를 낸다. `ready` 는 그 플러그인의 OAuth 앱 값이 모두 있고 토큰 통로 주소를 만들 수 있을 때 참이다. 수동 연결에 쓰는 입력 칸은 같이 준다
 - 연결 상태 응답의 `secretCopied` 는 저장한 값의 사본이 에이전트 설정에도 남는지 알린다. 판정은 [연결 설명 설계](../connection-explain/design.md#값의-사본) 가 갖는다
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다

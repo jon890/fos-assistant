@@ -183,7 +183,7 @@ public class SpecialistAgentCreator {
                 .findByUserIdAndConnectorId(user.id(), connectorId)
                 .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_CONNECTED, "connect this connector first"));
-            return bindings.findByConnectionId(connection.id()).stream().map(BoundAgentSummary::from).toList();
+            return bindingService.boundAgents(connection);
         });
     }
 
