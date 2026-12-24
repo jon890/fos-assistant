@@ -31,6 +31,8 @@ export interface EventResource {
   transparency?: unknown;
   eventType?: unknown;
   attendees?: (AttendeeResource | null)[] | null;
+  attendeesOmitted?: unknown;
+  organizer?: { self?: unknown } | null;
 }
 
 export interface CalendarResource {

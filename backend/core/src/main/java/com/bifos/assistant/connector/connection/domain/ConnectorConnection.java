@@ -306,20 +306,17 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /**
-     * 연결을 끊어 에이전트에서 떨어졌다. 원래 에이전트가 없으면 이 에이전트를 원래 에이전트로 적는다. 독립 기능 플러그인을 다시 연결하면 새 에이전트를
-     * 만들지 않고 원래 에이전트에 붙이려고 쓴다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」). 값이 바뀐 것이 아니라
-     * revision 은 그대로 둔다.
+     * 떨어진 에이전트를 원래 에이전트로 적는다. 독립 기능 플러그인을 다시 연결하면 새 에이전트를 만들지 않고 원래 에이전트에 붙이려고
+     * 쓴다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」). 앞의 기록을 바꿀지는 부르는 쪽({@code HomeAgents})이 정한다.
+     * 값이 바뀐 것이 아니라 revision 은 그대로 둔다.
      */
-    public void leftByDisconnect(Long agentId) {
-        if (fields.homeAgent() == null) {
-            this.fields = fields.withHomeAgent(agentId);
-        }
+    public void leftHome(Long agentId) {
+        this.fields = fields.withHomeAgent(agentId);
     }
 
 
     /** 사용자가 마지막으로 붙어 있던 에이전트에서 직접 뗐다. 연결을 끊거나 사용자가 다시 붙일 때까지 저절로 붙이지 않는다. */
     public void detachedByOwner(Long agentId) {
-        leftByDisconnect(agentId);
         this.fields = fields.withDetachedAgent(agentId);
     }
 
