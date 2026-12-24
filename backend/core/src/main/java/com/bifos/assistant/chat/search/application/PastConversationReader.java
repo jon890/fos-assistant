@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +24,7 @@ public class PastConversationReader {
     static final int AROUND = 3;
     static final int LINE_LIMIT = 2_000;
     static final int TOTAL_LIMIT = 6_000;
-    /** 앞뒤 줄 사이에 낀 알림 줄을 건너뛰고도 {@link #AROUND} 개를 채우려고 넉넉히 읽는다. */
+    /** 앞뒤 줄을 찾으며 한 번에 읽는 줄 수다. */
     private static final int WINDOW = 20;
 
     private final PastLines lines;
@@ -35,7 +36,7 @@ public class PastConversationReader {
      *
      * @return 시간 순서의 줄. 없는 번호, 남의 번호, 지운 대화의 번호, 찾는 줄이 아닌 번호는 모두 비어 있다
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, timeout = PastConversationSearch.REQUEST_TIMEOUT_SECONDS)
     public Optional<List<PastLineView>> read(Long owner, AgentExecution execution, long messageId) {
         long current = views.currentQuestion(execution);
         Optional<PastLine> chosen = lines.lines(owner, List.of(messageId)).stream()
@@ -44,8 +45,8 @@ public class PastConversationReader {
             .flatMap(PastLine::of)
             .filter(PastLine::readable);
         return chosen.map(line -> {
-            List<PastLine> earlier = near(lines.before(line.message(), WINDOW), current);
-            List<PastLine> later = near(lines.after(line.message(), WINDOW), current);
+            List<PastLine> earlier = near(line.message(), from -> lines.before(from, WINDOW), current);
+            List<PastLine> later = near(line.message(), from -> lines.after(from, WINDOW), current);
             Map<Long, PastLine> picked = new TreeMap<>();
             Map<Long, PastLineText> shown = new TreeMap<>();
             int left = TOTAL_LIMIT;
@@ -63,13 +64,23 @@ public class PastConversationReader {
     }
 
 
-    private static List<PastLine> near(List<ChatMessage> messages, long current) {
-        return messages.stream()
-            .filter(message -> message.id() < current)
-            .flatMap(message -> PastLine.of(message).stream())
-            .filter(PastLine::readable)
-            .limit(AROUND)
-            .toList();
+    /** 찾는 줄만 세어 {@link #AROUND} 개를 모은다. 뺀 줄이 길게 이어져도 그 너머까지 본다. */
+    private static List<PastLine> near(ChatMessage chosen, Function<ChatMessage, List<ChatMessage>> next, long current) {
+        List<PastLine> found = new ArrayList<>();
+        List<ChatMessage> page = next.apply(chosen);
+        while (!page.isEmpty()) {
+            for (ChatMessage message : page) {
+                if (message.id() >= current) {
+                    return found;
+                }
+                PastLine.of(message).filter(PastLine::readable).ifPresent(found::add);
+                if (found.size() == AROUND) {
+                    return found;
+                }
+            }
+            page = page.size() < WINDOW ? List.of() : next.apply(page.getLast());
+        }
+        return found;
     }
 
 

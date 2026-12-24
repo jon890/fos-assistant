@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Comparator;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,12 +27,14 @@ import tools.jackson.databind.node.ObjectNode;
 class McpConversationMysqlTest extends McpConversationToolTest {
     private static final int LINES = 5_400;
     private static final int CHARACTERS = 600;
+    /** 심은 줄의 번호다. 최근 것이 앞이다. */
+    private final List<Long> seeded = new ArrayList<>();
     private static final List<String> WORDS = List.of("오늘", "일정을", "정리하고", "산책", "준비물을", "챙겨요", "저녁", "메뉴는", "두부조림", "좋겠어요", "창고", "선반을", "고쳐요");
 
 
     @Test
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("평균 600자의 5,400줄을 이어 보면 표본을 빠짐과 겹침 없이 찾고, 첫 5,000줄의 p50 과 p95, 힙 최고 사용량을 남긴다")
+    @DisplayName("평균 600자의 5,400줄을 이어 보면 표본을 빠짐과 겹침 없이 찾고, 첫 5,000줄과 고정한 5,000줄을 다시 푸는 시간, 힙 최고 사용량을 남긴다")
     void searchesFiveThousandLines() throws Exception {
         Set<Long> marked = seed();
         List<Long> times = new ArrayList<>();
@@ -53,6 +56,8 @@ class McpConversationMysqlTest extends McpConversationToolTest {
         System.out.printf("conversation_search MySQL %d lines x %d chars: p50=%dms p95=%dms max=%dms heap before=%dMB peak=%dMB%n",
             LINES, CHARACTERS, median(sorted), sorted.get((int)Math.ceil(sorted.size() * 0.95) - 1), sorted.getLast(), before >> 20, peak >> 20);
 
+        measurePinnedWindow();
+
         newRun();
         List<Long> found = new ArrayList<>();
         String cursor = null;
@@ -67,6 +72,27 @@ class McpConversationMysqlTest extends McpConversationToolTest {
         } while (cursor != null);
 
         assertThat(found).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(marked);
+    }
+
+
+    /** 거의 모든 줄에 있는 낱말로 5,000줄의 고정한 구간을 끝까지 다시 푸는 시간이다. 요청 전체의 시한은 이 값보다 길어야 한다. */
+    private void measurePinnedWindow() throws Exception {
+        newRun();
+        String cursor = body(search("산책")).path("nextCursor").asString();
+        String window = seeded.getFirst() + "-" + seeded.get(4_999) + "-8" + cursor.substring(cursor.indexOf('.'));
+        List<Long> times = new ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            if (i % 10 == 0) {
+                newRun();
+                ask();
+            }
+            long startedAt = System.nanoTime();
+            assertThat(ids(call("conversation_search", json.createObjectNode().put("query", "산책").put("cursor", window)))).hasSize(8);
+            times.add((System.nanoTime() - startedAt) / 1_000_000);
+        }
+        List<Long> sorted = times.stream().skip(5).sorted().toList();
+        System.out.printf("conversation_search MySQL pinned 5000 lines: p50=%dms p95=%dms max=%dms%n",
+            median(sorted), sorted.get((int)Math.ceil(sorted.size() * 0.95) - 1), sorted.getLast());
     }
 
 
@@ -87,11 +113,13 @@ class McpConversationMysqlTest extends McpConversationToolTest {
             }
             List<ChatMessage> saved = messages.saveAll(part);
             for (int i = 0; i < saved.size(); i++) {
+                seeded.add(saved.get(i).id());
                 if (places.contains(from + i)) {
                     marked.add(saved.get(i).id());
                 }
             }
         }
+        seeded.sort(Comparator.reverseOrder());
         return marked;
     }
 }

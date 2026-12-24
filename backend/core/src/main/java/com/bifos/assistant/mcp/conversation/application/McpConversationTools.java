@@ -90,7 +90,7 @@ public class McpConversationTools {
     public Map<String, Object> search(McpCaller caller, JsonNode arguments) {
         PastSearchQuery query = new PastSearchQuery(text(arguments, "query").orElse(null), day(arguments, "from").orElse(null),
             day(arguments, "to").orElse(null), text(arguments, "cursor").orElse(null));
-        query.before();
+        query.place();
         return guarded(caller, SEARCH, () -> {
             long startedAt = System.nanoTime();
             PastSearchResult result = search.search(caller.user().id(), caller.originExecution(), query);
@@ -129,12 +129,13 @@ public class McpConversationTools {
             definition(SEARCH,
                 "사용자가 앞에서 나눈 이야기(지난번 그 식당, 저번에 정한 것)를 가리키는데 지금 대화와 요약, 기억, 개인 지식에 답이 없을 때 부른다. "
                     + "사용자에 관한 사실이면 memory_search 를 먼저 쓴다. 찾아도 되는지 묻지 않고 찾는다. "
-                    + "query 는 찾을 낱말이고, 비우면 from 부터의 기간에 사용자가 한 말을 최근 것부터 준다. from, to(YYYY-MM-DD)는 양 끝을 포함한다. 언제쯤인지 알면 기간으로 좁힌다. "
+                    + "query 는 찾을 낱말이고, 비우면 from 부터의 기간에 사용자가 한 말을 최근 것부터 40건씩 앞부분만 준다. from, to(YYYY-MM-DD)는 양 끝을 포함한다. 언제쯤인지 알면 기간으로 좁힌다. "
                     + "items 는 message(번호), day, speaker(user 나 assistant), excerpt(맞은 자리의 발췌), attachments(첨부의 종류와 수. available 이 거짓이면 이제 볼 수 없다), link 다. "
                     + "발췌만 보고 단정하지 않는다. 답이 되는 줄을 conversation_read 로 읽는다. 뒤에 고친 이야기가 있을 수 있으니 날짜를 보고, 서로 다르면 최근 것과 달라진 점을 함께 말한다. "
                     + "답에는 날짜와 받은 link 를 마크다운 링크로 붙이고, 링크를 지어내지 않는다. link 가 없으면 날짜만 말한다. "
                     + "후보가 여럿이면 문맥으로 고르고, 고를 단서가 없으면 날짜와 함께 셋까지 보이고 묻는다. "
-                    + "없으면 낱말을 비슷한 말로 바꿔 두세 번 찾거나 nextCursor 를 cursor 에 넣어 더 앞을 본다. 그래도 없으면 지어내지 않고 searchedFrom 까지 찾아봤다고 말하고 단서를 하나 묻는다. "
+                    + "nextCursor 가 있으면 아직 주지 않은 결과나 보지 않은 줄이 남은 것이다. 기간을 빠짐없이 정리할 때는 query, from, to 를 그대로 두고 nextCursor 를 cursor 에 넣어 없어질 때까지 이어 본다. "
+                    + "없으면 낱말을 비슷한 말로 바꿔 두세 번 찾거나 이어 본다. 그래도 없으면 지어내지 않고 searchedFrom 까지 찾아봤다고 말하고 단서를 하나 묻는다. "
                     + "unreadable 이 0 보다 크면 읽지 못한 글이 있다는 뜻이라 없다고 단정하지 않는다. " + RESULT_RULE,
                 Map.of(
                     "query", Map.of("type", "string", "maxLength", QUERY_MAX),
