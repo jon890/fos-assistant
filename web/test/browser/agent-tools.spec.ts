@@ -5,7 +5,9 @@ import {
   test as base,
 } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
+import type { AgentToolsView } from "../../packages/shared/src/lib/agent.ts";
 import type {
+  APIResponse,
   BrowserContext,
   Page,
   TestInfo,
@@ -27,6 +29,7 @@ const test = base.extend<{ agentCode: string }>({
     expect(created.status()).toBe(201);
     const { code } = (await created.json()) as { code: string };
     try {
+      await waitForDefaultTools(page, code);
       await disableConfigurableTools(page, code);
       await use(code);
     } finally {
@@ -80,13 +83,59 @@ async function ownedAgent(
   }[];
   const found = listed.find((agent) => agent.hermesProfile === profile);
   expect(found, "새 사용자의 기본 에이전트를 찾지 못했다").toBeTruthy();
-  return { code: (found as { code: string }).code, owner };
+  const { code } = found as { code: string };
+  await waitForDefaultTools(page, code);
+  return { code, owner };
+}
+
+/**
+ * 서버는 에이전트를 만든 응답을 보낸 뒤 요청 밖에서 기본 도구를 켠다. 셸 계열은 그 쓰기에만 있으므로 켜진 것을 보고 쓰기가 끝난
+ * 것을 안다. 기다리지 않고 도구를 끄면 뒤늦은 쓰기가 다시 켠다.
+ */
+async function waitForDefaultTools(page: Page, code: string) {
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(
+          `/api/admin/agents/${code}/tools`,
+        );
+        expect(response.status()).toBe(200);
+        return ((await response.json()) as AgentToolsView).shellOrFileEnabled;
+      },
+      { message: "새 에이전트의 기본 도구가 켜지지 않았다", timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
+/**
+ * 기본 도구 쓰기는 도구를 켠 뒤에도 커밋할 때까지 에이전트 행을 잠근다. 그 사이의 `AGENT_BUSY` 만 다시 보내고, 다른 응답은 그대로
+ * 돌려줘 부르는 쪽이 실패로 다룬다.
+ */
+async function sendUnlessBusy(
+  send: () => Promise<APIResponse>,
+): Promise<APIResponse> {
+  let response: APIResponse | undefined;
+  await expect
+    .poll(
+      async () => {
+        response = await send();
+        return (
+          response.status() === 409 &&
+          ((await response.json()) as { code: string }).code === "AGENT_BUSY"
+        );
+      },
+      { message: "에이전트의 잠금이 풀리지 않았다" },
+    )
+    .toBe(false);
+  return response!;
 }
 
 async function makePrivate(page: Page, code: string) {
-  const response = await page.request.patch(`/api/admin/agents/${code}`, {
-    data: { enabled: true, visibility: "PRIVATE" },
-  });
+  const response = await sendUnlessBusy(() =>
+    page.request.patch(`/api/admin/agents/${code}`, {
+      data: { enabled: true, visibility: "PRIVATE" },
+    }),
+  );
   if (!response.ok())
     throw new Error(
       `에이전트를 비공개로 바꾸지 못했다: ${response.status()} ${await response.text()}`,
@@ -94,10 +143,15 @@ async function makePrivate(page: Page, code: string) {
 }
 
 async function disableConfigurableTools(page: Page, code: string) {
-  const response = await page.request.put(`/api/admin/agents/${code}/tools`, {
-    data: { enabled: [] },
-  });
-  expect(response.ok()).toBeTruthy();
+  const response = await sendUnlessBusy(() =>
+    page.request.put(`/api/admin/agents/${code}/tools`, {
+      data: { enabled: [] },
+    }),
+  );
+  expect(
+    response.ok(),
+    `도구를 끄지 못했다: ${response.status()} ${await response.text()}`,
+  ).toBeTruthy();
 }
 
 test("주인이 web 도구와 명령 실행 도구를 확인 창 없이 켜고, 관리자 도구는 까닭과 함께 누를 수 없다", async ({
