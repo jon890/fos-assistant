@@ -220,9 +220,15 @@ export const screenParts = () => {
       return back ? [-room, 0] : [0, room];
     };
     let position = getComputedStyle(el).position;
+    // html 의 overflow 가 visible 이면 body 의 값은 화면 전체에 쓰인다. 아니면 body 도 스스로 스크롤하는 상자다
+    const root = getComputedStyle(document.documentElement);
+    const last =
+      root.overflowX === "visible" && root.overflowY === "visible"
+        ? document.body
+        : document.documentElement;
     for (
       let outer = el.parentElement;
-      outer && outer !== document.body && outer !== document.documentElement;
+      outer && outer !== last && outer !== document.documentElement;
       outer = outer.parentElement
     ) {
       const style = getComputedStyle(outer);

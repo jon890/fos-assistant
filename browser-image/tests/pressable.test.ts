@@ -65,6 +65,45 @@ test(
     );
 
     await t.test(
+      "본문이 따로 스크롤되는 화면에서 굴리면 보이는 단추는 눌리는 것으로, 접힌 단추는 접힌 것으로 알린다",
+      async () => {
+        const content = `<button>위</button><p style="height:1500px">본문</p><button>아래</button>
+          <div style="${FOLDED}"><button>접힘</button></div>`;
+        for (const css of [
+          "html,body{height:100%;overflow-x:hidden}",
+          "html{overflow:hidden}body{overflow:auto;height:100%}",
+          "body{overflow-x:hidden}",
+        ])
+          for (const doctype of ["<!doctype html>", ""]) {
+            await page.setContent(
+              `${doctype}<meta charset="utf-8"><style>${css}</style><body style="margin:0">${content}`,
+            );
+            const name = `${css} ${doctype}`;
+            assert.deepEqual(
+              await blocks(),
+              { 위: "", 아래: "", 접힘: "folded" },
+              name,
+            );
+            await page.getByText("아래").scrollIntoViewIfNeeded();
+            assert.deepEqual(
+              await blocks(),
+              { 위: "", 아래: "", 접힘: "folded" },
+              `${name} 굴린 뒤`,
+            );
+          }
+        // 본문 상자를 굴릴 수 없으면 넘친 단추는 보일 수 없다
+        await page.setContent(
+          `<!doctype html><meta charset="utf-8"><style>html{overflow:hidden}body{overflow:clip;height:300px;margin:0}</style>${content}`,
+        );
+        assert.deepEqual(await blocks(), {
+          위: "",
+          아래: "folded",
+          접힘: "folded",
+        });
+      },
+    );
+
+    await t.test(
       "넓은 팝업에 덮인 단추는 덮인 것으로, 팝업 위의 단추는 눌리는 것으로 알린다",
       async () => {
         await show(
