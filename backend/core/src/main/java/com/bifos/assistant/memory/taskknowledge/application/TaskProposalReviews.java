@@ -121,7 +121,8 @@ public class TaskProposalReviews {
         Kind kind = proposal.kind() == Kind.NEW_PLAYBOOK && path != null ? Kind.FIX : proposal.kind();
         return new TaskProposalView(row.id(), row.revision(), proposal.site(), kind.name(), path, proposal.section(),
             row.content(), proposal.proposers().size(), proposal.rejectedBefore(), proposal.rejectedReason(),
-            proposal.route() && !TaskProposalBases.unchanged(proposal, findSite.apply(proposal.site())));
+            proposal.route() && !TaskProposalBases.unchanged(proposal, findSite.apply(proposal.site())),
+            proposal.includesHeard());
     }
 
 
