@@ -1522,6 +1522,22 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("다시 찾기는 그림 글자 확인 카드를 닫지만, 승인 줄이 있는 그림 글자 확인 카드는 닫지 않는다")
+    void retryClosesCaptchaWithoutApproval() throws Exception {
+        var caller = withChoice("BUY");
+        UUID id = committedChoice(caller);
+        UUID captcha = openLogin(caller, "example.com");
+        jdbc.update("update connector_action set handoff_need = 'CAPTCHA' where public_id = ?", bytes(captcha));
+        UUID approval = openLogin(caller, "example.com");
+        jdbc.update("update connector_action set handoff_need = 'CAPTCHA', status = 'WAITING' where public_id = ?", bytes(approval));
+        retryAfterExpiry(id);
+
+        assertThat(actions.findByPublicId(captcha).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
+        assertThat(closedAt(approval)).as("승인 줄이 있는 카드").isNull();
+    }
+
+
+    @Test
     @DisplayName("다른 하위 작업도 기다리는 로그인 카드는 다시 찾기를 눌러도 닫지 않는다")
     void retryKeepsLoginAnotherSubtaskWaitsFor() throws Exception {
         var caller = withChoice("BUY");

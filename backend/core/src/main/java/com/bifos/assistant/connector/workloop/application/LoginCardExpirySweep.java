@@ -125,6 +125,10 @@ public class LoginCardExpirySweep {
                     LoginExpiryResult result = expirations.classify(action);
                     // 다시 찾기를 누른 일의 카드는 수명을 기다리지 않고 닫으며, 멈춘 일을 끝내지 않고 이어 가게 한다
                     boolean retried = result == LoginExpiryResult.EXPIRED && expirations.retried(action);
+                    if (retried && loginFinish.inProgress(action.userId(), action.publicId())) {
+                        // 접힌 카드의 로그인을 끊지 않는다. 끝나면 마친 것으로 닫히고, 펼쳐지면 다음 점검이 닫는다
+                        return false;
+                    }
                     if (result == LoginExpiryResult.STALE_ACTIVE
                         || result != LoginExpiryResult.INVALID_TERMINAL && !retried && !expired(action, cutoff)) {
                         return false;

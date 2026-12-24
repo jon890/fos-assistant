@@ -173,6 +173,20 @@ class LoginCardFollowTest {
 
 
     @Test
+    @DisplayName("값을 내 접힌 동안만 진행 중인 로그인이고, 사람이 할 단계로 펼쳐지거나 다른 사용자가 보면 진행 중이 아니다")
+    void inProgressOnlyWhileCollapsed() {
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(driver, Clock.systemUTC()));
+        UUID key = collapsedOnCode();
+
+        assertThat(finish.inProgress(OWNER, key)).isTrue();
+        assertThat(finish.inProgress(OWNER + 1, key)).isFalse();
+
+        follow.giveUp(OWNER, key);
+        assertThat(finish.inProgress(OWNER, key)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("접힌 동안 같은 넘기기의 다른 누르기(값 넣기, 원격 화면)는 BROWSER_LOGIN_BUSY 로 거절한다")
     void otherPressesAreBusyWhileWorking() {
         UUID key = collapsedOnCode();
