@@ -49,14 +49,14 @@ class PrepareRelogins {
 
 
     /**
-     * 막은 꺼내기면 주인에게 알리고, 저장한 로그인이 마치지 못하고 남긴 로그인 탭(인증번호 단계 등)이 있으면 그 로그인 카드가 이어받게 한다. 막은 결과는 탭이
-     * 없어도 알린다. 카드가 없으면 남은 탭을 닫는다. 던지지 않는다.
+     * 막은 꺼내기면 주인에게 알리고, 저장한 로그인이 마치지 못하고 남긴 로그인 탭(인증번호 단계 등)이 있으면 그 로그인 카드가 이어받게 한다. 사이트가 로그인을
+     * 막았으면 남은 탭이 없어도 카드에 막힘을 남긴다. 막은 꺼내기는 탭이 없어도 알린다. 카드가 없으면 남은 탭을 닫는다. 던지지 않는다.
      *
-     * @param card 방금 적은 열린 로그인 카드. 남은 탭이 있을 때만 읽는다
+     * @param card 방금 적은 열린 로그인 카드. 남은 탭이나 사이트의 막힘이 있을 때만 읽는다
      */
     void handOver(BrowserKey browserKey, Supplier<Optional<ConnectorAction>> card, Relogin result) {
         alerts.blocked(browserKey.userId(), result);
-        if (result.tab() == null) {
+        if (result.tab() == null && !result.siteBlocked()) {
             return;
         }
         try {

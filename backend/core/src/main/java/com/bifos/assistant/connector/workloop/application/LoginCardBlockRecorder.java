@@ -25,8 +25,8 @@ public class LoginCardBlockRecorder implements LoginCardBlocks {
     public void blocked(UUID handoffId, Long userId, String site) {
         Integer changed = transactions.execute(status -> {
             if (site != null && !site.isBlank()) {
-                // 사이트를 모르는 막힌 카드는 같은 사이트의 앞 카드를 막지 못한다
-                handoffs.noteLoginSite(handoffId, userId, site);
+                // 사이트를 모르거나 판매처의 사이트만 적힌 막힌 카드는 같은 로그인 사이트의 앞 카드를 막지 못한다
+                handoffs.correctLoginSite(handoffId, userId, site);
             }
             return handoffs.blockLogin(handoffId, userId);
         });
