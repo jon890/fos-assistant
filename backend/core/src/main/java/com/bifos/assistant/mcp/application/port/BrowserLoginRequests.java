@@ -47,8 +47,12 @@ public interface BrowserLoginRequests {
     LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide);
 
 
-    /** 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다. */
-    default LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested) {
+    /**
+     * 이미 화면에서 로그인이 필요하다고 판단한 호출임을 재로그인 판단까지 전달한다.
+     *
+     * @param siteBlocked 부르는 쪽의 판단이 사이트가 로그인을 막은 화면이라고 보았는가. 참이면 카드에 남겨 만료된 뒤 다시 열지 않는다
+     */
+    default LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested, boolean siteBlocked) {
         return requestLogin(user, originExecutionId, tabId, guide);
     }
 
@@ -59,10 +63,11 @@ public interface BrowserLoginRequests {
      * 사이트면 줄은 하나다. 비서 글은 {@link #requestLogin} 과 같게 둔다.
      *
      * @param site 비서가 준 주소의 등록 도메인
+     * @param siteBlocked 부르는 쪽의 판단이 사이트가 로그인을 막은 화면이라고 보았는가. 참이면 카드에 남겨 만료된 뒤 다시 열지 않는다
      * @return 상태는 {@link #REQUESTED}, {@link #CLOSED}, {@link #NO_CONVERSATION}, {@link #RELOGGED}, {@link #REFRESHED}, {@link #NOT_LOGIN},
      * {@link #SITE_CHANGE_PENDING} 가운데 하나다
      */
-    LoginCardResult requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide);
+    LoginCardResult requestLoginAt(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean siteBlocked);
 
 
     /** {@link #reloginOnly} 가 저장한 로그인으로 끝내지 못했다. 줄과 카드는 없고 남은 로그인 탭은 닫았다. */

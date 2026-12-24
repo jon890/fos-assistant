@@ -241,7 +241,7 @@ class ServiceConnects implements ServiceConnectRequests {
         } else if (!check.https()) {
             body = status(INVALID_URL);
         } else {
-            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then);
+            LoginCardResult requested = requester.requestConnect(user, origin, tab, site, then, check.siteBlocked());
             body = status(requested.status());
             if (requested.cardId() != null) {
                 body.put(requested.is(BrowserLoginRequests.SITE_CHANGE_PENDING) ? "cardId" : "handoff_id", requested.cardId().toString());

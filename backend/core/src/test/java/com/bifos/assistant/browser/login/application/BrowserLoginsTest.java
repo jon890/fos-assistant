@@ -147,6 +147,7 @@ class BrowserLoginsTest {
 
 
     private LoginWaits waits;
+    private final LoginCardBlocks blocks = mock(LoginCardBlocks.class);
 
 
     @BeforeEach
@@ -155,7 +156,7 @@ class BrowserLoginsTest {
         when(clock.instant()).thenAnswer(call -> now);
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         waits = new LoginWaits(driver, clock);
-        LoginCards cards = cards(driver, saved, waits);
+        LoginCards cards = new LoginCards(driver, saved, waits, blocks);
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, keepRecords, cards, passthroughSteps(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet);
@@ -1172,17 +1173,37 @@ class BrowserLoginsTest {
     @Test
     @DisplayName("저장한 로그인을 해 보다 사이트가 막았으면 넘길 탭이 있든 없든 이어받는 카드에 막힘을 남긴다")
     void adoptMarksBlockedCard() {
-        LoginCardBlocks blocks = mock(LoginCardBlocks.class);
-        LoginCards cards = new LoginCards(driver, saved, waits, blocks);
+        UUID withoutTab = UUID.randomUUID();
+        logins.adopt(withoutTab, OWNER, Relogin.skipped("naver.com").withSiteBlocked());
+        verify(blocks).blocked(withoutTab, OWNER);
+
+        UUID withTab = UUID.randomUUID();
+        logins.adopt(withTab, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
+            LoginForm.Progress.FRESH, tab).withSiteBlocked());
+        verify(blocks).blocked(withTab, OWNER);
+        assertThat(logins.entry(OWNER, withTab).orElseThrow().siteBlocked).as("만료 점검이 다시 볼 표시가 이어받은 기록에 남는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("막히지 않은 다시 로그인을 이어받은 카드에는 막힘을 남기지 않는다")
+    void adoptLeavesOrdinaryCardOpen() {
         UUID card = UUID.randomUUID();
+        logins.adopt(card, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
+            LoginForm.Progress.FRESH, tab));
 
-        cards.siteBlocked(card, OWNER);
-        verify(blocks).blocked(card, OWNER);
+        verify(blocks, never()).blocked(any(), anyLong());
+        assertThat(logins.entry(OWNER, card).orElseThrow().siteBlocked).isFalse();
+    }
 
+
+    @Test
+    @DisplayName("카드 줄에 막힘을 적지 못해도 로그인은 계속하고 진행 기록의 표시는 남는다")
+    void keepsBlockMarkWhenRecordFails() {
         doThrow(new IllegalStateException("db")).when(blocks).blocked(any(), anyLong());
         LoginEntry entry = new LoginEntry(OWNER, Instant.parse("2026-12-12T00:00:00Z"));
-        entry.card = card;
-        cards.siteBlocked(entry);
+        entry.card = UUID.randomUUID();
+        new LoginCards(driver, saved, waits, blocks).siteBlocked(entry);
         assertThat(entry.siteBlocked).as("적지 못하면 만료 점검이 볼 표시가 남는다").isTrue();
     }
 

@@ -83,7 +83,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
 
 
     @Override
-    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect) {
+    public Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect,
+        boolean siteBlocked) {
         if (!settings.current().enabled() || origin.conversationId() == null) {
             return Optional.empty();
         }
@@ -99,7 +100,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
                 var conflicts = conflicts(user, site);
                 var targets = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
                 if (!targets.isEmpty()) {
-                    return Optional.of(changes.offer(origin, site, tabId, guide, targets, connect));
+                    return Optional.of(changes.offer(origin, site, tabId, guide, targets, connect, siteBlocked));
                 }
                 for (var card : conflicts) {
                     close(card, HandoffOutcome.STOPPED, null, !Objects.equals(tabId, card.handoff().tab()));
@@ -239,7 +240,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
         var conflicts = conflicts(user, plan.site());
         var current = conflicts.stream().flatMap(a -> waiting(a).stream()).toList();
         if (!plan.targets().containsAll(current)) {
-            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current, plan.connect());
+            changes.offer(origin, plan.site(), plan.tabId(), plan.guide(), current, plan.connect(), plan.siteBlocked());
             return false;
         }
         if (current.isEmpty()) {
@@ -281,8 +282,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
             throw BrowserLogins.busy();
         }
         LoginCardResult result = plan.connect() == null
-            ? loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, plan.guide())
-            : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide());
+            ? loginRequests.getObject().requestLoginAt(user, origin.id(), tabId, site, plan.guide(), plan.siteBlocked())
+            : connections.getObject().resumeConnect(user, origin, tabId, plan.connect(), plan.guide(), plan.siteBlocked());
         if (result.is(BrowserLoginRequests.CLOSED) || result.is(BrowserLoginRequests.NO_CONVERSATION)) {
             throw new ApiException(ErrorCode.PLAN_CHANGED, "login request changed");
         }

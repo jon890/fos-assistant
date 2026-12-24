@@ -105,10 +105,22 @@ class ServiceConnectsTest {
         UUID card = UUID.randomUUID();
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
         when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
-        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true)).thenReturn(new LoginCardResult("site_change_pending", card));
+        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, false)).thenReturn(new LoginCardResult("site_change_pending", card));
 
         assertThat(connects.connect(OWNER, 31L, URL, true, true)).containsEntry("status", "site_change_pending")
             .containsEntry("cardId", card.toString()).doesNotContainKey("handoff_id");
+    }
+
+
+    @Test
+    @DisplayName("연결하려는 사이트가 로그인을 막은 화면이면 연결 카드 요청에 막힘을 함께 넘긴다")
+    void passesSiteBlockToCard() {
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com", true));
+        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, true))
+            .thenReturn(new LoginCardResult(ServiceConnectRequests.LOGIN_REQUESTED, UUID.randomUUID()));
+
+        assertThat(connects.connect(OWNER, 31L, URL, true, true)).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED);
     }
 
 
@@ -118,7 +130,7 @@ class ServiceConnectsTest {
         UUID handoff = UUID.randomUUID();
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
         when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
-        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true))
+        when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, false))
             .thenReturn(new LoginCardResult(ServiceConnectRequests.LOGIN_REQUESTED, handoff));
 
         Map<String, Object> body = connects.connect(OWNER, 31L, URL, true, true);
@@ -138,7 +150,7 @@ class ServiceConnectsTest {
 
         assertThat(body).containsEntry("status", ServiceConnectRequests.NOT_LOGIN_PAGE).containsEntry("tab_id", "T1");
         verify(connectTabs).remember(7L, 31L, "T1", "timetreeapp.com", false);
-        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean());
+        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean(), anyBoolean());
     }
 
 
@@ -151,7 +163,7 @@ class ServiceConnectsTest {
 
         assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.INVALID_URL)
             .containsEntry("tab_id", "T1");
-        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean());
+        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean(), anyBoolean());
     }
 
 
@@ -179,7 +191,7 @@ class ServiceConnectsTest {
 
         // 공개 웹이 아닌 주소로 옮겨 간 탭도 닫히도록 일반 닫기가 아니라 연 쪽이 회수하는 길로 닫는다
         verify(leftTabs, times(3)).close(eq(7L), eq("T1"), any());
-        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean());
+        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean(), anyBoolean());
     }
 
 

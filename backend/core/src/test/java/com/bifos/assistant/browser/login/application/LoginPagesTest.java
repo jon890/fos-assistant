@@ -429,7 +429,8 @@ class LoginPagesTest {
         when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "비정상적인 접근입니다")));
         assertThat(pages.siteBlocked(USER, "T1", "example.com")).as("판단한 적이 없다").isFalse();
         judge.answer.set("{\"login\": true, \"stage\": \"human\", \"blocked\": true}");
-        pages.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true);
+        assertThat(pages.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true).siteBlocked()).as("판단 결과가 막힘을 함께 준다").isTrue();
+        assertThat(pages.screenForLoginRequest(USER, ORIGIN, ROOT, "T1", true).siteBlocked()).as("기억한 판단도 막힘을 준다").isTrue();
 
         assertThat(pages.siteBlocked(USER, "T1", "example.com")).isTrue();
         assertThat(pages.siteBlocked(USER, "T1", null)).isTrue();
@@ -448,7 +449,7 @@ class LoginPagesTest {
     void ordinaryLoginIsNotBlocked() {
         when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("https://login.example.com/", "로그인")));
         judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
-        pages.screen(USER, ORIGIN, ROOT, "T1", false);
+        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).siteBlocked()).isFalse();
 
         assertThat(pages.siteBlocked(USER, "T1", null)).isFalse();
     }

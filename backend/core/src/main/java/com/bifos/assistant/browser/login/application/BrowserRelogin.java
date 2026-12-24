@@ -268,8 +268,17 @@ public class BrowserRelogin {
             }
             countAttempt(userId, site);
         };
-        Relogin result = judgedWays(base, tab, form, siteRow, atLoginUrl, started);
-        return base.siteBlocked.get() ? result.withSiteBlocked() : result;
+        try {
+            Relogin result = judgedWays(base, tab, form, siteRow, atLoginUrl, started);
+            return base.siteBlocked.get() ? result.withSiteBlocked() : result;
+        } catch (RuntimeException ex) {
+            if (!base.siteBlocked.get()) {
+                throw ex;
+            }
+            // 막힌 화면을 본 뒤 실패했다. 카드가 이어받을 결과에 막힘을 남겨 만료된 뒤 다시 열리지 않게 한다
+            log.warn("relogin failed after site block cause={}", FailureCause.trace(ex));
+            return Relogin.skipped(site).withSiteBlocked();
+        }
     }
 
 

@@ -202,7 +202,7 @@ public class McpBrowserLoginNeededTool {
         if (briefingRoot != null) {
             return unattended(caller, briefingRoot, tab.get());
         }
-        Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message);
+        Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message, false);
         if (card.filter(result -> result.is(BrowserLoginRequests.NOT_LOGIN)).isPresent()) {
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "site", site, "message",
                 "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
@@ -278,7 +278,7 @@ public class McpBrowserLoginNeededTool {
             return Optional.empty();
         }
         // 계정 화면이 로그인 화면으로 옮겨 갔다. 로그인 주소를 다시 열지 않고 그 화면에서 저장한 로그인부터 확인한다
-        Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message);
+        Optional<LoginCardResult> card = requestAt(caller, tab.get(), site, message, screen.siteBlocked());
         if (card.isEmpty()) {
             return Optional.of(cardRetry(caller));
         }
@@ -340,9 +340,9 @@ public class McpBrowserLoginNeededTool {
 
 
     /** 카드를 청한다. 잠깐의 실패라 다시 부를 수 있으면 빈 값이고, 거절이면 {@link #REFUSED} 다. */
-    private Optional<LoginCardResult> requestAt(McpCaller caller, String tabId, String site, String message) {
+    private Optional<LoginCardResult> requestAt(McpCaller caller, String tabId, String site, String message, boolean siteBlocked) {
         try {
-            return Optional.of(requests.requestLoginAt(caller.user(), caller.originExecution().id(), tabId, site, message));
+            return Optional.of(requests.requestLoginAt(caller.user(), caller.originExecution().id(), tabId, site, message, siteBlocked));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
@@ -382,14 +382,14 @@ public class McpBrowserLoginNeededTool {
             return notLogin.get();
         }
         // 지금 화면에서 부른 답에는 사이트 변경 카드의 번호를 넣지 않는다. 비서가 받는 답의 모양을 지킨다
-        return request(caller, tabId, message).map(card -> answer(LoginCardResult.of(card.status()), screen.site())).orElseGet(() -> cardRetry(caller));
+        return request(caller, tabId, message, screen.siteBlocked()).map(card -> answer(LoginCardResult.of(card.status()), screen.site())).orElseGet(() -> cardRetry(caller));
     }
 
 
     /** {@link #requestAt} 과 같고 지금 화면에 청한다. */
-    private Optional<LoginCardResult> request(McpCaller caller, String tabId, String message) {
+    private Optional<LoginCardResult> request(McpCaller caller, String tabId, String message, boolean siteBlocked) {
         try {
-            return Optional.of(requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message, true));
+            return Optional.of(requests.requestLogin(caller.user(), caller.originExecution().id(), tabId, message, true, siteBlocked));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;

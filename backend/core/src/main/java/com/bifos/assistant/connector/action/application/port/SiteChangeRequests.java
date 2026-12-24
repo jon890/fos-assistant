@@ -20,13 +20,17 @@ public interface SiteChangeRequests {
      *
      * @return 선택 카드 공개 번호. 비어 있으면 로그인 요청을 바로 이어도 된다
      */
-    default Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide) {
-        return offer(user, origin, site, tabId, guide, null);
+    default Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, boolean siteBlocked) {
+        return offer(user, origin, site, tabId, guide, null, siteBlocked);
     }
 
 
-    /** 서비스 연결에서 요청하면 연결 뒤 할 일이 있는지도 함께 보존한다. */
-    Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect);
+    /**
+     * 서비스 연결에서 요청하면 연결 뒤 할 일이 있는지도 함께 보존한다.
+     *
+     * @param siteBlocked 요청한 화면을 사이트가 막았다고 판단했는가. 고른 뒤에 뜨는 카드에 남긴다
+     */
+    Optional<UUID> offer(CurrentUser user, AgentExecution origin, String site, String tabId, String guide, ServiceConnectArgs connect, boolean siteBlocked);
 
 
     /** 같은 사이트에 자동으로 로그인한 뒤 멈춘 작업을 깨운다. */

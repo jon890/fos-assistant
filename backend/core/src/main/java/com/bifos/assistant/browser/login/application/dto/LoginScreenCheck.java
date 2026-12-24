@@ -9,9 +9,16 @@ import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
  * @param url 판단한 화면의 최상위 주소. 읽지 못했으면 빈 글이다
  * @param https 최상위 화면이 {@code https} 인가
  * @param site 최상위 화면의 등록 도메인. 모르면 호스트, 읽지 못했으면 빈 글이다
+ * @param siteBlocked 판단한 모델이 사이트가 로그인을 막은 화면이라고 보았는가. 카드를 청하는 쪽이 카드까지 넘긴다
  */
-public record LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site) {
+public record LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site, boolean siteBlocked) {
 
     /** 화면 요약을 읽지 못했다. */
     public static final LoginScreenCheck UNREADABLE = new LoginScreenCheck(ScreenVerdict.UNREADABLE, "", false, "");
+
+
+    /** 막히지 않은 화면의 결과다. */
+    public LoginScreenCheck(ScreenVerdict verdict, String url, boolean https, String site) {
+        this(verdict, url, https, site, false);
+    }
 }

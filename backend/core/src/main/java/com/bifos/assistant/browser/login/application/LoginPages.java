@@ -63,7 +63,7 @@ public class LoginPages {
     /** 같은 화면의 판단 결과다. 실패는 넣지 않는다. */
     private final Map<String, Remembered> judged = new ConcurrentHashMap<>();
     /** 지금 돌고 있는 같은 화면의 판단이다. */
-    private final Map<String, CompletableFuture<ScreenVerdict>> running = new ConcurrentHashMap<>();
+    private final Map<String, CompletableFuture<Seen>> running = new ConcurrentHashMap<>();
     /** 루트 실행마다 부른 판단 수다. */
     private final Map<Long, RunCalls> calls = new ConcurrentHashMap<>();
     /** 입력값 확인은 읽기와 조작 가운데 어느 쪽의 호출 예산도 빼앗지 않는다. */
@@ -71,7 +71,15 @@ public class LoginPages {
     private final Map<String, ReadableFields> fieldJudgments = new ConcurrentHashMap<>();
 
 
-    private record Remembered(ScreenVerdict verdict, boolean siteBlocked, Instant at) {
+    /** 판단 하나의 답이다. 막힘은 화면이 그 뒤 바뀌어도 도구가 카드 요청까지 넘길 수 있게 함께 돌려준다. */
+    private record Seen(ScreenVerdict verdict, boolean siteBlocked) {
+
+        private static Seen of(ScreenVerdict verdict) {
+            return new Seen(verdict, false);
+        }
+    }
+
+    private record Remembered(Seen seen, Instant at) {
     }
 
     private record RunCalls(int count, Instant lastAt) {
@@ -140,9 +148,9 @@ public class LoginPages {
             // 앞 이미지가 HTTP 읽기를 거절하면 주소만 남긴 요약은 판단에 보내지 않는다
             return LoginScreenCheck.UNREADABLE;
         }
-        ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
+        Seen seen = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
             loginRequested);
-        return new LoginScreenCheck(verdict, digest.url(), digest.https(), site);
+        return new LoginScreenCheck(seen.verdict(), digest.url(), digest.https(), site, seen.siteBlocked());
     }
 
 
@@ -184,35 +192,36 @@ public class LoginPages {
     }
 
 
-    private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
+    private Seen verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site, boolean loginRequested) {
         Instant now = clock.instant();
         prune(now);
         if (!loginRequested && elements.justEnded(userId, digest, now)) {
             // 방금 그 로그인의 끝을 이 화면에서 봤다. 이어 가는 실행이 같은 화면을 처음 본 화면으로 다시 판단하지 않는다. 비서가 로그인이 필요하다고 직접
             // 알렸으면 앞의 끝 판단이 틀렸을 수 있어 다시 판단한다
             log.info("login screen judge skipped reason=just_ended site={}", site);
-            return ScreenVerdict.NOT_LOGIN;
+            return Seen.of(ScreenVerdict.NOT_LOGIN);
         }
         String key = key(userId, tab, loginRequested, digest);
         Remembered known = judged.get(key);
         if (known != null) {
-            return known.verdict();
+            return known.seen();
         }
-        CompletableFuture<ScreenVerdict> mine = new CompletableFuture<>();
-        CompletableFuture<ScreenVerdict> other = running.putIfAbsent(key, mine);
+        CompletableFuture<Seen> mine = new CompletableFuture<>();
+        CompletableFuture<Seen> other = running.putIfAbsent(key, mine);
         if (other != null) {
             return await(other);
         }
-        ScreenVerdict verdict = ScreenVerdict.FAILED;
+        Seen seen = Seen.of(ScreenVerdict.FAILED);
         try {
             if (!take(calls, rootExecutionId, now)) {
-                verdict = ScreenVerdict.LIMIT;
+                seen = Seen.of(ScreenVerdict.LIMIT);
             } else {
                 LoginJudgeAsk ask = new LoginJudgeAsk(userId, originExecutionId, true, JudgeQuestion.FIRST, site, null, null, false, null, List.of());
                 Optional<LoginJudgment> judgment = judge.judgeScreen(loginRequested ? ask.withLoginRequested() : ask, digest);
                 if (judgment.isPresent()) {
-                    verdict = judgment.get().login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
-                    judged.put(key, new Remembered(verdict, judgment.get().login() && judgment.get().blocked(), clock.instant()));
+                    boolean login = judgment.get().login();
+                    seen = new Seen(login ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN, login && judgment.get().blocked());
+                    judged.put(key, new Remembered(seen, clock.instant()));
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
                     if (digest.https() && readable(judgment.get())) {
                         driver.noteJudgedScreen(userId, tab, site, digest.host(), judgment.get());
@@ -221,17 +230,17 @@ public class LoginPages {
             }
         } catch (RuntimeException ex) {
             log.warn("login screen judge failed cause={}", FailureCause.trace(ex));
-            verdict = ScreenVerdict.FAILED;
         } finally {
-            mine.complete(verdict);
+            mine.complete(seen);
             running.remove(key, mine);
         }
-        return verdict;
+        return seen;
     }
 
 
     /**
-     * 그 탭의 지금 화면을 앞에서 판단한 모델이 사이트가 로그인을 막았다고 보았는가. 도구가 카드를 내기 전에 한 판단을 새 카드에 남길 때 쓴다
+     * 그 탭의 지금 화면을 앞에서 판단한 모델이 사이트가 로그인을 막았다고 보았는가. 카드를 청한 쪽이 판단 결과를
+     * 넘기지 못한 때(읽기 도구가 먼저 판단한 화면)에 새 카드에 남길 막힘을 찾는다
      * (docs/features/browser/login-card-reopen/design.md 의 "사이트가 막은 카드"). 모델을 부르지 않는다. 판단한 적이 없거나, 화면이 그 뒤 바뀌었거나, 읽지
      * 못하면 거짓이다.
      *
@@ -252,7 +261,7 @@ public class LoginPages {
 
     private boolean remembersBlocked(String key) {
         Remembered known = judged.get(key);
-        return known != null && known.siteBlocked() && !known.at().isBefore(clock.instant().minus(JUDGED_FOR));
+        return known != null && known.seen().siteBlocked() && !known.at().isBefore(clock.instant().minus(JUDGED_FOR));
     }
 
 
@@ -285,14 +294,14 @@ public class LoginPages {
     }
 
 
-    private static ScreenVerdict await(CompletableFuture<ScreenVerdict> other) {
+    private static Seen await(CompletableFuture<Seen> other) {
         try {
             return other.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            return ScreenVerdict.FAILED;
+            return Seen.of(ScreenVerdict.FAILED);
         } catch (ExecutionException | TimeoutException ex) {
-            return ScreenVerdict.FAILED;
+            return Seen.of(ScreenVerdict.FAILED);
         }
     }
 

@@ -69,6 +69,7 @@ import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
@@ -304,7 +305,7 @@ class WorkTaskCardsTest {
         var card = loginCard(row, child);
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
 
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null, false).orElseThrow();
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
         assertThat(siteChanges.answer(user(), conversation.id(), choice, "SWITCH").choice()).isEqualTo("SWITCH");
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("STOPPED");
@@ -319,7 +320,7 @@ class WorkTaskCardsTest {
         var current = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         var card = loginCard(row, current);
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", current.id(), row.id());
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var replacement = loginCards.findByPublicId(card).orElseThrow().loginReplacementId();
         assertThat(replacement).isNotNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(replacement);
@@ -346,7 +347,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var card = loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null, false).orElseThrow();
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
 
         var view = siteChanges.answer(user(), conversation.id(), choice, "SWITCH");
@@ -371,7 +372,7 @@ class WorkTaskCardsTest {
         var row = rows.getLast();
         var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
-        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null, false).orElseThrow();
         assertThat(waits.of(row.id(), NOW).human()).isTrue();
         jdbc.update("UPDATE connector_action SET decided_at = ?, login_dispatch = 'CLAIMED' WHERE origin_execution_id = ?",
             Timestamp.from(NOW), run.id());
@@ -392,7 +393,7 @@ class WorkTaskCardsTest {
         var row = rows.getLast();
         var run = execution(answer, row, NOW, NOW.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED', current_execution_id = ? WHERE id = ?", run.id(), row.id());
-        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), run, "example.net", "NEW", null, false).orElseThrow();
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = NULL WHERE id = ?", row.id());
         assertThat(waits.of(row.id(), NOW).blocked()).isFalse();
         jdbc.update("UPDATE delegated_subtask SET current_execution_id = ? WHERE id = ?", run.id(), row.id());
@@ -408,7 +409,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var card = loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null, false).orElseThrow();
         assertThat(siteChanges.answer(user(), conversation.id(), choice, "KEEP").choice()).isEqualTo("KEEP");
         assertThat(loginCards.findByPublicId(card).orElseThrow().handoff().closedAt()).isNull();
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("PAUSED");
@@ -421,7 +422,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         loginCard(row);
-        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null).orElseThrow();
+        var choice = loginRequests.offer(user(), answer, "example.net", "NEW", null, false).orElseThrow();
         var start = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var results = List.of("KEEP", "SWITCH").stream().map(value -> pool.submit(() -> {
@@ -440,7 +441,7 @@ class WorkTaskCardsTest {
     void noTaskToStop() {
         enableLoginLoop();
         var old = loginCard(null);
-        assertThat(loginRequests.offer(user(), answer, "example.net", "NEW", null)).isEmpty();
+        assertThat(loginRequests.offer(user(), answer, "example.net", "NEW", null, false)).isEmpty();
         assertThat(loginCards.findByPublicId(old).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.STOPPED);
     }
 
@@ -455,7 +456,7 @@ class WorkTaskCardsTest {
         jdbc.update("UPDATE connector_action SET tool_name = ?, hermes_tool = ? WHERE id = ?", ControlPlaneActions.SERVICE_CONNECT,
             ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), original.id());
 
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(previous.loginReplacementId()).isNotNull();
@@ -472,7 +473,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var previous = loginCards.findByPublicId(old).orElseThrow();
         assertThat(previous.handoff().outcome()).isEqualTo(HandoffOutcome.SUPERSEDED);
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).isEqualTo(previous.loginReplacementId());
@@ -782,7 +783,7 @@ class WorkTaskCardsTest {
         enableLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         var old = loginCard(row);
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var moved = loginCards.findByPublicId(old).orElseThrow().loginReplacementId();
         expireLogins();
         assertThat(subtasks.findById(row.id()).orElseThrow().status().name()).isEqualTo("LOGIN_EXPIRED");
@@ -862,7 +863,7 @@ class WorkTaskCardsTest {
         assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = 'BLOCKED' WHERE id = ?",
             loginCards.findByPublicId(old).orElseThrow().id())).isOne();
 
-        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+        assertThat(browserLogin.requestLoginAt(user(), answer.id(), "NEW", "example.org", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
         var moved = loginCards.findByPublicId(old).orElseThrow().loginReplacementId();
         assertThat(loginCards.findByPublicId(moved).orElseThrow().loginDispatch()).isEqualTo("BLOCKED");
 
@@ -873,8 +874,62 @@ class WorkTaskCardsTest {
     }
 
 
+    @Autowired
+    LoginCardBlocks blocks;
+
+
     @Test
-    @DisplayName("닫힌 로그인 카드가 여럿이어도 다시 열기 상태는 질의 두 번으로 함께 읽고, 카드마다 읽은 상태와 같다")
+    @DisplayName("다시 열 수 있던 카드도 뒤에 뜬 같은 사이트의 카드가 막히면 다시 열 수 없고, 다른 사이트의 카드는 그대로다. 그 뒤 로그인에 성공하면 다시 열 수 있다")
+    void newerBlockedCardClosesOlder() {
+        enableLoginLoop();
+        var row = work(1, List.of(List.of())).getFirst();
+        var older = loginCard(row);
+        var elsewhere = loginCard(work(1, List.of(List.of())).getFirst());
+        jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("example.net", true).json(),
+            loginCards.findByPublicId(elsewhere).orElseThrow().id());
+        expireLogins();
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+
+        var newer = loginCard(null);
+        blocks.blocked(newer, owner.id());
+
+        assertThat(reopenOf(older)).as("뒤 카드가 아직 열려 있어도 막힌 사이트다").isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(older);
+        assertThat(statuses(row)).containsExactly("LOGIN_EXPIRED");
+        assertThat(reopenOf(elsewhere)).isEqualTo(LoginReopen.AVAILABLE);
+        sweep.scheduledSweep();
+        assertThat(closedCards.closedLogins(user(), conversation.id(), true)).hasSize(3)
+            .allSatisfy(view -> assertThat(view.reopen()).isEqualTo(reopenOf(view.handoffId())));
+        assertThat(reopenOf(newer)).isEqualTo(LoginReopen.BLOCKED);
+
+        var finished = loginCard(null);
+        loginRequests.loggedIn(user(), "example.org");
+        assertThat(loginCards.findByPublicId(finished).orElseThrow().handoff().outcome()).isEqualTo(HandoffOutcome.DONE);
+        assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
+        assertThat(reopenOf(newer)).as("막힌 카드 자신은 그대로 막혀 있다").isEqualTo(LoginReopen.BLOCKED);
+    }
+
+
+    @Test
+    @DisplayName("만료보다 늦게 끝난 판단이 막힘이어도 카드가 막힘으로 바뀌고, 이미 다시 연 카드는 그대로다")
+    void lateBlockClosesReopenableCard() {
+        enableLoginLoop();
+        var late = loginCard(work(1, List.of(List.of())).getFirst());
+        var reopened = loginCard(work(1, List.of(List.of())).getFirst());
+        expireLogins();
+        reopenRows(reopened);
+
+        blocks.blocked(late, owner.id());
+        blocks.blocked(reopened, owner.id());
+
+        assertThat(reopenOf(late)).isEqualTo(LoginReopen.BLOCKED);
+        assertNotReopenable(late);
+        assertThat(reopenOf(reopened)).isEqualTo(LoginReopen.REOPENED);
+    }
+
+
+    @Test
+    @DisplayName("닫힌 로그인 카드가 여럿이어도 다시 열기 상태는 카드 수와 상관없이 함께 읽고, 카드마다 읽은 상태와 같다")
     void readsReopenStatesTogether() {
         enableLoginLoop();
         loginCard(work(1, List.of(List.of())).getFirst());
@@ -889,10 +944,11 @@ class WorkTaskCardsTest {
         assertThat(views).hasSize(4).allSatisfy(view -> assertThat(view.reopen()).isEqualTo(reopenOf(view.handoffId())));
         assertThat(views).filteredOn(view -> view.reopen() == LoginReopen.AVAILABLE).hasSize(3);
         // 카드마다 읽는 다른 값(사이트의 공개 이름)이 섞이지 않게, 상태가 없는 같은 카드들의 질의 수와 견준다.
-        // 이어 갈 일이 있는 카드를 찾는 질의 하나와, 이어 갈 일이 없는 카드가 다시 맡긴 실행의 것인지 묻는 질의 하나다
+        // 이어 갈 일이 있는 카드를 찾는 질의 하나와, 이어 갈 일이 없는 카드가 다시 맡긴 실행의 것인지 묻는 질의 하나, 뒤에 뜬 카드가
+        // 막혔는지 묻는 질의 하나다
         long withStates = closedLoginQueries();
         assertThat(jdbc.update("UPDATE connector_action SET login_dispatch = NULL WHERE login_dispatch = 'REOPENABLE'")).isEqualTo(4);
-        assertThat(withStates - closedLoginQueries()).isEqualTo(2);
+        assertThat(withStates - closedLoginQueries()).isEqualTo(3);
     }
 
 

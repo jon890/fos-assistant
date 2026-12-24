@@ -240,6 +240,24 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("해 보던 화면을 사이트가 막았으면 결과에 막힘을 담고, 그 뒤에 오류가 나도 막힘을 잃지 않는다")
+    void keepsSiteBlock() {
+        siteRow(0, LoginMethod.site());
+        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
+            call.<LoginEntry>getArgument(0).siteBlocked.set(true);
+            return Optional.of(screen(true, JudgeStage.HUMAN, null, null));
+        });
+        assertThat(relogin.attemptAtLoginUrl(OWNER, STUCK, 11L).siteBlocked()).isTrue();
+
+        when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
+            call.<LoginEntry>getArgument(0).siteBlocked.set(true);
+            throw new IllegalStateException("judge");
+        });
+        assertThat(relogin.attemptAtLoginUrl(OWNER, STUCK, 11L).siteBlocked()).as("막힘을 본 뒤 오류").isTrue();
+    }
+
+
+    @Test
     @DisplayName("아이디와 비밀번호 칸이 없어도 로그인 화면으로 본 문서의 공개 표시를 읽기 시작한다")
     void notesPublicDisplayWithoutInputFields() {
         siteRow(0, LoginMethod.site());

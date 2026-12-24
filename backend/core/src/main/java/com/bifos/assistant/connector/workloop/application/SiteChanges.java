@@ -77,7 +77,8 @@ public class SiteChanges {
 
 
     @Transactional
-    public UUID offer(AgentExecution origin, String site, String tabId, String guide, List<SiteChangeTarget> targets, ServiceConnectArgs connect) {
+    public UUID offer(AgentExecution origin, String site, String tabId, String guide, List<SiteChangeTarget> targets, ServiceConnectArgs connect,
+        boolean siteBlocked) {
         if (!settings.current().enabled() || targets.isEmpty() || origin.conversationId() == null) {
             throw changed();
         }
@@ -85,7 +86,7 @@ public class SiteChanges {
         var ordered = targets.stream().sorted(Comparator.comparing(SiteChangeTarget::handoffId)
             .thenComparing(SiteChangeTarget::subtaskId)).toList();
         var browser = browsers.findByUserId(origin.userId()).filter(b -> b.status() == UserBrowserStatus.RUNNING).orElseThrow(SiteChanges::changed);
-        String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.screenSince(), ordered, connect));
+        String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.screenSince(), ordered, connect, siteBlocked));
         String key = Sha256.hex(TOOL + ":" + origin.userId() + ":" + origin.id() + ":" + site + ":" + (connect == null ? "login" : connect.json()) + ":" + browser.screenSince() + ":" + JSON.writeValueAsString(ordered));
         return actions.findByDedupeKey(key).orElseGet(() -> {
             Instant now = clock.instant();
