@@ -182,7 +182,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             where a.handoff.need in :needs and a.handoff.closedAt is null
             order by a.id
             """)
-    List<ConnectorAction> findOpen(@Param("needs") Collection<HandoffNeed> needs);
+    List<ConnectorAction> findOpenOfNeeds(@Param("needs") Collection<HandoffNeed> needs);
 
 
     /** 열린 결제 카드에 연결된 탭이다. 기동 점검이 사람이 쓰는 창을 닫지 않도록 한다. */
