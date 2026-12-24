@@ -2,13 +2,29 @@ package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
+import com.bifos.assistant.orchestration.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -17,6 +33,7 @@ import com.bifos.assistant.user.application.PurchaseReach;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -180,6 +197,29 @@ class PurchaseReachNoticesTest {
         assertThat(again.sites()).containsExactly("example.com");
         assertThat(notices.keepUnlessFailed(again, () -> "결과")).isEqualTo("결과");
         assertThat(notices.claim(caller, List.of("example.com")).sites()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("바로 맡긴 일을 기다린 뒤 결과를 만들다 실패하면 안내가 비서에게 가지 못했으므로 다시 알린다")
+    void delegationThatCannotAnswerTellsAgain() {
+        AgentExecution origin = turn(me);
+        var works = mock(WorkDelegations.class);
+        when(works.kindOf(origin)).thenReturn(WorkOrigin.WORK);
+        when(works.create(any(), any(), any(), any(), any(), any(), any())).thenReturn(WorkCreated.saved(1L, List.of(1L)));
+        var waiter = mock(DelegationWaiter.class);
+        when(waiter.awaitWork(origin, 1L)).thenReturn(new WorkWait(
+            List.of(new WorkLine(1L, 1L, "컵 사기", null, SubtaskStatus.PAUSED, List.of(), null, null, null)), true, false, true, false));
+        var waits = mock(SubtaskWaits.class);
+        when(waits.of(any(), any())).thenThrow(new IllegalStateException("기다리는 일을 읽지 못했다"));
+        var tools = new McpWorkTools(null, works, null, waiter, null, null, null, Clock.systemUTC(), null, waits, notices);
+        var caller = new McpCaller(new CurrentUser(me.id(), me.email(), me.displayName(), me.groupId(), me.role()), origin,
+            new McpCallContext("root", "session", "call"));
+        var buy = new WorkStep("shop", "컵 사기", "shop", "컵을 산다", List.of(), List.of(), null, PurchaseScope.BUY, List.of("example.com"));
+
+        assertThatThrownBy(() -> tools.delegateSteps(caller, List.of(buy), null, null, false)).hasMessage("기다리는 일을 읽지 못했다");
+
+        assertThat(notices.claim(origin, List.of("example.com")).sites()).containsExactly("example.com");
     }
 
 

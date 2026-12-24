@@ -165,11 +165,13 @@ public class McpWorkTools {
         if (!created.accepted()) {
             return refusal(created);
         }
-        WorkWait waited = reachNotices.keepUnlessFailed(notice, () -> waiter.awaitWork(caller.originExecution(), created.workId()));
-        Map<String, Object> body = workBody(created.workId(), waited.lines());
-        notice.putInto(body);
-        noteOf(waited, waited.lines()).ifPresent(note -> body.put("note", note));
-        return McpToolService.success(JSON.writeValueAsString(body));
+        return reachNotices.keepUnlessFailed(notice, () -> {
+            WorkWait waited = waiter.awaitWork(caller.originExecution(), created.workId());
+            Map<String, Object> body = workBody(created.workId(), waited.lines());
+            notice.putInto(body);
+            noteOf(waited, waited.lines()).ifPresent(note -> body.put("note", note));
+            return McpToolService.success(JSON.writeValueAsString(body));
+        });
     }
 
 
