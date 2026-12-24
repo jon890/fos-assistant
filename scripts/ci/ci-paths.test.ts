@@ -941,75 +941,55 @@ function workflowJobs(): Map<string, string> {
   return jobs;
 }
 
-// 무거운 검사 job 과 그 결과를 판정하는 필수 검사 이름이다. 판정은 이름마다 required-* job 이 ci-required.ts 로 한다.
-// 판정 job 은 자기 이름의 검사 job 만 기다려, 마지막 검사가 끝난 뒤 runner 를 기다리는 판정 job 이 하나만 남는다.
-test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 job 이 판정 값과 그 이름의 job 결과만 받는다", () => {
+// PR 에서 돌지 않거나 실패 이슈만 여는 job 이다. required 가 기다리지 않는다.
+const NOT_JUDGED = ["bun-audit", "browser-failures", "e2e-failures"];
+
+test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거운 job 은 자기 판정 값으로만 돈다", () => {
   const jobs = workflowJobs();
-  const judges = [...jobs.entries()].filter(([id]) =>
-    id.startsWith("required"),
+  const body = jobs.get("required") ?? assert.fail("required job 이 없다");
+  const needs = [
+    ...(/^ {4}needs:\n((?: {6}- .+\n)+)/m.exec(body)?.[1] ?? "").matchAll(
+      /- (.+)/g,
+    ),
+  ].map((match) => match[1]);
+  assert.equal(new Set(needs).size, needs.length, "needs 가 겹친다");
+  // 새 검사 job 을 더하고 판정에 빠뜨리면 여기서 실패한다.
+  assert.deepEqual(
+    needs.toSorted(),
+    [...jobs.keys()]
+      .filter((id) => id !== "required" && !NOT_JUDGED.includes(id))
+      .toSorted(),
   );
-  assert.ok(judges.length > 0, "required-* 판정 job 이 없다");
-  for (const { name, flag, works } of REQUIRED) {
-    const found = judges.filter(
-      ([, body]) => /^ {4}name: (.+)$/m.exec(body)?.[1] === name,
-    );
-    assert.equal(found.length, 1, `${name} 을 판정하는 job 이 하나가 아니다`);
-    const [id, judge] = found[0];
-    // 검사나 변경 판정이 실패하면 실행하고, CI 자체가 취소됐거나 main push 면 건너뛴다.
-    const needSource =
-      name === "browser-desktop" ? jobs.get("required-browser-mobile")! : judge;
-    if (needSource !== judge)
-      assert.match(judge, /needs: \*browser-required-needs/);
-    const needs =
-      /^ {4}needs: (?:&browser-required-needs )?\[(.+)\]$/m
-        .exec(needSource)?.[1]
-        .split(", ") ?? assert.fail(`${id} 의 needs 가 없다`);
-    assert.ok(
-      judge.includes(
-        "    if: ${{ !cancelled() && github.event_name != 'push' }}\n",
-      ),
-      id,
-    );
-    assert.deepEqual(needs, ["changes", ...works], id);
+  assert.deepEqual(
+    needs.toSorted(),
+    [
+      ...new Set(["changes", ...REQUIRED.flatMap(({ works }) => works)]),
+    ].toSorted(),
+  );
+  // 검사나 변경 판정이 실패해도 실행하고, CI 자체가 취소됐거나 main push 면 건너뛴다.
+  assert.ok(
+    body.includes(
+      "    if: ${{ !cancelled() && github.event_name != 'push' }}\n",
+    ),
+  );
+  assert.match(body, /run: node scripts\/ci\/ci-required\.ts\n/);
+  assert.match(body, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
+  // 브라우저 shard 결과를 읽기만 하고, API 로 check run 을 만들지 않는다.
+  assert.match(body, /actions: read/);
+  assert.doesNotMatch(body, /checks: write|continue-on-error/);
+  for (const { flag, works } of REQUIRED) {
+    if (!flag) continue;
+    assert.ok([...JOBS, PURE_OUTPUT].includes(flag), flag);
     for (const work of works) {
-      const workBody = jobs.get(work) ?? assert.fail(`${work} job 이 없다`);
       if (work === "quality") continue;
       // 같은 판정의 앞 job 결과를 받아 쓰는 job(browser 가 browser-backend 의 묶음을 받는다)은 그 job 도 needs 에 둔다.
-      assert.match(
-        workBody,
-        /^ {4}needs: (changes|\[changes, [a-z0-9, -]+\])\n {4}if: needs\.changes\.outputs\.([a-z0-9]+) == 'true'\n/m,
-        work,
-      );
-      assert.equal(
-        /needs\.changes\.outputs\.([a-z0-9]+) == 'true'/.exec(workBody)?.[1],
-        flag,
-        work,
-      );
+      const condition =
+        /^ {4}needs: (?:changes|\[changes, [a-z0-9, -]+\])\n {4}if: needs\.changes\.outputs\.([a-z0-9-]+) == 'true'\n/m.exec(
+          jobs.get(work)!,
+        );
+      assert.equal(condition?.[1], flag, work);
     }
-    assert.ok(JOBS.includes(flag), flag);
-    // 이름마다 job 하나가 돌고 그 job 의 결과가 필수 검사가 된다. API 로 check run 을 만들지 않는다.
-    let stepSource = judge;
-    if (name === "browser-desktop") {
-      assert.match(judge, /permissions: \*browser-required-permissions/);
-      assert.match(judge, /steps: \*browser-required-steps/);
-      stepSource = jobs.get("required-browser-mobile")!;
-    }
-    if (name.startsWith("browser-")) {
-      assert.ok(judge.includes(`REQUIRED_CHECK: ${name}\n`), id);
-      assert.match(stepSource, /ci-required\.ts "\$REQUIRED_CHECK"\n/, id);
-    } else {
-      assert.ok(judge.includes(`ci-required.ts ${name}\n`), id);
-    }
-    assert.match(stepSource, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/, id);
-    assert.doesNotMatch(judge, /checks: write/, id);
-    // 브라우저 shard 결과를 읽는다.
-    assert.match(stepSource, /actions: read/, id);
   }
-  assert.equal(
-    judges.length,
-    REQUIRED.length,
-    "필수 검사 이름마다 판정 job 을 하나 둔다",
-  );
   for (const job of JOBS)
     assert.match(
       jobs.get("changes") ?? "",
@@ -1292,17 +1272,7 @@ test("브랜치 보호의 필수 검사 이름은 식을 풀지 않아도 CI 에
     (body) => /^ {4}name: (.+)$/m.exec(body)?.[1],
   );
   // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
-  for (const name of [
-    "backend",
-    "web",
-    "e2e",
-    "unit",
-    "hermes",
-    "quality",
-    "public-safe",
-    "browser-mobile",
-    "browser-desktop",
-  ]) {
+  for (const name of ["required", "unit", "quality", "public-safe"]) {
     assert.equal(
       names.filter((candidate) => candidate === name).length,
       1,
@@ -1343,8 +1313,12 @@ test("bun-audit 은 정기 실행과 수동 실행에서만 돌고, bun.lock 이
 test("job 이 부르는 스크립트는 그 job 을 돌리는 규칙에 있다", () => {
   const jobs = workflowJobs();
   const owners = [
+    // 서버 없는 브라우저 spec 은 browser 의 경로 규칙을 쓴다.
     ...REQUIRED.filter(({ works }) => !works.includes("quality")).flatMap(
-      ({ flag, works }) => works.map((work) => [flag, work]),
+      ({ flag, works }) =>
+        flag
+          ? works.map((work) => [flag === PURE_OUTPUT ? "browser" : flag, work])
+          : [],
     ),
     ["quality", "quality"],
   ];

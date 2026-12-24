@@ -316,7 +316,7 @@ function main() {
       );
       pure = result.browser.run;
     }
-    // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 orch 머지 큐가 머지를 막는다.
+    // browser-pure 는 browser 의 경로 규칙을 그대로 써 따로 JOBS 에 두지 않는다. 판정은 ci-required.ts 가 한다.
     const lines = [
       ...JOBS.map((job) => `${job}=${result[job].run}`),
       `${PURE_OUTPUT}=${pure}`,
