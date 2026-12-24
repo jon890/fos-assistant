@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
+import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -94,9 +95,13 @@ class CardLoginFinishTest {
     }
 
 
+    private LoginProof proof(Screen screen) {
+        return finish.confirmApproval(browser(OWNER), KEY, screen == Screen.NO_TAB ? null : STUCK, ORIGIN, () -> screen == Screen.STUCK_GONE);
+    }
+
+
     private ErrorCode press(Screen screen) {
-        Throwable thrown = catchThrowable(() -> finish.confirmApproval(browser(OWNER), KEY, screen == Screen.NO_TAB ? null : STUCK, ORIGIN,
-            () -> screen == Screen.STUCK_GONE));
+        Throwable thrown = catchThrowable(() -> proof(screen));
         return thrown == null ? null : ((ApiException)thrown).code();
     }
 
@@ -123,23 +128,44 @@ class CardLoginFinishTest {
         assertThat(press(screen)).isEqualTo(answer == Answer.JUDGE ? ErrorCode.BROWSER_LOGIN_UNCONFIRMED : null);
         if (answer == Answer.PASS) {
             verifyNoInteractions(judging);
+            assertThat(proof(screen)).as("값 칸이고 탭이 닫히지 않았을 때만 사람의 말을 믿는다")
+                .isEqualTo(step != null && VALUE_STEPS.contains(step) && screen != Screen.STUCK_GONE ? LoginProof.TRUSTED : LoginProof.UNCONFIRMED);
         }
 
         judged(JudgeStatus.DONE);
         assertThat(press(screen)).as("끝으로 판단하면 늘 지나간다").isNull();
+        if (answer == Answer.JUDGE) {
+            assertThat(proof(screen)).isEqualTo(LoginProof.CONFIRMED);
+        }
     }
 
 
-    @ParameterizedTest(name = "화면 {0}")
-    @EnumSource(Screen.class)
-    @DisplayName("비서가 보던 탭이 닫혀 확인하지 않고 지나갔을 때만 그렇다고 알려, 닫는 쪽이 탭을 다시 묻지 않게 한다")
-    void tellsWhenPassedForGoneTab(Screen screen) {
-        entry(screen, LoginStep.UNKNOWN);
-        viewed(LoginStep.UNKNOWN, false);
-        judged(JudgeStatus.DONE);
+    @ParameterizedTest(name = "카드 단계 {0}")
+    @EnumSource(value = LoginStep.class, names = {"CREDENTIALS", "NOT_LOGIN", "LEFT"})
+    @DisplayName("진행 기록이 없는 카드는 값 칸을 보일 때만 사람의 말을 믿고, 다른 단계거나 카드를 읽지 못했으면 확인하지 못함이다")
+    void withoutRecordOnlyValueCardIsTrusted(LoginStep step) {
+        when(logins.entry(browser(OWNER), KEY)).thenReturn(Optional.empty());
+        viewed(step, false);
+        assertThat(proof(Screen.STUCK_TAB)).isEqualTo(step == LoginStep.CREDENTIALS ? LoginProof.TRUSTED : LoginProof.UNCONFIRMED);
+        assertThat(proof(Screen.STUCK_GONE)).as("탭이 닫혔다").isEqualTo(LoginProof.UNCONFIRMED);
 
-        assertThat(finish.confirmApproval(browser(OWNER), KEY, screen == Screen.NO_TAB ? null : STUCK, ORIGIN, () -> screen == Screen.STUCK_GONE))
-            .isEqualTo(screen == Screen.STUCK_GONE);
+        viewed(step, true);
+        assertThat(proof(Screen.STUCK_TAB)).as("카드를 읽지 못했다").isEqualTo(LoginProof.UNCONFIRMED);
+    }
+
+
+    @Test
+    @DisplayName("판단이 끝을 본 뒤에만 생기는 기록(끝남, 값을 다시 받는 중, 저장 없이 마침)은 확인함이고, 카드가 닫혀 끊긴 기록은 확인하지 못함이다")
+    void finishedRecordsAreConfirmed() {
+        viewed(LoginStep.UNKNOWN, false);
+        entry(Screen.STUCK_GONE, LoginStep.UNKNOWN).finished = true;
+        assertThat(proof(Screen.STUCK_GONE)).isEqualTo(LoginProof.CONFIRMED);
+        entry(Screen.STUCK_GONE, LoginStep.UNKNOWN).reenter = true;
+        assertThat(proof(Screen.STUCK_GONE)).isEqualTo(LoginProof.CONFIRMED);
+        entry(Screen.STUCK_GONE, LoginStep.UNKNOWN).unsaved = true;
+        assertThat(proof(Screen.STUCK_GONE)).isEqualTo(LoginProof.CONFIRMED);
+        entry(Screen.STUCK_TAB, LoginStep.UNKNOWN).ended = true;
+        assertThat(proof(Screen.STUCK_TAB)).isEqualTo(LoginProof.UNCONFIRMED);
     }
 
 

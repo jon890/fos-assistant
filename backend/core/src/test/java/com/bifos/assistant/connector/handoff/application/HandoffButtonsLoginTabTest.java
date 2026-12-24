@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -91,6 +92,7 @@ class HandoffButtonsLoginTabTest {
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", AT));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(true);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.UNCONFIRMED);
         when(siteNames.shown(action)).thenReturn("네이버 (naver.com)");
         when(siteNames.reference(action)).thenReturn("naver.com");
         when(handoffs.close(any(ConnectorAction.class), eq(false), any())).thenReturn(true);
@@ -142,7 +144,7 @@ class HandoffButtonsLoginTabTest {
         UUID id = goneLoginCard();
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
         when(loginTurns.resumeNote(card)).thenReturn(Optional.of("그사이 다른 작업이 브라우저 화면을 썼어요."));
-        when(logins.loggedIn(browser(7L), id)).thenReturn(loggedIn);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(loggedIn ? LoginProof.CONFIRMED : LoginProof.UNCONFIRMED);
         if (subtask) {
             when(subtaskExecutions.findSubtaskId(501L)).thenReturn(95L);
         }
@@ -174,13 +176,14 @@ class HandoffButtonsLoginTabTest {
     }
 
 
-    @ParameterizedTest(name = "다른 작업이 브라우저를 씀 {0} 이면 {1}")
-    @CsvSource({"false,UNAVAILABLE", "true,DONE_UNCONFIRMED"})
+    @ParameterizedTest(name = "다른 작업이 브라우저를 씀 {0}")
+    @CsvSource({"false", "true"})
     @DisplayName("탭이 닫혀 화면 확인을 지나간 로그인 카드는, 그 직후 브라우저가 내려가는 중이라 탭이 닫히지 않았다고 답해도 로그인을 마친 것으로 닫지 않는다")
-    void goneAnswerIsAskedOnce(boolean usedByOther, HandoffOutcome outcome) {
+    void changedGoneAnswerIsNotDone(boolean usedByOther) {
         UUID id = goneLoginCard();
         when(tabs.gone(any(), any(), any())).thenReturn(true, false);
-        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenAnswer(call -> ((BooleanSupplier)call.getArgument(4)).getAsBoolean());
+        when(logins.confirmApproval(any(), any(), any(), any(), any()))
+            .thenAnswer(call -> ((BooleanSupplier)call.getArgument(4)).getAsBoolean() ? LoginProof.UNCONFIRMED : LoginProof.TRUSTED);
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
         when(loginTurns.resumeNote(card)).thenReturn(usedByOther ? Optional.of("그사이 다른 작업이 브라우저 화면을 썼어요.") : Optional.empty());
         when(continuation.resume(any())).thenAnswer(call -> {
@@ -190,9 +193,20 @@ class HandoffButtonsLoginTabTest {
 
         buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE);
 
-        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(outcome));
+        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE_UNCONFIRMED));
         verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
-        verify(tabs, times(1)).gone(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("값 칸이라 사람의 말을 믿은 카드도 닫는 사이 탭이 닫혔으면 로그인을 마친 것으로 닫지 않는다")
+    void trustedCardWithGoneTabIsNotDone() {
+        UUID id = goneLoginCard();
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.TRUSTED);
+
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.UNAVAILABLE);
+
+        verify(handoffs).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.UNAVAILABLE));
     }
 
 
@@ -213,7 +227,7 @@ class HandoffButtonsLoginTabTest {
     @DisplayName("서버가 로그인 마침을 확인했으면 탭이 없어도 실패로 닫지 않고 같은 답을 이어 간다")
     void confirmedLoginContinuesWithoutTab() {
         UUID id = goneLoginCard();
-        when(logins.loggedIn(browser(7L), id)).thenReturn(true);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(continuation.resume(any())).thenReturn(HandoffCloseResult.RESUMED);
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
@@ -228,7 +242,7 @@ class HandoffButtonsLoginTabTest {
     @DisplayName("돌려주기가 닫는 로그인 카드는 카드를 띄운 답이 돌고 있을 수 있어 바로 이어 가지 않고 대화가 비면 이어 가도록 미룬다")
     void giveBackDefersLoginContinuation() {
         UUID id = goneLoginCard();
-        when(logins.loggedIn(browser(7L), id)).thenReturn(true);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
 
