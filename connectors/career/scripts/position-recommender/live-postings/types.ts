@@ -1,11 +1,6 @@
 // 어댑터 실행 계약. 외부 데이터 모델은 contracts.ts의 Zod 스키마에서 추론한다.
 
-import type {
-  DiscoveryMode,
-  Posting,
-  SourceDiagnostic,
-  SourceId,
-} from "./contracts.ts";
+import type { Posting, SourceDiagnostic, SourceId } from "./contracts.ts";
 
 export type {
   DiscoveryMode,

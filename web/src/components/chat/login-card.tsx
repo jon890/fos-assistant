@@ -489,6 +489,7 @@ export function LoginScreen({
     >
       <BrowserScreen
         key={screenKey}
+        handoffId={handoffId}
         conversationId={conversationId}
         onOpen={noop}
         onReopen={onReopen}

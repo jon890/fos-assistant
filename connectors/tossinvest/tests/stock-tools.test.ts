@@ -10,7 +10,11 @@ import {
   CONTRACT_SHA256,
   OPERATIONS,
   matchesOperation,
+  type ListedStock,
+  type StockInfo,
+  type StockWarning,
 } from "../src/api-contract.ts";
+import { successExamples, type OfficialDocument } from "./official-document.ts";
 import { Tossinvest } from "../src/client.ts";
 import { createTossinvestServer } from "../src/server.ts";
 import { registerStockTools } from "../src/stock-tools.ts";
@@ -18,6 +22,8 @@ import { createToolRegistration } from "../src/tool-registration.ts";
 import {
   FakeToss,
   credentials,
+  record,
+  records,
   expectFailure,
   json,
   tool,
@@ -29,7 +35,7 @@ import { clock } from "../src/rate-limit.ts";
 useSkippedWaits();
 
 const raw = readFileSync(OFFICIAL_OPENAPI_URL);
-const canonical = JSON.parse(raw.toString());
+const canonical: OfficialDocument = JSON.parse(raw.toString());
 const allowed = new Set([
   "issueOAuth2Token",
   "getStocks",
@@ -43,17 +49,20 @@ const paths = {
 } as const;
 type StockTool = keyof typeof paths;
 
-function examples(name: StockTool): Record<string, { value: any }> {
-  return canonical.paths[paths[name]].get.responses["200"].content[
-    "application/json"
-  ].examples;
+function examples<Result = unknown>(name: StockTool) {
+  return successExamples<Result>(canonical, paths[name]);
 }
-const multiple = examples("get_stocks").multiple!.value;
-const kospi = examples("list_stocks").kospi!.value;
-const warnings = examples("get_stock_warnings").withWarnings!.value;
-const listParameters = canonical.paths[paths.list_stocks].get.parameters;
-const enumValues = (name: string): string[] =>
-  listParameters.find((parameter: any) => parameter.name === name).schema.enum;
+const multiple = examples<StockInfo[]>("get_stocks").multiple!.value;
+const kospi = examples<ListedStock[]>("list_stocks").kospi!.value;
+const warnings =
+  examples<StockWarning[]>("get_stock_warnings").withWarnings!.value;
+const listParameters = canonical.paths[
+  paths.list_stocks
+]!.get!.parameters!.filter((parameter) => "name" in parameter);
+const enumValues = (name: string) =>
+  listParameters
+    .find((parameter) => parameter.name === name)!
+    .schema!.enum!.map(String);
 
 function moduleServer(client: Tossinvest) {
   const server = new McpServer({ name: "stock-module-test", version: "1.0" });
@@ -101,10 +110,11 @@ test("고정한 공식 fixture의 SHA와 입력 enum을 사용한다", async () 
       ]);
       for (const entry of listed)
         expect(entry.annotations?.readOnlyHint).toBe(true);
-      const schema = listed.find((entry) => entry.name === "list_stocks")!
-        .inputSchema as any;
+      const schema = listed.find(
+        (entry) => entry.name === "list_stocks",
+      )!.inputSchema;
       for (const name of ["market", "status", "securityType"])
-        expect(schema.properties[name].enum).toEqual(enumValues(name));
+        expect(record(schema.properties![name]).enum).toEqual(enumValues(name));
       expect(schema.additionalProperties).toBe(false);
       expect(schema.required).toEqual(["market"]);
     });
@@ -123,8 +133,8 @@ for (const name of Object.keys(paths) as StockTool[]) {
       const args =
         name === "get_stocks"
           ? {
-              symbols: example.value.result
-                .map((row: any) => row.symbol)
+              symbols: records(example.value.result)
+                .map((row) => row.symbol)
                 .join(","),
             }
           : name === "list_stocks"
@@ -151,7 +161,7 @@ test("200개 상세의 모든 필드와 decimal, 중첩 null, boolean, 알 수 �
   const { fake, server } = setup();
   // 공식 예시를 복제한 합성 경계 응답이다. schema를 순회해 성공 행을 만들지 않는다.
   const rows = Array.from({ length: 200 }, (_, index) => ({
-    ...structuredClone(multiple.result[index % 2]),
+    ...structuredClone(multiple.result[index % 2]!),
     symbol: `S${index}`,
     name: "종목 이름".repeat(30),
     isCommonShare: index % 2 === 0,
@@ -241,7 +251,7 @@ for (const [index, securityType] of enumValues("securityType").entries()) {
       commonShare: index % 2 === 0,
     };
     const rows = [
-      { ...kospi.result[0], securityType, isCommonShare: input.commonShare },
+      { ...kospi.result[0]!, securityType, isCommonShare: input.commonShare },
     ];
     fake.on("GET", paths.list_stocks, { result: rows });
     try {
@@ -264,7 +274,7 @@ for (const [index, securityType] of enumValues("securityType").entries()) {
 test("전체 목록 2800행을 잘라내거나 페이지를 만들지 않는다", async () => {
   const { fake, server } = setup();
   const rows = Array.from({ length: 2800 }, (_, index) => ({
-    ...kospi.result[0],
+    ...kospi.result[0]!,
     symbol: `S${String(index).padStart(4, "0")}`,
   }));
   fake.on("GET", paths.list_stocks, { result: rows });
@@ -397,7 +407,7 @@ test("잘못된 enum, symbol, 경로 주입, 없는 페이지 인자는 인증�
 
 test("페이지 없는 전체 목록이 1 MiB를 넘으면 명확한 오류로 끝낸다", async () => {
   const { fake, server } = setup();
-  const rows = [{ ...kospi.result[0], name: "x".repeat(1024 * 1024 + 1) }];
+  const rows = [{ ...kospi.result[0]!, name: "x".repeat(1024 * 1024 + 1) }];
   fake.routes.set(`GET ${paths.list_stocks}`, () => json({ result: rows }));
   try {
     await withMcp(server, (client) =>

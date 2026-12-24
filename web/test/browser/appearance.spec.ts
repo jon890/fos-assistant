@@ -1,50 +1,26 @@
-import type {
-  Locator,
-  Page,
-} from "../../node_modules/@playwright/test/index.js";
 import { loadThemePacks } from "../../scripts/generate-theme-packs.mts";
 import { DEFAULT_THEME_PACK } from "../../src/themes/default-theme-pack.ts";
+import {
+  choosePack,
+  expectPack,
+  firstHtml,
+  PACK_SAVE_FAILED,
+  packRadio,
+  SAVE_PACK,
+  waitForPackSaved,
+} from "./appearance-page.ts";
 import { parseRgb } from "./color.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect, HOME_URL, setSession, test } from "./fixtures.ts";
 import { openAppearance } from "./helpers.ts";
 
 // 설정의 "화면 모양" 에서 팩과 투명도를 고르고, 고른 값이 첫 HTML 부터 남는지 본다
 // (docs/features/platform/ui-redesign/spec.md 의 REQ3, REQ4). 밝기 고르기는 theme.spec.ts 가 본다.
 
-const SAVE_PACK = "**/api/appearance/theme-pack";
-
-function packRadio(main: Locator, name: string) {
-  return main
-    .getByRole("group", { name: "화면 모양" })
-    .getByRole("radio", { name });
-}
-
-/** 앞에서 고른 팩의 늦은 응답과 섞이지 않게, 이 팩을 저장한 응답만 기다린다. */
-function waitForPackSaved(page: Page, name: string) {
-  return page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/appearance/theme-pack") &&
-      response.request().postDataJSON().themePack === name,
-  );
-}
-
-/** 라디오는 숨어 있고 사람은 미리보기 상자를 누른다. */
-function choosePack(main: Locator, label: string) {
-  return main
-    .getByRole("group", { name: "화면 모양" })
-    .locator("label", { hasText: label })
-    .click();
-}
-
-function expectPack(page: Page, name: string) {
-  return expect(page.locator("html")).toHaveAttribute("data-theme-pack", name);
-}
-
-/** 스크립트가 돌기 전 서버가 보낸 `<html>` 태그다. */
-async function firstHtml(page: Page, url = "/") {
-  const html = await (await page.request.get(url)).text();
-  return html.match(/<html[^>]*>/)?.[0] ?? "";
-}
+// 고른 팩은 계정에 남으므로 검사마다 사용자를 나눈다. 다른 기기와의 관계는 appearance-account.spec.ts 가 본다.
+// `page` 가 공용 사용자의 세션을 심으므로 그 뒤에 바꾼다.
+test.beforeEach(async ({ page, isolatedMember }) => {
+  await setSession(page.context(), isolatedMember);
+});
 
 test("팩을 누르면 바로 바뀌고 되돌릴 수 있으며, 새로 고쳐도 첫 HTML 부터 고른 팩이다 @both", async ({
   page,
@@ -98,7 +74,7 @@ test("저장하는 동안 다른 화면으로 떠나도 마지막에 고른 팩�
   await main.getByRole("switch", { name: "투명도 줄이기" }).click();
   await transparency;
   await page.getByRole("link", { name: "대화로" }).click();
-  await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
+  await expect(page).toHaveURL(HOME_URL);
   await expectPack(page, "large-text");
 
   const last = waitForPackSaved(page, "large-text");
@@ -123,16 +99,14 @@ test("저장하지 못하면 앞의 팩으로 돌아가 알리고, 본 알림은
   const main = await openAppearance(page);
   await page.route(SAVE_PACK, (route) => route.abort());
   await choosePack(main, "살구");
-  await expect(main.getByRole("alert")).toHaveText(
-    "저장하지 못해 앞의 모양으로 되돌렸어요.",
-  );
+  await expect(main.getByRole("alert")).toHaveText(PACK_SAVE_FAILED);
   await expectPack(page, DEFAULT_THEME_PACK);
   await expect(packRadio(main, "물유리")).toBeChecked();
   await expect(main.getByRole("button", { name: "되돌리기" })).toHaveCount(0);
 
   // 문서를 새로 열지 않고 화면만 옮겨 돌아온다.
   await page.getByRole("link", { name: "대화로" }).click();
-  await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
+  await expect(page).toHaveURL(HOME_URL);
   await page.goBack();
   await expect(packRadio(main, "물유리")).toBeChecked();
   await expect(main.getByRole("alert")).toHaveCount(0);
@@ -210,6 +184,7 @@ test("로그인 화면은 이 기기에서 마지막으로 쓴 팩이고, 처음
     for (const [cookie, pack] of [
       [null, "water-glass"],
       ["apricot", "apricot"],
+      ["large-text.account", "large-text"],
       ["gone-pack", "water-glass"],
     ] as const) {
       if (cookie)

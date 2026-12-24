@@ -43,7 +43,7 @@ export function ConnectionLoadFailed({
 }
 
 /**
- * 연결 상태와 연결 방식, 마지막 확인 시각이다. 칸 값은 비밀 여부와 상관없이 보이지 않는다(사용자 결정 2026-12-04).
+ * 연결 상태와 연결 방식, 마지막 확인 시각, 비서가 마지막으로 성공해 쓴 시각이다. 쓴 적이 없으면 마지막 사용 줄을 숨긴다. 칸 값은 비밀 여부와 상관없이 보이지 않는다(사용자 결정 2026-12-04).
  * `replaceableKeys` 는 단추가 대신 채우는 칸이다. 직접 입력한 연결에서 그 칸을 모두 비웠으면 연결 방식을 보이지 않는다.
  */
 export function ConnectionSummary({
@@ -89,6 +89,14 @@ export function ConnectionSummary({
       {connection.checkedAt ? (
         <p className="text-sm text-muted-foreground">
           마지막 확인: {formatChecked(connection.checkedAt)}
+        </p>
+      ) : null}
+      {connection.lastUsedAt ? (
+        <p
+          className="text-sm text-muted-foreground"
+          data-testid="connection-last-used"
+        >
+          마지막 사용: {formatChecked(connection.lastUsedAt)}
         </p>
       ) : null}
       <ManualReconnectNotice auth={safeAuth(connection.auth)} />

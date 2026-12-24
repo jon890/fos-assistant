@@ -43,6 +43,13 @@ public class AgentRuntimes {
     }
 
 
+    /** 그 대상의 런타임이 실행 하나에 받는 이미지 수다. 구현이 없으면 제한이 없다고 답해, 실패는 제출이 지금처럼 기록하게 한다. */
+    public int maxImages(RuntimeTarget target) {
+        AgentRuntime runtime = byKind.get(target.kind());
+        return runtime == null ? Integer.MAX_VALUE : runtime.maxImages();
+    }
+
+
     /** 그 대상의 런타임 구현이다. 없으면 실행 실패와 같은 오류를 던진다. */
     public AgentRuntime of(RuntimeTarget target) {
         AgentRuntime runtime = byKind.get(target.kind());

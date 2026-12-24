@@ -12,6 +12,11 @@ import {
 } from "./conditional-boundary-fixture.ts";
 import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
 import manifest from "../assistant.json";
+import type {
+  ConditionalOrderDetailResponse,
+  PaginatedConditionalOrderResponse,
+} from "../src/api-contract.ts";
+import { successExample } from "./official-document.ts";
 import { official as canonical } from "./official-fixture.ts";
 import { FakeToss, accountNo, credentials, tool } from "./support.ts";
 
@@ -20,12 +25,11 @@ const buildBundle = (outdir: string) =>
   buildPluginBundle(join(import.meta.dir, ".."), outdir);
 
 const path = "/api/v1/conditional-orders";
-const detail =
-  canonical.paths["/api/v1/conditional-orders/{conditionalOrderId}"].get
-    .responses["200"].content["application/json"].example;
-const page =
-  canonical.paths[path].get.responses["200"].content["application/json"]
-    .example;
+const detail = successExample<ConditionalOrderDetailResponse>(
+  canonical,
+  "/api/v1/conditional-orders/{conditionalOrderId}",
+);
+const page = successExample<PaginatedConditionalOrderResponse>(canonical, path);
 
 test("standalone stdio의 설명·READ 정책·조건조회 GET과 계좌 마스킹을 확인한다", async () => {
   const fake = new FakeToss(
@@ -59,7 +63,7 @@ test("standalone stdio의 설명·READ 정책·조건조회 GET과 계좌 마스
     result: {
       ...page.result,
       ...extension,
-      conditionalOrders: page.result.conditionalOrders.map((row: any) => ({
+      conditionalOrders: page.result.conditionalOrders.map((row) => ({
         ...row,
         ...extension,
         first: { ...row.first, ...extension },

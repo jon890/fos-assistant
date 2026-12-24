@@ -5,9 +5,18 @@ import { apiErrorCode, type Exchange } from "./transport.ts";
 import { SYMBOL } from "./constants.ts";
 import { operationFor } from "./api-contract.ts";
 
-export const reject = (): never => {
+/** 함수 선언이라야 `if (!조건) reject();` 뒤에서 타입이 좁혀진다. */
+export function reject(): never {
   throw new TossinvestError("TOSSINVEST_INVALID_INPUT");
-};
+}
+/**
+ * 값을 바꾸지 않는 schema 로 원문을 확인하고 그 타입으로 좁힌다.
+ * parse 결과로 바꾸지 않아 승인한 원문의 칸 순서와 객체가 그대로 남는다.
+ */
+export const matches = <T extends z.ZodType>(
+  schema: T,
+  value: unknown,
+): value is z.output<T> => schema.safeParse(value).success;
 export const REJECTED = "TOSSINVEST_ORDER_REJECTED";
 const AFTER_SEND = new Set([
   REJECTED,
@@ -34,7 +43,6 @@ export const TRADE_OPERATIONS = {
   cancel_order: "CANCEL",
 } as const;
 export type TradeTool = keyof typeof TRADE_OPERATIONS;
-export type Args = Record<string, any>;
 export function financialOperation(method: "POST" | "DELETE", path: string) {
   const operation = operationFor(method, path);
   if (!["createOrder", "modifyOrder", "cancelOrder"].includes(operation.id))
@@ -82,6 +90,7 @@ export const expectedSchema = z.strictObject({
   status: z.enum(["PENDING", "PARTIAL_FILLED"]),
   execution: z.strictObject({ filledQuantity: decimal }),
 });
+export type ExpectedOrder = z.output<typeof expectedSchema>;
 const scope = { account_seq: text, market: text, currency: text };
 export const EXECUTION_SCHEMAS = {
   create_order: z.strictObject({
@@ -141,20 +150,31 @@ function priceCheck(price: unknown, region: string) {
   if (fraction.length > scale) reject();
 }
 
-/** 승인 후에는 기본값이나 값을 보충하지 않고 공식 본문의 칸만 고른다. */
-export function tradingBody(tool: TradeTool, args: Args): Args {
-  if (!EXECUTION_SCHEMAS[tool].safeParse(args).success) reject();
-  const region = country(args.market, args.currency);
+/** 정정과 취소의 대상이 승인한 원주문과 같은 주문, 같은 통화인지 확인한다. */
+function targetCheck(
+  args: z.output<(typeof EXECUTION_SCHEMAS)["modify_order" | "cancel_order"]>,
+) {
   if (
-    tool !== "create_order" &&
-    (args.orderId !== args.expected_order.orderId ||
-      args.currency !== args.expected_order.currency)
+    args.orderId !== args.expected_order.orderId ||
+    args.currency !== args.expected_order.currency
   )
     reject();
-  if (tool === "cancel_order") return {};
-  if ((args.orderType === "LIMIT") !== Object.hasOwn(args, "price")) reject();
-  if (args.price !== undefined) priceCheck(args.price, region);
+}
+
+/** 승인 후에는 기본값이나 값을 보충하지 않고 공식 본문의 칸만 고른다. */
+export function tradingBody(tool: TradeTool, args: unknown): JsonObject {
+  if (tool === "cancel_order") {
+    if (!matches(EXECUTION_SCHEMAS.cancel_order, args)) reject();
+    country(args.market, args.currency);
+    targetCheck(args);
+    return {};
+  }
   if (tool === "modify_order") {
+    if (!matches(EXECUTION_SCHEMAS.modify_order, args)) reject();
+    const region = country(args.market, args.currency);
+    targetCheck(args);
+    if ((args.orderType === "LIMIT") !== Object.hasOwn(args, "price")) reject();
+    if (args.price !== undefined) priceCheck(args.price, region);
     // 금액 원주문의 LIMIT 전환은 현재 표시 값·소비 계약으로 표현할 수 없다.
     if (args.expected_order.orderAmount !== null && args.orderType === "LIMIT")
       reject();
@@ -176,6 +196,10 @@ export function tradingBody(tool: TradeTool, args: Args): Args {
       reject();
     return { orderType: args.orderType, ...pick(args, ["quantity", "price"]) };
   }
+  if (!matches(EXECUTION_SCHEMAS[tool], args)) reject();
+  const region = country(args.market, args.currency);
+  if ((args.orderType === "LIMIT") !== Object.hasOwn(args, "price")) reject();
+  if (args.price !== undefined) priceCheck(args.price, region);
   if (Object.hasOwn(args, "quantity") === Object.hasOwn(args, "orderAmount"))
     reject();
   if (
@@ -227,7 +251,7 @@ export function tradingBody(tool: TradeTool, args: Args): Args {
     "confirmHighValueOrder",
   ]);
 }
-const pick = (args: Args, fields: string[]): Args =>
+const pick = (args: JsonObject, fields: string[]): JsonObject =>
   Object.fromEntries(
     fields
       .filter((key) => Object.hasOwn(args, key))
@@ -241,8 +265,9 @@ const pick = (args: Args, fields: string[]): Args =>
  * 실제 응답은 지정가 수량 주문에도 가격×수량을 채운다. 지정가 주문의 의도는 `price` 와 `quantity` 가 갖는다.
  * 금액 주문은 시장가로만 낼 수 있어 시장가 주문의 값은 그대로 둔다.
  */
-export function expectedOrder(order: Args): Args {
-  const projected: Args = {
+export function expectedOrder(order: unknown): ExpectedOrder {
+  if (!isObject(order)) reject();
+  const projected = {
     ...pick(order, [
       "orderId",
       "symbol",
@@ -256,9 +281,13 @@ export function expectedOrder(order: Args): Args {
     orderAmount:
       order.orderType === "LIMIT" ? null : (order.orderAmount ?? null),
     price: order.price ?? null,
-    execution: { filledQuantity: order.execution?.filledQuantity },
+    execution: {
+      filledQuantity: isObject(order.execution)
+        ? order.execution.filledQuantity
+        : undefined,
+    },
   };
-  if (!expectedSchema.safeParse(projected).success) reject();
+  if (!matches(expectedSchema, projected)) reject();
   canonicalDecimal(projected.execution.filledQuantity, true);
   canonicalDecimal(projected.quantity);
   if ((projected.orderType === "LIMIT") !== (projected.price !== null))

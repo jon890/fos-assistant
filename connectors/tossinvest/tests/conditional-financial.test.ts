@@ -8,7 +8,8 @@ import { conditionalResult } from "../src/conditional-result.ts";
 import { checkExpireDate, expireRange } from "../src/conditional-body.ts";
 import { prepareConditionalTrade } from "../src/prepare-conditional.ts";
 import { observeRateLimit, queueRequest, clock } from "../src/rate-limit.ts";
-import { REJECTED, UNKNOWN, type Args } from "../src/trading-body.ts";
+import { REJECTED, UNKNOWN } from "../src/trading-body.ts";
+import type { JsonObject } from "../src/values.ts";
 import { TossinvestError } from "../src/errors.ts";
 import {
   ClaimFixture,
@@ -17,6 +18,7 @@ import {
 import {
   credentials,
   json,
+  record,
   tool,
   withMcp,
   useSkippedWaits,
@@ -199,7 +201,7 @@ async function execute(
   name: ConditionalTool,
   fake: Fake,
   env: Env,
-  args: Args,
+  args: JsonObject,
   options: {
     duration?: number;
     raw?: string;
@@ -372,7 +374,7 @@ test("전송 뒤 본문 끊김: UNKNOWN, 목적지 POST 1회·재전송 0회", a
 
 /** 승인한 뒤 실행 직전에 바꿔 넣는 값이다. */
 interface ClaimChange {
-  args: Args;
+  args: JsonObject;
   env?: Env;
   raw?: string;
   duration?: number;
@@ -382,7 +384,7 @@ for (const [label, name, change] of [
   [
     "원문과 다른 인자",
     "create_conditional_order",
-    (args: Args): ClaimChange => ({
+    (args: JsonObject): ClaimChange => ({
       args: { ...args, quantity: "3" },
       raw: JSON.stringify(args),
     }),
@@ -390,7 +392,7 @@ for (const [label, name, change] of [
   [
     "계좌 env 변경",
     "create_conditional_order",
-    (args: Args): ClaimChange => ({
+    (args: JsonObject): ClaimChange => ({
       args,
       env: { TOSSINVEST_ACCOUNT_SEQ: "7" },
     }),
@@ -398,7 +400,7 @@ for (const [label, name, change] of [
   [
     "만료한 ticket",
     "cancel_conditional_order",
-    (args: Args): ClaimChange => ({ args, duration: -50 }),
+    (args: JsonObject): ClaimChange => ({ args, duration: -50 }),
   ],
 ] as const) {
   test(`claim 전 거절 ${label}: claim 0회·금융 0회`, async () => {
@@ -502,11 +504,11 @@ test("prepare 는 KR 소수 수량과 OTO first 체결 원주문의 취소를 �
     expect(cancel.summary.expireDate).toBeNull();
     expect(
       Object.hasOwn(
-        cancel.executionArgs.expected_conditional_order,
+        record(cancel.executionArgs.expected_conditional_order),
         "expireDate",
       ),
     ).toBe(false);
-    expect(cancel.summary.first.status).toBe("ORDERED");
+    expect(record(cancel.summary.first).status).toBe("ORDERED");
     expect(cancel.summary.display.rows).toContainEqual({
       label: "조건 1 상태",
       value: "주문됨",
