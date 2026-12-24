@@ -1,11 +1,14 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  PACK_CARD,
   PACK_COLORS,
   type PackGlass,
   PACK_SHADOWS,
   PACK_SIZES,
+  PACK_WAVES,
   type ThemePack,
+  type ThemePackMode,
 } from "../src/themes/theme-pack.ts";
 import { writeGenerated } from "./write-generated.mts";
 
@@ -26,10 +29,11 @@ const HEX = /^#[\da-f]{6}$/i;
 const REM = /^\d+(?:\.\d+)?rem$/;
 /** 값 하나로 끝나야 한다. 세미콜론이나 중괄호가 들면 뒤의 선언과 규칙이 깨진다. */
 const PLAIN_VALUE = /^[^;{}]+$/;
+const OPACITY = /^(?:100|\d{1,2})%$/;
 /** 유리의 값마다의 꼴이다. 대비 검사가 색과 불투명도를 읽어 계산하므로 정해진 꼴만 받는다. */
 const GLASS: Record<PackGlass, RegExp> = {
   glass: HEX,
-  "glass-opacity": /^(?:100|\d{1,2})%$/,
+  "glass-opacity": OPACITY,
   "glass-filter": /^(?:none|blur\(\d+px\)(?: saturate\(\d(?:\.\d+)?\))?)$/,
   "glass-border": PLAIN_VALUE,
 };
@@ -62,6 +66,8 @@ function patternsOf(names: readonly string[], pattern: RegExp) {
 function packProblems(pack: ThemePack, fileName: string): string[] {
   const mode = {
     ...patternsOf(PACK_COLORS, HEX),
+    ...patternsOf(PACK_WAVES, HEX),
+    ...patternsOf(PACK_CARD, OPACITY),
     ...patternsOf(PACK_SHADOWS, PLAIN_VALUE),
     ...GLASS,
   };
@@ -114,6 +120,22 @@ function rule(selectors: string[], values: Record<string, string>): string {
 }
 
 /**
+ * 한 밝기의 선언이다. 카드의 색에 불투명도를 주고, 투명도를 줄일 때 쓸 원래 색을 `card-solid` 로 함께 둔다. 비치지 않는 팩은
+ * `card` 를 적은 그대로 둔다.
+ */
+function modeValues(mode: ThemePackMode): Record<string, string> {
+  const { card, "card-opacity": opacity, ...rest } = mode;
+  const channels = [1, 3, 5].map((at) =>
+    Number.parseInt(card.slice(at, at + 2), 16),
+  );
+  return {
+    ...rest,
+    card: opacity === "100%" ? card : `rgb(${channels.join(" ")} / ${opacity})`,
+    "card-solid": card,
+  };
+}
+
+/**
  * 팩 하나의 CSS 다. 팩의 속성을 단 요소에 선언해 `<html>` 과 고르는 화면의 미리보기가 같은 규칙을 쓴다.
  *
  * <p>어두운 값의 선택자는 차례로 `<html>` 이 어두울 때, 어두운 화면 안의 미리보기, 밝은 화면 안의 어두운 자리(사진 보기)다.
@@ -121,13 +143,13 @@ function rule(selectors: string[], values: Record<string, string>): string {
 function packCss({ name, sizes, light, dark }: ThemePack): string {
   const pack = `[data-theme-pack="${name}"]`;
   return [
-    rule([pack], { ...sizes, ...light }),
-    rule([`.dark${pack}`, `.dark ${pack}`, `${pack} .dark`], dark),
+    rule([pack], { ...sizes, ...modeValues(light) }),
+    rule([`.dark${pack}`, `.dark ${pack}`, `${pack} .dark`], modeValues(dark)),
   ].join("\n");
 }
 
 /**
- * 투명도를 줄일 때의 유리다. 불투명한 면과 또렷한 테두리를 쓴다. 기기의 설정과 `<html>` 의 `data-transparency="reduced"`
+ * 투명도를 줄일 때의 유리와 카드다. 불투명한 면을 쓰고 유리에는 또렷한 테두리를 둔다. 기기의 설정과 `<html>` 의 `data-transparency="reduced"`
  * 가운데 하나라도 켜지면 줄인다.
  *
  * <p>모든 팩에 같으므로 한 번만 만든다. 팩의 값을 덮어야 해서 팩과 같은 선택자를 쓰고 팩의 규칙 뒤에 둔다. 기기의 설정은
@@ -137,6 +159,7 @@ function reducedTransparencyCss(): string {
   const pack = "[data-theme-pack]";
   const reduced = '[data-transparency="reduced"]';
   const values = {
+    card: "var(--card-solid)",
     "glass-opacity": "100%",
     "glass-filter": "none",
     "glass-reduced-border": "var(--input)",

@@ -97,7 +97,7 @@ export function MemoryAreaSheet({
         <Button
           variant="outline"
           aria-label={`영역 선택, ${label}`}
-          className="h-11 min-w-0 justify-between bg-card text-card-foreground @min-[761px]:hidden"
+          className="h-11 min-w-0 flex-[1_1_8.5rem] justify-between bg-card text-card-foreground @min-[761px]:hidden"
         >
           <span className="truncate">{label}</span>
           <ChevronDown aria-hidden className="size-4 shrink-0" />
