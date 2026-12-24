@@ -15,6 +15,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,28 @@ class CardPlaceMessagesTest {
         laterAnswers();
 
         assertThat(places.lastAt(CONVERSATION, AT)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("하위 실행이 띄운 카드는 루트 실행의 답에 놓고, 실행 줄이 없는 카드는 목록마다 정한 대로 비우거나 띄운 실행을 가리킨다")
+    void answersOfCards() {
+        AgentExecution root = tree(100L, 100L);
+        AgentExecution child = tree(101L, 100L);
+        when(executions.findAllById(List.of(101L, 100L, 999L))).thenReturn(List.of(root, child));
+        List<Optional<Long>> cards = List.of(Optional.of(101L), Optional.of(100L), Optional.of(101L), Optional.of(999L), Optional.empty());
+
+        assertThat(places.answersOf(cards, card -> card.orElse(null))).isEqualTo(Map.of(101L, 100L, 100L, 100L));
+        assertThat(places.answersOrOriginsOf(cards, card -> card.orElse(null)))
+            .isEqualTo(Map.of(101L, 100L, 100L, 100L, 999L, 999L));
+    }
+
+
+    private static AgentExecution tree(Long id, Long root) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(id);
+        when(execution.treeRootId()).thenReturn(root);
+        return execution;
     }
 
 

@@ -52,6 +52,15 @@ public class CardPlaceMessages {
     }
 
 
+    /** {@link #answersOf} 와 같고, 실행 줄이 없는 번호는 그 번호 자신을 낸다. 답을 꼭 가리켜야 하는 카드 목록이 쓴다. */
+    public <T> Map<Long, Long> answersOrOriginsOf(Collection<T> cards, Function<T, Long> origin) {
+        Map<Long, Long> answers = new HashMap<>();
+        cards.stream().map(origin).filter(Objects::nonNull).forEach(id -> answers.put(id, id));
+        answers.putAll(answersOf(cards, origin));
+        return answers;
+    }
+
+
     /** 그 대화에서 그 시각에 마지막이던 메시지 번호다. 그 시각 전의 메시지가 없으면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<Long> lastAt(Long conversationId, Instant at) {

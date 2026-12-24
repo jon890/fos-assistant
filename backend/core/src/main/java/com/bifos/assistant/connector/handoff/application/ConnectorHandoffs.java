@@ -245,10 +245,10 @@ public class ConnectorHandoffs {
     @Transactional(readOnly = true)
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
-        Map<Long, Long> roots = places.answersOf(open, ConnectorAction::originExecutionId);
+        Map<Long, Long> answers = places.answersOrOriginsOf(open, ConnectorAction::originExecutionId);
         Set<Long> reopened = reopenedPayments(open);
         return open.stream().map(action -> {
-            HandoffView view = view(action, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()));
+            HandoffView view = view(action, answers.get(action.originExecutionId()));
             return reopened.contains(action.id()) ? view.asReopened() : view;
         }).toList();
     }
@@ -271,7 +271,7 @@ public class ConnectorHandoffs {
         // 배포 전에 연 탭은 마침과 그만둠을 열린 카드로 해석한다. 기존 조회는 결과 종류와 범위를 유지한다.
         Pageable page = includeLoginResults ? PageRequest.of(0, CLOSED_LOGIN_LIMIT) : Pageable.unpaged();
         var closed = handoffs.closedLogins(user.id(), conversationId, includeLoginResults, page);
-        var roots = places.answersOf(closed, ConnectorAction::originExecutionId);
+        var answers = places.answersOrOriginsOf(closed, ConnectorAction::originExecutionId);
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
@@ -281,7 +281,7 @@ public class ConnectorHandoffs {
             String note = "LOGIN_EXPIRED".equals(reason) ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
             String connector = ServiceConnectArgs.connectorOf(action);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
-                null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null,
+                null, null, answers.get(action.originExecutionId()), note, null,
                 ServiceConnectArgs.loginSiteOf(action).map(LoginSites::name).orElse(null), reason,
                 action.loginReplacementId(), false);
         }).toList();
