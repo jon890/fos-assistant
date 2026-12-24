@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -52,6 +54,7 @@ public class HandoffRelogins {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final BackgroundTasks tasks;
     private final Clock clock;
+    private final CardBrowserKeys keys;
     /** 결과를 기다리는 동안 목록 API 에서 뺄 넘기기다. */
     private final Set<UUID> hidden = ConcurrentHashMap.newKeySet();
     /** 다시 로그인이 도는 넘기기다. 카드 상태가 {@code relogging} 이다. */
@@ -76,11 +79,13 @@ public class HandoffRelogins {
      */
     public boolean run(ConnectorAction action, boolean wait, Instant receivedAt) {
         UUID key = action.publicId();
-        if (!possible(action)) {
+        Optional<BrowserKey> browser = browserFor(action);
+        if (browser.isEmpty()) {
             // 쓸 수 있는 저장한 로그인이 없다. 기다리지 않고 지금처럼 카드를 띄운다
             handoffs.announce(action);
             return false;
         }
+        BrowserKey browserKey = browser.get();
         running.add(key);
         if (wait) {
             hidden.add(key);
@@ -88,10 +93,10 @@ public class HandoffRelogins {
         Run run = new Run();
         run.waiting = wait;
         try {
-            tasks.start("handoff-relogin-" + key, () -> attempt(action, run));
+            tasks.start("handoff-relogin-" + key, () -> attempt(action, browserKey, run));
         } catch (RuntimeException ex) {
             log.warn("handoff relogin start failed kind={}", ex.getClass().getSimpleName());
-            settle(action, Relogin.skipped(""), false);
+            settle(action, browserKey, Relogin.skipped(""), false);
             return false;
         }
         if (!wait) {
@@ -100,7 +105,7 @@ public class HandoffRelogins {
         }
         Relogin got = await(run, receivedAt.plus(LIMIT));
         if (got != null) {
-            return settle(action, got, true);
+            return settle(action, browserKey, got, true);
         }
         hidden.remove(key);
         // 상한을 넘겼다. 카드가 relogging 안내로 뜨고, 끝나면 뒤에서 닫거나 알린다
@@ -109,13 +114,13 @@ public class HandoffRelogins {
     }
 
 
-    /** 다시 로그인을 해 볼 사용자인가. 확인하지 못하면 거짓이라 미룬 알림을 바로 낸다. */
-    private boolean possible(ConnectorAction action) {
+    /** 다시 로그인을 해 볼 카드면 그 일의 브라우저다. 정리 경로가 DB 를 다시 읽지 않게 시작하기 전에 한 번만 구한다. 확인하지 못하면 비어 있어 미룬 알림을 바로 낸다. */
+    private Optional<BrowserKey> browserFor(ConnectorAction action) {
         try {
-            return relogin.possible(action.userId());
+            return relogin.possible(action.userId()) ? Optional.of(keys.of(action)) : Optional.empty();
         } catch (RuntimeException ex) {
             log.warn("handoff relogin check failed kind={}", ex.getClass().getSimpleName());
-            return false;
+            return Optional.empty();
         }
     }
 
@@ -160,10 +165,10 @@ public class HandoffRelogins {
     }
 
 
-    private void attempt(ConnectorAction action, Run run) {
+    private void attempt(ConnectorAction action, BrowserKey browserKey, Run run) {
         Relogin result = Relogin.skipped("");
         try {
-            result = relogin.attempt(action.userId(), action.handoff().tab(), action.originExecutionId());
+            result = relogin.attempt(browserKey, action.handoff().tab(), action.originExecutionId());
         } finally {
             boolean mine;
             synchronized (run) {
@@ -172,7 +177,7 @@ public class HandoffRelogins {
                 run.notifyAll();
             }
             if (mine) {
-                settle(action, result, false);
+                settle(action, browserKey, result, false);
             }
         }
     }
@@ -199,10 +204,11 @@ public class HandoffRelogins {
     /**
      * 결과 표대로 넘기기를 닫거나 카드를 띄운다(설계 「PR3 같은 실행 안에서 이어 가기」 의 표). 그사이 넘기기가 닫혔으면 남은 로그인 탭만 닫는다.
      *
+     * @param browserKey 다시 로그인을 돌린 브라우저. 남은 로그인 탭이 거기 있다
      * @param sync 요청 안에서 끝나 fos-ctx 가 결과를 바꾸는가
      * @return 같은 실행이 이어 가면 참
      */
-    private boolean settle(ConnectorAction action, Relogin result, boolean sync) {
+    private boolean settle(ConnectorAction action, BrowserKey browserKey, Relogin result, boolean sync) {
         UUID key = action.publicId();
         boolean handed = false;
         try {
@@ -211,14 +217,14 @@ public class HandoffRelogins {
                 .filter(found -> found.handoff() != null && found.handoff().closedAt() == null);
             if (current.isEmpty()) {
                 handed = true;
-                relogin.discard(action.userId(), result);
+                relogin.discard(browserKey, result);
                 return false;
             }
             if (result.done()) {
                 return relogged(current.get(), sync);
             }
             handed = true;
-            logins.adopt(key, action.userId(), result);
+            logins.adopt(key, browserKey, result);
             alerts.blocked(action.userId(), result);
             handoffs.announce(current.get());
             return false;
@@ -226,7 +232,7 @@ public class HandoffRelogins {
             log.warn("handoff relogin settle failed kind={}", ex.getClass().getSimpleName());
             if (!handed) {
                 // 카드에 넘기지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
-                relogin.discard(action.userId(), result);
+                relogin.discard(browserKey, result);
             }
             return false;
         } finally {
