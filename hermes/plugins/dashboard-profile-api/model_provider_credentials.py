@@ -61,10 +61,13 @@ def _revision_marker(home: pathlib.Path, provider: str) -> pathlib.Path:
 
 
 def _marker_value(declaration: dict, revision: str) -> bytes:
-    """표식 파일의 글이다. 번호와, 선언이 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸만 담는다. 비밀은 없다."""
+    """표식 파일의 글이다. 번호와, 선언이 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸만 담는다. 비밀은 없다.
+
+    모델은 id 로 정렬한다. 목록이나 요청의 순서만 달라졌을 때 다시 쓴 것으로 답하지 않기 위해서다.
+    """
     kept = {"id": declaration["id"], "hermesProvider": declaration["hermesProvider"], "plugin": declaration["plugin"],
             "credential": {"env": declaration["credential"]["env"]}, "pluginSettings": declaration["pluginSettings"],
-            "models": [{"id": model["id"]} for model in declaration["models"]]}
+            "models": [{"id": name} for name in sorted(model["id"] for model in declaration["models"])]}
     return json.dumps({"revision": revision, "declaration": kept}, ensure_ascii=False, sort_keys=True).encode()
 
 
