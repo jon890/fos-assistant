@@ -989,11 +989,10 @@ jobs:
   # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 새 검사 job 은 그 목록과 이 needs 에 함께 넣고,
   # 빠뜨리면 scripts/ci/ci-paths.test.ts 가 실패한다. scripts/ci 만 받아 준비를 줄였다.
   # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 이 실행을 기다리는 이미지 게시가 늦어진다.
-  # 이름에 식을 쓰지 않는다. 시작하기 전에 취소된 job 은 식이 풀리지 않은 이름의 체크를 남기고, 뒤 실행이 그 이름을 덮지 못한다.
-  # Draft 실행도 건너뛰지 않고 실패로 남긴다. 브랜치 보호가 건너뜀을 통과로 보아, Ready 직후 새 실행이 생기기 전에 머지될 수 있다.
-  # continue-on-error 라 Draft 실행 자체는 성공으로 끝난다.
+  # Draft 실행은 이름을 바꿔 필수 체크 `required` 를 만들지 않는다. 브랜치 보호는 성공과 건너뜀을 통과로 보지만
+  # 없는 체크는 기다리므로, Ready 로 바꾼 뒤 새 실행이 판정을 낼 때까지 머지가 막힌다.
   required:
-    name: required
+    name: ${{ needs.changes.outputs.light == 'true' && 'draft-checks' || 'required' }}
     needs:
       - changes
       - unit
@@ -1016,7 +1015,6 @@ jobs:
       - browser-mobile-shard-2
       - browser-mobile-shard-3
     if: ${{ !cancelled() && github.event_name != 'push' }}
-    continue-on-error: ${{ needs.changes.outputs.light == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

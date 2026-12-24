@@ -1040,7 +1040,7 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
   assert.match(body, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
   // 브라우저 shard 결과를 읽기만 하고, API 로 check run 을 만들지 않는다.
   assert.match(body, /actions: read/);
-  assert.doesNotMatch(body, /checks: write/);
+  assert.doesNotMatch(body, /checks: write|continue-on-error/);
   for (const { flag, works } of REQUIRED) {
     if (!flag) continue;
     assert.ok([...JOBS, PURE_OUTPUT].includes(flag), flag);
@@ -1187,10 +1187,12 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
-test("건너뛰거나 취소한 검사도 이름에 식이 보이지 않고 각 브라우저 shard 는 다른 shard 를 기다리지 않는다", () => {
+test("건너뛴 검사도 이름에 식이 보이지 않고 각 브라우저 shard 는 다른 shard 를 기다리지 않는다", () => {
   const jobs = workflowJobs();
+  // required 만 Draft 에서 이름을 바꾼다. 건너뛴 실행에 식이 그대로 남아도 필수 체크 이름과 달라 통과로 읽히지 않는다.
   for (const [id, body] of jobs)
-    assert.doesNotMatch(body, /^ {4}name: .*[\$]\{\{/m, id);
+    if (id !== "required")
+      assert.doesNotMatch(body, /^ {4}name: .*[\$]\{\{/m, id);
   const work = jobs.get(BROWSER_SHARDS[0])!;
   assert.match(work, /steps: &browser-steps/);
   for (const [index, id] of BROWSER_SHARDS.entries()) {
@@ -1331,21 +1333,29 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
 });
 
-test("Draft 실행은 required 를 건너뛰지 않고 실패로 남기며, CI 실행의 실패로 번지지 않게 하는 것은 Draft 일 때뿐이다", () => {
+test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이 없거나 Ready 면 required 이름으로 판정한다", () => {
   const body = workflowJobs().get("required")!;
-  // GitHub 은 건너뛴 필수 체크를 통과로 본다. Draft 를 if 로 빼면 Ready 직후 새 실행이 생기기 전에 머지될 수 있다.
-  assert.doesNotMatch(body, /^ {4}if: .*(?:light|draft)/m);
-  assert.deepEqual(body.match(/continue-on-error: .+/g), [
-    "continue-on-error: ${{ needs.changes.outputs.light == 'true' }}",
-  ]);
+  const expression =
+    /^ {4}name: \$\{\{ (.+) \}\}$/m.exec(body)?.[1] ??
+    assert.fail("required 의 이름 식이 없다");
+  const nameFor = (light?: string) =>
+    new Function("needs", `return ${expression};`)({
+      changes: { outputs: { light } },
+    });
+  assert.equal(nameFor("false"), "required");
+  assert.equal(nameFor(""), "required");
+  assert.equal(nameFor(undefined), "required");
+  // 성공이나 건너뜀으로 required 를 내면 Ready 직후 새 실행이 생기기 전에 머지될 수 있다.
+  assert.notEqual(nameFor("true"), "required");
+  assert.doesNotMatch(body, /^ {4}if: .*light/m);
 });
 
-test("브랜치 보호의 필수 검사 이름은 식을 풀지 않아도 CI 에 한 번씩 나온다", () => {
+test("브랜치 보호의 나머지 필수 검사 이름은 식을 풀지 않아도 CI 에 한 번씩 나온다", () => {
   const names = [...workflowJobs().values()].map(
     (body) => /^ {4}name: (.+)$/m.exec(body)?.[1],
   );
   // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
-  for (const name of ["unit", "quality", "public-safe", "required"]) {
+  for (const name of ["unit", "quality", "public-safe"]) {
     assert.equal(
       names.filter((candidate) => candidate === name).length,
       1,

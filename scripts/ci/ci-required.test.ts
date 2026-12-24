@@ -196,33 +196,22 @@ test("명령은 이름마다 판정을 모두 내고, 하나라도 틀리면 종
       assert.match(failed.summary, /\| backend \| 실패 \| .*\|/);
     }
     assert.equal(run("empty", {}).status, 1);
-    // Draft 의 가벼운 실행은 가벼운 검사가 모두 통과해도 실패로 끝난다. 성공으로 남으면 전체 검사 없이 머지될 수 있다.
-    const draft = (light: string, unit: string): Needs => ({
+    // Draft 의 가벼운 실행은 실패를 요약에만 남긴다. draft-checks 가 실패로 남으면 Ready 에서 모두 통과해도 머지가 막힌다.
+    const draft = (light: string): Needs => ({
       ...Object.fromEntries(
         Object.keys(allRan).map((name) => [name, ran("skipped")]),
       ),
       changes: { result: "success", outputs: { ...flags("false"), light } },
       quality: { result: "success", outputs: { "web-result": "skipped" } },
-      unit: ran(unit),
+      unit: ran("failure"),
     });
-    for (const [unit, label] of [
-      ["success", "통과"],
-      ["failure", "실패"],
-    ]) {
-      const light = run(`draft-${unit}`, draft("true", unit));
-      assert.equal(light.status, 1, unit);
-      assert.match(light.stdout, /Draft 라 아직 판정하지 않는다/);
-      assert.ok(light.summary.includes(`| unit | ${label} |`));
-      assert.match(light.summary, /Ready 로 바꾸면/);
-    }
-    assert.equal(run("ready", draft("false", "success")).status, 0);
-    // 판정 값이 비어도 검사 실패는 실패다.
+    const light = run("light", draft("true"));
+    assert.equal(light.status, 0, light.stderr);
+    assert.match(light.stdout, /^실패 unit: .*unit=failure/m);
+    assert.match(light.summary, /\| unit \| 실패 \|/);
+    // 같은 실패라도 가벼운 실행이라고 분명히 정하지 않았으면 실패로 끝난다.
     for (const value of ["false", ""])
-      assert.equal(
-        run(`light-${value}`, draft(value, "failure")).status,
-        1,
-        value,
-      );
+      assert.equal(run(`light-${value}`, draft(value)).status, 1, value);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
