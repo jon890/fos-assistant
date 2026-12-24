@@ -26,7 +26,7 @@ import {
 import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
 import type { useLoginCard } from "./use-login-card";
 
-/** 단계 안내 글이다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
+/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
 export type FormText = { text: string; tone: "error" | "info" } | null;
 
 /**
@@ -233,7 +233,7 @@ function FormNotice({ text }: { text: FormText }) {
       role={text.tone === "error" ? "alert" : undefined}
       className={
         text.tone === "error"
-          ? "text-sm font-semibold text-destructive"
+          ? "text-sm font-semibold break-words text-destructive"
           : "text-sm text-foreground-soft"
       }
     >

@@ -454,6 +454,21 @@ export function unpressedText(state: LoginCardState): string | null {
     : null;
 }
 
+/**
+ * 다른 사이트라 낸 값을 넣지 않았다는 안내다. 사람이 맞는 사이트인지 판단하도록 지금 사이트를 이름이 아닌 도메인으로 쓴다. 응답에 앞 사이트가 없어
+ * 어디에서 바뀌었는지는 쓰지 않는다. 화면을 읽는 중이면 곧 칸이 오므로 칸이 있을 때와 같은 문장을 쓴다.
+ */
+export function refusedText(state: LoginCardState): string | null {
+  if (state.refusedReason !== "site_changed") return null;
+  const site = shownLoginSite(state);
+  // 다시 넣어 달라는 칸은 사이트에 넣지 않고 저장만 한다
+  const unused = state.notice === "reenter" ? "저장하지" : "넣지";
+  const moved = `로그인 화면이 다른 사이트${site && `(${site})`}로 바뀌어 값을 ${unused} 않았어요.`;
+  return state.fields.length > 0 || state.step === "JUDGING"
+    ? `${moved} ${site ? `${site} 이 맞을` : "맞는 사이트일"} 때만 다시 넣어 주세요.`
+    : `${moved} ${site ? `${site} 이 맞는지` : "맞는 사이트인지"} 화면을 열어 확인해 주세요.`;
+}
+
 /** 늦게 끝난 「다 했어요」 의 거절과 사이트가 까닭 없이 받지 않은 로그인의 안내다. 머리 띠의 단계 안내를 가리지 않게 칸 위에서만 쓴다. */
 export function hintText(state: LoginCardState): string | null {
   if (state.hint === "not_done")
