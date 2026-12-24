@@ -24,7 +24,12 @@
 - `filled` 칸은 만들지 않는다. 설계가 입력값 읽기의 `value_present`, `value_empty` 로 알리고 새 칸을 만들지 않기로 했다.
 - 모델에는 눌리지 않을 때만 `pressable: false` 와 `blocked_by` 를 준다. 요소가 150개인 화면에서 모든 줄에 `true` 를 붙이면 읽기마다 입력이 커진다. 도구 설명에 "표시가 없으면 눌린다" 를 적는다.
 - 굴려서 보이게 할 수 있는지는 자르는 조상마다 굴릴 수 있는 거리로 셈한다. 실제로 굴리지 않는다. 화면이 움직이면 사이트가 반응하고 사람이 보는 화면도 바뀐다.
-- 고정 머리글처럼 좁고 떠 있는 것은 누르기가 화면을 굴려 피하므로 덮은 것으로 보지 않는다. 지금 테스트가 지키는 동작이다.
+- 고정 머리글처럼 좁고 떠 있는 것은 누르기가 화면을 굴려 피하므로 덮은 것으로 보지 않는다. 다만 화면을 굴릴 수 없어 피하지 못하면 덮인 것이다.
+- `disabled` 는 `:disabled`(꺼진 `fieldset` 포함), `aria-disabled`, `inert`, 누르기를 받지 않는 요소(`pointer-events: none`)다. 크기가 있는 `overflow: hidden` 상자는 누르기가 굴릴 수 있어 접힌 것으로 보지 않는다.
+- 0원 미리보기의 `dialog` 규칙과 누르기가 실패한 뒤의 덮은 요소 찾기는 좁은 덮개도 본다. `blockOf` 의 `still` 로 나눠 결제 판정을 바꾸지 않는다.
+- 숨은 체크 상자는 누르기가 `label` 을 누르므로 `label` 의 자리로 본다.
+- 판단 재사용의 지문에는 눌리지 않는 요소를 넣는다. 사용자가 탭을 연 뒤 앞 판단을 다시 쓰지 않게 한다. 누를 요소가 같은지 보는 비교(`undigited`)에는 넣지 않는다.
+- 주소로 바로 가는 링크는 덮이거나 접혀도 그 주소로 옮겨 열 수 있다. 도구 설명에 적는다.
 
 ## 작업 항목
 
@@ -46,12 +51,12 @@
 
 ### 5. 이 phase 를 검증하는 `browser-image/tests/pressable.test.ts`
 
-높이 0 이고 `overflow: hidden` 인 탭 안의 단추, 탭을 연 뒤의 같은 단추, 팝업에 덮인 단추, 안쪽을 굴리면 보이는 단추, 꺼진 단추, 이웃 글 이름, 이름 후보가 둘인 링크를 본다. 두 읽기가 같은 화면에서 같은 요소에 같은 판정을 주는지 보는 테스트를 하나 둔다. Java 는 새 칸이 모델 요소와 판단 입력에 가는지 본다.
+높이 0 이고 `overflow: hidden` 인 탭 안의 단추, 탭을 연 뒤의 같은 단추, 팝업에 덮인 단추, 안쪽을 굴리면 보이는 단추, 꺼진 단추, 이웃 글 이름, 이름 후보가 둘인 링크, 숨은 체크 상자를 본다. `payment-preview.test.ts` 에는 `role` 없는 작은 고정 창이 결제 단추를 덮은 경우를 더한다. 두 읽기가 같은 화면에서 같은 요소에 같은 판정을 주는지 보는 테스트를 하나 둔다. Java 는 새 칸이 모델 요소와 판단 입력에 가는지 본다.
 
 ## 검증
 
 ```bash
-node --test browser-image/tests/pressable.test.ts browser-image/tests/covered.test.ts browser-image/tests/login.test.ts browser-image/tests/agent-tools.test.ts
+node --test browser-image/tests/pressable.test.ts browser-image/tests/covered.test.ts browser-image/tests/login.test.ts browser-image/tests/agent-tools.test.ts browser-image/tests/payment-preview.test.ts browser-image/tests/stacked-popup.test.ts
 cd backend && ./gradlew :core:test --tests '*PageReadScriptTest' --tests '*LoginScreenDigest*' --tests '*BrowserPurchaseGrantTest' --tests '*LoginJudge*'
 ```
 
@@ -65,6 +70,7 @@ cd backend && ./gradlew :core:test --tests '*PageReadScriptTest' --tests '*Login
 | `browser-image/service/agent-tools.ts` | 수정 |
 | `browser-image/tests/pressable.test.ts` | 신규 |
 | `browser-image/tests/covered.test.ts` | 수정 |
+| `browser-image/tests/payment-preview.test.ts` | 수정 |
 | `.github/workflows/browser-image.yml` | 수정 (새 테스트를 이미지 안에서도 돌린다) |
 | `backend/core/src/main/resources/mcp/browser-tools.json` | 수정 |
 | `backend/core/src/main/resources/browser/login-judge.txt` | 수정 |

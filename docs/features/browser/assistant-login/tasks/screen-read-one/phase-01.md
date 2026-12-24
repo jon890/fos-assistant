@@ -21,6 +21,7 @@
 
 - 이름을 붙이는 순서는 두 읽기가 다르다. 로그인 요약은 감싼 `label` 을 모든 요소에 쓰고, 비서의 읽기는 입력 칸에만 쓴다. 로그인 판단의 입력을 바꾸지 않으려고 이름의 재료(이름표, 안 글, 이웃 글)만 공통으로 두고 순서는 각 읽기에 남긴다.
 - 로그인 요약의 `visible` 은 닫힌 `details` 를 보지 않았다. 한 벌이 되면 닫힌 `details` 안의 요소가 빠진다. 누를 수 없는 요소라 판단이 고르면 실패하던 것이다.
+- 로그인 요약은 꺼진 요소도 뺀다. 이 조건은 로그인 요약에 남긴다. 빠지면 간편인증 창의 꺼진 통신사 칸이 계획에 없는 칸으로 잡힌다.
 
 ## 작업 항목
 
@@ -38,7 +39,7 @@
 
 ## 검증
 
-`TEST_CHROMIUM` 은 이 컴퓨터의 Playwright Chromium 실행 파일이다. 없으면 실제 Chromium 테스트가 건너뛰어진다.
+모든 phase 에서 `TEST_CHROMIUM` 을 준다. `TEST_CHROMIUM` 은 이 컴퓨터의 Playwright Chromium 실행 파일이다. 없으면 실제 Chromium 테스트가 건너뛰어진다.
 
 ```bash
 node --test browser-image/tests/login.test.ts browser-image/tests/reading.test.ts browser-image/tests/covered.test.ts browser-image/tests/expander.test.ts browser-image/tests/acts.test.ts
