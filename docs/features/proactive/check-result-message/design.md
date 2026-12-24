@@ -73,15 +73,16 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 | 칸 | 뜻 |
 | --- | --- |
 | `v` | 1 |
-| `kind` | `CHECK`(살펴보기와 블록이 있는 이어진 답), `CHECK_ANSWER`(점검 자리의 이어진 답에 블록이 없을 때, PR2) |
+| `kind` | `CHECK`(살펴보기와 블록이 있는 이어진 답), `CHECK_ANSWER`(점검 자리의 이어진 답에 블록이 없을 때, PR2), `WATCH`(조건 지켜보기의 새 소식이나 멈춤) |
 | `agent` | 쓸 때의 에이전트 이름표 `{code, name, icon, color}`. 화면의 `AgentIdentity` 와 같은 모양이다. 에이전트를 지워도 이름이 남는다(스펙 DECISION16) |
 | `lines` | 바로 보이는 줄의 차례. 아래 "줄" |
 | `rootExecutionId` | 제안 카드를 붙이는 열쇠. 그 결과를 낸 turn 의 루트 실행 번호다 |
 | `detail` | 자세히 보기의 Markdown. `CHECK` 는 지금 점검 답의 렌더링(`CheckAnswerRenderer.render`), `CHECK_ANSWER` 는 결과 블록 태그 앞까지의 답 글이다(읽지 못한 블록의 JSON 을 보이지 않는다). 그림 경로는 지금처럼 `MediaPathMask.strip` 으로 가린다 |
+| `watch` | `WATCH` 에만 있다. `{taskId, checkedAt, halted}`. 화면이 이어서 하기와 그만 지켜보기 단추에 쓰고, 지금 멈췄는지는 작업에서 읽는다([조건 지켜보기](../condition-watch/design.md#알리기)) |
 
 줄 하나는 `{type, text, source, link}` 다.
 
-- `type`: `CHECKED`, `CHECKED_MORE`, `FINDING`, `FINDING_MORE`, `QUESTION`, `QUESTION_MORE`, `SOURCE_FAILURE`, `APPROVALS`, `SUGGESTIONS`
+- `type`: `CHECKED`, `CHECKED_MORE`, `FINDING`, `FINDING_MORE`, `QUESTION`, `QUESTION_MORE`, `SOURCE_FAILURE`, `APPROVALS`, `SUGGESTIONS`, `SHELL`, `WATCH_TITLE`, `WATCH_NOTICE`, `WATCH_STATE`
 - `text`: 화면에 보일 문장. 문장은 Control Plane 이 만들고 화면은 평문으로만 그린다. 문구를 한 곳에 두어, 답장으로 집을 때 쓰는 글과 화면의 글이 어긋나지 않게 하려는 것이다
 - `source`: 아이콘 정보. `{kind: PLUGIN, connectorId, title}`, `{kind: WEB}`, `{kind: UNKNOWN}`, `{kind: WARNING}`(플러그인을 모르는 실패) 가운데 하나다. 질문, 승인, 제안 줄은 종류마다 정한 아이콘이라 비어 있다
 - `link`: `{kind: ORIGINAL, url}`, `{kind: CONNECTIONS}`, `{kind: APPROVAL, conversationId}` 가운데 하나이거나 없다. 주소는 화면이 종류로 만든다. `ORIGINAL` 의 `url` 은 판정을 통과한 `http`, `https` 주소이고 화면도 지금 링크 검사를 한 번 더 한다

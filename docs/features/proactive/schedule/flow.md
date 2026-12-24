@@ -88,6 +88,7 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 
 **이 문서의 일반 예약 작업은 `task.kind = TURN` 이다.**
 매일 깨우기는 같은 발화 표를 쓰는 `CHECK` 이고, 사용자당 작업 수 상한과 일반 목록에서 뺀다.
+조건 지켜보기(`WATCH`)는 작업 수 상한에 함께 세고 같은 목록 API 에 나온다. 발화는 살펴보기로 돌고 규칙은 [조건 지켜보기](../condition-watch/design.md) 가 갖는다.
 설정과 실행 경계는 [`docs/features/proactive/proactive/flow.md`](../proactive/flow.md)의 "매일 깨우기"가 갖는다.
 `CHECK` 는 작업 지시문과 대화 방식 대신 `ProactiveCheckService.startScheduled` 를 불러, 살펴보기마다 새로 만드는 점검 자리에서 돈다.
 
@@ -98,6 +99,7 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 
 - 시각 고르기의 「매일」, 「매주」, 「매달」, 「한 번」 은 화면이 5필드 cron 이나 `ONCE` 로 바꿔 보낸다. 서버는 cron 만 안다
 - 에이전트를 고르는 칸이 없다. 작업은 기본 비서로 돈다([비서 중심 대화](../../chat/assistant-hub/flow.md) 의 "입구를 비서로 모으기")
+- 목록 응답(`TaskList`)은 작업과 함께 켜진 작업의 하루 합계(`dailyUsed`)와 한도(`dailyLimit`)를 준다. 화면은 합계를 맨 위에 보이고, 지켜보는 일을 보통 작업 위에 따로 보인다
 - 실행 줄의 까닭이 `NOTHING_TO_REPORT` 면 조용히 끝냈다는 문구를 보인다
 
 설정의 「지난 대화」 보관함은 `taskId` 가 있는 옛 작업 대화를 날짜 묶음에서 빼고, 맨 위 「예약 작업」 묶음 아래 작업 이름마다 접힌 줄 하나로 모은다. 새 발화는 작업 대화를 만들지 않는다.
