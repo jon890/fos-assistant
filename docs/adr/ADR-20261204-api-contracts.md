@@ -11,7 +11,7 @@
 Control Plane 의 `/api/v1` 과 `/internal` 경로의 모양은 저장소 최상위 `contracts/control-plane/` 의 OpenAPI 계약이 원본이다.
 API 를 바꾸는 사람과 에이전트는 계약을 먼저 고친다. 백엔드는 응답을 계약과 대조하는 테스트를 거쳐 계약에서 만든 record 를 쓰는 쪽으로 가고, 웹은 계약에서 만든 TypeScript 타입으로 응답을 받는다.
 실행 중인 Control Plane 은 OpenAPI 문서와 Swagger UI 를 내지 않는다.
-계약에는 의미 버전을 둔다. PR 은 변경 조각만 더하고, main 에 들어온 조각은 GitHub App 토큰을 쓰는 봇이 버전 PR 로 버전과 기록 줄에 적용한다.
+계약에는 의미 버전을 둔다. PR 은 변경 조각만 더하고, main 에 들어온 조각은 GitHub App 토큰을 쓰는 봇이 버전 PR 로 버전과 기록 줄에 적용한다. 버전 PR 은 CI 를 통과하고 변경이 조각을 반영한 결과와 같으면 봇이 머지한다(개정 2026-12-24, 사용자 결정).
 
 ### 맥락
 
