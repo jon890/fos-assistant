@@ -21,9 +21,9 @@ import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSource;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
-import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -174,15 +174,20 @@ class ModelAdminResponseContractTest {
     void readsGroupTiersAndPersonalModels() throws Exception {
         signIn(ADMIN);
         var emptyTier = new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, null, null);
-        var model = new ModelProviderDeclaration.Model("model-a", "Model A", List.of("low"));
+        var model = new GroupModelTiers.Model("model-a", "Model A", List.of(), ModelSource.LISTED);
         var personal = new GroupModelTiers.PersonalCategoryView(
-            "personal", "개인 구독", true, true, false, List.of(emptyTier), List.of(model), List.of("example"));
+            "personal", "개인 구독", true, true, false,
+            List.of(new ModelTierOptions.Tier(ModelTier.INSTANT, "Instant", null, "model-a", "Model A", null)),
+            List.of(model), List.of("example"), false, null, List.of("model-b"));
         when(groupSettings.read(ADMIN))
             .thenReturn(new GroupModelTiers(List.of(emptyTier), null, null, null, true, List.of(personal)));
 
         mvc.perform(get("/api/v1/admin/model-tiers"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.tiers[0].provider").value(nullValue()))
-            .andExpect(jsonPath("$.personal[0].models[0].id").value("model-a"));
+            .andExpect(jsonPath("$.personal[0].models[0].id").value("model-a"))
+            .andExpect(jsonPath("$.personal[0].models[0].source").value("LISTED"))
+            .andExpect(jsonPath("$.personal[0].tiers[0].modelLabel").value("Model A"))
+            .andExpect(jsonPath("$.personal[0].runtimeVersion").value(nullValue()));
     }
 }

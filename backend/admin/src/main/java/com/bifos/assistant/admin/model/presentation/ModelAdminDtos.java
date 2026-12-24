@@ -1,10 +1,10 @@
 package com.bifos.assistant.admin.model.presentation;
 
+import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.chat.modelchoice.application.dto.CatalogRefresh;
 import com.bifos.assistant.chat.modelchoice.application.dto.GroupModelCatalog;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
-import com.bifos.assistant.admin.model.application.dto.PersonalCategoryInput;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -131,11 +131,13 @@ public final class ModelAdminDtos {
         Map<String, @NotNull @Valid PersonalCategoryRequest> personal) {
     }
 
-    public record PersonalCategoryRequest(boolean enabled, @NotNull List<@NotNull ModelTierDefinitionRequest> tiers) {
+    /** @param addedModels 추가한 모델 이름 전체. 이 칸을 모르는 옛 화면은 보내지 않고, 그때는 저장된 이름을 그대로 둔다 */
+    public record PersonalCategoryRequest(
+        boolean enabled, @NotNull List<@NotNull ModelTierDefinitionRequest> tiers, List<String> addedModels) {
 
         PersonalCategoryInput toInput() {
             return new PersonalCategoryInput(
-                enabled, tiers.stream().map(ModelTierDefinitionRequest::toTier).toList());
+                enabled, tiers.stream().map(ModelTierDefinitionRequest::toTier).toList(), addedModels);
         }
     }
 }
