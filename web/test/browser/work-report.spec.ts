@@ -200,9 +200,7 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
     "data-kind",
     "profile",
   );
-  await expect(card.getByTestId("work-report-basis")).toHaveText(
-    "기준 원고 · 4칸 가운데 2칸 반영",
-  );
+  await expect(card.getByTestId("work-report-basis")).toHaveText("기준 원고");
   await expect(card.getByTestId("work-report-summary")).toHaveText(
     LINKEDIN.summary,
   );
@@ -314,6 +312,82 @@ test("승인을 기다리는 일 카드는 그때까지의 보고 아래에 승�
   expect(fields && approvalBox && approvalBox.y > fields.y).toBeTruthy();
 });
 
+test("로그인을 기다리던 일 카드가 이어서 돌면 로그인 대기 보고가 사라지고, 새 보고가 오면 칸 셈 없이 그 보고가 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `CGV 예매 ${Date.now()}`,
+  );
+  const field = LINKEDIN.fields[2];
+  const waiting: NonNullable<Line["report"]> = {
+    kind: null,
+    steps: false,
+    basis: null,
+    summary: "CGV 로그인: 로그인 대기",
+    fields: [
+      {
+        ...field,
+        name: "CGV 로그인",
+        state: "waiting",
+        waitLabel: "로그인 대기",
+      },
+      { ...field, name: "좌석 고르기" },
+      { ...field, name: "예매" },
+    ],
+    nextAction: null,
+    view: null,
+  };
+  let cards: unknown[] = [
+    singleWork(executionId, "NEEDS_ACTION", "NEEDS_ACTION", waiting),
+  ];
+  // 답마다 곧 다시 읽으라고 해 새로 고치지 않고 상태가 바뀌는 것을 본다.
+  await routeTasks(
+    page,
+    conversationId,
+    () => cards,
+    () => new Date().toISOString(),
+  );
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("task-card");
+  await expect(card.getByTestId("task-card-state")).toHaveText("확인 필요");
+  await expect(card.getByTestId("work-report-summary")).toHaveText(
+    "CGV 로그인: 로그인 대기",
+  );
+  await expect(card.getByTestId("work-report-field")).toHaveCount(3);
+  await expect(card.getByTestId("work-report-basis")).toHaveCount(0);
+  await card.screenshot({ path: testInfo.outputPath("login-waiting.png") });
+
+  // 이어서 도는 줄은 서버가 멈추기 전의 보고를 주지 않는다.
+  cards = [singleWork(executionId, "RUNNING", "RUNNING", null)];
+  await expect(card.getByTestId("task-card-state")).toHaveText("진행 중");
+  await expect(card).not.toContainText("로그인 대기");
+  await expect(card.getByTestId("work-report")).toHaveCount(0);
+  await card.screenshot({ path: testInfo.outputPath("login-resumed.png") });
+
+  cards = [
+    singleWork(executionId, "RUNNING", "RUNNING", {
+      ...waiting,
+      summary: "로그인을 마치고 좌석을 고르고 있어요",
+      fields: [
+        { ...waiting.fields[0], state: "applied", waitLabel: null },
+        ...waiting.fields.slice(1),
+      ],
+    }),
+  ];
+  await expect(card.getByTestId("work-report-summary")).toHaveText(
+    "로그인을 마치고 좌석을 고르고 있어요",
+  );
+  await expect(card.getByTestId("work-report-field-pill")).toHaveText([
+    "반영함",
+    "아직",
+    "아직",
+  ]);
+  await expect(card.getByTestId("work-report-basis")).toHaveCount(0);
+  await card.screenshot({ path: testInfo.outputPath("login-reported.png") });
+});
+
 test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 보고가 없는 끝난 일은 지금처럼 한 줄로 접힌다", async ({
   page,
 }) => {
@@ -331,7 +405,7 @@ test("진행 중 일 카드는 머리에 맡긴 뒤 지난 시간을 보이고, 
   const card = page.getByTestId("task-card");
   await expect(card.getByTestId("task-card-state")).toHaveText("진행 중");
   await expect(card.getByTestId("task-card-elapsed")).toHaveText("3분째");
-  // 다시 진행 중인 동안에는 옛 보고의 칸이 보이고 단추는 없다(DECISION54).
+  // 도는 실행이 새로 남긴 보고의 칸은 보이고 단추는 없다(DECISION54).
   await expect(card.getByTestId("work-report-field")).toHaveCount(3);
   await expect(card.getByTestId("work-report-links")).toHaveCount(0);
 
@@ -403,7 +477,7 @@ test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 �
   expect(calls).toBe(2);
 });
 
-test("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 보이고, 그만둔 카드는 접힌 채 펼치면 보고 칸이 단추 없이 보인다", async ({
+test("칸 없이 결과 한 줄만 보고한 일은 부제와 칸 목록 없이 맨 앞을 보이고, 그만둔 카드는 접힌 채 펼치면 보고 칸이 단추 없이 보인다", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
