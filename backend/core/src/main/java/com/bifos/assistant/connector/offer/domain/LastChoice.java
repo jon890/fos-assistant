@@ -25,6 +25,9 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     static final int CONSENTS_MAX = 50;
     /** 요청 수량과 주문 수량으로 받는 값이다. 거절한 답에도 이 글을 그대로 쓴다. */
     public static final String QUANTITY_RANGE = "1부터 99까지의 정수";
+    /** 한 줄 글과 주소로 받는 값이다. 보고를 읽는 곳도 같은 글로 거절해, 첫 답만 보고 고칠 수 있게 한다. */
+    public static final String TEXT_RANGE = "비어 있지 않은 한 줄 글, 200자까지";
+    public static final String LINK_RANGE = "https 로 시작하는 전체 주소, 2048자까지";
     private static final String AMOUNT_RANGE = "0 이상의 정수";
 
     /** 동의 기록이 없던 카드도 읽는다. */
@@ -548,7 +551,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     private static void link(String value, String name) {
-        field(value != null && value.length() <= 2048 && https(value), name, "https 로 시작하는 전체 주소, 2048자까지");
+        field(value != null && value.length() <= 2048 && https(value), name, LINK_RANGE);
     }
 
 
@@ -563,7 +566,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     static void text(String value, String name) {
-        field(value != null && !value.isBlank() && value.length() <= 200 && value.chars().noneMatch(Character::isISOControl), name, "비어 있지 않은 한 줄 글, 200자까지");
+        field(value != null && !value.isBlank() && value.length() <= 200 && value.chars().noneMatch(Character::isISOControl), name, TEXT_RANGE);
     }
 
 

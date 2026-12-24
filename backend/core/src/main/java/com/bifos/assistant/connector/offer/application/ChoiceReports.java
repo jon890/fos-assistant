@@ -41,11 +41,11 @@ final class ChoiceReports {
         fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
         List<Variant> variants = rows(candidate, "options", OPTIONS_MAX, option -> {
             fields(option, "id", "group", "label", "imageUrl", "extraKrw", "soldOut");
-            return new Variant(text(option, "id"), text(option, "group"), text(option, "label"), givenText(option, "imageUrl"),
+            return new Variant(text(option, "id"), text(option, "group"), text(option, "label"), givenLink(option, "imageUrl"),
                 givenNumber(option, "extraKrw"), flag(option, "soldOut"));
         });
-        return new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url"),
-            givenText(candidate, "imageUrl"), givenText(candidate, "compareUrl"), number(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
+        return new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url", LastChoice.LINK_RANGE),
+            givenLink(candidate, "imageUrl"), givenLink(candidate, "compareUrl"), number(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
             givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants);
     }
 
@@ -153,7 +153,7 @@ final class ChoiceReports {
             "cardsSupported", "cards", "ready", "quantity", "options", "failureReason", "rewards", "preferred", "consent", "orderSheet");
         List<Card> cards = rows(report, "cards", CARDS_MAX, card -> {
             fields(card, "issuer", "lastFour");
-            return new Card(UUID.randomUUID(), text(card, "issuer"), text(card, "lastFour"));
+            return new Card(UUID.randomUUID(), text(card, "issuer", "카드 이름만 적은 40자까지의 글"), text(card, "lastFour", "카드 번호 끝 네 자리 숫자 글"));
         });
         List<String> options = report.hasNonNull("options") ? strings(report, "options") : null;
         JsonNode failure = report.path("failureReason");
@@ -161,7 +161,7 @@ final class ChoiceReports {
         List<String> dropped = new ArrayList<>();
         List<Integer> lines = new ArrayList<>();
         var rewards = rewards(report, cards, lines, dropped);
-        var terms = new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
+        var terms = new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination", "비어 있지 않은 글, 2048자까지"), flag(report, "pointsSupported"),
             optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
             report.hasNonNull("quantity") ? count(report, "quantity", LastChoice.QUANTITY_RANGE) : null, options, failureReason,
@@ -253,8 +253,8 @@ final class ChoiceReports {
 
 
     static UUID uuid(JsonNode body, String key) {
-        String value = text(body, key);
         String accepted = "받은 " + key + " 그대로";
+        String value = text(body, key, accepted);
         field(value != null && value.length() == 36, key, accepted);
         try {
             return UUID.fromString(value);
@@ -283,6 +283,11 @@ final class ChoiceReports {
     }
 
 
+    private static String givenLink(JsonNode body, String key) {
+        return given(body, key) ? text(body, key, LastChoice.LINK_RANGE) : null;
+    }
+
+
     static Long givenNumber(JsonNode body, String key) {
         return given(body, key) ? number(body, key) : null;
     }
@@ -307,12 +312,18 @@ final class ChoiceReports {
     }
 
 
-    static String text(JsonNode body, String key) {
+    /** 한 줄 글이다. 200자 한도는 {@code LastChoice} 가 보고, 여기서는 칸의 모양만 보며 같은 받는 값을 답한다. */
+    private static String text(JsonNode body, String key) {
+        return text(body, key, LastChoice.TEXT_RANGE);
+    }
+
+
+    private static String text(JsonNode body, String key, String accepted) {
         if (!body.hasNonNull(key)) {
             return null;
         }
         JsonNode value = body.get(key);
-        field(value.isString() && !value.stringValue().isBlank() && value.stringValue().length() <= 2048, key, "비어 있지 않은 글, 2048자까지");
+        field(value.isString() && !value.stringValue().isBlank() && value.stringValue().length() <= 2048, key, accepted);
         return value.stringValue();
     }
 

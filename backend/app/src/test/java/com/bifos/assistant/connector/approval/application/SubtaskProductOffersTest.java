@@ -631,6 +631,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(refusedCandidate(caller, cup -> cup.put("color", "파랑"))).contains("틀린 칸: candidates[0].color.", "없는 칸");
         assertThat(refusedCandidate(caller, cup -> cup.putArray("options").addObject().put("id", "blue").put("group", "색").put("label", "").put("soldOut", false)))
             .contains("틀린 칸: candidates[0].options[0].label.");
+        assertThat(refusedCandidate(caller, cup -> cup.put("title", ""))).contains("틀린 칸: candidates[0].title.", "200자까지").doesNotContain("2048");
+        assertThat(refusedCandidate(caller, cup -> cup.put("url", ""))).contains("틀린 칸: candidates[0].url.", "https", "2048자까지");
 
         var recommended = (ObjectNode)cupListing();
         recommended.putObject("recommendation").put("candidateId", "mug").put("reason", "가장 싸다").putArray("optionIds");
