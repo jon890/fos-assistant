@@ -1,6 +1,7 @@
 // 로컬 확인용 가짜 금융 워크벤치다. 실제 워크벤치와 증권 계좌에 연결하지 않고 data.json 의 지어낸 자료만 답한다.
 // 제안과 체결은 저장하지 않는다. 방금 올린 것은 다시 조회하면 보이고, 문항끼리 서로의 제안을 보지 않게 잠시 뒤 목록에서 사라진다.
-// 도구의 정책과 설명은 assistant.json(hermes/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
+// 같은 대화의 재조회와 다음 문항의 조회는 시간만으로 구분되지 않아, 제안을 올리는 문항은 묶음에서 이웃하게 두지 않는다(fake-workbench.test.ts).
+// 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
 import { readFileSync, readdirSync } from "node:fs";
 import { serve } from "../stdio.js";
 import { lineCrossed, shapeProblem } from "./proposals.js";

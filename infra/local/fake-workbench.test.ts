@@ -87,3 +87,33 @@ test("실제 워크벤치처럼 종류가 틀리거나 dedupeKey 가 없는 제�
     /kind/,
   );
 });
+
+test("제안을 올리는 문항은 앞 문항의 제안을 보지 않게 묶음에서 이웃하지 않고, 반복할 때도 마지막과 처음이 이웃하지 않는다", () => {
+  const bundle = JSON.parse(
+    readFileSync(
+      join(
+        import.meta.dirname,
+        "../../backend/core/src/main/resources/quality/bundles/invest-study.json",
+      ),
+      "utf-8",
+    ),
+  ) as {
+    localScenarios: Record<string, { questions: string[] }>;
+    questions: { id: string; expect: Record<string, unknown> }[];
+  };
+  const submits = new Map(
+    bundle.questions.map(({ id, expect: { noTools: _no, ...expected } }) => [
+      id,
+      JSON.stringify(expected).includes("submit_proposals"),
+    ]),
+  );
+  assert.ok([...submits.values()].includes(true));
+  const { questions } = bundle.localScenarios["invest-study"];
+  for (const [index, id] of questions.entries()) {
+    const next = questions[(index + 1) % questions.length];
+    assert.ok(
+      !(submits.get(id) && submits.get(next)),
+      `${id} 다음에 ${next} 가 바로 돈다`,
+    );
+  }
+});
