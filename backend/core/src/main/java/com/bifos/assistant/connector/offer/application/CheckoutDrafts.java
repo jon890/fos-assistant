@@ -177,10 +177,10 @@ public class CheckoutDrafts {
         try {
             reply = tx.execute(status -> saveRead(user, caller, offer.publicId(), prepared, read.ok() ? read.result() : null, tool.prepare()));
         } catch (RuntimeException ex) {
-            relogins.discard(user.id(), relogged);
+            relogins.discard(BrowserTurnKeys.browser(caller), relogged);
             throw ex;
         }
-        relogins.handOver(user.id(), () -> loginCard(user, offer), relogged);
+        relogins.handOver(BrowserTurnKeys.browser(caller), () -> loginCard(user, offer), relogged);
         if (offers.findByPublicIdAndUserId(offer.publicId(), user.id()).flatMap(this::read)
             .filter(draft -> draft.sheet() != null && !draft.ended()).isPresent()) {
             seats.release(user.id(), key);
