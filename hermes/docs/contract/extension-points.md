@@ -89,7 +89,7 @@ profile 이 자기 credential 을 가지려면 둘 중 하나가 있어야 한�
 v0.23.5 의 결함이고 v0.23.6 에서 고쳐졌다. 지금은 한 스레드만 플러그인을 읽고 나머지는 최대 10초 기다리며, 기다리다 포기한 쪽은 등록을 바꾸지 않는다([`import_into_layer`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/providers/plugin_reload.py#L199)).
 
 v0.23.5 에서는 두 조회가 같은 플러그인을 동시에 처음 읽으면 늦은 쪽의 빈 결과가 등록을 지웠고, 그 profile 의 실행이 `Unknown provider` 로 실패했다(2026-12-23 실제 gateway 로 확인).
-대시보드 plugin(`provider_loading.py`)과 fos-ctx(`provider_check.py`)가 등록을 확인하고 다시 읽히는 코드는 이 결함 때문에 있다. v0.23.5 로 되돌릴 일이 없어지면 없앨 수 있다. `hermes/tests/claude_subscription_live/registration.py` 가 실제 gateway 로 다시 재는 검사다.
+대시보드 plugin(`provider_loading.py`)과 fos-ctx(`provider_check.py`)가 등록을 확인하고 다시 읽히는 코드는 이 결함 때문에 있다. v0.23.5 로 되돌릴 일이 없어지면 없앨 수 있다. `hermes/tests/live/claude_subscription/registration.py` 가 실제 gateway 로 다시 재는 검사다.
 
 ### API server
 
