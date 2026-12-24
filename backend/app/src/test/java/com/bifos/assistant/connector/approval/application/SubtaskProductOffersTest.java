@@ -254,8 +254,28 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    /** 비서가 띄운 로그인 카드 한 줄을 넣고 그 까닭으로 닫는다. */
+    @Test
+    @DisplayName("비서가 띄운 로그인 카드를 구매 하위 작업이 함께 기다렸으면 로그인 단계가 남고, 조회만 맡은 일이 기다렸으면 남지 않는다")
+    void recordsLoginThatPurchaseWaitedFor() {
+        var caller = withChoice("BUY");
+        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where id = ?", caller.id());
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        closeLogin(caller, "example.org", HandoffOutcome.DONE, subtaskId);
+        assertThat(reached("example.org")).isEqualTo("LOGIN");
+
+        jdbc.update("update delegated_subtask set status = 'PAUSED', purchase_scope = 'LOOKUP' where id = ?", subtaskId);
+        closeLogin(caller, "example.net", HandoffOutcome.DONE, subtaskId);
+        assertThat(reached("example.net")).isEmpty();
+    }
+
+
     private void closeLogin(AgentExecution origin, String site, HandoffOutcome outcome) {
+        closeLogin(origin, site, outcome, null);
+    }
+
+
+    /** 비서가 띄운 로그인 카드 한 줄을 넣고, 함께 기다릴 하위 작업이 있으면 연결한 뒤 그 까닭으로 닫는다. */
+    private void closeLogin(AgentExecution origin, String site, HandoffOutcome outcome, Long waiting) {
         String key = Sha256.hex(UUID.randomUUID().toString());
         UUID publicId = UUID.randomUUID();
         byte[] bytes = ByteBuffer.allocate(16).putLong(publicId.getMostSignificantBits()).putLong(publicId.getLeastSignificantBits()).array();
@@ -266,6 +286,9 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             + " values (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', true, ?, ?, ?, ?, ?, ?, 'LOGIN', 'TAB', ?)",
             bytes, user.id(), origin.agentId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
             ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), origin.id(), origin.conversationId(), key, args, Sha256.hex(args), now, now);
+        if (waiting != null) {
+            jdbc.update("update delegated_subtask set login_wait_handoff_id = ?, login_wait_execution_id = ? where id = ?", bytes, origin.id(), waiting);
+        }
         assertThat(handoffs.close(actions.findByPublicId(publicId).orElseThrow(), false, outcome)).isTrue();
     }
 

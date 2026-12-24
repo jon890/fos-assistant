@@ -147,7 +147,7 @@ class BrowserLoginRequesterTest {
 
         verify(conversations, never()).post(anyLong(), anyString());
         verify(relogin).reload(OWNER.id(), "TAB1");
-        verify(events).publishEvent(new SiteLoggedIn(OWNER.id(), ORIGIN, "linkedin.com"));
+        verify(events).publishEvent(new SiteLoggedIn(OWNER.id(), ORIGIN, List.of(), "linkedin.com"));
         verify(actions, never()).saveAndFlush(any());
         verify(logins, never()).adopt(any(), anyLong(), any());
     }
