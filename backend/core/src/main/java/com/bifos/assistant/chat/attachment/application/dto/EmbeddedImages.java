@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.attachment.application.dto;
 
+import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -12,11 +13,12 @@ import java.util.stream.IntStream;
  */
 public record EmbeddedImages(List<AgentPhoto> photos, List<String> extraDataUrls) {
 
-    /** 넣지 못했지만 원본 조회 도구로 열 수 있는 함께 넣을 이미지 수다. {@code extras} 는 고를 때 준 목록이다. */
-    public int missingInspectable(List<ExtraImage> extras) {
-        return (int)IntStream.range(0, extraDataUrls.size())
+    /** 넣지 못했지만 원본 조회 도구로 열 수 있는 함께 넣을 사진이다. {@code extras} 는 고를 때 준 목록이다. */
+    public List<ChatAttachment> missingInspectable(List<ExtraImage> extras) {
+        return IntStream.range(0, extraDataUrls.size())
             .filter(i -> extraDataUrls.get(i) == null && extras.get(i).inspectable())
-            .count();
+            .mapToObj(i -> extras.get(i).attachment())
+            .toList();
     }
 
 

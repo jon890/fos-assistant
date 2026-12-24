@@ -491,7 +491,7 @@ class ChatAttachmentTurnTest {
 
     @ParameterizedTest(name = "사진 {0}장")
     @ValueSource(ints = {10, 11, 30})
-    @DisplayName("앞 열 장만 줄이지 않고 넣고, 나머지는 장수와 순번을 적어 답하기 전에 모두 열게 하며, 많이 남으면 몇 장씩 나눠 열게 한다")
+    @DisplayName("앞 열 장만 줄이지 않고 넣고, 나머지는 장수와 순번을 적어 답하기 전에 모두 열게 하며, 많이 남으면 묶음을 정해 차례로 열게 한다")
     void embedsFirstTenAndGuidesRestToBeOpened(int count) throws IOException {
         Long conversationId = freshRoom(dad).id();
         byte[] png = png(8, 6);
@@ -513,7 +513,9 @@ class ChatAttachmentTurnTest {
         if (count > MAX_IMAGES) {
             assertThat(command.input()).contains(notEmbedded(count - MAX_IMAGES, ordinals(MAX_IMAGES + 1, count)));
             // 많이 남았을 때만 나눠 열게 한다. 한꺼번에 열면 Hermes 가 먼저 연 사진을 요청에서 뺀다
-            assertThat(command.input().contains("한 번에 5장까지만 열고")).isEqualTo(count == 30);
+            assertThat(command.input().contains("한 번에 한 묶음만 열고")).isEqualTo(count == 30);
+            assertThat(command.input().contains("- 묶음 1: 11번째, 12번째, 13번째, 14번째\n")).isEqualTo(count == 30);
+            assertThat(command.input().contains("- 묶음 5: 27번째, 28번째, 29번째, 30번째\n")).isEqualTo(count == 30);
         } else {
             assertThat(command.input()).doesNotContain("입력에 넣지 못한 사진");
         }

@@ -273,8 +273,8 @@ class ChatReplyTurnTest {
 
 
     @ParameterizedTest(name = "집은 사진 {0}장, 새 사진 {1}장")
-    @CsvSource({"30, 0, true", "15, 0, false", "16, 0, true", "30, 10, true", "3, 13, true", "2, 13, false"})
-    @DisplayName("넣지 못한 집은 사진과 새 사진을 합쳐 다섯 장을 넘을 때만 몇 장씩 나눠 열라는 안내를 한 번 붙인다")
+    @CsvSource({"30, 0, true", "14, 0, false", "15, 0, true", "30, 10, true", "2, 13, true", "1, 13, false"})
+    @DisplayName("넣지 못한 집은 사진과 새 사진을 합쳐 네 장을 넘을 때만 묶음으로 나눠 열라는 안내를 한 번 붙인다")
     void manyPickedPhotosAreOpenedInSteps(int picked, int fresh, boolean guided) throws IOException {
         byte[] red = png(Color.RED);
         chat.stream(dad, conversationId, "먼저 보낸 사진", null, uploadMany(picked, red), null, null, event -> {
@@ -286,7 +286,7 @@ class ChatReplyTurnTest {
 
         HermesRunCommand command = stub().received().getLast();
         assertThat(command.images()).hasSize(10);
-        assertThat(command.input().split("한 번에 5장까지만 열고", -1)).hasSize(guided ? 2 : 1);
+        assertThat(command.input().split("한 번에 한 묶음만 열고", -1)).hasSize(guided ? 2 : 1);
     }
 
 
