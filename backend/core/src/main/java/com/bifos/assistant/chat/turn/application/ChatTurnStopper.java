@@ -18,6 +18,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -57,7 +58,7 @@ class ChatTurnStopper {
      */
     private void markStopped(TurnHandle handle, Long conversationId) {
         turns.markStopped(handle);
-        if (handle.stoppedByButton.get()) {
+        if (turns.isStoppedByButton(handle)) {
             return;
         }
         try {
@@ -96,8 +97,8 @@ class ChatTurnStopper {
     /** 중지 단추와 카드의 「그만두기」 처럼 사용자가 눌러서 멈춘다. 멈춘 뒤 대기하던 글을 보낸다. */
     void stopByButton(CurrentUser user, Long executionId) {
         TurnHandle handle = requireRunning(user, executionId);
-        handle.stoppedByButton.set(true);
-        stop(handle, executionId, false);
+        turns.cancelByButton(handle);
+        stop(handle, executionId, null);
     }
 
 
@@ -107,7 +108,9 @@ class ChatTurnStopper {
      * @param waitForSubmission 제출 전에 받은 글이라 제출 중인 실행의 중지 결과까지 기다린다
      */
     void stopByMessage(CurrentUser user, Long executionId, boolean waitForSubmission) {
-        stop(requireRunning(user, executionId), executionId, waitForSubmission);
+        TurnHandle handle = requireRunning(user, executionId);
+        CompletableFuture<Boolean> submission = turns.cancelUntilSubmission(handle);
+        stop(handle, executionId, waitForSubmission ? submission : null);
     }
 
 
@@ -128,11 +131,30 @@ class ChatTurnStopper {
     }
 
 
-    private void stop(TurnHandle handle, Long executionId, boolean waitForSubmission) {
-        var submission = waitForSubmission ? turns.cancelUntilSubmission(handle) : null;
-        if (submission == null) {
-            turns.cancel(handle);
+    /** 취소 표시를 세운 중지 요청 하나를 보내고 끝낸다. */
+    private void stop(TurnHandle handle, Long executionId, CompletableFuture<Boolean> submission) {
+        // 예기치 못한 예외도 실패다. 오류로 답하고 표시를 남기면 도는 turn 이 멈추지도 이어지지도 않는다.
+        boolean failed = true;
+        try {
+            failed = !sendStops(handle, executionId, submission);
+            if (!failed) {
+                turns.confirmStop(handle);
+            }
+        } catch (ApiException ex) {
+            // 이미 끝난 turn 에는 되돌릴 실행이 없다.
+            failed = ex.code() != ErrorCode.EXECUTION_NOT_RUNNING;
+            throw ex;
+        } finally {
+            turns.endStop(handle, failed);
         }
+        if (failed) {
+            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "could not stop every Hermes run");
+        }
+    }
+
+
+    /** 도는 run 마다 중지를 보내고 모두 멈췄는지 돌려준다. {@code submission} 이 있으면 그 결과를, 없으면 정해진 시간만 제출을 기다린다. */
+    private boolean sendStops(TurnHandle handle, Long executionId, CompletableFuture<Boolean> submission) {
         boolean hadRuns = turns.hasRuns(handle);
         for (TurnRunRef run : turns.pendingStops(handle)) {
             turns.stopRun(run);
@@ -151,15 +173,7 @@ class ChatTurnStopper {
         // 시도 결과로 정하면 먼저 실패한 쪽 때문에 멈춘 run 을 두고 HERMES_UNAVAILABLE 로 답한다.
         // 멈춘 run 은 끝나면 목록에서 빠지므로 목록이 비었다고 실패로 보지 않는다.
         boolean stopped = firstStopSent || turns.hasStoppedRuns(handle);
-        boolean failed = !stopped || !turns.pendingStops(handle).isEmpty();
-        if (failed) {
-            if (!turns.hasStoppedRuns(handle)) {
-                turns.resume(handle, waitForSubmission);
-                handle.stoppedByButton.set(false);
-            }
-            throw new ApiException(ErrorCode.HERMES_UNAVAILABLE, "could not stop every Hermes run");
-        }
-        turns.confirmStop(handle);
+        return stopped && turns.pendingStops(handle).isEmpty();
     }
 
 

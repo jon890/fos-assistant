@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.AccessLevel;
@@ -25,18 +24,20 @@ public final class TurnHandle {
     final AtomicBoolean stopConfirmed = new AtomicBoolean();
     final AtomicBoolean finished = new AtomicBoolean();
     final AtomicBoolean stopped = new AtomicBoolean();
-    /** 사용자가 단추를 눌러 멈췄다. 「그만해」 글과 겹쳐도 단추를 따라 대기하던 글을 보낸다. {@link ChatTurnStopper} 만 고친다. */
-    @Getter(AccessLevel.NONE)
-    final AtomicBoolean stoppedByButton = new AtomicBoolean();
     final List<TurnRunRef> runs = new CopyOnWriteArrayList<>();
     volatile Long executionId;
     volatile Closeable stream;
-    /** 제출 전 글로 요청한 중지는 단추의 응답 대기가 끝나도 풀지 않는다. handle 잠금 안에서만 읽고 쓴다. */
+    /** 아직 끝나지 않은 중지 요청의 수다. 실패한 요청은 이 수가 0 이 될 때만 취소 표시를 되돌린다. handle 잠금 안에서만 읽고 쓴다. */
     @Getter(AccessLevel.NONE)
-    boolean stopUntilSubmission;
+    int activeStops;
+    /** 겹친 중지 요청 가운데 실패해서 취소 표시를 되돌리려던 것이 있었다. 마지막 요청이 끝날 때 보고 지운다. handle 잠금 안에서만 읽고 쓴다. */
+    @Getter(AccessLevel.NONE)
+    boolean restoreRequested;
+    /** 사용자가 단추를 눌러 멈췄다. 「그만해」 글과 겹쳐도 단추를 따라 대기하던 글을 보낸다. 취소 표시와 함께 되돌린다. handle 잠금 안에서만 읽고 쓴다. */
+    @Getter(AccessLevel.NONE)
+    boolean stoppedByButton;
     volatile CompletableFuture<Boolean> firstStop = new CompletableFuture<>();
     volatile CompletableFuture<Void> streamGraceExpired = new CompletableFuture<>();
-    volatile ScheduledFuture<?> closeTask;
 
     /** 이 turn 의 루트 run 이다. steer 를 보낼 곳이다. 위임 run 이 섞이는 {@link #runs} 와 달리 {@code rekey} 가 비우지 않는다. */
     volatile TurnRunRef rootRun;

@@ -195,7 +195,7 @@ class TurnDriver {
 
 
     /**
-     * 도는 turn 을 멈추고, 대화의 루트마다 도는 위임 자식을 멈춘다. 이미 끝났으면 아무것도 하지 않는다.
+     * 도는 turn 을 멈추고, 대화의 루트마다 부모 없이 맡긴 실행과 도는 위임 자식을 멈춘다. 이미 끝났으면 아무것도 하지 않는다.
      *
      * <p>중지한 뒤에는 대기하던 글이 저절로 가므로, 남은 대기 글이 새 turn 을 열지 않게 먼저 대기 줄을 멈춘다.
      *
@@ -220,6 +220,7 @@ class TurnDriver {
         }
         for (AgentExecution root : observer.roots(conversationId)) {
             try {
+                delegations.stopUnparented(root.id());
                 delegations.stopRunningChildrenOf(root.id());
             } catch (RuntimeException ex) {
                 log.warn("평가 대화의 위임 자식을 멈추지 못했다 rootExecutionId={}", root.id(), ex);

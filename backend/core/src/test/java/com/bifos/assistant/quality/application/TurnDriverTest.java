@@ -213,6 +213,7 @@ class TurnDriverTest {
 
         driver.settle(EVALUATION, CONVERSATION, true);
         verify(delegations).stopRunningChildrenOf(5L);
+        verify(delegations).stopUnparented(5L);
     }
 
 

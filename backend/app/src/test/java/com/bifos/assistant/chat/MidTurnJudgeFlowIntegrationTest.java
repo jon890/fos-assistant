@@ -458,6 +458,31 @@ class MidTurnJudgeFlowIntegrationTest {
     }
 
 
+    @Test
+    @DisplayName("제출하지 않은 앞 질문의 후속 요청이 실패하면 다시 시도에도 앞 질문의 맥락을 함께 넣는다")
+    void retryingFailedFollowUpCarriesStoppedQuestion() throws InterruptedException {
+        Long root = startTurnJudging("그만하고 대신 부산으로", STOP_THEN);
+        stub().willReturn(new HermesRunResult("failed", "session", "failed", "", null, null, "failed", TokenUsage.empty()));
+        finish();
+        awaitJudged();
+        awaitUntil("후속 요청 실패", () -> !stub().received().isEmpty() && !turns.markOf(conversation.id()).running());
+        var stopped = executions.findById(root).orElseThrow();
+        assertThat(stopped.status()).isEqualTo(ExecutionStatus.CANCELLED);
+        assertThat(stopped.submittedAt()).as("제출하지 않은 앞 질문").isNull();
+        String first = stub().received().getFirst().input();
+        assertThat(first).contains("앞서 사용자가 보낸 글\n질문").endsWith("그만하고 대신 부산으로");
+
+        stub().willReturn(result("retried", "부산 답"));
+        chat.retryQuestion(dad, conversation.id(), event -> {
+        });
+
+        assertThat(stub().received()).hasSize(2);
+        assertThat(stub().received().getLast().input()).contains("앞서 사용자가 보낸 글\n질문").endsWith("그만하고 대신 부산으로");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).extracting(ChatMessage::content)
+            .as("앞 질문과 후속 요청을 다시 저장하지 않는다").containsExactly("질문", "그만하고 대신 부산으로", "부산 답");
+    }
+
+
     /** 요약 중에 글을 보내 판단이 도는 동안 제출을 미루고 있는 차례를 만든다. 판단은 {@link #finish} 까지 끝나지 않는다. */
     private Long startTurnJudging(String text, String verdict) throws InterruptedException {
         return startTurnJudging(text, verdict, event -> {
