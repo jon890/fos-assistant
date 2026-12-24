@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -32,60 +33,71 @@ class SimpleAuthEntriesTest {
     @Test
     @DisplayName("한 탭에서는 한 번만 잡히고, 다른 탭과 다른 사용자의 같은 탭 번호는 따로 잡힌다")
     void oncePerTab() {
-        assertThat(entries.reserve(7L, "T1", URL, ENTRY)).isTrue();
-        assertThat(entries.reserve(7L, "T1", URL, ENTRY)).isFalse();
-        assertThat(entries.reserve(7L, "T2", URL, ENTRY)).isTrue();
-        assertThat(entries.reserve(8L, "T1", URL, ENTRY)).isTrue();
+        assertThat(entries.reserve(browser(7L), "T1", URL, ENTRY)).isTrue();
+        assertThat(entries.reserve(browser(7L), "T1", URL, ENTRY)).isFalse();
+        assertThat(entries.reserve(browser(7L), "T2", URL, ENTRY)).isTrue();
+        assertThat(entries.reserve(browser(8L), "T1", URL, ENTRY)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("같은 사용자의 다음 turn 이 같은 탭에서 다시 잡으려 하면 거절하고, 앞 turn 이 열었다고 확정한 항목은 돌려준다")
+    void sharedAcrossWorksOfSameUser() {
+        entries.reserve(browser(7L, "turn:1"), "T1", URL, ENTRY);
+        entries.confirm(browser(7L, "turn:1"), "T1");
+
+        assertThat(entries.reserve(browser(7L, "turn:2"), "T1", URL, ENTRY)).isFalse();
+        assertThat(entries.opener(browser(7L, "turn:2"), "T1", URL)).contains(ENTRY);
     }
 
 
     @Test
     @DisplayName("누르지 못해 놓으면 기억이 남지 않아 그 탭에서 다시 잡을 수 있다")
     void releaseForgets() {
-        entries.reserve(7L, "T1", URL, ENTRY);
+        entries.reserve(browser(7L), "T1", URL, ENTRY);
 
-        entries.release(7L, "T1");
+        entries.release(browser(7L), "T1");
 
-        assertThat(entries.opener(7L, "T1", URL)).isEmpty();
-        assertThat(entries.reserve(7L, "T1", URL, ENTRY)).isTrue();
+        assertThat(entries.opener(browser(7L), "T1", URL)).isEmpty();
+        assertThat(entries.reserve(browser(7L), "T1", URL, ENTRY)).isTrue();
     }
 
 
     @Test
     @DisplayName("잡아 두기만 한 항목은 인증 탭에서 다시 누를 항목으로 돌려주지 않고, 눌러서 열렸다고 확정한 뒤에만 돌려준다")
     void openerOnlyAfterConfirm() {
-        entries.reserve(7L, "T1", URL, ENTRY);
-        assertThat(entries.opener(7L, "T1", URL)).isEmpty();
+        entries.reserve(browser(7L), "T1", URL, ENTRY);
+        assertThat(entries.opener(browser(7L), "T1", URL)).isEmpty();
 
-        entries.confirm(7L, "T1");
+        entries.confirm(browser(7L), "T1");
 
-        assertThat(entries.opener(7L, "T1", URL)).contains(ENTRY);
-        assertThat(entries.reserve(7L, "T1", URL, ENTRY)).as("확정해도 그 탭에서 다시 잡히지 않는다").isFalse();
+        assertThat(entries.opener(browser(7L), "T1", URL)).contains(ENTRY);
+        assertThat(entries.reserve(browser(7L), "T1", URL, ENTRY)).as("확정해도 그 탭에서 다시 잡히지 않는다").isFalse();
     }
 
 
     @Test
     @DisplayName("누른 항목은 그 탭의 문서 주소가 누를 때와 같을 때만 돌려주고, 조각만 다른 주소는 같은 주소로 본다")
     void openerOnlyOnSamePage() {
-        entries.reserve(7L, "T1", URL, ENTRY);
-        entries.confirm(7L, "T1");
+        entries.reserve(browser(7L), "T1", URL, ENTRY);
+        entries.confirm(browser(7L), "T1");
 
-        assertThat(entries.opener(7L, "T1", URL + "#simple")).contains(ENTRY);
-        assertThat(entries.opener(7L, "T1", "https://www.example.com/login/simple")).isEmpty();
-        assertThat(entries.opener(7L, "T2", URL)).isEmpty();
+        assertThat(entries.opener(browser(7L), "T1", URL + "#simple")).contains(ENTRY);
+        assertThat(entries.opener(browser(7L), "T1", "https://www.example.com/login/simple")).isEmpty();
+        assertThat(entries.opener(browser(7L), "T2", URL)).isEmpty();
     }
 
 
     @Test
     @DisplayName("기억은 30분 뒤 사라져 그 탭에서 다시 잡을 수 있다")
     void expires() {
-        entries.reserve(7L, "T1", URL, ENTRY);
+        entries.reserve(browser(7L), "T1", URL, ENTRY);
 
         when(clock.instant()).thenReturn(NOW.plus(SimpleAuthEntries.KEPT).minusSeconds(1));
-        assertThat(entries.reserve(7L, "T1", URL, ENTRY)).isFalse();
+        assertThat(entries.reserve(browser(7L), "T1", URL, ENTRY)).isFalse();
 
         when(clock.instant()).thenReturn(NOW.plus(SimpleAuthEntries.KEPT));
-        assertThat(entries.opener(7L, "T1", URL)).isEmpty();
-        assertThat(entries.reserve(7L, "T1", URL, ENTRY)).isTrue();
+        assertThat(entries.opener(browser(7L), "T1", URL)).isEmpty();
+        assertThat(entries.reserve(browser(7L), "T1", URL, ENTRY)).isTrue();
     }
 }

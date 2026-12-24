@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useRouter } from "next/navigation";
-import { joinCardLists } from "@/lib/card-list";
+import { joinCardLists, looseInOrder } from "@/lib/card-list";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
@@ -18,7 +18,6 @@ import {
   taskActive,
   taskCardKey,
   taskEnded,
-  taskStoppable,
   type TaskCard,
 } from "@/lib/task-card";
 import { cardNeedsCount } from "@/lib/work-card";
@@ -52,6 +51,7 @@ import {
   drawnLooseCards,
   endedTaskPlaces,
   failedDeliveryPlaces,
+  looseTaskOrder,
   movedTaskPlaces,
   questionTaskCards,
   shownAnchors,
@@ -191,13 +191,13 @@ export function useConversationTodo({
   );
   // 맡긴 일 카드는 답 아래에 모두, 답이 화면에 없으면 진행 중과 확인 필요만 대화 맨 아래에 그린다. 그 카드에 딸린 승인은 카드 안에 그린다.
   const places = useMemo(
-    // 시간이 지난 카드도 끝나지 않은 일이라 답이 화면에 없으면 맨 아래에 그린다. 셈에는 들지 않는다.
+    // 시간이 지난 카드는 끝난 카드처럼 답이 화면에 있을 때만 그린다. 새로 고친 뒤 옛 카드가 지금 카드보다 아래로 내려오지 않게 한다.
     () =>
       taskCardPlaces(
         tasks.cards,
         shownAnswers,
         shownQuestions,
-        taskStoppable,
+        taskActive,
         ended,
       ),
     [tasks.cards, shownAnswers, shownQuestions, ended],
@@ -503,14 +503,21 @@ export function useConversationTodo({
         ),
       // 띄운 답이 화면에 없는 카드는 대화 맨 아래에 그린다. 내부 점검에서 기다리는 카드는 그 아래에 그린다.
       looseCards: [
-        ...requests.loose,
-        // 진행 중 카드는 맡긴 답이 화면에 없어도 대화 끝에 따로 그리지 않고 진행 띠가 알린다(work-in-view spec DECISION18).
-        ...drawnLooseCards(places.loose)
-          .filter((card) => !moves.moved.has(card))
-          .map(taskView),
+        // 종류와 상관없이 띄운 답의 차례대로 놓아 옛 카드가 지금 카드보다 아래에 오지 않는다.
+        ...looseInOrder([
+          ...requests.loose,
+          // 진행 중 카드는 맡긴 답이 화면에 없어도 대화 끝에 따로 그리지 않고 진행 띠가 알린다(work-in-view spec DECISION18).
+          ...drawnLooseCards(places.loose)
+            .filter((card) => !moves.moved.has(card))
+            .map((card) => ({
+              answer: looseTaskOrder(card),
+              node: taskView(card),
+            })),
+          ...offered.loose,
+        ]),
         ...failedDeliveryRows(failed.tail, onRetryDelivery, deliveryRetrying),
-        ...todos.loose,
-        ...offered.loose,
+        // 할 일 제안은 만든 차례가 아니라 기한 순이라 섞지 않고 뒤에 모은다.
+        ...todos.loose.map(({ node }) => node),
         tasks.elsewhere.length > 0 ? (
           <ElsewhereSection
             key="elsewhere"
