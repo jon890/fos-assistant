@@ -31,6 +31,7 @@ import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseDecided;
 import com.bifos.assistant.connector.offer.application.dto.PurchasePaymentAttempt;
+import com.bifos.assistant.connector.offer.application.port.LoginCardReopenable;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
@@ -69,8 +70,11 @@ public class CheckoutDrafts {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final String CHOOSE_AGAIN = "상품을 고른 지 30분이 지나 이 카드로는 주문서를 준비할 수 없어요. 사용자에게 그 까닭을 알리고, 같은 상품의 지금 판매처와 가격을 "
         + "다시 읽어 prepare_offer 로 새 상품 카드를 띄워 주세요. 대신 고르거나 주문하지 마세요.";
-    static final String LOGIN_BLOCKED = "사이트가 로그인을 막아 주문서 준비를 멈췄어요. 같은 사이트에 다시 로그인하지 말고 멈춘 까닭을 사용자에게 알려 주세요.";
+    static final String LOGIN_BLOCKED = "사이트가 로그인을 막아 주문서 준비를 멈췄어요. 같은 사이트에 다시 로그인하지 말고 멈춘 까닭을 사용자에게 알려 주세요. "
+        + "사용자가 이미 그 사이트에 직접 로그인했다면 상품을 다시 골라 새로 준비할 수 있다고 함께 알려 주세요.";
     static final String LOGIN_EXPIRED = "로그인 카드가 시간이 지나 닫혀 주문서 준비를 멈췄어요. 사용자가 그 카드에서 \"다시 열기\" 를 누르면 이어 갈 수 있다고 알려 주세요.";
+    static final String LOGIN_CLOSED = "로그인 카드가 시간이 지나 닫혔고 그 카드는 다시 열 수 없어 주문서 준비를 멈췄어요. 같은 사이트에 다시 로그인하지 말고 멈춘 까닭을 "
+        + "사용자에게 알려 주세요. 계속 사려면 상품을 다시 골라야 한다고 함께 알려 주세요.";
     private final ProductOfferRepository offers;
     private final ConnectorBindingRepository bindings;
     private final PurchaseOrigins origins;
@@ -91,6 +95,7 @@ public class CheckoutDrafts {
     private final BrowserTurns turns;
     private final BrowserTurnSeats seats;
     private final PrepareRelogins relogins;
+    private final LoginCardReopenable reopens;
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
 
 
@@ -262,7 +267,7 @@ public class CheckoutDrafts {
             var handoff = card == null ? null : card.handoff();
             HandoffOutcome outcome = handoff == null ? null : handoff.outcome();
             if (outcome == HandoffOutcome.LOGIN_EXPIRED && !loginEnded) {
-                return Preparation.stopped(draft, LOGIN_EXPIRED);
+                return Preparation.stopped(draft, reopens.reopenable(card) ? LOGIN_EXPIRED : LOGIN_CLOSED);
             }
             if (outcome == HandoffOutcome.RETRY || outcome == HandoffOutcome.LOGIN_EXPIRED) {
                 // 사람이 막힌 준비를 처음부터 다시 하라고 했거나 만료된 로그인 카드를 다시 열었다. 새 권한을 만들지 않고 같은 초안을 비워 상품 탭부터 다시 연다

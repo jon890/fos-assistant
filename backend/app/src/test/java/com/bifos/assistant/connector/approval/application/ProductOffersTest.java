@@ -982,12 +982,14 @@ class ProductOffersTest extends ProductOfferTestBase {
 
         closePreparationLogin("LOGIN_EXPIRED", "REOPENABLE");
         assertThat(resumes.resume(user, before, null, false, id)).contains("다시 열기");
+        jdbc.update("update connector_action set login_site = null where user_id = ? and handoff_need = 'LOGIN'", user.id());
+        assertThat(resumes.resume(user, before, null, false, id)).as("단추가 없는 카드").contains("다시 열 수 없어").doesNotContain("누르면");
         var other = continuedRun(before, false);
         closePreparationLogin("LOGIN_EXPIRED", "REOPENED");
         assertThatThrownBy(() -> resumes.resume(user, other, null, false, id)).as("질문이 다른 실행")
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_OPEN));
         closePreparationLogin("DONE", "BLOCKED");
-        assertThat(resumes.resume(user, before, null, false, id)).contains("사이트가 로그인을 막아").contains("다시 로그인하지 말고");
+        assertThat(resumes.resume(user, before, null, false, id)).contains("사이트가 로그인을 막아").contains("다시 로그인하지 말고").contains("상품을 다시 골라");
     }
 
 

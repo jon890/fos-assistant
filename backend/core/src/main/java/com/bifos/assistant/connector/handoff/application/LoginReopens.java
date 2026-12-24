@@ -14,6 +14,7 @@ import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
+import com.bifos.assistant.connector.offer.application.port.LoginCardReopenable;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -33,7 +34,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class LoginReopens {
+public class LoginReopens implements LoginCardReopenable {
 
     private static final String PRESSED = "로그인 카드가 시간이 지나 닫혔고, 사용자가 방금 그 카드에서 \"다시 열기\" 를 눌렀다. 로그인을 마친 것은 아니다. ";
 
@@ -106,6 +107,12 @@ public class LoginReopens {
     public LoginReopen of(ConnectorAction card) {
         LoginReopen state = own(card);
         return state == LoginReopen.AVAILABLE && siteBlocked(card) ? LoginReopen.BLOCKED : state;
+    }
+
+
+    @Override
+    public boolean reopenable(ConnectorAction card) {
+        return of(card) == LoginReopen.AVAILABLE;
     }
 
 
