@@ -1,5 +1,10 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.ArgumentMatchers.any;
@@ -91,6 +96,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  */
 class WorkResponseContractTest {
 
+    private static HandoffLoginDisplays loginDisplays() {
+        HandoffLoginDisplays displays = mock(HandoffLoginDisplays.class);
+        when(displays.decorate(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        return displays;
+    }
+
+
     private static final UUID CONVERSATION = UUID.randomUUID();
     private static final UUID HANDOFF = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-12-09T00:00:00Z");
@@ -122,8 +134,10 @@ class WorkResponseContractTest {
         when(conversation.id()).thenReturn(10L);
         when(access.requireOwn(any(CurrentUser.class), any(UUID.class))).thenReturn(conversation);
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
-                currentUser, Clock.systemUTC()),
+            new ConnectorHandoffController(handoffs, new HandoffViewSites(mock(BrowserLeftTabs.class),
+                new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)), mock(HandoffLoginDisplays.class),
+                mock(ConnectorActionRepository.class)), buttons, logins, connections, relogins, tasks, stops, subtasks, elsewhere, access,
+                currentUser, Clock.systemUTC(), loginDisplays()),
             new WorkSubtaskController(reads, access, currentUser),
             new DelegatedAskController(answers, access, currentUser),
             new ArtifactVaultController(null, currentUser, access, autoVault, null, null))
@@ -166,7 +180,7 @@ class WorkResponseContractTest {
             new HandoffView(HANDOFF, "shop", "쇼핑몰", HandoffNeed.PAYMENT, "TAB1", NOW, 10_000L, 12_000L, 3L, "결제를 확인해 주세요", null, null),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, "TAB2", NOW, null, null, 3L, null, "인증 번호를 넣어 주세요", "네이버"),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, null, NOW, null, null, 3L, null, null, "네이버", "LOGIN_EXPIRED", null, false,
-                LoginReopen.BLOCKED)));
+                LoginReopen.BLOCKED, null)));
         when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),

@@ -100,7 +100,7 @@ export function SpecialistAgentOffer({
             startUseCase={startUseCase}
             needsShell={needsShell}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-2 gap-y-3">
             <Button variant="outline" onClick={onClose}>
               닫기
             </Button>
@@ -127,7 +127,7 @@ export function SpecialistAgentOffer({
             이 서비스만 맡는 전문 에이전트를 만들까요? 도구가 적은 에이전트가 이
             서비스 일을 더 잘 찾아 써요. 비서는 그 에이전트에게 맡겨요.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-x-2 gap-y-3">
             <Button onClick={() => setStep("form")}>만들기</Button>
             <Button variant="outline" onClick={onClose}>
               나중에

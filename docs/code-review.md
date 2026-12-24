@@ -1,7 +1,7 @@
 # 코드 리뷰 기준
 
 PR 을 리뷰하는 사람과 에이전트가 함께 쓰는 기준이다.
-Claude 리뷰의 실행 순서와 출력 형식은 [`claude-review-prompt.txt`](../.github/workflows/claude-review-prompt.txt) 가 갖는다.
+Claude 리뷰의 실행 순서와 출력 형식은 [`claude-review.md`](../.github/prompts/claude-review.md) 가 갖는다.
 
 ## 등급
 
@@ -41,20 +41,20 @@ Codex 배지를 달지 못하는 리뷰어는 지적 첫 줄을 등급 표시로
 
 | 검토 대상 | 규칙 |
 | --- | --- |
-| 기존 위반과 기준 갱신 | rule-34, rule-45 |
-| 공개 정보와 권한 | rule-46, rule-47, rule-48, rule-49 |
-| 스키마와 MySQL 쿼리 | rule-50, rule-51 |
-| 용어, 주석, 문서 수명과 버전 표기 | rule-52, rule-53, rule-91 |
+| 기존 위반과 기준 갱신 | rule-32, rule-45 |
+| 공개 정보와 권한 | rule-46, rule-47 |
+| 스키마와 MySQL 쿼리 | rule-50 |
+| 용어, 주석, 문서 수명과 버전 표기 | rule-52 |
 | 서버 HTTP와 테스트 설정 | rule-54 |
 | 브라우저 API 경계 | rule-55 |
 | 테마 | rule-56 |
 | 화면 문구 | [`web/docs/code-architecture.md`](../web/docs/code-architecture.md) 의 "화면 문구와 제품 용어" |
-| Node import와 브라우저 테스트 | rule-59, rule-60, rule-61, rule-62 |
+| Node import와 브라우저 테스트 | rule-47, rule-59, rule-61 |
 | Hermes 변경과 호환성 | rule-63, rule-64, rule-65, rule-66, rule-67 |
-| 동시 갱신과 입력 수명 | rule-68, rule-69 |
-| 하위 기능과 admin의 경계, dto와 도우미의 소속 | rule-84 |
+| 동시 갱신과 입력 수명 | rule-61, rule-68 |
+| 하위 기능과 admin의 경계, dto와 도우미의 소속 | rule-79 |
 
-- 실제 회귀는 이렇게 확인한다. fake Hermes 의 실제 응답 모양은 rule-64, 요청 경합과 오래된 엔티티 덮어쓰기는 rule-68, 레이아웃 이동과 입력창 재생성은 rule-69, 타이밍에 기대는 테스트는 rule-60 을 본다. 문서와 구현의 차이와 ADR 대체 표시는 rule-53 에 연결한다.
+- 실제 회귀는 이렇게 확인한다. fake Hermes 의 실제 응답 모양은 rule-64, 요청 경합과 오래된 엔티티 덮어쓰기는 rule-68, 레이아웃 이동과 입력창 재생성은 rule-61, 타이밍에 기대는 테스트는 rule-59 를 본다. 문서와 구현의 차이와 ADR 대체 표시는 rule-52 에 연결한다.
 - 새 `CREATE TABLE` 은 본체와 1:N 관계이거나, 바뀌지 않아야 하는 감사 기록이거나, 본체와 수명이 다른지 본다. 단순한 1:1 값이면 본체 컬럼과 전용 `UPDATE` 로 처리해야 한다. 기준은 [`backend/docs/data-schema.md`](../backend/docs/data-schema.md) 의 "테이블을 추가하는 기준" 이 갖는다.
 - 새 판단용 enum 이나 판단 분류 컬럼은 Control Plane 의 안전 판정에 필요한지 본다. 나머지 판단은 모델 출력의 자유 칸이나 JSON 으로 받는다. 기준은 [`docs/code-architecture.md`](code-architecture.md) 의 "모델 판단을 구조로 정하는 범위" 가 갖는다.
 - 새 사이트별 분기 코드(도메인 목록, 사이트별 셀렉터, 사이트 이름 조건)는 플러그인 안이라도 지적한다. 화면이나 응답을 모델에 주어 판단하게 하고 사이트 요령은 작업 지식 playbook 에 적어야 한다. 안전 경계에 쓰는 목록은 예외다. 안전 경계와 기준은 같은 절이 갖는다.

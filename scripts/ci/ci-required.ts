@@ -41,6 +41,7 @@ export const BACKEND_JOBS = [
   "backend-unit-rest",
   "backend-mysql-1",
   "backend-mysql-2",
+  "backend-login-icon-image",
 ];
 export const BROWSER_SHARDS = ["desktop", "mobile"].flatMap((project) =>
   Array.from(
@@ -61,6 +62,11 @@ export const REQUIRED: Required[] = [
     result: (needs) => needs.quality?.outputs?.["web-result"],
   },
   { name: "browser-pure", flag: "browser-pure", works: ["browser-pure"] },
+  {
+    name: "browser-related",
+    flag: "browser-related",
+    works: ["browser-related"],
+  },
   { name: "e2e", flag: "e2e", works: ["e2e-tests"] },
   {
     name: "hermes",

@@ -14,12 +14,12 @@
 | 변경 대상 | 규칙 |
 | --- | --- |
 | 서버 라우트와 API 호출 | [rule-55](../docs/code-rules/rule-55.md) |
-| 테마와 Markdown | [rule-56](../docs/code-rules/rule-56.md), [rule-57](../docs/code-rules/rule-57.md) |
+| 테마와 Markdown | [rule-55](../docs/code-rules/rule-55.md), [rule-56](../docs/code-rules/rule-56.md) |
 | 화면 문구와 제품 용어 | [`web/docs/code-architecture.md`](docs/code-architecture.md#화면-문구와-제품-용어) |
 | import | [rule-59](../docs/code-rules/rule-59.md) |
 | 포맷과 함수 길이 및 기존 위반 | [rule-42](../docs/code-rules/rule-42.md), [rule-43](../docs/code-rules/rule-43.md), [rule-45](../docs/code-rules/rule-45.md) |
-| 브라우저 테스트와 prefetch | [rule-60](../docs/code-rules/rule-60.md), [rule-61](../docs/code-rules/rule-61.md), [rule-62](../docs/code-rules/rule-62.md) |
-| 화면 상태와 입력 수명 | [rule-69](../docs/code-rules/rule-69.md) |
+| 브라우저 테스트와 prefetch | [rule-47](../docs/code-rules/rule-47.md), [rule-59](../docs/code-rules/rule-59.md), [rule-61](../docs/code-rules/rule-61.md) |
+| 화면 상태와 입력 수명 | [rule-61](../docs/code-rules/rule-61.md) |
 
 실행 조건은 저장소 root 의 `oxlint.config.ts`, `.oxfmtrc.json` 과 연결한 검사가 갖고, 도구 버전은 `web/package.json`이 갖는다.
 `pnpm lint` 와 `pnpm format:check` 는 저장소 전체의 JavaScript 와 TypeScript 를 검사한다. 화면 전용 lint 규칙은 `web/test` 밖의 web 코드에만 걸리고, 포맷 검사는 웹 설정·스타일 파일도 본다.
@@ -38,7 +38,7 @@ pnpm format:check
 # 계약 타입과 테마 팩의 CSS 를 만들고 빌드와 개발 서버가 남긴 라우트 타입을 지운 뒤 현재 라우트 타입을 다시 만든다.
 pnpm typecheck
 pnpm test:node
-# 로컬에서는 고친 화면과 관련된 spec 만 돌린다. 전체는 「검사:전체」 라벨과 정기 실행이 돌린다(루트 「로컬 검사와 PR」)
+# 관련 spec 은 Ready PR 의 CI 가 골라 돌린다. 로컬에서는 실패한 spec 을 고칠 때만 돌린다(루트 「로컬 검사와 PR」)
 pnpm test:browser <spec 이름 일부>
 # 서버를 부르지 않는 spec 만 웹 빌드와 Control Plane 없이 몇 초에 돌린다
 pnpm test:browser:pure

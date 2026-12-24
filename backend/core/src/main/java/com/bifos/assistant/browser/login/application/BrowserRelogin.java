@@ -289,6 +289,10 @@ public class BrowserRelogin {
         if (judgment == null) {
             return Relogin.skipped(site);
         }
+        // 저장한 값이 없어 로그인 탭을 열지 않아도, 이 판단이 로그인 화면으로 본 문서의 공개 표시는 읽는다
+        if (form.https() && LoginPages.readable(judgment)) {
+            driver.noteJudgedScreen(userId, tab, site, form.host(), judgment);
+        }
         // 방식마다 새로 여는 진행 기록이 멈춘 탭의 판단을 옮겨 쓰게 쥔다(설계 DECISION37)
         base.shown = judged.get();
         base.shownTab = tab;

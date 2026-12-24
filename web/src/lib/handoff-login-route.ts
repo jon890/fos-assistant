@@ -74,7 +74,7 @@ export async function readLimited(
 
 type S = components["schemas"];
 
-/** 로그인 카드의 화면 타입이 계약의 로그인 카드 칸을 모두 받는지, 좁혀 읽는 단추 무게와 단추 쓰임이 계약 값과 같은지 타입 검사가 본다 */
+/** 로그인 카드의 화면 타입이 계약의 로그인 카드 칸을 모두 받는지, 좁혀 읽는 단추 무게와 단추 쓰임이 계약 값과 같은지 타입 검사가 본다. publicSiteName 은 지금 웹이 그리지 않아 화면 타입에 없고, 칸 이름만 여기 둔다. */
 export const LOGIN_CARD_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["LoginCardState"], LoginCardState>,
   ContractFieldsCovered<NonNullable<S["LoginApproval"]>, LoginApproval>,
@@ -83,4 +83,12 @@ export const LOGIN_CARD_CONTRACT_FIELDS: [
   SameValues<S["LoginScreenWeight"], LoginCardState["screen"]>,
   SameValues<S["LoginButtonUse"], LoginButtonUse>,
   SameValues<S["Action"]["use"], LoginApprovalAction["use"]>,
-] = [{}, {}, {}, {}, true, true, true];
+] = [
+  { publicSiteName: undefined as never },
+  {},
+  {},
+  { publicSiteName: undefined as never },
+  true,
+  true,
+  true,
+];

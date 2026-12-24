@@ -44,8 +44,13 @@ test("digest 빌드와 CI 기다림을 겹치되 증명과 태그는 CI 가 통�
   assert.doesNotMatch(publish, /uses: \.\/\.github\/workflows\/ci\.yml/);
   assert.doesNotMatch(publish, /if: always\(\)|continue-on-error/);
   assert.match(publish, /timeout-minutes: \d+/);
-  assert.match(publish, /actions: read/);
-  const waiting = publish.indexOf("run: node scripts/ci/wait-ci.ts");
+  assert.match(publish, /actions: write/);
+  // 밀려난 commit 은 빌드하기 전에 끝낸다.
+  const early = publish.indexOf(
+    "run: node scripts/ci/wait-ci.ts --before-build\n",
+  );
+  assert.ok(early > 0 && early < publish.indexOf("docker/build-push-action"));
+  const waiting = publish.indexOf("run: node scripts/ci/wait-ci.ts\n");
   assert.ok(waiting > 0, "CI 를 기다리는 단계가 없다");
   // 빌드는 기다림보다 앞서 CI 와 겹치고, 운영 쪽이 보는 증명과 태그는 기다림 뒤에만 온다.
   assert.ok(
@@ -174,10 +179,22 @@ test("workflow 가 가리키는 Dockerfile, build context, 스크립트가 저�
   }
 });
 
-test("ci.yml 은 main push 에서 돌고, push 실행은 commit 마다 concurrency 묶음을 따로 둔다", () => {
+test("main push 의 CI 와 게시는 저마다 묶음 하나를 쓰고, 도는 실행은 취소하지 않는다", () => {
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   assert.match(ci, /^ {2}push:\n {4}branches: \[main\]\n/m);
   assert.doesNotMatch(ci, /^ {2}workflow_call:/m);
-  // 한 묶음이면 대기 중인 push 실행이 다음 push 에 밀려 취소되고, 그 commit 을 기다리던 게시가 실패한다.
-  assert.match(ci, /\(github\.event_name == 'push' && github\.sha\)/);
+  const group =
+    /^concurrency:\n {2}group: >-\n([\s\S]*?)\n {2}cancel-in-progress: (.+)$/m.exec(
+      ci,
+    )!;
+  // commit 이 묶음에 들어가면 머지마다 실행이 쌓인다.
+  assert.doesNotMatch(group[1], /github\.sha/);
+  assert.match(group[1], /\|\| github\.ref \}\}$/);
+  // 실행 종류를 묶음에 넣어 push 가 정기 실행이나 수동 실행을 밀어내지 않는다.
+  assert.match(group[1], /\$\{\{ github\.event_name \}\}/);
+  assert.equal(group[2], "${{ github.event_name == 'pull_request' }}");
+  assert.match(
+    text,
+    /^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: false$/m,
+  );
 });

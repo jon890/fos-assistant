@@ -238,7 +238,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     /** 열린 줄에만 닫은 시각과 까닭을 적는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginSiteDisplay = null
             where a.id in :ids and a.handoff.closedAt is null
             """)
     int close(@Param("ids") Collection<Long> ids, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
@@ -252,7 +252,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginSiteDisplay = null
             where a.status = :status and a.errorCode = :errorCode
               and a.handoff.need is not null and a.handoff.need <> :kept and a.handoff.closedAt is null
             """)
@@ -394,7 +394,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-        update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginReplacementId = :replacementId
+        update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginReplacementId = :replacementId, a.loginSiteDisplay = null
         where a.id = :id and a.userId = :userId and a.handoff.need = LOGIN and a.handoff.closedAt is null
         and coalesce(a.loginActivityAt, a.handoff.at) = :observedAt
         and (a.status is null or a.status not in (EXECUTING, WAITING, PENDING))
