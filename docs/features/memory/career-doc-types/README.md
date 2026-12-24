@@ -1,0 +1,10 @@
+# 커리어 문서의 종류와 종합 추천
+
+상태: 스펙만
+
+covers: `docs/features/memory/career-doc-types/spec.md`, `docs/features/memory/career-doc-types/flow.md`
+
+공고 추천이 기억의 제목이 아니라 종류로 커리어 문서를 모으고, 없는 문서가 있어도 다른 기억으로 추천한 뒤 가정한 내용을 저장할지 카드로 묻는 기능이다. 아직 구현하지 않았다.
+
+요구와 결정은 [스펙](spec.md), 승인받은 흐름은 [흐름 문서](flow.md) 가 갖는다.
+지금의 공고 추천과 시작 단계는 [커리어 근거 문서](../../connectors/career-evidence/README.md), 기억을 찾고 남기는 길은 [기억](../memory/README.md) 이 갖는다.
