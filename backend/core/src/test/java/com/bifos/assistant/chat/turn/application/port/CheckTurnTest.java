@@ -29,6 +29,12 @@ class CheckTurnTest {
 
 
         @Override
+        public boolean evaluation() {
+            return false;
+        }
+
+
+        @Override
         public boolean renewSession() {
             return false;
         }

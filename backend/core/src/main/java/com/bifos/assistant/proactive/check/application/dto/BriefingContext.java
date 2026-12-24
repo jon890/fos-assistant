@@ -13,11 +13,9 @@ import java.util.stream.Stream;
  * @param web 기본 비서가 내 브라우저로 직접 읽을 켜진 웹 서비스다. 더한 순서다(briefing-personalization 설계 「브리핑 입력과 지시」)
  * @param webOff 발화 때 브라우저 스위치가 꺼져 읽을 것으로 주지 않은 켜진 웹 서비스다. 답 고치기가 까닭 줄을 붙인다
  * @param webOffNote {@code webOff} 의 까닭 글이다. {@code webOff} 가 비면 null
- * @param evaluation 품질 평가가 연 브리핑이다. 하루 한도에서 뺀다
  */
 public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops,
-    String userGuide, List<UserGuide> userGuides, List<Web> web, List<Web> webOff, String webOffNote,
-    boolean evaluation) {
+    String userGuide, List<UserGuide> userGuides, List<Web> web, List<Web> webOff, String webOffNote) {
 
 
     public static final BriefingContext EMPTY = new BriefingContext(List.of(), List.of(), List.of(), List.of());
@@ -45,29 +43,23 @@ public record BriefingContext(List<PluginLines> lines, List<Guide> guides, List<
 
     public BriefingContext(List<PluginLines> lines, List<Guide> guides, List<String> excluded, List<Stop> stops, String userGuide,
         List<UserGuide> userGuides) {
-        this(lines, guides, excluded, stops, userGuide, userGuides, List.of(), List.of(), null, false);
+        this(lines, guides, excluded, stops, userGuide, userGuides, List.of(), List.of(), null);
     }
 
 
     public BriefingContext withStops(List<Stop> stops) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote, evaluation);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
     }
 
 
     public BriefingContext withUserGuides(String userGuide, List<UserGuide> userGuides) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote, evaluation);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
     }
 
 
     /** 읽을 웹 서비스와, 스위치가 꺼져 읽지 않는 웹 서비스와 그 까닭 글을 넣는다. */
     public BriefingContext withWeb(List<Web> web, List<Web> webOff, String webOffNote) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote, evaluation);
-    }
-
-
-    /** 품질 평가가 연 브리핑인지를 적은 새 값을 낸다. */
-    public BriefingContext withEvaluation(boolean value) {
-        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote, value);
+        return new BriefingContext(lines, guides, excluded, stops, userGuide, userGuides, web, webOff, webOffNote);
     }
 
 
