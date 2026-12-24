@@ -183,7 +183,7 @@ def failure_kind(result):
 
 def delegation_inherits(directory):
     """위임 설정이 빈 profile 의 하위 에이전트는 부모 provider 와 모델을 이어받는다."""
-    from tools.delegate_tool_routes import resolve_task_routes
+    from agent.subagents.routes import resolve_task_routes
     config = yaml.safe_load((directory / "config.yaml").read_text()).get("delegation") or {}
     parent = SimpleNamespace(provider=PROVIDER, model=MODEL, base_url="process://" + PROVIDER, api_key="",
                              api_mode="chat_completions", request_overrides=None)

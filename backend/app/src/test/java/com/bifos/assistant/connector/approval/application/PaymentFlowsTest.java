@@ -31,7 +31,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;

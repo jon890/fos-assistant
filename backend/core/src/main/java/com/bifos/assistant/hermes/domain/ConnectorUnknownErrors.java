@@ -1,4 +1,4 @@
-package com.bifos.assistant.hermes.application.dto;
+package com.bifos.assistant.hermes.domain;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

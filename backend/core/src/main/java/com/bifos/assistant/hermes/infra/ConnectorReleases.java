@@ -1,7 +1,7 @@
 package com.bifos.assistant.hermes.infra;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorChange;
-import com.bifos.assistant.hermes.application.dto.ConnectorRelease;
+import com.bifos.assistant.hermes.domain.ConnectorChange;
+import com.bifos.assistant.hermes.domain.ConnectorRelease;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;

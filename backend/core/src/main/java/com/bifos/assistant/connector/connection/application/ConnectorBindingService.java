@@ -22,7 +22,7 @@ import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient.HermesSkill;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

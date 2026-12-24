@@ -17,6 +17,8 @@ volumes:
   mysql:
     name: ${FOS_LOCAL_MYSQL_VOLUME}
 
+# 상태 검사는 healthy 가 될 때까지만 start_interval 로 자주 하고, 그 뒤에는 60초마다 한다.
+# 검사마다 컨테이너 안에 새 프로세스를 띄워, 쉬는 슬롯도 CPU 를 쓰기 때문이다. 까닭은 README 의 "쉬는 슬롯과 상태 검사" 가 갖는다.
 x-data: &restart
   restart: unless-stopped
 
@@ -33,8 +35,10 @@ services:
     volumes: ["mysql:/var/lib/mysql"]
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping --protocol=tcp -h 127.0.0.1 --silent"]
-      interval: 3s
-      retries: 60
+      interval: 60s
+      retries: 3
+      start_period: 3m
+      start_interval: 3s
 
   # 브라우저는 HTTP, Hermes 실행 공간은 전용 Unix 소켓으로 Docker 를 부른다.
   docker-proxy:
@@ -72,8 +76,10 @@ services:
       - ${FOS_LOCAL_STACK_HOME}/hermes-home/profiles:${FOS_LOCAL_STACK_HOME}/hermes-home/profiles:ro
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:http').get({socketPath:'/sandbox-proxy/docker.sock',path:'/_ping'},r=>{r.resume();if(r.statusCode!==200)process.exitCode=1})"]
-      interval: 2s
-      retries: 15
+      interval: 60s
+      retries: 2
+      start_period: 1m
+      start_interval: 2s
 
   # 셸과 파일, Python 코드가 도는 이미지는 빌드만 한다.
   sandbox:
@@ -160,10 +166,11 @@ services:
     healthcheck:
       # 공유 listener 는 대시보드보다 늦게 연다(실측 2분쯤). 둘 다 답해야 Control Plane 을 띄운다
       test: ["CMD", "/opt/hermes/.venv/bin/python", "-c", "import urllib.request as u\nfor p in (9119, 8642):\n    try: u.urlopen(f'http://127.0.0.1:{p}/', timeout=3)\n    except u.HTTPError: pass"]
-      interval: 5s
+      interval: 60s
       timeout: 10s
-      retries: 3
+      retries: 2
       start_period: 15m
+      start_interval: 5s
 
   # 사용자 브라우저 이미지다. 빌드만 한다. Control Plane 이 중계로 사용자마다 띄운다
   browser:
@@ -256,9 +263,10 @@ services:
     healthcheck:
       # JRE 이미지에 curl 이 없어 bash 로 묻는다
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\r\n\r\n' >&3 && grep -q UP <&3"]
-      interval: 5s
-      retries: 60
-      start_period: 30s
+      interval: 60s
+      retries: 3
+      start_period: 330s
+      start_interval: 5s
 
   web:
     <<: *restart
