@@ -24,6 +24,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionContextSnapshot;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -422,14 +423,14 @@ class ExecutionCostSettlementTest {
 
     private boolean end(AgentExecution run, String turn, int expected) {
         return traces.receive(
-            run.id(), new ModelTraceFacts(ROOT, turn, null, true, null, expected, null, null, null, null, Instant.now()), false);
+            run.id(), new ModelTraceFacts(ROOT, turn, null, true, null, expected, null, null, null, null, ModelCallExtras.UNKNOWN, Instant.now()), false);
     }
 
 
     private static ModelTraceFacts facts(String session, String turn, int sequence, TokenUsage usage) {
         String request = turn.substring(0, 63) + sequence;
         return new ModelTraceFacts(session, turn, request, false, sequence, null, 1_000L,
-            usage.inputTokens(), usage.outputTokens(), usage.cachedInputTokens(), Instant.now());
+            usage.inputTokens(), usage.outputTokens(), usage.cachedInputTokens(), ModelCallExtras.UNKNOWN, Instant.now());
     }
 
 

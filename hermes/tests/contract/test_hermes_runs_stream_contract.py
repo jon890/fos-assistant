@@ -247,7 +247,7 @@ class HermesModelCallsContractTest(unittest.TestCase):
         summarize = namespace[summary_def.name]
 
         plugin = ast.parse((Path(__file__).resolve().parents[2] / "plugins" / "fos-ctx" / "model_calls.py").read_bytes())
-        wanted = {"ZERO_CACHE_READ_ROUTES", "cache_read_tokens", "_count", "_name"}
+        wanted = {"ZERO_CACHE_READ_ROUTES", "ZERO_CACHE_WRITE_ROUTES", "ZERO_REASONING_ROUTES", "_tokens", "_count", "_name"}
         body = [n for n in plugin.body if (isinstance(n, ast.FunctionDef) and n.name in wanted)
                 or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in wanted for t in n.targets))]
         plugin_ns = {}
@@ -256,7 +256,13 @@ class HermesModelCallsContractTest(unittest.TestCase):
         def report(provider, mode, raw):
             agent = SimpleNamespace(provider=provider, api_mode=mode)
             usage = summarize(agent, SimpleNamespace(usage=raw))
-            return usage["prompt_tokens"], plugin_ns["cache_read_tokens"](usage, provider, mode)
+            return usage["prompt_tokens"], plugin_ns["_tokens"](
+                usage, "cache_read_tokens", provider, mode, plugin_ns["ZERO_CACHE_READ_ROUTES"])
+
+        def extras(provider, mode, raw):
+            usage = summarize(SimpleNamespace(provider=provider, api_mode=mode), SimpleNamespace(usage=raw))
+            return tuple(plugin_ns["_tokens"](usage, name, provider, mode, plugin_ns[routes]) for name, routes in
+                         [("reasoning_tokens", "ZERO_REASONING_ROUTES"), ("cache_write_tokens", "ZERO_CACHE_WRITE_ROUTES")])
 
         anthropic = ("anthropic", "anthropic_messages")
         codex = ("openai-codex", "codex_responses")
@@ -274,6 +280,17 @@ class HermesModelCallsContractTest(unittest.TestCase):
         for (provider, mode), raw, expected in cases:
             with self.subTest(provider=provider, raw=raw):
                 self.assertEqual(report(provider, mode, raw), expected)
+        for (provider, mode), raw, expected in [
+            (anthropic, {"input_tokens": 200, "output_tokens": 40, "cache_read_input_tokens": 0,
+                         "cache_creation_input_tokens": 900}, (None, 900)),
+            (anthropic, {"input_tokens": 200, "output_tokens": 40, "cache_read_input_tokens": 0,
+                         "cache_creation_input_tokens": 0}, (None, 0)),
+            (codex, {"input_tokens": 1500, "output_tokens": 90, "output_tokens_details": {"reasoning_tokens": 64}}, (64, None)),
+            (codex, {"input_tokens": 1500, "output_tokens": 90, "output_tokens_details": {"reasoning_tokens": 0}}, (0, None)),
+            (("openrouter", "chat_completions"), {"prompt_tokens": 900, "completion_tokens": 10}, (None, None)),
+        ]:
+            with self.subTest(provider=provider, raw=raw, fields="reasoning, cache write"):
+                self.assertEqual(extras(provider, mode, raw), expected)
         self.assertIsNone(summarize(SimpleNamespace(provider="anthropic", api_mode="anthropic_messages"),
                                     SimpleNamespace(usage=None)))
 
@@ -284,7 +301,15 @@ class HermesModelCallsContractTest(unittest.TestCase):
         call = next(n for n in ast.walk(function) if isinstance(n, ast.Call) and n.args and n.keywords
                     and isinstance(n.args[0], ast.Constant) and n.args[0].value == "post_api_request")
         self.assertLessEqual({"session_id", "turn_id", "api_request_id", "started_at", "ended_at", "api_duration",
-                              "usage", "provider", "api_mode"}, {kw.arg for kw in call.keywords})
+                              "usage", "provider", "api_mode", "assistant_message"}, {kw.arg for kw in call.keywords})
+
+    def test_tool_call_carries_its_name(self):
+        """응답의 `tool_calls` 항목이 도구 이름을 `name` 에 담는다. 이름 `tool_describe` 는 `TOOL_GUARD_BRIDGE` 검사가 본다."""
+        tree = self.parse("agent/transports/types.py")
+        fields = {node.name: {n.target.id for n in node.body if isinstance(n, ast.AnnAssign)}
+                  for node in tree.body if isinstance(node, ast.ClassDef)}
+        self.assertIn("name", fields["ToolCall"])
+        self.assertIn("tool_calls", fields["NormalizedResponse"])
 
     def test_child_and_root_enter_the_same_conversation_loop(self):
         child = self.parse("agent/subagents/child_run.py")

@@ -18,7 +18,7 @@ const SCHEDULED_TASK_STATES: readonly ScheduledTaskState["state"][] = [
 ];
 
 /**
- * Control Plane 응답의 정기 작업 칸에서 모양이 맞는 줄만 옮긴다. 칸이 없는 옛 응답과 목록이 아닌 값은 빈 목록이다.
+ * Control Plane 응답의 정기 작업 칸에서 모양이 맞는 줄만 옮긴다. 목록이 아닌 값은 빈 목록이다.
  * 계약 밖 칸은 옮기지 않는다.
  */
 export function safeScheduledTasks(value: unknown): ScheduledTaskState[] {
@@ -35,9 +35,9 @@ export function safeScheduledTasks(value: unknown): ScheduledTaskState[] {
 
 /** 상한에 막혀 켜지 못한 정기 작업마다 한 줄 안내다. 없으면 빈 목록이다. */
 export function scheduledTaskLimitNotices(
-  tasks: readonly ScheduledTaskState[] | undefined,
+  tasks: readonly ScheduledTaskState[],
 ): string[] {
-  return (tasks ?? [])
+  return tasks
     .filter((task) => task.state === "LIMIT_REACHED")
     .map((task) => `예약 작업이 가득 차 「${task.title}」 을 켜지 못했어요`);
 }

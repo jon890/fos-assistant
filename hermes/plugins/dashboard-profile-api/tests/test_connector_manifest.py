@@ -138,7 +138,7 @@ class ConnectorGateCase(unittest.TestCase):
 class ConnectorCatalogTest(ConnectorGateCase):
     def test_private_snapshot_activation_is_not_an_install_manifest_parameter(self):
         """snapshot 선언이 없어도 private 인자와 예약 env는 공개 설치에서 거절한다."""
-        reader = sys.modules[self.plugin.__name__ + ".connector_snapshot_manifest"]
+        reader = sys.modules[self.plugin.__name__ + ".connector.declaration.snapshot"]
         for name in reader.SNAPSHOT_ENV:
             with self.assertRaises(ValueError):
                 reader._snapshot_manifest({}, {"args": [], "env": {name: ""}}, {}, {name})
@@ -1702,7 +1702,7 @@ class PluginStandardFormatTest(ConnectorGateCase):
 
     def test_owner_env_names_reject_a_trailing_newline(self):
         """첨부·출력·브라우저 env 를 읽는 경계에서 끝 줄바꿈을 거절한다."""
-        owner = sys.modules[self.plugin.__name__ + ".connector_owner_env"]
+        owner = sys.modules[self.plugin.__name__ + ".connector.declaration.owner_env"]
         for key in ("owner_attachments_env", "owner_output_env", "owner_browser_env"):
             with self.subTest(key=key):
                 with self.assertRaisesRegex(ValueError, key):

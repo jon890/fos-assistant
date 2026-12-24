@@ -30,7 +30,7 @@ Hermes 버전과 provider 를 바꿀 때의 순서와 확인 목록, 대시보�
 | 새 기본값 | 아래 "v1.0.8 의 기본값 변화" | 새 기본값을 따를지 정한다. 지금 동작을 지키기로 하면 그 값을 profile 틀과 관리용 설정에 적는다 |
 | 기본 plugin 자동 설치 | 이미지의 `HERMES_DISABLE_LAZY_INSTALLS=1` 이 막는다(`hermes_cli/default_plugins.py` 의 `fetch_policy`) | 모든 profile 에 고르지 않은 plugin 이 설치된다 |
 | plugin 의 Python 의존성 | dashboard plugin 은 `PyYAML==6.0.4` 를 선언한다. Hermes 는 plugin 을 찾을 때 누락을 경고만 하고 설치하지 않는다(`hermes_cli/plugins_loader.py` 의 `_warn_python_dependencies`) | 이미지에 미리 넣는다. PyYAML 이 없으면 plugin 이 적재를 멈춘다 |
-| 원격 칸 env 거절 목록 | `hermes_cli/profile_env.py` 의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES` 와 `hermes_constants.py` 의 `LAUNCH_ONLY_ENV_KEYS` | 대시보드 `connector_remote.py` 의 거절 목록과 테스트를 맞춘다 |
+| 원격 칸 env 거절 목록 | `hermes_cli/profile_env.py` 의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES` 와 `hermes_constants.py` 의 `LAUNCH_ONLY_ENV_KEYS` | 대시보드 `connector/transport/remote.py` 의 거절 목록과 테스트를 맞춘다 |
 | 로그인 잠금 | `auth.json` 이 링크면 가리키는 파일 옆의 `auth.lock` 을 잠근다 | `auth.json` 만 링크한 배치에서는 잠금 규칙이 다른 두 버전을 함께 띄우지 않는다 |
 | 번들 스킬 | 이미지에 스킬이 늘 수 있다 | profile 마다 올린 스킬보다 앞서 고르는 같은 이름이 있으면 배포를 멈춘다. 까닭은 [ADR-034](../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 "Hermes 를 올릴 때 이름 충돌을 본다" 에 있다 |
 
@@ -271,7 +271,7 @@ adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않�
 
 ### private snapshot SDK 진단
 
-`connector_diagnostics.py`의 내부 API는 `ensure_snapshot_diagnostics()`와 `snapshot_diagnostics_scope()`다.
+`connector/transport/diagnostics.py`의 내부 API는 `ensure_snapshot_diagnostics()`와 `snapshot_diagnostics_scope()`다.
 설치된 SDK(`mcp`, `mcp_types`)의 로거를 모두 찾아 가린다. 이름을 고정하지 않으므로 SDK 가 로거를 늘리거나 바꿔도 보호가 이어지고, SDK 버전이 올랐다는 까닭만으로 기능이 멈추지 않는다.
 찾는 것은 이름이 `mcp`, `mcp_types` 패키지로 시작하는 로거와 그 패키지 모듈의 최상위 변수에 있는 로거뿐이다. 클래스 속성이나 함수 안에서 다른 이름으로 만든 로거는 찾지 못한다. 그래서 아래 표식 테스트가 필수다.
 본문이 남지 않는지는 고정 Hermes 가 쓰는 SDK 로 표식을 흘려 CI 에서 확인한다. 그 버전은 `hermes/tests/hermes_contract.py` 의 `MCP_SDK_VERSION` 이고, Hermes 의 고정이나 CI 가 설치하는 버전과 다르면 테스트가 실패한다.

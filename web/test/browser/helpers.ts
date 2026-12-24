@@ -174,8 +174,8 @@ export async function waitForStartComposer(page: Page) {
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeEnabled();
 }
 
-/** 그 사용자의 메일로 서명한 Control Plane 토큰으로 test-support 경로를 부른다. */
-async function testSupport(
+/** 그 사용자의 메일로 서명한 토큰으로 Control Plane 의 `/api/v1/` 아래 경로를 부른다. */
+async function controlPlane(
   email: string,
   method: string,
   path: string,
@@ -187,7 +187,7 @@ async function testSupport(
     .setIssuedAt()
     .setExpirationTime("2m")
     .sign(new TextEncoder().encode(JWT_SECRET));
-  return fetch(`${CONTROL_PLANE_BASE_URL}/api/v1/test-support/${path}`, {
+  return fetch(`${CONTROL_PLANE_BASE_URL}/api/v1/${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -195,6 +195,26 @@ async function testSupport(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+/** 그 사용자의 토큰으로 test-support 경로를 부른다. */
+function testSupport(
+  email: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Response> {
+  return controlPlane(email, method, `test-support/${path}`, body);
+}
+
+/** 그 사용자의 기본 대화를 읽는다. 아직 열지 않았으면 null 이다. 화면이 부르는 웹 라우트가 없어 Control Plane 에서 바로 읽는다. */
+export async function readRoom(
+  email = TEST_EMAIL,
+): Promise<{ id: string; agentCode: string } | null> {
+  const response = await controlPlane(email, "GET", "chat/conversations/room");
+  if (response.status === 404) return null;
+  expect(response.status, "기본 대화를 읽지 못했다").toBe(200);
+  return (await response.json()) as { id: string; agentCode: string };
 }
 
 /** 가짜 Hermes 가 남긴 개인 요령을 실제 기억 화면에서 읽을 수 있게 준비한다. */

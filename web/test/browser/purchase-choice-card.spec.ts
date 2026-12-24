@@ -1,5 +1,10 @@
 import { expect, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
+import {
+  LARGE_TEXT_WAYS,
+  largeTextProblems,
+  type LargeTextWay,
+} from "./large-text.ts";
 import { touchProblems } from "./touch-targets.ts";
 import type {
   Locator,
@@ -1769,3 +1774,20 @@ test("화면에서 기한이 지났는데 서버가 아직 기한 지남을 주�
   await expect(card.getByTestId("purchase-choice-terms")).toHaveCount(0);
   await expect(lines).toHaveText([text]);
 });
+
+for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
+  test(`${way}: 구매 고르기 카드의 후보, 옵션, 결제 조건 단추 글자가 360px 에서 잘리지 않고 가로로 넘치지 않는다`, async ({
+    page,
+  }) => {
+    const card = page.getByTestId("purchase-choice-card");
+    const stages = {
+      후보: choice(),
+      옵션: choice({ stage: "OPTIONS", candidateId: "mug" }),
+      "결제 조건": ready(),
+    };
+    for (const [name, stage] of Object.entries(stages)) {
+      await openWith(page, [offer(stage)]);
+      await expect(card.getByRole("button").first()).toBeVisible();
+      expect.soft(await largeTextProblems(page, way), name).toEqual([]);
+    }
+  });

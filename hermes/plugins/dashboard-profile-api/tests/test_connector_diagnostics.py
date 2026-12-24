@@ -39,7 +39,7 @@ def fresh_install(helper):
 class DiagnosticsTest(base.ConnectorGateCase):
     def setUp(self):
         super().setUp()
-        self.helper = sys.modules[self.plugin.__name__ + ".connector_diagnostics"]
+        self.helper = sys.modules[self.plugin.__name__ + ".connector.transport.diagnostics"]
 
     def test_filter_does_not_format_sensitive_fields(self):
         class Unprintable:
