@@ -356,7 +356,7 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
 
     /**
-     * 요약의 지문이다. 주소, 문서 시각, 끼워진 화면의 주소와 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명, 눌리지 않는 요소의 번호로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
+     * 요약의 지문이다. 주소, 문서 시각, 끼워진 화면의 주소와 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명, 눌리지 않는 요소의 서명으로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
      * 부르지 않는다.
      */
     public String fingerprint() {
@@ -365,9 +365,14 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         inner.forEach(each -> all.append(each.frameId()).append(' ').append(each.url()).append(' ').append(each.timeOrigin()).append('\n'));
         texts.forEach(text -> all.append(text.text().replaceAll("\\d", "")).append('\n'));
         // "다시 받기 (02:59)" 처럼 매초 바뀌는 단추 글로도 흔들리지 않게 서명에서도 숫자를 뺀다.
-        signatures().values().stream().map(signature -> signature.replaceAll("\\d", "")).sorted().forEach(signature -> all.append(signature).append('\n'));
+        Map<Integer, String> signatures = signatures();
+        signatures.values().stream().map(signature -> signature.replaceAll("\\d", "")).sorted().forEach(signature -> all.append(signature).append('\n'));
         // 사용자가 탭을 열거나 창을 닫은 뒤에는 앞 판단을 다시 쓰지 않는다. 모두 눌리는 화면의 지문은 그대로다
-        elements.stream().filter(element -> Boolean.FALSE.equals(element.pressable())).forEach(element -> all.append("blocked ").append(element.n()).append('\n'));
+        // 광고가 요소 번호를 밀어도 그대로이게 번호 대신 서명을 쓴다. 이름이 같은 단추는 서명 끝의 차례로 구분한다
+        elements.stream().filter(element -> Boolean.FALSE.equals(element.pressable())).map(element -> signatures.get(element.n())).map(signature -> {
+            int order = signature.lastIndexOf('\n');
+            return "blocked " + signature.substring(0, order).replaceAll("\\d", "") + signature.substring(order);
+        }).sorted().forEach(blocked -> all.append(blocked).append('\n'));
         return Sha256.hex16(all.toString());
     }
 

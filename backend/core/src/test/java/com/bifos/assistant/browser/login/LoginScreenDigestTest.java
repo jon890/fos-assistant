@@ -58,6 +58,21 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("광고가 끼어 접힌 단추의 번호만 밀리면 지문이 그대로이고, 이름이 같은 다른 단추가 접히면 지문이 바뀐다")
+    void shiftedFoldedButtonKeepsFingerprint() {
+        String first = digest(1, "", button(3, false), button(4, true)).fingerprint();
+
+        assertThat(digest(1, "", button(5, false), button(6, true)).fingerprint()).isEqualTo(first);
+        assertThat(digest(1, "", button(3, true), button(4, false)).fingerprint()).isNotEqualTo(first);
+    }
+
+
+    private static Element button(int n, boolean pressable) {
+        return new Element(n, "button", "button", "", "네이버", "", "", "", -1, "", false, 0, pressable);
+    }
+
+
+    @Test
     @DisplayName("서명이 같은 요소는 다른 번호의 새 문서에서도 하나로 찾는다")
     void signatureFindsTheSameElement() {
         LoginScreenDigest stuck = digest(1, "", USERNAME, PASSWORD);
