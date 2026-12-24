@@ -117,7 +117,7 @@ export class LiveBrowser {
   private chromium!: ChildProcess;
   private service!: ChildProcess;
   private dialogs?: Dialogs;
-  private cdpPort = 0;
+  cdpPort = 0;
   private port = 0;
 
   static async start(): Promise<LiveBrowser> {
