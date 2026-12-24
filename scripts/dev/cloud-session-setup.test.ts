@@ -31,6 +31,7 @@ function sandbox(t: TestContext) {
   const calls: string[] = [];
   const envFile = join(dir, "env.sh");
   const toolsDir = join(dir, "tools");
+  const gradleHome = join(dir, "gradle");
   const root = join(dir, "repo");
   for (const file of LIBRARY_INPUTS) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -48,6 +49,7 @@ function sandbox(t: TestContext) {
       run,
       root,
       toolsDir,
+      gradleHome,
     });
   };
   /** Java 는 이미 설치된 것으로 두고, Gradle 을 부를 때마다 answers 의 다음 답을 준다. */
@@ -68,10 +70,20 @@ function sandbox(t: TestContext) {
       },
       root,
       toolsDir,
+      gradleHome,
     });
     return { notice, count };
   };
-  return { dir, root, calls, envFile, toolsDir, start, startWithJava };
+  return {
+    dir,
+    root,
+    calls,
+    envFile,
+    toolsDir,
+    gradleHome,
+    start,
+    startWithJava,
+  };
 }
 
 function sessionStartCommand(): string {
@@ -139,7 +151,7 @@ test("도구 하나가 실패하면 한 줄로 알리고, 나머지는 설치하
 });
 
 test("내려받은 파일의 SHA-256 이 배포처의 값과 다르면 압축을 풀지 않는다", async (t) => {
-  const { root, toolsDir } = sandbox(t);
+  const { root, toolsDir, gradleHome } = sandbox(t);
   writeFileSync(join(root, ".tool-versions"), "nodejs 9.9.9");
   const commands: string[] = [];
   const run: Run = async (command, args) => {
@@ -153,6 +165,7 @@ test("내려받은 파일의 SHA-256 이 배포처의 값과 다르면 압축을
     run,
     root,
     toolsDir,
+    gradleHome,
   });
   assert.match(notice ?? "", /nodejs 9\.9\.9\(.*SHA-256 이 다르다\)/);
   assert.equal(commands.includes("tar"), false);
@@ -167,6 +180,17 @@ test("서버 라이브러리 받기가 끊기면 다시 받고, 다 받은 뒤�
   assert.deepEqual(await startWithJava([]), { notice: null, count: 0 });
   writeFileSync(join(root, "backend/gradle/libs.versions.toml"), "바뀜");
   assert.deepEqual(await startWithJava([""]), { notice: null, count: 1 });
+});
+
+test("라이브러리를 받기 전에 플러그인과 프로젝트의 저장소 맨 앞에 Maven 미러를 둔다", async (t) => {
+  const { gradleHome, start, startWithJava } = sandbox(t);
+  const script = join(gradleHome, "init.d/fos-assistant-maven-mirror.gradle");
+  await start("true");
+  assert.equal(existsSync(script), false);
+  await startWithJava([""]);
+  const text = readFileSync(script, "utf8");
+  assert.equal(text.match(/maven-central\.storage-download/g)?.length, 2);
+  assert.match(text, /maven \{.*\}\n\s+gradlePluginPortal\(\)/);
 });
 
 test("정한 횟수를 다 써도 라이브러리를 못 받으면 원인을 한 줄로 알린다", async (t) => {

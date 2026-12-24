@@ -59,7 +59,7 @@ class RunTraceEndpointTest {
     private static final String PATH = "/internal/hermes/run-trace";
     private static final String PROFILE = "run-trace-main";
     private static final String OTHER_PROFILE = "run-trace-other";
-    /** {@code hermes/tests/test_fos_ctx_run_trace.py} 의 확인 값과 같다. */
+    /** {@code hermes/plugins/fos-ctx/tests/test_run_trace.py} 의 확인 값과 같다. */
     static final String VECTOR_KEY = "2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b";
     static final String VECTOR_SIG = "00838c8bbb3d1461b00deb843c093dc6ad9103c44211569433b6f9e74e283436";
 
