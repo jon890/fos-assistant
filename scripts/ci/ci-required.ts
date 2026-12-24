@@ -138,75 +138,8 @@ export function withShards(
   });
 }
 
-type Run = {
-  id: number;
-  status: string;
-  run_started_at: string;
-  display_title: string;
-};
-
-/**
- * 취소된 이 실행의 판정을 다른 실행이 대신하는지 본다.
- * PR 의 head 가 바뀌었거나, 같은 커밋에서 뒤에 시작한 실행이 끝나지 않았으면 그 실행이 `required` 를 낸다.
- */
-export function replaced(
-  runs: Run[],
-  runId: number,
-  pr: { number: number; headSha: string; currentSha: string },
-): boolean {
-  if (pr.currentSha !== pr.headSha) return true;
-  const own = runs.find((run) => run.id === runId);
-  return runs.some(
-    (run) =>
-      run.id !== runId &&
-      run.display_title.startsWith(`PR #${pr.number}: `) &&
-      run.status !== "completed" &&
-      own !== undefined &&
-      run.run_started_at >= own.run_started_at,
-  );
-}
-
-/** 이 실행의 PR 과 같은 커밋의 CI 실행을 조회해 replaced 로 정한다. 조회하지 못하면 대신할 실행이 없다고 본다. */
-async function isReplaced(): Promise<boolean> {
-  const { GITHUB_REPOSITORY, GITHUB_RUN_ID, PR_NUMBER, HEAD_SHA, GH_TOKEN } =
-    process.env;
-  if (!PR_NUMBER || !HEAD_SHA) return false;
-  try {
-    const api = githubApi(GH_TOKEN);
-    const repo = `repos/${GITHUB_REPOSITORY}`;
-    const pull = await api("GET", `${repo}/pulls/${PR_NUMBER}`);
-    const { workflow_runs: runs } = await api(
-      "GET",
-      `${repo}/actions/workflows/ci.yml/runs?event=pull_request&head_sha=${HEAD_SHA}&per_page=100`,
-    );
-    return replaced(runs, Number(GITHUB_RUN_ID), {
-      number: Number(PR_NUMBER),
-      headSha: HEAD_SHA,
-      currentSha: pull.head.sha,
-    });
-  } catch (error) {
-    console.error(`대신할 실행을 조회하지 못했다: ${(error as Error).message}`);
-    return false;
-  }
-}
-
 async function main(): Promise<void> {
   const needs = JSON.parse(process.env.NEEDS ?? "{}") as Needs;
-  // 이 조건은 ci.yml 의 required 이름 식이 cancelled-checks 를 고르는 조건과 같다.
-  const cancelled = Object.values(needs).some(
-    ({ result }) => result === "cancelled",
-  );
-  if (
-    needs.changes?.outputs?.light !== "true" &&
-    cancelled &&
-    (await isReplaced())
-  ) {
-    const notice = "취소된 실행이다. 뒤 실행이 `required` 를 판정한다.";
-    if (process.env.GITHUB_STEP_SUMMARY)
-      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${notice}\n`);
-    console.log(notice);
-    return;
-  }
   let verdicts = judge(needs);
   if (verdicts.some((verdict) => needsShards(verdict, needs))) {
     let jobs: unknown[] = [];

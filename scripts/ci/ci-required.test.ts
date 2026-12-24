@@ -6,7 +6,6 @@ import {
   SHARDS,
   combined,
   judge,
-  replaced,
   withShards,
   type Needs,
 } from "./ci-required.ts";
@@ -141,33 +140,6 @@ test("검사 job 하나가 실패, 취소, 잘못 건너뜀, 결과 없음이면
         assert.ok(verdict.reason.includes(work), verdict.reason);
     }
   }
-});
-
-test("취소된 실행은 새 커밋이 왔거나 같은 커밋에서 뒤에 시작한 실행이 돌고 있을 때만 판정을 넘긴다", () => {
-  const run = (id: number, status = "completed", minute = id, pr = 7) => ({
-    id,
-    status,
-    run_started_at: `2026-12-24T00:0${minute}:00Z`,
-    display_title: `PR #${pr}: 변경`,
-  });
-  const pr = { number: 7, headSha: "a", currentSha: "a" };
-  const own = run(1, "in_progress");
-  assert.equal(replaced([run(2, "pending"), own], 1, pr), true);
-  // 다시 돌린 실행은 번호가 앞서도 시작이 뒤다.
-  assert.equal(
-    replaced([run(2, "in_progress"), run(1, "pending", 3)], 2, pr),
-    true,
-  );
-  assert.equal(replaced([own], 1, { ...pr, currentSha: "b" }), true);
-  // 대신할 실행이 없는 취소는 실패로 드러낸다.
-  assert.equal(replaced([own], 1, pr), false);
-  assert.equal(replaced([run(2), own], 1, pr), false);
-  assert.equal(replaced([run(2, "pending", 2, 70), own], 1, pr), false);
-  assert.equal(
-    replaced([run(0, "in_progress"), own], 1, pr),
-    false,
-    "앞서 시작한 실행",
-  );
 });
 
 test("필수 검사 이름은 한 번씩만 있다", () => {

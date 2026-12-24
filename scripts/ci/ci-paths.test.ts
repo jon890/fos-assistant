@@ -1419,13 +1419,13 @@ test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이
   const expression =
     /^ {4}name: \$\{\{ (.+) \}\}$/m.exec(body)?.[1] ??
     assert.fail("required 의 이름 식이 없다");
-  // GitHub 식의 needs.*.result 를 이 테스트의 배열로 바꿔 계산한다.
+  // GitHub 식의 needs.*.result 를 쓰면 이 테스트의 배열로 바꿔 계산한다.
   const nameFor = (light?: string, ...results: string[]) =>
     new Function(
       "needs",
       "results",
       "contains",
-      `return ${expression.replace("needs.*.result", "results")};`,
+      `return ${expression.replaceAll("needs.*.result", "results")};`,
     )(
       { changes: { outputs: { light } } },
       results,
@@ -1437,12 +1437,15 @@ test("Draft 실행은 필수 체크 required 를 만들지 않고, 판정 값이
   // 성공이나 건너뜀으로 required 를 내면 Ready 직후 새 실행이 생기기 전에 머지될 수 있다.
   assert.equal(nameFor("true"), "draft-checks");
   assert.equal(nameFor("true", "cancelled"), "draft-checks");
-  // 취소된 실행은 필수 체크를 만들지 않는다. 뒤 실행이 모두 통과해도 앞 실행의 취소가 실패처럼 남지 않게 한다.
-  assert.equal(nameFor("false", "success", "cancelled"), "cancelled-checks");
-  assert.equal(nameFor(undefined, "cancelled"), "cancelled-checks");
-  for (const result of ["success", "failure", "skipped"])
-    assert.equal(nameFor("false", result), "required", result);
-  assert.doesNotMatch(body, /^ {4}if: .*light/m);
+  // GitHub 은 시간을 넘긴 job 도 cancelled 로 낸다. 이름을 바꾸면 같은 커밋의 앞선 required 성공이 그대로 남아 머지된다.
+  for (const result of ["success", "failure", "skipped", "cancelled"])
+    assert.equal(nameFor("false", "success", result), "required", result);
+  assert.equal(nameFor(undefined, "cancelled"), "required");
+  // 취소된 실행에서도 돌아야 이름 식이 풀리지 않은 체크가 남지 않고 required 가 실패로 끝난다.
+  assert.match(
+    body,
+    /^ {4}if: \$\{\{ always\(\) && github\.event_name != 'push' \}\}$/m,
+  );
 });
 
 test("브랜치 보호의 나머지 필수 검사 이름은 식을 풀지 않아도 CI 에 한 번씩 나온다", () => {
