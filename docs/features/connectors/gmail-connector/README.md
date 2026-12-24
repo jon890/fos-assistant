@@ -25,7 +25,7 @@ TypeScript 서버를 의존성까지 `dist/gmail-mcp.js` 하나로 묶는다. �
 ## 실제 계정으로 확인하기
 
 검사는 대역으로만 돈다. 실제 Gmail 로 도는지는 소유자가 배포한 뒤, 그리고 Gmail API 의 변경 공지가 있을 때 손으로 확인한다.
-운영자가 플러그인을 목록에 올리는 방법은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
+플러그인이 운영 목록에 드는 규칙은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 
 | 순서 | 하는 일 | 기대하는 것 |
 | --- | --- | --- |

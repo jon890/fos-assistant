@@ -27,7 +27,7 @@ Control Plane 이 기대는 Hermes 쪽 코드다. Hermes 에 설치하는 plugin
 ## 범용 플러그인
 
 저장소 루트의 `connectors/<플러그인 이름>/` 은 이 저장소가 유지보수하는 플러그인이다([ADR-20261203 / general-purpose-plugins](adr/ADR-20261203-general-purpose-plugins.md), 자리는 [ADR-20261201 / connectors-root](../../docs/adr/ADR-20261201-connectors-root.md)).
-대시보드 plugin 이 읽는 plugin 디렉터리 모양 그대로이고, 운영자가 [플러그인 운영 목록](../plugins/dashboard-profile-api/README.md#플러그인) 에 그 디렉터리를 올려야 카탈로그에 나온다.
+대시보드 plugin 이 읽는 plugin 디렉터리 모양 그대로이고, 배포한 묶음 루트에 그 디렉터리가 있으면 저절로 카탈로그에 나온다. 운영자 값이 필요한 플러그인만 환경 변수 목록에 적는다. 규칙은 [대시보드 plugin](../plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 설치 묶음에는 들어가지 않는다.
 
 만드는 방법과 공통 검사는 [플러그인 만들기](../../connectors/README.md) 가 갖는다.
