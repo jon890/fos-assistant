@@ -114,6 +114,7 @@ API server 의 session 응답은 provider 를 주지 않는다. 그 값은 Herme
 **`POST /api/profiles` 는 틀을 쓰지 못하면 만든 것을 지운다.**
 plugin 은 처리기에 넘기는 본문에 `mirror_credentials: false` 를 넣어 대시보드 profile 의 key 를 새 profile 로 복사하지 않는다. 그래도 새 `.env` 에 값이 있으면 지우고 500 이다.
 함께 넣을 key 는 운영이 `FOS_ASSISTANT_PROFILE_SHARED_ENV` 에 이름을 적은 것뿐이다. 판정 profile 에는 넣지 않는다.
+그 목록에 이름이 있는데 플러그인 선언을 읽지 못하면, 사용자마다 따로 받는 칸의 이름인지 확인할 수 없어 만든 것을 지우고 500 이다. 목록이 비어 있으면 선언을 읽지 않는다.
 본문은 `name`, `no_skills`, `description`, `kind`, `mcp_token` 만 받는다. `clone_from` 은 다른 profile 의 `.env` 를 끌어오므로 400 이다.
 clone 없이 만든 profile 은 그대로 두면 API 경로에 거의 모든 toolset 이 열린다.
 plugin 이 `default-config.yaml.template` 을 쓰고 `_get_platform_tools` 로 계산해,

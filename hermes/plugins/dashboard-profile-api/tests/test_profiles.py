@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import shutil
 import sys
 from unittest import mock
 import yaml
@@ -208,6 +209,26 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         """플러그인 칸의 이름은 그 플러그인의 운영자 값이 빠져 카탈로그에 없어도 거절하고 까닭을 로그에 남긴다."""
         self.connector_environment({support.DEMO: str(support.DEMO_CONNECTOR)})
         self.assertIn("넣을 수 없는 이름이 있다", self.refused_shared_env(DEMO_FIELD_ENV))
+
+    def broken_connector(self):
+        """선언 파일이 JSON 이 아닌 플러그인을 운영 목록에 올린다."""
+        broken = self.root.parent / "broken-connector"
+        shutil.copytree(support.DEMO_CONNECTOR, broken)
+        (broken / "connector.json").write_text("{", encoding="utf-8")
+        self.connector_environment({support.DEMO: str(broken)})
+
+    def test_create_refuses_shared_env_when_connector_declaration_is_unreadable(self):
+        """플러그인 선언을 읽지 못하면 그 칸의 이름이든 다른 이름이든 확인할 수 없어 거절하고 까닭을 로그에 남긴다."""
+        self.broken_connector()
+        for names in (DEMO_FIELD_ENV, "TAVILY_API_KEY"):
+            with self.subTest(names=names):
+                self.assertIn("플러그인 선언을 읽지 못해", self.refused_shared_env(names))
+
+    def test_create_ignores_unreadable_connector_declaration_without_shared_env(self):
+        """허용 목록이 비어 있으면 읽지 못한 플러그인 선언이 새 profile 만들기를 막지 않는다."""
+        self.broken_connector()
+        with mock.patch.dict(os.environ, {SHARED_ENV: ""}):
+            self.assertEqual(self.create(), 200)
 
     def test_create_refuses_reference_value_in_shared_env(self):
         """다른 이름을 가리키는 값은 새 profile 에서 비므로 거절하고, 로그에 값은 남기지 않는다."""

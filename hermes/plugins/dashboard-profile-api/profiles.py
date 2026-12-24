@@ -199,14 +199,21 @@ def _credential_env_names() -> frozenset:
     """제공자 선언의 토큰 이름과 플러그인 선언의 칸 이름이다. 사용자마다 따로 받는 값이라 새 profile 에 함께 넣지 않는다.
 
     카탈로그에 더해 선언 파일도 읽는다. 운영자 값이 빠져 카탈로그에 없는 플러그인의 칸도 막는다.
+    선언을 읽지 못하면 막을 이름을 모두 알 수 없으므로 만들기를 거절한다. 어느 플러그인인지는 경고로 남긴다.
     """
     fields = {field["env"] for manifest in _connector_catalog().values() for field in manifest["fields"]}
     names = fields | {value["credential"]["env"] for value in _load_declarations(DECLARATION_ROOT)}
+    unread = False
     for plugin, entry in _connector_roots().items():
         try:
-            names |= {field["env"] for field in (_read_assistant_json(entry["root"]) or {}).get("fields") or []}
+            declared = _read_assistant_json(entry["root"])
+            if declared is not None:
+                names |= {field["env"] for field in declared.get("fields") or []}
         except Exception as error:
             logger.warning("dashboard-profile-api: 플러그인 %r 의 칸 이름을 읽지 못했다: %s", plugin, _failure_kind(error))
+            unread = True
+    if unread:
+        raise _ProvisionRefused("플러그인 선언을 읽지 못해 %s 의 이름을 확인할 수 없다" % SHARED_ENV)
     return names
 
 
