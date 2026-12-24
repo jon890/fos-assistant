@@ -60,6 +60,8 @@ public class TaskSuggestResults {
     static final String OPENING = "맡길 일 제안 고르기를 시작한다. Control Plane 지시대로 새로 맡길 만한 일을 고른다.";
     /** 입력에 넣는 구역마다의 최대 줄 수다. */
     static final int SECTION_MAX = 30;
+    /** 이미 맡긴 일의 갈래와 최근 끝난 일의 줄 상한이다. 넘치면 구역 끝에 「일부 읽지 못함」 을 적는다. */
+    public static final int TITLES_MAX = 200;
     /** 읽지 못한 구역에 쓰는 글이다. 지시가 이 글로 없는 것과 나눈다. */
     static final String UNREAD = "읽지 못함";
     /** 같은 부탁이 이만큼 되풀이돼야 예약 카드를 받는다(docs/features/proactive/repeat-schedule/spec.md 의 DECISION1). */
@@ -255,7 +257,10 @@ public class TaskSuggestResults {
 
     private static void titles(StringBuilder input, String title, SuggestContext.Facts<String> facts) {
         if (facts.readable()) {
-            whole(input, title, facts.items().stream().limit(SECTION_MAX).map(item -> "- " + item).toList());
+            whole(input, title, facts.items().stream().limit(TITLES_MAX).map(item -> "- " + item).toList());
+            if (facts.items().size() > TITLES_MAX) {
+                input.append("\n일부 ").append(UNREAD);
+            }
         } else {
             unread(input, title);
         }

@@ -330,7 +330,7 @@ public class SuggestionCards {
             .mapToObj(index -> new SuggestContext.Category(UseCaseCategories.IDS.get(index), UseCaseCategories.LABELS.get(index)))
             .toList();
         past.sort(Comparator.comparing(card -> !"STARTED".equals(card.state())));
-        return new SuggestContext(dayStart(now), entrustedWorks.of(user), entrustedWorks.finished(user), past.stream().limit(PAST_MAX).toList(),
+        return new SuggestContext(dayStart(now), entrustedWorks.of(user), entrustedWorks.finished(user, now), past.stream().limit(PAST_MAX).toList(),
             pastComplete, categories, asks, repeatAsks.of(user, now, asks, controls));
     }
 

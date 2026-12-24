@@ -102,7 +102,8 @@ class RepeatAskFacts {
     }
 
 
-    private static String brief(String content) {
+    /** 한 줄로 줄이고 {@link #ASK_TEXT_MAX} 자에서 자른다. */
+    static String brief(String content) {
         String line = content.strip().replaceAll("\\s+", " ");
         return line.codePointCount(0, line.length()) <= ASK_TEXT_MAX ? line : line.substring(0, line.offsetByCodePoints(0, ASK_TEXT_MAX));
     }
