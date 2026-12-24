@@ -116,7 +116,7 @@ API server 쪽에는 `register_platform_handler("api_server", factory)` 가 있�
 - 번들 스킬을 심는다. `no_skills` 를 true 로 주면 필수 스킬 `hermes-agent` 하나만 심는다. clone 과 함께 쓸 수 없다
 - 기본 plugin 을 설치한다. `security.allow_lazy_installs: false` 면 설치하지 않는다
 - 이름이 겹치지 않으면 실행 wrapper 를 만든다
-- 대시보드를 띄운 profile 의 `.env` 와 기본 모델, 음성 설정을 복사한다. `mirror_credentials` 를 false 로 주면 복사하지 않는다
+- 대시보드를 띄운 profile 의 `.env` 와 기본 모델, 음성 설정을 복사한다. `mirror_credentials` 를 false 로 주면 `.env` 에 주석만 두고 기본 모델을 쓰지 않는다. 공용 로그인은 두 경우 모두 루트의 `auth.json` 을 읽는다
 - 본문의 `mcp_servers` 를 설정에 쓴다. 실패해도 만들기는 성공으로 답한다
 
 **`.env` 복사는 기본으로 켜져 있다.**
@@ -126,6 +126,11 @@ API server 쪽에는 `register_platform_handler("api_server", factory)` 가 있�
 **Control Plane 은 `no_skills` 를 true 로 보낸다.**
 번들 스킬을 심고 `skills` toolset 을 열면 그 설명이 입력에 들어간다.
 그 profile 이 쓰는 스킬은 ["스킬을 profile 에 붙이는 방법"](skills.md#스킬을-profile-에-붙이는-방법) 대로 따로 붙인다.
+
+**dashboard plugin 은 `mirror_credentials: false` 를 넣는다.**
+Control Plane 이 보내는 본문은 그대로이고 plugin 이 처리기에 넘기기 직전에 더한다. 기본 모델은 설정 틀이 직접 쓴다.
+함께 써야 하는 key 만 운영 허용 목록에 이름으로 적는다([운영 값](../../README.md)). 기본은 비어 있다.
+v0.23.6 과 v1.0.8 의 소스로 확인했다. 이미 만든 profile 에 복사된 key 는 이 변경으로 지워지지 않는다.
 
 **CLI 의 `--no-alias` 에 해당하는 본문 필드가 없다.**
 API 로 만들면 wrapper 가 함께 생긴다.
@@ -168,7 +173,7 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 | --- | --- |
 | 생성된 profile 판별 | `hermes_cli.profiles.list_profile_names` 의 생성 전후 차이 |
 | profile 문맥 선택 | `hermes_constants.set_hermes_home_override` 와 `reset_hermes_home_override`. 대시보드 `_profile_scope` 와 같은 방식 |
-| 설정 저장 | `hermes_cli.config.save_config`. 원래 `model` 블록을 남기고 나머지 설정에 template 을 적용한다 |
+| 설정 저장 | `hermes_cli.config.save_config`. 기본 모델을 포함해 template 을 그대로 쓴다 |
 | 실제 API 도구 계산 | `hermes_cli.tools_config._get_platform_tools(config, "api_server")`. 정의는 [tools/toolsets.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/toolsets.py#L985) 로 옮겨졌고 이 이름으로도 부를 수 있다 |
 | 실패한 생성 정리 | `hermes_cli.profiles.delete_profile(name, yes=True)` |
 
@@ -176,8 +181,8 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 단계별 세부와 금지 toolset 목록은 `hermes/plugins/dashboard-profile-api/profiles.py` 가 갖는다.
 
 1. 생성 전 목록을 읽는다. 읽지 못하면 생성 처리기를 부르지 않고 500 을 돌려준다.
-2. 기존 생성 처리기를 호출한다. 400 이상이면 응답을 그대로 돌려준다.
-3. 새 이름이 정확히 하나인지 확인한다.
+2. 본문에 `mirror_credentials: false` 를 넣고 기존 생성 처리기를 호출한다. 400 이상이면 응답을 그대로 돌려준다.
+3. 새 이름이 정확히 하나이고 그 profile 에 복사된 key 나 로그인 파일이 없는지 확인한다.
 4. 그 profile 문맥에서 본문의 MCP 토큰을 `.env` 에 쓴 뒤 설정 template 과 `.no-bundled-skills` 표식, profile plugin 을 쓴다.
 5. `_get_platform_tools` 로 계산해 금지 toolset 이 없는지 확인한 뒤 관리 표식을 쓴다.
 6. 3~5 에서 하나라도 실패하면 새로 생긴 profile 을 모두 지우고 500 을 돌려준다.
