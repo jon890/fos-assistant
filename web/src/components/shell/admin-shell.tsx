@@ -97,7 +97,7 @@ function AdminMenu({
         <section
           key={group.id}
           aria-labelledby={`admin-menu-${group.id}`}
-          className="flex flex-col gap-1"
+          className="flex flex-col"
         >
           <p
             id={`admin-menu-${group.id}`}
@@ -114,7 +114,7 @@ function AdminMenu({
                 onClick={onNavigate}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-accent hover:text-foreground",
+                  "flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap hover:bg-accent hover:text-foreground",
                   current
                     ? "bg-accent font-medium text-foreground"
                     : "text-muted-foreground",
@@ -170,7 +170,7 @@ export function AdminShell({
         </div>
         <Link
           href="/"
-          className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+          className="touch-area flex min-w-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
         >
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
           <span className="truncate">사용 화면으로 돌아가기</span>
