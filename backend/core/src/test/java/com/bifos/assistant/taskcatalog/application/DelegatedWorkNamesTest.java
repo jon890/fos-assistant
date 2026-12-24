@@ -13,6 +13,7 @@ import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
 import java.util.List;
@@ -30,12 +31,13 @@ class DelegatedWorkNamesTest {
     private static final Long ROOM = 3L;
     private static final Instant NOW = Instant.parse("2026-11-02T00:00:00Z");
 
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final DelegatedSubtaskRepository subtasks = mock(DelegatedSubtaskRepository.class);
     private final SubtaskTexts texts = mock(SubtaskTexts.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final ConversationFacts conversations = mock(ConversationFacts.class);
-    private final DelegatedWorkNames names = new DelegatedWorkNames(mock(AgentExecutionRepository.class), mock(ExecutionProgress.class),
-        subtasks, texts, messages, conversations);
+    private final DelegatedWorkNames names = new DelegatedWorkNames(executions, mock(ExecutionProgress.class), subtasks, texts, messages,
+        conversations);
     private final DelegatedSubtask first = DelegatedSubtask.waiting(5L, 0, "work-names", USER, ROOM, 11L, 21L, 1L, "숙소 검색", "숙소를 찾아 줘",
         List.of(), "fos-work-names", null, NOW);
 
@@ -79,5 +81,32 @@ class DelegatedWorkNamesTest {
 
         when(conversations.of(USER, List.of(ROOM))).thenReturn(Map.of(ROOM, new ConversationFact(ROOM, UUID.randomUUID(), ConversationPurpose.ROOM, true)));
         assertThat(names.of(USER, "work:5")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인을 연 실행의 질문은 본인 것이고 지우지 않은 대화일 때만 준다. 남의 실행과 지운 대화의 질문은 주지 않는다")
+    void questionHidesOthersAndDeleted() {
+        AgentExecution mine = execution(31L, USER);
+        when(executions.findById(31L)).thenReturn(Optional.of(mine));
+        assertThat(names.question(USER, 31L)).contains("제주 숙소 찾아 줘");
+
+        AgentExecution others = execution(32L, 8L);
+        when(executions.findById(32L)).thenReturn(Optional.of(others));
+        assertThat(names.question(USER, 32L)).as("남의 실행").isEmpty();
+
+        when(conversations.of(USER, List.of(ROOM))).thenReturn(Map.of(ROOM, new ConversationFact(ROOM, UUID.randomUUID(), ConversationPurpose.ROOM, true)));
+        assertThat(names.question(USER, 31L)).as("지운 대화").isEmpty();
+    }
+
+
+    /** 본인이 보낸 질문(21번)으로 열린 루트 실행이다. */
+    private static AgentExecution execution(Long id, Long userId) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.userId()).thenReturn(userId);
+        when(execution.conversationId()).thenReturn(ROOM);
+        when(execution.treeRootId()).thenReturn(id);
+        when(execution.questionMessageId()).thenReturn(21L);
+        return execution;
     }
 }
