@@ -280,6 +280,17 @@ class HermesModelCallsContractTest(unittest.TestCase):
         self.assertIn("name", fields["ToolCall"])
         self.assertIn("tool_calls", fields["NormalizedResponse"])
 
+    def test_committed_compaction_fires_hook_with_session(self):
+        """대화를 요약하거나 옛 도구 결과를 비우면 `post_compaction` 이 session 번호와 함께 온다. 빠지면 요약된 뒤에도 화면 읽기가 짧은 안내만 보낸다."""
+        plugins = self.parse("hermes_cli/plugins.py")
+        self.assertTrue(any(isinstance(n, ast.Constant) and n.value == "post_compaction" for n in ast.walk(plugins)))
+        events = self.parse("agent/compaction_events.py")
+        call = next(n for n in ast.walk(events) if isinstance(n, ast.Call) and n.args and n.keywords
+                    and isinstance(n.args[0], ast.Constant) and n.args[0].value == "post_compaction")
+        self.assertIn("session_id", {kw.arg for kw in call.keywords})
+        published = {n.name for n in events.body if isinstance(n, ast.FunctionDef)}
+        self.assertLessEqual({"publish_attempt", "publish_micro", "publish_prune", "publish_provider_native"}, published)
+
     def test_child_and_root_enter_the_same_conversation_loop(self):
         child = self.parse("agent/subagents/child_run.py")
         root = self.parse("gateway/platforms/api_server_runs.py")

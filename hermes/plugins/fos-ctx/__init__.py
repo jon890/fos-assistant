@@ -158,6 +158,7 @@ from .context import (
     _read_token,
     _state_db_path,
     build_context,
+    post_compaction,
     logger,
     root_session,
     sign,
@@ -271,6 +272,7 @@ def register(ctx):
     ctx.register_hook("post_tool_call", post_tool_call)
     ctx.register_hook("post_api_request", post_api_request)
     ctx.register_hook("on_session_end", on_session_end)
+    ctx.register_hook("post_compaction", post_compaction)
     logger.info("fos-ctx: Control Plane MCP 호출에 _fos_ctx 를 서명해 붙이고 skill_manage 를 막고 자식 session 을 등록하고 끝 소식을 보내고 "
                 "플러그인 도구와 안전 목록 밖의 도구 호출을 Control Plane 에 묻고 바인딩 profile 의 플러그인 도구 결과를 감싸고 "
                 "도구마다 걸린 시간과 실패한 도구의 오류를 실행 기록으로 보낸다")

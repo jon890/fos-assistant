@@ -82,7 +82,8 @@ class ManifestTest(unittest.TestCase):
         manifest = yaml.safe_load((PLUGIN_DIR / "plugin.yaml").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], PLUGIN_DIR.name)
         self.assertEqual(manifest["hooks"], ["pre_tool_call", "subagent_start", "subagent_stop", "transform_tool_result",
-                                             "post_tool_call", "post_api_request", "on_session_end"])
+                                             "post_tool_call", "post_api_request", "on_session_end",
+                                             "post_compaction"])
         for key in ("version", "description", "author"):
             self.assertIsInstance(manifest.get(key), str)
             self.assertTrue(manifest[key].strip())
@@ -264,6 +265,7 @@ class HookTest(PluginFixture):
                 "session_id": VECTOR_SESSION,
                 "root_session_id": VECTOR_ROOT,
                 "tool_call_id": VECTOR_CALL,
+                "compactions": 0,
                 "sig": VECTOR_SIG["agent_delegate"],
             }},
         )
@@ -271,6 +273,19 @@ class HookTest(PluginFixture):
         merged = {**forged, **result["args"]}
         self.assertEqual(merged["_fos_ctx"]["session_id"], VECTOR_SESSION)
         self.assertEqual(merged["prompt"], "x")
+
+    def test_compaction_count_follows_the_session(self):
+        """대화가 요약되면 그 session 의 횟수만 오르고 서명은 그대로다."""
+        def context(session):
+            return self.call("mcp__fos_assistant__browser_page_read", session=session)["args"]["_fos_ctx"]
+
+        before = context(VECTOR_ROOT)
+        self.plugin.post_compaction(session_id=VECTOR_ROOT, kind="summarize")
+        self.plugin.post_compaction(session_id="", kind="summarize")
+        after = context(VECTOR_ROOT)
+        self.assertEqual((before["compactions"], after["compactions"]), (0, 1))
+        self.assertEqual(before["sig"], after["sig"])
+        self.assertEqual(context(VECTOR_SESSION)["compactions"], 0)
 
     def test_top_level_session_is_its_own_root(self):
         """최상위 session 은 스스로 root 가 된다."""
@@ -1758,7 +1773,8 @@ class TransformToolResultTest(PluginFixture):
 
         self.plugin.register(Context())
         self.assertEqual(set(registered), {"pre_tool_call", "subagent_start", "subagent_stop", "transform_tool_result",
-                                           "post_tool_call", "post_api_request", "on_session_end"})
+                                           "post_tool_call", "post_api_request", "on_session_end",
+                                             "post_compaction"})
         self.assertIs(registered["post_tool_call"], self.plugin.post_tool_call)
         self.assertIs(registered["subagent_stop"], self.plugin.subagent_stop)
         self.assertIs(registered["transform_tool_result"], self.plugin.transform_tool_result)
