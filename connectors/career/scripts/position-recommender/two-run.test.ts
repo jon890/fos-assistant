@@ -129,6 +129,9 @@ async function runOnce(
   name: string,
   postings: Posting[],
   inputs: Record<string, string> = { "--preferences": "- AI 서비스 백엔드" },
+  /** 모델 대신 볼 공고를 고른다. 정책이 없는 저장소에서만 불린다. 기본은 목록 순서 그대로다. */
+  choose: (titles: string[]) => number[] = (titles) =>
+    titles.map((_, index) => index + 1),
 ) {
   const directory = join(root, "runs", `position-recommendation-${name}`);
   mkdirSync(directory, { recursive: true });
@@ -147,6 +150,14 @@ async function runOnce(
   };
 
   await run("collect", writeInputs(root, inputs));
+  if (existsSync(paths.postingOrder)) {
+    const titles = readFileSync(paths.postingList, "utf8").trim().split("\n");
+    writeJson(paths.postingOrder, {
+      ...readJson<Record<string, unknown>>(paths.postingOrder),
+      order: choose(titles),
+    });
+    await run("prepare");
+  }
   const companyCount = existsSync(paths.companyTierQueue)
     ? readJson<{ companies: Array<{ companyKey: string }> }>(
         paths.companyTierQueue,
@@ -379,4 +390,123 @@ test("수집이 실패한 실행 폴더를 파일 없이 다시 부르면 같은
   expect(lines).toContain(
     "후보자 기준: 이번에 따를 기준(이 실행 폴더에 남은 글을 다시 쓴다)",
   );
+});
+
+/** 찾는 직무가 수집 순서의 맨 뒤에 있는 공고 목록이다. 앞의 여덟 회사가 기본 상한 5건을 먼저 채운다. */
+function postingsWithRoleAtTheEnd(): Posting[] {
+  return [
+    ...Array.from({ length: 8 }, (_, index) =>
+      listing(`server-${index}`, `가 회사 ${index}`),
+    ),
+    { ...listing("front-1", "하 회사 1"), title: "Frontend Developer 1" },
+    { ...listing("front-2", "하 회사 2"), title: "Frontend Developer 2" },
+  ];
+}
+
+const frontendFirst = (titles: string[]) =>
+  titles.flatMap((title, index) =>
+    title.includes("Frontend") ? [index + 1] : [],
+  );
+
+test("정책이 없으면 찾는 직무가 목록 뒤쪽에 있어도 모델이 고른 공고와 그 회사만 분석한다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const run = await runOnce(
+    root,
+    "ordered",
+    postingsWithRoleAtTheEnd(),
+    { "--run-basis": "- 프론트엔드 공고만 본다" },
+    (titles) => frontendFirst(titles).reverse(),
+  );
+  expect(
+    run.queue.candidates.map((candidate) => candidate.posting.title),
+  ).toEqual(["Frontend Developer 2", "Frontend Developer 1"]);
+  expect(run.companyCount).toBe(2);
+  expect(run.recommendation.analysisSummary).toMatchObject({
+    analyzedNowCount: 2,
+    pendingCount: 8,
+  });
+  expect(run.lines).toContain("고른 공고: 수집한 10건 가운데 2건");
+});
+
+test("고른 공고가 상한보다 많으면 고른 순서로 5건만 분석하고, 다시 돌리면 그다음 공고로 이어 간다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const postings = postingsWithRoleAtTheEnd();
+  const inputs = { "--run-basis": "- 서버와 프론트엔드" };
+  const order = [10, 8, 7, 6, 5, 4, 3];
+  const first = await runOnce(root, "one", postings, inputs, () => order);
+  const second = await runOnce(root, "two", postings, inputs, () => order);
+  const titles = (run: typeof first) =>
+    run.queue.candidates.map((candidate) => candidate.posting.title);
+  const expected = order.map((number) => postings[number - 1]!.title);
+  expect(titles(first)).toEqual(expected.slice(0, 5));
+  expect(titles(second)).toEqual(expected.slice(5));
+});
+
+test("맞는 공고가 없다고 빈 순서를 넘기면 다른 직무로 채우지 않고 리포트까지 끝난다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const run = await runOnce(
+    root,
+    "none",
+    postingsWithRoleAtTheEnd(),
+    { "--run-basis": "- 프론트엔드 공고만 본다" },
+    () => [],
+  );
+  expect(run.queue.candidates).toEqual([]);
+  expect(run.companyCount).toBe(0);
+  expect(run.recommendation.analysisSummary).toMatchObject({
+    analyzedNowCount: 0,
+    pendingCount: 10,
+  });
+});
+
+test("순서를 고르지 않았거나 목록에 없는 번호와 겹친 번호를 쓰면 저장하기 전에 거절한다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const directory = join(root, "runs", "position-recommendation-bad-order");
+  const paths = runDirectoryPaths(directory);
+  const options = {
+    operations: operationsWith([listing("a", "회사 A")]),
+    writeLine: () => undefined,
+  };
+  const prepare = () =>
+    runPositionCommand(["prepare", "--run", directory], options);
+  expect(
+    await runPositionCommand(["collect", "--run", directory], options),
+  ).toBe(0);
+  expect(existsSync(paths.companyTierQueue)).toBe(false);
+  await expect(prepare()).rejects.toThrow("아직 고르지 않았다");
+  const template = readJson<Record<string, unknown>>(paths.postingOrder);
+  for (const order of [[2], [0], [1, 1]]) {
+    writeJson(paths.postingOrder, { ...template, order });
+    await expect(prepare()).rejects.toThrow("posting-order.json");
+  }
+  expect(openCareerStore().get("SELECT COUNT(*) AS n FROM positions")).toEqual({
+    n: 0,
+  });
+});
+
+test("분석 정책을 정한 사용자에게는 공고를 고르게 하지 않고 정한 상한과 순서로 이어 간다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const settings = join(root, "settings");
+  mkdirSync(settings);
+  writeJson(join(settings, "policy.json"), {
+    ...POLICY,
+    dailyAnalysisLimit: 5,
+    prioritySlots: 3,
+    agingSlots: 2,
+  });
+  await runPositionCommand(
+    ["configure-policy", "--input", join(settings, "policy.json")],
+    { writeLine: () => undefined },
+  );
+  const run = await runOnce(
+    root,
+    "policy",
+    postingsWithRoleAtTheEnd(),
+    undefined,
+    () => {
+      throw new Error("고르는 단계가 없어야 한다");
+    },
+  );
+  expect(run.queue.candidates).toHaveLength(5);
+  expect(existsSync(run.paths.postingList)).toBe(false);
 });

@@ -7,6 +7,7 @@ import { PositionsRepository } from "./repository.ts";
 import {
   analysisPolicySchema,
   analysisQueueResponseSchema,
+  analysisRunRequestSchema,
   analysisResultsRequestSchema,
   analysisResultsResponseSchema,
   collectionRequestSchema,
@@ -67,16 +68,19 @@ export class PositionStore {
   createPositionAnalysisRun(
     collectionRunId: string,
     idempotencyKey: string,
+    candidateOrder?: string[],
   ): Promise<AnalysisQueueResponse> {
-    return runWithReceipt(
-      this.db,
-      idempotencyKey,
-      { schemaVersion: 1 },
-      201,
-      async () =>
-        analysisQueueResponseSchema.parse(
-          await this.service.createPositionAnalysisRun(collectionRunId),
+    const body = {
+      schemaVersion: 1,
+      ...(candidateOrder ? { candidateOrder } : {}),
+    };
+    return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
+      analysisQueueResponseSchema.parse(
+        await this.service.createPositionAnalysisRun(
+          collectionRunId,
+          parseRequest(analysisRunRequestSchema, body).candidateOrder,
         ),
+      ),
     );
   }
 

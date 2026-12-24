@@ -37,7 +37,7 @@ description: 공고 추천, 포지션 추천, 채용공고 분석 요청에 쓴�
 개인 맞춤 추천은 아래 순서를 따른다.
 
 1. 기억과 이번 요청으로 이번에 쓸 기준 글 하나를 준비한다(「시작 전: 맥락 문서」). 이미 있는 조건은 다시 묻지 않고 빠진 조건만 답을 받아 계속한다.
-2. `position collect` 로 공고를 모은다(「실행」).
+2. `position collect` 로 공고를 모은다(「실행」). 볼 순서를 쓰라고 하면 「볼 공고 고르기」 대로 고르고 `position prepare` 를 실행한다.
 3. 회사 판정 큐가 있으면 판정하고 `commit-company-tiers` 로 반영한다(「실행」).
 4. 공고 분석 큐를 분석하고 `commit-analyses` 로 반영한다(「판단 근거」, 「실행」).
 5. `position finalize` 로 리포트를 만든다(「실행」).
@@ -46,7 +46,7 @@ description: 공고 추천, 포지션 추천, 채용공고 분석 요청에 쓴�
 
 개인 맞춤 추천에서 공고는 `collect` 가 만든 큐에서만 얻는다. 웹 검색이나 웹 페이지 읽기 도구(`web_search`, `web_extract` 등)로 공고를 찾지 않고, 큐 밖의 공고를 추천하지 않는다.
 회사 판정도 실행기가 모은 근거만 쓰고 웹에서 근거를 더 찾지 않는다.
-실행기 명령(`collect`, `commit-company-tiers`, `commit-analyses`, `finalize`)이 실패하면 웹 검색이나 직접 만든 공고 목록, 큐, 리포트로 대신하지 않는다. 다음 명령으로 넘어가지 않고 [실패 처리](references/failures.md)의 「실행기 실패」 대로 알리고 끝낸다.
+실행기 명령(`collect`, `prepare`, `commit-company-tiers`, `commit-analyses`, `finalize`)이 실패하면 웹 검색이나 직접 만든 공고 목록, 큐, 리포트로 대신하지 않는다. 다음 명령으로 넘어가지 않고 [실패 처리](references/failures.md)의 「실행기 실패」 대로 알리고 끝낸다.
 큐가 비어도 웹 검색으로 채우지 않는다. stdout 의 다음 명령대로 `finalize` 까지 가서 0건을 그대로 알린다.
 
 ## 일회성 공개 조회
@@ -127,7 +127,8 @@ JSON을 다루려고 `bun -e`, `python -c`, heredoc 같은 즉석 스크립트�
 
 | 명령 | 하는 일 | 다음 판단 |
 | --- | --- | --- |
-| `collect` | 열린 공고를 모으고 다음 큐를 만든다 | 회사 판정 또는 공고 분석 |
+| `collect` | 열린 공고를 모으고 다음 큐를 만든다. 분석 정책을 정한 적이 없으면 공고 목록만 만든다 | 회사 판정, 공고 분석 또는 볼 공고 고르기 |
+| `prepare` | 고른 순서로 다음 큐를 만든다 | 회사 판정 또는 공고 분석 |
 | `commit-company-tiers` | 회사 판정을 반영하고 공고 분석 큐를 만든다 | 공고 분석 |
 | `commit-analyses` | 공고 분석을 반영한다 | 남은 분석 또는 최종화 |
 | `finalize` | 추천 JSON과 검증된 HTML을 만든다 | 결과 전달 |
@@ -135,6 +136,7 @@ JSON을 다루려고 `bun -e`, `python -c`, heredoc 같은 즉석 스크립트�
 ```bash
 <CAREER_LOCAL> position collect --preferences <입력 폴더>/<기준 파일> --application-state <입력 폴더>/<지원 상태 파일>
 <CAREER_LOCAL> position collect --run-basis <입력 폴더>/<기준 파일> --application-state <입력 폴더>/<지원 상태 파일>
+<CAREER_LOCAL> position prepare --run <RUN_DIR>
 <CAREER_LOCAL> position commit-company-tiers --run <RUN_DIR>
 <CAREER_LOCAL> position commit-analyses --run <RUN_DIR>
 <CAREER_LOCAL> position finalize --run <RUN_DIR>
@@ -153,6 +155,16 @@ CLI가 결과 파일의 최상위 칸과 빈 `results`, `failures` 배열을 먼
 모델은 `results`와 `failures`에만 쓰며, 큐의 각 항목을 둘 중 하나에 한 번씩 넣는다.
 반영 결과가 `partial`이면 stdout에 나온 남은 항목만 다시 판단해 같은 명령을 실행한다.
 `collect`가 `수집 전 확인 실패` 로 멈추면 넘긴 파일의 문제다. 입력 폴더에 파일을 다시 쓰고 `collect`를 다시 실행한다.
+
+### 볼 공고 고르기
+
+`collect` 가 `다음 명령: prepare` 로 끝났을 때만 한다. 분석 정책이 없으면 5건만 분석하므로, 찾는 직무의 공고가 그 안에 들게 먼저 고른다.
+
+1. `<RUN_DIR>/posting-list.txt` 를 끝까지 읽는다. 한 줄이 `번호 | 회사 | 제목` 이다.
+2. 기준 글(`basis.body`)에 맞을 만한 공고를 맞는 순서로 20건까지 골라 `<RUN_DIR>/posting-order.json` 의 `order` 에 번호를 쓴다. 다른 칸은 고치지 않는다.
+   - 제목의 낱말이 같은지가 아니라 하는 일이 맞는지로 고른다. 제목만으로 모르는 지역 같은 조건은 빼는 까닭으로 쓰지 않는다. 분석에서 본문으로 판단한다.
+   - 맞을 만한 공고가 없으면 다른 직무로 채우지 않고 빈 배열로 둔다.
+3. `prepare` 를 실행한다. 실행기가 고른 순서대로 상한까지만 회사 판정과 공고 분석에 넣는다.
 
 회사 판정 큐가 있으면 `<RUN_DIR>/company-evidence.json`에 저장된 근거만 읽고 판정한다.
 `collect`가 실패한 수집기를 알려도 멈추지 않는다. 그 출처의 근거만 빠진 것이므로 저장된 근거로 판정을 이어 간다.
@@ -195,6 +207,7 @@ HTML은 공고 이름과 링크, 공개 회사 근거와 축별 판정, 처리 �
 
 - 「이번 기준」 줄: 이번에 어떤 직무, 지역, 회사, 제외 조건으로 골랐는지 한 줄. 가정한 것이 있으면 가정이라고 적는다. 예: 「이번 기준: 백엔드 공고를 강남과 판교에서 골랐어요」
 - `collect` 가 분석 정책의 기본값을 썼다고 알렸으면 그 건수 한 줄. 예: 「분석 기준을 정한 적이 없어 이번에는 공고 5건과 회사 5곳까지 봤어요. 바꾸고 싶으면 말해 주세요」
+- `prepare` 를 실행했으면 수집한 공고 가운데 몇 건을 골랐고 몇 건을 분석했는지 한 줄. 고른 공고가 남았으면 더 볼지 묻는다. 고른 공고가 없으면 맞는 공고를 찾지 못했다고 적는다
 - 이번 실행 분석, 재사용, 분석 대기의 까닭별 건수(최종화 명령이 출력한 `대기` 를 그대로 옮긴다)
 - 개인 제외 건수
 - 회사 tier 출처별 건수와 회사 tier 평가 실패 건수

@@ -46,9 +46,15 @@ import {
   writeCompanyTierUpdatesTemplate,
   type RunDirectoryPaths,
 } from "./run-dir.ts";
+import {
+  readPostingOrder,
+  removePostingOrder,
+  writePostingOrderTemplate,
+} from "./posting-order.ts";
 
 const COMMANDS = [
   "collect",
+  "prepare",
   "commit-company-tiers",
   "commit-analyses",
   "finalize",
@@ -97,6 +103,8 @@ export type PositionRunOperations = {
     inputs: CandidateContextInputs,
   ): Promise<CandidateContextSummary>;
   collect(paths: RunDirectoryPaths): Promise<number>;
+  /** 분석 정책이 없어 모델이 볼 공고를 먼저 골라야 하면 참이다. */
+  needsPostingOrder?(): Promise<boolean>;
   prepare(
     paths: RunDirectoryPaths,
     candidateContextVersion: string,
@@ -130,6 +138,7 @@ const HELP = `position_run.ts
 
 Usage:
   position_run.ts collect [--run <RUN_DIR>] [--preferences <파일> | --run-basis <파일>] [--application-state <파일>]
+  position_run.ts prepare --run <RUN_DIR>
   position_run.ts commit-company-tiers --run <RUN_DIR>
   position_run.ts commit-analyses --run <RUN_DIR>
   position_run.ts finalize --run <RUN_DIR>
@@ -140,6 +149,7 @@ ${POSITION_SETTINGS_HELP}
 
 Commands:
   collect                 공고를 수집하고 다음 큐를 만든다
+  prepare                 분석 정책이 없을 때 모델이 고른 공고 순서로 회사 판정 큐나 분석 큐를 만든다
   commit-company-tiers    회사 판정을 반영하고 공고 분석 큐를 만든다
   commit-analyses         공고 분석을 반영한다
   finalize                추천 JSON과 HTML을 만든다
@@ -258,12 +268,16 @@ export const defaultOperations: PositionRunOperations = {
       maxFailedSources: DEFAULT_MAX_FAILED_SOURCES,
     });
   },
+  async needsPostingOrder() {
+    return !(await createPositionStore().hasAnalysisPolicy());
+  },
   async prepare(paths, candidateContextVersion) {
     return preparePositionAnalysis(
       paths.postingCandidates,
       paths.companyTierQueue,
       paths.analysisQueue,
       candidateContextVersion,
+      readPostingOrder(paths)?.candidateIds,
     );
   },
   collectEvidence: collectEvidenceForRun,
@@ -272,6 +286,7 @@ export const defaultOperations: PositionRunOperations = {
       paths.companyTierQueue,
       paths.companyTierUpdates,
       paths.analysisQueue,
+      readPostingOrder(paths)?.candidateIds,
     );
   },
   async commitAnalyses(paths) {
@@ -392,6 +407,56 @@ function candidateContextLines(context: CandidateContextSummary): string[] {
   ];
 }
 
+/** 수집한 공고를 저장하고 다음에 채울 회사 판정 큐나 공고 분석 큐를 만든다. */
+async function prepareQueues(
+  paths: RunDirectoryPaths,
+  candidateContextVersion: string,
+  operations: PositionRunOperations,
+  writeLine: (line: string) => void,
+): Promise<void> {
+  const result = await operations.prepare(paths, candidateContextVersion);
+  if (result.defaultPolicy)
+    writeLine(
+      `분석 정책: 정한 적이 없어 기본값을 썼다. 공고 분석 ${result.defaultPolicy.dailyAnalysisLimit}건, 회사 판정 ${result.defaultPolicy.dailyCompanyTierLimit}곳`,
+    );
+  if (result.companyTierQueuedCount > 0) {
+    if (operations.collectEvidence) {
+      const collectEvidence = operations.collectEvidence;
+      const evidence = await withPeriodicGc(() => collectEvidence(paths));
+      writeLine(
+        `회사 근거 수집: 회사 ${evidence.companyCount}곳, 근거 ${evidence.evidenceCount}건, 실패 수집기 ${evidence.failedCollectorCount}건`,
+      );
+      for (const failed of evidence.failedCollectors ?? [])
+        writeLine(
+          `실패한 수집기: ${failed.diagnostic} (회사 ${failed.companyCount}곳)`,
+        );
+      if (evidence.failedCollectorCount > 0)
+        writeLine(
+          "수집기 실패는 그 출처의 근거만 빠진 것이다. 멈추지 않고 저장된 근거로 회사 판정을 이어 간다.",
+        );
+    }
+    writeLine(
+      `수집 완료: 후보 ${result.candidateCount}건, ${basename(paths.companyTierQueue)} 준비`,
+    );
+    const companyCount = writeCompanyTierUpdatesTemplate(paths);
+    writeLine(`회사 판정 결과 작성: ${paths.companyTierUpdates}`);
+    writeLine(
+      `채울 항목: 회사 ${companyCount}곳. results 나 failures에 한 번씩 넣는다.`,
+    );
+    writeLine("다음 명령: commit-company-tiers");
+  } else {
+    writeLine(
+      `수집 완료: 후보 ${result.candidateCount}건, ${basename(paths.analysisQueue)} 준비`,
+    );
+    const postingCount = writeAnalysisUpdatesTemplate(paths);
+    writeLine(`공고 분석 결과 작성: ${paths.analysisUpdates}`);
+    writeLine(
+      `채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`,
+    );
+    writeLine("다음 명령: commit-analyses");
+  }
+}
+
 export async function runPositionCommand(
   argv: string[],
   options: PositionRunOptions = {},
@@ -464,6 +529,7 @@ export async function runPositionCommand(
     rmSync(paths.companyTierQueue, { force: true });
     rmSync(paths.companyEvidence, { force: true });
     rmSync(paths.analysisQueue, { force: true });
+    removePostingOrder(paths);
     writeLine(paths.directory);
     // 준 기준 파일을 읽지 못하면 수집하지 않는다. 기준을 주지 않은 것은 빈 기준으로 이어 간다.
     let context: CandidateContextSummary;
@@ -482,50 +548,40 @@ export async function runPositionCommand(
     }
     const exitCode = await withPeriodicGc(() => operations.collect(paths));
     if (exitCode !== 0) return exitCode;
-    const result = await operations.prepare(
+    if (await operations.needsPostingOrder?.()) {
+      const count = writePostingOrderTemplate(paths);
+      writeLine(`수집 완료: 후보 ${count}건`);
+      writeLine(`공고 목록: ${paths.postingList}`);
+      writeLine(`볼 순서 작성: ${paths.postingOrder}`);
+      writeLine(
+        "채울 항목: order 에 이번 기준에 맞을 만한 공고의 번호를 볼 순서대로 넣는다. 맞는 공고가 없으면 빈 배열로 둔다.",
+      );
+      writeLine("다음 명령: prepare");
+      return 0;
+    }
+    await prepareQueues(
       paths,
       context.candidateContextVersion,
+      operations,
+      writeLine,
     );
-    if (result.defaultPolicy)
-      writeLine(
-        `분석 정책: 정한 적이 없어 기본값을 썼다. 공고 분석 ${result.defaultPolicy.dailyAnalysisLimit}건, 회사 판정 ${result.defaultPolicy.dailyCompanyTierLimit}곳`,
-      );
-    if (result.companyTierQueuedCount > 0) {
-      if (operations.collectEvidence) {
-        const collectEvidence = operations.collectEvidence;
-        const evidence = await withPeriodicGc(() => collectEvidence(paths));
-        writeLine(
-          `회사 근거 수집: 회사 ${evidence.companyCount}곳, 근거 ${evidence.evidenceCount}건, 실패 수집기 ${evidence.failedCollectorCount}건`,
-        );
-        for (const failed of evidence.failedCollectors ?? [])
-          writeLine(
-            `실패한 수집기: ${failed.diagnostic} (회사 ${failed.companyCount}곳)`,
-          );
-        if (evidence.failedCollectorCount > 0)
-          writeLine(
-            "수집기 실패는 그 출처의 근거만 빠진 것이다. 멈추지 않고 저장된 근거로 회사 판정을 이어 간다.",
-          );
-      }
-      writeLine(
-        `수집 완료: 후보 ${result.candidateCount}건, ${basename(paths.companyTierQueue)} 준비`,
-      );
-      const companyCount = writeCompanyTierUpdatesTemplate(paths);
-      writeLine(`회사 판정 결과 작성: ${paths.companyTierUpdates}`);
-      writeLine(
-        `채울 항목: 회사 ${companyCount}곳. results 나 failures에 한 번씩 넣는다.`,
-      );
-      writeLine("다음 명령: commit-company-tiers");
-    } else {
-      writeLine(
-        `수집 완료: 후보 ${result.candidateCount}건, ${basename(paths.analysisQueue)} 준비`,
-      );
-      const postingCount = writeAnalysisUpdatesTemplate(paths);
-      writeLine(`공고 분석 결과 작성: ${paths.analysisUpdates}`);
-      writeLine(
-        `채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`,
-      );
-      writeLine("다음 명령: commit-analyses");
-    }
+    return 0;
+  }
+
+  if (parsed.command === "prepare") {
+    requireInput(paths.postingOrder, "볼 공고의 순서");
+    const chosen = readPostingOrder(paths)!;
+    writeLine(
+      `고른 공고: 수집한 ${chosen.totalCount}건 가운데 ${chosen.candidateIds.length}건`,
+    );
+    // 파일을 주지 않으면 `collect` 가 이 실행 폴더에 옮긴 기준을 다시 읽는다.
+    const context = await operations.prepareCandidateContext(paths, {});
+    await prepareQueues(
+      paths,
+      context.candidateContextVersion,
+      operations,
+      writeLine,
+    );
     return 0;
   }
 

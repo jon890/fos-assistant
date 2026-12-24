@@ -153,6 +153,8 @@ export type AnalysisQueueSpec = {
   today: string;
   prioritySlots: number;
   agingSlots: number;
+  /** 모델이 고른 후보 id 의 순서다. 있으면 이 공고만 보고 두 자리의 합을 상한으로 쓴다. */
+  candidateOrder?: string[];
 };
 
 export type AnalysisRunItemUpdate = {
@@ -1113,8 +1115,18 @@ export class PositionsRepository {
     contractVersion: number,
     today: string,
     limit: number,
+    /** 모델이 고른 공고의 회사 순서다. 있으면 비교 회사와 이 회사만 이 순서로 고른다. */
+    companyOrder: string[] | undefined,
     tx: DbClient,
   ): Promise<QueuedCompanyRow[]> {
+    const chosen =
+      companyOrder === undefined
+        ? Sql.empty
+        : companyOrder.length === 0
+          ? Sql.sql`AND g.disposition = 'benchmark'`
+          : Sql.sql`AND (g.disposition = 'benchmark' OR g.company_key IN (${Sql.join(companyOrder)}))`;
+    // SQLite 의 LIMIT -1 은 모두 읽는다. 고른 순서로 늘어놓은 뒤에 상한을 건다.
+    const sqlLimit = companyOrder === undefined ? Math.trunc(limit) : -1;
     const rows = await tx.queryRaw<RawRow[]>`
       SELECT g.company_key, g.company_name, g.active_position_count, g.first_seen_at,
              g.disposition, prior.company_tier_assessment_id AS prior_assessment_id,
@@ -1161,6 +1173,7 @@ export class PositionsRepository {
             AND va.contract_version = ${contractVersion}
             AND va.valid_until >= ${today}
         )
+        ${chosen}
       ORDER BY
         (g.disposition = 'benchmark') DESC,
         (prior.company_tier_assessment_id IS NOT NULL) ASC,
@@ -1169,8 +1182,16 @@ export class PositionsRepository {
         CASE WHEN prior.company_tier_assessment_id IS NULL THEN g.first_seen_at ELSE NULL END ASC,
         CASE WHEN prior.company_tier_assessment_id IS NULL THEN NULL ELSE prior.valid_until END ASC,
         g.company_key ASC
-      LIMIT ${Math.trunc(limit)}
+      LIMIT ${sqlLimit}
     `;
+    if (companyOrder) {
+      const rank = (row: RawRow) =>
+        row.disposition === "benchmark"
+          ? -1
+          : companyOrder.indexOf(String(row.company_key));
+      rows.sort((left, right) => rank(left) - rank(right));
+      rows.splice(Math.trunc(limit));
+    }
     return rows.map((row) => ({
       companyKey: String(row.company_key),
       companyName: String(row.company_name),
@@ -1551,6 +1572,21 @@ export class PositionsRepository {
     tx: DbClient,
   ): Promise<AnalysisCandidateRow[]> {
     const candidates = this.analysisCandidatesSql(spec);
+    if (spec.candidateOrder) {
+      const order = spec.candidateOrder;
+      if (order.length === 0) return [];
+      const rows = await tx.queryRaw<RawRow[]>`
+        SELECT * FROM (${candidates}) c
+        WHERE json_extract(c.snapshot_json, '$.id') IN (${Sql.join(order)})
+      `;
+      return rows
+        .map((row) => this.toAnalysisCandidate(row, "priority"))
+        .sort(
+          (left, right) =>
+            order.indexOf(left.candidateId) - order.indexOf(right.candidateId),
+        )
+        .slice(0, Math.trunc(spec.prioritySlots + spec.agingSlots));
+    }
     const priority = await tx.queryRaw<RawRow[]>`
       SELECT * FROM (${candidates}) c
       ORDER BY c.company_tier ASC,

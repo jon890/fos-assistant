@@ -24,6 +24,8 @@ export async function completeCompanyTierAssessment(
   queuePath: string,
   inputPath: string,
   analysisQueueOutputPath: string,
+  /** 모델이 고른 후보 id 의 순서다. 고르지 않는 실행이면 `undefined` 다. */
+  candidateOrder?: string[],
   createClient: ClientFactory = createPositionStore,
 ) {
   const queue = companyTierQueueFileSchema.parse(
@@ -80,6 +82,7 @@ export async function completeCompanyTierAssessment(
     const analysisQueue = await client.createPositionAnalysisRun(
       queue.collectionRunId,
       `analysis-run:${queue.collectionRunId}`,
+      candidateOrder,
     );
     analysisRunId = analysisQueue.analysisRunId;
     const resolvedOutput = resolve(analysisQueueOutputPath);

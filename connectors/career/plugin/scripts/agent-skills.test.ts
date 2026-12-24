@@ -547,6 +547,24 @@ test("비서용 스킬은 스킬 파일을 고치지 않는다고 적는다", ()
     ).toContain("스킬 파일은 고치지 않는다.");
 });
 
+test("공고 추천 스킬은 분석 정책이 없으면 모델이 기준에 맞을 공고를 먼저 고르고, 없으면 다른 직무로 채우지 않는다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
+  );
+  const start = skill.indexOf("### 볼 공고 고르기");
+  expect(start).toBeGreaterThan(-1);
+  const choose = skill.slice(start, skill.indexOf("\n## ", start));
+  for (const text of [
+    "posting-list.txt",
+    "posting-order.json",
+    "제목의 낱말이 같은지가 아니라 하는 일이 맞는지로 고른다",
+    "다른 직무로 채우지 않고 빈 배열로 둔다",
+  ])
+    expect(choose).toContain(text);
+  expect(skill).toContain("<CAREER_LOCAL> position prepare --run <RUN_DIR>");
+  expect(skill).toContain("고른 공고가 남았으면 더 볼지 묻는다");
+});
 test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽 순서 절과 웹 검색 금지 줄을 갖는다", () => {
   // 실측(2026-11-23): 비서가 스킬을 다 읽고도 `collect` 를 건너뛰고 웹 검색으로 공고를 찾았다.
   // 비서의 스킬 목록은 description 을 약 50자에서 자른다.

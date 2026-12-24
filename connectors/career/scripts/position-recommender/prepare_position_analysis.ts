@@ -20,6 +20,8 @@ export async function preparePositionAnalysis(
   companyTierQueueOutputPath: string,
   analysisQueueOutputPath: string,
   candidateContextVersion: string,
+  /** 모델이 고른 후보 id 의 순서다. 고르지 않는 실행이면 `undefined` 다. */
+  candidateOrder: string[] | undefined,
   contractVersion = 1,
   companyTierContractVersion = 1,
   createClient: ClientFactory = createPositionStore,
@@ -39,6 +41,7 @@ export async function preparePositionAnalysis(
       analysisContractVersion: contractVersion,
       companyTierContractVersion,
       candidateContextVersion,
+      ...(candidateOrder ? { candidateOrder } : {}),
       pool,
     },
     `collection:${pool.collectionRunId}`,
@@ -50,6 +53,7 @@ export async function preparePositionAnalysis(
     : await client.createPositionAnalysisRun(
         pool.collectionRunId,
         `analysis-run:${pool.collectionRunId}`,
+        candidateOrder,
       );
   const resolvedOutput = resolve(
     hasCompanyTierQueue ? companyTierQueueOutputPath : analysisQueueOutputPath,
@@ -125,6 +129,7 @@ if (import.meta.main) {
       companyTierQueueOutputPath,
       analysisQueueOutputPath,
       candidateContextVersion,
+      undefined,
       Number(options["--contract-version"]),
       Number(options["--company-tier-contract-version"]),
     );
