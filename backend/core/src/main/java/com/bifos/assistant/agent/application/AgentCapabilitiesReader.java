@@ -8,6 +8,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,8 @@ public class AgentCapabilitiesReader {
         }
         List<Long> ids = agents.stream().map(Agent::id).toList();
         Map<Long, List<String>> connectors = connectorNames.readyConnectorNames(ids);
+        Map<Long, List<String>> detached = connectorNames.detachedConnectorNames(
+            agents.stream().map(Agent::ownerUserId).filter(Objects::nonNull).distinct().toList());
         Set<Long> removed = connectorNames.onlyRemovedConnectors(ids);
         Map<Long, AgentCapabilities> result = new HashMap<>();
         for (Agent agent : agents) {
@@ -44,7 +47,7 @@ public class AgentCapabilitiesReader {
                 && skills.isEmpty()
                 && !reservedProfiles.reservedByPerson(agent.hermesProfile());
             result.put(agent.id(), new AgentCapabilities(
-                connectors.getOrDefault(agent.id(), List.of()), skills, connectorRemoved));
+                connectors.getOrDefault(agent.id(), List.of()), skills, connectorRemoved, detached.getOrDefault(agent.id(), List.of())));
         }
         return result;
     }

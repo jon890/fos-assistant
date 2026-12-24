@@ -121,7 +121,7 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 | `color` | 색 이름. 없으면 null |
 | `capabilities` | `{ "connectors": ["네이버 쇼핑"], "skills": ["장보기"] }`. 둘 다 이름순이다 |
 
-`agent_list` 결과 한 줄은 `{ "code", "name", "description", "connectors", "skills" }` 다. 비어 있는 칸은 싣지 않아 매 호출의 글을 줄인다.
+`agent_list` 결과 한 줄은 `{ "code", "name", "description", "connectors", "skills", "detached_connectors" }` 다. `detached_connectors` 는 사용자가 그 에이전트에서 직접 떼어 지금 쓸 수 없는 서비스다. 비어 있는 칸은 싣지 않아 매 호출의 글을 줄인다.
 `agent_list` 설명에 「소개와 붙은 서비스, 스킬을 보고 맡길 에이전트를 고른다」 를 더한다.
 
 ### 할 수 있는 일을 모으기

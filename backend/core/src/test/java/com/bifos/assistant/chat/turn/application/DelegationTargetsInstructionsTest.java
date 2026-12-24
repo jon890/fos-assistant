@@ -164,6 +164,22 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
+    @DisplayName("연결이 떨어진 에이전트의 줄에 그 서비스를 적고, 그런 에이전트가 있을 때만 뜻풀이를 넣는다")
+    void tellsDetachedConnectors() {
+        Agent shopping = agent(11L, "a0000000002", "쇼핑 담당", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(shopping));
+        when(capabilities.read(anyList()))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of(), List.of("장보기"), false, List.of("예시 쇼핑"))))
+            .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("예시 쇼핑"), List.of())));
+
+        assertThat(instructions.section(DAD, 10L))
+            .contains(DelegationTargetsInstructions.DETACHED_MEANING)
+            .endsWith("- [a0000000002] 쇼핑 담당 (스킬: 장보기 / 연결이 떨어짐: 예시 쇼핑)");
+        assertThat(instructions.section(DAD, 10L)).doesNotContain("연결이 떨어짐");
+    }
+
+
+    @Test
     @DisplayName("맡길 곳은 상한까지만 넣는다")
     void capsTargets() {
         List<Agent> many = IntStream.rangeClosed(1, DelegationTargetsInstructions.MAX_TARGETS + 5)

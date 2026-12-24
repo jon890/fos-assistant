@@ -430,6 +430,9 @@ public class McpToolService {
         if (!capabilities.skills().isEmpty()) {
             summary.put("skills", capabilities.skills());
         }
+        if (!capabilities.detachedConnectors().isEmpty()) {
+            summary.put("detached_connectors", capabilities.detachedConnectors());
+        }
         return summary;
     }
 

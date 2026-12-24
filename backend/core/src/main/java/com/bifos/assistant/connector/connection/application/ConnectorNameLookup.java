@@ -2,10 +2,12 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorNames;
 import com.bifos.assistant.connector.connection.domain.BoundConnector;
+import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ReadyBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.util.Collection;
 import java.util.HashMap;
@@ -34,6 +36,7 @@ import org.springframework.stereotype.Service;
 public class ConnectorNameLookup implements AgentConnectorNames {
     private final ConnectorBindingRepository bindings;
     private final ConnectorCatalogCache catalog;
+    private final ConnectorConnectionRepository connections;
 
 
     @Override
@@ -60,6 +63,31 @@ public class ConnectorNameLookup implements AgentConnectorNames {
         Map<Long, List<String>> result = new HashMap<>();
         names.forEach((agentId, values) -> result.put(agentId, List.copyOf(values)));
         return result;
+    }
+
+
+    /** 보통 플러그인은 직접 떼어도 기본 비서에 저절로 붙으므로 독립 기능({@link ConnectorManifest#needsShell()})만 센다. */
+    @Override
+    public Map<Long, List<String>> detachedConnectorNames(Collection<Long> ownerUserIds) {
+        if (ownerUserIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ConnectorConnection> detached = connections.findByUserIdIn(List.copyOf(ownerUserIds)).stream()
+            .filter(connection -> connection.detachedAgent().isPresent()).toList();
+        if (detached.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, TreeSet<String>> names = new HashMap<>();
+        try {
+            for (ConnectorConnection connection : detached) {
+                catalog.find(connection.connectorId()).filter(ConnectorManifest::needsShell).ifPresent(
+                    manifest -> names.computeIfAbsent(connection.detachedAgent().orElseThrow(), key -> new TreeSet<>()).add(manifest.title()));
+            }
+        } catch (RuntimeException ex) {
+            log.warn("connector catalog unreadable for detached connectors reason={}", ex.getClass().getSimpleName());
+            return Map.of();
+        }
+        return names.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
     }
 
 

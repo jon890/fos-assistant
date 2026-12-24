@@ -21,6 +21,15 @@ public interface AgentConnectorNames {
 
 
     /**
+     * 사용자가 에이전트에서 직접 떼어 지금 어디에도 붙지 않은 독립 기능 플러그인의 이름이다. 마지막으로 뗀 에이전트 번호마다 이름순이고, 없는
+     * 에이전트는 빠진다. 카탈로그를 읽지 못하면 비운다.
+     *
+     * @param ownerUserIds 연결의 주인들. 주인은 자기 연결을 자기 에이전트에만 붙인다
+     */
+    Map<Long, List<String>> detachedConnectorNames(Collection<Long> ownerUserIds);
+
+
+    /**
      * 붙은 바인딩이 하나 이상이고 그 플러그인이 모두 카탈로그에서 빠진 에이전트의 번호다. 바인딩과 연결의 상태는 보지 않는다.
      * 카탈로그를 읽지 못하거나 비어 있으면 빈 집합이다. 대시보드 장애 동안 멀쩡한 에이전트를 쓸 수 없다고 보이지 않게 하려는 것이다.
      */

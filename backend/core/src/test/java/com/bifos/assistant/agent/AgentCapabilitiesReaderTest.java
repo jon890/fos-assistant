@@ -44,6 +44,20 @@ class AgentCapabilitiesReaderTest {
 
 
     @Test
+    @DisplayName("사용자가 직접 뗀 연결은 뗀 에이전트에만 싣고 그 에이전트를 플러그인이 없어진 것으로 보지 않는다")
+    void carriesDetachedConnectorsOnlyOnTheirAgent() {
+        Agent shop = agent(1L, "shop");
+        Agent plain = agent(2L, "plain");
+        when(connectorNames.detachedConnectorNames(List.of(1L))).thenReturn(Map.of(1L, List.of("예시 쇼핑")));
+
+        Map<Long, AgentCapabilities> read = reader.read(List.of(shop, plain));
+
+        assertThat(read.get(1L)).isEqualTo(new AgentCapabilities(List.of(), List.of(), false, List.of("예시 쇼핑")));
+        assertThat(read.get(2L).detachedConnectors()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("플러그인이 모두 빠진 전문 에이전트만 쓸 수 없다고 보고, 기본 비서와 올린 스킬이 남은 에이전트는 아니다")
     void marksOnlySpecialistsWithNothingLeft() {
         Agent train = agent(1L, "train");

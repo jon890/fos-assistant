@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.agent.application.port.AgentConnectorNames;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -112,6 +113,9 @@ class ConnectionAttachmentsTest {
         null, true);
     @Autowired
     ConnectionAttachments attachments;
+
+    @Autowired
+    AgentConnectorNames connectorNames;
 
     @Autowired
     ConnectorListings listings;
@@ -297,6 +301,8 @@ class ConnectionAttachmentsTest {
         }
         assertThat(agentCount(owner)).isEqualTo(2);
         assertThat(attachments.stopped(owner, SHELL)).as("멈춘 것이 아니다").isEmpty();
+        assertThat(connectorNames.detachedConnectorNames(List.of(owner.id())))
+            .as("맡기는 모델이 볼 떨어진 연결").containsOnly(Map.entry(agents.findByCode(made).orElseThrow().id(), List.of("셸 메모")));
         assertThat(listings.list(owner, primary.id())).filteredOn(item -> SHELL.equals(item.get("id"))).singleElement()
             .satisfies(item -> assertThat(item).containsEntry("thisAgent", "none").containsEntry("link", "/agents/" + made)
                 .hasEntrySatisfying("reason", reason -> assertThat((String)reason).contains("직접 뗐다")));
@@ -338,6 +344,7 @@ class ConnectionAttachmentsTest {
         bindingService.unbind(owner, made, SHELL);
         bindingService.bind(owner, made, SHELL);
         assertThat(attachments.detachedByOwner(owner, SHELL)).isEmpty();
+        assertThat(connectorNames.detachedConnectorNames(List.of(owner.id()))).isEmpty();
 
         bindingService.unbind(owner, made, SHELL);
         lifecycle.delete(owner, made);
