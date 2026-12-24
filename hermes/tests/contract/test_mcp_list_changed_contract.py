@@ -10,6 +10,7 @@ import os
 import pathlib
 import unittest
 
+import shared_path  # noqa: F401
 import hermes_contract as contract
 
 
