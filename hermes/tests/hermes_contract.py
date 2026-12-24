@@ -491,6 +491,11 @@ TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 TOOL_GUARD_CODE_DISPATCH = ("tools/code_execution_rpc.py", "dispatch_sandbox_call")
 
 
+# 모델의 마지막 답에서 비밀값을 가리는 자리와 그 함수다. 모델이 JSON 으로 답하는 칸의 이름이 여기에 걸리면 서버가 답을 읽지 못한다.
+ANSWER_REDACTION = ("agent/chat_completion_helpers.py", "_assistant_content_for_storage", "redact_assistant_reply")
+ANSWER_REDACTOR = ("agent.redact", "redact_sensitive_text")
+
+
 # fos-ctx 가 import 하는 Hermes 모듈과 이름이다. plugin 검사는 이 표가 코드와 같은지 보고,
 # 소스 계약 테스트는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다.
 FOS_CTX_IMPORTS = {

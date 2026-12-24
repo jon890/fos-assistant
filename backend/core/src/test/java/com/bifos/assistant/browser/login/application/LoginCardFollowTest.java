@@ -557,7 +557,7 @@ class LoginCardFollowTest {
     @Test
     @DisplayName("글이 바뀌는 틀린 비밀번호 화면은 끝내지 않고 다시 넣는 카드로 펼치며 저장하지 않는다")
     void churningWrongPasswordDoesNotFinish() {
-        UUID key = collapsedOnChurningScreen("{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"password\": 2, \"submit\": 3}",
+        UUID key = collapsedOnChurningScreen("{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}",
             form(HOME, 3, "username", "password"), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"),
                 new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"), new LoginScreenDigest.Element(3, "button", "submit", "", "로그인")));
 
@@ -623,7 +623,7 @@ class LoginCardFollowTest {
 
 
     private static final String DONE_ANSWER = "{\"login\": false, \"done\": true}";
-    private static final String WRONG_ANSWER = "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"password\": 2, \"submit\": 3}";
+    private static final String WRONG_ANSWER = "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"passwordField\": 2, \"submit\": 3}";
 
 
     private static LoginScreenDigest screenAt(String url, double origin, LoginScreenDigest.Element... found) {
