@@ -10,8 +10,8 @@ import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,8 +32,8 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
     private final PaymentScreens screens;
     private final LastChoiceOffers choices;
     private final PlatformTransactionManager transactionManager;
-    /** 돌려받은 뒤 비서가 다른 주소를 열어 떠난 화면의 넘기기 줄이다. 메모리에만 두어 서버가 다시 뜨면 잊고, 그동안은 정리 보호를 풀지 않는다. */
-    private final Set<Long> left = ConcurrentHashMap.newKeySet();
+    /** 돌려받은 뒤 비서가 다른 주소를 열어 떠난 화면이다. 넘기기 줄마다 떠난 주소를 둔다. 메모리에만 두어 서버가 다시 뜨면 잊고, 그동안은 정리 보호를 풀지 않는다. */
+    private final Map<Long, String> left = new ConcurrentHashMap<>();
 
 
     /** 정리 중인 묶음과 그 넘긴 탭의 넘기기 줄이다. */
@@ -48,18 +48,52 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
      */
     private boolean reused(PaymentRoot root, ConnectorAction row, AgentExecution caller, String tabId) {
         return root.flow().kind() == PaymentKind.ORDER_SHEET && !flows.verification(row)
-            && (choices.approvedSince(caller, tabId, row.handoff().closedAt()) || left.contains(row.id()) && flows.otherRequest(row, caller));
+            && (choices.approvedSince(caller, tabId, row.handoff().closedAt()) || left.containsKey(row.id()) && flows.otherRequest(row, caller));
     }
 
 
     @Override
-    public void opened(AgentExecution caller, String tabId) {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> flows.roots(caller.userId(), caller.conversationId()).stream()
+    public boolean guarding(AgentExecution caller) {
+        return !returned(caller).isEmpty();
+    }
+
+
+    @Override
+    public void opened(AgentExecution caller, String tabId, String before, String requested, String arrived) {
+        if (arrived == null || arrived.isBlank()) {
+            return;
+        }
+        returned(caller).stream().filter(row -> tabId.equals(row.handoff().tab())).forEach(row -> {
+            String handed = left.getOrDefault(row.id(), before);
+            if (handed == null || handed.isBlank() || samePage(handed, requested) || samePage(handed, arrived)) {
+                left.remove(row.id());
+            } else {
+                left.put(row.id(), handed);
+            }
+        });
+    }
+
+
+    /** 이 대화에서 돌려받아 판단하거나 정리하는 주문서의 넘기기 줄이다. */
+    private List<ConnectorAction> returned(AgentExecution caller) {
+        return new TransactionTemplate(transactionManager).execute(status -> flows.roots(caller.userId(), caller.conversationId()).stream()
             .filter(found -> found.flow().kind() == PaymentKind.ORDER_SHEET)
             .filter(found -> found.flow().phase() == PaymentPhase.CHECKING || found.flow().phase() == PaymentPhase.WRAPPING)
             .flatMap(found -> flows.handedRow(found.first().id(), found.flow()).stream())
-            .filter(row -> tabId.equals(row.handoff().tab()) && row.handoff().closedAt() != null)
-            .forEach(row -> left.add(row.id())));
+            .filter(row -> row.handoff().closedAt() != null).toList());
+    }
+
+
+    /** 문서 안의 위치({@code #})와 끝의 {@code /} 만 다르면 같은 주소다. */
+    private static boolean samePage(String left, String right) {
+        return right != null && page(left).equals(page(right));
+    }
+
+
+    private static String page(String address) {
+        int fragment = address.indexOf('#');
+        String page = (fragment < 0 ? address : address.substring(0, fragment)).strip();
+        return page.endsWith("/") ? page.substring(0, page.length() - 1) : page;
     }
 
 

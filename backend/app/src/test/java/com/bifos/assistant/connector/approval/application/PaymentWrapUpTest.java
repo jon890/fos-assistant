@@ -588,19 +588,28 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("비서가 그 탭에 다른 주소를 열어 넘긴 화면을 떠났으면 새 요청의 조작을 옛 주문서 정리 기록이 막지 않고, 같은 요청에서는 그대로 거절 단추만 받는다")
+    @DisplayName("비서가 그 탭에 다른 주소를 열어 넘긴 화면을 떠났으면 새 요청의 조작을 옛 주문서 정리 기록이 막지 않고, 같은 요청이거나 같은 주소를 다시 열었으면 그대로 거절 단추만 받는다")
     void newRequestAfterLeavingHandedScreenIsNotHeld() throws Exception {
         linkPurchaseQuestion(session, true);
         orderSheetWrapping(PaymentHandoffs.Stage.ORDER_SHEET);
         doReturn(Optional.empty()).when(paymentScreens).declineTarget(any(), any(), any());
         var steps = List.of(PageStep.click("e2"));
-        popups.opened(asking(-1L), "TAB8");
+        String handed = "https://shop.example/order/1";
+        popups.opened(asking(-1L), "TAB8", handed, "https://shop.example/", "https://shop.example/");
         assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("다른 탭을 열었다").isEqualTo(Decision.REFUSE);
 
-        popups.opened(asking(-1L), "TAB7");
+        popups.opened(asking(-1L), "TAB7", handed, handed + "#pay", handed + "#pay");
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("같은 주소를 다시 열었다").isEqualTo(Decision.REFUSE);
+        popups.opened(asking(-1L), "TAB7", null, "https://shop.example/", "https://shop.example/");
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("떠난 주소를 모른다").isEqualTo(Decision.REFUSE);
+
+        popups.opened(asking(-1L), "TAB7", handed, "https://shop.example/", "https://shop.example/");
 
         assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("새 요청").isEqualTo(Decision.NONE);
         assertThat(popups.decide(origin(), "TAB7", popupPage(), steps)).as("같은 요청").isEqualTo(Decision.REFUSE);
+
+        popups.opened(asking(-1L), "TAB7", "https://shop.example/", handed, handed);
+        assertThat(popups.decide(asking(-1L), "TAB7", popupPage(), steps)).as("넘긴 주소로 돌아왔다").isEqualTo(Decision.REFUSE);
     }
 
 

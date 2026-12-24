@@ -22,8 +22,21 @@ public interface PaymentPopupGrant {
     Decision decide(AgentExecution caller, String tabId, PageRead read, List<PageStep> steps);
 
 
-    /** 비서가 그 탭에 주소를 열어 앞 화면을 떠났다. 돌려받은 화면이면 다른 요청이 그 탭을 다시 쓸 수 있게 적어 둔다. */
-    default void opened(AgentExecution caller, String tabId) {
+    /** 돌려받아 정리 중인 화면이 이 대화에 있는가. 그러면 주소를 열기 전에 탭의 지금 주소를 알아 {@link #opened} 에 준다. */
+    default boolean guarding(AgentExecution caller) {
+        return false;
+    }
+
+
+    /**
+     * 비서가 그 탭에 주소를 열었다. 돌려받은 화면을 다른 주소로 떠났으면 다른 요청이 그 탭을 다시 쓸 수 있게 적어 둔다. 같은 주소를 다시 열었거나 앞 주소를 모르면 떠난 것으로 치지
+     * 않고, 떠났다가 그 주소로 돌아오면 적은 것을 지운다.
+     *
+     * @param before 열기 전 그 탭의 주소. 모르면 null
+     * @param requested 비서가 열려던 주소
+     * @param arrived 도착한 주소
+     */
+    default void opened(AgentExecution caller, String tabId, String before, String requested, String arrived) {
     }
 
 

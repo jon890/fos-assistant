@@ -877,6 +877,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return startFailure(caller, started.failed().get(), true, serviceId);
         }
         try {
+            var before = actPlan.paymentTabBefore(caller, tabs);
             var page = tabs.open(caller.user().id(), caller.browserTabScope(), url.strip(), scopedStart || access.canStart(caller), sites.get());
             if (page.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
@@ -884,7 +885,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var opened = page.map(PageOpened::tab);
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.user().id(), opened.get().id(), url.strip());
-            actPlan.paymentTabOpened(caller, opened.get().id());
+            actPlan.paymentTabOpened(caller, before.orElse(null), url.strip(), opened.get());
             String arrived = opened.get().url();
             try {
                 BrowserTabControl.requireWebAddress(arrived);

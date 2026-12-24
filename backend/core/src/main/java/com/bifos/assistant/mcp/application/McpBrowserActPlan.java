@@ -30,6 +30,8 @@ import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -123,11 +125,26 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 비서가 그 탭에 주소를 열었다고 결제 뒤 정리에 알린다. */
-    void paymentTabOpened(McpCaller caller, String tabId) {
+    /** 정리 중인 결제 화면이 있을 때만 주소를 열기 전의 화면을 읽는다. 없거나 읽지 못하면 빈 값이다. */
+    Optional<CdpTarget> paymentTabBefore(McpCaller caller, BrowserTabControl tabs) {
+        PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
+        if (grant == null || !grant.guarding(caller.originExecution())) {
+            return Optional.empty();
+        }
+        try {
+            return tabs.current(caller.user().id());
+        } catch (IllegalStateException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    /** 비서가 그 탭에 주소를 열었다고 결제 뒤 정리에 알린다. {@code before} 는 열기 전의 화면이다. */
+    void paymentTabOpened(McpCaller caller, CdpTarget before, String requested, CdpTarget opened) {
         PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
         if (grant != null) {
-            grant.opened(caller.originExecution(), tabId);
+            grant.opened(caller.originExecution(), opened.id(), before != null && opened.id().equals(before.id()) ? before.url() : null, requested,
+                opened.url());
         }
     }
 
