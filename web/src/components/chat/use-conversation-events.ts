@@ -8,22 +8,16 @@ import {
 } from "./activity/activity-state";
 import type { Turn } from "./message-bubble";
 import { readEventStream } from "@/lib/stream";
-import { fetchRunningTurn } from "@/lib/chat-api";
 import type { ChatEvent } from "@/lib/chat-event";
 import {
   newTurnStreamState,
   TurnStreamState,
   TurnStreamCallbacks,
-  RunningTurn,
-  ErrorPayload,
 } from "./conversation-session-types";
-import {
-  readPayload,
-  belongsToObservedTurn,
-} from "./conversation-session-helpers";
+import { belongsToObservedTurn } from "./conversation-session-helpers";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationHistory } from "./use-conversation-history";
-import type { FollowServerTurn } from "./follow-server-turn";
+import { askRunningTurn, type ServerTurnFollower } from "./follow-server-turn";
 import { applyStreamText } from "./turn-stream-text";
 import {
   applyDelegationActivity,
@@ -60,7 +54,8 @@ type Context = Pick<
   Pick<
     ConversationHistory,
     "settleFinishedActivity" | "refreshMessages" | "beginObserving"
-  > & { followServerTurn: FollowServerTurn };
+  > &
+  ServerTurnFollower;
 
 export function useConversationEvents({
   selectionVersion,
@@ -90,6 +85,7 @@ export function useConversationEvents({
   refreshMessages,
   beginObserving,
   followServerTurn,
+  followWhenReachable,
 }: Context) {
   /** 모든 turn 요청이 같은 사건과 실행 상태를 처리한다. 메시지 저장 방식만 호출자가 정한다. */
   async function consumeTurnStream(
@@ -187,8 +183,11 @@ export function useConversationEvents({
    *
    * <p>받던 자동 turn 이 없으면 이력을 한 번 다시 읽어 그사이 열리고 끝난 자동 turn 을 보이고, 그사이 열려 아직 도는
    * turn 은 `started` 가 다시 오지 않으므로 물어서 보는 중 상태로 넘긴다. 이미 보는 중이면 폴링이 그 turn 의 끝을
-   * 알리므로 이력만 읽는다. 받던 자동 turn 이 있으면 그 끝 사건을 놓쳤을 수 있어 도는 turn 을 묻는다. 돌고 있으면 보는 중 상태로 넘겨 폴링이 끝을 알리고,
-   * 돌지 않으면 그 turn 을 정리하고 이력을 다시 읽어 입력창을 푼다. 묻지 못하면 돌지 않는 것으로 본다.
+   * 알리므로 이력만 읽는다.
+   *
+   * <p>받던 자동 turn 이 있으면 그 끝 사건을 놓쳤을 수 있어 도는 turn 을 묻는다. 돌고 있으면 보는 중 상태로 넘겨
+   * 폴링이 끝을 알리고, 돌지 않으면 그 turn 을 정리하고 이력을 다시 읽어 입력창을 푼다. 묻지 못하면 돌지 않는 것으로
+   * 보고 입력창을 풀되, 조회가 다시 닿으면 또 본다.
    */
   async function resumeAfterReconnect(id: string) {
     if (conversationIdRef.current !== id) return;
@@ -200,22 +199,10 @@ export function useConversationEvents({
       else await followServerTurn(id);
       return;
     }
-    let running: RunningTurn | null = null;
-    try {
-      const response = await fetchRunningTurn(id);
-      if (response.ok) {
-        running = await readPayload<RunningTurn>(response);
-      } else if (response.status === 404) {
-        const payload = await readPayload<ErrorPayload>(response).catch(
-          () => null,
-        );
-        if (payload?.code === "CONVERSATION_NOT_FOUND") {
-          if (selectionVersion.current === version) setNotFound(true);
-          return;
-        }
-      }
-    } catch {
-      // 아래에서 돌지 않는 것으로 본다.
+    const running = await askRunningTurn(id);
+    if (running === "missing") {
+      if (selectionVersion.current === version) setNotFound(true);
+      return;
     }
     if (selectionVersion.current !== version || autoTurn.current !== current)
       return;
@@ -232,7 +219,9 @@ export function useConversationEvents({
       refresh(),
       refreshMessages(id, version).catch(() => {}),
     ]);
-    if (selectionVersion.current === version) setSending(false);
+    if (selectionVersion.current !== version) return;
+    setSending(false);
+    if (running === null) void followWhenReachable(id);
   }
 
   /**

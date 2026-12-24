@@ -3,6 +3,11 @@
 import { fetchRunningTurn } from "@/lib/chat-api";
 import type { ErrorPayload, RunningTurn } from "./conversation-session-types";
 import { readPayload } from "./conversation-session-helpers";
+import {
+  INTERRUPTED_RECHECK_INTERVAL_MS,
+  recheckUntilKnown,
+  waitFor,
+} from "./interrupted-recheck";
 import { applyMessagePage, readMessagePage } from "./use-message-pages";
 import type { ConversationSessionState } from "./use-conversation-session-state";
 import type { ConversationHistory } from "./use-conversation-history";
@@ -13,6 +18,7 @@ type Context = Pick<
   | "sentTurnToken"
   | "autoTurn"
   | "observedTurnFilter"
+  | "followAttempt"
   | "selectionVersion"
   | "setNotFound"
   | "setTurns"
@@ -36,6 +42,7 @@ export function followServerTurnOf({
   sentTurnToken,
   autoTurn,
   observedTurnFilter,
+  followAttempt,
   selectionVersion,
   setNotFound,
   setTurns,
@@ -45,37 +52,30 @@ export function followServerTurnOf({
   setTailStart,
   beginObserving,
 }: Context) {
-  return async function followServerTurn(id: string) {
-    const drawing = () =>
-      conversationIdRef.current !== id ||
-      sentTurnToken.current !== null ||
-      autoTurn.current !== null ||
-      observedTurnFilter.current !== null;
-    if (drawing()) return;
-    const version = selectionVersion.current;
-    let running: RunningTurn | null = null;
-    try {
-      const response = await fetchRunningTurn(id);
-      if (response.ok) running = await readPayload<RunningTurn>(response);
-      else if (response.status === 404) {
-        const payload = await readPayload<ErrorPayload>(response).catch(
-          () => null,
-        );
-        // 그사이 대화가 지워졌다. 첫 조회와 같은 「찾지 못함」 화면으로 간다.
-        if (payload?.code === "CONVERSATION_NOT_FOUND") {
-          if (selectionVersion.current === version) setNotFound(true);
-          return;
-        }
-      }
-    } catch {
-      // 묻지 못하면 돌지 않는 것으로 보고 이력만 읽는다.
+  const drawing = (id: string) =>
+    conversationIdRef.current !== id ||
+    sentTurnToken.current !== null ||
+    autoTurn.current !== null ||
+    observedTurnFilter.current !== null;
+
+  /** 물은 결과를 반영한다. `running` 이 null 이면 묻지 못한 것이라 이력만 읽는다. */
+  async function applyAsked(
+    id: string,
+    version: number,
+    running: RunningTurn | "missing" | null,
+  ) {
+    if (selectionVersion.current !== version) return;
+    if (running === "missing") {
+      // 그사이 대화가 지워졌다. 첫 조회와 같은 「찾지 못함」 화면으로 간다.
+      setNotFound(true);
+      return;
     }
-    if (selectionVersion.current !== version || drawing()) return;
+    if (drawing(id)) return;
     // 이력을 먼저 읽어 다시 시도 글을 그린 뒤 도는 답을 본다. 보는 동안 온 그 turn 의 SSE 사건은 보는 중 걸러 낸다.
     // 읽는 사이에 SSE 로 답이 시작됐거나 사람이 새 글을 보냈으면 이력을 덮지 않는다. 덮으면 그 임시 답과 임시 질문이 지워진다.
     // 이력을 읽지 못하면 반영만 건너뛰고, 이미 확인한 도는 실행은 그대로 본다. 보지 않으면 그 답이 끝날 때까지 진행 표시와 중지가 없다.
     const page = await readMessagePage(id, null).catch(() => null);
-    if (selectionVersion.current !== version || drawing()) return;
+    if (selectionVersion.current !== version || drawing(id)) return;
     if (page !== null)
       applyMessagePage(
         { setTurns, turnsRef, setPages, tailLow, setTailStart },
@@ -83,7 +83,67 @@ export function followServerTurnOf({
         null,
       );
     if (running?.running) beginObserving(id, version, running);
-  };
+  }
+
+  /**
+   * 도는 turn 을 묻지 못했을 때 서버에 다시 닿을 때까지 뒤에서 묻는다. 닿으면 이력을 다시 읽고, 돌고 있으면 다시 본다.
+   *
+   * <p>그사이 다른 길로 답을 그리기 시작했으면 멈춘다. 횟수와 간격은 `interrupted-recheck.ts` 가 갖고, 그보다 오래 닿지
+   * 않으면 대화 단위 SSE 도 끊긴 것이라 다시 붙은 뒤의 `followServerTurn` 이 맞춘다. 새로 부르면 앞의 묻기는 그만둔다.
+   */
+  async function followWhenReachable(id: string) {
+    const version = selectionVersion.current;
+    const attempt = ++followAttempt.current;
+    const over = () =>
+      followAttempt.current !== attempt ||
+      selectionVersion.current !== version ||
+      drawing(id);
+    // 방금 묻지 못했으므로 한 번 쉬고 묻는다.
+    await waitFor(INTERRUPTED_RECHECK_INTERVAL_MS);
+    const running = await recheckUntilKnown(async () =>
+      over() ? "over" : askRunningTurn(id),
+    );
+    if (running === null || running === "over" || over()) return;
+    await applyAsked(id, version, running);
+  }
+
+  async function followServerTurn(id: string) {
+    if (drawing(id)) return;
+    const version = selectionVersion.current;
+    const running = await askRunningTurn(id);
+    await applyAsked(id, version, running);
+    if (
+      running === null &&
+      selectionVersion.current === version &&
+      !drawing(id)
+    )
+      void followWhenReachable(id);
+  }
+
+  return { followServerTurn, followWhenReachable };
 }
 
-export type FollowServerTurn = ReturnType<typeof followServerTurnOf>;
+/**
+ * 도는 turn 을 한 번 묻는다. 대화가 지워졌으면 `missing`, 서버에 닿지 못했거나 5xx 라 모르면 null 이다. 그 밖의 4xx 는 다시
+ * 물어도 같으므로 돌지 않는 것으로 본다.
+ */
+export async function askRunningTurn(
+  id: string,
+): Promise<RunningTurn | "missing" | null> {
+  try {
+    const response = await fetchRunningTurn(id);
+    if (response.ok) return await readPayload<RunningTurn>(response);
+    if (response.status >= 500) return null;
+    if (response.status === 404) {
+      const payload = await readPayload<ErrorPayload>(response).catch(
+        () => null,
+      );
+      if (payload?.code === "CONVERSATION_NOT_FOUND") return "missing";
+    }
+    return { running: false, executionId: null, startedAt: null };
+  } catch {
+    return null;
+  }
+}
+
+export type ServerTurnFollower = ReturnType<typeof followServerTurnOf>;

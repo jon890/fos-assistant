@@ -567,9 +567,18 @@ async function routeEventsMissingStart(
   return () => requests;
 }
 
-for (const { name, finishedBefore } of [
-  { name: "처음 열린 자동 turn", finishedBefore: false },
-  { name: "앞 답이 끝난 뒤 열린 자동 turn", finishedBefore: true },
+for (const { name, finishedBefore, failures } of [
+  { name: "처음 열린 자동 turn", finishedBefore: false, failures: 0 },
+  {
+    name: "앞 답이 끝난 뒤 열린 자동 turn",
+    finishedBefore: true,
+    failures: 0,
+  },
+  {
+    name: "다시 연결된 직후 조회가 한 번 실패",
+    finishedBefore: false,
+    failures: 1,
+  },
 ]) {
   test(`대화 단위 SSE 가 끊긴 사이 시작한 답이 다시 연결된 뒤에도 돌면 끝날 때까지 중지를 보인다: ${name}`, async ({
     page,
@@ -578,16 +587,25 @@ for (const { name, finishedBefore } of [
     let wakeSaved = false;
     await routeMessagesWithWake(page, conversationId, NOTICE, () => wakeSaved);
     let running = false;
+    let failuresLeft = failures;
     await page.route(
       `**/api/chat/conversations/${conversationId}/running`,
-      (route: Route) =>
-        route.fulfill({
+      (route: Route) => {
+        if (running && failuresLeft > 0) {
+          failuresLeft -= 1;
+          return route.fulfill({
+            status: 503,
+            json: { code: "SERVICE_UPDATING", message: "updating" },
+          });
+        }
+        return route.fulfill({
           json: {
             running,
             executionId: running ? AUTO_EXECUTION_ID : null,
             startedAt: running ? new Date().toISOString() : null,
           },
-        }),
+        });
+      },
     );
     const eventsReleased = Promise.withResolvers<void>();
     const earlier = { conversationId, executionId: AUTO_EXECUTION_ID + 1 };
@@ -616,6 +634,13 @@ for (const { name, finishedBefore } of [
     running = true;
     eventsReleased.resolve();
     await advanceUntilReconnected(page, requests);
+    if (failures > 0)
+      await advanceClockUntil(
+        page,
+        OBSERVE_INTERVAL_MS,
+        async () => (await stop.count()) === 1,
+        "조회가 다시 닿은 뒤에도 중지가 보이지 않았다",
+      );
 
     await expect(stop).toBeEnabled();
 

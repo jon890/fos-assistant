@@ -49,7 +49,7 @@ export function ConversationSession(props: ConversationSessionProps) {
   } = state;
   const conversationHistory = useConversationHistory({ ...state, ...props });
   const paging = useMessagePages(state);
-  const followServerTurn = followServerTurnOf({
+  const serverTurn = followServerTurnOf({
     ...state,
     ...conversationHistory,
   });
@@ -57,7 +57,7 @@ export function ConversationSession(props: ConversationSessionProps) {
     ...state,
     ...props,
     ...conversationHistory,
-    followServerTurn,
+    ...serverTurn,
   });
   const queuedConfirm = useQueuedConfirm(state);
   const conversationQueue = useConversationQueue({
@@ -89,6 +89,7 @@ export function ConversationSession(props: ConversationSessionProps) {
     ...state,
     ...props,
     ...conversationHistory,
+    ...serverTurn,
   });
   useConversationEffects({
     ...state,
@@ -230,7 +231,7 @@ export function ConversationSession(props: ConversationSessionProps) {
             {...conversationRetry}
             {...conversationControls}
             submit={submit}
-            followServerTurn={followServerTurn}
+            followServerTurn={serverTurn.followServerTurn}
             agentLocked={agentLocked}
             agentMissing={agentMissing}
             currentAgent={currentAgent}
