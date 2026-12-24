@@ -489,6 +489,37 @@ TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 TOOL_GUARD_CODE_DISPATCH = ("tools/code_execution_rpc.py", "dispatch_sandbox_call")
 
 
+# fos-ctx 가 import 하는 Hermes 모듈과 이름이다. plugin 검사는 이 표가 코드와 같은지 보고,
+# 소스 계약 테스트는 모듈이 연결 파일이 아닌 실제 파일이고 이름이 정의까지 풀리는지 본다.
+FOS_CTX_IMPORTS = {
+    "agent.delegation_context": ("is_delegated_child_context",),
+    "agent.file_safety": ("write_approval_key",),
+    "agent.secret_scope": ("get_secret",),
+    "approval.detection.patterns": ("detect_dangerous_command",),
+    "gateway.session_context": ("get_session_env",),
+    "gateway.status": ("get_running_pid",),
+    "hermes_constants": ("get_default_hermes_root", "get_hermes_home", "reset_hermes_home_override",
+                         "set_hermes_home_override"),
+    "plugins.web.firecrawl.provider": ("_FIRECRAWL_CLOUD_API_URL", "_extract_scrape_payload"),
+    "plugins.web.keyless_mcp": ("keyless_enabled", "provider_tier"),
+    "providers": ("get_provider_profile", "provider_source", "refresh_bound_home"),
+    "terminal_backends.terminal_scope": ("get_terminal_scope",),
+    "tools.builtin.files.guards": ("_resolved_or_raw",),
+    "tools.builtin.files.tool": ("_collect_v4a_header_paths",),
+    "tools.web_tools_extract": ("_validate_extract_urls",),
+    "tools.website_policy": ("check_website_access",),
+    "utils.url_safety": ("async_is_safe_url",),
+}
+# Hermes 가 옮긴 모듈의 {새 이름: 옛 이름} 이다. fos-ctx 는 `moved_modules.moved_module` 로 새 이름을 먼저 부르고,
+# 새 이름이 없는 버전에서만 옛 이름을 쓴다. 옛 이름의 연결은 v0.27.0 에서 없어진다.
+FOS_CTX_MOVED = {
+    "approval.detection.patterns": "tools.approval_detection",
+    "terminal_backends.terminal_scope": "tools.terminal_scope",
+    "tools.builtin.files.guards": "tools.file_tools_write_guards",
+    "tools.builtin.files.tool": "tools.file_tools",
+    "utils.url_safety": "tools.url_safety",
+}
+
 # fos-ctx 가 Hermes 승인 관문(`_run_approval_gate`)이 여는 동작을 hook 에서 먼저 막는 데 기대는 지점이다(스펙 hermes-upgrade REQ5).
 # Docker profile 은 `approvals.mode: off` 로 사람 승인 대기를 없앤다.
 # fos-ctx 는 실행 공간 밖의 승인 동작과 호스트 화면 조작을 막는다.
