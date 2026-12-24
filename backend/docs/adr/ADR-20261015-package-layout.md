@@ -39,7 +39,7 @@
 | `chat` | `conversation`, `delivery`, `modelchoice`, `attachment`, `artifact`, `search`, `contentdraft`, `reply`, `photo`, `starter`, `room`, `turn`, `nextturn`, `recovery`, `purge` |
 | `connector` | `connection`, `site`, `briefing`, `oauth`, `action`, `financial`, `contentdraft`, `secret`, `approval`, `offer`, `handoff`, `workloop`, `plan`, `browserlock`, `payment` |
 | `proactive` | `check`, `seed`, `organize` |
-| `usage` | `pricing`, `execution`, `responsetime`, `subagent`, `tree`, `summary` |
+| `usage` | `pricing`, `execution`, `responsetime`, `subagent`, `tree`, `summary`, `quota` |
 | `skill` | `usage`, `library`, `upload` |
 
 하위 기능이 맡는 일은 아래와 같다.
@@ -83,6 +83,7 @@
 | `usage.subagent` | native 하위 에이전트 사용량의 재조회와 원장 |
 | `usage.tree` | 실행 트리와 루트 실행 목록, 앞 실행에서 물려받는 값 |
 | `usage.summary` | 월 합계와 축별 집계 |
+| `usage.quota` | 공용 계정의 오늘 금액과 사용자마다의 하루 한도 |
 | `skill.usage` | 스킬 호출 이력과 집계 |
 | `skill.library` | 올린 스킬의 읽기와 쓰기, 버전 디렉터리, Hermes 에 게시 |
 | `skill.upload` | 스킬 zip 묶음의 받기와 검사, 미리보기 |

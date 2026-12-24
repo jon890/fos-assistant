@@ -36,6 +36,10 @@ public interface CheckTurn {
     }
 
 
+    /** 품질 평가가 연 살펴보기인가. 참이면 하루 한도에서 뺀다. 빠뜨리면 평가가 한도에 들므로 기본값을 두지 않는다. */
+    boolean evaluation();
+
+
     /** 이번 살펴보기를 새 session 으로 시작할지다. */
     boolean renewSession();
 

@@ -11,11 +11,13 @@ import java.util.List;
  * @param items 입력에 실은 순서의 결과 항목. 위임 결과가 먼저이고 그 뒤로 그 밖의 결과다
  * @param fromUnattendedWork 전하는 결과 가운데 사람이 시작하지 않은 일에서 나온 것이 있다
  * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다
+ * @param evaluation 전하는 결과가 모두 품질 평가의 실행에서 나왔다
  */
-public record DeliveryInput(String input, List<ContextItem> items, boolean memoryReadOnly, boolean fromUnattendedWork, boolean viewOnly) {
+public record DeliveryInput(String input, List<ContextItem> items, boolean memoryReadOnly, boolean fromUnattendedWork, boolean viewOnly,
+    boolean evaluation) {
 
     public DeliveryInput(String input, List<ContextItem> items) {
-        this(input, items, false, true, false);
+        this(input, items, false, true, false, false);
     }
 
 

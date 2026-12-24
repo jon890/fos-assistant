@@ -251,12 +251,13 @@ public class TaskRunStarter {
             return null;
         }
         if (briefing) {
-            return new Prepared(owner, null, task.kind(), null, task.title(), null, task.modelTier(), null, task.id(), serviceTime.zone());
+            return new Prepared(owner, null, task.kind(), null, task.title(), null, task.modelTier(), null, task.id(), serviceTime.zone(),
+                task.evaluation());
         }
         Long conversationId = room.map(conversation -> conversationFor(run, conversation)).orElse(null);
         return new Prepared(
             owner, agent.get().code(), task.kind(), conversationId, task.title(), task.instruction(), task.modelTier(),
-            task.connectorOrigin(), task.id(), serviceTime.zone());
+            task.connectorOrigin(), task.id(), serviceTime.zone(), task.evaluation());
     }
 
 
@@ -295,7 +296,7 @@ public class TaskRunStarter {
                 skipCheck(runId, TaskRunReason.AGENT_UNAVAILABLE, now);
                 return false;
             }
-            proactiveChecks.startScheduled(prepared.owner(), prepared.agentCode(), check -> {
+            proactiveChecks.startScheduled(prepared.owner(), prepared.agentCode(), prepared.evaluation(), check -> {
                 Boolean marked = transactions.execute(
                     status -> markCheckRunning(runId, check.id(), check.conversationId(), now));
                 if (!Boolean.TRUE.equals(marked)) {
@@ -434,9 +435,10 @@ public class TaskRunStarter {
             if (skill) {
                 // 「/에이전트 이름 · 스킬」 은 대화 turn 없이 그 에이전트에게 맡긴다. 결과는 turn 잠금이 풀린 뒤 깨우기가 전한다(스펙 DECISION27).
                 SkillDelegationRun delegated = route == null
-                    ? skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction(), prepared.tier())
+                    ? skillDelegations.runScheduled(prepared.owner(), conversationId, notice, prepared.instruction(), prepared.tier(),
+                        prepared.evaluation())
                     : skillDelegations.runScheduledOn(prepared.owner(), conversationId, notice, route.agent(), route.skill(), prepared.instruction(),
-                        new SkillCommand(route.skill(), prepared.instruction().strip()).hermesInput() + suffix, prepared.tier());
+                        new SkillCommand(route.skill(), prepared.instruction().strip()).hermesInput() + suffix, prepared.tier(), prepared.evaluation());
                 finisher.finishSafely(runId, delegated.executionId(), delegated.output(), null, delegated.status() == ExecutionStatus.CANCELLED,
                     delegated.status() == ExecutionStatus.FAILED, delegated.asked());
                 return;
@@ -445,7 +447,7 @@ public class TaskRunStarter {
             String question = route == null ? prepared.instruction() : "/" + route.skill() + " " + prepared.instruction();
             ChatTurn turn = chat.runScheduledTurn(
                 prepared.owner(), conversationId, handle, question,
-                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null), onEvent);
+                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation()), onEvent);
             finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.noticeSummary(), turn.cancelled(), false, false);
         } catch (ApiException ex) {
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);
@@ -500,6 +502,7 @@ public class TaskRunStarter {
         ModelTier tier,
         ConnectorOrigin connector,
         Long taskId,
-        ZoneId zone) {
+        ZoneId zone,
+        boolean evaluation) {
     }
 }
