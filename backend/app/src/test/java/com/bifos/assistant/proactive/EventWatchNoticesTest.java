@@ -10,7 +10,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.application.dto.ConnectorEventListing;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
