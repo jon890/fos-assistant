@@ -1,6 +1,7 @@
 package com.bifos.assistant.proactive;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -9,10 +10,15 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.orchestration.application.SkillDelegations;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
+import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
@@ -81,6 +87,12 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
     @Autowired
     BriefingSchedules briefings;
 
+    @Autowired
+    ChatService chat;
+
+    @Autowired
+    SkillDelegations skills;
+
     private CurrentUser user;
     private Agent primary;
     private Long conversationId;
@@ -125,6 +137,29 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
             "a3 2026-10-19 월 09:00 이번 주 할 일 정리해 줘");
         assertThat(input).contains("반복 예약 작업\n없음", "쉬는 예약 제안\n없음");
         assertThat(stub().received().getLast().instructions()).contains("예약 카드를 하나까지");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업의 지시를 사용자가 다시 시도한 실행과 예약 작업이 / 스킬로 맡긴 실행은 질문 번호를 가져도 부탁으로 세지 않는다")
+    void scheduledOriginsAreNotAsks() throws Exception {
+        asks(3);
+        newAgent(user);
+        String retried = "예약 지시를 정리해 줘";
+        String delegated = "/커리어 · proactive-check 이번 주 공고";
+        stub().willAnswer(command -> HermesRunResult.of("run-failed", null, "failed", null, "model", "provider", TokenUsage.empty()));
+        assertThatThrownBy(() -> chat.runScheduledTurn(user, conversationId, null, "예약 작업", retried, null, event -> {
+        })).isInstanceOf(ApiException.class);
+        stub().willAnswer(command -> answer("다시 쓴 답"));
+        chat.retryQuestion(user, conversationId, event -> {
+        });
+        skills.runScheduled(user, conversationId, "예약 작업", delegated, null);
+        awaitIdle();
+
+        assertThat(linkedOrigins(retried)).as("다시 시도한 실행").containsExactly(true);
+        assertThat(linkedOrigins(delegated)).as("/ 스킬로 맡긴 실행").containsExactly(true);
+        answers();
+        assertThat(section(open(), "지난 부탁").lines()).hasSize(3).allSatisfy(line -> assertThat(line).contains("부탁 "));
     }
 
 
@@ -322,6 +357,14 @@ class RepeatScheduleSuggestTest extends ProactiveTestSupport {
             .fromUnattendedWork(fromUnattendedWork).build());
         jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", questionId, saved.id());
         return saved;
+    }
+
+
+    /** 그 글을 질문으로 가진 실행마다 사람이 시작하지 않은 일에서 나왔다고 적혔는지다. */
+    private List<Boolean> linkedOrigins(String text) {
+        Long question = messages.findByConversationIdOrderByIdAsc(conversationId).stream()
+            .filter(message -> text.equals(message.content())).findFirst().orElseThrow().id();
+        return jdbc.queryForList("SELECT from_unattended_work FROM agent_execution WHERE question_message_id = ?", Boolean.class, question);
     }
 
 

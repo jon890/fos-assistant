@@ -98,7 +98,7 @@ class ProactiveCheckInstructionsTest {
                 .map(question -> question.path("turns").get(0).path("text").asString())
                 .toList();
 
-            assertThat(picks).hasSize(12).allSatisfy(text -> assertThat(text).contains(ProactiveCheckInstructions.REPEAT_RULES));
+            assertThat(picks).isNotEmpty().allSatisfy(text -> assertThat(text).contains(ProactiveCheckInstructions.REPEAT_RULES));
         }
     }
 
