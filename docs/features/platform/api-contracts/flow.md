@@ -19,7 +19,7 @@ flowchart TD
   types[웹이 개발 서버, 빌드, 테스트 전에 계약 타입을 만든다]:::web
   use[웹 라우트와 JSON, SSE 를 읽는 코드가 생성 타입을 쓴다]:::web
   main[PR 이 main 에 머지된다]:::cp
-  version[contract-version workflow 가 버전 PR 을 열거나 고친다]:::cp
+  version[version-contract workflow 가 버전 PR 을 열거나 고친다]:::cp
 
   edit --> lint
   edit --> paths
