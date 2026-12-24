@@ -21,6 +21,7 @@ import {
 } from "./conditional-body.ts";
 import { prepareConditionalTrade } from "./prepare-conditional.ts";
 import { registerConditionalTool } from "./conditional-tools.ts";
+import { isObject } from "./values.ts";
 
 export type FinancialTool = TradeTool | ConditionalTool;
 /**
@@ -95,6 +96,7 @@ export function registerTradingTools(
         const body = tradingBody(tool, input);
         let path = "/api/v1/orders";
         if (tool !== "create_order") {
+          if (!("expected_order" in input)) reject();
           const current = await readExpectedOrder(client, input.orderId);
           if (!isDeepStrictEqual(current, input.expected_order)) reject();
           path = `${orderPath(input.orderId)}/${tool === "modify_order" ? "modify" : "cancel"}`;
@@ -102,23 +104,26 @@ export function registerTradingTools(
         approval.beforeSend();
         // 일반 주문도 ticket 남은 시간을 금융 deadline 으로 넘긴다.
         const response = await client.financial("POST", path, body, approval);
+        const { result } = response;
+        if (!isObject(result)) throw new TossinvestError(UNKNOWN);
         // 정정·취소는 새 ID를 요구한다. 계약 위반 2xx도 재전송 없이 UNKNOWN이다.
         if (
           tool !== "create_order" &&
-          response.result.orderId === input.orderId
+          "orderId" in input &&
+          result.orderId === input.orderId
         )
           throw new TossinvestError(UNKNOWN);
-        const returned = response.result.clientOrderId;
+        const returned = result.clientOrderId;
         if (
           tool === "create_order" &&
           returned !== undefined &&
           returned !== null &&
-          returned !== input.clientOrderId
+          !("clientOrderId" in input && returned === input.clientOrderId)
         )
           throw new TossinvestError(UNKNOWN);
         // 서비스 부가 필드와 권한 원문을 결과에 싣지 않는다. 정정·취소의 새 ID는 보존한다.
         return {
-          orderId: response.result.orderId,
+          orderId: result.orderId,
           ...(tool === "create_order" && returned !== undefined
             ? { clientOrderId: returned }
             : {}),

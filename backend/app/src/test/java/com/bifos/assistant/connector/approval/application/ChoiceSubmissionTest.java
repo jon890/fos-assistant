@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -110,6 +111,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     SessionOwnerResolver owners;
     @Autowired
     SubtaskWaits waits;
+    @Autowired
+    BrowserWaitDemand demand;
     @Autowired
     WorkViews views;
     @Autowired
@@ -1501,6 +1504,25 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         limits.closeOverdue(clock.instant());
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("인증이 만료되고 브라우저를 다시 켠 뒤 다시 준비한 주문서의 금액이 올라도 확인하는 동안 브라우저를 끄지 않고, 일을 그만두면 기다리지 않는다")
+    void holdsRestartedBrowserWhileRaisedPriceWaits() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        clock.advance(Duration.ofMinutes(1));
+        now = clock.instant();
+        assertThat(demand.waiting(user.id(), now)).as("비서가 다시 준비하는 중").isFalse();
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+
+        assertThat(demand.waiting(user.id(), now)).as("오른 금액을 확인받는 중").isTrue();
+
+        jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+        assertThat(demand.waiting(user.id(), now)).as("그만둔 일").isFalse();
     }
 
 

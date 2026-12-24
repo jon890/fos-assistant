@@ -278,8 +278,8 @@ class ProactiveCheckLimitTest {
 
 
     @Test
-    @DisplayName("사용자가 중지로 멈추면 오류 코드 없이 STOPPED 와 멈춤 알림 줄이 남고 대기 줄이 멈춘다")
-    void holdsPendingMessagesWhenUserStops() throws InterruptedException {
+    @DisplayName("사용자가 중지로 멈추면 오류 코드 없이 STOPPED 와 멈춤 알림 줄이 남고, 보내기를 받지 않는 대화의 대기 줄은 보내지 않고 멈춘다")
+    void holdsPendingMessagesOfUnwritableRoomWhenUserStops() throws InterruptedException {
         CountDownLatch awaiting = new CountDownLatch(1);
         CountDownLatch stopReceived = new CountDownLatch(1);
         stub().onStop(runId -> stopReceived.countDown());
@@ -296,7 +296,7 @@ class ProactiveCheckLimitTest {
         PendingQueueFixtures.queue(pendingMessages, spotId(), PENDING_TEXT, false, Instant.now());
         // POST /api/v1/executions/{executionId}/stop 이 부르는 자리다.
         chat.stop(owner, turns.markOf(spotId()).executionId());
-        awaitIdle(spotId());
+        awaitUntil(() -> !turns.markOf(spotId()).running() && pendingMessages.read(spotId()).held(), "대기 줄이 멈춘다");
 
         ProactiveCheck check = onlyCheck();
         assertThat(check.status()).isEqualTo(CheckStatus.STOPPED);
