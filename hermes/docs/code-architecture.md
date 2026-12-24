@@ -31,7 +31,7 @@ Control Plane 이 기대는 Hermes 쪽 코드다. Hermes 에 설치하는 plugin
 plugin 폴더 바로 아래에 두는 것은 셋이다.
 
 - 실행기 `connector_launcher.py` 와 그것이 읽는 모듈. 실행기의 경로는 붙은 연결의 profile 설정에 저장된다.
-- Hermes 를 import 하는 모듈. 계약 테스트(`hermes/tests/contract/`)가 plugin 폴더 바로 아래의 파일만 읽는다.
+- Hermes 를 import 하는 모듈. 계약 테스트(`hermes/tests/contract/`)는 하위 폴더까지 읽어 어디에 두어도 선언에 없는 이름을 잡는다.
 - 바깥의 테스트와 기능 문서가 경로나 모듈 이름으로 읽는 모듈.
 
 플러그인 설치와 `policy_hook` 조회도 `fos-ctx` 의 하위 모듈까지 묶음과 비교한다.
