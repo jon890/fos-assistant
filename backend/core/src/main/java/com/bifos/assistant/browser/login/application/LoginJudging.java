@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.AccountItems;
+import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,21 +75,44 @@ public class LoginJudging {
      * 닿아도 보인 카드의 입력 칸이 지금 화면에 있으면 그 카드를 남긴다.
      *
      * @param tab 판단할 탭. 로그인 탭이 없으면 멈춘 탭이다
+     * @param form 판정 식이 읽은 화면. 읽지 못했으면 null 이다
      * @param after 넣거나 누른 뒤의 화면인가. 참이면 판정 식이 이미 화면이 그대로이기를 기다렸으니 1초를 다시 기다리지 않고 앞 카드도 돌려주지 않는다
      */
+    LoginCardState card(LoginEntry entry, String tab, LoginForm form, LoginCardState formState, boolean after) {
+        return judged(entry, tab, form, formState, digest -> judgedCard(entry, tab, digest, formState, after));
+    }
+
+
+    /** 판정 식으로 읽은 화면이 없는 {@link #card(LoginEntry, String, LoginForm, LoginCardState, boolean)} 이다. */
     LoginCardState card(LoginEntry entry, String tab, LoginCardState formState, boolean after) {
+        return card(entry, tab, null, formState, after);
+    }
+
+
+    /**
+     * 화면 요약을 읽어 {@code judge} 로 카드를 만든다. 카드에 보일 칸은 모두 여기를 거치므로, 옮겨 간 다른 사이트의 칸을 가리는 비교
+     * ({@link LoginCards#movedAway})도 여기서만 한다. 칸을 정한 화면의 호스트로 비교하고, 요약을 읽지 않았으면 판정 식이 읽은 화면의 호스트로 한다.
+     */
+    private LoginCardState judged(LoginEntry entry, String tab, LoginForm form, LoginCardState formState,
+        Function<LoginScreenDigest, LoginCardState> judge) {
+        String formHost = form == null ? null : form.host();
         if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
-            return formState;
+            return LoginCards.movedAway(entry, formHost, formState);
         }
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있다. 사람이 고를 답이 있어 요약을 읽지 않고 원격 화면으로 보인다
-            return unknown(entry, formState);
+            return LoginCards.movedAway(entry, formHost, unknown(entry, formState));
         }
         Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
         if (read.isEmpty()) {
-            return formState;
+            return LoginCards.movedAway(entry, formHost, formState);
         }
         LoginScreenDigest digest = entry.withDialog(read.get());
+        return LoginCards.movedAway(entry, digest.host(), judge.apply(digest));
+    }
+
+
+    private LoginCardState judgedCard(LoginEntry entry, String tab, LoginScreenDigest digest, LoginCardState formState, boolean after) {
         String print = printOf(entry, digest);
         // 앞서 실패한 화면이면 다시 판단한다. 정한 횟수까지 실패했으면 그 실패가 남아 큰 화면 열기다
         entry.judges.retry(print);
@@ -209,18 +234,12 @@ public class LoginJudging {
      * 화면 글이 그사이 바뀌었어도 적용한다. 지문이 같은 결과만 쓰면 판단하는 동안 글이 바뀌는 화면에서는 끝내 적용되지 않는다. 어느 답이든 누르기 차례와 탭이 같고
      * 지금도 같은 주소의 같은 문서일 때만 적용한다. 아니면 버리고 지금 화면을 다시 판단한다. 같은 문서 안의 확인은 {@link #applyFollowed} 가 한다.
      */
-    LoginCardState cardNow(LoginEntry entry, String tab, LoginCardState formState) {
-        if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
-            return formState;
-        }
-        if (entry.dialogOpen) {
-            return unknown(entry, formState);
-        }
-        Optional<LoginScreenDigest> read = elements.digest(entry.userId, tab);
-        if (read.isEmpty()) {
-            return formState;
-        }
-        LoginScreenDigest digest = entry.withDialog(read.get());
+    LoginCardState cardNow(LoginEntry entry, String tab, LoginForm form, LoginCardState formState) {
+        return judged(entry, tab, form, formState, digest -> followedCard(entry, tab, digest, formState));
+    }
+
+
+    private LoginCardState followedCard(LoginEntry entry, String tab, LoginScreenDigest digest, LoginCardState formState) {
         LoginEntry.StartedJudging started = entry.started;
         if (started != null && started.presses() == entry.presses && started.tab().equals(tab)) {
             Optional<JudgeSlot.Result> earlier = entry.judges.result(started.print());

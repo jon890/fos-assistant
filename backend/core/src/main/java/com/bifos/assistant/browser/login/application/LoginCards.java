@@ -599,9 +599,9 @@ public class LoginCards {
     }
 
 
-    /** 화면이 {@code site} 밖의 다른 등록 도메인이면 그 도메인이다. 화면을 읽지 못했거나 도메인을 정할 수 없으면 빈 값이다. */
-    static Optional<String> movedTo(LoginForm form, String site) {
-        return form == null || LoginSites.belongs(form.host(), site) ? Optional.empty() : LoginSites.site(form.host());
+    /** 화면의 호스트가 {@code site} 밖의 다른 등록 도메인이면 그 도메인이다. 화면을 읽지 못했거나({@code null}) 도메인을 정할 수 없으면 빈 값이다. */
+    static Optional<String> movedTo(String host, String site) {
+        return host == null || LoginSites.belongs(host, site) ? Optional.empty() : LoginSites.site(host);
     }
 
 
@@ -609,14 +609,16 @@ public class LoginCards {
      * 로그인 탭이 스스로 다른 사이트로 옮겨 가 낸 값을 넣지 않은 뒤의 카드면, 옮겨 간 사이트만 보이고 칸과 단추 없이 "화면 열기" 를 큰 단추로 둔다. 비서가
      * 요청한 로그인이 아니라 화면이 데려간 사이트라 카드로 값을 더 받지 않는다. 기록의 사이트는 바꾸지 않으므로 이 사이트 이름으로 온 제출도 넣지 않는다. 사람이
      * 단추나 화면을 눌러 까닭을 지운 뒤에도 탭이 그 사이트에 있으면 칸은 보이지 않고, 칸 없는 단계면 그 단계의 카드를 보인다. 탭이 원래 사이트로 돌아오면
-     * 받은 카드 그대로다.
+     * 받은 카드 그대로다. 칸을 정하는 {@link LoginJudging} 한 곳에서만 부른다.
+     *
+     * @param host 카드의 칸을 정한 화면의 호스트. 읽지 못했으면 null 이다
      */
-    static LoginCardState movedAway(LoginEntry entry, LoginForm form, LoginCardState state) {
-        if (entry.finished || state.step() == LoginStep.DONE || !entry.judgedTab().tab().equals(entry.working().tab())) {
+    static LoginCardState movedAway(LoginEntry entry, String host, LoginCardState state) {
+        if (entry.finished || entry.tab == null || state.step() == LoginStep.DONE || !entry.judgedTab().tab().equals(entry.working().tab())) {
             return state;
         }
-        Optional<String> moved = movedTo(form, entry.workingSite());
-        if (form != null && LoginSites.belongs(form.host(), entry.workingSite())) {
+        Optional<String> moved = movedTo(host, entry.workingSite());
+        if (host != null && LoginSites.belongs(host, entry.workingSite())) {
             entry.strayed = false;
         }
         entry.strayed |= entry.refusedReason != null && moved.isPresent();

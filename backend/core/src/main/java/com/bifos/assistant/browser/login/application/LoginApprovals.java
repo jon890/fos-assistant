@@ -205,7 +205,7 @@ public class LoginApprovals {
         LoginCardState offered = entry.provider != null || judged.form() == null ? state
             : cards.offer(entry.userId, entry.site, state, judged.form(), false, LoginJudging.providers(entry, entry.shown), true);
         // 앞서 본 판단은 승인 화면의 것이다. 다시 연 로그인 화면을 바로 판단해 그 화면의 단추로 선택지를 고른다
-        return judging.card(entry, entry.working().tab(), offered, true);
+        return judging.card(entry, entry.working().tab(), judged.form(), offered, true);
     }
 
 
@@ -280,7 +280,7 @@ public class LoginApprovals {
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         LoginCardState state = LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
-        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.judgedTab().tab(), state, true));
+        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.judgedTab().tab(), judged.form(), state, true));
     }
 
 

@@ -191,12 +191,13 @@ public class BrowserLogins {
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
         LoginCardState formState = offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(), entry.methodMissing) : state;
         String judgedTab = entry.judgedTab().tab();
-        state = judgeNow ? judging.cardNow(entry, judgedTab, formState) : judging.card(entry, judgedTab, formState, false);
+        state = judgeNow ? judging.cardNow(entry, judgedTab, judged.form(), formState)
+            : judging.card(entry, judgedTab, judged.form(), formState, false);
         // 판단이 간편 로그인을 원래 사이트로 돌려놓았으면 원격 화면의 제출 감지도 그 탭으로 옮긴다
         watchWorking(entry, false);
         LoginCardState card = judgedEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
-        return LoginCards.movedAway(entry, judged.form(), unpressed(entry, unfilled(entry, card)));
+        return unpressed(entry, unfilled(entry, card));
     }
 
 
@@ -433,7 +434,8 @@ public class BrowserLogins {
             ? driver.fill(userId, entry.working(), entry.progress, values, filledSite)
             : driver.fill(userId, entry.working(), entry.progress, values));
         entry.shown = null;
-        if (entry.submitting && !filled.submitted() && LoginCards.movedTo(filled.form(), filledSite).isPresent()) {
+        if (entry.submitting && !filled.submitted() && filled.form() != null
+            && LoginCards.movedTo(filled.form().host(), filledSite).isPresent()) {
             // 로그인 탭이 스스로 다른 등록 도메인으로 옮겨 가 넣기 경계가 거절했다. 첫 제출이 쥔 값도 새 사이트의 것이 아니다
             entry.refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
             entry.dropHeld();
@@ -491,7 +493,7 @@ public class BrowserLogins {
             }
             entry.forgetApproval();
         }
-        return LoginCards.movedAway(entry, judged.form(), unfilled(entry, applied(entry, judged)));
+        return unfilled(entry, applied(entry, judged));
     }
 
 
@@ -578,7 +580,7 @@ public class BrowserLogins {
         if (entry.finished) {
             return state;
         }
-        return judgedEnd(entry, judging.card(entry, entry.judgedTab().tab(), state, true));
+        return judgedEnd(entry, judging.card(entry, entry.judgedTab().tab(), judged.form(), state, true));
     }
 
 
@@ -731,7 +733,7 @@ public class BrowserLogins {
             entry.step = judged.step();
             // 사람이 화면을 돌려줬다. 이어 가는 단계에서는 판단이 고른 이어 가기 단추를 다시 누른다
             entry.screenHeld = false;
-            return judging.card(entry, entry.judgedTab().tab(), LoginCards.state(entry, judged.form()), true);
+            return judging.card(entry, entry.judgedTab().tab(), judged.form(), LoginCards.state(entry, judged.form()), true);
         } finally {
             entry.lock.unlock();
         }

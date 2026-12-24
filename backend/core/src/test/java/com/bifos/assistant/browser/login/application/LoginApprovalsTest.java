@@ -296,6 +296,32 @@ class LoginApprovalsTest {
 
 
     @Test
+    @DisplayName("다른 사이트로 옮겨 간 화면의 단추를 눌러 칸이 있는 화면이 나와도, 뒤 따라가기가 펼친 카드는 그 칸을 원래 사이트 이름으로 보이지 않는다")
+    void pressOnMovedAwayTabKeepsFieldsHidden() {
+        UUID key = UUID.randomUUID();
+        settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
+        String check = "https://sso.other-login.com/check";
+        String login = "https://sso.other-login.com/login";
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.HUMAN, form(check, 8), submitted()));
+        String id = shown(key, new LoginScreenDigest(check, "", 8, List.of(new LoginScreenDigest.Text(0, "확인해 주세요")), List.of(OTHER), List.of()),
+            approvalAnswer(OTHER)).approval().actions().getFirst().id();
+        logins.entry(OWNER, key).orElseThrow().refusedReason = LoginCardState.RefusedReason.SITE_CHANGED;
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).site()).isEqualTo("other-login.com");
+        doReturn(PressOutcome.PRESSED).when(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 8), OTHER);
+        when(driver.settle(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(login, 9, "username", "password"), submitted()));
+        screenShows(new LoginScreenDigest(login, "", 9, List.of(), loginDigest(9).elements(), List.of()), CREDENTIALS);
+
+        LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
+
+        verify(elements).attempt(OWNER, tab, new LoginScreenDigest.Doc(null, 8), OTHER);
+        assertThat(state.site()).isEqualTo("other-login.com");
+        assertThat(state.fields()).isEmpty();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
     @DisplayName("값을 넣지 않은 까닭이 붙은 사람 할 일 카드의 단추를 누르면, 누르기를 처리하는 동안 읽은 카드에도 옛 까닭이 다시 나오지 않는다")
     void pressedReasonDoesNotReturnWhileLocked() {
         UUID key = UUID.randomUUID();

@@ -2433,6 +2433,30 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("다른 사이트라 넣지 않은 뒤 화면을 열고 탭이 아직 그 사이트일 때 다 했어요를 누르면, 그 사이트의 칸을 원래 사이트 이름으로 보이지 않는다")
+    void doneOnMovedAwayTabKeepsFieldsHidden() throws Exception {
+        refusePress = true;
+        providers.method(OWNER, KEY, "STUCK", idOf(card(), LABEL));
+        card();
+        loginTabMovesTo(MOVED_LOGIN);
+        assertMovedAway(submitShownOn("example.com"));
+        logins.screen(OWNER, KEY, "STUCK");
+
+        LoginCardState done = logins.done(OWNER, KEY);
+
+        assertThat(done.refusedReason()).isNull();
+        assertThat(done.site()).isEqualTo("other-login.com");
+        assertThat(done.fields()).isEmpty();
+        assertThat(done.screen()).isEqualTo(LoginCardState.PRIMARY);
+
+        loginTabMovesTo(SITE_LOGIN);
+        LoginCardState back = logins.done(OWNER, KEY);
+        assertThat(back.site()).isEqualTo("example.com");
+        assertThat(back.fields()).containsExactly("username", "password");
+    }
+
+
+    @Test
     @DisplayName("다시 낸 값도 앞 사이트를 보이던 카드의 것이면 또 넣지 않고 까닭을 다시 알린다")
     void refusedReasonIsShownAgain() {
         refusedOnOtherSite();
