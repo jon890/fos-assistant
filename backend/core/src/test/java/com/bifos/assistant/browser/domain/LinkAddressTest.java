@@ -120,6 +120,16 @@ class LinkAddressTest {
         "https://shop.example.com/products?sort=price_asc&page=2",
         "https://shop.example.com/search?q=cup&sort=latest",
         "https://shop.example.com/category/gift-set",
+        "https://shop.example.com/products/gift-card-holder",
+        "https://shop.example.com/board/view/12345",
+        "https://shop.example.com/abc/483920",
+        "https://shop.example.com/x1/483920",
+        "https://blog.example.com/myhome/223456789012",
+        "https://product.example.com/detail/S000001234567",
+        "https://news.example.com/article/202612240001i",
+        "https://news.example.com/newsView/20261224501234",
+        "https://news.example.com/view/AKR20261224001234001",
+        "https://news.example.com/view/202612240001.html",
         "https://shop.example.com/products/samsung-galaxy-s24-ultra-12gb-256gb-5g",
         "https://shop.example.com/search?q=LG+27GP850+144Hz+1ms",
         "https://shop.example.com/search?q=LG%2027GP850%20144Hz%201ms",
@@ -173,6 +183,18 @@ class LinkAddressTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "https://shop.example.com/event/gift/AbC12345",
+        "https://shop.example.com/event/invite-qkzpwxrt",
+        "https://shop.example.com/event/invite-code-ab12c",
+        "https://shop.example.com/store/reset-password-xk3f9",
+        "https://shop.example.com/blog/confirm-email-xk3f9",
+        "https://shop.example.com/posts/share-link-ab12c",
+        "https://shop.example.com/event/gift-card-ab12c",
+        "https://shop.example.com/products/gift-card-ab12c",
+        "https://shop.example.com/products/reset-password-link",
+        "https://shop.example.com/redeem/QKZPWX42",
+        "https://shop.example.com/voucher/QKZPWX42",
+        "https://shop.example.com/welcome/AbCdEf12",
+        "https://shop.example.com/inquiry/483920",
         "https://shop.example.com/event/rsvp/483920",
         "https://shop.example.com/events/ticket/AB12CD34",
         "https://shop.example.com/event/coupon/AB12CD34",
@@ -202,7 +224,6 @@ class LinkAddressTest {
         "https://shop.example.com/signup/abc123def",
         "https://shop.example.com/services/T00000000/B00000000/abcdEFGHijklMNOPqrst",
         "https://shop.example.com/welcome/abc123def",
-        "https://shop.example.com/x1/483920",
         "https://shop.example.com/team/AbCdEfGh",
         "https://shop.example.com/products/123#access_token=abc",
         "https://shop.example.com/s/abcdefgh"})
@@ -225,12 +246,11 @@ class LinkAddressTest {
         "https://shop.example.com/trace/20261224000123",
         "https://shop.example.com/view.do?itemNo=20261224000123",
         "https://shop.example.com/products/20261224-0001234",
-        "https://shop.example.com/unknown/20261224000123",
         "https://shop.example.com/parcel/123456789012",
         "https://shop.example.com/acct/110123456789",
         "https://shop.example.com/customer/778899"})
-    @DisplayName("주문, 배송, 계좌, 고객 번호와 무엇의 번호인지 모르는 주소는 주지 않는다")
-    void withholdsUnknownNumber(String address) {
+    @DisplayName("주문, 배송, 계좌, 고객 번호와 상품 자리의 날짜로 시작하는 긴 번호는 주지 않는다")
+    void withholdsOrderNumber(String address) {
         assertThat(LinkAddress.shareable(address, false)).isEmpty();
     }
 

@@ -82,7 +82,7 @@ public final class LinkAddress {
             return Optional.empty();
         }
         try {
-            LinkPath path = LinkPath.of(List.of(decode(rawPath.replace("+", "%2B")).split("/")), publicHost(address), personalPage);
+            LinkPath path = LinkPath.of(List.of(decode(rawPath.replace("+", "%2B")).split("/")), personalPage);
             Query kept = Query.of(query, personalPage);
             // 경로 조각 뒤와 # 뒤의 값은 주소에서 떼므로, 화면을 정하는 값이면 다른 화면이 된다
             Query cut = Query.of(cutValues(fullPath, fragment), personalPage);
@@ -128,12 +128,6 @@ public final class LinkAddress {
         List<String> labels = List.of(WebHosts.host(address).split("\\."));
         return labels.stream().anyMatch(label -> !label.startsWith("xn--") && LinkPath.random(label))
             || (labels.size() > 2 && LinkPath.privateSegment(IDN.toUnicode(labels.getFirst())));
-    }
-
-
-    private static boolean publicHost(String address) {
-        List<String> labels = List.of(WebHosts.host(address).split("\\."));
-        return labels.stream().limit(Math.max(0, labels.size() - 2)).anyMatch(LinkPath::publicHost);
     }
 
 
