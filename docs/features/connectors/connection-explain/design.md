@@ -68,6 +68,6 @@
 | 사본이 남는 연결 | `ConnectionSecretCopiesTest` |
 | 카드와 연결 응답의 모양 | `WorkResponseContractTest`, `ChatWorkEnumContractTest`, `ConnectorConnectionControllerTest`, `ConnectorHandoffEndpointTest` |
 | 직접 뗀 연결이 목록에 생기고 다시 붙이면 없어진다 | `ConnectionAttachmentsTest`, `DelegationTargetsInstructionsTest` |
-| 상태마다 머리 글, 도구 묶기 | 웹 단위 테스트(PR2) |
-| 카드와 연결 화면이 두 폭에서 보인다 | 브라우저 테스트(PR2) |
+| 상태마다 머리 글, 도구 묶기, 문장 | 웹 `connection-explain.test.ts` |
+| 카드와 연결 화면이 두 폭에서 보인다 | 브라우저 `connection-explain.spec.ts`, `connection-card.spec.ts` |
 | 비서가 떨어진 연결을 사실대로 말한다 | 실제 모델로 세 번 이상 확인한다 |
