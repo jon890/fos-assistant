@@ -115,6 +115,9 @@ public class McpBrowserClicks {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
                 // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로 먼저 보낸다
+                if (root == null && (seen.read().paymentScreen() || seen.read().authenticationRequired()) && purchase.windowToFinish(caller)) {
+                    return McpBrowserActPlan.windowToFinish(resources);
+                }
                 if (root == null && purchase.paymentAuthentication(caller, seen)) {
                     return McpBrowserActPlan.verificationRequired(resources);
                 }

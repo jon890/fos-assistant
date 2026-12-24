@@ -241,6 +241,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /** 승인한 제출이 연 결제 창을 아직 마치지 않았으면 그 창을 마치는 방법이다. */
+    public Optional<String> paymentWindowNext(McpCaller caller) {
+        return purchase.windowToFinish(caller) ? Optional.of(resources.text(BrowserToolText.PURCHASE_WINDOW_READ)) : Optional.empty();
+    }
+
+
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
     public PaymentTabResult paymentTab(McpCaller caller, String requested) {
         Optional<Map<String, Object>> readOnly = screenHandoffScope(caller);
@@ -384,7 +390,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
-        if (DUE_ONLY.equals(read.paymentRule())) {
+        // 승인한 제출이 연 결제 창은 비서가 본인 정보를 넣거나 그 창을 넘겨 마친다. 주문 내역이나 일반 넘기기를 안내하면 그 단계를 건너뛴다
+        boolean window = root == null && (read.paymentScreen() || read.authenticationRequired()) && purchase.windowToFinish(caller);
+        if (window) {
+            body.put("message", resources.text(BrowserToolText.PURCHASE_WINDOW_READ));
+        } else if (DUE_ONLY.equals(read.paymentRule())) {
             body.put("message", dueScreenMessage(caller));
         } else if (read.paymentScreen()) {
             body.put("payment_handoff_required", true);
@@ -399,7 +409,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         purchase.remember(caller, screen);
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         boolean available = canUsePurchase && purchase.available(caller, screen);
-        if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
+        if (window) {
+            available = false;
+        } else if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
             body.put("payment_handoff_required", true);
             body.put("message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE));
             available = false;
@@ -524,7 +536,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         Map<String, Object> result = BrowserScreenTools.RULES.get(name).requiresWrite()
             ? refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action)) : afterRetryWait(caller, action);
-        return ACT.equals(name) || CLICK.equals(name) ? actPlan.withoutRepay(result, () -> purchase.checkingOrders(caller).isPresent()) : result;
+        return ACT.equals(name) || CLICK.equals(name) ? actPlan.withoutRepay(result, () -> purchase.checkingOrders(caller)) : result;
     }
 
 
@@ -598,6 +610,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             steps = requested;
             rebound = false;
+        }
+        if ((read.paymentScreen() || read.authenticationRequired()) && purchase.windowToFinish(caller)) {
+            return McpBrowserActPlan.windowToFinish(resources);
         }
         if (purchase.paymentAuthentication(caller, screen)) {
             return McpBrowserActPlan.verificationRequired(resources);
