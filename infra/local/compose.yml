@@ -244,6 +244,8 @@ services:
       ASSISTANT_TASKCATALOG_SUGGESTIONS_ENABLED: ${FOS_LOCAL_TASK_SUGGEST:-false}
       ASSISTANT_TASKCATALOG_SUGGESTIONS_DAYSTART: ${FOS_LOCAL_TASK_SUGGEST_DAY_START:-04:00}
       ASSISTANT_CHAT_PURGECRON: ${FOS_LOCAL_CHAT_PURGE_CRON:-20 * * * * *}
+      # models.dev 가격표 파일이다. Control Plane 이 기동한 뒤 받아 채운다. 받지 못해도 기동하고 금액만 비워 둔다
+      ASSISTANT_PRICING_CATALOG: /data/pricing/models-dev.json
       # 브라우저 컨테이너를 붙일 망은 슬롯마다 이름이 달라 real profile 대신 여기서 준다
       ASSISTANT_BROWSER_NETWORK: ${FOS_LOCAL_NETWORK}
     labels:
@@ -258,6 +260,8 @@ services:
       - ${FOS_LOCAL_STACK_HOME}/skills:/data/skills
       - ${FOS_LOCAL_STACK_HOME}/browser-profiles:/data/browser-profiles
       - ${FOS_LOCAL_STACK_HOME}/profile-keys:/data/profile-keys
+      # 가격표는 임시 파일의 이름을 바꿔 교체하므로 파일이 아니라 폴더를 쓸 수 있게 붙인다
+      - ${FOS_LOCAL_STACK_HOME}/pricing:/data/pricing
       - ${FOS_LOCAL_STACK_HOME}/quality-bundles:/data/quality-bundles:ro
     healthcheck:
       # JRE 이미지에 curl 이 없어 bash 로 묻는다

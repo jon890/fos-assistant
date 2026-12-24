@@ -547,36 +547,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/agents/{code}/tools
-    put:
-      tags:
-      - agent
-      operationId: write
-      parameters:
-      - name: code
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: common.yaml#/components/schemas/UpdateToolsetsRequest
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ToolsetsView
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: PUT /api/v1/agents/{code}/tools
   /api/v1/agents/{code}/tools/{name}/enabled:
     put:
       tags:

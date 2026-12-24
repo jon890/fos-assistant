@@ -57,21 +57,16 @@ async function createAgent(page: Page, visibility?: "GROUP"): Promise<string> {
  * 셸이 꺼진 에이전트의 붙이기 확인 창을 보려면 주인 API 로 셸 계열만 끈다.
  */
 async function disableShellTools(page: Page, code: string) {
-  const view = (await (
-    await page.request.get(`/api/agents/${code}/tools`)
-  ).json()) as AgentToolsView;
-  const shell = ["terminal", "file", "code_execution"];
-  const response = await page.request.put(`/api/agents/${code}/tools`, {
-    data: {
-      enabled: view.toolsets
-        .filter((tool) => tool.enabled && !shell.includes(tool.name))
-        .map((tool) => tool.name),
-    },
-  });
-  expect(
-    response.ok(),
-    `셸 계열을 끄지 못했다: ${response.status()}`,
-  ).toBeTruthy();
+  for (const name of ["terminal", "file", "code_execution"]) {
+    const response = await page.request.put(
+      `/api/agents/${code}/tools/${name}/enabled`,
+      { data: { enabled: false } },
+    );
+    expect(
+      response.ok(),
+      `${name} 도구를 끄지 못했다: ${response.status()}`,
+    ).toBeTruthy();
+  }
   const after = (await (
     await page.request.get(`/api/agents/${code}/tools`)
   ).json()) as AgentToolsView;

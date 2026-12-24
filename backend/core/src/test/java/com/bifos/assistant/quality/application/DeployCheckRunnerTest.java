@@ -160,7 +160,7 @@ class DeployCheckRunnerTest {
         UUID roomPublicId = UUID.randomUUID();
         Task task = mock(Task.class);
         when(task.publicId()).thenReturn(UUID.randomUUID());
-        when(tasks.create(any(), any())).thenReturn(new TaskDetail(task, null));
+        when(tasks.createForEvaluation(any(), any())).thenReturn(new TaskDetail(task, null));
         TaskRun run = mock(TaskRun.class);
         when(run.status()).thenReturn(TaskRunStatus.SUCCEEDED);
         when(run.executionId()).thenReturn(901L);
@@ -357,7 +357,7 @@ class DeployCheckRunnerTest {
         when(connection.atEnd(PROFILE)).thenReturn(true);
         Task task = mock(Task.class);
         when(task.publicId()).thenReturn(UUID.randomUUID());
-        when(tasks.create(any(), any())).thenReturn(new TaskDetail(task, null));
+        when(tasks.createForEvaluation(any(), any())).thenReturn(new TaskDetail(task, null));
         TaskRun fired = mock(TaskRun.class);
         when(fired.status()).thenReturn(TaskRunStatus.FAILED);
         when(fired.executionId()).thenReturn(901L);
