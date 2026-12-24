@@ -69,7 +69,7 @@ export function ConnectorLink({
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        "inline-flex min-w-0 items-center gap-1 rounded-sm text-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring",
+        "touch-area inline-flex min-w-0 items-center gap-1 rounded-sm text-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring",
         className,
       )}
     >
@@ -93,10 +93,10 @@ export function ConnectorDetailsFold({
       data-testid="connector-details"
       className={cn("min-w-0 text-sm", className)}
     >
-      <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      <summary className="touch-area w-fit cursor-pointer rounded-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
         자세히
       </summary>
-      <div className="mt-1 space-y-1">{children}</div>
+      <div className="mt-6 space-y-3 pb-3">{children}</div>
     </details>
   );
 }
@@ -124,7 +124,7 @@ export function ConnectorLinks({
   )
     return null;
   return (
-    <div className={cn("flex min-w-0 flex-wrap gap-x-3 gap-y-1", className)}>
+    <div className={cn("flex min-w-0 flex-wrap gap-x-3 gap-y-6", className)}>
       <ConnectorLink
         link={connector?.link}
         title={title}

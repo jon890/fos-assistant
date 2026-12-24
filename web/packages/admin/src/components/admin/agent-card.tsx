@@ -35,7 +35,7 @@ export function AgentCard({ agent, currentUserId }: Props) {
       <Link
         prefetch={false}
         href={`/admin/agents/${agent.code}`}
-        className="mt-3 inline-block text-sm text-foreground underline underline-offset-4"
+        className="touch-area mt-3 inline-block text-sm text-foreground underline underline-offset-4"
       >
         상세 보기
       </Link>

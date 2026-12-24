@@ -145,6 +145,21 @@ public class TaskSuggestResults {
     }
 
 
+    /** 번호로 비서 제안 줄을 찾는다. */
+    public Optional<ProactiveCheck> find(Long checkId) {
+        return checks.findById(checkId).filter(check -> check.trigger() == CheckTrigger.TASK_SUGGEST);
+    }
+
+
+    /**
+     * 그 사용자의 끝난 비서 제안 줄을 지운다. 평가 전용 사용자의 발화가 하루 한 번 제한과 앞 평가가 남긴 지난 제안에 걸리지 않게, 부르는 쪽이 평가 사용자인지 확인하고
+     * 쓴다.
+     */
+    public void forgetEnded(Long userId) {
+        transactions.executeWithoutResult(status -> checks.deleteEndedOfUser(userId, CheckTrigger.TASK_SUGGEST, CheckStatus.RUNNING));
+    }
+
+
     /** 그 사용자가 그 하루에 이미 돌고 있거나 결과를 낸 비서 제안 줄을 가졌는가. 여는 자리의 잠금 안에서 부른다. 실패한 줄은 세지 않아 다시 연다. */
     boolean taken(Long userId, Instant dayStart) {
         return since(userId, dayStart).stream().anyMatch(check -> check.status() == CheckStatus.RUNNING

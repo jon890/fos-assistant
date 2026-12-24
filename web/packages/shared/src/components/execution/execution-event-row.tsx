@@ -124,7 +124,7 @@ export function ExecutionEventRow({
           data-testid="activity-raw"
           className="min-w-0 text-xs text-muted-foreground"
         >
-          <summary className="cursor-pointer">원본 보기</summary>
+          <summary className="touch-area cursor-pointer">원본 보기</summary>
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-sm bg-muted p-2 font-mono text-xs">
             {`${row.toolName ?? "도구"}\n${row.detail}`}
           </pre>

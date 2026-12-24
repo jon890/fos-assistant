@@ -174,7 +174,7 @@ function EventWatchItem({
           <Link
             prefetch={false}
             href="/connections"
-            className="underline underline-offset-4"
+            className="touch-area underline underline-offset-4"
           >
             외부 서비스 연결
           </Link>
