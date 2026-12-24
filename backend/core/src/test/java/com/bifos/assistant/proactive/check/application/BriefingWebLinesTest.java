@@ -222,6 +222,40 @@ class BriefingWebLinesTest {
 
 
     @Test
+    @DisplayName("멈춘 일과 이름이 빈 로그인 안내가 한 목록에 있어도 서비스 이름을 채우고 멈춘 일은 한 번만 남긴다")
+    void unnamedLoginKeepsStopOnce() {
+        String answer = """
+            <result title="오늘">
+            <item resume="r1" note="날짜를 기다려요">여행 날짜 정하기</item>
+            <item login="w1"></item>
+            </result>""";
+
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN), List.of("r1"), "");
+
+        assertThat(AnswerBlocks.blocks(applied.answer())).singleElement().satisfies(block -> {
+            assertThat(block.result().items()).extracting(AnswerBlocks.ResultItem::label).containsExactly("여행 날짜 정하기", "달력");
+            assertThat(block.result().items()).extracting(item -> item.attributes().get("resume")).containsExactly("r1", "r2");
+        });
+    }
+
+
+    @Test
+    @DisplayName("이름이 빈 다른 줄 때문에 목록을 읽지 못해도 멈춘 일과 로그인 안내는 새 목록에 한 번씩만 남긴다")
+    void brokenBlockKeepsStopOnce() {
+        String answer = """
+            <result title="오늘">
+            <item resume="r1" note="날짜를 기다려요">여행 날짜 정하기</item>
+            <item login="w1"></item>
+            <item note="이름 없는 줄"></item>
+            </result>""";
+
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN), List.of("r1"), "");
+
+        assertThat(applied.answer()).containsOnlyOnce("resume=\"r1\"").containsOnlyOnce("resume=\"r2\"");
+    }
+
+
+    @Test
     @DisplayName("답이 비었거나 [SILENT] 여도 로그인 줄이나 읽지 못한 줄이 있으면 정해 둔 첫 줄과 블록으로 답을 만든다")
     void silentAnswerStillCarriesLines() {
         Applied applied = apply("[SILENT]", List.of(NEWS_FAILED), List.of(), "날씨: 맑음");
