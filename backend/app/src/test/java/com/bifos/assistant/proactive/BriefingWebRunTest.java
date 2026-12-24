@@ -1,6 +1,8 @@
 package com.bifos.assistant.proactive;
 
+import com.bifos.assistant.mcp.application.dto.PaymentIdentityCall;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.payment.application.McpPaymentIdentityTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -112,6 +114,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
     BrowserToolAccess toolAccess;
     @Autowired
     McpPaymentTools paymentTools;
+    @Autowired
+    McpPaymentIdentityTool paymentIdentity;
 
     @Autowired
     NotificationRepository notifications;
@@ -411,6 +415,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         // 읽기만 하는 이어 가기는 화면 넘기기로 사람에게 조작을 부탁하지 않는다
         assertThat(String.valueOf(paymentTools.screen(caller(next.id()), "identity", "current", null, null))).contains("read_only");
         assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.ORDER_SHEET, null))).contains("읽기만 하는 일이라");
+        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.VERIFY, null))).as("맡긴 구매의 인증 넘기기").contains("read_only");
+        assertThat(String.valueOf(paymentIdentity.call(caller(next.id()), new PaymentIdentityCall(List.of(), "", false)))).as("본인 정보 준비").contains("read_only");
 
         // 보통 turn 에서 이어 가는 turn 은 범위가 없다
         AgentExecution plain = continuedRun(read);

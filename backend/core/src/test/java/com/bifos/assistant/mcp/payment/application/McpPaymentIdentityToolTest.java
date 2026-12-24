@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.PaymentWindow;
@@ -29,6 +30,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -95,6 +97,17 @@ class McpPaymentIdentityToolTest {
         assertThat(call("{}")).contains("identity_requested", "제출하지 않고");
         assertThat(call("{}")).as("사람이 카드를 닫았다").contains("unavailable", "handoff=true");
         verify(purchase, never()).identityReady(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("읽기만 하는 일이면 구매를 승인받았는지 보기 전에 읽기 전용 거절을 돌려준다")
+    void readOnlyRefusalComesFirst() {
+        when(browser.screenHandoffScope(caller)).thenReturn(Optional.of(Map.of("status", "read_only")));
+        when(purchase.usesChoice(caller)).thenReturn(false);
+        assertThat(call("{}")).contains("read_only");
+        assertThat(call(FILL)).contains("read_only");
+        verifyNoInteractions(identities, requests);
     }
 
 

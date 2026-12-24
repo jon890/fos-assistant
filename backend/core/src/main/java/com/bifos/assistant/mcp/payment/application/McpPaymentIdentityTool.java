@@ -76,12 +76,12 @@ public class McpPaymentIdentityTool {
 
 
     public Map<String, Object> call(McpCaller caller, PaymentIdentityCall call) {
-        if (!purchase.usesChoice(caller) || !purchase.attended(caller)) {
-            return refused("마지막 선택 카드로 구매를 승인받은 일에서만 쓴다.");
-        }
         Optional<Map<String, Object>> readOnly = browser.screenHandoffScope(caller);
         if (readOnly.isPresent()) {
             return readOnly.get();
+        }
+        if (!purchase.usesChoice(caller) || !purchase.attended(caller)) {
+            return refused("마지막 선택 카드로 구매를 승인받은 일에서만 쓴다.");
         }
         return call.handoff() || !call.fields().isEmpty() ? onWindow(caller, call) : prepare(caller);
     }
