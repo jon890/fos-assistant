@@ -179,6 +179,14 @@ export async function openAppearance(page: Page): Promise<Locator> {
   return main;
 }
 
+/** 웹을 거치지 않고 계정의 팩을 바꾼다. 웹이 모르는 이름도 저장할 수 있다. */
+export async function saveAccountThemePack(email: string, themePack: string) {
+  const response = await controlPlane(email, "PUT", "me/theme-pack", {
+    themePack,
+  });
+  expect(response.status, "계정의 팩을 바꾸지 못했다").toBe(200);
+}
+
 /** 모서리가 지금 팩의 그 크기인지 본다. 값은 팩마다 달라 숫자로 적지 않는다. */
 export async function expectCorner(
   target: Locator,
