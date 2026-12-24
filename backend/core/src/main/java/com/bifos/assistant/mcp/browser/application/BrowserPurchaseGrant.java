@@ -145,7 +145,7 @@ public class BrowserPurchaseGrant {
         }
         ledAway.remove(execution);
         windowsClaimed.remove(execution);
-        payments.put(execution, new SubmittedPayment(prepared == null ? LoginSites.site(sheet.read().site()).orElse("") : prepared, grant.tab(),
+        payments.put(execution, new SubmittedPayment(caller.browserKey(), prepared == null ? LoginSites.site(sheet.read().site()).orElse("") : prepared, grant.tab(),
             sheet.documentOpened(), sheet.read().site(), openedTab == null ? grant.tab() : openedTab, tabsBefore, grant.since()));
         if (payments.size() > 1024) {
             Long oldest = payments.keySet().iterator().next();
@@ -157,13 +157,15 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 이 실행이 보낸 제출이다. 사용자나 맡은 일이 다르면 빈 값이라 다른 사람이나 다른 하위 작업의 결제 창에 값을 넣지 못한다. */
+    private synchronized Optional<SubmittedPayment> submitted(McpCaller caller) {
+        return Optional.ofNullable(payments.get(caller.executionId())).filter(payment -> payment.browser().equals(caller.browserKey()));
+    }
+
+
     /** 이 실행의 승인한 제출이 결과를 기다리는 중이면 그 제출이다. */
     private Optional<SubmittedPayment> waitingPayment(McpCaller caller) {
-        SubmittedPayment payment;
-        synchronized (this) {
-            payment = payments.get(caller.executionId());
-        }
-        return Optional.ofNullable(payment).filter(each -> usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution()));
+        return submitted(caller).filter(each -> usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution()));
     }
 
 
@@ -194,8 +196,7 @@ public class BrowserPurchaseGrant {
      * @return 본인 정보를 저장한 사이트. 다른 호출이 이미 잡았거나 창을 마쳤으면 빈 값이다
      */
     public synchronized Optional<String> claimPaymentWindow(McpCaller caller) {
-        SubmittedPayment payment = payments.get(caller.executionId());
-        return payment != null && windowsClaimed.add(caller.executionId()) ? Optional.of(payment.identitySite()) : Optional.empty();
+        return submitted(caller).filter(payment -> windowsClaimed.add(caller.executionId())).map(SubmittedPayment::identitySite);
     }
 
 
@@ -544,6 +545,8 @@ public class BrowserPurchaseGrant {
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return pageChanged();
         }
+        // 제출을 기록하기 전에 읽는다. 여기서 실패하면 누르지 않았고 기록도 남지 않는다
+        Set<String> tabsBefore = tabs.tabIds(caller.browserKey()).orElse(null);
         Optional<PurchaseSubmissions.Claim> claim;
         try {
             claim = submissions.claim(caller.originExecution(), grant, order);
@@ -558,7 +561,6 @@ public class BrowserPurchaseGrant {
         boolean fillable = false;
         PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
-        Set<String> tabsBefore = tabs.tabIds(caller.browserKey()).orElse(null);
         try {
             PageActResult result;
             try {

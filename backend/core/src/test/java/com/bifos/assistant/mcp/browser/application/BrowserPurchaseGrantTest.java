@@ -1175,6 +1175,76 @@ class BrowserPurchaseGrantTest {
     }
 
 
+    @Test
+    @DisplayName("제출 기록은 그 사용자와 맡은 일의 것이라, 다른 사람이나 다른 하위 작업의 호출은 결제 창을 채울 차례를 받지 못한다")
+    void submittedPaymentBelongsToUserAndWork() {
+        var execution = mock(AgentExecution.class);
+        var submissions = mock(PurchaseSubmissions.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var acts = mock(BrowserPageActs.class);
+        var tabs = mock(BrowserTabControl.class);
+        var caller = clickCaller(execution);
+        BrowserKey browserKey = caller.browserKey();
+        var otherWork = mock(AgentExecution.class);
+        when(otherWork.subtaskId()).thenReturn(5L);
+        var otherTask = clickCaller(otherWork);
+        var otherUser = new McpCaller(new CurrentUser(8L, "other@example.com", "다른 사람", 1L, UserRole.MEMBER), execution, new McpCallContext("root", "root", "call"));
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
+        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
+        when(preparation.usesChoice(any())).thenReturn(true);
+        when(preparation.registered(execution)).thenReturn(true);
+        when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
+        when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
+        when(tabs.tabIds(browserKey)).thenReturn(Optional.of(Set.of("T1")));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
+        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(new PurchaseSubmissions.Claim(1L, UUID.randomUUID())));
+        when(acts.assigned(eq(browserKey), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", null));
+        var sheet = paymentScreen("shop.example.com", "S1", "1");
+        var moved = paymentScreen("pay.example.org", "S2", "2");
+        gate.remember(caller, sheet);
+        gate.submit(caller, PageActScreen.seen(sheet, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> sheet);
+        when(submissions.awaitingResult(any())).thenReturn(true);
+
+        assertThat(otherTask.executionId()).as("실행 번호가 같아도 가린다").isEqualTo(caller.executionId());
+        for (var other : List.of(otherTask, otherUser)) {
+            assertThat(gate.submittedTab(other, "T1")).isFalse();
+            assertThat(gate.paymentDocument(other, moved)).isEmpty();
+            assertThat(gate.claimPaymentWindow(other)).isEmpty();
+        }
+        assertThat(gate.paymentDocument(caller, moved)).contains("example.com");
+        assertThat(gate.claimPaymentWindow(caller)).as("다른 호출이 차례를 쓰지 않았다").contains("example.com");
+    }
+
+
+    @Test
+    @DisplayName("누르기 전의 탭을 읽다 실패하면 제출을 기록하지 않고 결제 단추도 누르지 않는다")
+    void failedTabReadLeavesNoSubmission() {
+        var execution = mock(AgentExecution.class);
+        var submissions = mock(PurchaseSubmissions.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var acts = mock(BrowserPageActs.class);
+        var tabs = mock(BrowserTabControl.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "영화", "극장", List.of(), List.of(), 1, 0, "토스페이", null, 1000, 1000, true);
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
+        when(tabs.screenSince(any())).thenReturn(Optional.of(Instant.EPOCH));
+        when(tabs.tabIds(any())).thenThrow(new IllegalStateException("browser lookup failed"));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean()))
+            .thenReturn(Optional.of(new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1")));
+        var sheet = paymentScreen("shop.example.com", "S1", "1");
+        gate.remember(caller, sheet);
+
+        assertThatThrownBy(() -> gate.submit(caller, PageActScreen.seen(sheet, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> sheet))
+            .isInstanceOf(IllegalStateException.class);
+
+        verify(submissions, never()).claim(any(), any(), any());
+        verifyNoInteractions(acts);
+    }
+
+
     private static ScreenRead paymentScreen(String site, String document, String opened) {
         return new ScreenRead("T1", new PageRead(PageReadStatus.OK, site, "화면", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true),

@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.browser.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.time.Instant;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -16,7 +17,7 @@ class SubmittedPaymentTest {
 
 
     private static SubmittedPayment submitted(String openedTab, Set<String> before) {
-        return new SubmittedPayment("shop-example.com", "SHEET", "1", SHOP, openedTab == null ? "SHEET" : openedTab, before, SINCE);
+        return new SubmittedPayment(BrowserKeys.browser(7L), "shop-example.com", "SHEET", "1", SHOP, openedTab == null ? "SHEET" : openedTab, before, SINCE);
     }
 
 
