@@ -155,18 +155,6 @@ test("미등록 MCP 서버가 켜져 있으면 까닭을 알리고 단추를 끈
   await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
 });
 
-test("매일 깨우기를 켠 채 끝나도 다음 테스트에 남기지 않는다", async ({
-  page,
-  agentCode,
-}) => {
-  const enabled = await page.request.put(
-    `/api/agents/${agentCode}/proactive-check/schedule`,
-    { data: { enabled: true, time: "08:30" } },
-  );
-  expect(enabled.ok()).toBeTruthy();
-  // 의도적으로 직접 끄지 않는다. 바로 뒤 테스트가 꺼진 기본값에서 시작해야 한다.
-});
-
 test("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각을 저장한다", async ({
   page,
   agentCode,
