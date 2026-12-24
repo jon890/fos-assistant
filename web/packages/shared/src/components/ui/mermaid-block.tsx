@@ -62,6 +62,7 @@ function ExpandableDiagram({ id, svg }: { id: string; svg: string }) {
           type="button"
           data-testid="mermaid-diagram"
           aria-label="그림 크게 보기"
+          // oxlint-disable-next-line fos/theme-colors -- 그림은 어두운 테마에서도 흰 바탕에 그린다(dev-overview 스펙 DECISION16)
           className="my-3 block w-full cursor-zoom-in overflow-x-auto rounded-md border border-border bg-white p-3 text-left"
           // mermaid 가 strict 로 정리한 SVG 다.
           dangerouslySetInnerHTML={{ __html: svg }}
@@ -74,6 +75,7 @@ function ExpandableDiagram({ id, svg }: { id: string; svg: string }) {
         className="flex h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col gap-2 sm:max-w-none"
       >
         <DialogTitle className="pr-10">그림 크게 보기</DialogTitle>
+        {/* oxlint-disable-next-line fos/theme-colors -- 그림은 어두운 테마에서도 흰 바탕에 그린다(dev-overview 스펙 DECISION16) */}
         <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-white p-3">
           <div
             ref={naturalSize}
@@ -129,6 +131,7 @@ export function MermaidBlock({
     return (
       <div
         data-testid="mermaid-diagram"
+        // oxlint-disable-next-line fos/theme-colors -- 그림은 어두운 테마에서도 흰 바탕에 그린다(dev-overview 스펙 DECISION16)
         className="my-3 overflow-x-auto rounded-md border border-border bg-white p-3"
         // mermaid 가 strict 로 정리한 SVG 다.
         dangerouslySetInnerHTML={{ __html: state.svg }}
