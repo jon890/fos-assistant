@@ -42,6 +42,8 @@ function fixture() {
   }
   // 저장소의 파일을 그대로 가리켜 컴파일 캐시를 함께 쓴다. check-local.ts 는 링크를 풀지 않은 경로로 임시 폴더를 root 로 본다.
   mkdirSync(join(root, "scripts/dev"), { recursive: true });
+  // --fast 의 lint 테스트가 바뀐 파일을 두고, oxlint 대역이 저장소 root 에서 불렸는지 보는 폴더다.
+  mkdirSync(join(root, "scripts/ci"));
   symlinkSync(
     join(repo, "scripts/dev/check-local.ts"),
     join(root, "scripts/dev/check-local.ts"),
