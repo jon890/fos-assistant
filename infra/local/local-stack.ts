@@ -1352,7 +1352,7 @@ export function envText(values: Record<string, string>): string {
  * 에이전트 profile 하나의 agent.log 에서 Control Plane MCP(fos-assistant) 연결의 마지막 상태를 읽는다.
  * 쉬게 두는 줄은 "parking" 을 쓰고, 다시 붙은 줄은 "revived", 붙은 줄은 "(<전송>): registered N tool(s)" 다.
  * 0개로 붙은 줄과 연결 실패 줄은 붙지 않은 것이다. 기록에 그 서버 줄이 없으면 unknown 이다.
- * 로그 문구는 hermes/tests/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
+ * 로그 문구는 hermes/tests/contract/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
  */
 export function fosMcpState(log: string): "connected" | "down" | "unknown" {
   let state: "connected" | "down" | "unknown" = "unknown";

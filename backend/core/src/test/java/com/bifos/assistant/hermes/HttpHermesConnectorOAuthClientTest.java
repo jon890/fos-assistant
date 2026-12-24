@@ -54,7 +54,7 @@ class HttpHermesConnectorOAuthClientTest {
         {"vault":"c1","connector":"demo-notes","client_id":"Iv1.example","client_secret":"client-secret-example",
         "refresh_token":"refresh-token-example"}
         """;
-    private static final Path FIXTURES = Path.of("../hermes/tests/fixtures/connector-oauth");
+    private static final Path FIXTURES = Path.of("../hermes/plugins/dashboard-profile-api/tests/fixtures/connector-oauth");
     private HttpHermesConnectorOAuthClient client;
     private MockRestServiceServer server;
 
