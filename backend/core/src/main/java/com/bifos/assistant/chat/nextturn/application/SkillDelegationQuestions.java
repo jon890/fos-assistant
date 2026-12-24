@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.SkillDelegationQuestion;
@@ -13,6 +14,7 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,7 +78,9 @@ public class SkillDelegationQuestions {
         List<ChatMessage> saved = transactions.execute(status -> {
             ChatMessage line = messages.save(ChatMessage.fromSystem(conversation.id(), notice, clock.instant()));
             conversationWriter.fillTitleIfBlank(conversation, titleFrom(text));
-            ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, clock.instant()));
+            Instant savedAt = clock.instant();
+            ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, savedAt)
+                .withSentParts(SentParts.ofServer(text, savedAt)));
             conversationWriter.resetAutoTurns(conversation.id());
             return List.of(line, question);
         });

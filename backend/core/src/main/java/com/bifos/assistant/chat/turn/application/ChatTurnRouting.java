@@ -17,6 +17,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
@@ -289,7 +290,8 @@ class ChatTurnRouting {
                 Instant savedAt = clock.instant();
                 ChatMessage line = messages.save(ChatMessage.fromSystem(conversation.id(), scheduled.notice(), savedAt));
                 fillBlankTitle(conversation, text);
-                ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, savedAt));
+                ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), text, savedAt)
+                    .withSentParts(SentParts.ofServer(text, savedAt)));
                 conversationWriter.resetAutoTurns(conversation.id());
                 return List.of(line, question);
             });

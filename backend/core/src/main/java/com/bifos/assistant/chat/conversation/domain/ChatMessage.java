@@ -14,6 +14,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.time.Instant;
+import java.util.List;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 
@@ -163,6 +164,16 @@ public class ChatMessage {
             plain = opened;
         }
         return opened;
+    }
+
+
+    /** 사용자가 직접 쓴 글이다. 단추나 서버가 대신 넣은 글, 풀지 못한 글, 빈 글은 뺀다. 다른 역할의 메시지는 빈 목록이다. */
+    public List<String> typed() {
+        String text = content();
+        if (role != MessageRole.USER || UNREADABLE_CONTENT.equals(text)) {
+            return List.of();
+        }
+        return (sentParts == null ? List.of(text) : sentParts.typed(text)).stream().filter(part -> !part.isBlank()).toList();
     }
 
 

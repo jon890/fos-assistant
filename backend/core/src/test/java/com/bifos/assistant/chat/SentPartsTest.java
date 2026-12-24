@@ -2,6 +2,7 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
@@ -157,5 +158,28 @@ class SentPartsTest {
         assertThat(encoded).startsWith("{\"version\":1,").contains("\"line\":\"CARRIED_OVER\"");
         assertThat(SentParts.decode(encoded)).isEqualTo(parts);
         assertThat(SentParts.decode(encoded.replace("CARRIED_OVER", "NEW_LINE")).parts().getFirst().line()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("서버가 대신 남긴 글이라는 표시는 저장해도 남고, 그 글은 사용자가 직접 쓴 글이 아니다")
+    void keepsServerMark() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts parts = SentParts.decode(SentParts.ofServer("예약한 지시", at).encode());
+
+        assertThat(parts.byServer()).isTrue();
+        assertThat(ChatMessage.fromUser(1L, 2L, "예약한 지시", at).withSentParts(parts).typed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("직접 쓴 글에는 단추가 넣은 조각이 빠지고, 단추 조각이 있는데 경계가 어긋나면 비어 있다")
+    void keepsOnlyTypedParts() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts mixed = new SentParts(List.of(new SentParts.Part(1L, 4, at), new SentParts.Part(2L, 4, at, null, new ResumeRef(1L, "r1"))));
+
+        assertThat(ChatMessage.fromUser(1L, 2L, "직접 씀\n\n이어 해", at).withSentParts(mixed).typed()).containsExactly("직접 씀");
+        assertThat(ChatMessage.fromUser(1L, 2L, "경계가 어긋난 글", at).withSentParts(mixed).typed()).isEmpty();
+        assertThat(ChatMessage.fromUser(1L, 2L, "경계 없는 글", at).typed()).containsExactly("경계 없는 글");
     }
 }

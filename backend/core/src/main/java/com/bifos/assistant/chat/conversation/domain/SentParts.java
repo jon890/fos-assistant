@@ -7,6 +7,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.IntStream;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -21,17 +22,18 @@ import tools.jackson.databind.json.JsonMapper;
  * 칸이 없는 것으로 읽는다. 본문이 따로 있어 오류로 올려 이력을 못 읽게 하지 않는다.
  *
  * <p>제출하지 않고 멈춘 앞 질문을 잇는 후속 요청이면 {@code parts} 옆에 {@code stoppedQuestion} 이 더 있다. 다시 시도의 실행 입력에만 쓰고 화면에는
- * 보내지 않는다.
+ * 보내지 않는다. 서버가 사용자 대신 남긴 메시지면 {@code byServer} 가 더 있다.
  *
  * @param parts 대기 줄 순서다. 비지 않는다
  * @param stoppedQuestion 이 메시지가 잇는 멈춘 앞 질문. 없으면 null 이다
+ * @param byServer 예약 작업의 지시나 상품 고르기 카드의 글처럼 서버가 사용자 대신 남긴 메시지인가. 화면에는 보내지 않는다
  */
-public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
+public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, boolean byServer) {
+
 
     static final int VERSION = 1;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-
 
     public SentParts {
         parts = List.copyOf(parts);
@@ -41,13 +43,18 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
     }
 
 
+    public SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
+        this(parts, stoppedQuestion, false);
+    }
+
+
     public SentParts(List<Part> parts) {
         this(parts, null);
     }
 
 
     public SentParts withStoppedQuestion(StoppedQuestionRef value) {
-        return new SentParts(parts, value);
+        return new SentParts(parts, value, byServer);
     }
 
 
@@ -84,12 +91,37 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
         public Part(long pendingId, int length, Instant sentAt) {
             this(pendingId, length, sentAt, null, null);
         }
+
+
+        /** 사용자가 쓴 글이 아니라 단추가 대신 넣은 글인가. */
+        boolean pressed() {
+            return resume != null || Boolean.TRUE.equals(card);
+        }
     }
 
 
     /** 대기 줄을 거치지 않고 바로 보낸 카드 이어 가기 글의 경계다. 대기 번호가 없어 0 이다. */
     public static SentParts ofCard(String content, Instant sentAt) {
         return new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, true)));
+    }
+
+
+    /** 서버가 사용자 대신 남긴 메시지의 경계다. 화면은 지금처럼 그 글을 그린다. */
+    public static SentParts ofServer(String content, Instant sentAt) {
+        return new SentParts(List.of(new Part(0L, content.length(), sentAt)), null, true);
+    }
+
+
+    /** 사용자가 직접 쓴 글이다. 단추가 대신 넣은 조각과 서버가 남긴 글은 뺀다. 그런 조각이 있는데 본문과 경계가 맞지 않으면 빈 목록이다. */
+    List<String> typed(String content) {
+        if (byServer) {
+            return List.of();
+        }
+        if (parts.stream().noneMatch(Part::pressed)) {
+            return List.of(content);
+        }
+        List<PartReply> bubbles = bubbles(content);
+        return IntStream.range(0, bubbles.size()).filter(index -> !parts.get(index).pressed()).mapToObj(index -> bubbles.get(index).text()).toList();
     }
 
 
@@ -163,7 +195,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
                 part.line() == null ? null : part.line().name(), part.card()))
             .toList();
-        return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion));
+        return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion, byServer ? true : null));
     }
 
 
@@ -181,7 +213,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
                     ResumeRef.readable(part.resume()), lineOf(part.line()), part.card()))
-                .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()));
+                .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()), Boolean.TRUE.equals(stored.byServer()));
         } catch (JacksonException | DateTimeParseException ex) {
             return null;
         }
@@ -203,7 +235,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion) {
 
     /** 저장하는 JSON 의 모양이다. 칸 이름이 저장되므로 바꾸려면 버전을 올린다. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record Stored(Integer version, List<StoredPart> parts, StoppedQuestionRef stoppedQuestion) {
+    private record Stored(Integer version, List<StoredPart> parts, StoppedQuestionRef stoppedQuestion, Boolean byServer) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
