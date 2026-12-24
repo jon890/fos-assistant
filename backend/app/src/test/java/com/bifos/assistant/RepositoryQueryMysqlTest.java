@@ -32,12 +32,18 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.zaxxer.hikari.HikariDataSource;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.TimeZone;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,8 +52,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.repository.Repository;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Flyway 로 만든 실제 MySQL 스키마에서 모든 저장소 쿼리를 한 번씩 실행한다.
@@ -212,6 +220,60 @@ class RepositoryQueryMysqlTest {
             new TurnCounts(execution.id(), root, 2, 2, 2), new TurnCounts(execution.id(), child, 1, 1, null));
         store.clear(quality.id());
         assertThat(store.coverage(quality.id(), prefix).received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한국 시간대의 JVM 에서 새로 연 MySQL 연결로도 품질 평가의 호출 시각에 돌던 루트 실행을 찾는다")
+    void findsQualityRootExecutionInSeoulTimeZone() {
+        Instant started = Instant.parse("2026-12-01T00:00:00Z");
+        String profile = "quality-mysql-seoul";
+        String root = RunSession.newQualitySessionId(UUID.randomUUID());
+
+        inSeoulWithNewConnections(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            // 드라이버가 정말 한국 시간대로 바꾸는 연결인지 먼저 본다. 아니면 아래 조회는 결함이 있어도 통과한다.
+            assertThat(context.getBean(JdbcClient.class).sql("select cast(? as char)").param(Timestamp.from(started))
+                .query(String.class).single()).as("드라이버가 바꾼 시각").startsWith("2026-12-01 09:00:00");
+
+            AppUserRepository users = context.getBean(AppUserRepository.class);
+            AppUser user = users.saveAndFlush(AppUser.of("quality-seoul@example.test", "평가 사용자", 1L, UserRole.MEMBER));
+            users.markEvaluation(user.id(), started);
+            AgentExecution execution = context.getBean(AgentExecutionRepository.class).saveAndFlush(AgentExecution.builder()
+                .userId(user.id()).profileName(profile).hermesSessionId(root).hermesRunId("run_quality_seoul")
+                .costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.SUCCEEDED).timing(started, started.plusSeconds(5)).build());
+            ModelCallNotice call = new ModelCallNotice(root, root, Sha256.hex("seoul-turn"),
+                started.plusSeconds(1).toEpochMilli(), 1, null, null);
+
+            assertThat(context.getBean(QualityModelCallStore.class).executionId(1L, profile, call)).contains(execution.id());
+        }));
+    }
+
+
+    /**
+     * JVM 시간대를 한국으로 두고 새 MySQL 연결에서 일을 한 뒤 되돌린다. CI 의 JVM 은 UTC 라 그대로 두면 시간대 결함이 드러나지 않는다.
+     *
+     * <p>드라이버는 연결할 때의 시간대를 기억한다. 그래서 바꾼 뒤와 되돌린 뒤에 풀의 연결을 비워, 다른 검사가 한국 시간대의 연결을 받지 않게 한다.
+     */
+    private void inSeoulWithNewConnections(Runnable work) {
+        TimeZone before = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"));
+            evictConnections();
+            work.run();
+        } finally {
+            TimeZone.setDefault(before);
+            evictConnections();
+        }
+    }
+
+
+    private void evictConnections() {
+        try {
+            context.getBean(DataSource.class).unwrap(HikariDataSource.class).getHikariPoolMXBean().softEvictConnections();
+        } catch (SQLException e) {
+            throw new IllegalStateException("연결 풀을 찾지 못했다", e);
+        }
     }
 
 
