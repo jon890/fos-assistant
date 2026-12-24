@@ -10,7 +10,9 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.artifact.application.ArtifactAutoVault;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.reply.domain.NoticeSummary;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.recovery.application.dto.RecoveredRunKind;
@@ -82,6 +84,7 @@ public class RecoveredRunRecorder {
     private final ConversationEventHub hub;
     private final ApplicationEventPublisher events;
     private final ResultDeliveryRecorder resultDeliveries;
+    private final ResultDeliveryReads deliveryReads;
     private final TurnSteers steers;
     /** 답을 그대로 남기면 안 되는 turn 을 가린다. 구현이 없으면 모든 답을 남긴다. */
     private final List<RecoveredAnswerGuard> answerGuards;
@@ -317,8 +320,9 @@ public class RecoveredRunRecorder {
      * 돌려준다. 그 답은 검사하지 않은 글이기 때문이다. 답이 비었어도 그 줄은 남긴다. 가드가 빈 글을 주면 답도 알림 줄도 남기지 않고
      * null 이다. 사용자에게 바로 알리지 않는 자동 실행 살펴보기 turn 이다.
      *
-     * <p>그 밖의 turn 이 취소로 끝났고 답이 비었으면 아무것도 남기지 않고 null 이다.
+     * <p>예약 작업이 연 turn 이면 보통 때처럼 답 끝의 알림용 요약 줄을 떼고 남긴다(알림 스펙 DECISION25).
      *
+     * <p>그 밖의 turn 이 취소로 끝났고 답이 비었으면 아무것도 남기지 않고 null 이다.
      */
     private Long saveAnswer(AgentExecution row, String answer) {
         if (messages.existsByExecutionId(row.id())) {
@@ -337,10 +341,20 @@ public class RecoveredRunRecorder {
             return messages.save(ChatMessage.fromSystem(conversationId, notice.get(), now))
                 .id();
         }
-        if (row.status() == ExecutionStatus.CANCELLED && (answer == null || answer.isBlank())) {
+        String text = isScheduledTurn(row) ? NoticeSummary.split(answer).text() : answer;
+        if (row.status() == ExecutionStatus.CANCELLED && (text == null || text.isBlank())) {
             return null;
         }
-        return messages.save(ChatMessage.fromAssistant(conversationId, answer, row.id(), now)).id();
+        return messages.save(ChatMessage.fromAssistant(conversationId, text, row.id(), now)).id();
+    }
+
+
+    /**
+     * 예약 작업이 연 turn 인가. 예약 발화는 끝날 때에야 실행 번호를 적어 발화 줄로는 찾지 못한다. 사람이 없는 대화 turn 은 예약 작업, 먼저 살펴보기, 결과
+     * 전달뿐이고 살펴보기는 {@link RecoveredAnswerGuard} 가 먼저 가리므로, 결과 전달이 아니면 예약 작업이다.
+     */
+    private boolean isScheduledTurn(AgentExecution row) {
+        return row.unattended() && !deliveryReads.isDeliveryTurn(row.id());
     }
 
 

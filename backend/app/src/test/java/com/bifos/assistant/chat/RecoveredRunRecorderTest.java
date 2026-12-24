@@ -11,6 +11,8 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
+import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.recovery.application.RecoveredRunRecorder;
 import com.bifos.assistant.chat.recovery.application.dto.RecoveredRunKind;
@@ -37,6 +39,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.SamplePriceCatalog;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -93,6 +96,12 @@ class RecoveredRunRecorderTest {
 
     @Autowired
     RecoveredRunRecorder recorder;
+
+    @Autowired
+    ExecutionDeliveryWriter executionMarks;
+
+    @Autowired
+    ResultDeliveryRecorder deliveries;
 
     @Autowired
     ConversationEventHub hub;
@@ -349,6 +358,53 @@ class RecoveredRunRecorderTest {
 
 
     @Test
+    @DisplayName("이어받은 예약 turn 의 답은 끝의 알림용 요약 줄을 떼고 남긴다")
+    void recoveredScheduledAnswerDropsNoticeLine() {
+        AgentExecution row = scheduledTurn(RuntimeKind.HERMES);
+
+        assertThat(recorder.settle(row.id(), TestAgentRuntimes.result(result("completed", "정리한 답\n\n<notice>새 공고 3건</notice>")))).isTrue();
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content)
+            .containsExactly("정리한 답");
+    }
+
+
+    @Test
+    @DisplayName("취소로 끝난 예약 turn 의 답 조각도 요약 줄을 떼고, 요약 줄뿐이면 메시지를 남기지 않는다")
+    void recoveredCancelledScheduledAnswerDropsNoticeLine() {
+        AgentExecution partial = scheduledTurn(RuntimeKind.ACP);
+        AgentExecution noticeOnly = scheduledTurn(RuntimeKind.ACP);
+
+        recorder.settle(partial.id(), TestAgentRuntimes.result(result("cancelled", "일부 답\n<notice>새 공고 3건</notice>")));
+        recorder.settle(noticeOnly.id(), TestAgentRuntimes.result(result("cancelled", "<notice>새 공고 3건</notice>")));
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content, ChatMessage::executionId)
+            .containsExactly(tuple("일부 답", partial.id()));
+    }
+
+
+    @Test
+    @DisplayName("사람이 연 turn 과 사람이 없는 트리의 결과를 전하는 turn 은 보통 때처럼 표지 줄을 떼지 않는다")
+    void recoveredOtherTurnsKeepNoticeLine() {
+        String answer = "답\n<notice>예시</notice>";
+        AgentExecution asked = chatTurn(conversation, chief);
+        AgentExecution delivering = scheduledTurn(RuntimeKind.HERMES);
+        var attempt = deliveries.open(conversation.id(),
+            List.of(new DeliveryItemRef(ResultDeliveryRecorder.DELEGATION_SOURCE, "1")), null, Instant.now());
+        assertThat(deliveries.attachExecution(attempt, delivering.id())).isTrue();
+
+        recorder.settle(asked.id(), TestAgentRuntimes.result(result("completed", answer)));
+        recorder.settle(delivering.id(), TestAgentRuntimes.result(result("completed", answer)));
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
+            .extracting(ChatMessage::content)
+            .containsExactly(answer, answer);
+    }
+
+
+    @Test
     @DisplayName("실행이 시작한 뒤 대화 폴더에 생긴 HTML 을 새 답에 묶는다")
     void bindsHtmlWrittenAfterExecutionStartToNewAnswer() throws IOException {
         AgentExecution row = chatTurn(conversation, chief);
@@ -578,6 +634,14 @@ class RecoveredRunRecorderTest {
             .status(ExecutionStatus.RUNNING)
             .startedAt(Instant.now().minus(Duration.ofMinutes(1)))
             .build());
+    }
+
+
+    /** 예약 작업이 연 turn 의 루트 줄이다. 보통 turn 과 같이 사람이 없는 실행으로 적는다. */
+    private AgentExecution scheduledTurn(RuntimeKind runtime) {
+        AgentExecution row = chatTurn(conversation, chief, runtime);
+        executionMarks.markUnattended(row.id());
+        return row;
     }
 
 
