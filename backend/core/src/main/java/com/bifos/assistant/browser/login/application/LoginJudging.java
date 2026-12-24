@@ -527,12 +527,12 @@ public class LoginJudging {
 
 
     /**
-     * 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음, 비서의 로그인 요청, 기억한 간편 로그인이 다르면 같은
-     * 화면도 다시 판단한다.
+     * 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음, 비서의 로그인 요청, 기억한 간편 로그인, 사람이 화면을 돌려준 횟수가 다르면 같은
+     * 화면도 다시 판단한다. 사람이 펼친 것이 지문에 드러나지 않는 화면이 있기 때문이다.
      */
     static String printOf(LoginEntry entry, LoginScreenDigest digest) {
         return JudgeKeys.of(digest, entry.presses, question(entry)) + (entry.loginRequested ? "#requested" : "")
-            + (rememberedProvider(entry) == null ? "" : "#remembered");
+            + (rememberedProvider(entry) == null ? "" : "#remembered") + (entry.handedBack == 0 ? "" : "#back" + entry.handedBack);
     }
 
 
