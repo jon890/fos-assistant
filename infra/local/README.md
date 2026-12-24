@@ -22,7 +22,7 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 | --- | --- |
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 에이전트 profile 은 이 절을 물려받지 않고 설정 틀의 `fos-unselected` 를 쓴다 |
 | 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. 쓸 수 있는 공용 계정이 없으면 비워 두고, 로그인하거나 한도가 풀리면 감시가 채운다(아래 "모델 계정") |
-| Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
+| Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](model-account/personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
 Control Plane 이 뜬 뒤 첫 관리자가 등록될 때까지 기다린다. 관리 API 를 끝내 부르지 못하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
