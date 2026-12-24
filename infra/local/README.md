@@ -283,9 +283,18 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 | 모델을 부르는 길 | 모델을 정하는 곳 | 전환 |
 | --- | --- | --- |
 | 대화, 로그인 화면과 답 중 글의 판단 실행, 평가 사용자 실행 | 그룹 모델 단계표 | 바꾼다 |
-| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | 바꾼다. 새 profile 의 기본 제공자 `fos-unselected` 는 공용 계정을 쓸 수 없고 그 profile 에 Claude 토큰이 있을 때만 Claude 로 바꾼다 |
+| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | 바꾼다. 새 profile 의 기본 제공자 `fos-unselected` 는 아래 "단계표가 빈 동안의 새 에이전트" 를 따른다 |
 | `local-regress.ts --provider` 로 고정한 실행 | 명령 인자 | 바꾸지 않는다. 그 provider 를 쓸 수 없으면 돌기 전에 멈춘다 |
 | Claude 를 고른 대화 | 그 사용자의 구독 | 바꾸지 않는다 |
+
+#### 단계표가 빈 동안의 새 에이전트
+
+단계표가 모두 비면 Control Plane 은 에이전트 profile 의 기본 모델을 보내고, 그 자리가 `fos-unselected` 면 실행을 `MODEL_NOT_CONFIGURED` 로 거절한다. 로컬에서는 모델이 목록에 없어 저장이 거절됐을 때와 Claude 구독으로 도는 동안 단계표가 빈다.
+
+- 그동안 감시는 `fos-unselected` 인 profile 과, 새 profile 이 받는 설정 틀(Hermes 집에 설치한 `dashboard-profile-api` 묶음의 `default-config.yaml.template`)의 `model` 절을 지금 쓰는 provider 로 바꾼다. 새 에이전트는 다음 주기를 기다리지 않고 그 모델로 시작한다. 저장소의 틀은 바꾸지 않는다.
+- 이미 있는 profile 은 Claude 토큰이 있을 때만 Claude 로 바꾼다. 틀은 토큰과 상관없이 바꾸므로, 구독으로 도는 동안 만든 그룹 공개 에이전트는 토큰이 없어 Claude 실행에서 실패한다.
+- 단계표가 채워지면 틀과 profile 을 `fos-unselected` 로 되돌린다.
+- `up` 은 묶음을 새로 두므로 틀이 원래 값으로 돌아간다. `up` 끝의 맞추기나 감시의 다음 주기가 다시 바꾼다.
 
 #### 공용 계정 쉬게 하기
 

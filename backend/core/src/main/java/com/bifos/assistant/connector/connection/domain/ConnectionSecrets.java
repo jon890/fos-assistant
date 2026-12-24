@@ -7,18 +7,12 @@ import java.util.Map;
  * 연결 줄 암호문을 푼 값이다(docs/features/platform/user-secret-store/design.md 의 「값 보관」).
  *
  * @param values 칸 key 와 값. 비밀 칸과 비밀 아닌 칸을 모두 담는다
- * @param oauth 단추 연결의 refresh token. 붙여 넣기 연결과 아직 옮기지 않은 단추 연결은 null
+ * @param oauth 단추 연결의 refresh token. 붙여 넣기 연결은 null
  */
 public record ConnectionSecrets(Map<String, String> values, OAuthGrant oauth) {
 
     public ConnectionSecrets {
         values = Map.copyOf(values);
-    }
-
-
-    /** 칸 값은 그대로 두고 단추 연결의 refresh token 을 바꾼 값이다. */
-    public ConnectionSecrets withOAuth(OAuthGrant replaced) {
-        return new ConnectionSecrets(values, replaced);
     }
 
 

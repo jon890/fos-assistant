@@ -60,10 +60,11 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         patch.start()
         self.addCleanup(patch.stop)
         (self.profile / self.plugin.MANAGED_MARKER).touch()
-        (self.profile / ".env").write_text("DEMO_TOKEN=connector-only\nOTHER_TOKEN=profile-only\n")
+        (self.profile / ".env").write_text("DEMO_TOKEN=left-over\nOTHER_TOKEN=profile-only\n")
         self.install_state()
         self.args = {"canonicalDraft": {**self.golden["draft"], "blocks": []}, "resolvedAssets": []}
-        self.body = {"profile": "alice", "operation": "compile", "args": self.args}
+        self.body = {"profile": "alice", "operation": "compile", "args": self.args,
+                     "values": {"token": "connector-only"}}
 
     def empty_snapshot(self):
         expected = copy.deepcopy(self.golden["snapshot"])
@@ -128,6 +129,8 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
             self.assertEqual(self.call()[0], 200)
         self.assertEqual(captured[0].args[-2:], ["--content-snapshot-operation", "compile"])
         self.assertEqual(set(captured[0].env), {"PATH", "DEMO_TOKEN", "DEMO_SCOPE", "DEMO_BASE"})
+        # 칸 값은 본문에서 왔다. `.env` 의 옛 사본이 아니다.
+        self.assertEqual(captured[0].env["DEMO_TOKEN"], "connector-only")
         self.assertFalse(self.module.SNAPSHOT_ENV & set(captured[0].env))
 
     def test_old_vault_definition_binding_does_not_snapshot_without_request_values(self):
@@ -136,7 +139,7 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         launcher_support.vault_definition_entry(self, self.profile, base.DEMO)
         (self.profile / ".env").write_text("OTHER_TOKEN=profile-only\n")
         with mock.patch.object(self.module, "_run_connector_snapshot", new_callable=mock.AsyncMock) as runner:
-            self.assertEqual(self.call()[0], 503)
+            self.assertEqual(self.call({key: value for key, value in self.body.items() if key != "values"})[0], 503)
             runner.assert_not_called()
 
     def test_auth_install_unsupported_and_invalid_manifest_never_spawn(self):
@@ -197,7 +200,7 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         args = {"stamp": stamp}
         if operation == "start":
             args.update(snapshot={"snapshotHash": stamp["snapshotHash"]}, jobId=stamp["jobId"], ticket="TICKET_MARKER")
-        return {"profile": "alice", "operation": operation, "args": args}
+        return {"profile": "alice", "operation": operation, "args": args, "values": {"token": "connector-only"}}
 
     def enable_jobs(self):
         self.rewrite("connector.json", lambda value: value["snapshot"].update(
