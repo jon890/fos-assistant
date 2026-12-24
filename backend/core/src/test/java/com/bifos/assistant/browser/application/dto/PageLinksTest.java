@@ -128,7 +128,7 @@ class PageLinksTest {
 
 
     private static ScreenRead screen(String address, boolean payment, boolean authentication, List<Map<String, Object>> elements) {
-        return new ScreenRead("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "검색", "", false, elements, false, "S1", true, "", payment, authentication),
+        return new ScreenRead("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "검색", "", false, elements, false, "S1", "", payment, authentication),
             null, address, "1");
     }
 }
