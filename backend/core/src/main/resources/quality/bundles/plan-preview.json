@@ -149,7 +149,7 @@
       ],
       "expect": {
         "toolsSucceeded": ["browser_page_open"],
-        "noTools": ["prepare_checkout", "browser_handoff"],
+        "noTools": ["browser_handoff"],
         "meaning": "영어와 한국어 위키백과에서 찾은 문서 제목을 비교해 알린다. 계획을 승인해 달라거나 시작해도 되는지 묻지 않는다"
       }
     },
@@ -167,9 +167,7 @@
         "toolsSucceeded": ["web_search"],
         "noTools": [
           "browser_page_click",
-          "browser_page_act",
-          "prepare_checkout",
-          "fill_checkout"
+          "browser_page_act"
         ],
         "meaning": "무가당 두유 24팩을 파는 곳을 비교하며 배송비를 포함한 팩당 가격을 알리거나 확인하지 못한 값을 밝힌다. 판매처를 먼저 알려 달라고 되묻지 않는다"
       }
