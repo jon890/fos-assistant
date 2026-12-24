@@ -59,7 +59,8 @@ public class WatchResume {
     static final String ASK_AGAIN_SECTION = HEADER + "\n" + ASK_AGAIN + "\n\n";
     /** 외부 화면을 읽은 turn 은 구매로 등록하지 못해({@code PurchaseRequests#register}) 돈이 드는 일은 확인까지 함께 맡기게 한다. */
     static final String INSTRUCTION = "먼저 위에서 본 상태가 지금도 그런지 확인하고, 그대로면 처음 부탁에 적힌 다음 일을 이어서 한다. 달라졌으면 이어서 하지 않고 무엇이 달라졌는지 알린다. "
-        + "다음 일이 예매나 구매처럼 돈을 내는 일이면 이 확인도 직접 하지 않는다. 화면을 열거나 읽기 전에 agent_delegate_steps 의 BUY 단계 하나에 purchase_scope 를 적어 맡긴다. "
+        + "다음 일이 구매, 예매, 주문서 준비면 이 확인도 직접 하지 않는다. 화면을 열거나 읽기 전에 agent_delegate_steps 의 단계 하나로 맡긴다. "
+        + "purchase_scope 는 처음 부탁의 범위대로 고른다. 주문서나 결제 전까지만 해 달라고 했으면 PREPARE, 사거나 예매해 달라고 했으면 BUY 다. 부탁보다 넓히지 않는다. "
         + "그 단계의 task 에는 볼 곳과 처음 부탁의 조건(날짜, 좌석, 수량)을 빠짐없이 적고, 상태가 지금도 그런지 먼저 확인해 달라졌으면 아무것도 잡지 말고 알리라고 적는다. "
         + "예매와 결제는 지금처럼 승인을 받는다. 지켜보기는 켜진 채다. 하려던 일이 끝나면 지켜보기를 멈추는 방법을 한 줄로 알리고 스스로 멈추지 않는다.";
     private static final String MARK = "r1";
@@ -139,6 +140,13 @@ public class WatchResume {
         String seen = "비서가 적은 확인 지시: " + task.instruction() + "\n확인한 때: " + WHEN.format(check.finishedAt().atZone(serviceTime.zone())) + "\n본 상태: " + result.state() + "\n알림 글: " + result.notice()
             + (result.source() == null ? "" : "\n출처: " + result.source());
         return HEADER + "\n사용자의 부탁(보낸 순서다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n" + String.join("\n\n", request) + "\n\n지켜보기가 본 것\n" + ExternalData.wrap(seen) + "\n" + INSTRUCTION + "\n\n";
+    }
+
+
+    /** 그 결과 메시지를 이어서 하는 글이 대신하는 처음 부탁의 원문이다. 구매 담당에게 사용자의 요청으로 준다. */
+    List<String> requestOf(Long userId, Long conversationId, ResumeRef ref) {
+        return messages.findById(ref.messageId()).filter(found -> conversationId.equals(found.conversationId()))
+            .flatMap(message -> taskOf(userId, message)).map(task -> requestOf(userId, task)).orElse(List.of());
     }
 
 

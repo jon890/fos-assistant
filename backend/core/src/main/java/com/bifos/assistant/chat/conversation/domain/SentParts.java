@@ -8,6 +8,8 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -127,6 +129,26 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
         }
         List<PartReply> bubbles = bubbles(content);
         return IntStream.range(0, bubbles.size()).filter(index -> !parts.get(index).pressed()).mapToObj(index -> bubbles.get(index).text()).toList();
+    }
+
+
+    /**
+     * 지켜보기의 「이어서 하기」 가 넣은 조각을 그 조각이 대신하는 글로 바꾼 본문이다. 그 조각에는 모델이 지은 작업 이름이 들어 있어 사용자의 말로 전하면 안 되는 곳에서 쓴다. 본문과 경계가 맞지
+     * 않으면 어느 글이 단추의 것인지 알 수 없어 바꿀 글만 준다.
+     */
+    public String replacingWatch(String content, Function<ResumeRef, String> original) {
+        if (parts.stream().noneMatch(SentParts::fromWatch)) {
+            return content;
+        }
+        List<PartReply> bubbles = bubbles(content);
+        return IntStream.range(0, parts.size()).filter(index -> !bubbles.isEmpty() || fromWatch(parts.get(index)))
+            .mapToObj(index -> fromWatch(parts.get(index)) ? original.apply(parts.get(index).resume()) : bubbles.get(index).text())
+            .collect(Collectors.joining(PendingMessages.SEPARATOR));
+    }
+
+
+    private static boolean fromWatch(Part part) {
+        return part.resume() != null && part.resume().watch();
     }
 
 

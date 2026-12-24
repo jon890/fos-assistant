@@ -106,6 +106,12 @@ public class BriefingResumeRecords implements ResumeRecords {
 
 
     @Override
+    public List<String> requestOf(Long userId, Long conversationId, ResumeRef ref) {
+        return ref.watch() ? watches.requestOf(userId, conversationId, ref) : List.of();
+    }
+
+
+    @Override
     public void started(CurrentUser user, Long conversationId, List<ResumeRef> refs, Long rootExecutionId) {
         for (ResumeRef ref : refs) {
             try {

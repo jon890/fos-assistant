@@ -24,6 +24,12 @@ import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.application.dto.TaskToolResult;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -59,6 +65,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -72,6 +79,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -137,6 +146,12 @@ class WatchTaskTest extends ProactiveTestSupport {
     @Autowired
     AgentExecutionRepository executions;
 
+    @Autowired
+    WorkDelegations works;
+
+    @Autowired
+    DelegatedSubtaskRepository subtasks;
+
     private CurrentUser user;
 
 
@@ -150,6 +165,8 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     @AfterEach
     void cleanRuns() {
+        jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", user.id());
+        jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", user.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
         jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
         // MySQL 의 외래 키가 상위 클래스의 에이전트 지우기를 막지 않게 한다
@@ -386,11 +403,43 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(wrapped).contains("토요일 저녁 표가 두 장 있다", "표가 나왔어요", "https://example.com/schedule", INSTRUCTION).doesNotContain(ASK);
         assertThat(section.replace(wrapped, "")).contains(ASK).doesNotContain(INSTRUCTION);
         assertThat(section).contains("지금도 그런지 확인하고", "승인을 받는다");
-        assertThat(section).as("외부 화면을 읽은 뒤에는 구매로 등록하지 못한다").contains("화면을 열거나 읽기 전에 agent_delegate_steps", "purchase_scope");
+        assertThat(section).as("외부 화면을 읽은 뒤에는 구매로 등록하지 못한다").contains("구매, 예매, 주문서 준비면", "화면을 열거나 읽기 전에 agent_delegate_steps");
+        assertThat(section).as("범위는 처음 부탁에서 고른다").contains("purchase_scope 는 처음 부탁의 범위대로", "PREPARE", "BUY", "부탁보다 넓히지 않는다");
 
         events.publishEvent(new PendingResumeCancelled(line.conversationId(), user.id(), ResumeRef.watch(line.id())));
         assertThat(resumes.resume(user, line.id()).outcome()).isEqualTo(ResumeOutcome.RESUMED);
         awaitIdle();
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = PurchaseScope.class, names = {"PREPARE", "BUY"})
+    @DisplayName("이어서 하는 실행이 맡긴 일은 고른 범위 그대로 구매로 등록되고, 담당은 단추 글이 아니라 처음 부탁과 바꾼 부탁의 원문을 사용자의 요청으로 받는다")
+    void handsOriginalRequestToBuyer(PurchaseScope scope) throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        say("두 자리 말고 세 자리로");
+        edit(TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()));
+        fire(task, 0, result("토요일 저녁 표가 세 장 있다", true, "표가 나왔어요", null));
+        Agent buyer = newAgent(user);
+        stub().willAnswer(command -> answer("확인했어요"));
+        resumes.resume(user, onlyLine().id());
+        awaitIdle();
+        AgentExecution turn = executions.findAll().stream().filter(run -> run.userId().equals(user.id()) && run.questionMessageId() != null)
+            .max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+        assertThat(messages.findById(turn.questionMessageId()).orElseThrow().content()).contains(TITLE, "이어서 해 줘");
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", turn.id());
+
+        WorkStep step = new WorkStep("buy", "예매", buyer.code(), "예매 화면을 본다", List.of(), List.of(), null, scope);
+        WorkCreated made = works.create(user, executions.findById(turn.id()).orElseThrow(), "resume-" + scope, List.of(step), null, null, Map.of());
+        awaitIdle();
+
+        assertThat(made.accepted()).as("%s", made).isTrue();
+        DelegatedSubtask row = subtasks.findByWorkIdOrderBySeqAsc(made.workId()).getFirst();
+        assertThat(row.purchaseScope()).isEqualTo(scope);
+        assertThat(row.purchaseQuestionId()).isEqualTo(turn.questionMessageId());
+        String input = stub().received().stream().map(HermesRunCommand::input).filter(text -> text.contains("이번 사용자의 구매 요청 원문")).findFirst().orElseThrow();
+        assertThat(input).containsSubsequence("이어서 하기를 눌렀다", ASK, "두 자리 말고 세 자리로", "예매 화면을 본다");
+        assertThat(input).as("모델이 지은 작업 이름이 든 단추 글은 사용자의 말로 주지 않는다").doesNotContain("「" + TITLE + "」 이어서 해 줘");
     }
 
 

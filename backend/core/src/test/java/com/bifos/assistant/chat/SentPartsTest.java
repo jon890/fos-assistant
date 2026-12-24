@@ -2,6 +2,7 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
@@ -189,5 +190,20 @@ class SentPartsTest {
         assertThat(ChatMessage.fromUser(1L, 2L, "경계가 어긋난 글", at).withSentParts(mixed).typed()).isEmpty();
         assertThat(ChatMessage.fromUser(1L, 2L, "비교해 줘", at).withSentParts(SentParts.of(TextSource.BUTTON, "비교해 줘", at)).typed()).isEmpty();
         assertThat(ChatMessage.fromUser(1L, 2L, "경계 없는 글", at).typed()).containsExactly("경계 없는 글");
+    }
+
+
+    @Test
+    @DisplayName("지켜보기의 이어서 하기 조각만 처음 부탁으로 바꾸고 함께 보낸 사용자의 글은 남긴다. 경계가 맞지 않으면 바꿀 글만 준다")
+    void replacesOnlyWatchPart() {
+        Instant now = Instant.parse("2026-11-02T00:00:00Z");
+        String pressed = "「가상극장 표」 이어서 해 줘";
+        String typed = "창가로 부탁해";
+        SentParts parts = new SentParts(List.of(new SentParts.Part(1L, pressed.length(), now, null, ResumeRef.watch(7L)), new SentParts.Part(2L, typed.length(), now)));
+
+        assertThat(parts.replacingWatch(pressed + PendingMessages.SEPARATOR + typed, ref -> "처음 부탁 " + ref.messageId()))
+            .isEqualTo("처음 부탁 7" + PendingMessages.SEPARATOR + typed);
+        assertThat(parts.replacingWatch("맞지 않는 본문", ref -> "처음 부탁")).isEqualTo("처음 부탁");
+        assertThat(new SentParts(List.of(new SentParts.Part(2L, typed.length(), now))).replacingWatch(typed, ref -> "처음 부탁")).isEqualTo(typed);
     }
 }
