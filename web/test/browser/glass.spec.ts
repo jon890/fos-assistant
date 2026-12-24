@@ -9,7 +9,7 @@ import type {
 /**
  * 유리 클래스가 팩의 값대로 비치고, 투명도를 줄이면 불투명해지는지 본다(docs/features/platform/ui-redesign/spec.md 의 REQ3).
  *
- * <p>팩을 고르는 화면이 아직 없어 `<html>` 의 속성을 직접 바꿔 비치는 팩을 입힌다. 흐림을 쓸 수 없는 브라우저의 면은
+ * <p>기본 팩이 바뀌어도 같은 것을 보게 `<html>` 의 속성을 직접 바꿔 팩을 입힌다. 흐림을 쓸 수 없는 브라우저의 면은
  * Chromium 으로 만들 수 없어 design-tokens.test.ts 가 CSS 의 기본 면을 읽는다.
  */
 
@@ -17,11 +17,11 @@ import type {
 const MOBILE_BLUR_LIMIT = 4;
 const MOBILE_BLUR_LIMIT_WITH_DIALOG = 5;
 
-/** 화면을 비치는 팩인 물유리로 바꾼다. */
-async function useClearPack(page: Page) {
-  await page.evaluate(() => {
-    document.documentElement.dataset.themePack = "water-glass";
-  });
+/** 비치는 팩은 물유리, 비치지 않는 팩은 살구로 본다. */
+async function usePack(page: Page, name: "water-glass" | "apricot") {
+  await page.evaluate((name) => {
+    document.documentElement.dataset.themePack = name;
+  }, name);
 }
 
 /** 밝은 화면, 어두운 화면, 밝은 화면 안의 어두운 자리에 놓은 유리의 면과 테두리, 카드의 불투명도다. */
@@ -80,7 +80,7 @@ test("비치는 팩의 유리와 카드가 기기의 투명도 줄이기나 화�
   page,
 }) => {
   await page.goto("/");
-  await useClearPack(page);
+  await usePack(page, "water-glass");
   expect(await readGlass(page)).toEqual(CLEAR);
 
   const cdp = await page.context().newCDPSession(page);
@@ -151,11 +151,12 @@ test("360px 대화 화면에서 뒤를 흐리는 면이 네 개를 넘지 않고
   await openWorkingChat(page, testInfo);
   try {
     // 살구 팩의 알약은 비치지 않고, 비서 얼굴 뒤와 화면 맨 위는 바탕색만 깔아 흐리는 면이 없다.
+    await usePack(page, "apricot");
     for (const name of [".presence-veil", ".presence-halo"])
       await expect(page.locator(name).filter({ visible: true })).toHaveCount(1);
-    expect(await blurredSurfaces(page)).toEqual([]);
+    await expect.poll(() => blurredSurfaces(page)).toEqual([]);
 
-    await useClearPack(page);
+    await usePack(page, "water-glass");
     // 두 알약까지 세어지는지 먼저 본다. 세지 못하면 상한을 늘 통과한다. 움직임 줄이기의 짧은 전환이 끝날 때까지 기다린다.
     await expect
       .poll(async () =>
