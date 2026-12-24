@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.RoomResult;
@@ -140,12 +141,16 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("처음 살펴보기가 이미 알린 발견만 이어진 답이 다시 내면 새 결과 메시지를 남기지 않는다")
-    void alreadyAnnouncedFindingIsNotRepeated() throws InterruptedException {
+    @DisplayName("이어진 turn 은 앞 답을 다시 쓰지 말고 새로 나온 발견만 블록에 적으라는 지시를 받고, 고르지 않으면 새 결과 메시지를 남기지 않는다")
+    void continuedTurnIsToldNotToRepeat() throws InterruptedException {
         UUID action = checkWithPendingApproval(findingOutput(""));
 
-        approveAndContinue(action, findingOutput(""));
+        approveAndContinue(action, block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"findings\":[]}"));
 
+        assertThat(stub().received().getLast().instructions())
+            .contains(TurnIntent.CHECK_SPOT_RULE)
+            .doesNotContain(TurnIntent.FULL_ANSWER_RULE)
+            .doesNotContain(TurnIntent.OWN_RESULT_RULE);
         assertThat(resultLines()).as("첫 살펴보기의 결과만 있다").hasSize(1);
         assertThat(transferLines()).isEmpty();
     }
@@ -230,7 +235,7 @@ class CheckSpotAnswerMessageTest extends ProactiveTestSupport {
         return block("{\"version\":3,\"outcome\":\"FINDINGS\",\"findings\":[{"
             + "\"area\":\"study\",\"topicKey\":\"study:kafka\",\"title\":\"카프카 정확히 한 번 처리\","
             + "\"sourceUrl\":\"https://docs.example.test/kafka\",\"checkedAt\":\"" + now + "\","
-            + "\"freshness\":\"CURRENT\",\"whyItMatters\":\"합성 근거\",\"facts\":[\"합성 사실\"],"
+            + "\"whyItMatters\":\"합성 근거\",\"facts\":[\"합성 사실\"],"
             + "\"next\":{\"type\":\"QUESTION\",\"text\":\"살펴볼까요\"}}],"
             + "\"sourceFailures\":[]," + suggestions
             + "\"report\":{\"changed\":[\"합성 변화\"],\"done\":[\"합성 확인\"],\"next\":[\"합성 다음\"]}}");

@@ -30,4 +30,22 @@ class TurnIntentScopeTest {
             .isEqualTo(InstructionScope.SCHEDULED);
         assertThat(TurnIntent.scope(new TurnIntent.ProactiveCheck(null))).isEqualTo(InstructionScope.PROACTIVE);
     }
+
+
+    @Test
+    @DisplayName("점검 자리에서 결과를 전하는 turn 은 다시 전할 때도 앞 답을 다시 쓰라는 글 대신 새로 나온 것만 적으라는 글을 받는다")
+    void checkSpotDoesNotRepeatEarlierAnswer() {
+        for (boolean retry : List.of(false, true)) {
+            for (boolean unattended : List.of(false, true)) {
+                assertThat(TurnIntent.instructionFor(
+                    new TurnIntent.DelegationResults(null, retry, List.of(), unattended, false, true, false, true)))
+                        .contains(TurnIntent.CHECK_SPOT_RULE, TurnIntent.RESULT_HANDLING_RULES)
+                        .doesNotContain(TurnIntent.FULL_ANSWER_RULE)
+                        .doesNotContain(TurnIntent.OWN_RESULT_RULE);
+            }
+        }
+        assertThat(TurnIntent.instructionFor(new TurnIntent.DelegationResults(null, false, List.of())))
+            .contains(TurnIntent.FULL_ANSWER_RULE)
+            .doesNotContain(TurnIntent.CHECK_SPOT_RULE);
+    }
 }
