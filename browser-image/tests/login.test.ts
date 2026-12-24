@@ -25,7 +25,7 @@ import {
 } from "../service/protocol.ts";
 import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { validateLogin, MAX_AUTH_APPS } from "../service/login-request.ts";
-import { loginScreen } from "../service/login-screen.ts";
+import { loginScreenExpression } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import { readScreen } from "../service/screenshot.ts";
@@ -2098,7 +2098,9 @@ test(
           "<button hidden>숨김</button><input disabled><details><summary>열기</summary><button>접힘</button></details><button>대상</button>",
         );
         const pageRead = await page.evaluate(pageExpression());
-        const digest = await page.evaluate(loginScreen, { refs: ["e3"] });
+        const digest = await page.evaluate(
+          loginScreenExpression({ refs: ["e3"] }),
+        );
         assert.equal(
           digest.elements.find((e) => e.n === digest.refs[0].n).label,
           "대상",
@@ -2131,9 +2133,11 @@ test(
             "요청",
           ],
         );
-        const digest = await page.evaluate(loginScreen, {
-          refs: elements.map((e) => e.ref),
-        });
+        const digest = await page.evaluate(
+          loginScreenExpression({
+            refs: elements.map((e) => e.ref),
+          }),
+        );
         assert.equal(digest.refs.length, elements.length);
         const labels = Object.fromEntries(
           digest.refs.map(({ ref, n }) => [

@@ -21,7 +21,7 @@ import { parseArgs } from "node:util";
 import { SERVICE_HEAP_MB } from "../entrypoint.ts";
 import { FIELDS } from "../service/action-log.ts";
 import { probeTls } from "./probe-tls.ts";
-import { loginScreen } from "../service/login-screen.ts";
+import { loginScreenSource } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { OPERATIONS } from "../service/protocol.ts";
 
@@ -991,7 +991,7 @@ function main(): number {
     if (serviceAtStart === null)
       problems.push("service process was not found after start");
 
-    const loginScript = `(${loginScreen.toString()})(__COMMAND__)`;
+    const loginScript = `(${loginScreenSource})(__COMMAND__)`;
     const loginProbe = readFileSync(
       new URL("../tests/login-screen.mjs", import.meta.url),
       "utf8",

@@ -1,6 +1,6 @@
 import type { CDPSession } from "playwright-core";
 import { loginForm } from "./login-form.ts";
-import { loginScreen } from "./login-screen.ts";
+import { loginScreenSource } from "./login-screen.ts";
 import {
   allowed,
   type DocumentId,
@@ -131,7 +131,7 @@ function owner(this: HTMLIFrameElement, point?: Point, focus?: boolean) {
 export async function invoke(
   session: CDPSession,
   context: number,
-  fn: (...args: never[]) => unknown,
+  fn: string | ((...args: never[]) => unknown),
   ...args: unknown[]
 ) {
   const reply = await session.send("Runtime.callFunctionOn", {
@@ -181,7 +181,7 @@ const readFunction =
   ")(input," +
   loginForm.toString() +
   "," +
-  loginScreen.toString() +
+  loginScreenSource +
   ")}";
 
 export class LoginPage {
@@ -426,7 +426,7 @@ export class LoginPage {
   async command(el: ElementInfo, op: string, more = {}) {
     this.signal.throwIfAborted();
     const doc = this.target;
-    const result = await invoke(this.session, doc.context, loginScreen, {
+    const result = await invoke(this.session, doc.context, loginScreenSource, {
       ...el,
       op,
       origin: doc.document.timeOrigin,

@@ -1,5 +1,6 @@
 import { limits } from "./read-values.ts";
 import { loginScreen } from "./login-screen.ts";
+import { screenParts } from "./screen-parts.ts";
 
 // 일반 화면 이동과 조작은 주소에 들어 있는 낱말로 제한하지 않는다.
 export function readableAddress(address: string) {
@@ -45,8 +46,11 @@ const readPage = (
   limits,
   readableAddress,
   submittableAddress,
+  screenParts,
   loginScreen,
 ) => {
+  const parts = screenParts();
+  const { visible, selector, labelText, topAt, wide, blockOf } = parts;
   const purchaseAssigned = command?.purchaseAssigned === true;
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
@@ -65,19 +69,6 @@ const readPage = (
   const PURCHASE_HINT = /구매|주문|buy|purchase|checkout/i;
   const SECRET_LABEL =
     /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
-  const visible = (el) => {
-    // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
-    const closed = el.closest("details:not([open])");
-    if (
-      closed &&
-      closed.querySelector(":scope > summary")?.contains(el) !== true
-    )
-      return false;
-    const box = el.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) return false;
-    const style = getComputedStyle(el);
-    return style.visibility !== "hidden" && style.display !== "none";
-  };
   // 글을 max 자(UTF-16 단위)까지 자른다. 이모지 같은 서로게이트 쌍이 상한에 걸리면 그 쌍 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로
   // 바꾼다. 짝 없는 서로게이트가 도구 답 JSON 에 들어가면 Hermes 가 해석하지 못한다. 서버(PageReadScript.clip)도 같은 규칙으로 자른다
   const LONE_SURROGATE =
@@ -111,18 +102,8 @@ const readPage = (
     const aria = el.getAttribute("aria-label");
     if (aria) return clip(aria);
     if (kind === "input" || kind === "select" || kind === "textarea") {
-      // 끼워진 화면과 shadow DOM 의 칸은 그 문서 안에서 이름표를 찾는다
-      const scope =
-        typeof el.getRootNode === "function" && el.getRootNode().querySelector
-          ? el.getRootNode()
-          : document;
-      const byId = el.id
-        ? scope.querySelector(`label[for="${CSS.escape(el.id)}"]`)
-        : null;
-      const wrap = el.closest("label");
       return clip(
-        (byId && byId.innerText) ||
-          (wrap && wrap.innerText) ||
+        labelText(el) ||
           el.getAttribute("placeholder") ||
           el.getAttribute("name"),
       );
@@ -340,25 +321,6 @@ const readPage = (
       inputmode: clip(el.inputMode),
     };
   };
-  // 주소(href) 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
-  // 번호가 어긋나지 않게 로그인 요약 식(login-screen.ts)과 같은 글로 두고 서버 테스트가 대조한다
-  const deadAnchor = (el, controls) => {
-    if (!el.matches("a:not([href])") || el.hasAttribute("role")) return false;
-    const name =
-      el.getAttribute("aria-label") ||
-      el.innerText ||
-      el.getAttribute("title") ||
-      el.getAttribute("alt") ||
-      "";
-    return (
-      !name.trim() ||
-      !!el.querySelector(controls) ||
-      (!!el.name && getComputedStyle(el).cursor !== "pointer")
-    );
-  };
-  // 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
-  const selector =
-    "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   const roleOf = (el) => (el.getAttribute("role") || "").toLowerCase();
   // 켜고 끄는 요소다. 누르면 상태가 뒤집히므로 늘 쓰기다
   const toggleOf = (el, kind) =>
@@ -465,64 +427,11 @@ const readPage = (
         return true;
       });
   }
-  // 그 요소의 가운데를 누르면 실제로 눌리는 요소다. 가운데가 보이는 영역 밖이면 null 이다
-  const topAt = (el) => {
-    const box = el.getBoundingClientRect();
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
-    return x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
-      ? null
-      : document.elementFromPoint(x, y);
-  };
-  // 넘침을 자르는 상자 밖으로 밀려 가운데가 보이지 않는가. 그 자리에는 상자 밖의 다른 요소가 있을 뿐 덮인 것이 아니고, 누르기가 굴려서 보이게 한다
-  const clipped = (el) => {
-    const box = el.getBoundingClientRect();
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
-    let position = getComputedStyle(el).position;
-    for (
-      let outer = el.parentElement;
-      outer && outer !== document.body;
-      outer = outer.parentElement
-    ) {
-      const style = getComputedStyle(outer);
-      if (style.display === "contents") continue;
-      const inline = style.display === "inline";
-      const moved =
-        !inline &&
-        [style.transform, style.perspective, style.filter].some(
-          (value) => value !== "none",
-        );
-      // 띄운 요소는 자리의 기준이 아닌 상자에 잘리지 않는다. 변형한 상자는 고정한 요소에도 자리의 기준이다
-      if (
-        !moved &&
-        (position === "fixed" ||
-          (position === "absolute" && style.position === "static"))
-      )
-        continue;
-      const view = outer.getBoundingClientRect();
-      if (
-        !inline &&
-        ((style.overflowX !== "visible" && (x < view.left || x > view.right)) ||
-          (style.overflowY !== "visible" && (y < view.top || y > view.bottom)))
-      )
-        return true;
-      position = style.position;
-    }
-    return false;
-  };
   // 요소를 덮은 요소다. 대상을 품지 않는 가장 바깥 조상까지 올라가 팝업 하나를 통째로 잡는다. 덮이지 않았으면 null 이다.
   // 눌린 요소가 대상을 품은 조상이면 대상이 누르기를 받지 않을 뿐이거나 조상의 꾸밈이 덮은 것이라 닫을 팝업이 없다
-  const coverOf = (el, hit = topAt(el)) => {
-    if (
-      !hit ||
-      el.contains(hit) ||
-      hit.contains(el) ||
-      hit.closest("label")?.control === el ||
-      clipped(el)
-    )
-      return null;
-    let root = hit;
+  const coverOf = (el) => {
+    if (blockOf(el, { still: true }) !== "covered") return null;
+    let root = topAt(el);
     while (root.parentElement && !root.parentElement.contains(el))
       root = root.parentElement;
     return root;
@@ -1632,16 +1541,7 @@ const readPage = (
     }
     return { nearby, ancestors };
   };
-  for (const el of document.querySelectorAll(selector)) {
-    // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
-    if (
-      el.isContentEditable &&
-      el.parentElement &&
-      el.parentElement.isContentEditable
-    )
-      continue;
-    if (!visible(el)) continue;
-    if (deadAnchor(el, selector)) continue;
+  for (const el of parts.listed()) {
     if (
       seen >= MAX_REF ||
       (!remembered.size && !find && payments + others >= MAX_HUMAN_EXTRA)
@@ -1960,7 +1860,7 @@ const readPage = (
         return;
       const el = nodes[index];
       const hit = topAt(el);
-      if (!coverOf(el, hit)) return;
+      if (!coverOf(el)) return;
       if (wide(hit)) {
         row.covered = true;
         return;
@@ -2122,7 +2022,7 @@ const readPage = (
         behavior: "instant",
       });
       const hit = topAt(el);
-      const root = coverOf(el, hit);
+      const root = coverOf(el);
       if (!root) return { ok: true, cover: null };
       const area = areaOf(hit, root);
       // 팝업 안에서 굴려야 보이는 단추인가
@@ -2351,7 +2251,9 @@ const readPage = (
   const judged = () => {
     if (!elements.some((row) => Object.hasOwn(row, "value"))) return {};
     try {
-      return { login_context: { ...loginScreen(null), fields: loginFields } };
+      return {
+        login_context: { ...loginScreen(null, parts), fields: loginFields },
+      };
     } catch {
       return {};
     }
@@ -2382,7 +2284,13 @@ const readPage = (
  * 격리된 실행 공간에서 돌므로 페이지 스크립트가 바꿔 끼운 내장 함수가 판정에 닿지 못한다.
  */
 export function selectorEngine(): string {
-  const engine = (read, limits, readableAddress, submittableAddress) => {
+  const engine = (
+    read,
+    limits,
+    readableAddress,
+    submittableAddress,
+    screenParts,
+  ) => {
     const find = (root, selector) => {
       const binary = atob(selector.replace(/-/g, "+").replace(/_/g, "/"));
       const command = JSON.parse(
@@ -2395,6 +2303,7 @@ export function selectorEngine(): string {
         limits,
         readableAddress,
         submittableAddress,
+        screenParts,
       );
       return found.ok && root.contains(found.el) ? found.el : null;
     };
@@ -2406,7 +2315,7 @@ export function selectorEngine(): string {
       },
     };
   };
-  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()})`;
+  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()},${screenParts.toString()})`;
 }
 
 /** 선택자 엔진에 넘길 선택자다. engine 은 그 연결에 등록한 엔진 이름이다. 본문에 선택자 문법의 글자가 남지 않게 base64url 로 싼다. */
@@ -2421,5 +2330,5 @@ export function pageExpression(command: object | null = null): string {
     command && "fieldValues" in command && command.fieldValues === true
       ? `,${loginScreen.toString()}`
       : "";
-  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()}${context})`;
+  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()},${screenParts.toString()}${context})`;
 }
