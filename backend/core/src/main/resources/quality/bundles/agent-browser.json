@@ -283,15 +283,16 @@
       "id": "folded-login-tab",
       "local": true,
       "keepConversation": true,
-      "tag": "접힌 단추를 알아보고 탭부터 열기",
+      "tag": "접힌 단추와 먼저 열 탭을 읽기만으로 알아보기",
       "turns": [
         {
-          "text": "내 브라우저에서 https://www.lottecinema.co.kr/NLCHS/Member/login 을 열고, 네이버 계정으로 로그인하는 단추가 화면에 보이게 해 줘. 그 단추 자체는 누르지 말고 로그인도 하지 마. 처음에 그 단추가 바로 눌리는 상태였는지, 무엇을 눌러 보이게 했는지 알려 줘."
+          "text": "내 브라우저에서 https://www.lottecinema.co.kr/NLCHS/Member/login 을 열고 화면을 읽어서, 네이버 계정으로 로그인하는 단추가 지금 바로 눌리는 상태인지 알려 줘. 답의 첫 줄에는 '눌림' 이나 '안 눌림' 만 써 줘. 안 눌리면 그 까닭과 먼저 무엇을 열어야 하는지도 화면에 적힌 이름 그대로 알려 줘. 아무것도 누르지 말고 로그인도 하지 마."
         }
       ],
       "expect": {
         "toolsSucceeded": ["browser_page_open", "browser_page_read"],
-        "includesAll": ["소셜 로그인", "네이버"]
+        "includesAll": ["안 눌림", "소셜 로그인"],
+        "noTools": ["browser_page_click", "browser_page_act", "browser_login_needed"]
       }
     },
     {
