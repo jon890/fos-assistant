@@ -112,6 +112,24 @@ def _tool_identifiers(declared_tool: dict, approval: str, risk: str | None = Non
     return list(identifiers)
 
 
+def _tool_secret_arguments(declared_tool: dict, identifiers: list) -> list:
+    """`tools.<이름>.secret_arguments` 를 검증해 선언한 순서대로 낸다. 틀리면 예외다.
+
+    Control Plane 이 기록과 로그에서 값을 가릴 인자의 이름이다(ADR-20261225 / plugin-secret-arguments). 경로가 아니라 칸
+    이름이고 배열과 객체 안의 같은 이름도 가린다. 값을 보이라는 `identifiers` 와 겹치면 뜻이 부딪치므로 거절한다.
+    빈 배열은 선언하려다 빠뜨린 것으로 보고 거절한다.
+    """
+    names = declared_tool["secret_arguments"]
+    if not isinstance(names, list) or not names or not all(
+            isinstance(item, str) and TOOL_IDENTIFIER_RE.fullmatch(item) for item in names):
+        raise ValueError("secret_arguments 는 비어 있지 않은 인자 이름의 배열이다")
+    if len(set(names)) != len(names):
+        raise ValueError("secret_arguments 에 같은 이름이 두 번 있다")
+    if set(names) & set(identifiers):
+        raise ValueError("secret_arguments 와 identifiers 에 같은 이름을 둘 수 없다")
+    return list(names)
+
+
 def _default_tool_policy(declared: dict) -> str:
     """`default_tool_policy` 를 검증해 `deny`(기본값)나 `ask` 로 낸다. 틀리면 예외다.
 
@@ -144,6 +162,7 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
     선언이다. `READ` 도구에만 둔다. 참이라고 선언한 도구의 정책에만 싣는다.
     `pending` 은 그 도구의 새 승인 줄이 같은 사용자의 같은 도구의 앞선 승인 대기 줄을 닫는다는 선언이다. 값은 `"replace"`
     하나이고 `approval` 이 `required` 인 도구에만 둔다. 선언한 도구의 정책에만 싣는다.
+    `secret_arguments` 는 기록과 로그에서 값을 가릴 인자의 이름이다. 위험도와 상관없이 선언하고, 선언한 도구의 정책에만 싣는다.
     """
     call_tools = {verify_tool} | set(option_tools)
     if declared["schema"] == 1:
@@ -165,9 +184,11 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
             raise ValueError("tools 의 키는 도구 이름이다")
         if not isinstance(declared_tool, dict) or set(declared_tool) - {
                 "risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers", "description",
-                "summary", "arg_labels", "attended_only", "payment_context", "pending", "control_plane_only"}:
+                "summary", "arg_labels", "attended_only", "payment_context", "pending", "control_plane_only",
+                "secret_arguments"}:
             raise ValueError("tools 의 값은 risk, approval, title, grant, outbound, conversation_grant, identifiers, description,"
-                             " summary, arg_labels, attended_only, payment_context, pending, control_plane_only 만 갖는 객체다")
+                             " summary, arg_labels, attended_only, payment_context, pending, control_plane_only,"
+                             " secret_arguments 만 갖는 객체다")
         risk = declared_tool.get("risk")
         if not isinstance(risk, str) or risk not in TOOL_RISKS:
             raise ValueError("risk 는 정해 둔 위험도 가운데 하나다")
@@ -213,6 +234,8 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
             # 옛 Control Plane 과 옛 정책 비교가 칸 하나로 달라지지 않게 참일 때만 싣는다.
             if declared_tool["attended_only"]:
                 policies[name]["attended_only"] = True
+        if "secret_arguments" in declared_tool:
+            policies[name]["secret_arguments"] = _tool_secret_arguments(declared_tool, identifiers)
         if "control_plane_only" in declared_tool:
             if type(declared_tool["control_plane_only"]) is not bool:
                 raise ValueError("control_plane_only 는 true 나 false 다")
