@@ -78,17 +78,7 @@ class StoredEnumNamesTest {
             CheckInvalidReason.class,
             List.of("EMPTY_ANSWER", "NO_BLOCK", "NOT_JSON", "BAD_VERSION", "BAD_OUTCOME")),
         Map.entry(FindingKind.class, List.of("NEW", "REFERENCE")),
-        Map.entry(
-            FindingReason.class,
-            List.of(
-                "NO_SOURCE",
-                "NOT_CHECKED_NOW",
-                "CLOSED",
-                "STALE",
-                "FRESHNESS_UNKNOWN",
-                "INCOMPLETE",
-                "REPEATED",
-                "NOT_IN_EVENT")),
+        Map.entry(FindingReason.class, List.of("NO_SOURCE", "NOT_IN_EVENT")),
         Map.entry(
             FeedbackEventType.class,
             List.of(
