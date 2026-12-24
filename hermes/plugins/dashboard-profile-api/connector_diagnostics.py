@@ -1,6 +1,8 @@
 """원고 전달이 도는 동안 MCP SDK 의 진단 로그에서 본문을 지운다.
 
 로거 이름을 고정하지 않고 설치된 SDK 가 가진 로거를 모두 찾아 가린다. SDK 가 로거를 늘리거나 이름을 바꿔도 보호가 이어진다.
+찾는 것은 이름이 `mcp`, `mcp_types` 패키지로 시작하는 로거와 그 패키지 모듈의 최상위 변수에 있는 로거뿐이다.
+클래스 속성이나 함수 안에서 다른 이름으로 만든 로거는 찾지 못하므로 아래 표식 테스트가 반드시 있어야 한다.
 고정 Hermes 가 쓰는 SDK 에서 본문이 남지 않는지는 `hermes/tests/test_connector_diagnostics_transport.py` 가 표식으로 확인한다.
 """
 
@@ -77,11 +79,9 @@ def ensure_snapshot_diagnostics():
                 raise RuntimeError
             # 나중에 import 된 SDK 모듈의 로거는 다음 호출에서 더한다.
             added = [logger for logger in loggers if not any(logger is known for known in state.loggers)]
-            # 앞선 filter는 원문을 볼 수 있으므로 처음 붙일 때도 거절한다.
-            if any(logger.filters for logger in added):
-                raise RuntimeError
+            # 맨 앞에 넣는다. 먼저 붙어 있던 filter(원격 호출의 것 등)는 본문을 지운 record 만 본다.
             for logger in added:
-                logger.addFilter(state.guard)
+                logger.filters.insert(0, state.guard)
                 state.loggers.append(logger)
             anchor.__dict__[_STATE_KEY] = state
             if any(not logger.filters or logger.filters[0] is not state.guard

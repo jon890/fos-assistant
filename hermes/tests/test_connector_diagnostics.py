@@ -124,10 +124,6 @@ class DiagnosticsTest(base.ConnectorGateCase):
     def test_filter_attachment_policy_and_logger_identity_fail_closed(self):
         state = self.helper.ensure_snapshot_diagnostics()
         logger = state.loggers[0]
-        with fresh_install(self.helper) as loggers:
-            loggers[0].addFilter(logging.Filter())
-            with self.assertRaisesRegex(RuntimeError, "^snapshot diagnostics unavailable$"):
-                self.helper.ensure_snapshot_diagnostics()
         for change in ("removed", "ahead", "policy", "state-policy", "context", "module-logger"):
             with contextlib.ExitStack() as stack:
                 original = list(logger.filters)
@@ -147,6 +143,25 @@ class DiagnosticsTest(base.ConnectorGateCase):
                     stack.enter_context(mock.patch.object(module, "logger", None))
                 with self.assertRaisesRegex(RuntimeError, "^snapshot diagnostics unavailable$"):
                     self.helper.ensure_snapshot_diagnostics()
+
+    def test_guard_goes_before_a_filter_that_was_already_there(self):
+        """다른 필터가 먼저 붙어 있어도 거절하지 않고 맨 앞에 붙어, 먼저 있던 필터는 본문이 지워진 기록만 본다."""
+        seen = []
+
+        class Earlier(logging.Filter):
+            def filter(self, record):
+                seen.append((record.msg, record.args))
+                return True
+        earlier = Earlier()
+        with fresh_install(self.helper) as loggers:
+            loggers[0].addFilter(earlier)
+            state = self.helper.ensure_snapshot_diagnostics()
+            self.assertEqual(loggers[0].filters, [state.guard, earlier])
+            with self.helper.snapshot_diagnostics_scope():
+                loggers[0].filter(logging.LogRecord(loggers[0].name, logging.ERROR, __file__, 1,
+                                                    "synthetic-body %s", ("synthetic-arg",), None))
+            self.assertIs(self.helper.ensure_snapshot_diagnostics(), state)
+        self.assertEqual(seen, [(self.helper.MESSAGE, ())])
 
     def test_every_sdk_logger_is_guarded_including_ones_added_later(self):
         """SDK 의 로거를 이름 목록 없이 모두 가리고, SDK 가 로거를 늘리거나 이름을 바꿔도 다음 호출에서 가린다."""

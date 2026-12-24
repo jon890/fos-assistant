@@ -391,11 +391,13 @@ adapter 자체는 오류 원문·인자·결과·ticket을 로그에 넣지 않�
 
 `connector_diagnostics.py`의 내부 API는 `ensure_snapshot_diagnostics()`와 `snapshot_diagnostics_scope()`다.
 설치된 SDK(`mcp`, `mcp_types`)의 로거를 모두 찾아 가린다. 이름을 고정하지 않으므로 SDK 가 로거를 늘리거나 바꿔도 보호가 이어지고, SDK 버전이 올랐다는 까닭만으로 기능이 멈추지 않는다.
+찾는 것은 이름이 `mcp`, `mcp_types` 패키지로 시작하는 로거와 그 패키지 모듈의 최상위 변수에 있는 로거뿐이다. 클래스 속성이나 함수 안에서 다른 이름으로 만든 로거는 찾지 못한다. 그래서 아래 표식 테스트가 필수다.
 본문이 남지 않는지는 고정 Hermes 가 쓰는 SDK 로 표식을 흘려 CI 에서 확인한다. 그 버전은 `hermes/tests/hermes_contract.py` 의 `MCP_SDK_VERSION` 이고, Hermes 의 고정이나 CI 가 설치하는 버전과 다르면 테스트가 실패한다.
 
 Filter와 그 ContextVar는 프로세스 수명 동안 logger 객체에 남기고 profile reload에서도 재사용한다.
 매 호출은 같은 정책과 첫 filter 부착 상태를 확인한 뒤 SDK task를 만든다.
-알 수 없는 앞선 filter, 다른 정책, SDK 모듈에서 로거를 찾지 못한 경우는 자식 생성 전 고정 unavailable 503으로 끝난다.
+처음 붙일 때 다른 filter 가 이미 있으면 맨 앞에 넣는다. 먼저 있던 filter(원격 플러그인 호출이 붙인 것 등)는 본문을 지운 record 만 본다.
+붙인 뒤에 우리 filter 가 빠지거나 그 앞에 다른 filter 가 끼어든 경우, 다른 정책, SDK 모듈에서 로거를 찾지 못한 경우는 자식 생성 전 고정 unavailable 503으로 끝난다.
 profile 관리 API 전체를 닫거나 unload에서 Filter를 제거하지 않는다.
 나중에 import 된 SDK 모듈의 로거는 다음 호출에서 더한다.
 
