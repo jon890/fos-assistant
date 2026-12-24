@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.sun.net.httpserver.HttpServer;
 import java.awt.image.BufferedImage;
@@ -8,11 +9,14 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
@@ -38,11 +42,10 @@ class SiteIconSvgTest {
             <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" height="100%" viewBox="0 0 512 256">
               <title>기관</title>
               <metadata><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:li resource="https://example.org"/></r:RDF></metadata>
-              <style>.blue{fill:#0000ff}</style>
               <defs><rect id="box" width="128" height="256"/>
                 <linearGradient id="fade"><stop offset="0" stop-color="#00ff00"/><stop offset="1" stop-color="#00ff00"/></linearGradient>
                 <clipPath id="half"><rect x="256" width="128" height="128"/></clipPath></defs>
-              <use xlink:href="#box" class="blue"/>
+              <use xlink:href="#box" style="fill: #0000ff; stroke:none;"/>
               <path d="M128 0h128v256h-128z" style="fill:url(#fade)"/>
               <circle cx="320" cy="128" r="1000" fill="red" clip-path="url(#half)"/>
             </svg>
@@ -146,6 +149,92 @@ class SiteIconSvgTest {
     }
 
 
+    static Stream<Arguments> styleSheets() {
+        String clipped = "<clipPath id='c'><path id='p'/></clipPath><rect width='16' height='16' clip-path='url(#c)'/>";
+        return Stream.of(
+            Arguments.of("선택자, 선언, class 낱말을 2,000번씩 되풀이", "<style>" + ".a,".repeat(2_000) + ".a{" + "a:b;".repeat(2_000)
+                + "}</style><rect width='16' height='16' class='" + "a ".repeat(2_000) + "'/>"),
+            Arguments.of("선택자, 선언, class 낱말을 14,000번씩 되풀이", "<style>" + ".a,".repeat(14_000) + ".a{" + "a:b;".repeat(14_000)
+                + "}</style><rect width='16' height='16' class='" + "a ".repeat(14_000) + "'/>"),
+            Arguments.of("자르기 도형을 21KB 선언으로 넣기", "<style>#p{d:" + zigzag(1_700) + "}</style>" + clipped),
+            Arguments.of("자르기 도형을 42KB 선언으로 넣기", "<style>#p{d:" + zigzag(3_400) + "}</style>" + clipped),
+            Arguments.of("외부 주소의 href 선언", "<style>use{href:https://example.org/a.svg#x}</style>" + RED + "<use/>"),
+            Arguments.of("같은 문서의 href 선언", "<style>#u{href:#c}</style><g id='c'>" + RED + "</g><use id='u'/>"),
+            Arguments.of("대문자 이름", RED + "<STYLE>rect{fill:blue}</STYLE>"),
+            Arguments.of("이름공간 접두어", RED + "<s:style xmlns:s='http://www.w3.org/2000/svg'>rect{fill:blue}</s:style>"),
+            Arguments.of("다른 요소 안", RED + "<defs><g><style>rect{fill:blue}</style></g></defs>"),
+            Arguments.of("CDATA 와 주석", RED + "<style><![CDATA[re/**/ct{fill:blue}]]></style>"));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("styleSheets")
+    @DisplayName("스타일시트가 든 SVG 는 라이브러리에 넘기지 않고 바로 버린다")
+    void rejectsStyleSheet(String name, String content) {
+        rejectsQuickly(svg(content).getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    static Stream<Arguments> styleDeclarations() {
+        return Stream.of(
+            Arguments.of("도형", "d:M0 0h16v16z"),
+            Arguments.of("주소", "href:#a"),
+            Arguments.of("외부 주소", "href:https://example.org/a.svg#x"),
+            Arguments.of("허용한 선언 뒤의 도형", "fill:red;d:M0 0h16v16z"),
+            Arguments.of("대문자 이름", "FILL:red"),
+            Arguments.of("주석 뒤의 도형", "/*;*/d:M0 0h16v16z"),
+            Arguments.of("주석으로 나눈 이름", "fill/**/:red"),
+            Arguments.of("값에 숨긴 주석", "fill:red/*;opacity:1*/"),
+            Arguments.of("이스케이프", "\\64:M0 0h16v16z"),
+            Arguments.of("중첩", "fill:red;&amp;{d:M0 0h16v16z}"),
+            Arguments.of("가져오기", "@import '#a'"),
+            Arguments.of("변환", "transform:scale(2)"),
+            Arguments.of("획 모양", "vector-effect:non-scaling-stroke"),
+            Arguments.of("이름 없는 선언", ":red"),
+            Arguments.of("값 없는 선언", "fill"));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("styleDeclarations")
+    @DisplayName("style 속성에 색, 투명도, 획이 아닌 선언이 있으면 버린다")
+    void rejectsStyleDeclaration(String name, String style) {
+        assertThat(convert(svg(RED + "<path d='M0 0h9v9z' style='fill:red;stroke-width:2'/>"))).isPresent();
+        assertThat(convert(svg(RED + "<path d='M0 0h9v9z' style=\"" + style + "\"/>"))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("style 속성의 선언으로 자르기 도형의 길이 상한을 넘기지 못한다")
+    void rejectsClipShapeInStyleAttribute() {
+        rejectsQuickly(svg("<clipPath id='c'><path style='d:" + zigzag(1_700) + "'/></clipPath><rect width='16' height='16' clip-path='url(#c)'/>")
+            .getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    @Test
+    @DisplayName("style 속성에 선언을 수만 번 되풀이해도 정한 시간 안에 끝난다")
+    void readsRepeatedDeclarationsInTime() {
+        long started = System.nanoTime();
+        assertThat(convert(svg("<rect width='16' height='16' style='" + "fill:red;".repeat(14_000) + "'/>"))).isPresent();
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
+    }
+
+
+    @Test
+    @DisplayName("UTF-8 이 아닌 SVG 는 엔티티를 선언했는지와 상관없이 버린다")
+    void rejectsOtherEncodings() {
+        String entity = "<!DOCTYPE svg [<!ENTITY a 'b'>]>";
+        for (Charset charset : List.of(StandardCharsets.UTF_16LE, StandardCharsets.UTF_16BE, StandardCharsets.UTF_16)) {
+            String declaration = "<?xml version='1.0' encoding='" + charset.name() + "'?>";
+            rejectsQuickly((declaration + svg(RED)).getBytes(charset));
+            rejectsQuickly((declaration + entity + svg(RED)).getBytes(charset));
+        }
+        rejectsQuickly(("<?xml version='1.0' encoding='EUC-KR'?>" + svg("<title>정부</title>" + RED)).getBytes(Charset.forName("EUC-KR")));
+        assertThat(convert("\ufeff<?xml version='1.0' encoding='UTF-8'?>" + svg("<title>정부</title>" + RED))).isPresent();
+    }
+
+
     @Test
     @DisplayName("요소 수, 깊이, 크기, 좌표, 다시 쓰기의 상한을 넘으면 버린다")
     void rejectsOversizedDocuments() {
@@ -203,6 +292,23 @@ class SiteIconSvgTest {
         assertThat(convert("<html><body>404</body></html>")).isEmpty();
         assertThat(convert(svg("<title>빈 그림</title>"))).isEmpty();
         assertThat(convert(valid + " ".repeat(SiteIconPng.MAX_INPUT_BYTES))).isEmpty();
+    }
+
+
+    /** 상한을 우회하면 끝나지 않을 수 있는 입력이라 다른 스레드에서 돌리고 기다리는 시간을 막는다. */
+    private static void rejectsQuickly(byte[] body) {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThat(SiteIconPng.convert(body)).isEmpty());
+    }
+
+
+    /** 서로 엇갈리는 선분이다. 자르기 도형으로 쓰면 합치는 계산이 개수의 제곱으로 늘어난다. */
+    private static String zigzag(int lines) {
+        var random = new Random(1);
+        var path = new StringBuilder("M0 0");
+        for (int i = 0; i < lines; i++) {
+            path.append('L').append(random.nextInt(1_600) / 100.0).append(' ').append(random.nextInt(1_600) / 100.0);
+        }
+        return path.toString();
     }
 
 

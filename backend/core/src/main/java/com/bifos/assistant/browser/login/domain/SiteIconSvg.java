@@ -18,7 +18,9 @@ import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.PathIterator;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
+import java.io.StringReader;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Locale;
@@ -55,8 +57,15 @@ final class SiteIconSvg {
     private static final double MAX_COORDINATE = 10_000;
     private static final long MAX_NANOS = TimeUnit.SECONDS.toNanos(1);
     private static final Set<String> SHAPES = Set.of("path", "rect", "circle", "ellipse", "line", "polyline", "polygon");
-    private static final Set<String> STRUCTURE = Set.of("g", "defs", "use", "lineargradient", "radialgradient", "stop", "clippath", "style",
+    private static final Set<String> STRUCTURE = Set.of("g", "defs", "use", "lineargradient", "radialgradient", "stop", "clippath",
         "title", "desc", "metadata");
+    /**
+     * {@code style} 속성으로 받는 선언이다. 라이브러리는 선언을 같은 이름의 속성으로 덮어쓰므로, 도형({@code d})이나 주소({@code href})처럼 속성에서 확인한
+     * 값을 바꾸는 이름은 넣지 않는다.
+     */
+    private static final Set<String> STYLES = Set.of("color", "display", "visibility", "opacity", "fill", "fill-opacity", "fill-rule", "clip-rule",
+        "stroke", "stroke-opacity", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray",
+        "stroke-dashoffset", "stop-color", "stop-opacity");
     private static final DocumentLimits LIMITS = new DocumentLimits(MAX_DEPTH, MAX_USE_DEPTH, MAX_ELEMENTS);
 
 
@@ -74,9 +83,10 @@ final class SiteIconSvg {
     static Optional<BufferedImage> draw(byte[] body, int side) {
         var deadline = new Deadline(System.nanoTime() + MAX_NANOS);
         try {
-            check(body, deadline);
-            // 훑을 때와 같은 해석기로 같은 바이트를 다시 읽어, 확인한 내용과 그리는 내용이 갈리지 않는다.
-            SVGDocument document = new SVGLoader().load(() -> reader(body), null, LoaderContext.builder()
+            String text = decode(body);
+            check(text, deadline);
+            // 훑을 때와 같은 해석기로 같은 글을 다시 읽어, 확인한 내용과 그리는 내용이 갈리지 않는다.
+            SVGDocument document = new SVGLoader().load(() -> reader(text), null, LoaderContext.builder()
                 .externalResourcePolicy(ResourcePolicy.DENY_ALL).documentLimits(LIMITS).build());
             if (document == null) {
                 return Optional.empty();
@@ -97,34 +107,39 @@ final class SiteIconSvg {
                 graphics.dispose();
             }
             return visible(image) ? Optional.of(image) : Optional.empty();
-        } catch (XMLStreamException | RuntimeException invalid) {
+        } catch (CharacterCodingException | XMLStreamException | RuntimeException invalid) {
             return Optional.empty();
         }
     }
 
 
-    private static XMLEventReader reader(byte[] body) throws XMLStreamException {
+    /** UTF-8 만 받는다. 문서가 밝힌 인코딩을 따르면 여기서 찾은 엔티티 선언과 해석기가 읽는 내용이 달라질 수 있다. */
+    private static String decode(byte[] body) throws CharacterCodingException {
+        String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString();
+        return text.startsWith("\ufeff") ? text.substring(1) : text;
+    }
+
+
+    private static XMLEventReader reader(String text) throws XMLStreamException {
         XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_REPLACING_ENTITY_REFERENCES, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
         factory.setProperty(XMLInputFactory.IS_COALESCING, true);
         factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        return factory.createXMLEventReader(new ByteArrayInputStream(body));
+        return factory.createXMLEventReader(new StringReader(text));
     }
 
 
-    private static void check(byte[] body, Deadline deadline) throws XMLStreamException {
+    private static void check(String text, Deadline deadline) throws XMLStreamException {
         // 그리기 도구가 흔히 남기는 DOCTYPE 은 받되 해석기가 풀지 않는다. 엔티티를 선언한 문서는 쓰는지 보지 않고 버린다.
-        require(!new String(body, StandardCharsets.ISO_8859_1).contains("<!ENTITY"));
-        XMLEventReader events = reader(body);
+        require(!text.contains("<!ENTITY"));
+        XMLEventReader events = reader(text);
         int elements = 0;
         int depth = 0;
         int foreign = 0;
         int clip = 0;
         int clipChars = 0;
-        var style = new StringBuilder();
-        boolean inStyle = false;
         while (events.hasNext()) {
             deadline.check();
             XMLEvent event = events.nextEvent();
@@ -142,14 +157,13 @@ final class SiteIconSvg {
                 }
                 String tag = element.getName().getLocalPart().toLowerCase(Locale.ROOT);
                 require(depth == 1 ? "svg".equals(tag) : SHAPES.contains(tag) || STRUCTURE.contains(tag));
-                require(!inStyle && (clip == 0 || SHAPES.contains(tag)));
+                require(clip == 0 || SHAPES.contains(tag));
                 int chars = checkAttributes(element);
                 if (clip > 0 || "clippath".equals(tag)) {
                     clip++;
                     clipChars += chars;
                     require(clipChars <= MAX_CLIP_CHARS);
                 }
-                inStyle = "style".equals(tag);
             } else if (event.isEndElement()) {
                 depth--;
                 if (foreign > 0) {
@@ -157,12 +171,8 @@ final class SiteIconSvg {
                     continue;
                 }
                 clip = Math.max(0, clip - 1);
-                inStyle = false;
-            } else if (inStyle && event.isCharacters()) {
-                style.append(event.asCharacters().getData());
             }
         }
-        checkStyle(style.toString());
     }
 
 
@@ -183,11 +193,13 @@ final class SiteIconSvg {
     }
 
 
-    /** {@code @import} 와 글꼴 선언, 낱말을 감추는 이스케이프, 획 모양을 미리 계산하는 선언을 받지 않는다. */
+    /** 이름을 감추는 주석과 이스케이프, 묶음을 받지 않아 여기서 나눈 선언이 라이브러리가 읽는 선언과 같다. */
     private static void checkStyle(String style) {
-        String lower = style.toLowerCase(Locale.ROOT);
-        require(lower.indexOf('@') < 0 && lower.indexOf('\\') < 0 && !lower.contains("vector-effect"));
-        checkAddresses(lower);
+        require(!style.contains("/*") && style.chars().noneMatch(letter -> letter == '\\' || letter == '@' || letter == '{' || letter == '}'));
+        for (String declaration : style.split(";")) {
+            int colon = declaration.indexOf(':');
+            require(declaration.isBlank() || colon > 0 && STYLES.contains(declaration.substring(0, colon).strip()));
+        }
     }
 
 
