@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import "./test-slot.ts";
+import "./shared/test-slot.ts";
 import {
   backendJarGradle,
   currentHealth,
