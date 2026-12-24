@@ -3,7 +3,7 @@ package com.bifos.assistant.hermes.infra;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorAppearance;
+import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

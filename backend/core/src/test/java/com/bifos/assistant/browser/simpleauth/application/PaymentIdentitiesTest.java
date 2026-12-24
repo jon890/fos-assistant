@@ -9,6 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentDocument;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentIdentityReady;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.Test;
 class PaymentIdentitiesTest {
 
     private static final Long USER = 7L;
+    private static final BrowserKey BROWSER = BrowserKeys.browser(USER);
     private static final Long RUN = 99L;
     private static final String SITE = "example.com";
     private final SavedIdentities identities = mock(SavedIdentities.class);
@@ -79,14 +82,14 @@ class PaymentIdentitiesTest {
         saved("phone", "010-0000-1234", "birth", "19900101", "name", "가짜이름");
         when(identities.reserveAttempt(eq(USER), eq(SITE), anyInt())).thenReturn(true);
         var given = new ArrayList<String>();
-        when(screens.requestPayment(eq(USER), eq("PAY"), eq("2"), any(), any())).thenAnswer(call -> {
+        when(screens.requestPayment(eq(BROWSER), eq("PAY"), eq("2"), any(), any())).thenAnswer(call -> {
             Supplier<Optional<SimpleAuthValues>> opening = call.getArgument(4);
             var values = opening.get().orElseThrow();
             values.fields().forEach(field -> given.add(field + "=" + new String(values.get(field).orElseThrow(), StandardCharsets.UTF_8)));
             return PaymentIdentityOutcome.REQUESTED;
         });
 
-        var outcome = payment.request(USER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone"), new SimpleAuthRequest.Field("e2", "birth6")), "e3");
+        var outcome = payment.request(BROWSER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone"), new SimpleAuthRequest.Field("e2", "birth6")), "e3");
 
         assertThat(outcome).isEqualTo(PaymentIdentityOutcome.REQUESTED);
         assertThat(given).containsExactlyInAnyOrder("phone=01000001234", "birth=900101");
@@ -100,16 +103,16 @@ class PaymentIdentitiesTest {
     void stopsAtLimitAndRejectsDuplicateFields() {
         saved("phone", "01000001234", "birth", "19900101");
         when(identities.reserveAttempt(eq(USER), eq(SITE), anyInt())).thenReturn(false);
-        when(screens.requestPayment(eq(USER), eq("PAY"), eq("2"), any(), any())).thenAnswer(call -> {
+        when(screens.requestPayment(eq(BROWSER), eq("PAY"), eq("2"), any(), any())).thenAnswer(call -> {
             Supplier<Optional<SimpleAuthValues>> opening = call.getArgument(4);
             return opening.get().isEmpty() ? PaymentIdentityOutcome.NO_IDENTITY : PaymentIdentityOutcome.REQUESTED;
         });
 
-        assertThat(payment.request(USER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone")), "e3")).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
+        assertThat(payment.request(BROWSER, RUN, SITE, new PaymentDocument("PAY", "2"), List.of(new SimpleAuthRequest.Field("e1", "phone")), "e3")).isEqualTo(PaymentIdentityOutcome.NO_IDENTITY);
         verify(identities).record(USER, SITE, SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
 
-        assertThat(payment.request(USER, RUN, SITE, new PaymentDocument("OTHER", "2"), List.of(new SimpleAuthRequest.Field("e1", "birth6"), new SimpleAuthRequest.Field("e2", "birth8")), "e3"))
+        assertThat(payment.request(BROWSER, RUN, SITE, new PaymentDocument("OTHER", "2"), List.of(new SimpleAuthRequest.Field("e1", "birth6"), new SimpleAuthRequest.Field("e2", "birth8")), "e3"))
             .isEqualTo(PaymentIdentityOutcome.INVALID);
-        verify(screens, never()).requestPayment(eq(USER), eq("OTHER"), any(), any(), any());
+        verify(screens, never()).requestPayment(eq(BROWSER), eq("OTHER"), any(), any(), any());
     }
 }

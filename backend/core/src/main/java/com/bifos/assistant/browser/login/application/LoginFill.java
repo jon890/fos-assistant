@@ -114,8 +114,8 @@ public class LoginFill {
             return Optional.of(new Judged(LoginStep.UNKNOWN, null, entry.progress));
         }
         LoginTab tab = entry.working();
-        try (BrowserUsageHandle ignored = driver.agentHold(entry.userId, tab.tab())) {
-            return Optional.of(driver.onService(entry.userId, target -> fill(target, entry, tab, values))
+        try (BrowserUsageHandle ignored = driver.agentHold(entry.browserKey, tab.tab())) {
+            return Optional.of(driver.onService(entry.browserKey, target -> fill(target, entry, tab, values))
                 .orElseGet(() -> {
                     skipped(entry, "tab_unreachable");
                     return new Judged(LoginStep.UNKNOWN, null, entry.progress);
@@ -137,7 +137,7 @@ public class LoginFill {
         String site = entry.workingSite();
         LoginForm form = screen.form();
         LoginForm.Progress before = entry.progress;
-        LoginForm.Progress progress = driver.progress(entry.userId, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
+        LoginForm.Progress progress = driver.progress(entry.browserKey, tab.loginHost(), before.submitted(), before.submittedOrigin(), before.filled());
         Judged current = new Judged(form.step(progress), form, progress);
         JudgeSlot.Result source = entry.shown;
         Optional<Picks> picks = picks(source, digest, values.fields());
@@ -213,7 +213,7 @@ public class LoginFill {
      * 거절이면 다시 고르지 않는 까닭으로 돌려준다. 응답을 잃으면 제출했는지 모르므로 다시 보내지 않고 결과 모름으로 끝낸다.
      */
     private Attempt put(Target target, LoginEntry entry, LoginTab tab, LoginValues values, LoginServiceScreen screen, JudgeSlot.Result source, Picks picks) {
-        if (entry.taken.getAsBoolean() || !"login".equals(reads.purpose(entry.userId, tab.tab(), BrowserScreenLink.LOGIN))) {
+        if (entry.taken.getAsBoolean() || !"login".equals(reads.purpose(entry.browserKey, tab.tab(), BrowserScreenLink.LOGIN))) {
             return new Attempt(null, new Blocked("login_tab_released", null, null, false));
         }
         LoginScreenDigest digest = screen.digest();
@@ -273,8 +273,8 @@ public class LoginFill {
         boolean account = picks.fields().containsKey("username") || picks.fields().containsKey("password");
         LoginStep submitted = account ? LoginStep.CREDENTIALS : LoginStep.CODE;
         // 제출 뒤 판정은 값을 넣은 문서의 호스트를 로그인 호스트로 본다. 같은 등록 도메인의 다른 호스트에서 넣었으면 그 호스트에 남은 화면을 끝으로 읽지 않는다
-        LoginForm.Progress after = driver.progress(entry.userId, digest.host(), Optional.of(submitted), screen.form().timeOrigin(), picks.fields().keySet());
-        Judged judged = driver.awaitOn(entry.userId, target, tab.tab(), after, screen.form().timeOrigin());
+        LoginForm.Progress after = driver.progress(entry.browserKey, digest.host(), Optional.of(submitted), screen.form().timeOrigin(), picks.fields().keySet());
+        Judged judged = driver.awaitOn(entry.browserKey, target, tab.tab(), after, screen.form().timeOrigin(), () -> answered(target, entry, tab, digest));
         if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == screen.form().timeOrigin()) {
             clearAfterSubmit(target, entry, tab, frameId);
         }
@@ -386,7 +386,7 @@ public class LoginFill {
 
     /** 넣을 로그인 창의 화면을 서비스로 읽는다. 실패하면 던진다. */
     private LoginServiceScreen read(Target target, LoginEntry entry, LoginTab tab) {
-        return reads.read(target, tab.tab(), reads.purpose(entry.userId, tab.tab(), BrowserScreenLink.LOGIN), List.of(), BrowserScreenLink.LOGIN);
+        return reads.read(target, tab.tab(), reads.purpose(entry.browserKey, tab.tab(), BrowserScreenLink.LOGIN), List.of(), BrowserScreenLink.LOGIN);
     }
 
 
@@ -525,6 +525,15 @@ public class LoginFill {
 
 
     /**
+     * 같은 문서에 칸이 그대로 남았어도 사이트가 제출에 답했는가. 제출 전에 없던 창 글이 떴거나 브라우저 확인 창의 글을 받았으면 참이다. 글의 뜻은 보지 않는다.
+     */
+    private boolean answered(Target target, LoginEntry entry, LoginTab tab, LoginScreenDigest before) {
+        return entry.dialogReceived() || reread(target, entry, tab).map(LoginServiceScreen::digest)
+            .filter(now -> now.textsMissingIn(before).stream().anyMatch(LoginScreenDigest.Text::dialog)).isPresent();
+    }
+
+
+    /**
      * 제출 뒤 같은 문서에 남은 비밀번호 칸을 비운다({@code login.clear}). 결과를 보이며 화면이 바뀌었을 수 있어 지금 화면을 다시 읽어 그 문서 목록으로 보낸다.
      * 실패해도 던지지 않는다.
      */
@@ -533,6 +542,8 @@ public class LoginFill {
             LoginServiceScreen now = read(target, entry, tab);
             service.call(target, BrowserLoginLink.Action.CLEAR, Map.of("tabId", tab.tab(), "purpose", "login", "site", entry.workingSite(), "host",
                 now.digest().host(), "documents", now.documents(), "frameId", frameId));
+            // 비우기를 입력으로 본 사이트가 거절 안내를 지우거나 바꾼다. 판단이 비우기 전 안내를 보게 사라진 글을 적어 둔다
+            reread(target, entry, tab).ifPresent(cleared -> entry.cleared(now.digest(), cleared.digest()));
         } catch (RuntimeException ex) {
             log.debug("login fill clear failed cause={}", FailureCause.trace(ex));
         }

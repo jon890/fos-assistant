@@ -105,7 +105,7 @@ function emptyText(filter: ConnectionFilter): {
 /** 목록 위의 「전체」, 「연결함」, 「연결 안 함」 이다. 값은 주소에 남는다(chat-service-connection spec DECISION95). */
 function FilterChips({ filter }: { filter: ConnectionFilter }) {
   return (
-    <nav aria-label="연결 필터" className="flex flex-wrap gap-2">
+    <nav aria-label="연결 필터" className="flex flex-wrap gap-x-2 gap-y-3">
       {CONNECTION_FILTERS.map(({ value, label }) => (
         <Link
           key={label}
@@ -116,7 +116,7 @@ function FilterChips({ filter }: { filter: ConnectionFilter }) {
           aria-current={value === filter ? "page" : undefined}
           data-testid="connection-filter"
           className={cn(
-            "rounded-full border border-border px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            "touch-area rounded-full border border-border px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             value === filter
               ? "bg-primary text-primary-foreground"
               : "text-foreground hover:bg-accent",
@@ -214,7 +214,7 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
                     href={`#${tierHeadingId(tier)}`}
                     data-testid="connector-tier-tab"
                     onClick={(event) => moveToSection(event, tier)}
-                    className="rounded-md border border-border px-3 py-1 text-sm text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="touch-area rounded-md border border-border px-3 py-1 text-sm text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
                     {title}
                   </a>

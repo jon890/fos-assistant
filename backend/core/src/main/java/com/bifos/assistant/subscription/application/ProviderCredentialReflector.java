@@ -1,12 +1,14 @@
 package com.bifos.assistant.subscription.application;
 
-import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.agent.application.dto.PrivateAgentCreated;
 import com.bifos.assistant.agent.application.port.AgentProfileCredentials;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
@@ -17,18 +19,23 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.subscription.config.SubscriptionProperties;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -79,6 +86,8 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     private final AgentCredentialLocks locks;
     private final BackgroundTasks backgroundTasks;
     private final SubscriptionProperties properties;
+    private final AppUserRepository users;
+    private final ModelSettingStore modelSettings;
 
     /**
      * 에이전트마다, 선언마다 profile 에 반영됐다고 확인한 토큰 번호다(Claude 구독 설계 「인증 실패를 거절로 보는 조건」 1).
@@ -148,7 +157,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             if (value.isEmpty()) {
                 return CredentialRewrite.NOT_WRITTEN;
             }
-            ModelProviderCredentialWrite answer = hermes.putCredential(agent.hermesProfile(), provider, value.get(), credential.get().revision());
+            ModelProviderCredentialWrite answer = put(agent, declaration.get(), value.get(), credential.get().revision());
             if (answer.refused()) {
                 log.warn("실패 뒤 다시 쓰기를 대시보드 plugin 이 거절했다 agent={} provider={} reason={}", agentId, provider, answer.reason());
                 return CredentialRewrite.NOT_WRITTEN;
@@ -270,6 +279,25 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
         if (failed > 0) {
             log.warn("개인 구독 토큰 맞추기에서 반영하지 못한 profile 이 있다 failed={}", failed);
         }
+    }
+
+
+    /** 단계의 모델이 바뀌면 다음 주기를 기다리지 않고 그 그룹의 토큰을 다시 맞춘다. 새 모델에 바로 사진을 보낼 수 있게 한다. */
+    @EventListener
+    public void onPersonalModelsChanged(PersonalModelsChanged event) {
+        backgroundTasks.start("subscription-credential-models-changed", () -> {
+            Set<Long> owners = new HashSet<>(credentialRows.findUserIdsWithCredentials());
+            for (AppUser member : users.findByGroupIdOrderByIdAsc(event.groupId())) {
+                if (!owners.contains(member.id())) {
+                    continue;
+                }
+                try {
+                    reflectOwner(member.id());
+                } catch (RuntimeException ex) {
+                    log.warn("단계의 모델이 바뀐 뒤 개인 구독 토큰을 맞추지 못했다 user={} kind={}", member.id(), ex.getClass().getSimpleName());
+                }
+            }
+        });
     }
 
 
@@ -397,7 +425,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             log.warn("개인 구독 토큰을 풀지 못해 쓰지 않는다 agent={} provider={}", agent.id(), declaration.id());
             return Outcome.FAILED;
         }
-        ModelProviderCredentialWrite answer = hermes.putCredential(agent.hermesProfile(), declaration.id(), value.get(), credential.revision());
+        ModelProviderCredentialWrite answer = put(agent, declaration, value.get(), credential.revision());
         if (answer.refused()) {
             log.warn("대시보드 plugin 이 개인 구독 토큰 쓰기를 거절했다 agent={} provider={} reason={}", agent.id(), declaration.id(), answer.reason());
             deleteWhenIdle(agent, declaration.id());
@@ -410,6 +438,27 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             modelOptions.invalidate(agent);
         }
         return Outcome.WRITTEN;
+    }
+
+
+    /** 선언이 모델 목록 칸을 내면 단계가 쓰는 모델도 함께 보낸다. 그 칸이 없는 옛 plugin 은 모르는 칸이 든 요청을 거절한다. */
+    private ModelProviderCredentialWrite put(Agent agent, ModelProviderDeclaration declaration, String value, String revision) {
+        if (declaration.catalog() == null) {
+            return hermes.putCredential(agent.hermesProfile(), declaration.id(), value, revision);
+        }
+        return hermes.putCredential(
+            agent.hermesProfile(), declaration.id(), value, revision, tierModels(agent.ownerUserId(), declaration.id()));
+    }
+
+
+    /** 주인의 그룹이 그 범주의 단계에 정한 모델이다. */
+    private List<String> tierModels(Long ownerUserId, String provider) {
+        ModelSetting.PersonalCategory category = users.findById(ownerUserId)
+            .map(owner -> modelSettings.read(owner.groupId()).personal().get(provider))
+            .orElse(null);
+        return category == null
+            ? List.of()
+            : category.tiers().stream().map(ModelSetting.Stop::model).filter(Objects::nonNull).distinct().toList();
     }
 
 

@@ -1,4 +1,4 @@
-// 코드 규칙: rule-53. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-52. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -79,13 +79,12 @@ export const EXCEPTIONS: Record<string, string> = {
     "리뷰할 때만 읽는 기준이라 AGENTS.md 에서 분리했다. Claude 리뷰 workflow 가 이 경로를 읽는다",
 };
 
-/** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. 스킬 묶음 사본은 참고 파일까지 스킬이 읽는다. */
+/** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. */
 const OUTSIDE_DOCS = [
   /^(?:.+\/)?README\.md$/,
   /^README\.en\.md$/,
   /^(?:.+\/)?(?:AGENTS|CLAUDE)\.md$/,
   /\/skills\/(?:.+\/)?SKILL\.md$/,
-  /^hermes\/skill-packages\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
   /^connectors\/[^/]+\/ICON-SOURCE\.md$/,
   // 서비스 전용 플러그인의 에이전트 스킬은 대시보드 plugin 이 SKILL.md 와 references, templates 를 복사해 스킬이 읽는다.
   /^connectors\/[^/]+\/plugin\/agent-skills\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
@@ -98,7 +97,7 @@ const OUTSIDE_DOCS = [
   // 플러그인 바뀐 점 조각은 플러그인 버전 PR 이 읽고 지우는 입력이다(connectors/README.md 의 「버전과 바뀐 점」).
   /^plugin-changes\/[a-z0-9-]+\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   // DB에서 내보낸 원문은 Git 이력에 남긴다(ADR-20261214 / playbook-admin-managed).
-  /^playbook-history\/[a-z0-9][a-z0-9-]{0,63}\/(?:PLAYBOOK\.md|references\/[a-z0-9][a-z0-9-]*\.md)$/,
+  /^playbook\/[a-z0-9][a-z0-9-]{0,63}\/(?:PLAYBOOK\.md|references\/[a-z0-9][a-z0-9-]*\.md)$/,
   /^tasks\//,
   // 저장소 로컬 스킬은 SKILL.md 가 단계마다 references 의 파일을 읽게 한다.
   /^\.claude\/skills\/[a-z0-9-]+\/references\/[^/]+\.md$/,
@@ -109,6 +108,8 @@ const OUTSIDE_DOCS = [
   /^\.claude\/verify-overlay\.md$/,
   // docs-audit 스킬은 저장소의 감사 범위와 흐름 문서의 대조 규칙을 이 파일에서 읽는다.
   /^\.claude\/docs-audit-overlay\.md$/,
+  // Claude 를 부르는 workflow 가 그대로 넘기는 지시문이다.
+  /^\.github\/prompts\/[a-z0-9-]+\.md$/,
 ];
 
 /** 한 파일이 둘 수 있는 자리인지 판정한다. ADR 은 `adr-index.test.ts` 가 따로 본다. */
@@ -118,7 +119,7 @@ export function problemOf(file: string): string | undefined {
   if (inDocs) {
     const rest = inDocs[2];
     if (rest.startsWith("images/")) return undefined;
-    // rule-53: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
+    // rule-52: 규칙 번호와 목록의 대응은 rule-index.test.ts가 확인한다.
     if (!inDocs[1] && /^code-rules\/(?:INDEX|rule-[1-9]\d*)\.md$/.test(rest))
       return undefined;
     if (!inDocs[1] && rest.startsWith("features/"))
@@ -265,17 +266,14 @@ test("플러그인 바뀐 점 조각은 등급이 붙은 이름만 plugin-change
   }
 });
 
-test("공용 playbook 이력 사본은 사이트별 원문과 참고 파일의 자리만 허용한다", () => {
-  assert.equal(problemOf("playbook-history/browser/PLAYBOOK.md"), undefined);
+test("공용 playbook 사본은 사이트별 원문과 참고 파일의 자리만 허용한다", () => {
+  assert.equal(problemOf("playbook/browser/PLAYBOOK.md"), undefined);
   assert.equal(
-    problemOf("playbook-history/example-org/references/access.md"),
+    problemOf("playbook/example-org/references/access.md"),
     undefined,
   );
-  assert.notEqual(problemOf("playbook-history/PLAYBOOK.md"), undefined);
-  assert.notEqual(
-    problemOf("backend/playbook-history/browser/PLAYBOOK.md"),
-    undefined,
-  );
+  assert.notEqual(problemOf("playbook/PLAYBOOK.md"), undefined);
+  assert.notEqual(problemOf("backend/playbook/browser/PLAYBOOK.md"), undefined);
 });
 
 test("기능 문서는 영역 폴더 아래 기능 폴더의 README, 흐름, 스펙, 설계, 계획 파일만 허용한다", () => {
@@ -383,8 +381,6 @@ test("코드 옆 README 와 스킬, 계획서는 docs 밖에 둘 수 있다", ()
     "hermes/plugins/fos-ctx/README.md",
     "hermes/AGENTS.md",
     "connectors/gmail/skills/mail/SKILL.md",
-    "hermes/skill-packages/x/SKILL.md",
-    "hermes/skill-packages/x/references/y.md",
     ".claude/skills/x/SKILL.md",
     ".claude/skills/x/references/y.md",
     "tasks/plan1-x/phase-01.md",

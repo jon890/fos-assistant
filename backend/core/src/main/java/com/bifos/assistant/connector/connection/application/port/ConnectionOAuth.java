@@ -2,8 +2,8 @@ package com.bifos.assistant.connector.connection.application.port;
 
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -33,7 +33,7 @@ public interface ConnectionOAuth {
 
 
     /**
-     * 그 연결의 토큰 갱신 잠금 안에서 일을 한다. 옮기기가 OAuth 파일의 refresh token 을 옮기는 동안 파일 갈래 갱신이 그 값을 바꾸지 않게 한다.
+     * 그 연결의 토큰 갱신 잠금 안에서 일을 한다. 해제하는 동안 예약 갱신이 지운 값을 다시 쓰지 않게 한다.
      */
     <T> T underRefreshLock(long connectionId, Supplier<T> work);
 

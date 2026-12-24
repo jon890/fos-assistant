@@ -15,6 +15,11 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionClaims;
 import com.bifos.assistant.connector.financial.application.dto.ConnectorExecutionClaimInput;
 import com.bifos.assistant.connector.financial.domain.PurchasePaymentEvidence;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -31,10 +36,10 @@ import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import tools.jackson.databind.JsonNode;
 import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -108,6 +113,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Autowired
     HandoffButtons buttons;
     @Autowired
+    ConnectorHandoffs handoffs;
+    @Autowired
     ConnectorExecutionClaims claims;
     /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답과 판매처가 최종 결제 승인을 쓰지 못해 버린 답이다({@code ProductOfferIntakeService}). */
     static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
@@ -179,6 +186,151 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().contains("16900", "제출하지 않는다").doesNotContain(card.id().toString());
         assertThat(approvalRows()).isZero();
         assertThat(messageCount()).isEqualTo(messages);
+    }
+
+
+    @Test
+    @DisplayName("구매 단계는 후보를 올린 때가 아니라 고른 때 상품 선택으로 남고, 상품 화면만 읽은 보고로는 오르지 않으며, 주문서를 열어 결제할 수 있는 카드가 뜨면 결제 카드가 된다")
+    void recordsPurchaseStages() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        assertThat(reached("example.com")).isEmpty();
+
+        var productOnly = preview(id, 1).put("orderSheet", false);
+        assertThat(reached("example.com")).isEqualTo("ITEM");
+        assertThat(candidates.report(caller, productOnly)).contains("조건을 카드에");
+        assertThat(reached("example.com")).isEqualTo("ITEM");
+
+        var unread = preview(id, 3).put("orderSheet", true).put("ready", false).put("failureReason", "배송비를 읽지 못했다");
+        unread.remove("shippingKrw");
+        assertThat(candidates.report(caller, unread)).contains("확인하지 못한 조건");
+        assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
+
+        assertThat(candidates.report(caller, preview(id, 5).put("orderSheet", true))).contains("조건을 카드에");
+        assertThat(reached("example.com")).isEqualTo("PAY_CARD");
+    }
+
+
+    @Test
+    @DisplayName("결제까지 맡긴 일이 후보를 올리면 결제가 확인되지 않은 사이트를 한 번만 알리고, 후보를 다시 올려도 되풀이하지 않는다")
+    void tellsUnpaidSiteWithCandidates() {
+        // 같은 그룹의 다른 검사 사용자가 남긴 실제 결제가 이 안내를 끄지 않게 한다
+        jdbc.update("update app_user set purchase_reach = null");
+        var caller = withChoice("BUY");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "\"purchase_reach\"", "\"site\":\"example.com\"");
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+    }
+
+
+    @Test
+    @DisplayName("알릴 사이트를 저장하지 못해도 후보 카드는 안내 없이 그대로 열린다")
+    void opensCardWhenNoticeIsNotSaved() {
+        jdbc.update("update app_user set purchase_reach = null");
+        var caller = withChoice("BUY");
+        jdbc.execute("alter table execution_context_source add constraint offer_notice_failure check (execution_id <> " + caller.id() + ")");
+        try {
+            assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+        } finally {
+            jdbc.execute("alter table execution_context_source drop constraint offer_notice_failure");
+        }
+        assertThat(onlyCard().lastChoice()).isNotNull();
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡긴 일의 후보에는 사이트 안내가 없다")
+    void doesNotTellSiteWhenPreparing() {
+        assertThat(candidates.receive(withChoice("PREPARE"), cupListing())).contains("사람이 고를 카드").doesNotContain("purchase_reach");
+    }
+
+
+    @Test
+    @DisplayName("주문서까지만 맡긴 일은 조건을 모두 읽어도 결제 카드가 아니라 주문서 단계로 남는다")
+    void preparedOrderStopsAtOrderSheet() {
+        var caller = withChoice("PREPARE");
+        UUID id = openChoice(caller);
+        assertThat(candidates.report(caller, preview(id, 1).put("orderSheet", true))).contains("조건을 카드에");
+        assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
+    }
+
+
+    @Test
+    @DisplayName("구매 단계 기록이 깨져 있어도 상품을 고르고 조건을 받는 일은 그대로 된다")
+    void brokenReachDoesNotStopPurchase() {
+        jdbc.update("update app_user set purchase_reach = '{' where id = ?", user.id());
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        assertThat(candidates.report(caller, preview(id, 1).put("orderSheet", true))).contains("조건을 카드에");
+        assertThat(onlyCard().lastChoice().conditions()).isNotNull();
+        assertThat(jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id())).isEqualTo("{");
+    }
+
+
+    @Test
+    @DisplayName("로그인 넘기기를 마침으로 닫으면 구매를 맡은 하위 작업의 사이트만 로그인 단계로 남고, 그만두거나 조회만 맡긴 일의 로그인은 남지 않는다")
+    void recordsLoginOfPurchaseOnly() {
+        var caller = withChoice("LOOKUP");
+        closeLogin(caller, "example.net", HandoffOutcome.DONE);
+        assertThat(reached("example.net")).isEmpty();
+
+        withChoice("BUY");
+        closeLogin(caller, "example.org", HandoffOutcome.STOPPED);
+        assertThat(reached("example.org")).isEmpty();
+        closeLogin(caller, "example.org", HandoffOutcome.DONE);
+        assertThat(reached("example.org")).isEqualTo("LOGIN");
+        closeLogin(caller, "example.edu", HandoffOutcome.RELOGGED);
+        assertThat(reached("example.edu")).isEqualTo("LOGIN");
+
+        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where id = ?", caller.id());
+        closeLogin(caller, "example.net", HandoffOutcome.DONE);
+        assertThat(reached("example.net")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서가 띄운 로그인 카드를 구매 하위 작업이 함께 기다렸으면 로그인 단계가 남고, 조회만 맡은 일이 기다렸으면 남지 않는다")
+    void recordsLoginThatPurchaseWaitedFor() {
+        var caller = withChoice("BUY");
+        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where id = ?", caller.id());
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        closeLogin(caller, "example.org", HandoffOutcome.DONE, subtaskId);
+        assertThat(reached("example.org")).isEqualTo("LOGIN");
+
+        jdbc.update("update delegated_subtask set status = 'PAUSED', purchase_scope = 'LOOKUP' where id = ?", subtaskId);
+        closeLogin(caller, "example.net", HandoffOutcome.DONE, subtaskId);
+        assertThat(reached("example.net")).isEmpty();
+    }
+
+
+    private void closeLogin(AgentExecution origin, String site, HandoffOutcome outcome) {
+        closeLogin(origin, site, outcome, null);
+    }
+
+
+    /** 비서가 띄운 로그인 카드 한 줄을 넣고, 함께 기다릴 하위 작업이 있으면 연결한 뒤 그 까닭으로 닫는다. */
+    private void closeLogin(AgentExecution origin, String site, HandoffOutcome outcome, Long waiting) {
+        String key = Sha256.hex(UUID.randomUUID().toString());
+        UUID publicId = UUID.randomUUID();
+        byte[] bytes = ByteBuffer.allocate(16).putLong(publicId.getMostSignificantBits()).putLong(publicId.getLeastSignificantBits()).array();
+        String args = new ServiceConnectArgs(site, true).json();
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_json, args_sha256, created_at, handoff_need, handoff_tab, handoff_at)"
+            + " values (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', true, ?, ?, ?, ?, ?, ?, 'LOGIN', 'TAB', ?)",
+            bytes, user.id(), origin.agentId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), origin.id(), origin.conversationId(), key, args, Sha256.hex(args), now, now);
+        if (waiting != null) {
+            jdbc.update("update delegated_subtask set login_wait_handoff_id = ?, login_wait_execution_id = ? where id = ?", bytes, origin.id(), waiting);
+        }
+        assertThat(handoffs.close(actions.findByPublicId(publicId).orElseThrow(), false, outcome)).isTrue();
+    }
+
+
+    /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
+    private String reached(String site) {
+        String json = jdbc.queryForObject("select purchase_reach from app_user where id = ?", String.class, user.id());
+        return json == null ? "" : JSON.readTree(json).path(site).path("stage").asString("");
     }
 
 
@@ -432,6 +584,32 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("후보와 비교의 선택 칸이 빈 글이면 없는 값으로 받아 카드를 만들고, 필수 칸이 빈 글이면 만들지 않는다")
+    void blankOptionalCandidateFieldsMeanNone() {
+        var caller = withChoice("BUY");
+        for (String required : List.of("title", "store")) {
+            var broken = (ObjectNode)cupListing();
+            ((ObjectNode)broken.path("candidates").get(0)).put(required, "");
+            assertThat(candidates.receive(caller, broken)).contains("형식을 확인");
+        }
+        var listing = (ObjectNode)cupListing();
+        listing.put("budgetKrw", "");
+        var cup = (ObjectNode)listing.path("candidates").get(0);
+        List.of("imageUrl", "compareUrl", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt").forEach(key -> cup.put(key, ""));
+        var row = listing.putArray("comparisons").addObject().put("title", "머그");
+        List.of("store", "configuration", "unitCount", "unitLabel", "expectedTotalKrw", "expectedRewardKrw", "conditionalRewardKrw", "rewardConditions",
+            "excludedReason").forEach(key -> row.put(key, ""));
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        assertThat(onlyCard().lastChoice().comparisons()).singleElement().satisfies(saved -> {
+            assertThat(saved.store()).isNull();
+            assertThat(saved.rewardConditions()).isNull();
+            assertThat(saved.excludedReason()).isNull();
+            assertThat(saved.expectedTotalKrw()).isNull();
+        });
+    }
+
+
+    @Test
     @DisplayName("적립과 기본값의 빈 칸은 없는 것으로 받아 적립과 기본 카드가 남고, 버린 값이 있다고 답하지 않는다")
     void blankRewardAndDefaultFieldsMeanNone() {
         var caller = withChoice("BUY");
@@ -538,6 +716,53 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString().doesNotContain(consent);
         assertThat(candidates.report(caller, second)).contains("조건을 카드에");
         assertThat(onlyCard().lastChoice().consents()).singleElement().satisfies(row -> assertThat(row.state().name()).isEqualTo("RECEIVED"));
+    }
+
+
+    @Test
+    @DisplayName("동의 단추는 시도를 새로 적었을 때만 누르게 하고, 같은 조회나 수량을 바꾼 조회에서 다시 시도하면 결과만 확인하게 한다")
+    void allowsPressOnlyForNewTry() {
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        var first = preview(id, 1);
+        var attempt = JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING");
+        assertThat(candidates.report(caller, consentReport(first, attempt))).contains("state=TRYING", "한 번 누르고");
+        assertThat(candidates.report(caller, consentReport(first, attempt))).contains("state=TRYING", "앞에서 시도한 기록", "누르지 않고").doesNotContain("한 번 누르고");
+        var second = preview(id, 2);
+        assertThat(candidates.report(caller, consentReport(second, attempt))).contains("state=TRYING", "앞에서 시도한 기록").doesNotContain("한 번 누르고");
+        assertThat(onlyCard().lastChoice().consents()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("동의와 함께 조건을 보내며 ready 를 빠뜨리면 조건을 저장하지 않았다고 알린다")
+    void tellsConditionsWithoutReadyAreDropped() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        var attempt = JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING");
+        assertThat(candidates.report(caller, consentReport(report, attempt))).doesNotContain("저장하지 않았다");
+        report.remove("ready");
+        report.set("consent", attempt);
+        assertThat(candidates.report(caller, report)).contains("consentId=", "조건은 저장하지 않았다");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("새 동의 시도와 함께 온 조건은 저장하지 않고 조회를 열어 두며, 결과 갱신과 함께 온 조건은 저장한다")
+    void keepsLookupOpenWhenConditionsComeWithNewTry() {
+        var caller = withChoice("BUY");
+        var report = preview(openChoice(caller), 1);
+        var together = report.deepCopy();
+        together.set("consent", JSON.createObjectNode().put("coupon", "소식 쿠폰").put("state", "TRYING"));
+        String answer = candidates.report(caller, together);
+        assertThat(answer).contains("한 번 누르고", "조건은 저장하지 않았다").doesNotContain("조건을 카드에");
+        assertThat(onlyCard().lastChoice().loading()).isTrue();
+
+        String consent = answer.substring(answer.indexOf("consentId=") + 10, answer.indexOf("consentId=") + 46);
+        report.set("consent", JSON.createObjectNode().put("consentId", consent).put("state", "RECEIVED"));
+        assertThat(candidates.report(caller, report)).contains("state=RECEIVED", "조건을 카드에");
+        assertThat(onlyCard().lastChoice().loading()).isFalse();
     }
 
 

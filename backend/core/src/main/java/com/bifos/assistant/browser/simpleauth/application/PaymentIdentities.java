@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentDocument;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentIdentityReady;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -66,21 +67,23 @@ public class PaymentIdentities {
     /**
      * 결제 창의 칸을 채우고 요청 단추를 한 번 누른다.
      *
+     * @param browserKey 그 구매를 맡은 일의 브라우저. 본인 정보도 이 브라우저 주인의 것만 꺼낸다
      * @param site 본인 정보를 저장한, 주문한 사이트
      * @param window 승인한 제출로 새로 생긴 결제 문서
      * @param fields 칸마다 요소 번호와 {@link #KINDS} 의 종류
      */
-    public PaymentIdentityOutcome request(Long userId, Long executionId, String site, PaymentDocument window, List<SimpleAuthRequest.Field> fields, String submit) {
+    public PaymentIdentityOutcome request(BrowserKey browserKey, Long executionId, String site, PaymentDocument window, List<SimpleAuthRequest.Field> fields, String submit) {
         List<SimpleAuthRequest.Field> asked = new ArrayList<>();
         fields.forEach(field -> asked.add(new SimpleAuthRequest.Field(field.ref(), PHONE.equals(field.kind()) ? PHONE : "birth")));
         Set<String> kinds = Set.copyOf(fields.stream().map(SimpleAuthRequest.Field::kind).toList());
         if (!KINDS.containsAll(kinds) || asked.stream().map(SimpleAuthRequest.Field::kind).distinct().count() != asked.size()) {
             return PaymentIdentityOutcome.INVALID;
         }
+        Long userId = browserKey.userId();
         AtomicReference<Long> workLog = new AtomicReference<>();
         PaymentIdentityOutcome outcome = PaymentIdentityOutcome.UNSURE;
         try {
-            outcome = screens.requestPayment(userId, window.tab(), window.document(), new SimpleAuthRequest(List.of(), asked, submit, null),
+            outcome = screens.requestPayment(browserKey, window.tab(), window.document(), new SimpleAuthRequest(List.of(), asked, submit, null),
                 () -> opened(userId, executionId, site, kinds, workLog));
             return outcome;
         } finally {

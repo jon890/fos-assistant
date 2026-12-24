@@ -1,5 +1,5 @@
 import type { components } from "@/lib/contracts/generated/control-plane";
-import type { PlanChoice } from "./work-plan.ts";
+import type { PlanEdit } from "./work-plan.ts";
 
 /**
  * 답 중 보낸 글의 판단 상태다(mid-turn-message 설계 「대기 글의 판단 상태」). 판단하지 않은 글은 없다.
@@ -103,7 +103,8 @@ export function enqueuePending(
   text: string,
   steer: boolean,
   replyMessageId: number | null = null,
-  planChoices?: PlanChoice[],
+  planEdit?: PlanEdit,
+  card = false,
 ): Promise<PendingResult<PendingQueue>> {
   return call<PendingQueue>(pendingPath(conversationId), {
     method: "POST",
@@ -111,8 +112,9 @@ export function enqueuePending(
       text,
       steer,
       ...(replyMessageId === null ? {} : { replyMessageId }),
-      // 계획 카드의 「고칠게요」 로 고르던 조건이다. 실행 입력에만 들어간다(plan-preview design 「계획 고치기」)
-      ...(planChoices === undefined ? {} : { planChoices }),
+      // 계획 카드의 「고칠게요」 를 누른 계획의 일 번호와 고르던 조건이다. 실행 입력에만 들어간다(plan-preview design 「계획 고치기」)
+      ...planEdit,
+      ...(card ? { card: true } : {}),
     },
   });
 }

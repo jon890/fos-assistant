@@ -21,6 +21,7 @@ import { DeliveryRetry } from "./delivery-retry";
 import { SystemMessage } from "./system-message";
 import { ResultMessage } from "./result-message";
 import { roomResultOf } from "@/lib/room";
+import { isCardOnly } from "./queued-bubbles";
 import { UserMessageRow } from "./user-message-bubbles";
 import type { HeldSteerControl } from "./steer-status";
 import type { DelegationLine } from "@/lib/delegation";
@@ -162,6 +163,7 @@ function MessageBubbleRow({
   }
 
   if (user) {
+    if (isCardOnly(turn)) return null;
     return (
       <UserMessageRow
         turn={turn}
@@ -305,7 +307,7 @@ function MessageBubbleRow({
       />
       <ArtifactList
         artifacts={(turn.artifacts ?? []).filter(
-          (artifact) => artifact.kind !== "IMAGE" && artifact.kind !== "FILE",
+          (artifact) => artifact.kind === "HTML",
         )}
         conversationId={conversationId}
         messageId={turn.id}

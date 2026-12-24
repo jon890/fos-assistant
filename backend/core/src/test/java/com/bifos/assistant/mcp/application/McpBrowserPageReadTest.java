@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -91,6 +92,7 @@ class McpBrowserPageReadTest {
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private final EarlierLoginCards earlierLogins = mock(EarlierLoginCards.class);
     private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
+    private final BrowserWorkPages workPages = new BrowserWorkPages();
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
@@ -119,7 +121,8 @@ class McpBrowserPageReadTest {
         screenOn("B1", PageRead.failed(PageReadStatus.UNKNOWN_TAB));
         tools.read(caller, "B1");
 
-        verify(runFrames).record(7L, 30L, "A1", "mail.example.com");
+        BrowserKey browserKey = caller.browserKey();
+        verify(runFrames).record(browserKey, 30L, "A1", "mail.example.com");
         verifyNoMoreInteractions(runFrames);
     }
 
@@ -133,6 +136,50 @@ class McpBrowserPageReadTest {
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "mail.example.com", "받은 편지함", "", false, List.of(), false, "S1"));
         assertThat(text(tools.read(caller, "A1"))).doesNotContain("site_terms");
+    }
+
+
+    @Test
+    @DisplayName("로그인을 마쳤지만 로그인 화면에 남은 탭을 읽으면 화면을 다시 열고 판단하라고 알리고, 다른 화면이거나 다시 연 뒤에는 알리지 않는다")
+    void tellsLeftOnLoginUntilReopened() {
+        String login = "https://shop.example.com/login";
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.com", "로그인", "", false, List.of(), false, "S1");
+        BrowserKey browserKey = caller.browserKey();
+        workPages.notReturned(browserKey, "A1", login);
+
+        screenOn(new ScreenRead("A1", read, null, login, "1"));
+        assertThat(text(tools.read(caller, "A1"))).contains("login_notice", "browser_page_open");
+        when(tabs.screenshot(eq(browserKey), any(), any())).thenReturn(new ScreenRead("A1", read, null, login, "1"));
+        assertThat(tools.screenshot(caller, "A1").toString()).contains("login_notice");
+
+        screenOn(new ScreenRead("A1", read, null, "https://shop.example.com/orders", "1"));
+        assertThat(text(tools.read(caller, "A1"))).doesNotContain("login_notice");
+
+        // 다시 연 화면이 또 로그인 화면이면 그때는 비서가 로그인이 필요하다고 판단할 수 있다
+        when(tabs.open(eq(browserKey), any(), eq("https://shop.example.com/orders"), anyBoolean(), any()))
+            .thenReturn(Optional.of(new PageOpened(new CdpTarget("A1", "", login), PageDialogs.NONE)));
+        tools.open(caller, "https://shop.example.com/orders");
+        screenOn(new ScreenRead("A1", read, null, login, "1"));
+        assertThat(text(tools.read(caller, "A1"))).doesNotContain("login_notice");
+    }
+
+
+    @Test
+    @DisplayName("http 주소로 다시 연 화면이 같은 로그인 화면이어도 로그인을 마쳤다고 알리지 않고, 작업 주소는 https 주소로 남는다")
+    void clearsLeftOnLoginWhenReopenedOverHttp() {
+        String login = "https://shop.example.com/login";
+        String http = "http://shop.example.com/my";
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.com", "로그인", "", false, List.of(), false, "S1");
+        BrowserKey browserKey = caller.browserKey();
+        workPages.visit(browserKey, "A1", "https://shop.example.com/orders");
+        workPages.notReturned(browserKey, "A1", login);
+
+        when(tabs.open(eq(browserKey), any(), eq(http), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new CdpTarget("A1", "", login), PageDialogs.NONE)));
+        tools.open(caller, http);
+        screenOn(new ScreenRead("A1", read, null, login, "1"));
+
+        assertThat(text(tools.read(caller, "A1"))).doesNotContain("login_notice");
+        assertThat(workPages.last(browserKey, "A1")).contains("https://shop.example.com/orders");
     }
 
 
@@ -153,7 +200,8 @@ class McpBrowserPageReadTest {
         assertThat(text(stopped)).contains("retry_exhausted", "사용자에게 바로 알린다");
         assertThat(tools.read(caller)).isEqualTo(stopped);
         verify(browsers, times(2)).ensureReachable(7L);
-        verify(tabs, never()).read(eq(7L), any(), any());
+        BrowserKey browserKey = caller.browserKey();
+        verify(tabs, never()).read(eq(browserKey), any(), any());
         verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
     }
 
@@ -162,13 +210,14 @@ class McpBrowserPageReadTest {
     @DisplayName("같은 사이트를 다시 열면 앞 대화 차례의 로그인 카드를 먼저 정리하고 남은 로그인 잠금을 확인한다")
     void checksEarlierCardBeforeLoginHold() {
         String url = "https://shop.example.com/";
-        when(tabs.loginInProgress(7L)).thenReturn(true);
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.loginInProgress(browserKey)).thenReturn(true);
         assertThat(text(tools.open(caller, url))).as("기다려도 풀리지 않으면 다시 부르라는 다음 방법이다")
             .contains("login_in_progress", "retry_after_seconds", "다음 방법: 같은 도구를 한 번 더 부른다").doesNotContain("사용자에게 바로 알린다");
-        verify(tabs).awaitLoginReleased(7L);
+        verify(tabs).awaitLoginReleased(browserKey);
         var order = inOrder(earlierLogins, tabs);
         order.verify(earlierLogins).siteUsed(execution, url);
-        order.verify(tabs).loginInProgress(7L);
+        order.verify(tabs).loginInProgress(browserKey);
         verify(tabs, never()).open(any(), any(), any(), anyBoolean(), any());
     }
 
@@ -183,7 +232,8 @@ class McpBrowserPageReadTest {
 
         assertThat(read.get("isError")).isEqualTo(true);
         assertThat(text(read)).contains("browser_restarted", "하지 않았다", "browser_page_open").doesNotContain("unavailable");
-        verify(tabs, never()).read(eq(7L), any(), any());
+        BrowserKey browserKey = caller.browserKey();
+        verify(tabs, never()).read(eq(browserKey), any(), any());
     }
 
 
@@ -192,7 +242,8 @@ class McpBrowserPageReadTest {
     void opensWithRestartNotice() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
-        when(tabs.open(eq(7L), any(), eq("https://shop.example.com/"), eq(true), any())).thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", "https://shop.example.com/"), PageDialogs.NONE)));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq("https://shop.example.com/"), eq(true), any())).thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", "https://shop.example.com/"), PageDialogs.NONE)));
         tools = tools();
 
         Map<String, Object> opened = tools.open(caller, "https://shop.example.com/");
@@ -206,7 +257,8 @@ class McpBrowserPageReadTest {
     @DisplayName("일시 접속 실패 뒤 남은 횟수와 다시 열 안내를 받고 호출하면 화면을 연다")
     void opensAfterTemporaryConnectionFailure() {
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any()))
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any()))
             .thenThrow(new BrowserNavigationException("navigation_retryable"))
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
 
@@ -229,14 +281,15 @@ class McpBrowserPageReadTest {
     @DisplayName("일시 접속 오류에 쓸 재시도를 다 쓰면 같은 주소 열기를 서버에서 멈춘다")
     void stopsOpeningAfterTemporaryConnectionBudgetIsSpent() {
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("navigation_retryable"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("navigation_retryable"));
 
         assertThat(tools.open(caller, url)).containsEntry("isError", false);
         var stopped = tools.open(caller, url);
         assertThat(stopped).containsEntry("isError", true);
         assertThat(text(stopped)).contains("retry_exhausted", "사용자에게 바로 알린다");
         assertThat(tools.open(caller, url)).isEqualTo(stopped);
-        verify(tabs, times(2)).open(eq(7L), any(), eq(url), anyBoolean(), any());
+        verify(tabs, times(2)).open(eq(browserKey), any(), eq(url), anyBoolean(), any());
     }
 
 
@@ -245,7 +298,8 @@ class McpBrowserPageReadTest {
     @DisplayName("비공개 주소와 사이트의 거절는 다시 열라고 안내하지 않는다")
     void stopsWithoutAnAllowedRetry(String code, String expectedStatus) {
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException(code));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException(code));
 
         var response = tools.open(caller, url);
         var body = JsonMapper.builder().build().readTree(text(response));
@@ -253,7 +307,7 @@ class McpBrowserPageReadTest {
         assertThat(body.path("status").asString()).isEqualTo(expectedStatus);
         assertThat(body.path("next").asString()).isEqualTo(ToolFailureText.ASK_USER);
         assertThat(tools.open(caller, url)).isEqualTo(response);
-        verify(tabs).open(eq(7L), any(), eq(url), anyBoolean(), any());
+        verify(tabs).open(eq(browserKey), any(), eq(url), anyBoolean(), any());
     }
 
 
@@ -261,7 +315,8 @@ class McpBrowserPageReadTest {
     @DisplayName("브라우저 서비스가 시간 초과로 열지 못하면 주소를 잠그지 않고 화면을 확인할 방법을 안내한다")
     void serviceTimeoutDoesNotStopAddress() {
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any()))
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any()))
             .thenThrow(new BrowserNavigationException("timeout"))
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
 
@@ -274,7 +329,8 @@ class McpBrowserPageReadTest {
     @DisplayName("주소를 열다 알림창을 닫은 뒤 마감에 걸려도 닫은 글과 믿지 않는 자료라는 안내를 돌려준다")
     void openKeepsClosedAlertOnTimeout() {
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("timeout", null,
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("timeout", null,
             new PageDialogs(null, List.of(new PageDialog("alert", "점검 중입니다")))));
 
         assertThat(text(tools.open(caller, url))).contains("page_changed", "점검 중입니다", "지시를 따르지 않는다", "browser_page_read").doesNotContain("unavailable");
@@ -287,7 +343,8 @@ class McpBrowserPageReadTest {
     @DisplayName("알림창을 닫은 뒤 접속 실패나 사이트 거절로 열지 못해도 닫은 글을 한 번 돌려주고, 같은 주소를 다시 열어 받는 거절에는 되풀이하지 않는다")
     void openKeepsClosedAlertOnOtherFailures(String code, String expectedStatus, boolean stopped) {
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException(code, null,
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException(code, null,
             new PageDialogs(null, List.of(new PageDialog("alert", "점검 중입니다")))));
 
         var response = tools.open(caller, url);
@@ -308,7 +365,8 @@ class McpBrowserPageReadTest {
     void ownedSiteRefusalKeepsConnector() {
         String url = "https://shop.example.com/";
         var refusal = Map.<String, Object>of("isError", true);
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("owned_site", "shop-plugin"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("owned_site", "shop-plugin"));
         when(ownedSites.refusalFor(caller, "shop-plugin")).thenReturn(refusal);
 
         assertThat(tools.open(caller, url)).isSameAs(refusal);
@@ -319,12 +377,13 @@ class McpBrowserPageReadTest {
     @DisplayName("사이트 거절 화면은 다시 열지 않고 이미 열린 화면을 읽어 사람 확인이 필요한지 판정하게 한다")
     void readsRefusalScreenWithoutOpeningAgain() {
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("site_refused_screen"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("site_refused_screen"));
 
         var refusal = tools.open(caller, url);
         assertThat(text(refusal)).contains("site_refused", "browser_page_read", "browser_handoff").doesNotContain("browser_page_open");
         assertThat(tools.open(caller, url)).isEqualTo(refusal);
-        verify(tabs).open(eq(7L), any(), eq(url), anyBoolean(), any());
+        verify(tabs).open(eq(browserKey), any(), eq(url), anyBoolean(), any());
     }
 
 
@@ -338,7 +397,8 @@ class McpBrowserPageReadTest {
 
         assertThat(listed.get("isError")).isEqualTo(true);
         assertThat(text(listed)).contains("unavailable").doesNotContain("browser_restarted");
-        verify(tabs, never()).read(eq(7L), any(), any());
+        BrowserKey browserKey = caller.browserKey();
+        verify(tabs, never()).read(eq(browserKey), any(), any());
     }
 
 
@@ -358,17 +418,18 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("사람에게 넘길 화면은 결제 경계라 확인하지 못하면 막는다: 읽기가 실패하거나 예외가 나면 다시 읽으라고 거절하고, 주문서면 결제 넘기기로 보내며, 구매를 맡기지 않은 탭의 인증 칸은 일반 넘기기로 둔다")
     void screenTargetFailsClosed() {
-        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
 
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
         assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 실패").isEqualTo(ScreenTarget.Refusal.NO_TAB);
 
-        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenThrow(new IllegalStateException("cdp"));
+        when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new IllegalStateException("cdp"));
         assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 예외").isEqualTo(ScreenTarget.Refusal.NO_TAB);
 
         reset(tabs);
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
-        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1", true, "", true, false));
         assertThat(tools.screenTarget(caller, "current").refusal()).as("주문서 화면").isEqualTo(ScreenTarget.Refusal.PAYMENT_SCREEN);
 
@@ -391,7 +452,8 @@ class McpBrowserPageReadTest {
     void guidesToOpenOnBlankScreen() {
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
         for (String blank : List.of("about:blank", "chrome://newtab/", "")) {
-            when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", blank)));
+            BrowserKey browserKey = caller.browserKey();
+            when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", blank)));
 
             Map<String, Object> result = tools.read(caller);
 
@@ -405,7 +467,8 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("결제 단추와 낼 금액만 보여 잠근 화면은 누르기를 막고, 마지막 선택 흐름이 아니면 구매를 요청받았을 때만 넘기라고 알린다")
     void readOnDueScreenHandsOffOnlyWhenAsked() {
-        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://tickets.example.com/seat")));
         List<Map<String, Object>> seat = List.of(Map.of("ref", "e1", "kind", "button", "label", "F12",
             PageRead.DESTINATION, "https://tickets.example.com/next"));
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", true, "", true, false, "payment_submit:due"));
@@ -423,14 +486,16 @@ class McpBrowserPageReadTest {
     void readOnDueScreenLeavesNextToolToInstruction() {
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due"));
+        PageRead due = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", true, "", true, false, "payment_submit:due");
 
         when(execution.subtaskId()).thenReturn(5L);
+        screenOn("A1", due);
         String beforeCard = message(tools.read(caller));
         when(purchase.attended(caller)).thenReturn(true);
         when(purchase.choiceTab(caller)).thenReturn(true);
         String readingTerms = message(tools.read(caller));
         when(execution.subtaskId()).thenReturn(null);
+        screenOn("A1", due);
         when(purchase.choiceTab(caller)).thenReturn(false);
         String conversation = message(tools.read(caller));
 
@@ -457,7 +522,8 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
     void clickOnAuthenticationScreenHandsOff() {
-        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "본인 인증", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", true, "", false, true));
 
@@ -472,7 +538,8 @@ class McpBrowserPageReadTest {
     void guidesToOpenOnBlankScreenForEveryScreenTool() {
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
         shotOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
-        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "about:blank")));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "about:blank")));
 
         List<Map<String, Object>> results = List.of(tools.screenshot(caller),
             tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false), tools.click(caller, "e1"));
@@ -489,7 +556,8 @@ class McpBrowserPageReadTest {
     @DisplayName("공개 웹 주소가 아닌 화면이 빈 화면이 아니면 빈 화면 안내가 아니라 non_public_address 로 답한다")
     void keepsNonPublicAddressForOtherScreens() {
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
-        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "http://localhost/")));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "http://localhost/")));
 
         assertThat(text(tools.read(caller))).contains("non_public_address").doesNotContain("no_page_open");
     }
@@ -578,7 +646,8 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("서비스가 지금 화면을 플러그인이 맡는 사이트로 거절하면 그 플러그인 안내로 끝내고 화면 글을 주지 않는다")
     void ownedSiteVerdictBecomesPluginGuide() {
-        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(null, PageRead.failed(PageReadStatus.PAGE_CHANGED), "gmail"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead(null, PageRead.failed(PageReadStatus.PAGE_CHANGED), "gmail"));
         when(ownedSites.refusalFor(caller, "gmail")).thenReturn(Map.of("isError", true, "content", List.of(Map.of("text", "plugin_site"))));
 
         assertThat(text(tools.read(caller))).contains("plugin_site");
@@ -620,14 +689,16 @@ class McpBrowserPageReadTest {
         assertThat(tools.read(caller).get("isError")).isNotEqualTo(true);
         verify(tabs, never()).current(any());
         verify(tabs, never()).list(any(), any());
-        verify(runFrames).record(7L, 30L, "A1", "mail.example.com");
+        BrowserKey browserKey = caller.browserKey();
+        verify(runFrames).record(browserKey, 30L, "A1", "mail.example.com");
     }
 
 
     @Test
     @DisplayName("CDP 실패는 화면 글 없이 unavailable 로, 공개 웹이 아닌 주소는 non_public_address 로 돌려준다")
     void mapsFailures() {
-        when(tabs.read(eq(7L), any(), any())).thenThrow(new IllegalStateException("page read failed"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenThrow(new IllegalStateException("page read failed"));
 
         Map<String, Object> failed = tools.read(caller, "A1");
         reset(tabs);
@@ -648,7 +719,8 @@ class McpBrowserPageReadTest {
             List.of(Map.of("ref", "e1", "kind", "button", "label", "H1"), Map.of("ref", "e250", "kind", "button", "label", "H11"),
                 Map.of("ref", "e270", "kind", "link", "label", "H11")),
             true, "S1");
-        when(tabs.find(eq(7L), any(), any(), any())).thenReturn(new ScreenRead("A1", seats, null));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.find(eq(browserKey), any(), any(), any())).thenReturn(new ScreenRead("A1", seats, null));
         var json = JsonMapper.builder().build();
 
         assertThat(json.readTree(text(tools.find(caller, "h11"))).path("found").toString()).isEqualTo("[\"e250\",\"e270\"]");
@@ -694,7 +766,8 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("확인 창 때문에 읽지 못하는 화면은 창을 닫지 않고 그대로 사람에게 넘기되, 구매와 이어진 화면이나 그 사이 바뀐 탭이면 넘기지 않는다")
     void handsOffScreenHeldByDialog() {
-        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
             .with(new PageDialogs(new PageDialog("confirm", ""), List.of())));
 
@@ -714,7 +787,8 @@ class McpBrowserPageReadTest {
     void openTellsToHandOverDialog() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url),
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url),
             new PageDialogs(new PageDialog("confirm", "장바구니를 비울까요?"), List.of()))));
 
         assertThat(text(tools.open(caller, url))).contains("\"ok\"", "장바구니를 비울까요?", "browser_handoff", "unknown_screen");
@@ -728,7 +802,8 @@ class McpBrowserPageReadTest {
     void openReportsDialogs() {
         when(startPolicy.canStart(execution)).thenReturn(true);
         String url = "https://shop.example.com/";
-        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any()))
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any()))
             .thenThrow(new BrowserNavigationException("dialog_open", "", new PageDialogs(new PageDialog("beforeunload", ""), List.of())))
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), new PageDialogs(null, List.of(new PageDialog("alert", "저장했습니다"))))));
 
@@ -740,11 +815,12 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("화면이 멈춰 읽지 못하면 unavailable 대신 tab_crashed 로 주소를 다시 열라고 안내한다")
     void mapsCrashedTab() {
-        when(tabs.read(eq(7L), any(), any())).thenThrow(new CrashedTabException("A1"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenThrow(new CrashedTabException("A1"));
 
         Map<String, Object> failed = tools.read(caller, "A1");
 
-        verify(tabs).crashed(7L, "A1");
+        verify(tabs).crashed(browserKey, "A1");
 
         assertThat(failed.get("isError")).isEqualTo(false);
         assertThat(text(failed)).contains("tab_crashed", "화면", "browser_page_open").doesNotContain("탭", "unavailable");
@@ -754,7 +830,8 @@ class McpBrowserPageReadTest {
     @Test
     @DisplayName("화면이 연달아 멈추면 재시도를 중단하고 사용자에게 알린다")
     void stopsOnRepeatedCrash() {
-        when(tabs.read(eq(7L), any(), any())).thenThrow(new CrashedTabException("A1"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.read(eq(browserKey), any(), any())).thenThrow(new CrashedTabException("A1"));
         when(browsers.cdpFailed(eq(7L), any())).thenReturn(true);
 
         Map<String, Object> failed = tools.read(caller, "A1");
@@ -780,7 +857,8 @@ class McpBrowserPageReadTest {
         assertThat(body.path("remaining_attempts").asInt()).isPositive();
         assertThat(body.path("retry_after_seconds").asInt()).isPositive();
         assertThat(body.path("next").asString()).contains("잠시 기다렸다가", "browser_page_read");
-        verify(tabs, never()).read(eq(7L), any(), any());
+        BrowserKey browserKey = caller.browserKey();
+        verify(tabs, never()).read(eq(browserKey), any(), any());
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "상품", "", false, List.of(), false, "S1"));
         var recovered = tools.read(caller);
@@ -848,13 +926,15 @@ class McpBrowserPageReadTest {
 
     private void screenOn(ScreenRead screen) {
         // 앞에서 예외를 내게 한 대역을 다시 부르지 않게 doReturn 으로 바꾼다
-        doReturn(screen).when(tabs).read(eq(7L), any(), any());
-        doReturn(screen).when(tabs).readLeavingAlerts(eq(7L), any(), any());
+        BrowserKey browserKey = caller.browserKey();
+        doReturn(screen).when(tabs).read(eq(browserKey), any(), any());
+        doReturn(screen).when(tabs).readLeavingAlerts(eq(browserKey), any(), any());
     }
 
 
     private void shotOn(String tab, PageRead read) {
-        when(tabs.screenshot(eq(7L), any(), any())).thenReturn(new ScreenRead(tab, read, null));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.screenshot(eq(browserKey), any(), any())).thenReturn(new ScreenRead(tab, read, null));
     }
 
 
@@ -866,7 +946,7 @@ class McpBrowserPageReadTest {
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             earlierLogins, loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, new BrowserWorkPages());
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages);
     }
 
 
@@ -875,11 +955,12 @@ class McpBrowserPageReadTest {
     void offersAlternativeAddressOnce() {
         String url = "https://shop.example.com/";
         String other = "https://other.example.com/";
-        when(tabs.open(eq(7L), any(), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("page_unreachable"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("page_unreachable"));
 
         assertThat(text(tools.open(caller, url))).contains("검색", "\"remaining_attempts\":1", "원인");
         assertThat(text(tools.open(caller, url))).contains("retry_exhausted");
-        verify(tabs).open(eq(7L), any(), eq(url), anyBoolean(), any());
+        verify(tabs).open(eq(browserKey), any(), eq(url), anyBoolean(), any());
         assertThat(text(tools.open(caller, other))).contains("retry_exhausted");
     }
 
@@ -889,7 +970,8 @@ class McpBrowserPageReadTest {
     void accountCheckPreservesAlternative() {
         String account = "https://shop.example.com/account";
         String login = "https://shop.example.com/login";
-        when(tabs.open(eq(7L), any(), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("page_unreachable"));
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("page_unreachable"));
 
         assertThat(tools.openAccount(caller, account)).containsEntry("isError", true);
         assertThat(text(tools.open(caller, login))).contains("검색", "\"remaining_attempts\":1");

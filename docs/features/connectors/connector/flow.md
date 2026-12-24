@@ -88,7 +88,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 요약은 Control Plane 의 `ConnectorTool` → `ConnectorToolSummary` → `ConnectorToolView` 와 웹 응답 정제를 거쳐 표시한다. 모델용 설명은 `ConnectorTool` 까지만 읽고 `ConnectorToolSummary` 에 싣지 않는다.
 
 요약과 설명은 같은 문자 규칙으로 정제한다. 앞뒤 공백을 자른 뒤 1자부터 2,000 Unicode code point 까지, UTF-8 8,192바이트 이하이다. 탭·CR·LF 는 허용하고 그 밖의 C0, DEL, C1, 방향 제어문자와 잘못된 surrogate 는 금지한다. HTML 이나 Markdown 도 React 텍스트로 그린다. 문자와 공백 경계는 Python·Java·웹이 공통 fixture 로 검사한다.
-200자 상한과 필수 여부, 도구 이름이 문구에 들지 않았는지, 플러그인 README 의 도구 표가 같은 문구인지는 `hermes/tests/test_connectors_contract.py` 가 플러그인마다 본다.
+200자 상한과 필수 여부, 도구 이름이 문구에 들지 않았는지, 플러그인 README 의 도구 표가 같은 문구인지는 `hermes/tests/connectors/test_connectors_contract.py` 가 플러그인마다 본다.
 200자는 쓰는 사람에게 거는 작성 규칙이다. 실행 중의 plugin, Control Plane, 웹은 설명과 같은 2,000자 규칙으로 읽는다. 운영 목록에 이 저장소 밖의 플러그인이 들어와도 요약이 길다는 까닭만으로 화면에서 사라지지 않게 하고, 세 언어의 정제 규칙을 하나로 유지하기 위해서다.
 
 ## 요구
@@ -282,7 +282,7 @@ Control Plane 은 도구 목록을 직접 쓰지 않는다. 바인딩 설치가 
 | 등록 | KEK 나 주인의 데이터 key 를 쓸 수 없다 | 확인 도구를 부르기 전에(또는 감싸기에서) `SECRET_STORE_UNAVAILABLE`(409)로 끝나고 아무것도 저장하지 않는다. 화면은 "지금은 연결 값을 저장할 수 없어요. 관리자에게 알려 주세요." 를 보인다 |
 | 등록 | 붙은 바인딩이 있다 | 바인딩마다 설치를 다시 보낸다. 값이 바뀌었으므로 대개 그 서버만 껐다 켜는 단계가 된다(`plugin_updated` 가 참이면 재시작 대기). 아래 「붙이기와 떼기」 와 「껐다 켜기」 가 갖는다. 하나가 실패해도 연결은 저장하고 그 바인딩만 `PENDING` 이다 |
 | 확인 | 해제된 연결이다. 확인 도구를 부르는 사이 해제된 것도 같다 | 아무것도 바꾸지 않는다 |
-| 확인 | 암호문이 없다. 옮기기가 "다시 연결 필요" 로 둔 연결도 같다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_NOT_CONNECTED`. 값을 다시 등록해야 한다. 카탈로그에서 빠진 플러그인은 다시 등록할 수 없어 오류 없이 `PENDING` 이다 |
+| 확인 | 암호문이 없다. "다시 연결 필요" 로 남은 직접 입력 연결도 같다 | 연결을 `PENDING` 으로 커밋하고 `CONNECTOR_NOT_CONNECTED`. 값을 다시 등록해야 한다. 카탈로그에서 빠진 플러그인은 다시 등록할 수 없어 오류 없이 `PENDING` 이다 |
 | 확인 | 확인 도구가 실패한다 | 연결을 `PENDING` 으로 커밋하고 공통 어휘의 오류로 끝낸다. 바인딩은 건드리지 않는다 |
 | 확인 | 통과한다 | 연결을 `READY` 로(카탈로그에서 빠진 플러그인은 `PENDING`) 두고 붙은 바인딩마다 「바인딩의 반영 맞추기」 를 한다. 바인딩의 외부 호출이 실패하면 그 바인딩만 `PENDING` 으로 커밋하고 `CONNECTOR_OPERATION_FAILED` |
 | 해제 | 정상 | 붙은 바인딩을 모두 떼고, 단추 연결이면 서비스 쪽 허락 취소를 시도한 뒤 두 암호문 칸을 비운다. Hermes 쪽 옛 보관 파일을 지우는 경로는 부르지 않는다. 취소 결과는 아래 "단추 연결(OAuth)" 의 `oauthRevoke` 가 갖는다. 연결은 `DISCONNECTED` 로 두고 칸 값을 비우며, 행은 이력을 위해 남긴다 |
@@ -524,7 +524,7 @@ Control Plane 이 대시보드 plugin(`hermes/plugins/dashboard-profile-api`)의
 설치는 일반 에이전트의 profile 에 연결을 붙이는 **바인딩 설치** 하나다([ADR-20261204 / connector-binding](../../../adr/ADR-20261204-connector-binding.md)).
 `PUT /api/connectors` 는 `enabled: true` 일 때 `bind: {vault}` 를 반드시 받고, 없거나 모양이 맞지 않으면 400 이다. `enabled: false` 는 `bind` 없이 그 바인딩을 뗀다.
 
-- 원격 플러그인의 `bind.relay_url` 은 그 바인딩의 Control Plane 중계 주소다. plugin 은 값 사본 없이 그 주소를 가리키는 헤더 없는 정의를 쓴다. 중계가 원격 서버에 붙을 주소와 헤더 틀은 카탈로그의 `remote` 로 받는다. 모양과 옮기기의 purge 본문은 plugin README 와 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR3 원격 중계" 가 갖는다
+- 원격 플러그인의 `bind.relay_url` 은 그 바인딩의 Control Plane 중계 주소다. plugin 은 값 사본 없이 그 주소를 가리키는 헤더 없는 정의를 쓴다. 중계가 원격 서버에 붙을 주소와 헤더 틀은 카탈로그의 `remote` 로 받는다. 모양은 plugin README 와 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 의 "PR3 원격 중계" 가 갖는다
 - `bind.cycle` 은 `"off"` 만 받는다. 답의 `cycle_available`, `cycle_off` 가 없는 옛 응답은 거짓으로 읽는다([ADR-20261204 / connector-apply](../../../adr/ADR-20261204-connector-apply.md)). 뜻은 위 "껐다 켜기" 와 plugin README 가 갖는다
 - `call` 은 `options.tool` 과 `verify.tool` 만 받고 디스크에 쓰지 않는다. 칸 값은 Control Plane 이 넣은 본문의 `values` 에서만 온다
 - `call` 과 `tools` 의 시간 제한과 동시 한도는 `CONNECTOR_CALL_TIMEOUT_SECONDS`, `CONNECTOR_CALL_LIMIT` 이다. 넘거나 차 있으면 기다리지 않고 `unavailable` 이다
@@ -551,7 +551,7 @@ Hermes 처리기가 목록을 통째로 바꾸므로 조용히 지워지는 길�
 MCP 서버가 `type: http` 이면 자식 프로세스 대신 그 원격 서버에 붙고, 연결의 칸 값은 헤더로만 간다([ADR-20261026 / remote-mcp-plugin](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)).
 Control Plane 이 보는 카탈로그, 연결, 바인딩, 승인의 흐름은 전송과 무관하게 같다.
 도구 오류는 `{"error": {...}}` 와 함께 원격 서버가 흔히 쓰는 맨 위 `{code, message, details}` 모양도 읽는다. 선언한 코드와 복구 계약을 넘긴다. `upstream: true` 를 선언한 코드는 제한한 외부 오류도 전한다([ADR-092](../../../adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md)).
-읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
+배포한 묶음 루트의 플러그인은 운영 목록에 저절로 들고, 다른 저장소의 플러그인과 운영자 값이 필요한 플러그인은 환경 변수에 적는다. 읽기 규칙과 운영 목록 항목은 [`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 「플러그인」 이 갖는다.
 다른 저장소의 원격 플러그인을 받은 예는 [금융 워크벤치 플러그인](../financial-workbench/README.md) 이다.
 
 **`assistant.json` 이 없는 표준 플러그인도 카탈로그에 `schema: 3` 으로 오른다**([ADR-20261101 / plugin-without-assistant-json](../../../../hermes/docs/adr/ADR-20261101-plugin-without-assistant-json.md)).
@@ -600,22 +600,22 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 ### 연결 값을 두는 곳
 
 연결의 칸 값의 원본은 `connector_connection` 의 암호문 칸이다. 주인의 데이터 key 로 감싸고, 비밀이 아닌 칸 값과 비밀 칸의 앞부분은 지금처럼 `fields` 에도 둔다.
-모양, 실행기가 값을 받는 길, 배포 때 옮기기는 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 가 갖는다.
+모양, 실행기가 값을 받는 길은 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 가 갖는다.
 
 - **로컬 플러그인**: 바인딩 설치에 값 대신 값 받기 주소(`bind.values_url`)를 보내 값 없는 중계 정의로 붙인다. 실행기는 도구 호출의 일회용 값 표식으로 `POST /internal/connector-values` 에서 값을 받는다. 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다
-- **원격 플러그인**: 칸 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 마지막 목록이 없는 옛 원격 연결과 칸 없는 원격 플러그인은 지금처럼 설치 본문에 값(`bind.values`)을 넣는다. 옛 원격 연결은 배포 뒤 옮기기가 마지막 목록을 쓰고 원격 purge 로 중계 정의로 바꾼다
-- **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다
+- **원격 플러그인**: 칸 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 마지막 목록이 없는 원격 연결과 칸 없는 원격 플러그인은 설치 본문에 값(`bind.values`)을 넣는다
+- **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다. 본문에 값이 없으면 대시보드가 부르지 않고 거절한다
 - **암호문이 없는 연결**: 보관 파일로 확인하거나 실행 밖에서 부르지 않는다. 바인딩은 `bind.vault` 만으로 설치를 보내고 대시보드가 400 으로 거절한다. 다시 등록하면 풀린다
 
-대시보드는 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 않는다. 남은 파일은 대시보드가 기동 때 세어 알리고, 옮기기의 purge 가 그 연결의 남은 파일을 이름으로 지운다([`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일"). 옛 암호화 결정은 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 남아 있다.
-옮기기가 값을 옮기지 못한 연결은 `PENDING` 과 "다시 연결 필요"(`auth.reconnectRequired`)로 두고 파일은 남긴다. 화면은 직접 입력 연결에도 "값을 다시 넣어 연결해 주세요" 를 보이고, 다시 등록하거나 다음 주기에 옮겨지면 표시가 지워진다.
-**이전 이미지로 되돌리면 옮긴 연결은 다시 등록한다.** 평문으로 되돌리는 경로는 두지 않는다.
+대시보드는 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 세지도 않는다([`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일"). 옛 암호화 결정은 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 남아 있다.
+옛 값을 옮기지 못한 연결은 `PENDING` 과 "다시 연결 필요"(`auth.reconnectRequired`)로 남아 있다. 화면은 직접 입력 연결에도 "값을 다시 넣어 연결해 주세요" 를 보이고, 다시 등록하면 표시가 지워진다.
+평문으로 되돌리는 경로는 두지 않는다.
 
 ## MCP SDK 계약
 
 대시보드 plugin 의 `call` 은 공식 `mcp` Python SDK 로 플러그인 서버를 부른다. plugin 은 SDK 를 스스로 설치하지 않고 Hermes 가 설치한 버전을 쓴다.
 
-- **지원 범위는 `mcp>=2.0,<3` 이다.** 검사는 `mcp==2.0.0` 으로 돈다
+- **지원 범위는 `mcp>=2.0,<3` 이다.** 검사는 `mcp==2.3.0` 으로 돈다
 - plugin 이 기대는 이름은 `mcp.ClientSession`, `mcp.StdioServerParameters`, `mcp.client.stdio.stdio_client`, `ToolAnnotations.read_only_hint`, `CallToolResult.structured_content`, `CallToolResult.is_error`, `CallToolResult.content` 다. 원격 MCP 플러그인을 위해 `mcp.client.streamable_http.streamable_http_client`(`http_client` 인자를 받는다)와 `httpx2.AsyncClient` 도 기댄다
 - 1.x 는 이 속성을 `readOnlyHint`, `structuredContent`, `isError` 로 둔다. 1.x 에서 `is_error` 를 기본값으로 읽으면 도구 오류가 성공으로 읽힌다. 그래서 plugin 은 속성을 직접 읽고, 이름이 없으면 실패한다
 - plugin 은 올라올 때와 `call` 마다 SDK 버전과 위 속성을 확인한다. 범위 밖이거나 속성이 없으면 자식을 띄우지 않고 `unavailable` 로 답하며, 버전과 까닭을 운영 로그 한 줄로 남긴다

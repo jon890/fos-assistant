@@ -1,7 +1,6 @@
 package com.bifos.assistant.chat.conversation.infra;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
-import com.bifos.assistant.chat.conversation.domain.TurnTiming;
 import com.bifos.assistant.chat.conversation.domain.UserLastMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
@@ -154,10 +153,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     List<Long> findReplyMessageIdsSince(@Param("conversationId") Long conversationId, @Param("since") Instant since);
 
 
-    /** 그 시각까지 그 대화에 저장된 가장 최근 메시지를 읽는다. */
-    Optional<ChatMessage> findTopByConversationIdAndCreatedAtLessThanEqualOrderByIdDesc(Long conversationId, Instant createdAt);
-
-
     /** 대화에서 그 역할이 그 시각 뒤에 남긴 메시지 수. 먼저 살펴보기가 지난 살펴보기 뒤 사용자가 보낸 메시지를 센다. */
     long countByConversationIdAndRoleAndCreatedAtAfter(Long conversationId, MessageRole role, Instant after);
 
@@ -165,6 +160,27 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     /** 그 사람이 그 시각 뒤에 그 대화에 보낸 그 역할의 메시지 수다. 멈춘 구매를 사람이 답했는지 본다. */
     long countByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(Long conversationId, MessageRole role, Long senderUserId,
         Instant after);
+
+
+    /**
+     * 그 사람이 그 시각부터 보내 비서의 답을 연 메시지를 최근 것부터 읽는다. 개수는 {@code pageable} 이 정한다. 답을 다시 받아 실행이 여럿이어도 한 번이다.
+     *
+     * <p>예약 작업의 지시도 본인의 메시지로 남고, 그것을 다시 시도하거나 스킬로 맡긴 실행은 {@code question_message_id} 까지 갖는다. 그래서 사람이 시작한 일로 적힌
+     * 실행만 본다. 그 칸이 빈 옛 실행은 세지 않는다. 지운 대화의 본문은 나중에 지워지므로 대화의 지운 시각도 본다.
+     */
+    @Query("""
+            select m from ChatMessage m
+            where m.senderUserId = :userId
+                and m.role = com.bifos.assistant.chat.conversation.domain.type.MessageRole.USER
+                and m.createdAt >= :since
+                and exists (select c.id from Conversation c
+                    where c.id = m.conversationId and c.userId = :userId and c.deletedAt is null)
+                and m.id in (select e.questionMessageId from AgentExecution e
+                    where e.userId = :userId and e.startedAt >= :since and e.questionMessageId is not null
+                        and e.fromUnattendedWork = false)
+            order by m.createdAt desc, m.id desc
+            """)
+    List<ChatMessage> findAsksSince(@Param("userId") Long userId, @Param("since") Instant since, Pageable pageable);
 
 
     /** 그 실행이 남긴 메시지가 이미 있는지 본다. */
@@ -177,34 +193,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     /** 그 대화에 그 사람이 보낸 그 역할의 메시지가 {@code after} 보다 뒤에 있는가. 기억 지우기의 되돌리기 시간이 쓴다. */
     boolean existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(
         Long conversationId, MessageRole role, Long senderUserId, Instant after);
-
-
-    /**
-     * 기간 안에 요청을 받은 사용자 turn 의 루트 실행에서 첫 반응 시간 집계가 쓰는 칸만 읽는다.
-     *
-     * <p>사용자 turn 인지는 그 실행의 답 메시지보다 앞선 메시지 가운데 {@code ASSISTANT} 가 아닌 가장 최근 줄의 역할로 가린다.
-     * {@code USER} 면 사용자 turn 이고 {@code SYSTEM} 이면 자동 turn 이다. 답 메시지가 없는 실행은 가릴 수 없어 빠진다.
-     */
-    @Query("""
-            select new com.bifos.assistant.chat.conversation.domain.TurnTiming(
-                e.id, e.requestReceivedAt, e.submittedAt, e.firstDeltaAt, e.modelTier)
-            from AgentExecution e, ChatMessage a
-            where a.executionId = e.id
-                and a.role = com.bifos.assistant.chat.conversation.domain.type.MessageRole.ASSISTANT
-                and e.userId = :userId
-                and e.conversationId is not null
-                and e.parentExecutionId is null
-                and e.requestReceivedAt >= :from
-                and e.requestReceivedAt < :to
-                and (select q.role from ChatMessage q
-                        where q.id = (select max(p.id) from ChatMessage p
-                            where p.conversationId = a.conversationId
-                                and p.id < a.id
-                                and p.role <> com.bifos.assistant.chat.conversation.domain.type.MessageRole.ASSISTANT))
-                    = com.bifos.assistant.chat.conversation.domain.type.MessageRole.USER
-            """)
-    List<TurnTiming> findUserTurnTimings(
-        @Param("userId") Long userId, @Param("from") Instant from, @Param("to") Instant to);
 
 
     /**

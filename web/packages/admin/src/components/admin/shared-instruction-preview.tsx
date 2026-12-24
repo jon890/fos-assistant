@@ -67,7 +67,10 @@ export function SharedInstructionPreviewButton() {
           <fieldset className="flex flex-wrap gap-4 text-sm">
             <legend className="sr-only">실행 종류</legend>
             {PREVIEW_SCOPES.map((item) => (
-              <label key={item.code} className="flex items-center gap-2">
+              <label
+                key={item.code}
+                className="flex min-h-11 items-center gap-2"
+              >
                 <input
                   type="radio"
                   name="instruction-preview-scope"

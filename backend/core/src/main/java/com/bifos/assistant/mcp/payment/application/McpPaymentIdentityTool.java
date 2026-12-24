@@ -129,7 +129,7 @@ public class McpPaymentIdentityTool {
         }
         PaymentIdentityOutcome outcome;
         try {
-            outcome = identities.request(caller.user().id(), caller.originExecution().id(), site.get(), new PaymentDocument(tab, window.document()), call.fields(),
+            outcome = identities.request(caller.browserKey(), caller.originExecution().id(), site.get(), new PaymentDocument(tab, window.document()), call.fields(),
                 call.submit());
         } catch (RuntimeException ex) {
             log.warn("payment identity failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());

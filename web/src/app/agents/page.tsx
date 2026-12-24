@@ -65,7 +65,7 @@ export default async function AgentsPage({
                     className="size-8"
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-base font-medium">
+                    <span className="block text-base font-medium break-words">
                       {agent.name}
                     </span>
                     {agent.description ? (

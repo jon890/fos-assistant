@@ -39,7 +39,7 @@ export function SharedInstructionDefaultChange({
         before={section.defaultBody}
         after={section.body}
       />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-x-2 gap-y-3">
         <Button disabled={busy} onClick={() => onChoose("ADOPT")}>
           새 기본값으로 바꾸기
         </Button>

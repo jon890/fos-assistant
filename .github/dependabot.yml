@@ -26,6 +26,12 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 0
+  # 로컬 Hermes 이미지의 Claude Code 다. 관리자 화면의 Claude 모델 목록이 이 버전에서 나온다.
+  # PR 의 CI 가 그 버전으로 모델 목록을 읽어 보고, 머지는 사람이 정한다.
+  - package-ecosystem: "npm"
+    directory: "/infra/local/claude-code"
+    schedule:
+      interval: "weekly"
   # 플러그인 패키지(connectors/ 아래)의 bun 은 Dependabot 이 보안 PR 을 지원하지 않고 버전 올림 PR 만 지원한다.
   # 그래서 보안 수정도 버전 올림 PR 로 받는다. 주간이면 CI 와 머지 큐 부하가 커서 달마다 돌리고,
   # 디렉터리마다 의존성을 한 PR 로 묶는다(사용자 결정 2026-12-06).

@@ -5,7 +5,7 @@ import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import static com.bifos.assistant.connector.action.application.ConnectorActionDetails.hiddenArgs;
 
@@ -29,10 +29,10 @@ import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.application.dto.CallResult;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownDetail;
-import com.bifos.assistant.hermes.application.dto.ConnectorUnknownErrors;
+import com.bifos.assistant.hermes.domain.CallResult;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
+import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -392,7 +392,7 @@ class ConnectorActionApproval {
 
 
     /**
-     * 승인 줄의 판단 피드백 사건이다. 열쇠는 지금 화면의 {@code itemKey} 와 같고, 판은 인자 해시다. 인자와 결과 글은 담지 않는다.
+     * 승인 줄의 판단 피드백 사건이다. 열쇠는 {@code connector_action:<공개 식별자>} 이고, 판은 인자 해시다. 인자와 결과 글은 담지 않는다.
      * 트랜잭션 안에서 부르면 커밋한 뒤에 남는다.
      */
     private FeedbackEntry actionFeedback(ConnectorAction action, FeedbackEventType type, FeedbackActor actor) {

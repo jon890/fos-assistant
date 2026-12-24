@@ -20,7 +20,7 @@ export function ConnectionEntryFold({
   if (byButton)
     return (
       <details className="space-y-3" data-testid="manual-entry">
-        <summary className="cursor-pointer text-sm text-muted-foreground">
+        <summary className="touch-area cursor-pointer text-sm text-muted-foreground">
           직접 입력
         </summary>
         {children}
@@ -34,7 +34,9 @@ export function ConnectionEntryFold({
     >
       <summary
         className={
-          folded ? "cursor-pointer text-sm text-muted-foreground" : "hidden"
+          folded
+            ? "touch-area cursor-pointer text-sm text-muted-foreground"
+            : "hidden"
         }
       >
         값 바꾸기

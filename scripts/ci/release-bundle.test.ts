@@ -94,6 +94,37 @@ test("gateway 입력은 Hermes 가 읽는 경로가 바뀔 때만 달라지고, 
   assert.throws(() => gatewayInputs(dir, "HEAD"), /40자리/);
 });
 
+test("plugin 의 테스트만 바뀌면 gateway 입력이 그대로이고, 테스트가 없으면 git 의 tree id 와 같다", (t) => {
+  const { dir, commit } = gitRepo(t);
+  const plain = commit("hermes/plugins/fos-ctx/__init__.py", "a\n");
+  const tree = execFileSync("git", ["rev-parse", `${plain}:hermes/plugins`], {
+    cwd: dir,
+    encoding: "utf8",
+  }).trim();
+  const value = gatewayInputs(dir, plain);
+  assert.equal(value, `hermes/plugins=${tree}`);
+
+  for (const [file, text] of [
+    ["hermes/plugins/fos-ctx/tests/test_a.py", "a\n"],
+    ["hermes/plugins/fos-ctx/tests/test_a.py", "b\n"],
+    ["hermes/plugins/fos-ctx/tests/fixtures/한글 이름.json", "{}\n"],
+    ["hermes/plugins/only-tests/tests/test_b.py", "a\n"],
+  ] as const)
+    assert.equal(gatewayInputs(dir, commit(file, text)), value, file);
+
+  // plugin 바로 아래의 tests/ 만 뺀다. 제품 코드는 어느 깊이든 값을 바꾼다.
+  let before = value;
+  for (const file of [
+    "hermes/plugins/fos-ctx/nested/tests/data.py",
+    "hermes/plugins/fos-ctx/hooks.py",
+    "hermes/plugins/tests/__init__.py",
+  ]) {
+    const after = gatewayInputs(dir, commit(file, "a\n"));
+    assert.notEqual(after, before, file);
+    before = after;
+  }
+});
+
 test("지금 저장소에는 gateway 입력 경로가 모두 있다", () => {
   for (const entry of [
     "hermes/plugins",
@@ -116,7 +147,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
       gmail: { command: "bun", operator_env: [] },
       career: { command: "bun", operator_env: ["B_URL", "A_URL"] },
     },
-    hermes_version: "v0.23.5",
+    hermes_version: "v1.0.8",
     provider_plugin_commit: "e".repeat(40),
     hermes_toolsets: {
       sandboxed: ["terminal", "file"],
@@ -146,7 +177,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
     sandboxed: ["file", "terminal"],
     unattended_blocked: [],
   });
-  assert.equal(parsed.hermes_version, "v0.23.5");
+  assert.equal(parsed.hermes_version, "v1.0.8");
   assert.equal(parsed.provider_plugin_commit, "e".repeat(40));
   assert.ok(text.endsWith("}\n"));
   assert.throws(

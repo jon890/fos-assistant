@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -22,7 +23,7 @@ import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.config.WorkLoopSettings;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.mcp.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
@@ -79,6 +80,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final LiveProperties<WorkLoopSettings> settings;
     private final BrowserHumanCharge humanCharge;
     private final BrowserLoginHold loginHold;
+    private final CardBrowserKeys keys;
 
 
     /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. */
@@ -351,7 +353,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
             return pluginSite(args.get().connector());
         }
         return args.map(ServiceConnectArgs::site).flatMap(HandoffLoginTurns::siteOf)
-            .or(() -> logins.site(action.userId(), action.publicId()).flatMap(HandoffLoginTurns::siteOf))
+            .or(() -> logins.site(keys.of(action), action.publicId()).flatMap(HandoffLoginTurns::siteOf))
             .or(() -> tabSite(action));
     }
 
@@ -361,7 +363,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
         if (tab == null) {
             return Optional.empty();
         }
-        return tabs.url(action.userId(), tab, action.handoff().at()).flatMap(HandoffLoginTurns::siteOf);
+        return tabs.url(keys.of(action), tab, action.handoff().at()).flatMap(HandoffLoginTurns::siteOf);
     }
 
 

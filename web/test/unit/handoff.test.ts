@@ -10,6 +10,7 @@ import {
   inChatHandoff,
   HUMAN_BROWSER_DONE,
   handoffKey,
+  handoffsInOrder,
   newHandoffs,
   safeHandoff,
   safeHandoffClose,
@@ -27,6 +28,8 @@ const row = {
   createdAt: "2026-11-10T00:00:00Z",
   finalAmountKrw: null,
   expectedTotalKrw: null,
+  guide: null,
+  siteName: null,
 };
 
 test("계약대로 온 줄만 카드로 읽고, 단계 밖이나 탭 모양 밖이면 버린다", () => {
@@ -55,7 +58,7 @@ test("카드에 보일 한 줄은 글이면 받고 빈 글이나 글이 아니�
     assert.equal(safeHandoff({ ...stuck, reopened })?.reopened, undefined);
 });
 
-test("비서 글과 서버가 정한 사이트 이름은 글이면 받고, 비었거나 글이 아니면 null 이며, 칸이 없는 옛 응답에는 넣지 않는다", () => {
+test("비서 글과 서버가 정한 사이트 이름은 글이면 받고, 비었거나 글이 아니면 null 이다", () => {
   /** 웹 서버의 넘기기 목록이 두 칸을 버리면 넘겨받은 화면에 비서 글과 사이트 이름이 닿지 않아 깨진다(handoff-screen 스펙 REQ7, REQ11). */
   const login = safeHandoff({
     ...row,
@@ -69,9 +72,7 @@ test("비서 글과 서버가 정한 사이트 이름은 글이면 받고, 비�
   assert.equal(empty?.guide, null);
   assert.equal(empty?.siteName, null);
   assert.equal(safeHandoff({ ...row, guide: 3 })?.guide, null);
-  const old = safeHandoff(row);
-  assert.equal(old && "guide" in old, false);
-  assert.equal(old && "siteName" in old, false);
+  assert.equal(safeHandoff({ ...row, siteName: 3 })?.siteName, null);
   assert.equal(
     safeHandoff({ ...row, guide: "가".repeat(200) })?.guide?.length,
     80,
@@ -349,5 +350,18 @@ test("닫힌 로그인 카드의 이유와 새 카드 번호를 보존한다", (
   assert.equal(
     safeHandoff({ ...closed, closedReason: null })?.closedReason,
     null,
+  );
+});
+
+test("서버가 최신 것부터 준 넘기기를 만든 차례로 놓고, 시각이 같으면 먼저 만든 것이 위다", () => {
+  const rows = [
+    { id: "지금", createdAt: "2026-12-24T03:00:00Z" },
+    { id: "같은 시각 뒤", createdAt: "2026-12-24T01:00:00Z" },
+    { id: "같은 시각 앞", createdAt: "2026-12-24T01:00:00Z" },
+    { id: "소수 초", createdAt: "2026-12-24T00:59:59.900Z" },
+  ];
+  assert.deepEqual(
+    handoffsInOrder(rows).map((row) => row.id),
+    ["소수 초", "같은 시각 앞", "같은 시각 뒤", "지금"],
   );
 });

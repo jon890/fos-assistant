@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.financial.application.dto;
 
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;

@@ -10,9 +10,9 @@ import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.connector.financial.application.ConnectorExecutionTicket;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.hermes.application.dto.CallResult;
+import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
-import com.bifos.assistant.hermes.application.dto.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.notification.application.QuietHoursService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -355,7 +355,7 @@ class FinancialConnectorProducerRoundTripTest extends FinancialConnectorTestBase
                 }
             }
             var answer = post(pluginUrl + "/api/connectors/tossinvest/execute", Map.of("profile", profile,
-                "hermes_tool", "mcp__tossinvest__create_order", "args", args, "execution", Map.of("v", 1,
+                "hermes_tool", "mcp__tossinvest__create_order", "args", args, "values", FIELD_VALUES, "execution", Map.of("v", 1,
                     "protocol", "approval-claim-v2", "ticket", sent.ticket(), "argsJson", sent.argsJson(),
                     "argsSha256", "sha".equals(change) ? "0".repeat(64) : sent.argsSha256())),
                 properties.dashboardToken());

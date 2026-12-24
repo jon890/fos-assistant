@@ -271,7 +271,7 @@ function FailedRow({ row }: { row: FailedApproval }) {
         {row.label ? `${row.label}: ` : null}
         {refusalText(row.refusal)}
       </p>
-      <div className="mt-1 flex flex-wrap gap-2">
+      <div className="mt-1 flex flex-wrap gap-x-2 gap-y-3">
         <Button
           variant="ghost"
           size="sm"

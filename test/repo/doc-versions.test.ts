@@ -1,4 +1,4 @@
-// 코드 규칙: rule-91. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-52. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -28,8 +28,6 @@ const EXCLUDED = [
   /\/db\/migration\//,
   /^docs\/features\/.+\/(spec|design)\.md$/,
   /(^|\/)tasks\//,
-  // 사용자 일을 돕는 스킬 묶음의 본문이다. 이 저장소의 스택을 말하지 않는다.
-  /^hermes\/skill-packages\//,
   /^test\/repo\/doc-versions\.test\.ts$/,
 ];
 
@@ -89,10 +87,7 @@ test("버전 표기를 잡고 예외 표기와 코드 펜스는 건너뛴다", (
   );
   assert.equal(isTarget("docs/features/chat/chat/design.md"), false);
   assert.equal(isTarget("docs/features/chat/chat/README.md"), true);
-  assert.equal(
-    isTarget(".github/workflows/architecture-audit-prompt.txt"),
-    true,
-  );
+  assert.equal(isTarget(".github/prompts/architecture-audit.md"), true);
 });
 
 test("지금 동작 문서와 에이전트 지침은 프레임워크와 런타임 버전을 적지 않는다", () => {

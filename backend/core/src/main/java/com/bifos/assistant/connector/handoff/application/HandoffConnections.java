@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
@@ -19,7 +21,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionCardView;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
-import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -56,6 +58,7 @@ public class HandoffConnections {
     private final BrowserRelogin relogin;
     private final BrowserLogins logins;
     private final SavedLoginAlerts alerts;
+    private final CardBrowserKeys keys;
     /** 사용자와 플러그인마다 마지막으로 값을 저장한 시각이다. 사용자 수와 플러그인 수의 곱을 넘지 않는다. */
     private final Map<String, Instant> lastStored = new ConcurrentHashMap<>();
 
@@ -100,7 +103,9 @@ public class HandoffConnections {
             login = stopped;
         }
         // 사용자가 누른 단추라 실행 밖이다. 판단 실행은 그 카드를 낸 실행의 자식으로 세지 않는다
-        Relogin result = relogin.attempt(user.id(), login.tab(), action.originExecutionId(), false);
+        // 남은 로그인 탭을 정리할 때 DB 를 다시 읽지 않게 시작하기 전에 한 번만 구한다
+        BrowserKey browserKey = keys.of(action);
+        Relogin result = relogin.attempt(browserKey, login.tab(), action.originExecutionId(), false);
         if (result.done()) {
             try {
                 return register(user, connectorId);
@@ -112,11 +117,19 @@ public class HandoffConnections {
         // 막은 꺼내기는 카드와 상관없이 알린다
         alerts.blocked(user.id(), result);
         // 그사이 닫혔으면 바꾸지 못한다. 카드가 다시 읽고 닫힌 것을 안다
-        if (!handoffs.toLogin(action, login.tab())) {
-            relogin.discard(user.id(), result);
+        boolean switched;
+        try {
+            switched = handoffs.toLogin(action, login.tab());
+        } catch (RuntimeException ex) {
+            // 카드가 이어받지 못한 로그인 탭과 로그인 잠금을 남기지 않는다
+            relogin.discard(browserKey, result);
+            throw ex;
+        }
+        if (!switched) {
+            relogin.discard(browserKey, result);
             return new ConnectionStartView(ConnectionStartView.LOGIN);
         }
-        logins.adopt(action.publicId(), user.id(), result);
+        logins.adopt(action.publicId(), browserKey, result);
         return new ConnectionStartView(ConnectionStartView.LOGIN);
     }
 

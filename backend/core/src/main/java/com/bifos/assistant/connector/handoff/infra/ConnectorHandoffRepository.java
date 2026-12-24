@@ -176,12 +176,13 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     List<ConnectorAction> findByUserIdAndPublicIdIn(Long userId, Collection<UUID> publicIds);
 
 
-    /** 그 단계의 닫히지 않은 넘기기가 있는 사용자다. */
+    /** 그 단계의 닫히지 않은 넘기기다. 만든 순서대로다. */
     @Query("""
-            select distinct a.userId from ConnectorAction a
-            where a.handoff.need = :need and a.handoff.closedAt is null
+            select a from ConnectorAction a
+            where a.handoff.need in :needs and a.handoff.closedAt is null
+            order by a.id
             """)
-    List<Long> findUsersWithOpen(@Param("need") HandoffNeed need);
+    List<ConnectorAction> findOpenOfNeeds(@Param("needs") Collection<HandoffNeed> needs);
 
 
     /** 열린 결제 카드에 연결된 탭이다. 기동 점검이 사람이 쓰는 창을 닫지 않도록 한다. */
@@ -216,7 +217,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     /** 열린 줄에만 닫은 시각과 까닭을 적는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginSiteDisplay = null
             where a.id in :ids and a.handoff.closedAt is null
             """)
     int close(@Param("ids") Collection<Long> ids, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
@@ -230,7 +231,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginSiteDisplay = null
             where a.status = :status and a.errorCode = :errorCode
               and a.handoff.need is not null and a.handoff.need <> :kept and a.handoff.closedAt is null
             """)
@@ -357,7 +358,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-        update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginReplacementId = :replacementId
+        update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.loginReplacementId = :replacementId, a.loginSiteDisplay = null
         where a.id = :id and a.userId = :userId and a.handoff.need = LOGIN and a.handoff.closedAt is null
         and coalesce(a.loginActivityAt, a.handoff.at) = :observedAt
         and (a.status is null or a.status not in (EXECUTING, WAITING, PENDING))

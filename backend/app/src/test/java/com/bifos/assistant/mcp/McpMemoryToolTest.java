@@ -155,7 +155,7 @@ class McpMemoryToolTest {
             .path("tools")
             .path("listChanged")
             .asBoolean())
-                .isFalse();
+                .isTrue();
         assertThat(initialized.path("result").path("serverInfo").path("name").asString())
             .isEqualTo("fos-assistant");
         assertThat(initialized.path("result").path("serverInfo").path("version").asString())

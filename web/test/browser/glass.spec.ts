@@ -1,9 +1,4 @@
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
-import {
-  loadThemePacks,
-  renderThemePacks,
-} from "../../scripts/generate-theme-packs.mts";
-import type { ThemePackMode } from "../../src/themes/theme-pack.ts";
 import { expect, test } from "./fixtures.ts";
 import { exchange, script, send } from "./new-person.ts";
 import type {
@@ -14,7 +9,7 @@ import type {
 /**
  * 유리 클래스가 팩의 값대로 비치고, 투명도를 줄이면 불투명해지는지 본다(docs/features/platform/ui-redesign/spec.md 의 REQ3).
  *
- * <p>지금 있는 팩은 비치지 않으므로, 비치는 임시 팩을 생성기로 만들어 화면에 넣는다. 흐림을 쓸 수 없는 브라우저의 면은
+ * <p>기본 팩이 바뀌어도 같은 것을 보게 `<html>` 의 속성을 직접 바꿔 팩을 입힌다. 흐림을 쓸 수 없는 브라우저의 면은
  * Chromium 으로 만들 수 없어 design-tokens.test.ts 가 CSS 의 기본 면을 읽는다.
  */
 
@@ -22,29 +17,14 @@ import type {
 const MOBILE_BLUR_LIMIT = 4;
 const MOBILE_BLUR_LIMIT_WITH_DIALOG = 5;
 
-/** 화면을 비치는 임시 팩으로 바꾼다. 유리의 값만 다르고 나머지는 지금 팩과 같다. */
-async function useClearPack(page: Page) {
-  const [base] = await loadThemePacks();
-  const clear = (mode: ThemePackMode): ThemePackMode => ({
-    ...mode,
-    "glass-opacity": "78%",
-    "glass-filter": "blur(22px)",
-  });
-  const pack = {
-    ...base,
-    name: "test-glass",
-    light: clear(base.light),
-    dark: clear(base.dark),
-  };
-  await page.addStyleTag({
-    content: renderThemePacks([pack])["theme-packs.css"],
-  });
+/** 비치는 팩은 물유리, 비치지 않는 팩은 살구로 본다. */
+async function usePack(page: Page, name: "water-glass" | "apricot") {
   await page.evaluate((name) => {
     document.documentElement.dataset.themePack = name;
-  }, pack.name);
+  }, name);
 }
 
-/** 밝은 화면, 어두운 화면, 밝은 화면 안의 어두운 자리에 놓은 유리의 면과 테두리다. */
+/** 밝은 화면, 어두운 화면, 밝은 화면 안의 어두운 자리에 놓은 유리의 면과 테두리, 카드의 불투명도다. */
 async function readGlass(page: Page) {
   return page.locator("html").evaluate((html) => {
     const place = document.createElement("div");
@@ -52,17 +32,22 @@ async function readGlass(page: Page) {
     glass.className = "glass";
     const border = document.createElement("div");
     border.style.color = "var(--input)";
-    place.append(glass, border);
+    const card = document.createElement("div");
+    card.className = "bg-card";
+    place.append(glass, border, card);
     document.body.append(place);
+    const opacity = (color: string) => {
+      const alpha =
+        /\/ ([\d.]+)\)$/.exec(color) ?? /^rgba\(.*, ([\d.]+)\)$/.exec(color);
+      return alpha ? Number(alpha[1]) : 1;
+    };
     const read = (dark: boolean, placeClass = "") => {
       html.classList.toggle("dark", dark);
       place.className = placeClass;
       const styles = getComputedStyle(glass);
-      const alpha =
-        /\/ ([\d.]+)\)$/.exec(styles.backgroundColor) ??
-        /^rgba\(.*, ([\d.]+)\)$/.exec(styles.backgroundColor);
       return {
-        opacity: alpha ? Number(alpha[1]) : 1,
+        opacity: opacity(styles.backgroundColor),
+        card: opacity(getComputedStyle(card).backgroundColor),
         filter: styles.backdropFilter,
         clearBorder: styles.boxShadow.startsWith(
           getComputedStyle(border).color,
@@ -80,19 +65,23 @@ async function readGlass(page: Page) {
   });
 }
 
-function everywhere<T>(value: T) {
-  return { light: value, dark: value, darkInside: value };
-}
+const LIGHT = {
+  opacity: 0.78,
+  card: 0.88,
+  filter: "blur(22px)",
+  clearBorder: false,
+};
+const DARK = { ...LIGHT, opacity: 0.8, card: 0.92 };
+const CLEAR = { light: LIGHT, dark: DARK, darkInside: DARK };
+const SOLID = { opacity: 1, card: 1, filter: "none", clearBorder: true };
+const REDUCED = { light: SOLID, dark: SOLID, darkInside: SOLID };
 
-const CLEAR = { opacity: 0.78, filter: "blur(22px)", clearBorder: false };
-const REDUCED = { opacity: 1, filter: "none", clearBorder: true };
-
-test("비치는 팩의 유리가 기기의 투명도 줄이기나 화면의 스위치를 켜면 불투명한 면과 또렷한 테두리로 바뀐다", async ({
+test("비치는 팩의 유리와 카드가 기기의 투명도 줄이기나 화면의 스위치를 켜면 불투명한 면과 또렷한 테두리로 바뀐다", async ({
   page,
 }) => {
   await page.goto("/");
-  await useClearPack(page);
-  expect(await readGlass(page)).toEqual(everywhere(CLEAR));
+  await usePack(page, "water-glass");
+  expect(await readGlass(page)).toEqual(CLEAR);
 
   const cdp = await page.context().newCDPSession(page);
   const deviceSetting = (value: string) =>
@@ -100,14 +89,14 @@ test("비치는 팩의 유리가 기기의 투명도 줄이기나 화면의 스�
       features: [{ name: "prefers-reduced-transparency", value }],
     });
   await deviceSetting("reduce");
-  expect(await readGlass(page)).toEqual(everywhere(REDUCED));
+  expect(await readGlass(page)).toEqual(REDUCED);
   await deviceSetting("no-preference");
-  expect(await readGlass(page)).toEqual(everywhere(CLEAR));
+  expect(await readGlass(page)).toEqual(CLEAR);
 
   await page.evaluate(() => {
     document.documentElement.dataset.transparency = "reduced";
   });
-  expect(await readGlass(page)).toEqual(everywhere(REDUCED));
+  expect(await readGlass(page)).toEqual(REDUCED);
 });
 
 /** 화면에 보이면서 뒤를 흐리는 요소다. 스크롤하는 대화 안과 다른 유리 안에 있는지도 함께 읽는다. */
@@ -161,12 +150,13 @@ test("360px 대화 화면에서 뒤를 흐리는 면이 네 개를 넘지 않고
   await page.setViewportSize({ width: 360, height: 780 });
   await openWorkingChat(page, testInfo);
   try {
-    // 살구 팩의 알약은 비치지 않아 비서 뒤의 두 흐림만 남는다.
-    expect(
-      (await blurredSurfaces(page)).map(({ name }) => name).sort(),
-    ).toEqual(["div.presence-veil", "span.presence-halo"]);
+    // 살구 팩의 알약은 비치지 않고, 비서 얼굴 뒤와 화면 맨 위는 바탕색만 깔아 흐리는 면이 없다.
+    await usePack(page, "apricot");
+    for (const name of [".presence-veil", ".presence-halo"])
+      await expect(page.locator(name).filter({ visible: true })).toHaveCount(1);
+    await expect.poll(() => blurredSurfaces(page)).toEqual([]);
 
-    await useClearPack(page);
+    await usePack(page, "water-glass");
     // 두 알약까지 세어지는지 먼저 본다. 세지 못하면 상한을 늘 통과한다. 움직임 줄이기의 짧은 전환이 끝날 때까지 기다린다.
     await expect
       .poll(async () =>

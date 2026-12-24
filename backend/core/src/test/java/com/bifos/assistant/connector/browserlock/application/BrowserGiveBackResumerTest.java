@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
@@ -70,7 +71,7 @@ class BrowserGiveBackResumerTest {
     void enqueuesOnce() {
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueue(USER, 3L, TEXT);
+        verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true);
         verify(dispatcher).tryNext(3L);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
@@ -79,7 +80,7 @@ class BrowserGiveBackResumerTest {
     @Test
     @DisplayName("대기 메시지를 넣지 못하면 같은 글을 이어 가는 turn 으로 넣는다")
     void enqueueFailureContinuesByTurn() {
-        when(pending.enqueue(USER, 3L, TEXT)).thenThrow(new IllegalStateException("queue"));
+        when(pending.enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true)).thenThrow(new IllegalStateException("queue"));
 
         resumer.send(USER, card, TEXT);
 
@@ -94,7 +95,7 @@ class BrowserGiveBackResumerTest {
 
         resumer.send(USER, card, TEXT);
 
-        verify(pending, times(1)).enqueue(USER, 3L, TEXT);
+        verify(pending, times(1)).enqueue(USER, 3L, TEXT, false, null, PlanEdit.NONE, true);
         verify(buttons, never()).continueAfterGiveBack(any(), any(), anyString());
     }
 
@@ -114,7 +115,7 @@ class BrowserGiveBackResumerTest {
         when(origin.treeRootId()).thenReturn(30L);
         when(card.originExecutionId()).thenReturn(31L);
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
-        when(buttons.closeForGiveBack(USER, card)).thenThrow(new IllegalStateException("close"));
+        when(buttons.finishFromBand(USER, card)).thenThrow(new IllegalStateException("close"));
 
         assertThatThrownBy(() -> resumer.finish(USER, handoffId)).isInstanceOf(IllegalStateException.class);
         verify(turns).holdForHandOver(USER.id(), "turn:30", false);

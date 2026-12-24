@@ -97,12 +97,15 @@ export class LiveBrowser {
   readonly pages = new Map<string, string>();
   /** 경로마다 응답을 늦출 시간(ms)이다. */
   readonly delays = new Map<string, number>();
+  /** 경로마다 요청이 닿기를 기다리는 쪽이다. */
+  private readonly awaited = new Map<string, () => void>();
   /** 서비스의 오류 출력이다. */
   output = "";
   private readonly key = randomBytes(32).toString("base64");
   private readonly directory = mkdtempSync(join(tmpdir(), "fos-live-browser-"));
   private readonly site = createHttp((request, response) => {
     const path = new URL(request.url!, SHOP).pathname;
+    this.awaited.get(path)?.();
     setTimeout(
       () => {
         response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -142,8 +145,10 @@ export class LiveBrowser {
         "--no-first-run",
         "--disable-background-networking",
         "--disable-sync",
-        // 합성 화면은 http 다. https 로 올리려다 막지 않게 한다
-        "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable",
+        // 합성 화면은 http 다. https 로 올리려다 막지 않게 한다.
+        // macOS 의 Chromium 은 뒤에 있는 탭의 렌더러를 가장 낮은 우선순위로 내린다. CPU 가 바쁘면 그 탭의 닫기와 스크립트가
+        // 10초 넘게 멈추므로 끈다. 이미지의 Linux 에는 없는 동작이다
+        "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable,MacAllowBackgroundingRenderProcesses",
         "--remote-debugging-address=127.0.0.1",
         `--remote-debugging-port=${this.cdpPort}`,
         `--user-data-dir=${join(this.directory, "profile")}`,
@@ -189,7 +194,10 @@ export class LiveBrowser {
     );
     this.dialogs!.bind(this.service);
     this.service.stderr!.on("data", (chunk) => (this.output += chunk));
-    (this.service.stdio[3] as NodeJS.WritableStream).end(this.key);
+    const key = this.service.stdio[3] as NodeJS.WritableStream;
+    // 열쇠를 읽기 전에 서비스를 끄면 pipe 가 끊긴다. 그 오류가 준비가 늦어 실패한 까닭을 가리지 않게 한다
+    key.on("error", () => {});
+    key.end(this.key);
   }
 
   /** 서비스 프로세스만 죽이고 다시 띄운다. 시작 프로세스와 Chromium 은 그대로다. */
@@ -326,6 +334,13 @@ export class LiveBrowser {
         await within(closed, () => "원격 화면 끊기");
       },
     };
+  }
+
+  /** 앞으로 그 경로의 요청이 합성 사이트에 닿으면 끝난다. 요청을 일으키기 전에 불러 둔다. */
+  requested(path: string): Promise<void> {
+    const job = Promise.withResolvers<void>();
+    this.awaited.set(path, job.resolve);
+    return within(job.promise, () => `합성 사이트의 요청(${path})`);
   }
 
   /** 서비스를 거치지 않고 창에 스크립트를 넣는다. 사이트가 스스로 창을 띄우는 상황을 만들 때 쓴다. */

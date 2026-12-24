@@ -15,10 +15,10 @@ from email.utils import parsedate_to_datetime
 
 from . import connector_run
 from .common import CONNECTOR_HOST_MARKER, MANAGED_MARKER, _json_object, _missing_profile, _profile_rejection, _rejected, logger
-from .connector_launch import REQUEST_VALUE_KEYS, _binding_env
+from .connector.binding.launch import REQUEST_VALUE_KEYS, _binding_env
 from .connector_manifest import _connector_manifest, _entry_mode
-from .connector_mcp import (_UNREADABLE, _leaf_error_types, _mcp_sdk_problem, _mcp_sdk_version, _open_connector_session,
-                            _tool_error, _tool_payload)
+from .connector.transport.mcp import (_UNREADABLE, _leaf_error_types, _mcp_sdk_problem, _mcp_sdk_version, _open_connector_session,
+                                      _tool_error, _tool_payload)
 from .connector_schema import BIND_MODE, CONNECTOR_ID_RE, CONNECTOR_STATE
 from .connector_state import _connector_state
 
@@ -70,7 +70,7 @@ async def _connector_events_request(request, connector_id: str):
             return _rejected("설치하지 않은 connector 다", 404)
         if not managed and _entry_mode(state[connector_id]) != BIND_MODE:
             return _rejected("관리 표식이 없는 profile 이다", 401)
-        env = dict(_binding_env(profile_dir, manifest, state[connector_id], body))
+        env = dict(_binding_env(manifest, body))
     except Exception as error:
         # profile 의 값이 섞일 수 있어 예외의 종류만 남긴다.
         logger.warning("dashboard-profile-api: 플러그인 %s 의 사건 조회 profile 을 확인하지 못했다: %s",

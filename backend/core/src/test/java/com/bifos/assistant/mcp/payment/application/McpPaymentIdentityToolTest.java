@@ -19,6 +19,8 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.mcp.application.dto.PaymentWindow;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentDocument;
 import com.bifos.assistant.browser.simpleauth.application.dto.PaymentIdentityReady;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.login.application.dto.PaymentIdentityOutcome;
 import com.bifos.assistant.browser.simpleauth.application.PaymentIdentities;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
@@ -46,6 +48,7 @@ class McpPaymentIdentityToolTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final CurrentUser USER = new CurrentUser(7L, "u@example.com", "u", 1L, UserRole.MEMBER);
+    private static final BrowserKey BROWSER = BrowserKeys.browser(7L);
     private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final PaymentIdentities identities = mock(PaymentIdentities.class);
@@ -60,6 +63,7 @@ class McpPaymentIdentityToolTest {
         when(execution.id()).thenReturn(99L);
         when(caller.originExecution()).thenReturn(execution);
         when(caller.user()).thenReturn(USER);
+        when(caller.browserKey()).thenReturn(BROWSER);
         when(purchase.usesChoice(caller)).thenReturn(true);
         when(purchase.attended(caller)).thenReturn(true);
         when(browser.screenHandoffScope(caller)).thenReturn(Optional.empty());
@@ -189,7 +193,7 @@ class McpPaymentIdentityToolTest {
     @Test
     @DisplayName("요청됐는지 모르는데 결제 창이 닫혔으면 닫힌 화면을 넘기지 않고, 다시 요청하지 말고 주문 내역으로 확인하라고 한다")
     void checksOrdersWhenWindowClosedWhilePressing() {
-        when(identities.request(eq(7L), eq(99L), eq("example.com"), eq(new PaymentDocument("PAY", "2")), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
+        when(identities.request(eq(BROWSER), eq(99L), eq("example.com"), eq(new PaymentDocument("PAY", "2")), any(), eq("e3"))).thenReturn(PaymentIdentityOutcome.UNSURE);
         when(browser.choicePaymentWindow(caller)).thenReturn(new PaymentTabResult("PAY", null, "2"), new PaymentTabResult(null, "결제 창이 아니다"));
 
         assertThat(call(FILL)).contains("checking_orders", "다시 요청하거나 결제 단추를 누르지 않는다", "주문 내역으로 결과를 확인한다");

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -338,6 +339,15 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
 
 
     /**
+     * 화면의 글과 광고가 바뀌어도 그대로인 열쇠다. 주소, 문서 시각, 로그인에 쓰는 칸({@link #loginInput})만 본다. 지문이 계속 바뀌는 화면이 판단해도 될 만큼
+     * 그려졌는지 정할 때 쓴다.
+     */
+    public String formPrint() {
+        return url + "\n" + timeOrigin + "\n" + new TreeMap<>(counts(elements.stream().filter(LoginScreenDigest::loginInput).toList()));
+    }
+
+
+    /**
      * 요약의 지문이다. 주소, 문서 시각, 끼워진 화면의 주소와 문서 시각, 숫자를 지운 글, 숫자를 지운 요소 서명으로 만든다. 남은 시간처럼 1초마다 바뀌는 숫자로 흔들리지 않는다. 같은 지문이면 판단을 다시
      * 부르지 않는다.
      */
@@ -345,6 +355,19 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         StringBuilder all = new StringBuilder().append(url).append('\n').append(timeOrigin).append('\n');
         // 끼워진 화면만 다시 열리거나 옮겨 가도 지문이 바뀌게 그 화면의 주소와 문서 시각을 넣는다
         inner.forEach(each -> all.append(each.frameId()).append(' ').append(each.url()).append(' ').append(each.timeOrigin()).append('\n'));
+        return print(all);
+    }
+
+
+    /** 문서가 열린 때와 끼워진 화면의 번호를 뺀 지문이다. 다른 탭이나 새로 고친 문서라도 주소와 글, 요소가 같으면 같다. */
+    public String contentPrint() {
+        StringBuilder all = new StringBuilder().append(url).append('\n');
+        inner.forEach(each -> all.append(each.url()).append('\n'));
+        return print(all);
+    }
+
+
+    private String print(StringBuilder all) {
         texts.forEach(text -> all.append(text.text().replaceAll("\\d", "")).append('\n'));
         // "다시 받기 (02:59)" 처럼 매초 바뀌는 단추 글로도 흔들리지 않게 서명에서도 숫자를 뺀다.
         signatures().values().stream().map(signature -> signature.replaceAll("\\d", "")).sorted().forEach(signature -> all.append(signature).append('\n'));
@@ -383,6 +406,27 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         List<Text> all = new ArrayList<>();
         all.add(new Text(0, message, -1, 0, true));
         texts.forEach(text -> all.add(new Text(text.n() + 1, text.text(), text.within(), text.frame(), text.dialog())));
+        return new LoginScreenDigest(url, title, timeOrigin, all, elements, frames, inner);
+    }
+
+
+    /** {@code after} 에는 없는 이 요약의 글이다. 남은 시간처럼 숫자만 바뀐 글은 같은 글로 본다. */
+    public List<Text> textsMissingIn(LoginScreenDigest after) {
+        Set<String> shown = after.texts.stream().map(text -> text.text().replaceAll("\\d", "")).collect(Collectors.toSet());
+        return texts.stream().filter(text -> !shown.contains(text.text().replaceAll("\\d", ""))).toList();
+    }
+
+
+    /**
+     * 서버가 칸을 비우며 사라진 글({@code lost})을 맨 앞에 되살리고 번호를 차례로 다시 매긴 요약이다. 새로 생긴 글은 빼지 않는다. 그 틈에 도착한 거절
+     * 안내일 수 있고, 칸을 채우라고만 하는 글은 판단이 까닭으로 보지 않는다. 판단 답의 번호가 이 요약을 가리키므로 지문과 판단이 모두 이 요약으로 한다. 요소와 칸은 지금 화면 그대로다.
+     */
+    public LoginScreenDigest beforeClear(List<Text> lost) {
+        Set<String> shown = texts.stream().map(Text::text).collect(Collectors.toSet());
+        List<Text> all = new ArrayList<>();
+        lost.stream().filter(text -> !shown.contains(text.text()))
+            .forEach(text -> all.add(new Text(all.size(), text.text(), -1, text.frame(), text.dialog())));
+        texts.forEach(text -> all.add(new Text(all.size(), text.text(), text.within(), text.frame(), text.dialog())));
         return new LoginScreenDigest(url, title, timeOrigin, all, elements, frames, inner);
     }
 

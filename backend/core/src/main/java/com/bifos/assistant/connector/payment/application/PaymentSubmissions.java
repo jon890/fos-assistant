@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -72,6 +74,7 @@ public class PaymentSubmissions implements PaymentSubmission {
     private final RunWorkLogs workLogs;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final CardBrowserKeys keys;
 
 
     /** 다시 준비에 쓰는 처음 승인값이다. */
@@ -115,6 +118,11 @@ public class PaymentSubmissions implements PaymentSubmission {
 
     /** 확정 단추를 누를 승인 줄의 탭과 범위다. */
     private record Pressing(Long userId, UUID publicId, Long originExecutionId, String tab, BrowserTabScope scope) {
+    }
+
+
+    private BrowserKey keyOf(Pressing pressing) {
+        return keys.of(pressing.userId(), pressing.originExecutionId(), pressing.publicId());
     }
 
 
@@ -165,7 +173,7 @@ public class PaymentSubmissions implements PaymentSubmission {
      */
     private Optional<ScreenRead> sameScreen(Pressing pressing, String ref, String screen) {
         try {
-            ScreenRead seen = tabs.readLeavingAlerts(pressing.userId(), pressing.scope(), List.of());
+            ScreenRead seen = tabs.readLeavingAlerts(keyOf(pressing), pressing.scope(), List.of());
             PageRead read = seen.read();
             if (read.status() != PageReadStatus.OK || !pressing.tab().equals(seen.tabId()) || !read.screen(List.of(ref)).equals(screen)) {
                 return Optional.empty();
@@ -208,13 +216,13 @@ public class PaymentSubmissions implements PaymentSubmission {
             : executions.findById(pressing.originExecutionId()).map(workLogs::of).orElse(null);
         PageActLog actLog = new PageActLog(context != null ? context : new WorkLogContext(pressing.userId(), null, null, null, null),
             "payment:confirm:" + pressing.publicId());
-        return acts.confirmPayment(pressing.userId(), seen, ref, screen, actLog, pressing.scope());
+        return acts.confirmPayment(keyOf(pressing), seen, ref, screen, actLog, pressing.scope());
     }
 
 
     /**
-     * 잠그고 조건을 본 뒤 새 증거를 봉인한다. 어긋나면 누르지 않고 묶음을 결과 모름으로 닫는다. 묶음을 다시 누르기로 바꾼 뒤 봉인 전에 사람이 「인증하지 않을래요」 로 지금 시도의
-     * 카드를 닫았으면 결제 단추를 다시 누르지 않는다. 확정이 아니어도 사람의 거절을 어기기 때문이다.
+     * 잠그고 조건을 본 뒤 새 증거를 봉인한다. 어긋나면 누르지 않고 묶음을 결과 모름으로 닫는다. 묶음을 다시 누르기로 바꾼 뒤 봉인 전에 사람이 「인증하지 않을래요」 나
+     * 「다 했어요」 로 지금 시도의 카드를 닫았으면 결제 단추를 다시 누르지 않는다. 사람의 거절을 어기거나 두 번 결제할 수 있기 때문이다.
      */
     private boolean seal(Long rootId, Long approvalActionId, Long userId, PurchasePaymentEvidence next) {
         users.findByIdForUpdate(userId).orElseThrow();
@@ -229,7 +237,7 @@ public class PaymentSubmissions implements PaymentSubmission {
         Optional<PurchasePaymentEvidence> evidence = approval == null || row == null ? Optional.empty() : open(approval, row);
         boolean ready = evidence.isPresent() && approval.status() == ActionStatus.WAITING && approval.waiting() != null
             && "payment_auth".equals(approval.waiting().step()) && approval.expiresAt() != null && now.isBefore(approval.expiresAt())
-            && (approval.handoff() == null || approval.handoff().outcome() != HandoffOutcome.STOPPED)
+            && !PaymentFlows.answered(approval)
             && row.consumedAt() != null && row.resubmitClaimedAt() == null && row.resubmitEvidence() == null
             && sameApproval(evidence.get(), next) && unsubmitted(approval, row, next);
         if (!ready) {
@@ -282,17 +290,10 @@ public class PaymentSubmissions implements PaymentSubmission {
     /** 다시 누르지 못했다. 묶음을 결과 모름으로 닫는다. */
     private void giveUp(Long rootId, Long approvalActionId, String why) {
         log.info("다시 누르기를 하지 않음 rootId={} approvalId={} why={}", rootId, approvalActionId, why);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            var first = actions.findById(rootId).orElse(null);
-            if (first == null) {
-                return;
-            }
-            users.findByIdForUpdate(first.userId()).orElseThrow();
-            flows.lock(rootId)
-                .filter(locked -> locked.flow().phase() == PaymentPhase.RESUBMITTING
-                    && Objects.equals(locked.flow().attemptActionId(), approvalActionId))
-                .ifPresent(locked -> flows.close(locked, false, clock.instant()));
-        });
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> flows.lockWithUser(rootId)
+            .filter(locked -> locked.flow().phase() == PaymentPhase.RESUBMITTING
+                && Objects.equals(locked.flow().attemptActionId(), approvalActionId))
+            .ifPresent(locked -> flows.close(locked, false, clock.instant())));
     }
 
 

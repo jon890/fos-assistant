@@ -56,7 +56,7 @@ function SettingsGroupLinks({
   // `/settings` 의 넓은 화면에서는 「에이전트」 본문이 보이므로 지금 화면으로 알린다. 휴대폰 목록 화면에는 지금 화면이 없다.
   const wide = useMediaQuery("(min-width: 768px)") === true;
   return (
-    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1">
+    <div role="group" aria-labelledby={labelId} className="flex flex-col">
       <p id={labelId} className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
         {group.label}
       </p>
@@ -75,7 +75,7 @@ function SettingsGroupLinks({
               aria-current={current && (!onList || wide) ? "page" : undefined}
               data-selected={current ? "true" : undefined}
               className={cn(
-                "flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground",
+                "flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground",
                 current && selectedClass,
               )}
             >
@@ -95,6 +95,7 @@ function SettingsGroupLinks({
  * <p>화면 틀이 옆 막대(넓은 화면)와 아래 탭 바(휴대폰) 사이에 이 틀을 둔다. 머리에 「대화로」(늘 `/`)를 둔다.
  * 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문이다.
  * 휴대폰은 `/settings` 에서 묶음 목록만, 다른 주소에서는 본문만 보이고 머리의 뒤로 가기가 목록으로 돌아간다.
+ * 휴대폰의 목록은 화면 전체라 면을 칠하지 않고 화면 틀의 바탕이 보이게 둔다.
  * 넓이는 CSS 로만 나눠 첫 그림과 hydration 사이에 배치가 바뀌지 않게 한다.
  */
 export function SettingsShell({
@@ -111,22 +112,20 @@ export function SettingsShell({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 border-b border-border px-4">
         {onList ? null : (
           <Link
             href={SETTINGS_PATH}
             aria-label="설정 목록으로"
-            className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent md:hidden"
+            className="touch-area flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-accent md:hidden"
           >
             <ArrowLeft aria-hidden="true" className="size-5" />
           </Link>
         )}
-        <span className="min-w-0 flex-1 truncate text-base font-semibold">
-          설정
-        </span>
+        <span className="min-w-0 flex-auto text-base font-semibold">설정</span>
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+          className="touch-area flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
         >
           <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
           대화로
@@ -138,7 +137,7 @@ export function SettingsShell({
         <nav
           aria-label="설정 메뉴"
           className={cn(
-            "flex shrink-0 flex-col gap-2 overflow-y-auto bg-muted px-3 py-4 md:w-64 md:border-r md:border-border",
+            "flex shrink-0 flex-col gap-2 overflow-y-auto px-3 py-4 md:w-64 md:border-r md:border-border md:bg-muted",
             onList ? "min-h-0 flex-1 md:flex-none" : "max-md:hidden",
           )}
         >
