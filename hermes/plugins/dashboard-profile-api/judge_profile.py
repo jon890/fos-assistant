@@ -73,16 +73,10 @@ def _apply_judge_template(name: str) -> None:
         raise ValueError("%s 가 mapping 이 아니다" % JUDGE_TEMPLATE_PATH)
     profile_dir = profiles_mod.get_profile_dir(name)
     config_path = profile_dir / "config.yaml"
-    current = {}
-    if config_path.is_file():
-        current = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-    config = {key: value for key, value in template.items() if key != "model"}
-    if current.get("model"):
-        config = {"model": current["model"], **config}
 
     token = set_hermes_home_override(str(profile_dir))
     try:
-        save_config(config, strip_defaults=False)
+        save_config(template, strip_defaults=False)
         (profile_dir / profiles_mod.NO_BUNDLED_SKILLS_MARKER).touch()
         written = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
     finally:
