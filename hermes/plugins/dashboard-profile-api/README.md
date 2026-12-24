@@ -138,7 +138,17 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 둘 다 없으면 표준 플러그인으로 읽는다. 아래 「`assistant.json` 이 없는 플러그인」 이 규칙을 갖는다.
 `assistant.json` 의 형식은 [플러그인 연결](../../../connectors/README.md) 의 "assistant.json" 이 소유한다. 플러그인 경로가 설치와 확인에서 뜻하는 것은 [플러그인 설치](../../../docs/features/connectors/connector/flow.md) 의 "대시보드 plugin 계약" 이 소유한다. 근거는 [ADR-20261204 / connector-generic-connection](../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 에 있다.
 
-**운영 목록은 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 로 받는다.** 플러그인 이름마다 값 하나를 둔 JSON object 다.
+**운영 목록은 묶음 루트의 플러그인 디렉터리와 환경 변수의 항목을 합친 것이다.**
+
+환경 변수 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` 가 가리키는 묶음 루트 바로 아래의 플러그인은 저절로 목록에 든다. 새 플러그인을 배포하면 대시보드를 다시 띄우지 않아도 다음 요청부터 카탈로그에 나온다.
+
+- 이름은 디렉터리 이름이고 `root` 는 그 디렉터리, `command` 는 `FOS_ASSISTANT_CONNECTOR_COMMAND` 의 값이다. `env` 는 비고 `url` 은 없다
+- 링크인 디렉터리, 플러그인 manifest 가 없거나 읽지 못하는 디렉터리, manifest 의 `name` 이 디렉터리 이름과 다른 디렉터리는 넣지 않는다. 묶음 루트의 경로에 링크가 있으면 하나도 넣지 않는다. 까닭은 경로 없이 경고 로그에 한 번 남긴다
+- 플러그인을 빼는 것은 배포가 그 디렉터리를 지우는 것이다. 이름을 따로 적어 두는 파일은 없다. 그 플러그인을 붙인 profile 은 다른 플러그인을 그대로 쓰고, 빠진 플러그인은 떼기만 된다
+- 묶음 루트가 없거나 절대 경로가 아니면 환경 변수의 항목만 쓴다
+
+환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` 에는 묶음에 없는 다른 저장소의 플러그인과 `operator_env` 나 `url` 값이 필요한 플러그인을 적는다. 플러그인 이름마다 값 하나를 둔 JSON object 다.
+같은 이름이 묶음에도 있으면 환경 변수의 항목을 통째로 쓴다.
 
 ```json
 {
@@ -158,7 +168,8 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - 값이 문자열이면 `{"root": 그 값}` 으로 읽는다
 - `command` 가 없으면 `FOS_ASSISTANT_CONNECTOR_COMMAND` 를 쓴다. 둘 다 없거나 실행 권한이 없으면 그 플러그인은 쓸 수 없다
 - `assistant.json` 이 `operator_env` 로 적은 이름은 모두 `env` 에 값이 있어야 한다. 그 값은 설치할 때 서버 정의에 직접 들어가고 profile `.env` 를 거치지 않는다
-- 경로는 절대 경로다. 모양이 틀린 항목은 그 항목만 버린다
+- 경로는 절대 경로다. 모양이 틀린 항목은 그 항목만 버린다. 묶음에 같은 이름이 있어도 대신 넣지 않는다
+- 값 전체를 JSON object 로 읽지 못하면 어느 이름을 적었는지 알 수 없어 묶음의 플러그인도 넣지 않는다
 - `url` 은 MCP 정의의 서버가 `type: http` 나 `streamable-http` 인 플러그인만 받는다. 그 플러그인의 항목에 `command` 나 `env` 가 있으면 그 항목을 버린다. 규칙은 [ADR-20261026 / remote-mcp-plugin](../../docs/adr/ADR-20261026-remote-mcp-plugin.md) 이 갖는다
 
 **plugin 디렉터리에서 manifest, MCP 정의, assistant 선언, 스킬을 읽는다.** 플러그인 manifest 는 `.claude-plugin/plugin.json`, root `plugin.json`, `.codex-plugin/plugin.json` 이다. MCP 정의는 manifest 의 `mcpServers` 경로나 root `.mcp.json`, `mcp.json` 이다. assistant 선언은 `assistant.json` 이다.

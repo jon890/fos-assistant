@@ -4,7 +4,9 @@ import json
 import logging
 import os
 import pathlib
+import shutil
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -16,6 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins/dashboard-profile-api/__init__.py"
 ROOTS_ENV = "FOS_ASSISTANT_CONNECTOR_ROOTS"
 COMMAND_ENV = "FOS_ASSISTANT_CONNECTOR_COMMAND"
+AGENT_ROOT_ENV = "FOS_ASSISTANT_CONNECTOR_AGENT_ROOT"
 
 
 class ConnectorEnvironmentTest(unittest.TestCase):
@@ -49,11 +52,11 @@ class ConnectorEnvironmentTest(unittest.TestCase):
         cls.plugin = load_plugin("connector_environment_test", PLUGIN, cls.addClassCleanup)
 
     def environment(self, **values):
-        """두 환경 변수를 지운 뒤 준 값만 넣는다. 검사가 끝나면 되돌린다."""
+        """세 환경 변수를 지운 뒤 준 값만 넣는다. 검사가 끝나면 되돌린다."""
         patch = mock.patch.dict(os.environ, values)
         patch.start()
         self.addCleanup(patch.stop)
-        for name in (ROOTS_ENV, COMMAND_ENV):
+        for name in (ROOTS_ENV, COMMAND_ENV, AGENT_ROOT_ENV):
             if name not in values:
                 os.environ.pop(name, None)
 
@@ -149,6 +152,103 @@ class ConnectorEnvironmentTest(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.environment(**{COMMAND_ENV: raw})
                 self.assertIsNone(self.plugin._connector_command())
+
+    def bundle(self, *names):
+        """플러그인 묶음 루트를 만들고 이름마다 manifest 만 있는 디렉터리를 둔다."""
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = pathlib.Path(temporary.name).resolve() / "bundle"
+        root.mkdir()
+        for name in names:
+            self.manifest(root / name, {"name": name})
+        return root
+
+    def manifest(self, directory, value):
+        path = directory / ".claude-plugin/plugin.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+
+    def test_bundled_directories_are_listed_without_the_environment_list(self):
+        """묶음 루트 바로 아래의 플러그인은 환경 변수 목록이 없어도 든다. 실행 파일은 기본값이고 env 와 url 은 없다."""
+        root = self.bundle("demo-notes", "plain")
+        self.environment(**{AGENT_ROOT_ENV: str(root), COMMAND_ENV: "/abs/bin/runner"})
+        self.assertEqual(self.plugin._connector_roots(), {
+            name: self.entry(root / name, "/abs/bin/runner") for name in ("demo-notes", "plain")})
+
+    def test_bundled_directories_follow_the_deployment(self):
+        """더한 디렉터리는 다시 띄우지 않아도 들고, 지운 디렉터리는 빠진다."""
+        root = self.bundle("demo-notes")
+        self.environment(**{AGENT_ROOT_ENV: str(root)})
+        self.assertEqual(set(self.plugin._connector_roots()), {"demo-notes"})
+        self.manifest(root / "plain", {"name": "plain"})
+        self.assertEqual(set(self.plugin._connector_roots()), {"demo-notes", "plain"})
+        shutil.rmtree(root / "demo-notes")
+        self.assertEqual(set(self.plugin._connector_roots()), {"plain"})
+
+    def test_environment_entry_wins_over_the_bundled_directory(self):
+        """같은 이름은 환경 변수의 항목을 통째로 쓴다. 두 항목의 칸을 섞지 않는다."""
+        root = self.bundle("demo-notes", "plain")
+        listed = {"root": "/abs/demo", "env": {"DEMO_BASE": "value"}}
+        self.environment(**{AGENT_ROOT_ENV: str(root), COMMAND_ENV: "/abs/bin/runner",
+                            ROOTS_ENV: json.dumps({"demo-notes": listed, "outside": "/abs/outside"})})
+        self.assertEqual(self.plugin._connector_roots(), {
+            "demo-notes": self.entry("/abs/demo", env={"DEMO_BASE": "value"}),
+            "outside": self.entry("/abs/outside"),
+            "plain": self.entry(root / "plain", "/abs/bin/runner"),
+        })
+
+    def test_broken_environment_entry_is_not_replaced_by_the_bundled_directory(self):
+        """환경 변수의 항목이 틀리면 그 이름은 빠진 채로 둔다. 목록 전체를 읽지 못하면 묶음도 싣지 않는다."""
+        root = self.bundle("demo-notes", "plain")
+        self.environment(**{AGENT_ROOT_ENV: str(root), ROOTS_ENV: json.dumps({"demo-notes": "relative"})})
+        self.assertEqual(set(self.plugin._connector_roots()), {"plain"})
+        self.environment(**{AGENT_ROOT_ENV: str(root), ROOTS_ENV: "not json"})
+        self.assertEqual(self.plugin._connector_roots(), {})
+
+    def test_bundled_directories_need_a_usable_root(self):
+        """묶음 루트가 없거나 비었거나 상대 경로거나 디렉터리가 아니면 환경 변수 목록만 쓴다."""
+        root = self.bundle("demo-notes")
+        listed = {ROOTS_ENV: json.dumps({"y": "/abs/y"})}
+        self.environment(**listed)
+        self.assertEqual(self.plugin._connector_roots(), {"y": self.entry("/abs/y")})
+        for raw in ("", "   ", "relative", str(root / "missing"), str(root / "demo-notes/.claude-plugin/plugin.json")):
+            with self.subTest(raw=raw):
+                self.environment(**listed, **{AGENT_ROOT_ENV: raw})
+                self.assertEqual(self.plugin._connector_roots(), {"y": self.entry("/abs/y")})
+
+    def test_linked_directories_are_not_listed(self):
+        """링크인 플러그인 디렉터리, 링크인 manifest, 링크를 거친 묶음 루트는 싣지 않는다."""
+        root = self.bundle("demo-notes")
+        outside = root.with_name("outside")
+        self.manifest(outside / "linked", {"name": "linked"})
+        (root / "linked").symlink_to(outside / "linked", target_is_directory=True)
+        (root / "linked-manifest/.claude-plugin").mkdir(parents=True)
+        self.manifest(outside / "linked-manifest", {"name": "linked-manifest"})
+        (root / "linked-manifest/.claude-plugin/plugin.json").symlink_to(
+            outside / "linked-manifest/.claude-plugin/plugin.json")
+        self.environment(**{AGENT_ROOT_ENV: str(root)})
+        self.assertEqual(set(self.plugin._connector_roots()), {"demo-notes"})
+        alias = root.with_name("alias")
+        alias.symlink_to(root, target_is_directory=True)
+        self.environment(**{AGENT_ROOT_ENV: str(alias)})
+        self.assertEqual(self.plugin._connector_roots(), {})
+
+    def test_directories_with_a_wrong_manifest_are_skipped_without_paths_in_the_log(self):
+        """manifest 가 없거나 틀리거나 이름이 다른 디렉터리만 뺀다. 같은 실패는 한 번만, 경로 없이 남긴다."""
+        root = self.bundle("demo-notes")
+        (root / "no-manifest").mkdir()
+        (root / "file").write_text("", encoding="utf-8")
+        for name, value in (("broken", "{"), ("not-object", "[]"), ("other-name", {"name": "another"}),
+                            ("no-name", {}), ("Bad_Name", {"name": "Bad_Name"})):
+            self.manifest(root / name, value)
+        self.environment(**{AGENT_ROOT_ENV: str(root)})
+        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.CRITICAL)
+        with self.assertLogs(level="WARNING") as logs:
+            for _ in range(2):
+                self.assertEqual(set(self.plugin._connector_roots()), {"demo-notes"})
+        self.assertEqual(len(logs.output), 5, logs.output)
+        self.assertNotIn(str(root), "\n".join(logs.output))
 
 
 if __name__ == "__main__":

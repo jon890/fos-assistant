@@ -27,9 +27,9 @@ plugin 디렉터리의 모든 `*.py` 와 `plugin.yaml`, 주소를 채운 `defaul
 | 값 | 받는 곳 | 모양과 없을 때의 동작 |
 | --- | --- | --- |
 | Control Plane MCP 주소 | `bundle.sh --mcp-url` | 묶음을 만들 때 틀에 채운다. `--keep-placeholder` 로 만든 묶음은 설치하는 쪽이 채운다 |
-| 플러그인 목록 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` | 값의 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](plugins/dashboard-profile-api/README.md) 의 「플러그인」 에 있다. 이 목록에 있고 `assistant.json` 검증을 통과한 것만 카탈로그에 나온다. 비었거나 읽지 못하면 플러그인이 하나도 없는 것으로 본다 |
-| 플러그인 묶음 루트 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | Hermes 에서 본 플러그인 묶음의 절대 경로다. Docker 호스트의 `connector_root` 와 같은 설치본을 가리킨다 |
-| 플러그인 실행 파일 기본값 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_COMMAND` | 절대 경로다. 목록 항목에 `command` 가 없을 때 쓴다 |
+| 플러그인 목록 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_ROOTS` | 값의 모양은 [`hermes/plugins/dashboard-profile-api/README.md`](plugins/dashboard-profile-api/README.md) 의 「플러그인」 에 있다. 다른 저장소의 플러그인과 운영자 값이 필요한 플러그인만 적는다. 없거나 비면 아래 묶음 루트의 플러그인만 쓴다. 읽지 못하면 플러그인이 하나도 없는 것으로 본다 |
+| 플러그인 묶음 루트 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` | Hermes 에서 본 플러그인 묶음의 절대 경로다. 바로 아래의 플러그인 디렉터리가 저절로 목록에 든다. 없으면 위 목록만 쓴다. Docker 호스트의 `connector_root` 와 같은 설치본을 가리킨다 |
+| 플러그인 실행 파일 기본값 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_CONNECTOR_COMMAND` | 절대 경로다. 묶음 루트의 플러그인과 `command` 가 없는 목록 항목에 쓴다 |
 | 대시보드 서비스 토큰 | 환경 변수 `HERMES_DASHBOARD_PROFILE_API_SECRET` | |
 | 스킬 루트 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_SKILL_AGENT_ROOT` | |
 | provider 플러그인 원본 | 대시보드 프로세스의 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT` | 절대 경로다. 그 아래에 provider 선언의 `plugin` 이름으로 된 폴더가 있으면 `GET /api/model-providers` 가 그 선언을 `installable` 로 답한다. 없거나 절대 경로가 아니면 모든 선언이 설치할 수 없음이다 |
