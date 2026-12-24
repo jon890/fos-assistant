@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
@@ -73,8 +74,8 @@ class LoginReads {
      *
      * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다
      */
-    <T> Optional<T> with(Long userId, Function<Target, T> work) {
-        Optional<RunningBrowser> running = tabs.running(userId);
+    <T> Optional<T> with(BrowserKey browserKey, Function<Target, T> work) {
+        Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
             return Optional.empty();
         }
@@ -88,8 +89,8 @@ class LoginReads {
      * 그 탭의 용도다. 로그인 잠금이 지키는 탭(전용 로그인 창과 그 창이 연 팝업)은 {@code login}, 나머지는 작업 탭 {@code work} 다. 로그인 흐름이 아닌 호출자는 작업
      * 탭만 읽는다. 서비스도 전용 창인지와 용도가 다르면 거절한다.
      */
-    String purpose(Long userId, String tab, String caller) {
-        return BrowserScreenLink.LOGIN.equals(caller) && loginHold.guarded(userId).contains(tab) ? "login" : "work";
+    String purpose(BrowserKey browserKey, String tab, String caller) {
+        return BrowserScreenLink.LOGIN.equals(caller) && loginHold.guarded(browserKey.userId()).contains(tab) ? "login" : "work";
     }
 
 

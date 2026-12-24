@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement.Screen;
@@ -97,12 +98,12 @@ public class PaymentScreens {
      * @param handedAt 넘긴 때. 그 뒤에 탭이 닫혔는지 본다
      * @param order 판단에 함께 줄 이 결제의 값
      */
-    public PaymentJudgement judge(Long userId, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order) {
-        if (tab == null || tabs.gone(userId, tab, handedAt)) {
+    public PaymentJudgement judge(BrowserKey browserKey, Long originExecutionId, String tab, Instant handedAt, Map<String, Object> order) {
+        if (tab == null || tabs.gone(browserKey, tab, handedAt)) {
             log.info("결제 화면 판단: verdict=gone");
             return PaymentJudgement.of(Screen.EXPIRED);
         }
-        Optional<LoginScreenDigest> screen = read(userId, tab);
+        Optional<LoginScreenDigest> screen = read(browserKey, tab);
         if (screen.isEmpty() || originExecutionId == null) {
             log.info("결제 화면 판단 건너뜀: reason=screen");
             return PaymentJudgement.of(Screen.UNREADABLE);
@@ -115,7 +116,7 @@ public class PaymentScreens {
         long started = System.nanoTime();
         PaymentJudgement judgement;
         try {
-            judgement = runs.run(new LoginJudgeRun(userId, originExecutionId, false, INSTRUCTIONS, input.get()))
+            judgement = runs.run(new LoginJudgeRun(browserKey.userId(), originExecutionId, false, INSTRUCTIONS, input.get()))
                 .map(PaymentScreens::parse).orElse(PaymentJudgement.of(Screen.UNREADABLE));
         } catch (RuntimeException ex) {
             judgement = PaymentJudgement.of(Screen.UNREADABLE);
@@ -140,13 +141,13 @@ public class PaymentScreens {
      *
      * @param order 판단에 함께 줄 승인값
      */
-    public Optional<PaymentConfirmTarget> confirmTarget(Long userId, Long originExecutionId, BrowserTabScope scope, String tab, Map<String, Object> order) {
-        Optional<PageRead> read = readTab(userId, scope, tab);
+    public Optional<PaymentConfirmTarget> confirmTarget(BrowserKey browserKey, Long originExecutionId, BrowserTabScope scope, String tab, Map<String, Object> order) {
+        Optional<PageRead> read = readTab(browserKey, scope, tab);
         if (read.isEmpty() || originExecutionId == null) {
             log.info("확정 단추 판단 건너뜀: reason=screen");
             return Optional.empty();
         }
-        Optional<JsonNode> answer = ask(userId, originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get());
+        Optional<JsonNode> answer = ask(browserKey.userId(), originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get());
         Optional<PaymentConfirmTarget> target = answer.flatMap(node -> ref(node, read.get()).map(ref -> new PaymentConfirmTarget(ref,
             read.get().screen(List.of(ref)), node.path("productMatches").isBoolean() && node.path("productMatches").booleanValue(),
             node.path("optionsMatch").isBoolean() ? node.path("optionsMatch").booleanValue() : null,
@@ -179,12 +180,12 @@ public class PaymentScreens {
 
 
     /** 지금 화면이 그 탭이면 읽는다. 다른 탭이거나 읽지 못하면 빈 값이다. */
-    private Optional<PageRead> readTab(Long userId, BrowserTabScope scope, String tab) {
+    private Optional<PageRead> readTab(BrowserKey browserKey, BrowserTabScope scope, String tab) {
         if (tab == null) {
             return Optional.empty();
         }
         try {
-            ScreenRead seen = screens.readLeavingAlerts(userId, scope, List.of());
+            ScreenRead seen = screens.readLeavingAlerts(browserKey, scope, List.of());
             return seen.read().status() == PageReadStatus.OK && tab.equals(seen.tabId()) && seen.connectorId() == null
                 ? Optional.of(seen.read()) : Optional.empty();
         } catch (RuntimeException ex) {
@@ -298,9 +299,9 @@ public class PaymentScreens {
     }
 
 
-    private Optional<LoginScreenDigest> read(Long userId, String tab) {
+    private Optional<LoginScreenDigest> read(BrowserKey browserKey, String tab) {
         try {
-            return elements.systemDigest(userId, tab);
+            return elements.systemDigest(browserKey, tab);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

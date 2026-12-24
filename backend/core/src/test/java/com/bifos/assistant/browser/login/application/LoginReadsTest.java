@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -51,7 +52,7 @@ class LoginReadsTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-16T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, URI.create("http://192.0.2.10:9999"))));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, URI.create("http://192.0.2.10:9999"))));
         reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
         elements = new LoginScreens(mock(BrowserLoginDriver.class), reads, service, loginHold);
     }
@@ -140,7 +141,7 @@ class LoginReadsTest {
         form.put("fields", fields);
         service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form, screen(true, URL, 1000.5, List.of(input(0)), 1));
 
-        Optional<LoginScreenDigest> digest = elements.digest(OWNER, "T1", List.of("e3"));
+        Optional<LoginScreenDigest> digest = elements.digest(browser(OWNER), "T1", List.of("e3"));
 
         assertThat(digest).hasValueSatisfying(read -> assertThat(read.elements()).hasSize(1));
         LoginForm read = LoginReads.formValue(JSON.valueToTree(form));
@@ -154,7 +155,7 @@ class LoginReadsTest {
     void readsTopThenSite() {
         service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form(URL), screen(true, URL, 1000.5, List.of(input(0)), 0));
 
-        Optional<LoginScreenDigest> digest = elements.digest(OWNER, "T1", List.of("e3", "e3", "e9"));
+        Optional<LoginScreenDigest> digest = elements.digest(browser(OWNER), "T1", List.of("e3", "e3", "e9"));
 
         assertThat(digest).isPresent();
         assertThat(service.requests(Action.READ)).containsExactly(Map.of("tabId", "T1", "purpose", "work"),
@@ -169,9 +170,9 @@ class LoginReadsTest {
         service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form(URL), screen(true, URL, 1000.5, List.of(), 0));
         loginHold.guard(OWNER, "LOGIN1");
 
-        elements.digest(OWNER, "LOGIN1");
-        elements.digest(OWNER, "STUCK");
-        elements.systemDigest(OWNER, "LOGIN1");
+        elements.digest(browser(OWNER), "LOGIN1");
+        elements.digest(browser(OWNER), "STUCK");
+        elements.systemDigest(browser(OWNER), "LOGIN1");
 
         assertThat(service.calls).extracting(call -> call.caller() + ":" + call.request().get("tabId") + ":" + call.request().get("purpose"))
             .containsExactly("login:LOGIN1:login", "login:LOGIN1:login", "login:STUCK:work", "login:STUCK:work", "system:LOGIN1:work",
@@ -186,15 +187,15 @@ class LoginReadsTest {
             new BrowserScreenLink.Tab("T1", "http://login.shop.example.com/signin?next=secret"), new BrowserScreenLink.Tab("T2", "https://192.168.0.7/admin"),
             new BrowserScreenLink.Tab("T3", URL)))));
 
-        assertThat(elements.digest(OWNER, "T1", List.of())).get().satisfies(digest -> {
+        assertThat(elements.digest(browser(OWNER), "T1", List.of())).get().satisfies(digest -> {
             assertThat(digest.url()).isEqualTo("http://login.shop.example.com/signin");
             assertThat(digest.https()).isFalse();
             assertThat(digest.elements()).isEmpty();
             assertThat(digest.texts()).isEmpty();
         });
-        assertThat(elements.digest(OWNER, "T2", List.of())).get().satisfies(digest -> assertThat(BrowserTabControl.nonPublicAddress(digest.url())).isTrue());
-        assertThat(elements.digest(OWNER, "T3", List.of())).as("https 공개 화면을 읽지 못했으면 판정하지 않는다").isEmpty();
-        assertThat(elements.digest(OWNER, "GONE", List.of())).isEmpty();
-        assertThat(elements.digest(OWNER, "T1")).as("로그인 흐름의 읽기는 주소만으로 대신하지 않는다").isEmpty();
+        assertThat(elements.digest(browser(OWNER), "T2", List.of())).get().satisfies(digest -> assertThat(BrowserTabControl.nonPublicAddress(digest.url())).isTrue());
+        assertThat(elements.digest(browser(OWNER), "T3", List.of())).as("https 공개 화면을 읽지 못했으면 판정하지 않는다").isEmpty();
+        assertThat(elements.digest(browser(OWNER), "GONE", List.of())).isEmpty();
+        assertThat(elements.digest(browser(OWNER), "T1")).as("로그인 흐름의 읽기는 주소만으로 대신하지 않는다").isEmpty();
     }
 }
