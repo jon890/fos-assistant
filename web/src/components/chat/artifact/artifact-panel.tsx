@@ -102,7 +102,7 @@ export function ArtifactPanel({
         target="_blank"
         rel="noreferrer"
         data-testid="artifact-open-tab"
-        className="shrink-0 text-xs text-muted-foreground underline underline-offset-4"
+        className="touch-area shrink-0 text-xs text-muted-foreground underline underline-offset-4"
       >
         새 탭으로 열기
       </a>

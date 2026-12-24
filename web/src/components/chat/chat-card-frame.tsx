@@ -70,7 +70,9 @@ export const ChatCardFrame = forwardRef<
         </div>
       )}
       {children}
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex flex-wrap gap-x-2 gap-y-3">{actions}</div>
+      ) : null}
     </section>
   );
 });

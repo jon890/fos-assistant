@@ -1,4 +1,4 @@
-// 코드 규칙: rule-91. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-52. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

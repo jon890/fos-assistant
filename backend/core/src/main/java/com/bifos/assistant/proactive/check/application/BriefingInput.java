@@ -67,7 +67,8 @@ final class BriefingInput {
 
 
     /**
-     * 멈춘 일 구역이다. 이름 후보와 멈춘 자리는 사용자 글과 사이트 이름이라 외부 자료로 감싼다(rule-57). 줄바꿈은 한 줄로 편다.
+     * 멈춘 일 구역이다. 이름 후보와 멈춘 자리는 사용자 글과 사이트 이름이라 외부 자료로 감싼다(rule-57). 멈춘 자리는 이름표와 주소를 함께 적어 모델이
+     * 사용자에게 보이는 줄에 주소를 옮기게 한다. 줄바꿈은 한 줄로 편다.
      */
     private static String stops(List<BriefingContext.Stop> stops, ZoneId zone, String zoneName) {
         StringBuilder section = new StringBuilder("멈춘 일");
