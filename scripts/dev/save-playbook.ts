@@ -4,10 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import {
-  syncPlaybookHistory,
-  withHistoryExportLock,
-} from "./playbook-history.ts";
+import { syncPlaybookCopies, withExportLock } from "./playbook-copies.ts";
 
 const usage = `node scripts/dev/save-playbook.ts --show --site <사이트 key>
 node scripts/dev/save-playbook.ts --proposals --site <사이트 key>
@@ -17,7 +14,7 @@ node scripts/dev/save-playbook.ts --proposal <새 사이트 제안 번호> --dir
 node scripts/dev/save-playbook.ts --export
 node scripts/dev/save-playbook.ts --check
 조회는 관리자 API에서 읽어 JSON으로 출력한다. 쓰기는 기본으로 전송 없이 해시만 출력한다. 보드 승인 뒤 --apply <승인한 해시>를 붙인다.
---export는 playbook-history/ 사본을 갱신한다. --check는 차이를 표시하고 있으면 실패한다.
+--export는 playbook/ 사본을 갱신한다. --check는 차이를 표시하고 있으면 실패한다.
 전송에 필요한 환경 변수는 FOS_PLAYBOOK_BASE_URL(Control Plane 주소), FOS_PLAYBOOK_TOKEN(관리자 토큰)이다.`;
 
 const files = [
@@ -261,7 +258,10 @@ async function readCurrent(
   return JSON.stringify({ site, files: current }, null, 2);
 }
 
-async function readHistoryFiles(env: NodeJS.ProcessEnv, send: typeof fetch) {
+async function readAllPlaybookFiles(
+  env: NodeJS.ProcessEnv,
+  send: typeof fetch,
+) {
   const invalid = new Error("관리자 API의 사이트 목록 응답이 잘못됐다.");
   const sites = await getAdminJson(`${api}/playbooks`, env, send);
   if (!Array.isArray(sites)) throw invalid;
@@ -293,20 +293,20 @@ export async function savePlaybook(
   args: string[],
   env: NodeJS.ProcessEnv = process.env,
   send: typeof fetch = fetch,
-  historyDir = join(import.meta.dirname, "../../playbook-history"),
+  copiesDir = join(import.meta.dirname, "../../playbook"),
 ) {
   const values = options(args);
   if (values.help) return usage;
   if (values.export || values.check) {
     if (Object.keys(values).length !== 1) throw new Error(usage);
     const sync = async () =>
-      syncPlaybookHistory(
-        historyDir,
-        await readHistoryFiles(env, send),
+      syncPlaybookCopies(
+        copiesDir,
+        await readAllPlaybookFiles(env, send),
         !!values.check,
         env,
       );
-    return values.check ? sync() : withHistoryExportLock(historyDir, sync);
+    return values.check ? sync() : withExportLock(copiesDir, sync);
   }
   if (values.show || values.proposals) return readCurrent(values, env, send);
   const change = request(values);
